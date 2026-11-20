@@ -160,9 +160,11 @@ body[data-layout="page"] main:has(> .storefront, > .mk) { max-width: none; paddi
 .mn-i.mn-ask > svg { background: var(--brass); color: var(--gold-ink); }
 .mn-i span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Log out ends the menu for anyone signed in, on every screen. */
+.mn-sep { height: 1px; margin: 8px; border: 0; background: var(--line); }
 .mn-out { margin-top: 8px; }
 .mn-out::before { content: ""; display: block; height: 1px; margin: 0 8px 8px; background: var(--line); }
 .mn-out .mn-i { width: 100%; border: 0; background: none; text-align: left; }
+.mn-out form { margin: 0; }
 .mn-out .mn-i:hover { background: var(--fill); }
 /* A short list of places, then a line, then the small print. */
 .mn-foot { margin: 12px 8px 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--faint); font-size: .75rem; line-height: 1.5; }
