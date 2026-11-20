@@ -2,7 +2,7 @@
 regional, Gigantamax and Mega forms, with English names, from PokeAPI's public pages. Only those with official artwork
 are kept (the game shows that picture). Run it again to pick up new Pokémon: python tools/arcade_mons.py
 
-Each entry: [picture number, name, kind, species number]
+Each entry: [picture number, name, kind, species number, [types]]
   kind: "" a species, "alola" / "galar" / "hisui" / "paldea" a regional form, "gmax" Gigantamax, "mega" Mega.
 """
 import json, pathlib, sys, urllib.request, concurrent.futures as cf
@@ -82,6 +82,14 @@ def has_art(e):
 with cf.ThreadPoolExecutor(24) as pool:
     ok = list(pool.map(has_art, entries))
 kept = [e for e, k in zip(entries, ok) if k]
+# Each one's types, for Type Challenge.
+def types_of(e):
+    d = get(f"{API}/pokemon/{e[0]}")
+    return [t["type"]["name"] for t in sorted(d["types"], key=lambda t: t["slot"])]
+
+with cf.ThreadPoolExecutor(16) as pool:
+    for e, t in zip(kept, pool.map(types_of, kept)):
+        e.append(t)
 # Two entries with the same name (a form PokeAPI lists twice): keep the first.
 seen, final = set(), []
 for e in kept:

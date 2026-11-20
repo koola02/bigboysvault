@@ -964,7 +964,6 @@ pub async fn arcade_score(State(app): State<App>, h: HeaderMap, Path(game): Path
     let (kept, rank) = match saved {
         Saved::Best(r) => ("best", r),
         Saved::Kept(r) => ("kept", r),
-        Saved::Already(r) => ("already", r),
     };
     Ok(ok(json!({ "ok": true, "kept": kept, "rank": rank, "board": board })))
 }

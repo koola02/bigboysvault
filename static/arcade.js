@@ -1,7 +1,7 @@
 // Vault Arcade (templates/arcade.html; scores: src/arcade.rs). Four light games, a phone first: no downloads, no 3D,
 // only small moves. Each opens from its tile (#who, #memory, #types, #price) with Play and Top 10; Back returns.
 // Anyone can play; a logged-in trainer's score is saved when a game ends. The leaderboards are never reset: each
-// trainer's best ever, or for Type Challenge every day's score added up.
+// trainer's best ever, which only a better score replaces.
 (() => {
   const root = document.getElementById('arcade'); if (!root || !window.ArcadeDex) return;
   const D = window.ArcadeDex;
@@ -17,14 +17,9 @@
   const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1, r); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const peso = (n) => '₱' + Math.round(n).toLocaleString('en-US');
   const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  // Today in the Philippines ("2026-11-20"): the day Type Challenge's questions and every leaderboard belong to.
-  const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-  // The same random numbers for everyone on the same day (Type Challenge).
-  const seeded = (text) => { let h = 1779033703 ^ text.length; for (let i = 0; i < text.length; i++) { h = Math.imul(h ^ text.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); } return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; };
   // Words on a type's colour: white on the dark ones, dark on the rest (easy to read either way).
   const DARK_TYPES = ['fighting', 'poison', 'ghost', 'dragon', 'dark'];
   const typeChip = (t) => { const s = el('span', 'arc-type', D.cap(t)); s.style.setProperty('--c', D.COLOR[t]); s.style.setProperty('--fg', DARK_TYPES.includes(t) ? '#fff' : '#10131f'); return s; };
-  const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} } };
 
   // ---------- the tiles: today's top score on each ----------
   function tops() {
@@ -37,7 +32,7 @@
   // ---------- leaderboard ----------
   function detail(game, r) {
     if (game === 'memory') return `Board ${r.level} · ${r.moves} Moves · ${clock(r.ms)}`;
-    if (game === 'types') return `${r.level} Day${r.level === 1 ? '' : 's'} Played`;
+    if (game === 'types') return `${r.score}/10 · ${clock(r.ms)}`;
     if (game === 'who') return `Level ${r.level}`;
     return `Best Streak ${r.score}`;
   }
@@ -73,7 +68,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Your score didn’t save. Please try again.');
       boards[game] = j.board || boards[game]; tops();
-      line.textContent = j.kept === 'best' ? `Saved! You’re #${j.rank} on the leaderboard.` : j.kept === 'already' ? `Today’s challenge was already counted. You’re #${j.rank} on the leaderboard.` : `Saved. Your best is still higher. You’re #${j.rank} on the leaderboard.`;
+      line.textContent = j.kept === 'best' ? `New personal best! You’re #${j.rank} on the leaderboard.` : `Your personal best is still higher. You’re #${j.rank} on the leaderboard.`;
       line.classList.add('ok');
     } catch (e) { line.textContent = e.message; line.classList.add('bad'); }
   }
@@ -129,8 +124,8 @@
   let allMons = null;
   async function monsList() {
     if (allMons) return allMons;
-    const r = await fetch('/static/arcade-mons.json?v=1');
-    allMons = (await r.json()).map(([id, name, kind, sp]) => ({ id, name, kind, sp }));
+    const r = await fetch('/static/arcade-mons.json?v=2');
+    allMons = (await r.json()).map(([id, name, kind, sp, types]) => ({ id, name, kind, sp, types: types || [] }));
     return allMons;
   }
   // A spot on the Pokémon itself (not empty background) for a close-up, as fractions of the picture; the middle if the
@@ -293,84 +288,107 @@
   }
 
   // ===================== 3. Type Challenge =====================
-  // The same 10 questions for everyone today: a Pokémon's type, or which type hits a type (or a Pokémon) hard. The first
-  // try of the day goes on the leaderboard; another try is practice.
-  function questions(day) {
-    const r = seeded('types:' + day), qs = [];
-    const mons = shuffle(D.MONS.slice(), r);
-    for (let i = 0; i < 10; i++) {
-      const mon = mons[i];
-      if (i % 3 === 2) {
-        // Which type is super effective against this type (or this one-type Pokémon)?
-        const single = mons.slice(10).find((m) => m.types.length === 1 && D.beats(m.types[0]).length);
-        const useMon = i === 5 && single;
-        const hittable = D.TYPES.filter((x) => D.beats(x).length);
-        const t = useMon ? single.types[0] : hittable[rnd(hittable.length, r)];
-        const good = D.beats(t), right = good[rnd(good.length, r)];
-        const wrong = shuffle(D.TYPES.filter((x) => !good.includes(x)), r).slice(0, 3);
-        qs.push({ kind: 'beats', t, mon: useMon ? single : null, right, opts: shuffle([right, ...wrong], r).map((x) => [x]) });
+  // Ten new questions every time it opens (the owner, 20 Nov 2026: random each time, not the same set and order), from
+  // every Pokémon and form: what type it is, or which type is super effective against a type or a Pokémon. About half
+  // the Pokémon are ones people often get wrong (Charizard isn't Dragon, Gyarados isn't Dragon, Clefairy is Fairy…),
+  // and the wrong answers are the types people mix them up with (for Charizard: Fire / Dragon, Dragon / Flying, Fire).
+  // Every run counts: the leaderboard keeps each trainer's best.
+  const TRICKY = [6, 130, 149, 142, 131, 94, 38, 35, 39, 122, 184, 282, 468, 303, 81, 212, 208, 448, 445, 330, 334, 373, 230, 302, 442, 105, 103,
+    12, 18, 85, 83, 249, 250, 384, 151, 133, 143, 95, 76, 124, 54, 55, 80, 121, 778, 887, 823, 748, 598, 479, 700, 197, 196, 359, 609, 635,
+    612, 681, 715, 776, 784, 801, 892, 1000, 997, 10034, 10035, 10104, 10115, 10114, 10166, 10169];
+  // The types people confuse a type with.
+  const LOOKS = {
+    fire: ['dragon', 'flying', 'fighting'], water: ['ice', 'dragon', 'psychic'], grass: ['bug', 'poison', 'fairy'], electric: ['steel', 'flying', 'psychic'],
+    flying: ['dragon', 'normal', 'fairy'], dragon: ['flying', 'fire', 'ground'], psychic: ['fairy', 'ghost', 'dark'], ghost: ['dark', 'psychic', 'poison'],
+    dark: ['ghost', 'fighting', 'poison'], fairy: ['psychic', 'normal', 'flying'], steel: ['rock', 'electric', 'ground'], rock: ['ground', 'steel', 'fighting'],
+    ground: ['rock', 'steel', 'dragon'], ice: ['water', 'flying', 'fairy'], bug: ['grass', 'flying', 'poison'], poison: ['dark', 'ghost', 'grass'],
+    fighting: ['normal', 'dark', 'steel'], normal: ['flying', 'fairy', 'fighting'],
+  };
+  const key = (ts) => ts.slice().sort().join('/');
+  // Three wrong answers that look right: one type swapped for a look-alike, a type dropped, or one added.
+  function lookalikes(ts) {
+    const out = new Map([[key(ts), ts]]);
+    const add = (o) => { if (o.length && o[0] !== o[1] && !out.has(key(o)) && out.size < 4) out.set(key(o), o); };
+    const [a, b] = ts;
+    if (b) {
+      shuffle([() => add([a]), () => add([b]), () => add([a, pick(LOOKS[b])]), () => add([pick(LOOKS[a]), b]), () => add([pick(LOOKS[a]), pick(LOOKS[b])])]).forEach((f) => f());
+    } else {
+      shuffle([() => add([a, pick(LOOKS[a])]), () => add([pick(LOOKS[a])]), () => add([pick(LOOKS[a]), a === 'flying' ? 'normal' : 'flying']), () => add([pick(LOOKS[a])])]).forEach((f) => f());
+    }
+    while (out.size < 4) add([pick(D.TYPES)].concat(Math.random() < 0.5 ? [pick(D.TYPES)] : []));
+    return shuffle([...out.values()]);
+  }
+  const pick = (a) => a[rnd(a.length)];
+  function questions(mons) {
+    const byId = new Map(mons.map((m) => [m.id, m])), qs = [], used = new Set();
+    const tricky = shuffle(TRICKY.map((id) => byId.get(id)).filter(Boolean));
+    const anyMon = () => { const pool = mons.filter((m) => m.kind !== 'gmax'); return pool[rnd(pool.length)]; };
+    const fresh = (m) => m && !used.has(m.id) && (used.add(m.id), true);
+    // 6 or 7 "what type", the rest "super effective", in a random order.
+    const kinds = shuffle(Array.from({ length: 10 }, (_, i) => (i < 6 + rnd(2) ? 'type' : 'beats')));
+    for (const kind of kinds) {
+      if (kind === 'type') {
+        let mon = Math.random() < 0.5 ? tricky.pop() : null;
+        while (!fresh(mon)) mon = anyMon();
+        qs.push({ kind, mon, right: key(mon.types), opts: lookalikes(mon.types) });
       } else {
-        // What type is this Pokémon?
-        const right = mon.types.join('/');
-        const seen = new Set([right]), opts = [mon.types];
-        for (const m of shuffle(D.MONS.slice(), r)) { const k = m.types.join('/'); if (!seen.has(k) && m.types.length === mon.types.length) { seen.add(k); opts.push(m.types); } if (opts.length === 4) break; }
-        qs.push({ kind: 'type', mon, right, opts: shuffle(opts, r) });
+        // Against a one-type Pokémon, or a type on its own.
+        let mon = null;
+        if (Math.random() < 0.5) { for (let k = 0; k < 40 && !mon; k++) { const m = anyMon(); if (m.types.length === 1 && fresh(m)) mon = m; } }
+        const t = mon ? mon.types[0] : pick(D.TYPES);
+        const good = D.beats(t), right = pick(good);
+        // Wrong answers: types that seem strong but aren't (the look-alikes first), then others.
+        const wrong = [...new Set([...LOOKS[t], ...shuffle(D.TYPES.slice())])].filter((x) => !good.includes(x)).slice(0, 3);
+        qs.push({ kind, t, mon, right, opts: shuffle([right, ...wrong]).map((x) => [x]) });
       }
     }
     return qs;
   }
   function types() {
     const f = frame('types');
-    const day = today(), key = 'arc-types-' + day;
-    let st;
-    const start = () => { st = { i: 0, right: 0, t0: Date.now(), qs: questions(day), practice: store.get(key) === 'done' }; ask(); };
+    let st, mons = [];
+    const start = async () => {
+      f.body.replaceChildren(el('p', 'arc-empty', 'Shuffling the questions…'));
+      try { mons = await monsList(); } catch (_) { f.body.replaceChildren(el('p', 'arc-empty', 'The Pokémon didn’t load. Please try again.')); return; }
+      st = { i: 0, right: 0, t0: Date.now(), qs: questions(mons) };
+      ask();
+    };
     function ask() {
       const q = st.qs[st.i];
       f.body.replaceChildren();
-      const hud = el('div', 'arc-hud'); hud.append(el('span', null, `Question ${st.i + 1} Of 10`), el('span', null, `Right ${st.right}`), el('span', null, st.practice ? 'Practice' : 'Counts Today'));
+      const hud = el('div', 'arc-hud'); hud.append(el('span', null, `Question ${st.i + 1} Of 10`), el('span', null, `Right ${st.right}`));
       const card = el('div', 'arc-tq');
-      if (q.kind === 'type') {
+      if (q.mon) {
         const img = el('img', 'arc-reveal'); img.alt = q.mon.name; img.src = D.art(q.mon.id); img.width = 200; img.height = 200;
-        card.append(img, el('p', 'arc-tq-q', `What type is ${q.mon.name}?`));
-      } else if (q.mon) {
-        const img = el('img', 'arc-reveal'); img.alt = q.mon.name; img.src = D.art(q.mon.id); img.width = 200; img.height = 200;
-        card.append(img, el('p', 'arc-tq-q', `Which type is super effective against ${q.mon.name}?`));
+        card.append(img, el('p', 'arc-tq-q', q.kind === 'type' ? `What type is ${q.mon.name}?` : `Which type is super effective against ${q.mon.name}?`));
       } else {
         const big = el('div', 'arc-bigtype'); big.append(typeChip(q.t));
         card.append(big, el('p', 'arc-tq-q', `Which type is super effective against ${D.cap(q.t)}?`));
       }
       const opts = el('div', 'arc-opts arc-topts');
       let done = false;
+      const isRight = (o) => (q.kind === 'type' ? key(o) === q.right : o[0] === q.right);
       q.opts.forEach((o) => {
-        const k = o.join('/'), b = btn('arc-opt');
+        const b = btn('arc-opt');
         o.forEach((t) => b.append(typeChip(t)));
         b.setAttribute('aria-label', o.map(D.cap).join(' And '));
         b.addEventListener('click', () => {
           if (done) return; done = true;
-          const good = q.kind === 'type' ? k === q.right : o[0] === q.right;
-          opts.querySelectorAll('button').forEach((x, j) => { x.disabled = true; const ok = q.kind === 'type' ? q.opts[j].join('/') === q.right : q.opts[j][0] === q.right; if (ok) x.classList.add('right'); });
+          const good = isRight(o);
+          opts.querySelectorAll('button').forEach((x, j) => { x.disabled = true; if (isRight(q.opts[j])) x.classList.add('right'); });
           if (!good) b.classList.add('wrong'); else st.right++;
-          setTimeout(() => { st.i++; if (st.i < 10) ask(); else end(); }, good ? 900 : 1500);
+          setTimeout(() => { st.i++; if (st.i < 10) ask(); else end(); }, good ? 900 : 1600);
         });
         opts.append(b);
       });
       f.body.append(hud, card, opts);
     }
     function end() {
-      const ms = Date.now() - st.t0, practice = st.practice;
-      store.set(key, 'done');
-      const lines = [`You got ${st.right} of 10 in ${clock(ms)}.`, practice ? 'This was practice: only today’s first try adds to your leaderboard total.' : 'It adds to your leaderboard total. New questions tomorrow!'];
-      if (practice) {
-        f.body.replaceChildren();
-        const card = el('div', 'arc-end'); card.append(el('h2', 'arc-end-t', 'Practice Done!'));
-        lines.forEach((l) => card.append(el('p', 'arc-end-l', l)));
-        const acts = el('div', 'arc-acts'); acts.append(btn('btn arc-go', 'Practice Again', start), btn('btn ghost', 'Top 10', () => f.show('lead'))); card.append(acts);
-        f.body.append(card);
-      } else finish(f.body, 'types', `${st.right}/10!`, lines, { score: st.right, level: 0, moves: 10, ms }, start, f);
+      const ms = Date.now() - st.t0;
+      finish(f.body, 'types', `${st.right}/10!`, [`You got ${st.right} of 10 in ${clock(ms)}.`, 'Play again for 10 new questions!'], { score: st.right, level: 0, moves: 10, ms }, start, f);
     }
     const intro = el('div', 'arc-intro');
-    const played = store.get(key) === 'done';
-    intro.append(el('p', null, played ? 'You’ve played today’s challenge. Practice it again, or come back tomorrow for 10 new questions.' : 'Ten questions, the same for everyone today: a Pokémon’s type, or which type is super effective. Your first try each day adds to your leaderboard total.'), btn('btn arc-go', played ? 'Practice' : 'Start', start));
+    intro.append(el('p', null, 'Ten questions, new every time: a Pokémon’s type, or which type is super effective. Watch out for the tricky ones! Your best run goes on the leaderboard.'), btn('btn arc-go', 'Start', start));
     f.body.append(intro);
   }
 
