@@ -902,7 +902,7 @@ struct ArcadePage {
     nav: Chrome,
     /// Logged in: scores are saved.
     signed: bool,
-    /// Today's leaderboards, { game: [rows] }, as JSON for static/arcade.js.
+    /// The leaderboards (never reset), { game: [rows] }, as JSON for static/arcade.js.
     boards: String,
 }
 
@@ -910,19 +910,18 @@ fn board_json(rows: &[marcuru_rs::arcade::Row], me: i64) -> Value {
     json!(rows.iter().map(|r| json!({ "name": r.name, "avatar": r.avatar, "score": r.score, "level": r.level, "moves": r.moves, "ms": r.ms, "me": r.member_id == me })).collect::<Vec<_>>())
 }
 
-/// GET /arcade, from the menu: the games, and today's leaderboards. Anyone can play; saving a score needs an account.
+/// GET /arcade, from the menu: the games, and their leaderboards (never reset). Anyone can play; saving a score needs an account.
 pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?.map(|m| m.id);
     let (mut nav, boards) = with_db(&app, move |c| {
-        let day = marcuru_rs::arcade::day_of(c, crate::unix_now())?;
         let mut b = json!({});
         for g in marcuru_rs::arcade::GAMES {
-            b[g] = board_json(&marcuru_rs::arcade::board(c, g, &day, 10)?, me.unwrap_or(-1));
+            b[g] = board_json(&marcuru_rs::arcade::board(c, g, 10)?, me.unwrap_or(-1));
         }
         Ok((chrome(c)?, b.to_string()))
     })
     .await?;
-    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Quick Pokémon games to play on your phone: name the silhouette, match the pairs, know your types and guess the pricier card. Daily leaderboards.".into(), path: "/arcade".into(), kind: "website", ..Default::default() };
+    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Quick Pokémon games to play on your phone: name the silhouette, match the pairs, know your types and guess the pricier card. Climb the leaderboards.".into(), path: "/arcade".into(), kind: "website", ..Default::default() };
     Ok(html(render(ArcadePage { nav, signed: me.is_some(), boards: boards.replace("</", "<\\/") })?))
 }
 
@@ -938,7 +937,7 @@ pub struct ArcadeScore {
 }
 
 /// POST /arcade/{game}/score {score, level, moves, ms}: a logged-in trainer's score. Answers with what was kept, where
-/// it stands and the day's board.
+/// it stands and the game's board.
 pub async fn arcade_score(State(app): State<App>, h: HeaderMap, Path(game): Path<String>, Json(req): Json<ArcadeScore>) -> Res {
     let m = match acting(&app, &h).await? {
         Ok(m) => m,
@@ -958,8 +957,7 @@ pub async fn arcade_score(State(app): State<App>, h: HeaderMap, Path(game): Path
     let g = game.clone();
     let (saved, board) = with_db(&app, move |c| {
         let saved = marcuru_rs::arcade::save(c, id, &g, req.score, level, moves, ms, now)?;
-        let day = marcuru_rs::arcade::day_of(c, now)?;
-        Ok((saved, board_json(&marcuru_rs::arcade::board(c, &g, &day, 10)?, id)))
+        Ok((saved, board_json(&marcuru_rs::arcade::board(c, &g, 10)?, id)))
     })
     .await?;
     use marcuru_rs::arcade::Saved;

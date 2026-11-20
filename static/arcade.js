@@ -1,6 +1,7 @@
 // Vault Arcade (templates/arcade.html; scores: src/arcade.rs). Four light games, a phone first: no downloads, no 3D,
-// only small moves. Each opens from its tile (#who, #memory, #types, #price) with Play and Today's Top 10; Back returns.
-// Anyone can play; a logged-in trainer's score is saved when a game ends (the server keeps their best of the day).
+// only small moves. Each opens from its tile (#who, #memory, #types, #price) with Play and Top 10; Back returns.
+// Anyone can play; a logged-in trainer's score is saved when a game ends. The leaderboards are never reset: each
+// trainer's best ever, or for Type Challenge every day's score added up.
 (() => {
   const root = document.getElementById('arcade'); if (!root || !window.ArcadeDex) return;
   const D = window.ArcadeDex;
@@ -29,21 +30,21 @@
   function tops() {
     root.querySelectorAll('[data-top]').forEach((n) => {
       const b = boards[n.dataset.top] || [];
-      n.textContent = b.length ? `Top Today: ${b[0].name} · ${b[0].score}` : 'No Scores Yet Today. Be The First!';
+      n.textContent = b.length ? `Top Player: ${b[0].name} · ${b[0].score}` : 'No Scores Yet. Be The First!';
     });
   }
 
   // ---------- leaderboard ----------
   function detail(game, r) {
     if (game === 'memory') return `Board ${r.level} · ${r.moves} Moves · ${clock(r.ms)}`;
-    if (game === 'types') return `${r.score}/10 · ${clock(r.ms)}`;
+    if (game === 'types') return `${r.level} Day${r.level === 1 ? '' : 's'} Played`;
     if (game === 'who') return `Level ${r.level}`;
-    return `${r.score} In A Row`;
+    return `Best Streak ${r.score}`;
   }
   function boardView(game) {
     const box = el('div', 'arc-board');
     const rows = boards[game] || [];
-    if (!rows.length) { box.append(el('p', 'arc-empty', 'No scores yet today. Play now and take the top spot!')); return box; }
+    if (!rows.length) { box.append(el('p', 'arc-empty', 'No scores yet. Play now and take the top spot!')); return box; }
     const ol = el('ol', 'arc-rows');
     rows.forEach((r, i) => {
       const li = el('li', r.me ? 'me' : null);
@@ -72,7 +73,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Your score didn’t save. Please try again.');
       boards[game] = j.board || boards[game]; tops();
-      line.textContent = j.kept === 'best' ? `Saved! You’re #${j.rank} today.` : j.kept === 'already' ? `Today’s challenge was already counted. You’re #${j.rank} today.` : `Your best today is still higher. You’re #${j.rank}.`;
+      line.textContent = j.kept === 'best' ? `Saved! You’re #${j.rank} on the leaderboard.` : j.kept === 'already' ? `Today’s challenge was already counted. You’re #${j.rank} on the leaderboard.` : `Saved. Your best is still higher. You’re #${j.rank} on the leaderboard.`;
       line.classList.add('ok');
     } catch (e) { line.textContent = e.message; line.classList.add('bad'); }
   }
@@ -85,7 +86,7 @@
     const top = el('div', 'arc-bar');
     top.append(btn('btn ghost sm arc-out', '‹ Arcade', () => { location.hash = ''; }), el('h1', 'arc-gt', NAMES[game]));
     const tabs = el('div', 'arc-tabs'); tabs.setAttribute('role', 'tablist');
-    const play = btn('on', 'Play'), lead = btn(null, 'Today’s Top 10');
+    const play = btn('on', 'Play'), lead = btn(null, 'Top 10');
     [play, lead].forEach((b) => b.setAttribute('role', 'tab'));
     tabs.append(play, lead);
     const body = el('div', 'arc-body t-' + game);
@@ -108,7 +109,7 @@
     card.append(el('h2', 'arc-end-t', title));
     lines.forEach((l) => card.append(el('p', 'arc-end-l', l)));
     const acts = el('div', 'arc-acts');
-    acts.append(btn('btn arc-go', 'Play Again', again), btn('btn ghost', 'Today’s Top 10', () => f.show('lead')));
+    acts.append(btn('btn arc-go', 'Play Again', again), btn('btn ghost', 'Top 10', () => f.show('lead')));
     card.append(acts);
     body.append(card);
     save(game, data, card);
@@ -302,18 +303,18 @@
     function end() {
       const ms = Date.now() - st.t0, practice = st.practice;
       store.set(key, 'done');
-      const lines = [`You got ${st.right} of 10 in ${clock(ms)}.`, practice ? 'This was practice: today’s first try is the one on the leaderboard.' : 'New questions tomorrow!'];
+      const lines = [`You got ${st.right} of 10 in ${clock(ms)}.`, practice ? 'This was practice: only today’s first try adds to your leaderboard total.' : 'It adds to your leaderboard total. New questions tomorrow!'];
       if (practice) {
         f.body.replaceChildren();
         const card = el('div', 'arc-end'); card.append(el('h2', 'arc-end-t', 'Practice Done!'));
         lines.forEach((l) => card.append(el('p', 'arc-end-l', l)));
-        const acts = el('div', 'arc-acts'); acts.append(btn('btn arc-go', 'Practice Again', start), btn('btn ghost', 'Today’s Top 10', () => f.show('lead'))); card.append(acts);
+        const acts = el('div', 'arc-acts'); acts.append(btn('btn arc-go', 'Practice Again', start), btn('btn ghost', 'Top 10', () => f.show('lead'))); card.append(acts);
         f.body.append(card);
       } else finish(f.body, 'types', `${st.right}/10!`, lines, { score: st.right, level: 0, moves: 10, ms }, start, f);
     }
     const intro = el('div', 'arc-intro');
     const played = store.get(key) === 'done';
-    intro.append(el('p', null, played ? 'You’ve played today’s challenge. Practice it again, or come back tomorrow for 10 new questions.' : 'Ten questions, the same for everyone today: a Pokémon’s type, or which type is super effective. Your first try today goes on the leaderboard.'), btn('btn arc-go', played ? 'Practice' : 'Start', start));
+    intro.append(el('p', null, played ? 'You’ve played today’s challenge. Practice it again, or come back tomorrow for 10 new questions.' : 'Ten questions, the same for everyone today: a Pokémon’s type, or which type is super effective. Your first try each day adds to your leaderboard total.'), btn('btn arc-go', played ? 'Practice' : 'Start', start));
     f.body.append(intro);
   }
 
