@@ -116,56 +116,112 @@
   }
 
   // ===================== 1. Who's That Pokémon? =====================
-  // Name the silhouette. Five right answers make a level: level 1 is the best-known Pokémon with three answers to pick
-  // from; then all 151 with four; from level 3 the wrong answers share a type; from level 4 there are 10 seconds.
-  // Three misses end the run. Each right answer is worth 10 points times the level.
+  // Every Pokémon of every generation, with regional, Gigantamax and Mega forms (static/arcade-mons.json, made by
+  // tools/arcade_mons.py). Always four answers, and a timer on every picture: out of time scores nothing and costs a
+  // heart, like a wrong answer. Five right answers make a level:
+  //   1: the best-known Pokémon, silhouettes, 12 seconds;
+  //   2: generations 1 to 5, 10 seconds, and some close-ups (a part of the Pokémon in colour: an eye, a foot, a tail);
+  //   3: every generation, 9 seconds, more close-ups;
+  //   4 and up: forms too (Alolan, Galarian, Hisuian, Paldean, Gigantamax, Mega), 8 seconds (7 from level 6), close-ups
+  //   nearly half the time, closer in.
+  // A right answer is worth 10 points times the level (15 for a close-up). Three hearts lost end the run.
+  const POPULAR = [...D.EASY, 448, 658, 778, 700, 197, 196, 249, 250, 384, 445, 282, 887, 906, 909, 912, 25];
+  let allMons = null;
+  async function monsList() {
+    if (allMons) return allMons;
+    const r = await fetch('/static/arcade-mons.json?v=1');
+    allMons = (await r.json()).map(([id, name, kind, sp]) => ({ id, name, kind, sp }));
+    return allMons;
+  }
+  // A spot on the Pokémon itself (not empty background) for a close-up, as fractions of the picture; the middle if the
+  // picture can't be read.
+  function focus(img) {
+    try {
+      const n = 64, c = document.createElement('canvas'); c.width = n; c.height = n;
+      const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n);
+      const a = x.getImageData(0, 0, n, n).data, solid = (i, j) => i >= 0 && j >= 0 && i < n && j < n && a[(j * n + i) * 4 + 3] > 200;
+      const pts = [];
+      for (let j = 6; j < n - 6; j++) for (let i = 6; i < n - 6; i++) if (solid(i, j) && solid(i - 5, j) && solid(i + 5, j) && solid(i, j - 5) && solid(i, j + 5)) pts.push([i, j]);
+      if (!pts.length) return [0.5, 0.5];
+      const [i, j] = pts[rnd(pts.length)];
+      return [i / n, j / n];
+    } catch (_) { return [0.5, 0.5]; }
+  }
   function who() {
     const f = frame('who');
-    let st;
-    const start = () => { st = { right: 0, score: 0, lives: 3, seen: new Set(), t0: Date.now() }; ask(); };
+    let st, mons = [];
     const level = () => 1 + Math.floor(st.right / 5);
+    const start = async () => {
+      f.body.replaceChildren(el('p', 'arc-empty', 'Gathering every Pokémon…'));
+      try { mons = await monsList(); } catch (_) { f.body.replaceChildren(el('p', 'arc-empty', 'The Pokémon didn’t load. Please try again.')); return; }
+      st = { right: 0, score: 0, lives: 3, seen: new Set(), t0: Date.now() };
+      ask();
+    };
+    function plan(lv) {
+      const species = mons.filter((m) => !m.kind);
+      if (lv === 1) return { pool: species.filter((m) => POPULAR.includes(m.id)), secs: 12, zoom: 0, close: 0 };
+      if (lv === 2) return { pool: species.filter((m) => m.id <= 649), secs: 10, zoom: 3, close: 0.25 };
+      if (lv === 3) return { pool: species, secs: 9, zoom: 3.4, close: 0.35 };
+      return { pool: mons, secs: lv >= 6 ? 7 : 8, zoom: 4, close: 0.45 };
+    }
+    // Three wrong answers that could fool you: for a form, its own species and other forms; otherwise Pokémon near it
+    // in number (the same generation), or for level 1 other well-known ones.
+    function choices(mon, lv, pool) {
+      const out = new Map([[mon.name, mon]]);
+      const add = (list) => { for (const m of shuffle(list.slice())) { if (out.size >= 4) break; if (!out.has(m.name)) out.set(m.name, m); } };
+      if (mon.kind) { add(mons.filter((m) => m.sp === mon.sp && m !== mon)); add(mons.filter((m) => m.kind === mon.kind)); }
+      if (lv === 1) add(pool);
+      else add(mons.filter((m) => !m.kind && Math.abs(m.id - (mon.sp || mon.id)) <= 40));
+      add(pool);
+      return shuffle([...out.values()]);
+    }
     function ask() {
-      const lv = level();
-      const pool = lv === 1 ? D.EASY.map(D.byId) : D.MONS;
-      let fresh = pool.filter((m) => !st.seen.has(m.id)); if (fresh.length < 4) { st.seen.clear(); fresh = pool; }
+      const lv = level(), p = plan(lv);
+      let fresh = p.pool.filter((m) => !st.seen.has(m.id)); if (fresh.length < 4) { st.seen.clear(); fresh = p.pool; }
       const mon = fresh[rnd(fresh.length)]; st.seen.add(mon.id);
-      const n = lv === 1 ? 3 : 4;
-      let others = D.MONS.filter((m) => m.id !== mon.id && (lv === 1 ? D.EASY.includes(m.id) : true));
-      if (lv >= 3) { const same = others.filter((m) => m.types[0] === mon.types[0]); if (same.length >= n - 1) others = same; }
-      const choices = shuffle([mon, ...shuffle(others.slice()).slice(0, n - 1)]);
+      const close = Math.random() < p.close;
       f.body.replaceChildren();
       const hud = el('div', 'arc-hud');
       hud.append(el('span', null, `Level ${lv}`), el('span', null, `Score ${st.score}`), el('span', 'arc-lives', '♥'.repeat(st.lives) + '♡'.repeat(3 - st.lives)));
-      const pic = el('div', 'arc-who-pic');
-      const img = el('img', 'arc-shadow'); img.alt = 'A Pokémon In Shadow'; img.src = D.art(mon.id); img.width = 240; img.height = 240;
+      const pic = el('div', 'arc-who-pic' + (close ? ' arc-close' : ''));
+      const img = el('img', close ? null : 'arc-shadow'); if (close) img.style.visibility = 'hidden'; img.alt = close ? 'A Close-Up Of A Pokémon' : 'A Pokémon In Shadow'; img.crossOrigin = 'anonymous'; img.width = 240; img.height = 240;
       pic.append(img);
-      const say = el('p', 'arc-who-say', 'Who’s that Pokémon?');
-      const opts = el('div', 'arc-opts');
-      let timer = null, done = false;
+      const say = el('p', 'arc-who-say', close ? 'Whose close-up is this?' : 'Who’s that Pokémon?');
       const bar = el('div', 'arc-time'); const fill = el('i'); bar.append(fill);
+      const opts = el('div', 'arc-opts');
+      let timer = null, done = false, ready = false;
       const answer = (m, b) => {
-        if (done) return; done = true; clearInterval(timer);
-        const good = m && m.id === mon.id;
-        img.classList.remove('arc-shadow'); img.classList.add('arc-reveal');
-        say.textContent = good ? `Yes! It’s ${mon.name}!` : `It’s ${mon.name}!`; say.classList.add(good ? 'good' : 'bad');
-        opts.querySelectorAll('button').forEach((x) => { x.disabled = true; if (x.dataset.id === String(mon.id)) x.classList.add('right'); });
+        if (done || !ready) return; done = true; clearInterval(timer);
+        const good = m && m.name === mon.name;
+        img.classList.remove('arc-shadow'); img.classList.add('arc-reveal'); img.style.transform = '';
+        say.textContent = good ? `Yes! It’s ${mon.name}!` : m ? `It’s ${mon.name}!` : `Time’s up! It’s ${mon.name}.`; say.classList.add(good ? 'good' : 'bad');
+        opts.querySelectorAll('button').forEach((x) => { x.disabled = true; if (x.textContent === mon.name) x.classList.add('right'); });
         if (b && !good) b.classList.add('wrong');
-        if (good) { st.right++; st.score += 10 * lv; } else st.lives--;
-        setTimeout(() => (st.lives > 0 ? ask() : over()), good ? 1100 : 1700);
+        if (good) { st.right++; st.score += (close ? 15 : 10) * lv; } else st.lives--;
+        setTimeout(() => (st.lives > 0 ? ask() : over()), good ? 1200 : 1900);
       };
-      choices.forEach((m) => { const b = btn('arc-opt', m.name, () => answer(m, b)); b.dataset.id = m.id; opts.append(b); });
-      f.body.append(hud, pic, say, opts);
-      if (lv >= 4) {
-        const t0 = Date.now(), total = 10000; f.body.insertBefore(bar, say);
+      choices(mon, lv, p.pool).forEach((m) => { const b = btn('arc-opt', m.name, () => answer(m, b)); opts.append(b); });
+      f.body.append(hud, pic, bar, say, opts);
+      // The timer starts once the picture shows (a slow connection doesn't eat the time).
+      const go = () => {
+        if (ready) return; ready = true;
+        // A close-up is zoomed in before it shows, so the whole Pokémon never flashes up; answering zooms back out.
+        if (close) { const [fx, fy] = focus(img); img.style.transformOrigin = `${fx * 100}% ${fy * 100}%`; img.style.transform = `scale(${p.zoom})`; void img.offsetWidth; img.classList.add('arc-zoom'); img.style.visibility = ''; }
+        const t0 = Date.now(), total = p.secs * 1000;
         timer = setInterval(() => { const left = total - (Date.now() - t0); fill.style.width = `${Math.max(0, left / total) * 100}%`; if (left <= 0) answer(null, null); }, 100);
         stop = () => clearInterval(timer);
-      }
+      };
+      img.addEventListener('load', go, { once: true });
+      img.addEventListener('error', () => { ready = true; done = true; ask(); }, { once: true });
+      img.src = D.art(mon.id);
+      // The next one's picture starts loading now.
+      const next = new Image(); next.crossOrigin = 'anonymous'; next.src = D.art(fresh[rnd(fresh.length)].id);
     }
     function over() {
       finish(f.body, 'who', 'Game Over!', [`Score: ${st.score}`, `You reached level ${level()} with ${st.right} right.`], { score: st.score, level: level(), moves: st.right, ms: Date.now() - st.t0 }, start, f);
     }
     const intro = el('div', 'arc-intro');
-    intro.append(el('p', null, 'A Pokémon hides in shadow. Pick its name! Every five right answers is a new level, and it gets harder. Three misses and the run ends.'), btn('btn arc-go', 'Start', start));
+    intro.append(el('p', null, 'Every Pokémon, from every generation. Pick its name before the time runs out! It gets harder every five right answers: close-ups, rare forms and less time. Three misses and the run ends.'), btn('btn arc-go', 'Start', start));
     f.body.append(intro);
   }
 
