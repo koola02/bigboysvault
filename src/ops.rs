@@ -499,7 +499,7 @@ fn tell_admins(c: &rusqlite::Connection, message: &str) -> rusqlite::Result<usiz
     let mut st = c.prepare("SELECT id FROM members WHERE role='admin' AND blocked=0")?;
     let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     for id in &ids {
-        sellers::notify(c, *id, "announcement", message, "/admin")?;
+        sellers::notify(c, *id, "announcement", message, "/admin/server-alerts")?;
     }
     Ok(ids.len())
 }
@@ -511,7 +511,7 @@ fn clean_note(note: &str) -> String {
 }
 
 /// "Nov 12, 6:15 AM" in Manila time (UTC+8, no daylight saving), for notes people read.
-fn manila_stamp(t: i64) -> String {
+pub(crate) fn manila_stamp(t: i64) -> String {
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let local = t + 8 * 3600;
     let (days, secs) = (local.div_euclid(86_400), local.rem_euclid(86_400));
@@ -537,7 +537,179 @@ fn mark_fixed(c: &rusqlite::Connection, job: &str, good_at: i64) -> rusqlite::Re
     )
 }
 
-/// Saves a job's report. A failure tells the admins, at most once per job every 6 hours. Returns true when they were told.
+/// Plain names for the VM's jobs, for the Server Alerts page.
+pub fn job_name(job: &str) -> &'static str {
+    match job {
+        "backup" => "Backup",
+        "prices" => "Prices",
+        "images" => "Pictures",
+        "checks" => "Page Checks",
+        "drill" => "Restore Drill",
+        "photos" => "Photo Tidy-Up",
+        "similar" => "More Like This",
+        "uptime" => "Site Up Check",
+        "update" => "Script Update",
+        _ => "Other",
+    }
+}
+
+/// How long the Server Alerts page keeps a problem after it was fixed.
+const ALERT_KEEP_DAYS: i64 = 90;
+
+/// One problem the VM reported, or the site noticed, for the Server Alerts page (the owner, 20 Nov 2026). A problem
+/// that keeps coming back is one row: when it started, when it was last seen, how many times, and when it was fixed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerAlert {
+    pub job: String,
+    /// "failed": the job said it went wrong. "late": the job hasn't worked for too long.
+    pub kind: String,
+    pub note: String,
+    pub first_at: i64,
+    pub last_at: i64,
+    pub times: i64,
+    /// 0 while it is still open.
+    pub fixed_at: i64,
+}
+
+/// Days since 1970 for a calendar date (the usual civil-date arithmetic, the reverse of `manila_stamp`'s).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+}
+
+/// "Nov 12, 6:15 AM" (Manila time, as `manila_stamp` writes it) back to a time, in the year that puts it closest to `near`.
+fn read_stamp(s: &str, near: i64) -> Option<i64> {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let mut w = s.split_whitespace();
+    let mon = w.next()?;
+    let month = MONTHS.iter().position(|m| *m == mon)? as i64 + 1;
+    let day: i64 = w.next()?.trim_end_matches(',').parse().ok()?;
+    let (h, mi) = w.next()?.split_once(':')?;
+    let (h, mi): (i64, i64) = (h.parse().ok()?, mi.parse().ok()?);
+    let h = match w.next()? {
+        "AM" => h % 12,
+        "PM" => h % 12 + 12,
+        _ => return None,
+    };
+    let year = 1970 + (near + 8 * 3600).div_euclid(86_400 * 365_2425 / 10_000);
+    (year - 1..=year + 1)
+        .map(|y| days_from_civil(y, month, day) * 86_400 + h * 3600 + mi * 60 - 8 * 3600)
+        .min_by_key(|t| (t - near).abs())
+}
+
+/// The alerts table, made on first use. A new table is filled from the VM warnings already in the admins' bell, so
+/// the page starts with what has happened so far: each admin got the same words, so one message is one problem.
+fn ensure_alerts(c: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let made: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='server_alerts'", [], |r| r.get(0))?;
+    if made > 0 {
+        return Ok(());
+    }
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS server_alerts(id INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT NOT NULL, kind TEXT NOT NULL,
+           note TEXT NOT NULL, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, times INTEGER NOT NULL DEFAULT 1,
+           fixed_at INTEGER NOT NULL DEFAULT 0);
+         CREATE INDEX IF NOT EXISTS server_alerts_open ON server_alerts(job, kind, fixed_at);",
+    )?;
+    let bell: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='notifications'", [], |r| r.get(0))?;
+    if bell == 0 {
+        return Ok(());
+    }
+    let mut st = c.prepare(
+        "SELECT message, MIN(created_at), MAX(created_at), COUNT(DISTINCT created_at) FROM notifications
+         WHERE kind='announcement' AND message LIKE '%VM: %' GROUP BY message ORDER BY MIN(created_at)",
+    )?;
+    let rows: Vec<(String, i64, i64, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<Result<_, _>>()?;
+    for (msg, first, last, times) in rows {
+        let Some(i) = msg.find("VM: ") else { continue };
+        let rest = &msg[i + 4..];
+        // "Fixed, working again (last good run Nov 12, 6:15 AM). VM: ..." was mended at that good run.
+        let fixed = if i > 0 {
+            msg.split_once("last good run ").and_then(|(_, s)| s.split_once(')')).and_then(|(s, _)| read_stamp(s, last)).unwrap_or(last).max(last)
+        } else {
+            0
+        };
+        let found = match rest.strip_prefix("the ") {
+            Some(r) => r.split_once(" job ").map(|(j, w)| (j, "late", capital(w.trim_end_matches(" Please check the VM.").trim_end_matches('.')))),
+            None => rest.split_once(" failed: ").map(|(j, n)| (j, "failed", capital(n))),
+        };
+        let Some((job, kind, note)) = found else { continue };
+        if !OPS_JOBS.iter().any(|j| j.0 == job) {
+            continue;
+        }
+        c.execute(
+            "INSERT INTO server_alerts(job, kind, note, first_at, last_at, times, fixed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            rusqlite::params![job, kind, note, first, last, times, fixed],
+        )?;
+    }
+    // Two open rows for one job and kind (an older warning nobody marked): only the newest stays open.
+    c.execute(
+        "UPDATE server_alerts SET fixed_at=last_at WHERE fixed_at=0 AND id NOT IN (SELECT MAX(id) FROM server_alerts WHERE fixed_at=0 GROUP BY job, kind)",
+        [],
+    )?;
+    Ok(())
+}
+
+/// The first letter in capitals, the rest as written (a note that starts with a web address stays as it is).
+fn capital(s: &str) -> String {
+    if s.starts_with("http") {
+        return s.to_string();
+    }
+    let mut ch = s.chars();
+    ch.next().map(|f| f.to_uppercase().chain(ch).collect()).unwrap_or_default()
+}
+
+/// A problem is seen: the open one for this job and kind is brought up to date, or a new one starts.
+/// Returns true when it is a new problem (only then are the admins told).
+fn log_alert(c: &rusqlite::Connection, job: &str, kind: &str, note: &str, now: i64) -> rusqlite::Result<bool> {
+    use rusqlite::OptionalExtension;
+    ensure_alerts(c)?;
+    let open: Option<i64> = c
+        .query_row("SELECT id FROM server_alerts WHERE job=?1 AND kind=?2 AND fixed_at=0 ORDER BY id DESC LIMIT 1", rusqlite::params![job, kind], |r| r.get(0))
+        .optional()?;
+    c.execute("DELETE FROM server_alerts WHERE fixed_at > 0 AND fixed_at < ?1", [now - ALERT_KEEP_DAYS * 86_400])?;
+    let note = capital(note);
+    match open {
+        Some(id) => {
+            c.execute("UPDATE server_alerts SET note=?2, last_at=?3, times=times+1 WHERE id=?1", rusqlite::params![id, note, now])?;
+            Ok(false)
+        }
+        None => {
+            c.execute("INSERT INTO server_alerts(job, kind, note, first_at, last_at) VALUES (?1, ?2, ?3, ?4, ?4)", rusqlite::params![job, kind, note, now])?;
+            Ok(true)
+        }
+    }
+}
+
+/// A job went well: every open problem of it is fixed now.
+fn close_alerts(c: &rusqlite::Connection, job: &str, now: i64) -> rusqlite::Result<usize> {
+    ensure_alerts(c)?;
+    c.execute("UPDATE server_alerts SET fixed_at=?2 WHERE job=?1 AND fixed_at=0", rusqlite::params![job, now])
+}
+
+/// The Server Alerts page's list: open problems first, then the newest.
+pub fn server_alerts(c: &rusqlite::Connection, limit: i64) -> rusqlite::Result<Vec<ServerAlert>> {
+    ensure_alerts(c)?;
+    let mut st = c.prepare(
+        "SELECT job, kind, note, first_at, last_at, times, fixed_at FROM server_alerts ORDER BY fixed_at=0 DESC, last_at DESC, id DESC LIMIT ?1",
+    )?;
+    let v = st
+        .query_map([limit], |r| {
+            Ok(ServerAlert { job: r.get(0)?, kind: r.get(1)?, note: r.get(2)?, first_at: r.get(3)?, last_at: r.get(4)?, times: r.get(5)?, fixed_at: r.get(6)? })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(v)
+}
+
+/// How many problems are still open, for the number on the Server Alerts tab (0 before the first one).
+pub fn open_alerts(c: &rusqlite::Connection) -> i64 {
+    c.query_row("SELECT COUNT(*) FROM server_alerts WHERE fixed_at=0", [], |r| r.get(0)).unwrap_or(0)
+}
+
+/// Saves a job's report. A new problem tells the admins (at most once per job every 6 hours); the same problem
+/// coming back is only counted on the Server Alerts page. Returns true when they were told.
 pub fn record_report(c: &rusqlite::Connection, job: &str, ok: bool, note: &str, now: i64) -> rusqlite::Result<bool> {
     let note = clean_note(note);
     let before = read_job(c, job)?;
@@ -550,15 +722,17 @@ pub fn record_report(c: &rusqlite::Connection, job: &str, ok: bool, note: &str, 
         if before.as_ref().is_some_and(|b| !b.ok) {
             mark_fixed(c, job, now)?;
         }
+        close_alerts(c, job, now)?;
         return Ok(false);
     }
+    let why = if note.is_empty() { "no details".to_string() } else { note };
+    let new_problem = log_alert(c, job, "failed", &why, now)?;
     let key = format!("ops_alert_{job}");
     let told: i64 = blocks::setting(c, &key)?.and_then(|s| s.parse().ok()).unwrap_or(0);
-    if now - told < 6 * 3600 {
+    if !new_problem || now - told < 6 * 3600 {
         return Ok(false);
     }
     blocks::set_setting(c, &key, &now.to_string())?;
-    let why = if note.is_empty() { "no details".to_string() } else { note };
     Ok(tell_admins(c, &format!("VM: {job} failed: {why}"))? > 0)
 }
 
@@ -575,7 +749,7 @@ pub fn ops_status(c: &rusqlite::Connection) -> rusqlite::Result<Vec<(String, i64
 }
 
 /// Run every hour: when a watched VM job (backup, pictures, page checks, drill, similar cards; `OPS_JOBS` hours) hasn't gone well for too long, the admins
-/// are told, once a day. A job that has never reported is skipped: the VM isn't set up yet.
+/// are told once (the Server Alerts page keeps it up to date every hour). A job that has never reported is skipped: the VM isn't set up yet.
 /// This also catches a VM that stopped, because then nothing reports at all. Returns how many jobs are late.
 pub fn ops_watchdog(c: &rusqlite::Connection, now: i64) -> rusqlite::Result<usize> {
     // Warnings about jobs that are fine now are marked fixed (this also tidies warnings from before a job was mended).
@@ -595,13 +769,15 @@ pub fn ops_watchdog(c: &rusqlite::Connection, now: i64) -> rusqlite::Result<usiz
             continue;
         }
         late += 1;
+        let hours = (now - s.last_ok) / 3600;
+        let what = if s.last_ok > 0 { format!("hasn't worked for {hours} hour{}", if hours == 1 { "" } else { "s" }) } else { "hasn't worked yet".to_string() };
+        let new_problem = log_alert(c, job, "late", &what, now)?;
         let key = format!("ops_late_{job}");
         let told: i64 = blocks::setting(c, &key)?.and_then(|v| v.parse().ok()).unwrap_or(0);
-        if now - told < 86_400 {
+        if !new_problem || now - told < 86_400 {
             continue;
         }
         blocks::set_setting(c, &key, &now.to_string())?;
-        let what = if s.last_ok > 0 { format!("hasn't worked for {} hours", (now - s.last_ok) / 3600) } else { "hasn't worked yet".to_string() };
         tell_admins(c, &format!("VM: the {job} job {what}. Please check the VM."))?;
     }
     Ok(late)
@@ -826,23 +1002,75 @@ mod tests {
     }
 
     #[test]
-    fn a_failure_tells_the_admins_once_every_six_hours() {
+    fn a_problem_tells_the_admins_once_and_the_page_counts_the_rest() {
         let c = db();
         assert!(!record_report(&c, "backup", true, "all good", 1_000_000).unwrap());
         assert_eq!(told(&c), 0, "a good report tells nobody");
         assert!(record_report(&c, "backup", false, "disk full", 1_000_100).unwrap());
         assert_eq!(told(&c), 1, "only the admin who isn't blocked");
-        let msg: String = c.query_row("SELECT message FROM notifications", [], |r| r.get(0)).unwrap();
+        let (msg, link): (String, String) = c.query_row("SELECT message, link FROM notifications", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!(msg, "VM: backup failed: disk full");
+        assert_eq!(link, "/admin/server-alerts", "the bell opens the Server Alerts page");
         assert!(!record_report(&c, "backup", false, "disk full", 1_000_200).unwrap());
-        assert_eq!(told(&c), 1, "not again within 6 hours");
-        assert!(record_report(&c, "backup", false, "still full", 1_000_100 + 6 * 3600).unwrap());
-        assert_eq!(told(&c), 2);
+        assert!(!record_report(&c, "backup", false, "still full", 1_000_100 + 7 * 3600).unwrap());
+        assert_eq!(told(&c), 1, "the same problem coming back doesn't ring again");
+        let a = server_alerts(&c, 50).unwrap();
+        assert_eq!(a.len(), 1);
+        assert_eq!((a[0].note.as_str(), a[0].times, a[0].first_at, a[0].last_at, a[0].fixed_at), ("Still full", 3, 1_000_100, 1_000_100 + 7 * 3600, 0));
+        assert_eq!(open_alerts(&c), 1);
         let s = ops_status(&c).unwrap();
         assert_eq!(s.len(), OPS_JOBS.len(), "every VM job has a row");
-        assert_eq!(s[0], ("backup".to_string(), 1_000_100 + 6 * 3600, false, "still full".to_string()));
+        assert_eq!(s[0], ("backup".to_string(), 1_000_100 + 7 * 3600, false, "still full".to_string()));
         assert_eq!(s[1], ("prices".to_string(), 0, false, String::new()), "never reported");
         assert_eq!(read_job(&c, "backup").unwrap().unwrap().last_ok, 1_000_000, "a failure keeps the last good time");
+        // Fixed, then broken again later: a new problem, and the admins hear of it.
+        record_report(&c, "backup", true, "ok", 1_100_000).unwrap();
+        assert_eq!(open_alerts(&c), 0);
+        assert_eq!(server_alerts(&c, 50).unwrap()[0].fixed_at, 1_100_000);
+        assert!(record_report(&c, "backup", false, "no disk", 1_200_000).unwrap());
+        assert_eq!(told(&c), 2);
+        let a = server_alerts(&c, 50).unwrap();
+        assert_eq!((a.len(), a[0].note.as_str(), a[0].fixed_at), (2, "No disk", 0), "the open one comes first");
+    }
+
+    #[test]
+    fn the_page_starts_with_the_warnings_already_in_the_bell() {
+        let c = db();
+        let t = 1_794_435_303; // Nov 12, 6:15 AM in Manila
+        for (m, at) in [
+            ("VM: checks failed: 1 of 8 pages failed: browse (page looks wrong)", t),
+            ("VM: checks failed: 1 of 8 pages failed: browse (page looks wrong)", t + 6 * 3600),
+            ("Fixed, working again (last good run Nov 12, 6:15 AM). VM: uptime failed: the site is DOWN", t - 600),
+            ("VM: the images job hasn't worked for 60 hours. Please check the VM.", t),
+            ("Someone joined", t),
+        ] {
+            for member in [1, 2] {
+                c.execute("INSERT INTO notifications(member_id, kind, message, link, created_at) VALUES(?1, 'announcement', ?2, '/admin', ?3)", rusqlite::params![member, m, at]).unwrap();
+            }
+        }
+        let a = server_alerts(&c, 50).unwrap();
+        assert_eq!(a.len(), 3, "{a:?}");
+        let checks = a.iter().find(|x| x.job == "checks").unwrap();
+        assert_eq!((checks.kind.as_str(), checks.note.as_str(), checks.times, checks.fixed_at), ("failed", "1 of 8 pages failed: browse (page looks wrong)", 2, 0));
+        let images = a.iter().find(|x| x.job == "images").unwrap();
+        assert_eq!((images.kind.as_str(), images.note.as_str()), ("late", "Hasn't worked for 60 hours"));
+        let uptime = a.iter().find(|x| x.job == "uptime").unwrap();
+        assert_eq!(uptime.fixed_at, t - (t as i64).rem_euclid(60), "fixed at the good run the bell named");
+        assert_eq!(open_alerts(&c), 2);
+        // The next failure of the page check is the same problem: counted, no new bell.
+        assert!(!record_report(&c, "checks", false, "1 of 8 pages failed: browse (page looks wrong)", t + 7 * 3600).unwrap());
+        assert_eq!(server_alerts(&c, 50).unwrap().iter().find(|x| x.job == "checks").unwrap().times, 3);
+    }
+
+    #[test]
+    fn a_wall_clock_stamp_reads_back() {
+        for t in [1_794_435_303, 1_709_222_400 - 8 * 3600, 1_767_196_740] {
+            let back = read_stamp(&manila_stamp(t), t + 3 * 86_400).unwrap();
+            assert_eq!(back, t - t.rem_euclid(60), "{}", manila_stamp(t));
+        }
+        assert_eq!(read_stamp("Smarch 1, 1:00 AM", 0), None);
+        assert_eq!(capital("https://www.bigboysvault.com is DOWN"), "https://www.bigboysvault.com is DOWN");
+        assert_eq!(capital("disk full"), "Disk full");
     }
 
     #[test]

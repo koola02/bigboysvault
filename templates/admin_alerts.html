@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Server Alerts · Vault Manager{% endblock %}
+{% block head %}{% include "mgr_head.html" %}{% endblock %}
+{% block layout %}wide{% endblock %}
+{% block content %}
+{#- What the backup computer (the VM) has reported (the owner, 20 Nov 2026): each job right now, and every problem it
+    raised, open ones first. A problem that comes back is one line with how many times; admins only. -#}
+<section class="wrap admin wide dash" id="serverAlerts">
+  {% include "admin_tabs.html" %}
+  <h1 class="h1 a-title">Server Alerts</h1>
+  <div class="dash-grid">
+    <article class="dash-panel dash-wide" id="alertsList">
+      <h2 class="dash-h">Alerts{% if open > 0 %} <small>{{ open }} Open</small>{% endif %}</h2>
+      {% if alerts.is_empty() %}<p class="dash-none">No alerts yet.</p>{% else %}
+      <ul class="sa-list">{% for a in alerts %}
+        <li class="sa-item{% if a.open %} is-open{% endif %}">
+          <div class="sa-top"><b>{{ a.job }}</b><span class="sa-kind">{% if a.late %}Late{% else %}Failed{% endif %}</span><span class="sa-chip">{% if a.open %}Open{% else %}Fixed{% endif %}</span></div>
+          <p class="sa-what">{{ a.note }}</p>
+          <dl class="sa-facts">
+            <div><dt>Started</dt><dd>{{ a.first }}</dd></div>
+            {% if a.times > 1 %}<div><dt>Last Seen</dt><dd>{{ a.last }}</dd></div><div><dt>Times</dt><dd>{{ a.times }}</dd></div>{% endif %}
+            {% if !a.open %}<div><dt>Fixed</dt><dd>{{ a.fixed }}</dd></div>{% endif %}
+          </dl>
+        </li>{% endfor %}
+      </ul>{% endif %}
+    </article>
+
+    <article class="dash-panel dash-wide" id="alertsNow">
+      <h2 class="dash-h">Right Now</h2>
+      <ul class="sa-jobs">{% for j in jobs %}
+        <li class="{% if j.1 == "never reported" && !j.4 %}sa-idle{% else if j.2 && !j.4 %}sa-ok{% else %}sa-bad{% endif %}">
+          <b><i class="sa-dot" aria-hidden="true"></i>{{ j.0 }}</b>
+          <span>{% if j.1 == "never reported" %}Never Reported{% else %}{{ j.1 }}{% endif %}{% if j.4 %} · Late{% endif %}{% if !j.2 %} · Failed{% endif %}</span>
+          {% if !j.3.is_empty() %}<small>{{ j.3 }}</small>{% endif %}
+        </li>{% endfor %}
+      </ul>
+    </article>
+  </div>
+</section>
+{% endblock %}

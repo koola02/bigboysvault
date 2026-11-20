@@ -16,10 +16,10 @@ if [ ! -s "$PICK" ] || [ -n "$(find "$PICK" -mmin +1440 2>/dev/null)" ]; then
 fi
 PRODUCT="$(sed -n 1p "$PICK" 2>/dev/null)"; STORE="$(sed -n 2p "$PICK" 2>/dev/null)"
 
-# name | address | words the page must contain
+# name | address | words the page must contain (capitals don't count: the site's words changed case once, 20 Nov 2026)
 CHECKS=(
   "home|$SITE/|Big Boys Vault"
-  "browse|$SITE/all|All cards"
+  "browse|$SITE/all|All Cards"
   "stores|$SITE/stores|Stores"
   "log in|$SITE/login|Log in"
   "cart|$SITE/cart/lines?v=&c=|\"lines\""
@@ -35,7 +35,7 @@ check() {
   out="$(curl -sS -o "$BODY" -w '%{http_code} %{time_total}' --max-time 20 -H 'User-Agent: bbv-checks' "$url" 2>/dev/null || echo "000 20")"
   code="${out%% *}"; t="${out##* }"
   if [ "$code" != 200 ]; then echo "fail answered $code"; return; fi
-  if ! grep -qF "$want" "$BODY"; then echo "fail page looks wrong"; return; fi
+  if ! grep -qiF "$want" "$BODY"; then echo "fail page looks wrong"; return; fi
   echo "ok $t"
 }
 

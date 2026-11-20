@@ -83,6 +83,8 @@ struct Chrome {
     orders: i64,
     /// Trainers' applications to sell waiting for an answer (shown on the Sellers tab and the Overview).
     applications: i64,
+    /// Problems the VM raised that aren't fixed yet (shown on the Server Alerts tab).
+    alerts: i64,
     /// The site's public address, for links that leave the page (search engines, link previews).
     site: String,
     /// What search engines and link previews read about this page. A page without a canonical path isn't indexed.
@@ -169,6 +171,7 @@ fn chrome(c: &rusqlite::Connection) -> rusqlite::Result<Chrome> {
         menu: vec![],
         orders: marcuru_rs::sellers::vault_orders_open(c).unwrap_or(0),
         applications: marcuru_rs::sellers::applications_waiting(c).unwrap_or(0),
+        alerts: ops::open_alerts(c),
         trials: std::env::var("ORIGIN_TRIALS").unwrap_or_default().split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
         site: site(),
         seo: Seo::default(),
@@ -1260,6 +1263,7 @@ async fn main() {
         .route("/me/delete", post(community::delete_me))
         .route("/admin/trainers", get(community::admin_page))
         .route("/admin/dashboard", get(admin::dashboard))
+        .route("/admin/server-alerts", get(admin::server_alerts))
         .route("/admin/dashboard/fix-conditions", post(admin::fix_conditions))
         .route("/admin/trainers/{id}", post(community::admin_action))
         .route("/admin/vouch-photos/{id}/delete", post(community::admin_photo_delete))

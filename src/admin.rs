@@ -1996,6 +1996,63 @@ fn ops_rows(c: &rusqlite::Connection, now: i64) -> rusqlite::Result<Vec<OpsRow>>
         .collect())
 }
 
+/// One line of the Server Alerts page.
+struct AlertLine {
+    job: &'static str,
+    late: bool,
+    note: String,
+    first: String,
+    last: String,
+    times: i64,
+    /// When it was fixed ("" while open).
+    fixed: String,
+    open: bool,
+}
+
+#[derive(Template)]
+#[template(path = "admin_alerts.html")]
+struct ServerAlertsPage {
+    nav: Chrome,
+    tab: &'static str,
+    /// Each VM job right now: (name, last report, fine, note, late).
+    jobs: Vec<OpsRow>,
+    alerts: Vec<AlertLine>,
+    open: usize,
+}
+
+/// `GET /admin/server-alerts`: what the backup computer (the VM) has reported: each job right now, and every problem it
+/// raised, open ones first (the owner, 20 Nov 2026: "a dedicated page ... only available from Admin").
+pub async fn server_alerts(State(app): State<App>, h: HeaderMap) -> Res {
+    if matches!(power(&app, &h), Power::Moderator(_)) {
+        return Ok(Redirect::to("/admin/trainers").into_response());
+    }
+    if !authed(&app, &h) {
+        return login_page(&app, false).await;
+    }
+    let now = crate::unix_now();
+    let page = with_db(&app, move |c| {
+        use crate::ops::{job_name, manila_stamp};
+        let alerts: Vec<AlertLine> = crate::ops::server_alerts(c, 300)?
+            .into_iter()
+            .map(|a| AlertLine {
+                job: job_name(&a.job),
+                late: a.kind == "late",
+                note: a.note,
+                first: manila_stamp(a.first_at),
+                last: manila_stamp(a.last_at),
+                times: a.times,
+                fixed: if a.fixed_at > 0 { manila_stamp(a.fixed_at) } else { String::new() },
+                open: a.fixed_at == 0,
+            })
+            .collect();
+        let open = alerts.iter().filter(|a| a.open).count();
+        let jobs = ops_rows(c, now)?.into_iter().map(|(job, when, ok, note, late)| (job_name(&job).to_string(), when, ok, note, late)).collect();
+        Ok(ServerAlertsPage { nav: chrome(c)?, tab: "alerts", jobs, alerts, open })
+    })
+    .await?;
+    rd(page)
+}
+
 /// "just now", "5 minutes ago", "3 hours ago", "2 days ago".
 fn ago(secs: i64) -> String {
     let s = secs.max(0);
