@@ -592,6 +592,8 @@ pub struct BinderEdit {
     title: Option<String>,
     description: Option<String>,
     visibility: Option<String>,
+    /// Its background colour ("#1e2a44"), or "" for the usual.
+    color: Option<String>,
 }
 
 pub async fn edit_binder(State(app): State<App>, h: HeaderMap, Path(bid): Path<i64>, Json(req): Json<BinderEdit>) -> Res {
@@ -615,6 +617,9 @@ pub async fn edit_binder(State(app): State<App>, h: HeaderMap, Path(bid): Path<i
             if ["Public", "Private", "Unlisted"].contains(&v.as_str()) {
                 changed |= c.execute("UPDATE member_binders SET visibility=?3 WHERE id=?1 AND member_id=?2", rusqlite::params![bid, id, v])? > 0;
             }
+        }
+        if let Some(col) = req.color.as_deref().and_then(members::binder_color) {
+            changed |= c.execute("UPDATE member_binders SET color=?3 WHERE id=?1 AND member_id=?2", rusqlite::params![bid, id, col])? > 0;
         }
         Ok(changed)
     })
@@ -1594,13 +1599,15 @@ pub(crate) struct BinderTile {
     /// What's in it, in the owner's words, and who can see it ("Public", "Unlisted", "Private"): for its Edit window.
     pub description: String,
     pub visibility: String,
+    /// Its background colour ("#1e2a44"), or empty for the usual.
+    pub color: String,
 }
 
 impl BinderTile {
     /// For the binder tools (`binder-tools.js`): the tiles as the owner sees them while arranging them.
     fn json(&self) -> serde_json::Value {
         json!({ "key": self.key, "href": self.href, "title": self.title, "pics": self.pics, "photo": self.photo, "words": self.words, "off": self.off, "count": self.count,
-                "description": self.description, "visibility": self.visibility })
+                "description": self.description, "visibility": self.visibility, "color": self.color })
     }
 }
 
@@ -1660,6 +1667,7 @@ fn seller_tiles(m: &Member, binders: &[MemberBinder], listings: &[MemberCard], o
                 count: b.count,
                 description: b.description.clone(),
                 visibility: b.visibility.clone(),
+                color: b.color.clone(),
             })
         })
         .collect()
@@ -1705,6 +1713,7 @@ pub(crate) fn vault_tiles(links: &[Collection], peeks: &HashMap<String, (i64, Ve
                 count: b.count,
                 description: b.description.clone(),
                 visibility: b.visibility.clone(),
+                color: b.color.clone(),
             })
         })
         .collect()
@@ -3797,7 +3806,7 @@ mod tests {
         let slug = members::get(&c, s).unwrap().unwrap().slug;
         // No binders yet: the owner still gets the heading, the button and a word on what binders are for.
         let own = page_as(&c, &slug, None, true);
-        assert!(own.contains("data-bt-edit=\"seller\"") && own.contains("class=\"bt-none\"") && own.contains("/static/binder-tools.js?v=10"), "{own}");
+        assert!(own.contains("data-bt-edit=\"seller\"") && own.contains("class=\"bt-none\"") && own.contains("/static/binder-tools.js?v=11"), "{own}");
         let visitor = page(&c, &slug, None);
         assert!(!visitor.contains("data-bt-edit") && !visitor.contains("binder-tools.js") && !visitor.contains("<h2 class=\"h2\">Binders</h2>"));
         let b = members::create_member_binder(&c, s, "Fire").unwrap();

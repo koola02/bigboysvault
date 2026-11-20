@@ -496,6 +496,8 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
         ("visibility", "TEXT NOT NULL DEFAULT 'Public'"),
         // A photo the seller uploaded as the binder's cover: the vault's binders could have one, now theirs can (19 Nov 2026).
         ("photo", "TEXT NOT NULL DEFAULT ''"),
+        // Its background colour ("#1e2a44"; empty: the usual), the owner's choice (20 Nov 2026).
+        ("color", "TEXT NOT NULL DEFAULT ''"),
     ] {
         let there: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('member_binders') WHERE name=?1", [col], |r| r.get(0))?;
         if there == 0 {
@@ -525,6 +527,11 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let there: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('member_cards') WHERE name='pbinder_id'", [], |r| r.get(0))?;
     if there == 0 {
         c.execute_batch("ALTER TABLE member_cards ADD COLUMN pbinder_id INTEGER")?;
+    }
+    // A personal binder's background colour, as a store binder's.
+    let there: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('personal_binders') WHERE name='color'", [], |r| r.get(0))?;
+    if there == 0 {
+        c.execute_batch("ALTER TABLE personal_binders ADD COLUMN color TEXT NOT NULL DEFAULT ''")?;
     }
     // Once: the highlights and wishlist cards a person already had go into binders of their own, so their page keeps them.
     if crate::blocks::setting(c, "personal_v")?.as_deref() != Some("1") {
@@ -656,6 +663,8 @@ pub struct MemberBinder {
     /// A photo the seller uploaded as the cover (`/uploads/mb…_l.jpg`): it fills the binder's tile by itself. Empty: the
     /// tile shows the binder's cards.
     pub photo: String,
+    /// Its background colour ("#1e2a44"), or empty for the usual.
+    pub color: String,
 }
 
 impl MemberBinder {
@@ -1206,7 +1215,7 @@ pub fn binders_of(c: &Connection, member_id: i64) -> rusqlite::Result<Vec<Member
     let sql = format!("SELECT b.id, b.member_id, b.title, b.slug, b.cover_card, b.position, b.created_at,
                       (SELECT COUNT(*) FROM member_cards x WHERE x.binder_id=b.id AND x.member_id=b.member_id),
                       {BINDER_COVER},
-                      b.description, b.visibility, b.photo
+                      b.description, b.visibility, b.photo, b.color
                FROM member_binders b
                WHERE b.member_id=?1
                ORDER BY b.position ASC, b.id ASC");
@@ -1225,6 +1234,7 @@ pub fn binders_of(c: &Connection, member_id: i64) -> rusqlite::Result<Vec<Member
             description: r.get(9)?,
             visibility: r.get(10)?,
             photo: r.get(11)?,
+            color: r.get(12)?,
         })
     })?.collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
@@ -1234,7 +1244,7 @@ pub fn binder_by_slug(c: &Connection, member_id: i64, slug: &str) -> rusqlite::R
     let sql = format!("SELECT b.id, b.member_id, b.title, b.slug, b.cover_card, b.position, b.created_at,
                       (SELECT COUNT(*) FROM member_cards x WHERE x.binder_id=b.id AND x.member_id=b.member_id),
                       {BINDER_COVER},
-                      b.description, b.visibility, b.photo
+                      b.description, b.visibility, b.photo, b.color
                FROM member_binders b
                WHERE b.member_id=?1 AND b.slug=?2");
     c.query_row(&sql, rusqlite::params![member_id, slug], |r| {
@@ -1251,6 +1261,7 @@ pub fn binder_by_slug(c: &Connection, member_id: i64, slug: &str) -> rusqlite::R
             description: r.get(9)?,
             visibility: r.get(10)?,
             photo: r.get(11)?,
+            color: r.get(12)?,
         })
     }).optional()
 }
@@ -1298,6 +1309,7 @@ pub fn create_member_binder(c: &Connection, member_id: i64, title: &str) -> rusq
         cover_image: String::new(),
         description: String::new(),
         visibility: "Public".to_string(),
+        color: String::new(),
         photo: String::new(),
     })
 }
@@ -1490,6 +1502,8 @@ pub struct PersonalBinder {
     pub member_id: i64,
     pub title: String,
     pub description: String,
+    /// Its background colour ("#1e2a44"), or empty for the usual.
+    pub color: String,
     pub count: i64,
     /// Its first card's picture, for the tile ("" when it is empty).
     pub cover: String,
@@ -1501,12 +1515,12 @@ impl PersonalBinder {
     }
 }
 
-const PB_COLS: &str = "b.id, b.member_id, b.title, b.description,
+const PB_COLS: &str = "b.id, b.member_id, b.title, b.description, b.color,
     (SELECT COUNT(*) FROM member_cards x WHERE x.pbinder_id=b.id AND x.member_id=b.member_id),
     COALESCE((SELECT x.image FROM member_cards x WHERE x.pbinder_id=b.id AND x.member_id=b.member_id AND x.image<>'' ORDER BY x.position, x.id LIMIT 1), '')";
 
 fn map_pb(r: &Row) -> rusqlite::Result<PersonalBinder> {
-    Ok(PersonalBinder { id: r.get(0)?, member_id: r.get(1)?, title: r.get(2)?, description: r.get(3)?, count: r.get(4)?, cover: r.get(5)? })
+    Ok(PersonalBinder { id: r.get(0)?, member_id: r.get(1)?, title: r.get(2)?, description: r.get(3)?, color: r.get(4)?, count: r.get(5)?, cover: r.get(6)? })
 }
 
 /// A person's own binders, in their order.
@@ -1534,12 +1548,41 @@ pub fn create_personal_binder(c: &Connection, member_id: i64, title: &str) -> ru
 }
 
 /// Its name and words. False when it isn't theirs.
-pub fn edit_personal_binder(c: &Connection, member_id: i64, id: i64, title: &str, description: &str) -> rusqlite::Result<bool> {
+pub fn edit_personal_binder(c: &Connection, member_id: i64, id: i64, title: &str, description: &str, color: &str) -> rusqlite::Result<bool> {
     let t = binder_name(title);
     if t.is_empty() {
         return Ok(false);
     }
-    Ok(c.execute("UPDATE personal_binders SET title=?3, description=?4 WHERE id=?2 AND member_id=?1", rusqlite::params![member_id, id, t, clean_text(description, 300)])? == 1)
+    let color = binder_color(color).unwrap_or_default();
+    Ok(c.execute("UPDATE personal_binders SET title=?3, description=?4, color=?5 WHERE id=?2 AND member_id=?1", rusqlite::params![member_id, id, t, clean_text(description, 300), color])? == 1)
+}
+
+/// A binder's background colour as it is kept: "#rrggbb", or "" for none. A colour so light the site's light words
+/// wouldn't read on it is darkened just enough that they do (the owner, 20 Nov 2026: every binder, store or personal,
+/// can have its own). None: not a colour.
+pub fn binder_color(raw: &str) -> Option<String> {
+    let s = raw.trim().trim_start_matches('#');
+    if s.is_empty() {
+        return Some(String::new());
+    }
+    if s.len() != 6 || !s.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let ch = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).unwrap_or(0) as f64;
+    let (mut r, mut g, mut b) = (ch(0), ch(2), ch(4));
+    let lum = |r: f64, g: f64, b: f64| {
+        let f = |v: f64| { let v = v / 255.0; if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
+        0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    };
+    // The site's light words (#f6f2e8) need 4.5 to 1 on it: a relative lightness of about 0.18 at most.
+    let mut k = 1.0;
+    while lum(r, g, b) > 0.18 && k > 0.05 {
+        k *= 0.92;
+        r = (ch(0) * k).round();
+        g = (ch(2) * k).round();
+        b = (ch(4) * k).round();
+    }
+    Some(format!("#{:02x}{:02x}{:02x}", r as u8, g as u8, b as u8))
 }
 
 /// One place up (-1) or down (1) in their order.
@@ -2314,6 +2357,18 @@ pub fn chat_last_text(c: &Connection, member_id: i64, since: i64) -> rusqlite::R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_binder_colour_is_kept_dark_enough_for_light_words() {
+        assert_eq!(binder_color(""), Some(String::new()), "none");
+        assert_eq!(binder_color("#1E2A44"), Some("#1e2a44".into()), "a dark one stays as it is");
+        assert_eq!(binder_color("nope"), None);
+        assert_eq!(binder_color("#12345"), None);
+        let white = binder_color("#ffffff").unwrap();
+        assert_ne!(white, "#ffffff", "white is darkened");
+        let v = u8::from_str_radix(&white[1..3], 16).unwrap();
+        assert!(v < 130, "to a grey light words read on: {white}");
+    }
 
     #[test]
     fn values_and_chat() {

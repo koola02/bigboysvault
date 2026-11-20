@@ -35,7 +35,7 @@
     <div class="pc-wrap">
       <button type="button" class="pc-nav pc-prev" data-pc-step="-1" aria-label="Binders Before" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <ul class="pc-row" data-pc-row>
-        {% for b in collection %}<li><a class="pc-tile" href="/trainers/{{ t.id }}/collection/{{ b.id }}"><span class="pc-cover">{% if !b.cover.is_empty() %}<img src="{{ b.cover }}" alt="" loading="lazy" decoding="async">{% else %}<span class="pc-none">No Cards Yet</span>{% endif %}</span><b>{{ b.title }}</b><small>{{ b.count_text() }}</small></a></li>{% endfor %}
+        {% for b in collection %}<li><a class="pc-tile" href="/trainers/{{ t.id }}/collection/{{ b.id }}"><span class="pc-cover{% if !b.color.is_empty() %} has-bcol{% endif %}"{% if !b.color.is_empty() %} style="--bcol:{{ b.color }}"{% endif %}>{% if !b.cover.is_empty() %}<img src="{{ b.cover }}" alt="" loading="lazy" decoding="async">{% else %}<span class="pc-none">No Cards Yet</span>{% endif %}</span><b>{{ b.title }}</b><small>{{ b.count_text() }}</small></a></li>{% endfor %}
         {% if is_me %}<li><a class="pc-tile pc-add" href="/me/collection#new"><span class="pc-cover"><span class="pc-plus" aria-hidden="true">+</span></span><b>Add Binder</b><small>Manage Binders</small></a></li>{% endif %}
       </ul>
       <button type="button" class="pc-nav pc-next" data-pc-step="1" aria-label="More Binders" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>

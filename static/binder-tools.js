@@ -327,8 +327,14 @@
       try { await navigator.clipboard.writeText(url); say('Link Copied ✓'); } catch (_) { prompt('Copy This Link', url); }
     });
     const whoBox = field('Who Can See It', who); whoBox.append(copy);
+    // Its background colour: on its tile, and behind its cards on its own page.
+    let color = (t.color || '').toLowerCase();
+    const colBox = el('div', 'bt-field'); const pickBox = el('div', 'bcol-pick');
+    colBox.append(el('span', 'bt-field-t', 'Background Color'), pickBox);
+    bcolPicker(pickBox, color, (v) => { color = v; prev.classList.toggle('has-bcol', !!v); prev.style.setProperty('--bcol', v || 'transparent'); });
+    if (color) { prev.classList.add('has-bcol'); prev.style.setProperty('--bcol', color); }
     const fields = el('div', 'bt-fields');
-    fields.append(field('Name', name), field('What’s In It', desc), whoBox);
+    fields.append(field('Name', name), field('What’s In It', desc), whoBox, colBox);
 
     // Its cards: add more (the Add cards page), or arrange and take them out (the binder's own page).
     const cs = el('section', 'bt-cv-cards'); cs.setAttribute('aria-label', 'Cards');
@@ -351,6 +357,7 @@
       if (v !== t.title) body.title = v;
       if (desc.value.trim() !== (t.description || '').trim()) body.description = desc.value.trim();
       if (who.value !== (t.visibility || 'Public')) body.visibility = who.value;
+      if (color !== (t.color || '').toLowerCase()) body.color = color;
       if (!cover && !Object.keys(body).length) { g.close(); return; }
       err.textContent = ''; go.disabled = true; go.querySelector('span').textContent = 'Saving…';
       try {
@@ -361,6 +368,31 @@
         g.close(); saved(v);
       } catch (e) { err.textContent = e.message; go.disabled = false; go.querySelector('span').textContent = 'Save'; }
     });
+  }
+
+  // A binder's background colour (the owner, 20 Nov 2026): a row of colours that suit the site, None, and Any Color.
+  // `onPick(hex)` hears the choice ("" for none). The server darkens a colour too light for the site's light words.
+  const BCOLS = [['', 'None'], ['#1e2a44', 'Midnight'], ['#2b4566', 'Sky'], ['#18383a', 'Teal'], ['#1f3a2e', 'Forest'], ['#3a2f1c', 'Bronze'], ['#5a4a1e', 'Gold'], ['#4a1c1c', 'Crimson'], ['#3d1f2b', 'Wine'], ['#2f2240', 'Plum'], ['#2a2f3a', 'Slate']];
+  function bcolPicker(box, current, onPick) {
+    box.replaceChildren(); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Background Color');
+    let value = (current || '').toLowerCase();
+    const swatches = [];
+    const mark = () => swatches.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === value || (b.dataset.v === 'any' && value && !BCOLS.some(([v]) => v === value)))));
+    const choose = (v) => { value = v; mark(); onPick(v); };
+    BCOLS.forEach(([v, name]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'bcol-sw' + (v ? '' : ' bcol-none'); b.dataset.v = v;
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-label', name); b.title = name;
+      if (v) b.style.setProperty('--sw', v);
+      b.addEventListener('click', () => choose(v));
+      swatches.push(b); box.append(b);
+    });
+    // Any colour at all: the browser's own colour picker.
+    const any = document.createElement('label'); any.className = 'bcol-sw bcol-any'; any.dataset.v = 'any'; any.title = 'Any Color'; any.setAttribute('role', 'radio'); any.setAttribute('aria-label', 'Any Color');
+    const inp = document.createElement('input'); inp.type = 'color'; inp.value = value && /^#[0-9a-f]{6}$/.test(value) ? value : '#2b4566';
+    inp.addEventListener('input', () => { any.style.setProperty('--sw', inp.value); choose(inp.value.toLowerCase()); });
+    if (value && !BCOLS.some(([v]) => v === value)) any.style.setProperty('--sw', value);
+    any.append(inp); swatches.push(any); box.append(any);
+    mark();
   }
 
   /* ================= a store's binders, arranged where they are shown ================= */
@@ -416,7 +448,8 @@
       const box = el('div', 'sf-btile bt-tile'); if (t.off) box.dataset.off = '';
       const open = el('a', 'bt-open'); open.href = `${t.href}#edit`; open.draggable = false;
       open.setAttribute('aria-label', `Open ${t.title} to add, remove or arrange its cards`);
-      const cov = el('span', `sf-bcov${t.photo ? ' sf-bphoto' : ''}`); cov.dataset.n = String(t.pics.length);
+      const cov = el('span', `sf-bcov${t.photo ? ' sf-bphoto' : ''}${t.color ? ' has-bcol' : ''}`); cov.dataset.n = String(t.pics.length);
+      if (t.color) cov.style.setProperty('--bcol', t.color);
       t.pics.forEach((p) => { const im = el('img'); im.src = p; im.alt = ''; im.draggable = false; im.decoding = 'async'; cov.append(im); });
       if (!t.pics.length) { const n = icon('book'); n.setAttribute('class', 'sf-bnone'); cov.append(n); }
       open.append(cov);

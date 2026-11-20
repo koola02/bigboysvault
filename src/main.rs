@@ -259,6 +259,8 @@ struct CollectionPage {
     /// A vault binder's own words, and who can open it ("Link Only", "Private"; nothing when everyone can).
     description: String,
     who: &'static str,
+    /// A vault binder's background colour ("" for the usual).
+    color: String,
 }
 
 impl CollectionPage {
@@ -422,8 +424,8 @@ async fn browse(app: App, headers: HeaderMap, collection: Option<String>, p: Par
                     path,
                 };
             }
-            let (description, who) = binder.as_ref().map(|b| (b.description.clone(), b.who_text())).unwrap_or_default();
-            render(CollectionPage { title, base, q: q.q, sort: q.sort, cond: q.cond, in_stock: q.in_stock, total, items, next, nav, description, who })
+            let (description, who, color) = binder.as_ref().map(|b| (b.description.clone(), b.who_text(), b.color.clone())).unwrap_or_default();
+            render(CollectionPage { title, base, q: q.q, sort: q.sort, cond: q.cond, in_stock: q.in_stock, total, items, next, nav, description, who, color })
         }
     })
     .await
@@ -862,7 +864,7 @@ mod tests {
         members::migrate(&c).unwrap();
         db::migrate(&c).unwrap();
         let page_with = |base: &str, title: &str, total: i64, description: &str, who: &'static str| {
-            let html = CollectionPage { title: title.into(), base: base.into(), q: String::new(), sort: String::new(), cond: String::new(), in_stock: false, total, items: vec![], next: None, nav: chrome(&c).unwrap(), description: description.into(), who }.render().unwrap();
+            let html = CollectionPage { title: title.into(), base: base.into(), q: String::new(), sort: String::new(), cond: String::new(), in_stock: false, total, items: vec![], next: None, nav: chrome(&c).unwrap(), description: description.into(), who, color: String::new() }.render().unwrap();
             html
         };
         let page = |base: &str, title: &str, total: i64| page_with(base, title, total, "", "");
@@ -873,7 +875,7 @@ mod tests {
         assert!(binder.contains("class=\"wrap mk mk-bpage\"") && binder.contains("<form class=\"filters\"") && binder.contains("id=\"grid\""), "its search and cards stay");
         assert!(!binder.contains("<p class=\"sub\">"));
         // Full admins arrange its cards right there: the button is in every visitor's page (it is kept), hidden unless they are signed in.
-        assert!(binder.contains("data-bt-binder=\"vault\" data-key=\"affordable-common-uncommon\"") && binder.contains("data-staff-only data-full-only><svg") && binder.contains("/static/binder-tools.js?v=10"));
+        assert!(binder.contains("data-bt-binder=\"vault\" data-key=\"affordable-common-uncommon\"") && binder.contains("data-staff-only data-full-only><svg") && binder.contains("/static/binder-tools.js?v=11"));
         assert!(!binder.contains("sf-desc"), "no words: nothing under the bar");
         // Its own words under the bar, and who can open it beside its count when not everyone can.
         let words = page_with("/collections/pikachu-set", "Pikachu Set", 3, "Every Pikachu we have, oldest first", "Link Only");

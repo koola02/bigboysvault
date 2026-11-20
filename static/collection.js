@@ -17,6 +17,35 @@
     return j;
   }
   const sure = (q, opt) => (window.bbvConfirm ? window.bbvConfirm(q, opt) : Promise.resolve(confirm(q)));
+  // A binder's background colour (the owner, 20 Nov 2026): a row of colours that suit the site, None, and Any Color.
+  // `onPick(hex)` hears the choice ("" for none). The server darkens a colour too light for the site's light words.
+  const BCOLS = [['', 'None'], ['#1e2a44', 'Midnight'], ['#2b4566', 'Sky'], ['#18383a', 'Teal'], ['#1f3a2e', 'Forest'], ['#3a2f1c', 'Bronze'], ['#5a4a1e', 'Gold'], ['#4a1c1c', 'Crimson'], ['#3d1f2b', 'Wine'], ['#2f2240', 'Plum'], ['#2a2f3a', 'Slate']];
+  function bcolPicker(box, current, onPick) {
+    box.replaceChildren(); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', 'Background Color');
+    let value = (current || '').toLowerCase();
+    const swatches = [];
+    const mark = () => swatches.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === value || (b.dataset.v === 'any' && value && !BCOLS.some(([v]) => v === value)))));
+    const choose = (v) => { value = v; mark(); onPick(v); };
+    BCOLS.forEach(([v, name]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'bcol-sw' + (v ? '' : ' bcol-none'); b.dataset.v = v;
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-label', name); b.title = name;
+      if (v) b.style.setProperty('--sw', v);
+      b.addEventListener('click', () => choose(v));
+      swatches.push(b); box.append(b);
+    });
+    // Any colour at all: the browser's own colour picker.
+    const any = document.createElement('label'); any.className = 'bcol-sw bcol-any'; any.dataset.v = 'any'; any.title = 'Any Color'; any.setAttribute('role', 'radio'); any.setAttribute('aria-label', 'Any Color');
+    const inp = document.createElement('input'); inp.type = 'color'; inp.value = value && /^#[0-9a-f]{6}$/.test(value) ? value : '#2b4566';
+    inp.addEventListener('input', () => { any.style.setProperty('--sw', inp.value); choose(inp.value.toLowerCase()); });
+    if (value && !BCOLS.some(([v]) => v === value)) any.style.setProperty('--sw', value);
+    any.append(inp); swatches.push(any); box.append(any);
+    mark();
+  }
+  // Each binder's Edit form gets the colour row; the choice goes in its hidden "color" field.
+  root.querySelectorAll('[data-bcol]').forEach((box) => {
+    const field = box.closest('form').elements.color;
+    bcolPicker(box, box.dataset.bcol, (v) => { field.value = v; });
+  });
   // Back on the page at the binder that changed.
   const reload = (hash) => { if (hash) history.replaceState(null, '', `${location.pathname}#${hash}`); location.reload(); };
 
@@ -65,7 +94,7 @@
     try {
       if (bf) {
         const bid = bf.closest('[data-b]').dataset.b;
-        await send(`/me/collection/${bid}`, { action: 'edit', title: bf.elements.title.value, description: bf.elements.description.value });
+        await send(`/me/collection/${bid}`, { action: 'edit', title: bf.elements.title.value, description: bf.elements.description.value, color: bf.elements.color.value });
         say('Saved ✓'); reload(`b${bid}`);
       } else {
         const li = cf.closest('[data-c]'), to = cf.elements.binder.value;

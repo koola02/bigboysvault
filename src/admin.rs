@@ -1464,6 +1464,8 @@ pub struct BinderReq {
     description: Option<String>,
     /// Who can see it: "Public", "Unlisted" (only with its link) or "Private" (the vault's staff).
     visibility: Option<String>,
+    /// Its background colour ("#1e2a44"), or "" for the usual.
+    color: Option<String>,
     /// Remove the binder (its cards stay in the collection).
     #[serde(default)]
     delete: bool,
@@ -1493,6 +1495,9 @@ pub async fn binder_update(State(app): State<App>, h: HeaderMap, Path(handle): P
         }
         let words = req.description.as_deref().map(|d| marcuru_rs::members::clean_text(d, 300));
         db::set_binder_words(c, &handle, words.as_deref(), req.visibility.as_deref())?;
+        if let Some(col) = req.color.as_deref().and_then(marcuru_rs::members::binder_color) {
+            db::set_binder_color(c, &handle, &col)?;
+        }
         if let Some(on) = req.on_home {
             db::set_binder_home(c, &handle, on)?;
         }

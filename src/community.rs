@@ -790,6 +790,9 @@ pub struct CollectionReq {
     title: String,
     #[serde(default)]
     description: String,
+    /// Its background colour ("#1e2a44"), or "" for none.
+    #[serde(default)]
+    color: String,
     #[serde(default)]
     by: i64,
     #[serde(default)]
@@ -820,7 +823,7 @@ pub async fn collection_binder(State(app): State<App>, h: HeaderMap, Path(bid): 
     };
     let id = m.id;
     let done = match req.action.as_str() {
-        "edit" => with_db(&app, move |c| members::edit_personal_binder(c, id, bid, &req.title, &req.description)).await?,
+        "edit" => with_db(&app, move |c| members::edit_personal_binder(c, id, bid, &req.title, &req.description, &req.color)).await?,
         "move" => with_db(&app, move |c| members::move_personal_binder(c, id, bid, req.by)).await?,
         "delete" => {
             let Some(cards) = with_db(&app, move |c| members::delete_personal_binder(c, id, bid)).await? else { return Ok(fail(StatusCode::NOT_FOUND, "That binder isn't yours.")) };

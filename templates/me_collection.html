@@ -20,10 +20,10 @@
   {% if binders.is_empty() %}<p class="me-none">No binders yet. Name one above to start your Personal Collection.</p>{% endif %}
 
   {% for (b, cards) in binders %}
-  <section class="me-card mcol-b" id="b{{ b.id }}" data-b="{{ b.id }}">
+  <section class="me-card mcol-b" id="b{{ b.id }}" data-b="{{ b.id }}"{% if !b.color.is_empty() %} style="--bcol:{{ b.color }}"{% endif %}>
     <div class="mcol-head">
       <div class="mcol-name">
-        <h2 class="h2">{{ b.title }} <small>{{ b.count_text() }}</small></h2>
+        <h2 class="h2">{% if !b.color.is_empty() %}<span class="mcol-dot" aria-hidden="true"></span>{% endif %}{{ b.title }} <small>{{ b.count_text() }}</small></h2>
         {% if !b.description.is_empty() %}<p class="mcol-desc">{{ b.description }}</p>{% endif %}
       </div>
       <div class="mcol-acts">
@@ -38,6 +38,7 @@
     <form class="mcol-edit me-fields" data-b-form hidden>
       <label>Binder Name<input name="title" maxlength="60" required value="{{ b.title }}" autocomplete="off"></label>
       <label>What's In It <small>Optional</small><textarea name="description" rows="2" maxlength="300">{{ b.description }}</textarea></label>
+      <div class="bcol-field"><span class="bcol-t">Background Color</span><div class="bcol-pick" data-bcol="{{ b.color }}"></div><input type="hidden" name="color" value="{{ b.color }}"></div>
       <div class="mcol-row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-cancel>Cancel</button></div>
     </form>
     {% if cards.is_empty() %}<p class="me-none">No cards yet. Tap Add Cards to put in your first one.</p>
@@ -59,5 +60,5 @@
   </section>
   {% endif %}
 </section>
-<script src="/static/collection.js?v=1" defer></script>
+<script src="/static/collection.js?v=2" defer></script>
 {% endblock %}

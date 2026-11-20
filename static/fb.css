@@ -1646,6 +1646,21 @@ html.cardwin-open { overflow: hidden; }
 .sf-btile:focus-visible { border-radius: var(--r); }
 /* The cards are sized from the tile's width, so the picture keeps its shape at any size. */
 .sf-bcov { --fw: 43%; --sw: 36%; --off: 24%; position: relative; display: block; aspect-ratio: 4 / 3; background: var(--surface-2); overflow: hidden; }
+/* A binder's own background colour (the owner, 20 Nov 2026): behind the cards on its tile, and as a panel behind its
+   cards on its own page. The colours are dark enough for the site's light words (members::binder_color). */
+.sf-bcov.has-bcol, .pc-cover.has-bcol { background: radial-gradient(120% 100% at 50% 0%, color-mix(in srgb, var(--bcol) 70%, #fff 8%), var(--bcol)); }
+.has-bcol.sf-bpage, .has-bcol.mk-bpage, .has-bcol.pcb { padding: 14px; border-radius: var(--r-lg); background: linear-gradient(180deg, var(--bcol), color-mix(in srgb, var(--bcol) 70%, var(--bg)) 85%); box-shadow: inset 0 0 0 1px var(--line-2); }
+@media (min-width: 700px) { .has-bcol.sf-bpage, .has-bcol.mk-bpage, .has-bcol.pcb { padding: 20px; } }
+.mcol-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border-radius: 50%; background: var(--bcol); box-shadow: 0 0 0 1px var(--line-2); vertical-align: middle; }
+/* The colour row in a binder's Edit form. */
+.bcol-field { display: flex; flex-direction: column; gap: 8px; }
+.bcol-t { color: var(--muted); font: 600 .8125rem/1.2 var(--font); }
+.bcol-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.bcol-sw { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--sw, var(--surface-3)); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer; }
+.bcol-sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--gold); }
+.bcol-none { background: repeating-linear-gradient(45deg, var(--surface-2) 0 5px, var(--surface-3) 5px 10px); }
+.bcol-any { background: var(--sw, conic-gradient(#d07272, #d9b25a, #64b085, #6f8fd8, #a37ad0, #d07272)); overflow: hidden; }
+.bcol-any input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .sf-bcov img { position: absolute; top: 50%; left: calc(50% - var(--off)); width: var(--sw); max-width: none; height: auto; aspect-ratio: 63 / 88; border-radius: 5px; object-fit: cover; background: var(--surface-3); box-shadow: 0 2px 10px rgba(0,0,0,.5); transform: translate(-50%, -50%); }
 .sf-bcov img:nth-child(3) { left: calc(50% + var(--off)); }
 .sf-bcov img:first-child { z-index: 1; left: 50%; width: var(--fw); }

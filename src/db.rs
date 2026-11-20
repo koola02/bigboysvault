@@ -59,6 +59,8 @@ pub struct Collection {
     pub description: String,
     /// Who can see it: "Public" (everyone), "Unlisted" (only people with its link) or "Private" (the vault's staff).
     pub visibility: String,
+    /// Its background colour ("#1e2a44"), or empty for the usual.
+    pub color: String,
 }
 
 impl Product {
@@ -461,7 +463,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
         c.execute("UPDATE collections SET menu_pos=position", [])?;
     }
     // What a vault binder holds, in the owner's words, and who can see it: what a seller's binder has (19 Nov 2026).
-    for (col, def) in [("description", "TEXT NOT NULL DEFAULT ''"), ("visibility", "TEXT NOT NULL DEFAULT 'Public'")] {
+    for (col, def) in [("description", "TEXT NOT NULL DEFAULT ''"), ("visibility", "TEXT NOT NULL DEFAULT 'Public'"), ("color", "TEXT NOT NULL DEFAULT ''")] {
         if !cols.is_empty() && !cols.iter().any(|h| h == col) {
             c.execute(&format!("ALTER TABLE collections ADD COLUMN {col} {def}"), [])?;
         }
@@ -962,12 +964,12 @@ pub fn collections(c: &Connection) -> rusqlite::Result<Vec<Collection>> {
            COALESCE(NULLIF(c.image,''),(SELECT p.image FROM collection_products cp JOIN products p ON p.id=cp.product_id
              WHERE cp.collection=c.handle AND cp.hidden=0 AND p.image<>'' ORDER BY p.price DESC LIMIT 1),''),
            (SELECT COUNT(*) FROM collection_products cp JOIN products p ON p.id=cp.product_id WHERE cp.collection=c.handle AND cp.hidden=0), c.on_home, c.image<>'', c.in_menu, c.menu_pos,
-           c.description, c.visibility
+           c.description, c.visibility, c.color
          FROM collections c ORDER BY c.position",
     )?;
     let v = st
         .query_map([], |r| {
-            Ok(Collection { handle: r.get(0)?, title: r.get(1)?, image: r.get(2)?, count: r.get(3)?, on_home: r.get(4)?, custom_cover: r.get(5)?, in_menu: r.get(6)?, menu_pos: r.get(7)?, description: r.get(8)?, visibility: r.get(9)? })
+            Ok(Collection { handle: r.get(0)?, title: r.get(1)?, image: r.get(2)?, count: r.get(3)?, on_home: r.get(4)?, custom_cover: r.get(5)?, in_menu: r.get(6)?, menu_pos: r.get(7)?, description: r.get(8)?, visibility: r.get(9)?, color: r.get(10)? })
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(v)
@@ -980,6 +982,12 @@ pub fn binder_visibility(c: &Connection, handle: &str) -> rusqlite::Result<Optio
 
 /// What a vault binder's page says about it, and who can see it ("Public", "Unlisted" or "Private"; anything else
 /// leaves it as it was). The words are cleaned by the caller.
+/// A vault binder's background colour (already checked by `members::binder_color`).
+pub fn set_binder_color(c: &Connection, handle: &str, color: &str) -> rusqlite::Result<()> {
+    c.execute("UPDATE collections SET color=?2 WHERE handle=?1", rusqlite::params![handle, color])?;
+    Ok(())
+}
+
 pub fn set_binder_words(c: &Connection, handle: &str, description: Option<&str>, visibility: Option<&str>) -> rusqlite::Result<()> {
     if let Some(d) = description {
         c.execute("UPDATE collections SET description=?2 WHERE handle=?1", rusqlite::params![handle, d])?;

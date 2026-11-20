@@ -3,7 +3,7 @@
 {% block content %}
 {#- One binder of a person's Personal Collection (/trainers/{id}/collection/{binder}): its cards, with no prices or
     conditions (they are theirs, not for sale). Its owner manages it in Account Settings › Manage Binders. -#}
-<section class="wrap trainer pcb">
+<section class="wrap trainer pcb{% if !b.color.is_empty() %} has-bcol{% endif %}"{% if !b.color.is_empty() %} style="--bcol:{{ b.color }}"{% endif %}>
   <p class="pcb-back"><a class="btn ghost sm" href="/trainers/{{ t.id }}#collection">‹ {{ t.name }}</a></p>
   <header class="pcb-head">
     <div>
