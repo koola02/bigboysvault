@@ -1,3 +1,5 @@
+// The game save view (src/wild.rs) is one large json! value.
+#![recursion_limit = "256"]
 pub mod arcade;
 pub mod ask;
 pub mod binder_sort;

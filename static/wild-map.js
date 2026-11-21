@@ -129,6 +129,8 @@
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
     npc('oak', 34, 48, 'oak', 'left', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Try again after 6 PM!']);
     npc('joy', 26, 45, 'joy', 'down', ['Welcome to the Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    // Blissey helps Nurse Joy (the owner, 21 Nov 2026).
+    npc('blissey', 27, 45, null, 'down', ['Bliss! Blissey!', 'Blissey hums happily. It looks ready to help heal your Pokémon.'], { mon: 242, name: 'Blissey' });
     npc('clerk', 37, 45, 'clerk', 'down', ['Welcome to the Pokémart! Take a look around.'], { action: 'shop' });
     npc('girl', 40, 47, 'villager2', 'left', ['I saw a Pikachu deep in Mosswood Forest once!', 'They say a Pokémon that travels through time rests in a hidden glade...']);
     npc('boy', 21, 48, 'villager1', 'right', ['Did you know? Tall grass shakes when you walk in it. That means Pokémon!', 'There is a sandy shore hidden somewhere past Crystal Lake. I can never find the way in.']);

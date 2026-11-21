@@ -333,6 +333,28 @@
     else bg.drawImage(im, Math.round(x + 8 - im.naturalWidth / 2), Math.round(y + 17 - im.naturalHeight));
     if (shiny) { const s = Math.floor(now / 250) % 3; bg.fillStyle = '#fff6b0'; bg.fillRect(x + 2 + s * 4, y - 6 + s, 2, 2); bg.fillRect(x + 12 - s * 3, y - 2 - s, 1, 1); }
   }
+  // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),
+  // steps along when it has feet and floats when it hasn't.
+  const FEET = new Set(['upright', 'quadruped', 'humanoid', 'armor', 'legs']);
+  const backs = new Map();
+  function backPic(id, shiny) {
+    const k = `${id}${shiny ? 's' : ''}`; if (backs.has(k)) return backs.get(k);
+    const im = new Image(); im.src = spr(id, { back: true, shiny }); backs.set(k, im); return im;
+  }
+  function drawBuddy(bud, x, y, now) {
+    const float = !FEET.has(bud.shape || '');
+    const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (B.moving && Math.floor(now / 110) % 2 ? 1 : 0);
+    // A shadow on the ground; smaller under a Pokémon in the air.
+    bg.globalAlpha = 0.25; bg.fillStyle = '#000'; bg.beginPath(); bg.ellipse(x + 8, y + 15, float ? 4 : 5, float ? 1.2 : 1.6, 0, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1;
+    if (B.dir === 'up') {
+      const im = backPic(bud.dex, bud.shiny);
+      if (im.complete && im.naturalWidth) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 16, y + 16 - 30 - lift, 32, 32); bg.imageSmoothingEnabled = false; return; }
+    }
+    const im = monIcon(bud.dex);
+    if (!im.complete || !im.naturalWidth) return;
+    if (B.dir === 'right') { bg.save(); bg.translate(x * 2 + 16, 0); bg.scale(-1, 1); drawIcon(im, x, y - lift, bud.shiny, now); bg.restore(); }
+    else drawIcon(im, x, y - lift, bud.shiny, now);
+  }
   function drawRing(x, y, col, now) {
     const r = 7 + (Math.floor(now / 200) % 2);
     bg.globalAlpha = 0.55; bg.strokeStyle = col; bg.lineWidth = 1.5; bg.beginPath(); bg.ellipse(x + 8, y + 15, r, r * 0.38, 0, 0, Math.PI * 2); bg.stroke(); bg.globalAlpha = 1;
@@ -346,7 +368,7 @@
   const view = { S: 3, dpr: 1, bw: 0, bh: 0 };
   const buf = document.createElement('canvas'); const bg = buf.getContext('2d');
   const out = CAN.getContext('2d');
-  const B = { map: 'valley', x: 0, y: 0, px: 0, py: 0, from: [0, 0], moving: false }; // the Buddy
+  const B = { map: 'valley', x: 0, y: 0, px: 0, py: 0, from: [0, 0], moving: false, dir: 'down' }; // the Buddy
   let spot = null, spotEl = null;                                                       // a wild Pokémon waiting on the map
   const P = { map: 'valley', x: 31, y: 50, px: 31 * 16, py: 50 * 16, dir: 'down', moving: false, from: null, t: 0, frame: 0, run: false, look: 'ash' };
   let mode = 'title';        // title, world, battle, menu, dialog, busy
@@ -387,7 +409,7 @@
     if (!canWalk(m, nx, ny)) { pathQueue = []; return; }
     P.moving = true; P.from = [P.x, P.y]; P.x = nx; P.y = ny; P.t = 0;
     // The Buddy steps into the place the trainer left.
-    if (B.map === P.map && (B.x !== P.from[0] || B.y !== P.from[1])) { B.from = [B.x, B.y]; B.x = P.from[0]; B.y = P.from[1]; B.moving = true; }
+    if (B.map === P.map && (B.x !== P.from[0] || B.y !== P.from[1])) { B.from = [B.x, B.y]; B.x = P.from[0]; B.y = P.from[1]; B.moving = true; B.dir = faceTo(B.from, [B.x, B.y]); }
     if (pathQueue.length) pathQueue.shift();
   }
 
@@ -508,6 +530,7 @@
       const dx = n.x * T - ox, dy = n.y * T - oy;
       if (dx < -T || dy < -2 * T || dx > view.bw || dy > view.bh) continue;
       const row = ['down', 'up', 'left', 'right'].indexOf(n.face || n.dir);
+      if (n.mon) { const im = monIcon(n.mon); const bob = Math.floor(now / 500) % 2; things.push({ y: n.y * T + 15, draw: () => drawIcon(im, dx, dy - bob, false, now) }); continue; }
       things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), 0, row * 20, 16, 20, dx, dy - 6, 16, 20) });
     }
     if (mode !== 'title' && S && S.look) {
@@ -524,7 +547,7 @@
     if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
     // The Buddy, one step behind.
     const bud = buddyMon();
-    if (bud && mode !== 'title' && B.map === P.map) { const im = monIcon(bud.dex); const bob = B.moving ? Math.floor(now / 140) % 2 : 0; const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawIcon(im, bx, by - bob, bud.shiny, now) }); }
+    if (bud && mode !== 'title' && B.map === P.map) { const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); }
     // A wild Pokémon waiting to be battled.
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
@@ -665,7 +688,7 @@
 
   async function talk(npc) {
     if (!npc) return;
-    const L = LOOKS[npc.look];
+    const L = npc.mon ? { name: npc.name } : LOOKS[npc.look];
     if (npc.gate) {
       const open = (S ? S.level : 1) >= npc.unlock;
       await say(open ? [`You're Trainer Level ${S.level}? Then you're ready. Go on through!`] : [npc.lines[0], `You're Trainer Level ${S ? S.level : 1} now. Win battles and catch Pokémon to level up.`], { who: L.name, look: npc.look });
@@ -680,7 +703,7 @@
     }
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
     if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(); return; }
-    await say([line], { who: L.name, look: npc.look });
+    await say([line], { who: L.name, look: npc.mon ? null : npc.look });
   }
   function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
 
@@ -742,7 +765,7 @@
     const m = map(); const [dx, dy] = DIRS[P.dir];
     const spots = [[P.x - dx, P.y - dy], ...Object.values(DIRS).map(([a, b]) => [P.x + a, P.y + b])];
     const at = spots.find(([x, y]) => m.walk(x, y) && !solidNpc(m, x, y)) || [P.x, P.y];
-    Object.assign(B, { map: P.map, x: at[0], y: at[1], px: at[0] * 16, py: at[1] * 16, from: at, moving: false });
+    Object.assign(B, { map: P.map, x: at[0], y: at[1], px: at[0] * 16, py: at[1] * 16, from: at, moving: false, dir: P.dir });
   }
   // Steps walked with the Buddy go to the server now and then; every 25 earn it experience.
   let walkSteps = 0, walking = false;
@@ -1033,7 +1056,7 @@
     if (!S || !S.starter) return;
     savePos();
     mode = 'menu'; held.clear(); pathQueue = [];
-    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
+    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ['trainers', 'Other Trainers'], ['trades', tradeCount ? `Trades (${tradeCount})` : 'Trades'], ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
     let cur = tab;
     const body = h('div', { class: 'wm-in' });
     const bar = h('div', { class: 'wm-tabs', role: 'tablist' });
@@ -1048,13 +1071,16 @@
     const show = (t, arg) => {
       cur = t;
       summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
-      bar.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), onclick: () => show(k) }, label)));
+      bar.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t || (t === 'tcard' || t === 'offer' ? k === 'trainers' : t === 'mon' ? k === 'team' : t === 'entry' ? k === 'dex' : false)), onclick: () => show(k) }, label)));
+      bar.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
       const names = Object.fromEntries(tabs);
       const monName = t === 'mon' ? ([...S.party, ...(S.storage || [])].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : '';
       titleEl.textContent = monName || names[t] || 'Menu';
       body.replaceChildren();
-      ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry })[t](body, arg, show);
-      body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'), h('div', { class: 'wa-row' }, h('a', { class: 'wa-btn ghost sm', href: '/arcade' }, 'Back To Arcade')));
+      if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
+      const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'), h('div', { class: 'wa-row' }, h('a', { class: 'wa-btn ghost sm', href: '/arcade' }, 'Back To Arcade')));
+      const done = ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow })[t](body, arg, show);
+      if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
     show(tab, detail);
@@ -1067,6 +1093,11 @@
       h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), hp));
   }
   function teamTab(body, _, show) {
+    const all = [...S.party, ...(S.storage || [])];
+    const onCard = (S.shown || []).map((id) => all.find((p) => p.id === id)).filter(Boolean);
+    body.append(h('h3', { class: 'wm-h3' }, 'My Card'), h('div', { class: 'wm-card' },
+      h('div', { class: 'wt-shown' }, onCard.map((p) => h('button', { type: 'button', class: 'wt-mini', onclick: () => show('mon', p.id) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))),
+      h('small', { style: 'color:var(--faint)' }, (S.favorites || []).length ? 'Other trainers see these Pokémon on your card. Tap one, then Take Off My Card to change it.' : 'Other trainers see your rarest Pokémon. Tap a Pokémon below, then Show On My Card to choose your own 5.')));
     body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, () => show('mon', p.id)))));
     body.append(h('h3', { class: 'wm-h3' }, `Storage · ${(S.storage || []).length}`));
     body.append((S.storage || []).length ? h('div', { class: 'wm-list' }, S.storage.map((p) => monCard(p, () => show('mon', p.id)))) : h('p', { class: 'wm-empty' }, 'Pokémon you catch with a full team come here.'));
@@ -1098,6 +1129,7 @@
       inParty && S.party[0].id !== id ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [id, ...S.party.map((x) => x.id).filter((x) => x !== id)] })) }, 'Make Leader') : null,
       inParty && S.party.length > 1 ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('party', { ids: S.party.map((x) => x.id).filter((x) => x !== id) })) }, 'Send To Storage') : null,
       !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
+      (S.favorites || []).includes(id) ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('favorites', { ids: S.favorites.filter((x) => x !== id) })) }, 'Take Off My Card') : h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => { const now = (S.favorites || []).length ? S.favorites : []; if (now.length >= 5) throw new Error('Your card shows 5 Pokémon. Take one off first.'); return api('favorites', { ids: [...now, id] }); }) }, 'Show On My Card'),
       S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
       h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
     body.append(actions, h('div', { class: 'wm-detail' },
@@ -1164,12 +1196,12 @@
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),
           isSeen ? h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)), h('div', { class: 'wa-chips' }, chain.map((c) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(c === s), onclick: () => show('entry', Object.keys(D.species).find((k) => D.species[k] === c)) }, (S.seen || []).some((k) => D.species[k] === c) ? c.name : '???')))) : null)));
   }
-  const ITEM_INFO = { 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: twice as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.' };
+  const ITEM_INFO = { 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: twice as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
   const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
   function ballIcon(k) { return h('span', { class: 'wb-ball', style: `position:static;--bc:${BALL_C[k]}` }); }
   function itemIcon(k) {
     if (BALL_C[k]) return ballIcon(k);
-    const col = { potion: '#a35ad8', 'super-potion': '#e2575a', 'full-heal': '#f2c94c', revive: '#f2d35a' }[k] || { 'leaf-stone': '#4caf50', 'fire-stone': '#ef6c2a', 'water-stone': '#3b8fe5', 'thunder-stone': '#e5c400', 'moon-stone': '#8a8aa8', 'sun-stone': '#ffb63a' }[k] || '#aaa';
+    const col = { potion: '#a35ad8', 'super-potion': '#e2575a', 'full-heal': '#f2c94c', revive: '#f2d35a', 'max-potion': '#3b8fe5', 'max-revive': '#ffd34d', 'rare-candy': '#6cb8ff' }[k] || { 'leaf-stone': '#4caf50', 'fire-stone': '#ef6c2a', 'water-stone': '#3b8fe5', 'thunder-stone': '#e5c400', 'moon-stone': '#8a8aa8', 'sun-stone': '#ffb63a', 'dusk-stone': '#4a3a6a', 'dawn-stone': '#c9a7f0', 'shiny-stone': '#f4f0d0', 'ice-stone': '#9fe0f0' }[k] || '#aaa';
     return h('span', { style: `width:26px;height:${k.endsWith('-stone') ? 22 : 30}px;border-radius:${k.endsWith('-stone') ? '50% 50% 45% 45%' : '6px 6px 9px 9px'};background:${col};box-shadow:inset 0 0 0 2px rgba(0,0,0,.35), inset 4px 4px 0 rgba(255,255,255,.3)` });
   }
   function bagTab(body, arg, show) {
@@ -1188,9 +1220,15 @@
         usable ? h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { if (forMon) { try { const j = await api('use', { item: k, mon: forMon }); const evo = (j.events || []).find((e) => e.t === 'evolve'); if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); openMenu('team'); return; } (j.events || []).forEach((e) => e.text && toast(e.text)); show('mon', forMon); } catch (e) { toast(e.message); } } else pickMon(k); } }, 'Use') : null);
     }));
   }
-  function shopTab(body) {
+  function shopTab(body, _, show) {
     const coins = h('p', { class: 'wd-count' }, `You have ${(S.money || 0).toLocaleString()} coins. Coins are earned in the game. Nothing here costs real money.`);
-    body.append(coins, ...META.items.map((it) => {
+    // The rare shelf (the owner, 21 Nov 2026): three rare items, new every 6 hours, a few each per trainer.
+    const R = S.rare || { shelf: [] };
+    body.append(coins, h('h3', { class: 'wm-h3' }, 'Rare Items ', h('small', { style: 'color:var(--faint);font-weight:600' }, `· New Items At ${new Date((R.ends - clockSkew) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)),
+      ...R.shelf.map((it) => h('div', { class: 'wi-row rare' }, h('span', { class: 'wi-ico' }, itemIcon(it.key)), h('div', null, h('b', null, it.name), h('small', null, `${itemInfo(it.key)} ${it.price.toLocaleString()} coins · ${it.left ? `${it.left} left for you` : 'Sold Out For You'}`)),
+        h('button', { type: 'button', class: 'wa-btn sm', disabled: !it.left, onclick: async () => { try { const j = await api('buy', { item: it.key, qty: 1 }); (j.events || []).forEach((e) => toast(e.text)); updateHud(); show('shop'); } catch (e) { toast(e.message); } } }, `Buy · ${it.price.toLocaleString()}`))),
+      h('h3', { class: 'wm-h3' }, 'Every Day'));
+    body.append(...META.items.filter((it) => !it.rare).map((it) => {
       let qty = 1;
       const n = h('span', null, '1');
       const cost = h('small', null, `${it.price.toLocaleString()} coins each · You have ${(S.items || {})[it.key] || 0}`);
@@ -1226,6 +1264,120 @@
         } }, 'Start Over'),
         h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => box.remove() }, 'Keep Playing'))));
     LAYER.append(box);
+  }
+
+  // ---------------------------------------------------------------- Other Trainers and trading (the owner, 21 Nov 2026)
+  let tradeCount = 0;
+  async function pollTrades() {
+    if (!S || !S.starter) return;
+    try {
+      const j = await (await fetch(`${API}/trades`, { credentials: 'same-origin' })).json();
+      tradeCount = (j.trades || []).filter((x) => (!x.mine && x.status === 'offered') || (x.mine && x.status === 'accepted')).length;
+      const b = $('#waMenuBtn'); b.textContent = tradeCount ? `Menu · ${tradeCount}` : 'Menu';
+    } catch (_) { /* tried again soon */ }
+  }
+  setInterval(pollTrades, 60000);
+  const loading = (body) => body.append(h('p', { class: 'wm-empty' }, 'Loading…'));
+  // Adds what's there and skips the empty pieces (a plain append would print them as "null").
+  const add = (el, ...kids) => el.append(...kids.flat().filter((k) => k != null && k !== false));
+  function miniRow(list) { return h('div', { class: 'wt-shown' }, (list || []).map((p) => h('span', { class: 'wt-mini' }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))); }
+  async function trainersTab(body, _, show) {
+    loading(body);
+    let j; try { j = await (await fetch(`${API}/trainers`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
+    const list = j.trainers || [];
+    body.replaceChildren(h('p', { class: 'wd-count' }, `${list.length} trainer${list.length === 1 ? '' : 's'} in Verdant Valley`),
+      h('div', { class: 'wm-list' }, list.map((tr) => h('button', { type: 'button', class: 'wt-card', onclick: () => show('tcard', tr) },
+        h('div', { class: 'wt-card-top' }, portrait(tr.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, tr.name, tr.me ? ' (You)' : ''), h('small', null, `Trainer Lv. ${tr.level} · ${tr.caught} Caught · ${tr.badges} Badges`))),
+        miniRow(tr.shown)))));
+  }
+  function trainerCard(body, tr, show) {
+    const ready = S.level >= (S.trade_min || 5) && tr.can_trade;
+    body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('trainers') }, '‹ Other Trainers')),
+      h('div', { class: 'wm-detail' },
+        h('div', { class: 'wm-pic' }, portrait(tr.look, 6), h('b', null, tr.name), h('small', null, `Trainer Lv. ${tr.level}`), h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`)),
+        h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+          h('div', { class: 'wm-card' }, h('h3', null, 'On Their Card'), miniRow(tr.shown)),
+          tr.me ? null : h('div', { class: 'wm-card' }, h('h3', null, 'Trade'),
+            h('p', null, ready ? 'Offer one of your Pokémon for one of theirs. Like for like: Legendary for Legendary, Mythical for Mythical, shiny for shiny.' : `Trading opens at Trainer Level ${S.trade_min || 5} for both trainers.`),
+            h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm', disabled: !ready, onclick: () => show('offer', { to: tr, step: 1 }) }, 'Offer A Trade'))))));
+  }
+  const CLASS_TEXT = (c) => (c === 'Ordinary' ? 'ordinary' : c);
+  async function offerFlow(body, o, show) {
+    const back = (label, fn) => h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: fn }, label));
+    if (o.step === 1) {
+      const mine = [...S.party, ...(S.storage || [])];
+      body.append(back(`‹ ${o.to.name}`, () => show('tcard', o.to)), h('h3', { class: 'wm-h3' }, 'Choose What You Give'), h('p', { class: 'wd-count' }, `Trading with ${o.to.name}.`),
+        h('div', { class: 'wm-list' }, mine.map((p) => { const c = monCard(p, () => show('offer', { ...o, step: 2, give: p })); c.querySelector('small').textContent = `Lv. ${p.level} · ${p.class}`; return c; })));
+      return;
+    }
+    if (o.step === 2) {
+      loading(body);
+      let j; try { j = await (await fetch(`${API}/trainers/${o.to.id}`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
+      const fits = (j.mons || []).filter((p) => p.class === o.give.class);
+      body.replaceChildren(back('‹ Choose Again', () => show('offer', { ...o, step: 1 })), h('h3', { class: 'wm-h3' }, 'Choose What You Ask For'),
+        h('p', { class: 'wd-count' }, `Your ${o.give.name} is ${CLASS_TEXT(o.give.class) === 'ordinary' ? 'an ordinary Pokémon' : `a ${o.give.class} Pokémon`}, so only ${CLASS_TEXT(o.give.class)} Pokémon of ${o.to.name}'s can be asked for.`),
+        fits.length ? h('div', { class: 'wm-list' }, fits.map((p) => h('button', { type: 'button', class: 'wm-mon', onclick: () => show('offer', { ...o, step: 3, want: p }) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.class}`))))) : h('p', { class: 'wm-empty' }, `${o.to.name} has no ${CLASS_TEXT(o.give.class)} Pokémon to trade right now.`));
+      return;
+    }
+    // Step 3: both Pokémon, both fees, and the trade's rules, before anything is sent.
+    const rare = o.give.class !== 'Ordinary';
+    const tick = h('input', { type: 'checkbox', id: 'waRareOk' });
+    const err = h('p', { class: 'wa-err', role: 'alert' });
+    const send = h('button', { type: 'button', class: 'wa-btn', onclick: async () => {
+      send.disabled = true; err.textContent = '';
+      try {
+        const r = await fetch(`${API}/trade/offer`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: o.to.id, give: o.give.id, want: o.want.id, rare_ok: tick.checked }) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+        toast(j.text, 3200); show('trades');
+      } catch (e) { err.textContent = e.message; send.disabled = false; }
+    } }, 'Send Offer');
+    add(body, back('‹ Choose Again', () => show('offer', { ...o, step: 2 })), tradeView(o.give, o.want, 'You Give', 'You Get', o.want.fee, o.give.fee, o.to.name),
+      rare ? h('label', { class: 'wt-tick', for: 'waRareOk' }, tick, h('span', null, `This is a ${o.give.class} trade. I understand it can't be undone once both of us confirm.`)) : null,
+      h('p', { class: 'wd-count' }, `${o.to.name} has 24 hours to accept. Then you confirm once more to finish. If either Pokémon changes before that (levels up, evolves), the trade is called off. Both Pokémon are held for the trade until then.`),
+      err, h('div', { class: 'wa-row' }, send));
+  }
+  function tradeView(a, b, la, lb, feeMine, feeTheirs, other) {
+    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
+    return h('div', { class: 'wm-card' }, h('div', { class: 'wt-swap' }, side(a, la), h('span', { class: 'wt-arrows', 'aria-hidden': 'true' }, '⇄'), side(b, lb)),
+      feeMine != null ? h('dl', { class: 'wm-facts' }, h('dt', null, 'Your Fee'), h('dd', null, `${Number(feeMine).toLocaleString()} Coins (for the Pokémon you get)`), h('dt', null, `${other}'s Fee`), h('dd', null, `${Number(feeTheirs).toLocaleString()} Coins`)) : null);
+  }
+  async function tradesTab(body, _, show) {
+    loading(body);
+    let j; try { j = await (await fetch(`${API}/trades`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
+    const list = j.trades || [];
+    const act = async (op, x, extra = {}) => {
+      try {
+        const r = await fetch(`${API}/trade/${op}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: x.id, ...extra }) });
+        const res = await r.json(); if (!r.ok) throw new Error(res.error || 'Something went wrong.');
+        if (res.save) { S = res.save; updateHud(); }
+        if (op === 'confirm') { await say([res.text], { who: 'Trade Complete' }); mode = 'menu'; } else toast(res.text, 3000);
+      } catch (e) { toast(e.message, 4200); }
+      await pollTrades(); show('trades');
+    };
+    const STATUS_T = { done: 'Trade Complete', declined: 'Declined', cancelled: 'Cancelled', expired: 'Expired (No Answer In 24 Hours)', failed: 'Called Off (A Pokémon Changed)' };
+    const row = (x) => {
+      const other = x.mine ? x.to : x.from;
+      const iGive = x.mine ? x.give : x.want, iGet = x.mine ? x.want : x.give;
+      const rare = iGive.class && iGive.class !== 'Ordinary';
+      const tick = h('input', { type: 'checkbox' });
+      const btns = [];
+      if (!x.mine && x.status === 'offered') btns.push(rare ? h('label', { class: 'wt-tick' }, tick, h('span', null, `This is a ${iGive.class} trade. I understand it can't be undone.`)) : null, h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act('accept', x, { rare_ok: tick.checked }) }, 'Accept'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act('decline', x) }, 'Decline'));
+      else if (x.mine && x.status === 'accepted') btns.push(h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act('confirm', x) }, 'Confirm Trade'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act('cancel', x) }, 'Cancel'));
+      else if (x.status === 'offered' || x.status === 'accepted') btns.push(h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act('cancel', x) }, 'Cancel'));
+      const waiting = { offered: x.mine ? `Waiting For ${other.name} To Accept` : `${other.name} offers this trade`, accepted: x.mine ? `${other.name} accepted. Confirm to finish.` : `Accepted. Waiting for ${other.name} to confirm.` }[x.status];
+      const hoursLeft = Math.max(0, Math.ceil((x.expires - nowSec()) / 3600));
+      return h('div', { class: 'wm-card' }, h('h3', null, `With ${other.name}`), h('p', null, waiting ? `${waiting} · ${hoursLeft} h left` : STATUS_T[x.status] || x.status),
+        tradeView(iGive, iGet, 'You Give', 'You Get', x.status === 'done' ? null : iGet.fee, iGive.fee, other.name), btns.length ? h('div', { class: 'wm-actions' }, btns) : null);
+    };
+    const open = list.filter((x) => x.status === 'offered' || x.status === 'accepted');
+    const yours = open.filter((x) => (!x.mine && x.status === 'offered') || (x.mine && x.status === 'accepted'));
+    const theirs = open.filter((x) => !yours.includes(x));
+    const old = list.filter((x) => !open.includes(x)).slice(0, 10);
+    body.replaceChildren(); add(body,
+      h('p', { class: 'wd-count' }, `Trade from Trainer Level ${S.trade_min || 5}: open Other Trainers and choose someone. Each trainer pays a fee for the Pokémon they get, by its rarity.`),
+      h('h3', { class: 'wm-h3' }, `Waiting For You · ${yours.length}`), ...(yours.length ? yours.map(row) : [h('p', { class: 'wm-empty' }, 'Nothing to answer.')]),
+      h('h3', { class: 'wm-h3' }, `Waiting For Others · ${theirs.length}`), ...(theirs.length ? theirs.map(row) : [h('p', { class: 'wm-empty' }, 'No open offers.')]),
+      old.length ? h('h3', { class: 'wm-h3' }, 'Earlier') : null, ...old.map(row));
   }
 
   // ---------------------------------------------------------------- the Pokémon Training Center
@@ -1418,6 +1570,8 @@
     $('#waTop').hidden = false; PAD.hidden = false; HUD.hidden = false;
     mode = 'world'; lastArea = ''; arrivedQuiet(); lastBuddy = -1; updateHud(); placeBuddy();
     if (S.pending && !S.battle) showSpot();
+    pollTrades();
+    if ((S.inbox || []).length && !S.battle) (async () => { mode = 'busy'; await say(S.inbox, { who: 'While You Were Away' }); mode = 'world'; api('inbox_seen', {}).catch(() => {}); })();
     if (S.battle) battle([{ t: 'text', text: `The wild ${S.battle.wild.name} is still here!` }]);
     else if ((S.learn || []).length) (async () => { mode = 'busy'; for (const a of S.learn) await learnScene(a); mode = 'world'; })();
   }

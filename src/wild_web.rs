@@ -6,6 +6,10 @@
 //! - GET  /arcade/wild-adventures/save       the signed-in trainer's game
 //! - POST /arcade/wild-adventures/{action}   character, starter, intro, pos, encounter (a wild Pokémon on the map),
 //!   engage, leave, act, learn, heal, buy, use, party, buddy, walk, deposit, claim, evolve, reset
+//! - GET  /arcade/wild-adventures/trainers    Other Trainers: every trainer's card and the 5 Pokémon on it
+//! - GET  /arcade/wild-adventures/trainers/{id}  one trainer's Pokémon (to choose what to ask for in a trade)
+//! - GET  /arcade/wild-adventures/trades      the signed-in trainer's trades
+//! - POST /arcade/wild-adventures/trade/{op}  offer, accept, confirm, decline, cancel
 //! - POST /admin/wild/coins                   the vault's team gives a trainer coins (admins only)
 
 use crate::community::{acting, current, fail, html, ok, render};
@@ -30,7 +34,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "2";
+const DATA_V: &str = "3";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -54,7 +58,9 @@ fn badges() -> Value {
     json!(wild::BADGES.iter().map(|b| json!({ "key": b.0, "name": b.1, "how": b.2 })).collect::<Vec<_>>())
 }
 fn items() -> Value {
-    json!(wild::ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2 })).collect::<Vec<_>>())
+    let mut v: Vec<Value> = wild::ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2 })).collect();
+    v.extend(wild::RARE_ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2, "rare": true })));
+    json!(v)
 }
 
 /// Requests a minute, per trainer: plenty for play, not enough to hammer the server.
@@ -77,7 +83,8 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
     let result = with_db(&app, move |c| {
         let tx = c.unchecked_transaction()?;
         let mut s = wild::load(&tx, id)?;
-        let out = run(&mut s, &what, &body, now);
+        let locked = wild::locked_mons(&tx, id)?;
+        let out = run(&mut s, &what, &body, now, &locked);
         if out.is_ok() {
             wild::store(&tx, id, &s, now)?;
         }
@@ -95,7 +102,7 @@ fn text(body: &Value, k: &str) -> String {
     body[k].as_str().unwrap_or("").to_string()
 }
 
-fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, String> {
+fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Result<Vec<Value>, String> {
     let mut rng = Rng::new();
     let needs_start = !matches!(what, "character" | "reset");
     if needs_start && s.look.is_empty() {
@@ -135,6 +142,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, S
         "leave" => wild::leave(s),
         "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0)),
         "walk" => wild::buddy_walk(s, body["steps"].as_u64().unwrap_or(0).min(1000) as u32, now, &mut rng),
+        "deposit" if locked.contains(&body["mon"].as_u64().unwrap_or(0)) => Err("That Pokémon is in a trade offer. Cancel the offer first.".into()),
         "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
@@ -153,8 +161,16 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, S
             wild::answer_learn(s, body["mon"].as_u64().unwrap_or(0), &text(body, "move"), forget)
         }
         "heal" => wild::heal_at_center(s),
-        "buy" => wild::buy(s, &text(body, "item"), body["qty"].as_u64().unwrap_or(1) as u32),
-        "use" => wild::use_item(s, &text(body, "item"), body["mon"].as_u64().unwrap_or(0), now),
+        "buy" => wild::buy(s, &text(body, "item"), body["qty"].as_u64().unwrap_or(1) as u32, now),
+        "use" => wild::use_item(s, &text(body, "item"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
+        "favorites" => {
+            let ids: Vec<u64> = body["ids"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64()).collect()).unwrap_or_default();
+            wild::set_favorites(s, &ids)
+        }
+        "inbox_seen" => {
+            s.inbox.clear();
+            Ok(vec![])
+        }
         "party" => {
             let ids: Vec<u64> = body["ids"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64()).collect()).unwrap_or_default();
             wild::set_party(s, &ids).map(|_| vec![])
@@ -187,4 +203,259 @@ pub async fn admin_coins(State(app): State<App>, h: HeaderMap, Json(body): Json<
         Ok(v) => ok(v),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
     })
+}
+
+// ---------------------------------------------------------------- Other Trainers and trading (the owner, 21 Nov 2026)
+
+fn signed(m: Option<marcuru_rs::members::Member>) -> Result<marcuru_rs::members::Member, axum::response::Response> {
+    m.ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "Log in to play."))
+}
+
+/// `GET /arcade/wild-adventures/trainers`: every trainer in the game, with their card (the 5 Pokémon they show).
+pub async fn trainers(State(app): State<App>, h: HeaderMap) -> Res {
+    let me = match signed(current(&app, &h).await?) {
+        Ok(m) => m.id,
+        Err(r) => return Ok(r),
+    };
+    let list = with_db(&app, move |c| {
+        let mut st = c.prepare("SELECT member_id, data FROM wild_saves ORDER BY level DESC, caught DESC LIMIT 300")?;
+        let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        let mut out = vec![];
+        for (id, raw) in rows {
+            let Ok(s) = serde_json::from_str::<Save>(&raw) else { continue };
+            if s.look.is_empty() || s.starter.is_empty() {
+                continue;
+            }
+            out.push(json!({
+                "id": id, "me": id == me, "name": s.name, "look": s.look, "level": s.level(), "caught": s.caught.len(), "badges": s.badges.len(),
+                "shown": wild::shown(&s).into_iter().map(wild::mon_mini).collect::<Vec<_>>(), "can_trade": s.level() >= wild::TRADE_MIN_LEVEL,
+            }));
+        }
+        Ok(out)
+    })
+    .await?;
+    Ok(ok(json!({ "trainers": list, "trade_min": wild::TRADE_MIN_LEVEL })))
+}
+
+/// `GET /arcade/wild-adventures/trainers/{id}`: one trainer's Pokémon, to choose what to ask for in a trade.
+pub async fn trainer_mons(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>) -> Res {
+    if let Err(r) = signed(current(&app, &h).await?) {
+        return Ok(r);
+    }
+    let out = with_db(&app, move |c| {
+        let s = wild::load(c, id)?;
+        let locked = wild::locked_mons(c, id)?;
+        Ok(json!({
+            "id": id, "name": s.name, "look": s.look, "level": s.level(), "can_trade": s.level() >= wild::TRADE_MIN_LEVEL,
+            "mons": s.mons.iter().filter(|m| !m.away && !locked.contains(&m.id)).map(wild::mon_mini).collect::<Vec<_>>(),
+        }))
+    })
+    .await?;
+    Ok(ok(out))
+}
+
+fn mon_of(s: &Save, id: u64) -> Option<&marcuru_rs::wild::Mon> {
+    s.mons.iter().find(|m| m.id == id)
+}
+
+/// `GET /arcade/wild-adventures/trades`: the trainer's trades, newest first.
+pub async fn trades(State(app): State<App>, h: HeaderMap) -> Res {
+    let me = match signed(current(&app, &h).await?) {
+        Ok(m) => m.id,
+        Err(r) => return Ok(r),
+    };
+    let now = crate::unix_now();
+    let list = with_db(&app, move |c| {
+        wild::expire_trades(c, now)?;
+        let mut st = c.prepare("SELECT id, from_id, to_id, give, want, give_snap, want_snap, status, created, note FROM wild_trades WHERE from_id=?1 OR to_id=?1 ORDER BY id DESC LIMIT 40")?;
+        type Row = (i64, i64, i64, i64, i64, String, String, String, i64, String);
+        let rows: Vec<Row> = st.query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)))?.collect::<Result<_, _>>()?;
+        let mut saves: std::collections::HashMap<i64, Save> = std::collections::HashMap::new();
+        let mut out = vec![];
+        for (id, from, to, give, want, gs, ws, status, created, note) in rows {
+            for m in [from, to] {
+                if !saves.contains_key(&m) {
+                    saves.insert(m, wild::load(c, m)?);
+                }
+            }
+            let (fs, ts) = (&saves[&from], &saves[&to]);
+            let open = status == "offered" || status == "accepted";
+            let pick = |s: &Save, mon: i64, snap: &str| -> Value {
+                match mon_of(s, mon as u64) {
+                    Some(m) if open => wild::mon_mini(m),
+                    _ => {
+                        let mut it = snap.split('|');
+                        let sp = it.next().unwrap_or("");
+                        let d = wild::DATA.species.get(sp);
+                        json!({ "id": mon, "sp": sp, "dex": d.map_or(0, |x| x.id), "name": d.map(|x| x.name.clone()), "level": it.next().and_then(|l| l.parse::<u32>().ok()), "shiny": it.next() == Some("true") })
+                    }
+                }
+            };
+            out.push(json!({
+                "id": id, "status": status, "mine": from == me, "created": created, "expires": created + wild::TRADE_HOURS * 3600, "note": note,
+                "from": { "id": from, "name": fs.name, "look": fs.look }, "to": { "id": to, "name": ts.name, "look": ts.look },
+                "give": pick(fs, give, &gs), "want": pick(ts, want, &ws),
+            }));
+        }
+        Ok(out)
+    })
+    .await?;
+    Ok(ok(json!({ "trades": list })))
+}
+
+/// `POST /arcade/wild-adventures/trade/{op}`: offer {to, give, want, rare_ok}, accept {id, rare_ok}, confirm {id},
+/// decline {id}, cancel {id}. Everything happens in one database transaction, so a trade is all or nothing.
+pub async fn trade(State(app): State<App>, h: HeaderMap, Path(op): Path<String>, Json(body): Json<Value>) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    let now = crate::unix_now();
+    let key = format!("wild|{}|{}", m.id, now / 60);
+    let n = app.limits.get(&key).unwrap_or(0) + 1;
+    app.limits.insert(key, n);
+    if n > PER_MINUTE {
+        return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "Slow down a little, then try again."));
+    }
+    let me = m.id;
+    let out = with_db(&app, move |c| {
+        let tx = c.unchecked_transaction()?;
+        wild::expire_trades(&tx, now)?;
+        let r = trade_op(&tx, me, &op, &body, now);
+        match r {
+            Ok(v) => {
+                tx.commit()?;
+                Ok(Ok(v))
+            }
+            Err(e) => {
+                // A trade found changed is closed for good, even though nothing else happened.
+                if let Some(id) = e.strip_prefix("CHANGED:") {
+                    let id: i64 = id.split(':').next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                    tx.execute("UPDATE wild_trades SET status='failed', note='A Pokémon changed after the offer was made.', updated=?2 WHERE id=?1", rusqlite::params![id, now])?;
+                    tx.commit()?;
+                    return Ok(Err("One of the Pokémon changed after the offer was made (it levelled up, evolved or left), so this trade is off. Make a new offer if you still want to trade.".to_string()));
+                }
+                Ok(Err(e))
+            }
+        }
+    })
+    .await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+fn bell(c: &rusqlite::Connection, to: i64, from: i64, group: &str, msg: &str) {
+    let _ = marcuru_rs::sellers::notify_from(c, to, from, "wild", group, msg, "/arcade/wild-adventures");
+}
+
+fn trade_op(c: &rusqlite::Connection, me: i64, op: &str, body: &Value, now: i64) -> Result<Value, String> {
+    let db = |e: rusqlite::Error| e.to_string();
+    let id = body["id"].as_i64().unwrap_or(0);
+    let rare_ok = body["rare_ok"].as_bool() == Some(true);
+    let row = |c: &rusqlite::Connection| -> Result<(i64, i64, u64, u64, String, String, String), String> {
+        use rusqlite::OptionalExtension;
+        c.query_row("SELECT from_id, to_id, give, want, give_snap, want_snap, status FROM wild_trades WHERE id=?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64, r.get::<_, i64>(3)? as u64, r.get(4)?, r.get(5)?, r.get(6)?))
+        })
+        .optional()
+        .map_err(db)?
+        .ok_or_else(|| "That trade isn't there.".to_string())
+    };
+    let set = |c: &rusqlite::Connection, status: &str| -> Result<(), String> {
+        c.execute("UPDATE wild_trades SET status=?2, updated=?3 WHERE id=?1", rusqlite::params![id, status, now]).map(|_| ()).map_err(db)
+    };
+    // Both Pokémon as they are now, checked against what the offer was made on.
+    let still = |fs: &Save, give: u64, gs: &str, ts: &Save, want: u64, ws: &str| -> Result<(), String> {
+        let same = mon_of(fs, give).is_some_and(|m| wild::snapshot(m) == gs) && mon_of(ts, want).is_some_and(|m| wild::snapshot(m) == ws);
+        if same { Ok(()) } else { Err(format!("CHANGED:{id}")) }
+    };
+    let rare_needed = |m: &marcuru_rs::wild::Mon| wild::trade_class(m) != "Ordinary";
+    match op {
+        "offer" => {
+            let to = body["to"].as_i64().unwrap_or(0);
+            let (give, want) = (body["give"].as_u64().unwrap_or(0), body["want"].as_u64().unwrap_or(0));
+            if to == me {
+                return Err("Choose another trainer.".into());
+            }
+            let mine = wild::load(c, me).map_err(db)?;
+            let theirs = wild::load(c, to).map_err(db)?;
+            if theirs.look.is_empty() {
+                return Err("That trainer isn't in Wild Adventures.".into());
+            }
+            if theirs.level() < wild::TRADE_MIN_LEVEL {
+                return Err(format!("{} needs Trainer Level {} to trade.", theirs.name, wild::TRADE_MIN_LEVEL));
+            }
+            wild::can_trade(&mine, give, &wild::locked_mons(c, me).map_err(db)?)?;
+            wild::can_trade(&theirs, want, &wild::locked_mons(c, to).map_err(db)?).map_err(|e| format!("{}: {e}", theirs.name))?;
+            let (g, w) = (mon_of(&mine, give).expect("checked"), mon_of(&theirs, want).expect("checked"));
+            wild::check_pair(g, w)?;
+            if rare_needed(g) && !rare_ok {
+                return Err("Tick the box to confirm this rare trade.".into());
+            }
+            let open: i64 = c.query_row("SELECT COUNT(*) FROM wild_trades WHERE from_id=?1 AND status IN ('offered','accepted')", [me], |r| r.get(0)).map_err(db)?;
+            if open >= 10 {
+                return Err("You have 10 open offers. Wait for answers or cancel some first.".into());
+            }
+            c.execute(
+                "INSERT INTO wild_trades(from_id, to_id, give, want, give_snap, want_snap, status, created, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'offered', ?7, ?7)",
+                rusqlite::params![me, to, give as i64, want as i64, wild::snapshot(g), wild::snapshot(w), now],
+            ).map_err(db)?;
+            let tid = c.last_insert_rowid();
+            bell(c, to, me, &format!("wild-trade-{tid}"), &format!("{} wants to trade their {} for your {} in Wild Adventures.", mine.name, g.data().name, w.data().name));
+            Ok(json!({ "ok": true, "id": tid, "text": format!("Offer sent to {}. They have 24 hours to answer.", theirs.name) }))
+        }
+        "accept" => {
+            let (from, to, give, want, gs, ws, status) = row(c)?;
+            if to != me || status != "offered" {
+                return Err("This offer can't be accepted.".into());
+            }
+            let (fs, ts) = (wild::load(c, from).map_err(db)?, wild::load(c, to).map_err(db)?);
+            still(&fs, give, &gs, &ts, want, &ws)?;
+            let w = mon_of(&ts, want).expect("checked");
+            if rare_needed(w) && !rare_ok {
+                return Err("Tick the box to confirm this rare trade.".into());
+            }
+            let fee = wild::trade_fee(mon_of(&fs, give).expect("checked"));
+            if ts.money < fee {
+                return Err(format!("The fee for your side is {fee} coins, and you have {}.", ts.money));
+            }
+            set(c, "accepted")?;
+            bell(c, from, me, &format!("wild-trade-{id}"), &format!("{} accepted your Wild Adventures trade. Confirm it to finish.", ts.name));
+            Ok(json!({ "ok": true, "text": format!("Accepted. {} confirms it to finish the trade.", fs.name) }))
+        }
+        "confirm" => {
+            let (from, to, give, want, gs, ws, status) = row(c)?;
+            if from != me || status != "accepted" {
+                return Err("This trade isn't waiting for you.".into());
+            }
+            let (mut fs, mut ts) = (wild::load(c, from).map_err(db)?, wild::load(c, to).map_err(db)?);
+            still(&fs, give, &gs, &ts, want, &ws)?;
+            let others = |c: &rusqlite::Connection, who: i64, mon: u64| -> Result<Vec<u64>, String> { Ok(wild::locked_mons(c, who).map_err(db)?.into_iter().filter(|x| *x != mon).collect()) };
+            wild::can_trade(&fs, give, &others(c, from, give)?)?;
+            wild::can_trade(&ts, want, &others(c, to, want)?).map_err(|e| format!("{}: {e}", ts.name))?;
+            let (fname, tname) = (fs.name.clone(), ts.name.clone());
+            let (note_from, note_to) = wild::execute_trade(&mut fs, give, &mut ts, want, &fname, &tname, now)?;
+            ts.inbox.push(note_to);
+            wild::store(c, from, &fs, now).map_err(db)?;
+            wild::store(c, to, &ts, now).map_err(db)?;
+            set(c, "done")?;
+            bell(c, to, me, &format!("wild-trade-{id}"), &format!("Your Wild Adventures trade with {fname} is complete!"));
+            Ok(json!({ "ok": true, "text": note_from, "save": wild::view(&fs, now) }))
+        }
+        "decline" | "cancel" => {
+            let (from, to, _, _, _, _, status) = row(c)?;
+            let ok = if op == "decline" { to == me } else { from == me || to == me };
+            if !ok || !(status == "offered" || status == "accepted") {
+                return Err("This trade is already closed.".into());
+            }
+            set(c, if op == "decline" { "declined" } else { "cancelled" })?;
+            let other = if from == me { to } else { from };
+            let name = wild::load(c, me).map_err(db)?.name;
+            bell(c, other, me, &format!("wild-trade-{id}"), &format!("{name} {} the Wild Adventures trade.", if op == "decline" { "declined" } else { "cancelled" }));
+            Ok(json!({ "ok": true, "text": if op == "decline" { "Offer declined." } else { "Trade cancelled." } }))
+        }
+        _ => Err("That isn't something you can do here.".into()),
+    }
 }

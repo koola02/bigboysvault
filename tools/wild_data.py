@@ -205,6 +205,11 @@ def evo_text(d, into):
     if trig == "use-item":
         return {"kind": "item", "item": d["item"]["name"], "into": into}
     if trig == "trade":
+        # Traded while holding an item (Onix with a Metal Coat): not yet; a plain trade evolves at once.
+        if d.get("held_item"):
+            return {"kind": "trade_item", "item": d["held_item"]["name"], "into": into}
+        if d.get("trade_species"):
+            return {"kind": "other", "into": into, "text": "is traded for a certain Pokemon"}
         return {"kind": "trade", "into": into}
     return {"kind": "other", "into": into, "text": trig.replace("-", " ")}
 
@@ -251,6 +256,10 @@ for slug in all_species:
         "gen": GEN[sp["generation"]["name"]],
         "baby": sp["is_baby"],
         "legend": sp["is_legendary"] or sp["is_mythical"],
+        # Mythical apart from Legendary (the owner's trading rule, 21 Nov 2026), and the body shape: Pokemon without
+        # feet float along behind the trainer instead of stepping.
+        "myth": sp["is_mythical"],
+        "shape": (sp.get("shape") or {}).get("name", ""),
         "family": n["chain"],
         "from": n["parent"] or "",
         "evolves": [evo_text(d, k) for k in n["kids"] for d in nodes[k]["how"][:1]],

@@ -41,6 +41,10 @@ pub struct Species {
     pub exp: u32,
     pub growth: String,
     pub legend: bool,
+    #[serde(default)]
+    pub myth: bool,
+    #[serde(default)]
+    pub shape: String,
     pub evolves: Vec<Evo>,
     pub tier: String,
     pub shiny_tier: String,
@@ -160,7 +164,7 @@ pub const ITEMS: [(&str, &str, u32); 14] = [
 ];
 
 fn item_name(key: &str) -> &'static str {
-    ITEMS.iter().find(|i| i.0 == key).map(|i| i.1).unwrap_or("Item")
+    ITEMS.iter().find(|i| i.0 == key).map(|i| i.1).or_else(|| RARE_ITEMS.iter().find(|i| i.0 == key).map(|i| i.1)).unwrap_or("Item")
 }
 fn ball_bonus(key: &str) -> Option<f64> {
     match key {
@@ -401,6 +405,17 @@ pub struct Save {
     pub daycare: Vec<Training>,
     #[serde(default)]
     pub trainings: u32,
+    /// The Pokémon on the trainer's card (empty: their rarest five).
+    #[serde(default)]
+    pub favorites: Vec<u64>,
+    /// The rare shelf's rotation and what this trainer bought from it.
+    #[serde(default)]
+    pub rare_rot: i64,
+    #[serde(default)]
+    pub rare_bought: BTreeMap<String, u32>,
+    /// Notes waiting for the trainer (a trade finished while they were away).
+    #[serde(default)]
+    pub inbox: Vec<String>,
 }
 
 /// The trainer's level from their experience: level n at 50·n·(n−1) points (2 at 100, 5 at 1,000, 10 at 4,500).
@@ -1145,13 +1160,23 @@ fn use_on(m: &mut Mon, item: &str) -> Result<String, String> {
             m.sleep = 0;
             Ok(format!("{name} is healthy again."))
         }
-        "revive" => {
+        "revive" | "max-revive" => {
             if !m.fainted() {
                 return Err(format!("{name} hasn't fainted."));
             }
-            m.hp = (m.max_hp() / 2).max(1);
+            m.hp = if item == "revive" { (m.max_hp() / 2).max(1) } else { m.max_hp() };
             m.status.clear();
             Ok(format!("{name} is ready to fight again!"))
+        }
+        "max-potion" => {
+            if m.fainted() {
+                return Err(format!("{name} has fainted. Use a Revive."));
+            }
+            if m.hp == m.max_hp() {
+                return Err(format!("{name}'s HP is already full."));
+            }
+            m.hp = m.max_hp();
+            Ok(format!("{name}'s HP is full again."))
         }
         _ => Err("That can't be used here.".into()),
     }
@@ -1559,6 +1584,243 @@ pub fn start_battle(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> 
     engage(save, lead, now)
 }
 
+// ---------------------------------------------------------------- the rare shelf at the Pokémart
+
+/// The rare shelf (the owner, 21 Nov 2026: "Rotating inventory on the item shop for the rare items - atleast one rare item
+/// per rotation - price them accordingly"): (key, name, price, how many one trainer can buy while it's on the shelf).
+pub const RARE_ITEMS: [(&str, &str, u32, u32); 7] = [
+    ("rare-candy", "Rare Candy", 4800, 3),
+    ("max-potion", "Max Potion", 2500, 5),
+    ("max-revive", "Max Revive", 4000, 3),
+    ("dusk-stone", "Dusk Stone", 3000, 2),
+    ("dawn-stone", "Dawn Stone", 3000, 2),
+    ("shiny-stone", "Shiny Stone", 3000, 2),
+    ("ice-stone", "Ice Stone", 3000, 2),
+];
+/// The shelf changes every 6 hours.
+pub const ROTATION_SECS: i64 = 6 * 3600;
+/// Items on the shelf at once.
+const SHELF: usize = 3;
+
+pub fn rotation(now: i64) -> i64 {
+    now.div_euclid(ROTATION_SECS)
+}
+
+/// What's on the rare shelf now: the same for everyone, new every rotation.
+pub fn rare_shelf(now: i64) -> Vec<(&'static str, &'static str, u32, u32)> {
+    let mut rng = Rng::seeded(rotation(now) as u64 ^ 0x5EED);
+    let mut pool: Vec<usize> = (0..RARE_ITEMS.len()).collect();
+    let mut out = vec![];
+    while out.len() < SHELF && !pool.is_empty() {
+        let i = rng.below(pool.len() as u32) as usize;
+        out.push(RARE_ITEMS[pool.remove(i)]);
+    }
+    out
+}
+
+// ---------------------------------------------------------------- the Pokémon a trainer shows on their card
+
+/// How rare a Pokémon is, for ordering (higher is rarer); a shiny counts by its shiny rarity.
+fn rarity_rank(m: &Mon) -> u8 {
+    let s = m.data();
+    match if m.shiny { s.shiny_tier.as_str() } else { s.tier.as_str() } {
+        "impossible" => 7,
+        "ultra_rare" => 6,
+        "very_rare" => 5,
+        "rare" => 4,
+        "evolve" => 3,
+        "uncommon" => 2,
+        _ => 1,
+    }
+}
+
+/// The 5 Pokémon on a trainer's card (the owner, 21 Nov 2026: "each trainer can display their 5 favorite pokemons -
+/// existing pokemon will be the default - rarity first"): the ones they chose, else their rarest (then highest level).
+pub fn shown(save: &Save) -> Vec<&Mon> {
+    let chosen: Vec<&Mon> = save.favorites.iter().filter_map(|id| save.mon(*id)).collect();
+    if !chosen.is_empty() {
+        return chosen;
+    }
+    let mut all: Vec<&Mon> = save.mons.iter().collect();
+    all.sort_by(|a, b| rarity_rank(b).cmp(&rarity_rank(a)).then(b.level.cmp(&a.level)).then(a.id.cmp(&b.id)));
+    all.truncate(5);
+    all
+}
+
+pub fn set_favorites(save: &mut Save, ids: &[u64]) -> Out {
+    if ids.len() > 5 {
+        return Err("Your card shows up to 5 Pokémon.".into());
+    }
+    let mut seen = BTreeSet::new();
+    for id in ids {
+        if save.mon(*id).is_none() || !seen.insert(*id) {
+            return Err("Choose your own Pokémon.".into());
+        }
+    }
+    save.favorites = ids.to_vec();
+    Ok(vec![])
+}
+
+// ---------------------------------------------------------------- trading
+
+/// Trainer Level needed to trade (the owner, 21 Nov 2026).
+pub const TRADE_MIN_LEVEL: u32 = 5;
+/// An offer stays open this long.
+pub const TRADE_HOURS: i64 = 24;
+
+/// What a Pokémon counts as for trading. Only like for like (the owner, 21 Nov 2026): Legendary for Legendary, Mythical
+/// for Mythical, shiny for shiny, shiny Legendary for shiny Legendary, and ordinary for ordinary.
+pub fn trade_class(m: &Mon) -> &'static str {
+    let s = m.data();
+    match (s.myth, s.legend && !s.myth, m.shiny) {
+        (true, _, true) => "Shiny Mythical",
+        (true, _, false) => "Mythical",
+        (_, true, true) => "Shiny Legendary",
+        (_, true, false) => "Legendary",
+        (_, _, true) => "Shiny",
+        _ => "Ordinary",
+    }
+}
+
+/// The coins a trainer pays for the Pokémon they receive, by its rarity (the owner: "cost to each trade per rarity").
+pub fn trade_fee(m: &Mon) -> u64 {
+    let s = m.data();
+    match if m.shiny { s.shiny_tier.as_str() } else { s.tier.as_str() } {
+        "impossible" => 10_000,
+        "ultra_rare" => 5_000,
+        "very_rare" => 1_000,
+        "rare" => 500,
+        "evolve" => 300,
+        "uncommon" => 200,
+        _ => 100,
+    }
+}
+
+/// What the offer was made on: if either Pokémon changes before the trade (levels up, evolves), the trade is off.
+pub fn snapshot(m: &Mon) -> String {
+    format!("{}|{}|{}", m.sp, m.level, m.shiny)
+}
+
+/// Whether this trainer may put this Pokémon in a trade. `locked`: their Pokémon already in another open trade.
+pub fn can_trade(save: &Save, id: u64, locked: &[u64]) -> Result<(), String> {
+    if save.level() < TRADE_MIN_LEVEL {
+        return Err(format!("Trading opens at Trainer Level {TRADE_MIN_LEVEL}."));
+    }
+    let m = save.mon(id).ok_or("That Pokémon isn't there any more.")?;
+    let name = &m.data().name;
+    if m.away {
+        return Err(format!("{name} is at the Training Center."));
+    }
+    if locked.contains(&id) {
+        return Err(format!("{name} is already in another trade."));
+    }
+    if save.battle.as_ref().is_some_and(|b| b.mine == id || b.fought.contains(&id)) {
+        return Err(format!("{name} is in a battle."));
+    }
+    if save.mons.len() < 2 {
+        return Err("A trainer keeps at least one Pokémon.".into());
+    }
+    Ok(())
+}
+
+/// Like for like, or why not.
+pub fn check_pair(give: &Mon, want: &Mon) -> Result<(), String> {
+    let (a, b) = (trade_class(give), trade_class(want));
+    if a != b {
+        let what = |c: &str| if c == "Ordinary" { "an ordinary Pokémon".to_string() } else { format!("a {c} Pokémon") };
+        return Err(format!("{} is {}, so it can only be traded for {}. {} is {}.", give.data().name, what(a).trim_start_matches("a ").trim_start_matches("an "), what(a), want.data().name, what(b)));
+    }
+    Ok(())
+}
+
+fn take_mon(save: &mut Save, id: u64) -> Option<Mon> {
+    let i = save.mons.iter().position(|m| m.id == id)?;
+    let m = save.mons.remove(i);
+    save.party.retain(|p| *p != id);
+    save.favorites.retain(|p| *p != id);
+    if save.buddy == id {
+        save.buddy = 0;
+    }
+    if save.party.is_empty() {
+        if let Some(first) = save.mons.iter().find(|m| !m.away) {
+            save.party.push(first.id);
+        }
+    }
+    Some(m)
+}
+
+/// Swaps two Pokémon between two trainers, both paying their fee. A Pokémon that evolves by trading evolves on arrival.
+/// Returns the note each trainer finds in their game afterwards.
+pub fn execute_trade(a: &mut Save, give: u64, b: &mut Save, want: u64, a_name: &str, b_name: &str, now: i64) -> Result<(String, String), String> {
+    let ga = a.mon(give).ok_or("The offered Pokémon isn't there any more.")?.clone();
+    let wb = b.mon(want).ok_or("The asked-for Pokémon isn't there any more.")?.clone();
+    check_pair(&ga, &wb)?;
+    let (fee_a, fee_b) = (trade_fee(&wb), trade_fee(&ga));
+    if a.money < fee_a {
+        return Err(format!("{a_name} needs {fee_a} coins for the trade fee."));
+    }
+    if b.money < fee_b {
+        return Err(format!("{b_name} needs {fee_b} coins for the trade fee."));
+    }
+    a.money -= fee_a;
+    b.money -= fee_b;
+    let mut to_b = take_mon(a, give).expect("checked");
+    let mut to_a = take_mon(b, want).expect("checked");
+    for m in [&mut to_a, &mut to_b] {
+        m.caught = now;
+        m.friend = 70;
+    }
+    let (ida, _) = a.add_mon(to_a);
+    let (idb, _) = b.add_mon(to_b);
+    let mut notes = vec![];
+    for (save, id, other) in [(&mut *a, ida, b_name), (&mut *b, idb, a_name)] {
+        let (name, sp, shiny, into) = {
+            let m = save.mon(id).expect("just added");
+            (m.data().name.clone(), m.sp.clone(), m.shiny, m.data().evolves.iter().find(|e| e.kind == "trade").map(|e| e.into.clone()))
+        };
+        save.seen.insert(sp.clone());
+        save.caught.insert(sp.clone());
+        if shiny {
+            save.shiny_caught.insert(sp);
+        }
+        let mut note = format!("Trade complete! {other} sent you {name}.");
+        if let Some(into) = into {
+            let mut ev = vec![];
+            evolve(save, id, &into, now, &mut ev);
+            let new = species(&into).map(|s| s.name.clone()).unwrap_or_default();
+            note.push_str(&format!(" On arrival, {name} evolved into {new}!"));
+        }
+        notes.push(note);
+    }
+    Ok((notes[0].clone(), notes[1].clone()))
+}
+
+pub fn trade_migrate(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS wild_trades(
+           id INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL,
+           give INTEGER NOT NULL, want INTEGER NOT NULL, give_snap TEXT NOT NULL, want_snap TEXT NOT NULL,
+           status TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '');
+         CREATE INDEX IF NOT EXISTS idx_wild_trades_from ON wild_trades(from_id, status);
+         CREATE INDEX IF NOT EXISTS idx_wild_trades_to ON wild_trades(to_id, status);",
+    )
+}
+
+/// A trainer's Pokémon in open trades (they can't be offered again or sent to train).
+pub fn locked_mons(c: &Connection, member: i64) -> rusqlite::Result<Vec<u64>> {
+    let mut st = c.prepare(
+        "SELECT give FROM wild_trades WHERE from_id=?1 AND status IN ('offered','accepted')
+         UNION SELECT want FROM wild_trades WHERE to_id=?1 AND status IN ('offered','accepted')",
+    )?;
+    let v = st.query_map([member], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+    Ok(v.into_iter().map(|x| x as u64).collect())
+}
+
+/// Offers older than a day close by themselves.
+pub fn expire_trades(c: &Connection, now: i64) -> rusqlite::Result<usize> {
+    c.execute("UPDATE wild_trades SET status='expired', updated=?1 WHERE status IN ('offered','accepted') AND created < ?2", params![now, now - TRADE_HOURS * 3600])
+}
+
 // ---------------------------------------------------------------- outside battles
 
 /// A new character, or a changed look or name.
@@ -1609,12 +1871,30 @@ pub fn choose_starter(save: &mut Save, sp: &str, now: i64, rng: &mut Rng) -> Out
     Ok(vec![json!({ "t": "text", "text": format!("{name} joined your team!") })])
 }
 
-/// Buying at the Pokémart. Coins only: nothing here costs real money.
-pub fn buy(save: &mut Save, item: &str, qty: u32) -> Out {
-    let (_, name, price) = *ITEMS.iter().find(|i| i.0 == item).ok_or("That isn't sold here.")?;
+/// Buying at the Pokémart: the shelf, or the rare shelf while an item is on it. Coins only: nothing costs real money.
+pub fn buy(save: &mut Save, item: &str, qty: u32, now: i64) -> Out {
     if !(1..=99).contains(&qty) {
         return Err("Buy 1 to 99 at a time.".into());
     }
+    let rare = RARE_ITEMS.iter().find(|i| i.0 == item);
+    let (name, price) = match (ITEMS.iter().find(|i| i.0 == item), rare) {
+        (Some(i), _) => (i.1, i.2),
+        (None, Some(r)) => {
+            if !rare_shelf(now).iter().any(|x| x.0 == item) {
+                return Err(format!("{} isn't on the shelf right now. The rare shelf changes every 6 hours.", r.1));
+            }
+            if save.rare_rot != rotation(now) {
+                save.rare_rot = rotation(now);
+                save.rare_bought.clear();
+            }
+            let bought = save.rare_bought.get(item).copied().unwrap_or(0);
+            if bought + qty > r.3 {
+                return Err(if bought >= r.3 { format!("{} is sold out for you until the shelf changes.", r.1) } else { format!("You can buy {} more {} until the shelf changes.", r.3 - bought, r.1) });
+            }
+            (r.1, r.2)
+        }
+        _ => return Err("That isn't sold here.".into()),
+    };
     let cost = u64::from(price) * u64::from(qty);
     if cost > save.money {
         return Err("You don't have enough coins.".into());
@@ -1625,16 +1905,33 @@ pub fn buy(save: &mut Save, item: &str, qty: u32) -> Out {
     }
     save.money -= cost;
     save.items.insert(item.into(), have + qty);
+    if rare.is_some() {
+        *save.rare_bought.entry(item.into()).or_default() += qty;
+    }
     Ok(vec![json!({ "t": "text", "text": format!("You bought {qty} × {name}.") })])
 }
 
-/// An item from the bag on a Pokémon, outside a battle: healing, or an evolution stone.
-pub fn use_item(save: &mut Save, item: &str, id: u64, now: i64) -> Out {
+/// An item from the bag on a Pokémon, outside a battle: healing, a Rare Candy, or an evolution stone.
+pub fn use_item(save: &mut Save, item: &str, id: u64, now: i64, rng: &mut Rng) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
     if save.items.get(item).copied().unwrap_or(0) == 0 {
         return Err(format!("You don't have a {}.", item_name(item)));
+    }
+    if item == "rare-candy" {
+        let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
+        if m.level >= 100 {
+            return Err(format!("{} is already Lv. 100.", m.data().name));
+        }
+        if m.away {
+            return Err(format!("{} is at the Training Center.", m.data().name));
+        }
+        let need = xp_for(&m.data().growth, m.level + 1).saturating_sub(m.xp).max(1);
+        take_item(save, item)?;
+        let mut ev = vec![];
+        gain_xp(save, id, need, now, rng, &mut ev);
+        return Ok(ev);
     }
     let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
     if item.ends_with("-stone") {
@@ -1708,7 +2005,14 @@ fn mon_view(m: &Mon) -> Value {
         "stats": [m.stat(0), m.stat(1), m.stat(2), m.stat(3), m.stat(4), m.stat(5)],
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
+        "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { s.shiny_tier.clone() } else { s.tier.clone() }, "shape": s.shape,
     })
+}
+
+/// A Pokémon in short, for other trainers to see (cards, trades).
+pub fn mon_mini(m: &Mon) -> Value {
+    let s = m.data();
+    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { s.shiny_tier.clone() } else { s.tier.clone() } })
 }
 
 /// Everything the game screen needs about a trainer.
@@ -1733,6 +2037,9 @@ pub fn view(save: &Save, now: i64) -> Value {
         "battle": save.battle.as_ref().map(battle_view),
         "pending": save.pending.as_ref().map(|p| json!({ "wild": mon_view(&p.wild), "area": p.area, "tier": p.tier })),
         "buddy": save.buddy, "buddy_left": save.buddy_left, "buddy_every": BUDDY_STEPS, "steps": save.steps,
+        "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
+        "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
+        "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL,
         "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": TRAIN_HOURS, "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
@@ -1746,6 +2053,7 @@ fn battle_view(b: &Battle) -> Value {
 // ---------------------------------------------------------------- saving
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
+    trade_migrate(c)?;
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS wild_saves(
            member_id INTEGER PRIMARY KEY, data TEXT NOT NULL, caught INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1,
@@ -1889,7 +2197,7 @@ mod tests {
                 answer_learn(&mut s, id, &m, Some(0)).unwrap();
             }
             if s.items.get("poke-ball").copied().unwrap_or(0) == 0 && s.money >= 2000 {
-                buy(&mut s, "poke-ball", 10).unwrap();
+                buy(&mut s, "poke-ball", 10, 0).unwrap();
             }
         }
         assert!(won > 50, "won {won}");
@@ -2077,22 +2385,94 @@ mod tests {
     }
 
     #[test]
+    fn the_rare_shelf_rotates_and_has_limits() {
+        let a = rare_shelf(0);
+        assert_eq!(a.len(), 3);
+        assert_eq!(rare_shelf(ROTATION_SECS - 1), a, "the same all through a rotation");
+        let changes = (1..20).filter(|i| rare_shelf(i * ROTATION_SECS) != a).count();
+        assert!(changes > 10, "{changes}");
+        let mut rng = Rng::seeded(31);
+        let mut s = trainer(&mut rng);
+        s.money = 100_000;
+        let (key, _, price, limit) = rare_shelf(1000)[0];
+        let off = RARE_ITEMS.iter().find(|x| !rare_shelf(1000).iter().any(|y| y.0 == x.0)).unwrap().0;
+        assert!(buy(&mut s, off, 1, 1000).unwrap_err().contains("isn't on the shelf"), "only what's on the shelf");
+        buy(&mut s, key, limit, 1000).unwrap();
+        assert_eq!(s.money, 100_000 - u64::from(price * limit));
+        assert!(buy(&mut s, key, 1, 1000).unwrap_err().contains("sold out"), "one trainer's share per rotation");
+        // A Rare Candy: one level.
+        s.items.insert("rare-candy".into(), 1);
+        let id = s.party[0];
+        let lv = s.mons[0].level;
+        use_item(&mut s, "rare-candy", id, 1000, &mut rng).unwrap();
+        assert_eq!(s.mons[0].level, lv + 1);
+    }
+
+    #[test]
+    fn the_card_shows_the_rarest_until_chosen() {
+        let mut rng = Rng::seeded(32);
+        let mut s = trainer(&mut rng);
+        let (pidgey, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
+        let (metapod, _) = s.add_mon(Mon::new("metapod", 7, false, &mut rng));
+        let (shiny, _) = s.add_mon(Mon::new("zigzagoon", 3, true, &mut rng));
+        let ids: Vec<u64> = shown(&s).iter().map(|m| m.id).collect();
+        assert_eq!(ids[0], shiny, "a very rare shiny first");
+        assert_eq!(ids[1], metapod, "then rare");
+        set_favorites(&mut s, &[pidgey]).unwrap();
+        assert_eq!(shown(&s).iter().map(|m| m.id).collect::<Vec<_>>(), vec![pidgey]);
+        assert!(set_favorites(&mut s, &[1, 2, 3, 4, 5, 6]).is_err());
+    }
+
+    #[test]
+    fn trades_are_like_for_like_with_fees_and_trade_evolution() {
+        let mut rng = Rng::seeded(33);
+        let mut a = trainer(&mut rng);
+        let mut b = trainer(&mut rng);
+        a.money = 5000;
+        b.money = 5000;
+        let (machoke, _) = a.add_mon(Mon::new("machoke", 30, false, &mut rng));
+        let (pidgey, _) = b.add_mon(Mon::new("pidgey", 10, false, &mut rng));
+        let (celebi, _) = b.add_mon(Mon::new("celebi", 30, false, &mut rng));
+        let (suicune, _) = a.add_mon(Mon::new("suicune", 30, false, &mut rng));
+        let (shiny, _) = b.add_mon(Mon::new("rattata", 5, true, &mut rng));
+        assert!(can_trade(&a, machoke, &[]).unwrap_err().contains("Trainer Level 5"));
+        a.xp = trainer_xp_for(5);
+        b.xp = trainer_xp_for(5);
+        assert!(can_trade(&a, machoke, &[machoke]).unwrap_err().contains("another trade"));
+        let am = |s: &Save, id| s.mons.iter().find(|m| m.id == id).unwrap().clone();
+        assert!(check_pair(&am(&a, suicune), &am(&b, celebi)).is_err(), "Legendary for Mythical: no");
+        assert!(check_pair(&am(&a, machoke), &am(&b, shiny)).is_err(), "ordinary for shiny: no");
+        assert!(check_pair(&am(&a, machoke), &am(&b, pidgey)).is_ok());
+        assert_eq!(trade_class(&am(&b, celebi)), "Mythical");
+        assert_eq!(trade_class(&am(&a, suicune)), "Legendary");
+        assert_eq!(trade_class(&am(&b, shiny)), "Shiny");
+        let (fee_a, fee_b) = (trade_fee(&am(&b, pidgey)), trade_fee(&am(&a, machoke)));
+        let (na, nb) = execute_trade(&mut a, machoke, &mut b, pidgey, "Ash", "Misty", 99).unwrap();
+        assert_eq!((a.money, b.money), (5000 - fee_a, 5000 - fee_b));
+        assert!(a.mons.iter().any(|m| m.sp == "pidgey") && !a.mons.iter().any(|m| m.sp == "machoke"));
+        assert!(b.mons.iter().any(|m| m.sp == "machamp"), "Machoke evolves when traded");
+        assert!(nb.contains("evolved into Machamp"), "{nb}");
+        assert!(na.contains("Misty sent you Pidgey"), "{na}");
+        assert!(b.caught.contains("machamp"));
+    }
+
+    #[test]
     fn the_shop_and_the_bag() {
         let mut rng = Rng::seeded(9);
         let mut s = trainer(&mut rng);
         assert_eq!(s.money, 3000);
-        buy(&mut s, "great-ball", 2).unwrap();
+        buy(&mut s, "great-ball", 2, 0).unwrap();
         assert_eq!(s.money, 1800);
-        assert!(buy(&mut s, "ultra-ball", 5).is_err(), "not enough coins");
-        assert!(buy(&mut s, "master-ball", 1).is_err(), "not sold");
+        assert!(buy(&mut s, "ultra-ball", 5, 0).is_err(), "not enough coins");
+        assert!(buy(&mut s, "master-ball", 1, 0).is_err(), "not sold");
         let id = s.party[0];
         s.mons[0].hp = 3;
-        use_item(&mut s, "potion", id, 1).unwrap();
+        use_item(&mut s, "potion", id, 1, &mut rng).unwrap();
         assert_eq!(s.mons[0].hp, 23.min(s.mons[0].max_hp()));
         assert_eq!(s.items["potion"], 2);
-        assert!(use_item(&mut s, "leaf-stone", id, 1).is_err(), "no stone in the bag");
+        assert!(use_item(&mut s, "leaf-stone", id, 1, &mut rng).is_err(), "no stone in the bag");
         s.items.insert("leaf-stone".into(), 1);
-        assert!(use_item(&mut s, "leaf-stone", id, 1).is_err(), "a Charmander doesn't use a Leaf Stone");
+        assert!(use_item(&mut s, "leaf-stone", id, 1, &mut rng).is_err(), "a Charmander doesn't use a Leaf Stone");
         assert!(set_party(&mut s, &[id, id]).is_err());
         assert!(set_party(&mut s, &[999]).is_err());
     }
