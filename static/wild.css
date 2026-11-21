@@ -394,6 +394,19 @@ span.wt-mini { cursor: default; }
 @keyframes wbUp { from { background-position: 0 0; opacity: .9; } to { background-position: 0 -64px; opacity: 0; } }
 @keyframes wbDown { from { background-position: 0 0; opacity: .9; } to { background-position: 0 64px; opacity: 0; } }
 
+/* Nurse Joy and Professor Oak (release 11c). */
+.joy-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.joy-row { display: grid; grid-template-columns: auto 40px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--panel-2); }
+.wa-ask.oak .joy-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.joy-row.empty { grid-template-columns: 1fr; color: var(--faint); font-size: .85rem; min-height: 40px; }
+.joy-row img { width: 40px; height: 40px; object-fit: contain; image-rendering: pixelated; }
+.joy-row b { font-size: .92rem; } .joy-row small { color: var(--faint); font-size: .76rem; }
+.joy-row input { width: 18px; height: 18px; accent-color: var(--gold); }
+.joy-hp { height: 5px; margin: 3px 0; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+.joy-hp i { display: block; height: 100%; background: #5ad67a; } .joy-hp i.mid { background: #f2c94c; } .joy-hp i.low { background: #ef5a4b; }
+.joy-fee { color: var(--gold); font: 800 .8rem var(--font); white-space: nowrap; }
+.oak-notice { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255,170,80,.14); color: #ffd4a8; font-size: .88rem; }
+
 /* Terrain, Trick Room, screens and traps (release 11b). */
 .wb-tag.scr { background: rgba(255,214,102,.22); color: #ffe39a; }
 .wb-tag.trap { background: rgba(190,150,110,.28); color: #f0d2b0; }

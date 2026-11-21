@@ -598,6 +598,11 @@ pub struct Save {
     /// Steps walked with a Buddy (for the walking rewards).
     #[serde(default)]
     pub buddy_steps: u64,
+    /// The starter Pokémon's number (filled in the first time it's needed), and Pokémon sent to the lab.
+    #[serde(default)]
+    pub starter_id: u64,
+    #[serde(default)]
+    pub transferred: u32,
     /// Steps walked since a party Pokémon got a burn, poison or paralysis (they wear off at `AIL_STEPS`).
     #[serde(default)]
     pub ail_steps: u32,
@@ -2141,6 +2146,7 @@ pub fn choose_starter(save: &mut Save, sp: &str, now: i64, rng: &mut Rng) -> Out
     m.friend = 120;
     let name = m.data().name.clone();
     save.add_mon(m);
+    save.starter_id = save.mons.iter().map(|m| m.id).max().unwrap_or(0);
     save.starter = sp.into();
     save.seen.insert(sp.into());
     save.caught.insert(sp.into());
@@ -2264,12 +2270,184 @@ pub fn set_party(save: &mut Save, ids: &[u64]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn heal_at_center(save: &mut Save) -> Out {
+// ---------------------------------------------------------------- Nurse Joy (release 11c)
+//
+// The owner (21 Nov 2026): healing and reviving cost a fee; the six team places with their HP, which need healing, the
+// total before paying; no charge for a Pokémon at full HP; not enough coins, no healing. Healing restores all HP and
+// clears every condition. Fees follow the coins a win gives (7 a level of the Pokémon beaten).
+
+/// Coins to heal one Pokémon: a fainted one 10 a level; a hurt one up to 4 a level by the HP it lost (at least 5);
+/// at full HP nothing (a condition alone is cleared for free).
+pub fn heal_fee(m: &Mon) -> u64 {
+    let max = u64::from(m.max_hp().max(1));
+    if m.hp == 0 {
+        return u64::from(m.level) * 10;
+    }
+    let lost = max - u64::from(m.hp.min(m.max_hp()));
+    if lost == 0 {
+        return 0;
+    }
+    (u64::from(m.level) * 4 * lost).div_ceil(max).max(5)
+}
+
+/// What Nurse Joy shows: the team (and a Buddy from Storage), each with its HP, condition and fee.
+pub fn heal_quote(save: &Save) -> Out {
+    let slots: Vec<Value> = save
+        .walking_with()
+        .iter()
+        .filter_map(|id| save.mon(*id))
+        .map(|m| {
+            json!({ "id": m.id, "name": m.data().name, "dex": m.data().id, "shiny": m.shiny, "level": m.level, "hp": m.hp, "max": m.max_hp(),
+                    "status": m.status, "fainted": m.hp == 0, "needs": m.hp < m.max_hp() || !m.status.is_empty(), "fee": heal_fee(m), "buddy": m.id == save.buddy && !save.party.contains(&m.id) })
+        })
+        .collect();
+    Ok(vec![json!({ "t": "quote", "slots": slots, "money": save.money })])
+}
+
+/// Heals the chosen Pokémon (all of them that need it when none are named) once the fee is paid.
+pub fn heal_at_center(save: &mut Save, chosen: &[u64]) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
-    save.heal_all();
-    Ok(vec![json!({ "t": "text", "text": "Your Pokémon are fighting fit!" })])
+    let with = save.walking_with();
+    let ids: Vec<u64> = with.iter().copied().filter(|id| chosen.is_empty() || chosen.contains(id)).filter(|id| save.mon(*id).is_some_and(|m| m.hp < m.max_hp() || !m.status.is_empty())).collect();
+    if ids.is_empty() {
+        return Ok(vec![json!({ "t": "text", "text": "Your Pokémon are already fighting fit!" })]);
+    }
+    let total: u64 = ids.iter().filter_map(|id| save.mon(*id)).map(heal_fee).sum();
+    if save.money < total {
+        return Err(format!("Healing costs {total} coins and you have {}. Win some battles and come back!", save.money));
+    }
+    save.money -= total;
+    for id in &ids {
+        if let Some(m) = save.mon_mut(*id) {
+            m.heal();
+        }
+    }
+    let text = if total == 0 { "Your Pokémon are fighting fit!".to_string() } else { format!("That's {total} coins. Your Pokémon are fighting fit!") };
+    Ok(vec![json!({ "t": "healed", "paid": total, "mons": ids, "text": text })])
+}
+
+// ---------------------------------------------------------------- Professor Oak's transfers (release 11c)
+//
+// The owner (21 Nov 2026): a trainer can send a Pokémon they own to the lab for good, for coins. Not the team, a
+// house's yard, training, a trade offer, a battle, the Buddy or the starter; shiny and Rare-or-rarer Pokémon need the
+// trainer to say they understand; a confirmation first; never paid twice (each request is saved alone, and a second
+// one finds the Pokémon gone).
+
+/// Coins for a transfer: by rarity (a shiny counts its shiny rarity), plus a bonus at Lv. 50, 75 and 100.
+pub fn transfer_reward(m: &Mon) -> u64 {
+    let tier = if m.shiny { mon_tier_shiny(&m.sp) } else { mon_tier(&m.sp) };
+    let base = match tier {
+        "common" => 20,
+        "uncommon" => 100,
+        "rare" => 500,
+        "very_rare" => 1000,
+        "ultra_rare" => 2000,
+        "legendary" => 5000,
+        "shiny_legendary" => 10000,
+        "divine" => 20000,
+        _ => 20,
+    };
+    let bonus = match m.level {
+        100.. => 5000,
+        75..=99 => 2500,
+        50..=74 => 1000,
+        _ => 0,
+    };
+    base + bonus
+}
+
+/// Shiny, or Rare and rarer: the trainer must say they understand before it goes.
+pub fn transfer_needs_notice(m: &Mon) -> bool {
+    let tier = if m.shiny { mon_tier_shiny(&m.sp) } else { mon_tier(&m.sp) };
+    m.shiny || !matches!(tier, "common" | "uncommon")
+}
+
+/// The trainer's starter Pokémon (or what it evolved into): the oldest of the trainer's Pokémon from its line.
+pub fn starter_id(save: &Save) -> u64 {
+    if save.starter_id != 0 {
+        return save.starter_id;
+    }
+    if save.starter.is_empty() {
+        return 0;
+    }
+    let mut line = vec![save.starter.clone()];
+    let mut i = 0;
+    while i < line.len() {
+        if let Some(s) = species(&line[i]) {
+            for e in &s.evolves {
+                if !line.contains(&e.into) {
+                    line.push(e.into.clone());
+                }
+            }
+        }
+        i += 1;
+    }
+    save.mons.iter().filter(|m| line.contains(&m.sp)).map(|m| m.id).min().unwrap_or(0)
+}
+
+/// Why a Pokémon can't go to the lab now, if it can't.
+pub fn transfer_block(save: &Save, m: &Mon, locked: &[u64]) -> Option<&'static str> {
+    if save.party.contains(&m.id) {
+        Some("On your team")
+    } else if m.id == save.buddy {
+        Some("Your Buddy")
+    } else if m.id == starter_id(save) {
+        Some("Your starter")
+    } else if save.home.contains(&m.id) {
+        Some("In your house's yard")
+    } else if m.away {
+        Some("Training")
+    } else if locked.contains(&m.id) {
+        Some("In a trade offer")
+    } else {
+        None
+    }
+}
+
+/// What Professor Oak shows: every Pokémon not on the team, with its reward and why it can't go if it can't.
+pub fn transfer_list(save: &Save, locked: &[u64]) -> Out {
+    let list: Vec<Value> = save
+        .mons
+        .iter()
+        .filter(|m| !save.party.contains(&m.id))
+        .map(|m| {
+            json!({ "id": m.id, "name": m.data().name, "dex": m.data().id, "shiny": m.shiny, "level": m.level, "tier": if m.shiny { mon_tier_shiny(&m.sp) } else { mon_tier(&m.sp) },
+                    "reward": transfer_reward(m), "notice": transfer_needs_notice(m), "blocked": transfer_block(save, m, locked) })
+        })
+        .collect();
+    Ok(vec![json!({ "t": "transfers", "mons": list })])
+}
+
+/// Sends one Pokémon to the lab for good and pays its reward. `sure`: the confirmation; `notice_ok`: the trainer
+/// said they understand it is shiny or rare.
+pub fn transfer(save: &mut Save, id: u64, sure: bool, notice_ok: bool, locked: &[u64]) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let m = save.mon(id).ok_or("That Pokémon isn't yours (it may already be at the lab).")?;
+    if let Some(why) = transfer_block(save, m, locked) {
+        return Err(format!("{} can't go to the lab: {}.", m.data().name, why.to_lowercase()));
+    }
+    if !sure {
+        return Err("Confirm the transfer first.".into());
+    }
+    if transfer_needs_notice(m) && !notice_ok {
+        return Err("This one is shiny or rare. Tick the box to say you understand it can't come back.".into());
+    }
+    let reward = transfer_reward(m);
+    let name = m.data().name.clone();
+    if save.starter_id == 0 {
+        save.starter_id = starter_id(save);
+    }
+    save.mons.retain(|x| x.id != id);
+    save.favorites.retain(|x| *x != id);
+    save.learn.retain(|x| x.0 != id);
+    save.evolutions.retain(|x| x.0 != id);
+    save.money += reward;
+    save.transferred += 1;
+    Ok(vec![json!({ "t": "transferred", "mon": id, "reward": reward, "text": format!("{name} went to Professor Oak's lab. You got {reward} coins!") })])
 }
 
 // ---------------------------------------------------------------- what the browser sees
@@ -2531,7 +2709,10 @@ mod tests {
         let mut caught = 0;
         for t in 0..700 {
             if s.lead() != Some(s.party[0]) {
-                heal_at_center(&mut s).unwrap();
+                // The Center's fee (release 11c) is given back, so the run is the same as before.
+                let fee: u64 = s.walking_with().iter().filter_map(|id| s.mon(*id)).map(heal_fee).sum();
+                s.money += fee;
+                heal_at_center(&mut s, &[]).unwrap();
             }
             start_battle(&mut s, "meadow", 1000 + t * 600, &mut rng).unwrap();
             let mut guard = 0;
@@ -2625,7 +2806,8 @@ mod tests {
         assert_eq!(s.mons[0].hp, 0, "still fainted: healing is at the Poké Center");
         assert_eq!(s.money, 900);
         assert!(start_battle(&mut s, "meadow", 10, &mut rng).unwrap_err().contains("Poké Center"), "no wild battles until healed");
-        heal_at_center(&mut s).unwrap();
+        heal_at_center(&mut s, &[]).unwrap();
+        assert!(s.money < 900, "reviving costs coins (release 11c)");
         assert!(start_battle(&mut s, "meadow", 20, &mut rng).is_ok());
     }
 
@@ -3410,7 +3592,80 @@ mod buddy_condition_tests {
         buddy_walk(&mut s, 45, 100, &mut rng).unwrap();
         assert!(s.mon(999).unwrap().status.is_empty(), "walking wore the Buddy's poison off");
         s.mon_mut(999).unwrap().status = "brn".into();
-        heal_at_center(&mut s).unwrap();
+        s.money = 1000;
+        heal_at_center(&mut s, &[]).unwrap();
         assert!(s.mon(999).unwrap().status.is_empty(), "the Pokémon Center heals the Buddy");
+    }
+}
+
+#[cfg(test)]
+mod joy_and_oak_tests {
+    use super::*;
+
+    fn game() -> (Save, Rng) {
+        let mut rng = Rng::seeded(21);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "bulbasaur", 1, &mut rng).unwrap();
+        (s, rng)
+    }
+
+    #[test]
+    fn nurse_joy_charges_for_healing() {
+        let (mut s, mut rng) = game();
+        let id = s.party[0];
+        // Full HP: nothing to pay; a condition alone is cleared for free.
+        s.mon_mut(id).unwrap().status = "psn".into();
+        s.money = 0;
+        let ev = heal_at_center(&mut s, &[]).unwrap();
+        assert_eq!(ev[0]["paid"], 0);
+        assert!(s.mon(id).unwrap().status.is_empty());
+        // Hurt: a fee; not enough coins, no healing.
+        let max = s.mon(id).unwrap().max_hp();
+        s.mon_mut(id).unwrap().hp = max / 2;
+        let fee = heal_fee(s.mon(id).unwrap());
+        assert!(fee >= 5);
+        assert!(heal_at_center(&mut s, &[]).is_err());
+        assert_eq!(s.mon(id).unwrap().hp, max / 2, "not healed");
+        s.money = 100;
+        heal_at_center(&mut s, &[]).unwrap();
+        assert_eq!(s.money, 100 - fee);
+        assert_eq!(s.mon(id).unwrap().hp, max);
+        // Fainted: reviving costs 10 a level.
+        s.mon_mut(id).unwrap().hp = 0;
+        assert_eq!(heal_fee(s.mon(id).unwrap()), u64::from(s.mon(id).unwrap().level) * 10);
+        let _ = &mut rng;
+    }
+
+    #[test]
+    fn professor_oak_takes_pokemon_for_coins() {
+        let (mut s, mut rng) = game();
+        let starter = s.party[0];
+        let mut a = Mon::new("rattata", 52, false, &mut rng);
+        a.hp = 1;
+        let (a_id, _) = s.add_mon(a);
+        // On the team: not allowed. In Storage: allowed, after confirming; paid once.
+        assert!(transfer(&mut s, a_id, true, false, &[]).is_err(), "on the team");
+        s.party.retain(|x| *x != a_id);
+        assert!(transfer(&mut s, a_id, false, false, &[]).is_err(), "needs the confirmation");
+        assert!(transfer(&mut s, a_id, true, false, &[a_id]).is_err(), "in a trade offer");
+        let before = s.money;
+        let reward = transfer_reward(s.mon(a_id).unwrap());
+        assert_eq!(reward, 20 + 1000, "Common, and Lv. 50–74");
+        transfer(&mut s, a_id, true, false, &[]).unwrap();
+        assert_eq!(s.money, before + reward);
+        assert!(s.mon(a_id).is_none());
+        assert!(transfer(&mut s, a_id, true, false, &[]).is_err(), "never twice");
+        assert_eq!(s.money, before + reward);
+        // The starter never goes, even from Storage.
+        s.party.retain(|x| *x != starter);
+        assert!(transfer(&mut s, starter, true, true, &[]).is_err());
+        // Shiny: needs the notice.
+        let mut sh = Mon::new("pidgey", 5, true, &mut rng);
+        sh.hp = 1;
+        let (sh_id, _) = s.add_mon(sh);
+        s.party.retain(|x| *x != sh_id);
+        assert!(transfer(&mut s, sh_id, true, false, &[]).is_err());
+        transfer(&mut s, sh_id, true, true, &[]).unwrap();
     }
 }

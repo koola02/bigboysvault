@@ -297,7 +297,13 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             let forget = body["forget"].as_u64().map(|f| f as usize);
             wild::answer_learn(s, body["mon"].as_u64().unwrap_or(0), &text(body, "move"), forget)
         }
-        "heal" => wild::heal_at_center(s),
+        "heal" => {
+            let chosen: Vec<u64> = body["mons"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
+            wild::heal_at_center(s, &chosen)
+        }
+        "heal_quote" => wild::heal_quote(s),
+        "transfers" => wild::transfer_list(s, locked),
+        "transfer" => wild::transfer(s, body["mon"].as_u64().unwrap_or(0), body["sure"].as_bool().unwrap_or(false), body["notice_ok"].as_bool().unwrap_or(false), locked),
         "buy" => wild::buy(s, &text(body, "item"), body["qty"].as_u64().unwrap_or(1) as u32, now),
         "use" => wild::use_item(s, &text(body, "item"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "favorites" => {

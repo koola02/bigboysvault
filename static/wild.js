@@ -980,8 +980,13 @@
     npc.turn = ((npc.turn || 0) + 1);
     const line = npc.lines[(npc.turn - 1) % npc.lines.length];
     if (npc.action === 'heal') {
-      const yes = await say([line], { who: L.name, look: npc.look, choices: ['Yes, Please', 'No, Thanks'] });
-      if (yes === 0) { try { await api('heal', {}); restWarned = false; flashScreen(); await say(['Your Pokémon are fighting fit! We hope to see you again!'], { who: L.name, look: npc.look }); } catch (e) { toast(e.message); } }
+      const yes = await say([line], { who: L.name, look: npc.look, choices: ['Heal Pokémon', 'No, Thanks'] });
+      if (yes === 0) joyPanel();
+      return;
+    }
+    if (npc.id === 'oak') {
+      const pick = await say([line], { who: L.name, look: npc.look, choices: ['Transfer Pokémon', 'Not Now'] });
+      if (pick === 0) oakPanel();
       return;
     }
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
@@ -1139,6 +1144,93 @@
   // Battle or trade, asked in person (the owner's brief, 21 Nov 2026): only next to each other, one request at a time,
   // accepted or declined by the other trainer, called off if either walks away or nobody answers.
   let askBox = null, askingState = '', answering = 0;
+  // Nurse Joy (release 11c, the owner): the team with its HP, which need healing, each fee and the total; pay, then
+  // every chosen Pokémon is back to full HP with no condition. Not enough coins: no healing.
+  async function joyPanel() {
+    if (askBox || mode !== 'world') return;
+    mode = 'dialog-ask'; held.clear(); pathQueue = [];
+    let q;
+    try { q = (await api('heal_quote', {})).events[0]; } catch (e) { mode = 'world'; toast(e.message); return; }
+    const box = h('div', { class: 'wa-ask house joy', role: 'dialog', 'aria-label': 'Heal Pokémon' });
+    const picked = new Set(q.slots.filter((s) => s.needs).map((s) => s.id));
+    const total = h('b'), pay = h('button', { type: 'button', class: 'wa-btn' }), note = h('p');
+    const sum = () => {
+      const t = q.slots.filter((s) => picked.has(s.id)).reduce((n, s) => n + s.fee, 0);
+      total.textContent = `Total: ${t.toLocaleString()} Coins`;
+      note.textContent = `You have ${q.money.toLocaleString()} coins.${t > q.money ? ' Not enough to heal these.' : ''}`;
+      pay.disabled = !picked.size || t > q.money; pay.textContent = t ? `Pay ${t.toLocaleString()} And Heal` : 'Heal';
+    };
+    const rows = [];
+    for (let i = 0; i < 6; i++) {
+      const s = q.slots.filter((x) => !x.buddy)[i];
+      if (!s) { rows.push(h('li', { class: 'joy-row empty' }, h('span', null, 'Empty'))); continue; }
+      rows.push(joyRow(s));
+    }
+    const bud = q.slots.find((x) => x.buddy); if (bud) rows.push(joyRow(bud));
+    function joyRow(s) {
+      const pct = Math.round((100 * s.hp) / Math.max(1, s.max));
+      const box2 = h('input', { type: 'checkbox', checked: picked.has(s.id), disabled: !s.needs, 'aria-label': `Heal ${s.name}` });
+      box2.addEventListener('change', () => { if (box2.checked) picked.add(s.id); else picked.delete(s.id); sum(); });
+      return h('li', { class: `joy-row ${s.needs ? 'needs' : ''}` }, box2, h('img', { src: spr(s.dex, { shiny: s.shiny }), alt: '' }),
+        h('div', null, h('b', null, `${s.name}${s.buddy ? ' (Buddy)' : ''}`, h('small', null, ` Lv. ${s.level}`)),
+          h('div', { class: 'joy-hp' }, h('i', { class: hpClass(s.hp, s.max), style: `width:${pct}%` })),
+          h('small', null, `${s.hp}/${s.max} HP`, s.fainted ? ' · Fainted' : '', s.status ? ` · ${STATUS_NAME[s.status]}` : '')),
+        h('span', { class: 'joy-fee' }, !s.needs ? 'Healthy' : s.fee ? `${s.fee.toLocaleString()} Coins` : 'Free'));
+    }
+    pay.addEventListener('click', async () => {
+      pay.disabled = true;
+      try {
+        const j = await api('heal', { mons: [...picked] });
+        restWarned = false; flashScreen(); updateHud(); closeAsk();
+        toast(`${(j.events && j.events[0] && j.events[0].text) || 'Your Pokémon are fighting fit!'} We hope to see you again!`, 3400);
+      } catch (e) { toast(e.message, 3200); sum(); }
+    });
+    box.append(h('b', null, 'Heal Pokémon'), h('p', null, 'Healing restores all HP and clears every condition. Pokémon at full HP are free.'),
+      h('ul', { class: 'joy-list' }, ...rows), total, note, h('div', { class: 'wa-ask-row' }, pay, h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Cancel')));
+    sum();
+    askBox = box; LAYER.append(box); pay.focus();
+  }
+
+  // Professor Oak (release 11c, the owner): send a Pokémon to the lab for good, for coins. A confirmation first, and
+  // a box to tick for shiny and rare ones.
+  async function oakPanel() {
+    if (askBox || mode !== 'world') return;
+    mode = 'dialog-ask'; held.clear(); pathQueue = [];
+    let list;
+    try { list = (await api('transfers', {})).events[0].mons; } catch (e) { mode = 'world'; toast(e.message); return; }
+    const box = h('div', { class: 'wa-ask house oak', role: 'dialog', 'aria-label': 'Transfer Pokémon' });
+    const show = () => {
+      box.replaceChildren(h('b', null, 'Transfer To The Lab'), h('p', null, 'A Pokémon sent to the lab stays there for good. Pokémon on your team, your Buddy, your starter and those training, in a yard or in a trade can’t go.'));
+      if (!list.length) box.append(h('p', null, 'You have no Pokémon in Storage.'));
+      box.append(h('ul', { class: 'joy-list' }, ...list.map((m) => h('li', { class: 'joy-row' },
+        h('img', { src: spr(m.dex, { shiny: m.shiny }), alt: '' }),
+        h('div', null, h('b', null, m.name, m.shiny ? shinyMark(true) : null, h('small', null, ` Lv. ${m.level}`)), rarityChip(m.tier)),
+        m.blocked ? h('span', { class: 'joy-fee' }, m.blocked) : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => confirmOne(m) }, `${m.reward.toLocaleString()} Coins`)))),
+        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Close')));
+    };
+    const confirmOne = (m) => {
+      const go = h('button', { type: 'button', class: 'wa-btn' }, `Transfer For ${m.reward.toLocaleString()} Coins`);
+      const tick = h('input', { type: 'checkbox', id: 'oakSure' });
+      if (m.notice) { go.disabled = true; tick.addEventListener('change', () => { go.disabled = !tick.checked; }); }
+      go.addEventListener('click', async () => {
+        go.disabled = true;
+        try {
+          const j = await api('transfer', { mon: m.id, sure: true, notice_ok: tick.checked });
+          updateHud(); toast(j.events[0].text, 3200);
+          list = (await api('transfers', {})).events[0].mons; show();
+        } catch (e) { toast(e.message, 3200); show(); }
+      });
+      box.replaceChildren(h('b', null, `Transfer ${m.name}?`),
+        h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(m.dex, { anim: true, shiny: m.shiny }), alt: '' })),
+        h('p', null, `${m.name} (Lv. ${m.level}) goes to Professor Oak's lab for good and you get ${m.reward.toLocaleString()} coins. You can't get it back.`),
+        m.notice ? h('label', { class: 'oak-notice', for: 'oakSure' }, tick, ` I understand ${m.name} is ${m.shiny ? 'a Shiny' : `a ${tierName(m.tier)}`} Pokémon and can't come back.`) : null,
+        h('div', { class: 'wa-ask-row' }, go, h('button', { type: 'button', class: 'wa-btn ghost', onclick: show }, 'Back')));
+      go.focus();
+    };
+    show();
+    askBox = box; LAYER.append(box);
+  }
+  const tierName = (t) => (RARITY[t] || RARITY.common)[0];
   function closeAsk() { if (askBox) { askBox.remove(); askBox = null; } if (mode === 'dialog-ask') mode = 'world'; }
   function askMenu(o) {
     if (askBox || mode !== 'world') return;
