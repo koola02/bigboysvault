@@ -237,8 +237,8 @@ def evo_text(d, into):
 #   legendary   every Legendary and Mythical, Arceus too, but not Mew and Mewtwo
 #   shiny_legendary  Mew and Mewtwo (their own higher tier)
 #   divine      Armored Mewtwo (a special form, not in PokeAPI)
-# A shiny is one tier up from its kind (uncommon -> rare ... legendary -> shiny_legendary); a shiny common, and any
-# other shiny left over, is shiny_legendary ("all rest shiny"); shiny Mew and Mewtwo shiny_legendary; shiny Arceus divine.
+# A shiny is one tier up from its kind (common -> uncommon, uncommon -> rare ... legendary -> shiny_legendary; the owner
+# moved shiny commons from shiny_legendary to uncommon on 21 Nov 2026); shiny Mew and Mewtwo shiny_legendary; shiny Arceus divine.
 RARE_PICKS = {"bulbasaur", "charmander", "squirtle", "pikachu"}
 LESS_COMMON = {"eevee", "abra", "gastly", "vulpix", "growlithe", "ponyta", "onix", "scyther", "cubone", "horsea", "slowpoke", "magnemite"}
 PSEUDO_EARLY = {"dratini", "dragonair", "larvitar", "pupitar", "bagon", "shelgon", "beldum", "metang", "gible", "gabite", "deino",
@@ -246,7 +246,7 @@ PSEUDO_EARLY = {"dratini", "dragonair", "larvitar", "pupitar", "bagon", "shelgon
 PSEUDO_FINAL = {"dragonite", "tyranitar", "salamence", "metagross", "garchomp", "hydreigon", "goodra", "kommo-o", "dragapult", "baxcalibur"}
 ULTRA = {"ditto", "porygon", "porygon2", "porygon-z", "lapras", "snorlax", "munchlax", "aerodactyl", "kangaskhan", "chansey", "blissey",
          "unown", "spiritomb"}
-SHINY_UP = {"common": "shiny_legendary", "uncommon": "rare", "rare": "very_rare", "very_rare": "ultra_rare", "ultra_rare": "legendary",
+SHINY_UP = {"common": "uncommon", "uncommon": "rare", "rare": "very_rare", "very_rare": "ultra_rare", "ultra_rare": "legendary",
             "legendary": "shiny_legendary", "shiny_legendary": "shiny_legendary", "divine": "divine"}
 
 def tier(slug):

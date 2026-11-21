@@ -221,11 +221,23 @@ fn rarity_catch(tier: &str) -> f64 {
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
-pub const ITEMS: [(&str, &str, u32); 14] = [
+pub const ITEMS: [(&str, &str, u32); 25] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
     ("master-ball", "Master Ball", 2500),
+    // The special balls (release 11e, the compendium's table).
+    ("quick-ball", "Quick Ball", 1000),
+    ("timer-ball", "Timer Ball", 1000),
+    ("dusk-ball", "Dusk Ball", 1000),
+    ("net-ball", "Net Ball", 1000),
+    ("dive-ball", "Dive Ball", 1000),
+    ("nest-ball", "Nest Ball", 1000),
+    ("repeat-ball", "Repeat Ball", 1000),
+    ("level-ball", "Level Ball", 1200),
+    ("heal-ball", "Heal Ball", 300),
+    ("friend-ball", "Friend Ball", 600),
+    ("luxury-ball", "Luxury Ball", 3000),
     ("potion", "Potion", 300),
     ("super-potion", "Super Potion", 700),
     ("full-heal", "Full Heal", 600),
@@ -243,13 +255,48 @@ fn item_name(key: &str) -> &'static str {
 }
 fn ball_bonus(key: &str) -> Option<f64> {
     match key {
-        "poke-ball" => Some(1.0),
+        "poke-ball" | "heal-ball" | "friend-ball" | "luxury-ball" => Some(1.0),
         "great-ball" => Some(1.5),
         "ultra-ball" => Some(2.0),
         // The best ball in the shop (the owner, 21 Nov 2026): twice an Ultra Ball, not a sure thing.
         "master-ball" => Some(4.0),
+        "quick-ball" | "timer-ball" | "dusk-ball" | "net-ball" | "dive-ball" | "nest-ball" | "repeat-ball" | "level-ball" => Some(1.0),
         _ => None,
     }
+}
+
+/// A ball's multiplier in this battle (release 11e, the compendium's table): Quick 5× on the first turn, Timer up to
+/// 4× as turns pass, Dusk 3× at night or underground, Net 3.5× on Water and Bug, Dive 3.5× by the water, Nest up to
+/// 4× on low levels, Repeat 3.5× on a kind already caught, Level up to 8× when the trainer's Pokémon is higher.
+pub fn ball_mult(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64> {
+    let w = &b.wild;
+    let is = |t: &str| w.data().types.iter().any(|x| x == t);
+    let mine = save.mon(b.mine).map_or(1, |m| m.level);
+    let plain = ball_bonus(ball)?;
+    Some(match ball {
+        "quick-ball" => if b.turn <= 1 { 5.0 } else { 1.0 },
+        "timer-ball" => (1.0 + f64::from(b.turn.saturating_sub(1)) * 1229.0 / 4096.0).min(4.0),
+        "dusk-ball" => if is_night(now) || matches!(b.area.as_str(), "cave" | "depths") { 3.0 } else { 1.0 },
+        "net-ball" => if is("water") || is("bug") { 3.5 } else { 1.0 },
+        "dive-ball" => if matches!(b.area.as_str(), "lake" | "shore") { 3.5 } else { 1.0 },
+        "nest-ball" => if w.level < 30 { (f64::from(41 - w.level) / 10.0).max(1.0) } else { 1.0 },
+        "repeat-ball" => if save.caught.contains(&w.sp) { 3.5 } else { 1.0 },
+        "level-ball" => if mine >= w.level * 4 { 8.0 } else if mine >= w.level * 2 { 4.0 } else if mine > w.level { 2.0 } else { 1.0 },
+        _ => plain,
+    })
+}
+
+/// Critical captures (release 11e): likelier the more kinds the trainer has caught; one shake, then caught or not.
+pub fn critical_capture_mult(kinds: usize) -> f64 {
+    let m = match kinds {
+        0..=30 => 1229.0,
+        31..=150 => 2048.0,
+        151..=300 => 2867.0,
+        301..=450 => 3277.0,
+        451..=600 => 3686.0,
+        _ => 4096.0,
+    };
+    m / 4096.0
 }
 
 /// Badges (the owner's achievements, 21 Nov 2026): (key, name, what earns it).
@@ -1022,7 +1069,8 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             ev.push(json!({ "t": "text", "text": "Can't escape!" }));
         }
         Action::Catch { ball } => {
-            let bonus = ball_bonus(&ball).ok_or("That isn't a ball.")?;
+            ball_bonus(&ball).ok_or("That isn't a ball.")?;
+            let bonus = ball_mult(save, &b, &ball, now).unwrap_or(1.0);
             let stored = save.mons.iter().filter(|m| !save.party.contains(&m.id)).count();
             if save.party.len() >= 6 && stored >= storage_cap(save.level()) {
                 return Err(format!("Your Storage is full ({} Pokémon). Trainer Level 10 gives you room for 150.", storage_cap(save.level())));
@@ -1036,9 +1084,16 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 "par" | "brn" | "psn" | "tox" => 1.5,
                 _ => 1.0,
             };
-            let a = ((3.0 * max - 2.0 * f64::from(w.hp)) * f64::from(w.data().catch) * bonus / (3.0 * max)) * status * rarity_catch(&b.tier);
+            // Low levels are easier to catch (×3.4 at Lv. 1 down to ×1 at Lv. 13).
+            let low = if w.level < 13 { (36.0 - 2.0 * f64::from(w.level)) / 10.0 } else { 1.0 };
+            let a = ((3.0 * max - 2.0 * f64::from(w.hp)) * f64::from(w.data().catch) * bonus / (3.0 * max)) * status * rarity_catch(&b.tier) * low;
+            let crit_cap = a < 255.0 && rng.unit() < a.min(255.0) * critical_capture_mult(save.caught.len()) / 6.0 / 256.0;
             let (shakes, caught) = if a >= 255.0 {
                 (3, true)
+            } else if crit_cap {
+                let p = 1_048_560.0 / (16_711_680.0 / a.max(0.1)).sqrt().sqrt();
+                let ok = f64::from(rng.below(65_536)) < p;
+                (1, ok)
             } else {
                 let p = 1_048_560.0 / (16_711_680.0 / a.max(0.1)).sqrt().sqrt();
                 let mut s = 0;
@@ -1047,7 +1102,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 }
                 (s.min(3), s == 4)
             };
-            ev.push(json!({ "t": "shake", "shakes": shakes, "caught": caught }));
+            ev.push(json!({ "t": "shake", "shakes": shakes, "caught": caught, "crit": crit_cap }));
             if caught {
                 let new_species = !save.caught.contains(&b.wild.sp);
                 let mut mon = b.wild.clone();
@@ -1055,7 +1110,10 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 mon.ball = ball.clone();
                 mon.caught = now;
                 mon.area = b.area.clone();
-                mon.friend = 70;
+                mon.friend = if ball == "friend-ball" { 150 } else { 70 };
+                if ball == "heal-ball" {
+                    mon.heal();
+                }
                 let sp = mon.sp.clone();
                 let shiny = mon.shiny;
                 let name = mon.data().name.clone();
@@ -1292,7 +1350,7 @@ fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: 
     let Some(m) = save.mon_mut(id) else { return };
     let name = m.data().name.clone();
     m.xp += n;
-    m.friend = (m.friend + 2).min(255);
+    m.friend = (m.friend + if m.ball == "luxury-ball" { 4 } else { 2 }).min(255);
     ev.push(json!({ "t": "xp", "mon": id, "n": n, "xp": m.xp, "text": format!("{name} gained {n} Exp. Points!") }));
     let mut learned: Vec<String> = vec![];
     let mut leveled = false;
@@ -1301,7 +1359,7 @@ fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: 
         m.level += 1;
         leveled = true;
         m.hp = (m.hp + m.max_hp().saturating_sub(old_max)).min(m.max_hp());
-        m.friend = (m.friend + 5).min(255);
+        m.friend = (m.friend + if m.ball == "luxury-ball" { 10 } else { 5 }).min(255);
         ev.push(json!({ "t": "level", "mon": id, "level": m.level, "hp": m.hp, "max": m.max_hp(), "text": format!("{name} grew to Lv. {}!", m.level) }));
         let lv = m.level;
         for (l, mvk) in m.data().learn.clone() {
@@ -2647,7 +2705,7 @@ mod tests {
         assert_eq!(t("lapras"), "ultra_rare", "exceptional");
         assert_eq!(t("celebi"), "legendary");
         assert_eq!(species("celebi").unwrap().shiny_tier, "shiny_legendary");
-        assert_eq!(species("pidgey").unwrap().shiny_tier, "shiny_legendary", "a shiny common: all the other shinies");
+        assert_eq!(species("pidgey").unwrap().shiny_tier, "uncommon", "a shiny common one tier up (the owner, 21 Nov 2026)");
         assert_eq!(species("aron").unwrap().shiny_tier, "rare", "a shiny one tier up");
         assert_eq!(species("lapras").unwrap().shiny_tier, "legendary");
         assert!(DATA.species.values().all(|s| TIERS.iter().any(|x| x.0 == s.tier) && TIERS.iter().any(|x| x.0 == s.shiny_tier)), "every kind has a real rarity");
@@ -2668,10 +2726,11 @@ mod tests {
             *tiers.entry(tier).or_default() += 1;
             shiny += u32::from(sh);
         }
-        // The owner's chances (50, 25, 15, 5, 3, 1, 0.9, 0.1). The meadow has nothing Divine: that 0.1% is shared out
-        // among the rarities it has (in proportion), so Common is 50/99.9 and so on.
-        let share = |n: f64| 20_000.0 * n / 99.9;
-        for (t, n) in [("common", 50.0), ("uncommon", 25.0), ("rare", 15.0), ("very_rare", 5.0), ("ultra_rare", 3.0), ("legendary", 1.0), ("shiny_legendary", 0.9)] {
+        // The owner's chances (50, 25, 15, 5, 3, 1, 0.9, 0.1). The meadow has nothing Divine or Shiny Legendary (shiny
+        // Commons are Uncommon since 21 Nov 2026): those 1% are shared out among the rarities it has (in proportion),
+        // so Common is 50/99 and so on.
+        let share = |n: f64| 20_000.0 * n / 99.0;
+        for (t, n) in [("common", 50.0), ("uncommon", 25.0), ("rare", 15.0), ("very_rare", 5.0), ("ultra_rare", 3.0), ("legendary", 1.0)] {
             let got = f64::from(*tiers.get(t).unwrap_or(&0));
             assert!((got - share(n)).abs() < share(n) * 0.12 + 40.0, "{t}: {got} vs {} {tiers:?}", share(n));
         }
@@ -2683,10 +2742,11 @@ mod tests {
         for (id, n) in [("meadow", 40), ("forest", 35), ("glade", 18), ("lake", 32), ("shore", 19), ("cave", 32), ("depths", 22)] {
             assert_eq!(area(id).unwrap().wild.len(), n, "{id}");
         }
-        // The glade's Celebi: Legendary / Mythical (1%, shared with a shiny Ultra Rare there).
+        // The glade's Celebi: Legendary / Mythical (1%, shared with a shiny Ultra Rare there), and since shiny Commons
+        // are Uncommon (21 Nov 2026) shiny Celebi is the glade's only Shiny Legendary, so it has that 0.9% to itself.
         let glade = area("glade").unwrap();
         let celebi = (0..50_000).filter(|_| roll_encounter(glade, false, &mut rng).unwrap().0 == "celebi").count();
-        assert!((150..700).contains(&celebi), "{celebi}");
+        assert!((600..1_250).contains(&celebi), "{celebi}");
         // Admins can change the chances; they must add up to 100%.
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
@@ -2768,7 +2828,8 @@ mod tests {
             for _ in 0..400 {
                 let mut s = trainer(&mut rng);
                 s.items.insert("poke-ball".into(), 5);
-                let mut w = Mon::new(sp, 5, false, &mut rng);
+                // Lv. 20: above the low-level bonus (release 11e), so health and rarity are what change.
+                let mut w = Mon::new(sp, 20, false, &mut rng);
                 if weaken {
                     w.hp = 1;
                 }
@@ -3321,9 +3382,9 @@ pub const ITEM_TIERS: [(&str, &str, u32); 6] = [
 /// Each rarity's own items.
 pub const ITEM_POOLS: [&[&str]; 6] = [
     &["poke-ball", "potion"],
-    &["great-ball", "super-potion", "full-heal"],
-    &["ultra-ball", "revive", "leaf-stone", "fire-stone", "water-stone", "thunder-stone", "moon-stone", "sun-stone"],
-    &["max-potion", "max-revive", "dusk-stone", "dawn-stone", "shiny-stone", "ice-stone"],
+    &["great-ball", "super-potion", "full-heal", "heal-ball", "friend-ball"],
+    &["ultra-ball", "revive", "leaf-stone", "fire-stone", "water-stone", "thunder-stone", "moon-stone", "sun-stone", "quick-ball", "timer-ball", "dusk-ball", "net-ball", "dive-ball", "nest-ball", "repeat-ball"],
+    &["max-potion", "max-revive", "dusk-stone", "dawn-stone", "shiny-stone", "ice-stone", "level-ball", "luxury-ball"],
     &["rare-candy"],
     &["master-ball"],
 ];
@@ -3668,5 +3729,35 @@ mod joy_and_oak_tests {
         s.party.retain(|x| *x != sh_id);
         assert!(transfer(&mut s, sh_id, true, false, &[]).is_err());
         transfer(&mut s, sh_id, true, true, &[]).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod ball_tests {
+    use super::*;
+
+    #[test]
+    fn the_special_balls() {
+        let mut rng = Rng::seeded(5);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "squirtle", 1, &mut rng).unwrap();
+        let mut w = Mon::new("magikarp", 5, false, &mut rng);
+        w.hp = w.max_hp();
+        let mine = s.party[0];
+        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default() };
+        assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(5.0));
+        assert_eq!(ball_mult(&s, &b, "net-ball", 100), Some(3.5), "Water");
+        assert_eq!(ball_mult(&s, &b, "dive-ball", 100), Some(3.5), "by the lake");
+        assert_eq!(ball_mult(&s, &b, "nest-ball", 100), Some(3.6), "Lv. 5");
+        b.turn = 11;
+        assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(1.0));
+        assert_eq!(ball_mult(&s, &b, "timer-ball", 100), Some(4.0));
+        assert_eq!(ball_mult(&s, &b, "dusk-ball", DAY_SECS - 10), Some(3.0), "night");
+        assert_eq!(ball_mult(&s, &b, "repeat-ball", 100), Some(1.0));
+        s.caught.insert("magikarp".into());
+        assert_eq!(ball_mult(&s, &b, "repeat-ball", 100), Some(3.5));
+        assert!(ball_mult(&s, &b, "potion", 100).is_none());
+        assert!(critical_capture_mult(600) > critical_capture_mult(10));
     }
 }

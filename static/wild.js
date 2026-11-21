@@ -38,8 +38,8 @@
     chip.hidden = !words.length; chip.textContent = words.join(' · ');
     meHud.side(f.me); foeHud.side(f.foe);
   }
-  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5' };
-  const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'master-ball'];
+  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5', 'quick-ball': '#2f8fd8', 'timer-ball': '#d8d8d8', 'dusk-ball': '#2f7a3a', 'net-ball': '#2aa7a0', 'dive-ball': '#3a5fd0', 'nest-ball': '#8fbf3a', 'repeat-ball': '#e8a12a', 'level-ball': '#c8a52a', 'heal-ball': '#ef7fb0', 'friend-ball': '#58b84a', 'luxury-ball': '#1c1c1c' };
+  const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'quick-ball', 'timer-ball', 'dusk-ball', 'net-ball', 'dive-ball', 'nest-ball', 'repeat-ball', 'level-ball', 'heal-ball', 'friend-ball', 'luxury-ball', 'master-ball'];
   const title = (s) => String(s || '').replace(/(^|[\s-])(\w)/g, (m, a, b) => a + b.toUpperCase());
 
   let D = null;           // the game's data (Pokémon, moves, types, regions)
@@ -1521,6 +1521,7 @@
             break;
           }
           case 'shake': {
+            if (e.crit) await line('A critical capture!', 700);
             for (let i = 0; i < e.shakes; i++) { await sleep(350); ballEl.classList.remove('wobble'); void ballEl.offsetWidth; ballEl.classList.add('wobble'); await sleep(600); }
             await sleep(300);
             if (e.caught) { const st = h('div', { class: 'wb-stars', style: `left:${ballEl.style.left};top:${parseFloat(ballEl.style.top) - 20}px` }, '✦ ✦ ✦'); field.append(st); }
@@ -2049,7 +2050,7 @@
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),
           isSeen ? h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)), h('div', { class: 'wa-chips' }, chain.map((c) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(c === s), onclick: () => show('entry', Object.keys(D.species).find((k) => D.species[k] === c)) }, (S.seen || []).some((k) => D.species[k] === c) ? c.name : '???')))) : null)));
   }
-  const ITEM_INFO = { 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: twice as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
+  const ITEM_INFO = { 'quick-ball': 'Five times as good on the first turn of a battle.', 'timer-ball': 'Better the longer a battle goes on, up to four times.', 'dusk-ball': 'Three times as good at night and in caves.', 'net-ball': 'Three and a half times as good on Water and Bug Pokémon.', 'dive-ball': 'Three and a half times as good by the lake and the shore.', 'nest-ball': 'Better on low-level Pokémon, up to four times.', 'repeat-ball': 'Three and a half times as good on a kind you have caught before.', 'level-ball': 'Better when your Pokémon is a higher level, up to eight times.', 'heal-ball': 'A Pokémon caught with it is fully healed.', 'friend-ball': 'A Pokémon caught with it is friendly at once.', 'luxury-ball': 'A Pokémon caught with it grows friendly twice as fast.', 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: twice as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
   const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
   function ballIcon(k) { return h('span', { class: 'wb-ball', style: `position:static;--bc:${BALL_C[k]}` }); }
   function itemIcon(k) {
