@@ -389,6 +389,15 @@ with cf.ThreadPoolExecutor(12) as pool:
         flavor = next((e["flavor_text"] for e in reversed(a.get("flavor_text_entries", [])) if e["language"]["name"] == "en"), "")
         abilities[aname] = {"name": en(a["names"]) or aname.replace("-", " ").title(), "text": (flavor or text).replace(chr(10), " ").replace(chr(12), " ")}
 
+# Each move's shape for the animations (tools/wild_moveflags.py, release 13d), kept when the data is rebuilt.
+FLAGS = ROOT / "data" / "wild_moveflags.json"
+if FLAGS.exists():
+    mflags = json.loads(FLAGS.read_text(encoding="utf-8"))
+    for slug, mv in moves.items():
+        if slug in mflags:
+            mv["flags"] = mflags[slug]["flags"]
+            mv["target"] = mflags[slug]["target"]
+
 # How each Pokemon's picture looks (tools/wild_looks.py, release 13a), kept when the data is rebuilt.
 LOOKS = ROOT / "data" / "wild_looks.json"
 if LOOKS.exists():

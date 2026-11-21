@@ -563,3 +563,16 @@ span.wt-mini { cursor: default; }
 .wa-g.f { color: #ff7ab6; }
 .wa-ha { color: #ffd166; font-weight: 700; }
 .wb-tag.love { background: #ff7ab6; color: #2a0a1a; }
+/* Release 13c: the battle animation stage, the speed button, the Effect Lab. */
+.wb-fxstage { position: absolute; inset: 0; pointer-events: none; image-rendering: pixelated; image-rendering: crisp-edges; z-index: 4; }
+.wb-speed { position: absolute; top: max(56px, calc(env(safe-area-inset-top) + 52px)); right: max(10px, env(safe-area-inset-right)); z-index: 6; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(16,18,28,.72); color: #fff; font: 700 13px/1 inherit; cursor: pointer; }
+.wb-speed:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
+.wb.lab { overflow-y: auto; }
+.lab-panel { gap: 10px; }
+.lab-panel h2 { margin: 0; font-size: 1.1rem; }
+.lab-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.lab-l { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--faint, #aab); min-width: 0; }
+.lab-l select { max-width: min(78vw, 260px); }
+.lab-recipe { max-height: 160px; overflow: auto; font-size: .7rem; background: rgba(0,0,0,.3); padding: 8px; border-radius: 8px; white-space: pre-wrap; }
+.wb.lab .wb-field { min-height: min(62vh, 440px); flex: none; }
+@media (max-height: 520px) { .wb-speed { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); right: auto; left: 50%; transform: translateX(-50%); } }

@@ -12,13 +12,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..150,600..900&display=swap">
-<link rel="stylesheet" href="/static/wild.css?v=17">
+<link rel="stylesheet" href="/static/wild.css?v=18">
 </head>
 <body>
 {#- Wild Adventures (the owner, 21 Nov 2026): a small Pokémon-style RPG in Vault Arcade. Its own full-screen page with a
     way back to the site. The world, battles and menus are static/wild.js (maps in static/wild-map.js); everything that
     is worth something is decided and saved on the server (src/wild.rs). Unofficial fan project, free to play only. -#}
-<main class="wa" id="wa" data-signed="{{ signed }}" data-access="{{ access }}" data-name="{{ site_name }}" data-v="{{ data_v }}">
+<main class="wa" id="wa" data-signed="{{ signed }}" data-access="{{ access }}" data-name="{{ site_name }}" data-v="{{ data_v }}" data-lab="{{ lab }}">
   <canvas class="wa-world" id="waWorld" aria-label="The Game World"></canvas>
 
   <header class="wa-top" id="waTop" hidden>
@@ -71,7 +71,8 @@
 <script src="/arcade/wild-adventures/js/wild-town.js?v=10"></script>
 <script src="/arcade/wild-adventures/js/wild-regions.js?v=4"></script>
 <script src="/arcade/wild-adventures/js/wild-life.js?v=5"></script>
-<script src="/arcade/wild-adventures/js/wild.js?v=36"></script>
+<script src="/arcade/wild-adventures/js/wild-fx.js?v=1"></script>
+<script src="/arcade/wild-adventures/js/wild.js?v=37"></script>
 {% else %}<script>
 (() => {
   const st = document.getElementById('waStatus'), bar = document.getElementById('waBar'), ask = document.getElementById('waAsk');

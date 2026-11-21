@@ -1774,6 +1774,22 @@
       skip = null;
     }
     const sideImg = (s) => (s === 'me' ? meImg : foeImg), sideHud = (s) => (s === 'me' ? meHud : foeHud);
+    const monOf = (side) => (side === 'me' ? mine() : wild);
+    // Battle animations (release 13c): drawn on this device from the events, nothing more from the server.
+    const FX = window.WAFX || null;
+    const fxs = FX ? FX.stage(field, sideImg) : null;
+    let lastMove = null;
+    const lookOf = (mon) => { const s = mon && D.species[mon.sp]; if (!s) return null; return (mon.gender === 'f' && s.look_f) || s.look || null; };
+    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t) }, extra); };
+    const moveData = (slug, e) => (D.moves[slug] ? Object.assign({ slug }, D.moves[slug]) : { slug, type: e.type, cls: e.cls });
+    const otherSide = (s) => (s === 'me' ? 'foe' : 'me');
+    if (fxs) {
+      // The speed button (normal, fast, skip; remembered on this device) and a tap on the field finishes an effect.
+      const label = () => ({ normal: 'Speed: Normal', fast: 'Speed: Fast', skip: 'Speed: Skip' }[FX.settings.speed] || 'Speed: Normal');
+      const spd = h('button', { type: 'button', class: 'wb-speed', title: 'Animation Speed', onclick: (ev) => { ev.stopPropagation(); const order = ['normal', 'fast', 'skip']; FX.settings.speed = order[(order.indexOf(FX.settings.speed) + 1) % 3]; spd.textContent = label(); } }, label());
+      field.append(spd);
+      field.addEventListener('click', () => FX.finish(fxs));
+    }
     const asks = [], evos = [];
     let result = null;
     let ballEl = null;
@@ -1781,14 +1797,25 @@
       for (const e of list) {
         switch (e.t) {
           case 'appear': await line(e.text, 1100); break;
-          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); meHud.confused(false); meHud.seeded(false); meHud.stages([]); await line(e.text, 700); break; }
-          case 'stat': { if (e.stages) sideHud(e.side).stages(e.stages); fxStat(e.side, e.up); await line(e.text, 900); break; }
+          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); meHud.confused(false); meHud.seeded(false); meHud.stages([]); if (FX) FX.sendIn(fxs, meImg); await line(e.text, 700); break; }
+          case 'stat': { if (e.stages) sideHud(e.side).stages(e.stages); if (FX) FX.stat(fxs, fxo(otherSide(e.side), { up: e.up })); else fxStat(e.side, e.up); await line(e.text, 900); break; }
           case 'seeded': sideHud(e.side).seeded(true); fxRing(e.side, '#7fd858'); await line(e.text, 900); break;
           case 'cured': await line(e.text, 800); break;
           case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 900); break;
           case 'protect': fxShield(e.side); await line(e.text, 900); break;
-          case 'move': { lastType = e.type || 'normal'; const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break; }
-          case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.dmg) fxHit(other, lastType); if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
+          case 'move': {
+            lastType = e.type || 'normal';
+            if (FX) { const md = moveData(e.move, e); lastMove = { side: e.side, md }; await Promise.all([line(e.text, 600), FX.move(fxs, fxo(e.side, { type: e.type || md.type, move: e.move, moveData: md }))]); break; }
+            const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break;
+          }
+          case 'hit': {
+            const other = e.side;
+            // A hit from a move lands with its impact; recoil, weather and the like just flash.
+            if (FX && lastMove && e.eff != null && lastMove.side !== other) FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff }));
+            else { const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (!FX && e.dmg) fxHit(other, lastType); if (!FX && e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } }
+            if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff);
+            sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break;
+          }
           case 'crit': await line(e.text, 800); break;
           case 'eff': { const tag = h('div', { class: `wb-eff ${e.eff > 1 ? 'up' : 'down'}`, style: e.side === 'me' ? 'left:22%;top:52%' : 'right:18%;top:18%' }, e.eff >= 4 ? 'Extremely Effective!' : e.eff > 1 ? 'Super Effective!' : 'Not Very Effective'); field.append(tag); setTimeout(() => tag.remove(), 1200); await line(e.text, 800); break; }
           case 'weather': setWeather(e.weather); await line(e.text, 1000); break;
@@ -1796,8 +1823,8 @@
           case 'infatuated': sideHud(e.side).inLove(true); await line(e.text, 900); break;
           case 'immune': await line(e.text, 900); break;
           case 'heal': sideHud(e.side).hp(e.hp, e.max); if (e.status_cleared) sideHud(e.side).status(''); await sleep(350); if (e.text) await line(e.text, 800); break;
-          case 'status': sideHud(e.side).status(e.status); if (e.status) fxRing(e.side, STATUS_C[e.status] || '#fff'); await line(e.text, 900); break;
-          case 'faint': sideImg(e.side).classList.add('faint'); await sleep(450); await line(e.text, 1000); break;
+          case 'status': sideHud(e.side).status(e.status); if (e.status) { if (FX) FX.status(fxs, fxo(otherSide(e.side), { ail: e.status })); else fxRing(e.side, STATUS_C[e.status] || '#fff'); } await line(e.text, 900); break;
+          case 'faint': if (FX) await FX.faint(fxs, sideImg(e.side)); sideImg(e.side).classList.add('faint'); await sleep(FX ? 150 : 450); await line(e.text, 1000); break;
           case 'throw': {
             ballEl = h('div', { class: 'wb-ball', style: `--bc:${BALL_C[e.ball] || '#e33'};left:18%;bottom:30%` });
             field.append(ballEl);
@@ -1976,19 +2003,42 @@
       skip = null;
     }
     const sideImg = (s) => (s === 'me' ? meImg : foeImg), sideHud = (s) => (s === 'me' ? meHud : foeHud);
+    const monOf = (side) => (side === 'me' ? V.me.team[V.me.active] : V.foe.active);
+    // Battle animations (release 13c): drawn on this device from the events, nothing more from the server.
+    const FX = window.WAFX || null;
+    const fxs = FX ? FX.stage(field, sideImg) : null;
+    let lastMove = null;
+    const lookOf = (mon) => { const s = mon && D.species[mon.sp]; if (!s) return null; return (mon.gender === 'f' && s.look_f) || s.look || null; };
+    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t) }, extra); };
+    const moveData = (slug, e) => (D.moves[slug] ? Object.assign({ slug }, D.moves[slug]) : { slug, type: e.type, cls: e.cls });
+    const otherSide = (s) => (s === 'me' ? 'foe' : 'me');
+    if (fxs) {
+      // The speed button (normal, fast, skip; remembered on this device) and a tap on the field finishes an effect.
+      const label = () => ({ normal: 'Speed: Normal', fast: 'Speed: Fast', skip: 'Speed: Skip' }[FX.settings.speed] || 'Speed: Normal');
+      const spd = h('button', { type: 'button', class: 'wb-speed', title: 'Animation Speed', onclick: (ev) => { ev.stopPropagation(); const order = ['normal', 'fast', 'skip']; FX.settings.speed = order[(order.indexOf(FX.settings.speed) + 1) % 3]; spd.textContent = label(); } }, label());
+      field.append(spd);
+      field.addEventListener('click', () => FX.finish(fxs));
+    }
     async function play(events) {
       for (const e of events) {
         switch (e.t) {
           case 'send': { const m = monById(e.side, e.index); if (m) showSide(e.side, Object.assign({}, m, e.side === 'me' ? { hp: m.max } : {})); await line(e.text, 800); break; }
-          case 'move': { const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 650); break; }
-          case 'hit': { const img = sideImg(e.side); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(e.side).hp(e.hp, e.max); await sleep(420); if (e.text) await line(e.text, 750); break; }
+          case 'move': {
+            if (FX) { const md = moveData(e.move, e); lastMove = { side: e.side, md }; await Promise.all([line(e.text, 550), FX.move(fxs, fxo(e.side, { type: e.type || md.type, move: e.move, moveData: md }))]); break; }
+            const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 650); break;
+          }
+          case 'hit': {
+            if (FX && lastMove && e.eff != null && lastMove.side !== e.side) FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff }));
+            else { const img = sideImg(e.side); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (!FX && e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } }
+            sideHud(e.side).hp(e.hp, e.max); await sleep(420); if (e.text) await line(e.text, 750); break;
+          }
           case 'heal': sideHud(e.side).hp(e.hp, e.max); await sleep(300); if (e.text) await line(e.text, 750); break;
           case 'status': sideHud(e.side).status(e.status); await line(e.text, 850); break;
           case 'stat': if (e.stages) sideHud(e.side).stages(e.stages); await line(e.text, 850); break;
           case 'seeded': sideHud(e.side).seeded(true); await line(e.text, 850); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 800); break;
           case 'infatuated': sideHud(e.side).inLove(true); await line(e.text, 800); break;
-          case 'faint': sideImg(e.side).classList.add('faint'); await sleep(400); await line(e.text, 900); break;
+          case 'faint': if (FX) await FX.faint(fxs, sideImg(e.side)); sideImg(e.side).classList.add('faint'); await sleep(FX ? 120 : 400); await line(e.text, 900); break;
           case 'weather': field.dataset.wx = e.weather || ''; await line(e.text, 900); break;
           case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 850); break;
           case 'end': await line(e.text, 1200); break;
@@ -2778,6 +2828,57 @@
   // ---------------------------------------------------------------- loading
   $('#waMenuBtn').addEventListener('click', () => { if (mode === 'world') openMenu(); });
   requestAnimationFrame(frame);
+  // ---------------------------------------------------------------- the Effect Lab (release 13c; admins, ?lab=1)
+  // Pick a move, an attacker and a target, and replay it at any speed, calm or not, with any seed; Sweep plays one move
+  // on ten different Pokémon, which is the quickest way to see whether a rule looks wrong.
+  function effectLab() {
+    const FX = window.WAFX;
+    const moves = Object.entries(D.moves).sort((a, b) => a[1].name.localeCompare(b[1].name));
+    const kinds = Object.entries(D.species).sort((a, b) => (a[1].num || a[1].id) - (b[1].num || b[1].id) || a[1].id - b[1].id);
+    const pers = ['rowdy', 'absent-minded', 'jittery', 'excited', 'charismatic', 'calm', 'intense', 'zoned-out', 'joyful', 'angry', 'smiley', 'teary', 'upbeat', 'peeved', 'intellectual', 'ferocious', 'crafty', 'scowling', 'kindly', 'flustered', 'pumped-up', 'zero-energy', 'prideful', 'unsure', 'humble', 'thorny', 'vigor', 'slump'];
+    const sel = (opts, val) => { const s = h('select', { class: 'input' }); for (const [v, t] of opts) { const o = h('option', { value: v }, t); if (v === val) o.selected = true; s.append(o); } return s; };
+    const moveSel = sel(moves.map(([k, m]) => [k, `${m.name} (${title(m.type)}, ${title(m.cls)}${m.power ? ' ' + m.power : ''})`]), 'flamethrower');
+    const kindOpts = kinds.map(([k, s]) => [k, `${String(s.num || s.id).padStart(3, '0')} ${s.name}`]);
+    const atkSel = sel(kindOpts, 'charizard'), defSel = sel(kindOpts, 'blastoise');
+    const genSel = sel([['m', 'Male'], ['f', 'Female'], ['', 'None']], 'm'), persSel = sel(pers.map((p) => [p, title(p.replace(/-/g, ' '))]), 'calm');
+    const natSel = sel([['hardy', 'Hardy'], ['hasty', 'Hasty (Quick)'], ['brave', 'Brave (Slow)']], 'hardy');
+    const size = h('input', { type: 'range', min: '0', max: '255', value: '128', 'aria-label': 'Size' });
+    const shiny = h('input', { type: 'checkbox', 'aria-label': 'Shiny' }), calm = h('input', { type: 'checkbox', 'aria-label': 'Calm' });
+    const seed = h('input', { class: 'input', type: 'number', value: '1', style: 'width:90px', 'aria-label': 'Seed' });
+    let rate = 1;
+    const field = h('div', { class: 'wb-field meadow' });
+    const foeImg = h('img', { class: 'wb-sprite foe', alt: '' }), meImg = h('img', { class: 'wb-sprite me', alt: '' });
+    field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg);
+    const sideImg = (s) => (s === 'me' ? meImg : foeImg);
+    const fxs = FX.stage(field, sideImg);
+    const info = h('pre', { class: 'lab-recipe' });
+    const mon = (sp, side) => ({ sp, id: Number(seed.value) * 7 + (side === 'me' ? 1 : 2), gender: side === 'me' ? genSel.value : 'm', shiny: side === 'me' && shiny.checked, size: side === 'me' ? Number(size.value) : 128, pers: side === 'me' ? persSel.value : 'calm', nature: side === 'me' ? natSel.value : 'hardy' });
+    const picOf = (m) => { const s = D.species[m.sp]; return m.gender === 'f' && s.gdiff && s.id < 10000 ? `female/${s.id}` : s.id; };
+    const lookOf = (m) => { const s = D.species[m.sp]; return (m.gender === 'f' && s.look_f) || s.look || null; };
+    const show = () => { const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'); meImg.src = spr(picOf(a), { anim: true, back: true, shiny: a.shiny }); foeImg.src = spr(picOf(d), { anim: true }); };
+    const play = async (hitOnly) => {
+      FX.settings.calm = calm.checked;
+      const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'), slug = moveSel.value, md = Object.assign({ slug }, D.moves[slug]);
+      const o = { user: 'me', target: 'foe', userMon: a, targetMon: d, ulook: lookOf(a), tlook: lookOf(d), type: md.type, move: slug, moveData: md, lab: rate };
+      info.textContent = JSON.stringify(FX.recipeFor(md, { type: FX.TYPE[md.type] || FX.TYPE.normal }), null, 1).slice(0, 1500);
+      if (!hitOnly) await FX.move(fxs, o);
+      if (md.cls !== 'status') await FX.impact(fxs, Object.assign({}, o, { crit: false, eff: 1 }));
+    };
+    const sweep = async () => { const pool = kinds.filter(([, s]) => !s.mega); for (let i = 0; i < 10; i++) { atkSel.value = pool[(Number(seed.value) * 31 + i * 97) % pool.length][0]; show(); await sleep(450); await play(); await sleep(300); } };
+    const speedBtn = (r, t) => h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { rate = r; play(); } }, t);
+    for (const el of [atkSel, defSel, genSel, shiny]) el.addEventListener('change', show);
+    const row = (...k) => h('div', { class: 'lab-row' }, ...k);
+    const lbl = (t, el) => h('label', { class: 'lab-l' }, h('span', null, t), el);
+    LAYER.append(h('section', { class: 'wb lab', 'aria-label': 'Effect Lab' }, field, h('div', { class: 'wb-panel lab-panel' },
+      h('h2', null, 'Effect Lab'),
+      row(lbl('Move', moveSel), lbl('Attacker', atkSel), lbl('Target', defSel)),
+      row(lbl('Gender', genSel), lbl('Personality', persSel), lbl('Nature', natSel), lbl('Size', size), lbl('Shiny', shiny), lbl('Calm', calm), lbl('Seed', seed)),
+      row(h('button', { type: 'button', class: 'wa-btn sm', onclick: () => { rate = 1; play(); } }, 'Play'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => play(true) }, 'Hit Only'), speedBtn(0.5, 'Half Speed'), speedBtn(0.25, 'Quarter Speed'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: sweep }, 'Sweep Ten Pokémon')),
+      info)));
+    show();
+    window.__lab = { play, show, sel: { moveSel, atkSel, defSel, genSel, persSel, natSel, size, shiny, calm, seed }, fxs };
+  }
+
   (async function boot() {
     const bar = $('#waBar'), status = $('#waStatus'), go = $('#waGo');
     const setP = (p, t) => { bar.style.width = `${p}%`; status.textContent = t; };
@@ -2800,6 +2901,7 @@
     try {
       setP(20, 'Loading Pokémon…');
       D = await (await fetch(`${API}/data?v=${ROOT.dataset.v}`)).json();
+      if (ROOT.dataset.lab === 'true' && /[?&]lab=1/.test(location.search)) { $('#waLoad').remove(); effectLab(); return; }
       setP(60, 'Loading your adventure…');
       const j = await api('save');
       META = { badges: j.badges || [], items: j.items || [] };

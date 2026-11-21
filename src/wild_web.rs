@@ -34,10 +34,12 @@ struct WildPage {
     /// The trainer's site name, to suggest as their trainer name.
     site_name: String,
     data_v: String,
+    /// The Effect Lab is open to admins (release 13c).
+    lab: bool,
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "15";
+const DATA_V: &str = "16";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -52,7 +54,8 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     };
     let signed = me.is_some();
     let shut = access != "ok";
-    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: data_v() })?);
+    let lab = me.as_ref().is_some_and(|m| m.role == "admin");
+    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: data_v(), lab })?);
     // Private (the owner, 21 Nov 2026): nobody who isn't let in gets the game, only the page that says so.
     if shut {
         *res.status_mut() = if signed { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED };
@@ -62,7 +65,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 5] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js"];
+const GAME_CODE: [&str; 6] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
