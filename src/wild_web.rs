@@ -37,7 +37,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "12";
+const DATA_V: &str = "13";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;

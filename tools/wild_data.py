@@ -52,11 +52,13 @@ GEN = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-i
        "generation-vii": 7, "generation-viii": 8, "generation-ix": 9}
 
 regions = json.loads(REGIONS.read_text(encoding="utf-8"))
-seeds = set(regions["starters"])
+# Mega Evolutions and Primal Reversions (the owner, 22 Nov 2026): Pokemon of their own here, form -> its Pokemon.
+MEGAS = regions.get("megas", {})
+seeds = set(regions["starters"]) | set(regions.get("keep", [])) | set(MEGAS.values())
 for reg in regions["regions"]:
     for area in reg["areas"]:
         for w in area["wild"]:
-            seeds.add(w["p"])
+            seeds.add(MEGAS.get(w["p"], w["p"]))
 
 # Every family the seeds belong to.
 chains = {}
@@ -85,6 +87,7 @@ for i, (url, ch) in enumerate(sorted(chains.items())):
 
 all_species = sorted(nodes)
 species_data = {}
+forms = sorted(MEGAS)
 with cf.ThreadPoolExecutor(12) as pool:
     for slug, sp in zip(all_species, pool.map(lambda s: get(f"{API}/pokemon-species/{s}"), all_species)):
         species_data[slug] = sp
@@ -96,6 +99,14 @@ def poke(slug):
 with cf.ThreadPoolExecutor(12) as pool:
     for slug, p in pool.map(poke, all_species):
         pokemon_data[slug] = p
+    # A Mega: its own stats, types and abilities; everything else (Pokedex entry, catch rate, family) its Pokemon's.
+    for form, p in zip(forms, pool.map(lambda f: get(f"{API}/pokemon/{f}"), forms)):
+        base = MEGAS[form]
+        pokemon_data[form] = p
+        species_data[form] = species_data[base]
+        nodes[form] = {"parent": None, "depth": 0, "kids": [], "chain": nodes[base]["chain"], "how": [], "line": []}
+    form_names = dict(zip(forms, pool.map(lambda f: get(f"{API}/pokemon-form/{f}"), forms)))
+all_species = sorted(nodes)
 
 PREF = ["heartgold-soulsilver", "platinum", "diamond-pearl", "firered-leafgreen", "emerald", "black-2-white-2", "x-y",
         "ultra-sun-ultra-moon", "sword-shield", "scarlet-violet"]
@@ -113,6 +124,8 @@ def learnset(p):
     return []
 
 learn = {s: learnset(pokemon_data[s]) for s in all_species}
+for f in forms:
+    learn[f] = learn[f] or learn[MEGAS[f]]
 move_names = sorted({mv for ls in learn.values() for _, mv in ls} | {"struggle", "tackle"})
 moves_raw = {}
 with cf.ThreadPoolExecutor(12) as pool:
@@ -249,39 +262,31 @@ ULTRA = {"ditto", "porygon", "porygon2", "porygon-z", "lapras", "snorlax", "munc
 SHINY_UP = {"common": "uncommon", "uncommon": "rare", "rare": "very_rare", "very_rare": "ultra_rare", "ultra_rare": "legendary",
             "legendary": "shiny_legendary", "shiny_legendary": "shiny_legendary", "divine": "divine"}
 
+# The owner's rules of 22 Nov 2026 (the keys stay; their names: legendary is Epic, shiny_legendary is Celestial).
+#   divine           shiny Legendary and Mythical Pokemon (their Megas too)
+#   shiny_legendary  Celestial: Legendary and Mythical Pokemon (their Megas too)
+#   legendary        Epic: pseudo-legendaries and the special rare kinds (the ULTRA list), shiny or not; shiny Megas
+#   ultra_rare       Mega Evolutions (and Primal Reversions)
+#   very_rare        shiny second and final stages, shiny Pokemon that never evolve; shiny Bulbasaur, Charmander,
+#                    Squirtle and Pikachu
+#   rare             shiny first stages; Bulbasaur, Charmander, Squirtle and Pikachu
+#   uncommon         second and final stages, Pokemon that never evolve
+#   common           first stages that evolve (babies too)
+# In that order of priority.
 def tier(slug):
     n = nodes[slug]
     sp = species_data[slug]
-    gen = GEN[sp["generation"]["name"]]
-    bst = sum(s["base_stat"] for s in pokemon_data[slug]["stats"])
-    if slug == "mewtwo-armored":
-        t = "divine"
-    elif slug in ("mew", "mewtwo"):
-        t = "shiny_legendary"
-    elif sp["is_legendary"] or sp["is_mythical"]:
-        t = "legendary"
-    # The owner, 21 Nov 2026: the exceptional species (Ditto, Porygon, Lapras, Snorlax ...) are Very Rare; the
-    # pseudo-legendaries and the other powerful final stages are Ultra Rare.
-    elif slug in ULTRA:
-        t = "very_rare"
-    elif slug in PSEUDO_FINAL:
-        t = "ultra_rare"
-    elif slug in PSEUDO_EARLY or slug in RARE_PICKS or sp["is_baby"]:
-        t = "rare"
-    else:
-        parent = n["parent"]
-        non_baby_parent = bool(parent) and not species_data[parent]["is_baby"]
-        has_kids = bool(n["kids"])
-        if non_baby_parent and has_kids:
-            t = "rare"                                   # a middle stage
-        elif non_baby_parent:
-            t = "ultra_rare" if bst >= 480 else "rare"   # a final stage (powerful ones Ultra Rare, the owner)
-        elif has_kids:
-            t = "common" if gen <= 2 and slug not in LESS_COMMON else "uncommon"
-        else:
-            t = "uncommon"                               # never evolves
-    shiny = "divine" if slug == "arceus" else SHINY_UP[t]
-    return t, shiny
+    if sp["is_legendary"] or sp["is_mythical"]:
+        return "shiny_legendary", "divine"
+    if slug in MEGAS:
+        return "ultra_rare", "legendary"
+    if slug in PSEUDO_FINAL or slug in ULTRA:
+        return "legendary", "legendary"
+    if slug in RARE_PICKS:
+        return "rare", "very_rare"
+    if not n["parent"] and n["kids"]:
+        return "common", "rare"
+    return "uncommon", "very_rare"
 
 GROWTH = {"slow": "slow", "medium": "medium", "fast": "fast", "medium-slow": "medium_slow", "slow-then-very-fast": "erratic",
           "fast-then-very-slow": "fluctuating"}
@@ -295,8 +300,11 @@ for slug in all_species:
     if not ls:
         ls = [[1, "tackle"]]
     species[slug] = {
-        "id": sp["id"],
-        "name": en(sp["names"]) or slug.title(),
+        # Its picture's number (a Mega's own, 10033 on), and the Pokedex number shown (a Mega shows its Pokemon's).
+        "id": p["id"] if slug in MEGAS else sp["id"],
+        "num": sp["id"],
+        "mega": MEGAS.get(slug, ""),
+        "name": (en(form_names[slug]["names"]) or en(form_names[slug].get("form_names", [])) or slug.replace("-", " ").title()) if slug in MEGAS else en(sp["names"]) or slug.title(),
         "genus": en(sp.get("genera", []), "genus"),
         "types": [t["type"]["name"] for t in sorted(p["types"], key=lambda x: x["slot"])],
         "stats": [st["hp"], st["attack"], st["defense"], st["special-attack"], st["special-defense"], st["speed"]],
@@ -315,7 +323,7 @@ for slug in all_species:
         # Training points a beaten one gives (HP, Attack, Defense, Sp. Atk, Sp. Def, Speed).
         "ev": [next((s["effort"] for s in p["stats"] if s["stat"]["name"] == k), 0) for k in ("hp", "attack", "defense", "special-attack", "special-defense", "speed")],
         "family": n["chain"],
-        "from": n["parent"] or "",
+        "from": "" if slug in MEGAS else (n["parent"] or ""),
         "evolves": [evo_text(d, k) for k in n["kids"] for d in nodes[k]["how"][:1]],
         "tier": t,
         "shiny_tier": ts,

@@ -11,7 +11,8 @@
   const API = '/arcade/wild-adventures';
   const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
   // Moving pictures: the Black and White ones up to No. 649, the Showdown ones after (the plain picture if one is missing).
-  const spr = (id, o = {}) => (o.anim
+  // The newest Megas (No. 10300 on) have no moving pictures yet.
+  const spr = (id, o = {}) => (o.anim && !(id >= 10300 && id < 20000)
     ? (id <= 649 ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
       : `${SPR}/other/showdown/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`)
     : `${SPR}/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.png`);
@@ -250,8 +251,9 @@
     const r = prand(code.charCodeAt(0) * 97 + v * 13 + 1);
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
     const grass = (base = '#79c653') => { px(0, 0, base, 16, 16); for (let i = 0; i < 14; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; px(x, y, r() < 0.5 ? '#68b447' : '#8fd768'); } for (let i = 0; i < 3; i++) { const x = (r() * 14) | 0, y = 3 + ((r() * 11) | 0); px(x, y, '#5aa53c'); px(x + 1, y - 1, '#5aa53c'); } };
+    const stones = (n, rmin, rmax, base, lit, dark) => { for (let i = 0; i < n; i++) { const x = 2 + r() * 12, y = 2 + r() * 12, rr = rmin + r() * (rmax - rmin); g.fillStyle = dark; g.beginPath(); g.ellipse(x + 0.8, y + 0.8, rr, rr * 0.8, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = base; g.beginPath(); g.ellipse(x, y, rr, rr * 0.8, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = lit; g.beginPath(); g.ellipse(x - rr * 0.3, y - rr * 0.3, rr * 0.45, rr * 0.3, 0, 0, Math.PI * 2); g.fill(); } };
     if (window.WATown && window.WATown.tile(code, px, r, v)) { tiles.set(key, c); return c; }
-    if (window.WARegion && window.WARegion.tile(code, px, r, v, f)) { tiles.set(key, c); return c; }
+    if (window.WARegion && window.WARegion.tile(code, px, r, v, f, g)) { tiles.set(key, c); return c; }
     switch (code) {
       case 'G': grass(); break;
       case 'g': grass('#6bb548'); for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, '#4f8f36'); break;
@@ -280,31 +282,72 @@
         for (let i = 0; i < 3; i++) { const y = (i * 6 + o * 2) % 16; px((i * 5 + o * 3) % 12, y, '#79bdf0', 4, 1); px((i * 5 + o * 3 + 2) % 12 + 1, y + 1, '#5aa6e6', 3, 1); }
         break;
       }
-      case 'R': {
-        px(0, 0, '#4da2b0', 16, 16); px(0, 12, '#5db4bd', 16, 4);
+      case 'R': { // a marshy bank: wet grass, a little mud and water, clumps of reeds and cattails
+        grass();
+        for (let i = 0; i < 6; i++) px((r() * 16) | 0, 8 + ((r() * 8) | 0), '#5a9a44', 2, 1);
+        if (v % 2) { g.fillStyle = 'rgba(70,120,140,.55)'; g.beginPath(); g.ellipse(3 + r() * 9, 11 + r() * 3, 3, 1.3, 0, 0, Math.PI * 2); g.fill(); }
         const sway = f ? 1 : 0;
-        for (const x of [2, 6, 9, 13]) { px(x + (x % 2 ? sway : 0), 3, '#3f8a2a', 1, 10); px(x - 1 + (x % 2 ? sway : 0), 2, '#7a5228', 3, 3); }
-        px(4, 9, '#6fc85a', 1, 5); px(11, 8, '#6fc85a', 1, 6);
+        for (let k = 0; k < 2; k++) {
+          const cx = 2 + ((r() * 10) | 0), base = 13 + ((r() * 2) | 0);
+          for (let i = 0; i < 4; i++) { const x = cx + i - 1, hh = 6 + ((r() * 5) | 0), s = i % 2 ? sway : 0; px(x + s, base - hh, i % 2 ? '#3f8a2a' : '#4f9c36', 1, hh); }
+          px(cx + sway, base - 10, '#6b4423', 1, 3); px(cx + 2, base - 9, '#7a5228', 1, 3);
+        }
         break;
       }
       case 'Q': px(0, 0, '#3a8bd6', 16, 16); px(1, 0, '#b07c45', 14, 16); for (let y = 0; y < 16; y += 4) px(1, y, '#7a5228', 14, 1); px(1, 0, '#8a5d30', 1, 16); px(14, 0, '#8a5d30', 1, 16); break;
-      case 'M': {
-        px(0, 0, '#a08368', 16, 16);
-        for (let i = 0; i < 4; i++) { const x = (r() * 12) | 0, y = (r() * 12) | 0; px(x, y, '#b89c7e', 4, 2); px(x, y + 2, '#7e6650', 4, 1); }
-        px(0, 15, '#6e5844', 16, 1);
+      case 'M': case 'N': { // weathered rock: rounded stones lit from the top left, a crack, a little moss
+        px(0, 0, '#8c735e', 16, 16);
+        for (let i = 0; i < 22; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#7c6551' : '#9c836c');
+        stones(3, 2.2, 4.2, '#9a8169', '#b8a088', '#634d3c');
+        const kx = 2 + ((r() * 11) | 0), ky = (r() * 9) | 0; px(kx, ky, '#5a4536', 1, 2); px(kx + 1, ky + 2, '#5a4536', 1, 2); px(kx + 2, ky + 4, '#5a4536', 1, 1);
+        if (v % 3 === 0) { px((r() * 12) | 0, (r() * 3) | 0, '#6e8f48', 3, 1); px((r() * 12) | 0, 1 + ((r() * 3) | 0), '#86a55a', 2, 1); }
         break;
       }
-      case 'N': px(0, 0, '#a08368', 16, 16); g.fillStyle = '#120d0a'; g.beginPath(); g.ellipse(8, 16, 7, 12, 0, Math.PI, 0); g.fill(); px(1, 15, '#3a2a20', 14, 1); break;
       case 'X': // a wooden rail fence: shaded rails between capped posts (the owner, 21 Nov 2026)
         grass();
         px(0, 14, 'rgba(0,0,0,.18)', 16, 2);
         for (const ry of [5, 10]) { px(0, ry, '#5e3c1e', 16, 3); px(0, ry, '#c08a52', 16, 1); px(0, ry + 1, '#9a6a38', 16, 1); px(0, ry + 3, 'rgba(0,0,0,.2)', 16, 1); }
         for (const x of [1, 11]) { px(x, 2, '#4a2e18', 4, 13); px(x + 1, 3, '#a8743f', 2, 12); px(x + 1, 3, '#d29a5a', 1, 11); px(x, 1, '#4a2e18', 4, 2); px(x + 1, 1, '#d8a56a', 2, 1); px(x - 1, 14, '#5a9a3c', 1, 1); px(x + 4, 14, '#5a9a3c', 1, 1); }
         break;
-      case 'C': px(0, 0, '#6e5c4b', 16, 16); for (let i = 0; i < 16; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#5d4c3d' : '#827059'); break;
-      case 'D': px(0, 0, '#5c2c20', 16, 16); for (let i = 0; i < 14; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4a2218' : '#713624'); if ((v + f) % 3 === 0) { px(3 + v % 9, 5 + v % 7, '#ff8a3a'); px(4 + v % 9, 5 + v % 7, '#ffc06a'); } break;
-      case 'c': px(0, 0, '#3b2f27', 16, 16); for (let i = 0; i < 6; i++) { const x = (r() * 13) | 0, y = (r() * 13) | 0; px(x, y, '#4c3e33', 3, 2); px(x, y + 2, '#2b221c', 3, 1); } break;
-      case 'U': px(0, 0, '#6e5c4b', 16, 16); g.fillStyle = 'rgba(255,240,200,.75)'; g.fillRect(0, 6, 16, 10); px(0, 12, '#fff8e0', 16, 4); break;
+      case 'C': { // cave floor: packed earth and flat stones with hairline cracks
+        px(0, 0, '#64534a', 16, 16);
+        for (let i = 0; i < 22; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#57473d' : '#73625a');
+        stones(2, 1.6, 3.2, '#6f5e53', '#827064', '#4b3d34');
+        const cx = (r() * 12) | 0, cy = (r() * 12) | 0; px(cx, cy, '#4a3c32', 1, 1); px(cx + 1, cy + 1, '#4a3c32', 2, 1); px(cx + 3, cy + 2, '#4a3c32', 1, 1);
+        break;
+      }
+      case 'D': { // the depths: dark volcanic rock with glowing seams that flicker
+        px(0, 0, '#4e261c', 16, 16);
+        for (let i = 0; i < 16; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#3e1d15' : '#653022');
+        stones(2, 1.6, 3, '#5a2a1e', '#6e3626', '#341710');
+        if (v % 3 === 0) { // a glowing seam in some stones, flickering
+          const sx = (r() * 10) | 0, sy = 2 + ((r() * 11) | 0);
+          const glow = ['#e8662a', '#ff8a3a', '#ffa850'][f % 3];
+          px(sx, sy, '#2a110b', 5, 1); px(sx + 1, sy, glow, 2, 1); px(sx + 3, sy + 1, '#2a110b', 3, 1); px(sx + 4, sy + 1, glow, 1, 1);
+        }
+        break;
+      }
+      case 'c': { // cave rock: blocky, layered, lit faintly from above
+        px(0, 0, '#32281f', 16, 16);
+        for (let i = 0; i < 18; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#2a211a' : '#3b3027');
+        stones(3, 2.4, 4.4, '#3d3128', '#4a3d32', '#211913');
+        break;
+      }
+      case 'cw': { // an underground pool: dark, still water with slow rings
+        px(0, 0, '#143241', 16, 16);
+        for (let i = 0; i < 4; i++) px((r() * 14) | 0, (r() * 16) | 0, '#1b4254', 3, 1);
+        const o = (f + v) % 4;
+        px(3 + o * 2, 5 + (v % 5), '#2f6a80', 3, 1); px(9 - o, 11 - (v % 4), '#28596d', 2, 1);
+        break;
+      }
+      case 'U': {
+        px(0, 0, '#64534a', 16, 16);
+        for (let i = 0; i < 16; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#57473d' : '#73625a');
+        const lg = g.createLinearGradient(0, 0, 0, 16); lg.addColorStop(0, 'rgba(255,236,190,0)'); lg.addColorStop(0.6, 'rgba(255,236,190,.45)'); lg.addColorStop(1, 'rgba(255,248,225,.85)');
+        g.fillStyle = lg; g.fillRect(0, 0, 16, 16);
+        px(0, 13, '#4f4036', 16, 1); px(1, 14, 'rgba(255,255,240,.6)', 14, 1);
+        break;
+      }
       case 'V': px(0, 0, '#5c2c20', 16, 16); for (let y = 2; y < 16; y += 4) px(2, y, '#c9a46a', 12, 1); px(2, 0, '#8a5d30', 1, 16); px(13, 0, '#8a5d30', 1, 16); break;
       // Indoors: the Training Center.
       case 'w': px(0, 0, '#b98a57', 16, 16); px(0, 0, '#c99a66', 16, 1); for (let y = 4; y < 16; y += 4) px(0, y, '#9c7045', 16, 1); px(v % 2 ? 5 : 11, 0, '#9c7045', 1, 4); px(v % 2 ? 12 : 3, 8, '#9c7045', 1, 4); break;
@@ -320,6 +363,122 @@
     }
     tiles.set(key, c); return c;
   }
+  // Water and caves that look real (the owner, 22 Nov 2026: "Improve the lake and cave design ... more realistic").
+  // How far each water tile is from the shore, worked out once a map: deep water is darker.
+  const TS = 16; // a tile's size
+  function waterDepth(m) {
+    if (m._depth) return m._depth;
+    const wet = (x, y) => x < 0 || y < 0 || x >= m.w || y >= m.h || m.t[y][x] === 'W' || m.t[y][x] === 'Q';
+    const d = m.t.map((row) => row.map(() => 0));
+    const q = [];
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      if (m.t[y][x] !== 'W') continue;
+      d[y][x] = -1;
+      if (!wet(x + 1, y) || !wet(x - 1, y) || !wet(x, y + 1) || !wet(x, y - 1)) { d[y][x] = 1; q.push([x, y]); }
+    }
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i];
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b; if (nx >= 0 && ny >= 0 && nx < m.w && ny < m.h && d[ny][nx] === -1) { d[ny][nx] = d[y][x] + 1; q.push([nx, ny]); } }
+    }
+    m._depth = d; return d;
+  }
+  function waterLook(m, x, y, dx, dy, now) {
+    const dep = Math.max(1, waterDepth(m)[y][x]);
+    const land = (a, b) => { const nx = x + a, ny = y + b; return nx >= 0 && ny >= 0 && nx < m.w && ny < m.h && m.t[ny][nx] !== 'W' && m.t[ny][nx] !== 'Q'; };
+    if (!m.dark && dep > 1) { bg.fillStyle = `rgba(14,48,104,${Math.min(0.45, (dep - 1) * 0.12)})`; bg.fillRect(dx, dy, TS, TS); }
+    if (m.dark) { bg.fillStyle = `rgba(0,0,0,${Math.min(0.4, (dep - 1) * 0.15)})`; bg.fillRect(dx, dy, TS, TS); }
+    // The shore: wet sand, then a line of foam that comes and goes.
+    const foam = `rgba(255,255,255,${m.dark ? 0.12 : 0.4 + 0.18 * Math.sin(now / 700 + x + y)})`, wetc = m.dark ? 'rgba(0,0,0,.35)' : 'rgba(96,74,44,.42)';
+    if (land(0, -1)) { bg.fillStyle = wetc; bg.fillRect(dx, dy, TS, 2); bg.fillStyle = foam; bg.fillRect(dx, dy + 2, TS, 1); }
+    if (land(0, 1)) { bg.fillStyle = foam; bg.fillRect(dx, dy + TS - 2, TS, 1); bg.fillStyle = wetc; bg.fillRect(dx, dy + TS - 1, TS, 1); }
+    if (land(-1, 0)) { bg.fillStyle = wetc; bg.fillRect(dx, dy, 2, TS); bg.fillStyle = foam; bg.fillRect(dx + 2, dy, 1, TS); }
+    if (land(1, 0)) { bg.fillStyle = foam; bg.fillRect(dx + TS - 3, dy, 1, TS); bg.fillStyle = wetc; bg.fillRect(dx + TS - 2, dy, 2, TS); }
+    // Rounded corners where land meets the water on two sides.
+    const GROUND = { G: '#79c653', F: '#79c653', T: '#4b9a37', g: '#6bb548', R: '#79c653', S: '#efdca4', P: '#dcc28c', C: '#64534a', D: '#4e261c', c: '#32281f', '1': '#5a4a40', L: '#cfc8ba' };
+    const corner = (cx, cy, sx, sy) => { const nb = (m.t[y + (sy > 0 ? -1 : 1)] || [])[x] || 'G'; bg.fillStyle = GROUND[nb] || (m.dark ? '#64534a' : '#79c653'); bg.beginPath(); bg.moveTo(cx, cy); bg.lineTo(cx + 5 * sx, cy); bg.quadraticCurveTo(cx, cy, cx, cy + 5 * sy); bg.closePath(); bg.fill(); bg.fillStyle = foam; bg.beginPath(); bg.moveTo(cx + 5 * sx, cy + 0.5 * sy); bg.quadraticCurveTo(cx + 1 * sx, cy + 1 * sy, cx + 0.5 * sx, cy + 5 * sy); bg.lineTo(cx + 1.5 * sx, cy + 5 * sy); bg.quadraticCurveTo(cx + 2 * sx, cy + 2 * sy, cx + 5 * sx, cy + 1.5 * sy); bg.fill(); };
+    if (land(0, -1) && land(-1, 0)) corner(dx, dy, 1, 1);
+    if (land(0, -1) && land(1, 0)) corner(dx + TS, dy, -1, 1);
+    if (land(0, 1) && land(-1, 0)) corner(dx, dy + TS, 1, -1);
+    if (land(0, 1) && land(1, 0)) corner(dx + TS, dy + TS, -1, -1);
+    const hsh = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+    // Lily pads on Crystal Lake, some in flower; a glint of light now and then.
+    if (m.id === 'valley' && dep >= 2 && hsh % 9 === 0) {
+      const px0 = dx + 3 + (hsh % 7), py0 = dy + 4 + ((hsh >> 3) % 6);
+      bg.fillStyle = '#3f8a34'; bg.beginPath(); bg.ellipse(px0, py0, 3.5, 2.4, 0, 0.35, Math.PI * 2 - 0.05); bg.lineTo(px0, py0); bg.fill();
+      bg.fillStyle = '#5fae4a'; bg.fillRect(px0 - 2, py0 - 1, 2, 1);
+      if (hsh % 4 === 0) { bg.fillStyle = '#ffb3cf'; bg.fillRect(px0 - 1, py0 - 2, 2, 2); bg.fillStyle = '#fff4c2'; bg.fillRect(px0, py0 - 2, 1, 1); }
+    }
+    if (!m.dark && (hsh + Math.floor(now / 450)) % 37 === 0) { bg.fillStyle = 'rgba(255,255,255,.8)'; bg.fillRect(dx + (hsh % 12) + 2, dy + ((hsh >> 4) % 12) + 2, 2, 1); }
+  }
+  // Lava that glows onto the ground beside it, with a black crust along its banks (release 12f).
+  function lavaLook(m, x, y, c, dx, dy, now) {
+    const lav = (a, b) => { const nx = x + a, ny = y + b; return nx >= 0 && ny >= 0 && nx < m.w && ny < m.h && m.t[ny][nx] === '3'; };
+    const glow = 0.22 + 0.08 * Math.sin(now / 500 + x * 0.7 + y);
+    if (c === '3') {
+      bg.fillStyle = '#2a0e08';
+      if (!lav(0, -1)) bg.fillRect(dx, dy, TS, 2);
+      if (!lav(0, 1)) bg.fillRect(dx, dy + TS - 2, TS, 2);
+      if (!lav(-1, 0)) bg.fillRect(dx, dy, 2, TS);
+      if (!lav(1, 0)) bg.fillRect(dx + TS - 2, dy, 2, TS);
+      return;
+    }
+    if (c === 'Q') return;
+    const sides = [[0, -1, dx, dy, TS, 5], [0, 1, dx, dy + TS - 5, TS, 5], [-1, 0, dx, dy, 5, TS], [1, 0, dx + TS - 5, dy, 5, TS]];
+    for (const [a, b, gx, gy, gw, gh] of sides) if (lav(a, b)) { bg.fillStyle = `rgba(255,110,40,${glow})`; bg.fillRect(gx, gy, gw, gh); }
+  }
+  // Embers drifting up over the highlands.
+  function embers(now, vw, vh) {
+    for (let i = 0; i < 18; i++) {
+      const sp = 0.012 + (i % 5) * 0.004, x = ((i * 97 + now * 0.01 * ((i % 3) + 1)) % (vw + 20)) - 10, y = vh - ((now * sp + i * 131) % (vh + 30)) + 10;
+      const wob = Math.sin(now / 700 + i) * 4;
+      bg.fillStyle = i % 3 ? 'rgba(255,150,60,.75)' : 'rgba(255,210,120,.85)';
+      bg.fillRect(Math.round(x + wob), Math.round(y), i % 4 ? 1 : 2, i % 4 ? 1 : 2);
+    }
+  }
+  // Cave walls with a real face where they meet the floor below, a lip where the floor is above, shade along their
+  // feet, and small things on the floor: pebbles, stalagmites, glowing crystals and puddles.
+  function caveLook(m, x, y, c, dx, dy, now) {
+    const at = (a, b) => { const nx = x + a, ny = y + b; return nx < 0 || ny < 0 || nx >= m.w || ny >= m.h ? 'c' : m.t[ny][nx]; };
+    const hsh = ((x * 2654435761) ^ (y * 40503)) >>> 0;
+    const depths = m.z[y][x] === 'depths';
+    if (c === 'c') {
+      if (at(0, 1) !== 'c') { // the wall's face, seen from the floor below
+        const g2 = bg.createLinearGradient(0, dy + 6, 0, dy + TS); g2.addColorStop(0, '#3a2e26'); g2.addColorStop(1, '#16100c');
+        bg.fillStyle = g2; bg.fillRect(dx, dy + 6, TS, TS - 6);
+        bg.fillStyle = '#4d3f34'; bg.fillRect(dx, dy + 6, TS, 1);
+        bg.fillStyle = '#271e18'; for (let i = 0; i < 3; i++) bg.fillRect(dx + ((hsh >> (i * 3)) % 15), dy + 8, 1, 6 - i);
+        if (hsh % 3 === 0) { bg.fillStyle = '#2b2119'; const sx = dx + 3 + (hsh % 9); bg.beginPath(); bg.moveTo(sx, dy + TS - 2); bg.lineTo(sx + 3, dy + TS - 2); bg.lineTo(sx + 1.5, dy + TS + 0.5); bg.fill(); }
+        if (depths || hsh % 5 === 0) { bg.fillStyle = depths ? 'rgba(255,120,50,.35)' : 'rgba(120,200,255,.18)'; bg.fillRect(dx, dy + TS - 1, TS, 1); }
+      }
+      if (at(0, -1) !== 'c') { bg.fillStyle = '#56473b'; bg.fillRect(dx, dy, TS, 2); bg.fillStyle = '#6a5848'; bg.fillRect(dx, dy, TS, 1); }
+      if (at(-1, 0) !== 'c') { bg.fillStyle = 'rgba(0,0,0,.35)'; bg.fillRect(dx, dy, 1, TS); }
+      if (at(1, 0) !== 'c') { bg.fillStyle = 'rgba(255,230,200,.07)'; bg.fillRect(dx + TS - 1, dy, 1, TS); }
+      return;
+    }
+    if (c !== 'C' && c !== 'D') return;
+    // Shade at the foot of the walls.
+    bg.fillStyle = 'rgba(0,0,0,.3)';
+    if (at(0, -1) === 'c') bg.fillRect(dx, dy, TS, 3);
+    if (at(-1, 0) === 'c') bg.fillRect(dx, dy, 2, TS);
+    if (at(1, 0) === 'c') bg.fillRect(dx + TS - 2, dy, 2, TS);
+    const by = dy + 4 + ((hsh >> 5) % 8), bx = dx + 2 + (hsh % 10);
+    if (hsh % 11 === 0) { // pebbles
+      bg.fillStyle = '#4a3c32'; bg.fillRect(bx, by + 2, 3, 1); bg.fillRect(bx + 5, by + 1, 2, 1);
+      bg.fillStyle = '#8a7867'; bg.fillRect(bx, by + 1, 2, 1); bg.fillRect(bx + 5, by, 2, 1);
+    } else if (hsh % 17 === 0 && at(0, -1) === 'c') { // a stalagmite against the wall
+      bg.fillStyle = depths ? '#3a1a12' : '#4a3d33'; bg.beginPath(); bg.moveTo(bx, dy + 13); bg.lineTo(bx + 5, dy + 13); bg.lineTo(bx + 2.5, dy + 3); bg.fill();
+      bg.fillStyle = depths ? '#5e2c1e' : '#6d5b4c'; bg.fillRect(bx + 1, dy + 7, 1, 5);
+    } else if (hsh % 23 === 0) { // crystals that glow, slowly
+      const a = 0.55 + 0.3 * Math.sin(now / 800 + hsh);
+      const col = depths ? `rgba(255,150,60,${a})` : hsh % 2 ? `rgba(140,210,255,${a})` : `rgba(190,150,255,${a})`;
+      bg.fillStyle = col; bg.beginPath(); bg.moveTo(bx, by + 4); bg.lineTo(bx + 1.5, by - 2); bg.lineTo(bx + 3, by + 4); bg.fill();
+      bg.beginPath(); bg.moveTo(bx + 2, by + 4); bg.lineTo(bx + 4.5, by); bg.lineTo(bx + 5.5, by + 4); bg.fill();
+      bg.fillStyle = 'rgba(255,255,255,.6)'; bg.fillRect(bx + 1, by, 1, 2);
+    } else if (!depths && hsh % 29 === 0) { // a puddle from the dripping roof
+      bg.fillStyle = 'rgba(30,60,80,.55)'; bg.beginPath(); bg.ellipse(bx + 3, by + 2, 4, 1.6, 0, 0, Math.PI * 2); bg.fill();
+      bg.fillStyle = 'rgba(160,210,230,.35)'; bg.fillRect(bx + 1, by + 1, 2, 1);
+    }
+  }
   // Things that stand up from the ground, drawn after the ground and sorted by how far down they are.
   const props = new Map();
   function prop(kind, v) {
@@ -328,6 +487,20 @@
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
     const circ = (x, y, rr, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); };
+    if (kind === 'cavemouth') { // a rock arch round a dark opening; the opening sits over the cave tile
+      c.width = 40; c.height = 30;
+      // The outcrop: stacked boulders, lit from the top left.
+      for (const [x, y, rr, col] of [[6, 18, 8, '#7b634f'], [33, 18, 8, '#7b634f'], [10, 9, 8, '#8a705a'], [29, 9, 8, '#8a705a'], [20, 6, 10, '#937963'], [20, 4, 8, '#a08670']]) { circ(x, y, rr, col); circ(x - 2, y - 2, rr - 3, 'rgba(255,240,220,.12)'); }
+      g.fillStyle = '#6a5442'; g.fillRect(2, 22, 36, 8);
+      // The opening: darkest deep inside.
+      const grd = g.createRadialGradient(20, 30, 1, 20, 26, 14); grd.addColorStop(0, '#000'); grd.addColorStop(0.7, '#0d0907'); grd.addColorStop(1, '#2a1d14');
+      g.fillStyle = grd; g.beginPath(); g.moveTo(10, 30); g.lineTo(10, 22); g.quadraticCurveTo(11, 12, 20, 11); g.quadraticCurveTo(29, 12, 30, 22); g.lineTo(30, 30); g.closePath(); g.fill();
+      // Rim stones and a few hanging points.
+      g.strokeStyle = '#b29a82'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(10, 29); g.lineTo(10, 22); g.quadraticCurveTo(11, 12, 20, 11); g.quadraticCurveTo(29, 12, 30, 22); g.lineTo(30, 29); g.stroke();
+      for (const [x, l] of [[15, 3], [19, 4], [24, 3], [27, 2]]) { g.fillStyle = '#5a4636'; g.beginPath(); g.moveTo(x - 1, 13); g.lineTo(x + 1, 13); g.lineTo(x, 13 + l); g.fill(); }
+      for (const [x, y] of [[4, 27], [35, 26], [8, 28]]) { circ(x, y, 2, '#9c846c'); circ(x - 0.5, y - 0.5, 1, '#c0aa92'); }
+      props.set(key, c); return c;
+    }
     if (kind === 'tree') {
       c.width = 20; c.height = 28;
       g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(10, 26, 7, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1;
@@ -391,6 +564,7 @@
   // The village's buildings, each drawn to look like what it is (the owner, 21 Nov 2026): the Poké Center a clinic,
   // the Pokémart a shop, the Training Center a big modern building; the Lab and the house keep their roofs.
   function building(b) {
+    if (window.WARegion && window.WARegion.isHouse && window.WARegion.isHouse(b.kind)) return window.WARegion.house(b);
     if (window.WATown && window.WATown.isTown(b.kind)) return window.WATown.building(b);
     const key = b.kind + b.w + b.h; if (buildingArt.has(key)) return buildingArt.get(key);
     const W = b.w * 16, H = b.h * 16 + (b.kind === 'training' ? 20 : 14);
@@ -756,23 +930,27 @@
       if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
       if (c === 'Z' && y >= 2) ground = 'z';
       if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
+      if (c === 'W' && m.dark) ground = 'cw';
+      if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
+      if (c === '~') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
       bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
-      if (c === 'W') { // a light edge where water meets land
-        bg.fillStyle = 'rgba(255,255,255,.35)';
-        if (y > 0 && m.t[y - 1][x] !== 'W' && m.t[y - 1][x] !== 'Q') bg.fillRect(dx, dy, T, 1);
-        if (x > 0 && m.t[y][x - 1] !== 'W' && m.t[y][x - 1] !== 'Q') bg.fillRect(dx, dy, 1, T);
-      }
+      if (c === 'W') waterLook(m, x, y, dx, dy, now);
+      if (m.dark) caveLook(m, x, y, c, dx, dy, now);
       if (m.dark && m.wild(x, y)) { // gravel: where wild Pokémon hide in a cave
         bg.fillStyle = m.z[y][x] === 'depths' ? 'rgba(255,150,90,.28)' : 'rgba(210,190,160,.3)';
         for (let k = 0; k < 6; k++) bg.fillRect(dx + ((x * 5 + y * 3 + k * 7) % 14) + 1, dy + ((x * 3 + y * 7 + k * 5) % 13) + 1, 2, 1);
       }
-      if (c === 'c' && y + 1 < m.h && m.t[y + 1][x] !== 'c') { bg.fillStyle = '#21190f'; bg.fillRect(dx, dy + 13, T, 3); }
+
       if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
-      if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === 'E' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.charred(v), dx - 2, dy - 12) });
+      else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === '~' && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(v); bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
+      if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
       if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.palm(v), dx - 4, dy - 16) });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
+      if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
       if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
       if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
@@ -798,6 +976,7 @@
     }
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
+    if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = P.px - ox, dy = P.py - oy;
@@ -2055,7 +2234,7 @@
       S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
       h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
     body.append(actions, h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
@@ -2074,7 +2253,8 @@
 
   const dexState = { q: '', status: 'all', region: '', type: '', rarity: '', family: '' };
   function dexTab(body, _, show) {
-    const all = Object.entries(D.species).sort((a, b) => a[1].id - b[1].id);
+    // In Pokédex order, each Mega just after its Pokémon.
+    const all = Object.entries(D.species).sort((a, b) => (a[1].num || a[1].id) - (b[1].num || b[1].id) || a[1].id - b[1].id);
     const seen = new Set(S.seen || []), caught = new Set(S.caught || []);
     const families = new Map(); for (const [k, s] of all) if (!s.from || !D.species[s.from]) families.set(s.family, s.name);
     const grid = h('div', { class: 'wd-grid' }), count = h('p', { class: 'wd-count' });
@@ -2097,7 +2277,7 @@
         const isSeen = seen.has(k);
         return h('button', { type: 'button', class: `wd-e ${isSeen ? '' : 'unseen'} ${caught.has(k) ? 'caught' : ''}`, onclick: () => show('entry', k) },
           caught.has(k) ? h('span', { class: 'wb-caught', title: 'Caught' }) : null, (S.shiny_caught || []).includes(k) ? shinyMark(true) : null,
-          h('img', { src: spr(s.id), alt: '', loading: 'lazy' }), h('small', null, `No. ${String(s.id).padStart(3, '0')}`), h('b', null, isSeen ? s.name : '???'));
+          h('img', { src: spr(s.id), alt: '', loading: 'lazy' }), h('small', null, `No. ${String(s.num || s.id).padStart(3, '0')}`), h('b', null, isSeen ? s.name : '???'));
       }));
     };
     const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { dexState[key] = e.target.value; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: dexState[key] === String(v) }, l)));
@@ -2115,10 +2295,10 @@
     const s = sp(slug); const isSeen = (S.seen || []).includes(slug), isCaught = (S.caught || []).includes(slug);
     const [rn, rc] = RARITY[s.tier] || RARITY.common;
     const places = D.regions.flatMap((r) => r.areas).filter((a) => a.wild.some((w) => w.p === slug));
-    const chain = Object.values(D.species).filter((x) => x.family === s.family).sort((a, b) => a.id - b.id);
+    const chain = Object.values(D.species).filter((x) => x.family === s.family).sort((a, b) => (a.num || a.id) - (b.num || b.id) || a.id - b.id);
     body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('dex') }, '‹ Pokédex')),
       h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, h('img', { src: isSeen ? spr(s.id, { anim: true }) : spr(s.id), alt: isSeen ? s.name : 'Unknown', style: isSeen ? '' : 'filter:brightness(0) invert(1);opacity:.25', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }), h('b', null, isSeen ? s.name : '???'), h('small', null, `No. ${String(s.id).padStart(3, '0')}${isSeen ? ` · ${s.genus}` : ''}`), isSeen ? types(s.types) : null, h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn), isSeen ? h('small', { class: 'wa-shiny-tier' }, 'Shiny: ', rarityChip(s.shiny_tier)) : null),
+        h('div', { class: 'wm-pic' }, h('img', { src: isSeen ? spr(s.id, { anim: true }) : spr(s.id), alt: isSeen ? s.name : 'Unknown', style: isSeen ? '' : 'filter:brightness(0) invert(1);opacity:.25', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }), h('b', null, isSeen ? s.name : '???'), h('small', null, `No. ${String(s.num || s.id).padStart(3, '0')}${isSeen ? ` · ${s.genus}` : ''}`), isSeen ? types(s.types) : null, h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn), isSeen ? h('small', { class: 'wa-shiny-tier' }, 'Shiny: ', rarityChip(s.shiny_tier)) : null),
         h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
           h('div', { class: 'wm-card' }, h('h3', null, isCaught ? 'Captured' : isSeen ? 'Discovered' : 'Not Yet Discovered'), h('p', null, isCaught ? s.entry : isSeen ? 'Catch it to read its full Pokédex entry.' : 'Explore to find this Pokémon.')),
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),

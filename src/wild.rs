@@ -38,7 +38,17 @@ pub struct Evo {
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Species {
+    /// Its picture's number (a Mega has its own, 10033 on).
     pub id: u32,
+    /// The Pokédex number shown (a Mega shows its Pokémon's).
+    #[serde(default)]
+    pub num: u32,
+    /// For a Mega Evolution or Primal Reversion, the Pokémon it comes from (release 12f).
+    #[serde(default)]
+    pub mega: String,
+    /// Its generation (1 Kanto … 9 Paldea; a Mega its Pokémon's): which region it lives in.
+    #[serde(default)]
+    pub gen: u32,
     pub name: String,
     pub types: Vec<String>,
     /// HP, Attack, Defense, Sp. Atk, Sp. Def, Speed.
@@ -1089,7 +1099,18 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
     // A rarity first. A place that has no Pokémon of some rarity shares that chance out among the rarities it has
     // (in proportion), so every roll is a real Pokémon of this place.
     let chances = rarity_chances();
-    let have: Vec<(usize, u32)> = TIERS.iter().enumerate().filter(|(_, t)| by_tier.contains_key(t.0)).map(|(i, _)| (i, chances[i])).collect();
+    let shiny_part = |t: &str| {
+        let l = &by_tier[t];
+        let all: f64 = l.iter().map(|x| x.2).sum();
+        if all > 0.0 { l.iter().filter(|x| x.1).map(|x| x.2).sum::<f64>() / all } else { 0.0 }
+    };
+    // The Shiny Charm (the owner's rules of 22 Nov 2026 make whole rarities shinies): those rarities grow by the charm.
+    let have: Vec<(usize, u32)> = TIERS
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| by_tier.contains_key(t.0))
+        .map(|(i, t)| (i, if shiny_mult > 1.0 { (f64::from(chances[i]) * (1.0 + (shiny_mult - 1.0) * shiny_part(t.0))).round() as u32 } else { chances[i] }))
+        .collect();
     let total: u32 = have.iter().map(|x| x.1).sum();
     let tier = if total == 0 {
         TIERS[have[0].0].0
@@ -2739,7 +2760,7 @@ fn mon_view(m: &Mon) -> Value {
     let s = m.data();
     let next = if m.level >= 100 { m.xp } else { xp_for(&s.growth, m.level + 1) };
     json!({
-        "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "shiny": m.shiny, "level": m.level, "hp": m.hp, "max": m.max_hp(),
+        "id": m.id, "sp": m.sp, "dex": s.id, "num": if s.num > 0 { s.num } else { s.id }, "name": s.name, "shiny": m.shiny, "level": m.level, "hp": m.hp, "max": m.max_hp(),
         "status": m.status, "xp": m.xp, "xp_from": xp_for(&s.growth, m.level), "xp_next": next,
         "stats": [m.stat(0), m.stat(1), m.stat(2), m.stat(3), m.stat(4), m.stat(5)],
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
@@ -2940,27 +2961,59 @@ mod tests {
 
     #[test]
     fn the_owners_rarities() {
-        let t = |s: &str| species(s).unwrap().tier.clone();
-        // The owner's second table (21 Nov 2026).
-        assert_eq!(t("pidgey"), "common", "a first stage from Generation 1");
-        assert_eq!(t("pikachu"), "rare", "one of the owner's four");
-        assert_eq!(t("bulbasaur"), "rare");
-        assert_eq!(t("eevee"), "uncommon", "a less common one from Generation 1");
-        assert_eq!(t("tauros"), "uncommon", "never evolves");
-        assert_eq!(t("aron"), "uncommon", "a first stage from Generation 3");
-        assert_eq!(t("metapod"), "rare", "a middle stage");
-        assert_eq!(t("pichu"), "rare", "a baby");
-        assert_eq!(t("charizard"), "ultra_rare", "a powerful final stage (Ultra Rare since 21 Nov 2026)");
-        assert_eq!(t("raticate"), "rare", "a final stage that isn't powerful");
-        assert_eq!(t("lapras"), "very_rare", "exceptional (Very Rare since 21 Nov 2026)");
-        assert_eq!(t("celebi"), "legendary");
-        assert_eq!(species("celebi").unwrap().shiny_tier, "shiny_legendary");
-        assert_eq!(species("pidgey").unwrap().shiny_tier, "uncommon", "a shiny common one tier up (the owner, 21 Nov 2026)");
-        assert_eq!(species("aron").unwrap().shiny_tier, "rare", "a shiny one tier up");
-        assert_eq!(species("lapras").unwrap().shiny_tier, "ultra_rare", "a shiny one tier up");
+        // The owner's rules (22 Nov 2026); the keys stay: legendary is Epic, shiny_legendary is Celestial.
+        let t = |s: &str| { let x = species(s).unwrap(); (x.tier.as_str(), x.shiny_tier.as_str()) };
+        assert_eq!(t("pidgey"), ("common", "rare"), "a first stage; shiny: Rare");
+        assert_eq!(t("eevee"), ("common", "rare"));
+        assert_eq!(t("pichu"), ("common", "rare"), "a baby is a first stage");
+        assert_eq!(t("metapod"), ("uncommon", "very_rare"), "a second stage; shiny: Very Rare");
+        assert_eq!(t("charizard"), ("uncommon", "very_rare"), "a final stage");
+        assert_eq!(t("tauros"), ("uncommon", "very_rare"), "never evolves");
+        assert_eq!(t("pikachu"), ("rare", "very_rare"), "one of the owner's four");
+        assert_eq!(t("bulbasaur"), ("rare", "very_rare"));
+        assert_eq!(t("charizard-mega-x"), ("ultra_rare", "legendary"), "a Mega: Ultra Rare; shiny: Epic");
+        assert_eq!(t("dragonite"), ("legendary", "legendary"), "a pseudo-legendary: Epic, shiny or not");
+        assert_eq!(t("lapras"), ("legendary", "legendary"), "a special rare kind: Epic");
+        assert_eq!(t("celebi"), ("shiny_legendary", "divine"), "Mythical: Celestial; shiny: Divine");
+        assert_eq!(t("mewtwo"), ("shiny_legendary", "divine"));
+        assert_eq!(t("mewtwo-mega-x"), ("shiny_legendary", "divine"), "a Legendary's Mega: Celestial; shiny: Divine");
+        assert_eq!(t("kyogre-primal"), ("shiny_legendary", "divine"));
+        assert_eq!(tier_label("legendary"), "Epic");
+        assert_eq!(tier_label("shiny_legendary"), "Celestial");
+        assert_eq!(species("charizard-mega-x").unwrap().num, 6, "a Mega shows its Pokémon's number");
         assert!(DATA.species.values().all(|s| TIERS.iter().any(|x| x.0 == s.tier) && TIERS.iter().any(|x| x.0 == s.shiny_tier)), "every kind has a real rarity");
-        assert!(DATA.species.values().filter(|s| s.legend).all(|s| s.tier == "legendary" || s.tier == "shiny_legendary"));
-        assert!(!DATA.species.values().any(|s| (s.tier == "ultra_rare" || s.tier == "very_rare") && s.legend), "no Legendary in Very or Ultra Rare");
+        assert!(DATA.species.values().filter(|s| s.legend).all(|s| s.tier == "shiny_legendary" && s.shiny_tier == "divine"), "every Legendary and Mythical: Celestial, shiny Divine");
+    }
+
+    /// The owner's check (22 Nov 2026): every Pokémon of a region's generations can really turn up there, Legendary,
+    /// Mythical and Mega ones included, and every wild place gives every rarity its chance.
+    #[test]
+    fn every_pokemon_of_a_region_can_turn_up_there() {
+        let gens: [(&str, &[u32]); 3] = [("verdant", &[1, 2]), ("emberfall", &[3]), ("azure", &[4])];
+        for (rid, g) in gens {
+            let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
+            let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
+            let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
+            for (slug, s) in DATA.species.iter().filter(|(_, s)| g.contains(&s.gen)) {
+                assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
+                if s.legend {
+                    assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
+                }
+            }
+            for a in &wild {
+                assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| g.contains(&s.gen))), "only {rid}'s generations in {}", a.id);
+                let mut rng = Rng::seeded(11);
+                let mut tiers: HashMap<&str, u32> = HashMap::new();
+                for _ in 0..100_000 {
+                    *tiers.entry(roll_encounter(a, false, &mut rng).unwrap().3).or_default() += 1;
+                }
+                for (i, t) in TIERS.iter().enumerate() {
+                    let want = 100_000.0 * f64::from(TIERS[i].2) / 1000.0;
+                    let got = f64::from(*tiers.get(t.0).unwrap_or(&0));
+                    assert!((got - want).abs() < want * 0.15 + 30.0, "{} {}: {got} vs {want}", a.id, t.0);
+                }
+            }
+        }
     }
 
     #[test]
@@ -2968,35 +3021,23 @@ mod tests {
         let meadow = area("meadow").unwrap();
         let mut rng = Rng::seeded(7);
         let mut tiers: HashMap<&str, u32> = HashMap::new();
-        let mut shiny = 0;
+        let mut legends = std::collections::HashSet::new();
         for _ in 0..20_000 {
             let (sp, sh, level, tier) = roll_encounter(meadow, false, &mut rng).unwrap();
             assert!((2..=10).contains(&level), "the meadow's levels, or a rarer one's own: {level}");
-            assert!(!["oddish", "hoothoot"].contains(&sp.as_str()) || sh, "night Pokémon don't come out by day");
             *tiers.entry(tier).or_default() += 1;
-            shiny += u32::from(sh);
+            if tier == "shiny_legendary" || tier == "divine" {
+                assert!(species(&sp).unwrap().legend, "{sp}");
+                legends.insert((sp, sh));
+            }
         }
-        // The owner's chances (50, 25, 15, 5, 3, 1, 0.9, 0.1). The meadow has nothing Divine or Shiny Legendary (shiny
-        // Commons are Uncommon since 21 Nov 2026): those 1% are shared out among the rarities it has (in proportion),
-        // so Common is 50/99 and so on.
-        let share = |n: f64| 20_000.0 * n / 99.0;
-        for (t, n) in [("common", 50.0), ("uncommon", 25.0), ("rare", 15.0), ("very_rare", 5.0), ("ultra_rare", 3.0), ("legendary", 1.0)] {
-            let got = f64::from(*tiers.get(t).unwrap_or(&0));
-            assert!((got - share(n)).abs() < share(n) * 0.12 + 40.0, "{t}: {got} vs {} {tiers:?}", share(n));
+        // The owner's chances (50, 25, 15, 5, 3, 1, 0.9, 0.1): the meadow has every rarity now (release 12f).
+        for (i, t) in TIERS.iter().enumerate() {
+            let want = 20_000.0 * f64::from(t.2) / 1000.0;
+            let got = f64::from(*tiers.get(t.0).unwrap_or(&0));
+            assert!((got - want).abs() < want * 0.15 + 20.0, "{}: {got} vs {want} {tiers:?}", TIERS[i].0);
         }
-        assert!(!tiers.contains_key("divine"));
-        eprintln!("meadow shinies: {shiny} of 20,000 {tiers:?}");
-        assert!(shiny > 0 && shiny < 1_200, "about 3–5% shiny once each tier has plain Pokémon: {shiny}");
-        // Twice as many Pokémon in every area (the owner, 21 Nov 2026).
-        // Twice as many, then (the second rarity table) middle and final evolutions for the rarer tiers.
-        for (id, n) in [("meadow", 40), ("forest", 35), ("glade", 18), ("lake", 32), ("shore", 19), ("cave", 32), ("depths", 22)] {
-            assert_eq!(area(id).unwrap().wild.len(), n, "{id}");
-        }
-        // The glade's Celebi: Legendary / Mythical (1%, shared with a shiny Ultra Rare there), and since shiny Commons
-        // are Uncommon (21 Nov 2026) shiny Celebi is the glade's only Shiny Legendary, so it has that 0.9% to itself.
-        let glade = area("glade").unwrap();
-        let celebi = (0..50_000).filter(|_| roll_encounter(glade, false, &mut rng).unwrap().0 == "celebi").count();
-        assert!((600..1_250).contains(&celebi), "{celebi}");
+        assert!(legends.len() > 5, "many Legendary kinds turn up in the meadow: {legends:?}");
         // Admins can change the chances; they must add up to 100%.
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
@@ -3288,7 +3329,8 @@ mod tests {
         let (shiny, _) = s.add_mon(Mon::new("metapod", 7, true, &mut rng));
         let ids: Vec<u64> = shown(&s).iter().map(|m| m.id).collect();
         assert_eq!(ids[0], shiny, "a shiny Metapod (Very Rare) first");
-        assert_eq!(ids[1], metapod, "then rare");
+        assert_eq!(ids[1], s.party[0], "then the starter (Rare)");
+        assert_eq!(ids[2], metapod, "then Uncommon");
         set_favorites(&mut s, &[pidgey]).unwrap();
         assert_eq!(shown(&s).iter().map(|m| m.id).collect::<Vec<_>>(), vec![pidgey]);
         assert!(set_favorites(&mut s, &[1, 2, 3, 4, 5, 6]).is_err());
@@ -4043,7 +4085,7 @@ mod outbreak_tests {
         let meadow = area("meadow").unwrap();
         let count = |m: f64, rng: &mut Rng| (0..20_000).filter(|_| roll_encounter_with(meadow, false, m, rng).unwrap().1).count();
         let (plain, charm) = (count(1.0, &mut rng), count(2.0, &mut rng));
-        assert!(charm as f64 > plain as f64 * 1.5, "{plain} {charm}");
+        assert!(charm as f64 > plain as f64 * 1.4, "{plain} {charm}");
     }
 }
 

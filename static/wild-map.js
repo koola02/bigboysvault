@@ -75,12 +75,22 @@
 
     // Crystal Lake, west.
     rect(m, 1, 3, 24, 21, 'G'); zone(m, 1, 3, 24, 21, 'lake');
-    ellipse(m, 12, 12, 9, 6, 'W');
-    // Reeds all round the water, where water Pokémon wait.
+    // Release 12f (the owner: "more realistic"): a natural shape with bays and a point, not an oval.
+    ellipse(m, 12, 12, 8, 5, 'W'); ellipse(m, 7, 10, 4, 4, 'W'); ellipse(m, 17, 13, 5, 4, 'W'); ellipse(m, 11, 16, 4, 2, 'W'); ellipse(m, 15, 8, 4, 2, 'W');
+    rect(m, 19, 7, 2, 2, 'G'); set(m, 4, 15, 'G'); set(m, 3, 9, 'G');
+    // Smooth the shore: no one-tile fingers of water or land.
+    for (let pass = 0; pass < 3; pass++) for (let y = 3; y < 24; y++) for (let x = 1; x < 25; x++) {
+      const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'W').length;
+      if (m.t[y][x] === 'W' && wet <= 1) m.t[y][x] = 'G';
+      else if (m.t[y][x] === 'G' && m.z[y][x] === 'lake' && wet >= 3) m.t[y][x] = 'W';
+    }
+    // Reeds in patches round the water, where water Pokémon wait; a sandy bank where the path comes down.
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
       if (m.t[y][x] !== 'G' || m.z[y][x] !== 'lake') continue;
       const near = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => inb(m, x + a, y + b) && m.t[y + b][x + a] === 'W');
-      if (near) m.t[y][x] = 'R';
+      if (!near) continue;
+      const bank = y >= 16 && x >= 9 && x <= 16;
+      m.t[y][x] = bank ? 'S' : ((x * 7 + y * 11) % 9 < 6 ? 'R' : 'G');
     }
     rect(m, 2, 19, 7, 3, 'R', ['G']); rect(m, 18, 4, 5, 3, 'R', ['G']);
     scatter(m, 1, 3, 24, 21, 'F', 0.05, 31, ['G']);
@@ -92,6 +102,8 @@
     rect(m, 1, 0, 3, 1, 'W'); rect(m, 4, 1, 3, 1, 'R'); rect(m, 1, 1, 2, 2, 'R');
     set(m, 8, 3, 'g'); set(m, 8, 2, 'g'); set(m, 7, 2, 'S');
     rect(m, 8, 0, 4, 2, 'E');
+    // The way on to Region 3, the Azure Coast (the owner, 22 Nov 2026: "at the top of the shore"), from Level 20.
+    m.warps.push({ x: 5, y: 0, to: 'azure', tx: 19, ty: 2, dir: 'down' }, { x: 6, y: 0, to: 'azure', tx: 20, ty: 2, dir: 'down' });
 
     // Mosswood Forest, east: trees everywhere but its paths and clearings.
     rect(m, 40, 2, 22, 20, 'G'); zone(m, 40, 2, 22, 20, 'forest');
@@ -187,11 +199,6 @@
     set(m, 93, 45, 'l'); set(m, 93, 48, 'l');                     // the gate posts
     // The Sakura Town gate: the road to Region 6, Voltaris City (the owner, 21 Nov 2026); still being built.
     m.gate = { x: 93, y1: 45, y2: 48, name: 'VOLTARIS CITY' };
-    // The mountain trail east from Whispering Meadow, through Mosswood's trees, to Region 2, Emberfall Highlands
-    // (release 12e; Trainer Level 10).
-    rect(m, 59, 28, 37, 2, 'P');
-    m.warps.push({ x: 94, y: 28, to: 'emberfall', tx: 1, ty: 31, dir: 'right' }, { x: 94, y: 29, to: 'emberfall', tx: 1, ty: 32, dir: 'right' });
-    early(60, 27, 'Mountain Trail. Emberfall Highlands ahead (Trainer Level 10).');
     early(84, 44, 'Pinewood Shopping Street. Ramen, sweets, Poké Goods and more!');
     // Sakura trees (the owner, 21 Nov 2026): the park, the road east, the old village's lawns.
     for (const [x, y] of [[69, 50], [78, 50], [82, 53], [70, 56], [80, 56], [86, 49], [91, 43], [89, 49], [19, 42], [20, 47], [44, 52], [47, 57]]) {
@@ -223,6 +230,8 @@
     npc('blissey', 27, 45, null, 'down', ['Bliss! Blissey!', 'Blissey hums happily. It looks ready to help heal your Pokémon.'], { mon: 242, name: 'Blissey' });
     npc('clerk', 37, 45, 'clerk', 'down', ['Welcome to the Pokémart! Take a look around.'], { action: 'shop' });
     npc('girl', 40, 47, 'villager2', 'left', ['I saw a Pikachu deep in Mosswood Forest once!', 'They say a Pokémon that travels through time rests in a hidden glade...']);
+    npc('shoreguard', 4, 0, 'hiker', 'right', ['The beach path north runs on to the Azure Coast. Trainers of Level 20 and up may go on.'], { gate: 'coast', blocks: [5, 0], unlock: 20 });
+    npc('shoreguard2', 7, 0, 'jenny', 'left', ['Sea air ahead! The coast is open to trainers of Level 20 and up.'], { gate: 'coast', blocks: [6, 0], unlock: 20 });
     npc('boy', 21, 48, 'villager1', 'right', ['Did you know? Tall grass shakes when you walk in it. That means Pokémon!', 'There is a sandy shore hidden somewhere past Crystal Lake. I can never find the way in.']);
     npc('fisher', 14, 18, 'fisher', 'up', ['Magikarp is weak... but be patient with it!', 'At night, Clefairy dance by the water.']);
     npc('bug', 46, 16, 'bugcatcher', 'down', ['Bug Pokémon evolve fast. Caterpie becomes Metapod at Lv. 7!']);
@@ -238,8 +247,6 @@
     bg('w1', 74, 52, 'trainerf', 'up'); // watching the big screen
     npc('gateguard', 94, 46, 'jenny', 'left', ['This is the Sakura Town gate. The road leads on to Voltaris City.', 'Voltaris City is still being built. Come back later!']);
     npc('gateguard2', 94, 47, 'hiker', 'left', ['Hard hats only past this point! Voltaris City opens soon.']);
-    npc('trailguard', 92, 27, 'hiker', 'down', ['This trail climbs to the Emberfall Highlands. Trainers of Level 10 and up may go on.'], { gate: 'emberfall', blocks: [93, 28], unlock: 10 });
-    npc('trailguard2', 92, 30, 'jenny', 'up', ['Volcanoes ahead! Level 10 and up only, and stay off the lava.'], { gate: 'emberfall', blocks: [93, 29], unlock: 10 });
     return m;
   }
 
@@ -266,21 +273,27 @@
     set(m, 29, 27, 'o'); set(m, 20, 31, 'h'); set(m, 12, 33, 'h'); set(m, 6, 33, 'o'); set(m, 30, 34, 'o');
     // Homes along the street.
     rect(m, 4, 36, 28, 4, '1');
-    building(5, 37, 4, 3, 'house2', 'Stone House'); building(12, 37, 4, 3, 'house4', 'Red Roof House'); building(21, 37, 4, 3, 'house', 'Mountain Lodge'); building(27, 37, 4, 3, 'house3', 'Old Farmhouse');
+    building(5, 37, 4, 3, 'eh_stone', 'Stone House'); building(12, 37, 4, 3, 'eh_clay', 'Red Roof House'); building(21, 37, 4, 3, 'eh_lodge', 'Mountain Lodge'); building(27, 37, 4, 3, 'eh_farm', 'Old Farmhouse');
     sign(19, 29, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
     // The road in from Pinewood Village (west) and on to the coast (south).
     rect(m, 0, 31, 4, 2, '9');
-    m.warps.push({ x: 0, y: 31, to: 'valley', tx: 91, ty: 28, dir: 'left' }, { x: 0, y: 32, to: 'valley', tx: 91, ty: 29, dir: 'left' });
-    rect(m, 15, 42, 2, 22, '9');
-    npc('coastguard', 17, 58, 'hiker', 'left', ['The road south leads to the Azure Coast. Trainers of Level 20 and up may go on.'], { gate: 'coast', blocks: [15, 59], unlock: 20 });
-    npc('coastguard2', 14, 58, 'jenny', 'right', ['Sea air ahead! The coast is open to trainers of Level 20 and up.'], { gate: 'coast', blocks: [16, 59], unlock: 20 });
-    m.warps.push({ x: 15, y: 63, to: 'azure', tx: 19, ty: 2, dir: 'down' }, { x: 16, y: 63, to: 'azure', tx: 20, ty: 2, dir: 'down' });
+    // The tunnel down to Emberstone Cave, Pinewood (release 12f): a cave mouth in a rock face beside the town.
+    rect(m, 0, 26, 4, 5, 'M'); set(m, 1, 30, 'N'); set(m, 2, 30, 'N'); zone(m, 0, 26, 2, 8, 'cinderpeak');
+    m.warps.push({ x: 1, y: 30, to: 'cave', tx: 37, ty: 14, dir: 'up' }, { x: 2, y: 30, to: 'cave', tx: 38, ty: 14, dir: 'up' });
+    sign(4, 30, 'Tunnel to Emberstone Cave and Pinewood Village.');
+    // The old road south ends at a lookout over the valley now (release 12f: the Azure Coast is reached from the top
+    // of Moonlit Shore in Pinewood).
+    rect(m, 15, 42, 2, 8, '9'); rect(m, 13, 50, 6, 3, '9'); sign(12, 51, 'Lookout. The Azure Coast is reached from Moonlit Shore, by Pinewood Village.');
+    // Crystals of the highlands (the owner, 22 Nov 2026): round the town, by the springs, along the pass and the crater.
+    for (const [x, y] of [[3, 22], [32, 22], [3, 44], [32, 44], [9, 46], [26, 46], [4, 4], [29, 4], [14, 12], [20, 12], [36, 9], [38, 20], [44, 9], [56, 10], [57, 26], [36, 46], [43, 52], [55, 50], [58, 40], [62, 4], [77, 8], [66, 30], [77, 28], [62, 20], [68, 4], [72, 27]]) {
+      if ('12'.includes(m.t[y][x])) set(m, x, y, '~');
+    }
     // Emberfall Village, north: hot springs on boardwalks and wooden houses.
     rect(m, 3, 3, 28, 16, '1'); zone(m, 3, 3, 28, 16, 'emberfall');
     rect(m, 15, 18, 2, 3, '9');
     rect(m, 5, 5, 11, 8, '6'); ellipse(m, 10, 8, 4, 2, '5');
     rect(m, 18, 4, 9, 6, '6'); ellipse(m, 22, 6, 3, 1, '5');
-    building(4, 14, 4, 3, 'house', 'Mountain Inn'); building(24, 14, 4, 3, 'house3', 'Bathhouse');
+    building(4, 14, 4, 3, 'eh_inn', 'Mountain Inn'); building(24, 14, 4, 3, 'eh_bath', 'Bathhouse');
     rect(m, 11, 14, 8, 4, '2', ['1']);
     for (const [x, y] of [[3, 3], [30, 3], [3, 11], [30, 12], [29, 17]]) set(m, x, y, 'E');
     sign(17, 11, 'Emberfall Village Hot Springs. Rest your feet!');
@@ -341,7 +354,7 @@
     const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
     // The coast road in from Cinderpeak (north).
     rect(m, 18, 0, 4, 4, '9');
-    m.warps.push({ x: 19, y: 0, to: 'emberfall', tx: 15, ty: 61, dir: 'up' }, { x: 20, y: 0, to: 'emberfall', tx: 16, ty: 61, dir: 'up' });
+    m.warps.push({ x: 19, y: 0, to: 'valley', tx: 5, ty: 1, dir: 'down' }, { x: 20, y: 0, to: 'valley', tx: 6, ty: 1, dir: 'down' });
     // Azureport City, north-west: a plaza, the Poké Center and Pokémart, restaurants, and a harbor of docks and boats.
     rect(m, 1, 3, 38, 24, 'S'); zone(m, 1, 3, 38, 26, 'azureport');
     rect(m, 3, 4, 34, 16, 'L');
@@ -398,6 +411,8 @@
     const dig = (x, y, w, h) => rect(m, x, y, w, h, 'C');
     dig(18, 22, 6, 6); dig(19, 16, 4, 7); dig(8, 15, 14, 4); dig(8, 6, 4, 10); dig(8, 5, 14, 3); dig(20, 5, 4, 9); dig(22, 10, 12, 3); dig(30, 12, 4, 8); dig(25, 18, 9, 3);
     dig(3, 10, 6, 4); dig(2, 13, 4, 6);
+    // An alcove with a still underground pool (release 12f).
+    dig(12, 19, 5, 4); rect(m, 13, 20, 3, 1, 'W'); rect(m, 13, 21, 4, 1, 'W'); rect(m, 14, 22, 2, 1, 'W');
     zone(m, 0, 0, 42, 30, 'cave');
     set(m, 20, 28, 'U'); set(m, 21, 28, 'U');
     m.warps.push({ x: 20, y: 28, to: 'valley', tx: 32, ty: 10, dir: 'down' }, { x: 21, y: 28, to: 'valley', tx: 32, ty: 10, dir: 'down' });
@@ -407,11 +422,15 @@
     rect(m, 31, 3, 10, 3, 'D'); rect(m, 34, 3, 7, 12, 'D'); zone(m, 30, 3, 11, 3, 'depths'); zone(m, 34, 3, 7, 12, 'depths');
     rect(m, 30, 6, 4, 1, 'c'); rect(m, 33, 6, 1, 10, 'c'); set(m, 30, 4, 'c');
     set(m, 30, 5, 'V'); set(m, 29, 7, 'C');
+    // At the far end of the depths, a tunnel climbs to the Emberfall Highlands (the owner, 22 Nov 2026: Emberfall's
+    // gate is inside the cave). The hiker at the ledge keeps both shut until Trainer Level 10.
+    set(m, 37, 15, 'U'); set(m, 38, 15, 'U');
+    m.warps.push({ x: 37, y: 15, to: 'emberfall', tx: 1, ty: 31, dir: 'down' }, { x: 38, y: 15, to: 'emberfall', tx: 2, ty: 31, dir: 'down' });
     scatter(m, 0, 0, 42, 30, 'K', 0.05, 61, ['C', 'D']);
     // Keep the ways through clear of boulders.
     for (const [x, y] of [[20, 27], [21, 27], [20, 23], [20, 17], [15, 16], [9, 10], [15, 6], [21, 8], [26, 11], [31, 14], [29, 5], [30, 5], [31, 4], [31, 5], [36, 8]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
-    npc('hiker2', 29, 7, 'hiker', 'up', ['The depths are scorching. Only trainers of Level 10 and up may pass.'], { gate: 'depths', blocks: [30, 5], unlock: 10 });
+    npc('hiker2', 29, 7, 'hiker', 'up', ['The depths are scorching, and past them a tunnel climbs to the Emberfall Highlands. Only trainers of Level 10 and up may pass.'], { gate: 'depths', blocks: [30, 5], unlock: 10 });
     npc('camper', 10, 16, 'villager1', 'right', ['Zubat everywhere! A Repel would be nice... maybe in a later update.']);
     return m;
   }

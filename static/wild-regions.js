@@ -4,39 +4,66 @@
 // (lava and hot springs have four). Used by static/wild.js: `WARegion.tile(code, px, r, v, f)` returns true when it
 // drew the tile.
 (function (root) {
-  function tile(code, px, r, v, f) {
+  // Release 12f (the owner, 22 Nov 2026: Emberfall "doesn't match its description"): volcanic ground drawn with
+  // rounded shapes instead of grids: soil of ash with pumice and cinders, basalt as the tops of hexagonal columns,
+  // lava with black crust drifting on it, dry grass in loose clumps, flagstone roads and a tuff-stone town square.
+  let G = null;
+  const blob = (x, y, rx, ry, col) => { G.fillStyle = col; G.beginPath(); G.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); G.fill(); };
+  const hex = (cx, cy, rr, col, rim, dark) => {
+    const pts = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); }
+    G.fillStyle = dark; G.beginPath(); pts.forEach(([x, y], i) => (i ? G.lineTo(x, y + 1) : G.moveTo(x, y + 1))); G.fill();
+    G.fillStyle = col; G.beginPath(); pts.forEach(([x, y], i) => (i ? G.lineTo(x, y) : G.moveTo(x, y))); G.fill();
+    G.strokeStyle = rim; G.lineWidth = 1; G.beginPath(); G.moveTo(pts[3][0], pts[3][1]); G.lineTo(pts[4][0], pts[4][1]); G.lineTo(pts[5][0], pts[5][1]); G.stroke();
+  };
+  function tile(code, px, r, v, f, g) {
+    G = g;
     switch (code) {
-      case '1': // ash ground: dark grey-brown, specks of cinder and pale ash
-        px(0, 0, '#5b4f48', 16, 16);
-        for (let i = 0; i < 16; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4d423c' : '#6a5d54');
-        for (let i = 0; i < 3; i++) px((r() * 16) | 0, (r() * 16) | 0, '#8a7c70');
-        if (v % 5 === 0) px((r() * 14) | 0, (r() * 14) | 0, '#b0502a');
+      case '1': { // volcanic soil: ash with pumice stones, cinders and the odd glowing ember
+        if (!g) break;
+        px(0, 0, '#4e4440', 16, 16);
+        for (let i = 0; i < 26; i++) px((r() * 16) | 0, (r() * 16) | 0, ['#443a37', '#5a4e49', '#3d3431', '#62554f'][(r() * 4) | 0]);
+        for (let i = 0; i < 2; i++) { const x = 2 + r() * 12, y = 2 + r() * 12; blob(x + 0.6, y + 0.6, 1.6, 1.2, '#2e2725'); blob(x, y, 1.6, 1.2, '#8a807a'); px(x - 1, y - 1, '#a59c95'); }
+        if (v % 3 === 0) { const x = (r() * 13) | 0, y = (r() * 13) | 0; px(x, y, '#2a1c18', 2, 1); px(x + 1, y + 1, '#2a1c18', 2, 1); }
+        if (v % 7 === 0) px((r() * 14) | 0, (r() * 14) | 0, '#d0602a');
         return true;
-      case '2': { // scorched grass: dry tufts on ash, where wild Pokémon hide
-        px(0, 0, '#5b4f48', 16, 16);
-        for (let i = 0; i < 8; i++) px((r() * 16) | 0, (r() * 16) | 0, '#4d423c');
+      }
+      case '2': { // dry, scorched grass in loose clumps: where wild Pokémon hide
+        if (!g) break;
+        tile('1', px, r, v, f, g);
         const sway = f ? 1 : 0;
-        for (const [x, y] of [[1, 4], [6, 2], [11, 5], [3, 10], [9, 9], [13, 12], [6, 13]]) {
-          px(x, y + 3, '#7a5a26', 3, 2); px(x + sway, y, '#c9953a', 1, 4); px(x + 1, y + 1, '#a8762c', 1, 3); px(x + 2 - sway, y, '#e0b050', 1, 4);
+        for (let k = 0; k < 4; k++) {
+          const cx = 1 + ((r() * 12) | 0), cy = 6 + ((r() * 9) | 0), col = [['#c9953a', '#e2b45a'], ['#a8602c', '#cf8a44'], ['#8a8a3a', '#b0a850']][(r() * 3) | 0];
+          px(cx, cy, '#3a2c1a', 4, 1);
+          for (let i = 0; i < 4; i++) { const hh = 3 + ((r() * 4) | 0), s = i % 2 ? sway : 0; px(cx + i + s, cy - hh, i % 2 ? col[0] : col[1], 1, hh); }
         }
         return true;
       }
-      case '3': { // lava: molten orange with a dark crust that drifts, bright cracks that pulse
+      case '3': { // lava: molten rock with black crust plates drifting on it and bright veins between
+        if (!g) break;
         const k = f % 4;
-        px(0, 0, '#d4411a', 16, 16);
-        for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x += 4) if (((x + y * 3 + k * 4 + v * 5) % 11) < 3) px(x, y, '#ff8a2a', 4, 2);
-        for (let i = 0; i < 4; i++) { const x = ((i * 5 + k * 3 + v) % 14), y = ((i * 7 + k) % 14); px(x, y, '#5a1a0c', 3, 2); px(x + 1, y, '#3a0e06', 1, 1); }
-        px((k * 4 + v) % 15, (k * 3 + 2) % 15, '#ffd24a', 2, 1);
-        px((k * 5 + 7) % 15, (k * 2 + 9) % 15, '#ffe58a', 1, 1);
+        px(0, 0, '#d9461a', 16, 16);
+        for (let i = 0; i < 3; i++) { const y = ((i * 6 + k * 2 + v) % 16); G.strokeStyle = i % 2 ? '#ff9a32' : '#ffc04a'; G.lineWidth = 1; G.beginPath(); G.moveTo(0, y); G.quadraticCurveTo(8, y + (i % 2 ? 3 : -3), 16, y); G.stroke(); }
+        for (let i = 0; i < 3; i++) { const x = (i * 6 + k * 1.5 + v * 3) % 16, y = (i * 5 + v * 2 + k) % 16, rx = 2.2 + ((v + i) % 3), ry = 1.4 + ((v + i) % 2); blob(x, y, rx + 0.8, ry + 0.8, '#8a2a10'); blob(x, y, rx, ry, '#3a140c'); px(x - 1, y - 1, '#5a2414', 2, 1); }
+        px((k * 4 + v) % 15, (k * 3 + 2) % 15, '#ffe58a', 2, 1);
         return true;
       }
-      case '4': // basalt rock: dark, cracked, lit from the top left
-        px(0, 0, '#3a3236', 16, 16);
-        px(0, 0, '#4a4146', 16, 2); px(0, 0, '#4a4146', 2, 16);
-        for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#2c2629' : '#55494f');
-        px(3 + (v % 5), 5, '#24201f', 6, 1); px(8, 6 + (v % 4), '#24201f', 1, 5);
-        if (v % 3 === 0) { px(10, 2, '#6a5d62', 3, 1); }
+      case '4': { // basalt: the tops of hexagonal columns, lit from the top left
+        if (!g) break;
+        px(0, 0, '#1e1a1d', 16, 16);
+        const sh = ['#3a3337', '#342e32', '#40383d', '#2f292d'];
+        for (const [cx, cy] of [[4, 4], [12, 4], [0, 11], [8, 11], [16, 11], [4, 18], [12, 18], [0, -3], [8, -3], [16, -3]]) hex(cx, cy, 4.4, sh[((cx * 3 + cy * 7 + v) & 3)], '#55494f', '#161315');
         return true;
+      }
+      case 'eL': { // Cinderpeak's square: big flagstones of warm tuff, ash in the joints
+        if (!g) break;
+        px(0, 0, '#3e3534', 16, 16);
+        const tones = ['#8a7366', '#7e685c', '#94796a', '#806b60'];
+        const slab = (x, y, w, h, i) => { px(x, y, tones[(i + v) & 3], w, h); px(x, y, 'rgba(255,240,220,.12)', w, 1); px(x, y + h - 1, 'rgba(0,0,0,.18)', w, 1); };
+        if (v % 2) { slab(0, 0, 9, 7, 0); slab(10, 0, 6, 7, 1); slab(0, 8, 5, 8, 2); slab(6, 8, 10, 8, 3); }
+        else { slab(0, 0, 6, 8, 1); slab(7, 0, 9, 8, 2); slab(0, 9, 11, 7, 3); slab(12, 9, 4, 7, 0); }
+        for (let i = 0; i < 5; i++) px((r() * 16) | 0, (r() * 16) | 0, '#6e5a50');
+        return true;
+      }
       case '5': { // a hot spring: milky turquoise, ripples, puffs of steam
         const k = f % 4;
         px(0, 0, '#5fc8c0', 16, 16);
@@ -63,11 +90,16 @@
         }
         px(2, 14, '#3a2f44', 12, 2);
         return true;
-      case '9': // a cracked-stone path
-        px(0, 0, '#7a6f68', 16, 16);
-        for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#6a605a' : '#8a7f78');
-        px(0, 7, '#5a514c', 9, 1); px(8, 7, '#5a514c', 1, 9); px(9, 3, '#5a514c', 7, 1); px(3, 0, '#5a514c', 1, 7);
+      case '9': { // a road of basalt flagstones, worn pale on top, ash in the joints
+        if (!g) break;
+        px(0, 0, '#3a3232', 16, 16);
+        const tones = ['#6a605e', '#625855', '#706563', '#5c5250'];
+        const slab = (pts, i) => { G.fillStyle = tones[(i + v) & 3]; G.beginPath(); pts.forEach(([x, y], j) => (j ? G.lineTo(x, y) : G.moveTo(x, y))); G.fill(); };
+        if (v % 2) { slab([[0, 0], [8, 0], [7, 7], [0, 6]], 0); slab([[9, 0], [16, 0], [16, 8], [8, 7]], 1); slab([[0, 7], [7, 8], [6, 16], [0, 16]], 2); slab([[8, 8], [16, 9], [16, 16], [7, 16]], 3); }
+        else { slab([[0, 0], [6, 0], [6, 9], [0, 8]], 1); slab([[7, 0], [16, 0], [16, 6], [7, 7]], 2); slab([[0, 9], [6, 10], [7, 16], [0, 16]], 3); slab([[7, 8], [16, 7], [16, 16], [8, 16]], 0); }
+        for (let i = 0; i < 6; i++) px((r() * 16) | 0, (r() * 16) | 0, 'rgba(255,240,220,.14)');
         return true;
+      }
       // Region 3, Azure Coast (release 12b): a shallow reef, a moored boat, coral.
       case 'a': { // shallow reef water: sand showing through turquoise, ripples, bits of coral
         const k = f % 4;
@@ -111,6 +143,102 @@
     palms.set(v, c); return c;
   }
   // Lava, hot springs, the reef and the sea round the boats move with the water's four frames.
+  // Crystals that grow out of the ground (release 12f): violet, ember orange or teal, with a glint.
+  const crystals = new Map();
+  function crystal(v) {
+    if (crystals.has(v)) return crystals.get(v);
+    const c = document.createElement('canvas'); c.width = 16; c.height = 20;
+    const g = c.getContext('2d');
+    const sets = [['#b07cff', '#6a3ab8', '#e2ccff'], ['#ff9a3a', '#b8481a', '#ffe0a8'], ['#5ee0d0', '#1f8a80', '#c8fff6'], ['#ff6a8a', '#a82a4a', '#ffd0dc']];
+    const [mid, dark, lite] = sets[v % 4];
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(8, 18, 6, 1.6, 0, 0, Math.PI * 2); g.fill();
+    const shard = (x, w, h, lean) => { g.fillStyle = dark; g.beginPath(); g.moveTo(x, 18); g.lineTo(x + lean, 18 - h); g.lineTo(x + w, 18); g.fill(); g.fillStyle = mid; g.beginPath(); g.moveTo(x + 1, 18); g.lineTo(x + lean, 18 - h + 1); g.lineTo(x + w / 2, 18); g.fill(); g.fillStyle = lite; g.fillRect(Math.round(x + lean - 0.5), 18 - h + 2, 1, 3); };
+    shard(2, 5, 9 + (v % 3), 1.5); shard(9, 5, 8 + (v % 2), 3.5); shard(5, 6, 14 + (v % 4), 3);
+    crystals.set(v, c); return c;
+  }
+  // A charred tree: a black trunk, bare branches, a few embers still glowing in the bark.
+  const charreds = new Map();
+  function charred(v) {
+    if (charreds.has(v)) return charreds.get(v);
+    const c = document.createElement('canvas'); c.width = 20; c.height = 28;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(10, 26, 6, 2, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#1c1514'; g.lineCap = 'round';
+    const br = (x1, y1, x2, y2, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+    br(10, 26, 10, 9, 3); br(10, 16, 4 + (v % 3), 8, 1.6); br(10, 13, 16 - (v % 2), 5, 1.6); br(10, 10, 8, 2, 1.2); br(5, 10, 2, 6, 1); br(15, 7, 18, 4, 1);
+    g.fillStyle = '#3a2c28'; g.fillRect(9, 12, 1, 12);
+    g.fillStyle = '#ff7a2a'; g.fillRect(11, 19 - (v % 4), 1, 2); if (v % 2) g.fillRect(9, 22, 1, 1);
+    charreds.set(v, c); return c;
+  }
+  // Homes built from what the highlands give (the owner, 22 Nov 2026): walls of stacked volcanic stone on a basalt
+  // footing, charred timber, warm glowing windows, a stone chimney, crystals growing at the corner; roofs of obsidian
+  // shingles, volcanic red clay tiles or basalt slabs. The inn and the bathhouse have their signs.
+  const HOUSES = {
+    eh_stone: { roof: 'obsidian', name: 'Stone House' }, eh_clay: { roof: 'clay' }, eh_lodge: { roof: 'slab' }, eh_farm: { roof: 'clay', wide: true },
+    eh_inn: { roof: 'obsidian', sign: 'INN' }, eh_bath: { roof: 'slab', sign: 'BATH', steam: true },
+  };
+  const houseArt = new Map();
+  function house(b) {
+    const key = `${b.kind}|${b.w}|${b.h}`; if (houseArt.has(key)) return houseArt.get(key);
+    const s = HOUSES[b.kind];
+    const W = b.w * 16, H = b.h * 16 + 20, base = H - 3;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); G = g;
+    const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
+    let seed = W * 31 + b.h * 7 + b.kind.length * 13; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const wallTop = base - 30, doorX = b.door && b.door[0] >= 0 ? (b.door[0] - b.x) * 16 : Math.floor(W / 2) - 8;
+    g.globalAlpha = 0.3; g.fillStyle = '#000'; g.fillRect(2, H - 3, W - 4, 3); g.globalAlpha = 1;
+    // Walls: stacked rounded stones in greys and browns, ash mortar between.
+    px(0, wallTop, '#2a2426', W, base - wallTop);
+    for (let y = wallTop + 1; y < base - 5; y += 5) for (let x = (y % 2) * 3 - 3; x < W; x += 7) {
+      const w = 6 + ((r() * 2) | 0), col = ['#5a4e52', '#4c4246', '#615457', '#544a4a', '#6a5a52'][(r() * 5) | 0];
+      g.fillStyle = col; g.beginPath(); g.roundRect ? g.roundRect(x + 0.5, y, w - 1, 4, 1.6) : g.rect(x + 0.5, y, w - 1, 4); g.fill();
+      px(x + 1, y, 'rgba(255,240,230,.16)', w - 3, 1);
+    }
+    // A basalt footing and corner stones.
+    px(0, base - 5, '#1e1a1d', W, 5); for (let x = 0; x < W; x += 6) { px(x, base - 5, '#3a3337', 5, 4); px(x, base - 5, '#4a4247', 5, 1); }
+    for (const x of [0, W - 4]) for (let y = wallTop; y < base - 5; y += 4) { px(x, y, (y / 4) % 2 ? '#7a6a62' : '#6a5a54', 4, 3); px(x, y, '#8a7a70', 4, 1); }
+    // Charred timber: a beam under the eaves.
+    px(0, wallTop, '#1a1210', W, 3); px(0, wallTop, '#3a2418', W, 1);
+    // Windows with a warm glow, basalt lintels, a crystal on the sill.
+    for (let x = 8; x < W - 10; x += 22) {
+      if (Math.abs(x + 6 - (doorX + 8)) < 12) continue;
+      px(x - 1, wallTop + 7, '#1e1a1d', 14, 2); px(x, wallTop + 9, '#1a1210', 12, 10);
+      const gl = g.createLinearGradient(0, wallTop + 10, 0, wallTop + 18); gl.addColorStop(0, '#ffd27a'); gl.addColorStop(1, '#ff8a3a');
+      g.fillStyle = gl; g.fillRect(x + 1, wallTop + 10, 10, 8); px(x + 5, wallTop + 10, '#1a1210', 2, 8); px(x + 1, wallTop + 13, '#1a1210', 10, 1);
+      px(x - 1, wallTop + 19, '#3a3337', 14, 2);
+      px(x + 9, wallTop + 16, '#b07cff', 2, 3); px(x + 10, wallTop + 15, '#e2ccff', 1, 1);
+    }
+    // The door: heavy charred planks with iron bands, a lantern beside it.
+    px(doorX + 3, base - 22, '#1a1210', 10, 19); px(doorX + 4, base - 21, '#3a2418', 8, 18);
+    for (const y of [base - 18, base - 10]) px(doorX + 4, y, '#4a4a52', 8, 1);
+    px(doorX + 4, base - 21, '#4f3324', 1, 18); px(doorX + 10, base - 13, '#c9a46a', 1, 2);
+    px(doorX + 14, base - 22, '#1a1210', 1, 4); px(doorX + 13, base - 18, '#1a1210', 3, 4); px(doorX + 14, base - 17, '#ffb347', 1, 2);
+    // The roof.
+    const top = wallTop - 18;
+    if (s.roof === 'obsidian') { // black glass shingles with a violet sheen
+      g.fillStyle = '#0e0b10'; g.beginPath(); g.moveTo(-3, wallTop + 1); g.lineTo(W / 2, top - 2); g.lineTo(W + 3, wallTop + 1); g.fill();
+      g.fillStyle = '#211a26'; g.beginPath(); g.moveTo(-1, wallTop); g.lineTo(W / 2, top); g.lineTo(W + 1, wallTop); g.fill();
+      for (let y = top + 4; y < wallTop; y += 3) { const half = ((y - top) / (wallTop - top)) * (W / 2 + 1); for (let x = W / 2 - half + 1; x < W / 2 + half - 3; x += 4) { px(x, y, (x + y) % 3 ? '#2c2333' : '#3a2f48', 3, 2); px(x, y, 'rgba(180,140,255,.25)', 1, 1); } }
+      px(W / 2 - 1, top, '#7a5aa8', 2, 2);
+    } else if (s.roof === 'clay') { // red tiles fired from the highlands' clay
+      g.fillStyle = '#3a140c'; g.beginPath(); g.moveTo(-3, wallTop + 1); g.lineTo(6, top); g.lineTo(W - 6, top); g.lineTo(W + 3, wallTop + 1); g.fill();
+      g.fillStyle = '#8a3a26'; g.beginPath(); g.moveTo(-1, wallTop); g.lineTo(7, top + 2); g.lineTo(W - 7, top + 2); g.lineTo(W + 1, wallTop); g.fill();
+      for (let y = top + 4; y < wallTop; y += 3) { px(2, y, '#a84a30', W - 4, 1); for (let x = 2 + (y % 2) * 2; x < W - 2; x += 4) px(x, y + 1, '#6a2a1a', 1, 1); }
+      px(6, top, '#5a2214', W - 12, 2);
+    } else { // basalt slabs, grey and heavy, with ash in the gaps
+      g.fillStyle = '#161315'; g.beginPath(); g.moveTo(-3, wallTop + 1); g.lineTo(4, top + 2); g.lineTo(W - 4, top + 2); g.lineTo(W + 3, wallTop + 1); g.fill();
+      for (let y = top + 3; y < wallTop; y += 4) for (let x = 0; x < W; x += 9) px(x + (y % 8 ? 0 : 4), y, ['#3a3337', '#443c40', '#342e32'][((x + y) / 4 | 0) % 3], 8, 3);
+      px(4, top + 2, '#55494f', W - 8, 1);
+    }
+    // A stone chimney with a wisp of smoke and an ember.
+    const cx = W - 16; px(cx, top - 2, '#3a3337', 6, 12); px(cx, top - 3, '#55494f', 6, 2); px(cx + 2, top - 6, 'rgba(200,190,190,.45)', 2, 3); px(cx + 3, top - 9, 'rgba(200,190,190,.3)', 3, 3); px(cx + 1, top - 4, '#ff8a3a', 1, 1);
+    if (s.sign) { px(W / 2 - 12, wallTop + 3, '#1a1210', 24, 7); px(W / 2 - 11, wallTop + 4, '#3a2418', 22, 5); if (root.WATown) root.WATown.text(g, s.sign, W / 2, wallTop + 6.5, '#ffd27a'); }
+    if (s.steam) for (const [x, y] of [[6, top - 2], [W / 2, top - 6], [W - 26, top - 3]]) { g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(x, y, 4, 2.5, 0, 0, Math.PI * 2); g.fill(); }
+    // Crystals growing at the corner of the house.
+    const cr = crystal((W + b.h) % 4); g.drawImage(cr, 0, 0, 16, 20, -3, base - 16, 12, 15);
+    houseArt.set(key, c); return c;
+  }
   const ANIMATED = new Set(['3', '5', 'a', 'z', 'I']);
-  root.WARegion = { tile, ANIMATED, palm };
+  root.WARegion = { tile, ANIMATED, palm, crystal, charred, house, isHouse: (k) => !!HOUSES[k] };
 })(typeof window !== 'undefined' ? window : globalThis);
