@@ -59,7 +59,7 @@ fn the_damage_formula() {
     let (water, tackle) = (avg("water-gun", &field), avg("tackle", &field));
     assert!(water > tackle * 2, "Water Gun {water} vs Tackle {tackle}");
     // Rain makes it stronger still.
-    let in_rain = avg("water-gun", &Field { weather: "rain".into(), turns: 5 });
+    let in_rain = avg("water-gun", &Field { weather: "rain".into(), turns: 5, ..Field::default() });
     assert!(f64::from(in_rain) > f64::from(water) * 1.35, "rain {in_rain} vs {water}");
 }
 
@@ -197,4 +197,60 @@ fn the_wild_side_picks_a_sensible_move() {
     let water = picks.iter().filter(|k| *k == "water-gun").count();
     assert!(water > 60, "mostly Water Gun against a Fire type: {water}");
     assert!(picks.iter().any(|k| k != "water-gun"), "but not always");
+}
+
+#[test]
+fn the_new_moves_of_release_11b() {
+    let mut rng = Rng::seeded(11);
+    let field0 = Field::default();
+    // Protect: the other side's attack stops; a second Protect in a row usually fails.
+    let (mut a, mut b) = (mon("machop", 30, 0, &mut rng), mon("rattata", 30, 0, &mut rng));
+    let (mut sa, mut sb) = (Side::default(), Side::default());
+    let mut f = field0.clone();
+    let mut ev = vec![];
+    use_move(&mut a, &mut sa, &mut b, &mut sb, &mut f, "protect", true, true, Foe::Trainer, &mut rng, &mut ev);
+    assert!(sa.protect);
+    let hp = a.hp;
+    use_move(&mut b, &mut sb, &mut a, &mut sa, &mut f, "tackle", false, false, Foe::Trainer, &mut rng, &mut ev);
+    assert_eq!(a.hp, hp, "protected");
+    // Reflect halves physical hits on the side that set it.
+    let mut hits = |f: &Field, rng: &mut Rng| (0..400).map(|_| damage_to(&b, &Side::default(), &a, &Side::default(), f, mv("tackle").unwrap(), 1.0, 0, rng).0).sum::<u32>();
+    let plain = hits(&field0, &mut rng);
+    let mut fr = field0.clone();
+    fr.reflect[0] = 5;
+    let screened = hits(&fr, &mut rng);
+    assert!(f64::from(screened) < f64::from(plain) * 0.6, "{plain} vs {screened}");
+    // Traps: Stealth Rock hurts by type on the way in; a Flying type ignores Spikes but not the rocks.
+    let mut ft = field0.clone();
+    ft.rocks[0] = true;
+    ft.spikes[0] = 1;
+    let mut charizard = mon("charizard", 40, 0, &mut rng);
+    let mut ev = vec![];
+    let full = charizard.hp;
+    on_entry(&mut charizard, &mut Side::default(), &mut ft, 0, true, Foe::Trainer, &mut ev);
+    assert_eq!(charizard.hp, full - full / 2, "Fire/Flying: 4× from the rocks, no spikes");
+    // A one-hit knockout never works on a higher level.
+    let (mut lo, mut hi) = (mon("krabby", 20, 0, &mut rng), mon("rattata", 25, 0, &mut rng));
+    let mut ev = vec![];
+    use_move(&mut lo, &mut Side::default(), &mut hi, &mut Side::default(), &mut field0.clone(), "guillotine", true, true, Foe::Trainer, &mut rng, &mut ev);
+    assert!(hi.hp > 0);
+    // Trick Room: the slower first.
+    let (fast, slow) = (mon("rattata", 30, 0, &mut rng), mon("geodude", 30, 0, &mut rng));
+    let mut tr = field0.clone();
+    assert!(goes_first(&fast, &Side::default(), "tackle", &slow, &Side::default(), "tackle", &field0, &mut rng));
+    tr.trick_room = 3;
+    assert!(!goes_first(&fast, &Side::default(), "tackle", &slow, &Side::default(), "tackle", &tr, &mut rng));
+    // Counter returns twice the physical damage taken this turn.
+    let (mut c, mut d) = (mon("machop", 30, 0, &mut rng), mon("rattata", 30, 0, &mut rng));
+    let (mut sc, mut sd) = (Side::default(), Side::default());
+    let mut ev = vec![];
+    use_move(&mut d, &mut sd, &mut c, &mut sc, &mut field0.clone(), "tackle", false, true, Foe::Trainer, &mut rng, &mut ev);
+    let taken = sc.hurt_phys;
+    let before = d.hp;
+    use_move(&mut c, &mut sc, &mut d, &mut sd, &mut field0.clone(), "counter", true, false, Foe::Trainer, &mut rng, &mut ev);
+    assert!(taken == 0 || before - d.hp == (taken * 2).min(before), "{taken} {before} {}", d.hp);
+    // Low Kick: heavier targets take more.
+    let geo = mon("geodude", 30, 0, &mut rng);
+    let pid = mon("pidgey", 30, 0, &mut rng);
+    assert!(varied_power("weight", &c, &Side::default(), &geo, &Side::default(), &field0) > varied_power("weight", &c, &Side::default(), &pid, &Side::default(), &field0));
 }

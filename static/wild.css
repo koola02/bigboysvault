@@ -394,6 +394,20 @@ span.wt-mini { cursor: default; }
 @keyframes wbUp { from { background-position: 0 0; opacity: .9; } to { background-position: 0 -64px; opacity: 0; } }
 @keyframes wbDown { from { background-position: 0 0; opacity: .9; } to { background-position: 0 64px; opacity: 0; } }
 
+/* Terrain, Trick Room, screens and traps (release 11b). */
+.wb-tag.scr { background: rgba(255,214,102,.22); color: #ffe39a; }
+.wb-tag.trap { background: rgba(190,150,110,.28); color: #f0d2b0; }
+.wb-ter { position: absolute; z-index: 5; left: 50%; top: 38px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(12,14,24,.62); color: #fff; font: 700 .74rem/1.4 var(--font); white-space: nowrap; }
+.wb-ter[hidden] { display: none; }
+.wb-field::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .6s, background .6s; }
+.wb-field[data-terrain="electric"]::before { opacity: 1; background: linear-gradient(transparent 50%, rgba(255,226,80,.32)); }
+.wb-field[data-terrain="grassy"]::before { opacity: 1; background: linear-gradient(transparent 50%, rgba(70,200,90,.34)); }
+.wb-field[data-terrain="misty"]::before { opacity: 1; background: linear-gradient(transparent 45%, rgba(255,170,230,.34)); }
+.wb-field[data-terrain="psychic"]::before { opacity: 1; background: linear-gradient(transparent 50%, rgba(200,110,255,.32)); }
+.wb-field[data-tr="1"] .wb-wx-layer { opacity: 1; background: repeating-linear-gradient(45deg, rgba(220,120,255,.10) 0 18px, transparent 18px 36px); }
+.wb-fx.shield { width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); border-radius: 50%; border: 3px solid rgba(140,230,140,.95); background: radial-gradient(closest-side, transparent 70%, rgba(140,230,140,.35)); box-shadow: 0 0 16px rgba(140,230,140,.8); animation: wbShield .85s ease-out forwards; }
+@keyframes wbShield { 0% { transform: scale(.6); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.05); opacity: 0; } }
+
 /* Big screens: the battle is a centred stage, with bigger Pokémon and boxes. */
 @media (min-width: 760px) {
   .wb { align-items: center; background: radial-gradient(120% 90% at 50% 30%, #1b2948, #0b0d14 70%); }

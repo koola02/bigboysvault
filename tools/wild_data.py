@@ -122,30 +122,39 @@ with cf.ThreadPoolExecutor(12) as pool:
 # Moves the engine plays. Two-turn moves, moves that switch, copy or need a partner, and field effects are left out.
 LEFT_OUT = {"solar-beam", "sky-attack", "skull-bash", "razor-wind", "fly", "dig", "dive", "bounce", "phantom-force", "shadow-force",
             "self-destruct", "explosion", "memento", "transform", "metronome", "mimic", "mirror-move", "copycat", "sketch", "substitute",
-            "counter", "mirror-coat", "metal-burst", "bide", "disable", "encore", "torment", "taunt", "protect", "detect", "endure",
-            "whirlwind", "roar", "teleport", "baton-pass", "u-turn", "volt-switch", "fake-out", "focus-punch", "sucker-punch",
+            "metal-burst", "bide", "disable", "encore", "torment", "taunt", "endure",
+            "teleport", "baton-pass", "u-turn", "volt-switch", "focus-punch", "sucker-punch",
             "future-sight", "doom-desire", "perish-song", "destiny-bond", "grudge", "spite", "curse", "nightmare", "dream-eater",
             "belly-drum", "psych-up", "role-play", "skill-swap", "trick", "switcheroo", "thief", "covet", "knock-off", "recycle",
             "fling", "natural-gift", "pluck", "bug-bite", "assist", "sleep-talk", "snore", "uproar", "stockpile", "spit-up", "swallow",
             "magic-coat", "snatch", "imprison", "conversion", "conversion-2", "lock-on", "mind-reader", "foresight", "odor-sleuth",
             "miracle-eye", "camouflage", "nature-power", "secret-power", "weather-ball", "hidden-power", "present", "magnitude",
             "return", "frustration", "beat-up", "trump-card", "punishment", "payback", "assurance", "revenge", "avalanche",
-            "gyro-ball", "low-kick", "grass-knot", "heavy-slam", "heat-crash", "flail", "reversal", "eruption", "water-spout",
-            "endeavor", "pain-split", "psywave", "guillotine", "horn-drill", "fissure", "sheer-cold", "rage", "rollout", "ice-ball",
-            "fury-cutter", "echoed-voice", "round", "triple-kick", "spikes", "toxic-spikes", "stealth-rock", "rapid-spin", "defog",
-            "haze", "mist", "safeguard", "light-screen", "reflect", "tailwind", "trick-room", "gravity", "follow-me", "helping-hand", "after-you", "ally-switch", "wish", "healing-wish", "lunar-dance",
+            "flail", "reversal", "eruption", "water-spout",
+            "endeavor", "pain-split", "psywave", "rage", "rollout", "ice-ball",
+            "fury-cutter", "echoed-voice", "round", "triple-kick",
+            "haze", "mist", "safeguard", "tailwind", "gravity", "follow-me", "helping-hand", "after-you", "ally-switch", "wish", "healing-wish", "lunar-dance",
             "aqua-ring", "ingrain", "magnet-rise", "telekinesis", "charge", "minimize", "defense-curl", "lucky-chant",
             "acupressure", "power-trick", "power-swap", "guard-swap", "heart-swap", "embargo", "heal-block", "worry-seed",
             "gastro-acid", "yawn", "block", "mean-look", "spider-web", "wrap", "bind", "fire-spin", "whirlpool", "sand-tomb",
             "clamp", "magma-storm", "thrash", "outrage", "petal-dance", "hyper-beam", "giga-impact", "blast-burn", "hydro-cannon",
             "frenzy-plant", "rock-wrecker", "roar-of-time", "struggle-bug", "feint", "me-first", "attract", "captivate",
-            "swagger", "flatter", "spikes", "jump-kick", "high-jump-kick", "rest", "pay-day", "smelling-salts", "wake-up-slap",
-            "brine", "venoshock", "hex", "facade", "solar-blade", "meteor-beam", "electro-ball", "stored-power", "acrobatics"}
+            "swagger", "flatter", "jump-kick", "high-jump-kick", "rest", "pay-day", "smelling-salts", "wake-up-slap",
+            "brine", "venoshock", "hex", "facade", "solar-blade", "meteor-beam", "stored-power", "acrobatics"}
 SPECIAL = {"splash": "splash", "leech-seed": "leech_seed", "sonic-boom": "fixed20", "dragon-rage": "fixed40",
            "seismic-toss": "level", "night-shade": "level", "super-fang": "half", "struggle": "struggle",
            # The battle engine (release 10e): weather for five turns, and a higher critical-hit stage.
            "rain-dance": "weather:rain", "sunny-day": "weather:sun", "sandstorm": "weather:sand", "hail": "weather:hail",
-           "focus-energy": "focus_energy"}
+           "focus-energy": "focus_energy",
+           # Release 11b (the compendium): shields, priority tricks, screens, traps, terrain, Trick Room, moves whose
+           # power depends on weight or Speed, and one-hit knockouts.
+           "protect": "protect", "detect": "protect", "fake-out": "fake_out", "counter": "counter", "mirror-coat": "mirror_coat",
+           "roar": "roar", "whirlwind": "roar", "trick-room": "trick_room", "reflect": "reflect", "light-screen": "light_screen",
+           "spikes": "spikes", "stealth-rock": "stealth_rock", "toxic-spikes": "toxic_spikes", "sticky-web": "sticky_web",
+           "electric-terrain": "terrain:electric", "grassy-terrain": "terrain:grassy", "misty-terrain": "terrain:misty",
+           "psychic-terrain": "terrain:psychic", "low-kick": "weight", "grass-knot": "weight", "heavy-slam": "weight_ratio",
+           "heat-crash": "weight_ratio", "gyro-ball": "gyro", "electro-ball": "electro", "guillotine": "ohko", "horn-drill": "ohko",
+           "fissure": "ohko", "sheer-cold": "ohko", "rapid-spin": "rapid_spin", "defog": "defog"}
 # Badly poisoned: the damage grows every turn.
 BADLY = {"toxic", "poison-fang"}
 PLAYABLE_CATS = {"damage", "ailment", "net-good-stats", "heal", "damage-ailment", "damage-lower", "damage-raise", "damage-heal"}
@@ -299,6 +308,8 @@ for slug in all_species:
         # feet float along behind the trainer instead of stepping.
         "myth": sp["is_mythical"],
         "shape": (sp.get("shape") or {}).get("name", ""),
+        # Tenths of a kilogram (Low Kick, Grass Knot, Heavy Slam, Heat Crash).
+        "weight": p.get("weight") or 0,
         "family": n["chain"],
         "from": n["parent"] or "",
         "evolves": [evo_text(d, k) for k in n["kids"] for d in nodes[k]["how"][:1]],

@@ -27,6 +27,17 @@
   const STATUS_C = { par: '#f2d14b', brn: '#ff7a3c', psn: '#b86ad8', tox: '#9b3fd0', slp: '#b6bfcf', frz: '#8fdcff' };
   const CLS = { physical: 'Physical', special: 'Special', status: 'Status' };
   const WEATHER = { rain: 'Rain', sun: 'Harsh Sunlight', sand: 'Sandstorm', hail: 'Hail' };
+  const TERRAIN = { electric: 'Electric Terrain', grassy: 'Grassy Terrain', misty: 'Misty Terrain', psychic: 'Psychic Terrain' };
+  // Shows the field's terrain, Trick Room, and each side's screens and traps (the battle view's `field`).
+  function showField(fieldEl, f, meHud, foeHud) {
+    if (!f) return;
+    fieldEl.dataset.terrain = f.terrain || ''; fieldEl.dataset.tr = f.trick_room ? '1' : '';
+    let chip = fieldEl.querySelector('.wb-ter');
+    if (!chip) { chip = h('span', { class: 'wb-ter', hidden: true }); fieldEl.append(chip); }
+    const words = [TERRAIN[f.terrain], f.trick_room ? 'Trick Room' : ''].filter(Boolean);
+    chip.hidden = !words.length; chip.textContent = words.join(' · ');
+    meHud.side(f.me); foeHud.side(f.foe);
+  }
   const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5' };
   const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'master-ball'];
   const title = (s) => String(s || '').replace(/(^|[\s-])(\w)/g, (m, a, b) => a + b.toUpperCase());
@@ -1216,7 +1227,7 @@
   let walkSteps = 0, walking = false;
   async function reportWalk(force) {
     if (walking || !S || !walkSteps) return;
-    const sick = (S.party || []).some((p) => p.status);
+    const sick = (S.party || []).some((p) => p.status) || !!(buddyMon() && buddyMon().status);
     if (!S.buddy && !sick) { walkSteps = 0; return; }
     if (!force && walkSteps < (sick ? 10 : (S.buddy_every || 25))) return;
     const n = walkSteps; walkSteps = 0; walking = true;
@@ -1306,11 +1317,11 @@
     // Clear labels (the owner, 21 Nov 2026): the condition in words, confusion, seeds and every raised or lowered stat.
     const tags = h('div', { class: 'wb-tags', 'aria-live': 'polite' });
     const conf = h('span', { class: 'wb-tag conf', hidden: true }, 'Confused'), seed = h('span', { class: 'wb-tag seed', hidden: true }, 'Seeded');
-    const stagesEl = h('span', { class: 'wb-stages' });
+    const stagesEl = h('span', { class: 'wb-stages' }), sideEl = h('span', { class: 'wb-stages' });
     const shine = shinyMark(true); shine.hidden = true;
     const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, tags, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
-    tags.append(st, conf, seed, stagesEl);
-    const mark = () => { tags.hidden = st.hidden && conf.hidden && seed.hidden && !stagesEl.childElementCount; };
+    tags.append(st, conf, seed, stagesEl, sideEl);
+    const mark = () => { tags.hidden = st.hidden && conf.hidden && seed.hidden && !stagesEl.childElementCount && !sideEl.childElementCount; };
     mark();
     return {
       el,
@@ -1319,6 +1330,17 @@
       status(s) { st.hidden = !s; st.className = `wb-tag wb-status ${s || ''}`; st.textContent = STATUS_NAME[s] || ''; mark(); const img = el.dataset.img && document.getElementById(el.dataset.img); if (img) { img.classList.remove('st-par', 'st-brn', 'st-psn', 'st-tox', 'st-slp', 'st-frz'); if (s) img.classList.add(`st-${s}`); } },
       confused(on) { conf.hidden = !on; mark(); },
       seeded(on) { seed.hidden = !on; mark(); },
+      // Screens and traps on this side (release 11b).
+      side(f) {
+        const t = [];
+        if (f) {
+          if (f.reflect) t.push(['Reflect', 'scr']); if (f.light) t.push(['Light Screen', 'scr']);
+          if (f.spikes) t.push([`Spikes${f.spikes > 1 ? ` ×${f.spikes}` : ''}`, 'trap']); if (f.rocks) t.push(['Stealth Rock', 'trap']);
+          if (f.tspikes) t.push([`Toxic Spikes${f.tspikes > 1 ? ' ×2' : ''}`, 'trap']); if (f.web) t.push(['Sticky Web', 'trap']);
+        }
+        sideEl.replaceChildren(...t.map(([n, c]) => h('span', { class: `wb-tag ${c}` }, n)));
+        mark();
+      },
       stages(a) {
         const list = (a || []).map((n, i) => [n, i]).filter(([n]) => n);
         stagesEl.replaceChildren(...list.map(([n, i]) => h('span', { class: `wb-tag ${n > 0 ? 'up' : 'down'}` }, `${STAGE_SHORT[i]} ${n > 0 ? '▲' : '▼'}${Math.abs(n)}`)));
@@ -1355,7 +1377,7 @@
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
     const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
     showMine(mine()); meHud.confused(B.me_confused);
-    const syncTags = () => { const b = S.battle; if (!b) return; meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); };
+    const syncTags = () => { const b = S.battle; if (!b) return; showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); };
     syncTags();
     let lastType = 'normal';
     // Text: types out, waits a moment (a tap skips ahead).
@@ -1382,6 +1404,8 @@
           case 'stat': { if (e.stages) sideHud(e.side).stages(e.stages); fxStat(e.side, e.up); await line(e.text, 900); break; }
           case 'seeded': sideHud(e.side).seeded(true); fxRing(e.side, '#7fd858'); await line(e.text, 900); break;
           case 'cured': await line(e.text, 800); break;
+          case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 900); break;
+          case 'protect': fxShield(e.side); await line(e.text, 900); break;
           case 'move': { lastType = e.type || 'normal'; const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break; }
           case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.dmg) fxHit(other, lastType); if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
           case 'crit': await line(e.text, 800); break;
@@ -1433,6 +1457,7 @@
       for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.random() * 0.6, d = size * (0.55 + Math.random() * 0.25); burst.append(h('i', { style: `--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px` })); }
       field.append(burst); setTimeout(() => burst.remove(), 600);
     }
+    function fxShield(side) { const [x, y, w, hh] = at(side); const s = h('div', { class: 'wb-fx shield', style: `left:${x}px;top:${y}px;--w:${Math.max(80, w * 1.1)}px;--h:${Math.max(80, hh * 1.1)}px` }); field.append(s); setTimeout(() => s.remove(), 900); }
     function fxRing(side, c) { const [x, y, w] = at(side); const r = h('div', { class: 'wb-fx ring', style: `left:${x}px;top:${y}px;--c:${c};--z:${Math.max(70, Math.min(170, w * 0.9))}px` }); field.append(r); setTimeout(() => r.remove(), 700); }
     function fxStat(side, up) { const [x, y, w, hh] = at(side); const a = h('div', { class: `wb-fx arrows ${up ? 'up' : 'down'}`, style: `left:${x}px;top:${y}px;--w:${Math.max(60, w * 0.7)}px;--h:${Math.max(60, hh * 0.8)}px` }); field.append(a); setTimeout(() => a.remove(), 800); }
     // The damage, floating up from the Pokémon that took it.
@@ -1581,6 +1606,7 @@
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 800); break;
           case 'faint': sideImg(e.side).classList.add('faint'); await sleep(400); await line(e.text, 900); break;
           case 'weather': field.dataset.wx = e.weather || ''; await line(e.text, 900); break;
+          case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 850); break;
           case 'end': await line(e.text, 1200); break;
           default: if (e.text) await line(e.text, 800);
         }

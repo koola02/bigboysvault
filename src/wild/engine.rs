@@ -33,6 +33,22 @@ pub struct Side {
     /// Flash Fire was set off: its Fire moves are stronger.
     #[serde(default)]
     pub flash: bool,
+    /// Protect or Detect this turn, and how many times in a row (each one after the first works a third as often).
+    #[serde(default)]
+    pub protect: bool,
+    #[serde(default)]
+    pub protect_n: u32,
+    /// Whole turns on the field (Fake Out works only on the first).
+    #[serde(default)]
+    pub turns_in: u32,
+    /// Physical and special damage taken this turn (Counter, Mirror Coat).
+    #[serde(default)]
+    pub hurt_phys: u32,
+    #[serde(default)]
+    pub hurt_spec: u32,
+    /// Roar or Whirlwind: it has to leave the field.
+    #[serde(default)]
+    pub forced_out: bool,
 }
 
 /// The battlefield: the weather ("", "rain", "sun", "sand", "hail") and how many turns it has left.
@@ -42,6 +58,84 @@ pub struct Field {
     pub weather: String,
     #[serde(default)]
     pub turns: u32,
+    /// "", "electric", "grassy", "misty" or "psychic", and its turns left (release 11b).
+    #[serde(default)]
+    pub terrain: String,
+    #[serde(default)]
+    pub terrain_turns: u32,
+    /// Trick Room's turns left: the slower move first.
+    #[serde(default)]
+    pub trick_room: u32,
+    /// Each side's screens (turns left) and traps.
+    #[serde(default)]
+    pub reflect: [u32; 2],
+    #[serde(default)]
+    pub light: [u32; 2],
+    #[serde(default)]
+    pub spikes: [u32; 2],
+    #[serde(default)]
+    pub rocks: [bool; 2],
+    #[serde(default)]
+    pub tspikes: [u32; 2],
+    #[serde(default)]
+    pub web: [bool; 2],
+}
+
+/// On the ground: not Flying, no Levitate (traps and terrain only touch those).
+pub fn grounded(m: &Mon) -> bool {
+    !m.data().types.iter().any(|t| t == "flying") && !ab::has(m, "levitate")
+}
+
+/// Coming onto the field over the traps on its side. Traps never knock a Pokémon out here (it keeps 1 HP), so a team
+/// never has an empty place.
+#[allow(clippy::too_many_arguments)]
+pub fn on_entry(m: &mut Mon, side: &mut Side, field: &mut Field, idx: usize, mine: bool, foe: Foe, ev: &mut Vec<Value>) {
+    if m.hp == 0 {
+        return;
+    }
+    let who = if mine { "me" } else { "foe" };
+    let name = name_of(m, mine, foe);
+    let magic = ab::has(m, "magic-guard");
+    let hurt = |m: &mut Mon, d: u32, text: String, ev: &mut Vec<Value>| {
+        let d = d.max(1).min(m.hp.saturating_sub(1));
+        m.hp -= d;
+        ev.push(json!({ "t": "hit", "side": who, "hp": m.hp, "max": m.max_hp(), "text": text }));
+    };
+    if field.rocks[idx] && !magic {
+        let eff = effectiveness("rock", &m.data().types);
+        let d = (f64::from(m.max_hp()) * eff / 8.0).floor() as u32;
+        hurt(m, d, format!("Pointed stones dug into {}!", ab::lower_the(&name)), ev);
+    }
+    if !grounded(m) {
+        return;
+    }
+    if field.spikes[idx] > 0 && !magic {
+        let div = match field.spikes[idx] { 1 => 8, 2 => 6, _ => 4 };
+        let d = m.max_hp() / div;
+        hurt(m, d, format!("{name} is hurt by the spikes!"), ev);
+    }
+    if field.tspikes[idx] > 0 {
+        let types = &m.data().types;
+        if types.iter().any(|t| t == "poison") {
+            field.tspikes[idx] = 0;
+            ev.push(json!({ "t": "hazards", "text": format!("{name} absorbed the poison spikes!") }));
+        } else if m.status.is_empty() && !types.iter().any(|t| t == "steel") && !ab::blocks_status(m, "psn", field) {
+            let bad = field.tspikes[idx] >= 2;
+            m.status = if bad { "tox" } else { "psn" }.into();
+            side.toxic = 0;
+            ev.push(json!({ "t": "status", "side": who, "status": m.status, "text": format!("{name} was {}poisoned!", if bad { "badly " } else { "" }) }));
+        }
+    }
+    if field.web[idx] && side.stages[4] > -6 {
+        side.stages[4] -= 1;
+        ev.push(json!({ "t": "stat", "side": who, "stages": side.stages, "up": false, "text": format!("{name} was caught in a sticky web!") }));
+    }
+}
+
+/// What a side has on it now, for the screen: screens, traps, the field's terrain and Trick Room.
+pub fn field_view(f: &Field) -> Value {
+    let side = |i: usize| json!({ "reflect": f.reflect[i], "light": f.light[i], "spikes": f.spikes[i], "rocks": f.rocks[i], "tspikes": f.tspikes[i], "web": f.web[i] });
+    json!({ "terrain": f.terrain, "trick_room": f.trick_room, "me": side(0), "foe": side(1) })
 }
 
 /// Who the other side is, for the words on screen.
@@ -185,6 +279,12 @@ fn weather_mult(field: &Field, kind: &str) -> f64 {
 /// Sp. Atk against Sp. Def.
 #[allow(clippy::too_many_arguments)]
 pub fn damage(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m: &Move, eff: f64, rng: &mut Rng) -> (u32, bool) {
+    damage_to(user, us, target, them, field, m, eff, 1, rng)
+}
+
+/// One hit, with the target's side (0 the trainer's, 1 the other) for its screens.
+#[allow(clippy::too_many_arguments)]
+pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m: &Move, eff: f64, tidx: usize, rng: &mut Rng) -> (u32, bool) {
     let struggle = m.special == "struggle";
     let physical = m.cls == "physical" || struggle;
     let (ai, di) = if physical { (1, 2) } else { (3, 4) };
@@ -205,7 +305,16 @@ pub fn damage(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m
     }
     let d = d.floor().max(1.0);
     let power = if struggle { 50 } else { m.power.max(1) };
-    let power = ((f64::from(power) * ab::power_mult(user, us, m, field)).round() as u32).max(1);
+    let mut power = ((f64::from(power) * ab::power_mult(user, us, m, field)).round() as u32).max(1);
+    // Terrain: a grounded user's moves of its type are 30% stronger; Grassy halves ground-shaking moves and Misty
+    // Dragon moves against a grounded target.
+    let tmult = match (field.terrain.as_str(), m.kind.as_str()) {
+        ("electric", "electric") | ("grassy", "grass") | ("psychic", "psychic") if grounded(user) => 5325,
+        ("misty", "dragon") if grounded(target) => 2048,
+        ("grassy", _) if grounded(target) && matches!(m.slug.as_str(), "earthquake" | "bulldoze" | "magnitude") => 2048,
+        _ => 4096,
+    };
+    power = (poke_round(u64::from(power), tmult) as u32).max(1);
     // The games' order: base, weather, critical hit, random roll (85–100), same type, type, burn, the rest; each
     // multiplier over 4096, rounded the games' way (½ rounds down), the random roll and the type cut down.
     let base = ((((2 * user.level / 5 + 2) as f64) * f64::from(power) * a / d).floor() / 50.0).floor() as u64 + 2;
@@ -219,6 +328,10 @@ pub fn damage(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m
     }
     x = (x as f64 * eff).floor() as u64;
     if physical && user.status == "brn" && !ab::has(user, "guts") {
+        x = poke_round(x, 2048);
+    }
+    // Reflect and Light Screen halve hits from their side of the damage, not critical hits.
+    if !crit && ((physical && field.reflect[tidx.min(1)] > 0) || (!physical && !struggle && field.light[tidx.min(1)] > 0)) {
         x = poke_round(x, 2048);
     }
     x = poke_round(x, (ab::final_mult(user, target, m, eff) * 4096.0).round() as u64);
@@ -258,6 +371,12 @@ fn bond_endure(m: &Mon) -> u32 {
 #[allow(clippy::too_many_arguments)]
 pub fn inflict(target: &mut Mon, side: &mut Side, ail: &str, kind: &str, field: &Field, name: &str, key: &str, loud: bool, rng: &mut Rng, ev: &mut Vec<Value>) -> bool {
     if target.hp == 0 {
+        return false;
+    }
+    if (field.terrain == "misty" || (field.terrain == "electric" && ail == "slp")) && grounded(target) {
+        if loud {
+            ev.push(json!({ "t": "text", "text": format!("{name} is protected by the {} Terrain!", if field.terrain == "misty" { "Misty" } else { "Electric" }) }));
+        }
         return false;
     }
     if ail == "conf" {
@@ -389,6 +508,130 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
         }
         return (false, false);
     }
+    let (uidx, tidx) = if me { (0, 1) } else { (1, 0) };
+    if !matches!(m.special.as_str(), "protect") {
+        us.protect_n = 0;
+    }
+    match m.special.as_str() {
+        "protect" => {
+            let ok = rng.unit() < (1.0 / 3f64).powi(us.protect_n as i32) && !moved_first_last(moved_first, slug);
+            if ok {
+                us.protect = true;
+                us.protect_n += 1;
+                ev.push(json!({ "t": "protect", "side": who, "text": format!("{uname} protected itself!") }));
+            } else {
+                us.protect_n = 0;
+                ev.push(json!({ "t": "text", "text": "But it failed!" }));
+            }
+            return (false, false);
+        }
+        "reflect" | "light_screen" => {
+            let (slot, name) = if m.special == "reflect" { (&mut field.reflect[uidx], "Reflect") } else { (&mut field.light[uidx], "Light Screen") };
+            if *slot > 0 {
+                ev.push(json!({ "t": "text", "text": "But it failed!" }));
+            } else {
+                *slot = 5;
+                let what = if name == "Reflect" { "physical" } else { "special" };
+                ev.push(json!({ "t": "field", "field": field_view(field), "text": format!("{name} made {} team stronger against {what} moves!", if me { "your" } else { "the other" }) }));
+            }
+            return (false, false);
+        }
+        "spikes" | "stealth_rock" | "toxic_spikes" | "sticky_web" => {
+            let done = match m.special.as_str() {
+                "spikes" if field.spikes[tidx] < 3 => { field.spikes[tidx] += 1; Some("Spikes were scattered") }
+                "stealth_rock" if !field.rocks[tidx] => { field.rocks[tidx] = true; Some("Pointed stones float in the air") }
+                "toxic_spikes" if field.tspikes[tidx] < 2 => { field.tspikes[tidx] += 1; Some("Poison spikes were scattered") }
+                "sticky_web" if !field.web[tidx] => { field.web[tidx] = true; Some("A sticky web has been laid out") }
+                _ => None,
+            };
+            match done {
+                Some(t) => ev.push(json!({ "t": "field", "field": field_view(field), "text": format!("{t} around {}!", if me { "the other side" } else { "your team" }) })),
+                None => ev.push(json!({ "t": "text", "text": "But it failed!" })),
+            }
+            return (false, false);
+        }
+        "trick_room" => {
+            if field.trick_room > 0 {
+                field.trick_room = 0;
+                ev.push(json!({ "t": "field", "field": field_view(field), "text": "The twisted dimensions returned to normal!" }));
+            } else {
+                field.trick_room = 5;
+                ev.push(json!({ "t": "field", "field": field_view(field), "text": format!("{uname} twisted the dimensions!") }));
+            }
+            return (false, false);
+        }
+        "defog" => {
+            field.reflect[tidx] = 0;
+            field.light[tidx] = 0;
+            for i in 0..2 {
+                field.spikes[i] = 0;
+                field.rocks[i] = false;
+                field.tspikes[i] = 0;
+                field.web[i] = false;
+            }
+            ev.push(json!({ "t": "field", "field": field_view(field), "text": "The fog blew away the traps and screens!" }));
+        }
+        s if s.starts_with("terrain:") => {
+            let t = &s["terrain:".len()..];
+            if field.terrain == t {
+                ev.push(json!({ "t": "text", "text": "But it failed!" }));
+            } else {
+                field.terrain = t.to_string();
+                field.terrain_turns = 5;
+                let text = match t {
+                    "electric" => "An electric current ran across the battlefield!",
+                    "grassy" => "Grass grew to cover the battlefield!",
+                    "misty" => "Mist swirled around the battlefield!",
+                    _ => "The battlefield got weird!",
+                };
+                ev.push(json!({ "t": "field", "field": field_view(field), "text": text }));
+            }
+            return (false, false);
+        }
+        "fake_out" if us.turns_in > 0 => {
+            ev.push(json!({ "t": "text", "text": "But it failed!" }));
+            return (false, false);
+        }
+        _ => {}
+    }
+    // A shield: moves aimed at a protected Pokémon stop (not those on the user, the field or the weather).
+    let aims = !(m.cls == "status" && m.on_self && m.ail.is_empty()) && !matches!(m.special.as_str(), "defog");
+    if aims && them.protect {
+        ev.push(json!({ "t": "text", "text": format!("{tname} protected itself!") }));
+        return (false, false);
+    }
+    // Psychic Terrain: a grounded Pokémon can't be hit by a priority move.
+    if aims && field.terrain == "psychic" && m.prio > 0 && grounded(target) {
+        ev.push(json!({ "t": "text", "text": format!("{tname} is protected by the Psychic Terrain!") }));
+        return (false, false);
+    }
+    if m.special == "roar" {
+        if ab::has(target, "suction-cups") {
+            ev.push(json!({ "t": "text", "text": format!("{tname} anchors itself with {}!", ab::title("suction-cups")) }));
+        } else {
+            them.forced_out = true;
+        }
+        return (false, false);
+    }
+    // One-hit knockouts: never on a higher level, Sturdy holds, Sheer Cold never on an Ice type.
+    if m.special == "ohko" {
+        let ice = |x: &Mon| x.data().types.iter().any(|t| t == "ice");
+        if target.level > user.level || ab::has(target, "sturdy") || (slug == "sheer-cold" && ice(target)) {
+            ev.push(json!({ "t": "immune", "side": other, "text": format!("{tname} is unaffected!") }));
+            return (false, false);
+        }
+        let base = if slug == "sheer-cold" && !ice(user) { 20 } else { 30 };
+        let p = base + user.level - target.level;
+        if !ab::always_hits(user, target) && rng.below(100) >= p {
+            ev.push(json!({ "t": "miss", "side": who, "text": format!("{uname}'s attack missed!") }));
+            return (false, false);
+        }
+        let d = target.hp;
+        target.hp = 0;
+        ev.push(json!({ "t": "hit", "side": other, "hp": 0, "max": target.max_hp(), "eff": 1.0, "crit": false, "dmg": d }));
+        ev.push(json!({ "t": "text", "text": "It's a one-hit KO!" }));
+        return (true, false);
+    }
     if m.special == "focus_energy" {
         if us.crit >= 2 {
             ev.push(json!({ "t": "text", "text": "But it failed!" }));
@@ -486,7 +729,21 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
                 "fixed40" => (40, false),
                 "level" => (user.level, false),
                 "half" => ((target.hp / 2).max(1), false),
-                _ => damage(user, us, target, them, field, m, eff, rng),
+                "counter" | "mirror_coat" => {
+                    let got = if m.special == "counter" { us.hurt_phys } else { us.hurt_spec };
+                    if got == 0 {
+                        ev.push(json!({ "t": "text", "text": "But it failed!" }));
+                        return (false, false);
+                    }
+                    (got * 2, false)
+                }
+                "weight" | "weight_ratio" | "gyro" | "electro" => {
+                    let p = varied_power(&m.special, user, us, target, them, field);
+                    let mut m2 = m.clone();
+                    m2.power = p;
+                    damage_to(user, us, target, them, field, &m2, eff, tidx, rng)
+                }
+                _ => damage_to(user, us, target, them, field, m, eff, tidx, rng),
             };
             crit_any |= crit;
             // Sturdy: at full HP it holds on with 1 HP.
@@ -505,6 +762,11 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             d = d.min(target.hp);
             target.hp -= d;
             dealt += d;
+            if m.cls == "physical" {
+                them.hurt_phys += d;
+            } else if m.cls == "special" {
+                them.hurt_spec += d;
+            }
             ev.push(json!({ "t": "hit", "side": other, "hp": target.hp, "max": target.max_hp(), "eff": eff, "crit": crit, "dmg": d }));
             // A physical move touches: the target's ability may answer.
             if m.cls == "physical" && d > 0 {
@@ -556,6 +818,14 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
         if !fainted && moved_first && flinch > 0 && !secondary_off && !ab::has(target, "inner-focus") && rng.chance(flinch * ab::chance_mult(user)) {
             flinched = true;
         }
+    }
+    if m.special == "rapid_spin" && user.hp > 0 && (field.spikes[uidx] > 0 || field.rocks[uidx] || field.tspikes[uidx] > 0 || field.web[uidx] || us.seeded) {
+        field.spikes[uidx] = 0;
+        field.rocks[uidx] = false;
+        field.tspikes[uidx] = 0;
+        field.web[uidx] = false;
+        us.seeded = false;
+        ev.push(json!({ "t": "field", "field": field_view(field), "text": format!("{uname} blew away the traps!") }));
     }
     if m.special == "leech_seed" {
         if target.data().types.iter().any(|t| t == "grass") {
@@ -631,7 +901,7 @@ pub fn goes_first(a: &Mon, a_side: &Side, a_move: &str, b: &Mon, b_side: &Side, 
     }
     let (asp, bsp) = (speed_of(a, a_side, field), speed_of(b, b_side, field));
     if asp != bsp {
-        return asp > bsp;
+        return if field.trick_room > 0 { asp < bsp } else { asp > bsp };
     }
     rng.chance(50)
 }
@@ -653,6 +923,10 @@ pub fn run_turn(a: &mut Mon, a_side: &mut Side, a_move: Option<&str>, b: &mut Mo
         (None, Some(y)) => order.push((false, y.to_string())),
         (None, None) => {}
     }
+    a_side.hurt_phys = 0;
+    a_side.hurt_spec = 0;
+    b_side.hurt_phys = 0;
+    b_side.hurt_spec = 0;
     let mut flinch_next = false;
     let mut someone_fainted = false;
     for (i, (is_a, k)) in order.iter().enumerate() {
@@ -682,7 +956,9 @@ pub fn run_turn(a: &mut Mon, a_side: &mut Side, a_move: Option<&str>, b: &mut Mo
             end_of_turn(b, b_side, a, field, false, foe, rng, ev);
         }
         weather_tick(field, ev);
+        field_tick(field, ev);
     }
+    turn_over(a_side, b_side);
 }
 
 /// Burn, poison, badly poisoned, Leech Seed, weather and end-of-turn abilities. Returns true if the Pokémon fainted.
@@ -694,6 +970,10 @@ pub fn end_of_turn(m: &mut Mon, side: &mut Side, other: &mut Mon, field: &Field,
     let who = if mine { "me" } else { "foe" };
     let name = name_of(m, mine, foe);
     ab::end_turn(m, side, field, mine, foe, rng, ev);
+    if field.terrain == "grassy" && grounded(m) && m.hp > 0 && m.hp < m.max_hp() {
+        m.hp = (m.hp + (m.max_hp() / 16).max(1)).min(m.max_hp());
+        ev.push(json!({ "t": "heal", "side": who, "hp": m.hp, "max": m.max_hp(), "text": format!("{name}'s HP was restored by the Grassy Terrain.") }));
+    }
     if mine && matches!(foe, Foe::Wild) && m.hp > 0 && m.friend >= 220 && !m.status.is_empty() && rng.chance(20) {
         m.status.clear();
         m.sleep = 0;
@@ -730,6 +1010,86 @@ pub fn end_of_turn(m: &mut Mon, side: &mut Side, other: &mut Mon, field: &Field,
         }
     }
     m.hp == 0
+}
+
+/// Terrain, Trick Room and screens count down at the end of each turn.
+pub fn field_tick(field: &mut Field, ev: &mut Vec<Value>) {
+    let mut changed = vec![];
+    if field.terrain_turns > 0 {
+        field.terrain_turns -= 1;
+        if field.terrain_turns == 0 {
+            changed.push(format!("The {} Terrain faded.", ab::title(&field.terrain)));
+            field.terrain.clear();
+        }
+    }
+    if field.trick_room > 0 {
+        field.trick_room -= 1;
+        if field.trick_room == 0 {
+            changed.push("The twisted dimensions returned to normal!".to_string());
+        }
+    }
+    for i in 0..2 {
+        let whose = if i == 0 { "Your team's" } else { "The other side's" };
+        if field.reflect[i] > 0 {
+            field.reflect[i] -= 1;
+            if field.reflect[i] == 0 {
+                changed.push(format!("{whose} Reflect wore off!"));
+            }
+        }
+        if field.light[i] > 0 {
+            field.light[i] -= 1;
+            if field.light[i] == 0 {
+                changed.push(format!("{whose} Light Screen wore off!"));
+            }
+        }
+    }
+    for text in changed {
+        ev.push(json!({ "t": "field", "field": field_view(field), "text": text }));
+    }
+}
+
+/// Shields last a turn; everyone has been out one turn longer.
+pub fn turn_over(a_side: &mut Side, b_side: &mut Side) {
+    for s in [a_side, b_side] {
+        s.protect = false;
+        s.turns_in += 1;
+    }
+}
+
+/// A shield used when the other side has already moved this turn still counts (kept simple: it always may).
+fn moved_first_last(_moved_first: bool, _slug: &str) -> bool {
+    false
+}
+
+/// Power that depends on weight (Low Kick, Grass Knot; Heavy Slam, Heat Crash) or Speed (Gyro Ball, Electro Ball).
+pub fn varied_power(kind: &str, user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field) -> u32 {
+    let (wu, wt) = (f64::from(user.data().weight.max(1)) / 10.0, f64::from(target.data().weight.max(1)) / 10.0);
+    match kind {
+        "weight" => match wt {
+            w if w < 10.0 => 20,
+            w if w < 25.0 => 40,
+            w if w < 50.0 => 60,
+            w if w < 100.0 => 80,
+            w if w < 200.0 => 100,
+            _ => 120,
+        },
+        "weight_ratio" => match wt / wu {
+            r if r > 0.5 => 40,
+            r if r > 0.3335 => 60,
+            r if r > 0.2501 => 80,
+            r if r > 0.2001 => 100,
+            _ => 120,
+        },
+        "gyro" => {
+            let (su, st) = (speed_of(user, us, field).max(1.0), speed_of(target, them, field));
+            ((25.0 * st / su).floor() as u32 + 1).min(150)
+        }
+        _ => {
+            let (su, st) = (speed_of(user, us, field), speed_of(target, them, field));
+            let r = if su <= 0.0 { 2.0 } else { st / su };
+            if r > 1.0 || st <= 0.0 { 40 } else if r > 0.5 { 60 } else if r > 0.3334 { 80 } else if r > 0.25 { 120 } else { 150 }
+        }
+    }
 }
 
 /// The weather counts down at the end of each turn.
@@ -792,6 +1152,20 @@ pub fn pick_move(w: &mut Mon, ws: &Side, target: &Mon, ts: &Side, field: &Field,
         }
         if m.special == "focus_energy" {
             return if ws.crit >= 2 { 0.0 } else { 20.0 };
+        }
+        match m.special.as_str() {
+            "protect" => return if ws.protect_n > 0 { 0.0 } else { 12.0 },
+            "reflect" => return if field.reflect[1] > 0 { 0.0 } else { 26.0 },
+            "light_screen" => return if field.light[1] > 0 { 0.0 } else { 26.0 },
+            "spikes" => return if field.spikes[0] >= 3 { 0.0 } else { 18.0 },
+            "stealth_rock" => return if field.rocks[0] { 0.0 } else { 24.0 },
+            "toxic_spikes" => return if field.tspikes[0] >= 2 { 0.0 } else { 16.0 },
+            "sticky_web" => return if field.web[0] { 0.0 } else { 16.0 },
+            "trick_room" => return if field.trick_room > 0 { 0.0 } else { 8.0 },
+            "defog" => return 4.0,
+            "roar" => return 6.0,
+            s if s.starts_with("terrain:") => return if field.terrain == s["terrain:".len()..] { 0.0 } else { 20.0 },
+            _ => {}
         }
         // Stat moves: less useful once the stages are high.
         let room = m.stats.iter().map(|(k, ch)| stage_index(k).map_or(0, |i| if m.on_self { 6 - ws.stages[i] * ch.signum() } else { 6 + ts.stages[i] * ch.signum() })).max().unwrap_or(0);

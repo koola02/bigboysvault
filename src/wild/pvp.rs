@@ -221,6 +221,7 @@ impl Pvp {
                 }
                 let name = self.team[s][to].data().name.clone();
                 ev.push(json!({ "t": "send", "side": if s == 0 { "me" } else { "foe" }, "index": to, "switch": true, "text": format!("{} withdrew {out}! Go! {name}!", self.names[s]) }));
+                engine::on_entry(&mut self.team[s][to], &mut self.sides[s], &mut self.field, s, s == 0, Foe::Trainer, &mut ev);
                 let (me, other) = (self.team[s][to].clone(), self.team[1 - s][self.active[1 - s]].clone());
                 abilities::on_enter(&me, s == 0, &other, &mut self.sides[1 - s], &mut self.field, Foe::Trainer, &mut ev);
             }
@@ -244,6 +245,28 @@ impl Pvp {
             let [t0, t1] = &mut self.team;
             let [s0, s1] = &mut self.sides;
             engine::run_turn(&mut t0[a0], s0, moves[0].as_deref(), &mut t1[a1], s1, moves[1].as_deref(), &mut self.field, Foe::Trainer, rng, &mut ev);
+        }
+        // Roar or Whirlwind: another of that trainer's Pokémon is dragged out (when there is one).
+        for s in 0..2 {
+            if !std::mem::take(&mut self.sides[s].forced_out) || self.team[s][self.active[s]].hp == 0 {
+                continue;
+            }
+            let others: Vec<usize> = (0..self.team[s].len()).filter(|i| *i != self.active[s] && self.team[s][*i].hp > 0).collect();
+            if others.is_empty() {
+                ev.push(json!({ "t": "text", "text": "But it failed!" }));
+                continue;
+            }
+            let to = others[rng.below(others.len() as u32) as usize];
+            self.active[s] = to;
+            self.sides[s] = Side::default();
+            if !self.seen[s].contains(&to) {
+                self.seen[s].push(to);
+            }
+            let name = self.team[s][to].data().name.clone();
+            ev.push(json!({ "t": "send", "side": if s == 0 { "me" } else { "foe" }, "index": to, "switch": true, "text": format!("{name} was dragged out!") }));
+            engine::on_entry(&mut self.team[s][to], &mut self.sides[s], &mut self.field, s, s == 0, Foe::Trainer, &mut ev);
+            let (me, other) = (self.team[s][to].clone(), self.team[1 - s][self.active[1 - s]].clone());
+            abilities::on_enter(&me, s == 0, &other, &mut self.sides[1 - s], &mut self.field, Foe::Trainer, &mut ev);
         }
         // Knock-outs, and the next Pokémon out at once.
         for s in 0..2 {
@@ -280,6 +303,7 @@ impl Pvp {
                 }
                 let name = self.team[s][next].data().name.clone();
                 ev.push(json!({ "t": "send", "side": if s == 0 { "me" } else { "foe" }, "index": next, "text": format!("{} sent out {name}!", self.names[s]) }));
+                engine::on_entry(&mut self.team[s][next], &mut self.sides[s], &mut self.field, s, s == 0, Foe::Trainer, &mut ev);
                 let (me, other) = (self.team[s][next].clone(), self.team[1 - s][self.active[1 - s]].clone());
                 abilities::on_enter(&me, s == 0, &other, &mut self.sides[1 - s], &mut self.field, Foe::Trainer, &mut ev);
             }
@@ -302,6 +326,14 @@ impl Pvp {
                 if let Some(w) = v.get("winner").and_then(|x| x.as_str()).map(str::to_string) {
                     v["winner"] = json!(if w == "me" { "foe" } else { "me" });
                 }
+                if let Some(f) = v.get_mut("field").and_then(|f| f.as_object_mut()) {
+                    let me = f.remove("me");
+                    let foe = f.remove("foe");
+                    if let (Some(me), Some(foe)) = (me, foe) {
+                        f.insert("me".into(), foe);
+                        f.insert("foe".into(), me);
+                    }
+                }
             }
             v
         };
@@ -318,7 +350,7 @@ impl Pvp {
             "me": { "name": self.names[s], "team": self.team[s].iter().map(mon).collect::<Vec<_>>(), "active": self.active[s], "switches_left": MAX_SWITCHES - self.switches[s], "chose": self.choice[s].is_some() || (self.phase == "team" && !self.team[s].is_empty()), "left": self.left(s) },
             "foe": { "name": self.names[o], "active": if self.phase == "battle" || done { self.team[o].get(self.active[o]).map(mon) } else { None }, "seen": seen_foe,
                      "team": if done { Some(self.team[o].iter().map(mon).collect::<Vec<_>>()) } else { None }, "left": self.left(o), "chose": self.choice[o].is_some() || (self.phase == "team" && !self.team[o].is_empty()) },
-            "weather": self.field.weather,
+            "weather": self.field.weather, "field": flip(&json!({ "field": engine::field_view(&self.field) }))["field"].clone(),
             "log": self.log.iter().filter(|(t, _)| *t >= since).map(|(t, e)| json!({ "turn": t, "events": e.iter().map(flip).collect::<Vec<_>>() })).collect::<Vec<_>>(),
             "winner": if done { Some(match self.winner { Some(w) if w == s => "me", Some(_) => "foe", None => "none" }) } else { None },
             "reason": self.reason, "turns": self.turn, "duration": if self.started > 0 { (if done { self.ended } else { now }) - self.started } else { 0 },

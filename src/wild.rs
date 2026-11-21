@@ -51,6 +51,9 @@ pub struct Species {
     pub myth: bool,
     #[serde(default)]
     pub shape: String,
+    /// Weight in tenths of a kilogram (Low Kick, Heavy Slam …).
+    #[serde(default)]
+    pub weight: u32,
     pub evolves: Vec<Evo>,
     pub tier: String,
     pub shiny_tier: String,
@@ -70,6 +73,9 @@ pub struct AbilityInfo {
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Move {
+    /// Its key (filled in when the data loads).
+    #[serde(default)]
+    pub slug: String,
     pub name: String,
     #[serde(rename = "type")]
     pub kind: String,
@@ -136,7 +142,13 @@ pub struct Data {
 
 /// The game's data, as the browser gets it too (`GET /arcade/wild-adventures/data`).
 pub const DATA_JSON: &str = include_str!("../data/wild.json");
-pub static DATA: LazyLock<Data> = LazyLock::new(|| serde_json::from_str(DATA_JSON).expect("data/wild.json"));
+pub static DATA: LazyLock<Data> = LazyLock::new(|| {
+    let mut d: Data = serde_json::from_str(DATA_JSON).expect("data/wild.json");
+    for (k, m) in d.moves.iter_mut() {
+        m.slug.clone_from(k);
+    }
+    d
+});
 
 fn species(slug: &str) -> Option<&'static Species> {
     DATA.species.get(slug)
@@ -813,13 +825,20 @@ impl Save {
             }
         }
     }
+    /// The Pokémon Center heals every Pokémon the trainer has (the team, the Buddy, Storage), not those away
+    /// training (the owner, 21 Nov 2026: a Buddy from Storage kept its condition after the Center).
     fn heal_all(&mut self) {
-        let ids = self.party.clone();
-        for id in ids {
-            if let Some(m) = self.mon_mut(id) {
-                m.heal();
-            }
+        for m in self.mons.iter_mut().filter(|m| !m.away) {
+            m.heal();
         }
+    }
+    /// The team and the Buddy (who may come from Storage): the Pokémon walking with the trainer.
+    fn walking_with(&self) -> Vec<u64> {
+        let mut ids = self.party.clone();
+        if self.buddy != 0 && !ids.contains(&self.buddy) && self.mon(self.buddy).is_some_and(|m| !m.away) {
+            ids.push(self.buddy);
+        }
+        ids
     }
 }
 
@@ -1110,6 +1129,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 b.fought.push(mon);
             }
             ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {name}!") }));
+            if let Some(m) = save.mon_mut(mon) {
+                engine::on_entry(m, &mut b.me, &mut b.field, 0, true, Foe::Wild, &mut ev);
+            }
             let new = save.mon(mon).expect("checked").clone();
             abilities::on_enter(&new, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
             if forced {
@@ -1141,6 +1163,14 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     save.mons[mine_idx] = mine.clone();
     b.wild = wild.clone();
 
+    // Roar or Whirlwind: in a wild battle the battle is over (the games' rule).
+    if (b.foe.forced_out && wild.hp > 0) || (b.me.forced_out && mine.hp > 0) {
+        let text = if b.foe.forced_out { format!("The wild {} was blown away!", wild.data().name) } else { format!("{} was blown away! The battle is over.", mine.data().name) };
+        ev.push(json!({ "t": "end", "result": "ran", "text": text }));
+        save.battles += 1;
+        save.battle = None;
+        return Ok(ev);
+    }
     if wild.hp == 0 {
         ev.push(json!({ "t": "faint", "side": "foe", "text": format!("The wild {} fainted!", wild.data().name) }));
         win(save, &b, now, rng, &mut ev);
@@ -1487,12 +1517,13 @@ pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
     save.steps += u64::from(steps);
     let mut cured = vec![];
     if save.battle.is_none() {
-        let sick = save.party.iter().any(|id| save.mon(*id).is_some_and(|m| !m.status.is_empty()));
+        let with = save.walking_with();
+        let sick = with.iter().any(|id| save.mon(*id).is_some_and(|m| !m.status.is_empty()));
         if sick {
             save.ail_steps += steps;
             if save.ail_steps >= AIL_STEPS {
                 save.ail_steps = 0;
-                let ids = save.party.clone();
+                let ids = with;
                 for id in ids {
                     if let Some(m) = save.mon_mut(id) {
                         let word = match m.status.as_str() {
@@ -2304,7 +2335,7 @@ pub fn view(save: &Save, now: i64) -> Value {
 fn battle_view(b: &Battle) -> Value {
     json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
         "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0,
-        "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded })
+        "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded, "field": engine::field_view(&b.field) })
 }
 
 // ---------------------------------------------------------------- saving
@@ -3356,5 +3387,30 @@ mod exact_rules_tests {
         }
         assert!((6_500..7_500).contains(&n[2]) && (6_500..7_500).contains(&n[3]), "{n:?}");
         assert!((2_600..3_400).contains(&n[4]) && (2_600..3_400).contains(&n[5]), "{n:?}");
+    }
+}
+
+#[cfg(test)]
+mod buddy_condition_tests {
+    use super::*;
+
+    #[test]
+    fn a_buddy_from_storage_heals_too() {
+        let mut rng = Rng::seeded(9);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let mut extra = Mon::new("rattata", 5, false, &mut rng);
+        extra.id = 999;
+        extra.hp = extra.max_hp();
+        extra.status = "psn".into();
+        s.mons.push(extra);
+        set_buddy(&mut s, 999).unwrap();
+        assert!(!s.party.contains(&999), "the Buddy is in Storage");
+        buddy_walk(&mut s, 45, 100, &mut rng).unwrap();
+        assert!(s.mon(999).unwrap().status.is_empty(), "walking wore the Buddy's poison off");
+        s.mon_mut(999).unwrap().status = "brn".into();
+        heal_at_center(&mut s).unwrap();
+        assert!(s.mon(999).unwrap().status.is_empty(), "the Pokémon Center heals the Buddy");
     }
 }
