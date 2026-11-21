@@ -46,11 +46,17 @@
     { id: 'daisuke', map: 'emberfall', zones: ['magma_pass'], speed: 1.1, members: [{ look: 'daisuke' }, { mon: 111, role: 'follow' }] },
     { id: 'kento', map: 'obsidian', zones: ['obsidian'], speed: 1.1, members: [{ look: 'kento' }, { mon: 66, role: 'ahead' }] },
     { id: 'hana', map: 'emberfall', zones: ['emberfall'], speed: 1.2, observe: true, members: [{ look: 'hana' }, { mon: 37, role: 'circle' }] },
+    // Region 3, Azure Coast (release 12b, the owner's list).
+    { id: 'marina', map: 'azure', zones: ['crystal_reef', 'seabreeze'], speed: 1.2, observe: true, members: [{ look: 'marina' }, { mon: 131, role: 'follow', scale: 1.2 }] },
+    { id: 'hiro', map: 'azure', zones: ['azureport', 'seabreeze'], speed: 1.2, members: [{ look: 'hiro' }, { mon: 320, role: 'follow' }] },
+    { id: 'aiko', map: 'azure', zones: ['wailmer_bay'], speed: 1.6, members: [{ look: 'aiko' }, { mon: 418, role: 'ahead' }] },
+    { id: 'kai', map: 'azure', zones: ['crystal_reef'], speed: 1.5, members: [{ look: 'kai' }, { mon: 458, role: 'circle' }] },
+    { id: 'riku', map: 'azure', zones: ['moonlit'], speed: 1.0, observe: true, members: [{ look: 'riku' }, { mon: 279, role: 'beside' }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
   const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
-    ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento']];
-  const MAX_GROUPS = 15;
+    ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku']];
+  const MAX_GROUPS = 19;
   // The regions' ambient Pokémon (release 12a, the owner's rules): three kinds a region, roaming only their own
   // ground (`near`: beside one of these tiles, `on`: on one of these), coming and going at random, greeting each other
   // when they meet. Separate from wild Pokémon: never battled, never caught, never in the way.
@@ -58,10 +64,16 @@
     { mon: 218, map: 'emberfall', zones: ['magma_pass', 'solstice'], near: '3', count: 3, motion: 'sway', speed: 0.8 }, // Slugma by the lava
     { mon: 322, map: 'emberfall', zones: ['magma_pass', 'cinderpeak', 'solstice'], on: '19', count: 3, motion: 'bob', speed: 1.0 }, // Numel on the paths
     { mon: 324, map: 'emberfall', zones: ['emberfall', 'magma_pass'], near: '54K', count: 2, motion: 'sleep', speed: 0.7 }, // Torkoal by the springs and rocks
+    // Azure Coast (release 12b): Wailmer swim along the shore and leap now and then; Wingull fly over the beaches and
+    // land on the docks by the boats; Tentacool drift in the shallows and round the reef.
+    { mon: 320, map: 'azure', zones: ['wailmer_bay', 'azureport'], on: 'W', near: 'SR6', water: true, count: 4, motion: 'swim', speed: 0.8, jump: true },
+    { mon: 278, map: 'azure', zones: ['wailmer_bay', 'azureport', 'seabreeze'], on: 'S6', count: 4, motion: 'float', speed: 1.6 },
+    { mon: 72, map: 'azure', zones: ['crystal_reef', 'seabreeze'], on: 'aW', water: true, count: 4, motion: 'float', speed: 0.6 },
   ];
   // The regions' legendary sightings: very rare, a few seconds, never battled or caught.
   const LEGENDS = [
-    { mon: 244, map: 'emberfall', zones: ['solstice'], on: '9', effect: 'fire', key: 'wa-entei', name: 'Entei' },
+    { mon: 244, map: 'emberfall', zones: ['solstice'], on: '9', effect: 'fire', key: 'wa-entei', name: 'Entei', msg: "Entei appeared! It's watching you from the crater's rim..." },
+    { mon: 382, map: 'azure', zones: ['moonlit'], on: 'W', water: true, far: true, effect: 'water', key: 'wa-kyogre', name: 'Kyogre', msg: 'Something huge is surfacing out at sea... Kyogre!', stays: true },
   ];
   // Where people stop to watch Pinewood's screens (facing up).
   const SCREEN_SPOTS = [[73, 52], [75, 52], [74, 53], [55, 44], [66, 44]];
@@ -448,7 +460,8 @@
       const key = `${def.map}|${def.mon}`; if (groundCache.has(key)) return groundCache.get(key);
       const m = h.maps[def.map]; const ok = [];
       if (m) for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) {
-        if (!def.zones.includes(m.z[y][x]) || !m.walk(x, y) || m.npcs.some((n) => n.x === x && n.y === y)) continue;
+        if (!def.zones.includes(m.z[y][x]) || (!def.water && !m.walk(x, y)) || m.npcs.some((n) => n.x === x && n.y === y)) continue;
+        if (def.far && [-2, -1, 0, 1, 2].some((dy) => [-2, -1, 0, 1, 2].some((dx) => m.t[y + dy] && m.t[y + dy][x + dx] && m.t[y + dy][x + dx] !== 'W'))) continue;
         if (def.on && !def.on.includes(m.t[y][x])) continue;
         if (def.near && ![[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => def.near.includes(m.t[y + dy][x + dx]))) continue;
         ok.push([x, y]);
@@ -475,6 +488,7 @@
       if (e.leaving && !(P.map === e.map && inView(e.x, e.y, 2))) { e.present = false; e.next = now + rnd(20000, 90000); return; }
       if (e.moving || now < e.next) return;
       if (now < (e.greetUntil || 0)) return;
+      if (e.def.jump && Math.random() < 0.08) { e.jumpAt = now; e.next = now + rnd(1500, 3000); return; }
       // Rests a while, or wanders a step or two on its own ground.
       if (Math.random() < 0.4) { e.next = now + rnd(1500, 5000); if (Math.random() < 0.3) e.dir = e.dir === 'left' ? 'right' : 'left'; return; }
       const g = ground(e.def), busy = taken(e.map, e);
@@ -515,7 +529,8 @@
         for (let k = 0; k < 8; k++) { const nx = Object.values(DIRS).map(([dx, dy]) => [cur[0] + dx, cur[1] + dy]).filter(([x, y]) => g.set.has(`${x},${y}`) && !seen.has(`${x},${y}`)); if (!nx.length) break; cur = pick(nx); seen.add(`${cur[0]},${cur[1]}`); route.push(cur); }
         Object.assign(L, { present: true, start: now, until: now + rnd(8000, 11000), route, next: now + 1400 });
         try { localStorage.setItem(L.def.key, String(Date.now())); } catch (_) { /* fine */ }
-        if (h.toast) h.toast(`${L.def.name} appeared! It's watching you from the crater's rim...`, 3600);
+        if (L.def.stays) L.route = [];
+        if (h.toast) h.toast(L.def.msg, 3600);
       }
     }
     function legendUpdate(L, now, dt) {
@@ -680,7 +695,14 @@
         const x = e.px - ox, y = e.py - oy;
         const im = h.monIcon(e.mon);
         const greeting = now < (e.greetUntil || 0);
-        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
+        const jp = e.jumpAt ? (now - e.jumpAt) / 900 : 2;
+        if (jp < 1) {
+          // A leap out of the water: up in an arc, a ring of splash where it left and where it lands.
+          const lift = Math.sin(jp * Math.PI) * 14;
+          things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y - lift, { motion: 'bob', seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
+          over.push(() => { c.globalAlpha = 1 - jp; c.strokeStyle = '#ffffff'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x + 8, y + 15, 6 + jp * 10, 2 + jp * 3, 0, 0, Math.PI * 2); c.stroke();
+            for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; c.fillStyle = '#e8f8ff'; c.fillRect(Math.round(x + 8 + Math.cos(a) * jp * 12), Math.round(y + 12 - Math.sin(jp * Math.PI) * 8 + Math.sin(a) * 3), 2, 2); } c.globalAlpha = 1; });
+        } else things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
         if (greeting) over.push(() => bubble(c, x, y - 4, '♥', now));
         else if (e.motion === 'sleep' && !e.moving) over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
@@ -693,8 +715,23 @@
         things.push({ y: L.py + 15, draw: () => {
           c.globalAlpha = 0.35 * alpha + Math.sin(now / 160) * 0.08; c.fillStyle = L.def.effect === 'fire' ? '#ff8a2a' : '#5fb6ff';
           c.beginPath(); c.ellipse(x + 8, y + 15, 14, 5, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
-          drawPoke(c, im, x, y, { moving: L.moving, motion: 'bob', seed: L.seed, flip: L.dir === 'right', scale: L.scale, alpha }, now);
+          if (L.def.effect === 'water') {
+            // Kyogre rises out of the sea and sinks back: only its upper body shows above the water.
+            const rise = Math.min(1, p / 1500, left / 1500);
+            c.save(); c.beginPath(); c.rect(x - 30, y - 60, 76, 60 + 12); c.clip();
+            drawPoke(c, im, x, y + 18 - rise * 18, { motion: 'swim', seed: L.seed, flip: L.dir === 'right', scale: 2.2, alpha }, now);
+            c.restore();
+          } else drawPoke(c, im, x, y, { moving: L.moving, motion: 'bob', seed: L.seed, flip: L.dir === 'right', scale: L.scale, alpha }, now);
         } });
+        if (L.def.effect === 'water') {
+          // Rings spreading on the water and spray falling round it.
+          over.push(() => {
+            for (let r2 = 0; r2 < 3; r2++) { const k = ((now / 1600) + r2 / 3) % 1; c.globalAlpha = alpha * (1 - k) * 0.8; c.strokeStyle = '#e8f8ff'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x + 8, y + 14, 14 + k * 26, 4 + k * 8, 0, 0, Math.PI * 2); c.stroke(); }
+            for (let i = 0; i < 12; i++) { const k = ((now / 1100) + i / 12) % 1, a = i * 0.52; c.globalAlpha = alpha * (1 - k); c.fillStyle = i % 2 ? '#bfe9ff' : '#ffffff'; c.fillRect(Math.round(x + 8 + Math.cos(a) * (10 + k * 14)), Math.round(y - 14 + k * 26 - Math.sin(k * Math.PI) * 10), 2, 2); }
+            c.globalAlpha = 1;
+          });
+          continue;
+        }
         over.push(() => {
           for (let i = 0; i < 10; i++) {
             const k = ((now / 1400) + i / 10) % 1, ex = x + 8 + Math.sin(i * 2.1 + now / 300) * 10, ey = y + 10 - k * 34;

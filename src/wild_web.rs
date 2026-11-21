@@ -37,7 +37,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "10";
+const DATA_V: &str = "11";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -245,7 +245,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         }
         "pos" => {
             let map = text(body, "map");
-            if !["valley", "cave", "training", "emberfall", "obsidian"].contains(&map.as_str()) {
+            if !["valley", "cave", "training", "emberfall", "obsidian", "azure"].contains(&map.as_str()) {
                 return Err("There's no such place.".into());
             }
             s.map = map;
@@ -797,7 +797,7 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
         return Ok(ok(json!({ "ok": true })));
     }
     let map = text(&body, "map");
-    if !["valley", "cave", "training", "emberfall", "obsidian"].contains(&map.as_str()) {
+    if !["valley", "cave", "training", "emberfall", "obsidian", "azure"].contains(&map.as_str()) {
         return Ok(fail(StatusCode::BAD_REQUEST, "There's no such place."));
     }
     let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);

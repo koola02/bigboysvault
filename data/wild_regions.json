@@ -1318,6 +1318,326 @@
           ]
         }
       ]
+    },
+    {
+      "id": "azure",
+      "name": "Azure Coast",
+      "areas": [
+        {
+          "id": "azureport",
+          "name": "Azureport City",
+          "unlock": 20,
+          "levels": [
+            22,
+            26
+          ],
+          "wild": []
+        },
+        {
+          "id": "wailmer_bay",
+          "name": "Wailmer Bay",
+          "unlock": 20,
+          "levels": [
+            22,
+            28
+          ],
+          "wild": [
+            {
+              "p": "krabby",
+              "w": 8
+            },
+            {
+              "p": "staryu",
+              "w": 6
+            },
+            {
+              "p": "shellder",
+              "w": 6
+            },
+            {
+              "p": "psyduck",
+              "w": 7
+            },
+            {
+              "p": "slowpoke",
+              "w": 5
+            },
+            {
+              "p": "horsea",
+              "w": 5
+            },
+            {
+              "p": "buizel",
+              "w": 6
+            },
+            {
+              "p": "corphish",
+              "w": 5
+            },
+            {
+              "p": "wooper",
+              "w": 5
+            },
+            {
+              "p": "marill",
+              "w": 5
+            },
+            {
+              "p": "ducklett",
+              "w": 4
+            },
+            {
+              "p": "clauncher",
+              "w": 3
+            },
+            {
+              "p": "wimpod",
+              "w": 3
+            },
+            {
+              "p": "pyukumuku",
+              "w": 3
+            },
+            {
+              "p": "cramorant",
+              "w": 1
+            },
+            {
+              "p": "kingler",
+              "w": 3,
+              "level": 30
+            },
+            {
+              "p": "golduck",
+              "w": 2,
+              "level": 33
+            },
+            {
+              "p": "floatzel",
+              "w": 2,
+              "level": 30
+            },
+            {
+              "p": "starmie",
+              "w": 1,
+              "level": 32
+            }
+          ]
+        },
+        {
+          "id": "seabreeze",
+          "name": "Seabreeze Village",
+          "unlock": 20,
+          "levels": [
+            20,
+            24
+          ],
+          "tied": true,
+          "wild": [
+            {
+              "p": "magikarp",
+              "w": 1
+            },
+            {
+              "p": "psyduck",
+              "w": 1
+            },
+            {
+              "p": "krabby",
+              "w": 1
+            },
+            {
+              "p": "poliwag",
+              "w": 1
+            }
+          ]
+        },
+        {
+          "id": "crystal_reef",
+          "name": "Crystal Reef",
+          "unlock": 22,
+          "levels": [
+            24,
+            30
+          ],
+          "wild": [
+            {
+              "p": "corsola",
+              "w": 6
+            },
+            {
+              "p": "luvdisc",
+              "w": 6
+            },
+            {
+              "p": "qwilfish",
+              "w": 5
+            },
+            {
+              "p": "chinchou",
+              "w": 6
+            },
+            {
+              "p": "remoraid",
+              "w": 5
+            },
+            {
+              "p": "finneon",
+              "w": 5
+            },
+            {
+              "p": "clamperl",
+              "w": 4
+            },
+            {
+              "p": "shellder",
+              "w": 5
+            },
+            {
+              "p": "staryu",
+              "w": 4
+            },
+            {
+              "p": "frillish",
+              "w": 3
+            },
+            {
+              "p": "mareanie",
+              "w": 4
+            },
+            {
+              "p": "skrelp",
+              "w": 3
+            },
+            {
+              "p": "horsea",
+              "w": 5
+            },
+            {
+              "p": "alomomola",
+              "w": 2
+            },
+            {
+              "p": "seel",
+              "w": 4
+            },
+            {
+              "p": "spheal",
+              "w": 4
+            },
+            {
+              "p": "mantine",
+              "w": 1,
+              "level": 32
+            },
+            {
+              "p": "lanturn",
+              "w": 2,
+              "level": 32
+            },
+            {
+              "p": "toxapex",
+              "w": 1,
+              "level": 35
+            },
+            {
+              "p": "seadra",
+              "w": 2,
+              "level": 32
+            }
+          ]
+        },
+        {
+          "id": "moonlit",
+          "name": "Moonlit Island",
+          "unlock": 25,
+          "levels": [
+            28,
+            36
+          ],
+          "wild": [
+            {
+              "p": "seel",
+              "w": 6
+            },
+            {
+              "p": "spheal",
+              "w": 6
+            },
+            {
+              "p": "snorunt",
+              "w": 4
+            },
+            {
+              "p": "zubat",
+              "w": 6
+            },
+            {
+              "p": "shellder",
+              "w": 5
+            },
+            {
+              "p": "swinub",
+              "w": 4
+            },
+            {
+              "p": "snom",
+              "w": 3
+            },
+            {
+              "p": "bergmite",
+              "w": 3
+            },
+            {
+              "p": "delibird",
+              "w": 3
+            },
+            {
+              "p": "sneasel",
+              "w": 3,
+              "time": "night"
+            },
+            {
+              "p": "dratini",
+              "w": 2
+            },
+            {
+              "p": "lapras",
+              "w": 1
+            },
+            {
+              "p": "golbat",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "dewgong",
+              "w": 2,
+              "level": 36
+            },
+            {
+              "p": "sealeo",
+              "w": 2,
+              "level": 34
+            },
+            {
+              "p": "cloyster",
+              "w": 1,
+              "level": 38
+            },
+            {
+              "p": "gyarados",
+              "w": 1,
+              "level": 38
+            },
+            {
+              "p": "glalie",
+              "w": 1,
+              "level": 42
+            }
+          ]
+        }
+      ]
     }
   ]
 }

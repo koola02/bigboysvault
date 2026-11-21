@@ -11,8 +11,8 @@
 // Pinewood's streets (release 10i): A road, J pedestrian crossing, l lantern post, i street light, h bench, k bicycle
 // rack, o flower planter, u parasol table, d wooden patio deck (walkable), x bamboo fence, y sakura tree.
 (function (root) {
-  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd', '1', '2', '6', '7', '9']);
-  const WILD = new Set(['T', 'R', 'C', 'D', '2', '7']);
+  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd', '1', '2', '6', '7', '9', 'a']);
+  const WILD = new Set(['T', 'R', 'C', 'D', '2', '7', 'a']);
 
   function grid(w, h, fill) {
     const t = []; for (let y = 0; y < h; y++) t.push(new Array(w).fill(fill));
@@ -267,8 +267,9 @@
     rect(m, 0, 31, 4, 2, '9');
     m.warps.push({ x: 0, y: 31, to: 'valley', tx: 93, ty: 46, dir: 'left' }, { x: 0, y: 32, to: 'valley', tx: 93, ty: 47, dir: 'left' });
     rect(m, 15, 42, 2, 22, '9');
-    npc('coastguard', 17, 58, 'hiker', 'left', ['The road south to the Azure Coast is being cleared. It opens soon!'], { gate: 'coast', blocks: [15, 59], unlock: 99 });
-    npc('coastguard2', 14, 58, 'jenny', 'right', ['Rockslides on the coast road. Please come back later!'], { gate: 'coast', blocks: [16, 59], unlock: 99 });
+    npc('coastguard', 17, 58, 'hiker', 'left', ['The road south leads to the Azure Coast. Trainers of Level 20 and up may go on.'], { gate: 'coast', blocks: [15, 59], unlock: 20 });
+    npc('coastguard2', 14, 58, 'jenny', 'right', ['Sea air ahead! The coast is open to trainers of Level 20 and up.'], { gate: 'coast', blocks: [16, 59], unlock: 20 });
+    m.warps.push({ x: 15, y: 63, to: 'azure', tx: 19, ty: 2, dir: 'down' }, { x: 16, y: 63, to: 'azure', tx: 20, ty: 2, dir: 'down' });
     // Emberfall Village, north: hot springs on boardwalks and wooden houses.
     rect(m, 3, 3, 28, 16, '1'); zone(m, 3, 3, 28, 16, 'emberfall');
     rect(m, 15, 18, 2, 3, '9');
@@ -316,6 +317,71 @@
     for (const [x, y] of [[19, 26], [20, 26], [19, 25], [20, 20], [19, 15], [12, 13], [8, 8], [12, 4], [23, 7], [26, 13], [31, 15], [31, 19], [28, 20], [4, 18]]) set(m, x, y, '7');
     set(m, 19, 28, 'U'); set(m, 20, 28, 'U'); rect(m, 19, 27, 2, 1, '7');
     m.warps.push({ x: 19, y: 28, to: 'emberfall', tx: 47, ty: 50, dir: 'down' }, { x: 20, y: 28, to: 'emberfall', tx: 47, ty: 50, dir: 'down' });
+    return m;
+  }
+
+  // ------------------------------------------------------------------ Region 3: Azure Coast (release 12b)
+  // The owner (21 Nov 2026): beaches, tropical islands, coral reefs, fishing docks, sea caves and turquoise sea; Water,
+  // Flying, Ice and Poison Pokémon. Five places: Azureport City (Poké Center, shops, restaurants, a big harbor),
+  // Wailmer Bay (a long beach), Seabreeze Village (fishing houses, seafood stalls, docks), Crystal Reef (shallow coral
+  // water you can wade) and Moonlit Island (sea-cave rocks, hidden beaches, a lighthouse; Kyogre is seen out at sea).
+  // Tiles: S sand, W sea, R reeds, 6 boardwalk / dock, a shallow reef water (wild), f palm tree, z a moored boat,
+  // I coral, M sea-cave rock, T tall grass.
+  function azure() {
+    const m = grid(92, 72, 'W');
+    m.id = 'azure'; m.name = 'Azure Coast';
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); };
+    const solidFront = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    // The coast road in from Cinderpeak (north).
+    rect(m, 18, 0, 4, 4, '9');
+    m.warps.push({ x: 19, y: 0, to: 'emberfall', tx: 15, ty: 61, dir: 'up' }, { x: 20, y: 0, to: 'emberfall', tx: 16, ty: 61, dir: 'up' });
+    // Azureport City, north-west: a plaza, the Poké Center and Pokémart, restaurants, and a harbor of docks and boats.
+    rect(m, 1, 3, 38, 24, 'S'); zone(m, 1, 3, 38, 26, 'azureport');
+    rect(m, 3, 4, 34, 16, 'L');
+    building(4, 5, 6, 3, 'center', 'Poké Center'); building(12, 5, 5, 3, 'mart', 'Pokémart');
+    const stall = (x, y, kind, name, sgn) => { building(x, y, 3, 2, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; b.stall = true; solidFront(b); };
+    stall(22, 6, 'sushi', 'Sushi Restaurant', 'SUSHI'); stall(26, 6, 'boba', 'Bubble Tea', 'BOBA'); stall(30, 6, 'takoyaki', 'Takoyaki Bar', 'TAKOYAKI');
+    for (const x of [23, 27, 31]) { set(m, x, 10, 'u'); set(m, x - 1, 10, 'q'); set(m, x + 1, 10, 'q'); }
+    building(4, 12, 4, 3, 'home5', 'Harbor House'); building(10, 12, 4, 3, 'home2', 'Sailor House'); building(30, 13, 4, 3, 'home6', 'Garden Villa');
+    for (const [x, y] of [[2, 4], [37, 4], [2, 19], [37, 19], [20, 14], [17, 18]]) set(m, x, y, 'f');
+    set(m, 20, 9, 'o'); set(m, 16, 11, 'h'); set(m, 26, 15, 'h'); set(m, 36, 9, 'o');
+    sign(19, 11, 'Azureport City. The harbor is south. Wailmer Bay is east.');
+    // The harbor: piers into the sea, boats moored beside them.
+    rect(m, 6, 20, 30, 2, '6'); for (const x of [8, 16, 24, 32]) { rect(m, x, 22, 2, 7, '6'); set(m, x - 1, 24, 'z'); set(m, x + 2, 26, 'z'); }
+    // Wailmer Bay, north-east: a long beach with reeds and palms.
+    rect(m, 39, 3, 50, 13, 'S'); zone(m, 39, 3, 52, 16, 'wailmer_bay');
+    rect(m, 36, 9, 4, 2, '9');
+    rect(m, 42, 4, 44, 3, 'G'); scatter(m, 42, 4, 44, 3, 'F', 0.1, 141, ['G']);
+    for (const [x, y, w, h] of [[45, 8, 6, 3], [58, 9, 7, 3], [72, 8, 6, 3], [82, 10, 5, 3]]) rect(m, x, y, w, h, 'R', ['S']);
+    for (const [x, y] of [[41, 7], [53, 6], [66, 7], [79, 6], [88, 8], [50, 13], [76, 13]]) set(m, x, y, 'f');
+    sign(44, 12, 'Wailmer Bay. Watch for Wailmer leaping offshore!');
+    // Seabreeze Village, south-west: fishing houses, seafood stalls and its own docks.
+    rect(m, 1, 30, 28, 18, 'S'); zone(m, 1, 29, 30, 20, 'seabreeze');
+    rect(m, 13, 27, 2, 4, '6');
+    building(3, 31, 4, 3, 'home3', 'Fisher Hut'); building(9, 31, 4, 3, 'home8', 'Net House'); building(3, 37, 4, 3, 'home2', 'Old Boathouse');
+    stall(16, 32, 'sushi', 'Seafood Stall', 'FRESH FISH'); stall(20, 32, 'yakitori', 'Grilled Squid', 'SQUID');
+    rect(m, 10, 38, 8, 4, 'R', ['S']);
+    rect(m, 20, 40, 9, 2, '6'); rect(m, 27, 42, 2, 5, '6'); set(m, 26, 45, 'z'); set(m, 29, 44, 'z');
+    for (const [x, y] of [[2, 30], [27, 31], [2, 46], [15, 45]]) set(m, x, y, 'f');
+    // Crystal Reef, south: shallow water you can wade, coral all over, reached from the village's dock.
+    rect(m, 29, 34, 28, 16, 'a'); zone(m, 29, 32, 30, 20, 'crystal_reef');
+    rect(m, 28, 40, 2, 2, '6');
+    scatter(m, 29, 34, 28, 16, 'I', 0.09, 151, ['a']);
+    rect(m, 29, 40, 28, 2, 'a');
+    // Moonlit Island, south-east: sand, sea-cave rocks, tall grass, a lighthouse; a long pier from the bay.
+    ellipse(m, 74, 52, 14, 12, 'S'); zone(m, 56, 36, 36, 36, 'moonlit');
+    ellipse(m, 78, 57, 6, 5, 'M'); ellipse(m, 66, 46, 3, 2, 'M');
+    rect(m, 68, 49, 6, 4, 'T', ['S']); rect(m, 80, 46, 5, 4, 'T', ['S']); rect(m, 70, 58, 4, 4, 'T', ['S']);
+    rect(m, 70, 16, 2, 26, 'Q');
+    building(84, 50, 2, 3, 'lighthouse', 'Moonlit Lighthouse'); solidFront(m.buildings[m.buildings.length - 1]);
+    for (const [x, y] of [[62, 54], [86, 56], [74, 42]]) set(m, x, y, 'f');
+    sign(72, 43, 'Moonlit Island. On calm nights, something huge stirs out at sea.');
+    // People of the town.
+    npc('joy', 7, 9, 'joy', 'down', ['Welcome to the Azureport Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('clerk', 14, 9, 'clerk', 'down', ['Welcome! Net Balls and Dive Balls sell fast by the sea.'], { action: 'shop' });
+    npc('chef', 24, 9, 'villager1', 'down', ['Fresh sushi, caught this morning in Wailmer Bay!']);
     return m;
   }
 
@@ -380,7 +446,7 @@
   }
 
   function build() {
-    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian() };
+    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure() };
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);

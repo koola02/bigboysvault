@@ -96,6 +96,12 @@
     blaine: { name: 'Blaine', skin: '#e9b98c', hair: '#f2f2f2', style: 'short', top: '#f2f2f2', top2: '#d8343a', legs: '#3a3a3a', shoes: '#2a2a2a', coat: true },
     daisuke: { name: 'Hiker Daisuke', skin: '#c98a5a', hair: '#3a2a20', style: 'bucket', hat: '#8a6a3a', hat2: '#6a4a2a', top: '#b8573a', top2: '#8a3a2a', legs: '#5a4a3a', shoes: '#3a2a20', vest: true },
     kento: { name: 'Miner Kento', skin: '#d9a070', hair: '#2a2430', style: 'cap', hat: '#f2c94c', hat2: '#d8a830', top: '#6b7280', top2: '#f2a93b', legs: '#3a4a6a', shoes: '#3a2a20' },
+    // Region 3's people (release 12b).
+    marina: { name: 'Marina', skin: '#f6c9a0', hair: '#3a8ab8', style: 'long', top: '#f2f2f2', top2: '#3a8ab8', legs: '#2a4a7a', shoes: '#3a3a3a', coat: true },
+    hiro: { name: 'Captain Hiro', skin: '#d9a070', hair: '#3a2a20', style: 'cap', hat: '#1f2f6a', hat2: '#f2f2f2', top: '#f2f2f2', top2: '#1f2f6a', legs: '#1f2f6a', shoes: '#2a2a2a' },
+    aiko: { name: 'Aiko', skin: '#f8d4b4', hair: '#e8a03a', style: 'pony', top: '#f2c94c', top2: '#e05a3a', legs: '#3b6fd1', shorts: true, shoes: '#c9a46a' },
+    kai: { name: 'Kai', skin: '#e9b98c', hair: '#2a2430', style: 'short', top: '#1f8a8a', top2: '#2fb3b3', legs: '#1f2f6a', shorts: true, shoes: '#2fb3b3' },
+    riku: { name: 'Riku', skin: '#f0c49a', hair: '#8a8a8a', style: 'short', top: '#c0393b', top2: '#f2f2f2', legs: '#3a3a3a', shoes: '#2a2a2a', vest: true },
     hana: { name: 'Attendant Hana', skin: '#f8d4b4', hair: '#2a2430', style: 'long', top: '#f08ab0', top2: '#ffffff', legs: '#c8507a', skirt: true, shoes: '#6b4424' },
     oak: { name: 'Professor Oak', skin: '#f0c7a0', hair: '#bdbdbd', style: 'short', top: '#f2f2f2', top2: '#b8573a', legs: '#6b4a2e', shoes: '#4a3020', coat: true },
     joy: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', top: '#ffe0ec', top2: '#f07aa8', legs: '#ffffff', skirt: true, shoes: '#ffffff' },
@@ -739,7 +745,8 @@
       const c = m.t[y][x], v = (x * 7 + y * 13) % 8;
       const dx = x * T - ox, dy = y * T - oy;
       let ground = c;
-      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : 'G';
+      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
+      if (c === 'f') ground = 'S';
       if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
       if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
       if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
@@ -759,6 +766,7 @@
       if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
       if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
+      if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.palm(v), dx - 4, dy - 16) });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });

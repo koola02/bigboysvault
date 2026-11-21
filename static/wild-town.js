@@ -149,7 +149,7 @@
     training: { roof: '#2f6a3a', roof2: '#4a9a55', sign: 'TRAINING CENTER', signCol: '#a8f0a0', door: '#9fdcff', tall: true },
     house: { roof: '#5a4636', roof2: '#7a6048', sign: '', door: '#c9a46a', home: true },
   };
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || kind === 'billboard' || kind === 'lab'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
     const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : 16, H = b.h * 16 + extra;
@@ -163,6 +163,15 @@
     else if (HOUSE[b.kind]) houseArt(g, px, b, HOUSE[b.kind], W, H, doorX);
     else if (b.kind === 'lab') labArt(g, px, W, H, doorX);
     else if (CIVIC[b.kind]) civicArt(g, px, W, H, doorX, b.kind, CIVIC[b.kind]);
+    else if (b.kind === 'lighthouse') {
+      // Moonlit Island's lighthouse (release 12b): a white tower with red bands, a glass lamp room and a red dome.
+      const cx = W / 2, base = H - 3;
+      px(cx - 9, base - 6, '#6b707a', 18, 6); px(cx - 9, base - 6, '#8a8f9a', 18, 1);
+      for (let y = 14; y < base - 6; y++) { const half = 5 + Math.round(((y - 14) / (base - 20)) * 3); px(cx - half, y, Math.floor((y - 14) / 7) % 2 ? '#c0393b' : '#f4f1ea', half * 2, 1); px(cx - half, y, '#00000022', 1, 1); }
+      px(cx - 2, base - 13, '#3a2616', 4, 7);
+      px(cx - 7, 13, '#1c1f26', 14, 2); px(cx - 5, 6, '#1c1f26', 10, 7); px(cx - 4, 7, '#ffe58a', 8, 5); px(cx - 1, 7, '#fff6c8', 2, 5);
+      g.fillStyle = '#c0393b'; g.beginPath(); g.arc(cx, 6, 5, Math.PI, 0); g.fill(); px(cx - 1, 0, '#1c1f26', 2, 2);
+    }
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
