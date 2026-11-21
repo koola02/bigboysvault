@@ -910,6 +910,34 @@ pub fn is_night(now: i64) -> bool {
 /// Who appears in an area: first a rarity by the owner's chances, then a Pokémon of that rarity from the area's list
 /// (a shiny counts with its own rarity). A rarity the area has nobody for falls back to the next more common one.
 pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
+    roll_encounter_with(area, night, 1.0, rng)
+}
+
+/// Kinds caught for the Shiny Charm (release 11f): shinies twice as likely after that.
+pub const CHARM_KINDS: usize = 50;
+pub fn has_charm(save: &Save) -> bool {
+    save.caught.len() >= CHARM_KINDS
+}
+
+/// This game hour's mass outbreak (release 11f): one place, one of its everyday Pokémon, the same for every trainer.
+/// (area id, species)
+pub fn outbreak(now: i64) -> Option<(String, String)> {
+    let hour = now.div_euclid(DAY_SECS);
+    let areas: Vec<&Area> = DATA.regions.iter().flat_map(|r| r.areas.iter()).filter(|a| !a.tied && !a.hidden && !a.wild.is_empty()).collect();
+    if areas.is_empty() {
+        return None;
+    }
+    let mut rng = Rng::seeded(hour as u64 ^ 0x5EED_0B7E);
+    let a = areas[rng.below(areas.len() as u32) as usize];
+    let pool: Vec<&Wild> = a.wild.iter().filter(|w| w.time.is_empty() && species(&w.p).is_some_and(|s| matches!(tier_key(&s.tier), "common" | "uncommon" | "rare"))).collect();
+    if pool.is_empty() {
+        return None;
+    }
+    Some((a.id.clone(), pool[rng.below(pool.len() as u32) as usize].p.clone()))
+}
+
+/// An encounter with a shiny multiplier (the Shiny Charm doubles shiny chances).
+pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
     if area.tied {
         // Pinewood: one of its Pokémon, each as likely; a shiny as rarely as the Shiny Legendary / Mythical tier.
         let list: Vec<&Wild> = area.wild.iter().filter(|w| !((w.time == "day" && night) || (w.time == "night" && !night)) && species(&w.p).is_some()).collect();
@@ -917,7 +945,7 @@ pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String
             return None;
         }
         let w = list[rng.below(list.len() as u32) as usize];
-        let shiny = rng.below(1000) < rarity_chances()[6];
+        let shiny = f64::from(rng.below(1000)) < f64::from(rarity_chances()[6]) * shiny_mult;
         let s = species(&w.p)?;
         let tier = tier_key(if shiny { &s.shiny_tier } else { &s.tier });
         let level = if w.level > 0 { w.level } else { rng.range(area.levels[0], area.levels[1]) };
@@ -931,7 +959,7 @@ pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String
         let Some(s) = species(&w.p) else { continue };
         // Each Pokémon of the place, plain under its rarity and shiny under its shiny rarity.
         by_tier.entry(tier_key(&s.tier)).or_default().push((w.p.clone(), false, f64::from(w.w), w.level));
-        by_tier.entry(tier_key(&s.shiny_tier)).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE, w.level));
+        by_tier.entry(tier_key(&s.shiny_tier)).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult, w.level));
     }
     if by_tier.is_empty() {
         return None;
@@ -1105,6 +1133,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             ev.push(json!({ "t": "shake", "shakes": shakes, "caught": caught, "crit": crit_cap }));
             if caught {
                 let new_species = !save.caught.contains(&b.wild.sp);
+                if new_species && save.caught.len() + 1 == CHARM_KINDS {
+                    ev.push(json!({ "t": "text", "text": format!("That's {CHARM_KINDS} kinds caught! Professor Oak sent you the Shiny Charm: shiny Pokémon are twice as likely now.") }));
+                }
                 let mut mon = b.wild.clone();
                 mon.status.clear();
                 mon.ball = ball.clone();
@@ -1505,7 +1536,19 @@ pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
         return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
     }
     save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
-    let (sp, shiny, level, tier) = roll_encounter(a, is_night(now), rng).ok_or("Nothing lives here.")?;
+    let mult = if has_charm(save) { 2.0 } else { 1.0 };
+    // A mass outbreak here this hour: four in ten of the Pokémon met are that one, shiny one time in ten.
+    let burst = outbreak(now).filter(|(aid, _)| *aid == a.id);
+    let (sp, shiny, level, tier) = match burst {
+        Some((_, osp)) if rng.chance(40) => {
+            let s = species(&osp).ok_or("Nothing lives here.")?;
+            let shiny = rng.unit() < 0.1 * mult;
+            let lv = a.wild.iter().find(|w| w.p == osp).map_or(0, |w| w.level);
+            let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) };
+            (osp.clone(), shiny, level.max(1), tier_key(if shiny { &s.shiny_tier } else { &s.tier }))
+        }
+        _ => roll_encounter_with(a, is_night(now), mult, rng).ok_or("Nothing lives here.")?,
+    };
     let wild = Mon::new(&sp, level, shiny, rng);
     save.seen.insert(sp.clone());
     save.last_encounter = now;
@@ -2565,6 +2608,8 @@ pub fn view(save: &Save, now: i64) -> Value {
         "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
+        "outbreak": outbreak(now).map(|(aid, sp)| json!({ "area": aid, "area_name": area(&aid).map(|a| a.name.clone()).unwrap_or_default(), "sp": sp, "name": species(&sp).map(|s| s.name.clone()).unwrap_or_default(), "dex": species(&sp).map_or(0, |s| s.id), "ends": (now.div_euclid(DAY_SECS) + 1) * DAY_SECS - now })),
+        "shiny_charm": has_charm(save), "charm_kinds": CHARM_KINDS,
     })
 }
 
@@ -3759,5 +3804,39 @@ mod ball_tests {
         assert_eq!(ball_mult(&s, &b, "repeat-ball", 100), Some(3.5));
         assert!(ball_mult(&s, &b, "potion", 100).is_none());
         assert!(critical_capture_mult(600) > critical_capture_mult(10));
+    }
+}
+
+#[cfg(test)]
+mod outbreak_tests {
+    use super::*;
+
+    #[test]
+    fn outbreaks_and_the_shiny_charm() {
+        // The same outbreak for the whole hour, often a different one the next.
+        let (a1, s1) = outbreak(3600 * 10 + 5).unwrap();
+        assert_eq!(outbreak(3600 * 10 + 3000), Some((a1.clone(), s1.clone())));
+        let distinct: std::collections::HashSet<_> = (0..40).filter_map(|h| outbreak(h * DAY_SECS)).collect();
+        assert!(distinct.len() > 10, "{}", distinct.len());
+        assert!(area(&a1).unwrap().wild.iter().any(|w| w.p == s1));
+        // In the outbreak's place, its Pokémon turns up far more often.
+        let mut rng = Rng::seeded(4);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let h = (0..200).map(|h| h * DAY_SECS + 60).find(|t| outbreak(*t).is_some_and(|(a, _)| area(&a).is_some_and(|x| x.unlock <= 1))).unwrap();
+        let (aid, osp) = outbreak(h).unwrap();
+        let mut hits = 0;
+        for i in 0..400 {
+            s.pending = None;
+            let ev = spawn(&mut s, &aid, h + i, &mut rng).unwrap();
+            hits += u32::from(ev[0]["sp"] == osp.as_str());
+        }
+        assert!(hits > 140, "{hits} of 400");
+        // The Shiny Charm at 50 kinds: more shinies in the meadow.
+        let meadow = area("meadow").unwrap();
+        let count = |m: f64, rng: &mut Rng| (0..20_000).filter(|_| roll_encounter_with(meadow, false, m, rng).unwrap().1).count();
+        let (plain, charm) = (count(1.0, &mut rng), count(2.0, &mut rng));
+        assert!(charm as f64 > plain as f64 * 1.5, "{plain} {charm}");
     }
 }

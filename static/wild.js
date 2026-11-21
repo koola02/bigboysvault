@@ -567,6 +567,8 @@
     if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } }
     const wildArea = m.wild(P.x, P.y);
     forageStep(m, wildArea);
+    const ob = S && S.outbreak;
+    if (ob && wildArea === ob.area && outbreakSaid !== `${ob.area}|${ob.sp}`) { outbreakSaid = `${ob.area}|${ob.sp}`; toast(`Mass outbreak! Lots of ${ob.name} in ${ob.area_name} this hour.`, 3600); }
     if (wildArea && !spot) {
       stepsSince++;
       const a = areaOf(wildArea);
@@ -598,7 +600,20 @@
   }
   // The Buddy finds things (the owner, 21 Nov 2026): where wild Pokémon live, half as often as they turn up; the
   // server decides every find (`wild::forage`), the game only says how many steps and where.
-  let forageN = 0, forageKind = '', foraging = false, budEmoteUntil = 0;
+  let forageN = 0, forageKind = '', foraging = false, budEmoteUntil = 0, outbreakSaid = '';
+  // The outbreak's marker: the place's tile nearest its middle, worked out once per outbreak.
+  let obSpot = null, obKey = '';
+  function outbreakSpot(m) {
+    const ob = S && S.outbreak; if (!ob) return null;
+    const key = `${P.map}|${ob.area}`; if (key === obKey) return obSpot;
+    obKey = key; obSpot = null;
+    const tiles = [];
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.wild(x, y) === ob.area) tiles.push([x, y]);
+    if (!tiles.length) return null;
+    const cx = tiles.reduce((s, t) => s + t[0], 0) / tiles.length, cy = tiles.reduce((s, t) => s + t[1], 0) / tiles.length;
+    obSpot = tiles.reduce((b, t) => (Math.hypot(t[0] - cx, t[1] - cy) < Math.hypot(b[0] - cx, b[1] - cy) ? t : b), tiles[0]);
+    return obSpot;
+  }
   function forageStep(m, wildArea) {
     if (!S || !S.buddy || !buddyMon() || !wildArea) { if (forageN) forageFlush(); return; }
     const a = areaOf(wildArea);
@@ -750,6 +765,16 @@
     }
     // Pokémon training on the mats.
     if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
+    // The outbreak's marker: its Pokémon in a bubble over the place.
+    const obAt = mode !== 'title' && outbreakSpot(m);
+    if (obAt) {
+      const im = monIcon(S.outbreak.dex, false), x = obAt[0] * T - ox, y = obAt[1] * T - oy - 14 + (Math.floor(now / 400) % 2);
+      things.push({ y: 1e8, draw: () => {
+        bg.globalAlpha = 0.9; bg.fillStyle = '#16131c'; bg.beginPath(); bg.arc(x + 8, y + 2, 11, 0, 7); bg.fill(); bg.fillStyle = '#ffd166'; bg.beginPath(); bg.arc(x + 8, y + 2, 9.5, 0, 7); bg.fill(); bg.globalAlpha = 1;
+        if (im.complete && im.naturalWidth) bg.drawImage(im, x + 8 - 10, y + 2 - 9, 20, 15);
+        bg.fillStyle = '#16131c'; bg.fillRect(x + 6, y + 12, 4, 3);
+      } });
+    }
     // The Buddy, one step behind.
     const bud = buddyMon();
     if (bud && mode !== 'title' && B.map === P.map) {
@@ -2098,7 +2123,9 @@
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
-          h('dl', { class: 'wm-facts' }, h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches), h('dt', null, 'Places Found'), h('dd', null, (S.visited || []).length), h('dt', null, 'Storage'), h('dd', null, `${(S.storage || []).length + (S.party || []).length} Of ${S.storage_cap || 60}`))),
+          h('dl', { class: 'wm-facts' }, h('dt', null, 'Shiny Charm'), h('dd', null, S.shiny_charm ? 'Yes: Shiny Pokémon Twice As Likely' : `At ${S.charm_kinds} Kinds Caught (${(S.caught || []).length} So Far)`),
+            S.outbreak ? h('dt', null, 'Mass Outbreak') : null, S.outbreak ? h('dd', null, `${S.outbreak.name} In ${S.outbreak.area_name} (${Math.max(1, Math.ceil(S.outbreak.ends / 60))} Min Left)`) : null,
+            h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches), h('dt', null, 'Places Found'), h('dd', null, (S.visited || []).length), h('dt', null, 'Storage'), h('dd', null, `${(S.storage || []).length + (S.party || []).length} Of ${S.storage_cap || 60}`))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Trainer Level Rewards'), h('ul', { class: 'wt-rewards' }, (S.rewards || []).map((r) => h('li', { class: r.reached ? 'got' : '' }, h('i', null, r.reached ? '✓' : `${r.level}`), h('div', null, h('b', null, `Lv. ${r.level} · ${r.name}`), h('small', null, r.text, r.live ? '' : ' (Coming Later)')))))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Badges'), h('div', { class: 'wt-badges' }, META.badges.map((b) => { const got = (S.badges || []).find((x) => x.key === b.key); return h('div', { class: `wt-badge ${got ? '' : 'off'}` }, h('i', null, got ? '★' : '☆'), h('div', null, h('b', null, b.name), h('small', null, got ? `Earned ${new Date(got.at * 1000).toLocaleDateString()}` : b.how))); }))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Start Over'), h('p', null, 'Choose a new character and starter and begin again. Everything in this game is deleted.'), h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm danger', onclick: startOver }, 'Start Over'))))));
