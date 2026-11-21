@@ -53,6 +53,9 @@ pub enum Foe {
 
 pub fn name_of(m: &Mon, mine: bool, foe: Foe) -> String {
     let n = &m.data().name;
+    if !m.tag.is_empty() {
+        return format!("{}'s {n}", m.tag);
+    }
     match (mine, foe) {
         (true, _) => n.clone(),
         (false, Foe::Wild) => format!("The wild {n}"),
@@ -142,7 +145,9 @@ pub fn eff_text(eff: f64) -> Option<&'static str> {
 }
 
 fn immune_text(target: &Mon, target_mine: bool) -> String {
-    if target_mine {
+    if !target.tag.is_empty() {
+        format!("It doesn't affect {}'s {}!", target.tag, target.data().name)
+    } else if target_mine {
         format!("It doesn't affect {}!", target.data().name)
     } else {
         "It doesn't affect the opposing Pokémon!".to_string()

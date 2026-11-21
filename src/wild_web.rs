@@ -138,6 +138,9 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
     let id = m.id;
     let result = with_db(&app, move |c| {
         let tx = c.unchecked_transaction()?;
+        if matches!(what.as_str(), "encounter" | "engage") && wild::pvp::busy(&tx, id)? {
+            return Ok(Err("You're in a trainer battle.".to_string()));
+        }
         let mut s = wild::load(&tx, id)?;
         let locked = wild::locked_mons(&tx, id)?;
         let out = run(&mut s, &what, &body, now, &locked);
@@ -622,8 +625,8 @@ pub async fn leaderboard(State(app): State<App>, h: HeaderMap) -> Res {
         let level: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("Lv. {} · {} XP", s.level(), s.xp))).collect();
         all.sort_by(|a, b| b.1.caught.len().cmp(&a.1.caught.len()).then(b.1.xp.cmp(&a.1.xp)));
         let dex: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("{} Caught", s.caught.len()))).collect();
-        all.sort_by(|a, b| b.1.wins.cmp(&a.1.wins).then(b.1.xp.cmp(&a.1.xp)));
-        let wins: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("{} Won", s.wins))).collect();
+        all.sort_by(|a, b| (b.1.wins + b.1.pvp_wins).cmp(&(a.1.wins + a.1.pvp_wins)).then(b.1.xp.cmp(&a.1.xp)));
+        let wins: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("{} Won", s.wins + s.pvp_wins))).collect();
         Ok(json!({ "level": level, "dex": dex, "wins": wins }))
     })
     .await?;
@@ -724,35 +727,39 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
             all.insert(id, Here { name: s.name.clone(), look: s.look.clone(), level: s.level(), rank: wild::rank(s.level()), buddy: buddy_card(&s), map: map.clone(), x, y, dir: dir.clone(), busy, at: now, trail: [(x, y)].into(), seq: 1 });
         }
     }
-    let Ok(mut all) = HERE.lock() else {
-        return Ok(ok(json!({ "others": [], "online": 0 })));
-    };
-    all.retain(|_, h| now - h.at <= HERE_FOR);
-    if let Some(h) = all.get_mut(&id) {
-        if h.map != map {
-            h.trail.clear();
-        }
-        let walked = body["steps"].as_array().map(|a| a.iter().rev().take(TRAIL).rev().filter_map(|p| Some((p[0].as_i64()?.clamp(0, 400) as i32, p[1].as_i64()?.clamp(0, 400) as i32))).collect::<Vec<_>>()).unwrap_or_default();
-        for p in walked.into_iter().chain(std::iter::once((x, y))) {
-            if h.trail.back() != Some(&p) {
-                h.trail.push_back(p);
-                h.seq += 1;
+    // The lock is let go before waiting on the database.
+    let (others, online) = {
+        let Ok(mut all) = HERE.lock() else {
+            return Ok(ok(json!({ "others": [], "online": 0 })));
+        };
+        all.retain(|_, h| now - h.at <= HERE_FOR);
+        if let Some(h) = all.get_mut(&id) {
+            if h.map != map {
+                h.trail.clear();
             }
+            let walked = body["steps"].as_array().map(|a| a.iter().rev().take(TRAIL).rev().filter_map(|p| Some((p[0].as_i64()?.clamp(0, 400) as i32, p[1].as_i64()?.clamp(0, 400) as i32))).collect::<Vec<_>>()).unwrap_or_default();
+            for p in walked.into_iter().chain(std::iter::once((x, y))) {
+                if h.trail.back() != Some(&p) {
+                    h.trail.push_back(p);
+                    h.seq += 1;
+                }
+            }
+            while h.trail.len() > TRAIL {
+                h.trail.pop_front();
+            }
+            (h.map, h.x, h.y, h.dir, h.busy, h.at) = (map.clone(), x, y, dir, busy, now);
         }
-        while h.trail.len() > TRAIL {
-            h.trail.pop_front();
-        }
-        (h.map, h.x, h.y, h.dir, h.busy, h.at) = (map.clone(), x, y, dir, busy, now);
-    }
-    let others: Vec<Value> = all
-        .iter()
-        .filter(|(k, h)| **k != id && h.map == map)
-        .map(|(k, h)| json!({ "id": k, "name": h.name, "look": h.look, "level": h.level, "rank": h.rank, "x": h.x, "y": h.y, "dir": h.dir, "busy": h.busy, "buddy": h.buddy, "seq": h.seq, "trail": h.trail.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>() }))
-        .collect();
-    let online = all.len();
-    drop(all);
+        let others: Vec<Value> = all
+            .iter()
+            .filter(|(k, h)| **k != id && h.map == map)
+            .map(|(k, h)| json!({ "id": k, "name": h.name, "look": h.look, "level": h.level, "rank": h.rank, "x": h.x, "y": h.y, "dir": h.dir, "busy": h.busy, "buddy": h.buddy, "seq": h.seq, "trail": h.trail.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>() }))
+            .collect();
+        let online = all.len();
+        (others, online)
+    };
     let (asks, mine) = asks_for(id, now);
-    Ok(ok(json!({ "others": others, "online": online, "asks": asks, "ask": mine })))
+    let fight = with_db(&app, move |c| Ok(wild::pvp::current(c, id)?.map(|(pid, p)| json!({ "id": pid, "phase": p.phase })))).await?;
+    Ok(ok(json!({ "others": others, "online": online, "asks": asks, "ask": mine, "pvp": fight })))
 }
 
 /// `POST /admin/wild/xp` {name, mon, remove}: the vault's team takes experience back from one Pokémon (to correct a
@@ -911,6 +918,10 @@ pub async fn ask(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) 
                         _ => "That request is over.".to_string(),
                     });
                 }
+                if yes && a.kind == "battle" {
+                    // Started below (it needs the database); the request stays open until then.
+                    return Ok(json!({ "ok": true, "kind": "battle", "start": from, "from": from, "name": name(from) }));
+                }
                 a.state = if yes { "accepted" } else { "declined" };
                 let kind = a.kind;
                 if yes && kind == "trade" {
@@ -933,6 +944,21 @@ pub async fn ask(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) 
             _ => Err("Choose what to do.".into()),
         }
     })();
+    // A battle to start: create it, then tell the asker (their request shows "accepted").
+    let out = match out {
+        Ok(v) if v["start"].is_i64() => {
+            let from = v["start"].as_i64().unwrap_or(0);
+            let made = with_db(&app, move |c| start_pvp(c, from, me, now)).await?;
+            let state = if made.is_ok() { "accepted" } else { "cancelled" };
+            if let Ok(mut asks) = ASKS.lock() {
+                if let Some(a) = asks.get_mut(&from) {
+                    a.state = state;
+                }
+            }
+            made.map(|id| json!({ "ok": true, "kind": "battle", "accepted": true, "pvp": id, "from": from }))
+        }
+        other => other,
+    };
     Ok(match out {
         Ok(v) => ok(v),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
@@ -967,4 +993,126 @@ pub async fn admin_fix(State(app): State<App>, h: HeaderMap, Json(body): Json<Va
         Ok(v) => ok(v),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
     })
+}
+
+// ---------------------------------------------------------------- trainer battles, 3 against 3 (release 10h)
+
+/// The battle a trainer is in (or whose results they haven't closed), as they see it; time limits are checked and a
+/// finished battle's rewards are given (once) on the way.
+fn pvp_round(c: &rusqlite::Connection, me: i64, op: &str, body: &Value, now: i64) -> rusqlite::Result<Result<Value, String>> {
+    use marcuru_rs::wild::pvp;
+    let tx = c.unchecked_transaction()?;
+    let Some((id, mut p)) = pvp::current(&tx, me)? else { return Ok(Ok(json!({ "none": true }))) };
+    let s = p.side_of(me).expect("one of the two");
+    let mut changed = p.check_time(now);
+    let mut rng = Rng::new();
+    let out: Result<(), String> = match op {
+        "" => Ok(()),
+        "team" => {
+            let ids: Vec<u64> = body["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
+            let save = wild::load(&tx, me)?;
+            p.choose_team(s, &save, &ids, now).map(|_| ())
+        }
+        "act" => match serde_json::from_value::<pvp::Choice>(body["choice"].clone()) {
+            Ok(choice) => p.act(s, choice, body["turn"].as_u64().unwrap_or(0) as u32, now, &mut rng),
+            Err(_) => Err("Choose what to do.".into()),
+        },
+        "close" => {
+            if p.phase == "done" {
+                p.closed[s] = true;
+                Ok(())
+            } else {
+                Err("The battle isn't over.".into())
+            }
+        }
+        _ => Err("Choose what to do.".into()),
+    };
+    if out.is_ok() && !op.is_empty() {
+        changed = true;
+    }
+    // A finished battle: the rewards, once (no more than 3 rewarded battles a day between the same two).
+    if p.phase == "done" && !p.rewarded {
+        p.rewarded = true;
+        changed = true;
+        let pay = p.winner.is_some() && p.turn > 1 && pvp::rewarded_today(&tx, p.ids[0], p.ids[1], now)? < pvp::REWARDED_A_DAY;
+        p.paid = pay;
+        for side in 0..2 {
+            let mut save = wild::load(&tx, p.ids[side])?;
+            let (txp, mons) = if pay { p.rewards_for(side) } else { (0, vec![]) };
+            let mut lines = wild::pvp_reward(&mut save, txp, &mons, p.winner == Some(side), now, &mut rng);
+            if !pay && p.winner.is_some() && p.turn > 1 {
+                lines.push("No rewards this time: you two have already had 3 rewarded battles today.".into());
+            }
+            p.rewards[side] = lines;
+            wild::store(&tx, p.ids[side], &save, now)?;
+            here_card(p.ids[side], &save);
+        }
+    }
+    if changed {
+        pvp::store(&tx, id, &p, now)?;
+    }
+    tx.commit()?;
+    let since = body["since"].as_u64().unwrap_or(0) as u32;
+    Ok(out.map(|_| json!({ "id": id, "pvp": p.view(s, since, now) })))
+}
+
+/// `GET /arcade/wild-adventures/pvp?since=N`: the trainer's battle (or `{none: true}`).
+pub async fn pvp_get(State(app): State<App>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let since: u64 = q.get("since").and_then(|x| x.parse().ok()).unwrap_or(0);
+    let now = crate::unix_now();
+    let me = m.id;
+    let out = with_db(&app, move |c| pvp_round(c, me, "", &json!({ "since": since }), now)).await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+/// `POST /arcade/wild-adventures/pvp` {op: "team", ids} · {op: "act", turn, choice: {kind: move|switch|surrender, slot|to}} · {op: "close"}.
+pub async fn pvp_post(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let now = crate::unix_now();
+    let me = m.id;
+    let op = text(&body, "op");
+    let out = with_db(&app, move |c| pvp_round(c, me, &op, &body, now)).await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+/// A Battle request said yes: the battle starts (both choose their three). Both must have three Pokémon and no other
+/// battle going on.
+fn start_pvp(c: &rusqlite::Connection, asker: i64, answerer: i64, now: i64) -> rusqlite::Result<Result<i64, String>> {
+    use marcuru_rs::wild::pvp;
+    let tx = c.unchecked_transaction()?;
+    let (a, b) = (wild::load(&tx, asker)?, wild::load(&tx, answerer)?);
+    for (s, who) in [(&a, asker), (&b, answerer)] {
+        if pvp::busy(&tx, who)? {
+            return Ok(Err(format!("{} is already in a battle.", s.name)));
+        }
+        if s.party.iter().filter(|id| s.mons.iter().any(|m| m.id == **id && !m.away)).count() < 3 {
+            return Ok(Err(format!("{} needs 3 Pokémon on their team for a trainer battle.", s.name)));
+        }
+        if s.battle.is_some() {
+            return Ok(Err(format!("{} is in a wild battle.", s.name)));
+        }
+    }
+    let p = pvp::Pvp::new([asker, answerer], [a.name.clone(), b.name.clone()], now);
+    let id = pvp::create(&tx, &p, now)?;
+    tx.commit()?;
+    Ok(Ok(id))
 }

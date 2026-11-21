@@ -961,6 +961,7 @@
         Object.assign(o, { name: t.name, look: t.look, level: t.level, rank: t.rank, busy: t.busy, buddy: t.buddy });
       }
       for (const id of [...others.keys()]) if (!seen.has(id)) others.delete(id);
+      if (j.pvp && !pvpOpen && (mode === 'world' || mode === 'dialog-ask')) openPvp();
       if ((j.asks || []).length) incoming(j.asks[0]);
       else if (answering && askBox && mode === 'dialog-ask') { closeAsk(); answering = 0; toast('The request was called off.', 2600); }
       else answering = 0;
@@ -1004,7 +1005,7 @@
         const j = await api('ask', { op: 'answer', from: a.from, yes });
         if (!yes) return;
         if (j.kind === 'trade') toast(`You said yes. ${a.name} is choosing a trade: it will show in your Trades.`, 4200);
-        else toast('Trainer battles open in the next update. Thanks for saying yes!', 4200);
+        else openPvp();
       } catch (e) { toast(e.message, 3200); }
     };
     askBox = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': `${a.name} is asking` },
@@ -1023,7 +1024,7 @@
     if (mine.state === 'accepted' && mine.kind === 'trade') {
       toast(`${n} said yes! Choose what to trade.`, 3200);
       try { const j = await (await fetch(`${API}/trainers`, { credentials: 'same-origin' })).json(); const tr = (j.trainers || []).find((x) => x.id === mine.to); if (tr && mode === 'world') openMenu('offer', { to: tr, step: 1 }); } catch (_) { /* they can find them in Other Trainers */ }
-    } else if (mine.state === 'accepted') toast(`${n} said yes! Trainer battles open in the next update.`, 4200);
+    } else if (mine.state === 'accepted') { toast(`${n} said yes! Choose your team.`, 2400); openPvp(); }
     else if (mine.state === 'declined') toast(`${n} said no.`, 2800);
     else if (mine.state === 'moved') toast('You walked apart, so the request was called off.', 3200);
     else if (mine.state === 'expired') toast(`No answer from ${n}.`, 2800);
@@ -1314,6 +1315,182 @@
     }
     await play(events);
     if (S.battle && S.battle.must_switch) switchMenu(true); else if (S.battle) choose(); else { result = result || 'won'; await finish(); }
+  }
+
+  // ---------------------------------------------------------------- trainer battles, 3 against 3 (release 10h)
+  // The owner's brief: both choose three in private, then each turn a move, a switch (2 a battle) or surrender; the
+  // server plays every turn (src/wild/pvp.rs) and this screen shows it. It polls once a second; reloading the page
+  // brings the battle back.
+  let pvpOpen = false;
+  async function pvpFetch(since) {
+    const r = await fetch(`${API}/pvp?since=${since || 0}`, { credentials: 'same-origin' });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || 'No connection.'); return j;
+  }
+  async function openPvp() {
+    if (pvpOpen) return;
+    pvpOpen = true;
+    let first; try { first = await pvpFetch(0); } catch (_) { pvpOpen = false; return; }
+    if (first.none || mode === 'battle') { pvpOpen = false; return; }
+    closeAsk(); held.clear(); pathQueue = [];
+    const before = mode === 'pvp' ? 'world' : 'world'; mode = 'pvp';
+    let V = first.pvp, lastTurn = -1, playing = false, picks = [], gone = false;
+    const played = new Set();
+    const root = h('section', { class: 'wb pvp', 'aria-label': 'Trainer Battle' });
+    const top = h('div', { class: 'pv-top' }), field = h('div', { class: 'wb-field meadow' }), text = h('p', { class: 'wb-text', 'aria-live': 'polite' }), menu = h('div', { class: 'wb-menu top' });
+    const foeImg = h('img', { class: 'wb-sprite foe', alt: '' }), meImg = h('img', { class: 'wb-sprite me', alt: '' });
+    const foeHud = hud('foe'), meHud = hud('me');
+    field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el);
+    root.append(top, field, h('div', { class: 'wb-panel' }, text, menu));
+    LAYER.append(root);
+    const secs = () => Math.max(0, Math.round(V.deadline - V.now - (performance.now() - fetchedAt) / 1000));
+    let fetchedAt = performance.now();
+    const balls = (list, n, known) => h('span', { class: 'pv-balls' }, [0, 1, 2].map((i) => { const k = known[i]; return h('i', { class: k ? (k.fainted || k.hp === 0 ? 'out' : 'in') : 'unknown', title: k ? k.name : 'Not Seen Yet' }); }));
+    function header() {
+      const t = secs();
+      top.replaceChildren(
+        h('div', { class: 'pv-side' }, h('b', null, V.me.name), balls(null, 3, V.me.team)),
+        h('div', { class: 'pv-mid' }, h('b', null, V.phase === 'team' ? 'Choose Your Team' : V.phase === 'done' ? 'Battle Over' : `Turn ${V.turn}`), V.phase !== 'done' ? h('small', { class: t <= 10 ? 'warn' : '' }, `${t}s`) : null),
+        h('div', { class: 'pv-side foe' }, h('b', null, V.foe.name), balls(null, 3, (V.foe.team || V.foe.seen || []).slice().sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0)))));
+    }
+    const monById = (side, idx) => (side === 'me' ? V.me.team[idx] : (V.foe.team ? V.foe.team[idx] : (V.foe.seen || []).find((x) => x.idx === idx)));
+    function showSide(side, m) {
+      if (!m) return;
+      const img = side === 'me' ? meImg : foeImg;
+      img.classList.remove('faint');
+      img.src = spr(m.dex, { anim: true, back: side === 'me', shiny: m.shiny });
+      img.onerror = () => { img.onerror = null; img.src = spr(m.dex, { back: side === 'me', shiny: m.shiny }); };
+      (side === 'me' ? meHud : foeHud).set(Object.assign({ xp: 0, xp_from: 0, xp_next: 1 }, m));
+    }
+    function sync() {
+      if (V.phase === 'team') return;
+      showSide('me', V.me.team[V.me.active]);
+      if (V.foe.active) showSide('foe', V.foe.active);
+    }
+    let skip = null;
+    text.addEventListener('click', () => skip && skip());
+    async function line(t, wait = 850) {
+      if (!t) return;
+      text.textContent = '';
+      let k = 0, fast = false;
+      await new Promise((res) => { skip = () => { fast = true; }; const iv = setInterval(() => { k = fast ? t.length : k + 2; text.textContent = t.slice(0, k); if (k >= t.length) { clearInterval(iv); res(); } }, 16); });
+      await new Promise((res) => { const to = setTimeout(res, fast ? 200 : wait); skip = () => { clearTimeout(to); res(); }; });
+      skip = null;
+    }
+    const sideImg = (s) => (s === 'me' ? meImg : foeImg), sideHud = (s) => (s === 'me' ? meHud : foeHud);
+    async function play(events) {
+      for (const e of events) {
+        switch (e.t) {
+          case 'send': { const m = monById(e.side, e.index); if (m) showSide(e.side, Object.assign({}, m, e.side === 'me' ? { hp: m.max } : {})); await line(e.text, 800); break; }
+          case 'move': { const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 650); break; }
+          case 'hit': { const img = sideImg(e.side); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(e.side).hp(e.hp, e.max); await sleep(420); if (e.text) await line(e.text, 750); break; }
+          case 'heal': sideHud(e.side).hp(e.hp, e.max); await sleep(300); if (e.text) await line(e.text, 750); break;
+          case 'status': sideHud(e.side).status(e.status); await line(e.text, 850); break;
+          case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 800); break;
+          case 'faint': sideImg(e.side).classList.add('faint'); await sleep(400); await line(e.text, 900); break;
+          case 'weather': field.dataset.wx = e.weather || ''; await line(e.text, 900); break;
+          case 'end': await line(e.text, 1200); break;
+          default: if (e.text) await line(e.text, 800);
+        }
+      }
+    }
+    const opt = (label, sub, cls, on, disabled) => h('button', { type: 'button', class: `wb-opt ${cls || ''}`, onclick: on, disabled }, h('b', null, label), sub ? h('small', null, sub) : null);
+    async function send(body) {
+      menu.replaceChildren(); text.textContent = 'Sending…';
+      try { const j = await api('pvp', body); V = j.pvp; fetchedAt = performance.now(); } catch (e) { await line(e.message, 1200); }
+      render();
+    }
+    function teamPicker() {
+      field.hidden = true;
+      const list = S.party.filter((p) => !p.away);
+      const ready = h('button', { type: 'button', class: 'wa-btn', disabled: picks.length !== 3, onclick: () => send({ op: 'team', ids: picks }) }, picks.length === 3 ? 'Ready' : `Choose ${3 - picks.length} More`);
+      menu.className = 'pv-pick';
+      text.textContent = V.me.chose ? `Waiting for ${V.foe.name} to choose…` : `Choose 3 Pokémon in the order they'll go out. ${V.foe.name} won't see them until they're sent out.`;
+      if (V.me.chose) { menu.replaceChildren(); return; }
+      menu.replaceChildren(h('div', { class: 'pv-grid' }, list.map((p) => {
+        const n = picks.indexOf(p.id);
+        return h('button', { type: 'button', class: `pv-mon ${n >= 0 ? 'on' : ''}`, 'aria-pressed': String(n >= 0), onclick: () => { if (n >= 0) picks.splice(n, 1); else if (picks.length < 3) picks.push(p.id); render(); } },
+          n >= 0 ? h('em', null, String(n + 1)) : null, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.name), h('small', null, `Lv. ${p.level}`));
+      })), ready);
+    }
+    function choose() {
+      const m = V.me.team[V.me.active];
+      menu.className = 'wb-menu top';
+      if (V.me.chose) { text.textContent = `Waiting for ${V.foe.name}…`; menu.replaceChildren(opt('Surrender', 'Give Up The Battle', 'run', surrender)); return; }
+      text.textContent = `What will ${m.name} do?`;
+      menu.replaceChildren(
+        opt('Fight', 'Choose A Move', 'fight', fightMenu),
+        opt('Switch', `${V.me.switches_left} Of 2 Left`, 'items', switchMenu, V.me.switches_left === 0 || V.me.team.filter((x, i) => i !== V.me.active && x.hp > 0).length === 0),
+        opt('Surrender', 'Give Up The Battle', 'run', surrender));
+    }
+    function fightMenu() {
+      const m = V.me.team[V.me.active];
+      menu.className = 'wb-menu';
+      const back = opt('Back', null, 'run wb-back', choose);
+      const noPP = m.moves.every((x) => x.pp === 0);
+      menu.replaceChildren(...(noPP ? [opt('Struggle', 'No PP Left In Any Move', 'fight', () => send({ op: 'act', turn: V.turn, choice: { kind: 'move', slot: 0 } }))] : m.moves.map((x, i) => {
+        const b = opt(x.name, `${title(x.type)} · ${CLS[x.cls] || ''} · PP ${x.pp}/${x.max}`, '', () => send({ op: 'act', turn: V.turn, choice: { kind: 'move', slot: i } }), x.pp === 0);
+        b.style.setProperty('--oc', TYPE_C[x.type] || '#888'); return b;
+      })), back);
+    }
+    function switchMenu() {
+      menu.className = 'wb-menu';
+      text.textContent = `Choose a Pokémon to switch in. You have ${V.me.switches_left} of your 2 switches left.`;
+      menu.replaceChildren(...V.me.team.map((x, i) => (i === V.me.active || x.hp === 0 ? null : opt(x.name, `Lv. ${x.level} · HP ${x.hp}/${x.max}`, 'items', () => send({ op: 'act', turn: V.turn, choice: { kind: 'switch', to: i } })))), opt('Back', null, 'run wb-back', choose));
+    }
+    function surrender() {
+      menu.className = 'wb-menu';
+      text.textContent = 'Give up this battle? It counts as a loss.';
+      menu.replaceChildren(opt('Surrender', 'Yes, Give Up', 'run', () => send({ op: 'act', turn: V.turn, choice: { kind: 'surrender' } })), opt('Keep Fighting', null, 'fight', choose));
+    }
+    function results() {
+      const won = V.winner === 'me', none = V.winner === 'none';
+      const dur = V.duration || 0;
+      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, h('img', { src: spr(m.dex, { shiny: m.shiny }), alt: m.name }), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
+      const box = h('div', { class: 'pv-result' },
+        h('h2', { class: won ? 'win' : none ? '' : 'lose' }, won ? 'You Won!' : none ? 'No Winner' : 'You Lost'),
+        h('p', null, V.reason),
+        h('dl', { class: 'wm-facts' }, h('dt', null, 'Turns'), h('dd', null, String(Math.max(0, V.turns - (V.reason.includes('surrender') || V.reason.includes('in time') ? 1 : 0)))), h('dt', null, 'Time'), h('dd', null, `${Math.floor(dur / 60)} min ${dur % 60} s`),
+          h('dt', null, 'Pokémon Left'), h('dd', null, `${V.me.left} (you) · ${V.foe.left} (${V.foe.name})`), h('dt', null, 'Knock-Outs'), h('dd', null, `${V.kos[0]} (you) · ${V.kos[1]} (${V.foe.name})`)),
+        card(`Your Team`, V.me.team), card(`${V.foe.name}'s Team`, V.foe.team),
+        (V.rewards || []).length ? h('div', { class: 'pv-rewards' }, h('b', null, 'Rewards'), h('ul', null, V.rewards.map((r) => h('li', null, r)))) : null,
+        h('button', { type: 'button', class: 'wa-btn', onclick: async () => { try { await api('pvp', { op: 'close' }); } catch (_) { /* closes anyway */ } finish(); } }, 'Back To The Map'));
+      menu.replaceChildren(); text.textContent = '';
+      root.append(box);
+    }
+    async function render() {
+      header();
+      if (V.phase === 'team') { teamPicker(); return; }
+      field.hidden = false;
+      if (playing) return;
+      // New turns to show.
+      const fresh = (V.log || []).filter((b) => !played.has(`${b.turn}|${b.events.length}|${(b.events[0] || {}).text}`));
+      if (fresh.length) {
+        playing = true; menu.replaceChildren();
+        if (lastTurn < 0 && fresh.length > 1) { // reloaded mid-battle: no need to replay everything
+          fresh.slice(0, -1).forEach((b) => played.add(`${b.turn}|${b.events.length}|${(b.events[0] || {}).text}`));
+          sync();
+        }
+        for (const b of fresh.slice(lastTurn < 0 && fresh.length > 1 ? -1 : 0)) {
+          played.add(`${b.turn}|${b.events.length}|${(b.events[0] || {}).text}`);
+          await play(b.events); lastTurn = b.turn;
+        }
+        playing = false;
+        if (gone) return;
+        sync();
+      } else if (lastTurn < 0) { sync(); lastTurn = 0; }
+      if (V.phase === 'done') { if (!root.querySelector('.pv-result')) results(); return; }
+      if (!menu.children.length || V.me.chose) choose();
+    }
+    function finish() {
+      gone = true; clearInterval(poll); root.remove(); pvpOpen = false; mode = before; updateHud();
+      api('save').then(() => { updateHud(); playLater(); }).catch(() => {});
+    }
+    let busy = false;
+    const poll = setInterval(async () => {
+      if (busy || gone) return; busy = true;
+      try { const j = await pvpFetch(Math.max(0, lastTurn)); if (j.none) { finish(); return; } const before2 = `${V.turn}|${V.phase}|${V.me.chose}|${V.foe.chose}|${(V.log || []).length}`; V = j.pvp; fetchedAt = performance.now(); const after = `${V.turn}|${V.phase}|${V.me.chose}|${V.foe.chose}|${(V.log || []).length}`; if (after !== before2 || V.phase === 'team') render(); else header(); } catch (_) { /* next second */ } finally { busy = false; }
+    }, 1000);
+    render();
   }
 
   // The owner (21 Nov 2026): "There should be no force evolution. Trainer will decide whether they would like a
@@ -1922,6 +2099,7 @@
     $('#waTop').hidden = false; PAD.hidden = false; HUD.hidden = false;
     mode = 'world'; lastArea = ''; arrivedQuiet(); lastBuddy = -1; updateHud(); placeBuddy();
     if (S.pending && !S.battle) showSpot();
+    if (!S.battle) setTimeout(openPvp, 600);
     if ((S.evolutions || []).length && !S.battle) setTimeout(playLater, 900);
     pollTrades();
     if ((S.inbox || []).length && !S.battle) (async () => { mode = 'busy'; await say(S.inbox, { who: 'While You Were Away' }); mode = 'world'; api('inbox_seen', {}).catch(() => {}); })();

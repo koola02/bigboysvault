@@ -18,6 +18,7 @@ use std::sync::LazyLock;
 
 pub mod abilities;
 pub mod engine;
+pub mod pvp;
 pub use engine::{effectiveness, Field, Foe, Side};
 use engine::speed_of;
 
@@ -289,6 +290,9 @@ pub struct Mon {
     /// Which of its kind's abilities it has (by slot). Pokémon from before 10e get theirs from their number.
     #[serde(default)]
     pub aslot: Option<u8>,
+    /// In a trainer battle: its trainer's name, so every line reads "Hayme's Pikachu" for both (release 10h).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag: String,
 }
 
 /// Experience a Pokémon needs from one level to the next, the same for every Pokémon. The owner's table of 21 Nov 2026
@@ -431,7 +435,7 @@ impl Mon {
         let moves = keep.into_iter().map(|m| { let pp = mv(&m).map_or(10, |x| x.pp); (m, pp) }).collect();
         let nature = engine::NATURES[rng.below(25) as usize].0.to_string();
         let aslot = Some(rng.below(s.abilities.len().max(1) as u32) as u8);
-        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot };
+        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, tag: String::new() };
         m.hp = m.max_hp();
         m
     }
@@ -488,6 +492,11 @@ pub struct Save {
     /// (Pokémon id, what it would become).
     #[serde(default)]
     pub evolutions: Vec<(u64, String)>,
+    /// Trainer battles fought and won (release 10h).
+    #[serde(default)]
+    pub pvp_battles: u32,
+    #[serde(default)]
+    pub pvp_wins: u32,
     /// A wild Pokémon standing on the map, before the trainer engages it.
     #[serde(default)]
     pub pending: Option<Pending>,
@@ -2117,7 +2126,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL,
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
-        "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps,
+        "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps, "pvp_battles": save.pvp_battles, "pvp_wins": save.pvp_wins,
         "evolutions": save.evolutions.iter().filter_map(|(id, into)| { let m = save.mon(*id)?; let s = species(into)?; Some(json!({ "mon": id, "into": into, "name": m.data().name, "into_name": s.name, "dex": m.data().id, "into_dex": s.id, "shiny": m.shiny })) }).collect::<Vec<_>>(),
         "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
@@ -2135,6 +2144,7 @@ fn battle_view(b: &Battle) -> Value {
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     trade_migrate(c)?;
     access_migrate(c)?;
+    pvp::migrate(c)?;
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS wild_saves(
            member_id INTEGER PRIMARY KEY, data TEXT NOT NULL, caught INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1,
@@ -2753,4 +2763,22 @@ mod tests {
     }
 
 
+}
+
+/// A trainer battle's rewards for one trainer (release 10h): Trainer XP for a win, Exp. for each Pokémon that knocked
+/// one out, and the battle counted. Returns the lines for the results screen.
+pub fn pvp_reward(save: &mut Save, txp: u64, mons: &[(u64, u64)], won: bool, now: i64, rng: &mut Rng) -> Vec<String> {
+    save.pvp_battles += 1;
+    if won {
+        save.pvp_wins += 1;
+    }
+    let mut ev = vec![];
+    if txp > 0 {
+        ev.push(json!({ "t": "txp", "n": txp, "text": format!("+{txp} Trainer XP for winning") }));
+        save.give_trainer_xp(txp, &mut ev);
+    }
+    for (id, n) in mons {
+        gain_xp(save, *id, *n, now, rng, &mut ev);
+    }
+    ev.iter().filter(|e| matches!(e["t"].as_str(), Some("txp" | "xp" | "level" | "trainer_level" | "reward" | "evolve_ask" | "learned"))).filter_map(|e| e["text"].as_str().map(str::to_string)).collect()
 }
