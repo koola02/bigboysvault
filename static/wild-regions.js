@@ -239,6 +239,33 @@
     const cr = crystal((W + b.h) % 4); g.drawImage(cr, 0, 0, 16, 20, -3, base - 16, 12, 15);
     houseArt.set(key, c); return c;
   }
+  // A tall rock of the highlands: a basalt spire, layered, lit from the left, ash at its foot.
+  const spires = new Map();
+  function spire(v) {
+    if (spires.has(v)) return spires.get(v);
+    const c = document.createElement('canvas'); c.width = 24; c.height = 42;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,.32)'; g.beginPath(); g.ellipse(12, 40, 10, 2.5, 0, 0, Math.PI * 2); g.fill();
+    const h = 30 + (v % 3) * 4, lean = (v % 2 ? 1.5 : -1.5);
+    g.fillStyle = '#1e1a1d'; g.beginPath(); g.moveTo(3, 41); g.lineTo(7 + lean, 41 - h * 0.6); g.lineTo(11 + lean, 41 - h); g.lineTo(15 + lean, 41 - h + 3); g.lineTo(18, 41 - h * 0.45); g.lineTo(21, 41); g.fill();
+    g.fillStyle = '#3a3337'; g.beginPath(); g.moveTo(5, 41); g.lineTo(8 + lean, 41 - h * 0.6); g.lineTo(11 + lean, 40 - h); g.lineTo(12 + lean, 41); g.fill();
+    g.fillStyle = '#4c4247'; g.beginPath(); g.moveTo(7, 41); g.lineTo(9 + lean, 41 - h * 0.55); g.lineTo(11 + lean, 39 - h); g.lineTo(10, 41); g.fill();
+    g.save(); g.beginPath(); g.moveTo(3, 41); g.lineTo(7 + lean, 41 - h * 0.6); g.lineTo(11 + lean, 41 - h); g.lineTo(15 + lean, 41 - h + 3); g.lineTo(18, 41 - h * 0.45); g.lineTo(21, 41); g.clip();
+    g.fillStyle = 'rgba(10,8,12,.55)'; for (let y = 41 - h + 7; y < 40; y += 6) g.fillRect(0, y + ((y >> 2) % 2), 24, 1);
+    g.restore();
+    if (v % 3 === 0) { g.fillStyle = '#ff7a2a'; g.fillRect(14, 30, 1, 4); g.fillStyle = '#ffb347'; g.fillRect(14, 31, 1, 2); }
+    if (v % 4 === 1) { g.fillStyle = '#b07cff'; g.fillRect(17, 35, 2, 5); g.fillStyle = '#e2ccff'; g.fillRect(17, 35, 1, 2); }
+    spires.set(v, c); return c;
+  }
+  // A magma rock: black and rough, cracks glowing and breathing.
+  function magmaRock(g, v, dx, dy, now) {
+    const glow = 0.55 + 0.35 * Math.sin(now / 600 + v);
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(dx + 8, dy + 14, 7, 2, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1a1416'; g.beginPath(); g.moveTo(dx + 1, dy + 14); g.lineTo(dx + 3, dy + 6); g.lineTo(dx + 8, dy + 3); g.lineTo(dx + 13, dy + 6); g.lineTo(dx + 15, dy + 14); g.fill();
+    g.fillStyle = '#2e2629'; g.beginPath(); g.moveTo(dx + 3, dy + 13); g.lineTo(dx + 4, dy + 7); g.lineTo(dx + 8, dy + 4); g.lineTo(dx + 9, dy + 13); g.fill();
+    g.fillStyle = `rgba(255,120,40,${glow})`; g.fillRect(dx + 7, dy + 6, 1, 3); g.fillRect(dx + 8, dy + 9, 2, 1); g.fillRect(dx + 10, dy + 10, 1, 3); if (v % 2) g.fillRect(dx + 4, dy + 10, 2, 1);
+    g.fillStyle = `rgba(255,220,140,${glow * 0.8})`; g.fillRect(dx + 8, dy + 9, 1, 1);
+  }
   const ANIMATED = new Set(['3', '5', 'a', 'z', 'I']);
-  root.WARegion = { tile, ANIMATED, palm, crystal, charred, house, isHouse: (k) => !!HOUSES[k] };
+  root.WARegion = { tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k] };
 })(typeof window !== 'undefined' ? window : globalThis);

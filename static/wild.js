@@ -426,6 +426,21 @@
     const sides = [[0, -1, dx, dy, TS, 5], [0, 1, dx, dy + TS - 5, TS, 5], [-1, 0, dx, dy, 5, TS], [1, 0, dx + TS - 5, dy, 5, TS]];
     for (const [a, b, gx, gy, gw, gh] of sides) if (lav(a, b)) { bg.fillStyle = `rgba(255,110,40,${glow})`; bg.fillRect(gx, gy, gw, gh); }
   }
+  // Hot springs: a ring of rounded stones where the pool meets the ground, and steam rising and fading.
+  function springLook(m, x, y, dx, dy, now) {
+    const dry = (a, b) => { const nx = x + a, ny = y + b; return nx >= 0 && ny >= 0 && nx < m.w && ny < m.h && m.t[ny][nx] !== '5'; };
+    const stone = (sx, sy) => { bg.fillStyle = '#2a2426'; bg.beginPath(); bg.ellipse(sx + 0.5, sy + 0.5, 2.6, 2, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#6a5e62'; bg.beginPath(); bg.ellipse(sx, sy, 2.4, 1.8, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#8a7e80'; bg.fillRect(sx - 1, sy - 1, 2, 1); };
+    if (dry(0, -1)) for (let i = 2; i < TS; i += 5) stone(dx + i, dy + 1.5);
+    if (dry(0, 1)) for (let i = 2; i < TS; i += 5) stone(dx + i, dy + TS - 2);
+    if (dry(-1, 0)) for (let i = 2; i < TS; i += 5) stone(dx + 1.5, dy + i);
+    if (dry(1, 0)) for (let i = 2; i < TS; i += 5) stone(dx + TS - 2, dy + i);
+    const hsh = ((x * 2654435761) ^ (y * 40503)) >>> 0;
+    if (hsh % 2 === 0) {
+      const t = ((now / 2600) + (hsh % 97) / 97) % 1;
+      bg.fillStyle = `rgba(255,255,255,${0.35 * (1 - t)})`;
+      bg.beginPath(); bg.ellipse(dx + 4 + (hsh % 8) + Math.sin(now / 900 + hsh) * 2, dy + 10 - t * 14, 3 + t * 3, 2 + t * 2, 0, 0, Math.PI * 2); bg.fill();
+    }
+  }
   // Embers drifting up over the highlands.
   function embers(now, vw, vh) {
     for (let i = 0; i < 18; i++) {
@@ -790,7 +805,7 @@
       const a = areaOf(wildArea);
       // Caves (the owner, 21 Nov 2026: "packed"): wild Pokémon only on the gravel patches, and less often.
       // Pinewood's grass: half as often as out in the wild (the owner, 21 Nov 2026: 50%).
-      const plain = 'GF'.includes(m.t[P.y][P.x]);
+      const plain = 'GF1'.includes(m.t[P.y][P.x]);
       const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : plain ? 0.04 : 0.12;
       if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
         stepsSince = 0;
@@ -803,7 +818,8 @@
 
   function banner(name) {
     document.querySelectorAll('.wa-banner').forEach((b) => b.remove());
-    LAYER.append(h('div', { class: 'wa-banner' }, name, h('small', null, 'Verdant Valley')));
+    const reg = (D.regions || []).find((r) => r.areas.some((a) => a.name === name));
+    LAYER.append(h('div', { class: 'wa-banner' }, name, h('small', null, reg ? reg.name : 'Verdant Valley')));
     setTimeout(() => document.querySelectorAll('.wa-banner').forEach((b) => b.remove()), 3200);
   }
 
@@ -932,7 +948,7 @@
       if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
       if (c === 'W' && m.dark) ground = 'cw';
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
-      if (c === '~') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
+      if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
       bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') waterLook(m, x, y, dx, dy, now);
       if (m.dark) caveLook(m, x, y, c, dx, dy, now);
@@ -942,14 +958,16 @@
       }
 
       if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
-      if (c === 'E' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.charred(v), dx - 2, dy - 12) });
-      else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
       if (c === '~' && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(v); bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
       if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
+      if (c === '5') springLook(m, x, y, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
       if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.palm(v), dx - 4, dy - 16) });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
-      if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
+      if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
+      else if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
       if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
       if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });

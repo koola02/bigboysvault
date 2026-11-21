@@ -374,156 +374,6 @@
               "p": "zapdos",
               "w": 1,
               "level": 10
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 10
-            },
-            {
-              "p": "victreebel-mega",
-              "w": 1,
-              "level": 10
             }
           ]
         },
@@ -885,156 +735,6 @@
               "p": "zapdos",
               "w": 1,
               "level": 13
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 13
-            },
-            {
-              "p": "victreebel-mega",
-              "w": 1,
-              "level": 13
             }
           ]
         },
@@ -1252,156 +952,6 @@
             },
             {
               "p": "zapdos",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "victreebel-mega",
               "w": 1,
               "level": 15
             }
@@ -1626,156 +1176,6 @@
             },
             {
               "p": "zapdos",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 15
-            },
-            {
-              "p": "victreebel-mega",
               "w": 1,
               "level": 15
             }
@@ -2029,156 +1429,6 @@
             },
             {
               "p": "zapdos",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 18
-            },
-            {
-              "p": "victreebel-mega",
               "w": 1,
               "level": 18
             }
@@ -2445,156 +1695,6 @@
               "p": "zapdos",
               "w": 1,
               "level": 19
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 19
-            },
-            {
-              "p": "victreebel-mega",
-              "w": 1,
-              "level": 19
             }
           ]
         },
@@ -2853,156 +1953,6 @@
             },
             {
               "p": "zapdos",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "aerodactyl-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "alakazam-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "ampharos-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "beedrill-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "blastoise-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "charizard-mega-x",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "charizard-mega-y",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "clefable-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "dragonite-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "feraligatr-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "gengar-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "gyarados-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "heracross-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "houndoom-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "kangaskhan-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "meganium-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "mewtwo-mega-x",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "mewtwo-mega-y",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "pidgeot-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "pinsir-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "raichu-mega-x",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "raichu-mega-y",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "scizor-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "skarmory-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "slowbro-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "starmie-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "steelix-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "tyranitar-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "venusaur-mega",
-              "w": 1,
-              "level": 23
-            },
-            {
-              "p": "victreebel-mega",
               "w": 1,
               "level": 23
             }
@@ -3326,12 +2276,289 @@
               "w": 6
             },
             {
+              "p": "turtwig",
+              "w": 10
+            },
+            {
+              "p": "grotle",
+              "w": 6,
+              "level": 22
+            },
+            {
+              "p": "torterra",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "chimchar",
+              "w": 10
+            },
+            {
+              "p": "monferno",
+              "w": 6,
+              "level": 22
+            },
+            {
+              "p": "infernape",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "starly",
+              "w": 10
+            },
+            {
+              "p": "staravia",
+              "w": 6,
+              "level": 22
+            },
+            {
+              "p": "staraptor",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "bidoof",
+              "w": 10
+            },
+            {
+              "p": "bibarel",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "kricketot",
+              "w": 10
+            },
+            {
+              "p": "kricketune",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "shinx",
+              "w": 10
+            },
+            {
+              "p": "luxio",
+              "w": 6,
+              "level": 22
+            },
+            {
+              "p": "luxray",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "budew",
+              "w": 10
+            },
+            {
+              "p": "roserade",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "burmy",
+              "w": 10
+            },
+            {
+              "p": "wormadam",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "mothim",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "combee",
+              "w": 10
+            },
+            {
+              "p": "vespiquen",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "pachirisu",
+              "w": 6
+            },
+            {
+              "p": "cherubi",
+              "w": 10
+            },
+            {
+              "p": "cherrim",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "ambipom",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "buneary",
+              "w": 10
+            },
+            {
+              "p": "lopunny",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "glameow",
+              "w": 10
+            },
+            {
+              "p": "purugly",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "happiny",
+              "w": 10
+            },
+            {
+              "p": "chatot",
+              "w": 6
+            },
+            {
+              "p": "gible",
+              "w": 10
+            },
+            {
+              "p": "riolu",
+              "w": 10
+            },
+            {
+              "p": "lucario",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "hippopotas",
+              "w": 10
+            },
+            {
+              "p": "hippowdon",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "skorupi",
+              "w": 10
+            },
+            {
+              "p": "croagunk",
+              "w": 10
+            },
+            {
+              "p": "toxicroak",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "carnivine",
+              "w": 6
+            },
+            {
+              "p": "snover",
+              "w": 10
+            },
+            {
+              "p": "magnezone",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "lickilicky",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "tangrowth",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "electivire",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "togekiss",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "yanmega",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "leafeon",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "gliscor",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "rotom",
+              "w": 6
+            },
+            {
+              "p": "arceus",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "azelf",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "cresselia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "darkrai",
+              "w": 1,
+              "level": 25
+            },
+            {
               "p": "deoxys",
               "w": 1,
               "level": 25
             },
             {
+              "p": "dialga",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "garchomp",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "giratina",
+              "w": 1,
+              "level": 25
+            },
+            {
               "p": "groudon",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "heatran",
               "w": 1,
               "level": 25
             },
@@ -3356,7 +2583,37 @@
               "level": 25
             },
             {
+              "p": "manaphy",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "mesprit",
+              "w": 1,
+              "level": 25
+            },
+            {
               "p": "metagross",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "munchlax",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "palkia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "phione",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "porygon-z",
               "w": 1,
               "level": 25
             },
@@ -3367,6 +2624,11 @@
             },
             {
               "p": "regice",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regigigas",
               "w": 1,
               "level": 25
             },
@@ -3386,122 +2648,17 @@
               "level": 25
             },
             {
-              "p": "absol-mega",
+              "p": "shaymin",
               "w": 1,
               "level": 25
             },
             {
-              "p": "absol-mega-z",
+              "p": "spiritomb",
               "w": 1,
               "level": 25
             },
             {
-              "p": "aggron-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "altaria-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "banette-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "blaziken-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "camerupt-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "chimecho-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "gardevoir-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "glalie-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "groudon-primal",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "kyogre-primal",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "latias-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "latios-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "manectric-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "mawile-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "medicham-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "metagross-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "rayquaza-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "sableye-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "salamence-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "sceptile-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "sharpedo-mega",
-              "w": 1,
-              "level": 25
-            },
-            {
-              "p": "swampert-mega",
+              "p": "uxie",
               "w": 1,
               "level": 25
             }
@@ -3763,12 +2920,194 @@
               "level": 24
             },
             {
+              "p": "piplup",
+              "w": 10
+            },
+            {
+              "p": "prinplup",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "empoleon",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "cranidos",
+              "w": 10
+            },
+            {
+              "p": "rampardos",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "shieldon",
+              "w": 10
+            },
+            {
+              "p": "bastiodon",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "buizel",
+              "w": 10
+            },
+            {
+              "p": "floatzel",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "shellos",
+              "w": 10
+            },
+            {
+              "p": "gastrodon",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "drifloon",
+              "w": 10
+            },
+            {
+              "p": "drifblim",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "mismagius",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "honchkrow",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "chingling",
+              "w": 10
+            },
+            {
+              "p": "stunky",
+              "w": 10
+            },
+            {
+              "p": "skuntank",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "bronzor",
+              "w": 10
+            },
+            {
+              "p": "bronzong",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "bonsly",
+              "w": 10
+            },
+            {
+              "p": "mime-jr",
+              "w": 10
+            },
+            {
+              "p": "drapion",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "finneon",
+              "w": 10
+            },
+            {
+              "p": "lumineon",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "mantyke",
+              "w": 10
+            },
+            {
+              "p": "weavile",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "rhyperior",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "gallade",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "probopass",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "dusknoir",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "arceus",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "azelf",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "cresselia",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "darkrai",
+              "w": 1,
+              "level": 27
+            },
+            {
               "p": "deoxys",
               "w": 1,
               "level": 27
             },
             {
+              "p": "dialga",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "garchomp",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "giratina",
+              "w": 1,
+              "level": 27
+            },
+            {
               "p": "groudon",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "heatran",
               "w": 1,
               "level": 27
             },
@@ -3793,7 +3132,37 @@
               "level": 27
             },
             {
+              "p": "manaphy",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "mesprit",
+              "w": 1,
+              "level": 27
+            },
+            {
               "p": "metagross",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "munchlax",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "palkia",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "phione",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "porygon-z",
               "w": 1,
               "level": 27
             },
@@ -3804,6 +3173,11 @@
             },
             {
               "p": "regice",
+              "w": 1,
+              "level": 27
+            },
+            {
+              "p": "regigigas",
               "w": 1,
               "level": 27
             },
@@ -3823,122 +3197,17 @@
               "level": 27
             },
             {
-              "p": "absol-mega",
+              "p": "shaymin",
               "w": 1,
               "level": 27
             },
             {
-              "p": "absol-mega-z",
+              "p": "spiritomb",
               "w": 1,
               "level": 27
             },
             {
-              "p": "aggron-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "altaria-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "banette-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "blaziken-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "camerupt-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "chimecho-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "gardevoir-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "glalie-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "groudon-primal",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "kyogre-primal",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "latias-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "latios-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "manectric-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "mawile-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "medicham-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "metagross-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "rayquaza-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "sableye-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "salamence-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "sceptile-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "sharpedo-mega",
-              "w": 1,
-              "level": 27
-            },
-            {
-              "p": "swampert-mega",
+              "p": "uxie",
               "w": 1,
               "level": 27
             }
@@ -3996,12 +3265,82 @@
               "level": 30
             },
             {
+              "p": "gabite",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "abomasnow",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "magmortar",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "glaceon",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "mamoswine",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "froslass",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "arceus",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "azelf",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "cresselia",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "darkrai",
+              "w": 1,
+              "level": 33
+            },
+            {
               "p": "deoxys",
               "w": 1,
               "level": 33
             },
             {
+              "p": "dialga",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "garchomp",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "giratina",
+              "w": 1,
+              "level": 33
+            },
+            {
               "p": "groudon",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "heatran",
               "w": 1,
               "level": 33
             },
@@ -4026,7 +3365,37 @@
               "level": 33
             },
             {
+              "p": "manaphy",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "mesprit",
+              "w": 1,
+              "level": 33
+            },
+            {
               "p": "metagross",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "munchlax",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "palkia",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "phione",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "porygon-z",
               "w": 1,
               "level": 33
             },
@@ -4037,6 +3406,11 @@
             },
             {
               "p": "regice",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "regigigas",
               "w": 1,
               "level": 33
             },
@@ -4056,122 +3430,17 @@
               "level": 33
             },
             {
-              "p": "absol-mega",
+              "p": "shaymin",
               "w": 1,
               "level": 33
             },
             {
-              "p": "absol-mega-z",
+              "p": "spiritomb",
               "w": 1,
               "level": 33
             },
             {
-              "p": "aggron-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "altaria-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "banette-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "blaziken-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "camerupt-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "chimecho-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "gardevoir-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "glalie-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "groudon-primal",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "kyogre-primal",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "latias-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "latios-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "manectric-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "mawile-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "medicham-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "metagross-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "rayquaza-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "sableye-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "salamence-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "sceptile-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "sharpedo-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "swampert-mega",
+              "p": "uxie",
               "w": 1,
               "level": 33
             }
@@ -4203,346 +3472,533 @@
           ],
           "wild": [
             {
-              "p": "turtwig",
+              "p": "snivy",
               "w": 10
             },
             {
-              "p": "grotle",
+              "p": "servine",
               "w": 6,
               "level": 30
             },
             {
-              "p": "torterra",
+              "p": "serperior",
               "w": 3,
               "level": 32
             },
             {
-              "p": "chimchar",
+              "p": "tepig",
               "w": 10
             },
             {
-              "p": "starly",
-              "w": 10
-            },
-            {
-              "p": "staravia",
+              "p": "pignite",
               "w": 6,
               "level": 30
             },
             {
-              "p": "staraptor",
+              "p": "patrat",
+              "w": 10
+            },
+            {
+              "p": "watchog",
               "w": 3,
               "level": 32
             },
             {
-              "p": "bidoof",
+              "p": "lillipup",
               "w": 10
             },
             {
-              "p": "bibarel",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "kricketot",
-              "w": 10
-            },
-            {
-              "p": "kricketune",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "shinx",
-              "w": 10
-            },
-            {
-              "p": "luxio",
+              "p": "herdier",
               "w": 6,
               "level": 30
             },
             {
-              "p": "luxray",
+              "p": "stoutland",
               "w": 3,
               "level": 32
             },
             {
-              "p": "budew",
+              "p": "pansage",
               "w": 10
             },
             {
-              "p": "roserade",
+              "p": "simisage",
               "w": 3,
               "level": 32
             },
             {
-              "p": "burmy",
+              "p": "pansear",
               "w": 10
             },
             {
-              "p": "wormadam",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "mothim",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "combee",
+              "p": "pidove",
               "w": 10
             },
             {
-              "p": "vespiquen",
+              "p": "tranquill",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "unfezant",
               "w": 3,
               "level": 32
             },
             {
-              "p": "pachirisu",
+              "p": "blitzle",
+              "w": 10
+            },
+            {
+              "p": "zebstrika",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "woobat",
+              "w": 10
+            },
+            {
+              "p": "audino",
               "w": 6
             },
             {
-              "p": "cherubi",
+              "p": "timburr",
               "w": 10
             },
             {
-              "p": "cherrim",
+              "p": "gurdurr",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "sewaddle",
+              "w": 10
+            },
+            {
+              "p": "swadloon",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "leavanny",
               "w": 3,
               "level": 32
             },
             {
-              "p": "ambipom",
+              "p": "venipede",
+              "w": 10
+            },
+            {
+              "p": "whirlipede",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "scolipede",
               "w": 3,
               "level": 32
             },
             {
-              "p": "drifloon",
+              "p": "cottonee",
               "w": 10
             },
             {
-              "p": "buneary",
-              "w": 10
-            },
-            {
-              "p": "lopunny",
+              "p": "whimsicott",
               "w": 3,
               "level": 32
             },
             {
-              "p": "glameow",
+              "p": "petilil",
               "w": 10
             },
             {
-              "p": "purugly",
+              "p": "lilligant",
               "w": 3,
               "level": 32
             },
             {
-              "p": "mime-jr",
+              "p": "darumaka",
               "w": 10
             },
             {
-              "p": "happiny",
-              "w": 10
-            },
-            {
-              "p": "chatot",
+              "p": "maractus",
               "w": 6
             },
             {
-              "p": "riolu",
+              "p": "dwebble",
               "w": 10
             },
             {
-              "p": "carnivine",
-              "w": 6
-            },
-            {
-              "p": "snover",
+              "p": "archen",
               "w": 10
             },
             {
-              "p": "abomasnow",
+              "p": "minccino",
+              "w": 10
+            },
+            {
+              "p": "cinccino",
               "w": 3,
               "level": 32
             },
             {
-              "p": "lickilicky",
+              "p": "deerling",
+              "w": 10
+            },
+            {
+              "p": "sawsbuck",
               "w": 3,
               "level": 32
             },
             {
-              "p": "tangrowth",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "electivire",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "togekiss",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "yanmega",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "leafeon",
-              "w": 3,
-              "level": 32
-            },
-            {
-              "p": "rotom",
+              "p": "emolga",
               "w": 6
             },
             {
-              "p": "arceus",
+              "p": "karrablast",
+              "w": 10
+            },
+            {
+              "p": "foongus",
+              "w": 10
+            },
+            {
+              "p": "amoonguss",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "joltik",
+              "w": 10
+            },
+            {
+              "p": "galvantula",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "ferroseed",
+              "w": 10
+            },
+            {
+              "p": "tynamo",
+              "w": 10
+            },
+            {
+              "p": "eelektrik",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "eelektross",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "shelmet",
+              "w": 10
+            },
+            {
+              "p": "accelgor",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "stunfisk",
+              "w": 6
+            },
+            {
+              "p": "mienfoo",
+              "w": 10
+            },
+            {
+              "p": "bouffalant",
+              "w": 6
+            },
+            {
+              "p": "rufflet",
+              "w": 10
+            },
+            {
+              "p": "braviary",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "vullaby",
+              "w": 10
+            },
+            {
+              "p": "heatmor",
+              "w": 6
+            },
+            {
+              "p": "durant",
+              "w": 6
+            },
+            {
+              "p": "larvesta",
+              "w": 10
+            },
+            {
+              "p": "volcarona",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "chespin",
+              "w": 10
+            },
+            {
+              "p": "quilladin",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "chesnaught",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "fennekin",
+              "w": 10
+            },
+            {
+              "p": "braixen",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "bunnelby",
+              "w": 10
+            },
+            {
+              "p": "diggersby",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "fletchling",
+              "w": 10
+            },
+            {
+              "p": "fletchinder",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "talonflame",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "scatterbug",
+              "w": 10
+            },
+            {
+              "p": "spewpa",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "vivillon",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "litleo",
+              "w": 10
+            },
+            {
+              "p": "pyroar",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "flabebe",
+              "w": 10
+            },
+            {
+              "p": "floette",
+              "w": 6,
+              "level": 30
+            },
+            {
+              "p": "florges",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "skiddo",
+              "w": 10
+            },
+            {
+              "p": "gogoat",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "pancham",
+              "w": 10
+            },
+            {
+              "p": "furfrou",
+              "w": 6
+            },
+            {
+              "p": "spritzee",
+              "w": 10
+            },
+            {
+              "p": "aromatisse",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "swirlix",
+              "w": 10
+            },
+            {
+              "p": "slurpuff",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "helioptile",
+              "w": 10
+            },
+            {
+              "p": "heliolisk",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "sylveon",
+              "w": 3,
+              "level": 32
+            },
+            {
+              "p": "hawlucha",
+              "w": 6
+            },
+            {
+              "p": "dedenne",
+              "w": 6
+            },
+            {
+              "p": "phantump",
+              "w": 10
+            },
+            {
+              "p": "pumpkaboo",
+              "w": 10
+            },
+            {
+              "p": "noibat",
+              "w": 10
+            },
+            {
+              "p": "cobalion",
               "w": 1,
               "level": 33
             },
             {
-              "p": "azelf",
+              "p": "diancie",
               "w": 1,
               "level": 33
             },
             {
-              "p": "cresselia",
+              "p": "genesect",
               "w": 1,
               "level": 33
             },
             {
-              "p": "darkrai",
+              "p": "goodra",
               "w": 1,
               "level": 33
             },
             {
-              "p": "dialga",
+              "p": "hoopa",
               "w": 1,
               "level": 33
             },
             {
-              "p": "garchomp",
+              "p": "hydreigon",
               "w": 1,
               "level": 33
             },
             {
-              "p": "giratina",
+              "p": "keldeo",
               "w": 1,
               "level": 33
             },
             {
-              "p": "heatran",
+              "p": "kyurem",
               "w": 1,
               "level": 33
             },
             {
-              "p": "manaphy",
+              "p": "landorus",
               "w": 1,
               "level": 33
             },
             {
-              "p": "mesprit",
+              "p": "meloetta",
               "w": 1,
               "level": 33
             },
             {
-              "p": "munchlax",
+              "p": "reshiram",
               "w": 1,
               "level": 33
             },
             {
-              "p": "palkia",
+              "p": "terrakion",
               "w": 1,
               "level": 33
             },
             {
-              "p": "phione",
+              "p": "thundurus",
               "w": 1,
               "level": 33
             },
             {
-              "p": "porygon-z",
+              "p": "tornadus",
               "w": 1,
               "level": 33
             },
             {
-              "p": "regigigas",
+              "p": "victini",
               "w": 1,
               "level": 33
             },
             {
-              "p": "shaymin",
+              "p": "virizion",
               "w": 1,
               "level": 33
             },
             {
-              "p": "spiritomb",
+              "p": "volcanion",
               "w": 1,
               "level": 33
             },
             {
-              "p": "uxie",
+              "p": "xerneas",
               "w": 1,
               "level": 33
             },
             {
-              "p": "abomasnow-mega",
+              "p": "yveltal",
               "w": 1,
               "level": 33
             },
             {
-              "p": "darkrai-mega",
+              "p": "zekrom",
               "w": 1,
               "level": 33
             },
             {
-              "p": "froslass-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "gallade-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "garchomp-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "garchomp-mega-z",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "heatran-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "lopunny-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "lucario-mega",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "lucario-mega-z",
-              "w": 1,
-              "level": 33
-            },
-            {
-              "p": "staraptor-mega",
+              "p": "zygarde",
               "w": 1,
               "level": 33
             }
@@ -4559,19 +4015,19 @@
           "tied": true,
           "wild": [
             {
-              "p": "buizel",
+              "p": "ducklett",
               "w": 1
             },
             {
-              "p": "shellos",
+              "p": "frillish",
               "w": 1
             },
             {
-              "p": "finneon",
+              "p": "tympole",
               "w": 1
             },
             {
-              "p": "bidoof",
+              "p": "binacle",
               "w": 1
             }
           ]
@@ -4586,234 +4042,256 @@
           ],
           "wild": [
             {
-              "p": "piplup",
+              "p": "oshawott",
               "w": 10
             },
             {
-              "p": "prinplup",
+              "p": "dewott",
               "w": 6,
               "level": 32
             },
             {
-              "p": "empoleon",
+              "p": "samurott",
               "w": 3,
               "level": 34
             },
             {
-              "p": "buizel",
+              "p": "panpour",
               "w": 10
             },
             {
-              "p": "floatzel",
+              "p": "simipour",
               "w": 3,
               "level": 34
             },
             {
-              "p": "shellos",
+              "p": "tympole",
               "w": 10
             },
             {
-              "p": "gastrodon",
+              "p": "palpitoad",
+              "w": 6,
+              "level": 32
+            },
+            {
+              "p": "seismitoad",
               "w": 3,
               "level": 34
             },
             {
-              "p": "stunky",
+              "p": "basculin",
               "w": 10
             },
             {
-              "p": "skuntank",
-              "w": 3,
-              "level": 34
-            },
-            {
-              "p": "skorupi",
+              "p": "tirtouga",
               "w": 10
             },
             {
-              "p": "drapion",
+              "p": "carracosta",
               "w": 3,
               "level": 34
             },
             {
-              "p": "croagunk",
+              "p": "trubbish",
               "w": 10
             },
             {
-              "p": "toxicroak",
+              "p": "garbodor",
               "w": 3,
               "level": 34
             },
             {
-              "p": "finneon",
+              "p": "ducklett",
               "w": 10
             },
             {
-              "p": "lumineon",
+              "p": "swanna",
               "w": 3,
               "level": 34
             },
             {
-              "p": "mantyke",
+              "p": "vanillite",
               "w": 10
             },
             {
-              "p": "glaceon",
+              "p": "vanillish",
+              "w": 6,
+              "level": 32
+            },
+            {
+              "p": "vanilluxe",
               "w": 3,
               "level": 34
             },
             {
-              "p": "mamoswine",
+              "p": "frillish",
+              "w": 10
+            },
+            {
+              "p": "jellicent",
               "w": 3,
               "level": 34
             },
             {
-              "p": "froslass",
+              "p": "alomomola",
+              "w": 6
+            },
+            {
+              "p": "cubchoo",
+              "w": 10
+            },
+            {
+              "p": "beartic",
               "w": 3,
               "level": 34
             },
             {
-              "p": "arceus",
+              "p": "cryogonal",
+              "w": 6
+            },
+            {
+              "p": "froakie",
+              "w": 10
+            },
+            {
+              "p": "frogadier",
+              "w": 6,
+              "level": 32
+            },
+            {
+              "p": "greninja",
+              "w": 3,
+              "level": 34
+            },
+            {
+              "p": "skrelp",
+              "w": 10
+            },
+            {
+              "p": "dragalge",
+              "w": 3,
+              "level": 34
+            },
+            {
+              "p": "clauncher",
+              "w": 10
+            },
+            {
+              "p": "clawitzer",
+              "w": 3,
+              "level": 34
+            },
+            {
+              "p": "bergmite",
+              "w": 10
+            },
+            {
+              "p": "avalugg",
+              "w": 3,
+              "level": 34
+            },
+            {
+              "p": "cobalion",
               "w": 1,
               "level": 35
             },
             {
-              "p": "azelf",
+              "p": "diancie",
               "w": 1,
               "level": 35
             },
             {
-              "p": "cresselia",
+              "p": "genesect",
               "w": 1,
               "level": 35
             },
             {
-              "p": "darkrai",
+              "p": "goodra",
               "w": 1,
               "level": 35
             },
             {
-              "p": "dialga",
+              "p": "hoopa",
               "w": 1,
               "level": 35
             },
             {
-              "p": "garchomp",
+              "p": "hydreigon",
               "w": 1,
               "level": 35
             },
             {
-              "p": "giratina",
+              "p": "keldeo",
               "w": 1,
               "level": 35
             },
             {
-              "p": "heatran",
+              "p": "kyurem",
               "w": 1,
               "level": 35
             },
             {
-              "p": "manaphy",
+              "p": "landorus",
               "w": 1,
               "level": 35
             },
             {
-              "p": "mesprit",
+              "p": "meloetta",
               "w": 1,
               "level": 35
             },
             {
-              "p": "munchlax",
+              "p": "reshiram",
               "w": 1,
               "level": 35
             },
             {
-              "p": "palkia",
+              "p": "terrakion",
               "w": 1,
               "level": 35
             },
             {
-              "p": "phione",
+              "p": "thundurus",
               "w": 1,
               "level": 35
             },
             {
-              "p": "porygon-z",
+              "p": "tornadus",
               "w": 1,
               "level": 35
             },
             {
-              "p": "regigigas",
+              "p": "victini",
               "w": 1,
               "level": 35
             },
             {
-              "p": "shaymin",
+              "p": "virizion",
               "w": 1,
               "level": 35
             },
             {
-              "p": "spiritomb",
+              "p": "volcanion",
               "w": 1,
               "level": 35
             },
             {
-              "p": "uxie",
+              "p": "xerneas",
               "w": 1,
               "level": 35
             },
             {
-              "p": "abomasnow-mega",
+              "p": "yveltal",
               "w": 1,
               "level": 35
             },
             {
-              "p": "darkrai-mega",
+              "p": "zekrom",
               "w": 1,
               "level": 35
             },
             {
-              "p": "froslass-mega",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "gallade-mega",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "garchomp-mega",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "garchomp-mega-z",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "heatran-mega",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "lopunny-mega",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "lucario-mega",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "lucario-mega-z",
-              "w": 1,
-              "level": 35
-            },
-            {
-              "p": "staraptor-mega",
+              "p": "zygarde",
               "w": 1,
               "level": 35
             }
@@ -4829,270 +4307,467 @@
           ],
           "wild": [
             {
-              "p": "monferno",
+              "p": "emboar",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "purrloin",
+              "w": 10
+            },
+            {
+              "p": "liepard",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "simisear",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "munna",
+              "w": 10
+            },
+            {
+              "p": "musharna",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "roggenrola",
+              "w": 10
+            },
+            {
+              "p": "boldore",
               "w": 6,
               "level": 38
             },
             {
-              "p": "infernape",
+              "p": "gigalith",
               "w": 3,
               "level": 40
             },
             {
-              "p": "cranidos",
+              "p": "swoobat",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "drilbur",
               "w": 10
             },
             {
-              "p": "rampardos",
+              "p": "excadrill",
               "w": 3,
               "level": 40
             },
             {
-              "p": "shieldon",
+              "p": "conkeldurr",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "throh",
+              "w": 6
+            },
+            {
+              "p": "sawk",
+              "w": 6
+            },
+            {
+              "p": "sandile",
               "w": 10
             },
             {
-              "p": "bastiodon",
-              "w": 3,
-              "level": 40
-            },
-            {
-              "p": "drifblim",
-              "w": 3,
-              "level": 40
-            },
-            {
-              "p": "mismagius",
-              "w": 3,
-              "level": 40
-            },
-            {
-              "p": "honchkrow",
-              "w": 3,
-              "level": 40
-            },
-            {
-              "p": "chingling",
-              "w": 10
-            },
-            {
-              "p": "bronzor",
-              "w": 10
-            },
-            {
-              "p": "bronzong",
-              "w": 3,
-              "level": 40
-            },
-            {
-              "p": "bonsly",
-              "w": 10
-            },
-            {
-              "p": "gible",
-              "w": 10
-            },
-            {
-              "p": "gabite",
+              "p": "krokorok",
               "w": 6,
               "level": 38
             },
             {
-              "p": "lucario",
+              "p": "krookodile",
               "w": 3,
               "level": 40
             },
             {
-              "p": "hippopotas",
+              "p": "darmanitan",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "crustle",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "scraggy",
               "w": 10
             },
             {
-              "p": "hippowdon",
+              "p": "scrafty",
               "w": 3,
               "level": 40
             },
             {
-              "p": "weavile",
+              "p": "sigilyph",
+              "w": 6
+            },
+            {
+              "p": "yamask",
+              "w": 10
+            },
+            {
+              "p": "cofagrigus",
               "w": 3,
               "level": 40
             },
             {
-              "p": "magnezone",
+              "p": "archeops",
               "w": 3,
               "level": 40
             },
             {
-              "p": "rhyperior",
+              "p": "zorua",
+              "w": 10
+            },
+            {
+              "p": "zoroark",
               "w": 3,
               "level": 40
             },
             {
-              "p": "magmortar",
+              "p": "gothita",
+              "w": 10
+            },
+            {
+              "p": "gothorita",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "gothitelle",
               "w": 3,
               "level": 40
             },
             {
-              "p": "gliscor",
+              "p": "solosis",
+              "w": 10
+            },
+            {
+              "p": "duosion",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "reuniclus",
               "w": 3,
               "level": 40
             },
             {
-              "p": "gallade",
+              "p": "escavalier",
               "w": 3,
               "level": 40
             },
             {
-              "p": "probopass",
+              "p": "ferrothorn",
               "w": 3,
               "level": 40
             },
             {
-              "p": "dusknoir",
+              "p": "klink",
+              "w": 10
+            },
+            {
+              "p": "klang",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "klinklang",
               "w": 3,
               "level": 40
             },
             {
-              "p": "arceus",
+              "p": "elgyem",
+              "w": 10
+            },
+            {
+              "p": "beheeyem",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "litwick",
+              "w": 10
+            },
+            {
+              "p": "lampent",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "chandelure",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "axew",
+              "w": 10
+            },
+            {
+              "p": "fraxure",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "haxorus",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "mienshao",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "druddigon",
+              "w": 6
+            },
+            {
+              "p": "golett",
+              "w": 10
+            },
+            {
+              "p": "golurk",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "pawniard",
+              "w": 10
+            },
+            {
+              "p": "bisharp",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "mandibuzz",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "deino",
+              "w": 10
+            },
+            {
+              "p": "zweilous",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "delphox",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "pangoro",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "espurr",
+              "w": 10
+            },
+            {
+              "p": "meowstic",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "honedge",
+              "w": 10
+            },
+            {
+              "p": "doublade",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "aegislash",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "inkay",
+              "w": 10
+            },
+            {
+              "p": "malamar",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "binacle",
+              "w": 10
+            },
+            {
+              "p": "barbaracle",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "tyrunt",
+              "w": 10
+            },
+            {
+              "p": "tyrantrum",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "amaura",
+              "w": 10
+            },
+            {
+              "p": "aurorus",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "carbink",
+              "w": 6
+            },
+            {
+              "p": "goomy",
+              "w": 10
+            },
+            {
+              "p": "sliggoo",
+              "w": 6,
+              "level": 38
+            },
+            {
+              "p": "klefki",
+              "w": 6
+            },
+            {
+              "p": "trevenant",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "gourgeist",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "noivern",
+              "w": 3,
+              "level": 40
+            },
+            {
+              "p": "cobalion",
               "w": 1,
               "level": 41
             },
             {
-              "p": "azelf",
+              "p": "diancie",
               "w": 1,
               "level": 41
             },
             {
-              "p": "cresselia",
+              "p": "genesect",
               "w": 1,
               "level": 41
             },
             {
-              "p": "darkrai",
+              "p": "goodra",
               "w": 1,
               "level": 41
             },
             {
-              "p": "dialga",
+              "p": "hoopa",
               "w": 1,
               "level": 41
             },
             {
-              "p": "garchomp",
+              "p": "hydreigon",
               "w": 1,
               "level": 41
             },
             {
-              "p": "giratina",
+              "p": "keldeo",
               "w": 1,
               "level": 41
             },
             {
-              "p": "heatran",
+              "p": "kyurem",
               "w": 1,
               "level": 41
             },
             {
-              "p": "manaphy",
+              "p": "landorus",
               "w": 1,
               "level": 41
             },
             {
-              "p": "mesprit",
+              "p": "meloetta",
               "w": 1,
               "level": 41
             },
             {
-              "p": "munchlax",
+              "p": "reshiram",
               "w": 1,
               "level": 41
             },
             {
-              "p": "palkia",
+              "p": "terrakion",
               "w": 1,
               "level": 41
             },
             {
-              "p": "phione",
+              "p": "thundurus",
               "w": 1,
               "level": 41
             },
             {
-              "p": "porygon-z",
+              "p": "tornadus",
               "w": 1,
               "level": 41
             },
             {
-              "p": "regigigas",
+              "p": "victini",
               "w": 1,
               "level": 41
             },
             {
-              "p": "shaymin",
+              "p": "virizion",
               "w": 1,
               "level": 41
             },
             {
-              "p": "spiritomb",
+              "p": "volcanion",
               "w": 1,
               "level": 41
             },
             {
-              "p": "uxie",
+              "p": "xerneas",
               "w": 1,
               "level": 41
             },
             {
-              "p": "abomasnow-mega",
+              "p": "yveltal",
               "w": 1,
               "level": 41
             },
             {
-              "p": "darkrai-mega",
+              "p": "zekrom",
               "w": 1,
               "level": 41
             },
             {
-              "p": "froslass-mega",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "gallade-mega",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "garchomp-mega",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "garchomp-mega-z",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "heatran-mega",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "lopunny-mega",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "lucario-mega",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "lucario-mega-z",
-              "w": 1,
-              "level": 41
-            },
-            {
-              "p": "staraptor-mega",
+              "p": "zygarde",
               "w": 1,
               "level": 41
             }
@@ -5137,11 +4812,13 @@
     "sableye-mega": "sableye",
     "altaria-mega": "altaria",
     "gallade-mega": "gallade",
+    "audino-mega": "audino",
     "sharpedo-mega": "sharpedo",
     "slowbro-mega": "slowbro",
     "steelix-mega": "steelix",
     "pidgeot-mega": "pidgeot",
     "glalie-mega": "glalie",
+    "diancie-mega": "diancie",
     "metagross-mega": "metagross",
     "kyogre-primal": "kyogre",
     "groudon-primal": "groudon",
@@ -5158,6 +4835,23 @@
     "feraligatr-mega": "feraligatr",
     "skarmory-mega": "skarmory",
     "froslass-mega": "froslass",
+    "emboar-mega": "emboar",
+    "excadrill-mega": "excadrill",
+    "scolipede-mega": "scolipede",
+    "scrafty-mega": "scrafty",
+    "eelektross-mega": "eelektross",
+    "chandelure-mega": "chandelure",
+    "chesnaught-mega": "chesnaught",
+    "delphox-mega": "delphox",
+    "greninja-mega": "greninja",
+    "pyroar-mega": "pyroar",
+    "floette-mega": "floette",
+    "malamar-mega": "malamar",
+    "barbaracle-mega": "barbaracle",
+    "dragalge-mega": "dragalge",
+    "hawlucha-mega": "hawlucha",
+    "drampa-mega": "drampa",
+    "falinks-mega": "falinks",
     "raichu-mega-x": "raichu",
     "raichu-mega-y": "raichu",
     "chimecho-mega": "chimecho",
@@ -5166,33 +4860,78 @@
     "garchomp-mega-z": "garchomp",
     "lucario-mega-z": "lucario",
     "heatran-mega": "heatran",
-    "darkrai-mega": "darkrai"
+    "darkrai-mega": "darkrai",
+    "golurk-mega": "golurk",
+    "meowstic-male-mega": "meowstic",
+    "crabominable-mega": "crabominable",
+    "golisopod-mega": "golisopod",
+    "magearna-mega": "magearna",
+    "magearna-original-mega": "magearna",
+    "zeraora-mega": "zeraora",
+    "scovillain-mega": "scovillain",
+    "glimmora-mega": "glimmora",
+    "tatsugiri-curly-mega": "tatsugiri",
+    "tatsugiri-droopy-mega": "tatsugiri",
+    "tatsugiri-stretchy-mega": "tatsugiri",
+    "baxcalibur-mega": "baxcalibur",
+    "meowstic-female-mega": "meowstic"
   },
   "keep": [
+    "abomasnow",
+    "abomasnow-mega",
+    "abra",
+    "absol",
+    "absol-mega",
+    "absol-mega-z",
     "aerodactyl",
+    "aerodactyl-mega",
     "aggron",
+    "aggron-mega",
     "aipom",
+    "alakazam",
+    "alakazam-mega",
     "alomomola",
+    "altaria",
+    "altaria-mega",
     "ambipom",
+    "ampharos",
+    "ampharos-mega",
     "annihilape",
+    "anorith",
+    "arbok",
     "arcanine",
+    "arceus",
     "ariados",
+    "armaldo",
     "aron",
+    "articuno",
     "avalugg",
+    "azelf",
     "azumarill",
     "azurill",
+    "bagon",
+    "baltoy",
+    "banette",
+    "banette-mega",
     "barboach",
+    "bastiodon",
     "bayleef",
     "beautifly",
     "beedrill",
+    "beedrill-mega",
+    "beldum",
     "bellossom",
     "bellsprout",
     "bergmite",
     "bibarel",
     "bidoof",
     "blastoise",
+    "blastoise-mega",
+    "blaziken",
+    "blaziken-mega",
     "blissey",
     "boldore",
+    "bonsly",
     "breloom",
     "bronzong",
     "bronzor",
@@ -5203,73 +4942,119 @@
     "bunnelby",
     "burmy",
     "butterfree",
+    "cacnea",
+    "cacturne",
     "camerupt",
+    "camerupt-mega",
     "carbink",
     "carkol",
+    "carnivine",
+    "carvanha",
     "cascoon",
+    "castform",
     "caterpie",
     "celebi",
     "centiskorch",
     "chansey",
     "charizard",
+    "charizard-mega-x",
+    "charizard-mega-y",
     "charmander",
     "charmeleon",
+    "chatot",
     "cherrim",
     "cherubi",
     "chikorita",
+    "chimchar",
+    "chimecho",
+    "chimecho-mega",
     "chinchou",
+    "chingling",
     "clamperl",
     "clauncher",
     "clawitzer",
+    "claydol",
     "clefable",
+    "clefable-mega",
     "clefairy",
     "cleffa",
     "clodsire",
     "cloyster",
     "coalossal",
     "combee",
+    "combusken",
     "conkeldurr",
     "corphish",
     "corsola",
+    "cradily",
     "cramorant",
+    "cranidos",
     "crawdaunt",
+    "cresselia",
+    "croagunk",
     "crobat",
     "croconaw",
     "crustle",
     "cubone",
     "cursola",
     "cyndaquil",
+    "darkrai",
+    "darkrai-mega",
     "darmanitan",
     "darumaka",
+    "delcatty",
     "delibird",
+    "deoxys",
     "dewgong",
+    "dialga",
     "diggersby",
     "diglett",
     "ditto",
+    "dodrio",
+    "doduo",
     "donphan",
     "dragalge",
     "dragonair",
     "dragonite",
+    "dragonite-mega",
+    "drapion",
     "dratini",
+    "drifblim",
+    "drifloon",
     "drilbur",
+    "drowzee",
     "dubwool",
     "ducklett",
+    "dudunsparce",
     "dugtrio",
+    "dunsparce",
     "dusclops",
     "dusknoir",
     "duskull",
     "dustox",
     "dwebble",
     "eevee",
+    "ekans",
+    "electabuzz",
+    "electivire",
+    "electrike",
+    "electrode",
+    "elekid",
     "empoleon",
     "entei",
     "espeon",
     "excadrill",
+    "exeggcute",
+    "exeggutor",
     "exploud",
     "farfetchd",
+    "farigiraf",
     "fearow",
+    "feebas",
     "feraligatr",
+    "feraligatr-mega",
     "finneon",
+    "flaaffy",
     "flabebe",
     "flareon",
     "fletchinder",
@@ -5281,18 +5066,32 @@
     "forretress",
     "frillish",
     "froslass",
+    "froslass-mega",
     "frosmoth",
     "furret",
     "gabite",
+    "gallade",
+    "gallade-mega",
     "garchomp",
+    "garchomp-mega",
+    "garchomp-mega-z",
+    "gardevoir",
+    "gardevoir-mega",
     "gastly",
     "gastrodon",
     "gengar",
+    "gengar-mega",
     "geodude",
     "gible",
     "gigalith",
+    "girafarig",
+    "giratina",
     "glaceon",
     "glalie",
+    "glalie-mega",
+    "glameow",
+    "gligar",
+    "gliscor",
     "gloom",
     "golbat",
     "goldeen",
@@ -5302,59 +5101,104 @@
     "gorebyss",
     "granbull",
     "graveler",
+    "grimer",
     "grotle",
+    "groudon",
+    "groudon-primal",
     "grovyle",
     "growlithe",
+    "grumpig",
+    "gulpin",
     "gurdurr",
     "gyarados",
+    "gyarados-mega",
     "happiny",
     "hariyama",
     "haunter",
     "heatmor",
+    "heatran",
+    "heatran-mega",
     "heracross",
+    "heracross-mega",
     "herdier",
+    "hippopotas",
+    "hippowdon",
+    "hitmonchan",
+    "hitmonlee",
+    "hitmontop",
+    "ho-oh",
     "honchkrow",
     "hoothoot",
     "hoppip",
     "horsea",
     "houndoom",
+    "houndoom-mega",
     "houndour",
     "huntail",
+    "hypno",
     "igglybuff",
+    "illumise",
+    "infernape",
     "ivysaur",
     "jellicent",
     "jigglypuff",
+    "jirachi",
     "jolteon",
     "jumpluff",
+    "jynx",
+    "kabuto",
+    "kabutops",
+    "kadabra",
     "kakuna",
     "kangaskhan",
+    "kangaskhan-mega",
+    "kecleon",
     "kingdra",
     "kingler",
+    "kirlia",
     "kleavor",
+    "koffing",
     "krabby",
     "kricketot",
     "kricketune",
     "krokorok",
     "krookodile",
+    "kyogre",
+    "kyogre-primal",
     "lairon",
     "lanturn",
     "lapras",
     "larvesta",
     "larvitar",
+    "latias",
+    "latias-mega",
+    "latios",
+    "latios-mega",
     "leafeon",
     "leavanny",
     "ledian",
     "ledyba",
+    "lickilicky",
+    "lickitung",
+    "lileep",
     "lillipup",
     "linoone",
     "litleo",
     "lombre",
     "lopunny",
+    "lopunny-mega",
     "lotad",
     "loudred",
+    "lucario",
+    "lucario-mega",
+    "lucario-mega-z",
     "ludicolo",
+    "lugia",
     "lumineon",
+    "lunatone",
     "luvdisc",
+    "luxio",
+    "luxray",
     "machamp",
     "machoke",
     "machop",
@@ -5363,26 +5207,63 @@
     "magikarp",
     "magmar",
     "magmortar",
+    "magnemite",
+    "magneton",
+    "magnezone",
     "makuhita",
     "mamoswine",
+    "manaphy",
+    "manectric",
+    "manectric-mega",
     "mankey",
     "mantine",
     "mantyke",
     "mareanie",
+    "mareep",
     "marill",
     "marowak",
     "marshtomp",
     "masquerain",
+    "mawile",
+    "mawile-mega",
     "medicham",
+    "medicham-mega",
     "meditite",
     "meganium",
+    "meganium-mega",
+    "meowth",
+    "mesprit",
+    "metagross",
+    "metagross-mega",
+    "metang",
     "metapod",
+    "mew",
+    "mewtwo",
+    "mewtwo-mega-x",
+    "mewtwo-mega-y",
+    "mightyena",
+    "milotic",
+    "miltank",
+    "mime-jr",
+    "minun",
     "misdreavus",
     "mismagius",
+    "moltres",
+    "monferno",
     "mothim",
+    "mr-mime",
+    "mr-rime",
     "mudkip",
+    "muk",
     "munchlax",
     "murkrow",
+    "natu",
+    "nidoking",
+    "nidoqueen",
+    "nidoran-f",
+    "nidoran-m",
+    "nidorina",
+    "nidorino",
     "nincada",
     "ninetales",
     "ninjask",
@@ -5393,16 +5274,24 @@
     "obstagoon",
     "octillery",
     "oddish",
+    "omanyte",
+    "omastar",
     "onix",
     "overqwil",
+    "pachirisu",
+    "palkia",
     "palpitoad",
     "paras",
     "parasect",
     "patrat",
     "pelipper",
+    "perrserker",
+    "persian",
     "phanpy",
+    "phione",
     "pichu",
     "pidgeot",
+    "pidgeot-mega",
     "pidgeotto",
     "pidgey",
     "pidove",
@@ -5410,42 +5299,68 @@
     "piloswine",
     "pineco",
     "pinsir",
+    "pinsir-mega",
     "piplup",
+    "plusle",
     "politoed",
     "poliwag",
     "poliwhirl",
     "poliwrath",
     "ponyta",
+    "poochyena",
+    "porygon",
+    "porygon-z",
+    "porygon2",
     "primeape",
     "prinplup",
     "probopass",
     "psyduck",
     "pupitar",
+    "purugly",
     "pyroar",
     "pyukumuku",
     "quagsire",
     "quilava",
     "qwilfish",
     "raichu",
+    "raichu-mega-x",
+    "raichu-mega-y",
+    "raikou",
+    "ralts",
+    "rampardos",
     "rapidash",
     "raticate",
     "rattata",
+    "rayquaza",
+    "rayquaza-mega",
+    "regice",
+    "regigigas",
+    "regirock",
+    "registeel",
+    "relicanth",
     "remoraid",
     "rhydon",
     "rhyhorn",
     "rhyperior",
+    "riolu",
     "roggenrola",
     "rolycoly",
     "roselia",
     "roserade",
+    "rotom",
     "sableye",
+    "sableye-mega",
+    "salamence",
+    "salamence-mega",
     "salandit",
     "salazzle",
     "sandile",
     "sandshrew",
     "sandslash",
     "sceptile",
+    "sceptile-mega",
     "scizor",
+    "scizor-mega",
     "scyther",
     "seadra",
     "seaking",
@@ -5456,48 +5371,78 @@
     "sentret",
     "serperior",
     "servine",
+    "seviper",
     "sewaddle",
+    "sharpedo",
+    "sharpedo-mega",
+    "shaymin",
     "shedinja",
+    "shelgon",
     "shellder",
     "shellos",
+    "shieldon",
     "shiftry",
+    "shinx",
     "shroomish",
     "shuckle",
+    "shuppet",
     "silcoon",
     "sirfetchd",
     "sizzlipede",
+    "skarmory",
+    "skarmory-mega",
     "skiploom",
+    "skitty",
+    "skorupi",
     "skrelp",
+    "skuntank",
     "slaking",
     "slakoth",
     "slowbro",
+    "slowbro-mega",
     "slowking",
     "slowpoke",
     "slugma",
+    "smeargle",
+    "smoochum",
     "sneasel",
     "sneasler",
     "snivy",
     "snom",
     "snorlax",
     "snorunt",
+    "snover",
     "snubbull",
+    "solrock",
     "spearow",
     "spheal",
     "spinarak",
+    "spinda",
+    "spiritomb",
+    "spoink",
     "squirtle",
+    "stantler",
     "staraptor",
+    "staraptor-mega",
     "staravia",
     "starly",
     "starmie",
+    "starmie-mega",
     "staryu",
     "steelix",
+    "steelix-mega",
     "stoutland",
+    "stunky",
+    "sudowoodo",
     "suicune",
     "sunflora",
     "sunkern",
     "surskit",
+    "swablu",
     "swadloon",
+    "swalot",
     "swampert",
+    "swampert-mega",
     "swanna",
     "swellow",
     "swinub",
@@ -5505,6 +5450,8 @@
     "sylveon",
     "taillow",
     "talonflame",
+    "tangela",
+    "tangrowth",
     "tauros",
     "teddiursa",
     "tentacool",
@@ -5513,51 +5460,71 @@
     "togekiss",
     "togepi",
     "togetic",
+    "torchic",
     "torkoal",
     "torterra",
     "totodile",
     "toxapex",
+    "toxicroak",
     "tranquill",
     "trapinch",
     "treecko",
+    "tropius",
     "turtonator",
     "turtwig",
     "tympole",
     "typhlosion",
     "tyranitar",
+    "tyranitar-mega",
+    "tyrogue",
     "umbreon",
     "unfezant",
+    "unown",
     "ursaluna",
     "ursaring",
+    "uxie",
     "vaporeon",
     "venomoth",
     "venonat",
     "venusaur",
+    "venusaur-mega",
     "vespiquen",
     "vibrava",
     "victreebel",
+    "victreebel-mega",
     "vigoroth",
     "vileplume",
+    "volbeat",
     "volcarona",
+    "voltorb",
     "vulpix",
+    "wailmer",
+    "wailord",
     "walrein",
     "wartortle",
     "watchog",
     "weavile",
     "weedle",
     "weepinbell",
+    "weezing",
     "whiscash",
     "whismur",
     "wigglytuff",
     "wimpod",
     "wingull",
+    "wobbuffet",
     "woobat",
     "wooloo",
     "wooper",
     "wormadam",
     "wurmple",
+    "wynaut",
+    "wyrdeer",
+    "xatu",
     "yanma",
     "yanmega",
+    "zangoose",
+    "zapdos",
     "zigzagoon",
     "zubat"
   ]

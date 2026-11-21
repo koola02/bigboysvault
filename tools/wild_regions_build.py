@@ -2,10 +2,14 @@
 data/wild.json from it.
 
 The owner's rules:
-  * Each region has its generations: Region 1 Generations 1-2 (Kanto, Johto), Region 2 Generation 3 (Hoenn), Region 3
-    Generation 4 (Sinnoh), and later Region 4 Gen 5, 5 Gen 6, 6 Gen 7, 7 Gen 8, 8 Gen 9 (exactly eight regions).
-  * Every Pokemon of a region's generations can turn up wild there, Legendary and Mythical ones too, and the Mega
-    Evolutions (and Primal Reversions) of those generations' Pokemon.
+  * The owner's plan of the eight regions (22 Nov 2026, replacing the morning's), in `PLAN` below:
+      1 Generations 1-2          2 Generations 3-4          3 Generations 5-6          4 Generations 7-8
+      5 Generation 9 and Megas
+      6 Generations 1-3 and Megas, Rare and up only (no Common or Uncommon)
+      7 Generations 4-9 and Megas, Rare and up only
+      8 every generation and Megas, Epic and up only
+    Megas (and Primal Reversions) turn up wild only in the regions that have them (5 to 8).
+  * Every Pokemon of a region's generations can turn up wild there, Legendary and Mythical ones too.
   * How likely each is comes only from its rarity (tools/wild_data.py `tier`) and the chances for each rarity.
 
 So every wild place of a region holds the region's Legendary and Mythical Pokemon, its Megas, its pseudo-legendaries
@@ -37,7 +41,13 @@ def get(url):
             if attempt == 4:
                 raise
 
-GENS = {"verdant": [1, 2], "emberfall": [3], "azure": [4]}
+# The regions built so far, by their ids, and the plan for the rest (min: the lowest rarity that turns up there).
+PLAN = {1: ([1, 2], False, ""), 2: ([3, 4], False, ""), 3: ([5, 6], False, ""), 4: ([7, 8], False, ""), 5: ([9], True, ""),
+        6: ([1, 2, 3], True, "rare"), 7: ([4, 5, 6, 7, 8, 9], True, "rare"), 8: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "legendary")}
+REGION_NO = {"verdant": 1, "emberfall": 2, "azure": 3}
+GENS = {rid: PLAN[n][0] for rid, n in REGION_NO.items()}
+WITH_MEGAS = {rid for rid, n in REGION_NO.items() if PLAN[n][1]}
+MIN_TIER = {rid: PLAN[n][2] for rid, n in REGION_NO.items()}
 # What suits each wild place: a type's weight there (2 at home, 1 fits), and how far along the region the place is
 # (0 the first places, 3 the last), for where first and final stages lean.
 THEMES = {
@@ -56,7 +66,7 @@ THEMES = {
     "moonlit": ({"rock": 2, "ground": 2, "ghost": 2, "dark": 2, "psychic": 2, "steel": 2, "dragon": 2, "fire": 1, "fighting": 1}, 3),
 }
 TIED = {"village": ["pidgey", "rattata", "caterpie", "sentret"], "emberfall": ["torchic", "poochyena", "makuhita", "numel"],
-        "seabreeze": ["buizel", "shellos", "finneon", "bidoof"]}
+        "seabreeze": ["ducklett", "frillish", "tympole", "binacle"]}
 # The same lists as tools/wild_data.py (Epic): pseudo-legendaries and the special rare kinds.
 PSEUDO_FINAL = {"dragonite", "tyranitar", "salamence", "metagross", "garchomp", "hydreigon", "goodra", "kommo-o", "dragapult", "baxcalibur"}
 SPECIAL = {"ditto", "porygon", "porygon2", "porygon-z", "lapras", "snorlax", "munchlax", "aerodactyl", "kangaskhan", "chansey",
@@ -87,15 +97,14 @@ def walk(node, depth):
 for ch in chains.values():
     walk(ch["chain"], 0)
 
-# Megas and Primal Reversions of these generations' Pokemon (only those with pictures).
+# Every Mega and Primal Reversion with pictures (the data keeps them all; only the regions with Megas have them wild).
 all_forms = [p["name"] for p in get(f"{API}/pokemon?limit=3000")["results"] if "-mega" in p["name"] or "-primal" in p["name"]]
 with cf.ThreadPoolExecutor(12) as pool:
     forms = dict(zip(all_forms, pool.map(lambda n: get(f"{API}/pokemon/{n}"), all_forms)))
 megas = {}
 for n, p in forms.items():
-    base = p["species"]["name"]
-    if base in gen_of and p["sprites"].get("front_default"):
-        megas[n] = base
+    if p["sprites"].get("front_default"):
+        megas[n] = p["species"]["name"]
 
 def legend(n):
     return sp[n]["is_legendary"] or sp[n]["is_mythical"]
@@ -107,7 +116,7 @@ for reg in regions["regions"]:
     mine = [n for n in names if gen_of[n] in rg]
     wild_areas = [a for a in reg["areas"] if a["id"] in THEMES]
     top = {a["id"]: a["levels"][1] for a in wild_areas}
-    everywhere = [n for n in mine if legend(n) or n in PSEUDO_FINAL or n in SPECIAL] + sorted(m for m, b in megas.items() if gen_of[b] in rg)
+    everywhere = [n for n in mine if legend(n) or n in PSEUDO_FINAL or n in SPECIAL] + (sorted(m for m, b in megas.items() if gen_of.get(b) in rg) if reg["id"] in WITH_MEGAS else [])
     count = {a["id"]: 0 for a in wild_areas}
     lives = {a["id"]: [] for a in wild_areas}
     for n in mine:
@@ -140,6 +149,10 @@ for reg in regions["regions"]:
         for n in everywhere:
             out.append({"p": n, "w": 1, "level": top[a["id"]] + 5})
         a["wild"] = out
+        if MIN_TIER.get(reg["id"]):
+            a["min_tier"] = MIN_TIER[reg["id"]]
+        else:
+            a.pop("min_tier", None)
     print(reg["id"], {a["id"]: len(a["wild"]) for a in reg["areas"]})
 
 regions["megas"] = megas

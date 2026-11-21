@@ -284,6 +284,8 @@
     // The old road south ends at a lookout over the valley now (release 12f: the Azure Coast is reached from the top
     // of Moonlit Shore in Pinewood).
     rect(m, 15, 42, 2, 8, '9'); rect(m, 13, 50, 6, 3, '9'); sign(12, 51, 'Lookout. The Azure Coast is reached from Moonlit Shore, by Pinewood Village.');
+    // Tall rocks along the pass and round the crater.
+    for (const [x, y] of [[35, 22], [38, 30], [56, 20], [58, 36], [36, 50], [53, 52], [61, 8], [78, 14], [64, 32], [76, 32], [60, 26], [33, 14], [57, 46]]) if (m.t[y][x] === '1') set(m, x, y, '^');
     // Crystals of the highlands (the owner, 22 Nov 2026): round the town, by the springs, along the pass and the crater.
     for (const [x, y] of [[3, 22], [32, 22], [3, 44], [32, 44], [9, 46], [26, 46], [4, 4], [29, 4], [14, 12], [20, 12], [36, 9], [38, 20], [44, 9], [56, 10], [57, 26], [36, 46], [43, 52], [55, 50], [58, 40], [62, 4], [77, 8], [66, 30], [77, 28], [62, 20], [68, 4], [72, 27]]) {
       if ('12'.includes(m.t[y][x])) set(m, x, y, '~');
@@ -291,11 +293,18 @@
     // Emberfall Village, north: hot springs on boardwalks and wooden houses.
     rect(m, 3, 3, 28, 16, '1'); zone(m, 3, 3, 28, 16, 'emberfall');
     rect(m, 15, 18, 2, 3, '9');
-    rect(m, 5, 5, 11, 8, '6'); ellipse(m, 10, 8, 4, 2, '5');
-    rect(m, 18, 4, 9, 6, '6'); ellipse(m, 22, 6, 3, 1, '5');
+    // Two hot springs (release 12g): natural pools ringed with stones, each with a short wooden pier.
+    ellipse(m, 10, 8, 4, 3, '5'); ellipse(m, 7, 7, 2, 2, '5'); ellipse(m, 12, 9, 3, 2, '5');
+    ellipse(m, 22, 6, 3, 2, '5'); ellipse(m, 25, 7, 2, 1, '5');
+    for (let pass = 0; pass < 2; pass++) for (let y = 3; y < 13; y++) for (let x = 3; x < 30; x++) {
+      const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === '5').length;
+      if (m.t[y][x] === '5' && wet <= 1) m.t[y][x] = '1'; else if (m.t[y][x] === '1' && wet >= 3) m.t[y][x] = '5';
+    }
+    rect(m, 9, 11, 2, 2, '6'); rect(m, 21, 8, 2, 1, '6');
     building(4, 14, 4, 3, 'eh_inn', 'Mountain Inn'); building(24, 14, 4, 3, 'eh_bath', 'Bathhouse');
     rect(m, 11, 14, 8, 4, '2', ['1']);
-    for (const [x, y] of [[3, 3], [30, 3], [3, 11], [30, 12], [29, 17]]) set(m, x, y, 'E');
+    // No trees in the highlands (the owner, 22 Nov 2026): tall rocks, crystals and magma rocks instead.
+    for (const [x, y, k] of [[3, 3, '^'], [30, 3, '^'], [3, 11, '~'], [30, 12, 'K'], [29, 17, '^'], [4, 8, 'K'], [17, 4, '^'], [28, 9, '~']]) if (m.t[y][x] === '1' || m.t[y][x] === '4') set(m, x, y, k);
     sign(17, 11, 'Emberfall Village Hot Springs. Rest your feet!');
     // Magma Pass, east: ash and rock, lava streams, scorched grass, one bridge.
     rect(m, 34, 8, 26, 46, '1'); zone(m, 34, 8, 26, 46, 'magma_pass');
@@ -478,7 +487,8 @@
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
-      m.wild = (x, y) => inb(m, x, y) && (WILD.has(m.t[y][x]) || (!m.dark && 'GF'.includes(m.t[y][x]) && m.z[y][x] && m.z[y][x] !== 'village')) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
+      const towns = new Set(['village', 'cinderpeak', 'azureport']);
+      m.wild = (x, y) => inb(m, x, y) && (WILD.has(m.t[y][x]) || (!m.dark && (m.id === 'emberfall' ? '1' : 'GF').includes(m.t[y][x]) && m.z[y][x] && !towns.has(m.z[y][x]))) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
       m.area = (x, y) => (inb(m, x, y) ? m.z[y][x] : '');
     }
     return maps;

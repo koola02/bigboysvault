@@ -134,6 +134,10 @@ pub struct Area {
     /// Every Pokémon of the place as likely as the others, whatever its rarity (Pinewood, 21 Nov 2026).
     #[serde(default)]
     pub tied: bool,
+    /// The lowest rarity that turns up here (the owner's plan, 22 Nov 2026: Regions 6 and 7 Rare and up, Region 8 Epic
+    /// and up); empty for every rarity.
+    #[serde(default)]
+    pub min_tier: String,
     pub levels: [u32; 2],
     pub wild: Vec<Wild>,
 }
@@ -1089,9 +1093,19 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
             continue;
         }
         let Some(s) = species(&w.p) else { continue };
-        // Each Pokémon of the place, plain under its rarity and shiny under its shiny rarity.
-        by_tier.entry(tier_key(&sp_tier(s))).or_default().push((w.p.clone(), false, f64::from(w.w), w.level));
-        by_tier.entry(tier_key(&sp_shiny_tier(s))).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult, w.level));
+        // Each Pokémon of the place, plain under its rarity and shiny under its shiny rarity (only the rarities the
+        // place has: Rare and up in Regions 6 and 7, Epic and up in Region 8).
+        let low = TIERS.iter().position(|t| t.0 == area.min_tier).unwrap_or(0);
+        let ok = |t: &str| TIERS.iter().position(|x| x.0 == t).unwrap_or(0) >= low;
+        let plain = tier_key(&sp_tier(s));
+        if ok(plain) {
+            by_tier.entry(plain).or_default().push((w.p.clone(), false, f64::from(w.w), w.level));
+        }
+        let shiny_t = tier_key(&sp_shiny_tier(s));
+        if !ok(shiny_t) {
+            continue;
+        }
+        by_tier.entry(shiny_t).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult, w.level));
     }
     if by_tier.is_empty() {
         return None;
@@ -2989,12 +3003,12 @@ mod tests {
     /// Mythical and Mega ones included, and every wild place gives every rarity its chance.
     #[test]
     fn every_pokemon_of_a_region_can_turn_up_there() {
-        let gens: [(&str, &[u32]); 3] = [("verdant", &[1, 2]), ("emberfall", &[3]), ("azure", &[4])];
+        let gens: [(&str, &[u32]); 3] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6])];
         for (rid, g) in gens {
             let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
-            for (slug, s) in DATA.species.iter().filter(|(_, s)| g.contains(&s.gen)) {
+            for (slug, s) in DATA.species.iter().filter(|(_, s)| g.contains(&s.gen) && s.mega.is_empty()) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
@@ -3007,8 +3021,11 @@ mod tests {
                 for _ in 0..100_000 {
                     *tiers.entry(roll_encounter(a, false, &mut rng).unwrap().3).or_default() += 1;
                 }
-                for (i, t) in TIERS.iter().enumerate() {
-                    let want = 100_000.0 * f64::from(TIERS[i].2) / 1000.0;
+                // Every rarity but Ultra Rare (Megas only, in Regions 5-8); its share goes to the others in proportion.
+                assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| s.mega.is_empty())), "no Megas wild in {rid}");
+                let rest: f64 = TIERS.iter().filter(|t| t.0 != "ultra_rare").map(|t| f64::from(t.2)).sum();
+                for t in TIERS.iter() {
+                    let want = if t.0 == "ultra_rare" { 0.0 } else { 100_000.0 * f64::from(t.2) / rest };
                     let got = f64::from(*tiers.get(t.0).unwrap_or(&0));
                     assert!((got - want).abs() < want * 0.15 + 30.0, "{} {}: {got} vs {want}", a.id, t.0);
                 }
@@ -3031,11 +3048,12 @@ mod tests {
                 legends.insert((sp, sh));
             }
         }
-        // The owner's chances (50, 25, 15, 5, 3, 1, 0.9, 0.1): the meadow has every rarity now (release 12f).
-        for (i, t) in TIERS.iter().enumerate() {
-            let want = 20_000.0 * f64::from(t.2) / 1000.0;
+        // The owner's chances (50, 25, 15, 5, 3, 1, 0.9, 0.1); no Megas in Region 1, so Ultra Rare's share is spread.
+        let rest: f64 = TIERS.iter().filter(|t| t.0 != "ultra_rare").map(|t| f64::from(t.2)).sum();
+        for t in TIERS.iter() {
+            let want = if t.0 == "ultra_rare" { 0.0 } else { 20_000.0 * f64::from(t.2) / rest };
             let got = f64::from(*tiers.get(t.0).unwrap_or(&0));
-            assert!((got - want).abs() < want * 0.15 + 20.0, "{}: {got} vs {want} {tiers:?}", TIERS[i].0);
+            assert!((got - want).abs() < want * 0.15 + 20.0, "{}: {got} vs {want} {tiers:?}", t.0);
         }
         assert!(legends.len() > 5, "many Legendary kinds turn up in the meadow: {legends:?}");
         // Admins can change the chances; they must add up to 100%.
@@ -4180,5 +4198,23 @@ mod tier_form_tests {
         let again = s.xp;
         upgrade(&mut s);
         assert_eq!(s.xp, again, "only once");
+    }
+}
+
+#[cfg(test)]
+mod min_tier_tests {
+    use super::*;
+
+    #[test]
+    fn rarest_only_places_skip_the_lower_rarities() {
+        let mut a = area("meadow").unwrap().clone();
+        let mut rng = Rng::seeded(9);
+        for (min, lowest) in [("rare", 2usize), ("legendary", 5usize)] {
+            a.min_tier = min.into();
+            for _ in 0..20_000 {
+                let (_, _, _, t) = roll_encounter(&a, false, &mut rng).unwrap();
+                assert!(TIERS.iter().position(|x| x.0 == t).unwrap() >= lowest, "{t} in a {min}-and-up place");
+            }
+        }
     }
 }

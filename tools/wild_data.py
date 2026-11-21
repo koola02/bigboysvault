@@ -54,7 +54,7 @@ GEN = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-i
 regions = json.loads(REGIONS.read_text(encoding="utf-8"))
 # Mega Evolutions and Primal Reversions (the owner, 22 Nov 2026): Pokemon of their own here, form -> its Pokemon.
 MEGAS = regions.get("megas", {})
-seeds = set(regions["starters"]) | set(regions.get("keep", [])) | set(MEGAS.values())
+seeds = set(regions["starters"]) | {MEGAS.get(s, s) for s in regions.get("keep", [])} | set(MEGAS.values())
 for reg in regions["regions"]:
     for area in reg["areas"]:
         for w in area["wild"]:
