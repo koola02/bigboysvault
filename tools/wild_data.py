@@ -54,6 +54,11 @@ GEN = {"generation-i": 1, "generation-ii": 2, "generation-iii": 3, "generation-i
 regions = json.loads(REGIONS.read_text(encoding="utf-8"))
 # Mega Evolutions and Primal Reversions (the owner, 22 Nov 2026): Pokemon of their own here, form -> its Pokemon.
 MEGAS = regions.get("megas", {})
+# Release 13b (the owner, 22 Nov 2026: "even gender matters"): the female forms that differ in the games (their own
+# stats, abilities and moves) are Pokemon of their own here, and the cosmetic forms (Unown's letters, Shellos's seas,
+# Vivillon's wings ...) are kept for each Pokemon to be born with one.
+FEMALE_FORMS = {"meowstic-female": "meowstic", "indeedee-female": "indeedee", "basculegion-female": "basculegion", "oinkologne-female": "oinkologne"}
+COSMETIC = {"unown", "shellos", "gastrodon", "burmy", "deerling", "sawsbuck", "vivillon", "flabebe", "floette", "florges", "furfrou"}
 seeds = set(regions["starters"]) | {MEGAS.get(s, s) for s in regions.get("keep", [])} | set(MEGAS.values())
 for reg in regions["regions"]:
     for area in reg["areas"]:
@@ -87,7 +92,8 @@ for i, (url, ch) in enumerate(sorted(chains.items())):
 
 all_species = sorted(nodes)
 species_data = {}
-forms = sorted(MEGAS)
+forms = sorted(MEGAS) + sorted(f for f, b in FEMALE_FORMS.items() if b in nodes)
+BASE = {**MEGAS, **FEMALE_FORMS}
 with cf.ThreadPoolExecutor(12) as pool:
     for slug, sp in zip(all_species, pool.map(lambda s: get(f"{API}/pokemon-species/{s}"), all_species)):
         species_data[slug] = sp
@@ -99,13 +105,26 @@ def poke(slug):
 with cf.ThreadPoolExecutor(12) as pool:
     for slug, p in pool.map(poke, all_species):
         pokemon_data[slug] = p
-    # A Mega: its own stats, types and abilities; everything else (Pokedex entry, catch rate, family) its Pokemon's.
+    # A Mega (or a female form): its own stats, types and abilities; everything else (Pokedex entry, catch rate,
+    # family) its Pokemon's.
     for form, p in zip(forms, pool.map(lambda f: get(f"{API}/pokemon/{f}"), forms)):
-        base = MEGAS[form]
+        base = BASE[form]
         pokemon_data[form] = p
         species_data[form] = species_data[base]
         nodes[form] = {"parent": None, "depth": 0, "kids": [], "chain": nodes[base]["chain"], "how": [], "line": []}
     form_names = dict(zip(forms, pool.map(lambda f: get(f"{API}/pokemon-form/{f}"), forms)))
+    # Cosmetic forms: each with its own picture, none battle-only.
+    FORMS = {}
+    for slug in sorted(COSMETIC & set(nodes)):
+        got = []
+        for f in pool.map(lambda x: get(x["url"]), pokemon_data[slug]["forms"]):
+            img = (f.get("sprites") or {}).get("front_default")
+            if f.get("is_battle_only") or not img:
+                continue
+            key = f.get("form_name") or ""
+            got.append({"key": key, "name": en(f.get("form_names", [])) or en(f.get("names", [])) or key.replace("-", " ").title() or "Ordinary", "img": img.rsplit("/", 1)[-1].rsplit(".", 1)[0]})
+        if len(got) > 1:
+            FORMS[slug] = got
 all_species = sorted(nodes)
 
 PREF = ["heartgold-soulsilver", "platinum", "diamond-pearl", "firered-leafgreen", "emerald", "black-2-white-2", "x-y",
@@ -125,7 +144,7 @@ def learnset(p):
 
 learn = {s: learnset(pokemon_data[s]) for s in all_species}
 for f in forms:
-    learn[f] = learn[f] or learn[MEGAS[f]]
+    learn[f] = learn[f] or learn[BASE[f]]
 move_names = sorted({mv for ls in learn.values() for _, mv in ls} | {"struggle", "tackle"})
 moves_raw = {}
 with cf.ThreadPoolExecutor(12) as pool:
@@ -151,7 +170,7 @@ LEFT_OUT = {"solar-beam", "sky-attack", "skull-bash", "razor-wind", "fly", "dig"
             "acupressure", "power-trick", "power-swap", "guard-swap", "heart-swap", "embargo", "heal-block", "worry-seed",
             "gastro-acid", "yawn", "block", "mean-look", "spider-web", "wrap", "bind", "fire-spin", "whirlpool", "sand-tomb",
             "clamp", "magma-storm", "thrash", "outrage", "petal-dance", "hyper-beam", "giga-impact", "blast-burn", "hydro-cannon",
-            "frenzy-plant", "rock-wrecker", "roar-of-time", "struggle-bug", "feint", "me-first", "attract", "captivate",
+            "frenzy-plant", "rock-wrecker", "roar-of-time", "struggle-bug", "feint", "me-first",
             "swagger", "flatter", "jump-kick", "high-jump-kick", "rest", "pay-day", "smelling-salts", "wake-up-slap",
             "brine", "venoshock", "hex", "facade", "solar-blade", "meteor-beam", "stored-power", "acrobatics"}
 SPECIAL = {"splash": "splash", "leech-seed": "leech_seed", "sonic-boom": "fixed20", "dragon-rage": "fixed40",
@@ -167,7 +186,9 @@ SPECIAL = {"splash": "splash", "leech-seed": "leech_seed", "sonic-boom": "fixed2
            "electric-terrain": "terrain:electric", "grassy-terrain": "terrain:grassy", "misty-terrain": "terrain:misty",
            "psychic-terrain": "terrain:psychic", "low-kick": "weight", "grass-knot": "weight", "heavy-slam": "weight_ratio",
            "heat-crash": "weight_ratio", "gyro-ball": "gyro", "electro-ball": "electro", "guillotine": "ohko", "horn-drill": "ohko",
-           "fissure": "ohko", "sheer-cold": "ohko", "rapid-spin": "rapid_spin", "defog": "defog"}
+           "fissure": "ohko", "sheer-cold": "ohko", "rapid-spin": "rapid_spin", "defog": "defog",
+           # Release 13b: moves that need the two Pokemon to be of opposite genders.
+           "attract": "attract", "captivate": "captivate"}
 # Badly poisoned: the damage grows every turn.
 BADLY = {"toxic", "poison-fang"}
 PLAYABLE_CATS = {"damage", "ailment", "net-good-stats", "heal", "damage-ailment", "damage-lower", "damage-raise", "damage-heal"}
@@ -301,7 +322,7 @@ for slug in all_species:
         ls = [[1, "tackle"]]
     species[slug] = {
         # Its picture's number (a Mega's own, 10033 on), and the Pokedex number shown (a Mega shows its Pokemon's).
-        "id": p["id"] if slug in MEGAS else sp["id"],
+        "id": p["id"] if slug in BASE else sp["id"],
         "num": sp["id"],
         "mega": MEGAS.get(slug, ""),
         "name": (en(form_names[slug]["names"]) or en(form_names[slug].get("form_names", [])) or slug.replace("-", " ").title()) if slug in MEGAS else en(sp["names"]) or slug.title(),
@@ -323,8 +344,15 @@ for slug in all_species:
         # Training points a beaten one gives (HP, Attack, Defense, Sp. Atk, Sp. Def, Speed).
         "ev": [next((s["effort"] for s in p["stats"] if s["stat"]["name"] == k), 0) for k in ("hp", "attack", "defense", "special-attack", "special-defense", "speed")],
         "family": n["chain"],
-        "from": "" if slug in MEGAS else (n["parent"] or ""),
-        "evolves": [evo_text(d, k) for k in n["kids"] for d in nodes[k]["how"][:1]],
+        "from": "" if slug in BASE else (n["parent"] or ""),
+        # A gender-only evolution says whose (Gallade male, Froslass and Vespiquen female ...).
+        "evolves": [dict(evo_text(d, k), **({"gender": "f" if d.get("gender") == 1 else "m"} if d.get("gender") else {})) for k in n["kids"] for d in nodes[k]["how"][:1]],
+        # Gender (release 13b): eighths female (-1 genderless), whether the female looks different, the female form
+        # that has its own stats, and the cosmetic forms a Pokemon can be born with.
+        "gender_rate": 8 if slug in FEMALE_FORMS else sp["gender_rate"],
+        "gdiff": bool(sp.get("has_gender_differences")),
+        "female_form": next((f for f, b in FEMALE_FORMS.items() if b == slug and f in nodes), ""),
+        "forms": FORMS.get(slug, []),
         "tier": t,
         "shiny_tier": ts,
         "learn": ls,

@@ -18,7 +18,7 @@ pub fn title(slug: &str) -> String {
 
 /// Every ability the engine plays (for tests and the Pokémon's page).
 pub const PLAYED: &[&str] = &[
-    "overgrow", "blaze", "torrent", "swarm", "guts", "huge-power", "pure-power", "hustle", "technician", "adaptability", "sniper",
+    "rivalry", "cute-charm", "overgrow", "blaze", "torrent", "swarm", "guts", "huge-power", "pure-power", "hustle", "technician", "adaptability", "sniper",
     "super-luck", "tinted-lens", "compound-eyes", "keen-eye", "levitate", "thick-fat", "water-absorb", "volt-absorb", "flash-fire",
     "lightning-rod", "storm-drain", "sap-sipper", "motor-drive", "sturdy", "battle-armor", "shell-armor", "filter", "solid-rock",
     "multiscale", "marvel-scale", "intimidate", "clear-body", "white-smoke", "full-metal-body", "hyper-cutter", "big-pecks",
@@ -33,6 +33,14 @@ pub const PLAYED: &[&str] = &[
 // ------------------------------------------------------------------ numbers in the damage formula
 
 /// The attacking stat (Huge Power, Hustle, Guts).
+/// Rivalry (release 13b): stronger against its own gender, weaker against the other; nothing if either has none.
+pub fn rivalry(user: &Mon, target: &Mon) -> f64 {
+    if user.ability() != "rivalry" || user.gender.is_empty() || target.gender.is_empty() {
+        return 1.0;
+    }
+    if user.gender == target.gender { 1.25 } else { 0.75 }
+}
+
 pub fn attack_mult(user: &Mon, physical: bool) -> f64 {
     match user.ability() {
         "huge-power" | "pure-power" if physical => 2.0,
@@ -277,6 +285,15 @@ pub fn on_contact(attacker: &mut Mon, a_side: &mut Side, a_mine: bool, defender:
     let aname = name_of(attacker, a_mine, foe);
     let key = if a_mine { "me" } else { "foe" };
     let ab = title(defender.ability());
+    // Cute Charm (release 13b): a touch may make an attacker of the opposite gender fall in love.
+    if defender.ability() == "cute-charm" {
+        let opposite = !attacker.gender.is_empty() && !defender.gender.is_empty() && attacker.gender != defender.gender;
+        if opposite && !a_side.infatuated && !has(attacker, "oblivious") && rng.chance(30) {
+            a_side.infatuated = true;
+            ev.push(json!({ "t": "infatuated", "side": key, "text": format!("{}'s {ab} made {} fall in love!", dname, lower_the(&aname)) }));
+        }
+        return;
+    }
     let ail = match defender.ability() {
         "static" if rng.chance(30) => "par",
         "flame-body" if rng.chance(30) => "brn",

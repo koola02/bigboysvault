@@ -34,6 +34,20 @@ pub struct Evo {
     pub item: String,
     #[serde(default)]
     pub time: String,
+    /// "m" or "f" for a gender-only evolution (Gallade, Froslass, Vespiquen ...).
+    #[serde(default)]
+    pub gender: String,
+}
+
+/// A cosmetic form a Pokémon can be born with (Unown's letters, Vivillon's wings ...): its key, name and picture.
+#[derive(Deserialize, Clone, Debug)]
+pub struct Form {
+    pub key: String,
+    pub name: String,
+    pub img: String,
+}
+fn genderless() -> i32 {
+    -1
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -49,6 +63,19 @@ pub struct Species {
     /// Its generation (1 Kanto … 9 Paldea; a Mega its Pokémon's): which region it lives in.
     #[serde(default)]
     pub gen: u32,
+    /// Eighths female (−1 genderless), whether the female looks different, the female form with its own stats
+    /// (Meowstic ...), and its cosmetic forms (release 13b).
+    #[serde(default = "genderless")]
+    pub gender_rate: i32,
+    #[serde(default)]
+    pub gdiff: bool,
+    /// Height in tenths of a metre.
+    #[serde(default)]
+    pub height: u32,
+    #[serde(default)]
+    pub female_form: String,
+    #[serde(default)]
+    pub forms: Vec<Form>,
     pub name: String,
     pub types: Vec<String>,
     /// HP, Attack, Defense, Sp. Atk, Sp. Def, Speed.
@@ -516,6 +543,32 @@ pub struct Mon {
     pub mint: String,
     #[serde(default)]
     pub everstone: bool,
+    // ------------------------------------------------------------ who it is (release 13b; the owner, 22 Nov 2026:
+    // "add in more unique identifiers ... even gender matters")
+    /// "m", "f" or "" (genderless).
+    #[serde(default)]
+    pub gender: String,
+    /// Height and weight, 0–255 each: 128 is ordinary; 0 is the smallest it can be (×0.8), 255 the biggest (×1.2).
+    #[serde(default = "mid")]
+    pub size: u8,
+    #[serde(default = "mid")]
+    pub heft: u8,
+    /// Its personality (an index into `PERSONALITIES`): the title it goes by and how it moves in battle.
+    #[serde(default)]
+    pub pers: u8,
+    /// It has its kind's hidden ability (1 wild Pokémon in 150).
+    #[serde(default)]
+    pub ha: bool,
+    /// Its cosmetic form (Unown's letter, Vivillon's wings ...), "" for none.
+    #[serde(default)]
+    pub form: String,
+    /// The trainer who first caught it, the level it was met at (0 unknown) and its nickname.
+    #[serde(default)]
+    pub ot: String,
+    #[serde(default)]
+    pub met: u32,
+    #[serde(default)]
+    pub nick: String,
     /// In a trainer battle: its trainer's name, so every line reads "Hayme's Pikachu" for both (release 10h).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag: String,
@@ -634,8 +687,12 @@ impl Mon {
             &self.nature
         }
     }
-    /// Its ability ("" for a kind without one in the data). It keeps its slot when it evolves.
+    /// Its ability ("" for a kind without one in the data). It keeps its slot when it evolves; one with its kind's
+    /// hidden ability keeps that.
     pub fn ability(&self) -> &str {
+        if self.ha && !self.data().hidden.is_empty() {
+            return &self.data().hidden;
+        }
         let list = &self.data().abilities;
         if list.is_empty() {
             return "";
@@ -645,6 +702,21 @@ impl Mon {
     }
     pub fn max_hp(&self) -> u32 {
         self.stat(0)
+    }
+    /// Its own height in tenths of a metre and weight in tenths of a kilogram (its kind's, ×0.8 to ×1.2).
+    pub fn height(&self) -> u32 {
+        scaled(self.data().height, self.size)
+    }
+    pub fn weight(&self) -> u32 {
+        scaled(self.data().weight, self.heft).max(1)
+    }
+    /// The name it goes by: its nickname, or its kind's.
+    pub fn call(&self) -> &str {
+        if self.nick.is_empty() { &self.data().name } else { &self.nick }
+    }
+    /// Its characteristic, from its best hidden strength (as in the games).
+    pub fn characteristic(&self) -> &'static str {
+        characteristic(&self.ivs, self.id)
     }
     pub fn fainted(&self) -> bool {
         self.hp == 0
@@ -666,7 +738,14 @@ impl Mon {
         let moves = keep.into_iter().map(|m| { let pp = mv(&m).map_or(10, |x| x.pp); (m, pp) }).collect();
         let nature = engine::NATURES[rng.below(25) as usize].0.to_string();
         let aslot = Some(rng.below(s.abilities.len().max(1) as u32) as u8);
-        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new() };
+        let gender = roll_gender(s.gender_rate, rng.below(8)).to_string();
+        // A female whose kind has a female form of its own (Meowstic ...) is that form.
+        let sp = if gender == "f" && !s.female_form.is_empty() && species(&s.female_form).is_some() { s.female_form.clone() } else { sp.to_string() };
+        let size = (rng.below(129) + rng.below(128)) as u8;
+        let heft = (u32::from(size) / 2 + (rng.below(65) + rng.below(64))) as u8;
+        let pers = rng.below(PERSONALITIES.len() as u32) as u8;
+        let form = if s.forms.is_empty() { String::new() } else { s.forms[rng.below(s.forms.len() as u32) as usize].key.clone() };
+        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new() };
         m.hp = m.max_hp();
         m
     }
@@ -1298,6 +1377,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 mon.ball = ball.clone();
                 mon.caught = now;
                 mon.area = b.area.clone();
+                mon.ot.clone_from(&save.name);
                 mon.friend = if ball == "friend-ball" { 150 } else { 70 };
                 if ball == "heal-ball" {
                     mon.heal();
@@ -1644,6 +1724,11 @@ pub fn admin_set(save: &mut Save, mons: &[(u64, Option<u64>, Option<String>)], t
 }
 
 fn evolve(save: &mut Save, id: u64, into: &str, _now: i64, ev: &mut Vec<Value>) {
+    let female = save.mon(id).is_some_and(|m| m.gender == "f");
+    let into = match species(into) {
+        Some(s) if female && !s.female_form.is_empty() && species(&s.female_form).is_some() => s.female_form.as_str(),
+        _ => into,
+    };
     let Some(new_sp) = species(into) else { return };
     let Some(m) = save.mon_mut(id) else { return };
     let from = m.data().name.clone();
@@ -1710,7 +1795,11 @@ pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
         }
         _ => roll_encounter_with(a, is_night(now), mult, rng).ok_or("Nothing lives here.")?,
     };
-    let wild = Mon::new(&sp, level, shiny, rng);
+    let mut wild = Mon::new(&sp, level, shiny, rng);
+    // Its kind's hidden ability, 1 time in 150 (the owner, 22 Nov 2026).
+    if rng.below(HIDDEN_ABILITY_ODDS) == 0 && !wild.data().hidden.is_empty() {
+        wild.ha = true;
+    }
     save.seen.insert(sp.clone());
     save.last_encounter = now;
     let name = wild.data().name.clone();
@@ -2000,7 +2089,7 @@ fn evolution_ready(save: &Save, id: u64, now: i64) -> Option<String> {
     let night = is_night(now);
     m.data().evolves.iter().find(|e| {
         let time_ok = e.time.is_empty() || (e.time == "night") == night;
-        !m.everstone && time_ok && ((e.kind == "level" && m.level >= e.level) || (e.kind == "friend" && m.friend >= 160))
+        !m.everstone && time_ok && gender_ok(e, m) && ((e.kind == "level" && m.level >= e.level) || (e.kind == "friend" && m.friend >= 160))
     }).map(|e| e.into.clone())
 }
 
@@ -2259,7 +2348,7 @@ pub fn execute_trade(a: &mut Save, give: u64, b: &mut Save, want: u64, a_name: &
     for (save, id, other) in [(&mut *a, ida, b_name), (&mut *b, idb, a_name)] {
         let (name, sp, shiny, into) = {
             let m = save.mon(id).expect("just added");
-            (m.data().name.clone(), m.sp.clone(), m.shiny, m.data().evolves.iter().find(|e| e.kind == "trade").map(|e| e.into.clone()))
+            (m.data().name.clone(), m.sp.clone(), m.shiny, m.data().evolves.iter().find(|e| e.kind == "trade" && gender_ok(e, m)).map(|e| e.into.clone()))
         };
         save.seen.insert(sp.clone());
         save.caught.insert(sp.clone());
@@ -2411,6 +2500,7 @@ pub fn choose_starter(save: &mut Save, sp: &str, now: i64, rng: &mut Rng) -> Out
     let mut m = Mon::new(sp, 5, false, rng);
     m.caught = now;
     m.ball = "poke-ball".into();
+    m.ot.clone_from(&save.name);
     m.area = "village".into();
     m.friend = 120;
     let name = m.data().name.clone();
@@ -2537,7 +2627,7 @@ pub fn use_item(save: &mut Save, item: &str, id: u64, now: i64, rng: &mut Rng) -
     }
     let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
     if item.ends_with("-stone") {
-        let e = m.data().evolves.iter().find(|e| e.kind == "item" && e.item == item).cloned();
+        let e = m.data().evolves.iter().find(|e| e.kind == "item" && e.item == item && gender_ok(e, m)).cloned();
         let Some(e) = e else {
             return Err(format!("It won't have any effect on {}.", m.data().name));
         };
@@ -2783,13 +2873,17 @@ fn mon_view(m: &Mon) -> Value {
         "found": m.found, "evs": m.evs, "mint": m.mint, "everstone": m.everstone, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
         "nature_down": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
         "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
+        "ha": m.ha && !s.hidden.is_empty(), "gender": m.gender, "nick": m.nick, "call": m.call(), "pic": pic(m), "form": m.form, "form_name": form_name(m),
+        "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "pers": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].0,
+        "characteristic": m.characteristic(), "height": m.height(), "weight": m.weight(), "size": m.size, "heft": m.heft, "size_class": size_class(m.size),
+        "ot": m.ot, "met": m.met, "idno": id_no(m.id), "judge": m.ivs.map(judge),
     })
 }
 
 /// A Pokémon in short, for other trainers to see (cards, trades).
 pub fn mon_mini(m: &Mon) -> Value {
     let s = m.data();
-    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) } })
+    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "gender": m.gender, "nick": m.nick, "pic": pic(m), "size": m.size, "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1 })
 }
 
 /// Everything the game screen needs about a trainer.
@@ -2832,7 +2926,7 @@ pub fn view(save: &Save, now: i64) -> Value {
 
 fn battle_view(b: &Battle) -> Value {
     json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
-        "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0,
+        "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0, "me_love": b.me.infatuated, "foe_love": b.foe.infatuated,
         "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded, "field": engine::field_view(&b.field) })
 }
 
@@ -2863,7 +2957,7 @@ pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
 /// The newest save format: 3 (release 10f, the level tables raised by half).
-pub const SAVE_V: u32 = 4;
+pub const SAVE_V: u32 = 5;
 
 /// Trainer XP owed for what a trainer did before release 12e (the owner, 21 Nov 2026: "corrective action based on the
 /// adjustment of the trainer xp"): 10 for every 150 steps walked, and for each wild win the new 3 a level less the 6 it
@@ -2882,14 +2976,26 @@ pub fn upgrade(s: &mut Save) {
     if s.v >= SAVE_V {
         return;
     }
-    if s.v >= 3 {
+    if s.v == 3 {
         // Version 3 → 4: the Trainer XP owed under the new rules, once.
         if !s.starter.is_empty() {
             let (walk, wins, _) = txp_owed(s);
             let mut ev = vec![];
             s.give_trainer_xp(walk + wins, &mut ev);
         }
+        s.v = 4;
+    }
+    if s.v == 4 {
+        // Version 4 → 5 (release 13b): every Pokémon it already has gets who it is, decided once from its own number,
+        // so nothing it has changes; the trainer is its original trainer, the level it was met at unknown.
+        let name = s.name.clone();
+        for m in s.mons.iter_mut() {
+            give_identity(m, &name);
+        }
         s.v = SAVE_V;
+        return;
+    }
+    if s.v >= SAVE_V {
         return;
     }
     if s.v < 2 {
@@ -3008,7 +3114,8 @@ mod tests {
             let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
-            for (slug, s) in DATA.species.iter().filter(|(_, s)| g.contains(&s.gen) && s.mega.is_empty()) {
+            // (Megas come with Region 5; a female form turns up as its kind's females.)
+            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && !DATA.species.values().any(|b| &b.female_form == *k)) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
@@ -4215,6 +4322,213 @@ mod min_tier_tests {
                 let (_, _, _, t) = roll_encounter(&a, false, &mut rng).unwrap();
                 assert!(TIERS.iter().position(|x| x.0 == t).unwrap() >= lowest, "{t} in a {min}-and-up place");
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- who a Pokémon is (release 13b)
+
+/// Hidden abilities in the wild: 1 in this many (the owner, 22 Nov 2026).
+pub const HIDDEN_ABILITY_ODDS: u32 = 150;
+/// The personalities a Pokémon can have, and the title it goes by ("Pikachu the Joyful"), after the games' marks.
+pub const PERSONALITIES: [(&str, &str); 28] = [
+    ("rowdy", "the Rowdy"), ("absent-minded", "the Spacey"), ("jittery", "the Anxious"), ("excited", "the Giddy"), ("charismatic", "the Radiant"),
+    ("calm", "the Serene"), ("intense", "the Feisty"), ("zoned-out", "the Daydreamer"), ("joyful", "the Joyful"), ("angry", "the Furious"),
+    ("smiley", "the Beaming"), ("teary", "the Teary-Eyed"), ("upbeat", "the Chipper"), ("peeved", "the Grumpy"), ("intellectual", "the Scholar"),
+    ("ferocious", "the Rampaging"), ("crafty", "the Opportunist"), ("scowling", "the Stern"), ("kindly", "the Kindhearted"), ("flustered", "the Easily Flustered"),
+    ("pumped-up", "the Driven"), ("zero-energy", "the Apathetic"), ("prideful", "the Arrogant"), ("unsure", "the Reluctant"), ("humble", "the Humble"),
+    ("thorny", "the Pompous"), ("vigor", "the Lively"), ("slump", "the Worn-Out"),
+];
+const CHARACTERISTICS: [[&str; 5]; 6] = [
+    ["Loves to eat", "Takes plenty of siestas", "Nods off a lot", "Scatters things often", "Likes to relax"],
+    ["Proud of its power", "Likes to thrash about", "A little quick tempered", "Likes to fight", "Quick tempered"],
+    ["Sturdy body", "Capable of taking hits", "Highly persistent", "Good endurance", "Good perseverance"],
+    ["Highly curious", "Mischievous", "Thoroughly cunning", "Often lost in thought", "Very finicky"],
+    ["Strong willed", "Somewhat vain", "Strongly defiant", "Hates to lose", "Somewhat stubborn"],
+    ["Likes to run", "Alert to sounds", "Impetuous and silly", "Somewhat of a clown", "Quick to flee"],
+];
+fn mid() -> u8 {
+    128
+}
+/// "f" for the first `rate` eighths, "m" for the rest, "" for a genderless kind (rate −1).
+fn roll_gender(rate: i32, eighth: u32) -> &'static str {
+    match rate {
+        r if r < 0 => "",
+        r if (eighth as i32) < r => "f",
+        _ => "m",
+    }
+}
+fn scaled(base: u32, by: u8) -> u32 {
+    (f64::from(base) * (0.8 + 0.4 * f64::from(by) / 255.0)).round() as u32
+}
+/// XXS to XXL, as the games show sizes.
+pub fn size_class(size: u8) -> &'static str {
+    match size {
+        0 => "XXS",
+        1..=30 => "XS",
+        31..=95 => "S",
+        96..=160 => "M",
+        161..=224 => "L",
+        225..=254 => "XL",
+        255 => "XXL",
+    }
+}
+/// The characteristic, from the highest hidden strength (ties broken from its number, in the games' stat order
+/// HP, Attack, Defense, Speed, Sp. Atk, Sp. Def) and that strength's value.
+fn characteristic(ivs: &[u32; 6], id: u64) -> &'static str {
+    // Our stat order is HP, Attack, Defense, Sp. Atk, Sp. Def, Speed; the games' rows are HP, Atk, Def, SpA, SpD, Spe.
+    let order = [0usize, 1, 2, 5, 3, 4];
+    let best = ivs.iter().copied().max().unwrap_or(0);
+    let start = (engine::mix(id ^ 0xC4A2) % 6) as usize;
+    let stat = (0..6).map(|k| order[(start + k) % 6]).find(|&i| ivs[i] == best).unwrap_or(0);
+    CHARACTERISTICS[stat][(best % 5) as usize]
+}
+/// The games' judge, for each hidden strength.
+fn judge(iv: u32) -> &'static str {
+    match iv {
+        31 => "Best",
+        30 => "Fantastic",
+        26..=29 => "Very Good",
+        16..=25 => "Pretty Good",
+        1..=15 => "Decent",
+        _ => "No Good",
+    }
+}
+/// Its ID number, six digits from its own number.
+pub fn id_no(id: u64) -> String {
+    format!("{:06}", engine::mix(id ^ 0x1D) % 1_000_000)
+}
+/// The picture to show: its cosmetic form's, the female one where the kind looks different, or its kind's.
+pub fn pic(m: &Mon) -> String {
+    let s = m.data();
+    if let Some(f) = s.forms.iter().find(|f| f.key == m.form) {
+        return f.img.clone();
+    }
+    if m.gender == "f" && s.gdiff && s.id < 10_000 {
+        return format!("female/{}", s.id);
+    }
+    s.id.to_string()
+}
+fn form_name(m: &Mon) -> String {
+    m.data().forms.iter().find(|f| f.key == m.form).map(|f| f.name.clone()).unwrap_or_default()
+}
+/// A gender-only evolution only for that gender.
+fn gender_ok(e: &Evo, m: &Mon) -> bool {
+    e.gender.is_empty() || e.gender == m.gender
+}
+/// Who a Pokémon it already had is, decided once from its own number (save version 5).
+fn give_identity(m: &mut Mon, trainer: &str) {
+    let Some(s) = species(&m.sp) else { return };
+    let h = |salt: u64| engine::mix(m.id ^ salt ^ (m.caught as u64).rotate_left(17));
+    m.gender = roll_gender(s.gender_rate, (h(0x6E) % 8) as u32).to_string();
+    if m.gender == "f" && !s.female_form.is_empty() && species(&s.female_form).is_some() {
+        m.sp = s.female_form.clone();
+    }
+    m.size = ((h(0x51) % 129) + (h(0x52) % 128)) as u8;
+    m.heft = (u64::from(m.size) / 2 + (h(0x57) % 65) + (h(0x58) % 64)) as u8;
+    m.pers = (h(0x9E) % PERSONALITIES.len() as u64) as u8;
+    if !s.forms.is_empty() {
+        m.form = s.forms[(h(0xF0) % s.forms.len() as u64) as usize].key.clone();
+    }
+    if m.ot.is_empty() {
+        m.ot = trainer.to_string();
+    }
+}
+/// The trainer names one of their Pokémon (up to 12 letters, numbers, spaces and - ' .); "" gives it back its kind's name.
+pub fn set_nickname(save: &mut Save, id: u64, name: &str) -> Out {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.chars().count() > 12 || !name.chars().all(|c| c.is_alphanumeric() || " -'.♂♀".contains(c)) {
+        return Err("A nickname can be up to 12 letters and numbers.".into());
+    }
+    let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
+    let kind = m.data().name.clone();
+    m.nick = if name == kind { String::new() } else { name };
+    let text = if m.nick.is_empty() { format!("It's called {kind} again.") } else { format!("{kind} is now called {}.", m.nick) };
+    Ok(vec![json!({ "t": "text", "text": text })])
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    #[test]
+    fn every_pokemon_is_someone() {
+        let mut rng = Rng::seeded(5);
+        let (mut f, mut n) = (0, 0);
+        for _ in 0..4000 {
+            let m = Mon::new("pikachu", 10, false, &mut rng);
+            n += 1;
+            f += u32::from(m.gender == "f");
+            assert!(matches!(m.gender.as_str(), "m" | "f"));
+        }
+        assert!((1700..2300).contains(&f), "Pikachu are half female: {f} of {n}");
+        assert_eq!(Mon::new("magnemite", 10, false, &mut rng).gender, "", "Magnemite has no gender");
+        assert!((0..50).all(|_| Mon::new("nidoran-f", 5, false, &mut rng).gender == "f"));
+        assert!((0..50).all(|_| Mon::new("tauros", 5, false, &mut rng).gender == "m"));
+        // A female Meowstic is Meowstic's female form; Unown are born with a letter.
+        let girls: Vec<Mon> = (0..60).map(|_| Mon::new("meowstic", 30, false, &mut rng)).filter(|m| m.gender == "f").collect();
+        assert!(!girls.is_empty() && girls.iter().all(|m| m.sp == "meowstic-female"));
+        let u = Mon::new("unown", 10, false, &mut rng);
+        assert!(!u.form.is_empty() && pic(&u).starts_with("201"));
+        // Size: its own height and weight, within ×0.8–×1.2 of its kind's; weight counts for Low Kick.
+        let s = species("snorlax").unwrap();
+        for _ in 0..200 {
+            let m = Mon::new("snorlax", 30, false, &mut rng);
+            assert!(m.weight() >= s.weight * 8 / 10 && m.weight() <= s.weight * 12 / 10 + 1);
+        }
+        assert_eq!(size_class(0), "XXS");
+        assert_eq!(size_class(255), "XXL");
+        assert!(!Mon::new("pidgey", 5, false, &mut rng).characteristic().is_empty());
+    }
+
+    #[test]
+    fn gender_only_evolutions_and_the_old_pokemon() {
+        let mut rng = Rng::seeded(6);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let kirlia = |g: &str, rng: &mut Rng| { let mut m = Mon::new("kirlia", 25, false, rng); m.gender = g.into(); m };
+        let (he, _) = s.add_mon(kirlia("m", &mut rng));
+        let (she, _) = s.add_mon(kirlia("f", &mut rng));
+        let dawn = |m: &Mon| m.data().evolves.iter().any(|e| e.kind == "item" && e.item == "dawn-stone" && gender_ok(e, m));
+        assert!(dawn(s.mon(he).unwrap()), "a male Kirlia can become Gallade");
+        assert!(!dawn(s.mon(she).unwrap()), "a female Kirlia can't");
+        // An old save: every Pokémon gets who it is, once, the same every time.
+        let mut old = s.clone();
+        old.v = 4;
+        for m in old.mons.iter_mut() {
+            m.gender.clear();
+            m.pers = 0;
+            m.ot.clear();
+        }
+        let mut again = old.clone();
+        upgrade(&mut old);
+        upgrade(&mut again);
+        assert!(old.mons.iter().all(|m| !m.gender.is_empty() && m.ot == "Red"));
+        assert_eq!(old.mons.iter().map(|m| (m.gender.clone(), m.size, m.pers)).collect::<Vec<_>>(), again.mons.iter().map(|m| (m.gender.clone(), m.size, m.pers)).collect::<Vec<_>>());
+        // Nicknames.
+        let id = old.party[0];
+        set_nickname(&mut old, id, "Blaze").unwrap();
+        assert_eq!(old.mon(id).unwrap().call(), "Blaze");
+        assert!(set_nickname(&mut old, id, "A name far too long").is_err());
+        set_nickname(&mut old, id, "").unwrap();
+        assert_eq!(old.mon(id).unwrap().call(), "Charmander");
+    }
+
+    #[test]
+    fn attract_needs_opposite_genders() {
+        let mut rng = Rng::seeded(8);
+        let mut field = engine::Field::default();
+        let mut a = Mon::new("clefairy", 30, false, &mut rng);
+        let mut b = Mon::new("rattata", 30, false, &mut rng);
+        a.moves = vec![("attract".into(), 15)];
+        for (ga, gb, works) in [("f", "m", true), ("m", "m", false), ("f", "", false)] {
+            a.gender = ga.into();
+            b.gender = gb.into();
+            let (mut sa, mut sb) = (engine::Side::default(), engine::Side::default());
+            let mut ev = vec![];
+            engine::use_move(&mut a, &mut sa, &mut b, &mut sb, &mut field, "attract", true, true, engine::Foe::Wild, &mut rng, &mut ev);
+            assert_eq!(sb.infatuated, works, "{ga} on {gb}: {ev:?}");
         }
     }
 }

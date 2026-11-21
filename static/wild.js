@@ -14,10 +14,27 @@
   const SPR = '/arcade/wild-adventures/sprites';
   // Moving pictures: the Black and White ones up to No. 649, the Showdown ones after (the plain picture if one is missing).
   // The newest Megas (No. 10300 on) have no moving pictures yet.
-  const spr = (id, o = {}) => (o.anim && !(id >= 10300 && id < 20000)
-    ? (id <= 649 ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
+  const spr = (id, o = {}) => { const n = parseInt(String(id).replace('female/', ''), 10); return (o.anim && !(n >= 10300 && n < 20000)
+    ? (n <= 649 ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
       : `${SPR}/other/showdown/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`)
-    : `${SPR}/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.png`);
+    : `${SPR}/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.png`); };
+  // A picture that isn't there steps down (release 13b): moving to still, female or form to its kind's. Screens that
+  // handle the first step themselves go first; this waits a moment and only acts if nothing else did.
+  document.addEventListener('error', (ev) => {
+    const img = ev.target;
+    if (!(img instanceof HTMLImageElement) || !img.src.includes('/wild-adventures/sprites/')) return;
+    const was = img.src;
+    setTimeout(() => {
+      if (img.src !== was) return;
+      let next = was;
+      if (/\.gif$/.test(was)) next = was.replace(/\/versions\/generation-v\/black-white\/animated\/|\/other\/showdown\//, '/').replace(/\.gif$/, '.png');
+      else if (was.includes('/female/')) next = was.replace('/female/', '/');
+      else if (/\/\d+-[a-z0-9-]+\.png$/.test(was)) next = was.replace(/-[a-z0-9-]+\.png$/, '.png');
+      if (next !== was) img.src = next;
+    }, 30);
+  }, true);
+  // ♂ or ♀ after a Pokémon's name (release 13b).
+  const gsym = (p) => (p && (p.gender === 'm' || p.gender === 'f') ? h('span', { class: `wa-g ${p.gender}`, title: p.gender === 'm' ? 'Male' : 'Female' }, p.gender === 'm' ? '♂' : '♀') : null);
   // The shiny mark (the owner, 21 Nov 2026: it "looks like just a dot"): a gold sparkle, with the word unless `icon`.
   const SPARKLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 1.5l1.9 6.1 6.1 1.9-6.1 1.9L10 17.5l-1.9-6.1-6.1-1.9 6.1-1.9z"/><path d="M19 13l.9 2.6 2.6.9-2.6.9L19 20l-.9-2.6-2.6-.9 2.6-.9z"/></svg>';
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
@@ -1362,10 +1379,10 @@
         h('div', { class: 'wa-ask-row' }, owns ? null : h('button', { type: 'button', class: 'wa-btn', disabled: (S.money || 0) < info.price, onclick: () => act({ op: 'buy', house: id }) }, `Buy · ${info.price.toLocaleString()}`), close));
     } else if (info.mine) {
       const home = S.home || [];
-      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name), h('small', null, `Lv. ${p.level}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
+      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
       const pickList = () => {
         const mine = [...S.party, ...(S.storage || [])].filter((p) => !p.away);
-        box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id }) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
+        box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id }) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
       };
       box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of 5 Staying`), list,
         h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= 5, onclick: pickList }, 'Leave A Pokémon'), close));
@@ -1440,7 +1457,7 @@
       const pct = Math.round((100 * s.hp) / Math.max(1, s.max));
       const box2 = h('input', { type: 'checkbox', checked: picked.has(s.id), disabled: !s.needs, 'aria-label': `Heal ${s.name}` });
       box2.addEventListener('change', () => { if (box2.checked) picked.add(s.id); else picked.delete(s.id); sum(); });
-      return h('li', { class: `joy-row ${s.needs ? 'needs' : ''}` }, box2, h('img', { src: spr(s.dex, { shiny: s.shiny }), alt: '' }),
+      return h('li', { class: `joy-row ${s.needs ? 'needs' : ''}` }, box2, h('img', { src: spr(s.pic || s.dex, { shiny: s.shiny }), alt: '' }),
         h('div', null, h('b', null, `${s.name}${s.buddy ? ' (Buddy)' : ''}`, h('small', null, ` Lv. ${s.level}`)),
           h('div', { class: 'joy-hp' }, h('i', { class: hpClass(s.hp, s.max), style: `width:${pct}%` })),
           h('small', null, `${s.hp}/${s.max} HP`, s.fainted ? ' · Fainted' : '', s.status ? ` · ${STATUS_NAME[s.status]}` : '')),
@@ -1472,8 +1489,8 @@
       box.replaceChildren(h('b', null, 'Transfer To The Lab'), h('p', null, 'A Pokémon sent to the lab stays there for good. Pokémon on your team, your Buddy, your starter and those training, in a yard or in a trade can’t go.'));
       if (!list.length) box.append(h('p', null, 'You have no Pokémon in Storage.'));
       box.append(h('ul', { class: 'joy-list' }, ...list.map((m) => h('li', { class: 'joy-row' },
-        h('img', { src: spr(m.dex, { shiny: m.shiny }), alt: '' }),
-        h('div', null, h('b', null, m.name, m.shiny ? shinyMark(true) : null, h('small', null, ` Lv. ${m.level}`)), rarityChip(m.tier)),
+        h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: '' }),
+        h('div', null, h('b', null, m.call || m.name, gsym(m), m.shiny ? shinyMark(true) : null, h('small', null, ` Lv. ${m.level}`)), rarityChip(m.tier)),
         m.blocked ? h('span', { class: 'joy-fee' }, m.blocked) : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => confirmOne(m) }, `${m.reward.toLocaleString()} Coins`)))),
         h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Close')));
     };
@@ -1490,7 +1507,7 @@
         } catch (e) { toast(e.message, 3200); show(); }
       });
       box.replaceChildren(h('b', null, `Transfer ${m.name}?`),
-        h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(m.dex, { anim: true, shiny: m.shiny }), alt: '' })),
+        h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(m.pic || m.dex, { anim: true, shiny: m.shiny }), alt: '' })),
         h('p', null, `${m.name} (Lv. ${m.level}) goes to Professor Oak's lab for good and you get ${m.reward.toLocaleString()} coins. You can't get it back.`),
         m.notice ? h('label', { class: 'oak-notice', for: 'oakSure' }, tick, ` I understand ${m.name} is ${m.shiny ? 'a Shiny' : `a ${tierName(m.tier)}`} Pokémon and can't come back.`) : null,
         h('div', { class: 'wa-ask-row' }, go, h('button', { type: 'button', class: 'wa-btn ghost', onclick: show }, 'Back')));
@@ -1509,7 +1526,7 @@
       try { const j = await api('ask', { op: 'send', to: o.id, kind }); askingState = 'waiting'; waitBox(o, kind, j.text); } catch (e) { toast(e.message, 3200); }
     };
     askBox = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': `Ask ${o.name}` },
-      h('div', { class: 'wa-ask-who' }, portrait(o.look, 3), h('div', null, h('b', null, o.name), h('small', null, `Trainer Lv. ${o.level}${o.rank ? ` · ${o.rank}` : ''}`))),
+      h('div', { class: 'wa-ask-who' }, portrait(o.look, 3), h('div', null, h('b', null, o.call || o.name, gsym(o)), h('small', null, `Trainer Lv. ${o.level}${o.rank ? ` · ${o.rank}` : ''}`))),
       h('p', null, `What would you like to do with ${o.name}?`),
       h('div', { class: 'wa-ask-row' },
         h('button', { type: 'button', class: 'wa-btn', onclick: () => send('battle') }, 'Battle'),
@@ -1640,7 +1657,7 @@
     spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc };
     if (spotEl) spotEl.remove();
     spotEl = h('div', { class: 'wa-spot', role: 'status' },
-      h('img', { src: spr(w.dex, { shiny: w.shiny }), alt: '' }),
+      h('img', { src: spr(w.pic || w.dex, { shiny: w.shiny }), alt: '' }),
       h('div', { class: 'wa-spot-t' }, h('b', null, `A wild ${w.name} appeared!`), h('small', null, `Lv. ${w.level} · `, h('span', { style: `color:${rc}` }, rn)), w.shiny ? shinyMark() : null),
       h('div', { class: 'wa-spot-act' }, h('button', { type: 'button', class: 'wa-btn sm', onclick: engageFlow }, 'Battle'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => leaveSpot(false) }, 'Leave')));
     LAYER.append(spotEl);
@@ -1675,23 +1692,24 @@
   function hpClass(hp, max) { const p = hp / Math.max(1, max); return p > 0.5 ? '' : p > 0.2 ? 'mid' : 'low'; }
   const STAGE_SHORT = ['Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed', 'Accuracy', 'Evasion'];
   function hud(side) {
-    const name = h('b'), lvl = h('small'), st = h('span', { class: 'wb-tag wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
+    const name = h('b'), gen = h('span', { class: 'wa-g' }), lvl = h('small'), st = h('span', { class: 'wb-tag wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
     const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn' }), xp = h('i');
     // Clear labels (the owner, 21 Nov 2026): the condition in words, confusion, seeds and every raised or lowered stat.
     const tags = h('div', { class: 'wb-tags', 'aria-live': 'polite' });
-    const conf = h('span', { class: 'wb-tag conf', hidden: true }, 'Confused'), seed = h('span', { class: 'wb-tag seed', hidden: true }, 'Seeded');
+    const conf = h('span', { class: 'wb-tag conf', hidden: true }, 'Confused'), seed = h('span', { class: 'wb-tag seed', hidden: true }, 'Seeded'), love = h('span', { class: 'wb-tag love', hidden: true }, 'In Love');
     const stagesEl = h('span', { class: 'wb-stages' }), sideEl = h('span', { class: 'wb-stages' });
     const shine = shinyMark(true); shine.hidden = true;
-    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, tags, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
-    tags.append(st, conf, seed, stagesEl, sideEl);
-    const mark = () => { tags.hidden = st.hidden && conf.hidden && seed.hidden && !stagesEl.childElementCount && !sideEl.childElementCount; };
+    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, gen, shine, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, tags, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    tags.append(st, conf, seed, love, stagesEl, sideEl);
+    const mark = () => { tags.hidden = st.hidden && conf.hidden && seed.hidden && love.hidden && !stagesEl.childElementCount && !sideEl.childElementCount; };
     mark();
     return {
       el,
-      set(m) { name.textContent = m.name; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
+      set(m) { name.textContent = m.call || m.name; gen.className = `wa-g ${m.gender || ''}`; gen.textContent = m.gender === 'm' ? '♂' : m.gender === 'f' ? '♀' : ''; love.hidden = true; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
       hp(hp, max, instant) { if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
       status(s) { st.hidden = !s; st.className = `wb-tag wb-status ${s || ''}`; st.textContent = STATUS_NAME[s] || ''; mark(); const img = el.dataset.img && document.getElementById(el.dataset.img); if (img) { img.classList.remove('st-par', 'st-brn', 'st-psn', 'st-tox', 'st-slp', 'st-frz'); if (s) img.classList.add(`st-${s}`); } },
       confused(on) { conf.hidden = !on; mark(); },
+      inLove(on) { love.hidden = !on; mark(); },
       seeded(on) { seed.hidden = !on; mark(); },
       // Screens and traps on this side (release 11b).
       side(f) {
@@ -1723,7 +1741,7 @@
     const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
     const wx = h('span', { class: 'wb-wx', hidden: true });
     const setWeather = (w) => { field.dataset.wx = w || ''; wx.hidden = !w; wx.textContent = WEATHER[w] || ''; };
-    const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.dex, { shiny: wild.shiny }); } });
+    const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.pic || wild.dex, { shiny: wild.shiny }); } });
     const meImg = h('img', { class: 'wb-sprite me', alt: '' });
     const foeHud = hud('foe'), meHud = hud('me');
     foeImg.id = 'wbFoeImg'; meImg.id = 'wbMeImg'; foeHud.el.dataset.img = 'wbFoeImg'; meHud.el.dataset.img = 'wbMeImg';
@@ -1738,9 +1756,9 @@
     setWeather(B.weather); foeHud.confused(B.foe_confused);
     let mineId = B.mine;
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
-    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
+    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
     showMine(mine()); meHud.confused(B.me_confused);
-    const syncTags = () => { const b = S.battle; if (!b) return; showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); };
+    const syncTags = () => { const b = S.battle; if (!b) return; showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
     syncTags();
     let lastType = 'normal';
     // Text: types out, waits a moment (a tap skips ahead).
@@ -1775,6 +1793,7 @@
           case 'eff': { const tag = h('div', { class: `wb-eff ${e.eff > 1 ? 'up' : 'down'}`, style: e.side === 'me' ? 'left:22%;top:52%' : 'right:18%;top:18%' }, e.eff >= 4 ? 'Extremely Effective!' : e.eff > 1 ? 'Super Effective!' : 'Not Very Effective'); field.append(tag); setTimeout(() => tag.remove(), 1200); await line(e.text, 800); break; }
           case 'weather': setWeather(e.weather); await line(e.text, 1000); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 900); break;
+          case 'infatuated': sideHud(e.side).inLove(true); await line(e.text, 900); break;
           case 'immune': await line(e.text, 900); break;
           case 'heal': sideHud(e.side).hp(e.hp, e.max); if (e.status_cleared) sideHud(e.side).status(''); await sleep(350); if (e.text) await line(e.text, 800); break;
           case 'status': sideHud(e.side).status(e.status); if (e.status) fxRing(e.side, STATUS_C[e.status] || '#fff'); await line(e.text, 900); break;
@@ -1843,7 +1862,7 @@
     function opt(label, sub, cls, on, disabled) { return h('button', { type: 'button', class: `wb-opt ${cls || ''}`, onclick: on, disabled }, h('b', null, label), sub ? h('small', null, sub) : null); }
     function choose() {
       const mm = mine();
-      text.textContent = `What will ${mm ? mm.name : 'you'} do?`;
+      text.textContent = `What will ${mm ? mm.call || mm.name : 'you'} do?`;
       const balls = BALLS.reduce((n, b) => n + ((S.items || {})[b] || 0), 0);
       menu.className = 'wb-menu top';
       menu.replaceChildren(
@@ -1937,8 +1956,8 @@
       if (!m) return;
       const img = side === 'me' ? meImg : foeImg;
       img.classList.remove('faint');
-      img.src = spr(m.dex, { anim: true, back: side === 'me', shiny: m.shiny });
-      img.onerror = () => { img.onerror = null; img.src = spr(m.dex, { back: side === 'me', shiny: m.shiny }); };
+      img.src = spr(m.pic || m.dex, { anim: true, back: side === 'me', shiny: m.shiny });
+      img.onerror = () => { img.onerror = null; img.src = spr(m.pic || m.dex, { back: side === 'me', shiny: m.shiny }); };
       (side === 'me' ? meHud : foeHud).set(Object.assign({ xp: 0, xp_from: 0, xp_next: 1 }, m));
     }
     function sync() {
@@ -1968,6 +1987,7 @@
           case 'stat': if (e.stages) sideHud(e.side).stages(e.stages); await line(e.text, 850); break;
           case 'seeded': sideHud(e.side).seeded(true); await line(e.text, 850); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 800); break;
+          case 'infatuated': sideHud(e.side).inLove(true); await line(e.text, 800); break;
           case 'faint': sideImg(e.side).classList.add('faint'); await sleep(400); await line(e.text, 900); break;
           case 'weather': field.dataset.wx = e.weather || ''; await line(e.text, 900); break;
           case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 850); break;
@@ -1992,14 +2012,14 @@
       menu.replaceChildren(h('div', { class: 'pv-grid' }, list.map((p) => {
         const n = picks.indexOf(p.id);
         return h('button', { type: 'button', class: `pv-mon ${n >= 0 ? 'on' : ''}`, 'aria-pressed': String(n >= 0), onclick: () => { if (n >= 0) picks.splice(n, 1); else if (picks.length < 3) picks.push(p.id); render(); } },
-          n >= 0 ? h('em', null, String(n + 1)) : null, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.name), h('small', null, `Lv. ${p.level}`));
+          n >= 0 ? h('em', null, String(n + 1)) : null, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}`));
       })), ready);
     }
     function choose() {
       const m = V.me.team[V.me.active];
       menu.className = 'wb-menu top';
       if (V.me.chose) { text.textContent = `Waiting for ${V.foe.name}…`; menu.replaceChildren(opt('Surrender', 'Give Up The Battle', 'run', surrender)); return; }
-      text.textContent = `What will ${m.name} do?`;
+      text.textContent = `What will ${m.call || m.name} do?`;
       menu.replaceChildren(
         opt('Fight', 'Choose A Move', 'fight', fightMenu),
         opt('Switch', `${V.me.switches_left} Of 2 Left`, 'items', switchMenu, V.me.switches_left === 0 || V.me.team.filter((x, i) => i !== V.me.active && x.hp > 0).length === 0),
@@ -2028,7 +2048,7 @@
     function results() {
       const won = V.winner === 'me', none = V.winner === 'none';
       const dur = V.duration || 0;
-      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, h('img', { src: spr(m.dex, { shiny: m.shiny }), alt: m.name }), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
+      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: m.name }), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
       const box = h('div', { class: 'pv-result' },
         h('h2', { class: won ? 'win' : none ? '' : 'lose' }, won ? 'You Won!' : none ? 'No Winner' : 'You Lost'),
         h('p', null, V.reason),
@@ -2083,7 +2103,7 @@
       const o = S.evolutions[0];
       const yes = await new Promise((resolve) => {
         const box = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': 'Evolution' },
-          h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(o.dex, { anim: true, shiny: o.shiny }), alt: o.name }), h('span', null, '→'), h('img', { class: 'into', src: spr(o.into_dex, { shiny: o.shiny }), alt: o.into_name })),
+          h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(o.pic || o.dex, { anim: true, shiny: o.shiny }), alt: o.name }), h('span', null, '→'), h('img', { class: 'into', src: spr(o.into_dex, { shiny: o.shiny }), alt: o.into_name })),
           h('b', null, `${o.name} is ready to evolve!`),
           h('p', null, `Evolve ${o.name} into ${o.into_name}? If you choose Not Now, you'll be asked again when it levels up.`),
           h('div', { class: 'wa-ask-row' },
@@ -2182,8 +2202,8 @@
   function monCard(p, onClick) {
     const hp = h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, h('div', { class: `fill ${hpClass(p.hp, p.max)}`, style: `width:${(100 * p.hp) / Math.max(1, p.max)}%;transition:none` })));
     return h('button', { type: 'button', class: `wm-mon ${p.hp === 0 ? 'fainted' : ''}`, onclick: onClick },
-      h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }),
-      h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), p.tier ? rarityChip(p.tier) : null, hp));
+      h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }),
+      h('div', null, h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), p.tier ? rarityChip(p.tier) : null, hp));
   }
   function teamTab(body, _, show) {
     // Every Pokémon the trainer has, wherever it is (the owner: one left at the house still shows on My Card).
@@ -2194,7 +2214,7 @@
     // A card with one quick button under it (To Storage / To Team).
     const slot = (p, btn) => h('div', { class: 'wm-slot' }, monCard(p, () => show('mon', p.id)), btn);
     body.append(h('h3', { class: 'wm-h3' }, 'My Card'), h('div', { class: 'wm-card' },
-      h('div', { class: 'wt-shown' }, onCard.map((p) => h('button', { type: 'button', class: 'wt-mini', onclick: () => show('mon', p.id) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))),
+      h('div', { class: 'wt-shown' }, onCard.map((p) => h('button', { type: 'button', class: 'wt-mini', onclick: () => show('mon', p.id) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))),
       h('small', { style: 'color:var(--faint)' }, (S.favorites || []).length ? 'Other trainers see these Pokémon on your card. Tap one, then Take Off My Card to change it.' : 'Other trainers see your rarest Pokémon. Tap a Pokémon below, then Show On My Card to choose your own 5.')));
     body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => slot(p,
       S.party.length > 1 ? h('button', { type: 'button', class: 'wm-quick', onclick: () => move(teamIds().filter((x) => x !== p.id)) }, 'To Storage ↓') : h('span', { class: 'wm-quick off' }, 'Keeps The Team Going')))));
@@ -2254,7 +2274,7 @@
       S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
       h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
     body.append(actions, h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
@@ -2263,12 +2283,37 @@
           h('dt', null, 'Nature'), h('dd', null, p.nature, p.mint ? ` (${p.mint} Mint)` : '', p.nature_up ? ` · +${statNames[p.nature_up]}, −${statNames[p.nature_down]}` : ' · No Change'),
           h('dt', null, 'Training Points'), h('dd', null, (p.evs || []).some((x) => x) ? (p.evs || []).map((x, i) => (x ? `${statNames[i]} ${x}` : '')).filter(Boolean).join(' · ') + ` (${(p.evs || []).reduce((a, b) => a + b, 0)}/510)` : 'None Yet: Beating Pokémon Gives Some'),
           p.everstone ? h('dt', null, 'Holding') : null, p.everstone ? h('dd', null, 'Everstone (Won’t Evolve)') : null,
-          h('dt', null, 'Ability'), h('dd', null, p.ability || '—')), p.ability_text ? h('p', null, p.ability_text) : null),
+          h('dt', null, 'Ability'), h('dd', null, p.ability || '—', p.ha ? h('span', { class: 'wa-ha' }, ' ★ Hidden Ability') : null)), p.ability_text ? h('p', null, p.ability_text) : null),
+        whoItIs(p, () => show('mon', id)),
         h('div', { class: 'wm-card' }, h('h3', null, 'About'), h('dl', { class: 'wm-facts' },
           h('dt', null, 'Caught'), h('dd', null, area ? area.name : 'Pinewood Village', p.caught ? ` · ${new Date(p.caught * 1000).toLocaleDateString()}` : ''),
           h('dt', null, 'Ball'), h('dd', null, title((p.ball || 'poke-ball').replace(/-/g, ' '))),
           h('dt', null, 'Items Found'), h('dd', null, String(p.found || 0)),
           h('dt', null, 'Evolution'), h('dd', null, evoText(s))), h('p', null, s.entry)))));
+  }
+
+  // Who a Pokémon is (release 13b; the owner, 22 Nov 2026: "add in more unique identifiers for a Pokémon").
+  function whoItIs(p, again) {
+    const statShort = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
+    const nameDd = h('dd', null, p.call || p.name, ' ', h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => {
+      const input = h('input', { class: 'input', value: p.nick || '', maxlength: '12', placeholder: p.name, 'aria-label': 'Nickname' });
+      const save = async () => { try { await api('nickname', { mon: p.id, name: input.value }); again(); } catch (e) { toast(e.message); } };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+      nameDd.replaceChildren(input, ' ', h('button', { type: 'button', class: 'wa-btn sm', onclick: save }, 'Save'), ' ', h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: again }, 'Cancel'));
+      input.focus();
+    } }, p.nick ? 'Change Nickname' : 'Give A Nickname'));
+    const fact = (k, v) => (v ? [h('dt', null, k), h('dd', null, v)] : []);
+    return h('div', { class: 'wm-card' }, h('h3', null, 'Who It Is'), h('dl', { class: 'wm-facts' },
+      h('dt', null, 'Name'), nameDd,
+      ...fact('Gender', p.gender === 'm' ? 'Male ♂' : p.gender === 'f' ? 'Female ♀' : 'Unknown'),
+      ...fact('Personality', p.title ? `${p.call || p.name} ${p.title}` : ''),
+      ...fact('Characteristic', p.characteristic ? `${p.characteristic}.` : ''),
+      ...fact('Size', p.height ? `${p.size_class} · ${(p.height / 10).toFixed(2)} m · ${(p.weight / 10).toFixed(1)} kg` : ''),
+      ...fact('Form', p.form_name),
+      ...fact('ID No.', p.idno),
+      ...fact('Original Trainer', p.ot || '—'),
+      ...fact('Met At', p.met ? `Level ${p.met}` : 'Unknown'),
+      ...fact('Hidden Strengths', (p.judge || []).map((j, i) => `${statShort[i]} ${j}`).join(' · '))));
   }
 
   const dexState = { q: '', status: 'all', region: '', type: '', rarity: '', family: '' };
@@ -2411,7 +2456,7 @@
   const loading = (body) => body.append(h('p', { class: 'wm-empty' }, 'Loading…'));
   // Adds what's there and skips the empty pieces (a plain append would print them as "null").
   const add = (el, ...kids) => el.append(...kids.flat().filter((k) => k != null && k !== false));
-  function miniRow(list) { return h('div', { class: 'wt-shown' }, (list || []).map((p) => h('span', { class: 'wt-mini' }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))); }
+  function miniRow(list) { return h('div', { class: 'wt-shown' }, (list || []).map((p) => h('span', { class: 'wt-mini' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))); }
   async function trainersTab(body, _, show) {
     loading(body);
     let j; try { j = await (await fetch(`${API}/trainers`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
@@ -2461,7 +2506,7 @@
       const fits = (j.mons || []).filter((p) => p.class === o.give.class);
       body.replaceChildren(back('‹ Choose Again', () => show('offer', { ...o, step: 1 })), h('h3', { class: 'wm-h3' }, 'Choose What You Ask For'),
         h('p', { class: 'wd-count' }, `Your ${o.give.name} is ${CLASS_TEXT(o.give.class) === 'ordinary' ? 'an ordinary Pokémon' : `a ${o.give.class} Pokémon`}, so only ${CLASS_TEXT(o.give.class)} Pokémon of ${o.to.name}'s can be asked for.`),
-        fits.length ? h('div', { class: 'wm-list' }, fits.map((p) => h('button', { type: 'button', class: 'wm-mon', onclick: () => show('offer', { ...o, step: 3, want: p }) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.class}`))))) : h('p', { class: 'wm-empty' }, `${o.to.name} has no ${CLASS_TEXT(o.give.class)} Pokémon to trade right now.`));
+        fits.length ? h('div', { class: 'wm-list' }, fits.map((p) => h('button', { type: 'button', class: 'wm-mon', onclick: () => show('offer', { ...o, step: 3, want: p }) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.class}`))))) : h('p', { class: 'wm-empty' }, `${o.to.name} has no ${CLASS_TEXT(o.give.class)} Pokémon to trade right now.`));
       return;
     }
     // Step 3: both Pokémon, both fees, and the trade's rules, before anything is sent.
@@ -2482,7 +2527,7 @@
       err, h('div', { class: 'wa-row' }, send));
   }
   function tradeView(a, b, la, lb, feeMine, feeTheirs, other) {
-    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
+    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
     return h('div', { class: 'wm-card' }, h('div', { class: 'wt-swap' }, side(a, la), h('span', { class: 'wt-arrows', 'aria-hidden': 'true' }, '⇄'), side(b, lb)),
       feeMine != null ? h('dl', { class: 'wm-facts' }, h('dt', null, 'Your Fee'), h('dd', null, `${Number(feeMine).toLocaleString()} Coins (for the Pokémon you get)`), h('dt', null, `${other}'s Fee`), h('dd', null, `${Number(feeTheirs).toLocaleString()} Coins`)) : null);
   }
@@ -2577,7 +2622,7 @@
         const bar = h('div', { class: 'wt-xp' }, h('i', { style: `width:${pct}%` }));
         const [fn] = FOCUS_TEXT[tr.focus] || ['Training'];
         const btn = h('button', { type: 'button', class: done ? 'wa-btn sm' : 'wa-btn sm ghost', onclick: () => collect(tr, done) }, done ? 'Collect' : 'Collect Early');
-        return h('div', { class: 'wt-train' }, h('img', { src: spr(tr.mon.dex, { anim: true, shiny: tr.mon.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(tr.mon.dex, { shiny: tr.mon.shiny }); } }),
+        return h('div', { class: 'wt-train' }, h('img', { src: spr(tr.mon.pic || tr.mon.dex, { anim: true, shiny: tr.mon.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(tr.mon.pic || tr.mon.dex, { shiny: tr.mon.shiny }); } }),
           h('div', null, h('b', null, tr.mon.name, tr.mon.shiny ? shinyMark(true) : null), h('small', null, `${fn} · ${tr.hours} h · Lv. ${tr.level} → Lv. ${tr.level_now} so far`), bar, left), btn);
       });
       for (let i = list.length; i < T.slots; i++) cards.push(h('div', { class: 'wt-train empty' }, h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'), h('div', null, h('b', null, 'Empty Training Place')), h('button', { type: 'button', class: 'wa-btn sm', onclick: choose }, 'Train A Pokémon')));
@@ -2600,7 +2645,7 @@
       const err = h('p', { class: 'wa-err', role: 'alert' });
       const go = h('button', { type: 'button', class: 'wa-btn', onclick: async () => { go.disabled = true; err.textContent = ''; try { const j = await api('deposit', { mon: p.id, hours, focus }); (j.events || []).forEach((e) => e.text && toast(e.text)); updateHud(); home(); } catch (e) { err.textContent = e.message; go.disabled = false; } } }, 'Start Training');
       body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: choose }, '‹ Choose Again')),
-        h('div', { class: 'wt-train' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name), h('small', null, `Lv. ${p.level} · Limit Lv. ${T.cap}`))),
+        h('div', { class: 'wt-train' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level} · Limit Lv. ${T.cap}`))),
         h('h3', { class: 'wm-h3' }, 'How Long'), chipRow(T.hours.map((x) => [x, `${x} Hour${x === 1 ? '' : 's'}`]), hours, 'How Long', (v) => { hours = v; }),
         h('h3', { class: 'wm-h3' }, 'What To Train'), chipRow(Object.entries(FOCUS_TEXT).map(([k, [l, d]]) => [k, `${l} · ${d}`]), focus, 'What To Train', (v) => { focus = v; }),
         proj, h('p', { class: 'wd-count' }, fee, ' It can’t battle or be your Buddy while it trains, and it keeps training when you log out.'), err, h('div', { class: 'wa-row' }, go));
@@ -2618,7 +2663,7 @@
       const mon = [...S.party, ...(S.storage || [])].find((p) => p.id === r.mon);
       const [fn] = FOCUS_TEXT[r.focus] || ['Training'];
       body.append(h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, mon ? h('img', { src: spr(mon.dex, { anim: true, shiny: mon.shiny }), alt: '' }) : null, h('b', null, 'Training Report'), h('small', null, r.name)),
+        h('div', { class: 'wm-pic' }, mon ? h('img', { src: spr(mon.pic || mon.dex, { anim: true, shiny: mon.shiny }), alt: '' }) : null, h('b', null, 'Training Report'), h('small', null, r.name)),
         h('div', { class: 'wm-card' }, h('dl', { class: 'wm-facts' },
           h('dt', null, 'Starting Level'), h('dd', null, `Lv. ${r.from_level}`),
           h('dt', null, 'Ending Level'), h('dd', null, `Lv. ${r.to_level}${r.to_level > r.from_level ? ` (+${r.to_level - r.from_level})` : ''}`),
@@ -2692,7 +2737,7 @@
   async function professor() {
     mode = 'busy';
     const st = S.party[0];
-    const bgEl = h('section', { class: 'wa-screen', style: 'align-items:flex-start' }, h('div', { class: 'wa-screen-in', style: 'margin-top:8vh;align-items:center' }, portrait('oak', 8), st ? h('img', { src: spr(st.dex, { anim: true }), alt: '', style: 'width:120px;height:120px;image-rendering:pixelated' }) : null));
+    const bgEl = h('section', { class: 'wa-screen', style: 'align-items:flex-start' }, h('div', { class: 'wa-screen-in', style: 'margin-top:8vh;align-items:center' }, portrait('oak', 8), st ? h('img', { src: spr(st.pic || st.dex, { anim: true }), alt: '', style: 'width:120px;height:120px;image-rendering:pixelated' }) : null));
     LAYER.append(bgEl);
     bgEl.addEventListener('click', () => advanceHook && advanceHook());
     mode = 'dialog';

@@ -49,6 +49,9 @@ pub struct Side {
     /// Roar or Whirlwind: it has to leave the field.
     #[serde(default)]
     pub forced_out: bool,
+    /// In love with the Pokémon across (Attract, Cute Charm): half the time it can't attack (release 13b).
+    #[serde(default)]
+    pub infatuated: bool,
 }
 
 /// The battlefield: the weather ("", "rain", "sun", "sand", "hail") and how many turns it has left.
@@ -146,7 +149,7 @@ pub enum Foe {
 }
 
 pub fn name_of(m: &Mon, mine: bool, foe: Foe) -> String {
-    let n = &m.data().name;
+    let n = &m.call().to_string();
     if !m.tag.is_empty() {
         return format!("{}'s {n}", m.tag);
     }
@@ -305,7 +308,7 @@ pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field
     }
     let d = d.floor().max(1.0);
     let power = if struggle { 50 } else { m.power.max(1) };
-    let mut power = ((f64::from(power) * ab::power_mult(user, us, m, field)).round() as u32).max(1);
+    let mut power = ((f64::from(power) * ab::power_mult(user, us, m, field) * ab::rivalry(user, target)).round() as u32).max(1);
     // Terrain: a grounded user's moves of its type are 30% stronger; Grassy halves ground-shaking moves and Misty
     // Dragon moves against a grounded target.
     let tmult = match (field.terrain.as_str(), m.kind.as_str()) {
@@ -464,6 +467,13 @@ fn can_act(user: &mut Mon, us: &mut Side, who: &str, uname: &str, rng: &mut Rng,
         }
         _ => {}
     }
+    if us.infatuated {
+        ev.push(json!({ "t": "text", "text": format!("{uname} is in love with the other Pokémon!") }));
+        if rng.chance(50) {
+            ev.push(json!({ "t": "text", "text": format!("{uname} is immobilized by love!") }));
+            return false;
+        }
+    }
     if us.confused > 0 {
         us.confused -= 1;
         if us.confused == 0 {
@@ -603,6 +613,24 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     // Psychic Terrain: a grounded Pokémon can't be hit by a priority move.
     if aims && field.terrain == "psychic" && m.prio > 0 && grounded(target) {
         ev.push(json!({ "t": "text", "text": format!("{tname} is protected by the Psychic Terrain!") }));
+        return (false, false);
+    }
+    // Attract and Captivate (release 13b): only on a Pokémon of the opposite gender.
+    if m.special == "attract" || m.special == "captivate" {
+        let opposite = !user.gender.is_empty() && !target.gender.is_empty() && user.gender != target.gender;
+        if !opposite || (m.special == "attract" && (them.infatuated || ab::has(target, "oblivious"))) {
+            ev.push(json!({ "t": "text", "text": "But it failed!" }));
+            return (false, false);
+        }
+        if m.special == "attract" {
+            them.infatuated = true;
+            ev.push(json!({ "t": "infatuated", "side": other, "text": format!("{tname} fell in love!") }));
+        } else {
+            let before = them.stages[2];
+            them.stages[2] = (them.stages[2] - 2).max(-6);
+            let text = if before == -6 { format!("{tname}'s Sp. Atk won't go any lower!") } else { format!("{tname}'s Sp. Atk harshly fell!") };
+            ev.push(json!({ "t": "stat", "side": other, "stat": "spa", "by": them.stages[2] - before, "text": text }));
+        }
         return (false, false);
     }
     if m.special == "roar" {
@@ -1063,7 +1091,8 @@ fn moved_first_last(_moved_first: bool, _slug: &str) -> bool {
 
 /// Power that depends on weight (Low Kick, Grass Knot; Heavy Slam, Heat Crash) or Speed (Gyro Ball, Electro Ball).
 pub fn varied_power(kind: &str, user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field) -> u32 {
-    let (wu, wt) = (f64::from(user.data().weight.max(1)) / 10.0, f64::from(target.data().weight.max(1)) / 10.0);
+    // Each Pokémon's own weight (release 13b: sizes differ).
+    let (wu, wt) = (f64::from(user.weight()) / 10.0, f64::from(target.weight()) / 10.0);
     match kind {
         "weight" => match wt {
             w if w < 10.0 => 20,

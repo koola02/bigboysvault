@@ -556,3 +556,10 @@ span.wt-mini { cursor: default; }
 /* Rarity labels (the owner's second table). */
 .wa-rchip { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; font: 700 .7rem/1.5 var(--font); color: #10131c; background: var(--rc); }
 .wa-shiny-tier { display: inline-flex; align-items: center; gap: 6px; color: var(--faint); font-size: .78rem; }
+
+/* Release 13b: gender, hidden abilities, In Love. */
+.wa-g { margin-left: 4px; font-weight: 800; }
+.wa-g.m { color: #5aa9ff; }
+.wa-g.f { color: #ff7ab6; }
+.wa-ha { color: #ffd166; font-weight: 700; }
+.wb-tag.love { background: #ff7ab6; color: #2a0a1a; }

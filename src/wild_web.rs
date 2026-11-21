@@ -280,6 +280,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
+        "nickname" => wild::set_nickname(s, body["mon"].as_u64().unwrap_or(0), body["name"].as_str().unwrap_or("")),
         "forage" => wild::forage(s, body["steps"].as_u64().unwrap_or(0).min(200) as u32, &text(body, "kind"), now, &mut rng),
         "evolve_answer" => wild::evolve_answer(s, body["mon"].as_u64().unwrap_or(0), body["yes"].as_bool() == Some(true), now),
         "reset" => {
