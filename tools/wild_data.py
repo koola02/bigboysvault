@@ -361,6 +361,16 @@ with cf.ThreadPoolExecutor(12) as pool:
         flavor = next((e["flavor_text"] for e in reversed(a.get("flavor_text_entries", [])) if e["language"]["name"] == "en"), "")
         abilities[aname] = {"name": en(a["names"]) or aname.replace("-", " ").title(), "text": (flavor or text).replace(chr(10), " ").replace(chr(12), " ")}
 
+# How each Pokemon's picture looks (tools/wild_looks.py, release 13a), kept when the data is rebuilt.
+LOOKS = ROOT / "data" / "wild_looks.json"
+if LOOKS.exists():
+    looks = json.loads(LOOKS.read_text(encoding="utf-8"))
+    for slug, s in species.items():
+        if slug in looks:
+            s["look"] = looks[slug]
+        if slug + "@f" in looks:
+            s["look_f"] = looks[slug + "@f"]
+
 out = {"version": 1, "species": species, "moves": moves, "types": chart, "abilities": abilities, "regions": regions["regions"], "starters": regions["starters"]}
 OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":"), sort_keys=True), encoding="utf-8")
 counts = {}

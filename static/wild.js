@@ -9,7 +9,9 @@
   const SIGNED = ROOT.dataset.signed === 'true';
   const SITE_NAME = ROOT.dataset.name || '';
   const API = '/arcade/wild-adventures';
-  const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+  // The Pokémon pictures come from our own site now (release 13a): fetched once from PokeAPI's collection by the
+  // server, then kept by every device for a year.
+  const SPR = '/arcade/wild-adventures/sprites';
   // Moving pictures: the Black and White ones up to No. 649, the Showdown ones after (the plain picture if one is missing).
   // The newest Megas (No. 10300 on) have no moving pictures yet.
   const spr = (id, o = {}) => (o.anim && !(id >= 10300 && id < 20000)

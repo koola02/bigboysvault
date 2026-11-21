@@ -37,7 +37,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "14";
+const DATA_V: &str = "15";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -1425,4 +1425,106 @@ pub async fn admin_tiers_set(State(app): State<App>, h: HeaderMap, Json(body): J
         Ok(n) => ok(json!({ "ok": true, "text": format!("Saved {n} Pokémon. The game uses the new rarities now.") })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
     })
+}
+
+// ---------------------------------------------------------------- the Pokémon pictures, from our own site (release 13a)
+//
+// The research of 22 Nov 2026: hotlinking raw.githubusercontent.com breaks under GitHub's per-address limits (a family
+// on one Wi-Fi shares one allowance), sends players' addresses to others, and keeps the pixels unreadable to the
+// game. So the game asks this server; the first time anyone needs a picture the server fetches it once from PokeAPI's
+// sprite collection and keeps it on the data volume (beside the database, not in the backed-up uploads), and every
+// device then keeps it for a year. Only the Pokémon picture folders can be asked for.
+
+static SPRITE_DIR: std::sync::LazyLock<std::path::PathBuf> = std::sync::LazyLock::new(|| {
+    if let Ok(d) = std::env::var("SPRITES") {
+        return d.into();
+    }
+    let db = std::env::var("DATABASE").unwrap_or_else(|_| "data.db".into());
+    std::path::Path::new(&db).parent().map(|p| p.join("sprites")).unwrap_or_else(|| "sprites".into())
+});
+const SPRITE_UPSTREAM: &str = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
+const SPRITE_DIRS: [&str; 13] = ["versions", "generation-v", "black-white", "animated", "other", "showdown", "generation-vii", "icons", "back", "shiny", "female", "official-artwork", "home"];
+
+/// Only the Pokémon picture folders, and a file name of a number (and a form after a dash), .png or .gif.
+pub fn sprite_path_ok(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    if path.len() > 120 || parts.len() > 7 || parts.iter().any(|p| p.is_empty()) {
+        return false;
+    }
+    let (file, dirs) = parts.split_last().expect("at least one part");
+    let Some((stem, ext)) = file.rsplit_once('.') else { return false };
+    let stem_ok = stem.split('-').next().is_some_and(|n| !n.is_empty() && n.len() <= 5 && n.bytes().all(|b| b.is_ascii_digit()))
+        && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && stem.len() <= 24;
+    stem_ok && matches!(ext, "png" | "gif") && dirs.iter().all(|d| SPRITE_DIRS.contains(d))
+}
+
+/// `GET /arcade/wild-adventures/sprites/{*path}`.
+pub async fn sprite(State(app): State<App>, h: HeaderMap, Path(path): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    if !sprite_path_ok(&path) {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    let kind = if path.ends_with(".gif") { "image/gif" } else { "image/png" };
+    let file = SPRITE_DIR.join(&path);
+    let send = |bytes: Vec<u8>| ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response();
+    if let Ok(bytes) = tokio::fs::read(&file).await {
+        return Ok(send(bytes));
+    }
+    // A picture PokeAPI doesn't have is remembered for a week, so it isn't asked for again and again.
+    let missing = file.with_extension(format!("{}.missing", if kind == "image/gif" { "gif" } else { "png" }));
+    if let Ok(meta) = tokio::fs::metadata(&missing).await {
+        if meta.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 7 * 86_400) {
+            return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+        }
+    }
+    let got = app.http.get(format!("{SPRITE_UPSTREAM}{path}")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(15)).send().await;
+    let res = match got {
+        Ok(r) => r,
+        Err(_) => return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")),
+    };
+    if res.status() == reqwest::StatusCode::NOT_FOUND {
+        if let Some(dir) = missing.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        let _ = tokio::fs::write(&missing, b"").await;
+        return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+    }
+    if !res.status().is_success() {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now."));
+    }
+    let Ok(bytes) = res.bytes().await else { return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")) };
+    if bytes.len() > 2_000_000 {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "That picture is too big."));
+    }
+    if let Some(dir) = file.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
+    // Written beside it first, then renamed, so a half-written picture is never served.
+    let tmp = file.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &file).await;
+    }
+    Ok(send(bytes.to_vec()))
+}
+
+#[cfg(test)]
+mod sprite_tests {
+    use super::sprite_path_ok;
+
+    #[test]
+    fn only_pokemon_pictures() {
+        for ok in ["25.png", "shiny/25.png", "back/shiny/female/25.png", "versions/generation-v/black-white/animated/back/shiny/6.gif", "other/showdown/10034.gif", "versions/generation-vii/icons/25.png", "201-b.png"] {
+            assert!(sprite_path_ok(ok), "{ok}");
+        }
+        for bad in ["../data.db", "..%2f25.png", "25.txt", "x/25.png", "back//25.png", "/25.png", "back/../25.png", "abc.png", "25.png.gif/../x", "other/showdown/25.gif?x=1"] {
+            assert!(!sprite_path_ok(bad), "{bad}");
+        }
+    }
 }
