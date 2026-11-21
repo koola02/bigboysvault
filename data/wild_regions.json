@@ -1,5 +1,5 @@
 {
-  "_about": "Wild Adventures (the owner, 21 Nov 2026): the regions, their areas and who lives where. tools/wild_data.py reads this, fetches every listed Pokemon and its whole evolution family from PokeAPI, and writes data/wild.json. 'w' is how often a Pokemon turns up next to others of the same rarity; 'time' is day or night (Manila time, day 6 AM to 6 PM). Rarity comes from the owner's rules (tools/wild_data.py), not from here.",
+  "_about": "Wild Adventures (the owner, 21 Nov 2026): the regions, their areas and who lives where. tools/wild_data.py reads this, fetches every listed Pokemon and its whole evolution family from PokeAPI, and writes data/wild.json. 'w' is how often a Pokemon turns up next to others of the same rarity; 'time' is day or night (Manila time, day 6 AM to 6 PM). Rarity comes from the owner's rules (tools/wild_data.py), not from here. Since the owner's second rarity table (21 Nov 2026) each place also has some middle evolutions (Rare) and final evolutions (Very Rare) at a fixed 'level' a little above the place, so its rarer tiers aren't only shinies.",
   "starters": [
     "bulbasaur",
     "charmander",
@@ -157,6 +157,56 @@
             {
               "p": "wooloo",
               "w": 3
+            },
+            {
+              "p": "pidgeotto",
+              "w": 6,
+              "level": 7
+            },
+            {
+              "p": "furret",
+              "w": 6,
+              "level": 8
+            },
+            {
+              "p": "skiploom",
+              "w": 6,
+              "level": 7
+            },
+            {
+              "p": "herdier",
+              "w": 6,
+              "level": 8
+            },
+            {
+              "p": "raticate",
+              "w": 6,
+              "level": 8
+            },
+            {
+              "p": "stoutland",
+              "w": 4,
+              "level": 10
+            },
+            {
+              "p": "dubwool",
+              "w": 4,
+              "level": 10
+            },
+            {
+              "p": "lopunny",
+              "w": 4,
+              "level": 10
+            },
+            {
+              "p": "kangaskhan",
+              "w": 4,
+              "level": 10
+            },
+            {
+              "p": "chansey",
+              "w": 3,
+              "level": 10
             }
           ]
         },
@@ -285,6 +335,41 @@
             {
               "p": "slakoth",
               "w": 4
+            },
+            {
+              "p": "butterfree",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "beedrill",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "ariados",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "raichu",
+              "w": 4,
+              "level": 12
+            },
+            {
+              "p": "yanmega",
+              "w": 4,
+              "level": 12
+            },
+            {
+              "p": "scizor",
+              "w": 3,
+              "level": 12
+            },
+            {
+              "p": "snorlax",
+              "w": 4,
+              "level": 14
             }
           ]
         },
@@ -354,6 +439,26 @@
               "p": "celebi",
               "w": 1,
               "level": 30
+            },
+            {
+              "p": "bayleef",
+              "w": 6,
+              "level": 12
+            },
+            {
+              "p": "grovyle",
+              "w": 6,
+              "level": 12
+            },
+            {
+              "p": "meganium",
+              "w": 4,
+              "level": 14
+            },
+            {
+              "p": "sceptile",
+              "w": 4,
+              "level": 14
             }
           ]
         },
@@ -482,6 +587,26 @@
             {
               "p": "snorunt",
               "w": 3
+            },
+            {
+              "p": "seaking",
+              "w": 6,
+              "level": 12
+            },
+            {
+              "p": "quagsire",
+              "w": 6,
+              "level": 12
+            },
+            {
+              "p": "golduck",
+              "w": 4,
+              "level": 14
+            },
+            {
+              "p": "gyarados",
+              "w": 4,
+              "level": 15
             }
           ]
         },
@@ -553,6 +678,31 @@
               "p": "suicune",
               "w": 1,
               "level": 35
+            },
+            {
+              "p": "croconaw",
+              "w": 6,
+              "level": 14
+            },
+            {
+              "p": "seadra",
+              "w": 6,
+              "level": 14
+            },
+            {
+              "p": "kingler",
+              "w": 6,
+              "level": 15
+            },
+            {
+              "p": "starmie",
+              "w": 4,
+              "level": 16
+            },
+            {
+              "p": "cloyster",
+              "w": 4,
+              "level": 16
             }
           ]
         },
@@ -683,6 +833,26 @@
               "p": "duskull",
               "w": 4,
               "time": "night"
+            },
+            {
+              "p": "machoke",
+              "w": 6,
+              "level": 15
+            },
+            {
+              "p": "steelix",
+              "w": 4,
+              "level": 18
+            },
+            {
+              "p": "crobat",
+              "w": 4,
+              "level": 18
+            },
+            {
+              "p": "ditto",
+              "w": 4,
+              "level": 14
             }
           ]
         },
@@ -760,6 +930,36 @@
               "p": "entei",
               "w": 1,
               "level": 40
+            },
+            {
+              "p": "magcargo",
+              "w": 6,
+              "level": 19
+            },
+            {
+              "p": "quilava",
+              "w": 6,
+              "level": 19
+            },
+            {
+              "p": "arcanine",
+              "w": 4,
+              "level": 22
+            },
+            {
+              "p": "rapidash",
+              "w": 4,
+              "level": 22
+            },
+            {
+              "p": "typhlosion",
+              "w": 4,
+              "level": 22
+            },
+            {
+              "p": "aerodactyl",
+              "w": 4,
+              "level": 22
             }
           ]
         }

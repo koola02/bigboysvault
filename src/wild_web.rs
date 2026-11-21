@@ -37,7 +37,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "4";
+const DATA_V: &str = "5";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -1209,6 +1209,33 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
     .await?;
     Ok(match out {
         Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+/// `GET /admin/wild/rarity`: the rarity chances; `POST` {chances: [8 numbers in %]} sets them (they must add up to 100).
+pub async fn admin_rarity_get(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let c = wild::rarity_chances();
+    Ok(ok(json!({ "tiers": wild::TIERS.iter().enumerate().map(|(i, t)| json!({ "key": t.0, "name": t.1, "percent": f64::from(c[i]) / 10.0, "default": f64::from(t.2) / 10.0 })).collect::<Vec<_>>() })))
+}
+pub async fn admin_rarity_set(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let list: Vec<f64> = body["chances"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
+    if list.len() != 8 || list.iter().any(|x| *x < 0.0) {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Give a chance for each of the 8 rarities."));
+    }
+    let mut v = [0u32; 8];
+    for (i, x) in list.iter().enumerate() {
+        v[i] = (x * 10.0).round() as u32;
+    }
+    let out = with_db(&app, move |c| Ok(wild::set_rarity(c, v))).await?;
+    Ok(match out {
+        Ok(()) => ok(json!({ "ok": true, "text": "Rarity chances saved." })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
     })
 }

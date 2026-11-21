@@ -19,7 +19,9 @@
   const SPARKLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 1.5l1.9 6.1 6.1 1.9-6.1 1.9L10 17.5l-1.9-6.1-6.1-1.9 6.1-1.9z"/><path d="M19 13l.9 2.6 2.6.9-2.6.9L19 20l-.9-2.6-2.6-.9 2.6-.9z"/></svg>';
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
-  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], impossible: ['Impossible', '#ff7ab6'], evolve: ['Found By Evolving', '#a3a7b9'] };
+  // The owner's rarities (21 Nov 2026, second table).
+  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Legendary / Mythical', '#ff9f43'], shiny_legendary: ['Shiny Legendary / Mythical', '#ff7ab6'], divine: ['Divine', '#fff3a0'] };
+  const rarityChip = (tier) => { const [n, c] = RARITY[tier] || RARITY.common; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
   const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
   const CLS = { physical: 'Physical', special: 'Special', status: 'Status' };
@@ -1682,7 +1684,7 @@
     const hp = h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, h('div', { class: `fill ${hpClass(p.hp, p.max)}`, style: `width:${(100 * p.hp) / Math.max(1, p.max)}%;transition:none` })));
     return h('button', { type: 'button', class: `wm-mon ${p.hp === 0 ? 'fainted' : ''}`, onclick: onClick },
       h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }),
-      h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), hp));
+      h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), p.tier ? rarityChip(p.tier) : null, hp));
   }
   function teamTab(body, _, show) {
     const all = [...S.party, ...(S.storage || [])];
@@ -1785,7 +1787,7 @@
     const chain = Object.values(D.species).filter((x) => x.family === s.family).sort((a, b) => a.id - b.id);
     body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('dex') }, '‹ Pokédex')),
       h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, h('img', { src: isSeen ? spr(s.id, { anim: true }) : spr(s.id), alt: isSeen ? s.name : 'Unknown', style: isSeen ? '' : 'filter:brightness(0) invert(1);opacity:.25', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }), h('b', null, isSeen ? s.name : '???'), h('small', null, `No. ${String(s.id).padStart(3, '0')}${isSeen ? ` · ${s.genus}` : ''}`), isSeen ? types(s.types) : null, h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+        h('div', { class: 'wm-pic' }, h('img', { src: isSeen ? spr(s.id, { anim: true }) : spr(s.id), alt: isSeen ? s.name : 'Unknown', style: isSeen ? '' : 'filter:brightness(0) invert(1);opacity:.25', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }), h('b', null, isSeen ? s.name : '???'), h('small', null, `No. ${String(s.id).padStart(3, '0')}${isSeen ? ` · ${s.genus}` : ''}`), isSeen ? types(s.types) : null, h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn), isSeen ? h('small', { class: 'wa-shiny-tier' }, 'Shiny: ', rarityChip(s.shiny_tier)) : null),
         h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
           h('div', { class: 'wm-card' }, h('h3', null, isCaught ? 'Captured' : isSeen ? 'Discovered' : 'Not Yet Discovered'), h('p', null, isCaught ? s.entry : isSeen ? 'Catch it to read its full Pokédex entry.' : 'Explore to find this Pokémon.')),
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),

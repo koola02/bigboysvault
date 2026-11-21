@@ -29,7 +29,20 @@
     {% endif %}
   </div>
 </section>
+<section class="wrap admin wide dash" id="rarityChances">
+  <article class="dash-card">
+    <h2 class="dash-h">Rarity Chances <small>Wild Pokémon</small></h2>
+    <p class="ga-note">The chance of each rarity when a wild Pokémon appears. Pokémon of the same rarity in a place share it. A place without a rarity shares its chance out among the ones it has. They must add up to 100%.</p>
+    <div class="ga-rarity" id="gaRarity"><p class="ga-note">Loading…</p></div>
+    <p class="ga-note" id="gaSum"></p>
+    <div class="ga-act"><button type="button" class="btn" id="gaSave">Save Chances</button><button type="button" class="btn ghost" id="gaDefault">The Owner's Table</button></div>
+  </article>
+</section>
 <style>
+.ga-rarity { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+.ga-rarity label { display: flex; flex-direction: column; gap: 4px; font-size: .875rem; color: var(--muted); }
+.ga-rarity input { width: 100%; }
+.ga-note { color: var(--muted); font-size: .875rem; margin: 4px 0; }
 .ga-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .ga-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--mgr-line); }
 .ga-list li:first-child { border-top: 0; }
@@ -40,6 +53,24 @@
 .ga-act { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>
 <script>
+(async () => {
+  const box = document.getElementById('gaRarity'), sum = document.getElementById('gaSum');
+  let tiers = [];
+  const total = () => [...box.querySelectorAll('input')].reduce((n, i) => n + (parseFloat(i.value) || 0), 0);
+  const show = () => { const t = Math.round(total() * 10) / 10; sum.textContent = `Total: ${t}%${t === 100 ? '' : ' (it must be 100%)'}`; };
+  const fill = (vals) => { box.replaceChildren(...tiers.map((t, i) => { const l = document.createElement('label'); l.textContent = t.name; const inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.max = '100'; inp.step = '0.1'; inp.value = vals[i]; inp.className = 'input'; inp.addEventListener('input', show); l.append(inp); return l; })); show(); };
+  try { const r = await fetch('/admin/wild/rarity', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); const j = await r.json(); tiers = j.tiers; fill(tiers.map((t) => t.percent)); } catch (_) { box.textContent = 'No connection.'; }
+  document.getElementById('gaDefault').addEventListener('click', () => fill(tiers.map((t) => t.default)));
+  document.getElementById('gaSave').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const r = await fetch('/admin/wild/rarity', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chances: [...box.querySelectorAll('input')].map((i) => parseFloat(i.value) || 0) }) });
+      const j = await r.json().catch(() => ({}));
+      sum.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+    } catch (_) { sum.textContent = 'No connection.'; }
+    b.disabled = false;
+  });
+})();
 document.querySelectorAll('[data-ga]').forEach((b) => b.addEventListener('click', async () => {
   b.disabled = true;
   try {

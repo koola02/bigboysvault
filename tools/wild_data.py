@@ -5,7 +5,7 @@ real base stats, types, catch rate, base experience, growth rate, generation, Po
 moves it learns by levelling up (HeartGold/SoulSilver, else the newest game that has them). Every one of those moves is
 fetched too, and only moves the battle engine (src/wild.rs) can play are kept.
 
-Rarity follows the owner's rules (21 Nov 2026):
+Rarity follows the owner's rules (21 Nov 2026; replaced the same day by the table at `def tier`):
   common     the first (non-baby) stage of a family that evolves, Generations 1-2
   uncommon   Pokemon that never evolve; first stages from Generations 3-4
   rare       first stages from Generations 5+; middle stages from Generations 1-4; baby Pokemon;
@@ -217,25 +217,60 @@ def evo_text(d, into):
         return {"kind": "trade", "into": into}
     return {"kind": "other", "into": into, "text": trig.replace("-", " ")}
 
+# Rarity (the owner's second table, 21 Nov 2026). Eight tiers: common, uncommon, rare, very_rare, ultra_rare,
+# legendary (Legendary / Mythical), shiny_legendary (Shiny Legendary / Mythical), divine.
+#   common      first stages of evolving families from Generations 1-2 (not the less common ones below)
+#   uncommon    other first stages (later generations, the less common Gen 1-2 ones) and Pokemon that never evolve
+#   rare        middle stages, babies, Bulbasaur, Charmander, Squirtle, Pikachu, the early pseudo-legendary stages,
+#               and final stages that aren't powerful (base stats under 480)
+#   very_rare   pseudo-legendaries and powerful final stages (base stats 480 and up)
+#   ultra_rare  exceptional species (my choice below); never Legendary or Mythical
+#   legendary   every Legendary and Mythical, Arceus too, but not Mew and Mewtwo
+#   shiny_legendary  Mew and Mewtwo (their own higher tier)
+#   divine      Armored Mewtwo (a special form, not in PokeAPI)
+# A shiny is one tier up from its kind (uncommon -> rare ... legendary -> shiny_legendary); a shiny common, and any
+# other shiny left over, is shiny_legendary ("all rest shiny"); shiny Mew and Mewtwo shiny_legendary; shiny Arceus divine.
+RARE_PICKS = {"bulbasaur", "charmander", "squirtle", "pikachu"}
+LESS_COMMON = {"eevee", "abra", "gastly", "vulpix", "growlithe", "ponyta", "onix", "scyther", "cubone", "horsea", "slowpoke", "magnemite"}
+PSEUDO_EARLY = {"dratini", "dragonair", "larvitar", "pupitar", "bagon", "shelgon", "beldum", "metang", "gible", "gabite", "deino",
+                "zweilous", "goomy", "sliggoo", "jangmo-o", "hakamo-o", "dreepy", "drakloak", "frigibax", "arctibax"}
+PSEUDO_FINAL = {"dragonite", "tyranitar", "salamence", "metagross", "garchomp", "hydreigon", "goodra", "kommo-o", "dragapult", "baxcalibur"}
+ULTRA = {"ditto", "porygon", "porygon2", "porygon-z", "lapras", "snorlax", "munchlax", "aerodactyl", "kangaskhan", "chansey", "blissey",
+         "unown", "spiritomb"}
+SHINY_UP = {"common": "shiny_legendary", "uncommon": "rare", "rare": "very_rare", "very_rare": "ultra_rare", "ultra_rare": "legendary",
+            "legendary": "shiny_legendary", "shiny_legendary": "shiny_legendary", "divine": "divine"}
+
 def tier(slug):
     n = nodes[slug]
     sp = species_data[slug]
     gen = GEN[sp["generation"]["name"]]
-    if sp["is_legendary"] or sp["is_mythical"]:
-        return ("impossible" if slug == "arceus" else "ultra_rare"), "impossible"
-    shiny = "rare" if gen <= 2 else "very_rare"
-    if sp["is_baby"]:
-        return "rare", shiny
-    parent = n["parent"]
-    non_baby_parent = parent and not species_data[parent]["is_baby"]
-    has_kids = bool(n["kids"])
-    if not non_baby_parent and not has_kids:
-        return "uncommon", shiny
-    if not non_baby_parent:
-        return ("common" if gen <= 2 else "uncommon" if gen <= 4 else "rare"), shiny
-    if has_kids:
-        return ("rare" if gen <= 4 else "very_rare"), shiny
-    return "evolve", shiny
+    bst = sum(s["base_stat"] for s in pokemon_data[slug]["stats"])
+    if slug == "mewtwo-armored":
+        t = "divine"
+    elif slug in ("mew", "mewtwo"):
+        t = "shiny_legendary"
+    elif sp["is_legendary"] or sp["is_mythical"]:
+        t = "legendary"
+    elif slug in ULTRA:
+        t = "ultra_rare"
+    elif slug in PSEUDO_FINAL:
+        t = "very_rare"
+    elif slug in PSEUDO_EARLY or slug in RARE_PICKS or sp["is_baby"]:
+        t = "rare"
+    else:
+        parent = n["parent"]
+        non_baby_parent = bool(parent) and not species_data[parent]["is_baby"]
+        has_kids = bool(n["kids"])
+        if non_baby_parent and has_kids:
+            t = "rare"                                   # a middle stage
+        elif non_baby_parent:
+            t = "very_rare" if bst >= 480 else "rare"    # a final stage
+        elif has_kids:
+            t = "common" if gen <= 2 and slug not in LESS_COMMON else "uncommon"
+        else:
+            t = "uncommon"                               # never evolves
+    shiny = "divine" if slug == "arceus" else SHINY_UP[t]
+    return t, shiny
 
 GROWTH = {"slow": "slow", "medium": "medium", "fast": "fast", "medium-slow": "medium_slow", "slow-then-very-fast": "erratic",
           "fast-then-very-slow": "fluctuating"}
