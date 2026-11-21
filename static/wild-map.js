@@ -185,10 +185,13 @@
     for (const x of [88, 92]) { set(m, x, 43, 'E'); set(m, x, 49, 'E'); }
     set(m, 87, 43, 'F'); set(m, 89, 49, 'F'); set(m, 91, 43, 'F');
     set(m, 93, 45, 'l'); set(m, 93, 48, 'l');                     // the gate posts
-    // The gate east (release 12a): the road to Region 2, Emberfall Highlands, from Trainer Level 10.
-    rect(m, 95, 46, 1, 2, 'A');
-    m.warps.push({ x: 95, y: 46, to: 'emberfall', tx: 1, ty: 31, dir: 'right' }, { x: 95, y: 47, to: 'emberfall', tx: 1, ty: 32, dir: 'right' });
-    m.gate = { x: 93, y1: 45, y2: 48, name: 'EMBERFALL' };
+    // The Sakura Town gate: the road to Region 6, Voltaris City (the owner, 21 Nov 2026); still being built.
+    m.gate = { x: 93, y1: 45, y2: 48, name: 'VOLTARIS CITY' };
+    // The mountain trail east from Whispering Meadow, through Mosswood's trees, to Region 2, Emberfall Highlands
+    // (release 12e; Trainer Level 10).
+    rect(m, 59, 28, 37, 2, 'P');
+    m.warps.push({ x: 94, y: 28, to: 'emberfall', tx: 1, ty: 31, dir: 'right' }, { x: 94, y: 29, to: 'emberfall', tx: 1, ty: 32, dir: 'right' });
+    early(60, 27, 'Mountain Trail. Emberfall Highlands ahead (Trainer Level 10).');
     early(84, 44, 'Pinewood Shopping Street. Ramen, sweets, Poké Goods and more!');
     // Sakura trees (the owner, 21 Nov 2026): the park, the road east, the old village's lawns.
     for (const [x, y] of [[69, 50], [78, 50], [82, 53], [70, 56], [80, 56], [86, 49], [91, 43], [89, 49], [19, 42], [20, 47], [44, 52], [47, 57]]) {
@@ -233,8 +236,10 @@
     bg('s1', 47, 54, 'villager2', 'right', { sit: true }); bg('s2', 54, 54, 'shopper1', 'left', { sit: true }); bg('s3', 57, 54, 'trainerm', 'right', { sit: true });
     bg('b1', 70, 53, 'elder', 'down', { sit: true }); bg('b2', 51, 56, 'shopper2', 'down', { sit: true });
     bg('w1', 74, 52, 'trainerf', 'up'); // watching the big screen
-    npc('gateguard', 94, 45, 'jenny', 'left', ['This road leads to the Emberfall Highlands. Trainers of Level 10 and up may go on.'], { gate: 'emberfall', blocks: [95, 46], unlock: 10 });
-    npc('gateguard2', 94, 48, 'hiker', 'left', ['Volcanoes ahead! Level 10 and up only, and stay off the lava.'], { gate: 'emberfall', blocks: [95, 47], unlock: 10 });
+    npc('gateguard', 94, 46, 'jenny', 'left', ['This is the Sakura Town gate. The road leads on to Voltaris City.', 'Voltaris City is still being built. Come back later!']);
+    npc('gateguard2', 94, 47, 'hiker', 'left', ['Hard hats only past this point! Voltaris City opens soon.']);
+    npc('trailguard', 92, 27, 'hiker', 'down', ['This trail climbs to the Emberfall Highlands. Trainers of Level 10 and up may go on.'], { gate: 'emberfall', blocks: [93, 28], unlock: 10 });
+    npc('trailguard2', 92, 30, 'jenny', 'up', ['Volcanoes ahead! Level 10 and up only, and stay off the lava.'], { gate: 'emberfall', blocks: [93, 29], unlock: 10 });
     return m;
   }
 
@@ -265,7 +270,7 @@
     sign(19, 29, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
     // The road in from Pinewood Village (west) and on to the coast (south).
     rect(m, 0, 31, 4, 2, '9');
-    m.warps.push({ x: 0, y: 31, to: 'valley', tx: 93, ty: 46, dir: 'left' }, { x: 0, y: 32, to: 'valley', tx: 93, ty: 47, dir: 'left' });
+    m.warps.push({ x: 0, y: 31, to: 'valley', tx: 91, ty: 28, dir: 'left' }, { x: 0, y: 32, to: 'valley', tx: 91, ty: 29, dir: 'left' });
     rect(m, 15, 42, 2, 22, '9');
     npc('coastguard', 17, 58, 'hiker', 'left', ['The road south leads to the Azure Coast. Trainers of Level 20 and up may go on.'], { gate: 'coast', blocks: [15, 59], unlock: 20 });
     npc('coastguard2', 14, 58, 'jenny', 'right', ['Sea air ahead! The coast is open to trainers of Level 20 and up.'], { gate: 'coast', blocks: [16, 59], unlock: 20 });

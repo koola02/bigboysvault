@@ -574,7 +574,8 @@
   const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
-  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && (S ? S.level : 1) < n.unlock); }
+  // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
+  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && !(S && S.pass) && (S ? S.level : 1) < n.unlock); }
   function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y); }
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -1042,8 +1043,8 @@
     if (!npc) return;
     const L = npc.mon ? { name: npc.name } : LOOKS[npc.look];
     if (npc.gate) {
-      const open = (S ? S.level : 1) >= npc.unlock;
-      await say(open ? [`You're Trainer Level ${S.level}? Then you're ready. Go on through!`] : [npc.lines[0], `You're Trainer Level ${S ? S.level : 1} now. Win battles and catch Pokémon to level up.`], { who: L.name, look: npc.look });
+      const open = (S ? S.level : 1) >= npc.unlock || !!(S && S.pass);
+      await say(open ? [S.pass && S.level < npc.unlock ? 'You have a pass for every region. Go on through!' : `You're Trainer Level ${S.level}? Then you're ready. Go on through!`] : [npc.lines[0], `You're Trainer Level ${S ? S.level : 1} now. Win battles and catch Pokémon to level up.`], { who: L.name, look: npc.look });
       return;
     }
     npc.turn = ((npc.turn || 0) + 1);

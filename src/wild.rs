@@ -54,6 +54,9 @@ pub struct Species {
     /// Weight in tenths of a kilogram (Low Kick, Heavy Slam …).
     #[serde(default)]
     pub weight: u32,
+    /// Its key (filled in when the data loads).
+    #[serde(default)]
+    pub slug: String,
     /// Training points it gives when beaten (release 11g).
     #[serde(default)]
     pub ev: [u32; 6],
@@ -150,8 +153,93 @@ pub static DATA: LazyLock<Data> = LazyLock::new(|| {
     for (k, m) in d.moves.iter_mut() {
         m.slug.clone_from(k);
     }
+    for (k, s) in d.species.iter_mut() {
+        s.slug.clone_from(k);
+    }
     d
 });
+
+// ---------------------------------------------------------------- the owner's rarity form (release 12e)
+//
+// The owner (21 Nov 2026): "I think there's a confusion with the rarity labels of the pokemon. Could you provide a form
+// I can edit". Game Access › Pokémon Rarity sets any kind's rarity and its shiny's; the changes live in `wild_config`
+// ('tier_overrides') and win over the data's, everywhere (encounters, labels, the Pokédex, trades, the lab).
+static TIER_OVERRIDES: LazyLock<std::sync::RwLock<HashMap<String, (String, String)>>> = LazyLock::new(Default::default);
+static TIER_REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A kind's rarity now (the owner's, or the data's).
+pub fn sp_tier(s: &Species) -> String {
+    TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.0.clone())).unwrap_or_else(|| s.tier.clone())
+}
+/// Its shiny's rarity now.
+pub fn sp_shiny_tier(s: &Species) -> String {
+    TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.1.clone())).unwrap_or_else(|| s.shiny_tier.clone())
+}
+/// Bumped on every change, so browsers fetch the data again.
+pub fn tier_rev() -> u64 {
+    TIER_REV.load(std::sync::atomic::Ordering::Relaxed)
+}
+fn load_tier_overrides(c: &Connection) -> rusqlite::Result<()> {
+    let raw: Option<String> = c.query_row("SELECT value FROM wild_config WHERE key='tier_overrides'", [], |r| r.get(0)).optional()?;
+    if let Some(map) = raw.and_then(|s| serde_json::from_str::<HashMap<String, (String, String)>>(&s).ok()) {
+        if let Ok(mut o) = TIER_OVERRIDES.write() {
+            *o = map;
+        }
+    }
+    let rev: Option<String> = c.query_row("SELECT value FROM wild_config WHERE key='tier_rev'", [], |r| r.get(0)).optional()?;
+    TIER_REV.store(rev.and_then(|s| s.parse().ok()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+/// Sets rarities: (kind, rarity, shiny rarity); a kind set back to the data's own drops out of the overrides.
+pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result<usize, String> {
+    let ok = |t: &str| TIERS.iter().any(|x| x.0 == t);
+    let mut map = TIER_OVERRIDES.read().map(|o| o.clone()).unwrap_or_default();
+    let mut n = 0;
+    for (slug, t, st) in changes {
+        let s = species(slug).ok_or_else(|| format!("There's no Pokémon called {slug}."))?;
+        if !ok(t) || !ok(st) {
+            return Err("Choose one of the eight rarities.".into());
+        }
+        if *t == s.tier && *st == s.shiny_tier {
+            map.remove(slug);
+        } else {
+            map.insert(slug.clone(), (t.clone(), st.clone()));
+        }
+        n += 1;
+    }
+    let rev = tier_rev() + 1;
+    c.execute("INSERT INTO wild_config(key, value) VALUES ('tier_overrides', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [serde_json::to_string(&map).unwrap_or_default()]).map_err(|e| e.to_string())?;
+    c.execute("INSERT INTO wild_config(key, value) VALUES ('tier_rev', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [rev.to_string()]).map_err(|e| e.to_string())?;
+    if let Ok(mut o) = TIER_OVERRIDES.write() {
+        *o = map;
+    }
+    TIER_REV.store(rev, std::sync::atomic::Ordering::Relaxed);
+    Ok(n)
+}
+/// The game's data for browsers with the owner's rarities in it.
+pub fn data_json() -> String {
+    static BASE: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(DATA_JSON).unwrap_or(Value::Null));
+    static CACHE: LazyLock<std::sync::Mutex<(u64, String)>> = LazyLock::new(|| std::sync::Mutex::new((u64::MAX, String::new())));
+    let rev = tier_rev();
+    if let Ok(c) = CACHE.lock() {
+        if c.0 == rev {
+            return c.1.clone();
+        }
+    }
+    let mut v = BASE.clone();
+    if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
+        for (slug, (t, st)) in o.iter() {
+            if let Some(e) = sp.get_mut(slug) {
+                e["tier"] = json!(t);
+                e["shiny_tier"] = json!(st);
+            }
+        }
+    }
+    let out = serde_json::to_string(&v).unwrap_or_default();
+    if let Ok(mut c) = CACHE.lock() {
+        *c = (rev, out.clone());
+    }
+    out
+}
 
 fn species(slug: &str) -> Option<&'static Species> {
     DATA.species.get(slug)
@@ -589,6 +677,10 @@ pub struct Save {
     pub starter: String,
     #[serde(default)]
     pub intro: bool,
+    /// Every region open whatever the Trainer Level (the owner, 21 Nov 2026: "Allow me to enter all region so I can
+    /// check"); set in Game Access › Open All Regions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pass: bool,
     pub money: u64,
     pub xp: u64,
     pub map: String,
@@ -839,9 +931,9 @@ pub fn take_xp(save: &mut Save, id: u64, n: u64) -> Result<(u32, u64), String> {
 pub const TXP_DEFEAT_WILD: u64 = 6;
 /// Trainer XP for beating a wild Pokémon, per level of it (the owner, 21 Nov 2026: more for stronger ones; at least
 /// `TXP_DEFEAT_WILD`), and for walking: `TXP_WALK` every `TXP_WALK_STEPS` steps.
-pub const TXP_PER_WILD_LEVEL: u64 = 2;
+pub const TXP_PER_WILD_LEVEL: u64 = 3;
 pub const TXP_WALK: u64 = 10;
-pub const TXP_WALK_STEPS: u64 = 100;
+pub const TXP_WALK_STEPS: u64 = 150;
 pub const TXP_NEW_SPECIES: u64 = 60;
 pub const TXP_DUPLICATE: u64 = 9;
 pub const TXP_DEFEAT_TRAINER: u64 = 90;
@@ -959,7 +1051,7 @@ pub fn outbreak(now: i64) -> Option<(String, String)> {
     }
     let mut rng = Rng::seeded(hour as u64 ^ 0x5EED_0B7E);
     let a = areas[rng.below(areas.len() as u32) as usize];
-    let pool: Vec<&Wild> = a.wild.iter().filter(|w| w.time.is_empty() && species(&w.p).is_some_and(|s| matches!(tier_key(&s.tier), "common" | "uncommon" | "rare"))).collect();
+    let pool: Vec<&Wild> = a.wild.iter().filter(|w| w.time.is_empty() && species(&w.p).is_some_and(|s| matches!(tier_key(&sp_tier(s)), "common" | "uncommon" | "rare"))).collect();
     if pool.is_empty() {
         return None;
     }
@@ -977,7 +1069,7 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         let w = list[rng.below(list.len() as u32) as usize];
         let shiny = f64::from(rng.below(1000)) < f64::from(rarity_chances()[6]) * shiny_mult;
         let s = species(&w.p)?;
-        let tier = tier_key(if shiny { &s.shiny_tier } else { &s.tier });
+        let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
         let level = if w.level > 0 { w.level } else { rng.range(area.levels[0], area.levels[1]) };
         return Some((w.p.clone(), shiny, level.max(1), tier));
     }
@@ -988,8 +1080,8 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         }
         let Some(s) = species(&w.p) else { continue };
         // Each Pokémon of the place, plain under its rarity and shiny under its shiny rarity.
-        by_tier.entry(tier_key(&s.tier)).or_default().push((w.p.clone(), false, f64::from(w.w), w.level));
-        by_tier.entry(tier_key(&s.shiny_tier)).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult, w.level));
+        by_tier.entry(tier_key(&sp_tier(s))).or_default().push((w.p.clone(), false, f64::from(w.w), w.level));
+        by_tier.entry(tier_key(&sp_shiny_tier(s))).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult, w.level));
     }
     if by_tier.is_empty() {
         return None;
@@ -1566,7 +1658,7 @@ pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
         return Err("Finish the battle first.".into());
     }
     let a = area(area_id).ok_or("There's no such place.")?;
-    if a.unlock > save.level() {
+    if a.unlock > save.level() && !save.pass {
         return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
     }
     save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
@@ -1579,7 +1671,7 @@ pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
             let shiny = rng.unit() < 0.1 * mult;
             let lv = a.wild.iter().find(|w| w.p == osp).map_or(0, |w| w.level);
             let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) };
-            (osp.clone(), shiny, level.max(1), tier_key(if shiny { &s.shiny_tier } else { &s.tier }))
+            (osp.clone(), shiny, level.max(1), tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) }))
         }
         _ => roll_encounter_with(a, is_night(now), mult, rng).ok_or("Nothing lives here.")?,
     };
@@ -1919,7 +2011,7 @@ pub fn visit(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
     let Some((ri, a)) = DATA.regions.iter().enumerate().find_map(|(i, r)| r.areas.iter().find(|a| a.id == area_id).map(|a| (i, a))) else {
         return Err("There's no such place.".into());
     };
-    if a.unlock > save.level() || save.visited.contains(area_id) {
+    if (a.unlock > save.level() && !save.pass) || save.visited.contains(area_id) {
         return Ok(vec![]);
     }
     let new_region = !DATA.regions[ri].areas.iter().any(|x| save.visited.contains(&x.id));
@@ -1977,7 +2069,7 @@ pub fn rare_shelf(now: i64) -> Vec<(&'static str, &'static str, u32, u32)> {
 /// How rare a Pokémon is, for ordering (higher is rarer); a shiny counts by its shiny rarity.
 fn rarity_rank(m: &Mon) -> u8 {
     let s = m.data();
-    match if m.shiny { s.shiny_tier.as_str() } else { s.tier.as_str() } {
+    match (if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }).as_str() {
         "divine" => 8,
         "shiny_legendary" => 7,
         "legendary" => 6,
@@ -2040,7 +2132,7 @@ pub fn trade_class(m: &Mon) -> &'static str {
 /// The coins a trainer pays for the Pokémon they receive, by its rarity (the owner: "cost to each trade per rarity").
 pub fn trade_fee(m: &Mon) -> u64 {
     let s = m.data();
-    match if m.shiny { s.shiny_tier.as_str() } else { s.tier.as_str() } {
+    match (if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }).as_str() {
         "divine" => 15_000,
         "shiny_legendary" => 10_000,
         "legendary" => 7_500,
@@ -2652,7 +2744,7 @@ fn mon_view(m: &Mon) -> Value {
         "stats": [m.stat(0), m.stat(1), m.stat(2), m.stat(3), m.stat(4), m.stat(5)],
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
-        "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { s.shiny_tier.clone() } else { s.tier.clone() }, "shape": s.shape,
+        "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "shape": s.shape,
         "found": m.found, "evs": m.evs, "mint": m.mint, "everstone": m.everstone, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
         "nature_down": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
         "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
@@ -2662,7 +2754,7 @@ fn mon_view(m: &Mon) -> Value {
 /// A Pokémon in short, for other trainers to see (cards, trades).
 pub fn mon_mini(m: &Mon) -> Value {
     let s = m.data();
-    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { s.shiny_tier.clone() } else { s.tier.clone() } })
+    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) } })
 }
 
 /// Everything the game screen needs about a trainer.
@@ -2689,7 +2781,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "buddy": save.buddy, "buddy_left": save.buddy_left, "buddy_every": BUDDY_STEPS, "steps": save.steps,
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
-        "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL,
+        "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
         "finds_today": save.finds_today, "finds_a_day": FINDS_A_DAY,
@@ -2719,6 +2811,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS wild_config(key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
     load_rarity(c)?;
     load_item_rarity(c)?;
+    load_tier_overrides(c)?;
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS wild_saves(
            member_id INTEGER PRIMARY KEY, data TEXT NOT NULL, caught INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1,
@@ -2735,12 +2828,33 @@ pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
 /// The newest save format: 3 (release 10f, the level tables raised by half).
-pub const SAVE_V: u32 = 3;
+pub const SAVE_V: u32 = 4;
+
+/// Trainer XP owed for what a trainer did before release 12e (the owner, 21 Nov 2026: "corrective action based on the
+/// adjustment of the trainer xp"): 10 for every 150 steps walked, and for each wild win the new 3 a level less the 6 it
+/// gave then, the level taken as the middle of the level ranges of the wild places the trainer has been to.
+pub fn txp_owed(s: &Save) -> (u64, u64, u32) {
+    let walk = (s.steps / TXP_WALK_STEPS) * TXP_WALK;
+    let mids: Vec<f64> = s.visited.iter().filter_map(|id| area(id)).filter(|a| !a.wild.is_empty()).map(|a| f64::from(a.levels[0] + a.levels[1]) / 2.0).collect();
+    let lvl = if mids.is_empty() { 4.0 } else { mids.iter().sum::<f64>() / mids.len() as f64 };
+    let per_win = (lvl * TXP_PER_WILD_LEVEL as f64 - TXP_DEFEAT_WILD as f64).max(0.0);
+    (walk, (per_win * f64::from(s.wins)).round() as u64, lvl.round() as u32)
+}
 
 /// Carries an older save over to today's level tables: every Pokémon and the trainer keep their level and their share
 /// of the way to the next one.
 pub fn upgrade(s: &mut Save) {
     if s.v >= SAVE_V {
+        return;
+    }
+    if s.v >= 3 {
+        // Version 3 → 4: the Trainer XP owed under the new rules, once.
+        if !s.starter.is_empty() {
+            let (walk, wins, _) = txp_owed(s);
+            let mut ev = vec![];
+            s.give_trainer_xp(walk + wins, &mut ev);
+        }
+        s.v = SAVE_V;
         return;
     }
     if s.v < 2 {
@@ -2779,7 +2893,8 @@ pub fn upgrade(s: &mut Save) {
     let need = band_need(&TRAINER_BANDS_V2, lvl).max(1);
     let frac = (s.xp.saturating_sub(TRAINER_TOTAL_V2[lvl as usize])) as f64 / need as f64;
     s.xp = TRAINER_TOTAL[lvl as usize] + (frac.clamp(0.0, 0.99) * band_need(&TRAINER_BANDS, lvl) as f64) as u64;
-    s.v = SAVE_V;
+    s.v = 3;
+    upgrade(s);
 }
 
 pub fn store(c: &Connection, member: i64, save: &Save, now: i64) -> rusqlite::Result<()> {
@@ -3496,10 +3611,10 @@ mod house_tests {
 
 /// A kind's rarity, plain and shiny.
 pub fn mon_tier(sp: &str) -> &'static str {
-    species(sp).map_or("common", |s| tier_key(&s.tier))
+    species(sp).map_or("common", |s| tier_key(&sp_tier(s)))
 }
 pub fn mon_tier_shiny(sp: &str) -> &'static str {
-    species(sp).map_or("common", |s| tier_key(&s.shiny_tier))
+    species(sp).map_or("common", |s| tier_key(&sp_shiny_tier(s)))
 }
 
 // ---------------------------------------------------------------- the Buddy finds things (release 10l)
@@ -3985,6 +4100,43 @@ mod trainer_xp_tests {
             t += 30;
             buddy_walk(&mut s, 60, t, &mut rng).unwrap();
         }
-        assert_eq!(s.xp - before, 30, "300 steps without a Buddy: 3 × 10 Trainer XP");
+        assert_eq!(s.xp - before, 20, "300 steps without a Buddy: 2 × 10 Trainer XP (10 every 150)");
+    }
+}
+
+#[cfg(test)]
+mod tier_form_tests {
+    use super::*;
+
+    #[test]
+    fn the_owners_rarities_win_and_the_xp_is_corrected() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        let before = mon_tier("wingull");
+        set_tiers(&c, &[("wingull".into(), "rare".into(), "very_rare".into())]).unwrap();
+        assert_eq!(mon_tier("wingull"), "rare");
+        assert_eq!(mon_tier_shiny("wingull"), "very_rare");
+        assert!(data_json().contains("\"tier\":\"rare\""));
+        let p = species("wingull").unwrap();
+        set_tiers(&c, &[("wingull".into(), p.tier.clone(), p.shiny_tier.clone())]).unwrap();
+        assert_eq!(mon_tier("wingull"), before, "set back to the data's own");
+        assert!(set_tiers(&c, &[("wingull".into(), "mythic".into(), "rare".into())]).is_err());
+        // A version 3 save gets the Trainer XP owed once.
+        let mut rng = Rng::seeded(2);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        s.v = 3;
+        s.steps = 1500;
+        s.wins = 10;
+        s.visited.insert("meadow".into());
+        let xp = s.xp;
+        upgrade(&mut s);
+        let lvl = f64::from(area("meadow").unwrap().levels[0] + area("meadow").unwrap().levels[1]) / 2.0;
+        let wins = ((lvl * 3.0 - 6.0).max(0.0) * 10.0).round() as u64;
+        assert_eq!(s.xp - xp, 100 + wins, "10 per 150 steps, and the difference for each win");
+        let again = s.xp;
+        upgrade(&mut s);
+        assert_eq!(s.xp, again, "only once");
     }
 }

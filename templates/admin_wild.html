@@ -44,6 +44,16 @@
     </article>
   </div>
 </section>
+<section class="wrap admin wide dash" id="tierForm">
+  <article class="dash-card">
+    <h2 class="dash-h">Pokémon Rarity <small>Every Kind</small></h2>
+    <p class="ga-note">Set any Pokémon's rarity and its shiny's. Changed rows turn gold; Save Changes puts them in the game at once (wild Pokémon, labels, the Pokédex, trades and Professor Oak's rewards). Back To Data puts a row back to how the data has it.</p>
+    <div class="tf-tools"><input class="input" id="tfSearch" type="search" placeholder="Search Pokémon" aria-label="Search Pokémon"><select class="input" id="tfFilter" aria-label="Show"><option value="">All Rarities</option></select><label class="tf-only"><input type="checkbox" id="tfChanged"> Only Changed</label></div>
+    <div class="tf-wrap"><table class="tf"><thead><tr><th>No.</th><th>Pokémon</th><th>Rarity</th><th>Shiny Rarity</th><th></th></tr></thead><tbody id="tfBody"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+    <div class="ga-act"><button type="button" class="btn" id="tfSave" disabled>Save Changes</button></div>
+    <p class="ga-note" id="tfSaid"></p>
+  </article>
+</section>
 <section class="wrap admin wide dash" id="giveCoins">
   <article class="dash-card">
     <h2 class="dash-h">Give Coins <small>Wild Adventures</small></h2>
@@ -51,6 +61,15 @@
     <div class="ga-coins"><label>Player<select class="input" id="gcWho"><option value="">Loading…</option></select></label><label>Coins<input class="input" id="gcAmount" type="number" step="1" value="1000"></label></div>
     <div class="ga-act"><button type="button" class="btn" id="gcGive">Give Coins</button></div>
     <p class="ga-note" id="gcSaid"></p>
+  </article>
+</section>
+<section class="wrap admin wide dash" id="allRegions">
+  <article class="dash-card">
+    <h2 class="dash-h">Open All Regions <small>For Checking</small></h2>
+    <p class="ga-note">Lets a player through every region gate whatever their Trainer Level. Their level and Exp. stay as they are. Turn it off to go back to normal.</p>
+    <div class="ga-coins"><label>Player<select class="input" id="arWho"><option value="">Loading…</option></select></label></div>
+    <div class="ga-act"><button type="button" class="btn" id="arOn">Open All Regions</button><button type="button" class="btn ghost" id="arOff">Back To Normal</button></div>
+    <p class="ga-note" id="arSaid"></p>
   </article>
 </section>
 <section class="wrap admin wide dash" id="itemChances">
@@ -76,6 +95,28 @@
 .ga-log li { display: grid; grid-template-columns: 9.5rem 8rem 1fr; gap: 8px; align-items: baseline; }
 .ga-log small { color: var(--muted); grid-column: 1 / -1; }
 @media (min-width: 640px) { .ga-log small { grid-column: auto; } .ga-log li { grid-template-columns: 9.5rem 8rem 9rem 1fr; } }
+.tf-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+.tf-tools #tfSearch { flex: 1 1 200px; width: auto; }
+.tf-tools #tfFilter { flex: 0 1 200px; width: auto; }
+#arWho { min-width: min(100%, 360px); }
+.tf-only { display: flex; gap: 6px; align-items: center; font-size: .875rem; color: var(--muted); }
+.tf-wrap { max-height: 520px; overflow: auto; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.tf { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.tf th { position: sticky; top: 0; background: var(--panel-2, #1b2030); text-align: left; padding: 8px; font-weight: 700; }
+.tf td { padding: 4px 8px; border-top: 1px solid var(--line); }
+.tf select { min-height: 32px; }
+.tf tr.changed td { background: rgba(255, 209, 102, .12); }
+.tf .tf-was { color: var(--muted); font-size: .78rem; }
+.tf select { width: 100%; }
+@media (max-width: 640px) {
+  .tf thead, .tf td:first-child { display: none; }
+  .tf tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; padding: 10px 8px; border-top: 1px solid var(--line); }
+  .tf td { border: 0; padding: 0; }
+  .tf td:nth-child(2), .tf td:nth-child(5) { grid-column: 1 / -1; }
+  .tf td:nth-child(3)::before { content: 'Rarity'; }
+  .tf td:nth-child(4)::before { content: 'Shiny Rarity'; }
+  .tf td:nth-child(3)::before, .tf td:nth-child(4)::before { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 2px; }
+}
 .ga-coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
 .ga-coins label { display: flex; flex-direction: column; gap: 4px; font-size: .875rem; color: var(--muted); }
 .ga-rarity { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
@@ -109,6 +150,73 @@
     } catch (_) { sum.textContent = 'No connection.'; }
     b.disabled = false;
   });
+})();
+(async () => {
+  // The rarity form (the owner, 21 Nov 2026).
+  const body = document.getElementById('tfBody'), search = document.getElementById('tfSearch'), filter = document.getElementById('tfFilter'), only = document.getElementById('tfChanged'), save = document.getElementById('tfSave'), said = document.getElementById('tfSaid');
+  let tiers = [], list = [];
+  const edits = new Map();
+  const nameOf = (k) => (tiers.find((t) => t.key === k) || {}).name || k;
+  const sel = (val, on) => { const s = document.createElement('select'); s.className = 'input'; for (const t of tiers) { const o = document.createElement('option'); o.value = t.key; o.textContent = t.name; if (t.key === val) o.selected = true; s.append(o); } s.addEventListener('change', on); return s; };
+  const draw = () => {
+    const q = search.value.trim().toLowerCase(), f = filter.value;
+    const rows = list.filter((p) => (!q || p.name.toLowerCase().includes(q) || String(p.dex) === q) && (!f || (edits.get(p.slug) || p).tier === f) && (!only.checked || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny || edits.has(p.slug)));
+    body.replaceChildren(...rows.slice(0, 500).map((p) => {
+      const cur = edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier };
+      const tr = document.createElement('tr'); if (edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny) tr.className = 'changed';
+      const set = (k, v) => { const e = Object.assign({}, edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier }); e[k] = v; if (e.tier === p.tier && e.shiny_tier === p.shiny_tier) edits.delete(p.slug); else edits.set(p.slug, e); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; tr.className = edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? 'changed' : ''; };
+      const td = (...k) => { const c = document.createElement('td'); c.append(...k); return c; };
+      const back = document.createElement('button'); back.type = 'button'; back.className = 'btn ghost sm'; back.textContent = 'Back To Data';
+      back.disabled = p.tier === p.data_tier && p.shiny_tier === p.data_shiny && !edits.has(p.slug);
+      back.addEventListener('click', () => { edits.set(p.slug, { tier: p.data_tier, shiny_tier: p.data_shiny }); if (p.tier === p.data_tier && p.shiny_tier === p.data_shiny) edits.delete(p.slug); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; draw(); });
+      const was = document.createElement('div'); was.className = 'tf-was'; was.textContent = p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? `Data: ${nameOf(p.data_tier)} / ${nameOf(p.data_shiny)}` : '';
+      const nm = document.createElement('b'); nm.textContent = p.name;
+      tr.append(td(String(p.dex).padStart(3, '0')), td(nm, was), td(sel(cur.tier, (e) => set('tier', e.target.value))), td(sel(cur.shiny_tier, (e) => set('shiny_tier', e.target.value))), td(back));
+      return tr;
+    }));
+    if (!rows.length) { const tr = document.createElement('tr'); tr.innerHTML = '<td colspan="5">No Pokémon match.</td>'; body.replaceChildren(tr); }
+  };
+  const load = async () => {
+    const j = await (await fetch('/admin/wild/tiers', { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
+    tiers = j.tiers; list = j.species;
+    if (filter.options.length === 1) for (const t of tiers) { const o = document.createElement('option'); o.value = t.key; o.textContent = t.name; filter.append(o); }
+    draw();
+  };
+  try { await load(); } catch (_) { body.innerHTML = '<tr><td colspan="5">No connection.</td></tr>'; }
+  search.addEventListener('input', draw); filter.addEventListener('change', draw); only.addEventListener('change', draw);
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      const r = await fetch('/admin/wild/tiers', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ changes: [...edits].map(([slug, e]) => ({ slug, tier: e.tier, shiny_tier: e.shiny_tier })) }) });
+      const j = await r.json().catch(() => ({}));
+      said.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+      if (r.ok) { edits.clear(); save.textContent = 'Save Changes'; await load(); } else save.disabled = false;
+    } catch (_) { said.textContent = 'No connection.'; save.disabled = false; }
+  });
+})();
+(async () => {
+  // Open All Regions (the owner, 21 Nov 2026).
+  const who = document.getElementById('arWho'), said = document.getElementById('arSaid');
+  const load = async () => {
+    const j = await (await fetch('/admin/wild/players', { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
+    const keep = who.value;
+    who.replaceChildren(...j.players.map((p) => { const o = document.createElement('option'); o.value = p.member; o.textContent = `${p.trainer} (${p.member}) · Lv. ${p.level}${p.pass ? ' · All Regions Open' : ''}`; return o; }));
+    if (keep) who.value = keep;
+  };
+  try { await load(); } catch (_) { said.textContent = 'No connection.'; }
+  const set = async (b, on) => {
+    if (!who.value) { said.textContent = 'Choose a player.'; return; }
+    b.disabled = true;
+    try {
+      const r = await fetch('/admin/wild/pass', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ name: who.value, on }) });
+      const j = await r.json().catch(() => ({}));
+      said.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+      await load();
+    } catch (_) { said.textContent = 'No connection.'; }
+    b.disabled = false;
+  };
+  document.getElementById('arOn').addEventListener('click', (e) => set(e.currentTarget, true));
+  document.getElementById('arOff').addEventListener('click', (e) => set(e.currentTarget, false));
 })();
 (async () => {
   // Give Coins.

@@ -33,7 +33,7 @@ struct WildPage {
     access: String,
     /// The trainer's site name, to suggest as their trainer name.
     site_name: String,
-    data_v: &'static str,
+    data_v: String,
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
@@ -52,7 +52,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     };
     let signed = me.is_some();
     let shut = access != "ok";
-    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: DATA_V })?);
+    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: data_v() })?);
     // Private (the owner, 21 Nov 2026): nobody who isn't let in gets the game, only the page that says so.
     if shut {
         *res.status_mut() = if signed { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED };
@@ -152,6 +152,11 @@ pub async fn request(State(app): State<App>, h: HeaderMap) -> Res {
     Ok(ok(json!({ "ok": true, "text": if asked { "Request sent! We'll let you know as soon as you're in." } else { "You can already play." } })))
 }
 
+/// The data version the page asks for: the data's own, and the rarity form's changes.
+fn data_v() -> String {
+    format!("{DATA_V}.{}", wild::tier_rev())
+}
+
 pub async fn data(State(app): State<App>, h: HeaderMap) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -160,7 +165,7 @@ pub async fn data(State(app): State<App>, h: HeaderMap) -> Res {
     if let Some(r) = locked_out(&app, &m).await? {
         return Ok(r);
     }
-    Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=86400")], wild::DATA_JSON).into_response())
+    Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=86400")], wild::data_json()).into_response())
 }
 
 pub async fn save(State(app): State<App>, h: HeaderMap) -> Res {
@@ -340,6 +345,32 @@ pub async fn admin_coins(State(app): State<App>, h: HeaderMap, Json(body): Json<
         s.money = (s.money as i64 + add).max(0) as u64;
         wild::store(c, id, &s, now)?;
         Ok(Ok(json!({ "ok": true, "member": id, "money": s.money })))
+    })
+    .await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+/// `POST /admin/wild/pass` {name, on}: every region open to that player whatever their Trainer Level, or back to normal.
+pub async fn admin_pass(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let name = text(&body, "name");
+    let on = body["on"].as_bool().unwrap_or(false);
+    let now = crate::unix_now();
+    let out = with_db(&app, move |c| {
+        use rusqlite::OptionalExtension;
+        let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
+        let mut s = wild::load(c, id)?;
+        if s.look.is_empty() {
+            return Ok(Err("That trainer hasn't started Wild Adventures yet.".to_string()));
+        }
+        s.pass = on;
+        wild::store(c, id, &s, now)?;
+        Ok(Ok(json!({ "ok": true, "pass": on, "text": if on { format!("Every region is open to {} now. Reload the game to see it.", s.name) } else { format!("{} goes by Trainer Level again.", s.name) } })))
     })
     .await?;
     Ok(match out {
@@ -1362,8 +1393,36 @@ pub async fn admin_players(State(app): State<App>, h: HeaderMap) -> Res {
     let list = with_db(&app, move |c| {
         let mut st = c.prepare("SELECT m.name, w.data FROM wild_saves w JOIN members m ON m.id = w.member_id ORDER BY lower(m.name)")?;
         let rows: Vec<(String, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
-        Ok(rows.into_iter().filter_map(|(member, raw)| { let s: Save = serde_json::from_str(&raw).ok()?; if s.look.is_empty() { return None; } Some(json!({ "member": member, "trainer": s.name, "coins": s.money })) }).collect::<Vec<_>>())
+        Ok(rows.into_iter().filter_map(|(member, raw)| { let s: Save = serde_json::from_str(&raw).ok()?; if s.look.is_empty() { return None; } Some(json!({ "member": member, "trainer": s.name, "coins": s.money, "level": s.level(), "pass": s.pass })) }).collect::<Vec<_>>())
     })
     .await?;
     Ok(ok(json!({ "players": list })))
+}
+
+/// `GET /admin/wild/tiers`: every kind with its rarity and its shiny's (now and the data's own), for the rarity form.
+pub async fn admin_tiers_get(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let mut list: Vec<&marcuru_rs::wild::Species> = wild::DATA.species.values().collect();
+    list.sort_by_key(|s| s.id);
+    Ok(ok(json!({
+        "tiers": wild::TIERS.iter().map(|t| json!({ "key": t.0, "name": t.1 })).collect::<Vec<_>>(),
+        "species": list.iter().map(|s| json!({ "slug": s.slug, "name": s.name, "dex": s.id, "tier": wild::sp_tier(s), "shiny_tier": wild::sp_shiny_tier(s), "data_tier": s.tier, "data_shiny": s.shiny_tier, "legend": s.legend })).collect::<Vec<_>>(),
+    })))
+}
+/// `POST /admin/wild/tiers` {changes: [{slug, tier, shiny_tier}]}.
+pub async fn admin_tiers_set(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let changes: Vec<(String, String, String)> = body["changes"].as_array().map(|a| a.iter().map(|x| (text(x, "slug"), text(x, "tier"), text(x, "shiny_tier"))).collect()).unwrap_or_default();
+    if changes.is_empty() {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Nothing to save."));
+    }
+    let out = with_db(&app, move |c| Ok(wild::set_tiers(c, &changes))).await?;
+    Ok(match out {
+        Ok(n) => ok(json!({ "ok": true, "text": format!("Saved {n} Pokémon. The game uses the new rarities now.") })),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
 }
