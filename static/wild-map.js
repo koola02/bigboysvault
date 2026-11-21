@@ -6,8 +6,9 @@
 // Tiles: G grass, T tall grass, F flowers, P path, L stone plaza, S sand, W water, R reeds (wild Pokémon by the water),
 // Q bridge, E tree, B bush, M mountain rock, K boulder, X fence, H building, O door, N cave mouth, Y sign, g hidden gap,
 // C cave floor, D deep cave floor, c cave wall, U way out of the cave, V ledge to the depths.
+// Indoors: w wooden floor, Z wall, n counter, m training mat, e door mat (the way out), p potted plant.
 (function (root) {
-  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V']);
+  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e']);
   const WILD = new Set(['T', 'R', 'C', 'D']);
 
   function grid(w, h, fill) {
@@ -58,6 +59,9 @@
     building(35, 41, 5, 3, 'mart', 'Pokémart');
     building(25, 50, 7, 4, 'lab', "Professor Oak's Lab");
     building(36, 50, 4, 3, 'house', 'Your House');
+    // The Pokémon Training Center (the owner, 21 Nov 2026): a building to walk into.
+    building(40, 44, 5, 3, 'training', 'Training Center');
+    m.warps.push({ x: 42, y: 46, to: 'training', tx: 8, ty: 9, dir: 'up' });
     // The gate north to the meadow.
     rect(m, 31, 37, 2, 4, 'P'); rect(m, 31, 40, 2, 1, 'P');
     path(m, [[31, 36], [31, 44]]);
@@ -161,8 +165,27 @@
     return m;
   }
 
+  // ------------------------------------------------------------------ the Pokémon Training Center, inside
+  // The owner (21 Nov 2026): "a Pokemon Training Center where trainer can freely walk inside". The attendant behind the
+  // counter looks after Pokémon; the ones training are shown on the mats.
+  function training() {
+    const m = grid(16, 12, 'Z');
+    m.id = 'training'; m.name = 'Training Center'; m.indoor = true;
+    rect(m, 1, 2, 14, 9, 'w');
+    rect(m, 5, 3, 6, 1, 'n');
+    rect(m, 2, 5, 3, 3, 'm'); rect(m, 11, 5, 3, 3, 'm'); rect(m, 6, 6, 4, 2, 'm');
+    for (const [x, y] of [[1, 2], [14, 2], [1, 10], [14, 10]]) set(m, x, y, 'p');
+    set(m, 7, 10, 'e'); set(m, 8, 10, 'e');
+    m.warps.push({ x: 7, y: 10, to: 'valley', tx: 42, ty: 47, dir: 'down' }, { x: 8, y: 10, to: 'valley', tx: 42, ty: 47, dir: 'down' });
+    m.spots = [[3, 6], [12, 6], [7, 6]];
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    npc('attendant', 8, 2, 'attendant', 'down', ['Welcome to the Pokémon Training Center! I can train one of your Pokémon while you explore.'], { action: 'training' });
+    npc('coach', 13, 9, 'hiker', 'left', ['Attack training makes hits land harder. Speed training helps your Pokémon move first!', 'Balanced training gives the most experience.']);
+    return m;
+  }
+
   function build() {
-    const maps = { valley: valley(), cave: cave() };
+    const maps = { valley: valley(), cave: cave(), training: training() };
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);

@@ -49,7 +49,7 @@
     try { r = await fetch(`${API}/${what}`, opts); } catch (_) { throw new Error('No connection. Please try again.'); }
     let j = {}; try { j = await r.json(); } catch (_) { /* nothing to read */ }
     if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
-    if (j.save) S = j.save;
+    if (j.save) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; }
     return j;
   }
   function toast(text, ms = 2600) {
@@ -81,6 +81,7 @@
     fisher: { name: 'Fisherman', skin: '#d9a070', hair: '#3a2a20', style: 'bucket', hat: '#c9a46a', hat2: '#a8864e', top: '#6f7d3a', top2: '#4f5a2a', legs: '#3a4a6a', shoes: '#3a2a20' },
     bugcatcher: { name: 'Bug Catcher', skin: '#f0c49a', hair: '#2a2430', style: 'straw', hat: '#e8cf7a', hat2: '#c9a24a', top: '#f4f4f4', top2: '#dddddd', legs: '#4a8a3a', shorts: true, shoes: '#5a3a2a' },
     hiker: { name: 'Hiker', skin: '#c98a5a', hair: '#4a3020', style: 'bucket', hat: '#8a5a2a', hat2: '#6a4220', top: '#e07a2e', top2: '#8a5a2a', legs: '#5a4a3a', shoes: '#3a2a20', coat: true },
+    attendant: { name: 'Training Attendant', skin: '#f3c9a0', hair: '#3a2a20', style: 'short', top: '#3fa05a', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
   };
   const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
   const sheets = new Map();
@@ -249,6 +250,12 @@
       case 'c': px(0, 0, '#3b2f27', 16, 16); for (let i = 0; i < 6; i++) { const x = (r() * 13) | 0, y = (r() * 13) | 0; px(x, y, '#4c3e33', 3, 2); px(x, y + 2, '#2b221c', 3, 1); } break;
       case 'U': px(0, 0, '#6e5c4b', 16, 16); g.fillStyle = 'rgba(255,240,200,.75)'; g.fillRect(0, 6, 16, 10); px(0, 12, '#fff8e0', 16, 4); break;
       case 'V': px(0, 0, '#5c2c20', 16, 16); for (let y = 2; y < 16; y += 4) px(2, y, '#c9a46a', 12, 1); px(2, 0, '#8a5d30', 1, 16); px(13, 0, '#8a5d30', 1, 16); break;
+      // Indoors: the Training Center.
+      case 'w': px(0, 0, '#b98a57', 16, 16); px(0, 0, '#c99a66', 16, 1); for (let y = 4; y < 16; y += 4) px(0, y, '#9c7045', 16, 1); px(v % 2 ? 5 : 11, 0, '#9c7045', 1, 4); px(v % 2 ? 12 : 3, 8, '#9c7045', 1, 4); break;
+      case 'Z': px(0, 0, '#efe4cf', 16, 16); px(0, 10, '#8a5d30', 16, 6); px(0, 10, '#a8743f', 16, 1); px(0, 15, '#5a3c1e', 16, 1); if (v % 4 === 0) { px(4, 2, '#3fa05a', 8, 6); px(5, 3, '#9be37a', 6, 2); } break;
+      case 'n': px(0, 0, '#b98a57', 16, 16); px(0, 3, '#6b4424', 16, 11); px(0, 2, '#d8b07a', 16, 3); px(0, 13, '#4a2e18', 16, 1); break;
+      case 'm': px(0, 0, '#3b6fd1', 16, 16); px(1, 1, '#5a8be0', 14, 14); px(7, 1, '#e8e8f0', 2, 14); break;
+      case 'e': px(0, 0, '#b98a57', 16, 16); px(1, 2, '#c0393b', 14, 12); px(2, 3, '#e05a5c', 12, 10); break;
       default: grass();
     }
     tiles.set(key, c); return c;
@@ -280,6 +287,10 @@
     } else if (kind === 'sign') {
       c.width = 16; c.height = 18;
       px(7, 9, '#6b4424', 2, 8); px(2, 3, '#4a2e18', 12, 8); px(3, 4, '#c08a4e', 10, 6); px(4, 5, '#8a5d30', 8, 1); px(4, 7, '#8a5d30', 6, 1);
+    } else if (kind === 'plant') {
+      c.width = 16; c.height = 20;
+      px(4, 13, '#a8582a', 8, 6); px(4, 13, '#c9743f', 8, 2);
+      circ(8, 9, 6, '#2f7d3c'); circ(6, 7, 3, '#4ea34e'); circ(11, 10, 3, '#3a8a3f');
     }
     props.set(key, c); return c;
   }
@@ -290,7 +301,7 @@
     const c = document.createElement('canvas'); c.width = W; c.height = Hh;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
-    const roof = { center: ['#d8423c', '#a82c28'], mart: ['#3a72d8', '#2652a8'], lab: ['#8a96a8', '#646f82'], house: ['#d87a3a', '#a8582a'] }[b.kind];
+    const roof = { center: ['#d8423c', '#a82c28'], mart: ['#3a72d8', '#2652a8'], lab: ['#8a96a8', '#646f82'], house: ['#d87a3a', '#a8582a'], training: ['#3fa05a', '#2c7a42'] }[b.kind];
     const wallH = Math.round(Hh * 0.5);
     px(2, Hh - wallH, '#f2ede2', W - 4, wallH - 1); px(2, Hh - 4, '#cfc7b6', W - 4, 3);
     // Roof.
@@ -300,16 +311,43 @@
     // Windows and door.
     const dx = (b.door[0] - b.x) * 16;
     for (let x = 8; x < W - 12; x += 18) if (Math.abs(x + 5 - (dx + 8)) > 12) { px(x, Hh - wallH + 7, '#5a7ad8', 10, 8); px(x, Hh - wallH + 7, '#9ec3ff', 10, 3); px(x - 1, Hh - wallH + 15, '#8a7a66', 12, 1); }
-    px(dx + 3, Hh - 17, '#4a3a2e', 10, 14); px(dx + 4, Hh - 16, b.kind === 'center' || b.kind === 'mart' ? '#9ec3ff' : '#8a5d30', 8, 13); px(dx + 7, Hh - 16, '#e8e8e8', 2, 13);
+    px(dx + 3, Hh - 17, '#4a3a2e', 10, 14); px(dx + 4, Hh - 16, b.kind !== 'house' && b.kind !== 'lab' ? '#9ec3ff' : '#8a5d30', 8, 13); px(dx + 7, Hh - 16, '#e8e8e8', 2, 13);
     // Signs on the Center and the Mart.
-    if (b.kind === 'center' || b.kind === 'mart') { px(W / 2 - 9, Hh - wallH - 6, '#fff', 18, 10); g.fillStyle = roof[0]; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.fillText(b.kind === 'center' ? 'P' : 'M', W / 2, Hh - wallH + 2); }
+    if (b.kind === 'center' || b.kind === 'mart' || b.kind === 'training') { px(W / 2 - 9, Hh - wallH - 6, '#fff', 18, 10); g.fillStyle = roof[0]; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.fillText({ center: 'P', mart: 'M', training: 'T' }[b.kind], W / 2, Hh - wallH + 2); }
     buildingArt.set(key, c); return c;
+  }
+
+  // ---------------------------------------------------------------- Pokémon on the map
+  // The small menu pictures (Generation 7 icons, up to No. 807), or the plain picture made small after that.
+  const icons = new Map();
+  function monIcon(id) {
+    if (icons.has(id)) return icons.get(id);
+    const im = new Image();
+    im.onerror = () => { if (!im.big) { im.big = true; im.src = spr(id); } };
+    im.src = id <= 807 ? `${SPR}/versions/generation-vii/icons/${id}.png` : (im.big = true, spr(id));
+    icons.set(id, im); return im;
+  }
+  function drawIcon(im, x, y, shiny, now) {
+    if (!im.complete || !im.naturalWidth) return;
+    if (im.big) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 15, y + 16 - 28, 30, 30); bg.imageSmoothingEnabled = false; }
+    else bg.drawImage(im, Math.round(x + 8 - im.naturalWidth / 2), Math.round(y + 17 - im.naturalHeight));
+    if (shiny) { const s = Math.floor(now / 250) % 3; bg.fillStyle = '#fff6b0'; bg.fillRect(x + 2 + s * 4, y - 6 + s, 2, 2); bg.fillRect(x + 12 - s * 3, y - 2 - s, 1, 1); }
+  }
+  function drawRing(x, y, col, now) {
+    const r = 7 + (Math.floor(now / 200) % 2);
+    bg.globalAlpha = 0.55; bg.strokeStyle = col; bg.lineWidth = 1.5; bg.beginPath(); bg.ellipse(x + 8, y + 15, r, r * 0.38, 0, 0, Math.PI * 2); bg.stroke(); bg.globalAlpha = 1;
+  }
+  function drawBang(x, y, now) {
+    if (Math.floor(now / 400) % 2) return;
+    bg.fillStyle = '#16131c'; bg.fillRect(x + 4, y - 22, 8, 10); bg.fillStyle = '#fff'; bg.fillRect(x + 5, y - 21, 6, 8); bg.fillStyle = '#e33'; bg.fillRect(x + 7, y - 20, 2, 4); bg.fillRect(x + 7, y - 15, 2, 1);
   }
 
   // ---------------------------------------------------------------- the world
   const view = { S: 3, dpr: 1, bw: 0, bh: 0 };
   const buf = document.createElement('canvas'); const bg = buf.getContext('2d');
   const out = CAN.getContext('2d');
+  const B = { map: 'valley', x: 0, y: 0, px: 0, py: 0, from: [0, 0], moving: false }; // the Buddy
+  let spot = null, spotEl = null;                                                       // a wild Pokémon waiting on the map
   const P = { map: 'valley', x: 31, y: 50, px: 31 * 16, py: 50 * 16, dir: 'down', moving: false, from: null, t: 0, frame: 0, run: false, look: 'ash' };
   let mode = 'title';        // title, world, battle, menu, dialog, busy
   let camX = 0, camY = 0;
@@ -348,18 +386,22 @@
     if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
     if (!canWalk(m, nx, ny)) { pathQueue = []; return; }
     P.moving = true; P.from = [P.x, P.y]; P.x = nx; P.y = ny; P.t = 0;
+    // The Buddy steps into the place the trainer left.
+    if (B.map === P.map && (B.x !== P.from[0] || B.y !== P.from[1])) { B.from = [B.x, B.y]; B.x = P.from[0]; B.y = P.from[1]; B.moving = true; }
     if (pathQueue.length) pathQueue.shift();
   }
 
   async function arrived() {
     const m = map();
     posDirty = true;
+    if (S && S.buddy) { walkSteps++; reportWalk(); }
+    if (spot && (spot.map !== P.map || Math.abs(spot.x - P.x) + Math.abs(spot.y - P.y) > 3)) leaveSpot(true);
     const warp = m.warps.find((w) => w.x === P.x && w.y === P.y);
-    if (warp) { await fadeTo(async () => { P.map = warp.to; P.x = warp.tx; P.y = warp.ty; P.px = P.x * 16; P.py = P.y * 16; P.dir = warp.dir; savePos(true); }); return; }
+    if (warp) { await fadeTo(async () => { P.map = warp.to; P.x = warp.tx; P.y = warp.ty; P.px = P.x * 16; P.py = P.y * 16; P.dir = warp.dir; placeBuddy(); savePos(true); }); return; }
     const area = m.area(P.x, P.y);
     if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); } }
     const wildArea = m.wild(P.x, P.y);
-    if (wildArea) {
+    if (wildArea && !spot) {
       stepsSince++;
       const a = areaOf(wildArea);
       const chance = m.dark ? 0.1 : 0.12;
@@ -386,7 +428,7 @@
     f.style.opacity = '0'; await sleep(260); f.remove();
     mode = 'world';
   }
-  async function arrivedQuiet() { const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); } } }
+  async function arrivedQuiet() { if (map().indoor) { lastArea = map().id; $('#waWhere').textContent = map().name; banner(map().name); return; } const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); } } }
 
   let last = performance.now();
   function frame(now) {
@@ -403,8 +445,10 @@
       const k = Math.min(1, P.t / 16);
       P.px = (fx + (P.x - fx) * k) * 16; P.py = (fy + (P.y - fy) * k) * 16;
       P.frame = k < 0.5 ? (P.x + P.y) % 2 ? 1 : 2 : 0;
+      if (B.moving) { B.px = (B.from[0] + (B.x - B.from[0]) * k) * 16; B.py = (B.from[1] + (B.y - B.from[1]) * k) * 16; }
       if (k >= 1) {
         P.moving = false; P.px = P.x * 16; P.py = P.y * 16; P.frame = 0;
+        if (B.moving) { B.moving = false; B.px = B.x * 16; B.py = B.y * 16; }
         arrived();
         const d = wantDir(); if (d && mode === 'world') tryStep(d);
       }
@@ -429,7 +473,7 @@
     if (m.w * T < view.bw) ox = Math.round((m.w * T - view.bw) / 2);
     if (m.h * T < view.bh) oy = Math.round((m.h * T - view.bh) / 2);
     camX = mode === 'title' ? camX : ox; camY = oy;
-    bg.fillStyle = m.dark ? '#120d0a' : '#1f5a2e'; bg.fillRect(0, 0, view.bw, view.bh);
+    bg.fillStyle = m.dark ? '#120d0a' : m.indoor ? '#2a201a' : '#1f5a2e'; bg.fillRect(0, 0, view.bw, view.bh);
     const x0 = Math.max(0, Math.floor(ox / T) - 1), y0 = Math.max(0, Math.floor(oy / T) - 1);
     const x1 = Math.min(m.w - 1, Math.ceil((ox + view.bw) / T) + 1), y1 = Math.min(m.h - 1, Math.ceil((oy + view.bh) / T) + 2);
     const things = [];
@@ -439,6 +483,7 @@
       let ground = c;
       if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O') ground = 'G';
       if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
+      if (c === 'p') ground = 'w';
       if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : 'M';
       bg.drawImage(tile(ground, v, ground === 'W' ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') { // a light edge where water meets land
@@ -452,6 +497,7 @@
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
+      if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
     }
     for (const b of m.buildings) {
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
@@ -474,6 +520,13 @@
         if (!P.moving && (under === 'T' || under === 'R')) bg.drawImage(tile(under, (P.x * 7 + P.y * 13) % 8, anim), 0, 10, 16, 6, dx, dy + 10, 16, 6);
       } });
     }
+    // Pokémon training on the mats.
+    if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
+    // The Buddy, one step behind.
+    const bud = buddyMon();
+    if (bud && mode !== 'title' && B.map === P.map) { const im = monIcon(bud.dex); const bob = B.moving ? Math.floor(now / 140) % 2 : 0; const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawIcon(im, bx, by - bob, bud.shiny, now) }); }
+    // A wild Pokémon waiting to be battled.
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     // Night, and the cave's darkness around the trainer.
     if (m.dark) {
@@ -482,7 +535,7 @@
       const deep = m.area(P.x, P.y) === 'depths';
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, deep ? 'rgba(40,6,0,.82)' : 'rgba(0,0,0,.8)');
       bg.fillStyle = grd; bg.fillRect(0, 0, view.bw, view.bh);
-    } else if (nightNow()) {
+    } else if (!m.indoor && nightNow()) {
       bg.fillStyle = 'rgba(16,22,70,.42)'; bg.fillRect(0, 0, view.bw, view.bh);
       for (const b of m.buildings) { const x = b.x * T - ox + b.w * 8, y = (b.y + b.h) * T - oy - 8; const gl = bg.createRadialGradient(x, y, 2, x, y, 40); gl.addColorStop(0, 'rgba(255,220,140,.35)'); gl.addColorStop(1, 'rgba(255,220,140,0)'); bg.fillStyle = gl; bg.fillRect(x - 40, y - 40, 80, 80); }
     }
@@ -586,9 +639,13 @@
 
   function interact() {
     if (P.moving) return;
+    if (spot) { engageFlow(); return; }
     const m = map();
     const [dx, dy] = DIRS[P.dir];
     const fx = P.x + dx, fy = P.y + dy;
+    // Across a counter: the person behind it.
+    const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy) : null;
+    if (over) { talk(over); return; }
     const npc = m.npcs.find((n) => n.x === fx && n.y === fy);
     if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; talk(npc); return; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
@@ -598,6 +655,7 @@
       if (b.kind === 'center') talk(m.npcs.find((n) => n.id === 'joy'));
       else if (b.kind === 'mart') talk(m.npcs.find((n) => n.id === 'clerk'));
       else if (b.kind === 'lab') talk(m.npcs.find((n) => n.id === 'oak'));
+      else if (b.kind === 'training') say(['The Pokémon Training Center. Walk in through the door!'], { who: b.name });
       else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
       return;
     }
@@ -621,6 +679,7 @@
       return;
     }
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
+    if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(); return; }
     await say([line], { who: L.name, look: npc.look });
   }
   function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
@@ -677,11 +736,93 @@
 
   // ---------------------------------------------------------------- encounters and battles
   let restWarned = false;
+  const buddyMon = () => (S && S.buddy ? [...(S.party || []), ...(S.storage || [])].find((p) => p.id === S.buddy) : null);
+  // The Buddy stands one step behind the trainer (or beside them when there's no room).
+  function placeBuddy() {
+    const m = map(); const [dx, dy] = DIRS[P.dir];
+    const spots = [[P.x - dx, P.y - dy], ...Object.values(DIRS).map(([a, b]) => [P.x + a, P.y + b])];
+    const at = spots.find(([x, y]) => m.walk(x, y) && !solidNpc(m, x, y)) || [P.x, P.y];
+    Object.assign(B, { map: P.map, x: at[0], y: at[1], px: at[0] * 16, py: at[1] * 16, from: at, moving: false });
+  }
+  // Steps walked with the Buddy go to the server now and then; every 25 earn it experience.
+  let walkSteps = 0, walking = false;
+  async function reportWalk(force) {
+    if (walking || !S || !S.buddy || !walkSteps) return;
+    if (!force && walkSteps < (S.buddy_every || 25)) return;
+    const n = walkSteps; walkSteps = 0; walking = true;
+    try {
+      const j = await api('walk', { steps: n });
+      for (const e of j.events || []) {
+        if (e.t === 'xp') floatXp(`+${e.n} Exp.`);
+        else if (e.t === 'level' || e.t === 'learned') toast(e.text, 2600);
+        else if (e.t === 'evolve') laterEvo.push(e);
+      }
+      updateHud();
+      playLater();
+    } catch (_) { walkSteps += n; } finally { walking = false; }
+  }
+  const laterEvo = [];
+  async function playLater() {
+    if (mode !== 'world' || (!laterEvo.length && !(S.learn || []).length)) return;
+    mode = 'busy';
+    while (laterEvo.length) await evolveScene(laterEvo.shift());
+    for (const a of S.learn || []) await learnScene(a);
+    mode = 'world'; updateHud();
+  }
+  function floatXp(text) {
+    const card = document.querySelector('.wa-hud-bud'); if (!card) return;
+    const f = h('span', { class: 'wa-xpfloat' }, text); card.append(f); setTimeout(() => f.remove(), 1400);
+  }
   async function encounter(area) {
     mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
     let j;
     try { j = await api('encounter', { area }); } catch (e) { toast(e.message); mode = 'world'; return; }
     savePos();
+    mode = 'world';
+    showSpot();
+    void j;
+  }
+  // A wild Pokémon stands in front of the trainer (the owner, 21 Nov 2026): A (or Battle) to fight it, walk away to leave.
+  function showSpot() {
+    if (!S.pending || S.battle) return;
+    const w = S.pending.wild, m = map();
+    const free = (x, y) => m.walk(x, y) && !solidNpc(m, x, y) && !(x === P.x && y === P.y) && !(B.map === P.map && x === B.x && y === B.y && buddyMon());
+    const [dx, dy] = DIRS[P.dir];
+    let at = [P.x + dx, P.y + dy];
+    if (!free(...at)) at = Object.values(DIRS).map(([a, b]) => [P.x + a, P.y + b]).find((q) => free(...q)) || [P.x + dx, P.y + dy];
+    const [rn, rc] = RARITY[S.pending.tier] || RARITY.common;
+    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc };
+    if (spotEl) spotEl.remove();
+    spotEl = h('div', { class: 'wa-spot', role: 'status' },
+      h('img', { src: spr(w.dex, { shiny: w.shiny }), alt: '' }),
+      h('div', { class: 'wa-spot-t' }, h('b', null, `A wild ${w.name} appeared!`), h('small', null, `Lv. ${w.level} · `, h('span', { style: `color:${rc}` }, rn)), w.shiny ? shinyMark() : null),
+      h('div', { class: 'wa-spot-act' }, h('button', { type: 'button', class: 'wa-btn sm', onclick: engageFlow }, 'Battle'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => leaveSpot(false) }, 'Leave')));
+    LAYER.append(spotEl);
+  }
+  function leaveSpot(walkedAway) {
+    if (!spot) return;
+    const name = spot.name;
+    spot = null; if (spotEl) { spotEl.remove(); spotEl = null; }
+    api('leave', {}).catch(() => {});
+    if (walkedAway) toast(`The wild ${name} went back into the grass.`, 2200);
+  }
+  // Battle the waiting Pokémon: choose who goes first (no question when only one can fight).
+  function engageFlow() {
+    if (!spot || mode !== 'world') return;
+    const ready = S.party.filter((p) => p.hp > 0);
+    if (ready.length === 1) { doEngage(ready[0].id); return; }
+    mode = 'busy'; held.clear(); pathQueue = [];
+    const pick = h('section', { class: 'wa-pick', role: 'dialog', 'aria-label': 'Choose Who Goes First' }, h('div', { class: 'wa-pick-in' },
+      h('h2', null, `Battle The Wild ${spot.name}`), h('p', null, 'Choose who goes first.'),
+      h('div', { class: 'wm-list' }, ready.map((p) => monCard(p, () => { pick.remove(); doEngage(p.id); }))),
+      h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { pick.remove(); mode = 'world'; } }, 'Not Now'))));
+    LAYER.append(pick);
+  }
+  async function doEngage(id) {
+    mode = 'busy';
+    let j;
+    try { j = await api('engage', { mon: id }); } catch (e) { toast(e.message); mode = 'world'; if (!S.pending) leaveSpot(false); return; }
+    spot = null; if (spotEl) { spotEl.remove(); spotEl = null; }
     await battle(j.events || []);
   }
 
@@ -871,7 +1012,23 @@
   }
 
   // ---------------------------------------------------------------- menus: team, Pokédex, bag, shop, trainer
-  function updateHud() { if (!S) return; $('#waCoins').textContent = `${(S.money || 0).toLocaleString()}`; }
+  // On the game screen (the owner, 21 Nov 2026): the trainer's name, level and coins, and the Buddy with its level.
+  const HUD = h('div', { class: 'wa-hud', hidden: true });
+  ROOT.insertBefore(HUD, LAYER);
+  let lastBuddy = 0;
+  function meCard() {
+    return [portrait(S.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', null, `Trainer Lv. ${S.level}`), h('span', { class: 'wa-hud-coins' }, `${(S.money || 0).toLocaleString()} Coins`))];
+  }
+  function budCard() {
+    const b = buddyMon();
+    if (!b) return [h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wa-hud-t' }, h('b', null, 'Buddy'), h('small', null, 'Choose One'))];
+    return [h('img', { src: spr(b.dex, { shiny: b.shiny }), alt: '' }), h('span', { class: 'wa-hud-t' }, h('b', null, b.name, b.shiny ? shinyMark(true) : null), h('small', null, `Buddy · Lv. ${b.level}`))];
+  }
+  function updateHud() {
+    if (!S || !S.look) return;
+    HUD.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('button', { type: 'button', class: 'wa-hud-bud', 'aria-label': 'Your Buddy', onclick: () => { if (mode === 'world') openMenu('team'); } }, ...budCard()));
+    if (S.buddy !== lastBuddy) { lastBuddy = S.buddy; placeBuddy(); }
+  }
   function openMenu(tab = 'team', detail) {
     if (!S || !S.starter) return;
     savePos();
@@ -881,14 +1038,16 @@
     const body = h('div', { class: 'wm-in' });
     const bar = h('div', { class: 'wm-tabs', role: 'tablist' });
     const titleEl = h('h2');
+    const summary = h('div', { class: 'wm-me' });
     const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); };
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
       h('div', { class: 'wm-bar' }, titleEl, h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
-      bar, h('div', { class: 'wm-body' }, body));
+      summary, bar, h('div', { class: 'wm-body' }, body));
     LAYER.append(root);
     closeMenuHook = close;
     const show = (t, arg) => {
       cur = t;
+      summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
       bar.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), onclick: () => show(k) }, label)));
       const names = Object.fromEntries(tabs);
       const monName = t === 'mon' ? ([...S.party, ...(S.storage || [])].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : '';
@@ -911,6 +1070,9 @@
     body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, () => show('mon', p.id)))));
     body.append(h('h3', { class: 'wm-h3' }, `Storage · ${(S.storage || []).length}`));
     body.append((S.storage || []).length ? h('div', { class: 'wm-list' }, S.storage.map((p) => monCard(p, () => show('mon', p.id)))) : h('p', { class: 'wm-empty' }, 'Pokémon you catch with a full team come here.'));
+    if ((S.daycare || []).length) {
+      body.append(h('h3', { class: 'wm-h3' }, `At The Training Center · ${S.daycare.length}`), h('div', { class: 'wm-list' }, S.daycare.map((tr) => { const c = monCard(tr.mon, () => toast('Collect it at the Training Center in Pinewood Village.')); c.querySelector('small').textContent = `Lv. ${tr.mon.level} · ${trainLeft(tr)}`; return c; })));
+    }
   }
   function evoText(s) {
     if (!s.evolves || !s.evolves.length) return 'It does not evolve.';
@@ -936,6 +1098,7 @@
       inParty && S.party[0].id !== id ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [id, ...S.party.map((x) => x.id).filter((x) => x !== id)] })) }, 'Make Leader') : null,
       inParty && S.party.length > 1 ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('party', { ids: S.party.map((x) => x.id).filter((x) => x !== id) })) }, 'Send To Storage') : null,
       !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
+      S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
       h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
     body.append(actions, h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
@@ -1044,7 +1207,138 @@
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
           h('dl', { class: 'wm-facts' }, h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches))),
-        h('div', { class: 'wm-card' }, h('h3', null, 'Badges'), h('div', { class: 'wt-badges' }, META.badges.map((b) => { const got = (S.badges || []).find((x) => x.key === b.key); return h('div', { class: `wt-badge ${got ? '' : 'off'}` }, h('i', null, got ? '★' : '☆'), h('div', null, h('b', null, b.name), h('small', null, got ? `Earned ${new Date(got.at * 1000).toLocaleDateString()}` : b.how))); }))))));
+        h('div', { class: 'wm-card' }, h('h3', null, 'Badges'), h('div', { class: 'wt-badges' }, META.badges.map((b) => { const got = (S.badges || []).find((x) => x.key === b.key); return h('div', { class: `wt-badge ${got ? '' : 'off'}` }, h('i', null, got ? '★' : '☆'), h('div', null, h('b', null, b.name), h('small', null, got ? `Earned ${new Date(got.at * 1000).toLocaleDateString()}` : b.how))); }))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Start Over'), h('p', null, 'Choose a new character and starter and begin again. Everything in this game is deleted.'), h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm danger', onclick: startOver }, 'Start Over'))))));
+  }
+  // Start over (the owner, 21 Nov 2026: "just in case they want to change their starter or start over").
+  function startOver() {
+    const box = h('section', { class: 'wa-screen', role: 'dialog', 'aria-label': 'Start Over' }, h('div', { class: 'wa-screen-in', style: 'max-width:520px' },
+      h('h1', { class: 'wa-h1' }, 'Start Over?'),
+      h('p', { class: 'wa-lead' }, 'This deletes your trainer, all your Pokémon, items, coins and badges. It can’t be undone.'),
+      h('div', { class: 'wa-row' },
+        h('button', { type: 'button', class: 'wa-btn danger', onclick: async (e) => {
+          e.target.disabled = true;
+          try { await api('reset', { confirm: true }); } catch (er) { toast(er.message); e.target.disabled = false; return; }
+          box.remove(); document.querySelector('.wm')?.remove(); closeMenuHook = null;
+          spot = null; if (spotEl) { spotEl.remove(); spotEl = null; }
+          $('#waTop').hidden = true; PAD.hidden = true; HUD.hidden = true; mode = 'busy';
+          route();
+        } }, 'Start Over'),
+        h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => box.remove() }, 'Keep Playing'))));
+    LAYER.append(box);
+  }
+
+  // ---------------------------------------------------------------- the Pokémon Training Center
+  // The owner (21 Nov 2026): leave a Pokémon with the attendant for 1, 3, 6, 12 or 24 hours (Attack, Defense, Speed or
+  // Balanced), it trains even while the trainer is away, then collect it with a report and pay a small fee per level.
+  let clockSkew = 0;
+  const nowSec = () => Date.now() / 1000 + clockSkew;
+  function trainLeft(tr) {
+    const s = Math.max(0, tr.ends - nowSec());
+    if (s <= 0) return 'Training Complete';
+    const hh = Math.floor(s / 3600), mm = Math.ceil((s % 3600) / 60);
+    return hh ? `${hh} h ${mm} min left` : `${mm} min left`;
+  }
+  // The main games' experience curves (the same as src/wild.rs), to show where training will get to.
+  function xpFor(g, l) {
+    const n = Math.max(1, l); if (n <= 1) return 0; const n3 = n * n * n;
+    if (g === 'fast') return Math.floor(4 * n3 / 5);
+    if (g === 'slow') return Math.floor(5 * n3 / 4);
+    if (g === 'medium_slow') return Math.max(0, Math.floor(6 * n3 / 5) - 15 * n * n + 100 * n - 140);
+    if (g === 'erratic') return n <= 50 ? Math.floor(n3 * (100 - n) / 50) : n <= 68 ? Math.floor(n3 * (150 - n) / 100) : n <= 98 ? Math.floor(n3 * Math.floor((1911 - 10 * n) / 3) / 500) : Math.floor(n3 * (160 - n) / 100);
+    if (g === 'fluctuating') return n <= 15 ? Math.floor(n3 * (Math.floor((n + 1) / 3) + 24) / 50) : n <= 36 ? Math.floor(n3 * (n + 14) / 50) : Math.floor(n3 * (Math.floor(n / 2) + 32) / 50);
+    return n3;
+  }
+  function projected(p, hours, focus) {
+    const g = sp(p.sp).growth, cap = S.train.cap;
+    const rate = (40 + 15 * p.level) * (focus === 'balanced' ? 1.25 : 1);
+    const xp = Math.min(Math.floor(rate * hours), Math.max(0, xpFor(g, cap) - p.xp));
+    let l = p.level; while (l < 100 && p.xp + xp >= xpFor(g, l + 1)) l++;
+    return { xp, level: l };
+  }
+  const FOCUS_TEXT = { attack: ['Attack', '+2 Attack an hour'], defense: ['Defense', '+2 Defense an hour'], speed: ['Speed', '+2 Speed an hour'], balanced: ['Balanced', 'A quarter more Exp.'] };
+  function openTraining() {
+    mode = 'menu'; held.clear(); pathQueue = [];
+    const body = h('div', { class: 'wm-in' });
+    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); playLater(); };
+    const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Training Center' },
+      h('div', { class: 'wm-bar' }, h('h2', null, 'Training Center'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'wm-body' }, body));
+    LAYER.append(root); closeMenuHook = close;
+    let timer = null;
+    const view = (fn) => { clearInterval(timer); body.replaceChildren(); fn(); root.querySelector('.wm-body').scrollTop = 0; };
+    const home = () => view(() => {
+      const T = S.train, list = S.daycare || [];
+      body.append(h('div', { class: 'wm-card' }, h('dl', { class: 'wm-facts' },
+        h('dt', null, 'Training Places'), h('dd', null, `${list.length} of ${T.slots}${T.slots < 3 ? ` (more at Trainer Lv. ${T.slots === 1 ? 5 : 10})` : ''}`),
+        h('dt', null, 'Level Limit'), h('dd', null, `Lv. ${T.cap} (Rises With Your Trainer Level)`),
+        h('dt', null, 'Cost'), h('dd', null, T.free_left > 0 ? `Free For Your Next ${T.free_left} Training${T.free_left === 1 ? '' : 's'}` : `${T.fee_per_level} Coins for each level gained`))));
+      const cards = list.map((tr) => {
+        const done = tr.ends <= nowSec();
+        const pct = Math.min(100, (100 * (nowSec() - tr.start)) / (tr.hours * 3600));
+        const left = h('small', null, trainLeft(tr));
+        const bar = h('div', { class: 'wt-xp' }, h('i', { style: `width:${pct}%` }));
+        const [fn] = FOCUS_TEXT[tr.focus] || ['Training'];
+        const btn = h('button', { type: 'button', class: done ? 'wa-btn sm' : 'wa-btn sm ghost', onclick: () => collect(tr, done) }, done ? 'Collect' : 'Collect Early');
+        return h('div', { class: 'wt-train' }, h('img', { src: spr(tr.mon.dex, { anim: true, shiny: tr.mon.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(tr.mon.dex, { shiny: tr.mon.shiny }); } }),
+          h('div', null, h('b', null, tr.mon.name, tr.mon.shiny ? shinyMark(true) : null), h('small', null, `${fn} · ${tr.hours} h · Lv. ${tr.level} → Lv. ${tr.level_now} so far`), bar, left), btn);
+      });
+      for (let i = list.length; i < T.slots; i++) cards.push(h('div', { class: 'wt-train empty' }, h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'), h('div', null, h('b', null, 'Empty Training Place')), h('button', { type: 'button', class: 'wa-btn sm', onclick: choose }, 'Train A Pokémon')));
+      body.append(h('div', { class: 'wm-list' }, cards));
+      timer = setInterval(() => { if (!document.body.contains(root)) clearInterval(timer); else body.querySelectorAll('.wt-train').forEach((c, i) => { const tr = list[i]; if (tr) c.querySelector('div > small:last-child').textContent = trainLeft(tr); }); }, 20000);
+    });
+    const choose = () => view(() => {
+      const cap = S.train.cap;
+      const can = [...S.party, ...(S.storage || [])].filter((p) => p.level < cap);
+      body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: home }, '‹ Training Center')), h('h3', { class: 'wm-h3' }, 'Choose A Pokémon'));
+      body.append(can.length ? h('div', { class: 'wm-list' }, can.map((p) => monCard(p, () => setup(p)))) : h('p', { class: 'wm-empty' }, `Every Pokémon is at the level limit (Lv. ${cap}). Raise your Trainer Level to train them further.`));
+    });
+    const setup = (p) => view(() => {
+      let hours = 3, focus = 'balanced';
+      const proj = h('p', { class: 'wd-count' });
+      const paint = () => { const r = projected(p, hours, focus); proj.textContent = `In ${hours} h: about +${r.xp.toLocaleString()} Exp., Lv. ${p.level} → Lv. ${r.level}.`; };
+      const chipRow = (vals, cur, label, onPick) => { const row = h('div', { class: 'wa-chips', role: 'group', 'aria-label': label }, vals.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(v === cur), onclick: (e) => { row.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); onPick(v); paint(); } }, l))); return row; };
+      const T = S.train;
+      const fee = T.free_left > 0 ? 'This training is free.' : `When you collect it: ${T.fee_per_level} Coins for each level gained.`;
+      const err = h('p', { class: 'wa-err', role: 'alert' });
+      const go = h('button', { type: 'button', class: 'wa-btn', onclick: async () => { go.disabled = true; err.textContent = ''; try { const j = await api('deposit', { mon: p.id, hours, focus }); (j.events || []).forEach((e) => e.text && toast(e.text)); updateHud(); home(); } catch (e) { err.textContent = e.message; go.disabled = false; } } }, 'Start Training');
+      body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: choose }, '‹ Choose Again')),
+        h('div', { class: 'wt-train' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name), h('small', null, `Lv. ${p.level} · Limit Lv. ${T.cap}`))),
+        h('h3', { class: 'wm-h3' }, 'How Long'), chipRow(T.hours.map((x) => [x, `${x} Hour${x === 1 ? '' : 's'}`]), hours, 'How Long', (v) => { hours = v; }),
+        h('h3', { class: 'wm-h3' }, 'What To Train'), chipRow(Object.entries(FOCUS_TEXT).map(([k, [l, d]]) => [k, `${l} · ${d}`]), focus, 'What To Train', (v) => { focus = v; }),
+        proj, h('p', { class: 'wd-count' }, fee, ' It can’t battle or be your Buddy while it trains, and it keeps training when you log out.'), err, h('div', { class: 'wa-row' }, go));
+      paint();
+    });
+    const collect = async (tr, done) => {
+      if (!done) { const yes = await say([`Collect ${tr.mon.name} early? It keeps what it has learned so far.`], { who: 'Training Attendant', look: 'attendant', choices: ['Collect Early', 'Keep Training'] }); mode = 'menu'; if (yes !== 0) return; }
+      let j;
+      try { j = await api('claim', { mon: tr.mon.id }); } catch (e) { toast(e.message, 3600); return; }
+      report(j.events || []);
+    };
+    const report = (ev) => view(() => {
+      const r = ev.find((e) => e.t === 'report'); if (!r) return home();
+      const ready = ev.find((e) => e.t === 'evolve_ready');
+      const mon = [...S.party, ...(S.storage || [])].find((p) => p.id === r.mon);
+      const [fn] = FOCUS_TEXT[r.focus] || ['Training'];
+      body.append(h('div', { class: 'wm-detail' },
+        h('div', { class: 'wm-pic' }, mon ? h('img', { src: spr(mon.dex, { anim: true, shiny: mon.shiny }), alt: '' }) : null, h('b', null, 'Training Report'), h('small', null, r.name)),
+        h('div', { class: 'wm-card' }, h('dl', { class: 'wm-facts' },
+          h('dt', null, 'Starting Level'), h('dd', null, `Lv. ${r.from_level}`),
+          h('dt', null, 'Ending Level'), h('dd', null, `Lv. ${r.to_level}${r.to_level > r.from_level ? ` (+${r.to_level - r.from_level})` : ''}`),
+          h('dt', null, 'Exp. Earned'), h('dd', null, r.xp.toLocaleString()),
+          h('dt', null, 'Training Time'), h('dd', null, `${r.hours} h of ${r.planned} h${r.early ? ' (collected early)' : ''}`),
+          h('dt', null, 'Training'), h('dd', null, r.points ? `${fn}: +${r.points}` : fn),
+          h('dt', null, 'Fee'), h('dd', null, r.fee ? `${r.fee.toLocaleString()} Coins` : 'Free'),
+          h('dt', null, 'Now'), h('dd', null, r.in_party ? 'Back On Your Team' : 'In Storage (Your Team Is Full)')))));
+      if (ready) {
+        const into = sp(ready.into);
+        body.append(h('div', { class: 'wm-card' }, h('h3', null, 'Ready To Evolve'), h('p', null, ready.text), h('div', { class: 'wm-actions' },
+          h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { try { const j = await api('evolve', { mon: r.mon }); const e = (j.events || []).find((x) => x.t === 'evolve'); root.hidden = true; if (e) await evolveScene(e); for (const a of S.learn || []) await learnScene(a); root.hidden = false; mode = 'menu'; home(); } catch (er) { toast(er.message); } } }, `Evolve Into ${into ? into.name : ''}`),
+          h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: home }, 'Not Now'))));
+      } else body.append(h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn', onclick: home }, 'Done')));
+      updateHud();
+    });
+    home();
   }
 
   // ---------------------------------------------------------------- first steps: character, starter, the professor
@@ -1121,8 +1415,9 @@
     P.map = MAPS[S.map] ? S.map : 'valley'; P.x = S.x || 30; P.y = S.y || 47; P.dir = S.dir || 'down'; P.look = S.look;
     if (!map().walk(P.x, P.y)) { P.map = 'valley'; P.x = 30; P.y = 47; }
     P.px = P.x * 16; P.py = P.y * 16; P.moving = false;
-    $('#waTop').hidden = false; PAD.hidden = false;
-    mode = 'world'; lastArea = ''; arrivedQuiet(); updateHud();
+    $('#waTop').hidden = false; PAD.hidden = false; HUD.hidden = false;
+    mode = 'world'; lastArea = ''; arrivedQuiet(); lastBuddy = -1; updateHud(); placeBuddy();
+    if (S.pending && !S.battle) showSpot();
     if (S.battle) battle([{ t: 'text', text: `The wild ${S.battle.wild.name} is still here!` }]);
     else if ((S.learn || []).length) (async () => { mode = 'busy'; for (const a of S.learn) await learnScene(a); mode = 'world'; })();
   }

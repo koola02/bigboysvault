@@ -252,6 +252,12 @@ pub struct Mon {
     pub caught: i64,
     #[serde(default)]
     pub area: String,
+    /// Stat points from the Training Center (HP, Attack, Defense, Sp. Atk, Sp. Def, Speed).
+    #[serde(default)]
+    pub bonus: [u32; 6],
+    /// At the Training Center: it can't battle or walk with the trainer.
+    #[serde(default)]
+    pub away: bool,
 }
 
 /// Experience needed to reach a level, by growth rate (the main games' formulas).
@@ -299,9 +305,9 @@ impl Mon {
         let b = self.data().stats[i];
         let core = (2 * b + self.ivs[i]) * self.level / 100;
         if i == 0 {
-            core + self.level + 10
+            core + self.level + 10 + self.bonus[i]
         } else {
-            core + 5
+            core + 5 + self.bonus[i]
         }
     }
     pub fn max_hp(&self) -> u32 {
@@ -325,7 +331,7 @@ impl Mon {
         }
         let keep = known.split_off(known.len().saturating_sub(4));
         let moves = keep.into_iter().map(|m| { let pp = mv(&m).map_or(10, |x| x.pp); (m, pp) }).collect();
-        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new() };
+        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false };
         m.hp = m.max_hp();
         m
     }
@@ -378,6 +384,23 @@ pub struct Save {
     /// Moves a Pokémon wants to learn while it already knows four: (Pokémon id, move).
     #[serde(default)]
     pub learn: Vec<(u64, String)>,
+    /// A wild Pokémon standing on the map, before the trainer engages it.
+    #[serde(default)]
+    pub pending: Option<Pending>,
+    /// The Pokémon walking with the trainer (0: none), steps toward its next reward, and when steps last came in.
+    #[serde(default)]
+    pub buddy: u64,
+    #[serde(default)]
+    pub buddy_left: u32,
+    #[serde(default)]
+    pub walk_at: i64,
+    #[serde(default)]
+    pub steps: u64,
+    /// Pokémon at the Training Center, and how many trainings have been collected (the first are free).
+    #[serde(default)]
+    pub daycare: Vec<Training>,
+    #[serde(default)]
+    pub trainings: u32,
 }
 
 /// The trainer's level from their experience: level n at 50·n·(n−1) points (2 at 100, 5 at 1,000, 10 at 4,500).
@@ -863,28 +886,6 @@ pub enum Action {
 
 pub type Out = Result<Vec<Value>, String>;
 
-/// Starts a battle in an area. The caller has checked the area is open to this trainer.
-pub fn start_battle(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
-    if save.battle.is_some() {
-        return Ok(vec![]);
-    }
-    let a = area(area_id).ok_or("There's no such place.")?;
-    if a.unlock > save.level() {
-        return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
-    }
-    let lead = save.lead().ok_or("Your Pokémon need rest. Visit the Poké Center in Pinewood Village.")?;
-    let (sp, shiny, level, tier) = roll_encounter(a, is_night(now), rng).ok_or("Nothing lives here.")?;
-    let wild = Mon::new(&sp, level, shiny, rng);
-    save.seen.insert(sp.clone());
-    save.last_encounter = now;
-    let name = wild.data().name.clone();
-    let mut ev = vec![json!({ "t": "appear", "sp": sp, "shiny": shiny, "tier": tier, "text": format!("A wild {}{name} appeared!", if shiny { "shiny " } else { "" }) })];
-    let lead_name = save.mon(lead).map(|m| m.data().name.clone()).unwrap_or_default();
-    ev.push(json!({ "t": "send", "mon": lead, "text": format!("Go! {lead_name}!") }));
-    save.battle = Some(Battle { wild, area: a.id.clone(), tier: tier.into(), mine: lead, me: Side::default(), foe: Side::default(), fought: vec![lead], runs: 0, turn: 0, must_switch: false });
-    Ok(ev)
-}
-
 /// One turn of a battle. Everything that happens comes back as a list of events, in order, for the screen to play.
 pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     let mut b = save.battle.clone().ok_or("You're not in a battle.")?;
@@ -1176,7 +1177,12 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
 }
 
 /// Experience for one Pokémon: levels, new moves (asked about when it knows four already) and evolution.
-pub fn gain_xp(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &mut Vec<Value>) {
+pub fn gain_xp(save: &mut Save, id: u64, n: u64, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
+    gain_xp_with(save, id, n, now, rng, ev, true);
+}
+
+/// The same, with or without evolving at once.
+fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &mut Vec<Value>, evolve_now: bool) {
     let Some(m) = save.mon_mut(id) else { return };
     let name = m.data().name.clone();
     m.xp += n;
@@ -1210,7 +1216,9 @@ pub fn gain_xp(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &
         }
     }
     save.learn.extend(asks);
-    evolve_by_level(save, id, now, ev);
+    if evolve_now {
+        evolve_by_level(save, id, now, ev);
+    }
 }
 
 /// Evolves a Pokémon that has reached its level (or is friendly enough), at the right time of day.
@@ -1255,6 +1263,300 @@ fn evolve(save: &mut Save, id: u64, into: &str, _now: i64, ev: &mut Vec<Value>) 
     }
     save.caught.insert(into.to_string());
     save.seen.insert(into.to_string());
+}
+
+// ---------------------------------------------------------------- wild Pokémon seen on the map first
+
+/// A wild Pokémon standing on the map, before the trainer decides to battle it (the owner, 21 Nov 2026: "show the wild
+/// pokemon first in the map and trainer will click A button if they will decide to battle against it and choose which
+/// pokemon in the party to battle against it").
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Pending {
+    pub wild: Mon,
+    pub area: String,
+    pub tier: String,
+    pub at: i64,
+}
+
+/// A wild Pokémon appears on the map. It replaces one still standing there; nothing happens until the trainer engages.
+pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let a = area(area_id).ok_or("There's no such place.")?;
+    if a.unlock > save.level() {
+        return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
+    }
+    save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
+    let (sp, shiny, level, tier) = roll_encounter(a, is_night(now), rng).ok_or("Nothing lives here.")?;
+    let wild = Mon::new(&sp, level, shiny, rng);
+    save.seen.insert(sp.clone());
+    save.last_encounter = now;
+    let name = wild.data().name.clone();
+    let text = format!("A wild {}{name} appeared!", if shiny { "shiny " } else { "" });
+    save.pending = Some(Pending { wild, area: a.id.clone(), tier: tier.into(), at: now });
+    Ok(vec![json!({ "t": "spot", "sp": sp, "shiny": shiny, "tier": tier, "level": level, "text": text })])
+}
+
+/// The trainer walked away: the wild Pokémon goes back into the grass.
+pub fn leave(save: &mut Save) -> Out {
+    save.pending = None;
+    Ok(vec![])
+}
+
+/// The trainer chose to battle the wild Pokémon on the map, sending out `mon` first.
+pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
+    if save.battle.is_some() {
+        return Ok(vec![]);
+    }
+    let p = save.pending.clone().ok_or("The wild Pokémon is gone.")?;
+    if !save.party.contains(&mon) {
+        return Err("Choose a Pokémon from your team.".into());
+    }
+    let m = save.mon(mon).ok_or("Choose a Pokémon from your team.")?;
+    if m.fainted() {
+        return Err(format!("{} has fainted. Choose another Pokémon.", m.data().name));
+    }
+    let mine_name = m.data().name.clone();
+    let name = p.wild.data().name.clone();
+    let mut ev = vec![json!({ "t": "appear", "sp": p.wild.sp, "shiny": p.wild.shiny, "tier": p.tier, "text": format!("You challenged the wild {}{name}!", if p.wild.shiny { "shiny " } else { "" }) })];
+    ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
+    save.battle = Some(Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false });
+    save.pending = None;
+    Ok(ev)
+}
+
+// ---------------------------------------------------------------- the Pokémon Buddy
+
+/// Steps a Buddy walks for each reward of experience.
+pub const BUDDY_STEPS: u32 = 25;
+
+/// The Pokémon that walks with the trainer on the map (0: none).
+pub fn set_buddy(save: &mut Save, id: u64) -> Out {
+    if id == 0 {
+        save.buddy = 0;
+        return Ok(vec![json!({ "t": "text", "text": "Your Buddy is resting." })]);
+    }
+    let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
+    if m.away {
+        return Err(format!("{} is at the Training Center.", m.data().name));
+    }
+    let name = m.data().name.clone();
+    save.buddy = id;
+    save.buddy_left = 0;
+    Ok(vec![json!({ "t": "text", "text": format!("{name} is your Buddy now. It earns experience as you walk together.") })])
+}
+
+/// Steps walked with the Buddy. No more than a trainer could walk since the last report counts.
+pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
+    let since = if save.walk_at == 0 { 60 } else { (now - save.walk_at).clamp(0, 600) };
+    save.walk_at = now;
+    let steps = steps.min(since as u32 * 9 + 30).min(400);
+    save.steps += u64::from(steps);
+    let Some(m) = save.mon(save.buddy).filter(|m| !m.away) else { return Ok(vec![]) };
+    let level = m.level;
+    save.buddy_left += steps;
+    let mut gain = 0u64;
+    while save.buddy_left >= BUDDY_STEPS {
+        save.buddy_left -= BUDDY_STEPS;
+        gain += 4 + u64::from(level);
+    }
+    let mut ev = vec![];
+    if gain > 0 {
+        let id = save.buddy;
+        gain_xp(save, id, gain, now, rng, &mut ev);
+    }
+    Ok(ev)
+}
+
+// ---------------------------------------------------------------- the Pokémon Training Center
+
+/// How long a Pokémon can train, in hours (the owner's list).
+pub const TRAIN_HOURS: [u32; 5] = [1, 3, 6, 12, 24];
+/// What it trains: Attack, Defense or Speed gain stat points; Balanced gains a quarter more experience.
+pub const FOCUS: [&str; 4] = ["attack", "defense", "speed", "balanced"];
+/// The first trainings are free; then each level gained costs this many coins.
+pub const FREE_TRAININGS: u32 = 3;
+pub const FEE_PER_LEVEL: u64 = 100;
+/// Stat points one stat can get from training, at most.
+const MAX_POINTS: u32 = 60;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Training {
+    pub mon: u64,
+    pub start: i64,
+    pub hours: u32,
+    pub focus: String,
+    pub level: u32,
+}
+
+/// Training places: one, two at Trainer Level 5, three at Level 10.
+pub fn train_slots(trainer_level: u32) -> usize {
+    1 + usize::from(trainer_level >= 5) + usize::from(trainer_level >= 10)
+}
+/// The highest level training can bring a Pokémon to: the trainer's progress decides it.
+pub fn train_cap(trainer_level: u32) -> u32 {
+    (10 + 5 * trainer_level).min(100)
+}
+/// Experience an hour for a Pokémon of this level.
+fn train_rate(level: u32, focus: &str) -> f64 {
+    let base = 40.0 + 15.0 * f64::from(level);
+    if focus == "balanced" {
+        base * 1.25
+    } else {
+        base
+    }
+}
+fn level_for(growth: &str, xp: u64) -> u32 {
+    let mut l = 1;
+    while l < 100 && xp >= xp_for(growth, l + 1) {
+        l += 1;
+    }
+    l
+}
+
+/// Leaves a Pokémon at the Training Center.
+pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, now: i64) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    if !TRAIN_HOURS.contains(&hours) {
+        return Err("Choose 1, 3, 6, 12 or 24 hours.".into());
+    }
+    if !FOCUS.contains(&focus) {
+        return Err("Choose what to train.".into());
+    }
+    if save.daycare.len() >= train_slots(save.level()) {
+        return Err("Every training place is in use. Collect a Pokémon first.".into());
+    }
+    let cap = train_cap(save.level());
+    let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
+    let name = m.data().name.clone();
+    if m.away {
+        return Err(format!("{name} is already training."));
+    }
+    if m.level >= cap {
+        return Err(format!("{name} is at the training limit (Lv. {cap}). Raise your Trainer Level to train it further."));
+    }
+    if save.party.contains(&id) && !save.party.iter().any(|p| *p != id && save.mon(*p).is_some_and(|x| !x.fainted())) {
+        return Err("Keep at least one Pokémon that can fight on your team.".into());
+    }
+    let level = m.level;
+    save.party.retain(|p| *p != id);
+    if save.buddy == id {
+        save.buddy = 0;
+    }
+    if let Some(m) = save.mon_mut(id) {
+        m.away = true;
+    }
+    save.daycare.push(Training { mon: id, start: now, hours, focus: focus.into(), level });
+    let what = if focus == "balanced" { "a bit of everything".to_string() } else { title_case(focus) };
+    Ok(vec![json!({ "t": "text", "text": format!("{name} started {hours} hour{} of training: {what}.", if hours == 1 { "" } else { "s" }) })])
+}
+
+fn title_case(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// What training has done so far: (hours trained, experience, stat points).
+fn training_so_far(t: &Training, m: &Mon, cap: u32, now: i64) -> (f64, u64, u32) {
+    let hours = ((now - t.start).max(0) as f64 / 3600.0).min(f64::from(t.hours));
+    let xp = (train_rate(t.level, &t.focus) * hours) as u64;
+    let room = xp_for(&m.data().growth, cap).saturating_sub(m.xp);
+    let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * 2 };
+    (hours, xp.min(room), points)
+}
+
+/// Collects a Pokémon from the Training Center (early collection keeps what it learned so far). Pays the fee, brings it
+/// back to the team (or Storage when the team is full), and reports what training did. Evolution is offered, not forced.
+pub fn claim(save: &mut Save, id: u64, now: i64, rng: &mut Rng) -> Out {
+    let i = save.daycare.iter().position(|t| t.mon == id).ok_or("That Pokémon isn't training.")?;
+    let t = save.daycare[i].clone();
+    let cap = train_cap(save.level());
+    let m = save.mon(id).ok_or("That Pokémon isn't yours.")?.clone();
+    let (hours, xp, points) = training_so_far(&t, &m, cap, now);
+    let to_level = level_for(&m.data().growth, m.xp + xp).max(m.level);
+    let gained = to_level - m.level;
+    let fee = if save.trainings >= FREE_TRAININGS { u64::from(gained) * FEE_PER_LEVEL } else { 0 };
+    if fee > save.money {
+        return Err(format!("The fee is {fee} coins ({gained} level{} gained), and you have {}.", if gained == 1 { "" } else { "s" }, save.money));
+    }
+    save.money -= fee;
+    save.trainings += 1;
+    save.daycare.remove(i);
+    let mut ev = vec![];
+    let stat = match t.focus.as_str() {
+        "attack" => Some(1),
+        "defense" => Some(2),
+        "speed" => Some(5),
+        _ => None,
+    };
+    let mut added = 0;
+    if let Some(m) = save.mon_mut(id) {
+        m.away = false;
+        if let Some(s) = stat {
+            let before = m.bonus[s];
+            m.bonus[s] = (before + points).min(MAX_POINTS);
+            added = m.bonus[s] - before;
+        }
+    }
+    if xp > 0 {
+        gain_xp_with(save, id, xp, now, rng, &mut ev, false);
+    }
+    if save.party.len() < 6 {
+        save.party.push(id);
+    }
+    let name = m.data().name.clone();
+    let early = hours < f64::from(t.hours);
+    ev.insert(0, json!({
+        "t": "report", "mon": id, "name": name, "from_level": t.level, "to_level": to_level, "xp": xp,
+        "hours": (hours * 10.0).round() / 10.0, "planned": t.hours, "focus": t.focus, "points": added, "fee": fee, "early": early,
+        "in_party": save.party.contains(&id),
+    }));
+    if let Some(into) = evolution_ready(save, id, now) {
+        let into_name = species(&into).map(|s| s.name.clone()).unwrap_or_default();
+        ev.push(json!({ "t": "evolve_ready", "mon": id, "into": into, "text": format!("{name} is ready to evolve into {into_name}!") }));
+    }
+    Ok(ev)
+}
+
+/// The kind a Pokémon can evolve into right now by level or friendship, if any.
+fn evolution_ready(save: &Save, id: u64, now: i64) -> Option<String> {
+    let m = save.mon(id)?;
+    let night = is_night(now);
+    m.data().evolves.iter().find(|e| {
+        let time_ok = e.time.is_empty() || (e.time == "night") == night;
+        time_ok && ((e.kind == "level" && m.level >= e.level) || (e.kind == "friend" && m.friend >= 160))
+    }).map(|e| e.into.clone())
+}
+
+/// The trainer said yes to an evolution the Training Center offered.
+pub fn evolve_now(save: &mut Save, id: u64, now: i64) -> Out {
+    let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
+    if m.away {
+        return Err("Collect it from the Training Center first.".into());
+    }
+    let into = evolution_ready(save, id, now).ok_or_else(|| format!("{} isn't ready to evolve.", m.data().name))?;
+    let mut ev = vec![];
+    evolve(save, id, &into, now, &mut ev);
+    Ok(ev)
+}
+
+/// Start over: the trainer's whole game is wiped, to choose a character and a starter again.
+pub fn reset(save: &mut Save) -> Out {
+    *save = Save::default();
+    Ok(vec![])
+}
+
+/// Starts a battle in an area at once, with the first Pokémon that can fight (used by tests).
+pub fn start_battle(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
+    if save.battle.is_some() {
+        return Ok(vec![]);
+    }
+    spawn(save, area_id, now, rng)?;
+    let lead = save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
+    engage(save, lead, now)
 }
 
 // ---------------------------------------------------------------- outside battles
@@ -1379,6 +1681,9 @@ pub fn set_party(save: &mut Save, ids: &[u64]) -> Result<(), String> {
         if save.mon(*id).is_none() || !seen.insert(*id) {
             return Err("That team isn't right.".into());
         }
+        if save.mon(*id).is_some_and(|m| m.away) {
+            return Err("That Pokémon is at the Training Center.".into());
+        }
     }
     save.party = ids.to_vec();
     Ok(())
@@ -1402,14 +1707,21 @@ fn mon_view(m: &Mon) -> Value {
         "status": m.status, "xp": m.xp, "xp_from": xp_for(&s.growth, m.level), "xp_next": next,
         "stats": [m.stat(0), m.stat(1), m.stat(2), m.stat(3), m.stat(4), m.stat(5)],
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
-        "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types,
+        "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
     })
 }
 
 /// Everything the game screen needs about a trainer.
 pub fn view(save: &Save, now: i64) -> Value {
     let party: Vec<Value> = save.party.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect();
-    let storage: Vec<Value> = save.mons.iter().filter(|m| !save.party.contains(&m.id)).map(mon_view).collect();
+    let storage: Vec<Value> = save.mons.iter().filter(|m| !save.party.contains(&m.id) && !m.away).map(mon_view).collect();
+    let cap = train_cap(save.level());
+    let daycare: Vec<Value> = save.daycare.iter().filter_map(|t| {
+        let m = save.mon(t.mon)?;
+        let (hours, xp, points) = training_so_far(t, m, cap, now);
+        let level_now = level_for(&m.data().growth, m.xp + xp).max(m.level);
+        Some(json!({ "mon": mon_view(m), "start": t.start, "hours": t.hours, "focus": t.focus, "level": t.level, "done_hours": (hours * 10.0).round() / 10.0, "ends": t.start + i64::from(t.hours) * 3600, "xp": xp, "level_now": level_now, "points": points }))
+    }).collect();
     let level = save.level();
     json!({
         "look": save.look, "name": save.name, "starter": save.starter, "intro": save.intro, "money": save.money,
@@ -1419,6 +1731,9 @@ pub fn view(save: &Save, now: i64) -> Value {
         "badges": save.badges.iter().map(|(k, at)| json!({ "key": k, "at": at })).collect::<Vec<_>>(),
         "battles": save.battles, "wins": save.wins, "catches": save.catches,
         "battle": save.battle.as_ref().map(battle_view),
+        "pending": save.pending.as_ref().map(|p| json!({ "wild": mon_view(&p.wild), "area": p.area, "tier": p.tier })),
+        "buddy": save.buddy, "buddy_left": save.buddy_left, "buddy_every": BUDDY_STEPS, "steps": save.steps,
+        "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": TRAIN_HOURS, "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
     })
@@ -1658,6 +1973,107 @@ mod tests {
         };
         let (great, master) = (got("great-ball"), got("master-ball"));
         assert!(master > great + 40, "master {master} vs great {great}");
+    }
+
+    #[test]
+    fn a_wild_pokemon_waits_on_the_map_until_the_trainer_engages() {
+        let mut rng = Rng::seeded(21);
+        let mut s = trainer(&mut rng);
+        let pidgey = Mon::new("pidgey", 5, false, &mut rng);
+        s.add_mon(pidgey);
+        let ev = spawn(&mut s, "meadow", 1, &mut rng).unwrap();
+        assert_eq!(ev[0]["t"], "spot");
+        assert!(s.pending.is_some() && s.battle.is_none(), "nothing happens yet");
+        assert!(engage(&mut s, 999, 1).is_err(), "only a Pokémon from the team");
+        let second = s.party[1];
+        engage(&mut s, second, 1).unwrap();
+        assert_eq!(s.battle.as_ref().unwrap().mine, second, "the chosen Pokémon goes out first");
+        assert!(s.pending.is_none());
+        s.battle = None;
+        spawn(&mut s, "meadow", 5, &mut rng).unwrap();
+        leave(&mut s).unwrap();
+        assert!(s.pending.is_none() && engage(&mut s, second, 6).is_err(), "walked away: it's gone");
+    }
+
+    #[test]
+    fn a_buddy_earns_experience_as_the_trainer_walks() {
+        let mut rng = Rng::seeded(22);
+        let mut s = trainer(&mut rng);
+        let id = s.party[0];
+        set_buddy(&mut s, id).unwrap();
+        let xp0 = s.mons[0].xp;
+        buddy_walk(&mut s, 24, 100, &mut rng).unwrap();
+        assert_eq!(s.mons[0].xp, xp0, "not yet: 25 steps a reward");
+        buddy_walk(&mut s, 1, 110, &mut rng).unwrap();
+        assert_eq!(s.mons[0].xp, xp0 + 4 + 5, "4 + its level");
+        // More steps than anyone could walk count only as many as could be walked.
+        let before = s.mons[0].xp;
+        buddy_walk(&mut s, 400, 111, &mut rng).unwrap();
+        assert!(s.mons[0].xp - before <= 2 * 9 + 4, "{}", s.mons[0].xp - before);
+        assert!(set_buddy(&mut s, 999).is_err());
+    }
+
+    #[test]
+    fn the_training_center() {
+        let mut rng = Rng::seeded(23);
+        let mut s = trainer(&mut rng);
+        let starter = s.party[0];
+        assert!(deposit(&mut s, starter, 3, "attack", 0).unwrap_err().contains("at least one"), "the last Pokémon stays");
+        let (pid, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
+        assert!(deposit(&mut s, pid, 2, "attack", 0).is_err(), "only the owner's hours");
+        set_buddy(&mut s, pid).unwrap();
+        deposit(&mut s, pid, 24, "speed", 0).unwrap();
+        assert!(!s.party.contains(&pid) && s.buddy == 0, "it can't battle or walk while training");
+        assert!(set_party(&mut s, &[starter, pid]).is_err());
+        let (rat, _) = s.add_mon(Mon::new("rattata", 4, false, &mut rng));
+        assert!(deposit(&mut s, rat, 1, "attack", 0).unwrap_err().contains("training place"), "one place at first");
+        // A full day later: levels up to the cap (Trainer Level 1: Lv. 15), Speed points, and free (the first three).
+        let speed0 = s.mons.iter().find(|m| m.id == pid).unwrap().stat(5);
+        let ev = claim(&mut s, pid, 24 * 3600, &mut rng).unwrap();
+        let r = &ev[0];
+        assert_eq!(r["t"], "report");
+        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(15), Some(0)), "{r}");
+        assert_eq!(r["points"].as_u64(), Some(48));
+        let p = s.mons.iter().find(|m| m.id == pid).unwrap();
+        assert_eq!(p.level, 15);
+        assert_eq!(p.sp, "pidgey", "evolution is offered, not done");
+        assert!(p.stat(5) >= speed0 + 48);
+        assert!(s.party.contains(&pid));
+        // After three free trainings, each level gained costs coins.
+        s.trainings = FREE_TRAININGS;
+        deposit(&mut s, rat, 1, "balanced", 100).unwrap();
+        let money = s.money;
+        let ev = claim(&mut s, rat, 100 + 3600, &mut rng).unwrap();
+        let gained = ev[0]["to_level"].as_u64().unwrap() - ev[0]["from_level"].as_u64().unwrap();
+        assert!(gained >= 1);
+        assert_eq!(s.money, money - gained * FEE_PER_LEVEL);
+        assert_eq!(train_slots(5), 2);
+        assert_eq!(train_cap(10), 60);
+    }
+
+    #[test]
+    fn training_offers_evolution() {
+        let mut rng = Rng::seeded(24);
+        let mut s = trainer(&mut rng);
+        let (cat, _) = s.add_mon(Mon::new("caterpie", 5, false, &mut rng));
+        deposit(&mut s, cat, 3, "balanced", 0).unwrap();
+        let ev = claim(&mut s, cat, 3 * 3600, &mut rng).unwrap();
+        assert!(ev.iter().any(|e| e["t"] == "evolve_ready" && e["into"] == "metapod"), "{ev:?}");
+        evolve_now(&mut s, cat, 3 * 3600).unwrap();
+        assert_eq!(s.mons.iter().find(|m| m.id == cat).unwrap().sp, "metapod");
+        assert!(evolve_now(&mut s, cat, 3 * 3600).is_err(), "Metapod evolves at 10");
+    }
+
+    #[test]
+    fn start_over_wipes_the_game() {
+        let mut rng = Rng::seeded(25);
+        let mut s = trainer(&mut rng);
+        s.money = 50_000;
+        reset(&mut s).unwrap();
+        assert!(s.look.is_empty() && s.starter.is_empty() && s.mons.is_empty() && s.money == 0);
+        set_character(&mut s, "misty", "Misty", 9).unwrap();
+        choose_starter(&mut s, "squirtle", 9, &mut rng).unwrap();
+        assert_eq!(s.mons[0].sp, "squirtle");
     }
 
     #[test]

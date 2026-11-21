@@ -4,7 +4,9 @@
 //! - GET  /arcade/wild-adventures            the game (its own full-screen page, with a way back to the site)
 //! - GET  /arcade/wild-adventures/data       Pokémon, moves, types and regions (data/wild.json)
 //! - GET  /arcade/wild-adventures/save       the signed-in trainer's game
-//! - POST /arcade/wild-adventures/{action}   character, starter, intro, pos, encounter, act, learn, heal, buy, use, party
+//! - POST /arcade/wild-adventures/{action}   character, starter, intro, pos, encounter (a wild Pokémon on the map),
+//!   engage, leave, act, learn, heal, buy, use, party, buddy, walk, deposit, claim, evolve, reset
+//! - POST /admin/wild/coins                   the vault's team gives a trainer coins (admins only)
 
 use crate::community::{acting, current, fail, html, ok, render};
 use crate::{with_db, App, Res};
@@ -95,7 +97,7 @@ fn text(body: &Value, k: &str) -> String {
 
 fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, String> {
     let mut rng = Rng::new();
-    let needs_start = !matches!(what, "character");
+    let needs_start = !matches!(what, "character" | "reset");
     if needs_start && s.look.is_empty() {
         return Err("Choose your character first.".into());
     }
@@ -108,7 +110,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, S
         }
         "pos" => {
             let map = text(body, "map");
-            if !["valley", "cave"].contains(&map.as_str()) {
+            if !["valley", "cave", "training"].contains(&map.as_str()) {
                 return Err("There's no such place.".into());
             }
             s.map = map;
@@ -121,10 +123,26 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, S
             if s.starter.is_empty() {
                 return Err("Choose your starter first.".into());
             }
-            if s.battle.is_none() && now - s.last_encounter < 2 {
+            if s.battle.is_some() {
+                return Err("Finish the battle first.".into());
+            }
+            if now - s.last_encounter < 2 {
                 return Err("Nothing here right now.".into());
             }
-            wild::start_battle(s, &text(body, "area"), now, &mut rng)
+            wild::spawn(s, &text(body, "area"), now, &mut rng)
+        }
+        "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
+        "leave" => wild::leave(s),
+        "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0)),
+        "walk" => wild::buddy_walk(s, body["steps"].as_u64().unwrap_or(0).min(1000) as u32, now, &mut rng),
+        "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
+        "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
+        "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
+        "reset" => {
+            if body["confirm"].as_bool() != Some(true) {
+                return Err("Confirm to start over.".into());
+            }
+            wild::reset(s)
         }
         "act" => {
             let a: Action = serde_json::from_value(body.clone()).map_err(|_| "Choose what to do.".to_string())?;
@@ -143,4 +161,30 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64) -> Result<Vec<Value>, S
         }
         _ => Err("That isn't something you can do here.".into()),
     }
+}
+
+/// `POST /admin/wild/coins` with `{"name": "Hayme", "add": 10000}`: the vault's team adds coins to a trainer's game.
+pub async fn admin_coins(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let name = text(&body, "name");
+    let add = body["add"].as_i64().unwrap_or(0).clamp(-1_000_000, 1_000_000);
+    let now = crate::unix_now();
+    let out = with_db(&app, move |c| {
+        use rusqlite::OptionalExtension;
+        let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
+        let mut s = wild::load(c, id)?;
+        if s.look.is_empty() {
+            return Ok(Err("That trainer hasn't started Wild Adventures yet.".to_string()));
+        }
+        s.money = (s.money as i64 + add).max(0) as u64;
+        wild::store(c, id, &s, now)?;
+        Ok(Ok(json!({ "ok": true, "member": id, "money": s.money })))
+    })
+    .await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
 }
