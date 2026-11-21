@@ -13,3 +13,4 @@ backups
 tests
 **/node_modules
 .claude
+target-*
