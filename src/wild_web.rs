@@ -111,8 +111,8 @@ fn badges() -> Value {
     json!(wild::BADGES.iter().map(|b| json!({ "key": b.0, "name": b.1, "how": b.2 })).collect::<Vec<_>>())
 }
 fn items() -> Value {
-    let mut v: Vec<Value> = wild::ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2 })).collect();
-    v.extend(wild::RARE_ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2, "rare": true })));
+    let mut v: Vec<Value> = wild::ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2, "tier": wild::item_tier(i.0) })).collect();
+    v.extend(wild::RARE_ITEMS.iter().map(|i| json!({ "key": i.0, "name": i.1, "price": i.2, "rare": true, "tier": wild::item_tier(i.0) })));
     json!(v)
 }
 
@@ -207,6 +207,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
+        "forage" => wild::forage(s, body["steps"].as_u64().unwrap_or(0).min(200) as u32, &text(body, "kind"), now, &mut rng),
         "evolve_answer" => wild::evolve_answer(s, body["mon"].as_u64().unwrap_or(0), body["yes"].as_bool() == Some(true), now),
         "reset" => {
             if body["confirm"].as_bool() != Some(true) {
@@ -1238,4 +1239,45 @@ pub async fn admin_rarity_set(State(app): State<App>, h: HeaderMap, Json(body): 
         Ok(()) => ok(json!({ "ok": true, "text": "Rarity chances saved." })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
     })
+}
+
+/// `GET /admin/wild/items`: the chances of the Buddy's finds by rarity; `POST` {chances: [6 numbers in %]}.
+pub async fn admin_items_get(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let c = wild::item_rarity_chances();
+    Ok(ok(json!({ "tiers": wild::ITEM_TIERS.iter().enumerate().map(|(i, t)| json!({ "key": t.0, "name": t.1, "percent": f64::from(c[i]) / 10.0, "default": f64::from(t.2) / 10.0, "items": wild::ITEM_POOLS[i] })).collect::<Vec<_>>() })))
+}
+pub async fn admin_items_set(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let list: Vec<f64> = body["chances"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
+    if list.len() != 6 || list.iter().any(|x| *x < 0.0) {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Give a chance for each of the 6 rarities."));
+    }
+    let mut v = [0u32; 6];
+    for (i, x) in list.iter().enumerate() {
+        v[i] = (x * 10.0).round() as u32;
+    }
+    let out = with_db(&app, move |c| Ok(wild::set_item_rarity(c, v))).await?;
+    Ok(match out {
+        Ok(()) => ok(json!({ "ok": true, "text": "Item chances saved." })),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+/// `GET /admin/wild/players`: everyone with a game (admins too), for the Give Coins form.
+pub async fn admin_players(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let list = with_db(&app, move |c| {
+        let mut st = c.prepare("SELECT m.name, w.data FROM wild_saves w JOIN members m ON m.id = w.member_id ORDER BY lower(m.name)")?;
+        let rows: Vec<(String, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        Ok(rows.into_iter().filter_map(|(member, raw)| { let s: Save = serde_json::from_str(&raw).ok()?; if s.look.is_empty() { return None; } Some(json!({ "member": member, "trainer": s.name, "coins": s.money })) }).collect::<Vec<_>>())
+    })
+    .await?;
+    Ok(ok(json!({ "players": list })))
 }

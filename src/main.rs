@@ -1276,6 +1276,8 @@ async fn main() {
         .route("/admin/wild/xp", post(wild_web::admin_xp))
         .route("/admin/wild/fix", post(wild_web::admin_fix))
         .route("/admin/wild/rarity", get(wild_web::admin_rarity_get).post(wild_web::admin_rarity_set))
+        .route("/admin/wild/items", get(wild_web::admin_items_get).post(wild_web::admin_items_set))
+        .route("/admin/wild/players", get(wild_web::admin_players))
         .route("/arcade/{game}/score", post(community::arcade_score))
         .route("/terms", get(community::terms))
         .route("/me/scan", get(scan::page).post(scan::read).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))

@@ -21,7 +21,7 @@
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   // The owner's rarities (21 Nov 2026, second table).
   const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Legendary / Mythical', '#ff9f43'], shiny_legendary: ['Shiny Legendary / Mythical', '#ff7ab6'], divine: ['Divine', '#fff3a0'] };
-  const rarityChip = (tier) => { const [n, c] = RARITY[tier] || RARITY.common; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
+  const rarityChip = (tier, item) => { const [n0, c] = RARITY[tier] || RARITY.common; const n = item && tier === 'legendary' ? 'Legendary' : n0; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
   const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
   const CLS = { physical: 'Physical', special: 'Special', status: 'Status' };
@@ -534,6 +534,7 @@
     const area = m.area(P.x, P.y);
     if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } }
     const wildArea = m.wild(P.x, P.y);
+    forageStep(m, wildArea);
     if (wildArea && !spot) {
       stepsSince++;
       const a = areaOf(wildArea);
@@ -562,6 +563,26 @@
     await fn(); lastArea = ''; others.clear(); myTrail = []; await arrivedQuiet();
     f.style.opacity = '0'; await sleep(260); f.remove();
     mode = 'world';
+  }
+  // The Buddy finds things (the owner, 21 Nov 2026): where wild Pokémon live, half as often as they turn up; the
+  // server decides every find (`wild::forage`), the game only says how many steps and where.
+  let forageN = 0, forageKind = '', foraging = false, budEmoteUntil = 0;
+  function forageStep(m, wildArea) {
+    if (!S || !S.buddy || !buddyMon() || !wildArea) { if (forageN) forageFlush(); return; }
+    const a = areaOf(wildArea);
+    const kind = m.dark ? 'cave' : a && a.tied ? 'town' : m.t[P.y][P.x] === 'R' ? 'reeds' : 'grass';
+    if (forageKind && kind !== forageKind && forageN) forageFlush();
+    forageKind = kind; forageN++;
+    if (forageN >= 5) forageFlush();
+  }
+  async function forageFlush() {
+    if (foraging || !forageN) return;
+    const steps = forageN, kind = forageKind; forageN = 0; foraging = true;
+    try {
+      const j = await api('forage', { steps, kind });
+      const found = (j.events || []).filter((e) => e.text);
+      if (found.length) { budEmoteUntil = performance.now() + 1600; updateHud(); for (const e of found) { toast(e.text, 3000); await sleep(1500); } }
+    } catch (_) { /* the steps are simply not counted */ } finally { foraging = false; }
   }
   async function arrivedQuiet() { if (map().indoor) { lastArea = map().id; $('#waWhere').textContent = map().name; banner(map().name); return; } const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); discover(a); } } }
   // A place the trainer has not been to yet: Trainer XP and Exp. for the Buddy (or the lead), once.
@@ -694,7 +715,14 @@
     if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
     // The Buddy, one step behind.
     const bud = buddyMon();
-    if (bud && mode !== 'title' && B.map === P.map) { const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); }
+    if (bud && mode !== 'title' && B.map === P.map) {
+      const bx = Math.round(B.px - ox), by = Math.round(B.py - oy);
+      things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) });
+      if (now < budEmoteUntil) things.push({ y: 1e9, draw: () => {
+        bg.fillStyle = '#16131c'; bg.fillRect(bx + 2, by - 21, 12, 10); bg.fillStyle = '#ffffff'; bg.fillRect(bx + 3, by - 20, 10, 8); bg.fillStyle = '#e33'; bg.fillRect(bx + 7, by - 19, 2, 4); bg.fillRect(bx + 7, by - 14, 2, 1);
+        const s = Math.floor(now / 120) % 3; bg.fillStyle = '#fff6b0'; bg.fillRect(bx - 2 + s * 3, by + 4 - s, 2, 2); bg.fillRect(bx + 14 - s * 2, by + 1 + s, 2, 2); bg.fillRect(bx + 6, by + 14 - s, 1, 1);
+      } });
+    }
     // Other trainers in the game right now, with their Buddies.
     const tags = [];
     if (mode !== 'title' && m.houses && HOUSES) for (const hs of m.houses) {
@@ -1756,6 +1784,7 @@
         h('div', { class: 'wm-card' }, h('h3', null, 'About'), h('dl', { class: 'wm-facts' },
           h('dt', null, 'Caught'), h('dd', null, area ? area.name : 'Pinewood Village', p.caught ? ` · ${new Date(p.caught * 1000).toLocaleDateString()}` : ''),
           h('dt', null, 'Ball'), h('dd', null, title((p.ball || 'poke-ball').replace(/-/g, ' '))),
+          h('dt', null, 'Items Found'), h('dd', null, String(p.found || 0)),
           h('dt', null, 'Evolution'), h('dd', null, evoText(s))), h('p', null, s.entry)))));
   }
 
@@ -1831,7 +1860,7 @@
     body.append(...items.map(([k, n]) => {
       const meta = META.items.find((i) => i.key === k) || { name: title(k) };
       const usable = !BALL_C[k];
-      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(k)), h('div', null, h('b', null, `${meta.name} × ${n}`), h('small', null, itemInfo(k))),
+      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(k)), h('div', null, h('b', null, `${meta.name} × ${n}`), meta.tier ? rarityChip(meta.tier, true) : null, h('small', null, itemInfo(k))),
         usable ? h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { if (forMon) { try { const j = await api('use', { item: k, mon: forMon }); const evo = (j.events || []).find((e) => e.t === 'evolve'); if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); openMenu('team'); return; } (j.events || []).forEach((e) => e.text && toast(e.text)); show('mon', forMon); } catch (e) { toast(e.message); } } else pickMon(k); } }, 'Use') : null);
     }));
   }
@@ -1840,7 +1869,7 @@
     // The rare shelf (the owner, 21 Nov 2026): three rare items, new every 6 hours, a few each per trainer.
     const R = S.rare || { shelf: [] };
     body.append(coins, h('h3', { class: 'wm-h3' }, 'Rare Items ', h('small', { style: 'color:var(--faint);font-weight:600' }, `· New Items At ${new Date((R.ends - clockSkew) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)),
-      ...R.shelf.map((it) => h('div', { class: 'wi-row rare' }, h('span', { class: 'wi-ico' }, itemIcon(it.key)), h('div', null, h('b', null, it.name), h('small', null, `${itemInfo(it.key)} ${it.price.toLocaleString()} coins · ${it.left ? `${it.left} left for you` : 'Sold Out For You'}`)),
+      ...R.shelf.map((it) => h('div', { class: 'wi-row rare' }, h('span', { class: 'wi-ico' }, itemIcon(it.key)), h('div', null, h('b', null, it.name), (META.items.find((x) => x.key === it.key) || {}).tier ? rarityChip(META.items.find((x) => x.key === it.key).tier, true) : null, h('small', null, `${itemInfo(it.key)} ${it.price.toLocaleString()} coins · ${it.left ? `${it.left} left for you` : 'Sold Out For You'}`)),
         h('button', { type: 'button', class: 'wa-btn sm', disabled: !it.left, onclick: async () => { try { const j = await api('buy', { item: it.key, qty: 1 }); (j.events || []).forEach((e) => toast(e.text)); updateHud(); show('shop'); } catch (e) { toast(e.message); } } }, `Buy · ${it.price.toLocaleString()}`))),
       h('h3', { class: 'wm-h3' }, 'Every Day'));
     body.append(...META.items.filter((it) => !it.rare).map((it) => {
@@ -1849,7 +1878,7 @@
       const cost = h('small', null, `${it.price.toLocaleString()} coins each · You have ${(S.items || {})[it.key] || 0}`);
       const setQ = (d) => { qty = Math.max(1, Math.min(99, qty + d)); n.textContent = qty; buy.textContent = `Buy · ${(it.price * qty).toLocaleString()}`; };
       const buy = h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { try { const j = await api('buy', { item: it.key, qty }); (j.events || []).forEach((e) => toast(e.text)); coins.textContent = `You have ${S.money.toLocaleString()} coins. Coins are earned in the game. Nothing here costs real money.`; cost.textContent = `${it.price.toLocaleString()} coins each · You have ${S.items[it.key] || 0}`; updateHud(); } catch (e) { toast(e.message); } } }, `Buy · ${it.price.toLocaleString()}`);
-      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(it.key)), h('div', null, h('b', null, it.name), cost),
+      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(it.key)), h('div', null, h('b', null, it.name), it.tier ? rarityChip(it.tier, true) : null, cost),
         h('div', { class: 'wi-qty' }, h('button', { type: 'button', 'aria-label': 'One Fewer', onclick: () => setQ(-1) }, '−'), n, h('button', { type: 'button', 'aria-label': 'One More', onclick: () => setQ(1) }, '+')), buy);
     }));
   }

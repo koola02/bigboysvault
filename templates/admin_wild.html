@@ -29,6 +29,24 @@
     {% endif %}
   </div>
 </section>
+<section class="wrap admin wide dash" id="giveCoins">
+  <article class="dash-card">
+    <h2 class="dash-h">Give Coins <small>Wild Adventures</small></h2>
+    <p class="ga-note">Add coins to any player's game, yours too. A minus number takes coins away.</p>
+    <div class="ga-coins"><label>Player<select class="input" id="gcWho"><option value="">Loading…</option></select></label><label>Coins<input class="input" id="gcAmount" type="number" step="1" value="1000"></label></div>
+    <div class="ga-act"><button type="button" class="btn" id="gcGive">Give Coins</button></div>
+    <p class="ga-note" id="gcSaid"></p>
+  </article>
+</section>
+<section class="wrap admin wide dash" id="itemChances">
+  <article class="dash-card">
+    <h2 class="dash-h">Item Chances <small>What Buddies Find</small></h2>
+    <p class="ga-note">The chance of each rarity when a Buddy finds something. Each rarity also holds coins and bundles of lower rarities' items. They must add up to 100%.</p>
+    <div class="ga-rarity" id="giRarity"><p class="ga-note">Loading…</p></div>
+    <p class="ga-note" id="giSum"></p>
+    <div class="ga-act"><button type="button" class="btn" id="giSave">Save Chances</button><button type="button" class="btn ghost" id="giDefault">The Owner's Table</button></div>
+  </article>
+</section>
 <section class="wrap admin wide dash" id="rarityChances">
   <article class="dash-card">
     <h2 class="dash-h">Rarity Chances <small>Wild Pokémon</small></h2>
@@ -39,6 +57,8 @@
   </article>
 </section>
 <style>
+.ga-coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+.ga-coins label { display: flex; flex-direction: column; gap: 4px; font-size: .875rem; color: var(--muted); }
 .ga-rarity { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
 .ga-rarity label { display: flex; flex-direction: column; gap: 4px; font-size: .875rem; color: var(--muted); }
 .ga-rarity input { width: 100%; }
@@ -65,6 +85,46 @@
     const b = e.currentTarget; b.disabled = true;
     try {
       const r = await fetch('/admin/wild/rarity', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chances: [...box.querySelectorAll('input')].map((i) => parseFloat(i.value) || 0) }) });
+      const j = await r.json().catch(() => ({}));
+      sum.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+    } catch (_) { sum.textContent = 'No connection.'; }
+    b.disabled = false;
+  });
+})();
+(async () => {
+  // Give Coins.
+  const who = document.getElementById('gcWho'), said = document.getElementById('gcSaid');
+  const load = async () => {
+    try {
+      const j = await (await fetch('/admin/wild/players', { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
+      who.replaceChildren(...j.players.map((p) => { const o = document.createElement('option'); o.value = p.member; o.textContent = `${p.trainer} (${p.member}) · ${p.coins.toLocaleString()} coins`; return o; }));
+    } catch (_) { said.textContent = 'No connection.'; }
+  };
+  await load();
+  document.getElementById('gcGive').addEventListener('click', async (e) => {
+    const b = e.currentTarget, add = parseInt(document.getElementById('gcAmount').value, 10);
+    if (!who.value || !add) { said.textContent = 'Choose a player and an amount.'; return; }
+    b.disabled = true;
+    try {
+      const r = await fetch('/admin/wild/coins', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ name: who.value, add }) });
+      const j = await r.json().catch(() => ({}));
+      said.textContent = r.ok ? `Done. They have ${Number(j.money).toLocaleString()} coins now.` : (j.error || 'Something went wrong.');
+      const keep = who.value; await load(); who.value = keep;
+    } catch (_) { said.textContent = 'No connection.'; }
+    b.disabled = false;
+  });
+  // Item chances.
+  const box = document.getElementById('giRarity'), sum = document.getElementById('giSum');
+  let tiers = [];
+  const total = () => [...box.querySelectorAll('input')].reduce((n, i) => n + (parseFloat(i.value) || 0), 0);
+  const show = () => { const t = Math.round(total() * 10) / 10; sum.textContent = `Total: ${t}%${t === 100 ? '' : ' (it must be 100%)'}`; };
+  const fill = (vals) => { box.replaceChildren(...tiers.map((t, i) => { const l = document.createElement('label'); l.textContent = t.name; const inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.max = '100'; inp.step = '0.1'; inp.value = vals[i]; inp.className = 'input'; inp.addEventListener('input', show); l.append(inp); return l; })); show(); };
+  try { const j = await (await fetch('/admin/wild/items', { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json(); tiers = j.tiers; fill(tiers.map((t) => t.percent)); } catch (_) { box.textContent = 'No connection.'; }
+  document.getElementById('giDefault').addEventListener('click', () => fill(tiers.map((t) => t.default)));
+  document.getElementById('giSave').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const r = await fetch('/admin/wild/items', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chances: [...box.querySelectorAll('input')].map((i) => parseFloat(i.value) || 0) }) });
       const j = await r.json().catch(() => ({}));
       sum.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
     } catch (_) { sum.textContent = 'No connection.'; }
