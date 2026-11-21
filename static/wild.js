@@ -20,8 +20,8 @@
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   // The owner's rarities (21 Nov 2026, second table).
-  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Legendary / Mythical', '#ff9f43'], shiny_legendary: ['Shiny Legendary / Mythical', '#ff7ab6'], divine: ['Divine', '#fff3a0'] };
-  const rarityChip = (tier, item) => { const [n0, c] = RARITY[tier] || RARITY.common; const n = item && tier === 'legendary' ? 'Legendary' : n0; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
+  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Epic', '#ff9f43'], shiny_legendary: ['Celestial', '#ff7ab6'], divine: ['Divine', '#fff3a0'] };
+  const rarityChip = (tier, item) => { const [n0, c] = RARITY[tier] || RARITY.common; const n = n0; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
   const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
   const STATUS_C = { par: '#f2d14b', brn: '#ff7a3c', psn: '#b86ad8', tox: '#9b3fd0', slp: '#b6bfcf', frz: '#8fdcff' };
@@ -282,7 +282,12 @@
         break;
       }
       case 'N': px(0, 0, '#a08368', 16, 16); g.fillStyle = '#120d0a'; g.beginPath(); g.ellipse(8, 16, 7, 12, 0, Math.PI, 0); g.fill(); px(1, 15, '#3a2a20', 14, 1); break;
-      case 'X': grass(); px(0, 6, '#8a5d30', 16, 2); px(0, 11, '#8a5d30', 16, 2); px(1, 3, '#b07c45', 3, 12); px(12, 3, '#b07c45', 3, 12); px(1, 3, '#d29a5a', 3, 1); px(12, 3, '#d29a5a', 3, 1); break;
+      case 'X': // a wooden rail fence: shaded rails between capped posts (the owner, 21 Nov 2026)
+        grass();
+        px(0, 14, 'rgba(0,0,0,.18)', 16, 2);
+        for (const ry of [5, 10]) { px(0, ry, '#5e3c1e', 16, 3); px(0, ry, '#c08a52', 16, 1); px(0, ry + 1, '#9a6a38', 16, 1); px(0, ry + 3, 'rgba(0,0,0,.2)', 16, 1); }
+        for (const x of [1, 11]) { px(x, 2, '#4a2e18', 4, 13); px(x + 1, 3, '#a8743f', 2, 12); px(x + 1, 3, '#d29a5a', 1, 11); px(x, 1, '#4a2e18', 4, 2); px(x + 1, 1, '#d8a56a', 2, 1); px(x - 1, 14, '#5a9a3c', 1, 1); px(x + 4, 14, '#5a9a3c', 1, 1); }
+        break;
       case 'C': px(0, 0, '#6e5c4b', 16, 16); for (let i = 0; i < 16; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#5d4c3d' : '#827059'); break;
       case 'D': px(0, 0, '#5c2c20', 16, 16); for (let i = 0; i < 14; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4a2218' : '#713624'); if ((v + f) % 3 === 0) { px(3 + v % 9, 5 + v % 7, '#ff8a3a'); px(4 + v % 9, 5 + v % 7, '#ffc06a'); } break;
       case 'c': px(0, 0, '#3b2f27', 16, 16); for (let i = 0; i < 6; i++) { const x = (r() * 13) | 0, y = (r() * 13) | 0; px(x, y, '#4c3e33', 3, 2); px(x, y + 2, '#2b221c', 3, 1); } break;
@@ -314,11 +319,31 @@
       c.width = 20; c.height = 28;
       g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(10, 26, 7, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1;
       px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8);
-      if (v % 3 === 2) { // a pine
-        for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#2f6e3a' : '#25603a'; g.beginPath(); g.moveTo(10, 1 + i * 4); g.lineTo(1 + i, 13 + i * 3); g.lineTo(19 - i, 13 + i * 3); g.fill(); }
-        g.fillStyle = '#4c9a50'; g.beginPath(); g.moveTo(10, 2); g.lineTo(6, 9); g.lineTo(10, 8); g.fill();
-      } else {
-        circ(10, 12, 9, '#1f5a2e'); circ(10, 11, 8.4, v % 3 ? '#2f7d3c' : '#3a8a3f'); circ(7, 8, 4.5, '#4ea34e'); circ(13, 14, 4, '#2a6e36'); circ(6, 7, 1.6, '#7cc66a'); circ(12, 5, 1.2, '#7cc66a');
+      const kind = [0, 0, 1, 2, 0, 1, 3, 4][v % 8];
+      if (kind === 1) { // a pine: stacked tiers, dark edges, light on one side
+        px(8, 18, '#5a3a20', 4, 8);
+        for (let i = 0; i < 4; i++) {
+          const top = 1 + i * 4, bot = 12 + i * 3, half = 4 + i * 2;
+          g.fillStyle = '#163f24'; g.beginPath(); g.moveTo(10, top - 1); g.lineTo(10 - half - 1, bot + 1); g.lineTo(10 + half + 1, bot + 1); g.fill();
+          g.fillStyle = i % 2 ? '#2f6e3a' : '#27633a'; g.beginPath(); g.moveTo(10, top); g.lineTo(10 - half, bot); g.lineTo(10 + half, bot); g.fill();
+          g.fillStyle = '#4c9a50'; g.beginPath(); g.moveTo(10, top + 1); g.lineTo(10 - half + 2, bot - 1); g.lineTo(9, bot - 2); g.fill();
+        }
+      } else if (kind === 2) { // a birch: a white trunk with dark marks, a light round crown
+        px(8, 14, '#e8e4dc', 4, 12); px(8, 14, '#ffffff', 1, 12); px(9, 17, '#3a3530', 2, 1); px(10, 21, '#3a3530', 2, 1); px(8, 24, '#3a3530', 1, 1);
+        circ(10, 10, 8.5, '#3f7a2e'); circ(10, 9.5, 7.8, '#7cbf4e'); circ(7, 7, 3.6, '#a2d66a'); circ(13, 12, 3.2, '#5fa33e'); circ(6, 6, 1.2, '#d0f09a');
+      } else if (kind === 3) { // a cypress: tall and narrow
+        px(9, 21, '#5a3a20', 2, 5);
+        g.fillStyle = '#163f24'; g.beginPath(); g.ellipse(10, 12, 5.5, 11, 0, 0, 7); g.fill();
+        g.fillStyle = '#2e6a38'; g.beginPath(); g.ellipse(10, 12, 4.6, 10, 0, 0, 7); g.fill();
+        g.fillStyle = '#4c9050'; g.beginPath(); g.ellipse(8.5, 9, 1.8, 6, 0, 0, 7); g.fill();
+      } else if (kind === 4) { // a maple in autumn colours
+        px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8);
+        circ(10, 12, 9, '#8a2e1a'); circ(10, 11, 8.3, '#d0582a'); circ(6, 9, 4, '#ef8a3a'); circ(14, 13, 4, '#b8401f'); circ(11, 6, 3, '#f2a04a'); circ(5, 8, 1.3, '#ffd07a');
+      } else { // an oak: a deep, layered crown with light from the top left
+        px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8); px(6, 24, '#6b4424', 2, 2); px(12, 24, '#6b4424', 2, 2);
+        circ(10, 12, 9, '#1a4e28'); circ(5, 13, 4.6, '#1a4e28'); circ(15, 13, 4.6, '#1a4e28');
+        circ(10, 11, 8.2, v % 2 ? '#2f7d3c' : '#357f3e'); circ(5.5, 12.5, 4, '#2b7238'); circ(14.5, 12.5, 4, '#2a6e36');
+        circ(7, 8, 4.4, '#4ea34e'); circ(12, 6, 2.6, '#5fb35a'); circ(6, 7, 1.6, '#86cc70'); circ(12, 5, 1.1, '#9ad884'); px(9, 16, '#1f5a2e', 3, 1);
       }
     } else if (kind === 'bush') {
       c.width = 16; c.height = 16;
@@ -574,7 +599,8 @@
       const a = areaOf(wildArea);
       // Caves (the owner, 21 Nov 2026: "packed"): wild Pokémon only on the gravel patches, and less often.
       // Pinewood's grass: half as often as out in the wild (the owner, 21 Nov 2026: 50%).
-      const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : 0.12;
+      const plain = 'GF'.includes(m.t[P.y][P.x]);
+      const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : plain ? 0.04 : 0.12;
       if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
         stepsSince = 0;
         // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
@@ -617,7 +643,7 @@
   function forageStep(m, wildArea) {
     if (!S || !S.buddy || !buddyMon() || !wildArea) { if (forageN) forageFlush(); return; }
     const a = areaOf(wildArea);
-    const kind = m.dark ? 'cave' : a && a.tied ? 'town' : m.t[P.y][P.x] === 'R' ? 'reeds' : 'grass';
+    const kind = m.dark ? 'cave' : a && a.tied ? 'town' : m.t[P.y][P.x] === 'R' ? 'reeds' : 'GF'.includes(m.t[P.y][P.x]) ? 'plain' : 'grass';
     if (forageKind && kind !== forageKind && forageN) forageFlush();
     forageKind = kind; forageN++;
     if (forageN >= 5) forageFlush();

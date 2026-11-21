@@ -171,7 +171,7 @@ pub fn area(id: &str) -> Option<&'static Area> {
 /// chances (`set_rarity`).
 pub const TIERS: [(&str, &str, u32); 8] = [
     ("common", "Common", 500), ("uncommon", "Uncommon", 250), ("rare", "Rare", 150), ("very_rare", "Very Rare", 50),
-    ("ultra_rare", "Ultra Rare", 30), ("legendary", "Legendary / Mythical", 10), ("shiny_legendary", "Shiny Legendary / Mythical", 9),
+    ("ultra_rare", "Ultra Rare", 30), ("legendary", "Epic", 10), ("shiny_legendary", "Celestial", 9),
     ("divine", "Divine", 1),
 ];
 static RARITY: LazyLock<std::sync::RwLock<[u32; 8]>> = LazyLock::new(|| std::sync::RwLock::new(TIERS.map(|t| t.2)));
@@ -3497,7 +3497,7 @@ pub fn mon_tier_shiny(sp: &str) -> &'static str {
 /// Item rarities: (key, name, chance in thousandths). Admins can change the chances (`set_item_rarity`).
 pub const ITEM_TIERS: [(&str, &str, u32); 6] = [
     ("common", "Common", 500), ("uncommon", "Uncommon", 250), ("rare", "Rare", 150), ("very_rare", "Very Rare", 70),
-    ("ultra_rare", "Ultra Rare", 25), ("legendary", "Legendary", 5),
+    ("ultra_rare", "Ultra Rare", 25), ("legendary", "Epic", 5),
 ];
 /// Each rarity's own items.
 pub const ITEM_POOLS: [&[&str]; 6] = [
@@ -3614,6 +3614,7 @@ pub fn forage(save: &mut Save, steps: u32, kind: &str, now: i64, rng: &mut Rng) 
     // A tenth of a wild Pokémon's chance a step there (the owner, 21 Nov 2026, was half): grass and reeds 12% → 1.2%,
     // Pinewood's grass 6% → 0.6%, the cave 5% → 0.5%.
     let mut chance = match kind {
+        "plain" => 0.004,
         "town" => 0.006,
         "cave" => 0.005,
         _ => 0.012,

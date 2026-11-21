@@ -143,7 +143,13 @@
     home8: { roof: '#4a3a32', roof2: '#65503f', wall: '#e2c99c', timber: '#4a2e18', noren: '#a8302a', kind: 'hip', win: 'koshi', engawa: true },
   };
   const art = new Map();
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || kind === 'billboard' || kind === 'lab'); }
+  const CIVIC = {
+    center: { roof: '#9e2f33', roof2: '#c8474a', sign: 'POKEMON CENTER', signCol: '#ffb3b3', door: '#9fdcff' },
+    mart: { roof: '#2f4f9e', roof2: '#4a6fc8', sign: 'POKEMART', signCol: '#a9cbff', door: '#9fdcff' },
+    training: { roof: '#2f6a3a', roof2: '#4a9a55', sign: 'TRAINING CENTER', signCol: '#a8f0a0', door: '#9fdcff', tall: true },
+    house: { roof: '#5a4636', roof2: '#7a6048', sign: '', door: '#c9a46a', home: true },
+  };
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || kind === 'billboard' || kind === 'lab'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
     const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : 16, H = b.h * 16 + extra;
@@ -156,6 +162,7 @@
     else if (STALL[b.kind]) stallArt(g, px, b, STALL[b.kind], W, H);
     else if (HOUSE[b.kind]) houseArt(g, px, b, HOUSE[b.kind], W, H, doorX);
     else if (b.kind === 'lab') labArt(g, px, W, H, doorX);
+    else if (CIVIC[b.kind]) civicArt(g, px, W, H, doorX, b.kind, CIVIC[b.kind]);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
@@ -221,6 +228,78 @@
     // A nobori flag at the side.
     px(1, top + 8, s.flag, 2, 8); px(1, top + 8, '#ffffff55', 2, 1);
   }
+  // The village's public buildings in the Research Lab's look (the owner, 21 Nov 2026): cream plaster and dark timber
+  // over a wooden skirt, a slate roof in the building's colour, a lit sign, glass walls and doors, plants by the door.
+  function civicArt(g, px, W, H, doorX, kind, s) {
+    const base = H - 3, dark = '#1c1f26', timber = '#3a2616';
+    const wallTop = base - (s.tall ? 46 : 32);
+    // The roof: slate in the building's colour, its eave, and what stands on it.
+    if (s.home) {
+      // The display house: a low hipped roof with a dormer.
+      g.fillStyle = dark; g.beginPath(); g.moveTo(-3, wallTop + 1); g.lineTo(8, wallTop - 13); g.lineTo(W - 8, wallTop - 13); g.lineTo(W + 3, wallTop + 1); g.fill();
+      g.fillStyle = s.roof; g.beginPath(); g.moveTo(-1, wallTop); g.lineTo(9, wallTop - 11); g.lineTo(W - 9, wallTop - 11); g.lineTo(W + 1, wallTop); g.fill();
+      for (let y = wallTop - 9; y < wallTop; y += 3) px(4, y, s.roof2, W - 8, 1);
+      px(W / 2 - 7, wallTop - 12, dark, 14, 9); px(W / 2 - 6, wallTop - 11, '#f1ebdd', 12, 8); px(W / 2 - 4, wallTop - 9, '#6fb2e0', 8, 5); px(W / 2 - 1, wallTop - 9, dark, 1, 5);
+      px(W / 2 - 8, wallTop - 14, dark, 16, 2);
+    } else {
+      px(-2, wallTop - 4, s.roof, W + 4, 5); px(-2, wallTop - 4, s.roof2, W + 4, 1);
+      if (kind === 'center') {
+        // A raised front with a big Poké Ball.
+        px(W / 2 - 14, wallTop - 12, dark, 28, 9); px(W / 2 - 13, wallTop - 11, s.roof2, 26, 8);
+        g.fillStyle = dark; g.beginPath(); g.arc(W / 2, wallTop - 7, 6, 0, 7); g.fill();
+        g.fillStyle = '#e04848'; g.beginPath(); g.arc(W / 2, wallTop - 7, 5, Math.PI, 0); g.fill();
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(W / 2, wallTop - 7, 5, 0, Math.PI); g.fill();
+        px(W / 2 - 5, wallTop - 8, dark, 10, 1); g.fillStyle = dark; g.beginPath(); g.arc(W / 2, wallTop - 7, 1.8, 0, 7); g.fill(); px(W / 2 - 1, wallTop - 8, '#ffffff', 2, 2);
+      } else if (kind === 'mart') {
+        // Roof boxes and a vent.
+        px(8, wallTop - 9, '#6b7280', 10, 5); px(8, wallTop - 9, '#9aa3b0', 10, 1); px(W - 20, wallTop - 8, '#6b7280', 6, 4); px(W - 19, wallTop - 10, '#2f3640', 4, 2);
+      } else if (kind === 'training') {
+        // A clerestory of glass and a pennant.
+        px(W / 2 - 24, wallTop - 10, dark, 48, 7); px(W / 2 - 23, wallTop - 9, '#6fb2e0', 46, 5); for (let x = W / 2 - 17; x < W / 2 + 22; x += 7) px(x, wallTop - 9, dark, 1, 5);
+        px(W - 12, wallTop - 20, '#2f3640', 1, 16); px(W - 11, wallTop - 20, '#e04848', 7, 3); px(W - 11, wallTop - 17, '#c23a3a', 4, 2);
+      }
+      px(-3, wallTop, dark, W + 6, 2); px(-4, wallTop - 2, dark, 2, 3); px(W + 2, wallTop - 2, dark, 2, 3);
+    }
+    // Walls: cream plaster in a dark timber frame over a wooden skirt.
+    px(0, wallTop + 2, '#f1ebdd', W, base - wallTop - 2);
+    px(0, base - 8, timber, W, 8); for (let x = 0; x < W; x += 4) px(x, base - 8, '#00000022', 1, 8);
+    px(0, wallTop + 2, timber, W, 2); px(0, base - 9, timber, W, 1); px(0, wallTop + 2, timber, 2, base - wallTop - 2); px(W - 2, wallTop + 2, timber, 2, base - wallTop - 2);
+    const sw = s.sign ? s.sign.length * 4 + 8 : 0;
+    // A tall building: the sign across its upper floor, windows either side of it.
+    if (s.tall) {
+      px(0, wallTop + 22, timber, W, 2);
+      for (let x = 6; x < W - 8; x += 12) { if (x + 9 > W / 2 - sw / 2 - 3 && x < W / 2 + sw / 2 + 3) continue; px(x, wallTop + 7, dark, 9, 11); px(x + 1, wallTop + 8, '#6fb2e0', 7, 9); px(x + 1, wallTop + 8, '#a9dcff', 7, 2); }
+    }
+    const top = s.tall ? wallTop + 24 : wallTop;
+    // The sign.
+    const signY = s.tall ? wallTop + 8 : top + 4;
+    if (s.sign) { px(W / 2 - sw / 2 - 1, signY, dark, sw + 2, 8); px(W / 2 - sw / 2, signY + 1, '#26303f', sw, 6); text(g, s.sign, W / 2, signY + 4, s.signCol); }
+    const gy = s.tall ? top + 2 : top + 14;
+    const d = doorX >= 0 ? doorX : W / 2 - 8;
+    // Glass walls either side of the door (a red cross on the Center's; goods on the Mart's shelves).
+    const glass = (x, w) => {
+      if (w < 8) return;
+      px(x, gy, dark, w, 12); px(x + 1, gy + 1, '#6fb2e0', w - 2, 10); px(x + 1, gy + 1, '#a9dcff', w - 2, 3);
+      for (let k = x + 6; k < x + w - 2; k += 6) px(k, gy + 1, dark, 1, 10);
+      if (kind === 'mart') for (let k = x + 2; k < x + w - 3; k += 3) { px(k, gy + 7, ['#e04848', '#f2c94c', '#5fb35a', '#4a7cc8'][(k >> 1) % 4], 2, 2); px(k, gy + 5, '#2f3640', 2, 1); }
+      if (kind === 'center') { px(x + w / 2 - 1, gy + 3, '#e04848', 3, 7); px(x + w / 2 - 3, gy + 5, '#e04848', 7, 3); }
+      if (s.home) { px(x + 1, gy + 1, '#f2e2c4', 2, 10); px(x + w - 3, gy + 1, '#f2e2c4', 2, 10); }
+    };
+    glass(4, d - 8);
+    glass(d + 20, W - d - 24);
+    // The Mart's striped awning.
+    if (kind === 'mart') for (let x = 2; x < W - 2; x += 4) { px(x, gy - 2, x % 8 ? '#ffffff' : '#3a5fd0', 4, 3); px(x, gy + 1, 'rgba(0,0,0,.15)', 4, 1); }
+    // The door: sliding glass, or a wooden one with a noren for the house.
+    if (s.home) {
+      px(d + 2, base - 18, dark, 12, 18); px(d + 3, base - 17, s.door, 10, 17); for (let k = d + 4; k < d + 13; k += 2) px(k, base - 17, '#8a5d38', 1, 17);
+      px(d + 1, base - 19, '#2f6a3a', 14, 6); px(d + 6, base - 19, '#00000033', 1, 6); px(d + 10, base - 19, '#00000033', 1, 6);
+    } else {
+      px(d + 1, base - 17, dark, 14, 17); px(d + 2, base - 16, s.door, 12, 16); px(d + 7, base - 16, dark, 2, 16); px(d + 3, base - 15, 'rgba(255,255,255,.6)', 1, 7);
+    }
+    // Plants by the door.
+    for (const x of [d - 7, d + 17]) { if (x < 2 || x > W - 8) continue; px(x, base - 6, '#6b4424', 6, 4); px(x - 1, base - 11, '#2f6a3a', 8, 5); px(x + 1, base - 13, '#3a8a3f', 4, 2); }
+  }
+
   function labArt(g, px, W, H, doorX) {
     const base = H - 3, wallTop = base - 32, dark = '#1c1f26', timber = '#3a2616';
     // The observatory dome and the antenna.

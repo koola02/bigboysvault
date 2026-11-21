@@ -67,10 +67,10 @@
   </section>
 </main>
 {#- Private (the owner, 21 Nov 2026): the game's code only reaches those let in (/arcade/wild-adventures/js/…). -#}
-{% if signed && access == "ok" %}<script src="/arcade/wild-adventures/js/wild-map.js?v=9"></script>
-<script src="/arcade/wild-adventures/js/wild-town.js?v=4"></script>
+{% if signed && access == "ok" %}<script src="/arcade/wild-adventures/js/wild-map.js?v=10"></script>
+<script src="/arcade/wild-adventures/js/wild-town.js?v=5"></script>
 <script src="/arcade/wild-adventures/js/wild-life.js?v=3"></script>
-<script src="/arcade/wild-adventures/js/wild.js?v=25"></script>
+<script src="/arcade/wild-adventures/js/wild.js?v=26"></script>
 {% else %}<script>
 (() => {
   const st = document.getElementById('waStatus'), bar = document.getElementById('waBar'), ask = document.getElementById('waAsk');

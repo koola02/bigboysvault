@@ -65,7 +65,8 @@
     // grey-roofed building's place "so it looks bigger than the rest"), and Professor Oak's Lab where it was.
     building(25, 50, 7, 4, 'training', 'Training Center');
     m.warps.push({ x: 28, y: 53, to: 'training', tx: 9, ty: 11, dir: 'up' });
-    building(36, 50, 4, 3, 'house', 'Your House');
+    // On the grass beside the Poké Center (the owner, 21 Nov 2026: off the plaza in front of the Lab).
+    building(19, 41, 4, 3, 'house', 'Your House');
     // The Lab stood where the new street now comes in (the owner, 21 Nov 2026): it moved beside the Pokémart.
     building(40, 41, 5, 3, 'lab', "Professor Oak's Lab");
     // The gate north to the meadow.
@@ -302,7 +303,8 @@
       // In a cave, wild Pokémon hide only in gravel patches (a third of the floor, in 3×3 blocks; the owner, 21 Nov
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
-      m.wild = (x, y) => inb(m, x, y) && WILD.has(m.t[y][x]) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
+      // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
+      m.wild = (x, y) => inb(m, x, y) && (WILD.has(m.t[y][x]) || (!m.dark && 'GF'.includes(m.t[y][x]) && m.z[y][x] && m.z[y][x] !== 'village')) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
       m.area = (x, y) => (inb(m, x, y) ? m.z[y][x] : '');
     }
     return maps;
