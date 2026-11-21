@@ -11,8 +11,8 @@
 // Pinewood's streets (release 10i): A road, J pedestrian crossing, l lantern post, i street light, h bench, k bicycle
 // rack, o flower planter, u parasol table, d wooden patio deck (walkable), x bamboo fence, y sakura tree.
 (function (root) {
-  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd']);
-  const WILD = new Set(['T', 'R', 'C', 'D']);
+  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd', '1', '2', '6', '7', '9']);
+  const WILD = new Set(['T', 'R', 'C', 'D', '2', '7']);
 
   function grid(w, h, fill) {
     const t = []; for (let y = 0; y < h; y++) t.push(new Array(w).fill(fill));
@@ -185,7 +185,10 @@
     for (const x of [88, 92]) { set(m, x, 43, 'E'); set(m, x, 49, 'E'); }
     set(m, 87, 43, 'F'); set(m, 89, 49, 'F'); set(m, 91, 43, 'F');
     set(m, 93, 45, 'l'); set(m, 93, 48, 'l');                     // the gate posts
-    m.gate = { x: 93, y1: 45, y2: 48, name: 'SAKURA TOWN' };
+    // The gate east (release 12a): the road to Region 2, Emberfall Highlands, from Trainer Level 10.
+    rect(m, 95, 46, 1, 2, 'A');
+    m.warps.push({ x: 95, y: 46, to: 'emberfall', tx: 1, ty: 31, dir: 'right' }, { x: 95, y: 47, to: 'emberfall', tx: 1, ty: 32, dir: 'right' });
+    m.gate = { x: 93, y1: 45, y2: 48, name: 'EMBERFALL' };
     early(84, 44, 'Pinewood Shopping Street. Ramen, sweets, Poké Goods and more!');
     // Sakura trees (the owner, 21 Nov 2026): the park, the road east, the old village's lawns.
     for (const [x, y] of [[69, 50], [78, 50], [82, 53], [70, 56], [80, 56], [86, 49], [91, 43], [89, 49], [19, 42], [20, 47], [44, 52], [47, 57]]) {
@@ -230,8 +233,89 @@
     bg('s1', 47, 54, 'villager2', 'right', { sit: true }); bg('s2', 54, 54, 'shopper1', 'left', { sit: true }); bg('s3', 57, 54, 'trainerm', 'right', { sit: true });
     bg('b1', 70, 53, 'elder', 'down', { sit: true }); bg('b2', 51, 56, 'shopper2', 'down', { sit: true });
     bg('w1', 74, 52, 'trainerf', 'up'); // watching the big screen
-    npc('gateguard', 94, 46, 'jenny', 'left', ['Sakura Town is still being built.', 'The road will open soon. Come back later!']);
-    npc('gateguard2', 94, 47, 'hiker', 'left', ['Hard hats only past this point! Sakura Town opens soon.']);
+    npc('gateguard', 94, 45, 'jenny', 'left', ['This road leads to the Emberfall Highlands. Trainers of Level 10 and up may go on.'], { gate: 'emberfall', blocks: [95, 46], unlock: 10 });
+    npc('gateguard2', 94, 48, 'hiker', 'left', ['Volcanoes ahead! Level 10 and up only, and stay off the lava.'], { gate: 'emberfall', blocks: [95, 47], unlock: 10 });
+    return m;
+  }
+
+  // ------------------------------------------------------------------ Region 2: Emberfall Highlands (release 12a)
+  // The owner (21 Nov 2026): volcanoes, lava streams, rocky mountains, hot springs and caves; Fire, Rock, Ground and
+  // Fighting Pokémon. Five places: Cinderpeak Town (the main town: Poké Center, Pokémart, a market, homes), Emberfall
+  // Village (a mountain village with hot springs and wooden houses), Magma Pass (lava streams and rock), Obsidian
+  // Cavern (its own map, crystals) and Solstice Crater (the volcano, where Entei is sometimes seen).
+  // Tiles: 1 ash ground, 2 scorched grass (wild), 3 lava, 4 basalt rock, 5 hot spring, 6 boardwalk, 9 cracked-stone path.
+  function emberfall() {
+    const m = grid(80, 64, '4');
+    m.id = 'emberfall'; m.name = 'Emberfall Highlands';
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); };
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    // Cinderpeak Town, west: a stone plaza, the Poké Center and Pokémart, market stalls, homes.
+    rect(m, 2, 21, 32, 25, '1'); zone(m, 2, 21, 32, 25, 'cinderpeak');
+    rect(m, 4, 26, 28, 10, 'L'); rect(m, 4, 40, 28, 2, 'L');
+    building(5, 23, 6, 3, 'center', 'Poké Center');
+    building(13, 23, 5, 3, 'mart', 'Pokémart');
+    const stall = (x, kind, name, sgn) => { building(x, 24, 3, 2, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; b.stall = true; set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
+    stall(21, 'yakitori', 'Grill Stall', 'GRILL'); stall(25, 'taiyaki', 'Taiyaki Stand', 'TAIYAKI');
+    for (const x of [22, 26]) { set(m, x, 28, 'u'); set(m, x - 1, 28, 'q'); set(m, x + 1, 28, 'q'); }
+    set(m, 29, 27, 'o'); set(m, 20, 31, 'h'); set(m, 12, 33, 'h'); set(m, 6, 33, 'o'); set(m, 30, 34, 'o');
+    // Homes along the street.
+    rect(m, 4, 36, 28, 4, '1');
+    building(5, 37, 4, 3, 'home2', 'Stone House'); building(12, 37, 4, 3, 'home7', 'Red Roof House'); building(21, 37, 4, 3, 'home5', 'Mountain Lodge'); building(27, 37, 4, 3, 'home3', 'Old Farmhouse');
+    sign(19, 29, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
+    // The road in from Pinewood Village (west) and on to the coast (south).
+    rect(m, 0, 31, 4, 2, '9');
+    m.warps.push({ x: 0, y: 31, to: 'valley', tx: 93, ty: 46, dir: 'left' }, { x: 0, y: 32, to: 'valley', tx: 93, ty: 47, dir: 'left' });
+    rect(m, 15, 42, 2, 22, '9');
+    npc('coastguard', 17, 58, 'hiker', 'left', ['The road south to the Azure Coast is being cleared. It opens soon!'], { gate: 'coast', blocks: [15, 59], unlock: 99 });
+    npc('coastguard2', 14, 58, 'jenny', 'right', ['Rockslides on the coast road. Please come back later!'], { gate: 'coast', blocks: [16, 59], unlock: 99 });
+    // Emberfall Village, north: hot springs on boardwalks and wooden houses.
+    rect(m, 3, 3, 28, 16, '1'); zone(m, 3, 3, 28, 16, 'emberfall');
+    rect(m, 15, 18, 2, 3, '9');
+    rect(m, 5, 5, 11, 8, '6'); ellipse(m, 10, 8, 4, 2, '5');
+    rect(m, 18, 4, 9, 6, '6'); ellipse(m, 22, 6, 3, 1, '5');
+    building(4, 14, 4, 3, 'home3', 'Thatched Inn'); building(24, 14, 4, 3, 'home8', 'Bathhouse');
+    rect(m, 11, 14, 8, 4, '2', ['1']);
+    for (const [x, y] of [[3, 3], [30, 3], [3, 11], [30, 12], [29, 17]]) set(m, x, y, 'E');
+    sign(17, 11, 'Emberfall Village Hot Springs. Rest your feet!');
+    // Magma Pass, east: ash and rock, lava streams, scorched grass, one bridge.
+    rect(m, 34, 8, 26, 46, '1'); zone(m, 34, 8, 26, 46, 'magma_pass');
+    rect(m, 40, 8, 2, 20, '3'); rect(m, 40, 28, 12, 2, '3'); rect(m, 50, 30, 2, 24, '3');
+    path(m, [[32, 31], [45, 31], [45, 14], [58, 14]], '9');
+    rect(m, 45, 28, 2, 2, 'Q');
+    path(m, [[45, 31], [45, 48], [47, 48]], '9');
+    rect(m, 35, 10, 4, 9, '2', ['1']); rect(m, 43, 18, 1, 8, '2', ['1']); rect(m, 47, 17, 8, 8, '2', ['1']); rect(m, 52, 33, 6, 12, '2', ['1']); rect(m, 36, 34, 7, 10, '2', ['1']);
+    scatter(m, 34, 8, 26, 46, 'K', 0.04, 121, ['1']);
+    // The way down to Obsidian Cavern.
+    rect(m, 46, 49, 3, 3, '1'); set(m, 47, 51, 'N');
+    m.warps.push({ x: 47, y: 51, to: 'obsidian', tx: 19, ty: 26, dir: 'up' });
+    npc('cavernguard', 48, 50, 'hiker', 'left', ['Obsidian Cavern is deep. Trainers of Level 12 and up only!'], { gate: 'obsidian', blocks: [47, 51], unlock: 12 });
+    // Solstice Crater, north-east: a ring of cracked stone round a lake of lava.
+    rect(m, 60, 2, 19, 32, '1'); zone(m, 60, 2, 19, 32, 'solstice');
+    rect(m, 58, 14, 4, 2, '9');
+    ellipse(m, 70, 15, 8, 10, '9'); ellipse(m, 70, 15, 7, 9, '4'); ellipse(m, 70, 15, 5, 7, '3');
+    rect(m, 61, 25, 8, 6, '2', ['1']); rect(m, 74, 3, 4, 6, '2', ['1']); rect(m, 75, 24, 3, 7, '2', ['1']);
+    npc('crater_guard', 59, 13, 'hiker', 'down', ['Solstice Crater is blazing hot. Only trainers of Level 15 and up may climb it.'], { gate: 'solstice', blocks: [60, 14], unlock: 15 });
+    sign(57, 16, 'Solstice Crater. A legendary Pokémon is said to roam its rim.');
+    // People of the town.
+    npc('joy', 8, 27, 'joy', 'down', ['Welcome to the Cinderpeak Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('clerk', 15, 27, 'clerk', 'down', ['Welcome! Fire Stones are popular around here.'], { action: 'shop' });
+    npc('vendor', 23, 26, 'villager1', 'down', ['Grilled corn, fresh off the lava rocks!']);
+    return m;
+  }
+
+  // Obsidian Cavern (release 12a): a dark cave of black glass and crystals under Magma Pass.
+  // Tiles: 7 obsidian floor (wild in patches), 8 crystals, 4 rock.
+  function obsidian() {
+    const m = grid(40, 30, '4');
+    m.id = 'obsidian'; m.name = 'Obsidian Cavern'; m.dark = true;
+    const dig = (x, y, w, h) => rect(m, x, y, w, h, '7');
+    dig(17, 22, 6, 6); dig(18, 14, 4, 8); dig(6, 12, 16, 4); dig(6, 4, 4, 9); dig(6, 3, 18, 3); dig(22, 3, 4, 12); dig(22, 12, 12, 3); dig(30, 12, 4, 10); dig(24, 19, 10, 3); dig(2, 16, 6, 6);
+    zone(m, 0, 0, 40, 30, 'obsidian');
+    scatter(m, 0, 0, 40, 30, '8', 0.05, 131, ['7']);
+    for (const [x, y] of [[19, 26], [20, 26], [19, 25], [20, 20], [19, 15], [12, 13], [8, 8], [12, 4], [23, 7], [26, 13], [31, 15], [31, 19], [28, 20], [4, 18]]) set(m, x, y, '7');
+    set(m, 19, 28, 'U'); set(m, 20, 28, 'U'); rect(m, 19, 27, 2, 1, '7');
+    m.warps.push({ x: 19, y: 28, to: 'emberfall', tx: 47, ty: 50, dir: 'down' }, { x: 20, y: 28, to: 'emberfall', tx: 47, ty: 50, dir: 'down' });
     return m;
   }
 
@@ -296,7 +380,7 @@
   }
 
   function build() {
-    const maps = { valley: valley(), cave: cave(), training: training() };
+    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian() };
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);

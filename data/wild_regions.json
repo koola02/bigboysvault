@@ -982,6 +982,342 @@
           ]
         }
       ]
+    },
+    {
+      "id": "emberfall",
+      "name": "Emberfall Highlands",
+      "areas": [
+        {
+          "id": "cinderpeak",
+          "name": "Cinderpeak Town",
+          "unlock": 10,
+          "levels": [
+            14,
+            16
+          ],
+          "wild": []
+        },
+        {
+          "id": "emberfall",
+          "name": "Emberfall Village",
+          "unlock": 10,
+          "levels": [
+            13,
+            16
+          ],
+          "tied": true,
+          "wild": [
+            {
+              "p": "ponyta",
+              "w": 1
+            },
+            {
+              "p": "vulpix",
+              "w": 1
+            },
+            {
+              "p": "growlithe",
+              "w": 1
+            },
+            {
+              "p": "machop",
+              "w": 1
+            }
+          ]
+        },
+        {
+          "id": "magma_pass",
+          "name": "Magma Pass",
+          "unlock": 10,
+          "levels": [
+            14,
+            20
+          ],
+          "wild": [
+            {
+              "p": "ponyta",
+              "w": 8
+            },
+            {
+              "p": "growlithe",
+              "w": 8
+            },
+            {
+              "p": "geodude",
+              "w": 10
+            },
+            {
+              "p": "sandshrew",
+              "w": 8
+            },
+            {
+              "p": "machop",
+              "w": 8
+            },
+            {
+              "p": "mankey",
+              "w": 7
+            },
+            {
+              "p": "cubone",
+              "w": 6
+            },
+            {
+              "p": "rhyhorn",
+              "w": 6
+            },
+            {
+              "p": "houndour",
+              "w": 6,
+              "time": "night"
+            },
+            {
+              "p": "phanpy",
+              "w": 5,
+              "time": "day"
+            },
+            {
+              "p": "makuhita",
+              "w": 6
+            },
+            {
+              "p": "meditite",
+              "w": 5
+            },
+            {
+              "p": "drilbur",
+              "w": 4
+            },
+            {
+              "p": "roggenrola",
+              "w": 6
+            },
+            {
+              "p": "litleo",
+              "w": 4
+            },
+            {
+              "p": "darumaka",
+              "w": 4
+            },
+            {
+              "p": "timburr",
+              "w": 4
+            },
+            {
+              "p": "salandit",
+              "w": 3
+            },
+            {
+              "p": "rolycoly",
+              "w": 4
+            },
+            {
+              "p": "larvitar",
+              "w": 2
+            },
+            {
+              "p": "magby",
+              "w": 2
+            },
+            {
+              "p": "rapidash",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "graveler",
+              "w": 4,
+              "level": 22
+            },
+            {
+              "p": "machoke",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "primeape",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "marowak",
+              "w": 2,
+              "level": 26
+            },
+            {
+              "p": "houndoom",
+              "w": 2,
+              "level": 26,
+              "time": "night"
+            },
+            {
+              "p": "rhydon",
+              "w": 1,
+              "level": 30
+            }
+          ]
+        },
+        {
+          "id": "obsidian",
+          "name": "Obsidian Cavern",
+          "unlock": 12,
+          "levels": [
+            16,
+            22
+          ],
+          "wild": [
+            {
+              "p": "geodude",
+              "w": 10
+            },
+            {
+              "p": "onix",
+              "w": 6
+            },
+            {
+              "p": "aron",
+              "w": 6
+            },
+            {
+              "p": "nosepass",
+              "w": 5
+            },
+            {
+              "p": "roggenrola",
+              "w": 8
+            },
+            {
+              "p": "drilbur",
+              "w": 6
+            },
+            {
+              "p": "sandile",
+              "w": 6
+            },
+            {
+              "p": "trapinch",
+              "w": 5
+            },
+            {
+              "p": "dwebble",
+              "w": 6
+            },
+            {
+              "p": "rolycoly",
+              "w": 5
+            },
+            {
+              "p": "sableye",
+              "w": 3
+            },
+            {
+              "p": "carbink",
+              "w": 2
+            },
+            {
+              "p": "larvitar",
+              "w": 2
+            },
+            {
+              "p": "gible",
+              "w": 1
+            },
+            {
+              "p": "boldore",
+              "w": 4,
+              "level": 24
+            },
+            {
+              "p": "carkol",
+              "w": 3,
+              "level": 24
+            },
+            {
+              "p": "lairon",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "excadrill",
+              "w": 1,
+              "level": 30
+            }
+          ]
+        },
+        {
+          "id": "solstice",
+          "name": "Solstice Crater",
+          "unlock": 15,
+          "levels": [
+            20,
+            28
+          ],
+          "wild": [
+            {
+              "p": "magmar",
+              "w": 4
+            },
+            {
+              "p": "magby",
+              "w": 3
+            },
+            {
+              "p": "houndour",
+              "w": 6
+            },
+            {
+              "p": "ponyta",
+              "w": 6
+            },
+            {
+              "p": "heatmor",
+              "w": 4
+            },
+            {
+              "p": "salandit",
+              "w": 5
+            },
+            {
+              "p": "sizzlipede",
+              "w": 4
+            },
+            {
+              "p": "turtonator",
+              "w": 2
+            },
+            {
+              "p": "larvesta",
+              "w": 2
+            },
+            {
+              "p": "rapidash",
+              "w": 3,
+              "level": 30
+            },
+            {
+              "p": "arcanine",
+              "w": 1,
+              "level": 34
+            },
+            {
+              "p": "salazzle",
+              "w": 1,
+              "level": 33
+            },
+            {
+              "p": "centiskorch",
+              "w": 1,
+              "level": 32
+            },
+            {
+              "p": "volcarona",
+              "w": 1,
+              "level": 35
+            }
+          ]
+        }
+      ]
     }
   ]
 }

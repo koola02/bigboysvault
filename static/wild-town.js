@@ -492,7 +492,7 @@
         g.fillStyle = '#2a1a10'; g.fillRect(gx + 2, y1 - 9, 12, 4); g.fillRect(gx + 2, y2 - 4, 12, 4);
         const my = y1 - 24;
         g.fillStyle = '#2a1a10'; g.fillRect(gx - 14, my - 1, 44, 13); g.fillStyle = '#f4e7c4'; g.fillRect(gx - 13, my, 42, 11);
-        text(g, 'SAKURA', gx + 8, my + 3, '#a8302a'); text(g, 'TOWN >', gx + 8, my + 8.5, '#a8302a');
+        text(g, 'EMBER', gx + 8, my + 3, '#a8302a'); text(g, 'FALL >', gx + 8, my + 8.5, '#a8302a');
       }
     }
   }

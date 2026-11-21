@@ -91,6 +91,12 @@
     serena: { name: 'Serena', skin: '#f8d4b4', hair: '#e5c06b', style: 'long', hatKind: 'fedora', hat: '#e86aa0', hat2: '#2a2a33', top: '#2a2a33', top2: '#e86aa0', legs: '#c0393b', skirt: true, shoes: '#3a2a2a' },
     jessie: { name: 'Jessie', skin: '#f8d4b4', hair: '#d84a8f', style: 'jessie', top: '#f4f4f4', top2: '#d33', legs: '#f4f4f4', skirt: true, shoes: '#222', mark: true },
     james: { name: 'James', skin: '#f3d0b0', hair: '#7f8fd8', style: 'james', top: '#f4f4f4', top2: '#d33', legs: '#f4f4f4', shoes: '#222', mark: true },
+    // Region 2's people (release 12a).
+    flannery: { name: 'Flannery', skin: '#f6c9a0', hair: '#d8343a', style: 'pony', top: '#2a2a2a', top2: '#ffffff', legs: '#3b5fb8', shorts: true, shoes: '#2a2a2a' },
+    blaine: { name: 'Blaine', skin: '#e9b98c', hair: '#f2f2f2', style: 'short', top: '#f2f2f2', top2: '#d8343a', legs: '#3a3a3a', shoes: '#2a2a2a', coat: true },
+    daisuke: { name: 'Hiker Daisuke', skin: '#c98a5a', hair: '#3a2a20', style: 'bucket', hat: '#8a6a3a', hat2: '#6a4a2a', top: '#b8573a', top2: '#8a3a2a', legs: '#5a4a3a', shoes: '#3a2a20', vest: true },
+    kento: { name: 'Miner Kento', skin: '#d9a070', hair: '#2a2430', style: 'cap', hat: '#f2c94c', hat2: '#d8a830', top: '#6b7280', top2: '#f2a93b', legs: '#3a4a6a', shoes: '#3a2a20' },
+    hana: { name: 'Attendant Hana', skin: '#f8d4b4', hair: '#2a2430', style: 'long', top: '#f08ab0', top2: '#ffffff', legs: '#c8507a', skirt: true, shoes: '#6b4424' },
     oak: { name: 'Professor Oak', skin: '#f0c7a0', hair: '#bdbdbd', style: 'short', top: '#f2f2f2', top2: '#b8573a', legs: '#6b4a2e', shoes: '#4a3020', coat: true },
     joy: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', top: '#ffe0ec', top2: '#f07aa8', legs: '#ffffff', skirt: true, shoes: '#ffffff' },
     clerk: { name: 'Clerk', skin: '#e9b98c', hair: '#3a2a20', style: 'cap', hat: '#3a6fd1', hat2: '#3a6fd1', top: '#3a6fd1', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
@@ -239,6 +245,7 @@
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
     const grass = (base = '#79c653') => { px(0, 0, base, 16, 16); for (let i = 0; i < 14; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; px(x, y, r() < 0.5 ? '#68b447' : '#8fd768'); } for (let i = 0; i < 3; i++) { const x = (r() * 14) | 0, y = 3 + ((r() * 11) | 0); px(x, y, '#5aa53c'); px(x + 1, y - 1, '#5aa53c'); } };
     if (window.WATown && window.WATown.tile(code, px, r, v)) { tiles.set(key, c); return c; }
+    if (window.WARegion && window.WARegion.tile(code, px, r, v, f)) { tiles.set(key, c); return c; }
     switch (code) {
       case 'G': grass(); break;
       case 'g': grass('#6bb548'); for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, '#4f8f36'); break;
@@ -555,7 +562,7 @@
     souvenir: 'Pinewood keychains and Poké Ball cookies. A good gift from your travels!',
   };
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
-  const life = window.WALife.create({ maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg });
+  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && (S ? S.level : 1) < n.unlock); }
@@ -732,13 +739,13 @@
       const c = m.t[y][x], v = (x * 7 + y * 13) % 8;
       const dx = x * T - ox, dy = y * T - oy;
       let ground = c;
-      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = 'G';
+      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : 'G';
       if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
       if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
       if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
       if (c === 'Z' && y >= 2) ground = 'z';
-      if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : 'M';
-      bg.drawImage(tile(ground, v, ground === 'W' ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
+      if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
+      bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') { // a light edge where water meets land
         bg.fillStyle = 'rgba(255,255,255,.35)';
         if (y > 0 && m.t[y - 1][x] !== 'W' && m.t[y - 1][x] !== 'Q') bg.fillRect(dx, dy, T, 1);

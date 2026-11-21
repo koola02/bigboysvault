@@ -37,7 +37,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "9";
+const DATA_V: &str = "10";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -62,7 +62,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 4] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js"];
+const GAME_CODE: [&str; 5] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -245,7 +245,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         }
         "pos" => {
             let map = text(body, "map");
-            if !["valley", "cave", "training"].contains(&map.as_str()) {
+            if !["valley", "cave", "training", "emberfall", "obsidian"].contains(&map.as_str()) {
                 return Err("There's no such place.".into());
             }
             s.map = map;
@@ -797,7 +797,7 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
         return Ok(ok(json!({ "ok": true })));
     }
     let map = text(&body, "map");
-    if !["valley", "cave", "training"].contains(&map.as_str()) {
+    if !["valley", "cave", "training", "emberfall", "obsidian"].contains(&map.as_str()) {
         return Ok(fail(StatusCode::BAD_REQUEST, "There's no such place."));
     }
     let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);
