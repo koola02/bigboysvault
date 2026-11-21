@@ -333,30 +333,33 @@
       g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(10, 26, 7, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1;
       px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8);
       const kind = [0, 0, 1, 2, 0, 1, 3, 4][v % 8];
-      if (kind === 1) { // a pine: stacked tiers, dark edges, light on one side
-        px(8, 18, '#5a3a20', 4, 8);
+      // A clump of leaves: a dark rim, its colour, light on its upper left, a few darker leaves.
+      const clump = (x, y, rr, dk, mid, lt) => { circ(x + 0.6, y + 0.8, rr + 0.7, dk); circ(x, y, rr, mid); circ(x - rr * 0.35, y - rr * 0.35, rr * 0.5, lt); px(Math.round(x + rr * 0.3), Math.round(y + rr * 0.2), dk, 1, 1); };
+      const crown = (pts, dk, mid, lt) => { pts.slice().sort((a, b) => a[1] - b[1]).forEach(([x, y, rr]) => clump(x, y, rr, dk, mid, lt)); };
+      if (kind === 1) { // a pine: tiers of needled branches with ragged edges, dark below, light above
+        px(9, 18, '#4a2e1a', 3, 8); px(9, 18, '#6a4428', 1, 8);
         for (let i = 0; i < 4; i++) {
-          const top = 1 + i * 4, bot = 12 + i * 3, half = 4 + i * 2;
-          g.fillStyle = '#163f24'; g.beginPath(); g.moveTo(10, top - 1); g.lineTo(10 - half - 1, bot + 1); g.lineTo(10 + half + 1, bot + 1); g.fill();
-          g.fillStyle = i % 2 ? '#2f6e3a' : '#27633a'; g.beginPath(); g.moveTo(10, top); g.lineTo(10 - half, bot); g.lineTo(10 + half, bot); g.fill();
-          g.fillStyle = '#4c9a50'; g.beginPath(); g.moveTo(10, top + 1); g.lineTo(10 - half + 2, bot - 1); g.lineTo(9, bot - 2); g.fill();
+          const top = 1 + i * 4, bot = 11 + i * 3, half = 3.5 + i * 2;
+          g.fillStyle = '#10301c'; g.beginPath(); g.moveTo(10, top - 1); for (let k = 0; k <= 6; k++) { const t2 = k / 6; g.lineTo(10 - half - 1 + t2 * (half + 1) * 2, bot + 1 + (k % 2 ? 1.5 : 0)); } g.closePath(); g.fill();
+          g.fillStyle = '#21502e'; g.beginPath(); g.moveTo(10, top); for (let k = 0; k <= 6; k++) { const t2 = k / 6; g.lineTo(10 - half + t2 * half * 2, bot + (k % 2 ? 1.2 : 0)); } g.closePath(); g.fill();
+          g.fillStyle = '#3a7444'; g.beginPath(); g.moveTo(10, top + 1); g.lineTo(10 - half + 1.5, bot - 1); g.lineTo(9.5, bot - 2); g.fill();
+          px(10 + Math.round(half / 2), bot - 1, '#143a22', 1, 1);
         }
-      } else if (kind === 2) { // a birch: a white trunk with dark marks, a light round crown
-        px(8, 14, '#e8e4dc', 4, 12); px(8, 14, '#ffffff', 1, 12); px(9, 17, '#3a3530', 2, 1); px(10, 21, '#3a3530', 2, 1); px(8, 24, '#3a3530', 1, 1);
-        circ(10, 10, 8.5, '#3f7a2e'); circ(10, 9.5, 7.8, '#7cbf4e'); circ(7, 7, 3.6, '#a2d66a'); circ(13, 12, 3.2, '#5fa33e'); circ(6, 6, 1.2, '#d0f09a');
-      } else if (kind === 3) { // a cypress: tall and narrow
-        px(9, 21, '#5a3a20', 2, 5);
-        g.fillStyle = '#163f24'; g.beginPath(); g.ellipse(10, 12, 5.5, 11, 0, 0, 7); g.fill();
-        g.fillStyle = '#2e6a38'; g.beginPath(); g.ellipse(10, 12, 4.6, 10, 0, 0, 7); g.fill();
-        g.fillStyle = '#4c9050'; g.beginPath(); g.ellipse(8.5, 9, 1.8, 6, 0, 0, 7); g.fill();
-      } else if (kind === 4) { // a maple in autumn colours
-        px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8);
-        circ(10, 12, 9, '#8a2e1a'); circ(10, 11, 8.3, '#d0582a'); circ(6, 9, 4, '#ef8a3a'); circ(14, 13, 4, '#b8401f'); circ(11, 6, 3, '#f2a04a'); circ(5, 8, 1.3, '#ffd07a');
-      } else { // an oak: a deep, layered crown with light from the top left
-        px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8); px(6, 24, '#6b4424', 2, 2); px(12, 24, '#6b4424', 2, 2);
-        circ(10, 12, 9, '#1a4e28'); circ(5, 13, 4.6, '#1a4e28'); circ(15, 13, 4.6, '#1a4e28');
-        circ(10, 11, 8.2, v % 2 ? '#2f7d3c' : '#357f3e'); circ(5.5, 12.5, 4, '#2b7238'); circ(14.5, 12.5, 4, '#2a6e36');
-        circ(7, 8, 4.4, '#4ea34e'); circ(12, 6, 2.6, '#5fb35a'); circ(6, 7, 1.6, '#86cc70'); circ(12, 5, 1.1, '#9ad884'); px(9, 16, '#1f5a2e', 3, 1);
+      } else if (kind === 2) { // a birch: a slim white trunk with dark marks, an airy light-green crown
+        px(9, 12, '#e8e4dc', 3, 14); px(9, 12, '#ffffff', 1, 14); px(10, 15, '#3a3530', 2, 1); px(9, 19, '#3a3530', 2, 1); px(10, 23, '#3a3530', 1, 1); px(7, 14, '#d8d2c8', 2, 1);
+        crown([[10, 5, 3.6], [6, 8, 3.4], [14, 8, 3.4], [8, 12, 3.2], [13, 12, 3.2], [10, 9, 3.6]], '#3a6a2a', '#6aa84a', '#9ccc6a');
+      } else if (kind === 3) { // a cypress: tall and narrow, stacked dark clumps
+        px(9, 22, '#5a3a20', 2, 4);
+        crown([[10, 3, 2.6], [9, 6, 3.2], [11, 9, 3.4], [9, 12, 3.6], [11, 15, 3.6], [10, 18, 3.4]], '#132e1c', '#2a5a34', '#3f7a46');
+      } else if (kind === 4) { // a maple in early autumn: muted rust and amber among green
+        px(9, 17, '#5a3a22', 3, 9); px(7, 15, '#5a3a22', 2, 3); px(12, 14, '#5a3a22', 2, 3); px(8, 25, '#5a3a22', 1, 1); px(12, 25, '#5a3a22', 1, 1);
+        // Mostly green, turning at the top: a few muted rust clumps among the leaves.
+        crown([[5, 9, 3.8], [15, 9, 3.8], [7, 13, 3.6], [13, 13, 3.6], [10, 10, 4.2]], '#1a4420', '#3a6e30', '#5a8e44');
+        clump(10, 5, 3.8, '#4a2616', '#8e4a26', '#b8703a'); clump(6, 7, 2.6, '#4a2616', '#a0582c', '#c8803e'); clump(14, 6, 2.4, '#3a3a18', '#8a7a2a', '#b0a040');
+      } else { // an oak: a broad crown of leaf clumps over a branching trunk with roots
+        px(9, 16, '#5a3a22', 3, 10); px(9, 16, '#7a5232', 1, 10); px(6, 15, '#5a3a22', 3, 2); px(12, 14, '#5a3a22', 3, 2); px(7, 25, '#5a3a22', 2, 1); px(12, 25, '#5a3a22', 2, 1);
+        const shade = v % 2 ? ['#163f22', '#2f6e36', '#4f9448'] : ['#183f20', '#346f33', '#5a9a46'];
+        crown([[10, 4, 4.2], [5, 7, 3.8], [15, 7, 3.8], [3, 12, 3.4], [17, 12, 3.4], [7, 12, 4.2], [13, 12, 4.2], [10, 9, 4.6], [10, 15, 3.4]], ...shade);
       }
     } else if (kind === 'bush') {
       c.width = 16; c.height = 16;

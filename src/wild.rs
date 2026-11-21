@@ -2820,17 +2820,17 @@ mod tests {
         assert_eq!(t("aron"), "uncommon", "a first stage from Generation 3");
         assert_eq!(t("metapod"), "rare", "a middle stage");
         assert_eq!(t("pichu"), "rare", "a baby");
-        assert_eq!(t("charizard"), "very_rare", "a powerful final stage");
+        assert_eq!(t("charizard"), "ultra_rare", "a powerful final stage (Ultra Rare since 21 Nov 2026)");
         assert_eq!(t("raticate"), "rare", "a final stage that isn't powerful");
-        assert_eq!(t("lapras"), "ultra_rare", "exceptional");
+        assert_eq!(t("lapras"), "very_rare", "exceptional (Very Rare since 21 Nov 2026)");
         assert_eq!(t("celebi"), "legendary");
         assert_eq!(species("celebi").unwrap().shiny_tier, "shiny_legendary");
         assert_eq!(species("pidgey").unwrap().shiny_tier, "uncommon", "a shiny common one tier up (the owner, 21 Nov 2026)");
         assert_eq!(species("aron").unwrap().shiny_tier, "rare", "a shiny one tier up");
-        assert_eq!(species("lapras").unwrap().shiny_tier, "legendary");
+        assert_eq!(species("lapras").unwrap().shiny_tier, "ultra_rare", "a shiny one tier up");
         assert!(DATA.species.values().all(|s| TIERS.iter().any(|x| x.0 == s.tier) && TIERS.iter().any(|x| x.0 == s.shiny_tier)), "every kind has a real rarity");
         assert!(DATA.species.values().filter(|s| s.legend).all(|s| s.tier == "legendary" || s.tier == "shiny_legendary"));
-        assert!(!DATA.species.values().any(|s| s.tier == "ultra_rare" && s.legend), "no Legendary in Ultra Rare");
+        assert!(!DATA.species.values().any(|s| (s.tier == "ultra_rare" || s.tier == "very_rare") && s.legend), "no Legendary in Very or Ultra Rare");
     }
 
     #[test]

@@ -232,8 +232,8 @@ def evo_text(d, into):
 #   uncommon    other first stages (later generations, the less common Gen 1-2 ones) and Pokemon that never evolve
 #   rare        middle stages, babies, Bulbasaur, Charmander, Squirtle, Pikachu, the early pseudo-legendary stages,
 #               and final stages that aren't powerful (base stats under 480)
-#   very_rare   pseudo-legendaries and powerful final stages (base stats 480 and up)
-#   ultra_rare  exceptional species (my choice below); never Legendary or Mythical
+#   very_rare   exceptional species (the list below: Ditto, Porygon, Lapras, Snorlax ...; the owner, 21 Nov 2026)
+#   ultra_rare  pseudo-legendaries and powerful final stages (base stats 480 and up); never Legendary or Mythical
 #   legendary   every Legendary and Mythical, Arceus too, but not Mew and Mewtwo
 #   shiny_legendary  Mew and Mewtwo (their own higher tier)
 #   divine      Armored Mewtwo (a special form, not in PokeAPI)
@@ -260,10 +260,12 @@ def tier(slug):
         t = "shiny_legendary"
     elif sp["is_legendary"] or sp["is_mythical"]:
         t = "legendary"
+    # The owner, 21 Nov 2026: the exceptional species (Ditto, Porygon, Lapras, Snorlax ...) are Very Rare; the
+    # pseudo-legendaries and the other powerful final stages are Ultra Rare.
     elif slug in ULTRA:
-        t = "ultra_rare"
-    elif slug in PSEUDO_FINAL:
         t = "very_rare"
+    elif slug in PSEUDO_FINAL:
+        t = "ultra_rare"
     elif slug in PSEUDO_EARLY or slug in RARE_PICKS or sp["is_baby"]:
         t = "rare"
     else:
@@ -273,7 +275,7 @@ def tier(slug):
         if non_baby_parent and has_kids:
             t = "rare"                                   # a middle stage
         elif non_baby_parent:
-            t = "very_rare" if bst >= 480 else "rare"    # a final stage
+            t = "ultra_rare" if bst >= 480 else "rare"   # a final stage (powerful ones Ultra Rare, the owner)
         elif has_kids:
             t = "common" if gen <= 2 and slug not in LESS_COMMON else "uncommon"
         else:

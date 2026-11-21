@@ -148,8 +148,80 @@
     mart: { roof: '#2f4f9e', roof2: '#4a6fc8', sign: 'POKEMART', signCol: '#a9cbff', door: '#9fdcff' },
     training: { roof: '#2f6a3a', roof2: '#4a9a55', sign: 'TRAINING CENTER', signCol: '#a8f0a0', door: '#9fdcff', tall: true },
     house: { roof: '#5a4636', roof2: '#7a6048', sign: '', door: '#c9a46a', home: true },
+    house2: { roof: '#3f4a63', roof2: '#56637f', sign: '', door: '#c9a46a', home: true },
+    house3: { roof: '#2f5a4a', roof2: '#46806a', sign: '', door: '#c9a46a', home: true },
+    house4: { roof: '#7a3a2a', roof2: '#a8503a', sign: '', door: '#c9a46a', home: true },
   };
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse'); }
+  // Stores in the Research Lab's look (the owner, 21 Nov 2026: "identifiable base on the store or shop offers like
+  // icecream logo on the ice cream shop"): cream plaster and dark timber, a slate roof in the store's colour, its sign,
+  // a big logo of what it sells on the roof, and its goods in the windows. Pinewood's shopping street and the stores of
+  // Cinderpeak Town, Azureport City and Seabreeze Village.
+  const STORE = {
+    ramen: { roof: '#7a2a22', roof2: '#a8402f', sign: 'RAMEN', ink: '#ffd9a0', logo: 'ramen', goods: ['#f2c94c', '#c0392b'] },
+    pokegoods: { roof: '#b8282c', roof2: '#e0393b', sign: 'POKE GOODS', ink: '#ffd34d', logo: 'ball', goods: ['#e0393b', '#ffffff', '#f2c94c'] },
+    boutique: { roof: '#7a3f5e', roof2: '#a85a82', sign: 'BOUTIQUE', ink: '#ffc2e0', logo: 'dress', goods: ['#e86aa0', '#7fd1c7', '#ffffff'] },
+    konbini: { roof: '#1f7a46', roof2: '#2f9e5a', sign: 'KONBINI 24', ink: '#b8f0c8', logo: 'onigiri', goods: ['#ffffff', '#2f9e5a', '#f2a93b'] },
+    gear: { roof: '#2a3442', roof2: '#45566e', sign: 'GEAR', ink: '#ffc870', logo: 'bag', goods: ['#f2a93b', '#3a6fd1', '#c0392b'] },
+    general: { roof: '#5a6b3a', roof2: '#7a8f4e', sign: 'GOODS', ink: '#e8f0b0', logo: 'basket', goods: ['#c9a46a', '#5fb35a', '#e0393b'] },
+    souvenir: { roof: '#a83a2a', roof2: '#d0563f', sign: 'GIFTS', ink: '#ffe0b0', logo: 'gift', goods: ['#e0393b', '#f2c94c', '#3a6fd1'] },
+    store_icecream: { roof: '#d86aa0', roof2: '#f29ac4', sign: 'ICE CREAM', ink: '#ffe0f0', logo: 'icecream', goods: ['#ffd9e8', '#f2e2c4', '#8a5d38'] },
+    store_sushi: { roof: '#1f2f6a', roof2: '#3a4f9e', sign: 'SUSHI', ink: '#cfe0ff', logo: 'sushi', goods: ['#ff8a6a', '#ffffff'] },
+    store_takoyaki: { roof: '#c0392b', roof2: '#e0573f', sign: 'TAKOYAKI', ink: '#ffe08a', logo: 'takoyaki', goods: ['#c98a4a', '#7a4a22'] },
+    store_taiyaki: { roof: '#c87a1a', roof2: '#f2a93b', sign: 'TAIYAKI', ink: '#fff0c0', logo: 'taiyaki', goods: ['#d99a4a', '#a8682e'] },
+    store_grill: { roof: '#3a2a22', roof2: '#5a4032', sign: 'GRILL', ink: '#ffb070', logo: 'skewer', goods: ['#8a4a22', '#e0a050'] },
+    store_fish: { roof: '#1f5a7a', roof2: '#2f7fa8', sign: 'FRESH FISH', ink: '#bfe9ff', logo: 'fish', goods: ['#9fb8c8', '#ff8a6a'] },
+    store_squid: { roof: '#6a3a6a', roof2: '#8a508a', sign: 'SQUID', ink: '#f0c8f0', logo: 'squid', goods: ['#f0d0b0', '#c06a3a'] },
+  };
+  // The logos: about 14 × 12 pixels each, on a round plate.
+  function logo(g, px, kind, cx, cy) {
+    const disc = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+    disc(cx, cy, 9, '#1c1f26'); disc(cx, cy, 8, '#f4f1ea');
+    switch (kind) {
+      case 'ramen': px(cx - 6, cy, '#c0392b', 12, 4); px(cx - 5, cy + 4, '#a8302a', 10, 1); px(cx - 5, cy - 1, '#f2c94c', 10, 2); for (let i = -4; i < 5; i += 2) px(cx + i, cy - 2, '#f2c94c', 1, 1); px(cx + 1, cy - 7, '#6b4424', 1, 7); px(cx + 3, cy - 6, '#6b4424', 1, 6); break;
+      case 'ball': disc(cx, cy, 6, '#1c1f26'); g.fillStyle = '#e0393b'; g.beginPath(); g.arc(cx, cy, 5, Math.PI, 0); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI); g.fill(); px(cx - 5, cy - 1, '#1c1f26', 10, 1); disc(cx, cy, 1.8, '#1c1f26'); px(cx - 1, cy - 1, '#ffffff', 2, 2); break;
+      case 'dress': px(cx - 1, cy - 7, '#6b4424', 2, 2); px(cx - 4, cy - 5, '#6b4424', 8, 1); px(cx - 2, cy - 4, '#e86aa0', 4, 3); g.fillStyle = '#e86aa0'; g.beginPath(); g.moveTo(cx - 2, cy - 1); g.lineTo(cx - 6, cy + 6); g.lineTo(cx + 6, cy + 6); g.lineTo(cx + 2, cy - 1); g.fill(); px(cx - 3, cy - 1, '#c2577e', 6, 1); break;
+      case 'onigiri': g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(cx, cy - 6); g.lineTo(cx - 6, cy + 5); g.lineTo(cx + 6, cy + 5); g.fill(); g.strokeStyle = '#8a8f9a'; g.lineWidth = 1; g.stroke(); px(cx - 3, cy + 1, '#1f3a2a', 6, 4); break;
+      case 'bag': px(cx - 4, cy - 4, '#c0392b', 8, 10); px(cx - 3, cy - 6, '#1c1f26', 6, 2); px(cx - 3, cy - 3, '#e05a4a', 6, 3); px(cx - 2, cy + 1, '#f2a93b', 4, 3); px(cx - 4, cy + 5, '#7a2a22', 8, 1); break;
+      case 'basket': px(cx - 6, cy - 1, '#8a5d38', 12, 6); for (let x = -5; x < 6; x += 2) px(cx + x, cy, '#b07c45', 1, 4); px(cx - 4, cy - 4, '#5fb35a', 3, 3); px(cx, cy - 5, '#e0393b', 3, 3); px(cx + 3, cy - 3, '#f2c94c', 2, 2); g.strokeStyle = '#6b4424'; g.beginPath(); g.arc(cx, cy - 1, 5, Math.PI, 0); g.stroke(); break;
+      case 'gift': px(cx - 5, cy - 2, '#e0393b', 10, 8); px(cx - 6, cy - 4, '#c0392b', 12, 3); px(cx - 1, cy - 4, '#f2c94c', 2, 10); px(cx - 6, cy - 3, '#f2c94c', 12, 1); px(cx - 3, cy - 7, '#f2c94c', 2, 3); px(cx + 1, cy - 7, '#f2c94c', 2, 3); break;
+      case 'icecream': g.fillStyle = '#d8a060'; g.beginPath(); g.moveTo(cx - 4, cy); g.lineTo(cx + 4, cy); g.lineTo(cx, cy + 7); g.fill(); for (let i = -3; i < 4; i += 2) px(cx + i, cy + 1, '#b07c45', 1, 1); disc(cx - 2, cy - 2, 3, '#ffb3cf'); disc(cx + 2, cy - 2, 3, '#f2e2c4'); disc(cx, cy - 5, 3, '#8a5d38'); px(cx - 1, cy - 8, '#e0393b', 2, 2); break;
+      case 'sushi': px(cx - 6, cy, '#ffffff', 12, 4); px(cx - 6, cy - 3, '#ff8a6a', 12, 3); px(cx - 6, cy - 2, '#ffb39a', 12, 1); px(cx - 1, cy - 3, '#1f3a2a', 2, 7); break;
+      case 'takoyaki': px(cx - 7, cy + 2, '#8a5d38', 14, 3); for (const x of [-4, 0, 4]) { disc(cx + x, cy, 2.6, '#c98a4a'); px(cx + x - 1, cy - 1, '#7a4a22', 2, 1); px(cx + x, cy - 2, '#4a8a3a', 1, 1); } break;
+      case 'taiyaki': g.fillStyle = '#d99a4a'; g.beginPath(); g.ellipse(cx - 1, cy, 5, 3.4, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 7, cy + 3); g.fill(); px(cx - 4, cy - 1, '#1c1f26', 1, 1); for (let x = -2; x < 3; x += 2) px(cx + x, cy, '#a8682e', 1, 2); break;
+      case 'skewer': px(cx - 7, cy, '#c9a46a', 14, 1); for (const x of [-5, -1, 3]) { px(cx + x, cy - 2, '#8a4a22', 3, 5); px(cx + x, cy - 2, '#b06a32', 3, 1); } break;
+      case 'fish': g.fillStyle = '#6a9ab8'; g.beginPath(); g.ellipse(cx - 1, cy, 5, 3, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 7, cy + 3); g.fill(); px(cx - 4, cy - 1, '#1c1f26', 1, 1); px(cx - 3, cy + 1, '#bfe0f0', 5, 1); break;
+      case 'squid': g.fillStyle = '#f0d0b0'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 4, cy - 1); g.lineTo(cx + 4, cy - 1); g.fill(); px(cx - 4, cy - 1, '#f0d0b0', 8, 3); for (let x = -4; x < 5; x += 2) px(cx + x, cy + 2, '#e0a080', 1, 4); px(cx - 2, cy, '#1c1f26', 1, 1); px(cx + 1, cy, '#1c1f26', 1, 1); break;
+      default: break;
+    }
+  }
+  function storeArt(g, px, W, H, doorX, s) {
+    const base = H - 3, dark = '#1c1f26', timber = '#3a2616';
+    const wallTop = base - Math.max(28, H - 29);
+    // The slate roof with its eave, and a parapet carrying the logo.
+    px(-2, wallTop - 4, s.roof, W + 4, 5); px(-2, wallTop - 4, s.roof2, W + 4, 1);
+    px(-3, wallTop, dark, W + 6, 2); px(-4, wallTop - 2, dark, 2, 3); px(W + 2, wallTop - 2, dark, 2, 3);
+    logo(g, px, s.logo, W / 2, wallTop - 10);
+    // Walls: cream plaster in a dark timber frame over a wooden skirt.
+    px(0, wallTop + 2, '#f1ebdd', W, base - wallTop - 2);
+    px(0, base - 7, timber, W, 7); for (let x = 0; x < W; x += 4) px(x, base - 7, '#00000022', 1, 7);
+    px(0, wallTop + 2, timber, W, 2); px(0, base - 8, timber, W, 1); px(0, wallTop + 2, timber, 2, base - wallTop - 2); px(W - 2, wallTop + 2, timber, 2, base - wallTop - 2);
+    // The sign.
+    const sw = Math.min(W - 6, s.sign.length * 4 + 6);
+    px(W / 2 - sw / 2 - 1, wallTop + 4, dark, sw + 2, 8); px(W / 2 - sw / 2, wallTop + 5, '#26303f', sw, 6); text(g, s.sign, W / 2, wallTop + 8, s.ink);
+    // A striped awning in the store's colour, windows with its goods, a sliding door.
+    const gy = wallTop + 15, gh = base - 8 - gy;
+    for (let x = 1; x < W - 1; x += 4) { px(x, gy - 2, (x >> 2) % 2 ? '#ffffff' : s.roof2, 4, 2); }
+    const glass = (x, w) => {
+      if (w < 6) return;
+      px(x, gy, dark, w, gh); px(x + 1, gy + 1, '#6fb2e0', w - 2, gh - 2); px(x + 1, gy + 1, '#a9dcff', w - 2, 2);
+      for (let k = x + 2; k < x + w - 3; k += 3) px(k, gy + gh - 4, s.goods[(k >> 1) % s.goods.length], 2, 2);
+      px(x + 1, gy + gh - 2, '#8a5d38', w - 2, 1);
+    };
+    const d = doorX >= 0 ? doorX : -100;
+    if (d >= 0) { glass(3, d - 4); glass(d + 18, W - d - 21); px(d + 1, gy - 1, dark, 14, base - gy + 1); px(d + 2, gy, '#8fcbef', 12, base - gy); px(d + 7, gy, dark, 2, base - gy); px(d + 3, gy + 1, 'rgba(255,255,255,.6)', 1, 5); }
+    else glass(3, W - 6);
+  }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
     const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : 16, H = b.h * 16 + extra;
@@ -158,7 +230,8 @@
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
     const doorX = b.door && b.door[0] >= 0 ? (b.door[0] - b.x) * 16 : -1;
     g.globalAlpha = 0.25; g.fillStyle = '#000'; g.fillRect(2, H - 3, W - 4, 3); g.globalAlpha = 1;
-    if (SHOP[b.kind]) shopArt(g, px, b, SHOP[b.kind], W, H, doorX);
+    if (STORE[b.kind]) storeArt(g, px, W, H, doorX, STORE[b.kind]);
+    else if (SHOP[b.kind]) shopArt(g, px, b, SHOP[b.kind], W, H, doorX);
     else if (STALL[b.kind]) stallArt(g, px, b, STALL[b.kind], W, H);
     else if (HOUSE[b.kind]) houseArt(g, px, b, HOUSE[b.kind], W, H, doorX);
     else if (b.kind === 'lab') labArt(g, px, W, H, doorX);

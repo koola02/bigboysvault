@@ -255,13 +255,13 @@
     rect(m, 4, 26, 28, 10, 'L'); rect(m, 4, 40, 28, 2, 'L');
     building(5, 23, 6, 3, 'center', 'Poké Center');
     building(13, 23, 5, 3, 'mart', 'Pokémart');
-    const stall = (x, kind, name, sgn) => { building(x, 24, 3, 2, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; b.stall = true; set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
-    stall(21, 'yakitori', 'Grill Stall', 'GRILL'); stall(25, 'taiyaki', 'Taiyaki Stand', 'TAIYAKI');
+    const stall = (x, kind, name, sgn) => { building(x, 23, 3, 3, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
+    stall(21, 'store_grill', 'Grill House', 'GRILL'); stall(25, 'store_taiyaki', 'Taiyaki Shop', 'TAIYAKI');
     for (const x of [22, 26]) { set(m, x, 28, 'u'); set(m, x - 1, 28, 'q'); set(m, x + 1, 28, 'q'); }
     set(m, 29, 27, 'o'); set(m, 20, 31, 'h'); set(m, 12, 33, 'h'); set(m, 6, 33, 'o'); set(m, 30, 34, 'o');
     // Homes along the street.
     rect(m, 4, 36, 28, 4, '1');
-    building(5, 37, 4, 3, 'home2', 'Stone House'); building(12, 37, 4, 3, 'home7', 'Red Roof House'); building(21, 37, 4, 3, 'home5', 'Mountain Lodge'); building(27, 37, 4, 3, 'home3', 'Old Farmhouse');
+    building(5, 37, 4, 3, 'house2', 'Stone House'); building(12, 37, 4, 3, 'house4', 'Red Roof House'); building(21, 37, 4, 3, 'house', 'Mountain Lodge'); building(27, 37, 4, 3, 'house3', 'Old Farmhouse');
     sign(19, 29, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
     // The road in from Pinewood Village (west) and on to the coast (south).
     rect(m, 0, 31, 4, 2, '9');
@@ -275,7 +275,7 @@
     rect(m, 15, 18, 2, 3, '9');
     rect(m, 5, 5, 11, 8, '6'); ellipse(m, 10, 8, 4, 2, '5');
     rect(m, 18, 4, 9, 6, '6'); ellipse(m, 22, 6, 3, 1, '5');
-    building(4, 14, 4, 3, 'home3', 'Thatched Inn'); building(24, 14, 4, 3, 'home8', 'Bathhouse');
+    building(4, 14, 4, 3, 'house', 'Mountain Inn'); building(24, 14, 4, 3, 'house3', 'Bathhouse');
     rect(m, 11, 14, 8, 4, '2', ['1']);
     for (const [x, y] of [[3, 3], [30, 3], [3, 11], [30, 12], [29, 17]]) set(m, x, y, 'E');
     sign(17, 11, 'Emberfall Village Hot Springs. Rest your feet!');
@@ -341,10 +341,10 @@
     rect(m, 1, 3, 38, 24, 'S'); zone(m, 1, 3, 38, 26, 'azureport');
     rect(m, 3, 4, 34, 16, 'L');
     building(4, 5, 6, 3, 'center', 'Poké Center'); building(12, 5, 5, 3, 'mart', 'Pokémart');
-    const stall = (x, y, kind, name, sgn) => { building(x, y, 3, 2, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; b.stall = true; solidFront(b); };
-    stall(22, 6, 'sushi', 'Sushi Restaurant', 'SUSHI'); stall(26, 6, 'boba', 'Bubble Tea', 'BOBA'); stall(30, 6, 'takoyaki', 'Takoyaki Bar', 'TAKOYAKI');
+    const stall = (x, y, kind, name, sgn) => { building(x, y - 1, 3, 3, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; solidFront(b); };
+    stall(22, 6, 'store_sushi', 'Sushi Restaurant', 'SUSHI'); stall(26, 6, 'store_icecream', 'Ice Cream Parlor', 'ICE CREAM'); stall(30, 6, 'store_takoyaki', 'Takoyaki Bar', 'TAKOYAKI');
     for (const x of [23, 27, 31]) { set(m, x, 10, 'u'); set(m, x - 1, 10, 'q'); set(m, x + 1, 10, 'q'); }
-    building(4, 12, 4, 3, 'home5', 'Harbor House'); building(10, 12, 4, 3, 'home2', 'Sailor House'); building(30, 13, 4, 3, 'home6', 'Garden Villa');
+    building(4, 12, 4, 3, 'house2', 'Harbor House'); building(10, 12, 4, 3, 'house3', 'Sailor House'); building(30, 13, 4, 3, 'house4', 'Garden Villa');
     for (const [x, y] of [[2, 4], [37, 4], [2, 19], [37, 19], [20, 14], [17, 18]]) set(m, x, y, 'f');
     set(m, 20, 9, 'o'); set(m, 16, 11, 'h'); set(m, 26, 15, 'h'); set(m, 36, 9, 'o');
     sign(19, 11, 'Azureport City. The harbor is south. Wailmer Bay is east.');
@@ -360,8 +360,8 @@
     // Seabreeze Village, south-west: fishing houses, seafood stalls and its own docks.
     rect(m, 1, 30, 28, 18, 'S'); zone(m, 1, 29, 30, 20, 'seabreeze');
     rect(m, 13, 27, 2, 4, '6');
-    building(3, 31, 4, 3, 'home3', 'Fisher Hut'); building(9, 31, 4, 3, 'home8', 'Net House'); building(3, 37, 4, 3, 'home2', 'Old Boathouse');
-    stall(16, 32, 'sushi', 'Seafood Stall', 'FRESH FISH'); stall(20, 32, 'yakitori', 'Grilled Squid', 'SQUID');
+    building(3, 31, 4, 3, 'house', 'Fisher House'); building(9, 31, 4, 3, 'house2', 'Net House'); building(3, 37, 4, 3, 'house3', 'Old Boathouse');
+    stall(16, 32, 'store_fish', 'Fish Market', 'FRESH FISH'); stall(20, 32, 'store_squid', 'Grilled Squid', 'SQUID');
     rect(m, 10, 38, 8, 4, 'R', ['S']);
     rect(m, 20, 40, 9, 2, '6'); rect(m, 27, 42, 2, 5, '6'); set(m, 26, 45, 'z'); set(m, 29, 44, 'z');
     for (const [x, y] of [[2, 30], [27, 31], [2, 46], [15, 45]]) set(m, x, y, 'f');
