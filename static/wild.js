@@ -484,7 +484,7 @@
     const warp = m.warps.find((w) => w.x === P.x && w.y === P.y);
     if (warp) { await fadeTo(async () => { P.map = warp.to; P.x = warp.tx; P.y = warp.ty; P.px = P.x * 16; P.py = P.y * 16; P.dir = warp.dir; placeBuddy(); savePos(true); }); return; }
     const area = m.area(P.x, P.y);
-    if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); } }
+    if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } }
     const wildArea = m.wild(P.x, P.y);
     if (wildArea && !spot) {
       stepsSince++;
@@ -513,7 +513,24 @@
     f.style.opacity = '0'; await sleep(260); f.remove();
     mode = 'world';
   }
-  async function arrivedQuiet() { if (map().indoor) { lastArea = map().id; $('#waWhere').textContent = map().name; banner(map().name); return; } const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); } } }
+  async function arrivedQuiet() { if (map().indoor) { lastArea = map().id; $('#waWhere').textContent = map().name; banner(map().name); return; } const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); discover(a); } } }
+  // A place the trainer has not been to yet: Trainer XP and Exp. for the Buddy (or the lead), once.
+  const visiting = new Set();
+  async function discover(area) {
+    if (!S || !S.starter || !S.intro || visiting.has(area) || (S.visited || []).includes(area)) return;
+    visiting.add(area);
+    try {
+      const j = await api('visit', { area });
+      updateHud();
+      await sleep(1400);
+      for (const e of j.events || []) {
+        if (e.t === 'xp') { floatXp(`+${e.n} Exp.`); continue; }
+        if (e.t === 'evolve') { laterEvo.push(e); continue; }
+        if (e.text) { toast(e.text, e.t === 'reward' ? 4200 : 3000); await sleep(e.t === 'reward' ? 4300 : 3100); }
+      }
+      playLater();
+    } catch (_) { /* tried again next time */ } finally { visiting.delete(area); }
+  }
 
   let last = performance.now();
   function frame(now) {
@@ -1107,7 +1124,7 @@
   ROOT.insertBefore(HUD, LAYER);
   let lastBuddy = 0;
   function meCard() {
-    return [portrait(S.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', null, `Trainer Lv. ${S.level}`), h('span', { class: 'wa-hud-coins' }, `${(S.money || 0).toLocaleString()} Coins`))];
+    return [portrait(S.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', { title: S.rank || '' }, `Trainer Lv. ${S.level}`), h('span', { class: 'wa-hud-coins' }, `${(S.money || 0).toLocaleString()} Coins`))];
   }
   function budCard() {
     const b = buddyMon();
@@ -1309,10 +1326,11 @@
   function trainerTab(body) {
     const span = Math.max(1, S.xp_next - S.xp_from);
     body.append(h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
+      h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
-          h('dl', { class: 'wm-facts' }, h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches))),
+          h('dl', { class: 'wm-facts' }, h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches), h('dt', null, 'Places Found'), h('dd', null, (S.visited || []).length), h('dt', null, 'Storage'), h('dd', null, `${(S.storage || []).length + (S.party || []).length} Of ${S.storage_cap || 60}`))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Trainer Level Rewards'), h('ul', { class: 'wt-rewards' }, (S.rewards || []).map((r) => h('li', { class: r.reached ? 'got' : '' }, h('i', null, r.reached ? '✓' : `${r.level}`), h('div', null, h('b', null, `Lv. ${r.level} · ${r.name}`), h('small', null, r.text, r.live ? '' : ' (Coming Later)')))))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Badges'), h('div', { class: 'wt-badges' }, META.badges.map((b) => { const got = (S.badges || []).find((x) => x.key === b.key); return h('div', { class: `wt-badge ${got ? '' : 'off'}` }, h('i', null, got ? '★' : '☆'), h('div', null, h('b', null, b.name), h('small', null, got ? `Earned ${new Date(got.at * 1000).toLocaleDateString()}` : b.how))); }))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Start Over'), h('p', null, 'Choose a new character and starter and begin again. Everything in this game is deleted.'), h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm danger', onclick: startOver }, 'Start Over'))))));
   }
@@ -1353,16 +1371,30 @@
     loading(body);
     let j; try { j = await (await fetch(`${API}/trainers`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
     const list = j.trainers || [];
-    body.replaceChildren(h('p', { class: 'wd-count' }, `${list.length} trainer${list.length === 1 ? '' : 's'} in Verdant Valley`),
+    const board = h('div', { class: 'wm-card wl-board' }, h('h3', null, 'Leaderboard'));
+    body.replaceChildren(board, h('p', { class: 'wd-count' }, `${list.length} trainer${list.length === 1 ? '' : 's'} in Verdant Valley`),
       h('div', { class: 'wm-list' }, list.map((tr) => h('button', { type: 'button', class: 'wt-card', onclick: () => show('tcard', tr) },
-        h('div', { class: 'wt-card-top' }, portrait(tr.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, tr.name, tr.me ? ' (You)' : ''), h('small', null, `Trainer Lv. ${tr.level} · ${tr.caught} Caught · ${tr.badges} Badges`))),
+        h('div', { class: 'wt-card-top' }, portrait(tr.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, tr.name, tr.me ? ' (You)' : ''), h('small', null, `Trainer Lv. ${tr.level} · ${tr.rank || ''}`), h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`))),
         miniRow(tr.shown)))));
+    leaderboard(board, list, show);
+  }
+  let boardBy = 'level';
+  async function leaderboard(card, list, show) {
+    let j; try { j = await (await fetch(`${API}/leaderboard`, { credentials: 'same-origin' })).json(); } catch (_) { card.append(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
+    const rows = h('ol', { class: 'wl-rows' });
+    const paint = () => rows.replaceChildren(...(j[boardBy] || []).map((r, i) => h('li', { class: r.me ? 'me' : '' },
+      h('span', { class: `wl-pos p${i + 1}` }, String(i + 1)), portrait(r.look, 2),
+      h('button', { type: 'button', class: 'wl-name', onclick: () => { const tr = list.find((x) => x.id === r.id); if (tr) show('tcard', tr); } }, h('b', null, r.name, r.me ? ' (You)' : ''), h('small', null, r.rank)),
+      h('span', { class: 'wl-val' }, r.value))));
+    const chips = h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Rank By' }, [['level', 'Trainer Level'], ['dex', 'Pokédex'], ['wins', 'Battles Won']].map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(boardBy === v), onclick: (e) => { boardBy = v; chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); paint(); } }, l)));
+    paint();
+    card.append(chips, rows);
   }
   function trainerCard(body, tr, show) {
     const ready = S.level >= (S.trade_min || 5) && tr.can_trade;
     body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('trainers') }, '‹ Other Trainers')),
       h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, portrait(tr.look, 6), h('b', null, tr.name), h('small', null, `Trainer Lv. ${tr.level}`), h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`)),
+        h('div', { class: 'wm-pic' }, portrait(tr.look, 6), h('b', null, tr.name), h('small', null, `Trainer Lv. ${tr.level}`), tr.rank ? h('span', { class: 'wt-rank' }, tr.rank) : null, h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`)),
         h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
           h('div', { class: 'wm-card' }, h('h3', null, 'On Their Card'), miniRow(tr.shown)),
           tr.me ? null : h('div', { class: 'wm-card' }, h('h3', null, 'Trade'),
@@ -1459,21 +1491,21 @@
     const hh = Math.floor(s / 3600), mm = Math.ceil((s % 3600) / 60);
     return hh ? `${hh} h ${mm} min left` : `${mm} min left`;
   }
-  // The main games' experience curves (the same as src/wild.rs), to show where training will get to.
-  function xpFor(g, l) {
-    const n = Math.max(1, l); if (n <= 1) return 0; const n3 = n * n * n;
-    if (g === 'fast') return Math.floor(4 * n3 / 5);
-    if (g === 'slow') return Math.floor(5 * n3 / 4);
-    if (g === 'medium_slow') return Math.max(0, Math.floor(6 * n3 / 5) - 15 * n * n + 100 * n - 140);
-    if (g === 'erratic') return n <= 50 ? Math.floor(n3 * (100 - n) / 50) : n <= 68 ? Math.floor(n3 * (150 - n) / 100) : n <= 98 ? Math.floor(n3 * Math.floor((1911 - 10 * n) / 3) / 500) : Math.floor(n3 * (160 - n) / 100);
-    if (g === 'fluctuating') return n <= 15 ? Math.floor(n3 * (Math.floor((n + 1) / 3) + 24) / 50) : n <= 36 ? Math.floor(n3 * (n + 14) / 50) : Math.floor(n3 * (Math.floor(n / 2) + 32) / 50);
-    return n3;
+  // The owner's level table (the same as src/wild.rs): Exp. from one level to the next.
+  const MON_BANDS = [[1, 10, 100, 250], [11, 20, 300, 500], [21, 30, 600, 900], [31, 40, 1000, 1400], [41, 50, 1500, 2000], [51, 60, 2100, 2800], [61, 70, 3000, 3800], [71, 80, 4000, 5000], [81, 90, 5200, 6500], [91, 99, 7000, 9000]];
+  function monNeed(l) {
+    const b = MON_BANDS.find((x) => l >= x[0] && l <= x[1]); if (!b) return 0;
+    const v = b[1] === b[0] ? b[2] : b[2] + (b[3] - b[2]) * (l - b[0]) / (b[1] - b[0]);
+    return Math.round(v / 10) * 10;
   }
+  const MON_TOTAL = (() => { const t = [0, 0]; for (let l = 2; l <= 100; l++) t[l] = t[l - 1] + monNeed(l - 1); return t; })();
+  function xpFor(_, l) { return MON_TOTAL[Math.max(1, Math.min(100, l))]; }
   function projected(p, hours, focus) {
-    const g = sp(p.sp).growth, cap = S.train.cap;
-    const rate = (40 + 15 * p.level) * (focus === 'balanced' ? 1.25 : 1);
-    const xp = Math.min(Math.floor(rate * hours), Math.max(0, xpFor(g, cap) - p.xp));
-    let l = p.level; while (l < 100 && p.xp + xp >= xpFor(g, l + 1)) l++;
+    const cap = S.train.cap, need = Math.max(1, monNeed(p.level));
+    const rate = need / 4 * (focus === 'balanced' ? 1.25 : 1);
+    const dayCap = need * 2.5 * Math.max(1, Math.ceil(hours / 24));
+    const xp = Math.min(Math.floor(rate * hours), dayCap, Math.max(0, xpFor('', cap) - p.xp));
+    let l = p.level; while (l < 100 && p.xp + xp >= xpFor('', l + 1)) l++;
     return { xp, level: l };
   }
   const FOCUS_TEXT = { attack: ['Attack', '+2 Attack an hour'], defense: ['Defense', '+2 Defense an hour'], speed: ['Speed', '+2 Speed an hour'], balanced: ['Balanced', 'A quarter more Exp.'] };

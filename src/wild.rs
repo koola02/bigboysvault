@@ -90,6 +90,8 @@ pub struct Area {
     pub id: String,
     pub name: String,
     pub unlock: u32,
+    #[serde(default)]
+    pub hidden: bool,
     pub levels: [u32; 2],
     pub wild: Vec<Wild>,
 }
@@ -178,12 +180,13 @@ fn ball_bonus(key: &str) -> Option<f64> {
 }
 
 /// Badges (the owner's achievements, 21 Nov 2026): (key, name, what earns it).
-pub const BADGES: [(&str, &str, &str); 5] = [
+pub const BADGES: [(&str, &str, &str); 6] = [
     ("beginner", "Beginner Badge", "Your first capture"),
     ("collector", "Collector Badge", "10 Pokémon caught"),
     ("explorer", "Explorer Badge", "25 Pokémon caught"),
     ("rare_hunter", "Rare Hunter Badge", "Your first Rare (or rarer) capture"),
     ("veteran", "Battle Veteran Badge", "100 battles"),
+    ("legend_trainer", "Legendary Trainer Badge", "Trainer Level 100"),
 ];
 
 /// The trainer looks to choose from (static/wild.js draws them).
@@ -264,8 +267,44 @@ pub struct Mon {
     pub away: bool,
 }
 
-/// Experience needed to reach a level, by growth rate (the main games' formulas).
-pub fn xp_for(growth: &str, level: u32) -> u64 {
+/// Experience a Pokémon needs from one level to the next (the owner's table, 21 Nov 2026), the same for every Pokémon:
+/// 100 at Lv. 1 rising to 250 at Lv. 10, 300–500 for Lv. 11–20, … 7,000–9,000 for Lv. 91–99. Lv. 100 is the top.
+const MON_BANDS: [(u32, u32, u64, u64); 10] = [
+    (1, 10, 100, 250), (11, 20, 300, 500), (21, 30, 600, 900), (31, 40, 1000, 1400), (41, 50, 1500, 2000),
+    (51, 60, 2100, 2800), (61, 70, 3000, 3800), (71, 80, 4000, 5000), (81, 90, 5200, 6500), (91, 99, 7000, 9000),
+];
+/// The same for the trainer (the owner's table): 100–500 for Lv. 1–10 … 12,100–15,000 for Lv. 91–99.
+const TRAINER_BANDS: [(u32, u32, u64, u64); 10] = [
+    (1, 10, 100, 500), (11, 20, 600, 1200), (21, 30, 1300, 2000), (31, 40, 2100, 3000), (41, 50, 3100, 4000),
+    (51, 60, 4100, 5500), (61, 70, 5600, 7000), (71, 80, 7100, 9000), (81, 90, 9100, 12000), (91, 99, 12100, 15000),
+];
+/// Experience from `level` to the next, on a table of bands (straight lines inside each band, to the nearest 10).
+fn band_need(bands: &[(u32, u32, u64, u64)], level: u32) -> u64 {
+    let Some(&(lo, hi, a, b)) = bands.iter().find(|x| (x.0..=x.1).contains(&level)) else { return 0 };
+    let v = a as f64 + (b as f64 - a as f64) * f64::from(level - lo) / f64::from((hi - lo).max(1));
+    ((v / 10.0).round() * 10.0) as u64
+}
+fn totals(bands: &[(u32, u32, u64, u64)]) -> [u64; 101] {
+    let mut out = [0u64; 101];
+    for l in 1..100 {
+        out[l + 1] = out[l] + band_need(bands, l as u32);
+    }
+    out
+}
+static MON_TOTAL: LazyLock<[u64; 101]> = LazyLock::new(|| totals(&MON_BANDS));
+static TRAINER_TOTAL: LazyLock<[u64; 101]> = LazyLock::new(|| totals(&TRAINER_BANDS));
+
+/// Experience to reach a level (the growth rate no longer matters: one curve for every Pokémon).
+pub fn xp_for(_growth: &str, level: u32) -> u64 {
+    MON_TOTAL[level.clamp(1, 100) as usize]
+}
+/// Experience from this level to the next.
+pub fn mon_need(level: u32) -> u64 {
+    band_need(&MON_BANDS, level)
+}
+
+/// The main games' curves, used before 21 Nov 2026: only to carry old saves over to the new curve.
+fn old_xp_for(growth: &str, level: u32) -> u64 {
     let n = i64::from(level.max(1));
     if n <= 1 {
         return 0;
@@ -416,19 +455,163 @@ pub struct Save {
     /// Notes waiting for the trainer (a trade finished while they were away).
     #[serde(default)]
     pub inbox: Vec<String>,
+    /// Anti-farming: the Manila day, and how many of each kind were beaten or caught that day.
+    #[serde(default)]
+    pub farm_day: i64,
+    #[serde(default)]
+    pub farm: BTreeMap<String, u32>,
+    /// Places discovered (for the discovery rewards), and Pokédex milestones reached.
+    #[serde(default)]
+    pub visited: BTreeSet<String>,
+    #[serde(default)]
+    pub milestones: BTreeSet<usize>,
+    /// Steps walked with a Buddy (for the walking rewards).
+    #[serde(default)]
+    pub buddy_steps: u64,
+    /// The save's format: 2 from the new experience curves (21 Nov 2026).
+    #[serde(default)]
+    pub v: u32,
 }
 
-/// The trainer's level from their experience: level n at 50·n·(n−1) points (2 at 100, 5 at 1,000, 10 at 4,500).
+/// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
+/// a Pokémon's level measures that Pokémon's strength.
 pub fn trainer_level(xp: u64) -> u32 {
     let mut n = 1u32;
-    while 50 * u64::from(n + 1) * u64::from(n) <= xp && n < 100 {
+    while n < 100 && TRAINER_TOTAL[n as usize + 1] <= xp {
         n += 1;
     }
     n
 }
 pub fn trainer_xp_for(level: u32) -> u64 {
+    TRAINER_TOTAL[level.clamp(1, 100) as usize]
+}
+/// Before 21 Nov 2026: level n at 50·n·(n−1). Only to carry old saves over.
+fn old_trainer_xp_for(level: u32) -> u64 {
     50 * u64::from(level) * u64::from(level.saturating_sub(1))
 }
+
+/// The trainer's rank (the owner's table).
+pub fn rank(level: u32) -> &'static str {
+    match level {
+        0..=10 => "Beginner",
+        11..=20 => "Rising Trainer",
+        21..=30 => "Skilled Trainer",
+        31..=40 => "Advanced Trainer",
+        41..=50 => "Expert Trainer",
+        51..=60 => "Veteran Trainer",
+        61..=70 => "Master Trainer",
+        71..=80 => "Elite Trainer",
+        81..=90 => "Champion Class",
+        _ => "Legendary Trainer",
+    }
+}
+
+/// What each Trainer Level brings (the owner's list): (level, name, what it opens, whether it's in the game yet).
+pub const LEVEL_REWARDS: [(u32, &str, &str, bool); 8] = [
+    (5, "Beginner Explorer", "Emberstone Cave and trading open.", true),
+    (10, "Rising Trainer", "More Storage (150 Pokémon instead of 60) and Emberstone Depths.", true),
+    (20, "Skilled Trainer", "The advanced Training Center: a 4th training place and 48-hour training.", true),
+    (30, "Expert Trainer", "Rare Pokémon encounter zones.", false),
+    (40, "Veteran Trainer", "Special trainer cosmetics.", false),
+    (50, "Master Trainer", "Advanced regional challenges.", false),
+    (75, "Elite Trainer", "Exclusive exploration areas.", false),
+    (100, "Legendary Trainer", "An exclusive title, badge and profile frame.", true),
+];
+
+/// Pokémon a trainer can keep in Storage: 60, then 150 from Trainer Level 10.
+pub fn storage_cap(trainer_level: u32) -> usize {
+    if trainer_level >= 10 { 150 } else { 60 }
+}
+
+// ---------------------------------------------------------------- experience from wild Pokémon (the owner's table)
+
+/// Region 1's experience for beating a wild Pokémon, by its level: the middle of each of the owner's ranges
+/// (Lv. 2–5: 20–40, Lv. 3–8: 35–65, … Lv. 80–100: 1,200–1,800). Its rarity then places it within the range.
+const WILD_XP: [(f64, f64); 13] = [
+    (3.5, 30.0), (5.5, 50.0), (9.0, 80.0), (13.0, 115.0), (18.5, 160.0), (24.0, 215.0), (30.5, 275.0),
+    (37.0, 350.0), (45.0, 440.0), (54.0, 565.0), (62.5, 725.0), (75.0, 1025.0), (90.0, 1500.0),
+];
+fn wild_base(level: u32) -> f64 {
+    let l = f64::from(level);
+    if l <= WILD_XP[0].0 {
+        return (WILD_XP[0].1 * l / WILD_XP[0].0).max(20.0);
+    }
+    for w in WILD_XP.windows(2) {
+        let ((l0, x0), (l1, x1)) = (w[0], w[1]);
+        if l <= l1 {
+            return x0 + (x1 - x0) * (l - l0) / (l1 - l0);
+        }
+    }
+    1500.0 + (l - 90.0) * 30.0
+}
+fn rarity_xp(tier: &str) -> f64 {
+    match tier {
+        "common" => 0.8,
+        "uncommon" => 0.95,
+        "rare" => 1.1,
+        "very_rare" => 1.2,
+        "ultra_rare" => 1.3,
+        "impossible" => 1.45,
+        _ => 1.0,
+    }
+}
+/// Each region after the first gives 15% more than the one before it.
+fn region_xp(area_id: &str) -> f64 {
+    let i = DATA.regions.iter().position(|r| r.areas.iter().any(|a| a.id == area_id)).unwrap_or(0);
+    1.0 + 0.15 * i as f64
+}
+/// Experience for beating one wild Pokémon: its level, its rarity and its region.
+pub fn wild_xp(level: u32, tier: &str, area_id: &str) -> u64 {
+    (wild_base(level) * rarity_xp(tier) * region_xp(area_id)).round() as u64
+}
+/// Much less for beating a Pokémon far below your own (level gap protection).
+fn gap_factor(mine: u32, theirs: u32) -> f64 {
+    let gap = i64::from(mine) - i64::from(theirs);
+    if gap <= 5 { 1.0 } else { (1.0 - 0.12 * (gap - 5) as f64).max(0.1) }
+}
+/// Beating the same kind again and again in one day gives less and less (anti-farming).
+fn farm_factor(save: &mut Save, sp: &str, now: i64) -> f64 {
+    let day = (now + 8 * 3600).div_euclid(86_400);
+    if save.farm_day != day {
+        save.farm_day = day;
+        save.farm.clear();
+    }
+    let n = save.farm.entry(sp.to_string()).or_default();
+    *n += 1;
+    match *n {
+        0..=10 => 1.0,
+        11..=25 => 0.6,
+        26..=50 => 0.3,
+        _ => 0.1,
+    }
+}
+
+/// Experience for the battling Pokémon (100%) and, by EXP Share, half for every other Pokémon on the team that can
+/// fight; each with the level gap protection against the beaten Pokémon's level.
+fn share_xp(save: &mut Save, battler: u64, base: u64, foe_level: u32, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
+    let mut ids = vec![battler];
+    ids.extend(save.party.iter().copied().filter(|id| *id != battler));
+    for id in ids {
+        let Some(m) = save.mon(id) else { continue };
+        if m.fainted() && id != battler {
+            continue;
+        }
+        let share = if id == battler { 1.0 } else { 0.5 };
+        let n = ((base as f64) * share * gap_factor(m.level, foe_level)).round().max(1.0) as u64;
+        gain_xp(save, id, n, now, rng, ev);
+    }
+}
+
+/// Trainer experience (the owner's list).
+pub const TXP_DEFEAT_WILD: u64 = 10;
+pub const TXP_NEW_SPECIES: u64 = 100;
+pub const TXP_DUPLICATE: u64 = 15;
+pub const TXP_DEFEAT_TRAINER: u64 = 150;
+pub const TXP_NEW_PLACE: u64 = 100;
+pub const TXP_HIDDEN_PLACE: u64 = 200;
+pub const TXP_DEX_MILESTONE: u64 = 500;
+/// Pokédex milestones: species caught.
+const DEX_MILESTONES: [usize; 9] = [10, 25, 50, 75, 100, 150, 200, 250, 300];
 
 /// Where a new trainer starts: in front of Pinewood Village's Poké Center.
 pub const HOME: (&str, i32, i32) = ("valley", 30, 45);
@@ -472,7 +655,13 @@ impl Save {
         self.xp += n;
         let after = self.level();
         if after > before {
-            ev.push(json!({ "t": "trainer_level", "level": after, "text": format!("You reached Trainer Level {after}!") }));
+            ev.push(json!({ "t": "trainer_level", "level": after, "rank": rank(after), "text": format!("You reached Trainer Level {after}! ({})", rank(after)) }));
+            for r in LEVEL_REWARDS.iter().filter(|r| r.0 > before && r.0 <= after) {
+                ev.push(json!({ "t": "reward", "level": r.0, "text": format!("{}: {}", r.1, r.2) }));
+            }
+            if after >= 100 && !self.badges.iter().any(|b| b.0 == "legend_trainer") {
+                self.badges.push(("legend_trainer".into(), 0));
+            }
             for a in DATA.regions.iter().flat_map(|r| r.areas.iter()) {
                 if a.unlock > before && a.unlock <= after {
                     ev.push(json!({ "t": "unlock", "area": a.id, "text": format!("{} is open to you now.", a.name) }));
@@ -930,6 +1119,10 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
         }
         Action::Catch { ball } => {
             let bonus = ball_bonus(&ball).ok_or("That isn't a ball.")?;
+            let stored = save.mons.iter().filter(|m| !save.party.contains(&m.id)).count();
+            if save.party.len() >= 6 && stored >= storage_cap(save.level()) {
+                return Err(format!("Your Storage is full ({} Pokémon). Trainer Level 10 gives you room for 150.", storage_cap(save.level())));
+            }
             take_item(save, &ball)?;
             ev.push(json!({ "t": "throw", "ball": ball, "text": format!("You threw a {}!", item_name(&ball)) }));
             let w = &b.wild;
@@ -952,6 +1145,7 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             };
             ev.push(json!({ "t": "shake", "shakes": shakes, "caught": caught }));
             if caught {
+                let new_species = !save.caught.contains(&b.wild.sp);
                 let mut mon = b.wild.clone();
                 mon.status.clear();
                 mon.ball = ball.clone();
@@ -976,7 +1170,19 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 let coins = u64::from(lvl) * 10;
                 save.money += coins;
                 ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
-                save.give_trainer_xp(u64::from(lvl) * 12 + tier_bonus(&b.tier), &mut ev);
+                // A catch is worth half the experience of beating it (the owner, 21 Nov 2026).
+                let ff = farm_factor(save, &b.wild.sp, now);
+                let base = ((wild_xp(lvl, &b.tier, &b.area) as f64) * 0.5 * ff).round() as u64;
+                share_xp(save, b.mine, base.max(1), lvl, now, rng, &mut ev);
+                let txp = if new_species { TXP_NEW_SPECIES } else { TXP_DUPLICATE };
+                ev.push(json!({ "t": "txp", "n": txp, "text": format!("+{txp} Trainer XP ({})", if new_species { "a new species" } else { "caught before" }) }));
+                save.give_trainer_xp(txp, &mut ev);
+                for m in DEX_MILESTONES {
+                    if save.caught.len() >= m && save.milestones.insert(m) {
+                        ev.push(json!({ "t": "txp", "n": TXP_DEX_MILESTONE, "text": format!("Pokédex milestone: {m} species! +{TXP_DEX_MILESTONE} Trainer XP") }));
+                        save.give_trainer_xp(TXP_DEX_MILESTONE, &mut ev);
+                    }
+                }
                 save.badge("beginner", now, &mut ev);
                 if save.caught.len() >= 10 {
                     save.badge("collector", now, &mut ev);
@@ -1110,17 +1316,6 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     Ok(ev)
 }
 
-fn tier_bonus(tier: &str) -> u64 {
-    match tier {
-        "uncommon" => 10,
-        "rare" => 40,
-        "very_rare" => 100,
-        "ultra_rare" => 400,
-        "impossible" => 1000,
-        _ => 0,
-    }
-}
-
 fn battle_badges(save: &mut Save, now: i64, ev: &mut Vec<Value>) {
     if save.battles >= 100 {
         save.badge("veteran", now, ev);
@@ -1187,16 +1382,14 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
     save.battles += 1;
     save.wins += 1;
     let w = &b.wild;
-    let total = u64::from(w.data().exp) * u64::from(w.level) / 7;
-    let alive: Vec<u64> = b.fought.iter().copied().filter(|id| save.mon(*id).is_some_and(|m| !m.fainted())).collect();
-    let share = (total / alive.len().max(1) as u64).max(1);
-    for id in alive {
-        gain_xp(save, id, share, now, rng, ev);
-    }
+    // The owner's table (level, rarity, region), less for beating the same kind over and over.
+    let ff = farm_factor(save, &w.sp, now);
+    let base = ((wild_xp(w.level, &b.tier, &b.area) as f64) * ff).round().max(1.0) as u64;
+    share_xp(save, b.mine, base, w.level, now, rng, ev);
     let coins = u64::from(w.level) * 12;
     save.money += coins;
     ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
-    save.give_trainer_xp(u64::from(w.level) * 8, ev);
+    save.give_trainer_xp(TXP_DEFEAT_WILD, ev);
     battle_badges(save, now, ev);
     ev.push(json!({ "t": "end", "result": "won" }));
 }
@@ -1353,8 +1546,11 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
 
 // ---------------------------------------------------------------- the Pokémon Buddy
 
-/// Steps a Buddy walks for each reward of experience (the owner, 21 Nov 2026: 200, not 25).
-pub const BUDDY_STEPS: u32 = 200;
+/// How often the game reports steps (a reward comes at least every 100 steps).
+pub const BUDDY_STEPS: u32 = 100;
+/// Walking rewards for the Buddy (the owner, 21 Nov 2026): every 100 steps 5 XP, every 500 another 30, every 1,000
+/// another 75, every 2,500 another 200, every 5,000 another 450, every 10,000 another 1,000.
+pub const WALK_REWARDS: [(u64, u64); 6] = [(100, 5), (500, 30), (1000, 75), (2500, 200), (5000, 450), (10000, 1000)];
 
 /// The Pokémon that walks with the trainer on the map (0: none).
 pub fn set_buddy(save: &mut Save, id: u64) -> Out {
@@ -1378,14 +1574,14 @@ pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
     save.walk_at = now;
     let steps = steps.min(since as u32 * 9 + 30).min(400);
     save.steps += u64::from(steps);
-    let Some(m) = save.mon(save.buddy).filter(|m| !m.away) else { return Ok(vec![]) };
-    let level = m.level;
-    save.buddy_left += steps;
-    let mut gain = 0u64;
-    while save.buddy_left >= BUDDY_STEPS {
-        save.buddy_left -= BUDDY_STEPS;
-        gain += 10 + 3 * u64::from(level);
+    if save.mon(save.buddy).filter(|m| !m.away).is_none() {
+        return Ok(vec![]);
     }
+    let before = save.buddy_steps;
+    let after = before + u64::from(steps);
+    save.buddy_steps = after;
+    save.buddy_left = (after % u64::from(BUDDY_STEPS)) as u32;
+    let gain: u64 = WALK_REWARDS.iter().map(|(n, xp)| (after / n - before / n) * xp).sum();
     let mut ev = vec![];
     if gain > 0 {
         let id = save.buddy;
@@ -1396,8 +1592,11 @@ pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
 
 // ---------------------------------------------------------------- the Pokémon Training Center
 
-/// How long a Pokémon can train, in hours (the owner's list).
-pub const TRAIN_HOURS: [u32; 5] = [1, 3, 6, 12, 24];
+/// How long a Pokémon can train, in hours (the owner's list; 48 from Trainer Level 20, the advanced Training Center).
+pub const TRAIN_HOURS: [u32; 6] = [1, 3, 6, 12, 24, 48];
+pub fn train_hours(trainer_level: u32) -> Vec<u32> {
+    TRAIN_HOURS.iter().copied().filter(|h| *h < 48 || trainer_level >= 20).collect()
+}
 /// What it trains: Attack, Defense or Speed gain stat points; Balanced gains a quarter more experience.
 pub const FOCUS: [&str; 4] = ["attack", "defense", "speed", "balanced"];
 /// The first trainings are free; then each level gained costs this many coins.
@@ -1415,9 +1614,9 @@ pub struct Training {
     pub level: u32,
 }
 
-/// Training places: one, two at Trainer Level 5, three at Level 10.
+/// Training places: one, two at Trainer Level 5, three at Level 10, four at Level 20 (the advanced Training Center).
 pub fn train_slots(trainer_level: u32) -> usize {
-    1 + usize::from(trainer_level >= 5) + usize::from(trainer_level >= 10)
+    1 + usize::from(trainer_level >= 5) + usize::from(trainer_level >= 10) + usize::from(trainer_level >= 20)
 }
 /// The highest level training can bring a Pokémon to: the trainer's progress decides it.
 pub fn train_cap(trainer_level: u32) -> u32 {
@@ -1425,7 +1624,8 @@ pub fn train_cap(trainer_level: u32) -> u32 {
 }
 /// Experience an hour for a Pokémon of this level.
 fn train_rate(level: u32, focus: &str) -> f64 {
-    let base = 40.0 + 15.0 * f64::from(level);
+    // A quarter of a level an hour, on the new curve.
+    let base = mon_need(level) as f64 / 4.0;
     if focus == "balanced" {
         base * 1.25
     } else {
@@ -1445,8 +1645,8 @@ pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, now: i64) -> O
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
-    if !TRAIN_HOURS.contains(&hours) {
-        return Err("Choose 1, 3, 6, 12 or 24 hours.".into());
+    if !train_hours(save.level()).contains(&hours) {
+        return Err(if hours == 48 { "48-hour training opens at Trainer Level 20.".into() } else { "Choose how long to train.".into() });
     }
     if !FOCUS.contains(&focus) {
         return Err("Choose what to train.".into());
@@ -1487,7 +1687,10 @@ fn title_case(s: &str) -> String {
 /// What training has done so far: (hours trained, experience, stat points).
 fn training_so_far(t: &Training, m: &Mon, cap: u32, now: i64) -> (f64, u64, u32) {
     let hours = ((now - t.start).max(0) as f64 / 3600.0).min(f64::from(t.hours));
-    let xp = (train_rate(t.level, &t.focus) * hours) as u64;
+    // A daily limit (the owner, 21 Nov 2026): two and a half levels' worth for each day of training at most.
+    let days = (f64::from(t.hours) / 24.0).ceil().max(1.0);
+    let limit = mon_need(t.level) as f64 * 2.5 * days;
+    let xp = (train_rate(t.level, &t.focus) * hours).min(limit) as u64;
     let room = xp_for(&m.data().growth, cap).saturating_sub(m.xp);
     let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * 2 };
     (hours, xp.min(room), points)
@@ -1582,6 +1785,37 @@ pub fn start_battle(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> 
     spawn(save, area_id, now, rng)?;
     let lead = save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
     engage(save, lead, now)
+}
+
+// ---------------------------------------------------------------- discovering places (the owner, 21 Nov 2026)
+
+/// The Pokémon that gets discovery experience: the Buddy, else the first on the team.
+fn walker(save: &Save) -> Option<u64> {
+    if save.mon(save.buddy).is_some_and(|m| !m.away) { Some(save.buddy) } else { save.party.first().copied() }
+}
+
+/// The trainer walked into a place: the first time, Trainer XP (100, a hidden place 200) and Pokémon XP (100, hidden
+/// 250), and 500 Pokémon XP more for the first place in a new region. Places not open to them yet don't count.
+pub fn visit(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
+    let Some((ri, a)) = DATA.regions.iter().enumerate().find_map(|(i, r)| r.areas.iter().find(|a| a.id == area_id).map(|a| (i, a))) else {
+        return Err("There's no such place.".into());
+    };
+    if a.unlock > save.level() || save.visited.contains(area_id) {
+        return Ok(vec![]);
+    }
+    let new_region = !DATA.regions[ri].areas.iter().any(|x| save.visited.contains(&x.id));
+    save.visited.insert(area_id.to_string());
+    let (txp, pxp) = if a.hidden { (TXP_HIDDEN_PLACE, 250) } else { (TXP_NEW_PLACE, 100) };
+    let mut ev = vec![json!({ "t": "discover", "area": a.id, "hidden": a.hidden, "text": format!("{} {}! +{txp} Trainer XP", if a.hidden { "You found a hidden place:" } else { "You discovered" }, a.name) })];
+    save.give_trainer_xp(txp, &mut ev);
+    let bonus = if new_region { 500 } else { 0 };
+    if new_region {
+        ev.push(json!({ "t": "discover", "region": DATA.regions[ri].id, "text": format!("A new region: {}!", DATA.regions[ri].name) }));
+    }
+    if let Some(id) = walker(save) {
+        gain_xp(save, id, pxp + bonus, now, rng, &mut ev);
+    }
+    Ok(ev)
 }
 
 // ---------------------------------------------------------------- the rare shelf at the Pokémart
@@ -2090,7 +2324,9 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL,
-        "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": TRAIN_HOURS, "now": now }),
+        "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
+        "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps,
+        "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
     })
@@ -2114,7 +2350,36 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
 
 pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
     let raw: Option<String> = c.query_row("SELECT data FROM wild_saves WHERE member_id=?1", [member], |r| r.get(0)).optional()?;
-    Ok(raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
+    let mut s: Save = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
+    upgrade(&mut s);
+    Ok(s)
+}
+
+/// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
+pub fn upgrade(s: &mut Save) {
+    if s.v >= 2 {
+        return;
+    }
+    for m in s.mons.iter_mut() {
+        let g = species(&m.sp).map(|x| x.growth.clone()).unwrap_or_default();
+        let (from, to) = (old_xp_for(&g, m.level), old_xp_for(&g, m.level + 1));
+        let frac = if to > from { (m.xp.saturating_sub(from)) as f64 / (to - from) as f64 } else { 0.0 };
+        m.xp = xp_for("", m.level) + (frac.clamp(0.0, 0.99) * mon_need(m.level) as f64) as u64;
+    }
+    if let Some(b) = s.battle.as_mut() {
+        b.wild.xp = xp_for("", b.wild.level);
+    }
+    if let Some(p) = s.pending.as_mut() {
+        p.wild.xp = xp_for("", p.wild.level);
+    }
+    let mut lvl = 1u32;
+    while lvl < 100 && old_trainer_xp_for(lvl + 1) <= s.xp {
+        lvl += 1;
+    }
+    let (from, to) = (old_trainer_xp_for(lvl), old_trainer_xp_for(lvl + 1));
+    let frac = if to > from { (s.xp.saturating_sub(from)) as f64 / (to - from) as f64 } else { 0.0 };
+    s.xp = trainer_xp_for(lvl) + (frac.clamp(0.0, 0.99) * band_need(&TRAINER_BANDS, lvl) as f64) as u64;
+    s.v = 2;
 }
 
 pub fn store(c: &Connection, member: i64, save: &Save, now: i64) -> rusqlite::Result<()> {
@@ -2361,15 +2626,20 @@ mod tests {
         let id = s.party[0];
         set_buddy(&mut s, id).unwrap();
         let xp0 = s.mons[0].xp;
-        buddy_walk(&mut s, 199, 100, &mut rng).unwrap();
-        assert_eq!(s.mons[0].xp, xp0, "not yet: 200 steps a reward");
+        buddy_walk(&mut s, 99, 100, &mut rng).unwrap();
+        assert_eq!(s.mons[0].xp, xp0, "not yet: 100 steps");
         buddy_walk(&mut s, 1, 200, &mut rng).unwrap();
-        assert_eq!(s.mons[0].xp, xp0 + 10 + 3 * 5, "10 + 3 × its level");
+        assert_eq!(s.mons[0].xp, xp0 + 5, "every 100 steps: 5");
+        // To 1,000 steps: nine more hundreds (45), the 500 and the 1,000 marks (30 + 30 + 75).
+        for k in 0..9 {
+            buddy_walk(&mut s, 100, 300 + 60 * k, &mut rng).unwrap();
+        }
+        assert_eq!(s.buddy_steps, 1000);
+        assert_eq!(s.mons[0].xp, xp0 + 5 + 45 + 30 + 30 + 75);
         // More steps than anyone could walk count only as many as could be walked (a second: 9 + 30).
-        let before = s.mons[0].xp;
-        buddy_walk(&mut s, 400, 201, &mut rng).unwrap();
-        assert_eq!(s.mons[0].xp, before, "39 steps counted, not 400");
-        assert_eq!(s.buddy_left, 39);
+        let before = s.buddy_steps;
+        buddy_walk(&mut s, 400, 300 + 60 * 8 + 1, &mut rng).unwrap();
+        assert_eq!(s.buddy_steps - before, 39);
         assert!(set_buddy(&mut s, 999).is_err());
     }
 
@@ -2392,22 +2662,26 @@ mod tests {
         let ev = claim(&mut s, pid, 24 * 3600, &mut rng).unwrap();
         let r = &ev[0];
         assert_eq!(r["t"], "report");
-        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(15), Some(0)), "{r}");
+        // A day's training: two and a half levels' worth at most (the daily limit), free (the first three).
+        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(7), Some(0)), "{r}");
+        assert_eq!(r["xp"].as_u64(), Some(mon_need(5) * 5 / 2));
         assert_eq!(r["points"].as_u64(), Some(48));
         let p = s.mons.iter().find(|m| m.id == pid).unwrap();
-        assert_eq!(p.level, 15);
+        assert_eq!(p.level, 7);
         assert_eq!(p.sp, "pidgey", "evolution is offered, not done");
         assert!(p.stat(5) >= speed0 + 48);
         assert!(s.party.contains(&pid));
         // After three free trainings, each level gained costs coins.
         s.trainings = FREE_TRAININGS;
-        deposit(&mut s, rat, 1, "balanced", 100).unwrap();
+        deposit(&mut s, rat, 12, "balanced", 100).unwrap();
         let money = s.money;
-        let ev = claim(&mut s, rat, 100 + 3600, &mut rng).unwrap();
+        let ev = claim(&mut s, rat, 100 + 12 * 3600, &mut rng).unwrap();
         let gained = ev[0]["to_level"].as_u64().unwrap() - ev[0]["from_level"].as_u64().unwrap();
         assert!(gained >= 1);
         assert_eq!(s.money, money - gained * FEE_PER_LEVEL);
         assert_eq!(train_slots(5), 2);
+        assert_eq!(train_slots(20), 4, "the advanced Training Center");
+        assert!(!train_hours(19).contains(&48) && train_hours(20).contains(&48));
         assert_eq!(train_cap(10), 60);
     }
 
@@ -2416,12 +2690,12 @@ mod tests {
         let mut rng = Rng::seeded(24);
         let mut s = trainer(&mut rng);
         let (cat, _) = s.add_mon(Mon::new("caterpie", 5, false, &mut rng));
-        deposit(&mut s, cat, 3, "balanced", 0).unwrap();
-        let ev = claim(&mut s, cat, 3 * 3600, &mut rng).unwrap();
+        deposit(&mut s, cat, 24, "balanced", 0).unwrap();
+        let ev = claim(&mut s, cat, 24 * 3600, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["t"] == "evolve_ready" && e["into"] == "metapod"), "{ev:?}");
-        evolve_now(&mut s, cat, 3 * 3600).unwrap();
+        evolve_now(&mut s, cat, 24 * 3600).unwrap();
         assert_eq!(s.mons.iter().find(|m| m.id == cat).unwrap().sp, "metapod");
-        assert!(evolve_now(&mut s, cat, 3 * 3600).is_err(), "Metapod evolves at 10");
+        assert!(evolve_now(&mut s, cat, 24 * 3600).is_err(), "Metapod evolves at 10");
     }
 
     #[test]
@@ -2531,18 +2805,80 @@ mod tests {
 
     #[test]
     fn levels_and_names() {
+        // The owner's tables: a Pokémon needs 100 at Lv. 1 to 250 at Lv. 10, 300 at 11 … 9,000 at 99.
+        assert_eq!(mon_need(1), 100);
+        assert_eq!(mon_need(10), 250);
+        assert_eq!(mon_need(11), 300);
+        assert_eq!(mon_need(20), 500);
+        assert_eq!(mon_need(99), 9000);
+        assert_eq!(xp_for("medium", 2), 100);
+        assert_eq!(xp_for("slow", 3), xp_for("fast", 3), "one curve for every Pokémon");
+        // The trainer: 100 at Lv. 1 to 500 at Lv. 10, 12,100–15,000 at the top.
         assert_eq!(trainer_level(0), 1);
+        assert_eq!(trainer_level(99), 1);
         assert_eq!(trainer_level(100), 2);
-        assert_eq!(trainer_level(999), 4);
-        assert_eq!(trainer_level(1000), 5);
-        assert_eq!(xp_for("medium", 10), 1000);
-        assert_eq!(xp_for("medium_slow", 5), 135);
+        assert_eq!(band_need(&TRAINER_BANDS, 10), 500);
+        assert_eq!(band_need(&TRAINER_BANDS, 91), 12100);
+        assert_eq!(trainer_level(trainer_xp_for(100) + 1_000_000), 100, "Lv. 100 is the top");
+        assert_eq!((rank(1), rank(15), rank(55), rank(100)), ("Beginner", "Rising Trainer", "Veteran Trainer", "Legendary Trainer"));
         let mut s = Save::default();
         assert!(set_character(&mut s, "pikachu", "Red", 1).is_err());
         assert!(set_character(&mut s, "ash", "R", 1).is_err());
         assert!(set_character(&mut s, "ash", "  Red   Trainer ", 1).is_ok());
         assert_eq!(s.name, "Red Trainer");
-        assert!(is_night(0) == false, "8 AM in Manila");
+        assert!(!is_night(0), "8 AM in Manila");
         assert!(is_night(12 * 3600), "8 PM in Manila");
     }
+
+    #[test]
+    fn wild_experience_follows_the_owners_table() {
+        // Region 1, by level, a common one at the low end and a rare one higher in the range.
+        let common = wild_xp(4, "common", "meadow");
+        let rare = wild_xp(4, "rare", "meadow");
+        assert!((20..=40).contains(&common) && (20..=45).contains(&rare) && rare > common, "{common} {rare}");
+        assert!((60..=100).contains(&wild_xp(9, "uncommon", "lake")));
+        assert!((180..=250).contains(&wild_xp(24, "common", "cave")) || (180..=260).contains(&wild_xp(24, "uncommon", "cave")));
+        assert!((1200..=1800).contains(&wild_xp(90, "uncommon", "depths")));
+        // Level gap protection, and anti-farming over one day.
+        assert_eq!(gap_factor(10, 8), 1.0);
+        assert!(gap_factor(40, 3) <= 0.1 + 1e-9);
+        let mut s = Save::default();
+        let f: Vec<f64> = (0..60).map(|_| farm_factor(&mut s, "pidgey", 1000)).collect();
+        assert_eq!((f[0], f[10], f[30], f[59]), (1.0, 0.6, 0.3, 0.1));
+        assert_eq!(farm_factor(&mut s, "pidgey", 1000 + 86_400), 1.0, "a new day");
+        // EXP Share: the battler gets it all, the rest of the team half.
+        let mut rng = Rng::seeded(71);
+        let mut s = trainer(&mut rng);
+        let (b, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
+        let xp = |s: &Save, id| s.mons.iter().find(|m| m.id == id).unwrap().xp;
+        let (a0, b0) = (xp(&s, s.party[0]), xp(&s, b));
+        let lead = s.party[0];
+        share_xp(&mut s, lead, 40, 5, 1, &mut rng, &mut vec![]);
+        assert_eq!((xp(&s, lead) - a0, xp(&s, b) - b0), (40, 20));
+    }
+
+    #[test]
+    fn discoveries_and_old_saves() {
+        let mut rng = Rng::seeded(72);
+        let mut s = trainer(&mut rng);
+        let ev = visit(&mut s, "village", 1, &mut rng).unwrap();
+        assert!(ev.iter().any(|e| e["region"] == "verdant"), "a new region");
+        assert_eq!(s.xp, TXP_NEW_PLACE);
+        assert!(visit(&mut s, "village", 2, &mut rng).unwrap().is_empty(), "once only");
+        visit(&mut s, "glade", 3, &mut rng).unwrap();
+        assert_eq!(s.xp, TXP_NEW_PLACE + TXP_HIDDEN_PLACE);
+        assert!(visit(&mut s, "cave", 4, &mut rng).unwrap().is_empty(), "not open yet: no reward");
+        // A save from before keeps its levels and its share of the way to the next one.
+        let mut old = trainer(&mut rng);
+        old.v = 0;
+        old.mons[0].level = 16;
+        old.mons[0].xp = old_xp_for("medium_slow", 16) + (old_xp_for("medium_slow", 17) - old_xp_for("medium_slow", 16)) / 2;
+        old.xp = old_trainer_xp_for(5) + 200;
+        upgrade(&mut old);
+        assert!(old.mons[0].xp.abs_diff(xp_for("", 16) + mon_need(16) / 2) <= 1, "{}", old.mons[0].xp);
+        assert_eq!(old.level(), 5);
+        assert_eq!(old.v, 2);
+    }
+
+
 }

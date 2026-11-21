@@ -194,6 +194,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             wild::spawn(s, &text(body, "area"), now, &mut rng)
         }
         "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
+        "visit" => wild::visit(s, &text(body, "area"), now, &mut rng),
         "leave" => wild::leave(s),
         "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0)),
         "walk" => wild::buddy_walk(s, body["steps"].as_u64().unwrap_or(0).min(1000) as u32, now, &mut rng),
@@ -282,12 +283,13 @@ pub async fn trainers(State(app): State<App>, h: HeaderMap) -> Res {
         let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         let mut out = vec![];
         for (id, raw) in rows {
-            let Ok(s) = serde_json::from_str::<Save>(&raw) else { continue };
+            let Ok(mut s) = serde_json::from_str::<Save>(&raw) else { continue };
+            wild::upgrade(&mut s);
             if s.look.is_empty() || s.starter.is_empty() {
                 continue;
             }
             out.push(json!({
-                "id": id, "me": id == me, "name": s.name, "look": s.look, "level": s.level(), "caught": s.caught.len(), "badges": s.badges.len(),
+                "id": id, "me": id == me, "name": s.name, "look": s.look, "level": s.level(), "rank": wild::rank(s.level()), "caught": s.caught.len(), "badges": s.badges.len(),
                 "shown": wild::shown(&s).into_iter().map(wild::mon_mini).collect::<Vec<_>>(), "can_trade": s.level() >= wild::TRADE_MIN_LEVEL,
             }));
         }
@@ -586,4 +588,32 @@ pub async fn admin_decide(State(app): State<App>, h: HeaderMap, Path(member): Pa
     })
     .await?;
     Ok(if done { ok(json!({ "ok": true })) } else { fail(StatusCode::BAD_REQUEST, "Choose Let In or Decline.") })
+}
+
+/// `GET /arcade/wild-adventures/leaderboard`: the top trainers by Trainer Level, by Pokédex and by battles won.
+pub async fn leaderboard(State(app): State<App>, h: HeaderMap) -> Res {
+    let me = match signed(current(&app, &h).await?) {
+        Ok(m) => {
+            if let Some(r) = locked_out(&app, &m).await? {
+                return Ok(r);
+            }
+            m.id
+        }
+        Err(r) => return Ok(r),
+    };
+    let out = with_db(&app, move |c| {
+        let mut st = c.prepare("SELECT member_id, data FROM wild_saves")?;
+        let rows: Vec<(i64, String)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        let mut all: Vec<(i64, Save)> = rows.into_iter().filter_map(|(id, raw)| serde_json::from_str::<Save>(&raw).ok().map(|mut s| { wild::upgrade(&mut s); (id, s) })).filter(|(_, s)| !s.starter.is_empty()).collect();
+        let row = |id: i64, s: &Save, value: String| json!({ "id": id, "me": id == me, "name": s.name, "look": s.look, "level": s.level(), "rank": wild::rank(s.level()), "value": value });
+        all.sort_by(|a, b| b.1.xp.cmp(&a.1.xp));
+        let level: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("Lv. {} · {} XP", s.level(), s.xp))).collect();
+        all.sort_by(|a, b| b.1.caught.len().cmp(&a.1.caught.len()).then(b.1.xp.cmp(&a.1.xp)));
+        let dex: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("{} Caught", s.caught.len()))).collect();
+        all.sort_by(|a, b| b.1.wins.cmp(&a.1.wins).then(b.1.xp.cmp(&a.1.xp)));
+        let wins: Vec<Value> = all.iter().take(10).map(|(id, s)| row(*id, s, format!("{} Won", s.wins))).collect();
+        Ok(json!({ "level": level, "dex": dex, "wins": wins }))
+    })
+    .await?;
+    Ok(ok(out))
 }
