@@ -133,9 +133,8 @@ LEFT_OUT = {"solar-beam", "sky-attack", "skull-bash", "razor-wind", "fly", "dig"
             "gyro-ball", "low-kick", "grass-knot", "heavy-slam", "heat-crash", "flail", "reversal", "eruption", "water-spout",
             "endeavor", "pain-split", "psywave", "guillotine", "horn-drill", "fissure", "sheer-cold", "rage", "rollout", "ice-ball",
             "fury-cutter", "echoed-voice", "round", "triple-kick", "spikes", "toxic-spikes", "stealth-rock", "rapid-spin", "defog",
-            "haze", "mist", "safeguard", "light-screen", "reflect", "tailwind", "trick-room", "gravity", "rain-dance", "sunny-day",
-            "sandstorm", "hail", "follow-me", "helping-hand", "after-you", "ally-switch", "wish", "healing-wish", "lunar-dance",
-            "aqua-ring", "ingrain", "magnet-rise", "telekinesis", "charge", "minimize", "defense-curl", "focus-energy", "lucky-chant",
+            "haze", "mist", "safeguard", "light-screen", "reflect", "tailwind", "trick-room", "gravity", "follow-me", "helping-hand", "after-you", "ally-switch", "wish", "healing-wish", "lunar-dance",
+            "aqua-ring", "ingrain", "magnet-rise", "telekinesis", "charge", "minimize", "defense-curl", "lucky-chant",
             "acupressure", "power-trick", "power-swap", "guard-swap", "heart-swap", "embargo", "heal-block", "worry-seed",
             "gastro-acid", "yawn", "block", "mean-look", "spider-web", "wrap", "bind", "fire-spin", "whirlpool", "sand-tomb",
             "clamp", "magma-storm", "thrash", "outrage", "petal-dance", "hyper-beam", "giga-impact", "blast-burn", "hydro-cannon",
@@ -143,7 +142,12 @@ LEFT_OUT = {"solar-beam", "sky-attack", "skull-bash", "razor-wind", "fly", "dig"
             "swagger", "flatter", "spikes", "jump-kick", "high-jump-kick", "rest", "pay-day", "smelling-salts", "wake-up-slap",
             "brine", "venoshock", "hex", "facade", "solar-blade", "meteor-beam", "electro-ball", "stored-power", "acrobatics"}
 SPECIAL = {"splash": "splash", "leech-seed": "leech_seed", "sonic-boom": "fixed20", "dragon-rage": "fixed40",
-           "seismic-toss": "level", "night-shade": "level", "super-fang": "half", "struggle": "struggle"}
+           "seismic-toss": "level", "night-shade": "level", "super-fang": "half", "struggle": "struggle",
+           # The battle engine (release 10e): weather for five turns, and a higher critical-hit stage.
+           "rain-dance": "weather:rain", "sunny-day": "weather:sun", "sandstorm": "weather:sand", "hail": "weather:hail",
+           "focus-energy": "focus_energy"}
+# Badly poisoned: the damage grows every turn.
+BADLY = {"toxic", "poison-fang"}
 PLAYABLE_CATS = {"damage", "ailment", "net-good-stats", "heal", "damage-ailment", "damage-lower", "damage-raise", "damage-heal"}
 AILMENTS = {"paralysis": "par", "burn": "brn", "poison": "psn", "sleep": "slp", "freeze": "frz", "confusion": "conf",
             "flinch": "", "none": ""}
@@ -176,7 +180,7 @@ for name, m in moves_raw.items():
         "acc": m["accuracy"] or 0,
         "pp": m["pp"] or 10,
         "prio": m["priority"],
-        "ail": AILMENTS[ail],
+        "ail": "tox" if name in BADLY else AILMENTS[ail],
         "ail_ch": meta.get("ailment_chance", 0) or (100 if cat == "ailment" else 0),
         "crit": meta.get("crit_rate", 0) or 0,
         "drain": meta.get("drain", 0) or 0,
@@ -268,6 +272,9 @@ for slug in all_species:
         "learn": ls,
         "height": p["height"],
         "weight": p["weight"],
+        # Abilities (release 10e): the ordinary ones by slot, and the hidden one (not given out yet).
+        "abilities": [a["ability"]["name"] for a in sorted(p["abilities"], key=lambda x: x["slot"]) if not a["is_hidden"]],
+        "hidden": next((a["ability"]["name"] for a in p["abilities"] if a["is_hidden"]), ""),
         "entry": next((e["flavor_text"] for e in sp["flavor_text_entries"] if e["language"]["name"] == "en" and e["version"]["name"] in ("heartgold", "soulsilver", "platinum", "x", "omega-ruby", "sword")), en(sp["flavor_text_entries"], "flavor_text")).replace("\n", " ").replace("\f", " "),
     }
 
@@ -287,7 +294,16 @@ with cf.ThreadPoolExecutor(12) as pool:
             row[d["name"]] = 0.0
         chart[tname] = {k: v for k, v in row.items() if k in TYPES}
 
-out = {"version": 1, "species": species, "moves": moves, "types": chart, "regions": regions["regions"], "starters": regions["starters"]}
+# Every ability a Pokemon here can have: its name and what it does (the engine plays the ones in src/wild/abilities.rs).
+ability_names = sorted({a for s in species.values() for a in s["abilities"] + ([s["hidden"]] if s["hidden"] else [])})
+abilities = {}
+with cf.ThreadPoolExecutor(12) as pool:
+    for aname, a in zip(ability_names, pool.map(lambda n: get(f"{API}/ability/{n}"), ability_names)):
+        text = next((e["short_effect"] for e in a.get("effect_entries", []) if e["language"]["name"] == "en"), "")
+        flavor = next((e["flavor_text"] for e in reversed(a.get("flavor_text_entries", [])) if e["language"]["name"] == "en"), "")
+        abilities[aname] = {"name": en(a["names"]) or aname.replace("-", " ").title(), "text": (flavor or text).replace(chr(10), " ").replace(chr(12), " ")}
+
+out = {"version": 1, "species": species, "moves": moves, "types": chart, "abilities": abilities, "regions": regions["regions"], "starters": regions["starters"]}
 OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":"), sort_keys=True), encoding="utf-8")
 counts = {}
 for s in species.values():

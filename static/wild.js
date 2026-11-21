@@ -20,7 +20,10 @@
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], impossible: ['Impossible', '#ff7ab6'], evolve: ['Found By Evolving', '#a3a7b9'] };
-  const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', slp: 'SLP', frz: 'FRZ' };
+  const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
+  const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
+  const CLS = { physical: 'Physical', special: 'Special', status: 'Status' };
+  const WEATHER = { rain: 'Rain', sun: 'Harsh Sunlight', sand: 'Sandstorm', hail: 'Hail' };
   const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5' };
   const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'master-ball'];
   const title = (s) => String(s || '').replace(/(^|[\s-])(\w)/g, (m, a, b) => a + b.toUpperCase());
@@ -1029,14 +1032,15 @@
   function hpClass(hp, max) { const p = hp / Math.max(1, max); return p > 0.5 ? '' : p > 0.2 ? 'mid' : 'low'; }
   function hud(side) {
     const name = h('b'), lvl = h('small'), st = h('span', { class: 'wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
-    const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn', hidden: side === 'foe' }), xp = h('i');
+    const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn' }), xp = h('i'), conf = h('span', { class: 'wb-status conf', hidden: true, title: 'Confused' }, 'CNF');
     const shine = shinyMark(true); shine.hidden = true;
-    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, st, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, st, conf, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
     return {
       el,
       set(m) { name.textContent = m.name; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
       hp(hp, max, instant) { if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
-      status(s) { st.hidden = !s; st.className = `wb-status ${s || ''}`; st.textContent = STATUS[s] || ''; },
+      status(s) { st.hidden = !s; st.className = `wb-status ${s || ''}`; st.textContent = STATUS[s] || ''; st.title = STATUS_NAME[s] || ''; },
+      confused(on) { conf.hidden = !on; },
       level(l) { lvl.textContent = `Lv. ${l}`; },
       xp(m) { const span = Math.max(1, m.xp_next - m.xp_from); xp.style.width = `${Math.min(100, (100 * (m.xp - m.xp_from)) / span)}%`; },
     };
@@ -1049,21 +1053,24 @@
     const wild = B.wild;
     const m = map();
     const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
+    const wx = h('span', { class: 'wb-wx', hidden: true });
+    const setWeather = (w) => { field.dataset.wx = w || ''; wx.hidden = !w; wx.textContent = WEATHER[w] || ''; };
     const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.dex, { shiny: wild.shiny }); } });
     const meImg = h('img', { class: 'wb-sprite me', alt: '' });
     const foeHud = hud('foe'), meHud = hud('me');
     const [rname, rcol] = RARITY[B.tier] || RARITY.common;
-    field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el, h('span', { class: 'wb-rar', style: `--rc:${rcol}` }, wild.shiny ? `Shiny · ${rname}` : rname));
+    field.append(h('div', { class: 'wb-wx-layer' }), h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el, wx, h('span', { class: 'wb-rar', style: `--rc:${rcol}` }, wild.shiny ? `Shiny · ${rname}` : rname));
     const text = h('p', { class: 'wb-text', 'aria-live': 'polite' });
     const menu = h('div', { class: 'wb-menu top' });
     const panel = h('div', { class: 'wb-panel' }, text, menu);
     const root = h('section', { class: 'wb', 'aria-label': 'Battle' }, field, panel);
     LAYER.append(root);
     foeHud.set(wild);
+    setWeather(B.weather); foeHud.confused(B.foe_confused);
     let mineId = B.mine;
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
     const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
-    showMine(mine());
+    showMine(mine()); meHud.confused(B.me_confused);
     // Text: types out, waits a moment (a tap skips ahead).
     let skip = null;
     text.addEventListener('click', () => skip && skip());
@@ -1084,9 +1091,14 @@
       for (const e of list) {
         switch (e.t) {
           case 'appear': await line(e.text, 1100); break;
-          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); await line(e.text, 700); break; }
+          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); meHud.confused(false); await line(e.text, 700); break; }
           case 'move': { const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break; }
-          case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
+          case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
+          case 'crit': await line(e.text, 800); break;
+          case 'eff': { const tag = h('div', { class: `wb-eff ${e.eff > 1 ? 'up' : 'down'}`, style: e.side === 'me' ? 'left:22%;top:52%' : 'right:18%;top:18%' }, e.eff >= 4 ? 'Extremely Effective!' : e.eff > 1 ? 'Super Effective!' : 'Not Very Effective'); field.append(tag); setTimeout(() => tag.remove(), 1200); await line(e.text, 800); break; }
+          case 'weather': setWeather(e.weather); await line(e.text, 1000); break;
+          case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 900); break;
+          case 'immune': await line(e.text, 900); break;
           case 'heal': sideHud(e.side).hp(e.hp, e.max); if (e.status_cleared) sideHud(e.side).status(''); await sleep(350); if (e.text) await line(e.text, 800); break;
           case 'status': sideHud(e.side).status(e.status); await line(e.text, 900); break;
           case 'faint': sideImg(e.side).classList.add('faint'); await sleep(450); await line(e.text, 1000); break;
@@ -1121,10 +1133,16 @@
       }
     }
     function flash(where) { const f = h('div', { class: 'wb-flash' }); where.append(f); setTimeout(() => f.remove(), 400); }
+    // The damage, floating up from the Pokémon that took it.
+    function popDamage(side, n, crit, eff) {
+      const img = sideImg(side), fr = field.getBoundingClientRect(), r = img.getBoundingClientRect();
+      const d = h('div', { class: `wb-dmg ${crit ? 'crit' : ''} ${eff > 1 ? 'up' : eff < 1 ? 'down' : ''}`, style: `left:${r.left - fr.left + r.width / 2}px;top:${r.top - fr.top + r.height * 0.25}px` }, `-${n}`);
+      field.append(d); setTimeout(() => d.remove(), 1000);
+    }
     async function act(body) {
       menu.replaceChildren();
       let j;
-      try { j = await api('act', body); } catch (e) { await line(e.message, 1200); return choose(); }
+      try { j = await api('act', Object.assign({ turn: S.battle ? S.battle.turn : 0 }, body)); } catch (e) { await line(e.message, 1200); try { await api('save'); } catch (_) { /* keep what we have */ } if (!S.battle) return finish(); return S.battle.must_switch ? switchMenu(true) : choose(); }
       await play(j.events || []);
       if (result || !S.battle) return finish();
       if (S.battle.must_switch) return switchMenu(true);
@@ -1149,7 +1167,8 @@
       const mm = mine(); menu.className = 'wb-menu';
       const noPP = mm.moves.every((x) => x.pp === 0);
       menu.replaceChildren(...(noPP ? [opt('Struggle', 'No PP Left In Any Move', 'fight', () => act({ kind: 'fight', slot: 0 }))] : mm.moves.map((x, i) => {
-        const b = opt(x.name, `${title(x.type)} · PP ${x.pp}/${x.max}`, '', () => act({ kind: 'fight', slot: i }), x.pp === 0);
+        const b = opt(x.name, `${title(x.type)} · ${CLS[x.cls] || ''} · PP ${x.pp}/${x.max}`, '', () => act({ kind: 'fight', slot: i }), x.pp === 0);
+        b.title = `${title(x.type)} · ${CLS[x.cls] || ''}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`;
         b.style.setProperty('--oc', TYPE_C[x.type] || '#888'); return b;
       })), backBtn());
     }
@@ -1315,9 +1334,12 @@
     body.append(actions, h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
-        h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', null, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
-        h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: 'wm-move', style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name), h('small', null, `${title(x.type)} · ${x.power ? `Power ${x.power}` : 'Status'} · PP ${x.pp}/${x.max}`))))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: 'wm-move', style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name), h('small', null, `${title(x.type)} · ${CLS[x.cls] || 'Status'}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`))))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Nature And Ability'), h('dl', { class: 'wm-facts' },
+          h('dt', null, 'Nature'), h('dd', null, p.nature, p.nature_up ? ` · +${statNames[p.nature_up]}, −${statNames[p.nature_down]}` : ' · No Change'),
+          h('dt', null, 'Ability'), h('dd', null, p.ability || '—')), p.ability_text ? h('p', null, p.ability_text) : null),
         h('div', { class: 'wm-card' }, h('h3', null, 'About'), h('dl', { class: 'wm-facts' },
           h('dt', null, 'Caught'), h('dd', null, area ? area.name : 'Pinewood Village', p.caught ? ` · ${new Date(p.caught * 1000).toLocaleDateString()}` : ''),
           h('dt', null, 'Ball'), h('dd', null, title((p.ball || 'poke-ball').replace(/-/g, ' '))),

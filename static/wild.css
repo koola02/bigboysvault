@@ -393,3 +393,26 @@ span.wt-mini { cursor: default; }
 .wl-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; border: 0; background: none; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .wl-name b { font-size: .88rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wl-name small { color: var(--faint); font-size: .74rem; }
 .wl-val { flex: none; font: 700 .82rem var(--font); color: var(--gold); text-align: right; }
+
+/* The battle engine (release 10e): status tags, damage numbers, effectiveness, critical hits, weather. */
+.wb-status.tox { background: #7a2f9e; } .wb-status.conf { background: #c25ab0; }
+.wb-hud.foe .wb-hpn { text-align: left; }
+.wb-dmg { position: absolute; z-index: 6; transform: translate(-50%, 0); font: 900 1.25rem/1 var(--font); color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px rgba(0,0,0,.6); pointer-events: none; animation: wb-dmg 1s ease-out forwards; }
+.wb-dmg.up { color: #ffd34d; } .wb-dmg.down { color: #c9d1de; } .wb-dmg.crit { font-size: 1.6rem; color: #ff6b4a; }
+@keyframes wb-dmg { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -36px) scale(1); } }
+.wb-eff { position: absolute; z-index: 6; padding: 4px 10px; border-radius: 999px; font: 800 .78rem/1.2 var(--font); color: #1b1404; background: #ffd34d; box-shadow: 0 2px 0 rgba(0,0,0,.35); pointer-events: none; animation: wb-pop 1.2s ease-out forwards; }
+.wb-eff.down { background: #c9d1de; }
+@keyframes wb-pop { 0% { opacity: 0; transform: scale(.6); } 15% { opacity: 1; transform: scale(1.08); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+.wb-field.shake { animation: wb-shake .35s linear; }
+@keyframes wb-shake { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-5px, 2px); } 40% { transform: translate(5px, -2px); } 60% { transform: translate(-3px, 1px); } 80% { transform: translate(3px, 0); } }
+.wb-wx { position: absolute; z-index: 5; left: 50%; top: 8px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(12,14,24,.62); color: #fff; font: 700 .74rem/1.3 var(--font); }
+.wb-wx-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .6s; }
+.wb-field[data-wx="rain"] .wb-wx-layer { opacity: 1; background: repeating-linear-gradient(105deg, rgba(180,210,255,.0) 0 14px, rgba(180,210,255,.45) 14px 15px), rgba(40,60,110,.25); background-size: 40px 40px; animation: wb-rain .5s linear infinite; }
+.wb-field[data-wx="sun"] .wb-wx-layer { opacity: 1; background: radial-gradient(circle at 85% 5%, rgba(255,230,140,.75), rgba(255,190,80,.18) 45%, transparent 70%); }
+.wb-field[data-wx="sand"] .wb-wx-layer { opacity: 1; background: repeating-linear-gradient(80deg, rgba(214,178,110,.0) 0 10px, rgba(214,178,110,.35) 10px 12px), rgba(190,150,80,.28); background-size: 60px 30px; animation: wb-sand 1s linear infinite; }
+.wb-field[data-wx="hail"] .wb-wx-layer { opacity: 1; background: radial-gradient(circle, rgba(255,255,255,.85) 0 1.5px, transparent 2px) 0 0 / 22px 22px, rgba(170,200,230,.22); animation: wb-hail .8s linear infinite; }
+@keyframes wb-rain { to { background-position: -12px 40px, 0 0; } }
+@keyframes wb-sand { to { background-position: 60px 10px, 0 0; } }
+@keyframes wb-hail { to { background-position: -6px 22px, 0 0; } }
+.wm-stat b.up { color: #ff8a7a; } .wm-stat b.down { color: #7fb4ff; }
+@media (prefers-reduced-motion: reduce) { .wb-dmg, .wb-eff, .wb-field.shake, .wb-wx-layer { animation: none !important; } }

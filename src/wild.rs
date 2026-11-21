@@ -16,6 +16,11 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
+pub mod abilities;
+pub mod engine;
+pub use engine::{effectiveness, Field, Foe, Side};
+use engine::speed_of;
+
 // ---------------------------------------------------------------- the data
 
 #[derive(Deserialize, Clone, Debug)]
@@ -49,6 +54,17 @@ pub struct Species {
     pub tier: String,
     pub shiny_tier: String,
     pub learn: Vec<(u32, String)>,
+    /// Its kind's abilities by slot, and the hidden one (release 10e).
+    #[serde(default)]
+    pub abilities: Vec<String>,
+    #[serde(default)]
+    pub hidden: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct AbilityInfo {
+    pub name: String,
+    pub text: String,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -108,6 +124,8 @@ pub struct Data {
     pub species: HashMap<String, Species>,
     pub moves: HashMap<String, Move>,
     pub types: HashMap<String, HashMap<String, f64>>,
+    #[serde(default)]
+    pub abilities: HashMap<String, AbilityInfo>,
     pub regions: Vec<Region>,
     pub starters: Vec<String>,
 }
@@ -265,6 +283,12 @@ pub struct Mon {
     /// At the Training Center: it can't battle or walk with the trainer.
     #[serde(default)]
     pub away: bool,
+    /// Its nature (+10% to one stat, −10% to another). Pokémon from before release 10e get theirs from their number.
+    #[serde(default)]
+    pub nature: String,
+    /// Which of its kind's abilities it has (by slot). Pokémon from before 10e get theirs from their number.
+    #[serde(default)]
+    pub aslot: Option<u8>,
 }
 
 /// Experience a Pokémon needs from one level to the next (the owner's table, 21 Nov 2026), the same for every Pokémon:
@@ -343,15 +367,31 @@ impl Mon {
     pub fn data(&self) -> &'static Species {
         species(&self.sp).expect("known species")
     }
-    /// The stat (0 HP .. 5 Speed) at this level, with this Pokémon's own strengths (IVs).
+    /// The stat (0 HP .. 5 Speed) at this level, with this Pokémon's own strengths (IVs), its nature and its training.
     pub fn stat(&self, i: usize) -> u32 {
         let b = self.data().stats[i];
         let core = (2 * b + self.ivs[i]) * self.level / 100;
         if i == 0 {
             core + self.level + 10 + self.bonus[i]
         } else {
-            core + 5 + self.bonus[i]
+            (f64::from(core + 5) * engine::nature_mult(self.nature(), i)).floor() as u32 + self.bonus[i]
         }
+    }
+    pub fn nature(&self) -> &str {
+        if self.nature.is_empty() {
+            engine::NATURES[(engine::mix(self.id ^ 0x5eed) % 25) as usize].0
+        } else {
+            &self.nature
+        }
+    }
+    /// Its ability ("" for a kind without one in the data). It keeps its slot when it evolves.
+    pub fn ability(&self) -> &str {
+        let list = &self.data().abilities;
+        if list.is_empty() {
+            return "";
+        }
+        let slot = self.aslot.map_or((engine::mix(self.id) % 2) as usize, usize::from);
+        &list[slot % list.len()]
     }
     pub fn max_hp(&self) -> u32 {
         self.stat(0)
@@ -374,7 +414,9 @@ impl Mon {
         }
         let keep = known.split_off(known.len().saturating_sub(4));
         let moves = keep.into_iter().map(|m| { let pp = mv(&m).map_or(10, |x| x.pp); (m, pp) }).collect();
-        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false };
+        let nature = engine::NATURES[rng.below(25) as usize].0.to_string();
+        let aslot = Some(rng.below(s.abilities.len().max(1) as u32) as u8);
+        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot };
         m.hp = m.max_hp();
         m
     }
@@ -751,16 +793,6 @@ fn tier_key(t: &str) -> &'static str {
 
 // ---------------------------------------------------------------- battles
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct Side {
-    /// Stat stages: Attack, Defense, Sp. Atk, Sp. Def, Speed, Accuracy, Evasion (−6 to +6).
-    pub stages: [i32; 7],
-    #[serde(default)]
-    pub confused: u32,
-    #[serde(default)]
-    pub seeded: bool,
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Battle {
     pub wild: Mon,
@@ -777,315 +809,9 @@ pub struct Battle {
     /// The trainer's Pokémon fainted: they must send out another before anything else.
     #[serde(default)]
     pub must_switch: bool,
-}
-
-fn stage_mult(s: i32) -> f64 {
-    let s = s.clamp(-6, 6);
-    if s >= 0 {
-        (2 + s) as f64 / 2.0
-    } else {
-        2.0 / (2 - s) as f64
-    }
-}
-fn acc_mult(s: i32) -> f64 {
-    let s = s.clamp(-6, 6);
-    if s >= 0 {
-        (3 + s) as f64 / 3.0
-    } else {
-        3.0 / (3 - s) as f64
-    }
-}
-const STAGE_NAMES: [&str; 7] = ["Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed", "accuracy", "evasiveness"];
-fn stage_index(k: &str) -> Option<usize> {
-    ["atk", "def", "spa", "spd", "spe", "acc", "eva"].iter().position(|x| *x == k)
-}
-
-/// How well a move's type hits these types (0, ¼ … 4).
-pub fn effectiveness(attack: &str, defend: &[String]) -> f64 {
-    defend.iter().map(|d| DATA.types.get(attack).and_then(|row| row.get(d)).copied().unwrap_or(1.0)).product()
-}
-
-fn speed_of(m: &Mon, side: &Side) -> f64 {
-    let mut s = f64::from(m.stat(5)) * stage_mult(side.stages[4]);
-    if m.status == "par" {
-        s *= 0.5;
-    }
-    s
-}
-
-fn display(m: &Mon, wild: bool) -> String {
-    let n = &m.data().name;
-    if wild {
-        format!("The wild {n}")
-    } else {
-        n.clone()
-    }
-}
-
-/// One Pokémon uses one move on the other. `me` tells whose it is (for the screen). Returns true if the target fainted.
-#[allow(clippy::too_many_arguments)]
-fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side, slug: &str, me: bool, moved_first: bool, rng: &mut Rng, ev: &mut Vec<Value>) -> (bool, bool) {
-    let who = if me { "me" } else { "foe" };
-    let other = if me { "foe" } else { "me" };
-    let uname = display(user, !me);
-    let tname = display(target, me);
-    let mut flinched = false;
-    // Sleep, freeze, paralysis and confusion can stop a move.
-    match user.status.as_str() {
-        "slp" => {
-            if user.sleep > 0 {
-                user.sleep -= 1;
-                ev.push(json!({ "t": "text", "text": format!("{uname} is fast asleep.") }));
-                return (false, false);
-            }
-            user.status.clear();
-            ev.push(json!({ "t": "status", "side": who, "status": "" , "text": format!("{uname} woke up!") }));
-        }
-        "frz" => {
-            if rng.chance(20) {
-                user.status.clear();
-                ev.push(json!({ "t": "status", "side": who, "status": "", "text": format!("{uname} thawed out!") }));
-            } else {
-                ev.push(json!({ "t": "text", "text": format!("{uname} is frozen solid!") }));
-                return (false, false);
-            }
-        }
-        "par" if rng.chance(25) => {
-            ev.push(json!({ "t": "text", "text": format!("{uname} is paralyzed! It can't move!") }));
-            return (false, false);
-        }
-        _ => {}
-    }
-    if us.confused > 0 {
-        us.confused -= 1;
-        if us.confused == 0 {
-            ev.push(json!({ "t": "text", "text": format!("{uname} snapped out of its confusion!") }));
-        } else {
-            ev.push(json!({ "t": "text", "text": format!("{uname} is confused!") }));
-            if rng.below(3) == 0 {
-                let d = raw_damage(user.level, 40, f64::from(user.stat(1)) * stage_mult(us.stages[0]), f64::from(user.stat(2)) * stage_mult(us.stages[1]), rng);
-                user.hp = user.hp.saturating_sub(d.max(1));
-                ev.push(json!({ "t": "hit", "side": who, "hp": user.hp, "max": user.max_hp(), "text": "It hurt itself in its confusion!" }));
-                return (false, false);
-            }
-        }
-    }
-    let Some(m) = mv(slug) else { return (false, false) };
-    ev.push(json!({ "t": "move", "side": who, "move": slug, "type": m.kind, "cls": m.cls, "text": format!("{uname} used {}!", m.name) }));
-    if m.special == "splash" {
-        ev.push(json!({ "t": "text", "text": "But nothing happened!" }));
-        return (false, false);
-    }
-    // Accuracy (0 never misses). A move aimed at the user always lands.
-    let aims_at_target = !(m.cls == "status" && m.on_self && m.ail.is_empty());
-    if aims_at_target && m.acc > 0 {
-        let p = f64::from(m.acc) * acc_mult(us.stages[5]) / acc_mult(them.stages[6]);
-        if rng.unit() * 100.0 >= p {
-            ev.push(json!({ "t": "miss", "side": who, "text": format!("{uname}'s attack missed!") }));
-            return (false, false);
-        }
-    }
-    let mut fainted = false;
-    let mut dealt = 0u32;
-    if m.cls != "status" || !m.special.is_empty() && m.special != "leech_seed" {
-        let eff = if m.special.is_empty() || m.special == "struggle" { effectiveness(&m.kind, &target.data().types) } else { 1.0 };
-        if eff == 0.0 {
-            ev.push(json!({ "t": "text", "text": format!("It doesn't affect {tname}...") }));
-            return (false, false);
-        }
-        let hits = if m.hits[1] > 1 { rng.range(m.hits[0], m.hits[1]) } else { 1 };
-        let mut crit_any = false;
-        let mut n = 0;
-        for _ in 0..hits {
-            n += 1;
-            let mut d = match m.special.as_str() {
-                "fixed20" => 20,
-                "fixed40" => 40,
-                "level" => user.level,
-                "half" => (target.hp / 2).max(1),
-                _ => {
-                    let physical = m.cls == "physical" || m.special == "struggle";
-                    let (ai, di) = if physical { (1, 2) } else { (3, 4) };
-                    let crit = rng.below(match m.crit { 0 => 16, 1 => 8, 2 => 4, _ => 2 }) == 0;
-                    crit_any |= crit;
-                    let a_stage = if crit { us.stages[ai - 1].max(0) } else { us.stages[ai - 1] };
-                    let d_stage = if crit { them.stages[di - 1].min(0) } else { them.stages[di - 1] };
-                    let a = f64::from(user.stat(ai)) * stage_mult(a_stage);
-                    let dd = f64::from(target.stat(di)) * stage_mult(d_stage);
-                    let power = if m.special == "struggle" { 50 } else { m.power.max(1) };
-                    let mut x = f64::from(raw_damage(user.level, power, a, dd, rng));
-                    if crit {
-                        x *= 1.5;
-                    }
-                    if m.special != "struggle" && user.data().types.contains(&m.kind) {
-                        x *= 1.5;
-                    }
-                    x *= eff;
-                    if physical && user.status == "brn" {
-                        x *= 0.5;
-                    }
-                    (x.floor() as u32).max(1)
-                }
-            };
-            d = d.min(target.hp);
-            target.hp -= d;
-            dealt += d;
-            ev.push(json!({ "t": "hit", "side": other, "hp": target.hp, "max": target.max_hp(), "eff": eff }));
-            if target.hp == 0 {
-                break;
-            }
-        }
-        if crit_any {
-            ev.push(json!({ "t": "text", "text": "A critical hit!" }));
-        }
-        if m.special.is_empty() || m.special == "struggle" {
-            if eff > 1.0 {
-                ev.push(json!({ "t": "text", "text": "It's super effective!" }));
-            } else if eff < 1.0 {
-                ev.push(json!({ "t": "text", "text": "It's not very effective..." }));
-            }
-        }
-        if hits > 1 {
-            ev.push(json!({ "t": "text", "text": format!("It hit {n} times!") }));
-        }
-        // Drain heals the user; a negative drain is recoil.
-        if m.drain > 0 && dealt > 0 && user.hp > 0 {
-            let back = ((dealt as i64 * i64::from(m.drain) / 100).max(1)) as u32;
-            user.hp = (user.hp + back).min(user.max_hp());
-            ev.push(json!({ "t": "heal", "side": who, "hp": user.hp, "max": user.max_hp(), "text": format!("{tname} had its energy drained!") }));
-        } else if (m.drain < 0 || m.special == "struggle") && dealt > 0 {
-            let r = if m.special == "struggle" { (user.max_hp() / 4).max(1) } else { ((dealt as i64 * i64::from(-m.drain) / 100).max(1)) as u32 };
-            user.hp = user.hp.saturating_sub(r);
-            ev.push(json!({ "t": "hit", "side": who, "hp": user.hp, "max": user.max_hp(), "text": format!("{uname} is hit with recoil!") }));
-        }
-        fainted = target.hp == 0;
-        if !fainted && moved_first && m.flinch > 0 && rng.chance(m.flinch) {
-            flinched = true;
-        }
-    }
-    if m.special == "leech_seed" {
-        if target.data().types.iter().any(|t| t == "grass") {
-            ev.push(json!({ "t": "text", "text": format!("It doesn't affect {tname}...") }));
-        } else if them.seeded {
-            ev.push(json!({ "t": "text", "text": format!("{tname} is already seeded!") }));
-        } else {
-            them.seeded = true;
-            ev.push(json!({ "t": "text", "text": format!("{tname} was seeded!") }));
-        }
-    }
-    // Healing moves.
-    if m.heal > 0 && user.hp > 0 {
-        if user.hp == user.max_hp() {
-            ev.push(json!({ "t": "text", "text": format!("{uname}'s HP is full!") }));
-        } else {
-            user.hp = (user.hp + user.max_hp() * m.heal as u32 / 100).min(user.max_hp());
-            ev.push(json!({ "t": "heal", "side": who, "hp": user.hp, "max": user.max_hp(), "text": format!("{uname} regained health!") }));
-        }
-    }
-    // Status conditions and confusion.
-    if !m.ail.is_empty() && !fainted && (m.ail_ch >= 100 || m.ail_ch == 0 && m.cls == "status" || rng.chance(m.ail_ch)) {
-        let types = &target.data().types;
-        if m.ail == "conf" {
-            if them.confused == 0 {
-                them.confused = rng.range(2, 5);
-                ev.push(json!({ "t": "text", "text": format!("{tname} became confused!") }));
-            } else if m.cls == "status" {
-                ev.push(json!({ "t": "text", "text": format!("{tname} is already confused!") }));
-            }
-        } else if !target.status.is_empty() {
-            if m.cls == "status" {
-                ev.push(json!({ "t": "text", "text": "But it failed!" }));
-            }
-        } else {
-            let immune = match m.ail.as_str() {
-                "brn" => types.iter().any(|t| t == "fire"),
-                "par" => types.iter().any(|t| t == "electric") || (m.kind == "electric" && types.iter().any(|t| t == "ground")),
-                "psn" => types.iter().any(|t| t == "poison" || t == "steel"),
-                "frz" => types.iter().any(|t| t == "ice"),
-                "slp" => false,
-                _ => true,
-            };
-            if immune {
-                if m.cls == "status" {
-                    ev.push(json!({ "t": "text", "text": format!("It doesn't affect {tname}...") }));
-                }
-            } else {
-                target.status = m.ail.clone();
-                if m.ail == "slp" {
-                    target.sleep = rng.range(1, 3);
-                }
-                let word = match m.ail.as_str() {
-                    "par" => "is paralyzed! It may be unable to move!",
-                    "brn" => "was burned!",
-                    "psn" => "was poisoned!",
-                    "slp" => "fell asleep!",
-                    _ => "was frozen solid!",
-                };
-                ev.push(json!({ "t": "status", "side": other, "status": m.ail, "text": format!("{tname} {word}") }));
-            }
-        }
-    }
-    // Stat changes.
-    if !m.stats.is_empty() && (m.stat_ch >= 100 || rng.chance(m.stat_ch)) && (m.on_self || !fainted) {
-        let (side, mon_name, side_key) = if m.on_self { (us, uname.clone(), who) } else { (them, tname.clone(), other) };
-        for (k, ch) in &m.stats {
-            let Some(i) = stage_index(k) else { continue };
-            let before = side.stages[i];
-            side.stages[i] = (before + ch).clamp(-6, 6);
-            let text = if side.stages[i] == before {
-                format!("{mon_name}'s {} won't go any {}!", STAGE_NAMES[i], if *ch > 0 { "higher" } else { "lower" })
-            } else {
-                let how = match ch.abs() {
-                    1 => "",
-                    2 => " sharply",
-                    _ => " drastically",
-                };
-                format!("{mon_name}'s {}{how} {}!", STAGE_NAMES[i], if *ch > 0 { "rose" } else { "fell" })
-            };
-            ev.push(json!({ "t": "stat", "side": side_key, "up": *ch > 0, "text": text }));
-        }
-    }
-    (fainted, flinched)
-}
-
-fn raw_damage(level: u32, power: u32, a: f64, d: f64, rng: &mut Rng) -> u32 {
-    let base = ((2.0 * f64::from(level) / 5.0 + 2.0).floor() * f64::from(power) * a / d.max(1.0)).floor() / 50.0 + 2.0;
-    let roll = f64::from(rng.range(85, 100)) / 100.0;
-    (base.floor() * roll).floor().max(1.0) as u32
-}
-
-/// Poison, burn and Leech Seed at the end of a turn. Returns true if the Pokémon fainted.
-fn end_of_turn(m: &mut Mon, side: &Side, other: &mut Mon, who: &str, wild: bool, ev: &mut Vec<Value>) -> bool {
-    if m.hp == 0 {
-        return false;
-    }
-    let name = display(m, wild);
-    if m.status == "psn" || m.status == "brn" {
-        let d = (m.max_hp() / 8).max(1).min(m.hp);
-        m.hp -= d;
-        let what = if m.status == "psn" { "is hurt by poison!" } else { "is hurt by its burn!" };
-        ev.push(json!({ "t": "hit", "side": who, "hp": m.hp, "max": m.max_hp(), "text": format!("{name} {what}") }));
-    }
-    if side.seeded && m.hp > 0 && other.hp > 0 {
-        let d = (m.max_hp() / 8).max(1).min(m.hp);
-        m.hp -= d;
-        other.hp = (other.hp + d).min(other.max_hp());
-        let oside = if who == "me" { "foe" } else { "me" };
-        ev.push(json!({ "t": "hit", "side": who, "hp": m.hp, "max": m.max_hp(), "text": format!("{name}'s health is sapped by Leech Seed!") }));
-        ev.push(json!({ "t": "heal", "side": oside, "hp": other.hp, "max": other.max_hp() }));
-    }
-    m.hp == 0
-}
-
-/// The wild Pokémon picks a move it still has PP for (Struggle when it has none).
-fn wild_move(w: &mut Mon, rng: &mut Rng) -> String {
-    let usable: Vec<usize> = (0..w.moves.len()).filter(|i| w.moves[*i].1 > 0).collect();
-    if usable.is_empty() {
-        return "struggle".into();
-    }
-    let i = usable[rng.below(usable.len() as u32) as usize];
-    w.moves[i].1 -= 1;
-    w.moves[i].0.clone()
+    /// The weather (release 10e).
+    #[serde(default)]
+    pub field: Field,
 }
 
 /// What a trainer does in a battle.
@@ -1117,10 +843,10 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
         Action::Run => {
             b.runs += 1;
             let mine = &save.mons[mine_idx];
-            let ms = speed_of(mine, &b.me);
-            let fs = speed_of(&b.wild, &b.foe).max(1.0);
+            let ms = speed_of(mine, &b.me, &b.field);
+            let fs = speed_of(&b.wild, &b.foe, &b.field).max(1.0);
             let odds = (ms * 128.0 / fs + 30.0 * f64::from(b.runs)) as u32 % 256;
-            if ms >= fs || rng.below(256) < odds {
+            if ms >= fs || abilities::has(mine, "run-away") || rng.below(256) < odds {
                 ev.push(json!({ "t": "end", "result": "ran", "text": "Got away safely!" }));
                 save.battles += 1;
                 save.battle = None;
@@ -1140,7 +866,7 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             let max = f64::from(w.max_hp());
             let status = match w.status.as_str() {
                 "slp" | "frz" => 2.0,
-                "par" | "brn" | "psn" => 1.5,
+                "par" | "brn" | "psn" | "tox" => 1.5,
                 _ => 1.0,
             };
             let a = ((3.0 * max - 2.0 * f64::from(w.hp)) * f64::from(w.data().catch) * bonus / (3.0 * max)) * status * rarity_catch(&b.tier);
@@ -1240,6 +966,8 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 b.fought.push(mon);
             }
             ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {name}!") }));
+            let new = save.mon(mon).expect("checked").clone();
+            abilities::on_enter(&new, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
             if forced {
                 save.battle = Some(b);
                 return Ok(ev);
@@ -1260,43 +988,12 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
         }
     }
 
-    // The fight itself: who goes first, then the other.
+    // The fight itself, by the battle engine: who goes first, each move, then the end of the turn.
     let mine_idx = save.mons.iter().position(|m| m.id == b.mine).ok_or("Your Pokémon isn't here.")?;
     let mut mine = save.mons[mine_idx].clone();
     let mut wild = b.wild.clone();
-    let foe_move = wild_move(&mut wild, rng);
-    let mut someone_fainted = false;
-    let mut order: Vec<bool> = vec![false]; // false: the wild one
-    if let Some(m) = &my_move {
-        let mp = mv(m).map_or(0, |x| x.prio);
-        let fp = mv(&foe_move).map_or(0, |x| x.prio);
-        let mine_first = mp > fp || (mp == fp && (speed_of(&mine, &b.me) > speed_of(&wild, &b.foe) || (speed_of(&mine, &b.me) == speed_of(&wild, &b.foe) && rng.chance(50))));
-        order = if mine_first { vec![true, false] } else { vec![false, true] };
-    }
-    let mut flinch_next = false;
-    for (i, &is_me) in order.iter().enumerate() {
-        if mine.hp == 0 || wild.hp == 0 {
-            break;
-        }
-        if flinch_next {
-            let n = display(if is_me { &mine } else { &wild }, !is_me);
-            ev.push(json!({ "t": "text", "text": format!("{n} flinched and couldn't move!") }));
-            flinch_next = false;
-            continue;
-        }
-        let first = i == 0 && order.len() == 2;
-        let (fainted, flinched) = if is_me {
-            use_move(&mut mine, &mut b.me, &mut wild, &mut b.foe, my_move.as_deref().unwrap_or("struggle"), true, first, rng, &mut ev)
-        } else {
-            use_move(&mut wild, &mut b.foe, &mut mine, &mut b.me, &foe_move, false, first, rng, &mut ev)
-        };
-        flinch_next = flinched;
-        someone_fainted |= fainted || mine.hp == 0 || wild.hp == 0;
-    }
-    if !someone_fainted {
-        end_of_turn(&mut mine, &b.me, &mut wild, "me", false, &mut ev);
-        end_of_turn(&mut wild, &b.foe, &mut mine, "foe", true, &mut ev);
-    }
+    let foe_move = engine::pick_move(&mut wild, &b.foe, &mine, &b.me, &b.field, rng);
+    engine::run_turn(&mut mine, &mut b.me, my_move.as_deref(), &mut wild, &mut b.foe, Some(&foe_move), &mut b.field, Foe::Wild, rng, &mut ev);
     save.mons[mine_idx] = mine.clone();
     b.wild = wild.clone();
 
@@ -1550,7 +1247,11 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
     let name = p.wild.data().name.clone();
     let mut ev = vec![json!({ "t": "appear", "sp": p.wild.sp, "shiny": p.wild.shiny, "tier": p.tier, "text": format!("You challenged the wild {}{name}!", if p.wild.shiny { "shiny " } else { "" }) })];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    save.battle = Some(Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false });
+    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default() };
+    let mine = save.mon(mon).expect("checked").clone();
+    abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
+    abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
+    save.battle = Some(b);
     save.pending = None;
     Ok(ev)
 }
@@ -2301,6 +2002,9 @@ fn mon_view(m: &Mon) -> Value {
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
         "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { s.shiny_tier.clone() } else { s.tier.clone() }, "shape": s.shape,
+        "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
+        "nature_down": engine::NATURES.iter().find(|n| n.0 == m.nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
+        "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
     })
 }
 
@@ -2344,7 +2048,8 @@ pub fn view(save: &Save, now: i64) -> Value {
 }
 
 fn battle_view(b: &Battle) -> Value {
-    json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "mine": b.mine, "must_switch": b.must_switch })
+    json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
+        "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0 })
 }
 
 // ---------------------------------------------------------------- saving
@@ -2550,7 +2255,7 @@ mod tests {
                 if weaken {
                     w.hp = 1;
                 }
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default() });
                 let ev = act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).unwrap();
                 got += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -2577,7 +2282,7 @@ mod tests {
         s.mons[0].hp = 1;
         let mut w = Mon::new("entei", 40, false, &mut rng);
         w.moves = vec![("bite".into(), 25)];
-        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false });
+        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default() });
         let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
@@ -2600,7 +2305,7 @@ mod tests {
                 let mut s = trainer(&mut rng);
                 s.items.insert(ball.into(), 1);
                 let w = Mon::new("lapras", 10, false, &mut rng);
-                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false });
+                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default() });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }

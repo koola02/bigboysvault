@@ -37,7 +37,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "3";
+const DATA_V: &str = "4";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -212,6 +212,12 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         }
         "act" => {
             let a: Action = serde_json::from_value(body.clone()).map_err(|_| "Choose what to do.".to_string())?;
+            // The same turn sent twice (a double tap, a slow connection) is played once (release 10e).
+            if let (Some(t), Some(b)) = (body["turn"].as_u64(), s.battle.as_ref()) {
+                if t != u64::from(b.turn) {
+                    return Err("That turn has already been played.".into());
+                }
+            }
             wild::act(s, a, now, &mut rng)
         }
         "learn" => {
