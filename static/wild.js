@@ -1389,13 +1389,15 @@
   async function reportWalk(force) {
     if (walking || !S || !walkSteps) return;
     const sick = (S.party || []).some((p) => p.status) || !!(buddyMon() && buddyMon().status);
-    if (!S.buddy && !sick) { walkSteps = 0; return; }
-    if (!force && walkSteps < (sick ? 10 : (S.buddy_every || 25))) return;
+    // Every walk counts now (Trainer XP for walking, the owner, 21 Nov 2026).
+    if (!force && walkSteps < (sick ? 10 : 25)) return;
     const n = walkSteps; walkSteps = 0; walking = true;
     try {
       const j = await api('walk', { steps: n });
       for (const e of j.events || []) {
         if (e.t === 'xp') floatXp(`+${e.n} Exp.`);
+        else if (e.t === 'txp') floatXp(`+${e.n} Trainer Exp.`);
+        else if (e.t === 'trainer_level' || e.t === 'reward' || e.t === 'unlock') toast(e.text, 3000);
         else if (e.t === 'cured') toast(e.text, 2400);
         else if (e.t === 'level' || e.t === 'learned') toast(e.text, 2600);
         else if (e.t === 'evolve') laterEvo.push(e);

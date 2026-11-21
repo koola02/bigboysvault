@@ -837,6 +837,11 @@ pub fn take_xp(save: &mut Save, id: u64, n: u64) -> Result<(u32, u64), String> {
 /// Trainer experience (the owner's list).
 /// Trainer experience: the owner's list (10, 100, 15, 150, 100, 200, 500) at 60% (release 10f).
 pub const TXP_DEFEAT_WILD: u64 = 6;
+/// Trainer XP for beating a wild Pokémon, per level of it (the owner, 21 Nov 2026: more for stronger ones; at least
+/// `TXP_DEFEAT_WILD`), and for walking: `TXP_WALK` every `TXP_WALK_STEPS` steps.
+pub const TXP_PER_WILD_LEVEL: u64 = 2;
+pub const TXP_WALK: u64 = 10;
+pub const TXP_WALK_STEPS: u64 = 100;
 pub const TXP_NEW_SPECIES: u64 = 60;
 pub const TXP_DUPLICATE: u64 = 9;
 pub const TXP_DEFEAT_TRAINER: u64 = 90;
@@ -1392,7 +1397,10 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
     let coins = u64::from(w.level) * 7;
     save.money += coins;
     ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
-    save.give_trainer_xp(TXP_DEFEAT_WILD, ev);
+    // Trainer XP by the beaten Pokémon's level, less for the same kind over and over (like the Pokémon's XP).
+    let txp = ((u64::from(w.level) * TXP_PER_WILD_LEVEL) as f64 * ff).round().max(TXP_DEFEAT_WILD as f64) as u64;
+    ev.push(json!({ "t": "txp", "n": txp, "text": format!("Trainer Exp. +{txp}.") }));
+    save.give_trainer_xp(txp, ev);
     battle_badges(save, now, ev);
     ev.push(json!({ "t": "end", "result": "won" }));
 }
@@ -1646,8 +1654,15 @@ pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
     let since = if save.walk_at == 0 { 60 } else { (now - save.walk_at).clamp(0, 600) };
     save.walk_at = now;
     let steps = steps.min(since as u32 * 9 + 30).min(400);
+    let before_steps = save.steps;
     save.steps += u64::from(steps);
     let mut cured = vec![];
+    // Walking gives the trainer XP too (the owner, 21 Nov 2026), with or without a Buddy.
+    let walk_txp = (save.steps / TXP_WALK_STEPS - before_steps / TXP_WALK_STEPS) * TXP_WALK;
+    if walk_txp > 0 {
+        cured.push(json!({ "t": "txp", "n": walk_txp }));
+        save.give_trainer_xp(walk_txp, &mut cured);
+    }
     if save.battle.is_none() {
         let with = save.walking_with();
         let sick = with.iter().any(|id| save.mon(*id).is_some_and(|m| !m.status.is_empty()));
@@ -3950,5 +3965,26 @@ mod training_tests {
         use_item(&mut s, "everstone", id, 0, &mut rng).unwrap();
         assert!(!s.mon(id).unwrap().everstone);
         assert_eq!(s.items.get("everstone"), Some(&1));
+    }
+}
+
+#[cfg(test)]
+mod trainer_xp_tests {
+    use super::*;
+
+    #[test]
+    fn walking_gives_trainer_xp() {
+        let mut rng = Rng::seeded(3);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        s.buddy = 0;
+        let before = s.xp;
+        let mut t = 1000;
+        for _ in 0..5 {
+            t += 30;
+            buddy_walk(&mut s, 60, t, &mut rng).unwrap();
+        }
+        assert_eq!(s.xp - before, 30, "300 steps without a Buddy: 3 × 10 Trainer XP");
     }
 }
