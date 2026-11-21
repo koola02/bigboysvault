@@ -215,6 +215,16 @@ button { font: inherit; color: inherit; }
 .wm-mon b { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wm-mon small { color: var(--faint); font-size: .8rem; }
 .wm-mon .wb-hp { margin-top: 0; }
+/* Team and Storage (the owner, 21 Nov 2026): a quick button under each Pokémon, search and order for Storage. */
+.wm-slot { display: flex; flex-direction: column; min-width: 0; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.wm-slot .wm-mon { box-shadow: none; border-radius: 0; background: transparent; }
+.wm-mon .wa-rchip, .wm-mon .wa-rarity { align-self: flex-start; }
+.wm-quick { border: 0; border-top: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--gold); font: 800 .82rem/1 var(--font); padding: 10px 12px; cursor: pointer; text-align: center; }
+.wm-quick:hover:not(:disabled) { background: rgba(255,209,102,.12); }
+.wm-quick:disabled, .wm-quick.off { color: var(--faint); cursor: default; }
+.wm-tools { display: flex; gap: 8px; }
+.wm-search, .wm-order { min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--panel-2); color: var(--text); font: 600 .9rem var(--font); box-shadow: inset 0 0 0 1px var(--line); }
+.wm-search { flex: 1; min-width: 0; }
 .wm-empty { margin: 0; color: var(--faint); text-align: center; padding: 18px; border-radius: 12px; background: var(--panel); }
 .wm-detail { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 640px) { .wm-detail { grid-template-columns: minmax(0, 1fr); } }

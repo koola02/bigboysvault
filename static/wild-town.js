@@ -143,7 +143,7 @@
     home8: { roof: '#4a3a32', roof2: '#65503f', wall: '#e2c99c', timber: '#4a2e18', noren: '#a8302a', kind: 'hip', win: 'koshi', engawa: true },
   };
   const art = new Map();
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || kind === 'billboard'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || kind === 'billboard' || kind === 'lab'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
     const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : 16, H = b.h * 16 + extra;
@@ -155,6 +155,7 @@
     if (SHOP[b.kind]) shopArt(g, px, b, SHOP[b.kind], W, H, doorX);
     else if (STALL[b.kind]) stallArt(g, px, b, STALL[b.kind], W, H);
     else if (HOUSE[b.kind]) houseArt(g, px, b, HOUSE[b.kind], W, H, doorX);
+    else if (b.kind === 'lab') labArt(g, px, W, H, doorX);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
@@ -220,6 +221,43 @@
     // A nobori flag at the side.
     px(1, top + 8, s.flag, 2, 8); px(1, top + 8, '#ffffff55', 2, 1);
   }
+  function labArt(g, px, W, H, doorX) {
+    const base = H - 3, wallTop = base - 32, dark = '#1c1f26', timber = '#3a2616';
+    // The observatory dome and the antenna.
+    const cx = W - 18;
+    g.fillStyle = '#c3cad4'; g.beginPath(); g.arc(cx, wallTop - 4, 11, Math.PI, 0); g.fill();
+    g.fillStyle = '#eef2f6'; g.beginPath(); g.arc(cx, wallTop - 4, 10, Math.PI, 0); g.fill();
+    px(cx + 2, wallTop - 14, '#2f3640', 2, 10); px(cx - 11, wallTop - 5, '#9aa3b0', 22, 2);
+    px(8, wallTop - 16, '#2f3640', 1, 12); px(6, wallTop - 12, '#2f3640', 5, 1); px(7, wallTop - 18, '#e04848', 3, 2);
+    // The slate roof, solar panels on it, and the eave.
+    px(-2, wallTop - 4, '#3a4150', W + 4, 5); px(-2, wallTop - 4, '#56637f', W + 4, 1);
+    for (let i = 0; i < 3; i++) { px(14 + i * 10, wallTop - 9, '#1d3c6e', 9, 5); px(14 + i * 10, wallTop - 9, '#4a7cc8', 9, 1); px(18 + i * 10, wallTop - 9, '#14294d', 1, 5); }
+    px(-3, wallTop, dark, W + 6, 2); px(-4, wallTop - 2, dark, 2, 3); px(W + 2, wallTop - 2, dark, 2, 3);
+    // Walls: cream plaster in a dark timber frame over a wooden skirt, like the houses.
+    px(0, wallTop + 2, '#f1ebdd', W, base - wallTop - 2);
+    px(0, base - 8, timber, W, 8); for (let x = 0; x < W; x += 4) px(x, base - 8, '#00000022', 1, 8);
+    px(0, wallTop + 2, timber, W, 2); px(0, base - 9, timber, W, 1); px(0, wallTop + 2, timber, 2, base - wallTop - 2); px(W - 2, wallTop + 2, timber, 2, base - wallTop - 2);
+    // The sign.
+    px(W / 2 - 27, wallTop + 5, dark, 54, 8); px(W / 2 - 26, wallTop + 6, '#26303f', 52, 6); text(g, 'RESEARCH LAB', W / 2, wallTop + 9, '#9fd8ff');
+    // Glass walls either side of the door.
+    const glass = (x, w) => {
+      px(x, wallTop + 15, dark, w, 12); px(x + 1, wallTop + 16, '#6fb2e0', w - 2, 10); px(x + 1, wallTop + 16, '#a9dcff', w - 2, 3);
+      for (let k = x + 6; k < x + w - 2; k += 6) px(k, wallTop + 16, dark, 1, 10);
+      px(x + 3, wallTop + 19, 'rgba(255,255,255,.55)', 1, 5); px(x + 4, wallTop + 18, 'rgba(255,255,255,.55)', 1, 3);
+    };
+    const d = doorX >= 0 ? doorX : W / 2 - 8;
+    if (d - 4 > 6) glass(4, d - 8);
+    if (W - (d + 20) > 6) glass(d + 20, W - d - 24);
+    // Sliding glass doors under the sign, and a Poké Ball on the dome.
+    px(d + 1, base - 17, dark, 14, 17); px(d + 2, base - 16, '#8fcbef', 12, 16); px(d + 7, base - 16, dark, 2, 16); px(d + 3, base - 15, 'rgba(255,255,255,.6)', 1, 7);
+    const by = wallTop - 8;
+    g.fillStyle = dark; g.beginPath(); g.arc(cx - 5, by, 3.5, 0, 7); g.fill();
+    g.fillStyle = '#e04848'; g.beginPath(); g.arc(cx - 5, by, 2.6, Math.PI, 0); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx - 5, by, 2.6, 0, Math.PI); g.fill(); px(cx - 6, by - 1, '#ffffff', 2, 2);
+    // Two potted bonsai by the door.
+    for (const x of [d - 7, d + 17]) { if (x < 2 || x > W - 8) continue; px(x, base - 6, '#6b4424', 6, 4); px(x - 1, base - 11, '#2f6a3a', 8, 5); px(x + 1, base - 13, '#3a8a3f', 4, 2); }
+  }
+
   function houseArt(g, px, b, s, W, H, doorX) {
     const base = H - 3;                       // the ground line
     const wallTop = base - (s.kind === 'two' ? 46 : 30);

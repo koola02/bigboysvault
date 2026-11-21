@@ -3430,11 +3430,12 @@ pub fn forage(save: &mut Save, steps: u32, kind: &str, now: i64, rng: &mut Rng) 
         save.find_day = day;
         save.finds_today = 0;
     }
-    // Half of a wild Pokémon's chance a step there (grass and reeds 6% → 3%, Pinewood 3% → 1.5%, the cave 2.5% → 1.25%).
+    // A tenth of a wild Pokémon's chance a step there (the owner, 21 Nov 2026, was half): grass and reeds 12% → 1.2%,
+    // Pinewood's grass 6% → 0.6%, the cave 5% → 0.5%.
     let mut chance = match kind {
-        "town" => 0.015,
-        "cave" => 0.0125,
-        _ => 0.03,
+        "town" => 0.006,
+        "cave" => 0.005,
+        _ => 0.012,
     };
     if buddy.ability() == "pickup" {
         chance *= 1.5;
@@ -3493,7 +3494,7 @@ mod forage_tests {
             t += 10;
             found += forage(&mut s, 60, "grass", t, &mut rng).unwrap().iter().filter(|e| e["t"] == "found").count();
         }
-        assert!((8..=20).contains(&found), "{found}");
+        assert!((6..=20).contains(&found), "{found}");
         assert!(s.finds_today <= FINDS_A_DAY);
         assert_eq!(s.mon(id).unwrap().found as usize, found);
         // Impossible speeds count only as many steps as could be walked.

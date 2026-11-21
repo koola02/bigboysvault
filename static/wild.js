@@ -1914,14 +1914,42 @@
       h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), p.tier ? rarityChip(p.tier) : null, hp));
   }
   function teamTab(body, _, show) {
-    const all = [...S.party, ...(S.storage || [])];
+    // Every Pokémon the trainer has, wherever it is (the owner: one left at the house still shows on My Card).
+    const all = [...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((t) => t.mon)];
     const onCard = (S.shown || []).map((id) => all.find((p) => p.id === id)).filter(Boolean);
+    const move = async (ids) => { try { await api('party', { ids }); show('team'); } catch (e) { toast(e.message); } };
+    const teamIds = () => S.party.map((x) => x.id);
+    // A card with one quick button under it (To Storage / To Team).
+    const slot = (p, btn) => h('div', { class: 'wm-slot' }, monCard(p, () => show('mon', p.id)), btn);
     body.append(h('h3', { class: 'wm-h3' }, 'My Card'), h('div', { class: 'wm-card' },
       h('div', { class: 'wt-shown' }, onCard.map((p) => h('button', { type: 'button', class: 'wt-mini', onclick: () => show('mon', p.id) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))),
       h('small', { style: 'color:var(--faint)' }, (S.favorites || []).length ? 'Other trainers see these Pokémon on your card. Tap one, then Take Off My Card to change it.' : 'Other trainers see your rarest Pokémon. Tap a Pokémon below, then Show On My Card to choose your own 5.')));
-    body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, () => show('mon', p.id)))));
-    body.append(h('h3', { class: 'wm-h3' }, `Storage · ${(S.storage || []).length}`));
-    body.append((S.storage || []).length ? h('div', { class: 'wm-list' }, S.storage.map((p) => monCard(p, () => show('mon', p.id)))) : h('p', { class: 'wm-empty' }, 'Pokémon you catch with a full team come here.'));
+    body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => slot(p,
+      S.party.length > 1 ? h('button', { type: 'button', class: 'wm-quick', onclick: () => move(teamIds().filter((x) => x !== p.id)) }, 'To Storage ↓') : h('span', { class: 'wm-quick off' }, 'Keeps The Team Going')))));
+    const store = S.storage || [];
+    body.append(h('h3', { class: 'wm-h3' }, `Storage · ${store.length}`));
+    if (!store.length) body.append(h('p', { class: 'wm-empty' }, 'Pokémon you catch with a full team come here.'));
+    else {
+      const full = S.party.length >= 6;
+      const q = h('input', { type: 'search', class: 'wm-search', placeholder: 'Search Storage', 'aria-label': 'Search Storage', value: teamTab.q || '' });
+      const order = h('select', { class: 'wm-order', 'aria-label': 'Order' }, ...[['new', 'Newest'], ['level', 'Level'], ['rarity', 'Rarity'], ['name', 'Name']].map(([v, n]) => h('option', { value: v, selected: (teamTab.o || 'new') === v }, n)));
+      const grid = h('div', { class: 'wm-list' });
+      const RANK = ['common', 'uncommon', 'rare', 'very_rare', 'ultra_rare', 'legendary', 'shiny_legendary', 'divine'];
+      const draw = () => {
+        teamTab.q = q.value; teamTab.o = order.value;
+        const word = q.value.trim().toLowerCase();
+        const list = store.filter((p) => !word || p.name.toLowerCase().includes(word));
+        const by = { new: (a, b) => b.id - a.id, level: (a, b) => b.level - a.level, rarity: (a, b) => RANK.indexOf(b.tier) - RANK.indexOf(a.tier) || b.level - a.level, name: (a, b) => a.name.localeCompare(b.name) }[order.value];
+        grid.replaceChildren(...list.sort(by).map((p) => slot(p, h('button', { type: 'button', class: 'wm-quick', disabled: full, title: full ? 'Your Team Is Full (6)' : '', onclick: () => move([...teamIds(), p.id]) }, full ? 'Team Full' : 'To Team ↑'))));
+        if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
+      };
+      q.addEventListener('input', draw); order.addEventListener('change', draw);
+      body.append(h('div', { class: 'wm-tools' }, q, order), grid); draw();
+    }
+    // At the house (the owner): like the Training Center, out of the team and Storage until brought back.
+    if ((S.home || []).length) {
+      body.append(h('h3', { class: 'wm-h3' }, `At Your House · ${S.home.length}`), h('div', { class: 'wm-list' }, S.home.map((p) => slot(p, h('span', { class: 'wm-quick off' }, 'Bring It Back At Your House')))));
+    }
     if ((S.daycare || []).length) {
       body.append(h('h3', { class: 'wm-h3' }, `At The Training Center · ${S.daycare.length}`), h('div', { class: 'wm-list' }, S.daycare.map((tr) => { const c = monCard(tr.mon, () => toast('Collect it at the Training Center in Pinewood Village.')); c.querySelector('small').textContent = `Lv. ${tr.mon.level} · ${trainLeft(tr)}`; return c; })));
     }
@@ -1938,7 +1966,7 @@
     }).join(' ');
   }
   function monDetail(body, id, show) {
-    const all = [...S.party, ...(S.storage || [])];
+    const all = [...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((t) => t.mon)];
     const p = all.find((x) => x.id === id); if (!p) return show('team');
     const s = sp(p.sp); const inParty = S.party.some((x) => x.id === id);
     const statNames = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
