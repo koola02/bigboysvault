@@ -9,7 +9,7 @@
 // Indoors: w wooden floor, Z wall, n counter, m training mat, e door mat (the way out), p potted plant, r rug,
 // q chair, j table, v vending machine, t wall screen, b trophy shelf.
 // Pinewood's streets (release 10i): A road, J pedestrian crossing, l lantern post, i street light, h bench, k bicycle
-// rack, o flower planter, u parasol table, d wooden patio deck (walkable).
+// rack, o flower planter, u parasol table, d wooden patio deck (walkable), x bamboo fence.
 (function (root) {
   const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd']);
   const WILD = new Set(['T', 'R', 'C', 'D']);
@@ -165,7 +165,7 @@
       const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
       building(hx, y0, hw, 3, kind, name);
       const b = m.buildings[m.buildings.length - 1]; b.house = id;
-      rect(m, x0, y0 + 3, 1, 4, 'X'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'X'); rect(m, x0, y0 + 6, w, 1, 'X');
+      rect(m, x0, y0 + 3, 1, 4, 'x'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'x'); rect(m, x0, y0 + 6, w, 1, 'x'); // bamboo
       rect(m, x0 + 1, y0 + 3, w - 2, 3, kind === 'home8' ? 'd' : 'G');
       rect(m, door, y0 + 3, 1, 4, 'P');                            // door → gate → lane
       const yard = [];

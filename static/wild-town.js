@@ -42,6 +42,12 @@
         px(0, 0, '#5a5d66', 16, 16);
         for (let x = 1; x < 16; x += 5) px(x, 0, '#eef0f4', 3, 16);
         return true;
+      case 'x': { // a bamboo fence round a house's yard (on grass)
+        px(0, 0, '#79c653', 16, 16); for (let i = 0; i < 12; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#68b447' : '#8fd768');
+        for (const x of [1, 5, 9, 13]) { px(x, 2, '#c9b25a', 3, 13); px(x, 2, '#e6d384', 1, 13); px(x, 6, '#8f7a32', 3, 1); px(x, 11, '#8f7a32', 3, 1); px(x, 2, '#a8923f', 3, 1); }
+        px(0, 7, '#5a4a22', 16, 1); px(0, 12, '#5a4a22', 16, 1);
+        return true;
+      }
       case 'd': // a wooden patio deck
         px(0, 0, '#a8754a', 16, 16);
         for (let y = 0; y < 16; y += 4) { px(0, y, '#8a5d38', 16, 1); px(0, y + 1, '#b9875a', 16, 1); }
@@ -115,21 +121,24 @@
     yakitori: { roof: ['#3a2a22', '#a83a2a'], board: '#f4e7c4', ink: '#a83a2a', food: ['#8a4a22', '#e0a050'], flag: '#a83a2a' },
     boba: { roof: ['#7fd1c7', '#ffffff'], board: '#ffffff', ink: '#2f8a8a', food: ['#c9a27a', '#3a2a22'], flag: '#7fd1c7' },
   };
+  // Pinewood's houses (the owner, 21 Nov 2026: "Make them all japanese inspired, align with the game designs"): one
+  // family of Japanese homes in one palette (dark tiled roofs, cream plaster, dark timber, lattice windows, sliding
+  // doors with a noren), each told apart by its roof, colours and garden.
   const HOUSE = {
-    home1: { wall: '#8a5a32', wall2: '#a8743f', roof: '#3f4a63', roof2: '#5a6888', door: '#4a2e18', win: 'shoji', style: 'trad', fence: '#8a5d30' },
-    home2: { wall: '#efe2c4', wall2: '#ffffff', roof: '#8a4a32', roof2: '#a85e40', door: '#5a3a22', win: 'glass', style: 'gable', garage: true },
-    home3: { wall: '#b8a890', wall2: '#cfc2aa', roof: '#d0743f', roof2: '#e89a5a', door: '#6b4424', win: 'round', style: 'cottage' },
-    home4: { wall: '#f2d27a', wall2: '#ffe7a8', roof: '#3a6fd1', roof2: '#5a8be0', door: '#7a3a22', win: 'glass', style: 'two' },
-    home5: { wall: '#f4f4f4', wall2: '#ffffff', roof: '#cfd3da', roof2: '#e8ebf0', door: '#2a2e38', win: 'wide', style: 'flat' },
-    home6: { wall: '#e8dcc4', wall2: '#f6efe0', roof: '#2f3a2f', roof2: '#4a5a4a', door: '#6b4424', win: 'shoji', style: 'trad', garden: true },
-    home7: { wall: '#bfe0f0', wall2: '#e0f2fa', roof: '#c2577e', roof2: '#e07aa0', door: '#ffffff', win: 'glass', style: 'gable', picket: true },
-    home8: { wall: '#9ad0a0', wall2: '#bfe8c4', roof: '#6b4424', roof2: '#8a5d38', door: '#3a2a22', win: 'glass', style: 'gable' },
+    home1: { roof: '#3f4a63', roof2: '#56637f', wall: '#f1ebdd', timber: '#4a2e18', noren: '#1f2f6a', kind: 'hip', win: 'shoji' },
+    home2: { roof: '#2f3b38', roof2: '#46554f', wall: '#efe6d2', timber: '#3a2616', noren: '#a8302a', kind: 'gable', win: 'koshi' },
+    home3: { roof: '#6a5236', roof2: '#86683f', wall: '#d6b98a', timber: '#5a3a22', noren: '#2f6a3a', kind: 'thatch', win: 'koshi' },
+    home4: { roof: '#3f4a63', roof2: '#56637f', wall: '#f1ebdd', timber: '#3a2616', noren: '#5a2a6a', kind: 'two', win: 'shoji' },
+    home5: { roof: '#2a2e38', roof2: '#3d4350', wall: '#e9e3d5', timber: '#2f2a26', noren: '#3a3f4a', kind: 'modern', win: 'slat' },
+    home6: { roof: '#2f3b38', roof2: '#46554f', wall: '#f1ebdd', timber: '#4a2e18', noren: '#2f6a3a', kind: 'hip', win: 'shoji', garden: true },
+    home7: { roof: '#55404c', roof2: '#6e5462', wall: '#efe6d2', timber: '#3a2616', noren: '#c2577e', kind: 'gable', win: 'shoji' },
+    home8: { roof: '#4a3a32', roof2: '#65503f', wall: '#e2c99c', timber: '#4a2e18', noren: '#a8302a', kind: 'hip', win: 'koshi', engawa: true },
   };
   const art = new Map();
   function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || kind === 'billboard'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
-    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] && HOUSE[b.kind].style === 'two' ? 22 : 16, H = b.h * 16 + extra;
+    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : 16, H = b.h * 16 + extra;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
@@ -204,43 +213,72 @@
     px(1, top + 8, s.flag, 2, 8); px(1, top + 8, '#ffffff55', 2, 1);
   }
   function houseArt(g, px, b, s, W, H, doorX) {
-    const top = H - 48 - 3; // walls take the bottom 48 px (3 tiles)
-    const wallTop = s.style === 'two' ? top - 6 : top + 6;
-    px(0, wallTop, s.wall, W, H - wallTop - 3); px(0, wallTop, s.wall2, W, 2);
-    // Roofs.
-    if (s.style === 'trad') {
-      px(-2, wallTop - 14, s.roof, W + 4, 15); for (let x = 0; x < W; x += 4) px(x, wallTop - 14, s.roof2, 2, 15);
-      px(-2, wallTop - 16, s.roof2, W + 4, 2); px(-2, wallTop, '#2a2e38', W + 4, 2);
-      for (let x = 2; x < W; x += 10) px(x, wallTop + 2, '#5a3a22', 2, H - wallTop - 6); // wooden pillars
-    } else if (s.style === 'gable' || s.style === 'two') {
-      g.fillStyle = s.roof; g.beginPath(); g.moveTo(-3, wallTop + 2); g.lineTo(W / 2, wallTop - 18); g.lineTo(W + 3, wallTop + 2); g.fill();
-      g.fillStyle = s.roof2; g.beginPath(); g.moveTo(W / 2, wallTop - 18); g.lineTo(W + 3, wallTop + 2); g.lineTo(W / 2 + 4, wallTop + 2); g.fill();
-      px(W - 10, wallTop - 14, '#8a8f9a', 4, 8); // chimney
-    } else if (s.style === 'cottage') {
-      g.fillStyle = s.roof; g.beginPath(); g.moveTo(-2, wallTop + 3); g.quadraticCurveTo(W / 2, wallTop - 26, W + 2, wallTop + 3); g.fill();
-      for (let i = 0; i < 6; i++) px(4 + i * (W - 8) / 6, wallTop - 6 + Math.abs(i - 2.5) * 2, s.roof2, 4, 2);
-      for (let i = 0; i < 6; i++) px((i * 13) % (W - 4), wallTop + 8 + (i % 3) * 10, '#9a8c74', 4, 2); // stones
-    } else if (s.style === 'flat') {
-      px(-1, wallTop - 4, s.roof, W + 2, 5); px(-1, wallTop - 4, s.roof2, W + 2, 1); px(W - 16, wallTop - 8, '#9aa3b5', 12, 4); // solar
+    const base = H - 3;                       // the ground line
+    const wallTop = base - (s.kind === 'two' ? 46 : 30);
+    // Walls: cream plaster in a dark timber frame over a wooden skirt (koshi-ita).
+    px(0, wallTop, s.wall, W, base - wallTop);
+    px(0, base - 9, s.timber, W, 9); for (let x = 0; x < W; x += 4) px(x, base - 9, '#00000022', 1, 9);
+    px(0, wallTop, s.timber, W, 2); px(0, base - 10, s.timber, W, 1);
+    for (let x = 0; x < W; x += 16) px(x, wallTop, s.timber, 2, base - wallTop);
+    px(W - 2, wallTop, s.timber, 2, base - wallTop);
+    if (s.kind === 'two') { px(0, wallTop + 16, s.timber, W, 2); }
+    // Roofs: dark kawara tiles with upturned eaves and a ridge cap.
+    const tiles = (x0, y0, w, h) => {
+      px(x0, y0, s.roof, w, h);
+      for (let x = x0 + 1; x < x0 + w; x += 3) px(x, y0, s.roof2, 1, h);
+      for (let y = y0 + 3; y < y0 + h; y += 3) px(x0, y, '#00000026', w, 1);
+    };
+    const eave = (y, w0 = -3, w1 = W + 3) => { px(w0, y, '#1c1f26', w1 - w0, 2); px(w0 - 1, y - 2, '#1c1f26', 2, 3); px(w1 - 1, y - 2, '#1c1f26', 2, 3); };
+    const ridge = (x0, x1, y) => { px(x0, y, '#1c1f26', x1 - x0, 3); px(x0 - 2, y - 2, '#1c1f26', 4, 5); px(x1 - 2, y - 2, '#1c1f26', 4, 5); };
+    if (s.kind === 'hip') {
+      g.fillStyle = s.roof; g.beginPath(); g.moveTo(-3, wallTop + 1); g.lineTo(8, wallTop - 14); g.lineTo(W - 8, wallTop - 14); g.lineTo(W + 3, wallTop + 1); g.fill();
+      g.save(); g.clip(); tiles(-3, wallTop - 14, W + 6, 15); g.restore();
+      ridge(8, W - 8, wallTop - 16); eave(wallTop);
+    } else if (s.kind === 'gable') {
+      tiles(-3, wallTop - 12, W + 6, 13); ridge(6, W - 6, wallTop - 14); eave(wallTop);
+      // A plaster gable in the middle (irimoya) with its timber.
+      const cx = W / 2;
+      g.fillStyle = s.wall; g.beginPath(); g.moveTo(cx - 13, wallTop - 12); g.lineTo(cx, wallTop - 22); g.lineTo(cx + 13, wallTop - 12); g.fill();
+      g.strokeStyle = '#1c1f26'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 15, wallTop - 11); g.lineTo(cx, wallTop - 23); g.lineTo(cx + 15, wallTop - 11); g.stroke();
+      px(cx - 1, wallTop - 19, s.timber, 2, 7);
+    } else if (s.kind === 'thatch') {
+      // A farmhouse (minka): a thick straw roof with a tiled ridge.
+      g.fillStyle = s.roof; g.beginPath(); g.moveTo(-4, wallTop + 2); g.quadraticCurveTo(W / 2, wallTop - 30, W + 4, wallTop + 2); g.fill();
+      for (let y = wallTop - 18; y < wallTop + 2; y += 3) for (let x = 0; x < W; x += 5) px(x + ((y / 3) % 2) * 2, y, s.roof2, 2, 1);
+      ridge(W / 2 - 12, W / 2 + 12, wallTop - 17); px(-4, wallTop, '#3a2a1a', W + 8, 2);
+    } else if (s.kind === 'two') {
+      tiles(-3, wallTop - 12, W + 6, 13); ridge(6, W - 6, wallTop - 14); eave(wallTop);
+      tiles(-4, wallTop + 18, W + 8, 5); eave(wallTop + 23, -4, W + 4);           // the lower eave between the floors
+      for (let x = 6; x < W - 10; x += 14) { px(x, wallTop + 4, s.timber, 10, 10); px(x + 1, wallTop + 5, '#f6f1e6', 8, 8); px(x + 5, wallTop + 5, s.timber, 1, 8); px(x + 1, wallTop + 9, s.timber, 8, 1); }
+    } else if (s.kind === 'modern') {
+      px(-3, wallTop - 6, s.roof, W + 6, 6); px(-3, wallTop - 6, s.roof2, W + 6, 1); px(-3, wallTop - 1, '#1c1f26', W + 6, 2);
+      for (let x = W - 26; x < W - 4; x += 3) px(x, wallTop + 2, '#8a5d38', 2, base - wallTop - 12);      // wooden slats
     }
-    if (s.style === 'two') { // second floor windows and a balcony line
-      for (let x = 6; x < W - 10; x += 14) { px(x, wallTop + 4, '#2a2e38', 9, 8); px(x + 1, wallTop + 5, '#9fd8ff', 7, 6); }
-      px(0, wallTop + 15, s.wall2, W, 2);
-    }
-    // Windows by kind.
-    const wy = H - 32;
-    for (let x = 4; x < W - 8; x += 14) {
+    // Windows.
+    const wy = base - 24;
+    for (let x = 5; x < W - 10; x += 15) {
       if (doorX >= 0 && x + 12 > doorX && x < doorX + 16) continue;
-      if (s.win === 'shoji') { px(x, wy, '#4a2e18', 11, 11); px(x + 1, wy + 1, '#f6efe0', 9, 9); px(x + 5, wy + 1, '#4a2e18', 1, 9); px(x + 1, wy + 5, '#4a2e18', 9, 1); }
-      else if (s.win === 'round') { g.fillStyle = '#4a2e18'; g.beginPath(); g.arc(x + 6, wy + 6, 5, 0, 7); g.fill(); g.fillStyle = '#9fd8ff'; g.beginPath(); g.arc(x + 6, wy + 6, 4, 0, 7); g.fill(); px(x + 6, wy + 2, '#4a2e18', 1, 8); }
-      else if (s.win === 'wide') { px(x - 2, wy - 2, '#2a2e38', 14, 14); px(x - 1, wy - 1, '#bfe4ff', 12, 12); px(x, wy, 'rgba(255,255,255,.7)', 4, 1); }
-      else { px(x, wy, '#ffffff', 11, 11); px(x + 1, wy + 1, '#9fd8ff', 9, 9); px(x + 5, wy + 1, '#ffffff', 1, 9); px(x + 1, wy + 5, '#ffffff', 9, 1); px(x - 1, wy + 11, '#7a4f2e', 13, 2); px(x, wy + 9, '#ff6b8a', 2, 2); px(x + 7, wy + 9, '#ffd34d', 2, 2); }
+      if (s.kind === 'modern' && x > W - 30) continue;
+      if (s.win === 'koshi') { px(x, wy, s.timber, 11, 11); for (let k = 1; k < 11; k += 2) px(x + k, wy + 1, '#f2d9a6', 1, 9); }
+      else if (s.win === 'slat') { px(x, wy - 2, '#1c1f26', 12, 13); px(x + 1, wy - 1, '#cfe6f2', 10, 11); px(x + 1, wy - 1, 'rgba(255,255,255,.6)', 3, 1); }
+      else { px(x, wy, s.timber, 11, 11); px(x + 1, wy + 1, '#f6f1e6', 9, 9); px(x + 5, wy + 1, s.timber, 1, 9); px(x + 1, wy + 5, s.timber, 9, 1); px(x + 3, wy + 1, s.timber, 1, 9); px(x + 7, wy + 1, s.timber, 1, 9); }
     }
-    if (s.garage) { const gx = W - 22; px(gx, H - 25, '#8a8f9a', 18, 22); for (let y = H - 23; y < H - 4; y += 3) px(gx + 1, y, '#a8adb8', 16, 1); }
-    if (doorX >= 0) { px(doorX + 3, H - 22, '#2a1a10', 10, 19); px(doorX + 4, H - 21, s.door, 8, 18); px(doorX + 10, H - 12, '#f2c94c', 1, 2); px(doorX + 2, H - 4, '#9aa3b5', 12, 2); }
-    if (s.garden) { px(1, H - 8, '#3a8a3f', 8, 5); px(3, H - 10, '#4ea34e', 4, 3); px(W - 9, H - 8, '#3a8a3f', 8, 5); px(W - 7, H - 11, '#e8467a', 2, 2); }
-    // The house number.
-    if (b.house) { px(doorX >= 0 ? doorX - 9 : 4, H - 24, '#2a2e38', 9, 9); px(doorX >= 0 ? doorX - 8 : 5, H - 23, '#ffffff', 7, 7); text(g, String(b.house), (doorX >= 0 ? doorX - 8 : 5) + 3.5, H - 19.5, '#1c1f2b'); }
+    // The sliding door with its noren, and a paper lantern beside it.
+    if (doorX >= 0) {
+      px(doorX + 2, base - 21, '#1c1f26', 12, 21); px(doorX + 3, base - 20, '#c9a46a', 10, 20);
+      for (let k = 4; k < 13; k += 2) px(doorX + k, base - 20, '#8a5d38', 1, 20); px(doorX + 3, base - 12, '#8a5d38', 10, 1);
+      px(doorX + 1, base - 22, s.noren, 14, 8); px(doorX + 6, base - 22, '#00000033', 1, 8); px(doorX + 10, base - 22, '#00000033', 1, 8);
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(doorX + 8, base - 19, 1.6, 0, 7); g.fill();
+      const lx = doorX + 16; px(lx + 1, base - 24, '#2a1a10', 2, 1); px(lx, base - 23, '#e04848', 4, 6); px(lx, base - 21, '#f07a6a', 4, 1); px(lx, base - 17, '#2a1a10', 4, 1);
+    }
+    // A wooden veranda (engawa), a stone lantern and a bonsai in the garden house.
+    if (s.engawa) { px(-2, base - 3, '#8a5d38', W + 4, 3); for (let x = 0; x < W; x += 4) px(x, base - 3, '#6b4424', 1, 3); }
+    if (s.garden) {
+      px(3, base - 12, '#8a8f9a', 6, 3); px(4, base - 9, '#a8adb8', 4, 3); px(2, base - 14, '#6b707a', 8, 2); px(5, base - 6, '#8a8f9a', 2, 6);
+      px(W - 12, base - 6, '#6b4424', 8, 4); px(W - 13, base - 12, '#2f6a3a', 10, 5); px(W - 10, base - 15, '#3a8a3f', 6, 3);
+    }
+    // The house number on a wooden plate.
+    if (b.house) { const nx = doorX >= 0 ? doorX - 10 : 4; px(nx, base - 26, '#3a2616', 9, 10); px(nx + 1, base - 25, '#f4e7c4', 7, 8); text(g, String(b.house), nx + 4.5, base - 21, '#3a2616'); }
   }
 
   // ------------------------------------------------------------ what moves: screens, bunting, the gate, lights
@@ -306,7 +344,7 @@
       const x = hs.mailbox[0] * T - ox, y = hs.mailbox[1] * T - oy;
       if (x < -20 || y < -30 || x > vw + 20 || y > vh + 20) continue;
       g.fillStyle = '#5a3a22'; g.fillRect(x + 7, y - 2, 2, 14);
-      g.fillStyle = '#2a2e38'; g.fillRect(x + 3, y - 8, 10, 7); g.fillStyle = '#3a6fd1'; g.fillRect(x + 4, y - 7, 8, 5); g.fillStyle = '#e0393b'; g.fillRect(x + 12, y - 10, 1, 4); g.fillRect(x + 12, y - 10, 2, 2);
+      g.fillStyle = '#2a1a10'; g.fillRect(x + 3, y - 9, 10, 8); g.fillStyle = '#8a5d38'; g.fillRect(x + 4, y - 8, 8, 6); g.fillStyle = '#2a1a10'; g.fillRect(x + 5, y - 6, 6, 1); g.fillStyle = '#c62f2f'; g.fillRect(x + 2, y - 10, 12, 2);
     }
     // The gate to Sakura Town: two posts (their tiles), a beam and a plaque between them.
     if (m.gate) {
