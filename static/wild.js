@@ -24,6 +24,7 @@
   const rarityChip = (tier, item) => { const [n0, c] = RARITY[tier] || RARITY.common; const n = item && tier === 'legendary' ? 'Legendary' : n0; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
   const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
+  const STATUS_C = { par: '#f2d14b', brn: '#ff7a3c', psn: '#b86ad8', tox: '#9b3fd0', slp: '#b6bfcf', frz: '#8fdcff' };
   const CLS = { physical: 'Physical', special: 'Special', status: 'Status' };
   const WEATHER = { rain: 'Rain', sun: 'Harsh Sunlight', sand: 'Sandstorm', hail: 'Hail' };
   const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5' };
@@ -436,7 +437,24 @@
   const backs = new Map();
   function backPic(id, shiny) {
     const k = `${id}${shiny ? 's' : ''}`; if (backs.has(k)) return backs.get(k);
-    const im = new Image(); im.src = spr(id, { back: true, shiny }); backs.set(k, im); return im;
+    const holder = { ready: false, c: null };
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try {
+        // Cut the empty space around it, then halve it pixel by pixel (the 96-pixel back to the menu picture's size).
+        const t = document.createElement('canvas'); t.width = im.naturalWidth; t.height = im.naturalHeight;
+        const tx = t.getContext('2d'); tx.drawImage(im, 0, 0);
+        const d = tx.getImageData(0, 0, t.width, t.height).data;
+        let x0 = t.width, y0 = t.height, x1 = -1, y1 = -1;
+        for (let y = 0; y < t.height; y++) for (let x = 0; x < t.width; x++) if (d[(y * t.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+        if (x1 < 0) return;
+        const w = x1 - x0 + 1, hgt = y1 - y0 + 1, s = Math.min(1, 21 / Math.max(w, hgt));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(hgt * s));
+        const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false; cx.drawImage(t, x0, y0, w, hgt, 0, 0, c.width, c.height);
+        holder.c = c; holder.ready = true;
+      } catch (_) { /* no picture: the menu picture is used */ }
+    };
+    im.src = spr(id, { back: true, shiny }); backs.set(k, holder); return holder;
   }
   function drawBuddy(bud, x, y, now, st = B) {
     const float = !FEET.has(bud.shape || '');
@@ -444,8 +462,8 @@
     // A shadow on the ground; smaller under a Pokémon in the air.
     bg.globalAlpha = 0.25; bg.fillStyle = '#000'; bg.beginPath(); bg.ellipse(x + 8, y + 15, float ? 4 : 5, float ? 1.2 : 1.6, 0, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1;
     if (st.dir === 'up') {
-      const im = backPic(bud.dex, bud.shiny);
-      if (im.complete && im.naturalWidth) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 16, y + 16 - 30 - lift, 32, 32); bg.imageSmoothingEnabled = false; return; }
+      const b = backPic(bud.dex, bud.shiny);
+      if (b.ready) { bg.drawImage(b.c, x + 8 - b.c.width / 2, y + 16 - b.c.height - lift); if (bud.shiny) drawIcon({ complete: false }, x, y, true, now); return; }
     }
     const im = monIcon(bud.dex, bud.shiny);
     if (!im.complete || !im.naturalWidth) return;
@@ -463,8 +481,8 @@
 
   // ---------------------------------------------------------------- the world
   const view = { S: 3, dpr: 1, bw: 0, bh: 0 };
-  const buf = document.createElement('canvas'); const bg = buf.getContext('2d');
-  const out = CAN.getContext('2d');
+  const out = CAN.getContext('2d', { alpha: false });
+  const bg = out;
   const B = { map: 'valley', x: 0, y: 0, px: 0, py: 0, from: [0, 0], moving: false, dir: 'down' }; // the Buddy
   let spot = null, spotEl = null;                                                       // a wild Pokémon waiting on the map
   const P = { map: 'valley', x: 31, y: 50, px: 31 * 16, py: 50 * 16, dir: 'down', moving: false, from: null, t: 0, frame: 0, run: false, look: 'ash' };
@@ -477,12 +495,15 @@
 
   function resize() {
     const vw = innerWidth, vh = innerHeight;
-    view.dpr = Math.min(window.devicePixelRatio || 1, 3);
-    view.S = Math.max(2, Math.min(4, Math.floor(Math.min(vw / (16 * 13), vh / (16 * 9)))));
+    view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // About 12 tiles across a phone and 11 tiles tall on a computer (the owner: "too small for desktop"); a whole
+    // number of screen pixels per world pixel, so every pixel is the same size.
+    const want = Math.max(2, Math.min(vw / (16 * 15), vh / (16 * 11)));
+    view.k = Math.max(2, Math.floor(want * view.dpr));
+    view.S = view.k / view.dpr;
     CAN.width = Math.round(vw * view.dpr); CAN.height = Math.round(vh * view.dpr);
-    view.bw = Math.ceil(vw / view.S) + 2; view.bh = Math.ceil(vh / view.S) + 2;
-    buf.width = view.bw; buf.height = view.bh;
-    out.imageSmoothingEnabled = false; bg.imageSmoothingEnabled = false;
+    view.bw = Math.ceil(CAN.width / view.k) + 2; view.bh = Math.ceil(CAN.height / view.k) + 2;
+    out.imageSmoothingEnabled = false;
   }
   addEventListener('resize', resize); resize();
 
@@ -527,7 +548,7 @@
     const m = map();
     posDirty = true;
     myTrail.push([P.x, P.y]); if (myTrail.length > 40) myTrail.shift();
-    if (S && S.buddy) { walkSteps++; reportWalk(); }
+    if (S) { walkSteps++; reportWalk(); }
     if (spot && (spot.map !== P.map || Math.abs(spot.x - P.x) + Math.abs(spot.y - P.y) > 3)) leaveSpot(true);
     const warp = m.warps.find((w) => w.x === P.x && w.y === P.y);
     if (warp) { await fadeTo(async () => { P.map = warp.to; P.x = warp.tx; P.y = warp.ty; P.px = P.x * 16; P.py = P.y * 16; P.dir = warp.dir; placeBuddy(); savePos(true); }); return; }
@@ -642,11 +663,15 @@
     const cx = mode === 'title' ? 20 * 16 + Math.sin(camX / 200) * 120 : P.px + 8;
     const cy = mode === 'title' ? 32 * 16 : P.py + 8;
     camX = mode === 'title' ? camX : 0;
-    let ox = Math.round(cx - view.bw / 2), oy = Math.round(cy - view.bh / 2);
-    ox = Math.max(0, Math.min(m.w * T - view.bw, ox)); oy = Math.max(0, Math.min(m.h * T - view.bh, oy));
-    if (m.w * T < view.bw) ox = Math.round((m.w * T - view.bw) / 2);
-    if (m.h * T < view.bh) oy = Math.round((m.h * T - view.bh) / 2);
-    camX = mode === 'title' ? camX : ox; camY = oy;
+    let fx = cx - (view.bw - 2) / 2 - 1, fy = cy - (view.bh - 2) / 2 - 1;
+    fx = Math.max(0, Math.min(m.w * T - view.bw, fx)); fy = Math.max(0, Math.min(m.h * T - view.bh, fy));
+    if (m.w * T < view.bw) fx = Math.round((m.w * T - view.bw) / 2);
+    if (m.h * T < view.bh) fy = Math.round((m.h * T - view.bh) / 2);
+    const ox = Math.floor(fx), oy = Math.floor(fy);
+    view.fx = fx - ox; view.fy = fy - oy;
+    out.setTransform(view.k, 0, 0, view.k, -Math.round(view.fx * view.k), -Math.round(view.fy * view.k));
+    out.imageSmoothingEnabled = false;
+    camX = mode === 'title' ? camX : fx; camY = fy;
     bg.fillStyle = m.dark ? '#120d0a' : m.indoor ? '#2a201a' : '#1f5a2e'; bg.fillRect(0, 0, view.bw, view.bh);
     const x0 = Math.max(0, Math.floor(ox / T) - 1), y0 = Math.max(0, Math.floor(oy / T) - 1);
     const x1 = Math.min(m.w - 1, Math.ceil((ox + view.bw) / T) + 1), y1 = Math.min(m.h - 1, Math.ceil((oy + view.bh) / T) + 2);
@@ -704,7 +729,7 @@
     if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
-      const dx = Math.round(P.px - ox), dy = Math.round(P.py - oy);
+      const dx = P.px - ox, dy = P.py - oy;
       things.push({ y: P.py + 15.5, draw: () => {
         bg.drawImage(sheet(P.look), P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
         // Standing in tall grass: the grass covers the feet.
@@ -717,7 +742,7 @@
     // The Buddy, one step behind.
     const bud = buddyMon();
     if (bud && mode !== 'title' && B.map === P.map) {
-      const bx = Math.round(B.px - ox), by = Math.round(B.py - oy);
+      const bx = B.px - ox, by = B.py - oy;
       things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) });
       if (now < budEmoteUntil) things.push({ y: 1e9, draw: () => {
         bg.fillStyle = '#16131c'; bg.fillRect(bx + 2, by - 21, 12, 10); bg.fillStyle = '#ffffff'; bg.fillRect(bx + 3, by - 20, 10, 8); bg.fillStyle = '#e33'; bg.fillRect(bx + 7, by - 19, 2, 4); bg.fillRect(bx + 7, by - 14, 2, 1);
@@ -733,11 +758,11 @@
       tags.push([x, y, info.owner ? `${info.owner.name}'s House` : `House ${hs.id} · For Sale`]);
     }
     if (mode !== 'title') for (const o of others.values()) {
-      const dx = Math.round(o.px - ox), dy = Math.round(o.py - oy);
+      const dx = o.px - ox, dy = o.py - oy;
       if (dx < -32 || dy < -48 || dx > view.bw + 32 || dy > view.bh + 32) continue;
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(o.dir));
       things.push({ y: o.py + 15.4, draw: () => { bg.drawImage(sheet(o.look), o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20); if (o.busy) drawDots(dx, dy, now); } });
-      if (o.buddy) { const st = o.bud; things.push({ y: st.py + 15, draw: () => drawBuddy(o.buddy, Math.round(st.px - ox), Math.round(st.py - oy), now, st) }); }
+      if (o.buddy) { const st = o.bud; things.push({ y: st.py + 15, draw: () => drawBuddy(o.buddy, st.px - ox, st.py - oy, now, st) }); }
       tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
     }
     // A wild Pokémon waiting to be battled.
@@ -772,16 +797,15 @@
       for (const [lx, ly, col, rad] of window.WATown.lights(m)) { const x = lx - ox, y = ly - oy; if (x < -60 || y < -60 || x > view.bw + 60 || y > view.bh + 60) continue; const gl = bg.createRadialGradient(x, y, 1, x, y, rad); gl.addColorStop(0, `rgba(${col},.55)`); gl.addColorStop(1, `rgba(${col},0)`); bg.fillStyle = gl; bg.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
       for (const b of m.buildings) { const x = b.x * T - ox + b.w * 8, y = (b.y + b.h) * T - oy - 8; const gl = bg.createRadialGradient(x, y, 2, x, y, 40); gl.addColorStop(0, 'rgba(255,220,140,.35)'); gl.addColorStop(1, 'rgba(255,220,140,0)'); bg.fillStyle = gl; bg.fillRect(x - 40, y - 40, 80, 80); }
     }
-    out.imageSmoothingEnabled = false;
-    out.drawImage(buf, 0, 0, view.bw, view.bh, 0, 0, view.bw * view.S * view.dpr, view.bh * view.S * view.dpr);
+    out.setTransform(1, 0, 0, 1, 0, 0);
     if (tags.length) nameTags(tags);
   }
   // Names over other trainers, in a real font on top of the pixels.
   function nameTags(tags) {
-    const k = view.S * view.dpr, d = view.dpr, fs = Math.round(11 * d), hh = Math.round(16 * d);
+    const k = view.k, d = view.dpr, fs = Math.round(11 * d), hh = Math.round(16 * d);
     out.font = `700 ${fs}px system-ui, -apple-system, 'Segoe UI', sans-serif`; out.textAlign = 'center'; out.textBaseline = 'middle';
     for (const [x, y, name] of tags) {
-      const tx = x * k, ty = y * k - hh / 2 - 2 * d, w = out.measureText(name).width + 12 * d;
+      const tx = (x - view.fx) * k, ty = (y - view.fy) * k - hh / 2 - 2 * d, w = out.measureText(name).width + 12 * d;
       out.fillStyle = 'rgba(12,14,24,.62)';
       out.beginPath(); if (out.roundRect) out.roundRect(tx - w / 2, ty - hh / 2, w, hh, hh / 2); else out.rect(tx - w / 2, ty - hh / 2, w, hh); out.fill();
       out.fillStyle = '#ffffff'; out.fillText(name, tx, ty + d / 2);
@@ -1191,13 +1215,16 @@
   // Steps walked with the Buddy go to the server now and then; every 25 earn it experience.
   let walkSteps = 0, walking = false;
   async function reportWalk(force) {
-    if (walking || !S || !S.buddy || !walkSteps) return;
-    if (!force && walkSteps < (S.buddy_every || 25)) return;
+    if (walking || !S || !walkSteps) return;
+    const sick = (S.party || []).some((p) => p.status);
+    if (!S.buddy && !sick) { walkSteps = 0; return; }
+    if (!force && walkSteps < (sick ? 10 : (S.buddy_every || 25))) return;
     const n = walkSteps; walkSteps = 0; walking = true;
     try {
       const j = await api('walk', { steps: n });
       for (const e of j.events || []) {
         if (e.t === 'xp') floatXp(`+${e.n} Exp.`);
+        else if (e.t === 'cured') toast(e.text, 2400);
         else if (e.t === 'level' || e.t === 'learned') toast(e.text, 2600);
         else if (e.t === 'evolve') laterEvo.push(e);
       }
@@ -1272,17 +1299,31 @@
   }
 
   function hpClass(hp, max) { const p = hp / Math.max(1, max); return p > 0.5 ? '' : p > 0.2 ? 'mid' : 'low'; }
+  const STAGE_SHORT = ['Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed', 'Accuracy', 'Evasion'];
   function hud(side) {
-    const name = h('b'), lvl = h('small'), st = h('span', { class: 'wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
-    const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn' }), xp = h('i'), conf = h('span', { class: 'wb-status conf', hidden: true, title: 'Confused' }, 'CNF');
+    const name = h('b'), lvl = h('small'), st = h('span', { class: 'wb-tag wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
+    const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn' }), xp = h('i');
+    // Clear labels (the owner, 21 Nov 2026): the condition in words, confusion, seeds and every raised or lowered stat.
+    const tags = h('div', { class: 'wb-tags', 'aria-live': 'polite' });
+    const conf = h('span', { class: 'wb-tag conf', hidden: true }, 'Confused'), seed = h('span', { class: 'wb-tag seed', hidden: true }, 'Seeded');
+    const stagesEl = h('span', { class: 'wb-stages' });
     const shine = shinyMark(true); shine.hidden = true;
-    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, st, conf, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, tags, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    tags.append(st, conf, seed, stagesEl);
+    const mark = () => { tags.hidden = st.hidden && conf.hidden && seed.hidden && !stagesEl.childElementCount; };
+    mark();
     return {
       el,
       set(m) { name.textContent = m.name; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
       hp(hp, max, instant) { if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
-      status(s) { st.hidden = !s; st.className = `wb-status ${s || ''}`; st.textContent = STATUS[s] || ''; st.title = STATUS_NAME[s] || ''; },
-      confused(on) { conf.hidden = !on; },
+      status(s) { st.hidden = !s; st.className = `wb-tag wb-status ${s || ''}`; st.textContent = STATUS_NAME[s] || ''; mark(); const img = el.dataset.img && document.getElementById(el.dataset.img); if (img) { img.classList.remove('st-par', 'st-brn', 'st-psn', 'st-tox', 'st-slp', 'st-frz'); if (s) img.classList.add(`st-${s}`); } },
+      confused(on) { conf.hidden = !on; mark(); },
+      seeded(on) { seed.hidden = !on; mark(); },
+      stages(a) {
+        const list = (a || []).map((n, i) => [n, i]).filter(([n]) => n);
+        stagesEl.replaceChildren(...list.map(([n, i]) => h('span', { class: `wb-tag ${n > 0 ? 'up' : 'down'}` }, `${STAGE_SHORT[i]} ${n > 0 ? '▲' : '▼'}${Math.abs(n)}`)));
+        mark();
+      },
       level(l) { lvl.textContent = `Lv. ${l}`; },
       xp(m) { const span = Math.max(1, m.xp_next - m.xp_from); xp.style.width = `${Math.min(100, (100 * (m.xp - m.xp_from)) / span)}%`; },
     };
@@ -1300,6 +1341,7 @@
     const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.dex, { shiny: wild.shiny }); } });
     const meImg = h('img', { class: 'wb-sprite me', alt: '' });
     const foeHud = hud('foe'), meHud = hud('me');
+    foeImg.id = 'wbFoeImg'; meImg.id = 'wbMeImg'; foeHud.el.dataset.img = 'wbFoeImg'; meHud.el.dataset.img = 'wbMeImg';
     const [rname, rcol] = RARITY[B.tier] || RARITY.common;
     field.append(h('div', { class: 'wb-wx-layer' }), h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el, wx, h('span', { class: 'wb-rar', style: `--rc:${rcol}` }, wild.shiny ? `Shiny · ${rname}` : rname));
     const text = h('p', { class: 'wb-text', 'aria-live': 'polite' });
@@ -1313,6 +1355,9 @@
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
     const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
     showMine(mine()); meHud.confused(B.me_confused);
+    const syncTags = () => { const b = S.battle; if (!b) return; meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); };
+    syncTags();
+    let lastType = 'normal';
     // Text: types out, waits a moment (a tap skips ahead).
     let skip = null;
     text.addEventListener('click', () => skip && skip());
@@ -1333,16 +1378,19 @@
       for (const e of list) {
         switch (e.t) {
           case 'appear': await line(e.text, 1100); break;
-          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); meHud.confused(false); await line(e.text, 700); break; }
-          case 'move': { const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break; }
-          case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
+          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); meHud.confused(false); meHud.seeded(false); meHud.stages([]); await line(e.text, 700); break; }
+          case 'stat': { if (e.stages) sideHud(e.side).stages(e.stages); fxStat(e.side, e.up); await line(e.text, 900); break; }
+          case 'seeded': sideHud(e.side).seeded(true); fxRing(e.side, '#7fd858'); await line(e.text, 900); break;
+          case 'cured': await line(e.text, 800); break;
+          case 'move': { lastType = e.type || 'normal'; const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break; }
+          case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.dmg) fxHit(other, lastType); if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
           case 'crit': await line(e.text, 800); break;
           case 'eff': { const tag = h('div', { class: `wb-eff ${e.eff > 1 ? 'up' : 'down'}`, style: e.side === 'me' ? 'left:22%;top:52%' : 'right:18%;top:18%' }, e.eff >= 4 ? 'Extremely Effective!' : e.eff > 1 ? 'Super Effective!' : 'Not Very Effective'); field.append(tag); setTimeout(() => tag.remove(), 1200); await line(e.text, 800); break; }
           case 'weather': setWeather(e.weather); await line(e.text, 1000); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 900); break;
           case 'immune': await line(e.text, 900); break;
           case 'heal': sideHud(e.side).hp(e.hp, e.max); if (e.status_cleared) sideHud(e.side).status(''); await sleep(350); if (e.text) await line(e.text, 800); break;
-          case 'status': sideHud(e.side).status(e.status); await line(e.text, 900); break;
+          case 'status': sideHud(e.side).status(e.status); if (e.status) fxRing(e.side, STATUS_C[e.status] || '#fff'); await line(e.text, 900); break;
           case 'faint': sideImg(e.side).classList.add('faint'); await sleep(450); await line(e.text, 1000); break;
           case 'throw': {
             ballEl = h('div', { class: 'wb-ball', style: `--bc:${BALL_C[e.ball] || '#e33'};left:18%;bottom:30%` });
@@ -1376,6 +1424,17 @@
       }
     }
     function flash(where) { const f = h('div', { class: 'wb-flash' }); where.append(f); setTimeout(() => f.remove(), 400); }
+    // Light battle drawing (the owner, 21 Nov 2026): a burst in the move's colour where it lands, a ring when a
+    // condition takes hold, arrows when a stat moves. Small, short, and nothing at all with reduced motion.
+    function at(side) { const img = sideImg(side), fr = field.getBoundingClientRect(), r = img.getBoundingClientRect(); return [r.left - fr.left + r.width / 2, r.top - fr.top + r.height * 0.55, r.width, r.height]; }
+    function fxHit(side, type) {
+      const [x, y, w] = at(side), c = TYPE_C[type] || '#ffffff', size = Math.max(60, Math.min(160, w * 0.8));
+      const burst = h('div', { class: 'wb-fx burst', style: `left:${x}px;top:${y}px;--c:${c};--z:${size}px` });
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.random() * 0.6, d = size * (0.55 + Math.random() * 0.25); burst.append(h('i', { style: `--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px` })); }
+      field.append(burst); setTimeout(() => burst.remove(), 600);
+    }
+    function fxRing(side, c) { const [x, y, w] = at(side); const r = h('div', { class: 'wb-fx ring', style: `left:${x}px;top:${y}px;--c:${c};--z:${Math.max(70, Math.min(170, w * 0.9))}px` }); field.append(r); setTimeout(() => r.remove(), 700); }
+    function fxStat(side, up) { const [x, y, w, hh] = at(side); const a = h('div', { class: `wb-fx arrows ${up ? 'up' : 'down'}`, style: `left:${x}px;top:${y}px;--w:${Math.max(60, w * 0.7)}px;--h:${Math.max(60, hh * 0.8)}px` }); field.append(a); setTimeout(() => a.remove(), 800); }
     // The damage, floating up from the Pokémon that took it.
     function popDamage(side, n, crit, eff) {
       const img = sideImg(side), fr = field.getBoundingClientRect(), r = img.getBoundingClientRect();
@@ -1388,6 +1447,7 @@
       try { j = await api('act', Object.assign({ turn: S.battle ? S.battle.turn : 0 }, body)); } catch (e) { await line(e.message, 1200); try { await api('save'); } catch (_) { /* keep what we have */ } if (!S.battle) return finish(); return S.battle.must_switch ? switchMenu(true) : choose(); }
       await play(j.events || []);
       if (result || !S.battle) return finish();
+      syncTags();
       if (S.battle.must_switch) return switchMenu(true);
       return choose();
     }
@@ -1516,6 +1576,8 @@
           case 'hit': { const img = sideImg(e.side); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } sideHud(e.side).hp(e.hp, e.max); await sleep(420); if (e.text) await line(e.text, 750); break; }
           case 'heal': sideHud(e.side).hp(e.hp, e.max); await sleep(300); if (e.text) await line(e.text, 750); break;
           case 'status': sideHud(e.side).status(e.status); await line(e.text, 850); break;
+          case 'stat': if (e.stages) sideHud(e.side).stages(e.stages); await line(e.text, 850); break;
+          case 'seeded': sideHud(e.side).seeded(true); await line(e.text, 850); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 800); break;
           case 'faint': sideImg(e.side).classList.add('faint'); await sleep(400); await line(e.text, 900); break;
           case 'weather': field.dataset.wx = e.weather || ''; await line(e.text, 900); break;

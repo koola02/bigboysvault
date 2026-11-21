@@ -399,7 +399,7 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             }
             Absorb::Boost(i) => {
                 them.stages[i] = (them.stages[i] + 1).min(6);
-                ev.push(json!({ "t": "stat", "side": other, "up": true, "text": format!("{tname}'s {abn} raised its {}!", STAGE_NAMES[i]) }));
+                ev.push(json!({ "t": "stat", "side": other, "stages": them.stages, "up": true, "text": format!("{tname}'s {abn} raised its {}!", STAGE_NAMES[i]) }));
                 return (false, false);
             }
             Absorb::Flash => {
@@ -503,7 +503,7 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             ev.push(json!({ "t": "text", "text": format!("{tname} is already seeded!") }));
         } else {
             them.seeded = true;
-            ev.push(json!({ "t": "text", "text": format!("{tname} was seeded!") }));
+            ev.push(json!({ "t": "seeded", "side": other, "text": format!("{tname} was seeded!") }));
         }
     }
     // Healing moves.
@@ -548,7 +548,7 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
                 };
                 format!("{mon_name}'s {}{how} {}!", STAGE_NAMES[i], if ch > 0 { "rose" } else { "fell" })
             };
-            ev.push(json!({ "t": "stat", "side": side_key, "up": ch > 0, "text": text }));
+            ev.push(json!({ "t": "stat", "side": side_key, "stages": side.stages, "up": ch > 0, "text": text }));
         }
         if lowered {
             ab::competitive(mon, side, &mon_name, side_key, ev);
@@ -605,7 +605,7 @@ pub fn run_turn(a: &mut Mon, a_side: &mut Side, a_move: Option<&str>, b: &mut Mo
             // Steadfast: a flinch raises its Speed.
             if ab::has(m, "steadfast") && side.stages[4] < 6 {
                 side.stages[4] += 1;
-                ev.push(json!({ "t": "stat", "side": key, "up": true, "text": format!("{n}'s {} raised its Speed!", ab::title("steadfast")) }));
+                ev.push(json!({ "t": "stat", "side": key, "stages": side.stages, "up": true, "text": format!("{n}'s {} raised its Speed!", ab::title("steadfast")) }));
             }
             flinch_next = false;
             continue;

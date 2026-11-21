@@ -586,6 +586,9 @@ pub struct Save {
     /// Steps walked with a Buddy (for the walking rewards).
     #[serde(default)]
     pub buddy_steps: u64,
+    /// Steps walked since a party Pokémon got a burn, poison or paralysis (they wear off at `AIL_STEPS`).
+    #[serde(default)]
+    pub ail_steps: u32,
     /// The Buddy's finds (release 10l): the last report, and today's count (Manila day).
     #[serde(default)]
     pub forage_at: i64,
@@ -936,6 +939,37 @@ pub type Out = Result<Vec<Value>, String>;
 
 /// One turn of a battle. Everything that happens comes back as a list of events, in order, for the screen to play.
 pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
+    let mut ev = act_turn(save, action, now, rng)?;
+    if save.battle.is_none() {
+        after_battle(save, &mut ev);
+    }
+    Ok(ev)
+}
+
+/// Conditions after a battle (the owner, 21 Nov 2026: "Status effects don't seem to go away"): sleeping and frozen
+/// Pokémon wake up and thaw when the battle ends (confusion already ends with it). Burn, poison and paralysis stay
+/// until the Pokémon Center, a Full Heal, or `AIL_STEPS` steps of walking (`buddy_walk`).
+fn after_battle(save: &mut Save, ev: &mut Vec<Value>) {
+    let ids = save.party.clone();
+    for id in ids {
+        if let Some(m) = save.mon_mut(id) {
+            let what = match m.status.as_str() {
+                "slp" => "woke up",
+                "frz" => "thawed out",
+                _ => continue,
+            };
+            m.status.clear();
+            m.sleep = 0;
+            let name = m.data().name.clone();
+            ev.push(json!({ "t": "cured", "mon": id, "text": format!("{name} {what}!") }));
+        }
+    }
+}
+
+/// Steps of walking that wear off a burn, poison or paralysis outside battles.
+pub const AIL_STEPS: u32 = 40;
+
+fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     let mut b = save.battle.clone().ok_or("You're not in a battle.")?;
     let mut ev = vec![];
     b.turn += 1;
@@ -1449,15 +1483,44 @@ pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
     save.walk_at = now;
     let steps = steps.min(since as u32 * 9 + 30).min(400);
     save.steps += u64::from(steps);
+    let mut cured = vec![];
+    if save.battle.is_none() {
+        let sick = save.party.iter().any(|id| save.mon(*id).is_some_and(|m| !m.status.is_empty()));
+        if sick {
+            save.ail_steps += steps;
+            if save.ail_steps >= AIL_STEPS {
+                save.ail_steps = 0;
+                let ids = save.party.clone();
+                for id in ids {
+                    if let Some(m) = save.mon_mut(id) {
+                        let word = match m.status.as_str() {
+                            "brn" => "burn",
+                            "psn" | "tox" => "poison",
+                            "par" => "paralysis",
+                            "slp" => "sleepiness",
+                            "frz" => "ice",
+                            _ => continue,
+                        };
+                        m.status.clear();
+                        m.sleep = 0;
+                        let name = m.data().name.clone();
+                        cured.push(json!({ "t": "cured", "mon": id, "text": format!("{name}'s {word} wore off.") }));
+                    }
+                }
+            }
+        } else {
+            save.ail_steps = 0;
+        }
+    }
     if save.mon(save.buddy).filter(|m| !m.away).is_none() {
-        return Ok(vec![]);
+        return Ok(cured);
     }
     let before = save.buddy_steps;
     let after = before + u64::from(steps);
     save.buddy_steps = after;
     save.buddy_left = (after % u64::from(BUDDY_STEPS)) as u32;
     let gain: u64 = WALK_REWARDS.iter().map(|(n, xp)| (after / n - before / n) * xp).sum();
-    let mut ev = vec![];
+    let mut ev = cured;
     if gain > 0 {
         let id = save.buddy;
         gain_xp(save, id, gain, now, rng, &mut ev);
@@ -2238,7 +2301,8 @@ pub fn view(save: &Save, now: i64) -> Value {
 
 fn battle_view(b: &Battle) -> Value {
     json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
-        "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0 })
+        "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0,
+        "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded })
 }
 
 // ---------------------------------------------------------------- saving
@@ -3243,5 +3307,32 @@ mod forage_tests {
         assert!(tiers[5] > 20 && tiers[5] < 250, "Master Ball tier about 0.5%: {tiers:?}");
         assert_eq!(item_tier("master-ball"), "legendary");
         assert_eq!(item_tier("great-ball"), "uncommon");
+    }
+}
+
+#[cfg(test)]
+mod status_wears_off_tests {
+    use super::*;
+
+    #[test]
+    fn conditions_end() {
+        let mut rng = Rng::seeded(7);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let id = s.party[0];
+        s.mon_mut(id).unwrap().status = "slp".into();
+        let mut ev = vec![];
+        after_battle(&mut s, &mut ev);
+        assert!(s.mon(id).unwrap().status.is_empty() && ev.len() == 1, "asleep: wakes when the battle ends");
+        s.mon_mut(id).unwrap().status = "brn".into();
+        let mut ev = vec![];
+        after_battle(&mut s, &mut ev);
+        assert_eq!(s.mon(id).unwrap().status, "brn", "a burn stays after the battle");
+        buddy_walk(&mut s, 20, 100, &mut rng).unwrap();
+        assert_eq!(s.mon(id).unwrap().status, "brn");
+        let ev = buddy_walk(&mut s, 25, 110, &mut rng).unwrap();
+        assert!(s.mon(id).unwrap().status.is_empty(), "40 steps of walking: the burn wore off");
+        assert!(ev.iter().any(|e| e["t"] == "cured"));
     }
 }

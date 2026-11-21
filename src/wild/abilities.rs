@@ -228,7 +228,7 @@ pub fn on_enter(m: &Mon, mine: bool, other: &Mon, them: &mut Side, field: &mut F
             } else if them.stages[0] > -6 {
                 them.stages[0] = (them.stages[0] - stage_change(other, 1)).max(-6);
                 let side = if mine { "foe" } else { "me" };
-                ev.push(json!({ "t": "stat", "side": side, "up": false, "text": format!("{name}'s {ab} cuts {}'s Attack!", lower_the(&oname)) }));
+                ev.push(json!({ "t": "stat", "side": side, "stages": them.stages, "up": false, "text": format!("{name}'s {ab} cuts {}'s Attack!", lower_the(&oname)) }));
                 competitive(other, them, &oname, side, ev);
             }
         }
@@ -325,7 +325,7 @@ pub fn end_turn(m: &mut Mon, us: &mut Side, field: &Field, mine: bool, foe: Foe,
     }
     if ab == "speed-boost" && us.stages[4] < 6 {
         us.stages[4] += 1;
-        ev.push(json!({ "t": "stat", "side": key, "up": true, "text": format!("{name}'s {} raised its {}!", title(&ab), STAGE_NAMES[4]) }));
+        ev.push(json!({ "t": "stat", "side": key, "stages": us.stages, "up": true, "text": format!("{name}'s {} raised its {}!", title(&ab), STAGE_NAMES[4]) }));
     }
     if !m.status.is_empty() && (ab == "shed-skin" && rng.below(3) == 0 || ab == "hydration" && field.weather == "rain") {
         m.status.clear();
@@ -338,7 +338,7 @@ pub fn end_turn(m: &mut Mon, us: &mut Side, field: &Field, mine: bool, foe: Foe,
 pub fn competitive(m: &Mon, side: &mut Side, name: &str, key: &str, ev: &mut Vec<Value>) {
     if has(m, "competitive") && m.hp > 0 && side.stages[2] < 6 {
         side.stages[2] = (side.stages[2] + 2).min(6);
-        ev.push(json!({ "t": "stat", "side": key, "up": true, "text": format!("{name}'s {} sharply raised its {}!", title("competitive"), STAGE_NAMES[2]) }));
+        ev.push(json!({ "t": "stat", "side": key, "stages": side.stages, "up": true, "text": format!("{name}'s {} sharply raised its {}!", title("competitive"), STAGE_NAMES[2]) }));
     }
 }
 
@@ -347,7 +347,7 @@ pub fn weak_armor(m: &Mon, side: &mut Side, name: &str, key: &str, ev: &mut Vec<
     if has(m, "weak-armor") && m.hp > 0 {
         side.stages[1] = (side.stages[1] - 1).max(-6);
         side.stages[4] = (side.stages[4] + 2).min(6);
-        ev.push(json!({ "t": "stat", "side": key, "up": true, "text": format!("{name}'s {}: its Defense fell and its Speed rose sharply!", title("weak-armor")) }));
+        ev.push(json!({ "t": "stat", "side": key, "stages": side.stages, "up": true, "text": format!("{name}'s {}: its Defense fell and its Speed rose sharply!", title("weak-armor")) }));
     }
 }
 

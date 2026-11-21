@@ -547,7 +547,7 @@
         if (!g.present || g.def.map !== m.id) continue;
         for (const e of g.members) {
           if (!vis(e)) continue;
-          const x = Math.round(e.px - ox), y = Math.round(e.py - oy);
+          const x = e.px - ox, y = e.py - oy;
           const ts = talkState(e, now);
           if (e.look) {
             const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(e.dir));
@@ -564,7 +564,7 @@
       }
       for (const s of sights) {
         if (!s.present || s.map !== m.id || !vis(s)) continue;
-        const x = Math.round(s.px - ox), y = Math.round(s.py - oy);
+        const x = s.px - ox, y = s.py - oy;
         const im = h.monIcon(s.mon);
         let alpha = null;
         if (s === mewtwo) { const p = now - s.start, left = s.until - now; alpha = Math.max(0, Math.min(1, Math.min(p, left) / 500)); }
@@ -573,7 +573,7 @@
       }
       if (m.id === 'valley') for (const e of yards.values()) {
         if (!vis(e)) continue;
-        const x = Math.round(e.px - ox), y = Math.round(e.py - oy);
+        const x = e.px - ox, y = e.py - oy;
         const im = h.monIcon(e.mon, e.shiny);
         things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
         if (e.rest && e.motion !== 'float') over.push(() => bubble(c, x + 2, y - 2, 'z', now));

@@ -360,6 +360,40 @@ span.wt-mini { cursor: default; }
 .wi-row.rare { box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px rgba(239, 200, 115, .15); }
 @media (max-width: 420px) { .wt-mini img { width: 40px; height: 40px; } .wt-side img { width: 64px; height: 64px; } }
 
+/* Battle labels and light effects (the owner, 21 Nov 2026). */
+.wb-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.wb-tags[hidden] { display: none; }
+.wb-stages { display: contents; }
+.wb-tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,.12); color: #fff; font: 800 .68rem/1.5 var(--font); white-space: nowrap; }
+.wb-tag[hidden] { display: none; }
+.wb-tag.up { background: rgba(255,120,80,.24); color: #ffc0a8; }
+.wb-tag.down { background: rgba(90,160,255,.24); color: #b4d4ff; }
+.wb-tag.conf { background: rgba(255,120,200,.24); color: #ffc2e8; }
+.wb-tag.seed { background: rgba(120,210,90,.24); color: #c8f2b0; }
+.wb-tag.wb-status.par { background: #c9a227; } .wb-tag.wb-status.brn { background: #e0643c; } .wb-tag.wb-status.psn, .wb-tag.wb-status.tox { background: #a052c4; } .wb-tag.wb-status.slp { background: #7c8597; } .wb-tag.wb-status.frz { background: #4fa8cf; }
+/* A Pokémon with a condition shows it. */
+.wb-sprite.st-brn { filter: drop-shadow(0 0 3px #ff7a3c) saturate(1.15); }
+.wb-sprite.st-psn, .wb-sprite.st-tox { filter: drop-shadow(0 0 3px #b86ad8); animation: wbPsn 1.6s ease-in-out infinite; }
+.wb-sprite.st-par { animation: wbPar 1.8s steps(1) infinite; }
+.wb-sprite.st-frz { filter: saturate(.35) brightness(1.2) hue-rotate(170deg) drop-shadow(0 0 3px #bfefff); }
+.wb-sprite.st-slp { filter: brightness(.9) saturate(.8); }
+@keyframes wbPsn { 50% { filter: drop-shadow(0 0 6px #b86ad8) hue-rotate(-20deg); } }
+@keyframes wbPar { 0%, 88% { filter: none; } 90%, 96% { filter: brightness(1.8) sepia(1) hue-rotate(10deg) saturate(3); } }
+.wb-fx { position: absolute; z-index: 3; pointer-events: none; }
+.wb-fx.burst { width: 0; height: 0; }
+.wb-fx.burst::before { content: ""; position: absolute; left: calc(var(--z) / -2); top: calc(var(--z) / -2); width: var(--z); height: var(--z); border-radius: 50%; background: radial-gradient(closest-side, #fff 0 18%, var(--c) 40%, transparent 72%); animation: wbBurst .45s ease-out forwards; mix-blend-mode: screen; }
+.wb-fx.burst i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; background: var(--c); box-shadow: 0 0 0 2px rgba(255,255,255,.7); animation: wbSpark .5s ease-out forwards; }
+@keyframes wbBurst { from { transform: scale(.25); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+@keyframes wbSpark { from { transform: translate(0, 0) scale(1); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; } }
+.wb-fx.ring { width: var(--z); height: calc(var(--z) * .45); margin: calc(var(--z) * -.225) 0 0 calc(var(--z) / -2); border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 12px var(--c); animation: wbRing .65s ease-out forwards; }
+@keyframes wbRing { from { transform: translateY(30%) scale(.4); opacity: 1; } to { transform: translateY(-60%) scale(1.15); opacity: 0; } }
+.wb-fx.arrows { width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); opacity: .85; mix-blend-mode: screen;
+  -webkit-mask: linear-gradient(transparent, #000 25%, #000 75%, transparent); mask: linear-gradient(transparent, #000 25%, #000 75%, transparent); }
+.wb-fx.arrows.up { background: repeating-linear-gradient(180deg, transparent 0 10px, rgba(255,130,90,.85) 10px 16px); animation: wbUp .75s linear forwards; }
+.wb-fx.arrows.down { background: repeating-linear-gradient(180deg, transparent 0 10px, rgba(100,170,255,.85) 10px 16px); animation: wbDown .75s linear forwards; }
+@keyframes wbUp { from { background-position: 0 0; opacity: .9; } to { background-position: 0 -64px; opacity: 0; } }
+@keyframes wbDown { from { background-position: 0 0; opacity: .9; } to { background-position: 0 64px; opacity: 0; } }
+
 /* Big screens: the battle is a centred stage, with bigger Pokémon and boxes. */
 @media (min-width: 760px) {
   .wb { align-items: center; background: radial-gradient(120% 90% at 50% 30%, #1b2948, #0b0d14 70%); }
@@ -372,6 +406,20 @@ span.wt-mini { cursor: default; }
   .wb-text { font-size: 1.1rem; }
 }
 @media (min-width: 760px) and (max-height: 760px) { .wb-sprite.foe { --s: 2.5; } .wb-sprite.me { --s: 2.8; } }
+/* Computers (the owner, 21 Nov 2026: "too small for desktop"): the boxes, menus and Pokémon a size up. */
+@media (min-width: 1200px) and (min-height: 780px) {
+  .wa-top, .wa-hud, .wm, .wa-screen, .wa-pick, .wa-dialog, .wa-toast, .wa-banner, .wa-spot, .wa-ask, .wa-load-in, .wb-hud { zoom: 1.2; }
+  .wb-field, .wb-panel { width: min(1280px, 100%); }
+  .wb-sprite.foe { --s: 3.7; } .wb-sprite.me { --s: 4.2; }
+  .wb-plat.foe { max-width: 380px; } .wb-plat.me { max-width: 460px; }
+  .wb-text { font-size: 1.3rem; padding: 14px 18px; }
+  .wb-opt { min-height: 68px; } .wb-opt b { font-size: 1.2rem; } .wb-opt small { font-size: .9rem; }
+}
+@media (min-width: 1600px) and (min-height: 950px) {
+  .wa-top, .wa-hud, .wm, .wa-screen, .wa-pick, .wa-dialog, .wa-toast, .wa-banner, .wa-spot, .wa-ask, .wa-load-in, .wb-hud { zoom: 1.35; }
+  .wb-field, .wb-panel { width: min(1440px, 100%); }
+  .wb-sprite.foe { --s: 4.2; } .wb-sprite.me { --s: 4.8; }
+}
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 

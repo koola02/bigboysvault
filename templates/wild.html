@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..150,600..900&display=swap">
-<link rel="stylesheet" href="/static/wild.css?v=12">
+<link rel="stylesheet" href="/static/wild.css?v=13">
 </head>
 <body>
 {#- Wild Adventures (the owner, 21 Nov 2026): a small Pokémon-style RPG in Vault Arcade. Its own full-screen page with a
@@ -69,8 +69,8 @@
 {#- Private (the owner, 21 Nov 2026): the game's code only reaches those let in (/arcade/wild-adventures/js/…). -#}
 {% if signed && access == "ok" %}<script src="/arcade/wild-adventures/js/wild-map.js?v=9"></script>
 <script src="/arcade/wild-adventures/js/wild-town.js?v=3"></script>
-<script src="/arcade/wild-adventures/js/wild-life.js?v=2"></script>
-<script src="/arcade/wild-adventures/js/wild.js?v=18"></script>
+<script src="/arcade/wild-adventures/js/wild-life.js?v=3"></script>
+<script src="/arcade/wild-adventures/js/wild.js?v=19"></script>
 {% else %}<script>
 (() => {
   const st = document.getElementById('waStatus'), bar = document.getElementById('waBar'), ask = document.getElementById('waAsk');
