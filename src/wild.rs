@@ -569,6 +569,11 @@ pub struct Mon {
     pub met: u32,
     #[serde(default)]
     pub nick: String,
+    /// Its DNA (release 13d; the owner, 22 Nov 2026: "a unique dna for each pokemon ... each unique animation must be
+    /// birthed from each unique dna"): 128 bits, 32 hex digits, fixed at birth and kept through evolution and trades.
+    /// Every gene of its battle animations is read from it (static/wild-fx.js).
+    #[serde(default)]
+    pub dna: String,
     /// In a trainer battle: its trainer's name, so every line reads "Hayme's Pikachu" for both (release 10h).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag: String,
@@ -745,7 +750,8 @@ impl Mon {
         let heft = (u32::from(size) / 2 + (rng.below(65) + rng.below(64))) as u8;
         let pers = rng.below(PERSONALITIES.len() as u32) as u8;
         let form = if s.forms.is_empty() { String::new() } else { s.forms[rng.below(s.forms.len() as u32) as usize].key.clone() };
-        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new() };
+        let dna = birth_dna(rng);
+        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna };
         m.hp = m.max_hp();
         m
     }
@@ -1090,13 +1096,6 @@ impl Save {
                     ev.push(json!({ "t": "unlock", "area": a.id, "text": format!("{} is open to you now.", a.name) }));
                 }
             }
-        }
-    }
-    /// The Pokémon Center heals every Pokémon the trainer has (the team, the Buddy, Storage), not those away
-    /// training (the owner, 21 Nov 2026: a Buddy from Storage kept its condition after the Center).
-    fn heal_all(&mut self) {
-        for m in self.mons.iter_mut().filter(|m| !m.away) {
-            m.heal();
         }
     }
     /// The team and the Buddy (who may come from Storage): the Pokémon walking with the trainer.
@@ -2876,14 +2875,14 @@ fn mon_view(m: &Mon) -> Value {
         "ha": m.ha && !s.hidden.is_empty(), "gender": m.gender, "nick": m.nick, "call": m.call(), "pic": pic(m), "form": m.form, "form_name": form_name(m),
         "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "pers": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].0,
         "characteristic": m.characteristic(), "height": m.height(), "weight": m.weight(), "size": m.size, "heft": m.heft, "size_class": size_class(m.size),
-        "ot": m.ot, "met": m.met, "idno": id_no(m.id), "judge": m.ivs.map(judge),
+        "ot": m.ot, "met": m.met, "idno": id_no(m.id), "judge": m.ivs.map(judge), "dna": m.dna,
     })
 }
 
 /// A Pokémon in short, for other trainers to see (cards, trades).
 pub fn mon_mini(m: &Mon) -> Value {
     let s = m.data();
-    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "gender": m.gender, "nick": m.nick, "pic": pic(m), "size": m.size, "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1 })
+    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "types": s.types, "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "gender": m.gender, "nick": m.nick, "pic": pic(m), "size": m.size, "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "dna": m.dna })
 }
 
 /// Everything the game screen needs about a trainer.
@@ -2957,7 +2956,7 @@ pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
 /// The newest save format: 3 (release 10f, the level tables raised by half).
-pub const SAVE_V: u32 = 5;
+pub const SAVE_V: u32 = 6;
 
 /// Trainer XP owed for what a trainer did before release 12e (the owner, 21 Nov 2026: "corrective action based on the
 /// adjustment of the trainer xp"): 10 for every 150 steps walked, and for each wild win the new 3 a level less the 6 it
@@ -2991,6 +2990,15 @@ pub fn upgrade(s: &mut Save) {
         let name = s.name.clone();
         for m in s.mons.iter_mut() {
             give_identity(m, &name);
+        }
+        s.v = 5;
+    }
+    if s.v == 5 {
+        // Version 5 → 6 (release 13d): every Pokémon it already has gets its DNA, once, from what it already is.
+        for m in s.mons.iter_mut() {
+            if m.dna.is_empty() {
+                m.dna = dna_of_old(m);
+            }
         }
         s.v = SAVE_V;
         return;
@@ -4530,5 +4538,69 @@ mod identity_tests {
             engine::use_move(&mut a, &mut sa, &mut b, &mut sb, &mut field, "attract", true, true, engine::Foe::Wild, &mut rng, &mut ev);
             assert_eq!(sb.infatuated, works, "{ga} on {gb}: {ev:?}");
         }
+    }
+}
+
+// ---------------------------------------------------------------- DNA (release 13d)
+
+static DNA_BIRTHS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A newborn's DNA: two 64-bit halves from the system's secure randomness (so the game's own random numbers, and with
+/// them every battle and encounter, are untouched), each mixed with a count of every birth since the server started.
+fn birth_dna(_rng: &mut Rng) -> String {
+    use rand_core::{OsRng, RngCore};
+    let n = DNA_BIRTHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let a = engine::mix(OsRng.next_u64() ^ n.rotate_left(32));
+    let b = engine::mix(OsRng.next_u64() ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    format!("{a:016x}{b:016x}")
+}
+/// DNA for a Pokémon caught before DNA existed: worked out once from everything it already is (its number, when it
+/// was caught, its kind, its hidden strengths, size, personality and nature), so it is the same however often asked.
+pub fn dna_of_old(m: &Mon) -> String {
+    let kind = m.sp.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    let ivs = m.ivs.iter().fold(0u64, |h, v| h.wrapping_mul(37).wrapping_add(u64::from(*v)));
+    let me = u64::from(m.size) | u64::from(m.heft) << 8 | u64::from(m.pers) << 16 | u64::from(m.shiny) << 24;
+    let nat = m.nature.bytes().fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
+    let a = engine::mix(m.id ^ (m.caught as u64).rotate_left(21) ^ kind);
+    let b = engine::mix(ivs ^ me.rotate_left(40) ^ nat ^ a.rotate_left(13));
+    format!("{a:016x}{b:016x}")
+}
+
+#[cfg(test)]
+mod dna_tests {
+    use super::*;
+
+    #[test]
+    fn every_pokemon_has_its_own_dna() {
+        let mut rng = Rng::seeded(1);
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..5000 {
+            let m = Mon::new(["pikachu", "magikarp", "unown", "meowstic"][i % 4], 10, i % 7 == 0, &mut rng);
+            assert_eq!(m.dna.len(), 32);
+            assert!(m.dna.bytes().all(|b| b.is_ascii_hexdigit()));
+            assert!(seen.insert(m.dna.clone()), "two Pokémon share DNA");
+        }
+        // The same game random numbers twice still give different DNA.
+        let (mut a, mut b) = (Rng::seeded(9), Rng::seeded(9));
+        assert_ne!(Mon::new("pidgey", 5, false, &mut a).dna, Mon::new("pidgey", 5, false, &mut b).dna);
+        // Old Pokémon get theirs once, always the same; evolving keeps it.
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let mut old = s.clone();
+        old.v = 5;
+        for m in old.mons.iter_mut() {
+            m.dna.clear();
+        }
+        let mut again = old.clone();
+        upgrade(&mut old);
+        upgrade(&mut again);
+        assert!(old.mons.iter().all(|m| m.dna.len() == 32));
+        assert_eq!(old.mons[0].dna, again.mons[0].dna);
+        let before = old.mons[0].dna.clone();
+        let id = old.mons[0].id;
+        let mut ev = vec![];
+        evolve(&mut old, id, "charmeleon", 0, &mut ev);
+        assert_eq!(old.mons[0].sp, "charmeleon");
+        assert_eq!(old.mons[0].dna, before, "evolving keeps its DNA");
     }
 }

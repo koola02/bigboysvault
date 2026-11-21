@@ -73,7 +73,7 @@
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v == null || v === false) continue;
       if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v;
-      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v;
+      else if (k === 'ref') setTimeout(() => v(e), 0); else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v;
       else e.setAttribute(k, v === true ? '' : v);
     }
     for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
@@ -1753,10 +1753,11 @@
     const root = h('section', { class: 'wb', 'aria-label': 'Battle' }, field, panel);
     LAYER.append(root);
     foeHud.set(wild);
+    paintSpinda(foeImg, wild, false);
     setWeather(B.weather); foeHud.confused(B.foe_confused);
     let mineId = B.mine;
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
-    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
+    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
     showMine(mine()); meHud.confused(B.me_confused);
     const syncTags = () => { const b = S.battle; if (!b) return; showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
     syncTags();
@@ -1780,7 +1781,7 @@
     const fxs = FX ? FX.stage(field, sideImg) : null;
     let lastMove = null;
     const lookOf = (mon) => { const s = mon && D.species[mon.sp]; if (!s) return null; return (mon.gender === 'f' && s.look_f) || s.look || null; };
-    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t) }, extra); };
+    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t), kind: u && D.species[u.sp] }, extra); };
     const moveData = (slug, e) => (D.moves[slug] ? Object.assign({ slug }, D.moves[slug]) : { slug, type: e.type, cls: e.cls });
     const otherSide = (s) => (s === 'me' ? 'foe' : 'me');
     if (fxs) {
@@ -1985,6 +1986,7 @@
       img.classList.remove('faint');
       img.src = spr(m.pic || m.dex, { anim: true, back: side === 'me', shiny: m.shiny });
       img.onerror = () => { img.onerror = null; img.src = spr(m.pic || m.dex, { back: side === 'me', shiny: m.shiny }); };
+      paintSpinda(img, m, side === 'me');
       (side === 'me' ? meHud : foeHud).set(Object.assign({ xp: 0, xp_from: 0, xp_next: 1 }, m));
     }
     function sync() {
@@ -2009,7 +2011,7 @@
     const fxs = FX ? FX.stage(field, sideImg) : null;
     let lastMove = null;
     const lookOf = (mon) => { const s = mon && D.species[mon.sp]; if (!s) return null; return (mon.gender === 'f' && s.look_f) || s.look || null; };
-    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t) }, extra); };
+    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t), kind: u && D.species[u.sp] }, extra); };
     const moveData = (slug, e) => (D.moves[slug] ? Object.assign({ slug }, D.moves[slug]) : { slug, type: e.type, cls: e.cls });
     const otherSide = (s) => (s === 'me' ? 'foe' : 'me');
     if (fxs) {
@@ -2324,7 +2326,7 @@
       S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
       h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
     body.append(actions, h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
@@ -2363,7 +2365,41 @@
       ...fact('ID No.', p.idno),
       ...fact('Original Trainer', p.ot || '—'),
       ...fact('Met At', p.met ? `Level ${p.met}` : 'Unknown'),
-      ...fact('Hidden Strengths', (p.judge || []).map((j, i) => `${statShort[i]} ${j}`).join(' · '))));
+      ...fact('Hidden Strengths', (p.judge || []).map((j, i) => `${statShort[i]} ${j}`).join(' · ')),
+      ...(p.dna ? [h('dt', null, 'DNA'), h('dd', null, dnaStrip(p.dna), h('code', { class: 'wa-dna-code' }, p.dna.toUpperCase().match(/.{4}/g).join(' ')))] : [])));
+  }
+  // A Pokémon's DNA as sixteen coloured genes (release 13d): its hue from the gene, its brightness from the next.
+  function dnaStrip(dna) {
+    const strip = h('span', { class: 'wa-dna', 'aria-hidden': 'true' });
+    for (let i = 0; i < 32; i += 2) { const v = parseInt(dna.slice(i, i + 2), 16), w = parseInt(dna.slice((i + 2) % 32, (i + 4) % 32 || 32), 16); strip.append(h('i', { style: `background:hsl(${Math.round((v / 256) * 360)} 70% ${35 + Math.round((w / 255) * 30)}%)` })); }
+    return strip;
+  }
+  // Spinda (release 13d): every one has its own spots, painted on its picture from its DNA, as in the games.
+  const spindaCache = new Map();
+  function paintSpinda(img, mon, back) {
+    if (!img || !mon || mon.sp !== 'spinda' || !mon.dna) return;
+    const key = `${mon.dna}|${back ? 'b' : 'f'}|${mon.shiny ? 's' : ''}`;
+    if (spindaCache.has(key)) { img.src = spindaCache.get(key); return; }
+    const base = new Image();
+    base.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = base.naturalWidth; c.height = base.naturalHeight;
+        const g = c.getContext('2d'); g.drawImage(base, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+        const gs = window.WAFX ? window.WAFX.genes(mon.dna) : [];
+        const spot = mon.shiny ? [120, 168, 40] : [200, 56, 56];
+        // Four spots on the cream fur of the head and body, each placed and sized by two genes.
+        const spots = [[0.32, 0.22], [0.62, 0.22], [0.38, 0.5], [0.6, 0.55]].map(([bx, by], i) => ({ x: (bx + ((gs[i * 2] || 128) / 255 - 0.5) * 0.22) * c.width, y: (by + ((gs[i * 2 + 1] || 128) / 255 - 0.5) * 0.2) * c.height, r: c.width * (0.035 + ((gs[8 + i] || 128) / 255) * 0.03) }));
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+          const o = (y * c.width + x) * 4; if (px[o + 3] < 200) continue;
+          const r = px[o], gg = px[o + 1], b = px[o + 2]; if (!(r > 190 && gg > 160 && b > 110 && r - b > 30)) continue; // cream fur only
+          if (spots.some((s) => (x - s.x) ** 2 + (y - s.y) ** 2 <= s.r * s.r)) { px[o] = spot[0]; px[o + 1] = spot[1]; px[o + 2] = spot[2]; }
+        }
+        g.putImageData(d, 0, 0);
+        const url = c.toDataURL(); spindaCache.set(key, url); img.src = url;
+      } catch (_) { /* the plain picture stays */ }
+    };
+    base.src = spr(mon.pic || 327, { back, shiny: mon.shiny });
   }
 
   const dexState = { q: '', status: 'all', region: '', type: '', rarity: '', family: '' };
@@ -2845,6 +2881,8 @@
     const size = h('input', { type: 'range', min: '0', max: '255', value: '128', 'aria-label': 'Size' });
     const shiny = h('input', { type: 'checkbox', 'aria-label': 'Shiny' }), calm = h('input', { type: 'checkbox', 'aria-label': 'Calm' });
     const seed = h('input', { class: 'input', type: 'number', value: '1', style: 'width:90px', 'aria-label': 'Seed' });
+    const newDna = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const dnaIn = h('input', { class: 'input', value: newDna(), style: 'width:min(78vw,300px);font-family:monospace', 'aria-label': 'DNA', maxlength: '32' });
     let rate = 1;
     const field = h('div', { class: 'wb-field meadow' });
     const foeImg = h('img', { class: 'wb-sprite foe', alt: '' }), meImg = h('img', { class: 'wb-sprite me', alt: '' });
@@ -2852,19 +2890,19 @@
     const sideImg = (s) => (s === 'me' ? meImg : foeImg);
     const fxs = FX.stage(field, sideImg);
     const info = h('pre', { class: 'lab-recipe' });
-    const mon = (sp, side) => ({ sp, id: Number(seed.value) * 7 + (side === 'me' ? 1 : 2), gender: side === 'me' ? genSel.value : 'm', shiny: side === 'me' && shiny.checked, size: side === 'me' ? Number(size.value) : 128, pers: side === 'me' ? persSel.value : 'calm', nature: side === 'me' ? natSel.value : 'hardy' });
+    const mon = (sp, side) => ({ sp, id: Number(seed.value) * 7 + (side === 'me' ? 1 : 2), gender: side === 'me' ? genSel.value : 'm', shiny: side === 'me' && shiny.checked, size: side === 'me' ? Number(size.value) : 128, pers: side === 'me' ? persSel.value : 'calm', nature: side === 'me' ? natSel.value : 'hardy', dna: side === 'me' ? dnaIn.value.trim().toLowerCase() : '' });
     const picOf = (m) => { const s = D.species[m.sp]; return m.gender === 'f' && s.gdiff && s.id < 10000 ? `female/${s.id}` : s.id; };
     const lookOf = (m) => { const s = D.species[m.sp]; return (m.gender === 'f' && s.look_f) || s.look || null; };
-    const show = () => { const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'); meImg.src = spr(picOf(a), { anim: true, back: true, shiny: a.shiny }); foeImg.src = spr(picOf(d), { anim: true }); };
+    const show = () => { const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'); meImg.src = spr(picOf(a), { anim: true, back: true, shiny: a.shiny }); foeImg.src = spr(picOf(d), { anim: true }); paintSpinda(meImg, Object.assign({ pic: picOf(a) }, a), true); };
     const play = async (hitOnly) => {
       FX.settings.calm = calm.checked;
       const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'), slug = moveSel.value, md = Object.assign({ slug }, D.moves[slug]);
-      const o = { user: 'me', target: 'foe', userMon: a, targetMon: d, ulook: lookOf(a), tlook: lookOf(d), type: md.type, move: slug, moveData: md, lab: rate };
+      const o = { user: 'me', target: 'foe', userMon: a, targetMon: d, ulook: lookOf(a), tlook: lookOf(d), kind: D.species[a.sp], type: md.type, move: slug, moveData: md, lab: rate };
       info.textContent = JSON.stringify(FX.recipeFor(md, { type: FX.TYPE[md.type] || FX.TYPE.normal }), null, 1).slice(0, 1500);
       if (!hitOnly) await FX.move(fxs, o);
       if (md.cls !== 'status') await FX.impact(fxs, Object.assign({}, o, { crit: false, eff: 1 }));
     };
-    const sweep = async () => { const pool = kinds.filter(([, s]) => !s.mega); for (let i = 0; i < 10; i++) { atkSel.value = pool[(Number(seed.value) * 31 + i * 97) % pool.length][0]; show(); await sleep(450); await play(); await sleep(300); } };
+    const sweep = async () => { const pool = kinds.filter(([, s]) => !s.mega); for (let i = 0; i < 10; i++) { atkSel.value = pool[(Number(seed.value) * 31 + i * 97) % pool.length][0]; dnaIn.value = newDna(); show(); await sleep(450); await play(); await sleep(300); } };
     const speedBtn = (r, t) => h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { rate = r; play(); } }, t);
     for (const el of [atkSel, defSel, genSel, shiny]) el.addEventListener('change', show);
     const row = (...k) => h('div', { class: 'lab-row' }, ...k);
@@ -2873,10 +2911,11 @@
       h('h2', null, 'Effect Lab'),
       row(lbl('Move', moveSel), lbl('Attacker', atkSel), lbl('Target', defSel)),
       row(lbl('Gender', genSel), lbl('Personality', persSel), lbl('Nature', natSel), lbl('Size', size), lbl('Shiny', shiny), lbl('Calm', calm), lbl('Seed', seed)),
+      row(lbl('DNA', dnaIn), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { dnaIn.value = newDna(); play(); } }, 'New DNA')),
       row(h('button', { type: 'button', class: 'wa-btn sm', onclick: () => { rate = 1; play(); } }, 'Play'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => play(true) }, 'Hit Only'), speedBtn(0.5, 'Half Speed'), speedBtn(0.25, 'Quarter Speed'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: sweep }, 'Sweep Ten Pokémon')),
       info)));
     show();
-    window.__lab = { play, show, sel: { moveSel, atkSel, defSel, genSel, persSel, natSel, size, shiny, calm, seed }, fxs };
+    window.__lab = { play, show, sel: { moveSel, atkSel, defSel, genSel, persSel, natSel, size, shiny, calm, seed, dnaIn }, fxs };
   }
 
   (async function boot() {

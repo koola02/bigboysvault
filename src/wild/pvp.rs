@@ -341,6 +341,9 @@ impl Pvp {
             let d = m.data();
             json!({ "id": m.id, "sp": m.sp, "dex": d.id, "name": d.name, "shiny": m.shiny, "level": m.level, "hp": m.hp, "max": m.max_hp(), "status": m.status, "types": d.types,
                 "ability": abilities::title(m.ability()),
+                // Who it is (releases 13b, 13d): for its picture, its name and its own animations.
+                "pic": super::pic(m), "gender": m.gender, "call": m.call(), "nick": m.nick, "nature": m.nature(), "size": m.size, "dna": m.dna,
+                "pers": super::PERSONALITIES[usize::from(m.pers) % super::PERSONALITIES.len()].0,
                 "moves": m.moves.iter().map(|(k, pp)| { let x = mv(k); json!({ "key": k, "name": x.map(|x| x.name.clone()), "type": x.map(|x| x.kind.clone()), "cls": x.map(|x| x.cls.clone()), "power": x.map_or(0, |x| x.power), "pp": pp, "max": x.map_or(0, |x| x.pp) }) }).collect::<Vec<_>>() })
         };
         let seen_foe: Vec<Value> = self.seen[o].iter().filter_map(|i| self.team[o].get(*i).map(|m| (*i, m))).map(|(i, m)| json!({ "idx": i, "dex": m.data().id, "name": m.data().name, "level": m.level, "shiny": m.shiny, "hp": m.hp, "max": m.max_hp(), "status": m.status, "fainted": m.hp == 0 })).collect();

@@ -576,3 +576,7 @@ span.wt-mini { cursor: default; }
 .lab-recipe { max-height: 160px; overflow: auto; font-size: .7rem; background: rgba(0,0,0,.3); padding: 8px; border-radius: 8px; white-space: pre-wrap; }
 .wb.lab .wb-field { min-height: min(62vh, 440px); flex: none; }
 @media (max-height: 520px) { .wb-speed { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); right: auto; left: 50%; transform: translateX(-50%); } }
+/* Release 13d: a Pokémon's DNA. */
+.wa-dna { display: inline-flex; gap: 1px; vertical-align: middle; margin-right: 8px; border-radius: 3px; overflow: hidden; }
+.wa-dna i { display: block; width: 6px; height: 16px; }
+.wa-dna-code { font: 600 .72rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; word-break: normal; overflow-wrap: normal; color: var(--faint, #aab); }

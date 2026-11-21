@@ -13,6 +13,15 @@
 // personality set the tempo and the flourish, a shiny leaves sparkles, and a fixed random pattern for each
 // Pokémon-and-move pair (never Math.random for anything seen) shapes angles, spreads and small colour shifts.
 //
+// DNA (release 13d; the owner: "a unique dna for each pokemon ... each unique animation must be birthed from each
+// unique dna"): every Pokémon carries 128 bits of DNA from birth (the server makes it; see `birth_dna` in src/wild.rs)
+// and every kind has a kind DNA worked out here from its own data, so a kind that doesn't exist yet gets one too. The
+// sixteen genes of the Pokémon's DNA (`genes`) and the eight of its kind's (`kindGenes`) set the tempo, size, colour
+// turn, spread, arc, wobble, density, trail mix, body motion, flourish, burst angle, beam width, palette choice, ring
+// count, impact shape and a personal motif woven into its trails; its body shape (wings swoop, serpents slither, fish
+// dive, round ones bounce, four-legged ones dash low ...) sets how it moves. Two Pokémon never animate a move alike,
+// and one Pokémon always does it the same way.
+//
 // Settings (kept on each device): speed normal / fast / skip; "calm" follows the device's reduced-motion setting
 // unless chosen: no shaking, no full-screen flashes, small nudges, fewer particles. Particles are capped by a device
 // tier that steps down by itself when frames run slow. Used by static/wild.js (battles) and the Effect Lab.
@@ -39,6 +48,29 @@
   // ---------------------------------------------------------------- seeded randomness (stable per Pokémon and move)
   function hash(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+  // ---------------------------------------------------------------- DNA
+  // Sixteen genes (0-255) from a Pokémon's 32-digit DNA; one without DNA (the Effect Lab's made-up ones) gets genes
+  // from what is known about it, the same each time.
+  function genes(dna, fallback) {
+    let hexs = typeof dna === 'string' && /^[0-9a-f]{32}$/i.test(dna) ? dna : '';
+    if (!hexs) { const r = rng(hash(String(fallback || 'unknown'))); hexs = Array.from({ length: 16 }, () => Math.floor(r() * 256).toString(16).padStart(2, '0')).join(''); }
+    const g = []; for (let i = 0; i < 32; i += 2) g.push(parseInt(hexs.slice(i, i + 2), 16));
+    return g;
+  }
+  // A kind's DNA: eight genes from its own numbers (stats, types, size, colours, shape), so every kind, including those
+  // added later, has its own; its speed sets its natural tempo.
+  function kindGenes(kind, slug) {
+    const k = kind || {};
+    const src = [slug || '', (k.stats || []).join(','), (k.types || []).join(','), k.shape || '', k.look ? k.look.pal.join('') : '', k.weight || 0, k.height || 0].join('|');
+    const r = rng(hash(src)); const g = Array.from({ length: 8 }, () => Math.floor(r() * 256));
+    const spe = (k.stats || [])[5] || 70;
+    return { g, tempo: 0.9 + Math.min(0.25, Math.max(0, (spe - 30) / 520)), body: BODY[k.shape] || 'step' };
+  }
+  // How each body shape moves when it attacks.
+  const BODY = { wings: 'swoop', 'bug-wings': 'zigzag', squiggle: 'slither', fish: 'dive', ball: 'bounce', blob: 'bounce', quadruped: 'dash', legs: 'dash', upright: 'lean', humanoid: 'lean', arms: 'lean', tentacles: 'sway', heads: 'bob', armor: 'heavy' };
+  const MOTIFS = ['heart', 'star', 'spark', 'leaf', 'drop', 'bubble', 'feather', 'shard', 'dot', 'wisp', 'ring', 'flame'];
+  const IMPACTS = ['star', 'dot', 'shard', 'ring', 'dust', 'spark'];
 
   // ---------------------------------------------------------------- colours
   const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -225,19 +257,35 @@
       if (spec === 'status') return STATUS[cx.ail] || T.c;
       return fallback || T.c;
     };
-    const n = (v, base) => Math.max(1, Math.round((typeof v === 'number' ? v : base) * scale * (calm ? 0.35 : 1)));
+    const n = (v, base) => Math.max(1, Math.round((typeof v === 'number' ? v : base) * scale * cx.density * (calm ? 0.35 : 1)));
     const shape = step.p || T.p;
     switch (step.do) {
       case 'wait': return sleep(ms(step.ms || 100), st);
       case 'lunge': {
         const img = st.getImg(who(step.who || 'user')); const a = st.point(who(step.who || 'user'), 'center'), b = st.point(who(step.to || 'target'), 'center');
-        const dist = (calm ? 0.04 : (step.dist ?? 0.18)) * st.k, style = step.style || cx.build;
-        const dx = (b.x - a.x) * dist, dy = (b.y - a.y) * dist, dur = ms(step.ms || 300);
+        const style = step.style || cx.body;
+        const dist = (calm ? 0.04 : (step.dist ?? 0.18) * (style === 'dash' ? 1.15 : style === 'heavy' ? 0.85 : 1)) * st.k;
+        const dx = (b.x - a.x) * dist, dy = (b.y - a.y) * dist, dur = ms((step.ms || 300) * (style === 'heavy' ? 1.25 : style === 'dash' ? 0.85 : 1));
+        const amp = st.k * (calm ? 0.3 : 1) * (0.7 + cx.g[8] / 255 * 0.6), side = dx >= 0 ? 1 : -1;
         return moveSprite(img, dur, (k, im) => {
-          const e = k < 0.45 ? EASE.decel(k / 0.45) : 1 - EASE.swing((k - 0.45) / 0.55);
-          const hop = style === 'round' ? -Math.sin(Math.min(1, k / 0.45) * Math.PI) * 6 * st.k : 0;
-          im.style.translate = `${(dx * e).toFixed(1)}px ${(dy * e + hop).toFixed(1)}px`;
-          if (style === 'tall') im.style.rotate = `${(e * (dx > 0 ? 6 : -6)).toFixed(1)}deg`;
+          const e = k < 0.45 ? EASE.decel(k / 0.45) : 1 - EASE.swing((k - 0.45) / 0.55), up = Math.sin(Math.min(1, k / 0.45) * Math.PI);
+          let ox = 0, oy = 0, rot = 0;
+          switch (style) {
+            case 'swoop': oy = -up * 10 * amp; rot = -side * e * 8; break;
+            case 'zigzag': ox = Math.sin(k * Math.PI * 6) * 3 * amp; oy = -up * 5 * amp; break;
+            case 'slither': oy = Math.sin(k * Math.PI * 5) * 3 * amp; rot = Math.sin(k * Math.PI * 5) * 5; break;
+            case 'dive': oy = up * 6 * amp - Math.sin(Math.min(1, k / 0.45) * Math.PI * 2) * 3 * amp; rot = side * e * 10; break;
+            case 'bounce': case 'round': oy = -Math.abs(Math.sin(k * Math.PI * 3)) * 6 * amp; break;
+            case 'dash': oy = up * 1.5 * amp; break;
+            case 'lean': case 'tall': rot = side * e * 7; break;
+            case 'sway': rot = Math.sin(k * Math.PI * 4) * 9; break;
+            case 'bob': oy = Math.sin(k * Math.PI * 4) * 3 * amp; break;
+            case 'heavy': rot = side * e * 3; oy = up * 1 * amp; break;
+            default: oy = -up * 2 * amp;
+          }
+          im.style.translate = `${(dx * e + ox).toFixed(1)}px ${(dy * e + oy).toFixed(1)}px`;
+          if (rot) im.style.rotate = `${rot.toFixed(1)}deg`;
+          if (style === 'dash') im.style.scale = `${(1 + e * 0.06).toFixed(3)} ${(1 - e * 0.05).toFixed(3)}`;
         }, st);
       }
       case 'shake': {
@@ -265,19 +313,21 @@
         const from = pt(step.from || 'user.mouth'), to = pt(step.to || 'target.center');
         const count = step.do === 'stream' ? Math.max(1, Math.round((step.count || 4) * (calm ? 0.5 : 1))) : 1;
         const stagger = ms(step.stagger || 90), dur = ms(step.ms || 380), c = col(step.color), c2 = col(step.color2, T.c2), trail = col(step.trail, cx.trail);
-        const size = (step.size || 3) * scale, arc = step.arc ?? (T.m === 'fall' ? -0.25 : 0), wob = step.wobble ?? (T.m === 'swirl' || T.m === 'drift' ? 3 : 0);
-        const jitterA = (R() - 0.5) * (step.spread || 6);
+        const size = (step.size || 3) * scale, arc = (step.arc ?? (T.m === 'fall' ? -0.25 : 0)) + cx.arcBias, wob = (step.wobble ?? (T.m === 'swirl' || T.m === 'drift' ? 3 : 0)) + cx.wobble;
+        const spread = (step.spread || 6) * cx.spread;
         for (let i = 0; i < count; i++) {
-          const off = (R() - 0.5) * (step.spread || 6), phase = R() * 6;
+          const off = (R() - 0.5) * spread, phase = R() * 6;
           addShape(st, dur, (g, k) => {
             const e = (EASE[step.ease] || EASE.decel)(k);
-            const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e + Math.sin(e * Math.PI) * arc * Math.hypot(to.x - from.x, to.y - from.y) + Math.sin(e * 9 + phase) * wob + off * (1 - Math.abs(0.5 - e) * 2) + jitterA * 0;
+            const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e + Math.sin(e * Math.PI) * arc * Math.hypot(to.x - from.x, to.y - from.y) + Math.sin(e * 9 + phase) * wob + off * (1 - Math.abs(0.5 - e) * 2);
             const s = Math.max(1, Math.round(size * (step.grow ? 0.5 + e * 0.8 : 1)));
             g.globalCompositeOperation = T.glow ? 'lighter' : 'source-over';
             g.fillStyle = rgba(c, 0.55); g.beginPath(); g.arc(Math.round(x), Math.round(y), s + 1, 0, Math.PI * 2); g.fill();
             g.fillStyle = c2; g.beginPath(); g.arc(Math.round(x), Math.round(y), Math.max(1, s - 1), 0, Math.PI * 2); g.fill();
             g.globalCompositeOperation = 'source-over';
-            if (R() < 0.6) addPart(st, { x, y, vx: (R() - 0.5) * 20, vy: (R() - 0.5) * 20 + (T.m === 'rise' ? -25 : T.m === 'fall' ? 25 : 0), life: 260, size: Math.max(1, s - 1), size2: 0, c: trail, shape, glow: !!T.glow, rot: R() * 6 });
+            if (R() < 0.6 * cx.density) addPart(st, { x, y, vx: (R() - 0.5) * 20, vy: (R() - 0.5) * 20 + (T.m === 'rise' ? -25 : T.m === 'fall' ? 25 : 0), life: 260, size: Math.max(1, s - 1), size2: 0, c: trail, shape, glow: !!T.glow, rot: R() * 6 });
+            // Its personal motif, from its DNA, woven into the trail.
+            if (R() < 0.12) addPart(st, { x, y, vx: (R() - 0.5) * 16, vy: (R() - 0.5) * 16 - 8, life: 340, size: 1, c: cx.motifColor, shape: cx.motif, glow: true, rot: R() * 6 });
             if (cx.shiny && R() < 0.15) addPart(st, { x, y, vx: 0, vy: -10, life: 300, size: 1, c: '#fff6a0', shape: 'star', glow: true });
           }, i * stagger);
         }
@@ -285,7 +335,7 @@
       }
       case 'beam': case 'bolt': {
         const from = pt(step.from || 'user.mouth'), to = pt(step.to || 'target.center');
-        const dur = ms(step.ms || 520), w = Math.max(1, Math.round((step.width || 3) * Math.min(1.5, scale))), c = col(step.color), c2 = col(step.color2, T.c2);
+        const dur = ms(step.ms || 520), w = Math.max(1, Math.round((step.width || 3) * Math.min(1.5, scale)) + cx.beamAdd), c = col(step.color), c2 = col(step.color2, T.c2);
         const bolt = step.do === 'bolt' || T.m === 'jag';
         addShape(st, dur, (g, k) => {
           const grow = Math.min(1, k / 0.3), fade = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
@@ -306,7 +356,7 @@
       }
       case 'burst': {
         const at = pt(step.pos || 'target.center'), count = n(step.count, 12), c = col(step.color), c2 = col(step.color2, T.c2);
-        const sp = (step.speed || 70) * Math.min(1.4, scale), life = step.life || 420, base = R() * Math.PI * 2;
+        const sp = (step.speed || 70) * Math.min(1.4, scale), life = step.life || 420, base = cx.burstRot + R() * 0.5;
         for (let i = 0; i < count; i++) {
           const a = base + (i / count) * Math.PI * 2 + (R() - 0.5) * 0.7, v = sp * (0.5 + R() * 0.7);
           addPart(st, { x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v + (T.m === 'rise' ? -20 : 0), ay: step.gravity ?? (T.m === 'fall' ? 140 : T.m === 'rise' ? -60 : 0), drag: 0.97, life: life * (0.7 + R() * 0.5), size: (step.size || 2) * Math.min(1.5, scale), size2: 0, c, c2, shape: step.p || shape, glow: !!T.glow, rot: a, vr: (R() - 0.5) * 8 });
@@ -314,7 +364,7 @@
         return sleep(ms(step.hold || 120), st);
       }
       case 'ring': {
-        const at = pt(step.pos || 'target.center'), c = col(step.color), dur = ms(step.ms || 420), r0 = (step.r0 ?? 2), r1 = (step.r1 || 0.6) * st.size(who(step.on || 'target'), cx.tlook), times = step.times || 1;
+        const at = pt(step.pos || 'target.center'), c = col(step.color), dur = ms(step.ms || 420), r0 = (step.r0 ?? 2), r1 = (step.r1 || 0.6) * st.size(who(step.on || 'target'), cx.tlook), times = (step.times || 1) + (step.times > 1 ? cx.ringExtra : 0);
         for (let i = 0; i < times; i++) addShape(st, dur, (g, k) => { const e = EASE.decel(k); g.globalAlpha = 1 - k; g.globalCompositeOperation = T.glow ? 'lighter' : 'source-over'; g.strokeStyle = c; g.lineWidth = Math.max(1, Math.round(2 * (1 - k))); g.beginPath(); g.ellipse(Math.round(at.x), Math.round(at.y), r0 + (r1 - r0) * e, (r0 + (r1 - r0) * e) * (step.flat ? 0.45 : 1), 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }, i * ms(step.gap || 120));
         return sleep(dur * 0.6 + (times - 1) * ms(step.gap || 120), st);
       }
@@ -435,6 +485,7 @@
       else if (f.punch) steps.push({ do: 'burst', pos: 'target.center', p: 'star', color: '#ffffff', count: 6, speed: 50 });
     }
     steps.push({ at: '<', do: 'burst', count: Math.round(6 + power / 12), speed: 50 + power / 2 });
+    steps.push({ at: '<', do: 'burst', count: Math.round(3 + power / 30), speed: 35 + power / 4, p: cx.impact, color: 'user.pal', size: 1 });
     steps.push({ at: '<', do: 'shake', who: 'target', amp: hit.crit ? 4 : power >= 90 ? 3 : 2, ms: 240 });
     steps.push({ at: '<', do: 'flash', who: 'target', times: hit.crit ? 2 : 1 });
     if (hit.crit) steps.push({ at: '<', do: 'shakeStage', amp: 2 }, { at: '<', do: 'tint', color: '#ffffff', alpha: 0.2, ms: 180 });
@@ -470,19 +521,31 @@
     const T = TYPE[o.type] || TYPE.normal, u = o.userMon || {}, t = o.targetMon || {}, ulook = o.ulook || null;
     const fl = FLAIR[u.pers] || {};
     const nature = (u.nature || '').toLowerCase();
-    let tempo = (QUICK.has(nature) ? 1.12 : SLOW.has(nature) ? 0.9 : 1) * (fl.tempo || 1) * (settings.speed === 'fast' ? 2 : 1);
+    // Its DNA and its kind's: every number below comes from them, its traits and its picture.
+    const g = genes(u.dna, `${u.sp}:${u.id}:${u.gender}:${u.size}:${u.pers}`);
+    const kind = kindGenes(o.kind || null, u.sp);
+    let tempo = (QUICK.has(nature) ? 1.12 : SLOW.has(nature) ? 0.9 : 1) * (fl.tempo || 1) * kind.tempo * (0.88 + (g[0] / 255) * 0.24) * (settings.speed === 'fast' ? 2 : 1);
     if (o.lab) tempo *= o.lab;
-    const sizeMul = 0.85 + 0.3 * ((u.size ?? 128) / 255);
-    const seed = hash(`${u.sp || ''}:${o.move || ''}:${u.id || ''}`);
+    const sizeMul = (0.85 + 0.3 * ((u.size ?? 128) / 255)) * (0.9 + (g[1] / 255) * 0.2);
+    const seed = hash(`${u.dna || u.sp || ''}:${o.move || ''}`);
     const R = rng(seed);
     const pal = ulook && ulook.pal ? ulook.pal : null;
-    // The trail takes the Pokémon's own vivid colour, nudged toward the type so the move stays readable; females a
-    // touch lighter, shinies sparkle; a small, fixed hue turn for each Pokémon-and-move pair.
-    let trail = pal ? mix(pal[2], T.c2, 0.35) : T.c2;
+    // The trail takes the Pokémon's own colour (which one, and how much, from its genes), nudged toward the type so the
+    // move stays readable; females a touch lighter, shinies sparkle; a hue turn of its own for each move.
+    const own = pal ? pal[g[12] % 2 ? 1 : 2] : T.c2;
+    let trail = pal ? mix(own, T.c2, 0.2 + (g[7] / 255) * 0.5) : T.c2;
     if (u.gender === 'f') trail = mix(trail, '#ffffff', 0.18);
-    const hueTurn = (R() - 0.5) * 20;
+    const hueTurn = ((g[2] / 255) - 0.5) * 36 + (R() - 0.5) * 8;
     const type = { ...T, c: shiftHue(T.c, hueTurn * 0.4), c2: shiftHue(T.c2, hueTurn) };
-    return { st, type, user: o.user, target: o.target, ulook, tlook: o.tlook || null, trail, rand: R, seed, tempo, scale: sizeMul * (fl.size || 1), build: ulook ? ulook.shape : 'round', shiny: !!u.shiny, ail: o.ail, flair: fl.extra || '' };
+    const motif = MOTIFS[(g[15] + kind.g[0]) % MOTIFS.length];
+    const flair = fl.extra || ['', 'hop', 'sparkle', 'ring', 'pose', 'jitter', '', 'drip'][g[9] % 8];
+    return {
+      st, type, user: o.user, target: o.target, ulook, tlook: o.tlook || null, trail, rand: R, seed, tempo, g,
+      scale: sizeMul * (fl.size || 1), build: ulook ? ulook.shape : 'round', body: kind.body, shiny: !!u.shiny, ail: o.ail, flair,
+      spread: 0.6 + (g[3] / 255) * 0.9, arcBias: ((g[4] / 255) - 0.5) * 0.3, wobble: (g[5] / 255) * 3, density: 0.75 + (g[6] / 255) * 0.6,
+      burstRot: (g[10] / 255) * Math.PI * 2, beamAdd: (g[11] % 3) - 1, ringExtra: g[13] % 2, impact: IMPACTS[(g[14] + kind.g[1]) % IMPACTS.length],
+      motif, motifColor: pal ? pal[(g[15] >> 2) % 4 === 3 ? 0 : (g[15] >> 2) % 3] : T.c2,
+    };
   }
   // A little flourish from the Pokémon's personality before the move.
   function flourish(st, cx) {
@@ -500,7 +563,7 @@
 
   // ---------------------------------------------------------------- the public face
   const api = {
-    settings, TYPE, recipeFor, impactFor, OVERRIDES, get tier() { return tier; },
+    settings, TYPE, recipeFor, impactFor, OVERRIDES, genes, kindGenes, get tier() { return tier; },
     stage(field, getImg) { return createStage(field, getImg); },
     // A move being used: its own animation (wind-up, travel); the landing waits for the hit.
     async move(st, o) {

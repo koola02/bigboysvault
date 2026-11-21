@@ -214,7 +214,7 @@ fn the_new_moves_of_release_11b() {
     use_move(&mut b, &mut sb, &mut a, &mut sa, &mut f, "tackle", false, false, Foe::Trainer, &mut rng, &mut ev);
     assert_eq!(a.hp, hp, "protected");
     // Reflect halves physical hits on the side that set it.
-    let mut hits = |f: &Field, rng: &mut Rng| (0..400).map(|_| damage_to(&b, &Side::default(), &a, &Side::default(), f, mv("tackle").unwrap(), 1.0, 0, rng).0).sum::<u32>();
+    let hits = |f: &Field, rng: &mut Rng| (0..400).map(|_| damage_to(&b, &Side::default(), &a, &Side::default(), f, mv("tackle").unwrap(), 1.0, 0, rng).0).sum::<u32>();
     let plain = hits(&field0, &mut rng);
     let mut fr = field0.clone();
     fr.reflect[0] = 5;
