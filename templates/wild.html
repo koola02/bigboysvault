@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0d14">
-<meta name="robots" content="noindex, follow">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <title>Wild Adventures · Vault Arcade</title>
-<meta name="description" content="Wild Adventures: an unofficial, free-to-play Pokémon fan adventure in Big Boys Vault's Vault Arcade.">
 <link rel="icon" href="/static/img/favicon-32.png?v=1" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -67,9 +66,26 @@
     </div>
   </section>
 </main>
-<script src="/static/wild-map.js?v=9"></script>
-<script src="/static/wild-town.js?v=3"></script>
-<script src="/static/wild-life.js?v=2"></script>
-<script src="/static/wild.js?v=18"></script>
+{#- Private (the owner, 21 Nov 2026): the game's code only reaches those let in (/arcade/wild-adventures/js/…). -#}
+{% if signed && access == "ok" %}<script src="/arcade/wild-adventures/js/wild-map.js?v=9"></script>
+<script src="/arcade/wild-adventures/js/wild-town.js?v=3"></script>
+<script src="/arcade/wild-adventures/js/wild-life.js?v=2"></script>
+<script src="/arcade/wild-adventures/js/wild.js?v=18"></script>
+{% else %}<script>
+(() => {
+  const st = document.getElementById('waStatus'), bar = document.getElementById('waBar'), ask = document.getElementById('waAsk');
+  const access = document.getElementById('wa').dataset.access;
+  bar.style.width = '100%';
+  st.textContent = !ask ? 'Wild Adventures is private. Log in to play.' : access === 'requested' ? 'Your request is with the vault team. You’ll get a notification when you’re in.' : access === 'denied' ? 'Wild Adventures is private, and your last request wasn’t approved. You can ask again.' : 'Wild Adventures is private. Ask for access and the vault team will let you in.';
+  if (ask) ask.addEventListener('click', async () => {
+    ask.disabled = true;
+    try {
+      const r = await fetch('/arcade/wild-adventures/request', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+      ask.textContent = 'Request Sent'; st.textContent = j.text;
+    } catch (e) { st.textContent = e.message; ask.disabled = false; }
+  });
+})();
+</script>{% endif %}
 </body>
 </html>

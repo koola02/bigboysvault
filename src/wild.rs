@@ -1941,8 +1941,27 @@ pub fn access_migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS wild_access(
            member_id INTEGER PRIMARY KEY, status TEXT NOT NULL, asked_at INTEGER NOT NULL DEFAULT 0,
-           decided_at INTEGER NOT NULL DEFAULT 0, decided_by INTEGER NOT NULL DEFAULT 0);",
+           decided_at INTEGER NOT NULL DEFAULT 0, decided_by INTEGER NOT NULL DEFAULT 0);
+         CREATE TABLE IF NOT EXISTS wild_access_log(
+           id INTEGER PRIMARY KEY, at INTEGER NOT NULL, member_id INTEGER NOT NULL DEFAULT 0, who TEXT NOT NULL DEFAULT '',
+           what TEXT NOT NULL, path TEXT NOT NULL DEFAULT '');",
     )
+}
+
+/// The access log (the owner, 21 Nov 2026: "Log authentication attempts and unauthorized access attempts"): turned
+/// away from the game, and sign-ins that worked or didn't. `who` is a one-way hash of the device, never its address.
+/// Only the newest 5,000 lines are kept.
+pub fn log_access(c: &Connection, at: i64, member: i64, who: &str, what: &str, path: &str) -> rusqlite::Result<()> {
+    c.execute("INSERT INTO wild_access_log(at, member_id, who, what, path) VALUES (?1, ?2, ?3, ?4, ?5)", params![at, member, who, what, path])?;
+    c.execute("DELETE FROM wild_access_log WHERE id <= (SELECT MAX(id) FROM wild_access_log) - 5000", [])?;
+    Ok(())
+}
+
+/// The newest lines of the access log: (when, member id, their name or "", device, what, address).
+pub fn access_log(c: &Connection, n: u32) -> rusqlite::Result<Vec<(i64, i64, String, String, String, String)>> {
+    let mut st = c.prepare("SELECT l.at, l.member_id, COALESCE(m.name, ''), l.who, l.what, l.path FROM wild_access_log l LEFT JOIN members m ON m.id = l.member_id ORDER BY l.id DESC LIMIT ?1")?;
+    let rows = st.query_map([n], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect();
+    rows
 }
 
 /// "granted", "requested", "denied", or "" (never asked).

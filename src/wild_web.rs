@@ -50,7 +50,68 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
         }
         None => String::new(),
     };
-    Ok(html(render(WildPage { signed: me.is_some(), access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: DATA_V })?))
+    let signed = me.is_some();
+    let shut = access != "ok";
+    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: DATA_V })?);
+    // Private (the owner, 21 Nov 2026): nobody who isn't let in gets the game, only the page that says so.
+    if shut {
+        *res.status_mut() = if signed { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED };
+    }
+    Ok(res)
+}
+
+/// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
+/// /static are not served to anyone (`hide_game_code` in main.rs).
+const GAME_CODE: [&str; 4] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js"];
+pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    if !GAME_CODE.contains(&file.as_str()) {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    match tokio::fs::read_to_string(format!("static/{file}")).await {
+        Ok(js) => Ok(([(header::CONTENT_TYPE, "text/javascript; charset=utf-8"), (header::CACHE_CONTROL, "private, max-age=86400")], js).into_response()),
+        Err(_) => Ok(fail(StatusCode::NOT_FOUND, "Not found.")),
+    }
+}
+
+/// Logs every answer that turned someone away from the game (401, 403), at most once a minute per device, address
+/// and answer, so a busy page can't flood the log.
+pub async fn guard_log(State(app): State<App>, req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    let path = req.uri().path().to_string();
+    let game = path.starts_with("/arcade/wild-adventures");
+    let h = if game { Some(req.headers().clone()) } else { None };
+    let res = next.run(req).await;
+    let status = res.status();
+    let Some(h) = h else { return res };
+    if status != StatusCode::UNAUTHORIZED && status != StatusCode::FORBIDDEN {
+        return res;
+    }
+    let who = crate::store::viewer_hash(&h);
+    let now = crate::unix_now();
+    static SEEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
+    let key = format!("{who}|{path}|{}", status.as_u16());
+    if let Ok(mut seen) = SEEN.lock() {
+        if seen.get(&key).is_some_and(|t| now - t < 60) {
+            return res;
+        }
+        if seen.len() > 5000 {
+            seen.clear();
+        }
+        seen.insert(key, now);
+    }
+    tokio::spawn(async move {
+        let member = current(&app, &h).await.ok().flatten().map_or(0, |m| m.id);
+        let what = if status == StatusCode::UNAUTHORIZED { "Not signed in" } else { "Not let in" };
+        let short = who.chars().take(10).collect::<String>();
+        let _ = with_db(&app, move |c| wild::log_access(c, now, member, &short, what, &path)).await;
+    });
+    res
 }
 
 /// Wild Adventures is for the vault's admins and the trainers they let in (the owner, 21 Nov 2026). Everyone else is
@@ -91,8 +152,15 @@ pub async fn request(State(app): State<App>, h: HeaderMap) -> Res {
     Ok(ok(json!({ "ok": true, "text": if asked { "Request sent! We'll let you know as soon as you're in." } else { "You can already play." } })))
 }
 
-pub async fn data() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "public, max-age=86400")], wild::DATA_JSON)
+pub async fn data(State(app): State<App>, h: HeaderMap) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=86400")], wild::DATA_JSON).into_response())
 }
 
 pub async fn save(State(app): State<App>, h: HeaderMap) -> Res {
@@ -562,6 +630,10 @@ struct AccessPage {
     waiting: Vec<(i64, String, String, String)>,
     players: Vec<(i64, String, String, String)>,
     declined: Vec<(i64, String, String, String)>,
+    /// Registered trainers who never asked (pending: they can't play until an admin lets them in).
+    fresh: Vec<(i64, String, String, String)>,
+    /// The newest lines of the access log: (when, who, device, what, address).
+    log: Vec<(String, String, String, String, String)>,
 }
 
 /// `GET /admin/wild-access`: requests to play Wild Adventures, and who may play (admins only).
@@ -581,7 +653,10 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
                 _ => declined.push((id, name, avatar, format!("Declined {}", when(decided)))),
             }
         }
-        Ok(AccessPage { nav: crate::chrome(c)?, tab: "game", waiting, players, declined })
+        let mut st = c.prepare("SELECT m.id, m.name, m.avatar, m.created_at FROM members m WHERE m.blocked=0 AND m.role<>'admin' AND m.id NOT IN (SELECT member_id FROM wild_access) ORDER BY m.created_at DESC LIMIT 200")?;
+        let fresh: Vec<(i64, String, String, String)> = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|(id, n, a, t)| (id, n, a, format!("Registered {}", when(t)))).collect();
+        let log = wild::access_log(c, 60)?.into_iter().map(|(at, member, name, who, what, path)| (when(at), if member == 0 { "Signed Out".to_string() } else if name.is_empty() { format!("Trainer {member}") } else { name }, who, what, path)).collect();
+        Ok(AccessPage { nav: crate::chrome(c)?, tab: "game", waiting, players, declined, fresh, log })
     })
     .await?;
     Ok(html(render(page)?))
@@ -597,6 +672,11 @@ pub async fn admin_decide(State(app): State<App>, h: HeaderMap, Path(member): Pa
     let now = crate::unix_now();
     let done = with_db(&app, move |c| {
         let done = wild::decide_access(c, member, &what, admin, now)?;
+        if done && what != "grant" {
+            if let Ok(mut all) = HERE.lock() {
+                all.remove(&member);
+            }
+        }
         if done && what == "grant" {
             marcuru_rs::sellers::notify_from(c, member, admin, "announcement", "wild-access", "You're in! You can now play Wild Adventures in Vault Arcade.", "/arcade/wild-adventures")?;
         }

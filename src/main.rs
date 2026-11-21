@@ -633,7 +633,7 @@ fn product_seo(nav: &Chrome, p: &Product, canonical: &str, total: i64) -> Seo {
 /// Where search engines may go, and the map of every page worth finding.
 async fn robots() -> impl IntoResponse {
     let site = site();
-    let body = format!("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /me\nDisallow: /join\nDisallow: /signin\nDisallow: /signout\nDisallow: /api/\nDisallow: /suggest\nDisallow: /hit/\nDisallow: /oops\nDisallow: /*?part=\nDisallow: /*&part=\n\nSitemap: {site}/sitemap.xml\n");
+    let body = format!("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /me\nDisallow: /join\nDisallow: /signin\nDisallow: /signout\nDisallow: /api/\nDisallow: /suggest\nDisallow: /hit/\nDisallow: /oops\nDisallow: /arcade/wild-adventures\nDisallow: /login\nDisallow: /register\nDisallow: /*?part=\nDisallow: /*&part=\n\nSitemap: {site}/sitemap.xml\n");
     ([(header::CONTENT_TYPE, "text/plain; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=3600")], body)
 }
 
@@ -717,11 +717,24 @@ async fn count_visit(State(app): State<App>, req: axum::extract::Request, next: 
     res
 }
 
+/// Wild Adventures' own code is only handed out to those who may play (`wild_web::code`), never from /static.
+async fn hide_game_code(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let file = req.uri().path().rsplit('/').next().unwrap_or("");
+    if file.starts_with("wild") && file.ends_with(".js") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(req).await
+}
+
 async fn robots_header(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let path = req.uri().path().to_string();
+    // Private and sign-in pages (the owner, 21 Nov 2026): never indexed, followed or kept in a search engine's copy.
+    let private = path.starts_with("/arcade/wild-adventures") || path == "/login" || path == "/register" || path == "/join" || path == "/signin";
     let part = req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv == "part" || kv.starts_with("part=")));
     let mut res = next.run(req).await;
-    if part || path.starts_with("/api/") || path.starts_with("/admin") || path == "/suggest" || path == "/cards.tsv" || path == "/vault.tsv" || path.starts_with("/me") {
+    if private {
+        res.headers_mut().insert(header::HeaderName::from_static("x-robots-tag"), header::HeaderValue::from_static("noindex, nofollow, noarchive"));
+    } else if part || path.starts_with("/api/") || path.starts_with("/admin") || path == "/suggest" || path == "/cards.tsv" || path == "/vault.tsv" || path.starts_with("/me") {
         res.headers_mut().insert(header::HeaderName::from_static("x-robots-tag"), header::HeaderValue::from_static("noindex, nofollow"));
     }
     res
@@ -1257,6 +1270,7 @@ async fn main() {
         .route("/arcade", get(community::arcade))
         .route("/arcade/wild-adventures", get(wild_web::page))
         .route("/arcade/wild-adventures/data", get(wild_web::data))
+        .route("/arcade/wild-adventures/js/{file}", get(wild_web::code))
         .route("/arcade/wild-adventures/save", get(wild_web::save))
         .route("/arcade/wild-adventures/request", post(wild_web::request))
         .route("/admin/wild-access", get(wild_web::admin_page))
@@ -1348,7 +1362,7 @@ async fn main() {
         // Pictures: AVIF or WebP when the browser takes it and the file exists; kept for a day.
         .nest("/uploads", Router::new().fallback_service(ServeDir::new(uploads)).layer(axum::middleware::from_fn_with_state(app.clone(), ops::negotiate_uploads)))
         // App code with a version (?v=N) keeps for a year; without one it revalidates on every load (cheap 304).
-        .nest("/static", Router::new().fallback_service(ServeDir::new("static")).layer(axum::middleware::from_fn(ops::static_cache)))
+        .nest("/static", Router::new().fallback_service(ServeDir::new("static")).layer(axum::middleware::from_fn(ops::static_cache)).layer(axum::middleware::from_fn(hide_game_code)))
         .fallback(not_found)
         .method_not_allowed_fallback(wrong_method)
         .layer(immutable)
@@ -1359,6 +1373,7 @@ async fn main() {
         .layer(SetResponseHeaderLayer::if_not_present(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=15552000")))
         .layer(axum::middleware::from_fn_with_state(app.clone(), count_visit))
         .layer(axum::middleware::from_fn(robots_header))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), wild_web::guard_log))
         .layer(CompressionLayer::new())
         .layer(axum::middleware::from_fn(www_redirect))
         .with_state(app.clone());

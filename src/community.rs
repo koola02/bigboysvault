@@ -498,9 +498,18 @@ pub async fn signin(State(app): State<App>, h: HeaderMap, Form(f): Form<JoinForm
     if by_ip || limit_hit(&app, &pair, 8) || limit_hit(&app, &by_name, 100) {
         return join_again(&app, StatusCode::TOO_MANY_REQUESTS, "signin", typed, "Too many tries. Please wait 15 minutes and try again.", &next).await;
     }
+    let who = crate::store::viewer_hash(&h).chars().take(10).collect::<String>();
+    // The access log (the owner, 21 Nov 2026): every sign-in, worked or not, with the name typed.
+    let note = |app: &App, member: i64, what: &'static str| {
+        let (app, who, name, at) = (app.clone(), who.clone(), typed.clone(), crate::unix_now());
+        tokio::spawn(async move {
+            let _ = with_db(&app, move |c| marcuru_rs::wild::log_access(c, at, member, &who, what, &format!("Sign-in as {name}"))).await;
+        });
+    };
     let wrong = |app: &App| {
         count_fail(app, &pair);
         count_fail(app, &by_name);
+        note(app, 0, "Sign-in failed");
     };
     // An admin may still log in with "name/secret". It opens their own trainer only, never the owner's cookie:
     // admin powers come from their role, checked on every request, so taking the role away or blocking them ends it at once.
@@ -523,6 +532,7 @@ pub async fn signin(State(app): State<App>, h: HeaderMap, Form(f): Form<JoinForm
             return join_again(&app, StatusCode::FORBIDDEN, "signin", typed, "This trainer has been blocked by the vault owner.", &next).await;
         }
         app.limits.invalidate(&pair);
+        note(&app, m.id, "Signed in");
         let to = safe_next(&next).unwrap_or("/admin").to_string();
         return signed_in(&app, &h, m.id, session_age(&f.remember), &to).await;
     }
@@ -546,6 +556,7 @@ pub async fn signin(State(app): State<App>, h: HeaderMap, Form(f): Form<JoinForm
         }
         Some(id) => {
             app.limits.invalidate(&pair);
+            note(&app, id, "Signed in");
             signed_in(&app, &h, id, session_age(&f.remember), &landing(&next)).await
         }
         None => {

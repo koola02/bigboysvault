@@ -27,6 +27,21 @@
       <ul class="ga-list">{% for r in declined %}<li><a href="/trainers/{{ r.0 }}" class="ga-who"><img src="{% if r.2.is_empty() %}/static/img/logo-sm-144.png?v=1{% else %}{{ r.2 }}{% endif %}" alt="" width="40" height="40"><span><b>{{ r.1 }}</b><small>{{ r.3 }}</small></span></a><span class="ga-act"><button type="button" class="btn" data-ga="{{ r.0 }}" data-do="grant">Let In</button></span></li>{% endfor %}</ul>
     </article>
     {% endif %}
+    {#- Pending (the owner, 21 Nov 2026): every registered trainer starts here; nobody plays until an admin lets them in. -#}
+    <article class="dash-panel dash-wide" id="accessPending">
+      <h2 class="dash-h">Pending <small>Registered, Not Let In</small></h2>
+      {% if fresh.is_empty() %}<p class="dash-none">Nobody waiting.</p>{% else %}
+      <details><summary>{{ fresh.len() }} Trainers</summary>
+      <ul class="ga-list">{% for r in fresh %}<li><a href="/trainers/{{ r.0 }}" class="ga-who"><img src="{% if r.2.is_empty() %}/static/img/logo-sm-144.png?v=1{% else %}{{ r.2 }}{% endif %}" alt="" width="40" height="40" loading="lazy"><span><b>{{ r.1 }}</b><small>{{ r.3 }}</small></span></a><span class="ga-act"><button type="button" class="btn" data-ga="{{ r.0 }}" data-do="grant">Let In</button></span></li>{% endfor %}</ul>
+      </details>{% endif %}
+    </article>
+    <article class="dash-panel dash-wide" id="accessLog">
+      <h2 class="dash-h">Access Log <small>Sign-Ins And Turned Away</small></h2>
+      {% if log.is_empty() %}<p class="dash-none">Nothing yet.</p>{% else %}
+      <details><summary>Newest {{ log.len() }}</summary>
+      <ul class="ga-log">{% for l in log %}<li><span>{{ l.0 }}</span><b>{{ l.3 }}</b><span>{{ l.1 }}</span><small>{{ l.4 }} · Device {{ l.2 }}</small></li>{% endfor %}</ul>
+      </details>{% endif %}
+    </article>
   </div>
 </section>
 <section class="wrap admin wide dash" id="giveCoins">
@@ -57,6 +72,10 @@
   </article>
 </section>
 <style>
+.ga-log { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: .875rem; }
+.ga-log li { display: grid; grid-template-columns: 9.5rem 8rem 1fr; gap: 8px; align-items: baseline; }
+.ga-log small { color: var(--muted); grid-column: 1 / -1; }
+@media (min-width: 640px) { .ga-log small { grid-column: auto; } .ga-log li { grid-template-columns: 9.5rem 8rem 9rem 1fr; } }
 .ga-coins { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
 .ga-coins label { display: flex; flex-direction: column; gap: 4px; font-size: .875rem; color: var(--muted); }
 .ga-rarity { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
