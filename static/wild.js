@@ -1,0 +1,1124 @@
+// Wild Adventures (the owner, 21 Nov 2026): a small Pokémon-style RPG in Vault Arcade. Unofficial fan project, free to play.
+// This draws the world (static/wild-map.js), moves the trainer, and shows battles and menus. Everything worth something
+// (who appears, every battle turn, catches, experience, coins, items, badges) is decided and saved by the server
+// (src/wild.rs), so the game follows a trainer to any device and can't be changed from the browser.
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const ROOT = $('#wa'), CAN = $('#waWorld'), LAYER = $('#waLayer');
+  const SIGNED = ROOT.dataset.signed === 'true';
+  const SITE_NAME = ROOT.dataset.name || '';
+  const API = '/arcade/wild-adventures';
+  const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+  const spr = (id, o = {}) => (o.anim
+    ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
+    : `${SPR}/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.png`);
+  const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
+  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], impossible: ['Impossible', '#ff7ab6'], evolve: ['Found By Evolving', '#a3a7b9'] };
+  const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', slp: 'SLP', frz: 'FRZ' };
+  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a' };
+  const title = (s) => String(s || '').replace(/(^|[\s-])(\w)/g, (m, a, b) => a + b.toUpperCase());
+
+  let D = null;           // the game's data (Pokémon, moves, types, regions)
+  let S = null;           // the trainer's save, as the server last said
+  let META = { badges: [], items: [] };
+  const MAPS = window.WAMap.build();
+
+  // ---------------------------------------------------------------- small helpers
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v;
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+    return e;
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function api(what, body) {
+    const opts = body === undefined ? { credentials: 'same-origin' } : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    let r;
+    try { r = await fetch(`${API}/${what}`, opts); } catch (_) { throw new Error('No connection. Please try again.'); }
+    let j = {}; try { j = await r.json(); } catch (_) { /* nothing to read */ }
+    if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+    if (j.save) S = j.save;
+    return j;
+  }
+  function toast(text, ms = 2600) {
+    const t = h('div', { class: 'wa-toast', role: 'status' }, text);
+    LAYER.append(t); setTimeout(() => t.remove(), ms);
+  }
+  const typeChip = (t) => h('span', { class: 'wa-type', style: `--tc:${TYPE_C[t] || '#888'}` }, t);
+  const types = (list) => h('span', { class: 'wa-types' }, (list || []).map(typeChip));
+  const sp = (slug) => D.species[slug];
+  const areaOf = (id) => D.regions.flatMap((r) => r.areas).find((a) => a.id === id);
+  const nightNow = () => { const hr = Math.floor(((Date.now() / 1000 + 8 * 3600) % 86400) / 3600); return hr < 6 || hr >= 18; };
+
+  // ---------------------------------------------------------------- trainer sprites (drawn here, 16×20 each)
+  const LOOKS = {
+    ash: { name: 'Ash', skin: '#f6c9a0', hair: '#2a2430', style: 'cap', hat: '#e0393b', hat2: '#ffffff', top: '#2f5fb8', top2: '#f2f2f2', legs: '#2b3a6b', shoes: '#d33', vest: true },
+    misty: { name: 'Misty', skin: '#f8d0a8', hair: '#f28a2e', style: 'pony', top: '#f5d742', top2: '#d8343a', legs: '#3b6fd1', shorts: true, shoes: '#d33', straps: true },
+    brock: { name: 'Brock', skin: '#c98a5a', hair: '#4a3020', style: 'spiky', eyes: 'line', top: '#e47a2e', top2: '#3f8a3c', legs: '#6b5436', shoes: '#3a3a3a', vest: true },
+    gary: { name: 'Gary', skin: '#f3c49b', hair: '#a8642c', style: 'spiky', top: '#6b4bb0', top2: '#2a2a3a', legs: '#3a3550', shoes: '#2a2a2a' },
+    may: { name: 'May', skin: '#f6c9a0', hair: '#7a4a2a', style: 'bandana', hat: '#e0393b', hat2: '#ffffff', top: '#e0393b', top2: '#222222', legs: '#2b2b3a', shorts: true, shoes: '#e0393b' },
+    dawn: { name: 'Dawn', skin: '#f8d4b4', hair: '#1f2a5a', style: 'long', hatKind: 'beanie', hat: '#f4f4f4', hat2: '#e05a9a', top: '#222431', top2: '#e05a9a', legs: '#e05a9a', skirt: true, shoes: '#e05a9a' },
+    serena: { name: 'Serena', skin: '#f8d4b4', hair: '#e5c06b', style: 'long', hatKind: 'fedora', hat: '#e86aa0', hat2: '#2a2a33', top: '#2a2a33', top2: '#e86aa0', legs: '#c0393b', skirt: true, shoes: '#3a2a2a' },
+    jessie: { name: 'Jessie', skin: '#f8d4b4', hair: '#d84a8f', style: 'jessie', top: '#f4f4f4', top2: '#d33', legs: '#f4f4f4', skirt: true, shoes: '#222', mark: true },
+    james: { name: 'James', skin: '#f3d0b0', hair: '#7f8fd8', style: 'james', top: '#f4f4f4', top2: '#d33', legs: '#f4f4f4', shoes: '#222', mark: true },
+    oak: { name: 'Professor Oak', skin: '#f0c7a0', hair: '#bdbdbd', style: 'short', top: '#f2f2f2', top2: '#b8573a', legs: '#6b4a2e', shoes: '#4a3020', coat: true },
+    joy: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', top: '#ffe0ec', top2: '#f07aa8', legs: '#ffffff', skirt: true, shoes: '#ffffff' },
+    clerk: { name: 'Clerk', skin: '#e9b98c', hair: '#3a2a20', style: 'cap', hat: '#3a6fd1', hat2: '#3a6fd1', top: '#3a6fd1', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
+    villager1: { name: 'Youngster', skin: '#f0c49a', hair: '#6b4220', style: 'short', top: '#3f9a54', top2: '#2f7a40', legs: '#3a4a7a', shorts: true, shoes: '#5a3a2a' },
+    villager2: { name: 'Lass', skin: '#f8d4b4', hair: '#e8c45a', style: 'long', top: '#f08ab0', top2: '#ffffff', legs: '#5a7ad8', skirt: true, shoes: '#c0393b' },
+    fisher: { name: 'Fisherman', skin: '#d9a070', hair: '#3a2a20', style: 'bucket', hat: '#c9a46a', hat2: '#a8864e', top: '#6f7d3a', top2: '#4f5a2a', legs: '#3a4a6a', shoes: '#3a2a20' },
+    bugcatcher: { name: 'Bug Catcher', skin: '#f0c49a', hair: '#2a2430', style: 'straw', hat: '#e8cf7a', hat2: '#c9a24a', top: '#f4f4f4', top2: '#dddddd', legs: '#4a8a3a', shorts: true, shoes: '#5a3a2a' },
+    hiker: { name: 'Hiker', skin: '#c98a5a', hair: '#4a3020', style: 'bucket', hat: '#8a5a2a', hat2: '#6a4220', top: '#e07a2e', top2: '#8a5a2a', legs: '#5a4a3a', shoes: '#3a2a20', coat: true },
+  };
+  const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
+  const sheets = new Map();
+  function sheet(look) {
+    if (sheets.has(look)) return sheets.get(look);
+    const L = LOOKS[look] || LOOKS.ash;
+    const c = document.createElement('canvas'); c.width = 16 * 3; c.height = 20 * 4;
+    const x = c.getContext('2d');
+    ['down', 'up', 'left', 'right'].forEach((dir, row) => { for (let f = 0; f < 3; f++) drawTrainer(x, f * 16, row * 20, L, dir, f); });
+    sheets.set(look, c); return c;
+  }
+  function drawTrainer(ctx, ox, oy, L, dir, frame) {
+    const cell = document.createElement('canvas'); cell.width = 16; cell.height = 20;
+    const g = cell.getContext('2d');
+    const R = (x, y, w, hh, col) => { g.fillStyle = col; g.fillRect(dir === 'right' ? 16 - x - w : x, y, w, hh); };
+    const side = dir === 'left' || dir === 'right';
+    const step = frame === 0 ? 0 : frame === 1 ? 1 : -1;
+    // Legs and shoes.
+    const leg = (x, lift) => {
+      const top = 15 - (lift ? 1 : 0);
+      if (L.shorts) { R(x, top, 3, 1, L.legs); R(x, top + 1, 3, 2, L.skin); } else R(x, top, 3, 3, L.legs);
+      R(x, top + 3, 3, 1, L.shoes);
+    };
+    if (side) { leg(6 - step, step === 1); leg(7 + step, step === -1); } else { leg(5, step === 1); leg(8, step === -1); }
+    if (L.skirt) R(4, 13, 8, 3, L.legs);
+    // Body and arms.
+    R(4, 10, 8, 5, L.top);
+    if (L.coat) { R(4, 10, 8, 7, L.top); R(7, 11, 2, 5, L.top2); }
+    if (L.vest && !side) { R(4, 10, 2, 5, L.top2); R(10, 10, 2, 5, L.top2); }
+    if (L.straps && !side) { R(5, 10, 1, 5, L.top2); R(10, 10, 1, 5, L.top2); }
+    if (L.mark && dir === 'down') { R(7, 11, 2, 2, L.top2); }
+    if (dir === 'down' && !L.vest && !L.straps && !L.coat) R(4, 10, 8, 1, L.top2);
+    if (side) { R(7 - step, 11, 2, 4, L.top); R(7 - step, 14, 2, 1, L.skin); }
+    else { R(3, 10 + (step === -1 ? 1 : 0), 1, 4, L.top); R(3, 14 + (step === -1 ? 1 : 0), 1, 1, L.skin); R(12, 10 + (step === 1 ? 1 : 0), 1, 4, L.top); R(12, 14 + (step === 1 ? 1 : 0), 1, 1, L.skin); }
+    // Head.
+    R(4, 3, 8, 7, L.skin); R(5, 2, 6, 1, L.skin);
+    // Hair and hats.
+    const H = L.hair;
+    switch (L.style) {
+      case 'cap':
+        if (dir === 'up') { R(4, 4, 8, 4, H); R(4, 1, 8, 3, L.hat); }
+        else if (side) { R(4, 1, 8, 3, L.hat); R(1, 4, 5, 1, L.hat); R(9, 4, 3, 4, H); R(10, 8, 2, 1, H); }
+        else { R(4, 1, 8, 3, L.hat); R(6, 1, 4, 2, L.hat2); R(3, 4, 10, 1, L.hat); R(3, 5, 1, 3, H); R(12, 5, 1, 3, H); }
+        break;
+      case 'spiky':
+        R(3, 1, 10, 4, H); R(3, 0, 1, 1, H); R(6, 0, 2, 1, H); R(10, 0, 1, 1, H); R(12, 1, 1, 1, H);
+        if (dir === 'up') R(3, 4, 10, 4, H); else if (side) { R(8, 4, 4, 4, H); R(4, 4, 2, 1, H); } else { R(4, 5, 1, 1, H); R(11, 5, 1, 1, H); R(6, 4, 1, 1, H); }
+        break;
+      case 'pony':
+        R(4, 1, 8, 3, H);
+        if (dir === 'up') { R(4, 3, 8, 4, H); R(12, 3, 2, 4, H); }
+        else if (side) { R(9, 3, 3, 3, H); R(12, 3, 2, 5, H); R(4, 4, 1, 1, H); }
+        else { R(4, 4, 1, 1, H); R(11, 4, 1, 1, H); R(12, 3, 2, 5, H); }
+        break;
+      case 'long':
+        R(4, 1, 8, 3, H);
+        if (dir === 'up') R(3, 2, 10, 10, H); else if (side) { R(8, 3, 5, 8, H); R(4, 4, 1, 1, H); } else { R(3, 3, 2, 8, H); R(11, 3, 2, 8, H); }
+        if (L.hatKind === 'beanie') { R(4, 0, 8, 3, L.hat); R(7, 1, 2, 1, L.hat2); }
+        if (L.hatKind === 'fedora') { R(4, 0, 8, 2, L.hat); R(4, 2, 8, 1, L.hat2); R(2, 3, 12, 1, L.hat); }
+        break;
+      case 'bandana':
+        R(4, 2, 8, 3, H); R(4, 1, 8, 2, L.hat); R(5, 1, 1, 1, L.hat2); R(9, 1, 1, 1, L.hat2);
+        if (dir === 'up') R(4, 3, 8, 4, H); else if (side) { R(9, 3, 3, 4, H); R(12, 5, 2, 4, H); } else { R(2, 5, 2, 4, H); R(12, 5, 2, 4, H); }
+        break;
+      case 'jessie':
+        R(3, 1, 10, 3, H);
+        if (dir === 'up') R(1, 1, 14, 13, H); else if (side) { R(8, 2, 7, 12, H); } else { R(1, 3, 3, 11, H); R(12, 3, 3, 11, H); }
+        break;
+      case 'james':
+        R(4, 1, 8, 3, H);
+        if (dir === 'up') R(3, 2, 10, 6, H); else if (side) { R(8, 3, 4, 4, H); R(4, 4, 2, 2, H); } else { R(3, 3, 2, 5, H); R(11, 3, 2, 5, H); R(6, 4, 2, 1, H); }
+        break;
+      case 'joy':
+        R(4, 1, 8, 3, H); R(6, 0, 4, 2, '#ffffff'); R(7, 0, 2, 1, '#e03050');
+        if (dir === 'up') R(4, 3, 8, 4, H); if (!side) { R(1, 5, 3, 4, H); R(12, 5, 3, 4, H); } else R(10, 4, 4, 5, H);
+        break;
+      case 'bucket':
+        R(4, 2, 8, 2, H); R(4, 0, 8, 2, L.hat); R(2, 2, 12, 2, L.hat); R(2, 3, 12, 1, L.hat2);
+        if (dir === 'up') R(4, 4, 8, 3, H);
+        break;
+      case 'straw':
+        R(4, 2, 8, 2, H); R(5, 0, 6, 2, L.hat); R(1, 2, 14, 2, L.hat); R(5, 2, 6, 1, L.hat2);
+        if (dir === 'up') R(4, 4, 8, 3, H);
+        break;
+      default: // short
+        R(4, 1, 8, 3, H);
+        if (dir === 'up') R(4, 3, 8, 4, H); else if (side) R(9, 3, 3, 4, H); else { R(4, 4, 1, 1, H); R(11, 4, 1, 1, H); }
+    }
+    // Face.
+    const eye = '#1c1c28';
+    if (dir === 'down') { if (L.eyes === 'line') { R(5, 6, 2, 1, eye); R(9, 6, 2, 1, eye); } else { R(6, 6, 1, 2, eye); R(9, 6, 1, 2, eye); } R(5, 8, 1, 1, 'rgba(255,120,120,.45)'); R(10, 8, 1, 1, 'rgba(255,120,120,.45)'); }
+    else if (side) { if (L.eyes === 'line') R(4, 6, 2, 1, eye); else R(5, 6, 1, 2, eye); }
+    // An outline round the whole figure, then the figure.
+    const o = document.createElement('canvas'); o.width = 16; o.height = 20;
+    const og = o.getContext('2d');
+    og.drawImage(cell, 0, 0); og.globalCompositeOperation = 'source-in'; og.fillStyle = '#16131c'; og.fillRect(0, 0, 16, 20);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(ox + 8, oy + 19, 5, 1.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) ctx.drawImage(o, ox + dx, oy + dy);
+    ctx.drawImage(cell, ox, oy);
+  }
+  function portrait(look, scale = 4, dir = 'down') {
+    const c = document.createElement('canvas'); c.width = 16 * scale; c.height = 20 * scale;
+    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+    const row = ['down', 'up', 'left', 'right'].indexOf(dir);
+    x.drawImage(sheet(look), 0, row * 20, 16, 20, 0, 0, 16 * scale, 20 * scale);
+    return c;
+  }
+
+  // ---------------------------------------------------------------- tiles (drawn here, 16×16, a few looks each)
+  const tiles = new Map();
+  function prand(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+  function tile(code, v, f) {
+    const key = `${code}${v}.${f}`;
+    if (tiles.has(key)) return tiles.get(key);
+    const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+    const g = c.getContext('2d');
+    const r = prand(code.charCodeAt(0) * 97 + v * 13 + 1);
+    const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
+    const grass = (base = '#79c653') => { px(0, 0, base, 16, 16); for (let i = 0; i < 14; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; px(x, y, r() < 0.5 ? '#68b447' : '#8fd768'); } for (let i = 0; i < 3; i++) { const x = (r() * 14) | 0, y = 3 + ((r() * 11) | 0); px(x, y, '#5aa53c'); px(x + 1, y - 1, '#5aa53c'); } };
+    switch (code) {
+      case 'G': grass(); break;
+      case 'g': grass('#6bb548'); for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, '#4f8f36'); break;
+      case 'F': {
+        grass();
+        const cols = [['#ff6b6b', '#ffd34d'], ['#fff', '#ffd34d'], ['#ffd34d', '#e8622c'], ['#c79cff', '#fff']][v % 4];
+        for (const [x, y] of [[3, 4], [10, 3], [6, 10], [12, 11]]) { const yy = y + (f ? 0 : 0); px(x, yy, cols[0]); px(x - 1, yy + 1, cols[0]); px(x + 1, yy + 1, cols[0]); px(x, yy + 2, cols[0]); px(x, yy + 1, cols[1]); px(x, yy + 3, '#3f8a2a'); }
+        break;
+      }
+      case 'T': {
+        px(0, 0, '#4b9a37', 16, 16);
+        const sway = f ? 1 : 0;
+        for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) {
+          const bx = i * 4 + (row % 2) * 2, by = 4 + row * 5;
+          g.fillStyle = '#2f7a2a'; g.beginPath(); g.moveTo(bx, by + 5); g.lineTo(bx + 1 + sway, by); g.lineTo(bx + 2, by + 3); g.lineTo(bx + 3 + sway, by - 1); g.lineTo(bx + 4, by + 5); g.fill();
+          px(bx + 1 + sway, by, '#9be37a'); px(bx + 3 + sway, by - 1, '#9be37a');
+        }
+        break;
+      }
+      case 'P': px(0, 0, '#dcc28c', 16, 16); for (let i = 0; i < 12; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.6 ? '#c9ad74' : '#ecd6a6'); for (let i = 0; i < 2; i++) px((r() * 14) | 0, (r() * 14) | 0, '#b39459', 2, 1); break;
+      case 'L': px(0, 0, '#cfc8ba', 16, 16); px(0, 0, '#b7af9f', 16, 1); px(0, 8, '#b7af9f', 16, 1); px(v % 2 ? 4 : 10, 0, '#b7af9f', 1, 8); px(v % 2 ? 12 : 6, 8, '#b7af9f', 1, 8); px(1, 1, '#ddd7ca', 6, 1); px(9, 9, '#ddd7ca', 5, 1); break;
+      case 'S': px(0, 0, '#efdca4', 16, 16); for (let i = 0; i < 3; i++) { const y = 3 + i * 5 + (v % 2); px(2 + (i % 2) * 3, y, '#ddc584', 6, 1); } for (let i = 0; i < 5; i++) px((r() * 16) | 0, (r() * 16) | 0, '#f8ecc6'); break;
+      case 'W': {
+        px(0, 0, '#3a8bd6', 16, 16);
+        const o = (f + v) % 4;
+        for (let i = 0; i < 3; i++) { const y = (i * 6 + o * 2) % 16; px((i * 5 + o * 3) % 12, y, '#79bdf0', 4, 1); px((i * 5 + o * 3 + 2) % 12 + 1, y + 1, '#5aa6e6', 3, 1); }
+        break;
+      }
+      case 'R': {
+        px(0, 0, '#4da2b0', 16, 16); px(0, 12, '#5db4bd', 16, 4);
+        const sway = f ? 1 : 0;
+        for (const x of [2, 6, 9, 13]) { px(x + (x % 2 ? sway : 0), 3, '#3f8a2a', 1, 10); px(x - 1 + (x % 2 ? sway : 0), 2, '#7a5228', 3, 3); }
+        px(4, 9, '#6fc85a', 1, 5); px(11, 8, '#6fc85a', 1, 6);
+        break;
+      }
+      case 'Q': px(0, 0, '#3a8bd6', 16, 16); px(1, 0, '#b07c45', 14, 16); for (let y = 0; y < 16; y += 4) px(1, y, '#7a5228', 14, 1); px(1, 0, '#8a5d30', 1, 16); px(14, 0, '#8a5d30', 1, 16); break;
+      case 'M': {
+        px(0, 0, '#a08368', 16, 16);
+        for (let i = 0; i < 4; i++) { const x = (r() * 12) | 0, y = (r() * 12) | 0; px(x, y, '#b89c7e', 4, 2); px(x, y + 2, '#7e6650', 4, 1); }
+        px(0, 15, '#6e5844', 16, 1);
+        break;
+      }
+      case 'N': px(0, 0, '#a08368', 16, 16); g.fillStyle = '#120d0a'; g.beginPath(); g.ellipse(8, 16, 7, 12, 0, Math.PI, 0); g.fill(); px(1, 15, '#3a2a20', 14, 1); break;
+      case 'X': grass(); px(0, 6, '#8a5d30', 16, 2); px(0, 11, '#8a5d30', 16, 2); px(1, 3, '#b07c45', 3, 12); px(12, 3, '#b07c45', 3, 12); px(1, 3, '#d29a5a', 3, 1); px(12, 3, '#d29a5a', 3, 1); break;
+      case 'C': px(0, 0, '#6e5c4b', 16, 16); for (let i = 0; i < 16; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#5d4c3d' : '#827059'); break;
+      case 'D': px(0, 0, '#5c2c20', 16, 16); for (let i = 0; i < 14; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4a2218' : '#713624'); if ((v + f) % 3 === 0) { px(3 + v % 9, 5 + v % 7, '#ff8a3a'); px(4 + v % 9, 5 + v % 7, '#ffc06a'); } break;
+      case 'c': px(0, 0, '#3b2f27', 16, 16); for (let i = 0; i < 6; i++) { const x = (r() * 13) | 0, y = (r() * 13) | 0; px(x, y, '#4c3e33', 3, 2); px(x, y + 2, '#2b221c', 3, 1); } break;
+      case 'U': px(0, 0, '#6e5c4b', 16, 16); g.fillStyle = 'rgba(255,240,200,.75)'; g.fillRect(0, 6, 16, 10); px(0, 12, '#fff8e0', 16, 4); break;
+      case 'V': px(0, 0, '#5c2c20', 16, 16); for (let y = 2; y < 16; y += 4) px(2, y, '#c9a46a', 12, 1); px(2, 0, '#8a5d30', 1, 16); px(13, 0, '#8a5d30', 1, 16); break;
+      default: grass();
+    }
+    tiles.set(key, c); return c;
+  }
+  // Things that stand up from the ground, drawn after the ground and sorted by how far down they are.
+  const props = new Map();
+  function prop(kind, v) {
+    const key = kind + v; if (props.has(key)) return props.get(key);
+    const c = document.createElement('canvas');
+    const g = c.getContext('2d');
+    const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
+    const circ = (x, y, rr, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); };
+    if (kind === 'tree') {
+      c.width = 20; c.height = 28;
+      g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(10, 26, 7, 2.5, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+      px(8, 18, '#6b4424', 4, 8); px(8, 18, '#865a30', 1, 8);
+      if (v % 3 === 2) { // a pine
+        for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#2f6e3a' : '#25603a'; g.beginPath(); g.moveTo(10, 1 + i * 4); g.lineTo(1 + i, 13 + i * 3); g.lineTo(19 - i, 13 + i * 3); g.fill(); }
+        g.fillStyle = '#4c9a50'; g.beginPath(); g.moveTo(10, 2); g.lineTo(6, 9); g.lineTo(10, 8); g.fill();
+      } else {
+        circ(10, 12, 9, '#1f5a2e'); circ(10, 11, 8.4, v % 3 ? '#2f7d3c' : '#3a8a3f'); circ(7, 8, 4.5, '#4ea34e'); circ(13, 14, 4, '#2a6e36'); circ(6, 7, 1.6, '#7cc66a'); circ(12, 5, 1.2, '#7cc66a');
+      }
+    } else if (kind === 'bush') {
+      c.width = 16; c.height = 16;
+      circ(8, 10, 6.5, '#245f2c'); circ(8, 9.5, 6, '#3a8a3f'); circ(6, 7, 2.6, '#5fb35a'); px(4, 9, '#e8584a'); px(11, 11, '#e8584a');
+    } else if (kind === 'rock') {
+      c.width = 16; c.height = 16;
+      g.fillStyle = '#5c5650'; g.beginPath(); g.ellipse(8, 10, 7, 5.5, 0, 0, 7); g.fill(); g.fillStyle = '#8f877e'; g.beginPath(); g.ellipse(7, 8.5, 5.5, 4, 0, 0, 7); g.fill(); px(4, 6, '#b4aca2', 3, 1);
+    } else if (kind === 'sign') {
+      c.width = 16; c.height = 18;
+      px(7, 9, '#6b4424', 2, 8); px(2, 3, '#4a2e18', 12, 8); px(3, 4, '#c08a4e', 10, 6); px(4, 5, '#8a5d30', 8, 1); px(4, 7, '#8a5d30', 6, 1);
+    }
+    props.set(key, c); return c;
+  }
+  const buildingArt = new Map();
+  function building(b) {
+    const key = b.kind + b.w + b.h; if (buildingArt.has(key)) return buildingArt.get(key);
+    const W = b.w * 16, Hh = b.h * 16 + 14;
+    const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+    const g = c.getContext('2d');
+    const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
+    const roof = { center: ['#d8423c', '#a82c28'], mart: ['#3a72d8', '#2652a8'], lab: ['#8a96a8', '#646f82'], house: ['#d87a3a', '#a8582a'] }[b.kind];
+    const wallH = Math.round(Hh * 0.5);
+    px(2, Hh - wallH, '#f2ede2', W - 4, wallH - 1); px(2, Hh - 4, '#cfc7b6', W - 4, 3);
+    // Roof.
+    g.fillStyle = roof[1]; g.beginPath(); g.moveTo(0, Hh - wallH + 2); g.lineTo(6, 2); g.lineTo(W - 6, 2); g.lineTo(W, Hh - wallH + 2); g.fill();
+    g.fillStyle = roof[0]; g.beginPath(); g.moveTo(3, Hh - wallH); g.lineTo(8, 4); g.lineTo(W - 8, 4); g.lineTo(W - 3, Hh - wallH); g.fill();
+    for (let y = 8; y < Hh - wallH; y += 5) px(6, y, roof[1], W - 12, 1);
+    // Windows and door.
+    const dx = (b.door[0] - b.x) * 16;
+    for (let x = 8; x < W - 12; x += 18) if (Math.abs(x + 5 - (dx + 8)) > 12) { px(x, Hh - wallH + 7, '#5a7ad8', 10, 8); px(x, Hh - wallH + 7, '#9ec3ff', 10, 3); px(x - 1, Hh - wallH + 15, '#8a7a66', 12, 1); }
+    px(dx + 3, Hh - 17, '#4a3a2e', 10, 14); px(dx + 4, Hh - 16, b.kind === 'center' || b.kind === 'mart' ? '#9ec3ff' : '#8a5d30', 8, 13); px(dx + 7, Hh - 16, '#e8e8e8', 2, 13);
+    // Signs on the Center and the Mart.
+    if (b.kind === 'center' || b.kind === 'mart') { px(W / 2 - 9, Hh - wallH - 6, '#fff', 18, 10); g.fillStyle = roof[0]; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.fillText(b.kind === 'center' ? 'P' : 'M', W / 2, Hh - wallH + 2); }
+    buildingArt.set(key, c); return c;
+  }
+
+  // ---------------------------------------------------------------- the world
+  const view = { S: 3, dpr: 1, bw: 0, bh: 0 };
+  const buf = document.createElement('canvas'); const bg = buf.getContext('2d');
+  const out = CAN.getContext('2d');
+  const P = { map: 'valley', x: 31, y: 50, px: 31 * 16, py: 50 * 16, dir: 'down', moving: false, from: null, t: 0, frame: 0, run: false, look: 'ash' };
+  let mode = 'title';        // title, world, battle, menu, dialog, busy
+  let camX = 0, camY = 0;
+  let lastArea = '';
+  let stepsSince = 0;
+  let pathQueue = [];
+  let posDirty = false;
+
+  function resize() {
+    const vw = innerWidth, vh = innerHeight;
+    view.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    view.S = Math.max(2, Math.min(4, Math.floor(Math.min(vw / (16 * 13), vh / (16 * 9)))));
+    CAN.width = Math.round(vw * view.dpr); CAN.height = Math.round(vh * view.dpr);
+    view.bw = Math.ceil(vw / view.S) + 2; view.bh = Math.ceil(vh / view.S) + 2;
+    buf.width = view.bw; buf.height = view.bh;
+    out.imageSmoothingEnabled = false; bg.imageSmoothingEnabled = false;
+  }
+  addEventListener('resize', resize); resize();
+
+  const map = () => MAPS[P.map];
+  function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
+  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && (S ? S.level : 1) < n.unlock); }
+  function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y); }
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+  const held = new Set();
+  let heldSince = 0;
+  function wantDir() { for (const d of ['up', 'down', 'left', 'right']) if (held.has(d)) return d; return pathQueue[0] || null; }
+
+  function tryStep(dir) {
+    const m = map();
+    P.dir = dir;
+    const [dx, dy] = DIRS[dir];
+    const nx = P.x + dx, ny = P.y + dy;
+    const gate = gateShut(m, nx, ny);
+    if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
+    if (!canWalk(m, nx, ny)) { pathQueue = []; return; }
+    P.moving = true; P.from = [P.x, P.y]; P.x = nx; P.y = ny; P.t = 0;
+    if (pathQueue.length) pathQueue.shift();
+  }
+
+  async function arrived() {
+    const m = map();
+    posDirty = true;
+    const warp = m.warps.find((w) => w.x === P.x && w.y === P.y);
+    if (warp) { await fadeTo(async () => { P.map = warp.to; P.x = warp.tx; P.y = warp.ty; P.px = P.x * 16; P.py = P.y * 16; P.dir = warp.dir; savePos(true); }); return; }
+    const area = m.area(P.x, P.y);
+    if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); } }
+    const wildArea = m.wild(P.x, P.y);
+    if (wildArea) {
+      stepsSince++;
+      const a = areaOf(wildArea);
+      const chance = m.dark ? 0.1 : 0.12;
+      if (a && a.wild.length && stepsSince >= 3 && Math.random() < chance && S && S.starter) { stepsSince = 0; encounter(wildArea); }
+    }
+  }
+
+  function banner(name) {
+    document.querySelectorAll('.wa-banner').forEach((b) => b.remove());
+    LAYER.append(h('div', { class: 'wa-banner' }, name, h('small', null, 'Verdant Valley')));
+    setTimeout(() => document.querySelectorAll('.wa-banner').forEach((b) => b.remove()), 3200);
+  }
+
+  async function fadeTo(fn) {
+    mode = 'busy';
+    const f = h('div', { style: 'position:absolute;inset:0;background:#000;z-index:24;opacity:0;transition:opacity .25s' });
+    LAYER.append(f); await sleep(20); f.style.opacity = '1'; await sleep(260);
+    await fn(); lastArea = ''; await arrivedQuiet();
+    f.style.opacity = '0'; await sleep(260); f.remove();
+    mode = 'world';
+  }
+  async function arrivedQuiet() { const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); } } }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(50, now - last); last = now;
+    update(dt, now); draw(now);
+    requestAnimationFrame(frame);
+  }
+  function update(dt, now) {
+    if (mode !== 'world') { if (mode === 'title') { camX += dt * 0.012; } return; }
+    const speed = (P.run ? 8 : 4.2) * 16 / 1000; // pixels per ms
+    if (P.moving) {
+      P.t += dt * speed;
+      const [fx, fy] = P.from;
+      const k = Math.min(1, P.t / 16);
+      P.px = (fx + (P.x - fx) * k) * 16; P.py = (fy + (P.y - fy) * k) * 16;
+      P.frame = k < 0.5 ? (P.x + P.y) % 2 ? 1 : 2 : 0;
+      if (k >= 1) {
+        P.moving = false; P.px = P.x * 16; P.py = P.y * 16; P.frame = 0;
+        arrived();
+        const d = wantDir(); if (d && mode === 'world') tryStep(d);
+      }
+    } else {
+      const d = wantDir();
+      if (d) {
+        if (d !== P.dir && !pathQueue.length && now - heldSince < 90) P.dir = d;
+        else tryStep(d);
+      }
+    }
+  }
+
+  function draw(now) {
+    const m = map();
+    const T = 16, anim = Math.floor(now / 450) % 2, wanim = Math.floor(now / 300) % 4;
+    if (mode === 'title') { P.map = 'valley'; }
+    const cx = mode === 'title' ? 20 * 16 + Math.sin(camX / 200) * 120 : P.px + 8;
+    const cy = mode === 'title' ? 32 * 16 : P.py + 8;
+    camX = mode === 'title' ? camX : 0;
+    let ox = Math.round(cx - view.bw / 2), oy = Math.round(cy - view.bh / 2);
+    ox = Math.max(0, Math.min(m.w * T - view.bw, ox)); oy = Math.max(0, Math.min(m.h * T - view.bh, oy));
+    if (m.w * T < view.bw) ox = Math.round((m.w * T - view.bw) / 2);
+    if (m.h * T < view.bh) oy = Math.round((m.h * T - view.bh) / 2);
+    camX = mode === 'title' ? camX : ox; camY = oy;
+    bg.fillStyle = m.dark ? '#120d0a' : '#1f5a2e'; bg.fillRect(0, 0, view.bw, view.bh);
+    const x0 = Math.max(0, Math.floor(ox / T) - 1), y0 = Math.max(0, Math.floor(oy / T) - 1);
+    const x1 = Math.min(m.w - 1, Math.ceil((ox + view.bw) / T) + 1), y1 = Math.min(m.h - 1, Math.ceil((oy + view.bh) / T) + 2);
+    const things = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const c = m.t[y][x], v = (x * 7 + y * 13) % 8;
+      const dx = x * T - ox, dy = y * T - oy;
+      let ground = c;
+      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O') ground = 'G';
+      if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
+      if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : 'M';
+      bg.drawImage(tile(ground, v, ground === 'W' ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
+      if (c === 'W') { // a light edge where water meets land
+        bg.fillStyle = 'rgba(255,255,255,.35)';
+        if (y > 0 && m.t[y - 1][x] !== 'W' && m.t[y - 1][x] !== 'Q') bg.fillRect(dx, dy, T, 1);
+        if (x > 0 && m.t[y][x - 1] !== 'W' && m.t[y][x - 1] !== 'Q') bg.fillRect(dx, dy, 1, T);
+      }
+      if (c === 'c' && y + 1 < m.h && m.t[y + 1][x] !== 'c') { bg.fillStyle = '#21190f'; bg.fillRect(dx, dy + 13, T, 3); }
+      if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
+      if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
+      if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
+      if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
+    }
+    for (const b of m.buildings) {
+      const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
+      if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
+      things.push({ y: (b.y + b.h) * T - 1, draw: () => bg.drawImage(art, dx, dy) });
+    }
+    for (const n of m.npcs) {
+      const dx = n.x * T - ox, dy = n.y * T - oy;
+      if (dx < -T || dy < -2 * T || dx > view.bw || dy > view.bh) continue;
+      const row = ['down', 'up', 'left', 'right'].indexOf(n.face || n.dir);
+      things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), 0, row * 20, 16, 20, dx, dy - 6, 16, 20) });
+    }
+    if (mode !== 'title' && S && S.look) {
+      const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
+      const dx = Math.round(P.px - ox), dy = Math.round(P.py - oy);
+      things.push({ y: P.py + 15.5, draw: () => {
+        bg.drawImage(sheet(P.look), P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
+        // Standing in tall grass: the grass covers the feet.
+        const under = m.t[P.y][P.x];
+        if (!P.moving && (under === 'T' || under === 'R')) bg.drawImage(tile(under, (P.x * 7 + P.y * 13) % 8, anim), 0, 10, 16, 6, dx, dy + 10, 16, 6);
+      } });
+    }
+    things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
+    // Night, and the cave's darkness around the trainer.
+    if (m.dark) {
+      const lx = P.px + 8 - ox, ly = P.py + 4 - oy;
+      const grd = bg.createRadialGradient(lx, ly, 26, lx, ly, 120);
+      const deep = m.area(P.x, P.y) === 'depths';
+      grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, deep ? 'rgba(40,6,0,.82)' : 'rgba(0,0,0,.8)');
+      bg.fillStyle = grd; bg.fillRect(0, 0, view.bw, view.bh);
+    } else if (nightNow()) {
+      bg.fillStyle = 'rgba(16,22,70,.42)'; bg.fillRect(0, 0, view.bw, view.bh);
+      for (const b of m.buildings) { const x = b.x * T - ox + b.w * 8, y = (b.y + b.h) * T - oy - 8; const gl = bg.createRadialGradient(x, y, 2, x, y, 40); gl.addColorStop(0, 'rgba(255,220,140,.35)'); gl.addColorStop(1, 'rgba(255,220,140,0)'); bg.fillStyle = gl; bg.fillRect(x - 40, y - 40, 80, 80); }
+    }
+    out.imageSmoothingEnabled = false;
+    out.drawImage(buf, 0, 0, view.bw, view.bh, 0, 0, view.bw * view.S * view.dpr, view.bh * view.S * view.dpr);
+  }
+
+  // ---------------------------------------------------------------- input
+  const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+  addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    const d = KEYS[e.code];
+    if (d) { e.preventDefault(); if (!held.has(d)) heldSince = performance.now(); held.add(d); pathQueue = []; return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') P.run = true;
+    if (e.code === 'Space' || e.code === 'Enter') { if (mode === 'world') { e.preventDefault(); interact(); } else if (advanceHook) { e.preventDefault(); advanceHook(); } }
+    if (e.code === 'Escape' || e.code === 'KeyM') { if (mode === 'world') openMenu(); else if (mode === 'menu' && closeMenuHook) closeMenuHook(); }
+  });
+  addEventListener('keyup', (e) => { const d = KEYS[e.code]; if (d) held.delete(d); if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') P.run = false; });
+  addEventListener('blur', () => { held.clear(); P.run = false; });
+  let advanceHook = null, closeMenuHook = null;
+
+  const PAD = $('#waPad');
+  PAD.querySelectorAll('[data-dir]').forEach((b) => {
+    const on = (e) => { e.preventDefault(); PAD.classList.add('touch'); held.clear(); held.add(b.dataset.dir); heldSince = performance.now(); pathQueue = []; b.classList.add('on'); };
+    const off = () => { held.delete(b.dataset.dir); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+  });
+  const A = $('#waA'), RUN = $('#waRun');
+  A.addEventListener('pointerdown', (e) => { e.preventDefault(); A.classList.add('on'); if (mode === 'world') interact(); else if (advanceHook) advanceHook(); });
+  A.addEventListener('pointerup', () => A.classList.remove('on'));
+  RUN.addEventListener('pointerdown', (e) => { e.preventDefault(); P.run = true; RUN.classList.add('on'); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) RUN.addEventListener(ev, () => { P.run = false; RUN.classList.remove('on'); });
+  if (matchMedia('(pointer: coarse)').matches) PAD.classList.add('touch');
+
+  // Tap the world: walk there, and talk to whoever (or whatever) is tapped.
+  CAN.addEventListener('pointerdown', (e) => {
+    if (mode !== 'world') return;
+    const r = CAN.getBoundingClientRect();
+    const gx = (e.clientX - r.left) / view.S + camX, gy = (e.clientY - r.top) / view.S + camY;
+    const tx = Math.floor(gx / 16), ty = Math.floor((gy + 4) / 16);
+    const m = map();
+    const target = m.npcs.find((n) => n.x === tx && (n.y === ty || n.y === ty + 1)) || m.signs.find((s) => s.x === tx && s.y === ty) || m.buildings.find((b) => b.door[0] === tx && b.door[1] === ty && { x: tx, y: ty });
+    const goal = target ? [target.x ?? tx, target.y ?? ty] : [tx, ty];
+    const route = findPath(m, [P.x, P.y], goal, !!target);
+    if (!route) return;
+    pathQueue = route.dirs;
+    if (target) pendingTalk = goal;
+    if (!pathQueue.length && target) { P.dir = route.face || P.dir; interact(); }
+  });
+  let pendingTalk = null;
+  function findPath(m, from, to, adjacent) {
+    const key = (x, y) => `${x},${y}`;
+    const prev = new Map([[key(...from), null]]); const q = [from];
+    const goalOk = (x, y) => (adjacent ? Math.abs(x - to[0]) + Math.abs(y - to[1]) === 1 : x === to[0] && y === to[1]);
+    if (adjacent && goalOk(...from)) return { dirs: [], face: faceTo(from, to) };
+    let end = null;
+    while (q.length && prev.size < 2500) {
+      const [x, y] = q.shift();
+      if (goalOk(x, y)) { end = [x, y]; break; }
+      for (const [d, [dx, dy]] of Object.entries(DIRS)) {
+        const nx = x + dx, ny = y + dy, k = key(nx, ny);
+        if (prev.has(k) || !canWalk(m, nx, ny)) continue;
+        prev.set(k, [x, y, d]); q.push([nx, ny]);
+      }
+    }
+    if (!end) return null;
+    const dirs = []; let cur = end;
+    while (true) { const p = prev.get(key(...cur)); if (!p) break; dirs.unshift(p[2]); cur = [p[0], p[1]]; }
+    if (dirs.length > 60) return null;
+    return { dirs, face: adjacent ? faceTo(end, to) : null };
+  }
+  const faceTo = (a, b) => (b[0] > a[0] ? 'right' : b[0] < a[0] ? 'left' : b[1] > a[1] ? 'down' : 'up');
+  setInterval(() => {
+    if (mode === 'world' && pendingTalk && !pathQueue.length && !P.moving) {
+      const t = pendingTalk; pendingTalk = null;
+      if (Math.abs(t[0] - P.x) + Math.abs(t[1] - P.y) === 1) { P.dir = faceTo([P.x, P.y], t); interact(); }
+    }
+  }, 60);
+
+  function interact() {
+    if (P.moving) return;
+    const m = map();
+    const [dx, dy] = DIRS[P.dir];
+    const fx = P.x + dx, fy = P.y + dy;
+    const npc = m.npcs.find((n) => n.x === fx && n.y === fy);
+    if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; talk(npc); return; }
+    const sign = m.signs.find((s) => s.x === fx && s.y === fy);
+    if (sign) { say([sign.text], { who: 'Sign' }); return; }
+    const b = m.buildings.find((bb) => bb.door[0] === fx && bb.door[1] === fy) || m.buildings.find((bb) => bb.door[0] === P.x && bb.door[1] === P.y);
+    if (b) {
+      if (b.kind === 'center') talk(m.npcs.find((n) => n.id === 'joy'));
+      else if (b.kind === 'mart') talk(m.npcs.find((n) => n.id === 'clerk'));
+      else if (b.kind === 'lab') talk(m.npcs.find((n) => n.id === 'oak'));
+      else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
+      return;
+    }
+    const c = m.t[fy] && m.t[fy][fx];
+    if (c === 'W') say(['The water is clear and cool. Maybe something is swimming in there.'], {});
+  }
+
+  async function talk(npc) {
+    if (!npc) return;
+    const L = LOOKS[npc.look];
+    if (npc.gate) {
+      const open = (S ? S.level : 1) >= npc.unlock;
+      await say(open ? [`You're Trainer Level ${S.level}? Then you're ready. Go on through!`] : [npc.lines[0], `You're Trainer Level ${S ? S.level : 1} now. Win battles and catch Pokémon to level up.`], { who: L.name, look: npc.look });
+      return;
+    }
+    npc.turn = ((npc.turn || 0) + 1);
+    const line = npc.lines[(npc.turn - 1) % npc.lines.length];
+    if (npc.action === 'heal') {
+      const yes = await say([line], { who: L.name, look: npc.look, choices: ['Yes, Please', 'No, Thanks'] });
+      if (yes === 0) { try { await api('heal', {}); flashScreen(); await say(['Your Pokémon are fighting fit! We hope to see you again!'], { who: L.name, look: npc.look }); } catch (e) { toast(e.message); } }
+      return;
+    }
+    if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
+    await say([line], { who: L.name, look: npc.look });
+  }
+  function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
+
+  // ---------------------------------------------------------------- talking
+  function say(lines, opts = {}) {
+    return new Promise((resolve) => {
+      const prevMode = mode; mode = 'dialog'; held.clear(); pathQueue = [];
+      let i = 0, typing = null, full = '';
+      const text = h('p', { class: 'wa-dialog-text' });
+      const choices = h('div', { class: 'wa-dialog-choices' });
+      const more = h('span', { class: 'wa-dialog-more', 'aria-hidden': 'true' }, '▼');
+      const box = h('div', { class: 'wa-dialog', role: 'dialog', 'aria-live': 'polite' },
+        opts.look ? portrait(opts.look, 3) : null,
+        h('div', { class: 'wa-dialog-body' }, opts.who ? h('span', { class: 'wa-dialog-who' }, opts.who) : null, text, choices), more);
+      LAYER.append(box);
+      const done = (val) => { box.remove(); advanceHook = null; mode = prevMode === 'dialog' ? 'world' : prevMode; resolve(val); };
+      const show = () => {
+        full = lines[i]; text.textContent = ''; let k = 0;
+        clearInterval(typing);
+        typing = setInterval(() => { k += 2; text.textContent = full.slice(0, k); if (k >= full.length) { clearInterval(typing); typing = null; afterType(); } }, 22);
+      };
+      const afterType = () => {
+        if (i === lines.length - 1 && opts.choices) {
+          more.hidden = true;
+          choices.replaceChildren(...opts.choices.map((c, n) => h('button', { type: 'button', class: n === 0 ? 'wa-btn sm' : 'wa-btn sm ghost', onclick: (e) => { e.stopPropagation(); done(n); } }, c)));
+          choices.querySelector('button').focus();
+        }
+      };
+      const advance = () => {
+        if (typing) { clearInterval(typing); typing = null; text.textContent = full; afterType(); return; }
+        if (i === lines.length - 1 && opts.choices) return;
+        i++; if (i >= lines.length) done(-1); else show();
+      };
+      box.addEventListener('click', advance);
+      advanceHook = advance;
+      show();
+    });
+  }
+
+  // ---------------------------------------------------------------- saving where the trainer is
+  async function savePos(now = false) {
+    if (!S || !S.look || mode === 'title') return;
+    posDirty = false;
+    const body = { map: P.map, x: P.x, y: P.y, dir: P.dir };
+    try {
+      if (now === 'beacon') fetch(`${API}/pos`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      else await api('pos', body);
+    } catch (_) { posDirty = true; }
+  }
+  setInterval(() => { if (posDirty && mode === 'world' && !P.moving) savePos(); }, 6000);
+  addEventListener('pagehide', () => { if (posDirty) savePos('beacon'); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && posDirty) savePos('beacon'); });
+
+  // ---------------------------------------------------------------- encounters and battles
+  async function encounter(area) {
+    mode = 'busy'; held.clear(); pathQueue = [];
+    let j;
+    try { j = await api('encounter', { area }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    savePos();
+    await battle(j.events || []);
+  }
+
+  function hpClass(hp, max) { const p = hp / Math.max(1, max); return p > 0.5 ? '' : p > 0.2 ? 'mid' : 'low'; }
+  function hud(side) {
+    const name = h('b'), lvl = h('small'), st = h('span', { class: 'wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
+    const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn', hidden: side === 'foe' }), xp = h('i');
+    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, st, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    return {
+      el,
+      set(m) { name.textContent = m.name; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
+      hp(hp, max, instant) { if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
+      status(s) { st.hidden = !s; st.className = `wb-status ${s || ''}`; st.textContent = STATUS[s] || ''; },
+      level(l) { lvl.textContent = `Lv. ${l}`; },
+      xp(m) { const span = Math.max(1, m.xp_next - m.xp_from); xp.style.width = `${Math.min(100, (100 * (m.xp - m.xp_from)) / span)}%`; },
+    };
+  }
+
+  async function battle(events) {
+    mode = 'battle';
+    const B = S.battle;
+    if (!B) { mode = 'world'; return; }
+    const wild = B.wild;
+    const m = map();
+    const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
+    const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.dex, { shiny: wild.shiny }); } });
+    const meImg = h('img', { class: 'wb-sprite me', alt: '' });
+    const foeHud = hud('foe'), meHud = hud('me');
+    const [rname, rcol] = RARITY[B.tier] || RARITY.common;
+    field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el, h('span', { class: 'wb-rar', style: `--rc:${rcol}` }, wild.shiny ? `Shiny · ${rname}` : rname));
+    const text = h('p', { class: 'wb-text', 'aria-live': 'polite' });
+    const menu = h('div', { class: 'wb-menu top' });
+    const panel = h('div', { class: 'wb-panel' }, text, menu);
+    const root = h('section', { class: 'wb', 'aria-label': 'Battle' }, field, panel);
+    LAYER.append(root);
+    foeHud.set(wild);
+    let mineId = B.mine;
+    const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
+    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.dex, { anim: true, back: true, shiny: mm.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
+    showMine(mine());
+    // Text: types out, waits a moment (a tap skips ahead).
+    let skip = null;
+    text.addEventListener('click', () => skip && skip());
+    advanceHook = () => skip && skip();
+    async function line(t, wait = 900) {
+      if (!t) return;
+      text.textContent = '';
+      let k = 0, fast = false;
+      await new Promise((res) => { skip = () => { fast = true; }; const iv = setInterval(() => { k = fast ? t.length : k + 2; text.textContent = t.slice(0, k); if (k >= t.length) { clearInterval(iv); res(); } }, 18); });
+      await new Promise((res) => { const to = setTimeout(res, fast ? 250 : wait); skip = () => { clearTimeout(to); res(); }; });
+      skip = null;
+    }
+    const sideImg = (s) => (s === 'me' ? meImg : foeImg), sideHud = (s) => (s === 'me' ? meHud : foeHud);
+    const asks = [], evos = [];
+    let result = null;
+    let ballEl = null;
+    async function play(list) {
+      for (const e of list) {
+        switch (e.t) {
+          case 'appear': await line(e.text, 1100); break;
+          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); await line(e.text, 700); break; }
+          case 'move': { const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break; }
+          case 'hit': { const other = e.side; const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break; }
+          case 'heal': sideHud(e.side).hp(e.hp, e.max); if (e.status_cleared) sideHud(e.side).status(''); await sleep(350); if (e.text) await line(e.text, 800); break;
+          case 'status': sideHud(e.side).status(e.status); await line(e.text, 900); break;
+          case 'faint': sideImg(e.side).classList.add('faint'); await sleep(450); await line(e.text, 1000); break;
+          case 'throw': {
+            ballEl = h('div', { class: 'wb-ball', style: `--bc:${BALL_C[e.ball] || '#e33'};left:18%;bottom:30%` });
+            field.append(ballEl);
+            const fr = foeImg.getBoundingClientRect(), fl = field.getBoundingClientRect();
+            const tx = fr.left + fr.width / 2 - fl.left - 11, ty = fr.top + fr.height * 0.6 - fl.top - 11;
+            const startX = fl.width * 0.18, startY = fl.height * 0.7 - 11;
+            await ballEl.animate([{ transform: `translate(0,0)` }, { transform: `translate(${(tx - startX) / 2}px, ${ty - startY - 80}px) rotate(360deg)` }, { transform: `translate(${tx - startX}px, ${ty - startY}px) rotate(720deg)` }], { duration: 650, easing: 'ease-out', fill: 'forwards' }).finished;
+            ballEl.style.left = `${tx}px`; ballEl.style.top = `${ty}px`; ballEl.style.bottom = 'auto'; ballEl.getAnimations().forEach((a) => a.cancel());
+            foeImg.classList.add('into-ball');
+            await line(e.text, 400);
+            break;
+          }
+          case 'shake': {
+            for (let i = 0; i < e.shakes; i++) { await sleep(350); ballEl.classList.remove('wobble'); void ballEl.offsetWidth; ballEl.classList.add('wobble'); await sleep(600); }
+            await sleep(300);
+            if (e.caught) { const st = h('div', { class: 'wb-stars', style: `left:${ballEl.style.left};top:${parseFloat(ballEl.style.top) - 20}px` }, '✦ ✦ ✦'); field.append(st); }
+            else { ballEl.remove(); ballEl = null; foeImg.classList.remove('into-ball'); flash(field); }
+            break;
+          }
+          case 'caught': await line(e.text, 1400); break;
+          case 'xp': await line(e.text, 800); if (e.mon === mineId) { const mm = mine(); if (mm) meHud.xp(Object.assign({}, mm, { xp: e.xp })); } break;
+          case 'level': if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } await line(e.text, 1000); break;
+          case 'learn_ask': asks.push(e); await line(e.text, 1000); break;
+          case 'evolve': evos.push(e); break;
+          case 'switch_needed': break;
+          case 'end': result = e.result; if (e.text) await line(e.text, 1200); break;
+          default: if (e.text) await line(e.text, 900);
+        }
+      }
+    }
+    function flash(where) { const f = h('div', { class: 'wb-flash' }); where.append(f); setTimeout(() => f.remove(), 400); }
+    async function act(body) {
+      menu.replaceChildren();
+      let j;
+      try { j = await api('act', body); } catch (e) { await line(e.message, 1200); return choose(); }
+      await play(j.events || []);
+      if (result || !S.battle) return finish();
+      if (S.battle.must_switch) return switchMenu(true);
+      return choose();
+    }
+    function opt(label, sub, cls, on, disabled) { return h('button', { type: 'button', class: `wb-opt ${cls || ''}`, onclick: on, disabled }, h('b', null, label), sub ? h('small', null, sub) : null); }
+    function choose() {
+      const mm = mine();
+      text.textContent = `What will ${mm ? mm.name : 'you'} do?`;
+      const balls = ['poke-ball', 'great-ball', 'ultra-ball'].reduce((n, b) => n + ((S.items || {})[b] || 0), 0);
+      menu.className = 'wb-menu top';
+      menu.replaceChildren(
+        opt('Fight', 'Choose A Move', 'fight', fightMenu),
+        opt('Catch', `${balls} Ball${balls === 1 ? '' : 's'}`, 'catch', catchMenu),
+        opt('Items', 'Heal Your Pokémon', 'items', itemMenu),
+        opt('Run', 'Get Away', 'run', () => act({ kind: 'run' })),
+      );
+      menu.querySelector('button').focus();
+    }
+    function backBtn() { return opt('Back', null, 'run wb-back', choose); }
+    function fightMenu() {
+      const mm = mine(); menu.className = 'wb-menu';
+      const noPP = mm.moves.every((x) => x.pp === 0);
+      menu.replaceChildren(...(noPP ? [opt('Struggle', 'No PP Left In Any Move', 'fight', () => act({ kind: 'fight', slot: 0 }))] : mm.moves.map((x, i) => {
+        const b = opt(x.name, `${title(x.type)} · PP ${x.pp}/${x.max}`, '', () => act({ kind: 'fight', slot: i }), x.pp === 0);
+        b.style.setProperty('--oc', TYPE_C[x.type] || '#888'); return b;
+      })), backBtn());
+    }
+    function catchMenu() {
+      menu.className = 'wb-menu';
+      const list = ['poke-ball', 'great-ball', 'ultra-ball'].filter((b) => (S.items || {})[b] > 0);
+      if (!list.length) { text.textContent = 'You have no balls left. Buy more at the Pokémart in Pinewood Village.'; menu.replaceChildren(backBtn()); return; }
+      menu.replaceChildren(...list.map((b) => { const it = META.items.find((i) => i.key === b); const o = opt(it ? it.name : b, `You Have ${S.items[b]}`, 'catch', () => act({ kind: 'catch', ball: b })); o.style.setProperty('--oc', BALL_C[b]); return o; }), backBtn());
+    }
+    function itemMenu() {
+      menu.className = 'wb-menu';
+      const list = ['potion', 'super-potion', 'full-heal'].filter((b) => (S.items || {})[b] > 0);
+      if (!list.length) { text.textContent = 'You have no healing items. The Pokémart sells Potions.'; menu.replaceChildren(backBtn()); return; }
+      menu.replaceChildren(...list.map((b) => { const it = META.items.find((i) => i.key === b); return opt(it ? it.name : b, `You Have ${S.items[b]}`, 'items', () => act({ kind: 'item', item: b })); }), backBtn());
+    }
+    function switchMenu(forced) {
+      text.textContent = 'Choose a Pokémon to send out.';
+      menu.className = 'wb-menu';
+      menu.replaceChildren(...S.party.filter((p) => p.hp > 0 && p.id !== mineId).map((p) => opt(p.name, `Lv. ${p.level} · HP ${p.hp}/${p.max}`, 'items', () => act({ kind: 'switch', mon: p.id }))), forced ? null : backBtn());
+    }
+    async function finish() {
+      advanceHook = null;
+      await sleep(300);
+      root.style.transition = 'opacity .35s'; root.style.opacity = '0'; await sleep(360); root.remove();
+      for (const e of evos) await evolveScene(e);
+      for (const a of S.learn || []) await learnScene(a);
+      if (result === 'lost') { P.map = S.map; P.x = S.x; P.y = S.y; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; lastArea = ''; await arrivedQuiet(); }
+      updateHud();
+      mode = 'world';
+    }
+    await play(events);
+    if (S.battle && S.battle.must_switch) switchMenu(true); else if (S.battle) choose(); else { result = result || 'won'; await finish(); }
+  }
+
+  async function evolveScene(e) {
+    mode = 'busy';
+    const from = Object.values(D.species).find((x) => x.name === e.from);
+    const img = h('img', { src: spr(from ? from.id : e.id, { anim: true }), alt: '' });
+    const p = h('p', null, `What? ${e.from} is evolving!`);
+    const box = h('div', { class: 'we' }, img, p); LAYER.append(box);
+    await sleep(900); img.classList.add('glow'); await sleep(3000);
+    img.classList.remove('glow'); img.src = spr(e.id, { anim: true });
+    p.textContent = e.text; await sleep(2400); box.remove();
+  }
+  function learnScene(a) {
+    return new Promise((resolve) => {
+      const mm = [...S.party, ...(S.storage || [])].find((p) => p.id === a.mon);
+      const mv = D.moves[a.move];
+      if (!mm || !mv) return resolve();
+      mode = 'busy';
+      const pick = async (forget) => { try { const j = await api('learn', { mon: a.mon, move: a.move, forget }); box.remove(); for (const e of j.events || []) toast(e.text); } catch (er) { toast(er.message); } resolve(); };
+      const box = h('div', { class: 'wa-screen', role: 'dialog' }, h('div', { class: 'wa-screen-in' },
+        h('h2', { class: 'wa-h1' }, `${mm.name} Wants To Learn ${mv.name}`),
+        h('p', { class: 'wa-lead' }, `${title(mv.type)} · ${mv.power ? `Power ${mv.power}` : 'Status'} · PP ${mv.pp}. It already knows four moves. Choose one to forget, or keep them all.`),
+        h('div', { class: 'wm-moves' }, mm.moves.map((x, i) => h('button', { type: 'button', class: 'wm-move', style: `--tc:${TYPE_C[x.type]};border:0;cursor:pointer;text-align:left;color:inherit;font:inherit`, onclick: () => pick(i) }, h('b', null, `Forget ${x.name}`), h('small', null, `${title(x.type)} · PP ${x.pp}/${x.max}`)))),
+        h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => pick(null) }, "Don't Learn"))));
+      LAYER.append(box);
+    });
+  }
+
+  // ---------------------------------------------------------------- menus: team, Pokédex, bag, shop, trainer
+  function updateHud() { if (!S) return; $('#waCoins').textContent = `${(S.money || 0).toLocaleString()}`; }
+  function openMenu(tab = 'team', detail) {
+    if (!S || !S.starter) return;
+    savePos();
+    mode = 'menu'; held.clear(); pathQueue = [];
+    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
+    let cur = tab;
+    const body = h('div', { class: 'wm-in' });
+    const bar = h('div', { class: 'wm-tabs', role: 'tablist' });
+    const titleEl = h('h2');
+    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); };
+    const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
+      h('div', { class: 'wm-bar' }, titleEl, h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
+      bar, h('div', { class: 'wm-body' }, body));
+    LAYER.append(root);
+    closeMenuHook = close;
+    const show = (t, arg) => {
+      cur = t;
+      bar.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), onclick: () => show(k) }, label)));
+      const names = Object.fromEntries(tabs);
+      const monName = t === 'mon' ? ([...S.party, ...(S.storage || [])].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : '';
+      titleEl.textContent = monName || names[t] || 'Menu';
+      body.replaceChildren();
+      ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry })[t](body, arg, show);
+      body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'), h('div', { class: 'wa-row' }, h('a', { class: 'wa-btn ghost sm', href: '/arcade' }, 'Back To Arcade')));
+      root.querySelector('.wm-body').scrollTop = 0;
+    };
+    show(tab, detail);
+  }
+
+  function monCard(p, onClick) {
+    const hp = h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, h('div', { class: `fill ${hpClass(p.hp, p.max)}`, style: `width:${(100 * p.hp) / Math.max(1, p.max)}%;transition:none` })));
+    return h('button', { type: 'button', class: `wm-mon ${p.hp === 0 ? 'fainted' : ''}`, onclick: onClick },
+      h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }),
+      h('div', null, h('b', null, p.name, p.shiny ? ' ✦' : ''), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), hp));
+  }
+  function teamTab(body, _, show) {
+    body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, () => show('mon', p.id)))));
+    body.append(h('h3', { class: 'wm-h3' }, `Storage · ${(S.storage || []).length}`));
+    body.append((S.storage || []).length ? h('div', { class: 'wm-list' }, S.storage.map((p) => monCard(p, () => show('mon', p.id)))) : h('p', { class: 'wm-empty' }, 'Pokémon you catch with a full team come here.'));
+  }
+  function evoText(s) {
+    if (!s.evolves || !s.evolves.length) return 'It does not evolve.';
+    return s.evolves.map((e) => {
+      const into = sp(e.into) ? sp(e.into).name : title(e.into);
+      if (e.kind === 'level') return `Evolves into ${into} at Lv. ${e.level}${e.time ? ` (at ${e.time})` : ''}.`;
+      if (e.kind === 'item') return `Evolves into ${into} with a ${title(e.item.replace(/-/g, ' '))}.`;
+      if (e.kind === 'friend') return `Evolves into ${into} when it's very friendly with you${e.time ? ` (at ${e.time})` : ''}.`;
+      if (e.kind === 'trade') return `Evolves into ${into} by trading (coming in a later update).`;
+      return `Evolves into ${into} when it ${e.text || 'meets a special condition'} (coming in a later update).`;
+    }).join(' ');
+  }
+  function monDetail(body, id, show) {
+    const all = [...S.party, ...(S.storage || [])];
+    const p = all.find((x) => x.id === id); if (!p) return show('team');
+    const s = sp(p.sp); const inParty = S.party.some((x) => x.id === id);
+    const statNames = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
+    const [rn, rc] = RARITY[p.shiny ? s.shiny_tier : s.tier] || RARITY.common;
+    const area = areaOf(p.area);
+    const act = async (fn) => { try { await fn(); show('mon', id); } catch (e) { toast(e.message); } };
+    const actions = h('div', { class: 'wm-actions' },
+      h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('team') }, '‹ Team'),
+      inParty && S.party[0].id !== id ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [id, ...S.party.map((x) => x.id).filter((x) => x !== id)] })) }, 'Make Leader') : null,
+      inParty && S.party.length > 1 ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('party', { ids: S.party.map((x) => x.id).filter((x) => x !== id) })) }, 'Send To Storage') : null,
+      !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
+      h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
+    body.append(actions, h('div', { class: 'wm-detail' },
+      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name, p.shiny ? ' ✦' : ''), h('small', null, `Lv. ${p.level} · No. ${String(p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, p.shiny ? `Shiny · ${rn}` : rn)),
+      h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+        h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', null, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
+          h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: 'wm-move', style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name), h('small', null, `${title(x.type)} · ${x.power ? `Power ${x.power}` : 'Status'} · PP ${x.pp}/${x.max}`))))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'About'), h('dl', { class: 'wm-facts' },
+          h('dt', null, 'Caught'), h('dd', null, area ? area.name : 'Pinewood Village', p.caught ? ` · ${new Date(p.caught * 1000).toLocaleDateString()}` : ''),
+          h('dt', null, 'Ball'), h('dd', null, title((p.ball || 'poke-ball').replace(/-/g, ' '))),
+          h('dt', null, 'Evolution'), h('dd', null, evoText(s))), h('p', null, s.entry)))));
+  }
+
+  const dexState = { q: '', status: 'all', region: '', type: '', rarity: '', family: '' };
+  function dexTab(body, _, show) {
+    const all = Object.entries(D.species).sort((a, b) => a[1].id - b[1].id);
+    const seen = new Set(S.seen || []), caught = new Set(S.caught || []);
+    const families = new Map(); for (const [k, s] of all) if (!s.from || !D.species[s.from]) families.set(s.family, s.name);
+    const grid = h('div', { class: 'wd-grid' }), count = h('p', { class: 'wd-count' });
+    const where = (slug) => D.regions.flatMap((r) => r.areas).filter((a) => a.wild.some((w) => w.p === slug));
+    const paint = () => {
+      const q = dexState.q.trim().toLowerCase();
+      const list = all.filter(([k, s]) => {
+        const isSeen = seen.has(k), isCaught = caught.has(k);
+        if (dexState.status === 'seen' && !isSeen) return false;
+        if (dexState.status === 'caught' && !isCaught) return false;
+        if (dexState.status === 'unseen' && isSeen) return false;
+        if (dexState.type && !s.types.includes(dexState.type)) return false;
+        if (dexState.rarity && s.tier !== dexState.rarity) return false;
+        if (dexState.family && String(s.family) !== dexState.family) return false;
+        if (q && !(isSeen && s.name.toLowerCase().includes(q)) && String(s.id) !== q.replace(/^0+/, '')) return false;
+        return true;
+      });
+      count.textContent = `Seen ${seen.size} · Caught ${caught.size} · Showing ${list.length} Of ${all.length}`;
+      grid.replaceChildren(...list.map(([k, s]) => {
+        const isSeen = seen.has(k);
+        return h('button', { type: 'button', class: `wd-e ${isSeen ? '' : 'unseen'} ${caught.has(k) ? 'caught' : ''}`, onclick: () => show('entry', k) },
+          caught.has(k) ? h('span', { class: 'wb-caught', title: 'Caught' }) : null,
+          h('img', { src: spr(s.id), alt: '', loading: 'lazy' }), h('small', null, `No. ${String(s.id).padStart(3, '0')}`), h('b', null, isSeen ? s.name : '???'));
+      }));
+    };
+    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { dexState[key] = e.target.value; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: dexState[key] === String(v) }, l)));
+    const chips = h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['all', 'All Pokémon'], ['seen', 'Discovered'], ['caught', 'Captured'], ['unseen', 'Not Yet Discovered']].map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(dexState.status === v), onclick: (e) => { dexState.status = v; chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.target.setAttribute('aria-pressed', 'true'); paint(); } }, l)));
+    body.append(
+      h('div', { class: 'wd-tools' }, h('input', { type: 'search', placeholder: 'Search Pokémon', value: dexState.q, 'aria-label': 'Search The Pokédex', oninput: (e) => { dexState.q = e.target.value; paint(); } }),
+        sel('region', 'All Regions', D.regions.map((r) => [r.id, r.name])),
+        sel('type', 'All Types', Object.keys(TYPE_C).map((t) => [t, title(t)])),
+        sel('rarity', 'All Rarities', Object.entries(RARITY).map(([k, [l]]) => [k, l])),
+        sel('family', 'All Families', [...families].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => [String(id), `${n} Family`]))),
+      chips, count, grid);
+    void where; paint();
+  }
+  function dexEntry(body, slug, show) {
+    const s = sp(slug); const isSeen = (S.seen || []).includes(slug), isCaught = (S.caught || []).includes(slug);
+    const [rn, rc] = RARITY[s.tier] || RARITY.common;
+    const places = D.regions.flatMap((r) => r.areas).filter((a) => a.wild.some((w) => w.p === slug));
+    const chain = Object.values(D.species).filter((x) => x.family === s.family).sort((a, b) => a.id - b.id);
+    body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('dex') }, '‹ Pokédex')),
+      h('div', { class: 'wm-detail' },
+        h('div', { class: 'wm-pic' }, h('img', { src: isSeen ? spr(s.id, { anim: true }) : spr(s.id), alt: isSeen ? s.name : 'Unknown', style: isSeen ? '' : 'filter:brightness(0) invert(1);opacity:.25', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }), h('b', null, isSeen ? s.name : '???'), h('small', null, `No. ${String(s.id).padStart(3, '0')}${isSeen ? ` · ${s.genus}` : ''}`), isSeen ? types(s.types) : null, h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+        h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+          h('div', { class: 'wm-card' }, h('h3', null, isCaught ? 'Captured' : isSeen ? 'Discovered' : 'Not Yet Discovered'), h('p', null, isCaught ? s.entry : isSeen ? 'Catch it to read its full Pokédex entry.' : 'Explore to find this Pokémon.')),
+          h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),
+          isSeen ? h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)), h('div', { class: 'wa-chips' }, chain.map((c) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(c === s), onclick: () => show('entry', Object.keys(D.species).find((k) => D.species[k] === c)) }, (S.seen || []).some((k) => D.species[k] === c) ? c.name : '???')))) : null)));
+  }
+  const ITEM_INFO = { 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.' };
+  const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
+  function ballIcon(k) { return h('span', { class: 'wb-ball', style: `position:static;--bc:${BALL_C[k]}` }); }
+  function itemIcon(k) {
+    if (BALL_C[k]) return ballIcon(k);
+    const col = { potion: '#a35ad8', 'super-potion': '#e2575a', 'full-heal': '#f2c94c', revive: '#f2d35a' }[k] || { 'leaf-stone': '#4caf50', 'fire-stone': '#ef6c2a', 'water-stone': '#3b8fe5', 'thunder-stone': '#e5c400', 'moon-stone': '#8a8aa8', 'sun-stone': '#ffb63a' }[k] || '#aaa';
+    return h('span', { style: `width:26px;height:${k.endsWith('-stone') ? 22 : 30}px;border-radius:${k.endsWith('-stone') ? '50% 50% 45% 45%' : '6px 6px 9px 9px'};background:${col};box-shadow:inset 0 0 0 2px rgba(0,0,0,.35), inset 4px 4px 0 rgba(255,255,255,.3)` });
+  }
+  function bagTab(body, arg, show) {
+    const items = Object.entries(S.items || {}).filter(([, n]) => n > 0);
+    const forMon = arg && arg.mon;
+    if (forMon) { const p = [...S.party, ...(S.storage || [])].find((x) => x.id === forMon); body.append(h('p', { class: 'wd-count' }, `Choose an item for ${p ? p.name : 'your Pokémon'}.`)); }
+    if (!items.length) { body.append(h('p', { class: 'wm-empty' }, 'Your bag is empty. The Pokémart in Pinewood Village sells Poké Balls and Potions.')); return; }
+    const pickMon = (item) => {
+      const list = h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, async () => { try { const j = await api('use', { item, mon: p.id }); const ev = j.events || []; const evo = ev.find((e) => e.t === 'evolve'); if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); for (const a of S.learn || []) await learnScene(a); openMenu('team'); return; } ev.forEach((e) => e.text && toast(e.text)); show('bag'); } catch (e) { toast(e.message); } })));
+      body.replaceChildren(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag') }, '‹ Bag')), h('p', { class: 'wd-count' }, `Use a ${(META.items.find((i) => i.key === item) || {}).name || item} on…`), list);
+    };
+    body.append(...items.map(([k, n]) => {
+      const meta = META.items.find((i) => i.key === k) || { name: title(k) };
+      const usable = !BALL_C[k];
+      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(k)), h('div', null, h('b', null, `${meta.name} × ${n}`), h('small', null, itemInfo(k))),
+        usable ? h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { if (forMon) { try { const j = await api('use', { item: k, mon: forMon }); const evo = (j.events || []).find((e) => e.t === 'evolve'); if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); openMenu('team'); return; } (j.events || []).forEach((e) => e.text && toast(e.text)); show('mon', forMon); } catch (e) { toast(e.message); } } else pickMon(k); } }, 'Use') : null);
+    }));
+  }
+  function shopTab(body) {
+    const coins = h('p', { class: 'wd-count' }, `You have ${(S.money || 0).toLocaleString()} coins. Coins are earned in the game. Nothing here costs real money.`);
+    body.append(coins, ...META.items.map((it) => {
+      let qty = 1;
+      const n = h('span', null, '1');
+      const cost = h('small', null, `${it.price.toLocaleString()} coins each · You have ${(S.items || {})[it.key] || 0}`);
+      const setQ = (d) => { qty = Math.max(1, Math.min(99, qty + d)); n.textContent = qty; buy.textContent = `Buy · ${(it.price * qty).toLocaleString()}`; };
+      const buy = h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { try { const j = await api('buy', { item: it.key, qty }); (j.events || []).forEach((e) => toast(e.text)); coins.textContent = `You have ${S.money.toLocaleString()} coins. Coins are earned in the game. Nothing here costs real money.`; cost.textContent = `${it.price.toLocaleString()} coins each · You have ${S.items[it.key] || 0}`; updateHud(); } catch (e) { toast(e.message); } } }, `Buy · ${it.price.toLocaleString()}`);
+      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(it.key)), h('div', null, h('b', null, it.name), cost),
+        h('div', { class: 'wi-qty' }, h('button', { type: 'button', 'aria-label': 'One Fewer', onclick: () => setQ(-1) }, '−'), n, h('button', { type: 'button', 'aria-label': 'One More', onclick: () => setQ(1) }, '+')), buy);
+    }));
+  }
+  function trainerTab(body) {
+    const span = Math.max(1, S.xp_next - S.xp_from);
+    body.append(h('div', { class: 'wm-detail' },
+      h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
+      h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+        h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
+          h('dl', { class: 'wm-facts' }, h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Badges'), h('div', { class: 'wt-badges' }, META.badges.map((b) => { const got = (S.badges || []).find((x) => x.key === b.key); return h('div', { class: `wt-badge ${got ? '' : 'off'}` }, h('i', null, got ? '★' : '☆'), h('div', null, h('b', null, b.name), h('small', null, got ? `Earned ${new Date(got.at * 1000).toLocaleDateString()}` : b.how))); }))))));
+  }
+
+  // ---------------------------------------------------------------- first steps: character, starter, the professor
+  function screen(...kids) { const s = h('section', { class: 'wa-screen' }, h('div', { class: 'wa-screen-in' }, ...kids)); LAYER.append(s); return s; }
+  function characterScreen(editing) {
+    mode = 'busy';
+    let look = (S && S.look) || '';
+    const err = h('p', { class: 'wa-err', role: 'alert' });
+    const name = h('input', { id: 'waName', maxlength: '16', autocomplete: 'off', value: (S && S.name) || SITE_NAME.slice(0, 16), placeholder: 'Your Trainer Name' });
+    const save = h('button', { type: 'button', class: 'wa-btn' }, 'Save Character');
+    const looks = h('div', { class: 'wa-looks', role: 'group', 'aria-label': 'Characters' }, PLAYER_LOOKS.map((k) => {
+      const b = h('button', { type: 'button', class: 'wa-look', 'aria-pressed': String(look === k), onclick: () => { look = k; looks.querySelectorAll('.wa-look').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); check(); } }, portrait(k, 4), h('b', null, LOOKS[k].name));
+      return b;
+    }));
+    const check = () => { save.disabled = !look || name.value.trim().length < 2; };
+    name.addEventListener('input', check); check();
+    const s = screen(
+      editing ? null : h('div', { class: 'wa-step' }, h('span', { class: 'on' }, '1 · Select Character'), h('span', null, '2 · Choose Starter'), h('span', null, '3 · Start Adventure')),
+      h('h1', { class: 'wa-h1' }, 'Choose Your Character'),
+      looks,
+      h('div', { class: 'wa-field' }, h('label', { for: 'waName' }, 'Set Your Trainer Name'), name, h('small', null, 'Enter the name you want other players to see. 2 to 16 letters.')),
+      err,
+      h('div', { class: 'wa-row' }, save, editing ? h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { s.remove(); mode = 'world'; } }, 'Cancel') : null));
+    save.addEventListener('click', async () => {
+      save.disabled = true; err.textContent = '';
+      try { await api('character', { look, name: name.value }); P.look = S.look; s.remove(); if (editing) { mode = 'world'; toast('Character saved.'); } else route(); }
+      catch (e) { err.textContent = e.message; save.disabled = false; }
+    });
+  }
+  function starterScreen() {
+    mode = 'busy';
+    let pick = '';
+    const err = h('p', { class: 'wa-err', role: 'alert' });
+    const confirm = h('button', { type: 'button', class: 'wa-btn', disabled: true }, 'Confirm Starter');
+    const blurb = { bulbasaur: 'Calm and steady. Strong against Water and Rock.', charmander: 'Brave and fiery. Strong against Grass and Bug.', squirtle: 'Cool and tough. Strong against Fire and Rock.' };
+    const cards = h('div', { class: 'wa-starters' }, D.starters.map((k) => {
+      const s = sp(k);
+      const b = h('button', { type: 'button', class: 'wa-starter', style: `--c:${TYPE_C[s.types[0]]}`, 'aria-pressed': 'false', onclick: () => { pick = k; cards.querySelectorAll('.wa-starter').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); confirm.disabled = false; } },
+        h('span', { class: 'wa-mon' }, h('img', { src: spr(s.id, { anim: true }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } })), h('b', null, s.name), types(s.types), h('small', null, blurb[k] || ''));
+      return b;
+    }));
+    const s = screen(
+      h('div', { class: 'wa-step' }, h('span', null, '1 · Select Character'), h('span', { class: 'on' }, '2 · Choose Starter'), h('span', null, '3 · Start Adventure')),
+      h('h1', { class: 'wa-h1' }, 'Choose Your Starter!'),
+      h('p', { class: 'wa-lead' }, 'Every great adventure begins with a partner. Choose your first Pokémon. Your journey together starts here!'),
+      cards,
+      h('p', { class: 'wa-lead' }, 'Once you’ve made your choice, this Pokémon will join your team.'),
+      err, h('div', { class: 'wa-row' }, confirm));
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true; err.textContent = '';
+      try { await api('starter', { starter: pick }); s.remove(); route(); } catch (e) { err.textContent = e.message; confirm.disabled = false; }
+    });
+  }
+  async function professor() {
+    mode = 'busy';
+    const st = S.party[0];
+    const bgEl = h('section', { class: 'wa-screen', style: 'align-items:flex-start' }, h('div', { class: 'wa-screen-in', style: 'margin-top:8vh;align-items:center' }, portrait('oak', 8), st ? h('img', { src: spr(st.dex, { anim: true }), alt: '', style: 'width:120px;height:120px;image-rendering:pixelated' }) : null));
+    LAYER.append(bgEl);
+    mode = 'dialog';
+    await say([
+      `Welcome to Verdant Valley, ${S.name}! I'm Professor Oak.`,
+      'This valley is full of Pokémon. Some are everywhere, and some are very, very rare.',
+      `You and ${st ? st.name : 'your partner'} will explore it together. Walk into tall grass, reeds or caves to meet wild Pokémon.`,
+      'Weaken a wild Pokémon in battle, then throw a Poké Ball to catch it. I put five in your bag!',
+      'Heal at the Poké Center and buy supplies at the Pokémart. Both are right here in Pinewood Village.',
+      'Win battles and catch Pokémon to raise your Trainer Level. Emberstone Cave, to the north, opens at Level 5.',
+      `Now go, ${S.name}! A whole world of Pokémon is waiting for you!`,
+    ], { who: 'Professor Oak', look: 'oak' });
+    try { await api('intro', {}); } catch (_) { /* it only stops this showing again */ }
+    bgEl.remove();
+    route();
+  }
+  function enterWorld() {
+    P.map = MAPS[S.map] ? S.map : 'valley'; P.x = S.x || 30; P.y = S.y || 47; P.dir = S.dir || 'down'; P.look = S.look;
+    if (!map().walk(P.x, P.y)) { P.map = 'valley'; P.x = 30; P.y = 47; }
+    P.px = P.x * 16; P.py = P.y * 16; P.moving = false;
+    $('#waTop').hidden = false; PAD.hidden = false;
+    mode = 'world'; lastArea = ''; arrivedQuiet(); updateHud();
+    if (S.battle) battle([{ t: 'text', text: `The wild ${S.battle.wild.name} is still here!` }]);
+    else if ((S.learn || []).length) (async () => { mode = 'busy'; for (const a of S.learn) await learnScene(a); mode = 'world'; })();
+  }
+  function route() {
+    if (!S.look) return characterScreen(false);
+    if (!S.starter) return starterScreen();
+    if (!S.intro) return professor();
+    return enterWorld();
+  }
+
+  // ---------------------------------------------------------------- loading
+  $('#waMenuBtn').addEventListener('click', () => { if (mode === 'world') openMenu(); });
+  requestAnimationFrame(frame);
+  (async function boot() {
+    const bar = $('#waBar'), status = $('#waStatus'), go = $('#waGo');
+    const setP = (p, t) => { bar.style.width = `${p}%`; status.textContent = t; };
+    if (!SIGNED) { setP(100, 'Log in to start your adventure. Your progress is saved to your account.'); return; }
+    try {
+      setP(20, 'Loading Pokémon…');
+      D = await (await fetch(`${API}/data?v=${ROOT.dataset.v}`)).json();
+      setP(60, 'Loading your adventure…');
+      const j = await api('save');
+      META = { badges: j.badges || [], items: j.items || [] };
+      setP(85, 'Getting the valley ready…');
+      for (const id of [1, 4, 7, 25]) { const im = new Image(); im.src = spr(id, { anim: true }); }
+      await sleep(250);
+      setP(100, S.starter ? `Welcome back, ${S.name}!` : 'Ready when you are.');
+      go.textContent = S.starter ? 'Continue Adventure' : 'Start Adventure';
+      go.disabled = false;
+      go.addEventListener('click', () => { $('#waLoad').remove(); route(); });
+    } catch (e) {
+      setP(100, e.message || 'Something went wrong. Please reload the page.');
+    }
+  })();
+})();

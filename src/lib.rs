@@ -20,3 +20,4 @@ pub mod suggest;
 pub mod translate;
 pub mod visits;
 pub mod wishes;
+pub mod wild;

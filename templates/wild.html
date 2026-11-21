@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0d14">
+<meta name="robots" content="noindex, follow">
+<title>Wild Adventures · Vault Arcade</title>
+<meta name="description" content="Wild Adventures: an unofficial, free-to-play Pokémon fan adventure in Big Boys Vault's Vault Arcade.">
+<link rel="icon" href="/static/img/favicon-32.png?v=1" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..150,600..900&display=swap">
+<link rel="stylesheet" href="/static/wild.css?v=1">
+</head>
+<body>
+{#- Wild Adventures (the owner, 21 Nov 2026): a small Pokémon-style RPG in Vault Arcade. Its own full-screen page with a
+    way back to the site. The world, battles and menus are static/wild.js (maps in static/wild-map.js); everything that
+    is worth something is decided and saved on the server (src/wild.rs). Unofficial fan project, free to play only. -#}
+<main class="wa" id="wa" data-signed="{{ signed }}" data-name="{{ site_name }}" data-v="{{ data_v }}">
+  <canvas class="wa-world" id="waWorld" aria-label="The Game World"></canvas>
+
+  <header class="wa-top" id="waTop" hidden>
+    <a class="wa-back" href="/arcade" aria-label="Back To Vault Arcade"><span aria-hidden="true">‹</span> Arcade</a>
+    <span class="wa-where" id="waWhere"></span>
+    <span class="wa-coins" id="waCoins" title="Coins (Game Only)"></span>
+    <button type="button" class="wa-menu-btn" id="waMenuBtn">Menu</button>
+  </header>
+
+  <div class="wa-pad" id="waPad" hidden aria-hidden="true">
+    <div class="wa-dpad">
+      <button type="button" data-dir="up" aria-label="Up">▲</button>
+      <button type="button" data-dir="left" aria-label="Left">◀</button>
+      <button type="button" data-dir="right" aria-label="Right">▶</button>
+      <button type="button" data-dir="down" aria-label="Down">▼</button>
+    </div>
+    <div class="wa-ab">
+      <button type="button" class="wa-b" id="waRun" aria-label="Run (Hold)">Run</button>
+      <button type="button" class="wa-a" id="waA" aria-label="Interact">A</button>
+    </div>
+  </div>
+
+  <div class="wa-layer" id="waLayer"></div>
+
+  <section class="wa-load" id="waLoad">
+    <div class="wa-load-in">
+      <p class="wa-flags"><span>Unofficial Fan Project</span><span>Free to Play Only</span></p>
+      <h1 class="wa-logo"><span>Wild</span> <span>Adventures</span></h1>
+      <p class="wa-sub">A Vault Arcade adventure in Verdant Valley</p>
+      <div class="wa-bar" aria-hidden="true"><i id="waBar"></i></div>
+      <p class="wa-status" id="waStatus" role="status">Getting ready…</p>
+      <div class="wa-load-actions" id="waStart">
+        {% if signed %}<button type="button" class="wa-btn wa-go" id="waGo" disabled>Start Adventure</button>
+        {% else %}<a class="wa-btn wa-go" href="/login?next=/arcade/wild-adventures">Log In To Play</a>
+        <a class="wa-btn ghost" href="/register?next=/arcade/wild-adventures">Register</a>{% endif %}
+        <a class="wa-btn ghost" href="/arcade">Back To Arcade</a>
+      </div>
+      <details class="wa-legal" open>
+        <summary>Pokémon Intellectual Property Disclaimer</summary>
+        <p>Pokémon and all related names, characters, designs, images, and trademarks are the property of Nintendo, Creatures Inc., and GAME FREAK Inc.</p>
+        <p>Wild Adventures is a fan-inspired, unofficial project created for entertainment purposes only. It is not affiliated with, endorsed by, sponsored by, or associated with Nintendo, Creatures Inc., or GAME FREAK Inc.</p>
+        <p>This project is not intended for commercial distribution or monetization. No ownership of or claim to any Pokémon intellectual property is asserted.</p>
+        <p>All respective rights belong to their original owners.</p>
+      </details>
+    </div>
+  </section>
+</main>
+<script src="/static/wild-map.js?v=1"></script>
+<script src="/static/wild.js?v=1"></script>
+</body>
+</html>

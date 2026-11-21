@@ -9,6 +9,7 @@ mod push;
 mod scan;
 mod store;
 mod vault_ai;
+mod wild_web;
 
 use askama::Template;
 use axum::{
@@ -1251,7 +1252,10 @@ async fn main() {
         .route("/scanner", get(scan::scanner))
         .route("/faq", get(community::faq))
         .route("/arcade", get(community::arcade))
-        .route("/arcade/cards", get(community::arcade_cards))
+        .route("/arcade/wild-adventures", get(wild_web::page))
+        .route("/arcade/wild-adventures/data", get(wild_web::data))
+        .route("/arcade/wild-adventures/save", get(wild_web::save))
+        .route("/arcade/wild-adventures/{action}", post(wild_web::action))
         .route("/arcade/{game}/score", post(community::arcade_score))
         .route("/terms", get(community::terms))
         .route("/me/scan", get(scan::page).post(scan::read).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))

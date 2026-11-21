@@ -21,7 +21,7 @@
 .arc-login { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--gold-edge); }
 .arc-login span { flex: 1 1 220px; }
 
-/* The four games: the same dark card each, told apart by a quiet colour. */
+/* The games: the same dark card each, told apart by a quiet colour. */
 .arc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .arc-tile { --acc: var(--gold); position: relative; display: grid; grid-template-columns: 84px 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: center;
   padding: 16px; border-radius: var(--r-lg); color: var(--text); text-decoration: none; overflow: hidden;
@@ -32,7 +32,15 @@
 .arc-tile.t-who { --acc: var(--acc-who); }
 .arc-tile.t-memory { --acc: var(--acc-memory); }
 .arc-tile.t-types { --acc: var(--acc-types); }
-.arc-tile.t-price { --acc: var(--acc-price); }
+.arc-tile.t-wild { --acc: #9be37a; grid-column: 1 / -1; order: -1; }
+/* Tablets and computers: the RPG first and wide, then the three quick games side by side (no lone tile in a row). */
+@media (min-width: 700px) {
+  .arc-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .arc-tile:not(.t-wild) { grid-template-columns: minmax(0, 1fr); justify-items: center; row-gap: 10px; text-align: center; }
+  .arc-tile:not(.t-wild) .arc-pic { grid-row: auto; }
+  .arc-tile:not(.t-wild) .arc-tt { align-items: center; }
+  .arc-tile:not(.t-wild) .arc-top { justify-self: center; margin-top: 0; }
+}
 .arc-pic { grid-row: span 2; position: relative; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%;
   background: color-mix(in srgb, var(--acc) 12%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent); }
 .arc-pic .arc-shadow { width: 70px; height: 70px; filter: brightness(0) invert(1); opacity: .85; }
@@ -43,8 +51,9 @@
 .arc-cards img { width: 22px; height: 22px; image-rendering: pixelated; }
 .arc-typepic { gap: 3px; align-content: center; }
 .arc-typepic em, .arc-type { display: inline-flex; align-items: center; justify-content: center; padding: 3px 10px; border-radius: var(--pill); background: var(--c); color: var(--fg, #10131f); font: 700 .75rem/1.3 var(--font); font-style: normal; }
-.arc-pricepic { grid-template-columns: 1fr 1fr; gap: 5px; padding: 12px; border-radius: 50%; }
-.arc-pricepic i { display: grid; place-items: center; width: 28px; height: 38px; border-radius: 4px; background: var(--card); color: var(--ink); font: 800 .75rem/1 var(--font); font-style: normal; }
+.arc-wildpic img { width: 58px; height: 58px; image-rendering: pixelated; object-fit: contain; }
+.arc-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.arc-flags i { padding: 3px 9px; border-radius: var(--pill); background: color-mix(in srgb, var(--gold) 12%, transparent); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold-edge); font: 700 .75rem/1.3 var(--font); font-style: normal; }
 .arc-tt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .arc-tt b { font: 800 1.125rem/1.2 var(--font); }
 .arc-tt small { color: var(--muted); font: 600 .875rem/1.3 var(--font); }
@@ -106,20 +115,6 @@
 .arc-bigtype { padding: 18px 0 6px; }
 .arc-bigtype .arc-type { padding: 10px 28px; font-size: 1.4rem; }
 .arc-topts .arc-type { font-size: .9375rem; padding: 5px 12px; }
-
-/* Price Check. */
-.arc-duo { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
-.arc-vs { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--surface-3); color: var(--gold-hi); font: 800 .8rem/1 var(--font); box-shadow: inset 0 0 0 1px var(--gold-edge); }
-.arc-pc { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 0; border-radius: var(--r-lg); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left;
-  box-shadow: inset 0 0 0 1px var(--line-2); transition: box-shadow .12s, transform .12s; }
-.arc-pc:hover:not(:disabled) { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--gold-edge); }
-.arc-pc img { width: 100%; aspect-ratio: 245 / 342; object-fit: cover; border-radius: var(--r); background: var(--surface-3); }
-.arc-pc-i { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.arc-pc-i b { font: 700 .875rem/1.25 var(--font); overflow-wrap: anywhere; }
-.arc-pc-i small { color: var(--muted); font: 600 .75rem/1.3 var(--font); }
-.arc-pc-p { align-self: center; padding: 4px 12px; border-radius: var(--pill); background: var(--surface-3); color: var(--gold-hi); font: 800 1rem/1.2 var(--font); }
-.arc-pc.right { box-shadow: inset 0 0 0 2px var(--ok); }
-.arc-pc.wrong { box-shadow: inset 0 0 0 2px var(--bad); animation: arc-shake .35s; }
 
 /* The end of a game. */
 .arc-end { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 4px; text-align: center; }

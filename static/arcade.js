@@ -1,5 +1,5 @@
 // Vault Arcade (templates/arcade.html; scores: src/arcade.rs). Four light games, a phone first: no downloads, no 3D,
-// only small moves. Each opens from its tile (#who, #memory, #types, #price) with Play and Top 10; Back returns.
+// only small moves. Each opens from its tile (#who, #memory, #types) with Play and Top 10; Back returns.
 // Anyone can play; a logged-in trainer's score is saved when a game ends. The leaderboards are never reset: each
 // trainer's best ever, which only a better score replaces.
 (() => {
@@ -8,7 +8,7 @@
   const home = document.getElementById('arcHome'), stage = document.getElementById('arcStage');
   const signed = root.dataset.signed === 'true';
   let boards = {}; try { boards = JSON.parse(document.getElementById('arcBoards').textContent || '{}'); } catch (_) {}
-  const NAMES = { who: 'Who’s That Pokémon?', memory: 'Memory Match', types: 'Type Challenge', price: 'Price Check' };
+  const NAMES = { who: 'Who’s That Pokémon?', memory: 'Memory Match', types: 'Type Challenge' };
 
   // ---------- little helpers ----------
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -392,70 +392,8 @@
     f.body.append(intro);
   }
 
-  // ===================== 4. Price Check =====================
-  // Two real cards for sale on Big Boys Vault: tap the one that costs more. Each right pick adds one to the streak; a
-  // wrong pick ends the run. The streak is the score.
-  function price() {
-    const f = frame('price');
-    let cards = [], st;
-    const load = async () => {
-      const r = await fetch('/arcade/cards', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      const j = await r.json().catch(() => ({}));
-      cards = shuffle((j.cards || []).filter((c) => c.price > 0 && c.img));
-    };
-    const start = async () => {
-      st = { streak: 0, t0: Date.now() };
-      f.body.replaceChildren(el('p', 'arc-empty', 'Shuffling the cards…'));
-      try { await load(); } catch (_) {}
-      if (cards.length < 2) { f.body.replaceChildren(el('p', 'arc-empty', 'Not enough cards for sale right now. Please try again later.')); return; }
-      round();
-    };
-    // Two cards whose prices differ by at least 15%, so there is a real answer.
-    const pair = async () => {
-      for (let tries = 0; tries < 2; tries++) {
-        for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
-          const a = cards[i], b = cards[j];
-          if (a.title !== b.title && Math.max(a.price, b.price) >= Math.min(a.price, b.price) * 1.15) { cards.splice(j, 1); cards.splice(i, 1); return [a, b]; }
-        }
-        await load();
-      }
-      return null;
-    };
-    async function round() {
-      const p = await pair();
-      if (!p) { over(); return; }
-      f.body.replaceChildren();
-      const hud = el('div', 'arc-hud'); hud.append(el('span', null, `Streak ${st.streak}`), el('span', null, 'Tap The Pricier Card'));
-      const duo = el('div', 'arc-duo');
-      let done = false;
-      const tiles = p.map((c) => {
-        const b = btn('arc-pc');
-        const img = el('img'); img.src = c.img; img.alt = ''; img.loading = 'eager'; img.onerror = () => { img.style.visibility = 'hidden'; };
-        const info = el('span', 'arc-pc-i'); info.append(el('b', null, c.title), el('small', null, c.seller));
-        const tag = el('span', 'arc-pc-p', '₱?');
-        b.append(img, info, tag);
-        b.addEventListener('click', () => {
-          if (done) return; done = true;
-          const other = p[0] === c ? p[1] : p[0], good = c.price > other.price;
-          tiles.forEach((t, k) => { t.disabled = true; t.querySelector('.arc-pc-p').textContent = peso(p[k].price); if (p[k].price > (p[1 - k].price)) t.classList.add('right'); });
-          if (!good) b.classList.add('wrong'); else st.streak++;
-          setTimeout(() => (good ? round() : over()), good ? 1100 : 1800);
-        });
-        return b;
-      });
-      duo.append(tiles[0], el('span', 'arc-vs', 'VS'), tiles[1]);
-      f.body.append(hud, duo);
-    }
-    function over() {
-      finish(f.body, 'price', st.streak ? `${st.streak} In A Row!` : 'So Close!', [`Your Streak: ${st.streak}`, 'Every card here is really for sale on Big Boys Vault.'], { score: st.streak, level: 0, moves: st.streak, ms: Date.now() - st.t0 }, start, f);
-    }
-    const intro = el('div', 'arc-intro');
-    intro.append(el('p', null, 'Two real cards for sale on Big Boys Vault. Tap the one that costs more! Keep your streak going: one wrong pick ends the run.'), btn('btn arc-go', 'Start', start));
-    f.body.append(intro);
-  }
-
   // ---------- which screen ----------
-  const GAMES = { who, memory, types, price };
+  const GAMES = { who, memory, types };
   function route() {
     const g = location.hash.slice(1);
     if (GAMES[g]) { home.hidden = true; stage.hidden = false; GAMES[g](); window.scrollTo(0, 0); }

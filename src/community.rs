@@ -924,7 +924,7 @@ pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
         Ok((chrome(c)?, b.to_string()))
     })
     .await?;
-    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Quick Pokémon games to play on your phone: name the silhouette, match the pairs, know your types and guess the pricier card. Climb the leaderboards.".into(), path: "/arcade".into(), kind: "website", ..Default::default() };
+    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Quick Pokémon games to play on your phone: name the silhouette, match the pairs and know your types, then explore Verdant Valley in Wild Adventures. Climb the leaderboards.".into(), path: "/arcade".into(), kind: "website", ..Default::default() };
     Ok(html(render(ArcadePage { nav, signed: me.is_some(), boards: boards.replace("</", "<\\/") })?))
 }
 
@@ -969,34 +969,6 @@ pub async fn arcade_score(State(app): State<App>, h: HeaderMap, Path(game): Path
         Saved::Kept(r) => ("kept", r),
     };
     Ok(ok(json!({ "ok": true, "kept": kept, "rank": rank, "board": board })))
-}
-
-/// GET /arcade/cards: real cards for sale for Price Check (the vault's and the stores'), with their prices, mixed up.
-pub async fn arcade_cards(State(app): State<App>) -> Res {
-    let cards = with_db(&app, |c| {
-        let mut out: Vec<Value> = c
-            .prepare("SELECT title, image, price, handle FROM products WHERE available=1 AND price>=10 AND image<>'' ORDER BY random() LIMIT 60")?
-            .query_map([], |r| {
-                let (t, img, p, h): (String, String, f64, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-                Ok(json!({ "title": t, "img": marcuru_rs::db::cdn(&img, 360), "price": p.round() as i64, "url": format!("/products/{h}"), "seller": "Big Boys Vault" }))
-            })?
-            .collect::<Result<_, _>>()?;
-        let stores: Vec<Value> = c
-            .prepare(
-                "SELECT k.id, k.member_id, k.title, k.image, k.value_own, COALESCE(NULLIF(TRIM(m.store_name), ''), m.name) FROM member_cards k JOIN members m ON m.id=k.member_id
-                 WHERE k.kind='sale' AND k.status='Active' AND k.value_own>=10 AND k.image<>'' AND m.blocked=0 AND m.store_hidden=0 AND m.seller=1
-                 ORDER BY random() LIMIT 40",
-            )?
-            .query_map([], |r| {
-                let (id, mid, t, img, p, s): (i64, i64, String, String, f64, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?);
-                Ok(json!({ "title": t, "img": img, "price": p.round() as i64, "url": format!("/trainers/{mid}/cards/{id}"), "seller": s }))
-            })?
-            .collect::<Result<_, _>>()?;
-        out.extend(stores);
-        Ok(out)
-    })
-    .await?;
-    Ok(ok(json!({ "cards": cards })))
 }
 
 // ---------- FAQ ----------

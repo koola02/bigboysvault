@@ -7,11 +7,13 @@
 //! - who: Who's That Pokémon? Name the silhouette. Score: points for each right answer, more at higher levels.
 //! - memory: Memory Match. Find the pairs on 6×6, 6×8 then 8×8. Score: points for each board, less for extra moves and time.
 //! - types: Type Challenge. Ten new questions every run. Score: how many right (the faster run wins a tie).
-//! - price: Price Check. Two real cards for sale here: tap the one that costs more. Score: how many in a row.
+//!
+//! Price Check was taken out on 21 Nov 2026 (the owner); its old scores stay in the table, unused. Wild Adventures, the
+//! arcade's RPG, keeps its own saves (marcuru_rs::wild).
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const GAMES: [&str; 4] = ["who", "memory", "types", "price"];
+pub const GAMES: [&str; 3] = ["who", "memory", "types"];
 
 /// The highest score each game can give (anything above is turned away).
 pub fn max_score(game: &str) -> i64 {
@@ -19,7 +21,6 @@ pub fn max_score(game: &str) -> i64 {
         "who" => 20_000,
         "memory" => 20_000,
         "types" => 10,
-        "price" => 2_000,
         _ => 0,
     }
 }
