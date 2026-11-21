@@ -1,0 +1,553 @@
+// Wild Adventures: the living world of Region 1 (the owner, 21 Nov 2026: "make the world feel alive").
+//
+// Background characters only: familiar trainers walking with their Pokémon in their own areas, meeting and greeting
+// each other, Pokémon that rest or play (a sleeping Snorlax, Lapras on the lake, a Skitty playing in Pinewood, and
+// once a day a Mewtwo for a few seconds), and small idle movements for everyone standing still. The player can't talk
+// to, battle or bump into any of them: they never block a tile and never answer the A button.
+//
+// Everything runs here in the browser, nothing is sent to the server. Each group walks tile by tile like the player
+// (along walkable tiles only, inside its assigned areas), pauses, picks another place, and now and then the groups
+// change: an area with two groups may show one, both or neither; an area with one shows it or nobody. Groups only
+// appear and disappear out of sight. Used by static/wild.js: `WALife.create(hooks)`.
+(function (root) {
+  const T = 16;
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  const dirTo = (fx, fy, tx, ty) => (Math.abs(tx - fx) >= Math.abs(ty - fy) ? (tx > fx ? 'right' : tx < fx ? 'left' : ty > fy ? 'down' : 'up') : ty > fy ? 'down' : 'up');
+
+  // How each Pokémon moves while it stands (by National Dex number).
+  const MOTION = { 25: 'perky', 52: 'sway', 133: 'wag', 175: 'bounce', 58: 'wag', 255: 'hop', 183: 'bounce', 74: 'float', 95: 'sway', 143: 'sleep', 131: 'swim', 150: 'hover', 300: 'play', 242: 'bob', 66: 'hop', 107: 'sway', 296: 'hop' };
+
+  // The roster (the owner's list): where each group lives and how its members move.
+  //   zones '*': all over Verdant Valley's paths. role: beside (walks next to the leader when stopped), follow (a little
+  //   behind), ahead (runs ahead now and then, comes back), circle (moves round the trainer when stopped), roam.
+  const ROSTER = [
+    { id: 'rocket', map: 'valley', zones: ['forest'], speed: 1.5, kind: 'rocket', members: [{ look: 'jessie' }, { look: 'james', role: 'beside' }, { mon: 52, role: 'roam' }] },
+    { id: 'brock', map: 'valley', zones: ['forest'], speed: 1.1, members: [{ look: 'brock' }, { mon: 95, role: 'follow', scale: 1.35 }] },
+    { id: 'tracey', map: 'valley', zones: ['meadow'], speed: 1.4, observe: true, members: [{ look: 'tracey' }, { mon: 183, role: 'follow' }] },
+    { id: 'may', map: 'valley', zones: ['meadow'], speed: 1.5, members: [{ look: 'may' }, { mon: 255, role: 'circle' }] },
+    { id: 'gary', map: 'valley', zones: ['meadow'], speed: 1.7, turns: true, members: [{ look: 'gary' }, { mon: 133, role: 'follow' }] },
+    { id: 'misty', map: 'valley', zones: ['lake'], speed: 1.4, members: [{ look: 'misty' }, { mon: 175, role: 'circle', slow: true }] },
+    { id: 'ash', map: 'valley', zones: '*', paths: true, speed: 1.8, observe: true, members: [{ look: 'ash' }, { mon: 25, role: 'ahead' }] },
+    { id: 'butch', map: 'valley', zones: '*', paths: true, speed: 1.5, kind: 'duo', members: [{ look: 'butch' }, { look: 'cassidy', role: 'beside' }] },
+    { id: 'jenny', map: 'valley', zones: '*', paths: true, patrol: true, speed: 1.6, members: [{ look: 'jenny' }, { mon: 58, role: 'follow' }] },
+    { id: 'hiker', map: 'cave', zones: ['cave'], speed: 1.1, members: [{ look: 'hiker' }, { mon: 74, role: 'follow' }] },
+  ];
+  // Who is out, chosen again every 30–90 seconds per place.
+  const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker']];
+  const MAX_GROUPS = 7;
+  // Officer Jenny's patrol, along the valley's paths (she turns back now and then).
+  const PATROL = [[31, 47], [31, 41], [31, 34], [31, 30], [22, 30], [14, 30], [14, 25], [8, 23], [14, 26], [14, 30], [31, 30], [40, 28], [47, 28], [48, 22], [47, 28], [32, 28], [32, 18], [32, 12], [32, 20], [31, 30], [31, 38]];
+  const HIDDEN = ['shore', 'glade', 'cave', 'depths'];
+
+  function create(h) {
+    // h: { maps, map(), player, buddy(), sheet(look), monIcon(dex), ctx() }
+    const groups = new Map();
+    const sights = []; // Pokémon that rest, swim, play or appear (not with a trainer)
+    let lastRoll = 0, lastSocial = 0, cam = { ox: 0, oy: 0, bw: 320, bh: 240 };
+    const pairs = new Map(); // "a|b" -> { rolled, last }
+
+    // ------------------------------------------------------------ where a group may walk
+    const tileOk = (m, def, x, y) => {
+      if (x < 0 || y < 0 || x >= m.w || y >= m.h || !m.walk(x, y)) return false;
+      const t = m.t[y][x];
+      if ('OgNUVe'.includes(t)) return false; // doors, hidden gaps, the cave mouth and ways out
+      const z = m.z[y][x];
+      if (def.zones === '*' ? HIDDEN.includes(z) : !def.zones.includes(z)) return false;
+      if (m.npcs.some((n) => (n.x === x && n.y === y) || (n.blocks && n.blocks[0] === x && n.blocks[1] === y))) return false;
+      return true;
+    };
+    const cands = new Map();
+    function candidates(m, def) {
+      const k = `${m.id}|${def.id}`;
+      if (!cands.has(k)) {
+        const all = [], onPath = [];
+        for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (tileOk(m, def, x, y)) { all.push([x, y]); if ('PLQ'.includes(m.t[y][x])) onPath.push([x, y]); }
+        cands.set(k, { all, path: onPath.length ? onPath : all });
+      }
+      return cands.get(k);
+    }
+    function route(m, def, from, to, limit = 4000) {
+      const key = (x, y) => y * m.w + x;
+      const prev = new Map([[key(from[0], from[1]), -1]]);
+      const q = [from]; let found = false;
+      while (q.length && prev.size < limit) {
+        const [x, y] = q.shift();
+        if (x === to[0] && y === to[1]) { found = true; break; }
+        for (const [dx, dy] of Object.values(DIRS)) {
+          const nx = x + dx, ny = y + dy, k = key(nx, ny);
+          if (prev.has(k) || !tileOk(m, def, nx, ny)) continue;
+          prev.set(k, key(x, y)); q.push([nx, ny]);
+        }
+      }
+      if (!found) return null;
+      const out = []; let k = key(to[0], to[1]);
+      while (k !== key(from[0], from[1])) { out.unshift([k % m.w, Math.floor(k / m.w)]); k = prev.get(k); }
+      return out;
+    }
+    // Tiles taken: every NPC, the player and the Buddy (NPCs step round them; the player walks through NPCs).
+    function taken(mapId, except) {
+      const s = new Set();
+      for (const g of groups.values()) if (g.present && g.def.map === mapId) for (const e of g.members) if (e !== except) { s.add(`${e.x},${e.y}`); }
+      for (const e of sights) if (e.present && e.map === mapId && e !== except) s.add(`${e.x},${e.y}`);
+      const P = h.player();
+      if (P.map === mapId) { s.add(`${P.x},${P.y}`); const B = h.buddy(); if (B && B.map === mapId) s.add(`${B.x},${B.y}`); }
+      return s;
+    }
+    const inView = (x, y, pad = 2) => x * T > cam.ox - pad * T && x * T < cam.ox + cam.bw + pad * T && y * T > cam.oy - pad * T && y * T < cam.oy + cam.bh + pad * T;
+
+    // ------------------------------------------------------------ people and Pokémon
+    function ent(spec) {
+      return Object.assign({ x: 0, y: 0, px: 0, py: 0, fx: 0, fy: 0, t: 1, moving: false, speed: 1.5, dir: 'down', frame: 0, seed: Math.random() * 5000, emote: '', emoteUntil: 0, gestureUntil: 0, blinkAt: 0, blinkUntil: 0, hopUntil: 0, look: '', mon: 0 }, spec);
+    }
+    function place(e, x, y, dir) { Object.assign(e, { x, y, px: x * T, py: y * T, fx: x, fy: y, t: 1, moving: false }); if (dir) e.dir = dir; }
+    function stepTo(e, x, y, speed) {
+      e.dir = dirTo(e.x, e.y, x, y);
+      Object.assign(e, { fx: e.x, fy: e.y, x, y, t: 0, moving: true, speed });
+    }
+    function advance(e, dt) {
+      if (!e.moving) return;
+      e.t = Math.min(1, e.t + (dt / 1000) * e.speed);
+      e.px = (e.fx + (e.x - e.fx) * e.t) * T; e.py = (e.fy + (e.y - e.fy) * e.t) * T;
+      e.frame = e.t < 0.5 ? ((e.x + e.y) % 2 ? 1 : 2) : 0;
+      if (e.t >= 1) { e.moving = false; e.frame = 0; e.px = e.x * T; e.py = e.y * T; }
+    }
+    // One step toward a tile (the nearest free neighbour that gets closer), or a short way round.
+    function chase(m, def, e, tx, ty, speed, busy) {
+      if (e.moving || (e.x === tx && e.y === ty)) return;
+      const opts = Object.values(DIRS).map(([dx, dy]) => [e.x + dx, e.y + dy]).filter(([x, y]) => tileOk(m, def, x, y) && !busy.has(`${x},${y}`));
+      const d0 = Math.abs(tx - e.x) + Math.abs(ty - e.y);
+      const best = opts.map((p) => [p, Math.abs(tx - p[0]) + Math.abs(ty - p[1])]).filter(([, d]) => d < d0).sort((a, b) => a[1] - b[1])[0];
+      if (best) { stepTo(e, best[0][0], best[0][1], speed); busy.add(`${best[0][0]},${best[0][1]}`); }
+    }
+
+    function makeGroup(def) {
+      const g = { def, present: false, leaving: false, members: def.members.map((s) => ent({ look: s.look || '', mon: s.mon || 0, role: s.role || 'lead', scale: s.scale || 1, slow: !!s.slow })), state: 'pause', until: 0, route: [], trail: [], ahead: false, aheadUntil: 0, lastTalk: 0, waited: 0, patrolI: 0, patrolStep: 1, next: 0 };
+      g.lead = g.members[0];
+      return g;
+    }
+    for (const def of ROSTER) groups.set(def.id, makeGroup(def));
+
+    function spawn(g, now) {
+      const m = h.maps[g.def.map];
+      const c = candidates(m, g.def);
+      const busy = taken(m.id);
+      const P = h.player();
+      const others = [...groups.values()].filter((o) => o !== g && o.present && o.def.map === m.id);
+      let spot = null;
+      for (let i = 0; i < 60 && !spot; i++) {
+        const s = pick(c.path.length && g.def.paths ? c.path : c.all);
+        if (busy.has(`${s[0]},${s[1]}`)) continue;
+        if (P.map === m.id && inView(s[0], s[1], 1) && i < 50) continue; // out of sight if possible
+        if (others.some((o) => Math.abs(o.lead.x - s[0]) + Math.abs(o.lead.y - s[1]) < 8) && i < 40) continue;
+        spot = s;
+      }
+      if (!spot) return false;
+      place(g.lead, spot[0], spot[1], pick(Object.keys(DIRS)));
+      busy.add(`${spot[0]},${spot[1]}`);
+      for (const e of g.members.slice(1)) {
+        const near = Object.values(DIRS).map(([dx, dy]) => [spot[0] + dx, spot[1] + dy]).find(([x, y]) => tileOk(m, g.def, x, y) && !busy.has(`${x},${y}`)) || spot;
+        place(e, near[0], near[1], g.lead.dir); busy.add(`${near[0]},${near[1]}`);
+      }
+      Object.assign(g, { present: true, leaving: false, state: 'pause', until: now + rnd(500, 2500), route: [], trail: [], waited: 0 });
+      if (g.def.patrol) g.patrolI = Math.floor(Math.random() * PATROL.length);
+      return true;
+    }
+
+    // Which groups are out: re-chosen every 30–90 s per place, never more than MAX_GROUPS at once.
+    function rotate(now) {
+      const want = new Set();
+      for (const slot of SLOTS) {
+        if (slot.length === 1) { if (Math.random() < 0.55) want.add(slot[0]); continue; }
+        const n = Math.random() < 0.15 ? 0 : Math.random() < 0.6 ? 1 : 2;
+        [...slot].sort(() => Math.random() - 0.5).slice(0, n).forEach((id) => want.add(id));
+      }
+      [...want].slice(MAX_GROUPS).forEach((id) => want.delete(id));
+      for (const g of groups.values()) {
+        if (want.has(g.def.id) && !g.present) spawn(g, now);
+        else if (!want.has(g.def.id) && g.present) g.leaving = true;
+        else if (want.has(g.def.id)) g.leaving = false;
+      }
+      // Resting Pokémon too.
+      for (const s of sights) if (s.rotates) { s.want = Math.random() < s.chance; if (s.want && !s.present) showSight(s); else if (!s.want && s.present) s.leaving = true; }
+    }
+
+    // ------------------------------------------------------------ a group's walk
+    function newDest(g, m, now) {
+      const def = g.def;
+      if (def.patrol) {
+        if (Math.random() < 0.12) g.patrolStep *= -1; // she turns back now and then
+        g.patrolI = (g.patrolI + g.patrolStep + PATROL.length) % PATROL.length;
+        const [px, py] = PATROL[g.patrolI];
+        const near = tileOk(m, def, px, py) ? [px, py] : candidates(m, def).path.reduce((b, p) => (Math.abs(p[0] - px) + Math.abs(p[1] - py) < Math.abs(b[0] - px) + Math.abs(b[1] - py) ? p : b));
+        return near;
+      }
+      const c = candidates(m, def);
+      const pool = def.paths ? c.path : c.all;
+      const others = [...groups.values()].filter((o) => o !== g && o.present && o.def.map === m.id);
+      // Now and then a group heads toward another one it could meet (they may stop to talk, or just pass).
+      const reach = others.filter((o) => o.state !== 'talk' && (def.zones === '*' || o.def.zones === '*' || o.def.zones.some((z) => def.zones.includes(z))));
+      if (reach.length && Math.random() < 0.3) {
+        const o = pick(reach);
+        const near = pool.filter((s) => Math.abs(s[0] - o.lead.x) + Math.abs(s[1] - o.lead.y) <= 3);
+        if (near.length) return pick(near);
+      }
+      for (let i = 0; i < 40; i++) {
+        const s = pick(pool);
+        const d = Math.abs(s[0] - g.lead.x) + Math.abs(s[1] - g.lead.y);
+        const far = def.zones === '*' ? d >= 6 && d <= 22 : d >= 3 && d <= 12;
+        if (!far) continue;
+        if (others.some((o) => Math.abs(o.lead.x - s[0]) + Math.abs(o.lead.y - s[1]) < 5) && i < 30) continue; // keep groups apart
+        return s;
+      }
+      return pick(pool);
+    }
+
+    function groupUpdate(g, now, dt) {
+      const m = h.maps[g.def.map];
+      for (const e of g.members) advance(e, dt);
+      const P = h.player();
+      const here = P.map === m.id;
+      // Leaving: once out of sight, gone.
+      if (g.leaving && (!here || !g.members.some((e) => inView(e.x, e.y, 2)))) { g.present = false; g.leaving = false; return; }
+      const L = g.lead;
+      const busy = taken(m.id, null);
+      const speed = g.def.speed;
+      if (g.state === 'talk') {
+        if (now >= g.until) { g.state = g.route.length ? 'walk' : 'pause'; g.until = now + rnd(800, 2000); g.lastTalk = now; }
+      } else if (g.state === 'pause') {
+        // Looking around while it stands (Tracey, Ash; Gary turns about).
+        if ((g.def.observe || g.def.turns || g.def.kind === 'rocket') && Math.random() < dt / 1600) L.dir = pick(Object.keys(DIRS));
+        if (g.def.kind === 'rocket' && Math.random() < dt / 2600) { const who = pick(g.members.slice(0, 2)); who.gestureUntil = now + 700; }
+        if (g.def.kind === 'duo' && Math.random() < dt / 3000) { const [a, b] = g.members; a.dir = dirTo(a.x, a.y, b.x, b.y); b.dir = dirTo(b.x, b.y, a.x, a.y); }
+        if (now >= g.until) {
+          const d = newDest(g, m, now);
+          const r = d && route(m, g.def, [L.x, L.y], d);
+          if (r && r.length) { g.route = r; g.state = 'walk'; g.waited = 0; } else g.until = now + rnd(1000, 3000);
+        }
+      } else if (g.state === 'walk' && !L.moving) {
+        if (!g.route.length) { g.state = 'pause'; g.until = now + rnd(2000, 8000) * (g.def.observe ? 1.2 : 1); }
+        else {
+          // Wait for anyone who fell behind (Misty waits for Togepi).
+          const behind = g.members.slice(1).some((e) => dist(e, L) > 3);
+          const [nx, ny] = g.route[0];
+          if (behind && Math.random() < 0.85) { /* wait a moment */ }
+          else if (g.members.some((e) => e !== L && e.x === nx && e.y === ny && !e.moving)) {
+            // One of its own group is in the way: they swap places.
+            const e = g.members.find((o) => o !== L && o.x === nx && o.y === ny);
+            g.route.shift();
+            g.trail.unshift([L.x, L.y]); g.trail.length = Math.min(g.trail.length, 8);
+            const [ox2, oy2] = [L.x, L.y];
+            stepTo(L, nx, ny, speed); stepTo(e, ox2, oy2, speed);
+          } else if (busy.has(`${nx},${ny}`)) {
+            g.waited += dt;
+            if (g.waited > 1200) { g.route = []; g.state = 'pause'; g.until = now + rnd(300, 900); }
+          } else {
+            g.waited = 0;
+            g.route.shift();
+            g.trail.unshift([L.x, L.y]); g.trail.length = Math.min(g.trail.length, 8);
+            stepTo(L, nx, ny, speed); busy.add(`${nx},${ny}`);
+          }
+        }
+      }
+      // Pikachu runs ahead now and then, then comes back.
+      if (now >= g.aheadUntil) { g.ahead = !g.ahead && Math.random() < 0.5; g.aheadUntil = now + (g.ahead ? rnd(2500, 4500) : rnd(4000, 9000)); }
+      // The rest of the group.
+      g.members.slice(1).forEach((e, i) => {
+        if (e.moving) return;
+        const d = dist(e, L);
+        if (d > 8) { // too far: back beside the leader at once (never lost)
+          const near = Object.values(DIRS).map(([dx, dy]) => [L.x + dx, L.y + dy]).find(([x, y]) => tileOk(m, g.def, x, y) && !busy.has(`${x},${y}`));
+          if (near) place(e, near[0], near[1], L.dir);
+          return;
+        }
+        let target = g.trail[i] || g.trail[0] || [L.x, L.y];
+        const stopped = g.state !== 'walk';
+        if (e.role === 'beside' && stopped) {
+          const [dx, dy] = DIRS[L.dir];
+          const sides = [[L.x - dy, L.y + dx], [L.x + dy, L.y - dx]].filter(([x, y]) => tileOk(m, g.def, x, y));
+          if (sides.length) target = sides[0];
+        } else if (e.role === 'ahead' && g.ahead && g.route.length > 1) {
+          target = g.route[Math.min(2, g.route.length - 1)];
+        } else if (e.role === 'ahead' && stopped && g.ahead) {
+          const [dx, dy] = DIRS[L.dir]; target = [L.x + dx * 2, L.y + dy * 2];
+        } else if ((e.role === 'circle' || e.role === 'roam') && stopped) {
+          if (!e.spot || now > e.spotUntil) {
+            const ring = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [2, 0], [0, 2], [-2, 0], [0, -2]].map(([dx, dy]) => [L.x + dx, L.y + dy]).filter(([x, y]) => tileOk(m, g.def, x, y));
+            e.spot = ring.length ? pick(ring) : [L.x, L.y]; e.spotUntil = now + rnd(1500, 3200);
+          }
+          target = e.spot;
+        } else if (e.role === 'roam' && !stopped && Math.random() < 0.002 * dt / 16) {
+          e.dir = pick(Object.keys(DIRS));
+        }
+        const sp = speed * (d > 2 ? 1.45 : 1) * (e.slow ? 0.7 : 1) * (e.role === 'ahead' && g.ahead ? 1.6 : 1);
+        chase(m, g.def, e, target[0], target[1], sp, busy);
+        if (!e.moving && stopped && g.state !== 'talk' && Math.random() < dt / 4000) e.dir = Math.random() < 0.6 ? dirTo(e.x, e.y, L.x, L.y) : pick(Object.keys(DIRS));
+      });
+    }
+
+    // ------------------------------------------------------------ meeting each other
+    function social(now) {
+      const list = [...groups.values()].filter((g) => g.present && !g.leaving);
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if (a.def.map !== b.def.map) continue;
+        const k = `${a.def.id}|${b.def.id}`;
+        const p = pairs.get(k) || { rolled: false, last: 0 };
+        const d = dist(a.lead, b.lead);
+        if (d > 6) { p.rolled = false; pairs.set(k, p); continue; }
+        if (d > 3 || p.rolled || a.state === 'talk' || b.state === 'talk') { pairs.set(k, p); continue; }
+        p.rolled = true; pairs.set(k, p);
+        if (now - p.last < 90000 || now - a.lastTalk < 25000 || now - b.lastTalk < 25000) continue;
+        if (Math.random() >= 0.3) continue; // most of the time they just walk past
+        p.last = now;
+        startTalk(a, b, now);
+      }
+    }
+    function startTalk(a, b, now) {
+      {
+        const until = now + rnd(3000, 7000);
+        for (const [g, o] of [[a, b], [b, a]]) {
+          g.state = 'talk'; g.until = until; g.route = [];
+          for (const e of g.members) {
+            if (!e.moving) e.dir = dirTo(e.x, e.y, o.lead.x, o.lead.y);
+            e.talk = { start: now, until, rocket: g.def.kind === 'rocket', other: o.def.kind === 'rocket' };
+          }
+        }
+      }
+    }
+    // A roaming group passing someone standing still: they look at it for a moment.
+    function nod(now) {
+      const m = h.map();
+      for (const g of groups.values()) {
+        if (!g.present || g.def.map !== m.id) continue;
+        for (const n of m.npcs) {
+          if (n.mon || dist(n, g.lead) > 2) continue;
+          if (now < (n._nodAt || 0)) continue;
+          n._nodAt = now + 30000;
+          if (Math.random() < 0.3) { n._lookTo = [g.lead.x, g.lead.y]; n._lookUntil = now + rnd(1500, 3500); }
+        }
+      }
+    }
+
+    // ------------------------------------------------------------ Pokémon that rest, swim, play or appear
+    function sight(spec) { const s = ent(Object.assign({ present: false, rotates: true, chance: 0.5 }, spec)); sights.push(s); return s; }
+    const snorlax = sight({ mon: 143, map: 'valley', motion: 'sleep', scale: 1.55, chance: 0.4, spots: [[21, 27], [43, 26], [51, 18], [9, 28], [38, 34]] });
+    const lapras = sight({ mon: 131, map: 'valley', motion: 'swim', scale: 1.2, chance: 0.55, water: true });
+    const skitty = sight({ mon: 300, map: 'valley', motion: 'play', rotates: false, zone: 'village', speed: 2.2 });
+    const mewtwo = sight({ mon: 150, map: 'valley', motion: 'hover', scale: 1.3, rotates: false });
+    function showSight(s) {
+      const m = h.maps[s.map];
+      if (s === snorlax) {
+        const ok = s.spots.filter(([x, y]) => m.walk(x, y) && !'PLQ'.includes(m.t[y][x]) && !m.npcs.some((n) => n.x === x && n.y === y));
+        const P = h.player();
+        const spot = ok.filter(([x, y]) => !(P.map === s.map && inView(x, y, 1)))[0] || null;
+        if (!spot) return;
+        place(s, spot[0], spot[1], 'down');
+      } else if (s === lapras) {
+        const water = [];
+        for (let y = 7; y < 18; y++) for (let x = 4; x < 21; x++) if (m.t[y][x] === 'W' && m.z[y][x] === 'lake') water.push([x, y]);
+        const c = water.filter(([x, y]) => Math.abs(x - 12) + Math.abs(y - 12) < 5);
+        const sp = pick(c.length ? c : water); place(s, sp[0], sp[1], 'left'); s.water = water; s.next = 0;
+      } else if (s === skitty) {
+        const ok = []; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.z[y][x] === 'village' && m.walk(x, y) && 'LG'.includes(m.t[y][x]) && !m.npcs.some((n) => n.x === x && n.y === y)) ok.push([x, y]);
+        s.ok = ok; const sp = pick(ok.filter(([x, y]) => y >= 44 && y <= 49 && x >= 28 && x <= 36)) || pick(ok); place(s, sp[0], sp[1], 'left');
+      }
+      s.present = true; s.leaving = false; s.next = 0;
+    }
+    function sightUpdate(s, now, dt) {
+      advance(s, dt);
+      const P = h.player();
+      if (s.leaving && !(P.map === s.map && inView(s.x, s.y, 2))) { s.present = false; s.leaving = false; return; }
+      if (s === lapras && !s.moving && now >= s.next) {
+        // Swims slowly round the lake, resting now and then.
+        if (Math.random() < 0.4) { s.next = now + rnd(2500, 6000); return; }
+        const opts = Object.values(DIRS).map(([dx, dy]) => [s.x + dx, s.y + dy]).filter(([x, y]) => s.water.some((w) => w[0] === x && w[1] === y) && Math.abs(x - 12) + Math.abs(y - 12) < 7);
+        if (opts.length) stepTo(s, ...pick(opts), 0.6);
+        s.next = now + rnd(400, 1400);
+      }
+      if (s === skitty && !s.moving && now >= s.next) {
+        // Plays: dashes a few tiles, stops, spins round, dashes again.
+        if (Math.random() < 0.35) { s.dir = s.dir === 'left' ? 'right' : 'left'; s.hopUntil = now + 300; s.next = now + rnd(600, 1600); return; }
+        const busy = taken(s.map, s);
+        const opts = Object.values(DIRS).map(([dx, dy]) => [s.x + dx, s.y + dy]).filter(([x, y]) => s.ok.some((o) => o[0] === x && o[1] === y) && !busy.has(`${x},${y}`));
+        if (opts.length) stepTo(s, ...pick(opts), s.speed);
+        s.next = now + (Math.random() < 0.7 ? 60 : rnd(800, 2500));
+      }
+      if (s === mewtwo && now >= s.until) { s.present = false; }
+    }
+    // Mewtwo: once a day for each player, for a few seconds, somewhere the trainer can see it.
+    let outSince = 0, mewtwoCheck = 0;
+    function mewtwoMaybe(now) {
+      const P = h.player();
+      if (P.map !== 'valley') { outSince = 0; return; }
+      if (!outSince) outSince = now;
+      if (mewtwo.present || now - outSince < 90000 || now < mewtwoCheck) return;
+      mewtwoCheck = now + 30000;
+      const day = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10); // Manila
+      let seen = ''; try { seen = localStorage.getItem('wa-mewtwo') || ''; } catch (_) { /* private window */ }
+      if (seen === day || Math.random() > 0.05) return;
+      const m = h.maps.valley;
+      const spots = [];
+      for (let y = P.y - 7; y <= P.y + 7; y++) for (let x = P.x - 9; x <= P.x + 9; x++) { const d = Math.abs(x - P.x) + Math.abs(y - P.y); if (d >= 5 && d <= 9 && m.walk(x, y) && inView(x, y, -1)) spots.push([x, y]); }
+      if (!spots.length) return;
+      const sp = pick(spots); place(mewtwo, sp[0], sp[1], P.x > sp[0] ? 'right' : 'left');
+      mewtwo.present = true; mewtwo.start = now; mewtwo.until = now + rnd(4000, 6000);
+      try { localStorage.setItem('wa-mewtwo', day); } catch (_) { /* fine */ }
+    }
+
+    // ------------------------------------------------------------ the update, every frame
+    function update(dt, now, view) {
+      if (view) cam = view;
+      if (now >= lastRoll) { rotate(now); lastRoll = now + rnd(30000, 90000); }
+      const P = h.player();
+      for (const g of groups.values()) if (g.present) groupUpdate(g, now, dt);
+      for (const s of sights) if (s.present) sightUpdate(s, now, dt);
+      if (!skitty.present) showSight(skitty);
+      if (now >= lastSocial) { social(now); nod(now); lastSocial = now + 400; }
+      mewtwoMaybe(now);
+      void P;
+    }
+
+    // ------------------------------------------------------------ drawing
+    function shadow(c, x, y, r) { c.globalAlpha = 0.22; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x + 8, y + 16, r, r * 0.34, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
+    // A Pokémon with its own little movements (bounce, sway, wag, hop, float, sleep, swim, hover, play).
+    function drawPoke(c, im, x, y, o, now) {
+      if (!im || !im.complete || !im.naturalWidth) return;
+      const k = (now + (o.seed || 0)), kind = o.moving ? 'walk' : o.motion || 'bob';
+      let lift = 0, rot = 0, sx = 1, sy = 1;
+      switch (kind) {
+        case 'walk': lift = Math.floor(now / 120) % 2; break;
+        case 'perky': { const p = k % 2600; lift = p < 260 ? Math.round(Math.sin((p / 260) * Math.PI) * 3) : 0; if (p > 1300 && p < 1600) rot = Math.sin(p / 25) * 0.09; break; }
+        case 'sway': rot = Math.sin(k / 650) * 0.06; break;
+        case 'wag': { const p = k % 3200; rot = p < 700 ? Math.sin(p / 45) * 0.08 : 0; lift = p > 2000 && p < 2150 ? 1 : 0; break; }
+        case 'bounce': lift = Math.round(Math.abs(Math.sin(k / 280)) * 2); sy = lift ? 1 : 0.94; sx = lift ? 1 : 1.04; break;
+        case 'hop': { const p = k % 1900; lift = p < 300 ? Math.round(Math.sin((p / 300) * Math.PI) * 3) : 0; if (p > 900 && p < 1400) rot = (Math.floor(k / 3800) % 2 ? 1 : -1) * 0.13; break; }
+        case 'float': lift = 3 + Math.round(Math.sin(k / 420) * 2); break;
+        case 'sleep': sy = 1 + Math.sin(k / 950) * 0.035; sx = 1 + Math.sin(k / 950) * 0.02; break;
+        case 'swim': lift = Math.round(Math.sin(k / 700) * 1.5) - 3; break;
+        case 'hover': lift = 6 + Math.round(Math.sin(k / 300) * 3); break;
+        case 'play': { const p = k % 900; lift = p < 200 ? Math.round(Math.sin((p / 200) * Math.PI) * 2) : 0; rot = Math.sin(k / 120) * 0.05; break; }
+        default: lift = Math.floor(k / 500) % 2;
+      }
+      if (o.hop) lift += 2;
+      const sc = o.scale || 1;
+      const w = im.big ? 30 : im.naturalWidth, hh = im.big ? 30 : im.naturalHeight;
+      if (kind !== 'swim' && kind !== 'hover') shadow(c, x, y, 5 * sc);
+      c.save();
+      if (o.alpha != null) c.globalAlpha = o.alpha;
+      c.translate(Math.round(x + 8), Math.round(y + 17 - lift));
+      c.rotate(rot);
+      c.scale((o.flip ? -1 : 1) * sx * sc, sy * sc);
+      c.imageSmoothingEnabled = !!im.big;
+      if (kind === 'swim') { c.beginPath(); c.rect(-w, -hh, w * 2, hh - 4); c.clip(); }
+      c.drawImage(im, -w / 2, -hh, w, hh);
+      c.restore(); c.imageSmoothingEnabled = false;
+      if (kind === 'swim') { c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1; const r = 7 + (Math.floor(now / 300) % 3); c.beginPath(); c.ellipse(x + 8, y + 15, r, r * 0.3, 0, 0, Math.PI * 2); c.stroke(); }
+      if (kind === 'hover') { c.globalAlpha = 0.35 + Math.sin(now / 200) * 0.15; c.fillStyle = '#c58aff'; c.beginPath(); c.ellipse(x + 8, y + 15, 9, 3, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
+    }
+    // Little speech bubbles: "!" surprised, "…" talking, "♪" happy, "♥" (Pokémon), "z" asleep.
+    function bubble(c, x, y, kind, now) {
+      if (kind === 'z') {
+        c.fillStyle = '#ffffff';
+        for (let i = 0; i < 3; i++) { const p = ((now / 900) + i / 3) % 1; const zx = x + 12 + p * 8, zy = y - 4 - p * 14; const s = 2 + Math.round(p * 2); c.globalAlpha = 1 - p; c.fillRect(zx, zy, s + 1, 1); c.fillRect(zx + s, zy + 1, 1, 1); c.fillRect(zx, zy + s, s + 1, 1); c.fillRect(zx + Math.floor(s / 2), zy + Math.floor(s / 2), 1, 1); }
+        c.globalAlpha = 1; return;
+      }
+      const bx = x + 3, by = y - 17;
+      c.fillStyle = '#16131c'; c.fillRect(bx - 1, by - 1, 12, 9); c.fillStyle = '#ffffff'; c.fillRect(bx, by, 10, 7); c.fillRect(bx + 2, by + 7, 2, 1);
+      if (kind === '!') { c.fillStyle = '#e33'; c.fillRect(bx + 4, by + 1, 2, 3); c.fillRect(bx + 4, by + 5, 2, 1); }
+      else if (kind === '…') { c.fillStyle = '#3a3550'; const n = 1 + (Math.floor(now / 300) % 3); for (let i = 0; i < n; i++) c.fillRect(bx + 2 + i * 3, by + 3, 2, 2); }
+      else if (kind === '♪') { c.fillStyle = '#3a6fd1'; c.fillRect(bx + 5, by + 1, 1, 4); c.fillRect(bx + 6, by + 1, 2, 1); c.fillRect(bx + 3, by + 4, 3, 2); }
+      else if (kind === '♥') { c.fillStyle = '#e8467a'; c.fillRect(bx + 2, by + 2, 2, 2); c.fillRect(bx + 6, by + 2, 2, 2); c.fillRect(bx + 2, by + 3, 6, 2); c.fillRect(bx + 3, by + 5, 4, 1); c.fillRect(bx + 4, by + 6, 2, 1); }
+      else if (kind === '?') { c.fillStyle = '#3a3550'; c.fillRect(bx + 3, by + 1, 4, 1); c.fillRect(bx + 6, by + 2, 1, 1); c.fillRect(bx + 4, by + 3, 2, 1); c.fillRect(bx + 4, by + 5, 2, 1); }
+    }
+    // A trainer's frame: 0 standing, 1–2 walking, 3 blinking, 4 a gesture.
+    function trainerFrame(e, now) {
+      if (e.moving) return e.frame;
+      if (now >= e.blinkAt) { e.blinkUntil = now + 130; e.blinkAt = now + rnd(2200, 6500); }
+      if (now < e.gestureUntil) return 4;
+      if (now < e.blinkUntil) return 3;
+      return 0;
+    }
+    // During a meeting: who says what.
+    function talkState(e, now) {
+      const t = e.talk; if (!t || now > t.until) { e.talk = null; return { emote: '', gesture: false, hop: false }; }
+      const p = now - t.start;
+      if (p < 800) {
+        if (e.mon) return { emote: t.rocket || t.other ? '!' : '♥', gesture: false, hop: p < 300 };
+        return { emote: (t.other || e.seed < 2500) && p < 450 ? '!' : '…', gesture: false, hop: false };
+      }
+      const slot = Math.floor((p + e.seed) / 1100) % 3;
+      if (e.mon) return { emote: slot === 0 ? (t.rocket ? '!' : '♥') : '', gesture: false, hop: slot === 1 && (p % 1100) < 250 };
+      return { emote: slot === 1 ? '…' : slot === 2 && t.rocket ? '♪' : '', gesture: t.rocket ? slot !== 1 : slot === 0 && (p % 1100) < 500, hop: false };
+    }
+
+    // Pushes everything to draw this frame into `things` (sorted by y with the rest of the world) and `over` (bubbles).
+    function push(things, over, ox, oy, now) {
+      const m = h.map();
+      const c = h.ctx();
+      const vis = (e) => { const x = e.px - ox, y = e.py - oy; return x > -40 && y > -48 && x < cam.bw + 40 && y < cam.bh + 40; };
+      for (const g of groups.values()) {
+        if (!g.present || g.def.map !== m.id) continue;
+        for (const e of g.members) {
+          if (!vis(e)) continue;
+          const x = Math.round(e.px - ox), y = Math.round(e.py - oy);
+          const ts = talkState(e, now);
+          if (e.look) {
+            const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(e.dir));
+            if (ts.gesture) e.gestureUntil = now + 120;
+            const f = trainerFrame(e, now);
+            const breathe = !e.moving && ((now + e.seed) % 3400) < 450 ? 1 : 0;
+            things.push({ y: e.py + 15.3, draw: () => c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) });
+          } else {
+            const im = h.monIcon(e.mon);
+            things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', scale: e.scale, hop: ts.hop }, now) });
+          }
+          if (ts.emote) over.push(() => bubble(c, x, y - (e.mon ? 4 : 0), ts.emote, now));
+        }
+      }
+      for (const s of sights) {
+        if (!s.present || s.map !== m.id || !vis(s)) continue;
+        const x = Math.round(s.px - ox), y = Math.round(s.py - oy);
+        const im = h.monIcon(s.mon);
+        let alpha = null;
+        if (s === mewtwo) { const p = now - s.start, left = s.until - now; alpha = Math.max(0, Math.min(1, Math.min(p, left) / 500)); }
+        things.push({ y: s.py + (s === lapras ? 8 : 15), draw: () => drawPoke(c, im, x, y, { moving: s.moving && s !== lapras, motion: s.motion, seed: s.seed, flip: s.dir === 'right', scale: s.scale, hop: now < s.hopUntil, alpha }, now) });
+        if (s === snorlax) over.push(() => bubble(c, x + 4, y - 6, 'z', now));
+      }
+    }
+
+    // Someone standing still (the people placed on the map): blinks, breathes, looks about, now and then a gesture.
+    function idle(n, now) {
+      const i = n._i || (n._i = { blinkAt: now + rnd(800, 4000), blinkUntil: 0, lookAt: now + rnd(5000, 15000), lookUntil: 0, lookDir: null, seed: Math.random() * 4000, gestureAt: now + rnd(12000, 40000), gestureUntil: 0 });
+      if (n.face && now - (n.faceAt || 0) > 6000) { delete n.face; }
+      if (now >= i.blinkAt) { i.blinkUntil = now + 130; i.blinkAt = now + rnd(2200, 6800); }
+      if (now >= i.lookAt) { const opts = ['down', 'left', 'right', 'up'].filter((d) => d !== n.dir && (d !== 'up' || n.dir === 'up')); i.lookDir = pick(opts); i.lookUntil = now + rnd(1200, 2800); i.lookAt = now + rnd(7000, 18000); }
+      if (now >= i.gestureAt) { i.gestureUntil = now + 650; i.gestureAt = now + rnd(15000, 45000); }
+      let dir = n.face || n.dir;
+      if (!n.face && n._lookTo && now < n._lookUntil) dir = dirTo(n.x, n.y, n._lookTo[0], n._lookTo[1]);
+      else if (!n.face && now < i.lookUntil) dir = i.lookDir;
+      const frame = now < i.blinkUntil ? 3 : now < i.gestureUntil && !n.face ? 4 : 0;
+      const dy = ((now + i.seed) % 3400) < 450 ? 1 : 0;
+      return { dir, frame, dy };
+    }
+    // A Pokémon placed on the map (Blissey, the Pokémon in the Training Center).
+    function idlePoke(n, im, x, y, now) {
+      const i = n._i || (n._i = { seed: Math.random() * 4000, flipAt: now + rnd(4000, 12000), flip: false });
+      if (now >= i.flipAt) { i.flip = !i.flip; i.flipAt = now + (i.flip ? rnd(1500, 3000) : rnd(6000, 14000)); }
+      drawPoke(h.ctx(), im, x, y, { motion: MOTION[n.mon] || 'bob', seed: i.seed, flip: i.flip }, now);
+    }
+
+    // For the page's own checks (`?lifetest`): put a group on a tile, start a meeting.
+    function showAt(id, x, y, now) {
+      const g = groups.get(id); if (!g.present) spawn(g, now);
+      place(g.lead, x, y, 'down'); g.members.slice(1).forEach((e, i) => place(e, x + 1 + i, y, 'down'));
+      Object.assign(g, { state: 'pause', until: now + 6000, route: [], trail: [], leaving: false });
+    }
+    return { update, push, idle, idlePoke, groups, sights, _test: { rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
+  }
+
+  root.WALife = { create, ROSTER, SLOTS };
+})(typeof window !== 'undefined' ? window : globalThis);

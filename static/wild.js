@@ -84,6 +84,10 @@
     fisher: { name: 'Fisherman', skin: '#d9a070', hair: '#3a2a20', style: 'bucket', hat: '#c9a46a', hat2: '#a8864e', top: '#6f7d3a', top2: '#4f5a2a', legs: '#3a4a6a', shoes: '#3a2a20' },
     bugcatcher: { name: 'Bug Catcher', skin: '#f0c49a', hair: '#2a2430', style: 'straw', hat: '#e8cf7a', hat2: '#c9a24a', top: '#f4f4f4', top2: '#dddddd', legs: '#4a8a3a', shorts: true, shoes: '#5a3a2a' },
     hiker: { name: 'Hiker', skin: '#c98a5a', hair: '#4a3020', style: 'bucket', hat: '#8a5a2a', hat2: '#6a4220', top: '#e07a2e', top2: '#8a5a2a', legs: '#5a4a3a', shoes: '#3a2a20', coat: true },
+    butch: { name: 'Butch', skin: '#f0c49a', hair: '#3a9a8a', style: 'spiky', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', shoes: '#8a8a95', mark: true },
+    cassidy: { name: 'Cassidy', skin: '#f8d4b4', hair: '#f0d060', style: 'long', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', skirt: true, shoes: '#8a8a95', mark: true },
+    jenny: { name: 'Officer Jenny', skin: '#f6c9a0', hair: '#3fbf9a', style: 'cap', hat: '#2f4fa8', hat2: '#f0d040', top: '#2f4fa8', top2: '#f0d040', legs: '#2f4fa8', skirt: true, shoes: '#222' },
+    tracey: { name: 'Tracey', skin: '#e9b98c', hair: '#2f4a2a', style: 'bandana', hat: '#f2f2f2', hat2: '#f2f2f2', top: '#e5833a', top2: '#3f8a3c', legs: '#4a7a3a', shoes: '#5a3a2a' },
     attendant: { name: 'Training Attendant', skin: '#f3c9a0', hair: '#3a2a20', style: 'short', top: '#3fa05a', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
   };
   const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
@@ -91,9 +95,10 @@
   function sheet(look) {
     if (sheets.has(look)) return sheets.get(look);
     const L = LOOKS[look] || LOOKS.ash;
-    const c = document.createElement('canvas'); c.width = 16 * 3; c.height = 20 * 4;
+    const c = document.createElement('canvas'); c.width = 16 * 5; c.height = 20 * 4;
     const x = c.getContext('2d');
-    ['down', 'up', 'left', 'right'].forEach((dir, row) => { for (let f = 0; f < 3; f++) drawTrainer(x, f * 16, row * 20, L, dir, f); });
+    // Frames: 0 standing, 1 and 2 walking, 3 blinking, 4 a gesture (an arm up).
+    ['down', 'up', 'left', 'right'].forEach((dir, row) => { for (let f = 0; f < 5; f++) drawTrainer(x, f * 16, row * 20, L, dir, f); });
     sheets.set(look, c); return c;
   }
   function drawTrainer(ctx, ox, oy, L, dir, frame) {
@@ -101,7 +106,8 @@
     const g = cell.getContext('2d');
     const R = (x, y, w, hh, col) => { g.fillStyle = col; g.fillRect(dir === 'right' ? 16 - x - w : x, y, w, hh); };
     const side = dir === 'left' || dir === 'right';
-    const step = frame === 0 ? 0 : frame === 1 ? 1 : -1;
+    const step = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+    const blink = frame === 3, wave = frame === 4;
     // Legs and shoes.
     const leg = (x, lift) => {
       const top = 15 - (lift ? 1 : 0);
@@ -117,7 +123,9 @@
     if (L.straps && !side) { R(5, 10, 1, 5, L.top2); R(10, 10, 1, 5, L.top2); }
     if (L.mark && dir === 'down') { R(7, 11, 2, 2, L.top2); }
     if (dir === 'down' && !L.vest && !L.straps && !L.coat) R(4, 10, 8, 1, L.top2);
-    if (side) { R(7 - step, 11, 2, 4, L.top); R(7 - step, 14, 2, 1, L.skin); }
+    if (side && wave) { R(8, 10, 4, 2, L.top); R(12, 10, 1, 2, L.skin); }
+    else if (side) { R(7 - step, 11, 2, 4, L.top); R(7 - step, 14, 2, 1, L.skin); }
+    else if (wave) { R(3, 10, 1, 4, L.top); R(3, 14, 1, 1, L.skin); R(12, 6, 1, 4, L.top); R(12, 5, 1, 1, L.skin); }
     else { R(3, 10 + (step === -1 ? 1 : 0), 1, 4, L.top); R(3, 14 + (step === -1 ? 1 : 0), 1, 1, L.skin); R(12, 10 + (step === 1 ? 1 : 0), 1, 4, L.top); R(12, 14 + (step === 1 ? 1 : 0), 1, 1, L.skin); }
     // Head.
     R(4, 3, 8, 7, L.skin); R(5, 2, 6, 1, L.skin);
@@ -175,7 +183,9 @@
     }
     // Face.
     const eye = '#1c1c28';
-    if (dir === 'down') { if (L.eyes === 'line') { R(5, 6, 2, 1, eye); R(9, 6, 2, 1, eye); } else { R(6, 6, 1, 2, eye); R(9, 6, 1, 2, eye); } R(5, 8, 1, 1, 'rgba(255,120,120,.45)'); R(10, 8, 1, 1, 'rgba(255,120,120,.45)'); }
+    if (dir === 'down' && blink) { R(5, 7, 2, 1, eye); R(9, 7, 2, 1, eye); R(5, 8, 1, 1, 'rgba(255,120,120,.45)'); R(10, 8, 1, 1, 'rgba(255,120,120,.45)'); }
+    else if (side && blink) R(4, 7, 2, 1, eye);
+    else if (dir === 'down') { if (L.eyes === 'line') { R(5, 6, 2, 1, eye); R(9, 6, 2, 1, eye); } else { R(6, 6, 1, 2, eye); R(9, 6, 1, 2, eye); } R(5, 8, 1, 1, 'rgba(255,120,120,.45)'); R(10, 8, 1, 1, 'rgba(255,120,120,.45)'); }
     else if (side) { if (L.eyes === 'line') R(4, 6, 2, 1, eye); else R(5, 6, 1, 2, eye); }
     // An outline round the whole figure, then the figure.
     const o = document.createElement('canvas'); o.width = 16; o.height = 20;
@@ -463,6 +473,9 @@
   addEventListener('resize', resize); resize();
 
   const map = () => MAPS[P.map];
+  // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
+  const life = window.WALife.create({ maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d) => monIcon(d), ctx: () => bg });
+  if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && (S ? S.level : 1) < n.unlock); }
   function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y); }
@@ -547,7 +560,7 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(50, now - last); last = now;
-    update(dt, now); moveOthers(dt); draw(now);
+    update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh }); draw(now);
     requestAnimationFrame(frame);
   }
   function update(dt, now) {
@@ -629,10 +642,14 @@
     for (const n of m.npcs) {
       const dx = n.x * T - ox, dy = n.y * T - oy;
       if (dx < -T || dy < -2 * T || dx > view.bw || dy > view.bh) continue;
-      const row = ['down', 'up', 'left', 'right'].indexOf(n.face || n.dir);
-      if (n.mon) { const im = monIcon(n.mon); const bob = Math.floor(now / 500) % 2; things.push({ y: n.y * T + 15, draw: () => drawIcon(im, dx, dy - bob, false, now) }); continue; }
-      things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), 0, row * 20, 16, 20, dx, dy - 6, 16, 20) });
+      if (n.mon) { const im = monIcon(n.mon); things.push({ y: n.y * T + 15, draw: () => life.idlePoke(n, im, dx, dy, now) }); continue; }
+      // Standing people blink, breathe, look about and now and then gesture (the owner, 21 Nov 2026).
+      const st = life.idle(n, now);
+      const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(st.dir));
+      things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 20, dx, dy - 6 + st.dy, 16, 20) });
     }
+    const over = [];
+    if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = Math.round(P.px - ox), dy = Math.round(P.py - oy);
@@ -661,6 +678,7 @@
     // A wild Pokémon waiting to be battled.
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
+    over.forEach((f) => f());
     // Night, and the cave's darkness around the trainer.
     if (m.dark) {
       const lx = P.px + 8 - ox, ly = P.py + 4 - oy;
@@ -810,7 +828,7 @@
     const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy) : null;
     if (over) { talk(over); return; }
     const npc = m.npcs.find((n) => n.x === fx && n.y === fy);
-    if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; talk(npc); return; }
+    if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; npc.faceAt = performance.now(); talk(npc); return; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
     if (sign) { say([sign.text], { who: 'Sign' }); return; }
     const b = m.buildings.find((bb) => bb.door[0] === fx && bb.door[1] === fy) || m.buildings.find((bb) => bb.door[0] === P.x && bb.door[1] === P.y);
