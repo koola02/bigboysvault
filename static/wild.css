@@ -416,3 +416,19 @@ span.wt-mini { cursor: default; }
 @keyframes wb-hail { to { background-position: -6px 22px, 0 0; } }
 .wm-stat b.up { color: #ff8a7a; } .wm-stat b.down { color: #7fb4ff; }
 @media (prefers-reduced-motion: reduce) { .wb-dmg, .wb-eff, .wb-field.shake, .wb-wx-layer { animation: none !important; } }
+
+/* Release 10f: the evolution question and asking another trainer. */
+.wa-ask { position: absolute; left: 50%; bottom: max(150px, calc(env(safe-area-inset-bottom) + 150px)); transform: translateX(-50%); width: min(420px, calc(100% - 32px)); z-index: 40; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: rgba(13,16,27,.97); box-shadow: inset 0 0 0 2px var(--line-2), 0 18px 40px rgba(0,0,0,.5); color: var(--text); animation: waIn .18s ease-out; }
+.wa-ask.wait { bottom: auto; top: 72px; }
+.wa-ask p { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.4; }
+.wa-ask b { font-size: 1rem; }
+.wa-ask-who { display: flex; align-items: center; gap: 12px; }
+.wa-ask-who canvas { width: 48px; height: 60px; image-rendering: pixelated; flex: none; }
+.wa-ask-who small { display: block; color: var(--faint); font-size: .8rem; }
+.wa-ask-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.wa-ask-row .wa-btn { flex: 1 1 0; min-width: 96px; }
+.wa-ask-pics { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.wa-ask-pics img { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; }
+.wa-ask-pics img.into { filter: brightness(0) invert(1) drop-shadow(0 0 6px rgba(255,255,255,.6)); }
+.wa-ask-pics span { font-size: 1.4rem; color: var(--gold); }
+@media (min-width: 900px) { .wa-ask { bottom: 40px; } }

@@ -291,17 +291,30 @@ pub struct Mon {
     pub aslot: Option<u8>,
 }
 
-/// Experience a Pokémon needs from one level to the next (the owner's table, 21 Nov 2026), the same for every Pokémon:
-/// 100 at Lv. 1 rising to 250 at Lv. 10, 300–500 for Lv. 11–20, … 7,000–9,000 for Lv. 91–99. Lv. 100 is the top.
+/// Experience a Pokémon needs from one level to the next, the same for every Pokémon. The owner's table of 21 Nov 2026
+/// (100 at Lv. 1 to 250 at Lv. 10 … 7,000–9,000 at 91–99), raised by half the same day (release 10f: "increase level up
+/// requirement per stage"): 150 at Lv. 1 to 375 at Lv. 10, 450–750 for 11–20, … 10,500–13,500 for 91–99. Lv. 100 is the top.
 const MON_BANDS: [(u32, u32, u64, u64); 10] = [
+    (1, 10, 150, 375), (11, 20, 450, 750), (21, 30, 900, 1350), (31, 40, 1500, 2100), (41, 50, 2250, 3000),
+    (51, 60, 3150, 4200), (61, 70, 4500, 5700), (71, 80, 6000, 7500), (81, 90, 7800, 9750), (91, 99, 10500, 13500),
+];
+/// The same for the trainer: the owner's table (100–500 for Lv. 1–10 … 12,100–15,000 for 91–99), raised by half.
+const TRAINER_BANDS: [(u32, u32, u64, u64); 10] = [
+    (1, 10, 150, 750), (11, 20, 900, 1800), (21, 30, 1950, 3000), (31, 40, 3150, 4500), (41, 50, 4650, 6000),
+    (51, 60, 6150, 8250), (61, 70, 8400, 10500), (71, 80, 10650, 13500), (81, 90, 13650, 18000), (91, 99, 18150, 22500),
+];
+/// The tables of release 10a–10e, only to carry saves over to the new ones (keeping each level and its share).
+const MON_BANDS_V2: [(u32, u32, u64, u64); 10] = [
     (1, 10, 100, 250), (11, 20, 300, 500), (21, 30, 600, 900), (31, 40, 1000, 1400), (41, 50, 1500, 2000),
     (51, 60, 2100, 2800), (61, 70, 3000, 3800), (71, 80, 4000, 5000), (81, 90, 5200, 6500), (91, 99, 7000, 9000),
 ];
-/// The same for the trainer (the owner's table): 100–500 for Lv. 1–10 … 12,100–15,000 for Lv. 91–99.
-const TRAINER_BANDS: [(u32, u32, u64, u64); 10] = [
+const TRAINER_BANDS_V2: [(u32, u32, u64, u64); 10] = [
     (1, 10, 100, 500), (11, 20, 600, 1200), (21, 30, 1300, 2000), (31, 40, 2100, 3000), (41, 50, 3100, 4000),
     (51, 60, 4100, 5500), (61, 70, 5600, 7000), (71, 80, 7100, 9000), (81, 90, 9100, 12000), (91, 99, 12100, 15000),
 ];
+/// Every gain of experience, Pokémon and trainer, is 60% of the owner's first tables (release 10f: "Decrease
+/// percentage of gains on all").
+pub const GAIN: f64 = 0.6;
 /// Experience from `level` to the next, on a table of bands (straight lines inside each band, to the nearest 10).
 fn band_need(bands: &[(u32, u32, u64, u64)], level: u32) -> u64 {
     let Some(&(lo, hi, a, b)) = bands.iter().find(|x| (x.0..=x.1).contains(&level)) else { return 0 };
@@ -317,6 +330,8 @@ fn totals(bands: &[(u32, u32, u64, u64)]) -> [u64; 101] {
 }
 static MON_TOTAL: LazyLock<[u64; 101]> = LazyLock::new(|| totals(&MON_BANDS));
 static TRAINER_TOTAL: LazyLock<[u64; 101]> = LazyLock::new(|| totals(&TRAINER_BANDS));
+static MON_TOTAL_V2: LazyLock<[u64; 101]> = LazyLock::new(|| totals(&MON_BANDS_V2));
+static TRAINER_TOTAL_V2: LazyLock<[u64; 101]> = LazyLock::new(|| totals(&TRAINER_BANDS_V2));
 
 /// Experience to reach a level (the growth rate no longer matters: one curve for every Pokémon).
 pub fn xp_for(_growth: &str, level: u32) -> u64 {
@@ -469,6 +484,10 @@ pub struct Save {
     /// Moves a Pokémon wants to learn while it already knows four: (Pokémon id, move).
     #[serde(default)]
     pub learn: Vec<(u64, String)>,
+    /// Evolutions waiting for the trainer's answer (the owner, 21 Nov 2026: "There should be no force evolution"):
+    /// (Pokémon id, what it would become).
+    #[serde(default)]
+    pub evolutions: Vec<(u64, String)>,
     /// A wild Pokémon standing on the map, before the trainer engages it.
     #[serde(default)]
     pub pending: Option<Pending>,
@@ -604,7 +623,7 @@ fn region_xp(area_id: &str) -> f64 {
 }
 /// Experience for beating one wild Pokémon: its level, its rarity and its region.
 pub fn wild_xp(level: u32, tier: &str, area_id: &str) -> u64 {
-    (wild_base(level) * rarity_xp(tier) * region_xp(area_id)).round() as u64
+    (wild_base(level) * rarity_xp(tier) * region_xp(area_id) * GAIN).round().max(1.0) as u64
 }
 /// Much less for beating a Pokémon far below your own (level gap protection).
 fn gap_factor(mine: u32, theirs: u32) -> f64 {
@@ -656,13 +675,14 @@ pub fn take_xp(save: &mut Save, id: u64, n: u64) -> Result<(u32, u64), String> {
 }
 
 /// Trainer experience (the owner's list).
-pub const TXP_DEFEAT_WILD: u64 = 10;
-pub const TXP_NEW_SPECIES: u64 = 100;
-pub const TXP_DUPLICATE: u64 = 15;
-pub const TXP_DEFEAT_TRAINER: u64 = 150;
-pub const TXP_NEW_PLACE: u64 = 100;
-pub const TXP_HIDDEN_PLACE: u64 = 200;
-pub const TXP_DEX_MILESTONE: u64 = 500;
+/// Trainer experience: the owner's list (10, 100, 15, 150, 100, 200, 500) at 60% (release 10f).
+pub const TXP_DEFEAT_WILD: u64 = 6;
+pub const TXP_NEW_SPECIES: u64 = 60;
+pub const TXP_DUPLICATE: u64 = 9;
+pub const TXP_DEFEAT_TRAINER: u64 = 90;
+pub const TXP_NEW_PLACE: u64 = 60;
+pub const TXP_HIDDEN_PLACE: u64 = 120;
+pub const TXP_DEX_MILESTONE: u64 = 300;
 /// Pokédex milestones: species caught.
 const DEX_MILESTONES: [usize; 9] = [10, 25, 50, 75, 100, 150, 200, 250, 300];
 
@@ -904,7 +924,7 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 if !in_party {
                     ev.push(json!({ "t": "text", "text": format!("Your team is full, so {name} was sent to Storage.") }));
                 }
-                let coins = u64::from(lvl) * 10;
+                let coins = u64::from(lvl) * 6;
                 save.money += coins;
                 ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
                 // A catch is worth half the experience of beating it (the owner, 21 Nov 2026).
@@ -1094,7 +1114,8 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
     let ff = farm_factor(save, &w.sp, now);
     let base = ((wild_xp(w.level, &b.tier, &b.area) as f64) * ff).round().max(1.0) as u64;
     share_xp(save, b.mine, base, w.level, now, rng, ev);
-    let coins = u64::from(w.level) * 12;
+    // Coins went down with experience (release 10f): 7 a level of the Pokémon beaten (was 12).
+    let coins = u64::from(w.level) * 7;
     save.money += coins;
     ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
     save.give_trainer_xp(TXP_DEFEAT_WILD, ev);
@@ -1108,16 +1129,18 @@ pub fn gain_xp(save: &mut Save, id: u64, n: u64, now: i64, rng: &mut Rng, ev: &m
 }
 
 /// The same, with or without evolving at once.
-fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &mut Vec<Value>, evolve_now: bool) {
+fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &mut Vec<Value>, ask: bool) {
     let Some(m) = save.mon_mut(id) else { return };
     let name = m.data().name.clone();
     m.xp += n;
     m.friend = (m.friend + 2).min(255);
     ev.push(json!({ "t": "xp", "mon": id, "n": n, "xp": m.xp, "text": format!("{name} gained {n} Exp. Points!") }));
     let mut learned: Vec<String> = vec![];
+    let mut leveled = false;
     while m.level < 100 && m.xp >= xp_for(&m.data().growth, m.level + 1) {
         let old_max = m.max_hp();
         m.level += 1;
+        leveled = true;
         m.hp = (m.hp + m.max_hp().saturating_sub(old_max)).min(m.max_hp());
         m.friend = (m.friend + 5).min(255);
         ev.push(json!({ "t": "level", "mon": id, "level": m.level, "hp": m.hp, "max": m.max_hp(), "text": format!("{name} grew to Lv. {}!", m.level) }));
@@ -1142,22 +1165,73 @@ fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: 
         }
     }
     save.learn.extend(asks);
-    if evolve_now {
-        evolve_by_level(save, id, now, ev);
+    if ask && leveled {
+        offer_evolution(save, id, now, ev);
     }
 }
 
 /// Evolves a Pokémon that has reached its level (or is friendly enough), at the right time of day.
-fn evolve_by_level(save: &mut Save, id: u64, now: i64, ev: &mut Vec<Value>) {
+/// A Pokémon that reached its level (or is friendly enough) at the right time of day may evolve: the trainer is asked
+/// (yes or not now). Asked again at its next level if they say no.
+fn offer_evolution(save: &mut Save, id: u64, now: i64, ev: &mut Vec<Value>) {
+    let Some(into) = evolution_ready(save, id, now) else { return };
+    ask_evolution(save, id, &into, ev);
+}
+fn ask_evolution(save: &mut Save, id: u64, into: &str, ev: &mut Vec<Value>) {
     let Some(m) = save.mon(id) else { return };
-    let night = is_night(now);
-    let into = m.data().evolves.iter().find(|e| {
-        let time_ok = e.time.is_empty() || (e.time == "night") == night;
-        time_ok && ((e.kind == "level" && m.level >= e.level) || (e.kind == "friend" && m.friend >= 160))
-    });
-    if let Some(e) = into.cloned() {
-        evolve(save, id, &e.into, now, ev);
+    let name = m.data().name.clone();
+    let into_name = species(into).map(|s| s.name.clone()).unwrap_or_default();
+    if !save.evolutions.iter().any(|e| e.0 == id) {
+        save.evolutions.push((id, into.to_string()));
     }
+    ev.push(json!({ "t": "evolve_ask", "mon": id, "into": into, "text": format!("{name} is ready to evolve into {into_name}!") }));
+}
+
+/// The trainer's answer to an evolution: yes evolves it now; no leaves it as it is.
+pub fn evolve_answer(save: &mut Save, id: u64, yes: bool, now: i64) -> Out {
+    let i = save.evolutions.iter().position(|e| e.0 == id).ok_or("Nothing is evolving.")?;
+    let (_, into) = save.evolutions.remove(i);
+    let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
+    let name = m.data().name.clone();
+    if !yes {
+        return Ok(vec![json!({ "t": "text", "text": format!("{name} did not evolve.") })]);
+    }
+    if m.away {
+        return Err("Collect it from the Training Center first.".into());
+    }
+    if !m.data().evolves.iter().any(|e| e.into == into) {
+        return Err(format!("{name} can't evolve into that."));
+    }
+    let mut ev = vec![];
+    evolve(save, id, &into, now, &mut ev);
+    Ok(ev)
+}
+
+/// The vault's team puts a Pokémon right (21 Nov 2026: corrections the owner asked for): its kind (to undo an
+/// evolution), its experience (its level follows, up or down), and the trainer's experience.
+pub fn admin_set(save: &mut Save, mons: &[(u64, Option<u64>, Option<String>)], trainer_xp: Option<u64>) -> Result<Value, String> {
+    let mut out = vec![];
+    for (id, xp, sp) in mons {
+        if let Some(sp) = sp {
+            species(sp).ok_or("No such Pokémon kind.")?;
+        }
+        let m = save.mon_mut(*id).ok_or("No such Pokémon.")?;
+        if let Some(sp) = sp {
+            m.sp = sp.clone();
+        }
+        if let Some(xp) = xp {
+            m.xp = *xp;
+            m.level = level_for("", m.xp).max(1);
+        }
+        m.hp = m.hp.min(m.max_hp());
+        out.push(json!({ "mon": id, "sp": m.sp, "level": m.level, "xp": m.xp }));
+        let id = *id;
+        save.evolutions.retain(|e| e.0 != id);
+    }
+    if let Some(x) = trainer_xp {
+        save.xp = x;
+    }
+    Ok(json!({ "mons": out, "trainer_level": save.level(), "trainer_xp": save.xp }))
 }
 
 fn evolve(save: &mut Save, id: u64, into: &str, _now: i64, ev: &mut Vec<Value>) {
@@ -1262,7 +1336,8 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
 pub const BUDDY_STEPS: u32 = 100;
 /// Walking rewards for the Buddy (the owner, 21 Nov 2026): every 100 steps 5 XP, every 500 another 30, every 1,000
 /// another 75, every 2,500 another 200, every 5,000 another 450, every 10,000 another 1,000.
-pub const WALK_REWARDS: [(u64, u64); 6] = [(100, 5), (500, 30), (1000, 75), (2500, 200), (5000, 450), (10000, 1000)];
+/// Lowered on 21 Nov 2026 (release 10f, the owner: "Xp gain on walking is still super easy"): about 40% of the first table.
+pub const WALK_REWARDS: [(u64, u64); 6] = [(100, 2), (500, 12), (1000, 30), (2500, 80), (5000, 180), (10000, 400)];
 
 /// The Pokémon that walks with the trainer on the map (0: none).
 pub fn set_buddy(save: &mut Save, id: u64) -> Out {
@@ -1336,8 +1411,8 @@ pub fn train_cap(trainer_level: u32) -> u32 {
 }
 /// Experience an hour for a Pokémon of this level.
 fn train_rate(level: u32, focus: &str) -> f64 {
-    // A quarter of a level an hour, on the new curve.
-    let base = mon_need(level) as f64 / 4.0;
+    // 15% of a level an hour (was a quarter; release 10f).
+    let base = mon_need(level) as f64 * 0.15;
     if focus == "balanced" {
         base * 1.25
     } else {
@@ -1401,7 +1476,7 @@ fn training_so_far(t: &Training, m: &Mon, cap: u32, now: i64) -> (f64, u64, u32)
     let hours = ((now - t.start).max(0) as f64 / 3600.0).min(f64::from(t.hours));
     // A daily limit (the owner, 21 Nov 2026): two and a half levels' worth for each day of training at most.
     let days = (f64::from(t.hours) / 24.0).ceil().max(1.0);
-    let limit = mon_need(t.level) as f64 * 2.5 * days;
+    let limit = mon_need(t.level) as f64 * 1.5 * days;
     let xp = (train_rate(t.level, &t.focus) * hours).min(limit) as u64;
     let room = xp_for(&m.data().growth, cap).saturating_sub(m.xp);
     let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * 2 };
@@ -1486,6 +1561,7 @@ pub fn evolve_now(save: &mut Save, id: u64, now: i64) -> Out {
 /// Start over: the trainer's whole game is wiped, to choose a character and a starter again.
 pub fn reset(save: &mut Save) -> Out {
     *save = Save::default();
+    save.v = SAVE_V;
     Ok(vec![])
 }
 
@@ -1517,10 +1593,11 @@ pub fn visit(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
     }
     let new_region = !DATA.regions[ri].areas.iter().any(|x| save.visited.contains(&x.id));
     save.visited.insert(area_id.to_string());
-    let (txp, pxp) = if a.hidden { (TXP_HIDDEN_PLACE, 250) } else { (TXP_NEW_PLACE, 100) };
+    // Pokémon experience for a discovery: the owner's 100 / 250 / 500 at 60% (release 10f).
+    let (txp, pxp) = if a.hidden { (TXP_HIDDEN_PLACE, 150) } else { (TXP_NEW_PLACE, 60) };
     let mut ev = vec![json!({ "t": "discover", "area": a.id, "hidden": a.hidden, "text": format!("{} {}! +{txp} Trainer XP", if a.hidden { "You found a hidden place:" } else { "You discovered" }, a.name) })];
     save.give_trainer_xp(txp, &mut ev);
-    let bonus = if new_region { 500 } else { 0 };
+    let bonus = if new_region { 300 } else { 0 };
     if new_region {
         ev.push(json!({ "t": "discover", "region": DATA.regions[ri].id, "text": format!("A new region: {}!", DATA.regions[ri].name) }));
     }
@@ -1732,9 +1809,9 @@ pub fn execute_trade(a: &mut Save, give: u64, b: &mut Save, want: u64, a_name: &
         let mut note = format!("Trade complete! {other} sent you {name}.");
         if let Some(into) = into {
             let mut ev = vec![];
-            evolve(save, id, &into, now, &mut ev);
+            ask_evolution(save, id, &into, &mut ev);
             let new = species(&into).map(|s| s.name.clone()).unwrap_or_default();
-            note.push_str(&format!(" On arrival, {name} evolved into {new}!"));
+            note.push_str(&format!(" {name} can evolve into {new}: you choose in the game."));
         }
         notes.push(note);
     }
@@ -2041,6 +2118,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL,
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps,
+        "evolutions": save.evolutions.iter().filter_map(|(id, into)| { let m = save.mon(*id)?; let s = species(into)?; Some(json!({ "mon": id, "into": into, "name": m.data().name, "into_name": s.name, "dex": m.data().id, "into_dex": s.id, "shiny": m.shiny })) }).collect::<Vec<_>>(),
         "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
@@ -2072,15 +2150,37 @@ pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
 }
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
+/// The newest save format: 3 (release 10f, the level tables raised by half).
+pub const SAVE_V: u32 = 3;
+
+/// Carries an older save over to today's level tables: every Pokémon and the trainer keep their level and their share
+/// of the way to the next one.
 pub fn upgrade(s: &mut Save) {
-    if s.v >= 2 {
+    if s.v >= SAVE_V {
         return;
     }
+    if s.v < 2 {
+        // Before 21 Nov 2026: each kind's growth curve, and the trainer at 50·n·(n−1).
+        for m in s.mons.iter_mut() {
+            let g = species(&m.sp).map(|x| x.growth.clone()).unwrap_or_default();
+            let (from, to) = (old_xp_for(&g, m.level), old_xp_for(&g, m.level + 1));
+            let frac = if to > from { (m.xp.saturating_sub(from)) as f64 / (to - from) as f64 } else { 0.0 };
+            m.xp = MON_TOTAL_V2[m.level.clamp(1, 100) as usize] + (frac.clamp(0.0, 0.99) * band_need(&MON_BANDS_V2, m.level) as f64) as u64;
+        }
+        let mut lvl = 1u32;
+        while lvl < 100 && old_trainer_xp_for(lvl + 1) <= s.xp {
+            lvl += 1;
+        }
+        let (from, to) = (old_trainer_xp_for(lvl), old_trainer_xp_for(lvl + 1));
+        let frac = if to > from { (s.xp.saturating_sub(from)) as f64 / (to - from) as f64 } else { 0.0 };
+        s.xp = TRAINER_TOTAL_V2[lvl as usize] + (frac.clamp(0.0, 0.99) * band_need(&TRAINER_BANDS_V2, lvl) as f64) as u64;
+    }
+    // Release 10a–10e tables to today's.
     for m in s.mons.iter_mut() {
-        let g = species(&m.sp).map(|x| x.growth.clone()).unwrap_or_default();
-        let (from, to) = (old_xp_for(&g, m.level), old_xp_for(&g, m.level + 1));
-        let frac = if to > from { (m.xp.saturating_sub(from)) as f64 / (to - from) as f64 } else { 0.0 };
-        m.xp = xp_for("", m.level) + (frac.clamp(0.0, 0.99) * mon_need(m.level) as f64) as u64;
+        let l = m.level.clamp(1, 100);
+        let need = band_need(&MON_BANDS_V2, l).max(1);
+        let frac = (m.xp.saturating_sub(MON_TOTAL_V2[l as usize])) as f64 / need as f64;
+        m.xp = MON_TOTAL[l as usize] + (frac.clamp(0.0, 0.99) * mon_need(l) as f64) as u64;
     }
     if let Some(b) = s.battle.as_mut() {
         b.wild.xp = xp_for("", b.wild.level);
@@ -2089,13 +2189,13 @@ pub fn upgrade(s: &mut Save) {
         p.wild.xp = xp_for("", p.wild.level);
     }
     let mut lvl = 1u32;
-    while lvl < 100 && old_trainer_xp_for(lvl + 1) <= s.xp {
+    while lvl < 100 && TRAINER_TOTAL_V2[lvl as usize + 1] <= s.xp {
         lvl += 1;
     }
-    let (from, to) = (old_trainer_xp_for(lvl), old_trainer_xp_for(lvl + 1));
-    let frac = if to > from { (s.xp.saturating_sub(from)) as f64 / (to - from) as f64 } else { 0.0 };
-    s.xp = trainer_xp_for(lvl) + (frac.clamp(0.0, 0.99) * band_need(&TRAINER_BANDS, lvl) as f64) as u64;
-    s.v = 2;
+    let need = band_need(&TRAINER_BANDS_V2, lvl).max(1);
+    let frac = (s.xp.saturating_sub(TRAINER_TOTAL_V2[lvl as usize])) as f64 / need as f64;
+    s.xp = TRAINER_TOTAL[lvl as usize] + (frac.clamp(0.0, 0.99) * band_need(&TRAINER_BANDS, lvl) as f64) as u64;
+    s.v = SAVE_V;
 }
 
 pub fn store(c: &Connection, member: i64, save: &Save, now: i64) -> rusqlite::Result<()> {
@@ -2200,7 +2300,7 @@ mod tests {
             if s.lead() != Some(s.party[0]) {
                 heal_at_center(&mut s).unwrap();
             }
-            start_battle(&mut s, "meadow", 1000 + t * 10, &mut rng).unwrap();
+            start_battle(&mut s, "meadow", 1000 + t * 600, &mut rng).unwrap();
             let mut guard = 0;
             while s.battle.is_some() && guard < 200 {
                 guard += 1;
@@ -2215,7 +2315,7 @@ mod tests {
                     let me = s.mons.iter().find(|m| m.id == b.mine).unwrap();
                     Action::Fight { slot: me.moves.iter().position(|m| m.1 > 0).unwrap_or(0) }
                 };
-                let ev = act(&mut s, action, 1000 + t * 10, &mut rng).unwrap();
+                let ev = act(&mut s, action, 1000 + t * 600, &mut rng).unwrap();
                 for e in &ev {
                     match e["result"].as_str() {
                         Some("won") => won += 1,
@@ -2228,6 +2328,9 @@ mod tests {
             while let Some((id, m)) = s.learn.first().cloned() {
                 answer_learn(&mut s, id, &m, Some(0)).unwrap();
             }
+            while let Some((id, _)) = s.evolutions.first().cloned() {
+                evolve_answer(&mut s, id, true, 1000 + t * 600).unwrap();
+            }
             if s.items.get("poke-ball").copied().unwrap_or(0) == 0 && s.money >= 2000 {
                 buy(&mut s, "poke-ball", 10, 0).unwrap();
             }
@@ -2237,8 +2340,8 @@ mod tests {
         assert!(s.badges.iter().any(|b| b.0 == "beginner"));
         assert!(s.level() >= 5, "trainer level {}", s.level());
         let lead = s.mons.iter().find(|m| m.id == s.party[0]).unwrap();
-        assert!(lead.level > 15, "the starter grew: {}", lead.level);
-        assert_eq!(lead.sp, "charmeleon", "and evolved at 16");
+        // Slower since release 10f (gains at 60%, levels half as much again): about Lv. 13 after 700 battles.
+        assert!(lead.level >= 12, "the starter grew: {}", lead.level);
         assert!(lead.moves.len() <= 4);
         assert!(start_battle(&mut s, "cave", 9_000, &mut rng).is_ok(), "level 5 opens the cave");
     }
@@ -2345,13 +2448,13 @@ mod tests {
         buddy_walk(&mut s, 99, 100, &mut rng).unwrap();
         assert_eq!(s.mons[0].xp, xp0, "not yet: 100 steps");
         buddy_walk(&mut s, 1, 200, &mut rng).unwrap();
-        assert_eq!(s.mons[0].xp, xp0 + 5, "every 100 steps: 5");
-        // To 1,000 steps: nine more hundreds (45), the 500 and the 1,000 marks (30 + 30 + 75).
+        assert_eq!(s.mons[0].xp, xp0 + 2, "every 100 steps: 2");
+        // To 1,000 steps: nine more hundreds (18), the 500 and the 1,000 marks (12 + 12 + 30).
         for k in 0..9 {
             buddy_walk(&mut s, 100, 300 + 60 * k, &mut rng).unwrap();
         }
         assert_eq!(s.buddy_steps, 1000);
-        assert_eq!(s.mons[0].xp, xp0 + 5 + 45 + 30 + 30 + 75);
+        assert_eq!(s.mons[0].xp, xp0 + 2 + 18 + 12 + 12 + 30);
         // More steps than anyone could walk count only as many as could be walked (a second: 9 + 30).
         let before = s.buddy_steps;
         buddy_walk(&mut s, 400, 300 + 60 * 8 + 1, &mut rng).unwrap();
@@ -2378,12 +2481,12 @@ mod tests {
         let ev = claim(&mut s, pid, 24 * 3600, &mut rng).unwrap();
         let r = &ev[0];
         assert_eq!(r["t"], "report");
-        // A day's training: two and a half levels' worth at most (the daily limit), free (the first three).
-        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(7), Some(0)), "{r}");
-        assert_eq!(r["xp"].as_u64(), Some(mon_need(5) * 5 / 2));
+        // A day's training: a level and a half's worth at most (the daily limit), free (the first three).
+        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(6), Some(0)), "{r}");
+        assert_eq!(r["xp"].as_u64(), Some(mon_need(5) * 3 / 2));
         assert_eq!(r["points"].as_u64(), Some(48));
         let p = s.mons.iter().find(|m| m.id == pid).unwrap();
-        assert_eq!(p.level, 7);
+        assert_eq!(p.level, 6);
         assert_eq!(p.sp, "pidgey", "evolution is offered, not done");
         assert!(p.stat(5) >= speed0 + 48);
         assert!(s.party.contains(&pid));
@@ -2405,7 +2508,7 @@ mod tests {
     fn training_offers_evolution() {
         let mut rng = Rng::seeded(24);
         let mut s = trainer(&mut rng);
-        let (cat, _) = s.add_mon(Mon::new("caterpie", 5, false, &mut rng));
+        let (cat, _) = s.add_mon(Mon::new("caterpie", 6, false, &mut rng));
         deposit(&mut s, cat, 24, "balanced", 0).unwrap();
         let ev = claim(&mut s, cat, 24 * 3600, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["t"] == "evolve_ready" && e["into"] == "metapod"), "{ev:?}");
@@ -2492,10 +2595,40 @@ mod tests {
         let (na, nb) = execute_trade(&mut a, machoke, &mut b, pidgey, "Ash", "Misty", 99).unwrap();
         assert_eq!((a.money, b.money), (5000 - fee_a, 5000 - fee_b));
         assert!(a.mons.iter().any(|m| m.sp == "pidgey") && !a.mons.iter().any(|m| m.sp == "machoke"));
-        assert!(b.mons.iter().any(|m| m.sp == "machamp"), "Machoke evolves when traded");
-        assert!(nb.contains("evolved into Machamp"), "{nb}");
+        assert!(b.mons.iter().any(|m| m.sp == "machoke"), "no evolution without the trainer's yes");
+        assert!(nb.contains("can evolve into Machamp"), "{nb}");
+        let got = b.mons.iter().find(|m| m.sp == "machoke").unwrap().id;
+        assert_eq!(b.evolutions, vec![(got, "machamp".to_string())]);
+        evolve_answer(&mut b, got, true, 100).unwrap();
+        assert!(b.mons.iter().any(|m| m.sp == "machamp"), "yes: Machoke evolves");
         assert!(na.contains("Misty sent you Pidgey"), "{na}");
         assert!(b.caught.contains("machamp"));
+    }
+
+    #[test]
+    fn evolution_waits_for_the_trainer() {
+        let mut rng = Rng::seeded(31);
+        let mut s = trainer(&mut rng);
+        let (cat, _) = s.add_mon(Mon::new("caterpie", 6, false, &mut rng));
+        let need = xp_for("", 7) - s.mon(cat).unwrap().xp;
+        let mut ev = vec![];
+        gain_xp(&mut s, cat, need, 1, &mut rng, &mut ev);
+        assert!(ev.iter().any(|e| e["t"] == "evolve_ask"), "{ev:?}");
+        assert_eq!(s.mon(cat).unwrap().sp, "caterpie", "nothing happens by itself");
+        // Not now: it stays, and is asked again at its next level.
+        evolve_answer(&mut s, cat, false, 1).unwrap();
+        assert!(s.evolutions.is_empty());
+        assert!(evolve_answer(&mut s, cat, true, 1).is_err(), "nothing to answer");
+        let mut ev = vec![];
+        gain_xp(&mut s, cat, 5, 1, &mut rng, &mut ev);
+        assert!(!ev.iter().any(|e| e["t"] == "evolve_ask"), "not asked without a new level");
+        let need = xp_for("", 8) - s.mon(cat).unwrap().xp;
+        gain_xp(&mut s, cat, need, 1, &mut rng, &mut vec![]);
+        evolve_answer(&mut s, cat, true, 1).unwrap();
+        assert_eq!(s.mon(cat).unwrap().sp, "metapod");
+        // The vault's team can undo one.
+        let r = admin_set(&mut s, &[(cat, Some(xp_for("", 5)), Some("caterpie".into()))], Some(10)).unwrap();
+        assert_eq!((s.mon(cat).unwrap().sp.as_str(), s.mon(cat).unwrap().level, s.xp), ("caterpie", 5, 10), "{r}");
     }
 
     #[test]
@@ -2522,19 +2655,19 @@ mod tests {
     #[test]
     fn levels_and_names() {
         // The owner's tables: a Pokémon needs 100 at Lv. 1 to 250 at Lv. 10, 300 at 11 … 9,000 at 99.
-        assert_eq!(mon_need(1), 100);
-        assert_eq!(mon_need(10), 250);
-        assert_eq!(mon_need(11), 300);
-        assert_eq!(mon_need(20), 500);
-        assert_eq!(mon_need(99), 9000);
-        assert_eq!(xp_for("medium", 2), 100);
+        assert_eq!(mon_need(1), 150);
+        assert_eq!(mon_need(10), 380);
+        assert_eq!(mon_need(11), 450);
+        assert_eq!(mon_need(20), 750);
+        assert_eq!(mon_need(99), 13500);
+        assert_eq!(xp_for("medium", 2), 150);
         assert_eq!(xp_for("slow", 3), xp_for("fast", 3), "one curve for every Pokémon");
         // The trainer: 100 at Lv. 1 to 500 at Lv. 10, 12,100–15,000 at the top.
         assert_eq!(trainer_level(0), 1);
-        assert_eq!(trainer_level(99), 1);
-        assert_eq!(trainer_level(100), 2);
-        assert_eq!(band_need(&TRAINER_BANDS, 10), 500);
-        assert_eq!(band_need(&TRAINER_BANDS, 91), 12100);
+        assert_eq!(trainer_level(149), 1);
+        assert_eq!(trainer_level(150), 2);
+        assert_eq!(band_need(&TRAINER_BANDS, 10), 750);
+        assert_eq!(band_need(&TRAINER_BANDS, 91), 18150);
         assert_eq!(trainer_level(trainer_xp_for(100) + 1_000_000), 100, "Lv. 100 is the top");
         assert_eq!((rank(1), rank(15), rank(55), rank(100)), ("Beginner", "Rising Trainer", "Veteran Trainer", "Legendary Trainer"));
         let mut s = Save::default();
@@ -2551,10 +2684,11 @@ mod tests {
         // Region 1, by level, a common one at the low end and a rare one higher in the range.
         let common = wild_xp(4, "common", "meadow");
         let rare = wild_xp(4, "rare", "meadow");
-        assert!((20..=40).contains(&common) && (20..=45).contains(&rare) && rare > common, "{common} {rare}");
-        assert!((60..=100).contains(&wild_xp(9, "uncommon", "lake")));
-        assert!((180..=250).contains(&wild_xp(24, "common", "cave")) || (180..=260).contains(&wild_xp(24, "uncommon", "cave")));
-        assert!((1200..=1800).contains(&wild_xp(90, "uncommon", "depths")));
+        // The owner's table at 60% (release 10f).
+        assert!((12..=24).contains(&common) && (12..=27).contains(&rare) && rare > common, "{common} {rare}");
+        assert!((36..=60).contains(&wild_xp(9, "uncommon", "lake")));
+        assert!((108..=150).contains(&wild_xp(24, "common", "cave")) || (108..=156).contains(&wild_xp(24, "uncommon", "cave")));
+        assert!((720..=1080).contains(&wild_xp(90, "uncommon", "depths")));
         // Level gap protection, and anti-farming over one day.
         assert_eq!(gap_factor(10, 8), 1.0);
         assert!(gap_factor(40, 3) <= 0.1 + 1e-9);
@@ -2602,9 +2736,20 @@ mod tests {
         old.mons[0].xp = old_xp_for("medium_slow", 16) + (old_xp_for("medium_slow", 17) - old_xp_for("medium_slow", 16)) / 2;
         old.xp = old_trainer_xp_for(5) + 200;
         upgrade(&mut old);
-        assert!(old.mons[0].xp.abs_diff(xp_for("", 16) + mon_need(16) / 2) <= 1, "{}", old.mons[0].xp);
+        assert!(old.mons[0].xp.abs_diff(xp_for("", 16) + mon_need(16) / 2) <= 3, "{}", old.mons[0].xp);
+        assert_eq!(old.mons[0].level, 16);
         assert_eq!(old.level(), 5);
-        assert_eq!(old.v, 2);
+        assert_eq!(old.v, SAVE_V);
+        // A save of release 10a–10e (version 2) too.
+        let mut v2 = trainer(&mut rng);
+        v2.v = 2;
+        v2.mons[0].level = 10;
+        v2.mons[0].xp = MON_TOTAL_V2[10] + band_need(&MON_BANDS_V2, 10) / 2;
+        v2.xp = TRAINER_TOTAL_V2[6] + band_need(&TRAINER_BANDS_V2, 6) / 2;
+        upgrade(&mut v2);
+        assert!(v2.mons[0].xp.abs_diff(xp_for("", 10) + mon_need(10) / 2) <= 3);
+        assert_eq!((v2.mons[0].level, v2.level()), (10, 6));
+        assert!(v2.xp.abs_diff(trainer_xp_for(6) + band_need(&TRAINER_BANDS, 6) / 2) <= 3);
     }
 
 

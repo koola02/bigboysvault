@@ -204,6 +204,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
+        "evolve_answer" => wild::evolve_answer(s, body["mon"].as_u64().unwrap_or(0), body["yes"].as_bool() == Some(true), now),
         "reset" => {
             if body["confirm"].as_bool() != Some(true) {
                 return Err("Confirm to start over.".into());
@@ -461,6 +462,9 @@ fn trade_op(c: &rusqlite::Connection, me: i64, op: &str, body: &Value, now: i64)
             let (give, want) = (body["give"].as_u64().unwrap_or(0), body["want"].as_u64().unwrap_or(0));
             if to == me {
                 return Err("Choose another trainer.".into());
+            }
+            if !may_trade(me, to, now) {
+                return Err("Trades start in person: stand next to the trainer in the game and press A.".into());
             }
             let mine = wild::load(c, me).map_err(db)?;
             let theirs = wild::load(c, to).map_err(db)?;
@@ -745,7 +749,10 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
         .filter(|(k, h)| **k != id && h.map == map)
         .map(|(k, h)| json!({ "id": k, "name": h.name, "look": h.look, "level": h.level, "rank": h.rank, "x": h.x, "y": h.y, "dir": h.dir, "busy": h.busy, "buddy": h.buddy, "seq": h.seq, "trail": h.trail.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>() }))
         .collect();
-    Ok(ok(json!({ "others": others, "online": all.len() })))
+    let online = all.len();
+    drop(all);
+    let (asks, mine) = asks_for(id, now);
+    Ok(ok(json!({ "others": others, "online": online, "asks": asks, "ask": mine })))
 }
 
 /// `POST /admin/wild/xp` {name, mon, remove}: the vault's team takes experience back from one Pokémon (to correct a
@@ -769,6 +776,191 @@ pub async fn admin_xp(State(app): State<App>, h: HeaderMap, Json(body): Json<Val
         }
         tx.commit()?;
         Ok(r.map(|(level, xp)| json!({ "ok": true, "member": id, "mon": mon, "level": level, "xp": xp })))
+    })
+    .await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+// ---------------------------------------------------------------- asking a trainer in person (release 10f)
+//
+// The owner's brief (21 Nov 2026): a battle or a trade is asked for only when the two trainers stand near each other
+// in the game; the other one accepts or declines; the request is called off if either walks away, after a while with
+// no answer, or when they leave. One request at a time each. Kept in memory with the live positions (`HERE`).
+
+struct Ask {
+    to: i64,
+    kind: &'static str,
+    at: i64,
+    /// "waiting", then "accepted", "declined", "cancelled", "moved" (someone walked away) or "expired".
+    state: &'static str,
+}
+
+/// Requests by who sent them.
+static ASKS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, Ask>>> = std::sync::LazyLock::new(Default::default);
+/// Pairs of trainers who agreed in person to trade, until when.
+static TRADE_OK: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(i64, i64), i64>>> = std::sync::LazyLock::new(Default::default);
+/// How near: two tiles (side by side, or one tile between them).
+const ASK_RANGE: i32 = 2;
+/// Seconds to answer.
+const ASK_FOR: i64 = 30;
+/// Minutes the pair has to make their trade offer after saying yes.
+const TRADE_WINDOW: i64 = 10 * 60;
+
+fn near(all: &std::collections::HashMap<i64, Here>, a: i64, b: i64, now: i64) -> bool {
+    match (all.get(&a), all.get(&b)) {
+        (Some(x), Some(y)) => now - x.at <= HERE_FOR && now - y.at <= HERE_FOR && x.map == y.map && (x.x - y.x).abs() + (x.y - y.y).abs() <= ASK_RANGE,
+        _ => false,
+    }
+}
+
+/// Whether two trainers agreed in person to trade (and still may).
+pub fn may_trade(a: i64, b: i64, now: i64) -> bool {
+    let key = if a < b { (a, b) } else { (b, a) };
+    TRADE_OK.lock().map(|m| m.get(&key).is_some_and(|until| *until >= now)).unwrap_or(false)
+}
+
+/// Requests that can no longer go on are closed: someone walked away, left, or didn't answer in time.
+fn tidy_asks(asks: &mut std::collections::HashMap<i64, Ask>, all: &std::collections::HashMap<i64, Here>, now: i64) {
+    for (from, a) in asks.iter_mut() {
+        if a.state != "waiting" {
+            continue;
+        }
+        if now - a.at > ASK_FOR {
+            a.state = "expired";
+        } else if !near(all, *from, a.to, now) {
+            a.state = "moved";
+        }
+    }
+    // Finished ones are kept a little while so the sender hears how it went.
+    asks.retain(|_, a| a.state == "waiting" || now - a.at <= ASK_FOR + 30);
+}
+
+/// What `here` tells a trainer about requests: the ones waiting for their answer, and how their own is going.
+fn asks_for(me: i64, now: i64) -> (Vec<Value>, Value) {
+    let Ok(all) = HERE.lock() else { return (vec![], Value::Null) };
+    let Ok(mut asks) = ASKS.lock() else { return (vec![], Value::Null) };
+    tidy_asks(&mut asks, &all, now);
+    let name = |id: i64| all.get(&id).map(|h| h.name.clone()).unwrap_or_default();
+    let incoming = asks.iter().filter(|(_, a)| a.to == me && a.state == "waiting").map(|(from, a)| json!({ "from": from, "name": name(*from), "kind": a.kind, "left": ASK_FOR - (now - a.at) })).collect();
+    let mine = asks.get(&me).map_or(Value::Null, |a| json!({ "to": a.to, "name": name(a.to), "kind": a.kind, "state": a.state }));
+    (incoming, mine)
+}
+
+/// `POST /arcade/wild-adventures/ask` {op: "send", to, kind: "battle"|"trade"} · {op: "answer", from, yes} · {op: "cancel"}.
+pub async fn ask(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let now = crate::unix_now();
+    let me = m.id;
+    let out = (|| -> Result<Value, String> {
+        let all = HERE.lock().map_err(|_| "Try again.".to_string())?;
+        let mut asks = ASKS.lock().map_err(|_| "Try again.".to_string())?;
+        tidy_asks(&mut asks, &all, now);
+        let name = |id: i64| all.get(&id).map(|h| h.name.clone()).unwrap_or_else(|| "That trainer".into());
+        match body["op"].as_str().unwrap_or("") {
+            "send" => {
+                let to = body["to"].as_i64().unwrap_or(0);
+                let kind = match body["kind"].as_str() {
+                    Some("battle") => "battle",
+                    Some("trade") => "trade",
+                    _ => return Err("Choose Battle or Trade.".into()),
+                };
+                if to == me || !all.contains_key(&to) {
+                    return Err("That trainer isn't here right now.".into());
+                }
+                if !near(&all, me, to, now) {
+                    return Err(format!("Walk up to {} first.", name(to)));
+                }
+                if asks.get(&me).is_some_and(|a| a.state == "waiting") {
+                    return Err("You already asked someone. Wait for their answer.".into());
+                }
+                if asks.iter().any(|(f, a)| a.state == "waiting" && (a.to == to || *f == to)) {
+                    return Err(format!("{} is answering someone else. Try again in a moment.", name(to)));
+                }
+                if all.get(&to).is_some_and(|h| h.busy) {
+                    return Err(format!("{} is busy right now.", name(to)));
+                }
+                if kind == "trade" {
+                    let lv = |id: i64| all.get(&id).map_or(0, |h| h.level);
+                    if lv(me) < wild::TRADE_MIN_LEVEL {
+                        return Err(format!("Trading opens at Trainer Level {}.", wild::TRADE_MIN_LEVEL));
+                    }
+                    if lv(to) < wild::TRADE_MIN_LEVEL {
+                        return Err(format!("{} needs Trainer Level {} to trade.", name(to), wild::TRADE_MIN_LEVEL));
+                    }
+                }
+                asks.insert(me, Ask { to, kind, at: now, state: "waiting" });
+                Ok(json!({ "ok": true, "text": format!("Asked {}. Waiting for an answer…", name(to)) }))
+            }
+            "answer" => {
+                let from = body["from"].as_i64().unwrap_or(0);
+                let yes = body["yes"].as_bool() == Some(true);
+                let a = asks.get_mut(&from).filter(|a| a.to == me).ok_or("That request is over.")?;
+                if a.state != "waiting" {
+                    return Err(match a.state {
+                        "moved" => format!("{} walked away.", name(from)),
+                        "expired" => "That request ran out of time.".to_string(),
+                        _ => "That request is over.".to_string(),
+                    });
+                }
+                a.state = if yes { "accepted" } else { "declined" };
+                let kind = a.kind;
+                if yes && kind == "trade" {
+                    let key = if me < from { (me, from) } else { (from, me) };
+                    if let Ok(mut ok) = TRADE_OK.lock() {
+                        ok.retain(|_, until| *until >= now);
+                        ok.insert(key, now + TRADE_WINDOW);
+                    }
+                }
+                Ok(json!({ "ok": true, "kind": kind, "accepted": yes, "from": from, "name": name(from) }))
+            }
+            "cancel" => {
+                if let Some(a) = asks.get_mut(&me) {
+                    if a.state == "waiting" {
+                        a.state = "cancelled";
+                    }
+                }
+                Ok(json!({ "ok": true }))
+            }
+            _ => Err("Choose what to do.".into()),
+        }
+    })();
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
+
+/// `POST /admin/wild/fix` {name, mons: [{mon, xp?, sp?}], trainer_xp?}: the vault's team puts a trainer's Pokémon right
+/// (undo an evolution, set experience and so the level) and the trainer's experience.
+pub async fn admin_fix(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let name = text(&body, "name");
+    let mons: Vec<(u64, Option<u64>, Option<String>)> = body["mons"].as_array().map(|a| a.iter().map(|m| (m["mon"].as_u64().unwrap_or(0), m["xp"].as_u64(), m["sp"].as_str().map(str::to_string))).collect()).unwrap_or_default();
+    let txp = body["trainer_xp"].as_u64();
+    let now = crate::unix_now();
+    let out = with_db(&app, move |c| {
+        use rusqlite::OptionalExtension;
+        let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
+        let tx = c.unchecked_transaction()?;
+        let mut s = wild::load(&tx, id)?;
+        let r = wild::admin_set(&mut s, &mons, txp);
+        if r.is_ok() {
+            wild::store(&tx, id, &s, now)?;
+            here_card(id, &s);
+        }
+        tx.commit()?;
+        Ok(r)
     })
     .await?;
     Ok(match out {

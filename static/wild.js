@@ -386,7 +386,13 @@
   // ---------------------------------------------------------------- Pokémon on the map
   // The small menu pictures (Generation 7 icons, up to No. 807), or the plain picture made small after that.
   const icons = new Map();
-  function monIcon(id) {
+  function monIcon(id, shiny) {
+    // The small icons only come in normal colours: a shiny one is drawn from its shiny picture (the owner, 21 Nov
+    // 2026: Selhio's green shiny Trapinch looked like a plain one on the map).
+    if (shiny) {
+      const k = `${id}s`; if (icons.has(k)) return icons.get(k);
+      const im = new Image(); im.big = true; im.shinyBig = true; im.src = spr(id, { shiny: true }); icons.set(k, im); return im;
+    }
     if (icons.has(id)) return icons.get(id);
     const im = new Image();
     im.onerror = () => { if (!im.big) { im.big = true; im.src = spr(id); } };
@@ -395,7 +401,8 @@
   }
   function drawIcon(im, x, y, shiny, now) {
     if (!im.complete || !im.naturalWidth) return;
-    if (im.big) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 15, y + 16 - 28, 30, 30); bg.imageSmoothingEnabled = false; }
+    if (im.shinyBig) { bg.drawImage(im, x + 8 - 20, y + 17 - 34, 40, 40); }
+    else if (im.big) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 15, y + 16 - 28, 30, 30); bg.imageSmoothingEnabled = false; }
     else bg.drawImage(im, Math.round(x + 8 - im.naturalWidth / 2), Math.round(y + 17 - im.naturalHeight));
     if (shiny) { const s = Math.floor(now / 250) % 3; bg.fillStyle = '#fff6b0'; bg.fillRect(x + 2 + s * 4, y - 6 + s, 2, 2); bg.fillRect(x + 12 - s * 3, y - 2 - s, 1, 1); }
   }
@@ -416,7 +423,7 @@
       const im = backPic(bud.dex, bud.shiny);
       if (im.complete && im.naturalWidth) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 16, y + 16 - 30 - lift, 32, 32); bg.imageSmoothingEnabled = false; return; }
     }
-    const im = monIcon(bud.dex);
+    const im = monIcon(bud.dex, bud.shiny);
     if (!im.complete || !im.naturalWidth) return;
     if (st.dir === 'right') { bg.save(); bg.translate(x * 2 + 16, 0); bg.scale(-1, 1); drawIcon(im, x, y - lift, bud.shiny, now); bg.restore(); }
     else drawIcon(im, x, y - lift, bud.shiny, now);
@@ -493,8 +500,9 @@
     if (wildArea && !spot) {
       stepsSince++;
       const a = areaOf(wildArea);
-      const chance = m.dark ? 0.1 : 0.12;
-      if (a && a.wild.length && stepsSince >= 3 && Math.random() < chance && S && S.starter) {
+      // Caves (the owner, 21 Nov 2026: "packed"): wild Pokémon only on the gravel patches, and less often.
+      const chance = m.dark ? 0.05 : 0.12;
+      if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
         stepsSince = 0;
         // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
         if (!S.party.some((p) => p.hp > 0)) { if (!restWarned) { restWarned = true; toast('Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.', 3600); } }
@@ -598,6 +606,10 @@
         if (y > 0 && m.t[y - 1][x] !== 'W' && m.t[y - 1][x] !== 'Q') bg.fillRect(dx, dy, T, 1);
         if (x > 0 && m.t[y][x - 1] !== 'W' && m.t[y][x - 1] !== 'Q') bg.fillRect(dx, dy, 1, T);
       }
+      if (m.dark && m.wild(x, y)) { // gravel: where wild Pokémon hide in a cave
+        bg.fillStyle = m.z[y][x] === 'depths' ? 'rgba(255,150,90,.28)' : 'rgba(210,190,160,.3)';
+        for (let k = 0; k < 6; k++) bg.fillRect(dx + ((x * 5 + y * 3 + k * 7) % 14) + 1, dy + ((x * 3 + y * 7 + k * 5) % 13) + 1, 2, 1);
+      }
       if (c === 'c' && y + 1 < m.h && m.t[y + 1][x] !== 'c') { bg.fillStyle = '#21190f'; bg.fillRect(dx, dy + 13, T, 3); }
       if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
       if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
@@ -632,7 +644,7 @@
       } });
     }
     // Pokémon training on the mats.
-    if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
+    if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
     // The Buddy, one step behind.
     const bud = buddyMon();
     if (bud && mode !== 'title' && B.map === P.map) { const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); }
@@ -647,7 +659,7 @@
       tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
     }
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     // Night, and the cave's darkness around the trainer.
     if (m.dark) {
@@ -689,6 +701,7 @@
     const d = KEYS[e.code];
     if (d) { e.preventDefault(); if (!held.has(d)) heldSince = performance.now(); held.add(d); pathQueue = []; return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') P.run = true;
+    if (e.code === 'Escape' && mode === 'dialog-ask') { const c = askBox && [...askBox.querySelectorAll('button')].pop(); if (c) c.click(); return; }
     if (e.code === 'Space' || e.code === 'Enter') { if (mode === 'world') { e.preventDefault(); interact(); } else if (advanceHook) { e.preventDefault(); advanceHook(); } }
     if (e.code === 'Escape' || e.code === 'KeyM') { if (mode === 'world') openMenu(); else if (mode === 'menu' && closeMenuHook) closeMenuHook(); }
   });
@@ -738,6 +751,14 @@
     const gx = (e.clientX - r.left) / view.S + camX, gy = (e.clientY - r.top) / view.S + camY;
     const tx = Math.floor(gx / 16), ty = Math.floor((gy + 4) / 16);
     const m = map();
+    // A tap on another trainer: ask them when close, else walk up to them first.
+    const who = [...others.values()].find((o) => o.x === tx && (o.y === ty || o.y === ty + 1));
+    if (who) {
+      if (Math.abs(who.x - P.x) + Math.abs(who.y - P.y) <= 2) { askMenu(who); return; }
+      const r = findPath(m, [P.x, P.y], [who.x, who.y], true);
+      if (r) { pathQueue = r.dirs; pendingTalk = [who.x, who.y]; }
+      return;
+    }
     const target = m.npcs.find((n) => n.x === tx && (n.y === ty || n.y === ty + 1)) || m.signs.find((s) => s.x === tx && s.y === ty) || m.buildings.find((b) => b.door[0] === tx && b.door[1] === ty && { x: tx, y: ty });
     const goal = target ? [target.x ?? tx, target.y ?? ty] : [tx, ty];
     const route = findPath(m, [P.x, P.y], goal, !!target);
@@ -782,6 +803,9 @@
     const m = map();
     const [dx, dy] = DIRS[P.dir];
     const fx = P.x + dx, fy = P.y + dy;
+    // Another trainer in front: Battle or Trade.
+    const facing = [...others.values()].find((o) => o.x === fx && o.y === fy);
+    if (facing) { askMenu(facing); return; }
     // Across a counter: the person behind it.
     const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy) : null;
     if (over) { talk(over); return; }
@@ -799,7 +823,10 @@
       return;
     }
     const c = m.t[fy] && m.t[fy][fx];
-    if (c === 'W') say(['The water is clear and cool. Maybe something is swimming in there.'], {});
+    if (c === 'W') { say(['The water is clear and cool. Maybe something is swimming in there.'], {}); return; }
+    // Nothing in front, but a trainer close by (two steps or less): ask them.
+    const close = [...others.values()].map((o) => [o, Math.abs(o.x - P.x) + Math.abs(o.y - P.y)]).filter(([, d]) => d <= 2).sort((a, b) => a[1] - b[1])[0];
+    if (close) askMenu(close[0]);
   }
 
   async function talk(npc) {
@@ -916,9 +943,73 @@
         Object.assign(o, { name: t.name, look: t.look, level: t.level, rank: t.rank, busy: t.busy, buddy: t.buddy });
       }
       for (const id of [...others.keys()]) if (!seen.has(id)) others.delete(id);
+      if ((j.asks || []).length) incoming(j.asks[0]);
+      else if (answering && askBox && mode === 'dialog-ask') { closeAsk(); answering = 0; toast('The request was called off.', 2600); }
+      else answering = 0;
+      asked(j.ask);
     } catch (_) { /* next second */ } finally { hereBusy = false; }
   }
   setInterval(hereTick, 1000);
+
+  // Battle or trade, asked in person (the owner's brief, 21 Nov 2026): only next to each other, one request at a time,
+  // accepted or declined by the other trainer, called off if either walks away or nobody answers.
+  let askBox = null, askingState = '', answering = 0;
+  function closeAsk() { if (askBox) { askBox.remove(); askBox = null; } if (mode === 'dialog-ask') mode = 'world'; }
+  function askMenu(o) {
+    if (askBox || mode !== 'world') return;
+    mode = 'dialog-ask'; held.clear(); pathQueue = [];
+    const send = async (kind) => {
+      closeAsk();
+      try { const j = await api('ask', { op: 'send', to: o.id, kind }); askingState = 'waiting'; waitBox(o, kind, j.text); } catch (e) { toast(e.message, 3200); }
+    };
+    askBox = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': `Ask ${o.name}` },
+      h('div', { class: 'wa-ask-who' }, portrait(o.look, 3), h('div', null, h('b', null, o.name), h('small', null, `Trainer Lv. ${o.level}${o.rank ? ` · ${o.rank}` : ''}`))),
+      h('p', null, `What would you like to do with ${o.name}?`),
+      h('div', { class: 'wa-ask-row' },
+        h('button', { type: 'button', class: 'wa-btn', onclick: () => send('battle') }, 'Battle'),
+        h('button', { type: 'button', class: 'wa-btn', onclick: () => send('trade') }, 'Trade'),
+        h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Cancel')));
+    LAYER.append(askBox); askBox.querySelector('button').focus();
+  }
+  function waitBox(o, kind, text) {
+    askBox = h('div', { class: 'wa-ask wait', role: 'status' }, h('b', null, kind === 'battle' ? 'Battle Request' : 'Trade Request'), h('p', null, text || `Waiting for ${o.name}…`),
+      h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: async () => { closeAsk(); askingState = ''; try { await api('ask', { op: 'cancel' }); } catch (_) { /* it ends by itself */ } } }, 'Cancel Request')));
+    LAYER.append(askBox);
+  }
+  function incoming(a) {
+    if (askBox || mode !== 'world' || answering === a.from) return;
+    answering = a.from; mode = 'dialog-ask'; held.clear(); pathQueue = [];
+    const o = others.get(a.from) || { name: a.name, look: 'ash', level: '' };
+    const answer = async (yes) => {
+      closeAsk();
+      try {
+        const j = await api('ask', { op: 'answer', from: a.from, yes });
+        if (!yes) return;
+        if (j.kind === 'trade') toast(`You said yes. ${a.name} is choosing a trade: it will show in your Trades.`, 4200);
+        else toast('Trainer battles open in the next update. Thanks for saying yes!', 4200);
+      } catch (e) { toast(e.message, 3200); }
+    };
+    askBox = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': `${a.name} is asking` },
+      h('div', { class: 'wa-ask-who' }, portrait(o.look, 3), h('div', null, h('b', null, a.name), o.level ? h('small', null, `Trainer Lv. ${o.level}${o.rank ? ` · ${o.rank}` : ''}`) : null)),
+      h('p', null, a.kind === 'battle' ? `${a.name} wants to battle you!` : `${a.name} wants to trade with you!`),
+      h('div', { class: 'wa-ask-row' },
+        h('button', { type: 'button', class: 'wa-btn', onclick: () => answer(true) }, 'Accept'),
+        h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => answer(false) }, 'Decline')));
+    LAYER.append(askBox); askBox.querySelector('button').focus();
+  }
+  async function asked(mine) {
+    if (!mine || askingState !== 'waiting' || mine.state === 'waiting') return;
+    askingState = '';
+    closeAsk();
+    const n = mine.name || 'The trainer';
+    if (mine.state === 'accepted' && mine.kind === 'trade') {
+      toast(`${n} said yes! Choose what to trade.`, 3200);
+      try { const j = await (await fetch(`${API}/trainers`, { credentials: 'same-origin' })).json(); const tr = (j.trainers || []).find((x) => x.id === mine.to); if (tr && mode === 'world') openMenu('offer', { to: tr, step: 1 }); } catch (_) { /* they can find them in Other Trainers */ }
+    } else if (mine.state === 'accepted') toast(`${n} said yes! Trainer battles open in the next update.`, 4200);
+    else if (mine.state === 'declined') toast(`${n} said no.`, 2800);
+    else if (mine.state === 'moved') toast('You walked apart, so the request was called off.', 3200);
+    else if (mine.state === 'expired') toast(`No answer from ${n}.`, 2800);
+  }
   const hereGone = () => { if (!S || !S.intro) return; try { fetch(`${API}/here`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gone: true }) }); } catch (_) { /* it lapses by itself */ } };
   addEventListener('pagehide', hereGone);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { hereGone(); others.clear(); } });
@@ -966,9 +1057,10 @@
   }
   const laterEvo = [];
   async function playLater() {
-    if (mode !== 'world' || (!laterEvo.length && !(S.learn || []).length)) return;
+    if (mode !== 'world' || (!laterEvo.length && !(S.learn || []).length && !(S.evolutions || []).length)) return;
     mode = 'busy';
     while (laterEvo.length) await evolveScene(laterEvo.shift());
+    await askEvolutions();
     for (const a of S.learn || []) await learnScene(a);
     mode = 'world'; updateHud();
   }
@@ -1126,6 +1218,7 @@
           case 'level': if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } await line(e.text, 1000); break;
           case 'learn_ask': asks.push(e); await line(e.text, 1000); break;
           case 'evolve': evos.push(e); break;
+          case 'evolve_ask': await line(e.text, 1000); break;
           case 'switch_needed': break;
           case 'end': result = e.result; if (e.text) await line(e.text, 1200); break;
           default: if (e.text) await line(e.text, 900);
@@ -1194,6 +1287,7 @@
       await sleep(300);
       root.style.transition = 'opacity .35s'; root.style.opacity = '0'; await sleep(360); root.remove();
       for (const e of evos) await evolveScene(e);
+      await askEvolutions();
       for (const a of S.learn || []) await learnScene(a);
       // Lost every battle: the trainer stays right here and walks back to the Poké Center (the owner, 21 Nov 2026).
       if (result === 'lost') restWarned = true;
@@ -1202,6 +1296,28 @@
     }
     await play(events);
     if (S.battle && S.battle.must_switch) switchMenu(true); else if (S.battle) choose(); else { result = result || 'won'; await finish(); }
+  }
+
+  // The owner (21 Nov 2026): "There should be no force evolution. Trainer will decide whether they would like a
+  // pokemon to go through evolution or decline."
+  async function askEvolutions() {
+    for (let guard = 0; guard < 12 && (S.evolutions || []).length; guard++) {
+      const o = S.evolutions[0];
+      const yes = await new Promise((resolve) => {
+        const box = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': 'Evolution' },
+          h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(o.dex, { anim: true, shiny: o.shiny }), alt: o.name }), h('span', null, '→'), h('img', { class: 'into', src: spr(o.into_dex, { shiny: o.shiny }), alt: o.into_name })),
+          h('b', null, `${o.name} is ready to evolve!`),
+          h('p', null, `Evolve ${o.name} into ${o.into_name}? If you choose Not Now, you'll be asked again when it levels up.`),
+          h('div', { class: 'wa-ask-row' },
+            h('button', { type: 'button', class: 'wa-btn', onclick: () => { box.remove(); resolve(true); } }, 'Evolve'),
+            h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { box.remove(); resolve(false); } }, 'Not Now')));
+        LAYER.append(box); box.querySelector('button').focus();
+      });
+      let j; try { j = await api('evolve_answer', { mon: o.mon, yes }); } catch (e) { toast(e.message); break; }
+      const evo = (j.events || []).find((x) => x.t === 'evolve');
+      if (evo) { await evolveScene(evo); for (const a of S.learn || []) await learnScene(a); } else (j.events || []).forEach((x) => x.text && toast(x.text));
+      updateHud();
+    }
   }
 
   async function evolveScene(e) {
@@ -1261,7 +1377,7 @@
     const bar = h('div', { class: 'wm-tabs', role: 'tablist' });
     const titleEl = h('h2');
     const summary = h('div', { class: 'wm-me' });
-    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); };
+    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); playLater(); };
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
       h('div', { class: 'wm-bar' }, titleEl, h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       summary, bar, h('div', { class: 'wm-body' }, body));
@@ -1609,7 +1725,7 @@
     return hh ? `${hh} h ${mm} min left` : `${mm} min left`;
   }
   // The owner's level table (the same as src/wild.rs): Exp. from one level to the next.
-  const MON_BANDS = [[1, 10, 100, 250], [11, 20, 300, 500], [21, 30, 600, 900], [31, 40, 1000, 1400], [41, 50, 1500, 2000], [51, 60, 2100, 2800], [61, 70, 3000, 3800], [71, 80, 4000, 5000], [81, 90, 5200, 6500], [91, 99, 7000, 9000]];
+  const MON_BANDS = [[1, 10, 150, 375], [11, 20, 450, 750], [21, 30, 900, 1350], [31, 40, 1500, 2100], [41, 50, 2250, 3000], [51, 60, 3150, 4200], [61, 70, 4500, 5700], [71, 80, 6000, 7500], [81, 90, 7800, 9750], [91, 99, 10500, 13500]];
   function monNeed(l) {
     const b = MON_BANDS.find((x) => l >= x[0] && l <= x[1]); if (!b) return 0;
     const v = b[1] === b[0] ? b[2] : b[2] + (b[3] - b[2]) * (l - b[0]) / (b[1] - b[0]);
@@ -1619,8 +1735,8 @@
   function xpFor(_, l) { return MON_TOTAL[Math.max(1, Math.min(100, l))]; }
   function projected(p, hours, focus) {
     const cap = S.train.cap, need = Math.max(1, monNeed(p.level));
-    const rate = need / 4 * (focus === 'balanced' ? 1.25 : 1);
-    const dayCap = need * 2.5 * Math.max(1, Math.ceil(hours / 24));
+    const rate = need * 0.15 * (focus === 'balanced' ? 1.25 : 1);
+    const dayCap = need * 1.5 * Math.max(1, Math.ceil(hours / 24));
     const xp = Math.min(Math.floor(rate * hours), dayCap, Math.max(0, xpFor('', cap) - p.xp));
     let l = p.level; while (l < 100 && p.xp + xp >= xpFor('', l + 1)) l++;
     return { xp, level: l };
@@ -1788,6 +1904,7 @@
     $('#waTop').hidden = false; PAD.hidden = false; HUD.hidden = false;
     mode = 'world'; lastArea = ''; arrivedQuiet(); lastBuddy = -1; updateHud(); placeBuddy();
     if (S.pending && !S.battle) showSpot();
+    if ((S.evolutions || []).length && !S.battle) setTimeout(playLater, 900);
     pollTrades();
     if ((S.inbox || []).length && !S.battle) (async () => { mode = 'busy'; await say(S.inbox, { who: 'While You Were Away' }); mode = 'world'; api('inbox_seen', {}).catch(() => {}); })();
     if (S.battle) battle([{ t: 'text', text: `The wild ${S.battle.wild.name} is still here!` }]);

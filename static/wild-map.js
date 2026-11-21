@@ -208,7 +208,10 @@
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);
-      m.wild = (x, y) => inb(m, x, y) && WILD.has(m.t[y][x]) ? m.z[y][x] : '';
+      // In a cave, wild Pokémon hide only in gravel patches (a third of the floor, in 3×3 blocks; the owner, 21 Nov
+      // 2026: the cave was "packed").
+      const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
+      m.wild = (x, y) => inb(m, x, y) && WILD.has(m.t[y][x]) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
       m.area = (x, y) => (inb(m, x, y) ? m.z[y][x] : '');
     }
     return maps;
