@@ -589,17 +589,28 @@ fn farm_factor(save: &mut Save, sp: &str, now: i64) -> f64 {
 /// Experience for the battling Pokémon (100%) and, by EXP Share, half for every other Pokémon on the team that can
 /// fight; each with the level gap protection against the beaten Pokémon's level.
 fn share_xp(save: &mut Save, battler: u64, base: u64, foe_level: u32, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
-    let mut ids = vec![battler];
-    ids.extend(save.party.iter().copied().filter(|id| *id != battler));
-    for id in ids {
+    // EXP Share (the owner, 21 Nov 2026): the battler gets it all; half of it is divided among the rest of the team
+    // ("The 50% xp that non battling pokemon gain should be divided. Not 50% xp per each").
+    let others: Vec<u64> = save.party.iter().copied().filter(|id| *id != battler && save.mon(*id).is_some_and(|m| !m.fainted())).collect();
+    let each = if others.is_empty() { 0.0 } else { 0.5 / others.len() as f64 };
+    for (id, share) in std::iter::once((battler, 1.0)).chain(others.into_iter().map(|id| (id, each))) {
         let Some(m) = save.mon(id) else { continue };
-        if m.fainted() && id != battler {
-            continue;
-        }
-        let share = if id == battler { 1.0 } else { 0.5 };
         let n = ((base as f64) * share * gap_factor(m.level, foe_level)).round().max(1.0) as u64;
         gain_xp(save, id, n, now, rng, ev);
     }
+}
+
+/// Takes experience back from a Pokémon (the vault's team, to correct a mistake): its level follows the experience
+/// down, never below Lv. 1; moves it learned stay. Returns (level, experience).
+pub fn take_xp(save: &mut Save, id: u64, n: u64) -> Result<(u32, u64), String> {
+    let m = save.mon_mut(id).ok_or("No such Pokémon.")?;
+    m.xp = m.xp.saturating_sub(n);
+    let l = level_for("", m.xp).max(1);
+    if l < m.level {
+        m.level = l;
+    }
+    m.hp = m.hp.min(m.max_hp());
+    Ok((m.level, m.xp))
 }
 
 /// Trainer experience (the owner's list).
@@ -2480,7 +2491,7 @@ mod tests {
         assert!(start_battle(&mut s, "cave", 1, &mut rng).unwrap_err().contains("Trainer Level 5"), "the cave opens later");
         let mut won = 0;
         let mut caught = 0;
-        for t in 0..400 {
+        for t in 0..700 {
             if s.lead() != Some(s.party[0]) {
                 heal_at_center(&mut s).unwrap();
             }
@@ -2855,6 +2866,17 @@ mod tests {
         let lead = s.party[0];
         share_xp(&mut s, lead, 40, 5, 1, &mut rng, &mut vec![]);
         assert_eq!((xp(&s, lead) - a0, xp(&s, b) - b0), (40, 20));
+        // Four others: the half is divided, 5 each; a fainted one gets nothing and isn't counted.
+        let more: Vec<u64> = (0..3).map(|_| s.add_mon(Mon::new("rattata", 5, false, &mut rng)).0).collect();
+        let fainted = s.add_mon(Mon::new("rattata", 5, false, &mut rng)).0;
+        s.mon_mut(fainted).unwrap().hp = 0;
+        let before: Vec<u64> = [lead, b, more[0], more[1], more[2], fainted].iter().map(|id| xp(&s, *id)).collect();
+        share_xp(&mut s, lead, 40, 5, 1, &mut rng, &mut vec![]);
+        let got: Vec<u64> = [lead, b, more[0], more[1], more[2], fainted].iter().zip(&before).map(|(id, x)| xp(&s, *id) - x).collect();
+        assert_eq!(got, vec![40, 5, 5, 5, 5, 0]);
+        // Taking experience back lowers the level with it.
+        let (l, x) = take_xp(&mut s, b, 10_000).unwrap();
+        assert_eq!((l, x), (1, 0));
     }
 
     #[test]

@@ -741,3 +741,32 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
         .collect();
     Ok(ok(json!({ "others": others, "online": all.len() })))
 }
+
+/// `POST /admin/wild/xp` {name, mon, remove}: the vault's team takes experience back from one Pokémon (to correct a
+/// mistake, such as the EXP Share giving each team member half instead of dividing the half, 21 Nov 2026).
+pub async fn admin_xp(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let name = text(&body, "name");
+    let mon = body["mon"].as_u64().unwrap_or(0);
+    let remove = body["remove"].as_u64().unwrap_or(0).min(1_000_000);
+    let now = crate::unix_now();
+    let out = with_db(&app, move |c| {
+        use rusqlite::OptionalExtension;
+        let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
+        let tx = c.unchecked_transaction()?;
+        let mut s = wild::load(&tx, id)?;
+        let r = wild::take_xp(&mut s, mon, remove);
+        if r.is_ok() {
+            wild::store(&tx, id, &s, now)?;
+        }
+        tx.commit()?;
+        Ok(r.map(|(level, xp)| json!({ "ok": true, "member": id, "mon": mon, "level": level, "xp": xp })))
+    })
+    .await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}
