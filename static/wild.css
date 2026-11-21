@@ -274,6 +274,23 @@ button { font: inherit; color: inherit; }
 @keyframes weGlow { 50% { filter: brightness(0) invert(1); } }
 .we p { margin: 0; font-size: 1.15rem; font-weight: 700; max-width: 520px; }
 
+/* The pad is one touch area (no gaps through to the map). */
+.wa-dpad, .wa-ab { pointer-events: auto; touch-action: none; }
+.wa-dpad button { pointer-events: none; }
+
+/* The shiny mark: a gold sparkle chip, or the sparkle alone beside a name. */
+.wa-shiny { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 6px; border-radius: 999px; vertical-align: middle;
+  background: linear-gradient(135deg, #fff6c8, #ffd166 45%, #ff9ad5); color: #3a2300; font: 800 .7rem/1.5 var(--font); letter-spacing: .06em; text-transform: uppercase;
+  box-shadow: 0 0 0 1px rgba(255, 209, 102, .7), 0 0 12px rgba(255, 209, 102, .5); animation: waShine 2.4s ease-in-out infinite; }
+.wa-shiny svg { width: 14px; height: 14px; fill: #7a4a00; flex: none; }
+.wa-shiny b { font: inherit; }
+.wa-shiny.icon { padding: 3px; margin-left: 6px; }
+.wa-shiny.icon svg { width: 13px; height: 13px; }
+.wd-e .wa-shiny.icon { position: absolute; top: 6px; left: 6px; margin: 0; }
+.wm-mon b .wa-shiny.icon { margin-left: 6px; }
+@keyframes waShine { 50% { box-shadow: 0 0 0 1px rgba(255, 209, 102, .9), 0 0 18px rgba(255, 154, 213, .7); } }
+.wb-ball[style*="#7b3fb5"]::before { content: ""; position: absolute; top: 3px; left: 3px; width: 5px; height: 5px; border-radius: 50%; background: #ff7ab6; box-shadow: 11px 0 0 #ff7ab6; }
+
 /* Big screens: the battle is a centred stage, with bigger Pokémon and boxes. */
 @media (min-width: 760px) {
   .wb { align-items: center; background: radial-gradient(120% 90% at 50% 30%, #1b2948, #0b0d14 70%); }

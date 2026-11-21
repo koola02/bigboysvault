@@ -142,10 +142,11 @@ const SHINY_SHARE: f64 = 0.05;
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
-pub const ITEMS: [(&str, &str, u32); 13] = [
+pub const ITEMS: [(&str, &str, u32); 14] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
+    ("master-ball", "Master Ball", 2500),
     ("potion", "Potion", 300),
     ("super-potion", "Super Potion", 700),
     ("full-heal", "Full Heal", 600),
@@ -166,6 +167,8 @@ fn ball_bonus(key: &str) -> Option<f64> {
         "poke-ball" => Some(1.0),
         "great-ball" => Some(1.5),
         "ultra-ball" => Some(2.0),
+        // The best ball in the shop (the owner, 21 Nov 2026): twice an Ultra Ball, not a sure thing.
+        "master-ball" => Some(4.0),
         _ => None,
     }
 }
@@ -389,7 +392,7 @@ pub fn trainer_xp_for(level: u32) -> u64 {
     50 * u64::from(level) * u64::from(level.saturating_sub(1))
 }
 
-/// Where a trainer starts, and comes back to after losing every battle: in front of Pinewood Village's Poké Center.
+/// Where a new trainer starts: in front of Pinewood Village's Poké Center.
 pub const HOME: (&str, i32, i32) = ("valley", 30, 45);
 
 impl Save {
@@ -1076,15 +1079,13 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             b.must_switch = true;
             ev.push(json!({ "t": "switch_needed" }));
         } else {
-            // Everyone fainted: back to the Poké Center, a little poorer.
+            // Everyone fainted. The trainer stays where they are and has to walk back to the Poké Center to heal
+            // (the owner, 21 Nov 2026: "dont instantly return the character back ... It has to walk all the way back").
+            // No wild Pokémon will fight them until then (`start_battle` needs a Pokémon that can fight).
             let lost = save.money / 10;
             save.money -= lost;
             save.battles += 1;
-            save.heal_all();
-            save.map = HOME.0.into();
-            save.x = HOME.1;
-            save.y = HOME.2;
-            ev.push(json!({ "t": "end", "result": "lost", "text": format!("You have no more Pokémon that can fight! You dropped {lost} coins and hurried back to the Poké Center.") }));
+            ev.push(json!({ "t": "end", "result": "lost", "text": format!("You have no more Pokémon that can fight! You dropped {lost} coins. Walk back to the Poké Center in Pinewood Village to heal your team.") }));
             save.battle = None;
             return Ok(ev);
         }
@@ -1512,12 +1513,17 @@ mod tests {
             *tiers.entry(tier).or_default() += 1;
             shiny += u32::from(sh);
         }
-        let common = tiers["common"];
-        assert!((13_600..14_400).contains(&common), "{tiers:?}");
+        // The owner's chances: Common 70%, Uncommon 22%, Rare 5%. The meadow has no Legendary, so Ultra Rare and
+        // Impossible fall back to Very Rare (its shinies from Generation 3 on): 1% + 0.9% + 0.1%.
+        assert!((13_600..14_400).contains(&tiers["common"]), "{tiers:?}");
         assert!((4_100..4_700).contains(&tiers["uncommon"]), "{tiers:?}");
-        // Rare 5%, plus Very Rare, Ultra Rare and Impossible (2%), which have nobody here and fall back to Rare.
-        assert!((1_250..1_600).contains(&tiers["rare"]), "{tiers:?}");
+        assert!((850..1_150).contains(&tiers["rare"]), "{tiers:?}");
+        assert!((300..520).contains(&tiers["very_rare"]), "{tiers:?}");
         assert!(shiny > 0 && shiny < 1_000, "{shiny}");
+        // Twice as many Pokémon in every area (the owner, 21 Nov 2026).
+        for (id, n) in [("meadow", 30), ("forest", 28), ("glade", 14), ("lake", 28), ("shore", 14), ("cave", 28), ("depths", 16)] {
+            assert_eq!(area(id).unwrap().wild.len(), n, "{id}");
+        }
         // The glade's Celebi: Ultra Rare (0.9%), and a shiny Celebi Impossible (0.1%).
         let glade = area("glade").unwrap();
         let celebi = (0..50_000).filter(|_| roll_encounter(glade, false, &mut rng).unwrap().0 == "celebi").count();
@@ -1607,6 +1613,51 @@ mod tests {
         assert!(weak > rare, "{weak} > {rare}");
         let legend = tries("suicune", "ultra_rare", true);
         assert!(legend < 30, "{legend}");
+    }
+
+    #[test]
+    fn losing_every_battle_leaves_the_trainer_where_they_are() {
+        let mut rng = Rng::seeded(5);
+        let mut s = trainer(&mut rng);
+        s.map = "valley".into();
+        s.x = 12;
+        s.y = 30;
+        s.money = 1000;
+        let me = s.party[0];
+        s.mons[0].hp = 1;
+        let mut w = Mon::new("entei", 40, false, &mut rng);
+        w.moves = vec![("bite".into(), 25)];
+        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false });
+        let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
+        assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
+        assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
+        assert_eq!(s.mons[0].hp, 0, "still fainted: healing is at the Poké Center");
+        assert_eq!(s.money, 900);
+        assert!(start_battle(&mut s, "meadow", 10, &mut rng).unwrap_err().contains("Poké Center"), "no wild battles until healed");
+        heal_at_center(&mut s).unwrap();
+        assert!(start_battle(&mut s, "meadow", 20, &mut rng).is_ok());
+    }
+
+    #[test]
+    fn the_master_ball_costs_more_and_catches_more() {
+        let price = |k: &str| ITEMS.iter().find(|i| i.0 == k).unwrap().2;
+        assert!(price("master-ball") > price("ultra-ball") && price("ultra-ball") > price("great-ball") && price("great-ball") > price("poke-ball"));
+        assert!(ball_bonus("master-ball") > ball_bonus("ultra-ball"));
+        let mut rng = Rng::seeded(11);
+        let mut got = |ball: &str| -> u32 {
+            let mut n = 0;
+            for _ in 0..400 {
+                let mut s = trainer(&mut rng);
+                s.items.insert(ball.into(), 1);
+                let w = Mon::new("lapras", 10, false, &mut rng);
+                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false });
+                let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
+                n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
+            }
+            n
+        };
+        let (great, master) = (got("great-ball"), got("master-ball"));
+        assert!(master > great + 40, "master {master} vs great {great}");
     }
 
     #[test]

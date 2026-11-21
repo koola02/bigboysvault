@@ -10,13 +10,19 @@
   const SITE_NAME = ROOT.dataset.name || '';
   const API = '/arcade/wild-adventures';
   const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+  // Moving pictures: the Black and White ones up to No. 649, the Showdown ones after (the plain picture if one is missing).
   const spr = (id, o = {}) => (o.anim
-    ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
+    ? (id <= 649 ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
+      : `${SPR}/other/showdown/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`)
     : `${SPR}/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.png`);
+  // The shiny mark (the owner, 21 Nov 2026: it "looks like just a dot"): a gold sparkle, with the word unless `icon`.
+  const SPARKLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 1.5l1.9 6.1 6.1 1.9-6.1 1.9L10 17.5l-1.9-6.1-6.1-1.9 6.1-1.9z"/><path d="M19 13l.9 2.6 2.6.9-2.6.9L19 20l-.9-2.6-2.6-.9 2.6-.9z"/></svg>';
+  const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], impossible: ['Impossible', '#ff7ab6'], evolve: ['Found By Evolving', '#a3a7b9'] };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', slp: 'SLP', frz: 'FRZ' };
-  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a' };
+  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5' };
+  const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'master-ball'];
   const title = (s) => String(s || '').replace(/(^|[\s-])(\w)/g, (m, a, b) => a + b.toUpperCase());
 
   let D = null;           // the game's data (Pokémon, moves, types, regions)
@@ -357,7 +363,12 @@
       stepsSince++;
       const a = areaOf(wildArea);
       const chance = m.dark ? 0.1 : 0.12;
-      if (a && a.wild.length && stepsSince >= 3 && Math.random() < chance && S && S.starter) { stepsSince = 0; encounter(wildArea); }
+      if (a && a.wild.length && stepsSince >= 3 && Math.random() < chance && S && S.starter) {
+        stepsSince = 0;
+        // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
+        if (!S.party.some((p) => p.hp > 0)) { if (!restWarned) { restWarned = true; toast('Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.', 3600); } }
+        else encounter(wildArea);
+      }
     }
   }
 
@@ -493,12 +504,34 @@
   addEventListener('blur', () => { held.clear(); P.run = false; });
   let advanceHook = null, closeMenuHook = null;
 
-  const PAD = $('#waPad');
-  PAD.querySelectorAll('[data-dir]').forEach((b) => {
-    const on = (e) => { e.preventDefault(); PAD.classList.add('touch'); held.clear(); held.add(b.dataset.dir); heldSince = performance.now(); pathQueue = []; b.classList.add('on'); };
-    const off = () => { held.delete(b.dataset.dir); b.classList.remove('on'); };
-    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+  // The pad (the owner, 21 Nov 2026: "Even though i tap on up arrow the character goes down"). The whole pad is one
+  // touch area: the direction is where the finger is from the pad's middle, it follows the finger as it slides, and a
+  // touch between the arrows no longer falls through to the map (which walked the trainer to the tapped spot, often below).
+  const PAD = $('#waPad'), DPAD = PAD.querySelector('.wa-dpad');
+  let padDir = null, padId = null;
+  const padSet = (d) => {
+    if (d === padDir) return;
+    if (padDir) held.delete(padDir);
+    padDir = d;
+    DPAD.querySelectorAll('[data-dir]').forEach((b) => b.classList.toggle('on', b.dataset.dir === d));
+    if (d) { held.add(d); heldSince = performance.now(); }
+  };
+  const padAt = (e) => {
+    const r = DPAD.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    if (Math.hypot(dx, dy) < r.width * 0.12) return padDir; // the very middle: keep going the same way
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  };
+  DPAD.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    PAD.classList.add('touch'); pathQueue = []; pendingTalk = null; held.clear(); padDir = null;
+    padId = e.pointerId; try { DPAD.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
+    padSet(padAt(e));
   });
+  DPAD.addEventListener('pointermove', (e) => { if (e.pointerId === padId) padSet(padAt(e)); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) DPAD.addEventListener(ev, (e) => { if (e.pointerId === padId) { padId = null; padSet(null); } });
+  // Nothing on the pad's side of the screen reaches the map.
+  PAD.querySelector('.wa-ab').addEventListener('pointerdown', (e) => e.stopPropagation());
   const A = $('#waA'), RUN = $('#waRun');
   A.addEventListener('pointerdown', (e) => { e.preventDefault(); A.classList.add('on'); if (mode === 'world') interact(); else if (advanceHook) advanceHook(); });
   A.addEventListener('pointerup', () => A.classList.remove('on'));
@@ -584,7 +617,7 @@
     const line = npc.lines[(npc.turn - 1) % npc.lines.length];
     if (npc.action === 'heal') {
       const yes = await say([line], { who: L.name, look: npc.look, choices: ['Yes, Please', 'No, Thanks'] });
-      if (yes === 0) { try { await api('heal', {}); flashScreen(); await say(['Your Pokémon are fighting fit! We hope to see you again!'], { who: L.name, look: npc.look }); } catch (e) { toast(e.message); } }
+      if (yes === 0) { try { await api('heal', {}); restWarned = false; flashScreen(); await say(['Your Pokémon are fighting fit! We hope to see you again!'], { who: L.name, look: npc.look }); } catch (e) { toast(e.message); } }
       return;
     }
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
@@ -643,8 +676,9 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && posDirty) savePos('beacon'); });
 
   // ---------------------------------------------------------------- encounters and battles
+  let restWarned = false;
   async function encounter(area) {
-    mode = 'busy'; held.clear(); pathQueue = [];
+    mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
     let j;
     try { j = await api('encounter', { area }); } catch (e) { toast(e.message); mode = 'world'; return; }
     savePos();
@@ -655,10 +689,11 @@
   function hud(side) {
     const name = h('b'), lvl = h('small'), st = h('span', { class: 'wb-status', hidden: true }), caught = h('span', { class: 'wb-caught', hidden: true, title: 'Caught Before' });
     const fill = h('div', { class: 'fill' }), nums = h('div', { class: 'wb-hpn', hidden: side === 'foe' }), xp = h('i');
-    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, st, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    const shine = shinyMark(true); shine.hidden = true;
+    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, shine, st, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
     return {
       el,
-      set(m) { name.textContent = m.name; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
+      set(m) { name.textContent = m.name; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
       hp(hp, max, instant) { if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
       status(s) { st.hidden = !s; st.className = `wb-status ${s || ''}`; st.textContent = STATUS[s] || ''; },
       level(l) { lvl.textContent = `Lv. ${l}`; },
@@ -758,7 +793,7 @@
     function choose() {
       const mm = mine();
       text.textContent = `What will ${mm ? mm.name : 'you'} do?`;
-      const balls = ['poke-ball', 'great-ball', 'ultra-ball'].reduce((n, b) => n + ((S.items || {})[b] || 0), 0);
+      const balls = BALLS.reduce((n, b) => n + ((S.items || {})[b] || 0), 0);
       menu.className = 'wb-menu top';
       menu.replaceChildren(
         opt('Fight', 'Choose A Move', 'fight', fightMenu),
@@ -779,7 +814,7 @@
     }
     function catchMenu() {
       menu.className = 'wb-menu';
-      const list = ['poke-ball', 'great-ball', 'ultra-ball'].filter((b) => (S.items || {})[b] > 0);
+      const list = BALLS.filter((b) => (S.items || {})[b] > 0);
       if (!list.length) { text.textContent = 'You have no balls left. Buy more at the Pokémart in Pinewood Village.'; menu.replaceChildren(backBtn()); return; }
       menu.replaceChildren(...list.map((b) => { const it = META.items.find((i) => i.key === b); const o = opt(it ? it.name : b, `You Have ${S.items[b]}`, 'catch', () => act({ kind: 'catch', ball: b })); o.style.setProperty('--oc', BALL_C[b]); return o; }), backBtn());
     }
@@ -800,7 +835,8 @@
       root.style.transition = 'opacity .35s'; root.style.opacity = '0'; await sleep(360); root.remove();
       for (const e of evos) await evolveScene(e);
       for (const a of S.learn || []) await learnScene(a);
-      if (result === 'lost') { P.map = S.map; P.x = S.x; P.y = S.y; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; lastArea = ''; await arrivedQuiet(); }
+      // Lost every battle: the trainer stays right here and walks back to the Poké Center (the owner, 21 Nov 2026).
+      if (result === 'lost') restWarned = true;
       updateHud();
       mode = 'world';
     }
@@ -869,7 +905,7 @@
     const hp = h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, h('div', { class: `fill ${hpClass(p.hp, p.max)}`, style: `width:${(100 * p.hp) / Math.max(1, p.max)}%;transition:none` })));
     return h('button', { type: 'button', class: `wm-mon ${p.hp === 0 ? 'fainted' : ''}`, onclick: onClick },
       h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }),
-      h('div', null, h('b', null, p.name, p.shiny ? ' ✦' : ''), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), hp));
+      h('div', null, h('b', null, p.name, p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.status ? ` · ${STATUS[p.status]}` : ''}`), hp));
   }
   function teamTab(body, _, show) {
     body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, () => show('mon', p.id)))));
@@ -902,7 +938,7 @@
       !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
       h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
     body.append(actions, h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name, p.shiny ? ' ✦' : ''), h('small', null, `Lv. ${p.level} · No. ${String(p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, p.shiny ? `Shiny · ${rn}` : rn)),
+      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.dex, { anim: true, shiny: p.shiny }), alt: p.name, onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.dex, { shiny: p.shiny }); } }), h('b', null, p.name), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', null, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
@@ -937,7 +973,7 @@
       grid.replaceChildren(...list.map(([k, s]) => {
         const isSeen = seen.has(k);
         return h('button', { type: 'button', class: `wd-e ${isSeen ? '' : 'unseen'} ${caught.has(k) ? 'caught' : ''}`, onclick: () => show('entry', k) },
-          caught.has(k) ? h('span', { class: 'wb-caught', title: 'Caught' }) : null,
+          caught.has(k) ? h('span', { class: 'wb-caught', title: 'Caught' }) : null, (S.shiny_caught || []).includes(k) ? shinyMark(true) : null,
           h('img', { src: spr(s.id), alt: '', loading: 'lazy' }), h('small', null, `No. ${String(s.id).padStart(3, '0')}`), h('b', null, isSeen ? s.name : '???'));
       }));
     };
@@ -965,7 +1001,7 @@
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),
           isSeen ? h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)), h('div', { class: 'wa-chips' }, chain.map((c) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(c === s), onclick: () => show('entry', Object.keys(D.species).find((k) => D.species[k] === c)) }, (S.seen || []).some((k) => D.species[k] === c) ? c.name : '???')))) : null)));
   }
-  const ITEM_INFO = { 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.' };
+  const ITEM_INFO = { 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: twice as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.' };
   const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
   function ballIcon(k) { return h('span', { class: 'wb-ball', style: `position:static;--bc:${BALL_C[k]}` }); }
   function itemIcon(k) {

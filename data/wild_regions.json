@@ -1,54 +1,768 @@
 {
   "_about": "Wild Adventures (the owner, 21 Nov 2026): the regions, their areas and who lives where. tools/wild_data.py reads this, fetches every listed Pokemon and its whole evolution family from PokeAPI, and writes data/wild.json. 'w' is how often a Pokemon turns up next to others of the same rarity; 'time' is day or night (Manila time, day 6 AM to 6 PM). Rarity comes from the owner's rules (tools/wild_data.py), not from here.",
-  "starters": ["bulbasaur", "charmander", "squirtle"],
+  "starters": [
+    "bulbasaur",
+    "charmander",
+    "squirtle"
+  ],
   "regions": [
     {
       "id": "verdant",
       "name": "Verdant Valley",
       "areas": [
-        { "id": "village", "name": "Pinewood Village", "unlock": 1, "levels": [0, 0], "wild": [] },
-        { "id": "meadow", "name": "Whispering Meadow", "unlock": 1, "levels": [2, 5], "wild": [
-          { "p": "pidgey", "w": 10 }, { "p": "rattata", "w": 10 }, { "p": "sentret", "w": 8 }, { "p": "spearow", "w": 6 },
-          { "p": "hoppip", "w": 7, "time": "day" }, { "p": "sunkern", "w": 5, "time": "day" }, { "p": "bellsprout", "w": 6, "time": "day" },
-          { "p": "oddish", "w": 8, "time": "night" }, { "p": "hoothoot", "w": 6, "time": "night" },
-          { "p": "jigglypuff", "w": 4 }, { "p": "snubbull", "w": 3 }, { "p": "eevee", "w": 1 },
-          { "p": "igglybuff", "w": 4 }, { "p": "tauros", "w": 3 }, { "p": "farfetchd", "w": 3 }
-        ] },
-        { "id": "forest", "name": "Mosswood Forest", "unlock": 1, "levels": [4, 8], "wild": [
-          { "p": "caterpie", "w": 10 }, { "p": "weedle", "w": 10 }, { "p": "paras", "w": 6 }, { "p": "venonat", "w": 6, "time": "night" },
-          { "p": "ledyba", "w": 6, "time": "day" }, { "p": "spinarak", "w": 6, "time": "night" }, { "p": "pineco", "w": 5 },
-          { "p": "pikachu", "w": 2 }, { "p": "scyther", "w": 1 },
-          { "p": "pinsir", "w": 3 }, { "p": "heracross", "w": 3 },
-          { "p": "metapod", "w": 5 }, { "p": "kakuna", "w": 5 }, { "p": "pichu", "w": 2 }
-        ] },
-        { "id": "glade", "name": "Hidden Glade", "unlock": 1, "hidden": true, "levels": [6, 10], "wild": [
-          { "p": "oddish", "w": 6 }, { "p": "bellsprout", "w": 6 }, { "p": "dratini", "w": 3 }, { "p": "pikachu", "w": 4 },
-          { "p": "chansey", "w": 2 }, { "p": "gloom", "w": 4 },
-          { "p": "celebi", "w": 1, "level": 30 }
-        ] },
-        { "id": "lake", "name": "Crystal Lake", "unlock": 1, "levels": [6, 10], "wild": [
-          { "p": "psyduck", "w": 10 }, { "p": "poliwag", "w": 10 }, { "p": "goldeen", "w": 8 }, { "p": "magikarp", "w": 10 },
-          { "p": "marill", "w": 7 }, { "p": "wooper", "w": 7, "time": "night" }, { "p": "seel", "w": 4 }, { "p": "clefairy", "w": 3, "time": "night" },
-          { "p": "lapras", "w": 2 }, { "p": "lotad", "w": 4 },
-          { "p": "togepi", "w": 2 }, { "p": "cleffa", "w": 3, "time": "night" }, { "p": "azurill", "w": 3 }, { "p": "poliwhirl", "w": 3 }
-        ] },
-        { "id": "shore", "name": "Moonlit Shore", "unlock": 1, "hidden": true, "levels": [9, 13], "wild": [
-          { "p": "psyduck", "w": 6 }, { "p": "slowpoke", "w": 6 }, { "p": "staryu", "w": 5, "time": "night" }, { "p": "horsea", "w": 5 },
-          { "p": "lapras", "w": 3 }, { "p": "togepi", "w": 2 },
-          { "p": "suicune", "w": 1, "level": 35 }
-        ] },
-        { "id": "cave", "name": "Emberstone Cave", "unlock": 5, "levels": [9, 14], "wild": [
-          { "p": "zubat", "w": 12 }, { "p": "geodude", "w": 10 }, { "p": "diglett", "w": 6 }, { "p": "sandshrew", "w": 6 },
-          { "p": "onix", "w": 4 }, { "p": "machop", "w": 6 }, { "p": "gastly", "w": 6, "time": "night" }, { "p": "murkrow", "w": 4, "time": "night" },
-          { "p": "sneasel", "w": 3, "time": "night" }, { "p": "larvitar", "w": 2 },
-          { "p": "sableye", "w": 4 }, { "p": "aron", "w": 5 },
-          { "p": "golbat", "w": 4 }, { "p": "graveler", "w": 4 }
-        ] },
-        { "id": "depths", "name": "Emberstone Depths", "unlock": 10, "hidden": true, "levels": [13, 18], "wild": [
-          { "p": "geodude", "w": 6 }, { "p": "onix", "w": 6 }, { "p": "larvitar", "w": 4 }, { "p": "machop", "w": 6 }, { "p": "magmar", "w": 3 },
-          { "p": "graveler", "w": 5 }, { "p": "machoke", "w": 3 },
-          { "p": "entei", "w": 1, "level": 40 }
-        ] }
+        {
+          "id": "village",
+          "name": "Pinewood Village",
+          "unlock": 1,
+          "levels": [
+            0,
+            0
+          ],
+          "wild": []
+        },
+        {
+          "id": "meadow",
+          "name": "Whispering Meadow",
+          "unlock": 1,
+          "levels": [
+            2,
+            5
+          ],
+          "wild": [
+            {
+              "p": "pidgey",
+              "w": 10
+            },
+            {
+              "p": "rattata",
+              "w": 10
+            },
+            {
+              "p": "sentret",
+              "w": 8
+            },
+            {
+              "p": "spearow",
+              "w": 6
+            },
+            {
+              "p": "hoppip",
+              "w": 7,
+              "time": "day"
+            },
+            {
+              "p": "sunkern",
+              "w": 5,
+              "time": "day"
+            },
+            {
+              "p": "bellsprout",
+              "w": 6,
+              "time": "day"
+            },
+            {
+              "p": "oddish",
+              "w": 8,
+              "time": "night"
+            },
+            {
+              "p": "hoothoot",
+              "w": 6,
+              "time": "night"
+            },
+            {
+              "p": "jigglypuff",
+              "w": 4
+            },
+            {
+              "p": "snubbull",
+              "w": 3
+            },
+            {
+              "p": "eevee",
+              "w": 1
+            },
+            {
+              "p": "igglybuff",
+              "w": 4
+            },
+            {
+              "p": "tauros",
+              "w": 3
+            },
+            {
+              "p": "farfetchd",
+              "w": 3
+            },
+            {
+              "p": "zigzagoon",
+              "w": 7
+            },
+            {
+              "p": "taillow",
+              "w": 6
+            },
+            {
+              "p": "starly",
+              "w": 6
+            },
+            {
+              "p": "bidoof",
+              "w": 7
+            },
+            {
+              "p": "whismur",
+              "w": 5
+            },
+            {
+              "p": "seedot",
+              "w": 5,
+              "time": "day"
+            },
+            {
+              "p": "kricketot",
+              "w": 6,
+              "time": "night"
+            },
+            {
+              "p": "buneary",
+              "w": 4
+            },
+            {
+              "p": "lillipup",
+              "w": 5
+            },
+            {
+              "p": "pidove",
+              "w": 5
+            },
+            {
+              "p": "patrat",
+              "w": 5,
+              "time": "night"
+            },
+            {
+              "p": "fletchling",
+              "w": 4
+            },
+            {
+              "p": "bunnelby",
+              "w": 4
+            },
+            {
+              "p": "flabebe",
+              "w": 3,
+              "time": "day"
+            },
+            {
+              "p": "wooloo",
+              "w": 3
+            }
+          ]
+        },
+        {
+          "id": "forest",
+          "name": "Mosswood Forest",
+          "unlock": 1,
+          "levels": [
+            4,
+            8
+          ],
+          "wild": [
+            {
+              "p": "caterpie",
+              "w": 10
+            },
+            {
+              "p": "weedle",
+              "w": 10
+            },
+            {
+              "p": "paras",
+              "w": 6
+            },
+            {
+              "p": "venonat",
+              "w": 6,
+              "time": "night"
+            },
+            {
+              "p": "ledyba",
+              "w": 6,
+              "time": "day"
+            },
+            {
+              "p": "spinarak",
+              "w": 6,
+              "time": "night"
+            },
+            {
+              "p": "pineco",
+              "w": 5
+            },
+            {
+              "p": "pikachu",
+              "w": 2
+            },
+            {
+              "p": "scyther",
+              "w": 1
+            },
+            {
+              "p": "pinsir",
+              "w": 3
+            },
+            {
+              "p": "heracross",
+              "w": 3
+            },
+            {
+              "p": "metapod",
+              "w": 5
+            },
+            {
+              "p": "kakuna",
+              "w": 5
+            },
+            {
+              "p": "pichu",
+              "w": 2
+            },
+            {
+              "p": "wurmple",
+              "w": 9
+            },
+            {
+              "p": "silcoon",
+              "w": 4
+            },
+            {
+              "p": "cascoon",
+              "w": 4
+            },
+            {
+              "p": "shroomish",
+              "w": 6
+            },
+            {
+              "p": "nincada",
+              "w": 5
+            },
+            {
+              "p": "combee",
+              "w": 5,
+              "time": "day"
+            },
+            {
+              "p": "burmy",
+              "w": 5
+            },
+            {
+              "p": "cherubi",
+              "w": 4,
+              "time": "day"
+            },
+            {
+              "p": "budew",
+              "w": 3
+            },
+            {
+              "p": "aipom",
+              "w": 5
+            },
+            {
+              "p": "yanma",
+              "w": 4
+            },
+            {
+              "p": "shuckle",
+              "w": 3
+            },
+            {
+              "p": "sewaddle",
+              "w": 4
+            },
+            {
+              "p": "slakoth",
+              "w": 4
+            }
+          ]
+        },
+        {
+          "id": "glade",
+          "name": "Hidden Glade",
+          "unlock": 1,
+          "hidden": true,
+          "levels": [
+            6,
+            10
+          ],
+          "wild": [
+            {
+              "p": "oddish",
+              "w": 6
+            },
+            {
+              "p": "bellsprout",
+              "w": 6
+            },
+            {
+              "p": "dratini",
+              "w": 3
+            },
+            {
+              "p": "pikachu",
+              "w": 4
+            },
+            {
+              "p": "chansey",
+              "w": 2
+            },
+            {
+              "p": "gloom",
+              "w": 4
+            },
+            {
+              "p": "chikorita",
+              "w": 3
+            },
+            {
+              "p": "treecko",
+              "w": 3
+            },
+            {
+              "p": "turtwig",
+              "w": 3
+            },
+            {
+              "p": "snivy",
+              "w": 3
+            },
+            {
+              "p": "weepinbell",
+              "w": 4
+            },
+            {
+              "p": "skiploom",
+              "w": 4
+            },
+            {
+              "p": "dragonair",
+              "w": 1
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 30
+            }
+          ]
+        },
+        {
+          "id": "lake",
+          "name": "Crystal Lake",
+          "unlock": 1,
+          "levels": [
+            6,
+            10
+          ],
+          "wild": [
+            {
+              "p": "psyduck",
+              "w": 10
+            },
+            {
+              "p": "poliwag",
+              "w": 10
+            },
+            {
+              "p": "goldeen",
+              "w": 8
+            },
+            {
+              "p": "magikarp",
+              "w": 10
+            },
+            {
+              "p": "marill",
+              "w": 7
+            },
+            {
+              "p": "wooper",
+              "w": 7,
+              "time": "night"
+            },
+            {
+              "p": "seel",
+              "w": 4
+            },
+            {
+              "p": "clefairy",
+              "w": 3,
+              "time": "night"
+            },
+            {
+              "p": "lapras",
+              "w": 2
+            },
+            {
+              "p": "lotad",
+              "w": 4
+            },
+            {
+              "p": "togepi",
+              "w": 2
+            },
+            {
+              "p": "cleffa",
+              "w": 3,
+              "time": "night"
+            },
+            {
+              "p": "azurill",
+              "w": 3
+            },
+            {
+              "p": "poliwhirl",
+              "w": 3
+            },
+            {
+              "p": "wingull",
+              "w": 7
+            },
+            {
+              "p": "surskit",
+              "w": 5
+            },
+            {
+              "p": "barboach",
+              "w": 6
+            },
+            {
+              "p": "corphish",
+              "w": 5
+            },
+            {
+              "p": "buizel",
+              "w": 5
+            },
+            {
+              "p": "shellos",
+              "w": 6
+            },
+            {
+              "p": "finneon",
+              "w": 5,
+              "time": "night"
+            },
+            {
+              "p": "chinchou",
+              "w": 5,
+              "time": "night"
+            },
+            {
+              "p": "remoraid",
+              "w": 5
+            },
+            {
+              "p": "swinub",
+              "w": 4
+            },
+            {
+              "p": "spheal",
+              "w": 4
+            },
+            {
+              "p": "ducklett",
+              "w": 4
+            },
+            {
+              "p": "tympole",
+              "w": 5
+            },
+            {
+              "p": "snorunt",
+              "w": 3
+            }
+          ]
+        },
+        {
+          "id": "shore",
+          "name": "Moonlit Shore",
+          "unlock": 1,
+          "hidden": true,
+          "levels": [
+            9,
+            13
+          ],
+          "wild": [
+            {
+              "p": "psyduck",
+              "w": 6
+            },
+            {
+              "p": "slowpoke",
+              "w": 6
+            },
+            {
+              "p": "staryu",
+              "w": 5,
+              "time": "night"
+            },
+            {
+              "p": "horsea",
+              "w": 5
+            },
+            {
+              "p": "lapras",
+              "w": 3
+            },
+            {
+              "p": "togepi",
+              "w": 2
+            },
+            {
+              "p": "totodile",
+              "w": 3
+            },
+            {
+              "p": "mudkip",
+              "w": 3
+            },
+            {
+              "p": "piplup",
+              "w": 3
+            },
+            {
+              "p": "krabby",
+              "w": 6
+            },
+            {
+              "p": "shellder",
+              "w": 6
+            },
+            {
+              "p": "tentacool",
+              "w": 7
+            },
+            {
+              "p": "luvdisc",
+              "w": 4,
+              "time": "night"
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 35
+            }
+          ]
+        },
+        {
+          "id": "cave",
+          "name": "Emberstone Cave",
+          "unlock": 5,
+          "levels": [
+            9,
+            14
+          ],
+          "wild": [
+            {
+              "p": "zubat",
+              "w": 12
+            },
+            {
+              "p": "geodude",
+              "w": 10
+            },
+            {
+              "p": "diglett",
+              "w": 6
+            },
+            {
+              "p": "sandshrew",
+              "w": 6
+            },
+            {
+              "p": "onix",
+              "w": 4
+            },
+            {
+              "p": "machop",
+              "w": 6
+            },
+            {
+              "p": "gastly",
+              "w": 6,
+              "time": "night"
+            },
+            {
+              "p": "murkrow",
+              "w": 4,
+              "time": "night"
+            },
+            {
+              "p": "sneasel",
+              "w": 3,
+              "time": "night"
+            },
+            {
+              "p": "larvitar",
+              "w": 2
+            },
+            {
+              "p": "sableye",
+              "w": 4
+            },
+            {
+              "p": "aron",
+              "w": 5
+            },
+            {
+              "p": "golbat",
+              "w": 4
+            },
+            {
+              "p": "graveler",
+              "w": 4
+            },
+            {
+              "p": "rhyhorn",
+              "w": 5
+            },
+            {
+              "p": "cubone",
+              "w": 5
+            },
+            {
+              "p": "phanpy",
+              "w": 5
+            },
+            {
+              "p": "teddiursa",
+              "w": 4
+            },
+            {
+              "p": "houndour",
+              "w": 4,
+              "time": "night"
+            },
+            {
+              "p": "misdreavus",
+              "w": 3,
+              "time": "night"
+            },
+            {
+              "p": "nosepass",
+              "w": 4
+            },
+            {
+              "p": "makuhita",
+              "w": 5
+            },
+            {
+              "p": "trapinch",
+              "w": 4
+            },
+            {
+              "p": "bronzor",
+              "w": 4
+            },
+            {
+              "p": "roggenrola",
+              "w": 5
+            },
+            {
+              "p": "drilbur",
+              "w": 4
+            },
+            {
+              "p": "woobat",
+              "w": 5,
+              "time": "night"
+            },
+            {
+              "p": "duskull",
+              "w": 4,
+              "time": "night"
+            }
+          ]
+        },
+        {
+          "id": "depths",
+          "name": "Emberstone Depths",
+          "unlock": 10,
+          "hidden": true,
+          "levels": [
+            13,
+            18
+          ],
+          "wild": [
+            {
+              "p": "geodude",
+              "w": 6
+            },
+            {
+              "p": "onix",
+              "w": 6
+            },
+            {
+              "p": "larvitar",
+              "w": 4
+            },
+            {
+              "p": "machop",
+              "w": 6
+            },
+            {
+              "p": "magmar",
+              "w": 3
+            },
+            {
+              "p": "graveler",
+              "w": 5
+            },
+            {
+              "p": "machoke",
+              "w": 3
+            },
+            {
+              "p": "slugma",
+              "w": 6
+            },
+            {
+              "p": "numel",
+              "w": 6
+            },
+            {
+              "p": "torkoal",
+              "w": 4
+            },
+            {
+              "p": "magby",
+              "w": 3
+            },
+            {
+              "p": "ponyta",
+              "w": 5
+            },
+            {
+              "p": "vulpix",
+              "w": 4
+            },
+            {
+              "p": "growlithe",
+              "w": 4
+            },
+            {
+              "p": "cyndaquil",
+              "w": 2
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 40
+            }
+          ]
+        }
       ]
     }
   ]
