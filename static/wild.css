@@ -293,16 +293,16 @@ button { font: inherit; color: inherit; }
 
 /* The status cards on the game screen (the owner, 21 Nov 2026): the trainer, and the Buddy. */
 .wa-hud { position: absolute; z-index: 10; left: 0; right: 0; top: calc(max(8px, env(safe-area-inset-top)) + 48px); display: flex; justify-content: space-between; gap: 8px; padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); pointer-events: none; }
-.wa-hud-me, .wa-hud-bud { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 49%; padding: 5px 12px 5px 6px; border-radius: 14px; background: rgba(11,13,20,.8); box-shadow: inset 0 0 0 1px var(--line-2); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--text); pointer-events: auto; }
+.wa-hud-me, .wa-hud-bud { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 49%; padding: 3px 10px 3px 4px; border-radius: 12px; background: rgba(11,13,20,.42); box-shadow: inset 0 0 0 1px var(--line-2); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--text); pointer-events: auto; }
 .wa-hud-bud { position: relative; border: 0; cursor: pointer; font: inherit; text-align: left; }
-.wa-hud-me canvas { width: 32px; height: 40px; image-rendering: pixelated; flex: none; }
-.wa-hud-bud img { width: 40px; height: 40px; image-rendering: pixelated; flex: none; }
+.wa-hud-me canvas { width: 24px; height: 30px; image-rendering: pixelated; flex: none; }
+.wa-hud-bud img { width: 30px; height: 30px; image-rendering: pixelated; flex: none; }
 .wa-hud-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.wa-hud-t b { font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wa-hud-t small { color: var(--muted); font-size: .74rem; font-weight: 700; }
-.wa-hud-coins { display: flex; align-items: center; gap: 4px; color: var(--gold); font: 800 .74rem/1.3 var(--font); white-space: nowrap; }
-.wa-hud-coins::before { content: ""; width: 10px; height: 10px; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3c4, #e2a93b 55%, #9a6a17); box-shadow: inset 0 0 0 1px #7a5210; }
-.wa-hud-plus { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--panel-3); color: var(--gold); font: 800 1.2rem/1 var(--font); }
+.wa-hud-t b { font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-hud-t small { color: var(--muted); font-size: .64rem; font-weight: 700; }
+.wa-hud-coins { display: flex; align-items: center; gap: 4px; color: var(--gold); font: 800 .64rem/1.3 var(--font); white-space: nowrap; }
+.wa-hud-coins::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3c4, #e2a93b 55%, #9a6a17); box-shadow: inset 0 0 0 1px #7a5210; }
+.wa-hud-plus { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--panel-3); color: var(--gold); font: 800 1.2rem/1 var(--font); }
 .wa-xpfloat { position: absolute; right: 8px; top: -6px; padding: 2px 8px; border-radius: 999px; background: #6cb8ff; color: #06131f; font: 800 .72rem/1.4 var(--font); animation: waFloat 1.4s ease-out forwards; pointer-events: none; }
 @keyframes waFloat { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-18px); } }
 .wa-banner { top: calc(max(8px, env(safe-area-inset-top)) + 108px); }
@@ -324,6 +324,7 @@ button { font: inherit; color: inherit; }
 /* The menu's top: the trainer and the Buddy. */
 .wm-me { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
 .wm-me .wa-hud-me, .wm-me .wa-hud-bud { background: var(--panel); cursor: default; }
+.wa-hud .wa-hud-t b, .wa-hud .wa-hud-t small, .wa-hud .wa-hud-coins { text-shadow: 0 1px 2px rgba(0,0,0,.85); }
 
 /* The Training Center. */
 .wt-train { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }

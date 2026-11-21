@@ -6,9 +6,10 @@
 // Tiles: G grass, T tall grass, F flowers, P path, L stone plaza, S sand, W water, R reeds (wild Pokémon by the water),
 // Q bridge, E tree, B bush, M mountain rock, K boulder, X fence, H building, O door, N cave mouth, Y sign, g hidden gap,
 // C cave floor, D deep cave floor, c cave wall, U way out of the cave, V ledge to the depths.
-// Indoors: w wooden floor, Z wall, n counter, m training mat, e door mat (the way out), p potted plant.
+// Indoors: w wooden floor, Z wall, n counter, m training mat, e door mat (the way out), p potted plant, r rug,
+// q chair, j table, v vending machine, t wall screen, b trophy shelf.
 (function (root) {
-  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e']);
+  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r']);
   const WILD = new Set(['T', 'R', 'C', 'D']);
 
   function grid(w, h, fill) {
@@ -57,11 +58,12 @@
     const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); };
     building(23, 41, 6, 3, 'center', 'Poké Center');
     building(35, 41, 5, 3, 'mart', 'Pokémart');
-    building(25, 50, 7, 4, 'lab', "Professor Oak's Lab");
+    // The Pokémon Training Center, the biggest building in the village (the owner, 21 Nov 2026: it moved into the
+    // grey-roofed building's place "so it looks bigger than the rest"), and Professor Oak's Lab where it was.
+    building(25, 50, 7, 4, 'training', 'Training Center');
+    m.warps.push({ x: 28, y: 53, to: 'training', tx: 9, ty: 11, dir: 'up' });
     building(36, 50, 4, 3, 'house', 'Your House');
-    // The Pokémon Training Center (the owner, 21 Nov 2026): a building to walk into.
-    building(40, 44, 5, 3, 'training', 'Training Center');
-    m.warps.push({ x: 42, y: 46, to: 'training', tx: 8, ty: 9, dir: 'up' });
+    building(40, 44, 5, 3, 'lab', "Professor Oak's Lab");
     // The gate north to the meadow.
     rect(m, 31, 37, 2, 4, 'P'); rect(m, 31, 40, 2, 1, 'P');
     path(m, [[31, 36], [31, 44]]);
@@ -127,7 +129,7 @@
 
     // People.
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
-    npc('oak', 34, 48, 'oak', 'left', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Try again after 6 PM!']);
+    npc('oak', 39, 46, 'oak', 'down', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Try again after 6 PM!']);
     npc('joy', 26, 45, 'joy', 'down', ['Welcome to the Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
     // Blissey helps Nurse Joy (the owner, 21 Nov 2026).
     npc('blissey', 27, 45, null, 'down', ['Bliss! Blissey!', 'Blissey hums happily. It looks ready to help heal your Pokémon.'], { mon: 242, name: 'Blissey' });
@@ -168,21 +170,36 @@
   }
 
   // ------------------------------------------------------------------ the Pokémon Training Center, inside
-  // The owner (21 Nov 2026): "a Pokemon Training Center where trainer can freely walk inside". The attendant behind the
-  // counter looks after Pokémon; the ones training are shown on the mats.
+  // The owner (21 Nov 2026): "a Pokemon Training Center where trainer can freely walk inside", with "decors - plants,
+  // pokemon people modern chairs". The attendant behind the counter looks after Pokémon; the ones training show on the mats.
   function training() {
-    const m = grid(16, 12, 'Z');
+    const m = grid(20, 14, 'Z');
     m.id = 'training'; m.name = 'Training Center'; m.indoor = true;
-    rect(m, 1, 2, 14, 9, 'w');
-    rect(m, 5, 3, 6, 1, 'n');
-    rect(m, 2, 5, 3, 3, 'm'); rect(m, 11, 5, 3, 3, 'm'); rect(m, 6, 6, 4, 2, 'm');
-    for (const [x, y] of [[1, 2], [14, 2], [1, 10], [14, 10]]) set(m, x, y, 'p');
-    set(m, 7, 10, 'e'); set(m, 8, 10, 'e');
-    m.warps.push({ x: 7, y: 10, to: 'valley', tx: 42, ty: 47, dir: 'down' }, { x: 8, y: 10, to: 'valley', tx: 42, ty: 47, dir: 'down' });
-    m.spots = [[3, 6], [12, 6], [7, 6]];
+    rect(m, 1, 2, 18, 11, 'w');
+    // The back wall: trophy shelves and a big screen.
+    set(m, 3, 1, 'b'); set(m, 4, 1, 'b'); set(m, 15, 1, 'b'); set(m, 16, 1, 'b'); set(m, 9, 1, 't'); set(m, 10, 1, 't');
+    // The counter, vending machines and the waiting area (modern chairs round a glass table).
+    rect(m, 7, 3, 6, 1, 'n');
+    set(m, 17, 2, 'v'); set(m, 18, 2, 'v');
+    set(m, 1, 4, 'q'); set(m, 1, 5, 'q'); set(m, 3, 4, 'q'); set(m, 3, 5, 'q'); set(m, 2, 4, 'j'); set(m, 2, 5, 'j');
+    // Training mats, and a rug to the door.
+    rect(m, 2, 7, 4, 3, 'm'); rect(m, 14, 7, 4, 3, 'm'); rect(m, 8, 6, 4, 3, 'm');
+    rect(m, 8, 10, 4, 2, 'r');
+    for (const [x, y] of [[1, 2], [6, 2], [13, 2], [1, 12], [18, 12], [18, 6], [6, 11], [13, 11]]) set(m, x, y, 'p');
+    set(m, 9, 12, 'e'); set(m, 10, 12, 'e');
+    m.warps.push({ x: 9, y: 12, to: 'valley', tx: 28, ty: 54, dir: 'down' }, { x: 10, y: 12, to: 'valley', tx: 28, ty: 54, dir: 'down' });
+    m.spots = [[3, 8], [15, 8], [9, 7]];
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
-    npc('attendant', 8, 2, 'attendant', 'down', ['Welcome to the Pokémon Training Center! I can train one of your Pokémon while you explore.'], { action: 'training' });
-    npc('coach', 13, 9, 'hiker', 'left', ['Attack training makes hits land harder. Speed training helps your Pokémon move first!', 'Balanced training gives the most experience.']);
+    npc('attendant', 9, 2, 'attendant', 'down', ['Welcome to the Pokémon Training Center! I can train one of your Pokémon while you explore.'], { action: 'training' });
+    npc('helper', 11, 2, 'villager2', 'down', ['Our coaches train Pokémon all day, even while you sleep!']);
+    npc('coach', 17, 10, 'hiker', 'left', ['Attack training makes hits land harder. Speed training helps your Pokémon move first!', 'Balanced training gives the most experience.']);
+    npc('trainee1', 5, 10, 'villager1', 'right', ['My Machop is getting so strong!']);
+    npc('trainee2', 14, 10, 'gary', 'left', ['I come here every day before I head to the cave.']);
+    npc('visitor', 2, 3, 'may', 'down', ['These chairs are so comfy. I could wait here all day.']);
+    // Pokémon training with their trainers.
+    npc('machop', 6, 10, null, 'left', ['Machop flexes its muscles proudly!'], { mon: 66, name: 'Machop' });
+    npc('hitmonchan', 13, 10, null, 'right', ['Hitmonchan throws a flurry of punches at the air.'], { mon: 107, name: 'Hitmonchan' });
+    npc('makuhita', 16, 5, null, 'down', ['Makuhita stomps the floor, ready to train.'], { mon: 296, name: 'Makuhita' });
     return m;
   }
 

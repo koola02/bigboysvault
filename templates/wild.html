@@ -13,13 +13,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..150,600..900&display=swap">
-<link rel="stylesheet" href="/static/wild.css?v=4">
+<link rel="stylesheet" href="/static/wild.css?v=5">
 </head>
 <body>
 {#- Wild Adventures (the owner, 21 Nov 2026): a small Pokémon-style RPG in Vault Arcade. Its own full-screen page with a
     way back to the site. The world, battles and menus are static/wild.js (maps in static/wild-map.js); everything that
     is worth something is decided and saved on the server (src/wild.rs). Unofficial fan project, free to play only. -#}
-<main class="wa" id="wa" data-signed="{{ signed }}" data-name="{{ site_name }}" data-v="{{ data_v }}">
+<main class="wa" id="wa" data-signed="{{ signed }}" data-access="{{ access }}" data-name="{{ site_name }}" data-v="{{ data_v }}">
   <canvas class="wa-world" id="waWorld" aria-label="The Game World"></canvas>
 
   <header class="wa-top" id="waTop" hidden>
@@ -51,7 +51,8 @@
       <div class="wa-bar" aria-hidden="true"><i id="waBar"></i></div>
       <p class="wa-status" id="waStatus" role="status">Getting ready…</p>
       <div class="wa-load-actions" id="waStart">
-        {% if signed %}<button type="button" class="wa-btn wa-go" id="waGo" disabled>Start Adventure</button>
+        {% if signed && access == "ok" %}<button type="button" class="wa-btn wa-go" id="waGo" disabled>Start Adventure</button>
+        {% else if signed %}<button type="button" class="wa-btn wa-go" id="waAsk"{% if access == "requested" %} disabled{% endif %}>{% if access == "requested" %}Request Sent{% else %}Request Access{% endif %}</button>
         {% else %}<a class="wa-btn wa-go" href="/login?next=/arcade/wild-adventures">Log In To Play</a>
         <a class="wa-btn ghost" href="/register?next=/arcade/wild-adventures">Register</a>{% endif %}
         <a class="wa-btn ghost" href="/arcade">Back To Arcade</a>
@@ -66,7 +67,7 @@
     </div>
   </section>
 </main>
-<script src="/static/wild-map.js?v=3"></script>
-<script src="/static/wild.js?v=4"></script>
+<script src="/static/wild-map.js?v=4"></script>
+<script src="/static/wild.js?v=5"></script>
 </body>
 </html>

@@ -86,6 +86,8 @@ struct Chrome {
     applications: i64,
     /// Problems the VM raised that aren't fixed yet (shown on the Server Alerts tab).
     alerts: i64,
+    /// Trainers asking to play Wild Adventures (shown on the Game Access tab).
+    wild_requests: i64,
     /// The site's public address, for links that leave the page (search engines, link previews).
     site: String,
     /// What search engines and link previews read about this page. A page without a canonical path isn't indexed.
@@ -173,6 +175,7 @@ fn chrome(c: &rusqlite::Connection) -> rusqlite::Result<Chrome> {
         orders: marcuru_rs::sellers::vault_orders_open(c).unwrap_or(0),
         applications: marcuru_rs::sellers::applications_waiting(c).unwrap_or(0),
         alerts: ops::open_alerts(c),
+        wild_requests: marcuru_rs::wild::access_waiting(c),
         trials: std::env::var("ORIGIN_TRIALS").unwrap_or_default().split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
         site: site(),
         seo: Seo::default(),
@@ -1255,6 +1258,9 @@ async fn main() {
         .route("/arcade/wild-adventures", get(wild_web::page))
         .route("/arcade/wild-adventures/data", get(wild_web::data))
         .route("/arcade/wild-adventures/save", get(wild_web::save))
+        .route("/arcade/wild-adventures/request", post(wild_web::request))
+        .route("/admin/wild-access", get(wild_web::admin_page))
+        .route("/admin/wild-access/{member}", post(wild_web::admin_decide))
         .route("/arcade/wild-adventures/trainers", get(wild_web::trainers))
         .route("/arcade/wild-adventures/trainers/{id}", get(wild_web::trainer_mons))
         .route("/arcade/wild-adventures/trades", get(wild_web::trades))

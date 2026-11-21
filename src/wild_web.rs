@@ -28,6 +28,8 @@ use serde_json::{json, Value};
 #[template(path = "wild.html")]
 struct WildPage {
     signed: bool,
+    /// "ok" (may play), "requested", "denied" or "" (never asked; signed out too).
+    access: String,
     /// The trainer's site name, to suggest as their trainer name.
     site_name: String,
     data_v: &'static str,
@@ -38,7 +40,54 @@ const DATA_V: &str = "3";
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
-    Ok(html(render(WildPage { signed: me.is_some(), site_name: me.map(|m| m.name).unwrap_or_default(), data_v: DATA_V })?))
+    let access = match &me {
+        Some(m) if m.role == "admin" => "ok".to_string(),
+        Some(m) => {
+            let id = m.id;
+            let s = with_db(&app, move |c| wild::access_status(c, id)).await?;
+            if s == "granted" { "ok".into() } else { s }
+        }
+        None => String::new(),
+    };
+    Ok(html(render(WildPage { signed: me.is_some(), access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: DATA_V })?))
+}
+
+/// Wild Adventures is for the vault's admins and the trainers they let in (the owner, 21 Nov 2026). Everyone else is
+/// turned away from every game address (and asks for access on the game's page).
+async fn locked_out(app: &App, m: &marcuru_rs::members::Member) -> Result<Option<axum::response::Response>, (StatusCode, String)> {
+    if m.role == "admin" {
+        return Ok(None);
+    }
+    let id = m.id;
+    let s = with_db(app, move |c| wild::access_status(c, id)).await?;
+    Ok(if s == "granted" { None } else { Some(fail(StatusCode::FORBIDDEN, "Wild Adventures is invite-only for now. Ask for access on the game's page.")) })
+}
+
+/// `POST /arcade/wild-adventures/request`: a trainer asks to play; the vault's admins hear about it in their bell.
+pub async fn request(State(app): State<App>, h: HeaderMap) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if m.role == "admin" {
+        return Ok(ok(json!({ "ok": true, "text": "You can already play." })));
+    }
+    let (id, name) = (m.id, m.name.clone());
+    let now = crate::unix_now();
+    let asked = with_db(&app, move |c| {
+        let fresh = wild::access_status(c, id)? != "requested";
+        let asked = wild::request_access(c, id, now)?;
+        if asked && fresh {
+            let mut st = c.prepare("SELECT id FROM members WHERE role='admin' AND blocked=0")?;
+            let admins: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            for a in admins {
+                marcuru_rs::sellers::notify_from(c, a, id, "announcement", "wild-access", &format!("{name} asked to play Wild Adventures."), "/admin/wild-access")?;
+            }
+        }
+        Ok(asked)
+    })
+    .await?;
+    Ok(ok(json!({ "ok": true, "text": if asked { "Request sent! We'll let you know as soon as you're in." } else { "You can already play." } })))
 }
 
 pub async fn data() -> impl IntoResponse {
@@ -49,6 +98,9 @@ pub async fn save(State(app): State<App>, h: HeaderMap) -> Res {
     let Some(m) = current(&app, &h).await? else {
         return Ok(fail(StatusCode::UNAUTHORIZED, "Log in to play."));
     };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
     let now = crate::unix_now();
     let s = with_db(&app, move |c| wild::load(c, m.id)).await?;
     Ok(ok(json!({ "save": wild::view(&s, now), "badges": badges(), "items": items() })))
@@ -71,6 +123,9 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
         Ok(m) => m,
         Err(r) => return Ok(r),
     };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
     let now = crate::unix_now();
     let minute = now / 60;
     let key = format!("wild|{}|{minute}", m.id);
@@ -214,7 +269,12 @@ fn signed(m: Option<marcuru_rs::members::Member>) -> Result<marcuru_rs::members:
 /// `GET /arcade/wild-adventures/trainers`: every trainer in the game, with their card (the 5 Pokémon they show).
 pub async fn trainers(State(app): State<App>, h: HeaderMap) -> Res {
     let me = match signed(current(&app, &h).await?) {
-        Ok(m) => m.id,
+        Ok(m) => {
+            if let Some(r) = locked_out(&app, &m).await? {
+                return Ok(r);
+            }
+            m.id
+        }
         Err(r) => return Ok(r),
     };
     let list = with_db(&app, move |c| {
@@ -239,8 +299,13 @@ pub async fn trainers(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// `GET /arcade/wild-adventures/trainers/{id}`: one trainer's Pokémon, to choose what to ask for in a trade.
 pub async fn trainer_mons(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>) -> Res {
-    if let Err(r) = signed(current(&app, &h).await?) {
-        return Ok(r);
+    match signed(current(&app, &h).await?) {
+        Ok(m) => {
+            if let Some(r) = locked_out(&app, &m).await? {
+                return Ok(r);
+            }
+        }
+        Err(r) => return Ok(r),
     }
     let out = with_db(&app, move |c| {
         let s = wild::load(c, id)?;
@@ -261,7 +326,12 @@ fn mon_of(s: &Save, id: u64) -> Option<&marcuru_rs::wild::Mon> {
 /// `GET /arcade/wild-adventures/trades`: the trainer's trades, newest first.
 pub async fn trades(State(app): State<App>, h: HeaderMap) -> Res {
     let me = match signed(current(&app, &h).await?) {
-        Ok(m) => m.id,
+        Ok(m) => {
+            if let Some(r) = locked_out(&app, &m).await? {
+                return Ok(r);
+            }
+            m.id
+        }
         Err(r) => return Ok(r),
     };
     let now = crate::unix_now();
@@ -310,6 +380,9 @@ pub async fn trade(State(app): State<App>, h: HeaderMap, Path(op): Path<String>,
         Ok(m) => m,
         Err(r) => return Ok(r),
     };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
     let now = crate::unix_now();
     let key = format!("wild|{}|{}", m.id, now / 60);
     let n = app.limits.get(&key).unwrap_or(0) + 1;
@@ -458,4 +531,59 @@ fn trade_op(c: &rusqlite::Connection, me: i64, op: &str, body: &Value, now: i64)
         }
         _ => Err("That isn't something you can do here.".into()),
     }
+}
+
+// ---------------------------------------------------------------- the Vault Manager: who may play
+
+#[derive(askama::Template)]
+#[template(path = "admin_wild.html")]
+struct AccessPage {
+    nav: crate::Chrome,
+    tab: &'static str,
+    /// (member id, site name, avatar, status, asked at, decided at) as text for the page.
+    waiting: Vec<(i64, String, String, String)>,
+    players: Vec<(i64, String, String, String)>,
+    declined: Vec<(i64, String, String, String)>,
+}
+
+/// `GET /admin/wild-access`: requests to play Wild Adventures, and who may play (admins only).
+pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(axum::response::Redirect::to("/admin/trainers").into_response());
+    }
+    let page = with_db(&app, |c| {
+        let mut st = c.prepare("SELECT a.member_id, m.name, m.avatar, a.status, a.asked_at, a.decided_at FROM wild_access a JOIN members m ON m.id=a.member_id ORDER BY a.asked_at DESC, a.decided_at DESC")?;
+        let rows: Vec<(i64, String, String, String, i64, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<Result<_, _>>()?;
+        let when = |t: i64| if t > 0 { crate::ops::manila_stamp(t) } else { String::new() };
+        let (mut waiting, mut players, mut declined) = (vec![], vec![], vec![]);
+        for (id, name, avatar, status, asked, decided) in rows {
+            match status.as_str() {
+                "requested" => waiting.push((id, name, avatar, format!("Asked {}", when(asked)))),
+                "granted" => players.push((id, name, avatar, format!("Let in {}", when(decided)))),
+                _ => declined.push((id, name, avatar, format!("Declined {}", when(decided)))),
+            }
+        }
+        Ok(AccessPage { nav: crate::chrome(c)?, tab: "game", waiting, players, declined })
+    })
+    .await?;
+    Ok(html(render(page)?))
+}
+
+/// `POST /admin/wild-access/{member}` with `{"action": "grant" | "deny" | "revoke"}`.
+pub async fn admin_decide(State(app): State<App>, h: HeaderMap, Path(member): Path<i64>, Json(body): Json<Value>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
+    let what = text(&body, "action");
+    let now = crate::unix_now();
+    let done = with_db(&app, move |c| {
+        let done = wild::decide_access(c, member, &what, admin, now)?;
+        if done && what == "grant" {
+            marcuru_rs::sellers::notify_from(c, member, admin, "announcement", "wild-access", "You're in! You can now play Wild Adventures in Vault Arcade.", "/arcade/wild-adventures")?;
+        }
+        Ok(done)
+    })
+    .await?;
+    Ok(if done { ok(json!({ "ok": true })) } else { fail(StatusCode::BAD_REQUEST, "Choose Let In or Decline.") })
 }

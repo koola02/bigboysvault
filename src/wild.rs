@@ -1821,6 +1821,56 @@ pub fn expire_trades(c: &Connection, now: i64) -> rusqlite::Result<usize> {
     c.execute("UPDATE wild_trades SET status='expired', updated=?1 WHERE status IN ('offered','accepted') AND created < ?2", params![now, now - TRADE_HOURS * 3600])
 }
 
+// ---------------------------------------------------------------- who may play (the owner, 21 Nov 2026)
+
+/// Wild Adventures is for the vault's admins, and for trainers an admin let in after they asked.
+pub fn access_migrate(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS wild_access(
+           member_id INTEGER PRIMARY KEY, status TEXT NOT NULL, asked_at INTEGER NOT NULL DEFAULT 0,
+           decided_at INTEGER NOT NULL DEFAULT 0, decided_by INTEGER NOT NULL DEFAULT 0);",
+    )
+}
+
+/// "granted", "requested", "denied", or "" (never asked).
+pub fn access_status(c: &Connection, member: i64) -> rusqlite::Result<String> {
+    Ok(c.query_row("SELECT status FROM wild_access WHERE member_id=?1", [member], |r| r.get(0)).optional()?.unwrap_or_default())
+}
+
+/// A trainer asks to play. Returns false when they already may (nothing to ask).
+pub fn request_access(c: &Connection, member: i64, now: i64) -> rusqlite::Result<bool> {
+    if access_status(c, member)? == "granted" {
+        return Ok(false);
+    }
+    c.execute(
+        "INSERT INTO wild_access(member_id, status, asked_at) VALUES (?1, 'requested', ?2)
+         ON CONFLICT(member_id) DO UPDATE SET status='requested', asked_at=excluded.asked_at",
+        params![member, now],
+    )?;
+    Ok(true)
+}
+
+/// An admin's answer: "grant", "deny" or "revoke".
+pub fn decide_access(c: &Connection, member: i64, what: &str, admin: i64, now: i64) -> rusqlite::Result<bool> {
+    let status = match what {
+        "grant" => "granted",
+        "deny" => "denied",
+        "revoke" => "denied",
+        _ => return Ok(false),
+    };
+    c.execute(
+        "INSERT INTO wild_access(member_id, status, decided_at, decided_by) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(member_id) DO UPDATE SET status=excluded.status, decided_at=excluded.decided_at, decided_by=excluded.decided_by",
+        params![member, status, now, admin],
+    )?;
+    Ok(true)
+}
+
+/// Requests waiting for an answer (for the number on the Vault Manager's tab).
+pub fn access_waiting(c: &Connection) -> i64 {
+    c.query_row("SELECT COUNT(*) FROM wild_access WHERE status='requested'", [], |r| r.get(0)).unwrap_or(0)
+}
+
 // ---------------------------------------------------------------- outside battles
 
 /// A new character, or a changed look or name.
@@ -2054,6 +2104,7 @@ fn battle_view(b: &Battle) -> Value {
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     trade_migrate(c)?;
+    access_migrate(c)?;
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS wild_saves(
            member_id INTEGER PRIMARY KEY, data TEXT NOT NULL, caught INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1,

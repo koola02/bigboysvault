@@ -253,9 +253,13 @@
       // Indoors: the Training Center.
       case 'w': px(0, 0, '#b98a57', 16, 16); px(0, 0, '#c99a66', 16, 1); for (let y = 4; y < 16; y += 4) px(0, y, '#9c7045', 16, 1); px(v % 2 ? 5 : 11, 0, '#9c7045', 1, 4); px(v % 2 ? 12 : 3, 8, '#9c7045', 1, 4); break;
       case 'Z': px(0, 0, '#efe4cf', 16, 16); px(0, 10, '#8a5d30', 16, 6); px(0, 10, '#a8743f', 16, 1); px(0, 15, '#5a3c1e', 16, 1); if (v % 4 === 0) { px(4, 2, '#3fa05a', 8, 6); px(5, 3, '#9be37a', 6, 2); } break;
+      case 'z': px(0, 0, '#4a3220', 16, 16); px(0, 0, '#5e4029', 16, 2); px(v % 2 ? 4 : 10, 0, '#3a2616', 1, 16); break;
       case 'n': px(0, 0, '#b98a57', 16, 16); px(0, 3, '#6b4424', 16, 11); px(0, 2, '#d8b07a', 16, 3); px(0, 13, '#4a2e18', 16, 1); break;
       case 'm': px(0, 0, '#3b6fd1', 16, 16); px(1, 1, '#5a8be0', 14, 14); px(7, 1, '#e8e8f0', 2, 14); break;
       case 'e': px(0, 0, '#b98a57', 16, 16); px(1, 2, '#c0393b', 14, 12); px(2, 3, '#e05a5c', 12, 10); break;
+      case 'r': px(0, 0, '#7a2a2e', 16, 16); px(1, 1, '#a8343a', 14, 14); px(0, 0, '#e8c46a', 16, 1); px(0, 15, '#e8c46a', 16, 1); if (v % 2) { px(6, 6, '#e8c46a', 4, 4); px(7, 7, '#a8343a', 2, 2); } break;
+      case 't': px(0, 0, '#efe4cf', 16, 16); px(0, 10, '#8a5d30', 16, 6); px(0, 1, '#1c1f2b', 16, 9); px(1, 2, v % 2 ? '#3fa05a' : '#2f6fd1', 14, 7); px(2, 3, 'rgba(255,255,255,.35)', 5, 2); px(9, 5, '#ffd34d', 4, 2); break;
+      case 'b': px(0, 0, '#efe4cf', 16, 16); px(0, 10, '#8a5d30', 16, 6); px(1, 4, '#6b4424', 14, 1); px(1, 8, '#6b4424', 14, 1); px(3, 1, '#f2c94c', 3, 3); px(4, 0, '#f2c94c', 1, 1); px(10, 1, '#c9cbd8', 3, 3); px(4, 5, '#c08a4e', 2, 3); px(11, 5, '#f2c94c', 3, 3); break;
       default: grass();
     }
     tiles.set(key, c); return c;
@@ -287,6 +291,16 @@
     } else if (kind === 'sign') {
       c.width = 16; c.height = 18;
       px(7, 9, '#6b4424', 2, 8); px(2, 3, '#4a2e18', 12, 8); px(3, 4, '#c08a4e', 10, 6); px(4, 5, '#8a5d30', 8, 1); px(4, 7, '#8a5d30', 6, 1);
+    } else if (kind === 'chair') {
+      // A modern chair: a teal cushion on a thin steel frame.
+      c.width = 16; c.height = 16;
+      px(3, 12, '#9aa3b5', 1, 4); px(12, 12, '#9aa3b5', 1, 4); px(2, 2, '#1f8a8a', 12, 6); px(2, 2, '#2fb3b3', 12, 2); px(2, 8, '#26a0a0', 12, 4); px(2, 11, '#156b6b', 12, 1);
+    } else if (kind === 'table') {
+      c.width = 16; c.height = 16;
+      px(2, 5, 'rgba(180,220,240,.85)', 12, 6); px(2, 5, '#e8f6ff', 12, 1); px(7, 11, '#9aa3b5', 2, 5); px(4, 6, '#f2c94c', 2, 2); px(9, 7, '#e33', 3, 2);
+    } else if (kind === 'vending') {
+      c.width = 16; c.height = 26;
+      px(1, 0, '#c0393b', 14, 26); px(2, 1, '#e05a5c', 12, 2); px(3, 4, '#1c1f2b', 7, 14); for (let y = 5; y < 17; y += 4) { px(4, y, '#3b8fe5', 2, 2); px(7, y, '#f2c94c', 2, 2); } px(11, 5, '#e8e8f0', 2, 6); px(11, 13, '#1c1f2b', 2, 2); px(3, 20, '#1c1f2b', 10, 3);
     } else if (kind === 'plant') {
       c.width = 16; c.height = 20;
       px(4, 13, '#a8582a', 8, 6); px(4, 13, '#c9743f', 8, 2);
@@ -295,25 +309,74 @@
     props.set(key, c); return c;
   }
   const buildingArt = new Map();
+  // The village's buildings, each drawn to look like what it is (the owner, 21 Nov 2026): the Poké Center a clinic,
+  // the Pokémart a shop, the Training Center a big modern building; the Lab and the house keep their roofs.
   function building(b) {
     const key = b.kind + b.w + b.h; if (buildingArt.has(key)) return buildingArt.get(key);
-    const W = b.w * 16, Hh = b.h * 16 + 14;
-    const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+    const W = b.w * 16, H = b.h * 16 + (b.kind === 'training' ? 20 : 14);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
-    const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
-    const roof = { center: ['#d8423c', '#a82c28'], mart: ['#3a72d8', '#2652a8'], lab: ['#8a96a8', '#646f82'], house: ['#d87a3a', '#a8582a'], training: ['#3fa05a', '#2c7a42'] }[b.kind];
-    const wallH = Math.round(Hh * 0.5);
-    px(2, Hh - wallH, '#f2ede2', W - 4, wallH - 1); px(2, Hh - 4, '#cfc7b6', W - 4, 3);
-    // Roof.
-    g.fillStyle = roof[1]; g.beginPath(); g.moveTo(0, Hh - wallH + 2); g.lineTo(6, 2); g.lineTo(W - 6, 2); g.lineTo(W, Hh - wallH + 2); g.fill();
-    g.fillStyle = roof[0]; g.beginPath(); g.moveTo(3, Hh - wallH); g.lineTo(8, 4); g.lineTo(W - 8, 4); g.lineTo(W - 3, Hh - wallH); g.fill();
-    for (let y = 8; y < Hh - wallH; y += 5) px(6, y, roof[1], W - 12, 1);
-    // Windows and door.
+    const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
     const dx = (b.door[0] - b.x) * 16;
-    for (let x = 8; x < W - 12; x += 18) if (Math.abs(x + 5 - (dx + 8)) > 12) { px(x, Hh - wallH + 7, '#5a7ad8', 10, 8); px(x, Hh - wallH + 7, '#9ec3ff', 10, 3); px(x - 1, Hh - wallH + 15, '#8a7a66', 12, 1); }
-    px(dx + 3, Hh - 17, '#4a3a2e', 10, 14); px(dx + 4, Hh - 16, b.kind !== 'house' && b.kind !== 'lab' ? '#9ec3ff' : '#8a5d30', 8, 13); px(dx + 7, Hh - 16, '#e8e8e8', 2, 13);
-    // Signs on the Center and the Mart.
-    if (b.kind === 'center' || b.kind === 'mart' || b.kind === 'training') { px(W / 2 - 9, Hh - wallH - 6, '#fff', 18, 10); g.fillStyle = roof[0]; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.fillText({ center: 'P', mart: 'M', training: 'T' }[b.kind], W / 2, Hh - wallH + 2); }
+    const glassDoor = (x, w, top) => { px(x - 1, top - 1, '#4a4f5e', w + 2, H - top); px(x, top, '#8fd0f0', w, H - top - 2); px(x + w / 2 - 0.5, top, '#4a4f5e', 1, H - top - 2); px(x + 1, top + 1, 'rgba(255,255,255,.6)', 2, H - top - 5); px(x + w / 2 + 1, top + 1, 'rgba(255,255,255,.4)', 1, H - top - 5); };
+    const pokeball = (cx, cy, r) => { g.fillStyle = '#16131c'; g.beginPath(); g.arc(cx, cy, r + 1, 0, 7); g.fill(); g.fillStyle = '#e03a3e'; g.beginPath(); g.arc(cx, cy, r, Math.PI, 0); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI); g.fill(); px(cx - r, cy - 0.5, '#16131c', r * 2, 1); g.fillStyle = '#16131c'; g.beginPath(); g.arc(cx, cy, 2, 0, 7); g.fill(); px(cx - 1, cy - 1, '#fff', 2, 2); };
+    const GLYPH = { A: '010101111101101', C: '011100100100011', E: '111100110100111', 'É': '111100110100111', G: '011100101101011', I: '111010010010111', K: '101101110101101', M: '101111101101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101', T: '111010010010010', ' ': '000000000000000' };
+    // Sign letters, 3×5 pixels each, centred on (x, y).
+    const text = (s, x, y, col) => {
+      const w = s.length * 4 - 1; let cx = Math.round(x - w / 2); const top = Math.round(y - 2.5);
+      g.fillStyle = col;
+      for (const ch of s) {
+        const bits = GLYPH[ch] || GLYPH[' '];
+        for (let i = 0; i < 15; i++) if (bits[i] === '1') g.fillRect(cx + (i % 3), top + Math.floor(i / 3), 1, 1);
+        if (ch === 'É') g.fillRect(cx + 1, top - 2, 1, 1);
+        cx += 4;
+      }
+    };
+    if (b.kind === 'center') {
+      // A clinic: white walls, a red roof band with a Poké Ball, red crosses, wide sliding glass doors.
+      const top = 12;
+      px(0, top, '#f4f1ea', W, H - top); px(0, H - 3, '#d9d2c4', W, 3);
+      px(0, 2, '#d8423c', W, top); px(0, 2, '#f06a60', W, 2); px(0, top - 1, '#a82c28', W, 2);
+      pokeball(12, 8, 6);
+      text('POKÉ CENTER', W / 2 + 6, 8, '#ffffff');
+      px(0, top + 1, '#e03a3e', W, 2);
+      for (const x of [6, W - 20]) { px(x, top + 7, '#5a8be0', 14, 10); px(x, top + 7, '#bfe0ff', 14, 3); px(x + 5, top + 9, '#e03a3e', 4, 8); px(x + 3, top + 11, '#e03a3e', 8, 4); px(x + 6, top + 10, '#fff', 2, 6); px(x + 4, top + 12, '#fff', 6, 2); }
+      px(dx - 3, top + 4, '#e03a3e', 22, 3); px(dx - 3, top + 4, '#f06a60', 22, 1);
+      glassDoor(dx - 1, 18, top + 8);
+    } else if (b.kind === 'mart') {
+      // A shop: a blue sign band saying MART, a striped awning, a display window of balls and potions, a glass door.
+      const top = 12;
+      px(0, top, '#f4f1ea', W, H - top); px(0, H - 3, '#d9d2c4', W, 3);
+      px(0, 2, '#2652a8', W, top); px(0, 2, '#3a72d8', W, 2);
+      px(W / 2 - 13, 4, '#ffffff', 26, 9); text('MART', W / 2, 8.5, '#2652a8');
+      for (let x = 0; x < W; x += 6) { px(x, top + 2, x % 12 ? '#ffffff' : '#3a72d8', 6, 5); }
+      px(0, top + 7, '#2652a8', W, 1);
+      const wx = dx > W / 2 ? 4 : dx + 20, ww = W - 20 - 8;
+      px(wx, top + 10, '#4a4f5e', Math.min(ww, 44), 16); px(wx + 1, top + 11, '#cfe8ff', Math.min(ww, 44) - 2, 14);
+      for (let k = 0; k < 4; k++) { const ix = wx + 4 + k * 10; if (ix > wx + Math.min(ww, 44) - 8) break; if (k % 2) { px(ix, top + 16, '#7b3fb5', 4, 7); px(ix + 1, top + 14, '#c9cbd8', 2, 2); } else { g.fillStyle = '#e33'; g.beginPath(); g.arc(ix + 3, top + 19, 3, Math.PI, 0); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(ix + 3, top + 19, 3, 0, Math.PI); g.fill(); } }
+      glassDoor(dx + 1, 14, top + 10);
+    } else if (b.kind === 'training') {
+      // A modern two-storey building: glass floors, a flat roof with a lit sign, pillars and a canopy over glass doors.
+      const top = 10;
+      px(0, top, '#5d6b78', W, H - top); px(0, top, '#748392', W, 2);
+      px(2, 1, '#2c7a42', W - 4, top); px(2, 1, '#3fa05a', W - 4, 2); px(W / 2 - 34, 2, '#16131c', 68, 8); text('TRAINING CENTER', W / 2, 6, '#9be37a');
+      for (const row of [top + 5, top + 23]) for (let x = 6; x < W - 10; x += 14) { if (row > top + 20 && Math.abs(x + 5 - (dx + 8)) < 16) continue; px(x, row, '#2a3644', 11, 13); px(x + 1, row + 1, '#7fc0e8', 9, 11); px(x + 1, row + 1, '#bfe4fa', 9, 3); px(x + 5, row + 1, '#2a3644', 1, 11); }
+      px(0, top + 20, '#3fa05a', W, 2);
+      for (const x of [dx - 6, dx + 20]) px(x, top + 22, '#c9cbd8', 3, H - top - 25);
+      px(dx - 8, top + 22, '#16131c', 32, 3); px(dx - 8, top + 22, '#3fa05a', 32, 1);
+      glassDoor(dx - 1, 18, top + 27);
+      px(0, H - 3, '#3a4552', W, 3);
+    } else {
+      // The Lab and the house keep their sloped roofs.
+      const roof = { lab: ['#8a96a8', '#646f82'], house: ['#d87a3a', '#a8582a'] }[b.kind] || ['#8a96a8', '#646f82'];
+      const wallH = Math.round(H * 0.5);
+      px(2, H - wallH, '#f2ede2', W - 4, wallH - 1); px(2, H - 4, '#cfc7b6', W - 4, 3);
+      g.fillStyle = roof[1]; g.beginPath(); g.moveTo(0, H - wallH + 2); g.lineTo(6, 2); g.lineTo(W - 6, 2); g.lineTo(W, H - wallH + 2); g.fill();
+      g.fillStyle = roof[0]; g.beginPath(); g.moveTo(3, H - wallH); g.lineTo(8, 4); g.lineTo(W - 8, 4); g.lineTo(W - 3, H - wallH); g.fill();
+      for (let y = 8; y < H - wallH; y += 5) px(6, y, roof[1], W - 12, 1);
+      for (let x = 8; x < W - 12; x += 18) if (Math.abs(x + 5 - (dx + 8)) > 12) { px(x, H - wallH + 7, '#5a7ad8', 10, 8); px(x, H - wallH + 7, '#9ec3ff', 10, 3); px(x - 1, H - wallH + 15, '#8a7a66', 12, 1); }
+      px(dx + 3, H - 17, '#4a3a2e', 10, 14); px(dx + 4, H - 16, '#8a5d30', 8, 13); px(dx + 7, H - 16, '#e8e8e8', 2, 13);
+    }
     buildingArt.set(key, c); return c;
   }
 
@@ -505,7 +568,8 @@
       let ground = c;
       if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O') ground = 'G';
       if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
-      if (c === 'p') ground = 'w';
+      if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = 'w';
+      if (c === 'Z' && y >= 2) ground = 'z';
       if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : 'M';
       bg.drawImage(tile(ground, v, ground === 'W' ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') { // a light edge where water meets land
@@ -520,6 +584,9 @@
       if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
       if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
+      if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
+      if (c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
+      if (c === 'v') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('vending', 0), dx, dy - 10) });
     }
     for (const b of m.buildings) {
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
@@ -1589,6 +1656,21 @@
     const bar = $('#waBar'), status = $('#waStatus'), go = $('#waGo');
     const setP = (p, t) => { bar.style.width = `${p}%`; status.textContent = t; };
     if (!SIGNED) { setP(100, 'Log in to start your adventure. Your progress is saved to your account.'); return; }
+    // Invite-only for now (the owner, 21 Nov 2026): the vault's admins, and trainers they let in.
+    const access = ROOT.dataset.access;
+    if (access !== 'ok') {
+      setP(100, access === 'requested' ? 'Your request is with the vault team. You’ll get a notification when you’re in.' : access === 'denied' ? 'Wild Adventures is invite-only for now, and your last request wasn’t approved. You can ask again.' : 'Wild Adventures is invite-only for now. Ask for access and the vault team will let you in.');
+      const ask = $('#waAsk');
+      if (ask) ask.addEventListener('click', async () => {
+        ask.disabled = true;
+        try {
+          const r = await fetch(`${API}/request`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+          ask.textContent = 'Request Sent'; status.textContent = j.text;
+        } catch (e) { status.textContent = e.message; ask.disabled = false; }
+      });
+      return;
+    }
     try {
       setP(20, 'Loading Pokémon…');
       D = await (await fetch(`${API}/data?v=${ROOT.dataset.v}`)).json();

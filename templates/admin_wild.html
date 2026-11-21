@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Game Access · Vault Manager{% endblock %}
+{% block head %}{% include "mgr_head.html" %}{% endblock %}
+{% block layout %}wide{% endblock %}
+{% block content %}
+{#- Who may play Wild Adventures (the owner, 21 Nov 2026): it is for the vault's admins and the trainers they let in.
+    A trainer asks on the game's page; the admins hear about it in their bell and answer here. -#}
+<section class="wrap admin wide dash" id="gameAccess">
+  {% include "admin_tabs.html" %}
+  <h1 class="h1 a-title">Game Access</h1>
+  <div class="dash-grid">
+    <article class="dash-panel dash-wide" id="accessWaiting">
+      <h2 class="dash-h">Asking To Play{% if !waiting.is_empty() %} <small>{{ waiting.len() }}</small>{% endif %}</h2>
+      {% if waiting.is_empty() %}<p class="dash-none">No requests right now.</p>{% else %}
+      <ul class="ga-list">{% for r in waiting %}<li><a href="/trainers/{{ r.0 }}" class="ga-who"><img src="{% if r.2.is_empty() %}/static/img/logo-sm-144.png?v=1{% else %}{{ r.2 }}{% endif %}" alt="" width="40" height="40"><span><b>{{ r.1 }}</b><small>{{ r.3 }}</small></span></a><span class="ga-act"><button type="button" class="btn" data-ga="{{ r.0 }}" data-do="grant">Let In</button><button type="button" class="btn ghost" data-ga="{{ r.0 }}" data-do="deny">Decline</button></span></li>{% endfor %}</ul>
+      {% endif %}
+    </article>
+    <article class="dash-panel dash-wide" id="accessPlayers">
+      <h2 class="dash-h">Can Play <small>Admins Always Can</small></h2>
+      {% if players.is_empty() %}<p class="dash-none">Only the vault's admins so far.</p>{% else %}
+      <ul class="ga-list">{% for r in players %}<li><a href="/trainers/{{ r.0 }}" class="ga-who"><img src="{% if r.2.is_empty() %}/static/img/logo-sm-144.png?v=1{% else %}{{ r.2 }}{% endif %}" alt="" width="40" height="40"><span><b>{{ r.1 }}</b><small>{{ r.3 }}</small></span></a><span class="ga-act"><button type="button" class="btn ghost" data-ga="{{ r.0 }}" data-do="revoke">Take Away Access</button></span></li>{% endfor %}</ul>
+      {% endif %}
+    </article>
+    {% if !declined.is_empty() %}
+    <article class="dash-panel dash-wide" id="accessDeclined">
+      <h2 class="dash-h">Declined</h2>
+      <ul class="ga-list">{% for r in declined %}<li><a href="/trainers/{{ r.0 }}" class="ga-who"><img src="{% if r.2.is_empty() %}/static/img/logo-sm-144.png?v=1{% else %}{{ r.2 }}{% endif %}" alt="" width="40" height="40"><span><b>{{ r.1 }}</b><small>{{ r.3 }}</small></span></a><span class="ga-act"><button type="button" class="btn" data-ga="{{ r.0 }}" data-do="grant">Let In</button></span></li>{% endfor %}</ul>
+    </article>
+    {% endif %}
+  </div>
+</section>
+<style>
+.ga-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ga-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--mgr-line); }
+.ga-list li:first-child { border-top: 0; }
+.ga-who { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text); text-decoration: none; }
+.ga-who img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
+.ga-who span { display: flex; flex-direction: column; min-width: 0; }
+.ga-who small { color: var(--muted); font-size: .8125rem; }
+.ga-act { display: flex; gap: 8px; flex-wrap: wrap; }
+</style>
+<script>
+document.querySelectorAll('[data-ga]').forEach((b) => b.addEventListener('click', async () => {
+  b.disabled = true;
+  try {
+    const r = await fetch('/admin/wild-access/' + b.dataset.ga, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: b.dataset.do }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Something went wrong.');
+    location.reload();
+  } catch (e) { b.disabled = false; alert(e.message); }
+}));
+</script>
+{% endblock %}
