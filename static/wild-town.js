@@ -94,6 +94,14 @@
       px(2, 9, '#7a4f2e', 12, 8); px(2, 9, '#9a6a40', 12, 2);
       const cols = [['#ff6b8a', '#ffd34d'], ['#c79cff', '#ffffff'], ['#ff8a3a', '#ffe08a']][v % 3];
       for (const [x, y, k] of [[4, 5, 0], [8, 3, 1], [11, 6, 0], [6, 7, 1], [10, 8, 0]]) { px(x - 1, y, '#3a8a3f', 3, 3); px(x, y, cols[k], 2, 2); }
+    } else if (kind === 'sakura') {
+      // A cherry tree in bloom: a dark trunk and a round pink crown.
+      c.width = 24; c.height = 34; shadow(8);
+      const circ = (x, y, rr, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); };
+      px(10, 18, '#4a2e22', 4, 14); px(10, 18, '#6b4434', 1, 14); px(7, 20, '#4a2e22', 3, 2); px(14, 21, '#4a2e22', 3, 2);
+      circ(12, 13, 11, '#d9789a'); circ(12, 12, 10.2, v % 2 ? '#f4a6c0' : '#f7b6cc'); circ(8, 9, 5, '#fbd0de'); circ(16, 15, 4.5, '#ef94b2');
+      circ(7, 8, 1.8, '#ffe8f0'); circ(14, 6, 1.4, '#ffe8f0'); circ(18, 11, 1.2, '#ffffff');
+      for (const [x, y] of [[4, 14], [19, 8], [11, 19], [6, 18], [20, 17]]) px(x, y, '#ffd6e4', 1, 1);
     } else if (kind === 'parasol') {
       c.width = 24; c.height = 30;
       px(11, 10, '#e8e8f0', 2, 16); // pole
@@ -338,6 +346,18 @@
         const sway = Math.sin(now / 400 + i) * 0.8;
         g.fillStyle = cols[(i + x0) % cols.length]; g.beginPath(); g.moveTo(fx - 2, fy); g.lineTo(fx + 2, fy); g.lineTo(fx + sway, fy + 5); g.fill();
       }
+    }
+    // Petals falling from the sakura trees.
+    if (!m._sakura) { m._sakura = []; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.t[y][x] === 'y') m._sakura.push([x, y]); }
+    for (const [sx, sy] of m._sakura) {
+      const x0 = sx * T - ox, y0 = sy * T - oy;
+      if (x0 < -30 || y0 < -40 || x0 > vw + 30 || y0 > vh + 30) continue;
+      for (let k = 0; k < 4; k++) {
+        const life = ((now / 2600 + k * 0.27 + sx * 0.13 + sy * 0.07) % 1);
+        const px2 = x0 + 8 + Math.sin(now / 500 + k * 2 + sx) * 6 + (k - 1.5) * 5, py2 = y0 - 14 + life * 30;
+        g.globalAlpha = life < 0.85 ? 0.9 : (1 - life) * 6; g.fillStyle = k % 2 ? '#ffc4d8' : '#ffe0ea'; g.fillRect(Math.round(px2), Math.round(py2), 2, 1);
+      }
+      g.globalAlpha = 1;
     }
     // Each house's mailbox (beside its gate).
     for (const hs of m.houses || []) {

@@ -655,7 +655,7 @@
       const c = m.t[y][x], v = (x * 7 + y * 13) % 8;
       const dx = x * T - ox, dy = y * T - oy;
       let ground = c;
-      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O') ground = 'G';
+      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = 'G';
       if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
       if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
       if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
@@ -674,6 +674,7 @@
       if (c === 'c' && y + 1 < m.h && m.t[y + 1][x] !== 'c') { bg.fillStyle = '#21190f'; bg.fillRect(dx, dy + 13, T, 3); }
       if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
       if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });

@@ -9,7 +9,7 @@
 // Indoors: w wooden floor, Z wall, n counter, m training mat, e door mat (the way out), p potted plant, r rug,
 // q chair, j table, v vending machine, t wall screen, b trophy shelf.
 // Pinewood's streets (release 10i): A road, J pedestrian crossing, l lantern post, i street light, h bench, k bicycle
-// rack, o flower planter, u parasol table, d wooden patio deck (walkable), x bamboo fence.
+// rack, o flower planter, u parasol table, d wooden patio deck (walkable), x bamboo fence, y sakura tree.
 (function (root) {
   const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd']);
   const WILD = new Set(['T', 'R', 'C', 'D']);
@@ -165,6 +165,7 @@
       const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
       building(hx, y0, hw, 3, kind, name);
       const b = m.buildings[m.buildings.length - 1]; b.house = id;
+      set(m, x0, y0 + 1, id % 2 ? 'y' : 'E'); set(m, x0 + w - 1, y0 + 1, id % 2 ? 'E' : 'y');
       rect(m, x0, y0 + 3, 1, 4, 'x'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'x'); rect(m, x0, y0 + 6, w, 1, 'x'); // bamboo
       rect(m, x0 + 1, y0 + 3, w - 2, 3, kind === 'home8' ? 'd' : 'G');
       rect(m, door, y0 + 3, 1, 4, 'P');                            // door → gate → lane
@@ -185,6 +186,10 @@
     set(m, 93, 45, 'l'); set(m, 93, 48, 'l');                     // the gate posts
     m.gate = { x: 93, y1: 45, y2: 48, name: 'SAKURA TOWN' };
     early(84, 44, 'Pinewood Shopping Street. Ramen, sweets, Poké Goods and more!');
+    // Sakura trees (the owner, 21 Nov 2026): the park, the road east, the old village's lawns.
+    for (const [x, y] of [[69, 50], [78, 50], [82, 53], [70, 56], [80, 56], [86, 49], [91, 43], [89, 49], [19, 42], [20, 47], [44, 52], [47, 57]]) {
+      if ('GF'.includes(m.t[y][x])) set(m, x, y, 'y');
+    }
     // The road runs on into the old village, over where the Lab stood.
     rect(m, 42, 44, 4, 2, 'L'); rect(m, 42, 46, 4, 2, 'A'); rect(m, 42, 48, 4, 1, 'L');
     // Pinewood's tall grass (the owner, 21 Nov 2026): Starly, Rattata, Pidgey and Caterpie, all as likely.
