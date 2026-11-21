@@ -404,18 +404,18 @@
     const k = `${id}${shiny ? 's' : ''}`; if (backs.has(k)) return backs.get(k);
     const im = new Image(); im.src = spr(id, { back: true, shiny }); backs.set(k, im); return im;
   }
-  function drawBuddy(bud, x, y, now) {
+  function drawBuddy(bud, x, y, now, st = B) {
     const float = !FEET.has(bud.shape || '');
-    const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (B.moving && Math.floor(now / 110) % 2 ? 1 : 0);
+    const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.
     bg.globalAlpha = 0.25; bg.fillStyle = '#000'; bg.beginPath(); bg.ellipse(x + 8, y + 15, float ? 4 : 5, float ? 1.2 : 1.6, 0, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1;
-    if (B.dir === 'up') {
+    if (st.dir === 'up') {
       const im = backPic(bud.dex, bud.shiny);
       if (im.complete && im.naturalWidth) { bg.imageSmoothingEnabled = true; bg.drawImage(im, x + 8 - 16, y + 16 - 30 - lift, 32, 32); bg.imageSmoothingEnabled = false; return; }
     }
     const im = monIcon(bud.dex);
     if (!im.complete || !im.naturalWidth) return;
-    if (B.dir === 'right') { bg.save(); bg.translate(x * 2 + 16, 0); bg.scale(-1, 1); drawIcon(im, x, y - lift, bud.shiny, now); bg.restore(); }
+    if (st.dir === 'right') { bg.save(); bg.translate(x * 2 + 16, 0); bg.scale(-1, 1); drawIcon(im, x, y - lift, bud.shiny, now); bg.restore(); }
     else drawIcon(im, x, y - lift, bud.shiny, now);
   }
   function drawRing(x, y, col, now) {
@@ -479,6 +479,7 @@
   async function arrived() {
     const m = map();
     posDirty = true;
+    myTrail.push([P.x, P.y]); if (myTrail.length > 40) myTrail.shift();
     if (S && S.buddy) { walkSteps++; reportWalk(); }
     if (spot && (spot.map !== P.map || Math.abs(spot.x - P.x) + Math.abs(spot.y - P.y) > 3)) leaveSpot(true);
     const warp = m.warps.find((w) => w.x === P.x && w.y === P.y);
@@ -509,7 +510,7 @@
     mode = 'busy';
     const f = h('div', { style: 'position:absolute;inset:0;background:#000;z-index:24;opacity:0;transition:opacity .25s' });
     LAYER.append(f); await sleep(20); f.style.opacity = '1'; await sleep(260);
-    await fn(); lastArea = ''; await arrivedQuiet();
+    await fn(); lastArea = ''; others.clear(); myTrail = []; await arrivedQuiet();
     f.style.opacity = '0'; await sleep(260); f.remove();
     mode = 'world';
   }
@@ -535,7 +536,7 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(50, now - last); last = now;
-    update(dt, now); draw(now);
+    update(dt, now); moveOthers(dt); draw(now);
     requestAnimationFrame(frame);
   }
   function update(dt, now) {
@@ -632,6 +633,16 @@
     // The Buddy, one step behind.
     const bud = buddyMon();
     if (bud && mode !== 'title' && B.map === P.map) { const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); }
+    // Other trainers in the game right now, with their Buddies.
+    const tags = [];
+    if (mode !== 'title') for (const o of others.values()) {
+      const dx = Math.round(o.px - ox), dy = Math.round(o.py - oy);
+      if (dx < -32 || dy < -48 || dx > view.bw + 32 || dy > view.bh + 32) continue;
+      const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(o.dir));
+      things.push({ y: o.py + 15.4, draw: () => { bg.drawImage(sheet(o.look), o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20); if (o.busy) drawDots(dx, dy, now); } });
+      if (o.buddy) { const st = o.bud; things.push({ y: st.py + 15, draw: () => drawBuddy(o.buddy, Math.round(st.px - ox), Math.round(st.py - oy), now, st) }); }
+      tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
+    }
     // A wild Pokémon waiting to be battled.
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
@@ -648,6 +659,24 @@
     }
     out.imageSmoothingEnabled = false;
     out.drawImage(buf, 0, 0, view.bw, view.bh, 0, 0, view.bw * view.S * view.dpr, view.bh * view.S * view.dpr);
+    if (tags.length) nameTags(tags);
+  }
+  // Names over other trainers, in a real font on top of the pixels.
+  function nameTags(tags) {
+    const k = view.S * view.dpr, d = view.dpr, fs = Math.round(11 * d), hh = Math.round(16 * d);
+    out.font = `700 ${fs}px system-ui, -apple-system, 'Segoe UI', sans-serif`; out.textAlign = 'center'; out.textBaseline = 'middle';
+    for (const [x, y, name] of tags) {
+      const tx = x * k, ty = y * k - hh / 2 - 2 * d, w = out.measureText(name).width + 12 * d;
+      out.fillStyle = 'rgba(12,14,24,.62)';
+      out.beginPath(); if (out.roundRect) out.roundRect(tx - w / 2, ty - hh / 2, w, hh, hh / 2); else out.rect(tx - w / 2, ty - hh / 2, w, hh); out.fill();
+      out.fillStyle = '#ffffff'; out.fillText(name, tx, ty + d / 2);
+    }
+  }
+  // A trainer in a battle or a menu: three dots over their head.
+  function drawDots(x, y, now) {
+    bg.fillStyle = '#16131c'; bg.fillRect(x + 1, y - 15, 14, 7); bg.fillStyle = '#ffffff'; bg.fillRect(x + 2, y - 14, 12, 5);
+    const k = Math.floor(now / 350) % 4;
+    bg.fillStyle = '#3a3550'; for (let i = 0; i < 3; i++) if (i < k) bg.fillRect(x + 4 + i * 3, y - 12, 2, 2);
   }
 
   // ---------------------------------------------------------------- input
@@ -826,6 +855,70 @@
       show();
     });
   }
+
+  // ---------------------------------------------------------------- other trainers, live
+  // The owner, 21 Nov 2026: "A trainer should be able to see all the trainers and their buddies currently in the
+  // game." About once a second the game says where its trainer stands (and the tiles walked since) and hears who else
+  // is on this map; each one then walks the same tiles here, a little faster when it has catching up to do.
+  const others = new Map();
+  let myTrail = [], hereBusy = false, online = 0;
+  function placeOther(o, x, y, dir) {
+    const m = map(); const [dx, dy] = DIRS[dir] || DIRS.down;
+    const back = m.walk(x - dx, y - dy) ? [x - dx, y - dy] : [x, y];
+    Object.assign(o, { x, y, px: x * 16, py: y * 16, from: [x, y], moving: false, frame: 0, t: 0, dir: dir || 'down' });
+    o.bud = { x: back[0], y: back[1], px: back[0] * 16, py: back[1] * 16, from: back, moving: false, dir: dir || 'down' };
+  }
+  const dirTo = (fx, fy, tx, ty) => (tx > fx ? 'right' : tx < fx ? 'left' : ty > fy ? 'down' : 'up');
+  function stepOther(o, x, y) {
+    if (x === o.x && y === o.y) return;
+    if (Math.abs(x - o.x) + Math.abs(y - o.y) > 1) { placeOther(o, x, y, o.dir); return; }
+    const b = o.bud;
+    b.from = [b.x, b.y]; b.moving = b.x !== o.x || b.y !== o.y; if (b.moving) b.dir = dirTo(b.x, b.y, o.x, o.y); b.x = o.x; b.y = o.y;
+    o.dir = dirTo(o.x, o.y, x, y); o.from = [o.x, o.y]; o.x = x; o.y = y; o.t = 0; o.moving = true;
+  }
+  function moveOthers(dt) {
+    for (const o of others.values()) {
+      if (!o.moving && o.queue.length) { const [x, y] = o.queue.shift(); stepOther(o, x, y); }
+      if (!o.moving) continue;
+      o.t += dt * 4.2 * 16 / 1000 * Math.max(1, o.queue.length / 3);
+      const k = Math.min(1, o.t / 16), b = o.bud;
+      o.px = (o.from[0] + (o.x - o.from[0]) * k) * 16; o.py = (o.from[1] + (o.y - o.from[1]) * k) * 16;
+      o.frame = k < 0.5 ? ((o.x + o.y) % 2 ? 1 : 2) : 0;
+      if (b.moving) { b.px = (b.from[0] + (b.x - b.from[0]) * k) * 16; b.py = (b.from[1] + (b.y - b.from[1]) * k) * 16; }
+      if (k >= 1) { o.moving = false; o.px = o.x * 16; o.py = o.y * 16; o.frame = 0; if (b.moving) { b.moving = false; b.px = b.x * 16; b.py = b.y * 16; } if (!o.queue.length && o.face) o.dir = o.face; }
+    }
+  }
+  async function hereTick() {
+    if (hereBusy || !S || !S.intro || !S.starter || mode === 'title' || document.hidden) return;
+    hereBusy = true;
+    const steps = myTrail.splice(0);
+    try {
+      const r = await fetch(`${API}/here`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ map: P.map, x: P.x, y: P.y, dir: P.dir, busy: mode !== 'world', steps }) });
+      if (!r.ok) return;
+      const j = await r.json();
+      online = j.online || 0;
+      const seen = new Set();
+      for (const t of j.others || []) {
+        seen.add(t.id);
+        let o = others.get(t.id);
+        if (!o) { o = { id: t.id, queue: [], seq: t.seq }; others.set(t.id, o); placeOther(o, t.x, t.y, t.dir); }
+        else if (t.seq > o.seq) {
+          const trail = t.trail || [], fresh = t.seq - o.seq;
+          let tail = trail.slice(-fresh);
+          if (fresh > trail.length || o.queue.length > 30) { o.queue = []; const [x, y] = tail[0] || [t.x, t.y]; placeOther(o, x, y, t.dir); tail = tail.slice(1); }
+          o.queue.push(...tail);
+        }
+        o.seq = t.seq; o.face = t.dir;
+        if (!o.moving && !o.queue.length) o.dir = t.dir;
+        Object.assign(o, { name: t.name, look: t.look, level: t.level, rank: t.rank, busy: t.busy, buddy: t.buddy });
+      }
+      for (const id of [...others.keys()]) if (!seen.has(id)) others.delete(id);
+    } catch (_) { /* next second */ } finally { hereBusy = false; }
+  }
+  setInterval(hereTick, 1000);
+  const hereGone = () => { if (!S || !S.intro) return; try { fetch(`${API}/here`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gone: true }) }); } catch (_) { /* it lapses by itself */ } };
+  addEventListener('pagehide', hereGone);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { hereGone(); others.clear(); } });
 
   // ---------------------------------------------------------------- saving where the trainer is
   async function savePos(now = false) {

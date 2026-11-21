@@ -1265,6 +1265,7 @@ async fn main() {
         .route("/arcade/wild-adventures/trainers/{id}", get(wild_web::trainer_mons))
         .route("/arcade/wild-adventures/trades", get(wild_web::trades))
         .route("/arcade/wild-adventures/leaderboard", get(wild_web::leaderboard))
+        .route("/arcade/wild-adventures/here", post(wild_web::here))
         .route("/arcade/wild-adventures/trade/{op}", post(wild_web::trade))
         .route("/arcade/wild-adventures/{action}", post(wild_web::action))
         .route("/admin/wild/coins", post(wild_web::admin_coins))

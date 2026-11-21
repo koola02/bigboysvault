@@ -9,6 +9,7 @@
 //! - GET  /arcade/wild-adventures/trainers    Other Trainers: every trainer's card and the 5 Pokémon on it
 //! - GET  /arcade/wild-adventures/trainers/{id}  one trainer's Pokémon (to choose what to ask for in a trade)
 //! - GET  /arcade/wild-adventures/trades      the signed-in trainer's trades
+//! - POST /arcade/wild-adventures/here        where the trainer stands; who else is on that map (live)
 //! - POST /arcade/wild-adventures/trade/{op}  offer, accept, confirm, decline, cancel
 //! - POST /admin/wild/coins                   the vault's team gives a trainer coins (admins only)
 
@@ -142,6 +143,7 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
         let out = run(&mut s, &what, &body, now, &locked);
         if out.is_ok() {
             wild::store(&tx, id, &s, now)?;
+            here_card(id, &s);
         }
         tx.commit()?;
         Ok(out.map(|ev| json!({ "events": ev, "save": wild::view(&s, now) })))
@@ -616,4 +618,126 @@ pub async fn leaderboard(State(app): State<App>, h: HeaderMap) -> Res {
     })
     .await?;
     Ok(ok(out))
+}
+
+// ---------------------------------------------------------------- who is in the game right now
+//
+// The owner, 21 Nov 2026: "A trainer should be able to see all the trainers and their buddies currently in the game.
+// We can see them walking, inside the training center etc." Each open game tells the server where its trainer stands
+// about once a second and hears back who else is on the same map. Kept in memory only (one machine): a restart just
+// empties it until the next second.
+
+struct Here {
+    name: String,
+    look: String,
+    level: u32,
+    rank: &'static str,
+    buddy: Option<Value>,
+    map: String,
+    x: i32,
+    y: i32,
+    dir: String,
+    /// In a battle or a menu: shown standing still.
+    busy: bool,
+    at: i64,
+    /// The last tiles walked, and how many tiles ever, so each game can walk the trainer along the same path.
+    trail: std::collections::VecDeque<(i32, i32)>,
+    seq: u64,
+}
+const TRAIL: usize = 24;
+
+static HERE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, Here>>> = std::sync::LazyLock::new(Default::default);
+/// Seconds without word before a trainer leaves everyone's map.
+const HERE_FOR: i64 = 12;
+/// Updates a minute, per trainer (about one a second, with room).
+const HERE_PER_MINUTE: u32 = 150;
+
+fn buddy_card(s: &Save) -> Option<Value> {
+    let m = s.mons.iter().find(|m| m.id == s.buddy && s.buddy != 0)?;
+    let d = m.data();
+    Some(json!({ "dex": d.id, "name": d.name, "shiny": m.shiny, "shape": d.shape }))
+}
+
+/// Refreshes the card others see (name, look, level, Buddy) after anything that may change it.
+fn here_card(id: i64, s: &Save) {
+    if let Ok(mut all) = HERE.lock() {
+        if let Some(h) = all.get_mut(&id) {
+            h.name.clone_from(&s.name);
+            h.look.clone_from(&s.look);
+            h.level = s.level();
+            h.rank = wild::rank(s.level());
+            h.buddy = buddy_card(s);
+        }
+    }
+}
+
+/// `POST /arcade/wild-adventures/here`: where the trainer stands now ({map, x, y, dir, busy}, or {gone: true} on
+/// leaving); answers with everyone else on that map ({id, name, look, level, rank, x, y, dir, busy, buddy}) and how
+/// many trainers are in the game.
+pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let now = crate::unix_now();
+    let key = format!("wild-here|{}|{}", m.id, now / 60);
+    let n = app.limits.get(&key).unwrap_or(0) + 1;
+    app.limits.insert(key, n);
+    if n > HERE_PER_MINUTE {
+        return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "Slow down a little, then try again."));
+    }
+    let id = m.id;
+    if body["gone"].as_bool() == Some(true) {
+        if let Ok(mut all) = HERE.lock() {
+            all.remove(&id);
+        }
+        return Ok(ok(json!({ "ok": true })));
+    }
+    let map = text(&body, "map");
+    if !["valley", "cave", "training"].contains(&map.as_str()) {
+        return Ok(fail(StatusCode::BAD_REQUEST, "There's no such place."));
+    }
+    let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);
+    let dir = ["up", "down", "left", "right"].iter().find(|d| **d == text(&body, "dir")).unwrap_or(&"down").to_string();
+    let busy = body["busy"].as_bool().unwrap_or(false);
+    // The card (name, look, Buddy) comes from the save, never from the page: read it the first time only.
+    let known = HERE.lock().map(|all| all.contains_key(&id)).unwrap_or(false);
+    if !known {
+        let s = with_db(&app, move |c| wild::load(c, id)).await?;
+        if s.look.is_empty() || s.starter.is_empty() {
+            return Ok(ok(json!({ "others": [], "online": 0 })));
+        }
+        if let Ok(mut all) = HERE.lock() {
+            all.insert(id, Here { name: s.name.clone(), look: s.look.clone(), level: s.level(), rank: wild::rank(s.level()), buddy: buddy_card(&s), map: map.clone(), x, y, dir: dir.clone(), busy, at: now, trail: [(x, y)].into(), seq: 1 });
+        }
+    }
+    let Ok(mut all) = HERE.lock() else {
+        return Ok(ok(json!({ "others": [], "online": 0 })));
+    };
+    all.retain(|_, h| now - h.at <= HERE_FOR);
+    if let Some(h) = all.get_mut(&id) {
+        if h.map != map {
+            h.trail.clear();
+        }
+        let walked = body["steps"].as_array().map(|a| a.iter().rev().take(TRAIL).rev().filter_map(|p| Some((p[0].as_i64()?.clamp(0, 400) as i32, p[1].as_i64()?.clamp(0, 400) as i32))).collect::<Vec<_>>()).unwrap_or_default();
+        for p in walked.into_iter().chain(std::iter::once((x, y))) {
+            if h.trail.back() != Some(&p) {
+                h.trail.push_back(p);
+                h.seq += 1;
+            }
+        }
+        while h.trail.len() > TRAIL {
+            h.trail.pop_front();
+        }
+        (h.map, h.x, h.y, h.dir, h.busy, h.at) = (map.clone(), x, y, dir, busy, now);
+    }
+    let others: Vec<Value> = all
+        .iter()
+        .filter(|(k, h)| **k != id && h.map == map)
+        .map(|(k, h)| json!({ "id": k, "name": h.name, "look": h.look, "level": h.level, "rank": h.rank, "x": h.x, "y": h.y, "dir": h.dir, "busy": h.busy, "buddy": h.buddy, "seq": h.seq, "trail": h.trail.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>() }))
+        .collect();
+    Ok(ok(json!({ "others": others, "online": all.len() })))
 }
