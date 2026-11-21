@@ -65,7 +65,8 @@
   const types = (list) => h('span', { class: 'wa-types' }, (list || []).map(typeChip));
   const sp = (slug) => D.species[slug];
   const areaOf = (id) => D.regions.flatMap((r) => r.areas).find((a) => a.id === id);
-  const nightNow = () => { const hr = Math.floor(((Date.now() / 1000 + 8 * 3600) % 86400) / 3600); return hr < 6 || hr >= 18; };
+  // The game's clock (the same as the server's `is_night`): every hour, the last 15 minutes are night.
+  const nightNow = () => { const t = Date.now() / 1000 + (typeof clockSkew === 'number' ? clockSkew : 0); return ((t % 3600) + 3600) % 3600 >= 2700; };
 
   // ---------------------------------------------------------------- trainer sprites (drawn here, 16×20 each)
   const LOOKS = {
@@ -537,7 +538,8 @@
       stepsSince++;
       const a = areaOf(wildArea);
       // Caves (the owner, 21 Nov 2026: "packed"): wild Pokémon only on the gravel patches, and less often.
-      const chance = m.dark ? 0.05 : 0.12;
+      // Pinewood's grass: half as often as out in the wild (the owner, 21 Nov 2026: 50%).
+      const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : 0.12;
       if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
         stepsSince = 0;
         // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
@@ -581,6 +583,7 @@
   }
 
   let last = performance.now();
+  let fogLevel = 0.55, fogAt = 0;
   function frame(now) {
     const dt = Math.min(50, now - last); last = now;
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh }); draw(now);
@@ -721,7 +724,22 @@
       grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, deep ? 'rgba(40,6,0,.82)' : 'rgba(0,0,0,.8)');
       bg.fillStyle = grd; bg.fillRect(0, 0, view.bw, view.bh);
     } else if (!m.indoor && nightNow()) {
-      bg.fillStyle = 'rgba(16,22,70,.42)'; bg.fillRect(0, 0, view.bw, view.bh);
+      // The owner (21 Nov 2026): no fog over everything; the dark and the fog only at the edges, clearing as the
+      // trainer moves.
+      fogLevel += ((P.moving ? 0.12 : 0.55) - fogLevel) * Math.min(1, 0.04 * (now - (fogAt || now)) / 16); fogAt = now;
+      const cx = P.px + 8 - ox, cy = P.py + 4 - oy, R0 = Math.min(view.bw, view.bh) * 0.36, R1 = Math.hypot(view.bw, view.bh) * 0.62;
+      const vg = bg.createRadialGradient(cx, cy, R0, cx, cy, R1);
+      vg.addColorStop(0, 'rgba(10,14,46,0)'); vg.addColorStop(0.45, 'rgba(10,14,46,.5)'); vg.addColorStop(1, 'rgba(6,8,28,.9)');
+      bg.fillStyle = vg; bg.fillRect(0, 0, view.bw, view.bh);
+      for (let i = 0; i < 9; i++) {
+        const side = i % 4, k = (now / 9000 + i * 0.37) % 1;
+        const fx = side === 0 ? -20 + Math.sin(now / 3000 + i) * 14 : side === 1 ? view.bw + 20 - Math.sin(now / 3200 + i) * 14 : k * view.bw;
+        const fy = side < 2 ? k * view.bh : side === 2 ? -16 + Math.sin(now / 2800 + i) * 10 : view.bh + 16 - Math.sin(now / 3100 + i) * 10;
+        const fr = 60 + (i % 3) * 18;
+        const fg = bg.createRadialGradient(fx, fy, 4, fx, fy, fr);
+        fg.addColorStop(0, `rgba(190,205,235,${(0.22 * fogLevel).toFixed(3)})`); fg.addColorStop(1, 'rgba(190,205,235,0)');
+        bg.fillStyle = fg; bg.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+      }
       for (const [lx, ly, col, rad] of window.WATown.lights(m)) { const x = lx - ox, y = ly - oy; if (x < -60 || y < -60 || x > view.bw + 60 || y > view.bh + 60) continue; const gl = bg.createRadialGradient(x, y, 1, x, y, rad); gl.addColorStop(0, `rgba(${col},.55)`); gl.addColorStop(1, `rgba(${col},0)`); bg.fillStyle = gl; bg.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
       for (const b of m.buildings) { const x = b.x * T - ox + b.w * 8, y = (b.y + b.h) * T - oy - 8; const gl = bg.createRadialGradient(x, y, 2, x, y, 40); gl.addColorStop(0, 'rgba(255,220,140,.35)'); gl.addColorStop(1, 'rgba(255,220,140,0)'); bg.fillStyle = gl; bg.fillRect(x - 40, y - 40, 80, 80); }
     }

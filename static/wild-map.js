@@ -66,7 +66,8 @@
     building(25, 50, 7, 4, 'training', 'Training Center');
     m.warps.push({ x: 28, y: 53, to: 'training', tx: 9, ty: 11, dir: 'up' });
     building(36, 50, 4, 3, 'house', 'Your House');
-    building(40, 44, 5, 3, 'lab', "Professor Oak's Lab");
+    // The Lab stood where the new street now comes in (the owner, 21 Nov 2026): it moved beside the Pokémart.
+    building(40, 41, 5, 3, 'lab', "Professor Oak's Lab");
     // The gate north to the meadow.
     rect(m, 31, 37, 2, 4, 'P'); rect(m, 31, 40, 2, 1, 'P');
     path(m, [[31, 36], [31, 44]]);
@@ -184,6 +185,11 @@
     set(m, 93, 45, 'l'); set(m, 93, 48, 'l');                     // the gate posts
     m.gate = { x: 93, y1: 45, y2: 48, name: 'SAKURA TOWN' };
     early(84, 44, 'Pinewood Shopping Street. Ramen, sweets, Poké Goods and more!');
+    // The road runs on into the old village, over where the Lab stood.
+    rect(m, 42, 44, 4, 2, 'L'); rect(m, 42, 46, 4, 2, 'A'); rect(m, 42, 48, 4, 1, 'L');
+    // Pinewood's tall grass (the owner, 21 Nov 2026): Starly, Rattata, Pidgey and Caterpie, all as likely.
+    rect(m, 19, 49, 3, 5, 'T', ['G', 'F']); rect(m, 42, 50, 3, 4, 'T', ['G', 'F']);
+    rect(m, 68, 54, 5, 2, 'T', ['G', 'F']); rect(m, 79, 54, 4, 2, 'T', ['G', 'F']);
 
     // Keep the outer border solid.
     for (let x = 0; x < m.w; x++) { if (m.t[m.h - 1][x] !== 'X') m.t[m.h - 1][x] = 'E'; }
@@ -199,7 +205,7 @@
 
     // People.
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
-    npc('oak', 39, 46, 'oak', 'down', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Try again after 6 PM!']);
+    npc('oak', 39, 46, 'oak', 'down', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Night falls for 15 minutes every hour!']);
     npc('joy', 26, 45, 'joy', 'down', ['Welcome to the Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
     // Blissey helps Nurse Joy (the owner, 21 Nov 2026).
     npc('blissey', 27, 45, null, 'down', ['Bliss! Blissey!', 'Blissey hums happily. It looks ready to help heal your Pokémon.'], { mon: 242, name: 'Blissey' });

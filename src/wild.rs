@@ -109,6 +109,9 @@ pub struct Area {
     pub unlock: u32,
     #[serde(default)]
     pub hidden: bool,
+    /// Every Pokémon of the place as likely as the others, whatever its rarity (Pinewood, 21 Nov 2026).
+    #[serde(default)]
+    pub tied: bool,
     pub levels: [u32; 2],
     pub wild: Vec<Wild>,
 }
@@ -807,10 +810,13 @@ impl Save {
 
 // ---------------------------------------------------------------- time of day
 
-/// Night in Manila (6 PM to 6 AM): some Pokémon only come out then.
+/// The game's own clock (the owner, 21 Nov 2026: a day lasts about an hour, night only 15 minutes): every hour, the
+/// last 15 minutes are night. Night Pokémon and evolutions that need the night follow it; the Training Center keeps
+/// real time.
+pub const DAY_SECS: i64 = 3600;
+pub const NIGHT_SECS: i64 = 900;
 pub fn is_night(now: i64) -> bool {
-    let h = (now + 8 * 3600).rem_euclid(86_400) / 3600;
-    !(6..18).contains(&h)
+    now.rem_euclid(DAY_SECS) >= DAY_SECS - NIGHT_SECS
 }
 
 // ---------------------------------------------------------------- encounters
@@ -818,6 +824,19 @@ pub fn is_night(now: i64) -> bool {
 /// Who appears in an area: first a rarity by the owner's chances, then a Pokémon of that rarity from the area's list
 /// (a shiny counts with its own rarity). A rarity the area has nobody for falls back to the next more common one.
 pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
+    if area.tied {
+        // Pinewood: one of its Pokémon, each as likely; a shiny as rarely as the Shiny Legendary / Mythical tier.
+        let list: Vec<&Wild> = area.wild.iter().filter(|w| !((w.time == "day" && night) || (w.time == "night" && !night)) && species(&w.p).is_some()).collect();
+        if list.is_empty() {
+            return None;
+        }
+        let w = list[rng.below(list.len() as u32) as usize];
+        let shiny = rng.below(1000) < rarity_chances()[6];
+        let s = species(&w.p)?;
+        let tier = tier_key(if shiny { &s.shiny_tier } else { &s.tier });
+        let level = if w.level > 0 { w.level } else { rng.range(area.levels[0], area.levels[1]) };
+        return Some((w.p.clone(), shiny, level.max(1), tier));
+    }
     let mut by_tier: HashMap<&str, Vec<(String, bool, f64, u32)>> = HashMap::new();
     for w in &area.wild {
         if (w.time == "day" && night) || (w.time == "night" && !night) {
@@ -2761,8 +2780,22 @@ mod tests {
         assert!(set_character(&mut s, "ash", "R", 1).is_err());
         assert!(set_character(&mut s, "ash", "  Red   Trainer ", 1).is_ok());
         assert_eq!(s.name, "Red Trainer");
-        assert!(!is_night(0), "8 AM in Manila");
-        assert!(is_night(12 * 3600), "8 PM in Manila");
+        // The game's clock: 45 minutes of day, then 15 of night, every hour.
+        assert!(!is_night(0) && !is_night(DAY_SECS - NIGHT_SECS - 1));
+        assert!(is_night(DAY_SECS - NIGHT_SECS) && is_night(DAY_SECS - 1) && !is_night(DAY_SECS));
+        // Pinewood: Starly, Rattata, Pidgey and Caterpie, each about a quarter.
+        let village = area("village").unwrap();
+        let mut rng2 = Rng::seeded(5);
+        let mut n: HashMap<String, u32> = HashMap::new();
+        let mut shinies = 0;
+        for _ in 0..8000 {
+            let (sp, sh, _, _) = roll_encounter(village, false, &mut rng2).unwrap();
+            *n.entry(sp).or_default() += 1;
+            shinies += u32::from(sh);
+        }
+        assert!(shinies < 160, "about 0.9% shiny: {shinies}");
+        assert_eq!(n.len(), 4, "{n:?}");
+        assert!(n.values().all(|c| (1700..2300).contains(c)), "{n:?}");
     }
 
     #[test]

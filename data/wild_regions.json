@@ -15,10 +15,28 @@
           "name": "Pinewood Village",
           "unlock": 1,
           "levels": [
-            0,
-            0
+            2,
+            4
           ],
-          "wild": []
+          "wild": [
+            {
+              "p": "starly",
+              "w": 1
+            },
+            {
+              "p": "rattata",
+              "w": 1
+            },
+            {
+              "p": "pidgey",
+              "w": 1
+            },
+            {
+              "p": "caterpie",
+              "w": 1
+            }
+          ],
+          "tied": true
         },
         {
           "id": "meadow",
