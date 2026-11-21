@@ -54,6 +54,9 @@ pub struct Species {
     /// Weight in tenths of a kilogram (Low Kick, Heavy Slam …).
     #[serde(default)]
     pub weight: u32,
+    /// Training points it gives when beaten (release 11g).
+    #[serde(default)]
+    pub ev: [u32; 6],
     pub evolves: Vec<Evo>,
     pub tier: String,
     pub shiny_tier: String,
@@ -221,7 +224,7 @@ fn rarity_catch(tier: &str) -> f64 {
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
-pub const ITEMS: [(&str, &str, u32); 25] = [
+pub const ITEMS: [(&str, &str, u32); 34] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
@@ -238,6 +241,16 @@ pub const ITEMS: [(&str, &str, u32); 25] = [
     ("heal-ball", "Heal Ball", 300),
     ("friend-ball", "Friend Ball", 600),
     ("luxury-ball", "Luxury Ball", 3000),
+    // Training items (release 11g).
+    ("ability-capsule", "Ability Capsule", 8000),
+    ("everstone", "Everstone", 1500),
+    ("adamant-mint", "Adamant Mint", 4000),
+    ("jolly-mint", "Jolly Mint", 4000),
+    ("modest-mint", "Modest Mint", 4000),
+    ("timid-mint", "Timid Mint", 4000),
+    ("bold-mint", "Bold Mint", 4000),
+    ("calm-mint", "Calm Mint", 4000),
+    ("serious-mint", "Serious Mint", 4000),
     ("potion", "Potion", 300),
     ("super-potion", "Super Potion", 700),
     ("full-heal", "Full Heal", 600),
@@ -394,6 +407,13 @@ pub struct Mon {
     /// Items it found as a Buddy (release 10l).
     #[serde(default)]
     pub found: u32,
+    /// Training points per stat (release 11g: 252 a stat, 510 in all), a Mint's nature, and an Everstone held.
+    #[serde(default)]
+    pub evs: [u32; 6],
+    #[serde(default)]
+    pub mint: String,
+    #[serde(default)]
+    pub everstone: bool,
     /// In a trainer battle: its trainer's name, so every line reads "Hayme's Pikachu" for both (release 10h).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag: String,
@@ -493,12 +513,17 @@ impl Mon {
     /// The stat (0 HP .. 5 Speed) at this level, with this Pokémon's own strengths (IVs), its nature and its training.
     pub fn stat(&self, i: usize) -> u32 {
         let b = self.data().stats[i];
-        let core = (2 * b + self.ivs[i]) * self.level / 100;
+        // Training points: a quarter of them, as in the games (release 11g).
+        let core = (2 * b + self.ivs[i] + self.evs[i] / 4) * self.level / 100;
         if i == 0 {
             core + self.level + 10 + self.bonus[i]
         } else {
-            (f64::from(core + 5) * engine::nature_mult(self.nature(), i)).floor() as u32 + self.bonus[i]
+            (f64::from(core + 5) * engine::nature_mult(self.eff_nature(), i)).floor() as u32 + self.bonus[i]
         }
+    }
+    /// The nature its stats follow: a Mint's, if it had one (release 11g).
+    pub fn eff_nature(&self) -> &str {
+        if self.mint.is_empty() { self.nature() } else { &self.mint }
     }
     pub fn nature(&self) -> &str {
         if self.nature.is_empty() {
@@ -539,7 +564,7 @@ impl Mon {
         let moves = keep.into_iter().map(|m| { let pp = mv(&m).map_or(10, |x| x.pp); (m, pp) }).collect();
         let nature = engine::NATURES[rng.below(25) as usize].0.to_string();
         let aslot = Some(rng.below(s.abilities.len().max(1) as u32) as u8);
-        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, tag: String::new() };
+        let mut m = Mon { id: 0, sp: sp.into(), shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new() };
         m.hp = m.max_hp();
         m
     }
@@ -1362,6 +1387,7 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
     let ff = farm_factor(save, &w.sp, now);
     let base = ((wild_xp(w.level, &b.tier, &b.area) as f64) * ff).round().max(1.0) as u64;
     share_xp(save, b.mine, base, w.level, now, rng, ev);
+    gain_evs(save, b.mine, w.data().ev);
     // Coins went down with experience (release 10f): 7 a level of the Pokémon beaten (was 12).
     let coins = u64::from(w.level) * 7;
     save.money += coins;
@@ -1832,7 +1858,7 @@ fn evolution_ready(save: &Save, id: u64, now: i64) -> Option<String> {
     let night = is_night(now);
     m.data().evolves.iter().find(|e| {
         let time_ok = e.time.is_empty() || (e.time == "night") == night;
-        time_ok && ((e.kind == "level" && m.level >= e.level) || (e.kind == "friend" && m.friend >= 160))
+        !m.everstone && time_ok && ((e.kind == "level" && m.level >= e.level) || (e.kind == "friend" && m.friend >= 160))
     }).map(|e| e.into.clone())
 }
 
@@ -2296,13 +2322,31 @@ pub fn buy(save: &mut Save, item: &str, qty: u32, now: i64) -> Out {
     Ok(vec![json!({ "t": "text", "text": format!("You bought {qty} × {name}.") })])
 }
 
+/// Training points from beating a Pokémon (release 11g): its yield, at most 252 a stat and 510 in all.
+pub fn gain_evs(save: &mut Save, id: u64, yield_: [u32; 6]) {
+    if let Some(m) = save.mon_mut(id) {
+        for (i, y) in yield_.iter().enumerate() {
+            let room = 510u32.saturating_sub(m.evs.iter().sum());
+            let add = (*y).min(252 - m.evs[i].min(252)).min(room);
+            m.evs[i] += add;
+        }
+    }
+}
+
+/// The Mints (release 11g): each sets the nature its stats follow.
+pub const MINTS: [(&str, &str); 7] = [
+    ("adamant-mint", "Adamant"), ("jolly-mint", "Jolly"), ("modest-mint", "Modest"), ("timid-mint", "Timid"),
+    ("bold-mint", "Bold"), ("calm-mint", "Calm"), ("serious-mint", "Serious"),
+];
+
 /// An item from the bag on a Pokémon, outside a battle: healing, a Rare Candy, or an evolution stone.
 pub fn use_item(save: &mut Save, item: &str, id: u64, now: i64, rng: &mut Rng) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
-    if save.items.get(item).copied().unwrap_or(0) == 0 {
-        return Err(format!("You don't have a {}.", item_name(item)));
+    let taking_back = item == "everstone" && save.mon(id).is_some_and(|m| m.everstone);
+    if save.items.get(item).copied().unwrap_or(0) == 0 && !taking_back {
+        return Err(format!("You don't have any {}s.", item_name(item)));
     }
     if item == "rare-candy" {
         let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
@@ -2317,6 +2361,37 @@ pub fn use_item(save: &mut Save, item: &str, id: u64, now: i64, rng: &mut Rng) -
         let mut ev = vec![];
         gain_xp(save, id, need, now, rng, &mut ev);
         return Ok(ev);
+    }
+    // The Ability Capsule, Mints and the Everstone (release 11g).
+    if item == "ability-capsule" || item == "everstone" || MINTS.iter().any(|x| x.0 == item) {
+        let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
+        let name = m.data().name.clone();
+        let text = if item == "ability-capsule" {
+            let list = m.data().abilities.clone();
+            if list.len() < 2 {
+                return Err(format!("{name} has only one ability."));
+            }
+            let now_slot = m.aslot.map_or((engine::mix(m.id) % 2) as usize, usize::from) % list.len();
+            m.aslot = Some(((now_slot + 1) % 2) as u8);
+            format!("{name}'s ability became {}!", abilities::title(m.ability()))
+        } else if item == "everstone" {
+            if m.everstone {
+                m.everstone = false;
+                *save.items.entry("everstone".into()).or_default() += 1;
+                return Ok(vec![json!({ "t": "text", "text": format!("{name} gave back its Everstone. It can evolve again.") })]);
+            }
+            m.everstone = true;
+            format!("{name} is holding an Everstone. It won't evolve by level or friendship (stones still work). Use another on it to take it back.")
+        } else {
+            let nat = MINTS.iter().find(|x| x.0 == item).map(|x| x.1).unwrap_or("Serious");
+            if m.eff_nature() == nat {
+                return Err(format!("{name}'s stats already follow {nat}."));
+            }
+            m.mint = nat.to_string();
+            format!("{name}'s stats now follow the {nat} nature.")
+        };
+        take_item(save, item)?;
+        return Ok(vec![json!({ "t": "text", "text": text })]);
     }
     let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
     if item.ends_with("-stone") {
@@ -2563,8 +2638,8 @@ fn mon_view(m: &Mon) -> Value {
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
         "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { s.shiny_tier.clone() } else { s.tier.clone() }, "shape": s.shape,
-        "found": m.found, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
-        "nature_down": engine::NATURES.iter().find(|n| n.0 == m.nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
+        "found": m.found, "evs": m.evs, "mint": m.mint, "everstone": m.everstone, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
+        "nature_down": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
         "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
     })
 }
@@ -3427,10 +3502,10 @@ pub const ITEM_TIERS: [(&str, &str, u32); 6] = [
 /// Each rarity's own items.
 pub const ITEM_POOLS: [&[&str]; 6] = [
     &["poke-ball", "potion"],
-    &["great-ball", "super-potion", "full-heal", "heal-ball", "friend-ball"],
+    &["great-ball", "super-potion", "full-heal", "heal-ball", "friend-ball", "everstone"],
     &["ultra-ball", "revive", "leaf-stone", "fire-stone", "water-stone", "thunder-stone", "moon-stone", "sun-stone", "quick-ball", "timer-ball", "dusk-ball", "net-ball", "dive-ball", "nest-ball", "repeat-ball"],
-    &["max-potion", "max-revive", "dusk-stone", "dawn-stone", "shiny-stone", "ice-stone", "level-ball", "luxury-ball"],
-    &["rare-candy"],
+    &["max-potion", "max-revive", "dusk-stone", "dawn-stone", "shiny-stone", "ice-stone", "level-ball", "luxury-ball", "adamant-mint", "jolly-mint", "modest-mint", "timid-mint", "bold-mint", "calm-mint", "serious-mint"],
+    &["rare-candy", "ability-capsule"],
     &["master-ball"],
 ];
 /// Finds a day (Manila day), so walking back and forth can't farm them.
@@ -3838,5 +3913,41 @@ mod outbreak_tests {
         let count = |m: f64, rng: &mut Rng| (0..20_000).filter(|_| roll_encounter_with(meadow, false, m, rng).unwrap().1).count();
         let (plain, charm) = (count(1.0, &mut rng), count(2.0, &mut rng));
         assert!(charm as f64 > plain as f64 * 1.5, "{plain} {charm}");
+    }
+}
+
+#[cfg(test)]
+mod training_tests {
+    use super::*;
+
+    #[test]
+    fn training_points_and_items() {
+        let mut rng = Rng::seeded(8);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let id = s.party[0];
+        s.mon_mut(id).unwrap().level = 50;
+        let before = s.mon(id).unwrap().stat(5);
+        for _ in 0..200 {
+            gain_evs(&mut s, id, [0, 0, 0, 0, 0, 2]);
+        }
+        let m = s.mon(id).unwrap();
+        assert_eq!(m.evs[5], 252, "at most 252 a stat");
+        assert!(m.stat(5) > before, "Speed went up");
+        gain_evs(&mut s, id, [252, 252, 252, 0, 0, 0]);
+        assert_eq!(s.mon(id).unwrap().evs.iter().sum::<u32>(), 510, "510 in all");
+        // A Mint changes the nature the stats follow.
+        s.items.insert("adamant-mint".into(), 1);
+        use_item(&mut s, "adamant-mint", id, 0, &mut rng).unwrap();
+        assert_eq!(s.mon(id).unwrap().eff_nature(), "Adamant");
+        // An Everstone stops a level evolution; using another takes it back.
+        s.items.insert("everstone".into(), 1);
+        use_item(&mut s, "everstone", id, 0, &mut rng).unwrap();
+        assert!(s.mon(id).unwrap().everstone);
+        assert!(evolution_ready(&s, id, 0).is_none(), "Charmander Lv. 50 holding an Everstone");
+        use_item(&mut s, "everstone", id, 0, &mut rng).unwrap();
+        assert!(!s.mon(id).unwrap().everstone);
+        assert_eq!(s.items.get("everstone"), Some(&1));
     }
 }

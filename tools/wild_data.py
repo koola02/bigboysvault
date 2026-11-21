@@ -310,6 +310,8 @@ for slug in all_species:
         "shape": (sp.get("shape") or {}).get("name", ""),
         # Tenths of a kilogram (Low Kick, Grass Knot, Heavy Slam, Heat Crash).
         "weight": p.get("weight") or 0,
+        # Training points a beaten one gives (HP, Attack, Defense, Sp. Atk, Sp. Def, Speed).
+        "ev": [next((s["effort"] for s in p["stats"] if s["stat"]["name"] == k), 0) for k in ("hp", "attack", "defense", "special-attack", "special-defense", "speed")],
         "family": n["chain"],
         "from": n["parent"] or "",
         "evolves": [evo_text(d, k) for k in n["kids"] for d in nodes[k]["how"][:1]],
