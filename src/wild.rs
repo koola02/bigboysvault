@@ -725,7 +725,9 @@ fn share_xp(save: &mut Save, battler: u64, base: u64, foe_level: u32, now: i64, 
     let each = if others.is_empty() { 0.0 } else { 0.5 / others.len() as f64 };
     for (id, share) in std::iter::once((battler, 1.0)).chain(others.into_iter().map(|id| (id, each))) {
         let Some(m) = save.mon(id) else { continue };
-        let n = ((base as f64) * share * gap_factor(m.level, foe_level)).round().max(1.0) as u64;
+        // A very loyal Pokémon learns a little faster (×1.2, the compendium's Affection).
+        let bond = if m.friend >= 220 { 1.2 } else { 1.0 };
+        let n = ((base as f64) * share * bond * gap_factor(m.level, foe_level)).round().max(1.0) as u64;
         gain_xp(save, id, n, now, rng, ev);
     }
 }
@@ -3334,5 +3336,25 @@ mod status_wears_off_tests {
         let ev = buddy_walk(&mut s, 25, 110, &mut rng).unwrap();
         assert!(s.mon(id).unwrap().status.is_empty(), "40 steps of walking: the burn wore off");
         assert!(ev.iter().any(|e| e["t"] == "cured"));
+    }
+}
+
+#[cfg(test)]
+mod exact_rules_tests {
+    use super::engine::{multi_hits, poke_round};
+    use super::*;
+
+    #[test]
+    fn the_games_rounding_and_odds() {
+        assert_eq!(poke_round(61, 2048), 30, "30.5 rounds down");
+        assert_eq!(poke_round(41, 3072), 31, "30.75 rounds up");
+        assert_eq!(poke_round(20, 6144), 30);
+        let mut rng = Rng::seeded(3);
+        let mut n = [0u32; 6];
+        for _ in 0..20_000 {
+            n[multi_hits(&mut rng) as usize] += 1;
+        }
+        assert!((6_500..7_500).contains(&n[2]) && (6_500..7_500).contains(&n[3]), "{n:?}");
+        assert!((2_600..3_400).contains(&n[4]) && (2_600..3_400).contains(&n[5]), "{n:?}");
     }
 }

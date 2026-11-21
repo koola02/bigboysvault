@@ -198,27 +198,57 @@ pub fn damage(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m
     if ab::ignores_stages(user) {
         d_stage = 0;
     }
-    let a = f64::from(user.stat(ai)) * stage_mult(a_stage) * ab::attack_mult(user, physical);
+    let a = (f64::from(user.stat(ai)) * stage_mult(a_stage) * ab::attack_mult(user, physical)).floor().max(1.0);
     let mut d = f64::from(target.stat(di)) * stage_mult(d_stage) * ab::defense_mult(target, physical);
     if !physical && field.weather == "sand" && target.data().types.iter().any(|t| t == "rock") {
         d *= 1.5;
     }
+    let d = d.floor().max(1.0);
     let power = if struggle { 50 } else { m.power.max(1) };
     let power = ((f64::from(power) * ab::power_mult(user, us, m, field)).round() as u32).max(1);
-    let mut x = f64::from(raw_damage(user.level, power, a, d, rng));
-    x *= weather_mult(field, &m.kind);
+    // The games' order: base, weather, critical hit, random roll (85–100), same type, type, burn, the rest; each
+    // multiplier over 4096, rounded the games' way (½ rounds down), the random roll and the type cut down.
+    let base = ((((2 * user.level / 5 + 2) as f64) * f64::from(power) * a / d).floor() / 50.0).floor() as u64 + 2;
+    let mut x = poke_round(base, (weather_mult(field, &m.kind) * 4096.0) as u64);
     if crit {
-        x *= if ab::has(user, "sniper") { 2.25 } else { 1.5 };
+        x = poke_round(x, if ab::has(user, "sniper") { 9216 } else { 6144 });
     }
+    x = x * u64::from(rng.range(85, 100)) / 100;
     if !struggle && user.data().types.contains(&m.kind) {
-        x *= if ab::has(user, "adaptability") { 2.0 } else { 1.5 };
+        x = poke_round(x, if ab::has(user, "adaptability") { 8192 } else { 6144 });
     }
-    x *= eff;
+    x = (x as f64 * eff).floor() as u64;
     if physical && user.status == "brn" && !ab::has(user, "guts") {
-        x *= 0.5;
+        x = poke_round(x, 2048);
     }
-    x *= ab::final_mult(user, target, m, eff);
-    ((x.floor() as u32).max(1), crit)
+    x = poke_round(x, (ab::final_mult(user, target, m, eff) * 4096.0).round() as u64);
+    let x = if eff == 0.0 { 0 } else { x.max(1) };
+    ((x.min(u64::from(u32::MAX)) as u32).max(1), crit)
+}
+
+/// The games' rounding for a multiplier over 4096: exactly a half rounds down, more than a half rounds up.
+pub fn poke_round(x: u64, m4096: u64) -> u64 {
+    let p = x * m4096;
+    p / 4096 + u64::from(p % 4096 > 2048)
+}
+
+/// How many times a 2–5 hit move hits: 2 or 3 times 35% each, 4 or 5 times 15% each.
+pub fn multi_hits(rng: &mut Rng) -> u32 {
+    match rng.below(100) {
+        0..=34 => 2,
+        35..=69 => 3,
+        70..=84 => 4,
+        _ => 5,
+    }
+}
+
+/// Powder and spore moves: Grass types and Overcoat aren't touched by them.
+pub const POWDER: [&str; 4] = ["cotton-spore", "poison-powder", "sleep-powder", "spore"];
+
+/// Friendship in wild battles (the compendium's Affection, never in battles between trainers): how likely a very
+/// loyal Pokémon is to hang on at 1 HP.
+fn bond_endure(m: &Mon) -> u32 {
+    if m.friend >= 220 { 15 } else if m.friend >= 180 { 10 } else { 0 }
 }
 
 // ------------------------------------------------------------------ conditions
@@ -371,11 +401,18 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     // Accuracy (0 never misses). A move aimed at the user always lands; so does every move with No Guard.
     let aims_at_target = !(m.cls == "status" && m.on_self && m.ail.is_empty());
     if aims_at_target && m.acc > 0 && !ab::always_hits(user, target) {
-        let p = f64::from(m.acc) * acc_mult(us.stages[5]) / acc_mult(them.stages[6]) * ab::accuracy_mult(user, target, m, field);
+        let mut p = f64::from(m.acc) * acc_mult(us.stages[5]) / acc_mult(them.stages[6]) * ab::accuracy_mult(user, target, m, field);
+        if !me && matches!(foe, Foe::Wild) && target.friend >= 200 {
+            p *= 0.9;
+        }
         if rng.unit() * 100.0 >= p {
             ev.push(json!({ "t": "miss", "side": who, "text": format!("{uname}'s attack missed!") }));
             return (false, false);
         }
+    }
+    if POWDER.contains(&slug) && (target.data().types.iter().any(|t| t == "grass") || ab::has(target, "overcoat")) {
+        ev.push(json!({ "t": "immune", "side": other, "text": format!("It doesn't affect {}…", ab::lower_the(&tname)) }));
+        return (false, false);
     }
     let damaging = m.cls != "status" || (!m.special.is_empty() && m.special != "leech_seed");
     let struggle = m.special == "struggle";
@@ -428,7 +465,17 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             ev.push(json!({ "t": "text", "text": format!("{tname} avoided damage with {}!", ab::title("wonder-guard")) }));
             return (false, false);
         }
-        let hits = if m.hits[1] > 1 { if ab::has(user, "skill-link") { m.hits[1] } else { rng.range(m.hits[0], m.hits[1]) } } else { 1 };
+        let hits = if m.hits[1] > 1 {
+            if ab::has(user, "skill-link") { m.hits[1] } else if m.hits == [2, 5] { multi_hits(rng) } else { rng.range(m.hits[0], m.hits[1]) }
+        } else {
+            1
+        };
+        // A very friendly Pokémon (255) lands critical hits twice as often in wild battles.
+        let bond_crit = me && matches!(foe, Foe::Wild) && user.friend >= 255;
+        if bond_crit {
+            us.crit += 1;
+        }
+        let mut toughed = false;
         let mut crit_any = false;
         let mut n = 0;
         let mut sturdy = false;
@@ -446,6 +493,14 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             if ab::has(target, "sturdy") && target.hp == target.max_hp() && d >= target.hp && target.hp > 1 {
                 d = target.hp - 1;
                 sturdy = true;
+            }
+            // Friendship: the trainer's very loyal Pokémon may hang on with 1 HP (wild battles only).
+            if !me && matches!(foe, Foe::Wild) && d >= target.hp && target.hp > 1 && !sturdy && !toughed {
+                let ch = bond_endure(target);
+                if ch > 0 && rng.chance(ch) {
+                    d = target.hp - 1;
+                    toughed = true;
+                }
             }
             d = d.min(target.hp);
             target.hp -= d;
@@ -471,8 +526,14 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
         if hits > 1 {
             ev.push(json!({ "t": "text", "text": format!("It hit {n} times!") }));
         }
+        if bond_crit {
+            us.crit -= 1;
+        }
         if sturdy {
             ev.push(json!({ "t": "text", "text": format!("{tname} endured the hit with {}!", ab::title("sturdy")) }));
+        }
+        if toughed {
+            ev.push(json!({ "t": "text", "text": format!("{tname} toughed it out so you wouldn't feel sad!") }));
         }
         // Drain heals the user; a negative drain is recoil (Rock Head and Magic Guard take none, except Struggle's).
         if m.drain > 0 && dealt > 0 && user.hp > 0 {
@@ -633,6 +694,11 @@ pub fn end_of_turn(m: &mut Mon, side: &mut Side, other: &mut Mon, field: &Field,
     let who = if mine { "me" } else { "foe" };
     let name = name_of(m, mine, foe);
     ab::end_turn(m, side, field, mine, foe, rng, ev);
+    if mine && matches!(foe, Foe::Wild) && m.hp > 0 && m.friend >= 220 && !m.status.is_empty() && rng.chance(20) {
+        m.status.clear();
+        m.sleep = 0;
+        ev.push(json!({ "t": "status", "side": who, "status": "", "text": format!("{name} shook off its condition so you wouldn't worry!") }));
+    }
     if m.hp > 0 && !ab::only_attacks_hurt(m) {
         let poisoned = m.status == "psn" || m.status == "tox";
         if poisoned && ab::has(m, "poison-heal") {
