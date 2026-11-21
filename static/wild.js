@@ -1228,6 +1228,8 @@
   function updateHud() {
     if (!S || !S.look) return;
     HUD.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('button', { type: 'button', class: 'wa-hud-bud', 'aria-label': 'Your Buddy', onclick: () => { if (mode === 'world') openMenu('team'); } }, ...budCard()));
+    // The cards at the top of an open menu too, so coins change the moment something is bought.
+    document.querySelectorAll('.wm-me').forEach((el) => el.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard())));
     if (S.buddy !== lastBuddy) { lastBuddy = S.buddy; placeBuddy(); }
   }
   function openMenu(tab = 'team', detail) {
