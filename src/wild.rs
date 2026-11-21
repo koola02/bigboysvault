@@ -1353,8 +1353,8 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
 
 // ---------------------------------------------------------------- the Pokémon Buddy
 
-/// Steps a Buddy walks for each reward of experience.
-pub const BUDDY_STEPS: u32 = 25;
+/// Steps a Buddy walks for each reward of experience (the owner, 21 Nov 2026: 200, not 25).
+pub const BUDDY_STEPS: u32 = 200;
 
 /// The Pokémon that walks with the trainer on the map (0: none).
 pub fn set_buddy(save: &mut Save, id: u64) -> Out {
@@ -1384,7 +1384,7 @@ pub fn buddy_walk(save: &mut Save, steps: u32, now: i64, rng: &mut Rng) -> Out {
     let mut gain = 0u64;
     while save.buddy_left >= BUDDY_STEPS {
         save.buddy_left -= BUDDY_STEPS;
-        gain += 4 + u64::from(level);
+        gain += 10 + 3 * u64::from(level);
     }
     let mut ev = vec![];
     if gain > 0 {
@@ -2361,14 +2361,15 @@ mod tests {
         let id = s.party[0];
         set_buddy(&mut s, id).unwrap();
         let xp0 = s.mons[0].xp;
-        buddy_walk(&mut s, 24, 100, &mut rng).unwrap();
-        assert_eq!(s.mons[0].xp, xp0, "not yet: 25 steps a reward");
-        buddy_walk(&mut s, 1, 110, &mut rng).unwrap();
-        assert_eq!(s.mons[0].xp, xp0 + 4 + 5, "4 + its level");
-        // More steps than anyone could walk count only as many as could be walked.
+        buddy_walk(&mut s, 199, 100, &mut rng).unwrap();
+        assert_eq!(s.mons[0].xp, xp0, "not yet: 200 steps a reward");
+        buddy_walk(&mut s, 1, 200, &mut rng).unwrap();
+        assert_eq!(s.mons[0].xp, xp0 + 10 + 3 * 5, "10 + 3 × its level");
+        // More steps than anyone could walk count only as many as could be walked (a second: 9 + 30).
         let before = s.mons[0].xp;
-        buddy_walk(&mut s, 400, 111, &mut rng).unwrap();
-        assert!(s.mons[0].xp - before <= 2 * 9 + 4, "{}", s.mons[0].xp - before);
+        buddy_walk(&mut s, 400, 201, &mut rng).unwrap();
+        assert_eq!(s.mons[0].xp, before, "39 steps counted, not 400");
+        assert_eq!(s.buddy_left, 39);
         assert!(set_buddy(&mut s, 999).is_err());
     }
 

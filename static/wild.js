@@ -1112,7 +1112,8 @@
   function budCard() {
     const b = buddyMon();
     if (!b) return [h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wa-hud-t' }, h('b', null, 'Buddy'), h('small', null, 'Choose One'))];
-    return [h('img', { src: spr(b.dex, { shiny: b.shiny }), alt: '' }), h('span', { class: 'wa-hud-t' }, h('b', null, b.name, b.shiny ? shinyMark(true) : null), h('small', null, `Buddy · Lv. ${b.level}`))];
+    const pct = Math.max(0, Math.min(100, (100 * (b.xp - b.xp_from)) / Math.max(1, b.xp_next - b.xp_from)));
+    return [h('img', { src: spr(b.dex, { shiny: b.shiny }), alt: '' }), h('span', { class: 'wa-hud-t' }, h('b', null, b.name, b.shiny ? shinyMark(true) : null), h('small', null, `Buddy · Lv. ${b.level}`), h('span', { class: 'wa-hud-xp', title: `${Math.round(pct)}% to Lv. ${b.level + 1}` }, h('i', { style: `width:${pct}%` })))];
   }
   function updateHud() {
     if (!S || !S.look) return;
@@ -1616,6 +1617,7 @@
     const st = S.party[0];
     const bgEl = h('section', { class: 'wa-screen', style: 'align-items:flex-start' }, h('div', { class: 'wa-screen-in', style: 'margin-top:8vh;align-items:center' }, portrait('oak', 8), st ? h('img', { src: spr(st.dex, { anim: true }), alt: '', style: 'width:120px;height:120px;image-rendering:pixelated' }) : null));
     LAYER.append(bgEl);
+    bgEl.addEventListener('click', () => advanceHook && advanceHook());
     mode = 'dialog';
     await say([
       `Welcome to Verdant Valley, ${S.name}! I'm Professor Oak.`,
