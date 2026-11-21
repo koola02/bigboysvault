@@ -88,6 +88,14 @@
     cassidy: { name: 'Cassidy', skin: '#f8d4b4', hair: '#f0d060', style: 'long', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', skirt: true, shoes: '#8a8a95', mark: true },
     jenny: { name: 'Officer Jenny', skin: '#f6c9a0', hair: '#3fbf9a', style: 'cap', hat: '#2f4fa8', hat2: '#f0d040', top: '#2f4fa8', top2: '#f0d040', legs: '#2f4fa8', skirt: true, shoes: '#222' },
     tracey: { name: 'Tracey', skin: '#e9b98c', hair: '#2f4a2a', style: 'bandana', hat: '#f2f2f2', hat2: '#f2f2f2', top: '#e5833a', top2: '#3f8a3c', legs: '#4a7a3a', shoes: '#5a3a2a' },
+    vendor1: { name: 'Vendor', skin: '#e9b98c', hair: '#2a2430', style: 'bandana', hat: '#ffffff', hat2: '#e0393b', top: '#ffffff', top2: '#2f4fa8', legs: '#2a2f45', shoes: '#222', coat: true },
+    vendor2: { name: 'Sushi Chef', skin: '#f0c49a', hair: '#2a2430', style: 'bucket', hat: '#ffffff', hat2: '#e8e8f0', top: '#ffffff', top2: '#1f2f6a', legs: '#1f2f6a', shoes: '#222', coat: true },
+    vendor3: { name: 'Vendor', skin: '#f8d4b4', hair: '#7a4a2a', style: 'pony', top: '#f2a93b', top2: '#ffffff', legs: '#3a3f55', shoes: '#222', straps: true },
+    shopper1: { name: 'Shopper', skin: '#f8d4b4', hair: '#3a2a20', style: 'long', top: '#7fd1c7', top2: '#ffffff', legs: '#3a4a7a', skirt: true, shoes: '#c0393b', bag: '#e8c45a' },
+    shopper2: { name: 'Shopper', skin: '#e9b98c', hair: '#1f1f2a', style: 'short', top: '#e0393b', top2: '#ffffff', legs: '#2a2f45', shoes: '#3a3a3a', bag: '#f4f4f4' },
+    trainerm: { name: 'Trainer', skin: '#f0c49a', hair: '#5a3a22', style: 'cap', hat: '#2f9e5a', hat2: '#ffffff', top: '#2f6fd1', top2: '#ffffff', legs: '#3a3f55', shoes: '#e0393b' },
+    trainerf: { name: 'Trainer', skin: '#f8d4b4', hair: '#e8a03a', style: 'pony', top: '#c2577e', top2: '#ffffff', legs: '#2a2f45', shorts: true, shoes: '#ffffff' },
+    elder: { name: 'Old Man', skin: '#e9b98c', hair: '#dcdcdc', style: 'short', top: '#6b5a3a', top2: '#8a7a5a', legs: '#4a4a4a', shoes: '#3a2a20', coat: true },
     attendant: { name: 'Training Attendant', skin: '#f3c9a0', hair: '#3a2a20', style: 'short', top: '#3fa05a', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
   };
   const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
@@ -116,6 +124,7 @@
     };
     if (side) { leg(6 - step, step === 1); leg(7 + step, step === -1); } else { leg(5, step === 1); leg(8, step === -1); }
     if (L.skirt) R(4, 13, 8, 3, L.legs);
+    if (L.bag && dir !== 'up') { if (side) { R(9, 12, 4, 4, L.bag); R(10, 11, 2, 1, '#7a4f2e'); } else { R(12, 13, 3, 4, L.bag); R(13, 12, 1, 1, '#7a4f2e'); } }
     // Body and arms.
     R(4, 10, 8, 5, L.top);
     if (L.coat) { R(4, 10, 8, 7, L.top); R(7, 11, 2, 5, L.top2); }
@@ -214,6 +223,7 @@
     const r = prand(code.charCodeAt(0) * 97 + v * 13 + 1);
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
     const grass = (base = '#79c653') => { px(0, 0, base, 16, 16); for (let i = 0; i < 14; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; px(x, y, r() < 0.5 ? '#68b447' : '#8fd768'); } for (let i = 0; i < 3; i++) { const x = (r() * 14) | 0, y = 3 + ((r() * 11) | 0); px(x, y, '#5aa53c'); px(x + 1, y - 1, '#5aa53c'); } };
+    if (window.WATown && window.WATown.tile(code, px, r, v)) { tiles.set(key, c); return c; }
     switch (code) {
       case 'G': grass(); break;
       case 'g': grass('#6bb548'); for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, '#4f8f36'); break;
@@ -325,6 +335,7 @@
   // The village's buildings, each drawn to look like what it is (the owner, 21 Nov 2026): the Poké Center a clinic,
   // the Pokémart a shop, the Training Center a big modern building; the Lab and the house keep their roofs.
   function building(b) {
+    if (window.WATown && window.WATown.isTown(b.kind)) return window.WATown.building(b);
     const key = b.kind + b.w + b.h; if (buildingArt.has(key)) return buildingArt.get(key);
     const W = b.w * 16, H = b.h * 16 + (b.kind === 'training' ? 20 : 14);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -473,8 +484,18 @@
   addEventListener('resize', resize); resize();
 
   const map = () => MAPS[P.map];
+  // Pinewood's shops (the owner, 21 Nov 2026: the look first, buying later).
+  const TOWN_LINES = {
+    ramen: 'Steam and the smell of rich broth. Every seat at the counter is taken. Come back later!',
+    pokegoods: 'Plushies, posters and Poké Ball keychains fill the shelves. The shop opens to trainers in a later update.',
+    boutique: 'New trainer fashion this season! The fitting rooms are busy right now.',
+    konbini: 'Open 24 hours: rice balls, drinks and snacks for the road. The till opens in a later update.',
+    gear: 'Bags, caps and running shoes for trainers. Opening soon!',
+    general: 'Brooms, buckets, umbrellas: a little of everything.',
+    souvenir: 'Pinewood keychains and Poké Ball cookies. A good gift from your travels!',
+  };
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
-  const life = window.WALife.create({ maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d) => monIcon(d), ctx: () => bg });
+  const life = window.WALife.create({ maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && (S ? S.level : 1) < n.unlock); }
@@ -610,7 +631,8 @@
       let ground = c;
       if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O') ground = 'G';
       if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
-      if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = 'w';
+      if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
+      if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
       if (c === 'Z' && y >= 2) ground = 'z';
       if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : 'M';
       bg.drawImage(tile(ground, v, ground === 'W' ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
@@ -633,6 +655,8 @@
       if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
       if (c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
       if (c === 'v') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('vending', 0), dx, dy - 10) });
+      const tp = window.WATown.PROP_OF[c];
+      if (tp) { const im = window.WATown.prop(tp, v); things.push({ y: y * T + 13, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
     }
     for (const b of m.buildings) {
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
@@ -646,6 +670,7 @@
       // Standing people blink, breathe, look about and now and then gesture (the owner, 21 Nov 2026).
       const st = life.idle(n, now);
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(st.dir));
+      if (n.sit) { things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 15, dx, dy - 2 + st.dy, 16, 15) }); continue; }
       things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 20, dx, dy - 6 + st.dy, 16, 20) });
     }
     const over = [];
@@ -667,6 +692,12 @@
     if (bud && mode !== 'title' && B.map === P.map) { const bx = Math.round(B.px - ox), by = Math.round(B.py - oy); things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); }
     // Other trainers in the game right now, with their Buddies.
     const tags = [];
+    if (mode !== 'title' && m.houses && HOUSES) for (const hs of m.houses) {
+      const info = HOUSES.houses.find((x) => x.id === hs.id); if (!info) continue;
+      const x = hs.mailbox[0] * T + 8 - ox, y = hs.mailbox[1] * T - 2 - oy;
+      if (x < -60 || y < -30 || x > view.bw + 60 || y > view.bh + 30) continue;
+      tags.push([x, y, info.owner ? `${info.owner.name}'s House` : `House ${hs.id} · For Sale`]);
+    }
     if (mode !== 'title') for (const o of others.values()) {
       const dx = Math.round(o.px - ox), dy = Math.round(o.py - oy);
       if (dx < -32 || dy < -48 || dx > view.bw + 32 || dy > view.bh + 32) continue;
@@ -679,6 +710,7 @@
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
+    if (!m.indoor && !m.dark) window.WATown.overlay(bg, m, ox, oy, now, view.bw, view.bh, { monIcon: (d) => monIcon(d) });
     // Night, and the cave's darkness around the trainer.
     if (m.dark) {
       const lx = P.px + 8 - ox, ly = P.py + 4 - oy;
@@ -688,6 +720,7 @@
       bg.fillStyle = grd; bg.fillRect(0, 0, view.bw, view.bh);
     } else if (!m.indoor && nightNow()) {
       bg.fillStyle = 'rgba(16,22,70,.42)'; bg.fillRect(0, 0, view.bw, view.bh);
+      for (const [lx, ly, col, rad] of window.WATown.lights(m)) { const x = lx - ox, y = ly - oy; if (x < -60 || y < -60 || x > view.bw + 60 || y > view.bh + 60) continue; const gl = bg.createRadialGradient(x, y, 1, x, y, rad); gl.addColorStop(0, `rgba(${col},.55)`); gl.addColorStop(1, `rgba(${col},0)`); bg.fillStyle = gl; bg.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
       for (const b of m.buildings) { const x = b.x * T - ox + b.w * 8, y = (b.y + b.h) * T - oy - 8; const gl = bg.createRadialGradient(x, y, 2, x, y, 40); gl.addColorStop(0, 'rgba(255,220,140,.35)'); gl.addColorStop(1, 'rgba(255,220,140,0)'); bg.fillStyle = gl; bg.fillRect(x - 40, y - 40, 80, 80); }
     }
     out.imageSmoothingEnabled = false;
@@ -777,7 +810,7 @@
       if (r) { pathQueue = r.dirs; pendingTalk = [who.x, who.y]; }
       return;
     }
-    const target = m.npcs.find((n) => n.x === tx && (n.y === ty || n.y === ty + 1)) || m.signs.find((s) => s.x === tx && s.y === ty) || m.buildings.find((b) => b.door[0] === tx && b.door[1] === ty && { x: tx, y: ty });
+    const target = m.npcs.find((n) => !n.bg && n.x === tx && (n.y === ty || n.y === ty + 1)) || m.signs.find((s) => s.x === tx && s.y === ty) || m.buildings.find((b) => b.door[0] === tx && b.door[1] === ty && { x: tx, y: ty });
     const goal = target ? [target.x ?? tx, target.y ?? ty] : [tx, ty];
     const route = findPath(m, [P.x, P.y], goal, !!target);
     if (!route) return;
@@ -825,8 +858,11 @@
     const facing = [...others.values()].find((o) => o.x === fx && o.y === fy);
     if (facing) { askMenu(facing); return; }
     // Across a counter: the person behind it.
-    const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy) : null;
+    const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy && !n.bg) : null;
     if (over) { talk(over); return; }
+    if (m.npcs.some((n) => n.x === fx && n.y === fy && n.bg)) return; // street people go about their day
+    const house = (m.houses || []).find((hh) => hh.mailbox[0] === fx && hh.mailbox[1] === fy);
+    if (house) { housePanel(house.id); return; }
     const npc = m.npcs.find((n) => n.x === fx && n.y === fy);
     if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; npc.faceAt = performance.now(); talk(npc); return; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
@@ -837,6 +873,8 @@
       else if (b.kind === 'mart') talk(m.npcs.find((n) => n.id === 'clerk'));
       else if (b.kind === 'lab') talk(m.npcs.find((n) => n.id === 'oak'));
       else if (b.kind === 'training') say(['The Pokémon Training Center. Walk in through the door!'], { who: b.name });
+      else if (b.house) housePanel(b.house);
+      else if (TOWN_LINES[b.kind]) say([TOWN_LINES[b.kind]], { who: b.name });
       else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
       return;
     }
@@ -936,7 +974,51 @@
       if (k >= 1) { o.moving = false; o.px = o.x * 16; o.py = o.y * 16; o.frame = 0; if (b.moving) { b.moving = false; b.px = b.x * 16; b.py = b.y * 16; } if (!o.queue.length && o.face) o.dir = o.face; }
     }
   }
+  // ---------------------------------------------------------------- Pinewood's houses (release 10i)
+  // The owner: each house has one owner; it starts Available and is bought with coins; up to 5 of the owner's Pokémon
+  // stay there and roam the yard, where everyone can see them; only the owner manages them.
+  let HOUSES = null, housesAt = -1e9;
+  async function refreshHouses() {
+    housesAt = performance.now();
+    try {
+      const r = await fetch(`${API}/houses`, { credentials: 'same-origin' }); if (!r.ok) return;
+      HOUSES = await r.json(); yardsFromHouses();
+    } catch (_) { /* next time */ }
+  }
+  function yardsFromHouses() {
+    const v = MAPS.valley; if (!HOUSES || !v.houses) return;
+    life.setYards(HOUSES.houses.filter((x) => x.mons.length).map((x) => ({ house: x.id, yard: (v.houses.find((y) => y.id === x.id) || {}).yard || [], mons: x.mons })));
+  }
+  async function housePanel(id) {
+    if (askBox || mode !== 'world') return;
+    mode = 'dialog-ask'; held.clear(); pathQueue = [];
+    await refreshHouses();
+    const info = HOUSES && HOUSES.houses.find((x) => x.id === id);
+    if (!info) { mode = 'world'; toast('No connection. Please try again.'); return; }
+    const close = h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Close');
+    const box = h('div', { class: 'wa-ask house', role: 'dialog', 'aria-label': `House ${id}` });
+    const act = async (body) => { try { const j = await api('house', body); HOUSES = j.list; yardsFromHouses(); updateHud(); toast(j.text, 3200); closeAsk(); housePanel(id); } catch (e) { toast(e.message, 3200); } };
+    if (!info.owner) {
+      const owns = HOUSES.mine;
+      box.append(h('b', null, `House ${id} · ${info.name}`), h('p', null, owns ? `You already own House ${owns}. One house a trainer.` : `For sale: ${info.price.toLocaleString()} coins. You have ${(S.money || 0).toLocaleString()}. Your Pokémon can stay here (up to 5) and play in the yard.`),
+        h('div', { class: 'wa-ask-row' }, owns ? null : h('button', { type: 'button', class: 'wa-btn', disabled: (S.money || 0) < info.price, onclick: () => act({ op: 'buy', house: id }) }, `Buy · ${info.price.toLocaleString()}`), close));
+    } else if (info.mine) {
+      const home = S.home || [];
+      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name), h('small', null, `Lv. ${p.level}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
+      const pickList = () => {
+        const mine = [...S.party, ...(S.storage || [])].filter((p) => !p.away);
+        box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id }) }, h('img', { src: spr(p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.name), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
+      };
+      box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of 5 Staying`), list,
+        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= 5, onclick: pickList }, 'Leave A Pokémon'), close));
+    } else {
+      box.append(h('b', null, `${info.owner.name}'s House`), h('p', null, info.mons.length ? `${info.mons.map((p) => p.name).join(', ')} ${info.mons.length === 1 ? 'lives' : 'live'} here. Only ${info.owner.name} can look after them.` : `Only ${info.owner.name} can look after this house.`), h('div', { class: 'wa-ask-row' }, close));
+    }
+    askBox = box; LAYER.append(box); const f = box.querySelector('button'); if (f) f.focus();
+  }
+
   async function hereTick() {
+    if (P.map === 'valley' && S && S.intro && performance.now() - housesAt > 30000) refreshHouses();
     if (hereBusy || !S || !S.intro || !S.starter || mode === 'title' || document.hidden) return;
     hereBusy = true;
     const steps = myTrail.splice(0);

@@ -8,8 +8,10 @@
 // C cave floor, D deep cave floor, c cave wall, U way out of the cave, V ledge to the depths.
 // Indoors: w wooden floor, Z wall, n counter, m training mat, e door mat (the way out), p potted plant, r rug,
 // q chair, j table, v vending machine, t wall screen, b trophy shelf.
+// Pinewood's streets (release 10i): A road, J pedestrian crossing, l lantern post, i street light, h bench, k bicycle
+// rack, o flower planter, u parasol table, d wooden patio deck (walkable).
 (function (root) {
-  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r']);
+  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd']);
   const WILD = new Set(['T', 'R', 'C', 'D']);
 
   function grid(w, h, fill) {
@@ -40,7 +42,8 @@
 
   // ------------------------------------------------------------------ Verdant Valley
   function valley() {
-    const m = grid(64, 58, 'E');
+    // 96 × 76 since release 10i: Pinewood grew east (a shopping street, a food square, houses) and a road leads on.
+    const m = grid(96, 76, 'E');
     m.id = 'valley'; m.name = 'Verdant Valley';
 
     // Whispering Meadow: wide and open, with patches of tall grass.
@@ -115,6 +118,73 @@
     rect(m, 46, 20, 4, 3, 'P'); zone(m, 46, 20, 4, 3, 'forest');
     // Lake and meadow meet on the west; the trees between them thin out.
     rect(m, 5, 23, 6, 1, 'G', ['E']);
+    const early = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    // ---------------------------------------------------------------- Pinewood, east (the owner, 21 Nov 2026)
+    // "Transform Pinewood into a lively, detailed, Japanese-inspired Pokémon RPG village": a shopping street with
+    // shops on its north side, a food square with stalls, a small park with a big screen, a residential quarter of
+    // eight houses that trainers can own, and a road on to the next town. The old village is left as it was.
+    rect(m, 46, 38, 39, 38, 'G'); zone(m, 46, 38, 39, 38, 'village');
+    rect(m, 46, 38, 39, 1, 'X'); rect(m, 84, 38, 1, 7, 'X'); rect(m, 84, 49, 1, 27, 'X');
+    rect(m, 45, 45, 1, 4, 'L');                                   // the old fence opens onto the street
+    rect(m, 46, 44, 39, 2, 'L'); rect(m, 46, 46, 39, 2, 'A'); rect(m, 46, 48, 39, 1, 'L'); // sidewalks and the road
+    rect(m, 55, 46, 2, 2, 'J'); rect(m, 65, 46, 2, 2, 'J'); rect(m, 77, 46, 2, 2, 'J');    // pedestrian crossings
+    const shop = (x, w, kind, name, sign) => { building(x, 40, w, 4, kind, name); m.buildings[m.buildings.length - 1].sign = sign; };
+    shop(47, 5, 'ramen', 'Ramen Ichiban', 'RAMEN');
+    shop(53, 5, 'pokegoods', 'Poké Goods', 'POKé GOODS');
+    shop(59, 4, 'boutique', 'Boutique Hana', 'BOUTIQUE');
+    shop(64, 5, 'konbini', 'Konbini 24', 'KONBINI 24');
+    shop(70, 4, 'gear', 'Trainer Gear', 'GEAR');
+    shop(75, 4, 'general', 'General Store', 'GOODS');
+    shop(80, 4, 'souvenir', 'Souvenirs', 'GIFTS');
+    // Between the shops: a vending machine, bicycles, flowers.
+    set(m, 52, 43, 'v'); set(m, 58, 43, 'k'); set(m, 63, 43, 'o'); set(m, 69, 43, 'v'); set(m, 74, 43, 'k'); set(m, 79, 43, 'o');
+    for (const x of [52, 58, 63, 69, 74, 79]) rect(m, x, 40, 1, 3, 'G');
+    // Lanterns on the north sidewalk, street lights on the south one (never in front of a door or a crossing).
+    for (const x of [52, 58, 63, 69, 74, 79]) set(m, x, 44, 'l');
+    for (const x of [48, 53, 60, 70, 75, 81]) set(m, x, 48, 'i');
+    // The food square: four stalls facing the square, a bubble tea kiosk, parasol tables.
+    rect(m, 46, 49, 19, 8, 'L');
+    // Stalls and the big screen aren't entered: no door.
+    const solidFront = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
+    const stall = (x, kind, name, sign, w = 3) => { building(x, 49, w, 2, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sign; b.stall = true; solidFront(b); };
+    stall(47, 'takoyaki', 'Takoyaki Stand', 'TAKOYAKI'); stall(51, 'sushi', 'Sushi Stall', 'SUSHI'); stall(55, 'taiyaki', 'Taiyaki Stand', 'TAIYAKI'); stall(59, 'yakitori', 'Yakitori Stall', 'YAKITORI');
+    stall(62, 'boba', 'Bubble Tea', 'BOBA', 2);
+    for (const x of [48, 53, 58]) { set(m, x, 54, 'u'); set(m, x - 1, 54, 'q'); set(m, x + 1, 54, 'q'); }
+    set(m, 63, 54, 'u'); set(m, 62, 54, 'q');
+    set(m, 51, 56, 'h'); set(m, 56, 56, 'h'); set(m, 61, 56, 'o'); set(m, 46, 56, 'o');
+    // A small park east of the square, with a big screen.
+    rect(m, 67, 49, 17, 8, 'G'); scatter(m, 67, 50, 17, 7, 'F', 0.12, 91, ['G']);
+    building(72, 49, 5, 3, 'billboard', 'Pinewood Screen'); solidFront(m.buildings[m.buildings.length - 1]);
+    rect(m, 67, 52, 17, 1, 'P'); set(m, 70, 53, 'h'); set(m, 78, 53, 'h'); set(m, 74, 54, 'o'); set(m, 82, 50, 'o');
+    // The residential quarter: two rows of four plots, each a house with a fenced yard and a lane below.
+    rect(m, 65, 49, 2, 26, 'P');                                   // the lane down from the street
+    rect(m, 46, 64, 38, 2, 'P'); rect(m, 46, 73, 38, 2, 'P');      // the two residential lanes
+    m.houses = [];
+    const plot = (id, x0, y0, w, kind, name) => {
+      const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
+      building(hx, y0, hw, 3, kind, name);
+      const b = m.buildings[m.buildings.length - 1]; b.house = id;
+      rect(m, x0, y0 + 3, 1, 4, 'X'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'X'); rect(m, x0, y0 + 6, w, 1, 'X');
+      rect(m, x0 + 1, y0 + 3, w - 2, 3, kind === 'home8' ? 'd' : 'G');
+      rect(m, door, y0 + 3, 1, 4, 'P');                            // door → gate → lane
+      const yard = [];
+      for (let y = y0 + 3; y < y0 + 6; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) yard.push([x, y]);
+      m.houses.push({ id, name, kind, x: hx, y: y0, w: hw, door: [door, y0 + 2], gate: [door, y0 + 6], yard, mailbox: [door + 1, y0 + 6] });
+    };
+    plot(1, 46, 57, 9, 'home1', 'Wooden House'); plot(2, 55, 57, 9, 'home2', 'Suburban Home');
+    plot(3, 67, 57, 8, 'home3', 'Countryside Cottage'); plot(4, 75, 57, 9, 'home4', 'Family House');
+    plot(5, 46, 66, 9, 'home5', 'Minimalist House'); plot(6, 55, 66, 9, 'home6', 'Garden House');
+    plot(7, 67, 66, 8, 'home7', 'Picket Fence House'); plot(8, 75, 66, 9, 'home8', 'Patio House');
+    // The road east to the next town, with trees, lights and flowers, and its gate.
+    rect(m, 85, 43, 10, 7, 'G'); zone(m, 85, 43, 10, 7, 'village');
+    rect(m, 85, 45, 10, 1, 'L'); rect(m, 85, 46, 10, 2, 'A'); rect(m, 85, 48, 10, 1, 'L');
+    for (const x of [86, 90]) { set(m, x, 44, 'i'); set(m, x, 49, 'o'); }
+    for (const x of [88, 92]) { set(m, x, 43, 'E'); set(m, x, 49, 'E'); }
+    set(m, 87, 43, 'F'); set(m, 89, 49, 'F'); set(m, 91, 43, 'F');
+    set(m, 93, 45, 'l'); set(m, 93, 48, 'l');                     // the gate posts
+    m.gate = { x: 93, y1: 45, y2: 48, name: 'SAKURA TOWN' };
+    early(84, 44, 'Pinewood Shopping Street. Ramen, sweets, Poké Goods and more!');
+
     // Keep the outer border solid.
     for (let x = 0; x < m.w; x++) { if (m.t[m.h - 1][x] !== 'X') m.t[m.h - 1][x] = 'E'; }
     for (let y = 0; y < m.h; y++) { m.t[y][m.w - 1] = 'E'; }
@@ -140,6 +210,16 @@
     npc('bug', 46, 16, 'bugcatcher', 'down', ['Bug Pokémon evolve fast. Caterpie becomes Metapod at Lv. 7!']);
     npc('guard', 33, 10, 'hiker', 'down', ['The cave is dangerous. Come back at Trainer Level 5!'], { gate: 'cave', blocks: [32, 9], unlock: 5 });
     npc('lass', 20, 33, 'villager2', 'up', ['Rarer Pokémon are harder to catch. Great Balls help!']);
+    // Pinewood's street people (background: no talking, `bg`): vendors behind their stalls, customers, people at
+    // the tables (sitting), people on the benches, a guard at the road to Sakura Town (he does talk).
+    const bg = (id, x, y, look, dir, opts = {}) => npc(id, x, y, look, dir, [], Object.assign({ bg: true }, opts));
+    bg('v-tako', 48, 49, 'vendor1', 'down'); bg('v-sushi', 52, 49, 'vendor2', 'down'); bg('v-taiyaki', 56, 49, 'vendor3', 'down'); bg('v-yaki', 60, 49, 'vendor1', 'down'); bg('v-boba', 62, 49, 'vendor3', 'down');
+    bg('c1', 48, 51, 'villager1', 'up'); bg('c2', 48, 52, 'shopper1', 'up'); bg('c3', 60, 51, 'shopper2', 'up');
+    bg('s1', 47, 54, 'villager2', 'right', { sit: true }); bg('s2', 54, 54, 'shopper1', 'left', { sit: true }); bg('s3', 57, 54, 'trainerm', 'right', { sit: true });
+    bg('b1', 70, 53, 'elder', 'down', { sit: true }); bg('b2', 51, 56, 'shopper2', 'down', { sit: true });
+    bg('w1', 74, 52, 'trainerf', 'up'); // watching the big screen
+    npc('gateguard', 94, 46, 'jenny', 'left', ['Sakura Town is still being built.', 'The road will open soon. Come back later!']);
+    npc('gateguard2', 94, 47, 'hiker', 'left', ['Hard hats only past this point! Sakura Town opens soon.']);
     return m;
   }
 

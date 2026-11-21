@@ -1116,3 +1116,99 @@ fn start_pvp(c: &rusqlite::Connection, asker: i64, answerer: i64, now: i64) -> r
     tx.commit()?;
     Ok(Ok(id))
 }
+
+// ---------------------------------------------------------------- Pinewood's houses (release 10i)
+
+fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
+    let mut st = c.prepare("SELECT house, owner FROM wild_houses")?;
+    let owned: std::collections::HashMap<i64, i64> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+    let mut out = vec![];
+    for (id, name, price) in wild::HOUSES {
+        let owner = owned.get(&i64::from(id)).copied();
+        let (who, mons) = match owner {
+            Some(o) => {
+                let s = wild::load(c, o)?;
+                (json!({ "id": o, "name": s.name, "look": s.look }), s.home.iter().filter_map(|m| s.mons.iter().find(|x| x.id == *m)).map(wild::home_mini).collect::<Vec<_>>())
+            }
+            None => (Value::Null, vec![]),
+        };
+        out.push(json!({ "id": id, "name": name, "price": price, "owner": who, "mine": owner == Some(me), "mons": mons }));
+    }
+    let mine = owned.iter().find(|(_, o)| **o == me).map(|(h, _)| *h);
+    Ok(json!({ "houses": out, "mine": mine }))
+}
+
+/// `GET /arcade/wild-adventures/houses`: every house, its owner and the Pokémon in its yard (everyone sees them).
+pub async fn houses(State(app): State<App>, h: HeaderMap) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let me = m.id;
+    let v = with_db(&app, move |c| houses_list(c, me)).await?;
+    Ok(ok(v))
+}
+
+/// `POST /arcade/wild-adventures/house` {op: "buy", house} · {op: "leave", mon} · {op: "take", mon}. Buying is one
+/// step in one transaction: the house is free, the trainer has no house yet and enough coins (two trainers buying the
+/// same house at once: the database lets only one row in).
+pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let me = m.id;
+    let now = crate::unix_now();
+    let out = with_db(&app, move |c| {
+        use rusqlite::OptionalExtension;
+        let tx = c.unchecked_transaction()?;
+        let mine: Option<i64> = tx.query_row("SELECT house FROM wild_houses WHERE owner=?1", [me], |r| r.get(0)).optional()?;
+        let mut s = wild::load(&tx, me)?;
+        let r: Result<String, String> = match body["op"].as_str().unwrap_or("") {
+            "buy" => {
+                let id = body["house"].as_i64().unwrap_or(0);
+                match wild::HOUSES.iter().find(|x| i64::from(x.0) == id) {
+                    None => Err("There's no such house.".into()),
+                    Some(_) if mine.is_some() => Err(format!("You already own House {}.", mine.unwrap_or(0))),
+                    Some(&(_, name, price)) => {
+                        if s.money < price {
+                            Err(format!("The {name} costs {price} coins. You have {}.", s.money))
+                        } else {
+                            match tx.execute("INSERT INTO wild_houses(house, owner, claimed) VALUES (?1, ?2, ?3)", rusqlite::params![id, me, now]) {
+                                Ok(_) => {
+                                    s.money -= price;
+                                    Ok(format!("The {name} is yours! Leave up to {} Pokémon there.", wild::HOME_MAX))
+                                }
+                                Err(_) => Err(format!("House {id} was just bought by someone else.")),
+                            }
+                        }
+                    }
+                }
+            }
+            "leave" | "take" if mine.is_none() => Err("You don't own a house yet.".into()),
+            "leave" => {
+                let locked = wild::locked_mons(&tx, me)?;
+                wild::house_leave(&mut s, body["mon"].as_u64().unwrap_or(0), &locked).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string())
+            }
+            "take" => wild::house_take(&mut s, body["mon"].as_u64().unwrap_or(0)).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string()),
+            _ => Err("Choose what to do.".into()),
+        };
+        if r.is_ok() {
+            wild::store(&tx, me, &s, now)?;
+        }
+        tx.commit()?;
+        let list = houses_list(c, me)?;
+        Ok(r.map(|text| json!({ "ok": true, "text": text, "save": wild::view(&s, now), "list": list })))
+    })
+    .await?;
+    Ok(match out {
+        Ok(v) => ok(v),
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
+}

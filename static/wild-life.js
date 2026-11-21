@@ -34,10 +34,18 @@
     { id: 'butch', map: 'valley', zones: '*', paths: true, speed: 1.5, kind: 'duo', members: [{ look: 'butch' }, { look: 'cassidy', role: 'beside' }] },
     { id: 'jenny', map: 'valley', zones: '*', paths: true, patrol: true, speed: 1.6, members: [{ look: 'jenny' }, { mon: 58, role: 'follow' }] },
     { id: 'hiker', map: 'cave', zones: ['cave'], speed: 1.1, members: [{ look: 'hiker' }, { mon: 74, role: 'follow' }] },
+    // Pinewood's own people (release 10i): shoppers with bags, a kid and Pichu, trainers with their Pokémon, an old man.
+    { id: 'shoppers', map: 'valley', zones: ['village'], speed: 1.2, screens: true, members: [{ look: 'shopper1' }, { look: 'shopper2', role: 'beside' }] },
+    { id: 'kid', map: 'valley', zones: ['village'], speed: 1.7, members: [{ look: 'villager1' }, { mon: 172, role: 'ahead' }] },
+    { id: 'trainerf', map: 'valley', zones: ['village'], speed: 1.5, screens: true, members: [{ look: 'trainerf' }, { mon: 39, role: 'follow' }] },
+    { id: 'elder', map: 'valley', zones: ['village'], speed: 0.9, observe: true, members: [{ look: 'elder' }, { mon: 506, role: 'follow' }] },
+    { id: 'trainerm', map: 'valley', zones: ['village'], speed: 1.6, members: [{ look: 'trainerm' }, { mon: 4, role: 'follow' }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
-  const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker']];
-  const MAX_GROUPS = 7;
+  const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm']];
+  const MAX_GROUPS = 10;
+  // Where people stop to watch Pinewood's screens (facing up).
+  const SCREEN_SPOTS = [[73, 52], [75, 52], [74, 53], [55, 44], [66, 44]];
   // Officer Jenny's patrol, along the valley's paths (she turns back now and then).
   const PATROL = [[31, 47], [31, 41], [31, 34], [31, 30], [22, 30], [14, 30], [14, 25], [8, 23], [14, 26], [14, 30], [31, 30], [40, 28], [47, 28], [48, 22], [47, 28], [32, 28], [32, 18], [32, 12], [32, 20], [31, 30], [31, 38]];
   const HIDDEN = ['shore', 'glade', 'cave', 'depths'];
@@ -57,8 +65,19 @@
       const z = m.z[y][x];
       if (def.zones === '*' ? HIDDEN.includes(z) : !def.zones.includes(z)) return false;
       if (m.npcs.some((n) => (n.x === x && n.y === y) || (n.blocks && n.blocks[0] === x && n.blocks[1] === y))) return false;
+      if (privateTiles(m).has(`${x},${y}`)) return false;
       return true;
     };
+    // House yards and their paths: the owner's, not for passers-by.
+    const priv = new Map();
+    function privateTiles(m) {
+      if (!priv.has(m.id)) {
+        const s = new Set();
+        for (const hs of m.houses || []) { hs.yard.forEach(([x, y]) => s.add(`${x},${y}`)); for (let y = hs.door[1] + 1; y <= hs.gate[1]; y++) s.add(`${hs.door[0]},${y}`); }
+        priv.set(m.id, s);
+      }
+      return priv.get(m.id);
+    }
     const cands = new Map();
     function candidates(m, def) {
       const k = `${m.id}|${def.id}`;
@@ -187,6 +206,12 @@
       const c = candidates(m, def);
       const pool = def.paths ? c.path : c.all;
       const others = [...groups.values()].filter((o) => o !== g && o.present && o.def.map === m.id);
+      // People who like screens stop in front of one now and then.
+      g.watch = false;
+      if (def.screens && m.id === 'valley' && Math.random() < 0.3) {
+        const s = SCREEN_SPOTS.filter(([x, y]) => tileOk(m, def, x, y));
+        if (s.length) { g.watch = true; return pick(s); }
+      }
       // Now and then a group heads toward another one it could meet (they may stop to talk, or just pass).
       const reach = others.filter((o) => o.state !== 'talk' && (def.zones === '*' || o.def.zones === '*' || o.def.zones.some((z) => def.zones.includes(z))));
       if (reach.length && Math.random() < 0.3) {
@@ -219,7 +244,7 @@
         if (now >= g.until) { g.state = g.route.length ? 'walk' : 'pause'; g.until = now + rnd(800, 2000); g.lastTalk = now; }
       } else if (g.state === 'pause') {
         // Looking around while it stands (Tracey, Ash; Gary turns about).
-        if ((g.def.observe || g.def.turns || g.def.kind === 'rocket') && Math.random() < dt / 1600) L.dir = pick(Object.keys(DIRS));
+        if (!g.watch && (g.def.observe || g.def.turns || g.def.kind === 'rocket') && Math.random() < dt / 1600) L.dir = pick(Object.keys(DIRS));
         if (g.def.kind === 'rocket' && Math.random() < dt / 2600) { const who = pick(g.members.slice(0, 2)); who.gestureUntil = now + 700; }
         if (g.def.kind === 'duo' && Math.random() < dt / 3000) { const [a, b] = g.members; a.dir = dirTo(a.x, a.y, b.x, b.y); b.dir = dirTo(b.x, b.y, a.x, a.y); }
         if (now >= g.until) {
@@ -228,7 +253,7 @@
           if (r && r.length) { g.route = r; g.state = 'walk'; g.waited = 0; } else g.until = now + rnd(1000, 3000);
         }
       } else if (g.state === 'walk' && !L.moving) {
-        if (!g.route.length) { g.state = 'pause'; g.until = now + rnd(2000, 8000) * (g.def.observe ? 1.2 : 1); }
+        if (!g.route.length) { g.state = 'pause'; g.until = now + rnd(2000, 8000) * (g.def.observe ? 1.2 : 1) * (g.watch ? 1.6 : 1); if (g.watch) g.members.forEach((e) => { if (e.look) e.dir = 'up'; }); }
         else {
           // Wait for anyone who fell behind (Misty waits for Togepi).
           const behind = g.members.slice(1).some((e) => dist(e, L) > 3);
@@ -398,6 +423,34 @@
       try { localStorage.setItem('wa-mewtwo', day); } catch (_) { /* fine */ }
     }
 
+    // ------------------------------------------------------------ Pokémon living at a trainer's house (release 10i)
+    // Each wanders its own yard (inside the fence), rests now and then, and moves its own way.
+    const yards = new Map();
+    function setYards(list) {
+      const keep = new Set();
+      for (const hs of list) {
+        for (const mon of hs.mons) {
+          const k = `${hs.house}:${mon.id}`; keep.add(k);
+          if (yards.has(k)) continue;
+          const e = ent({ mon: mon.dex, shiny: mon.shiny, map: 'valley', yard: hs.yard, motion: MOTION[mon.dex] || (['upright', 'quadruped', 'humanoid', 'armor', 'legs'].includes(mon.shape) ? 'hop' : 'float'), rest: false, next: 0, flipAt: 0 });
+          const free = hs.yard.filter(([x, y]) => ![...yards.values()].some((o) => o.x === x && o.y === y));
+          const sp = pick(free.length ? free : hs.yard); place(e, sp[0], sp[1], pick(['left', 'right']));
+          yards.set(k, e);
+        }
+      }
+      for (const k of [...yards.keys()]) if (!keep.has(k)) yards.delete(k);
+    }
+    function yardUpdate(e, now, dt) {
+      advance(e, dt);
+      if (e.moving || now < e.next) return;
+      if (Math.random() < 0.25) { e.rest = !e.rest; e.next = now + rnd(5000, 14000); return; } // some rest, some wander
+      if (e.rest) { e.next = now + rnd(3000, 7000); if (Math.random() < 0.3) e.dir = e.dir === 'left' ? 'right' : 'left'; return; }
+      const others = new Set([...yards.values()].filter((o) => o !== e).map((o) => `${o.x},${o.y}`));
+      const opts = Object.values(DIRS).map(([dx, dy]) => [e.x + dx, e.y + dy]).filter(([x, y]) => e.yard.some((t) => t[0] === x && t[1] === y) && !others.has(`${x},${y}`));
+      if (opts.length) stepTo(e, ...pick(opts), rnd(1.1, 2));
+      e.next = now + (Math.random() < 0.5 ? rnd(200, 700) : rnd(1500, 4500));
+    }
+
     // ------------------------------------------------------------ the update, every frame
     function update(dt, now, view) {
       if (view) cam = view;
@@ -405,6 +458,7 @@
       const P = h.player();
       for (const g of groups.values()) if (g.present) groupUpdate(g, now, dt);
       for (const s of sights) if (s.present) sightUpdate(s, now, dt);
+      for (const e of yards.values()) yardUpdate(e, now, dt);
       if (!skitty.present) showSight(skitty);
       if (now >= lastSocial) { social(now); nod(now); lastSocial = now + 400; }
       mewtwoMaybe(now);
@@ -517,6 +571,13 @@
         things.push({ y: s.py + (s === lapras ? 8 : 15), draw: () => drawPoke(c, im, x, y, { moving: s.moving && s !== lapras, motion: s.motion, seed: s.seed, flip: s.dir === 'right', scale: s.scale, hop: now < s.hopUntil, alpha }, now) });
         if (s === snorlax) over.push(() => bubble(c, x + 4, y - 6, 'z', now));
       }
+      if (m.id === 'valley') for (const e of yards.values()) {
+        if (!vis(e)) continue;
+        const x = Math.round(e.px - ox), y = Math.round(e.py - oy);
+        const im = h.monIcon(e.mon, e.shiny);
+        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
+        if (e.rest && e.motion !== 'float') over.push(() => bubble(c, x + 2, y - 2, 'z', now));
+      }
     }
 
     // Someone standing still (the people placed on the map): blinks, breathes, looks about, now and then a gesture.
@@ -546,7 +607,7 @@
       place(g.lead, x, y, 'down'); g.members.slice(1).forEach((e, i) => place(e, x + 1 + i, y, 'down'));
       Object.assign(g, { state: 'pause', until: now + 6000, route: [], trail: [], leaving: false });
     }
-    return { update, push, idle, idlePoke, groups, sights, _test: { rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
+    return { update, push, idle, idlePoke, groups, sights, setYards, yards, _test: { rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
   }
 
   root.WALife = { create, ROSTER, SLOTS };

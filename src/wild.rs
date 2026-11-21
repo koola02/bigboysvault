@@ -492,6 +492,9 @@ pub struct Save {
     /// (Pokémon id, what it would become).
     #[serde(default)]
     pub evolutions: Vec<(u64, String)>,
+    /// Pokémon staying at the trainer's house in Pinewood (release 10i; they are `away` while there).
+    #[serde(default)]
+    pub home: Vec<u64>,
     /// Trainer battles fought and won (release 10h).
     #[serde(default)]
     pub pvp_battles: u32,
@@ -2126,6 +2129,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL,
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
+        "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
         "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps, "pvp_battles": save.pvp_battles, "pvp_wins": save.pvp_wins,
         "evolutions": save.evolutions.iter().filter_map(|(id, into)| { let m = save.mon(*id)?; let s = species(into)?; Some(json!({ "mon": id, "into": into, "name": m.data().name, "into_name": s.name, "dex": m.data().id, "into_dex": s.id, "shiny": m.shiny })) }).collect::<Vec<_>>(),
         "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
@@ -2145,6 +2149,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     trade_migrate(c)?;
     access_migrate(c)?;
     pvp::migrate(c)?;
+    houses_migrate(c)?;
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS wild_saves(
            member_id INTEGER PRIMARY KEY, data TEXT NOT NULL, caught INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1,
@@ -2781,4 +2786,100 @@ pub fn pvp_reward(save: &mut Save, txp: u64, mons: &[(u64, u64)], won: bool, now
         gain_xp(save, *id, *n, now, rng, &mut ev);
     }
     ev.iter().filter(|e| matches!(e["t"].as_str(), Some("txp" | "xp" | "level" | "trainer_level" | "reward" | "evolve_ask" | "learned"))).filter_map(|e| e["text"].as_str().map(str::to_string)).collect()
+}
+
+// ---------------------------------------------------------------- Pinewood's houses (release 10i)
+
+/// The eight houses (the owner, 21 Nov 2026: "Each residential house can only be owned by ONE trainer"): (number,
+/// name, price in coins). One house a trainer (my call: there are only eight).
+pub const HOUSES: [(u32, &str, u64); 8] = [
+    (1, "Wooden House", 6000), (2, "Suburban Home", 8000), (3, "Countryside Cottage", 4000), (4, "Family House", 10000),
+    (5, "Minimalist House", 9000), (6, "Garden House", 7000), (7, "Picket Fence House", 6500), (8, "Patio House", 7500),
+];
+/// Pokémon that can stay at a house.
+pub const HOME_MAX: usize = 5;
+
+pub fn houses_migrate(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch("CREATE TABLE IF NOT EXISTS wild_houses(house INTEGER PRIMARY KEY, owner INTEGER NOT NULL UNIQUE, claimed INTEGER NOT NULL);")
+}
+
+/// A Pokémon goes to stay at its trainer's house: it stays theirs, but can't battle, walk, trade or train until it
+/// comes back (like one at the Training Center).
+pub fn house_leave(save: &mut Save, id: u64, locked: &[u64]) -> Out {
+    if save.home.len() >= HOME_MAX {
+        return Err(format!("Your house has room for {HOME_MAX} Pokémon. Bring one back first."));
+    }
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
+    let name = m.data().name.clone();
+    if m.away {
+        return Err(format!("{name} is away already."));
+    }
+    if locked.contains(&id) {
+        return Err(format!("{name} is in a trade."));
+    }
+    if save.party.contains(&id) && save.party.len() <= 1 {
+        return Err("Keep at least one Pokémon on your team.".into());
+    }
+    save.party.retain(|x| *x != id);
+    if save.buddy == id {
+        save.buddy = 0;
+    }
+    save.mon_mut(id).expect("checked").away = true;
+    save.home.push(id);
+    Ok(vec![json!({ "t": "text", "text": format!("{name} is staying at your house.") })])
+}
+
+/// A Pokémon comes back from the house: to the team if there's room, else to Storage.
+pub fn house_take(save: &mut Save, id: u64) -> Out {
+    let i = save.home.iter().position(|x| *x == id).ok_or("That Pokémon isn't at your house.")?;
+    save.home.remove(i);
+    let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
+    m.away = false;
+    let name = m.data().name.clone();
+    let text = if save.party.len() < 6 {
+        save.party.push(id);
+        format!("{name} rejoined your team.")
+    } else {
+        format!("{name} went to your Storage.")
+    };
+    Ok(vec![json!({ "t": "text", "text": text })])
+}
+
+/// A Pokémon at a house, as everyone sees it in the yard.
+pub fn home_mini(m: &Mon) -> Value {
+    let s = m.data();
+    json!({ "id": m.id, "sp": m.sp, "dex": s.id, "name": s.name, "level": m.level, "shiny": m.shiny, "shape": s.shape })
+}
+
+#[cfg(test)]
+mod house_tests {
+    use super::*;
+
+    #[test]
+    fn pokemon_stay_at_the_house_and_come_back() {
+        let mut rng = Rng::seeded(91);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let lead = s.party[0];
+        assert!(house_leave(&mut s, lead, &[]).unwrap_err().contains("at least one"), "the team keeps one");
+        let ids: Vec<u64> = (0..6).map(|_| s.add_mon(Mon::new("pidgey", 5, false, &mut rng)).0).collect();
+        set_buddy(&mut s, ids[0]).unwrap();
+        for id in &ids[..5] {
+            house_leave(&mut s, *id, &[]).unwrap();
+        }
+        assert_eq!(s.home.len(), 5);
+        assert_eq!(s.buddy, 0, "the Buddy stays home too");
+        assert!(house_leave(&mut s, ids[5], &[]).unwrap_err().contains("room for 5"));
+        assert!(s.mons.iter().filter(|m| s.home.contains(&m.id)).all(|m| m.away), "they can't battle, walk or trade");
+        assert!(house_leave(&mut s, ids[0], &[]).is_err(), "not twice");
+        assert!(house_leave(&mut s, ids[5], &[ids[5]]).is_err());
+        house_take(&mut s, ids[2]).unwrap();
+        assert!(!s.mon(ids[2]).unwrap().away && s.home.len() == 4);
+        assert!(house_take(&mut s, ids[2]).is_err(), "not twice");
+        assert_eq!(s.mons.len(), 7, "nothing copied");
+    }
 }
