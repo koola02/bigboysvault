@@ -795,3 +795,41 @@ span.wt-mini { cursor: default; }
 .ws-evo-pics { display: flex; align-items: center; gap: 12px; font-size: 1.6rem; color: var(--gold); }
 .ws-evo-pics img { width: 96px; height: 96px; image-rendering: pixelated; }
 @media (max-width: 560px) { .ws-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; } .wm-home { grid-template-columns: 1fr; } }
+
+/* Release 18o: the Pokédex like Pokémon GO's (silhouettes, progress, the evolution line) and the Bag in groups. */
+.wd-progress { display: flex; flex-direction: column; gap: 6px; }
+.wd-progress p { margin: 0; color: var(--muted); font-size: .88rem; }
+.wd-progress b { color: var(--gold-hi); }
+.wd-bar { position: relative; height: 10px; border-radius: 999px; background: var(--panel-2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.wd-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--gold); }
+.wd-bar i.seen { background: rgba(108, 184, 255, .55); }
+.wd-e.unseen img, img.wd-shadow { filter: brightness(0); opacity: .55; }
+.wd-e.unseen b { color: var(--faint); }
+.wd-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font: 800 .78rem/1.2 var(--font); }
+.wd-status.caught { background: rgba(239, 200, 115, .18); color: var(--gold-hi); }
+.wd-status.seen { background: rgba(108, 184, 255, .16); color: #9fd0ff; }
+.wd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wd-step { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: 6px; border: 0; border-radius: 12px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+.wd-step.on { box-shadow: inset 0 0 0 1px var(--gold); }
+.wd-step img { width: 56px; height: 56px; image-rendering: pixelated; }
+.wd-step b { font: 800 .78rem/1.2 var(--font); overflow-wrap: anywhere; }
+.wd-step small { color: var(--gold-hi); font: 700 .66rem/1.2 var(--font); }
+.wd-arrow { color: var(--faint); font-size: 1.3rem; }
+.wi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.wi-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px 10px; border: 0; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); cursor: pointer; text-align: center; min-width: 0; }
+.wi-cell:hover, .wi-cell:focus-visible { box-shadow: inset 0 0 0 1px var(--gold); outline: none; }
+.wi-cell.rare { box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px rgba(239, 200, 115, .15); }
+.wi-cell b { font: 800 .8rem/1.2 var(--font); overflow-wrap: anywhere; }
+.wi-cell small { color: var(--faint); font: 800 .78rem/1.2 var(--font); }
+.wi-page { align-items: center; text-align: center; max-width: 460px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+.wi-big { display: grid; place-items: center; width: 96px; height: 96px; }
+.wi-big .wi-pic { width: 96px; height: 96px; margin: 0; }
+.wi-have { color: var(--gold-hi) !important; font-weight: 800; }
+@media (max-width: 560px) { .wi-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; } }
+/* Release 18o: on a phone the search and filters line up two to a row and never cut their words; the search box and the
+   Pokédex's region take a whole row. */
+@media (max-width: 560px) {
+  .wd-tools { display: grid; grid-template-columns: 1fr 1fr; }
+  .wd-tools input, .wd-tools select[aria-label="National Pokédex"], .wd-tools select[aria-label="All Families"], .wd-tools select[aria-label="All Regions"] { grid-column: 1 / -1; }
+  .wd-tools select { width: 100%; min-width: 0; padding: 0 8px; font-size: .86rem; }
+}
