@@ -1372,9 +1372,20 @@ impl Save {
 /// last 15 minutes are night. Night Pokémon and evolutions that need the night follow it; the Training Center keeps
 /// real time.
 pub const DAY_SECS: i64 = 3600;
-pub const NIGHT_SECS: i64 = 900;
+/// The game's clock (release 18i; the owner, 22 Nov 2026: "i think its running too slow"; it was 45 minutes of day and
+/// 15 of night every real hour): a game day is 24 real minutes, one real minute a game hour, one real second a game
+/// minute. Night is 20:00 to 05:00. Outbreaks and the coast's tides keep their real-hour clock (`DAY_SECS`).
+pub const GAME_DAY_SECS: i64 = 1440;
+pub const NIGHT_FROM: i64 = 20;
+pub const NIGHT_TO: i64 = 5;
+/// The game's time of day: (hour, minute).
+pub fn game_time(now: i64) -> (i64, i64) {
+    let s = now.rem_euclid(GAME_DAY_SECS);
+    (s / 60, s % 60)
+}
 pub fn is_night(now: i64) -> bool {
-    now.rem_euclid(DAY_SECS) >= DAY_SECS - NIGHT_SECS
+    let (h, _) = game_time(now);
+    h >= NIGHT_FROM || h < NIGHT_TO
 }
 
 // ---------------------------------------------------------------- encounters
@@ -5083,9 +5094,9 @@ mod tests {
         secret_battle(&mut s, "old_mill", mon, 5, &mut rng).unwrap();
         assert_eq!(s.battle.as_ref().unwrap().legend, "old_mill");
         // Night, tide and puzzle gates.
-        let night = DAY_SECS - 10;
+        let night = 22 * 60;
         let star = secret("starfall_meadow").unwrap();
-        assert!(secret_ready(&s, star, 100).is_err() && secret_ready(&s, star, night).is_ok());
+        assert!(secret_ready(&s, star, 12 * 60).is_err() && secret_ready(&s, star, night).is_ok());
         let grotto = secret("diamond_grotto").unwrap();
         s.xp = trainer_xp_for(30);
         assert!(secret_ready(&s, grotto, 100).is_err() && secret_ready(&s, grotto, 2000).is_ok());
@@ -5493,9 +5504,10 @@ mod tests {
         assert!(set_character(&mut s, "ash", "R", 1).is_err());
         assert!(set_character(&mut s, "ash", "  Red   Trainer ", 1).is_ok());
         assert_eq!(s.name, "Red Trainer");
-        // The game's clock: 45 minutes of day, then 15 of night, every hour.
-        assert!(!is_night(0) && !is_night(DAY_SECS - NIGHT_SECS - 1));
-        assert!(is_night(DAY_SECS - NIGHT_SECS) && is_night(DAY_SECS - 1) && !is_night(DAY_SECS));
+        // The game's clock (release 18i): a day every 24 minutes, night 20:00 to 05:00.
+        assert_eq!(game_time(14 * 60 + 20), (14, 20));
+        assert!(!is_night(5 * 60) && !is_night(19 * 60 + 59) && is_night(20 * 60) && is_night(4 * 60 + 59) && is_night(0));
+        assert_eq!(game_time(GAME_DAY_SECS), (0, 0), "a new day every 24 minutes");
         // Pinewood: Starly, Rattata, Pidgey and Caterpie, each about a quarter.
         let village = area("village").unwrap();
         let mut rng2 = Rng::seeded(5);
@@ -6383,7 +6395,7 @@ mod ball_tests {
         b.turn = 11;
         assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(1.0));
         assert_eq!(ball_mult(&s, &b, "timer-ball", 100), Some(4.0));
-        assert_eq!(ball_mult(&s, &b, "dusk-ball", DAY_SECS - 10), Some(3.0), "night");
+        assert_eq!(ball_mult(&s, &b, "dusk-ball", 22 * 60), Some(3.0), "night");
         assert_eq!(ball_mult(&s, &b, "repeat-ball", 100), Some(1.0));
         s.caught.insert("magikarp".into());
         assert_eq!(ball_mult(&s, &b, "repeat-ball", 100), Some(3.5));

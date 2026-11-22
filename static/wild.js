@@ -100,7 +100,10 @@
   const sp = (slug) => D.species[slug];
   const areaOf = (id) => D.regions.flatMap((r) => r.areas).find((a) => a.id === id);
   // The game's clock (the same as the server's `is_night`): every hour, the last 15 minutes are night.
-  const nightNow = () => { const t = Date.now() / 1000 + (typeof clockSkew === 'number' ? clockSkew : 0); return ((t % 3600) + 3600) % 3600 >= 2700; };
+  // The game's clock (release 18i, src/wild.rs `game_time`): a day every 24 real minutes, a game hour each real minute;
+  // night 20:00 to 05:00.
+  const gameClock = () => { const t = Date.now() / 1000 + (typeof clockSkew === 'number' ? clockSkew : 0), s = ((Math.floor(t) % 1440) + 1440) % 1440; const hh = Math.floor(s / 60), mm = s % 60; return { h: hh, m: mm, night: hh >= 20 || hh < 5 }; };
+  const nightNow = () => gameClock().night;
   // Low tide on the coast (release 16h): fifteen minutes of every game hour, after the half hour (src/wild.rs is_low_tide).
   const lowTideNow = () => { const t = Date.now() / 1000 + (typeof clockSkew === 'number' ? clockSkew : 0), s = ((t % 3600) + 3600) % 3600; return s >= 1800 && s < 2700; };
 
@@ -1019,6 +1022,7 @@
     const dt = Math.min(50, now - last); last = now;
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh }); draw(now);
     if (mini) mini.frame({ show: mode === 'world' && !TOP.hidden, map: map(), x: P.x, y: P.y, px: P.px, py: P.py, dir: P.dir });
+    clockTick(mode === 'world' && !TOP.hidden);
     requestAnimationFrame(frame);
   }
   function update(dt, now) {
@@ -2565,6 +2569,22 @@
   // The minimap in the top left (release 16d, static/wild-mini.js): shown only while walking about; a tap opens the whole
   // map, which pauses the game like a menu. Places are named on it once found.
   const TOP = $('#waTop');
+  // Day or night, under the minimap (release 18i): a sun or a moon on a dial that turns with the hours, and the time.
+  const CLOCK = h('div', { class: 'wa-clock', hidden: true, role: 'img' });
+  LAYER.append(CLOCK);
+  let clockKey = '';
+  function clockTick(show) {
+    CLOCK.hidden = !show;
+    if (!show) return;
+    const c = gameClock(), key = `${c.h}:${c.m}`;
+    if (key === clockKey) return;
+    clockKey = key;
+    const time = `${String(c.h).padStart(2, '0')}:${String(c.m).padStart(2, '0')}`;
+    const turn = ((c.h * 60 + c.m) / 1440) * 360;
+    CLOCK.classList.toggle('night', c.night);
+    CLOCK.setAttribute('aria-label', `${c.night ? 'Night' : 'Day'}, ${time}`);
+    CLOCK.replaceChildren(h('span', { class: 'wa-clock-dial', style: `--turn:${turn}deg` }, h('i')), h('b', null, c.night ? 'Night' : 'Day'), h('small', null, time));
+  }
   const mapName = (m) => {
     const ids = new Set(); for (const row of m.z) for (const z of row) if (z) ids.add(z);
     if (ids.size === 1) { const a = areaOf([...ids][0]); return a ? a.name : ''; }
