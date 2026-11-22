@@ -39,7 +39,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "22"; // release 18c: signature moves
+const DATA_V: &str = "23"; // release 18f: a signature move for every kind
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;

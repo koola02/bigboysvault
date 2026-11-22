@@ -3962,7 +3962,7 @@ pub fn home_heal(s: &mut Save, now: i64) {
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
 /// The newest save format: 3 (release 10f, the level tables raised by half).
-pub const SAVE_V: u32 = 7;
+pub const SAVE_V: u32 = 8;
 
 /// Trainer XP owed for what a trainer did before release 12e (the owner, 21 Nov 2026: "corrective action based on the
 /// adjustment of the trainer xp"): 10 for every 150 steps walked, and for each wild win the new 3 a level less the 6 it
@@ -4030,9 +4030,10 @@ pub fn upgrade(s: &mut Save) {
         }
         s.v = 6;
     }
-    if s.v == 6 {
+    if s.v == 6 || s.v == 7 {
         // Version 6 → 7 (release 18c): a Pokémon caught before signature moves came that is the level to know its own
-        // learns it now if it has room, or is asked about it (it wants to learn ..., like any new move).
+        // learns it now if it has room, or is asked about it (it wants to learn ..., like any new move). Version 8
+        // (release 18f): the same for the new signature moves made for every other kind.
         offer_signatures(s);
         s.v = SAVE_V;
         return;
@@ -4654,6 +4655,15 @@ mod tests {
         let sound = DATA.moves.values().find(|m| m.flags.contains_key("sound") && m.cls != "status").expect("a sound move");
         assert!(matches!(abilities::absorbs_move(&sp, sound), abilities::Absorb::Immune));
         assert!(abilities::PLAYED.len() >= 175, "{}", abilities::PLAYED.len());
+        // Release 18f: every kind has a signature move of its own, and no two kinds share a made one.
+        assert!(DATA.species.values().all(|s| !s.sig.is_empty()));
+        let made: Vec<&String> = DATA.species.values().flat_map(|s| s.sig.iter()).filter(|k| k.starts_with("made-")).collect();
+        let mut names: Vec<&str> = made.iter().map(|k| mv(k).unwrap().name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert!(names.len() >= 600);
+        let b = Mon::new("snorlax", 40, false, &mut rng);
+        assert!(b.moves.iter().any(|x| species("snorlax").unwrap().sig.contains(&x.0)), "{:?}", b.moves);
     }
 
     #[test]
