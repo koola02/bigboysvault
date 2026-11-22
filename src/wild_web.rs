@@ -267,6 +267,16 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
         // Release 20b: worn ground. Each step a trainer reports wears its patch of floor; the more worn, the less often a
         // wild Pokémon turns up there (src/wild/floor.rs). A wild Pokémon that doesn't turn up just doesn't: no message.
         let was = (s.map.clone(), s.x, s.y);
+        // Release 20e: the cable car (one gondola for every trainer, so it is decided here, with the database).
+        if what == "cable" {
+            let out = wild::cable::board(&tx, &mut s, id, now);
+            if out.is_ok() {
+                s.rev += 1;
+                wild::store(&tx, id, &s, now)?;
+            }
+            tx.commit()?;
+            return Ok(out.map(|ev| json!({ "events": ev, "save": wild::view(&s, now) })));
+        }
         if what == "encounter" && body.get("map").is_some() {
             let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);
             let share = wild::floor::share(wild::floor::wear(&tx, &text(&body, "map"), x, y, now)?);

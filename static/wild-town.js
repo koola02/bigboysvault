@@ -180,6 +180,7 @@
     gear: { roof: '#2a3442', roof2: '#45566e', sign: 'GEAR', ink: '#ffc870', logo: 'bag', goods: ['#f2a93b', '#3a6fd1', '#c0392b'] },
     general: { roof: '#5a6b3a', roof2: '#7a8f4e', sign: 'GOODS', ink: '#e8f0b0', logo: 'basket', goods: ['#c9a46a', '#5fb35a', '#e0393b'] },
     souvenir: { roof: '#a83a2a', roof2: '#d0563f', sign: 'GIFTS', ink: '#ffe0b0', logo: 'gift', goods: ['#e0393b', '#f2c94c', '#3a6fd1'] },
+    store_ski: { roof: '#1f5a7a', roof2: '#2f7fa8', sign: 'SKI RENTAL', ink: '#e0f4ff', logo: 'tools', goods: ['#e0393b', '#ffd34d', '#3a6fd1'] }, // Snowcrest (release 20e)
     store_cocoa: { roof: '#6b3a1f', roof2: '#9a5a2e', sign: 'HOT COCOA', ink: '#ffe0c0', logo: 'ramen', goods: ['#6b3a1f', '#f4f4f4', '#e0393b'] }, // Snowcrest (release 20c)
     store_icecream: { roof: '#d86aa0', roof2: '#f29ac4', sign: 'ICE CREAM', ink: '#ffe0f0', logo: 'icecream', goods: ['#ffd9e8', '#f2e2c4', '#8a5d38'] },
     store_sushi: { roof: '#1f2f6a', roof2: '#3a4f9e', sign: 'SUSHI', ink: '#cfe0ff', logo: 'sushi', goods: ['#ff8a6a', '#ffffff'] },
@@ -255,10 +256,10 @@
     if (d >= 0) { glass(3, d - 4); glass(d + 18, W - d - 21); px(d + 1, gy - 1, dark, 14, base - gy + 1); px(d + 2, gy, '#8fcbef', 12, base - gy); px(d + 7, gy, dark, 2, base - gy); px(d + 3, gy + 1, 'rgba(255,255,255,.6)', 1, 5); }
     else glass(3, W - 6);
   }
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
-    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : 16, H = b.h * 16 + extra;
+    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : 16, H = b.h * 16 + extra;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
@@ -280,6 +281,7 @@
       g.fillStyle = '#c0393b'; g.beginPath(); g.arc(cx, 6, 5, Math.PI, 0); g.fill(); px(cx - 1, 0, '#1c1f26', 2, 2);
     }
     else if (b.kind === 'rocketkeep') keepArt(g, px, W, H, doorX);
+    else if (b.kind === 'cablestation') cableArt(g, px, W, H, doorX);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
@@ -325,6 +327,27 @@
     px(cx - 1, cy - 1, '#3a2616', 3, 3);
     // Ivy creeping up the keep.
     for (const [x, y] of [[16, 58], [17, 54], [15, 50], [W - 17, 60], [W - 16, 55]]) { px(x, y, '#3f7a3a', 2, 2); px(x + 1, y - 2, '#4f9a46', 1, 2); }
+  }
+  // A cable car station (release 20e): a stone base, a timber hall, a steep roof, the drive wheel turning in its open
+  // tower on top, CABLE CAR on the sign, warm windows.
+  function cableArt(g, px, W, H, doorX) {
+    const base = H - 3, wallTop = base - 34;
+    px(0, base - 10, '#6d6775', W, 10); for (let x = 0; x < W; x += 6) px(x, base - 10, '#57525e', 1, 10); px(0, base - 10, '#8b8494', W, 1);
+    px(0, wallTop, '#8a5a34', W, base - 10 - wallTop); for (let x = 3; x < W; x += 8) px(x, wallTop, '#6b4426', 2, base - 10 - wallTop);
+    for (const wx of [6, W - 16]) { px(wx, wallTop + 6, '#2a2026', 10, 8); px(wx + 1, wallTop + 7, '#ffd27a', 8, 6); px(wx + 5, wallTop + 7, '#2a2026', 1, 6); }
+    // Roof.
+    g.fillStyle = '#3a2a22'; g.beginPath(); g.moveTo(-2, wallTop + 1); g.lineTo(W / 2, wallTop - 16); g.lineTo(W + 2, wallTop + 1); g.fill();
+    g.fillStyle = '#5a3a2a'; g.beginPath(); g.moveTo(2, wallTop); g.lineTo(W / 2, wallTop - 13); g.lineTo(W - 2, wallTop); g.fill();
+    // The wheel tower.
+    const cx = W / 2, cy = wallTop - 22;
+    px(cx - 12, cy - 2, '#4a4f5e', 2, 20); px(cx + 10, cy - 2, '#4a4f5e', 2, 20); px(cx - 12, cy - 4, '#4a4f5e', 24, 2);
+    g.strokeStyle = '#c0c6d0'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy + 4, 8, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 1; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(cx, cy + 4); g.lineTo(cx + Math.cos(a) * 8, cy + 4 + Math.sin(a) * 8); g.stroke(); }
+    px(cx - 1, cy + 3, '#e0393b', 3, 3);
+    // Sign and door.
+    px(W / 2 - 22, wallTop + 16, '#2a1a10', 44, 10); px(W / 2 - 21, wallTop + 17, '#3a6fd1', 42, 8); text(g, 'CABLE CAR', W / 2, wallTop + 21, '#ffffff');
+    const dx = doorX >= 0 ? doorX : W / 2 - 8;
+    px(dx + 2, base - 14, '#2a2026', 12, 14); px(dx + 3, base - 13, '#9fdcff', 10, 13); px(dx + 8, base - 13, '#2a2026', 1, 13);
   }
   function shopArt(g, px, b, s, W, H, doorX) {
     const top = 16; // the roof rises above the first row

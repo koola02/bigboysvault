@@ -941,6 +941,76 @@
   // Riding a Pokémon (release 18g): water ('W', hot springs '5') on a Water Pokémon, lava ('3') on a Fire one.
   let RIDE = null, rideAsking = false, rideHintAt = 0;
   const gateSaid = new Set(); // gateways already pointed out this visit (release 19l)
+  // Release 20e (the owner: "add a cable car ... Trainers can ride on it. Up to two trainers at a time. Back and fort.
+  // Trainers have to climb the cable car build first before riding"): boarding at the top of the station's stairs, a
+  // few seconds docked while a second trainer may hop in, then along the cable over the tundra (no wild Pokémon), and
+  // out onto the other station's platform.
+  let CABLE = null;
+  async function cableFlow() {
+    if (CABLE || mode !== 'world') return;
+    const to = map().id === 'cable_snowcrest' ? 'Aurora Summit' : 'Snowcrest Town';
+    const pick = await say([`Ride the cable car to ${to}? It takes two trainers at a time.`], { who: 'Cable Car', choices: ['Ride', 'Not Now'] });
+    if (pick !== 0) return;
+    let j;
+    try { j = await api('cable', {}); } catch (e) { toast(e.message, 3600); return; }
+    const e = (j.events || []).find((x) => x.t === 'cable');
+    if (!e) return;
+    const t0 = performance.now();
+    CABLE = { phase: 'wait', dir: e.dir, to: e.to, toName: e.to_name, with: e.with || [], look: S.look, leave: t0 + Math.max(0, e.depart - e.now) * 1000, travel: e.travel * 1000, lift: 34 };
+    pathQueue = []; held.clear(); padSet(null);
+    toast(e.text, 3000);
+  }
+  function cableTick(now) {
+    const C = CABLE;
+    if (C.phase === 'wait') {
+      const left = Math.ceil((C.leave - now) / 1000);
+      if (left !== C.said && left > 0) { C.said = left; toast(`The cable car leaves in ${left}…`, 900); }
+      if (now >= C.leave && !C.busy) {
+        C.busy = true;
+        fadeTo(async () => {
+          const f = MAPS.frostveil.cable, pts = [f.a, ...f.pylons, f.b];
+          C.pts = C.dir === 'up' ? pts : pts.slice().reverse();
+          C.lens = C.pts.slice(1).map((p, i) => Math.hypot(p[0] - C.pts[i][0], p[1] - C.pts[i][1])); C.total = C.lens.reduce((a, b) => a + b, 0);
+          P.map = 'frostveil'; C.phase = 'ride'; C.start = performance.now(); cablePlace(0); posDirty = true;
+        }).then(() => { C.busy = false; });
+      }
+      return;
+    }
+    if (C.phase === 'ride') {
+      const q = Math.min(1, (now - C.start) / C.travel);
+      cablePlace(q < 0.08 ? (q / 0.08) * (q / 0.08) * 0.04 : q > 0.92 ? 1 - ((1 - q) / 0.08) * ((1 - q) / 0.08) * 0.04 : 0.04 + (q - 0.08) / 0.84 * 0.92);
+      if (now - (C.posAt || 0) > 1000) { C.posAt = now; posDirty = true; }
+      if (q >= 1 && !C.busy) {
+        C.busy = true;
+        fadeTo(async () => { P.map = C.to; P.x = 7; P.y = 3; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; P.moving = false; CABLE = null; placeBuddy(); posDirty = true; })
+          .then(() => toast(`Welcome to ${C.toName}!`, 2400));
+      }
+    }
+  }
+  function cablePlace(q) {
+    const C = CABLE; let d = q * C.total, i = 0;
+    while (i < C.lens.length - 1 && d > C.lens[i]) { d -= C.lens[i]; i++; }
+    const k = C.lens[i] ? d / C.lens[i] : 0, [x0, y0] = C.pts[i], [x1, y1] = C.pts[i + 1];
+    const gx = x0 + (x1 - x0) * k, gy = y0 + (y1 - y0) * k;
+    P.px = gx * 16; P.py = gy * 16; P.x = Math.round(gx); P.y = Math.round(gy); P.dir = y1 < y0 ? 'up' : 'down';
+    C.lift = 34 - Math.sin(k * Math.PI) * 6; // hanging lower between the pylons
+  }
+  // The gondola: a red cabin with windows hanging from its wheel; the trainer (and a second) seen through the windows.
+  function drawGondola(cx, cy, C, now, moving) {
+    const sway = moving ? Math.sin(now / 500) * 0.05 : 0;
+    bg.save(); bg.translate(Math.round(cx), Math.round(cy - 4)); bg.rotate(sway);
+    bg.fillStyle = '#3a404c'; bg.fillRect(-1, -14, 2, 12); bg.fillRect(-4, -16, 8, 3);
+    bg.fillStyle = '#16131c'; bg.fillRect(-13, -3, 26, 21);
+    bg.fillStyle = '#c0392b'; bg.fillRect(-12, -2, 24, 19); bg.fillStyle = '#e0573f'; bg.fillRect(-12, -2, 24, 2);
+    bg.fillStyle = '#bfe9ff'; bg.fillRect(-10, 2, 20, 8);
+    if (C) {
+      const riders = [C.look, ...(C.with || []).map((w) => w.look)].slice(0, 2);
+      riders.forEach((lk, i) => { const sx = riders.length === 2 ? (i ? 1 : -9) : -5; bg.drawImage(sheet(lk), 0, 0, 16, 12, sx - 3, -1, 16, 12); });
+      bg.fillStyle = 'rgba(191,233,255,.25)'; bg.fillRect(-10, 2, 20, 8);
+    }
+    bg.fillStyle = '#16131c'; bg.fillRect(-1, 2, 2, 8); bg.fillStyle = '#8a2a20'; bg.fillRect(-12, 13, 24, 4);
+    bg.restore();
+  }
   let buddyStill = 0; // how long the trainer and Buddy have stood still (release 20b)
   // Release 20a: the Frostveil Tundra draws the other regions' ground in snow and ice.
   const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP', X: 'fX' };
@@ -1200,6 +1270,7 @@
   }
   function update(dt, now) {
     if (mode !== 'world') { if (mode === 'title') { camX += dt * 0.012; } return; }
+    if (CABLE) { cableTick(now); return; } // release 20e: in the cable car, the trainer goes where it goes
     const speed = (RIDE && RIDE.kind === 'fly' ? 7 : P.run ? 8 : 4.2) * 16 / 1000; // pixels per ms (flying: 7 tiles a second)
     // Release 20b: standing still a moment, the Buddy turns to face the way the trainer faces (north and south too).
     if (!P.moving && !B.moving) { buddyStill += dt; if (buddyStill > 900 && B.dir !== P.dir) B.dir = P.dir; } else buddyStill = 0;
@@ -1266,7 +1337,10 @@
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
       if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
       if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
-      if (m.snowy && (c === 'K' || c === '*')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
+      if (m.station && c === 'Q') ground = 'sQ';
+      if (m.station && c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'sF' : 'sZ'; // the station's timber walls                                        // the station's stair (release 20e)
+      if (c === '|') ground = 'G';                                                        // under a cable car pylon
+      if (m.snowy && (c === 'K' || c === '*' || c === '<')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
       if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];               // release 20a: the tundra in snow and ice
       if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
@@ -1308,6 +1382,13 @@
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => { bg.drawImage(prop('rock', v), dx, dy); if (m.snowy || m.icy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 3, dy + 3, 10, 2); bg.fillRect(dx + 5, dy + 2, 6, 1); } } });
       if (c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
+      if (c === '|') things.push({ y: y * T + 14, draw: () => { // a cable car pylon: a steel lattice tower, the cable's wheels on top (release 20e)
+        bg.fillStyle = 'rgba(0,0,0,.2)'; bg.fillRect(dx + 2, dy + 13, 12, 3);
+        bg.fillStyle = '#5a6270'; bg.fillRect(dx + 4, dy - 30, 2, 45); bg.fillRect(dx + 10, dy - 30, 2, 45);
+        bg.strokeStyle = '#7a8494'; bg.lineWidth = 1; bg.beginPath(); for (let k = 0; k < 5; k++) { const yy = dy - 28 + k * 9; bg.moveTo(dx + 5, yy); bg.lineTo(dx + 11, yy + 9); bg.moveTo(dx + 11, yy); bg.lineTo(dx + 5, yy + 9); } bg.stroke();
+        bg.fillStyle = '#3a404c'; bg.fillRect(dx - 2, dy - 33, 20, 3); bg.fillStyle = '#c0c6d0'; bg.fillRect(dx - 1, dy - 35, 3, 2); bg.fillRect(dx + 14, dy - 35, 3, 2);
+        if (m.snowy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx - 2, dy - 34, 20, 1); }
+      } });
       if (c === '*' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a snowman (release 20c)
         bg.fillStyle = 'rgba(0,0,0,.2)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 15, 6, 2, 0, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#f4f8ff'; bg.beginPath(); bg.arc(dx + 8, dy + 10, 6, 0, Math.PI * 2); bg.fill(); bg.beginPath(); bg.arc(dx + 8, dy + 1, 4.5, 0, Math.PI * 2); bg.fill();
@@ -1335,6 +1416,7 @@
       things.push({ y: (b.y + b.h) * T - 1, draw: () => { bg.drawImage(art, dx, dy); if (m.snowy && window.WARegion) bg.drawImage(window.WARegion.snowCap(art), dx, dy); } }); // snow on the roofs (release 20a)
     }
     for (const n of m.npcs) {
+      if (n.hidden) continue; // the gondola at a station's platform (drawn with the dock)
       const dx = n.x * T - ox, dy = n.y * T - oy;
       if (dx < -T || dy < -2 * T || dx > view.bw || dy > view.bh) continue;
       if (n.mon) { const im = monIcon(n.mon); things.push({ y: n.y * T + 15, draw: () => life.idlePoke(n, im, dx, dy, now) }); continue; } // (with its clothes, `n.wear`: release 20c)
@@ -1396,6 +1478,14 @@
         bg.globalAlpha = 1;
       });
     }
+    // The cable car (release 20e): the cable from station to station over the pylons' tops; the gondola docked at a
+    // station's platform; riding, the gondola with the trainer (and whoever rides along) in it.
+    if (m.cable) over.push(() => {
+      const pts = [m.cable.a, ...m.cable.pylons, m.cable.b].map(([cx, cy], i, all) => [cx * T + 8 - ox, cy * T + 16 - oy - (i === 0 || i === all.length - 1 ? 30 : 34)]);
+      for (const off of [0, 3]) { bg.strokeStyle = off ? '#5a6270' : '#3a404c'; bg.lineWidth = 1; bg.beginPath(); pts.forEach(([px0, py0], i) => { if (!i) bg.moveTo(px0, py0 + off); else { const [qx, qy] = pts[i - 1]; bg.quadraticCurveTo((qx + px0) / 2, (qy + py0) / 2 + 6 + off, px0, py0 + off); } }); bg.stroke(); }
+    });
+    if (m.dock) things.push({ y: m.dock[1] * T + 14, draw: () => drawGondola(m.dock[0] * T + 8 - ox, m.dock[1] * T + 4 - oy, CABLE && CABLE.phase === 'wait' ? CABLE : null, now) });
+    if (CABLE && CABLE.phase === 'ride' && m.cable) things.push({ y: 1e8, draw: () => drawGondola(P.px + 8 - ox, P.py + 16 - oy - CABLE.lift, CABLE, now, true) });
     // The keep's chandeliers (release 19k): gold rings of candles hanging over the halls, a warm glow below.
     if (m.chandeliers) over.push(() => {
       for (const [cx0, cy0] of m.chandeliers) {
@@ -1411,7 +1501,7 @@
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = P.px - ox, dy = P.py - oy;
-      things.push({ y: RIDE && RIDE.kind === 'fly' ? 1e7 + P.py : P.py + 15.5, draw: () => {
+      if (CABLE) { /* in the gondola (release 20e) */ } else things.push({ y: RIDE && RIDE.kind === 'fly' ? 1e7 + P.py : P.py + 15.5, draw: () => {
         if (RIDE && MONS && RIDE.kind === 'fly') {
           // Release 20b: flying on the Buddy's back. It rises on take-off and settles on landing; it banks into turns.
           const up = Math.min(1, (now - (RIDE.at || 0)) / 700), down = RIDE.landing ? Math.max(0, 1 - (now - RIDE.landing) / 650) : 1;
@@ -1447,7 +1537,7 @@
     }
     // The Buddy, one step behind.
     const bud = buddyMon();
-    if (bud && mode !== 'title' && B.map === P.map && !RIDE) {
+    if (bud && mode !== 'title' && B.map === P.map && !RIDE && !CABLE) {
       const bx = B.px - ox, by = B.py - oy;
       things.push({ y: MONS && MONS.aloft(bud.dex, { cap: map().indoor ? ROOM_CAP : 0 }) ? 1e7 + B.py : B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); // high flyers pass over roofs
       if (now < budEmoteUntil) things.push({ y: 1e9, draw: () => {
@@ -1689,6 +1779,7 @@
       await say(open ? [S.pass && S.level < npc.unlock ? 'You have a pass for every region. Go on through!' : `You're Trainer Level ${S.level}? Then you're ready. Go on through!`] : [npc.lines[0], `You're Trainer Level ${S ? S.level : 1} now. Win battles and catch Pokémon to level up.`], { who: L.name, look: npc.look });
       return;
     }
+    if (npc.cable) { await cableFlow(); return; } // release 20e
     npc.turn = ((npc.turn || 0) + 1);
     const line = npc.lines[(npc.turn - 1) % npc.lines.length];
     if (npc.action === 'heal') {

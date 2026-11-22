@@ -203,6 +203,19 @@
         for (let i = 0; i < 8; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.6 ? '#8fb5cc' : '#4a5c6b', 2, 1);
         return true;
       }
+      case 'sZ': // a station's wall seen from above: dark timber (release 20e)
+        px(0, 0, '#2a1a10', 16, 16); px(0, 0, '#3a2616', 16, 2); if (v % 2) px(3, 8, '#3a2616', 10, 1);
+        return true;
+      case 'sF': { // a station's wall: timber boards, now and then a window onto snowy peaks
+        px(0, 0, '#6b4426', 16, 16); for (let x = 0; x < 16; x += 4) px(x, 0, '#5a3a20', 1, 16); px(0, 14, '#3a2616', 16, 2);
+        if (v % 3 === 0) { px(3, 3, '#2a1a10', 10, 9); px(4, 4, '#9fd0f0', 8, 7); px(5, 8, '#f4f8ff', 3, 3); px(8, 6, '#e8f0f8', 3, 5); px(7, 8, '#bcd0e0', 1, 3); px(8, 4, '#2a1a10', 1, 7); }
+        return true;
+      }
+      case 'sQ': // a cable car station's stair: wooden steps, a shadow under each nose (release 20e)
+        px(0, 0, '#8a5a34', 16, 16);
+        for (let y = 0; y < 16; y += 4) { px(0, y, '#b07a48', 16, 1); px(0, y + 3, '#5a3a20', 16, 1); }
+        px(0, 0, '#4a2e18', 1, 16); px(15, 0, '#4a2e18', 1, 16);
+        return true;
       case 'ic': // the cave's walls: dark ice
         px(0, 0, '#1e2a36', 16, 16); px(0, 0, '#2c3d4e', 16, 2); if (v % 3 === 0) px(4, 6, '#3d5a74', 3, 1);
         return true;

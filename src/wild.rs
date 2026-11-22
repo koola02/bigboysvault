@@ -27,6 +27,7 @@ mod identity;
 pub mod kb;
 mod tools;
 pub mod floor; // release 20b: worn ground gives fewer wild Pokémon
+pub mod cable; // release 20e: the Frostveil Tundra's cable car
 pub use tools::*;
 mod field;
 pub use field::*;
@@ -1015,6 +1016,9 @@ pub struct Save {
     pub buddy_left: u32,
     /// Release 20b (the owner: "Limit buddy change up to 20 times a day"): the game day of the last change, and how
     /// many changes that day.
+    /// Release 20e: riding the cable car until then (no wild Pokémon on the way).
+    #[serde(default)]
+    pub cable_until: i64,
     #[serde(default)]
     pub buddy_day: i64,
     #[serde(default)]
@@ -2324,8 +2328,8 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         let sec = secret(&place.id).ok_or("Nothing here right now.")?;
         secret_ready(save, sec, now).map_err(|_| "Nothing here right now.".to_string())?;
     }
-    if save.riding.starts_with("fly:") {
-        return Err("Nothing here right now.".into()); // up in the air (release 20b)
+    if save.riding.starts_with("fly:") || now < save.cable_until {
+        return Err("Nothing here right now.".into()); // up in the air (release 20b), or in the cable car (release 20e)
     }
     if !place.map.is_empty() && save.map != place.map {
         return Err("Nothing here right now.".into());

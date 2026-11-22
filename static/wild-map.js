@@ -1019,6 +1019,79 @@
     const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
     const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
     const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
+    // Snowcrest Town (release 20e; the owner: "Improve Snowcrest town. It isnt as neatly arranged as region 1"): laid out
+    // like Pinewood: a low fence all round with a gate where each road comes in, a strip of garden inside it, the town
+    // cobbled within. The top row faces south onto its pavement: Poké Center, Pokémart, the Inn and the Cable Car
+    // Station; the bottom row: Lumber Lodge, the Hot Cocoa stall, Ski Rental, the Ice Carver's and the Furrier. In the
+    // middle the square: the lit fir, benches, lamps and snowmen set out evenly; west of it a skating rink, east a
+    // garden of little pines.
+    const snowcrestTown = () => {
+      const X0 = 70, Y0 = 108, W0 = 44, H0 = 32;
+      for (let y = Y0; y < Y0 + H0; y++) for (let x = X0; x < X0 + W0; x++) { m.t[y][x] = 'G'; m.z[y][x] = 'snowcrest'; }
+      m.buildings = m.buildings.filter((bd) => bd.x + bd.w <= X0 || bd.x >= X0 + W0 || bd.y + bd.h <= Y0 || bd.y >= Y0 + H0 || bd.house);
+      m.npcs = m.npcs.filter((n) => n.x < X0 || n.x >= X0 + W0 || n.y < Y0 || n.y >= Y0 + H0);
+      m.signs = m.signs.filter((n) => n.x < X0 || n.x >= X0 + W0 || n.y < Y0 || n.y >= Y0 + H0);
+      rect(m, X0, Y0, W0, 1, 'X'); rect(m, X0, Y0 + H0 - 1, W0, 1, 'X'); rect(m, X0, Y0, 1, H0, 'X'); rect(m, X0 + W0 - 1, Y0, 1, H0, 'X');
+      rect(m, 72, 110, 40, 28, 'L');
+      rect(m, 88, Y0, 4, 2, 'L'); rect(m, 88, Y0 + H0 - 2, 4, 2, 'L'); rect(m, X0, 122, 2, 4, 'L'); rect(m, X0 + W0 - 2, 122, 2, 4, 'L'); // the four gates
+      for (let y = 111; y <= 136; y += 3) if (y < 121 || y > 126) { set(m, 71, y, 'E'); set(m, 112, y, 'E'); }
+      for (let x = 74; x <= 110; x += 4) if (x < 86 || x > 93) { set(m, x, 109, 'E'); set(m, x, 138, 'E'); }
+      // The top row.
+      building(73, 111, 6, 3, 'center', 'Poké Center'); building(80, 111, 5, 3, 'mart', 'Pokémart');
+      building(95, 111, 5, 3, 'house2', 'Snowcrest Inn'); shut(m.buildings[m.buildings.length - 1]);
+      const st = building(102, 110, 8, 4, 'cablestation', 'Cable Car Station');
+      m.warps.push({ x: st.door[0], y: st.door[1], to: 'cable_snowcrest', tx: 6, ty: 17, dir: 'up' });
+      // The bottom row.
+      building(73, 131, 5, 3, 'house3', 'Lumber Lodge'); shut(m.buildings[m.buildings.length - 1]);
+      const cocoa = building(80, 131, 3, 3, 'store_cocoa', 'Hot Cocoa'); cocoa.sign = 'HOT COCOA'; shut(cocoa);
+      const ski = building(95, 131, 5, 3, 'store_ski', 'Ski Rental'); ski.sign = 'SKI RENTAL'; shut(ski);
+      building(101, 131, 5, 3, 'house4', 'Ice Carver House'); shut(m.buildings[m.buildings.length - 1]);
+      building(107, 131, 4, 3, 'house', 'Furrier'); shut(m.buildings[m.buildings.length - 1]);
+      set(m, 80, 135, 'q'); set(m, 81, 135, 'j'); set(m, 82, 135, 'q');
+      // The square.
+      set(m, 89, 122, '<');
+      for (const [x, y] of [[86, 119], [93, 119], [86, 125], [93, 125]]) set(m, x, y, 'q');
+      for (const [x, y] of [[84, 117], [95, 117], [84, 128], [95, 128], [78, 115], [101, 115], [78, 129], [101, 129]]) set(m, x, y, 'l');
+      for (const [x, y] of [[85, 120], [94, 120], [85, 124], [94, 124]]) set(m, x, y, '*');
+      // West: the skating rink, fenced, open on its east side.
+      rect(m, 74, 117, 8, 10, 'X'); rect(m, 75, 118, 6, 8, 'S'); rect(m, 81, 120, 1, 4, 'S');
+      // East: a garden of little pines in rows, frost-flowers between.
+      rect(m, 98, 117, 11, 10, 'G'); for (let y = 118; y <= 125; y += 3) for (let x = 99; x <= 107; x += 4) set(m, x, y, 'E');
+      for (const [x, y] of [[101, 119], [105, 122], [101, 125], [103, 117], [107, 126]]) set(m, x, y, 'F');
+      // Its people and their Pokémon, dressed for the cold (release 20c).
+      npc('joy', 76, 115, 'joywinter', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?', 'Blissey knitted our scarves this winter. Isn\u2019t she clever?'], { action: 'heal' });
+      m.npcs.push({ id: 'snowblissey', x: 77, y: 115, mon: 242, dir: 'down', lines: ['Blissey hums a happy tune. Its scarf is a little lopsided.'], wear: { scarf: '#f07aa8', muffs: '#ffffff' } });
+      npc('clerk', 82, 115, 'clerkwinter', 'down', ['Welcome! Warm up a little before you go back out there.'], { action: 'shop' });
+      m.npcs.push({ id: 'snowdelibird', x: 83, y: 115, mon: 225, dir: 'down', lines: ['Delibird is guarding the shop\u2019s delivery sack.'], wear: { hat: '#e0393b', band: '#ffffff' } });
+      npc('innkeeper', 97, 115, 'caroler', 'down', ['The Snowcrest Inn has the warmest fire in the north. Travellers come all the way from the Emberfall Highlands.']);
+      npc('cableboy', 104, 115, 'skier', 'down', ['The cable car goes all the way up to Aurora Summit! Climb the stairs inside to the platform.']);
+      npc('cocoavendor', 81, 134, 'clerkwinter', 'down', ['Hot cocoa! Marshmallows on top, for you and your Pokémon!']);
+      npc('skirental', 97, 134, 'boarder', 'down', ['Skis, boards, poles, goggles. Everything for the snowfield!']);
+      npc('skiinstructor', 99, 128, 'skier', 'left', ['First time on skis? Bend your knees and lean forward!', 'The best snow is on Whitepine Snowfield, west of town.']);
+      npc('skaterf', 77, 121, 'skater', 'right', ['Round and round the rink! The lake is bigger, but the rink is smoother.']);
+      npc('snowkid2', 87, 128, 'snowkid', 'up', ['I helped build all four snowmen! Well, Snorunt helped.']);
+      m.npcs.push({ id: 'snowsnorunt', x: 88, y: 128, mon: 361, dir: 'left', lines: ['Snorunt is very proud of the snowmen.'], wear: { scarf: '#3a6fd1' } });
+      m.npcs.push({ id: 'snowcubchoo', x: 103, y: 124, mon: 613, dir: 'left', lines: ['Cubchoo sniffles happily in its little beanie.'], wear: { hat: '#3fa05a', band: '#ffffff' } });
+      m.npcs.push({ id: 'snowsnom', x: 91, y: 128, mon: 872, dir: 'right', lines: ['Snom nibbles at the frost on the lamppost.'], wear: { scarf: '#ffd34d' } });
+      sign(87, 114, 'Snowcrest Town. North: Mirrorice Lake. West: Whitepine Snowfield. East: Howling Steppe. South: Frostbite Pass. The cable car goes up to Aurora Summit.');
+    };
+    // The cable car's line (release 20e): from the station in Snowcrest up to the station on Aurora Summit, the cable on
+    // pylons across the tundra (`m.cable`; static/wild.js draws it and the gondola).
+    const cableLine = () => {
+      const sm = building(95, 19, 7, 4, 'cablestation', 'Aurora Summit Station');
+      for (let y = 17; y <= 26; y++) for (let x = 93; x <= 103; x++) if (!'H'.includes(m.t[y][x])) { if (y >= 23) m.t[y][x] = 'G'; }
+      set(m, sm.door[0], sm.door[1], 'O');
+      path(m, [[98, 23], [98, 30]], 'P', 2);
+      m.warps.push({ x: sm.door[0], y: sm.door[1], to: 'cable_summit', tx: 6, ty: 17, dir: 'up' });
+      const A = [106, 109.5], B = [98.5, 18.5], pylons = [];
+      const n = Math.round(Math.hypot(B[0] - A[0], B[1] - A[1]) / 15);
+      for (let i = 1; i < n; i++) {
+        const x = Math.round(A[0] + (B[0] - A[0]) * (i / n)), y = Math.round(A[1] + (B[1] - A[1]) * (i / n));
+        if ('GTFSRK'.includes(m.t[y][x]) && !m.z[y][x].startsWith('snowcrest')) set(m, x, y, '|');
+        pylons.push([x, y]);
+      }
+      m.cable = { a: A, b: B, pylons, stations: ['cable_snowcrest', 'cable_summit'] };
+    };
     const land = (x0, y0, w, h, id, c, seed, depth = 3) => { rect(m, x0, y0, w, h, c); zone(m, x0, y0, w, h, id); const r = rand(seed); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const d = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y); if (d < depth && r() < (depth - d) / (depth + 1.5)) m.t[y][x] = 'E'; } };
 
     // ---------------------------------------------------------------- Shiverwood Taiga (north-west): thick snowy forest
@@ -1080,34 +1153,8 @@
     rect(m, 163, 133, 13, 13, 'E'); zone(m, 163, 133, 13, 13, '');           // kept for a secret place
     sign(120, 120, 'Howling Steppe. The wind never stops here.');
 
-    // ---------------------------------------------------------------- Snowcrest Town (south middle)
+    // ---------------------------------------------------------------- Snowcrest Town (south middle): see `snowcrestTown`
     rect(m, 70, 108, 44, 32, 'G'); zone(m, 70, 108, 44, 32, 'snowcrest');
-    rect(m, 73, 111, 38, 26, 'L');
-    building(75, 112, 6, 3, 'center', 'Poké Center'); building(83, 112, 5, 3, 'mart', 'Pokémart');
-    building(97, 112, 5, 3, 'house2', 'Snowcrest Inn'); building(104, 112, 5, 3, 'house', 'Furrier'); shut(m.buildings[m.buildings.length - 1]);
-    building(75, 128, 5, 3, 'house3', 'Lumber Lodge'); building(104, 128, 5, 3, 'house4', 'Ice Carver House');
-    set(m, 92, 122, '<');                                                    // the town's fir, lit up
-    for (const [x, y] of [[88, 119], [96, 119], [88, 125], [96, 125], [74, 120], [110, 120], [80, 134], [104, 134]]) set(m, x, y, 'l');
-    for (const [x, y] of [[71, 109], [112, 109], [71, 138], [112, 138]]) set(m, x, y, 'E');
-    sign(92, 117, 'Snowcrest Town. North: Mirrorice Lake. West: Whitepine Snowfield. East: Howling Steppe. South: Frostbite Pass.');
-    // Release 20c: everyone dressed for the cold, and a livelier square (the owner: "Make the town more livelier").
-    npc('joy', 78, 116, 'joywinter', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?', 'Blissey knitted our scarves this winter. Isn\u2019t she clever?'], { action: 'heal' });
-    m.npcs.push({ id: 'snowblissey', x: 77, y: 116, mon: 242, dir: 'down', lines: ['Blissey hums a happy tune. Its scarf is a little lopsided.'], wear: { scarf: '#f07aa8', muffs: '#ffffff' } });
-    npc('clerk', 85, 116, 'clerkwinter', 'down', ['Welcome! Warm up a little before you go back out there.'], { action: 'shop' });
-    m.npcs.push({ id: 'snowdelibird', x: 86, y: 116, mon: 225, dir: 'down', lines: ['Delibird is guarding the shop\u2019s delivery sack.'], wear: { hat: '#e0393b', band: '#ffffff' } });
-    const cocoa = building(99, 129, 3, 3, 'store_cocoa', 'Hot Cocoa'); cocoa.sign = 'HOT COCOA'; shut(cocoa);
-    for (const x of [99, 101]) { set(m, x, 133, 'q'); } set(m, 100, 133, 'j');
-    npc('cocoavendor', 100, 132, 'clerkwinter', 'down', ['Hot cocoa! Marshmallows on top, for you and your Pokémon!']);
-    npc('skiinstructor', 82, 121, 'skier', 'right', ['First time on skis? Bend your knees and lean forward!', 'The best snow is on Whitepine Snowfield, west of town.']);
-    npc('skaterf', 96, 124, 'skater', 'left', ['The lake freezes so smooth you can see the fish under the ice.']);
-    npc('snowkid2', 84, 126, 'snowkid', 'up', ['I built that snowman all by myself! Well, Snorunt helped.']);
-    m.npcs.push({ id: 'snowsnorunt', x: 85, y: 126, mon: 361, dir: 'left', lines: ['Snorunt is very proud of the snowman.'], wear: { scarf: '#3a6fd1' } });
-    m.npcs.push({ id: 'snowcubchoo', x: 102, y: 121, mon: 613, dir: 'left', lines: ['Cubchoo sniffles happily in its little beanie.'], wear: { hat: '#3fa05a', band: '#ffffff' } });
-    m.npcs.push({ id: 'snowsnom', x: 80, y: 123, mon: 872, dir: 'right', lines: ['Snom nibbles at the frost on the lamppost.'], wear: { scarf: '#ffd34d' } });
-    for (const [x, y] of [[86, 127], [94, 130], [76, 125], [108, 125], [100, 119]]) set(m, x, y, '*');      // snowmen
-    for (const [x, y] of [[90, 129], [94, 129]]) set(m, x, y, 'q');                                       // benches by the fir
-    npc('snowkid', 90, 124, 'villager1', 'right', ['Have you seen the fir? Grandpa says it has been lit every winter for a hundred years.', 'There are Pokémon that sleep under the snow on the snowfield!']);
-    npc('innkeeper', 99, 117, 'villager2', 'down', ['The Snowcrest Inn has the warmest fire in the north. Travellers come all the way from the Emberfall Highlands.']);
 
     // ---------------------------------------------------------------- Chalet Row (release 20c): four chalets for sale
     // The owner, 23 Nov 2026: "Make sure region 4 has house that can be bought as well." West of Snowcrest, above the
@@ -1154,12 +1201,33 @@
     npc('glaciologist', 146, 46, 'elder', 'left', ['The glacier moves a step every year. Rimefang Cave was made by it, long ago.', 'Steel and Ice Pokémon live in the cave. Bring something warm!']);
     npc('steppewalker', 152, 118, 'hiker', 'down', ['The wind on the steppe can knock over a Wooloo!']);
     npc('stargazer2', 92, 34, 'elder', 'down', ['Come back at night. The lights over the ridge are worth the cold.']);
+    snowcrestTown();
+    cableLine();
     // The edges: snowy pines all round.
     for (let x = 0; x < m.w; x++) { if (m.t[0][x] !== 'E') m.t[0][x] = 'E'; if (x < 86 || x > 93) m.t[m.h - 1][x] = 'E'; }
     for (let y = 0; y < m.h; y++) { m.t[y][0] = 'E'; m.t[y][m.w - 1] = 'E'; }
     return m;
   }
   // Rimefang Cave (release 20a): an ice cave under Everfrost Glacier, dark, its floor of rime and frozen gravel.
+  // A cable car station (release 20e; the owner: "Trainers have to climb the cable car build first before riding"): the
+  // hall on the ground with its attendant, a long stair up the middle, and the platform at the top where the gondola
+  // docks (`m.dock`; the gondola is boarded there: src/wild/cable.rs).
+  function cableStation(id, name, back, dest) {
+    const m = grid(14, 19, 'Z');
+    m.id = id; m.name = name; m.indoor = true; m.station = true;
+    rect(m, 1, 13, 12, 5, 'w');                                   // the hall
+    rect(m, 6, 4, 2, 9, 'Q');                                     // the stair, up the middle
+    rect(m, 1, 1, 12, 3, 'L');                                    // the platform
+    for (const [x, y] of [[1, 13], [12, 13], [1, 17], [12, 17]]) set(m, x, y, 'p');
+    set(m, 2, 15, 'q'); set(m, 3, 15, 'q'); set(m, 10, 15, 'q'); set(m, 11, 15, 'q');
+    set(m, 6, 18, 'e'); set(m, 7, 18, 'e');
+    m.warps.push({ x: 6, y: 18, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 7, y: 18, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    m.dock = [6.5, 1];
+    m.npcs.push({ id: `${id}_attendant`, x: 4, y: 14, look: 'clerkwinter', dir: 'right', lines: [`The cable car to ${dest} leaves from the platform at the top of the stairs. Two trainers a ride. No wild Pokémon up there, just the view!`, 'The gondola waits a few seconds for a second rider, then off it goes.'] });
+    m.npcs.push({ id: `${id}_gondola`, x: 7, y: 1, look: '', dir: 'down', lines: [], cable: true, hidden: true });
+    m.npcs.push({ id: `${id}_guide`, x: 10, y: 2, look: 'skier', dir: 'left', lines: [`Ready? Step up to the gondola and press A to ride to ${dest}.`] });
+    return m;
+  }
   function rimefang() {
     const m = grid(40, 30, 'c');
     m.id = 'rimefang'; m.name = 'Rimefang Cave'; m.dark = true; m.icy = true;
@@ -1542,6 +1610,9 @@
     secretPlaces(maps);
     districts(maps);
     maps.rocket_keep = rocketKeep(['valley', 9, 145]);
+    // Release 20e: the cable car's two stations, inside.
+    maps.cable_snowcrest = cableStation('cable_snowcrest', 'Snowcrest Cable Car Station', ['frostveil', 105, 114], 'Aurora Summit');
+    maps.cable_summit = cableStation('cable_summit', 'Aurora Summit Station', ['frostveil', 98, 24], 'Snowcrest Town');
     gateways(maps);
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
