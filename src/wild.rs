@@ -2526,7 +2526,12 @@ pub fn claim(save: &mut Save, id: u64, now: i64, rng: &mut Rng) -> Out {
 
 /// The kind a Pokémon can evolve into right now by level or friendship, if any.
 fn evolution_ready(save: &Save, id: u64, now: i64) -> Option<String> {
-    let m = save.mon(id)?;
+    save.mon(id).and_then(|m| ready_into(m, now))
+}
+
+/// What a Pokémon can evolve into right now by level or friendship (release 18n: shown on its page, with an Evolve
+/// button, and as a filter in Pokémon Storage).
+pub(crate) fn ready_into(m: &Mon, now: i64) -> Option<String> {
     let night = is_night(now);
     m.data().evolves.iter().find(|e| {
         let time_ok = e.time.is_empty() || (e.time == "night") == night;
@@ -3234,6 +3239,13 @@ fn mon_view(m: &Mon) -> Value {
     })
 }
 
+/// One of the trainer's own Pokémon, with what it can evolve into right now (release 18n; none while it's away).
+fn mon_view_now(m: &Mon, now: i64) -> Value {
+    let mut v = mon_view(m);
+    v["evolve"] = json!(if m.away { None } else { ready_into(m, now) });
+    v
+}
+
 /// A Pokémon in short, for other trainers to see (cards, trades).
 pub fn mon_mini(m: &Mon) -> Value {
     let s = m.data();
@@ -3242,8 +3254,8 @@ pub fn mon_mini(m: &Mon) -> Value {
 
 /// Everything the game screen needs about a trainer.
 pub fn view(save: &Save, now: i64) -> Value {
-    let party: Vec<Value> = save.party.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect();
-    let storage: Vec<Value> = save.mons.iter().filter(|m| !save.party.contains(&m.id) && !m.away).map(mon_view).collect();
+    let party: Vec<Value> = save.party.iter().filter_map(|id| save.mon(*id)).map(|m| mon_view_now(m, now)).collect();
+    let storage: Vec<Value> = save.mons.iter().filter(|m| !save.party.contains(&m.id) && !m.away).map(|m| mon_view_now(m, now)).collect();
     let cap = train_cap(save.level());
     let daycare: Vec<Value> = save.daycare.iter().filter_map(|t| {
         let m = save.mon(t.mon)?;
@@ -4583,6 +4595,21 @@ mod tests {
         evolve_now(&mut s, cat, 24 * 3600).unwrap();
         assert_eq!(s.mons.iter().find(|m| m.id == cat).unwrap().sp, "metapod");
         assert!(evolve_now(&mut s, cat, 24 * 3600).is_err(), "Metapod evolves at 10");
+    }
+
+    /// Release 18n: the game is told which Pokémon can evolve now (for its Evolve button), and not while it's away.
+    #[test]
+    fn the_view_says_who_can_evolve_now() {
+        let mut rng = Rng::seeded(26);
+        let mut s = trainer(&mut rng);
+        let (cat, _) = s.add_mon(Mon::new("caterpie", 7, false, &mut rng));
+        let (pid, _) = s.add_mon(Mon::new("pidgey", 3, false, &mut rng));
+        let v = view(&s, 12 * 60);
+        let find = |v: &Value, id: u64| -> Value { v["party"].as_array().unwrap().iter().chain(v["storage"].as_array().unwrap()).find(|m| m["id"] == id).cloned().unwrap() };
+        assert_eq!(find(&v, cat)["evolve"], "metapod");
+        assert!(find(&v, pid)["evolve"].is_null(), "Pidgey evolves at 18");
+        s.mon_mut(cat).unwrap().everstone = true;
+        assert!(find(&view(&s, 12 * 60), cat)["evolve"].is_null(), "an Everstone stops it");
     }
 
     #[test]

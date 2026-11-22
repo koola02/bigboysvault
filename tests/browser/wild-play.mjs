@@ -6,7 +6,7 @@
 //   2. Nothing at the top of the screen is cut off (the trainer and Buddy cards, the place's name).
 //   3. The day and night dial shows Day or Night and the time.
 //   4. Walking moves the trainer, and the server keeps the new spot.
-//   5. The menu opens; the bag's item pictures load; Settings has Take Me To The Poké Center.
+//   5. The menu opens on its list; the bag's item pictures load; Settings has Take Me To The Poké Center.
 //   6. The server refuses a jump across the map (the game is sent back) and an encounter at a secret place that
 //      isn't open (asked for straight from the browser).
 //   7. Ten requests at once all succeed (no "database is locked").
@@ -63,10 +63,12 @@ ok(before && after && (before.x !== after.x || before.y !== after.y), `walking m
 // 5. The menu, the bag, Settings.
 await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Menu'); if (b) b.click(); }); await sleep(800);
 ok(!!(await page.$('.wm')), 'the menu opens');
-await page.evaluate(() => { const b = [...document.querySelectorAll('.wm-tabs button')].find((x) => x.innerText.trim() === 'Bag'); if (b) b.click(); }); await sleep(1500);
+// Release 18n: the menu opens on its list; Bag and Settings are rows in it (and every part has ‹ Menu back to it).
+const part = (name) => page.evaluate((n) => { const back = document.querySelector('.wm-back'); if (back) back.click(); const b = [...document.querySelectorAll('.wm-go')].find((x) => x.querySelector('b').innerText.trim() === n); if (b) b.click(); return !!b; }, name);
+ok(await part('Bag'), 'the menu lists the Bag'); await sleep(1500);
 const pics = await page.evaluate(() => { const im = [...document.querySelectorAll('img.wi-pic')]; return { n: im.length, broken: im.filter((i) => i.complete && !i.naturalWidth).length }; });
 ok(pics.broken === 0, `the bag's item pictures load (${pics.n} shown)`);
-await page.evaluate(() => { const b = [...document.querySelectorAll('.wm-tabs button')].find((x) => x.innerText.trim() === 'Settings'); if (b) b.click(); }); await sleep(600);
+await part('Settings'); await sleep(600);
 ok(await page.evaluate(() => [...document.querySelectorAll('button')].some((x) => x.innerText.trim() === 'Take Me To The Poké Center')), 'Settings has Take Me To The Poké Center');
 
 // 6. What the server refuses.
