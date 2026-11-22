@@ -147,6 +147,9 @@ pub struct Move {
     #[serde(rename = "self")]
     pub on_self: bool,
     pub special: String,
+    /// Its shape (contact, punch, bite ...; release 18d, for the abilities that go by it).
+    #[serde(default)]
+    pub flags: std::collections::HashMap<String, u8>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -1604,6 +1607,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
         Action::Run => {
             b.runs += 1;
             let mine = &save.mons[mine_idx];
+            if abilities::traps(&b.wild, mine) {
+                return Err(format!("{} can't escape: the wild {}'s {}!", mine.data().name, b.wild.data().name, abilities::title(b.wild.ability())));
+            }
             let ms = speed_of(mine, &b.me, &b.field);
             let fs = speed_of(&b.wild, &b.foe, &b.field).max(1.0);
             let odds = (ms * 128.0 / fs + 30.0 * f64::from(b.runs)) as u32 % 256;
@@ -1741,6 +1747,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             }
             let forced = b.must_switch;
             let name = m.data().name.clone();
+            if let Some(old) = save.mons.iter_mut().find(|x| x.id == b.mine) {
+                abilities::on_leave(old);
+            }
             b.mine = mon;
             b.me = Side::default();
             b.must_switch = false;
@@ -2044,8 +2053,9 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
 /// A trainer's Pokémon comes out (release 18b): its entry, its ability.
 fn send_foe(b: &mut Battle, next: Mon, mine: &Mon, trainer: &str, ev: &mut Vec<Value>) {
     let fk = b.foe_kind();
-    let old = std::mem::replace(&mut b.wild, next);
+    let mut old = std::mem::replace(&mut b.wild, next);
     if old.hp > 0 {
+        abilities::on_leave(&mut old);
         b.bench.push(old);
     }
     b.foe = Side::default();
@@ -3430,6 +3440,7 @@ fn mon_view(m: &Mon) -> Value {
         "found": m.found, "evs": m.evs, "mint": m.mint, "everstone": m.everstone, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
         "nature_down": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
         "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
+        "ability_played": abilities::PLAYED.contains(&m.ability()), "knack": (abilities::knack(m) * 100.0).round() as u32,
         "ha": m.ha && !s.hidden.is_empty(), "gender": m.gender, "nick": m.nick, "call": m.call(), "pic": pic(m), "form": m.form, "form_name": form_name(m),
         "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "pers": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].0,
         "characteristic": m.characteristic(), "height": m.height(), "weight": m.weight(), "size": m.size, "heft": m.heft, "size_class": size_class(m.size),
@@ -4585,6 +4596,64 @@ mod tests {
         s.mon_mut(pk).unwrap().moves = vec![("thunder-shock".into(), 30), ("growl".into(), 40), ("quick-attack".into(), 30), ("thunderbolt".into(), 15)];
         offer_signatures(&mut s);
         assert!(s.learn.contains(&(pk, "volt-tackle".to_string())));
+    }
+
+    /// A Pokémon of some kind that has this ability.
+    fn with_ability(a: &str, level: u32, rng: &mut Rng) -> Mon {
+        let (slug, s) = DATA.species.iter().find(|(_, s)| s.abilities.iter().any(|x| x == a) || s.hidden == a).expect("a kind with it");
+        let mut m = Mon::new(slug, level, false, rng);
+        match s.abilities.iter().position(|x| x == a) {
+            Some(i) => m.aslot = Some(i as u8),
+            None => m.ha = true,
+        }
+        assert_eq!(m.ability(), a);
+        m
+    }
+
+    #[test]
+    fn more_abilities_play_and_each_pokemon_has_its_own_strength() {
+        // Release 18d.
+        let mut rng = Rng::seeded(184);
+        // Every Pokémon's strength is its own, 90% to 110%, from its DNA.
+        let ks: Vec<f64> = (0..40).map(|_| abilities::knack(&Mon::new("charmander", 5, false, &mut rng))).collect();
+        assert!(ks.iter().all(|k| (0.9..=1.1).contains(k)));
+        assert!(ks.windows(2).any(|w| (w[0] - w[1]).abs() > 1e-6), "not all alike");
+        let mut c = Mon::new("charmander", 5, false, &mut rng);
+        c.dna = "0".repeat(28) + "ffff";
+        assert!((abilities::tune(&c, 1.5) - 1.55).abs() < 1e-9 && (abilities::tune(&c, 1.0) - 1.0).abs() < 1e-12);
+        // Contrary turns a drop into a rise.
+        let con = with_ability("contrary", 30, &mut rng);
+        assert_eq!(abilities::stage_change(&con, -1), 1);
+        // Moxie: a knockout raises its Attack.
+        let mox = with_ability("moxie", 30, &mut rng);
+        let (mut side, mut ev) = (Side::default(), vec![]);
+        abilities::on_ko(&mox, &mut side, "It", "me", &mut ev);
+        assert_eq!(side.stages[0], 1);
+        // Regenerator: a third of its HP back when it leaves.
+        let mut reg = with_ability("regenerator", 30, &mut rng);
+        reg.hp = 1;
+        abilities::on_leave(&mut reg);
+        assert_eq!(reg.hp, 1 + reg.max_hp() / 3);
+        // Pixilate: a Normal move becomes Fairy, and stronger.
+        let pix = with_ability("pixilate", 30, &mut rng);
+        let tackle = mv("tackle").unwrap();
+        let x = engine::played_as(tackle, &pix, &Side::default(), &mox, &Field::default(), &mut rng).unwrap();
+        assert_eq!(x.kind, "fairy");
+        assert!(x.power > tackle.power);
+        // Truant: every other turn it loafs.
+        let mut tru = with_ability("truant", 30, &mut rng);
+        let mut target = Mon::new("snorlax", 30, false, &mut rng);
+        let (mut s1, mut s2, mut f) = (Side::default(), Side::default(), Field::default());
+        let mut ev = vec![];
+        engine::use_move(&mut tru, &mut s1, &mut target, &mut s2, &mut f, "tackle", true, true, Foe::Wild, &mut rng, &mut ev);
+        let mut ev = vec![];
+        engine::use_move(&mut tru, &mut s1, &mut target, &mut s2, &mut f, "tackle", true, true, Foe::Wild, &mut rng, &mut ev);
+        assert!(ev.iter().any(|e| e["text"].as_str().is_some_and(|t| t.contains("loafing"))), "{ev:?}");
+        // Soundproof: sound moves don't touch it.
+        let sp = with_ability("soundproof", 30, &mut rng);
+        let sound = DATA.moves.values().find(|m| m.flags.contains_key("sound") && m.cls != "status").expect("a sound move");
+        assert!(matches!(abilities::absorbs_move(&sp, sound), abilities::Absorb::Immune));
+        assert!(abilities::PLAYED.len() >= 175, "{}", abilities::PLAYED.len());
     }
 
     #[test]

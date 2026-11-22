@@ -2002,8 +2002,22 @@
     const asks = [], evos = [];
     let result = null;
     let ballEl = null;
+    // An ability at work (release 18d): its name in a banner by the Pokémon, and its effect from its DNA.
+    const abilityOf = (e) => {
+      if (!e.text) return null;
+      for (const side of ['me', 'foe']) { const m = monOf(side); if (m && m.ability && e.text.includes(`'s ${m.ability}`)) return side; }
+      return null;
+    };
+    async function showAbility(side) {
+      const m = monOf(side); if (!m) return;
+      const tag = h('div', { class: `wb-abil ${side}` }, h('small', null, m.call || m.name), h('b', null, m.ability));
+      field.append(tag); setTimeout(() => tag.remove(), 1500);
+      if (FX) await FX.ability(fxs, fxo(side, {}));
+    }
     async function play(list) {
       for (const e of list) {
+        const abSide = abilityOf(e);
+        if (abSide) await showAbility(abSide);
         switch (e.t) {
           case 'appear': snd.cry(wild, D.species[wild.sp]); await line(e.text, 1100); break;
           case 'foe_back': { if (FX) await FX.faint(fxs, foeImg); foeImg.style.opacity = '0'; await line(e.text, 800); break; }
@@ -2634,7 +2648,8 @@
           h('dt', null, 'Nature'), h('dd', null, p.nature, p.mint ? ` (${p.mint} Mint)` : '', p.nature_up ? ` · +${statNames[p.nature_up]}, −${statNames[p.nature_down]}` : ' · No Change'),
           h('dt', null, 'Training Points'), h('dd', null, (p.evs || []).some((x) => x) ? (p.evs || []).map((x, i) => (x ? `${statNames[i]} ${x}` : '')).filter(Boolean).join(' · ') + ` (${(p.evs || []).reduce((a, b) => a + b, 0)}/510)` : 'None Yet: Beating Pokémon Gives Some'),
           p.everstone ? h('dt', null, 'Holding') : null, p.everstone ? h('dd', null, 'Everstone (Won’t Evolve)') : null,
-          h('dt', null, 'Ability'), h('dd', null, p.ability || '—', p.ha ? h('span', { class: 'wa-ha' }, ' ★ Hidden Ability') : null)), p.ability_text ? h('p', null, p.ability_text) : null),
+          h('dt', null, 'Ability'), h('dd', null, p.ability || '—', p.ha ? h('span', { class: 'wa-ha' }, ' ★ Hidden Ability') : null),
+          p.knack ? h('dt', null, 'Ability Strength') : null, p.knack ? h('dd', null, `${p.knack}%`, h('small', { style: 'color:var(--faint)' }, p.ability_played === false ? ' · Its ability does nothing in battle yet' : ' · Its own, from its DNA')) : null), p.ability_text ? h('p', null, p.ability_text) : null),
         whoItIs(p, () => show('mon', id)),
         h('div', { class: 'wm-card' }, h('h3', null, 'About'), h('dl', { class: 'wm-facts' },
           h('dt', null, 'Caught'), h('dd', null, area ? area.name : 'Pinewood Village', p.caught ? ` · ${new Date(p.caught * 1000).toLocaleDateString()}` : ''),

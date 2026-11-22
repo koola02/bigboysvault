@@ -62,6 +62,9 @@ pub struct Side {
     /// Times it has been hit while out (Rage Fist).
     #[serde(default)]
     pub hits_taken: u32,
+    /// Truant: it loafs around on its next turn (release 18d).
+    #[serde(default)]
+    pub loaf: bool,
 }
 
 /// The battlefield: the weather ("", "rain", "sun", "sand", "hail") and how many turns it has left.
@@ -301,7 +304,8 @@ pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field
     let struggle = m.special == "struggle";
     let physical = m.cls == "physical" || struggle;
     let (ai, di) = if physical { (1, 2) } else if m.special == "vs_def" { (3, 2) } else { (3, 4) };
-    let crit = !ab::no_crit(target) && rng.unit() < crit_chance(m.crit + us.crit + ab::crit_bonus(user));
+    let merciless = ab::has(user, "merciless") && (target.status == "psn" || target.status == "tox");
+    let crit = !ab::no_crit(target) && (merciless || rng.unit() < crit_chance(m.crit + us.crit + ab::crit_bonus(user)));
     // A critical hit ignores the attacker's lowered stats and the defender's raised ones; Unaware ignores them all.
     let mut a_stage = if crit { us.stages[ai - 1].max(0) } else { us.stages[ai - 1] };
     let mut d_stage = if crit { them.stages[di - 1].min(0) } else { them.stages[di - 1] };
@@ -336,7 +340,7 @@ pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field
         x = poke_round(x, if ab::has(user, "sniper") { 9216 } else { 6144 });
     }
     x = x * u64::from(rng.range(85, 100)) / 100;
-    if !struggle && user.data().types.contains(&m.kind) {
+    if !struggle && (user.data().types.contains(&m.kind) || ab::has(user, "protean") || ab::has(user, "libero")) {
         x = poke_round(x, if ab::has(user, "adaptability") { 8192 } else { 6144 });
     }
     x = (x as f64 * eff).floor() as u64;
@@ -344,7 +348,7 @@ pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field
         x = poke_round(x, 2048);
     }
     // Reflect and Light Screen halve hits from their side of the damage, not critical hits.
-    if !crit && ((physical && field.reflect[tidx.min(1)] > 0) || (!physical && !struggle && field.light[tidx.min(1)] > 0)) {
+    if !crit && !ab::has(user, "infiltrator") && ((physical && field.reflect[tidx.min(1)] > 0) || (!physical && !struggle && field.light[tidx.min(1)] > 0)) {
         x = poke_round(x, 2048);
     }
     x = poke_round(x, (ab::final_mult(user, target, m, eff) * 4096.0).round() as u64);
@@ -457,6 +461,11 @@ fn can_act(user: &mut Mon, us: &mut Side, who: &str, uname: &str, rng: &mut Rng,
         ev.push(json!({ "t": "text", "text": format!("{uname} must recharge!") }));
         return false;
     }
+    if us.loaf {
+        us.loaf = false;
+        ev.push(json!({ "t": "text", "text": format!("{uname}'s {}: it is loafing around!", ab::title("truant")) }));
+        return false;
+    }
     match user.status.as_str() {
         "slp" => {
             if user.sleep > 0 {
@@ -519,6 +528,9 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     let tname = name_of(target, !me, foe);
     if !can_act(user, us, who, &uname, rng, ev) {
         return (false, false);
+    }
+    if ab::has(user, "truant") {
+        us.loaf = true;
     }
     let Some(base) = mv(slug) else { return (false, false) };
     // Signature moves with a rule of their own (release 18c): their type or power this time.
@@ -625,7 +637,11 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     }
     // A shield: moves aimed at a protected Pokémon stop (not those on the user, the field or the weather).
     let aims = !(m.cls == "status" && m.on_self && m.ail.is_empty()) && !matches!(m.special.as_str(), "defog");
-    if aims && them.protect {
+    let through = them.protect && ab::flag(m, "contact") && (ab::has(user, "unseen-fist") || ab::has(user, "piercing-drill"));
+    if through {
+        ev.push(json!({ "t": "text", "text": format!("{uname}'s {} struck through the shield!", ab::title(user.ability())) }));
+    }
+    if aims && them.protect && !through {
         ev.push(json!({ "t": "text", "text": format!("{tname} protected itself!") }));
         // Shields that punish a touch (release 18c).
         if m.cls == "physical" && !them.shield.is_empty() && user.hp > 0 {
@@ -713,7 +729,7 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     // Abilities that take a move of a type (Levitate, Water Absorb, Flash Fire …).
     if aims_at_target && !struggle && (damaging || !m.ail.is_empty()) {
         let abn = ab::title(target.ability());
-        match ab::absorbs(target, &m.kind) {
+        match ab::absorbs_move(target, m) {
             Absorb::None => {}
             Absorb::Immune => {
                 ev.push(json!({ "t": "text", "text": format!("{}'s {abn}: {}", tname, immune_text(target, !me)) }));
@@ -854,8 +870,18 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
         if m.special == "recharge" && dealt > 0 {
             us.recharge = true;
         }
+        if dealt > 0 {
+            ab::on_hit(target, them, m, crit_any, target.hp + dealt, &tname, other, ev);
+            if target.hp == 0 {
+                ab::on_ko(user, us, &uname, who, ev);
+            }
+        }
         // Drain heals the user; a negative drain is recoil (Rock Head and Magic Guard take none, except Struggle's).
-        if m.drain > 0 && dealt > 0 && user.hp > 0 {
+        if m.drain > 0 && dealt > 0 && user.hp > 0 && ab::has(target, "liquid-ooze") {
+            let back = ((dealt as i64 * i64::from(m.drain) / 100).max(1) as u32).min(user.hp);
+            user.hp -= back;
+            ev.push(json!({ "t": "hit", "side": who, "hp": user.hp, "max": user.max_hp(), "text": format!("{uname} sucked up the {}!", ab::title("liquid-ooze")) }));
+        } else if m.drain > 0 && dealt > 0 && user.hp > 0 {
             let back = ((dealt as i64 * i64::from(m.drain) / 100).max(1)) as u32;
             user.hp = (user.hp + back).min(user.max_hp());
             ev.push(json!({ "t": "heal", "side": who, "hp": user.hp, "max": user.max_hp(), "text": format!("{} had its energy drained!", tname) }));
@@ -1120,6 +1146,14 @@ pub fn turn_over(a_side: &mut Side, b_side: &mut Side) {
 /// Present is a gift of 40, 80 or 120 power; Rage Fist grows 50 for every hit the user has taken.
 pub fn played_as(m: &Move, user: &Mon, us: &Side, target: &Mon, field: &Field, rng: &mut Rng) -> Option<Move> {
     let mut x = m.clone();
+    // Pixilate and its kin (release 18d): Normal moves become the ability's type, 20% stronger (tuned to the Pokémon);
+    // Normalize makes every move Normal.
+    let ate = match user.ability() { "pixilate" => "fairy", "refrigerate" => "ice", "aerilate" => "flying", "galvanize" => "electric", "dragonize" => "dragon", "normalize" => "normal", _ => "" };
+    let changed = !ate.is_empty() && m.cls != "status" && m.special.is_empty() && (m.kind == "normal" || ate == "normal");
+    if changed {
+        x.kind = ate.into();
+        x.power = ((f64::from(m.power) * ab::tune(user, 1.2)).round() as u32).max(1);
+    }
     match m.special.as_str() {
         "own_type" => x.kind = user.data().types.first().cloned().unwrap_or_else(|| "normal".into()),
         "weather_ball" => {
@@ -1133,6 +1167,7 @@ pub fn played_as(m: &Move, user: &Mon, us: &Side, target: &Mon, field: &Field, r
         "crush_grip" => x.power = (120 * target.hp / target.max_hp().max(1)).max(1),
         "present" => x.power = [40, 40, 40, 40, 40, 80, 80, 80, 120, 120][rng.below(10) as usize],
         "rage_fist" => x.power = 50 + 50 * us.hits_taken.min(6),
+        _ if changed => {}
         _ => return None,
     }
     Some(x)

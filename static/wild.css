@@ -192,6 +192,12 @@ button { font: inherit; color: inherit; }
 .wm-sig { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font: 800 .62rem/1.5 var(--font); color: #1a1405; background: linear-gradient(90deg, #ffd76a, #ffb347); vertical-align: middle; }
 .wm-move.sig { box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .45); }
 .wb-opt.sig b { color: #ffd76a; }
+/* Release 18d: an ability at work. */
+.wb-abil { position: absolute; z-index: 6; display: flex; flex-direction: column; padding: 6px 12px; border-radius: 10px; background: rgba(12, 16, 28, .88); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .55); animation: wbAbil 1.5s ease both; pointer-events: none; }
+.wb-abil.foe { top: 34%; right: 4%; } .wb-abil.me { bottom: 26%; left: 4%; }
+.wb-abil small { color: var(--faint); font: 700 .7rem/1.2 var(--font); } .wb-abil b { color: #ffd76a; font: 800 .95rem/1.2 var(--font); }
+@keyframes wbAbil { 0% { opacity: 0; transform: translateY(6px); } 12%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wb-abil { animation: none; } }
 .wb-team { display: flex; gap: 4px; margin-top: 5px; }
 .wb-team i { width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(#ef4b4b 0 46%, #222 46% 56%, #f4f4f4 56%); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
 .wb-team i.down { filter: grayscale(1); opacity: .35; }

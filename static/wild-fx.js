@@ -1276,6 +1276,23 @@
       await run(st, impactFor(m, cx, { crit: o.crit, eff: o.eff ?? 1 }), cx);
     },
     // A move that doesn't affect the target: a dull puff where it would have landed.
+    // An ability acting (release 18d; the owner: "scaling of abilities animations effects ... fine-tuned according to
+    // each pokemon's dna"): an aura in one of its own colours, rings and rising sparks, all from its genes: which colour,
+    // how long the glow lasts, how many rings and how wide, which spark and how many, at its own tempo and size.
+    async ability(st, o) {
+      if (!st || settings.speed === 'skip') return;
+      const u = o.userMon || {};
+      const cx = context(st, Object.assign({ type: (u.types && u.types[0]) || 'normal' }, o));
+      const g = genes(u.dna, `${u.sp}:${u.id}`);
+      const pal = o.ulook && o.ulook.pal && o.ulook.pal.length ? o.ulook.pal : null;
+      const c = pal ? pal[g[12] % pal.length] : 'type';
+      const spark = ['star', 'spark', 'wisp', 'dust', 'heart', 'leaf', 'flame', 'bubble'][g[9] % 8];
+      await run(st, [
+        { do: 'aura', on: 'user', color: c, ms: 360 + g[3] * 2 },
+        { at: '<', do: 'ring', pos: 'user.center', on: 'user', color: c, times: 1 + (g[13] % 3), r1: 0.5 + (g[5] / 255) * 0.7 },
+        { at: '<', do: 'rise', on: 'user', color: c, p: spark, count: 5 + (g[10] % 11) },
+      ], cx);
+    },
     async fizzle(st, o) { if (!st || settings.speed === 'skip') return; release(st, 160); const cx = context(st, Object.assign({ type: 'normal' }, o)); await run(st, [{ do: 'ring', pos: 'target.center', color: '#b8bcc8', r1: 0.7 }, { at: '<', do: 'burst', p: 'dust', color: '#b8bcc8', count: 8, speed: 30 }], cx); },
     async status(st, o) { if (!st || settings.speed === 'skip') return; release(st, 120); const cx = context(st, Object.assign({ type: 'normal' }, o)); await run(st, [{ do: 'ring', pos: 'target.center', color: 'status', times: 2 }, { at: '<', do: 'orbit', on: 'target', color: 'status', count: 6, ms: 500 }], cx); },
     async stat(st, o) { if (!st || settings.speed === 'skip') return; const cx = context(st, Object.assign({ type: 'normal' }, o)); await run(st, o.up ? [{ do: 'rise', on: 'target', color: '#ffd166', p: 'star', count: 10 }] : [{ do: 'fall', on: 'target', color: '#7a8ab0', p: 'dot', count: 10 }], cx); },
