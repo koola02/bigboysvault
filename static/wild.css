@@ -628,3 +628,30 @@ span.wt-mini { cursor: default; }
 .wa-song { min-height: 1.6em; margin: 6px 0 10px; color: var(--gold-hi); font: 800 1rem/1.4 var(--font); text-align: center; letter-spacing: .04em; }
 .wa-notes { flex-wrap: wrap; justify-content: center; gap: 8px; }
 .wa-notes .wa-btn { min-width: 56px; }
+
+/* Release 17e: the trainer's and the Buddy's cards up in the top bar (the owner: "all the way up on the edge of the upper
+   screen, next to the map and menu, so they dont block the game"). The trainer's card by the minimap, the place's name
+   in the middle, the Buddy's card by the Menu; on a phone held upright the place's name drops to a small second line
+   beside the minimap, still within the minimap's height. */
+.wa-top { align-items: flex-start; }
+.wa-top .wa-hud { display: contents; }
+.wa-top .wa-hud-me { order: 1; }
+.wa-top .wa-where { order: 2; }
+.wa-top .wa-hud-bud { order: 3; }
+.wa-top .wa-menu-btn { order: 4; }
+.wa-top .wa-hud-me, .wa-top .wa-hud-bud { flex: 0 1 auto; max-width: 210px; min-height: 40px; background: rgba(11,13,20,.62); }
+.wa-banner { top: calc(var(--mmtop) + var(--mm) + 12px); }
+@media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 12px); } }
+.wm-bar .wm-arcade { flex: none; }
+@media (max-width: 560px) {
+  .wa-top { flex-wrap: wrap; row-gap: 6px; column-gap: 6px; }
+  .wa-top .wa-hud-me, .wa-top .wa-hud-bud { order: 1; flex: 1 1 0; max-width: none; min-width: 84px; padding: 2px 6px 2px 3px; }
+  .wa-top .wa-hud-bud { order: 2; }
+  .wa-top .wa-menu-btn { order: 3; padding: 0 12px; }
+  .wa-top .wa-where { order: 4; flex: 0 1 auto; margin: 0; max-width: 100%; min-height: 30px; padding: 0 10px; font-size: .74rem; }
+  .wa-top .wa-hud-t b { font-size: .68rem; }
+  .wa-top .wa-hud-t small, .wa-top .wa-hud-coins { font-size: .58rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-top .wa-hud-me canvas { width: 20px; height: 25px; }
+  .wa-top .wa-hud-bud img { width: 26px; height: 26px; }
+  .wm-bar .wm-arcade { padding: 0 10px; font-size: .74rem; }
+}

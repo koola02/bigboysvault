@@ -2385,7 +2385,9 @@
   // ---------------------------------------------------------------- menus: team, Pokédex, bag, shop, trainer
   // On the game screen (the owner, 21 Nov 2026): the trainer's name, level and coins, and the Buddy with its level.
   const HUD = h('div', { class: 'wa-hud', hidden: true });
-  ROOT.insertBefore(HUD, LAYER);
+  // Release 17e (the owner: "all the way up on the edge of the upper screen, next to the map and menu, so they dont
+  // block the game"): the cards live in the top bar, the trainer's by the minimap, the Buddy's by the Menu.
+  $('#waTop').insertBefore(HUD, $('#waTop').firstChild);
   // The minimap in the top left (release 16d, static/wild-mini.js): shown only while walking about; a tap opens the whole
   // map, which pauses the game like a menu. Places are named on it once found.
   const TOP = $('#waTop');
@@ -2435,7 +2437,7 @@
     const summary = h('div', { class: 'wm-me' });
     const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater(); };
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
-      h('div', { class: 'wm-bar' }, titleEl, h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'wm-bar' }, titleEl, h('a', { class: 'wa-btn ghost sm wm-arcade', href: '/arcade' }, 'Back To Arcade'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       summary, bar, h('div', { class: 'wm-body' }, body));
     LAYER.append(root);
     closeMenuHook = close; snd.ui('open');
@@ -2449,7 +2451,8 @@
       titleEl.textContent = monName || names[t] || 'Menu';
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
-      const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'), h('div', { class: 'wa-row' }, h('a', { class: 'wa-btn ghost sm', href: '/arcade' }, 'Back To Arcade')));
+      // Back To Arcade is at the top of the menu now (release 17e, the owner).
+      const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
       const done = ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
