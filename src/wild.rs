@@ -214,6 +214,12 @@ pub struct Area {
     pub secret: bool,
     pub levels: [u32; 2],
     pub wild: Vec<Wild>,
+    /// Release 19k: a place inside a building (the Old Mill Hideout's halls): its Pokémon are met only on that map.
+    #[serde(default)]
+    pub map: String,
+    /// Release 19k: a place inside a secret place: open only when that secret place is (its trainers beaten ...).
+    #[serde(default)]
+    pub within: String,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -2308,6 +2314,13 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
     }
     if place.secret {
         let sec = secret(&place.id).ok_or("Nothing here right now.")?;
+        secret_ready(save, sec, now).map_err(|_| "Nothing here right now.".to_string())?;
+    }
+    if !place.map.is_empty() && save.map != place.map {
+        return Err("Nothing here right now.".into());
+    }
+    if !place.within.is_empty() {
+        let sec = secret(&place.within).ok_or("Nothing here right now.")?;
         secret_ready(save, sec, now).map_err(|_| "Nothing here right now.".to_string())?;
     }
     // The kind of ground decides the types (release 16a); Pinewood, where every Pokémon is as likely, keeps its own.

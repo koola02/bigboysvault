@@ -1028,7 +1028,7 @@
       // by rock or fire 6%, elsewhere 4%; roads and walkways 1.5%; caves 5%; Pinewood 6%.
       const here = m.t[P.y][P.x], biome = m.biome ? m.biome(P.x, P.y) : '';
       const tall = 'TR2a'.includes(here), road = window.WAMap.ROAD.has(here);
-      const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : tall ? 0.12 : road ? 0.015 : biome === 'water' || biome === 'forest' ? 0.08 : biome === 'cave' ? 0.06 : 0.04;
+      const chance = m.dark ? 0.05 : m.keep ? 0.09 : a && a.tied ? 0.06 : tall ? 0.12 : road ? 0.015 : biome === 'water' || biome === 'forest' ? 0.08 : biome === 'cave' ? 0.06 : 0.04; // the keep's cracked floor: 9% (release 19k)
       if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter && secretOpen(wildArea)) {
         stepsSince = 0;
         // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
@@ -1185,6 +1185,12 @@
       if (c === 'W' && m.dark) ground = 'cw';
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
       if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
+      if (m.keep) { // release 19k: the keep's own stone, carpet and walls
+        if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
+        else if (c === 'D') ground = 'kD';
+        else if (c === 'r') ground = 'kr';
+        else if (c !== 'e') ground = 'kL';
+      }
       bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') waterLook(m, x, y, dx, dy, now);
       if (m.dark) caveLook(m, x, y, c, dx, dy, now);
@@ -1218,6 +1224,8 @@
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
       if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
+      if (m.keep && '#&*'.includes(c) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
+      if (m.keep && c === '$' && m.t[y][x - 1] !== '$' && window.WARegion) { const im = window.WARegion.keepProp('$', 0); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx, dy + 16 - im.height) }); }
       if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
       if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
       if (c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
@@ -1243,6 +1251,18 @@
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
+    // The keep's chandeliers (release 19k): gold rings of candles hanging over the halls, a warm glow below.
+    if (m.chandeliers) over.push(() => {
+      for (const [cx0, cy0] of m.chandeliers) {
+        const cx = cx0 * T + 8 - ox, cy = cy0 * T - 10 - oy;
+        if (cx < -60 || cy < -60 || cx > view.bw + 60 || cy > view.bh + 60) continue;
+        const gl = bg.createRadialGradient(cx, cy + 26, 4, cx, cy + 26, 46); gl.addColorStop(0, 'rgba(255,200,110,.16)'); gl.addColorStop(1, 'rgba(255,200,110,0)');
+        bg.fillStyle = gl; bg.fillRect(cx - 46, cy - 20, 92, 92);
+        bg.fillStyle = '#6b5a2a'; bg.fillRect(cx, cy - 14, 1, 10);
+        bg.strokeStyle = '#d9a93a'; bg.lineWidth = 2; bg.beginPath(); bg.ellipse(cx, cy, 11, 3.5, 0, 0, Math.PI * 2); bg.stroke();
+        for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * 11), y = Math.round(cy + Math.sin(a) * 3.5); bg.fillStyle = '#f2efe8'; bg.fillRect(x - 1, y - 4, 2, 4); bg.fillStyle = Math.sin(now / 120 + i * 1.7) > 0 ? '#ffd27a' : '#ffb347'; bg.fillRect(x - 1, y - 6, 2, 2); }
+      }
+    });
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = P.px - ox, dy = P.py - oy;

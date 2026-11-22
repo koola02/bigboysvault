@@ -3359,6 +3359,582 @@
           ]
         },
         {
+          "id": "keep_entry",
+          "name": "Old Mill Hideout",
+          "unlock": 8,
+          "hidden": true,
+          "map": "rocket_keep",
+          "within": "old_mill",
+          "levels": [
+            30,
+            38
+          ],
+          "wild": []
+        },
+        {
+          "id": "keep_hall",
+          "name": "Hideout Great Hall",
+          "unlock": 8,
+          "hidden": true,
+          "map": "rocket_keep",
+          "within": "old_mill",
+          "levels": [
+            30,
+            38
+          ],
+          "wild": [
+            {
+              "p": "ekans",
+              "w": 10
+            },
+            {
+              "p": "arbok",
+              "w": 3
+            },
+            {
+              "p": "koffing",
+              "w": 10
+            },
+            {
+              "p": "weezing",
+              "w": 3
+            },
+            {
+              "p": "rattata",
+              "w": 10
+            },
+            {
+              "p": "raticate",
+              "w": 3
+            },
+            {
+              "p": "zubat",
+              "w": 10
+            },
+            {
+              "p": "golbat",
+              "w": 6
+            },
+            {
+              "p": "meowth",
+              "w": 10
+            },
+            {
+              "p": "persian",
+              "w": 3
+            },
+            {
+              "p": "grimer",
+              "w": 10
+            },
+            {
+              "p": "muk",
+              "w": 3
+            },
+            {
+              "p": "drowzee",
+              "w": 10
+            },
+            {
+              "p": "hypno",
+              "w": 3
+            },
+            {
+              "p": "houndour",
+              "w": 10
+            },
+            {
+              "p": "houndoom",
+              "w": 3
+            },
+            {
+              "p": "murkrow",
+              "w": 1
+            },
+            {
+              "p": "wobbuffet",
+              "w": 1
+            },
+            {
+              "p": "aerodactyl",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "articuno",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "blissey",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "chansey",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "ditto",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "dragonite",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "ho-oh",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "kangaskhan",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "lapras",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "lugia",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "mew",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "mewtwo",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "moltres",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "porygon",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "porygon2",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "raikou",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "snorlax",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "tyranitar",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "unown",
+              "w": 1,
+              "level": 43
+            },
+            {
+              "p": "zapdos",
+              "w": 1,
+              "level": 43
+            }
+          ]
+        },
+        {
+          "id": "keep_lab",
+          "name": "Hideout Laboratory",
+          "unlock": 8,
+          "hidden": true,
+          "map": "rocket_keep",
+          "within": "old_mill",
+          "levels": [
+            34,
+            44
+          ],
+          "wild": [
+            {
+              "p": "koffing",
+              "w": 10
+            },
+            {
+              "p": "weezing",
+              "w": 3
+            },
+            {
+              "p": "magnemite",
+              "w": 10
+            },
+            {
+              "p": "magneton",
+              "w": 3
+            },
+            {
+              "p": "voltorb",
+              "w": 10
+            },
+            {
+              "p": "electrode",
+              "w": 3
+            },
+            {
+              "p": "grimer",
+              "w": 10
+            },
+            {
+              "p": "muk",
+              "w": 3
+            },
+            {
+              "p": "drowzee",
+              "w": 10
+            },
+            {
+              "p": "hypno",
+              "w": 3
+            },
+            {
+              "p": "aerodactyl",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "articuno",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "blissey",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "chansey",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "ditto",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "dragonite",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "ho-oh",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "kangaskhan",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "lapras",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "lugia",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "mew",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "mewtwo",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "moltres",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "porygon",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "porygon2",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "raikou",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "snorlax",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "tyranitar",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "unown",
+              "w": 1,
+              "level": 49
+            },
+            {
+              "p": "zapdos",
+              "w": 1,
+              "level": 49
+            }
+          ]
+        },
+        {
+          "id": "keep_throne",
+          "name": "Hideout Throne Room",
+          "unlock": 8,
+          "hidden": true,
+          "map": "rocket_keep",
+          "within": "old_mill",
+          "levels": [
+            40,
+            50
+          ],
+          "wild": [
+            {
+              "p": "persian",
+              "w": 3
+            },
+            {
+              "p": "arbok",
+              "w": 3
+            },
+            {
+              "p": "weezing",
+              "w": 3
+            },
+            {
+              "p": "houndoom",
+              "w": 3
+            },
+            {
+              "p": "golbat",
+              "w": 6
+            },
+            {
+              "p": "crobat",
+              "w": 3
+            },
+            {
+              "p": "nidoking",
+              "w": 3
+            },
+            {
+              "p": "nidoqueen",
+              "w": 3
+            },
+            {
+              "p": "rhydon",
+              "w": 3
+            },
+            {
+              "p": "dugtrio",
+              "w": 3
+            },
+            {
+              "p": "sneasel",
+              "w": 6
+            },
+            {
+              "p": "muk",
+              "w": 3
+            },
+            {
+              "p": "houndour",
+              "w": 10
+            },
+            {
+              "p": "ekans",
+              "w": 10
+            },
+            {
+              "p": "koffing",
+              "w": 10
+            },
+            {
+              "p": "meowth",
+              "w": 10
+            },
+            {
+              "p": "aerodactyl",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "articuno",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "blissey",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "chansey",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "ditto",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "dragonite",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "ho-oh",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "kangaskhan",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "lapras",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "lugia",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "mew",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "mewtwo",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "moltres",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "porygon",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "porygon2",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "raikou",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "snorlax",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "tyranitar",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "unown",
+              "w": 1,
+              "level": 55
+            },
+            {
+              "p": "zapdos",
+              "w": 1,
+              "level": 55
+            }
+          ]
+        },
+        {
           "id": "clockwork_grove",
           "name": "Clockwork Grove",
           "unlock": 8,

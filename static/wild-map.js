@@ -1075,15 +1075,21 @@
     const v = maps.valley;
     // Old Mill Hideout (Team Rocket): the creek's south-west woods; three of them hold the narrow way in.
     rect(v, 3, 137, 11, 10, 'G'); zone(v, 3, 137, 11, 10, 'old_mill');
-    blob(v, 8, 141, 3, 2, 'T', 401, ['G']); rect(v, 4, 138, 3, 2, 'W'); rect(v, 3, 138, 1, 4, 'W');   // the millpond
-    const mill = { x: 8, y: 144, w: 4, h: 3, kind: 'house3', name: 'Old Mill', door: [-1, -1] }; rect(v, 8, 144, 4, 3, 'H'); v.buildings.push(mill);
+    // Release 19k (the owner, 23 Nov 2026: "Old mill hideout house and environment should be more grander and castle like
+    // ... you can enter inside"): the mill is now Team Rocket's keep, a stone castle with towers, the old waterwheel
+    // still on its side, its millpond for a moat; through its gate, four grand halls (`rocketKeep`).
+    rect(v, 3, 137, 2, 4, 'W'); rect(v, 5, 137, 8, 2, 'W');              // the millpond, round the keep's back
+    const mill = { x: 5, y: 140, w: 8, h: 5, kind: 'rocketkeep', name: 'Old Mill Hideout', door: [9, 144] }; rect(v, 5, 140, 8, 5, 'H'); set(v, 9, 144, 'O'); v.buildings.push(mill);
+    v.warps.push({ x: 9, y: 144, to: 'rocket_keep', tx: 19, ty: 31, dir: 'up' });
+    rect(v, 3, 145, 3, 2, 'T', ['G']); rect(v, 3, 141, 2, 3, 'T', ['G']); rect(v, 11, 146, 3, 1, 'T', ['G']); // overgrown corners
+    path(v, [[13, 141], [13, 145], [9, 145]], 'P', 1);                     // up to the gate
+    for (const [x, y] of [[8, 145], [10, 145]]) set(v, x, y, 'l');        // torches by the gate
     rect(v, 14, 141, 6, 1, 'P');                                          // the narrow way in from the creek's bank
     for (let x = 14; x < 18; x++) { set(v, x, 140, 'E'); set(v, x, 142, 'E'); }
     trainer(v, 'rocket_mill_1', 17, 140, 'grunt', 'down', [17, 141]);
     trainer(v, 'rocket_mill_2', 15, 142, 'gruntf', 'up', [15, 141]);
     trainer(v, 'rocket_mill_3', 13, 140, 'rocketadmin', 'down', [13, 141]);
-    set(v, 13, 141, 'G');
-    mark(v, 7, 143, 'The old waterwheel, stopped for years.', { secret: 'old_mill' }); set(v, 7, 143, 'Y');
+    set(v, 13, 141, 'P');
     // Clockwork Grove (a story): the forest's north-west woods, through a gap in the trees above the trail's end.
     rect(v, 120, 5, 11, 7, 'G'); zone(v, 120, 5, 11, 7, 'clockwork_grove');
     blob(v, 124, 8, 3, 2, 'T', 402, ['G']); scatter(v, 120, 5, 11, 7, 'F', 0.1, 403, ['G']);
@@ -1146,6 +1152,43 @@
     rect(a, 41, 136, 18, 1, 'S'); for (let x = 41; x < 56; x++) a.z[136][x] = '';
     set(a, 41, 137, '6'); npc(a, 'boatman', 41, 137, 'fisher', 'up', ['The sandbar to the grotto only shows at low tide. The sea covers it again soon after!'], { gateKind: 'tide', blocks: [41, 136] });
     set(a, 63, 134, 'Y'); mark(a, 63, 134, 'A grotto whose walls glitter like a night sky.', { secret: 'diamond_grotto' });
+  }
+
+  // ------------------------------------------------------------------ the Old Mill Hideout, inside (release 19k)
+  // Team Rocket's keep: the Entrance Hall (a red carpet between pillars and banners), the Great Hall to the west (long
+  // tables for the grunts' feasts), the Laboratory to the east (their machines and tanks), and up the stair the Throne
+  // Room (pillars, Persian statues, the throne where the Old Mill's secret waits). Wild Pokémon left behind by Team
+  // Rocket lurk on the cracked floor of the three outer halls, Lv. 30 to 50 (data/wild_regions.json keep_*).
+  function rocketKeep(back) {
+    const m = grid(40, 34, 'Z');
+    m.id = 'rocket_keep'; m.name = 'Old Mill Hideout'; m.indoor = true; m.keep = true;
+    const room = (x, y, w, h, zid) => { rect(m, x, y, w, h, 'L'); if (zid) zone(m, x, y, w, h, zid); };
+    room(14, 22, 12, 10, 'keep_entry');   // the Entrance Hall
+    room(2, 20, 11, 12, 'keep_hall');     // the Great Hall
+    room(27, 20, 11, 12, 'keep_lab');     // the Laboratory
+    room(11, 2, 18, 16, 'keep_throne');   // the Throne Room
+    rect(m, 19, 18, 2, 4, 'L'); zone(m, 19, 18, 2, 4, 'keep_entry');       // the stair up to the throne
+    for (const y of [26, 27]) { set(m, 13, y, 'L'); set(m, 26, y, 'L'); m.z[y][13] = 'keep_entry'; m.z[y][26] = 'keep_entry'; } // doorways west and east
+    rect(m, 19, 18, 2, 14, 'r'); rect(m, 19, 4, 2, 14, 'r');               // the red carpet, door to throne
+    rect(m, 16, 3, 8, 1, 'r');                                             // the dais
+    set(m, 19, 3, '$'); set(m, 20, 3, '$');                                // the throne
+    for (const [x, y] of [[13, 4], [26, 4], [13, 9], [26, 9], [13, 14], [26, 14], [15, 23], [24, 23], [15, 29], [24, 29]]) set(m, x, y, '#'); // pillars
+    for (const [x, y] of [[16, 7], [23, 7], [16, 12], [23, 12], [3, 21], [11, 21]]) set(m, x, y, '&');       // Persian statues
+    for (let x = 4; x <= 10; x += 3) for (const y of [24, 28]) { set(m, x, y, 'j'); set(m, x, y - 1, 'q'); set(m, x, y + 1, 'q'); } // the feast tables
+    for (const [x, y] of [[28, 20], [30, 20], [32, 20], [34, 20], [36, 20], [37, 24], [37, 27], [28, 31], [36, 31]]) set(m, x, y, '*'); // machines and tanks
+    // Cracked floor where wild Pokémon lurk (never on the carpet or by the door).
+    const cracks = [[12, 5, 3, 3], [25, 5, 3, 3], [12, 15, 4, 2], [24, 15, 4, 2], [22, 9, 2, 2], [2, 29, 4, 2], [8, 21, 3, 2], [11, 30, 2, 1], [28, 22, 4, 2], [33, 28, 4, 2], [29, 26, 2, 2]];
+    for (const [x, y, w, h] of cracks) rect(m, x, y, w, h, 'D', ['L']);
+    set(m, 19, 32, 'e'); set(m, 20, 32, 'e');
+    m.warps.push({ x: 19, y: 32, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 20, y: 32, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    // Chandeliers (drawn over the halls).
+    m.chandeliers = [[19.5, 7], [19.5, 13], [7, 25], [32, 25], [19.5, 26]];
+    const npc = (id, x, y, look, dir, lines) => m.npcs.push({ id, x, y, look, dir, lines });
+    npc('keep_grunt', 17, 25, 'grunt', 'right', ['You got past the guards at the gate? The boss will hear about this!', 'We left a lot of our Pokémon behind when we moved out. They don’t take kindly to visitors.']);
+    npc('keep_cook', 7, 30, 'gruntf', 'up', ['The Great Hall was for our victory feasts. We never did have one.', 'Mind the cracks in the floor. Things live down there now.']);
+    npc('keep_scientist', 34, 23, 'elder', 'left', ['These machines were meant to make Pokémon stronger. All they did was make them angrier.', 'Koffing and Magnemite still drift between the tanks. Careful!']);
+    m.signs.push({ x: 19, y: 3, text: 'The keep’s throne, carved with a great red R.', secret: 'old_mill' }, { x: 20, y: 3, text: 'The keep’s throne, carved with a great red R.', secret: 'old_mill' });
+    return m;
   }
 
   // ------------------------------------------------------------------ the towns' new buildings (release 19b)
@@ -1277,6 +1320,7 @@
     const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure() };
     secretPlaces(maps);
     districts(maps);
+    maps.rocket_keep = rocketKeep(['valley', 9, 145]);
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);
@@ -1299,7 +1343,7 @@
       const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
       const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods', 'palm_jungle']);
       m.biome = (x, y) => {
-        if (!inb(m, x, y)) return '';
+        if (!inb(m, x, y) || m.keep) return ''; // the keep's Pokémon are its own (release 19k)
         const c = m.t[y][x];
         if (m.dark) return 'cave';
         if ('Ra5I'.includes(c) || near(x, y, 'Wa5I')) return 'water';

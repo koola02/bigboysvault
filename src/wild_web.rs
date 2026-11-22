@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "25"; // release 19c: things to break
+const DATA_V: &str = "26"; // release 19k: the Old Mill Hideout's halls
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 

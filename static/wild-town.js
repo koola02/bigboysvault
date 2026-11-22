@@ -249,10 +249,10 @@
     if (d >= 0) { glass(3, d - 4); glass(d + 18, W - d - 21); px(d + 1, gy - 1, dark, 14, base - gy + 1); px(d + 2, gy, '#8fcbef', 12, base - gy); px(d + 7, gy, dark, 2, base - gy); px(d + 3, gy + 1, 'rgba(255,255,255,.6)', 1, 5); }
     else glass(3, W - 6);
   }
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
-    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : 16, H = b.h * 16 + extra;
+    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : 16, H = b.h * 16 + extra;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
@@ -273,6 +273,7 @@
       px(cx - 7, 13, '#1c1f26', 14, 2); px(cx - 5, 6, '#1c1f26', 10, 7); px(cx - 4, 7, '#ffe58a', 8, 5); px(cx - 1, 7, '#fff6c8', 2, 5);
       g.fillStyle = '#c0393b'; g.beginPath(); g.arc(cx, 6, 5, Math.PI, 0); g.fill(); px(cx - 1, 0, '#1c1f26', 2, 2);
     }
+    else if (b.kind === 'rocketkeep') keepArt(g, px, W, H, doorX);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
@@ -280,6 +281,44 @@
       px(W / 2 - 14, H - 12, '#7a4f2e', 28, 4); text(g, 'PINEWOOD', W / 2, H - 10, '#f4e7c4');
     }
     art.set(key, c); return c;
+  }
+  // The Old Mill Hideout (release 19k): Team Rocket's keep. A stone castle: two round towers with dark red cones, a
+  // battlemented keep between them with a great red R banner, an arched iron-bound gate with torches, lit windows, and
+  // the old mill's waterwheel still turning slowly on its west wall.
+  function keepArt(g, px, W, H, doorX) {
+    const base = H - 3, stone = '#6d6775', lite = '#8b8494', dark = '#4b4652', mort = '#57525e';
+    const blocks = (x0, y0, w, h) => { px(x0, y0, stone, w, h); for (let y = y0; y < y0 + h; y += 5) { px(x0, y, mort, w, 1); const off = ((y - y0) / 5) % 2 ? 0 : 4; for (let x = x0 + off; x < x0 + w; x += 8) px(x, y, mort, 1, 5); } px(x0, y0, lite, w, 1); px(x0 + w - 2, y0, dark, 2, h); };
+    const merlons = (x0, y0, w) => { for (let x = x0; x < x0 + w - 2; x += 5) { px(x, y0 - 4, stone, 3, 4); px(x, y0 - 4, lite, 3, 1); } };
+    // The keep between the towers.
+    blocks(14, 30, W - 28, base - 30); merlons(14, 30, W - 28);
+    // The towers, with cones.
+    for (const tx of [0, W - 18]) {
+      blocks(tx, 18, 18, base - 18); merlons(tx, 18, 18);
+      g.fillStyle = '#5c0f16'; g.beginPath(); g.moveTo(tx - 1, 15); g.lineTo(tx + 9, -1); g.lineTo(tx + 19, 15); g.fill();
+      g.fillStyle = '#8e1a24'; g.beginPath(); g.moveTo(tx + 9, -1); g.lineTo(tx + 19, 15); g.lineTo(tx + 12, 15); g.fill();
+      px(tx + 8, -1, '#2a262e', 1, 2);
+      px(tx + 7, 26, '#ffd27a', 4, 6); px(tx + 7, 26, '#2a262e', 4, 1); px(tx + 9, 26, '#2a262e', 1, 6); // a lit window
+    }
+    // The banner with the R, hung from the battlements.
+    const bx = W / 2 - 9;
+    px(bx, 28, '#5c0f16', 18, 26); px(bx + 1, 28, '#b0222e', 16, 25); px(bx, 53, '#5c0f16', 4, 3); px(bx + 14, 53, '#5c0f16', 4, 3); px(bx + 7, 54, '#5c0f16', 4, 2);
+    px(bx + 5, 32, '#f2efe8', 2, 16); px(bx + 7, 32, '#f2efe8', 5, 2); px(bx + 12, 34, '#f2efe8', 2, 4); px(bx + 7, 38, '#f2efe8', 5, 2); px(bx + 9, 40, '#f2efe8', 2, 3); px(bx + 11, 43, '#f2efe8', 2, 3); px(bx + 12, 46, '#f2efe8', 2, 2);
+    // Lit windows along the keep.
+    for (const wx of [20, W - 26]) { px(wx, 40, '#2a262e', 6, 9); px(wx + 1, 41, '#ffd27a', 4, 7); px(wx + 3, 41, '#2a262e', 1, 7); }
+    // The gate: an arch of dark wood with iron bands, torches either side.
+    const gx = doorX >= 0 ? doorX : W / 2 - 8;
+    g.fillStyle = '#2a262e'; g.beginPath(); g.moveTo(gx - 1, base); g.lineTo(gx - 1, base - 14); g.arc(gx + 8, base - 14, 9, Math.PI, 0); g.lineTo(gx + 17, base); g.fill();
+    g.fillStyle = '#4a2e18'; g.beginPath(); g.moveTo(gx + 1, base); g.lineTo(gx + 1, base - 14); g.arc(gx + 8, base - 14, 7, Math.PI, 0); g.lineTo(gx + 15, base); g.fill();
+    for (const y of [base - 16, base - 9, base - 3]) px(gx + 1, y, '#6b6b6b', 14, 1);
+    px(gx + 8, base - 20, '#2a262e', 1, 20);
+    for (const tx of [gx - 6, gx + 19]) { px(tx, base - 18, '#3a2a1a', 2, 6); px(tx - 1, base - 23, '#ffb347', 4, 5); px(tx, base - 22, '#fff2a8', 2, 2); }
+    // The old mill's waterwheel on the west tower.
+    const cx = 4, cy = base - 14;
+    g.strokeStyle = '#5a3a1e'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 1; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * 11, cy + Math.sin(a) * 11); g.stroke(); px(Math.round(cx + Math.cos(a) * 11) - 1, Math.round(cy + Math.sin(a) * 11) - 1, '#7a5230', 3, 3); }
+    px(cx - 1, cy - 1, '#3a2616', 3, 3);
+    // Ivy creeping up the keep.
+    for (const [x, y] of [[16, 58], [17, 54], [15, 50], [W - 17, 60], [W - 16, 55]]) { px(x, y, '#3f7a3a', 2, 2); px(x + 1, y - 2, '#4f9a46', 1, 2); }
   }
   function shopArt(g, px, b, s, W, H, doorX) {
     const top = 16; // the roof rises above the first row

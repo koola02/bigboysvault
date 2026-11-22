@@ -150,9 +150,73 @@
         for (const [x, h, c] of [[2, 9, '#f05a7a'], [6, 12, '#ffb347'], [10, 8, '#c86ae0'], [13, 10, '#f07a8a']]) { px(x, 15 - h, c, 2, h); px(x - 1, 15 - h + 2, c, 1, 2); px(x + 2, 15 - h + 4, c, 1, 2); px(x, 15 - h, '#ffffff', 1, 1); }
         px(1, 14, '#e8d9a8', 14, 2);
         return true;
+      // Release 19k: Team Rocket's keep (the Old Mill Hideout, inside).
+      case 'kL': { // polished dark stone flags, a faint check
+        px(0, 0, '#3b3640', 16, 16); px(0, 0, (v % 2) ? '#433d49' : '#38333d', 8, 8); px(8, 8, (v % 2) ? '#433d49' : '#38333d', 8, 8);
+        px(0, 0, '#4d4754', 16, 1); px(0, 0, '#4d4754', 1, 16); px(15, 0, '#2a262e', 1, 16); px(0, 15, '#2a262e', 16, 1);
+        if (v % 3 === 0) px(3 + v, 4, '#5a5362', 2, 1);
+        return true;
+      }
+      case 'kD': { // cracked flags, rubble and shadows: where Pokémon lurk
+        px(0, 0, '#35303a', 16, 16);
+        g.strokeStyle = '#1c191f'; g.lineWidth = 1; g.beginPath(); g.moveTo(2, 3 + (v % 3)); g.lineTo(7, 8); g.lineTo(5, 14); g.moveTo(7, 8); g.lineTo(14, 6 + (v % 4)); g.stroke();
+        for (let i = 0; i < 5; i++) { const x = (r() * 14) | 0, y = (r() * 14) | 0; px(x, y, '#5a5362', 2, 1); px(x, y + 1, '#1c191f', 2, 1); }
+        px(9, 11, '#6a2a30', 2, 1);
+        return true;
+      }
+      case 'kr': { // the royal carpet: deep red, gold edges, an R every few steps
+        px(0, 0, '#5c0f16', 16, 16); px(1, 0, '#8e1a24', 14, 16); px(1, 0, '#d9a93a', 1, 16); px(14, 0, '#d9a93a', 1, 16);
+        if (v === 0) { px(6, 5, '#d9a93a', 1, 6); px(7, 5, '#d9a93a', 2, 1); px(9, 6, '#d9a93a', 1, 2); px(7, 8, '#d9a93a', 2, 1); px(8, 9, '#d9a93a', 1, 1); px(9, 10, '#d9a93a', 1, 1); }
+        return true;
+      }
+      case 'kZ': // the top of a thick stone wall
+        px(0, 0, '#1d1a21', 16, 16); px(0, 0, '#26222b', 16, 2); if (v % 2) px(4, 7, '#26222b', 8, 1);
+        return true;
+      case 'kF': { // a wall's face: big blocks, now and then a Team Rocket banner or a torch
+        px(0, 0, '#4a4452', 16, 16);
+        for (let y = 0; y < 16; y += 5) { px(0, y, '#2e2a33', 16, 1); const off = (y / 5) % 2 ? 0 : 8; px(off, y, '#2e2a33', 1, 5); px((off + 8) % 16, y, '#5a5462', 1, 1); }
+        px(0, 14, '#24202a', 16, 2);
+        if (v === 2 || v === 6) { // a banner
+          px(4, 0, '#5c0f16', 8, 13); px(5, 0, '#a3202b', 6, 12); px(4, 12, '#5c0f16', 2, 2); px(10, 12, '#5c0f16', 2, 2);
+          px(6, 3, '#f2efe8', 1, 6); px(7, 3, '#f2efe8', 2, 1); px(9, 4, '#f2efe8', 1, 1); px(7, 6, '#f2efe8', 2, 1); px(8, 7, '#f2efe8', 1, 1); px(9, 8, '#f2efe8', 1, 1);
+        } else if (v === 4) { // a torch in its bracket
+          px(7, 7, '#3a2a1a', 2, 5); px(6, 6, '#6b6b6b', 4, 1); px(7, 3, '#ffb347', 2, 3); px(7, 4, '#fff2a8', 1, 1); px(6, 4, '#e0602a', 1, 2);
+        }
+        return true;
+      }
       default:
         return false;
     }
+  }
+  // The keep's furniture (release 19k): a pillar, the throne, a Persian statue, a machine or a glowing tank.
+  const keepArt = new Map();
+  function keepProp(code, v) {
+    const key = code + (v % 2); if (keepArt.has(key)) return keepArt.get(key);
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    if (code === '#') { // a tall stone pillar with gold bands
+      c.width = 16; c.height = 40;
+      px(2, 36, '#24202a', 12, 4); px(3, 4, '#6a6372', 10, 33); px(3, 4, '#837b8c', 3, 33); px(11, 4, '#4f4957', 2, 33);
+      px(1, 0, '#4f4957', 14, 5); px(1, 0, '#837b8c', 14, 1); px(1, 34, '#4f4957', 14, 3);
+      for (const y of [8, 30]) { px(3, y, '#d9a93a', 10, 2); px(3, y, '#f0cf6a', 10, 1); }
+    } else if (code === '$') { // the throne: a high back with the R, red cushion, gold
+      c.width = 32; c.height = 34;
+      px(4, 0, '#7a5a1a', 24, 26); px(5, 1, '#d9a93a', 22, 24); px(7, 3, '#8e1a24', 18, 20);
+      px(13, 6, '#f2efe8', 2, 10); px(15, 6, '#f2efe8', 4, 2); px(19, 8, '#f2efe8', 2, 2); px(15, 10, '#f2efe8', 4, 2); px(17, 12, '#f2efe8', 2, 2); px(19, 14, '#f2efe8', 2, 2);
+      px(2, 20, '#7a5a1a', 28, 12); px(3, 21, '#d9a93a', 26, 10); px(5, 22, '#a3202b', 22, 6); px(5, 22, '#c8303c', 22, 2);
+      px(0, 16, '#d9a93a', 4, 14); px(28, 16, '#d9a93a', 4, 14); px(4, 31, '#3a2a10', 4, 3); px(24, 31, '#3a2a10', 4, 3);
+      for (const x of [5, 15, 25]) px(x, 0, '#f0cf6a', 2, 2);
+    } else if (code === '&') { // a Persian statue on a plinth
+      c.width = 16; c.height = 30;
+      px(1, 22, '#4f4957', 14, 8); px(1, 22, '#6a6372', 14, 2);
+      px(3, 12, '#9a93a2', 10, 10); px(4, 6, '#b3acb9', 8, 8); px(4, 4, '#b3acb9', 2, 3); px(10, 4, '#b3acb9', 2, 3);
+      px(6, 9, '#d9a93a', 1, 1); px(9, 9, '#d9a93a', 1, 1); px(7, 7, '#e8466a', 2, 2); px(12, 14, '#9a93a2', 3, 2); px(14, 11, '#9a93a2', 1, 4);
+    } else { // a machine or a tank of glowing liquid
+      c.width = 16; c.height = 28;
+      if (v % 2) { px(2, 2, '#3a4250', 12, 24); px(3, 3, '#5a6475', 10, 4); px(4, 9, '#1a2a1a', 8, 8); px(5, 10, '#4ade80', 6, 2); px(5, 13, '#4ade80', 3, 1); px(4, 20, '#e33', 2, 2); px(8, 20, '#ffd34d', 2, 2); px(2, 25, '#24202a', 12, 3); }
+      else { px(3, 24, '#4f4957', 10, 4); px(4, 4, '#2a6a6a', 8, 20); px(4, 4, 'rgba(160,255,220,.55)', 8, 20); px(5, 6, '#c8fff0', 1, 14); px(3, 2, '#6a6372', 10, 3); px(7, 12, '#1d3a3a', 3, 3); }
+    }
+    keepArt.set(key, c); return c;
   }
   // A palm tree (drawn standing, like the valley's trees).
   const palms = new Map();
@@ -433,5 +497,5 @@
     archs.set(key, c); return c;
   }
   const ANIMATED = new Set(['3', '5', 'a', 'z', 'I']);
-  root.WARegion = { tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
+  root.WARegion = { keepProp, tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
 })(typeof window !== 'undefined' ? window : globalThis);
