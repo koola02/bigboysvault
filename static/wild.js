@@ -1538,6 +1538,22 @@
       if (pick === 0) { try { const j = await api('gym_kit', { gym: npc.gym }); for (const e of j.events || []) if (e.text) await say([e.text], { who: 'Gym Guide', look: npc.look }); } catch (e) { toast(e.message); } }
       return;
     }
+    // Release 19g: people notice the trainer (tired Pokémon, an outbreak, their region's Mark, today's cup...) and the
+    // elders and keepers know the world's story (static/wild-lore.js).
+    if (!npc.mon && window.WALore) {
+      const said = window.WALore.speak(npc, S, { map: P.map, night: nightNow(), buddy: (S.party.concat(S.storage || []).find((p) => p.id === S.buddy) || {}).name, tools: S.party.some((p) => (p.gear || []).length) }, line);
+      if (said.topics.length) {
+        const pick = await say(said.lines, { who: L.name, look: npc.look, choices: ['Ask About Something', 'Goodbye'] });
+        if (pick === 0) {
+          const tp = await say(['What would you like to know?'], { who: L.name, look: npc.look, choices: [...said.topics.map((t) => t.name), 'Never Mind'] });
+          const t = said.topics[tp];
+          if (t) await say(t.lines, { who: L.name, look: npc.look });
+        }
+        return;
+      }
+      await say(said.lines, { who: L.name, look: npc.look });
+      return;
+    }
     await say([line], { who: L.name, look: npc.mon ? null : npc.look });
   }
   function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
