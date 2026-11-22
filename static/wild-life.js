@@ -752,7 +752,9 @@
         if (e.map !== m.id || !vis(e)) continue;
         const x = e.px - ox, y = e.py - oy;
         const im = h.monIcon(e.mon, e.shiny);
-        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, cap: h.roomCap }, now) });
+        // Release 19i (the owner, 23 Nov 2026: "Why does the big pokemon appear smaller at the house?"): a yard is out of
+        // doors, so its Pokémon are their full size, as on the rest of the map (only the rooms indoors keep a limit).
+        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, cap: 0 }, now) });
         if (e.rest && e.motion !== 'float') over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
     }
