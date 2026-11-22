@@ -109,6 +109,18 @@
     vigor: { size: 1.1, tempo: 1.12 }, slump: { size: 0.9, tempo: 0.85, extra: 'drip' },
   };
 
+  // Small pixel pictures that pop on a hit (release 14a): what the move is made of.
+  const ICONS = {
+    fist: ['.XXXX..', 'XXXXXX.', 'XXXXXXX', 'XXXXXXX', '.XXXXXX', '..XXXX.'],
+    boot: ['..XXX..', '..XXX..', '..XXX..', '..XXXX.', '.XXXXXX', 'XXXXXXX'],
+    note: ['...XX..', '...X.X.', '...X...', '...X...', '.XXX...', 'XXXX...', '.XX....'],
+    gear: ['.X.X.X.', 'XXXXXXX', '.XX.XX.', 'XX...XX', '.XX.XX.', 'XXXXXXX', '.X.X.X.'],
+    bone: ['XX...XX', 'XXXXXXX', 'XX...XX'],
+    link: ['XXXX', 'X..X', 'X..X', 'XXXX'],
+    heart: ['.X.X.', 'XXXXX', 'XXXXX', '.XXX.', '..X..'],
+    star: ['..X..', '.XXX.', 'XXXXX', '.X.X.'],
+  };
+
   // ---------------------------------------------------------------- easing
   const EASE = {
     linear: (t) => t, decel: (t) => 1 - (1 - t) * (1 - t), accel: (t) => t * t, swing: (t) => 0.5 - Math.cos(t * Math.PI) / 2,
@@ -313,7 +325,9 @@
         const from = pt(step.from || 'user.mouth'), to = pt(step.to || 'target.center');
         const count = step.do === 'stream' ? Math.max(1, Math.round((step.count || 4) * (calm ? 0.5 : 1))) : 1;
         const stagger = ms(step.stagger || 90), dur = ms(step.ms || 380), c = col(step.color), c2 = col(step.color2, T.c2), trail = col(step.trail, cx.trail);
-        const size = (step.size || 3) * scale, arc = (step.arc ?? (T.m === 'fall' ? -0.25 : 0)) + cx.arcBias, wob = (step.wobble ?? (T.m === 'swirl' || T.m === 'drift' ? 3 : 0)) + cx.wobble;
+        // A lob never leaves the top of the stage (the foe can stand near the top edge on a wide screen).
+        const span = Math.hypot(to.x - from.x, to.y - from.y) || 1, room = Math.max(0, (from.y + to.y) / 2 - 6) / span;
+        const size = (step.size || 3) * scale, arc = Math.max(-room, (step.arc ?? (T.m === 'fall' ? -0.25 : 0)) + cx.arcBias), wob = (step.wobble ?? (T.m === 'swirl' || T.m === 'drift' ? 3 : 0)) + cx.wobble;
         const spread = (step.spread || 6) * cx.spread;
         for (let i = 0; i < count; i++) {
           const off = (R() - 0.5) * spread, phase = R() * 6;
@@ -421,7 +435,291 @@
         st.tint = { c: { rain: '#3a6ab0', sun: '#ffc04a', sand: '#b08a40', hail: '#bfe8ff' }[kind] || '#ffffff', a: 0.16, ms: dur, t0: now() }; wake(st);
         return sleep(dur * 0.6, st);
       }
+      // ---------------------------------------------------------------- release 14a's pieces
+      case 'charge': { // energy gathering at a point (the mouth by default), then held a moment
+        const at = pt(step.pos || 'user.mouth'), c = col(step.color), dur = ms(step.ms || 380), count = n(step.count, 14), rad = (step.r || 0.7) * st.size(cx.user, cx.ulook);
+        for (let i = 0; i < count; i++) {
+          const a = R() * Math.PI * 2, r = rad * (0.6 + R() * 0.5), life = dur * (0.6 + R() * 0.4);
+          addPart(st, { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r, vx: -Math.cos(a) * r / (life / 1000), vy: -Math.sin(a) * r / (life / 1000), life, size: 1, size2: 2, c, c2: T.c2, shape: step.p || 'dot', glow: true, fadeIn: 60, age: -R() * dur * 0.3 });
+        }
+        addShape(st, dur, (g, k) => { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.25 + 0.55 * k; g.fillStyle = c; g.beginPath(); g.arc(Math.round(at.x), Math.round(at.y), 1 + k * (step.glowR || 4) * Math.min(1.5, scale), 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; });
+        return sleep(dur, st);
+      }
+      case 'vine': case 'chain': { // a vine or chain that lashes out, bends and snaps back
+        const from = pt(step.from || 'user.mouth'), to = pt(step.to || 'target.center'), dur = ms(step.ms || 520), c = col(step.color, step.do === 'chain' ? '#9aa4b4' : '#3f8a2a'), c2 = col(step.color2, step.do === 'chain' ? '#dfe6f0' : '#7fd858');
+        const curl = (step.curl ?? ((cx.mg[1] / 255) - 0.5)) * Math.hypot(to.x - from.x, to.y - from.y) * 0.5, nx = -(to.y - from.y), ny = to.x - from.x, nl = Math.hypot(nx, ny) || 1;
+        const ctl = { x: (from.x + to.x) / 2 + (nx / nl) * curl, y: (from.y + to.y) / 2 + (ny / nl) * curl };
+        addShape(st, dur, (g, k) => {
+          const reach = k < 0.45 ? EASE.decel(k / 0.45) : k < 0.7 ? 1 : 1 - EASE.accel((k - 0.7) / 0.3), segs = 14;
+          let px = from.x, py = from.y;
+          for (let i = 1; i <= segs * reach; i++) {
+            const t = i / segs, x = (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * ctl.x + t * t * to.x, y = (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * ctl.y + t * t * to.y + Math.sin(t * 9 + k * 20) * (1 - reach) * 2;
+            g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(x, y); g.stroke();
+            if (step.do === 'chain' ? i % 2 === 0 : i % 3 === 0) { g.fillStyle = c2; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, step.do === 'chain' ? 2 : 1); }
+            px = x; py = y;
+          }
+          if (reach > 0.95) { g.fillStyle = '#ffffff'; g.fillRect(Math.round(px) - 1, Math.round(py) - 1, 3, 3); }
+        });
+        return sleep(dur * 0.75, st);
+      }
+      case 'wave': { // a rolling wave (or a wall of wind or flame) sweeping across to the target
+        const a = pt('user.feet'), b = pt('target.feet'), dur = ms(step.ms || 700), c = col(step.color), c2 = col(step.color2, T.c2), h = (step.h || 0.5) * st.size(cx.target, cx.tlook), rows = 5;
+        addShape(st, dur, (g, k) => {
+          const crest = a.x + (b.x - a.x + 12 * Math.sign(b.x - a.x || 1)) * EASE.decel(k), y0 = a.y + (b.y - a.y) * EASE.decel(k), fade = k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
+          g.globalAlpha = fade;
+          for (let r = 0; r < rows; r++) {
+            const yy = y0 - (r / rows) * h, w = 26 + r * 4;
+            g.strokeStyle = r % 2 ? c2 : c; g.lineWidth = 2; g.beginPath();
+            for (let x = -w; x <= 0; x += 2) { const xx = crest + x * Math.sign(b.x - a.x || 1), yy2 = yy + Math.sin((x + k * 60) * 0.35 + r) * 1.5; if (x === -w) g.moveTo(xx, yy2); else g.lineTo(xx, yy2); }
+            g.stroke();
+          }
+          g.globalAlpha = 1;
+          if (R() < 0.7) addPart(st, { x: crest, y: y0 - h, vx: (R() - 0.5) * 30, vy: -30 - R() * 30, ay: 140, life: 380, size: 1, c: c2, shape: T.p === 'flame' ? 'flame' : 'drop', glow: !!T.glow });
+        });
+        return sleep(dur * 0.85, st);
+      }
+      case 'pillar': { // a column bursting up under the target (Flare Blitz, Fire Spin, Geyser-like moves)
+        const f0 = pt('target.feet'), dur = ms(step.ms || 620), c = col(step.color), c2 = col(step.color2, T.c2), w = (step.w || 0.4) * st.size(cx.target, cx.tlook), H = (step.h || 1.5) * st.size(cx.target, cx.tlook);
+        addShape(st, dur, (g, k) => {
+          const up = Math.min(1, k / 0.35), fade = k > 0.65 ? 1 - (k - 0.65) / 0.35 : 1, hh = H * EASE.decel(up);
+          g.globalCompositeOperation = T.glow ? 'lighter' : 'source-over'; g.globalAlpha = 0.7 * fade;
+          const gr = g.createLinearGradient(0, f0.y, 0, f0.y - hh); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = gr; g.fillRect(Math.round(f0.x - w / 2), Math.round(f0.y - hh), Math.round(w), Math.round(hh));
+          g.globalAlpha = 0.9 * fade; g.fillStyle = c2; g.fillRect(Math.round(f0.x - w / 6), Math.round(f0.y - hh), Math.max(1, Math.round(w / 3)), Math.round(hh));
+          g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+          if (R() < 0.8) addPart(st, { x: f0.x + (R() - 0.5) * w, y: f0.y, vy: -90 - R() * 60, life: 420, size: 1, size2: 0, c: c2, shape: step.p || shape, glow: !!T.glow });
+        });
+        return sleep(dur * 0.7, st);
+      }
+      case 'vortex': { // particles spiralling round the target, closing in and rising
+        const ctr = pt(step.pos || 'target.center'), dur = ms(step.ms || 760), count = n(step.count, 18), c = col(step.color), c2 = col(step.color2, T.c2), rad = Math.max(10, (step.r || 0.65) * st.size(cx.target, cx.tlook)), dir = cx.mg[2] % 2 ? 1 : -1;
+        const seeds = Array.from({ length: count }, () => [R() * Math.PI * 2, 0.6 + R() * 0.5, R()]);
+        addShape(st, dur, (g, k) => {
+          g.globalCompositeOperation = T.glow ? 'lighter' : 'source-over';
+          // The funnel: three faint turning rings, narrower toward the top, so the shape reads on a small screen too.
+          const env = Math.sin(Math.PI * Math.min(1, k * 1.2));
+          g.strokeStyle = c2; g.lineWidth = 1;
+          for (let j = 0; j < 3; j++) {
+            const rj = rad * (1 - 0.55 * k) * (1 - j * 0.25), yj = Math.max(rj * 0.25 + 1, ctr.y + rad * 0.4 - j * rad * 0.45), turn = dir * k * Math.PI * 3 + j;
+            g.globalAlpha = 0.45 * env; g.beginPath(); g.ellipse(Math.round(ctr.x), Math.round(yj), Math.max(2, rj), Math.max(1, rj * 0.25), 0, turn, turn + Math.PI * 1.4); g.stroke();
+          }
+          for (const [a0, rr, ph] of seeds) {
+            const a = a0 + dir * k * Math.PI * 4 * rr, r = rad * rr * (1 - 0.55 * k), y = ctr.y + rad * 0.5 - k * rad * 1.1 * rr + Math.sin(a) * r * 0.25;
+            g.globalAlpha = Math.sin(Math.PI * Math.min(1, k * 1.2)) * (0.6 + ph * 0.4); g.fillStyle = ph > 0.5 ? c : c2;
+            const x = ctr.x + Math.cos(a) * r, yy = Math.max(1, y), s = ph > 0.75 ? 3 : 2, a2 = a - dir * 0.35, x2 = ctr.x + Math.cos(a2) * r * 1.04, y2 = Math.max(1, y + rad * 0.04 + Math.sin(a2) * r * 0.25 - Math.sin(a) * r * 0.25);
+            g.fillRect(Math.round(x - s / 2), Math.round(yy - s / 2), s, s); g.globalAlpha *= 0.5; g.fillRect(Math.round(x2), Math.round(y2), 1, 1);
+          }
+          g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+        });
+        return sleep(dur * 0.8, st);
+      }
+      case 'crescent': { // a crescent blade flying at the target, turning as it goes (out and back for a boomerang)
+        const from = pt(step.from || 'user.center'), to = pt(step.to || 'target.center'), dur = ms(step.ms || 360), c = col(step.color, '#ffffff'), c2 = col(step.color2, T.c2), count = step.count || 1, size = (step.size || 5) * Math.min(1.4, scale);
+        for (let i = 0; i < count; i++) {
+          const off = (i - (count - 1) / 2) * 6;
+          addShape(st, dur, (g, k) => {
+            let e = EASE.linear(k); if (step.back) e = k < 0.5 ? EASE.decel(k * 2) : 1 - EASE.accel((k - 0.5) * 2);
+            const x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e + off + Math.sin(e * Math.PI) * -8 * (step.arc ?? 0.5), rot = k * Math.PI * (step.spin ?? 6);
+            g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(rot);
+            g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, size, -1.1, 1.1); g.stroke();
+            g.strokeStyle = c2; g.lineWidth = 1; g.beginPath(); g.arc(-1, 0, size - 1.5, -0.9, 0.9); g.stroke();
+            g.restore();
+            if (R() < 0.35) addPart(st, { x, y, life: 200, size: 1, c: cx.trail, shape: 'dot', glow: !!T.glow });
+          }, i * ms(70));
+        }
+        return sleep(dur + (count - 1) * ms(70), st);
+      }
+      case 'meteor': { // rocks (or stars, or fireballs) falling from the sky onto the target
+        const ctr = pt('target.center'), count = Math.max(1, Math.round((step.count || 4) * (calm ? 0.5 : 1))), dur = ms(step.ms || 520), c = col(step.color), c2 = col(step.color2, T.c2), size = (step.size || 3) * 1.3 * Math.min(1.4, scale), from = pt('target.center').x > st.w / 2 ? -1 : 1;
+        for (let i = 0; i < count; i++) {
+          const tx = ctr.x + (R() - 0.5) * st.size(cx.target, cx.tlook) * 0.8, ty = ctr.y + (R() - 0.5) * 8, sx = tx + from * (30 + (cx.mg[3] / 255) * 25 + R() * 25), sy = Math.max(-size, ty - 70), delay = i * ms(step.stagger || 110);
+          addShape(st, dur, (g, k) => {
+            const e = 0.4 * k + 0.6 * k * k, x = sx + (tx - sx) * e, y = sy + (ty - sy) * e;
+            if (step.round) { // a glowing moon
+              g.globalCompositeOperation = 'lighter'; g.fillStyle = rgba(c, 0.35); g.beginPath(); g.arc(Math.round(x), Math.round(y), size + 2, 0, Math.PI * 2); g.fill(); g.globalCompositeOperation = 'source-over';
+              g.fillStyle = c; g.beginPath(); g.arc(Math.round(x), Math.round(y), size, 0, Math.PI * 2); g.fill();
+              g.fillStyle = c2; g.beginPath(); g.arc(Math.round(x - size / 3), Math.round(y - size / 3), Math.max(1, size / 3), 0, Math.PI * 2); g.fill();
+            } else {
+              g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(Math.round(x - size), Math.round(y - size + 1), Math.round(size * 2), Math.round(size * 2));
+              g.fillStyle = c; g.fillRect(Math.round(x - size), Math.round(y - size), Math.round(size * 2), Math.round(size * 2));
+              g.fillStyle = c2; g.fillRect(Math.round(x - size), Math.round(y - size), Math.max(1, Math.round(size)), 1);
+            }
+            if (step.fire !== false && R() < 0.7) addPart(st, { x, y, vx: -from * 10, vy: -20, life: 260, size: 1, size2: 0, c: step.trail ? col(step.trail) : '#ffb347', shape: 'flame', glow: true });
+          }, delay);
+          addShape(st, 1, () => { for (let j = 0; j < 6; j++) addPart(st, { x: tx, y: ty, vx: (R() - 0.5) * 120, vy: -40 - R() * 60, ay: 220, life: 380, size: 1, c, shape: 'rock' }); }, delay + dur);
+        }
+        return sleep(dur + (count - 1) * ms(step.stagger || 110), st);
+      }
+      case 'skybolt': { // lightning from the sky onto the target (Thunder)
+        const to = pt('target.center'), from = { x: to.x + (cx.mg[3] % 2 ? -1 : 1) * (24 + R() * 20), y: -2 }, dur = ms(step.ms || 520), c = col(step.color, '#fff27a');
+        addShape(st, dur, (g, k) => {
+          if (k > 0.3 && Math.floor(k * 7) % 2) return; // strikes, then flickers
+          const r = rng(cx.seed + Math.floor(k * 7)); let px = from.x, py = from.y; const segs = 9;
+          g.globalCompositeOperation = 'lighter';
+          for (let i = 1; i <= segs; i++) { const t = i / segs, nx = from.x + (to.x - from.x) * t + (i < segs ? (r() - 0.5) * 12 : 0), ny = from.y + (to.y - from.y) * t; g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(px, py); g.lineTo(nx, ny); g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(nx, ny); g.stroke(); px = nx; py = ny; }
+          g.globalCompositeOperation = 'source-over';
+        });
+        if (!calm) { st.tint = { c: '#ffffff', a: 0.22, ms: ms(220), t0: now() }; wake(st); }
+        return sleep(dur * 0.8, st);
+      }
+      case 'ghosts': { // afterimages: faint copies of the Pokémon itself, along its rush
+        const side = who(step.who || 'user'), img = st.getImg(side); if (!img || calm) return Promise.resolve();
+        const b = st.box(side), a = st.point(side, 'center'), t2 = st.point(who(step.to || 'target'), 'center'), count = step.count || 3, dur = ms(step.ms || 320);
+        for (let i = 1; i <= count; i++) {
+          const f = (i / (count + 1)) * (step.dist || 0.35);
+          addShape(st, dur, (g, k) => { g.globalAlpha = 0.35 * (1 - k) * (1 - i / (count + 2)); g.imageSmoothingEnabled = false; try { g.drawImage(img, Math.round(b.x + (t2.x - a.x) * f), Math.round(b.y + (t2.y - a.y) * f), Math.round(b.w), Math.round(b.h)); } catch (_) { /* not loaded */ } g.globalAlpha = 1; }, i * ms(40));
+        }
+        return Promise.resolve();
+      }
+      case 'icon': { // a small pixel picture that pops on the target: a fist, a boot, a note, a gear, a bone, a chain link
+        const at = pt(step.pos || 'target.center'), bmp = ICONS[step.icon] || ICONS.fist, c = col(step.color, '#ffffff'), dur = ms(step.ms || 360), px = Math.max(1, Math.round((step.px || 2) * Math.min(1.4, scale) * 0.9));
+        const count = step.count || 1;
+        for (let i = 0; i < count; i++) {
+          const ox = (R() - 0.5) * (count > 1 ? 16 : 0), oy = (R() - 0.5) * (count > 1 ? 10 : 0);
+          addShape(st, dur, (g, k) => {
+            const s = k < 0.3 ? 0.4 + EASE.back(k / 0.3) * 0.6 : 1, a = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1, p2 = Math.max(1, Math.round(px * s)), w = bmp[0].length * p2, hgt = bmp.length * p2;
+            const x0 = Math.round(at.x + ox - w / 2), y0 = Math.round(at.y + oy - hgt / 2 - k * 4);
+            g.globalAlpha = a;
+            for (let yy = 0; yy < bmp.length; yy++) for (let xx = 0; xx < bmp[yy].length; xx++) if (bmp[yy][xx] === 'X') { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x0 + xx * p2 + 1, y0 + yy * p2 + 1, p2, p2); g.fillStyle = c; g.fillRect(x0 + xx * p2, y0 + yy * p2, p2, p2); }
+            g.globalAlpha = 1;
+          }, i * ms(90));
+        }
+        return sleep(dur * 0.6, st);
+      }
       default: return Promise.resolve();
+    }
+  }
+
+  // ---------------------------------------------------------------- what a move is (release 14a)
+  // Every move gets its own move DNA from its own data (name, type, power, accuracy, PP, priority), so no two moves
+  // share a recipe and a move added later gets one too; and its name says how it is delivered (a punch, a whip, a
+  // beam, a lob, a wave ...). The type paints it, the move DNA varies its counts, curves and timing, and the
+  // Pokémon's DNA makes it its own.
+  const WORDS = [
+    ['muddy water', 'wave'], ['sludge wave', 'wave'], ['double edge', 'rush'], ['thunder shock', 'bolt'], ['mud slap', 'mud'], ['crabhammer', 'fist'], ['metal sound', 'sound'], ['powder snow', 'frost'],
+    ['leaf storm', 'vortex'], ['petal blizzard', 'petals'], ['shuriken', 'blade'], ['waterfall', 'rush'], ['earth power', 'erupt'], ['eruption', 'erupt'],
+    ['lava', 'erupt'], ['blades', 'blade'], ['sword', 'blade'],
+    ['thunderbolt', 'bolt'], ['thunder punch', 'fist'], ['fire punch', 'fist'], ['ice punch', 'fist'], ['punch', 'fist'], ['hammer', 'fist'], ['chop', 'chop'], ['slap', 'chop'],
+    ['kick', 'kick'], ['stomp', 'kick'], ['fang', 'fang'], ['bite', 'fang'], ['crunch', 'fang'], ['claw', 'claw'], ['slash', 'claw'], ['swipe', 'claw'], ['scratch', 'claw'],
+    ['scissor', 'cross'], ['cross', 'cross'], ['cutter', 'blade'], ['razor', 'blade'], ['edge', 'blade'], ['cut', 'blade'], ['tail', 'tail'], ['vine', 'vine'], ['whip', 'vine'],
+    ['wrap', 'vine'], ['bind', 'vine'], ['horn', 'horn'], ['drill', 'drill'], ['peck', 'peck'], ['wing', 'wing'], ['headbutt', 'head'], ['head', 'head'], ['slam', 'slam'],
+    ['body', 'slam'], ['tackle', 'slam'], ['rush', 'rush'], ['crash', 'rush'], ['take down', 'rush'], ['bonemerang', 'boomerang'], ['bone', 'bone'], ['throw', 'throw'],
+    ['meteor', 'meteor'], ['rock', 'rocks'], ['stone', 'rocks'], ['earthquake', 'quake'], ['bulldoze', 'quake'], ['magnitude', 'quake'], ['mud', 'mud'], ['sludge', 'sludge'],
+    ['acid', 'sludge'], ['smog', 'smog'], ['mist', 'smog'], ['bubble', 'bubbles'], ['hydro', 'jet'], ['aqua', 'jet'], ['water', 'jet'], ['jet', 'jet'], ['spray', 'jet'],
+    ['surf', 'wave'], ['wave', 'wave'], ['whirlpool', 'vortex'], ['twister', 'vortex'], ['tornado', 'vortex'], ['spin', 'vortex'], ['storm', 'storm'], ['blizzard', 'storm'],
+    ['hurricane', 'storm'], ['wind', 'gust'], ['gust', 'gust'], ['air', 'gust'], ['spore', 'spore'], ['powder', 'spore'], ['petal', 'petals'], ['blossom', 'petals'],
+    ['leaf', 'leaves'], ['seed', 'seeds'], ['drain', 'drain'], ['absorb', 'drain'], ['leech', 'drain'], ['kiss', 'kiss'], ['charm', 'kiss'], ['thunder', 'skybolt'],
+    ['bolt', 'bolt'], ['shock', 'bolt'], ['spark', 'bolt'], ['flare', 'flare'], ['blaze', 'flare'], ['inferno', 'flare'], ['flame', 'flame'], ['fire', 'flame'], ['ember', 'embers'],
+    ['icicle', 'icicle'], ['ice', 'frost'], ['frost', 'frost'], ['freeze', 'frost'], ['shadow', 'shadow'], ['night', 'shadow'], ['dark', 'shadow'], ['psycho', 'psy'],
+    ['psychic', 'psy'], ['psy', 'psy'], ['dragon', 'dragon'], ['gear', 'gears'], ['chain', 'chain'], ['iron', 'metal'], ['metal', 'metal'], ['steel', 'metal'],
+    ['voice', 'sound'], ['roar', 'sound'], ['sing', 'sound'], ['screech', 'sound'], ['boom', 'sound'], ['growl', 'sound'], ['chatter', 'sound'], ['dance', 'dance'],
+    ['aurora', 'aurora'], ['moon', 'moon'], ['solar', 'solar'], ['sun', 'solar'], ['swift', 'stars'], ['star', 'stars'], ['beam', 'beam'], ['ray', 'beam'], ['cannon', 'cannon'],
+    ['blast', 'blast'], ['pulse', 'pulse'], ['bomb', 'bomb'], ['ball', 'orb'], ['sphere', 'orb'], ['orb', 'orb'], ['shot', 'shot'], ['bullet', 'shot'], ['spikes', 'spikes'],
+    ['charge', 'charge'], ['power', 'charge'], ['focus', 'charge'], ['energy', 'charge'],
+  ];
+  const meaningCache = new Map();
+  function meaning(m) {
+    if (!m || !m.slug) return '';
+    if (meaningCache.has(m.slug)) return meaningCache.get(m.slug);
+    const name = ` ${(m.name || m.slug).toLowerCase().replace(/[-_]/g, ' ')} `;
+    const hit = WORDS.find(([w]) => name.includes(' ' + w));
+    const out = hit ? hit[1] : '';
+    meaningCache.set(m.slug, out);
+    return out;
+  }
+  function moveGenes(m) { const r = rng(hash(`${m.slug}|${m.type}|${m.power}|${m.acc}|${m.pp}|${m.prio}`)); return Array.from({ length: 8 }, () => Math.floor(r() * 256)); }
+  // The move's own recipe from what it is; null when its name says nothing the rules below don't already cover.
+  function semantic(m, cx) {
+    const what = meaning(m), mg = cx.mg || moveGenes(m), power = m.power || 0, big = power >= 90, T = cx.type, contact = !!(m.flags && m.flags.contact), between = (a, b) => a + (mg[0] % (b - a + 1));
+    const coat = T.glow && m.type !== 'normal' ? [{ do: 'aura', on: 'user', color: 'type', ms: 200 }] : [];
+    const lunge = (dist, ms, extra) => Object.assign({ do: 'lunge', dist, ms }, extra || {});
+    if (m.cls === 'status' && (!['kiss', 'sound', 'spore', 'charge', 'spikes', 'gust'].includes(what) || (what === 'charge' && m.target !== 'self'))) return null;
+    if (contact && ['jet', 'flame', 'embers', 'bolt', 'frost', 'shadow', 'orb', 'dragon', 'gust', 'wave', 'psy', 'bubbles', 'smog', 'seeds', 'leaves', 'icicle', 'pulse', 'beam', 'shot', 'bomb', 'blast', 'cannon', 'erupt'].includes(what))
+      return [...coat, { do: 'ghosts', count: 2, dist: 0.3 }, { at: '<', do: 'lunge', dist: 0.32, ms: 300, style: 'dash' }];
+    if (!contact && m.cls !== 'status' && ['fist', 'chop', 'kick', 'head', 'slam', 'fang', 'bone', 'rush', 'horn', 'drill', 'peck', 'wing'].includes(what)) return [{ do: 'projectile', size: 3, ms: 360 }];
+    if (!contact && ['claw', 'cross'].includes(what)) return [{ do: 'crescent', count: what === 'cross' ? 2 : 1, ms: 340, size: 6 }];
+    switch (what) {
+      case 'fist': case 'chop': case 'kick': case 'head': case 'slam': case 'claw': case 'fang': case 'cross': case 'bone':
+        return [...coat, lunge(what === 'slam' ? 0.3 : what === 'head' ? 0.3 : 0.22, what === 'slam' ? 360 : 280, what === 'slam' ? { style: 'heavy' } : what === 'kick' ? { style: 'bounce' } : {})];
+      case 'rush': return [...coat, { do: 'ghosts', count: 3, dist: 0.4 }, { at: '<', do: 'lunge', dist: 0.36, ms: 300, style: 'dash' }];
+      case 'horn': case 'drill': return [...coat, { do: 'ghosts', count: 2, dist: 0.3 }, { at: '<', do: 'lunge', dist: 0.32, ms: 280, style: 'dash' }, ...(what === 'drill' ? [{ at: '<', do: 'vortex', pos: 'user.center', count: 10, r: 0.4, ms: 300, color: 'type.secondary' }] : [])];
+      case 'peck': return [lunge(0.14, 140), lunge(0.16, 140), lunge(0.18, 160)];
+      case 'tail': return contact ? [lunge(0.16, 240), { at: '<', do: 'crescent', from: 'user.center', count: 1, size: 7, ms: 300, spin: 2 }] : [{ do: 'crescent', count: 1, size: 7, ms: 340, spin: 3 }];
+      case 'wing': return [...coat, lunge(0.2, 300, { style: 'swoop' }), { at: '<', do: 'stream', count: 4, p: 'feather', color: 'user.pal', size: 1, ms: 360, spread: 14 }];
+      case 'blade': return [{ do: 'crescent', count: between(2, 3), ms: 340, size: 5, color: m.type === 'normal' ? '#ffffff' : 'type.secondary' }];
+      case 'boomerang': return [{ do: 'crescent', count: 1, ms: 700, size: 6, back: true, spin: 10, color: '#f2ecd8' }];
+      case 'throw': return contact ? null : [{ do: 'projectile', size: 3, ms: 380, arc: -0.45, ease: 'linear' }];
+      case 'vine': return [{ do: 'vine', ms: 520 }, ...(mg[4] % 2 ? [{ at: '<', do: 'vine', ms: 520, curl: -0.4 }] : [])];
+      case 'chain': return [{ do: 'chain', ms: 520 }];
+      case 'meteor': return [{ do: 'charge', pos: 'user.head', ms: 300 }, { do: 'meteor', count: between(4, 6), size: 3 }];
+      case 'rocks': return contact ? null : [{ do: 'meteor', count: between(3, 5), size: 2.5, fire: false, color: '#9a8662', color2: '#c8b48a', stagger: 90 }];
+      case 'quake': return [{ do: 'shakeStage', amp: big ? 3 : 2, ms: 560 }, { at: '<', do: 'ring', pos: 'target.feet', on: 'target', color: '#b08a50', r1: 1.3, flat: true, times: 2 }, { at: '<', do: 'rise', on: 'target', p: 'rock', color: '#b08a50', count: big ? 14 : 9, size: 2 }];
+      case 'mud': case 'sludge': return [{ do: 'stream', count: between(2, 3), size: 3, ms: 440, arc: -0.5, ease: 'linear', p: 'drop', stagger: 120 }];
+      case 'smog': return [{ do: 'stream', count: 3, p: 'wisp', size: 3, ms: 520, wobble: 3 }, { do: 'vortex', count: 14, ms: 640, color: 'type' }];
+      case 'bubbles': return [{ do: 'stream', count: between(5, 7), p: 'bubble', size: 2, ms: 520, wobble: 4, spread: 12, stagger: 60 }];
+      case 'jet': return [{ do: 'charge', ms: 260, count: 10 }, { do: 'beam', width: big ? 5 : 3, ms: big ? 640 : 480 }, { at: '<', do: 'fall', on: 'target', p: 'drop', count: 10 }];
+      case 'wave': return [{ do: 'wave', ms: big ? 760 : 640, h: big ? 0.7 : 0.5 }];
+      case 'vortex': return [{ do: 'vortex', count: big ? 26 : 18, ms: 800 }];
+      case 'storm': { const kind = { ice: 'hail', water: 'rain', rock: 'sand', ground: 'sand' }[m.type]; return [...(kind ? [{ do: 'weather', kind, ms: 700, count: 26 }] : []), { at: kind ? '<' : undefined, do: 'vortex', count: 22, ms: 760 }]; }
+      case 'gust': return [{ do: 'stream', count: between(3, 5), p: 'feather', size: 2, ms: 420, wobble: 4, spread: 14 }, { do: 'vortex', count: 12, ms: 520, r: 0.5, color: '#e6f2ff' }];
+      case 'spore': return [{ do: 'fall', on: 'target', p: 'dust', color: m.ail ? 'status' : 'type', count: 20, size: 1 }, { at: '<', do: 'vortex', count: 10, ms: 600, r: 0.5, color: 'type.secondary' }];
+      case 'petals': return [{ do: 'stream', count: 4, p: 'leaf', color: '#ff9ad8', color2: '#ffffff', size: 2, ms: 460 }, { do: 'vortex', count: 24, ms: 820, color: '#ff9ad8', color2: '#ffe0f0' }];
+      case 'leaves': return [{ do: 'stream', count: between(3, 5), p: 'leaf', size: 2, ms: 400, spread: 16, stagger: 70 }];
+      case 'seeds': return [{ do: 'stream', count: between(4, 6), p: 'dot', size: 2, ms: 340, stagger: 60, ease: 'linear' }];
+      case 'kiss': return [{ do: 'stream', from: 'user.mouth', count: 3, p: 'heart', color: '#ff7ab6', color2: '#ffd0e8', size: 2, ms: 520, arc: -0.3 }];
+      case 'drain': return [{ do: 'projectile', size: 3, ms: 380 }];
+      case 'skybolt': return [{ do: 'charge', pos: 'user.head', ms: 260, count: 10, color: '#fff27a' }, { do: 'skybolt' }];
+      case 'bolt': return [{ do: 'charge', ms: 220, count: 10 }, { do: big ? 'bolt' : 'projectile', size: 2, ms: big ? 560 : 320 }];
+      case 'flare': return [...coat, { do: 'stream', count: 3, size: 3, ms: 340 }, { do: 'pillar', h: big ? 1.8 : 1.3 }, { at: '<', do: 'vortex', count: 14, ms: 600, color: 'type.secondary' }];
+      case 'flame': return big ? [{ do: 'charge', ms: 260 }, { do: 'beam', width: 4, ms: 600 }] : [{ do: 'stream', count: between(3, 5), size: 3, ms: 380, grow: true, stagger: 80 }];
+      case 'embers': return [{ do: 'stream', count: between(5, 7), size: 1, ms: 340, stagger: 50, spread: 10 }];
+      case 'icicle': return [{ do: 'stream', count: between(3, 5), p: 'shard', size: 2, ms: 320, stagger: 70, ease: 'linear' }];
+      case 'frost': return [{ do: 'charge', ms: 240, color: '#e6fbff', count: 10 }, { do: big ? 'beam' : 'stream', count: 3, width: 3, size: 2, ms: big ? 560 : 380 }];
+      case 'shadow': return [{ do: 'rise', on: 'target', p: 'wisp', color: 'type', count: 10, size: 2 }, { do: 'projectile', size: 4, ms: 420, grow: true }];
+      case 'psy': return [{ do: 'ring', pos: 'user.head', on: 'user', color: 'type', r1: 0.5, times: 2 }, { do: 'ring', pos: 'target.center', color: 'type', r1: 1, times: 3, gap: 110 }, { at: '<', do: 'tint', color: 'type', alpha: 0.12, ms: 500 }];
+      case 'dragon': return [{ do: 'stream', count: between(5, 7), size: 3, ms: 460, wobble: 6, stagger: 50, grow: true }];
+      case 'gears': return [{ do: 'icon', icon: 'gear', pos: 'user.center', color: '#c4ccdc', ms: 300 }, { do: 'projectile', size: 3, ms: 360 }];
+      case 'metal': return [{ do: 'flash', who: 'user', color: '#e6eef8' }, ...(contact ? [lunge(0.24, 280)] : [{ do: 'stream', count: 3, p: 'shard', size: 2, ms: 340 }])];
+      case 'sound': return [{ do: 'ring', pos: 'user.mouth', on: 'user', color: 'type', r1: 1.2, times: 3, gap: 100 }, { at: '<', do: 'icon', icon: 'note', pos: 'user.head', color: 'type.secondary', count: 3, ms: 520 }];
+      case 'aurora': return [{ do: 'wave', ms: 700, h: 0.9, color: '#9fe8ff', color2: '#ff9ad8' }];
+      case 'moon': return [{ do: 'meteor', count: 1, size: 4, round: true, color: '#fff6c8', color2: '#ffffff', trail: '#ff9ad8', ms: 640 }];
+      case 'solar': return [{ do: 'charge', ms: 520, count: 18, color: '#fff27a', glowR: 6 }, { do: 'beam', width: 5, ms: 640, color: '#fff27a', color2: '#ffffff' }];
+      case 'stars': return [{ do: 'stream', count: between(5, 7), p: 'star', color: '#fff27a', color2: '#ffffff', size: 2, ms: 420, wobble: 3, stagger: 50 }];
+      case 'beam': return [{ do: 'charge', ms: big ? 340 : 240 }, { do: 'beam', width: big ? 5 : 3, ms: big ? 680 : 520 }];
+      case 'cannon': return [{ do: 'charge', ms: 320, glowR: 6 }, { do: 'shake', who: 'user', amp: 2, ms: 160 }, { at: '<', do: 'projectile', size: 5, ms: 360, grow: true }];
+      case 'blast': return [{ do: 'charge', ms: 300 }, { do: 'projectile', size: 4, ms: 360, grow: true }, { do: 'pillar', h: 1.2, w: 0.5, ms: 480 }];
+      case 'pulse': return [{ do: 'ring', pos: 'user.mouth', on: 'user', color: 'type', r1: 0.5, times: 2 }, { do: 'stream', count: 3, size: 3, ms: 400, grow: true }];
+      case 'bomb': return [{ do: 'projectile', size: 4, ms: 480, arc: -0.6, ease: 'linear' }];
+      case 'orb': return [{ do: 'charge', ms: 240 }, { do: 'projectile', size: 4, ms: 420, grow: true }];
+      case 'shot': return [{ do: 'stream', count: between(2, 4), size: 2, ms: 300, ease: 'linear', stagger: 70 }];
+      case 'spikes': return [{ do: 'meteor', count: 3, size: 1, fire: false, color: '#c4ccdc', color2: '#ffffff', ms: 420 }];
+      case 'charge': return m.cls === 'status' ? [{ do: 'charge', pos: 'user.center', ms: 420, count: 18, r: 1 }, { at: '<', do: 'aura', on: 'user', color: 'type', ms: 500 }]
+        : contact ? [{ do: 'charge', pos: 'user.center', ms: 300, count: 14, r: 1 }, { do: 'ghosts', count: 3, dist: 0.4 }, { at: '<', do: 'lunge', dist: 0.36, ms: 300, style: 'dash' }]
+        : [{ do: 'charge', ms: 320, count: 16 }, { do: 'projectile', size: 4, ms: 400, grow: true }];
+      case 'erupt': return [{ do: 'charge', pos: 'user.feet', ms: 260, count: 10 }, { do: 'shakeStage', amp: 1, ms: 300 }, { at: '<', do: 'pillar', h: big ? 1.8 : 1.4 }];
+      default: return null;
+    }
+  }
+  // What a hit from it looks like, on top of the burst every hit has.
+  function semanticImpact(m, cx) {
+    switch (meaning(m)) {
+      case 'fist': case 'chop': return [{ at: '<', do: 'icon', icon: 'fist', color: '#ffffff' }];
+      case 'kick': return [{ at: '<', do: 'icon', icon: 'boot', color: '#ffffff' }];
+      case 'bone': case 'boomerang': return [{ at: '<', do: 'icon', icon: 'bone', color: '#f2ecd8' }];
+      case 'gears': return [{ at: '<', do: 'icon', icon: 'gear', color: '#c4ccdc', count: 2 }];
+      case 'chain': return [{ at: '<', do: 'icon', icon: 'link', color: '#c4ccdc', count: 3 }];
+      case 'sound': return [{ at: '<', do: 'icon', icon: 'note', color: 'type.secondary', count: 2 }];
+      case 'kiss': return [{ at: '<', do: 'icon', icon: 'heart', color: '#ff7ab6', count: 2 }];
+      case 'stars': return [{ at: '<', do: 'icon', icon: 'star', color: '#fff27a', count: 2 }];
+      case 'claw': case 'blade': case 'cross': return [{ at: '<', do: 'slash', pos: 'target.center', count: meaning(m) === 'cross' ? 2 : 3, angle: meaning(m) === 'cross' ? 0.8 : undefined }];
+      case 'horn': case 'drill': case 'peck': return [{ at: '<', do: 'burst', p: 'spark', color: '#ffffff', count: 8, speed: 90 }];
+      case 'mud': case 'sludge': case 'bubbles': case 'jet': case 'wave': return [{ at: '<', do: 'burst', p: 'drop', color: 'type.secondary', count: 10, speed: 70, gravity: 200 }];
+      case 'flare': case 'flame': case 'embers': return [{ at: '<', do: 'rise', on: 'target', p: 'flame', color: 'type', count: 8 }];
+      case 'frost': case 'icicle': return [{ at: '<', do: 'burst', p: 'shard', color: '#e6fbff', count: 8, speed: 40, life: 700 }];
+      case 'rocks': case 'meteor': case 'quake': case 'erupt': return [{ at: '<', do: 'burst', p: 'rock', color: '#9a8662', count: 8, speed: 80, gravity: 220 }];
+      case 'shadow': return [{ at: '<', do: 'rise', on: 'target', p: 'wisp', color: 'type', count: 8 }];
+      case 'leaves': case 'petals': return [{ at: '<', do: 'burst', p: 'leaf', color: meaning(m) === 'petals' ? '#ff9ad8' : 'type', count: 10, speed: 60 }];
+      default: return [];
     }
   }
 
@@ -431,6 +729,10 @@
   function recipeFor(move, cx) {
     const m = move || {}, f = m.flags || {}, phys = m.cls === 'physical', spec = m.cls === 'special', power = m.power || 0, T = cx.type;
     if (OVERRIDES[m.slug]) return OVERRIDES[m.slug](cx, m);
+    if (!(m.special && (m.special.startsWith('weather:') || m.special.startsWith('terrain:') || ['protect', 'reflect', 'light_screen', 'attract'].includes(m.special)))) {
+      const own = semantic(m, cx);
+      if (own) return own;
+    }
     const steps = [];
     if (m.cls === 'status' || (!phys && !spec)) {
       if (m.special && m.special.startsWith('weather:')) return [{ do: 'weather', kind: m.special.slice(8) }];
@@ -479,11 +781,13 @@
   function impactFor(move, cx, hit) {
     const m = move || {}, power = m.power || 40, f = m.flags || {};
     const steps = [];
-    if (f.contact) {
+    const own = semanticImpact(m, cx);
+    if (f.contact && !own.length) {
       if (f.bite) steps.push({ do: 'bite', pos: 'target.center' });
       else if (f.slicing) steps.push({ do: 'slash', pos: 'target.center', color: '#ffffff' });
       else if (f.punch) steps.push({ do: 'burst', pos: 'target.center', p: 'star', color: '#ffffff', count: 6, speed: 50 });
-    }
+    } else if (f.bite) steps.push({ do: 'bite', pos: 'target.center' });
+    steps.push(...own);
     steps.push({ at: '<', do: 'burst', count: Math.round(6 + power / 12), speed: 50 + power / 2 });
     steps.push({ at: '<', do: 'burst', count: Math.round(3 + power / 30), speed: 35 + power / 4, p: cx.impact, color: 'user.pal', size: 1 });
     steps.push({ at: '<', do: 'shake', who: 'target', amp: hit.crit ? 4 : power >= 90 ? 3 : 2, ms: 240 });
@@ -528,6 +832,7 @@
     if (o.lab) tempo *= o.lab;
     const sizeMul = (0.85 + 0.3 * ((u.size ?? 128) / 255)) * (0.9 + (g[1] / 255) * 0.2);
     const seed = hash(`${u.dna || u.sp || ''}:${o.move || ''}`);
+    const mg = o.moveData && o.moveData.slug ? moveGenes(o.moveData) : [128, 128, 128, 128, 128, 128, 128, 128];
     const R = rng(seed);
     const pal = ulook && ulook.pal ? ulook.pal : null;
     // The trail takes the Pokémon's own colour (which one, and how much, from its genes), nudged toward the type so the
@@ -540,7 +845,7 @@
     const motif = MOTIFS[(g[15] + kind.g[0]) % MOTIFS.length];
     const flair = fl.extra || ['', 'hop', 'sparkle', 'ring', 'pose', 'jitter', '', 'drip'][g[9] % 8];
     return {
-      st, type, user: o.user, target: o.target, ulook, tlook: o.tlook || null, trail, rand: R, seed, tempo, g,
+      st, type, user: o.user, target: o.target, ulook, tlook: o.tlook || null, trail, rand: R, seed, tempo: tempo * (0.94 + (mg[5] / 255) * 0.12), g, mg,
       scale: sizeMul * (fl.size || 1), build: ulook ? ulook.shape : 'round', body: kind.body, shiny: !!u.shiny, ail: o.ail, flair,
       spread: 0.6 + (g[3] / 255) * 0.9, arcBias: ((g[4] / 255) - 0.5) * 0.3, wobble: (g[5] / 255) * 3, density: 0.75 + (g[6] / 255) * 0.6,
       burstRot: (g[10] / 255) * Math.PI * 2, beamAdd: (g[11] % 3) - 1, ringExtra: g[13] % 2, impact: IMPACTS[(g[14] + kind.g[1]) % IMPACTS.length],
@@ -563,7 +868,7 @@
 
   // ---------------------------------------------------------------- the public face
   const api = {
-    settings, TYPE, recipeFor, impactFor, OVERRIDES, genes, kindGenes, get tier() { return tier; },
+    settings, TYPE, recipeFor, impactFor, OVERRIDES, genes, kindGenes, meaning, moveGenes, get tier() { return tier; },
     stage(field, getImg) { return createStage(field, getImg); },
     // A move being used: its own animation (wind-up, travel); the landing waits for the hit.
     async move(st, o) {
