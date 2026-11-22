@@ -9,7 +9,7 @@ use super::*;
 /// in each region (release 17f, the owner, 22 Nov 2026: "Allow each player to buy one house each region"; it was one
 /// house a trainer). Every region from Region 3 on has houses for sale (the owner); a new region adds its own here when
 /// its map is built.
-pub const HOUSES: [(u32, &str, u64, usize); 16] = [
+pub const HOUSES: [(u32, &str, u64, usize); 20] = [
     (1, "Wooden House", 6000, 0), (2, "Suburban Home", 8000, 0), (3, "Countryside Cottage", 4000, 0), (4, "Family House", 10000, 0),
     (5, "Minimalist House", 9000, 0), (6, "Garden House", 7000, 0), (7, "Picket Fence House", 6500, 0), (8, "Patio House", 7500, 0),
     // Emberfall Village's houses (release 15b; the owner, 22 Nov 2026: moved up from Cinderpeak, "Those houses are
@@ -17,6 +17,8 @@ pub const HOUSES: [(u32, &str, u64, usize); 16] = [
     (9, "Stone House", 8000, 1), (10, "Red Roof House", 8500, 1), (11, "Mountain Lodge", 9500, 1), (12, "Old Farmhouse", 7500, 1),
     // The Azure Coast's beach houses on Seaside Lane, by Wailmer Bay (release 17f).
     (13, "Beach Cottage", 9000, 2), (14, "Surfer's Shack", 8000, 2), (15, "Coral House", 10000, 2), (16, "Lighthouse View", 11000, 2),
+    // The Frostveil Tundra's chalets on Chalet Row, west of Snowcrest Town (release 20c).
+    (17, "Snowdrift Chalet", 10000, 3), (18, "Ski Lodge", 12000, 3), (19, "Frostpine Cabin", 9500, 3), (20, "Aurora Chalet", 13000, 3),
 ];
 /// A house's name and region.
 pub fn house_info(id: u32) -> Option<(&'static str, u64, usize)> {
@@ -304,7 +306,7 @@ mod house_tests {
         let n: i64 = c.query_row("SELECT COUNT(*) FROM wild_houses WHERE owner=7", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 2, "the old one kept; a second, in another region, now allowed");
         houses_migrate(&c).unwrap();
-        assert!((1..=3).all(|r| HOUSES.iter().filter(|h| h.3 == r - 1).count() >= 4), "every region has houses for sale");
+        assert!((1..=4).all(|r| HOUSES.iter().filter(|h| h.3 == r - 1).count() >= 4), "every region has houses for sale");
         assert_eq!(house_info(13).unwrap().2, 2);
         let mut rng = Rng::seeded(51);
         let mut s = Save::default();

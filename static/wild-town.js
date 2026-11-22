@@ -162,6 +162,11 @@
     beach2: { roof: '#c4583e', roof2: '#e8775a', sign: '', door: '#f4e3b0', home: true },
     beach3: { roof: '#3c8f7a', roof2: '#5fc0a5', sign: '', door: '#f4e3b0', home: true },
     beach4: { roof: '#b8913f', roof2: '#e0b75a', sign: '', door: '#f4e3b0', home: true },
+    // The Frostveil Tundra's chalets on Chalet Row (release 20c): deep alpine roofs (the snow lies on them by itself).
+    chalet1: { roof: '#7a2a2a', roof2: '#a83a3a', sign: '', door: '#e0b77a', home: true },
+    chalet2: { roof: '#2f4f6a', roof2: '#4f7a9e', sign: '', door: '#e0b77a', home: true },
+    chalet3: { roof: '#3a5a2a', roof2: '#5a8a3e', sign: '', door: '#e0b77a', home: true },
+    chalet4: { roof: '#5a3a6a', roof2: '#8a5aa0', sign: '', door: '#e0b77a', home: true },
   };
   // Stores in the Research Lab's look (the owner, 21 Nov 2026: "identifiable base on the store or shop offers like
   // icecream logo on the ice cream shop"): cream plaster and dark timber, a slate roof in the store's colour, its sign,
@@ -175,6 +180,7 @@
     gear: { roof: '#2a3442', roof2: '#45566e', sign: 'GEAR', ink: '#ffc870', logo: 'bag', goods: ['#f2a93b', '#3a6fd1', '#c0392b'] },
     general: { roof: '#5a6b3a', roof2: '#7a8f4e', sign: 'GOODS', ink: '#e8f0b0', logo: 'basket', goods: ['#c9a46a', '#5fb35a', '#e0393b'] },
     souvenir: { roof: '#a83a2a', roof2: '#d0563f', sign: 'GIFTS', ink: '#ffe0b0', logo: 'gift', goods: ['#e0393b', '#f2c94c', '#3a6fd1'] },
+    store_cocoa: { roof: '#6b3a1f', roof2: '#9a5a2e', sign: 'HOT COCOA', ink: '#ffe0c0', logo: 'ramen', goods: ['#6b3a1f', '#f4f4f4', '#e0393b'] }, // Snowcrest (release 20c)
     store_icecream: { roof: '#d86aa0', roof2: '#f29ac4', sign: 'ICE CREAM', ink: '#ffe0f0', logo: 'icecream', goods: ['#ffd9e8', '#f2e2c4', '#8a5d38'] },
     store_sushi: { roof: '#1f2f6a', roof2: '#3a4f9e', sign: 'SUSHI', ink: '#cfe0ff', logo: 'sushi', goods: ['#ff8a6a', '#ffffff'] },
     store_takoyaki: { roof: '#c0392b', roof2: '#e0573f', sign: 'TAKOYAKI', ink: '#ffe08a', logo: 'takoyaki', goods: ['#c98a4a', '#7a4a22'] },

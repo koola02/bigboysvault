@@ -163,6 +163,24 @@
       return e;
     }
 
+    // Where a Pokémon's head and neck are in its picture (release 20c), for its winter clothes: the top of the picture,
+    // the middle of its highest part, and how wide it is a third of the way down.
+    function fit(e) {
+      if (e.fit !== undefined) return e.fit;
+      e.fit = null;
+      try {
+        const cv = document.createElement('canvas'); cv.width = e.w; cv.height = e.h;
+        const g2 = cv.getContext('2d'); g2.drawImage(e.img, 0, 0, e.w, e.h, 0, 0, e.w, e.h);
+        const d = g2.getImageData(0, 0, e.w, e.h).data, solid = (x, y) => d[(y * e.w + x) * 4 + 3] > 40;
+        let top = -1; for (let y = 0; y < e.h && top < 0; y++) for (let x = 0; x < e.w; x++) if (solid(x, y)) { top = y; break; }
+        if (top < 0) return null;
+        const span = (y) => { let a1 = -1, b1 = -1; for (let x = 0; x < e.w; x++) if (solid(x, y)) { if (a1 < 0) a1 = x; b1 = x; } return a1 < 0 ? null : [a1, b1]; };
+        const hy = Math.min(e.h - 1, top + Math.max(2, Math.round((e.h - top) * 0.1))), hs = span(hy) || [0, e.w - 1];
+        const ny = Math.min(e.h - 1, top + Math.round((e.h - top) * 0.38)), ns = span(ny) || hs;
+        e.fit = { top, hx: (hs[0] + hs[1]) / 2, hw: hs[1] - hs[0] + 1, ny, nx: (ns[0] + ns[1]) / 2, nw: ns[1] - ns[0] + 1 };
+      } catch (_) { /* no clothes then */ }
+      return e.fit;
+    }
     // A serpent's pieces (release 20b): its head (the top of the picture), a piece of its body (the middle) and its tail
     // (the bottom), each cut to where the picture is solid, for laying it out head first.
     function pieces(e) {
@@ -453,6 +471,29 @@
         const cut = Math.round(e.h * 0.45);
         part(0, 0, e.w, cut, 0, 0, top); part(0, cut, e.w, e.h - cut, 0, 0, low);
       } else part(0, 0, e.w, e.h, 0, 0, sgn);
+      // Winter clothes (release 20c; the owner: "pokemon npcs that also wear winter clothes like blissey beside nurse
+      // joy"): a beanie with a pompom (or earmuffs) on its head, a scarf round its neck with an end hanging down.
+      if (opt.wear && (mode !== 'serpent' || !moving) && fit(e)) {
+        const F = e.fit; c.save(); if (sgn !== 1) c.scale(sgn, 1);
+        const X = (sx0) => -W / 2 + sx0 * sc, Y = (sy0) => -H + sy0 * sc;
+        if (opt.wear.scarf) {
+          const w2 = Math.max(6, F.nw * sc * 0.85), h2 = Math.max(2, H * 0.08), cx = X(F.nx), cy = Y(F.ny);
+          c.fillStyle = opt.wear.scarf; c.fillRect(cx - w2 / 2, cy - h2 / 2, w2, h2);
+          c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < w2; i += 3) c.fillRect(cx - w2 / 2 + i, cy - h2 / 2, 1, h2);
+          c.fillStyle = opt.wear.scarf; c.fillRect(cx + w2 * 0.15, cy, Math.max(2, h2 * 0.8), h2 * 2.2);
+        }
+        if (opt.wear.hat) {
+          const w2 = clamp(F.hw * sc * 0.8, 6, W * 0.5), h2 = Math.max(3, w2 * 0.42), cx = X(F.hx), cy = Y(F.top) + h2 * 0.35;
+          c.fillStyle = opt.wear.hat; c.beginPath(); c.ellipse(cx, cy, w2 / 2, h2, 0, Math.PI, 0); c.fill();
+          c.fillStyle = opt.wear.band || '#ffffff'; c.fillRect(cx - w2 / 2, cy - 1, w2, Math.max(1.5, h2 * 0.3));
+          c.beginPath(); c.arc(cx, cy - h2, Math.max(1.5, w2 * 0.12), 0, Math.PI * 2); c.fill();
+        } else if (opt.wear.muffs) {
+          const w2 = clamp(F.hw * sc, 6, W * 0.6), cy = Y(F.top) + Math.max(3, H * 0.12), cx = X(F.hx);
+          c.strokeStyle = opt.wear.muffs; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, w2 / 2, Math.PI, 0); c.stroke();
+          c.fillStyle = opt.wear.muffs; for (const sx2 of [-1, 1]) { c.beginPath(); c.arc(cx + sx2 * w2 / 2, cy, Math.max(2, w2 * 0.14), 0, Math.PI * 2); c.fill(); }
+        }
+        c.restore();
+      }
       if (m && m.backAt && now - m.backAt < 200 && mode !== 'serpent') {
         const ge = get(dex, shiny, m.wasBack);
         if (ge.ready && ge !== e) { c.globalAlpha = a * (1 - (now - m.backAt) / 200); c.save(); c.scale(sgn, 1); const gs = H / ge.h; c.drawImage(ge.img, 0, 0, ge.w, ge.h, -ge.w * gs / 2, -H, ge.w * gs, H); c.restore(); }

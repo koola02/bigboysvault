@@ -172,6 +172,18 @@
     trainerf: { name: 'Trainer', skin: '#f8d4b4', hair: '#e8a03a', style: 'pony', top: '#c2577e', top2: '#ffffff', legs: '#2a2f45', shorts: true, shoes: '#ffffff' },
     elder: { name: 'Old Man', skin: '#e9b98c', hair: '#dcdcdc', style: 'short', top: '#6b5a3a', top2: '#8a7a5a', legs: '#4a4a4a', shoes: '#3a2a20', coat: true },
     attendant: { name: 'Training Attendant', skin: '#f3c9a0', hair: '#3a2a20', style: 'short', top: '#3fa05a', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
+    // Release 20c (the owner: "add npcs that wear ski or snow related clothes still pokemon characters"): the Frostveil
+    // Tundra's people in winter clothes: parkas (puffy, quilted, fur at the collar), beanies with pompoms, scarves,
+    // earmuffs, ski goggles, mittens, skis and poles.
+    joywinter: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', top: '#ffc2d8', top2: '#f07aa8', legs: '#ffffff', skirt: true, shoes: '#ffffff', parka: true, fur: '#ffffff', muffs: '#ffffff', mitt: '#ffffff' },
+    clerkwinter: { name: 'Clerk', skin: '#e9b98c', hair: '#3a2a20', style: 'short', top: '#3a6fd1', top2: '#ffffff', legs: '#2a2f45', shoes: '#222', beanie: '#3a6fd1', pom: '#ffffff', scarf: '#ffffff', mitt: '#3a6fd1' },
+    skier: { name: 'Skier', skin: '#f0c49a', hair: '#5a3a22', style: 'short', top: '#e0393b', top2: '#ffffff', legs: '#2a2f45', shoes: '#2a2a33', parka: true, fur: '#dddddd', beanie: '#2a2a33', pom: '#e0393b', goggles: true, mitt: '#2a2a33', skis: '#ffd34d' },
+    skierf: { name: 'Skier', skin: '#f8d4b4', hair: '#e8c45a', style: 'long', top: '#3fc0c0', top2: '#ffffff', legs: '#2a2f45', shoes: '#2a2a33', parka: true, fur: '#ffffff', beanie: '#ffffff', pom: '#3fc0c0', scarf: '#f07aa8', mitt: '#f07aa8', skis: '#e0393b' },
+    boarder: { name: 'Snowboarder', skin: '#d9a070', hair: '#2a2430', style: 'short', top: '#6b4bb0', top2: '#ffd34d', legs: '#3a3a44', shoes: '#2a2a33', parka: true, fur: '#bbbbbb', beanie: '#ffd34d', pom: '#6b4bb0', goggles: true, mitt: '#2a2a33', board: '#2fa6b3' },
+    skater: { name: 'Ice Skater', skin: '#f8d4b4', hair: '#2a2430', style: 'pony', top: '#a06bff', top2: '#ffffff', legs: '#ffffff', skirt: true, shoes: '#ffffff', scarf: '#ffffff', muffs: '#a06bff', mitt: '#ffffff' },
+    snowkid: { name: 'Youngster', skin: '#f0c49a', hair: '#6b4220', style: 'short', top: '#ff8a3a', top2: '#ffd34d', legs: '#3a4a7a', shoes: '#5a3a2a', parka: true, fur: '#ffffff', beanie: '#3fa05a', pom: '#ffffff', scarf: '#e0393b', mitt: '#e0393b' },
+    woodsman: { name: 'Woodsman', skin: '#c98a5a', hair: '#4a3020', style: 'short', eyes: 'line', top: '#c0392b', top2: '#2a2a33', legs: '#4a3a2a', shoes: '#3a2a20', coat: true, plaid: true, trapper: '#7a4f2e', mitt: '#7a4f2e' },
+    caroler: { name: 'Old Lady', skin: '#e9b98c', hair: '#dcdcdc', style: 'long', top: '#2f6a3a', top2: '#e0393b', legs: '#2f6a3a', skirt: true, shoes: '#3a2a20', scarf: '#e0393b', beanie: '#e0393b', pom: '#ffffff', mitt: '#ffffff' },
   };
   // Release 19a: a game event as a short phrase for the map.
   function shortLine(e) {
@@ -250,6 +262,7 @@
     if (side) { leg(6 - step, step === 1); leg(7 + step, step === -1); } else { leg(5, step === 1); leg(8, step === -1); }
     if (L.skirt) R(4, 13, 8, 3, L.legs);
     if (L.bag && dir !== 'up') { if (side) { R(9, 12, 4, 4, L.bag); R(10, 11, 2, 1, '#7a4f2e'); } else { R(12, 13, 3, 4, L.bag); R(13, 12, 1, 1, '#7a4f2e'); } }
+    const hand = L.mitt || L.skin; // mittens in the cold (release 20c)
     // Body and arms.
     R(4, 10, 8, 5, L.top);
     if (L.coat) { R(4, 10, 8, 7, L.top); R(7, 11, 2, 5, L.top2); }
@@ -257,10 +270,10 @@
     if (L.straps && !side) { R(5, 10, 1, 5, L.top2); R(10, 10, 1, 5, L.top2); }
     if (L.mark && dir === 'down') { R(7, 11, 2, 2, L.top2); }
     if (dir === 'down' && !L.vest && !L.straps && !L.coat) R(4, 10, 8, 1, L.top2);
-    if (side && wave) { R(8, 10, 4, 2, L.top); R(12, 10, 1, 2, L.skin); }
-    else if (side) { R(7 - step, 11, 2, 4, L.top); R(7 - step, 14, 2, 1, L.skin); }
-    else if (wave) { R(3, 10, 1, 4, L.top); R(3, 14, 1, 1, L.skin); R(12, 6, 1, 4, L.top); R(12, 5, 1, 1, L.skin); }
-    else { R(3, 10 + (step === -1 ? 1 : 0), 1, 4, L.top); R(3, 14 + (step === -1 ? 1 : 0), 1, 1, L.skin); R(12, 10 + (step === 1 ? 1 : 0), 1, 4, L.top); R(12, 14 + (step === 1 ? 1 : 0), 1, 1, L.skin); }
+    if (side && wave) { R(8, 10, 4, 2, L.top); R(12, 10, 1, 2, hand); }
+    else if (side) { R(7 - step, 11, 2, 4, L.top); R(7 - step, 14, 2, 1, hand); }
+    else if (wave) { R(3, 10, 1, 4, L.top); R(3, 14, 1, 1, hand); R(12, 6, 1, 4, L.top); R(12, 5, 1, 1, hand); }
+    else { R(3, 10 + (step === -1 ? 1 : 0), 1, 4, L.top); R(3, 14 + (step === -1 ? 1 : 0), 1, 1, hand); R(12, 10 + (step === 1 ? 1 : 0), 1, 4, L.top); R(12, 14 + (step === 1 ? 1 : 0), 1, 1, hand); }
     // Head.
     R(4, 3, 8, 7, L.skin); R(5, 2, 6, 1, L.skin);
     // Hair and hats.
@@ -315,6 +328,17 @@
         R(4, 1, 8, 3, H);
         if (dir === 'up') R(4, 3, 8, 4, H); else if (side) R(9, 3, 3, 4, H); else { R(4, 4, 1, 1, H); R(11, 4, 1, 1, H); }
     }
+    // Winter gear (release 20c): a puffy parka, a scarf, mittens (above), a beanie or trapper hat, earmuffs, goggles,
+    // skis and poles or a snowboard.
+    if (L.parka) { R(3, 10, 10, 6, L.top); R(3, 12, 10, 1, L.top2); R(3, 14, 10, 1, L.top2); R(4, 9, 8, 2, L.fur || '#ffffff'); if (dir === 'up') R(4, 8, 8, 3, L.fur || '#ffffff'); }
+    if (L.plaid) { for (let yy = 10; yy < 17; yy += 2) R(4, yy, 8, 1, L.top2); for (const xx of [5, 8, 10]) R(xx, 10, 1, 7, L.top2); }
+    if (L.scarf) { R(4, 9, 8, 2, L.scarf); if (dir === 'down') R(9, 11, 2, 3, L.scarf); else if (side) R(10, 10, 2, 4, L.scarf); else R(5, 10, 2, 3, L.scarf); }
+    if (L.beanie) { R(4, 0, 8, 3, L.beanie); R(4, 3, 8, 1, L.pom || '#ffffff'); R(7, 0, 2, 1, L.pom || '#ffffff'); }
+    if (L.trapper) { R(3, 1, 10, 3, L.trapper); R(3, 4, 2, 4, '#d9c79a'); R(11, 4, 2, 4, '#d9c79a'); R(4, 1, 8, 1, '#d9c79a'); }
+    if (L.muffs && dir !== 'up') { if (side) R(6, 4, 3, 3, L.muffs); else { R(2, 5, 2, 3, L.muffs); R(12, 5, 2, 3, L.muffs); } R(4, 1, 8, 1, L.muffs); }
+    if (L.goggles) { if (dir === 'up') R(4, 3, 8, 1, '#2a2a33'); else if (side) { R(3, 3, 6, 2, '#2a2a33'); R(3, 3, 3, 2, '#7fd4ff'); } else { R(4, 3, 8, 2, '#2a2a33'); R(5, 3, 2, 2, '#7fd4ff'); R(9, 3, 2, 2, '#7fd4ff'); } }
+    if (L.skis) { if (side) { R(0, 19, 16, 1, L.skis); R(13, 18, 2, 1, L.skis); } else { R(5, 15, 2, 5, L.skis); R(9, 15, 2, 5, L.skis); } R(side ? 11 : 2, 9, 1, 10, '#9aa3ae'); if (!side) R(13, 9, 1, 10, '#9aa3ae'); }
+    if (L.board && !L.skis) { if (side) R(1, 19, 14, 1, L.board); else R(2, 18, 12, 2, L.board); }
     // Face.
     const eye = '#1c1c28';
     if (dir === 'down' && blink) { R(5, 7, 2, 1, eye); R(9, 7, 2, 1, eye); R(5, 8, 1, 1, 'rgba(255,120,120,.45)'); R(10, 8, 1, 1, 'rgba(255,120,120,.45)'); }
@@ -400,11 +424,12 @@
         if (v % 3 === 0) { px((r() * 12) | 0, (r() * 3) | 0, '#6e8f48', 3, 1); px((r() * 12) | 0, 1 + ((r() * 3) | 0), '#86a55a', 2, 1); }
         break;
       }
-      case 'X': // a wooden rail fence: shaded rails between capped posts (the owner, 21 Nov 2026)
-        grass();
+      case 'X': case 'fX': // a wooden rail fence: shaded rails between capped posts (the owner, 21 Nov 2026); on snow in the tundra (release 20c)
+        if (code === 'fX') { px(0, 0, '#eef3f8', 16, 16); for (let i = 0; i < 8; i++) px((r() * 16) | 0, (r() * 16) | 0, '#dfe7f0', 2, 1); } else grass();
         px(0, 14, 'rgba(0,0,0,.18)', 16, 2);
         for (const ry of [5, 10]) { px(0, ry, '#5e3c1e', 16, 3); px(0, ry, '#c08a52', 16, 1); px(0, ry + 1, '#9a6a38', 16, 1); px(0, ry + 3, 'rgba(0,0,0,.2)', 16, 1); }
-        for (const x of [1, 11]) { px(x, 2, '#4a2e18', 4, 13); px(x + 1, 3, '#a8743f', 2, 12); px(x + 1, 3, '#d29a5a', 1, 11); px(x, 1, '#4a2e18', 4, 2); px(x + 1, 1, '#d8a56a', 2, 1); px(x - 1, 14, '#5a9a3c', 1, 1); px(x + 4, 14, '#5a9a3c', 1, 1); }
+        for (const x of [1, 11]) { px(x, 2, '#4a2e18', 4, 13); px(x + 1, 3, '#a8743f', 2, 12); px(x + 1, 3, '#d29a5a', 1, 11); px(x, 1, '#4a2e18', 4, 2); px(x + 1, 1, '#d8a56a', 2, 1); const tuft = code === 'fX' ? '#dfe7f0' : '#5a9a3c'; px(x - 1, 14, tuft, 1, 1); px(x + 4, 14, tuft, 1, 1); if (code === 'fX') px(x, 0, '#f4f8ff', 4, 2); }
+        if (code === 'fX') for (const ry of [5, 10]) px(0, ry - 1, '#f4f8ff', 16, 1); // snow along the rails
         break;
       case 'C': { // cave floor: packed earth and flat stones with hairline cracks
         px(0, 0, '#64534a', 16, 16);
@@ -918,7 +943,7 @@
   const gateSaid = new Set(); // gateways already pointed out this visit (release 19l)
   let buddyStill = 0; // how long the trainer and Buddy have stood still (release 20b)
   // Release 20a: the Frostveil Tundra draws the other regions' ground in snow and ice.
-  const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP' };
+  const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP', X: 'fX' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
   const rideAt = (m, x, y) => (m.t[y] && m.t[y][x] != null ? rideTile(m.t[y][x]) : null);
   // Release 20b: only the Buddy carries the trainer across water (and flies); a Fire-type from the team crosses lava.
@@ -1241,6 +1266,7 @@
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
       if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
       if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
+      if (m.snowy && (c === 'K' || c === '*')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
       if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];               // release 20a: the tundra in snow and ice
       if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
@@ -1282,6 +1308,16 @@
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => { bg.drawImage(prop('rock', v), dx, dy); if (m.snowy || m.icy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 3, dy + 3, 10, 2); bg.fillRect(dx + 5, dy + 2, 6, 1); } } });
       if (c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
+      if (c === '*' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a snowman (release 20c)
+        bg.fillStyle = 'rgba(0,0,0,.2)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 15, 6, 2, 0, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#f4f8ff'; bg.beginPath(); bg.arc(dx + 8, dy + 10, 6, 0, Math.PI * 2); bg.fill(); bg.beginPath(); bg.arc(dx + 8, dy + 1, 4.5, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#cfe0f0'; bg.fillRect(dx + 3, dy + 13, 10, 2);
+        bg.fillStyle = '#16131c'; bg.fillRect(dx + 6, dy, 1, 1); bg.fillRect(dx + 9, dy, 1, 1); bg.fillRect(dx + 8, dy + 8, 1, 1); bg.fillRect(dx + 8, dy + 11, 1, 1);
+        bg.fillStyle = '#ff8a3a'; bg.fillRect(dx + 8, dy + 2, 3, 1);
+        bg.fillStyle = (v % 2) ? '#e0393b' : '#3a6fd1'; bg.fillRect(dx + 4, dy + 4, 8, 2); bg.fillRect(dx + 9, dy + 5, 2, 3);
+        bg.fillStyle = '#2a2a33'; bg.fillRect(dx + 5, dy - 5, 6, 2); bg.fillRect(dx + 6, dy - 8, 4, 3);
+        bg.fillStyle = '#6b4a2a'; bg.fillRect(dx + 1, dy + 6, 3, 1); bg.fillRect(dx + 12, dy + 6, 3, 1);
+      } });
       if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
       if (m.keep && '#&*'.includes(c) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
@@ -1301,7 +1337,7 @@
     for (const n of m.npcs) {
       const dx = n.x * T - ox, dy = n.y * T - oy;
       if (dx < -T || dy < -2 * T || dx > view.bw || dy > view.bh) continue;
-      if (n.mon) { const im = monIcon(n.mon); things.push({ y: n.y * T + 15, draw: () => life.idlePoke(n, im, dx, dy, now) }); continue; }
+      if (n.mon) { const im = monIcon(n.mon); things.push({ y: n.y * T + 15, draw: () => life.idlePoke(n, im, dx, dy, now) }); continue; } // (with its clothes, `n.wear`: release 20c)
       // Standing people blink, breathe, look about and now and then gesture (the owner, 21 Nov 2026).
       const st = life.idle(n, now);
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(st.dir));

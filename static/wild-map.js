@@ -1090,10 +1090,43 @@
     for (const [x, y] of [[88, 119], [96, 119], [88, 125], [96, 125], [74, 120], [110, 120], [80, 134], [104, 134]]) set(m, x, y, 'l');
     for (const [x, y] of [[71, 109], [112, 109], [71, 138], [112, 138]]) set(m, x, y, 'E');
     sign(92, 117, 'Snowcrest Town. North: Mirrorice Lake. West: Whitepine Snowfield. East: Howling Steppe. South: Frostbite Pass.');
-    npc('joy', 78, 116, 'joy', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
-    npc('clerk', 85, 116, 'clerk', 'down', ['Welcome! Warm up a little before you go back out there.'], { action: 'shop' });
+    // Release 20c: everyone dressed for the cold, and a livelier square (the owner: "Make the town more livelier").
+    npc('joy', 78, 116, 'joywinter', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?', 'Blissey knitted our scarves this winter. Isn\u2019t she clever?'], { action: 'heal' });
+    m.npcs.push({ id: 'snowblissey', x: 77, y: 116, mon: 242, dir: 'down', lines: ['Blissey hums a happy tune. Its scarf is a little lopsided.'], wear: { scarf: '#f07aa8', muffs: '#ffffff' } });
+    npc('clerk', 85, 116, 'clerkwinter', 'down', ['Welcome! Warm up a little before you go back out there.'], { action: 'shop' });
+    m.npcs.push({ id: 'snowdelibird', x: 86, y: 116, mon: 225, dir: 'down', lines: ['Delibird is guarding the shop\u2019s delivery sack.'], wear: { hat: '#e0393b', band: '#ffffff' } });
+    const cocoa = building(99, 129, 3, 3, 'store_cocoa', 'Hot Cocoa'); cocoa.sign = 'HOT COCOA'; shut(cocoa);
+    for (const x of [99, 101]) { set(m, x, 133, 'q'); } set(m, 100, 133, 'j');
+    npc('cocoavendor', 100, 132, 'clerkwinter', 'down', ['Hot cocoa! Marshmallows on top, for you and your Pokémon!']);
+    npc('skiinstructor', 82, 121, 'skier', 'right', ['First time on skis? Bend your knees and lean forward!', 'The best snow is on Whitepine Snowfield, west of town.']);
+    npc('skaterf', 96, 124, 'skater', 'left', ['The lake freezes so smooth you can see the fish under the ice.']);
+    npc('snowkid2', 84, 126, 'snowkid', 'up', ['I built that snowman all by myself! Well, Snorunt helped.']);
+    m.npcs.push({ id: 'snowsnorunt', x: 85, y: 126, mon: 361, dir: 'left', lines: ['Snorunt is very proud of the snowman.'], wear: { scarf: '#3a6fd1' } });
+    m.npcs.push({ id: 'snowcubchoo', x: 102, y: 121, mon: 613, dir: 'left', lines: ['Cubchoo sniffles happily in its little beanie.'], wear: { hat: '#3fa05a', band: '#ffffff' } });
+    m.npcs.push({ id: 'snowsnom', x: 80, y: 123, mon: 872, dir: 'right', lines: ['Snom nibbles at the frost on the lamppost.'], wear: { scarf: '#ffd34d' } });
+    for (const [x, y] of [[86, 127], [94, 130], [76, 125], [108, 125], [100, 119]]) set(m, x, y, '*');      // snowmen
+    for (const [x, y] of [[90, 129], [94, 129]]) set(m, x, y, 'q');                                       // benches by the fir
     npc('snowkid', 90, 124, 'villager1', 'right', ['Have you seen the fir? Grandpa says it has been lit every winter for a hundred years.', 'There are Pokémon that sleep under the snow on the snowfield!']);
     npc('innkeeper', 99, 117, 'villager2', 'down', ['The Snowcrest Inn has the warmest fire in the north. Travellers come all the way from the Emberfall Highlands.']);
+
+    // ---------------------------------------------------------------- Chalet Row (release 20c): four chalets for sale
+    // The owner, 23 Nov 2026: "Make sure region 4 has house that can be bought as well." West of Snowcrest, above the
+    // trail to the snowfield: each a chalet, a snowy yard in a low fence, a path down to the trail.
+    m.houses = [];
+    const plot = (id, x0, y0, w, kind, name) => {
+      rect(m, x0, y0 - 1, w, 11, 'G');
+      const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
+      const b = building(hx, y0, hw, 3, kind, name); b.house = id;
+      set(m, x0, y0 + 1, 'E'); set(m, x0 + w - 1, y0 + 1, 'E');
+      rect(m, x0, y0 + 3, 1, 4, 'X'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'X'); rect(m, x0, y0 + 6, w, 1, 'X');
+      rect(m, door, y0 + 3, 1, 7, 'P');
+      const yard = [];
+      for (let y = y0 + 3; y < y0 + 6; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) yard.push([x, y]);
+      m.houses.push({ id, name, kind, x: hx, y: y0, w: hw, door: [door, y0 + 2], gate: [door, y0 + 6], yard, mailbox: [door + 1, y0 + 6] });
+    };
+    plot(17, 20, 113, 9, 'chalet1', 'Snowdrift Chalet'); plot(18, 30, 113, 9, 'chalet2', 'Ski Lodge');
+    plot(19, 44, 113, 9, 'chalet3', 'Frostpine Cabin'); plot(20, 54, 113, 9, 'chalet4', 'Aurora Chalet');
+    sign(64, 121, 'Chalet Row. Chalets for sale.');
 
     // ---------------------------------------------------------------- Frostbite Pass (south): the way in
     rect(m, 86, 140, 8, 10, 'M'); rect(m, 88, 139, 4, 11, 'P');

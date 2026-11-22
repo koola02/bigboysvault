@@ -52,11 +52,22 @@
     { id: 'aiko', map: 'azure', zones: ['wailmer_bay'], speed: 1.6, members: [{ look: 'aiko' }, { mon: 418, role: 'ahead' }] },
     { id: 'kai', map: 'azure', zones: ['crystal_reef'], speed: 1.5, members: [{ look: 'kai' }, { mon: 458, role: 'circle' }] },
     { id: 'riku', map: 'azure', zones: ['moonlit'], speed: 1.0, observe: true, members: [{ look: 'riku' }, { mon: 279, role: 'beside' }] },
+    // Region 4, the Frostveil Tundra (release 20c; the owner: "Make the town more livelier and add npcs that wear ski or
+    // snow related clothes ... Add some moving pokemon npcs that also wear winter clothes"): skiers on the snowfield, a
+    // snowboarder, an ice skater on the lake, a kid, a woodsman and carollers round Snowcrest, each with a Pokémon in a
+    // beanie, a scarf or earmuffs.
+    { id: 'skiers', map: 'frostveil', zones: ['whitepine', 'snowcrest'], speed: 2.3, members: [{ look: 'skier' }, { look: 'skierf', role: 'beside' }, { mon: 872, role: 'follow', wear: { scarf: '#e0393b' } }] },
+    { id: 'boarder', map: 'frostveil', zones: ['whitepine'], speed: 2.1, turns: true, members: [{ look: 'boarder' }, { mon: 613, role: 'ahead', wear: { hat: '#ffd34d', band: '#6b4bb0' } }] },
+    { id: 'skater', map: 'frostveil', zones: ['mirrorice'], speed: 1.9, members: [{ look: 'skater' }, { mon: 875, role: 'circle', wear: { scarf: '#a06bff' } }] },
+    { id: 'snowkid', map: 'frostveil', zones: ['snowcrest'], speed: 1.7, members: [{ look: 'snowkid' }, { mon: 361, role: 'ahead', wear: { scarf: '#e0393b' } }] },
+    { id: 'woodsman', map: 'frostveil', zones: ['snowcrest', 'shiverwood'], speed: 1.2, observe: true, members: [{ look: 'woodsman' }, { mon: 216, role: 'follow', wear: { hat: '#c0392b', band: '#2a2a33' } }] },
+    { id: 'carolers', map: 'frostveil', zones: ['snowcrest'], speed: 0.9, kind: 'duo', screens: false, members: [{ look: 'caroler' }, { look: 'elder', role: 'beside' }, { mon: 225, role: 'follow', wear: { scarf: '#2f6a3a' } }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
   const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
-    ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku']];
-  const MAX_GROUPS = 19;
+    ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku'],
+    ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers']];
+  const MAX_GROUPS = 25;
   // The regions' ambient Pokémon (release 12a, the owner's rules): three kinds a region, roaming only their own
   // ground (`near`: beside one of these tiles, `on`: on one of these), coming and going at random, greeting each other
   // when they meet. Separate from wild Pokémon: never battled, never caught, never in the way.
@@ -229,7 +240,7 @@
     }
 
     function makeGroup(def) {
-      const g = { def, present: false, leaving: false, members: def.members.map((s) => ent({ look: s.look || '', mon: s.mon || 0, role: s.role || 'lead', scale: s.scale || 1, slow: !!s.slow })), state: 'pause', until: 0, route: [], trail: [], ahead: false, aheadUntil: 0, lastTalk: 0, waited: 0, patrolI: 0, patrolStep: 1, next: 0 };
+      const g = { def, present: false, leaving: false, members: def.members.map((s) => ent({ look: s.look || '', mon: s.mon || 0, role: s.role || 'lead', scale: s.scale || 1, slow: !!s.slow, wear: s.wear || null })), state: 'pause', until: 0, route: [], trail: [], ahead: false, aheadUntil: 0, lastTalk: 0, waited: 0, patrolI: 0, patrolStep: 1, next: 0 };
       g.lead = g.members[0];
       return g;
     }
@@ -652,7 +663,7 @@
     function drawPoke(c, im, x, y, o, now) {
       // Release 17d: by species (size, idle animation, walking, flying ...), see static/wild-mons.js.
       // Release 19j: with its `body`, so its legs keep time with its steps, it turns round naturally and so on.
-      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', back: o.back, hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch }, now)) return;
+      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', back: o.back, hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch, wear: o.wear }, now)) return;
       if (!im || !im.complete || !im.naturalWidth) return;
       const k = (now + (o.seed || 0)), kind = o.moving ? 'walk' : o.motion || 'bob';
       let lift = 0, rot = 0, sx = 1, sy = 1;
@@ -743,7 +754,7 @@
             things.push({ y: e.py + 15.3, draw: () => c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) });
           } else {
             const im = h.monIcon(e.mon);
-            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', scale: e.scale, hop: ts.hop, body: e }, now) });
+            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', scale: e.scale, hop: ts.hop, body: e, wear: e.wear }, now) });
           }
           if (ts.emote) over.push(() => bubble(c, x, y - (e.mon ? 4 : 0), ts.emote, now));
         }
@@ -838,7 +849,7 @@
     function idlePoke(n, im, x, y, now) {
       const i = n._i || (n._i = { seed: Math.random() * 4000, flipAt: now + rnd(4000, 12000), flip: false });
       if (now >= i.flipAt) { i.flip = !i.flip; i.flipAt = now + (i.flip ? rnd(1500, 3000) : rnd(6000, 14000)); }
-      drawPoke(h.ctx(), im, x, y, { motion: MOTION[n.mon] || 'bob', seed: i.seed, flip: i.flip }, now);
+      drawPoke(h.ctx(), im, x, y, { motion: MOTION[n.mon] || 'bob', seed: i.seed, flip: i.flip, wear: n.wear }, now);
     }
 
     // For the page's own checks (`?lifetest`): put a group on a tile, start a meeting.
