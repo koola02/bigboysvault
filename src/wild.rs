@@ -26,6 +26,7 @@ mod houses;
 mod identity;
 pub mod kb;
 mod tools;
+pub mod floor; // release 20b: worn ground gives fewer wild Pokémon
 pub use tools::*;
 mod field;
 pub use field::*;
@@ -1012,6 +1013,12 @@ pub struct Save {
     pub buddy: u64,
     #[serde(default)]
     pub buddy_left: u32,
+    /// Release 20b (the owner: "Limit buddy change up to 20 times a day"): the game day of the last change, and how
+    /// many changes that day.
+    #[serde(default)]
+    pub buddy_day: i64,
+    #[serde(default)]
+    pub buddy_changes: u32,
     #[serde(default)]
     pub walk_at: i64,
     #[serde(default)]
@@ -2317,6 +2324,9 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         let sec = secret(&place.id).ok_or("Nothing here right now.")?;
         secret_ready(save, sec, now).map_err(|_| "Nothing here right now.".to_string())?;
     }
+    if save.riding.starts_with("fly:") {
+        return Err("Nothing here right now.".into()); // up in the air (release 20b)
+    }
     if !place.map.is_empty() && save.map != place.map {
         return Err("Nothing here right now.".into());
     }
@@ -2401,7 +2411,9 @@ pub const BUDDY_STEPS: u32 = 100;
 pub const WALK_REWARDS: [(u64, u64); 6] = [(100, 2), (500, 12), (1000, 30), (2500, 80), (5000, 180), (10000, 400)];
 
 /// The Pokémon that walks with the trainer on the map (0: none).
-pub fn set_buddy(save: &mut Save, id: u64) -> Out {
+/// How many times a day the Buddy can be changed (release 20b).
+pub const BUDDY_CHANGES_A_DAY: u32 = 20;
+pub fn set_buddy(save: &mut Save, id: u64, now: i64) -> Out {
     if id == 0 {
         save.buddy = 0;
         return Ok(vec![json!({ "t": "text", "text": "Your Buddy is resting." })]);
@@ -2410,10 +2422,26 @@ pub fn set_buddy(save: &mut Save, id: u64) -> Out {
     if m.away {
         return Err(format!("{} is at the Training Center.", m.data().name));
     }
-    let name = m.data().name.clone();
+    if id == save.buddy {
+        return Err(format!("{} is already your Buddy.", m.call()));
+    }
+    let name = m.call().to_string();
+    let day = game_day(now);
+    if save.buddy_day != day {
+        save.buddy_day = day;
+        save.buddy_changes = 0;
+    }
+    if save.buddy_changes >= BUDDY_CHANGES_A_DAY {
+        return Err(format!("You've changed your Buddy {BUDDY_CHANGES_A_DAY} times today. Try again tomorrow."));
+    }
+    let first = save.buddy == 0;
     save.buddy = id;
     save.buddy_left = 0;
-    Ok(vec![json!({ "t": "text", "text": format!("{name} is your Buddy now. It earns experience as you walk together.") })])
+    save.buddy_changes += 1;
+    let left = BUDDY_CHANGES_A_DAY - save.buddy_changes;
+    let more = if left == 0 { "That was your last Buddy change today.".to_string() } else { format!("You can change your Buddy {left} more time{} today.", if left == 1 { "" } else { "s" }) };
+    let said = if first { format!("{name} is your Buddy now! It walks with you and earns experience as you go. {more}") } else { format!("{name} is your new Buddy! {more}") };
+    Ok(vec![json!({ "t": "text", "text": said, "toast": true })])
 }
 
 /// Steps walked with the Buddy. No more than a trainer could walk since the last report counts.
@@ -4273,14 +4301,26 @@ mod tests {
         s.visited = ["village".to_string(), "cinderpeak".to_string()].into_iter().collect();
         assert!(travel(&mut s, pid, "village", 1000).is_err(), "Trainer Level 20 first");
         s.xp = trainer_xp_for(20);
+        // Release 20b: only the Buddy flies or swims the trainer anywhere.
+        assert!(travel(&mut s, pid, "village", 1000).unwrap_err().contains("Buddy"), "not the Buddy: no flight");
+        s.buddy = pid;
         travel(&mut s, pid, "village", 1000).unwrap();
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 106, 118));
         assert!(travel(&mut s, dug, "azureport", 1000).is_err(), "only places already explored");
         travel(&mut s, dug, "cinderpeak", 1000).unwrap();
         assert_eq!(s.map, "emberfall");
+        s.mon_mut(lap).unwrap().level = 30;
+        assert!(ride(&mut s, lap, "surf").is_err(), "not the Buddy: no ride across water");
+        s.buddy = lap;
         s.mon_mut(lap).unwrap().level = 29;
         assert!(ride(&mut s, lap, "surf").is_err(), "Lv. 30");
         s.mon_mut(lap).unwrap().level = 30;
+        ride(&mut s, lap, "surf").unwrap();
+        s.buddy = pid;
+        ride(&mut s, pid, "fly").unwrap();
+        assert_eq!(s.riding, format!("fly:{pid}"), "release 20b: flying on the Buddy, steered round the map");
+        assert!(spawn(&mut s, "meadow", "", 1000, &mut rng).is_err(), "no wild Pokémon up in the air");
+        s.buddy = lap;
         ride(&mut s, lap, "surf").unwrap();
         assert_eq!(s.riding, format!("surf:{lap}"));
         keep_riding(&mut s, &format!("surf:{pid}"));
@@ -4293,6 +4333,26 @@ mod tests {
         rescue(&mut s, 1000).unwrap();
         assert!(s.battle.is_none());
         assert_eq!((s.x, s.y), AZUREPORT_CENTER);
+    }
+
+    #[test]
+    fn the_buddy_changes_at_most_twenty_times_a_day() {
+        // Release 20b.
+        let mut rng = Rng::seeded(2020);
+        let mut s = trainer(&mut rng);
+        let (a, _) = s.add_mon(Mon::new("pikachu", 10, false, &mut rng));
+        let (b, _) = s.add_mon(Mon::new("eevee", 10, false, &mut rng));
+        let day = 86_400 * 20_000;
+        for i in 0..BUDDY_CHANGES_A_DAY {
+            let ev = set_buddy(&mut s, if i % 2 == 0 { a } else { b }, day + i64::from(i)).unwrap();
+            let t = ev[0]["text"].as_str().unwrap().to_string();
+            assert!(t.contains("Buddy"), "{t}");
+            if i + 1 == BUDDY_CHANGES_A_DAY { assert!(t.contains("last"), "{t}"); }
+        }
+        let next = if s.buddy == a { b } else { a };
+        assert!(set_buddy(&mut s, next, day + 100).unwrap_err().contains("20 times"));
+        assert!(set_buddy(&mut s, 0, day + 101).is_ok(), "resting the Buddy is always fine");
+        assert!(set_buddy(&mut s, a, day + 86_400).is_ok(), "a new day, new changes");
     }
 
     #[test]
@@ -4634,7 +4694,7 @@ mod tests {
         let mut rng = Rng::seeded(22);
         let mut s = trainer(&mut rng);
         let id = s.party[0];
-        set_buddy(&mut s, id).unwrap();
+        set_buddy(&mut s, id, 0).unwrap();
         let xp0 = s.mons[0].xp;
         buddy_walk(&mut s, 99, 100, &mut rng).unwrap();
         assert_eq!(s.mons[0].xp, xp0, "not yet: 100 steps");
@@ -4650,7 +4710,7 @@ mod tests {
         let before = s.buddy_steps;
         buddy_walk(&mut s, 400, 300 + 60 * 8 + 1, &mut rng).unwrap();
         assert_eq!(s.buddy_steps - before, 39);
-        assert!(set_buddy(&mut s, 999).is_err());
+        assert!(set_buddy(&mut s, 999, 0).is_err());
     }
 
     #[test]
@@ -4661,7 +4721,7 @@ mod tests {
         assert!(deposit(&mut s, starter, 3, "attack", 0).unwrap_err().contains("at least one"), "the last Pokémon stays");
         let (pid, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
         assert!(deposit(&mut s, pid, 2, "attack", 0).is_err(), "only the owner's hours");
-        set_buddy(&mut s, pid).unwrap();
+        set_buddy(&mut s, pid, 0).unwrap();
         deposit(&mut s, pid, 24, "speed", 0).unwrap();
         assert!(!s.party.contains(&pid) && s.buddy == 0, "it can't battle or walk while training");
         assert!(set_party(&mut s, &[starter, pid]).is_err());
@@ -5082,7 +5142,7 @@ mod buddy_condition_tests {
         extra.hp = extra.max_hp();
         extra.status = "psn".into();
         s.mons.push(extra);
-        set_buddy(&mut s, 999).unwrap();
+        set_buddy(&mut s, 999, 0).unwrap();
         assert!(!s.party.contains(&999), "the Buddy is in Storage");
         buddy_walk(&mut s, 45, 100, &mut rng).unwrap();
         assert!(s.mon(999).unwrap().status.is_empty(), "walking wore the Buddy's poison off");

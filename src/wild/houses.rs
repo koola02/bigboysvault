@@ -368,7 +368,7 @@ mod house_tests {
         let lead = s.party[0];
         assert!(house_leave(&mut s, lead, &[], 1, &[1]).unwrap_err().contains("at least one"), "the team keeps one");
         let ids: Vec<u64> = (0..6).map(|_| s.add_mon(Mon::new("pidgey", 5, false, &mut rng)).0).collect();
-        set_buddy(&mut s, ids[0]).unwrap();
+        set_buddy(&mut s, ids[0], 0).unwrap();
         for id in &ids[..5] {
             house_leave(&mut s, *id, &[], 1, &[1]).unwrap();
         }

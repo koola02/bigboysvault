@@ -264,7 +264,22 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
             s.houses_owned = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([id], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         }
         let locked = wild::locked_mons(&tx, id)?;
+        // Release 20b: worn ground. Each step a trainer reports wears its patch of floor; the more worn, the less often a
+        // wild Pokémon turns up there (src/wild/floor.rs). A wild Pokémon that doesn't turn up just doesn't: no message.
+        let was = (s.map.clone(), s.x, s.y);
+        if what == "encounter" && body.get("map").is_some() {
+            let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);
+            let share = wild::floor::share(wild::floor::wear(&tx, &text(&body, "map"), x, y, now)?);
+            if f64::from(Rng::new().below(10_000)) >= share * 10_000.0 {
+                tx.commit()?;
+                return Ok(Ok(json!({ "events": [], "save": wild::view(&s, now) })));
+            }
+        }
         let out = run(&mut s, &what, &body, now, &locked);
+        if what == "pos" && out.is_ok() && s.map == was.0 && !s.riding.starts_with("fly:") {
+            let steps = f64::from((s.x - was.1).abs() + (s.y - was.2).abs());
+            wild::floor::walked(&tx, &s.map, s.x, s.y, steps, now)?;
+        }
         if out.is_ok() {
             s.rev += 1;
             wild::store(&tx, id, &s, now)?;
@@ -360,7 +375,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "solve" => wild::solve(s, &text(body, "secret")),
         "visit" => wild::visit(s, &text(body, "area"), now, &mut rng),
         "leave" => wild::leave(s),
-        "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0)),
+        "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0), now),
         "walk" => wild::buddy_walk(s, body["steps"].as_u64().unwrap_or(0).min(1000) as u32, now, &mut rng),
         "deposit" if locked.contains(&body["mon"].as_u64().unwrap_or(0)) => Err("That Pokémon is in a trade offer. Cancel the offer first.".into()),
         "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),

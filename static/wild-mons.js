@@ -163,6 +163,22 @@
       return e;
     }
 
+    // A serpent's pieces (release 20b): its head (the top of the picture), a piece of its body (the middle) and its tail
+    // (the bottom), each cut to where the picture is solid, for laying it out head first.
+    function pieces(e) {
+      if (e.pieces !== undefined) return e.pieces;
+      e.pieces = null;
+      try {
+        const cv = document.createElement('canvas'); cv.width = e.w; cv.height = e.h;
+        const g2 = cv.getContext('2d'); g2.drawImage(e.img, 0, 0, e.w, e.h, 0, 0, e.w, e.h);
+        const d = g2.getImageData(0, 0, e.w, e.h).data;
+        const cut = (y0, y1) => { let a1 = e.w, b1 = -1, c1 = e.h, d1 = -1; for (let y = y0; y < y1; y++) for (let x = 0; x < e.w; x++) if (d[(y * e.w + x) * 4 + 3] > 30) { if (x < a1) a1 = x; if (x > b1) b1 = x; if (y < c1) c1 = y; if (y > d1) d1 = y; } return b1 < 0 ? null : { x: a1, y: c1, w: b1 - a1 + 1, h: d1 - c1 + 1 }; };
+        const head = cut(0, Math.round(e.h * 0.4)), seg = cut(Math.round(e.h * 0.48), Math.round(e.h * 0.64)), tail = cut(Math.round(e.h * 0.8), e.h);
+        if (head && seg && tail) { seg.w = Math.min(seg.w, Math.round(seg.h * 1.6)); seg.x += 0; e.pieces = { head, seg, tail }; }
+      } catch (_) { /* no pieces: the serpent keeps its own pose */ }
+      return e.pieces;
+    }
+
     // ------------------------------------------------------------ what each moving body remembers between frames
     // Kept beside the body (the person, the Buddy, a wild Pokémon ...) without touching it: how fast it really goes,
     // where its legs are in their cycle, which way it was facing and when it turned, whether it is up in the air, and a
@@ -188,18 +204,17 @@
         // Turning round: from wherever it is in a turn now.
         s.from = facing(s, now, g); s.flip = !!opt.flip; s.turnAt = now;
       }
+      if (!!opt.back !== !!s.back) { s.wasBack = !!s.back; s.back = !!opt.back; s.backAt = now; } // front to back: a cross-fade
       return s;
     }
-    const turnTime = (g) => clamp(130 + g.H * 3.5, 150, 620) * (g.heavy ? 1.3 : 1) * (g.k === 'fly' ? 1.25 : 1);
-    // Which way a part faces (1 the picture's own way, −1 mirrored, between while it turns). `lead` turns that part a
-    // little earlier (the head) or later (the tail).
-    function facing(s, now, g, lead = 0) {
+    // Release 20b (the owner: "When buddy switches direction they are like papers being flipped. I need them to be more
+    // realistic"): no more narrowing through a paper-thin turn. It turns with a little hop (bigger ones a heavier one,
+    // flyers bank round), facing the new way from the top of the hop, and lands with a small squash.
+    const turnTime = (g) => clamp(170 + g.H * 1.6, 190, 380) * (g.heavy ? 1.25 : 1) * (g.k === 'fly' ? 1.2 : 1);
+    function facing(s, now, g) {
       const to = s.flip ? -1 : 1;
       if (s.from === to) return to;
-      const p = clamp(((now - s.turnAt) / turnTime(g)) * 1.3 - 0.15 + lead, 0, 1);
-      if (p >= 1) return to;
-      const v = s.from * Math.cos(Math.PI * p);
-      return Math.abs(v) < 0.16 ? (p < 0.5 ? s.from : to) * 0.16 : v;
+      return (now - s.turnAt) / turnTime(g) >= 0.45 ? to : s.from;
     }
     function turning(s, now, g) { const to = s.flip ? -1 : 1; if (s.from === to) return 0; const p = (now - s.turnAt) / turnTime(g); return p >= 1 ? 0 : p; }
     function speck(s, x, y, vx, vy, life, col, r) { if (s.parts.length < 28) s.parts.push({ x, y, vx, vy, age: 0, life, col, r }); }
@@ -217,7 +232,7 @@
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';
       let k = opt.motion === 'hover' || soar ? 'fly' : g.k;
-      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc = H / e.h, W = e.w * sc;
+      const H = Math.max(opt.minSize || 0, Math.min(size(dex), opt.cap || MAX)) * (opt.far || 1), sc = H / e.h, W = e.w * sc; // minSize: big enough to carry the trainer (release 20b)
       const t = now + (opt.seed || 0), sleeping = opt.motion === 'sleep', swim = opt.motion === 'swim';
       const m = opt.body ? memo(opt.body, now, opt, g) : null;
       // How fast it really goes (pixels a second), and what that means for its legs.
@@ -264,8 +279,10 @@
       const up = clamp(H * 0.07, 1.2, 5);
       if (opt.emerge != null || g.body === 'burrow') mode = 'burrow';
       if (swim) {
-        lift = -3 + Math.sin(t / 700) * 1.5;
-        if (g.body === 'serpent') lift = -H * 0.22 + Math.sin(t / 700) * 1.5;
+        // Release 20b (the owner: "they should be swimming at least half of their bodies"): about half under the water
+        // (a little less when it carries the trainer), riding the swell.
+        lift = -H * (opt.ride ? 0.28 : 0.45) + Math.sin(t / 700) * 1.5;
+        if (g.body === 'serpent') lift = Math.sin(t / 700) * 1.5;
         if (g.body !== 'serpent' && g.body !== 'fish') mode = 'whole';
         if (g.body === 'fish' && H > 30) { mode = 'whole'; rot = Math.sin(t / 900) * 0.025; lift += Math.sin(ph * TAU) * 0.8 * amt; } // Lapras, Wailmer: a slow surge
       } else if (k === 'fly') {
@@ -307,6 +324,7 @@
         mode = 'whole';
       }
       if (mode === 'fish' && !swim) mode = 'whole';
+      if (turnP && k !== 'fly' && !swim && mode !== 'burrow') { lift += Math.sin(turnP * Math.PI) * clamp(H * 0.1, 2, 6) * (g.heavy ? 0.6 : 1); if (turnP > 0.82) { sy *= 0.94; sx *= 1.04; } }
       lift += hopLift;
       if (wings) sx = 1 + Math.sin(t / 26) * 0.06;
       if (k === 'fly' && mode !== 'serpent') mode = 'whole';
@@ -338,7 +356,7 @@
       // Pixel art stays crisp: enlarged, pixel for pixel; only a picture drawn smaller than it is gets smoothed.
       const dev = (c.getTransform ? Math.abs(c.getTransform().a) : 1) * sc;
       c.imageSmoothingEnabled = dev < 0.98;
-      if (swim) { const wl = g.body === 'serpent' ? lift - 1 : -4; c.beginPath(); c.rect(-W * 1.5, -H * 2, W * 3, H * 2 + wl); c.clip(); } // the waterline stays put
+      if (swim) { const wl = lift - 1; c.beginPath(); c.rect(-W * 3, -H * 3, W * 6, H * 3 + wl); c.clip(); } // the waterline stays put
       // One part of the picture (source rows/columns sx0..sx0+sw, sy0..sy0+sh), moved by (ox, oy), facing `f`.
       const part = (sx0, sy0, sw, sh, ox, oy, f) => {
         if (f !== 1) { c.save(); c.scale(f, 1); }
@@ -346,7 +364,7 @@
         if (f !== 1) c.restore();
       };
       // While it turns, its head (the top) turns first and the rest follows.
-      const top = m ? facing(m, now, g, 0.12) : sgn, low = m ? facing(m, now, g, -0.12) : sgn;
+      const top = sgn, low = sgn;
       if (mode === 'biped' && moving) {
         const cut = Math.round(e.h * 0.62), legH = e.h - cut, half = Math.floor(e.w / 2), s1 = Math.sin(ph * TAU);
         const lu = up * (pace === 'walk' ? 1 : 1.6), l1 = Math.max(0, s1) * lu * amt, l2 = Math.max(0, -s1) * lu * amt;
@@ -365,9 +383,41 @@
           const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw);
           part(x0, cut, x1 - x0, legH, 0, -pulse(Math.sin((ph - offs[i]) * TAU)) * lu * amt, low);
         }
+      } else if (mode === 'serpent' && k !== 'fly' && st.serpent !== 'hover' && (amt > 0.05 || swim) && pieces(e)) {
+        // Release 20b (the owner: "the serpent like to move head first and like dive and swirl, creating s shape not
+        // staying how they look like in their original poses"): moving (and always in water) a serpent lays itself out
+        // head first: its head raised in front, its body behind it in humps that rise and fall in an S, the tail last.
+        // In water the humps break the surface; now and then a sea serpent dives, and comes up again in a swirl.
+        const P = e.pieces, style = st.serpent || '';
+        const n = clamp(Math.round(H / 13), 3, 7), segW = P.seg.w * sc, segH = P.seg.h * sc, headW = P.head.w * sc, headH = P.head.h * sc;
+        const spacing = segW * (style === 'grace' ? 0.62 : 0.55), L = headW * 0.5 + n * spacing + P.tail.w * sc * 0.5;
+        const speed = style === 'grace' ? 0.75 : style === 'heavy' ? 0.6 : style === 'mighty' ? 1.35 : 1;
+        const wave = ph * TAU * speed + t / (swim ? 520 : 800);
+        const amp = segH * (swim ? 0.55 : 0.32);
+        const sink = swim ? segH * 0.45 : 0;
+        let dive = 0;
+        if (swim && m) {
+          if (!m.diveNext) m.diveNext = now + 6000 + Math.random() * 8000;
+          if (now > m.diveNext && !m.diveAt) m.diveAt = now;
+          if (m.diveAt) { const q = (now - m.diveAt) / 2600; dive = q < 0.3 ? q / 0.3 : q < 0.7 ? 1 : Math.max(0, (1 - q) / 0.3); if (q >= 1) { m.diveAt = 0; m.diveNext = now + 7000 + Math.random() * 9000; } }
+        }
+        const drop = dive * (headH + segH + 4);
+        const blit = (pc, cx, cy, rotA) => { c.save(); c.translate(cx * sgn, cy + drop); if (rotA) c.rotate(rotA * sgn); c.scale(sgn, 1); c.drawImage(e.img, sxp + pc.x, pc.y, pc.w, pc.h, -pc.w * sc / 2, -pc.h * sc / 2, pc.w * sc + 0.3, pc.h * sc + 0.3); c.restore(); };
+        // Tail, then the humps from the back, then the head: each piece where the wave has it, tilted along the curve.
+        const x0 = -L / 2 + headW * 0.5;
+        const yAt = (i) => -segH / 2 + sink - Math.max(swim ? -1 : 0, Math.sin(wave - i * 0.95)) * amp;
+        blit(P.tail, x0 + (n + 0.6) * spacing, yAt(n + 1) + segH * 0.1, Math.cos(wave - (n + 1) * 0.95) * 0.35);
+        for (let i = n; i >= 1; i--) blit(P.seg, x0 + i * spacing, yAt(i), Math.cos(wave - i * 0.95) * (swim ? 0.45 : 0.3));
+        blit(P.head, x0, -headH / 2 - segH * (swim ? 0.25 : 0.55) + sink * 0.4 + Math.sin(wave + 0.6) * amp * 0.35, Math.sin(wave) * 0.06);
+        if (swim && dive > 0.05) { // the swirl where it went down or comes up
+          c.restore(); c.save();
+          c.strokeStyle = `rgba(255,255,255,${0.6 * Math.min(1, dive * 1.5)})`; c.lineWidth = 1.2; c.beginPath();
+          for (let k2 = 0; k2 < 40; k2++) { const a2 = k2 * 0.42 + now / 260, r2 = 2 + k2 * (W * 0.012); c.lineTo(fx + Math.cos(a2) * r2, fy - 3 + Math.sin(a2) * r2 * 0.32); }
+          c.stroke();
+        }
       } else if (mode === 'serpent') {
         // Bands from the head (top) to the tail (bottom); an S-wave runs down the body, each band a little behind the
-        // one above and swinging wider toward the tail; turning, the head turns first and the body curls after it.
+        // one above and swinging wider toward the tail; turning, the body curls round.
         const n = clamp(Math.round(H / 8), 5, 12), bh = e.h / n;
         const style = st.serpent || '';
         const amp = clamp(W * (style === 'mighty' ? 0.09 : style === 'grace' ? 0.08 : 0.06), 1.5, 9) * (swim || k === 'fly' ? 1.3 : 1) * (moving ? 0.4 + 0.6 * amt : 0.35);
@@ -377,8 +427,8 @@
           const q = i / (n - 1), lag = q * (style === 'grace' ? 2.6 : 3.2);
           let ox = Math.sin(wave - lag) * amp * (0.3 + 0.7 * q);
           const oy = style === 'heavy' ? -Math.abs(Math.sin(wave - lag)) * 1.2 * amt : 0;
-          let fq = sgn;
-          if (m) { fq = facing(m, now, g, 0.12 - q * 0.24); if (turnP) ox += Math.sin(clamp(turnP * 1.3 - q * 0.4, 0, 1) * Math.PI) * W * 0.12 * to; }
+          const fq = sgn;
+          if (m && turnP) ox += Math.sin(clamp(turnP * 1.3 - q * 0.4, 0, 1) * Math.PI) * W * 0.12 * to;
           part(0, Math.floor(i * bh), e.w, Math.ceil(bh), ox, oy, fq);
         }
       } else if (mode === 'fish') {
@@ -403,6 +453,10 @@
         const cut = Math.round(e.h * 0.45);
         part(0, 0, e.w, cut, 0, 0, top); part(0, cut, e.w, e.h - cut, 0, 0, low);
       } else part(0, 0, e.w, e.h, 0, 0, sgn);
+      if (m && m.backAt && now - m.backAt < 200 && mode !== 'serpent') {
+        const ge = get(dex, shiny, m.wasBack);
+        if (ge.ready && ge !== e) { c.globalAlpha = a * (1 - (now - m.backAt) / 200); c.save(); c.scale(sgn, 1); const gs = H / ge.h; c.drawImage(ge.img, 0, 0, ge.w, ge.h, -ge.w * gs / 2, -H, ge.w * gs, H); c.restore(); }
+      }
       c.restore();
       c.imageSmoothingEnabled = false;
       // Water: rings where it meets the surface, and a wake behind it when it swims along.

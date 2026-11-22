@@ -652,7 +652,7 @@
     function drawPoke(c, im, x, y, o, now) {
       // Release 17d: by species (size, idle animation, walking, flying ...), see static/wild-mons.js.
       // Release 19j: with its `body`, so its legs keep time with its steps, it turns round naturally and so on.
-      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch }, now)) return;
+      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', back: o.back, hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch }, now)) return;
       if (!im || !im.complete || !im.naturalWidth) return;
       const k = (now + (o.seed || 0)), kind = o.moving ? 'walk' : o.motion || 'bob';
       let lift = 0, rot = 0, sx = 1, sy = 1;
@@ -769,7 +769,7 @@
           things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y - lift, { motion: 'bob', seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
           over.push(() => { c.globalAlpha = 1 - jp; c.strokeStyle = '#ffffff'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x + 8, y + 15, 6 + jp * 10, 2 + jp * 3, 0, 0, Math.PI * 2); c.stroke();
             for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; c.fillStyle = '#e8f8ff'; c.fillRect(Math.round(x + 8 + Math.cos(a) * jp * 12), Math.round(y + 12 - Math.sin(jp * Math.PI) * 8 + Math.sin(a) * 3), 2, 2); } c.globalAlpha = 1; });
-        } else things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, body: e }, now) });
+        } else things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.def.water ? 'swim' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, body: e }, now) }); // release 20b: in the sea, swimming
         if (greeting) over.push(() => bubble(c, x, y - 4, '♥', now));
         else if (e.motion === 'sleep' && !e.moving) over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }

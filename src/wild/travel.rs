@@ -117,6 +117,10 @@ pub(crate) fn skilled<'a>(save: &'a Save, mon: u64, skill: &str) -> Result<&'a M
         return Err("Choose a Pokémon from your team.".into());
     }
     let m = save.mon(mon).ok_or("Choose a Pokémon from your team.")?;
+    // Release 20b (the owner: "you can only use the fly and swim with your pokemon if that pokemon is your buddy").
+    if matches!(skill, "fly" | "surf") && save.buddy != mon {
+        return Err(format!("Only your Buddy can {} you. Make {} your Buddy first.", if skill == "fly" { "fly" } else { "carry" }, m.call()));
+    }
     if !skills(m).contains(&skill) {
         let name = m.call().to_string();
         let what = match skill { "fly" => "fly you", "dig" => "dig you a tunnel", "surf" => "carry you across water", _ => "carry you across lava" };
@@ -147,12 +151,18 @@ pub fn travel(save: &mut Save, mon: u64, town: &str, now: i64) -> Out {
 }
 /// Ride across water ("surf") or lava ("lava").
 pub fn ride(save: &mut Save, mon: u64, kind: &str) -> Out {
-    if !matches!(kind, "surf" | "lava") {
+    // Release 20b: "fly" too, the trainer on the Buddy's back, steering it round the map (static/wild.js `takeOff`).
+    if !matches!(kind, "surf" | "lava" | "fly") {
         return Err("Ride across what?".into());
+    }
+    if kind == "fly" && save.battle.is_some() {
+        return Err("Finish the battle first.".into());
     }
     let name = skilled(save, mon, kind)?.call().to_string();
     save.riding = format!("{kind}:{mon}");
-    Ok(vec![json!({ "t": "ride", "kind": kind, "mon": mon, "text": format!("{name} is carrying you{}!", if kind == "surf" { " across the water" } else { " over the lava" }) })])
+    save.pending = None;
+    let how = match kind { "surf" => " across the water", "lava" => " over the lava", _ => " up into the sky" };
+    Ok(vec![json!({ "t": "ride", "kind": kind, "mon": mon, "text": format!("{name} is carrying you{how}!") })])
 }
 /// The riding kept with a step, if it still holds.
 pub fn keep_riding(save: &mut Save, ride: &str) {

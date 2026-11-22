@@ -412,7 +412,7 @@
       skyPool: () => { const v = place(h.map()); return v ? v.all.filter((c) => skyOk(c.sp)).map((c) => c.slug) : []; },
       place: (m) => place(m || h.map()),
       cat,
-      map: () => h.map(), player: () => h.player(), mons: () => M,
+      map: () => h.map(), player: () => h.player(), buddy: () => h.buddy(), mons: () => M,
     };
     return { update, push, occupied, roamers, flocks, holes, stats, _test };
   }

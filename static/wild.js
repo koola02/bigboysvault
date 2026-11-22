@@ -916,11 +916,13 @@
   // Riding a Pokémon (release 18g): water ('W', hot springs '5') on a Water Pokémon, lava ('3') on a Fire one.
   let RIDE = null, rideAsking = false, rideHintAt = 0;
   const gateSaid = new Set(); // gateways already pointed out this visit (release 19l)
+  let buddyStill = 0; // how long the trainer and Buddy have stood still (release 20b)
   // Release 20a: the Frostveil Tundra draws the other regions' ground in snow and ice.
   const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
   const rideAt = (m, x, y) => (m.t[y] && m.t[y][x] != null ? rideTile(m.t[y][x]) : null);
-  function riderFor(kind) { return (S.party || []).find((p) => (p.skills || []).includes(kind)); }
+  // Release 20b: only the Buddy carries the trainer across water (and flies); a Fire-type from the team crosses lava.
+  function riderFor(kind) { return kind === 'lava' ? (S.party || []).find((p) => (p.skills || []).includes(kind)) : (S.party || []).find((p) => p.id === S.buddy && (p.skills || []).includes(kind)); }
   async function offerRide(kind) {
     if (rideAsking || mode !== 'world') return;
     const what = kind === 'surf' ? 'water' : 'lava';
@@ -928,7 +930,7 @@
     if ((S.level || 1) < (S.travel_level || 20) || !p) {
       if (performance.now() - rideHintAt > 15000) {
         rideHintAt = performance.now();
-        toast((S.level || 1) < (S.travel_level || 20) ? `Riding a Pokémon across ${what} opens at Trainer Level ${S.travel_level || 20}.` : `A ${kind === 'surf' ? 'Water' : 'Fire'}-type Pokémon at Lv. ${S.travel_mon_level || 30}, big enough to carry you, could take you across the ${what}.`, 3400);
+        toast((S.level || 1) < (S.travel_level || 20) ? `Riding a Pokémon across ${what} opens at Trainer Level ${S.travel_level || 20}.` : kind === 'surf' && (S.party || []).some((x) => (x.skills || []).includes('surf')) ? 'Only your Buddy can carry you across the water. Make a Pokémon that can swim your Buddy first.' : `A ${kind === 'surf' ? 'Water' : 'Fire'}-type Pokémon at Lv. ${S.travel_mon_level || 30}, big enough to carry you, could take you across the ${what}.`, 3400);
       }
       return;
     }
@@ -946,8 +948,34 @@
     RIDE = null;
     const [kind, id] = String(S.riding || '').split(':');
     const p = (S.party || []).find((x) => String(x.id) === id);
-    if (p && rideAt(map(), P.x, P.y) === kind && (p.skills || []).includes(kind)) RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name };
+    if (p && (kind === 'fly' || rideAt(map(), P.x, P.y) === kind) && (p.skills || []).includes(kind)) RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name };
   }
+  // Release 20b (the owner: "The fly option on pokemon just teleports me to a location. I want an actual animation of me
+  // riding the pokemon and me controling where to go"): Fly takes off on the Buddy's back. Flying, the trainer goes
+  // anywhere on the map with the arrows (over trees, water and roofs; no wild Pokémon, no doors), faster than running;
+  // A lands on open ground. To a town: up into the clouds and down again there.
+  function sayEvents(j) { const t = (j && j.events || []).find((e) => e.text); if (t) toast(t.text, 3600); }
+  async function flyFlow(p) {
+    const name = p.call || p.name;
+    const towns = (S.towns || []).filter((t) => t.open);
+    const pick = await say([`Where to, with ${name}?`], { who: name, choices: ['Fly Around Here', ...(towns.length ? ['Fly To A Town'] : []), 'Not Now'] });
+    if (pick === 0) {
+      if (!map().indoor && !map().dark) return takeOff(p);
+      toast('There’s no room to fly in here. Go outside first.', 2600); return;
+    }
+    if (pick === 1 && towns.length) return travelFlow(p, 'fly');
+  }
+  async function takeOff(p) {
+    try { const j = await api('ride', { mon: p.id, kind: 'fly' }); RIDE = { kind: 'fly', mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name, at: performance.now() }; posDirty = true; snd.ui('door'); toast(`${RIDE.name} took off! Steer with the arrows. Press A over open ground to land.`, 3600); void j; }
+    catch (e) { toast(e.message, 3200); }
+  }
+  function land() {
+    const m = map();
+    if (!canWalk(m, P.x, P.y) || m.warps.some((w) => w.x === P.x && w.y === P.y)) { toast('Find open ground to land on.', 1800); return; }
+    const name = RIDE.name; RIDE = { ...RIDE, landing: performance.now() };
+    setTimeout(() => { RIDE = null; posDirty = true; placeBuddy(); toast(`${name} landed.`, 1600); }, 650);
+  }
+  const flying = () => RIDE && RIDE.kind === 'fly' && !RIDE.landing;
   // The way out (release 18g; the owner: "a non-admin player is getting stuck"): to the region's Poké Center.
   async function rescueMe(auto) {
     let j;
@@ -971,9 +999,12 @@
     const to = towns[pick];
     if (!to) return;
     let j;
-    try { j = await api('travel', { mon: p.id, town: to.id }); } catch (e) { toast(e.message); return; }
+    const flyer = skill === 'fly' ? { kind: 'fly', mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name } : null;
+    if (flyer) { RIDE = { ...flyer, at: performance.now() }; await sleep(900); } // up into the sky (release 20b)
+    try { j = await api('travel', { mon: p.id, town: to.id }); } catch (e) { RIDE = null; toast(e.message); return; }
     snd.ui('door');
     await fadeTo(async () => { P.map = S.map; P.x = S.x; P.y = S.y; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; P.moving = false; RIDE = null; placeBuddy(); });
+    if (flyer) { RIDE = { ...flyer, at: performance.now() - 700, landing: performance.now() }; await sleep(650); RIDE = null; placeBuddy(); } // and down again there
     toast(((j.events || [])[0] || {}).text || `Welcome to ${to.name}!`, 3000);
   }
   // A watchdog: when something went wrong half-way (a failed request, an error), the game could be left thinking it
@@ -995,6 +1026,13 @@
     P.dir = dir;
     const [dx, dy] = DIRS[dir];
     const nx = P.x + dx, ny = P.y + dy;
+    if (RIDE && RIDE.kind === 'fly') { // flying: anywhere inside the map's edge
+      if (RIDE.landing || nx < 1 || ny < 1 || nx >= m.w - 1 || ny >= m.h - 1) { pathQueue = []; return; }
+      P.moving = true; P.from = [P.x, P.y]; P.x = nx; P.y = ny; P.t = 0;
+      B.x = P.x; B.y = P.y; B.px = P.x * 16; B.py = P.y * 16; B.moving = false;
+      if (pathQueue.length) pathQueue.shift();
+      return;
+    }
     const gate = gateShut(m, nx, ny);
     if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
     const rt = rideAt(m, nx, ny);
@@ -1011,6 +1049,11 @@
   async function arrived() {
     const m = map();
     posDirty = true;
+    if (RIDE && RIDE.kind === 'fly') { // up in the air: no doors, no wild Pokémon; the place's name as it passes below
+      const area = m.area(P.x, P.y);
+      if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } }
+      return;
+    }
     myTrail.push([P.x, P.y]); if (myTrail.length > 40) myTrail.shift();
     if (S) { walkSteps++; reportWalk(); }
     if (spot && (spot.map !== P.map || Math.abs(spot.x - P.x) + Math.abs(spot.y - P.y) > 3)) leaveSpot(true);
@@ -1132,7 +1175,9 @@
   }
   function update(dt, now) {
     if (mode !== 'world') { if (mode === 'title') { camX += dt * 0.012; } return; }
-    const speed = (P.run ? 8 : 4.2) * 16 / 1000; // pixels per ms
+    const speed = (RIDE && RIDE.kind === 'fly' ? 7 : P.run ? 8 : 4.2) * 16 / 1000; // pixels per ms (flying: 7 tiles a second)
+    // Release 20b: standing still a moment, the Buddy turns to face the way the trainer faces (north and south too).
+    if (!P.moving && !B.moving) { buddyStill += dt; if (buddyStill > 900 && B.dir !== P.dir) B.dir = P.dir; } else buddyStill = 0;
     if (P.moving) {
       P.t += dt * speed;
       const [fx, fy] = P.from;
@@ -1330,9 +1375,19 @@
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = P.px - ox, dy = P.py - oy;
-      things.push({ y: P.py + 15.5, draw: () => {
+      things.push({ y: RIDE && RIDE.kind === 'fly' ? 1e7 + P.py : P.py + 15.5, draw: () => {
+        if (RIDE && MONS && RIDE.kind === 'fly') {
+          // Release 20b: flying on the Buddy's back. It rises on take-off and settles on landing; it banks into turns.
+          const up = Math.min(1, (now - (RIDE.at || 0)) / 700), down = RIDE.landing ? Math.max(0, 1 - (now - RIDE.landing) / 650) : 1;
+          const alt = 30 * Math.min(up, down), bob = Math.sin(now / 260) * 2;
+          const big = Math.max(MONS.size(RIDE.dex), 36);
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
+          // The trainer sits on its back: the upper body shows above it.
+          bg.drawImage(sheet(P.look), 0, row * 20, 16, 13, dx, dy - alt - bob - Math.min(big, 60) * 0.62, 16, 13);
+          return;
+        }
         if (RIDE && MONS) {
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12 }, now); // carrying the trainer: low
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', ride: true, moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
           bg.drawImage(sheet(P.look), 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }
@@ -1538,6 +1593,7 @@
   }, 60);
 
   function interact() {
+    if (RIDE && RIDE.kind === 'fly') { if (!P.moving && !RIDE.landing) land(); return; }
     if (P.moving) return;
     if (spot) { engageFlow(); return; }
     const m = map();
@@ -2363,10 +2419,10 @@
   }
   function leaveSpot(walkedAway) {
     if (!spot) return;
-    const name = spot.name;
+    const name = spot.name, how = MONS && MONS.kind(spot.dex) === 'fly' ? 'flew away' : MONS && map().t[spot.y] && map().t[spot.y][spot.x] === 'W' ? 'swam away' : 'ran away';
     spot = null; if (spotEl) { spotEl.remove(); spotEl = null; }
     api('leave', {}).catch(() => {});
-    if (walkedAway) toast(`The wild ${name} went back into the grass.`, 2200);
+    if (walkedAway) toast(`The wild ${name} ${how}.`, 2200); // release 20b (the owner: "use (pokemon) run/fly away")
   }
   // Battle the waiting Pokémon: choose who goes first (no question when only one can fight).
   function engageFlow() {
@@ -3505,13 +3561,15 @@
       inParty && S.party.length > 1 ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('party', { ids: S.party.map((x) => x.id).filter((x) => x !== id) })) }, 'Send To Storage') : null,
       !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
       (S.favorites || []).includes(id) ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('favorites', { ids: S.favorites.filter((x) => x !== id) })) }, 'Take Off My Card') : h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => { const now = (S.favorites || []).length ? S.favorites : []; if (now.length >= 5) throw new Error('Your card shows 5 Pokémon. Take one off first.'); return api('favorites', { ids: [...now, id] }); }) }, 'Show On My Card'),
-      S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
+      S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(async () => { const j = await api('buddy', { mon: 0 }); sayEvents(j); }) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(async () => { const j = await api('buddy', { mon: id }); sayEvents(j); }) }, 'Make Buddy'),
       null);
     // Release 18g: Fly or Dig from here (Trainer Level 20, the Pokémon Lv. 30, one big enough to carry you for Fly).
     if (inParty) for (const sk of (p.skills || []).filter((k) => k === 'fly' || k === 'dig')) {
       actions.append(h('button', { type: 'button', class: 'wa-btn sm', title: (S.level || 1) < (S.travel_level || 20) ? `Opens At Trainer Level ${S.travel_level || 20}` : '', onclick: () => {
         if ((S.level || 1) < (S.travel_level || 20)) { toast(`Travelling with Pokémon opens at Trainer Level ${S.travel_level || 20}.`); return; }
-        body.closest('.wm').remove(); closeMenuHook = null; mode = 'world'; travelFlow(p, sk);
+        // Release 20b (the owner: "you can only use the fly and swim with your pokemon if that pokemon is your buddy").
+        if (sk === 'fly' && S.buddy !== p.id) { toast(`Only your Buddy can fly you. Make ${p.call || p.name} your Buddy first.`, 3200); return; }
+        body.closest('.wm').remove(); closeMenuHook = null; mode = 'world'; sk === 'fly' ? flyFlow(p) : travelFlow(p, sk);
       } }, sk === 'fly' ? 'Fly' : 'Dig'));
     }
     body.append(actions, h('div', { class: 'wm-detail' },

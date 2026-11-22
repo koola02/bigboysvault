@@ -183,7 +183,7 @@ mod forage_tests {
         choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
         assert!(forage(&mut s, 50, "grass", 100, &mut rng).unwrap().is_empty(), "no Buddy, no finds");
         let id = s.party[0];
-        set_buddy(&mut s, id).unwrap();
+        set_buddy(&mut s, id, 0).unwrap();
         // Many steps over a long day: about 3% a step, never more than 20.
         let mut found = 0;
         let mut t = 1000;
