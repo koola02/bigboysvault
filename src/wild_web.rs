@@ -374,7 +374,7 @@ pub async fn admin_pass(State(app): State<App>, h: HeaderMap, Json(body): Json<V
         }
         s.pass = on;
         wild::store(c, id, &s, now)?;
-        Ok(Ok(json!({ "ok": true, "pass": on, "text": if on { format!("Every region is open to {} now. Reload the game to see it.", s.name) } else { format!("{} goes by Trainer Level again.", s.name) } })))
+        Ok(Ok(json!({ "ok": true, "pass": on, "text": if on { format!("Every region is open to {} now. Reload the game to see it.", s.name) } else { format!("{} needs the usual Trainer Levels again.", s.name) } })))
     })
     .await?;
     Ok(match out {
@@ -1422,11 +1422,11 @@ pub async fn admin_tiers_set(State(app): State<App>, h: HeaderMap, Json(body): J
     }
     let changes: Vec<(String, String, String)> = body["changes"].as_array().map(|a| a.iter().map(|x| (text(x, "slug"), text(x, "tier"), text(x, "shiny_tier"))).collect()).unwrap_or_default();
     if changes.is_empty() {
-        return Ok(fail(StatusCode::BAD_REQUEST, "Nothing to save."));
+        return Ok(fail(StatusCode::BAD_REQUEST, "No changes to save."));
     }
     let out = with_db(&app, move |c| Ok(wild::set_tiers(c, &changes))).await?;
     Ok(match out {
-        Ok(n) => ok(json!({ "ok": true, "text": format!("Saved {n} Pokémon. The game uses the new rarities now.") })),
+        Ok(n) => ok(json!({ "ok": true, "text": format!("Saved {n} Pokémon. The new rarities are in the game now.") })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
     })
 }

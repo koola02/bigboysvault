@@ -47,7 +47,7 @@
 <section class="wrap admin wide dash" id="tierForm">
   <article class="dash-card">
     <h2 class="dash-h">Pokémon Rarity <small>Every Kind</small></h2>
-    <p class="ga-note">Set any Pokémon's rarity and its shiny's. Changed rows turn gold; Save Changes puts them in the game at once (wild Pokémon, labels, the Pokédex, trades and Professor Oak's rewards). Back To Data puts a row back to how the data has it.</p>
+    <p class="ga-note">Set any Pokémon's rarity and its shiny's rarity. Changed rows turn gold. Save Changes puts them in the game at once: wild Pokémon, labels, the Pokédex, trades and Professor Oak's rewards. Restore Original puts a row back the way it was.</p>
     <div class="tf-tools"><input class="input" id="tfSearch" type="search" placeholder="Search Pokémon" aria-label="Search Pokémon"><select class="input" id="tfFilter" aria-label="Show"><option value="">All Rarities</option></select><label class="tf-only"><input type="checkbox" id="tfChanged"> Only Changed</label></div>
     <div class="tf-wrap"><table class="tf"><thead><tr><th>No.</th><th>Pokémon</th><th>Rarity</th><th>Shiny Rarity</th><th></th></tr></thead><tbody id="tfBody"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
     <div class="ga-act"><button type="button" class="btn" id="tfSave" disabled>Save Changes</button></div>
@@ -66,9 +66,9 @@
 <section class="wrap admin wide dash" id="allRegions">
   <article class="dash-card">
     <h2 class="dash-h">Open All Regions <small>For Checking</small></h2>
-    <p class="ga-note">Lets a player through every region gate whatever their Trainer Level. Their level and Exp. stay as they are. Turn it off to go back to normal.</p>
+    <p class="ga-note">Lets a player through every region gate, whatever their Trainer Level. Their level and Exp. don't change. Use Trainer Levels turns it off.</p>
     <div class="ga-coins"><label>Player<select class="input" id="arWho"><option value="">Loading…</option></select></label></div>
-    <div class="ga-act"><button type="button" class="btn" id="arOn">Open All Regions</button><button type="button" class="btn ghost" id="arOff">Back To Normal</button></div>
+    <div class="ga-act"><button type="button" class="btn" id="arOn">Open All Regions</button><button type="button" class="btn ghost" id="arOff">Use Trainer Levels</button></div>
     <p class="ga-note" id="arSaid"></p>
   </article>
 </section>
@@ -146,7 +146,7 @@
     try {
       const r = await fetch('/admin/wild/rarity', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chances: [...box.querySelectorAll('input')].map((i) => parseFloat(i.value) || 0) }) });
       const j = await r.json().catch(() => ({}));
-      sum.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+      sum.textContent = r.ok ? j.text : (j.error || 'The rarity chances weren’t saved. Try again.');
     } catch (_) { sum.textContent = 'No connection.'; }
     b.disabled = false;
   });
@@ -166,10 +166,10 @@
       const tr = document.createElement('tr'); if (edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny) tr.className = 'changed';
       const set = (k, v) => { const e = Object.assign({}, edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier }); e[k] = v; if (e.tier === p.tier && e.shiny_tier === p.shiny_tier) edits.delete(p.slug); else edits.set(p.slug, e); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; tr.className = edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? 'changed' : ''; };
       const td = (...k) => { const c = document.createElement('td'); c.append(...k); return c; };
-      const back = document.createElement('button'); back.type = 'button'; back.className = 'btn ghost sm'; back.textContent = 'Back To Data';
+      const back = document.createElement('button'); back.type = 'button'; back.className = 'btn ghost sm'; back.textContent = 'Restore Original';
       back.disabled = p.tier === p.data_tier && p.shiny_tier === p.data_shiny && !edits.has(p.slug);
       back.addEventListener('click', () => { edits.set(p.slug, { tier: p.data_tier, shiny_tier: p.data_shiny }); if (p.tier === p.data_tier && p.shiny_tier === p.data_shiny) edits.delete(p.slug); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; draw(); });
-      const was = document.createElement('div'); was.className = 'tf-was'; was.textContent = p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? `Data: ${nameOf(p.data_tier)} / ${nameOf(p.data_shiny)}` : '';
+      const was = document.createElement('div'); was.className = 'tf-was'; was.textContent = p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? `Original: ${nameOf(p.data_tier)} / ${nameOf(p.data_shiny)}` : '';
       const nm = document.createElement('b'); nm.textContent = p.name;
       tr.append(td(String(p.dex).padStart(3, '0')), td(nm, was), td(sel(cur.tier, (e) => set('tier', e.target.value))), td(sel(cur.shiny_tier, (e) => set('shiny_tier', e.target.value))), td(back));
       return tr;
@@ -189,7 +189,7 @@
     try {
       const r = await fetch('/admin/wild/tiers', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ changes: [...edits].map(([slug, e]) => ({ slug, tier: e.tier, shiny_tier: e.shiny_tier })) }) });
       const j = await r.json().catch(() => ({}));
-      said.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+      said.textContent = r.ok ? j.text : (j.error || 'The rarities weren’t saved. Try again.');
       if (r.ok) { edits.clear(); save.textContent = 'Save Changes'; await load(); } else save.disabled = false;
     } catch (_) { said.textContent = 'No connection.'; save.disabled = false; }
   });
@@ -210,7 +210,7 @@
     try {
       const r = await fetch('/admin/wild/pass', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ name: who.value, on }) });
       const j = await r.json().catch(() => ({}));
-      said.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+      said.textContent = r.ok ? j.text : (j.error || 'That change didn’t save. Try again.');
       await load();
     } catch (_) { said.textContent = 'No connection.'; }
     b.disabled = false;
@@ -235,7 +235,7 @@
     try {
       const r = await fetch('/admin/wild/coins', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ name: who.value, add }) });
       const j = await r.json().catch(() => ({}));
-      said.textContent = r.ok ? `Done. They have ${Number(j.money).toLocaleString()} coins now.` : (j.error || 'Something went wrong.');
+      said.textContent = r.ok ? `Done. They have ${Number(j.money).toLocaleString()} coins now.` : (j.error || 'The coins weren’t added. Try again.');
       const keep = who.value; await load(); who.value = keep;
     } catch (_) { said.textContent = 'No connection.'; }
     b.disabled = false;
@@ -253,7 +253,7 @@
     try {
       const r = await fetch('/admin/wild/items', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chances: [...box.querySelectorAll('input')].map((i) => parseFloat(i.value) || 0) }) });
       const j = await r.json().catch(() => ({}));
-      sum.textContent = r.ok ? j.text : (j.error || 'Something went wrong.');
+      sum.textContent = r.ok ? j.text : (j.error || 'The item chances weren’t saved. Try again.');
     } catch (_) { sum.textContent = 'No connection.'; }
     b.disabled = false;
   });
@@ -262,7 +262,7 @@ document.querySelectorAll('[data-ga]').forEach((b) => b.addEventListener('click'
   b.disabled = true;
   try {
     const r = await fetch('/admin/wild-access/' + b.dataset.ga, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: b.dataset.do }) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Something went wrong.');
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'That didn’t save. Reload the page and try again.');
     location.reload();
   } catch (e) { b.disabled = false; alert(e.message); }
 }));

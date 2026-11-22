@@ -236,7 +236,7 @@ pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result
     let mut map = TIER_OVERRIDES.read().map(|o| o.clone()).unwrap_or_default();
     let mut n = 0;
     for (slug, t, st) in changes {
-        let s = species(slug).ok_or_else(|| format!("There's no Pokémon called {slug}."))?;
+        let s = species(slug).ok_or("One of those Pokémon wasn't found. Reload the page and try again.")?;
         if !ok(t) || !ok(st) {
             return Err("Choose one of the eight rarities.".into());
         }
@@ -4445,13 +4445,16 @@ fn give_identity(m: &mut Mon, trainer: &str) {
 /// The trainer names one of their Pokémon (up to 12 letters, numbers, spaces and - ' .); "" gives it back its kind's name.
 pub fn set_nickname(save: &mut Save, id: u64, name: &str) -> Out {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.chars().count() > 12 || !name.chars().all(|c| c.is_alphanumeric() || " -'.♂♀".contains(c)) {
-        return Err("A nickname can be up to 12 letters and numbers.".into());
+    if name.chars().count() > 12 {
+        return Err("Nicknames can be up to 12 characters.".into());
+    }
+    if !name.chars().all(|c| c.is_alphanumeric() || " -'.♂♀".contains(c)) {
+        return Err("Nicknames can use letters, numbers, spaces and - ' . only.".into());
     }
     let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
     let kind = m.data().name.clone();
     m.nick = if name == kind { String::new() } else { name };
-    let text = if m.nick.is_empty() { format!("It's called {kind} again.") } else { format!("{kind} is now called {}.", m.nick) };
+    let text = if m.nick.is_empty() { format!("Nickname removed. It's called {kind} again.") } else { format!("{kind} is now called {}.", m.nick) };
     Ok(vec![json!({ "t": "text", "text": text })])
 }
 

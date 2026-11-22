@@ -26,7 +26,8 @@
   async function api(url, body) {
     const init = { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } };
     if (body instanceof FormData) init.body = body; else if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
-    const r = await fetch(url, init);
+    let r;
+    try { r = await fetch(url, init); } catch (_) { throw new Error('No connection. Nothing was lost; try again.'); }
     if (r.status === 401) { toLogin(); throw new Error('Please log in.'); }
     const type = r.headers.get('content-type') || '';
     const j = type.includes('json') ? await r.json().catch(() => ({})) : { html: await r.text() };

@@ -72,7 +72,7 @@
 <script src="/arcade/wild-adventures/js/wild-regions.js?v=4"></script>
 <script src="/arcade/wild-adventures/js/wild-life.js?v=5"></script>
 <script src="/arcade/wild-adventures/js/wild-fx.js?v=2"></script>
-<script src="/arcade/wild-adventures/js/wild.js?v=38"></script>
+<script src="/arcade/wild-adventures/js/wild.js?v=39"></script>
 {% else %}<script>
 (() => {
   const st = document.getElementById('waStatus'), bar = document.getElementById('waBar'), ask = document.getElementById('waAsk');
@@ -83,7 +83,7 @@
     ask.disabled = true;
     try {
       const r = await fetch('/arcade/wild-adventures/request', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Your request didn’t send. Try again in a moment.');
       ask.textContent = 'Request Sent'; st.textContent = j.text;
     } catch (e) { st.textContent = e.message; ask.disabled = false; }
   });

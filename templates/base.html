@@ -2,6 +2,12 @@
 <html lang="en" data-look="fb">
 <head>
 <script>
+// Plain words when the connection drops or a reply isn't readable (the browser's own messages are technical).
+(function () {
+  var f = window.fetch, rj = window.Response && Response.prototype.json;
+  if (f) window.fetch = function () { return f.apply(this, arguments).catch(function (e) { if (e && e.name === 'AbortError') throw e; throw new TypeError('No connection. Check your internet and try again.'); }); };
+  if (rj) Response.prototype.json = function () { return rj.call(this).catch(function (e) { if (e && e.name === 'SyntaxError') throw new SyntaxError('The vault didn’t answer properly. Try again in a moment.'); throw e; }); };
+})();
 // Phones and low-power devices get a lighter page: a card's shine is left off (holo.js). Decided before anything paints.
 (function () { var n = navigator, d = document.documentElement, small = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
   if (small || (n.hardwareConcurrency && n.hardwareConcurrency <= 4) || (n.deviceMemory && n.deviceMemory <= 4) || (n.connection && n.connection.saveData) || /[?&]lite=1/.test(location.search)) d.dataset.lite = '1'; })();
@@ -66,7 +72,7 @@
 <script src="/static/suggest.js?v=6" defer></script>
 <script src="/static/tiles.js?v=2" defer></script>
 <script src="/static/vouches.js?v=11" defer></script>
-<script src="/static/fb-shell.js?v=22" defer></script><script src="/static/feed.js?v=21" defer></script><script src="/static/share.js?v=3" defer></script>
+<script src="/static/fb-shell.js?v=22" defer></script><script src="/static/feed.js?v=22" defer></script><script src="/static/share.js?v=3" defer></script>
 <script src="/static/cart.js?v=11" defer></script>
 <script src="/static/bookmarks.js?v=3" defer></script>
 <script src="/static/offer.js?v=6" defer></script>

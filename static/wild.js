@@ -85,7 +85,7 @@
     let r;
     try { r = await fetch(`${API}/${what}`, opts); } catch (_) { throw new Error('No connection. Please try again.'); }
     let j = {}; try { j = await r.json(); } catch (_) { /* nothing to read */ }
-    if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+    if (!r.ok) throw new Error(j.error || 'That didn’t go through. Try again in a moment.');
     if (j.save) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; }
     return j;
   }
@@ -1787,7 +1787,8 @@
     if (fxs) {
       // The speed button (normal, fast, skip; remembered on this device) and a tap on the field finishes an effect.
       const label = () => ({ normal: 'Speed: Normal', fast: 'Speed: Fast', skip: 'Speed: Skip' }[FX.settings.speed] || 'Speed: Normal');
-      const spd = h('button', { type: 'button', class: 'wb-speed', title: 'Animation Speed', onclick: (ev) => { ev.stopPropagation(); const order = ['normal', 'fast', 'skip']; FX.settings.speed = order[(order.indexOf(FX.settings.speed) + 1) % 3]; spd.textContent = label(); } }, label());
+      const spoken = () => `Animation speed: ${label().slice(7)}. Tap to change.`;
+      const spd = h('button', { type: 'button', class: 'wb-speed', title: 'Animation Speed', 'aria-label': spoken(), onclick: (ev) => { ev.stopPropagation(); const order = ['normal', 'fast', 'skip']; FX.settings.speed = order[(order.indexOf(FX.settings.speed) + 1) % 3]; spd.textContent = label(); spd.setAttribute('aria-label', spoken()); } }, label());
       field.append(spd);
       field.addEventListener('click', () => FX.finish(fxs));
     }
@@ -2017,7 +2018,8 @@
     if (fxs) {
       // The speed button (normal, fast, skip; remembered on this device) and a tap on the field finishes an effect.
       const label = () => ({ normal: 'Speed: Normal', fast: 'Speed: Fast', skip: 'Speed: Skip' }[FX.settings.speed] || 'Speed: Normal');
-      const spd = h('button', { type: 'button', class: 'wb-speed', title: 'Animation Speed', onclick: (ev) => { ev.stopPropagation(); const order = ['normal', 'fast', 'skip']; FX.settings.speed = order[(order.indexOf(FX.settings.speed) + 1) % 3]; spd.textContent = label(); } }, label());
+      const spoken = () => `Animation speed: ${label().slice(7)}. Tap to change.`;
+      const spd = h('button', { type: 'button', class: 'wb-speed', title: 'Animation Speed', 'aria-label': spoken(), onclick: (ev) => { ev.stopPropagation(); const order = ['normal', 'fast', 'skip']; FX.settings.speed = order[(order.indexOf(FX.settings.speed) + 1) % 3]; spd.textContent = label(); spd.setAttribute('aria-label', spoken()); } }, label());
       field.append(spd);
       field.addEventListener('click', () => FX.finish(fxs));
     }
@@ -2364,7 +2366,7 @@
       ...fact('Form', p.form_name),
       ...fact('ID No.', p.idno),
       ...fact('Original Trainer', p.ot || '—'),
-      ...fact('Met At', p.met ? `Level ${p.met}` : 'Unknown'),
+      ...fact('Met At', p.met ? `Level ${p.met}` : 'Not Recorded'),
       ...fact('Hidden Strengths', (p.judge || []).map((j, i) => `${statShort[i]} ${j}`).join(' · ')),
       ...(p.dna ? [h('dt', null, 'DNA'), h('dd', null, dnaStrip(p.dna), h('code', { class: 'wa-dna-code' }, p.dna.toUpperCase().match(/.{4}/g).join(' ')))] : [])));
   }
@@ -2603,7 +2605,7 @@
       send.disabled = true; err.textContent = '';
       try {
         const r = await fetch(`${API}/trade/offer`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: o.to.id, give: o.give.id, want: o.want.id, rare_ok: tick.checked }) });
-        const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Your offer didn’t send. Try again in a moment.');
         toast(j.text, 3200); show('trades');
       } catch (e) { err.textContent = e.message; send.disabled = false; }
     } }, 'Send Offer');
@@ -2624,7 +2626,7 @@
     const act = async (op, x, extra = {}) => {
       try {
         const r = await fetch(`${API}/trade/${op}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: x.id, ...extra }) });
-        const res = await r.json(); if (!r.ok) throw new Error(res.error || 'Something went wrong.');
+        const res = await r.json().catch(() => ({})); if (!r.ok) throw new Error(res.error || 'That didn’t go through. Try again in a moment.');
         if (res.save) { S = res.save; updateHud(); }
         if (op === 'confirm') { await say([res.text], { who: 'Trade Complete' }); mode = 'menu'; } else toast(res.text, 3000);
       } catch (e) { toast(e.message, 4200); }
@@ -2911,8 +2913,8 @@
       h('h2', null, 'Effect Lab'),
       row(lbl('Move', moveSel), lbl('Attacker', atkSel), lbl('Target', defSel)),
       row(lbl('Gender', genSel), lbl('Personality', persSel), lbl('Nature', natSel), lbl('Size', size), lbl('Shiny', shiny), lbl('Calm', calm), lbl('Seed', seed)),
-      row(lbl('DNA', dnaIn), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { dnaIn.value = newDna(); play(); } }, 'New DNA')),
-      row(h('button', { type: 'button', class: 'wa-btn sm', onclick: () => { rate = 1; play(); } }, 'Play'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => play(true) }, 'Hit Only'), speedBtn(0.5, 'Half Speed'), speedBtn(0.25, 'Quarter Speed'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: sweep }, 'Sweep Ten Pokémon')),
+      row(lbl('DNA', dnaIn), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { dnaIn.value = newDna(); play(); } }, 'Make New DNA')),
+      row(h('button', { type: 'button', class: 'wa-btn sm', onclick: () => { rate = 1; play(); } }, 'Play'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => play(true) }, 'Play Hit Only'), speedBtn(0.5, 'Play Half Speed'), speedBtn(0.25, 'Play Quarter Speed'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: sweep }, 'Play On Ten Pokémon')),
       info)));
     show();
     window.__lab = { play, show, sel: { moveSel, atkSel, defSel, genSel, persSel, natSel, size, shiny, calm, seed, dnaIn }, fxs };
@@ -2931,7 +2933,7 @@
         ask.disabled = true;
         try {
           const r = await fetch(`${API}/request`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-          const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+          const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Your request didn’t send. Try again in a moment.');
           ask.textContent = 'Request Sent'; status.textContent = j.text;
         } catch (e) { status.textContent = e.message; ask.disabled = false; }
       });
@@ -2952,7 +2954,7 @@
       go.disabled = false;
       go.addEventListener('click', () => { $('#waLoad').remove(); route(); });
     } catch (e) {
-      setP(100, e.message || 'Something went wrong. Please reload the page.');
+      setP(100, e.message || 'The game didn’t load. Reload the page to try again.');
     }
   })();
 })();

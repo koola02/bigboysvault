@@ -1095,7 +1095,7 @@ pub async fn admin_thread(State(app): State<App>, h: HeaderMap, Path(tid): Path<
     .await?;
     Ok(match out {
         Some(v) => ok(v),
-        None => fail(StatusCode::NOT_FOUND, "Not found"),
+        None => fail(StatusCode::NOT_FOUND, "That conversation isn’t there anymore."),
     })
 }
 

@@ -21,9 +21,11 @@ window.Admin = (() => {
   }
 
   async function send(url, init) {
-    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', ...init, headers: { Accept: 'application/json', ...(init.headers || {}) } });
+    let r;
+    try { r = await fetch(url, { method: 'POST', credentials: 'same-origin', ...init, headers: { Accept: 'application/json', ...(init.headers || {}) } }); }
+    catch (_) { throw new Error('No connection. Nothing changed; try again.'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong. Please try again.');
+    if (!r.ok || j.error) throw new Error(j.error || 'That didn’t save. Try again in a moment.');
     return j;
   }
   /** POST a FormData, a plain object (form-encoded), or nothing. */

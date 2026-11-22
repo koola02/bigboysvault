@@ -200,7 +200,7 @@ type Res = Result<Response, (StatusCode, String)>;
 /// Something broke on the server. The real reason goes to the log; the visitor gets plain words, never technical text.
 pub(crate) fn ise<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
     tracing::error!("{e}");
-    (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong on our side. Please try again in a moment.".into())
+    (StatusCode::INTERNAL_SERVER_ERROR, "The vault hit a problem on our side. Try again in a moment.".into())
 }
 
 /// Run blocking SQLite work off the async reactor, on a fresh connection.

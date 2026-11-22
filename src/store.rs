@@ -2991,7 +2991,7 @@ pub struct ModReq {
 
 pub async fn admin_review(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, Json(req): Json<ModReq>) -> Res {
     if !admin::can_moderate(&app, &h) {
-        return Ok(fail(StatusCode::FORBIDDEN, "Not allowed."));
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault’s moderators can do that."));
     }
     let hidden = req.hidden.unwrap_or(true);
     with_db(&app, move |c| sellers::hide_review(c, id, hidden)).await?;
@@ -3001,7 +3001,7 @@ pub async fn admin_review(State(app): State<App>, h: HeaderMap, Path(id): Path<i
 
 pub async fn admin_clear_flag(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>) -> Res {
     if !admin::can_moderate(&app, &h) {
-        return Ok(fail(StatusCode::FORBIDDEN, "Not allowed."));
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault’s moderators can do that."));
     }
     with_db(&app, move |c| sellers::clear_flag(c, id)).await?;
     Ok(ok(json!({ "ok": true })))
