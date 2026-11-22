@@ -36,6 +36,33 @@ struct WildPage {
     data_v: String,
     /// The Effect Lab is open to admins (release 13c).
     lab: bool,
+    /// The version of the game's files (release 19a).
+    asset_v: String,
+}
+
+/// Release 19a: which version of the game's files this server has (hashed from `static/wild*`), so a game left open
+/// across an update reloads itself.
+fn asset_v() -> String {
+    static V: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir("static")
+            .map(|d| d.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("wild") && (n.ends_with(".js") || n.ends_with(".css")))).collect())
+            .unwrap_or_default();
+        files.sort();
+        for f in files {
+            if let Ok(b) = std::fs::read(&f) {
+                b.hash(&mut h);
+            }
+        }
+        format!("{:x}", h.finish())
+    });
+    V.clone()
+}
+
+/// `GET /arcade/wild-adventures/version`: the version of the game's files (release 19a). Nothing private in it.
+pub async fn version() -> Res {
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(json!({ "v": asset_v() }))).into_response())
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
@@ -55,7 +82,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let signed = me.is_some();
     let shut = access != "ok";
     let lab = me.as_ref().is_some_and(|m| m.role == "admin");
-    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: data_v(), lab })?);
+    let mut res = html(render(WildPage { signed, access, site_name: me.map(|m| m.name).unwrap_or_default(), data_v: data_v(), lab, asset_v: asset_v() })?);
     // Private (the owner, 21 Nov 2026): nobody who isn't let in gets the game, only the page that says so.
     if shut {
         *res.status_mut() = if signed { StatusCode::FORBIDDEN } else { StatusCode::UNAUTHORIZED };

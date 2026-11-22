@@ -743,6 +743,13 @@ span.wt-mini { cursor: default; }
 .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); }
 @media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); } }
 
+/* Release 19a: after a battle, short phrases pop up over the map one after another and go by themselves. */
+.wa-pops { position: absolute; z-index: 26; left: 50%; top: calc(var(--mmtop) + var(--mm) + 58px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(92vw, 420px); pointer-events: none; }
+.wa-pop { padding: 4px 14px; border-radius: 999px; background: rgba(11, 13, 20, .78); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, .35); color: var(--gold-hi); font: 900 1rem/1.25 var(--font); text-align: center; text-shadow: 0 1px 0 #000; animation: waPop 1.8s ease-out forwards; }
+.wa-pop.big { font-size: 1.2rem; color: #fff3a0; box-shadow: inset 0 0 0 1px var(--gold), 0 0 16px rgba(255, 214, 120, .35); }
+.wa-pop.coins { color: #ffd166; }
+@keyframes waPop { 0% { opacity: 0; transform: translateY(10px) scale(.7); } 10% { opacity: 1; transform: translateY(0) scale(1.12); } 18% { transform: scale(1); } 78% { opacity: 1; transform: translateY(-4px); } 100% { opacity: 0; transform: translateY(-16px); } }
+@media (prefers-reduced-motion: reduce) { .wa-pop { animation: waPopFade 1.8s linear forwards; } @keyframes waPopFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
 /* Release 18n: the menu like Pokémon GO's (the owner's brief): a short list of parts with small icons; each part has a
    way back and, if it has more than one screen, its own tabs. Pokémon Storage shows every Pokémon in a grid. */
 .wm-nav { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }

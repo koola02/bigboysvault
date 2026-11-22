@@ -173,6 +173,53 @@
     elder: { name: 'Old Man', skin: '#e9b98c', hair: '#dcdcdc', style: 'short', top: '#6b5a3a', top2: '#8a7a5a', legs: '#4a4a4a', shoes: '#3a2a20', coat: true },
     attendant: { name: 'Training Attendant', skin: '#f3c9a0', hair: '#3a2a20', style: 'short', top: '#3fa05a', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
   };
+  // Release 19a: a game event as a short phrase for the map.
+  function shortLine(e) {
+    const t = e.text || '';
+    switch (e.t) {
+      case 'xp': { const m = t.match(/^(.*) gained/); return `${m ? m[1] : 'Exp.'} +${(e.n || 0).toLocaleString()} Exp.`; }
+      case 'level': { const m = t.match(/^(.*) grew to/); return `${m ? m[1] : 'Level Up'}: Lv. ${e.level}!`; }
+      case 'coins': return `+${(e.n || 0).toLocaleString()} Coins`;
+      case 'txp': return e.n ? `+${e.n} Trainer Exp.` : '';
+      case 'badge': return `${e.name}!`;
+      case 'trainer_level': return `Trainer Lv. ${e.level}!`;
+      case 'evolve_ask': case 'evolve_ready': case 'switch_needed': case 'learn_ask': return '';
+      default: return t;
+    }
+  }
+  // Short phrases popping up over the map one after another, like a hit counter; each goes by itself (release 19a).
+  let popBox = null, popTimer = 0;
+  const popQ = [];
+  function mapPops(list) {
+    popQ.push(...list.filter((x) => x && x.text));
+    if (!popBox || !popBox.isConnected) { popBox = h('div', { class: 'wa-pops', 'aria-live': 'polite' }); LAYER.append(popBox); }
+    if (!popTimer) popNext();
+  }
+  function popNext() {
+    const x = popQ.shift();
+    if (!x) { popTimer = 0; return; }
+    const big = x.t === 'level' || x.t === 'trainer_level' || x.t === 'badge';
+    const el = h('div', { class: `wa-pop ${big ? 'big' : ''} ${x.t === 'coins' ? 'coins' : ''}` }, x.text);
+    popBox.append(el);
+    if (big) snd.jingle('level');
+    setTimeout(() => el.remove(), 1800);
+    popTimer = setTimeout(popNext, 300);
+  }
+  // Release 19a: a game left open across an update picks the update up by itself (the owner kept seeing the old Menu
+  // button: a game opened before an update keeps the old look until the page is loaded again). Every few minutes, and
+  // whenever the tab comes back, it asks which version is current; when it changed, it keeps the trainer's spot and
+  // reloads at the next quiet moment (on the map, not in a battle, a menu or a talk).
+  let updateReady = false;
+  async function checkVersion() {
+    try { const j = await (await fetch(`${API}/version`, { credentials: 'same-origin', cache: 'no-store' })).json(); if (j.v && ROOT.dataset.asset && j.v !== ROOT.dataset.asset) updateReady = true; } catch (_) { /* next time */ }
+  }
+  setInterval(checkVersion, 4 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+  setInterval(() => {
+    if (!updateReady || mode !== 'world' || (typeof P !== 'undefined' && P.moving) || !S || !S.starter) return;
+    updateReady = false; toast('Updating the game…', 1500);
+    Promise.resolve(savePos()).catch(() => {}).then(() => setTimeout(() => location.reload(), 500));
+  }, 1000);
   const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
   const sheets = new Map();
   function sheet(look) {
@@ -2184,8 +2231,24 @@
       field.append(tag); setTimeout(() => tag.remove(), 1500);
       if (FX) await FX.ability(fxs, fxo(side, {}));
     }
+    // Release 19a (the owner: "dialogs after winning the battle is taking too long ... they must show outside (in the
+    // map) instead as short phrases in quick succession like a hit counter"): once the battle is won or the Pokémon
+    // caught, what follows (experience, levels, coins, Trainer Exp., badges...) isn't read out here. It pops up on the
+    // map after the battle closes, a phrase at a time, and goes by itself.
+    const later = [];
+    function afterWin(e) {
+      if (e.t === 'end') result = e.result;
+      if (e.t === 'evolve') { evos.push(e); return; }
+      if (e.t === 'learn_ask') asks.push(e);
+      const s = shortLine(e); if (s) later.push({ text: s, t: e.t });
+      if (e.t === 'end' && e.text) later.unshift(later.pop());
+    }
     async function play(list) {
-      for (const e of list) {
+      const won = list.some((e) => e.t === 'end' && (e.result === 'won' || e.result === 'caught'));
+      let cut = -1;
+      if (won) list.forEach((e, i) => { if ((e.t === 'faint' && e.side === 'foe') || e.t === 'caught') cut = i; });
+      for (const [i, e] of list.entries()) {
+        if (won && i > cut) { afterWin(e); continue; }
         const abSide = abilityOf(e);
         if (abSide) await showAbility(abSide);
         switch (e.t) {
@@ -2355,6 +2418,7 @@
       snd.endBattle(result);
       await sleep(300);
       root.style.transition = 'opacity .35s'; root.style.opacity = '0'; await sleep(360); root.remove();
+      if (later.length) mapPops(later.splice(0));
       for (const e of evos) await evolveScene(e);
       await askEvolutions();
       for (const a of S.learn || []) await learnScene(a);
