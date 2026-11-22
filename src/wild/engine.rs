@@ -52,6 +52,16 @@ pub struct Side {
     /// In love with the Pokémon across (Attract, Cute Charm): half the time it can't attack (release 13b).
     #[serde(default)]
     pub infatuated: bool,
+    /// It used a move that needs a turn to recharge (Blast Burn, Roar of Time ...; release 18c).
+    #[serde(default)]
+    pub recharge: bool,
+    /// The kind of shield up this turn (King's Shield "kings", Spiky Shield "spiky", Baneful Bunker "bunker", Obstruct
+    /// "obstruct"; "" for Protect).
+    #[serde(default)]
+    pub shield: String,
+    /// Times it has been hit while out (Rage Fist).
+    #[serde(default)]
+    pub hits_taken: u32,
 }
 
 /// The battlefield: the weather ("", "rain", "sun", "sand", "hail") and how many turns it has left.
@@ -290,7 +300,7 @@ pub fn damage(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m
 pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field, m: &Move, eff: f64, tidx: usize, rng: &mut Rng) -> (u32, bool) {
     let struggle = m.special == "struggle";
     let physical = m.cls == "physical" || struggle;
-    let (ai, di) = if physical { (1, 2) } else { (3, 4) };
+    let (ai, di) = if physical { (1, 2) } else if m.special == "vs_def" { (3, 2) } else { (3, 4) };
     let crit = !ab::no_crit(target) && rng.unit() < crit_chance(m.crit + us.crit + ab::crit_bonus(user));
     // A critical hit ignores the attacker's lowered stats and the defender's raised ones; Unaware ignores them all.
     let mut a_stage = if crit { us.stages[ai - 1].max(0) } else { us.stages[ai - 1] };
@@ -442,6 +452,11 @@ pub fn inflict(target: &mut Mon, side: &mut Side, ail: &str, kind: &str, field: 
 
 /// Sleep, freeze, paralysis and confusion before a move. Returns false if the Pokémon can't act this turn.
 fn can_act(user: &mut Mon, us: &mut Side, who: &str, uname: &str, rng: &mut Rng, ev: &mut Vec<Value>) -> bool {
+    if us.recharge {
+        us.recharge = false;
+        ev.push(json!({ "t": "text", "text": format!("{uname} must recharge!") }));
+        return false;
+    }
     match user.status.as_str() {
         "slp" => {
             if user.sleep > 0 {
@@ -505,7 +520,10 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     if !can_act(user, us, who, &uname, rng, ev) {
         return (false, false);
     }
-    let Some(m) = mv(slug) else { return (false, false) };
+    let Some(base) = mv(slug) else { return (false, false) };
+    // Signature moves with a rule of their own (release 18c): their type or power this time.
+    let played = played_as(base, user, us, target, field, rng);
+    let m: &Move = played.as_ref().unwrap_or(base);
     ev.push(json!({ "t": "move", "side": who, "move": slug, "type": m.kind, "cls": m.cls, "text": format!("{uname} used {}!", m.name) }));
     if m.special == "splash" {
         ev.push(json!({ "t": "text", "text": "But nothing happened!" }));
@@ -519,14 +537,15 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
         return (false, false);
     }
     let (uidx, tidx) = if me { (0, 1) } else { (1, 0) };
-    if !matches!(m.special.as_str(), "protect") {
+    if !m.special.starts_with("protect") {
         us.protect_n = 0;
     }
     match m.special.as_str() {
-        "protect" => {
+        s if s.starts_with("protect") => {
             let ok = rng.unit() < (1.0 / 3f64).powi(us.protect_n as i32) && !moved_first_last(moved_first, slug);
             if ok {
                 us.protect = true;
+                us.shield = s.strip_prefix("protect:").unwrap_or("").to_string();
                 us.protect_n += 1;
                 ev.push(json!({ "t": "protect", "side": who, "text": format!("{uname} protected itself!") }));
             } else {
@@ -608,6 +627,10 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
     let aims = !(m.cls == "status" && m.on_self && m.ail.is_empty()) && !matches!(m.special.as_str(), "defog");
     if aims && them.protect {
         ev.push(json!({ "t": "text", "text": format!("{tname} protected itself!") }));
+        // Shields that punish a touch (release 18c).
+        if m.cls == "physical" && !them.shield.is_empty() && user.hp > 0 {
+            shield_touch(user, us, &them.shield.clone(), who, &uname, ev);
+        }
         return (false, false);
     }
     // Psychic Terrain: a grounded Pokémon can't be hit by a priority move.
@@ -727,7 +750,7 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             let types: Vec<String> = target.data().types.iter().filter(|t| !(ab::has(user, "scrappy") && (kind == "normal" || kind == "fighting") && *t == "ghost")).cloned().collect();
             effectiveness(kind, &types)
         };
-        let eff = if struggle { 1.0 } else { ghost_hit(&m.kind) };
+        let eff = if struggle { 1.0 } else if m.special == "flying_press" { ghost_hit(&m.kind) * ghost_hit("flying") } else { ghost_hit(&m.kind) };
         if eff == 0.0 {
             ev.push(json!({ "t": "immune", "side": other, "text": immune_text(target, !me) }));
             return (false, false);
@@ -795,6 +818,9 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
             } else if m.cls == "special" {
                 them.hurt_spec += d;
             }
+            if d > 0 {
+                them.hits_taken += 1;
+            }
             ev.push(json!({ "t": "hit", "side": other, "hp": target.hp, "max": target.max_hp(), "eff": eff, "crit": crit, "dmg": d }));
             // A physical move touches: the target's ability may answer.
             if m.cls == "physical" && d > 0 {
@@ -824,6 +850,9 @@ pub fn use_move(user: &mut Mon, us: &mut Side, target: &mut Mon, them: &mut Side
         }
         if toughed {
             ev.push(json!({ "t": "text", "text": format!("{tname} toughed it out so you wouldn't feel sad!") }));
+        }
+        if m.special == "recharge" && dealt > 0 {
+            us.recharge = true;
         }
         // Drain heals the user; a negative drain is recoil (Rock Head and Magic Guard take none, except Struggle's).
         if m.drain > 0 && dealt > 0 && user.hp > 0 {
@@ -1080,7 +1109,59 @@ pub fn field_tick(field: &mut Field, ev: &mut Vec<Value>) {
 pub fn turn_over(a_side: &mut Side, b_side: &mut Side) {
     for s in [a_side, b_side] {
         s.protect = false;
+        s.shield.clear();
         s.turns_in += 1;
+    }
+}
+
+/// A signature move with a rule of its own, as it is played this time (release 18c), or None when it is as written:
+/// Judgment, Techno Blast, Multi-Attack and Revelation Dance take the user's type; Weather Ball the weather's (and
+/// double power); Eruption and Water Spout are weaker the less HP the user has, Crush Grip the less the target has;
+/// Present is a gift of 40, 80 or 120 power; Rage Fist grows 50 for every hit the user has taken.
+pub fn played_as(m: &Move, user: &Mon, us: &Side, target: &Mon, field: &Field, rng: &mut Rng) -> Option<Move> {
+    let mut x = m.clone();
+    match m.special.as_str() {
+        "own_type" => x.kind = user.data().types.first().cloned().unwrap_or_else(|| "normal".into()),
+        "weather_ball" => {
+            let k = match field.weather.as_str() { "sun" => "fire", "rain" => "water", "sand" => "rock", "hail" => "ice", _ => "" };
+            if !k.is_empty() {
+                x.kind = k.into();
+                x.power = 100;
+            }
+        }
+        "eruption" => x.power = (150 * user.hp / user.max_hp().max(1)).max(1),
+        "crush_grip" => x.power = (120 * target.hp / target.max_hp().max(1)).max(1),
+        "present" => x.power = [40, 40, 40, 40, 40, 80, 80, 80, 120, 120][rng.below(10) as usize],
+        "rage_fist" => x.power = 50 + 50 * us.hits_taken.min(6),
+        _ => return None,
+    }
+    Some(x)
+}
+
+/// A touch on a shield (release 18c): King's Shield lowers the attacker's Attack, Obstruct its Defense by two, Spiky
+/// Shield hurts it by an eighth of its HP, Baneful Bunker poisons it.
+fn shield_touch(user: &mut Mon, us: &mut Side, shield: &str, who: &str, uname: &str, ev: &mut Vec<Value>) {
+    match shield {
+        "kings" | "obstruct" => {
+            let (i, n) = if shield == "kings" { (0, 1) } else { (1, 2) };
+            if us.stages[i] > -6 {
+                us.stages[i] = (us.stages[i] - n).max(-6);
+                ev.push(json!({ "t": "stat", "side": who, "stages": us.stages, "up": false, "text": format!("{uname}'s {} {}!", STAGE_NAMES[i], if n > 1 { "harshly fell" } else { "fell" }) }));
+            }
+        }
+        "spiky" => {
+            let d = (user.max_hp() / 8).max(1).min(user.hp);
+            user.hp -= d;
+            ev.push(json!({ "t": "hit", "side": who, "hp": user.hp, "max": user.max_hp(), "eff": 1.0, "crit": false, "dmg": d, "text": format!("{uname} was hurt by the spikes!") }));
+        }
+        "bunker" => {
+            let immune = user.data().types.iter().any(|t| t == "poison" || t == "steel");
+            if user.status.is_empty() && !immune {
+                user.status = "psn".into();
+                ev.push(json!({ "t": "status", "side": who, "status": "psn", "text": format!("{uname} was poisoned!") }));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1183,7 +1264,7 @@ pub fn pick_move(w: &mut Mon, ws: &Side, target: &Mon, ts: &Side, field: &Field,
             return if ws.crit >= 2 { 0.0 } else { 20.0 };
         }
         match m.special.as_str() {
-            "protect" => return if ws.protect_n > 0 { 0.0 } else { 12.0 },
+            s if s.starts_with("protect") => return if ws.protect_n > 0 { 0.0 } else { 12.0 },
             "reflect" => return if field.reflect[1] > 0 { 0.0 } else { 26.0 },
             "light_screen" => return if field.light[1] > 0 { 0.0 } else { 26.0 },
             "spikes" => return if field.spikes[0] >= 3 { 0.0 } else { 18.0 },

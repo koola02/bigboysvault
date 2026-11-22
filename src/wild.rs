@@ -54,6 +54,9 @@ fn genderless() -> i32 {
 pub struct Species {
     /// Its picture's number (a Mega has its own, 10033 on).
     pub id: u32,
+    /// Its signature moves (release 18c, tools/wild_signatures.py): it always knows them from the level it learns them.
+    #[serde(default)]
+    pub sig: Vec<String>,
     /// The Pokédex number shown (a Mega shows its Pokémon's).
     #[serde(default)]
     pub num: u32,
@@ -845,7 +848,19 @@ impl Mon {
         if known.is_empty() {
             known.push("tackle".into());
         }
-        let keep = known.split_off(known.len().saturating_sub(4));
+        let mut keep = known.split_off(known.len().saturating_sub(4));
+        // Its signature moves, once it is the level to know them (release 18c), in place of its weakest others.
+        for sig in &s.sig {
+            let ready = s.learn.iter().any(|(lv, m)| m == sig && *lv <= level) && mv(sig).is_some();
+            if !ready || keep.contains(sig) {
+                continue;
+            }
+            if keep.len() < 4 {
+                keep.push(sig.clone());
+            } else if let Some(i) = (0..keep.len()).filter(|i| !s.sig.contains(&keep[*i])).min_by_key(|i| mv(&keep[*i]).map_or(0, |x| x.power)) {
+                keep[i] = sig.clone();
+            }
+        }
         let moves = keep.into_iter().map(|m| { let pp = mv(&m).map_or(10, |x| x.pp); (m, pp) }).collect();
         let nature = engine::NATURES[rng.below(25) as usize].0.to_string();
         let aslot = Some(rng.below(s.abilities.len().max(1) as u32) as u8);
@@ -3408,7 +3423,7 @@ fn mon_view(m: &Mon) -> Value {
         "id": m.id, "sp": m.sp, "dex": s.id, "num": if s.num > 0 { s.num } else { s.id }, "name": s.name, "shiny": m.shiny, "level": m.level, "hp": m.hp, "max": m.max_hp(),
         "status": m.status, "xp": m.xp, "xp_from": xp_for(&s.growth, m.level), "xp_next": next,
         "stats": [m.stat(0), m.stat(1), m.stat(2), m.stat(3), m.stat(4), m.stat(5)],
-        "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
+        "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()), "sig": s.sig.contains(k) }) }).collect::<Vec<_>>(),
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
         "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "shape": s.shape,
         "uses": item_uses(m).iter().map(|(k, why)| json!([k, why])).collect::<Vec<_>>(),
@@ -3936,7 +3951,7 @@ pub fn home_heal(s: &mut Save, now: i64) {
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
 /// The newest save format: 3 (release 10f, the level tables raised by half).
-pub const SAVE_V: u32 = 6;
+pub const SAVE_V: u32 = 7;
 
 /// Trainer XP owed for what a trainer did before release 12e (the owner, 21 Nov 2026: "corrective action based on the
 /// adjustment of the trainer xp"): 10 for every 150 steps walked, and for each wild win the new 3 a level less the 6 it
@@ -3947,6 +3962,25 @@ pub fn txp_owed(s: &Save) -> (u64, u64, u32) {
     let lvl = if mids.is_empty() { 4.0 } else { mids.iter().sum::<f64>() / mids.len() as f64 };
     let per_win = (lvl * TXP_PER_WILD_LEVEL as f64 - TXP_DEFEAT_WILD as f64).max(0.0);
     (walk, (per_win * f64::from(s.wins)).round() as u64, lvl.round() as u32)
+}
+
+/// The signature moves a trainer's Pokémon are the level for and don't know (release 18c): learned at once with room,
+/// else asked about.
+pub fn offer_signatures(s: &mut Save) {
+    for m in s.mons.iter_mut() {
+        let sp = m.data();
+        for sig in &sp.sig {
+            let ready = sp.learn.iter().any(|(lv, x)| x == sig && *lv <= m.level) && mv(sig).is_some();
+            if !ready || m.moves.iter().any(|x| &x.0 == sig) {
+                continue;
+            }
+            if m.moves.len() < 4 {
+                m.moves.push((sig.clone(), mv(sig).map_or(10, |x| x.pp)));
+            } else if !s.learn.iter().any(|x| x.0 == m.id && &x.1 == sig) {
+                s.learn.push((m.id, sig.clone()));
+            }
+        }
+    }
 }
 
 /// Carries an older save over to today's level tables: every Pokémon and the trainer keep their level and their share
@@ -3983,6 +4017,12 @@ pub fn upgrade(s: &mut Save) {
                 m.dna = dna_of_old(m);
             }
         }
+        s.v = 6;
+    }
+    if s.v == 6 {
+        // Version 6 → 7 (release 18c): a Pokémon caught before signature moves came that is the level to know its own
+        // learns it now if it has room, or is asked about it (it wants to learn ..., like any new move).
+        offer_signatures(s);
         s.v = SAVE_V;
         return;
     }
@@ -4498,6 +4538,53 @@ mod tests {
         assert!(sent >= 3, "the next one came out each time ({sent})");
         assert!(!sends.iter().take(sends.len().saturating_sub(1)).any(|s| s == "weezing"), "the ace last: {sends:?}");
         assert!(s.money > coins0 + 4 * 7 * 15, "each one beaten pays");
+    }
+
+    #[test]
+    fn signature_moves_are_known_and_play_their_own_rules() {
+        // Release 18c: a Pokémon knows its signature move once it is the level; the rules of a few.
+        let mut rng = Rng::seeded(180);
+        assert!(species("mewtwo").unwrap().sig.contains(&"psystrike".to_string()));
+        for _ in 0..5 {
+            let m = Mon::new("mewtwo", 50, false, &mut rng);
+            assert!(m.moves.iter().any(|x| x.0 == "psystrike"), "{:?}", m.moves);
+            let c = Mon::new("charizard", 36, false, &mut rng);
+            assert!(c.moves.iter().any(|x| x.0 == "blast-burn"), "{:?}", c.moves);
+        }
+        // Blast Burn: the user must recharge next turn.
+        let (mut a, mut b) = (Mon::new("charizard", 50, false, &mut rng), Mon::new("snorlax", 50, false, &mut rng));
+        let (mut sa, mut sb, mut f) = (Side::default(), Side::default(), Field::default());
+        let mut ev = vec![];
+        for _ in 0..10 {
+            if sa.recharge { break; }
+            b.hp = b.max_hp();
+            engine::use_move(&mut a, &mut sa, &mut b, &mut sb, &mut f, "blast-burn", true, true, Foe::Wild, &mut rng, &mut ev);
+        }
+        assert!(sa.recharge, "after a hit it must recharge");
+        let mut ev = vec![];
+        engine::use_move(&mut a, &mut sa, &mut b, &mut sb, &mut f, "flamethrower", true, true, Foe::Wild, &mut rng, &mut ev);
+        assert!(ev.iter().any(|e| e["text"].as_str().is_some_and(|t| t.contains("must recharge"))) && !sa.recharge);
+        // Eruption is weaker the less HP the user has; Judgment takes the user's type.
+        let er = mv("eruption").unwrap();
+        a.hp = a.max_hp() / 2;
+        assert_eq!(engine::played_as(er, &a, &sa, &b, &f, &mut rng).unwrap().power, 150 * a.hp / a.max_hp());
+        let arc = Mon::new("arceus", 50, false, &mut rng);
+        assert_eq!(engine::played_as(mv("judgment").unwrap(), &arc, &sa, &b, &f, &mut rng).unwrap().kind, arc.data().types[0]);
+        // King's Shield: a touch lowers the attacker's Attack.
+        let mut aeg = Mon::new("aegislash", 50, false, &mut rng);
+        let (mut s1, mut s2) = (Side::default(), Side::default());
+        let mut ev = vec![];
+        engine::use_move(&mut aeg, &mut s1, &mut a, &mut s2, &mut f, "kings-shield", true, true, Foe::Wild, &mut rng, &mut ev);
+        assert!(s1.protect && s1.shield == "kings");
+        let mut ev = vec![];
+        engine::use_move(&mut a, &mut s2, &mut aeg, &mut s1, &mut f, "tackle", false, false, Foe::Wild, &mut rng, &mut ev);
+        assert_eq!(s2.stages[0], -1, "{ev:?}");
+        // A Pokémon caught before: offered its signature (learned with room, else asked).
+        let mut s = trainer(&mut rng);
+        let (pk, _) = s.add_mon(Mon::new("pikachu", 55, false, &mut rng));
+        s.mon_mut(pk).unwrap().moves = vec![("thunder-shock".into(), 30), ("growl".into(), 40), ("quick-attack".into(), 30), ("thunderbolt".into(), 15)];
+        offer_signatures(&mut s);
+        assert!(s.learn.contains(&(pk, "volt-tackle".to_string())));
     }
 
     #[test]

@@ -188,6 +188,10 @@ button { font: inherit; color: inherit; }
 .wb-opt:active:not(:disabled) { transform: translateY(1px); background: var(--panel-3); }
 .wb-opt.fight { --oc: #ef5a4b; } .wb-opt.catch { --oc: #e33; } .wb-opt.items { --oc: #6cb8ff; } .wb-opt.run { --oc: #9aa3b5; } .wb-opt.swap { --oc: #7fe09a; }
 /* Release 18b: a trainer's team as balls; small pictures in the switch list. */
+/* Release 18c: signature moves. */
+.wm-sig { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font: 800 .62rem/1.5 var(--font); color: #1a1405; background: linear-gradient(90deg, #ffd76a, #ffb347); vertical-align: middle; }
+.wm-move.sig { box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .45); }
+.wb-opt.sig b { color: #ffd76a; }
 .wb-team { display: flex; gap: 4px; margin-top: 5px; }
 .wb-team i { width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(#ef4b4b 0 46%, #222 46% 56%, #f4f4f4 56%); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
 .wb-team i.down { filter: grayscale(1); opacity: .35; }

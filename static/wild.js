@@ -2134,7 +2134,7 @@
       const mm = mine(); menu.className = 'wb-menu';
       const noPP = mm.moves.every((x) => x.pp === 0);
       menu.replaceChildren(...(noPP ? [opt('Struggle', 'No PP Left In Any Move', 'fight', () => act({ kind: 'fight', slot: 0 }))] : mm.moves.map((x, i) => {
-        const b = opt(x.name, `${title(x.type)} · ${CLS[x.cls] || ''} · PP ${x.pp}/${x.max}`, '', () => act({ kind: 'fight', slot: i }), x.pp === 0);
+        const b = opt(x.sig ? `★ ${x.name}` : x.name, `${title(x.type)} · ${CLS[x.cls] || ''} · PP ${x.pp}/${x.max}`, x.sig ? 'sig' : '', () => act({ kind: 'fight', slot: i }), x.pp === 0);
         b.title = `${title(x.type)} · ${CLS[x.cls] || ''}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`;
         b.style.setProperty('--oc', TYPE_C[x.type] || '#888'); return b;
       })), backBtn());
@@ -2629,7 +2629,7 @@
         monItems(body, p, show, false),
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
-        h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: 'wm-move', style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name), h('small', null, `${title(x.type)} · ${CLS[x.cls] || 'Status'}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`))))),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: `wm-move ${x.sig ? 'sig' : ''}`, style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name, x.sig ? h('span', { class: 'wm-sig', title: 'Only its own kind learns this move' }, 'Signature') : null), h('small', null, `${title(x.type)} · ${CLS[x.cls] || 'Status'}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`))))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Nature And Ability'), h('dl', { class: 'wm-facts' },
           h('dt', null, 'Nature'), h('dd', null, p.nature, p.mint ? ` (${p.mint} Mint)` : '', p.nature_up ? ` · +${statNames[p.nature_up]}, −${statNames[p.nature_down]}` : ' · No Change'),
           h('dt', null, 'Training Points'), h('dd', null, (p.evs || []).some((x) => x) ? (p.evs || []).map((x, i) => (x ? `${statNames[i]} ${x}` : '')).filter(Boolean).join(' · ') + ` (${(p.evs || []).reduce((a, b) => a + b, 0)}/510)` : 'None Yet: Beating Pokémon Gives Some'),
