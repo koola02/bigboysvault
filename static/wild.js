@@ -826,7 +826,31 @@
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
-  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && npcBlocks(n)); }
+  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && npcBlocks(n) && !gateInside(m, n)); }
+  // Release 18m (the owner: a trainer who beat Zapdos on Starfall Hill after dawn was stuck there, "the old man thinks
+  // the player cant get in"): a gate only stops the way in. Whoever is already inside walks out. The inside is the ground
+  // the gate's keeper can't reach without crossing the gate (worked out once per gate). Blockade trainers are left out:
+  // they stand on either side of their line, and once beaten they stand aside for good anyway.
+  function gateInside(m, n) {
+    if (n.trainer) return false;
+    if (!n._sides || n._sides.m !== m) {
+      const [gx, gy] = n.blocks, key = (x, y) => y * 4096 + x;
+      const open = (x, y) => m.walk(x, y) && !(x === gx && y === gy) && !m.npcs.some((o) => !o.bg && o !== n && o.x === x && o.y === y);
+      const flood = (starts, skip) => {
+        const seen = new Set(starts.map(([x, y]) => key(x, y))), q = starts.slice();
+        while (q.length) {
+          const [x, y] = q.pop();
+          for (const [a, b] of Object.values(DIRS)) { const nx = x + a, ny = y + b, k = key(nx, ny); if (seen.has(k) || (skip && skip.has(k)) || !open(nx, ny)) continue; seen.add(k); q.push([nx, ny]); }
+        }
+        return seen;
+      };
+      const out = flood([[n.x, n.y]]);
+      const ins = flood(Object.values(DIRS).map(([a, b]) => [gx + a, gy + b]).filter(([x, y]) => open(x, y) && !out.has(key(x, y))), out);
+      // Only when the keeper clearly stands outside (the inside is the smaller side).
+      n._sides = { m, ins: ins.size < out.size ? ins : new Set(), key };
+    }
+    return n._sides.ins.has(n._sides.key(P.x, P.y));
+  }
   // Release 16h: blockade trainers stand aside once beaten; night, tide and puzzle gates open by themselves.
   function npcBlocks(n) {
     const sec = (S && S.secrets) || {};
@@ -953,7 +977,7 @@
       const here = m.t[P.y][P.x], biome = m.biome ? m.biome(P.x, P.y) : '';
       const tall = 'TR2a'.includes(here), road = window.WAMap.ROAD.has(here);
       const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : tall ? 0.12 : road ? 0.015 : biome === 'water' || biome === 'forest' ? 0.08 : biome === 'cave' ? 0.06 : 0.04;
-      if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
+      if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter && secretOpen(wildArea)) {
         stepsSince = 0;
         // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
         if (!S.party.some((p) => p.hp > 0)) { if (!restWarned) { restWarned = true; toast('Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.', 3600); } }
@@ -1943,6 +1967,14 @@
       LAYER.append(pick);
     });
   }
+  // A secret place is open for wild Pokémon (release 18m): its trainers beaten, its puzzle solved, at night, at low tide.
+  function secretOpen(id) {
+    const p = (((S && S.secrets) || {}).places || []).find((x) => x.id === id);
+    if (!p) return true;
+    if (p.kind === 'night') return nightNow() && (S.pass || S.level >= p.unlock);
+    if (p.kind === 'tide') return lowTideNow() && (S.pass || S.level >= p.unlock);
+    return p.ready;
+  }
   const secretName = (id) => (((S && S.secrets && S.secrets.places) || []).find((p) => p.id === id) || {}).name || '';
   // A blockade trainer: their challenge, a one-on-one battle; once beaten, they step aside.
   async function trainerTalk(npc) {
@@ -2658,7 +2690,7 @@
     if (!S || !S.starter) return;
     savePos();
     mode = 'menu'; held.clear(); pathQueue = [];
-    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ['trainers', 'Other Trainers'], ['trades', tradeCount ? `Trades (${tradeCount})` : 'Trades'], ['settings', 'Settings'], ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
+    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ['trainers', 'Other Trainers'], ['trades', tradeCount ? `Trades (${tradeCount})` : 'Trades'], ['settings', 'Settings'], ...(ROOT.dataset.lab === 'true' ? [['kb', 'Knowledge Base']] : []), ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
     let cur = tab;
     const body = h('div', { class: 'wm-in' });
     const bar = h('div', { class: 'wm-tabs', role: 'tablist' });
@@ -2673,20 +2705,109 @@
     const show = (t, arg) => {
       cur = t;
       summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
-      bar.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t || (t === 'tcard' || t === 'offer' ? k === 'trainers' : t === 'mon' ? k === 'team' : t === 'entry' ? k === 'dex' : false)), onclick: () => show(k) }, label)));
+      bar.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t || (t === 'tcard' || t === 'offer' ? k === 'trainers' : t === 'mon' ? k === 'team' : t === 'entry' ? k === 'dex' : t === 'kbmon' ? k === 'kb' : false)), onclick: () => show(k) }, label)));
       bar.querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
       const names = Object.fromEntries(tabs);
-      const monName = t === 'mon' ? ([...S.party, ...(S.storage || [])].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : '';
+      const monName = t === 'mon' ? ([...S.party, ...(S.storage || [])].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : t === 'kbmon' ? ((KB && KB.mons.find((x) => x.key === arg)) || {}).name : '';
       titleEl.textContent = monName || names[t] || 'Menu';
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       // Back To Arcade is at the top of the menu now (release 17e, the owner).
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
-      const done = ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab })[t](body, arg, show);
+      const done = ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
     show(tab, detail);
+  }
+
+  // The knowledge base (release 18m; the owner: "a knowledge base for each pokemons rarity, encounter, capture rates,
+  // level of encounters, etc. only accesible from the menu of admins. having tables, ratity, etc."). The server works it
+  // out from the game's own encounter roll (src/wild/kb.rs) and gives it to the vault's admins only.
+  let KB = null;
+  const kbState = { view: 'mons', q: '', region: '', rarity: '', met: '', shown: 60 };
+  const kbPct = (v) => (v == null ? '' : v >= 10 ? `${Math.round(v)}%` : v >= 1 ? `${v.toFixed(1)}%` : v > 0 ? `${v < 0.01 ? '<0.01' : v.toFixed(2)}%` : '0%');
+  const kbTable = (heads, rows, o = {}) => h('div', { class: 'wk-wrap' }, h('table', { class: 'wk-table' },
+    o.caption ? h('caption', null, o.caption) : null,
+    h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, rows)));
+  const kbLevels = (lv) => (lv[0] === lv[1] ? `${lv[0]}` : `${lv[0]}–${lv[1]}`);
+  async function kbLoad(body) {
+    if (KB) return true;
+    const wait = h('p', { class: 'wd-count' }, 'Loading…'); body.append(wait);
+    try { KB = await api('kb'); } catch (e) { wait.textContent = e.message; return false; }
+    wait.remove(); return true;
+  }
+  async function kbTab(body, _, show) {
+    if (!(await kbLoad(body))) return;
+    const views = h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['mons', 'Pokémon'], ['tiers', 'Rarities'], ['levels', 'Levels']].map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(kbState.view === v), onclick: () => { kbState.view = v; show('kb'); } }, l)));
+    body.append(views);
+    if (kbState.view === 'tiers') {
+      const regions = KB.regions.slice(0, 3);
+      body.append(
+        kbTable(['Rarity', 'In The Wild', 'In Secret Places'], KB.tiers.map((t) => h('tr', null,
+          h('th', { scope: 'row' }, rarityChip(t.key)), h('td', null, kbPct(t.chance)), h('td', null, kbPct(t.secret_chance)))), { caption: 'How Often Each Rarity Is Met' }),
+        kbTable(['Rarity', ...regions], KB.tiers.map((t) => h('tr', null,
+          h('th', { scope: 'row' }, rarityChip(t.key)), ...t.levels.slice(0, regions.length).map((l) => h('td', null, kbLevels(l))))), { caption: 'Wild Levels In Each Region' }),
+        kbTable(['Rarity', 'Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'], KB.tiers.map((t) => h('tr', null,
+          h('th', { scope: 'row' }, rarityChip(t.key)), ...t.catch_full.map((v) => h('td', null, kbPct(v))))), { caption: 'Catch Chance At Full HP' }),
+        kbTable(['Rarity', 'Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'], KB.tiers.map((t) => h('tr', null,
+          h('th', { scope: 'row' }, rarityChip(t.key)), ...t.catch_quarter.map((v) => h('td', null, kbPct(v))))), { caption: 'Catch Chance At A Quarter Of HP' }),
+        kbTable(['Shiny Chance', 'Day', 'Night'], [h('tr', null, h('td', null, kbPct(KB.shiny_rate)), h('td', null, kbPct(100 - KB.night_share * 100)), h('td', null, kbPct(KB.night_share * 100)))], { caption: 'Shiny Chance And The Game Day' }));
+      return;
+    }
+    if (kbState.view === 'levels') {
+      body.append(kbTable(['Pokémon Level', 'Catch Chance Times'], KB.level_bands.map((b) => h('tr', null, h('td', null, `${b.from}–${b.to}`), h('td', null, `× ${b.mult.toFixed(2)}`))), { caption: 'Higher Levels Are Harder To Catch' }),
+        kbTable(['Lowest Level', 'Pokémon'], (() => {
+          const by = new Map(); for (const m of KB.mons) if (m.min_level > 1) { if (!by.has(m.min_level)) by.set(m.min_level, []); by.get(m.min_level).push(m.name); }
+          return [...by].sort((a, b) => a[0] - b[0]).map(([lv, names]) => h('tr', null, h('td', null, String(lv)), h('td', { class: 'wk-names' }, names.join(', '))));
+        })(), { caption: 'The Lowest Level Each Pokémon Is Met At' }));
+      return;
+    }
+    const table = h('div'), count = h('p', { class: 'wd-count' });
+    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { kbState[key] = e.target.value; kbState.shown = 60; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: kbState[key] === String(v) }, l)));
+    const paint = () => {
+      const q = kbState.q.trim().toLowerCase().replace(/^#?0*/, '');
+      const list = KB.mons.filter((m) => {
+        if (q && !m.name.toLowerCase().includes(q) && String(m.num) !== q) return false;
+        if (kbState.rarity && m.tier !== kbState.rarity) return false;
+        if (kbState.region && !m.places.some((p) => String(p.region) === kbState.region)) return false;
+        if (kbState.met === 'wild' && !m.places.length) return false;
+        if (kbState.met === 'not' && m.places.length) return false;
+        return true;
+      });
+      count.textContent = `Showing ${Math.min(list.length, kbState.shown)} Of ${list.length}`;
+      const rows = list.slice(0, kbState.shown).map((m) => h('tr', { class: 'wk-row', tabindex: '0', onclick: () => show('kbmon', m.key), onkeydown: (e) => { if (e.key === 'Enter') show('kbmon', m.key); } },
+        h('th', { scope: 'row' }, h('span', { class: 'wk-mon' }, h('img', { src: spr(m.id), alt: '', loading: 'lazy' }), h('span', null, h('small', null, `No. ${String(m.num).padStart(3, '0')}`), m.name))),
+        h('td', null, rarityChip(m.tier)), h('td', null, String(m.catch_level)),
+        h('td', null, m.places.length ? String(m.places.length) : '–')));
+      table.replaceChildren(kbTable(['Pokémon', 'Rarity', 'Lowest Level', 'Places'], rows),
+        list.length > kbState.shown ? h('button', { type: 'button', class: 'wa-btn ghost sm wk-more', onclick: () => { kbState.shown += 120; paint(); } }, 'Show More') : null);
+    };
+    body.append(h('div', { class: 'wd-tools' },
+      h('input', { type: 'search', placeholder: 'Name Or Number', value: kbState.q, 'aria-label': 'Search Pokémon', oninput: (e) => { kbState.q = e.target.value; kbState.shown = 60; paint(); } }),
+      sel('region', 'All Regions', KB.regions.map((r, i) => [String(i), r])),
+      sel('rarity', 'All Rarities', KB.tiers.map((t) => [t.key, tierName(t.key)])),
+      sel('met', 'Wild Or Not', [['wild', 'Met In The Wild'], ['not', 'Never Met In The Wild']])), count, table);
+    paint();
+  }
+  async function kbMon(body, key, show) {
+    if (!(await kbLoad(body))) return;
+    const m = KB.mons.find((x) => x.key === key); if (!m) return;
+    const from = m.from && KB.mons.find((x) => x.key === m.from);
+    const facts = [['Rarity', rarityChip(m.tier)], ['Shiny Rarity', rarityChip(m.shiny_tier)], ['Lowest Level', String(m.min_level)], ['Types', m.types.map(title).join(' / ')], ['Generation', String(m.gen)],
+      ...(from ? [['Evolves From', from.name]] : []), ...(m.legend ? [['Kind', 'Legendary']] : m.myth ? [['Kind', 'Mythical']] : m.baby ? [['Kind', 'Baby']] : [])];
+    body.append(
+      h('div', { class: 'wk-head' }, h('img', { src: spr(m.id), alt: '' }), h('div', null, h('small', null, `No. ${String(m.num).padStart(3, '0')}`), h('b', null, m.name))),
+      h('dl', { class: 'wk-facts' }, facts.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
+      m.places.length
+        ? kbTable(['Place', 'Chance', 'Shiny', 'Levels'], m.places.map((p) => h('tr', null,
+          h('th', { scope: 'row' }, p.name, h('small', { class: 'wk-sub' }, [KB.regions[p.region] || '', p.secret ? 'Secret' : '', p.time === 'night' ? 'Night Only' : p.time === 'day' ? 'Day Only' : ''].filter(Boolean).join(' · '))),
+          h('td', null, kbPct(p.chance)), h('td', null, kbPct(p.shiny)), h('td', null, kbLevels(p.lv)))), { caption: 'Where It Lives' })
+        : h('p', { class: 'wd-count' }, 'Not met in the wild.'),
+      ...[['catch', `Catch Chance At Level ${m.catch_level}`], ['shiny_catch', `Shiny Catch Chance At Level ${m.catch_level}`]].map(([k, cap]) => kbTable(['Ball', 'Full HP', 'Quarter HP'], ['Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'].map((b, i) => h('tr', null,
+        h('th', { scope: 'row' }, b), h('td', null, kbPct(m[k][i][0])), h('td', null, kbPct(m[k][i][1])))), { caption: cap })),
+      h('button', { type: 'button', class: 'wa-btn ghost sm wk-more', onclick: () => show('kb') }, 'Back To The List'));
   }
 
   // Settings (release 14b): how battles look, kept on this device.

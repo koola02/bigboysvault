@@ -517,7 +517,7 @@ pub async fn trades(State(app): State<App>, h: HeaderMap) -> Res {
         for (id, from, to, give, want, gs, ws, status, created, note) in rows {
             for m in [from, to] {
                 if !saves.contains_key(&m) {
-                    saves.insert(m, wild::load(c, m)?);
+                    saves.insert(m, wild::peek(c, m)?);
                 }
             }
             let (fs, ts) = (&saves[&from], &saves[&to]);
@@ -1306,7 +1306,7 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
     let mut saves: std::collections::HashMap<i64, wild::Save> = std::collections::HashMap::new();
     for o in owned.values().copied().chain(std::iter::once(me)) {
         if let std::collections::hash_map::Entry::Vacant(e) = saves.entry(o) {
-            e.insert(wild::load(c, o)?);
+            e.insert(wild::peek(c, o)?);
         }
     }
     let now = crate::unix_now();
@@ -1330,6 +1330,19 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
     let ms = &saves[&me];
     let next = wild::home_next_room(ms).map(|(level, price)| json!({ "level": level, "price": price }));
     Ok(json!({ "houses": out, "mine": mine, "room": { "cap": wild::home_cap(ms), "next": next } }))
+}
+
+/// `GET /arcade/wild-adventures/kb`: the knowledge base (release 18m): the vault's admins only.
+pub async fn kb(State(app): State<App>, h: HeaderMap) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if m.role != "admin" {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can see this."));
+    }
+    let v = tokio::task::spawn_blocking(wild::kb::knowledge).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(v)).into_response())
 }
 
 /// `GET /arcade/wild-adventures/houses`: every house, its owner and the Pokémon in its yard (everyone sees them).

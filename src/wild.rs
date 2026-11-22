@@ -24,6 +24,7 @@ mod dna;
 mod forage;
 mod houses;
 mod identity;
+pub mod kb;
 mod levels;
 mod secrets;
 mod trading;
@@ -3308,10 +3309,27 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
 
 pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
     let raw: Option<String> = c.query_row("SELECT data FROM wild_saves WHERE member_id=?1", [member], |r| r.get(0)).optional()?;
-    let mut s: Save = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
+    // Release 18m: a save that can't be read is never swapped for a new one (the next move would have written the blank
+    // one over the player's progress). The request fails and the log says why; the save stays as it is.
+    let mut s: Save = match raw {
+        None => Save::default(),
+        Some(r) => serde_json::from_str(&r).map_err(|e| {
+            tracing::error!("wild save of member {member} can't be read: {e}");
+            rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
+        })?,
+    };
     upgrade(&mut s);
     home_heal(&mut s, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64));
     Ok(s)
+}
+
+/// Another trainer's save, only to look at (a list of houses or trades): one that can't be read shows as new rather
+/// than breaking the list for everyone. Never stored.
+pub fn peek(c: &Connection, member: i64) -> rusqlite::Result<Save> {
+    match load(c, member) {
+        Err(rusqlite::Error::FromSqlConversionFailure(..)) => Ok(Save::default()),
+        r => r,
+    }
 }
 
 /// Release 16e: a position saved on the old valley moves to the big one, once. In Pinewood Village it moves with the
