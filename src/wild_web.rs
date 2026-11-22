@@ -1268,18 +1268,22 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
     let mut st = c.prepare("SELECT house, owner FROM wild_houses")?;
     let owned: std::collections::HashMap<i64, i64> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     let mut out = vec![];
-    for (id, name, price) in wild::HOUSES {
+    let houses_of = |o: i64| -> Vec<u32> { owned.iter().filter(|(_, w)| **w == o).map(|(h, _)| *h as u32).collect() };
+    for (id, name, price, region) in wild::HOUSES {
         let owner = owned.get(&i64::from(id)).copied();
         let (who, mons) = match owner {
             Some(o) => {
                 let s = wild::load(c, o)?;
-                (json!({ "id": o, "name": s.name, "look": s.look }), s.home.iter().filter_map(|m| s.mons.iter().find(|x| x.id == *m)).map(wild::home_mini).collect::<Vec<_>>())
+                // Each house shows the Pokémon staying at it (release 17f).
+                let here = wild::home_at(&s, id, &houses_of(o));
+                (json!({ "id": o, "name": s.name, "look": s.look }), here.iter().filter_map(|m| s.mons.iter().find(|x| x.id == *m)).map(wild::home_mini).collect::<Vec<_>>())
             }
             None => (Value::Null, vec![]),
         };
-        out.push(json!({ "id": id, "name": name, "price": price, "owner": who, "mine": owner == Some(me), "mons": mons }));
+        out.push(json!({ "id": id, "name": name, "price": price, "region": region, "region_name": wild::REGION_NAMES.get(region).copied().unwrap_or(""), "owner": who, "mine": owner == Some(me), "mons": mons }));
     }
-    let mine = owned.iter().find(|(_, o)| **o == me).map(|(h, _)| *h);
+    let mut mine: Vec<u32> = houses_of(me);
+    mine.sort_unstable();
     // The trainer's own house room: how many it holds, and the next extra room (Trainer Level, price).
     let ms = wild::load(c, me)?;
     let next = wild::home_next_room(&ms).map(|(level, price)| json!({ "level": level, "price": price }));
@@ -1316,15 +1320,18 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
     let out = with_db(&app, move |c| {
         use rusqlite::OptionalExtension;
         let tx = c.unchecked_transaction()?;
-        let mine: Option<i64> = tx.query_row("SELECT house FROM wild_houses WHERE owner=?1", [me], |r| r.get(0)).optional()?;
+        let mine: Vec<u32> = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([me], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         let mut s = wild::load(&tx, me)?;
+        let at = body["house"].as_u64().unwrap_or(0) as u32;
         let r: Result<String, String> = match body["op"].as_str().unwrap_or("") {
             "buy" => {
                 let id = body["house"].as_i64().unwrap_or(0);
+                let same_region = |region: usize| mine.iter().copied().find(|h| wild::house_info(*h).is_some_and(|x| x.2 == region));
                 match wild::HOUSES.iter().find(|x| i64::from(x.0) == id) {
                     None => Err("There's no such house.".into()),
-                    Some(_) if mine.is_some() => Err(format!("You already own House {}.", mine.unwrap_or(0))),
-                    Some(&(_, name, price)) => {
+                    // One house in each region (release 17f).
+                    Some(&(_, _, _, region)) if same_region(region).is_some() => Err(format!("You already own the {} in {}. One house in each region.", wild::house_info(same_region(region).unwrap_or(0)).map_or("house", |x| x.0), wild::REGION_NAMES.get(region).copied().unwrap_or("this region"))),
+                    Some(&(_, name, price, _)) => {
                         if s.money < price {
                             Err(format!("The {name} costs {price} coins. You have {}.", s.money))
                         } else {
@@ -1339,11 +1346,12 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
                     }
                 }
             }
-            "leave" | "take" | "room" if mine.is_none() => Err("You don't own a house yet.".into()),
+            "leave" | "take" | "room" if mine.is_empty() => Err("You don't own a house yet.".into()),
             "room" => wild::house_room(&mut s),
             "leave" => {
                 let locked = wild::locked_mons(&tx, me)?;
-                wild::house_leave(&mut s, body["mon"].as_u64().unwrap_or(0), &locked).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string())
+                let house = if at == 0 { mine.iter().min().copied().unwrap_or(0) } else { at };
+                wild::house_leave(&mut s, body["mon"].as_u64().unwrap_or(0), &locked, house, &mine).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string())
             }
             "take" => wild::house_take(&mut s, body["mon"].as_u64().unwrap_or(0)).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string()),
             _ => Err("Choose what to do.".into()),

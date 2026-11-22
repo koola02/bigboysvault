@@ -933,6 +933,26 @@
     rect(m, 36, 87, 6, 2, '6');
     sign(44, 86, 'Wailmer Bay. Watch for Wailmer leaping offshore!');
 
+    // ---------------------------------------------------------------- Seaside Lane (release 17f): four beach houses for sale
+    // The owner (22 Nov 2026): "region 3 and up should have house for sale as well". On the bay's grass above the beach
+    // boardwalk, east of Azureport: each a house, a deck yard inside a low wooden fence, a path down to the sand.
+    m.houses = [];
+    const plot = (id, x0, y0, w, kind, name) => {
+      const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
+      const b = building(hx, y0, hw, 3, kind, name); b.house = id;
+      set(m, x0, y0 + 1, 'f'); set(m, x0 + w - 1, y0 + 1, 'f');
+      rect(m, x0, y0 + 3, 1, 4, 'X'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'X'); rect(m, x0, y0 + 6, w, 1, 'X');
+      rect(m, x0 + 1, y0 + 3, w - 2, 3, 'd');
+      rect(m, door, y0 + 3, 1, 4, '6');
+      const yard = [];
+      for (let y = y0 + 3; y < y0 + 6; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) yard.push([x, y]);
+      m.houses.push({ id, name, kind, x: hx, y: y0, w: hw, door: [door, y0 + 2], gate: [door, y0 + 6], yard, mailbox: [door + 1, y0 + 6] });
+    };
+    rect(m, 46, 77, 40, 8, 'S');
+    plot(13, 46, 77, 9, 'beach1', 'Beach Cottage'); plot(14, 56, 77, 9, 'beach2', "Surfer's Shack");
+    plot(15, 66, 77, 9, 'beach3', 'Coral House'); plot(16, 76, 77, 9, 'beach4', 'Lighthouse View');
+    sign(87, 84, 'Seaside Lane. Beach houses for sale.');
+
     // ---------------------------------------------------------------- the Tide Pools (new): rocky shore at the bay's end
     land(154, 76, 54, 34, 'tide_pools', 'S', 331, 'M');
     for (let i = 0, r = rand(332); i < 12; i++) blob(m, 156 + r() * 48, 80 + r() * 26, 2 + r() * 3, 1.5 + r() * 2, 'M', 3320 + i, ['S'], 0.35);

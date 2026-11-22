@@ -990,6 +990,9 @@ pub struct Save {
     /// Which Azure Coast: 2 is the big one (release 16g).
     #[serde(default)]
     pub coast_v: u32,
+    /// Which house each Pokémon at home stays at (release 17f: a house in each region).
+    #[serde(default)]
+    pub home_house: BTreeMap<u64, u32>,
     /// Trainers beaten at the secret places, and puzzles solved there (release 16h).
     #[serde(default)]
     pub beaten: BTreeSet<String>,
@@ -3212,6 +3215,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
+        "home_house": save.home_house,
         "finds_today": save.finds_today, "finds_a_day": FINDS_A_DAY,
         "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps, "pvp_battles": save.pvp_battles, "pvp_wins": save.pvp_wins,
         "evolutions": save.evolutions.iter().filter_map(|(id, into)| { let m = save.mon(*id)?; let s = species(into)?; Some(json!({ "mon": id, "into": into, "name": m.data().name, "into_name": s.name, "dex": m.data().id, "into_dex": s.id, "shiny": m.shiny })) }).collect::<Vec<_>>(),
@@ -4739,16 +4743,27 @@ pub fn pvp_reward(save: &mut Save, txp: u64, mons: &[(u64, u64)], won: bool, now
 
 // ---------------------------------------------------------------- Pinewood's houses (release 10i)
 
-/// The houses (the owner, 21 Nov 2026: "Each residential house can only be owned by ONE trainer"): (number,
-/// name, price in coins). One house a trainer (my call: there are only eight).
-pub const HOUSES: [(u32, &str, u64); 12] = [
-    (1, "Wooden House", 6000), (2, "Suburban Home", 8000), (3, "Countryside Cottage", 4000), (4, "Family House", 10000),
-    (5, "Minimalist House", 9000), (6, "Garden House", 7000), (7, "Picket Fence House", 6500), (8, "Patio House", 7500),
+/// The houses (the owner, 21 Nov 2026: "Each residential house can only be owned by ONE trainer"): (number, name,
+/// price in coins, region: 0 Verdant Valley, 1 the Emberfall Highlands, 2 the Azure Coast). A trainer may own one house
+/// in each region (release 17f, the owner, 22 Nov 2026: "Allow each player to buy one house each region"; it was one
+/// house a trainer). Every region from Region 3 on has houses for sale (the owner); a new region adds its own here when
+/// its map is built.
+pub const HOUSES: [(u32, &str, u64, usize); 16] = [
+    (1, "Wooden House", 6000, 0), (2, "Suburban Home", 8000, 0), (3, "Countryside Cottage", 4000, 0), (4, "Family House", 10000, 0),
+    (5, "Minimalist House", 9000, 0), (6, "Garden House", 7000, 0), (7, "Picket Fence House", 6500, 0), (8, "Patio House", 7500, 0),
     // Emberfall Village's houses (release 15b; the owner, 22 Nov 2026: moved up from Cinderpeak, "Those houses are
     // claimable"), built of the highlands' own stone.
-    (9, "Stone House", 8000), (10, "Red Roof House", 8500), (11, "Mountain Lodge", 9500), (12, "Old Farmhouse", 7500),
+    (9, "Stone House", 8000, 1), (10, "Red Roof House", 8500, 1), (11, "Mountain Lodge", 9500, 1), (12, "Old Farmhouse", 7500, 1),
+    // The Azure Coast's beach houses on Seaside Lane, by Wailmer Bay (release 17f).
+    (13, "Beach Cottage", 9000, 2), (14, "Surfer's Shack", 8000, 2), (15, "Coral House", 10000, 2), (16, "Lighthouse View", 11000, 2),
 ];
-/// Pokémon that can stay at a house.
+/// A house's name and region.
+pub fn house_info(id: u32) -> Option<(&'static str, u64, usize)> {
+    HOUSES.iter().find(|h| h.0 == id).map(|h| (h.1, h.2, h.3))
+}
+/// The regions' names, for the houses.
+pub const REGION_NAMES: [&str; 3] = ["Verdant Valley", "Emberfall Highlands", "Azure Coast"];
+/// Pokémon that can stay at a house (each house the trainer owns holds this many, more with the room bought).
 pub const HOME_MAX: usize = 5;
 /// Room for 5 more Pokémon at the house (the owner, 22 Nov 2026): (Trainer Level it opens at, price in coins; my call
 /// on the prices, near what the houses cost).
@@ -4776,14 +4791,41 @@ pub fn house_room(save: &mut Save) -> Result<String, String> {
 }
 
 pub fn houses_migrate(c: &Connection) -> rusqlite::Result<()> {
-    c.execute_batch("CREATE TABLE IF NOT EXISTS wild_houses(house INTEGER PRIMARY KEY, owner INTEGER NOT NULL UNIQUE, claimed INTEGER NOT NULL);")
+    c.execute_batch("CREATE TABLE IF NOT EXISTS wild_houses(house INTEGER PRIMARY KEY, owner INTEGER NOT NULL, claimed INTEGER NOT NULL);")?;
+    // Release 17f: one house in each region. The first table allowed one house a trainer (owner UNIQUE): copied over,
+    // every house and owner kept.
+    let sql: String = c.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='wild_houses'", [], |r| r.get(0))?;
+    if sql.contains("UNIQUE") {
+        c.execute_batch(
+            "SAVEPOINT houses_17f;
+             CREATE TABLE wild_houses_17f(house INTEGER PRIMARY KEY, owner INTEGER NOT NULL, claimed INTEGER NOT NULL);
+             INSERT INTO wild_houses_17f(house, owner, claimed) SELECT house, owner, claimed FROM wild_houses;
+             DROP TABLE wild_houses;
+             ALTER TABLE wild_houses_17f RENAME TO wild_houses;
+             RELEASE houses_17f;",
+        )?;
+    }
+    c.execute_batch("CREATE INDEX IF NOT EXISTS idx_wild_houses_owner ON wild_houses(owner);")
+}
+
+/// Which of the trainer's houses each Pokémon at home stays at (release 17f): its own house, or, for one left before
+/// there could be several houses, the trainer's first.
+pub fn home_house_of(save: &Save, mon: u64, houses: &[u32]) -> Option<u32> {
+    save.home_house.get(&mon).copied().filter(|h| houses.contains(h)).or_else(|| houses.iter().min().copied())
+}
+/// The trainer's Pokémon staying at one of their houses.
+pub fn home_at(save: &Save, house: u32, houses: &[u32]) -> Vec<u64> {
+    save.home.iter().copied().filter(|m| home_house_of(save, *m, houses) == Some(house)).collect()
 }
 
 /// A Pokémon goes to stay at its trainer's house: it stays theirs, but can't battle, walk, trade or train until it
 /// comes back (like one at the Training Center).
-pub fn house_leave(save: &mut Save, id: u64, locked: &[u64]) -> Out {
-    if save.home.len() >= home_cap(save) {
-        return Err(format!("Your house has room for {} Pokémon. Bring one back first.", home_cap(save)));
+pub fn house_leave(save: &mut Save, id: u64, locked: &[u64], house: u32, houses: &[u32]) -> Out {
+    if !houses.contains(&house) {
+        return Err("That isn't your house.".into());
+    }
+    if home_at(save, house, houses).len() >= home_cap(save) {
+        return Err(format!("This house has room for {} Pokémon. Bring one back first.", home_cap(save)));
     }
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
@@ -4805,6 +4847,7 @@ pub fn house_leave(save: &mut Save, id: u64, locked: &[u64]) -> Out {
     }
     save.mon_mut(id).expect("checked").away = true;
     save.home.push(id);
+    save.home_house.insert(id, house);
     Ok(vec![json!({ "t": "text", "text": format!("{name} is staying at your house.") })])
 }
 
@@ -4812,6 +4855,7 @@ pub fn house_leave(save: &mut Save, id: u64, locked: &[u64]) -> Out {
 pub fn house_take(save: &mut Save, id: u64) -> Out {
     let i = save.home.iter().position(|x| *x == id).ok_or("That Pokémon isn't at your house.")?;
     save.home.remove(i);
+    save.home_house.remove(&id);
     let m = save.mon_mut(id).ok_or("That Pokémon isn't yours.")?;
     m.away = false;
     let name = m.data().name.clone();
@@ -4833,6 +4877,31 @@ pub fn home_mini(m: &Mon) -> Value {
 #[cfg(test)]
 mod house_tests {
     use super::*;
+
+    #[test]
+    fn a_house_in_each_region_each_with_its_own_pokemon() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE wild_houses(house INTEGER PRIMARY KEY, owner INTEGER NOT NULL UNIQUE, claimed INTEGER NOT NULL); INSERT INTO wild_houses VALUES (3, 7, 1);").unwrap();
+        houses_migrate(&c).unwrap();
+        c.execute("INSERT INTO wild_houses VALUES (9, 7, 2)", []).unwrap();
+        let n: i64 = c.query_row("SELECT COUNT(*) FROM wild_houses WHERE owner=7", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 2, "the old one kept; a second, in another region, now allowed");
+        houses_migrate(&c).unwrap();
+        assert!((1..=3).all(|r| HOUSES.iter().filter(|h| h.3 == r - 1).count() >= 4), "every region has houses for sale");
+        assert_eq!(house_info(13).unwrap().2, 2);
+        let mut rng = Rng::seeded(51);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let ids: Vec<u64> = std::iter::once(s.party[0]).chain((0..4).map(|_| s.add_mon(Mon::new("pidgey", 5, false, &mut rng)).0)).collect();
+        s.home = vec![ids[1]];
+        assert_eq!(home_at(&s, 3, &[3, 9]), vec![ids[1]], "a Pokémon left before stays at the first house");
+        house_leave(&mut s, ids[2], &[], 9, &[3, 9]).unwrap();
+        assert_eq!(home_at(&s, 9, &[3, 9]), vec![ids[2]], "each house has its own");
+        assert!(house_leave(&mut s, ids[3], &[], 13, &[3, 9]).is_err(), "only at one's own house");
+        house_take(&mut s, ids[2]).unwrap();
+        assert!(!s.home_house.contains_key(&ids[2]));
+    }
 
     #[test]
     fn the_house_gets_room_for_five_more_at_trainer_levels_15_and_30() {
@@ -4859,7 +4928,7 @@ mod house_tests {
         let extra = Mon::new("rattata", 20, false, &mut rng);
         let (id, _) = s.add_mon(extra);
         home_heal(&mut s, 1000);
-        house_leave(&mut s, id, &[]).unwrap();
+        house_leave(&mut s, id, &[], 1, &[1]).unwrap();
         let max = s.mon(id).unwrap().max_hp();
         s.mon_mut(id).unwrap().hp = 0;
         s.mon_mut(id).unwrap().status = "psn".into();
@@ -4880,18 +4949,18 @@ mod house_tests {
         set_character(&mut s, "ash", "Red", 1).unwrap();
         choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
         let lead = s.party[0];
-        assert!(house_leave(&mut s, lead, &[]).unwrap_err().contains("at least one"), "the team keeps one");
+        assert!(house_leave(&mut s, lead, &[], 1, &[1]).unwrap_err().contains("at least one"), "the team keeps one");
         let ids: Vec<u64> = (0..6).map(|_| s.add_mon(Mon::new("pidgey", 5, false, &mut rng)).0).collect();
         set_buddy(&mut s, ids[0]).unwrap();
         for id in &ids[..5] {
-            house_leave(&mut s, *id, &[]).unwrap();
+            house_leave(&mut s, *id, &[], 1, &[1]).unwrap();
         }
         assert_eq!(s.home.len(), 5);
         assert_eq!(s.buddy, 0, "the Buddy stays home too");
-        assert!(house_leave(&mut s, ids[5], &[]).unwrap_err().contains("room for 5"));
+        assert!(house_leave(&mut s, ids[5], &[], 1, &[1]).unwrap_err().contains("room for 5"));
         assert!(s.mons.iter().filter(|m| s.home.contains(&m.id)).all(|m| m.away), "they can't battle, walk or trade");
-        assert!(house_leave(&mut s, ids[0], &[]).is_err(), "not twice");
-        assert!(house_leave(&mut s, ids[5], &[ids[5]]).is_err());
+        assert!(house_leave(&mut s, ids[0], &[], 1, &[1]).is_err(), "not twice");
+        assert!(house_leave(&mut s, ids[5], &[ids[5]], 1, &[1]).is_err());
         house_take(&mut s, ids[2]).unwrap();
         assert!(!s.mon(ids[2]).unwrap().away && s.home.len() == 4);
         assert!(house_take(&mut s, ids[2]).is_err(), "not twice");

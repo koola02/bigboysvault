@@ -157,6 +157,11 @@
     house2: { roof: '#3f4a63', roof2: '#56637f', sign: '', door: '#c9a46a', home: true },
     house3: { roof: '#2f5a4a', roof2: '#46806a', sign: '', door: '#c9a46a', home: true },
     house4: { roof: '#7a3a2a', roof2: '#a8503a', sign: '', door: '#c9a46a', home: true },
+    // The Azure Coast's beach houses on Seaside Lane (release 17f): sea-bright roofs.
+    beach1: { roof: '#1f7f8a', roof2: '#2fa6b3', sign: '', door: '#f4e3b0', home: true },
+    beach2: { roof: '#c4583e', roof2: '#e8775a', sign: '', door: '#f4e3b0', home: true },
+    beach3: { roof: '#3c8f7a', roof2: '#5fc0a5', sign: '', door: '#f4e3b0', home: true },
+    beach4: { roof: '#b8913f', roof2: '#e0b75a', sign: '', door: '#f4e3b0', home: true },
   };
   // Stores in the Research Lab's look (the owner, 21 Nov 2026: "identifiable base on the store or shop offers like
   // icecream logo on the ice cream shop"): cream plaster and dark timber, a slate roof in the store's colour, its sign,

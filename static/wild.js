@@ -1305,7 +1305,7 @@
       else if (b.kind === 'mart') talk(m.npcs.find((n) => n.id === 'clerk'));
       else if (b.kind === 'lab') talk(m.npcs.find((n) => n.id === 'oak'));
       else if (b.kind === 'training') say(['The Pokémon Training Center. Walk in through the door!'], { who: b.name });
-      else if (b.house) housePanel(b.house);
+      else if (b.house) houseDoor(b.house);
       else if (TOWN_LINES[b.kind]) say([TOWN_LINES[b.kind]], { who: b.name });
       else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
       return;
@@ -1445,16 +1445,21 @@
     const close = h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Close');
     const box = h('div', { class: 'wa-ask house', role: 'dialog', 'aria-label': `House ${id}` });
     const act = async (body) => { try { const j = await api('house', body); HOUSES = j.list; yardsFromHouses(); updateHud(); toast(j.text, 3200); closeAsk(); housePanel(id); } catch (e) { toast(e.message, 3200); } };
+    const mineIds = HOUSES.mine || [];
     if (!info.owner) {
-      const owns = HOUSES.mine;
-      box.append(h('b', null, `House ${id} · ${info.name}`), h('p', null, owns ? `You already own House ${owns}. One house a trainer.` : `For sale: ${info.price.toLocaleString()} coins. You have ${(S.money || 0).toLocaleString()}. Your Pokémon can stay here (up to 5) and play in the yard.`),
+      // One house in each region (release 17f).
+      const ownedHere = mineIds.map((h) => HOUSES.houses.find((x) => x.id === h)).find((x) => x && x.region === info.region);
+      const owns = ownedHere ? `the ${ownedHere.name} in ${ownedHere.region_name}. One house in each region` : '';
+      box.append(h('b', null, `House ${id} · ${info.name}`), h('p', null, owns ? `You already own ${owns}.` : `For sale: ${info.price.toLocaleString()} coins. You have ${(S.money || 0).toLocaleString()}. Your Pokémon can stay here (up to 5) and play in the yard.`),
         h('div', { class: 'wa-ask-row' }, owns ? null : h('button', { type: 'button', class: 'wa-btn', disabled: (S.money || 0) < info.price, onclick: () => act({ op: 'buy', house: id }) }, `Buy · ${info.price.toLocaleString()}`), close));
     } else if (info.mine) {
-      const home = S.home || [];
-      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.hp < p.max ? ' · Resting' : ''}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
+      // Only the Pokémon staying at this house (release 17f); one left before there were several stays at the first.
+      const atHouse = (mon) => { const h = (S.home_house || {})[mon]; return mineIds.includes(h) ? h : Math.min(...mineIds); };
+      const home = (S.home || []).filter((p) => atHouse(p.id) === id);
+      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark() : null), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.hp < p.max ? ' · Resting' : ''}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
       const pickList = () => {
         const mine = [...S.party, ...(S.storage || [])].filter((p) => !p.away);
-        box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id }) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
+        box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id, house: id }) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark() : null), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
       };
       // Room for 5 more at Trainer Level 15 and 5 more at Level 30 (the owner, 22 Nov 2026), bought here.
       const room = HOUSES.room || { cap: 5, next: null }, cap = room.cap || 5, nx = room.next;
@@ -1462,11 +1467,37 @@
         h('button', { type: 'button', class: 'wa-btn ghost', disabled: (S.level || 0) < nx.level || (S.money || 0) < nx.price, onclick: () => act({ op: 'room' }) }, `Room For 5 More · ${nx.price.toLocaleString()}`),
         (S.level || 0) < nx.level ? h('small', null, `Opens At Trainer Level ${nx.level}`) : (S.money || 0) < nx.price ? h('small', null, `You Have ${(S.money || 0).toLocaleString()} Coins`) : null) : null;
       box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of ${cap} Staying`), list, more,
-        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= cap, onclick: pickList }, 'Leave A Pokémon'), close));
+        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= cap, onclick: pickList }, 'Leave A Pokémon'),
+          mineIds.length > 1 ? h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); houseTravel(id); } }, 'Travel') : null, close));
     } else {
       box.append(h('b', null, `${info.owner.name}'s House`), h('p', null, info.mons.length ? `${info.mons.map((p) => p.name).join(', ')} ${info.mons.length === 1 ? 'lives' : 'live'} here. Only ${info.owner.name} can look after them.` : `Only ${info.owner.name} can look after this house.`), h('div', { class: 'wa-ask-row' }, close));
     }
     askBox = box; LAYER.append(box); const f = box.querySelector('button'); if (f) f.focus();
+  }
+
+  // A house door (release 17f): your own house is a tunnel to your houses in the other regions. With more than one, the
+  // door asks where to go; otherwise it opens the house.
+  async function houseDoor(id) {
+    if (askBox || mode !== 'world') return;
+    await refreshHouses();
+    const info = HOUSES && HOUSES.houses.find((x) => x.id === id);
+    if (info && info.mine && (HOUSES.mine || []).length > 1) { houseTravel(id); return; }
+    housePanel(id);
+  }
+  async function houseTravel(id) {
+    const others = (HOUSES.mine || []).filter((h) => h !== id).map((h) => HOUSES.houses.find((x) => x.id === h)).filter(Boolean);
+    const info = HOUSES.houses.find((x) => x.id === id);
+    const pick = await say(['Which house would you like to go to?'], { who: info ? info.name : 'Your House', choices: [...others.map((x) => `${x.name} · ${x.region_name}`), 'This House', 'Not Now'] });
+    if (pick == null || pick < 0) return;
+    if (pick === others.length) { housePanel(id); return; }
+    const to = others[pick];
+    if (!to) return;
+    let where = null;
+    for (const mp of Object.values(MAPS)) { const hs = (mp.houses || []).find((x) => x.id === to.id); if (hs) { where = [mp.id, hs.door[0], hs.door[1] + 1]; break; } }
+    if (!where) return;
+    snd.ui('door');
+    await fadeTo(async () => { P.map = where[0]; P.x = where[1]; P.y = where[2]; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; placeBuddy(); savePos(true); });
+    toast(`Welcome to your ${to.name}!`, 2600);
   }
 
   async function hereTick() {
@@ -1567,7 +1598,7 @@
       if (!list.length) box.append(h('p', null, 'You have no Pokémon in Storage.'));
       box.append(h('ul', { class: 'joy-list' }, ...list.map((m) => h('li', { class: 'joy-row' },
         h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: '' }),
-        h('div', null, h('b', null, m.call || m.name, gsym(m), m.shiny ? shinyMark(true) : null, h('small', null, ` Lv. ${m.level}`)), rarityChip(m.tier)),
+        h('div', null, h('b', null, m.call || m.name, gsym(m), m.shiny ? shinyMark() : null, h('small', null, ` Lv. ${m.level}`)), rarityChip(m.tier)),
         m.blocked ? h('span', { class: 'joy-fee' }, m.blocked) : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => confirmOne(m) }, `${m.reward.toLocaleString()} Coins`)))),
         h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Close')));
     };
