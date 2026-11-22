@@ -47,7 +47,7 @@
   // ---------------------------------------------------------------- where the player has been (kept on this device)
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} } };
   function load(m, p, who) {
-    const key = `wa-seen-1:${who}:${m.id}`;
+    const key = `wa-seen-2:${who}:${m.id}`; // 2: the big valley (release 16e)
     if (p.key === key) return;
     p.key = key; p.bits = new Uint8Array(Math.ceil((m.w * m.h) / 8));
     const raw = store.get(key);

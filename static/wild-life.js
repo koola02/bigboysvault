@@ -76,9 +76,10 @@
     { mon: 382, map: 'azure', zones: ['moonlit'], on: 'W', water: true, far: true, effect: 'water', key: 'wa-kyogre', name: 'Kyogre', msg: 'Something huge is surfacing out at sea... Kyogre!', stays: true },
   ];
   // Where people stop to watch Pinewood's screens (facing up).
-  const SCREEN_SPOTS = [[73, 52], [75, 52], [74, 53], [55, 44], [66, 44]];
+  // Release 16e: Verdant Valley is 176 × 150 and Pinewood Village moved by (80, 74) (static/wild-map.js VALLEY_SHIFT).
+  const SCREEN_SPOTS = [[153, 126], [155, 126], [154, 127], [135, 118], [146, 118]];
   // Officer Jenny's patrol, along the valley's paths (she turns back now and then).
-  const PATROL = [[31, 47], [31, 41], [31, 34], [31, 30], [22, 30], [14, 30], [14, 25], [8, 23], [14, 26], [14, 30], [31, 30], [40, 28], [47, 28], [48, 22], [47, 28], [32, 28], [32, 18], [32, 12], [32, 20], [31, 30], [31, 38]];
+  const PATROL = [[111, 121], [111, 112], [111, 100], [111, 86], [90, 86], [70, 86], [60, 86], [55, 86], [55, 70], [55, 50], [57, 44], [75, 44], [88, 44], [88, 50], [100, 50], [111, 50], [111, 64], [111, 76], [130, 76], [150, 76], [150, 62], [150, 76], [111, 76], [111, 100], [111, 114]];
   const HIDDEN = ['shore', 'glade', 'cave', 'depths'];
 
   function create(h) {
@@ -390,7 +391,7 @@
 
     // ------------------------------------------------------------ Pokémon that rest, swim, play or appear
     function sight(spec) { const s = ent(Object.assign({ present: false, rotates: true, chance: 0.5 }, spec)); sights.push(s); return s; }
-    const snorlax = sight({ mon: 143, map: 'valley', motion: 'sleep', scale: 1.55, chance: 0.4, spots: [[21, 27], [43, 26], [51, 18], [9, 28], [38, 34]] });
+    const snorlax = sight({ mon: 143, map: 'valley', motion: 'sleep', scale: 1.55, chance: 0.4, spots: [[100, 96], [130, 70], [80, 80], [74, 119], [160, 100]] });
     const lapras = sight({ mon: 131, map: 'valley', motion: 'swim', scale: 1.2, chance: 0.55, water: true });
     const skitty = sight({ mon: 300, map: 'valley', motion: 'play', rotates: false, zone: 'village', speed: 2.2 });
     const mewtwo = sight({ mon: 150, map: 'valley', motion: 'hover', scale: 1.3, rotates: false });
@@ -404,12 +405,12 @@
         place(s, spot[0], spot[1], 'down');
       } else if (s === lapras) {
         const water = [];
-        for (let y = 7; y < 18; y++) for (let x = 4; x < 21; x++) if (m.t[y][x] === 'W' && m.z[y][x] === 'lake') water.push([x, y]);
-        const c = water.filter(([x, y]) => Math.abs(x - 12) + Math.abs(y - 12) < 5);
+        for (let y = 55; y < 83; y++) for (let x = 12; x < 48; x++) if (m.t[y][x] === 'W' && m.z[y][x] === 'lake') water.push([x, y]);
+        const c = water.filter(([x, y]) => Math.abs(x - 24) + Math.abs(y - 62) < 8);
         const sp = pick(c.length ? c : water); place(s, sp[0], sp[1], 'left'); s.water = water; s.next = 0;
       } else if (s === skitty) {
         const ok = []; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.z[y][x] === 'village' && m.walk(x, y) && 'LG'.includes(m.t[y][x]) && !m.npcs.some((n) => n.x === x && n.y === y)) ok.push([x, y]);
-        s.ok = ok; const sp = pick(ok.filter(([x, y]) => y >= 44 && y <= 49 && x >= 28 && x <= 36)) || pick(ok); place(s, sp[0], sp[1], 'left');
+        s.ok = ok; const sp = pick(ok.filter(([x, y]) => y >= 118 && y <= 123 && x >= 108 && x <= 116)) || pick(ok); place(s, sp[0], sp[1], 'left');
       }
       s.present = true; s.leaving = false; s.next = 0;
     }

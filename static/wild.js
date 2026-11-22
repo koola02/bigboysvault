@@ -953,8 +953,8 @@
     const m = map();
     const T = 16, anim = Math.floor(now / 450) % 2, wanim = Math.floor(now / 300) % 4;
     if (mode === 'title') { P.map = 'valley'; }
-    const cx = mode === 'title' ? 20 * 16 + Math.sin(camX / 200) * 120 : P.px + 8;
-    const cy = mode === 'title' ? 32 * 16 : P.py + 8;
+    const cx = mode === 'title' ? 111 * 16 + Math.sin(camX / 200) * 120 : P.px + 8; // the meadow by the village gate (release 16e)
+    const cy = mode === 'title' ? 100 * 16 : P.py + 8;
     camX = mode === 'title' ? camX : 0;
     let fx = cx - (view.bw - 2) / 2 - 1, fy = cy - (view.bh - 2) / 2 - 1;
     fx = Math.max(0, Math.min(m.w * T - view.bw, fx)); fy = Math.max(0, Math.min(m.h * T - view.bh, fy));

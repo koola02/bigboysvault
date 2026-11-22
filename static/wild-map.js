@@ -43,7 +43,8 @@
   function scatter(m, x, y, w, h, c, p, seed, onto) { const r = rand(seed); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (inb(m, i, j) && onto.includes(m.t[j][i]) && r() < p) m.t[j][i] = c; }
 
   // ------------------------------------------------------------------ Verdant Valley
-  function valley() {
+  // Pinewood Village and the valley as they were up to release 16d; release 16e keeps the village from it (`valley`).
+  function pinewood() {
     // 96 × 76 since release 10i: Pinewood grew east (a shopping street, a food square, houses) and a road leads on.
     const m = grid(96, 76, 'E');
     m.id = 'valley'; m.name = 'Verdant Valley';
@@ -249,6 +250,188 @@
     bg('w1', 74, 52, 'trainerf', 'up'); // watching the big screen
     npc('gateguard', 94, 46, 'jenny', 'left', ['This is the Sakura Town gate. The road leads on to Voltaris City.', 'Voltaris City is still being built. Come back later!']);
     npc('gateguard2', 94, 47, 'hiker', 'left', ['Hard hats only past this point! Voltaris City opens soon.']);
+    return m;
+  }
+
+  // ------------------------------------------------------------------ Region 1, six times bigger (release 16e)
+  // The owner (22 Nov 2026): "increase each region 6x its current size, each area of each region should be extended
+  // (except the town) and the places where wild pokemons appear should extend a lot more ... you can add areas as you
+  // see fit". Pinewood Village is kept exactly as it was (built by `pinewood` above) and set into the south-east corner
+  // of a valley of 176 × 150 tiles (was 96 × 76): every tile of it moves by VALLEY_SHIFT, and saved positions in the
+  // village move with it (src/wild.rs `move_to_big_valley`). Around it: Whispering Meadow north of the village gate,
+  // Mosswood Forest across the north-east with Hidden Glade in its far corner, the mountains and Emberstone Cave's mouth
+  // inside Pebble Ridge (new), Crystal Lake in the west with Moonlit Shore hidden behind the trees to its north, Willow
+  // Creek (new) running south from the lake, and the Old Orchard (new) west of the village through a gate in its fence.
+  // Three corners are kept as thick woods for the secret places still to come (release 16i).
+  const VALLEY_SHIFT = [80, 74];
+  // A rough, natural blob: an ellipse whose edge wanders (three waves round it), filled with `c` where `only` allows.
+  function blob(m, cx, cy, rx, ry, c, seed, only, rough = 0.22) {
+    const r = rand(seed), a1 = r() * 6.3, a2 = r() * 6.3, a3 = r() * 6.3;
+    for (let y = Math.floor(cy - ry * 1.4); y <= cy + ry * 1.4; y++) for (let x = Math.floor(cx - rx * 1.4); x <= cx + rx * 1.4; x++) {
+      if (!inb(m, x, y) || (only && !only.includes(m.t[y][x]))) continue;
+      const dx = (x - cx) / rx, dy = (y - cy) / ry, th = Math.atan2(dy, dx);
+      const edge = 1 + rough * (0.5 * Math.sin(3 * th + a1) + 0.3 * Math.sin(5 * th + a2) + 0.2 * Math.sin(7 * th + a3));
+      if (dx * dx + dy * dy <= edge * edge) m.t[y][x] = c;
+    }
+  }
+  // Trees creep in along a place's edges, so no place ends in a ruler-straight line.
+  function ragged(m, x0, y0, w, h, seed, depth = 3) {
+    const r = rand(seed);
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const d = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y);
+      if (d < depth && m.t[y][x] === 'G' && r() < (depth - d) / (depth + 1.5)) m.t[y][x] = 'E';
+    }
+  }
+  // A path that crosses water on a bridge.
+  function trail(m, pts, wide = 2) {
+    const wet = new Set();
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if ('WR'.includes(m.t[y][x])) wet.add(y * m.w + x);
+    path(m, pts, 'P', wide);
+    for (const i of wet) { const x = i % m.w, y = (i / m.w) | 0; if (m.t[y][x] === 'P') m.t[y][x] = 'Q'; }
+  }
+  // Wild patches: `n` blobs of tall grass (or another tile) scattered over a place's open ground.
+  function patches(m, x0, y0, w, h, n, seed, c = 'T', size = [3, 7, 2, 4]) {
+    const r = rand(seed);
+    for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), size[0] + r() * (size[1] - size[0]), size[2] + r() * (size[3] - size[2]), c, seed * 31 + i, ['G', 'F'], 0.3);
+  }
+
+  function valley() {
+    const old = pinewood();
+    const m = grid(176, 150, 'E');
+    m.id = 'valley'; m.name = 'Verdant Valley';
+    const [DX, DY] = VALLEY_SHIFT, X0 = 18, Y0 = 37;
+    // ---------------------------------------------------------------- Pinewood Village, moved as it was
+    for (let y = Y0; y < old.h; y++) for (let x = X0; x < old.w; x++) { m.t[y + DY][x + DX] = old.t[y][x]; m.z[y + DY][x + DX] = old.z[y][x]; }
+    const inBlock = (x, y) => x >= X0 && y >= Y0;
+    const mv = (p) => [p[0] + DX, p[1] + DY];
+    for (const b of old.buildings) { if (!inBlock(b.x, b.y)) continue; m.buildings.push(Object.assign({}, b, { x: b.x + DX, y: b.y + DY, door: b.door[0] < 0 ? b.door : mv(b.door) })); }
+    for (const w of old.warps) if (inBlock(w.x, w.y)) m.warps.push(Object.assign({}, w, { x: w.x + DX, y: w.y + DY }));
+    m.houses = (old.houses || []).map((h) => Object.assign({}, h, { x: h.x + DX, y: h.y + DY, door: mv(h.door), gate: mv(h.gate), mailbox: mv(h.mailbox), yard: h.yard.map(mv) }));
+    for (const n of old.npcs) if (inBlock(n.x, n.y)) m.npcs.push(Object.assign({}, n, { x: n.x + DX, y: n.y + DY }, n.blocks ? { blocks: mv(n.blocks) } : {}));
+    for (const s of old.signs) if (inBlock(s.x, s.y)) m.signs.push(Object.assign({}, s, { x: s.x + DX, y: s.y + DY }));
+    m.gate = Object.assign({}, old.gate, { x: old.gate.x + DX, y1: old.gate.y1 + DY, y2: old.gate.y2 + DY });
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+
+    // ---------------------------------------------------------------- Whispering Meadow (6×): north of the village
+    rect(m, 60, 62, 115, 48, 'G'); zone(m, 60, 62, 115, 48, 'meadow');
+    ragged(m, 60, 62, 115, 48, 101);
+    patches(m, 60, 62, 115, 48, 30, 102);
+    for (let i = 0, r = rand(103); i < 7; i++) blob(m, 66 + r() * 100, 66 + r() * 38, 1.6 + r() * 2, 1.4 + r() * 1.5, 'E', 1030 + i, ['G', 'T'], 0.4); // copses
+    blob(m, 142, 92, 6, 3.5, 'W', 104, ['G', 'T', 'F', 'E']); // a pond
+    for (let y = 86; y < 100; y++) for (let x = 133; x < 152; x++) if (m.t[y][x] === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => m.t[y + b][x + a] === 'W')) m.t[y][x] = (x + y) % 3 ? 'R' : 'G';
+    scatter(m, 60, 62, 115, 48, 'F', 0.05, 105, ['G']);
+    scatter(m, 60, 62, 115, 48, 'B', 0.012, 106, ['G']);
+
+    // ---------------------------------------------------------------- Mosswood Forest (6×): the north-east
+    rect(m, 118, 4, 56, 56, 'G'); zone(m, 118, 4, 56, 56, 'forest');
+    scatter(m, 118, 4, 56, 56, 'E', 0.32, 111, ['G']);
+    for (let i = 0, r = rand(112); i < 12; i++) { const x = 120 + Math.floor(r() * 48), y = 6 + Math.floor(r() * 48), w = 5 + Math.floor(r() * 4), h = 4 + Math.floor(r() * 4); rect(m, x, y, w, h, 'G'); blob(m, x + w / 2, y + h / 2, w / 2 - 0.5, h / 2 - 0.5, 'T', 1120 + i, ['G'], 0.3); }
+    trail(m, [[150, 62], [150, 40], [130, 40], [130, 14], [158, 14]]);
+    trail(m, [[150, 40], [167, 40], [167, 22]]);
+    trail(m, [[130, 30], [121, 30]]);
+    trail(m, [[150, 52], [164, 52], [164, 46]]);
+    rect(m, 119, 4, 13, 9, 'E'); // the woods kept for a secret place (release 16i)
+    // Hidden Glade, the far north-east corner, past a gap between two trees.
+    rect(m, 161, 0, 15, 12, 'E'); rect(m, 163, 1, 11, 9, 'G'); zone(m, 161, 0, 15, 12, ''); zone(m, 163, 1, 11, 9, 'glade');
+    blob(m, 168, 5, 3.5, 2.2, 'T', 113, ['G']); scatter(m, 163, 1, 11, 9, 'F', 0.12, 114, ['G']);
+    rect(m, 159, 12, 2, 3, 'G'); set(m, 162, 9, 'g'); set(m, 162, 10, 'G'); set(m, 161, 10, 'G'); set(m, 160, 10, 'G'); set(m, 160, 11, 'G'); set(m, 160, 12, 'G');
+    rect(m, 158, 13, 3, 2, 'G'); zone(m, 158, 10, 5, 5, 'forest');
+
+    // ---------------------------------------------------------------- Pebble Ridge (new) and the mountains with the cave
+    rect(m, 62, 4, 54, 55, 'G'); zone(m, 62, 4, 54, 55, 'ridge');
+    ragged(m, 62, 4, 54, 55, 121);
+    blob(m, 88, 20, 13, 10, 'M', 122, null, 0.18);                     // the mountain with Emberstone Cave
+    for (const [x, y, rx, ry, s] of [[70, 34, 4, 3, 123], [106, 12, 5, 4, 124], [104, 44, 4, 3, 125], [74, 50, 3, 2.5, 126], [97, 33, 3, 2, 127]]) blob(m, x, y, rx, ry, 'M', s, ['G', 'E'], 0.3);
+    patches(m, 62, 4, 54, 55, 14, 128);
+    scatter(m, 62, 4, 54, 55, 'K', 0.05, 129, ['G']);
+    scatter(m, 62, 4, 54, 55, 'F', 0.02, 130, ['G']);
+    rect(m, 63, 4, 13, 10, 'E');                                        // kept for a secret place (release 16i)
+    rect(m, 86, 30, 5, 1, 'M'); set(m, 88, 30, 'N');                    // the cave mouth
+    m.warps.push({ x: 88, y: 30, to: 'cave', tx: 20, ty: 27, dir: 'up', area: 'cave' });
+    trail(m, [[111, 108], [111, 50], [88, 50], [88, 31]]);              // the village gate, north through the meadow, up to the cave
+    rect(m, 87, 31, 3, 1, 'P'); rect(m, 111, 107, 2, 4, 'P');            // joined to the village's north gate
+    trail(m, [[88, 44], [57, 44]]);                                     // across the ridge to the lake
+    trail(m, [[111, 76], [150, 76], [150, 62]]);                        // the meadow to the forest
+
+    // ---------------------------------------------------------------- Crystal Lake (6×): the west
+    rect(m, 2, 38, 57, 67, 'G'); zone(m, 2, 38, 57, 67, 'lake');
+    ragged(m, 2, 38, 57, 67, 141);
+    blob(m, 29, 68, 18, 14, 'W', 142, ['G'], 0.2); blob(m, 17, 55, 8, 6, 'W', 143, ['G']); blob(m, 41, 82, 9, 6, 'W', 144, ['G']); blob(m, 24, 84, 6, 4, 'W', 145, ['G']);
+    for (let pass = 0; pass < 3; pass++) for (let y = 39; y < 104; y++) for (let x = 3; x < 58; x++) {
+      const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b][x + a] === 'W').length;
+      if (m.t[y][x] === 'W' && wet <= 1) m.t[y][x] = 'G'; else if (m.t[y][x] === 'G' && wet >= 3) m.t[y][x] = 'W';
+    }
+    blob(m, 31, 69, 3.5, 2.5, 'G', 146, ['W'], 0.2); set(m, 31, 69, 'E'); set(m, 32, 70, 'B'); // an island
+    for (let y = 38; y < 105; y++) for (let x = 2; x < 59; x++) {
+      if (m.t[y][x] !== 'G' || m.z[y][x] !== 'lake') continue;
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => m.t[y + b][x + a] === 'W')) continue;
+      m.t[y][x] = y > 88 && x > 30 && x < 44 ? 'S' : ((x * 7 + y * 11) % 9 < 6 ? 'R' : 'G');
+    }
+    patches(m, 2, 38, 57, 67, 8, 147, 'R', [2, 4, 1.5, 3]);
+    scatter(m, 2, 38, 57, 67, 'F', 0.05, 148, ['G']);
+    trail(m, [[59, 86], [55, 86], [55, 96], [40, 96]]);                 // from the meadow round the south shore
+    trail(m, [[111, 86], [60, 86]]);
+    trail(m, [[57, 44], [55, 44], [55, 86]]);                           // up the east shore to the ridge, off the water's edge
+    rect(m, 46, 62, 4, 2, 'Q'); rect(m, 44, 62, 2, 2, 'Q');             // a dock
+    for (let x = 44; x < 55; x++) for (const y of [62, 63]) if ('GRSF'.includes(m.t[y][x])) m.t[y][x] = 'Q';
+
+    // ---------------------------------------------------------------- Moonlit Shore (6×, hidden): behind the lake's trees
+    rect(m, 1, 0, 32, 32, 'S'); zone(m, 1, 0, 32, 32, 'shore');
+    blob(m, 6, 3, 9, 5, 'W', 151, ['S'], 0.25); blob(m, 26, 2, 7, 3, 'W', 152, ['S'], 0.25); blob(m, 3, 16, 3, 6, 'W', 153, ['S'], 0.3);
+    for (let y = 0; y < 32; y++) for (let x = 1; x < 33; x++) if (m.t[y][x] === 'S' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inb(m, x + a, y + b) && m.t[y + b][x + a] === 'W')) m.t[y][x] = (x * 5 + y * 3) % 4 ? 'R' : 'S';
+    blob(m, 18, 20, 10, 6, 'G', 154, ['S'], 0.3); patches(m, 8, 14, 22, 14, 5, 155, 'T', [2, 4, 1.5, 2.5]);
+    scatter(m, 1, 0, 32, 32, 'E', 0.025, 156, ['G']); ragged(m, 1, 0, 32, 32, 157, 2);
+    rect(m, 13, 0, 4, 3, 'S');                                          // the beach path north to the Azure Coast
+    m.warps.push({ x: 14, y: 0, to: 'azure', tx: 18, ty: 69, dir: 'up' }, { x: 15, y: 0, to: 'azure', tx: 19, ty: 69, dir: 'up' });
+    for (let y = 32; y <= 37; y++) set(m, 20, y, 'g');                  // the hidden way in from the lake: through the trees
+    rect(m, 19, 30, 3, 2, 'S'); set(m, 20, 38, 'G'); set(m, 20, 39, 'G');
+
+    // ---------------------------------------------------------------- Willow Creek (new): a river south from the lake
+    rect(m, 2, 105, 39, 44, 'G'); zone(m, 2, 105, 39, 44, 'creek');
+    ragged(m, 2, 105, 39, 44, 161);
+    for (let y = 80; y < 149; y++) { const cx = Math.round(22 + 7 * Math.sin(y / 7) + (y < 105 ? (105 - y) * 0.25 : 0)); for (let x = cx - 1; x <= cx + 1; x++) if (inb(m, x, y) && m.t[y][x] !== 'E' || (y >= 105 && inb(m, x, y))) m.t[y][x] = 'W'; }
+    for (let y = 105; y < 149; y++) for (let x = 2; x < 41; x++) if (m.t[y][x] === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inb(m, x + a, y + b) && m.t[y + b][x + a] === 'W')) m.t[y][x] = (x + y * 2) % 3 ? 'R' : 'G';
+    patches(m, 2, 105, 39, 44, 6, 162);
+    scatter(m, 2, 105, 39, 44, 'F', 0.05, 163, ['G']); scatter(m, 2, 105, 39, 44, 'E', 0.04, 164, ['G']);
+    rect(m, 2, 136, 13, 13, 'E');                                       // kept for a secret place (release 16i)
+    trail(m, [[40, 96], [40, 126]]);                                    // down the east bank
+    trail(m, [[40, 116], [8, 116]]);                                    // over the river
+    rect(m, 2, 147, 39, 2, 'E');
+
+    // ---------------------------------------------------------------- The Old Orchard (new): west of the village
+    rect(m, 42, 113, 55, 36, 'G'); zone(m, 42, 113, 55, 36, 'orchard');
+    for (let y = 116; y < 146; y += 4) for (let x = 45; x < 95; x += 3) if (x !== 69 && x !== 72) set(m, x, y, 'E');
+    patches(m, 42, 113, 55, 36, 10, 171, 'T', [2, 5, 1, 1.5]);
+    scatter(m, 42, 113, 55, 36, 'F', 0.04, 172, ['G']);
+    ragged(m, 42, 113, 55, 36, 173, 2);
+    trail(m, [[40, 126], [97, 126]]);                                   // the orchard lane, from the creek to the village's west gate
+    rect(m, 97, 126, 2, 2, 'P');
+    trail(m, [[70, 104], [70, 126]]);                                   // up to the meadow
+    rect(m, 42, 147, 56, 2, 'E');
+
+    // ---------------------------------------------------------------- the edges stay wooded
+    for (let x = 0; x < m.w; x++) { if (m.t[m.h - 1][x] !== 'X') m.t[m.h - 1][x] = 'E'; }
+    for (let y = 0; y < m.h; y++) { m.t[y][m.w - 1] = 'E'; if (!'WSR'.includes(m.t[y][0])) m.t[y][0] = 'E'; }
+    for (let x = 33; x < m.w; x++) m.t[0][x] = 'E';
+    set(m, 14, 0, 'S'); set(m, 15, 0, 'S'); set(m, 13, 0, 'S'); set(m, 16, 0, 'S');
+
+    // ---------------------------------------------------------------- signs and people out in the valley
+    sign(113, 85, 'West: Crystal Lake. East: Mosswood Forest.');
+    sign(87, 34, 'Emberstone Cave. Trainers of Level 5 and up only.');
+    sign(69, 104, 'South: the Old Orchard.');
+    sign(42, 98, 'South: Willow Creek.');
+    sign(149, 63, 'Mosswood Forest.');
+    npc('guard', 89, 31, 'hiker', 'down', ['The cave is dangerous. Come back at Trainer Level 5!'], { gate: 'cave', blocks: [88, 31], unlock: 5 });
+    npc('shoreguard', 13, 0, 'hiker', 'right', ['The beach path north runs on to the Azure Coast. Trainers of Level 20 and up may go on.'], { gate: 'coast', blocks: [14, 0], unlock: 20 });
+    npc('shoreguard2', 16, 0, 'jenny', 'left', ['Sea air ahead! The coast is open to trainers of Level 20 and up.'], { gate: 'coast', blocks: [15, 0], unlock: 20 });
+    npc('fisher', 46, 61, 'fisher', 'down', ['Magikarp is weak... but be patient with it!', 'At night, Clefairy dance by the water.']);
+    npc('bug', 151, 44, 'bugcatcher', 'down', ['Bug Pokémon evolve fast. Caterpie becomes Metapod at Lv. 7!', 'The forest goes on and on. I heard a time-travelling Pokémon rests somewhere in the far corner.']);
+    npc('lass', 100, 95, 'villager2', 'up', ['Rarer Pokémon are harder to catch. Great Balls help!', 'The meadow is so big now. I keep finding new patches of tall grass!']);
+    npc('hiker2', 99, 48, 'hiker', 'left', ['Pebble Ridge! Rock and Ground Pokémon love it up here.', 'Watch the boulders: Geodude look just like them.']);
+    npc('farmer', 74, 124, 'elder', 'down', ['Welcome to the Old Orchard. The trees are older than the village!', 'Bug and Grass Pokémon come for the fallen fruit.']);
+    npc('angler', 36, 117, 'fisher', 'left', ['Willow Creek runs all the way from Crystal Lake.', 'Water Pokémon follow the current. Look in the reeds!']);
+    npc('hint', 22, 40, 'villager1', 'up', ['There is a sandy shore hidden somewhere north of this lake.', 'The trees here grow close together... but not everywhere.']);
     return m;
   }
 
@@ -510,7 +693,7 @@
     rect(m, 1, 49, 30, 23, 'S'); zone(m, 1, 49, 31, 23, 'seabreeze');
     rect(m, 18, 64, 2, 8, '6'); rect(m, 8, 49, 2, 4, '6'); rect(m, 8, 53, 12, 2, '6'); rect(m, 18, 53, 2, 11, '6');
     // The entrance from Moonlit Shore (Verdant Valley) at the bottom.
-    m.warps.push({ x: 18, y: 71, to: 'valley', tx: 5, ty: 1, dir: 'down' }, { x: 19, y: 71, to: 'valley', tx: 6, ty: 1, dir: 'down' });
+    m.warps.push({ x: 18, y: 71, to: 'valley', tx: 14, ty: 1, dir: 'down' }, { x: 19, y: 71, to: 'valley', tx: 15, ty: 1, dir: 'down' });
     building(3, 50, 4, 3, 'house', 'Fisher House'); building(11, 56, 4, 3, 'house2', 'Net House'); building(3, 60, 4, 3, 'house3', 'Old Boathouse');
     stall(22, 51, 'store_fish', 'Fish Market', 'FRESH FISH'); stall(26, 51, 'store_squid', 'Grilled Squid', 'SQUID');
     for (const x of [23, 27]) { set(m, x, 55, 'u'); set(m, x - 1, 55, 'q'); set(m, x + 1, 55, 'q'); }
@@ -564,7 +747,7 @@
     dig(12, 19, 5, 4); rect(m, 13, 20, 3, 1, 'W'); rect(m, 13, 21, 4, 1, 'W'); rect(m, 14, 22, 2, 1, 'W');
     zone(m, 0, 0, 42, 30, 'cave');
     set(m, 20, 28, 'U'); set(m, 21, 28, 'U');
-    m.warps.push({ x: 20, y: 28, to: 'valley', tx: 32, ty: 10, dir: 'down' }, { x: 21, y: 28, to: 'valley', tx: 32, ty: 10, dir: 'down' });
+    m.warps.push({ x: 20, y: 28, to: 'valley', tx: 88, ty: 32, dir: 'down' }, { x: 21, y: 28, to: 'valley', tx: 88, ty: 32, dir: 'down' });
     // Emberstone Depths, past a ledge in the east: hotter, darker, stronger.
     // The only way in is the ledge (V) at the end of the north tunnel, which the hiker beside it keeps shut until Level 10.
     dig(24, 5, 6, 2);
@@ -602,7 +785,7 @@
     rect(m, 8, 10, 4, 2, 'r');
     for (const [x, y] of [[1, 2], [6, 2], [13, 2], [1, 12], [18, 12], [18, 6], [6, 11], [13, 11]]) set(m, x, y, 'p');
     set(m, 9, 12, 'e'); set(m, 10, 12, 'e');
-    m.warps.push({ x: 9, y: 12, to: 'valley', tx: 28, ty: 54, dir: 'down' }, { x: 10, y: 12, to: 'valley', tx: 28, ty: 54, dir: 'down' });
+    m.warps.push({ x: 9, y: 12, to: 'valley', tx: 108, ty: 128, dir: 'down' }, { x: 10, y: 12, to: 'valley', tx: 108, ty: 128, dir: 'down' });
     m.spots = [[3, 8], [15, 8], [9, 7]];
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
     npc('attendant', 9, 2, 'attendant', 'down', ['Welcome to the Pokémon Training Center! I can train one of your Pokémon while you explore.'], { action: 'training' });
@@ -640,7 +823,7 @@
       // (the forest places; beside trees and palms), roads and walkways, and grass for the rest (tall grass, short grass,
       // scorched grass, sand dunes, ash). Each brings only its own types.
       const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
-      const FOREST_ZONES = new Set(['forest', 'glade']);
+      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard']);
       m.biome = (x, y) => {
         if (!inb(m, x, y)) return '';
         const c = m.t[y][x];
@@ -656,5 +839,5 @@
     return maps;
   }
 
-  root.WAMap = { build, WALK, WILD, ROAD };
+  root.WAMap = { build, WALK, WILD, ROAD, VALLEY_SHIFT };
 })(typeof window !== 'undefined' ? window : globalThis);

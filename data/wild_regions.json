@@ -1435,6 +1435,687 @@
           ]
         },
         {
+          "id": "orchard",
+          "name": "Old Orchard",
+          "unlock": 1,
+          "levels": [
+            3,
+            7
+          ],
+          "wild": [
+            {
+              "p": "ariados",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "beedrill",
+              "w": 3,
+              "level": 11
+            },
+            {
+              "p": "bellossom",
+              "w": 3,
+              "level": 11
+            },
+            {
+              "p": "bellsprout",
+              "w": 10
+            },
+            {
+              "p": "butterfree",
+              "w": 3,
+              "level": 11
+            },
+            {
+              "p": "caterpie",
+              "w": 10
+            },
+            {
+              "p": "exeggcute",
+              "w": 10
+            },
+            {
+              "p": "exeggutor",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "gloom",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "heracross",
+              "w": 10
+            },
+            {
+              "p": "hoppip",
+              "w": 10
+            },
+            {
+              "p": "jumpluff",
+              "w": 3,
+              "level": 11
+            },
+            {
+              "p": "kakuna",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "ledian",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "ledyba",
+              "w": 10
+            },
+            {
+              "p": "metapod",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "oddish",
+              "w": 10
+            },
+            {
+              "p": "paras",
+              "w": 10
+            },
+            {
+              "p": "parasect",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "pineco",
+              "w": 10
+            },
+            {
+              "p": "pinsir",
+              "w": 10
+            },
+            {
+              "p": "scyther",
+              "w": 10
+            },
+            {
+              "p": "skiploom",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "spinarak",
+              "w": 10
+            },
+            {
+              "p": "sunflora",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "sunkern",
+              "w": 10
+            },
+            {
+              "p": "tangela",
+              "w": 10
+            },
+            {
+              "p": "venomoth",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "venonat",
+              "w": 10
+            },
+            {
+              "p": "victreebel",
+              "w": 3,
+              "level": 11
+            },
+            {
+              "p": "vileplume",
+              "w": 3,
+              "level": 11
+            },
+            {
+              "p": "weedle",
+              "w": 10
+            },
+            {
+              "p": "weepinbell",
+              "w": 6,
+              "level": 9
+            },
+            {
+              "p": "yanma",
+              "w": 10
+            },
+            {
+              "p": "articuno",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "ho-oh",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "lugia",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "mew",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "mewtwo",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "moltres",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "raikou",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "zapdos",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "snorlax",
+              "w": 3
+            }
+          ]
+        },
+        {
+          "id": "creek",
+          "name": "Willow Creek",
+          "unlock": 1,
+          "levels": [
+            4,
+            8
+          ],
+          "wild": [
+            {
+              "p": "ampharos",
+              "w": 3,
+              "level": 12
+            },
+            {
+              "p": "azumarill",
+              "w": 3,
+              "level": 12
+            },
+            {
+              "p": "chinchou",
+              "w": 10
+            },
+            {
+              "p": "cloyster",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "dewgong",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "electabuzz",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "electrode",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "flaaffy",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "goldeen",
+              "w": 10
+            },
+            {
+              "p": "golduck",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "gyarados",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "horsea",
+              "w": 10
+            },
+            {
+              "p": "kingler",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "krabby",
+              "w": 10
+            },
+            {
+              "p": "lanturn",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "lapras",
+              "w": 10
+            },
+            {
+              "p": "magikarp",
+              "w": 10
+            },
+            {
+              "p": "mantine",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "mareep",
+              "w": 10
+            },
+            {
+              "p": "marill",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "octillery",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "pikachu",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "politoed",
+              "w": 3,
+              "level": 12
+            },
+            {
+              "p": "poliwag",
+              "w": 10
+            },
+            {
+              "p": "poliwhirl",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "poliwrath",
+              "w": 3,
+              "level": 12
+            },
+            {
+              "p": "psyduck",
+              "w": 10
+            },
+            {
+              "p": "qwilfish",
+              "w": 10
+            },
+            {
+              "p": "raichu",
+              "w": 3,
+              "level": 12
+            },
+            {
+              "p": "remoraid",
+              "w": 10
+            },
+            {
+              "p": "seadra",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "seaking",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "seel",
+              "w": 10
+            },
+            {
+              "p": "shellder",
+              "w": 10
+            },
+            {
+              "p": "slowbro",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "slowking",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "slowpoke",
+              "w": 10
+            },
+            {
+              "p": "starmie",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "staryu",
+              "w": 10
+            },
+            {
+              "p": "tentacool",
+              "w": 10
+            },
+            {
+              "p": "tentacruel",
+              "w": 6,
+              "level": 10
+            },
+            {
+              "p": "voltorb",
+              "w": 10
+            },
+            {
+              "p": "articuno",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "ho-oh",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "lugia",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "mew",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "mewtwo",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "moltres",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "raikou",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "zapdos",
+              "w": 1,
+              "level": 10
+            }
+          ]
+        },
+        {
+          "id": "ridge",
+          "name": "Pebble Ridge",
+          "unlock": 1,
+          "levels": [
+            6,
+            11
+          ],
+          "wild": [
+            {
+              "p": "aerodactyl",
+              "w": 10
+            },
+            {
+              "p": "cubone",
+              "w": 10
+            },
+            {
+              "p": "diglett",
+              "w": 10
+            },
+            {
+              "p": "donphan",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "dugtrio",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "geodude",
+              "w": 10
+            },
+            {
+              "p": "gligar",
+              "w": 10
+            },
+            {
+              "p": "golem",
+              "w": 3,
+              "level": 15
+            },
+            {
+              "p": "graveler",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "hitmonchan",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "hitmonlee",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "hitmontop",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "larvitar",
+              "w": 10
+            },
+            {
+              "p": "machamp",
+              "w": 3,
+              "level": 15
+            },
+            {
+              "p": "machoke",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "machop",
+              "w": 10
+            },
+            {
+              "p": "mankey",
+              "w": 10
+            },
+            {
+              "p": "marowak",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "onix",
+              "w": 10
+            },
+            {
+              "p": "phanpy",
+              "w": 10
+            },
+            {
+              "p": "primeape",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "pupitar",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "rhydon",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "rhyhorn",
+              "w": 10
+            },
+            {
+              "p": "sandshrew",
+              "w": 10
+            },
+            {
+              "p": "sandslash",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "steelix",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "sudowoodo",
+              "w": 6,
+              "level": 13
+            },
+            {
+              "p": "tyranitar",
+              "w": 3,
+              "level": 15
+            },
+            {
+              "p": "articuno",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "celebi",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "entei",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "ho-oh",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "lugia",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "mew",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "mewtwo",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "moltres",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "raikou",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "suicune",
+              "w": 1,
+              "level": 10
+            },
+            {
+              "p": "zapdos",
+              "w": 1,
+              "level": 10
+            }
+          ]
+        },
+        {
           "id": "cave",
           "name": "Emberstone Cave",
           "unlock": 5,

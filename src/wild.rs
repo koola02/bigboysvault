@@ -971,6 +971,9 @@ pub struct Save {
     /// The save's format: 2 from the new experience curves (21 Nov 2026).
     #[serde(default)]
     pub v: u32,
+    /// Which Verdant Valley the saved position is on: 2 is the big one (release 16e).
+    #[serde(default)]
+    pub valley_v: u32,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1135,7 +1138,10 @@ pub const TXP_DEX_MILESTONE: u64 = 300;
 const DEX_MILESTONES: [usize; 9] = [10, 25, 50, 75, 100, 150, 200, 250, 300];
 
 /// Where a new trainer starts: in front of Pinewood Village's Poké Center.
-pub const HOME: (&str, i32, i32) = ("valley", 30, 45);
+pub const HOME: (&str, i32, i32) = ("valley", 110, 119);
+/// Release 16e: Verdant Valley grew to 176 × 150 and Pinewood Village moved as a whole by this much (static/wild-map.js
+/// `VALLEY_SHIFT`); the old village block was x ≥ 18, y ≥ 37.
+pub const VALLEY_SHIFT: (i32, i32) = (80, 74);
 
 impl Save {
     pub fn level(&self) -> u32 {
@@ -3192,6 +3198,27 @@ pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
     Ok(s)
 }
 
+/// Release 16e: a position saved on the old valley moves to the big one, once. In Pinewood Village it moves with the
+/// village (by `VALLEY_SHIFT`), so the player stands where they stood; out in the old meadow, lake or forest, which
+/// were rebuilt, they wake at home in the village. Other maps are untouched.
+pub fn move_to_big_valley(s: &mut Save) {
+    if s.valley_v >= 2 {
+        return;
+    }
+    // A position outside the old 96 × 76 valley can only be on the new one already.
+    if s.map == "valley" && s.x < 96 && s.y < 76 {
+        if s.x >= 18 && s.y >= 37 {
+            s.x += VALLEY_SHIFT.0;
+            s.y += VALLEY_SHIFT.1;
+        } else {
+            s.x = HOME.1;
+            s.y = HOME.2 + 2;
+            s.dir = "down".into();
+        }
+    }
+    s.valley_v = 2;
+}
+
 /// Pokémon staying at the trainer's house heal (the owner, 22 Nov 2026: "Add healing power for pokemons left there,
 /// just assign hp per min"): 5% of their HP every minute, so full in 20 minutes; a fainted one is back on its feet after
 /// its first minute; its condition clears once it's full. Counted in whole minutes from `home_at`, so nothing is lost
@@ -3238,6 +3265,7 @@ pub fn txp_owed(s: &Save) -> (u64, u64, u32) {
 /// Carries an older save over to today's level tables: every Pokémon and the trainer keep their level and their share
 /// of the way to the next one.
 pub fn upgrade(s: &mut Save) {
+    move_to_big_valley(s);
     if s.v >= SAVE_V {
         return;
     }
@@ -3651,6 +3679,27 @@ mod tests {
         assert!((0.39..0.52).contains(&divine_low), "Divine, a quarter of its health, Master Ball: {divine_low}");
         assert!((0.6..0.73).contains(&epic_low), "Epic, a quarter of its health, Master Ball: {epic_low}");
         assert!((0.16..0.27).contains(&ultra_low) && ultra_low < divine_low, "Divine, a quarter of its health, Ultra Ball: {ultra_low}");
+    }
+
+    #[test]
+    fn saved_positions_move_to_the_big_valley_once() {
+        let mut s = Save { map: "valley".into(), x: 30, y: 47, ..Default::default() };
+        move_to_big_valley(&mut s);
+        assert_eq!((s.x, s.y), (110, 121), "in the village: moved with it");
+        move_to_big_valley(&mut s);
+        assert_eq!((s.x, s.y), (110, 121), "only once");
+        let mut out = Save { map: "valley".into(), x: 12, y: 20, ..Default::default() };
+        move_to_big_valley(&mut out);
+        assert_eq!((out.x, out.y), (HOME.1, HOME.2 + 2), "out in the old wild: home");
+        let mut cave = Save { map: "cave".into(), x: 12, y: 20, ..Default::default() };
+        move_to_big_valley(&mut cave);
+        assert_eq!((cave.x, cave.y, cave.valley_v), (12, 20, 2), "other maps untouched");
+        let mut already = Save { map: "valley".into(), x: 150, y: 60, ..Default::default() };
+        move_to_big_valley(&mut already);
+        assert_eq!((already.x, already.y), (150, 60), "already on the big valley: left alone");
+        let new = Save::default();
+        assert_eq!(new.valley_v, 0, "a new save is marked when it is first loaded, before it has a position");
+        assert!(region_index("orchard") == 0 && region_index("ridge") == 0 && region_index("creek") == 0, "the new places are Region 1's");
     }
 
     #[test]
