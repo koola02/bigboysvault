@@ -743,6 +743,22 @@ span.wt-mini { cursor: default; }
 .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); }
 @media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); } }
 
+/* Release 19b: Poké Tools. A badge per tool: its kind in short, the tier's colour round it (an emblem in its type's colour). */
+.wt-ico { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--tf); box-shadow: inset 0 0 0 2px var(--tr), 0 0 0 1px rgba(0,0,0,.4); color: #fff; font: 900 .6rem/1 var(--font); letter-spacing: .02em; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
+.wt-ico.big { width: 72px; height: 72px; border-radius: 18px; font-size: 1.1rem; box-shadow: inset 0 0 0 3px var(--tr), 0 0 0 1px rgba(0,0,0,.4); }
+.wt-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wt-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wt-row b { font: 800 .9rem/1.2 var(--font); overflow-wrap: anywhere; }
+.wt-row small { color: var(--faint); font-size: .8rem; overflow-wrap: anywhere; }
+.wt-row .wa-btn { flex: none; }
+.wt-own { color: var(--gold-hi) !important; font-weight: 700; }
+.wt-pick { display: flex; flex-direction: column; gap: 6px; }
+.wt-choose { padding: 8px; border: 0; border-radius: 10px; background: var(--panel-2); color: var(--text); text-align: left; cursor: pointer; }
+.wt-choose:hover, .wt-choose:focus-visible { box-shadow: inset 0 0 0 1px var(--gold); outline: none; }
+.wt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.wt-shoprow { padding: 10px 12px; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+@media (max-width: 560px) { .wt-list { grid-template-columns: 1fr; } }
+.wi-cell .wt-ico { width: 40px; height: 40px; }
 /* Release 19a: after a battle, short phrases pop up over the map one after another and go by themselves. */
 .wa-pops { position: absolute; z-index: 26; left: 50%; top: calc(var(--mmtop) + var(--mm) + 58px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(92vw, 420px); pointer-events: none; }
 .wa-pop { padding: 4px 14px; border-radius: 999px; background: rgba(11, 13, 20, .78); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, .35); color: var(--gold-hi); font: 900 1rem/1.25 var(--font); text-align: center; text-shadow: 0 1px 0 #000; animation: waPop 1.8s ease-out forwards; }

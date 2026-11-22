@@ -1148,9 +1148,61 @@
     set(a, 63, 134, 'Y'); mark(a, 63, 134, 'A grotto whose walls glitter like a night sky.', { secret: 'diamond_grotto' });
   }
 
+  // ------------------------------------------------------------------ the towns' new buildings (release 19b)
+  // The owner, 23 Nov 2026: a Poké Tool Shop (then a gym and a battle arena) in every region, "inside a town". Pinewood
+  // had no room left, so Victory Row, a walled quarter, is cleared from the forest just south of the village, through a
+  // gate in its south fence; Cinderpeak Town and Azureport City build on free ground inside the town.
+  const townBuilding = (m, x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
+  // A Poké Tool Shop, inside: shelves of tools, the counter and its clerk, a bench, the way out at the bottom.
+  function toolShop(id, name, back, clerk, chat) {
+    const m = grid(14, 10, 'Z');
+    m.id = id; m.name = name; m.indoor = true;
+    rect(m, 1, 2, 12, 7, 'w');
+    for (const x of [2, 3, 10, 11]) set(m, x, 1, 'b');
+    set(m, 6, 1, 't'); set(m, 7, 1, 't');
+    rect(m, 4, 3, 6, 1, 'n');
+    for (const [x, y] of [[1, 2], [12, 2], [1, 8], [12, 8]]) set(m, x, y, 'p');
+    set(m, 1, 5, 'q'); set(m, 1, 6, 'q'); set(m, 12, 5, 'v');
+    rect(m, 6, 6, 2, 2, 'r');
+    set(m, 6, 8, 'e'); set(m, 7, 8, 'e');
+    m.warps.push({ x: 6, y: 8, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 7, y: 8, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    const npc = (nid, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id: nid, x, y, look, dir, lines }, opts));
+    npc('toolclerk', 7, 2, clerk, 'down', ['Welcome to the Poké Tool Shop! Tools for your Pokémon to wear: three each, and three alike make one of the next tier.'], { action: 'tools' });
+    npc('toolfan', 10, 6, 'villager1', 'left', chat);
+    return m;
+  }
+  function districts(maps) {
+    // ---------------------------------------------------------------- Pinewood Village: Victory Row
+    const v = maps.valley;
+    rect(v, 99, 130, 26, 17, 'L'); zone(v, 98, 129, 28, 19, 'village');
+    rect(v, 98, 130, 1, 18, 'X'); rect(v, 125, 130, 1, 18, 'X'); rect(v, 98, 147, 28, 1, 'X');
+    rect(v, 111, 129, 2, 1, 'P');
+    path(v, [[111, 130], [111, 145]], 'P');
+    for (const [x, y] of [[100, 130], [123, 130], [100, 145], [123, 145]]) set(v, x, y, 'y');
+    for (const [x, y] of [[109, 131], [114, 131], [109, 137], [114, 137]]) set(v, x, y, 'l');
+    for (const [x, y] of [[104, 140], [119, 140]]) set(v, x, y, 'o');
+    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. The Poké Tool Shop is on your right.' });
+    const vt = townBuilding(v, 117, 131, 6, 3, 'toolshop', 'Poké Tool Shop');
+    v.warps.push({ x: vt.door[0], y: vt.door[1], to: 'tools_valley', tx: 6, ty: 7, dir: 'up' });
+    v.npcs.push({ id: 'rowkid', x: 106, y: 134, look: 'villager2', dir: 'right', lines: ['They cleared the old trees for Victory Row. Grandpa says the Wardens used to train here, long ago.'] });
+    // ---------------------------------------------------------------- Cinderpeak Town
+    const e = maps.emberfall;
+    const et = townBuilding(e, 16, 51, 5, 3, 'toolshop', 'Poké Tool Shop');
+    e.warps.push({ x: et.door[0], y: et.door[1], to: 'tools_ember', tx: 6, ty: 7, dir: 'up' });
+    // ---------------------------------------------------------------- Azureport City
+    const a = maps.azure;
+    const at = townBuilding(a, 4, 94, 5, 3, 'toolshop', 'Poké Tool Shop');
+    a.warps.push({ x: at.door[0], y: at.door[1], to: 'tools_azure', tx: 6, ty: 7, dir: 'up' });
+    // ---------------------------------------------------------------- the shops inside
+    maps.tools_valley = toolShop('tools_valley', 'Pinewood Poké Tools', ['valley', vt.door[0], vt.door[1] + 1], 'clerk', ['A Power Band on my Pikachu and it hits like a Raichu!', 'They sell Grass, Bug and Flying Emblems here. For Fire ones you go to Cinderpeak.']);
+    maps.tools_ember = toolShop('tools_ember', 'Cinderpeak Poké Tools', ['emberfall', et.door[0], et.door[1] + 1], 'clerk', ['Cinderpeak smiths forge the best Fire and Steel Emblems in the land.', 'Mend Moss grows on the cooled lava. Pokémon wearing it heal a little every turn.']);
+    maps.tools_azure = toolShop('tools_azure', 'Azureport Poké Tools', ['azure', at.door[0], at.door[1] + 1], 'clerk', ['Sailors swear by the Ward Charm. Nothing like a storm to teach you about bad luck!', 'Three tools alike make one of the next tier. The fee goes up as you climb.']);
+  }
+
   function build() {
     const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure() };
     secretPlaces(maps);
+    districts(maps);
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);

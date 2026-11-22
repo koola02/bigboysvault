@@ -305,7 +305,8 @@ pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field
     let physical = m.cls == "physical" || struggle;
     let (ai, di) = if physical { (1, 2) } else if m.special == "vs_def" { (3, 2) } else { (3, 4) };
     let merciless = ab::has(user, "merciless") && (target.status == "psn" || target.status == "tox");
-    let crit = !ab::no_crit(target) && (merciless || rng.unit() < crit_chance(m.crit + us.crit + ab::crit_bonus(user)));
+    // Release 19b: a Keen Scope adds to the chance.
+    let crit = !ab::no_crit(target) && (merciless || rng.unit() < crit_chance(m.crit + us.crit + ab::crit_bonus(user)) + super::tools::gear_crit(user));
     // A critical hit ignores the attacker's lowered stats and the defender's raised ones; Unaware ignores them all.
     let mut a_stage = if crit { us.stages[ai - 1].max(0) } else { us.stages[ai - 1] };
     let mut d_stage = if crit { them.stages[di - 1].min(0) } else { them.stages[di - 1] };
@@ -322,7 +323,7 @@ pub fn damage_to(user: &Mon, us: &Side, target: &Mon, them: &Side, field: &Field
     }
     let d = d.floor().max(1.0);
     let power = if struggle { 50 } else { m.power.max(1) };
-    let mut power = ((f64::from(power) * ab::power_mult(user, us, m, field) * ab::rivalry(user, target)).round() as u32).max(1);
+    let mut power = ((f64::from(power) * ab::power_mult(user, us, m, field) * ab::rivalry(user, target) * super::tools::gear_emblem(user, &m.kind)).round() as u32).max(1);
     // Terrain: a grounded user's moves of its type are 30% stronger; Grassy halves ground-shaking moves and Misty
     // Dragon moves against a grounded target.
     let tmult = match (field.terrain.as_str(), m.kind.as_str()) {
@@ -404,6 +405,9 @@ pub fn inflict(target: &mut Mon, side: &mut Side, ail: &str, kind: &str, field: 
             return false;
         }
         if side.confused == 0 {
+            if ward(target, name, rng, ev) {
+                return false;
+            }
             side.confused = rng.range(2, 5);
             ev.push(json!({ "t": "confused", "side": key, "text": format!("{name} became confused!") }));
             return true;
@@ -417,6 +421,9 @@ pub fn inflict(target: &mut Mon, side: &mut Side, ail: &str, kind: &str, field: 
         if loud {
             ev.push(json!({ "t": "text", "text": "But it failed!" }));
         }
+        return false;
+    }
+    if ward(target, name, rng, ev) {
         return false;
     }
     let types = &target.data().types;
@@ -452,6 +459,16 @@ pub fn inflict(target: &mut Mon, side: &mut Side, ail: &str, kind: &str, field: 
     };
     ev.push(json!({ "t": "status", "side": key, "status": ail, "text": format!("{name} {word}") }));
     true
+}
+
+/// Release 19b: a Ward Charm may keep a condition off.
+fn ward(target: &Mon, name: &str, rng: &mut Rng, ev: &mut Vec<Value>) -> bool {
+    let w = super::tools::gear_ward(target);
+    if w > 0.0 && rng.unit() < w {
+        ev.push(json!({ "t": "text", "text": format!("{name}'s Ward Charm kept it safe!") }));
+        return true;
+    }
+    false
 }
 
 /// Sleep, freeze, paralysis and confusion before a move. Returns false if the Pokémon can't act this turn.
@@ -1056,6 +1073,12 @@ pub fn end_of_turn(m: &mut Mon, side: &mut Side, other: &mut Mon, field: &Field,
     let who = if mine { "me" } else { "foe" };
     let name = name_of(m, mine, foe);
     ab::end_turn(m, side, field, mine, foe, rng, ev);
+    // Release 19b: Mend Moss.
+    let mend = super::tools::gear_mend(m);
+    if mend > 0.0 && m.hp > 0 && m.hp < m.max_hp() {
+        m.hp = (m.hp + ((f64::from(m.max_hp()) * mend) as u32).max(1)).min(m.max_hp());
+        ev.push(json!({ "t": "heal", "side": who, "hp": m.hp, "max": m.max_hp(), "text": format!("{name} got a little HP back from its Mend Moss.") }));
+    }
     if field.terrain == "grassy" && grounded(m) && m.hp > 0 && m.hp < m.max_hp() {
         m.hp = (m.hp + (m.max_hp() / 16).max(1)).min(m.max_hp());
         ev.push(json!({ "t": "heal", "side": who, "hp": m.hp, "max": m.max_hp(), "text": format!("{name}'s HP was restored by the Grassy Terrain.") }));

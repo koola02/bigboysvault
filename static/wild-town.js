@@ -184,6 +184,8 @@
     store_squid: { roof: '#6a3a6a', roof2: '#8a508a', sign: 'SQUID', ink: '#f0c8f0', logo: 'squid', goods: ['#f0d0b0', '#c06a3a'] },
     store_forge: { roof: '#2a2426', roof2: '#4a4044', sign: 'FORGE', ink: '#ffb070', logo: 'hammer', goods: ['#8a8f9a', '#ff7a2a', '#3a3337'] },
     store_gems: { roof: '#4a2a6a', roof2: '#6a3ab8', sign: 'GEMS', ink: '#e2ccff', logo: 'gem', goods: ['#b07cff', '#5ee0d0', '#ff6a8a'] },
+    // Release 19b: the Poké Tool Shops (Pinewood's Victory Row, Cinderpeak, Azureport).
+    toolshop: { roof: '#2f3f6e', roof2: '#4a62a8', sign: 'POKE TOOLS', ink: '#ffd86a', logo: 'tools', goods: ['#f2c94c', '#6cb8ff', '#e0393b'] },
   };
   // The logos: about 14 × 12 pixels each, on a round plate.
   function logo(g, px, kind, cx, cy) {
@@ -204,6 +206,7 @@
       case 'skewer': px(cx - 7, cy, '#c9a46a', 14, 1); for (const x of [-5, -1, 3]) { px(cx + x, cy - 2, '#8a4a22', 3, 5); px(cx + x, cy - 2, '#b06a32', 3, 1); } break;
       case 'fish': g.fillStyle = '#6a9ab8'; g.beginPath(); g.ellipse(cx - 1, cy, 5, 3, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 7, cy + 3); g.fill(); px(cx - 4, cy - 1, '#1c1f26', 1, 1); px(cx - 3, cy + 1, '#bfe0f0', 5, 1); break;
       case 'gem': g.fillStyle = '#6a3ab8'; g.beginPath(); g.moveTo(cx - 6, cy - 2); g.lineTo(cx - 3, cy - 6); g.lineTo(cx + 3, cy - 6); g.lineTo(cx + 6, cy - 2); g.lineTo(cx, cy + 6); g.fill(); g.fillStyle = '#b07cff'; g.beginPath(); g.moveTo(cx - 3, cy - 2); g.lineTo(cx, cy - 6); g.lineTo(cx + 3, cy - 2); g.lineTo(cx, cy + 5); g.fill(); px(cx - 6, cy - 2, '#e2ccff', 12, 1); px(cx - 1, cy - 5, '#ffffff', 1, 2); break;
+      case 'tools': g.strokeStyle = '#4a62a8'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - 5, cy + 5); g.lineTo(cx + 2, cy - 2); g.stroke(); disc(cx + 3, cy - 3, 3.6, '#4a62a8'); disc(cx + 4.2, cy - 4.2, 1.6, '#f4f1ea'); px(cx - 6, cy - 6, '#f2c94c', 4, 4); px(cx - 5, cy - 5, '#e0393b', 2, 2); break;
       case 'hammer': px(cx - 6, cy + 2, '#3a3337', 12, 3); px(cx - 4, cy + 1, '#5a4f53', 8, 1); px(cx - 2, cy + 5, '#3a3337', 4, 2); px(cx - 1, cy - 6, '#8a5d38', 2, 7); px(cx - 4, cy - 7, '#8a8f9a', 8, 3); px(cx - 4, cy - 7, '#c4ccdc', 8, 1); px(cx + 4, cy - 1, '#ff7a2a', 1, 1); px(cx + 5, cy - 3, '#ffd27a', 1, 1); break;
       case 'squid': g.fillStyle = '#f0d0b0'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 4, cy - 1); g.lineTo(cx + 4, cy - 1); g.fill(); px(cx - 4, cy - 1, '#f0d0b0', 8, 3); for (let x = -4; x < 5; x += 2) px(cx + x, cy + 2, '#e0a080', 1, 4); px(cx - 2, cy, '#1c1f26', 1, 1); px(cx + 1, cy, '#1c1f26', 1, 1); break;
       default: break;

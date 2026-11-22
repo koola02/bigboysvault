@@ -854,6 +854,7 @@
   const map = () => MAPS[P.map];
   // Pinewood's shops (the owner, 21 Nov 2026: the look first, buying later).
   const TOWN_LINES = {
+    toolshop: 'The Poké Tool Shop. Tools for your Pokémon to wear. Walk in through the door!',
     ramen: 'Steam and the smell of rich broth. Every seat at the counter is taken. Come back later!',
     pokegoods: 'Plushies, posters and Poké Ball keychains fill the shelves. The shop opens to trainers in a later update.',
     boutique: 'New trainer fashion this season! The fitting rooms are busy right now.',
@@ -1519,9 +1520,95 @@
     }
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
     if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(); return; }
+    if (npc.action === 'tools') { await say([line], { who: L.name, look: npc.look }); openMenu('toolshop'); return; }
     await say([line], { who: L.name, look: npc.mon ? null : npc.look });
   }
   function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
+
+  // ---------------------------------------------------------------- Poké Tools (release 19b)
+  // The owner, 23 Nov 2026: "poke tools that can uplift a pokemon it can have different tiers and such. max of 3 can be
+  // equipped to a pokemon, this can be bought from a Poke Tool shop building". The server decides everything
+  // (src/wild/tools.rs); here they are shown, bought, uplifted, worn and taken off.
+  const TOOL_LABEL = { stat: ['HP', 'ATK', 'DEF', 'SPA', 'SPD', 'SPE'], crit: 'CRIT', mend: 'HEAL', ward: 'WARD', xp: 'EXP' };
+  function toolInfo(key) {
+    const T = D.tools || { kinds: [], tiers: [] };
+    const [k, t] = String(key).split('@');
+    const kind = T.kinds.find((x) => x.key === k), ti = T.tiers.indexOf(t);
+    if (!kind || ti < 0) return null;
+    return { key, kind, tier: t, ti, name: `${tierName(t)} ${kind.name}`, text: kind.texts[ti] };
+  }
+  function toolIcon(key, big) {
+    const t = toolInfo(key); if (!t) return h('span');
+    const label = t.kind.kind === 'stat' ? TOOL_LABEL.stat[t.kind.stat] : t.kind.kind === 'emblem' ? title(t.kind.type).slice(0, 3).toUpperCase() : TOOL_LABEL[t.kind.kind];
+    const fill = t.kind.kind === 'emblem' ? (TYPE_C[t.kind.type] || '#666') : '#1f2740';
+    const ring = (RARITY[t.tier] || RARITY.common)[1];
+    return h('span', { class: `wt-ico ${big ? 'big' : ''}`, style: `--tf:${fill};--tr:${ring}`, 'aria-hidden': 'true' }, label);
+  }
+  const ownedTools = () => Object.entries(S.tools || {}).filter(([, n]) => n > 0).sort((a, b) => (toolInfo(b[0]) || {}).ti - (toolInfo(a[0]) || {}).ti || a[0].localeCompare(b[0]));
+  async function toolAct(op, body, back) { try { const j = await api(op, body); for (const e of j.events || []) if (e.text) toast(e.text, 2200); } catch (e) { toast(e.message, 3200); } back(); }
+  // A Pokémon's tools: up to three, and the ones in the bag it could put on.
+  function toolsCard(p, body, show) {
+    const T = D.tools || { max: 3 };
+    const worn = p.gear || [];
+    const card = h('div', { class: 'wm-card wt-card' }, h('h3', null, `Poké Tools · ${worn.length} Of ${T.max}`));
+    for (const k of worn) {
+      const t = toolInfo(k); if (!t) continue;
+      card.append(h('div', { class: 'wt-row' }, toolIcon(k), h('div', null, h('b', null, t.name), h('small', null, t.text)),
+        p.away ? null : h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => toolAct('tool_unequip', { mon: p.id, key: k }, () => show('mon', p.id)) }, 'Take Off')));
+    }
+    if (!p.away && worn.length < T.max) {
+      const kinds = new Set(worn.map((k) => k.split('@')[0]));
+      const can = ownedTools().filter(([k]) => !kinds.has(k.split('@')[0]));
+      if (!can.length) card.append(h('p', { class: 'ws-note' }, ownedTools().length ? 'The tools in your bag are kinds it already wears.' : 'No tools in your bag. The Poké Tool Shops sell them.'));
+      else {
+        const pick = h('div', { class: 'wt-pick', hidden: true }, can.map(([k, n]) => { const t = toolInfo(k); return h('button', { type: 'button', class: 'wt-row wt-choose', onclick: () => toolAct('tool_equip', { mon: p.id, key: k }, () => show('mon', p.id)) }, toolIcon(k), h('div', null, h('b', null, `${t.name} × ${n}`), h('small', null, t.text))); }));
+        card.append(h('button', { type: 'button', class: 'wa-btn sm', onclick: (e) => { pick.hidden = !pick.hidden; e.currentTarget.textContent = pick.hidden ? 'Add A Tool' : 'Close'; } }, 'Add A Tool'), pick);
+      }
+    }
+    return card;
+  }
+  // A tool in the bag: what it does, and who could wear it.
+  function toolPage(body, key, show) {
+    const t = toolInfo(key); if (!t) return show('bag');
+    const n = (S.tools || {})[key] || 0, kind = key.split('@')[0];
+    const mons = [...S.party, ...(S.storage || [])];
+    const fits = (p) => (p.gear || []).length < ((D.tools || {}).max || 3) && !(p.gear || []).some((g) => g.split('@')[0] === kind);
+    body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag') }, '‹ Bag')),
+      h('div', { class: 'wm-card wi-page' }, toolIcon(key, true), h('h3', null, t.name), rarityChip(t.tier), h('p', { class: 'wi-have' }, `You Have ${n}`), h('p', null, t.text),
+        h('p', { class: 'ws-note' }, 'A Pokémon wears up to three tools, never two of one kind.')));
+    if (!n) return;
+    const card = (p) => { const c = monCard(p, () => toolAct('tool_equip', { mon: p.id, key }, () => show('tool', key))); if (!fits(p)) { c.disabled = true; c.classList.add('no-use'); } return c; };
+    body.append(h('h3', { class: 'wm-h3' }, 'Put It On'), h('div', { class: 'wm-list' }, S.party.map(card)),
+      ...((S.storage || []).some(fits) ? [h('h3', { class: 'wm-h3' }, 'Storage'), h('div', { class: 'wm-list' }, S.storage.filter(fits).map(card))] : []));
+  }
+  // The shop counter: buy (Common to Rare) and uplift (three alike into one of the next tier).
+  let toolShopView = 'buy', toolShopTier = 0;
+  function toolShopTab(body, _, show) {
+    const T = D.tools || { shops: [], prices: [], uplift: [], tiers: [] };
+    const shop = T.shops.find((s) => s.map === P.map);
+    if (!shop) { body.append(h('p', { class: 'wm-empty' }, 'Poké Tools are sold at the Poké Tool Shops in Pinewood Village, Cinderpeak Town and Azureport City.')); return; }
+    body.append(h('p', { class: 'wd-count' }, `You have ${(S.money || 0).toLocaleString()} coins.`),
+      h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['buy', 'Buy'], ['uplift', 'Uplift']].map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(toolShopView === v), onclick: () => { toolShopView = v; show('toolshop'); } }, l))));
+    if (toolShopView === 'buy') {
+      body.append(h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Tier' }, [0, 1, 2].map((i) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(toolShopTier === i), onclick: () => { toolShopTier = i; show('toolshop'); } }, tierName(T.tiers[i])))));
+      const locked = toolShopTier === 2 && (S.level || 1) < T.rare_level;
+      if (locked) body.append(h('p', { class: 'ws-note' }, `Rare tools are sold from Trainer Level ${T.rare_level}.`));
+      const price = T.prices[toolShopTier];
+      body.append(h('div', { class: 'wt-list' }, shop.kinds.map((k) => {
+        const key = `${k}@${T.tiers[toolShopTier]}`, t = toolInfo(key); if (!t) return null;
+        return h('div', { class: 'wt-row wt-shoprow' }, toolIcon(key), h('div', null, h('b', null, t.name), h('small', null, t.text), (S.tools || {})[key] ? h('small', { class: 'wt-own' }, `You Have ${S.tools[key]}`) : null),
+          h('button', { type: 'button', class: 'wa-btn sm', disabled: locked || (S.money || 0) < price, onclick: () => toolAct('tool_buy', { key }, () => show('toolshop')) }, `Buy · ${price.toLocaleString()}`));
+      })));
+    } else {
+      const up = ownedTools().filter(([k, n]) => n >= 3 && (toolInfo(k) || {}).ti < 5);
+      if (!up.length) { body.append(h('p', { class: 'wm-empty' }, 'Bring three tools of the same kind and tier (not being worn) and they become one of the next tier.')); return; }
+      body.append(h('div', { class: 'wt-list' }, up.map(([k, n]) => {
+        const t = toolInfo(k), next = `${k.split('@')[0]}@${T.tiers[t.ti + 1]}`, fee = T.uplift[t.ti];
+        return h('div', { class: 'wt-row wt-shoprow' }, toolIcon(next), h('div', null, h('b', null, `3 × ${t.name} → ${toolInfo(next).name}`), h('small', null, toolInfo(next).text), h('small', { class: 'wt-own' }, `You Have ${n}`)),
+          h('button', { type: 'button', class: 'wa-btn sm', disabled: (S.money || 0) < fee, onclick: () => toolAct('tool_uplift', { key: k }, () => show('toolshop')) }, `Uplift · ${fee.toLocaleString()}`));
+      })));
+    }
+  }
 
   // ---------------------------------------------------------------- talking
   function say(lines, opts = {}) {
@@ -2769,7 +2856,7 @@
     ['settings', 'Settings', 'gear', null],
     ['kb', 'Knowledge Base', 'book', null], // the vault's admins only (release 18m)
   ];
-  const PART_OF = { home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
+  const PART_OF = { home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
   function menuParts() { return MENU_PARTS.filter((x) => x[0] !== 'kb' || ROOT.dataset.lab === 'true'); }
   function openMenu(tab = 'home', detail) {
     if (!S || !S.starter) return;
@@ -2791,7 +2878,7 @@
       summary.hidden = part !== 'home';
       if (part === 'home') summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
       nav.replaceChildren();
-      if (part !== 'home' && part !== 'shop') {
+      if (part !== 'home' && part !== 'shop' && t !== 'toolshop') {
         nav.append(h('button', { type: 'button', class: 'wm-back', onclick: () => show('home') }, '‹ Menu'));
         if (P0 && P0[3]) {
           nav.append(h('div', { class: 'wm-tabs', role: 'tablist' }, P0[3].map(([k, label]) => h('button', { type: 'button', role: 'tab',
@@ -2800,12 +2887,12 @@
         }
       }
       nav.hidden = !nav.childNodes.length;
-      const monName = t === 'mon' ? ([...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((x) => x.mon)].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : t === 'kbmon' ? ((KB && KB.mons.find((x) => x.key === arg)) || {}).name : t === 'item' ? itemName(arg) : '';
-      titleEl.textContent = monName || (t === 'shop' ? 'Pokémart' : P0 ? P0[1] : 'Menu');
+      const monName = t === 'mon' ? ([...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((x) => x.mon)].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : t === 'kbmon' ? ((KB && KB.mons.find((x) => x.key === arg)) || {}).name : t === 'item' ? itemName(arg) : t === 'tool' ? (toolInfo(arg) || {}).name : '';
+      titleEl.textContent = monName || (t === 'shop' ? 'Pokémart' : t === 'toolshop' ? (((D.tools || {}).shops || []).find((s) => s.map === P.map) || {}).name || 'Poké Tool Shop' : P0 ? P0[1] : 'Menu');
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
-      const done = ({ home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
+      const done = ({ home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
@@ -3089,6 +3176,7 @@
       h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         evoCard(p, s, body, show),
+        toolsCard(p, body, show),
         monItems(body, p, show, false),
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
@@ -3343,15 +3431,21 @@
     if (forMon) { const p = [...S.party, ...(S.storage || [])].find((x) => x.id === forMon); if (p) { monItems(body, p, show, true); return; } }
     const at = (k) => { const i = META.items.findIndex((x) => x.key === k); return i < 0 ? 999 : i; };
     const items = Object.entries(S.items || {}).filter(([, n]) => n > 0).sort((a, b) => at(a[0]) - at(b[0]));
-    if (!items.length) { body.append(h('p', { class: 'wm-empty' }, 'Your bag is empty. The Pokémart in Pinewood Village sells Poké Balls and Potions.')); return; }
+    const tools = ownedTools();
+    if (!items.length && !tools.length) { body.append(h('p', { class: 'wm-empty' }, 'Your bag is empty. The Pokémart in Pinewood Village sells Poké Balls and Potions.')); return; }
     const kinds = BAG_KINDS.filter(([key]) => items.some(([k]) => bagKind(k) === key));
+    if (tools.length) kinds.push(['tools', 'Poké Tools', () => false]);
     if (bagShow !== 'all' && !kinds.some(([key]) => key === bagShow)) bagShow = 'all';
-    const total = items.reduce((a, [, n]) => a + n, 0);
+    const total = items.reduce((a, [, n]) => a + n, 0) + tools.reduce((a, [, n]) => a + n, 0);
     body.append(h('p', { class: 'wd-count' }, `${total} Item${total === 1 ? '' : 's'} In Your Bag`),
       h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ...kinds.map(([key, label]) => [key, label])].map(([v, l]) =>
         h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(bagShow === v), onclick: () => { bagShow = v; show('bag'); } }, l))));
     for (const [key, label] of kinds) {
       if (bagShow !== 'all' && bagShow !== key) continue;
+      if (key === 'tools') {
+        body.append(h('h3', { class: 'wm-h3' }, label), h('div', { class: 'wi-grid' }, tools.map(([k, n]) => { const t = toolInfo(k); return t ? h('button', { type: 'button', class: 'wi-cell', onclick: () => show('tool', k) }, h('span', { class: 'wi-ico' }, toolIcon(k)), h('b', null, t.name), h('small', null, `× ${n}`)) : null; })));
+        continue;
+      }
       const here = items.filter(([k]) => bagKind(k) === key);
       body.append(h('h3', { class: 'wm-h3' }, label), h('div', { class: 'wi-grid' }, here.map(([k, n]) => {
         const meta = META.items.find((i) => i.key === k) || { name: title(k) };

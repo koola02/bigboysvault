@@ -66,7 +66,8 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "23"; // release 18f: a signature move for every kind
+const DATA_V: &str = "24"; // release 19b: Poké Tools
+// was "23"; // release 18f: a signature move for every kind
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -348,6 +349,11 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
+        // Release 19b: Poké Tools.
+        "tool_buy" => wild::tool_buy(s, &text(body, "key")),
+        "tool_uplift" => wild::tool_uplift(s, &text(body, "key")),
+        "tool_equip" => wild::tool_equip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),
+        "tool_unequip" => wild::tool_unequip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),
         "nickname" => wild::set_nickname(s, body["mon"].as_u64().unwrap_or(0), body["name"].as_str().unwrap_or("")),
         "forage" => wild::forage(s, body["steps"].as_u64().unwrap_or(0).min(200) as u32, &text(body, "kind"), now, &mut rng),
         "evolve_answer" => wild::evolve_answer(s, body["mon"].as_u64().unwrap_or(0), body["yes"].as_bool() == Some(true), now),
@@ -915,7 +921,7 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
         return Ok(ok(json!({ "ok": true })));
     }
     let map = text(&body, "map");
-    if !["valley", "cave", "training", "emberfall", "obsidian", "azure"].contains(&map.as_str()) {
+    if !wild::MAPS.contains(&map.as_str()) {
         return Ok(fail(StatusCode::BAD_REQUEST, "There's no such place."));
     }
     let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);

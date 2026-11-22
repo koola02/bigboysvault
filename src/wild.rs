@@ -25,6 +25,8 @@ mod forage;
 mod houses;
 mod identity;
 pub mod kb;
+mod tools;
+pub use tools::*;
 mod levels;
 mod secrets;
 mod trading;
@@ -304,6 +306,7 @@ pub fn data_json() -> String {
         }
     }
     let mut v = BASE.clone();
+    v["tools"] = tool_catalog();
     if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
         for (slug, (t, st)) in o.iter() {
             if let Some(e) = sp.get_mut(slug) {
@@ -715,6 +718,9 @@ pub struct Mon {
     /// In a trainer battle: its trainer's name, so every line reads "Hayme's Pikachu" for both (release 10h).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag: String,
+    /// The Poké Tools it wears (release 19b): up to three `"kind@tier"` keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gear: Vec<String>,
 }
 
 /// Experience a Pokémon needs from one level to the next, the same for every Pokémon. The owner's table of 21 Nov 2026
@@ -813,11 +819,13 @@ impl Mon {
         let b = self.data().stats[i];
         // Training points: a quarter of them, as in the games (release 11g).
         let core = (2 * b + self.ivs[i] + self.evs[i] / 4) * self.level / 100;
-        if i == 0 {
+        let v = if i == 0 {
             core + self.level + 10 + self.bonus[i]
         } else {
             (f64::from(core + 5) * engine::nature_mult(self.eff_nature(), i)).floor() as u32 + self.bonus[i]
-        }
+        };
+        // Release 19b: its Poké Tools.
+        if self.gear.is_empty() { v } else { (f64::from(v) * gear_stat_mult(self, i)).floor() as u32 }
     }
     /// The nature its stats follow: a Mint's, if it had one (release 11g).
     pub fn eff_nature(&self) -> &str {
@@ -901,7 +909,7 @@ impl Mon {
         let pers = rng.below(PERSONALITIES.len() as u32) as u8;
         let form = if s.forms.is_empty() { String::new() } else { s.forms[rng.below(s.forms.len() as u32) as usize].key.clone() };
         let dna = birth_dna(rng);
-        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna, parents: String::new() };
+        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gear: vec![], gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna, parents: String::new() };
         m.hp = m.max_hp();
         m
     }
@@ -1076,6 +1084,9 @@ pub struct Save {
     /// The houses this trainer owns, as last read (for the house tunnel; filled by the web side).
     #[serde(skip)]
     pub houses_owned: Vec<u32>,
+    /// Poké Tools not being worn (release 19b): `"kind@tier"` → how many.
+    #[serde(default)]
+    pub tools: BTreeMap<String, u32>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -2048,6 +2059,8 @@ pub fn gain_xp(save: &mut Save, id: u64, n: u64, now: i64, rng: &mut Rng, ev: &m
 fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &mut Vec<Value>, ask: bool) {
     let Some(m) = save.mon_mut(id) else { return };
     let name = m.data().name.clone();
+    // Release 19b: a Lucky Bell.
+    let n = if m.gear.is_empty() { n } else { (n as f64 * gear_xp(m)).round() as u64 };
     m.xp += n;
     m.friend = (m.friend + if m.ball == "luxury-ball" { 4 } else { 2 }).min(255);
     ev.push(json!({ "t": "xp", "mon": id, "n": n, "xp": m.xp, "text": format!("{name} gained {n} Exp. Points!") }));
@@ -3235,7 +3248,7 @@ fn mon_view(m: &Mon) -> Value {
         "ha": m.ha && !s.hidden.is_empty(), "gender": m.gender, "nick": m.nick, "call": m.call(), "pic": pic(m), "form": m.form, "form_name": form_name(m),
         "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "pers": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].0,
         "characteristic": m.characteristic(), "height": m.height(), "weight": m.weight(), "size": m.size, "heft": m.heft, "size_class": size_class(m.size),
-        "ot": m.ot, "met": m.met, "parents": m.parents, "idno": id_no(m.id), "judge": m.ivs.map(judge), "dna": m.dna,
+        "ot": m.ot, "met": m.met, "parents": m.parents, "gear": m.gear, "idno": id_no(m.id), "judge": m.ivs.map(judge), "dna": m.dna,
     })
 }
 
@@ -3277,7 +3290,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
-        "rev": save.rev, "riding": save.riding, "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "rev": save.rev, "riding": save.riding, "tools": save.tools, "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
