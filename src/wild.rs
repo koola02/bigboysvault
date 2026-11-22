@@ -1029,6 +1029,12 @@ pub struct Save {
     /// How many times each secret place's featured Pokémon has been caught (a new one is drawn each time).
     #[serde(default)]
     pub secret_round: BTreeMap<String, u32>,
+    /// Riding a Pokémon across water or lava (release 18g): "surf:ID" or "lava:ID", "" on foot.
+    #[serde(default)]
+    pub riding: String,
+    /// The day each blockade trainer was last beaten (release 18g: a rematch once a day).
+    #[serde(default)]
+    pub rematch: BTreeMap<String, i64>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1128,6 +1134,10 @@ pub fn wild_xp(level: u32, tier: &str, area_id: &str) -> u64 {
 fn gap_factor(mine: u32, theirs: u32) -> f64 {
     let gap = i64::from(mine) - i64::from(theirs);
     if gap <= 5 { 1.0 } else { (1.0 - 0.12 * (gap - 5) as f64).max(0.1) }
+}
+/// The game's day (Manila time).
+pub fn game_day(now: i64) -> i64 {
+    (now + 8 * 3600).div_euclid(86_400)
 }
 /// Beating the same kind again and again in one day gives less and less (anti-farming).
 fn farm_factor(save: &mut Save, sp: &str, now: i64) -> f64 {
@@ -1834,7 +1844,11 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 return Ok(ev);
             }
             save.beaten.insert(t.id.to_string());
+            save.rematch.insert(t.id.to_string(), game_day(now));
             ev.push(json!({ "t": "text", "text": format!("You beat the {}! \"{}\"", t.name, t.after) }));
+            // Release 18g (the owner: Trainer Exp. from winning against game trainers and other trainers).
+            ev.push(json!({ "t": "txp", "n": TXP_DEFEAT_TRAINER, "text": format!("Trainer Exp. +{TXP_DEFEAT_TRAINER} for beating the {}.", t.name) }));
+            save.give_trainer_xp(TXP_DEFEAT_TRAINER, &mut ev);
             win(save, &b, now, rng, &mut ev);
             save.battle = None;
             return Ok(ev);
@@ -3437,6 +3451,7 @@ fn mon_view(m: &Mon) -> Value {
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
         "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "shape": s.shape,
         "uses": item_uses(m).iter().map(|(k, why)| json!([k, why])).collect::<Vec<_>>(),
+        "skills": skills(m), "carry": can_carry(m),
         "found": m.found, "evs": m.evs, "mint": m.mint, "everstone": m.everstone, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
         "nature_down": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
         "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
@@ -3479,6 +3494,8 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
+        "riding": save.riding, "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
         "home_house": save.home_house,
@@ -3548,6 +3565,122 @@ pub fn region_gens(region: usize) -> &'static [u32] {
         1 => &[3, 4],
         _ => &[5, 6],
     }
+}
+
+// ---------------------------------------------------------------- travel (release 18g)
+//
+// The owner, 22 Nov 2026: a Flying Pokémon whose DNA is enough to carry the trainer can fly them to any town of any
+// region they have explored and may enter, from its Lv. 30; a Water Pokémon carries them across water and a Fire one
+// across lava the same way; a Ground Pokémon (even a Dugtrio) digs to any town like Fly. Trainer Level 20 at least.
+
+/// The towns to fly or dig to: (place, name, region, map, x, y), the spot in front of their Poké Center or their square.
+pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 5] = [
+    ("village", "Pinewood Village", 0, "valley", 106, 118),
+    ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 10, 33),
+    ("emberfall", "Emberfall Village", 1, "emberfall", 34, 16),
+    ("azureport", "Azureport City", 2, "azure", 7, 86),
+    ("seabreeze", "Seabreeze Village", 2, "azure", 13, 131),
+];
+pub const TRAVEL_TRAINER_LEVEL: u32 = 20;
+pub const TRAVEL_MON_LEVEL: u32 = 30;
+
+/// Whether this one Pokémon is big and strong enough to carry its trainer: its own weight (at least 25 kg) and height
+/// (at least 0.9 m), which differ from one of its kind to the next (they come from its size and heft, set at birth).
+pub fn can_carry(m: &Mon) -> bool {
+    m.weight() >= 250 && m.height() >= 9
+}
+/// What it can do for its trainer away from battles: "fly", "dig", "surf", "lava" (Lv. 30 and up; carrying ones only
+/// if they can carry; digging needs no size).
+pub fn skills(m: &Mon) -> Vec<&'static str> {
+    if m.level < TRAVEL_MON_LEVEL || m.fainted() {
+        return vec![];
+    }
+    let t = &m.data().types;
+    let is = |k: &str| t.iter().any(|x| x == k);
+    let carry = can_carry(m);
+    let mut out = vec![];
+    if is("flying") && carry {
+        out.push("fly");
+    }
+    if is("ground") {
+        out.push("dig");
+    }
+    if is("water") && carry {
+        out.push("surf");
+    }
+    if is("fire") && carry {
+        out.push("lava");
+    }
+    out
+}
+fn town_open(save: &Save, town: &str) -> bool {
+    save.visited.iter().any(|v| v == town) && area(town).is_none_or(|a| a.unlock <= save.level() || save.pass)
+}
+fn skilled<'a>(save: &'a Save, mon: u64, skill: &str) -> Result<&'a Mon, String> {
+    if save.level() < TRAVEL_TRAINER_LEVEL {
+        return Err(format!("Travelling with Pokémon opens at Trainer Level {TRAVEL_TRAINER_LEVEL}. You're Trainer Level {}.", save.level()));
+    }
+    if !save.party.contains(&mon) {
+        return Err("Choose a Pokémon from your team.".into());
+    }
+    let m = save.mon(mon).ok_or("Choose a Pokémon from your team.")?;
+    if !skills(m).contains(&skill) {
+        let name = m.call().to_string();
+        let what = match skill { "fly" => "fly you", "dig" => "dig you a tunnel", "surf" => "carry you across water", _ => "carry you across lava" };
+        return Err(if m.level < TRAVEL_MON_LEVEL { format!("{name} can {what} from Lv. {TRAVEL_MON_LEVEL}.") } else { format!("{name} can't {what}.") });
+    }
+    Ok(m)
+}
+/// Fly or Dig to a town.
+pub fn travel(save: &mut Save, mon: u64, town: &str) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let skill = save.mon(mon).map(|m| if skills(m).contains(&"fly") { "fly" } else { "dig" }).unwrap_or("fly");
+    let name = skilled(save, mon, skill)?.call().to_string();
+    let t = TOWNS.iter().find(|t| t.0 == town).ok_or("There's no such town.")?;
+    if !town_open(save, town) {
+        return Err(format!("You haven't been to {} yet.", t.1));
+    }
+    save.map = t.3.into();
+    save.x = t.4;
+    save.y = t.5;
+    save.dir = "down".into();
+    save.riding.clear();
+    save.pending = None;
+    let text = if skill == "fly" { format!("{name} flew you to {}!", t.1) } else { format!("{name} dug a tunnel to {}!", t.1) };
+    Ok(vec![json!({ "t": "travel", "how": skill, "map": t.3, "x": t.4, "y": t.5, "text": text })])
+}
+/// Ride across water ("surf") or lava ("lava").
+pub fn ride(save: &mut Save, mon: u64, kind: &str) -> Out {
+    if !matches!(kind, "surf" | "lava") {
+        return Err("Ride across what?".into());
+    }
+    let name = skilled(save, mon, kind)?.call().to_string();
+    save.riding = format!("{kind}:{mon}");
+    Ok(vec![json!({ "t": "ride", "kind": kind, "mon": mon, "text": format!("{name} is carrying you{}!", if kind == "surf" { " across the water" } else { " over the lava" }) })])
+}
+/// The riding kept with a step, if it still holds.
+pub fn keep_riding(save: &mut Save, ride: &str) {
+    let ok = ride.split_once(':').is_some_and(|(k, id)| id.parse::<u64>().is_ok_and(|id| skilled(save, id, k).is_ok()));
+    save.riding = if ok { ride.to_string() } else { String::new() };
+}
+/// Back to the Poké Center of the region (release 18g; the owner: "a non-admin player is getting stuck"): from any
+/// spot, out of a wild or game trainer's battle (nothing is lost), off any ride.
+pub fn rescue(save: &mut Save) -> Out {
+    save.battle = None;
+    save.pending = None;
+    save.riding.clear();
+    let (map, x, y) = match save.map.as_str() {
+        "emberfall" | "obsidian" => ("emberfall", CINDERPEAK_CENTER.0, CINDERPEAK_CENTER.1),
+        "azure" => ("azure", AZUREPORT_CENTER.0, AZUREPORT_CENTER.1),
+        _ => (HOME.0, HOME.1, HOME.2 + 2),
+    };
+    save.map = map.into();
+    save.x = x;
+    save.y = y;
+    save.dir = "down".into();
+    Ok(vec![json!({ "t": "travel", "how": "rescue", "map": map, "x": x, "y": y, "text": "You're at the Poké Center." })])
 }
 
 /// A trainer who blocks a secret place. Their team (release 18b): the ones in `team` first, their ace (`mon`) last.
@@ -3764,16 +3897,20 @@ pub fn secret_battle(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rn
 }
 
 /// Battle a trainer who blocks a secret place: one on one, their single Pokémon against the one chosen.
-pub fn challenge(save: &mut Save, id: &str, mon: u64, rng: &mut Rng) -> Out {
+pub fn challenge(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rng) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
     let t = blocker(id).ok_or("There's nobody here to battle.")?;
-    if save.beaten.contains(t.id) {
-        return Err(format!("You already beat this {}.", t.name));
+    // Release 18g: once beaten, a rematch once a day, their team as strong as yours (for Trainer Exp.).
+    let rematch = save.beaten.contains(t.id);
+    if rematch && save.rematch.get(t.id) == Some(&game_day(now)) {
+        return Err(format!("The {} has battled you today already. Come back tomorrow!", t.name));
     }
+    let top = save.party.iter().filter_map(|i| save.mon(*i)).map(|m| m.level).max().unwrap_or(5);
+    let lift = if rematch { top.saturating_sub(t.level) } else { 0 };
     // Their whole team (release 18b): the first comes out, the rest wait; their ace comes last.
-    let mut team: Vec<Mon> = t.team.iter().chain(std::iter::once(&(t.mon, t.level))).map(|(sp, lv)| Mon::new(sp, *lv, false, rng)).collect();
+    let mut team: Vec<Mon> = t.team.iter().chain(std::iter::once(&(t.mon, t.level))).map(|(sp, lv)| Mon::new(sp, (*lv + lift).min(100), false, rng)).collect();
     let first = team.remove(0);
     let s = first.data();
     let tier = tier_key(&sp_tier(s)).to_string();
@@ -3821,7 +3958,7 @@ pub fn secrets_view(save: &Save, now: i64) -> Value {
     json!({
         "beaten": save.beaten, "flags": save.flags, "low_tide": is_low_tide(now),
         "places": SECRETS.iter().map(|s| json!({ "id": s.id, "name": s.name, "kind": s.kind, "unlock": s.unlock, "ready": secret_ready(save, s, now).is_ok() })).collect::<Vec<_>>(),
-        "trainers": BLOCKERS.iter().map(|b| json!({ "id": b.id, "name": b.name, "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id) })).collect::<Vec<_>>(),
+        "trainers": BLOCKERS.iter().map(|b| json!({ "id": b.id, "name": b.name, "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
     })
 }
 
@@ -4528,7 +4665,7 @@ mod tests {
         let (second, _) = s.add_mon(Mon::new("pikachu", 20, false, &mut rng));
         s.party.push(second);
         let mon = s.party[0];
-        let ev = challenge(&mut s, "rocket_mill_3", mon, &mut rng).unwrap();
+        let ev = challenge(&mut s, "rocket_mill_3", mon, 5, &mut rng).unwrap();
         assert!(ev[0]["text"].as_str().unwrap().contains("4 Pokémon"), "{:?}", ev[0]);
         assert_eq!(s.battle.as_ref().unwrap().bench.len(), 3);
         assert_eq!(s.battle.as_ref().unwrap().bench.last().unwrap().sp, "weezing", "the ace comes last");
@@ -4667,6 +4804,47 @@ mod tests {
     }
 
     #[test]
+    fn travel_with_pokemon_and_the_way_out_when_stuck() {
+        // Release 18g.
+        let mut rng = Rng::seeded(187);
+        let mut s = trainer(&mut rng);
+        let (pid, _) = s.add_mon(Mon::new("pidgeot", 36, false, &mut rng));
+        let (dug, _) = s.add_mon(Mon::new("dugtrio", 31, false, &mut rng));
+        let (lap, _) = s.add_mon(Mon::new("lapras", 30, false, &mut rng));
+        let (pid2, _) = s.add_mon(Mon::new("pidgey", 40, false, &mut rng));
+        s.party = vec![pid, dug, lap, pid2];
+        s.mon_mut(pid).unwrap().heft = 128;
+        s.mon_mut(pid).unwrap().size = 128;
+        assert!(skills(s.mon(pid).unwrap()).contains(&"fly"), "a Pidgeot carries its trainer");
+        assert!(!skills(s.mon(pid2).unwrap()).contains(&"fly"), "a Pidgey is too small, whatever its level");
+        assert_eq!(skills(s.mon(dug).unwrap()), vec!["dig"], "even a Dugtrio digs");
+        assert!(skills(s.mon(lap).unwrap()).contains(&"surf"));
+        s.visited = ["village".to_string(), "cinderpeak".to_string()].into_iter().collect();
+        assert!(travel(&mut s, pid, "village").is_err(), "Trainer Level 20 first");
+        s.xp = trainer_xp_for(20);
+        travel(&mut s, pid, "village").unwrap();
+        assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 106, 118));
+        assert!(travel(&mut s, dug, "azureport").is_err(), "only places already explored");
+        travel(&mut s, dug, "cinderpeak").unwrap();
+        assert_eq!(s.map, "emberfall");
+        s.mon_mut(lap).unwrap().level = 29;
+        assert!(ride(&mut s, lap, "surf").is_err(), "Lv. 30");
+        s.mon_mut(lap).unwrap().level = 30;
+        ride(&mut s, lap, "surf").unwrap();
+        assert_eq!(s.riding, format!("surf:{lap}"));
+        keep_riding(&mut s, &format!("surf:{pid}"));
+        assert!(s.riding.is_empty(), "a Pidgeot doesn't surf");
+        // Stuck: back to the region's Poké Center, out of any battle.
+        s.map = "azure".into();
+        s.x = 1;
+        s.y = 1;
+        s.battle = Some(Battle { wild: Mon::new("pidgey", 3, false, &mut rng), area: "meadow".into(), tier: "common".into(), mine: pid, me: Side::default(), foe: Side::default(), fought: vec![pid], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
+        rescue(&mut s).unwrap();
+        assert!(s.battle.is_none());
+        assert_eq!((s.x, s.y), AZUREPORT_CENTER);
+    }
+
+    #[test]
     fn a_trainer_switches_out_of_a_bad_matchup() {
         // Release 18b: a Charmander facing a Water Gun, with a Bulbasaur waiting, is taken back now and then.
         let mut switched = 0;
@@ -4702,7 +4880,7 @@ mod tests {
         let mon = s.party[0];
         let sec = secret("old_mill").unwrap();
         assert!(secret_ready(&s, sec, 5).is_err(), "blocked until the trainers are beaten");
-        challenge(&mut s, "rocket_mill_1", mon, &mut rng).unwrap();
+        challenge(&mut s, "rocket_mill_1", mon, 5, &mut rng).unwrap();
         assert_eq!(s.battle.as_ref().unwrap().npc, "rocket_mill_1");
         assert!(act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).is_err(), "no catching");
         assert!(act(&mut s, Action::Run, 5, &mut rng).is_err(), "no running");
@@ -4717,7 +4895,9 @@ mod tests {
             }
         }
         assert!(done && s.beaten.contains("rocket_mill_1"), "beaten, and remembered");
-        assert!(challenge(&mut s, "rocket_mill_1", mon, &mut rng).is_err(), "only once");
+        assert!(challenge(&mut s, "rocket_mill_1", mon, 5, &mut rng).is_err(), "once a day");
+        assert!(challenge(&mut s, "rocket_mill_1", mon, 5 + 86_400, &mut rng).is_ok(), "a rematch the next day");
+        s.battle = None;
         s.beaten.insert("rocket_mill_2".into());
         s.beaten.insert("rocket_mill_3".into());
         s.xp = trainer_xp_for(10);

@@ -819,6 +819,74 @@
     return !(S && S.pass) && (S ? S.level : 1) < n.unlock;
   }
   function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y); }
+  // Riding a Pokémon (release 18g): water ('W', hot springs '5') on a Water Pokémon, lava ('3') on a Fire one.
+  let RIDE = null, rideAsking = false, rideHintAt = 0;
+  const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
+  const rideAt = (m, x, y) => (m.t[y] && m.t[y][x] != null ? rideTile(m.t[y][x]) : null);
+  function riderFor(kind) { return (S.party || []).find((p) => (p.skills || []).includes(kind)); }
+  async function offerRide(kind) {
+    if (rideAsking || mode !== 'world') return;
+    const what = kind === 'surf' ? 'water' : 'lava';
+    const p = riderFor(kind);
+    if ((S.level || 1) < (S.travel_level || 20) || !p) {
+      if (performance.now() - rideHintAt > 15000) {
+        rideHintAt = performance.now();
+        toast((S.level || 1) < (S.travel_level || 20) ? `Riding a Pokémon across ${what} opens at Trainer Level ${S.travel_level || 20}.` : `A ${kind === 'surf' ? 'Water' : 'Fire'}-type Pokémon at Lv. ${S.travel_mon_level || 30}, big enough to carry you, could take you across the ${what}.`, 3400);
+      }
+      return;
+    }
+    rideAsking = true;
+    try {
+      const pick = await say([`${p.call || p.name} can carry you ${kind === 'surf' ? 'across the water' : 'over the lava'}. Ride it?`], { who: p.call || p.name, choices: ['Ride', 'Not Now'] });
+      if (pick !== 0) return;
+      const j = await api('ride', { mon: p.id, kind });
+      RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name };
+      (j.events || []).forEach((e) => e.text && toast(e.text, 2200));
+      tryStep(P.dir);
+    } catch (e) { toast(e.message); } finally { rideAsking = false; }
+  }
+  function restoreRide() {
+    RIDE = null;
+    const [kind, id] = String(S.riding || '').split(':');
+    const p = (S.party || []).find((x) => String(x.id) === id);
+    if (p && rideAt(map(), P.x, P.y) === kind && (p.skills || []).includes(kind)) RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name };
+  }
+  // The way out (release 18g; the owner: "a non-admin player is getting stuck"): to the region's Poké Center.
+  async function rescueMe(auto) {
+    let j;
+    try { j = await api('rescue', {}); } catch (e) { toast(e.message); return; }
+    await fadeTo(async () => { P.map = S.map; P.x = S.x; P.y = S.y; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; P.moving = false; RIDE = null; placeBuddy(); });
+    toast(auto ? 'You were boxed in, so you were brought back to the Poké Center.' : ((j.events || [])[0] || {}).text || 'You’re at the Poké Center.', 3600);
+  }
+  // Boxed in where the game left you (a rebuilt map, a ride that ended): out at once.
+  function stuckCheck() {
+    const m = map();
+    if (m.warps.some((w) => w.x === P.x && w.y === P.y)) return;
+    const free = Object.values(DIRS).some(([a, b]) => canWalk(m, P.x + a, P.y + b) || (RIDE && rideAt(m, P.x + a, P.y + b) === RIDE.kind));
+    if (!free) rescueMe(true);
+  }
+  // Fly or Dig to a town (release 18g).
+  async function travelFlow(p, skill) {
+    const towns = (S.towns || []).filter((t) => t.open);
+    const name = p.call || p.name;
+    if (!towns.length) { await say(['You haven’t explored a town to go to yet.'], { who: name }); return; }
+    const pick = await say([skill === 'fly' ? `Where should ${name} fly you?` : `Where should ${name} dig a tunnel to?`], { who: name, choices: [...towns.map((t) => `${t.name} · ${t.region}`), 'Not Now'] });
+    const to = towns[pick];
+    if (!to) return;
+    let j;
+    try { j = await api('travel', { mon: p.id, town: to.id }); } catch (e) { toast(e.message); return; }
+    snd.ui('door');
+    await fadeTo(async () => { P.map = S.map; P.x = S.x; P.y = S.y; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; P.moving = false; RIDE = null; placeBuddy(); });
+    toast(((j.events || [])[0] || {}).text || `Welcome to ${to.name}!`, 3000);
+  }
+  // A watchdog: when something went wrong half-way (a failed request, an error), the game could be left thinking it
+  // is busy with nothing on screen, and the trainer can't move. Then it hands control back.
+  let idleBusy = 0;
+  setInterval(() => {
+    const shown = document.querySelector('.wa-dialog, .wa-screen, .wa-pick, .wa-ask, .wb, .we, .wm, .wa-fade, [role=dialog]');
+    if ((mode === 'busy' || mode === 'dialog' || mode === 'battle') && !shown && S && S.starter) idleBusy++; else idleBusy = 0;
+    if (idleBusy >= 3) { idleBusy = 0; mode = 'world'; held.clear(); pathQueue = []; updateHud(); }
+  }, 1500);
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
   const held = new Set();
@@ -832,7 +900,11 @@
     const nx = P.x + dx, ny = P.y + dy;
     const gate = gateShut(m, nx, ny);
     if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
-    if (!canWalk(m, nx, ny)) { pathQueue = []; return; }
+    const rt = rideAt(m, nx, ny);
+    if (rt && !solidNpc(m, nx, ny)) {
+      if (!RIDE || RIDE.kind !== rt) { pathQueue = []; held.clear(); offerRide(rt); return; }
+    } else if (!canWalk(m, nx, ny)) { pathQueue = []; return; }
+    if (RIDE && !rt) { toast(`${RIDE.name} brought you ashore.`, 1800); RIDE = null; posDirty = true; }
     P.moving = true; P.from = [P.x, P.y]; P.x = nx; P.y = ny; P.t = 0;
     // The Buddy steps into the place the trainer left.
     if (B.map === P.map && (B.x !== P.from[0] || B.y !== P.from[1])) { B.from = [B.x, B.y]; B.x = P.from[0]; B.y = P.from[1]; B.moving = true; B.dir = faceTo(B.from, [B.x, B.y]); }
@@ -881,7 +953,7 @@
 
   async function fadeTo(fn) {
     mode = 'busy';
-    const f = h('div', { style: 'position:absolute;inset:0;background:#000;z-index:24;opacity:0;transition:opacity .25s' });
+    const f = h('div', { class: 'wa-fade', style: 'position:absolute;inset:0;background:#000;z-index:24;opacity:0;transition:opacity .25s' });
     LAYER.append(f); await sleep(20); f.style.opacity = '1'; await sleep(260);
     await fn(); lastArea = ''; others.clear(); myTrail = []; await arrivedQuiet();
     f.style.opacity = '0'; await sleep(260); f.remove();
@@ -1075,6 +1147,11 @@
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = P.px - ox, dy = P.py - oy;
       things.push({ y: P.py + 15.5, draw: () => {
+        if (RIDE && MONS) {
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7 }, now);
+          bg.drawImage(sheet(P.look), 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
+          return;
+        }
         bg.drawImage(sheet(P.look), P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
         // Standing in tall grass: the grass covers the feet.
         const under = m.t[P.y][P.x];
@@ -1095,7 +1172,7 @@
     }
     // The Buddy, one step behind.
     const bud = buddyMon();
-    if (bud && mode !== 'title' && B.map === P.map) {
+    if (bud && mode !== 'title' && B.map === P.map && !RIDE) {
       const bx = B.px - ox, by = B.py - oy;
       things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) });
       if (now < budEmoteUntil) things.push({ y: 1e9, draw: () => {
@@ -1689,7 +1766,7 @@
   async function savePos(now = false) {
     if (!S || !S.look || mode === 'title') return;
     posDirty = false;
-    const body = { map: P.map, x: P.x, y: P.y, dir: P.dir };
+    const body = { map: P.map, x: P.x, y: P.y, dir: P.dir, ride: RIDE ? `${RIDE.kind}:${RIDE.mon}` : '' };
     try {
       if (now === 'beacon') fetch(`${API}/pos`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       else await api('pos', body);
@@ -1810,10 +1887,10 @@
   async function trainerTalk(npc) {
     const T = ((S.secrets || {}).trainers || []).find((t) => t.id === npc.trainer);
     if (!T) return;
-    if (T.beaten) { await say([T.after], { who: T.name, look: npc.look }); return; }
-    const yes = await say([T.before], { who: T.name, look: npc.look, choices: ['Battle', 'Not Now'] });
+    if (T.beaten && !T.rematch) { await say([T.after, 'I’ve battled you today already. Come back tomorrow for a rematch!'], { who: T.name, look: npc.look }); return; }
+    const yes = await say(T.beaten ? [T.after, 'Back for a rematch? My team has trained to match yours.'] : [T.before], { who: T.name, look: npc.look, choices: [T.beaten ? 'Battle Again' : 'Battle', 'Not Now'] });
     if (yes !== 0) return;
-    const mon = await pickMon(`Battle The ${T.name}`, 'One on one: choose your Pokémon.');
+    const mon = await pickMon(`Battle The ${T.name}`, 'Choose who goes first.');
     if (!mon) return;
     mode = 'busy';
     let j;
@@ -2538,6 +2615,7 @@
   // Settings (release 14b): how battles look, kept on this device.
   function settingsTab(body) {
     const FX = window.WAFX;
+    body.append(h('div', { class: 'ws-row' }, h('b', null, 'Stuck?'), h('button', { type: 'button', class: 'wa-btn sm', onclick: () => { body.closest('.wm').remove(); closeMenuHook = null; mode = 'world'; rescueMe(false); } }, 'Take Me To The Poké Center')));
     const group = (label, opts, get, set) => {
       const chips = h('div', { class: 'wa-chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(get() === v), onclick: (e) => { set(v); chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); } }, l)));
       return h('div', { class: 'ws-row' }, h('b', null, label), chips);
@@ -2637,6 +2715,13 @@
       (S.favorites || []).includes(id) ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('favorites', { ids: S.favorites.filter((x) => x !== id) })) }, 'Take Off My Card') : h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => { const now = (S.favorites || []).length ? S.favorites : []; if (now.length >= 5) throw new Error('Your card shows 5 Pokémon. Take one off first.'); return api('favorites', { ids: [...now, id] }); }) }, 'Show On My Card'),
       S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
       null);
+    // Release 18g: Fly or Dig from here (Trainer Level 20, the Pokémon Lv. 30, one big enough to carry you for Fly).
+    if (inParty) for (const sk of (p.skills || []).filter((k) => k === 'fly' || k === 'dig')) {
+      actions.append(h('button', { type: 'button', class: 'wa-btn sm', title: (S.level || 1) < (S.travel_level || 20) ? `Opens At Trainer Level ${S.travel_level || 20}` : '', onclick: () => {
+        if ((S.level || 1) < (S.travel_level || 20)) { toast(`Travelling with Pokémon opens at Trainer Level ${S.travel_level || 20}.`); return; }
+        body.closest('.wm').remove(); closeMenuHook = null; mode = 'world'; travelFlow(p, sk);
+      } }, sk === 'fly' ? 'Fly' : 'Dig'));
+    }
     body.append(actions, h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
@@ -2645,6 +2730,7 @@
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
         h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: `wm-move ${x.sig ? 'sig' : ''}`, style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name, x.sig ? h('span', { class: 'wm-sig', title: 'Only its own kind learns this move' }, 'Signature') : null), h('small', null, `${title(x.type)} · ${CLS[x.cls] || 'Status'}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`))))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Nature And Ability'), h('dl', { class: 'wm-facts' },
+          h('dt', null, 'Travel'), h('dd', null, (p.skills || []).length ? (p.skills || []).map((k) => ({ fly: 'Fly To Towns', dig: 'Dig To Towns', surf: 'Carries You Across Water', lava: 'Carries You Over Lava' })[k]).join(' · ') : p.level < (S.travel_mon_level || 30) ? `From Lv. ${S.travel_mon_level || 30}, By Its Type` : p.carry ? 'None For Its Type' : 'Too Small To Carry You'),
           h('dt', null, 'Nature'), h('dd', null, p.nature, p.mint ? ` (${p.mint} Mint)` : '', p.nature_up ? ` · +${statNames[p.nature_up]}, −${statNames[p.nature_down]}` : ' · No Change'),
           h('dt', null, 'Training Points'), h('dd', null, (p.evs || []).some((x) => x) ? (p.evs || []).map((x, i) => (x ? `${statNames[i]} ${x}` : '')).filter(Boolean).join(' · ') + ` (${(p.evs || []).reduce((a, b) => a + b, 0)}/510)` : 'None Yet: Beating Pokémon Gives Some'),
           p.everstone ? h('dt', null, 'Holding') : null, p.everstone ? h('dd', null, 'Everstone (Won’t Evolve)') : null,
@@ -3218,8 +3304,9 @@
   }
   function enterWorld() {
     P.map = MAPS[S.map] ? S.map : 'valley'; P.x = S.x || 30; P.y = S.y || 47; P.dir = S.dir || 'down'; P.look = S.look;
+    restoreRide();
     // A saved spot that is no longer open ground (a map was rebuilt, release 15b): the nearest open tile on the same map.
-    if (!map().walk(P.x, P.y)) {
+    if (!RIDE && !map().walk(P.x, P.y)) {
       const m0 = map(); let best = null;
       for (let r = 1; r < 24 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = P.x + dx, y = P.y + dy; if (m0.walk(x, y) && !m0.warps.some((w) => w.x === x && w.y === y)) { best = [x, y]; break; } }
       if (best) [P.x, P.y] = best; else { P.map = 'valley'; P.x = 30; P.y = 47; }
@@ -3228,6 +3315,7 @@
     $('#waTop').hidden = false; PAD.hidden = false; HUD.hidden = false;
     mode = 'world'; lastArea = ''; arrivedQuiet(); lastBuddy = -1; updateHud(); placeBuddy();
     if (S.pending && !S.battle) showSpot();
+    if (!S.battle) setTimeout(() => { if (mode === 'world') stuckCheck(); }, 1200);
     if (!S.battle) setTimeout(openPvp, 600);
     if ((S.evolutions || []).length && !S.battle) setTimeout(playLater, 900);
     pollTrades();

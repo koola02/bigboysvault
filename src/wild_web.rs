@@ -260,6 +260,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             s.x = body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32;
             s.y = body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32;
             s.dir = ["up", "down", "left", "right"].iter().find(|d| **d == text(body, "dir")).unwrap_or(&"down").to_string();
+            wild::keep_riding(s, &text(body, "ride"));
             Ok(vec![])
         }
         "encounter" => {
@@ -278,7 +279,11 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         // The secret places (release 16h).
         "story" => wild::secret_tell(s, &text(body, "secret"), now),
         "featured" => wild::secret_battle(s, &text(body, "secret"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
-        "challenge" => wild::challenge(s, &text(body, "npc"), body["mon"].as_u64().unwrap_or(0), &mut rng),
+        "challenge" => wild::challenge(s, &text(body, "npc"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
+        // Release 18g: travel with Pokémon, and the way out when stuck.
+        "travel" => wild::travel(s, body["mon"].as_u64().unwrap_or(0), &text(body, "town")),
+        "ride" => wild::ride(s, body["mon"].as_u64().unwrap_or(0), &text(body, "kind")),
+        "rescue" => wild::rescue(s),
         "solve" => wild::solve(s, &text(body, "secret")),
         "visit" => wild::visit(s, &text(body, "area"), now, &mut rng),
         "leave" => wild::leave(s),
