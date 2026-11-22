@@ -1937,7 +1937,7 @@
     mode = 'battle';
     const B = S.battle;
     if (!B) { mode = 'world'; return; }
-    const wild = B.wild;
+    let wild = B.wild;
     const m = map();
     snd.battle(B.npc ? 'trainer' : ['epic', 'celestial', 'divine'].includes(B.tier) || B.legend ? 'legend' : 'wild');
     const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
@@ -1948,7 +1948,12 @@
     const foeHud = hud('foe'), meHud = hud('me');
     foeImg.id = 'wbFoeImg'; meImg.id = 'wbMeImg'; foeHud.el.dataset.img = 'wbFoeImg'; meHud.el.dataset.img = 'wbMeImg';
     const [rname, rcol] = RARITY[B.tier] || RARITY.common;
-    field.append(h('div', { class: 'wb-wx-layer' }), h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el, wx, h('span', { class: 'wb-rar', style: `--rc:${rcol}` }, wild.shiny ? `Shiny · ${rname}` : rname));
+    const rarEl = h('span', { class: 'wb-rar', style: `--rc:${rcol}` }, wild.shiny ? `Shiny · ${rname}` : rname);
+    field.append(h('div', { class: 'wb-wx-layer' }), h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el, wx, rarEl);
+    // A trainer's team (release 18b): a ball for each of their Pokémon, grey once it has fainted.
+    const teamEl = h('div', { class: 'wb-team', 'aria-label': 'Their Team' });
+    const showTeam = (left, down) => { if (!B.npc) return; teamEl.replaceChildren(...Array.from({ length: left }, () => h('i')), ...Array.from({ length: down }, () => h('i', { class: 'down' }))); teamEl.setAttribute('aria-label', `Their Team: ${left} Left`); };
+    if (B.npc) { foeHud.el.append(teamEl); showTeam(B.foe_left || 1, B.foe_down || 0); }
     const text = h('p', { class: 'wb-text', 'aria-live': 'polite' });
     const menu = h('div', { class: 'wb-menu top' });
     const panel = h('div', { class: 'wb-panel' }, text, menu);
@@ -1961,7 +1966,7 @@
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
     const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
     showMine(mine()); meHud.confused(B.me_confused);
-    const syncTags = () => { const b = S.battle; if (!b) return; showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
+    const syncTags = () => { const b = S.battle; if (!b) return; if (b.npc) showTeam(b.foe_left || 0, b.foe_down || 0); showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
     syncTags();
     let lastType = 'normal';
     // Text: types out, waits a moment (a tap skips ahead).
@@ -2001,6 +2006,19 @@
       for (const e of list) {
         switch (e.t) {
           case 'appear': snd.cry(wild, D.species[wild.sp]); await line(e.text, 1100); break;
+          case 'foe_back': { if (FX) await FX.faint(fxs, foeImg); foeImg.style.opacity = '0'; await line(e.text, 800); break; }
+          case 'foe_send': {
+            wild = e.mon;
+            const [rn, rc] = RARITY[wild.tier] || RARITY.common;
+            rarEl.textContent = rn; rarEl.style.setProperty('--rc', rc);
+            foeImg.classList.remove('faint'); foeImg.style.opacity = ''; foeImg.alt = wild.name;
+            foeImg.onerror = () => { foeImg.onerror = null; foeImg.src = spr(wild.pic || wild.dex, { shiny: wild.shiny }); };
+            foeImg.src = spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }); paintSpinda(foeImg, wild, false);
+            foeHud.set(wild); foeHud.stages([]); foeHud.confused(false); foeHud.seeded(false); foeHud.inLove(false);
+            showTeam(e.left, e.down);
+            snd.cry(wild, D.species[wild.sp]); if (FX) FX.sendIn(fxs, foeImg);
+            await line(e.text, 900); break;
+          }
           case 'send': { mineId = e.mon; const mm = mine(); if (mm) { showMine(mm); snd.cry(mm, D.species[mm.sp]); } meHud.confused(false); meHud.seeded(false); meHud.stages([]); if (FX) FX.sendIn(fxs, meImg); await line(e.text, 700); break; }
           case 'stat': { snd.stat(e.up); if (e.stages) sideHud(e.side).stages(e.stages); if (FX) FX.stat(fxs, fxo(otherSide(e.side), { up: e.up })); else fxStat(e.side, e.up); await line(e.text, 900); break; }
           case 'seeded': sideHud(e.side).seeded(true); fxRing(e.side, '#7fd858'); await line(e.text, 900); break;
@@ -2105,6 +2123,8 @@
         opt('Fight', 'Choose A Move', 'fight', fightMenu),
         ...(S.battle && S.battle.npc ? [] : [opt('Catch', `${balls} Ball${balls === 1 ? '' : 's'}`, 'catch', catchMenu)]),
         opt('Items', 'Heal Your Pokémon', 'items', itemMenu),
+        // Release 18b (the owner: "players and enemies must be able to switch pokemon at any given time").
+        opt('Pokémon', 'Switch', 'swap', () => switchMenu(false), !S.party.some((p) => p.hp > 0 && p.id !== mineId)),
         ...(S.battle && S.battle.npc ? [] : [opt('Run', 'Get Away', 'run', () => act({ kind: 'run' }))]),
       );
       menu.querySelector('button').focus();
@@ -2142,9 +2162,9 @@
       menu.replaceChildren(...list.map((k) => { const o = opt(itemName(k), `You Have ${S.items[k]}`, 'items wb-itm', () => who(k)); o.prepend(itemIcon(k)); return o; }), backBtn());
     }
     function switchMenu(forced) {
-      text.textContent = 'Choose a Pokémon to send out.';
+      text.textContent = forced ? 'Choose a Pokémon to send out.' : 'Switch to which Pokémon? It takes your turn.';
       menu.className = 'wb-menu';
-      menu.replaceChildren(...S.party.filter((p) => p.hp > 0 && p.id !== mineId).map((p) => opt(p.name, `Lv. ${p.level} · HP ${p.hp}/${p.max}`, 'items', () => act({ kind: 'switch', mon: p.id }))), forced ? null : backBtn());
+      menu.replaceChildren(...S.party.filter((p) => p.hp > 0 && p.id !== mineId).map((p) => { const o = opt(p.call || p.name, `Lv. ${p.level} · HP ${p.hp}/${p.max}${p.status ? ` · ${STATUS[p.status]}` : ''}`, 'swap wb-itm', () => act({ kind: 'switch', mon: p.id })); o.prepend(h('img', { class: 'wb-mini', src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' })); return o; }), forced ? null : backBtn());
     }
     async function finish() {
       advanceHook = null;

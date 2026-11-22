@@ -1488,6 +1488,39 @@ pub struct Battle {
     /// A secret place's featured Pokémon (release 16h): the place's id.
     #[serde(default)]
     pub legend: String,
+    /// A trainer's Pokémon still to come, in the order they'd send them (release 18b; the owner, 22 Nov 2026: "make the
+    /// enemy npc have 2/3/4/5 pokemons not just 1").
+    #[serde(default)]
+    pub bench: Vec<Mon>,
+    /// The trainer's Pokémon that fainted.
+    #[serde(default)]
+    pub foe_down: u32,
+    /// The trainer switched last turn (they don't switch twice running).
+    #[serde(default)]
+    pub foe_switched: bool,
+}
+
+impl Battle {
+    /// Who the other side is, for the words on screen.
+    pub fn foe_kind(&self) -> Foe {
+        if self.npc.is_empty() { Foe::Wild } else { Foe::Trainer }
+    }
+}
+
+/// How well one Pokémon can hit another: its best damaging move's power × type effectiveness × same-type bonus.
+fn threat(user: &Mon, target: &Mon) -> f64 {
+    let types = &target.data().types;
+    user.moves.iter().filter_map(|(k, pp)| mv(k).filter(|m| *pp > 0 && m.power > 0)).map(|m| {
+        let stab = if user.data().types.iter().any(|t| *t == m.kind) { 1.5 } else { 1.0 };
+        f64::from(m.power.min(150)) * engine::effectiveness(&m.kind, types) * stab
+    }).fold(0.0, f64::max)
+}
+/// A trainer's choice of who to send next: the one that hits hardest and is hit least, healthy ones first; their ace
+/// (`ace`, the kind) is kept for last.
+fn best_next(bench: &[Mon], against: &Mon, ace: &str) -> usize {
+    let score = |m: &Mon| (threat(m, against) + 1.0) / (threat(against, m) + 20.0) * (0.5 + f64::from(m.hp) / f64::from(m.max_hp().max(1)));
+    let others = bench.iter().any(|m| m.hp > 0 && m.sp != ace);
+    (0..bench.len()).filter(|i| bench[*i].hp > 0 && (!others || bench[*i].sp != ace)).max_by(|a, b| score(&bench[*a]).total_cmp(&score(&bench[*b]))).unwrap_or(0)
 }
 
 /// What a trainer does in a battle.
@@ -1680,7 +1713,6 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 ev.push(json!({ "t": "text", "text": text }));
             }
         }
-        Action::Switch { .. } if !b.npc.is_empty() => return Err("It's one on one: no switching in this battle.".into()),
         Action::Switch { mon } => {
             if !save.party.contains(&mon) {
                 return Err("That Pokémon isn't on your team.".into());
@@ -1701,11 +1733,12 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 b.fought.push(mon);
             }
             ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {name}!") }));
+            let fk = b.foe_kind();
             if let Some(m) = save.mon_mut(mon) {
-                engine::on_entry(m, &mut b.me, &mut b.field, 0, true, Foe::Wild, &mut ev);
+                engine::on_entry(m, &mut b.me, &mut b.field, 0, true, fk, &mut ev);
             }
             let new = save.mon(mon).expect("checked").clone();
-            abilities::on_enter(&new, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
+            abilities::on_enter(&new, true, &b.wild, &mut b.foe, &mut b.field, fk, &mut ev);
             if forced {
                 save.battle = Some(b);
                 return Ok(ev);
@@ -1729,14 +1762,19 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     // The fight itself, by the battle engine: who goes first, each move, then the end of the turn.
     let mine_idx = save.mons.iter().position(|m| m.id == b.mine).ok_or("Your Pokémon isn't here.")?;
     let mut mine = save.mons[mine_idx].clone();
+    // A trainer switches (release 18b) when the one out is in trouble against yours and one waiting would do better:
+    // that takes their turn. Never twice running, and not every time (half the time it stays and fights).
+    let switched = !b.npc.is_empty() && !b.foe_switched && foe_switch(&mut b, &mine, rng, &mut ev);
+    b.foe_switched = switched;
+    let fk = b.foe_kind();
     let mut wild = b.wild.clone();
-    let foe_move = engine::pick_move(&mut wild, &b.foe, &mine, &b.me, &b.field, rng);
-    engine::run_turn(&mut mine, &mut b.me, my_move.as_deref(), &mut wild, &mut b.foe, Some(&foe_move), &mut b.field, Foe::Wild, rng, &mut ev);
+    let foe_move = if switched { None } else { Some(engine::pick_move(&mut wild, &b.foe, &mine, &b.me, &b.field, rng)) };
+    engine::run_turn(&mut mine, &mut b.me, my_move.as_deref(), &mut wild, &mut b.foe, foe_move.as_deref(), &mut b.field, fk, rng, &mut ev);
     save.mons[mine_idx] = mine.clone();
     b.wild = wild.clone();
 
     // Roar or Whirlwind: in a wild battle the battle is over (the games' rule).
-    if (b.foe.forced_out && wild.hp > 0) || (b.me.forced_out && mine.hp > 0) {
+    if b.npc.is_empty() && ((b.foe.forced_out && wild.hp > 0) || (b.me.forced_out && mine.hp > 0)) {
         let text = if b.foe.forced_out { format!("The wild {} was blown away!", wild.data().name) } else { format!("{} was blown away! The battle is over.", mine.data().name) };
         ev.push(json!({ "t": "end", "result": "ran", "text": text }));
         save.battles += 1;
@@ -1746,6 +1784,31 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     if wild.hp == 0 {
         if let Some(t) = blocker(&b.npc) {
             ev.push(json!({ "t": "faint", "side": "foe", "text": format!("The {}'s {} fainted!", t.name, wild.data().name) }));
+            b.foe_down += 1;
+            if b.bench.iter().any(|m| m.hp > 0) {
+                // Experience and coins for this one; the trainer sends out the next (the one best against yours).
+                beat_one(save, &b, now, rng, &mut ev);
+                b.fought = vec![b.mine];
+                if mine.hp > 0 {
+                    let i = best_next(&b.bench, &mine, t.mon);
+                    let next = b.bench.remove(i);
+                    send_foe(&mut b, next, &mine, t.name, &mut ev);
+                }
+                if mine.hp == 0 {
+                    ev.push(json!({ "t": "faint", "side": "me", "text": format!("{} fainted!", mine.data().name) }));
+                    if save.lead().is_some() {
+                        b.must_switch = true;
+                        ev.push(json!({ "t": "switch_needed" }));
+                    } else {
+                        save.battles += 1;
+                        ev.push(json!({ "t": "end", "result": "lost", "text": format!("The {} won this time. Heal up and try again!", t.name) }));
+                        save.battle = None;
+                        return Ok(ev);
+                    }
+                }
+                save.battle = Some(b);
+                return Ok(ev);
+            }
             save.beaten.insert(t.id.to_string());
             ev.push(json!({ "t": "text", "text": format!("You beat the {}! \"{}\"", t.name, t.after) }));
             win(save, &b, now, rng, &mut ev);
@@ -1760,7 +1823,13 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     if mine.hp == 0 {
         ev.push(json!({ "t": "faint", "side": "me", "text": format!("{} fainted!", mine.data().name) }));
         if let Some(t) = blocker(&b.npc) {
-            // One on one: the battle is over when the one Pokémon falls. Nothing is lost; try again when healed.
+            // Release 18b: the next of yours goes in; when none can fight, the trainer wins. Nothing is lost.
+            if save.lead().is_some() {
+                b.must_switch = true;
+                ev.push(json!({ "t": "switch_needed" }));
+                save.battle = Some(b);
+                return Ok(ev);
+            }
             save.battles += 1;
             ev.push(json!({ "t": "end", "result": "lost", "text": format!("The {} won this time. Heal up and try again!", t.name) }));
             save.battle = None;
@@ -1952,6 +2021,51 @@ pub fn item_uses(m: &Mon) -> Vec<(&'static str, &'static str)> {
 fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
     save.battles += 1;
     save.wins += 1;
+    beat_one(save, b, now, rng, ev);
+    battle_badges(save, now, ev);
+    ev.push(json!({ "t": "end", "result": "won" }));
+}
+
+/// A trainer's Pokémon comes out (release 18b): its entry, its ability.
+fn send_foe(b: &mut Battle, next: Mon, mine: &Mon, trainer: &str, ev: &mut Vec<Value>) {
+    let fk = b.foe_kind();
+    let old = std::mem::replace(&mut b.wild, next);
+    if old.hp > 0 {
+        b.bench.push(old);
+    }
+    b.foe = Side::default();
+    ev.push(json!({ "t": "foe_send", "mon": mon_view(&b.wild), "left": b.bench.iter().filter(|m| m.hp > 0).count() + 1, "down": b.foe_down, "text": format!("The {trainer} sent out {}!", b.wild.data().name) }));
+    let mut w = b.wild.clone();
+    engine::on_entry(&mut w, &mut b.foe, &mut b.field, 1, false, fk, ev);
+    b.wild = w;
+    abilities::on_enter(&b.wild, false, mine, &mut b.me, &mut b.field, fk, ev);
+}
+
+/// Whether the trainer switches this turn, and the switch.
+fn foe_switch(b: &mut Battle, mine: &Mon, rng: &mut Rng, ev: &mut Vec<Value>) -> bool {
+    if b.wild.hp == 0 || !b.bench.iter().any(|m| m.hp > 0) {
+        return false;
+    }
+    let (theirs, ours) = (threat(&b.wild, mine), threat(mine, &b.wild));
+    // In trouble: yours hits it super effectively and it can't hit back as hard.
+    let trouble = ours >= 2.0 * 60.0 && ours > theirs * 1.5;
+    if !trouble || rng.unit() >= 0.5 {
+        return false;
+    }
+    let i = best_next(&b.bench, mine, blocker(&b.npc).map_or("", |t| t.mon));
+    let cand = &b.bench[i];
+    if threat(mine, cand) >= ours || cand.hp * 2 < cand.max_hp() {
+        return false;
+    }
+    let trainer = blocker(&b.npc).map_or("trainer", |t| t.name);
+    ev.push(json!({ "t": "foe_back", "text": format!("The {trainer} withdrew {}!", b.wild.data().name) }));
+    let next = b.bench.remove(i);
+    send_foe(b, next, mine, trainer, ev);
+    true
+}
+
+/// Experience, coins and Trainer Exp. for beating one Pokémon.
+fn beat_one(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
     let w = &b.wild;
     // The owner's table (level, rarity, region), less for beating the same kind over and over.
     let ff = farm_factor(save, &w.sp, now);
@@ -1966,8 +2080,6 @@ fn win(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>
     let txp = ((u64::from(w.level) * TXP_PER_WILD_LEVEL) as f64 * ff).round().max(TXP_DEFEAT_WILD as f64) as u64;
     ev.push(json!({ "t": "txp", "n": txp, "text": format!("Trainer Exp. +{txp}.") }));
     save.give_trainer_xp(txp, ev);
-    battle_badges(save, now, ev);
-    ev.push(json!({ "t": "end", "result": "won" }));
 }
 
 /// Experience for one Pokémon: levels, new moves (asked about when it knows four already) and evolution.
@@ -2193,7 +2305,7 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
     let name = p.wild.data().name.clone();
     let mut ev = vec![json!({ "t": "appear", "sp": p.wild.sp, "shiny": p.wild.shiny, "tier": p.tier, "text": format!("You challenged the wild {}{name}!", if p.wild.shiny { "shiny " } else { "" }) })];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() };
+    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false };
     let mine = save.mon(mon).expect("checked").clone();
     abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
     abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
@@ -3357,7 +3469,8 @@ pub fn view(save: &Save, now: i64) -> Value {
 }
 
 fn battle_view(b: &Battle) -> Value {
-    json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "trainer": blocker(&b.npc).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
+    json!({ "foe_left": b.bench.iter().filter(|m| m.hp > 0).count() + usize::from(b.wild.hp > 0), "foe_down": b.foe_down,
+        "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "trainer": blocker(&b.npc).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
         "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0, "me_love": b.me.infatuated, "foe_love": b.foe.infatuated,
         "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded, "field": engine::field_view(&b.field) })
 }
@@ -3411,26 +3524,27 @@ pub fn region_gens(region: usize) -> &'static [u32] {
     }
 }
 
-/// A trainer who blocks a secret place: one Pokémon, one on one.
+/// A trainer who blocks a secret place. Their team (release 18b): the ones in `team` first, their ace (`mon`) last.
 pub struct Blocker {
     pub id: &'static str,
     pub name: &'static str,
     pub secret: &'static str,
     pub mon: &'static str,
     pub level: u32,
+    pub team: &'static [(&'static str, u32)],
     pub before: &'static str,
     pub after: &'static str,
 }
 pub const BLOCKERS: [Blocker; 9] = [
-    Blocker { id: "rocket_mill_1", name: "Team Rocket Grunt", secret: "old_mill", mon: "arbok", level: 18, before: "This mill is Team Rocket property now. Scram, or my Arbok will make you!", after: "Ugh... Fine, go on. The others won't be so easy." },
-    Blocker { id: "rocket_mill_2", name: "Team Rocket Grunt", secret: "old_mill", mon: "golbat", level: 19, before: "Something is hiding behind the waterwheel, and the boss wants it. You won't get in my way!", after: "How did a kid beat me? The Admin will deal with you." },
-    Blocker { id: "rocket_mill_3", name: "Team Rocket Admin", secret: "old_mill", mon: "weezing", level: 21, before: "So you're the one causing trouble. Team Rocket doesn't give up what it finds!", after: "Team Rocket is blasting off... Keep the old mill, then. We'll be back!" },
-    Blocker { id: "rocket_sanctum_1", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "mightyena", level: 30, before: "The sanctum's flame will power our new machine. Turn around!", after: "My Mightyena... Go on, if you can stand the heat." },
-    Blocker { id: "rocket_sanctum_2", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "skuntank", level: 31, before: "Nobody gets past me. Skuntank, show them!", after: "Phew... That's it, I'm calling the Admin." },
-    Blocker { id: "rocket_sanctum_3", name: "Team Rocket Admin", secret: "ember_sanctum", mon: "honchkrow", level: 33, before: "You followed us all the way up here? Then you'll leave the way you came!", after: "The flame wasn't worth this. Team Rocket, pull out!" },
-    Blocker { id: "pirate_deckhand", name: "Blacktide Deckhand", secret: "blacktide_cove", mon: "basculin", level: 40, before: "Arr, this cove belongs to the Blacktide Crew! Walk the plank, landlubber!", after: "Ye fight like a sea storm. The gunner'll stop ye!" },
-    Blocker { id: "pirate_gunner", name: "Blacktide Gunner", secret: "blacktide_cove", mon: "clawitzer", level: 41, before: "The Captain's treasure stays buried. Clawitzer, fire!", after: "Out of shots... The Captain won't be pleased." },
-    Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 43, before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
+    Blocker { id: "rocket_mill_1", name: "Team Rocket Grunt", secret: "old_mill", mon: "arbok", level: 18, team: &[("raticate", 16)], before: "This mill is Team Rocket property now. Scram, or my Arbok will make you!", after: "Ugh... Fine, go on. The others won't be so easy." },
+    Blocker { id: "rocket_mill_2", name: "Team Rocket Grunt", secret: "old_mill", mon: "golbat", level: 19, team: &[("koffing", 17), ("ekans", 17)], before: "Something is hiding behind the waterwheel, and the boss wants it. You won't get in my way!", after: "How did a kid beat me? The Admin will deal with you." },
+    Blocker { id: "rocket_mill_3", name: "Team Rocket Admin", secret: "old_mill", mon: "weezing", level: 21, team: &[("muk", 19), ("raticate", 19), ("houndour", 20)], before: "So you're the one causing trouble. Team Rocket doesn't give up what it finds!", after: "Team Rocket is blasting off... Keep the old mill, then. We'll be back!" },
+    Blocker { id: "rocket_sanctum_1", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "mightyena", level: 30, team: &[("stunky", 28), ("croagunk", 29)], before: "The sanctum's flame will power our new machine. Turn around!", after: "My Mightyena... Go on, if you can stand the heat." },
+    Blocker { id: "rocket_sanctum_2", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "skuntank", level: 31, team: &[("sableye", 29), ("glameow", 29), ("toxicroak", 30)], before: "Nobody gets past me. Skuntank, show them!", after: "Phew... That's it, I'm calling the Admin." },
+    Blocker { id: "rocket_sanctum_3", name: "Team Rocket Admin", secret: "ember_sanctum", mon: "honchkrow", level: 33, team: &[("crawdaunt", 31), ("houndoom", 31), ("sharpedo", 32), ("drapion", 32)], before: "You followed us all the way up here? Then you'll leave the way you came!", after: "The flame wasn't worth this. Team Rocket, pull out!" },
+    Blocker { id: "pirate_deckhand", name: "Blacktide Deckhand", secret: "blacktide_cove", mon: "basculin", level: 40, team: &[("frillish", 38), ("carracosta", 39), ("scraggy", 39)], before: "Arr, this cove belongs to the Blacktide Crew! Walk the plank, landlubber!", after: "Ye fight like a sea storm. The gunner'll stop ye!" },
+    Blocker { id: "pirate_gunner", name: "Blacktide Gunner", secret: "blacktide_cove", mon: "clawitzer", level: 41, team: &[("swanna", 39), ("seismitoad", 40), ("barbaracle", 40), ("dragalge", 40)], before: "The Captain's treasure stays buried. Clawitzer, fire!", after: "Out of shots... The Captain won't be pleased." },
+    Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 43, team: &[("liepard", 41), ("eelektross", 41), ("jellicent", 42), ("bisharp", 42)], before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
 ];
 pub fn blocker(id: &str) -> Option<&'static Blocker> {
     BLOCKERS.iter().find(|b| b.id == id)
@@ -3632,11 +3746,20 @@ pub fn challenge(save: &mut Save, id: &str, mon: u64, rng: &mut Rng) -> Out {
     if save.beaten.contains(t.id) {
         return Err(format!("You already beat this {}.", t.name));
     }
-    let wild = Mon::new(t.mon, t.level, false, rng);
-    let s = species(t.mon).ok_or("There's nobody here to battle.")?;
+    // Their whole team (release 18b): the first comes out, the rest wait; their ace comes last.
+    let mut team: Vec<Mon> = t.team.iter().chain(std::iter::once(&(t.mon, t.level))).map(|(sp, lv)| Mon::new(sp, *lv, false, rng)).collect();
+    let first = team.remove(0);
+    let s = first.data();
     let tier = tier_key(&sp_tier(s)).to_string();
-    let text = format!("{} sent out {}!", t.name, s.name);
-    start_special(save, wild, t.secret, &tier, mon, t.id, "", json!({ "t": "appear", "sp": t.mon, "shiny": false, "tier": tier, "text": text, "trainer": t.name }))
+    let n = team.len() + 1;
+    let text = format!("The {} sent out {}!", t.name, s.name);
+    let appear = json!({ "t": "appear", "sp": first.sp, "shiny": false, "tier": tier, "text": text, "trainer": t.name, "team": n });
+    let mut ev = start_special(save, first, t.secret, &tier, mon, t.id, "", appear)?;
+    ev.insert(0, json!({ "t": "text", "text": format!("The {} wants to battle with {n} Pokémon!", t.name) }));
+    if let Some(b) = save.battle.as_mut() {
+        b.bench = team;
+    }
+    Ok(ev)
 }
 
 fn start_special(save: &mut Save, wild: Mon, area: &str, tier: &str, mon: u64, npc: &str, legend: &str, appear: Value) -> Out {
@@ -3650,10 +3773,11 @@ fn start_special(save: &mut Save, wild: Mon, area: &str, tier: &str, mon: u64, n
     let mine_name = m.data().name.clone();
     let mut ev = vec![appear];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into() };
+    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into(), bench: vec![], foe_down: 0, foe_switched: false };
     let mine = save.mon(mon).expect("checked").clone();
-    abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
-    abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
+    let fk = b.foe_kind();
+    abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, fk, &mut ev);
+    abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, fk, &mut ev);
     save.battle = Some(b);
     save.pending = None;
     Ok(ev)
@@ -4155,7 +4279,7 @@ mod tests {
                 if weaken {
                     w.hp = 1;
                 }
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
                 let ev = act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).unwrap();
                 got += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4186,7 +4310,7 @@ mod tests {
         s.mons[0].hp = 1;
         let mut w = Mon::new("entei", 40, false, &mut rng);
         w.moves = vec![("bite".into(), 25)];
-        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
+        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
         let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
@@ -4210,7 +4334,7 @@ mod tests {
                 let mut s = trainer(&mut rng);
                 s.items.insert(ball.into(), 1);
                 let w = Mon::new("lapras", 10, false, &mut rng);
-                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
+                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4231,7 +4355,7 @@ mod tests {
                 s.items.insert(ball.into(), 1);
                 let mut w = Mon::new(sp, 40, false, &mut rng);
                 w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4341,7 +4465,71 @@ mod tests {
     }
 
     #[test]
-    fn blockade_trainers_fight_one_on_one_and_stay_beaten() {
+    fn trainers_bring_a_team_and_both_sides_switch() {
+        // Release 18b: 2 to 5 Pokémon a trainer, the ace last; you may switch any time; each one beaten pays; the next
+        // comes out; the trainer is beaten only when all are down.
+        assert!(BLOCKERS.iter().all(|t| (2..=5).contains(&(t.team.len() + 1))), "2 to 5 each");
+        assert!(BLOCKERS.iter().any(|t| t.team.len() + 1 == 5), "some bring 5");
+        assert!(BLOCKERS.iter().all(|t| t.team.iter().all(|(sp, _)| species(sp).is_some())));
+        let mut rng = Rng::seeded(77);
+        let mut s = trainer(&mut rng);
+        let (second, _) = s.add_mon(Mon::new("pikachu", 20, false, &mut rng));
+        s.party.push(second);
+        let mon = s.party[0];
+        let ev = challenge(&mut s, "rocket_mill_3", mon, &mut rng).unwrap();
+        assert!(ev[0]["text"].as_str().unwrap().contains("4 Pokémon"), "{:?}", ev[0]);
+        assert_eq!(s.battle.as_ref().unwrap().bench.len(), 3);
+        assert_eq!(s.battle.as_ref().unwrap().bench.last().unwrap().sp, "weezing", "the ace comes last");
+        let ev = act(&mut s, Action::Switch { mon: second }, 5, &mut rng).unwrap();
+        assert!(ev.iter().any(|e| e["t"] == "send"), "switching is open in a trainer battle");
+        s.mons.iter_mut().for_each(|m| { m.level = 90; m.hp = m.max_hp(); m.moves = vec![("tackle".into(), 35)]; });
+        let (mut sent, mut done, coins0, mut sends) = (0, false, s.money, Vec::<String>::new());
+        for _ in 0..80 {
+            let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
+            sent += ev.iter().filter(|e| e["t"] == "foe_send").count();
+            sends.extend(ev.iter().filter(|e| e["t"] == "foe_send").map(|e| e["mon"]["sp"].as_str().unwrap_or("").to_string()));
+            if ev.iter().any(|e| e["t"] == "end") {
+                done = true;
+                break;
+            }
+            assert!(!s.beaten.contains("rocket_mill_3"), "not beaten while any is left");
+        }
+        assert!(done && s.beaten.contains("rocket_mill_3"), "all four beaten");
+        assert!(sent >= 3, "the next one came out each time ({sent})");
+        assert!(!sends.iter().take(sends.len().saturating_sub(1)).any(|s| s == "weezing"), "the ace last: {sends:?}");
+        assert!(s.money > coins0 + 4 * 7 * 15, "each one beaten pays");
+    }
+
+    #[test]
+    fn a_trainer_switches_out_of_a_bad_matchup() {
+        // Release 18b: a Charmander facing a Water Gun, with a Bulbasaur waiting, is taken back now and then.
+        let mut switched = 0;
+        for seed in 0..20 {
+            let mut rng = Rng::seeded(900 + seed);
+            let mut s = trainer(&mut rng);
+            let (sq, _) = s.add_mon(Mon::new("squirtle", 8, false, &mut rng));
+            s.party = vec![sq];
+            s.mon_mut(sq).unwrap().moves = vec![("water-gun".into(), 25)];
+            let mut ch = Mon::new("charmander", 30, false, &mut rng);
+            ch.moves = vec![("scratch".into(), 35)];
+            let mut bu = Mon::new("bulbasaur", 30, false, &mut rng);
+            bu.moves = vec![("tackle".into(), 35)];
+            s.battle = Some(Battle { wild: ch, area: "old_mill".into(), tier: "common".into(), mine: sq, me: Side::default(), foe: Side::default(), fought: vec![sq], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: "rocket_mill_1".into(), legend: String::new(), bench: vec![bu], foe_down: 0, foe_switched: false });
+            for _ in 0..3 {
+                s.mon_mut(sq).unwrap().hp = 999;
+                let Ok(ev) = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng) else { break };
+                if ev.iter().any(|e| e["t"] == "foe_back") {
+                    assert_eq!(s.battle.as_ref().unwrap().wild.sp, "bulbasaur");
+                    switched += 1;
+                    break;
+                }
+            }
+        }
+        assert!((3..20).contains(&switched), "sometimes, not always: {switched} of 20");
+    }
+
+    #[test]
+    fn blockade_trainers_block_the_way_and_stay_beaten() {
         let mut rng = Rng::seeded(42);
         let mut s = trainer(&mut rng);
         s.started = 1;
@@ -4419,7 +4607,7 @@ mod tests {
         let battle = |sp: &str, level: u32, tier: &str, hp_part: f64, rng: &mut Rng| {
             let mut w = Mon::new(sp, level, false, rng);
             w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() }
+            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false }
         };
         let s = trainer(&mut rng);
         // The owner's example (release 17c): Divine, Lv. 80, a quarter of its HP, Master Ball: 20% × 0.25 = 5%.
@@ -5508,7 +5696,7 @@ mod ball_tests {
         let mut w = Mon::new("magikarp", 5, false, &mut rng);
         w.hp = w.max_hp();
         let mine = s.party[0];
-        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() };
+        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false };
         assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(5.0));
         assert_eq!(ball_mult(&s, &b, "net-ball", 100), Some(3.5), "Water");
         assert_eq!(ball_mult(&s, &b, "dive-ball", 100), Some(3.5), "by the lake");

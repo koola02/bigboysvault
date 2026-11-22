@@ -186,7 +186,12 @@ button { font: inherit; color: inherit; }
 .wb-opt small { color: var(--faint); font-size: .78rem; }
 .wb-opt:disabled { opacity: .45; cursor: default; }
 .wb-opt:active:not(:disabled) { transform: translateY(1px); background: var(--panel-3); }
-.wb-opt.fight { --oc: #ef5a4b; } .wb-opt.catch { --oc: #e33; } .wb-opt.items { --oc: #6cb8ff; } .wb-opt.run { --oc: #9aa3b5; }
+.wb-opt.fight { --oc: #ef5a4b; } .wb-opt.catch { --oc: #e33; } .wb-opt.items { --oc: #6cb8ff; } .wb-opt.run { --oc: #9aa3b5; } .wb-opt.swap { --oc: #7fe09a; }
+/* Release 18b: a trainer's team as balls; small pictures in the switch list. */
+.wb-team { display: flex; gap: 4px; margin-top: 5px; }
+.wb-team i { width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(#ef4b4b 0 46%, #222 46% 56%, #f4f4f4 56%); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.wb-team i.down { filter: grayscale(1); opacity: .35; }
+.wb-opt.wb-itm .wb-mini { width: 52px; height: 52px; margin: -11px; grid-row: span 2; image-rendering: pixelated; object-fit: contain; }
 .wb-back { justify-self: start; }
 
 /* ---------- menus ---------- */
