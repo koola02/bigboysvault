@@ -41,6 +41,8 @@
   const KGAIN = {'drain': 6.53, 'goo': 2.99, 'rush': 6.46, 'wind': 12.74, 'boost': 5.75, 'slash': 7.24, 'charge': 6.76, 'water': 4.9, 'swish': 8.71, 'blow': 6.76, 'jab': 7.24, 'status': 4.84, 'pulse': 4.17, 'sparkle': 5.31, 'bite': 7.5, 'fire': 5.43, 'zap': 3.39, 'spin': 15.14, 'voice': 3.09, 'bubble': 6.84, 'rumble': 1.68, 'rustle': 10.84, 'beam': 3.43, 'psy': 2.04, 'ghost': 1.33, 'roar': 2.48, 'drill': 8.51, 'ice': 3.72, 'clang': 3.63, 'whip': 4.68, 'thunder': 3.2};
   const UGAIN = {'tap': 4.52, 'select': 3.85, 'back': 4.27, 'open': 4.17, 'close': 5.43, 'error': 4.57, 'coins': 5.01, 'throw': 5.62, 'shake': 5.96, 'pop': 2.88, 'faint': 3.94, 'stat-up': 5.82, 'stat-down': 5.82, 'brn': 2.24, 'psn': 4.37, 'tox': 4.37, 'par': 6.84, 'slp': 4.07, 'frz': 5.07, 'conf': 3.8, 'fizzle': 5.82, 'door': 12.45};
   const levelNode = (e, bus, g) => { const n = e.ac.createGain(); n.gain.value = g; n.connect(bus); return n; };
+  // Release 18e: every move family about 5 dB louder than before, ahead of the drive.
+  const PUNCH = 1.75;
   const curve = (pct) => Math.pow(pct / 100, 1.5) * 1.3; // a slider at half sounds about half as loud
 
   // ---------------------------------------------------------------- seeds (the same tune and sound every time)
@@ -65,6 +67,17 @@
     const bus = (lvl) => { const g = ac.createGain(); g.gain.value = lvl; g.connect(comp); return g; };
     E.out = out;
     E.bus = { music: bus(LEVEL.music), sfx: bus(LEVEL.sfx), ui: bus(LEVEL.ui) };
+    // Release 18e (the owner: attack sounds "more unique and tailored for the attack dna, also make them punchier"):
+    // four drive stages in front of the sound-effects channel, from a warm push to a hard crunch, made once and shared;
+    // each move's DNA picks one. Saturation thickens a sound and lifts its body without lifting its peaks.
+    E.drive = [1.4, 2.6, 4.5, 8].map((k) => {
+      const ws = ac.createWaveShaper(), c = new Float32Array(1025), norm = Math.tanh(k);
+      for (let i = 0; i < c.length; i++) { const x = (i / 512) - 1; c[i] = Math.tanh(k * x) / norm; }
+      ws.curve = c; ws.oversample = 'none';
+      const mk = ac.createGain(); mk.gain.value = 0.9 / Math.sqrt(k / 1.4);
+      ws.connect(mk); mk.connect(E.bus.sfx);
+      return ws;
+    });
     // A second of white noise, shared by every noisy sound.
     const nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), nd = nb.getChannelData(0), nr = rng(7);
     for (let i = 0; i < nd.length; i++) nd[i] = nr() * 2 - 1;
@@ -500,8 +513,37 @@
     const power = md.power || 40;
     return { md, mg, g, pitch, power, big: power >= 90, len: 0.22 + Math.min(0.55, power / 220) * (0.85 + (mg[1] / 255) * 0.3), bright: 0.7 + (g[7] / 255) * 0.6, r: rng(hash(`${u.dna || u.sp || ''}:${md.slug || ''}`)) };
   }
+  // Which side of the stereo field a Pokémon is on (the trainer's to the left, the other to the right).
+  const sidePan = (side) => (side === 'me' ? -0.28 : side === 'foe' ? 0.28 : 0);
   function moveSound(e, o, t0) {
-    const V = voiceOf(o), kind = soundKind(V.md), out = levelNode(e, e.bus.sfx, KGAIN[kind] || 5), t = t0 ?? e.ac.currentTime + 0.01, P = V.pitch, L = V.len, B = V.bright, r = V.r;
+    const V0 = voiceOf(o), kind0 = soundKind(V0.md);
+    const drv = e.drive ? e.drive[V0.mg[5] % 4] : e.bus.sfx;
+    const out0 = levelNode(e, e.panTo(drv, sidePan(o.side)), (KGAIN[kind0] || 5) * PUNCH);
+    punch(e, V0, kind0, out0, t0 ?? e.ac.currentTime + 0.01);
+    return moveBody(e, o, t0, V0, kind0, out0);
+  }
+  // The punch every move gets (release 18e), all from its DNA: a transient to start it (a click, a snap or a crack,
+  // at the move's own pitch), a sub-bass thump as big as its power for moves that hit, and a tail of its own (an echo
+  // of the start, a shimmer, a gritty buzz, a swell, or none).
+  function punch(e, V, kind, out, t) {
+    const mg = V.mg, P = Math.min(1.5, V.pitch), pw = Math.min(1.6, 0.5 + V.power / 110), hits = V.md.cls !== 'status';
+    const snap = 1800 + mg[0] * 22;
+    e.noise(out, { t, d: 0.012 + (mg[1] % 4) * 0.005, f: snap, type: mg[2] % 2 ? 'highpass' : 'bandpass', q: 1.2, v: 0.32 * (hits ? 1 : 0.6), a: 0.001 });
+    e.tone(out, { t, d: 0.05 + (mg[3] % 3) * 0.02, f: (900 + mg[4] * 6) * P, f2: (180 + mg[6]) * P, w: ['square', 'triangle', 'sawtooth', 'pulse12'][mg[7] % 4], v: 0.08, a: 0.001, lp: 5000 });
+    if (hits && V.power >= 40) e.tone(out, { t: t + 0.01, d: 0.16 + pw * 0.14, f: (95 + mg[2] % 40) * Math.min(1.2, V.pitch), f2: 36, slide: 0.6, w: 'sine', v: 0.34 * pw, a: 0.002 });
+    const echoAt = 0.06 + (mg[4] / 255) * 0.1;
+    switch (mg[3] % 5) {
+      case 0: e.noise(out, { t: t + echoAt, d: 0.03, f: snap * 0.8, q: 1.5, v: 0.14 }); e.noise(out, { t: t + echoAt * 2, d: 0.03, f: snap * 0.65, q: 1.5, v: 0.07 }); break;
+      case 1: for (const m of [1, 1.5 + (mg[5] % 3) * 0.25]) e.tone(out, { t: t + 0.03, d: 0.3 + V.len * 0.4, f: (1400 + mg[6] * 8) * P * m, w: 'sine', v: 0.035, vib: 6 + mg[1] % 6, vibd: 20 }); break;
+      case 2: for (let i = 0; i < 4 + mg[2] % 4; i++) e.tone(out, { t: t + 0.02 + i * (0.025 + (mg[0] % 3) * 0.01), d: 0.02, f: (120 + mg[5]) * P * (1 + (i % 2) * 0.5), w: 'square', v: 0.07, lp: 2600 }); break;
+      case 3: e.noise(out, { t, d: 0.12 + V.len * 0.3, f: 300 * P, f2: 2600 * P, q: 2, v: 0.1, a: 0.1, sus: 1 }); break;
+      default: break;
+    }
+    return kind;
+  }
+  function moveBody(e, o, t0, V, kind, out) {
+    t0 = t0 ?? e.ac.currentTime + 0.01;
+    const t = t0, P = V.pitch, L = V.len, B = V.bright, r = V.r;
     const whoosh = (tt, d, f1, f2, v) => e.noise(out, { t: tt, d, f: f1 * B, f2: f2 * B, q: 1.4, v, a: d * 0.5, sus: 1 });
     // Its own opening note (move DNA: pitch, length, wave, loudness), so no two moves start alike.
     const mg = V.mg;
@@ -543,11 +585,19 @@
   }
   // A hit landing: a thump sized by power, a crack on a critical hit, a ring when super effective, muffled when not.
   function hitSound(e, o, t0) {
-    const md = o.moveData || {}, power = md.power || 40, eff = o.eff ?? 1, out = e.bus.sfx, t = t0 ?? e.ac.currentTime + 0.005;
+    const md = o.moveData || {}, power = md.power || 40, eff = o.eff ?? 1, t = t0 ?? e.ac.currentTime + 0.005;
     const weak = eff > 0 && eff < 1, size = Math.min(1.4, 0.6 + power / 140) * (o.crit ? 1.35 : 1) * (eff > 1 ? 1.12 : 1);
-    e.tone(out, { t, d: 0.18 + size * 0.12, f: 170 - size * 30, f2: 42, slide: 0.7, w: 'sine', v: (weak ? 0.25 : 0.42) * size, a: 0.002 });
-    e.noise(out, { t, d: 0.09 + size * 0.06, f: weak ? 700 : 1600, type: weak ? 'lowpass' : 'bandpass', q: 0.8, v: (weak ? 0.12 : 0.22) * size });
-    if (o.crit) { e.noise(out, { t, d: 0.05, f: 6000, type: 'highpass', v: 0.28 }); e.tone(out, { t, d: 0.12, f: 1800, f2: 900, w: 'square', v: 0.06 }); }
+    // Release 18e: through a drive stage (harder for a critical hit), on the side of the one hit, louder; the kick
+    // drops from higher for a heavier thud, a cracked transient on top, and the move's own crack pitch and tail.
+    const FX = root.WAFX, mg = FX && FX.moveGenes && md.slug ? FX.moveGenes(md) : [128, 128, 128, 128, 128, 128, 128, 128];
+    const drv = e.drive ? e.drive[weak ? 0 : 1] : e.bus.sfx;
+    const out = levelNode(e, e.panTo(drv, sidePan(o.side)), weak ? 1.6 : o.crit ? 3.4 : 1.9);
+    e.tone(out, { t, d: 0.2 + size * 0.14, f: 240 - size * 40, f2: 38, slide: 0.55, w: 'sine', v: (weak ? 0.25 : 0.45) * size, a: 0.001 });
+    e.tone(out, { t, d: 0.1 + size * 0.05, f: 130, f2: 60, w: 'triangle', v: (weak ? 0.1 : 0.2) * size, a: 0.001 });
+    e.noise(out, { t, d: 0.015, f: 2400 + mg[0] * 14, type: 'highpass', v: (weak ? 0.1 : 0.3) * size, a: 0.0005 });
+    e.noise(out, { t, d: 0.09 + size * 0.06, f: weak ? 700 : 1300 + mg[1] * 6, type: weak ? 'lowpass' : 'bandpass', q: 0.8, v: (weak ? 0.12 : 0.24) * size });
+    if (!weak && mg[3] % 3 === 0) e.noise(out, { t: t + 0.07 + (mg[4] / 255) * 0.06, d: 0.04, f: 1000 + mg[6] * 8, q: 1.2, v: 0.08 * size });
+    if (o.crit) { e.noise(out, { t, d: 0.06, f: 6000, type: 'highpass', v: 0.34 }); e.tone(out, { t, d: 0.14, f: 1800, f2: 700, w: 'square', v: 0.08 }); e.tone(out, { t: t + 0.02, d: 0.35, f: 70, f2: 32, w: 'sine', v: 0.3 }); }
     if (eff > 1) { for (const m of [88, 95]) e.tone(out, { t: t + 0.04, d: 0.45, f: mtof(m), w: 'sine', v: 0.07 }); }
     if (eff >= 4) e.tone(out, { t: t + 0.1, d: 0.5, f: mtof(100), w: 'sine', v: 0.05 });
     const ty = md.type;

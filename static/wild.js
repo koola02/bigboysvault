@@ -2041,7 +2041,7 @@
           case 'protect': fxShield(e.side); await line(e.text, 900); break;
           case 'move': {
             lastType = e.type || 'normal';
-            snd.move({ moveData: moveData(e.move, e), userMon: monOf(e.side), kind: monOf(e.side) && D.species[monOf(e.side).sp] });
+            snd.move({ moveData: moveData(e.move, e), userMon: monOf(e.side), kind: monOf(e.side) && D.species[monOf(e.side).sp], side: e.side });
             if (FX) { const md = moveData(e.move, e); lastMove = { side: e.side, md }; await Promise.all([line(e.text, 600), FX.move(fxs, fxo(e.side, { type: e.type || md.type, move: e.move, moveData: md }))]); break; }
             const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break;
           }
@@ -2049,7 +2049,7 @@
             const other = e.side;
             // A hit from a move lands with its impact; recoil, weather and the like just flash.
             let hs = 0;
-            if (lastMove && e.eff != null && lastMove.side !== other) snd.hit({ moveData: lastMove.md, crit: e.crit, eff: e.eff });
+            if (lastMove && e.eff != null && lastMove.side !== other) snd.hit({ moveData: lastMove.md, crit: e.crit, eff: e.eff, side: e.side });
             if (FX && lastMove && e.eff != null && lastMove.side !== other) { FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff })); hs = fxs.hitstopMs || 0; }
             else { const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (!FX && e.dmg) fxHit(other, lastType); if (!FX && e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } }
             if (hs) await sleep(hs);
@@ -2281,13 +2281,13 @@
         switch (e.t) {
           case 'send': { const m = monById(e.side, e.index); if (m) showSide(e.side, Object.assign({}, m, e.side === 'me' ? { hp: m.max } : {})); await line(e.text, 800); break; }
           case 'move': {
-            snd.move({ moveData: moveData(e.move, e), userMon: monOf(e.side), kind: monOf(e.side) && D.species[monOf(e.side).sp] });
+            snd.move({ moveData: moveData(e.move, e), userMon: monOf(e.side), kind: monOf(e.side) && D.species[monOf(e.side).sp], side: e.side });
             if (FX) { const md = moveData(e.move, e); lastMove = { side: e.side, md }; await Promise.all([line(e.text, 550), FX.move(fxs, fxo(e.side, { type: e.type || md.type, move: e.move, moveData: md }))]); break; }
             const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 650); break;
           }
           case 'hit': {
             let hs = 0;
-            if (lastMove && e.eff != null && lastMove.side !== e.side) snd.hit({ moveData: lastMove.md, crit: e.crit, eff: e.eff });
+            if (lastMove && e.eff != null && lastMove.side !== e.side) snd.hit({ moveData: lastMove.md, crit: e.crit, eff: e.eff, side: e.side });
             if (FX && lastMove && e.eff != null && lastMove.side !== e.side) { FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff })); hs = fxs.hitstopMs || 0; }
             else { const img = sideImg(e.side); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (!FX && e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } }
             if (hs) await sleep(hs);
