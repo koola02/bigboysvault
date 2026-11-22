@@ -1031,11 +1031,15 @@
     } catch (_) { /* tried again next time */ } finally { visiting.delete(area); }
   }
 
-  let last = performance.now();
+  let last = performance.now(), frameNo = 0;
   let fogLevel = 0.55, fogAt = 0;
   function frame(now) {
-    const dt = Math.min(50, now - last); last = now;
-    update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh }); draw(now);
+    const dt = Math.min(100, now - last); last = now;
+    update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
+    // Release 18k: nothing of the world shows under a battle, and little under the menu: drawing it there only spent
+    // the phone's battery.
+    frameNo++;
+    if (!(mode === 'battle' || mode === 'pvp') && (mode !== 'menu' || frameNo % 4 === 0)) draw(now);
     if (mini) mini.frame({ show: mode === 'world' && !TOP.hidden, map: map(), x: P.x, y: P.y, px: P.px, py: P.py, dir: P.dir });
     clockTick(mode === 'world' && !TOP.hidden);
     requestAnimationFrame(frame);
@@ -1053,8 +1057,9 @@
       if (k >= 1) {
         P.moving = false; P.px = P.x * 16; P.py = P.y * 16; P.frame = 0;
         if (B.moving) { B.moving = false; B.px = B.x * 16; B.py = B.y * 16; }
+        const over = Math.max(0, P.t - 16);
         arrived();
-        const d = wantDir(); if (d && mode === 'world') tryStep(d);
+        const d = wantDir(); if (d && mode === 'world') { tryStep(d); if (P.moving) P.t = Math.min(over, 15); }
       }
     } else {
       const d = wantDir();
@@ -1591,7 +1596,7 @@
     const had = new Set([...(S.party || []), ...(S.storage || [])].map((x) => x.id));
     try { j = await api('house', { op: 'hatch', house: id }); } catch (e) { toast(e.message, 3200); return; }
     HOUSES = j.list; yardsFromHouses(); closeAsk();
-    mode = 'busy';
+    await withBusy(async () => {
     const kid = [...(S.party || []), ...(S.storage || [])].find((x) => !had.has(x.id));
     const egg = h('div', { class: 'we-egg' }), p = h('p', null, 'Oh? The egg is moving!');
     const box = h('div', { class: 'we' }, egg, p); LAYER.append(box);
@@ -1599,7 +1604,8 @@
     await sleep(1800); egg.classList.add('crack'); await sleep(900);
     if (kid) { egg.replaceWith(h('img', { src: spr(kid.pic || kid.dex, { anim: true, shiny: kid.shiny }), alt: '' })); snd.cry(kid, D.species[kid.sp]); }
     p.textContent = j.text || 'The egg hatched!';
-    await sleep(2600); box.remove(); mode = 'world'; updateHud();
+    await sleep(2600); box.remove();
+    });
     housePanel(id);
   }
   async function houseTravel(id) {
@@ -1855,13 +1861,22 @@
     } catch (_) { walkSteps += n; } finally { walking = false; }
   }
   const laterEvo = [];
+  // Release 18k: one safe way to be busy. The trainer can't move while it runs, and can again after, whatever happens
+  // (a failed request or an error part-way used to leave the game frozen).
+  async function withBusy(fn) {
+    mode = 'busy'; held.clear(); pathQueue = [];
+    try { return await fn(); } catch (e) { reportOops(e && e.message, e && e.stack); if (e && e.message) toast(e.message); return undefined; } finally {
+      if (mode === 'busy' || mode === 'dialog') mode = 'world';
+      updateHud();
+    }
+  }
   async function playLater() {
     if (mode !== 'world' || (!laterEvo.length && !(S.learn || []).length && !(S.evolutions || []).length)) return;
-    mode = 'busy';
-    while (laterEvo.length) await evolveScene(laterEvo.shift());
-    await askEvolutions();
-    for (const a of S.learn || []) await learnScene(a);
-    mode = 'world'; updateHud();
+    await withBusy(async () => {
+      while (laterEvo.length) await evolveScene(laterEvo.shift());
+      await askEvolutions();
+      for (const a of S.learn || []) await learnScene(a);
+    });
   }
   function floatXp(text) {
     const card = document.querySelector('.wa-hud-bud'); if (!card) return;
@@ -3382,9 +3397,9 @@
     if (!S.battle) setTimeout(openPvp, 600);
     if ((S.evolutions || []).length && !S.battle) setTimeout(playLater, 900);
     pollTrades();
-    if ((S.inbox || []).length && !S.battle) (async () => { mode = 'busy'; await say(S.inbox, { who: 'While You Were Away' }); mode = 'world'; api('inbox_seen', {}).catch(() => {}); })();
+    if ((S.inbox || []).length && !S.battle) withBusy(async () => { await say(S.inbox, { who: 'While You Were Away' }); api('inbox_seen', {}).catch(() => {}); });
     if (S.battle) battle([{ t: 'text', text: `The wild ${S.battle.wild.name} is still here!` }]);
-    else if ((S.learn || []).length) (async () => { mode = 'busy'; for (const a of S.learn) await learnScene(a); mode = 'world'; })();
+    else if ((S.learn || []).length) withBusy(async () => { for (const a of S.learn) await learnScene(a); });
   }
   function route() {
     if (!S.look) return characterScreen(false);
