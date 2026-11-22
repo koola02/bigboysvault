@@ -57,6 +57,11 @@ pub struct Species {
     /// Its signature moves (release 18c, tools/wild_signatures.py): it always knows them from the level it learns them.
     #[serde(default)]
     pub sig: Vec<String>,
+    /// The kind it evolves from ("" for the first of its line), and whether it is a baby (release 18h).
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub baby: bool,
     /// The Pokédex number shown (a Mega shows its Pokémon's).
     #[serde(default)]
     pub num: u32,
@@ -686,6 +691,9 @@ pub struct Mon {
     /// Every gene of its battle animations is read from it (static/wild-fx.js).
     #[serde(default)]
     pub dna: String,
+    /// Its parents, for a Pokémon hatched from an egg (release 18h): "Pikachu ♂ & Pikachu ♀".
+    #[serde(default)]
+    pub parents: String,
     /// In a trainer battle: its trainer's name, so every line reads "Hayme's Pikachu" for both (release 10h).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tag: String,
@@ -875,7 +883,7 @@ impl Mon {
         let pers = rng.below(PERSONALITIES.len() as u32) as u8;
         let form = if s.forms.is_empty() { String::new() } else { s.forms[rng.below(s.forms.len() as u32) as usize].key.clone() };
         let dna = birth_dna(rng);
-        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna };
+        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna, parents: String::new() };
         m.hp = m.max_hp();
         m
     }
@@ -1035,6 +1043,9 @@ pub struct Save {
     /// The day each blockade trainer was last beaten (release 18g: a rematch once a day).
     #[serde(default)]
     pub rematch: BTreeMap<String, i64>,
+    /// Breeding (release 18h): when the pair now at each house came together (the egg is ready an hour later).
+    #[serde(default)]
+    pub breed: BTreeMap<u32, i64>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1135,6 +1146,90 @@ fn gap_factor(mine: u32, theirs: u32) -> f64 {
     let gap = i64::from(mine) - i64::from(theirs);
     if gap <= 5 { 1.0 } else { (1.0 - 0.12 * (gap - 5) as f64).max(0.1) }
 }
+// ---------------------------------------------------------------- levels that make sense (release 18h)
+//
+// The owner, 22 Nov 2026: "i just caught a rayquaza that is level 26 that should never happen, it should be level 50
+// minimum same logic applies for all. dragonite that is level 20 below cant appear because in evolution, it doesnt
+// occur at level 20." The lowest level each kind can be met at: Legendary and Mythical Pokémon 50; a kind that evolves
+// by level, the level it evolves at (and never under the kind before it); one that evolves by a stone, friendship or a
+// trade, ten more than the kind before it and at least 16; babies and first stages any level.
+
+static MIN_LEVELS: LazyLock<HashMap<String, u32>> = LazyLock::new(|| {
+    let mut out = HashMap::new();
+    for k in DATA.species.keys() {
+        min_level_of(k, &mut out, 0);
+    }
+    out
+});
+fn min_level_of(k: &str, memo: &mut HashMap<String, u32>, depth: u32) -> u32 {
+    if let Some(v) = memo.get(k) {
+        return *v;
+    }
+    let Some(s) = species(k) else { return 1 };
+    let v = if s.legend || s.myth {
+        50
+    } else if !s.mega.is_empty() && depth < 8 {
+        min_level_of(&s.mega.clone(), memo, depth + 1)
+    } else if s.from.is_empty() || depth >= 8 {
+        1
+    } else {
+        let pre = species(&s.from);
+        let before = min_level_of(&s.from.clone(), memo, depth + 1);
+        let e = pre.and_then(|p| p.evolves.iter().find(|e| e.into == k));
+        match e {
+            Some(e) if e.kind == "level" && e.level > 0 => e.level.max(before),
+            _ if pre.is_some_and(|p| p.baby) => before,
+            _ => (before + 10).max(16),
+        }
+    };
+    memo.insert(k.to_string(), v);
+    v
+}
+/// The lowest level a kind can be met at.
+pub fn min_level(sp: &str) -> u32 {
+    MIN_LEVELS.get(sp).copied().unwrap_or(1)
+}
+/// A level the kind can really be at: under its lowest, its lowest (and a little above).
+pub fn legal_level(sp: &str, level: u32, rng: &mut Rng) -> u32 {
+    let m = min_level(sp);
+    if level >= m { level } else { (m + rng.below(3)).min(100) }
+}
+/// A wild Pokémon at a level it can be (release 18h). A rare find (Ultra Rare and rarer, every Legendary and Mythical
+/// Pokémon) keeps its kind and is raised to its lowest level; an everyday one a few levels short is raised, one far
+/// short is met as the kind of its line that can be that level (its rarity follows).
+pub fn legal_wild<'a>(sp: &str, level: u32, shiny: bool, tier: &'a str, rng: &mut Rng) -> (String, u32, &'a str) {
+    let rare = matches!(tier, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") || species(sp).is_some_and(|s| s.legend || s.myth);
+    if rare {
+        return (sp.to_string(), legal_level(sp, level, rng), tier);
+    }
+    let (k, l) = legal_trainer_mon(sp, level);
+    if k == sp {
+        return (k, l, tier);
+    }
+    let t = species(&k).map_or(tier, |s| tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) }));
+    (k, l, t)
+}
+
+/// A trainer's Pokémon at a level it can be: a few levels short, raised; far short, the kind it was before.
+pub fn legal_trainer_mon(sp: &str, level: u32) -> (String, u32) {
+    let mut k = sp.to_string();
+    for _ in 0..4 {
+        let m = min_level(&k);
+        if level >= m {
+            return (k, level);
+        }
+        if m - level <= 6 {
+            return (k, m);
+        }
+        match species(&k).map(|s| s.from.clone()).filter(|f| !f.is_empty()) {
+            Some(f) => k = f,
+            None => return (k, m),
+        }
+    }
+    let m = min_level(&k);
+    (k, level.max(m))
+}
+
 /// The game's day (Manila time).
 pub fn game_day(now: i64) -> i64 {
     (now + 8 * 3600).div_euclid(86_400)
@@ -1310,7 +1405,9 @@ pub fn outbreak(now: i64) -> Option<(String, String)> {
     }
     let mut rng = Rng::seeded(hour as u64 ^ 0x5EED_0B7E);
     let a = areas[rng.below(areas.len() as u32) as usize];
-    let pool: Vec<&Wild> = a.wild.iter().filter(|w| w.time.is_empty() && species(&w.p).is_some_and(|s| matches!(tier_key(&sp_tier(s)), "common" | "uncommon" | "rare"))).collect();
+    // Release 18h: only kinds that can really be the place's levels (or a few short).
+    let top = a.levels[1];
+    let pool: Vec<&Wild> = a.wild.iter().filter(|w| w.time.is_empty() && min_level(&w.p) <= w.level.max(top) + 6 && species(&w.p).is_some_and(|s| matches!(tier_key(&sp_tier(s)), "common" | "uncommon" | "rare"))).collect();
     if pool.is_empty() {
         return None;
     }
@@ -2308,6 +2405,7 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         }
         _ => roll_encounter_with(a, is_night(now), mult, rng).ok_or("Nothing lives here.")?,
     };
+    let (sp, level, tier) = legal_wild(&sp, level, shiny, tier, rng);
     let mut wild = Mon::new(&sp, level, shiny, rng);
     // Its kind's hidden ability, 1 time in 150 (the owner, 22 Nov 2026).
     if rng.below(HIDDEN_ABILITY_ODDS) == 0 && !wild.data().hidden.is_empty() {
@@ -3459,7 +3557,7 @@ fn mon_view(m: &Mon) -> Value {
         "ha": m.ha && !s.hidden.is_empty(), "gender": m.gender, "nick": m.nick, "call": m.call(), "pic": pic(m), "form": m.form, "form_name": form_name(m),
         "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "pers": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].0,
         "characteristic": m.characteristic(), "height": m.height(), "weight": m.weight(), "size": m.size, "heft": m.heft, "size_class": size_class(m.size),
-        "ot": m.ot, "met": m.met, "idno": id_no(m.id), "judge": m.ivs.map(judge), "dna": m.dna,
+        "ot": m.ot, "met": m.met, "parents": m.parents, "idno": id_no(m.id), "judge": m.ivs.map(judge), "dna": m.dna,
     })
 }
 
@@ -3695,15 +3793,15 @@ pub struct Blocker {
     pub after: &'static str,
 }
 pub const BLOCKERS: [Blocker; 9] = [
-    Blocker { id: "rocket_mill_1", name: "Team Rocket Grunt", secret: "old_mill", mon: "arbok", level: 18, team: &[("raticate", 16)], before: "This mill is Team Rocket property now. Scram, or my Arbok will make you!", after: "Ugh... Fine, go on. The others won't be so easy." },
-    Blocker { id: "rocket_mill_2", name: "Team Rocket Grunt", secret: "old_mill", mon: "golbat", level: 19, team: &[("koffing", 17), ("ekans", 17)], before: "Something is hiding behind the waterwheel, and the boss wants it. You won't get in my way!", after: "How did a kid beat me? The Admin will deal with you." },
-    Blocker { id: "rocket_mill_3", name: "Team Rocket Admin", secret: "old_mill", mon: "weezing", level: 21, team: &[("muk", 19), ("raticate", 19), ("houndour", 20)], before: "So you're the one causing trouble. Team Rocket doesn't give up what it finds!", after: "Team Rocket is blasting off... Keep the old mill, then. We'll be back!" },
+    Blocker { id: "rocket_mill_1", name: "Team Rocket Grunt", secret: "old_mill", mon: "arbok", level: 22, team: &[("raticate", 20)], before: "This mill is Team Rocket property now. Scram, or my Arbok will make you!", after: "Ugh... Fine, go on. The others won't be so easy." },
+    Blocker { id: "rocket_mill_2", name: "Team Rocket Grunt", secret: "old_mill", mon: "golbat", level: 22, team: &[("koffing", 19), ("ekans", 19)], before: "Something is hiding behind the waterwheel, and the boss wants it. You won't get in my way!", after: "How did a kid beat me? The Admin will deal with you." },
+    Blocker { id: "rocket_mill_3", name: "Team Rocket Admin", secret: "old_mill", mon: "houndoom", level: 24, team: &[("grimer", 21), ("raticate", 21), ("koffing", 22)], before: "So you're the one causing trouble. Team Rocket doesn't give up what it finds!", after: "Team Rocket is blasting off... Keep the old mill, then. We'll be back!" },
     Blocker { id: "rocket_sanctum_1", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "mightyena", level: 30, team: &[("stunky", 28), ("croagunk", 29)], before: "The sanctum's flame will power our new machine. Turn around!", after: "My Mightyena... Go on, if you can stand the heat." },
-    Blocker { id: "rocket_sanctum_2", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "skuntank", level: 31, team: &[("sableye", 29), ("glameow", 29), ("toxicroak", 30)], before: "Nobody gets past me. Skuntank, show them!", after: "Phew... That's it, I'm calling the Admin." },
-    Blocker { id: "rocket_sanctum_3", name: "Team Rocket Admin", secret: "ember_sanctum", mon: "honchkrow", level: 33, team: &[("crawdaunt", 31), ("houndoom", 31), ("sharpedo", 32), ("drapion", 32)], before: "You followed us all the way up here? Then you'll leave the way you came!", after: "The flame wasn't worth this. Team Rocket, pull out!" },
+    Blocker { id: "rocket_sanctum_2", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "skuntank", level: 34, team: &[("sableye", 30), ("glameow", 30), ("seviper", 31)], before: "Nobody gets past me. Skuntank, show them!", after: "Phew... That's it, I'm calling the Admin." },
+    Blocker { id: "rocket_sanctum_3", name: "Team Rocket Admin", secret: "ember_sanctum", mon: "honchkrow", level: 35, team: &[("crawdaunt", 31), ("houndoom", 31), ("sharpedo", 32), ("absol", 33)], before: "You followed us all the way up here? Then you'll leave the way you came!", after: "The flame wasn't worth this. Team Rocket, pull out!" },
     Blocker { id: "pirate_deckhand", name: "Blacktide Deckhand", secret: "blacktide_cove", mon: "basculin", level: 40, team: &[("frillish", 38), ("carracosta", 39), ("scraggy", 39)], before: "Arr, this cove belongs to the Blacktide Crew! Walk the plank, landlubber!", after: "Ye fight like a sea storm. The gunner'll stop ye!" },
-    Blocker { id: "pirate_gunner", name: "Blacktide Gunner", secret: "blacktide_cove", mon: "clawitzer", level: 41, team: &[("swanna", 39), ("seismitoad", 40), ("barbaracle", 40), ("dragalge", 40)], before: "The Captain's treasure stays buried. Clawitzer, fire!", after: "Out of shots... The Captain won't be pleased." },
-    Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 43, team: &[("liepard", 41), ("eelektross", 41), ("jellicent", 42), ("bisharp", 42)], before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
+    Blocker { id: "pirate_gunner", name: "Blacktide Gunner", secret: "blacktide_cove", mon: "clawitzer", level: 41, team: &[("swanna", 39), ("seismitoad", 40), ("barbaracle", 40), ("malamar", 40)], before: "The Captain's treasure stays buried. Clawitzer, fire!", after: "Out of shots... The Captain won't be pleased." },
+    Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 44, team: &[("liepard", 41), ("galvantula", 41), ("jellicent", 42), ("zoroark", 42)], before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
 ];
 pub fn blocker(id: &str) -> Option<&'static Blocker> {
     BLOCKERS.iter().find(|b| b.id == id)
@@ -3890,7 +3988,7 @@ pub fn secret_battle(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rn
     let sec = secret(id).ok_or("There's nothing here.")?;
     secret_ready(save, sec, now)?;
     let s = secret_pick(save, sec).ok_or("There's nothing here.")?;
-    let wild = Mon::new(&s.slug, sec.level, false, rng);
+    let wild = Mon::new(&s.slug, legal_level(&s.slug, sec.level, rng), false, rng);
     let tier = tier_key(&sp_tier(s)).to_string();
     let text = format!("{} appeared!", s.name);
     start_special(save, wild, sec.id, &tier, mon, "", sec.id, json!({ "t": "appear", "sp": s.slug, "shiny": false, "tier": tier, "text": text }))
@@ -3910,7 +4008,7 @@ pub fn challenge(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rng) -
     let top = save.party.iter().filter_map(|i| save.mon(*i)).map(|m| m.level).max().unwrap_or(5);
     let lift = if rematch { top.saturating_sub(t.level) } else { 0 };
     // Their whole team (release 18b): the first comes out, the rest wait; their ace comes last.
-    let mut team: Vec<Mon> = t.team.iter().chain(std::iter::once(&(t.mon, t.level))).map(|(sp, lv)| Mon::new(sp, (*lv + lift).min(100), false, rng)).collect();
+    let mut team: Vec<Mon> = t.team.iter().chain(std::iter::once(&(t.mon, t.level))).map(|(sp, lv)| { let (k, l) = legal_trainer_mon(sp, (*lv + lift).min(100)); Mon::new(&k, l, false, rng) }).collect();
     let first = team.remove(0);
     let s = first.data();
     let tier = tier_key(&sp_tier(s)).to_string();
@@ -4452,7 +4550,8 @@ mod tests {
         // Slower since release 10f (gains at 60%, levels half as much again): about Lv. 13 after 700 battles.
         assert!(lead.level >= 8, "the starter grew: {}", lead.level);
         assert!(lead.moves.len() <= 4);
-        assert!(start_battle(&mut s, "cave", 9_000, &mut rng).is_ok(), "level 5 opens the cave");
+        let r = start_battle(&mut s, "cave", 9_000, &mut rng);
+        assert!(r.is_ok(), "level 5 opens the cave: {:?}", r.err());
     }
 
     #[test]
@@ -4668,7 +4767,7 @@ mod tests {
         let ev = challenge(&mut s, "rocket_mill_3", mon, 5, &mut rng).unwrap();
         assert!(ev[0]["text"].as_str().unwrap().contains("4 Pokémon"), "{:?}", ev[0]);
         assert_eq!(s.battle.as_ref().unwrap().bench.len(), 3);
-        assert_eq!(s.battle.as_ref().unwrap().bench.last().unwrap().sp, "weezing", "the ace comes last");
+        assert_eq!(s.battle.as_ref().unwrap().bench.last().unwrap().sp, "houndoom", "the ace comes last");
         let ev = act(&mut s, Action::Switch { mon: second }, 5, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["t"] == "send"), "switching is open in a trainer battle");
         s.mons.iter_mut().for_each(|m| { m.level = 90; m.hp = m.max_hp(); m.moves = vec![("tackle".into(), 35)]; });
@@ -4685,7 +4784,7 @@ mod tests {
         }
         assert!(done && s.beaten.contains("rocket_mill_3"), "all four beaten");
         assert!(sent >= 3, "the next one came out each time ({sent})");
-        assert!(!sends.iter().take(sends.len().saturating_sub(1)).any(|s| s == "weezing"), "the ace last: {sends:?}");
+        assert!(!sends.iter().take(sends.len().saturating_sub(1)).any(|s| s == "houndoom"), "the ace last: {sends:?}");
         assert!(s.money > coins0 + 4 * 7 * 15, "each one beaten pays");
     }
 
@@ -4842,6 +4941,84 @@ mod tests {
         rescue(&mut s).unwrap();
         assert!(s.battle.is_none());
         assert_eq!((s.x, s.y), AZUREPORT_CENTER);
+    }
+
+    #[test]
+    fn levels_that_make_sense() {
+        // Release 18h: no Lv. 24 Rayquaza, no Lv. 20 Dragonite.
+        assert_eq!(min_level("rayquaza"), 50);
+        assert_eq!(min_level("dragonite"), 55);
+        assert_eq!(min_level("dragonair"), 30);
+        assert_eq!(min_level("salamence"), 50);
+        assert_eq!(min_level("pikachu"), 1, "Pichu's friendship evolution sets no minimum");
+        assert!(min_level("raichu") >= 16 && min_level("alakazam") >= 26);
+        assert_eq!(min_level("pidgey"), 1);
+        let mut rng = Rng::seeded(188);
+        assert!((50..=52).contains(&legal_level("rayquaza", 24, &mut rng)));
+        assert_eq!(legal_level("pidgey", 3, &mut rng), 3);
+        // Every game trainer's team is at a level it can be.
+        for t in BLOCKERS {
+            for (sp, lv) in t.team.iter().chain(std::iter::once(&(t.mon, t.level))) {
+                assert!(*lv >= min_level(sp), "{} has a Lv. {lv} {sp} (lowest {})", t.id, min_level(sp));
+            }
+        }
+        assert_eq!(legal_trainer_mon("weezing", 21), ("koffing".to_string(), 21), "far short: the kind before");
+        assert_eq!(legal_trainer_mon("arbok", 18), ("arbok".to_string(), 22), "a little short: raised");
+        // Every wild place's every kind, met many times, is never under its lowest.
+        let mut rng = Rng::seeded(189);
+        for _ in 0..3000 {
+            let a = &DATA.regions[rng.below(DATA.regions.len() as u32) as usize];
+            let area = &a.areas[rng.below(a.areas.len() as u32) as usize];
+            if let Some((sp, sh, lv, tier)) = roll_encounter_with(area, false, 1.0, &mut rng) {
+                let (sp, lv, _) = legal_wild(&sp, lv, sh, tier, &mut rng);
+                assert!(lv >= min_level(&sp), "{sp} at {lv}");
+                assert!(lv <= area.levels[1].max(60) + 30, "{sp} at {lv} in {}", area.id);
+            }
+        }
+        let (k, l, _) = legal_wild("pidgeot", 9, false, "uncommon", &mut rng);
+        assert_eq!((k.as_str(), l), ("pidgey", 9), "an everyday kind far short: the one it was");
+        let (k, l, _) = legal_wild("dragonite", 15, true, "legendary", &mut rng);
+        assert!(k == "dragonite" && l >= 55, "a rare find keeps its kind: {k} {l}");
+        {
+        }
+    }
+
+    #[test]
+    fn a_pair_at_a_house_has_an_egg_that_takes_after_both() {
+        // Release 18h.
+        let mut rng = Rng::seeded(190);
+        let mut s = trainer(&mut rng);
+        let mut mom = Mon::new("pikachu", 20, false, &mut rng);
+        mom.gender = "f".into();
+        let mut dad = Mon::new("raichu", 25, true, &mut rng);
+        dad.gender = "m".into();
+        dad.moves = vec![("thunderbolt".into(), 15), ("quick-attack".into(), 30)];
+        mom.moves = vec![("quick-attack".into(), 30), ("growl".into(), 40)];
+        let (mo, _) = s.add_mon(mom);
+        let (fa, _) = s.add_mon(dad);
+        s.home = vec![mo, fa];
+        s.home_house = [(mo, 3), (fa, 3)].into_iter().collect();
+        let houses = [3];
+        assert_eq!(breed_pair(&s, 3, &houses), Some((mo, fa)), "one line, female and male");
+        breed_sync(&mut s, &houses, 1000);
+        assert!(hatch(&mut s, 3, &houses, 1000 + 60, &mut rng).is_err(), "an hour first");
+        let ev = hatch(&mut s, 3, &houses, 1000 + BREED_SECS, &mut rng).unwrap();
+        assert_eq!(ev[0]["t"], "hatch");
+        let kid = s.mons.last().unwrap().clone();
+        assert_eq!(kid.sp, "pichu", "the first of the line");
+        assert_eq!(kid.level, 1);
+        assert!(kid.parents.contains("Pikachu ♀") && kid.parents.contains("Raichu ♂"));
+        assert!(kid.moves.iter().any(|x| x.0 == "quick-attack"), "a move both know: {:?}", kid.moves);
+        let (m, f) = (s.mon(mo).unwrap().clone(), s.mon(fa).unwrap().clone());
+        let from_parents = (0..16).filter(|i| { let b = &kid.dna[i * 2..i * 2 + 2]; b == &m.dna[i * 2..i * 2 + 2] || b == &f.dna[i * 2..i * 2 + 2] }).count();
+        assert!(from_parents >= 10, "most of its DNA from its parents ({from_parents} of 16)");
+        // Not two of one gender, not across lines, not Legendaries; a Ditto with anyone.
+        s.mon_mut(fa).unwrap().gender = "f".into();
+        assert_eq!(breed_pair(&s, 3, &houses), None);
+        let (di, _) = s.add_mon(Mon::new("ditto", 30, false, &mut rng));
+        s.home.push(di);
+        s.home_house.insert(di, 3);
+        assert!(breed_pair(&s, 3, &houses).is_some_and(|p| p.1 == di));
     }
 
     #[test]
@@ -5493,6 +5670,162 @@ pub fn houses_migrate(c: &Connection) -> rusqlite::Result<()> {
         )?;
     }
     c.execute_batch("CREATE INDEX IF NOT EXISTS idx_wild_houses_owner ON wild_houses(owner);")
+}
+
+// ---------------------------------------------------------------- breeding (release 18h)
+//
+// The owner, 22 Nov 2026: "male and female of the same pokemon can breed and dnas and traits etc can mix and match".
+// A male and a female of one line (or any Pokémon with a Ditto) staying at the same house have an egg after an hour
+// together; the trainer hatches it there. Legendary, Mythical and baby Pokémon don't breed. The baby is the first of
+// the mother's line (with a Ditto, the other parent's), Lv. 1, and takes after both: each byte of its DNA from one
+// parent or the other (one in ten its own), each hidden strength from one or its own, its nature from one of them
+// (always the Everstone holder's), its ability slot from one of them, a hidden ability from its mother six times in
+// ten, its size and heft between theirs, a personality like one of theirs, the moves both know that its line learns,
+// its mother's ball and form. Shiny parents make a shiny baby likelier.
+
+pub const BREED_SECS: i64 = 3600;
+
+/// The first of a kind's line.
+pub fn line_root(sp: &str) -> String {
+    let mut k = sp.to_string();
+    for _ in 0..6 {
+        match species(&k) {
+            Some(s) if !s.mega.is_empty() => k = s.mega.clone(),
+            Some(s) if !s.from.is_empty() => k = s.from.clone(),
+            _ => break,
+        }
+    }
+    k
+}
+fn can_breed(m: &Mon) -> bool {
+    let s = m.data();
+    !s.legend && !s.myth && !s.baby && s.mega.is_empty() && !m.fainted()
+}
+/// The pair at one house that can have an egg: (mother, father), the mother being the one whose line the baby takes.
+pub fn breed_pair(save: &Save, house: u32, houses: &[u32]) -> Option<(u64, u64)> {
+    let here: Vec<&Mon> = home_at(save, house, houses).iter().filter_map(|id| save.mon(*id)).filter(|m| can_breed(m)).collect();
+    for a in &here {
+        for b in &here {
+            if a.id == b.id {
+                continue;
+            }
+            let (da, db) = (a.sp == "ditto", b.sp == "ditto");
+            if da && !db {
+                return Some((b.id, a.id));
+            }
+            if !da && !db && a.gender == "f" && b.gender == "m" && line_root(&a.sp) == line_root(&b.sp) {
+                return Some((a.id, b.id));
+            }
+        }
+    }
+    None
+}
+/// Keeps each house's pairing time right: a pair that just came together starts its hour; none, no hour.
+pub fn breed_sync(save: &mut Save, houses: &[u32], now: i64) {
+    for h in houses {
+        match breed_pair(save, *h, houses) {
+            Some(_) => {
+                save.breed.entry(*h).or_insert(now);
+            }
+            None => {
+                save.breed.remove(h);
+            }
+        }
+    }
+    save.breed.retain(|h, _| houses.contains(h));
+}
+/// What the house shows about breeding: the pair, and when the egg is ready (0: now).
+pub fn breed_status(save: &Save, house: u32, houses: &[u32], now: i64) -> Value {
+    let Some((mo, fa)) = breed_pair(save, house, houses) else { return Value::Null };
+    let since = save.breed.get(&house).copied().unwrap_or(now);
+    let name = |id: u64| save.mon(id).map(|m| format!("{}{}", m.call(), match m.gender.as_str() { "m" => " ♂", "f" => " ♀", _ => "" })).unwrap_or_default();
+    json!({ "mother": name(mo), "father": name(fa), "ready_in": (since + BREED_SECS - now).max(0) })
+}
+fn mix_byte(a: u8, b: u8, rng: &mut Rng) -> u8 {
+    match rng.below(20) {
+        0..=8 => a,
+        9..=17 => b,
+        _ => rng.below(256) as u8,
+    }
+}
+/// The baby of these two (Lv. 1).
+pub fn breed_child(mother: &Mon, father: &Mon, shiny_mult: f64, rng: &mut Rng) -> Mon {
+    let line_of = if mother.sp == "ditto" { father } else { mother };
+    let root = line_root(&line_of.sp);
+    let parents_shiny = u32::from(mother.shiny) + u32::from(father.shiny);
+    let shiny = f64::from(rng.below(1000)) < f64::from(rarity_chances()[6]) * shiny_mult * (1.0 + f64::from(parents_shiny));
+    let mut c = Mon::new(&root, 1, shiny, rng);
+    // DNA: each byte from one parent or the other, one in ten its own.
+    let bytes = |d: &str| -> Vec<u8> { (0..16).map(|i| d.get(i * 2..i * 2 + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).unwrap_or(0)).collect() };
+    let (ma, fb, own) = (bytes(&mother.dna), bytes(&father.dna), bytes(&c.dna));
+    c.dna = (0..16).map(|i| { let x = mix_byte(ma[i], fb[i], rng); format!("{:02x}", if rng.below(10) == 0 { own[i] } else { x }) }).collect();
+    for i in 0..6 {
+        c.ivs[i] = match rng.below(5) { 0 | 1 => mother.ivs[i], 2 | 3 => father.ivs[i], _ => c.ivs[i] };
+    }
+    c.nature = if mother.everstone { mother.nature.clone() } else if father.everstone { father.nature.clone() } else {
+        match rng.below(10) { 0..=3 => mother.nature.clone(), 4..=6 => father.nature.clone(), _ => c.nature.clone() }
+    };
+    let slot_parent = if rng.below(2) == 0 { line_of } else if line_of.id == mother.id { father } else { mother };
+    if slot_parent.sp != "ditto" {
+        c.aslot = slot_parent.aslot;
+    }
+    c.ha = line_of.ha && rng.below(10) < 6;
+    let mid = |a: u8, b: u8| -> u8 { ((u32::from(a) + u32::from(b)) / 2) as u8 };
+    c.size = (i32::from(mid(mother.size, father.size)) + rng.below(41) as i32 - 20).clamp(0, 255) as u8;
+    c.heft = (i32::from(mid(mother.heft, father.heft)) + rng.below(41) as i32 - 20).clamp(0, 255) as u8;
+    c.pers = match rng.below(5) { 0 | 1 => mother.pers, 2 | 3 => father.pers, _ => c.pers };
+    if !line_of.form.is_empty() && c.data().forms.iter().any(|f| f.key == line_of.form) {
+        c.form = line_of.form.clone();
+    }
+    // Moves both parents know that the baby's line can learn (it grows into them).
+    let learnable: Vec<String> = DATA.species.iter().filter(|(k, _)| line_root(k) == root).flat_map(|(_, s)| s.learn.iter().map(|x| x.1.clone())).collect();
+    for (k, _) in &mother.moves {
+        if father.moves.iter().any(|x| &x.0 == k) && learnable.contains(k) && !c.moves.iter().any(|x| &x.0 == k) && mv(k).is_some() {
+            if c.moves.len() >= 4 {
+                c.moves.remove(0);
+            }
+            c.moves.push((k.clone(), mv(k).map_or(10, |x| x.pp)));
+        }
+    }
+    c.ball = mother.ball.clone();
+    c.friend = 120;
+    c.area = line_of.area.clone();
+    let tag = |m: &Mon| format!("{}{}", m.data().name, match m.gender.as_str() { "m" => " ♂", "f" => " ♀", _ => "" });
+    c.parents = format!("{} & {}", tag(mother), tag(father));
+    c.hp = c.max_hp();
+    c
+}
+/// Hatch the egg at a house: the baby joins the team (or Storage).
+pub fn hatch(save: &mut Save, house: u32, houses: &[u32], now: i64, rng: &mut Rng) -> Out {
+    if !houses.contains(&house) {
+        return Err("That isn't your house.".into());
+    }
+    breed_sync(save, houses, now);
+    let (mo, fa) = breed_pair(save, house, houses).ok_or("No pair at this house can have an egg.")?;
+    let since = save.breed.get(&house).copied().unwrap_or(now);
+    if now < since + BREED_SECS {
+        return Err(format!("The egg isn't ready yet ({} min).", (since + BREED_SECS - now + 59) / 60));
+    }
+    let stored = save.mons.iter().filter(|m| !save.party.contains(&m.id)).count();
+    if save.party.len() >= 6 && stored >= storage_cap(save.level()) {
+        return Err("Your Storage is full. Make room first.".into());
+    }
+    let mult = SHINY_RATE * if has_charm(save) { 2.0 } else { 1.0 };
+    let (mother, father) = (save.mon(mo).expect("checked").clone(), save.mon(fa).expect("checked").clone());
+    let mut child = breed_child(&mother, &father, mult, rng);
+    child.caught = now;
+    child.ot = save.name.clone();
+    child.met = 1;
+    let name = child.data().name.clone();
+    let shiny = child.shiny;
+    let sp = child.sp.clone();
+    let (id, in_party) = save.add_mon(child);
+    save.caught.insert(sp.clone());
+    save.seen.insert(sp.clone());
+    save.breed.insert(house, now);
+    let mut ev = vec![json!({ "t": "hatch", "mon": id, "sp": sp, "shiny": shiny, "text": format!("The egg hatched! It's {}{name}!", if shiny { "a shiny " } else { "" }) })];
+    ev.push(json!({ "t": "text", "text": if in_party { format!("{name} joined your team.") } else { format!("{name} went to your Storage.") } }));
+    Ok(ev)
 }
 
 /// Which of the trainer's houses each Pokémon at home stays at (release 17f): its own house, or, for one left before

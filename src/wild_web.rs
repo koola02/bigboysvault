@@ -1285,7 +1285,8 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
             }
             None => (Value::Null, vec![]),
         };
-        out.push(json!({ "id": id, "name": name, "price": price, "region": region, "region_name": wild::REGION_NAMES.get(region).copied().unwrap_or(""), "owner": who, "mine": owner == Some(me), "mons": mons }));
+        let breed = if owner == Some(me) { let s = wild::load(c, me)?; wild::breed_status(&s, id, &houses_of(me), crate::unix_now()) } else { Value::Null };
+        out.push(json!({ "id": id, "name": name, "price": price, "region": region, "region_name": wild::REGION_NAMES.get(region).copied().unwrap_or(""), "owner": who, "mine": owner == Some(me), "mons": mons, "breed": breed }));
     }
     let mut mine: Vec<u32> = houses_of(me);
     mine.sort_unstable();
@@ -1358,8 +1359,16 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
                 wild::house_leave(&mut s, body["mon"].as_u64().unwrap_or(0), &locked, house, &mine).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string())
             }
             "take" => wild::house_take(&mut s, body["mon"].as_u64().unwrap_or(0)).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string()),
+            // Release 18h: hatch the egg a pair laid at this house.
+            "hatch" if mine.is_empty() => Err("You don't own a house yet.".into()),
+            "hatch" => {
+                let mut rng = Rng::new();
+                wild::hatch(&mut s, at, &mine, now, &mut rng).map(|ev| ev.iter().filter_map(|e| e["text"].as_str()).collect::<Vec<_>>().join(" "))
+            }
             _ => Err("Choose what to do.".into()),
         };
+        // Pairs that just came together, or parted, at the houses.
+        wild::breed_sync(&mut s, &mine, now);
         if r.is_ok() {
             wild::store(&tx, me, &s, now)?;
         }

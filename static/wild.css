@@ -198,6 +198,15 @@ button { font: inherit; color: inherit; }
 .wb-abil small { color: var(--faint); font: 700 .7rem/1.2 var(--font); } .wb-abil b { color: #ffd76a; font: 800 .95rem/1.2 var(--font); }
 @keyframes wbAbil { 0% { opacity: 0; transform: translateY(6px); } 12%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wb-abil { animation: none; } }
+/* Release 18h: breeding. */
+.hs-breed { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 209, 102, .08); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .35); }
+.hs-breed > div { flex: 1; min-width: 0; } .hs-breed b { display: block; } .hs-breed small { color: var(--faint); }
+.hs-egg, .we-egg { width: 26px; height: 32px; border-radius: 50% 50% 46% 46% / 58% 58% 42% 42%; background: radial-gradient(circle at 35% 30%, #fff, #f4ecd8 45%, #d9c9a3); box-shadow: inset -3px -4px 0 rgba(0,0,0,.12); flex: none; }
+.hs-egg { background-image: radial-gradient(circle at 35% 30%, #fff, #f4ecd8 45%, #d9c9a3), radial-gradient(circle at 60% 60%, #7fe09a 0 3px, transparent 4px); }
+.we-egg { width: 64px; height: 80px; animation: weWobble .5s ease-in-out infinite alternate; }
+.we-egg.crack { animation: weWobble .12s linear infinite alternate; filter: brightness(1.4); }
+@keyframes weWobble { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .we-egg, .we-egg.crack { animation: none; } }
 .wb-team { display: flex; gap: 4px; margin-top: 5px; }
 .wb-team i { width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(#ef4b4b 0 46%, #222 46% 56%, #f4f4f4 56%); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
 .wb-team i.down { filter: grayscale(1); opacity: .35; }

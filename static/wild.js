@@ -1543,7 +1543,12 @@
       const more = nx ? h('div', { class: 'hs-room' },
         h('button', { type: 'button', class: 'wa-btn ghost', disabled: (S.level || 0) < nx.level || (S.money || 0) < nx.price, onclick: () => act({ op: 'room' }) }, `Room For 5 More · ${nx.price.toLocaleString()}`),
         (S.level || 0) < nx.level ? h('small', null, `Opens At Trainer Level ${nx.level}`) : (S.money || 0) < nx.price ? h('small', null, `You Have ${(S.money || 0).toLocaleString()} Coins`) : null) : null;
-      box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of ${cap} Staying`), list, more,
+      // Breeding (release 18h): the pair here, and their egg.
+      const br = info.breed;
+      const breedEl = br ? h('div', { class: 'hs-breed' }, h('span', { class: 'hs-egg', 'aria-hidden': 'true' }),
+        h('div', null, h('b', null, br.ready_in > 0 ? 'An Egg Is On The Way' : 'There’s An Egg!'), h('small', null, `${br.mother} and ${br.father}${br.ready_in > 0 ? ` · Ready In ${Math.ceil(br.ready_in / 60)} Min` : ''}`)),
+        br.ready_in > 0 ? null : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => hatchAt(id) }, 'Hatch It')) : null;
+      box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of ${cap} Staying`), list, breedEl, more,
         h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= cap, onclick: pickList }, 'Leave A Pokémon'),
           mineIds.length > 1 ? h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); houseTravel(id); } }, 'Travel') : null, close));
     } else {
@@ -1559,6 +1564,23 @@
     await refreshHouses();
     const info = HOUSES && HOUSES.houses.find((x) => x.id === id);
     if (info && info.mine && (HOUSES.mine || []).length > 1) { houseTravel(id); return; }
+    housePanel(id);
+  }
+  // Hatching (release 18h): the egg wobbles, cracks, and the baby comes out.
+  async function hatchAt(id) {
+    let j;
+    const had = new Set([...(S.party || []), ...(S.storage || [])].map((x) => x.id));
+    try { j = await api('house', { op: 'hatch', house: id }); } catch (e) { toast(e.message, 3200); return; }
+    HOUSES = j.list; yardsFromHouses(); closeAsk();
+    mode = 'busy';
+    const kid = [...(S.party || []), ...(S.storage || [])].find((x) => !had.has(x.id));
+    const egg = h('div', { class: 'we-egg' }), p = h('p', null, 'Oh? The egg is moving!');
+    const box = h('div', { class: 'we' }, egg, p); LAYER.append(box);
+    snd.jingle('evolve');
+    await sleep(1800); egg.classList.add('crack'); await sleep(900);
+    if (kid) { egg.replaceWith(h('img', { src: spr(kid.pic || kid.dex, { anim: true, shiny: kid.shiny }), alt: '' })); snd.cry(kid, D.species[kid.sp]); }
+    p.textContent = j.text || 'The egg hatched!';
+    await sleep(2600); box.remove(); mode = 'world'; updateHud();
     housePanel(id);
   }
   async function houseTravel(id) {
@@ -2764,6 +2786,7 @@
       ...fact('Form', p.form_name),
       ...fact('ID No.', p.idno),
       ...fact('Original Trainer', p.ot || '—'),
+      ...(p.parents ? fact('Parents', p.parents) : []),
       ...fact('Met At', p.met ? `Level ${p.met}` : 'Not Recorded'),
       ...fact('Hidden Strengths', (p.judge || []).map((j, i) => `${statShort[i]} ${j}`).join(' · ')),
       ...(p.dna ? [h('dt', null, 'DNA'), h('dd', null, dnaStrip(p.dna), h('code', { class: 'wa-dna-code' }, p.dna.toUpperCase().match(/.{4}/g).join(' ')))] : [])));
