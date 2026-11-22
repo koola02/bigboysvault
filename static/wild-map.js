@@ -13,6 +13,8 @@
 (function (root) {
   const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd', '1', '2', '6', '7', '9', 'a']);
   const WILD = new Set(['T', 'R', 'C', 'D', '2', '7', 'a']);
+  // Roads and walkways (release 16a): paths, flagstones, boardwalks, decks, crossings, bridges.
+  const ROAD = new Set(['P', '9', '6', 'A', 'J', 'Q', 'd', 'L']);
 
   function grid(w, h, fill) {
     const t = []; for (let y = 0; y < h; y++) t.push(new Array(w).fill(fill));
@@ -628,11 +630,31 @@
       const towns = new Set(['village', 'cinderpeak', 'azureport']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
       const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'GFS' : 'GF';
-      m.wild = (x, y) => inb(m, x, y) && (WILD.has(m.t[y][x]) || (!m.dark && plainGround.includes(m.t[y][x]) && m.z[y][x] && !towns.has(m.z[y][x]))) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
+      // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and
+      // never in a house's yard or its path.
+      const yards = new Set();
+      for (const hs of m.houses || []) { hs.yard.forEach(([x, y]) => yards.add(`${x},${y}`)); for (let y = hs.door[1] + 1; y <= hs.gate[1]; y++) yards.add(`${hs.door[0]},${y}`); }
+      m.wild = (x, y) => inb(m, x, y) && !yards.has(`${x},${y}`) && (WILD.has(m.t[y][x]) || (!m.dark && (plainGround.includes(m.t[y][x]) || ROAD.has(m.t[y][x])) && m.z[y][x] && !towns.has(m.z[y][x]))) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
+      // Which kind of ground a tile is (release 16a; the owner's biomes): water's edge (water, reeds, the reef, hot
+      // springs within a step), cave and fire and rock (inside caves; beside lava, spires, boulders, rock faces), forest
+      // (the forest places; beside trees and palms), roads and walkways, and grass for the rest (tall grass, short grass,
+      // scorched grass, sand dunes, ash). Each brings only its own types.
+      const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
+      const FOREST_ZONES = new Set(['forest', 'glade']);
+      m.biome = (x, y) => {
+        if (!inb(m, x, y)) return '';
+        const c = m.t[y][x];
+        if (m.dark) return 'cave';
+        if ('Ra5I'.includes(c) || near(x, y, 'Wa5I')) return 'water';
+        if (near(x, y, m.id === 'emberfall' ? '3^K~M4%' : '^KM')) return 'cave';
+        if (FOREST_ZONES.has(m.z[y][x]) || near(x, y, 'Ef')) return 'forest';
+        if (ROAD.has(c)) return 'road';
+        return 'grass';
+      };
       m.area = (x, y) => (inb(m, x, y) ? m.z[y][x] : '');
     }
     return maps;
   }
 
-  root.WAMap = { build, WALK, WILD };
+  root.WAMap = { build, WALK, WILD, ROAD };
 })(typeof window !== 'undefined' ? window : globalThis);

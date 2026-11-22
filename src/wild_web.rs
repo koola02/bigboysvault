@@ -272,7 +272,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             if now - s.last_encounter < 2 {
                 return Err("Nothing here right now.".into());
             }
-            wild::spawn(s, &text(body, "area"), now, &mut rng)
+            wild::spawn(s, &text(body, "area"), &text(body, "biome"), now, &mut rng)
         }
         "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
         "visit" => wild::visit(s, &text(body, "area"), now, &mut rng),

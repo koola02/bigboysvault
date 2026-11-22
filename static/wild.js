@@ -833,13 +833,16 @@
       const a = areaOf(wildArea);
       // Caves (the owner, 21 Nov 2026: "packed"): wild Pokémon only on the gravel patches, and less often.
       // Pinewood's grass: half as often as out in the wild (the owner, 21 Nov 2026: 50%).
-      const plain = 'GF1S'.includes(m.t[P.y][P.x]);
-      const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : plain ? 0.04 : 0.12;
+      // How often by ground (release 16a): tall grass, reeds and the reef 12%; plain ground by water or in a forest 8%,
+      // by rock or fire 6%, elsewhere 4%; roads and walkways 1.5%; caves 5%; Pinewood 6%.
+      const here = m.t[P.y][P.x], biome = m.biome ? m.biome(P.x, P.y) : '';
+      const tall = 'TR2a'.includes(here), road = window.WAMap.ROAD.has(here);
+      const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : tall ? 0.12 : road ? 0.015 : biome === 'water' || biome === 'forest' ? 0.08 : biome === 'cave' ? 0.06 : 0.04;
       if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
         stepsSince = 0;
         // Every Pokémon fainted: no wild battles until the team is healed at the Poké Center.
         if (!S.party.some((p) => p.hp > 0)) { if (!restWarned) { restWarned = true; toast('Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.', 3600); } }
-        else encounter(wildArea);
+        else encounter(wildArea, biome);
       }
     }
   }
@@ -1409,7 +1412,7 @@
         h('div', { class: 'wa-ask-row' }, owns ? null : h('button', { type: 'button', class: 'wa-btn', disabled: (S.money || 0) < info.price, onclick: () => act({ op: 'buy', house: id }) }, `Buy · ${info.price.toLocaleString()}`), close));
     } else if (info.mine) {
       const home = S.home || [];
-      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
+      const list = h('div', { class: 'hs-list' }, home.length ? home.map((p) => h('div', { class: 'hs-mon' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level} · ${p.hp}/${p.max} HP${p.hp < p.max ? ' · Resting' : ''}`)), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act({ op: 'take', mon: p.id }) }, 'Bring Back'))) : h('p', null, 'Nobody is staying here yet.'));
       const pickList = () => {
         const mine = [...S.party, ...(S.storage || [])].filter((p) => !p.away);
         box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id }) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
@@ -1671,10 +1674,10 @@
     const card = document.querySelector('.wa-hud-bud'); if (!card) return;
     const f = h('span', { class: 'wa-xpfloat' }, text); card.append(f); setTimeout(() => f.remove(), 1400);
   }
-  async function encounter(area) {
+  async function encounter(area, biome) {
     mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
     let j;
-    try { j = await api('encounter', { area }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    try { j = await api('encounter', { area, biome: biome || '' }); } catch (e) { toast(e.message); mode = 'world'; return; }
     savePos();
     mode = 'world';
     showSpot();
@@ -2759,7 +2762,7 @@
     let l = p.level; while (l < 100 && p.xp + xp >= xpFor('', l + 1)) l++;
     return { xp, level: l };
   }
-  const FOCUS_TEXT = { attack: ['Attack', '+2 Attack an hour'], defense: ['Defense', '+2 Defense an hour'], speed: ['Speed', '+2 Speed an hour'], balanced: ['Balanced', 'A quarter more Exp.'] };
+  const FOCUS_TEXT = { attack: ['Attack', '+4 Attack an hour'], defense: ['Defense', '+4 Defense an hour'], speed: ['Speed', '+4 Speed an hour'], balanced: ['Balanced', 'A quarter more Exp.'] };
   function openTraining() {
     mode = 'menu'; held.clear(); pathQueue = [];
     const body = h('div', { class: 'wm-in' });

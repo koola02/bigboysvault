@@ -829,6 +829,9 @@ pub struct Save {
     /// Extra room bought at the house (the owner, 22 Nov 2026): 0, 1 (+5, from Trainer Level 15) or 2 (+5 more, Level 30).
     #[serde(default)]
     pub home_rooms: u32,
+    /// When the Pokémon at the house last healed (release 16b: they heal while they stay).
+    #[serde(default)]
+    pub home_at: i64,
     /// Trainer battles fought and won (release 10h).
     #[serde(default)]
     pub pvp_battles: u32,
@@ -1268,6 +1271,68 @@ pub fn rarity_level(tier: &str, region: usize, rng: &mut Rng) -> u32 {
 /// Which region an area is in (0 for the first).
 pub fn region_index(area_id: &str) -> usize {
     DATA.regions.iter().position(|r| r.areas.iter().any(|a| a.id == area_id)).unwrap_or(0)
+}
+
+/// The kinds of ground and the types met on each (the owner, 22 Nov 2026: "biomes should only spawn matching pokemon
+/// types"). The game says which ground a step was on (static/wild-map.js `biome`); every region has its own version
+/// (scorched grass, charred clearings and hot springs in the highlands; dunes, palm groves and the reef on the coast).
+pub const BIOMES: [(&str, &[&str]); 5] = [
+    ("grass", &["grass", "flying", "ground"]),
+    ("forest", &["bug", "fairy", "poison", "dragon", "psychic"]),
+    ("water", &["water", "fairy", "electric", "ice"]),
+    ("cave", &["fire", "rock", "steel", "dark", "ghost", "psychic"]),
+    ("road", &["normal", "fighting"]),
+];
+pub fn biome_types(biome: &str) -> Option<&'static [&'static str]> {
+    BIOMES.iter().find(|b| b.0 == biome).map(|b| b.1)
+}
+/// The region's own types, met twice as often on any ground where they belong (Region 2's fire and rock, Region 3's sea).
+fn region_types(region: usize) -> &'static [&'static str] {
+    match region {
+        1 => &["fire", "rock", "ground", "fighting"],
+        2 => &["water", "flying", "ice", "poison"],
+        _ => &[],
+    }
+}
+/// The wild list for one kind of ground in a place: every Pokémon of its region's places that are open as early as
+/// this one or earlier (so a later place's Pokémon don't turn up sooner), whose type belongs on that ground. The place's
+/// own Pokémon count double, so each place keeps its character; so do the region's own types. None when the ground is
+/// unknown or nothing fits (the place's own list is used then).
+pub fn biome_area(a: &Area, biome: &str) -> Option<Area> {
+    let types = biome_types(biome)?;
+    let region = DATA.regions.iter().find(|r| r.areas.iter().any(|x| x.id == a.id))?;
+    let theme = region_types(region_index(&a.id));
+    let mut seen: HashMap<(String, String), usize> = HashMap::new();
+    let mut wild: Vec<Wild> = Vec::new();
+    for other in region.areas.iter().filter(|x| x.unlock <= a.unlock && !x.tied) {
+        for w in &other.wild {
+            let Some(s) = species(&w.p) else { continue };
+            if !s.types.iter().any(|t| types.contains(&t.as_str())) {
+                continue;
+            }
+            let mut weight = w.w.max(1);
+            if other.id == a.id {
+                weight *= 2;
+            }
+            if s.types.iter().any(|t| theme.contains(&t.as_str())) {
+                weight *= 2;
+            }
+            let key = (w.p.clone(), w.time.clone());
+            match seen.get(&key) {
+                Some(&i) => wild[i].w = wild[i].w.max(weight),
+                None => {
+                    seen.insert(key, wild.len());
+                    wild.push(Wild { p: w.p.clone(), w: weight, time: w.time.clone(), level: if other.id == a.id { w.level } else { 0 } });
+                }
+            }
+        }
+    }
+    if wild.is_empty() {
+        return None;
+    }
+    let mut out = a.clone();
+    out.wild = wild;
+    Some(out)
 }
 
 fn tier_key(t: &str) -> &'static str {
@@ -1809,11 +1874,14 @@ pub struct Pending {
 }
 
 /// A wild Pokémon appears on the map. It replaces one still standing there; nothing happens until the trainer engages.
-pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
+pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rng) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
-    let a = area(area_id).ok_or("There's no such place.")?;
+    let place = area(area_id).ok_or("There's no such place.")?;
+    // The kind of ground decides the types (release 16a); Pinewood, where every Pokémon is as likely, keeps its own.
+    let pooled = if place.tied { None } else { biome_area(place, biome) };
+    let a = pooled.as_ref().unwrap_or(place);
     if a.unlock > save.level() && !save.pass {
         return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
     }
@@ -1825,7 +1893,7 @@ pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
         Some((_, osp)) if rng.chance(40) => {
             let s = species(&osp).ok_or("Nothing lives here.")?;
             let shiny = rng.unit() < 0.1 * mult;
-            let lv = a.wild.iter().find(|w| w.p == osp).map_or(0, |w| w.level);
+            let lv = place.wild.iter().find(|w| w.p == osp).map_or(0, |w| w.level);
             let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
             let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) }.max(rarity_level(tier, region_index(&a.id), rng));
             (osp.clone(), shiny, level.max(1), tier)
@@ -1995,8 +2063,8 @@ pub fn train_cap(trainer_level: u32) -> u32 {
 }
 /// Experience an hour for a Pokémon of this level.
 fn train_rate(level: u32, focus: &str) -> f64 {
-    // 15% of a level an hour (was a quarter; release 10f).
-    let base = mon_need(level) as f64 * 0.15;
+    // 30% of a level an hour (release 16b, the owner: "increase xp etc gain per hr"; 15% since release 10f).
+    let base = mon_need(level) as f64 * 0.30;
     if focus == "balanced" {
         base * 1.25
     } else {
@@ -2060,10 +2128,10 @@ fn training_so_far(t: &Training, m: &Mon, cap: u32, now: i64) -> (f64, u64, u32)
     let hours = ((now - t.start).max(0) as f64 / 3600.0).min(f64::from(t.hours));
     // A daily limit (the owner, 21 Nov 2026): two and a half levels' worth for each day of training at most.
     let days = (f64::from(t.hours) / 24.0).ceil().max(1.0);
-    let limit = mon_need(t.level) as f64 * 1.5 * days;
+    let limit = mon_need(t.level) as f64 * 3.0 * days; // three levels' worth a day (release 16b; was one and a half)
     let xp = (train_rate(t.level, &t.focus) * hours).min(limit) as u64;
     let room = xp_for(&m.data().growth, cap).saturating_sub(m.xp);
-    let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * 2 };
+    let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * 4 }; // 4 stat points an hour (release 16b)
     (hours, xp.min(room), points)
 }
 
@@ -2154,7 +2222,7 @@ pub fn start_battle(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> 
     if save.battle.is_some() {
         return Ok(vec![]);
     }
-    spawn(save, area_id, now, rng)?;
+    spawn(save, area_id, "", now, rng)?;
     let lead = save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
     engage(save, lead, now)
 }
@@ -2989,7 +3057,36 @@ pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {
     let raw: Option<String> = c.query_row("SELECT data FROM wild_saves WHERE member_id=?1", [member], |r| r.get(0)).optional()?;
     let mut s: Save = raw.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default();
     upgrade(&mut s);
+    home_heal(&mut s, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64));
     Ok(s)
+}
+
+/// Pokémon staying at the trainer's house heal (the owner, 22 Nov 2026: "Add healing power for pokemons left there,
+/// just assign hp per min"): 5% of their HP every minute, so full in 20 minutes; a fainted one is back on its feet after
+/// its first minute; its condition clears once it's full. Counted in whole minutes from `home_at`, so nothing is lost
+/// between visits and the same time never heals twice.
+pub const HOME_HEAL_PER_MIN: f64 = 0.05;
+pub fn home_heal(s: &mut Save, now: i64) {
+    if s.home.is_empty() || s.home_at <= 0 {
+        s.home_at = now;
+        return;
+    }
+    let whole = (now - s.home_at).max(0) / 60;
+    if whole == 0 {
+        return;
+    }
+    s.home_at += whole * 60;
+    for id in s.home.clone() {
+        if let Some(m) = s.mon_mut(id) {
+            let max = m.max_hp();
+            let add = (f64::from(max) * HOME_HEAL_PER_MIN * whole as f64).ceil() as u32; // rounded up: full within 20 minutes
+            m.hp = (m.hp + add).min(max);
+            if m.hp == max {
+                m.status.clear();
+                m.sleep = 0;
+            }
+        }
+    }
 }
 
 /// A save from before the new experience curves keeps every level, and the same share of the way to the next one.
@@ -3184,6 +3281,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn each_kind_of_ground_only_brings_its_own_types() {
+        // The owner, 22 Nov 2026: "biomes should only spawn matching pokemon types".
+        let mut rng = Rng::seeded(61);
+        for region in &DATA.regions {
+            for a in region.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()) {
+                for (biome, types) in BIOMES {
+                    let pooled = biome_area(a, biome).unwrap_or_else(|| panic!("{}: nothing for {biome}", a.id));
+                    for _ in 0..300 {
+                        let Some((sp, ..)) = roll_encounter_with(&pooled, false, 1.0, &mut rng) else { continue };
+                        let s = species(&sp).unwrap();
+                        assert!(s.types.iter().any(|t| types.contains(&t.as_str())), "{} on {biome} in {}: {:?}", sp, a.id, s.types);
+                    }
+                    // Nothing from a place that opens later in the region.
+                    let later: std::collections::HashSet<&str> = region.areas.iter().filter(|x| x.unlock > a.unlock).flat_map(|x| x.wild.iter().map(|w| w.p.as_str())).collect();
+                    let earlier: std::collections::HashSet<&str> = region.areas.iter().filter(|x| x.unlock <= a.unlock).flat_map(|x| x.wild.iter().map(|w| w.p.as_str())).collect();
+                    assert!(pooled.wild.iter().all(|w| earlier.contains(w.p.as_str()) || !later.contains(w.p.as_str())), "{} {biome}", a.id);
+                }
+            }
+        }
+        assert!(biome_area(area("meadow").unwrap(), "lava").is_none(), "an unknown ground keeps the place's own list");
     }
 
     #[test]
@@ -3406,7 +3526,7 @@ mod tests {
         let mut s = trainer(&mut rng);
         let pidgey = Mon::new("pidgey", 5, false, &mut rng);
         s.add_mon(pidgey);
-        let ev = spawn(&mut s, "meadow", 1, &mut rng).unwrap();
+        let ev = spawn(&mut s, "meadow", "", 1, &mut rng).unwrap();
         assert_eq!(ev[0]["t"], "spot");
         assert!(s.pending.is_some() && s.battle.is_none(), "nothing happens yet");
         assert!(engage(&mut s, 999, 1).is_err(), "only a Pokémon from the team");
@@ -3415,7 +3535,7 @@ mod tests {
         assert_eq!(s.battle.as_ref().unwrap().mine, second, "the chosen Pokémon goes out first");
         assert!(s.pending.is_none());
         s.battle = None;
-        spawn(&mut s, "meadow", 5, &mut rng).unwrap();
+        spawn(&mut s, "meadow", "", 5, &mut rng).unwrap();
         leave(&mut s).unwrap();
         assert!(s.pending.is_none() && engage(&mut s, second, 6).is_err(), "walked away: it's gone");
     }
@@ -3463,12 +3583,12 @@ mod tests {
         let ev = claim(&mut s, pid, 24 * 3600, &mut rng).unwrap();
         let r = &ev[0];
         assert_eq!(r["t"], "report");
-        // A day's training: a level and a half's worth at most (the daily limit), free (the first three).
-        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(6), Some(0)), "{r}");
-        assert_eq!(r["xp"].as_u64(), Some(mon_need(5) * 3 / 2));
-        assert_eq!(r["points"].as_u64(), Some(48));
+        // A day's training: three levels' worth at most (the daily limit since release 16b), free (the first three).
+        assert_eq!((r["from_level"].as_u64(), r["to_level"].as_u64(), r["fee"].as_u64()), (Some(5), Some(7), Some(0)), "{r}");
+        assert_eq!(r["xp"].as_u64(), Some(mon_need(5) * 3));
+        assert_eq!(r["points"].as_u64(), Some(60), "4 an hour, up to the most a stat can have");
         let p = s.mons.iter().find(|m| m.id == pid).unwrap();
-        assert_eq!(p.level, 6);
+        assert_eq!(p.level, 7);
         assert_eq!(p.sp, "pidgey", "evolution is offered, not done");
         assert!(p.stat(5) >= speed0 + 48);
         assert!(s.party.contains(&pid));
@@ -3881,6 +4001,29 @@ mod house_tests {
         house_room(&mut s).unwrap();
         assert_eq!(home_cap(&s), 15);
         assert!(house_room(&mut s).is_err(), "no more after two");
+    }
+
+    #[test]
+    fn pokemon_heal_at_the_house_five_percent_a_minute() {
+        let mut rng = Rng::seeded(93);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let extra = Mon::new("rattata", 20, false, &mut rng);
+        let (id, _) = s.add_mon(extra);
+        home_heal(&mut s, 1000);
+        house_leave(&mut s, id, &[]).unwrap();
+        let max = s.mon(id).unwrap().max_hp();
+        s.mon_mut(id).unwrap().hp = 0;
+        s.mon_mut(id).unwrap().status = "psn".into();
+        home_heal(&mut s, 1030);
+        assert_eq!(s.mon(id).unwrap().hp, 0, "not a whole minute yet");
+        home_heal(&mut s, 1060 + 30);
+        let one = s.mon(id).unwrap().hp;
+        assert!(one >= 1 && one <= max / 10, "one minute: {one} of {max}");
+        home_heal(&mut s, 1000 + 20 * 60 + 5);
+        assert_eq!(s.mon(id).unwrap().hp, max, "full in 20 minutes");
+        assert!(s.mon(id).unwrap().status.is_empty(), "its condition clears once it's full");
     }
 
     #[test]
@@ -4335,7 +4478,7 @@ mod outbreak_tests {
         let mut hits = 0;
         for i in 0..400 {
             s.pending = None;
-            let ev = spawn(&mut s, &aid, h + i, &mut rng).unwrap();
+            let ev = spawn(&mut s, &aid, "", h + i, &mut rng).unwrap();
             hits += u32::from(ev[0]["sp"] == osp.as_str());
         }
         assert!(hits > 140, "{hits} of 400");
