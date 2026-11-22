@@ -7,7 +7,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const ROOT = $('#wa'), CAN = $('#waWorld'), LAYER = $('#waLayer');
   // Music and sound (release 15a, static/wild-audio.js); silent where the browser can't play sound.
-  const snd = window.WAAUDIO || { place() {}, battle() {}, endBattle() {}, jingle() {}, move() {}, hit() {}, cry() {}, ui() {}, status() {}, stat() {}, settings: null };
+  const snd = window.WAAUDIO || { place() {}, battle() {}, endBattle() {}, jingle() {}, move() {}, hit() {}, cry() {}, ui() {}, status() {}, stat() {}, note() {}, settings: null };
   const SIGNED = ROOT.dataset.signed === 'true';
   const SITE_NAME = ROOT.dataset.name || '';
   const API = '/arcade/wild-adventures';
@@ -101,6 +101,8 @@
   const areaOf = (id) => D.regions.flatMap((r) => r.areas).find((a) => a.id === id);
   // The game's clock (the same as the server's `is_night`): every hour, the last 15 minutes are night.
   const nightNow = () => { const t = Date.now() / 1000 + (typeof clockSkew === 'number' ? clockSkew : 0); return ((t % 3600) + 3600) % 3600 >= 2700; };
+  // Low tide on the coast (release 16h): fifteen minutes of every game hour, after the half hour (src/wild.rs is_low_tide).
+  const lowTideNow = () => { const t = Date.now() / 1000 + (typeof clockSkew === 'number' ? clockSkew : 0), s = ((t % 3600) + 3600) % 3600; return s >= 1800 && s < 2700; };
 
   // ---------------------------------------------------------------- trainer sprites (drawn here, 16×20 each)
   const LOOKS = {
@@ -134,6 +136,12 @@
     bugcatcher: { name: 'Bug Catcher', skin: '#f0c49a', hair: '#2a2430', style: 'straw', hat: '#e8cf7a', hat2: '#c9a24a', top: '#f4f4f4', top2: '#dddddd', legs: '#4a8a3a', shorts: true, shoes: '#5a3a2a' },
     hiker: { name: 'Hiker', skin: '#c98a5a', hair: '#4a3020', style: 'bucket', hat: '#8a5a2a', hat2: '#6a4220', top: '#e07a2e', top2: '#8a5a2a', legs: '#5a4a3a', shoes: '#3a2a20', coat: true },
     butch: { name: 'Butch', skin: '#f0c49a', hair: '#3a9a8a', style: 'spiky', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', shoes: '#8a8a95', mark: true },
+    grunt: { name: 'Team Rocket Grunt', skin: '#f0c49a', hair: '#2a2a33', style: 'cap', hat: '#2a2a33', hat2: '#2a2a33', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', shoes: '#8a8a95', mark: true },
+    gruntf: { name: 'Team Rocket Grunt', skin: '#f8d4b4', hair: '#b0443a', style: 'long', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', skirt: true, shoes: '#8a8a95', mark: true },
+    rocketadmin: { name: 'Team Rocket Admin', skin: '#f0c49a', hair: '#7a2a3a', style: 'spiky', top: '#f2f2f2', top2: '#d33', legs: '#f2f2f2', shoes: '#2a2a33', mark: true, coat: true },
+    pirate: { name: 'Blacktide Deckhand', skin: '#d9a070', hair: '#2a2020', style: 'bandana', hat: '#1f2a4a', hat2: '#f2f2f2', top: '#f2f2f2', top2: '#1f2a4a', legs: '#5a4a3a', shoes: '#2a2020', vest: true },
+    pirate2: { name: 'Blacktide Gunner', skin: '#f0c49a', hair: '#8a3a20', style: 'bandana', hat: '#8a1f2a', hat2: '#f2f2f2', top: '#e8e0d0', top2: '#8a1f2a', legs: '#3a3a44', shoes: '#2a2020', vest: true },
+    captain: { name: 'Blacktide Captain', skin: '#d9a070', hair: '#1a1a22', style: 'bucket', hat: '#1a1a22', hat2: '#c9a43a', top: '#5a1a22', top2: '#c9a43a', legs: '#2a2a33', shoes: '#2a2020', coat: true },
     cassidy: { name: 'Cassidy', skin: '#f8d4b4', hair: '#f0d060', style: 'long', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', skirt: true, shoes: '#8a8a95', mark: true },
     jenny: { name: 'Officer Jenny', skin: '#f6c9a0', hair: '#3fbf9a', style: 'cap', hat: '#2f4fa8', hat2: '#f0d040', top: '#2f4fa8', top2: '#f0d040', legs: '#2f4fa8', skirt: true, shoes: '#222' },
     tracey: { name: 'Tracey', skin: '#e9b98c', hair: '#2f4a2a', style: 'bandana', hat: '#f2f2f2', hat2: '#f2f2f2', top: '#e5833a', top2: '#3f8a3c', legs: '#4a7a3a', shoes: '#5a3a2a' },
@@ -792,7 +800,16 @@
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
-  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && !(S && S.pass) && (S ? S.level : 1) < n.unlock); }
+  function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && npcBlocks(n)); }
+  // Release 16h: blockade trainers stand aside once beaten; night, tide and puzzle gates open by themselves.
+  function npcBlocks(n) {
+    const sec = (S && S.secrets) || {};
+    if (n.trainer) return !(sec.beaten || []).includes(n.trainer);
+    if (n.gateKind === 'night') return !nightNow();
+    if (n.gateKind === 'tide') return !lowTideNow();
+    if (n.gateKind === 'flag') return !(sec.flags || []).includes(n.flag);
+    return !(S && S.pass) && (S ? S.level : 1) < n.unlock;
+  }
   function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y); }
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -1267,7 +1284,12 @@
     if (house) { housePanel(house.id); return; }
     const npc = m.npcs.find((n) => n.x === fx && n.y === fy);
     if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; npc.faceAt = performance.now(); talk(npc); return; }
+    // A guard or a trainer holding the way in front (release 16h): they answer too.
+    const holder = gateShut(m, fx, fy);
+    if (holder) { talk(holder); return; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
+    if (sign && sign.secret) { secretStory(sign); return; }
+    if (sign && sign.mirror != null) { mirrorTouch(sign); return; }
     if (sign) { say([sign.text], { who: 'Sign' }); return; }
     const b = m.buildings.find((bb) => bb.door[0] === fx && bb.door[1] === fy) || m.buildings.find((bb) => bb.door[0] === P.x && bb.door[1] === P.y);
     if (b) {
@@ -1289,6 +1311,14 @@
 
   async function talk(npc) {
     if (!npc) return;
+    if (npc.trainer) { await trainerTalk(npc); return; }
+    if (npc.song) { await songPuzzle(npc); return; }
+    if (npc.gateKind) {
+      const open = !npcBlocks(npc);
+      const opened = { night: 'The stars are out. The path up the hill is open: go on up!', tide: 'Low tide! The sandbar is out. Hurry across before the sea comes back.', flag: 'The door of glass stands open now. Go on through.' }[npc.gateKind];
+      await say([open ? opened : npc.lines[0]], { who: (LOOKS[npc.look] || {}).name, look: npc.look });
+      return;
+    }
     const L = npc.mon ? { name: npc.name } : LOOKS[npc.look];
     if (npc.gate) {
       const open = (S ? S.level : 1) >= npc.unlock || !!(S && S.pass);
@@ -1720,6 +1750,99 @@
       h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { pick.remove(); mode = 'world'; } }, 'Not Now'))));
     LAYER.append(pick);
   }
+  // ---------------------------------------------------------------- the secret places (release 16h)
+  // Choose one Pokémon (one-on-one battles, a featured Pokémon). Resolves to its id, or null.
+  function pickMon(title, note) {
+    const ready = S.party.filter((p) => p.hp > 0);
+    if (!ready.length) { toast('Your Pokémon need rest first.'); return Promise.resolve(null); }
+    if (ready.length === 1) return Promise.resolve(ready[0].id);
+    return new Promise((res) => {
+      mode = 'busy'; held.clear(); pathQueue = [];
+      const done = (v) => { pick.remove(); mode = 'world'; res(v); };
+      const pick = h('section', { class: 'wa-pick', role: 'dialog', 'aria-label': title }, h('div', { class: 'wa-pick-in' },
+        h('h2', null, title), h('p', null, note),
+        h('div', { class: 'wm-list' }, ready.map((p) => monCard(p, () => done(p.id)))),
+        h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => done(null) }, 'Not Now'))));
+      LAYER.append(pick);
+    });
+  }
+  const secretName = (id) => (((S && S.secrets && S.secrets.places) || []).find((p) => p.id === id) || {}).name || '';
+  // A blockade trainer: their challenge, a one-on-one battle; once beaten, they step aside.
+  async function trainerTalk(npc) {
+    const T = ((S.secrets || {}).trainers || []).find((t) => t.id === npc.trainer);
+    if (!T) return;
+    if (T.beaten) { await say([T.after], { who: T.name, look: npc.look }); return; }
+    const yes = await say([T.before], { who: T.name, look: npc.look, choices: ['Battle', 'Not Now'] });
+    if (yes !== 0) return;
+    const mon = await pickMon(`Battle The ${T.name}`, 'One on one: choose your Pokémon.');
+    if (!mon) return;
+    mode = 'busy';
+    let j;
+    try { j = await api('challenge', { npc: npc.trainer, mon }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    await battle(j.events || []);
+  }
+  // A secret place's heart: its story, told with this trainer's featured Pokémon, then the battle.
+  async function secretStory(sign) {
+    mode = 'busy';
+    let j;
+    try { j = await api('story', { secret: sign.secret }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    mode = 'world';
+    const st = (j.events || [])[0];
+    if (!st) return;
+    const who = secretName(sign.secret);
+    if (!st.ready) { await say([sign.text, ...st.lines], { who }); return; }
+    const lines = st.lines.slice();
+    const last = lines.pop();
+    if (lines.length) await say(lines, { who });
+    const yes = await say([last], { who, choices: ['Battle', 'Not Now'] });
+    if (yes !== 0) return;
+    const mon = await pickMon(`Battle At ${who}`, 'Choose your Pokémon.');
+    if (!mon) return;
+    mode = 'busy';
+    try { j = await api('featured', { secret: sign.secret, mon }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    await battle(j.events || []);
+  }
+  // The Mirror Halls: touch the mirrors in the order of the day (red, gold, white, blue).
+  let mirrorSeq = [];
+  async function mirrorTouch(sign) {
+    if (((S.secrets || {}).flags || []).includes('mirror_halls')) { await say(['The mirrors are quiet. The door of glass stands open.'], { who: 'Mirror' }); return; }
+    if (sign.mirror !== mirrorSeq.length) { mirrorSeq = []; snd.ui('error'); await say([`The ${sign.colour} mirror flickers and every mirror goes dark. Start again.`], { who: 'Mirror' }); return; }
+    mirrorSeq.push(sign.mirror); snd.note([60, 64, 67, 72][sign.mirror]);
+    if (mirrorSeq.length < 4) { await say([`The ${sign.colour} mirror begins to glow.`], { who: 'Mirror' }); return; }
+    mirrorSeq = [];
+    try { await api('solve', { secret: 'mirror_halls' }); } catch (e) { toast(e.message); return; }
+    snd.jingle('item');
+    await say(['Every mirror lights up at once. Somewhere close by, a door of glass slides open!'], { who: 'Mirror' });
+  }
+  // The Silent Lighthouse: play the keeper's song on five notes.
+  const SONG = [64, 62, 60, 62, 64, 64, 64], NOTES = [['Do', 60], ['Re', 62], ['Mi', 64], ['Fa', 65], ['Sol', 67]];
+  async function songPuzzle(npc) {
+    const who = (LOOKS[npc.look] || {}).name || 'Keeper';
+    if (((S.secrets || {}).flags || []).includes(npc.song)) { await say(['The lighthouse shines again, thanks to you. Something answered its light, out on the rocks.'], { who, look: npc.look }); return; }
+    const yes = await say(npc.lines, { who, look: npc.look, choices: ['Play The Song', 'Not Now'] });
+    if (yes !== 0) return;
+    const played = [];
+    const ok = await new Promise((res) => {
+      mode = 'busy'; held.clear(); pathQueue = [];
+      const shown = h('p', { class: 'wa-song', 'aria-live': 'polite' });
+      const done = (v) => { pad.remove(); mode = 'world'; res(v); };
+      const press = (midi, name) => {
+        snd.note(midi); played.push(midi); shown.textContent = played.map((m) => (NOTES.find((n) => n[1] === m) || [''])[0]).join(' · ');
+        if (played.length === SONG.length) setTimeout(() => done(played.every((m, i) => m === SONG[i])), 450);
+      };
+      const pad = h('section', { class: 'wa-pick', role: 'dialog', 'aria-label': 'The Lighthouse Song' }, h('div', { class: 'wa-pick-in' },
+        h('h2', null, 'The Lighthouse Song'), shown,
+        h('div', { class: 'wa-row wa-notes' }, NOTES.map(([n, midi]) => h('button', { type: 'button', class: 'wa-btn', onclick: () => press(midi, n) }, n))),
+        h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { played.length = 0; shown.textContent = ''; } }, 'Start Again'), h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => done(null) }, 'Not Now'))));
+      LAYER.append(pad);
+    });
+    if (ok === null) return;
+    if (!ok) { snd.ui('error'); await say(['The lamp flickers... and goes dark again. That was not quite the song.'], { who, look: npc.look }); return; }
+    try { await api('solve', { secret: npc.song }); } catch (e) { toast(e.message); return; }
+    snd.jingle('heal');
+    await say(['The lamp blazes into light and its beam sweeps the sea! Look: something is waiting on the rocks by the lighthouse door.'], { who, look: npc.look });
+  }
+
   async function doEngage(id) {
     mode = 'busy';
     let j;
@@ -1777,7 +1900,7 @@
     if (!B) { mode = 'world'; return; }
     const wild = B.wild;
     const m = map();
-    snd.battle(['epic', 'celestial', 'divine'].includes(B.tier) ? 'legend' : 'wild');
+    snd.battle(B.npc ? 'trainer' : ['epic', 'celestial', 'divine'].includes(B.tier) || B.legend ? 'legend' : 'wild');
     const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
     const wx = h('span', { class: 'wb-wx', hidden: true });
     const setWeather = (w) => { field.dataset.wx = w || ''; wx.hidden = !w; wx.textContent = WEATHER[w] || ''; };
@@ -1941,9 +2064,9 @@
       menu.className = 'wb-menu top';
       menu.replaceChildren(
         opt('Fight', 'Choose A Move', 'fight', fightMenu),
-        opt('Catch', `${balls} Ball${balls === 1 ? '' : 's'}`, 'catch', catchMenu),
+        ...(S.battle && S.battle.npc ? [] : [opt('Catch', `${balls} Ball${balls === 1 ? '' : 's'}`, 'catch', catchMenu)]),
         opt('Items', 'Heal Your Pokémon', 'items', itemMenu),
-        opt('Run', 'Get Away', 'run', () => act({ kind: 'run' })),
+        ...(S.battle && S.battle.npc ? [] : [opt('Run', 'Get Away', 'run', () => act({ kind: 'run' }))]),
       );
       menu.querySelector('button').focus();
     }

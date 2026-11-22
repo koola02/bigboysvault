@@ -39,7 +39,7 @@ struct WildPage {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "20"; // release 16g: three new places on the Azure Coast
+const DATA_V: &str = "21"; // release 16h: the secret places
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
@@ -275,6 +275,11 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             wild::spawn(s, &text(body, "area"), &text(body, "biome"), now, &mut rng)
         }
         "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
+        // The secret places (release 16h).
+        "story" => wild::secret_tell(s, &text(body, "secret"), now),
+        "featured" => wild::secret_battle(s, &text(body, "secret"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
+        "challenge" => wild::challenge(s, &text(body, "npc"), body["mon"].as_u64().unwrap_or(0), &mut rng),
+        "solve" => wild::solve(s, &text(body, "secret")),
         "visit" => wild::visit(s, &text(body, "area"), now, &mut rng),
         "leave" => wild::leave(s),
         "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0)),

@@ -1039,8 +1039,98 @@
     return m;
   }
 
+  // ------------------------------------------------------------------ the secret places (releases 16i-16k)
+  // Three in every region, in the corners kept for them (src/wild.rs `SECRETS` says how each opens and what it
+  // features). People and signs here carry what the game needs: `trainer` (a blockade trainer: blocks a tile until
+  // beaten), `gateKind` night / tide / flag (blocks a tile until night, low tide, or a puzzle is solved), `secret` (the
+  // place's heart: its story and its featured Pokémon), `mirror` (a mirror of the Mirror Halls puzzle), `song` (the
+  // lighthouse keeper's song puzzle).
+  function secretPlaces(maps) {
+    const npc = (m, id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    const mark = (m, x, y, text, opts = {}) => { m.signs.push(Object.assign({ x, y, text }, opts)); };
+    // A trainer stands on plain ground of their region (never on a rock, a tree or water).
+    const trainer = (m, id, x, y, look, dir, blocks) => { if (!WALK.has(m.t[y][x])) set(m, x, y, m.id === 'emberfall' ? '9' : m.id === 'azure' ? 'S' : 'G'); npc(m, id, x, y, look, dir, [], { trainer: id, blocks }); };
+
+    // ---------------------------------------------------------------- Region 1: Verdant Valley
+    const v = maps.valley;
+    // Old Mill Hideout (Team Rocket): the creek's south-west woods; three of them hold the narrow way in.
+    rect(v, 3, 137, 11, 10, 'G'); zone(v, 3, 137, 11, 10, 'old_mill');
+    blob(v, 8, 141, 3, 2, 'T', 401, ['G']); rect(v, 4, 138, 3, 2, 'W'); rect(v, 3, 138, 1, 4, 'W');   // the millpond
+    const mill = { x: 8, y: 144, w: 4, h: 3, kind: 'house3', name: 'Old Mill', door: [-1, -1] }; rect(v, 8, 144, 4, 3, 'H'); v.buildings.push(mill);
+    rect(v, 14, 141, 6, 1, 'P');                                          // the narrow way in from the creek's bank
+    for (let x = 14; x < 18; x++) { set(v, x, 140, 'E'); set(v, x, 142, 'E'); }
+    trainer(v, 'rocket_mill_1', 17, 140, 'grunt', 'down', [17, 141]);
+    trainer(v, 'rocket_mill_2', 15, 142, 'gruntf', 'up', [15, 141]);
+    trainer(v, 'rocket_mill_3', 13, 140, 'rocketadmin', 'down', [13, 141]);
+    set(v, 13, 141, 'G');
+    mark(v, 7, 143, 'The old waterwheel, stopped for years.', { secret: 'old_mill' }); set(v, 7, 143, 'Y');
+    // Clockwork Grove (a story): the forest's north-west woods, through a gap in the trees above the trail's end.
+    rect(v, 120, 5, 11, 7, 'G'); zone(v, 120, 5, 11, 7, 'clockwork_grove');
+    blob(v, 124, 8, 3, 2, 'T', 402, ['G']); scatter(v, 120, 5, 11, 7, 'F', 0.1, 403, ['G']);
+    set(v, 130, 12, 'g'); set(v, 130, 13, 'g');
+    mark(v, 126, 7, 'An old clock among the trees, its hands stopped at a minute to midnight.', { secret: 'clockwork_grove' }); set(v, 126, 7, 'Y');
+    // Starfall Meadow (only at night): the ridge's north-west hill; the stargazer lets you up after dark.
+    rect(v, 64, 5, 11, 8, 'G'); zone(v, 64, 5, 11, 8, 'starfall_meadow');
+    scatter(v, 64, 5, 11, 8, 'F', 0.18, 404, ['G']); blob(v, 69, 10, 3, 1.5, 'T', 405, ['G']);
+    rect(v, 75, 9, 8, 1, 'P');
+    for (let x = 75; x < 80; x++) { if (v.t[8][x] !== 'M') set(v, x, 8, 'E'); if (v.t[10][x] !== 'M') set(v, x, 10, 'E'); }
+    set(v, 77, 8, 'G'); npc(v, 'stargazer', 77, 8, 'elder', 'down', ['The path up Starfall Hill only shows itself under the stars. Come back at night!'], { gateKind: 'night', blocks: [76, 9] });
+    mark(v, 68, 7, 'Starfall Hill. On clear nights, the stars feel close enough to touch.', { secret: 'starfall_meadow' }); set(v, 68, 7, 'Y');
+
+    // ---------------------------------------------------------------- Region 2: Emberfall Highlands
+    const e = maps.emberfall;
+    // Ember Sanctum (Team Rocket): a long hall below Magma Pass, through its south wall.
+    rect(e, 52, 144, 86, 4, '9'); zone(e, 52, 144, 86, 4, 'ember_sanctum');
+    for (let x = 56; x < 136; x += 8) { set(e, x, 144, 'i'); set(e, x, 147, 'i'); }
+    for (let x = 60; x < 134; x += 12) rect(e, x, 145, 3, 2, '2');
+    rect(e, 95, 138, 1, 6, '9');                                          // the way down through the wall
+    for (let y = 138; y < 142; y++) { set(e, 94, y, 'K'); set(e, 96, y, 'K'); }
+    trainer(e, 'rocket_sanctum_1', 96, 138, 'grunt', 'left', [95, 138]);
+    trainer(e, 'rocket_sanctum_2', 94, 140, 'gruntf', 'right', [95, 140]);
+    trainer(e, 'rocket_sanctum_3', 96, 144, 'rocketadmin', 'left', [95, 144]);
+    set(e, 95, 146, 'Y'); mark(e, 95, 146, 'The sanctum\'s flame, burning as it has for a thousand years.', { secret: 'ember_sanctum' });
+    // Wishing Spring (a story): Ember Springs' far corner, down a path from the springs' road.
+    rect(e, 185, 135, 13, 13, '1'); zone(e, 185, 135, 13, 13, 'wishing_spring');
+    blob(e, 191, 142, 3.5, 2.5, '5', 406, ['1']); scatter(e, 185, 135, 13, 13, '2', 0.12, 407, ['1']);
+    rect(e, 190, 122, 2, 13, '9');
+    set(e, 191, 139, 'Y'); mark(e, 191, 139, 'A spring of perfectly still water, its floor glittering with old coins.', { secret: 'wishing_spring' });
+    // Mirror Halls (a puzzle): a sealed hall in Obsidian Cavern's far north-west, behind a door of glass.
+    const o = maps.obsidian;
+    rect(o, 2, 2, 5, 10, '7'); rect(o, 8, 2, 7, 10, '7'); rect(o, 7, 6, 1, 1, '7'); rect(o, 15, 6, 2, 2, '7');
+    zone(o, 2, 2, 5, 10, 'mirror_halls');
+    for (const [i, x, y, c] of [[0, 9, 2, 'red'], [1, 13, 2, 'gold'], [2, 9, 11, 'white'], [3, 13, 11, 'blue']]) { set(o, x, y, '8'); mark(o, x, y, `A tall mirror with a ${c} frame.`, { mirror: i, colour: c }); }
+    set(o, 11, 3, 'Y'); mark(o, 11, 3, 'Carved in the glass: "Dawn breaks red, the sun climbs gold, noon burns white, the night falls blue."');
+    set(o, 7, 5, '7'); npc(o, 'glasssage', 7, 5, 'elder', 'down', ['The door of glass opens only for one who touches the mirrors in the order of the day.'], { gateKind: 'flag', flag: 'mirror_halls', blocks: [7, 6] });
+    set(o, 3, 6, 'Y'); mark(o, 3, 6, 'The heart of the Mirror Halls. Every reflection here faces you.', { secret: 'mirror_halls' });
+    for (const [x, y] of [[16, 6], [16, 7]]) set(o, x, y, '7');
+    path(o, [[16, 7], [24, 7], [24, 14]], '7', 2);                         // joined to the halls
+
+    // ---------------------------------------------------------------- Region 3: Azure Coast
+    const a = maps.azure;
+    // Blacktide Cove (the Blacktide Crew): the jungle's far north-east, along a narrow track.
+    rect(a, 191, 3, 15, 14, 'S'); zone(a, 191, 3, 15, 14, 'blacktide_cove');
+    blob(a, 202, 9, 4, 5, 'W', 408, ['S']); scatter(a, 191, 3, 15, 14, 'f', 0.06, 409, ['S']); blob(a, 195, 13, 2.5, 1.5, 'T', 410, ['S']);
+    rect(a, 172, 14, 19, 1, '6');
+    for (let x = 180; x < 191; x++) { set(a, x, 13, 'E'); set(a, x, 15, 'E'); }
+    trainer(a, 'pirate_deckhand', 182, 13, 'pirate', 'down', [182, 14]);
+    trainer(a, 'pirate_gunner', 185, 15, 'pirate2', 'up', [185, 14]);
+    trainer(a, 'pirate_captain', 188, 13, 'captain', 'down', [188, 14]);
+    set(a, 199, 9, 'Y'); mark(a, 199, 9, 'The cove\'s deepest pool, marked on the Blacktide Crew\'s chart.', { secret: 'blacktide_cove' });
+    // Silent Lighthouse (a puzzle): the keeper remembers the lighthouse's song; play it to light the lamp.
+    for (let y = 120; y < 140; y++) for (let x = 186; x < 210; x++) if (inb(a, x, y) && 'STGM'.includes(a.t[y][x]) && Math.abs(x - 196) + Math.abs(y - 130) < 10) a.z[y][x] = 'silent_lighthouse';
+    const keeper = a.npcs.find((n) => n.id === 'keeper'); if (keeper) Object.assign(keeper, { song: 'silent_lighthouse', lines: ['The lighthouse has been dark for years. It only shines for its old song.', 'The song is carved by the door: Mi, Re, Do, Re, Mi, Mi, Mi.'] });
+    set(a, 196, 131, 'Y'); mark(a, 196, 131, 'Carved by the lighthouse door: "Mi, Re, Do, Re, Mi, Mi, Mi."', { secret: 'silent_lighthouse' });
+    // Diamond Grotto (low tide): a rocky islet west of the island, reached by a sandbar from Seabreeze's dock.
+    blob(a, 62, 136, 6, 4, 'S', 411, ['W']); blob(a, 62, 136, 7.5, 5.5, 'M', 412, ['W'], 0.25); zone(a, 55, 130, 15, 12, 'diamond_grotto');
+    for (let y = 130; y < 142; y++) for (let x = 55; x < 70; x++) if (a.t[y][x] === 'W') a.z[y][x] = '';
+    rect(a, 41, 136, 18, 1, 'S'); for (let x = 41; x < 56; x++) a.z[136][x] = '';
+    set(a, 41, 137, '6'); npc(a, 'boatman', 41, 137, 'fisher', 'up', ['The sandbar to the grotto only shows at low tide. The sea covers it again soon after!'], { gateKind: 'tide', blocks: [41, 136] });
+    set(a, 63, 134, 'Y'); mark(a, 63, 134, 'A grotto whose walls glitter like a night sky.', { secret: 'diamond_grotto' });
+  }
+
   function build() {
     const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure() };
+    secretPlaces(maps);
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);

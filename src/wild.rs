@@ -86,6 +86,11 @@ pub struct Species {
     pub legend: bool,
     #[serde(default)]
     pub myth: bool,
+    /// Its kind ("Bird Pokémon") and its Pokédex entry (release 16h: the secret places' stories tell them).
+    #[serde(default)]
+    pub genus: String,
+    #[serde(default)]
+    pub entry: String,
     #[serde(default)]
     pub shape: String,
     /// Weight in tenths of a kilogram (Low Kick, Heavy Slam …).
@@ -165,6 +170,9 @@ pub struct Area {
     /// and up); empty for every rarity.
     #[serde(default)]
     pub min_tier: String,
+    /// A secret place (release 16h): Epic and rarer Pokémon more often (`secret_chances`).
+    #[serde(default)]
+    pub secret: bool,
     pub levels: [u32; 2],
     pub wild: Vec<Wild>,
 }
@@ -980,6 +988,14 @@ pub struct Save {
     /// Which Azure Coast: 2 is the big one (release 16g).
     #[serde(default)]
     pub coast_v: u32,
+    /// Trainers beaten at the secret places, and puzzles solved there (release 16h).
+    #[serde(default)]
+    pub beaten: BTreeSet<String>,
+    #[serde(default)]
+    pub flags: BTreeSet<String>,
+    /// How many times each secret place's featured Pokémon has been caught (a new one is drawn each time).
+    #[serde(default)]
+    pub secret_round: BTreeMap<String, u32>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1294,7 +1310,7 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
     }
     // A rarity first. A place that has no Pokémon of some rarity shares that chance out among the rarities it has
     // (in proportion), so every roll is a real Pokémon of this place.
-    let chances = rarity_chances();
+    let chances = if area.secret { secret_chances() } else { rarity_chances() };
     let shiny_part = |t: &str| {
         let l = &by_tier[t];
         let all: f64 = l.iter().map(|x| x.2).sum();
@@ -1391,7 +1407,7 @@ pub fn biome_area(a: &Area, biome: &str) -> Option<Area> {
     let theme = region_types(region_index(&a.id));
     let mut seen: HashMap<(String, String), usize> = HashMap::new();
     let mut wild: Vec<Wild> = Vec::new();
-    for other in region.areas.iter().filter(|x| x.unlock <= a.unlock && !x.tied) {
+    for other in region.areas.iter().filter(|x| x.unlock <= a.unlock && !x.tied && (!x.secret || x.id == a.id)) {
         for w in &other.wild {
             let Some(s) = species(&w.p) else { continue };
             if !s.types.iter().any(|t| types.contains(&t.as_str())) {
@@ -1447,6 +1463,12 @@ pub struct Battle {
     /// The weather (release 10e).
     #[serde(default)]
     pub field: Field,
+    /// A blockade trainer's battle (release 16h): their id. One on one: no catching, running or switching.
+    #[serde(default)]
+    pub npc: String,
+    /// A secret place's featured Pokémon (release 16h): the place's id.
+    #[serde(default)]
+    pub legend: String,
 }
 
 /// What a trainer does in a battle.
@@ -1506,6 +1528,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     // What the trainer does first (everything but Fight happens before the wild Pokémon moves).
     let mut my_move: Option<String> = None;
     match action {
+        Action::Run if !b.npc.is_empty() => return Err("You can't run from a trainer battle!".into()),
         Action::Run => {
             b.runs += 1;
             let mine = &save.mons[mine_idx];
@@ -1521,6 +1544,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             ev.push(json!({ "t": "text", "text": "Can't escape!" }));
         }
         Action::Catch { ball } => {
+            if !b.npc.is_empty() {
+                return Err("You can't catch another trainer's Pokémon!".into());
+            }
             let chance = catch_chance(save, &b, &ball, now).ok_or("That isn't a ball.")?;
             let stored = save.mons.iter().filter(|m| !save.party.contains(&m.id)).count();
             if save.party.len() >= 6 && stored >= storage_cap(save.level()) {
@@ -1571,6 +1597,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 }
                 save.catches += 1;
                 save.battles += 1;
+                if !b.legend.is_empty() {
+                    *save.secret_round.entry(b.legend.clone()).or_default() += 1;
+                }
                 let tier = if shiny { mon_tier_shiny(&sp) } else { mon_tier(&sp) };
                 ev.push(json!({ "t": "caught", "sp": sp, "tier": tier, "text": format!("Gotcha! {name} was caught! ({})", tier_label(tier)) }));
                 if !in_party {
@@ -1618,6 +1647,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             take_item(save, &item)?;
             ev.push(json!({ "t": "heal", "side": "me", "hp": hp, "max": max, "status_cleared": item == "full-heal", "text": text }));
         }
+        Action::Switch { .. } if !b.npc.is_empty() => return Err("It's one on one: no switching in this battle.".into()),
         Action::Switch { mon } => {
             if !save.party.contains(&mon) {
                 return Err("That Pokémon isn't on your team.".into());
@@ -1681,6 +1711,14 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
         return Ok(ev);
     }
     if wild.hp == 0 {
+        if let Some(t) = blocker(&b.npc) {
+            ev.push(json!({ "t": "faint", "side": "foe", "text": format!("The {}'s {} fainted!", t.name, wild.data().name) }));
+            save.beaten.insert(t.id.to_string());
+            ev.push(json!({ "t": "text", "text": format!("You beat the {}! \"{}\"", t.name, t.after) }));
+            win(save, &b, now, rng, &mut ev);
+            save.battle = None;
+            return Ok(ev);
+        }
         ev.push(json!({ "t": "faint", "side": "foe", "text": format!("The wild {} fainted!", wild.data().name) }));
         win(save, &b, now, rng, &mut ev);
         save.battle = None;
@@ -1688,6 +1726,13 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     }
     if mine.hp == 0 {
         ev.push(json!({ "t": "faint", "side": "me", "text": format!("{} fainted!", mine.data().name) }));
+        if let Some(t) = blocker(&b.npc) {
+            // One on one: the battle is over when the one Pokémon falls. Nothing is lost; try again when healed.
+            save.battles += 1;
+            ev.push(json!({ "t": "end", "result": "lost", "text": format!("The {} won this time. Heal up and try again!", t.name) }));
+            save.battle = None;
+            return Ok(ev);
+        }
         if save.lead().is_some() {
             b.must_switch = true;
             ev.push(json!({ "t": "switch_needed" }));
@@ -2013,7 +2058,7 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
     let name = p.wild.data().name.clone();
     let mut ev = vec![json!({ "t": "appear", "sp": p.wild.sp, "shiny": p.wild.shiny, "tier": p.tier, "text": format!("You challenged the wild {}{name}!", if p.wild.shiny { "shiny " } else { "" }) })];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default() };
+    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() };
     let mine = save.mon(mon).expect("checked").clone();
     abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
     abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
@@ -3169,13 +3214,344 @@ pub fn view(save: &Save, now: i64) -> Value {
         "night": is_night(now),
         "outbreak": outbreak(now).map(|(aid, sp)| json!({ "area": aid, "area_name": area(&aid).map(|a| a.name.clone()).unwrap_or_default(), "sp": sp, "name": species(&sp).map(|s| s.name.clone()).unwrap_or_default(), "dex": species(&sp).map_or(0, |s| s.id), "ends": (now.div_euclid(DAY_SECS) + 1) * DAY_SECS - now })),
         "shiny_charm": has_charm(save), "charm_kinds": CHARM_KINDS,
+        "secrets": secrets_view(save, now),
     })
 }
 
 fn battle_view(b: &Battle) -> Value {
-    json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
+    json!({ "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "trainer": blocker(&b.npc).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
         "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0, "me_love": b.me.infatuated, "foe_love": b.foe.infatuated,
         "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded, "field": engine::field_view(&b.field) })
+}
+
+// ---------------------------------------------------------------- secret places (release 16h)
+//
+// The owner's plan (22 Nov 2026): three secret places in every region; Team Rocket (or, on the coast, a pirate crew of
+// the game's own, the Blacktide Crew) blocking the way into one, all of whom must be beaten one on one; a story in
+// another; one open only at night, at low tide, or once a puzzle is solved. Inside, Epic and rarer Pokémon turn up more
+// often, and each place has a featured Legendary or Mythical Pokémon. The owner: "the nine picks shouldnt be locked,
+// there must be an engine that randomizes them within the game but they must stay aligned within the biome and any story
+// connected in it must perfectly be consistent". So each place's pick comes from the Legendary and Mythical Pokémon of
+// its region's generations whose types belong to the place, drawn for each trainer from their own seed, and it stays
+// the same until they catch it; then the place draws another (never the same one twice running). Every line of the
+// story is filled in from the picked Pokémon's own record (its name, its kind, its type and its Pokédex entry), so the
+// story always matches the Pokémon that appears.
+
+/// A secret place: its id (an area of the data, `secret`), name, region (0, 1, 2), how it opens (blockade, story,
+/// night, tide, puzzle), the types its featured Pokémon may have, the featured Pokémon's level, the trainers who block
+/// it, and the Trainer Level it asks for.
+pub struct Secret {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub region: usize,
+    pub kind: &'static str,
+    pub types: &'static [&'static str],
+    pub level: u32,
+    pub trainers: &'static [&'static str],
+    pub unlock: u32,
+}
+pub const SECRETS: [Secret; 9] = [
+    Secret { id: "old_mill", name: "Old Mill Hideout", region: 0, kind: "blockade", types: &["water", "electric", "ice"], level: 40, trainers: &["rocket_mill_1", "rocket_mill_2", "rocket_mill_3"], unlock: 8 },
+    Secret { id: "clockwork_grove", name: "Clockwork Grove", region: 0, kind: "story", types: &["psychic", "grass", "fairy", "bug"], level: 40, trainers: &[], unlock: 8 },
+    Secret { id: "starfall_meadow", name: "Starfall Meadow", region: 0, kind: "night", types: &["flying", "fairy", "psychic"], level: 40, trainers: &[], unlock: 8 },
+    Secret { id: "ember_sanctum", name: "Ember Sanctum", region: 1, kind: "blockade", types: &["fire", "rock", "ground", "steel"], level: 50, trainers: &["rocket_sanctum_1", "rocket_sanctum_2", "rocket_sanctum_3"], unlock: 15 },
+    Secret { id: "wishing_spring", name: "Wishing Spring", region: 1, kind: "story", types: &["water", "psychic", "fairy"], level: 50, trainers: &[], unlock: 15 },
+    Secret { id: "mirror_halls", name: "Mirror Halls", region: 1, kind: "puzzle", types: &["psychic", "ghost", "dark", "ice", "steel"], level: 50, trainers: &[], unlock: 15 },
+    Secret { id: "blacktide_cove", name: "Blacktide Cove", region: 2, kind: "blockade", types: &["water", "dark", "flying", "electric"], level: 60, trainers: &["pirate_deckhand", "pirate_gunner", "pirate_captain"], unlock: 25 },
+    Secret { id: "silent_lighthouse", name: "Silent Lighthouse", region: 2, kind: "puzzle", types: &["psychic", "fairy", "normal", "dragon", "fire"], level: 60, trainers: &[], unlock: 25 },
+    Secret { id: "diamond_grotto", name: "Diamond Grotto", region: 2, kind: "tide", types: &["rock", "ground", "steel", "fairy"], level: 60, trainers: &[], unlock: 25 },
+];
+pub fn secret(id: &str) -> Option<&'static Secret> {
+    SECRETS.iter().find(|s| s.id == id)
+}
+/// The generations of each region's Pokémon.
+pub fn region_gens(region: usize) -> &'static [u32] {
+    match region {
+        0 => &[1, 2],
+        1 => &[3, 4],
+        _ => &[5, 6],
+    }
+}
+
+/// A trainer who blocks a secret place: one Pokémon, one on one.
+pub struct Blocker {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub secret: &'static str,
+    pub mon: &'static str,
+    pub level: u32,
+    pub before: &'static str,
+    pub after: &'static str,
+}
+pub const BLOCKERS: [Blocker; 9] = [
+    Blocker { id: "rocket_mill_1", name: "Team Rocket Grunt", secret: "old_mill", mon: "arbok", level: 18, before: "This mill is Team Rocket property now. Scram, or my Arbok will make you!", after: "Ugh... Fine, go on. The others won't be so easy." },
+    Blocker { id: "rocket_mill_2", name: "Team Rocket Grunt", secret: "old_mill", mon: "golbat", level: 19, before: "Something is hiding behind the waterwheel, and the boss wants it. You won't get in my way!", after: "How did a kid beat me? The Admin will deal with you." },
+    Blocker { id: "rocket_mill_3", name: "Team Rocket Admin", secret: "old_mill", mon: "weezing", level: 21, before: "So you're the one causing trouble. Team Rocket doesn't give up what it finds!", after: "Team Rocket is blasting off... Keep the old mill, then. We'll be back!" },
+    Blocker { id: "rocket_sanctum_1", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "mightyena", level: 30, before: "The sanctum's flame will power our new machine. Turn around!", after: "My Mightyena... Go on, if you can stand the heat." },
+    Blocker { id: "rocket_sanctum_2", name: "Team Rocket Grunt", secret: "ember_sanctum", mon: "skuntank", level: 31, before: "Nobody gets past me. Skuntank, show them!", after: "Phew... That's it, I'm calling the Admin." },
+    Blocker { id: "rocket_sanctum_3", name: "Team Rocket Admin", secret: "ember_sanctum", mon: "honchkrow", level: 33, before: "You followed us all the way up here? Then you'll leave the way you came!", after: "The flame wasn't worth this. Team Rocket, pull out!" },
+    Blocker { id: "pirate_deckhand", name: "Blacktide Deckhand", secret: "blacktide_cove", mon: "basculin", level: 40, before: "Arr, this cove belongs to the Blacktide Crew! Walk the plank, landlubber!", after: "Ye fight like a sea storm. The gunner'll stop ye!" },
+    Blocker { id: "pirate_gunner", name: "Blacktide Gunner", secret: "blacktide_cove", mon: "clawitzer", level: 41, before: "The Captain's treasure stays buried. Clawitzer, fire!", after: "Out of shots... The Captain won't be pleased." },
+    Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 43, before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
+];
+pub fn blocker(id: &str) -> Option<&'static Blocker> {
+    BLOCKERS.iter().find(|b| b.id == id)
+}
+
+/// Low tide on the coast (release 16h): fifteen minutes of every game hour, after the half hour, a sandbar shows.
+pub fn is_low_tide(now: i64) -> bool {
+    (1800..2700).contains(&now.rem_euclid(DAY_SECS))
+}
+
+/// The Legendary and Mythical Pokémon a secret place may feature: of its region's generations, a type the place has,
+/// not a Mega or another form (by number order, so the draw is the same everywhere).
+pub fn secret_candidates(sec: &Secret) -> Vec<&'static Species> {
+    let gens = region_gens(sec.region);
+    let mut list: Vec<&'static Species> = DATA
+        .species
+        .values()
+        .filter(|s| (s.legend || s.myth) && gens.contains(&s.gen) && s.mega.is_empty() && (!s.slug.contains('-') || s.slug == "ho-oh"))
+        .filter(|s| s.types.iter().any(|t| sec.types.contains(&t.as_str())))
+        .collect();
+    list.sort_by_key(|s| s.id);
+    list
+}
+/// This trainer's featured Pokémon at a secret place: drawn from their own seed and the place's round; never the same
+/// one twice running when there is a choice.
+pub fn secret_pick(save: &Save, sec: &Secret) -> Option<&'static Species> {
+    let list = secret_candidates(sec);
+    if list.is_empty() {
+        return None;
+    }
+    let draw = |round: u32| -> usize {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in format!("{}|{}|{}|{}", save.started, save.name, sec.id, round).bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        (h % list.len() as u64) as usize
+    };
+    let round = save.secret_round.get(sec.id).copied().unwrap_or(0);
+    let mut i = draw(round);
+    if round > 0 && list.len() > 1 && i == draw(round - 1) {
+        i = (i + 1 + (round as usize % (list.len() - 1))) % list.len();
+        if i == draw(round - 1) {
+            i = (i + 1) % list.len();
+        }
+    }
+    Some(list[i])
+}
+
+/// What a type feels like when its Pokémon is near (for the stories).
+fn type_feel(t: &str) -> &'static str {
+    match t {
+        "fire" => "the air shimmers with heat",
+        "water" => "the water ripples though there is no wind",
+        "electric" => "your hair stands on end and the air crackles",
+        "ice" => "your breath turns to frost",
+        "psychic" => "a calm voice speaks inside your head",
+        "grass" => "every leaf turns to watch you",
+        "fairy" => "soft pink light dances in the air",
+        "dragon" => "the ground trembles under something ancient",
+        "ghost" => "the shadows lean the wrong way",
+        "dark" => "the light dims around you",
+        "steel" => "metal rings somewhere far off",
+        "rock" => "pebbles roll uphill",
+        "ground" => "the earth hums under your feet",
+        "flying" => "a great wind sweeps past",
+        "bug" => "a thousand wings whisper at once",
+        "poison" => "a sweet, strange smell drifts by",
+        "fighting" => "you feel watched by something very strong",
+        _ => "everything goes very still",
+    }
+}
+fn cap_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+/// A secret place's story, told with its featured Pokémon: hand-written for each place, its details taken from the
+/// Pokémon's own record, so the story and the Pokémon always agree.
+pub fn secret_story(sec: &Secret, s: &Species) -> Vec<String> {
+    let name = &s.name;
+    let kind = if s.genus.is_empty() { "Pokémon".to_string() } else { s.genus.clone() };
+    let feel = type_feel(s.types.first().map_or("", |t| t.as_str()));
+    let entry = s.entry.replace('\n', " ");
+    let book = format!("The old books say: \"{entry}\"");
+    let lines: Vec<String> = match sec.id {
+        "old_mill" => vec![
+            "With Team Rocket gone, the old mill is quiet. Its waterwheel has not turned in years.".into(),
+            format!("Behind the wheel, in the dark of the millrace, {feel}."),
+            format!("{name}, the {kind}, was hiding here all along. Team Rocket was after it!"),
+            book,
+            format!("Free at last, {name} wants to see the trainer who chased them away."),
+        ],
+        "clockwork_grove" => vec![
+            "An old clock stands among the trees, its hands stopped at a minute to midnight.".into(),
+            format!("You touch its face. The hands begin to turn backwards, and {feel}."),
+            format!("Out of the turning light steps {name}, the {kind}."),
+            book,
+            format!("{name} looks at you as if it has waited a long time to meet you. It wants to see what you can do!"),
+        ],
+        "starfall_meadow" => vec![
+            "Up on this hill the stars feel close enough to touch.".into(),
+            "A star falls... and keeps falling, right toward you. It lands in the grass, soft as a feather.".into(),
+            format!("The light fades, {feel}, and where it landed stands {name}, the {kind}."),
+            book,
+            format!("{name} turns to you, bright as the star it came with. It wants a battle!"),
+        ],
+        "ember_sanctum" => vec![
+            "Team Rocket wanted the sanctum's flame. Now it burns on, as it has for a thousand years.".into(),
+            format!("As you step close, the flame flares up and {feel}."),
+            format!("From the heart of the fire comes {name}, the {kind}, keeper of this place."),
+            book,
+            format!("{name} will not let just anyone near the flame. Show it you are worthy!"),
+        ],
+        "wishing_spring" => vec![
+            "A spring of perfectly still water, its floor glittering with old coins.".into(),
+            format!("You toss in a coin of your own and make a wish. The surface stirs, and {feel}."),
+            format!("From the bottom of the spring rises {name}, the {kind}!"),
+            book,
+            format!("It seems your wish was heard. {name} wants to know if you deserve it!"),
+        ],
+        "mirror_halls" => vec![
+            "The last mirror turns, and every reflection in the hall lines up at once.".into(),
+            format!("Your reflection steps away from you. It is not your reflection any more, and {feel}."),
+            format!("Out of the glass comes {name}, the {kind}."),
+            book,
+            format!("{name} has watched you solve the mirrors. Now it wants to test you itself!"),
+        ],
+        "blacktide_cove" => vec![
+            "The Blacktide Crew's chest holds no gold, only an old sea chart with one mark on it: the cove's deepest pool.".into(),
+            format!("You kneel by the pool. The surface goes dark, and {feel}."),
+            format!("Up from the deep rises {name}, the {kind}. The pirates never dared to wake it."),
+            book,
+            format!("{name} looks you over. It wants to see if you are braver than the pirates were!"),
+        ],
+        "silent_lighthouse" => vec![
+            "The last note rings out. For the first time in years, the lighthouse shines again.".into(),
+            format!("Its beam sweeps the sea and stops on the rocks below. There, {feel}."),
+            format!("{name}, the {kind}, has come to the light!"),
+            book,
+            format!("{name} heard your song across the sea. It wants to meet the one who sang it!"),
+        ],
+        "diamond_grotto" => vec![
+            "At low tide the grotto's walls glitter like a night sky full of stars.".into(),
+            format!("In the deepest chamber, {feel}."),
+            format!("From among the diamonds comes {name}, the {kind}!"),
+            book,
+            format!("The tide will turn soon. {name} wants its battle before the sea comes back!"),
+        ],
+        _ => vec![format!("{name}, the {kind}, appears!")],
+    };
+    lines.into_iter().map(|l| cap_first(&l)).collect()
+}
+
+/// Whether a secret place's featured Pokémon can be met now, and why not.
+pub fn secret_ready(save: &Save, sec: &Secret, now: i64) -> Result<(), String> {
+    if save.level() < sec.unlock && !save.pass {
+        return Err(format!("Something stirs here, but it waits for a stronger trainer. Come back at Trainer Level {}.", sec.unlock));
+    }
+    match sec.kind {
+        "blockade" if !sec.trainers.iter().all(|t| save.beaten.contains(*t)) => Err("Beat everyone guarding this place first.".into()),
+        "night" if !is_night(now) => Err("Nothing here but grass and quiet. Come back at night, when the stars are out.".into()),
+        "tide" if !is_low_tide(now) => Err("The sea fills the grotto. Come back at low tide.".into()),
+        "puzzle" if !save.flags.contains(sec.id) => Err("Something here is waiting to be solved.".into()),
+        _ => Ok(()),
+    }
+}
+
+/// The story at a secret place (release 16h): its lines, told with this trainer's featured Pokémon, and whether a
+/// battle can start now.
+pub fn secret_tell(save: &Save, id: &str, now: i64) -> Out {
+    let sec = secret(id).ok_or("There's nothing here.")?;
+    let s = secret_pick(save, sec).ok_or("There's nothing here.")?;
+    Ok(match secret_ready(save, sec, now) {
+        Ok(()) => vec![json!({ "t": "story", "secret": sec.id, "lines": secret_story(sec, s), "ready": true, "sp": s.slug, "dex": s.id })],
+        Err(why) => vec![json!({ "t": "story", "secret": sec.id, "lines": [why], "ready": false })],
+    })
+}
+
+/// Battle a secret place's featured Pokémon (it can be caught by the usual rules).
+pub fn secret_battle(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rng) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let sec = secret(id).ok_or("There's nothing here.")?;
+    secret_ready(save, sec, now)?;
+    let s = secret_pick(save, sec).ok_or("There's nothing here.")?;
+    let wild = Mon::new(&s.slug, sec.level, false, rng);
+    let tier = tier_key(&sp_tier(s)).to_string();
+    let text = format!("{} appeared!", s.name);
+    start_special(save, wild, sec.id, &tier, mon, "", sec.id, json!({ "t": "appear", "sp": s.slug, "shiny": false, "tier": tier, "text": text }))
+}
+
+/// Battle a trainer who blocks a secret place: one on one, their single Pokémon against the one chosen.
+pub fn challenge(save: &mut Save, id: &str, mon: u64, rng: &mut Rng) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let t = blocker(id).ok_or("There's nobody here to battle.")?;
+    if save.beaten.contains(t.id) {
+        return Err(format!("You already beat this {}.", t.name));
+    }
+    let wild = Mon::new(t.mon, t.level, false, rng);
+    let s = species(t.mon).ok_or("There's nobody here to battle.")?;
+    let tier = tier_key(&sp_tier(s)).to_string();
+    let text = format!("{} sent out {}!", t.name, s.name);
+    start_special(save, wild, t.secret, &tier, mon, t.id, "", json!({ "t": "appear", "sp": t.mon, "shiny": false, "tier": tier, "text": text, "trainer": t.name }))
+}
+
+fn start_special(save: &mut Save, wild: Mon, area: &str, tier: &str, mon: u64, npc: &str, legend: &str, appear: Value) -> Out {
+    if !save.party.contains(&mon) {
+        return Err("Choose a Pokémon from your team.".into());
+    }
+    let m = save.mon(mon).ok_or("Choose a Pokémon from your team.")?;
+    if m.fainted() {
+        return Err(format!("{} has fainted. Choose another Pokémon.", m.data().name));
+    }
+    let mine_name = m.data().name.clone();
+    let mut ev = vec![appear];
+    ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
+    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into() };
+    let mine = save.mon(mon).expect("checked").clone();
+    abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
+    abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
+    save.battle = Some(b);
+    save.pending = None;
+    Ok(ev)
+}
+
+/// A puzzle solved at a secret place (the game checks the answer; only the puzzles' own flags can be set).
+pub fn solve(save: &mut Save, id: &str) -> Out {
+    let sec = secret(id).filter(|s| s.kind == "puzzle").ok_or("There's no puzzle here.")?;
+    save.flags.insert(sec.id.to_string());
+    Ok(vec![json!({ "t": "text", "text": "Solved!" })])
+}
+
+/// The secret places as the game sees them: which are open, who is beaten.
+pub fn secrets_view(save: &Save, now: i64) -> Value {
+    json!({
+        "beaten": save.beaten, "flags": save.flags, "low_tide": is_low_tide(now),
+        "places": SECRETS.iter().map(|s| json!({ "id": s.id, "name": s.name, "kind": s.kind, "unlock": s.unlock, "ready": secret_ready(save, s, now).is_ok() })).collect::<Vec<_>>(),
+        "trainers": BLOCKERS.iter().map(|b| json!({ "id": b.id, "name": b.name, "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id) })).collect::<Vec<_>>(),
+    })
+}
+
+/// Rarity chances in a secret place (the owner's plan: Epic and rarer more often, "not too high"): Epic 5.5%, Celestial
+/// 1.75%, Divine 0.25%, the rest shared out among the others as everywhere. In ten-thousandths.
+pub fn secret_chances() -> [u32; 8] {
+    let base = rarity_chances();
+    let mut v = [0u32; 8];
+    let (epic, cel, div) = (550u32, 175u32, 25u32);
+    let low: u32 = base[..5].iter().sum();
+    let rest = 10_000 - epic - cel - div;
+    for i in 0..5 {
+        v[i] = if low > 0 { (u64::from(base[i]) * u64::from(rest) / u64::from(low)) as u32 } else { 0 };
+    }
+    v[5] = epic;
+    v[6] = cel;
+    v[7] = div;
+    v
 }
 
 // ---------------------------------------------------------------- saving
@@ -3483,9 +3859,10 @@ mod tests {
                 }
                 // Every rarity but Ultra Rare (Megas only, in Regions 5-8); its share goes to the others in proportion.
                 assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| s.mega.is_empty())), "no Megas wild in {rid}");
-                let rest: f64 = TIERS.iter().filter(|t| t.0 != "ultra_rare").map(|t| f64::from(t.2)).sum();
-                for t in TIERS.iter() {
-                    let want = if t.0 == "ultra_rare" { 0.0 } else { 100_000.0 * f64::from(t.2) / rest };
+                let weights: Vec<f64> = if a.secret { secret_chances().iter().map(|x| f64::from(*x)).collect() } else { TIERS.iter().map(|t| f64::from(t.2)).collect() };
+                let rest: f64 = TIERS.iter().zip(&weights).filter(|(t, _)| t.0 != "ultra_rare").map(|(_, w)| w).sum();
+                for (t, w) in TIERS.iter().zip(&weights) {
+                    let want = if t.0 == "ultra_rare" { 0.0 } else { 100_000.0 * w / rest };
                     let got = f64::from(*tiers.get(t.0).unwrap_or(&0));
                     assert!((got - want).abs() < want * 0.15 + 30.0, "{} {}: {got} vs {want}", a.id, t.0);
                 }
@@ -3640,7 +4017,7 @@ mod tests {
                 if weaken {
                     w.hp = 1;
                 }
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default() });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
                 let ev = act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).unwrap();
                 got += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -3669,7 +4046,7 @@ mod tests {
         s.mons[0].hp = 1;
         let mut w = Mon::new("entei", 40, false, &mut rng);
         w.moves = vec![("bite".into(), 25)];
-        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default() });
+        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
         let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
@@ -3693,7 +4070,7 @@ mod tests {
                 let mut s = trainer(&mut rng);
                 s.items.insert(ball.into(), 1);
                 let w = Mon::new("lapras", 10, false, &mut rng);
-                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default() });
+                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -3714,7 +4091,7 @@ mod tests {
                 s.items.insert(ball.into(), 1);
                 let mut w = Mon::new(sp, 40, false, &mut rng);
                 w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default() });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -3792,6 +4169,83 @@ mod tests {
     }
 
     #[test]
+    fn secret_places_pick_a_fitting_pokemon_and_tell_a_matching_story() {
+        let mut rng = Rng::seeded(41);
+        let mut s = trainer(&mut rng);
+        s.started = 12345;
+        for sec in &SECRETS {
+            let c = secret_candidates(sec);
+            assert!(!c.is_empty(), "{} has Pokémon to feature", sec.id);
+            assert!(c.iter().all(|p| (p.legend || p.myth) && region_gens(sec.region).contains(&p.gen) && p.types.iter().any(|t| sec.types.contains(&t.as_str()))), "{}: Legendary or Mythical, its region's, its types", sec.id);
+            let pick = secret_pick(&s, sec).unwrap();
+            assert_eq!(secret_pick(&s, sec).unwrap().slug, pick.slug, "the same until it is caught");
+            let story = secret_story(sec, pick);
+            assert!(story.iter().any(|l| l.contains(&pick.name)) && story.iter().any(|l| l.contains(&pick.entry.replace('\n', " "))), "{}: the story names {} and quotes its entry", sec.id, pick.name);
+            if c.len() > 1 {
+                *s.secret_round.entry(sec.id.to_string()).or_default() += 1;
+                assert_ne!(secret_pick(&s, sec).unwrap().slug, pick.slug, "{}: caught, so another one next time", sec.id);
+            }
+            assert!(area(sec.id).is_some_and(|a| a.secret && a.hidden), "{} is a secret area in the data", sec.id);
+            assert_eq!(region_index(sec.id), sec.region);
+        }
+        // Different trainers, different picks somewhere (it is not one fixed list).
+        let mut other = s.clone();
+        other.name = "Somebody Else".into();
+        other.secret_round.clear();
+        s.secret_round.clear();
+        assert!(SECRETS.iter().any(|sec| secret_pick(&s, sec).unwrap().slug != secret_pick(&other, sec).unwrap().slug));
+        // The odds: Epic 5.5%, Celestial 1.75%, Divine 0.25%.
+        let c = secret_chances();
+        let total: u32 = c.iter().sum();
+        assert!((9_990..=10_000).contains(&total) && c[5] == 550 && c[6] == 175 && c[7] == 25);
+    }
+
+    #[test]
+    fn blockade_trainers_fight_one_on_one_and_stay_beaten() {
+        let mut rng = Rng::seeded(42);
+        let mut s = trainer(&mut rng);
+        s.started = 1;
+        let mon = s.party[0];
+        let sec = secret("old_mill").unwrap();
+        assert!(secret_ready(&s, sec, 5).is_err(), "blocked until the trainers are beaten");
+        challenge(&mut s, "rocket_mill_1", mon, &mut rng).unwrap();
+        assert_eq!(s.battle.as_ref().unwrap().npc, "rocket_mill_1");
+        assert!(act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).is_err(), "no catching");
+        assert!(act(&mut s, Action::Run, 5, &mut rng).is_err(), "no running");
+        s.battle.as_mut().unwrap().wild.hp = 1;
+        s.mons.iter_mut().for_each(|m| { m.level = 60; m.hp = m.max_hp(); m.moves = vec![("tackle".into(), 35)]; });
+        let mut done = false;
+        for _ in 0..20 {
+            let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
+            if ev.iter().any(|e| e["t"] == "end") {
+                done = true;
+                break;
+            }
+        }
+        assert!(done && s.beaten.contains("rocket_mill_1"), "beaten, and remembered");
+        assert!(challenge(&mut s, "rocket_mill_1", mon, &mut rng).is_err(), "only once");
+        s.beaten.insert("rocket_mill_2".into());
+        s.beaten.insert("rocket_mill_3".into());
+        s.xp = trainer_xp_for(10);
+        assert!(secret_ready(&s, sec, 5).is_ok(), "all beaten: the place opens");
+        assert!(secret_tell(&s, "old_mill", 5).unwrap()[0]["ready"] == true);
+        secret_battle(&mut s, "old_mill", mon, 5, &mut rng).unwrap();
+        assert_eq!(s.battle.as_ref().unwrap().legend, "old_mill");
+        // Night, tide and puzzle gates.
+        let night = DAY_SECS - 10;
+        let star = secret("starfall_meadow").unwrap();
+        assert!(secret_ready(&s, star, 100).is_err() && secret_ready(&s, star, night).is_ok());
+        let grotto = secret("diamond_grotto").unwrap();
+        s.xp = trainer_xp_for(30);
+        assert!(secret_ready(&s, grotto, 100).is_err() && secret_ready(&s, grotto, 2000).is_ok());
+        let halls = secret("mirror_halls").unwrap();
+        assert!(secret_ready(&s, halls, 100).is_err());
+        solve(&mut s, "mirror_halls").unwrap();
+        assert!(secret_ready(&s, halls, 100).is_ok());
+        assert!(solve(&mut s, "old_mill").is_err(), "only puzzles can be solved");
+    }
+
+    #[test]
     fn admin_changes_are_logged_and_other_admins_are_told() {
         let c = Connection::open_in_memory().unwrap();
         c.execute_batch(crate::db::SCHEMA).unwrap();
@@ -3825,7 +4279,7 @@ mod tests {
         let battle = |sp: &str, level: u32, tier: &str, hp_part: f64, rng: &mut Rng| {
             let mut w = Mon::new(sp, level, false, rng);
             w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default() }
+            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() }
         };
         let s = trainer(&mut rng);
         // The owner's example: Epic, Lv. 50, half its HP, Master Ball: 80% × 0.6 = 48%.
@@ -4822,7 +5276,7 @@ mod ball_tests {
         let mut w = Mon::new("magikarp", 5, false, &mut rng);
         w.hp = w.max_hp();
         let mine = s.party[0];
-        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default() };
+        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() };
         assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(5.0));
         assert_eq!(ball_mult(&s, &b, "net-ball", 100), Some(3.5), "Water");
         assert_eq!(ball_mult(&s, &b, "dive-ball", 100), Some(3.5), "by the lake");

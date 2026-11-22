@@ -647,6 +647,8 @@
       pending = setTimeout(() => resumeArea(3), wait * 1000);
     },
     jingle,
+    // One note of a song (release 16h: the lighthouse keeper's song puzzle), on the menu-sound channel.
+    note(midi) { const e = ready(); if (e) e.tone(e.bus.ui, { f: mtof(midi), d: 0.5, w: 'triangle', v: 0.16, a: 0.01, sus: 0.7, rel: 0.2 }); },
     move(o) { const e = ready(); if (e && o && o.moveData) moveSound(e, o); },
     hit(o) { const e = ready(); if (e && o) hitSound(e, o); },
     cry(mon, kind) { const e = ready(); if (e && mon) cry(e, mon.sp, kind, mon.dna); },
