@@ -35,6 +35,13 @@
       <ul class="ga-list">{% for r in fresh %}<li><a href="/trainers/{{ r.0 }}" class="ga-who"><img src="{% if r.2.is_empty() %}/static/img/logo-sm-144.png?v=1{% else %}{{ r.2 }}{% endif %}" alt="" width="40" height="40" loading="lazy"><span><b>{{ r.1 }}</b><small>{{ r.3 }}</small></span></a><span class="ga-act"><button type="button" class="btn" data-ga="{{ r.0 }}" data-do="grant">Let In</button></span></li>{% endfor %}</ul>
       </details>{% endif %}
     </article>
+    <article class="dash-panel dash-wide" id="adminLog">
+      <h2 class="dash-h">Admin Changes <small>Who Changed What Here</small></h2>
+      {% if changes.is_empty() %}<p class="dash-none">Nothing yet.</p>{% else %}
+      <details open><summary>Newest {{ changes.len() }}</summary>
+      <ul class="ga-log">{% for l in changes %}<li><span>{{ l.0 }}</span><b>{{ l.1 }}</b><span>{{ l.2 }}</span></li>{% endfor %}</ul>
+      </details>{% endif %}
+    </article>
     <article class="dash-panel dash-wide" id="accessLog">
       <h2 class="dash-h">Access Log <small>Sign-Ins And Turned Away</small></h2>
       {% if log.is_empty() %}<p class="dash-none">Nothing yet.</p>{% else %}

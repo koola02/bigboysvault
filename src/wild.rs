@@ -337,27 +337,106 @@ fn load_rarity(c: &Connection) -> rusqlite::Result<()> {
 /// a rarity with plain ones).
 const SHINY_SHARE: f64 = 0.05;
 
-/// How much harder each rarity is to catch (the owner, 22 Nov 2026: Master Balls must catch Epic to Divine Pokémon;
-/// before, Divine fell through to the lowest number and Legendaries' own catch rate of 3 made them all but uncatchable).
-/// With a Master Ball at full health: Epic about 35%, Celestial 28%, Divine 25%; at a quarter of their health 88%, 71%,
-/// 62%. Internal names: "legendary" is Epic, "shiny_legendary" Celestial.
-fn rarity_catch(tier: &str) -> f64 {
-    match tier {
-        "common" => 1.0,
-        "uncommon" => 0.9,
-        "rare" => 0.8,
-        "very_rare" => 0.7,
-        "ultra_rare" => 0.6,
-        "legendary" => 0.5,
-        "shiny_legendary" => 0.4,
-        "divine" => 0.35,
-        _ => 0.35,
+/// Catching (release 17a; the owner, 22 Nov 2026: "Revise the entire Poké Ball catch-rate system. Capture probability
+/// must consider three factors: rarity, remaining HP, level"). The owner's tables: for each ball and rarity, the chance
+/// in percent at full health, at half and at a quarter of it. Rows: Common, Uncommon, Rare, Super Rare (the game's
+/// Ultra Rare, the rarity under Epic), Epic, Celestial, Divine. Every special ball (Quick, Timer, Dusk ...) and the
+/// Heal, Friend and Luxury Balls start from the Poké Ball's row. The species' own catch rate no longer counts:
+/// Legendary and Mythical Pokémon follow their rarity like every other (rule 11).
+const CATCH_TABLE: [(&str, [[f64; 3]; 7]); 4] = [
+    ("master", [[100.0, 100.0, 100.0], [100.0, 100.0, 100.0], [95.0, 99.0, 100.0], [85.0, 95.0, 99.0], [65.0, 80.0, 95.0], [40.0, 60.0, 80.0], [20.0, 40.0, 65.0]]),
+    ("ultra", [[95.0, 99.0, 99.9], [85.0, 95.0, 99.0], [70.0, 85.0, 95.0], [50.0, 70.0, 85.0], [30.0, 50.0, 75.0], [15.0, 30.0, 50.0], [5.0, 15.0, 30.0]]),
+    ("great", [[85.0, 95.0, 99.0], [70.0, 85.0, 95.0], [50.0, 70.0, 85.0], [30.0, 50.0, 70.0], [15.0, 30.0, 50.0], [5.0, 15.0, 30.0], [2.0, 5.0, 15.0]]),
+    ("poke", [[70.0, 85.0, 95.0], [50.0, 70.0, 85.0], [30.0, 50.0, 70.0], [15.0, 30.0, 50.0], [5.0, 15.0, 30.0], [2.0, 5.0, 15.0], [1.0, 2.0, 5.0]]),
+];
+/// Which table a ball uses.
+fn ball_family(ball: &str) -> &'static str {
+    match ball {
+        "master-ball" => "master",
+        "ultra-ball" => "ultra",
+        "great-ball" => "great",
+        _ => "poke",
     }
 }
-/// The catch rate a Pokémon of this rarity counts with: Ultra Rare and up never below 45 (Legendaries' own is 3).
-fn catch_rate(species_rate: u32, tier: &str) -> f64 {
-    let floor = if matches!(tier, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") { 45 } else { 0 };
-    f64::from(species_rate.max(floor))
+/// A rarity's row. Very Rare (between Rare and Super Rare; not in the owner's table) is halfway between the two (my call).
+fn catch_row(family: &str, tier: &str) -> [f64; 3] {
+    let t = CATCH_TABLE.iter().find(|x| x.0 == family).map_or(&CATCH_TABLE[3].1, |x| &x.1);
+    match tier {
+        "common" => t[0],
+        "uncommon" => t[1],
+        "rare" => t[2],
+        "very_rare" => [0, 1, 2].map(|k: usize| (t[2][k] + t[3][k]) / 2.0),
+        "ultra_rare" => t[3],
+        "legendary" => t[4],
+        "shiny_legendary" => t[5],
+        _ => t[6],
+    }
+}
+/// The table's chance (0..1) for the Pokémon's health now (`hp_part`, 0..1 of its HP), worked out rather than looked
+/// up: straight lines between the owner's three points (full, half, a quarter); under a quarter it keeps rising gently,
+/// by up to 40% of the half-to-quarter step at the last HP (rule 2, lower HP is easier; my call how much).
+pub fn base_catch(family: &str, tier: &str, hp_part: f64) -> f64 {
+    let [full, half, quarter] = catch_row(family, tier);
+    let f = hp_part.clamp(0.0, 1.0);
+    let pct = if f >= 0.5 {
+        half + (full - half) * (f - 0.5) / 0.5
+    } else if f >= 0.25 {
+        quarter + (half - quarter) * (f - 0.25) / 0.25
+    } else {
+        quarter + (quarter - half) * 0.4 * (0.25 - f) / 0.25
+    };
+    (pct / 100.0).clamp(0.0, 1.0)
+}
+/// The owner's level multiplier: the higher the wild Pokémon's level, the harder (rule 1).
+pub fn level_catch(level: u32) -> f64 {
+    match level {
+        0..=10 => 1.0,
+        11..=20 => 0.9,
+        21..=30 => 0.8,
+        31..=40 => 0.7,
+        41..=50 => 0.6,
+        51..=60 => 0.5,
+        61..=70 => 0.4,
+        71..=80 => 0.3,
+        81..=90 => 0.25,
+        _ => 0.2,
+    }
+}
+/// A bonus of `k` on a chance `p`, counted as `k` tries: 1 - (1 - p)^k. It never passes 100%, a small chance grows by
+/// about k times, and a large one closes in on certain without reaching it.
+fn boosted(p: f64, k: f64) -> f64 {
+    if k <= 1.0 {
+        p
+    } else {
+        1.0 - (1.0 - p).powf(k)
+    }
+}
+/// The chance this throw catches (0..1), worked out afresh for every throw (rule 10) from the wild Pokémon's rarity, its
+/// HP now and its level (rule 6): the table's chance × the level multiplier (the owner's example: Epic, Lv. 50, half its
+/// HP, Master Ball: 80% × 0.6 = 48%). Only then the bonuses (rule 7): the special ball's own (Quick, Timer, Dusk, Net,
+/// Dive, Nest, Repeat, Level; release 11e) and a Pokémon asleep or frozen (×2) or paralysed, burnt or poisoned (×1.5),
+/// kept from before (my call). A special ball never beats a Master Ball thrown at the same Pokémon (rule 5); Super Rare
+/// and rarer are never certain, even in a Master Ball (rule 4); never over 100% (rule 8).
+pub fn catch_chance(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64> {
+    ball_bonus(ball)?;
+    let w = &b.wild;
+    let part = f64::from(w.hp) / f64::from(w.max_hp().max(1));
+    let lvl = level_catch(w.level);
+    let status = match w.status.as_str() {
+        "slp" | "frz" => 2.0,
+        "par" | "brn" | "psn" | "tox" => 1.5,
+        _ => 1.0,
+    };
+    let family = ball_family(ball);
+    let special = if family == "poke" { ball_mult(save, b, ball, now).unwrap_or(1.0) } else { 1.0 };
+    let mut p = boosted(base_catch(family, &b.tier, part) * lvl, special * status);
+    if family == "poke" {
+        p = p.min(boosted(base_catch("master", &b.tier, part) * lvl, status));
+    }
+    if matches!(b.tier.as_str(), "ultra_rare" | "legendary" | "shiny_legendary" | "divine") {
+        p = p.min(0.99);
+    }
+    Some(p.clamp(0.0, 1.0))
 }
 
 // ---------------------------------------------------------------- items and the shop
@@ -367,7 +446,7 @@ pub const ITEMS: [(&str, &str, u32); 34] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
-    ("master-ball", "Master Ball", 2500),
+    ("master-ball", "Master Ball", 4500), // the owner, 22 Nov 2026 (was 2,500)
     // The special balls (release 11e, the compendium's table).
     ("quick-ball", "Quick Ball", 1000),
     ("timer-ball", "Timer Ball", 1000),
@@ -407,12 +486,8 @@ fn item_name(key: &str) -> &'static str {
 }
 fn ball_bonus(key: &str) -> Option<f64> {
     match key {
-        "poke-ball" | "heal-ball" | "friend-ball" | "luxury-ball" => Some(1.0),
-        "great-ball" => Some(2.0),
-        "ultra-ball" => Some(3.0),
-        // The best ball in the shop: four times an Ultra Ball (the owner, 22 Nov 2026: raise every ball; a Master Ball
-        // catches even a Divine Pokémon worn down to a quarter of its health more often than not).
-        "master-ball" => Some(12.0),
+        // The Great, Ultra and Master Balls' strength is in their own rows of the catch table (release 17a).
+        "poke-ball" | "heal-ball" | "friend-ball" | "luxury-ball" | "great-ball" | "ultra-ball" | "master-ball" => Some(1.0),
         "quick-ball" | "timer-ball" | "dusk-ball" | "net-ball" | "dive-ball" | "nest-ball" | "repeat-ball" | "level-ball" => Some(1.0),
         _ => None,
     }
@@ -1434,38 +1509,28 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             ev.push(json!({ "t": "text", "text": "Can't escape!" }));
         }
         Action::Catch { ball } => {
-            ball_bonus(&ball).ok_or("That isn't a ball.")?;
-            let bonus = ball_mult(save, &b, &ball, now).unwrap_or(1.0);
+            let chance = catch_chance(save, &b, &ball, now).ok_or("That isn't a ball.")?;
             let stored = save.mons.iter().filter(|m| !save.party.contains(&m.id)).count();
             if save.party.len() >= 6 && stored >= storage_cap(save.level()) {
                 return Err(format!("Your Storage is full ({} Pokémon). Trainer Level 10 gives you room for 150.", storage_cap(save.level())));
             }
             take_item(save, &ball)?;
             ev.push(json!({ "t": "throw", "ball": ball, "text": format!("You threw a {}!", item_name(&ball)) }));
-            let w = &b.wild;
-            let max = f64::from(w.max_hp());
-            let status = match w.status.as_str() {
-                "slp" | "frz" => 2.0,
-                "par" | "brn" | "psn" | "tox" => 1.5,
-                _ => 1.0,
-            };
-            // Low levels are easier to catch (×3.4 at Lv. 1 down to ×1 at Lv. 13).
-            let low = if w.level < 13 { (36.0 - 2.0 * f64::from(w.level)) / 10.0 } else { 1.0 };
-            let a = ((3.0 * max - 2.0 * f64::from(w.hp)) * catch_rate(w.data().catch, &b.tier) * bonus / (3.0 * max)) * status * rarity_catch(&b.tier) * low;
-            let crit_cap = a < 255.0 && rng.unit() < a.min(255.0) * critical_capture_mult(save.caught.len()) / 6.0 / 256.0;
-            let (shakes, caught) = if a >= 255.0 {
-                (3, true)
-            } else if crit_cap {
-                let p = 1_048_560.0 / (16_711_680.0 / a.max(0.1)).sqrt().sqrt();
-                let ok = f64::from(rng.below(65_536)) < p;
-                (1, ok)
+            // One draw against the chance decides it (release 17a). The shakes are only for show: a near miss shakes more;
+            // a critical capture (likelier the more kinds caught) shakes once. A miss leaves the Pokémon as it was (rule 9).
+            let caught = rng.unit() < chance;
+            let crit_cap = rng.unit() < 0.1 * critical_capture_mult(save.caught.len()) * chance;
+            let shakes = if crit_cap {
+                1
+            } else if caught {
+                3
             } else {
-                let p = 1_048_560.0 / (16_711_680.0 / a.max(0.1)).sqrt().sqrt();
+                let q = chance.powf(0.25);
                 let mut s = 0;
-                while s < 4 && f64::from(rng.below(65_536)) < p {
+                while s < 3 && rng.unit() < q {
                     s += 1;
                 }
-                (s.min(3), s == 4)
+                s
             };
             ev.push(json!({ "t": "shake", "shakes": shakes, "caught": caught, "crit": crit_cap }));
             if caught {
@@ -2508,8 +2573,74 @@ pub fn access_migrate(c: &Connection) -> rusqlite::Result<()> {
            decided_at INTEGER NOT NULL DEFAULT 0, decided_by INTEGER NOT NULL DEFAULT 0);
          CREATE TABLE IF NOT EXISTS wild_access_log(
            id INTEGER PRIMARY KEY, at INTEGER NOT NULL, member_id INTEGER NOT NULL DEFAULT 0, who TEXT NOT NULL DEFAULT '',
-           what TEXT NOT NULL, path TEXT NOT NULL DEFAULT '');",
+           what TEXT NOT NULL, path TEXT NOT NULL DEFAULT '');
+         CREATE TABLE IF NOT EXISTS wild_admin_log(
+           id INTEGER PRIMARY KEY, at INTEGER NOT NULL, admin_id INTEGER NOT NULL DEFAULT 0, admin_name TEXT NOT NULL DEFAULT '',
+           what TEXT NOT NULL);",
     )
+}
+
+/// Every change an admin makes on the Game Access tab (release 17b; the owner, 22 Nov 2026: "Add notification and logs
+/// when any of the admin made changes on the game access tab in Admin Manager"): written here (the newest 2,000 kept)
+/// and shown on the tab as Admin Changes, and every other admin is told in their bell (the "staff" kind, so it follows
+/// their notification settings). `admin` 0 is the owner's key (no member account).
+pub fn log_admin(c: &Connection, at: i64, admin: i64, what: &str) -> rusqlite::Result<()> {
+    let who: String = if admin == 0 {
+        "The Owner's Key".into()
+    } else {
+        c.query_row("SELECT name FROM members WHERE id=?1", [admin], |r| r.get(0)).optional()?.unwrap_or_else(|| format!("Admin {admin}"))
+    };
+    c.execute("INSERT INTO wild_admin_log(at, admin_id, admin_name, what) VALUES (?1, ?2, ?3, ?4)", params![at, admin, who, what])?;
+    c.execute("DELETE FROM wild_admin_log WHERE id <= (SELECT MAX(id) FROM wild_admin_log) - 2000", [])?;
+    let others: Vec<i64> = c.prepare("SELECT id FROM members WHERE role='admin' AND blocked=0 AND id<>?1 ORDER BY id")?.query_map([admin], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let line = format!("Wild Adventures, Game Access: {who} {what}");
+    for a in others {
+        crate::sellers::notify_from(c, a, admin, "staff", "", &line, "/admin/wild-access#adminLog")?;
+    }
+    Ok(())
+}
+
+/// The newest admin changes: (when, admin's name, what).
+pub fn admin_log(c: &Connection, n: u32) -> rusqlite::Result<Vec<(i64, String, String)>> {
+    let mut st = c.prepare("SELECT at, admin_name, what FROM wild_admin_log ORDER BY id DESC LIMIT ?1")?;
+    let rows = st.query_map([n], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect();
+    rows
+}
+
+/// What a set of chances changed, for the admin log: "Common 50% to 45%, Rare 15% to 20%" (tenths of a percent in).
+pub fn describe_chances(names: &[&str], before: &[u32], after: &[u32]) -> String {
+    let pct = |v: u32| { let s = format!("{:.1}", f64::from(v) / 10.0); format!("{}%", s.trim_end_matches(".0")) };
+    let parts: Vec<String> = names.iter().zip(before.iter().zip(after)).filter(|(_, (a, b))| a != b).map(|(n, (a, b))| format!("{n} {} to {}", pct(*a), pct(*b))).collect();
+    if parts.is_empty() { "no change".into() } else { parts.join(", ") }
+}
+
+/// What a rarity form's changes do, for the admin log: "Pikachu Rare to Epic (shiny Very Rare to Celestial)"; read before
+/// they are saved.
+pub fn describe_tier_changes(changes: &[(String, String, String)]) -> String {
+    let mut parts = vec![];
+    for (slug, t, st) in changes {
+        let Some(s) = species(slug) else { continue };
+        let (was, was_shiny) = (sp_tier(s), sp_shiny_tier(s));
+        let mut bits = vec![];
+        if was != *t {
+            bits.push(format!("{} to {}", tier_label(&was), tier_label(t)));
+        }
+        if was_shiny != *st {
+            bits.push(format!("shiny {} to {}", tier_label(&was_shiny), tier_label(st)));
+        }
+        if !bits.is_empty() {
+            parts.push(format!("{} {}", s.name, bits.join(", ")));
+        }
+    }
+    let n = parts.len();
+    if n == 0 {
+        return "no change".into();
+    }
+    if n > 8 {
+        parts.truncate(8);
+        parts.push(format!("and {} more", n - 8));
+    }
+    parts.join("; ")
 }
 
 /// The access log (the owner, 21 Nov 2026: "Log authentication attempts and unauthorized access attempts"): turned
@@ -3441,10 +3572,10 @@ mod tests {
         let rare = tries("pidgey", "rare", true);
         assert!(weak > full, "{weak} > {full}");
         assert!(weak > rare, "{weak} > {rare}");
-        // A rare-tier Legendary in a plain Poké Ball: far harder than a common one, but possible (the owner, 22 Nov
-        // 2026: higher catch rates for every ball).
+        // A Super Rare Legendary at its last HP in a plain Poké Ball: the owner's table says 50% at a quarter of its
+        // health against a Common's 95% (release 17a), so clearly harder, about half as often, but possible.
         let legend = tries("suicune", "ultra_rare", true);
-        assert!(legend > 10 && legend * 3 < weak, "{legend} vs {weak}");
+        assert!(legend > 10 && legend * 4 < weak * 3, "{legend} vs {weak}");
     }
 
     #[test]
@@ -3475,7 +3606,7 @@ mod tests {
     fn the_master_ball_costs_more_and_catches_more() {
         let price = |k: &str| ITEMS.iter().find(|i| i.0 == k).unwrap().2;
         assert!(price("master-ball") > price("ultra-ball") && price("ultra-ball") > price("great-ball") && price("great-ball") > price("poke-ball"));
-        assert!(ball_bonus("master-ball") > ball_bonus("ultra-ball"));
+        assert_eq!(price("master-ball"), 4500, "the owner, 22 Nov 2026");
         let mut rng = Rng::seeded(11);
         let mut got = |ball: &str| -> u32 {
             let mut n = 0;
@@ -3510,14 +3641,128 @@ mod tests {
             }
             f64::from(n) / 600.0
         };
+        // Lv. 40 (×0.7, release 17a): Divine at full health 20% × 0.7 = 14%; at a quarter 65% × 0.7 = 45.5%; Epic at a
+        // quarter 95% × 0.7 = 66.5%; Divine at a quarter in an Ultra Ball 30% × 0.7 = 21%.
         let divine_full = rate("mewtwo", "divine", "master-ball", 1.0);
         let divine_low = rate("mewtwo", "divine", "master-ball", 0.25);
         let epic_low = rate("dragonite", "legendary", "master-ball", 0.25);
         let ultra_low = rate("mewtwo", "divine", "ultra-ball", 0.25);
-        assert!((0.15..0.4).contains(&divine_full), "Divine, full health, Master Ball: {divine_full}");
-        assert!(divine_low > 0.5, "Divine, a quarter of its health, Master Ball: {divine_low}");
-        assert!(epic_low > 0.75, "Epic, a quarter of its health, Master Ball: {epic_low}");
-        assert!(ultra_low > 0.08 && ultra_low < divine_low, "Divine, a quarter of its health, Ultra Ball: {ultra_low}");
+        assert!((0.09..0.19).contains(&divine_full), "Divine, full health, Master Ball: {divine_full}");
+        assert!((0.39..0.52).contains(&divine_low), "Divine, a quarter of its health, Master Ball: {divine_low}");
+        assert!((0.6..0.73).contains(&epic_low), "Epic, a quarter of its health, Master Ball: {epic_low}");
+        assert!((0.16..0.27).contains(&ultra_low) && ultra_low < divine_low, "Divine, a quarter of its health, Ultra Ball: {ultra_low}");
+    }
+
+    #[test]
+    fn admin_changes_are_logged_and_other_admins_are_told() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(crate::db::SCHEMA).unwrap();
+        c.execute_batch(crate::blocks::SCHEMA).unwrap();
+        c.execute_batch(crate::members::SCHEMA).unwrap();
+        crate::members::migrate(&c).unwrap();
+        crate::db::migrate(&c).unwrap();
+        access_migrate(&c).unwrap();
+        for (id, name, role) in [(1, "Boss", "admin"), (2, "Helper", "admin"), (3, "Player", "member")] {
+            c.execute("INSERT INTO members(id, name, name_key, pass, created_at, updated_at) VALUES (?1, ?2, lower(?2), '', 0, 0)", params![id, name]).unwrap();
+            c.execute("UPDATE members SET role=?2 WHERE id=?1", params![id, role]).unwrap();
+        }
+        log_admin(&c, 100, 1, "let Player in").unwrap();
+        log_admin(&c, 200, 0, "gave 500 coins to Player (now 900)").unwrap();
+        let log = admin_log(&c, 10).unwrap();
+        assert_eq!(log[0], (200, "The Owner's Key".to_string(), "gave 500 coins to Player (now 900)".to_string()));
+        assert_eq!(log[1].1, "Boss");
+        let told = |m: i64| -> Vec<String> { c.prepare("SELECT message FROM notifications WHERE member_id=?1 AND kind='staff' ORDER BY id").unwrap().query_map([m], |r| r.get(0)).unwrap().map(Result::unwrap).collect() };
+        assert_eq!(told(2).len(), 2, "the other admin hears of both");
+        assert_eq!(told(1), vec!["Wild Adventures, Game Access: The Owner's Key gave 500 coins to Player (now 900)".to_string()], "not of their own change");
+        assert!(told(3).is_empty(), "players aren't told");
+        assert_eq!(describe_chances(&["Common", "Rare"], &[500, 150], &[450, 150]), "Common 50% to 45%");
+        assert_eq!(describe_chances(&["Common"], &[500], &[500]), "no change");
+        assert!(describe_tier_changes(&[("pikachu".into(), "legendary".into(), "very_rare".into())]).starts_with("Pikachu Rare to Epic"));
+    }
+
+    /// The owner's catch rules (22 Nov 2026), one by one.
+    #[test]
+    fn the_owners_catch_tables_and_rules() {
+        let mut rng = Rng::seeded(31);
+        let battle = |sp: &str, level: u32, tier: &str, hp_part: f64, rng: &mut Rng| {
+            let mut w = Mon::new(sp, level, false, rng);
+            w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
+            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default() }
+        };
+        let s = trainer(&mut rng);
+        // The owner's example: Epic, Lv. 50, half its HP, Master Ball: 80% × 0.6 = 48%.
+        let ex = battle("dragonite", 50, "legendary", 0.5, &mut rng);
+        let p = catch_chance(&s, &ex, "master-ball", 5).unwrap();
+        assert!((p - 0.48).abs() < 0.01, "the example: {p}");
+        // The tables at their points.
+        assert_eq!(base_catch("master", "common", 1.0), 1.0);
+        assert!((base_catch("ultra", "common", 0.25) - 0.999).abs() < 1e-9);
+        assert!((base_catch("great", "shiny_legendary", 0.5) - 0.15).abs() < 1e-9);
+        assert!((base_catch("poke", "divine", 1.0) - 0.01).abs() < 1e-9);
+        assert!((base_catch("master", "ultra_rare", 0.25) - 0.99).abs() < 1e-9, "Super Rare is the game's Ultra Rare");
+        assert!((base_catch("poke", "very_rare", 1.0) - 0.225).abs() < 1e-9, "Very Rare: halfway between Rare and Super Rare");
+        let tiers = ["common", "uncommon", "rare", "very_rare", "ultra_rare", "legendary", "shiny_legendary", "divine"];
+        let families = ["poke", "great", "ultra", "master"];
+        for f in families {
+            for (i, t) in tiers.iter().enumerate() {
+                for k in 0..=20 {
+                    let hp = f64::from(k) / 20.0;
+                    let here = base_catch(f, t, hp);
+                    assert!(here <= 1.0, "rule 8");
+                    // Rule 2: lower HP is never harder.
+                    assert!(base_catch(f, t, (hp - 0.05).max(0.0)) >= here - 1e-12, "{f} {t} {hp}");
+                    // Rule 3: rarer is never easier.
+                    if i > 0 {
+                        assert!(base_catch(f, tiers[i - 1], hp) >= here - 1e-12, "{f} {t} {hp}");
+                    }
+                }
+            }
+        }
+        // Rule 1: a higher level is never easier, and from Lv. 11 on it gets harder.
+        for l in 1..100 {
+            assert!(level_catch(l + 1) <= level_catch(l));
+        }
+        assert!(level_catch(11) < level_catch(10) && level_catch(91) < level_catch(81));
+        // Rules 4 and 5: a Master Ball is never certain from Super Rare up, even at Lv. 1 and its last HP and asleep;
+        // it is the best ball, and no special ball beats it, whatever its bonus.
+        for t in tiers {
+            for hp in [1.0, 0.5, 0.25, 0.01] {
+                for level in [1, 15, 50, 95] {
+                    let mut b = battle("pidgey", level, t, hp, &mut rng);
+                    b.turn = 1;
+                    b.wild.status = "slp".into();
+                    let master = catch_chance(&s, &b, "master-ball", 5).unwrap();
+                    if matches!(t, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") {
+                        assert!(master < 1.0, "{t}: never certain");
+                    }
+                    for ball in ["poke-ball", "great-ball", "ultra-ball", "quick-ball", "nest-ball", "level-ball", "net-ball"] {
+                        let other = catch_chance(&s, &b, ball, 5).unwrap();
+                        assert!(other <= master + 1e-12, "{ball} {t} {hp} Lv. {level}: {other} > {master}");
+                    }
+                }
+            }
+        }
+        // Each throw on its own: the share caught matches the chance; a miss doesn't hurt the Pokémon (rule 9).
+        let mut n = 0;
+        for _ in 0..1000 {
+            let mut t = trainer(&mut rng);
+            t.items.insert("master-ball".into(), 1);
+            let mut b = battle("dragonite", 50, "legendary", 0.5, &mut rng);
+            b.mine = t.party[0];
+            b.fought = vec![t.party[0]];
+            let hp = b.wild.hp;
+            t.battle = Some(b);
+            let ev = act(&mut t, Action::Catch { ball: "master-ball".into() }, 5, &mut rng).unwrap();
+            if ev.iter().any(|e| e["t"] == "caught") {
+                n += 1;
+            } else {
+                let after = ev.iter().find(|e| e["t"] == "shake").map(|_| t.battle.as_ref().map(|x| x.wild.hp));
+                if let Some(Some(now_hp)) = after {
+                    assert_eq!(now_hp, hp, "a miss leaves its HP as it was");
+                }
+            }
+        }
+        assert!((430..=530).contains(&n), "about 48% of 1,000: {n}");
     }
 
     #[test]

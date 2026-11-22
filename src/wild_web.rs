@@ -65,7 +65,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 7] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js"];
+const GAME_CODE: [&str; 8] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -339,15 +339,20 @@ pub async fn admin_coins(State(app): State<App>, h: HeaderMap, Json(body): Json<
     let name = text(&body, "name");
     let add = body["add"].as_i64().unwrap_or(0).clamp(-1_000_000, 1_000_000);
     let now = crate::unix_now();
+    let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
     let out = with_db(&app, move |c| {
         use rusqlite::OptionalExtension;
-        let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
+        let Some((id, member_name)) = c.query_row("SELECT id, name FROM members WHERE lower(name)=lower(?1)", [&name], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
         let mut s = wild::load(c, id)?;
         if s.look.is_empty() {
             return Ok(Err("That trainer hasn't started Wild Adventures yet.".to_string()));
         }
         s.money = (s.money as i64 + add).max(0) as u64;
         wild::store(c, id, &s, now)?;
+        if add != 0 {
+            let line = if add > 0 { format!("gave {add} coins to {member_name} (now {})", s.money) } else { format!("took {} coins from {member_name} (now {})", -add, s.money) };
+            wild::log_admin(c, now, admin, &line)?;
+        }
         Ok(Ok(json!({ "ok": true, "member": id, "money": s.money })))
     })
     .await?;
@@ -365,15 +370,20 @@ pub async fn admin_pass(State(app): State<App>, h: HeaderMap, Json(body): Json<V
     let name = text(&body, "name");
     let on = body["on"].as_bool().unwrap_or(false);
     let now = crate::unix_now();
+    let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
     let out = with_db(&app, move |c| {
         use rusqlite::OptionalExtension;
-        let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
+        let Some((id, member_name)) = c.query_row("SELECT id, name FROM members WHERE lower(name)=lower(?1)", [&name], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
         let mut s = wild::load(c, id)?;
         if s.look.is_empty() {
             return Ok(Err("That trainer hasn't started Wild Adventures yet.".to_string()));
         }
+        let was = s.pass;
         s.pass = on;
         wild::store(c, id, &s, now)?;
+        if was != on {
+            wild::log_admin(c, now, admin, &if on { format!("opened every region for {member_name}") } else { format!("set {member_name} back to the usual Trainer Levels") })?;
+        }
         Ok(Ok(json!({ "ok": true, "pass": on, "text": if on { format!("Every region is open to {} now. Reload the game to see it.", s.name) } else { format!("{} needs the usual Trainer Levels again.", s.name) } })))
     })
     .await?;
@@ -675,6 +685,8 @@ struct AccessPage {
     fresh: Vec<(i64, String, String, String)>,
     /// The newest lines of the access log: (when, who, device, what, address).
     log: Vec<(String, String, String, String, String)>,
+    /// What admins changed on this tab (release 17b): (when, admin, what).
+    changes: Vec<(String, String, String)>,
 }
 
 /// `GET /admin/wild-access`: requests to play Wild Adventures, and who may play (admins only).
@@ -697,7 +709,8 @@ pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
         let mut st = c.prepare("SELECT m.id, m.name, m.avatar, m.created_at FROM members m WHERE m.blocked=0 AND m.role<>'admin' AND m.id NOT IN (SELECT member_id FROM wild_access) ORDER BY m.created_at DESC LIMIT 200")?;
         let fresh: Vec<(i64, String, String, String)> = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|(id, n, a, t)| (id, n, a, format!("Registered {}", when(t)))).collect();
         let log = wild::access_log(c, 60)?.into_iter().map(|(at, member, name, who, what, path)| (when(at), if member == 0 { "Signed Out".to_string() } else if name.is_empty() { format!("Trainer {member}") } else { name }, who, what, path)).collect();
-        Ok(AccessPage { nav: crate::chrome(c)?, tab: "game", waiting, players, declined, fresh, log })
+        let changes = wild::admin_log(c, 100)?.into_iter().map(|(at, who, what)| (when(at), who, what)).collect();
+        Ok(AccessPage { nav: crate::chrome(c)?, tab: "game", waiting, players, declined, fresh, log, changes })
     })
     .await?;
     Ok(html(render(page)?))
@@ -720,6 +733,11 @@ pub async fn admin_decide(State(app): State<App>, h: HeaderMap, Path(member): Pa
         }
         if done && what == "grant" {
             marcuru_rs::sellers::notify_from(c, member, admin, "announcement", "wild-access", "You're in! You can now play Wild Adventures in Vault Arcade.", "/arcade/wild-adventures")?;
+        }
+        if done {
+            let name: String = c.query_row("SELECT name FROM members WHERE id=?1", [member], |r| r.get(0)).unwrap_or_else(|_| format!("Trainer {member}"));
+            let line = match what.as_str() { "grant" => format!("let {name} in"), "deny" => format!("declined {name}"), _ => format!("took away {name}'s access") };
+            wild::log_admin(c, now, admin, &line)?;
         }
         Ok(done)
     })
@@ -1359,7 +1377,17 @@ pub async fn admin_rarity_set(State(app): State<App>, h: HeaderMap, Json(body): 
     for (i, x) in list.iter().enumerate() {
         v[i] = (x * 10.0).round() as u32;
     }
-    let out = with_db(&app, move |c| Ok(wild::set_rarity(c, v))).await?;
+    let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
+    let out = with_db(&app, move |c| {
+        let before = wild::rarity_chances();
+        let r = wild::set_rarity(c, v);
+        if r.is_ok() && before != v {
+            let names: Vec<&str> = wild::TIERS.iter().map(|t| t.1).collect();
+            wild::log_admin(c, crate::unix_now(), admin, &format!("changed the rarity chances: {}", wild::describe_chances(&names, &before, &v)))?;
+        }
+        Ok(r)
+    })
+    .await?;
     Ok(match out {
         Ok(()) => ok(json!({ "ok": true, "text": "Rarity chances saved." })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
@@ -1386,7 +1414,17 @@ pub async fn admin_items_set(State(app): State<App>, h: HeaderMap, Json(body): J
     for (i, x) in list.iter().enumerate() {
         v[i] = (x * 10.0).round() as u32;
     }
-    let out = with_db(&app, move |c| Ok(wild::set_item_rarity(c, v))).await?;
+    let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
+    let out = with_db(&app, move |c| {
+        let before = wild::item_rarity_chances();
+        let r = wild::set_item_rarity(c, v);
+        if r.is_ok() && before != v {
+            let names: Vec<&str> = wild::ITEM_TIERS.iter().map(|t| t.1).collect();
+            wild::log_admin(c, crate::unix_now(), admin, &format!("changed the item chances: {}", wild::describe_chances(&names, &before, &v)))?;
+        }
+        Ok(r)
+    })
+    .await?;
     Ok(match out {
         Ok(()) => ok(json!({ "ok": true, "text": "Item chances saved." })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),
@@ -1428,7 +1466,16 @@ pub async fn admin_tiers_set(State(app): State<App>, h: HeaderMap, Json(body): J
     if changes.is_empty() {
         return Ok(fail(StatusCode::BAD_REQUEST, "No changes to save."));
     }
-    let out = with_db(&app, move |c| Ok(wild::set_tiers(c, &changes))).await?;
+    let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
+    let out = with_db(&app, move |c| {
+        let what = wild::describe_tier_changes(&changes);
+        let r = wild::set_tiers(c, &changes);
+        if r.is_ok() && what != "no change" {
+            wild::log_admin(c, crate::unix_now(), admin, &format!("changed Pokémon rarities: {what}"))?;
+        }
+        Ok(r)
+    })
+    .await?;
     Ok(match out {
         Ok(n) => ok(json!({ "ok": true, "text": format!("Saved {n} Pokémon. The new rarities are in the game now.") })),
         Err(why) => fail(StatusCode::BAD_REQUEST, &why),

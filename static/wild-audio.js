@@ -125,13 +125,19 @@
       if (!m.has(k)) { const n = ac.createStereoPanner(); n.pan.value = k / 20; n.connect(dest); m.set(k, n); }
       return m.get(k);
     };
-    // The room the music plays in: a reverb made from two seconds of fading noise, a little different left and right.
-    const verb = ac.createConvolver(), irLen = Math.round(ac.sampleRate * 2.2), ir = ac.createBuffer(2, irLen, ac.sampleRate), vr = rng(11), pre = ac.sampleRate * 0.012;
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < irLen; i++) d[i] = (vr() * 2 - 1) * Math.pow(1 - i / irLen, 2.6) * (i < pre ? i / pre : 1); }
-    verb.buffer = ir;
+    // The room the music plays in (release 16c, made lighter the same day: the owner heard static on a device that
+    // couldn't keep up with a two-second stereo convolution): four echoes that feed back through a soft filter, at
+    // lengths that don't line up, two to each side. A small fraction of the work, the same sense of a room.
     const vin = ac.createGain(), vlp = ac.createBiquadFilter(), vout = ac.createGain();
-    vlp.type = 'lowpass'; vlp.frequency.value = 4800; vout.gain.value = 0.5;
-    vin.connect(vlp); vlp.connect(verb); verb.connect(vout); vout.connect(E.bus.music);
+    vlp.type = 'lowpass'; vlp.frequency.value = 3200; vout.gain.value = 0.32;
+    vin.connect(vlp);
+    [[0.0297, -0.6], [0.0371, 0.6], [0.0411, -0.3], [0.0437, 0.3]].forEach(([len, pan], i) => {
+      const dl = ac.createDelay(0.1), fb = ac.createGain(), damp = ac.createBiquadFilter();
+      dl.delayTime.value = len * 1.7; fb.gain.value = 0.78 - i * 0.02; damp.type = 'lowpass'; damp.frequency.value = 2600;
+      vlp.connect(dl); dl.connect(damp); damp.connect(fb); fb.connect(dl);
+      E.panTo(vout, pan); damp.connect(E.panTo(vout, pan));
+    });
+    vout.connect(E.bus.music);
     E.verb = vin;
     return E;
   }
@@ -142,7 +148,7 @@
     if (E) return E;
     const AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return null;
-    try { E = makeEngine(new AC({ latencyHint: 'interactive' })); } catch (_) { E = null; return null; }
+    try { E = makeEngine(new AC({ latencyHint: 'balanced' })); } catch (_) { E = null; return null; }
     apply();
     return E;
   }
@@ -195,12 +201,12 @@
   const MOODS = {
     town: { bpm: 92, mode: 'major', A: [[0, '7'], [5, '7'], [3, '7'], [4, 'sus'], [0, '9'], [5, '7'], [1, '7'], [4, '7']], B: [[3, '7'], [4, '7'], [2, '7'], [5, '7'], [1, '7'], [4, 'sus'], [3, '9'], [4, '7']], verb: 0.22, arp: 8 },
     route: { bpm: 116, mode: 'major', A: [[0, ''], [4, ''], [5, '7'], [3, '9'], [0, ''], [4, 'sus'], [3, '7'], [4, '7']], B: [[5, '7'], [3, ''], [0, ''], [4, ''], [5, '7'], [2, '7'], [3, '9'], [4, 'sus']], verb: 0.2, arp: 8 },
-    water: { bpm: 98, mode: 'lydian', A: [[0, '9'], [1, '7'], [3, '7'], [0, '9'], [5, '7'], [1, '9'], [3, '7'], [4, 'sus']], B: [[3, '9'], [2, '7'], [1, '7'], [0, '9'], [5, '9'], [3, '7'], [1, '7'], [4, 'sus']], verb: 0.38, arp: 16 },
+    water: { bpm: 98, mode: 'lydian', A: [[0, '9'], [1, '7'], [3, '7'], [0, '9'], [5, '7'], [1, '9'], [3, '7'], [4, 'sus']], B: [[3, '9'], [2, '7'], [1, '7'], [0, '9'], [5, '9'], [3, '7'], [1, '7'], [4, 'sus']], verb: 0.38, arp: 8 },
     cave: { bpm: 80, mode: 'phrygian', A: [[0, '7'], [5, ''], [6, ''], [0, 'sus'], [3, '7'], [5, ''], [1, ''], [0, '7']], B: [[5, '7'], [6, ''], [3, '7'], [0, 'sus'], [1, ''], [6, ''], [5, ''], [0, '7']], verb: 0.45, arp: 8 },
     fire: { bpm: 112, mode: 'dorian', A: [[0, '7'], [6, ''], [5, ''], [6, 'sus'], [0, '7'], [3, '7'], [6, ''], [4, '7']], B: [[3, '7'], [4, ''], [6, ''], [0, '7'], [5, ''], [3, '9'], [6, ''], [4, 'sus']], verb: 0.24, arp: 8 },
     indoor: { bpm: 86, mode: 'major', A: [[0, '9'], [3, '7'], [2, '7'], [5, '7'], [1, '7'], [4, 'sus'], [0, '9'], [4, '7']], B: [[5, '7'], [1, '7'], [4, '7'], [0, '9'], [3, '9'], [2, '7'], [1, '7'], [4, 'sus']], verb: 0.3, arp: 8, nodrums: 1 },
-    battle: { bpm: 148, mode: 'minor', A: [[0, ''], [5, ''], [2, ''], [6, ''], [0, ''], [3, ''], [4, '7'], [4, '7']], B: [[3, ''], [6, ''], [0, ''], [4, '7'], [5, ''], [2, ''], [6, ''], [4, '7']], verb: 0.16, arp: 16, battle: 1 },
-    trainer: { bpm: 160, mode: 'harmonic', A: [[0, ''], [3, ''], [4, '7'], [0, ''], [5, ''], [3, ''], [6, ''], [4, '7']], B: [[5, ''], [3, ''], [6, ''], [4, '7'], [0, ''], [5, ''], [3, ''], [4, '7']], verb: 0.14, arp: 16, battle: 1 },
+    battle: { bpm: 148, mode: 'minor', A: [[0, ''], [5, ''], [2, ''], [6, ''], [0, ''], [3, ''], [4, '7'], [4, '7']], B: [[3, ''], [6, ''], [0, ''], [4, '7'], [5, ''], [2, ''], [6, ''], [4, '7']], verb: 0.16, arp: 8, battle: 1 },
+    trainer: { bpm: 160, mode: 'harmonic', A: [[0, ''], [3, ''], [4, '7'], [0, ''], [5, ''], [3, ''], [6, ''], [4, '7']], B: [[5, ''], [3, ''], [6, ''], [4, '7'], [0, ''], [5, ''], [3, ''], [4, '7']], verb: 0.14, arp: 8, battle: 1 },
     legend: { bpm: 128, mode: 'harmonic', A: [[0, ''], [5, ''], [3, ''], [4, '7'], [1, ''], [4, ''], [0, ''], [4, '7']], B: [[5, ''], [6, ''], [0, ''], [4, '7'], [3, ''], [1, ''], [6, ''], [4, '7']], verb: 0.3, arp: 8, battle: 1 },
   };
   // The sections and who plays in each (a battle has no intro or outro: it starts at full tilt).
@@ -286,13 +292,13 @@
   // A bar of drums for a kit: its pattern (sparse in the bridge), a fill to close a section, a crash to open one.
   function kitBar(kit, s0, fill, crash, sparse) {
     const ev = [], d = (k, s, v = 1) => ev.push({ step: s0 + s, part: 'drum', kind: k, vel: v });
-    if (crash) d('crash', 0, 0.7);
+    if (crash && kit === 'rock') d('crash', 0, 0.7);
     const body = fill ? 12 : 16;
     switch (kit) {
-      case 'soft': d('kick', 0, 0.7); if (!sparse) d('kick', 8, 0.55); d('rim', 4, 0.6); if (!fill) d('rim', 12, 0.6); for (let s = 0; s < body; s += 2) d('shaker', s, s % 4 ? 0.4 : 0.6); break;
+      case 'soft': d('kick', 0, 0.7); if (!sparse) d('kick', 8, 0.55); d('rim', 4, 0.6); if (!fill) d('rim', 12, 0.6); for (let s = 2; s < body; s += 4) d('shaker', s, 0.55); break;
       case 'taiko': d('taiko', 0, 1); if (!sparse) { d('taiko', 6, 0.7); d('taiko', 10, 0.85); } d('smalltaiko', 4, 0.7); if (!fill) d('smalltaiko', 12, 0.75); for (let s = 2; s < body; s += 4) d('shaker', s, 0.45); break;
-      case 'island': for (const [s, v] of [[0, 0.9], [3, 0.6], [6, 0.7], [10, 0.65], [12, 0.8]]) if (s < body) d('conga', s, v); if (!sparse) for (let s = 0; s < body; s += 2) d('shaker', s, s % 4 ? 0.35 : 0.5); d('rim', 4, 0.5); break;
-      default: d('kick', 0); d('kick', 7, 0.8); d('kick', 8, 0.9); if (!fill) { d('kick', 11, 0.7); d('snare', 12); } d('snare', 4); for (let s = 0; s < body; s += sparse ? 4 : 1) d('hat', s, s % 2 ? 0.45 : 0.7);
+      case 'island': for (const [s, v] of [[0, 0.9], [3, 0.6], [6, 0.7], [10, 0.65], [12, 0.8]]) if (s < body) d('conga', s, v); if (!sparse) for (let s = 2; s < body; s += 4) d('shaker', s, 0.5); d('rim', 4, 0.5); break;
+      default: d('kick', 0); d('kick', 7, 0.8); d('kick', 8, 0.9); if (!fill) { d('kick', 11, 0.7); d('snare', 12); } d('snare', 4); for (let s = 0; s < body; s += sparse ? 4 : 2) d('hat', s, s % 4 ? 0.5 : 0.7); if (!sparse && !fill) d('hat', 15, 0.4);
     }
     if (fill) for (const [s, v] of [[12, 0.7], [13, 0.75], [14, 0.85], [15, 0.95]]) d(kit === 'taiko' ? 'smalltaiko' : kit === 'island' ? 'conga' : kit === 'soft' ? 'rim' : 'tom', s, v);
     return ev;
@@ -302,24 +308,25 @@
   function instrument(e, dest, kind, t, dur, midi, v, pan) {
     const f = mtof(midi), out = e.panTo(dest, pan);
     switch (kind) {
-      case 'flute': e.tone(out, { t, d: dur, f, w: 'sine', v: 0.16 * v, a: 0.05, sus: 0.8, rel: 0.12, vib: 5, vibd: 9 }); e.tone(out, { t, d: dur, f: f * 2, w: 'triangle', v: 0.022 * v, a: 0.06, sus: 0.7, rel: 0.12 }); e.noise(out, { t, d: 0.08, f: f * 2, q: 2, v: 0.02 * v }); break;
-      case 'nylon': e.tone(out, { t, d: dur + 0.5, f, w: 'sawtooth', v: 0.07 * v, a: 0.003, lp: 2600, lp2: 420 }); e.tone(out, { t, d: dur + 0.4, f, w: 'sine', v: 0.05 * v, a: 0.003 }); break;
-      case 'shamisen': e.tone(out, { t, d: Math.min(dur, 0.45) + 0.2, f: f * 1.012, f2: f, slide: 0.08, w: 'square', v: 0.15 * v, a: 0.002, lp: 4200, lp2: 800 }); e.tone(out, { t, d: Math.min(dur, 0.45) + 0.15, f, w: 'sine', v: 0.06 * v, a: 0.002 }); break;
-      case 'pluck': e.tone(out, { t, d: 0.35, f: f * 1.008, f2: f, slide: 0.06, w: 'square', v: 0.05 * v, a: 0.002, lp: 3200, lp2: 700 }); break;
-      case 'uke': e.tone(out, { t, d: Math.min(dur, 0.35) + 0.25, f, w: 'sawtooth', v: 0.06 * v, a: 0.002, lp: 3800, lp2: 900 }); e.tone(out, { t, d: 0.3, f: f * 2, w: 'sine', v: 0.018 * v, a: 0.002 }); break;
-      case 'brass': e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.05 * v, a: 0.07, sus: 0.85, rel: 0.1, lp: 1500, det: -6 }); e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.04 * v, a: 0.08, sus: 0.85, rel: 0.1, lp: 1300, det: 7 }); break;
-      case 'synth': e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.065 * v, a: 0.01, sus: 0.75, rel: 0.06, lp: 3200, det: -10 }); e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.045 * v, a: 0.01, sus: 0.75, rel: 0.06, lp: 3000, det: 10 }); break;
+      case 'flute': e.tone(out, { t, d: dur, f, w: 'triangle', v: 0.17 * v, a: 0.05, sus: 0.8, rel: 0.12, vib: dur > 0.35 ? 5 : 0, vibd: 9 }); break;
+      case 'nylon': e.tone(out, { t, d: dur + 0.4, f, w: 'triangle', v: 0.1 * v, a: 0.003 }); break;
+      case 'shamisen': e.tone(out, { t, d: Math.min(dur, 0.45) + 0.2, f: f * 1.012, f2: f, slide: 0.08, w: 'square', v: 0.17 * v, a: 0.002, lp: 3600, lp2: 800 }); break;
+      case 'pluck': e.tone(out, { t, d: 0.35, f, w: 'triangle', v: 0.09 * v, a: 0.002 }); break;
+      case 'uke': e.tone(out, { t, d: Math.min(dur, 0.35) + 0.25, f, w: 'sawtooth', v: 0.065 * v, a: 0.002, lp: 3400, lp2: 900 }); break;
+      case 'brass': e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.075 * v, a: 0.07, sus: 0.85, rel: 0.1, lp: 1400 }); break;
+      case 'synth': e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.09 * v, a: 0.01, sus: 0.75, rel: 0.06, lp: 2800 }); break;
       case 'steel': e.fm(out, { t, d: Math.min(dur, 0.6) + 0.5, f, ratio: 2.3, index: 2.6, index2: 0.3, v: 0.22 * v }); break;
       case 'marimba': e.fm(out, { t, d: 0.55, f, ratio: 4, index: 1.8, index2: 0.05, idx: 0.06, v: 0.09 * v }); break;
       case 'stab': e.tone(out, { t, d: 0.11, f, w: 'square', v: 0.035 * v, a: 0.003, lp: 2600 }); break;
       case 'strings': case 'dark': case 'airy': {
-        const lp = kind === 'dark' ? 950 : kind === 'airy' ? 2200 : 1500;
-        for (const det of [-8, 0, 8]) e.tone(out, { t, d: dur, f, w: kind === 'airy' ? 'triangle' : 'sawtooth', v: (kind === 'airy' ? 0.022 : 0.018) * v, a: 0.45, sus: 0.9, rel: 0.5, lp, det });
+        // One soft voice a note (the room gives the chord its width).
+        if (kind === 'airy') e.tone(out, { t, d: dur, f, w: 'triangle', v: 0.042 * v, a: 0.45, sus: 0.9, rel: 0.5 });
+        else e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.034 * v, a: 0.45, sus: 0.9, rel: 0.5, lp: kind === 'dark' ? 950 : 1400 });
         break;
       }
-      case 'round': e.tone(out, { t, d: dur, f, w: 'sine', v: 0.2 * v, a: 0.008, sus: 0.8, rel: 0.06 }); e.tone(out, { t, d: dur, f, w: 'triangle', v: 0.05 * v, a: 0.008, sus: 0.7, lp: 900 }); break;
-      case 'deep': e.tone(out, { t, d: dur, f, w: 'sine', v: 0.2 * v, a: 0.01, sus: 0.85, rel: 0.08 }); e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.045 * v, a: 0.01, sus: 0.7, lp: 500 }); break;
-      case 'drive': e.tone(out, { t, d: dur * 0.9, f, w: 'sawtooth', v: 0.11 * v, a: 0.004, sus: 0.7, lp: 900 }); e.tone(out, { t, d: dur * 0.9, f, w: 'sine', v: 0.1 * v, a: 0.004 }); break;
+      case 'round': e.tone(out, { t, d: dur, f, w: 'triangle', v: 0.24 * v, a: 0.008, sus: 0.8, rel: 0.06 }); break;
+      case 'deep': e.tone(out, { t, d: dur, f, w: 'sawtooth', v: 0.16 * v, a: 0.01, sus: 0.85, rel: 0.08, lp: 420 }); break;
+      case 'drive': e.tone(out, { t, d: dur * 0.9, f, w: 'sawtooth', v: 0.15 * v, a: 0.004, sus: 0.7, lp: 800 }); break;
       default: e.tone(out, { t, d: dur, f, w: 'triangle', v: 0.1 * v });
     }
   }
@@ -328,14 +335,14 @@
     switch (kind) {
       case 'kick': e.tone(L(0), { t, d: 0.18, f: 140, f2: 42, slide: 0.55, w: 'sine', v: 0.5 * v, a: 0.002 }); e.noise(L(0), { t, d: 0.02, f: 2500, type: 'highpass', v: 0.05 * v }); break;
       case 'snare': e.noise(L(0.05), { t, d: 0.14, f: 1900, q: 0.7, v: 0.2 * v }); e.tone(L(0.05), { t, d: 0.08, f: 210, f2: 160, w: 'triangle', v: 0.09 * v }); break;
-      case 'hat': e.noise(L(0.3), { t, d: 0.03, f: 8500, type: 'highpass', v: 0.06 * v }); break;
+      case 'hat': e.noise(L(0.3), { t, d: 0.03, f: 7500, type: 'highpass', v: 0.045 * v }); break;
       case 'rim': e.tone(L(0.15), { t, d: 0.04, f: 1700, w: 'square', v: 0.03 * v, lp: 3000 }); e.noise(L(0.15), { t, d: 0.02, f: 3000, v: 0.05 * v }); break;
-      case 'shaker': e.noise(L(-0.3), { t, d: 0.06, f: 7000, type: 'highpass', v: 0.035 * v, a: 0.015 }); break;
+      case 'shaker': e.noise(L(-0.3), { t, d: 0.05, f: 5200, q: 1.4, v: 0.022 * v, a: 0.012 }); break;
       case 'tom': e.tone(L(-0.15), { t, d: 0.28, f: 130, f2: 80, w: 'sine', v: 0.3 * v, a: 0.003 }); break;
       case 'taiko': e.tone(L(0), { t, d: 0.5, f: 75, f2: 48, slide: 0.6, w: 'sine', v: 0.55 * v, a: 0.003 }); e.noise(L(0), { t, d: 0.09, f: 400, type: 'lowpass', v: 0.12 * v }); break;
       case 'smalltaiko': e.tone(L(-0.2), { t, d: 0.22, f: 180, f2: 120, w: 'sine', v: 0.3 * v, a: 0.002 }); e.noise(L(-0.2), { t, d: 0.03, f: 1500, v: 0.06 * v }); break;
       case 'conga': e.tone(L(-0.25), { t, d: 0.2, f: 230, f2: 190, w: 'sine', v: 0.24 * v, a: 0.002 }); e.noise(L(-0.25), { t, d: 0.02, f: 2400, v: 0.04 * v }); break;
-      case 'crash': e.noise(L(0.2), { t, d: 1.3, f: 6000, type: 'highpass', v: 0.12 * v, a: 0.002 }); break;
+      case 'crash': e.noise(L(0.2), { t, d: 0.8, f: 5000, q: 0.6, v: 0.08 * v, a: 0.002 }); break;
       default: break;
     }
   }
@@ -343,8 +350,8 @@
   const PARTS = { lead: [0, 1], counter: [-0.35, 0.85], arp: [0.35, 0.8], pad: [0, 1], bass: [0, 1] };
   // Each mood and each region brought to the same loudness (checked by tests/browser/audio-levels.mjs; battles a
   // little louder).
-  const TRIM = { town: 1, route: 1, water: 1, cave: 1, fire: 1, indoor: 1, battle: 2.6, trainer: 2.5, legend: 2.8 };
-  const REGION_TRIM = { verdant: 1, emberfall: 1, azure: 1, battle: 1 };
+  const TRIM = { town: 1, route: 1, water: 1, cave: 1, fire: 1, indoor: 1.1, battle: 2.6, trainer: 2.5, legend: 2.8 };
+  const REGION_TRIM = { verdant: 1, emberfall: 1.22, azure: 1, battle: 1 };
 
   // ---------------------------------------------------------------- music: playing it
   // A tune on an engine, read a little ahead of time, looping from A for as long as the player stays. It fades in and
@@ -355,18 +362,20 @@
     const song = compose(regionKey, moodKey, opts.seed || 1), R0 = song.R0, night = !!opts.night;
     const sd = 60 / (song.bpm * (night ? 0.94 : 1)) / 4;
     const trim = (TRIM[moodKey] || 1) * (REGION_TRIM[regionKey] || 1);
-    const g = e.ac.createGain(); g.gain.value = 0.0001;     // the song's own level and its fade in
+    const g = e.ac.createGain(); g.gain.value = 0.0001;     // the song's own level and its fade in (instruments)
+    const gd = e.ac.createGain(); gd.gain.value = 0.0001;   // the same for the drums, which stay out of the room
     const fo = e.ac.createGain(); fo.gain.value = 1;          // its fade out
-    g.connect(fo);
+    g.connect(fo); gd.connect(fo);
     if (night) { const lp = e.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; fo.connect(lp); lp.connect(e.bus.music); } else fo.connect(e.bus.music);
-    const send = e.ac.createGain(); send.gain.value = song.M.verb; fo.connect(send); send.connect(e.verb);
+    const send = e.ac.createGain(); send.gain.value = song.M.verb; g.connect(send);
+    const sendFo = e.ac.createGain(); sendFo.gain.value = 1; send.connect(sendFo); sendFo.connect(e.verb);
     const hr = rng((opts.seed || 1) ^ 0x51);
-    const S = { key, gain: g, fo, trim, t0: opts.at ?? e.ac.currentTime + 0.05, step: 0, idx: 0, timer: 0, stopped: false, end: Infinity, sd, song };
+    const S = { key, gain: g, drums: gd, fo, sendFo, trim, t0: opts.at ?? e.ac.currentTime + 0.05, step: 0, idx: 0, timer: 0, stopped: false, end: Infinity, sd, song };
     S.swing = (s) => (s % 4 === 2 ? R0.swing * sd : 0);
     // One note, played by a human hand: a few milliseconds early or late, a little louder or softer.
     S.play = (n, t) => {
       const vel = n.vel * (0.9 + hr() * 0.2), tt = Math.max(e.ac.currentTime, t + (hr() - 0.5) * 0.012);
-      if (n.part === 'drum') return playDrum(e, g, n.kind, tt, vel);
+      if (n.part === 'drum') return playDrum(e, gd, n.kind, tt, vel);
       const [pan, lvl] = PARTS[n.part] || [0, 1];
       instrument(e, g, R0[n.part] || 'flute', tt, n.len * sd * (n.part === 'lead' ? 0.92 : 1), n.midi, vel * lvl, pan);
     };
@@ -384,13 +393,13 @@
       }
     };
     const shape = (up, level, n = 64) => { const c = new Float32Array(n); for (let i = 0; i < n; i++) { const k = i / (n - 1); c[i] = Math.max(0.0001, level * (up ? Math.sin(k * Math.PI / 2) : Math.cos(k * Math.PI / 2))); } return c; };
-    S.start = (at, fade = 4) => { const t = Math.max(e.ac.currentTime, at); g.gain.setValueCurveAtTime(shape(true, trim), t, Math.max(0.05, fade)); S.tick(); S.timer = setInterval(S.tick, 40); };
+    S.start = (at, fade = 4) => { const t = Math.max(e.ac.currentTime, at); g.gain.setValueCurveAtTime(shape(true, trim), t, Math.max(0.05, fade)); gd.gain.setValueCurveAtTime(shape(true, trim), t, Math.max(0.05, fade)); S.tick(); S.timer = setInterval(S.tick, 40); };
     S.stop = (at, fade = 4) => {
       if (S.stopped) return;
       S.stopped = true;
       const t = Math.max(e.ac.currentTime, at ?? e.ac.currentTime); fade = Math.max(0.05, fade); S.end = t + fade;
-      fo.gain.setValueCurveAtTime(shape(false, 1), t, fade);
-      setTimeout(() => { clearInterval(S.timer); try { fo.disconnect(); send.disconnect(); } catch (_) {} }, (S.end - e.ac.currentTime + 0.8) * 1000);
+      fo.gain.setValueCurveAtTime(shape(false, 1), t, fade); sendFo.gain.setValueCurveAtTime(shape(false, 1), t, fade);
+      setTimeout(() => { clearInterval(S.timer); try { fo.disconnect(); sendFo.disconnect(); } catch (_) {} }, (S.end - e.ac.currentTime + 0.8) * 1000);
     };
     // When this tune's next bar starts (the next tune comes in on the beat).
     S.nextBar = () => { const now = e.ac.currentTime, bar = 16 * sd; return S.t0 + Math.ceil((now - S.t0) / bar + 0.001) * bar; };
@@ -658,8 +667,8 @@
       else if (kind === 'crossfade') {
         const A = makeSong(e2, name, { seed: hash(`level:${name}`) }), B = makeSong(e2, extra, { seed: hash(`level:${extra}`) }), x = 3, fade = 4;
         const shape = (up) => { const c = new Float32Array(64); for (let i = 0; i < 64; i++) { const k = i / 63; c[i] = Math.max(0.0001, up ? Math.sin(k * Math.PI / 2) : Math.cos(k * Math.PI / 2)); } return c; };
-        renderSong(e2, A, secs); A.fo.gain.setValueCurveAtTime(shape(false), x, fade);
-        renderSong(e2, B, secs, null, x); B.fo.gain.value = 0.0001; B.fo.gain.setValueCurveAtTime(shape(true), x, fade);
+        renderSong(e2, A, secs); A.fo.gain.setValueCurveAtTime(shape(false), x, fade); A.sendFo.gain.setValueCurveAtTime(shape(false), x, fade);
+        renderSong(e2, B, secs, null, x); B.fo.gain.value = 0.0001; B.fo.gain.setValueCurveAtTime(shape(true), x, fade); B.sendFo.gain.value = 0.0001; B.sendFo.gain.setValueCurveAtTime(shape(true), x, fade);
       }
       else if (kind === 'stinger') stinger(e2, 0.05);
       else if (kind === 'jingle') playJingle(e2, name, 0.05);
@@ -688,7 +697,7 @@
   // For the level test: a tune from its A section to `secs`, every note put in at once on an offline context (its clock
   // stands at 0 until it renders); `only` plays one part alone ('lead', 'pad', 'drum' ...).
   function renderSong(e, S, secs, only, from = 0.05) {
-    S.gain.gain.value = S.trim;
+    S.gain.gain.value = S.trim; S.drums.gain.value = S.trim;
     const song = S.song;
     let step = song.loopStep, idx = song.ev.findIndex((x) => x.step >= step);
     for (let k = 0; ; k++) {
