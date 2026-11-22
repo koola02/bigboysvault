@@ -802,7 +802,8 @@
     im.src = spr(id, { back: true, shiny }); backs.set(k, holder); return holder;
   }
   function drawBuddy(bud, x, y, now, st = B) {
-    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, back: st.dir === 'up', flip: st.dir === 'right', seed: 0, cap: map().indoor ? ROOM_CAP : 0 }, now)) return;
+    // Release 19j: with its body (`st`), so its legs keep time with its steps, it turns round naturally, flies at its height.
+    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, back: st.dir === 'up', flip: st.dir === 'right', seed: 0, cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
     const float = !FEET.has(bud.shape || '');
     const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.
@@ -873,7 +874,7 @@
     charms: 'Fire charms on red string, said to keep a Pokémon warm and brave.',
   };
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
-  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg, mons: MONS, roomCap: ROOM_CAP });
+  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg, mons: MONS, roomCap: ROOM_CAP, data: () => D });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
@@ -1247,7 +1248,7 @@
       const dx = P.px - ox, dy = P.py - oy;
       things.push({ y: P.py + 15.5, draw: () => {
         if (RIDE && MONS) {
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7 }, now);
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12 }, now); // carrying the trainer: low
           bg.drawImage(sheet(P.look), 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }
@@ -1273,7 +1274,7 @@
     const bud = buddyMon();
     if (bud && mode !== 'title' && B.map === P.map && !RIDE) {
       const bx = B.px - ox, by = B.py - oy;
-      things.push({ y: B.py + 15, draw: () => drawBuddy(bud, bx, by, now) });
+      things.push({ y: MONS && MONS.aloft(bud.dex, { cap: map().indoor ? ROOM_CAP : 0 }) ? 1e7 + B.py : B.py + 15, draw: () => drawBuddy(bud, bx, by, now) }); // high flyers pass over roofs
       if (now < budEmoteUntil) things.push({ y: 1e9, draw: () => {
         bg.fillStyle = '#16131c'; bg.fillRect(bx + 2, by - 21, 12, 10); bg.fillStyle = '#ffffff'; bg.fillRect(bx + 3, by - 20, 10, 8); bg.fillStyle = '#e33'; bg.fillRect(bx + 7, by - 19, 2, 4); bg.fillRect(bx + 7, by - 14, 2, 1);
         const s = Math.floor(now / 120) % 3; bg.fillStyle = '#fff6b0'; bg.fillRect(bx - 2 + s * 3, by + 4 - s, 2, 2); bg.fillRect(bx + 14 - s * 2, by + 1 + s, 2, 2); bg.fillRect(bx + 6, by + 14 - s, 1, 1);

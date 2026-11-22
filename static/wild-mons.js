@@ -13,23 +13,69 @@
 // server into a strip of frames: src/wild_web.rs `strip`), drawn at its size, its proportions kept. Seen from behind when
 // it walks away. Where there is no animated picture, the still one, cropped.
 //
-// Movement, from each species' body (its shape, types and ability in the data):
-//   walk      legs (upright, four legs, humanoid, armoured, many legs): steps, the two halves of its lower body lifting
-//             in turn while the body bobs;
-//   fly       wings (and bug wings; Flying types without legs): well above the ground, rising and falling, wings beating;
-//   float     Levitate, Ghosts without legs, tentacles: low above the ground, drifting up and down;
-//   slither   snakes and serpents: a wave runs along the body as it moves;
-//   hop       blobs, balls, fish on land, heads: hops along, squashing as it lands.
+// Movement (release 19j; the owner, 23 Nov 2026: "Every Pokémon must move according to its actual anatomy and species
+// characteristics ... Animate the actual body parts responsible for their movement"). The picture is cut into the parts
+// that move it, and each part moves on its own; nothing is stretched out of shape.
+//   two legs     the lower body in two halves stepping in turn, the body rising between steps; running leans forward,
+//                small ones run with quick little bounds; Doduo and Dodrio bob their heads; Kangaskhan bounces;
+//   four legs    the lower body in four columns (front legs on the side it faces, back legs behind): a walk lifts one
+//                leg after another, a trot lifts the diagonal pairs together, a gallop the front pair then the back
+//                pair while the body pitches and stretches (Arcanine, Rapidash, Ponyta, Zebstrika ...);
+//   many legs    six columns lifting one after another in a ripple (Spinarak, Scolipede, Caterpie ...);
+//   snakes       the body cut into bands from the head down, an S-wave running from the head to the tail, each band a
+//                little behind the one above; turning, the head turns first and the body curls round after it; Onix and
+//                Steelix grind along with their segments lifting and dust behind; Gyarados and Milotic swim with it in
+//                water (Gyarados hard and fast, Milotic slow and graceful); Dragonair hovers while it waves; Rayquaza flies;
+//   fish         in water, the body cut into columns, the tail end sweeping; out of water, they hop as before;
+//   crawlers     blobs and arms (Grimer, Geodude): the body pulls and gathers like an inchworm;
+//   flying       wings beating as before, now at a height that suits it: small birds low (Pidgey), bigger ones higher
+//                (Pidgeot), big ones well up (Charizard, Dragonite, Salamence), huge ones very high (Lugia, Rayquaza);
+//                big wings beat slower and glide between beats; it banks into turns; butterflies flutter all the time;
+//                Zubat and Golbat flit about; Scyther and Scizor walk quickly with wing-assisted hops; Charizard,
+//                Dragonite, Salamence and Tropius walk, hop on their wings now and then, and take to the air when they
+//                go fast;
+//   floating     drifting up and down as before, leaning the way it goes;
+//   diggers      Diglett and Dugtrio stand in the ground with a ring of soil and travel under it (only their heads show,
+//                soil thrown up); `emerge` raises them out of a hole (Dugtrio's three heads one after another).
+// Speeds: the legs keep time with the ground the Pokémon actually covers (no sliding feet), and the gait follows the speed
+// against its own size: a walk, a run, then a sprint or gallop. Heavy ones (Snorlax, Machamp, Golem ...) take slow, heavy
+// steps that shake a little dust up, the body swaying with each one; small ones are quick and light.
+// Turning takes a moment (longer for big ones): the picture turns through, the head first. Starting and stopping ease in
+// and out. A Pokémon drawn without its `body` (the thing that moves it) gets the simple movement it had before.
 // Its shadow stays on the ground under it, smaller and fainter the higher it is. Still, it breathes (and floats or
-// hovers). Cheap to draw: a few drawImage calls a Pokémon a frame, every picture fetched once.
+// hovers). Cheap to draw: a handful of drawImage calls a Pokémon a frame, every picture fetched once.
 (function (root) {
   'use strict';
   const TRAINER = 20, MIN = 12, MAX = 160;
   const FEET = new Set(['upright', 'quadruped', 'humanoid', 'armor', 'legs']);
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const pulse = (v) => clamp((v - 0.25) / 0.75, 0, 1); // the lifting part of a leg's cycle
+
+  // Species whose body alone doesn't tell how they move (National Dex numbers).
+  const STYLE = {};
+  const give = (list, s) => list.forEach((n) => { STYLE[n] = Object.assign(STYLE[n] || {}, s); });
+  give([130], { serpent: 'mighty' });                 // Gyarados
+  give([350], { serpent: 'grace' });                  // Milotic
+  give([95, 208], { serpent: 'heavy', heavy: true }); // Onix, Steelix
+  give([148], { serpent: 'hover' });                  // Dragonair
+  give([384], { serpent: 'sky' });                    // Rayquaza
+  give([50, 51], { burrow: true });                   // Diglett, Dugtrio
+  give([51], { heads: 3 });
+  give([27, 28, 529, 530, 551, 552, 553, 443, 444, 445, 328, 290, 449, 450, 231, 232, 111, 194, 220], { digs: true });
+  give([123, 212], { wingHop: true, quick: true });   // Scyther, Scizor
+  give([6, 149, 373, 357], { takeoff: true, wingHop: true }); // Charizard, Dragonite, Salamence, Tropius
+  give([115], { bounce: true });                      // Kangaskhan
+  give([545, 168, 167], { quick: true });             // Scolipede, Ariados, Spinarak
+  give([41, 42, 169], { erratic: true });             // Zubat, Golbat, Crobat
+  give([12, 666, 267, 269, 49, 414, 284, 637, 15, 193, 291, 469], { flutter: true });
+  give([84, 85], { runner: true, headBob: true });    // Doduo, Dodrio
+  give([77, 78, 58, 59, 522, 523, 128, 53, 310, 262, 405, 359, 264, 448, 162, 244, 243, 245], { runner: true });
+  give([68, 143, 76, 75, 450, 464, 112, 248, 289], { heavy: true });
 
   function create(o) {
     // o: { species(dex) → record or null, strip(key) → url, still(dex, shiny, back) → url }
-    const strips = new Map(), kinds = new Map(), sizes = new Map();
+    const strips = new Map(), kinds = new Map(), sizes = new Map(), gaits = new Map();
 
     function size(dex) {
       if (sizes.has(dex)) return sizes.get(dex);
@@ -39,16 +85,50 @@
       if (s) sizes.set(dex, v); // remembered only once the data is in
       return v;
     }
+    // The broad way it gets about: fly, float, walk, slither or hop.
     function kind(dex) {
       if (kinds.has(dex)) return kinds.get(dex);
-      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', t = s.types || [], ab = s.abilities || [];
+      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', t = s.types || [], ab = s.abilities || [], st = STYLE[dex] || {};
       let k = 'hop';
-      if (sh === 'wings' || sh === 'bug-wings' || (t.includes('flying') && !FEET.has(sh) && sh !== 'fish')) k = 'fly';
+      if (st.serpent === 'sky') k = 'fly';
+      else if (sh === 'squiggle') k = 'slither';
+      else if (sh === 'wings' || sh === 'bug-wings' || (t.includes('flying') && !FEET.has(sh) && sh !== 'fish')) k = 'fly';
       else if (ab.includes('levitate') || (t.includes('ghost') && !FEET.has(sh)) || sh === 'tentacles') k = 'float';
       else if (FEET.has(sh)) k = 'walk';
-      else if (sh === 'squiggle') k = 'slither';
+      if (st.wingHop && st.quick) k = 'walk'; // Scyther and Scizor go on foot, their wings helping
       if (rec) kinds.set(dex, k);
       return k;
+    }
+    // Its body in detail: which parts move it, and how heavy or light it is.
+    function gait(dex) {
+      if (gaits.has(dex)) return gaits.get(dex);
+      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', st = STYLE[dex] || {}, k = kind(dex);
+      const H = size(dex), kg = (s.weight || 100) / 10;
+      let body = 'whole';
+      if (st.burrow) body = 'burrow';
+      else if (st.serpent || k === 'slither') body = 'serpent';
+      else if (k === 'walk') body = sh === 'quadruped' ? 'quad' : sh === 'armor' ? 'multi' : 'biped';
+      else if (sh === 'fish') body = 'fish';
+      else if (k === 'hop' && (sh === 'blob' || sh === 'arms')) body = 'crawl';
+      const g = { body, k, st, H, heavy: !!st.heavy || kg >= 200 || H >= 50, light: H <= 14 && kg < 30, legend: !!(s.legend || s.myth), dragon: (s.types || []).includes('dragon'), types: s.types || [] };
+      if (rec) gaits.set(dex, g);
+      return g;
+    }
+    // How high it flies (release 19j, the owner: "Small flying Pokémon should generally fly closer to the ground ...
+    // Large flying Pokémon should fly significantly higher. Massive flying Pokémon should fly at an even greater
+    // altitude"): by its real height, then higher for heavy ones, dragons and legends. Pidgey 10, Pidgeot 22,
+    // Charizard 42, Salamence 42, Dragonite 54, Lugia 64, Rayquaza 90. Indoors (a room's `cap`) it keeps to 12.
+    function alt(dex, opt = {}) {
+      const s = o.species(dex) || {}, m = s.height ? s.height / 10 : 0.6, st = STYLE[dex] || {}, kg = (s.weight || 100) / 10;
+      let a = m < 0.5 ? 10 : m < 1.0 ? 14 : m < 1.6 ? 22 : m < 3 ? 34 : m < 6 ? 48 : 62;
+      if (kg >= 80) a += 8;
+      if ((s.types || []).includes('dragon')) a += 12;
+      if (s.legend || s.myth) a += 8;
+      if (st.flutter) a = Math.min(a, 16);
+      if (st.erratic) a = Math.min(a, 18);
+      a = Math.min(a, 90);
+      if (opt.cap) a = Math.min(a, 12);
+      return a;
     }
 
     // The picture: the animated strip, else the still one cropped.
@@ -83,67 +163,276 @@
       return e;
     }
 
+    // ------------------------------------------------------------ what each moving body remembers between frames
+    // Kept beside the body (the person, the Buddy, a wild Pokémon ...) without touching it: how fast it really goes,
+    // where its legs are in their cycle, which way it was facing and when it turned, whether it is up in the air, and a
+    // few specks of dust, soil or embers.
+    const memory = new WeakMap();
+    function memo(b, now, opt, g) {
+      let s = memory.get(b);
+      if (!s) {
+        s = { px: b.px, py: b.py, t: now, dt: 0, moved: 0, v: 0, vx: 0, ph: Math.random(), flip: !!opt.flip, turnAt: -1e9, from: opt.flip ? -1 : 1, air: 0, fast: 0, slow: 0, hopAt: -1e9, nextHop: now + 4000 + Math.random() * 9000, parts: [], foot: 0, seed: Math.random() * 9999 };
+        memory.set(b, s);
+        return s;
+      }
+      const dt = Math.max(0, Math.min(100, now - s.t));
+      const dx = b.px - s.px, dy = b.py - s.py, d = Math.hypot(dx, dy);
+      if (d > 48) { s.v = 0; s.vx = 0; s.moved = 0; } // put somewhere else (not walked there)
+      else if (dt > 0) {
+        const k = Math.min(1, dt / 170);
+        s.v += ((d / dt) * 1000 - s.v) * k; s.vx += ((dx / dt) * 1000 - s.vx) * k; s.moved = d;
+      } else s.moved = 0;
+      if (s.v < 0.5) s.v = 0;
+      s.px = b.px; s.py = b.py; s.dt = dt; s.t = now;
+      if (!!opt.flip !== s.flip) {
+        // Turning round: from wherever it is in a turn now.
+        s.from = facing(s, now, g); s.flip = !!opt.flip; s.turnAt = now;
+      }
+      return s;
+    }
+    const turnTime = (g) => clamp(130 + g.H * 3.5, 150, 620) * (g.heavy ? 1.3 : 1) * (g.k === 'fly' ? 1.25 : 1);
+    // Which way a part faces (1 the picture's own way, −1 mirrored, between while it turns). `lead` turns that part a
+    // little earlier (the head) or later (the tail).
+    function facing(s, now, g, lead = 0) {
+      const to = s.flip ? -1 : 1;
+      if (s.from === to) return to;
+      const p = clamp(((now - s.turnAt) / turnTime(g)) * 1.3 - 0.15 + lead, 0, 1);
+      if (p >= 1) return to;
+      const v = s.from * Math.cos(Math.PI * p);
+      return Math.abs(v) < 0.16 ? (p < 0.5 ? s.from : to) * 0.16 : v;
+    }
+    function turning(s, now, g) { const to = s.flip ? -1 : 1; if (s.from === to) return 0; const p = (now - s.turnAt) / turnTime(g); return p >= 1 ? 0 : p; }
+    function speck(s, x, y, vx, vy, life, col, r) { if (s.parts.length < 28) s.parts.push({ x, y, vx, vy, age: 0, life, col, r }); }
+
     // Draw a Pokémon standing on tile pixel (x, y) (its feet at the tile's bottom middle). opt: moving, back (walking
-    // away), flip (facing right), seed, motion (sleep, swim, hover: a scene's own), hop (a little jump), alpha, cap.
+    // away), flip (facing right), seed, motion (sleep, swim, hover: a scene's own; soar: up in the sky), hop (a little
+    // jump), alpha, cap, body (what moves it: its world position `px`/`py`, for speeds, gaits and turns), alt (a height
+    // to fly at), far (drawn smaller, as if far away up in the sky), emerge (0–1: coming up out of the ground), bank,
+    // perch (a flyer landed on the ground).
     // Returns false while its picture is still loading.
     function draw(c, dex, shiny, x, y, opt, now) {
       let e = get(dex, shiny, !!opt.back);
       if (!e.ready && opt.back) e = get(dex, shiny, false);
       if (!e.ready) return false;
-      const k = opt.motion === 'hover' ? 'fly' : kind(dex);
-      const H = Math.min(size(dex), opt.cap || MAX), sc = H / e.h, W = e.w * sc;
-      const t = now + (opt.seed || 0), moving = !!opt.moving, sleeping = opt.motion === 'sleep', swim = opt.motion === 'swim';
-      let lift = 0, sx = 1, sy = 1, step = 0;
-      if (swim) lift = -3 + Math.sin(t / 700) * 1.5;
-      else if (k === 'fly') { lift = 12 + Math.sin(t / 240) * 2; sx = 1 + Math.sin(t / 28) * 0.045; }
-      else if (k === 'float') lift = 5 + Math.sin(t / 380) * 1.5;
-      else if (moving && k === 'hop') { const p = (t % 330) / 330; lift = Math.sin(p * Math.PI) * 3; if (p < 0.08 || p > 0.9) { sy = 0.9; sx = 1.08; } }
-      else if (moving && k === 'walk') { step = Math.floor(t / 140) % 2; lift = Math.floor(t / 70) % 2 ? 0.8 : 0; }
+      const g = gait(dex), st = g.st;
+      const soar = opt.motion === 'soar';
+      let k = opt.motion === 'hover' || soar ? 'fly' : g.k;
+      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc = H / e.h, W = e.w * sc;
+      const t = now + (opt.seed || 0), sleeping = opt.motion === 'sleep', swim = opt.motion === 'swim';
+      const m = opt.body ? memo(opt.body, now, opt, g) : null;
+      // How fast it really goes (pixels a second), and what that means for its legs.
+      const v = m ? m.v : opt.moving ? 24 : 0;
+      const moving = m ? v > 3 || !!opt.moving : !!opt.moving;
+      const amt = m ? clamp(v / 14, 0, 1) : moving ? 1 : 0; // eases in and out as it starts and stops
+      const f = v / Math.max(8, H * 0.9);                    // steps a second at a walking stride
+      let pace = f < 2.4 ? 'walk' : f < 4 ? 'run' : 'sprint';
+      if (g.heavy && pace === 'sprint') pace = 'run';
+      const stride = Math.max(8, H * 0.9) * (pace === 'walk' ? 1 : pace === 'run' ? 1.3 : 1.7) * (st.quick ? 0.6 : 1) * (g.heavy ? 1.15 : 1);
+      let ph;
+      if (m) { m.ph += (m.moved || 0) / stride; if (st.quick && moving) m.ph += m.dt / 1000; ph = m.ph; } else ph = (t * v) / 1000 / stride;
+      const sgn = m ? facing(m, now, g) : opt.flip ? -1 : 1;
+      const turnP = m ? turning(m, now, g) : 0;
+      const to = m ? (m.flip ? -1 : 1) : sgn;
+      // A footfall (two a cycle): heavy ones stamp up dust; sprinters kick it up, or embers, or sparks.
+      if (m && moving) {
+        const foot = Math.floor(ph * 2);
+        if (foot !== m.foot) {
+          m.foot = foot;
+          const bx = opt.body.px + 8, by = opt.body.py + 15;
+          if (g.heavy && (g.body === 'biped' || g.body === 'quad')) for (let i = 0; i < 3; i++) speck(m, bx + (Math.random() - 0.5) * W * 0.6, by, (Math.random() - 0.5) * 14, -6 - Math.random() * 8, 520, 'rgba(150,128,96,', 1.6);
+          if (pace === 'sprint') {
+            const col = g.types.includes('fire') ? 'rgba(255,150,50,' : g.types.includes('electric') ? 'rgba(255,236,110,' : 'rgba(170,150,120,';
+            for (let i = 0; i < 2; i++) speck(m, bx + to * W * 0.25, by - (g.types.includes('fire') ? H * 0.4 * Math.random() : 0), to * (10 + Math.random() * 12), -4 - Math.random() * 10, 420, col, 1.4);
+          }
+          if (st.serpent === 'heavy') speck(m, bx + to * W * 0.3, by, to * 8, -5, 600, 'rgba(150,128,96,', 1.8);
+        }
+      }
+      // Wing-assisted hops (Scyther; Charizard and friends on foot), and taking off when it goes fast.
+      let hopLift = 0, wings = false;
+      if (m && st.wingHop) {
+        if (moving && now > m.nextHop) { m.hopAt = now; m.nextHop = now + 6000 + Math.random() * 10000; }
+        const q = (now - m.hopAt) / 950;
+        if (q >= 0 && q < 1) { hopLift = Math.sin(q * Math.PI) * Math.max(6, H * 0.32); wings = true; }
+      }
+      if (m && st.takeoff && !opt.cap) {
+        m.fast = pace === 'sprint' ? m.fast + m.dt : 0; m.slow = v < 6 ? m.slow + m.dt : 0;
+        const want = m.fast > 450 ? 1 : m.slow > 700 ? 0 : m.air > 0.5 ? 1 : 0;
+        m.air = clamp(m.air + (want ? 1 : -1) * (m.dt / 650), 0, 1);
+        if (m.air > 0.35) k = 'fly';
+      }
+      let lift = 0, sx = 1, sy = 1, rot = 0, mode = g.body, jx = 0;
+      const up = clamp(H * 0.07, 1.2, 5);
+      if (opt.emerge != null || g.body === 'burrow') mode = 'burrow';
+      if (swim) {
+        lift = -3 + Math.sin(t / 700) * 1.5;
+        if (g.body === 'serpent') lift = -H * 0.22 + Math.sin(t / 700) * 1.5;
+        if (g.body !== 'serpent' && g.body !== 'fish') mode = 'whole';
+        if (g.body === 'fish' && H > 30) { mode = 'whole'; rot = Math.sin(t / 900) * 0.025; lift += Math.sin(ph * TAU) * 0.8 * amt; } // Lapras, Wailmer: a slow surge
+      } else if (k === 'fly') {
+        // Up in the air: its height for its size, the wings beating as before (big ones slower, gliding between).
+        const A = opt.alt != null ? opt.alt : opt.motion === 'hover' ? 12 : alt(dex, opt) * (m && st.takeoff && !soar ? m.air : 1);
+        lift = A + Math.sin(t / (st.flutter ? 180 : 240)) * (st.flutter ? 3 : 2);
+        const beat = H > 40 ? 1.9 : H > 24 ? 1.4 : 1;
+        const glide = H > 24 && Math.sin(t / 1300 + (m ? m.seed : 0)) > 0.3;
+        if (!glide) sx = 1 + Math.sin(t / (28 * beat)) * (st.flutter ? 0.07 : 0.045);
+        if (st.erratic) { jx = Math.sin(t / 90) * 2 + Math.sin(t / 37) * 1.3; lift += Math.sin(t / 70) * 2.5; }
+        rot = -to * clamp(v / 90, 0, 1) * 0.08;                       // leaning into its flight
+        if (turnP) { rot += Math.sin(turnP * Math.PI) * 0.24 * to; lift -= Math.sin(turnP * Math.PI) * 2; } // banking round
+        if (opt.bank) rot += opt.bank;
+        mode = g.body === 'serpent' ? 'serpent' : 'whole';
+        if (opt.perch) { lift = 0; sx = 1; rot = 0; } // landed: resting on the ground, wings still
+      } else if (k === 'float') {
+        lift = 5 + Math.sin(t / 380) * (moving ? 1.5 : 2.2);
+        rot = -to * amt * 0.07;
+        if (turnP) rot += Math.sin(turnP * Math.PI) * 0.12 * to;
+        mode = 'whole';
+      } else if (st.serpent === 'hover') {
+        lift = 8 + Math.sin(t / 500) * 2;
+      } else if (mode === 'biped' || mode === 'quad' || mode === 'multi') {
+        // Steps: the body rises between footfalls; running leans forward; heavy ones sway and settle onto each step.
+        const s2 = Math.abs(Math.sin(ph * TAU));
+        const bob = (pace === 'walk' ? 0.7 : pace === 'run' ? 1.4 : 2.2) * clamp(H / 24, 0.6, 2.2);
+        lift = s2 * bob * amt;
+        if (pace !== 'walk') rot = -to * (pace === 'run' ? 0.05 : 0.09) * amt;
+        if (g.light && pace !== 'walk' && mode === 'biped') lift = Math.abs(Math.sin(ph * Math.PI)) * 3 * amt; // quick little bounds
+        if (st.bounce) { lift = Math.abs(Math.sin(ph * TAU)) * Math.max(3, H * 0.09) * amt; if (s2 < 0.2 && amt > 0.3) { sy = 0.94; sx = 1.04; } }
+        if (g.heavy) { rot += Math.sin(ph * TAU) * 0.035 * amt; if (s2 < 0.25 && amt > 0.3) sy *= 0.97; }
+        if (mode === 'quad' && pace === 'sprint') { rot += Math.sin(ph * TAU) * 0.07 * amt; sx *= 1 + Math.cos(ph * TAU) * 0.05 * amt; }
+        if (turnP && mode !== 'biped') ph += turnP * 0.5; // stepping round as it turns
+      } else if (mode === 'crawl') {
+        const w2 = Math.sin(ph * TAU) * amt;
+        sx = 1 + w2 * 0.08; sy = 1 - w2 * 0.06; jx = -to * Math.max(0, w2) * 1.2;
+      } else if (moving && (mode === 'whole' || mode === 'fish') && k === 'hop') {
+        const p = (t % 330) / 330; lift = Math.sin(p * Math.PI) * 3; if (p < 0.08 || p > 0.9) { sy = 0.9; sx = 1.08; }
+        mode = 'whole';
+      }
+      if (mode === 'fish' && !swim) mode = 'whole';
+      lift += hopLift;
+      if (wings) sx = 1 + Math.sin(t / 26) * 0.06;
+      if (k === 'fly' && mode !== 'serpent') mode = 'whole';
       if (sleeping) sy *= 1 + Math.sin(t / 950) * 0.035;
       else if (!moving && k !== 'fly') sy *= 1 + Math.sin(t / 700) * 0.018;   // breathing
       if (opt.hop) lift += 2;
-      const fx = x + 8, fy = y + 16, a = opt.alpha == null ? 1 : opt.alpha;
-      // The shadow stays on the ground.
-      if (!swim) {
-        const high = lift > 7;
-        c.globalAlpha = a * (high ? 0.15 : 0.24); c.fillStyle = '#000';
-        c.beginPath(); c.ellipse(fx, fy - 1, Math.max(4, W * 0.33) * (high ? 0.75 : 1), Math.max(1.3, W * 0.1) * (high ? 0.8 : 1), 0, 0, Math.PI * 2); c.fill();
+      const fx = x + 8 + jx, fy = y + 16, a = opt.alpha == null ? 1 : opt.alpha;
+      // The shadow stays on the ground (smaller and fainter the higher it is); a digger has its hole instead.
+      if (mode === 'burrow') {
+        const r = Math.max(5, W * 0.42);
+        c.globalAlpha = a * 0.85; c.fillStyle = '#5b3d22'; c.beginPath(); c.ellipse(x + 8, fy - 1, r, Math.max(2, r * 0.32), 0, 0, TAU); c.fill();
+        c.fillStyle = '#2a1a0e'; c.beginPath(); c.ellipse(x + 8, fy - 1, r * 0.7, Math.max(1.4, r * 0.2), 0, 0, TAU); c.fill();
+        c.globalAlpha = 1;
+      } else if (!swim) {
+        const k2 = lift > 7 ? 1 / (1 + (lift - 7) / 30) : 1;
+        c.globalAlpha = a * (lift > 7 ? 0.08 + 0.12 * k2 : 0.24) * (opt.far ? 0.5 : 1); c.fillStyle = '#000';
+        c.beginPath(); c.ellipse(x + 8, fy - 1, Math.max(4, W * 0.33) * (lift > 7 ? 0.45 + 0.4 * k2 : 1), Math.max(1.3, W * 0.1) * (lift > 7 ? 0.5 + 0.4 * k2 : 1), 0, 0, TAU); c.fill();
         c.globalAlpha = 1;
       }
       // Which frame of its idle animation (a sleeping Pokémon keeps still).
-      let f = 0;
-      if (!sleeping && e.n > 1) { let r = t % e.total; while (f < e.n - 1 && r >= e.delays[f]) { r -= e.delays[f]; f++; } }
-      const sxp = f * e.w;
+      let fr = 0;
+      if (!sleeping && e.n > 1) { let r = t % e.total; while (fr < e.n - 1 && r >= e.delays[fr]) { r -= e.delays[fr]; fr++; } }
+      const sxp = fr * e.w;
       c.save();
       c.globalAlpha = a;
       c.translate(Math.round(fx), Math.round(fy - lift));
-      if (opt.flip) c.scale(-1, 1);
+      if (rot) c.rotate(rot);
       c.scale(sx, sy);
       // Pixel art stays crisp: enlarged, pixel for pixel; only a picture drawn smaller than it is gets smoothed.
       const dev = (c.getTransform ? Math.abs(c.getTransform().a) : 1) * sc;
       c.imageSmoothingEnabled = dev < 0.98;
-      if (swim) { c.beginPath(); c.rect(-W, -H, W * 2, H - 4); c.clip(); }
-      if (k === 'walk' && moving) {
-        // Steps: the upper body as one, the lower body in two halves lifting in turn.
-        const cut = Math.round(e.h * 0.62), legH = e.h - cut, half = Math.floor(e.w / 2), up = 1.4;
-        c.drawImage(e.img, sxp, 0, e.w, cut, -W / 2, -H, W, cut * sc + 0.3);
-        c.drawImage(e.img, sxp, cut, half, legH, -W / 2, -H + cut * sc - (step ? up : 0), half * sc, legH * sc);
-        c.drawImage(e.img, sxp + half, cut, e.w - half, legH, -W / 2 + half * sc, -H + cut * sc - (step ? 0 : up), (e.w - half) * sc, legH * sc);
-      } else if (k === 'slither' && moving) {
-        // A wave along the body.
-        const bands = 4, bh = e.h / bands;
-        for (let i = 0; i < bands; i++) c.drawImage(e.img, sxp, i * bh, e.w, bh, -W / 2 + Math.sin(t / 90 + i * 1.3) * 1.6, -H + i * bh * sc, W, bh * sc + 0.4);
-      } else c.drawImage(e.img, sxp, 0, e.w, e.h, -W / 2, -H, W, H);
+      if (swim) { const wl = g.body === 'serpent' ? lift - 1 : -4; c.beginPath(); c.rect(-W * 1.5, -H * 2, W * 3, H * 2 + wl); c.clip(); } // the waterline stays put
+      // One part of the picture (source rows/columns sx0..sx0+sw, sy0..sy0+sh), moved by (ox, oy), facing `f`.
+      const part = (sx0, sy0, sw, sh, ox, oy, f) => {
+        if (f !== 1) { c.save(); c.scale(f, 1); }
+        c.drawImage(e.img, sxp + sx0, sy0, sw, sh, -W / 2 + sx0 * sc + ox, -H + sy0 * sc + oy, sw * sc + 0.3, sh * sc + 0.4);
+        if (f !== 1) c.restore();
+      };
+      // While it turns, its head (the top) turns first and the rest follows.
+      const top = m ? facing(m, now, g, 0.12) : sgn, low = m ? facing(m, now, g, -0.12) : sgn;
+      if (mode === 'biped' && moving) {
+        const cut = Math.round(e.h * 0.62), legH = e.h - cut, half = Math.floor(e.w / 2), s1 = Math.sin(ph * TAU);
+        const lu = up * (pace === 'walk' ? 1 : 1.6), l1 = Math.max(0, s1) * lu * amt, l2 = Math.max(0, -s1) * lu * amt;
+        const nod = st.headBob ? Math.sin(ph * TAU * 2) * 1.5 * amt : 0;
+        part(0, 0, e.w, cut, nod, 0, top);
+        part(0, cut, half, legH, 0, -l1, low);
+        part(half, cut, e.w - half, legH, 0, -l2, low);
+      } else if ((mode === 'quad' || mode === 'multi') && moving) {
+        // Legs in columns: front legs on the side it faces (the picture's left), back legs behind.
+        const n = mode === 'quad' ? 4 : 6, cut = Math.round(e.h * (mode === 'quad' ? 0.58 : 0.6)), legH = e.h - cut, cw = e.w / n;
+        const offs = mode === 'multi' ? [0, 1, 2, 3, 4, 5].map((i) => i / 6) : pace === 'walk' ? [0, 0.5, 0.25, 0.75] : pace === 'run' ? [0, 0.5, 0.5, 0] : [0, 0.08, 0.5, 0.58];
+        const lu = up * (pace === 'walk' ? 1 : pace === 'run' ? 1.5 : 2.1) * (mode === 'multi' ? 0.7 : 1);
+        const mane = pace === 'sprint' ? Math.sin(ph * TAU) * 1.2 * amt : mode === 'multi' ? Math.sin(ph * TAU) * 0.8 * amt : 0;
+        part(0, 0, e.w, cut, mane, 0, top);
+        for (let i = 0; i < n; i++) {
+          const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw);
+          part(x0, cut, x1 - x0, legH, 0, -pulse(Math.sin((ph - offs[i]) * TAU)) * lu * amt, low);
+        }
+      } else if (mode === 'serpent') {
+        // Bands from the head (top) to the tail (bottom); an S-wave runs down the body, each band a little behind the
+        // one above and swinging wider toward the tail; turning, the head turns first and the body curls after it.
+        const n = clamp(Math.round(H / 8), 5, 12), bh = e.h / n;
+        const style = st.serpent || '';
+        const amp = clamp(W * (style === 'mighty' ? 0.09 : style === 'grace' ? 0.08 : 0.06), 1.5, 9) * (swim || k === 'fly' ? 1.3 : 1) * (moving ? 0.4 + 0.6 * amt : 0.35);
+        const speed = style === 'grace' ? 0.7 : style === 'heavy' ? 0.6 : style === 'mighty' ? 1.3 : 1;
+        const wave = ph * TAU * speed + t / (moving ? 900 : 650);
+        for (let i = 0; i < n; i++) {
+          const q = i / (n - 1), lag = q * (style === 'grace' ? 2.6 : 3.2);
+          let ox = Math.sin(wave - lag) * amp * (0.3 + 0.7 * q);
+          const oy = style === 'heavy' ? -Math.abs(Math.sin(wave - lag)) * 1.2 * amt : 0;
+          let fq = sgn;
+          if (m) { fq = facing(m, now, g, 0.12 - q * 0.24); if (turnP) ox += Math.sin(clamp(turnP * 1.3 - q * 0.4, 0, 1) * Math.PI) * W * 0.12 * to; }
+          part(0, Math.floor(i * bh), e.w, Math.ceil(bh), ox, oy, fq);
+        }
+      } else if (mode === 'fish') {
+        // In water: columns from the head (the side it faces) to the tail, the tail end sweeping hardest.
+        const n = 6, cw = e.w / n, wave = ph * TAU * 1.3 + t / 420;
+        const amp = clamp(H * 0.08, 1, 4) * (0.4 + 0.6 * amt);
+        for (let i = 0; i < n; i++) { const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw), q = i / (n - 1); part(x0, 0, x1 - x0, e.h, 0, Math.sin(wave - q * 2.4) * amp * Math.pow(q, 1.6), sgn); }
+      } else if (mode === 'burrow') {
+        // In the ground: risen `emerge` of the way (Dugtrio's three heads one after another); travelling under the
+        // ground only the top shows, soil thrown up behind.
+        let em = opt.emerge != null ? opt.emerge : moving ? 0.5 : 1;
+        c.beginPath(); c.rect(-W * 1.5, -H * 3, W * 3, H * 3 - 1); c.clip();
+        const n = st.heads || 1, cw = e.w / n;
+        for (let i = 0; i < n; i++) {
+          const ei = n > 1 ? clamp(em * 1.35 - i * 0.175, 0, 1) : em;
+          const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw);
+          if (ei > 0) part(x0, 0, x1 - x0, e.h, 0, (1 - ei) * H + Math.sin(t / 160 + i) * 0.4 * (1 - ei), sgn);
+        }
+        if (m && moving && Math.random() < 0.35) speck(m, opt.body.px + 8 + to * W * 0.3, opt.body.py + 14, to * (6 + Math.random() * 10), -8 - Math.random() * 8, 520, 'rgba(120,84,48,', 1.6);
+      } else if (m && (turnP || mode === 'whole') && top !== low) {
+        // Turning: the top half first.
+        const cut = Math.round(e.h * 0.45);
+        part(0, 0, e.w, cut, 0, 0, top); part(0, cut, e.w, e.h - cut, 0, 0, low);
+      } else part(0, 0, e.w, e.h, 0, 0, sgn);
       c.restore();
       c.imageSmoothingEnabled = false;
+      // Water: rings where it meets the surface, and a wake behind it when it swims along.
+      if (swim && H > 20) {
+        c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; const r = W * 0.32 + (Math.floor(now / 300) % 3);
+        c.beginPath(); c.ellipse(fx, fy - 3, r, r * 0.25, 0, 0, TAU); c.stroke();
+        if (moving) { c.globalAlpha = 0.45 * amt; c.beginPath(); c.moveTo(fx + to * W * 0.3, fy - 3); c.lineTo(fx + to * W * 0.75, fy - 3 - W * 0.12); c.moveTo(fx + to * W * 0.3, fy - 2); c.lineTo(fx + to * W * 0.75, fy + W * 0.1); c.stroke(); c.globalAlpha = 1; }
+      }
+      // Dust, soil, embers and sparks (in the world, so they stay where they were thrown).
+      if (m && m.parts.length) {
+        const ox = x - opt.body.px, oy = y - opt.body.py;
+        for (let i = m.parts.length - 1; i >= 0; i--) {
+          const p = m.parts[i]; p.age += m.dt || 16;
+          if (p.age >= p.life) { m.parts.splice(i, 1); continue; }
+          const q = p.age / p.life, s3 = p.age / 1000;
+          c.fillStyle = `${p.col}${(1 - q) * 0.8 * a})`;
+          const r = p.r * (1 + q);
+          c.fillRect(Math.round(p.x + p.vx * s3 + ox - r / 2), Math.round(p.y + p.vy * s3 + 12 * s3 * s3 + oy - r / 2), Math.ceil(r), Math.ceil(r));
+        }
+      }
       if (shiny) { const s = Math.floor(now / 250) % 3; c.fillStyle = '#fff6b0'; c.fillRect(fx - 6 + s * 4, fy - lift - H - 2 + s, 2, 2); c.fillRect(fx + 4 - s * 3, fy - lift - H * 0.6 - s, 1, 1); }
       return true;
     }
     // How tall it stands above its tile's bottom (for marks drawn over it).
-    function top(dex, opt = {}) { const k = kind(dex); return Math.min(size(dex), opt.cap || MAX) + (k === 'fly' ? 14 : k === 'float' ? 6 : 0); }
+    function top(dex, opt = {}) { const k = kind(dex); return Math.min(size(dex), opt.cap || MAX) + (k === 'fly' ? alt(dex, opt) + 2 : k === 'float' ? 6 : 0); }
+    // Whether it is up in the air high enough to pass over roofs and trees (drawn above them).
+    function aloft(dex, opt = {}) { return kind(dex) === 'fly' && alt(dex, opt) >= 24; }
 
-    return { size, kind, draw, top, get };
+    return { size, kind, gait, alt, aloft, draw, top, get, STYLE };
   }
 
-  root.WAMons = { create, TRAINER, MIN, MAX };
+  root.WAMons = { create, TRAINER, MIN, MAX, STYLE };
 })(typeof window !== 'undefined' ? window : globalThis);

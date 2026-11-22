@@ -88,6 +88,7 @@
     const sights = []; // Pokémon that rest, swim, play or appear (not with a trainer)
     let lastRoll = 0, lastSocial = 0, cam = { ox: 0, oy: 0, bw: 320, bh: 240 };
     const pairs = new Map(); // "a|b" -> { rolled, last }
+    let roam = null; // release 19j: the wild Pokémon living on the map (static/wild-roam.js)
 
     // ------------------------------------------------------------ where a group may walk
     const tileOk = (m, def, x, y) => {
@@ -143,6 +144,7 @@
       const s = new Set();
       for (const g of groups.values()) if (g.present && g.def.map === mapId) for (const e of g.members) if (e !== except) { s.add(`${e.x},${e.y}`); }
       for (const e of sights) if (e.present && e.map === mapId && e !== except) s.add(`${e.x},${e.y}`);
+      if (roam) for (const k of roam.occupied(mapId, except)) s.add(k);
       const P = h.player();
       if (P.map === mapId) { s.add(`${P.x},${P.y}`); const B = h.buddy(); if (B && B.map === mapId) s.add(`${B.x},${B.y}`); }
       return s;
@@ -154,13 +156,19 @@
       return Object.assign({ x: 0, y: 0, px: 0, py: 0, fx: 0, fy: 0, t: 1, moving: false, speed: 1.5, dir: 'down', frame: 0, seed: Math.random() * 5000, emote: '', emoteUntil: 0, gestureUntil: 0, blinkAt: 0, blinkUntil: 0, hopUntil: 0, look: '', mon: 0 }, spec);
     }
     function place(e, x, y, dir) { Object.assign(e, { x, y, px: x * T, py: y * T, fx: x, fy: y, t: 1, moving: false }); if (dir) e.dir = dir; }
-    function stepTo(e, x, y, speed) {
+    // Release 19j (the owner: "Movement should not start or stop abruptly"): a step from standing starts slowly and
+    // picks up speed (heavy Pokémon take longer, small ones less), and the last step of a walk slows to a stop.
+    function stepTo(e, x, y, speed, last) {
       e.dir = dirTo(e.x, e.y, x, y);
-      Object.assign(e, { fx: e.x, fy: e.y, x, y, t: 0, moving: true, speed });
+      if (e.mon && h.mons && !e.acc) { const g = h.mons.gait(e.mon); e.acc = g.heavy ? 800 : g.light ? 260 : 420; }
+      Object.assign(e, { fx: e.x, fy: e.y, x, y, t: 0, moving: true, speed, last: !!last });
     }
     function advance(e, dt) {
-      if (!e.moving) return;
-      e.t = Math.min(1, e.t + (dt / 1000) * e.speed);
+      if (!e.moving) { if (e.pace) e.pace = Math.max(0, e.pace - dt / 260); return; }
+      e.pace = Math.min(1, (e.pace || 0) + dt / (e.acc || 420));
+      let rate = e.speed * (0.45 + 0.55 * e.pace);
+      if (e.last) rate *= Math.max(0.45, 1.3 - e.t);
+      e.t = Math.min(1, e.t + (dt / 1000) * rate);
       e.px = (e.fx + (e.x - e.fx) * e.t) * T; e.py = (e.fy + (e.y - e.fy) * e.t) * T;
       e.frame = e.t < 0.5 ? ((e.x + e.y) % 2 ? 1 : 2) : 0;
       if (e.t >= 1) { e.moving = false; e.frame = 0; e.px = e.x * T; e.py = e.y * T; }
@@ -305,7 +313,7 @@
             g.waited = 0;
             g.route.shift();
             g.trail.unshift([L.x, L.y]); g.trail.length = Math.min(g.trail.length, 8);
-            stepTo(L, nx, ny, speed); busy.add(`${nx},${ny}`);
+            stepTo(L, nx, ny, speed, !g.route.length); busy.add(`${nx},${ny}`);
           }
         }
       }
@@ -422,7 +430,7 @@
         // Swims slowly round the lake, resting now and then.
         if (Math.random() < 0.4) { s.next = now + rnd(2500, 6000); return; }
         const opts = Object.values(DIRS).map(([dx, dy]) => [s.x + dx, s.y + dy]).filter(([x, y]) => s.water.some((w) => w[0] === x && w[1] === y) && Math.abs(x - 12) + Math.abs(y - 12) < 7);
-        if (opts.length) stepTo(s, ...pick(opts), 0.6);
+        if (opts.length) stepTo(s, ...pick(opts), 0.6, true);
         s.next = now + rnd(400, 1400);
       }
       if (s === skitty && !s.moving && now >= s.next) {
@@ -494,7 +502,7 @@
       if (Math.random() < 0.4) { e.next = now + rnd(1500, 5000); if (Math.random() < 0.3) e.dir = e.dir === 'left' ? 'right' : 'left'; return; }
       const g = ground(e.def), busy = taken(e.map, e);
       const opts = Object.values(DIRS).map(([dx, dy]) => [e.x + dx, e.y + dy]).filter(([x, y]) => g.set.has(`${x},${y}`) && !busy.has(`${x},${y}`));
-      if (opts.length) stepTo(e, ...pick(opts), e.def.speed);
+      if (opts.length) stepTo(e, ...pick(opts), e.def.speed, true);
       e.next = now + rnd(300, 1400);
     }
     // Two ambient Pokémon side by side greet each other (a ♥ each, facing one another), now and then.
@@ -568,7 +576,7 @@
       if (e.rest) { e.next = now + rnd(3000, 7000); if (Math.random() < 0.3) e.dir = e.dir === 'left' ? 'right' : 'left'; return; }
       const others = new Set([...yards.values()].filter((o) => o !== e).map((o) => `${o.x},${o.y}`));
       const opts = Object.values(DIRS).map(([dx, dy]) => [e.x + dx, e.y + dy]).filter(([x, y]) => e.yard.some((t) => t[0] === x && t[1] === y) && !others.has(`${x},${y}`));
-      if (opts.length) stepTo(e, ...pick(opts), rnd(1.1, 2));
+      if (opts.length) stepTo(e, ...pick(opts), rnd(1.1, 2), true);
       e.next = now + (Math.random() < 0.5 ? rnd(200, 700) : rnd(1500, 4500));
     }
 
@@ -586,6 +594,7 @@
       if (!skitty.present) showSight(skitty);
       if (now >= lastSocial) { social(now); nod(now); ambientSocial(now); lastSocial = now + 400; }
       mewtwoMaybe(now);
+      if (roam) roam.update(dt, now);
       void P;
     }
 
@@ -594,7 +603,8 @@
     // A Pokémon with its own little movements (bounce, sway, wag, hop, float, sleep, swim, hover, play).
     function drawPoke(c, im, x, y, o, now) {
       // Release 17d: by species (size, idle animation, walking, flying ...), see static/wild-mons.js.
-      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover'].includes(o.motion) ? o.motion : '', hop: o.hop, alpha: o.alpha, cap: o.cap }, now)) return;
+      // Release 19j: with its `body`, so its legs keep time with its steps, it turns round naturally and so on.
+      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch }, now)) return;
       if (!im || !im.complete || !im.naturalWidth) return;
       const k = (now + (o.seed || 0)), kind = o.moving ? 'walk' : o.motion || 'bob';
       let lift = 0, rot = 0, sx = 1, sy = 1;
@@ -668,6 +678,8 @@
     function push(things, over, ox, oy, now) {
       const m = h.map();
       const c = h.ctx();
+      // Release 19j: a Pokémon flying well up passes over roofs and trees, so it is drawn after them.
+      const sortY = (e, base, cap) => (h.mons && e.mon && h.mons.aloft(e.mon, { cap }) ? 1e7 + e.py : base);
       const vis = (e) => { const x = e.px - ox, y = e.py - oy; return x > -40 && y > -48 && x < cam.bw + 40 && y < cam.bh + 40; };
       for (const g of groups.values()) {
         if (!g.present || g.def.map !== m.id) continue;
@@ -683,7 +695,7 @@
             things.push({ y: e.py + 15.3, draw: () => c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) });
           } else {
             const im = h.monIcon(e.mon);
-            things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', scale: e.scale, hop: ts.hop }, now) });
+            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', scale: e.scale, hop: ts.hop, body: e }, now) });
           }
           if (ts.emote) over.push(() => bubble(c, x, y - (e.mon ? 4 : 0), ts.emote, now));
         }
@@ -694,7 +706,7 @@
         const im = h.monIcon(s.mon);
         let alpha = null;
         if (s === mewtwo) { const p = now - s.start, left = s.until - now; alpha = Math.max(0, Math.min(1, Math.min(p, left) / 500)); }
-        things.push({ y: s.py + (s === lapras ? 8 : 15), draw: () => drawPoke(c, im, x, y, { moving: s.moving && s !== lapras, motion: s.motion, seed: s.seed, flip: s.dir === 'right', scale: s.scale, hop: now < s.hopUntil, alpha }, now) });
+        things.push({ y: s.py + (s === lapras ? 8 : 15), draw: () => drawPoke(c, im, x, y, { moving: s.moving && s !== lapras, motion: s.motion, seed: s.seed, flip: s.dir === 'right', scale: s.scale, hop: now < s.hopUntil, alpha, body: s === mewtwo ? null : s }, now) });
         if (s === snorlax) over.push(() => bubble(c, x + 4, y - 6, 'z', now));
       }
       for (const e of ambient) {
@@ -709,7 +721,7 @@
           things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y - lift, { motion: 'bob', seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
           over.push(() => { c.globalAlpha = 1 - jp; c.strokeStyle = '#ffffff'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x + 8, y + 15, 6 + jp * 10, 2 + jp * 3, 0, 0, Math.PI * 2); c.stroke();
             for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; c.fillStyle = '#e8f8ff'; c.fillRect(Math.round(x + 8 + Math.cos(a) * jp * 12), Math.round(y + 12 - Math.sin(jp * Math.PI) * 8 + Math.sin(a) * 3), 2, 2); } c.globalAlpha = 1; });
-        } else things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
+        } else things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, body: e }, now) });
         if (greeting) over.push(() => bubble(c, x, y - 4, '♥', now));
         else if (e.motion === 'sleep' && !e.moving) over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
@@ -728,7 +740,7 @@
             c.save(); c.beginPath(); c.rect(x - 30, y - 60, 76, 60 + 12); c.clip();
             drawPoke(c, im, x, y + 18 - rise * 18, { motion: 'swim', seed: L.seed, flip: L.dir === 'right', scale: 2.2, alpha }, now);
             c.restore();
-          } else drawPoke(c, im, x, y, { moving: L.moving, motion: 'bob', seed: L.seed, flip: L.dir === 'right', scale: L.scale, alpha }, now);
+          } else drawPoke(c, im, x, y, { moving: L.moving, motion: 'bob', seed: L.seed, flip: L.dir === 'right', scale: L.scale, alpha, body: L }, now);
         } });
         if (L.def.effect === 'water') {
           // Rings spreading on the water and spray falling round it.
@@ -754,9 +766,10 @@
         const im = h.monIcon(e.mon, e.shiny);
         // Release 19i (the owner, 23 Nov 2026: "Why does the big pokemon appear smaller at the house?"): a yard is out of
         // doors, so its Pokémon are their full size, as on the rest of the map (only the rooms indoors keep a limit).
-        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, cap: 0 }, now) });
+        things.push({ y: sortY(e, e.py + 15, 0), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, cap: 0, body: e }, now) });
         if (e.rest && e.motion !== 'float') over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
+      if (roam) roam.push(things, over, ox, oy, now);
     }
 
     // Someone standing still (the people placed on the map): blinks, breathes, looks about, now and then a gesture.
@@ -786,7 +799,8 @@
       place(g.lead, x, y, 'down'); g.members.slice(1).forEach((e, i) => place(e, x + 1 + i, y, 'down'));
       Object.assign(g, { state: 'pause', until: now + 6000, route: [], trail: [], leaving: false });
     }
-    return { update, push, idle, idlePoke, groups, sights, setYards, yards, ambient, legends, _test: { rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
+    if (root.WARoam && h.mons) roam = root.WARoam.create({ h, cam: () => cam, inView, taken, ent, place, stepTo, advance, drawPoke, privateTiles });
+    return { update, push, idle, idlePoke, groups, sights, setYards, yards, ambient, legends, roam, _test: { rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
   }
 
   root.WALife = { create, ROSTER, SLOTS };
