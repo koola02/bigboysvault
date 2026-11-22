@@ -351,11 +351,12 @@ const SHINY_SHARE: f64 = 0.05;
 /// Ultra Rare, the rarity under Epic), Epic, Celestial, Divine. Every special ball (Quick, Timer, Dusk ...) and the
 /// Heal, Friend and Luxury Balls start from the Poké Ball's row. The species' own catch rate no longer counts:
 /// Legendary and Mythical Pokémon follow their rarity like every other (rule 11).
+/// Release 17c (the owner, 22 Nov 2026, after testing: "Lower the catch rates of ALL Poké Balls"): the second tables.
 const CATCH_TABLE: [(&str, [[f64; 3]; 7]); 4] = [
-    ("master", [[100.0, 100.0, 100.0], [100.0, 100.0, 100.0], [95.0, 99.0, 100.0], [85.0, 95.0, 99.0], [65.0, 80.0, 95.0], [40.0, 60.0, 80.0], [20.0, 40.0, 65.0]]),
-    ("ultra", [[95.0, 99.0, 99.9], [85.0, 95.0, 99.0], [70.0, 85.0, 95.0], [50.0, 70.0, 85.0], [30.0, 50.0, 75.0], [15.0, 30.0, 50.0], [5.0, 15.0, 30.0]]),
-    ("great", [[85.0, 95.0, 99.0], [70.0, 85.0, 95.0], [50.0, 70.0, 85.0], [30.0, 50.0, 70.0], [15.0, 30.0, 50.0], [5.0, 15.0, 30.0], [2.0, 5.0, 15.0]]),
-    ("poke", [[70.0, 85.0, 95.0], [50.0, 70.0, 85.0], [30.0, 50.0, 70.0], [15.0, 30.0, 50.0], [5.0, 15.0, 30.0], [2.0, 5.0, 15.0], [1.0, 2.0, 5.0]]),
+    ("master", [[95.0, 99.0, 100.0], [85.0, 95.0, 99.0], [65.0, 80.0, 90.0], [40.0, 60.0, 80.0], [20.0, 35.0, 55.0], [10.0, 20.0, 35.0], [3.0, 10.0, 20.0]]),
+    ("ultra", [[75.0, 85.0, 95.0], [60.0, 75.0, 85.0], [40.0, 55.0, 70.0], [25.0, 40.0, 55.0], [10.0, 20.0, 35.0], [4.0, 10.0, 20.0], [1.0, 4.0, 10.0]]),
+    ("great", [[55.0, 70.0, 85.0], [40.0, 55.0, 70.0], [25.0, 40.0, 55.0], [12.0, 25.0, 40.0], [5.0, 12.0, 22.0], [2.0, 5.0, 12.0], [0.5, 2.0, 5.0]]),
+    ("poke", [[35.0, 50.0, 70.0], [25.0, 35.0, 50.0], [12.0, 22.0, 35.0], [5.0, 12.0, 22.0], [2.0, 5.0, 12.0], [0.5, 2.0, 5.0], [0.1, 0.5, 2.0]]),
 ];
 /// Which table a ball uses.
 fn ball_family(ball: &str) -> &'static str {
@@ -397,17 +398,18 @@ pub fn base_catch(family: &str, tier: &str, hp_part: f64) -> f64 {
 }
 /// The owner's level multiplier: the higher the wild Pokémon's level, the harder (rule 1).
 pub fn level_catch(level: u32) -> f64 {
+    // Release 17c: the owner's second table.
     match level {
         0..=10 => 1.0,
-        11..=20 => 0.9,
-        21..=30 => 0.8,
-        31..=40 => 0.7,
-        41..=50 => 0.6,
-        51..=60 => 0.5,
-        61..=70 => 0.4,
-        71..=80 => 0.3,
-        81..=90 => 0.25,
-        _ => 0.2,
+        11..=20 => 0.85,
+        21..=30 => 0.7,
+        31..=40 => 0.6,
+        41..=50 => 0.5,
+        51..=60 => 0.4,
+        61..=70 => 0.3,
+        71..=80 => 0.25,
+        81..=90 => 0.2,
+        _ => 0.15,
     }
 }
 /// A bonus of `k` on a chance `p`, counted as `k` tries: 1 - (1 - p)^k. It never passes 100%, a small chance grows by
@@ -1243,6 +1245,10 @@ pub fn is_night(now: i64) -> bool {
 
 /// Who appears in an area: first a rarity by the owner's chances, then a Pokémon of that rarity from the area's list
 /// (a shiny counts with its own rarity). A rarity the area has nobody for falls back to the next more common one.
+/// Shinies are met half as often as their rarity's chance (release 17c, the owner, 22 Nov 2026: "Shiny is half of their
+/// rarity chances. Shiny charm doubles the chance"): a rarity made of shinies (Divine; most of Very Rare) is met half as
+/// often, its label unchanged; with the Shiny Charm, twice that, so back to the rarity's own chance.
+pub const SHINY_RATE: f64 = 0.5;
 pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
     roll_encounter_with(area, night, 1.0, rng)
 }
@@ -1321,7 +1327,7 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         .iter()
         .enumerate()
         .filter(|(_, t)| by_tier.contains_key(t.0))
-        .map(|(i, t)| (i, if shiny_mult > 1.0 { (f64::from(chances[i]) * (1.0 + (shiny_mult - 1.0) * shiny_part(t.0))).round() as u32 } else { chances[i] }))
+        .map(|(i, t)| (i, if (shiny_mult - 1.0).abs() > 1e-9 { (f64::from(chances[i]) * (1.0 + (shiny_mult - 1.0) * shiny_part(t.0))).round() as u32 } else { chances[i] }))
         .collect();
     let total: u32 = have.iter().map(|x| x.1).sum();
     let tier = if total == 0 {
@@ -2008,7 +2014,7 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
     }
     save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
-    let mult = if has_charm(save) { 2.0 } else { 1.0 };
+    let mult = SHINY_RATE * if has_charm(save) { 2.0 } else { 1.0 };
     // A mass outbreak here this hour: four in ten of the Pokémon met are that one, shiny one time in ten.
     let burst = outbreak(now).filter(|(aid, _)| *aid == a.id);
     let (sp, shiny, level, tier) = match burst {
@@ -4028,6 +4034,8 @@ mod tests {
         let rare = tries("pidgey", "rare", true);
         assert!(weak > full, "{weak} > {full}");
         assert!(weak > rare, "{weak} > {rare}");
+        // Shinies half as often in play (release 17c): the charm brings them back to their rarity's chance.
+        assert!((SHINY_RATE - 0.5).abs() < 1e-9);
         // A Super Rare Legendary at its last HP in a plain Poké Ball: the owner's table says 50% at a quarter of its
         // health against a Common's 95% (release 17a), so clearly harder, about half as often, but possible.
         let legend = tries("suicune", "ultra_rare", true);
@@ -4097,16 +4105,16 @@ mod tests {
             }
             f64::from(n) / 600.0
         };
-        // Lv. 40 (×0.7, release 17a): Divine at full health 20% × 0.7 = 14%; at a quarter 65% × 0.7 = 45.5%; Epic at a
-        // quarter 95% × 0.7 = 66.5%; Divine at a quarter in an Ultra Ball 30% × 0.7 = 21%.
+        // Lv. 40 (×0.6, release 17c): Divine at full health 3% × 0.6 = 1.8%; at a quarter 20% × 0.6 = 12%; Epic at a
+        // quarter 55% × 0.6 = 33%; Divine at a quarter in an Ultra Ball 10% × 0.6 = 6%.
         let divine_full = rate("mewtwo", "divine", "master-ball", 1.0);
         let divine_low = rate("mewtwo", "divine", "master-ball", 0.25);
         let epic_low = rate("dragonite", "legendary", "master-ball", 0.25);
         let ultra_low = rate("mewtwo", "divine", "ultra-ball", 0.25);
-        assert!((0.09..0.19).contains(&divine_full), "Divine, full health, Master Ball: {divine_full}");
-        assert!((0.39..0.52).contains(&divine_low), "Divine, a quarter of its health, Master Ball: {divine_low}");
-        assert!((0.6..0.73).contains(&epic_low), "Epic, a quarter of its health, Master Ball: {epic_low}");
-        assert!((0.16..0.27).contains(&ultra_low) && ultra_low < divine_low, "Divine, a quarter of its health, Ultra Ball: {ultra_low}");
+        assert!(divine_full < 0.05, "Divine, full health, Master Ball: {divine_full}");
+        assert!((0.07..0.18).contains(&divine_low), "Divine, a quarter of its health, Master Ball: {divine_low}");
+        assert!((0.26..0.40).contains(&epic_low), "Epic, a quarter of its health, Master Ball: {epic_low}");
+        assert!((0.02..0.11).contains(&ultra_low) && ultra_low < divine_low, "Divine, a quarter of its health, Ultra Ball: {ultra_low}");
     }
 
     #[test]
@@ -4282,17 +4290,18 @@ mod tests {
             Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new() }
         };
         let s = trainer(&mut rng);
-        // The owner's example: Epic, Lv. 50, half its HP, Master Ball: 80% × 0.6 = 48%.
-        let ex = battle("dragonite", 50, "legendary", 0.5, &mut rng);
+        // The owner's example (release 17c): Divine, Lv. 80, a quarter of its HP, Master Ball: 20% × 0.25 = 5%.
+        let ex = battle("mewtwo", 80, "divine", 0.25, &mut rng);
         let p = catch_chance(&s, &ex, "master-ball", 5).unwrap();
-        assert!((p - 0.48).abs() < 0.01, "the example: {p}");
+        assert!((p - 0.05).abs() < 0.003, "the example: {p}");
         // The tables at their points.
-        assert_eq!(base_catch("master", "common", 1.0), 1.0);
-        assert!((base_catch("ultra", "common", 0.25) - 0.999).abs() < 1e-9);
-        assert!((base_catch("great", "shiny_legendary", 0.5) - 0.15).abs() < 1e-9);
-        assert!((base_catch("poke", "divine", 1.0) - 0.01).abs() < 1e-9);
-        assert!((base_catch("master", "ultra_rare", 0.25) - 0.99).abs() < 1e-9, "Super Rare is the game's Ultra Rare");
-        assert!((base_catch("poke", "very_rare", 1.0) - 0.225).abs() < 1e-9, "Very Rare: halfway between Rare and Super Rare");
+        assert!((base_catch("master", "common", 1.0) - 0.95).abs() < 1e-9);
+        assert!((base_catch("ultra", "common", 0.25) - 0.95).abs() < 1e-9);
+        assert!((base_catch("great", "shiny_legendary", 0.5) - 0.05).abs() < 1e-9);
+        assert!((base_catch("poke", "divine", 1.0) - 0.001).abs() < 1e-9);
+        assert!((base_catch("master", "ultra_rare", 0.25) - 0.80).abs() < 1e-9, "Super Rare is the game's Ultra Rare");
+        assert!((base_catch("poke", "very_rare", 1.0) - 0.085).abs() < 1e-9, "Very Rare: halfway between Rare and Super Rare");
+        assert!((level_catch(50) - 0.5).abs() < 1e-9 && (level_catch(95) - 0.15).abs() < 1e-9 && (level_catch(15) - 0.85).abs() < 1e-9);
         let tiers = ["common", "uncommon", "rare", "very_rare", "ultra_rare", "legendary", "shiny_legendary", "divine"];
         let families = ["poke", "great", "ultra", "master"];
         for f in families {
@@ -4354,7 +4363,8 @@ mod tests {
                 }
             }
         }
-        assert!((430..=530).contains(&n), "about 48% of 1,000: {n}");
+        // Epic, Lv. 50, half its HP, Master Ball: 35% × 0.5 = 17.5% (release 17c).
+        assert!((130..=225).contains(&n), "about 17.5% of 1,000: {n}");
     }
 
     #[test]

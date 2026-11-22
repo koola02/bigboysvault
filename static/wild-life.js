@@ -543,6 +543,7 @@
     // ------------------------------------------------------------ Pokémon living at a trainer's house (release 10i)
     // Each wanders its own yard (inside the fence), rests now and then, and moves its own way.
     const yards = new Map();
+    const bigInYard = (dex) => !!(h.mons && h.mons.size(dex) > 24);
     function setYards(list) {
       const keep = new Set();
       for (const hs of list) {
@@ -550,8 +551,11 @@
           const k = `${hs.house}:${mon.id}`; keep.add(k);
           if (yards.has(k)) continue;
           const e = ent({ mon: mon.dex, shiny: mon.shiny, map: hs.map || 'valley', yard: hs.yard, motion: MOTION[mon.dex] || (['upright', 'quadruped', 'humanoid', 'armor', 'legs'].includes(mon.shape) ? 'hop' : 'float'), rest: false, next: 0, flipAt: 0 });
-          const free = hs.yard.filter(([x, y]) => ![...yards.values()].some((o) => o.x === x && o.y === y));
-          const sp = pick(free.length ? free : hs.yard); place(e, sp[0], sp[1], pick(['left', 'right']));
+          // Release 17d: a big Pokémon keeps off the row by the house (it would stand against the wall and the door).
+          const roomy = bigInYard(mon.dex) ? hs.yard.filter(([, y]) => y > Math.min(...hs.yard.map((t) => t[1]))) : hs.yard;
+          e.yard = roomy.length ? roomy : hs.yard;
+          const free = e.yard.filter(([x, y]) => ![...yards.values()].some((o) => o.x === x && o.y === y));
+          const sp = pick(free.length ? free : e.yard); place(e, sp[0], sp[1], pick(['left', 'right']));
           yards.set(k, e);
         }
       }
@@ -589,6 +593,8 @@
     function shadow(c, x, y, r) { c.globalAlpha = 0.22; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x + 8, y + 16, r, r * 0.34, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
     // A Pokémon with its own little movements (bounce, sway, wag, hop, float, sleep, swim, hover, play).
     function drawPoke(c, im, x, y, o, now) {
+      // Release 17d: by species (size, idle animation, walking, flying ...), see static/wild-mons.js.
+      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover'].includes(o.motion) ? o.motion : '', hop: o.hop, alpha: o.alpha, cap: o.cap }, now)) return;
       if (!im || !im.complete || !im.naturalWidth) return;
       const k = (now + (o.seed || 0)), kind = o.moving ? 'walk' : o.motion || 'bob';
       let lift = 0, rot = 0, sx = 1, sy = 1;
@@ -746,7 +752,7 @@
         if (e.map !== m.id || !vis(e)) continue;
         const x = e.px - ox, y = e.py - oy;
         const im = h.monIcon(e.mon, e.shiny);
-        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
+        things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, cap: h.roomCap }, now) });
         if (e.rest && e.motion !== 'float') over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
     }

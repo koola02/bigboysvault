@@ -686,10 +686,10 @@
     // 2026: Selhio's green shiny Trapinch looked like a plain one on the map).
     if (shiny) {
       const k = `${id}s`; if (icons.has(k)) return icons.get(k);
-      const im = new Image(); im.big = true; im.shinyBig = true; im.src = spr(id, { shiny: true }); icons.set(k, im); return im;
+      const im = new Image(); im.big = true; im.shinyBig = true; im.dex = id; im.shinyMon = true; im.src = spr(id, { shiny: true }); icons.set(k, im); return im;
     }
     if (icons.has(id)) return icons.get(id);
-    const im = new Image();
+    const im = new Image(); im.dex = id;
     im.onerror = () => { if (!im.big) { im.big = true; im.src = spr(id); } };
     im.src = id <= 807 ? `${SPR}/versions/generation-vii/icons/${id}.png` : (im.big = true, spr(id));
     icons.set(id, im); return im;
@@ -701,6 +701,13 @@
     else bg.drawImage(im, Math.round(x + 8 - im.naturalWidth / 2), Math.round(y + 17 - im.naturalHeight));
     if (shiny) { const s = Math.floor(now / 250) % 3; bg.fillStyle = '#fff6b0'; bg.fillRect(x + 2 + s * 4, y - 6 + s, 2, 2); bg.fillRect(x + 12 - s * 3, y - 2 - s, 1, 1); }
   }
+  // Pokémon as creatures (release 17d, static/wild-mons.js): sized by their real height against the trainer, their own
+  // idle animation (breathing, blinking), walking, flying, floating, slithering or hopping by their body.
+  let dexIndex = null;
+  const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || null; };
+  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, still: (dex, shiny, back) => spr(dex, { shiny, back }) }) : null;
+  // Indoors and in yards the biggest are held to the room there is (about two and a quarter tiles).
+  const ROOM_CAP = 36;
   // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),
   // steps along when it has feet and floats when it hasn't.
   const FEET = new Set(['upright', 'quadruped', 'humanoid', 'armor', 'legs']);
@@ -727,6 +734,7 @@
     im.src = spr(id, { back: true, shiny }); backs.set(k, holder); return holder;
   }
   function drawBuddy(bud, x, y, now, st = B) {
+    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, back: st.dir === 'up', flip: st.dir === 'right', seed: 0, cap: map().indoor ? ROOM_CAP : 0 }, now)) return;
     const float = !FEET.has(bud.shape || '');
     const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.
@@ -796,7 +804,7 @@
     charms: 'Fire charms on red string, said to keep a Pokémon warm and brave.',
   };
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
-  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg });
+  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg, mons: MONS, roomCap: ROOM_CAP });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
@@ -1074,7 +1082,7 @@
       } });
     }
     // Pokémon training on the mats.
-    if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now) }); });
+    if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => { if (!(MONS && MONS.draw(bg, tr.mon.dex, tr.mon.shiny, at[0] * T - ox, at[1] * T - oy, { seed: i * 997, cap: ROOM_CAP, flip: i % 2 === 1 }, now))) drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now); } }); });
     // The outbreak's marker: its Pokémon in a bubble over the place.
     const obAt = mode !== 'title' && outbreakSpot(m);
     if (obAt) {
@@ -1112,7 +1120,7 @@
       tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
     }
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy, now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, { seed: spot.x * 31 + spot.y }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
     if (!m.indoor && !m.dark) window.WATown.overlay(bg, m, ox, oy, now, view.bw, view.bh, { monIcon: (d) => monIcon(d) });

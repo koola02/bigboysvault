@@ -65,7 +65,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 8] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js"];
+const GAME_CODE: [&str; 9] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -1572,6 +1572,141 @@ pub async fn sprite(State(app): State<App>, h: HeaderMap, Path(path): Path<Strin
         let _ = tokio::fs::rename(&tmp, &file).await;
     }
     Ok(send(bytes.to_vec()))
+}
+
+// ---------------------------------------------------------------- living pictures (release 17d)
+
+/// `GET /arcade/wild-adventures/strip/{id}` (`25`; `25s` shiny; `25b` from behind; `25bs`): a Pokémon's own idle
+/// animation (it breathes, blinks and stirs as in its animated picture) as one PNG of its frames side by side, every
+/// frame cropped the same way round the Pokémon, with how long each frame shows. Made once from the animated picture
+/// (Black and White's for the first 649, Showdown's after) and kept beside the pictures; the game draws the frames
+/// itself, so it plays the same on every browser and phone. 404 when there is no animated picture (the game then uses
+/// the still one).
+pub async fn strip(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let digits: String = id.chars().take_while(char::is_ascii_digit).collect();
+    let rest = &id[digits.len()..];
+    let Ok(num) = digits.parse::<u32>() else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    if !(1..=1025).contains(&num) || !matches!(rest, "" | "s" | "b" | "bs") {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    let (back, shiny) = (rest.starts_with('b'), rest.ends_with('s'));
+    let file = SPRITE_DIR.join("strips").join(format!("{num}{rest}.json"));
+    let send = |body: Vec<u8>| ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], body).into_response();
+    let none = || ([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response();
+    if let Ok(b) = tokio::fs::read(&file).await {
+        return Ok(send(b));
+    }
+    let (b, s) = (if back { "back/" } else { "" }, if shiny { "shiny/" } else { "" });
+    let path = if num <= 649 { format!("versions/generation-v/black-white/animated/{b}{s}{num}.gif") } else { format!("other/showdown/{b}{s}{num}.gif") };
+    let Some(gif) = sprite_bytes(&app, &path).await else { return Ok(none()) };
+    let Some(body) = tokio::task::spawn_blocking(move || build_strip(&gif)).await.ok().flatten() else { return Ok(none()) };
+    if let Some(dir) = file.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
+    let tmp = file.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &body).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &file).await;
+    }
+    Ok(send(body))
+}
+
+/// A picture from the cache, or fetched once from PokeAPI's collection and kept there (as `sprite` does).
+async fn sprite_bytes(app: &App, path: &str) -> Option<Vec<u8>> {
+    if !sprite_path_ok(path) {
+        return None;
+    }
+    let file = SPRITE_DIR.join(path);
+    if let Ok(b) = tokio::fs::read(&file).await {
+        return Some(b);
+    }
+    let res = app.http.get(format!("{SPRITE_UPSTREAM}{path}")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(15)).send().await.ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    let bytes = res.bytes().await.ok()?;
+    if bytes.len() > 4_000_000 {
+        return None;
+    }
+    if let Some(dir) = file.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
+    let tmp = file.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &file).await;
+    }
+    Some(bytes.to_vec())
+}
+
+/// The frames of an animated picture as one strip (JSON: width and height of a frame, how many, each one's time in
+/// milliseconds, the PNG in base64): cropped to where the Pokémon is in any frame, at most 64 frames, at least 30 ms each.
+pub fn build_strip(gif: &[u8]) -> Option<Vec<u8>> {
+    use base64::Engine;
+    use image::AnimationDecoder;
+    let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(gif)).ok()?;
+    let frames: Vec<image::Frame> = dec.into_frames().take(64).collect::<Result<_, _>>().ok()?;
+    let first = frames.first()?;
+    let (fw, fh) = first.buffer().dimensions();
+    let (mut x0, mut y0, mut x1, mut y1) = (fw, fh, 0u32, 0u32);
+    for f in &frames {
+        for (x, y, p) in f.buffer().enumerate_pixels() {
+            if p[3] > 20 {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+    }
+    if x1 < x0 || y1 < y0 {
+        return None;
+    }
+    let (w, h, n) = (x1 - x0 + 1, y1 - y0 + 1, frames.len() as u32);
+    let mut out = image::RgbaImage::new(w * n, h);
+    let mut delays = Vec::with_capacity(frames.len());
+    for (i, f) in frames.iter().enumerate() {
+        let b = f.buffer();
+        for y in 0..h {
+            for x in 0..w {
+                out.put_pixel(i as u32 * w + x, y, *b.get_pixel(x0 + x, y0 + y));
+            }
+        }
+        let (num, den) = f.delay().numer_denom_ms();
+        delays.push((num / den.max(1)).max(30));
+    }
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(out).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    serde_json::to_vec(&json!({ "w": w, "h": h, "n": n, "delays": delays, "png": base64::engine::general_purpose::STANDARD.encode(&png) })).ok()
+}
+
+#[cfg(test)]
+mod strip_tests {
+    #[test]
+    fn an_animated_picture_becomes_a_cropped_strip_of_frames() {
+        use image::codecs::gif::GifEncoder;
+        use image::{Delay, Frame, Rgba, RgbaImage};
+        let mut gif = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut gif);
+            for i in 0..3u32 {
+                let mut im = RgbaImage::from_pixel(20, 20, Rgba([0, 0, 0, 0]));
+                for y in 5..15 {
+                    for x in 4 + i..10 + i {
+                        im.put_pixel(x, y, Rgba([200, 40, 40, 255]));
+                    }
+                }
+                enc.encode_frame(Frame::from_parts(im, 0, 0, Delay::from_numer_denom_ms(100, 1))).unwrap();
+            }
+        }
+        let j: serde_json::Value = serde_json::from_slice(&super::build_strip(&gif).unwrap()).unwrap();
+        assert_eq!(j["n"], 3);
+        assert_eq!((j["w"].as_u64(), j["h"].as_u64()), (Some(8), Some(10)), "cropped to where the Pokémon is in any frame");
+        assert_eq!(j["delays"][0], 100);
+        assert!(super::build_strip(b"not a picture").is_none());
+    }
 }
 
 #[cfg(test)]
