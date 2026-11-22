@@ -9,14 +9,15 @@ use super::*;
 // map only through the doorways that join them; any jump right after Fly, Dig, the house tunnel or the way out.
 
 /// The maps joined by doorways and paths.
-pub(crate) const MAP_LINKS: [(&str, &str); 15] = [("valley", "rocket_keep"), ("valley", "arena_valley"), ("emberfall", "arena_ember"), ("azure", "arena_azure"), ("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
-pub const MAPS: [&str; 16] = ["rocket_keep", "arena_valley", "arena_ember", "arena_azure", "gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
+pub(crate) const MAP_LINKS: [(&str, &str); 17] = [("emberfall", "frostveil"), ("frostveil", "rimefang"), ("valley", "rocket_keep"), ("valley", "arena_valley"), ("emberfall", "arena_ember"), ("azure", "arena_azure"), ("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
+pub const MAPS: [&str; 18] = ["frostveil", "rimefang", "rocket_keep", "arena_valley", "arena_ember", "arena_azure", "gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
 /// The region a map belongs to.
 pub fn map_region(map: &str) -> Option<usize> {
     match map {
         "valley" | "cave" | "training" | "tools_valley" | "gym_valley" | "arena_valley" | "rocket_keep" => Some(0),
         "emberfall" | "obsidian" | "tools_ember" | "gym_ember" | "arena_ember" => Some(1),
         "azure" | "tools_azure" | "gym_azure" | "arena_azure" => Some(2),
+        "frostveil" | "rimefang" => Some(3),
         _ => None,
     }
 }
@@ -64,12 +65,14 @@ pub fn house_go(save: &mut Save, house: u32, houses: &[u32], now: i64) -> Out {
 // across lava the same way; a Ground Pokémon (even a Dugtrio) digs to any town like Fly. Trainer Level 20 at least.
 
 /// The towns to fly or dig to: (place, name, region, map, x, y), the spot in front of their Poké Center or their square.
-pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 5] = [
+pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 7] = [
     ("village", "Pinewood Village", 0, "valley", 106, 118),
     ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 10, 33),
     ("emberfall", "Emberfall Village", 1, "emberfall", 34, 16),
     ("azureport", "Azureport City", 2, "azure", 7, 86),
     ("seabreeze", "Seabreeze Village", 2, "azure", 13, 131),
+    ("snowcrest", "Snowcrest Town", 3, "frostveil", 89, 126),
+    ("pinehollow", "Pinehollow Village", 3, "frostveil", 30, 74),
 ];
 pub const TRAVEL_TRAINER_LEVEL: u32 = 20;
 pub const TRAVEL_MON_LEVEL: u32 = 30;

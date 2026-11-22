@@ -1410,6 +1410,7 @@ fn region_types(region: usize) -> &'static [&'static str] {
     match region {
         1 => &["fire", "rock", "ground", "fighting"],
         2 => &["water", "flying", "ice", "poison"],
+        3 => &["ice", "steel", "water", "fairy"], // release 20a: the Frostveil Tundra's snow, ice and cold water
         _ => &[],
     }
 }
@@ -3738,7 +3739,7 @@ mod tests {
     /// Mythical and Mega ones included, and every wild place gives every rarity its chance.
     #[test]
     fn every_pokemon_of_a_region_can_turn_up_there() {
-        let gens: [(&str, &[u32]); 3] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6])];
+        let gens: [(&str, &[u32]); 4] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8])];
         for (rid, g) in gens {
             let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();

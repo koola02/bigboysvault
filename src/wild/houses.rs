@@ -23,7 +23,7 @@ pub fn house_info(id: u32) -> Option<(&'static str, u64, usize)> {
     HOUSES.iter().find(|h| h.0 == id).map(|h| (h.1, h.2, h.3))
 }
 /// The regions' names, for the houses.
-pub const REGION_NAMES: [&str; 3] = ["Verdant Valley", "Emberfall Highlands", "Azure Coast"];
+pub const REGION_NAMES: [&str; 4] = ["Verdant Valley", "Emberfall Highlands", "Azure Coast", "Frostveil Tundra"];
 /// Pokémon that can stay at a house (each house the trainer owns holds this many, more with the room bought).
 pub const HOME_MAX: usize = 5;
 /// Room for 5 more Pokémon at the house (the owner, 22 Nov 2026): (Trainer Level it opens at, price in coins; my call

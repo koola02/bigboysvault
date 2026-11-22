@@ -916,6 +916,8 @@
   // Riding a Pokémon (release 18g): water ('W', hot springs '5') on a Water Pokémon, lava ('3') on a Fire one.
   let RIDE = null, rideAsking = false, rideHintAt = 0;
   const gateSaid = new Set(); // gateways already pointed out this visit (release 19l)
+  // Release 20a: the Frostveil Tundra draws the other regions' ground in snow and ice.
+  const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
   const rideAt = (m, x, y) => (m.t[y] && m.t[y][x] != null ? rideTile(m.t[y][x]) : null);
   function riderFor(kind) { return (S.party || []).find((p) => (p.skills || []).includes(kind)); }
@@ -1194,6 +1196,8 @@
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
       if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
       if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
+      if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];               // release 20a: the tundra in snow and ice
+      if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
         if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
         else if (c === 'D') ground = 'kD';
@@ -1208,7 +1212,7 @@
         for (let k = 0; k < 6; k++) bg.fillRect(dx + ((x * 5 + y * 3 + k * 7) % 14) + 1, dy + ((x * 3 + y * 7 + k * 5) % 13) + 1, 2, 1);
       }
 
-      if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = ember ? '#241d1b' : '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); if (ember) { bg.fillStyle = '#4a3d38'; bg.fillRect(dx, dy + 12, T, 1); } }
+      if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = ember ? '#241d1b' : m.snowy ? '#4f86ad' : '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); if (ember) { bg.fillStyle = '#4a3d38'; bg.fillRect(dx, dy + 12, T, 1); } }
       // Release 15b: the highlands' basalt walls stand up in 3D and cast a shadow; the forest is charred (four kinds,
       // by place); the coast has broadleaf and frangipani trees.
       if (ember && RG) { if (c === '4') RG.wall(bg, m, x, y, dx, dy, v); RG.wallShadow(bg, m, x, y, dx, dy); }
@@ -1220,17 +1224,19 @@
         if (deep && (x + y) % 2 === 0) things.push({ y: y * T + 9, draw: () => bg.drawImage(RG.charredTree((v + 3) % 8, (kind + 1) % 4), dx + 5, dy - 22, 16, 23) });
       }
       else if (c === 'E' && m.id === 'azure' && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16) });
+      else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.snowPine(v), dx - 3, dy - 14) });
       else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
       if (c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
       if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
-      if (c === '~' && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(v); bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
+      if (c === '~' && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
       if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
       if (c === '5') springLook(m, x, y, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
       if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.palm(v), dx - 4, dy - 16) });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
-      else if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
+      else if (c === 'K') things.push({ y: y * T + 14, draw: () => { bg.drawImage(prop('rock', v), dx, dy); if (m.snowy || m.icy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 3, dy + 3, 10, 2); bg.fillRect(dx + 5, dy + 2, 6, 1); } } });
+      if (c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
       if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
       if (m.keep && '#&*'.includes(c) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
@@ -1245,7 +1251,7 @@
     for (const b of m.buildings) {
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
-      things.push({ y: (b.y + b.h) * T - 1, draw: () => bg.drawImage(art, dx, dy) });
+      things.push({ y: (b.y + b.h) * T - 1, draw: () => { bg.drawImage(art, dx, dy); if (m.snowy && window.WARegion) bg.drawImage(window.WARegion.snowCap(art), dx, dy); } }); // snow on the roofs (release 20a)
     }
     for (const n of m.npcs) {
       const dx = n.x * T - ox, dy = n.y * T - oy;
@@ -1260,6 +1266,24 @@
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
+    // Release 20a: snow falling over the tundra, and the northern lights at night (brightest on Aurora Ridge).
+    if (m.snowy) over.push(() => {
+      if (nightNow()) {
+        const strong = m.z[P.y] && m.z[P.y][P.x] === 'aurora_ridge' ? 1 : 0.55;
+        for (let band = 0; band < 3; band++) {
+          bg.globalAlpha = (0.1 + band * 0.04) * strong; bg.fillStyle = band === 1 ? '#a06bff' : '#4dffb0';
+          bg.beginPath(); bg.moveTo(0, 0);
+          for (let x = 0; x <= view.bw; x += 8) bg.lineTo(x, 26 + band * 14 + Math.sin(x / 40 + now / 1800 + band) * 10 + Math.sin(x / 17 + now / 900) * 4);
+          bg.lineTo(view.bw, 0); bg.fill();
+        }
+        bg.globalAlpha = 1;
+      }
+      for (let i = 0; i < 70; i++) {
+        const sp = 18 + (i % 5) * 6, x = ((i * 53.7 + Math.sin(now / 1400 + i) * 14 + now * 0.006 * (i % 3)) % (view.bw + 20) + view.bw + 20) % (view.bw + 20) - 10;
+        const y = ((i * 37.3 + (now / 1000) * sp) % (view.bh + 10)) - 5;
+        bg.fillStyle = i % 4 ? 'rgba(255,255,255,.85)' : 'rgba(220,235,255,.7)'; bg.fillRect(Math.round(x), Math.round(y), i % 6 ? 1 : 2, i % 6 ? 1 : 2);
+      }
+    });
     // The gateways to other regions (release 19l): the posts with the world, the arch and its name over everything.
     for (const g of m.gates || []) {
       const lx = g.x0 * T - ox, rx = (g.x1 + 1) * T - ox, py = g.y * T - oy;
@@ -1267,7 +1291,8 @@
       const ember = g.theme === 'ember';
       for (const px0 of [lx, rx - T]) things.push({ y: g.y * T + 15, draw: () => {
         // A post: basalt with a brazier, or a driftwood pole bound with rope.
-        if (ember) { bg.fillStyle = '#2a2224'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#463a3c'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#1a1416'; bg.fillRect(px0, py + 12, 16, 4);
+        if (g.theme === 'frost') { bg.fillStyle = '#4f86ad'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#bfe3f5'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#f4f8ff'; bg.fillRect(px0, py - 30, 16, 5); bg.fillStyle = '#2f4f6a'; bg.fillRect(px0, py + 12, 16, 4); }
+        else if (ember) { bg.fillStyle = '#2a2224'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#463a3c'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#1a1416'; bg.fillRect(px0, py + 12, 16, 4);
           bg.fillStyle = '#5a4a40'; bg.fillRect(px0 + 1, py - 30, 14, 4); const f = Math.sin(now / 90 + px0) > 0; bg.fillStyle = f ? '#ffb347' : '#ff7a2a'; bg.fillRect(px0 + 4, py - 37, 8, 7); bg.fillStyle = '#fff2a8'; bg.fillRect(px0 + 6, py - (f ? 36 : 35), 4, 4); }
         else { bg.fillStyle = '#8a6a48'; bg.fillRect(px0 + 4, py - 26, 8, 42); bg.fillStyle = '#a7845c'; bg.fillRect(px0 + 4, py - 26, 2, 42); bg.fillStyle = '#d9c79a'; for (const yy of [py - 18, py - 4, py + 8]) bg.fillRect(px0 + 3, yy, 10, 2);
           bg.fillStyle = '#f4ead0'; bg.beginPath(); bg.arc(px0 + 8, py - 28, 4, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#e89ab0'; bg.fillRect(px0 + 7, py - 29, 2, 2); }
@@ -1275,15 +1300,17 @@
       over.push(() => {
         // The arch over the way, the region's name on it, and light shimmering in the passage.
         const top = py - 40, w = rx - lx;
-        if (ember) { bg.fillStyle = '#1a1416'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a2e30'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#ff7a2a'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
+        if (g.theme === 'frost') { bg.fillStyle = '#2f4f6a'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#4f86ad'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#f4f8ff'; bg.fillRect(lx - 4, top - 2, w + 8, 3); for (let ix = lx; ix < rx; ix += 7) { bg.fillStyle = 'rgba(220,240,255,.9)'; bg.fillRect(ix, top + 16, 1, 3 + (ix % 3)); } }
+        else if (ember) { bg.fillStyle = '#1a1416'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a2e30'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#ff7a2a'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
         else { bg.fillStyle = '#6b4f34'; bg.fillRect(lx - 4, top, w + 8, 15); bg.fillStyle = '#2f6fb0'; bg.fillRect(lx, top + 2, w, 11); bg.fillStyle = '#f4ead0'; bg.fillRect(lx, top + 12, w, 1);
           bg.strokeStyle = '#d9c79a'; bg.lineWidth = 1; bg.beginPath(); bg.moveTo(lx - 4, top + 15); bg.quadraticCurveTo(lx + w / 2, top + 24, rx + 4, top + 15); bg.stroke();
           for (let i = 0; i < 5; i++) { const fx = lx + (w * (i + 0.5)) / 5, fy = top + 16 + Math.sin((i + 0.5) / 5 * Math.PI) * 7; bg.fillStyle = ['#e0393b', '#ffd34d', '#2f9e5a', '#f4ead0', '#3a6fd1'][i]; bg.beginPath(); bg.moveTo(fx - 2, fy); bg.lineTo(fx + 2, fy); bg.lineTo(fx, fy + 4); bg.fill(); } }
         window.WATown.text(bg, g.label, lx + w / 2, top + 6, ember ? '#ffd27a' : '#ffffff');
+        if (g.theme === 'frost') { /* the label above reads white on blue ice */ }
         if (g.sub) { const sw = g.sub.length * 4 + 6; bg.fillStyle = ember ? '#1a1416' : '#6b4f34'; bg.fillRect(lx + w / 2 - sw / 2, top - 8, sw, 9); window.WATown.text(bg, g.sub, lx + w / 2, top - 3.5, ember ? '#ffb347' : '#ffe9a8'); }
         for (const [gx, gy] of g.glow) for (let i = 0; i < 4; i++) {
           const k = ((now / 1400) + i / 4) % 1, sx = gx * T - ox + 2 + ((i * 5 + gx * 3) % 12), sy = gy * T - oy + 14 - k * 22;
-          bg.globalAlpha = (1 - k) * 0.7; bg.fillStyle = ember ? '#ffb347' : '#bfe9ff'; bg.fillRect(Math.round(sx), Math.round(sy), 2, 3);
+          bg.globalAlpha = (1 - k) * 0.7; bg.fillStyle = ember ? '#ffb347' : g.theme === 'frost' ? '#ffffff' : '#bfe9ff'; bg.fillRect(Math.round(sx), Math.round(sy), 2, 3);
         }
         bg.globalAlpha = 1;
       });

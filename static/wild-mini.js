@@ -10,6 +10,8 @@
   'use strict';
 
   // ---------------------------------------------------------------- what each tile looks like from above
+  // Release 20a: the tundra's snow and ice, and Rimefang Cave (by map, over the usual colours).
+  const SNOW_COLOURS = { G: '#e8eef5', g: '#e8eef5', F: '#dde8f2', T: '#9fb8c8', S: '#bfe3f5', R: '#a9c6d6', P: '#c9d1da', L: '#a8b0ba', M: '#6f9fc2', E: '#2f5a4a', K: '#8a97a5', '<': '#2f5a4a', '~': '#bfe3f5' };
   const COLOUR = {
     G: '#5fae4a', F: '#6db955', T: '#2f7d32', R: '#3f8f6a', P: '#d9c08a', L: '#bdb6a8', S: '#e8d69b', W: '#3d7fd1', Q: '#a77b4f',
     E: '#1f5a2a', B: '#2d6e33', M: '#8a7a68', K: '#7d7466', X: '#8b6a45', H: '#b0553f', O: '#f6e7b6', N: '#1c1816', Y: '#c9a46a',
@@ -20,7 +22,7 @@
     '~': '#b07de0', '^': '#4a3f3a', '%': '#7d6f66', f: '#2f7a3a', a: '#2fb3a3', I: '#e07a8f', z: '#c9a46a',
   };
   // The same letter means something else in a region of its own.
-  const REGIONAL = { emberfall: { E: '#3a302b', M: '#3a3330', K: '#4a3a33' }, obsidian: { M: '#2a2228' }, azure: { E: '#2a7a3a', M: '#5a5a66' } };
+  const REGIONAL = { emberfall: { E: '#3a302b', M: '#3a3330', K: '#4a3a33' }, obsidian: { M: '#2a2228' }, azure: { E: '#2a7a3a', M: '#5a5a66' }, frostveil: SNOW_COLOURS, rimefang: { C: '#5a6f80', c: '#1e2a36', '~': '#8fb5cc', K: '#7a8a99' } };
   const HIDDEN = { g: 'E' }; // a gap in the trees: drawn as a tree
   const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const grey = ([r, g, b]) => { const l = Math.round((0.3 * r + 0.59 * g + 0.11 * b) * 0.42 + 26); return [l, l, l + 6]; };

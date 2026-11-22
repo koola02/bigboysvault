@@ -150,6 +150,62 @@
         for (const [x, h, c] of [[2, 9, '#f05a7a'], [6, 12, '#ffb347'], [10, 8, '#c86ae0'], [13, 10, '#f07a8a']]) { px(x, 15 - h, c, 2, h); px(x - 1, 15 - h + 2, c, 1, 2); px(x + 2, 15 - h + 4, c, 1, 2); px(x, 15 - h, '#ffffff', 1, 1); }
         px(1, 14, '#e8d9a8', 14, 2);
         return true;
+      // Release 20a: the Frostveil Tundra's ground (Region 4): the other regions' tiles, drawn in snow and ice.
+      case 'fG': { // snow, softly drifted, a faint blue in its hollows
+        px(0, 0, '#eef3f8', 16, 16);
+        for (let i = 0; i < 10; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#dfe7f0' : '#ffffff', 2, 1);
+        if (v % 3 === 0) { px(2 + v, 9, '#d5e0ec', 5, 1); px(3 + v, 10, '#d5e0ec', 3, 1); }
+        return true;
+      }
+      case 'fF': { // snow with frost-blossoms and a sparkle
+        px(0, 0, '#eef3f8', 16, 16);
+        for (const [x, y] of [[3, 4], [11, 3], [6, 11], [13, 12]]) { px(x, y, '#9fd0f0'); px(x - 1, y + 1, '#c8e6fa'); px(x + 1, y + 1, '#c8e6fa'); px(x, y + 2, '#9fd0f0'); px(x, y + 1, '#ffffff'); }
+        if (v % 2) px(8, 7, '#ffffff', 1, 1);
+        return true;
+      }
+      case 'fT': { // frosted tall grass: blue-green blades tipped with snow (wild Pokémon hide here)
+        px(0, 0, '#e3ebf3', 16, 16);
+        for (let i = 0; i < 7; i++) { const x = 1 + ((i * 5 + v) % 14), h = 6 + ((i * 3 + v) % 5); px(x, 15 - h, '#3f6f6a', 1, h); px(x + 1, 15 - h + 2, '#4f8a80', 1, h - 2); px(x, 15 - h, '#ffffff', 1, 1); }
+        px(0, 14, '#c9d6e3', 16, 2);
+        return true;
+      }
+      case 'fS': { // sheet ice: pale blue, with cracks and a shine
+        px(0, 0, '#bfe3f5', 16, 16);
+        px(0, 0, '#cdebf9', 16, 1);
+        g.strokeStyle = '#e8f7ff'; g.lineWidth = 1; g.beginPath(); g.moveTo(1, 4 + (v % 5)); g.lineTo(7, 7); g.lineTo(15, 3 + (v % 4)); g.moveTo(7, 7); g.lineTo(9, 15); g.stroke();
+        px(11, 11, '#9fcbe3', 3, 1); if (v % 2) px(3, 12, '#9fcbe3', 2, 1);
+        return true;
+      }
+      case 'fR': { // frozen reeds at the ice's edge
+        px(0, 0, '#d6e9f4', 16, 16);
+        for (let i = 0; i < 5; i++) { const x = 2 + i * 3, h = 7 + ((i + v) % 4); px(x, 15 - h, '#8a7a5a', 1, h); px(x, 15 - h, '#ffffff', 1, 2); }
+        px(0, 14, '#bfe3f5', 16, 2);
+        return true;
+      }
+      case 'fP': { // a trodden path through the snow, footprints in it
+        px(0, 0, '#d4dce6', 16, 16); px(0, 0, '#dfe6ee', 16, 2);
+        for (const [x, y] of [[4, 3], [10, 7], [5, 11], [11, 14]]) { px(x, y, '#bcc6d2', 2, 3); }
+        return true;
+      }
+      case 'fL': { // the town's cobbles, snow in the joints
+        px(0, 0, '#eef3f8', 16, 16);
+        for (const [x, y, w] of [[1, 1, 6], [9, 1, 6], [4, 6, 7], [12, 6, 3], [1, 11, 5], [8, 11, 7]]) { px(x, y, '#9aa3ae', w, 4); px(x, y, '#b3bbc5', w, 1); }
+        return true;
+      }
+      case 'fM': { // a cliff of blue glacier ice
+        px(0, 0, '#7fb2d4', 16, 16);
+        px(0, 0, '#bfe3f5', 16, 3); px(2, 5, '#a8d4ee', 5, 4); px(9, 7, '#a8d4ee', 6, 3); px(5, 11, '#4f86ad', 7, 2); px(0, 15, '#4f86ad', 16, 1);
+        if (v % 2) px(12, 2, '#ffffff', 2, 1);
+        return true;
+      }
+      case 'iC': { // Rimefang Cave's floor: grey rock under rime
+        px(0, 0, '#5a6f80', 16, 16);
+        for (let i = 0; i < 8; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.6 ? '#8fb5cc' : '#4a5c6b', 2, 1);
+        return true;
+      }
+      case 'ic': // the cave's walls: dark ice
+        px(0, 0, '#1e2a36', 16, 16); px(0, 0, '#2c3d4e', 16, 2); if (v % 3 === 0) px(4, 6, '#3d5a74', 3, 1);
+        return true;
       // Release 19k: Team Rocket's keep (the Old Mill Hideout, inside).
       case 'kL': { // polished dark stone flags, a faint check
         px(0, 0, '#3b3640', 16, 16); px(0, 0, (v % 2) ? '#433d49' : '#38333d', 8, 8); px(8, 8, (v % 2) ? '#433d49' : '#38333d', 8, 8);
@@ -187,6 +243,46 @@
       default:
         return false;
     }
+  }
+  // The Frostveil Tundra's trees (release 20a): a dark pine in tiers, snow lying on each tier.
+  const pines = new Map();
+  function snowPine(v) {
+    if (pines.has(v)) return pines.get(v);
+    const c = document.createElement('canvas'); c.width = 22; c.height = 30; const g = c.getContext('2d');
+    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const lean = (v % 3) - 1;
+    px(9, 24, '#4a3324', 4, 6);
+    for (const [y, half] of [[17, 10], [10, 8], [4, 6], [0, 3]]) {
+      for (let k = 0; k < 8 && y + k < 26; k++) { const w = Math.round(half * (0.35 + k / 10)); px(11 - w + lean * (k < 2 ? 0 : 0), y + k, k % 2 ? '#1f4a3c' : '#2a5c4a', w * 2, 1); }
+      px(11 - Math.round(half * 0.5), y + 1, '#f4f8ff', Math.round(half), 2); px(11 - Math.round(half * 0.9), y + 6, '#e8f0f8', Math.round(half * 0.6), 1); px(11 + Math.round(half * 0.3), y + 6, '#e8f0f8', Math.round(half * 0.6), 1);
+    }
+    px(10, 0, '#ffffff', 2, 2);
+    pines.set(v, c); return c;
+  }
+  // Snowcrest's fir in the square, lit with coloured lights that twinkle.
+  function festiveFir(g, dx, dy, now) {
+    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); };
+    const cx = dx + 8, base = dy + 16;
+    px(cx - 2, base - 6, '#4a3324', 4, 6);
+    for (let k = 0; k < 40; k++) { const w = Math.round(2 + k * 0.42); px(cx - w, base - 46 + k, k % 4 < 2 ? '#1f4a3c' : '#2a5c4a', w * 2, 1); if (k % 10 === 3) px(cx - w + 1, base - 46 + k, '#f4f8ff', w * 2 - 2, 1); }
+    const cols = ['#ff4d4d', '#ffd34d', '#4dd2ff', '#7dff6a', '#ff7ad9'];
+    for (let i = 0; i < 18; i++) { const k = 6 + ((i * 13) % 32), w = 2 + k * 0.42, x = cx + (((i * 7) % 10) / 10 * 2 - 1) * w * 0.8, on = Math.sin(now / 300 + i * 1.7) > -0.2; if (on) px(x, base - 46 + k, cols[i % 5], 2, 2); }
+    g.fillStyle = '#ffd34d'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? 2 : 5; g.lineTo(cx + Math.cos(a) * rr, base - 48 + Math.sin(a) * rr); } g.fill();
+  }
+  // Snow lying along a building's roof (release 20a): found once from the picture's top edge, cached by picture.
+  const caps = new WeakMap();
+  function snowCap(art) {
+    if (caps.has(art)) return caps.get(art);
+    const W = art.width, H = art.height, d = art.getContext('2d').getImageData(0, 0, W, H).data;
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    for (let x = 0; x < W; x++) {
+      let y = 0; while (y < H && d[(y * W + x) * 4 + 3] < 40) y++;
+      if (y >= H - 8) continue;
+      const t = 2 + ((x * 7) % 3 === 0 ? 1 : 0);
+      g.fillStyle = '#f4f8ff'; g.fillRect(x, y - 1, 1, t); g.fillStyle = '#cfe0f0'; g.fillRect(x, y - 1 + t, 1, 1);
+      if (x % 9 === 4) { g.fillStyle = 'rgba(220,240,255,.9)'; g.fillRect(x, y + t, 1, 3); }
+    }
+    caps.set(art, c); return c;
   }
   // The keep's furniture (release 19k): a pillar, the throne, a Persian statue, a machine or a glowing tank.
   const keepArt = new Map();
@@ -497,5 +593,5 @@
     archs.set(key, c); return c;
   }
   const ANIMATED = new Set(['3', '5', 'a', 'z', 'I']);
-  root.WARegion = { keepProp, tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
+  root.WARegion = { snowPine, festiveFir, snowCap, keepProp, tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
 })(typeof window !== 'undefined' ? window : globalThis);

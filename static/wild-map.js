@@ -993,6 +993,155 @@
     return m;
   }
 
+
+  // ------------------------------------------------------------------ Region 4: the Frostveil Tundra (release 20a)
+  // The owner, 23 Nov 2026: "begin creating the Region 4 - Frostveil Tundra. Environment: Snowy villages, frozen lakes,
+  // ice caves and glaciers. It is as big as the first 3 regions with equivalent locations." 180 × 150, entered from the
+  // south through Frostbite Pass, which climbs out of the Emberfall Highlands' Ash Steppe (Trainer Level 30).
+  //   Snowcrest Town         the town: Poké Center, Pokémart, log cabins, a lit fir in the square (south middle)
+  //   Whitepine Snowfield    open snow, frosted grass and lone pines round the town (south-west)
+  //   Pinehollow Village     a village of cabins round a frozen pond, four tied Pokémon (west)
+  //   Shiverwood Taiga       thick snowy forest (north-west)
+  //   Mirrorice Lake         a great frozen lake: ice you walk on, holes of open water, frozen reeds (middle)
+  //   Howling Steppe         windswept tundra, rocks and frosted grass (south-east)
+  //   Everfrost Glacier      ice floor between ice cliffs, crevasses and ice crystals; Rimefang Cave's mouth (north-east)
+  //   Aurora Ridge           the high ridge under the northern lights (north middle)
+  //   Rimefang Cave          an ice cave (map `rimefang`)
+  // Kept for the region's secret places still to come: the taiga's north-west corner, the glacier's north-east corner,
+  // the steppe's south-east corner. The ground is the other regions' tiles, drawn snowy on this map (static/wild.js,
+  // static/wild-regions.js): G snow, F snow with frost, T frosted tall grass, S ice, R frozen reeds, P a trodden path,
+  // L town cobbles, M ice cliffs, K snowy boulders, E snowy pines, '<' the town's fir with lights.
+  function frostveil() {
+    const m = grid(180, 150, 'E');
+    m.id = 'frostveil'; m.name = 'Frostveil Tundra'; m.snowy = true;
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'G'); m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts)); };
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
+    const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
+    const land = (x0, y0, w, h, id, c, seed, depth = 3) => { rect(m, x0, y0, w, h, c); zone(m, x0, y0, w, h, id); const r = rand(seed); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const d = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y); if (d < depth && r() < (depth - d) / (depth + 1.5)) m.t[y][x] = 'E'; } };
+
+    // ---------------------------------------------------------------- Shiverwood Taiga (north-west): thick snowy forest
+    land(4, 4, 56, 56, 'shiverwood', 'G', 501);
+    scatter(m, 4, 4, 56, 56, 'E', 0.32, 502, ['G']);
+    for (let i = 0, r = rand(503); i < 12; i++) { const x = 8 + Math.floor(r() * 46), y = 8 + Math.floor(r() * 46), w = 4 + Math.floor(r() * 5), h = 3 + Math.floor(r() * 4); rect(m, x, y, w, h, 'G'); blob(m, x + w / 2, y + h / 2, w / 2, h / 2, 'T', 5030 + i, ['G'], 0.3); }
+    scatter(m, 4, 4, 56, 56, 'F', 0.03, 504, ['G']);
+    rect(m, 4, 4, 13, 11, 'E'); zone(m, 4, 4, 13, 11, '');                 // kept for a secret place
+    sign(34, 57, 'Shiverwood Taiga. Stay on the trail: the snow hides the way.');
+
+    // ---------------------------------------------------------------- Aurora Ridge (north middle): the high ridge
+    land(62, 4, 54, 46, 'aurora_ridge', 'G', 511);
+    for (let i = 0, r = rand(512); i < 9; i++) blob(m, 66 + r() * 46, 8 + r() * 36, 2 + r() * 4, 1.5 + r() * 2.5, 'M', 5120 + i, ['G'], 0.35);
+    patches(m, 62, 4, 54, 46, 12, 513);
+    scatter(m, 62, 4, 54, 46, 'E', 0.04, 514, ['G']); scatter(m, 62, 4, 54, 46, 'K', 0.02, 515, ['G']);
+    sign(90, 47, 'Aurora Ridge. On clear nights the sky dances green and violet.');
+
+    // ---------------------------------------------------------------- Everfrost Glacier (north-east): ice and cliffs
+    land(120, 4, 56, 84, 'everfrost', 'S', 521, 2);
+    for (let i = 0, r = rand(522); i < 14; i++) blob(m, 124 + r() * 48, 8 + r() * 76, 2 + r() * 5, 1.5 + r() * 3, 'M', 5220 + i, ['S'], 0.4);       // ice cliffs
+    for (let i = 0, r = rand(523); i < 8; i++) blob(m, 126 + r() * 44, 10 + r() * 72, 1.5 + r() * 3, 0.8 + r() * 1.2, 'W', 5230 + i, ['S'], 0.4); // crevasses
+    for (let i = 0, r = rand(524); i < 10; i++) blob(m, 124 + r() * 48, 8 + r() * 76, 2 + r() * 3, 1.5 + r() * 2, 'T', 5240 + i, ['S'], 0.3);
+    scatter(m, 120, 4, 56, 84, '~', 0.03, 525, ['S']); scatter(m, 120, 4, 56, 84, 'K', 0.015, 526, ['S']);
+    rect(m, 162, 4, 14, 12, 'E'); zone(m, 162, 4, 14, 12, '');              // kept for a secret place
+    // Rimefang Cave's mouth, in a cliff of blue ice.
+    rect(m, 144, 26, 9, 4, 'M'); set(m, 148, 29, 'N'); rect(m, 147, 30, 3, 2, 'S');
+    m.warps.push({ x: 148, y: 29, to: 'rimefang', tx: 20, ty: 27, dir: 'up', area: 'rimefang' });
+    sign(146, 31, 'Rimefang Cave. Its walls are ice older than the town.');
+    sign(124, 86, 'Everfrost Glacier. Mind the crevasses!');
+
+    // ---------------------------------------------------------------- Mirrorice Lake (middle): the great frozen lake
+    land(62, 52, 54, 52, 'mirrorice', 'G', 531);
+    blob(m, 89, 77, 21, 19, 'S', 532, ['G', 'E'], 0.18);                   // the ice
+    for (let i = 0, r = rand(533); i < 7; i++) blob(m, 74 + r() * 30, 64 + r() * 26, 1.5 + r() * 2.5, 1 + r() * 2, 'W', 5330 + i, ['S'], 0.35); // holes of open water
+    for (let y = 52; y < 104; y++) for (let x = 62; x < 116; x++) if (at(x, y) === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'S') && (x * 3 + y) % 3) set(m, x, y, 'R');
+    patches(m, 62, 52, 54, 52, 6, 534);
+    sign(88, 101, 'Mirrorice Lake. The ice holds, mostly. Keep away from the dark water.');
+
+    // ---------------------------------------------------------------- Pinehollow Village (west): cabins round a frozen pond
+    land(8, 62, 44, 30, 'pinehollow', 'G', 541, 2);
+    blob(m, 28, 76, 5, 3, 'S', 542, ['G']);                                // the frozen pond
+    building(12, 65, 5, 3, 'house', 'Woodcutter Cabin'); building(19, 65, 5, 3, 'house2', 'Hunter Lodge');
+    building(36, 66, 5, 3, 'house3', 'Old Cabin'); building(13, 83, 5, 3, 'house4', 'Snowbound House'); building(38, 82, 5, 3, 'house2', 'Tea House');
+    for (const [x, y] of [[23, 72], [33, 72], [23, 81], [33, 81]]) set(m, x, y, 'l');
+    scatter(m, 8, 62, 44, 30, 'F', 0.05, 543, ['G']);
+    sign(27, 89, 'Pinehollow Village. Warm cocoa at the Tea House!');
+
+    // ---------------------------------------------------------------- Whitepine Snowfield (south-west): open snow
+    land(6, 94, 62, 52, 'whitepine', 'G', 551);
+    patches(m, 6, 94, 62, 52, 14, 552);
+    scatter(m, 6, 94, 62, 52, 'E', 0.05, 553, ['G']); scatter(m, 6, 94, 62, 52, 'K', 0.02, 554, ['G']); scatter(m, 6, 94, 62, 52, 'F', 0.04, 555, ['G']);
+    sign(66, 122, 'Whitepine Snowfield.');
+
+    // ---------------------------------------------------------------- Howling Steppe (south-east): windswept tundra
+    land(118, 92, 58, 54, 'howling_steppe', 'G', 561);
+    patches(m, 118, 92, 58, 54, 13, 562, 'T', [3, 8, 2, 4]);
+    for (let i = 0, r = rand(563); i < 8; i++) blob(m, 122 + r() * 50, 96 + r() * 46, 2 + r() * 3, 1.5 + r() * 2, 'M', 5630 + i, ['G', 'T'], 0.35);
+    scatter(m, 118, 92, 58, 54, 'K', 0.04, 564, ['G']);
+    rect(m, 163, 133, 13, 13, 'E'); zone(m, 163, 133, 13, 13, '');           // kept for a secret place
+    sign(120, 120, 'Howling Steppe. The wind never stops here.');
+
+    // ---------------------------------------------------------------- Snowcrest Town (south middle)
+    rect(m, 70, 108, 44, 32, 'G'); zone(m, 70, 108, 44, 32, 'snowcrest');
+    rect(m, 73, 111, 38, 26, 'L');
+    building(75, 112, 6, 3, 'center', 'Poké Center'); building(83, 112, 5, 3, 'mart', 'Pokémart');
+    building(97, 112, 5, 3, 'house2', 'Snowcrest Inn'); building(104, 112, 5, 3, 'house', 'Furrier'); shut(m.buildings[m.buildings.length - 1]);
+    building(75, 128, 5, 3, 'house3', 'Lumber Lodge'); building(104, 128, 5, 3, 'house4', 'Ice Carver House');
+    set(m, 92, 122, '<');                                                    // the town's fir, lit up
+    for (const [x, y] of [[88, 119], [96, 119], [88, 125], [96, 125], [74, 120], [110, 120], [80, 134], [104, 134]]) set(m, x, y, 'l');
+    for (const [x, y] of [[71, 109], [112, 109], [71, 138], [112, 138]]) set(m, x, y, 'E');
+    sign(92, 117, 'Snowcrest Town. North: Mirrorice Lake. West: Whitepine Snowfield. East: Howling Steppe. South: Frostbite Pass.');
+    npc('joy', 78, 116, 'joy', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('clerk', 85, 116, 'clerk', 'down', ['Welcome! Warm up a little before you go back out there.'], { action: 'shop' });
+    npc('snowkid', 90, 124, 'villager1', 'right', ['Have you seen the fir? Grandpa says it has been lit every winter for a hundred years.', 'There are Pokémon that sleep under the snow on the snowfield!']);
+    npc('innkeeper', 99, 117, 'villager2', 'down', ['The Snowcrest Inn has the warmest fire in the north. Travellers come all the way from the Emberfall Highlands.']);
+
+    // ---------------------------------------------------------------- Frostbite Pass (south): the way in
+    rect(m, 86, 140, 8, 10, 'M'); rect(m, 88, 139, 4, 11, 'P');
+    m.warps.push({ x: 89, y: 149, to: 'emberfall', tx: 169, ty: 1, dir: 'down' }, { x: 90, y: 149, to: 'emberfall', tx: 170, ty: 1, dir: 'down' });
+    sign(92, 141, 'Frostbite Pass. North: Snowcrest Town. South: the Emberfall Highlands.');
+
+    // ---------------------------------------------------------------- the trails between the places
+    trail(m, [[89, 139], [89, 108], [89, 104], [89, 96]]);                   // the pass, through the town, onto the lake
+    trail(m, [[89, 60], [89, 50], [89, 30]]);                                // across the lake's north shore, up the ridge
+    path(m, [[89, 96], [89, 60]], 'P', 2);                                   // across the ice
+    trail(m, [[70, 123], [40, 123], [40, 100], [30, 100], [30, 92]]);        // west: the snowfield, up to Pinehollow
+    trail(m, [[30, 62], [30, 40], [50, 40], [60, 40]]);                      // Pinehollow, north into the taiga
+    trail(m, [[60, 40], [89, 40]]);                                          // the taiga to the ridge
+    trail(m, [[113, 123], [150, 123], [150, 100]]);                          // east: the steppe
+    trail(m, [[150, 100], [150, 88], [148, 60], [148, 32]]);                 // the steppe, up the glacier to Rimefang Cave
+    trail(m, [[116, 40], [148, 40]]);                                        // the ridge to the glacier
+    trail(m, [[89, 30], [116, 30], [116, 40]]);
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.t[y][x] === 'P' && !m.z[y][x]) m.z[y][x] = y > 104 ? 'whitepine' : y > 50 ? 'mirrorice' : 'aurora_ridge';
+    // Keep the trails clear of cliffs and rocks.
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.t[y][x] === 'P') for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if ('MK~'.includes(at(x + a, y + b)) && !(y > 138 && x > 85 && x < 94)) set(m, x + a, y + b, m.z[y + b] && m.z[y + b][x + a] === 'everfrost' ? 'S' : 'G');
+
+    // ---------------------------------------------------------------- the people out in the tundra
+    npc('icefisher', 82, 70, 'fisher', 'right', ['Ice fishing on Mirrorice Lake! Water Pokémon bite at the holes.', 'Never step on the dark ice. That is where it is thin.']);
+    npc('woodcutter', 26, 70, 'hiker', 'down', ['Pinehollow keeps its Pokémon close in winter. Wooloo make the best scarves.']);
+    npc('glaciologist', 146, 46, 'elder', 'left', ['The glacier moves a step every year. Rimefang Cave was made by it, long ago.', 'Steel and Ice Pokémon live in the cave. Bring something warm!']);
+    npc('steppewalker', 152, 118, 'hiker', 'down', ['The wind on the steppe can knock over a Wooloo!']);
+    npc('stargazer2', 92, 34, 'elder', 'down', ['Come back at night. The lights over the ridge are worth the cold.']);
+    // The edges: snowy pines all round.
+    for (let x = 0; x < m.w; x++) { if (m.t[0][x] !== 'E') m.t[0][x] = 'E'; if (x < 86 || x > 93) m.t[m.h - 1][x] = 'E'; }
+    for (let y = 0; y < m.h; y++) { m.t[y][0] = 'E'; m.t[y][m.w - 1] = 'E'; }
+    return m;
+  }
+  // Rimefang Cave (release 20a): an ice cave under Everfrost Glacier, dark, its floor of rime and frozen gravel.
+  function rimefang() {
+    const m = grid(40, 30, 'c');
+    m.id = 'rimefang'; m.name = 'Rimefang Cave'; m.dark = true; m.icy = true;
+    const dig = (x, y, w, h) => rect(m, x, y, w, h, 'C');
+    dig(18, 22, 5, 6); dig(18, 15, 4, 8); dig(6, 15, 14, 4); dig(6, 4, 4, 12); dig(6, 3, 26, 3); dig(28, 3, 5, 14); dig(22, 11, 10, 3); dig(30, 16, 7, 8); dig(10, 8, 9, 3);
+    rect(m, 11, 9, 3, 1, 'W'); rect(m, 31, 19, 3, 2, 'W');                     // frozen pools
+    zone(m, 0, 0, 40, 30, 'rimefang');
+    scatter(m, 0, 0, 40, 30, '~', 0.04, 571, ['C']); scatter(m, 0, 0, 40, 30, 'K', 0.04, 572, ['C']);
+    for (const [x, y] of [[20, 27], [21, 27], [20, 23], [20, 17], [12, 16], [7, 10], [15, 4], [29, 6], [26, 12], [31, 14], [33, 18]]) if ('K~'.includes(m.t[y][x])) m.t[y][x] = 'C';
+    set(m, 20, 28, 'U'); set(m, 21, 28, 'U');
+    m.warps.push({ x: 20, y: 28, to: 'frostveil', tx: 148, ty: 30, dir: 'down' }, { x: 21, y: 28, to: 'frostveil', tx: 148, ty: 30, dir: 'down' });
+    m.npcs.push({ id: 'icecaver', x: 8, y: 16, look: 'hiker', dir: 'right', lines: ['The deeper you go, the older the ice. Some say a Pokémon sleeps frozen at the bottom.'] });
+    return m;
+  }
+
   // ------------------------------------------------------------------ Emberstone Cave
   function cave() {
     const m = grid(42, 30, 'c');
@@ -1164,8 +1313,22 @@
     for (const x of [g.x0, g.x1]) { m.under[`${x},${g.y}`] = m.t[g.y][x]; set(m, x, g.y, '='); }
     m.gates.push(g);
   }
+  // Frostbite Pass (release 20a): up out of the Ash Steppe's north edge to Region 4; two guards keep it until Trainer
+  // Level 30.
+  function frostbitePass(e) {
+    rect(e, 168, 0, 4, 12, '9');
+    for (let y = 0; y < 10; y++) { if (e.t[y][167] !== '9') e.t[y][167] = 'M'; if (e.t[y][172] !== '9') e.t[y][172] = 'M'; }
+    e.warps.push({ x: 169, y: 0, to: 'frostveil', tx: 89, ty: 148, dir: 'up' }, { x: 170, y: 0, to: 'frostveil', tx: 90, ty: 148, dir: 'up' });
+    e.npcs.push({ id: 'frostguard', x: 168, y: 1, look: 'hiker', dir: 'right', lines: ['Frostbite Pass climbs to the Frostveil Tundra. Only trainers of Level 30 and up may go on.'], gate: 'frost', blocks: [169, 1], unlock: 30 });
+    e.npcs.push({ id: 'frostguard2', x: 171, y: 1, look: 'jenny', dir: 'left', lines: ['Snow ahead! The tundra opens to trainers of Level 30 and up.'], gate: 'frost', blocks: [170, 1], unlock: 30 });
+    e.signs.push({ x: 173, y: 11, text: 'North: Frostbite Pass to the Frostveil Tundra (Region 4). Trainers of Level 30 and up.' }); set(e, 173, 11, 'Y');
+  }
   function gateways(maps) {
     const v = maps.valley, c = maps.cave;
+    gateway(maps.emberfall, { x0: 167, x1: 172, y: 9, label: 'FROSTVEIL TUNDRA', sub: 'REGION 4', theme: 'frost', glow: [[169, 0], [170, 0], [169, 9], [170, 9]], region: 'Frostveil Tundra', level: 30,
+      hint: 'Frostbite Pass climbs north to Region 4, the Frostveil Tundra.' });
+    gateway(maps.frostveil, { x0: 87, x1: 92, y: 138, label: 'SNOWCREST TOWN', sub: 'FROSTVEIL TUNDRA', theme: 'frost', glow: [[89, 139], [90, 139]], region: 'Frostveil Tundra', level: 30,
+      hint: 'Welcome to the Frostveil Tundra, Region 4! Snowcrest Town is just ahead.' });
     gateway(v, { x0: 86, x1: 90, y: 31, label: 'EMBERFALL HIGHLANDS', sub: 'VIA EMBERSTONE CAVE', theme: 'ember', glow: [[88, 30]], region: 'Emberfall Highlands', level: 10,
       hint: 'Through Emberstone Cave lies the road to Region 2, the Emberfall Highlands.' });
     gateway(c, { x0: 36, x1: 39, y: 14, label: 'EMBERFALL HIGHLANDS', sub: 'REGION 2', theme: 'ember', glow: [[37, 15], [38, 15]], region: 'Emberfall Highlands', level: 10,
@@ -1341,7 +1504,8 @@
   }
 
   function build() {
-    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure() };
+    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang() };
+    frostbitePass(maps.emberfall);
     secretPlaces(maps);
     districts(maps);
     maps.rocket_keep = rocketKeep(['valley', 9, 145]);
@@ -1353,9 +1517,9 @@
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
-      const towns = new Set(['village', 'cinderpeak', 'azureport']);
+      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
-      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'GFS' : 'GF';
+      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
       // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and
       // never in a house's yard or its path.
       const yards = new Set();
@@ -1366,7 +1530,7 @@
       // (the forest places; beside trees and palms), roads and walkways, and grass for the rest (tall grass, short grass,
       // scorched grass, sand dunes, ash). Each brings only its own types.
       const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
-      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods', 'palm_jungle']);
+      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods', 'palm_jungle', 'shiverwood']);
       m.biome = (x, y) => {
         if (!inb(m, x, y) || m.keep) return ''; // the keep's Pokémon are its own (release 19k)
         const c = m.t[y][x];

@@ -47,7 +47,8 @@ pub fn region_gens(region: usize) -> &'static [u32] {
     match region {
         0 => &[1, 2],
         1 => &[3, 4],
-        _ => &[5, 6],
+        2 => &[5, 6],
+        _ => &[7, 8],
     }
 }
 
