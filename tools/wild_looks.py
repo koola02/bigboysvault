@@ -9,6 +9,10 @@ sprite (96 x 96):
   mouth  [x, y], the front edge between a quarter and three fifths down (below ears and horns): where breath,
          beams and shots leave
   feet   [x, y], the bottom centre
+  top    [x, y], the highest point (a horn, a crest, the top of the head): where horn and head moves start
+  tail   [x, y], the back-most point below the top fifth (a tail tip, a back fin): where tail moves start
+  hand   [x, y], the front-most point between a half and four fifths down (an arm, a claw, a front leg)
+  (release 14c: moves leave from the right part of the body)
   shape  "tall", "wide" or "round", from the box
 Writes data/wild_looks.json ({slug: look, "slug@f": female look}) and merges it into data/wild.json; tools/wild_data.py
 merges it again whenever the data is rebuilt.
@@ -83,7 +87,13 @@ def look(png):
     top_rows = [(x, y) for x, y in pts if y0 + h * 0.25 <= y <= y0 + h * 0.6] or [(x, y) for x, y in pts if y <= y0 + h * 0.6]
     mx, my = min(top_rows, key=lambda p: (p[0], p[1]))
     shape = "tall" if h > w * 1.25 else "wide" if w > h * 1.25 else "round"
-    return {"pal": [hexc(primary), hexc(secondary), hexc(accent), hexc(dark)], "box": [x0, y0, w, h], "mouth": [mx, my], "feet": [x0 + w // 2, y1], "shape": shape}
+    tx, ty = min((p for p in pts if p[1] == y0), key=lambda p: p[0])
+    back = [(x, y) for x, y in pts if y >= y0 + h * 0.2] or pts
+    bx, by = max(back, key=lambda p: (p[0], -p[1]))
+    low = [(x, y) for x, y in pts if y0 + h * 0.5 <= y <= y0 + h * 0.8] or pts
+    hx, hy = min(low, key=lambda p: (p[0], p[1]))
+    return {"pal": [hexc(primary), hexc(secondary), hexc(accent), hexc(dark)], "box": [x0, y0, w, h], "mouth": [mx, my], "feet": [x0 + w // 2, y1], "shape": shape,
+            "top": [tx, ty], "tail": [bx, by], "hand": [hx, hy]}
 
 
 def main():

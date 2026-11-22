@@ -6,6 +6,8 @@
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const ROOT = $('#wa'), CAN = $('#waWorld'), LAYER = $('#waLayer');
+  // Music and sound (release 15a, static/wild-audio.js); silent where the browser can't play sound.
+  const snd = window.WAAUDIO || { place() {}, battle() {}, endBattle() {}, jingle() {}, move() {}, hit() {}, cry() {}, ui() {}, status() {}, stat() {}, settings: null };
   const SIGNED = ROOT.dataset.signed === 'true';
   const SITE_NAME = ROOT.dataset.name || '';
   const API = '/arcade/wild-adventures';
@@ -814,7 +816,7 @@
     const warp = m.warps.find((w) => w.x === P.x && w.y === P.y);
     if (warp) { await fadeTo(async () => { P.map = warp.to; P.x = warp.tx; P.y = warp.ty; P.px = P.x * 16; P.py = P.y * 16; P.dir = warp.dir; placeBuddy(); savePos(true); }); return; }
     const area = m.area(P.x, P.y);
-    if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } }
+    if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } placeMusic(); }
     const wildArea = m.wild(P.x, P.y);
     forageStep(m, wildArea);
     const ob = S && S.outbreak;
@@ -883,7 +885,9 @@
       if (found.length) { budEmoteUntil = performance.now() + 1600; updateHud(); for (const e of found) { toast(e.text, 3000); await sleep(1500); } }
     } catch (_) { /* the steps are simply not counted */ } finally { foraging = false; }
   }
-  async function arrivedQuiet() { if (map().indoor) { lastArea = map().id; $('#waWhere').textContent = map().name; banner(map().name); return; } const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); discover(a); } } }
+  async function arrivedQuiet() { if (map().indoor) { lastArea = map().id; $('#waWhere').textContent = map().name; banner(map().name); placeMusic(); return; } const a = map().area(P.x, P.y); if (a) { lastArea = a; const ar = areaOf(a); if (ar) { $('#waWhere').textContent = ar.name; banner(ar.name); discover(a); } } placeMusic(); }
+  // The tune of where the player stands (each area its own; towns, routes, water, caves, fire, indoors; slower at night).
+  function placeMusic() { const m = map(); snd.place({ map: P.map, area: m.indoor ? m.id : lastArea, indoor: !!m.indoor, dark: !!m.dark, night: nightNow() }); }
   // A place the trainer has not been to yet: Trainer XP and Exp. for the Buddy (or the lead), once.
   const visiting = new Set();
   async function discover(area) {
@@ -1467,7 +1471,7 @@
       pay.disabled = true;
       try {
         const j = await api('heal', { mons: [...picked] });
-        restWarned = false; flashScreen(); updateHud(); closeAsk();
+        restWarned = false; flashScreen(); snd.jingle('heal'); updateHud(); closeAsk();
         toast(`${(j.events && j.events[0] && j.events[0].text) || 'Your Pokémon are fighting fit!'} We hope to see you again!`, 3400);
       } catch (e) { toast(e.message, 3200); sum(); }
     });
@@ -1706,7 +1710,7 @@
     return {
       el,
       set(m) { name.textContent = m.call || m.name; gen.className = `wa-g ${m.gender || ''}`; gen.textContent = m.gender === 'm' ? '♂' : m.gender === 'f' ? '♀' : ''; love.hidden = true; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
-      hp(hp, max, instant) { if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
+      hp(hp, max, instant) { this.ratio = hp / Math.max(1, max); if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
       status(s) { st.hidden = !s; st.className = `wb-tag wb-status ${s || ''}`; st.textContent = STATUS_NAME[s] || ''; mark(); const img = el.dataset.img && document.getElementById(el.dataset.img); if (img) { img.classList.remove('st-par', 'st-brn', 'st-psn', 'st-tox', 'st-slp', 'st-frz'); if (s) img.classList.add(`st-${s}`); } },
       confused(on) { conf.hidden = !on; mark(); },
       inLove(on) { love.hidden = !on; mark(); },
@@ -1738,6 +1742,7 @@
     if (!B) { mode = 'world'; return; }
     const wild = B.wild;
     const m = map();
+    snd.battle(['epic', 'celestial', 'divine'].includes(B.tier) ? 'legend' : 'wild');
     const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
     const wx = h('span', { class: 'wb-wx', hidden: true });
     const setWeather = (w) => { field.dataset.wx = w || ''; wx.hidden = !w; wx.textContent = WEATHER[w] || ''; };
@@ -1781,7 +1786,7 @@
     const fxs = FX ? FX.stage(field, sideImg) : null;
     let lastMove = null;
     const lookOf = (mon) => { const s = mon && D.species[mon.sp]; if (!s) return null; return (mon.gender === 'f' && s.look_f) || s.look || null; };
-    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t), kind: u && D.species[u.sp] }, extra); };
+    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t), kind: u && D.species[u.sp], tkind: t && D.species[t.sp], uhp: sideHud(userSide).ratio ?? 1 }, extra); };
     const moveData = (slug, e) => (D.moves[slug] ? Object.assign({ slug }, D.moves[slug]) : { slug, type: e.type, cls: e.cls });
     const otherSide = (s) => (s === 'me' ? 'foe' : 'me');
     if (fxs) {
@@ -1798,23 +1803,27 @@
     async function play(list) {
       for (const e of list) {
         switch (e.t) {
-          case 'appear': await line(e.text, 1100); break;
-          case 'send': { mineId = e.mon; const mm = mine(); if (mm) showMine(mm); meHud.confused(false); meHud.seeded(false); meHud.stages([]); if (FX) FX.sendIn(fxs, meImg); await line(e.text, 700); break; }
-          case 'stat': { if (e.stages) sideHud(e.side).stages(e.stages); if (FX) FX.stat(fxs, fxo(otherSide(e.side), { up: e.up })); else fxStat(e.side, e.up); await line(e.text, 900); break; }
+          case 'appear': snd.cry(wild, D.species[wild.sp]); await line(e.text, 1100); break;
+          case 'send': { mineId = e.mon; const mm = mine(); if (mm) { showMine(mm); snd.cry(mm, D.species[mm.sp]); } meHud.confused(false); meHud.seeded(false); meHud.stages([]); if (FX) FX.sendIn(fxs, meImg); await line(e.text, 700); break; }
+          case 'stat': { snd.stat(e.up); if (e.stages) sideHud(e.side).stages(e.stages); if (FX) FX.stat(fxs, fxo(otherSide(e.side), { up: e.up })); else fxStat(e.side, e.up); await line(e.text, 900); break; }
           case 'seeded': sideHud(e.side).seeded(true); fxRing(e.side, '#7fd858'); await line(e.text, 900); break;
           case 'cured': await line(e.text, 800); break;
           case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 900); break;
           case 'protect': fxShield(e.side); await line(e.text, 900); break;
           case 'move': {
             lastType = e.type || 'normal';
+            snd.move({ moveData: moveData(e.move, e), userMon: monOf(e.side), kind: monOf(e.side) && D.species[monOf(e.side).sp] });
             if (FX) { const md = moveData(e.move, e); lastMove = { side: e.side, md }; await Promise.all([line(e.text, 600), FX.move(fxs, fxo(e.side, { type: e.type || md.type, move: e.move, moveData: md }))]); break; }
             const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 700); break;
           }
           case 'hit': {
             const other = e.side;
             // A hit from a move lands with its impact; recoil, weather and the like just flash.
-            if (FX && lastMove && e.eff != null && lastMove.side !== other) FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff }));
+            let hs = 0;
+            if (lastMove && e.eff != null && lastMove.side !== other) snd.hit({ moveData: lastMove.md, crit: e.crit, eff: e.eff });
+            if (FX && lastMove && e.eff != null && lastMove.side !== other) { FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff })); hs = fxs.hitstopMs || 0; }
             else { const img = sideImg(other); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (!FX && e.dmg) fxHit(other, lastType); if (!FX && e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } }
+            if (hs) await sleep(hs);
             if (e.dmg) popDamage(other, e.dmg, e.crit, e.eff);
             sideHud(other).hp(e.hp, e.max); await sleep(450); if (e.text) await line(e.text, 800); break;
           }
@@ -1823,11 +1832,12 @@
           case 'weather': setWeather(e.weather); await line(e.text, 1000); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 900); break;
           case 'infatuated': sideHud(e.side).inLove(true); await line(e.text, 900); break;
-          case 'immune': await line(e.text, 900); break;
+          case 'immune': snd.ui('fizzle'); if (FX && lastMove) FX.fizzle(fxs, fxo(lastMove.side, { moveData: lastMove.md })); await line(e.text, 900); break;
           case 'heal': sideHud(e.side).hp(e.hp, e.max); if (e.status_cleared) sideHud(e.side).status(''); await sleep(350); if (e.text) await line(e.text, 800); break;
-          case 'status': sideHud(e.side).status(e.status); if (e.status) { if (FX) FX.status(fxs, fxo(otherSide(e.side), { ail: e.status })); else fxRing(e.side, STATUS_C[e.status] || '#fff'); } await line(e.text, 900); break;
-          case 'faint': if (FX) await FX.faint(fxs, sideImg(e.side)); sideImg(e.side).classList.add('faint'); await sleep(FX ? 150 : 450); await line(e.text, 1000); break;
+          case 'status': sideHud(e.side).status(e.status); if (e.status) { snd.status(e.status); if (FX) FX.status(fxs, fxo(otherSide(e.side), { ail: e.status })); else fxRing(e.side, STATUS_C[e.status] || '#fff'); } await line(e.text, 900); break;
+          case 'faint': snd.ui('faint'); if (FX) await FX.faint(fxs, sideImg(e.side)); sideImg(e.side).classList.add('faint'); await sleep(FX ? 150 : 450); await line(e.text, 1000); break;
           case 'throw': {
+            snd.ui('throw');
             ballEl = h('div', { class: 'wb-ball', style: `--bc:${BALL_C[e.ball] || '#e33'};left:18%;bottom:30%` });
             field.append(ballEl);
             const fr = foeImg.getBoundingClientRect(), fl = field.getBoundingClientRect();
@@ -1841,15 +1851,15 @@
           }
           case 'shake': {
             if (e.crit) await line('A critical capture!', 700);
-            for (let i = 0; i < e.shakes; i++) { await sleep(350); ballEl.classList.remove('wobble'); void ballEl.offsetWidth; ballEl.classList.add('wobble'); await sleep(600); }
+            for (let i = 0; i < e.shakes; i++) { await sleep(350); snd.ui('shake'); ballEl.classList.remove('wobble'); void ballEl.offsetWidth; ballEl.classList.add('wobble'); await sleep(600); }
             await sleep(300);
             if (e.caught) { const st = h('div', { class: 'wb-stars', style: `left:${ballEl.style.left};top:${parseFloat(ballEl.style.top) - 20}px` }, '✦ ✦ ✦'); field.append(st); }
-            else { ballEl.remove(); ballEl = null; foeImg.classList.remove('into-ball'); flash(field); }
+            else { snd.ui('pop'); ballEl.remove(); ballEl = null; foeImg.classList.remove('into-ball'); flash(field); }
             break;
           }
           case 'caught': await line(e.text, 1400); break;
           case 'xp': await line(e.text, 800); if (e.mon === mineId) { const mm = mine(); if (mm) meHud.xp(Object.assign({}, mm, { xp: e.xp })); } break;
-          case 'level': if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } await line(e.text, 1000); break;
+          case 'level': snd.jingle('level'); if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } await line(e.text, 1000); break;
           case 'learn_ask': asks.push(e); await line(e.text, 1000); break;
           case 'evolve': evos.push(e); break;
           case 'evolve_ask': await line(e.text, 1000); break;
@@ -1931,6 +1941,7 @@
     }
     async function finish() {
       advanceHook = null;
+      snd.endBattle(result);
       await sleep(300);
       root.style.transition = 'opacity .35s'; root.style.opacity = '0'; await sleep(360); root.remove();
       for (const e of evos) await evolveScene(e);
@@ -1961,6 +1972,7 @@
     if (first.none || mode === 'battle') { pvpOpen = false; return; }
     closeAsk(); held.clear(); pathQueue = [];
     const before = mode === 'pvp' ? 'world' : 'world'; mode = 'pvp';
+    snd.battle('trainer');
     let V = first.pvp, lastTurn = -1, playing = false, picks = [], gone = false;
     const played = new Set();
     const root = h('section', { class: 'wb pvp', 'aria-label': 'Trainer Battle' });
@@ -2012,7 +2024,7 @@
     const fxs = FX ? FX.stage(field, sideImg) : null;
     let lastMove = null;
     const lookOf = (mon) => { const s = mon && D.species[mon.sp]; if (!s) return null; return (mon.gender === 'f' && s.look_f) || s.look || null; };
-    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t), kind: u && D.species[u.sp] }, extra); };
+    const fxo = (userSide, extra) => { const u = monOf(userSide), t = monOf(userSide === 'me' ? 'foe' : 'me'); return Object.assign({ user: userSide, target: userSide === 'me' ? 'foe' : 'me', userMon: u, targetMon: t, ulook: lookOf(u), tlook: lookOf(t), kind: u && D.species[u.sp], tkind: t && D.species[t.sp], uhp: sideHud(userSide).ratio ?? 1 }, extra); };
     const moveData = (slug, e) => (D.moves[slug] ? Object.assign({ slug }, D.moves[slug]) : { slug, type: e.type, cls: e.cls });
     const otherSide = (s) => (s === 'me' ? 'foe' : 'me');
     if (fxs) {
@@ -2028,12 +2040,16 @@
         switch (e.t) {
           case 'send': { const m = monById(e.side, e.index); if (m) showSide(e.side, Object.assign({}, m, e.side === 'me' ? { hp: m.max } : {})); await line(e.text, 800); break; }
           case 'move': {
+            snd.move({ moveData: moveData(e.move, e), userMon: monOf(e.side), kind: monOf(e.side) && D.species[monOf(e.side).sp] });
             if (FX) { const md = moveData(e.move, e); lastMove = { side: e.side, md }; await Promise.all([line(e.text, 550), FX.move(fxs, fxo(e.side, { type: e.type || md.type, move: e.move, moveData: md }))]); break; }
             const img = sideImg(e.side); img.classList.remove('lunge-me', 'lunge-foe'); void img.offsetWidth; img.classList.add(e.side === 'me' ? 'lunge-me' : 'lunge-foe'); await line(e.text, 650); break;
           }
           case 'hit': {
-            if (FX && lastMove && e.eff != null && lastMove.side !== e.side) FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff }));
+            let hs = 0;
+            if (lastMove && e.eff != null && lastMove.side !== e.side) snd.hit({ moveData: lastMove.md, crit: e.crit, eff: e.eff });
+            if (FX && lastMove && e.eff != null && lastMove.side !== e.side) { FX.impact(fxs, fxo(lastMove.side, { type: lastMove.md.type, move: lastMove.md.slug, moveData: lastMove.md, crit: e.crit, eff: e.eff })); hs = fxs.hitstopMs || 0; }
             else { const img = sideImg(e.side); img.classList.remove('hit'); void img.offsetWidth; img.classList.add('hit'); if (!FX && e.crit) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } }
+            if (hs) await sleep(hs);
             sideHud(e.side).hp(e.hp, e.max); await sleep(420); if (e.text) await line(e.text, 750); break;
           }
           case 'heal': sideHud(e.side).hp(e.hp, e.max); await sleep(300); if (e.text) await line(e.text, 750); break;
@@ -2042,7 +2058,7 @@
           case 'seeded': sideHud(e.side).seeded(true); await line(e.text, 850); break;
           case 'confused': sideHud(e.side).confused(!e.off); await line(e.text, 800); break;
           case 'infatuated': sideHud(e.side).inLove(true); await line(e.text, 800); break;
-          case 'faint': if (FX) await FX.faint(fxs, sideImg(e.side)); sideImg(e.side).classList.add('faint'); await sleep(FX ? 120 : 400); await line(e.text, 900); break;
+          case 'faint': snd.ui('faint'); if (FX) await FX.faint(fxs, sideImg(e.side)); sideImg(e.side).classList.add('faint'); await sleep(FX ? 120 : 400); await line(e.text, 900); break;
           case 'weather': field.dataset.wx = e.weather || ''; await line(e.text, 900); break;
           case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 850); break;
           case 'end': await line(e.text, 1200); break;
@@ -2101,6 +2117,7 @@
     }
     function results() {
       const won = V.winner === 'me', none = V.winner === 'none';
+      snd.endBattle(won ? 'won' : none ? '' : 'lost');
       const dur = V.duration || 0;
       const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: m.name }), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
       const box = h('div', { class: 'pv-result' },
@@ -2139,7 +2156,7 @@
       if (!menu.children.length || V.me.chose) choose();
     }
     function finish() {
-      gone = true; clearInterval(poll); root.remove(); pvpOpen = false; mode = before; updateHud();
+      gone = true; clearInterval(poll); root.remove(); pvpOpen = false; mode = before; updateHud(); snd.endBattle('');
       api('save').then(() => { updateHud(); playLater(); }).catch(() => {});
     }
     let busy = false;
@@ -2177,6 +2194,7 @@
     const from = Object.values(D.species).find((x) => x.name === e.from);
     const img = h('img', { src: spr(from ? from.id : e.id, { anim: true }), alt: '' });
     const p = h('p', null, `What? ${e.from} is evolving!`);
+    snd.jingle('evolve');
     const box = h('div', { class: 'we' }, img, p); LAYER.append(box);
     await sleep(900); img.classList.add('glow'); await sleep(3000);
     img.classList.remove('glow'); img.src = spr(e.id, { anim: true });
@@ -2223,18 +2241,18 @@
     if (!S || !S.starter) return;
     savePos();
     mode = 'menu'; held.clear(); pathQueue = [];
-    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ['trainers', 'Other Trainers'], ['trades', tradeCount ? `Trades (${tradeCount})` : 'Trades'], ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
+    const tabs = [['team', 'Team'], ['dex', 'Pokédex'], ['bag', 'Bag'], ['trainer', 'Trainer'], ['trainers', 'Other Trainers'], ['trades', tradeCount ? `Trades (${tradeCount})` : 'Trades'], ['settings', 'Settings'], ...(tab === 'shop' ? [['shop', 'Pokémart']] : [])];
     let cur = tab;
     const body = h('div', { class: 'wm-in' });
     const bar = h('div', { class: 'wm-tabs', role: 'tablist' });
     const titleEl = h('h2');
     const summary = h('div', { class: 'wm-me' });
-    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); playLater(); };
+    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater(); };
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
       h('div', { class: 'wm-bar' }, titleEl, h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       summary, bar, h('div', { class: 'wm-body' }, body));
     LAYER.append(root);
-    closeMenuHook = close;
+    closeMenuHook = close; snd.ui('open');
     const show = (t, arg) => {
       cur = t;
       summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
@@ -2246,11 +2264,35 @@
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'), h('div', { class: 'wa-row' }, h('a', { class: 'wa-btn ghost sm', href: '/arcade' }, 'Back To Arcade')));
-      const done = ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow })[t](body, arg, show);
+      const done = ({ team: teamTab, dex: dexTab, bag: bagTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
     show(tab, detail);
+  }
+
+  // Settings (release 14b): how battles look, kept on this device.
+  function settingsTab(body) {
+    const FX = window.WAFX;
+    const group = (label, opts, get, set) => {
+      const chips = h('div', { class: 'wa-chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(get() === v), onclick: (e) => { set(v); chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); } }, l)));
+      return h('div', { class: 'ws-row' }, h('b', null, label), chips);
+    };
+    const A = snd.settings;
+    const slider = (label, get, set) => {
+      const out = h('span', { class: 'ws-val' }, `${get()}%`);
+      const input = h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(get()), 'aria-label': label, oninput: (e) => { set(Number(e.target.value)); out.textContent = `${get()}%`; }, onchange: () => snd.ui('tap') });
+      return h('div', { class: 'ws-row' }, h('b', null, label), h('div', { class: 'ws-slide' }, input, out));
+    };
+    if (A) body.append(h('section', { class: 'ws' }, h('h3', null, 'Sound'),
+      group('Play Sound', [['on', 'On'], ['off', 'Off']], () => (A.on ? 'on' : 'off'), (v) => { A.on = v === 'on'; if (A.on) snd.ui('select'); }),
+      slider('Music', () => A.music, (v) => { A.music = v; }),
+      slider('Sound Effects', () => A.sfx, (v) => { A.sfx = v; })));
+    if (!FX) { body.append(h('p', { class: 'wm-empty' }, 'Battle animations aren’t available on this device.')); return; }
+    body.append(h('section', { class: 'ws' }, h('h3', null, 'Battle Animations'),
+      group('Animation Speed', [['normal', 'Normal'], ['fast', 'Fast'], ['skip', 'Skip']], () => FX.settings.speed, (v) => { FX.settings.speed = v; }),
+      group('Camera', [['gentle', 'Gentle'], ['strong', 'Strong'], ['off', 'Off']], () => FX.settings.camera, (v) => { FX.settings.camera = v; }),
+      group('Calm Motion', [['', 'Like My Device'], ['on', 'On'], ['off', 'Off']], () => FX.settings.calmChoice, (v) => { if (v) FX.settings.calm = v === 'on'; else FX.settings.clearCalm(); })));
   }
 
   function monCard(p, onClick) {
@@ -2868,7 +2910,8 @@
   requestAnimationFrame(frame);
   // ---------------------------------------------------------------- the Effect Lab (release 13c; admins, ?lab=1)
   // Pick a move, an attacker and a target, and replay it at any speed, calm or not, with any seed; Sweep plays one move
-  // on ten different Pokémon, which is the quickest way to see whether a rule looks wrong.
+  // on ten different Pokémon, which is the quickest way to see whether a rule looks wrong. Release 14e: Compare plays
+  // the move with two DNAs side by side and says how different they are; every play draws its frame times.
   function effectLab() {
     const FX = window.WAFX;
     const moves = Object.entries(D.moves).sort((a, b) => a[1].name.localeCompare(b[1].name));
@@ -2883,42 +2926,106 @@
     const size = h('input', { type: 'range', min: '0', max: '255', value: '128', 'aria-label': 'Size' });
     const shiny = h('input', { type: 'checkbox', 'aria-label': 'Shiny' }), calm = h('input', { type: 'checkbox', 'aria-label': 'Calm' });
     const seed = h('input', { class: 'input', type: 'number', value: '1', style: 'width:90px', 'aria-label': 'Seed' });
+    const wxSel = sel([['', 'None'], ['rain', 'Rain'], ['sun', 'Harsh Sunlight'], ['sand', 'Sandstorm'], ['hail', 'Hail']], '');
+    const terSel = sel([['', 'None'], ['electric', 'Electric'], ['grassy', 'Grassy'], ['misty', 'Misty'], ['psychic', 'Psychic']], '');
+    const hitSel = sel([['1', 'Normal'], ['crit', 'Critical Hit'], ['2', 'Super Effective'], ['4', 'Extremely Effective'], ['0.5', 'Not Very Effective']], '1');
+    const camSel = sel([['gentle', 'Gentle'], ['strong', 'Strong'], ['off', 'Off']], FX.settings.camera);
+    const hpIn = h('input', { type: 'range', min: '1', max: '100', value: '100', 'aria-label': 'Health' });
+    const lvIn = h('input', { type: 'range', min: '1', max: '100', value: '50', 'aria-label': 'Level' });
+    const frIn = h('input', { type: 'range', min: '0', max: '255', value: '70', 'aria-label': 'Friendship' });
     const newDna = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     const dnaIn = h('input', { class: 'input', value: newDna(), style: 'width:min(78vw,300px);font-family:monospace', 'aria-label': 'DNA', maxlength: '32' });
-    let rate = 1;
+    let rate = 1, lastFrames = [];
     const field = h('div', { class: 'wb-field meadow' });
     const foeImg = h('img', { class: 'wb-sprite foe', alt: '' }), meImg = h('img', { class: 'wb-sprite me', alt: '' });
     field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg);
     const sideImg = (s) => (s === 'me' ? meImg : foeImg);
     const fxs = FX.stage(field, sideImg);
+    // The second field for Compare: the same move and Pokémon with another DNA.
+    const field2 = h('div', { class: 'wb-field meadow', hidden: true });
+    const foeImg2 = h('img', { class: 'wb-sprite foe', alt: '' }), meImg2 = h('img', { class: 'wb-sprite me', alt: '' });
+    field2.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg2, meImg2);
+    const fxs2 = FX.stage(field2, (s) => (s === 'me' ? meImg2 : foeImg2));
+    const fields = h('div', { class: 'lab-fields' }, field, field2);
+    const dnaB = h('input', { class: 'input', value: '', style: 'width:min(78vw,300px);font-family:monospace', 'aria-label': 'Second DNA', maxlength: '32' });
+    const cmp = h('input', { type: 'checkbox', 'aria-label': 'Compare' });
+    const meter = h('p', { class: 'lab-meter', 'aria-live': 'polite' });
+    const graph = h('canvas', { class: 'lab-graph', width: '600', height: '90', 'aria-label': 'Frame Times' });
+    const graphNote = h('p', { class: 'lab-meter' });
     const info = h('pre', { class: 'lab-recipe' });
-    const mon = (sp, side) => ({ sp, id: Number(seed.value) * 7 + (side === 'me' ? 1 : 2), gender: side === 'me' ? genSel.value : 'm', shiny: side === 'me' && shiny.checked, size: side === 'me' ? Number(size.value) : 128, pers: side === 'me' ? persSel.value : 'calm', nature: side === 'me' ? natSel.value : 'hardy', dna: side === 'me' ? dnaIn.value.trim().toLowerCase() : '' });
+    const mon = (sp, side) => ({ sp, id: Number(seed.value) * 7 + (side === 'me' ? 1 : 2), gender: side === 'me' ? genSel.value : 'm', shiny: side === 'me' && shiny.checked, size: side === 'me' ? Number(size.value) : 128, pers: side === 'me' ? persSel.value : 'calm', nature: side === 'me' ? natSel.value : 'hardy', dna: side === 'me' ? dnaIn.value.trim().toLowerCase() : '', level: side === 'me' ? Number(lvIn.value) : 50, friend: side === 'me' ? Number(frIn.value) : 70 });
     const picOf = (m) => { const s = D.species[m.sp]; return m.gender === 'f' && s.gdiff && s.id < 10000 ? `female/${s.id}` : s.id; };
     const lookOf = (m) => { const s = D.species[m.sp]; return (m.gender === 'f' && s.look_f) || s.look || null; };
-    const show = () => { const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'); meImg.src = spr(picOf(a), { anim: true, back: true, shiny: a.shiny }); foeImg.src = spr(picOf(d), { anim: true }); paintSpinda(meImg, Object.assign({ pic: picOf(a) }, a), true); };
+    const show = () => {
+      const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe');
+      meImg.src = spr(picOf(a), { anim: true, back: true, shiny: a.shiny }); foeImg.src = spr(picOf(d), { anim: true }); paintSpinda(meImg, Object.assign({ pic: picOf(a) }, a), true);
+      field2.hidden = !cmp.checked; fields.classList.toggle('two', cmp.checked);
+      if (cmp.checked) { if (!/^[0-9a-f]{32}$/.test(dnaB.value.trim())) dnaB.value = newDna(); meImg2.src = meImg.src; foeImg2.src = foeImg.src; paintSpinda(meImg2, Object.assign({ pic: picOf(a) }, a, { dna: dnaB.value.trim() }), true); }
+    };
+    // How different two DNAs make the same move: the share of its look that changes (timing, size, spread, curve,
+    // wobble, particles, burst angle, beam, rings, colour turn, and the DNA's head, trail, landing, rhythm and motif).
+    const difference = (oA, oB) => {
+      const a = FX.contextFor(oA), b = FX.contextFor(oB);
+      const num = [['tempo', 0.5], ['scale', 0.5], ['spread', 0.9], ['arcBias', 0.3], ['wobble', 3], ['density', 0.6], ['burstRot', 6.3], ['beamAdd', 2], ['ringExtra', 1]];
+      const parts = num.map(([k, r]) => Math.min(1, Math.abs((a[k] || 0) - (b[k] || 0)) / r));
+      for (const k of ['head', 'trail', 'hit', 'rhythm']) parts.push(a.dialect[k] === b.dialect[k] ? 0 : 1);
+      for (const k of ['motif', 'impact', 'flair', 'trail']) parts.push(a[k] === b[k] ? 0 : 1);
+      return Math.round((100 * parts.reduce((s, v) => s + v, 0)) / parts.length);
+    };
+    // Frame times of the last play: each bar is one frame; the lines are 60 and 30 frames a second.
+    const drawGraph = (log) => {
+      const g = graph.getContext('2d'), W = graph.width, H = graph.height; g.clearRect(0, 0, W, H);
+      if (!log.length) { graphNote.textContent = ''; return; }
+      const y = (ms) => H - Math.min(H, (ms / 50) * H), bw = Math.max(1, Math.floor(W / Math.max(60, log.length)));
+      g.fillStyle = '#1a1f30'; g.fillRect(0, 0, W, H);
+      log.slice(-Math.floor(W / bw)).forEach((ms, i) => { g.fillStyle = ms > 33.4 ? '#ff6a5a' : ms > 17.5 ? '#ffd166' : '#7fe8a0'; g.fillRect(i * bw, y(ms), Math.max(1, bw - 1), H - y(ms)); });
+      g.strokeStyle = 'rgba(255,255,255,.45)'; g.setLineDash([4, 4]); for (const ms of [16.7, 33.3]) { g.beginPath(); g.moveTo(0, y(ms) + 0.5); g.lineTo(W, y(ms) + 0.5); g.stroke(); } g.setLineDash([]);
+      const avg = log.reduce((s, v) => s + v, 0) / log.length, worst = Math.max(...log);
+      graphNote.textContent = `${log.length} frames · Average ${avg.toFixed(1)} ms · Slowest ${worst.toFixed(1)} ms · Device level ${title(FX.tier)}`;
+    };
     const play = async (hitOnly) => {
-      FX.settings.calm = calm.checked;
+      FX.settings.calm = calm.checked; FX.settings.camera = camSel.value;
+      field.dataset.wx = wxSel.value; field.dataset.terrain = terSel.value;
       const a = mon(atkSel.value, 'me'), d = mon(defSel.value, 'foe'), slug = moveSel.value, md = Object.assign({ slug }, D.moves[slug]);
-      const o = { user: 'me', target: 'foe', userMon: a, targetMon: d, ulook: lookOf(a), tlook: lookOf(d), kind: D.species[a.sp], type: md.type, move: slug, moveData: md, lab: rate };
-      info.textContent = JSON.stringify(FX.recipeFor(md, { type: FX.TYPE[md.type] || FX.TYPE.normal }), null, 1).slice(0, 1500);
-      if (!hitOnly) await FX.move(fxs, o);
-      if (md.cls !== 'status') await FX.impact(fxs, Object.assign({}, o, { crit: false, eff: 1 }));
+      const o = { user: 'me', target: 'foe', userMon: a, targetMon: d, ulook: lookOf(a), tlook: lookOf(d), kind: D.species[a.sp], tkind: D.species[d.sp], uhp: Number(hpIn.value) / 100, type: md.type, move: slug, moveData: md, lab: rate };
+      info.textContent = JSON.stringify(FX.recipeFor(md, FX.contextFor(o)), null, 1).slice(0, 1500);
+      const hit = { crit: hitSel.value === 'crit', eff: hitSel.value === 'crit' ? 1 : Number(hitSel.value) };
+      const once = async (st, oo, loud) => { if (!hitOnly) { if (loud) snd.move(oo); await FX.move(st, oo); } if (md.cls !== 'status') { if (loud) snd.hit(Object.assign({}, oo, hit)); await FX.impact(st, Object.assign({}, oo, hit)); } };
+      fxs.frameLog = [];
+      if (cmp.checked) {
+        field2.dataset.wx = wxSel.value; field2.dataset.terrain = terSel.value;
+        const o2 = Object.assign({}, o, { userMon: Object.assign({}, a, { dna: dnaB.value.trim().toLowerCase() }) });
+        meter.textContent = `The two DNAs make this move ${difference(o, o2)}% different.`;
+        await Promise.all([once(fxs, o, true), once(fxs2, o2)]);
+      } else { meter.textContent = ''; await once(fxs, o, true); }
+      lastFrames = fxs.frameLog; drawGraph(lastFrames); fxs.frameLog = null;
     };
     const sweep = async () => { const pool = kinds.filter(([, s]) => !s.mega); for (let i = 0; i < 10; i++) { atkSel.value = pool[(Number(seed.value) * 31 + i * 97) % pool.length][0]; dnaIn.value = newDna(); show(); await sleep(450); await play(); await sleep(300); } };
     const speedBtn = (r, t) => h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { rate = r; play(); } }, t);
-    for (const el of [atkSel, defSel, genSel, shiny]) el.addEventListener('change', show);
+    for (const el of [atkSel, defSel, genSel, shiny, cmp]) el.addEventListener('change', show);
     const row = (...k) => h('div', { class: 'lab-row' }, ...k);
     const lbl = (t, el) => h('label', { class: 'lab-l' }, h('span', null, t), el);
-    LAYER.append(h('section', { class: 'wb lab', 'aria-label': 'Effect Lab' }, field, h('div', { class: 'wb-panel lab-panel' },
+    LAYER.append(h('section', { class: 'wb lab', 'aria-label': 'Effect Lab' }, fields, h('div', { class: 'wb-panel lab-panel' },
       h('h2', null, 'Effect Lab'),
       row(lbl('Move', moveSel), lbl('Attacker', atkSel), lbl('Target', defSel)),
       row(lbl('Gender', genSel), lbl('Personality', persSel), lbl('Nature', natSel), lbl('Size', size), lbl('Shiny', shiny), lbl('Calm', calm), lbl('Seed', seed)),
+      row(lbl('Weather', wxSel), lbl('Terrain', terSel), lbl('Hit', hitSel), lbl('Camera', camSel), lbl('Health', hpIn), lbl('Level', lvIn), lbl('Friendship', frIn)),
       row(lbl('DNA', dnaIn), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { dnaIn.value = newDna(); play(); } }, 'Make New DNA')),
+      row(lbl('Compare', cmp), lbl('Second DNA', dnaB), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { cmp.checked = true; dnaB.value = newDna(); show(); play(); } }, 'Compare With New DNA')),
+      meter, graph, graphNote,
       row(h('button', { type: 'button', class: 'wa-btn sm', onclick: () => { rate = 1; play(); } }, 'Play'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => play(true) }, 'Play Hit Only'), speedBtn(0.5, 'Play Half Speed'), speedBtn(0.25, 'Play Quarter Speed'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: sweep }, 'Play On Ten Pokémon')),
       info)));
     show();
-    window.__lab = { play, show, sel: { moveSel, atkSel, defSel, genSel, persSel, natSel, size, shiny, calm, seed, dnaIn }, fxs };
+    window.__labSpecies = (sp) => D.species[sp]; window.__labMove = (slug) => Object.assign({ slug }, D.moves[slug]);
+    window.__lab = { play, show, difference, get lastFrames() { return lastFrames; }, sel: { moveSel, atkSel, defSel, genSel, persSel, natSel, size, shiny, calm, seed, dnaIn, wxSel, terSel, hitSel, camSel, hpIn, lvIn, frIn, cmp, dnaB }, fxs, fxs2 };
   }
+
+  // A soft tap on buttons and tabs (the walking pad and Run stay quiet; Close sounds like going back).
+  ROOT.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('button, [role="tab"], a.wa-btn');
+    if (!b || b.disabled || b.closest('.wa-dpad') || b.id === 'waRun' || b.matches('[type="range"]')) return;
+    snd.ui(b.matches('.wa-x') ? 'back' : 'tap');
+  }, true);
 
   (async function boot() {
     const bar = $('#waBar'), status = $('#waStatus'), go = $('#waGo');

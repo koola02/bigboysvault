@@ -125,7 +125,7 @@ button { font: inherit; color: inherit; }
 @keyframes waBanner { 0% { transform: translateX(-105%); } 12%, 82% { transform: none; } 100% { transform: translateX(-105%); } }
 
 /* ---------- battle ---------- */
-.wb { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; background: #0b0d14; animation: wbIn .45s ease-out; }
+.wb { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; background: #0b0d14; animation: wbIn .45s ease-out; overflow: hidden; }
 @keyframes wbIn { 0% { clip-path: inset(50% 0 50% 0); filter: brightness(3); } 60% { filter: brightness(1.4); } 100% { clip-path: inset(0); } }
 .wb-field { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--sky, linear-gradient(#9fd8ff, #d9f2ff 55%, #b6e39a 55%, #8fcf6d)); }
 .wb-field.meadow, .wb-field.village { --sky: linear-gradient(#8fd0ff 0%, #d8f1ff 52%, #a9de86 52%, #7cc25b 100%); }
@@ -177,7 +177,7 @@ button { font: inherit; color: inherit; }
 .wb-flash { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: #fff; animation: wbFlash .35s ease-out forwards; }
 @keyframes wbFlash { from { opacity: .85; } to { opacity: 0; } }
 
-.wb-panel { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: #10131f; box-shadow: inset 0 2px 0 var(--line-2); }
+.wb-panel { position: relative; z-index: 3; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: #10131f; box-shadow: inset 0 2px 0 var(--line-2); }
 .wb-text { margin: 0; min-height: 3em; padding: 10px 14px; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-size: 1.02rem; cursor: pointer; }
 .wb-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 720px) { .wb-menu.top { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -252,6 +252,15 @@ button { font: inherit; color: inherit; }
 .wa-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .wa-chip { min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--panel-2); color: var(--muted); font: 700 .85rem var(--font); cursor: pointer; }
 .wa-chip[aria-pressed="true"] { background: var(--gold-tint); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+/* Settings (release 14b) */
+.ws { display: grid; gap: 16px; padding: 14px; border-radius: 14px; background: var(--panel); margin-bottom: 12px; }
+.ws h3 { margin: 0; font-size: 1.02rem; }
+.ws-row { display: grid; gap: 8px; }
+.ws-row > b { font-size: .9rem; color: var(--muted); }
+.ws .wa-chip { min-height: 44px; padding: 0 16px; }
+.ws-slide { display: flex; align-items: center; gap: 12px; }
+.ws-slide input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--gold); }
+.ws-val { min-width: 3.2em; text-align: right; font-weight: 700; color: var(--text, #fff); }
 .wd-count { margin: 0; color: var(--muted); font-size: .9rem; }
 .wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .wd-e { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 10px; border: 0; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; min-width: 0; }
@@ -575,6 +584,12 @@ span.wt-mini { cursor: default; }
 .lab-l select { max-width: min(78vw, 260px); }
 .lab-recipe { max-height: 160px; overflow: auto; font-size: .7rem; background: rgba(0,0,0,.3); padding: 8px; border-radius: 8px; white-space: pre-wrap; }
 .wb.lab .wb-field { min-height: min(62vh, 440px); flex: none; }
+.lab-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; flex: none; width: 100%; }
+.lab-fields .wb-field { width: 100%; }
+.lab-fields .wb-field[hidden] { display: none; }
+@media (min-width: 900px) { .lab-fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lab-meter { margin: 0; font-weight: 700; color: var(--muted); }
+.lab-graph { width: 100%; max-width: 600px; height: auto; border-radius: 8px; background: #1a1f30; }
 @media (max-height: 520px) { .wb-speed { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); right: auto; left: 50%; transform: translateX(-50%); } }
 /* Release 13d: a Pokémon's DNA. */
 .wa-dna { display: inline-flex; gap: 1px; vertical-align: middle; margin-right: 8px; border-radius: 3px; overflow: hidden; }
