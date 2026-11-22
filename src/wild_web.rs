@@ -353,6 +353,8 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         // Release 19b: Poké Tools.
         "tool_buy" => wild::tool_buy(s, &text(body, "key")),
         // Release 19c: breaking things.
+        // Release 19d: a gym's guide hands out its tools.
+        "gym_kit" => wild::gym_kit(s, &text(body, "gym"), now),
         "break" => wild::break_it(s, &text(body, "id"), body["mon"].as_u64().unwrap_or(0), &text(body, "tool"), now, &mut rng),
         "tool_uplift" => wild::tool_uplift(s, &text(body, "key")),
         "tool_equip" => wild::tool_equip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),

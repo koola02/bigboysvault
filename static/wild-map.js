@@ -1171,6 +1171,24 @@
     npc('toolfan', 10, 6, 'villager1', 'left', chat);
     return m;
   }
+  // A gym (release 19d): a climb from the door to the Hearthwarden through four walls, each with one way through, kept
+  // by a thing to break (src/wild/field.rs) or a gym trainer who stands aside once beaten (src/wild/gyms.rs).
+  function gymHall(id, name, back, g) {
+    const m = grid(15, 22, 'Z');
+    m.id = id; m.name = name; m.indoor = true;
+    rect(m, 1, 2, 13, 19, g.floor);
+    for (const [y, gap] of [[17, 7], [13, 11], [9, 3], [5, 7]]) { rect(m, 1, y, 13, 1, g.wall); set(m, gap, y, g.floor); }
+    for (const [x, y] of [[1, 2], [13, 2], [1, 18], [13, 18], [13, 10], [1, 14], [13, 6]]) set(m, x, y, g.deco);
+    set(m, 3, 1, 'b'); set(m, 11, 1, 'b'); set(m, 6, 1, 't'); set(m, 8, 1, 't');
+    set(m, 7, 20, 'e'); set(m, 8, 20, 'e');
+    m.warps.push({ x: 7, y: 20, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 8, y: 20, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    const npc = (nid, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id: nid, x, y, look, dir, lines }, opts));
+    npc(`${id}_guide`, 5, 19, 'attendant', 'right', g.guide, { action: 'gymguide', gym: g.gym });
+    npc(g.t1[0], 12, 14, g.t1[1], 'left', [], { trainer: g.t1[0], blocks: [11, 13] });
+    npc(g.t2[0], 8, 6, g.t2[1], 'left', [], { trainer: g.t2[0], blocks: [7, 5] });
+    npc(g.warden[0], 7, 2, g.warden[1], 'down', [], { trainer: g.warden[0] });
+    return m;
+  }
   function districts(maps) {
     // ---------------------------------------------------------------- Pinewood Village: Victory Row
     const v = maps.valley;
@@ -1181,18 +1199,34 @@
     for (const [x, y] of [[100, 130], [123, 130], [100, 145], [123, 145]]) set(v, x, y, 'y');
     for (const [x, y] of [[109, 131], [114, 131], [109, 137], [114, 137]]) set(v, x, y, 'l');
     for (const [x, y] of [[104, 140], [119, 140]]) set(v, x, y, 'o');
-    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. The Poké Tool Shop is on your right.' });
+    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. Left: Rootwood Gym, the hall of the Rootfire. Right: the Poké Tool Shop.' });
+    const vg = townBuilding(v, 100, 132, 7, 5, 'gym_root', 'Rootwood Gym');
+    v.warps.push({ x: vg.door[0], y: vg.door[1], to: 'gym_valley', tx: 7, ty: 19, dir: 'up' });
     const vt = townBuilding(v, 117, 131, 6, 3, 'toolshop', 'Poké Tool Shop');
     v.warps.push({ x: vt.door[0], y: vt.door[1], to: 'tools_valley', tx: 6, ty: 7, dir: 'up' });
-    v.npcs.push({ id: 'rowkid', x: 106, y: 134, look: 'villager2', dir: 'right', lines: ['They cleared the old trees for Victory Row. Grandpa says the Wardens used to train here, long ago.'] });
+    v.npcs.push({ id: 'rowkid', x: 108, y: 141, look: 'villager2', dir: 'right', lines: ['They cleared the old trees for Victory Row. Grandpa says the Wardens used to train here, long ago.'] });
     // ---------------------------------------------------------------- Cinderpeak Town
     const e = maps.emberfall;
     const et = townBuilding(e, 16, 51, 5, 3, 'toolshop', 'Poké Tool Shop');
+    const eg = townBuilding(e, 37, 45, 7, 4, 'gym_forge', 'Cinderforge Gym');
+    e.warps.push({ x: eg.door[0], y: eg.door[1], to: 'gym_ember', tx: 7, ty: 19, dir: 'up' });
     e.warps.push({ x: et.door[0], y: et.door[1], to: 'tools_ember', tx: 6, ty: 7, dir: 'up' });
     // ---------------------------------------------------------------- Azureport City
     const a = maps.azure;
     const at = townBuilding(a, 4, 94, 5, 3, 'toolshop', 'Poké Tool Shop');
+    const ag = townBuilding(a, 15, 90, 7, 4, 'gym_tide', 'Tidecall Gym');
+    a.warps.push({ x: ag.door[0], y: ag.door[1], to: 'gym_azure', tx: 7, ty: 19, dir: 'up' });
     a.warps.push({ x: at.door[0], y: at.door[1], to: 'tools_azure', tx: 6, ty: 7, dir: 'up' });
+    // ---------------------------------------------------------------- the gyms inside
+    maps.gym_valley = gymHall('gym_valley', 'Rootwood Gym', ['valley', vg.door[0], vg.door[1] + 1], { gym: 'rootwood', floor: 'G', wall: 'B', deco: 'p',
+      guide: ['Welcome to Rootwood Gym, the hall of the Rootfire! Brambles grow across the way. Cut them with a Grass, Bug, Steel, Fire or Dark move, or with Bramble Shears.', 'Hearthwarden Maren waits at the top. Beat her two trainers first.'],
+      t1: ['rootwood_1', 'villager2'], t2: ['rootwood_2', 'bugcatcher'], warden: ['warden_maren', 'hana'] });
+    maps.gym_ember = gymHall('gym_ember', 'Cinderforge Gym', ['emberfall', eg.door[0], eg.door[1] + 1], { gym: 'cinderforge', floor: 'L', wall: 'Z', deco: 'l',
+      guide: ['Welcome to Cinderforge Gym, the hall of the Forgefire! Cracked boulders bar the way. A Fighting, Rock, Ground or Steel move breaks them, or a Rock Hammer.', 'Hearthwarden Idris waits at the top. Beat his two trainers first.'],
+      t1: ['cinderforge_1', 'hiker'], t2: ['cinderforge_2', 'brock'], warden: ['warden_idris', 'kento'] });
+    maps.gym_azure = gymHall('gym_azure', 'Tidecall Gym', ['azure', ag.door[0], ag.door[1] + 1], { gym: 'tidecall', floor: 'w', wall: 'Z', deco: 'p',
+      guide: ['Welcome to Tidecall Gym, the hall of the Tidefire! Ice and driftwood block the way. Fire, Fighting, Rock or Steel moves break the ice; Fighting, Normal, Water or Rock moves the crates. An Ice Pick or a Pry Bar work too.', 'Hearthwarden Coralie waits at the top. Beat her two trainers first.'],
+      t1: ['tidecall_1', 'fisher'], t2: ['tidecall_2', 'misty'], warden: ['warden_coralie', 'marina'] });
     // ---------------------------------------------------------------- the shops inside
     maps.tools_valley = toolShop('tools_valley', 'Pinewood Poké Tools', ['valley', vt.door[0], vt.door[1] + 1], 'clerk', ['A Power Band on my Pikachu and it hits like a Raichu!', 'They sell Grass, Bug and Flying Emblems here. For Fire ones you go to Cinderpeak.']);
     maps.tools_ember = toolShop('tools_ember', 'Cinderpeak Poké Tools', ['emberfall', et.door[0], et.door[1] + 1], 'clerk', ['Cinderpeak smiths forge the best Fire and Steel Emblems in the land.', 'Mend Moss grows on the cooled lava. Pokémon wearing it heal a little every turn.']);

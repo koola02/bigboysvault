@@ -9,14 +9,14 @@ use super::*;
 // map only through the doorways that join them; any jump right after Fly, Dig, the house tunnel or the way out.
 
 /// The maps joined by doorways and paths.
-pub(crate) const MAP_LINKS: [(&str, &str); 8] = [("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
-pub const MAPS: [&str; 9] = ["valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
+pub(crate) const MAP_LINKS: [(&str, &str); 11] = [("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
+pub const MAPS: [&str; 12] = ["gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
 /// The region a map belongs to.
 pub fn map_region(map: &str) -> Option<usize> {
     match map {
-        "valley" | "cave" | "training" | "tools_valley" => Some(0),
-        "emberfall" | "obsidian" | "tools_ember" => Some(1),
-        "azure" | "tools_azure" => Some(2),
+        "valley" | "cave" | "training" | "tools_valley" | "gym_valley" => Some(0),
+        "emberfall" | "obsidian" | "tools_ember" | "gym_ember" => Some(1),
+        "azure" | "tools_azure" | "gym_azure" => Some(2),
         _ => None,
     }
 }

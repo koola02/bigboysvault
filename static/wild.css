@@ -743,6 +743,16 @@ span.wt-mini { cursor: default; }
 .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); }
 @media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); } }
 
+/* Release 19d: the Hearth Marks. */
+.wk-marks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wk-mark { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; background: var(--panel-2); text-align: center; opacity: .55; }
+.wk-mark.got { opacity: 1; box-shadow: inset 0 0 0 1px var(--gold); }
+.wk-mark span { width: 34px; height: 34px; border-radius: 50%; background: #3a3f4a; box-shadow: inset 0 0 0 2px rgba(255,255,255,.15); }
+.wk-mark.got.root span { background: radial-gradient(circle at 40% 35%, #b8f08a, #3f8f3a 60%, #1f4a1c); }
+.wk-mark.got.forge span { background: radial-gradient(circle at 40% 35%, #ffd27a, #e0571f 60%, #6a1f0f); }
+.wk-mark.got.tide span { background: radial-gradient(circle at 40% 35%, #c8f0ff, #2f7fa8 60%, #123a5a); }
+.wk-mark b { font: 800 .8rem/1.2 var(--font); }
+.wk-mark small { color: var(--faint); font-size: .7rem; overflow-wrap: anywhere; }
 /* Release 19b: Poké Tools. A badge per tool: its kind in short, the tier's colour round it (an emblem in its type's colour). */
 .wt-ico { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--tf); box-shadow: inset 0 0 0 2px var(--tr), 0 0 0 1px rgba(0,0,0,.4); color: #fff; font: 900 .6rem/1 var(--font); letter-spacing: .02em; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
 .wt-ico.big { width: 72px; height: 72px; border-radius: 18px; font-size: 1.1rem; box-shadow: inset 0 0 0 3px var(--tr), 0 0 0 1px rgba(0,0,0,.4); }

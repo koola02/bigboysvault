@@ -185,6 +185,10 @@
     store_forge: { roof: '#2a2426', roof2: '#4a4044', sign: 'FORGE', ink: '#ffb070', logo: 'hammer', goods: ['#8a8f9a', '#ff7a2a', '#3a3337'] },
     store_gems: { roof: '#4a2a6a', roof2: '#6a3ab8', sign: 'GEMS', ink: '#e2ccff', logo: 'gem', goods: ['#b07cff', '#5ee0d0', '#ff6a8a'] },
     // Release 19b: the Poké Tool Shops (Pinewood's Victory Row, Cinderpeak, Azureport).
+    // Release 19d: the gyms, each in its Hearth's colours.
+    gym_root: { roof: '#2f5a2a', roof2: '#4a8a3a', sign: 'ROOTWOOD GYM', ink: '#d8f0a0', logo: 'leaf', goods: ['#5fb35a', '#c9a46a', '#e0393b'] },
+    gym_forge: { roof: '#3a2426', roof2: '#7a3a22', sign: 'CINDERFORGE GYM', ink: '#ffb070', logo: 'hammer', goods: ['#ff7a2a', '#8a8f9a', '#f2c94c'] },
+    gym_tide: { roof: '#1f5a7a', roof2: '#2fa6b3', sign: 'TIDECALL GYM', ink: '#bfe9ff', logo: 'wave', goods: ['#6cb8ff', '#ffffff', '#2fa6b3'] },
     toolshop: { roof: '#2f3f6e', roof2: '#4a62a8', sign: 'POKE TOOLS', ink: '#ffd86a', logo: 'tools', goods: ['#f2c94c', '#6cb8ff', '#e0393b'] },
   };
   // The logos: about 14 × 12 pixels each, on a round plate.
@@ -206,6 +210,8 @@
       case 'skewer': px(cx - 7, cy, '#c9a46a', 14, 1); for (const x of [-5, -1, 3]) { px(cx + x, cy - 2, '#8a4a22', 3, 5); px(cx + x, cy - 2, '#b06a32', 3, 1); } break;
       case 'fish': g.fillStyle = '#6a9ab8'; g.beginPath(); g.ellipse(cx - 1, cy, 5, 3, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 7, cy + 3); g.fill(); px(cx - 4, cy - 1, '#1c1f26', 1, 1); px(cx - 3, cy + 1, '#bfe0f0', 5, 1); break;
       case 'gem': g.fillStyle = '#6a3ab8'; g.beginPath(); g.moveTo(cx - 6, cy - 2); g.lineTo(cx - 3, cy - 6); g.lineTo(cx + 3, cy - 6); g.lineTo(cx + 6, cy - 2); g.lineTo(cx, cy + 6); g.fill(); g.fillStyle = '#b07cff'; g.beginPath(); g.moveTo(cx - 3, cy - 2); g.lineTo(cx, cy - 6); g.lineTo(cx + 3, cy - 2); g.lineTo(cx, cy + 5); g.fill(); px(cx - 6, cy - 2, '#e2ccff', 12, 1); px(cx - 1, cy - 5, '#ffffff', 1, 2); break;
+      case 'leaf': g.fillStyle = '#3f8f3a'; g.beginPath(); g.ellipse(cx, cy, 6, 3.5, -0.7, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#1f4a1c'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx - 5, cy + 4); g.lineTo(cx + 4, cy - 3); g.stroke(); px(cx - 6, cy + 4, '#6b4424', 2, 2); break;
+      case 'wave': g.strokeStyle = '#2f7fa8'; g.lineWidth = 2; for (const dy of [-3, 1, 5]) { g.beginPath(); g.moveTo(cx - 6, cy + dy); g.quadraticCurveTo(cx - 3, cy + dy - 3, cx, cy + dy); g.quadraticCurveTo(cx + 3, cy + dy + 3, cx + 6, cy + dy); g.stroke(); } break;
       case 'tools': g.strokeStyle = '#4a62a8'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - 5, cy + 5); g.lineTo(cx + 2, cy - 2); g.stroke(); disc(cx + 3, cy - 3, 3.6, '#4a62a8'); disc(cx + 4.2, cy - 4.2, 1.6, '#f4f1ea'); px(cx - 6, cy - 6, '#f2c94c', 4, 4); px(cx - 5, cy - 5, '#e0393b', 2, 2); break;
       case 'hammer': px(cx - 6, cy + 2, '#3a3337', 12, 3); px(cx - 4, cy + 1, '#5a4f53', 8, 1); px(cx - 2, cy + 5, '#3a3337', 4, 2); px(cx - 1, cy - 6, '#8a5d38', 2, 7); px(cx - 4, cy - 7, '#8a8f9a', 8, 3); px(cx - 4, cy - 7, '#c4ccdc', 8, 1); px(cx + 4, cy - 1, '#ff7a2a', 1, 1); px(cx + 5, cy - 3, '#ffd27a', 1, 1); break;
       case 'squid': g.fillStyle = '#f0d0b0'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 4, cy - 1); g.lineTo(cx + 4, cy - 1); g.fill(); px(cx - 4, cy - 1, '#f0d0b0', 8, 3); for (let x = -4; x < 5; x += 2) px(cx + x, cy + 2, '#e0a080', 1, 4); px(cx - 2, cy, '#1c1f26', 1, 1); px(cx + 1, cy, '#1c1f26', 1, 1); break;

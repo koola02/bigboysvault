@@ -29,6 +29,8 @@ mod tools;
 pub use tools::*;
 mod field;
 pub use field::*;
+mod gyms;
+pub use gyms::*;
 mod levels;
 mod secrets;
 mod trading;
@@ -1100,6 +1102,11 @@ pub struct Save {
     pub broken: BTreeMap<String, i64>,
     #[serde(default)]
     pub loot_day: BTreeMap<String, i64>,
+    /// The Hearthwardens' Marks (release 19d), and the day each gym's guide last gave out tools.
+    #[serde(default)]
+    pub marks: BTreeSet<String>,
+    #[serde(default)]
+    pub kit_day: BTreeMap<String, i64>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1759,7 +1766,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     }
     if wild.hp == 0 {
         if let Some(t) = blocker(&b.npc) {
-            ev.push(json!({ "t": "faint", "side": "foe", "text": format!("The {}'s {} fainted!", t.name, wild.data().name) }));
+            ev.push(json!({ "t": "faint", "side": "foe", "text": format!("{}'s {} fainted!", t.the_cap(), wild.data().name) }));
             b.foe_down += 1;
             if b.bench.iter().any(|m| m.hp > 0) {
                 // Experience and coins for this one; the trainer sends out the next (the one best against yours).
@@ -1768,7 +1775,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 if mine.hp > 0 {
                     let i = best_next(&b.bench, &mine, t.mon);
                     let next = b.bench.remove(i);
-                    send_foe(&mut b, next, &mine, t.name, &mut ev);
+                    send_foe(&mut b, next, &mine, &t.the_cap(), &mut ev);
                 }
                 if mine.hp == 0 {
                     ev.push(json!({ "t": "faint", "side": "me", "text": format!("{} fainted!", mine.data().name) }));
@@ -1777,7 +1784,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                         ev.push(json!({ "t": "switch_needed" }));
                     } else {
                         save.battles += 1;
-                        ev.push(json!({ "t": "end", "result": "lost", "text": format!("The {} won this time. Heal up and try again!", t.name) }));
+                        ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.the_cap()) }));
                         save.battle = None;
                         return Ok(ev);
                     }
@@ -1785,12 +1792,15 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 save.battle = Some(b);
                 return Ok(ev);
             }
+            let first = !save.beaten.contains(t.id);
             save.beaten.insert(t.id.to_string());
             save.rematch.insert(t.id.to_string(), game_day(now));
-            ev.push(json!({ "t": "text", "text": format!("You beat the {}! \"{}\"", t.name, t.after) }));
+            ev.push(json!({ "t": "text", "text": format!("You beat {}! \"{}\"", t.the(), t.after) }));
             // Release 18g (the owner: Trainer Exp. from winning against game trainers and other trainers).
-            ev.push(json!({ "t": "txp", "n": TXP_DEFEAT_TRAINER, "text": format!("Trainer Exp. +{TXP_DEFEAT_TRAINER} for beating the {}.", t.name) }));
+            ev.push(json!({ "t": "txp", "n": TXP_DEFEAT_TRAINER, "text": format!("Trainer Exp. +{TXP_DEFEAT_TRAINER} for beating {}.", t.the()) }));
             save.give_trainer_xp(TXP_DEFEAT_TRAINER, &mut ev);
+            // Release 19d: a gym's coins, and a Warden's Mark and prize.
+            gym_reward(save, t.id, first, &mut ev);
             win(save, &b, now, rng, &mut ev);
             save.battle = None;
             return Ok(ev);
@@ -1811,7 +1821,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 return Ok(ev);
             }
             save.battles += 1;
-            ev.push(json!({ "t": "end", "result": "lost", "text": format!("The {} won this time. Heal up and try again!", t.name) }));
+            ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.the_cap()) }));
             save.battle = None;
             return Ok(ev);
         }
@@ -2015,7 +2025,7 @@ fn send_foe(b: &mut Battle, next: Mon, mine: &Mon, trainer: &str, ev: &mut Vec<V
         b.bench.push(old);
     }
     b.foe = Side::default();
-    ev.push(json!({ "t": "foe_send", "mon": mon_view(&b.wild), "left": b.bench.iter().filter(|m| m.hp > 0).count() + 1, "down": b.foe_down, "text": format!("The {trainer} sent out {}!", b.wild.data().name) }));
+    ev.push(json!({ "t": "foe_send", "mon": mon_view(&b.wild), "left": b.bench.iter().filter(|m| m.hp > 0).count() + 1, "down": b.foe_down, "text": format!("{trainer} sent out {}!", b.wild.data().name) }));
     let mut w = b.wild.clone();
     engine::on_entry(&mut w, &mut b.foe, &mut b.field, 1, false, fk, ev);
     b.wild = w;
@@ -2038,10 +2048,10 @@ fn foe_switch(b: &mut Battle, mine: &Mon, rng: &mut Rng, ev: &mut Vec<Value>) ->
     if threat(mine, cand) >= ours || cand.hp * 2 < cand.max_hp() {
         return false;
     }
-    let trainer = blocker(&b.npc).map_or("trainer", |t| t.name);
-    ev.push(json!({ "t": "foe_back", "text": format!("The {trainer} withdrew {}!", b.wild.data().name) }));
+    let trainer = blocker(&b.npc).map_or_else(|| "The trainer".to_string(), |t| t.the_cap());
+    ev.push(json!({ "t": "foe_back", "text": format!("{trainer} withdrew {}!", b.wild.data().name) }));
     let next = b.bench.remove(i);
-    send_foe(b, next, mine, trainer, ev);
+    send_foe(b, next, mine, &trainer, ev);
     true
 }
 
@@ -3303,7 +3313,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
-        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),

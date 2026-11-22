@@ -75,7 +75,16 @@ pub const BLOCKERS: [Blocker; 9] = [
     Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 44, team: &[("liepard", 41), ("galvantula", 41), ("jellicent", 42), ("zoroark", 42)], before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
 ];
 pub fn blocker(id: &str) -> Option<&'static Blocker> {
-    BLOCKERS.iter().find(|b| b.id == id)
+    BLOCKERS.iter().chain(GYM_TRAINERS.iter()).find(|b| b.id == id)
+}
+impl Blocker {
+    /// How a line names them: "the Team Rocket Grunt" (a secret place's), "Hearthwarden Maren" (a gym's).
+    pub fn the(&self) -> String {
+        if self.secret.is_empty() { self.name.to_string() } else { format!("the {}", self.name) }
+    }
+    pub fn the_cap(&self) -> String {
+        if self.secret.is_empty() { self.name.to_string() } else { format!("The {}", self.name) }
+    }
 }
 
 /// Low tide on the coast (release 16h): fifteen minutes of every game hour, after the half hour, a sandbar shows.
@@ -271,10 +280,11 @@ pub fn challenge(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rng) -
         return Err("Finish the battle first.".into());
     }
     let t = blocker(id).ok_or("There's nobody here to battle.")?;
+    gym_ready(save, t.id)?;
     // Release 18g: once beaten, a rematch once a day, their team as strong as yours (for Trainer Exp.).
     let rematch = save.beaten.contains(t.id);
     if rematch && save.rematch.get(t.id) == Some(&game_day(now)) {
-        return Err(format!("The {} has battled you today already. Come back tomorrow!", t.name));
+        return Err(format!("{} has battled you today already. Come back tomorrow!", t.the_cap()));
     }
     let top = save.party.iter().filter_map(|i| save.mon(*i)).map(|m| m.level).max().unwrap_or(5);
     let lift = if rematch { top.saturating_sub(t.level) } else { 0 };
@@ -284,10 +294,10 @@ pub fn challenge(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rng) -
     let s = first.data();
     let tier = tier_key(&sp_tier(s)).to_string();
     let n = team.len() + 1;
-    let text = format!("The {} sent out {}!", t.name, s.name);
+    let text = format!("{} sent out {}!", t.the_cap(), s.name);
     let appear = json!({ "t": "appear", "sp": first.sp, "shiny": false, "tier": tier, "text": text, "trainer": t.name, "team": n });
     let mut ev = start_special(save, first, t.secret, &tier, mon, t.id, "", appear)?;
-    ev.insert(0, json!({ "t": "text", "text": format!("The {} wants to battle with {n} Pokémon!", t.name) }));
+    ev.insert(0, json!({ "t": "text", "text": format!("{} wants to battle with {n} Pokémon!", t.the_cap()) }));
     if let Some(b) = save.battle.as_mut() {
         b.bench = team;
     }
@@ -327,7 +337,7 @@ pub fn secrets_view(save: &Save, now: i64) -> Value {
     json!({
         "beaten": save.beaten, "flags": save.flags, "low_tide": is_low_tide(now),
         "places": SECRETS.iter().map(|s| json!({ "id": s.id, "name": s.name, "kind": s.kind, "unlock": s.unlock, "ready": secret_ready(save, s, now).is_ok() })).collect::<Vec<_>>(),
-        "trainers": BLOCKERS.iter().map(|b| json!({ "id": b.id, "name": b.name, "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
+        "trainers": BLOCKERS.iter().chain(GYM_TRAINERS.iter()).map(|b| json!({ "id": b.id, "name": b.name, "title": b.the_cap(), "gym": gym_of(b.id).map(|g| g.id), "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
     })
 }
 

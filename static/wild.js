@@ -184,7 +184,8 @@
       case 'badge': return `${e.name}!`;
       case 'trainer_level': return `Trainer Lv. ${e.level}!`;
       case 'evolve_ask': case 'evolve_ready': case 'switch_needed': case 'learn_ask': return '';
-      default: return t;
+      // A trainer's parting words stay with the trainer (talk to them again); the map only says who was beaten.
+      default: return /^You beat [^!]+!/.test(t) ? t.match(/^You beat [^!]+!/)[0] : t;
     }
   }
   // Short phrases popping up over the map one after another, like a hit counter; each goes by itself (release 19a).
@@ -1524,6 +1525,12 @@
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
     if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(); return; }
     if (npc.action === 'tools') { await say([line], { who: L.name, look: npc.look }); openMenu('toolshop'); return; }
+    // Release 19d: a gym's guide, who also hands out the tools its things to break need.
+    if (npc.action === 'gymguide') {
+      const pick = await say(npc.lines, { who: 'Gym Guide', look: npc.look, choices: ['Take Some Tools', 'Not Now'] });
+      if (pick === 0) { try { const j = await api('gym_kit', { gym: npc.gym }); for (const e of j.events || []) if (e.text) await say([e.text], { who: 'Gym Guide', look: npc.look }); } catch (e) { toast(e.message); } }
+      return;
+    }
     await say([line], { who: L.name, look: npc.mon ? null : npc.look });
   }
   function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
@@ -2200,7 +2207,7 @@
     if (T.beaten && !T.rematch) { await say([T.after, 'I’ve battled you today already. Come back tomorrow for a rematch!'], { who: T.name, look: npc.look }); return; }
     const yes = await say(T.beaten ? [T.after, 'Back for a rematch? My team has trained to match yours.'] : [T.before], { who: T.name, look: npc.look, choices: [T.beaten ? 'Battle Again' : 'Battle', 'Not Now'] });
     if (yes !== 0) return;
-    const mon = await pickMon(`Battle The ${T.name}`, 'Choose who goes first.');
+    const mon = await pickMon(`Battle ${T.title || 'The ' + T.name}`, 'Choose who goes first.');
     if (!mon) return;
     mode = 'busy';
     let j;
@@ -3596,8 +3603,15 @@
         h('div', { class: 'wi-qty' }, h('button', { type: 'button', 'aria-label': 'One Fewer', onclick: () => setQ(-1) }, '−'), n, h('button', { type: 'button', 'aria-label': 'One More', onclick: () => setQ(1) }, '+')), buy);
     }));
   }
+  // The Hearthwardens' Marks (release 19d).
+  function marksCard() {
+    const marks = S.marks || [];
+    return h('div', { class: 'wm-card' }, h('h3', null, `Hearth Marks · ${marks.filter((x) => x.got).length} Of ${marks.length}`),
+      h('div', { class: 'wk-marks' }, marks.map((x) => h('div', { class: `wk-mark ${x.got ? 'got' : ''} ${x.key}` }, h('span', { 'aria-hidden': 'true' }), h('b', null, x.name), h('small', null, x.got ? 'Earned' : x.gym)))));
+  }
   function trainerTab(body) {
     const span = Math.max(1, S.xp_next - S.xp_from);
+    queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) d.prepend(marksCard()); });
     body.append(h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },

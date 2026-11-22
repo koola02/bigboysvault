@@ -135,10 +135,6 @@ pub fn break_catalog() -> Value {
         "list": BREAKABLES.iter().map(|x| json!({ "id": x.id, "map": x.map, "x": x.x, "y": x.y, "kind": x.kind })).collect::<Vec<_>>(),
     })
 }
-/// The gyms' (release 19d).
-fn gym_breakables() -> Vec<Breakable> {
-    vec![]
-}
 
 #[cfg(test)]
 mod tests {
