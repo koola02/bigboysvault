@@ -974,6 +974,9 @@ pub struct Save {
     /// Which Verdant Valley the saved position is on: 2 is the big one (release 16e).
     #[serde(default)]
     pub valley_v: u32,
+    /// Which Emberfall Highlands and Obsidian Cavern: 2 is the big ones (release 16f).
+    #[serde(default)]
+    pub highlands_v: u32,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -3219,6 +3222,28 @@ pub fn move_to_big_valley(s: &mut Save) {
     s.valley_v = 2;
 }
 
+/// Release 16f: the Emberfall Highlands grew to 200 × 150 around Cinderpeak Town and Emberfall Village, which kept
+/// their tiles (everything west of x 50, and the village up to its crater gate). A position saved there stays; one in
+/// the old Magma Pass or Solstice Crater, which were rebuilt, moves to Cinderpeak's Poké Center; one in the old Obsidian
+/// Cavern (40 × 30, rebuilt at 100 × 72) moves to its entrance. Once; positions already outside the old maps are new ones.
+pub const CINDERPEAK_CENTER: (i32, i32) = (10, 34);
+pub const OBSIDIAN_ENTRANCE: (i32, i32) = (49, 68);
+pub fn move_to_big_highlands(s: &mut Save) {
+    if s.highlands_v >= 2 {
+        return;
+    }
+    let kept = |x: i32, y: i32| x < 50 || (x <= 66 && y <= 25);
+    if s.map == "emberfall" && s.x < 96 && s.y < 72 && !kept(s.x, s.y) {
+        (s.x, s.y) = CINDERPEAK_CENTER;
+        s.dir = "down".into();
+    }
+    if s.map == "obsidian" && s.x < 40 && s.y < 30 {
+        (s.x, s.y) = OBSIDIAN_ENTRANCE;
+        s.dir = "up".into();
+    }
+    s.highlands_v = 2;
+}
+
 /// Pokémon staying at the trainer's house heal (the owner, 22 Nov 2026: "Add healing power for pokemons left there,
 /// just assign hp per min"): 5% of their HP every minute, so full in 20 minutes; a fainted one is back on its feet after
 /// its first minute; its condition clears once it's full. Counted in whole minutes from `home_at`, so nothing is lost
@@ -3266,6 +3291,7 @@ pub fn txp_owed(s: &Save) -> (u64, u64, u32) {
 /// of the way to the next one.
 pub fn upgrade(s: &mut Save) {
     move_to_big_valley(s);
+    move_to_big_highlands(s);
     if s.v >= SAVE_V {
         return;
     }
@@ -3700,6 +3726,28 @@ mod tests {
         let new = Save::default();
         assert_eq!(new.valley_v, 0, "a new save is marked when it is first loaded, before it has a position");
         assert!(region_index("orchard") == 0 && region_index("ridge") == 0 && region_index("creek") == 0, "the new places are Region 1's");
+    }
+
+    #[test]
+    fn saved_positions_move_to_the_big_highlands_once() {
+        let mut town = Save { map: "emberfall".into(), x: 24, y: 40, ..Default::default() };
+        move_to_big_highlands(&mut town);
+        assert_eq!((town.x, town.y), (24, 40), "Cinderpeak kept its tiles");
+        let mut village = Save { map: "emberfall".into(), x: 58, y: 20, ..Default::default() };
+        move_to_big_highlands(&mut village);
+        assert_eq!((village.x, village.y), (58, 20), "so did Emberfall Village");
+        let mut pass = Save { map: "emberfall".into(), x: 70, y: 50, ..Default::default() };
+        move_to_big_highlands(&mut pass);
+        assert_eq!((pass.x, pass.y), CINDERPEAK_CENTER, "the old pass was rebuilt");
+        move_to_big_highlands(&mut pass);
+        assert_eq!(pass.highlands_v, 2);
+        let mut cave = Save { map: "obsidian".into(), x: 20, y: 26, ..Default::default() };
+        move_to_big_highlands(&mut cave);
+        assert_eq!((cave.x, cave.y), OBSIDIAN_ENTRANCE);
+        let mut fresh = Save { map: "emberfall".into(), x: 150, y: 100, ..Default::default() };
+        move_to_big_highlands(&mut fresh);
+        assert_eq!((fresh.x, fresh.y), (150, 100), "already on the big map");
+        assert!(["charred_woods", "ash_steppe", "ember_springs"].iter().all(|a| region_index(a) == 1), "Region 2's new places");
     }
 
     #[test]

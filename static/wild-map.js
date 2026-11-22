@@ -441,7 +441,8 @@
   // Village (a mountain village with hot springs and wooden houses), Magma Pass (lava streams and rock), Obsidian
   // Cavern (its own map, crystals) and Solstice Crater (the volcano, where Entei is sometimes seen).
   // Tiles: 1 ash ground, 2 scorched grass (wild), 3 lava, 4 basalt rock, 5 hot spring, 6 boardwalk, 9 cracked-stone path.
-  function emberfall() {
+  // The highlands as they were up to release 16e; release 16f keeps Cinderpeak and Emberfall Village from it.
+  function highlandsOld() {
     // Release 15b (the owner, 22 Nov 2026: Region 2 "looks messy", "no clear boundaries"): rebuilt the way the valley is.
     // A charred forest fills everything between the places (four kinds of charred tree), basalt walls drawn as 3D cliffs
     // ring each place, and only roads lead between them. Cinderpeak Town (centre-west) is walled with three gates (the
@@ -621,18 +622,149 @@
   }
 
 
-  // Obsidian Cavern (release 12a): a dark cave of black glass and crystals under Magma Pass.
-  // Tiles: 7 obsidian floor (wild in patches), 8 crystals, 4 rock.
+  // ------------------------------------------------------------------ Region 2, six times bigger (release 16f)
+  // The owner's plan (22 Nov 2026): every place six times bigger except the towns, new places where they fit. Cinderpeak
+  // Town and Emberfall Village (built by `highlandsOld` above) stay exactly where they were, tile for tile, so nobody
+  // standing in them moves; the highlands now run on east and south to 200 × 150 (was 96 × 72). Magma Pass is six times
+  // bigger and still reached only by its road from Cinderpeak's east gate; Solstice Crater is a whole volcano past the
+  // village; Obsidian Cavern (its own map) is six times bigger. New: the Ashen Steppe (ash plains, north-east), the
+  // Charred Woods (south of Cinderpeak, through a new south gate) and Ember Springs (hot-spring pools, south-east).
+  // Kept as thick woods for the secret places still to come (release 16i): south of the pass and the far south-east.
+  function emberfall() {
+    const old = highlandsOld();
+    const m = grid(200, 150, 'E');
+    m.id = 'emberfall'; m.name = 'Emberfall Highlands';
+    const kept = (x, y) => x < 50 || (x <= 66 && y <= 25);
+    for (let y = 0; y < old.h; y++) for (let x = 0; x < old.w; x++) if (kept(x, y)) { m.t[y][x] = old.t[y][x]; m.z[y][x] = old.z[y][x]; }
+    for (const b of old.buildings) if (kept(b.x, b.y)) m.buildings.push(b);
+    for (const w of old.warps) if (kept(w.x, w.y)) m.warps.push(w);
+    m.houses = old.houses;
+    for (const n of old.npcs) if (kept(n.x, n.y)) m.npcs.push(n);
+    for (const s of old.signs) if (kept(s.x, s.y)) m.signs.push(s);
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    // A road of flagstones; over lava it is a bridge of black magma rock, over a spring a boardwalk.
+    const road = (pts) => {
+      for (let k = 1; k < pts.length; k++) {
+        const [x0, y0] = pts[k - 1], [x1, y1] = pts[k]; let x = x0, y = y0;
+        const sx = Math.sign(x1 - x0), sy = Math.sign(y1 - y0);
+        while (true) {
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const c = at(x + i, y + j); if (c) set(m, x + i, y + j, c === '3' || c === 'Q' ? 'Q' : c === '5' || c === '6' ? '6' : '9'); }
+          if (x === x1 && y === y1) break;
+          if (x !== x1) x += sx; else y += sy;
+        }
+      }
+    };
+    // Basalt walls left, right and below (the rock face is the top).
+    const wall = (x, y, w, h) => { rect(m, x, y + h - 2, w, 2, '4'); rect(m, x, y, 2, h, '4'); rect(m, x + w - 2, y, 2, h, '4'); };
+    // Charred trees creep in along an ash place's edges.
+    const ash = (x0, y0, w, h, id, seed) => { rect(m, x0, y0, w, h, '1'); zone(m, x0, y0, w, h, id); const r = rand(seed); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const d = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y); if (d < 3 && r() < (3 - d) / 4.5) m.t[y][x] = 'E'; } };
+    const scorch = (x0, y0, w, h, n, seed) => { const r = rand(seed); for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), 2 + r() * 4, 1.5 + r() * 3, '2', seed * 17 + i, ['1'], 0.35); };
+
+    // ---------------------------------------------------------------- Solstice Crater (6×): a whole volcano
+    ash(67, 1, 72, 38, 'solstice', 201);
+    rect(m, 62, 10, 5, 5, '1'); road([[60, 11], [72, 11]]);              // the clearing at its gate, as before
+    blob(m, 102, 18, 15, 11, '9', 202, ['1', 'E'], 0.15);                  // the rim path
+    blob(m, 102, 18, 13.5, 9, '4', 203, ['9'], 0.15);                       // the crater wall
+    blob(m, 102, 18, 10, 6, '3', 204, ['4'], 0.2);                         // the lava lake
+    blob(m, 102, 18, 3, 2, '^', 205, ['3'], 0.2);                          // a spire in the middle
+    scorch(67, 1, 72, 38, 16, 206);
+    scatter(m, 67, 1, 72, 38, '^', 0.005, 207, ['1']); scatter(m, 67, 1, 72, 38, '~', 0.005, 208, ['1']); scatter(m, 67, 1, 72, 38, '%', 0.006, 209, ['1', '2']);
+    road([[72, 11], [80, 11], [80, 35], [126, 35], [126, 16], [139, 16]]);   // round the south of the volcano and out east
+    sign(70, 13, 'Solstice Crater. A legendary Pokémon is said to roam its rim.');
+
+    // ---------------------------------------------------------------- the Ashen Steppe (new): ash plains, north-east
+    ash(139, 1, 60, 62, 'ash_steppe', 211);
+    scorch(139, 1, 60, 62, 22, 212);
+    for (let i = 0, r = rand(213); i < 6; i++) blob(m, 145 + r() * 48, 6 + r() * 50, 2 + r() * 3, 1.5 + r() * 2, 'M', 2130 + i, ['1', '2'], 0.35); // rock outcrops
+    scatter(m, 139, 1, 60, 62, 'K', 0.03, 214, ['1']); scatter(m, 139, 1, 60, 62, '^', 0.01, 215, ['1']); scatter(m, 139, 1, 60, 62, 'E', 0.015, 216, ['1']);
+    road([[139, 16], [160, 16], [160, 40], [178, 40], [178, 64]]);
+    sign(141, 14, 'The Ashen Steppe.');
+
+    // ---------------------------------------------------------------- Magma Pass (6×): walled, its road the only way in
+    rect(m, 48, 39, 92, 3, 'M');                                           // the rock face at its top
+    rect(m, 50, 42, 88, 102, '1'); zone(m, 50, 42, 88, 102, 'magma_pass'); wall(50, 42, 88, 102);
+    // The magma river winds down the pass; every row joins the one above, so it never breaks however sharply it bends.
+    let prev = null;
+    for (let y = 44; y < 142; y++) {
+      const cx = Math.round(94 + 14 * Math.sin(y / 9) + 3 * Math.sin(y / 3.1)), w = 3 + (y % 9 === 0 ? 1 : 0);
+      const lo = prev == null ? cx - 1 : Math.min(cx - 1, prev - 1), hi = prev == null ? cx - 2 + w : Math.max(cx - 2 + w, prev + 1);
+      rect(m, lo, y, hi - lo + 1, 1, '3'); prev = cx;
+    }
+    for (const [y0, x0, x1, s] of [[62, 54, 94, 2.6], [100, 96, 134, 3.1]]) { let py = null; for (let x = x0; x < x1; x++) { const cy = Math.round(y0 + 3 * Math.sin(x / s)); const lo = py == null ? cy : Math.min(cy, py), hi = py == null ? cy + 1 : Math.max(cy + 1, py + 1); rect(m, x, lo, 1, hi - lo + 1, '3'); py = cy; } }
+    for (const [x, y, rx, ry, s] of [[62, 62, 4, 3, 221], [126, 100, 4, 3, 222], [74, 112, 3, 2, 223], [118, 52, 3, 4, 224]]) blob(m, x, y, rx, ry, '3', s, ['1'], 0.25);
+    scorch(52, 44, 84, 98, 46, 225);
+    scatter(m, 52, 44, 84, 93, 'E', 0.015, 226, ['1']); scatter(m, 52, 44, 84, 93, 'K', 0.015, 227, ['1']);
+    scatter(m, 52, 44, 84, 93, '^', 0.004, 228, ['1']); scatter(m, 52, 44, 84, 93, '~', 0.004, 229, ['1']); scatter(m, 52, 44, 84, 93, '%', 0.005, 230, ['1', '2']);
+    // Its roads: in from Cinderpeak's east gate, over the river on magma-rock bridges, up to Obsidian Cavern at the top;
+    // a long loop south; gates out east to the steppe and to the springs.
+    rect(m, 46, 43, 6, 2, '9');
+    road([[50, 43], [95, 43], [95, 42]]);
+    road([[60, 43], [60, 134], [120, 134], [120, 70], [134, 70]]);
+    road([[95, 43], [130, 43], [130, 50], [136, 50]]);
+    road([[120, 90], [136, 90]]);
+    rect(m, 136, 50, 4, 2, '9'); rect(m, 136, 70, 4, 2, '9'); rect(m, 136, 90, 4, 2, '9');   // the east gates
+    road([[139, 50], [160, 50], [160, 40]]);
+    road([[139, 70], [150, 70], [150, 78]]); road([[139, 90], [150, 90], [150, 78]]);
+    set(m, 95, 41, 'N'); set(m, 96, 41, 'M');                              // Obsidian Cavern's mouth at the very top
+    m.warps.push({ x: 95, y: 41, to: 'obsidian', tx: 49, ty: 68, dir: 'up' });
+    sign(56, 42, 'Magma Pass. Stay on the road: the river is molten rock.'); sign(92, 45, 'Obsidian Cavern. Trainers of Level 12 and up.');
+    npc('cavernguard', 97, 42, 'hiker', 'left', ['Obsidian Cavern is deep. Trainers of Level 12 and up only!'], { gate: 'obsidian', blocks: [95, 41], unlock: 12 });
+    npc('vulcan', 62, 47, 'daisuke', 'right', ['The magma river twists all the way down the pass. The bridges are black magma rock: they never burn.', 'The pass goes on for miles now. Gates east lead to the steppe and the springs.']);
+    npc('miner2', 122, 130, 'kento', 'up', ['The deeper you go, the hotter it gets. Fire Pokémon love it down here.']);
+
+    // ---------------------------------------------------------------- the Charred Woods (new): south of Cinderpeak
+    rect(m, 24, 56, 2, 6, '9');                                            // a new south gate in the town wall
+    ash(2, 61, 47, 87, 'charred_woods', 241);
+    scatter(m, 2, 61, 47, 87, 'E', 0.3, 242, ['1']);
+    for (let i = 0, r = rand(243); i < 12; i++) { const x = 5 + Math.floor(r() * 36), y = 64 + Math.floor(r() * 76), w = 4 + Math.floor(r() * 4), h = 3 + Math.floor(r() * 4); rect(m, x, y, w, h, '1'); blob(m, x + w / 2, y + h / 2, w / 2 - 0.4, h / 2 - 0.4, '2', 2430 + i, ['1'], 0.3); }
+    scatter(m, 2, 61, 47, 87, '%', 0.004, 244, ['1']); scatter(m, 2, 61, 47, 87, '~', 0.003, 245, ['1']);
+    road([[24, 60], [24, 92], [10, 92], [10, 128], [36, 128], [36, 104]]);
+    road([[24, 80], [40, 80], [40, 70]]);
+    sign(26, 61, 'The Charred Woods. The trees are growing back.');
+    npc('ranger', 22, 88, 'brock', 'right', ['These woods burned long ago. Ghost and Bug Pokémon live in the black trees now.', 'Keep to the path when the smoke is thick.']);
+
+    // ---------------------------------------------------------------- Ember Springs (new): hot-spring pools, south-east
+    ash(142, 66, 57, 83, 'ember_springs', 251);
+    for (let i = 0, r = rand(252); i < 14; i++) blob(m, 148 + r() * 44, 72 + r() * 60, 2.5 + r() * 4, 2 + r() * 3, '5', 2520 + i, ['1', 'E'], 0.3);
+    for (let y = 66; y < 149; y++) for (let x = 142; x < 199; x++) if (at(x, y) === '1' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === '5') && (x * 3 + y) % 4 === 0) set(m, x, y, '2');
+    scorch(142, 66, 57, 83, 10, 253);
+    scatter(m, 142, 66, 57, 83, '%', 0.012, 254, ['1']); scatter(m, 142, 66, 57, 83, 'E', 0.03, 255, ['1']); scatter(m, 142, 66, 57, 83, '~', 0.006, 256, ['1']);
+    road([[150, 78], [170, 78], [170, 64], [178, 64]]);
+    road([[170, 78], [170, 120], [190, 120]]);
+    road([[170, 100], [150, 100], [150, 132]]);
+    rect(m, 184, 134, 15, 15, 'E'); zone(m, 184, 134, 15, 15, '');        // kept for a secret place (release 16i)
+    sign(152, 77, 'Ember Springs. Mind the steam!');
+    rect(m, 172, 95, 2, 3, '6');                                          // a boardwalk by the pools
+    npc('bather', 172, 96, 'hana', 'left', ['The water here is warm enough to soak in. Water Pokémon love it, strangely.', 'Some say a spring somewhere grants wishes.']);
+
+    // ---------------------------------------------------------------- south of the pass: thick charred woods
+    rect(m, 50, 144, 90, 6, 'E'); zone(m, 50, 144, 90, 6, '');          // kept for a secret place (release 16i)
+
+    // ---------------------------------------------------------------- the edges
+    for (let x = 0; x < m.w; x++) { m.t[m.h - 1][x] = 'E'; if (x >= 67) m.t[0][x] = 'E'; }
+    for (let y = 0; y < m.h; y++) m.t[y][m.w - 1] = 'E';
+    return m;
+  }
+
+  // Obsidian Cavern, six times bigger (release 16f): 100 × 72 (was 40 × 30), black glass halls joined by tunnels, crystals
+  // everywhere, wild Pokémon in its gravel patches; the way out at the bottom, back to the top of Magma Pass.
   function obsidian() {
-    const m = grid(40, 30, '4');
+    const m = grid(100, 72, '4');
     m.id = 'obsidian'; m.name = 'Obsidian Cavern'; m.dark = true;
     const dig = (x, y, w, h) => rect(m, x, y, w, h, '7');
-    dig(17, 22, 6, 6); dig(18, 14, 4, 8); dig(6, 12, 16, 4); dig(6, 4, 4, 9); dig(6, 3, 18, 3); dig(22, 3, 4, 12); dig(22, 12, 12, 3); dig(30, 12, 4, 10); dig(24, 19, 10, 3); dig(2, 16, 6, 6);
-    zone(m, 0, 0, 40, 30, 'obsidian');
-    scatter(m, 0, 0, 40, 30, '8', 0.05, 131, ['7']);
-    for (const [x, y] of [[19, 26], [20, 26], [19, 25], [20, 20], [19, 15], [12, 13], [8, 8], [12, 4], [23, 7], [26, 13], [31, 15], [31, 19], [28, 20], [4, 18]]) set(m, x, y, '7');
-    set(m, 19, 28, 'U'); set(m, 20, 28, 'U'); rect(m, 19, 27, 2, 1, '7');
-    m.warps.push({ x: 19, y: 28, to: 'emberfall', tx: 72, ty: 29, dir: 'down' }, { x: 20, y: 28, to: 'emberfall', tx: 72, ty: 29, dir: 'down' }); // the top of Magma Pass (release 15b)
+    const halls = [[44, 58, 12, 10], [20, 48, 16, 10], [64, 46, 18, 12], [8, 30, 14, 12], [36, 30, 22, 12], [74, 26, 16, 12], [16, 8, 18, 12], [46, 6, 20, 12], [80, 6, 14, 10], [4, 54, 10, 12], [86, 52, 10, 12]];
+    for (const [x, y, w, h] of halls) { dig(x, y, w, h); blob(m, x + w / 2, y + h / 2, w / 2 + 1, h / 2 + 1, '7', x * 7 + y, ['4'], 0.3); }
+    const tunnel = (a, b) => { const [x0, y0] = [a[0] + (a[2] >> 1), a[1] + (a[3] >> 1)], [x1, y1] = [b[0] + (b[2] >> 1), b[1] + (b[3] >> 1)]; path(m, [[x0, y0], [x1, y0], [x1, y1]], '7', 3); };
+    for (const [i, j] of [[0, 1], [0, 2], [1, 3], [1, 4], [2, 4], [2, 5], [3, 6], [4, 6], [4, 7], [5, 8], [7, 8], [1, 9], [2, 10], [5, 10]]) tunnel(halls[i], halls[j]);
+    zone(m, 0, 0, 100, 72, 'obsidian');
+    scatter(m, 0, 0, 100, 72, '8', 0.05, 261, ['7']);
+    for (let x = 0; x < m.w; x++) { m.t[0][x] = '4'; m.t[m.h - 1][x] = '4'; }
+    for (let y = 0; y < m.h; y++) { m.t[y][0] = '4'; m.t[y][m.w - 1] = '4'; }
+    rect(m, 49, 66, 2, 5, '7'); set(m, 49, 71, 'U'); set(m, 50, 71, 'U');
+    for (const [x, y] of [[49, 68], [50, 68], [49, 69], [50, 69], [49, 70], [50, 70]]) set(m, x, y, '7');
+    m.warps.push({ x: 49, y: 71, to: 'emberfall', tx: 95, ty: 42, dir: 'down' }, { x: 50, y: 71, to: 'emberfall', tx: 95, ty: 42, dir: 'down' });
     return m;
   }
 
@@ -823,7 +955,7 @@
       // (the forest places; beside trees and palms), roads and walkways, and grass for the rest (tall grass, short grass,
       // scorched grass, sand dunes, ash). Each brings only its own types.
       const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
-      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard']);
+      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods']);
       m.biome = (x, y) => {
         if (!inb(m, x, y)) return '';
         const c = m.t[y][x];

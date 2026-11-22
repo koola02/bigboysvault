@@ -4126,6 +4126,825 @@
               "level": 33
             }
           ]
+        },
+        {
+          "id": "charred_woods",
+          "name": "Charred Woods",
+          "unlock": 10,
+          "levels": [
+            14,
+            19
+          ],
+          "wild": [
+            {
+              "p": "absol",
+              "w": 10
+            },
+            {
+              "p": "banette",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "beautifly",
+              "w": 3,
+              "level": 23
+            },
+            {
+              "p": "burmy",
+              "w": 10
+            },
+            {
+              "p": "cascoon",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "combee",
+              "w": 10
+            },
+            {
+              "p": "drapion",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "drifblim",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "drifloon",
+              "w": 10
+            },
+            {
+              "p": "dusclops",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "dusknoir",
+              "w": 3,
+              "level": 23
+            },
+            {
+              "p": "duskull",
+              "w": 10
+            },
+            {
+              "p": "dustox",
+              "w": 3,
+              "level": 23
+            },
+            {
+              "p": "gulpin",
+              "w": 10
+            },
+            {
+              "p": "illumise",
+              "w": 10
+            },
+            {
+              "p": "kricketot",
+              "w": 10
+            },
+            {
+              "p": "kricketune",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "mightyena",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "mothim",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "nincada",
+              "w": 10
+            },
+            {
+              "p": "ninjask",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "poochyena",
+              "w": 10
+            },
+            {
+              "p": "sableye",
+              "w": 10
+            },
+            {
+              "p": "seviper",
+              "w": 10
+            },
+            {
+              "p": "shedinja",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "shuppet",
+              "w": 10
+            },
+            {
+              "p": "silcoon",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "skorupi",
+              "w": 10
+            },
+            {
+              "p": "skuntank",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "spiritomb",
+              "w": 3
+            },
+            {
+              "p": "stunky",
+              "w": 10
+            },
+            {
+              "p": "swalot",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "vespiquen",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "volbeat",
+              "w": 10
+            },
+            {
+              "p": "wormadam",
+              "w": 6,
+              "level": 21
+            },
+            {
+              "p": "wurmple",
+              "w": 10
+            },
+            {
+              "p": "arceus",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "azelf",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "cresselia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "darkrai",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "deoxys",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "dialga",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "giratina",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "groudon",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "heatran",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "jirachi",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "kyogre",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "latias",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "latios",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "manaphy",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "mesprit",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "palkia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "phione",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "rayquaza",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regice",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regigigas",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regirock",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "registeel",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "shaymin",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "uxie",
+              "w": 1,
+              "level": 25
+            }
+          ]
+        },
+        {
+          "id": "ash_steppe",
+          "name": "Ashen Steppe",
+          "unlock": 12,
+          "levels": [
+            16,
+            22
+          ],
+          "wild": [
+            {
+              "p": "aggron",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "aron",
+              "w": 10
+            },
+            {
+              "p": "baltoy",
+              "w": 10
+            },
+            {
+              "p": "bastiodon",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "camerupt",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "claydol",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "cranidos",
+              "w": 10
+            },
+            {
+              "p": "flygon",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "gabite",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "garchomp",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "gible",
+              "w": 10
+            },
+            {
+              "p": "hariyama",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "hippopotas",
+              "w": 10
+            },
+            {
+              "p": "hippowdon",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "lairon",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "lunatone",
+              "w": 10
+            },
+            {
+              "p": "makuhita",
+              "w": 10
+            },
+            {
+              "p": "medicham",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "meditite",
+              "w": 10
+            },
+            {
+              "p": "nosepass",
+              "w": 10
+            },
+            {
+              "p": "numel",
+              "w": 10
+            },
+            {
+              "p": "probopass",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "rampardos",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "shieldon",
+              "w": 10
+            },
+            {
+              "p": "solrock",
+              "w": 10
+            },
+            {
+              "p": "torkoal",
+              "w": 10
+            },
+            {
+              "p": "trapinch",
+              "w": 10
+            },
+            {
+              "p": "vibrava",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "arceus",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "azelf",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "cresselia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "darkrai",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "deoxys",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "dialga",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "giratina",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "groudon",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "heatran",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "jirachi",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "kyogre",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "latias",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "latios",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "manaphy",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "mesprit",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "palkia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "phione",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "rayquaza",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regice",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regigigas",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regirock",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "registeel",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "shaymin",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "uxie",
+              "w": 1,
+              "level": 25
+            }
+          ]
+        },
+        {
+          "id": "ember_springs",
+          "name": "Ember Springs",
+          "unlock": 12,
+          "levels": [
+            16,
+            22
+          ],
+          "wild": [
+            {
+              "p": "bibarel",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "buizel",
+              "w": 10
+            },
+            {
+              "p": "clamperl",
+              "w": 10
+            },
+            {
+              "p": "corphish",
+              "w": 10
+            },
+            {
+              "p": "electrike",
+              "w": 10
+            },
+            {
+              "p": "feebas",
+              "w": 10
+            },
+            {
+              "p": "finneon",
+              "w": 10
+            },
+            {
+              "p": "floatzel",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "glalie",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "gorebyss",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "huntail",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "lumineon",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "luvdisc",
+              "w": 10
+            },
+            {
+              "p": "luxio",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "luxray",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "manectric",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "milotic",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "minun",
+              "w": 10
+            },
+            {
+              "p": "pachirisu",
+              "w": 10
+            },
+            {
+              "p": "pelipper",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "plusle",
+              "w": 10
+            },
+            {
+              "p": "sealeo",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "shellos",
+              "w": 10
+            },
+            {
+              "p": "shinx",
+              "w": 10
+            },
+            {
+              "p": "snorunt",
+              "w": 10
+            },
+            {
+              "p": "spheal",
+              "w": 10
+            },
+            {
+              "p": "wailmer",
+              "w": 10
+            },
+            {
+              "p": "wailord",
+              "w": 6,
+              "level": 24
+            },
+            {
+              "p": "walrein",
+              "w": 3,
+              "level": 26
+            },
+            {
+              "p": "wingull",
+              "w": 10
+            },
+            {
+              "p": "munchlax",
+              "w": 3
+            },
+            {
+              "p": "arceus",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "azelf",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "cresselia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "darkrai",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "deoxys",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "dialga",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "giratina",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "groudon",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "heatran",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "jirachi",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "kyogre",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "latias",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "latios",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "manaphy",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "mesprit",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "palkia",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "phione",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "rayquaza",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regice",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regigigas",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "regirock",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "registeel",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "shaymin",
+              "w": 1,
+              "level": 25
+            },
+            {
+              "p": "uxie",
+              "w": 1,
+              "level": 25
+            }
+          ]
         }
       ]
     },
