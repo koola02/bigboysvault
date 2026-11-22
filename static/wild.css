@@ -743,6 +743,9 @@ span.wt-mini { cursor: default; }
 .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); }
 @media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); } }
 
+/* Release 19f: choosing three for the Grand Tournament. */
+.wg-pick { max-height: 80vh; overflow-y: auto; }
+.wg-pick .pv-grid { margin: 10px 0; }
 /* Release 19d: the Hearth Marks. */
 .wk-marks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .wk-mark { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; background: var(--panel-2); text-align: center; opacity: .55; }

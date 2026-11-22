@@ -182,7 +182,7 @@
       case 'coins': return `+${(e.n || 0).toLocaleString()} Coins`;
       case 'txp': return e.n ? `+${e.n} Trainer Exp.` : '';
       case 'ap': return `+${e.n} Arena Points`;
-      case 'cup_champion': return '';
+      case 'cup_champion': case 'grand_result': return '';
       case 'badge': return `${e.name}!`;
       case 'trainer_level': return `Trainer Lv. ${e.level}!`;
       case 'evolve_ask': case 'evolve_ready': case 'switch_needed': case 'learn_ask': return '';
@@ -1529,6 +1529,7 @@
     if (npc.action === 'tools') { await say([line], { who: L.name, look: npc.look }); openMenu('toolshop'); return; }
     // Release 19e: the arenas' people.
     if (npc.action === 'cup') { await cupFlow(npc); return; }
+    if (npc.action === 'grand') { await grandFlow(npc); return; }
     if (npc.action === 'board') { await boardFlow(npc); return; }
     if (npc.action === 'apshop') { await say([line], { who: L.name, look: npc.look }); openMenu('apshop'); return; }
     // Release 19d: a gym's guide, who also hands out the tools its things to break need.
@@ -1619,6 +1620,63 @@
       snd.ui('pop');
       mapPops((j.events || []).map((e) => ({ text: e.t === 'break' ? e.text.split('!')[0] + '!' : shortLine(e), t: e.t })));
     });
+  }
+
+  // ---------------------------------------------------------------- the Grand Tournament (release 19f)
+  // For trainers with all three Hearth Marks: enter a team of three for the week, then four rounds against the other
+  // entrants' teams (played by the game) and the Concord's champions, all at your own level. The server decides
+  // everything (src/wild/grand.rs); the Concord Herald in every arena runs it here.
+  function pickThree() {
+    return new Promise((resolve) => {
+      mode = 'dialog'; held.clear(); pathQueue = [];
+      const chosen = [];
+      const done = (v) => { box.remove(); mode = 'world'; resolve(v); };
+      const enter = h('button', { type: 'button', class: 'wa-btn', disabled: true, onclick: () => done(chosen.slice()) }, 'Enter These Three');
+      const list = h('div', { class: 'pv-grid' }, S.party.map((p) => {
+        const b = h('button', { type: 'button', class: 'pv-mon', 'aria-pressed': 'false', onclick: () => {
+          const i = chosen.indexOf(p.id); if (i >= 0) chosen.splice(i, 1); else if (chosen.length < 3) chosen.push(p.id);
+          list.querySelectorAll('.pv-mon').forEach((x, k) => { const on = chosen.includes(S.party[k].id); x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+          enter.disabled = chosen.length !== 3;
+        } }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}`));
+        return b;
+      }));
+      const box = h('div', { class: 'wa-ask wg-pick', role: 'dialog', 'aria-label': 'Choose Three' }, h('b', null, 'Choose Three For The Grand Tournament'), list, h('div', { class: 'wa-ask-row' }, enter, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => done(null) }, 'Cancel')));
+      LAYER.append(box);
+    });
+  }
+  async function grandFlow(npc) {
+    const who = 'Concord Herald', G = S.grand || {};
+    if ((G.marks || 0) < (G.need || 3)) {
+      await say(['Long ago the champions of the three Hearths met once a year in the Concord Games. When one trainer carries all three Hearth Marks, the Concord calls them to the Grand Tournament.', `Root, Forge and Tide. You carry ${G.marks || 0} of them. Come back with all three!`], { who, look: npc.look });
+      return;
+    }
+    let B = { entrants: 0, results: [], rounds: G.rounds || [] };
+    try { B = await (await fetch(`${API}/grand`, { credentials: 'same-origin' })).json(); } catch (_) { /* shown as none */ }
+    const R = G.rounds || B.rounds;
+    const status = !G.entered ? 'Your team isn\u2019t entered this week.' : G.won >= 4 ? 'You\u2019re this week\u2019s Grand Champion!' : G.out ? `Your team got through ${G.won} round${G.won === 1 ? '' : 's'} this week. A new tournament starts next week.` : `Next for you: the ${R[G.won]}.`;
+    const choices = [];
+    if (!G.entered || (!G.won && !G.out)) choices.push(G.entered ? 'Change My Team' : 'Enter My Team');
+    if (G.entered && !G.out && G.won < 4) choices.push(`Battle In The ${R[G.won]}`);
+    choices.push('See The Standings', 'Not Now');
+    const pick = await say([`The Grand Tournament: ${B.entrants} trainer${B.entrants === 1 ? '' : 's'} entered this week. You meet the other entrants\u2019 teams, and every Pokémon fights at your own level.`, status], { who, look: npc.look, choices });
+    const c = choices[pick];
+    if (!c || c === 'Not Now') return;
+    if (c === 'See The Standings') {
+      const rows = (B.results || []).slice(0, 10).map((r, i) => `${i + 1}. ${r.name}: ${r.won >= 4 ? 'Grand Champion' : r.done ? `out in the ${R[r.won]}` : `through ${r.won} round${r.won === 1 ? '' : 's'}`}.`);
+      await say(rows.length ? ['This week\u2019s standings:', ...rows] : ['Nobody has battled yet this week. Be the first!'], { who, look: npc.look });
+      return;
+    }
+    if (/Team$/.test(c)) {
+      const ids = await pickThree(); if (!ids) return;
+      try { const j = await api('grand_register', { mons: ids }); for (const e of j.events || []) if (e.text) await say([e.text], { who, look: npc.look }); } catch (e) { toast(e.message); }
+      return;
+    }
+    const mon = await pickMon(`The ${R[G.won]}`, 'Choose who goes first.');
+    if (!mon) return;
+    mode = 'busy';
+    let j;
+    try { j = await api('grand_battle', { mon }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    await battle(j.events || []);
   }
 
   // ---------------------------------------------------------------- the battle arenas (release 19e)

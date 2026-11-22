@@ -1209,7 +1209,8 @@
     npc(`${id}_board`, 14, 13, 'villager1', 'down', [], { action: 'board', arena: a.arena });
     const spots = [[5, 7, 'right'], [5, 10, 'right'], [15, 7, 'left'], [15, 10, 'left'], [10, 5, 'down']];
     a.ladder.forEach((t, i) => npc(t[0], spots[i][0], spots[i][1], t[1], spots[i][2], [], { trainer: t[0] }));
-    npc(`${id}_fan`, 18, 12, 'villager2', 'left', a.fan);
+    npc(`${id}_fan`, 18, 11, 'villager2', 'left', a.fan);
+    npc(`${id}_herald`, 17, 13, 'elder', 'left', [], { action: 'grand' });
     return m;
   }
   function districts(maps) {

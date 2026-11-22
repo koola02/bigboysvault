@@ -33,6 +33,8 @@ mod gyms;
 pub use gyms::*;
 mod arena;
 pub use arena::*;
+mod grand;
+pub use grand::*;
 mod levels;
 mod secrets;
 mod trading;
@@ -1114,6 +1116,11 @@ pub struct Save {
     pub ap: u64,
     #[serde(default)]
     pub cup: BTreeMap<String, CupRun>,
+    /// This week's Grand Tournament run (release 19f), and its bracket as last read (filled by the web side).
+    #[serde(default)]
+    pub grand: Option<GrandRun>,
+    #[serde(skip)]
+    pub grand_foes: Vec<(String, Vec<Mon>)>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1818,6 +1825,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                         if t.kind == "cup" {
                             cup_lost(save, t.id.trim_start_matches("cup:"), now);
                         }
+                        if t.kind == "grand" {
+                            grand_lost(save, now, &mut ev);
+                        }
                         ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.title) }));
                         save.battle = None;
                         return Ok(ev);
@@ -1833,6 +1843,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             if t.kind == "cup" {
                 // Release 19e: a Daily Cup round.
                 cup_won(save, t.id.trim_start_matches("cup:"), now, rng, &mut ev);
+            } else if t.kind == "grand" {
+                // Release 19f: a Grand Tournament round.
+                grand_won(save, now, rng, &mut ev);
             } else {
                 let first = !save.beaten.contains(&t.id);
                 save.beaten.insert(t.id.clone());
@@ -1863,6 +1876,9 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             save.battles += 1;
             if t.kind == "cup" {
                 cup_lost(save, t.id.trim_start_matches("cup:"), now);
+            }
+            if t.kind == "grand" {
+                grand_lost(save, now, &mut ev);
             }
             ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.title) }));
             save.battle = None;
@@ -3357,7 +3373,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
-        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "arena": arenas_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "arena": arenas_view(save, now), "grand": grand_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),

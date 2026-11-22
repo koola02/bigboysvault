@@ -257,6 +257,9 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
             return Ok(Err("You're in a trainer battle.".to_string()));
         }
         let mut s = wild::load(&tx, id)?;
+        if what == "grand_battle" {
+            s.grand_foes = wild::grand_foes(&tx, id, now)?;
+        }
         if what == "house_go" {
             s.houses_owned = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([id], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         }
@@ -267,8 +270,14 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
             wild::store(&tx, id, &s, now)?;
             here_card(id, &s);
         }
-        // Release 19e: a Daily Cup champion goes on the arena's board.
+        // Release 19e: a Daily Cup champion goes on the arena's board; release 19f: a Grand Tournament entry and result.
         if let Ok(ev) = &out {
+            if ev.iter().any(|e| e["t"] == "grand_entered") {
+                wild::grand_store(&tx, id, &s.name, &wild::grand_snapshot(&s), now)?;
+            }
+            if let Some(e) = ev.iter().find(|e| e["t"] == "grand_result") {
+                wild::grand_record(&tx, id, &s.name, e["won"].as_u64().unwrap_or(0) as u32, e["done"].as_bool() == Some(true), now)?;
+            }
             if let Some(e) = ev.iter().find(|e| e["t"] == "cup_champion") {
                 let team: Vec<String> = s.party.iter().filter_map(|i| s.mons.iter().find(|m| m.id == *i)).map(|m| m.sp.clone()).collect();
                 wild::record_cup(&tx, id, &s.name, e["arena"].as_str().unwrap_or(""), &team, now)?;
@@ -365,6 +374,12 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         // Release 19e: the arenas.
         "cup_battle" => wild::cup_battle(s, &text(body, "arena"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "ap_buy" => wild::ap_buy(s, &text(body, "key")),
+        // Release 19f: the Grand Tournament.
+        "grand_register" => {
+            let ids: Vec<u64> = body["mons"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
+            wild::grand_register(s, &ids, now)
+        }
+        "grand_battle" => wild::grand_battle(s, body["mon"].as_u64().unwrap_or(0), now),
         "break" => wild::break_it(s, &text(body, "id"), body["mon"].as_u64().unwrap_or(0), &text(body, "tool"), now, &mut rng),
         "tool_uplift" => wild::tool_uplift(s, &text(body, "key")),
         "tool_equip" => wild::tool_equip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),
@@ -1391,6 +1406,20 @@ pub async fn kb(State(app): State<App>, h: HeaderMap) -> Res {
     }
     let v = tokio::task::spawn_blocking(wild::kb::knowledge).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(v)).into_response())
+}
+
+/// `GET /arcade/wild-adventures/grand`: this week's Grand Tournament standings (release 19f).
+pub async fn grand_board(State(app): State<App>, h: HeaderMap) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let now = crate::unix_now();
+    let v = with_db(&app, move |c| wild::grand_board(c, now)).await?;
+    Ok(ok(v))
 }
 
 /// `GET /arcade/wild-adventures/arena?arena=greenfire`: today's Daily Cup champions there (release 19e).
