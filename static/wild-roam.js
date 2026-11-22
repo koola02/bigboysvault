@@ -121,7 +121,7 @@
         }
       }
       if (!far.length) return null;
-      const to = pick(far), out = [];
+      const to = k.freshDest ? k.freshDest(e, far, performance.now()) : pick(far), out = []; // release 19m: not back where it was
       let kk = key(to[0], to[1]);
       while (kk !== key(e.x, e.y)) { out.unshift([kk % m.w, Math.floor(kk / m.w)]); kk = prev.get(kk); }
       return out;
@@ -147,10 +147,12 @@
         const c = wpick(cands), ct = cat(c.sp);
         if (ct !== 'burrow' && k.inView(x, y, 1)) continue; // they come and go out of sight (diggers come up anywhere)
         if (k.taken(m.id, null).has(`${x},${y}`)) continue;
+        if (k.spawnCool && k.spawnCool(m.id, x, y, c.dex, now)) continue; // release 19m: not where one just came out
         const g = M.gait(c.dex), spe = (c.sp.stats || [])[5] || 60;
         const walk = Math.max(0.6, Math.min(2.0, 0.7 + spe / 90)) * (g.heavy ? 0.7 : 1);
         const e = k.ent({ mon: c.dex, map: m.id, zone: m.z[y][x], cat: ct, sp: c.sp, walk, temper: Math.random(), state: 'rest', next: now + rnd(800, 4000), stayUntil: now + rnd(60000, 180000), runner: !!(M.STYLE[c.dex] || {}).runner, digs: !!(M.STYLE[c.dex] || {}).digs, dashNext: now + rnd(8000, 25000), digNext: now + rnd(15000, 40000), emerge: null, under: false, perch: ct === 'flier', alt: ct === 'flier' ? 0 : null });
         k.place(e, x, y, pick(['left', 'right']));
+        if (k.spawnMark) k.spawnMark(m.id, x, y, c.dex, now);
         if (ct === 'burrow') { e.under = true; e.state = 'under'; e.next = now + rnd(300, 2500); }
         roamers.push(e);
         return;
@@ -188,10 +190,10 @@
         const spots = [];
         for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
           const x = e.x + dx, y = e.y + dy, d = Math.abs(dx) + Math.abs(dy);
-          if (d >= 2 && d <= 6 && tileFor(m, e, x, y) && !k.taken(m.id, e).has(`${x},${y}`)) spots.push([x, y]);
+          if (d >= 2 && d <= 6 && tileFor(m, e, x, y) && !k.taken(m.id, e).has(`${x},${y}`) && !holes.some((hl) => hl.map === m.id && Math.abs(hl.px / T - x) + Math.abs(hl.py / T - y) < 2)) spots.push([x, y]);
         }
         if (!spots.length) { e.next = now + 1500; return; }
-        const [tx, ty] = pick(spots);
+        const [tx, ty] = k.freshDest ? k.freshDest(e, spots, now) : pick(spots); // release 19m: never up the same hole
         e.travel = { fx: e.x, fy: e.y, tx, ty, at: now, dur: (Math.abs(tx - e.x) + Math.abs(ty - e.y)) * rnd(380, 520) };
         e.dir = tx > e.x ? 'right' : tx < e.x ? 'left' : e.dir;
         return;

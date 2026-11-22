@@ -156,11 +156,57 @@
       return Object.assign({ x: 0, y: 0, px: 0, py: 0, fx: 0, fy: 0, t: 1, moving: false, speed: 1.5, dir: 'down', frame: 0, seed: Math.random() * 5000, emote: '', emoteUntil: 0, gestureUntil: 0, blinkAt: 0, blinkUntil: 0, hopUntil: 0, look: '', mon: 0 }, spec);
     }
     function place(e, x, y, dir) { Object.assign(e, { x, y, px: x * T, py: y * T, fx: x, fy: y, t: 1, moving: false }); if (dir) e.dir = dir; }
+    // ------------------------------------------------------------ the trail spawn cooldown (release 19m)
+    // The owner, 23 Nov 2026: "Add a Trail Spawn Cooldown System to prevent Pokémon from repeatedly spawning in the same
+    // area or walking back and forth along the same trail."
+    //   spawning   where a Pokémon has just come out, no other comes out within 8 tiles for 90 seconds, and the same
+    //              kind not within 20 tiles for 3 minutes (`spawnCool`, `spawnMark`; ambient, wildlife).
+    //   walking    each one remembers the tiles it walked; for 45 seconds it would rather go somewhere fresh, keeps on
+    //              the way it was heading, and only turns straight back when there is nowhere else (`pickStep`).
+    //   going to   a group or a wanderer doesn't head for a place it was at in the last minute (`freshDest`).
+    const TRAIL_COOL = 45000, SPAWN_NEAR = 8, SPAWN_COOL = 90000, SAME_NEAR = 20, SAME_COOL = 180000, DEST_COOL = 60000;
+    const spawnLog = [];
+    function spawnCool(mapId, x, y, mon, now) {
+      return spawnLog.some((s) => s.map === mapId && ((now - s.at < SPAWN_COOL && Math.abs(s.x - x) + Math.abs(s.y - y) < SPAWN_NEAR) || (mon && s.mon === mon && now - s.at < SAME_COOL && Math.abs(s.x - x) + Math.abs(s.y - y) < SAME_NEAR)));
+    }
+    function spawnMark(mapId, x, y, mon, now) {
+      spawnLog.push({ map: mapId, x, y, mon, at: now });
+      while (spawnLog.length > 60 || (spawnLog.length && now - spawnLog[0].at > SAME_COOL)) spawnLog.shift();
+    }
+    const walkedAt = (e, x, y, now) => { const t = e.walked && e.walked.get(`${x},${y}`); return t == null ? Infinity : now - t; };
+    // The best next tile: fresh ground first, then onward the way it was going, never straight back if it can help it.
+    function pickStep(e, opts, now) {
+      if (!opts.length) return null;
+      let best = null, bestS = -Infinity;
+      for (const o of opts) {
+        let s = Math.min(walkedAt(e, o[0], o[1], now), TRAIL_COOL) / TRAIL_COOL;
+        if (e.prevTile && e.prevTile[0] === o[0] && e.prevTile[1] === o[1]) s -= 0.7;
+        if (e.heading && o[0] - e.x === e.heading[0] && o[1] - e.y === e.heading[1]) s += 0.25;
+        s += Math.random() * 0.3;
+        if (s > bestS) { bestS = s; best = o; }
+      }
+      return best;
+    }
+    // A place to go: not one of its last few places, not on ground it walked a moment ago.
+    function freshDest(e, cands, now) {
+      const recent = (e.dests || []).filter((d) => now - d.at < DEST_COOL);
+      const ok = cands.filter(([x, y]) => !recent.some((d) => Math.abs(d.x - x) + Math.abs(d.y - y) < 4) && walkedAt(e, x, y, now) > TRAIL_COOL);
+      const to = (ok.length ? ok : cands)[Math.floor(Math.random() * (ok.length ? ok : cands).length)];
+      if (to) { e.dests = recent.concat([{ x: to[0], y: to[1], at: now }]).slice(-6); }
+      return to;
+    }
+
     // Release 19j (the owner: "Movement should not start or stop abruptly"): a step from standing starts slowly and
     // picks up speed (heavy Pokémon take longer, small ones less), and the last step of a walk slows to a stop.
     function stepTo(e, x, y, speed, last) {
       e.dir = dirTo(e.x, e.y, x, y);
       if (e.mon && h.mons && !e.acc) { const g = h.mons.gait(e.mon); e.acc = g.heavy ? 800 : g.light ? 260 : 420; }
+      // Its trail (release 19m): where it came from, which way it is heading, and when it walked each tile.
+      const now = performance.now();
+      e.prevTile = [e.x, e.y]; e.heading = [Math.sign(x - e.x), Math.sign(y - e.y)];
+      if (!e.walked) e.walked = new Map();
+      e.walked.set(`${e.x},${e.y}`, now); e.walked.set(`${x},${y}`, now);
+      if (e.walked.size > 48) for (const [k, t] of e.walked) if (now - t > TRAIL_COOL || e.walked.size > 48) e.walked.delete(k); else break;
       Object.assign(e, { fx: e.x, fy: e.y, x, y, t: 0, moving: true, speed, last: !!last });
     }
     function advance(e, dt) {
@@ -259,15 +305,16 @@
         const near = pool.filter((s) => Math.abs(s[0] - o.lead.x) + Math.abs(s[1] - o.lead.y) <= 3);
         if (near.length) return pick(near);
       }
-      for (let i = 0; i < 40; i++) {
+      const fine = [];
+      for (let i = 0; i < 40 && fine.length < 8; i++) {
         const s = pick(pool);
         const d = Math.abs(s[0] - g.lead.x) + Math.abs(s[1] - g.lead.y);
         const far = def.zones === '*' ? d >= 6 && d <= 22 : d >= 3 && d <= 12;
         if (!far) continue;
         if (others.some((o) => Math.abs(o.lead.x - s[0]) + Math.abs(o.lead.y - s[1]) < 5) && i < 30) continue; // keep groups apart
-        return s;
+        fine.push(s);
       }
-      return pick(pool);
+      return fine.length ? freshDest(g, fine, now) : pick(pool); // release 19m: not back where it just was
     }
 
     function groupUpdate(g, now, dt) {
@@ -430,7 +477,7 @@
         // Swims slowly round the lake, resting now and then.
         if (Math.random() < 0.4) { s.next = now + rnd(2500, 6000); return; }
         const opts = Object.values(DIRS).map(([dx, dy]) => [s.x + dx, s.y + dy]).filter(([x, y]) => s.water.some((w) => w[0] === x && w[1] === y) && Math.abs(x - 12) + Math.abs(y - 12) < 7);
-        if (opts.length) stepTo(s, ...pick(opts), 0.6, true);
+        if (opts.length) stepTo(s, ...pickStep(s, opts, now), 0.6, true);
         s.next = now + rnd(400, 1400);
       }
       if (s === skitty && !s.moving && now >= s.next) {
@@ -438,7 +485,7 @@
         if (Math.random() < 0.35) { s.dir = s.dir === 'left' ? 'right' : 'left'; s.hopUntil = now + 300; s.next = now + rnd(600, 1600); return; }
         const busy = taken(s.map, s);
         const opts = Object.values(DIRS).map(([dx, dy]) => [s.x + dx, s.y + dy]).filter(([x, y]) => s.ok.some((o) => o[0] === x && o[1] === y) && !busy.has(`${x},${y}`));
-        if (opts.length) stepTo(s, ...pick(opts), s.speed);
+        if (opts.length) stepTo(s, ...pickStep(s, opts, now), s.speed);
         s.next = now + (Math.random() < 0.7 ? 60 : rnd(800, 2500));
       }
       if (s === mewtwo && now >= s.until) { s.present = false; }
@@ -487,8 +534,9 @@
         const g = ground(e.def); if (!g.ok.length) { e.next = now + 60000; return; }
         const busy = taken(e.map, e);
         const free = g.ok.filter(([x, y]) => !busy.has(`${x},${y}`) && !(P.map === e.map && inView(x, y, 1)));
-        if (!free.length) { e.next = now + 5000; return; }
-        const sp = pick(free); place(e, sp[0], sp[1], pick(['left', 'right']));
+        const cool = free.filter(([x, y]) => !spawnCool(e.map, x, y, e.mon, now)); // release 19m: not where one just came out
+        if (!cool.length) { e.next = now + 5000; return; }
+        const sp = pick(cool); place(e, sp[0], sp[1], pick(['left', 'right'])); spawnMark(e.map, sp[0], sp[1], e.mon, now); e.walked = null;
         e.present = true; e.leaving = false; e.stayUntil = now + rnd(60000, 180000); e.next = now + rnd(500, 2500);
         return;
       }
@@ -502,7 +550,7 @@
       if (Math.random() < 0.4) { e.next = now + rnd(1500, 5000); if (Math.random() < 0.3) e.dir = e.dir === 'left' ? 'right' : 'left'; return; }
       const g = ground(e.def), busy = taken(e.map, e);
       const opts = Object.values(DIRS).map(([dx, dy]) => [e.x + dx, e.y + dy]).filter(([x, y]) => g.set.has(`${x},${y}`) && !busy.has(`${x},${y}`));
-      if (opts.length) stepTo(e, ...pick(opts), e.def.speed, true);
+      if (opts.length) stepTo(e, ...pickStep(e, opts, now), e.def.speed, true);
       e.next = now + rnd(300, 1400);
     }
     // Two ambient Pokémon side by side greet each other (a ♥ each, facing one another), now and then.
@@ -576,7 +624,7 @@
       if (e.rest) { e.next = now + rnd(3000, 7000); if (Math.random() < 0.3) e.dir = e.dir === 'left' ? 'right' : 'left'; return; }
       const others = new Set([...yards.values()].filter((o) => o !== e).map((o) => `${o.x},${o.y}`));
       const opts = Object.values(DIRS).map(([dx, dy]) => [e.x + dx, e.y + dy]).filter(([x, y]) => e.yard.some((t) => t[0] === x && t[1] === y) && !others.has(`${x},${y}`));
-      if (opts.length) stepTo(e, ...pick(opts), rnd(1.1, 2), true);
+      if (opts.length) stepTo(e, ...pickStep(e, opts, now), rnd(1.1, 2), true);
       e.next = now + (Math.random() < 0.5 ? rnd(200, 700) : rnd(1500, 4500));
     }
 
@@ -799,8 +847,8 @@
       place(g.lead, x, y, 'down'); g.members.slice(1).forEach((e, i) => place(e, x + 1 + i, y, 'down'));
       Object.assign(g, { state: 'pause', until: now + 6000, route: [], trail: [], leaving: false });
     }
-    if (root.WARoam && h.mons) roam = root.WARoam.create({ h, cam: () => cam, inView, taken, ent, place, stepTo, advance, drawPoke, privateTiles });
-    return { update, push, idle, idlePoke, groups, sights, setYards, yards, ambient, legends, roam, _test: { rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
+    if (root.WARoam && h.mons) roam = root.WARoam.create({ h, cam: () => cam, inView, taken, ent, place, stepTo, advance, drawPoke, privateTiles, spawnCool, spawnMark, pickStep, freshDest });
+    return { update, push, idle, idlePoke, groups, sights, setYards, yards, ambient, legends, roam, _test: { trail: { pickStep, spawnCool, spawnMark, freshDest, spawnLog, stepTo }, rotate, spawn, showAt, startTalk: (a, b, now) => startTalk(groups.get(a), groups.get(b), now), showSight, mewtwo, snorlax, lapras, skitty } };
   }
 
   root.WALife = { create, ROSTER, SLOTS };
