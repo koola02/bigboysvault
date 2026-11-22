@@ -1189,6 +1189,29 @@
     npc(g.warden[0], 7, 2, g.warden[1], 'down', [], { trainer: g.warden[0] });
     return m;
   }
+  // A battle arena (release 19e): the ring in the middle with its five Ladder challengers round it, the Daily Cup's
+  // steward and the AP Exchange at the counters, the champions' board, seats along the walls.
+  function arenaHall(id, name, back, a) {
+    const m = grid(21, 17, 'Z');
+    m.id = id; m.name = name; m.indoor = true;
+    rect(m, 1, 2, 19, 14, 'L');
+    rect(m, 6, 6, 9, 5, 'r');
+    for (let x = 1; x < 20; x += 1) if (x < 3 || x > 17) { set(m, x, 6, 'q'); set(m, x, 9, 'q'); }
+    for (const x of [8, 9, 11, 12]) set(m, x, 1, 't');
+    set(m, 1, 1, 'b'); set(m, 19, 1, 'b');
+    rect(m, 2, 3, 5, 1, 'n'); rect(m, 14, 3, 5, 1, 'n');
+    for (const [x, y] of [[1, 2], [19, 2], [1, 14], [19, 14]]) set(m, x, y, 'p');
+    set(m, 10, 15, 'e'); set(m, 11, 15, 'e');
+    m.warps.push({ x: 10, y: 15, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 11, y: 15, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    const npc = (nid, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id: nid, x, y, look, dir, lines }, opts));
+    npc(`${id}_steward`, 4, 2, 'attendant', 'down', [`Welcome to the ${name}! The Daily Cup: eight trainers, three rounds, a new field every day. One run a day. Lose and you're out until tomorrow.`], { action: 'cup', arena: a.arena });
+    npc(`${id}_exchange`, 16, 2, 'clerk', 'down', ['The AP Exchange! Arena Points for Poké Tools you can\u2019t buy with coins.'], { action: 'apshop' });
+    npc(`${id}_board`, 14, 13, 'villager1', 'down', [], { action: 'board', arena: a.arena });
+    const spots = [[5, 7, 'right'], [5, 10, 'right'], [15, 7, 'left'], [15, 10, 'left'], [10, 5, 'down']];
+    a.ladder.forEach((t, i) => npc(t[0], spots[i][0], spots[i][1], t[1], spots[i][2], [], { trainer: t[0] }));
+    npc(`${id}_fan`, 18, 12, 'villager2', 'left', a.fan);
+    return m;
+  }
   function districts(maps) {
     // ---------------------------------------------------------------- Pinewood Village: Victory Row
     const v = maps.valley;
@@ -1199,22 +1222,28 @@
     for (const [x, y] of [[100, 130], [123, 130], [100, 145], [123, 145]]) set(v, x, y, 'y');
     for (const [x, y] of [[109, 131], [114, 131], [109, 137], [114, 137]]) set(v, x, y, 'l');
     for (const [x, y] of [[104, 140], [119, 140]]) set(v, x, y, 'o');
-    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. Left: Rootwood Gym, the hall of the Rootfire. Right: the Poké Tool Shop.' });
+    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. Left: Rootwood Gym, the hall of the Rootfire. Right: the Poké Tool Shop. Ahead: Greenfire Arena.' });
     const vg = townBuilding(v, 100, 132, 7, 5, 'gym_root', 'Rootwood Gym');
     v.warps.push({ x: vg.door[0], y: vg.door[1], to: 'gym_valley', tx: 7, ty: 19, dir: 'up' });
     const vt = townBuilding(v, 117, 131, 6, 3, 'toolshop', 'Poké Tool Shop');
     v.warps.push({ x: vt.door[0], y: vt.door[1], to: 'tools_valley', tx: 6, ty: 7, dir: 'up' });
-    v.npcs.push({ id: 'rowkid', x: 108, y: 141, look: 'villager2', dir: 'right', lines: ['They cleared the old trees for Victory Row. Grandpa says the Wardens used to train here, long ago.'] });
+    const va = townBuilding(v, 106, 139, 11, 5, 'arena_green', 'Greenfire Arena');
+    v.warps.push({ x: va.door[0], y: va.door[1], to: 'arena_valley', tx: 10, ty: 14, dir: 'up' });
+    v.npcs.push({ id: 'rowkid', x: 102, y: 141, look: 'villager2', dir: 'right', lines: ['They cleared the old trees for Victory Row. Grandpa says the Wardens used to train here, long ago.'] });
     // ---------------------------------------------------------------- Cinderpeak Town
     const e = maps.emberfall;
     const et = townBuilding(e, 16, 51, 5, 3, 'toolshop', 'Poké Tool Shop');
     const eg = townBuilding(e, 37, 45, 7, 4, 'gym_forge', 'Cinderforge Gym');
+    const ea = townBuilding(e, 22, 45, 7, 3, 'arena_cinder', 'Cinder Ring');
+    e.warps.push({ x: ea.door[0], y: ea.door[1], to: 'arena_ember', tx: 10, ty: 14, dir: 'up' });
     e.warps.push({ x: eg.door[0], y: eg.door[1], to: 'gym_ember', tx: 7, ty: 19, dir: 'up' });
     e.warps.push({ x: et.door[0], y: et.door[1], to: 'tools_ember', tx: 6, ty: 7, dir: 'up' });
     // ---------------------------------------------------------------- Azureport City
     const a = maps.azure;
     const at = townBuilding(a, 4, 94, 5, 3, 'toolshop', 'Poké Tool Shop');
     const ag = townBuilding(a, 15, 90, 7, 4, 'gym_tide', 'Tidecall Gym');
+    const aa = townBuilding(a, 23, 90, 7, 4, 'arena_tide', 'Tidebreak Arena');
+    a.warps.push({ x: aa.door[0], y: aa.door[1], to: 'arena_azure', tx: 10, ty: 14, dir: 'up' });
     a.warps.push({ x: ag.door[0], y: ag.door[1], to: 'gym_azure', tx: 7, ty: 19, dir: 'up' });
     a.warps.push({ x: at.door[0], y: at.door[1], to: 'tools_azure', tx: 6, ty: 7, dir: 'up' });
     // ---------------------------------------------------------------- the gyms inside
@@ -1227,6 +1256,16 @@
     maps.gym_azure = gymHall('gym_azure', 'Tidecall Gym', ['azure', ag.door[0], ag.door[1] + 1], { gym: 'tidecall', floor: 'w', wall: 'Z', deco: 'p',
       guide: ['Welcome to Tidecall Gym, the hall of the Tidefire! Ice and driftwood block the way. Fire, Fighting, Rock or Steel moves break the ice; Fighting, Normal, Water or Rock moves the crates. An Ice Pick or a Pry Bar work too.', 'Hearthwarden Coralie waits at the top. Beat her two trainers first.'],
       t1: ['tidecall_1', 'fisher'], t2: ['tidecall_2', 'misty'], warden: ['warden_coralie', 'marina'] });
+    // ---------------------------------------------------------------- the arenas inside
+    maps.arena_valley = arenaHall('arena_valley', 'Greenfire Arena', ['valley', va.door[0], va.door[1] + 1], { arena: 'greenfire',
+      ladder: [['gf_novice', 'villager1'], ['gf_adept', 'may'], ['gf_veteran', 'hiker'], ['gf_master', 'dawn'], ['gf_paragon', 'gary']],
+      fan: ['They say the arenas stand where the old Concord Games were held, when the three Hearths’ champions met once a year.', 'Climb the Ladder in order: Novice, Adept, Veteran, Master, then the Paragon.'] });
+    maps.arena_ember = arenaHall('arena_ember', 'Cinder Ring', ['emberfall', ea.door[0], ea.door[1] + 1], { arena: 'cinderring',
+      ladder: [['cr_novice', 'villager1'], ['cr_adept', 'brock'], ['cr_veteran', 'hana'], ['cr_master', 'hiker'], ['cr_paragon', 'kento']],
+      fan: ['The Cinder Ring was cut into the mountain so the Forgefire could watch every battle.', 'Win the Daily Cup and your name goes on the board for everyone to see!'] });
+    maps.arena_azure = arenaHall('arena_azure', 'Tidebreak Arena', ['azure', aa.door[0], aa.door[1] + 1], { arena: 'tidebreak',
+      ladder: [['tb_novice', 'fisher'], ['tb_adept', 'misty'], ['tb_veteran', 'elder'], ['tb_master', 'captain'], ['tb_paragon', 'marina']],
+      fan: ['Sailors bet their supper on the Daily Cup here. Don’t tell the harbourmaster.', 'Arena Points buy tools rarer than any shop sells. Ask at the AP Exchange.'] });
     // ---------------------------------------------------------------- the shops inside
     maps.tools_valley = toolShop('tools_valley', 'Pinewood Poké Tools', ['valley', vt.door[0], vt.door[1] + 1], 'clerk', ['A Power Band on my Pikachu and it hits like a Raichu!', 'They sell Grass, Bug and Flying Emblems here. For Fire ones you go to Cinderpeak.']);
     maps.tools_ember = toolShop('tools_ember', 'Cinderpeak Poké Tools', ['emberfall', et.door[0], et.door[1] + 1], 'clerk', ['Cinderpeak smiths forge the best Fire and Steel Emblems in the land.', 'Mend Moss grows on the cooled lava. Pokémon wearing it heal a little every turn.']);

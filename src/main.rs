@@ -1285,6 +1285,7 @@ async fn main() {
         .route("/arcade/wild-adventures/houses", get(wild_web::houses))
         .route("/arcade/wild-adventures/kb", get(wild_web::kb))
         .route("/arcade/wild-adventures/version", get(wild_web::version))
+        .route("/arcade/wild-adventures/arena", get(wild_web::arena_board))
         .route("/arcade/wild-adventures/house", post(wild_web::house))
         .route("/arcade/wild-adventures/pvp", get(wild_web::pvp_get).post(wild_web::pvp_post))
         .route("/arcade/wild-adventures/trade/{op}", post(wild_web::trade))

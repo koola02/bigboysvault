@@ -189,6 +189,10 @@
     gym_root: { roof: '#2f5a2a', roof2: '#4a8a3a', sign: 'ROOTWOOD GYM', ink: '#d8f0a0', logo: 'leaf', goods: ['#5fb35a', '#c9a46a', '#e0393b'] },
     gym_forge: { roof: '#3a2426', roof2: '#7a3a22', sign: 'CINDERFORGE GYM', ink: '#ffb070', logo: 'hammer', goods: ['#ff7a2a', '#8a8f9a', '#f2c94c'] },
     gym_tide: { roof: '#1f5a7a', roof2: '#2fa6b3', sign: 'TIDECALL GYM', ink: '#bfe9ff', logo: 'wave', goods: ['#6cb8ff', '#ffffff', '#2fa6b3'] },
+    // Release 19e: the battle arenas.
+    arena_green: { roof: '#6a5a1a', roof2: '#c8a83a', sign: 'GREENFIRE ARENA', ink: '#fff3a0', logo: 'ball', goods: ['#e0393b', '#f2c94c', '#5fb35a'] },
+    arena_cinder: { roof: '#4a1a12', roof2: '#a8402f', sign: 'CINDER RING', ink: '#ffd27a', logo: 'ball', goods: ['#ff7a2a', '#f2c94c', '#8a8f9a'] },
+    arena_tide: { roof: '#1a3a6a', roof2: '#3a6fd1', sign: 'TIDEBREAK ARENA', ink: '#cfe0ff', logo: 'ball', goods: ['#6cb8ff', '#f2c94c', '#ffffff'] },
     toolshop: { roof: '#2f3f6e', roof2: '#4a62a8', sign: 'POKE TOOLS', ink: '#ffd86a', logo: 'tools', goods: ['#f2c94c', '#6cb8ff', '#e0393b'] },
   };
   // The logos: about 14 × 12 pixels each, on a round plate.

@@ -267,6 +267,13 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
             wild::store(&tx, id, &s, now)?;
             here_card(id, &s);
         }
+        // Release 19e: a Daily Cup champion goes on the arena's board.
+        if let Ok(ev) = &out {
+            if let Some(e) = ev.iter().find(|e| e["t"] == "cup_champion") {
+                let team: Vec<String> = s.party.iter().filter_map(|i| s.mons.iter().find(|m| m.id == *i)).map(|m| m.sp.clone()).collect();
+                wild::record_cup(&tx, id, &s.name, e["arena"].as_str().unwrap_or(""), &team, now)?;
+            }
+        }
         tx.commit()?;
         // Release 18j: a position save answers with its events alone (the whole save, 150 KB for a big collection, went
         // back every few steps).
@@ -355,6 +362,9 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         // Release 19c: breaking things.
         // Release 19d: a gym's guide hands out its tools.
         "gym_kit" => wild::gym_kit(s, &text(body, "gym"), now),
+        // Release 19e: the arenas.
+        "cup_battle" => wild::cup_battle(s, &text(body, "arena"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
+        "ap_buy" => wild::ap_buy(s, &text(body, "key")),
         "break" => wild::break_it(s, &text(body, "id"), body["mon"].as_u64().unwrap_or(0), &text(body, "tool"), now, &mut rng),
         "tool_uplift" => wild::tool_uplift(s, &text(body, "key")),
         "tool_equip" => wild::tool_equip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),
@@ -1381,6 +1391,24 @@ pub async fn kb(State(app): State<App>, h: HeaderMap) -> Res {
     }
     let v = tokio::task::spawn_blocking(wild::kb::knowledge).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(v)).into_response())
+}
+
+/// `GET /arcade/wild-adventures/arena?arena=greenfire`: today's Daily Cup champions there (release 19e).
+pub async fn arena_board(State(app): State<App>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let arena = q.get("arena").cloned().unwrap_or_default();
+    if wild::arena(&arena).is_none() {
+        return Ok(fail(StatusCode::BAD_REQUEST, "There's no such arena."));
+    }
+    let now = crate::unix_now();
+    let list = with_db(&app, move |c| wild::cup_board(c, &arena, now)).await?;
+    Ok(ok(json!({ "champions": list })))
 }
 
 /// `GET /arcade/wild-adventures/houses`: every house, its owner and the Pokémon in its yard (everyone sees them).

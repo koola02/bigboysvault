@@ -31,6 +31,8 @@ mod field;
 pub use field::*;
 mod gyms;
 pub use gyms::*;
+mod arena;
+pub use arena::*;
 mod levels;
 mod secrets;
 mod trading;
@@ -1107,6 +1109,11 @@ pub struct Save {
     pub marks: BTreeSet<String>,
     #[serde(default)]
     pub kit_day: BTreeMap<String, i64>,
+    /// Arena Points (release 19e), and today's Daily Cup run at each arena.
+    #[serde(default)]
+    pub ap: u64,
+    #[serde(default)]
+    pub cup: BTreeMap<String, CupRun>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1475,6 +1482,30 @@ pub struct Battle {
     /// The trainer switched last turn (they don't switch twice running).
     #[serde(default)]
     pub foe_switched: bool,
+    /// A trainer made up for this battle (release 19e: the Daily Cup's), who isn't in a fixed list.
+    #[serde(default)]
+    pub opp: Option<Opponent>,
+}
+
+/// The trainer on the other side, as a battle needs them (release 19e).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Opponent {
+    pub id: String,
+    pub name: String,
+    /// How a line starts with them: "The Team Rocket Grunt", "Hearthwarden Maren".
+    pub title: String,
+    /// How a line names them inside: "the Team Rocket Grunt", "Hearthwarden Maren".
+    pub the: String,
+    /// The one they send out last.
+    pub ace: String,
+    pub after: String,
+    /// "" for the game's fixed trainers (secret places, gyms, arena ladders), "cup" for the Daily Cup's.
+    #[serde(default)]
+    pub kind: String,
+}
+/// Who the trainer battle is against.
+pub fn opponent(b: &Battle) -> Option<Opponent> {
+    b.opp.clone().or_else(|| blocker(&b.npc).map(|t| Opponent { id: t.id.into(), name: t.name.into(), title: t.the_cap(), the: t.the(), ace: t.mon.into(), after: t.after.into(), kind: String::new() }))
 }
 
 impl Battle {
@@ -1765,17 +1796,17 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
         return Ok(ev);
     }
     if wild.hp == 0 {
-        if let Some(t) = blocker(&b.npc) {
-            ev.push(json!({ "t": "faint", "side": "foe", "text": format!("{}'s {} fainted!", t.the_cap(), wild.data().name) }));
+        if let Some(t) = opponent(&b) {
+            ev.push(json!({ "t": "faint", "side": "foe", "text": format!("{}'s {} fainted!", t.title, wild.data().name) }));
             b.foe_down += 1;
             if b.bench.iter().any(|m| m.hp > 0) {
                 // Experience and coins for this one; the trainer sends out the next (the one best against yours).
                 beat_one(save, &b, now, rng, &mut ev);
                 b.fought = vec![b.mine];
                 if mine.hp > 0 {
-                    let i = best_next(&b.bench, &mine, t.mon);
+                    let i = best_next(&b.bench, &mine, &t.ace);
                     let next = b.bench.remove(i);
-                    send_foe(&mut b, next, &mine, &t.the_cap(), &mut ev);
+                    send_foe(&mut b, next, &mine, &t.title, &mut ev);
                 }
                 if mine.hp == 0 {
                     ev.push(json!({ "t": "faint", "side": "me", "text": format!("{} fainted!", mine.data().name) }));
@@ -1784,7 +1815,10 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                         ev.push(json!({ "t": "switch_needed" }));
                     } else {
                         save.battles += 1;
-                        ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.the_cap()) }));
+                        if t.kind == "cup" {
+                            cup_lost(save, t.id.trim_start_matches("cup:"), now);
+                        }
+                        ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.title) }));
                         save.battle = None;
                         return Ok(ev);
                     }
@@ -1792,15 +1826,21 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 save.battle = Some(b);
                 return Ok(ev);
             }
-            let first = !save.beaten.contains(t.id);
-            save.beaten.insert(t.id.to_string());
-            save.rematch.insert(t.id.to_string(), game_day(now));
-            ev.push(json!({ "t": "text", "text": format!("You beat {}! \"{}\"", t.the(), t.after) }));
+            ev.push(json!({ "t": "text", "text": format!("You beat {}! \"{}\"", t.the, t.after) }));
             // Release 18g (the owner: Trainer Exp. from winning against game trainers and other trainers).
-            ev.push(json!({ "t": "txp", "n": TXP_DEFEAT_TRAINER, "text": format!("Trainer Exp. +{TXP_DEFEAT_TRAINER} for beating {}.", t.the()) }));
+            ev.push(json!({ "t": "txp", "n": TXP_DEFEAT_TRAINER, "text": format!("Trainer Exp. +{TXP_DEFEAT_TRAINER} for beating {}.", t.the) }));
             save.give_trainer_xp(TXP_DEFEAT_TRAINER, &mut ev);
-            // Release 19d: a gym's coins, and a Warden's Mark and prize.
-            gym_reward(save, t.id, first, &mut ev);
+            if t.kind == "cup" {
+                // Release 19e: a Daily Cup round.
+                cup_won(save, t.id.trim_start_matches("cup:"), now, rng, &mut ev);
+            } else {
+                let first = !save.beaten.contains(&t.id);
+                save.beaten.insert(t.id.clone());
+                save.rematch.insert(t.id.clone(), game_day(now));
+                // Release 19d: a gym's coins, and a Warden's Mark and prize; release 19e: an arena ladder's.
+                gym_reward(save, &t.id, first, &mut ev);
+                arena_reward(save, &t.id, first, &mut ev);
+            }
             win(save, &b, now, rng, &mut ev);
             save.battle = None;
             return Ok(ev);
@@ -1812,7 +1852,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
     }
     if mine.hp == 0 {
         ev.push(json!({ "t": "faint", "side": "me", "text": format!("{} fainted!", mine.data().name) }));
-        if let Some(t) = blocker(&b.npc) {
+        if let Some(t) = opponent(&b) {
             // Release 18b: the next of yours goes in; when none can fight, the trainer wins. Nothing is lost.
             if save.lead().is_some() {
                 b.must_switch = true;
@@ -1821,7 +1861,10 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 return Ok(ev);
             }
             save.battles += 1;
-            ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.the_cap()) }));
+            if t.kind == "cup" {
+                cup_lost(save, t.id.trim_start_matches("cup:"), now);
+            }
+            ev.push(json!({ "t": "end", "result": "lost", "text": format!("{} won this time. Heal up and try again!", t.title) }));
             save.battle = None;
             return Ok(ev);
         }
@@ -2043,12 +2086,13 @@ fn foe_switch(b: &mut Battle, mine: &Mon, rng: &mut Rng, ev: &mut Vec<Value>) ->
     if !trouble || rng.unit() >= 0.5 {
         return false;
     }
-    let i = best_next(&b.bench, mine, blocker(&b.npc).map_or("", |t| t.mon));
+    let ace = opponent(b).map(|t| t.ace).unwrap_or_default();
+    let i = best_next(&b.bench, mine, &ace);
     let cand = &b.bench[i];
     if threat(mine, cand) >= ours || cand.hp * 2 < cand.max_hp() {
         return false;
     }
-    let trainer = blocker(&b.npc).map_or_else(|| "The trainer".to_string(), |t| t.the_cap());
+    let trainer = opponent(b).map_or_else(|| "The trainer".to_string(), |t| t.title);
     ev.push(json!({ "t": "foe_back", "text": format!("{trainer} withdrew {}!", b.wild.data().name) }));
     let next = b.bench.remove(i);
     send_foe(b, next, mine, &trainer, ev);
@@ -2308,7 +2352,7 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
     let name = p.wild.data().name.clone();
     let mut ev = vec![json!({ "t": "appear", "sp": p.wild.sp, "shiny": p.wild.shiny, "tier": p.tier, "text": format!("You challenged the wild {}{name}!", if p.wild.shiny { "shiny " } else { "" }) })];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false };
+    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None };
     let mine = save.mon(mon).expect("checked").clone();
     abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
     abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
@@ -3313,7 +3357,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
-        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "arena": arenas_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
@@ -3332,7 +3376,7 @@ pub fn view(save: &Save, now: i64) -> Value {
 
 fn battle_view(b: &Battle) -> Value {
     json!({ "foe_left": b.bench.iter().filter(|m| m.hp > 0).count() + usize::from(b.wild.hp > 0), "foe_down": b.foe_down,
-        "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "trainer": blocker(&b.npc).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
+        "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "trainer": opponent(b).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
         "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0, "me_love": b.me.infatuated, "foe_love": b.foe.infatuated,
         "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded, "field": engine::field_view(&b.field) })
 }
@@ -3844,7 +3888,7 @@ mod tests {
                 if weaken {
                     w.hp = 1;
                 }
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
                 let ev = act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).unwrap();
                 got += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -3875,7 +3919,7 @@ mod tests {
         s.mons[0].hp = 1;
         let mut w = Mon::new("entei", 40, false, &mut rng);
         w.moves = vec![("bite".into(), 25)];
-        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
+        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
         let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
@@ -3899,7 +3943,7 @@ mod tests {
                 let mut s = trainer(&mut rng);
                 s.items.insert(ball.into(), 1);
                 let w = Mon::new("lapras", 10, false, &mut rng);
-                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
+                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -3920,7 +3964,7 @@ mod tests {
                 s.items.insert(ball.into(), 1);
                 let mut w = Mon::new(sp, 40, false, &mut rng);
                 w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4214,7 +4258,7 @@ mod tests {
         s.map = "azure".into();
         s.x = 1;
         s.y = 1;
-        s.battle = Some(Battle { wild: Mon::new("pidgey", 3, false, &mut rng), area: "meadow".into(), tier: "common".into(), mine: pid, me: Side::default(), foe: Side::default(), fought: vec![pid], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
+        s.battle = Some(Battle { wild: Mon::new("pidgey", 3, false, &mut rng), area: "meadow".into(), tier: "common".into(), mine: pid, me: Side::default(), foe: Side::default(), fought: vec![pid], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
         rescue(&mut s, 1000).unwrap();
         assert!(s.battle.is_none());
         assert_eq!((s.x, s.y), AZUREPORT_CENTER);
@@ -4359,7 +4403,7 @@ mod tests {
             ch.moves = vec![("scratch".into(), 35)];
             let mut bu = Mon::new("bulbasaur", 30, false, &mut rng);
             bu.moves = vec![("tackle".into(), 35)];
-            s.battle = Some(Battle { wild: ch, area: "old_mill".into(), tier: "common".into(), mine: sq, me: Side::default(), foe: Side::default(), fought: vec![sq], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: "rocket_mill_1".into(), legend: String::new(), bench: vec![bu], foe_down: 0, foe_switched: false });
+            s.battle = Some(Battle { wild: ch, area: "old_mill".into(), tier: "common".into(), mine: sq, me: Side::default(), foe: Side::default(), fought: vec![sq], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: "rocket_mill_1".into(), legend: String::new(), bench: vec![bu], foe_down: 0, foe_switched: false, opp: None });
             for _ in 0..3 {
                 s.mon_mut(sq).unwrap().hp = 999;
                 let Ok(ev) = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng) else { break };
@@ -4454,7 +4498,7 @@ mod tests {
         let battle = |sp: &str, level: u32, tier: &str, hp_part: f64, rng: &mut Rng| {
             let mut w = Mon::new(sp, level, false, rng);
             w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false }
+            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None }
         };
         let s = trainer(&mut rng);
         // The owner's example (release 17c): Divine, Lv. 80, a quarter of its HP, Master Ball: 20% × 0.25 = 5%.
@@ -5103,7 +5147,7 @@ mod ball_tests {
         let mut w = Mon::new("magikarp", 5, false, &mut rng);
         w.hp = w.max_hp();
         let mine = s.party[0];
-        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false };
+        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None };
         assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(5.0));
         assert_eq!(ball_mult(&s, &b, "net-ball", 100), Some(3.5), "Water");
         assert_eq!(ball_mult(&s, &b, "dive-ball", 100), Some(3.5), "by the lake");

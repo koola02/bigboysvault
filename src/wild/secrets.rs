@@ -75,7 +75,7 @@ pub const BLOCKERS: [Blocker; 9] = [
     Blocker { id: "pirate_captain", name: "Blacktide Captain", secret: "blacktide_cove", mon: "krookodile", level: 44, team: &[("liepard", 41), ("galvantula", 41), ("jellicent", 42), ("zoroark", 42)], before: "So, a young trainer wants my cove. Win, and the chart is yours. Lose, and swim home!", after: "A fair fight, fairly lost. The chart is yours, sailor. Mind what sleeps in the deep pool." },
 ];
 pub fn blocker(id: &str) -> Option<&'static Blocker> {
-    BLOCKERS.iter().chain(GYM_TRAINERS.iter()).find(|b| b.id == id)
+    BLOCKERS.iter().chain(GYM_TRAINERS.iter()).chain(ARENA_LADDER.iter()).find(|b| b.id == id)
 }
 impl Blocker {
     /// How a line names them: "the Team Rocket Grunt" (a secret place's), "Hearthwarden Maren" (a gym's).
@@ -281,6 +281,7 @@ pub fn challenge(save: &mut Save, id: &str, mon: u64, now: i64, rng: &mut Rng) -
     }
     let t = blocker(id).ok_or("There's nobody here to battle.")?;
     gym_ready(save, t.id)?;
+    arena_ready(save, t.id)?;
     // Release 18g: once beaten, a rematch once a day, their team as strong as yours (for Trainer Exp.).
     let rematch = save.beaten.contains(t.id);
     if rematch && save.rematch.get(t.id) == Some(&game_day(now)) {
@@ -315,7 +316,7 @@ pub(crate) fn start_special(save: &mut Save, wild: Mon, area: &str, tier: &str, 
     let mine_name = m.data().name.clone();
     let mut ev = vec![appear];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into(), bench: vec![], foe_down: 0, foe_switched: false };
+    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into(), bench: vec![], foe_down: 0, foe_switched: false, opp: None };
     let mine = save.mon(mon).expect("checked").clone();
     let fk = b.foe_kind();
     abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, fk, &mut ev);
@@ -337,7 +338,7 @@ pub fn secrets_view(save: &Save, now: i64) -> Value {
     json!({
         "beaten": save.beaten, "flags": save.flags, "low_tide": is_low_tide(now),
         "places": SECRETS.iter().map(|s| json!({ "id": s.id, "name": s.name, "kind": s.kind, "unlock": s.unlock, "ready": secret_ready(save, s, now).is_ok() })).collect::<Vec<_>>(),
-        "trainers": BLOCKERS.iter().chain(GYM_TRAINERS.iter()).map(|b| json!({ "id": b.id, "name": b.name, "title": b.the_cap(), "gym": gym_of(b.id).map(|g| g.id), "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
+        "trainers": BLOCKERS.iter().chain(GYM_TRAINERS.iter()).chain(ARENA_LADDER.iter()).map(|b| json!({ "id": b.id, "name": b.name, "title": b.the_cap(), "gym": gym_of(b.id).map(|g| g.id), "arena": arena_of(b.id).map(|(a, i)| json!([a.id, i])), "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
     })
 }
 

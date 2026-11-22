@@ -181,6 +181,8 @@
       case 'level': { const m = t.match(/^(.*) grew to/); return `${m ? m[1] : 'Level Up'}: Lv. ${e.level}!`; }
       case 'coins': return `+${(e.n || 0).toLocaleString()} Coins`;
       case 'txp': return e.n ? `+${e.n} Trainer Exp.` : '';
+      case 'ap': return `+${e.n} Arena Points`;
+      case 'cup_champion': return '';
       case 'badge': return `${e.name}!`;
       case 'trainer_level': return `Trainer Lv. ${e.level}!`;
       case 'evolve_ask': case 'evolve_ready': case 'switch_needed': case 'learn_ask': return '';
@@ -1525,6 +1527,10 @@
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
     if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(); return; }
     if (npc.action === 'tools') { await say([line], { who: L.name, look: npc.look }); openMenu('toolshop'); return; }
+    // Release 19e: the arenas' people.
+    if (npc.action === 'cup') { await cupFlow(npc); return; }
+    if (npc.action === 'board') { await boardFlow(npc); return; }
+    if (npc.action === 'apshop') { await say([line], { who: L.name, look: npc.look }); openMenu('apshop'); return; }
     // Release 19d: a gym's guide, who also hands out the tools its things to break need.
     if (npc.action === 'gymguide') {
       const pick = await say(npc.lines, { who: 'Gym Guide', look: npc.look, choices: ['Take Some Tools', 'Not Now'] });
@@ -1613,6 +1619,46 @@
       snd.ui('pop');
       mapPops((j.events || []).map((e) => ({ text: e.t === 'break' ? e.text.split('!')[0] + '!' : shortLine(e), t: e.t })));
     });
+  }
+
+  // ---------------------------------------------------------------- the battle arenas (release 19e)
+  // The Daily Cup (three rounds against today's field, one run a day), the champions' board, the AP Exchange. The Ladder's
+  // challengers are trainers like the gyms' (trainerTalk). The server decides everything (src/wild/arena.rs).
+  const arenaOf = (id) => (((S && S.arena) || {}).arenas || []).find((a) => a.id === id);
+  async function cupFlow(npc) {
+    const A = arenaOf(npc.arena); if (!A) return;
+    const c = A.cup, rounds = ['Quarterfinal', 'Semifinal', 'Final'];
+    if (c.out) { await say(['You\u2019re out of today\u2019s cup. A new field comes in tomorrow. Train up!'], { who: 'Cup Steward', look: npc.look }); return; }
+    if (c.won >= 3) { await say(['You\u2019re today\u2019s champion here! Your name is on the board. Come back tomorrow for a new cup.'], { who: 'Cup Steward', look: npc.look }); return; }
+    const foe = c.field[c.won];
+    const intro = c.won ? [`You\u2019re through to the ${rounds[c.won]}! Your Pokémon aren\u2019t healed between rounds, so use items if you need them.`] : npc.lines;
+    const pick = await say([...intro, `${rounds[c.won]}: ${foe.name}, with ${foe.team.map((k) => sp(k).name).join(', ')}. Their team is as strong as yours.`], { who: 'Cup Steward', look: npc.look, choices: [`Battle In The ${rounds[c.won]}`, 'Not Now'] });
+    if (pick !== 0) return;
+    const mon = await pickMon(`Battle ${foe.name}`, 'Choose who goes first.');
+    if (!mon) return;
+    mode = 'busy';
+    let j;
+    try { j = await api('cup_battle', { arena: npc.arena, mon }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    await battle(j.events || []);
+  }
+  async function boardFlow(npc) {
+    let list = [];
+    try { const r = await fetch(`${API}/arena?arena=${encodeURIComponent(npc.arena)}`, { credentials: 'same-origin' }); const j = await r.json(); list = j.champions || []; } catch (_) { /* shown as none */ }
+    const A = arenaOf(npc.arena);
+    const lines = list.length ? [`Today\u2019s Daily Cup champions at the ${A ? A.name : 'arena'}:`, ...list.slice(0, 10).map((x, i) => `${i + 1}. ${x.name}, with ${x.team.map((k) => (sp(k) || { name: k }).name).join(', ')}.`)] : [`No champions yet today at the ${A ? A.name : 'arena'}. Be the first!`];
+    await say(lines, { who: 'Champions\u2019 Board', look: npc.look });
+  }
+  let apTier = 3;
+  function apShopTab(body, _, show) {
+    const T = D.tools || { kinds: [], tiers: [] }, AR = (S && S.arena) || { ap: 0, prices: [300, 800, 2000] };
+    body.append(h('p', { class: 'wd-count' }, `You have ${(AR.ap || 0).toLocaleString()} Arena Points. Win them on the Ladder and in the Daily Cup.`),
+      h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Tier' }, [3, 4, 5].map((i) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(apTier === i), onclick: () => { apTier = i; show('apshop'); } }, tierName(T.tiers[i])))));
+    const price = AR.prices[apTier - 3];
+    body.append(h('div', { class: 'wt-list' }, T.kinds.map((k) => {
+      const key = `${k.key}@${T.tiers[apTier]}`, t = toolInfo(key); if (!t) return null;
+      return h('div', { class: 'wt-row wt-shoprow' }, toolIcon(key), h('div', null, h('b', null, t.name), h('small', null, t.text), (S.tools || {})[key] ? h('small', { class: 'wt-own' }, `You Have ${S.tools[key]}`) : null),
+        h('button', { type: 'button', class: 'wa-btn sm', disabled: (AR.ap || 0) < price, onclick: () => toolAct('ap_buy', { key }, () => show('apshop')) }, `${price.toLocaleString()} AP`));
+    })));
   }
 
   // ---------------------------------------------------------------- Poké Tools (release 19b)
@@ -2946,7 +2992,7 @@
     ['settings', 'Settings', 'gear', null],
     ['kb', 'Knowledge Base', 'book', null], // the vault's admins only (release 18m)
   ];
-  const PART_OF = { home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
+  const PART_OF = { home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
   function menuParts() { return MENU_PARTS.filter((x) => x[0] !== 'kb' || ROOT.dataset.lab === 'true'); }
   function openMenu(tab = 'home', detail) {
     if (!S || !S.starter) return;
@@ -2968,7 +3014,7 @@
       summary.hidden = part !== 'home';
       if (part === 'home') summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
       nav.replaceChildren();
-      if (part !== 'home' && part !== 'shop' && t !== 'toolshop') {
+      if (part !== 'home' && part !== 'shop' && t !== 'toolshop' && t !== 'apshop') {
         nav.append(h('button', { type: 'button', class: 'wm-back', onclick: () => show('home') }, '‹ Menu'));
         if (P0 && P0[3]) {
           nav.append(h('div', { class: 'wm-tabs', role: 'tablist' }, P0[3].map(([k, label]) => h('button', { type: 'button', role: 'tab',
@@ -2978,11 +3024,11 @@
       }
       nav.hidden = !nav.childNodes.length;
       const monName = t === 'mon' ? ([...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((x) => x.mon)].find((x) => x.id === arg) || {}).name : t === 'entry' ? ((S.seen || []).includes(arg) ? sp(arg).name : '???') : t === 'kbmon' ? ((KB && KB.mons.find((x) => x.key === arg)) || {}).name : t === 'item' ? itemName(arg) : t === 'tool' ? (toolInfo(arg) || {}).name : '';
-      titleEl.textContent = monName || (t === 'shop' ? 'Pokémart' : t === 'toolshop' ? (((D.tools || {}).shops || []).find((s) => s.map === P.map) || {}).name || 'Poké Tool Shop' : P0 ? P0[1] : 'Menu');
+      titleEl.textContent = monName || (t === 'shop' ? 'Pokémart' : t === 'toolshop' ? (((D.tools || {}).shops || []).find((s) => s.map === P.map) || {}).name || 'Poké Tool Shop' : t === 'apshop' ? 'AP Exchange' : P0 ? P0[1] : 'Menu');
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
-      const done = ({ home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
+      const done = ({ home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
@@ -3606,7 +3652,7 @@
   // The Hearthwardens' Marks (release 19d).
   function marksCard() {
     const marks = S.marks || [];
-    return h('div', { class: 'wm-card' }, h('h3', null, `Hearth Marks · ${marks.filter((x) => x.got).length} Of ${marks.length}`),
+    return h('div', { class: 'wm-card' }, h('h3', null, `Hearth Marks · ${marks.filter((x) => x.got).length} Of ${marks.length}`), h('small', { class: 'ws-note' }, `Arena Points: ${(((S && S.arena) || {}).ap || 0).toLocaleString()}`),
       h('div', { class: 'wk-marks' }, marks.map((x) => h('div', { class: `wk-mark ${x.got ? 'got' : ''} ${x.key}` }, h('span', { 'aria-hidden': 'true' }), h('b', null, x.name), h('small', null, x.got ? 'Earned' : x.gym)))));
   }
   function trainerTab(body) {
