@@ -394,6 +394,30 @@ pub fn register_set_code(c: &Connection) -> rusqlite::Result<()> {
     })
 }
 
+thread_local! {
+    /// This thread's connection, kept between requests (release 18j: opening one ran the whole schema each time).
+    static CACHED: std::cell::RefCell<Option<(String, Connection)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `f` on this thread's kept connection to `path` (opened once). A connection left in the middle of a
+/// transaction is rolled back, so the next request starts clean.
+pub fn with_cached<T>(path: &str, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> rusqlite::Result<T> {
+    CACHED.with(|cell| {
+        let fresh = cell.borrow().as_ref().is_none_or(|(p, _)| p != path);
+        if fresh {
+            let c = open(path)?;
+            *cell.borrow_mut() = Some((path.to_string(), c));
+        }
+        let slot = cell.borrow();
+        let c = &slot.as_ref().expect("just opened").1;
+        let out = f(c);
+        if !c.is_autocommit() {
+            let _ = c.execute_batch("ROLLBACK");
+        }
+        out
+    })
+}
+
 pub fn open(path: &str) -> rusqlite::Result<Connection> {
     let c = Connection::open(path)?;
     c.execute_batch(

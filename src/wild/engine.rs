@@ -1033,14 +1033,17 @@ pub fn run_turn(a: &mut Mon, a_side: &mut Side, a_move: Option<&str>, b: &mut Mo
         flinch_next = flinched;
         someone_fainted |= fainted || a.hp == 0 || b.hp == 0;
     }
-    if !someone_fainted {
+    // Release 18j: the end of the turn comes for whoever is still standing, even when one fainted (it used to be skipped
+    // then: poison, Leech Seed, Speed Boost, and the weather, terrain and screens lasted a turn longer).
+    let _ = someone_fainted;
+    if a.hp > 0 {
         end_of_turn(a, a_side, b, field, true, foe, rng, ev);
-        if a.hp > 0 {
-            end_of_turn(b, b_side, a, field, false, foe, rng, ev);
-        }
-        weather_tick(field, ev);
-        field_tick(field, ev);
     }
+    if b.hp > 0 {
+        end_of_turn(b, b_side, a, field, false, foe, rng, ev);
+    }
+    weather_tick(field, ev);
+    field_tick(field, ev);
     turn_over(a_side, b_side);
 }
 

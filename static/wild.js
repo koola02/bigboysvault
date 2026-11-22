@@ -85,12 +85,27 @@
   async function api(what, body) {
     const opts = body === undefined ? { credentials: 'same-origin' } : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
     let r;
-    try { r = await fetch(`${API}/${what}`, opts); } catch (_) { throw new Error('No connection. Please try again.'); }
+    // Release 18j: a request the server couldn't take just then (busy, or the connection blinked) is tried once more.
+    for (let tries = 0; ; tries++) {
+      try { r = await fetch(`${API}/${what}`, opts); } catch (_) { if (tries < 1) { await sleep(400); continue; } throw new Error('No connection. Please try again.'); }
+      if (r.status >= 500 && tries < 1) { await sleep(400); continue; }
+      break;
+    }
     let j = {}; try { j = await r.json(); } catch (_) { /* nothing to read */ }
     if (!r.ok) throw new Error(j.error || 'That didn’t go through. Try again in a moment.');
-    if (j.save) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; }
+    // The newest save wins: an older answer arriving late doesn't undo a newer one.
+    if (j.save && !(S && S.rev != null && j.save.rev != null && j.save.rev < S.rev)) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; }
+    else if (j.rev != null && S) S.rev = Math.max(S.rev || 0, j.rev);
     return j;
   }
+  // Release 18j: an error on this device is reported (the message, where in the code, what the game was doing).
+  let oopsLeft = 5;
+  function reportOops(msg, at) {
+    if (oopsLeft-- <= 0 || !SIGNED) return;
+    try { fetch(`${API}/oops`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msg: String(msg || '').slice(0, 300), at: String(at || '').slice(0, 600), mode: typeof mode === 'string' ? mode : '', map: (typeof P === 'object' && P && P.map) || '' }) }); } catch (_) { /* nothing more to do */ }
+  }
+  addEventListener('error', (e) => reportOops(e.message, e.error && e.error.stack ? e.error.stack : `${e.filename}:${e.lineno}`));
+  addEventListener('unhandledrejection', (e) => reportOops(e.reason && e.reason.message ? e.reason.message : e.reason, e.reason && e.reason.stack));
   function toast(text, ms = 2600) {
     const t = h('div', { class: 'wa-toast', role: 'status' }, text);
     LAYER.append(t); setTimeout(() => t.remove(), ms);
@@ -1598,6 +1613,7 @@
     let where = null;
     for (const mp of Object.values(MAPS)) { const hs = (mp.houses || []).find((x) => x.id === to.id); if (hs) { where = [mp.id, hs.door[0], hs.door[1] + 1]; break; } }
     if (!where) return;
+    try { await api('house_go', { house: to.id }); } catch (e) { toast(e.message); return; }
     snd.ui('door');
     await fadeTo(async () => { P.map = where[0]; P.x = where[1]; P.y = where[2]; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; placeBuddy(); savePos(true); });
     toast(`Welcome to your ${to.name}!`, 2600);
@@ -1795,7 +1811,11 @@
     const body = { map: P.map, x: P.x, y: P.y, dir: P.dir, ride: RIDE ? `${RIDE.kind}:${RIDE.mon}` : '' };
     try {
       if (now === 'beacon') fetch(`${API}/pos`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      else await api('pos', body);
+      else {
+        const j = await api('pos', body);
+        const sn = (j.events || []).find((e) => e.t === 'snap');
+        if (sn && MAPS[sn.map] && mode === 'world') { P.map = sn.map; P.x = sn.x; P.y = sn.y; P.px = P.x * 16; P.py = P.y * 16; P.moving = false; RIDE = null; pathQueue = []; placeBuddy(); }
+      }
     } catch (_) { posDirty = true; }
   }
   setInterval(() => { if (posDirty && mode === 'world' && !P.moving) savePos(); }, 6000);
@@ -1850,7 +1870,7 @@
   async function encounter(area, biome) {
     mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
     let j;
-    try { j = await api('encounter', { area, biome: biome || '' }); } catch (e) { toast(e.message); mode = 'world'; return; }
+    try { j = await api('encounter', { area, biome: biome || '', map: P.map, x: P.x, y: P.y }); } catch (e) { toast(e.message); mode = 'world'; return; }
     savePos();
     mode = 'world';
     showSpot();

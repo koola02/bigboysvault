@@ -209,7 +209,7 @@ async fn with_db<T: Send + 'static>(
     f: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, (StatusCode, String)> {
     let path = app.db_path.clone();
-    tokio::task::spawn_blocking(move || db::open(&path).and_then(|c| f(&c)))
+    tokio::task::spawn_blocking(move || db::with_cached(&path, |c| f(c)))
         .await
         .map_err(ise)?
         .map_err(ise)
@@ -458,9 +458,7 @@ fn log_search(app: &App, headers: &HeaderMap, p: &Params) {
     }
     let path = app.db_path.clone();
     tokio::task::spawn_blocking(move || {
-        if let Ok(c) = db::open(&path) {
-            let _ = suggest::log_search(&c, &term, unix_now());
-        }
+        let _ = db::with_cached(&path, |c| suggest::log_search(c, &term, unix_now()));
     });
 }
 

@@ -1046,6 +1046,18 @@ pub struct Save {
     /// Breeding (release 18h): when the pair now at each house came together (the egg is ready an hour later).
     #[serde(default)]
     pub breed: BTreeMap<u32, i64>,
+    /// When the position was last saved (release 18j: walking speed is checked), and until when a jump is allowed
+    /// (a house tunnel just used).
+    #[serde(default)]
+    pub pos_at: i64,
+    /// Counts every change (release 18j): the game keeps the newest save when answers arrive out of order.
+    #[serde(default)]
+    pub rev: u64,
+    #[serde(default)]
+    pub jump_until: i64,
+    /// The houses this trainer owns, as last read (for the house tunnel; filled by the web side).
+    #[serde(skip)]
+    pub houses_owned: Vec<u32>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -2395,6 +2407,15 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         return Err("Finish the battle first.".into());
     }
     let place = area(area_id).ok_or("There's no such place.")?;
+    // Release 18j: only where the trainer is (the region of the map they're on), and a secret place only when it's open
+    // (its trainers beaten, at night, at low tide, its puzzle solved).
+    if map_region(&save.map).is_some_and(|r| r != region_index(&place.id)) {
+        return Err("Nothing here right now.".into());
+    }
+    if place.secret {
+        let sec = secret(&place.id).ok_or("Nothing here right now.")?;
+        secret_ready(save, sec, now).map_err(|_| "Nothing here right now.".to_string())?;
+    }
     // The kind of ground decides the types (release 16a); Pinewood, where every Pokémon is as likely, keeps its own.
     let pooled = if place.tied { None } else { biome_area(place, biome) };
     let a = pooled.as_ref().unwrap_or(place);
@@ -2758,6 +2779,10 @@ pub fn visit(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
         return Err("There's no such place.".into());
     };
     if (a.unlock > save.level() && !save.pass) || save.visited.contains(area_id) {
+        return Ok(vec![]);
+    }
+    // Release 18j: only a place in the region the trainer is in.
+    if map_region(&save.map).is_some_and(|r| r != ri) {
         return Ok(vec![]);
     }
     let new_region = !DATA.regions[ri].areas.iter().any(|x| save.visited.contains(&x.id));
@@ -3603,7 +3628,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
-        "riding": save.riding, "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "rev": save.rev, "riding": save.riding, "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
@@ -3676,6 +3701,61 @@ pub fn region_gens(region: usize) -> &'static [u32] {
     }
 }
 
+// ---------------------------------------------------------------- where the trainer is (release 18j)
+//
+// The game's browser tells the server where the trainer walks; the server checks it (the owner's first rule: "no
+// cheating from the browser"). On one map, no faster than running allows (with room for a slow connection); to another
+// map only through the doorways that join them; any jump right after Fly, Dig, the house tunnel or the way out.
+
+/// The maps joined by doorways and paths.
+const MAP_LINKS: [(&str, &str); 5] = [("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian")];
+pub const MAPS: [&str; 6] = ["valley", "cave", "training", "emberfall", "obsidian", "azure"];
+/// The region a map belongs to.
+pub fn map_region(map: &str) -> Option<usize> {
+    match map {
+        "valley" | "cave" | "training" => Some(0),
+        "emberfall" | "obsidian" => Some(1),
+        "azure" => Some(2),
+        _ => None,
+    }
+}
+/// A step to (map, x, y) now: allowed, or why not (the position isn't changed then).
+pub fn move_to(save: &mut Save, map: &str, x: i32, y: i32, now: i64) -> Result<(), String> {
+    if !MAPS.contains(&map) {
+        return Err("There's no such place.".into());
+    }
+    let free = now <= save.jump_until || save.pos_at == 0;
+    if !free {
+        if map == save.map {
+            let far = (x - save.x).abs() + (y - save.y).abs();
+            let secs = (now - save.pos_at).clamp(0, 3600);
+            if i64::from(far) > 20 + 12 * secs {
+                return Err("Too far.".into());
+            }
+        } else if !MAP_LINKS.iter().any(|(a, b)| (*a == map && *b == save.map) || (*b == map && *a == save.map)) {
+            return Err("Too far.".into());
+        }
+    }
+    save.map = map.into();
+    save.x = x;
+    save.y = y;
+    save.pos_at = now;
+    Ok(())
+}
+/// Through your own house's door to another of your houses (release 17f): the jump that follows is allowed.
+pub fn house_go(save: &mut Save, house: u32, houses: &[u32], now: i64) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    if !houses.contains(&house) {
+        return Err("That isn't your house.".into());
+    }
+    save.jump_until = now + 30;
+    save.riding.clear();
+    save.pending = None;
+    Ok(vec![])
+}
+
 // ---------------------------------------------------------------- travel (release 18g)
 //
 // The owner, 22 Nov 2026: a Flying Pokémon whose DNA is enough to carry the trainer can fly them to any town of any
@@ -3741,7 +3821,7 @@ fn skilled<'a>(save: &'a Save, mon: u64, skill: &str) -> Result<&'a Mon, String>
     Ok(m)
 }
 /// Fly or Dig to a town.
-pub fn travel(save: &mut Save, mon: u64, town: &str) -> Out {
+pub fn travel(save: &mut Save, mon: u64, town: &str, now: i64) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
     }
@@ -3757,6 +3837,7 @@ pub fn travel(save: &mut Save, mon: u64, town: &str) -> Out {
     save.dir = "down".into();
     save.riding.clear();
     save.pending = None;
+    save.pos_at = now;
     let text = if skill == "fly" { format!("{name} flew you to {}!", t.1) } else { format!("{name} dug a tunnel to {}!", t.1) };
     Ok(vec![json!({ "t": "travel", "how": skill, "map": t.3, "x": t.4, "y": t.5, "text": text })])
 }
@@ -3776,7 +3857,7 @@ pub fn keep_riding(save: &mut Save, ride: &str) {
 }
 /// Back to the Poké Center of the region (release 18g; the owner: "a non-admin player is getting stuck"): from any
 /// spot, out of a wild or game trainer's battle (nothing is lost), off any ride.
-pub fn rescue(save: &mut Save) -> Out {
+pub fn rescue(save: &mut Save, now: i64) -> Out {
     save.battle = None;
     save.pending = None;
     save.riding.clear();
@@ -3789,6 +3870,7 @@ pub fn rescue(save: &mut Save) -> Out {
     save.x = x;
     save.y = y;
     save.dir = "down".into();
+    save.pos_at = now;
     Ok(vec![json!({ "t": "travel", "how": "rescue", "map": map, "x": x, "y": y, "text": "You're at the Poké Center." })])
 }
 
@@ -4930,12 +5012,12 @@ mod tests {
         assert_eq!(skills(s.mon(dug).unwrap()), vec!["dig"], "even a Dugtrio digs");
         assert!(skills(s.mon(lap).unwrap()).contains(&"surf"));
         s.visited = ["village".to_string(), "cinderpeak".to_string()].into_iter().collect();
-        assert!(travel(&mut s, pid, "village").is_err(), "Trainer Level 20 first");
+        assert!(travel(&mut s, pid, "village", 1000).is_err(), "Trainer Level 20 first");
         s.xp = trainer_xp_for(20);
-        travel(&mut s, pid, "village").unwrap();
+        travel(&mut s, pid, "village", 1000).unwrap();
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 106, 118));
-        assert!(travel(&mut s, dug, "azureport").is_err(), "only places already explored");
-        travel(&mut s, dug, "cinderpeak").unwrap();
+        assert!(travel(&mut s, dug, "azureport", 1000).is_err(), "only places already explored");
+        travel(&mut s, dug, "cinderpeak", 1000).unwrap();
         assert_eq!(s.map, "emberfall");
         s.mon_mut(lap).unwrap().level = 29;
         assert!(ride(&mut s, lap, "surf").is_err(), "Lv. 30");
@@ -4949,7 +5031,7 @@ mod tests {
         s.x = 1;
         s.y = 1;
         s.battle = Some(Battle { wild: Mon::new("pidgey", 3, false, &mut rng), area: "meadow".into(), tier: "common".into(), mine: pid, me: Side::default(), foe: Side::default(), fought: vec![pid], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false });
-        rescue(&mut s).unwrap();
+        rescue(&mut s, 1000).unwrap();
         assert!(s.battle.is_none());
         assert_eq!((s.x, s.y), AZUREPORT_CENTER);
     }
@@ -5030,6 +5112,53 @@ mod tests {
         s.home.push(di);
         s.home_house.insert(di, 3);
         assert!(breed_pair(&s, 3, &houses).is_some_and(|p| p.1 == di));
+    }
+
+    #[test]
+    fn the_server_checks_where_the_trainer_is() {
+        // Release 18j.
+        let mut rng = Rng::seeded(191);
+        let mut s = trainer(&mut rng);
+        s.map = "valley".into();
+        (s.x, s.y) = (100, 100);
+        s.pos_at = 1000;
+        assert!(move_to(&mut s, "valley", 110, 100, 1001).is_ok(), "walking");
+        assert!(move_to(&mut s, "valley", 170, 140, 1002).is_err(), "no flying across the map");
+        assert_eq!((s.x, s.y), (110, 100), "a refused step leaves the trainer where they were");
+        assert!(move_to(&mut s, "emberfall", 10, 30, 1003).is_err(), "no doorway from the valley to the highlands");
+        assert!(move_to(&mut s, "cave", 5, 5, 1004).is_ok() && move_to(&mut s, "emberfall", 1, 34, 1005).is_ok(), "through the cave");
+        s.jump_until = 1100;
+        assert!(move_to(&mut s, "azure", 7, 86, 1006).is_ok(), "right after a tunnel or Fly");
+        assert!(move_to(&mut s, "nowhere", 1, 1, 2000).is_err());
+        // Encounters only in the region you're in; a secret place only when it's open.
+        s.map = "valley".into();
+        s.xp = trainer_xp_for(30);
+        assert!(spawn(&mut s, "magma_pass", "", 5000, &mut rng).is_err(), "the highlands from the valley");
+        s.last_encounter = 0;
+        assert!(spawn(&mut s, "old_mill", "", 5000, &mut rng).is_err(), "the Old Mill before its trainers are beaten");
+        for t in ["rocket_mill_1", "rocket_mill_2", "rocket_mill_3"] {
+            s.beaten.insert(t.into());
+        }
+        s.pending = None;
+        assert!(spawn(&mut s, "old_mill", "", 5000, &mut rng).is_ok(), "open once they are");
+    }
+
+    #[test]
+    fn the_end_of_the_turn_comes_even_when_one_fainted() {
+        // Release 18j: the survivor's poison and the weather's countdown don't wait.
+        let mut rng = Rng::seeded(192);
+        let (mut a, mut b) = (Mon::new("machamp", 80, false, &mut rng), Mon::new("caterpie", 2, false, &mut rng));
+        a.status = "psn".into();
+        a.moves = vec![("tackle".into(), 35)];
+        let (mut sa, mut sb, mut f) = (Side::default(), Side::default(), Field::default());
+        f.weather = "rain".into();
+        f.turns = 3;
+        let hp = a.hp;
+        let mut ev = vec![];
+        engine::run_turn(&mut a, &mut sa, Some("tackle"), &mut b, &mut sb, Some("tackle"), &mut f, Foe::Wild, &mut rng, &mut ev);
+        assert_eq!(b.hp, 0, "knocked out");
+        assert!(a.hp < hp, "the poison still hurts the one standing");
+        assert_eq!(f.turns, 2, "the rain still counts down");
     }
 
     #[test]

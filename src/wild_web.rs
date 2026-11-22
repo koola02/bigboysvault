@@ -205,6 +205,16 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
     }
     let now = crate::unix_now();
     let minute = now / 60;
+    // Release 18j: an error on the player's device, written to the server's log (the owner could not see why a player
+    // got stuck). At most a few a minute.
+    if what == "oops" {
+        if !crate::community::over_limit(&app, format!("oops|{}", m.id), 6) {
+            let msg: String = text(&body, "msg").chars().take(300).collect();
+            let at: String = text(&body, "at").chars().take(600).collect();
+            tracing::warn!(member = m.id, mode = %text(&body, "mode"), map = %text(&body, "map"), "wild client error: {msg} | {at}");
+        }
+        return Ok(ok(json!({ "ok": true })));
+    }
     let key = format!("wild|{}|{minute}", m.id);
     let n = app.limits.get(&key).unwrap_or(0) + 1;
     app.limits.insert(key, n);
@@ -213,18 +223,27 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
     }
     let id = m.id;
     let result = with_db(&app, move |c| {
-        let tx = c.unchecked_transaction()?;
+        let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
         if matches!(what.as_str(), "encounter" | "engage") && wild::pvp::busy(&tx, id)? {
             return Ok(Err("You're in a trainer battle.".to_string()));
         }
         let mut s = wild::load(&tx, id)?;
+        if what == "house_go" {
+            s.houses_owned = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([id], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
+        }
         let locked = wild::locked_mons(&tx, id)?;
         let out = run(&mut s, &what, &body, now, &locked);
         if out.is_ok() {
+            s.rev += 1;
             wild::store(&tx, id, &s, now)?;
             here_card(id, &s);
         }
         tx.commit()?;
+        // Release 18j: a position save answers with its events alone (the whole save, 150 KB for a big collection, went
+        // back every few steps).
+        if what == "pos" {
+            return Ok(out.map(|ev| json!({ "events": ev, "rev": s.rev })));
+        }
         Ok(out.map(|ev| json!({ "events": ev, "save": wild::view(&s, now) })))
     })
     .await?;
@@ -253,16 +272,21 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         }
         "pos" => {
             let map = text(body, "map");
-            if !["valley", "cave", "training", "emberfall", "obsidian", "azure"].contains(&map.as_str()) {
-                return Err("There's no such place.".into());
+            let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);
+            match wild::move_to(s, &map, x, y, now) {
+                Ok(()) => {
+                    s.dir = ["up", "down", "left", "right"].iter().find(|d| **d == text(body, "dir")).unwrap_or(&"down").to_string();
+                    wild::keep_riding(s, &text(body, "ride"));
+                    Ok(vec![])
+                }
+                // Too far, too fast: the trainer stays where the server last had them.
+                Err(_) => Ok(vec![json!({ "t": "snap", "map": s.map, "x": s.x, "y": s.y })]),
             }
-            s.map = map;
-            s.x = body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32;
-            s.y = body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32;
-            s.dir = ["up", "down", "left", "right"].iter().find(|d| **d == text(body, "dir")).unwrap_or(&"down").to_string();
-            wild::keep_riding(s, &text(body, "ride"));
-            Ok(vec![])
         }
+        // Release 18j: your house door is a tunnel (release 17f); the jump that follows is allowed.
+        "house_go" => { let owned = s.houses_owned.clone(); wild::house_go(s, body["house"].as_u64().unwrap_or(0) as u32, &owned, now) }
+        "travel" => wild::travel(s, body["mon"].as_u64().unwrap_or(0), &text(body, "town"), now),
+        "rescue" => wild::rescue(s, now),
         "encounter" => {
             if s.starter.is_empty() {
                 return Err("Choose your starter first.".into());
@@ -273,6 +297,12 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             if now - s.last_encounter < 2 {
                 return Err("Nothing here right now.".into());
             }
+            if body.get("map").is_some() {
+                let (x, y) = (body["x"].as_i64().unwrap_or(0).clamp(0, 400) as i32, body["y"].as_i64().unwrap_or(0).clamp(0, 400) as i32);
+                if wild::move_to(s, &text(body, "map"), x, y, now).is_err() {
+                    return Err("Nothing here right now.".into());
+                }
+            }
             wild::spawn(s, &text(body, "area"), &text(body, "biome"), now, &mut rng)
         }
         "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
@@ -281,9 +311,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "featured" => wild::secret_battle(s, &text(body, "secret"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "challenge" => wild::challenge(s, &text(body, "npc"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         // Release 18g: travel with Pokémon, and the way out when stuck.
-        "travel" => wild::travel(s, body["mon"].as_u64().unwrap_or(0), &text(body, "town")),
         "ride" => wild::ride(s, body["mon"].as_u64().unwrap_or(0), &text(body, "kind")),
-        "rescue" => wild::rescue(s),
         "solve" => wild::solve(s, &text(body, "secret")),
         "visit" => wild::visit(s, &text(body, "area"), now, &mut rng),
         "leave" => wild::leave(s),
@@ -536,7 +564,7 @@ pub async fn trade(State(app): State<App>, h: HeaderMap, Path(op): Path<String>,
     }
     let me = m.id;
     let out = with_db(&app, move |c| {
-        let tx = c.unchecked_transaction()?;
+        let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
         wild::expire_trades(&tx, now)?;
         let r = trade_op(&tx, me, &op, &body, now);
         match r {
@@ -925,7 +953,7 @@ pub async fn admin_xp(State(app): State<App>, h: HeaderMap, Json(body): Json<Val
     let out = with_db(&app, move |c| {
         use rusqlite::OptionalExtension;
         let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
-        let tx = c.unchecked_transaction()?;
+        let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
         let mut s = wild::load(&tx, id)?;
         let r = wild::take_xp(&mut s, mon, remove);
         if r.is_ok() {
@@ -1128,7 +1156,7 @@ pub async fn admin_fix(State(app): State<App>, h: HeaderMap, Json(body): Json<Va
     let out = with_db(&app, move |c| {
         use rusqlite::OptionalExtension;
         let Some(id) = c.query_row("SELECT id FROM members WHERE lower(name)=lower(?1)", [&name], |r| r.get::<_, i64>(0)).optional()? else { return Ok(Err("No trainer by that name.".to_string())) };
-        let tx = c.unchecked_transaction()?;
+        let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
         let mut s = wild::load(&tx, id)?;
         let r = wild::admin_set(&mut s, &mons, txp);
         if r.is_ok() {
@@ -1151,7 +1179,7 @@ pub async fn admin_fix(State(app): State<App>, h: HeaderMap, Json(body): Json<Va
 /// finished battle's rewards are given (once) on the way.
 fn pvp_round(c: &rusqlite::Connection, me: i64, op: &str, body: &Value, now: i64) -> rusqlite::Result<Result<Value, String>> {
     use marcuru_rs::wild::pvp;
-    let tx = c.unchecked_transaction()?;
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
     let Some((id, mut p)) = pvp::current(&tx, me)? else { return Ok(Ok(json!({ "none": true }))) };
     let s = p.side_of(me).expect("one of the two");
     let mut changed = p.check_time(now);
@@ -1248,7 +1276,7 @@ pub async fn pvp_post(State(app): State<App>, h: HeaderMap, Json(body): Json<Val
 /// battle going on.
 fn start_pvp(c: &rusqlite::Connection, asker: i64, answerer: i64, now: i64) -> rusqlite::Result<Result<i64, String>> {
     use marcuru_rs::wild::pvp;
-    let tx = c.unchecked_transaction()?;
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
     let (a, b) = (wild::load(&tx, asker)?, wild::load(&tx, answerer)?);
     for (s, who) in [(&a, asker), (&b, answerer)] {
         if pvp::busy(&tx, who)? {
@@ -1274,26 +1302,34 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
     let owned: std::collections::HashMap<i64, i64> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     let mut out = vec![];
     let houses_of = |o: i64| -> Vec<u32> { owned.iter().filter(|(_, w)| **w == o).map(|(h, _)| *h as u32).collect() };
+    // Each owner's save read once (release 18j: it was once a house, and the trainer's own once more for each).
+    let mut saves: std::collections::HashMap<i64, wild::Save> = std::collections::HashMap::new();
+    for o in owned.values().copied().chain(std::iter::once(me)) {
+        if let std::collections::hash_map::Entry::Vacant(e) = saves.entry(o) {
+            e.insert(wild::load(c, o)?);
+        }
+    }
+    let now = crate::unix_now();
     for (id, name, price, region) in wild::HOUSES {
         let owner = owned.get(&i64::from(id)).copied();
         let (who, mons) = match owner {
             Some(o) => {
-                let s = wild::load(c, o)?;
+                let s = &saves[&o];
                 // Each house shows the Pokémon staying at it (release 17f).
-                let here = wild::home_at(&s, id, &houses_of(o));
+                let here = wild::home_at(s, id, &houses_of(o));
                 (json!({ "id": o, "name": s.name, "look": s.look }), here.iter().filter_map(|m| s.mons.iter().find(|x| x.id == *m)).map(wild::home_mini).collect::<Vec<_>>())
             }
             None => (Value::Null, vec![]),
         };
-        let breed = if owner == Some(me) { let s = wild::load(c, me)?; wild::breed_status(&s, id, &houses_of(me), crate::unix_now()) } else { Value::Null };
+        let breed = if owner == Some(me) { wild::breed_status(&saves[&me], id, &houses_of(me), now) } else { Value::Null };
         out.push(json!({ "id": id, "name": name, "price": price, "region": region, "region_name": wild::REGION_NAMES.get(region).copied().unwrap_or(""), "owner": who, "mine": owner == Some(me), "mons": mons, "breed": breed }));
     }
     let mut mine: Vec<u32> = houses_of(me);
     mine.sort_unstable();
     // The trainer's own house room: how many it holds, and the next extra room (Trainer Level, price).
-    let ms = wild::load(c, me)?;
-    let next = wild::home_next_room(&ms).map(|(level, price)| json!({ "level": level, "price": price }));
-    Ok(json!({ "houses": out, "mine": mine, "room": { "cap": wild::home_cap(&ms), "next": next } }))
+    let ms = &saves[&me];
+    let next = wild::home_next_room(ms).map(|(level, price)| json!({ "level": level, "price": price }));
+    Ok(json!({ "houses": out, "mine": mine, "room": { "cap": wild::home_cap(ms), "next": next } }))
 }
 
 /// `GET /arcade/wild-adventures/houses`: every house, its owner and the Pokémon in its yard (everyone sees them).
@@ -1324,7 +1360,7 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
     let me = m.id;
     let now = crate::unix_now();
     let out = with_db(&app, move |c| {
-        let tx = c.unchecked_transaction()?;
+        let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
         let mine: Vec<u32> = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([me], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         let mut s = wild::load(&tx, me)?;
         let at = body["house"].as_u64().unwrap_or(0) as u32;
@@ -1370,6 +1406,7 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
         // Pairs that just came together, or parted, at the houses.
         wild::breed_sync(&mut s, &mine, now);
         if r.is_ok() {
+            s.rev += 1;
             wild::store(&tx, me, &s, now)?;
         }
         tx.commit()?;
