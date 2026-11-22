@@ -149,9 +149,20 @@
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = '#0b0d14'; ctx.fillRect(0, 0, SIZE, SIZE);
       blit(ctx, p.seen, m, cx - n / 2, cy - n / 2, n, k);
+      gates(ctx, m, (gx) => (gx - (cx - n / 2)) * k, (gy) => (gy - (cy - n / 2)) * k, Math.max(5, k * 1.4));
       arrow(ctx, SIZE / 2, SIZE / 2, Math.max(15, k * 1.7), s.dir);
     }
 
+    // The gateways to other regions (release 19l): a gold diamond on the map, always shown, so a new trainer can find
+    // the way on.
+    function gates(c, m, X, Y, r) {
+      for (const g of m.gates || []) {
+        const x = X((g.x0 + g.x1 + 1) / 2), y = Y(g.y + 0.5);
+        c.fillStyle = '#16131c'; c.beginPath(); c.moveTo(x, y - r - 1.5); c.lineTo(x + r + 1.5, y); c.lineTo(x, y + r + 1.5); c.lineTo(x - r - 1.5, y); c.fill();
+        c.fillStyle = g.theme === 'ember' ? '#ff9a3a' : '#5fc8ff'; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.fill();
+        c.fillStyle = '#fff6c8'; c.fillRect(Math.round(x - 1), Math.round(y - 1), 2, 2);
+      }
+    }
     // The whole map, with the names of the places found so far.
     function openFull() {
       const s = cur; if (!s) return;
@@ -160,6 +171,7 @@
       big.width = m.w * scale; big.height = m.h * scale;
       const b = big.getContext('2d'); b.imageSmoothingEnabled = false;
       b.drawImage(p.seen, 0, 0, big.width, big.height);
+      gates(b, m, (gx) => gx * scale, (gy) => gy * scale, Math.max(9, scale * 1.6));
       arrow(b, (s.px / 16 + 0.5) * scale, (s.py / 16 + 0.5) * scale, Math.max(14, scale * 1.4), s.dir);
       const h = o.h, labels = [];
       for (const [id, x, y] of zones(m, p)) {

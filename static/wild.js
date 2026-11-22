@@ -915,6 +915,7 @@
   function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y) && !breakAt(m, x, y); }
   // Riding a Pokémon (release 18g): water ('W', hot springs '5') on a Water Pokémon, lava ('3') on a Fire one.
   let RIDE = null, rideAsking = false, rideHintAt = 0;
+  const gateSaid = new Set(); // gateways already pointed out this visit (release 19l)
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
   const rideAt = (m, x, y) => (m.t[y] && m.t[y][x] != null ? rideTile(m.t[y][x]) : null);
   function riderFor(kind) { return (S.party || []).find((p) => (p.skills || []).includes(kind)); }
@@ -1017,6 +1018,13 @@
     if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } placeMusic(); }
     const wildArea = m.wild(P.x, P.y);
     forageStep(m, wildArea);
+    // Release 19l: near a gateway to another region for the first time this visit, the game says where it leads.
+    for (const g of m.gates || []) {
+      const key = `${m.id}:${g.x0}:${g.y}`;
+      if (gateSaid.has(key) || Math.abs(P.x - (g.x0 + g.x1) / 2) > 4 || Math.abs(P.y - g.y) > 4) continue;
+      gateSaid.add(key);
+      toast(`${g.hint} ${(S && (S.level || 1) < g.level) ? `It opens at Trainer Level ${g.level}.` : 'Your Trainer Level lets you through!'}`, 4200);
+    }
     const ob = S && S.outbreak;
     if (ob && wildArea === ob.area && outbreakSaid !== `${ob.area}|${ob.sp}`) { outbreakSaid = `${ob.area}|${ob.sp}`; toast(`Mass outbreak! Lots of ${ob.name} in ${ob.area_name} this hour.`, 3600); }
     if (wildArea && !spot) {
@@ -1185,6 +1193,7 @@
       if (c === 'W' && m.dark) ground = 'cw';
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
       if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
+      if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
         if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
         else if (c === 'D') ground = 'kD';
@@ -1251,6 +1260,34 @@
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
+    // The gateways to other regions (release 19l): the posts with the world, the arch and its name over everything.
+    for (const g of m.gates || []) {
+      const lx = g.x0 * T - ox, rx = (g.x1 + 1) * T - ox, py = g.y * T - oy;
+      if (rx < -40 || lx > view.bw + 40 || py < -80 || py > view.bh + 80) continue;
+      const ember = g.theme === 'ember';
+      for (const px0 of [lx, rx - T]) things.push({ y: g.y * T + 15, draw: () => {
+        // A post: basalt with a brazier, or a driftwood pole bound with rope.
+        if (ember) { bg.fillStyle = '#2a2224'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#463a3c'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#1a1416'; bg.fillRect(px0, py + 12, 16, 4);
+          bg.fillStyle = '#5a4a40'; bg.fillRect(px0 + 1, py - 30, 14, 4); const f = Math.sin(now / 90 + px0) > 0; bg.fillStyle = f ? '#ffb347' : '#ff7a2a'; bg.fillRect(px0 + 4, py - 37, 8, 7); bg.fillStyle = '#fff2a8'; bg.fillRect(px0 + 6, py - (f ? 36 : 35), 4, 4); }
+        else { bg.fillStyle = '#8a6a48'; bg.fillRect(px0 + 4, py - 26, 8, 42); bg.fillStyle = '#a7845c'; bg.fillRect(px0 + 4, py - 26, 2, 42); bg.fillStyle = '#d9c79a'; for (const yy of [py - 18, py - 4, py + 8]) bg.fillRect(px0 + 3, yy, 10, 2);
+          bg.fillStyle = '#f4ead0'; bg.beginPath(); bg.arc(px0 + 8, py - 28, 4, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#e89ab0'; bg.fillRect(px0 + 7, py - 29, 2, 2); }
+      } });
+      over.push(() => {
+        // The arch over the way, the region's name on it, and light shimmering in the passage.
+        const top = py - 40, w = rx - lx;
+        if (ember) { bg.fillStyle = '#1a1416'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a2e30'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#ff7a2a'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
+        else { bg.fillStyle = '#6b4f34'; bg.fillRect(lx - 4, top, w + 8, 15); bg.fillStyle = '#2f6fb0'; bg.fillRect(lx, top + 2, w, 11); bg.fillStyle = '#f4ead0'; bg.fillRect(lx, top + 12, w, 1);
+          bg.strokeStyle = '#d9c79a'; bg.lineWidth = 1; bg.beginPath(); bg.moveTo(lx - 4, top + 15); bg.quadraticCurveTo(lx + w / 2, top + 24, rx + 4, top + 15); bg.stroke();
+          for (let i = 0; i < 5; i++) { const fx = lx + (w * (i + 0.5)) / 5, fy = top + 16 + Math.sin((i + 0.5) / 5 * Math.PI) * 7; bg.fillStyle = ['#e0393b', '#ffd34d', '#2f9e5a', '#f4ead0', '#3a6fd1'][i]; bg.beginPath(); bg.moveTo(fx - 2, fy); bg.lineTo(fx + 2, fy); bg.lineTo(fx, fy + 4); bg.fill(); } }
+        window.WATown.text(bg, g.label, lx + w / 2, top + 6, ember ? '#ffd27a' : '#ffffff');
+        if (g.sub) { const sw = g.sub.length * 4 + 6; bg.fillStyle = ember ? '#1a1416' : '#6b4f34'; bg.fillRect(lx + w / 2 - sw / 2, top - 8, sw, 9); window.WATown.text(bg, g.sub, lx + w / 2, top - 3.5, ember ? '#ffb347' : '#ffe9a8'); }
+        for (const [gx, gy] of g.glow) for (let i = 0; i < 4; i++) {
+          const k = ((now / 1400) + i / 4) % 1, sx = gx * T - ox + 2 + ((i * 5 + gx * 3) % 12), sy = gy * T - oy + 14 - k * 22;
+          bg.globalAlpha = (1 - k) * 0.7; bg.fillStyle = ember ? '#ffb347' : '#bfe9ff'; bg.fillRect(Math.round(sx), Math.round(sy), 2, 3);
+        }
+        bg.globalAlpha = 1;
+      });
+    }
     // The keep's chandeliers (release 19k): gold rings of candles hanging over the halls, a warm glow below.
     if (m.chandeliers) over.push(() => {
       for (const [cx0, cy0] of m.chandeliers) {

@@ -1154,6 +1154,30 @@
     set(a, 63, 134, 'Y'); mark(a, 63, 134, 'A grotto whose walls glitter like a night sky.', { secret: 'diamond_grotto' });
   }
 
+  // ------------------------------------------------------------------ the gateways to other regions (release 19l)
+  // The owner, 23 Nov 2026: "Make the entrance going towards the region 2 and 3 recognizable. New player will never guess
+  // they are entrances." Each way to another region gets a great arch over it with the region's name (themed: basalt and
+  // braziers for the highlands, driftwood, rope and sailcloth for the coast), light shimmering in the passage, a mark on
+  // the minimap and a word the first time a trainer comes near. The arch's two posts stand on (x0, y) and (x1, y).
+  function gateway(m, g) {
+    m.gates = m.gates || []; m.under = m.under || {};
+    for (const x of [g.x0, g.x1]) { m.under[`${x},${g.y}`] = m.t[g.y][x]; set(m, x, g.y, '='); }
+    m.gates.push(g);
+  }
+  function gateways(maps) {
+    const v = maps.valley, c = maps.cave;
+    gateway(v, { x0: 86, x1: 90, y: 31, label: 'EMBERFALL HIGHLANDS', sub: 'VIA EMBERSTONE CAVE', theme: 'ember', glow: [[88, 30]], region: 'Emberfall Highlands', level: 10,
+      hint: 'Through Emberstone Cave lies the road to Region 2, the Emberfall Highlands.' });
+    gateway(c, { x0: 36, x1: 39, y: 14, label: 'EMBERFALL HIGHLANDS', sub: 'REGION 2', theme: 'ember', glow: [[37, 15], [38, 15]], region: 'Emberfall Highlands', level: 10,
+      hint: 'The tunnel ahead climbs to Region 2, the Emberfall Highlands.' });
+    gateway(v, { x0: 15, x1: 21, y: 8, label: 'AZURE COAST', sub: 'REGION 3', theme: 'coast', glow: [[14, 0], [15, 0], [17, 8], [18, 8], [19, 8]], region: 'Azure Coast', level: 20,
+      hint: 'The beach path north is the way to Region 3, the Azure Coast.' });
+    const board = v.signs.find((s) => s.x === 87 && s.y === 34);
+    if (board) board.text = 'Emberstone Cave: the way to Region 2, the Emberfall Highlands. The cave opens at Trainer Level 5, the highlands at Level 10.';
+    const fork = v.signs.find((s) => s.x === 113 && s.y === 85);
+    if (fork) fork.text = 'North: Emberstone Cave and the road to the Emberfall Highlands (Region 2). West: Crystal Lake and the beach path to the Azure Coast (Region 3). East: Mosswood Forest.';
+  }
+
   // ------------------------------------------------------------------ the Old Mill Hideout, inside (release 19k)
   // Team Rocket's keep: the Entrance Hall (a red carpet between pillars and banners), the Great Hall to the west (long
   // tables for the grunts' feasts), the Laboratory to the east (their machines and tanks), and up the stair the Throne
@@ -1321,6 +1345,7 @@
     secretPlaces(maps);
     districts(maps);
     maps.rocket_keep = rocketKeep(['valley', 9, 145]);
+    gateways(maps);
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);
