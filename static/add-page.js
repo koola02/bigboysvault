@@ -72,7 +72,8 @@
     if (b.classList.contains('in') || b.classList.contains('busy')) return;
     if (seller) {
       if (!window.bbvAddCard) { toast('Please reload the page and try again.', true); return; }
-      window.bbvAddCard.open({ card: c, binderId, onAdded: () => { b.classList.add('in'); } });
+      // The Store Manager's Add cards: the seller chooses the finish (the owner, 22 Nov 2026: bring it back here).
+      window.bbvAddCard.open({ card: c, versions: true, binderId, onAdded: () => { b.classList.add('in'); } });
       return;
     }
     b.classList.add('busy');

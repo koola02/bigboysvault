@@ -1257,7 +1257,10 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
         out.push(json!({ "id": id, "name": name, "price": price, "owner": who, "mine": owner == Some(me), "mons": mons }));
     }
     let mine = owned.iter().find(|(_, o)| **o == me).map(|(h, _)| *h);
-    Ok(json!({ "houses": out, "mine": mine }))
+    // The trainer's own house room: how many it holds, and the next extra room (Trainer Level, price).
+    let ms = wild::load(c, me)?;
+    let next = wild::home_next_room(&ms).map(|(level, price)| json!({ "level": level, "price": price }));
+    Ok(json!({ "houses": out, "mine": mine, "room": { "cap": wild::home_cap(&ms), "next": next } }))
 }
 
 /// `GET /arcade/wild-adventures/houses`: every house, its owner and the Pokémon in its yard (everyone sees them).
@@ -1313,7 +1316,8 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
                     }
                 }
             }
-            "leave" | "take" if mine.is_none() => Err("You don't own a house yet.".into()),
+            "leave" | "take" | "room" if mine.is_none() => Err("You don't own a house yet.".into()),
+            "room" => wild::house_room(&mut s),
             "leave" => {
                 let locked = wild::locked_mons(&tx, me)?;
                 wild::house_leave(&mut s, body["mon"].as_u64().unwrap_or(0), &locked).map(|ev| ev[0]["text"].as_str().unwrap_or("").to_string())

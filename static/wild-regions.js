@@ -47,11 +47,39 @@
         px((k * 4 + v) % 15, (k * 3 + 2) % 15, '#ffe58a', 2, 1);
         return true;
       }
-      case '4': { // basalt: the tops of hexagonal columns, lit from the top left
+      case '4': { // a basalt cliff top (release 15b; the owner: the walls "look like a brick floor"): rough rock, cracks,
+        // ash caught in the hollows; its faces are drawn by `wall` where it drops to the ground (3D)
         if (!g) break;
-        px(0, 0, '#1e1a1d', 16, 16);
-        const sh = ['#3a3337', '#342e32', '#40383d', '#2f292d'];
-        for (const [cx, cy] of [[4, 4], [12, 4], [0, 11], [8, 11], [16, 11], [4, 18], [12, 18], [0, -3], [8, -3], [16, -3]]) hex(cx, cy, 4.4, sh[((cx * 3 + cy * 7 + v) & 3)], '#55494f', '#161315');
+        px(0, 0, '#2c2629', 16, 16);
+        const tones = ['#3a3236', '#433a3e', '#352e32', '#4a4044'];
+        for (let i = 0; i < 6; i++) { const x = r() * 16, y = r() * 16, rx = 2.5 + r() * 3, ry = 1.8 + r() * 2.4; blob(x + 0.5, y + 0.8, rx, ry, '#1e1a1d'); blob(x, y, rx, ry, tones[(r() * 4) | 0]); blob(x - rx * 0.3, y - ry * 0.4, rx * 0.4, ry * 0.3, '#5a4f53'); }
+        for (let i = 0; i < 2; i++) { const x = (r() * 12) | 0, y = (r() * 12) | 0; px(x, y, '#161315', 1, 3); px(x + 1, y + 2, '#161315', 2, 1); }
+        for (let i = 0; i < 5; i++) px((r() * 16) | 0, (r() * 16) | 0, '#6a5f62');
+        if (v % 5 === 0) px((r() * 14) | 0, (r() * 14) | 0, '#ff7a2a');
+        return true;
+      }
+      case 'eM': { // the highlands' mountain rock: dark volcanic stone in layers, scree, the odd ember
+        if (!g) break;
+        px(0, 0, '#3a2f2c', 16, 16);
+        for (let y = 0; y < 16; y += 4) { px(0, y + (v % 2), '#4a3d38', 16, 2); px(0, y + 2 + (v % 2), '#2e2522', 16, 1); }
+        for (let i = 0; i < 5; i++) { const x = r() * 16, y = r() * 16; blob(x, y + 0.6, 2.2, 1.5, '#241d1b'); blob(x, y, 2.2, 1.5, ['#5a4a44', '#504239', '#62524a'][(r() * 3) | 0]); px(x - 1, y - 1, '#7a6a60'); }
+        if (v % 4 === 0) px((r() * 14) | 0, (r() * 14) | 0, '#e0602a', 1, 1);
+        return true;
+      }
+      case 'eF': { // the charred forest's floor: dark ash, fallen black twigs, a log, embers in the litter
+        if (!g) break;
+        px(0, 0, '#2e2826', 16, 16);
+        for (let i = 0; i < 20; i++) px((r() * 16) | 0, (r() * 16) | 0, ['#3a3230', '#262120', '#433a37'][(r() * 3) | 0]);
+        for (let i = 0; i < 3; i++) { const x = (r() * 12) | 0, y = (r() * 14) | 0; px(x, y, '#141110', 4, 1); px(x + 2, y - 1, '#141110', 1, 1); }
+        if (v % 3 === 0) { px(3, 11, '#1c1614', 9, 2); px(3, 11, '#3a2c26', 9, 1); }
+        if (v % 5 === 2) px((r() * 14) | 0, (r() * 14) | 0, '#d0602a');
+        return true;
+      }
+      case 'eQ': { // a bridge of black magma rock (the owner: not wood): basalt slabs with glowing seams, stone curbs
+        if (!g) break;
+        px(0, 0, '#16121a', 16, 16);
+        for (let y = 0; y < 16; y += 5) { px(1, y + 1, ['#2e282c', '#36303a', '#2a2428'][(y / 5 + v) % 3], 14, 4); px(1, y + 1, '#4a4248', 14, 1); px(1, y + 4, '#ff7a2a', 14, 1); }
+        px(0, 0, '#0c0a0e', 1, 16); px(15, 0, '#0c0a0e', 1, 16); px(1, 0, '#3a3438', 1, 16); px(14, 0, '#3a3438', 1, 16);
         return true;
       }
       case 'eL': { // Cinderpeak's square: big flagstones of warm tuff, ash in the joints
@@ -266,6 +294,144 @@
     g.fillStyle = `rgba(255,120,40,${glow})`; g.fillRect(dx + 7, dy + 6, 1, 3); g.fillRect(dx + 8, dy + 9, 2, 1); g.fillRect(dx + 10, dy + 10, 1, 3); if (v % 2) g.fillRect(dx + 4, dy + 10, 2, 1);
     g.fillStyle = `rgba(255,220,140,${glow * 0.8})`; g.fillRect(dx + 8, dy + 9, 1, 1);
   }
+  // ---------------------------------------------------------------- release 15b: the highlands made clear
+  // Charred trees of four kinds (the owner, 22 Nov 2026: "charred trees all over ... different species"): a burnt pine
+  // (stacked black boughs), a scorched oak (a broad bare crown), an ash birch (pale trunk, black scars) and an emberleaf
+  // (a living tree whose leaves still smoulder). The species follows the place; each tree has its own shape.
+  const ctrees = new Map();
+  function charredTree(v, kind) {
+    const key = `${kind}|${v}`; if (ctrees.has(key)) return ctrees.get(key);
+    const c = document.createElement('canvas'); c.width = 22; c.height = 32; const g = c.getContext('2d');
+    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const lean = (v % 3) - 1;
+    g.fillStyle = 'rgba(0,0,0,.32)'; g.beginPath(); g.ellipse(11, 30, 8, 2.2, 0, 0, Math.PI * 2); g.fill();
+    g.lineCap = 'round';
+    const br = (x1, y1, x2, y2, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+    if (kind === 0) { // burnt pine
+      px(10, 18, '#1a1412', 2, 12); px(10, 18, '#33251f', 1, 12);
+      for (let i = 0; i < 4; i++) { const y = 6 + i * 4, w = 4 + i * 2; g.fillStyle = i % 2 ? '#1c1716' : '#231d1b'; g.beginPath(); g.moveTo(11 + lean, y - 4); g.lineTo(11 - w + lean * (1 - i / 4), y + 2); g.lineTo(11 + w + lean * (1 - i / 4), y + 2); g.fill(); px(11 - w + 2, y + 1, '#3a302c', w * 2 - 4, 1); }
+      px(11 + lean, 2, '#2a2220', 1, 3); if (v % 2) { px(6, 15, '#ff7a2a'); px(15, 19, '#ffb347'); } else px(14, 11, '#ff7a2a');
+    } else if (kind === 1) { // scorched oak
+      br(11, 30, 11, 15, 4, '#1c1514'); br(11, 22, 4 + (v % 3), 12, 2.2, '#1c1514'); br(11, 19, 18 - (v % 2), 9, 2.2, '#1c1514'); br(11, 15, 9, 5, 1.6, '#1c1514'); br(11, 15, 15, 4, 1.4, '#1c1514');
+      br(5, 12, 2, 8, 1, '#1c1514'); br(17, 9, 20, 6, 1, '#1c1514'); br(9, 5, 7, 2, 1, '#1c1514');
+      g.fillStyle = 'rgba(120,108,100,.55)'; for (const [x, y] of [[4, 9], [8, 4], [15, 5], [19, 8], [12, 9]]) { g.beginPath(); g.ellipse(x, y, 2.4, 1.6, 0, 0, Math.PI * 2); g.fill(); }
+      px(10, 17, '#3a2c28', 1, 12); px(12, 24 - (v % 4), '#ff7a2a', 1, 2);
+    } else if (kind === 2) { // ash birch
+      br(11, 30, 11 + lean, 6, 3, '#cfc8c0'); for (let y = 9; y < 29; y += 4) px(10 + (y % 8 ? 0 : 1) + Math.round(lean * (30 - y) / 24), y, '#1c1716', 2, 1);
+      br(11, 14, 5, 7, 1.2, '#b8b0a8'); br(11, 11, 17, 4, 1.2, '#b8b0a8'); br(11, 18, 16, 13, 1, '#b8b0a8'); br(11, 9, 8, 2, 1, '#b8b0a8');
+      for (const [x, y] of [[5, 7], [17, 4], [16, 13], [8, 2]]) px(x - 1, y, '#5a524c', 2, 1);
+    } else { // emberleaf: a living tree whose leaves still smoulder orange and red
+      px(10, 17, '#2a1a14', 3, 13); px(10, 17, '#4a2e22', 1, 13);
+      const circ = (x, y, rr, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); };
+      circ(11 + lean, 11, 8.5, '#5a1a0e'); circ(11 + lean, 10, 7.6, v % 2 ? '#b8401a' : '#a83a1a'); circ(8 + lean, 8, 4, '#e0602a'); circ(14 + lean, 12, 3.4, '#c84a1e');
+      for (const [x, y] of [[6, 6], [12, 4], [16, 9], [9, 13], [14, 14]]) px(x + lean, y, '#ffb347', 1, 1);
+      px(4, 19, '#ff9a3a'); px(17, 21, '#ff9a3a');
+    }
+    ctrees.set(key, c); return c;
+  }
+  // Trees of the coast (the owner: "more coconut trees and other type of trees"): a broadleaf (big glossy leaves) and a
+  // flowering frangipani (pink and white).
+  const ttrees = new Map();
+  function tropicalTree(v) {
+    if (ttrees.has(v)) return ttrees.get(v);
+    const c = document.createElement('canvas'); c.width = 24; c.height = 32; const g = c.getContext('2d');
+    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const circ = (x, y, rr, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); };
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(12, 30, 8, 2.2, 0, 0, Math.PI * 2); g.fill();
+    px(11, 16, '#6b4424', 3, 14); px(11, 16, '#8a5d38', 1, 14);
+    if (v % 2) { // broadleaf
+      for (const [dx, dy, rr, col] of [[-6, 2, 6, '#1f6a34'], [6, 2, 6, '#1f6a34'], [0, -3, 7, '#2a8a44'], [-4, -1, 4, '#3aa858'], [5, 0, 4, '#3aa858']]) { g.fillStyle = col; g.beginPath(); g.ellipse(12 + dx, 12 + dy, rr, rr * 0.7, dx / 12, 0, Math.PI * 2); g.fill(); }
+      for (const [x, y] of [[8, 9], [15, 8], [12, 5]]) px(x, y, '#7fd88a', 2, 1);
+    } else { // frangipani
+      circ(12, 11, 9, '#2f7a3a'); circ(12, 10, 8, '#3a9a4a'); circ(8, 8, 4, '#4ab05a');
+      for (const [x, y, col] of [[7, 7, '#ffffff'], [14, 5, '#ffd0e0'], [17, 11, '#ffffff'], [10, 13, '#ff9ac0'], [12, 8, '#fff3a0']]) { px(x - 1, y, col, 3, 1); px(x, y - 1, col, 1, 3); px(x, y, '#f2c94c', 1, 1); }
+    }
+    ttrees.set(v, c); return c;
+  }
+  // A basalt wall in 3D: where the cliff top meets open ground its face drops in columns (lit edges, dark seams, darker
+  // toward the foot), its open sides get an edge. Drawn over the cliff-top tile; `wallShadow` darkens the ground below.
+  function wall(g, m, x, y, dx, dy, v) {
+    const at = (a, b) => { const nx = x + a, ny = y + b; return nx < 0 || ny < 0 || nx >= m.w || ny >= m.h ? '4' : m.t[ny][nx]; };
+    const solid = (c) => c === '4' || c === 'E' || c === 'M';
+    const px = (x0, y0, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(dx + x0, dy + y0, w, h); };
+    if (!solid(at(0, 1))) {
+      // The cliff face: uneven basalt columns (wide and narrow), each lit on its left with a pale cap, horizontal joints
+      // at their own heights, darker toward the foot where ash gathers.
+      px(0, 1, '#141113', 16, 15);
+      const widths = [[5, 3, 4, 4], [4, 5, 3, 4], [3, 4, 5, 4], [4, 4, 4, 4]][v & 3];
+      let cx = 0;
+      widths.forEach((w, i) => {
+        const top = 1 + ((i + v) % 2);
+        px(cx, top, ['#4a4246', '#3e373b', '#463e42', '#3a3337'][(i + v) & 3], w - 1, 16 - top);
+        px(cx, top, '#7a6d71', w - 1, 1); px(cx, top + 1, '#5e5357', 1, 15 - top);
+        px(cx + w - 2, top + 1, '#2a2427', 1, 15 - top);
+        px(cx, top + 4 + ((i * 3 + v) % 4), '#1e1a1d', w - 1, 1); px(cx, top + 9 + ((i + v) % 3), '#1e1a1d', w - 1, 1);
+        cx += w;
+      });
+      px(0, 13, 'rgba(30,24,22,.55)', 16, 3); px(0, 15, '#5a4e49', 16, 1);
+      if (v % 4 === 1) px(7, 9, '#ff7a2a', 1, 3);
+    }
+    if (!solid(at(0, -1))) px(0, 0, '#5e5357', 16, 1);
+    if (!solid(at(-1, 0))) px(0, 0, '#5a4f53', 1, 16);
+    if (!solid(at(1, 0))) px(15, 0, '#141113', 1, 16);
+  }
+  function wallShadow(g, m, x, y, dx, dy) {
+    if (y > 0 && m.t[y - 1][x] === '4' && m.t[y][x] !== '4') { const gr = g.createLinearGradient(0, dy, 0, dy + 5); gr.addColorStop(0, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(dx, dy, 16, 5); }
+  }
+  // Lights and shade for Cinderpeak (the owner: "lightings such as parasol etc that match the vibe of cinder peak"): an
+  // ember lamp (a basalt post with an iron cage of glowing coals), a brazier on a stone pillar, an ember-orange parasol
+  // over a basalt table, a basalt bench, a planter of fire flowers.
+  const eprops = new Map();
+  function prop(kind, v) {
+    const key = kind + v; if (eprops.has(key)) return eprops.get(key);
+    const c = document.createElement('canvas'); const g = c.getContext('2d');
+    const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const shadow = (w) => { g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse(c.width / 2, c.height - 2, w, 2, 0, 0, 7); g.fill(); g.globalAlpha = 1; };
+    if (kind === 'lantern') {
+      c.width = 16; c.height = 34; shadow(4);
+      px(6, 10, '#1e1a1d', 4, 23); px(6, 10, '#3a3337', 1, 23); px(5, 30, '#2a2426', 6, 3);
+      px(4, 3, '#141113', 8, 8); px(5, 4, '#ff7a2a', 6, 6); px(6, 5, '#ffd27a', 4, 3); px(4, 6, '#141113', 8, 1); px(7, 3, '#141113', 2, 8); px(3, 2, '#2a2426', 10, 2);
+    } else if (kind === 'streetlight') {
+      c.width = 16; c.height = 36; shadow(5);
+      px(4, 16, '#3a3236', 8, 18); px(4, 16, '#5a4f53', 2, 18); px(3, 32, '#2a2426', 10, 3); px(3, 15, '#2a2426', 10, 2);
+      px(2, 10, '#141113', 12, 5); px(3, 9, '#2a2426', 10, 1);
+      g.fillStyle = '#ff7a2a'; g.beginPath(); g.moveTo(3, 10); g.quadraticCurveTo(8, -2, 13, 10); g.fill();
+      g.fillStyle = '#ffd27a'; g.beginPath(); g.moveTo(5, 10); g.quadraticCurveTo(8, 2, 11, 10); g.fill();
+    } else if (kind === 'parasol') {
+      c.width = 24; c.height = 30;
+      px(11, 10, '#2a2426', 2, 16);
+      g.fillStyle = v % 2 ? '#c8461a' : '#1e1a1d'; g.beginPath(); g.moveTo(1, 11); g.quadraticCurveTo(12, -3, 23, 11); g.fill();
+      g.fillStyle = v % 2 ? '#ffb347' : '#ff7a2a'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(5 + i * 7, 10); g.lineTo(8 + i * 7, 4); g.lineTo(11 + i * 7, 10); g.fill(); }
+      px(4, 20, '#3a3337', 16, 3); px(4, 20, '#5a4f53', 16, 1); px(8, 23, '#2a2426', 1, 5); px(15, 23, '#2a2426', 1, 5); px(7, 19, '#ffd27a', 3, 1); px(14, 19, '#b07cff', 2, 1);
+    } else if (kind === 'bench') {
+      c.width = 16; c.height = 16;
+      px(1, 6, '#3a3337', 14, 4); px(1, 6, '#5a4f53', 14, 1); px(2, 10, '#2a2426', 3, 5); px(11, 10, '#2a2426', 3, 5);
+    } else if (kind === 'planter') {
+      c.width = 16; c.height = 18;
+      px(2, 9, '#2a2426', 12, 8); px(2, 9, '#4a4044', 12, 2);
+      for (const [x, y, col] of [[4, 5, '#ff7a2a'], [8, 3, '#ffd27a'], [11, 6, '#c8461a'], [6, 7, '#ffb347']]) { px(x, y + 2, '#3a5a2a', 1, 3); px(x - 1, y, col, 3, 2); }
+    } else return null;
+    eprops.set(key, c); return c;
+  }
+  // A steam vent: a crack in the ground breathing puffs (drawn live).
+  function vent(g, v, dx, dy, now) {
+    g.fillStyle = '#141113'; g.fillRect(dx + 4, dy + 9, 8, 2); g.fillRect(dx + 6, dy + 8, 3, 4);
+    g.fillStyle = `rgba(255,120,40,${0.5 + 0.3 * Math.sin(now / 300 + v)})`; g.fillRect(dx + 6, dy + 9, 3, 1);
+    for (let i = 0; i < 3; i++) { const t = ((now / 1700) + i / 3 + v * 0.13) % 1; g.fillStyle = `rgba(230,230,235,${0.45 * (1 - t)})`; g.beginPath(); g.ellipse(dx + 8 + Math.sin(t * 6 + v) * 2, dy + 8 - t * 22, 2.5 + t * 4, 2 + t * 3, 0, 0, Math.PI * 2); g.fill(); }
+  }
+  // The mouth of Obsidian Cavern (the owner: "make the entrance match the magma pass"): a black glass arch in the rock,
+  // lava glowing in its cracks, crystals at its feet.
+  const archs = new Map();
+  function caveMouth(two) {
+    const key = two ? 2 : 1; if (archs.has(key)) return archs.get(key);
+    const W = two ? 40 : 32, c = document.createElement('canvas'); c.width = W; c.height = 32; const g = c.getContext('2d');
+    g.fillStyle = '#16121a'; g.beginPath(); g.moveTo(0, 32); g.lineTo(2, 10); g.quadraticCurveTo(W / 2, -6, W - 2, 10); g.lineTo(W, 32); g.fill();
+    g.fillStyle = '#2c2433'; g.beginPath(); g.moveTo(3, 32); g.lineTo(5, 12); g.quadraticCurveTo(W / 2, -1, W - 5, 12); g.lineTo(W - 3, 32); g.fill();
+    g.fillStyle = '#050307'; g.beginPath(); g.moveTo(8, 32); g.lineTo(9, 16); g.quadraticCurveTo(W / 2, 4, W - 9, 16); g.lineTo(W - 8, 32); g.fill();
+    g.strokeStyle = '#ff7a2a'; g.lineWidth = 1; g.beginPath(); g.moveTo(5, 24); g.lineTo(7, 18); g.lineTo(6, 13); g.moveTo(W - 5, 26); g.lineTo(W - 7, 19); g.stroke();
+    for (const [x, col] of [[2, '#b07cff'], [W - 6, '#7fd7ff']]) { g.fillStyle = col; g.fillRect(x, 26, 2, 6); g.fillRect(x + 2, 28, 2, 4); g.fillStyle = '#e2ccff'; g.fillRect(x, 26, 1, 2); }
+    archs.set(key, c); return c;
+  }
   const ANIMATED = new Set(['3', '5', 'a', 'z', 'I']);
-  root.WARegion = { tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k] };
+  root.WARegion = { tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
 })(typeof window !== 'undefined' ? window : globalThis);

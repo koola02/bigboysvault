@@ -761,7 +761,8 @@
     // About 12 tiles across a phone and 11 tiles tall on a computer (the owner: "too small for desktop"); a whole
     // number of screen pixels per world pixel, so every pixel is the same size.
     const want = Math.max(2, Math.min(vw / (16 * 15), vh / (16 * 11)));
-    view.k = Math.max(2, Math.floor(want * view.dpr));
+    // A forced zoom (the map overview checks set window.__waZoom to see a whole map at once).
+    view.k = Number(window.__waZoom) > 0 ? Number(window.__waZoom) : Math.max(2, Math.floor(want * view.dpr));
     view.S = view.k / view.dpr;
     CAN.width = Math.round(vw * view.dpr); CAN.height = Math.round(vh * view.dpr);
     view.bw = Math.ceil(CAN.width / view.k) + 2; view.bh = Math.ceil(CAN.height / view.k) + 2;
@@ -779,6 +780,12 @@
     gear: 'Bags, caps and running shoes for trainers. Opening soon!',
     general: 'Brooms, buckets, umbrellas: a little of everything.',
     souvenir: 'Pinewood keychains and Poké Ball cookies. A good gift from your travels!',
+    store_forge: 'Hammers ring on the anvil. The smith shapes Fire Stones and iron charms in the heat of the volcano.',
+    store_gems: 'Crystals from Obsidian Cavern glow on velvet: violet, teal and ember orange.',
+    minerals: 'Raw crystals from the highlands, still warm from the ground.',
+    ores: 'Iron, copper and a little gold, dug out of Magma Pass.',
+    fossils: 'Old bones and shells found in the ash. Some look like Pokémon long gone!',
+    charms: 'Fire charms on red string, said to keep a Pokémon warm and brave.',
   };
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
   const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg });
@@ -826,7 +833,7 @@
       const a = areaOf(wildArea);
       // Caves (the owner, 21 Nov 2026: "packed"): wild Pokémon only on the gravel patches, and less often.
       // Pinewood's grass: half as often as out in the wild (the owner, 21 Nov 2026: 50%).
-      const plain = 'GF1'.includes(m.t[P.y][P.x]);
+      const plain = 'GF1S'.includes(m.t[P.y][P.x]);
       const chance = m.dark ? 0.05 : a && a.tied ? 0.06 : plain ? 0.04 : 0.12;
       if (a && a.wild.length && stepsSince >= (m.dark ? 5 : 3) && Math.random() < chance && S && S.starter) {
         stepsSince = 0;
@@ -964,7 +971,12 @@
       let ground = c;
       if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
       if (c === 'f') ground = 'S';
-      if ((c === 'H' || c === 'O') && m.z[y][x] === 'village') ground = 'L';
+      if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
+      const ember = m.id === 'emberfall', RG = window.WARegion;
+      if (ember && c === 'M') ground = 'eM';
+      if (ember && c === 'Q') ground = 'eQ';
+      if (ember && c === '%') ground = '1';
+      if (ember && c === 'E' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => { const n = m.t[y + b] && m.t[y + b][x + a]; return n === 'E' || n === '4' || n === 'M' || n === undefined; }).length >= 2) ground = 'eF'; // the forest floor, where trees stand together
       if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
       if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
       if (c === 'Z' && y >= 2) ground = 'z';
@@ -980,8 +992,20 @@
         for (let k = 0; k < 6; k++) bg.fillRect(dx + ((x * 5 + y * 3 + k * 7) % 14) + 1, dy + ((x * 3 + y * 7 + k * 5) % 13) + 1, 2, 1);
       }
 
-      if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); }
-      if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = ember ? '#241d1b' : '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); if (ember) { bg.fillStyle = '#4a3d38'; bg.fillRect(dx, dy + 12, T, 1); } }
+      // Release 15b: the highlands' basalt walls stand up in 3D and cast a shadow; the forest is charred (four kinds,
+      // by place); the coast has broadleaf and frangipani trees.
+      if (ember && RG) { if (c === '4') RG.wall(bg, m, x, y, dx, dy, v); RG.wallShadow(bg, m, x, y, dx, dy); }
+      if (c === 'E' && ember && RG) {
+        const z = m.z[y][x], kind = z === 'cinderpeak' ? 3 : z === 'emberfall' ? [2, 0, 2, 3][(x + y) % 4] : z === 'magma_pass' ? [1, 0][(x * 3 + y) % 2] : [0, 1, 0, 2, 1, 0, 3, 1][(x * 7 + y * 3) % 8];
+        things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.charredTree(v, kind), dx - 3, dy - 16) });
+        // In the deep forest (trees all round), a second, younger tree between them so the woods read as dense.
+        const deep = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'E');
+        if (deep && (x + y) % 2 === 0) things.push({ y: y * T + 9, draw: () => bg.drawImage(RG.charredTree((v + 3) % 8, (kind + 1) % 4), dx + 5, dy - 22, 16, 23) });
+      }
+      else if (c === 'E' && m.id === 'azure' && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16) });
+      else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      if (c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
       if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
       if (c === '~' && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(v); bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
       if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
@@ -991,14 +1015,14 @@
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('rock', v), dx, dy) });
-      if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
+      if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
       if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
       if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
       if (c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
       if (c === 'v') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('vending', 0), dx, dy - 10) });
       const tp = window.WATown.PROP_OF[c];
-      if (tp) { const im = window.WATown.prop(tp, v); things.push({ y: y * T + 13, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
+      if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); things.push({ y: y * T + 13, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
     }
     for (const b of m.buildings) {
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
@@ -1365,8 +1389,10 @@
     } catch (_) { /* next time */ }
   }
   function yardsFromHouses() {
-    const v = MAPS.valley; if (!HOUSES || !v.houses) return;
-    life.setYards(HOUSES.houses.filter((x) => x.mons.length).map((x) => ({ house: x.id, yard: (v.houses.find((y) => y.id === x.id) || {}).yard || [], mons: x.mons })));
+    if (!HOUSES) return;
+    // Pinewood's houses and Emberfall Village's (release 15b): each yard on its own map.
+    const where = (id) => { for (const mp of Object.values(MAPS)) { const hs = (mp.houses || []).find((y) => y.id === id); if (hs) return [mp.id, hs.yard]; } return ['valley', []]; };
+    life.setYards(HOUSES.houses.filter((x) => x.mons.length).map((x) => { const [map, yard] = where(x.id); return { house: x.id, map, yard, mons: x.mons }; }));
   }
   async function housePanel(id) {
     if (askBox || mode !== 'world') return;
@@ -1388,8 +1414,13 @@
         const mine = [...S.party, ...(S.storage || [])].filter((p) => !p.away);
         box.replaceChildren(h('b', null, 'Who Stays At Your House?'), h('div', { class: 'hs-list' }, mine.map((p) => h('button', { type: 'button', class: 'hs-mon pick', onclick: () => act({ op: 'leave', mon: p.id }) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level}${S.party.some((x) => x.id === p.id) ? ' · Team' : ' · Storage'}`))))), h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { closeAsk(); housePanel(id); } }, 'Back')));
       };
-      box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of 5 Staying`), list,
-        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= 5, onclick: pickList }, 'Leave A Pokémon'), close));
+      // Room for 5 more at Trainer Level 15 and 5 more at Level 30 (the owner, 22 Nov 2026), bought here.
+      const room = HOUSES.room || { cap: 5, next: null }, cap = room.cap || 5, nx = room.next;
+      const more = nx ? h('div', { class: 'hs-room' },
+        h('button', { type: 'button', class: 'wa-btn ghost', disabled: (S.level || 0) < nx.level || (S.money || 0) < nx.price, onclick: () => act({ op: 'room' }) }, `Room For 5 More · ${nx.price.toLocaleString()}`),
+        (S.level || 0) < nx.level ? h('small', null, `Opens At Trainer Level ${nx.level}`) : (S.money || 0) < nx.price ? h('small', null, `You Have ${(S.money || 0).toLocaleString()} Coins`) : null) : null;
+      box.append(h('b', null, `Your House · ${info.name}`), h('small', { class: 'hs-count' }, `${home.length} Of ${cap} Staying`), list, more,
+        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', disabled: home.length >= cap, onclick: pickList }, 'Leave A Pokémon'), close));
     } else {
       box.append(h('b', null, `${info.owner.name}'s House`), h('p', null, info.mons.length ? `${info.mons.map((p) => p.name).join(', ')} ${info.mons.length === 1 ? 'lives' : 'live'} here. Only ${info.owner.name} can look after them.` : `Only ${info.owner.name} can look after this house.`), h('div', { class: 'wa-ask-row' }, close));
     }
@@ -1397,7 +1428,7 @@
   }
 
   async function hereTick() {
-    if (P.map === 'valley' && S && S.intro && performance.now() - housesAt > 30000) refreshHouses();
+    if ((map().houses || []).length && S && S.intro && performance.now() - housesAt > 30000) refreshHouses();
     if (hereBusy || !S || !S.intro || !S.starter || mode === 'title' || document.hidden) return;
     hereBusy = true;
     const steps = myTrail.splice(0);
@@ -2499,7 +2530,7 @@
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')),
           isSeen ? h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)), h('div', { class: 'wa-chips' }, chain.map((c) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(c === s), onclick: () => show('entry', Object.keys(D.species).find((k) => D.species[k] === c)) }, (S.seen || []).some((k) => D.species[k] === c) ? c.name : '???')))) : null)));
   }
-  const ITEM_INFO = { 'ability-capsule': 'Switches a Pokémon to its other ability.', everstone: 'A Pokémon holding it won’t evolve by level or friendship. Use another on it to take it back.', 'adamant-mint': 'Stats follow Adamant: more Attack, less Sp. Atk.', 'jolly-mint': 'Stats follow Jolly: more Speed, less Sp. Atk.', 'modest-mint': 'Stats follow Modest: more Sp. Atk, less Attack.', 'timid-mint': 'Stats follow Timid: more Speed, less Attack.', 'bold-mint': 'Stats follow Bold: more Defense, less Attack.', 'calm-mint': 'Stats follow Calm: more Sp. Def, less Attack.', 'serious-mint': 'Stats follow Serious: no change.', 'quick-ball': 'Five times as good on the first turn of a battle.', 'timer-ball': 'Better the longer a battle goes on, up to four times.', 'dusk-ball': 'Three times as good at night and in caves.', 'net-ball': 'Three and a half times as good on Water and Bug Pokémon.', 'dive-ball': 'Three and a half times as good by the lake and the shore.', 'nest-ball': 'Better on low-level Pokémon, up to four times.', 'repeat-ball': 'Three and a half times as good on a kind you have caught before.', 'level-ball': 'Better when your Pokémon is a higher level, up to eight times.', 'heal-ball': 'A Pokémon caught with it is fully healed.', 'friend-ball': 'A Pokémon caught with it is friendly at once.', 'luxury-ball': 'A Pokémon caught with it grows friendly twice as fast.', 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: twice as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
+  const ITEM_INFO = { 'ability-capsule': 'Switches a Pokémon to its other ability.', everstone: 'A Pokémon holding it won’t evolve by level or friendship. Use another on it to take it back.', 'adamant-mint': 'Stats follow Adamant: more Attack, less Sp. Atk.', 'jolly-mint': 'Stats follow Jolly: more Speed, less Sp. Atk.', 'modest-mint': 'Stats follow Modest: more Sp. Atk, less Attack.', 'timid-mint': 'Stats follow Timid: more Speed, less Attack.', 'bold-mint': 'Stats follow Bold: more Defense, less Attack.', 'calm-mint': 'Stats follow Calm: more Sp. Def, less Attack.', 'serious-mint': 'Stats follow Serious: no change.', 'quick-ball': 'Five times as good on the first turn of a battle.', 'timer-ball': 'Better the longer a battle goes on, up to four times.', 'dusk-ball': 'Three times as good at night and in caves.', 'net-ball': 'Three and a half times as good on Water and Bug Pokémon.', 'dive-ball': 'Three and a half times as good by the lake and the shore.', 'nest-ball': 'Better on low-level Pokémon, up to four times.', 'repeat-ball': 'Three and a half times as good on a kind you have caught before.', 'level-ball': 'Better when your Pokémon is a higher level, up to eight times.', 'heal-ball': 'A Pokémon caught with it is fully healed.', 'friend-ball': 'A Pokémon caught with it is friendly at once.', 'luxury-ball': 'A Pokémon caught with it grows friendly twice as fast.', 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is: four times as good as an Ultra Ball.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
   const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
   function ballIcon(k) { return h('span', { class: 'wb-ball', style: `position:static;--bc:${BALL_C[k]}` }); }
   function itemIcon(k) {
@@ -2886,7 +2917,12 @@
   }
   function enterWorld() {
     P.map = MAPS[S.map] ? S.map : 'valley'; P.x = S.x || 30; P.y = S.y || 47; P.dir = S.dir || 'down'; P.look = S.look;
-    if (!map().walk(P.x, P.y)) { P.map = 'valley'; P.x = 30; P.y = 47; }
+    // A saved spot that is no longer open ground (a map was rebuilt, release 15b): the nearest open tile on the same map.
+    if (!map().walk(P.x, P.y)) {
+      const m0 = map(); let best = null;
+      for (let r = 1; r < 24 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const x = P.x + dx, y = P.y + dy; if (m0.walk(x, y) && !m0.warps.some((w) => w.x === x && w.y === y)) { best = [x, y]; break; } }
+      if (best) [P.x, P.y] = best; else { P.map = 'valley'; P.x = 30; P.y = 47; }
+    }
     P.px = P.x * 16; P.py = P.y * 16; P.moving = false;
     $('#waTop').hidden = false; PAD.hidden = false; HUD.hidden = false;
     mode = 'world'; lastArea = ''; arrivedQuiet(); lastBuddy = -1; updateHud(); placeBuddy();

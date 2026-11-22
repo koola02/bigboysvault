@@ -128,6 +128,12 @@
     taiyaki: { roof: ['#f2a93b', '#ffffff'], board: '#fff3c4', ink: '#7a4a22', food: ['#d99a4a', '#a8682e'], flag: '#f2a93b' },
     yakitori: { roof: ['#3a2a22', '#a83a2a'], board: '#f4e7c4', ink: '#a83a2a', food: ['#8a4a22', '#e0a050'], flag: '#a83a2a' },
     boba: { roof: ['#7fd1c7', '#ffffff'], board: '#ffffff', ink: '#2f8a8a', food: ['#c9a27a', '#3a2a22'], flag: '#7fd1c7' },
+    // Cinderpeak's open market (release 15b; the owner: "open stores - such as minerals shops"): crystals, ores,
+    // fossils and fire charms laid out on the counters.
+    minerals: { roof: ['#3a2426', '#ff9a3a'], board: '#2a1a10', ink: '#ffd27a', food: ['#b07cff', '#5ee0d0'], flag: '#ff9a3a' },
+    ores: { roof: ['#2a2426', '#8a8f9a'], board: '#e8e2d0', ink: '#3a2426', food: ['#8a8f9a', '#d0a040'], flag: '#8a8f9a' },
+    fossils: { roof: ['#5a4a3a', '#e8d8b0'], board: '#f4e7c4', ink: '#5a3a22', food: ['#e8d8b0', '#a8906a'], flag: '#c9a46a' },
+    charms: { roof: ['#7a1a1a', '#ff7a2a'], board: '#ffd27a', ink: '#7a1a1a', food: ['#ff7a2a', '#ffd27a'], flag: '#c8461a' },
   };
   // Pinewood's houses (the owner, 21 Nov 2026: "Make them all japanese inspired, align with the game designs"): one
   // family of Japanese homes in one palette (dark tiled roofs, cream plaster, dark timber, lattice windows, sliding
@@ -171,6 +177,8 @@
     store_grill: { roof: '#3a2a22', roof2: '#5a4032', sign: 'GRILL', ink: '#ffb070', logo: 'skewer', goods: ['#8a4a22', '#e0a050'] },
     store_fish: { roof: '#1f5a7a', roof2: '#2f7fa8', sign: 'FRESH FISH', ink: '#bfe9ff', logo: 'fish', goods: ['#9fb8c8', '#ff8a6a'] },
     store_squid: { roof: '#6a3a6a', roof2: '#8a508a', sign: 'SQUID', ink: '#f0c8f0', logo: 'squid', goods: ['#f0d0b0', '#c06a3a'] },
+    store_forge: { roof: '#2a2426', roof2: '#4a4044', sign: 'FORGE', ink: '#ffb070', logo: 'hammer', goods: ['#8a8f9a', '#ff7a2a', '#3a3337'] },
+    store_gems: { roof: '#4a2a6a', roof2: '#6a3ab8', sign: 'GEMS', ink: '#e2ccff', logo: 'gem', goods: ['#b07cff', '#5ee0d0', '#ff6a8a'] },
   };
   // The logos: about 14 × 12 pixels each, on a round plate.
   function logo(g, px, kind, cx, cy) {
@@ -190,6 +198,8 @@
       case 'taiyaki': g.fillStyle = '#d99a4a'; g.beginPath(); g.ellipse(cx - 1, cy, 5, 3.4, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 7, cy + 3); g.fill(); px(cx - 4, cy - 1, '#1c1f26', 1, 1); for (let x = -2; x < 3; x += 2) px(cx + x, cy, '#a8682e', 1, 2); break;
       case 'skewer': px(cx - 7, cy, '#c9a46a', 14, 1); for (const x of [-5, -1, 3]) { px(cx + x, cy - 2, '#8a4a22', 3, 5); px(cx + x, cy - 2, '#b06a32', 3, 1); } break;
       case 'fish': g.fillStyle = '#6a9ab8'; g.beginPath(); g.ellipse(cx - 1, cy, 5, 3, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(cx + 3, cy); g.lineTo(cx + 7, cy - 3); g.lineTo(cx + 7, cy + 3); g.fill(); px(cx - 4, cy - 1, '#1c1f26', 1, 1); px(cx - 3, cy + 1, '#bfe0f0', 5, 1); break;
+      case 'gem': g.fillStyle = '#6a3ab8'; g.beginPath(); g.moveTo(cx - 6, cy - 2); g.lineTo(cx - 3, cy - 6); g.lineTo(cx + 3, cy - 6); g.lineTo(cx + 6, cy - 2); g.lineTo(cx, cy + 6); g.fill(); g.fillStyle = '#b07cff'; g.beginPath(); g.moveTo(cx - 3, cy - 2); g.lineTo(cx, cy - 6); g.lineTo(cx + 3, cy - 2); g.lineTo(cx, cy + 5); g.fill(); px(cx - 6, cy - 2, '#e2ccff', 12, 1); px(cx - 1, cy - 5, '#ffffff', 1, 2); break;
+      case 'hammer': px(cx - 6, cy + 2, '#3a3337', 12, 3); px(cx - 4, cy + 1, '#5a4f53', 8, 1); px(cx - 2, cy + 5, '#3a3337', 4, 2); px(cx - 1, cy - 6, '#8a5d38', 2, 7); px(cx - 4, cy - 7, '#8a8f9a', 8, 3); px(cx - 4, cy - 7, '#c4ccdc', 8, 1); px(cx + 4, cy - 1, '#ff7a2a', 1, 1); px(cx + 5, cy - 3, '#ffd27a', 1, 1); break;
       case 'squid': g.fillStyle = '#f0d0b0'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 4, cy - 1); g.lineTo(cx + 4, cy - 1); g.fill(); px(cx - 4, cy - 1, '#f0d0b0', 8, 3); for (let x = -4; x < 5; x += 2) px(cx + x, cy + 2, '#e0a080', 1, 4); px(cx - 2, cy, '#1c1f26', 1, 1); px(cx + 1, cy, '#1c1f26', 1, 1); break;
       default: break;
     }

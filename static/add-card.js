@@ -4,7 +4,9 @@
 // store" makes the listing (POST /me/cards/new). Used by the Store Manager's Add cards (store.js) and a binder's Add
 // cards (binder-tools.js): window.bbvAddCard.open({ card, binderId, onAdded }). Scan a card (scan.js) also passes
 // `versions: true`, and the window then lets the seller choose the version (Normal, Holo, Reverse Holo...), starting
-// from the one on the tile they tapped (`card.finish`); everywhere else the card's usual version is used, as before.
+// from the one on the tile they tapped (`card.finish`). The Store Manager's Add cards (add-page.js) passes it too (the
+// owner, 22 Nov 2026: the finish choice belongs in the store's Add cards); the usual finishes are always offered, with
+// the market price where the card list has one.
 (() => {
   const CONDS = ['Near Mint', 'LP-NM', 'Lightly Played', 'MP-LP', 'Moderately Played', 'HP-MP', 'Heavily Played', 'Damaged-HP', 'Damaged', 'Sealed'];
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -131,9 +133,14 @@
     else if (versions) {
       finishesOf(card.id).then((all) => {
         const list = all.filter((f) => f.key && f.key !== 'market');
-        const usual = list.find((f) => f.key === finish) || all[0];
+        // The usual finishes, even when the card list has no price for them.
+        const norm = (k) => String(k).toLowerCase().replace(/[^a-z0-9]/g, '');
+        for (const [key, label] of [['normal', 'Normal'], ['holofoil', 'Holo'], ['reverse-holofoil', 'Reverse Holo'], ['1st-edition-holofoil', '1st Edition Holo'], ['1st-edition-normal', '1st Edition']]) {
+          if (!list.some((f) => norm(f.key) === norm(key))) list.push({ key, label, php: 0 });
+        }
+        const usual = list.find((f) => f.key === finish) || all.find((f) => f.key && f.key !== 'market') || list[0];
+        if (!finish && usual) finish = usual.key;
         nm = usual ? Number(usual.php) || 0 : 0; paintHint();
-        if (list.length < 2) return;
         const choose = (f, b) => {
           finish = f.key; nm = Number(f.php) || 0;
           verRow.querySelectorAll('.ac-opt').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

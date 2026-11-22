@@ -337,17 +337,27 @@ fn load_rarity(c: &Connection) -> rusqlite::Result<()> {
 /// a rarity with plain ones).
 const SHINY_SHARE: f64 = 0.05;
 
+/// How much harder each rarity is to catch (the owner, 22 Nov 2026: Master Balls must catch Epic to Divine Pokémon;
+/// before, Divine fell through to the lowest number and Legendaries' own catch rate of 3 made them all but uncatchable).
+/// With a Master Ball at full health: Epic about 35%, Celestial 28%, Divine 25%; at a quarter of their health 88%, 71%,
+/// 62%. Internal names: "legendary" is Epic, "shiny_legendary" Celestial.
 fn rarity_catch(tier: &str) -> f64 {
     match tier {
         "common" => 1.0,
         "uncommon" => 0.9,
-        "rare" => 0.75,
-        "very_rare" => 0.6,
-        "ultra_rare" => 0.45,
-        "legendary" => 0.3,
-        "shiny_legendary" => 0.25,
-        _ => 0.15,
+        "rare" => 0.8,
+        "very_rare" => 0.7,
+        "ultra_rare" => 0.6,
+        "legendary" => 0.5,
+        "shiny_legendary" => 0.4,
+        "divine" => 0.35,
+        _ => 0.35,
     }
+}
+/// The catch rate a Pokémon of this rarity counts with: Ultra Rare and up never below 45 (Legendaries' own is 3).
+fn catch_rate(species_rate: u32, tier: &str) -> f64 {
+    let floor = if matches!(tier, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") { 45 } else { 0 };
+    f64::from(species_rate.max(floor))
 }
 
 // ---------------------------------------------------------------- items and the shop
@@ -398,10 +408,11 @@ fn item_name(key: &str) -> &'static str {
 fn ball_bonus(key: &str) -> Option<f64> {
     match key {
         "poke-ball" | "heal-ball" | "friend-ball" | "luxury-ball" => Some(1.0),
-        "great-ball" => Some(1.5),
-        "ultra-ball" => Some(2.0),
-        // The best ball in the shop (the owner, 21 Nov 2026): twice an Ultra Ball, not a sure thing.
-        "master-ball" => Some(4.0),
+        "great-ball" => Some(2.0),
+        "ultra-ball" => Some(3.0),
+        // The best ball in the shop: four times an Ultra Ball (the owner, 22 Nov 2026: raise every ball; a Master Ball
+        // catches even a Divine Pokémon worn down to a quarter of its health more often than not).
+        "master-ball" => Some(12.0),
         "quick-ball" | "timer-ball" | "dusk-ball" | "net-ball" | "dive-ball" | "nest-ball" | "repeat-ball" | "level-ball" => Some(1.0),
         _ => None,
     }
@@ -815,6 +826,9 @@ pub struct Save {
     /// Pokémon staying at the trainer's house in Pinewood (release 10i; they are `away` while there).
     #[serde(default)]
     pub home: Vec<u64>,
+    /// Extra room bought at the house (the owner, 22 Nov 2026): 0, 1 (+5, from Trainer Level 15) or 2 (+5 more, Level 30).
+    #[serde(default)]
+    pub home_rooms: u32,
     /// Trainer battles fought and won (release 10h).
     #[serde(default)]
     pub pvp_battles: u32,
@@ -1162,7 +1176,7 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         let shiny = f64::from(rng.below(1000)) < f64::from(rarity_chances()[6]) * shiny_mult;
         let s = species(&w.p)?;
         let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
-        let level = if w.level > 0 { w.level } else { rng.range(area.levels[0], area.levels[1]) };
+        let level = if w.level > 0 { w.level } else { rng.range(area.levels[0], area.levels[1]) }.max(rarity_level(tier, region_index(&area.id), rng));
         return Some((w.p.clone(), shiny, level.max(1), tier));
     }
     let mut by_tier: HashMap<&str, Vec<(String, bool, f64, u32)>> = HashMap::new();
@@ -1229,8 +1243,31 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         }
         r -= x.2;
     }
-    let level = if choice.3 > 0 { choice.3 } else { rng.range(area.levels[0], area.levels[1]) };
+    let level = if choice.3 > 0 { choice.3 } else { rng.range(area.levels[0], area.levels[1]) }.max(rarity_level(tier, region_index(&area.id), rng));
     Some((choice.0.clone(), choice.1, level.max(1), tier))
+}
+
+/// The lowest level a wild Pokémon of a rarity is met at (the owner, 22 Nov 2026): in Region 1 Common 1-3, Uncommon 3-5,
+/// Rare 6-10, Very Rare 8-12 (between Rare and Ultra Rare; not in the owner's list), Ultra Rare 11-15, Epic 16-20,
+/// Celestial 21-30, Divine 31 and up (31-35); each region after the first adds 1 to 3 levels more (Region 2: +1-3,
+/// Region 3: +2-6 ...). The area's own levels still count when they are higher.
+pub fn rarity_level(tier: &str, region: usize, rng: &mut Rng) -> u32 {
+    let (lo, hi) = match tier {
+        "common" => (1, 3),
+        "uncommon" => (3, 5),
+        "rare" => (6, 10),
+        "very_rare" => (8, 12),
+        "ultra_rare" => (11, 15),
+        "legendary" => (16, 20),
+        "shiny_legendary" => (21, 30),
+        _ => (31, 35),
+    };
+    let r = region as u32;
+    rng.range(lo, hi) + if r > 0 { rng.range(r, 3 * r) } else { 0 }
+}
+/// Which region an area is in (0 for the first).
+pub fn region_index(area_id: &str) -> usize {
+    DATA.regions.iter().position(|r| r.areas.iter().any(|a| a.id == area_id)).unwrap_or(0)
 }
 
 fn tier_key(t: &str) -> &'static str {
@@ -1349,7 +1386,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             };
             // Low levels are easier to catch (×3.4 at Lv. 1 down to ×1 at Lv. 13).
             let low = if w.level < 13 { (36.0 - 2.0 * f64::from(w.level)) / 10.0 } else { 1.0 };
-            let a = ((3.0 * max - 2.0 * f64::from(w.hp)) * f64::from(w.data().catch) * bonus / (3.0 * max)) * status * rarity_catch(&b.tier) * low;
+            let a = ((3.0 * max - 2.0 * f64::from(w.hp)) * catch_rate(w.data().catch, &b.tier) * bonus / (3.0 * max)) * status * rarity_catch(&b.tier) * low;
             let crit_cap = a < 255.0 && rng.unit() < a.min(255.0) * critical_capture_mult(save.caught.len()) / 6.0 / 256.0;
             let (shakes, caught) = if a >= 255.0 {
                 (3, true)
@@ -1789,8 +1826,9 @@ pub fn spawn(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
             let s = species(&osp).ok_or("Nothing lives here.")?;
             let shiny = rng.unit() < 0.1 * mult;
             let lv = a.wild.iter().find(|w| w.p == osp).map_or(0, |w| w.level);
-            let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) };
-            (osp.clone(), shiny, level.max(1), tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) }))
+            let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
+            let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) }.max(rarity_level(tier, region_index(&a.id), rng));
+            (osp.clone(), shiny, level.max(1), tier)
         }
         _ => roll_encounter_with(a, is_night(now), mult, rng).ok_or("Nothing lives here.")?,
     };
@@ -3149,6 +3187,19 @@ mod tests {
     }
 
     #[test]
+    fn every_rarity_has_its_lowest_level_and_later_regions_add_more() {
+        let mut rng = Rng::seeded(31);
+        for _ in 0..500 {
+            assert!((1..=3).contains(&rarity_level("common", 0, &mut rng)));
+            assert!((31..=35).contains(&rarity_level("divine", 0, &mut rng)));
+            assert!((12..=18).contains(&rarity_level("ultra_rare", 1, &mut rng)), "Region 2 adds 1-3");
+            assert!((18..=26).contains(&rarity_level("legendary", 2, &mut rng)), "Region 3 adds 2-6");
+        }
+        assert_eq!(region_index("meadow"), 0);
+        assert_eq!(region_index("emberfall"), 1);
+    }
+
+    #[test]
     fn encounters_follow_the_chances() {
         let meadow = area("meadow").unwrap();
         let mut rng = Rng::seeded(7);
@@ -3156,7 +3207,9 @@ mod tests {
         let mut legends = std::collections::HashSet::new();
         for _ in 0..20_000 {
             let (sp, sh, level, tier) = roll_encounter(meadow, false, &mut rng).unwrap();
-            assert!((2..=10).contains(&level), "the meadow's levels, or a rarer one's own: {level}");
+            // The meadow's levels (2-10), raised to the rarity's own lowest level in Region 1 (the owner, 22 Nov 2026).
+            let (lo, hi) = match tier { "common" => (1, 3), "uncommon" => (3, 5), "rare" => (6, 10), "very_rare" => (8, 12), "ultra_rare" => (11, 15), "legendary" => (16, 20), "shiny_legendary" => (21, 30), _ => (31, 35) };
+            assert!(level >= lo.max(2) && level <= hi.max(10), "{tier}: {level}");
             *tiers.entry(tier).or_default() += 1;
             if tier == "shiny_legendary" || tier == "divine" {
                 assert!(species(&sp).unwrap().legend, "{sp}");
@@ -3268,8 +3321,10 @@ mod tests {
         let rare = tries("pidgey", "rare", true);
         assert!(weak > full, "{weak} > {full}");
         assert!(weak > rare, "{weak} > {rare}");
+        // A rare-tier Legendary in a plain Poké Ball: far harder than a common one, but possible (the owner, 22 Nov
+        // 2026: higher catch rates for every ball).
         let legend = tries("suicune", "ultra_rare", true);
-        assert!(legend < 30, "{legend}");
+        assert!(legend > 10 && legend * 3 < weak, "{legend} vs {weak}");
     }
 
     #[test]
@@ -3316,6 +3371,33 @@ mod tests {
         };
         let (great, master) = (got("great-ball"), got("master-ball"));
         assert!(master > great + 40, "master {master} vs great {great}");
+    }
+
+    #[test]
+    fn a_master_ball_catches_epic_to_divine_pokemon() {
+        // The owner, 22 Nov 2026: "Despite throwing a lot of master ball to an epic to a divine pokemon - theyre uncachable".
+        let mut rng = Rng::seeded(12);
+        let mut rate = |sp: &str, tier: &str, ball: &str, hp_part: f64| -> f64 {
+            let mut n = 0;
+            for _ in 0..600 {
+                let mut s = trainer(&mut rng);
+                s.items.insert(ball.into(), 1);
+                let mut w = Mon::new(sp, 40, false, &mut rng);
+                w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default() });
+                let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
+                n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
+            }
+            f64::from(n) / 600.0
+        };
+        let divine_full = rate("mewtwo", "divine", "master-ball", 1.0);
+        let divine_low = rate("mewtwo", "divine", "master-ball", 0.25);
+        let epic_low = rate("dragonite", "legendary", "master-ball", 0.25);
+        let ultra_low = rate("mewtwo", "divine", "ultra-ball", 0.25);
+        assert!((0.15..0.4).contains(&divine_full), "Divine, full health, Master Ball: {divine_full}");
+        assert!(divine_low > 0.5, "Divine, a quarter of its health, Master Ball: {divine_low}");
+        assert!(epic_low > 0.75, "Epic, a quarter of its health, Master Ball: {epic_low}");
+        assert!(ultra_low > 0.08 && ultra_low < divine_low, "Divine, a quarter of its health, Ultra Ball: {ultra_low}");
     }
 
     #[test]
@@ -3690,14 +3772,41 @@ pub fn pvp_reward(save: &mut Save, txp: u64, mons: &[(u64, u64)], won: bool, now
 
 // ---------------------------------------------------------------- Pinewood's houses (release 10i)
 
-/// The eight houses (the owner, 21 Nov 2026: "Each residential house can only be owned by ONE trainer"): (number,
+/// The houses (the owner, 21 Nov 2026: "Each residential house can only be owned by ONE trainer"): (number,
 /// name, price in coins). One house a trainer (my call: there are only eight).
-pub const HOUSES: [(u32, &str, u64); 8] = [
+pub const HOUSES: [(u32, &str, u64); 12] = [
     (1, "Wooden House", 6000), (2, "Suburban Home", 8000), (3, "Countryside Cottage", 4000), (4, "Family House", 10000),
     (5, "Minimalist House", 9000), (6, "Garden House", 7000), (7, "Picket Fence House", 6500), (8, "Patio House", 7500),
+    // Emberfall Village's houses (release 15b; the owner, 22 Nov 2026: moved up from Cinderpeak, "Those houses are
+    // claimable"), built of the highlands' own stone.
+    (9, "Stone House", 8000), (10, "Red Roof House", 8500), (11, "Mountain Lodge", 9500), (12, "Old Farmhouse", 7500),
 ];
 /// Pokémon that can stay at a house.
 pub const HOME_MAX: usize = 5;
+/// Room for 5 more Pokémon at the house (the owner, 22 Nov 2026): (Trainer Level it opens at, price in coins; my call
+/// on the prices, near what the houses cost).
+pub const HOME_ROOMS: [(u32, u64); 2] = [(15, 6000), (30, 12000)];
+/// How many Pokémon the trainer's house holds now.
+pub fn home_cap(save: &Save) -> usize {
+    HOME_MAX + 5 * (save.home_rooms.min(HOME_ROOMS.len() as u32) as usize)
+}
+/// The next extra room the trainer can buy: (Trainer Level it opens at, price), or none when it has all of it.
+pub fn home_next_room(save: &Save) -> Option<(u32, u64)> {
+    HOME_ROOMS.get(save.home_rooms as usize).copied()
+}
+/// Buying room for 5 more Pokémon at the house.
+pub fn house_room(save: &mut Save) -> Result<String, String> {
+    let (lvl, price) = home_next_room(save).ok_or("Your house has all the room it can have.")?;
+    if save.level() < lvl {
+        return Err(format!("Room for 5 more Pokémon opens at Trainer Level {lvl}."));
+    }
+    if save.money < price {
+        return Err(format!("Room for 5 more costs {price} coins. You have {}.", save.money));
+    }
+    save.money -= price;
+    save.home_rooms += 1;
+    Ok(format!("Your house has room for {} Pokémon now.", home_cap(save)))
+}
 
 pub fn houses_migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS wild_houses(house INTEGER PRIMARY KEY, owner INTEGER NOT NULL UNIQUE, claimed INTEGER NOT NULL);")
@@ -3706,8 +3815,8 @@ pub fn houses_migrate(c: &Connection) -> rusqlite::Result<()> {
 /// A Pokémon goes to stay at its trainer's house: it stays theirs, but can't battle, walk, trade or train until it
 /// comes back (like one at the Training Center).
 pub fn house_leave(save: &mut Save, id: u64, locked: &[u64]) -> Out {
-    if save.home.len() >= HOME_MAX {
-        return Err(format!("Your house has room for {HOME_MAX} Pokémon. Bring one back first."));
+    if save.home.len() >= home_cap(save) {
+        return Err(format!("Your house has room for {} Pokémon. Bring one back first.", home_cap(save)));
     }
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
@@ -3757,6 +3866,22 @@ pub fn home_mini(m: &Mon) -> Value {
 #[cfg(test)]
 mod house_tests {
     use super::*;
+
+    #[test]
+    fn the_house_gets_room_for_five_more_at_trainer_levels_15_and_30() {
+        let mut s = Save::default();
+        s.money = 100_000;
+        assert_eq!(home_cap(&s), 5);
+        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 15"), "too early");
+        s.xp = trainer_xp_for(15);
+        assert!(house_room(&mut s).is_ok());
+        assert_eq!((home_cap(&s), s.money), (10, 94_000));
+        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 30"));
+        s.xp = trainer_xp_for(30);
+        house_room(&mut s).unwrap();
+        assert_eq!(home_cap(&s), 15);
+        assert!(house_room(&mut s).is_err(), "no more after two");
+    }
 
     #[test]
     fn pokemon_stay_at_the_house_and_come_back() {

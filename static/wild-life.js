@@ -548,7 +548,7 @@
         for (const mon of hs.mons) {
           const k = `${hs.house}:${mon.id}`; keep.add(k);
           if (yards.has(k)) continue;
-          const e = ent({ mon: mon.dex, shiny: mon.shiny, map: 'valley', yard: hs.yard, motion: MOTION[mon.dex] || (['upright', 'quadruped', 'humanoid', 'armor', 'legs'].includes(mon.shape) ? 'hop' : 'float'), rest: false, next: 0, flipAt: 0 });
+          const e = ent({ mon: mon.dex, shiny: mon.shiny, map: hs.map || 'valley', yard: hs.yard, motion: MOTION[mon.dex] || (['upright', 'quadruped', 'humanoid', 'armor', 'legs'].includes(mon.shape) ? 'hop' : 'float'), rest: false, next: 0, flipAt: 0 });
           const free = hs.yard.filter(([x, y]) => ![...yards.values()].some((o) => o.x === x && o.y === y));
           const sp = pick(free.length ? free : hs.yard); place(e, sp[0], sp[1], pick(['left', 'right']));
           yards.set(k, e);
@@ -741,8 +741,8 @@
           c.globalAlpha = 1;
         });
       }
-      if (m.id === 'valley') for (const e of yards.values()) {
-        if (!vis(e)) continue;
+      for (const e of yards.values()) {
+        if (e.map !== m.id || !vis(e)) continue;
         const x = e.px - ox, y = e.py - oy;
         const im = h.monIcon(e.mon, e.shiny);
         things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });

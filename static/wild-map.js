@@ -103,7 +103,7 @@
     set(m, 8, 3, 'g'); set(m, 8, 2, 'g'); set(m, 7, 2, 'S');
     rect(m, 8, 0, 4, 2, 'E');
     // The way on to Region 3, the Azure Coast (the owner, 22 Nov 2026: "at the top of the shore"), from Level 20.
-    m.warps.push({ x: 5, y: 0, to: 'azure', tx: 19, ty: 2, dir: 'down' }, { x: 6, y: 0, to: 'azure', tx: 20, ty: 2, dir: 'down' });
+    m.warps.push({ x: 5, y: 0, to: 'azure', tx: 18, ty: 69, dir: 'up' }, { x: 6, y: 0, to: 'azure', tx: 19, ty: 69, dir: 'up' }); // in from the coast's south edge (release 15b)
 
     // Mosswood Forest, east: trees everywhere but its paths and clearings.
     rect(m, 40, 2, 22, 20, 'G'); zone(m, 40, 2, 22, 20, 'forest');
@@ -257,80 +257,184 @@
   // Cavern (its own map, crystals) and Solstice Crater (the volcano, where Entei is sometimes seen).
   // Tiles: 1 ash ground, 2 scorched grass (wild), 3 lava, 4 basalt rock, 5 hot spring, 6 boardwalk, 9 cracked-stone path.
   function emberfall() {
-    const m = grid(80, 64, '4');
+    // Release 15b (the owner, 22 Nov 2026: Region 2 "looks messy", "no clear boundaries"): rebuilt the way the valley is.
+    // A charred forest fills everything between the places (four kinds of charred tree), basalt walls drawn as 3D cliffs
+    // ring each place, and only roads lead between them. Cinderpeak Town (centre-west) is walled with three gates (the
+    // tunnel west, Emberfall Village north, Magma Pass east); Emberfall Village (north) sits under a mountain of rock with
+    // trees below it, its hot springs, inn and bathhouse, and the four houses (claimable, with yards) moved up from
+    // Cinderpeak; Magma Pass (east) is reached only by its road, walled and wooded all round, a winding magma river
+    // crossed by bridges of black magma rock, and Obsidian Cavern's mouth at its very top; Solstice Crater (north-east)
+    // is past the village, behind its guard.
+    const m = grid(96, 72, 'E');
     m.id = 'emberfall'; m.name = 'Emberfall Highlands';
-    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); return m.buildings[m.buildings.length - 1]; };
+    const stall = (x, y, kind, name, sgn) => { const b = building(x, y, 3, 3, kind, name); b.sign = sgn; set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    const bg = (id, x, y, look, dir, opts = {}) => npc(id, x, y, look, dir, [], Object.assign({ bg: true }, opts));
     const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
-    // Cinderpeak Town, west: a stone plaza, the Poké Center and Pokémart, market stalls, homes.
-    rect(m, 2, 21, 32, 25, '1'); zone(m, 2, 21, 32, 25, 'cinderpeak');
-    rect(m, 4, 26, 28, 10, 'L'); rect(m, 4, 40, 28, 2, 'L');
-    building(5, 23, 6, 3, 'center', 'Poké Center');
-    building(13, 23, 5, 3, 'mart', 'Pokémart');
-    const stall = (x, kind, name, sgn) => { building(x, 23, 3, 3, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
-    stall(21, 'store_grill', 'Grill House', 'GRILL'); stall(25, 'store_taiyaki', 'Taiyaki Shop', 'TAIYAKI');
-    for (const x of [22, 26]) { set(m, x, 28, 'u'); set(m, x - 1, 28, 'q'); set(m, x + 1, 28, 'q'); }
-    set(m, 29, 27, 'o'); set(m, 20, 31, 'h'); set(m, 12, 33, 'h'); set(m, 6, 33, 'o'); set(m, 30, 34, 'o');
-    // Homes along the street.
-    rect(m, 4, 36, 28, 4, '1');
-    building(5, 37, 4, 3, 'eh_stone', 'Stone House'); building(12, 37, 4, 3, 'eh_clay', 'Red Roof House'); building(21, 37, 4, 3, 'eh_lodge', 'Mountain Lodge'); building(27, 37, 4, 3, 'eh_farm', 'Old Farmhouse');
-    sign(19, 29, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
-    // The road in from Pinewood Village (west) and on to the coast (south).
-    rect(m, 0, 31, 4, 2, '9');
-    // The tunnel down to Emberstone Cave, Pinewood (release 12f): a cave mouth in a rock face beside the town.
-    rect(m, 0, 26, 4, 5, 'M'); set(m, 1, 30, 'N'); set(m, 2, 30, 'N'); zone(m, 0, 26, 2, 8, 'cinderpeak');
-    m.warps.push({ x: 1, y: 30, to: 'cave', tx: 37, ty: 14, dir: 'up' }, { x: 2, y: 30, to: 'cave', tx: 38, ty: 14, dir: 'up' });
-    sign(4, 30, 'Tunnel to Emberstone Cave and Pinewood Village.');
-    // The old road south ends at a lookout over the valley now (release 12f: the Azure Coast is reached from the top
-    // of Moonlit Shore in Pinewood).
-    rect(m, 15, 42, 2, 8, '9'); rect(m, 13, 50, 6, 3, '9'); sign(12, 51, 'Lookout. The Azure Coast is reached from Moonlit Shore, by Pinewood Village.');
-    // Tall rocks along the pass and round the crater.
-    for (const [x, y] of [[35, 22], [38, 30], [56, 20], [58, 36], [36, 50], [53, 52], [61, 8], [78, 14], [64, 32], [76, 32], [60, 26], [33, 14], [57, 46]]) if (m.t[y][x] === '1') set(m, x, y, '^');
-    // Crystals of the highlands (the owner, 22 Nov 2026): round the town, by the springs, along the pass and the crater.
-    for (const [x, y] of [[3, 22], [32, 22], [3, 44], [32, 44], [9, 46], [26, 46], [4, 4], [29, 4], [14, 12], [20, 12], [36, 9], [38, 20], [44, 9], [56, 10], [57, 26], [36, 46], [43, 52], [55, 50], [58, 40], [62, 4], [77, 8], [66, 30], [77, 28], [62, 20], [68, 4], [72, 27]]) {
-      if ('12'.includes(m.t[y][x])) set(m, x, y, '~');
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    // A road of flagstones; where it crosses lava it becomes a bridge of black magma rock.
+    const road = (pts) => {
+      for (let k = 1; k < pts.length; k++) {
+        const [x0, y0] = pts[k - 1], [x1, y1] = pts[k]; let x = x0, y = y0;
+        const sx = Math.sign(x1 - x0), sy = Math.sign(y1 - y0);
+        while (true) {
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const c = at(x + i, y + j); if (c) set(m, x + i, y + j, c === '3' || c === 'Q' ? 'Q' : '9'); }
+          if (x === x1 && y === y1) break;
+          if (x !== x1) x += sx; else y += sy;
+        }
+      }
+    };
+    const wallRing = (x, y, w, h) => { rect(m, x, y, w, 2, '4'); rect(m, x, y + h - 2, w, 2, '4'); rect(m, x, y, 2, h, '4'); rect(m, x + w - 2, y, 2, h, '4'); };
+    const put = (list, c, onto = '1E') => { for (const [x, y] of list) if (onto.includes(at(x, y))) set(m, x, y, c); };
+
+    // ------------------------------------------------ the tunnel from Emberstone Cave (west)
+    rect(m, 0, 28, 4, 6, 'M'); set(m, 1, 33, 'N'); set(m, 2, 33, 'N'); zone(m, 0, 28, 4, 8, 'cinderpeak');
+    m.warps.push({ x: 1, y: 33, to: 'cave', tx: 37, ty: 14, dir: 'up' }, { x: 2, y: 33, to: 'cave', tx: 38, ty: 14, dir: 'up' });
+    rect(m, 0, 34, 6, 2, '9');
+
+    // ------------------------------------------------ Cinderpeak Town (walled; the liveliest place in the region)
+    zone(m, 4, 27, 44, 31, 'cinderpeak');
+    rect(m, 6, 29, 40, 27, '1');
+    wallRing(4, 27, 44, 31);
+    rect(m, 4, 34, 2, 2, '9');                 // west gate (the tunnel)
+    rect(m, 24, 27, 2, 2, '9');                // north gate (Emberfall Village)
+    rect(m, 46, 43, 2, 2, '9');                // east gate (Magma Pass)
+    // The square: warm tuff flagstones, a hot-spring fountain in the middle ringed with braziers.
+    rect(m, 6, 34, 40, 11, 'L');
+    rect(m, 24, 38, 3, 3, '5');
+    put([[22, 38], [28, 38], [22, 40], [28, 40]], 'i', 'L');
+    put([[8, 36], [16, 36], [34, 36], [43, 36], [8, 43], [16, 43], [34, 43], [43, 42]], 'l', 'L');
+    put([[19, 41], [31, 41], [12, 41]], 'h', 'L'); put([[12, 37], [38, 37], [38, 41]], 'o', 'L');
+    rect(m, 24, 29, 2, 5, '9');                // the road from the north gate down to the square
+    // North row: Poké Center, Pokémart, the Forge, the Gem shop, Hiker Supply.
+    building(7, 30, 6, 3, 'center', 'Poké Center');
+    building(14, 30, 5, 3, 'mart', 'Pokémart');
+    building(28, 30, 5, 3, 'store_forge', 'Cinderpeak Forge');
+    building(34, 30, 5, 3, 'store_gems', 'Ember Gems');
+    building(40, 30, 5, 3, 'gear', 'Hiker Supply');
+    // The open market: crystals, ores, fossils, fire charms; the grill and the taiyaki stand.
+    stall(7, 45, 'minerals', 'Mineral Stall', 'MINERALS'); stall(11, 45, 'ores', 'Ore Stall', 'ORES');
+    stall(15, 45, 'fossils', 'Fossil Stall', 'FOSSILS'); stall(19, 45, 'charms', 'Charm Stall', 'CHARMS');
+    stall(29, 45, 'store_grill', 'Grill House', 'GRILL'); stall(33, 45, 'store_taiyaki', 'Taiyaki Shop', 'TAIYAKI');
+    // Tables under ember parasols, a foot bath, the gift shop, emberleaf trees and crystals in the garden.
+    for (const x of [25, 30, 35]) { set(m, x, 51, 'u'); set(m, x - 1, 51, 'q'); set(m, x + 1, 51, 'q'); }
+    rect(m, 10, 52, 5, 2, '5'); rect(m, 11, 50, 2, 2, '6');
+    building(40, 51, 5, 3, 'souvenir', 'Cinderpeak Gifts');
+    put([[7, 54], [20, 54], [44, 49], [44, 54], [21, 50], [7, 49]], 'E');
+    put([[6, 29], [45, 29], [6, 55], [45, 55], [21, 29], [27, 29]], '~');
+    put([[10, 55], [17, 55], [33, 55], [38, 55]], 'l');
+    // Rocks you can tell apart round the town: tall spires and glowing magma rocks at the forest's edge.
+    put([[3, 40], [3, 47], [3, 53], [49, 30], [49, 37], [49, 52], [12, 59], [22, 59], [34, 59], [44, 59], [16, 25], [32, 25], [40, 25]], '^', 'E');
+    put([[2, 44], [2, 50], [50, 34], [50, 48], [8, 59], [28, 59], [39, 59], [10, 25], [36, 25]], 'K', 'E');
+    for (const [x, y] of [[3, 40], [3, 47], [3, 53], [49, 30], [49, 37], [49, 52], [12, 59], [22, 59], [34, 59], [44, 59], [16, 25], [32, 25], [40, 25], [2, 44], [2, 50], [50, 34], [50, 48], [8, 59], [28, 59], [39, 59], [10, 25], [36, 25]]) zone(m, x, y, 1, 1, '');
+    sign(22, 34, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
+    sign(26, 29, 'North: Emberfall Village.'); sign(44, 44, 'East: Magma Pass.'); sign(6, 33, 'West: the tunnel to Emberstone Cave and Pinewood Village.');
+    // The people of the town.
+    npc('joy', 12, 34, 'joy', 'down', ['Welcome to the Cinderpeak Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('clerk', 18, 34, 'clerk', 'down', ['Welcome! Fire Stones are popular around here.'], { action: 'shop' });
+    npc('smith', 32, 34, 'blaine', 'down', ['The Forge never goes cold. The volcano keeps it burning day and night!', 'A Fire Stone shaped here is said to burn brighter.']);
+    npc('gemmer', 37, 34, 'flannery', 'down', ['These crystals come from deep in Obsidian Cavern. Pretty, right?', 'Trainers of Level 12 may go down into the cavern from the top of Magma Pass.']);
+    npc('miner', 10, 49, 'kento', 'up', ['I dig ores in Magma Pass. Stay on the road: the lava does not forgive!']);
+    npc('passguide', 43, 44, 'daisuke', 'left', ['Magma Pass is through the east gate. Its road is the only way in.', 'Obsidian Cavern opens at the very top of the pass.']);
+    bg('v-min', 8, 48, 'vendor1', 'down'); bg('v-ore', 12, 48, 'vendor2', 'down'); bg('v-fos', 16, 48, 'vendor3', 'down'); bg('v-cha', 20, 48, 'vendor1', 'down');
+    bg('v-gri', 30, 48, 'vendor2', 'down'); bg('v-tai', 34, 48, 'vendor3', 'down');
+    bg('c1', 17, 49, 'shopper1', 'up'); bg('c2', 31, 49, 'trainerf', 'up'); bg('c3', 21, 49, 'villager1', 'up');
+    bg('s1', 24, 51, 'shopper2', 'right', { sit: true }); bg('s2', 36, 51, 'trainerm', 'left', { sit: true }); bg('s3', 29, 51, 'villager2', 'right', { sit: true });
+    bg('b1', 19, 42, 'elder', 'down', { sit: true }); bg('f1', 14, 52, 'hiker', 'up', { sit: true });
+    bg('w1', 26, 42, 'trainerm', 'up');
+
+    // ------------------------------------------------ the road north to Emberfall Village
+    rect(m, 24, 23, 2, 5, '9');
+
+    // ------------------------------------------------ Emberfall Village (north): a mountain of rock, trees below it
+    zone(m, 4, 1, 60, 25, 'emberfall');
+    rect(m, 4, 1, 60, 5, 'M'); ellipse(m, 14, 5, 5, 1, 'M'); ellipse(m, 34, 6, 6, 1, 'M'); ellipse(m, 52, 5, 5, 1, 'M');
+    put([[9, 2], [30, 2], [46, 3], [58, 2]], '^', 'M');
+    rect(m, 6, 8, 56, 14, '1', ['E']);
+    for (let x = 4; x < 64; x++) for (const y of [6, 7]) if (at(x, y) !== 'M') set(m, x, y, 'E'); // trees below the rock
+    rect(m, 4, 22, 60, 1, '1', ['E']); rect(m, 4, 23, 60, 2, '4'); rect(m, 24, 23, 2, 2, '9');    // the village wall and its gate
+    // Hot springs ringed with stones, with short piers.
+    ellipse(m, 13, 12, 4, 3, '5'); ellipse(m, 9, 11, 2, 2, '5'); ellipse(m, 23, 10, 3, 2, '5');
+    for (let pass = 0; pass < 2; pass++) for (let y = 8; y < 16; y++) for (let x = 6; x < 30; x++) {
+      const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => at(x + a, y + b) === '5').length;
+      if (at(x, y) === '5' && wet <= 1) set(m, x, y, '1'); else if (at(x, y) === '1' && wet >= 3) set(m, x, y, '5');
     }
-    // Emberfall Village, north: hot springs on boardwalks and wooden houses.
-    rect(m, 3, 3, 28, 16, '1'); zone(m, 3, 3, 28, 16, 'emberfall');
-    rect(m, 15, 18, 2, 3, '9');
-    // Two hot springs (release 12g): natural pools ringed with stones, each with a short wooden pier.
-    ellipse(m, 10, 8, 4, 3, '5'); ellipse(m, 7, 7, 2, 2, '5'); ellipse(m, 12, 9, 3, 2, '5');
-    ellipse(m, 22, 6, 3, 2, '5'); ellipse(m, 25, 7, 2, 1, '5');
-    for (let pass = 0; pass < 2; pass++) for (let y = 3; y < 13; y++) for (let x = 3; x < 30; x++) {
-      const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === '5').length;
-      if (m.t[y][x] === '5' && wet <= 1) m.t[y][x] = '1'; else if (m.t[y][x] === '1' && wet >= 3) m.t[y][x] = '5';
+    rect(m, 12, 15, 2, 2, '6'); rect(m, 22, 12, 2, 1, '6');
+    building(6, 17, 4, 3, 'eh_inn', 'Mountain Inn'); building(15, 17, 4, 3, 'eh_bath', 'Bathhouse');
+    road([[24, 22], [24, 14], [20, 14]]);
+    // The houses (claimable; the owner: moved up from Cinderpeak): each with a deck yard inside a low basalt wall.
+    m.houses = [];
+    const plot = (id, x0, y0, w, kind, name) => {
+      const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
+      const b = building(hx, y0, hw, 3, kind, name); b.house = id;
+      set(m, x0, y0 + 1, 'E'); set(m, x0 + w - 1, y0 + 1, 'E');
+      rect(m, x0, y0 + 3, 1, 4, '4'); rect(m, x0 + w - 1, y0 + 3, 1, 4, '4'); rect(m, x0, y0 + 6, w, 1, '4');
+      rect(m, x0 + 1, y0 + 3, w - 2, 3, 'd');
+      rect(m, door, y0 + 3, 1, 4, '9');
+      const yard = [];
+      for (let y = y0 + 3; y < y0 + 6; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) yard.push([x, y]);
+      m.houses.push({ id, name, kind, x: hx, y: y0, w: hw, door: [door, y0 + 2], gate: [door, y0 + 6], yard, mailbox: [door + 1, y0 + 6] });
+    };
+    plot(9, 27, 13, 9, 'eh_stone', 'Stone House'); plot(10, 36, 13, 9, 'eh_clay', 'Red Roof House');
+    plot(11, 45, 13, 9, 'eh_lodge', 'Mountain Lodge'); plot(12, 54, 13, 8, 'eh_farm', 'Old Farmhouse');
+    rect(m, 26, 20, 36, 2, '9');                                    // the lane under the yards
+    put([[32, 9], [41, 9], [50, 9], [58, 9], [7, 9], [28, 9]], 'E', '1');
+    put([[30, 10], [44, 10], [60, 11]], '~', '1');
+    sign(18, 14, 'Emberfall Village Hot Springs. Rest your feet!'); sign(26, 22, 'Emberfall Village. Houses for sale up the lane.');
+    npc('innkeeper', 8, 21, 'hana', 'up', ['Welcome to the Mountain Inn! The springs are warm all year round.']);
+    npc('elderE', 20, 16, 'elder', 'down', ['The mountain above us keeps the cold winds away.', 'Charred forest grows back slowly. The emberleaf trees were the first to return.']);
+    bg('soak1', 13, 13, 'villager2', 'down', { sit: true }); bg('soak2', 23, 10, 'trainerm', 'left', { sit: true });
+    // The road east to Solstice Crater.
+    road([[60, 11], [66, 11]]);
+
+    // ------------------------------------------------ Solstice Crater (north-east, Level 15)
+    zone(m, 64, 1, 32, 23, 'solstice');
+    rect(m, 66, 2, 28, 20, '1', ['E']);
+    ellipse(m, 81, 12, 9, 9, '9'); ellipse(m, 81, 12, 8, 8, '4'); ellipse(m, 81, 12, 6, 7, '3');
+    road([[66, 11], [72, 11]]); rect(m, 72, 11, 2, 2, '9');
+    rect(m, 67, 15, 5, 5, '2', ['1']); rect(m, 88, 3, 4, 6, '2', ['1']); rect(m, 89, 16, 3, 5, '2', ['1']);
+    put([[68, 4], [92, 12], [86, 21], [70, 20]], '^', '1'); put([[67, 8], [92, 19], [75, 3]], '~', '1');
+    rect(m, 62, 10, 5, 5, '1', ['E']);                                     // a clearing at the crater's gate
+    npc('crater_guard', 65, 13, 'hiker', 'up', ['Solstice Crater is blazing hot. Only trainers of Level 15 and up may climb it.'], { gate: 'solstice', blocks: [66, 11], unlock: 15 });
+    sign(63, 13, 'Solstice Crater. A legendary Pokémon is said to roam its rim.');
+
+    // ------------------------------------------------ Magma Pass (east): only its road leads in
+    rect(m, 48, 26, 48, 3, 'M'); ellipse(m, 72, 28, 6, 1, 'M');              // the rock face at its top
+    zone(m, 50, 29, 46, 43, 'magma_pass');
+    rect(m, 52, 29, 42, 40, '1');
+    rect(m, 50, 29, 2, 42, '4'); rect(m, 92, 29, 2, 42, '4'); rect(m, 50, 69, 44, 2, '4');
+    rect(m, 48, 43, 4, 2, '9');                                             // its road in from Cinderpeak's east gate
+    // A winding magma river with pools and a branch.
+    // Each row joins the one above, so the river never breaks however sharply it bends.
+    let prev = null;
+    for (let y = 29; y < 69; y++) {
+      const cx = Math.round(75 + 5 * Math.sin(y / 4.2) + 1.6 * Math.sin(y / 2.3)), w = 3 + (y % 7 === 0 ? 1 : 0);
+      const lo = prev == null ? cx - 1 : Math.min(cx - 1, prev - 1), hi = prev == null ? cx - 2 + w : Math.max(cx - 2 + w, prev + 1);
+      rect(m, lo, y, hi - lo + 1, 1, '3'); prev = cx;
     }
-    rect(m, 9, 11, 2, 2, '6'); rect(m, 21, 8, 2, 1, '6');
-    building(4, 14, 4, 3, 'eh_inn', 'Mountain Inn'); building(24, 14, 4, 3, 'eh_bath', 'Bathhouse');
-    rect(m, 11, 14, 8, 4, '2', ['1']);
-    // No trees in the highlands (the owner, 22 Nov 2026): tall rocks, crystals and magma rocks instead.
-    for (const [x, y, k] of [[3, 3, '^'], [30, 3, '^'], [3, 11, '~'], [30, 12, 'K'], [29, 17, '^'], [4, 8, 'K'], [17, 4, '^'], [28, 9, '~']]) if (m.t[y][x] === '1' || m.t[y][x] === '4') set(m, x, y, k);
-    sign(17, 11, 'Emberfall Village Hot Springs. Rest your feet!');
-    // Magma Pass, east: ash and rock, lava streams, scorched grass, one bridge.
-    rect(m, 34, 8, 26, 46, '1'); zone(m, 34, 8, 26, 46, 'magma_pass');
-    rect(m, 40, 8, 2, 20, '3'); rect(m, 40, 28, 12, 2, '3'); rect(m, 50, 30, 2, 24, '3');
-    path(m, [[32, 31], [45, 31], [45, 14], [58, 14]], '9');
-    rect(m, 45, 28, 2, 2, 'Q');
-    path(m, [[45, 31], [45, 48], [47, 48]], '9');
-    rect(m, 35, 10, 4, 9, '2', ['1']); rect(m, 43, 18, 1, 8, '2', ['1']); rect(m, 47, 17, 8, 8, '2', ['1']); rect(m, 52, 33, 6, 12, '2', ['1']); rect(m, 36, 34, 7, 10, '2', ['1']);
-    scatter(m, 34, 8, 26, 46, 'K', 0.04, 121, ['1']);
-    // The way down to Obsidian Cavern.
-    rect(m, 46, 49, 3, 3, '1'); set(m, 47, 51, 'N');
-    m.warps.push({ x: 47, y: 51, to: 'obsidian', tx: 19, ty: 26, dir: 'up' });
-    npc('cavernguard', 48, 50, 'hiker', 'left', ['Obsidian Cavern is deep. Trainers of Level 12 and up only!'], { gate: 'obsidian', blocks: [47, 51], unlock: 12 });
-    // Solstice Crater, north-east: a ring of cracked stone round a lake of lava.
-    rect(m, 60, 2, 19, 32, '1'); zone(m, 60, 2, 19, 32, 'solstice');
-    rect(m, 58, 14, 4, 2, '9');
-    ellipse(m, 70, 15, 8, 10, '9'); ellipse(m, 70, 15, 7, 9, '4'); ellipse(m, 70, 15, 5, 7, '3');
-    rect(m, 61, 25, 8, 6, '2', ['1']); rect(m, 74, 3, 4, 6, '2', ['1']); rect(m, 75, 24, 3, 7, '2', ['1']);
-    npc('crater_guard', 59, 13, 'hiker', 'down', ['Solstice Crater is blazing hot. Only trainers of Level 15 and up may climb it.'], { gate: 'solstice', blocks: [60, 14], unlock: 15 });
-    sign(57, 16, 'Solstice Crater. A legendary Pokémon is said to roam its rim.');
-    // People of the town.
-    npc('joy', 8, 27, 'joy', 'down', ['Welcome to the Cinderpeak Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
-    npc('clerk', 15, 27, 'clerk', 'down', ['Welcome! Fire Stones are popular around here.'], { action: 'shop' });
-    npc('vendor', 23, 26, 'villager1', 'down', ['Grilled corn, fresh off the lava rocks!']);
+    let prevY = null;
+    for (let x = 60; x < 75; x++) { const cy = Math.round(57 + 2 * Math.sin(x / 2.5)); const lo = prevY == null ? cy : Math.min(cy, prevY), hi = prevY == null ? cy + 1 : Math.max(cy + 1, prevY + 1); rect(m, x, lo, 1, hi - lo + 1, '3'); prevY = cy; }
+    ellipse(m, 62, 57, 3, 2, '3'); ellipse(m, 88, 44, 2, 3, '3');
+    // Its road: in from the west, over the river on magma-rock bridges, up to Obsidian Cavern at the top; a loop south.
+    road([[50, 43], [58, 43], [58, 36], [82, 36], [82, 31], [72, 31], [72, 29]]);
+    road([[58, 43], [58, 64], [86, 64], [86, 52]]);
+    // Scorched grass where wild Pokémon hide, charred trees, rocks, crystals and steam vents.
+    for (const [x, y, w, h] of [[53, 30, 4, 5], [61, 38, 7, 4], [53, 47, 4, 9], [61, 45, 6, 8], [79, 39, 8, 6], [84, 30, 6, 5], [80, 48, 5, 8], [66, 60, 6, 3], [88, 58, 4, 9], [53, 60, 4, 6]]) rect(m, x, y, w, h, '2', ['1']);
+    scatter(m, 52, 29, 40, 40, 'E', 0.035, 151, ['1']);
+    scatter(m, 52, 29, 40, 40, 'K', 0.03, 152, ['1']);
+    put([[55, 39], [68, 33], [86, 41], [63, 66], [90, 50], [54, 57], [78, 60]], '^', '1');
+    put([[60, 31], [89, 35], [70, 47], [56, 67], [84, 67]], '~', '1');
+    put([[65, 41], [69, 52], [83, 46], [61, 62], [90, 63], [55, 44]], '%', '12');
+    sign(56, 42, 'Magma Pass. Stay on the road: the river is molten rock.'); sign(70, 31, 'Obsidian Cavern. Trainers of Level 12 and up.');
+    // Obsidian Cavern's mouth in the rock face at the very top.
+    set(m, 72, 28, 'N'); set(m, 73, 28, 'M');
+    m.warps.push({ x: 72, y: 28, to: 'obsidian', tx: 19, ty: 26, dir: 'up' });
+    npc('cavernguard', 74, 29, 'hiker', 'left', ['Obsidian Cavern is deep. Trainers of Level 12 and up only!'], { gate: 'obsidian', blocks: [72, 28], unlock: 12 });
+    npc('vulcan', 60, 46, 'daisuke', 'right', ['The magma river twists all the way down the pass. The bridges are black magma rock: they never burn.']);
     return m;
   }
+
 
   // Obsidian Cavern (release 12a): a dark cave of black glass and crystals under Magma Pass.
   // Tiles: 7 obsidian floor (wild in patches), 8 crystals, 4 rock.
@@ -343,7 +447,7 @@
     scatter(m, 0, 0, 40, 30, '8', 0.05, 131, ['7']);
     for (const [x, y] of [[19, 26], [20, 26], [19, 25], [20, 20], [19, 15], [12, 13], [8, 8], [12, 4], [23, 7], [26, 13], [31, 15], [31, 19], [28, 20], [4, 18]]) set(m, x, y, '7');
     set(m, 19, 28, 'U'); set(m, 20, 28, 'U'); rect(m, 19, 27, 2, 1, '7');
-    m.warps.push({ x: 19, y: 28, to: 'emberfall', tx: 47, ty: 50, dir: 'down' }, { x: 20, y: 28, to: 'emberfall', tx: 47, ty: 50, dir: 'down' });
+    m.warps.push({ x: 19, y: 28, to: 'emberfall', tx: 72, ty: 29, dir: 'down' }, { x: 20, y: 28, to: 'emberfall', tx: 72, ty: 29, dir: 'down' }); // the top of Magma Pass (release 15b)
     return m;
   }
 
@@ -355,62 +459,96 @@
   // Tiles: S sand, W sea, R reeds, 6 boardwalk / dock, a shallow reef water (wild), f palm tree, z a moored boat,
   // I coral, M sea-cave rock, T tall grass.
   function azure() {
+    // Release 15b (the owner, 22 Nov 2026): the way in from Moonlit Shore goes north, so the coast is entered from its
+    // south edge, by Seabreeze Village; a boardwalk runs up the coast to Azureport City. Crystal Reef's shallows now
+    // wrap Moonlit Island (the long pier from Wailmer Bay lands on them). More coconut palms and tropical trees
+    // (broadleaf and frangipani) along every beach; sand outside Azureport is where wild Pokémon are met too.
     const m = grid(92, 72, 'W');
     m.id = 'azure'; m.name = 'Azure Coast';
     const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); };
     const solidFront = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; };
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
     const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
-    // The coast road in from Cinderpeak (north).
-    rect(m, 18, 0, 4, 4, '9');
-    m.warps.push({ x: 19, y: 0, to: 'valley', tx: 5, ty: 1, dir: 'down' }, { x: 20, y: 0, to: 'valley', tx: 6, ty: 1, dir: 'down' });
-    // Azureport City, north-west: a plaza, the Poké Center and Pokémart, restaurants, and a harbor of docks and boats.
-    rect(m, 1, 3, 38, 24, 'S'); zone(m, 1, 3, 38, 26, 'azureport');
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const put = (list, c, onto = 'S') => { for (const [x, y] of list) if (onto.includes(at(x, y))) set(m, x, y, c); };
+    const stall = (x, y, kind, name, sgn) => { building(x, y - 1, 3, 3, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; solidFront(b); };
+
+    // ------------------------------------------------ Azureport City, north-west (as before)
+    rect(m, 1, 3, 38, 24, 'S'); zone(m, 1, 0, 38, 27, 'azureport');
     rect(m, 3, 4, 34, 16, 'L');
     building(4, 5, 6, 3, 'center', 'Poké Center'); building(12, 5, 5, 3, 'mart', 'Pokémart');
-    const stall = (x, y, kind, name, sgn) => { building(x, y - 1, 3, 3, kind, name); const b = m.buildings[m.buildings.length - 1]; b.sign = sgn; solidFront(b); };
     stall(22, 6, 'store_sushi', 'Sushi Restaurant', 'SUSHI'); stall(26, 6, 'store_icecream', 'Ice Cream Parlor', 'ICE CREAM'); stall(30, 6, 'store_takoyaki', 'Takoyaki Bar', 'TAKOYAKI');
     for (const x of [23, 27, 31]) { set(m, x, 10, 'u'); set(m, x - 1, 10, 'q'); set(m, x + 1, 10, 'q'); }
     building(4, 12, 4, 3, 'house2', 'Harbor House'); building(10, 12, 4, 3, 'house3', 'Sailor House'); building(30, 13, 4, 3, 'house4', 'Garden Villa');
-    for (const [x, y] of [[2, 4], [37, 4], [2, 19], [37, 19], [20, 14], [17, 18]]) set(m, x, y, 'f');
+    put([[2, 4], [37, 4], [2, 19], [37, 19], [20, 14], [17, 18], [2, 24], [37, 24], [20, 24]], 'f', 'SL');
     set(m, 20, 9, 'o'); set(m, 16, 11, 'h'); set(m, 26, 15, 'h'); set(m, 36, 9, 'o');
-    sign(19, 11, 'Azureport City. The harbor is south. Wailmer Bay is east.');
-    // The harbor: piers into the sea, boats moored beside them.
-    rect(m, 6, 20, 30, 2, '6'); for (const x of [8, 16, 24, 32]) { rect(m, x, 22, 2, 7, '6'); set(m, x - 1, 24, 'z'); set(m, x + 2, 26, 'z'); }
-    // Wailmer Bay, north-east: a long beach with reeds and palms.
-    rect(m, 39, 3, 50, 13, 'S'); zone(m, 39, 3, 52, 16, 'wailmer_bay');
-    rect(m, 36, 9, 4, 2, '9');
+    sign(19, 11, 'Azureport City. The harbor is south. Wailmer Bay is east. Seabreeze Village is down the coast.');
+    // The harbor: piers out over the water below the city, boats moored beside them.
+    rect(m, 1, 27, 38, 3, 'W');
+    rect(m, 6, 20, 30, 2, '6'); for (const x of [8, 16, 24, 32]) rect(m, x, 22, 2, 7, '6');
+    for (const x of [16, 24, 32]) { set(m, x - 1, 28, 'z'); set(m, x + 2, 28, 'z'); }
+
+    // ------------------------------------------------ Wailmer Bay, north-east (as before, more palms)
+    rect(m, 39, 3, 50, 13, 'S'); zone(m, 39, 0, 53, 16, 'wailmer_bay');
+    rect(m, 36, 9, 4, 2, '6');
     rect(m, 42, 4, 44, 3, 'G'); scatter(m, 42, 4, 44, 3, 'F', 0.1, 141, ['G']);
     for (const [x, y, w, h] of [[45, 8, 6, 3], [58, 9, 7, 3], [72, 8, 6, 3], [82, 10, 5, 3]]) rect(m, x, y, w, h, 'R', ['S']);
-    for (const [x, y] of [[41, 7], [53, 6], [66, 7], [79, 6], [88, 8], [50, 13], [76, 13]]) set(m, x, y, 'f');
+    put([[41, 7], [53, 6], [66, 7], [79, 6], [88, 8], [50, 13], [76, 13], [44, 13], [62, 13], [84, 13], [57, 12], [69, 12]], 'f');
+    put([[47, 4], [60, 4], [73, 4], [86, 4]], 'E', 'GF');
     sign(44, 12, 'Wailmer Bay. Watch for Wailmer leaping offshore!');
-    // Seabreeze Village, south-west: fishing houses, seafood stalls and its own docks.
-    rect(m, 1, 30, 28, 18, 'S'); zone(m, 1, 29, 30, 20, 'seabreeze');
-    rect(m, 13, 27, 2, 4, '6');
-    building(3, 31, 4, 3, 'house', 'Fisher House'); building(9, 31, 4, 3, 'house2', 'Net House'); building(3, 37, 4, 3, 'house3', 'Old Boathouse');
-    stall(16, 32, 'store_fish', 'Fish Market', 'FRESH FISH'); stall(20, 32, 'store_squid', 'Grilled Squid', 'SQUID');
-    rect(m, 10, 38, 8, 4, 'R', ['S']);
-    rect(m, 20, 40, 9, 2, '6'); rect(m, 27, 42, 2, 5, '6'); set(m, 26, 45, 'z'); set(m, 29, 44, 'z');
-    for (const [x, y] of [[2, 30], [27, 31], [2, 46], [15, 45]]) set(m, x, y, 'f');
-    // Crystal Reef, south: shallow water you can wade, coral all over, reached from the village's dock.
-    rect(m, 29, 34, 28, 16, 'a'); zone(m, 29, 32, 30, 20, 'crystal_reef');
-    rect(m, 28, 40, 2, 2, '6');
-    scatter(m, 29, 34, 28, 16, 'I', 0.09, 151, ['a']);
-    rect(m, 29, 40, 28, 2, 'a');
-    // Moonlit Island, south-east: sand, sea-cave rocks, tall grass, a lighthouse; a long pier from the bay.
-    ellipse(m, 74, 52, 14, 12, 'S'); zone(m, 56, 36, 36, 36, 'moonlit');
-    ellipse(m, 78, 57, 6, 5, 'M'); ellipse(m, 66, 46, 3, 2, 'M');
-    rect(m, 68, 49, 6, 4, 'T', ['S']); rect(m, 80, 46, 5, 4, 'T', ['S']); rect(m, 70, 58, 4, 4, 'T', ['S']);
-    rect(m, 70, 16, 2, 26, 'Q');
-    building(84, 50, 2, 3, 'lighthouse', 'Moonlit Lighthouse'); solidFront(m.buildings[m.buildings.length - 1]);
-    for (const [x, y] of [[62, 54], [86, 56], [74, 42]]) set(m, x, y, 'f');
-    sign(72, 43, 'Moonlit Island. On calm nights, something huge stirs out at sea.');
-    // People of the town.
+
+    // ------------------------------------------------ the coast down the west side: Azureport to Seabreeze
+    rect(m, 1, 30, 16, 19, 'S'); zone(m, 1, 27, 17, 22, 'seabreeze');
+    rect(m, 8, 27, 2, 22, '6');                                      // the boardwalk along the coast
+    put([[2, 31], [14, 30], [3, 34], [13, 36], [2, 40], [14, 42], [4, 45], [12, 47], [15, 33], [2, 46]], 'f');
+    put([[5, 31], [12, 39], [4, 43], [15, 45]], 'E');
+    rect(m, 11, 31, 4, 3, 'R', ['S']); rect(m, 2, 37, 4, 3, 'R', ['S']);
+
+    // ------------------------------------------------ Seabreeze Village, south-west: the way in from the south
+    rect(m, 1, 49, 30, 23, 'S'); zone(m, 1, 49, 31, 23, 'seabreeze');
+    rect(m, 18, 64, 2, 8, '6'); rect(m, 8, 49, 2, 4, '6'); rect(m, 8, 53, 12, 2, '6'); rect(m, 18, 53, 2, 11, '6');
+    // The entrance from Moonlit Shore (Verdant Valley) at the bottom.
+    m.warps.push({ x: 18, y: 71, to: 'valley', tx: 5, ty: 1, dir: 'down' }, { x: 19, y: 71, to: 'valley', tx: 6, ty: 1, dir: 'down' });
+    building(3, 50, 4, 3, 'house', 'Fisher House'); building(11, 56, 4, 3, 'house2', 'Net House'); building(3, 60, 4, 3, 'house3', 'Old Boathouse');
+    stall(22, 51, 'store_fish', 'Fish Market', 'FRESH FISH'); stall(26, 51, 'store_squid', 'Grilled Squid', 'SQUID');
+    for (const x of [23, 27]) { set(m, x, 55, 'u'); set(m, x - 1, 55, 'q'); set(m, x + 1, 55, 'q'); }
+    rect(m, 6, 65, 9, 4, 'R', ['S']);
+    // Its docks out to the sea (east), boats beside them.
+    rect(m, 31, 58, 10, 2, '6'); rect(m, 39, 54, 2, 4, '6'); set(m, 38, 55, 'z'); set(m, 41, 56, 'z'); set(m, 35, 61, 'z');
+    put([[2, 55], [28, 49], [2, 68], [29, 66], [15, 69], [24, 69], [9, 63], [29, 58], [13, 50], [22, 66]], 'f');
+    put([[6, 57], [27, 62], [14, 60], [3, 66]], 'E');
+    sign(20, 67, 'Seabreeze Village. Azureport City is up the boardwalk to the north.');
+    sign(10, 49, 'North: the coast boardwalk to Azureport City.');
+
+    // ------------------------------------------------ Moonlit Island with Crystal Reef round it (south-east)
+    ellipse(m, 76, 56, 13, 12, 'S'); zone(m, 56, 36, 36, 36, 'moonlit');
+    // Crystal Reef: shallow water you can wade, coral all over, wrapping the island's west and north shores.
+    for (let y = 38; y < 70; y++) for (let x = 50; x < 92; x++) {
+      if (at(x, y) !== 'W') continue;
+      const dx = (x - 76) / 19, dy = (y - 56) / 17;
+      if (dx * dx + dy * dy <= 1 && (x < 72 || y < 50)) { set(m, x, y, 'a'); m.z[y][x] = 'crystal_reef'; }
+    }
+    scatter(m, 50, 38, 42, 34, 'I', 0.08, 151, ['a']);
+    rect(m, 66, 39, 8, 7, 'a', ['I']);                              // a clear way from the pier to the island
+    set(m, 72, 42, 'a');
+    ellipse(m, 80, 61, 6, 5, 'M'); ellipse(m, 68, 50, 3, 2, 'M');
+    rect(m, 70, 53, 6, 4, 'T', ['S']); rect(m, 82, 50, 5, 4, 'T', ['S']); rect(m, 72, 62, 4, 4, 'T', ['S']);
+    rect(m, 70, 16, 2, 24, 'Q');                                    // the long pier from Wailmer Bay
+    building(86, 54, 2, 3, 'lighthouse', 'Moonlit Lighthouse'); solidFront(m.buildings[m.buildings.length - 1]);
+    put([[64, 56], [87, 61], [76, 45], [66, 60], [84, 47], [70, 66], [80, 67], [63, 52], [74, 48]], 'f');
+    put([[78, 52], [68, 58], [84, 57]], 'E');
+    sign(74, 46, 'Moonlit Island. On calm nights, something huge stirs out at sea.');
+    sign(69, 44, 'Crystal Reef. Shallow water: wade in, mind the coral.');
+
+    // People of the coast.
     npc('joy', 7, 9, 'joy', 'down', ['Welcome to the Azureport Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
     npc('clerk', 14, 9, 'clerk', 'down', ['Welcome! Net Balls and Dive Balls sell fast by the sea.'], { action: 'shop' });
     npc('chef', 24, 9, 'villager1', 'down', ['Fresh sushi, caught this morning in Wailmer Bay!']);
+    npc('seafisher', 21, 58, 'fisher', 'right', ['Welcome to Seabreeze! Up the boardwalk is Azureport City.', 'The reef round Moonlit Island glows at night.']);
+    npc('diver', 72, 42, 'marina', 'down', ['The reef moved? No, silly: it has always hugged the island!', 'Wild Pokémon hide in the sand and the shallows all along this coast.']);
     return m;
   }
+
 
   // ------------------------------------------------------------------ Emberstone Cave
   function cave() {
@@ -434,7 +572,7 @@
     // At the far end of the depths, a tunnel climbs to the Emberfall Highlands (the owner, 22 Nov 2026: Emberfall's
     // gate is inside the cave). The hiker at the ledge keeps both shut until Trainer Level 10.
     set(m, 37, 15, 'U'); set(m, 38, 15, 'U');
-    m.warps.push({ x: 37, y: 15, to: 'emberfall', tx: 1, ty: 31, dir: 'down' }, { x: 38, y: 15, to: 'emberfall', tx: 2, ty: 31, dir: 'down' });
+    m.warps.push({ x: 37, y: 15, to: 'emberfall', tx: 1, ty: 34, dir: 'down' }, { x: 38, y: 15, to: 'emberfall', tx: 2, ty: 34, dir: 'down' });
     scatter(m, 0, 0, 42, 30, 'K', 0.05, 61, ['C', 'D']);
     // Keep the ways through clear of boulders.
     for (const [x, y] of [[20, 27], [21, 27], [20, 23], [20, 17], [15, 16], [9, 10], [15, 6], [21, 8], [26, 11], [31, 14], [29, 5], [30, 5], [31, 4], [31, 5], [36, 8]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
@@ -488,7 +626,9 @@
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
       const towns = new Set(['village', 'cinderpeak', 'azureport']);
-      m.wild = (x, y) => inb(m, x, y) && (WILD.has(m.t[y][x]) || (!m.dark && (m.id === 'emberfall' ? '1' : 'GF').includes(m.t[y][x]) && m.z[y][x] && !towns.has(m.z[y][x]))) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
+      // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
+      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'GFS' : 'GF';
+      m.wild = (x, y) => inb(m, x, y) && (WILD.has(m.t[y][x]) || (!m.dark && plainGround.includes(m.t[y][x]) && m.z[y][x] && !towns.has(m.z[y][x]))) && (!m.dark || patch(x, y)) ? m.z[y][x] : '';
       m.area = (x, y) => (inb(m, x, y) ? m.z[y][x] : '');
     }
     return maps;
