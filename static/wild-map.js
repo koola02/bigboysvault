@@ -383,7 +383,7 @@
     blob(m, 18, 20, 10, 6, 'G', 154, ['S'], 0.3); patches(m, 8, 14, 22, 14, 5, 155, 'T', [2, 4, 1.5, 2.5]);
     scatter(m, 1, 0, 32, 32, 'E', 0.025, 156, ['G']); ragged(m, 1, 0, 32, 32, 157, 2);
     rect(m, 13, 0, 4, 3, 'S');                                          // the beach path north to the Azure Coast
-    m.warps.push({ x: 14, y: 0, to: 'azure', tx: 18, ty: 69, dir: 'up' }, { x: 15, y: 0, to: 'azure', tx: 19, ty: 69, dir: 'up' });
+    m.warps.push({ x: 14, y: 0, to: 'azure', tx: 18, ty: 147, dir: 'up' }, { x: 15, y: 0, to: 'azure', tx: 19, ty: 147, dir: 'up' }); // the coast's south edge (release 16g)
     for (let y = 32; y <= 37; y++) set(m, 20, y, 'g');                  // the hidden way in from the lake: through the trees
     rect(m, 19, 30, 3, 2, 'S'); set(m, 20, 38, 'G'); set(m, 20, 39, 'G');
 
@@ -775,7 +775,8 @@
   // water you can wade) and Moonlit Island (sea-cave rocks, hidden beaches, a lighthouse; Kyogre is seen out at sea).
   // Tiles: S sand, W sea, R reeds, 6 boardwalk / dock, a shallow reef water (wild), f palm tree, z a moored boat,
   // I coral, M sea-cave rock, T tall grass.
-  function azure() {
+  // The coast as it was up to release 16f; release 16g keeps Azureport and Seabreeze from it (`azure`).
+  function coastOld() {
     // Release 15b (the owner, 22 Nov 2026): the way in from Moonlit Shore goes north, so the coast is entered from its
     // south edge, by Seabreeze Village; a boardwalk runs up the coast to Azureport City. Crystal Reef's shallows now
     // wrap Moonlit Island (the long pier from Wailmer Bay lands on them). More coconut palms and tropical trees
@@ -867,6 +868,111 @@
   }
 
 
+  // ------------------------------------------------------------------ Region 3, six times bigger (release 16g)
+  // The owner's plan (22 Nov 2026). The coast is entered from its south edge, so it grows north and east: Azureport City
+  // and Seabreeze Village with the boardwalk between them (everything west of x 42, built by `coastOld` above) move as a
+  // block down by COAST_SHIFT into a coast of 210 × 150 (was 92 × 72), and saved positions there move with them
+  // (src/wild.rs `move_to_big_coast`). Wailmer Bay is a long beach east of Azureport; Moonlit Island, with Crystal Reef
+  // wrapped round it, sits out in the south-east sea at the end of a long pier. New: Sunset Dunes (north of the city),
+  // the Palm Jungle (north-east) and the Tide Pools (rocky shore at the bay's east end). Kept for the secret places still
+  // to come (release 16i): the dunes' north-west corner, the jungle's north-east corner.
+  const COAST_SHIFT = 78;
+  function azure() {
+    const old = coastOld();
+    const m = grid(210, 150, 'W');
+    m.id = 'azure'; m.name = 'Azure Coast';
+    const DY = COAST_SHIFT, keptX = 42;
+    for (let y = 0; y < old.h; y++) for (let x = 0; x < keptX; x++) { m.t[y + DY][x] = old.t[y][x]; m.z[y + DY][x] = old.z[y][x]; }
+    const mv = (p) => [p[0], p[1] + DY];
+    for (const b of old.buildings) if (b.x < keptX) m.buildings.push(Object.assign({}, b, { y: b.y + DY, door: b.door[0] < 0 ? b.door : mv(b.door) }));
+    for (const w of old.warps) if (w.x < keptX) m.warps.push(Object.assign({}, w, { y: w.y + DY }));
+    for (const n of old.npcs) if (n.x < keptX) m.npcs.push(Object.assign({}, n, { y: n.y + DY }));
+    for (const s of old.signs) if (s.x < keptX) m.signs.push(Object.assign({}, s, { y: s.y + DY }));
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); m.buildings.push({ x, y, w, h, kind, name, door: [dx, y + h - 1] }); return m.buildings[m.buildings.length - 1]; };
+    // A boardwalk: over water and reef it is a pier, on land planks.
+    const walk = (pts) => { for (let k = 1; k < pts.length; k++) { const [x0, y0] = pts[k - 1], [x1, y1] = pts[k]; let x = x0, y = y0; const sx = Math.sign(x1 - x0), sy = Math.sign(y1 - y0); for (;;) { for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) if (inb(m, x + i, y + j)) set(m, x + i, y + j, 'WaIR'.includes(at(x + i, y + j)) ? 'Q' : '6'); if (x === x1 && y === y1) break; if (x !== x1) x += sx; else y += sy; } } };
+    const land = (x0, y0, w, h, id, c, seed, edge = 'f') => { rect(m, x0, y0, w, h, c); zone(m, x0, y0, w, h, id); const r = rand(seed); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const d = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y); if (d < 2 && r() < (2 - d) / 3.5) m.t[y][x] = edge; } };
+
+    // ---------------------------------------------------------------- the land north of the sea: a belt of trees
+    rect(m, 0, 0, 210, 76, 'E');
+    // ---------------------------------------------------------------- Sunset Dunes (new): north of Azureport
+    land(2, 2, 88, 72, 'dunes', 'S', 301, 'E');
+    for (let i = 0, r = rand(302); i < 16; i++) blob(m, 6 + r() * 80, 6 + r() * 64, 3 + r() * 6, 2 + r() * 3, 'G', 3020 + i, ['S'], 0.35);   // grassy hollows
+    patches(m, 2, 2, 88, 72, 14, 303);
+    for (let i = 0, r = rand(304); i < 8; i++) blob(m, 8 + r() * 76, 8 + r() * 60, 2 + r() * 3, 1.5 + r() * 2, 'M', 3040 + i, ['S', 'G'], 0.35); // rock outcrops
+    scatter(m, 2, 2, 88, 72, 'K', 0.015, 305, ['S']); scatter(m, 2, 2, 88, 72, 'f', 0.012, 306, ['S']);
+    blob(m, 46, 36, 4, 3, 'W', 307, ['S', 'G', 'T'], 0.2);                 // an oasis
+    for (let y = 30; y < 43; y++) for (let x = 38; x < 56; x++) if (at(x, y) === 'S' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W')) set(m, x, y, (x + y) % 3 ? 'R' : 'f');
+    rect(m, 2, 2, 14, 13, 'E'); zone(m, 2, 2, 14, 13, '');                  // kept for a secret place (release 16i)
+    walk([[20, 81], [20, 60], [46, 60], [46, 44]]);                         // from Azureport's north side up through the dunes
+    walk([[46, 60], [80, 60], [80, 40], [92, 40]]);
+    rect(m, 18, 76, 4, 5, '6');                                             // out of the city's north edge
+    sign(22, 74, 'Sunset Dunes.');
+
+    // ---------------------------------------------------------------- the Palm Jungle (new): north-east
+    land(94, 2, 114, 72, 'palm_jungle', 'G', 311, 'E');
+    scatter(m, 94, 2, 114, 72, 'E', 0.3, 312, ['G']); scatter(m, 94, 2, 114, 72, 'f', 0.06, 313, ['G']);
+    for (let i = 0, r = rand(314); i < 14; i++) { const x = 98 + Math.floor(r() * 100), y = 6 + Math.floor(r() * 60), w = 5 + Math.floor(r() * 5), h = 4 + Math.floor(r() * 4); rect(m, x, y, w, h, 'G'); blob(m, x + w / 2, y + h / 2, w / 2 - 0.4, h / 2 - 0.4, 'T', 3140 + i, ['G'], 0.3); }
+    blob(m, 150, 30, 6, 4, 'W', 315, ['G', 'E', 'f', 'T'], 0.25);          // a jungle pool
+    rect(m, 190, 2, 17, 16, 'E'); zone(m, 190, 2, 17, 16, '');              // kept for a secret place (release 16i)
+    walk([[92, 40], [120, 40], [120, 14], [170, 14], [170, 50], [140, 50], [140, 66]]);
+    walk([[120, 40], [120, 66]]);
+    sign(96, 39, 'The Palm Jungle.');
+
+    // ---------------------------------------------------------------- Wailmer Bay (6×): the long beach east of Azureport
+    land(40, 76, 112, 36, 'wailmer_bay', 'S', 321, 'f');
+    rect(m, 42, 77, 106, 4, 'G'); scatter(m, 42, 77, 106, 4, 'F', 0.08, 322, ['G']);
+    for (let i = 0, r = rand(323); i < 18; i++) blob(m, 46 + r() * 100, 85 + r() * 20, 3 + r() * 4, 1.2 + r() * 1.5, 'R', 3230 + i, ['S'], 0.3);
+    scatter(m, 40, 76, 112, 34, 'f', 0.025, 324, ['S']);
+    for (let x = 40; x < 152; x++) { const edge = Math.round(107.5 + 2 * Math.sin(x / 7) + Math.sin(x / 3.3)); for (let y = edge; y < 112; y++) if ('SRf'.includes(at(x, y))) set(m, x, y, 'W'); } // a shoreline that wanders
+    walk([[38, 87], [140, 87]]);                                            // the beach boardwalk, on from Azureport's
+    walk([[120, 66], [120, 87]]); walk([[140, 66], [140, 87]]);
+    rect(m, 36, 87, 6, 2, '6');
+    sign(44, 86, 'Wailmer Bay. Watch for Wailmer leaping offshore!');
+
+    // ---------------------------------------------------------------- the Tide Pools (new): rocky shore at the bay's end
+    land(154, 76, 54, 34, 'tide_pools', 'S', 331, 'M');
+    for (let i = 0, r = rand(332); i < 12; i++) blob(m, 156 + r() * 48, 80 + r() * 26, 2 + r() * 3, 1.5 + r() * 2, 'M', 3320 + i, ['S'], 0.35);
+    for (let i = 0, r = rand(333); i < 18; i++) blob(m, 156 + r() * 48, 80 + r() * 26, 1.2 + r() * 2.2, 1 + r() * 1.5, 'W', 3330 + i, ['S'], 0.3);
+    for (let y = 76; y < 110; y++) for (let x = 152; x < 208; x++) if (at(x, y) === 'S' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W') && (x + y) % 3 === 0) set(m, x, y, 'R');
+    scatter(m, 152, 76, 56, 34, 'f', 0.02, 334, ['S']);
+    walk([[140, 87], [160, 87], [160, 100], [190, 100]]);
+    sign(154, 86, 'The Tide Pools. Look under the rocks!');
+
+    // ---------------------------------------------------------------- Moonlit Island with Crystal Reef round it (6×)
+    blob(m, 170, 131, 38, 20, 'S', 341, ['W'], 0.15); zone(m, 132, 111, 78, 39, 'moonlit');
+    for (let y = 104; y < 150; y++) for (let x = 100; x < 210; x++) {
+      if (at(x, y) !== 'W') continue;
+      const dx = (x - 170) / 66, dy = (y - 131) / 40;
+      if (dx * dx + dy * dy <= 1 && !(x > 196 && y > 128)) { set(m, x, y, 'a'); m.z[y][x] = 'crystal_reef'; }
+    }
+    scatter(m, 100, 104, 110, 46, 'I', 0.05, 342, ['a']);
+    for (let i = 0, r = rand(343); i < 6; i++) blob(m, 146 + r() * 52, 120 + r() * 22, 2 + r() * 4, 1.5 + r() * 2, 'M', 3430 + i, ['S'], 0.3);
+    for (let i = 0, r = rand(344); i < 14; i++) blob(m, 146 + r() * 52, 120 + r() * 24, 2 + r() * 3, 1.5 + r() * 1.5, 'T', 3440 + i, ['S'], 0.3); // tall grass on the island
+    for (let y = 111; y < 150; y++) for (let x = 132; x < 210; x++) if ('SGTM'.includes(at(x, y))) m.z[y][x] = 'moonlit';
+    scatter(m, 140, 114, 66, 34, 'f', 0.025, 345, ['S']); scatter(m, 140, 114, 66, 34, 'E', 0.015, 346, ['S']);
+    walk([[128, 87], [128, 128], [140, 128]]);                              // the long pier from the bay, over the reef
+    for (let y = 104; y < 132; y++) for (let x = 126; x < 146; x++) if (at(x, y) === 'I' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'Q')) set(m, x, y, 'a');
+    const lh = building(196, 128, 2, 3, 'lighthouse', 'Moonlit Lighthouse'); set(m, lh.door[0], lh.door[1], 'H'); lh.door = [-1, -1];
+    sign(142, 127, 'Moonlit Island. On calm nights, something huge stirs out at sea.');
+    sign(130, 112, 'Crystal Reef. Shallow water: wade in, mind the coral.');
+    npc('diver', 130, 116, 'marina', 'down', ['The reef hugs the whole island. Wade in, but mind the coral!', 'Wild Pokémon hide in the sand and the shallows all along this coast.']);
+    npc('keeper', 194, 132, 'elder', 'left', ['The lighthouse has been dark for years. Nobody remembers why.']);
+
+    // ---------------------------------------------------------------- people of the new places
+    npc('sandwalker', 44, 58, 'hiker', 'right', ['Sunset Dunes stretch all the way to the jungle. Ground Pokémon dig in the sand.', 'There is an oasis in the middle. Water Pokémon find it, somehow.']);
+    set(m, 122, 38, 'G'); npc('explorer', 122, 38, 'brock', 'down', ['The Palm Jungle is thick. Stay on the boardwalk if you lose your way.']);
+    set(m, 162, 99, 'S'); npc('poolkid', 162, 99, 'villager1', 'up', ['I found a Binacle under that rock! The tide pools are full of them.']);
+
+    // ---------------------------------------------------------------- the edges
+    for (let x = 0; x < m.w; x++) { if (at(x, 0) !== 'W') m.t[0][x] = 'E'; }
+    for (let y = 0; y < 76; y++) { m.t[y][0] = 'E'; m.t[y][m.w - 1] = 'E'; }
+    return m;
+  }
+
   // ------------------------------------------------------------------ Emberstone Cave
   function cave() {
     const m = grid(42, 30, 'c');
@@ -955,7 +1061,7 @@
       // (the forest places; beside trees and palms), roads and walkways, and grass for the rest (tall grass, short grass,
       // scorched grass, sand dunes, ash). Each brings only its own types.
       const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
-      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods']);
+      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods', 'palm_jungle']);
       m.biome = (x, y) => {
         if (!inb(m, x, y)) return '';
         const c = m.t[y][x];
@@ -971,5 +1077,5 @@
     return maps;
   }
 
-  root.WAMap = { build, WALK, WILD, ROAD, VALLEY_SHIFT };
+  root.WAMap = { build, WALK, WILD, ROAD, VALLEY_SHIFT, COAST_SHIFT };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -977,6 +977,9 @@ pub struct Save {
     /// Which Emberfall Highlands and Obsidian Cavern: 2 is the big ones (release 16f).
     #[serde(default)]
     pub highlands_v: u32,
+    /// Which Azure Coast: 2 is the big one (release 16g).
+    #[serde(default)]
+    pub coast_v: u32,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -3244,6 +3247,27 @@ pub fn move_to_big_highlands(s: &mut Save) {
     s.highlands_v = 2;
 }
 
+/// Release 16g: the Azure Coast grew to 210 × 150 north and east of Azureport City and Seabreeze Village, which moved
+/// as a block (everything west of x 42) down by `COAST_SHIFT`. A position saved there moves with them; one on the old
+/// bay, reef or island, which were rebuilt, moves to Azureport's Poké Center. Once; positions already outside the old
+/// 92 × 72 map are new ones.
+pub const COAST_SHIFT: i32 = 78;
+pub const AZUREPORT_CENTER: (i32, i32) = (7, 86);
+pub fn move_to_big_coast(s: &mut Save) {
+    if s.coast_v >= 2 {
+        return;
+    }
+    if s.map == "azure" && s.x < 92 && s.y < 72 {
+        if s.x < 42 {
+            s.y += COAST_SHIFT;
+        } else {
+            (s.x, s.y) = AZUREPORT_CENTER;
+            s.dir = "down".into();
+        }
+    }
+    s.coast_v = 2;
+}
+
 /// Pokémon staying at the trainer's house heal (the owner, 22 Nov 2026: "Add healing power for pokemons left there,
 /// just assign hp per min"): 5% of their HP every minute, so full in 20 minutes; a fainted one is back on its feet after
 /// its first minute; its condition clears once it's full. Counted in whole minutes from `home_at`, so nothing is lost
@@ -3292,6 +3316,7 @@ pub fn txp_owed(s: &Save) -> (u64, u64, u32) {
 pub fn upgrade(s: &mut Save) {
     move_to_big_valley(s);
     move_to_big_highlands(s);
+    move_to_big_coast(s);
     if s.v >= SAVE_V {
         return;
     }
@@ -3748,6 +3773,22 @@ mod tests {
         move_to_big_highlands(&mut fresh);
         assert_eq!((fresh.x, fresh.y), (150, 100), "already on the big map");
         assert!(["charred_woods", "ash_steppe", "ember_springs"].iter().all(|a| region_index(a) == 1), "Region 2's new places");
+    }
+
+    #[test]
+    fn saved_positions_move_to_the_big_coast_once() {
+        let mut town = Save { map: "azure".into(), x: 7, y: 8, ..Default::default() };
+        move_to_big_coast(&mut town);
+        assert_eq!((town.x, town.y), (7, 86), "Azureport moved down with its block");
+        move_to_big_coast(&mut town);
+        assert_eq!((town.x, town.y), (7, 86), "once");
+        let mut bay = Save { map: "azure".into(), x: 60, y: 10, ..Default::default() };
+        move_to_big_coast(&mut bay);
+        assert_eq!((bay.x, bay.y), AZUREPORT_CENTER, "the old bay was rebuilt");
+        let mut fresh = Save { map: "azure".into(), x: 150, y: 120, ..Default::default() };
+        move_to_big_coast(&mut fresh);
+        assert_eq!((fresh.x, fresh.y), (150, 120), "already on the big coast");
+        assert!(["dunes", "palm_jungle", "tide_pools"].iter().all(|a| region_index(a) == 2), "Region 3's new places");
     }
 
     #[test]
