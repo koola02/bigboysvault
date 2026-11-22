@@ -66,7 +66,8 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "24"; // release 19b: Poké Tools
+const DATA_V: &str = "25"; // release 19c: things to break
+// "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
 pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
@@ -351,6 +352,8 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
         // Release 19b: Poké Tools.
         "tool_buy" => wild::tool_buy(s, &text(body, "key")),
+        // Release 19c: breaking things.
+        "break" => wild::break_it(s, &text(body, "id"), body["mon"].as_u64().unwrap_or(0), &text(body, "tool"), now, &mut rng),
         "tool_uplift" => wild::tool_uplift(s, &text(body, "key")),
         "tool_equip" => wild::tool_equip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),
         "tool_unequip" => wild::tool_unequip(s, body["mon"].as_u64().unwrap_or(0), &text(body, "key")),

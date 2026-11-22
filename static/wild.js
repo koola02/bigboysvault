@@ -908,7 +908,7 @@
     if (n.gateKind === 'flag') return !(sec.flags || []).includes(n.flag);
     return !(S && S.pass) && (S ? S.level : 1) < n.unlock;
   }
-  function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y); }
+  function canWalk(m, x, y) { return m.walk(x, y) && !solidNpc(m, x, y) && !gateShut(m, x, y) && !breakAt(m, x, y); }
   // Riding a Pokémon (release 18g): water ('W', hot springs '5') on a Water Pokémon, lava ('3') on a Fire one.
   let RIDE = null, rideAsking = false, rideHintAt = 0;
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
@@ -1294,6 +1294,7 @@
     }
     // A wild Pokémon waiting to be battled.
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, { seed: spot.x * 31 + spot.y }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
+    drawBreakables(m, ox, oy, things, now);
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
     if (!m.indoor && !m.dark) window.WATown.overlay(bg, m, ox, oy, now, view.bw, view.bh, { monIcon: (d) => monIcon(d) });
@@ -1460,6 +1461,8 @@
     // Across a counter: the person behind it.
     const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy && !n.bg) : null;
     if (over) { talk(over); return; }
+    const brk = breakAt(m, fx, fy);
+    if (brk) { breakFlow(brk); return; }
     if (m.npcs.some((n) => n.x === fx && n.y === fy && n.bg)) return; // street people go about their day
     const house = (m.houses || []).find((hh) => hh.mailbox[0] === fx && hh.mailbox[1] === fy);
     if (house) { housePanel(house.id); return; }
@@ -1524,6 +1527,86 @@
     await say([line], { who: L.name, look: npc.mon ? null : npc.look });
   }
   function flashScreen() { const f = h('div', { class: 'wb-flash' }); LAYER.append(f); setTimeout(() => f.remove(), 400); }
+
+  // ---------------------------------------------------------------- things to break (release 19c)
+  // The owner, 23 Nov 2026: "destructibles, with tools that can be used like an attack of a pokemon, an actual tool that
+  // can be bought from the market". Brambles, cracked boulders, ice blocks and driftwood crates (src/wild/field.rs says
+  // where): a Pokémon on the team with a fitting attack breaks one, or a tool from the Pokémart does.
+  const breakArt = new Map();
+  function breakSprite(kind) {
+    if (breakArt.has(kind)) return breakArt.get(kind);
+    const c = document.createElement('canvas'); c.width = 16; c.height = 18;
+    const g = c.getContext('2d'); const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
+    px(2, 15, 'rgba(0,0,0,.28)', 12, 2);
+    if (kind === 'bramble') {
+      g.fillStyle = '#244a22'; g.beginPath(); g.ellipse(8, 10, 7, 6, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#346b2e'; g.beginPath(); g.ellipse(7, 8, 5, 4, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#1a3317'; g.lineWidth = 1; for (const [a, b, c2, d] of [[2, 12, 13, 5], [3, 6, 14, 12], [5, 15, 11, 3]]) { g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke(); }
+      for (const [x, y] of [[3, 8], [12, 7], [6, 13], [10, 12], [8, 4], [13, 11]]) px(x, y, '#d8e0a8');
+      px(9, 9, '#c0392b'); px(5, 10, '#c0392b');
+    } else if (kind === 'boulder') {
+      g.fillStyle = '#5f646e'; g.beginPath(); g.ellipse(8, 10, 7, 6.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#8a909b'; g.beginPath(); g.ellipse(7, 8, 5, 4, -0.3, 0, Math.PI * 2); g.fill();
+      px(5, 5, '#b4bac4', 3, 1); px(4, 6, '#b4bac4', 1, 2);
+      g.strokeStyle = '#2c3038'; g.lineWidth = 1; g.beginPath(); g.moveTo(8, 4); g.lineTo(9, 8); g.lineTo(7, 11); g.lineTo(9, 15); g.moveTo(9, 8); g.lineTo(12, 10); g.stroke();
+    } else if (kind === 'ice') {
+      px(2, 3, '#3f8fbf', 12, 13); px(3, 4, '#9fd8f0', 10, 11); px(4, 5, '#c8ecfa', 3, 6); px(9, 9, '#e8f8ff', 2, 2); px(3, 4, '#ffffff', 10, 1);
+      px(11, 6, '#6fbfe0', 1, 7);
+    } else {
+      px(2, 4, '#5a3a22', 12, 12); px(3, 5, '#8a5d38', 10, 10); for (const y of [7, 10, 13]) px(3, y, '#6b4424', 10, 1);
+      px(3, 5, '#b07c45', 10, 1); g.strokeStyle = '#5a3a22'; g.beginPath(); g.moveTo(3, 5); g.lineTo(13, 15); g.stroke(); px(12, 5, '#4a4f5e', 1, 1); px(4, 14, '#4a4f5e', 1, 1);
+    }
+    breakArt.set(kind, c); return c;
+  }
+  const breakKind = (k) => (((D && D.breakables) || {}).kinds || []).find((x) => x.key === k) || { name: 'It', tool: '', types: [] };
+  function breakAt(m, x, y) {
+    const list = ((D && D.breakables) || {}).list || []; const gone = new Set((S && S.broken) || []);
+    return list.find((b) => b.map === m.id && b.x === x && b.y === y && !gone.has(b.id));
+  }
+  const breakFx = [];
+  function drawBreakables(m, ox, oy, things, now) {
+    const list = ((D && D.breakables) || {}).list || []; if (!list.length) return;
+    const gone = new Set((S && S.broken) || []);
+    for (const b of list) {
+      if (b.map !== m.id || gone.has(b.id)) continue;
+      const sx = b.x * 16 - ox, sy = b.y * 16 - oy;
+      if (sx < -16 || sy < -18 || sx > view.bw + 16 || sy > view.bh + 16) continue;
+      things.push({ y: b.y * 16 + 14, draw: () => bg.drawImage(breakSprite(b.kind), sx, sy - 2) });
+    }
+    for (let i = breakFx.length - 1; i >= 0; i--) {
+      const f = breakFx[i], age = (now - f.t) / 650; if (age >= 1) { breakFx.splice(i, 1); continue; }
+      const cx = f.x * 16 - ox + 8, cy = f.y * 16 - oy + 8;
+      things.push({ y: f.y * 16 + 20, draw: () => {
+        bg.save(); bg.globalAlpha = 1 - age;
+        bg.strokeStyle = f.c; bg.lineWidth = 2; bg.beginPath(); bg.arc(cx, cy, 4 + age * 16, 0, Math.PI * 2); bg.stroke();
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + f.spin, r = 3 + age * 18; bg.fillStyle = k % 2 ? f.c : f.shard; bg.fillRect(Math.round(cx + Math.cos(a) * r) - 1, Math.round(cy + Math.sin(a) * r) - 1, 3, 3); }
+        bg.restore();
+      } });
+    }
+  }
+  const listWords = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} or ${a[a.length - 1]}`);
+  async function breakFlow(b) {
+    const k = breakKind(b.kind);
+    const fit = (p) => { if (p.hp <= 0) return null; const ms = (p.moves || []).filter((mm) => mm.power > 0 && k.types.includes(mm.type)).sort((x, y) => y.power - x.power); return ms[0] || null; };
+    const opts = [];
+    for (const p of S.party) { const mm = fit(p); if (mm) opts.push({ label: `${p.call || p.name}: ${mm.name}`, body: { mon: p.id }, type: mm.type }); }
+    const uses = (S.items || {})[k.tool] || 0;
+    if (uses) opts.push({ label: `${itemName(k.tool)} · ${uses} Left`, body: { tool: k.tool }, type: k.types[0] });
+    if (!opts.length) {
+      await say([`A ${k.name}. A ${listWords(k.types.map(title))} move could break it, or a ${itemName(k.tool)} from the Pokémart.`], { who: k.name });
+      return;
+    }
+    const pick = await say([`A ${k.name} is in the way. Break it?`], { who: k.name, choices: [...opts.map((o) => o.label), 'Leave It'] });
+    if (pick == null || pick >= opts.length) return;
+    const o = opts[pick];
+    await withBusy(async () => {
+      await savePos();
+      const j = await api('break', Object.assign({ id: b.id }, o.body));
+      breakFx.push({ x: b.x, y: b.y, t: performance.now(), c: TYPE_C[o.type] || '#f2c94c', shard: b.kind === 'ice' ? '#e8f8ff' : b.kind === 'boulder' ? '#8a909b' : b.kind === 'crate' ? '#b07c45' : '#346b2e', spin: Math.random() });
+      snd.ui('pop');
+      mapPops((j.events || []).map((e) => ({ text: e.t === 'break' ? e.text.split('!')[0] + '!' : shortLine(e), t: e.t })));
+    });
+  }
 
   // ---------------------------------------------------------------- Poké Tools (release 19b)
   // The owner, 23 Nov 2026: "poke tools that can uplift a pokemon it can have different tiers and such. max of 3 can be

@@ -27,6 +27,8 @@ mod identity;
 pub mod kb;
 mod tools;
 pub use tools::*;
+mod field;
+pub use field::*;
 mod levels;
 mod secrets;
 mod trading;
@@ -307,6 +309,7 @@ pub fn data_json() -> String {
     }
     let mut v = BASE.clone();
     v["tools"] = tool_catalog();
+    v["breakables"] = break_catalog();
     if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
         for (slug, (t, st)) in o.iter() {
             if let Some(e) = sp.get_mut(slug) {
@@ -484,7 +487,7 @@ pub fn catch_chance(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
-pub const ITEMS: [(&str, &str, u32); 42] = [
+pub const ITEMS: [(&str, &str, u32); 46] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
@@ -531,6 +534,11 @@ pub const ITEMS: [(&str, &str, u32); 42] = [
     ("thunder-stone", "Thunder Stone", 2100),
     ("moon-stone", "Moon Stone", 2100),
     ("sun-stone", "Sun Stone", 2100),
+    // Release 19c: tools that break things in the world (one use each).
+    ("bramble-shears", "Bramble Shears", 80),
+    ("rock-hammer", "Rock Hammer", 100),
+    ("ice-pick", "Ice Pick", 100),
+    ("pry-bar", "Pry Bar", 60),
 ];
 
 fn item_name(key: &str) -> &'static str {
@@ -1087,6 +1095,11 @@ pub struct Save {
     /// Poké Tools not being worn (release 19b): `"kind@tier"` → how many.
     #[serde(default)]
     pub tools: BTreeMap<String, u32>,
+    /// Things broken in the world and when (release 19c), and the day each last gave a find.
+    #[serde(default)]
+    pub broken: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub loot_day: BTreeMap<String, i64>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -3290,7 +3303,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
-        "rev": save.rev, "riding": save.riding, "tools": save.tools, "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
+        "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
         "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
