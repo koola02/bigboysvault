@@ -177,6 +177,8 @@
     // earmuffs, ski goggles, mittens, skis and poles.
     joywinter: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', top: '#ffc2d8', top2: '#f07aa8', legs: '#ffffff', skirt: true, shoes: '#ffffff', parka: true, fur: '#ffffff', muffs: '#ffffff', mitt: '#ffffff' },
     clerkwinter: { name: 'Clerk', skin: '#e9b98c', hair: '#3a2a20', style: 'short', top: '#3a6fd1', top2: '#ffffff', legs: '#2a2f45', shoes: '#222', beanie: '#3a6fd1', pom: '#ffffff', scarf: '#ffffff', mitt: '#3a6fd1' },
+    // Release 20f: Hoshiyuki Village's shrine maiden, in winter.
+    miko: { name: 'Shrine Maiden', skin: '#f8d4b4', hair: '#1f1a24', style: 'long', top: '#ffffff', top2: '#c0392b', legs: '#c0392b', skirt: true, shoes: '#ffffff', scarf: '#c0392b', mitt: '#ffffff' },
     skier: { name: 'Skier', skin: '#f0c49a', hair: '#5a3a22', style: 'short', top: '#e0393b', top2: '#ffffff', legs: '#2a2f45', shoes: '#2a2a33', parka: true, fur: '#dddddd', beanie: '#2a2a33', pom: '#e0393b', goggles: true, mitt: '#2a2a33', skis: '#ffd34d' },
     skierf: { name: 'Skier', skin: '#f8d4b4', hair: '#e8c45a', style: 'long', top: '#3fc0c0', top2: '#ffffff', legs: '#2a2f45', shoes: '#2a2a33', parka: true, fur: '#ffffff', beanie: '#ffffff', pom: '#3fc0c0', scarf: '#f07aa8', mitt: '#f07aa8', skis: '#e0393b' },
     boarder: { name: 'Snowboarder', skin: '#d9a070', hair: '#2a2430', style: 'short', top: '#6b4bb0', top2: '#ffd34d', legs: '#3a3a44', shoes: '#2a2a33', parka: true, fur: '#bbbbbb', beanie: '#ffd34d', pom: '#6b4bb0', goggles: true, mitt: '#2a2a33', board: '#2fa6b3' },
@@ -1340,6 +1342,7 @@
       if (m.station && c === 'Q') ground = 'sQ';
       if (m.station && c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'sF' : 'sZ'; // the station's timber walls                                        // the station's stair (release 20e)
       if (c === '|') ground = 'G';                                                        // under a cable car pylon
+      if (m.snowy && (c === ',' || c === '&')) ground = m.z[y][x] === 'hoshiyuki' || m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // lanterns, igloos (release 20f)
       if (m.snowy && (c === 'K' || c === '*' || c === '<')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
       if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];               // release 20a: the tundra in snow and ice
       if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
@@ -1388,6 +1391,18 @@
         bg.strokeStyle = '#7a8494'; bg.lineWidth = 1; bg.beginPath(); for (let k = 0; k < 5; k++) { const yy = dy - 28 + k * 9; bg.moveTo(dx + 5, yy); bg.lineTo(dx + 11, yy + 9); bg.moveTo(dx + 11, yy); bg.lineTo(dx + 5, yy + 9); } bg.stroke();
         bg.fillStyle = '#3a404c'; bg.fillRect(dx - 2, dy - 33, 20, 3); bg.fillStyle = '#c0c6d0'; bg.fillRect(dx - 1, dy - 35, 3, 2); bg.fillRect(dx + 14, dy - 35, 3, 2);
         if (m.snowy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx - 2, dy - 34, 20, 1); }
+      } });
+      if (c === ',' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a stone lantern (toro), snow on its roof, lit (release 20f)
+        bg.fillStyle = 'rgba(0,0,0,.2)'; bg.fillRect(dx + 3, dy + 13, 10, 3);
+        bg.fillStyle = '#8b8494'; bg.fillRect(dx + 6, dy + 4, 4, 10); bg.fillRect(dx + 3, dy + 12, 10, 3); bg.fillRect(dx + 4, dy - 4, 8, 6);
+        bg.fillStyle = Math.sin(now / 400 + x) > -0.3 ? '#ffd27a' : '#ffb347'; bg.fillRect(dx + 6, dy - 2, 4, 3);
+        bg.fillStyle = '#6d6775'; bg.fillRect(dx + 1, dy - 7, 14, 3); bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 1, dy - 8, 14, 2); bg.fillRect(dx + 6, dy - 10, 4, 2);
+      } });
+      if (c === '&' && m.snowy) things.push({ y: y * T + 14, draw: () => { // an igloo (release 20f)
+        bg.fillStyle = 'rgba(0,0,0,.18)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 15, 10, 2.5, 0, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#f4f8ff'; bg.beginPath(); bg.arc(dx + 8, dy + 15, 11, Math.PI, 0); bg.fill();
+        bg.strokeStyle = '#cfe0f0'; bg.lineWidth = 1; for (const r2 of [4, 8]) { bg.beginPath(); bg.arc(dx + 8, dy + 15, r2, Math.PI, 0); bg.stroke(); } bg.beginPath(); for (const a2 of [0.6, 1.2, 1.9, 2.5]) { bg.moveTo(dx + 8 + Math.cos(Math.PI + a2) * 4, dy + 15 + Math.sin(Math.PI + a2) * 4); bg.lineTo(dx + 8 + Math.cos(Math.PI + a2) * 11, dy + 15 + Math.sin(Math.PI + a2) * 11); } bg.stroke();
+        bg.fillStyle = '#2a3a4a'; bg.beginPath(); bg.arc(dx + 8, dy + 15, 3.5, Math.PI, 0); bg.fill();
       } });
       if (c === '*' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a snowman (release 20c)
         bg.fillStyle = 'rgba(0,0,0,.2)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 15, 6, 2, 0, 0, Math.PI * 2); bg.fill();
@@ -1454,7 +1469,8 @@
       const ember = g.theme === 'ember';
       for (const px0 of [lx, rx - T]) things.push({ y: g.y * T + 15, draw: () => {
         // A post: basalt with a brazier, or a driftwood pole bound with rope.
-        if (g.theme === 'frost') { bg.fillStyle = '#4f86ad'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#bfe3f5'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#f4f8ff'; bg.fillRect(px0, py - 30, 16, 5); bg.fillStyle = '#2f4f6a'; bg.fillRect(px0, py + 12, 16, 4); }
+        if (g.theme === 'torii') { bg.fillStyle = '#b0222e'; bg.fillRect(px0 + 5, py - 30, 6, 46); bg.fillStyle = '#d84a3a'; bg.fillRect(px0 + 5, py - 30, 2, 46); bg.fillStyle = '#1f1a24'; bg.fillRect(px0 + 4, py + 12, 8, 4); }
+        else if (g.theme === 'frost') { bg.fillStyle = '#4f86ad'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#bfe3f5'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#f4f8ff'; bg.fillRect(px0, py - 30, 16, 5); bg.fillStyle = '#2f4f6a'; bg.fillRect(px0, py + 12, 16, 4); }
         else if (ember) { bg.fillStyle = '#2a2224'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#463a3c'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#1a1416'; bg.fillRect(px0, py + 12, 16, 4);
           bg.fillStyle = '#5a4a40'; bg.fillRect(px0 + 1, py - 30, 14, 4); const f = Math.sin(now / 90 + px0) > 0; bg.fillStyle = f ? '#ffb347' : '#ff7a2a'; bg.fillRect(px0 + 4, py - 37, 8, 7); bg.fillStyle = '#fff2a8'; bg.fillRect(px0 + 6, py - (f ? 36 : 35), 4, 4); }
         else { bg.fillStyle = '#8a6a48'; bg.fillRect(px0 + 4, py - 26, 8, 42); bg.fillStyle = '#a7845c'; bg.fillRect(px0 + 4, py - 26, 2, 42); bg.fillStyle = '#d9c79a'; for (const yy of [py - 18, py - 4, py + 8]) bg.fillRect(px0 + 3, yy, 10, 2);
@@ -1463,6 +1479,13 @@
       over.push(() => {
         // The arch over the way, the region's name on it, and light shimmering in the passage.
         const top = py - 40, w = rx - lx;
+        if (g.theme === 'torii') { // a torii: the black kasagi curving up at its ends, the red nuki below, the name plate between
+          bg.fillStyle = '#b0222e'; bg.fillRect(lx - 2, top + 12, w + 4, 4);
+          bg.fillStyle = '#1f1a24'; bg.beginPath(); bg.moveTo(lx - 10, top - 4); bg.quadraticCurveTo(lx + w / 2, top + 4, rx + 10, top - 4); bg.lineTo(rx + 8, top + 3); bg.quadraticCurveTo(lx + w / 2, top + 9, lx - 8, top + 3); bg.fill();
+          bg.fillStyle = '#b0222e'; bg.fillRect(lx - 6, top + 3, w + 12, 3); bg.fillStyle = '#f4f8ff'; bg.fillRect(lx - 9, top - 5, w + 18, 2);
+          bg.fillStyle = '#1f1a24'; bg.fillRect(lx + w / 2 - 16, top + 4, 32, 9); window.WATown.text(bg, g.label, lx + w / 2, top + 8.5, '#d9a93a');
+          bg.globalAlpha = 1; return;
+        }
         if (g.theme === 'frost') { bg.fillStyle = '#2f4f6a'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#4f86ad'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#f4f8ff'; bg.fillRect(lx - 4, top - 2, w + 8, 3); for (let ix = lx; ix < rx; ix += 7) { bg.fillStyle = 'rgba(220,240,255,.9)'; bg.fillRect(ix, top + 16, 1, 3 + (ix % 3)); } }
         else if (ember) { bg.fillStyle = '#1a1416'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a2e30'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#ff7a2a'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
         else { bg.fillStyle = '#6b4f34'; bg.fillRect(lx - 4, top, w + 8, 15); bg.fillStyle = '#2f6fb0'; bg.fillRect(lx, top + 2, w, 11); bg.fillStyle = '#f4ead0'; bg.fillRect(lx, top + 12, w, 1);

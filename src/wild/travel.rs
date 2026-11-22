@@ -65,7 +65,7 @@ pub fn house_go(save: &mut Save, house: u32, houses: &[u32], now: i64) -> Out {
 // across lava the same way; a Ground Pokémon (even a Dugtrio) digs to any town like Fly. Trainer Level 20 at least.
 
 /// The towns to fly or dig to: (place, name, region, map, x, y), the spot in front of their Poké Center or their square.
-pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 7] = [
+pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 8] = [
     ("village", "Pinewood Village", 0, "valley", 106, 118),
     ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 10, 33),
     ("emberfall", "Emberfall Village", 1, "emberfall", 34, 16),
@@ -73,6 +73,7 @@ pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 7] = [
     ("seabreeze", "Seabreeze Village", 2, "azure", 13, 131),
     ("snowcrest", "Snowcrest Town", 3, "frostveil", 89, 126),
     ("pinehollow", "Pinehollow Village", 3, "frostveil", 30, 74),
+    ("hoshiyuki", "Hoshiyuki Village", 3, "frostveil", 98, 25),
 ];
 pub const TRAVEL_TRAINER_LEVEL: u32 = 20;
 pub const TRAVEL_MON_LEVEL: u32 = 30;

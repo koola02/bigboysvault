@@ -1055,9 +1055,12 @@
       for (const [x, y] of [[85, 120], [94, 120], [85, 124], [94, 124]]) set(m, x, y, '*');
       // West: the skating rink, fenced, open on its east side.
       rect(m, 74, 117, 8, 10, 'X'); rect(m, 75, 118, 6, 8, 'S'); rect(m, 81, 120, 1, 4, 'S');
-      // East: a garden of little pines in rows, frost-flowers between.
-      rect(m, 98, 117, 11, 10, 'G'); for (let y = 118; y <= 125; y += 3) for (let x = 99; x <= 107; x += 4) set(m, x, y, 'E');
-      for (const [x, y] of [[101, 119], [105, 122], [101, 125], [103, 117], [107, 126]]) set(m, x, y, 'F');
+      // East (release 20f, the owner: "Add more shops matching the region vibe"): a knitwear shop and an outdoor-gear shop
+      // facing the square, a little garden of pines below them.
+      const knit = building(98, 117, 5, 3, 'store_knits', 'Knit And Knot'); knit.sign = 'KNITS'; shut(knit);
+      const gear = building(104, 117, 5, 3, 'store_gear', 'Outdoor Gear'); gear.sign = 'GEAR'; shut(gear);
+      rect(m, 98, 121, 11, 6, 'G'); for (const x of [99, 103, 107]) { set(m, x, 122, 'E'); set(m, x, 125, 'E'); }
+      for (const [x, y] of [[101, 123], [105, 124], [101, 126]]) set(m, x, y, 'F');
       // Its people and their Pokémon, dressed for the cold (release 20c).
       npc('joy', 76, 115, 'joywinter', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?', 'Blissey knitted our scarves this winter. Isn\u2019t she clever?'], { action: 'heal' });
       m.npcs.push({ id: 'snowblissey', x: 77, y: 115, mon: 242, dir: 'down', lines: ['Blissey hums a happy tune. Its scarf is a little lopsided.'], wear: { scarf: '#f07aa8', muffs: '#ffffff' } });
@@ -1075,11 +1078,45 @@
       m.npcs.push({ id: 'snowsnom', x: 91, y: 128, mon: 872, dir: 'right', lines: ['Snom nibbles at the frost on the lamppost.'], wear: { scarf: '#ffd34d' } });
       sign(87, 114, 'Snowcrest Town. North: Mirrorice Lake. West: Whitepine Snowfield. East: Howling Steppe. South: Frostbite Pass. The cable car goes up to Aurora Summit.');
     };
+    // Hoshiyuki Village (release 20f; the owner: "The other end of the cable car is also a town but smaller and more
+    // cultural. Japanese winter theme there"): on Aurora Summit round the cable car's top station. A red torii at the
+    // way in, a stone lane with lanterns, the shrine with its offering box and rope, an onsen steaming among rocks behind
+    // a bamboo fence, a red bridge over a frozen pond, snow-laden plum trees, old houses, and small shops: ramen, dango,
+    // a tea house and souvenirs; a small Poké Center.
+    const hoshiyukiVillage = () => {
+      const X0 = 78, Y0 = 5, W0 = 36, H0 = 24;
+      for (let y = Y0; y < Y0 + H0; y++) for (let x = X0; x < X0 + W0; x++) { m.t[y][x] = 'G'; m.z[y][x] = 'hoshiyuki'; }
+      for (let x = X0; x < X0 + W0; x++) { set(m, x, Y0, 'E'); if (x % 3) set(m, x, Y0 + 1, 'E'); }
+      for (let y = Y0; y < Y0 + H0; y++) { set(m, X0, y, 'E'); set(m, X0 + W0 - 1, y, 'E'); }
+      rect(m, 80, 24, 32, 2, 'L');                                                             // the lane
+      rect(m, 98, 26, 2, 3, 'L'); rect(m, 87, 10, 2, 14, 'L'); rect(m, 106, 15, 2, 9, 'L');
+      for (const x of [81, 86, 91, 95, 102, 106, 111]) set(m, x, 26, ',');                     // stone lanterns along the lane
+      const shrine = building(82, 6, 9, 4, 'shrine', 'Hoshiyuki Shrine'); shut(shrine);
+      for (const [x, y] of [[84, 10], [89, 10]]) set(m, x, y, ',');
+      // The onsen.
+      rect(m, 102, 7, 9, 7, 'X'); rect(m, 103, 8, 7, 5, 'K'); blob(m, 106, 10, 3, 2, '5', 591, ['K']); set(m, 106, 13, 'L'); set(m, 106, 14, 'L');
+      // A frozen pond with a red bridge.
+      blob(m, 93, 16, 4, 2.5, 'S', 592, ['G']); rect(m, 91, 16, 5, 1, 'Q');
+      for (const [x, y] of [[90, 13], [97, 14], [81, 18], [110, 19]]) set(m, x, y, 'y');      // plum trees under snow
+      // Houses and shops along the lane.
+      building(80, 20, 3, 3, 'home2', 'Old House'); shut(m.buildings[m.buildings.length - 1]);
+      const shops = [[83, 'store_ramen', 'Ramen Shop', 'RAMEN'], [89, 'store_dango', 'Dango Stand', 'DANGO'], [102, 'store_tea', 'Tea House', 'TEA'], [108, 'store_souvenir', 'Souvenirs', 'GIFTS']];
+      for (const [x, kind, name, sg] of shops) { const b2 = building(x, 20, 4, 3, kind, name); b2.sign = sg; shut(b2); }
+      building(80, 13, 5, 3, 'center', 'Poké Center');
+      npc('joy', 83, 16, 'joywinter', 'down', ['Welcome to the Hoshiyuki Poké Center! It\u2019s small, but the tea is warm.'], { action: 'heal' });
+      npc('miko', 88, 11, 'miko', 'down', ['Welcome to Hoshiyuki Shrine. People climb all this way to ring the bell for a lucky year.', 'The stars fall here first, they say. That\u2019s where the village got its name.']);
+      m.npcs.push({ id: 'shrineninetales', x: 85, y: 11, mon: 38, dir: 'right', lines: ['Ninetales sits by the shrine, still as a statue.'], wear: { scarf: '#c0392b' } });
+      npc('onsenkeeper', 107, 15, 'elder', 'down', ['The onsen is fed by the mountain itself. Hot all winter long!']);
+      npc('ramenchef', 84, 23, 'vendor2', 'down', ['Miso ramen, best on the mountain! The broth simmers all night.']);
+      npc('teaservant', 103, 23, 'miko', 'down', ['Hojicha or matcha? Both warm you right through.']);
+      m.npcs.push({ id: 'summitfroslass', x: 96, y: 13, mon: 478, dir: 'left', lines: ['Froslass glides over the frozen pond without a sound.'], wear: { scarf: '#ffffff' } });
+      npc('villagekid', 93, 26, 'snowkid', 'right', ['Did you ride up on the cable car? I go up and down all day!']);
+      sign(97, 27, 'Hoshiyuki Village, on Aurora Summit. Shrine, onsen and tea above the clouds.');
+    };
     // The cable car's line (release 20e): from the station in Snowcrest up to the station on Aurora Summit, the cable on
     // pylons across the tundra (`m.cable`; static/wild.js draws it and the gondola).
     const cableLine = () => {
       const sm = building(95, 19, 7, 4, 'cablestation', 'Aurora Summit Station');
-      for (let y = 17; y <= 26; y++) for (let x = 93; x <= 103; x++) if (!'H'.includes(m.t[y][x])) { if (y >= 23) m.t[y][x] = 'G'; }
       set(m, sm.door[0], sm.door[1], 'O');
       path(m, [[98, 23], [98, 30]], 'P', 2);
       m.warps.push({ x: sm.door[0], y: sm.door[1], to: 'cable_summit', tx: 6, ty: 17, dir: 'up' });
@@ -1134,6 +1171,7 @@
     land(8, 62, 44, 30, 'pinehollow', 'G', 541, 2);
     blob(m, 28, 76, 5, 3, 'S', 542, ['G']);                                // the frozen pond
     building(12, 65, 5, 3, 'house', 'Woodcutter Cabin'); building(19, 65, 5, 3, 'house2', 'Hunter Lodge');
+    const bakery = building(20, 84, 4, 3, 'store_bakery', 'Bakery'); bakery.sign = 'BAKERY'; shut(bakery); // release 20f
     building(36, 66, 5, 3, 'house3', 'Old Cabin'); building(13, 83, 5, 3, 'house4', 'Snowbound House'); building(38, 82, 5, 3, 'house2', 'Tea House');
     for (const [x, y] of [[23, 72], [33, 72], [23, 81], [33, 81]]) set(m, x, y, 'l');
     scatter(m, 8, 62, 44, 30, 'F', 0.05, 543, ['G']);
@@ -1180,6 +1218,27 @@
     m.warps.push({ x: 89, y: 149, to: 'emberfall', tx: 169, ty: 1, dir: 'down' }, { x: 90, y: 149, to: 'emberfall', tx: 170, ty: 1, dir: 'down' });
     sign(92, 141, 'Frostbite Pass. North: Snowcrest Town. South: the Emberfall Highlands.');
 
+    // ---------------------------------------------------------------- a wilder tundra (release 20f)
+    // The owner: "the map isnt as complicated as the other regions. Fix it." Two frozen rivers (open water down the
+    // middle, the trails cross them on bridges), ice cliffs across the taiga and the snowfield with passes through,
+    // frozen ponds with reeds, an igloo camp on the steppe, rock spires and a crevasse field on the glacier, and a
+    // hidden clearing in the taiga behind a gap in the trees.
+    const river = (pts) => { path(m, pts, 'W', 2); for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.t[y][x] === 'W' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'G' || at(x + a, y + b) === 'T')) { for (const [a, b] of [[1, 0], [-1, 0]]) if ((x + y) % 3 === 0 && at(x + a, y + b) === 'G') set(m, x + a, y + b, 'R'); } };
+    river([[160, 60], [146, 70], [134, 82], [124, 92], [113, 96], [108, 92]]);            // from the glacier to the lake
+    river([[68, 94], [58, 99], [46, 102], [32, 104], [18, 104], [5, 106]]);              // from the lake west to the edge
+    for (const [x0, y0, x1, gaps] of [[5, 30, 57, [[18, 20], [42, 44]]], [8, 140, 66, [[24, 26], [50, 52]]]]) {
+      for (let x = x0; x <= x1; x++) if (!gaps.some(([a, b]) => x >= a && x <= b) && 'GTFE'.includes(at(x, y0))) { set(m, x, y0, 'M'); if ((x * 3) % 5 === 0) set(m, x, y0 - 1, 'M'); }
+    }
+    for (const [cx, cy, rx, ry, seed] of [[22, 46, 4, 2.5, 581], [48, 14, 3, 2, 582], [140, 104, 5, 3, 583], [160, 125, 3.5, 2, 584], [36, 128, 3, 2, 585]]) {
+      blob(m, cx, cy, rx, ry, 'S', seed, ['G', 'T', 'F', 'E']);
+      for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) if (at(x, y) === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'S') && (x + y) % 2) set(m, x, y, 'R');
+    }
+    for (const [x, y] of [[142, 128], [146, 130], [139, 132], [145, 134]]) { set(m, x, y, '&'); }        // the igloo camp
+    set(m, 143, 131, 'K'); npc('iglooelder', 141, 130, 'woodsman', 'right', ['Our igloos keep warmer than any cabin. The steppe wind can\u2019t get in!']);
+    scatter(m, 124, 40, 46, 40, '^', 0.012, 586, ['S']);                                   // ice spires
+    for (let i = 0; i < 6; i++) rect(m, 150 + i * 3, 50 + (i % 2) * 3, 1, 4, 'W', ['S']);   // a crevasse field
+    rect(m, 40, 6, 9, 7, 'E'); rect(m, 41, 7, 7, 5, 'G'); blob(m, 44, 9, 2.5, 1.5, 'T', 587, ['G']); set(m, 44, 13, 'g'); set(m, 44, 14, 'G'); zone(m, 40, 6, 9, 7, 'shiverwood'); // a hidden clearing
+
     // ---------------------------------------------------------------- the trails between the places
     trail(m, [[89, 139], [89, 108], [89, 104], [89, 96]]);                   // the pass, through the town, onto the lake
     trail(m, [[89, 60], [89, 50], [89, 30]]);                                // across the lake's north shore, up the ridge
@@ -1196,12 +1255,13 @@
     for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.t[y][x] === 'P') for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if ('MK~'.includes(at(x + a, y + b)) && !(y > 138 && x > 85 && x < 94)) set(m, x + a, y + b, m.z[y + b] && m.z[y + b][x + a] === 'everfrost' ? 'S' : 'G');
 
     // ---------------------------------------------------------------- the people out in the tundra
-    npc('icefisher', 82, 70, 'fisher', 'right', ['Ice fishing on Mirrorice Lake! Water Pokémon bite at the holes.', 'Never step on the dark ice. That is where it is thin.']);
+    npc('icefisher', 91, 72, 'fisher', 'left', ['Ice fishing on Mirrorice Lake! Water Pokémon bite at the holes.', 'Never step on the dark ice. That is where it is thin.']);
     npc('woodcutter', 26, 70, 'hiker', 'down', ['Pinehollow keeps its Pokémon close in winter. Wooloo make the best scarves.']);
     npc('glaciologist', 146, 46, 'elder', 'left', ['The glacier moves a step every year. Rimefang Cave was made by it, long ago.', 'Steel and Ice Pokémon live in the cave. Bring something warm!']);
     npc('steppewalker', 152, 118, 'hiker', 'down', ['The wind on the steppe can knock over a Wooloo!']);
     npc('stargazer2', 92, 34, 'elder', 'down', ['Come back at night. The lights over the ridge are worth the cold.']);
     snowcrestTown();
+    hoshiyukiVillage();
     cableLine();
     // The edges: snowy pines all round.
     for (let x = 0; x < m.w; x++) { if (m.t[0][x] !== 'E') m.t[0][x] = 'E'; if (x < 86 || x > 93) m.t[m.h - 1][x] = 'E'; }
@@ -1428,6 +1488,8 @@
     const v = maps.valley, c = maps.cave;
     gateway(maps.emberfall, { x0: 167, x1: 172, y: 9, label: 'FROSTVEIL TUNDRA', sub: 'REGION 4', theme: 'frost', glow: [[169, 0], [170, 0], [169, 9], [170, 9]], region: 'Frostveil Tundra', level: 30,
       hint: 'Frostbite Pass climbs north to Region 4, the Frostveil Tundra.' });
+    gateway(maps.frostveil, { x0: 97, x1: 100, y: 28, label: 'HOSHIYUKI', sub: 'VILLAGE', theme: 'torii', glow: [], region: 'Frostveil Tundra', level: 30,
+      hint: 'Hoshiyuki Village, on Aurora Summit: a shrine, an onsen and tea above the clouds.' });
     gateway(maps.frostveil, { x0: 87, x1: 92, y: 138, label: 'SNOWCREST TOWN', sub: 'FROSTVEIL TUNDRA', theme: 'frost', glow: [[89, 139], [90, 139]], region: 'Frostveil Tundra', level: 30,
       hint: 'Welcome to the Frostveil Tundra, Region 4! Snowcrest Town is just ahead.' });
     gateway(v, { x0: 86, x1: 90, y: 31, label: 'EMBERFALL HIGHLANDS', sub: 'VIA EMBERSTONE CAVE', theme: 'ember', glow: [[88, 30]], region: 'Emberfall Highlands', level: 10,
@@ -1621,7 +1683,7 @@
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
-      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest']);
+      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
       const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
       // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and

@@ -180,6 +180,14 @@
     gear: { roof: '#2a3442', roof2: '#45566e', sign: 'GEAR', ink: '#ffc870', logo: 'bag', goods: ['#f2a93b', '#3a6fd1', '#c0392b'] },
     general: { roof: '#5a6b3a', roof2: '#7a8f4e', sign: 'GOODS', ink: '#e8f0b0', logo: 'basket', goods: ['#c9a46a', '#5fb35a', '#e0393b'] },
     souvenir: { roof: '#a83a2a', roof2: '#d0563f', sign: 'GIFTS', ink: '#ffe0b0', logo: 'gift', goods: ['#e0393b', '#f2c94c', '#3a6fd1'] },
+    // Release 20f: more shops for the tundra (Snowcrest's square, Pinehollow, Hoshiyuki Village).
+    store_knits: { roof: '#8a2a4a', roof2: '#b0406a', sign: 'KNITS', ink: '#ffe0ec', logo: 'dress', goods: ['#e0393b', '#ffffff', '#3a6fd1'] },
+    store_gear: { roof: '#3a4a2a', roof2: '#5a7a3e', sign: 'GEAR', ink: '#e0ffd0', logo: 'bag', goods: ['#ffd34d', '#2f6fd1', '#e0393b'] },
+    store_bakery: { roof: '#9a6a2e', roof2: '#c8903f', sign: 'BAKERY', ink: '#fff0c0', logo: 'basket', goods: ['#c8903f', '#f4e3b0', '#8a5a2a'] },
+    store_ramen: { roof: '#2a2a33', roof2: '#4a3a3a', sign: 'RAMEN', ink: '#ffe08a', logo: 'ramen', goods: ['#f4e3b0', '#e0393b', '#3a2a20'] },
+    store_dango: { roof: '#6a3a4a', roof2: '#8a5060', sign: 'DANGO', ink: '#ffd0e0', logo: 'skewer', goods: ['#f8c0d0', '#ffffff', '#8ac06a'] },
+    store_tea: { roof: '#2f4a3a', roof2: '#46705a', sign: 'TEA', ink: '#e0ffe8', logo: 'leaf', goods: ['#5a8a3e', '#c8b080', '#2f4a3a'] },
+    store_souvenir: { roof: '#7a2a2a', roof2: '#a83a3a', sign: 'GIFTS', ink: '#ffe0c0', logo: 'gift', goods: ['#e0393b', '#ffd34d', '#ffffff'] },
     store_ski: { roof: '#1f5a7a', roof2: '#2f7fa8', sign: 'SKI RENTAL', ink: '#e0f4ff', logo: 'tools', goods: ['#e0393b', '#ffd34d', '#3a6fd1'] }, // Snowcrest (release 20e)
     store_cocoa: { roof: '#6b3a1f', roof2: '#9a5a2e', sign: 'HOT COCOA', ink: '#ffe0c0', logo: 'ramen', goods: ['#6b3a1f', '#f4f4f4', '#e0393b'] }, // Snowcrest (release 20c)
     store_icecream: { roof: '#d86aa0', roof2: '#f29ac4', sign: 'ICE CREAM', ink: '#ffe0f0', logo: 'icecream', goods: ['#ffd9e8', '#f2e2c4', '#8a5d38'] },
@@ -256,10 +264,10 @@
     if (d >= 0) { glass(3, d - 4); glass(d + 18, W - d - 21); px(d + 1, gy - 1, dark, 14, base - gy + 1); px(d + 2, gy, '#8fcbef', 12, base - gy); px(d + 7, gy, dark, 2, base - gy); px(d + 3, gy + 1, 'rgba(255,255,255,.6)', 1, 5); }
     else glass(3, W - 6);
   }
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation' || kind === 'shrine'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
-    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : 16, H = b.h * 16 + extra;
+    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : b.kind === 'shrine' ? 22 : 16, H = b.h * 16 + extra;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
@@ -282,6 +290,7 @@
     }
     else if (b.kind === 'rocketkeep') keepArt(g, px, W, H, doorX);
     else if (b.kind === 'cablestation') cableArt(g, px, W, H, doorX);
+    else if (b.kind === 'shrine') shrineArt(g, px, W, H);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
@@ -327,6 +336,21 @@
     px(cx - 1, cy - 1, '#3a2616', 3, 3);
     // Ivy creeping up the keep.
     for (const [x, y] of [[16, 58], [17, 54], [15, 50], [W - 17, 60], [W - 16, 55]]) { px(x, y, '#3f7a3a', 2, 2); px(x + 1, y - 2, '#4f9a46', 1, 2); }
+  }
+  // Hoshiyuki Shrine (release 20f): vermilion pillars on a stone base, a deep curved roof of dark tiles, the bell rope
+  // and shimenawa with its paper streamers, an offering box, a gold crest under the gable.
+  function shrineArt(g, px, W, H) {
+    const base = H - 3, top = base - 32;
+    px(2, base - 6, '#8b8494', W - 4, 6); px(2, base - 6, '#a8a2b0', W - 4, 1);
+    px(8, top + 6, '#e8dcc4', W - 16, base - 6 - top - 6);
+    for (const x of [6, W / 2 - 2, W - 10]) { px(x, top + 4, '#b0222e', 4, base - 6 - top - 4); px(x, top + 4, '#d84a3a', 1, base - 6 - top - 4); }
+    g.fillStyle = '#2a2430'; g.beginPath(); g.moveTo(-4, top + 6); g.quadraticCurveTo(W / 2, top - 10, W + 4, top + 6); g.lineTo(W - 2, top - 2); g.quadraticCurveTo(W / 2, top - 22, 2, top - 2); g.fill();
+    g.fillStyle = '#3a3440'; g.beginPath(); g.moveTo(4, top - 2); g.quadraticCurveTo(W / 2, top - 20, W - 4, top - 2); g.lineTo(W - 8, top - 6); g.quadraticCurveTo(W / 2, top - 22, 8, top - 6); g.fill();
+    g.fillStyle = '#d9a93a'; g.beginPath(); g.arc(W / 2, top - 4, 3, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#d9c79a'; g.lineWidth = 2; g.beginPath(); g.moveTo(10, top + 8); g.quadraticCurveTo(W / 2, top + 14, W - 10, top + 8); g.stroke();
+    for (let i = 0; i < 4; i++) { const x = 16 + i * ((W - 32) / 3); px(x, top + 10, '#ffffff', 2, 5); px(x + 1, top + 14, '#ffffff', 2, 2); }
+    px(W / 2 - 1, top + 10, '#c0392b', 2, 14); px(W / 2 - 3, top + 8, '#d9a93a', 6, 3);
+    px(W / 2 - 8, base - 12, '#5a3a20', 16, 6); for (let x = W / 2 - 7; x < W / 2 + 8; x += 2) px(x, base - 12, '#3a2616', 1, 6);
   }
   // A cable car station (release 20e): a stone base, a timber hall, a steep roof, the drive wheel turning in its open
   // tower on top, CABLE CAR on the sign, warm windows.

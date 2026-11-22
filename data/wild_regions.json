@@ -13821,6 +13821,16 @@
           ]
         },
         {
+          "id": "hoshiyuki",
+          "name": "Hoshiyuki Village",
+          "unlock": 38,
+          "levels": [
+            38,
+            42
+          ],
+          "wild": []
+        },
+        {
           "id": "aurora_ridge",
           "name": "Aurora Ridge",
           "unlock": 38,

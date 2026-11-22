@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "27"; // release 20a: Region 4, the Frostveil Tundra
+const DATA_V: &str = "28"; // release 20f: Hoshiyuki Village
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
