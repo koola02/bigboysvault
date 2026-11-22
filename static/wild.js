@@ -2126,10 +2126,20 @@
       menu.replaceChildren(...list.map((b) => { const it = META.items.find((i) => i.key === b); const o = opt(it ? it.name : b, `You Have ${S.items[b]}`, 'catch', () => act({ kind: 'catch', ball: b })); o.style.setProperty('--oc', BALL_C[b]); return o; }), backBtn());
     }
     function itemMenu() {
+      // Release 18a: every healing item in the bag that would help someone on the team, the one out first; then who.
       menu.className = 'wb-menu';
-      const list = ['potion', 'super-potion', 'full-heal'].filter((b) => (S.items || {})[b] > 0);
-      if (!list.length) { text.textContent = 'You have no healing items. The Pokémart sells Potions.'; menu.replaceChildren(backBtn()); return; }
-      menu.replaceChildren(...list.map((b) => { const it = META.items.find((i) => i.key === b); return opt(it ? it.name : b, `You Have ${S.items[b]}`, 'items', () => act({ kind: 'item', item: b })); }), backBtn());
+      const team = [...S.party].sort((a, b) => (b.id === mineId) - (a.id === mineId));
+      const helps = (k, p) => (p.uses || []).some((u) => u[0] === k);
+      const list = BATTLE_ITEMS.filter((k) => (S.items || {})[k] > 0 && team.some((p) => helps(k, p)));
+      if (!list.length) { text.textContent = Object.keys(S.items || {}).some((k) => BATTLE_ITEMS.includes(k)) ? 'None of your items would help right now.' : 'You have no healing items. The Pokémart sells Potions.'; menu.replaceChildren(backBtn()); return; }
+      const who = (k) => {
+        const fit = team.filter((p) => helps(k, p));
+        if (fit.length === 1 && fit[0].id === mineId) return act({ kind: 'item', item: k, mon: mineId });
+        text.textContent = `Use the ${itemName(k)} on…`;
+        menu.replaceChildren(...team.map((p) => opt(p.call || p.name, `${p.id === mineId ? 'Out Now · ' : ''}HP ${p.hp}/${p.max}${p.status ? ` · ${STATUS[p.status]}` : ''}`, 'items', () => act({ kind: 'item', item: k, mon: p.id }), !helps(k, p))), opt('Back', null, 'run wb-back', itemMenu));
+      };
+      text.textContent = 'Which item?';
+      menu.replaceChildren(...list.map((k) => { const o = opt(itemName(k), `You Have ${S.items[k]}`, 'items wb-itm', () => who(k)); o.prepend(itemIcon(k)); return o; }), backBtn());
     }
     function switchMenu(forced) {
       text.textContent = 'Choose a Pokémon to send out.';
@@ -2528,7 +2538,11 @@
     const move = async (ids) => { try { await api('party', { ids }); show('team'); } catch (e) { toast(e.message); } };
     const teamIds = () => S.party.map((x) => x.id);
     // A card with one quick button under it (To Storage / To Team).
-    const slot = (p, btn) => h('div', { class: 'wm-slot' }, monCard(p, () => show('mon', p.id)), btn);
+    const slot = (p, btn) => {
+      const need = fitsOwned(p).find((u) => u[1] === 'cure' || u[1] === 'revive' || (u[1] === 'heal' && p.hp < p.max * 0.6));
+      const fix = need ? h('button', { type: 'button', class: 'wm-quick fix', onclick: () => useOn(need[0], p.id, body, () => show('team')) }, itemIcon(need[0]), `${itemName(need[0])} · ${useWhy(need[0], need[1], p)}`) : null;
+      return h('div', { class: 'wm-slot' }, monCard(p, () => show('mon', p.id)), fix, btn);
+    };
     body.append(h('h3', { class: 'wm-h3' }, 'My Card'), h('div', { class: 'wm-card' },
       h('div', { class: 'wt-shown' }, onCard.map((p) => h('button', { type: 'button', class: 'wt-mini', onclick: () => show('mon', p.id) }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`)))),
       h('small', { style: 'color:var(--faint)' }, (S.favorites || []).length ? 'Other trainers see these Pokémon on your card. Tap one, then Take Off My Card to change it.' : 'Other trainers see your rarest Pokémon. Tap a Pokémon below, then Show On My Card to choose your own 5.')));
@@ -2588,10 +2602,11 @@
       !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
       (S.favorites || []).includes(id) ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('favorites', { ids: S.favorites.filter((x) => x !== id) })) }, 'Take Off My Card') : h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => { const now = (S.favorites || []).length ? S.favorites : []; if (now.length >= 5) throw new Error('Your card shows 5 Pokémon. Take one off first.'); return api('favorites', { ids: [...now, id] }); }) }, 'Show On My Card'),
       S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('buddy', { mon: 0 })) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('buddy', { mon: id })) }, 'Make Buddy'),
-      h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: id }) }, 'Use Item'));
+      null);
     body.append(actions, h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+        monItems(body, p, show, false),
         h('div', { class: 'wm-card' }, h('h3', null, 'Stats'), ...p.stats.map((v, i) => h('div', { class: 'wm-stat' }, h('span', null, statNames[i]), h('b', { class: i && i === p.nature_up ? 'up' : i && i === p.nature_down ? 'down' : '' }, i === 0 ? `${p.hp}/${v}` : v), h('i', { style: `--p:${Math.min(100, v / (p.level * 2.2 + 20) * 100)}%;--sc:${['#5fe07a', '#ef5a4b', '#f2c94c', '#6cb8ff', '#7ee2a8', '#ff7ab6'][i]}` }))),
           h('div', { class: 'wb-xp', title: 'Experience To The Next Level' }, h('i', { style: `width:${Math.min(100, (100 * (p.xp - p.xp_from)) / Math.max(1, p.xp_next - p.xp_from))}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, p.xp_next - p.xp).toLocaleString()} Exp. to Lv. ${p.level + 1}`)),
         h('div', { class: 'wm-card' }, h('h3', null, 'Moves'), h('div', { class: 'wm-moves' }, p.moves.map((x) => h('div', { class: 'wm-move', style: `--tc:${TYPE_C[x.type]}` }, h('b', null, x.name), h('small', null, `${title(x.type)} · ${CLS[x.cls] || 'Status'}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`))))),
@@ -2720,9 +2735,46 @@
           isSeen ? h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)), h('div', { class: 'wa-chips' }, chain.map((c) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(c === s), onclick: () => show('entry', Object.keys(D.species).find((k) => D.species[k] === c)) }, (S.seen || []).some((k) => D.species[k] === c) ? c.name : '???')))) : null)));
   }
   const ITEM_INFO = { 'ability-capsule': 'Switches a Pokémon to its other ability.', everstone: 'A Pokémon holding it won’t evolve by level or friendship. Use another on it to take it back.', 'adamant-mint': 'Stats follow Adamant: more Attack, less Sp. Atk.', 'jolly-mint': 'Stats follow Jolly: more Speed, less Sp. Atk.', 'modest-mint': 'Stats follow Modest: more Sp. Atk, less Attack.', 'timid-mint': 'Stats follow Timid: more Speed, less Attack.', 'bold-mint': 'Stats follow Bold: more Defense, less Attack.', 'calm-mint': 'Stats follow Calm: more Sp. Def, less Attack.', 'serious-mint': 'Stats follow Serious: no change.', 'quick-ball': 'Five times as good on the first turn of a battle.', 'timer-ball': 'Better the longer a battle goes on, up to four times.', 'dusk-ball': 'Three times as good at night and in caves.', 'net-ball': 'Three and a half times as good on Water and Bug Pokémon.', 'dive-ball': 'Three and a half times as good by the lake and the shore.', 'nest-ball': 'Better on low-level Pokémon, up to four times.', 'repeat-ball': 'Three and a half times as good on a kind you have caught before.', 'level-ball': 'Better when your Pokémon is a higher level, up to eight times.', 'heal-ball': 'A Pokémon caught with it is fully healed.', 'friend-ball': 'A Pokémon caught with it is friendly at once.', 'luxury-ball': 'A Pokémon caught with it grows friendly twice as fast.', 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is. Even it can miss the rarest Pokémon, and high levels are harder.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
+  Object.assign(ITEM_INFO, { 'hyper-potion': 'Heals 120 HP.', 'full-restore': 'Heals all HP and cures any status problem.', antidote: 'Cures poison.', 'paralyze-heal': 'Cures paralysis.', 'burn-heal': 'Cures a burn.', 'ice-heal': 'Thaws a frozen Pokémon.', awakening: 'Wakes a sleeping Pokémon.', elixir: 'Gives back 10 PP to each move.', 'max-elixir': 'Gives back all PP to each move.' });
   const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
+  const itemName = (k) => (META.items.find((i) => i.key === k) || {}).name || title(k.replace(/-/g, ' '));
+  // Release 18a: the bag in groups, and what each item is for on one Pokémon (from the server's `uses`).
+  const BATTLE_ITEMS = ['potion', 'super-potion', 'hyper-potion', 'max-potion', 'full-restore', 'antidote', 'paralyze-heal', 'burn-heal', 'ice-heal', 'awakening', 'full-heal', 'revive', 'max-revive', 'elixir', 'max-elixir'];
+  const BAG_GROUPS = [
+    ['Healing', (k) => ['potion', 'super-potion', 'hyper-potion', 'max-potion', 'full-restore', 'revive', 'max-revive', 'elixir', 'max-elixir'].includes(k)],
+    ['Cures', (k) => ['antidote', 'paralyze-heal', 'burn-heal', 'ice-heal', 'awakening', 'full-heal'].includes(k)],
+    ['Poké Balls', (k) => !!BALL_C[k]],
+    ['Evolution Stones', (k) => k.endsWith('-stone')],
+    ['Training', () => true],
+  ];
+  const STATUS_WORD = { psn: 'Poison', tox: 'Bad Poison', par: 'Paralysis', brn: 'Burn', frz: 'Freezing', slp: 'Sleep' };
+  function useWhy(k, why, p) {
+    if (why === 'cure') return `Cures ${STATUS_WORD[p.status] || 'Status'}`;
+    if (why === 'revive') return k === 'max-revive' ? 'Revives With Full HP' : 'Revives With Half HP';
+    if (why === 'heal') { const n = { potion: 20, 'super-potion': 50, 'hyper-potion': 120 }[k]; return n ? `Heals ${Math.min(n, p.max - p.hp)} HP` : 'Heals All HP'; }
+    if (why === 'pp') return 'Restores PP';
+    if (why === 'evolve') return 'Evolves It';
+    if (why === 'level') return `Up To Lv. ${p.level + 1}`;
+    return title((itemInfo(k).split(':')[0] || '').replace(/\.$/, '')).slice(0, 40);
+  }
+  // The items in the bag that fit this Pokémon, best first.
+  const fitsOwned = (p) => (p.uses || []).filter((u) => (S.items || {})[u[0]] > 0 || (u[0] === 'everstone' && p.everstone));
+  async function useOn(k, id, body, back) {
+    try {
+      const j = await api('use', { item: k, mon: id }); const ev = j.events || [];
+      const evo = ev.find((e) => e.t === 'evolve');
+      if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); for (const a of S.learn || []) await learnScene(a); openMenu('team'); return; }
+      ev.forEach((e) => e.text && toast(e.text)); back();
+    } catch (e) { toast(e.message); }
+  }
   function ballIcon(k) { return h('span', { class: 'wb-ball', style: `position:static;--bc:${BALL_C[k]}` }); }
   function itemIcon(k) {
+    // Release 18a: the item's own picture (src/wild_web.rs `item_pic`); the drawn shape only if it can't load.
+    const im = h('img', { class: 'wi-pic', src: `${API}/items/${k}.png`, alt: '', loading: 'lazy' });
+    im.onerror = () => { im.replaceWith(itemShape(k)); };
+    return im;
+  }
+  function itemShape(k) {
     if (BALL_C[k]) return ballIcon(k);
     const col = { potion: '#a35ad8', 'super-potion': '#e2575a', 'full-heal': '#f2c94c', revive: '#f2d35a', 'max-potion': '#3b8fe5', 'max-revive': '#ffd34d', 'rare-candy': '#6cb8ff' }[k] || { 'leaf-stone': '#4caf50', 'fire-stone': '#ef6c2a', 'water-stone': '#3b8fe5', 'thunder-stone': '#e5c400', 'moon-stone': '#8a8aa8', 'sun-stone': '#ffb63a', 'dusk-stone': '#4a3a6a', 'dawn-stone': '#c9a7f0', 'shiny-stone': '#f4f0d0', 'ice-stone': '#9fe0f0' }[k] || '#aaa';
     return h('span', { style: `width:26px;height:${k.endsWith('-stone') ? 22 : 30}px;border-radius:${k.endsWith('-stone') ? '50% 50% 45% 45%' : '6px 6px 9px 9px'};background:${col};box-shadow:inset 0 0 0 2px rgba(0,0,0,.35), inset 4px 4px 0 rgba(255,255,255,.3)` });
@@ -2730,18 +2782,43 @@
   function bagTab(body, arg, show) {
     const items = Object.entries(S.items || {}).filter(([, n]) => n > 0);
     const forMon = arg && arg.mon;
-    if (forMon) { const p = [...S.party, ...(S.storage || [])].find((x) => x.id === forMon); body.append(h('p', { class: 'wd-count' }, `Choose an item for ${p ? p.name : 'your Pokémon'}.`)); }
     if (!items.length) { body.append(h('p', { class: 'wm-empty' }, 'Your bag is empty. The Pokémart in Pinewood Village sells Poké Balls and Potions.')); return; }
     const pickMon = (item) => {
-      const list = h('div', { class: 'wm-list' }, S.party.map((p) => monCard(p, async () => { try { const j = await api('use', { item, mon: p.id }); const ev = j.events || []; const evo = ev.find((e) => e.t === 'evolve'); if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); for (const a of S.learn || []) await learnScene(a); openMenu('team'); return; } ev.forEach((e) => e.text && toast(e.text)); show('bag'); } catch (e) { toast(e.message); } })));
-      body.replaceChildren(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag') }, '‹ Bag')), h('p', { class: 'wd-count' }, `Use a ${(META.items.find((i) => i.key === item) || {}).name || item} on…`), list);
+      // Only the Pokémon it would help can be chosen; the others say why not at a glance (greyed).
+      const mons = [...S.party, ...(S.storage || [])];
+      const helps = (p) => (p.uses || []).some((u) => u[0] === item);
+      const card = (p) => { const c = monCard(p, () => useOn(item, p.id, body, () => show('bag'))); if (!helps(p)) { c.disabled = true; c.classList.add('no-use'); } return c; };
+      const fit = mons.filter(helps);
+      body.replaceChildren(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag') }, '‹ Bag')),
+        h('p', { class: 'wd-count' }, fit.length ? `Use the ${itemName(item)} on…` : `The ${itemName(item)} wouldn't help any of your Pokémon right now.`),
+        h('h3', { class: 'wm-h3' }, 'Team'), h('div', { class: 'wm-list' }, S.party.map(card)),
+        ...((S.storage || []).some(helps) ? [h('h3', { class: 'wm-h3' }, 'Storage'), h('div', { class: 'wm-list' }, S.storage.filter(helps).map(card))] : []));
     };
-    body.append(...items.map(([k, n]) => {
-      const meta = META.items.find((i) => i.key === k) || { name: title(k) };
-      const usable = !BALL_C[k];
-      return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(k)), h('div', null, h('b', null, `${meta.name} × ${n}`), meta.tier ? rarityChip(meta.tier, true) : null, h('small', null, itemInfo(k))),
-        usable ? h('button', { type: 'button', class: 'wa-btn sm', onclick: async () => { if (forMon) { try { const j = await api('use', { item: k, mon: forMon }); const evo = (j.events || []).find((e) => e.t === 'evolve'); if (evo) { body.closest('.wm').remove(); closeMenuHook = null; await evolveScene(evo); openMenu('team'); return; } (j.events || []).forEach((e) => e.text && toast(e.text)); show('mon', forMon); } catch (e) { toast(e.message); } } else pickMon(k); } }, 'Use') : null);
-    }));
+    if (forMon) { const p = [...S.party, ...(S.storage || [])].find((x) => x.id === forMon); if (p) { monItems(body, p, show, true); return; } }
+    for (const [label, test] of BAG_GROUPS) {
+      const at = (k) => { const i = META.items.findIndex((x) => x.key === k); return i < 0 ? 999 : i; };
+      const here = items.filter(([k]) => test(k)).sort((a, b) => at(a[0]) - at(b[0]));
+      if (!here.length) continue;
+      items.splice(0, items.length, ...items.filter(([k]) => !test(k)));
+      body.append(h('h3', { class: 'wm-h3' }, label), ...here.map(([k, n]) => {
+        const meta = META.items.find((i) => i.key === k) || { name: title(k) };
+        return h('div', { class: 'wi-row' }, h('span', { class: 'wi-ico' }, itemIcon(k)), h('div', null, h('b', null, `${meta.name} × ${n}`), meta.tier ? rarityChip(meta.tier, true) : null, h('small', null, itemInfo(k))),
+          BALL_C[k] ? null : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => pickMon(k) }, 'Use'));
+      }));
+    }
+  }
+  // A Pokémon's items (release 18a): only those in the bag that would do something for it, the most fitting first:
+  // a cure for its own problem, a Revive when it has fainted, the smallest Potion that heals it all, then the rest.
+  function monItems(body, p, show, page) {
+    const list = fitsOwned(p);
+    const back = () => show('mon', p.id);
+    const row = ([k, why]) => h('button', { type: 'button', class: `wi-use ${['cure', 'revive', 'heal'].includes(why) ? 'need' : ''}`, onclick: () => useOn(k, p.id, body, back) },
+      h('span', { class: 'wi-ico' }, itemIcon(k)), h('span', null, h('b', null, itemName(k)), h('small', null, `${useWhy(k, why, p)} · You Have ${(S.items || {})[k] || 0}`)));
+    const card = h('div', { class: 'wm-card wi-for' }, h('h3', null, page ? `Items For ${p.call || p.name}` : 'Use An Item'),
+      list.length ? h('div', { class: 'wi-uses' }, ...list.slice(0, page ? 99 : 6).map(row)) : h('p', { class: 'wm-empty', style: 'margin:0' }, p.hp === 0 ? 'It has fainted. A Revive would bring it back.' : 'Nothing in your bag is needed right now.'),
+      !page && list.length > 6 ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('bag', { mon: p.id }) }, `All ${list.length} Items`) : null);
+    if (page) body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: back }, `‹ ${p.call || p.name}`)), card);
+    return card;
   }
   function shopTab(body, _, show) {
     const coins = h('p', { class: 'wd-count' }, `You have ${(S.money || 0).toLocaleString()} coins. Coins are earned in the game. Nothing here costs real money.`);

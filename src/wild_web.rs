@@ -1318,7 +1318,6 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
     let me = m.id;
     let now = crate::unix_now();
     let out = with_db(&app, move |c| {
-        use rusqlite::OptionalExtension;
         let tx = c.unchecked_transaction()?;
         let mine: Vec<u32> = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([me], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         let mut s = wild::load(&tx, me)?;
@@ -1575,6 +1574,49 @@ pub async fn sprite(State(app): State<App>, h: HeaderMap, Path(path): Path<Strin
         let _ = tokio::fs::create_dir_all(dir).await;
     }
     // Written beside it first, then renamed, so a half-written picture is never served.
+    let tmp = file.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &file).await;
+    }
+    Ok(send(bytes.to_vec()))
+}
+
+// ---------------------------------------------------------------- the items' pictures (release 18a)
+
+/// `GET /arcade/wild-adventures/items/{key}.png`: an item's own picture (the owner, 22 Nov 2026: "make sensible looking
+/// items, right now they are not displaying correctly in the bag"; they were drawn as coloured shapes). Fetched once
+/// from PokeAPI's item pictures and kept beside the Pokémon pictures, like `sprite`. Only the game's items.
+pub async fn item_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let Some(key) = file.strip_suffix(".png") else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    if !wild::ITEMS.iter().map(|i| i.0).chain(wild::RARE_ITEMS.iter().map(|i| i.0)).any(|k| k == key) {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    let file = SPRITE_DIR.join("items").join(format!("{key}.png"));
+    let send = |bytes: Vec<u8>| ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response();
+    if let Ok(bytes) = tokio::fs::read(&file).await {
+        return Ok(send(bytes));
+    }
+    let url = format!("https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/{key}.png");
+    let Ok(res) = app.http.get(url).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(15)).send().await else {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now."));
+    };
+    if !res.status().is_success() {
+        return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+    }
+    let Ok(bytes) = res.bytes().await else { return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")) };
+    if bytes.len() > 200_000 {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "That picture is too big."));
+    }
+    if let Some(dir) = file.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
     let tmp = file.with_extension(format!("part{}", std::process::id()));
     if tokio::fs::write(&tmp, &bytes).await.is_ok() {
         let _ = tokio::fs::rename(&tmp, &file).await;

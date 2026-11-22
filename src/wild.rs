@@ -452,7 +452,7 @@ pub fn catch_chance(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
-pub const ITEMS: [(&str, &str, u32); 34] = [
+pub const ITEMS: [(&str, &str, u32); 42] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
@@ -481,7 +481,17 @@ pub const ITEMS: [(&str, &str, u32); 34] = [
     ("serious-mint", "Serious Mint", 4000),
     ("potion", "Potion", 300),
     ("super-potion", "Super Potion", 700),
+    ("hyper-potion", "Hyper Potion", 1500),
+    ("full-restore", "Full Restore", 3000),
+    // Cures for one status problem each, and PP (release 18a; the owner, 22 Nov 2026: "if a pokemon is poisoned,
+    // antidote automatically appears").
+    ("antidote", "Antidote", 200),
+    ("paralyze-heal", "Paralyze Heal", 300),
+    ("burn-heal", "Burn Heal", 300),
+    ("ice-heal", "Ice Heal", 300),
+    ("awakening", "Awakening", 300),
     ("full-heal", "Full Heal", 600),
+    ("elixir", "Elixir", 1800),
     ("revive", "Revive", 1500),
     ("leaf-stone", "Leaf Stone", 2100),
     ("fire-stone", "Fire Stone", 2100),
@@ -1486,7 +1496,12 @@ pub struct Battle {
 pub enum Action {
     Fight { slot: usize },
     Catch { ball: String },
-    Item { item: String },
+    Item {
+        item: String,
+        /// Which Pokémon on the team (release 18a); 0 for the one out.
+        #[serde(default)]
+        mon: u64,
+    },
     Run,
     Switch { mon: u64 },
 }
@@ -1648,13 +1663,22 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             let why = ["Oh no! The Pokémon broke free!", "Aww! It appeared to be caught!", "Aargh! Almost had it!", "Shoot! It was so close, too!"][shakes.min(3) as usize];
             ev.push(json!({ "t": "text", "text": why }));
         }
-        Action::Item { item } => {
-            let mine = &mut save.mons[mine_idx];
-            let text = use_on(mine, &item)?;
-            let hp = mine.hp;
-            let max = mine.max_hp();
+        Action::Item { item, mon } => {
+            // Any Pokémon on the team (release 18a): the one out, or one waiting (a Revive brings one back to send out).
+            let target = if mon == 0 { b.mine } else { mon };
+            if target != b.mine && !save.party.contains(&target) {
+                return Err("That Pokémon isn't on your team.".into());
+            }
+            let idx = save.mons.iter().position(|m| m.id == target).ok_or("That Pokémon isn't on your team.")?;
+            let had = !save.mons[idx].status.is_empty();
+            let text = use_on(&mut save.mons[idx], &item)?;
+            let (hp, max, cleared) = (save.mons[idx].hp, save.mons[idx].max_hp(), had && save.mons[idx].status.is_empty());
             take_item(save, &item)?;
-            ev.push(json!({ "t": "heal", "side": "me", "hp": hp, "max": max, "status_cleared": item == "full-heal", "text": text }));
+            if target == b.mine {
+                ev.push(json!({ "t": "heal", "side": "me", "hp": hp, "max": max, "status_cleared": cleared, "text": text }));
+            } else {
+                ev.push(json!({ "t": "text", "text": text }));
+            }
         }
         Action::Switch { .. } if !b.npc.is_empty() => return Err("It's one on one: no switching in this battle.".into()),
         Action::Switch { mon } => {
@@ -1776,29 +1800,73 @@ fn take_item(save: &mut Save, item: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The status problems each cure takes away (release 18a).
+pub fn cures(item: &str) -> &'static [&'static str] {
+    match item {
+        "antidote" => &["psn", "tox"],
+        "paralyze-heal" => &["par"],
+        "burn-heal" => &["brn"],
+        "ice-heal" => &["frz"],
+        "awakening" => &["slp"],
+        "full-heal" | "full-restore" => &["psn", "tox", "par", "brn", "frz", "slp"],
+        _ => &[],
+    }
+}
+const STATUS_WORDS: [(&str, &str); 6] = [("psn", "poisoned"), ("tox", "badly poisoned"), ("par", "paralyzed"), ("brn", "burned"), ("frz", "frozen"), ("slp", "asleep")];
+
 /// A healing item on one Pokémon. Returns what happened, or why it can't be used.
 fn use_on(m: &mut Mon, item: &str) -> Result<String, String> {
     let name = m.data().name.clone();
     match item {
-        "potion" | "super-potion" => {
+        "potion" | "super-potion" | "hyper-potion" => {
             if m.fainted() {
                 return Err(format!("{name} has fainted. Use a Revive."));
             }
             if m.hp == m.max_hp() {
                 return Err(format!("{name}'s HP is already full."));
             }
-            let amount = if item == "potion" { 20 } else { 50 };
+            let amount = match item { "potion" => 20, "super-potion" => 50, _ => 120 };
             let before = m.hp;
             m.hp = (m.hp + amount).min(m.max_hp());
             Ok(format!("{name} got back {} HP.", m.hp - before))
         }
-        "full-heal" => {
-            if m.status.is_empty() || m.fainted() {
+        "antidote" | "paralyze-heal" | "burn-heal" | "ice-heal" | "awakening" | "full-heal" => {
+            if m.fainted() {
+                return Err(format!("{name} has fainted. Use a Revive."));
+            }
+            if m.status.is_empty() {
                 return Err(format!("{name} doesn't need that."));
+            }
+            if !cures(item).contains(&m.status.as_str()) {
+                let was = STATUS_WORDS.iter().find(|x| x.0 == m.status).map_or("unwell", |x| x.1);
+                return Err(format!("{name} is {was}. A {} won't cure that.", item_name(item)));
             }
             m.status.clear();
             m.sleep = 0;
             Ok(format!("{name} is healthy again."))
+        }
+        "full-restore" => {
+            if m.fainted() {
+                return Err(format!("{name} has fainted. Use a Revive."));
+            }
+            if m.hp == m.max_hp() && m.status.is_empty() {
+                return Err(format!("{name} doesn't need that."));
+            }
+            m.hp = m.max_hp();
+            m.status.clear();
+            m.sleep = 0;
+            Ok(format!("{name} is fully healed."))
+        }
+        "elixir" | "max-elixir" => {
+            let full = m.moves.iter().all(|(k, pp)| *pp >= mv(k).map_or(0, |x| x.pp));
+            if full {
+                return Err(format!("{name}'s moves have all their PP."));
+            }
+            for (k, pp) in &mut m.moves {
+                let top = mv(k).map_or(*pp, |x| x.pp);
+                *pp = if item == "elixir" { (*pp + 10).min(top) } else { top };
+            }
+            Ok(format!("{name}'s moves got their PP back."))
         }
         "revive" | "max-revive" => {
             if !m.fainted() {
@@ -1820,6 +1888,64 @@ fn use_on(m: &mut Mon, item: &str) -> Result<String, String> {
         }
         _ => Err("That can't be used here.".into()),
     }
+}
+
+/// The items that would do something for this Pokémon now, the most fitting first (release 18a; the owner: "When
+/// clicking on a pokemon from the team menu there should be an option of using items accordingly and with logic like
+/// if a pokemon is poisoned, antidote automatically appears"). Each with why: cure, revive, heal, pp, evolve, level,
+/// train. The game shows the ones in the bag.
+pub fn item_uses(m: &Mon) -> Vec<(&'static str, &'static str)> {
+    let mut out: Vec<(&'static str, &'static str)> = vec![];
+    if m.fainted() {
+        out.extend(["revive", "max-revive"].map(|k| (k, "revive")));
+        return out;
+    }
+    // A cure for just this problem first, then the ones that cure everything.
+    if !m.status.is_empty() {
+        for k in ["antidote", "paralyze-heal", "burn-heal", "ice-heal", "awakening"] {
+            if cures(k).contains(&m.status.as_str()) {
+                out.push((k, "cure"));
+            }
+        }
+        out.push(("full-heal", "cure"));
+        out.push(("full-restore", "cure"));
+    }
+    // HP: the smallest that heals it all first, then the rest from small to large.
+    let missing = m.max_hp().saturating_sub(m.hp);
+    if missing > 0 {
+        let mut heals: Vec<(&'static str, u32)> = vec![("potion", 20), ("super-potion", 50), ("hyper-potion", 120), ("max-potion", u32::MAX)];
+        if m.status.is_empty() {
+            heals.push(("full-restore", u32::MAX));
+        }
+        let first = heals.iter().position(|h| h.1 >= missing).unwrap_or(heals.len() - 1);
+        let order: Vec<usize> = std::iter::once(first).chain((0..heals.len()).filter(|i| *i != first)).collect();
+        for i in order {
+            out.push((heals[i].0, "heal"));
+        }
+    }
+    if use_on(&mut m.clone(), "elixir").is_ok() {
+        out.extend([("elixir", "pp"), ("max-elixir", "pp")]);
+    }
+    for e in m.data().evolves.iter().filter(|e| e.kind == "item" && e.item.ends_with("-stone") && gender_ok(e, m)) {
+        if let Some(k) = ITEMS.iter().map(|i| i.0).chain(RARE_ITEMS.iter().map(|i| i.0)).find(|k| *k == e.item) {
+            out.push((k, "evolve"));
+        }
+    }
+    if m.level < 100 && !m.away {
+        out.push(("rare-candy", "level"));
+    }
+    if m.data().abilities.len() >= 2 {
+        out.push(("ability-capsule", "train"));
+    }
+    out.push(("everstone", "train"));
+    for (k, nat) in MINTS {
+        if m.eff_nature() != nat {
+            out.push((k, "train"));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|x| seen.insert(x.0));
+    out
 }
 
 /// The wild Pokémon fainted: experience for everyone who fought, coins, and the trainer's experience.
@@ -2394,8 +2520,9 @@ pub fn visit(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
 
 /// The rare shelf (the owner, 21 Nov 2026: "Rotating inventory on the item shop for the rare items - atleast one rare item
 /// per rotation - price them accordingly"): (key, name, price, how many one trainer can buy while it's on the shelf).
-pub const RARE_ITEMS: [(&str, &str, u32, u32); 7] = [
+pub const RARE_ITEMS: [(&str, &str, u32, u32); 8] = [
     ("rare-candy", "Rare Candy", 4800, 3),
+    ("max-elixir", "Max Elixir", 4000, 3),
     ("max-potion", "Max Potion", 2500, 5),
     ("max-revive", "Max Revive", 4000, 3),
     ("dusk-stone", "Dusk Stone", 3000, 2),
@@ -3172,6 +3299,7 @@ fn mon_view(m: &Mon) -> Value {
         "moves": m.moves.iter().map(|(k, pp)| { let d = mv(k); json!({ "key": k, "name": d.map(|x| x.name.clone()), "type": d.map(|x| x.kind.clone()), "pp": pp, "max": d.map_or(0, |x| x.pp), "power": d.map_or(0, |x| x.power), "cls": d.map(|x| x.cls.clone()) }) }).collect::<Vec<_>>(),
         "friend": m.friend, "ball": m.ball, "caught": m.caught, "area": m.area, "types": s.types, "away": m.away, "bonus": m.bonus,
         "class": trade_class(m), "fee": trade_fee(m), "tier": if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }, "shape": s.shape,
+        "uses": item_uses(m).iter().map(|(k, why)| json!([k, why])).collect::<Vec<_>>(),
         "found": m.found, "evs": m.evs, "mint": m.mint, "everstone": m.everstone, "nature": m.nature(), "nature_up": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.1 }),
         "nature_down": engine::NATURES.iter().find(|n| n.0 == m.eff_nature()).map_or(0, |n| if n.1 == n.2 { 0 } else { n.2 }),
         "ability": abilities::title(m.ability()), "ability_text": DATA.abilities.get(m.ability()).map_or("", |a| a.text.as_str()),
@@ -4560,6 +4688,31 @@ mod tests {
     }
 
     #[test]
+    fn the_items_that_fit_a_pokemon_come_first() {
+        // Release 18a: a poisoned Pokémon is offered the Antidote first; a fainted one only Revives; the smallest Potion
+        // that heals it all leads; a cure won't work on the wrong problem.
+        let mut rng = Rng::seeded(18);
+        let mut s = trainer(&mut rng);
+        let id = s.party[0];
+        let m = s.mon_mut(id).unwrap();
+        m.status = "psn".into();
+        m.level = 40;
+        m.hp = m.max_hp() - 30;
+        let uses = item_uses(s.mon(id).unwrap());
+        assert_eq!(uses[0], ("antidote", "cure"), "{uses:?}");
+        assert!(uses.iter().position(|u| u.0 == "super-potion") < uses.iter().position(|u| u.0 == "potion"), "50 heals 30 HP, so first: {uses:?}");
+        assert!(!uses.iter().any(|u| u.0 == "burn-heal"));
+        s.items.insert("burn-heal".into(), 1);
+        assert!(use_item(&mut s, "burn-heal", id, 1, &mut rng).is_err(), "a Burn Heal won't cure poison");
+        s.items.insert("antidote".into(), 1);
+        use_item(&mut s, "antidote", id, 1, &mut rng).unwrap();
+        assert!(s.mon(id).unwrap().status.is_empty());
+        s.mon_mut(id).unwrap().hp = 0;
+        let uses = item_uses(s.mon(id).unwrap());
+        assert_eq!(uses, vec![("revive", "revive"), ("max-revive", "revive")]);
+    }
+
+    #[test]
     fn evolution_waits_for_the_trainer() {
         let mut rng = Rng::seeded(31);
         let mut s = trainer(&mut rng);
@@ -4990,10 +5143,10 @@ pub const ITEM_TIERS: [(&str, &str, u32); 6] = [
 ];
 /// Each rarity's own items.
 pub const ITEM_POOLS: [&[&str]; 6] = [
-    &["poke-ball", "potion"],
+    &["poke-ball", "potion", "antidote", "paralyze-heal", "burn-heal", "ice-heal", "awakening"],
     &["great-ball", "super-potion", "full-heal", "heal-ball", "friend-ball", "everstone"],
-    &["ultra-ball", "revive", "leaf-stone", "fire-stone", "water-stone", "thunder-stone", "moon-stone", "sun-stone", "quick-ball", "timer-ball", "dusk-ball", "net-ball", "dive-ball", "nest-ball", "repeat-ball"],
-    &["max-potion", "max-revive", "dusk-stone", "dawn-stone", "shiny-stone", "ice-stone", "level-ball", "luxury-ball", "adamant-mint", "jolly-mint", "modest-mint", "timid-mint", "bold-mint", "calm-mint", "serious-mint"],
+    &["ultra-ball", "revive", "hyper-potion", "elixir", "leaf-stone", "fire-stone", "water-stone", "thunder-stone", "moon-stone", "sun-stone", "quick-ball", "timer-ball", "dusk-ball", "net-ball", "dive-ball", "nest-ball", "repeat-ball"],
+    &["max-potion", "max-revive", "full-restore", "max-elixir", "dusk-stone", "dawn-stone", "shiny-stone", "ice-stone", "level-ball", "luxury-ball", "adamant-mint", "jolly-mint", "modest-mint", "timid-mint", "bold-mint", "calm-mint", "serious-mint"],
     &["rare-candy", "ability-capsule"],
     &["master-ball"],
 ];
@@ -5027,7 +5180,7 @@ pub fn item_tier(key: &str) -> &'static str {
     ITEM_POOLS.iter().position(|p| p.contains(&key)).map_or("common", |i| ITEM_TIERS[i].0)
 }
 fn healing(key: &str) -> bool {
-    matches!(key, "potion" | "super-potion" | "full-heal" | "revive" | "max-potion" | "max-revive")
+    matches!(key, "potion" | "super-potion" | "hyper-potion" | "full-heal" | "full-restore" | "revive" | "max-potion" | "max-revive" | "antidote" | "paralyze-heal" | "burn-heal" | "ice-heal" | "awakening" | "elixir" | "max-elixir")
 }
 fn stone(key: &str) -> bool {
     key.ends_with("-stone")
