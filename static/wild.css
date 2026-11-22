@@ -743,6 +743,13 @@ span.wt-mini { cursor: default; }
 .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); }
 @media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 54px); } }
 
+/* Release 19h: Other Storages, a section for each house. */
+.ws-houses { display: flex; flex-direction: column; gap: 14px; }
+.ws-house { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.ws-house-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ws-house-h .wm-h3 { margin: 6px 0 0; overflow-wrap: anywhere; }
+.ws-house-h small { color: var(--faint); font-weight: 700; font-size: .8rem; }
+.ws-count { flex: none; padding: 2px 10px; border-radius: 999px; background: var(--panel-2); color: var(--gold-hi); font: 800 .8rem/1.4 var(--font); }
 /* Release 19f: choosing three for the Grand Tournament. */
 .wg-pick { max-height: 80vh; overflow-y: auto; }
 .wg-pick .pv-grid { margin: 10px 0; }

@@ -3376,7 +3376,8 @@ pub fn view(save: &Save, now: i64) -> Value {
         "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "arena": arenas_view(save, now), "grand": grand_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
         "towns": TOWNS.iter().map(|t| json!({ "id": t.0, "name": t.1, "region": REGION_NAMES.get(t.2).copied().unwrap_or(""), "map": t.3, "x": t.4, "y": t.5, "open": town_open(save, t.0) })).collect::<Vec<_>>(),
         "rank": rank(level), "rewards": LEVEL_REWARDS.iter().map(|r| json!({ "level": r.0, "name": r.1, "text": r.2, "live": r.3, "reached": level >= r.0 })).collect::<Vec<_>>(),
-        "home": save.home.iter().filter_map(|id| save.mon(*id)).map(mon_view).collect::<Vec<_>>(),
+        // Release 19h: what a Pokémon at a house could evolve into (it evolves once it's back).
+        "home": save.home.iter().filter_map(|id| save.mon(*id)).map(|m| { let mut v = mon_view(m); v["evolve"] = json!(ready_into(m, now)); v }).collect::<Vec<_>>(),
         "home_house": save.home_house,
         "finds_today": save.finds_today, "finds_a_day": FINDS_A_DAY,
         "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps, "pvp_battles": save.pvp_battles, "pvp_wins": save.pvp_wins,

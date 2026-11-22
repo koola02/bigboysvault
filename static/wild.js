@@ -3321,12 +3321,69 @@
     q.addEventListener('input', () => { shown = 60; draw(); });
     body.append(h('h3', { class: 'wm-h3' }, 'Add To My Card'), h('div', { class: 'wd-tools' }, q), grid, more); draw();
   }
-  // Other Storages (release 18n): the Training Center (how far along, how long left; collected there, as always) and the
-  // houses (brought back from here, to the team or Storage).
+  // Other Storages (release 18n; release 19h, the owner, 23 Nov 2026: each house on its own, by its name, with its
+  // count, in the same cards as Pokémon Storage, and filters that work across every house). The Training Center keeps
+  // its own section (collected there, as always).
+  const otherState = { q: '', house: '', show: '', type: '', rarity: '', lv: '', sort: 'high', shown: {} };
   function otherTab(body, _, show) {
-    const tc = S.daycare || [], home = S.home || [];
+    if (!HOUSES) { body.append(h('p', { class: 'wd-count' }, 'Loading your houses…')); refreshHouses().then(() => { if (body.isConnected) show('other'); }); return; }
+    const st = otherState, home = S.home || [], tc = S.daycare || [];
+    const owned = (HOUSES.mine || []).map((id) => (HOUSES.houses || []).find((x) => x.id === id)).filter(Boolean).sort((a, b) => a.region - b.region || a.id - b.id);
+    const cap = (HOUSES.room || {}).cap || 0;
+    const houseOf = (p) => { const k = (S.home_house || {})[p.id]; return owned.some((x) => x.id === k) ? k : (owned[0] || {}).id; };
+    const RANK = Object.keys(RARITY);
+    const pass = (p) => {
+      const w = st.q.trim().toLowerCase();
+      if (w && !(p.call || p.name).toLowerCase().includes(w) && !p.name.toLowerCase().includes(w)) return false;
+      if (st.show === 'shiny' && !p.shiny) return false;
+      if (st.show === 'evolve' && !p.evolve) return false;
+      if (st.type && !(p.types || []).includes(st.type)) return false;
+      if (st.rarity && p.tier !== st.rarity) return false;
+      if (st.lv !== '' && Math.min(9, Math.floor((p.level - 1) / 10)) !== Number(st.lv)) return false;
+      return true;
+    };
+    const ORDER = { high: (a, b) => b.level - a.level || b.id - a.id, low: (a, b) => a.level - b.level || b.id - a.id, new: (a, b) => b.id - a.id, rarity: (a, b) => RANK.indexOf(b.tier) - RANK.indexOf(a.tier) || b.level - a.level, dex: (a, b) => (a.num || a.dex) - (b.num || b.dex), name: (a, b) => (a.call || a.name).localeCompare(b.call || b.name) };
+    const filtered = () => st.q.trim() || st.show || st.type || st.rarity || st.lv !== '';
+    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; st.shown = {}; paint(); } }, ...(label ? [h('option', { value: '' }, label)] : []), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === String(v) }, l)));
+    const results = h('div', { class: 'ws-houses' });
+    const bringBack = (p) => h('button', { type: 'button', class: 'wm-quick', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      try { const j = await api('house', { op: 'take', mon: p.id }); if (j.list) { HOUSES = j.list; yardsFromHouses(); } toast(j.text || 'Brought back.', 3000); } catch (er) { toast(er.message); }
+      show('other');
+    } }, 'Bring Back');
+    const paint = () => {
+      results.replaceChildren();
+      const matches = home.filter((p) => pass(p) && (!st.house || String(houseOf(p)) === st.house)).length;
+      results.append(h('p', { class: 'wd-count' }, !owned.length ? '' : filtered() || st.house ? `${matches} Pokémon match` : `${home.length} Pokémon at ${owned.length} house${owned.length === 1 ? '' : 's'}`));
+      if (!owned.length) results.append(h('p', { class: 'wm-empty' }, 'You don\u2019t own a house yet. Houses are for sale in Pinewood Village, Cinderpeak Town and on the Azure Coast.'));
+      for (const hs of owned) {
+        if (st.house && String(hs.id) !== st.house) continue;
+        const all = home.filter((p) => houseOf(p) === hs.id);
+        const list = all.filter(pass).sort(ORDER[st.sort] || ORDER.high);
+        if (filtered() && !list.length && !st.house) continue;
+        const n = st.shown[hs.id] || 30;
+        const grid = h('div', { class: 'ws-grid' }, list.slice(0, n).map((p) => h('div', { class: 'ws-slot' }, monCell(p, show), bringBack(p))));
+        if (!list.length) grid.append(h('p', { class: 'wm-empty' }, all.length ? 'No Pokémon here match.' : 'Nobody is staying here yet.'));
+        results.append(h('section', { class: 'ws-house', 'aria-label': hs.name },
+          h('div', { class: 'ws-house-h' }, h('h3', { class: 'wm-h3' }, hs.name, h('small', null, ` · ${hs.region_name}`)), h('span', { class: 'ws-count' }, cap ? `${all.length} Of ${cap}` : String(all.length))),
+          list.length !== all.length ? h('p', { class: 'wd-count' }, `Showing ${list.length} Of ${all.length}`) : null,
+          grid,
+          list.length > n ? h('div', { class: 'ws-more' }, h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { st.shown[hs.id] = n + 60; paint(); } }, 'Show More')) : null));
+      }
+      if (filtered() && owned.length && !matches) results.append(h('p', { class: 'wm-empty' }, 'No Pokémon at your houses match.'));
+    };
+    body.append(h('div', { class: 'wd-tools' },
+      h('input', { type: 'search', placeholder: 'Search By Name', value: st.q, 'aria-label': 'Search Your Houses', oninput: (e) => { st.q = e.target.value; st.shown = {}; paint(); } }),
+      sel('house', 'All Houses', owned.map((x) => [String(x.id), `${x.name} (${x.region_name})`])),
+      sel('show', 'All Pokémon', [['shiny', 'Shiny'], ['evolve', 'Can Evolve']]),
+      sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])),
+      sel('rarity', 'All Rarities', Object.entries(RARITY).map(([k, [l]]) => [k, l])),
+      sel('lv', 'All Levels', Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`])),
+      sel('sort', '', [['high', 'Highest Level'], ['low', 'Lowest Level'], ['new', 'Recent'], ['rarity', 'Rarest'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']])), results);
+    paint();
+    // The Training Center (unchanged: how far along, how long left; collected there).
     const pic = (p) => h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' });
-    body.append(h('h3', { class: 'wm-h3' }, `Training Center · ${tc.length}`));
+    body.append(h('div', { class: 'ws-house-h' }, h('h3', { class: 'wm-h3' }, 'Training Center'), h('span', { class: 'ws-count' }, String(tc.length))));
     if (!tc.length) body.append(h('p', { class: 'wm-empty' }, 'No Pokémon are training.'));
     else body.append(h('div', { class: 'wm-list' }, tc.map((tr) => {
       const p = tr.mon, now = nowSec(), done = now >= tr.ends;
@@ -3337,16 +3394,6 @@
         h('div', { class: 'wb-xp', title: 'Training' }, h('i', { style: `width:${pct}%` })),
         h('small', null, done ? 'Ready: collect it at the Training Center in Pinewood Village.' : `${tr.hours} hours of ${title(tr.focus || 'balanced')} training. Collect it at the Training Center in Pinewood Village.`)));
     })));
-    const houseName = (id) => (((HOUSES && HOUSES.houses) || []).find((x) => x.id === (S.home_house || {})[id]) || {}).name || 'Your House';
-    body.append(h('h3', { class: 'wm-h3' }, `At Your Houses · ${home.length}`));
-    if (!home.length) body.append(h('p', { class: 'wm-empty' }, 'No Pokémon are staying at a house.'));
-    else body.append(h('div', { class: 'wm-list' }, home.map((p) => h('div', { class: 'ws-away' }, pic(p), h('div', null,
-      h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level} · ${houseName(p.id)}`)),
-      h('button', { type: 'button', class: 'wa-btn sm', onclick: async (e) => {
-        e.currentTarget.disabled = true;
-        try { const j = await api('house', { op: 'take', mon: p.id }); if (j.list) { HOUSES = j.list; yardsFromHouses(); } toast(j.text || 'Brought back.', 3000); } catch (er) { toast(er.message); }
-        show('other');
-      } }, 'Bring Back')))));
   }
   function evoText(s) {
     if (!s.evolves || !s.evolves.length) return 'It does not evolve.';
@@ -3411,7 +3458,8 @@
   function evoCard(p, s, body, show) {
     const into = p.evolve && sp(p.evolve);
     const card = h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'), h('p', null, evoText(s)));
-    if (into) card.append(h('button', { type: 'button', class: 'wa-btn ws-evolve', onclick: () => evolveAsk(p, into, body, show) }, `Evolve Into ${into.name}`));
+    if (into && p.away) card.append(h('p', { class: 'ws-note' }, `It can evolve into ${into.name}. Bring it back first.`));
+    else if (into) card.append(h('button', { type: 'button', class: 'wa-btn ws-evolve', onclick: () => evolveAsk(p, into, body, show) }, `Evolve Into ${into.name}`));
     else if (p.everstone && (s.evolves || []).length) card.append(h('p', { class: 'ws-note' }, 'It holds an Everstone, so it won’t evolve.'));
     else if (p.away && (s.evolves || []).length) card.append(h('p', { class: 'ws-note' }, 'Bring it back first to evolve it.'));
     else if ((s.evolves || []).some((e) => e.kind === 'level' || e.kind === 'friend')) card.append(h('p', { class: 'ws-note' }, 'Not ready to evolve yet.'));

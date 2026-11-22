@@ -1,9 +1,11 @@
 // Wild Adventures: Pokémon as creatures on the map (release 17d; the owner, 22 Nov 2026: "Make Pokémon feel like actual
 // creatures inhabiting the game world rather than static sprites following the player").
 //
-// Size: from the species' real height against the trainer (the trainer's 20 pixels stand for 1.5 m), on a gentle curve
-// so giants still fit: 20 × (height ÷ 1.5 m)^0.66, never under 12 (tiny ones stay easy to see on a phone) nor over 70.
-// Pikachu 12, Charizard 22, Snorlax 25, Gyarados 53, Onix 64, Wailord 70 (the owner approved the scale, 22 Nov 2026).
+// Size: from the species' real height against the trainer (the trainer's 20 pixels stand for 1.5 m). Small ones on a
+// gentle curve, 20 × (height ÷ 1.5 m)^0.66, never under 12 (tiny ones stay easy to see on a phone); release 19h (the
+// owner, 23 Nov 2026: "Huge Pokémon still look too small ... Do not reduce the size of tiny Pokémon"): bigger ones on a
+// curve much closer to their true size against the trainer, 22 × (height ÷ 1.5 m)^0.92, whichever is larger, up to
+// 160 (was 70). Pikachu 12 and Bulbasaur 13 as before; Charizard 25, Snorlax 30, Gyarados 85, Onix 112, Wailord 160.
 // The same everywhere: the Buddy, wild Pokémon on the map, other trainers' Pokémon, the town's, yards and the Training
 // Center (where `cap` keeps the biggest inside the room).
 //
@@ -22,7 +24,7 @@
 // hovers). Cheap to draw: a few drawImage calls a Pokémon a frame, every picture fetched once.
 (function (root) {
   'use strict';
-  const TRAINER = 20, MIN = 12, MAX = 70;
+  const TRAINER = 20, MIN = 12, MAX = 160;
   const FEET = new Set(['upright', 'quadruped', 'humanoid', 'armor', 'legs']);
 
   function create(o) {
@@ -32,7 +34,8 @@
     function size(dex) {
       if (sizes.has(dex)) return sizes.get(dex);
       const s = o.species(dex), m = s && s.height ? s.height / 10 : 0.6;
-      const v = Math.round(Math.max(MIN, Math.min(MAX, TRAINER * Math.pow(m / 1.5, 0.66))));
+      const small = TRAINER * Math.pow(m / 1.5, 0.66), big = 22 * Math.pow(m / 1.5, 0.92);
+      const v = Math.round(Math.max(MIN, Math.min(MAX, Math.max(small, big))));
       if (s) sizes.set(dex, v); // remembered only once the data is in
       return v;
     }
