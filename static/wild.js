@@ -1002,66 +1002,113 @@
   // few seconds docked while a second trainer may hop in, then along the cable over the tundra (no wild Pokémon), and
   // out onto the other station's platform.
   let CABLE = null;
-  // Release 22a: the city's cars.
-  const CARS = []; let carsMap = '', lastTraffic = 0, dtFrame = 16;
-  const CAR_KINDS = [['sedan', 1, 4.5], ['sedan', 1, 4.5], ['taxi', 1, 4.8], ['bus', 2.4, 3.2], ['van', 1.4, 4], ['sports', 1, 6.2], ['police', 1, 5.4], ['sedan', 1, 5]];
-  const CAR_COLOURS = ['#c0392b', '#2f6fd1', '#e8e8ec', '#2a2a33', '#2f9e5a', '#8a8a94', '#e0a020', '#7a5aa0'];
+  // Release 22a: the city's cars. Release 25c (the owner: "Cars must be solid ... If a car encounters a trainer in its
+  // path, it must immediately stop ... Vehicles must only travel on designated roads ... follow connected road networks
+  // and respect intersections"): cars drive the road network (`m.roadGrid`): down an avenue's west lane and up its east
+  // one, east along a street's south lane and west along its north one; at each junction they go on, turn right or turn
+  // left onto a road that is really there (never east off Beach Boulevard), wait at red and amber lights (static/
+  // wild-city.js `lightGo`), for traffic crossing the junction and for room on the road they turn onto, keep their
+  // distance, and stop for anyone in front of them (trainers, other players, people walking) until the way is clear.
+  // They leave only where a road leaves the map. A trainer can't walk into a car (`carAt`).
+  const CARS = []; let carsMap = '', lastTraffic = 0, dtFrame = 16; window.WA_CARS = CARS; // (read by the browser checks)
+  const CAR_KINDS = [['sedan', 1, 4.6], ['sedan', 1, 4.4], ['sedan', 1, 4.8], ['hatch', 1, 4.6], ['hatch', 1, 4.4], ['suv', 1.2, 4.4], ['suv', 1.2, 4.2], ['pickup', 1.3, 4.3], ['taxi', 1, 5], ['taxi', 1, 4.8], ['police', 1, 5.4], ['sports', 1, 6.2], ['van', 1.4, 4], ['bus', 2.4, 3.2], ['truck', 2, 3.4]];
+  const LEFT_OF = { down: 'right', up: 'left', right: 'up', left: 'down' }, RIGHT_OF = { down: 'left', up: 'right', right: 'down', left: 'up' };
+  const VEC = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] };
+  const laneOf = (dir, jx, jy) => (dir === 'down' ? jx : dir === 'up' ? jx + 1 : dir === 'right' ? jy + 1 : jy); // a lane's column or row
+  function carAt(m, tx, ty) {
+    for (const c of CARS) {
+      const half = c.len / 2 + 0.1;
+      if (c.dir === 'up' || c.dir === 'down') { if (Math.abs(c.x - tx) < 0.6 && ty + 0.5 > c.y - half && ty - 0.5 < c.y + half) return c; }
+      else if (Math.abs(c.y - ty) < 0.6 && tx + 0.5 > c.x - half && tx - 0.5 < c.x + half) return c;
+    }
+    return null;
+  }
   function traffic(m, dt, now) {
-    const at2 = (car, d) => car.lane.dir === 'down' ? [car.lane.x, car.lane.from[1] + d] : car.lane.dir === 'up' ? [car.lane.x, car.lane.from[1] - d] : car.lane.dir === 'right' ? [car.lane.from[0] + d, car.lane.y] : [car.lane.from[0] - d, car.lane.y];
-    const inJunction = (x, y) => m.junctions.some(([jx, jy]) => x >= jx - 0.6 && x <= jx + 1.6 && y >= jy - 0.6 && y <= jy + 1.6);
-    const spawn = (lane, d) => {
-      lane.len = lane.len || Math.abs(lane.to[0] - lane.from[0]) + Math.abs(lane.to[1] - lane.from[1]);
-      if (CARS.some((o) => o.lane === lane && Math.abs(o.d - d) < 4)) return;
-      const [kind, len, top] = CAR_KINDS[Math.floor(Math.random() * CAR_KINDS.length)];
-      const car = { lane, kind, len, top: top * (0.85 + Math.random() * 0.3), d, colour: kind === 'taxi' ? '#ffd34d' : kind === 'police' ? '#f4f4f4' : kind === 'bus' ? ['#2f9e5a', '#2f6fd1', '#c0392b'][Math.floor(Math.random() * 3)] : CAR_COLOURS[Math.floor(Math.random() * CAR_COLOURS.length)] };
-      car.v = car.top * 0.8; [car.x, car.y] = at2(car, d); CARS.push(car);
-    };
-    // Arriving in the city, its roads already have traffic on them (cars that came in a while ago).
-    if (carsMap !== m.id) { CARS.length = 0; carsMap = m.id; for (let i = 0; i < 24; i++) { const ln = m.lanes[i % m.lanes.length]; ln.len = ln.len || Math.abs(ln.to[0] - ln.from[0]) + Math.abs(ln.to[1] - ln.from[1]); spawn(ln, Math.random() * ln.len); } }
+    const G = m.roadGrid; if (!G) return;
+    const W = m.w, H = m.h;
+    const inBox = (x, y, [jx, jy]) => x > jx - 0.55 && x < jx + 1.55 && y > jy - 0.55 && y < jy + 1.55;
+    const boxOf = (x, y) => m.junctions.findIndex((j) => inBox(x, y, j));
+    // The roads leaving a junction: north and south always (the avenues run the whole way), west always (the streets
+    // start at the west edge), east unless it's Beach Boulevard.
+    const exits = ([jx]) => ['down', 'up', 'left', ...(jx === G.blvd ? [] : ['right'])];
+    const model = () => { const k = CAR_KINDS[Math.floor(Math.random() * CAR_KINDS.length)]; return { kind: k[0], len: k[1], top: k[2] * (0.85 + Math.random() * 0.3) }; };
+    const colourOf = (kind) => (kind === 'taxi' ? '#ffd34d' : kind === 'police' ? '#f4f4f4' : kind === 'bus' ? ['#2f9e5a', '#2f6fd1', '#c0392b'][Math.floor(Math.random() * 3)] : kind === 'truck' ? '#e8e8ec' : WACity.CARCOL[Math.floor(Math.random() * WACity.CARCOL.length)]);
+    const room = (x, y, r) => !CARS.some((o) => Math.abs(o.x - x) + Math.abs(o.y - y) < r);
+    const add = (dir, x, y) => { if (!room(x, y, 3)) return; const md = model(); CARS.push({ dir, x, y, ...md, colour: colourOf(md.kind), v: md.top * 0.7, plan: null, turn: 0, done: -1 }); };
+    // Where cars come in: the avenues' ends and the streets' west ends.
+    const entries = [...G.av.flatMap((x) => [['down', x, -1.5], ['up', x + 1, H + 0.5]]), ...G.st.map((y) => ['right', -1.5, y + 1])];
+    if (carsMap !== m.id) {
+      CARS.length = 0; carsMap = m.id;
+      for (let i = 0; i < 40 && CARS.length < 28; i++) {
+        if (Math.random() < 0.55) { const x = G.av[Math.floor(Math.random() * G.av.length)], dir = Math.random() < 0.5 ? 'down' : 'up', y = 2 + Math.random() * (H - 4); if (boxOf(dir === 'down' ? x : x + 1, y) < 0) add(dir, dir === 'down' ? x : x + 1, y); }
+        else { const y = G.st[Math.floor(Math.random() * G.st.length)], dir = Math.random() < 0.5 ? 'right' : 'left', x = 2 + Math.random() * (G.blvd - 4); if (boxOf(x, dir === 'right' ? y + 1 : y) < 0) add(dir, x, dir === 'right' ? y + 1 : y); }
+      }
+    }
+    // Who is on foot in the road: the trainer, other players, people walking.
+    const feet = [[P.px / 16, P.py / 16]];
+    for (const o of others.values()) feet.push([o.px / 16, o.py / 16]);
+    if (life && life.groups) for (const g of life.groups.values()) if (g.present && g.def.map === m.id) for (const e of g.members) if (e.px != null) feet.push([e.px / 16, e.py / 16]);
     const step = Math.min(0.1, dt / 1000);
     for (let i = CARS.length - 1; i >= 0; i--) {
-      const car = CARS[i];
-      let want = car.top;
-      const ahead = CARS.filter((o) => o !== car && o.lane === car.lane && o.d > car.d).reduce((b2, o) => (!b2 || o.d < b2.d ? o : b2), null);
-      if (ahead && ahead.d - car.d < car.len + ahead.len * 0.5 + 1.2) want = Math.min(want, Math.max(0, ahead.v - 0.5));
-      const [nx, ny] = at2(car, car.d + car.len * 0.5 + 1.1);
-      if (Math.abs(P.px / 16 - nx) < 1 && Math.abs(P.py / 16 - ny) < 1 && P.map === m.id) want = 0;                   // a trainer in the road
-      if (!inJunction(car.x, car.y) && inJunction(nx, ny) && CARS.some((o) => o !== car && o.lane.dir !== car.lane.dir && o.lane.dir !== ({ up: 'down', down: 'up', left: 'right', right: 'left' })[car.lane.dir] && inJunction(o.x, o.y))) want = 0; // someone crossing
-      car.v += Math.max(-car.top * 2 * step, Math.min(car.top * step, want - car.v));
-      car.d += car.v * step; [car.x, car.y] = at2(car, car.d);
-      if (car.d > car.lane.len + 3) CARS.splice(i, 1);
+      const c = CARS[i], [vx, vy] = VEC[c.dir], vertical = vx === 0;
+      const front = (vertical ? c.y : c.x) + (vertical ? vy : vx) * c.len / 2;
+      let want = c.top;
+      // The car ahead in the same lane.
+      for (const o of CARS) {
+        if (o === c || o.dir !== c.dir || (vertical ? Math.abs(o.x - c.x) > 0.3 : Math.abs(o.y - c.y) > 0.3)) continue;
+        const gap = ((vertical ? o.y - c.y : o.x - c.x) * (vertical ? vy : vx)) - (c.len + o.len) / 2;
+        if (gap > -0.2 && gap < 1.4) want = Math.min(want, Math.max(0, o.v * (gap > 0.6 ? 1 : 0)));
+      }
+      // Anyone on foot just ahead.
+      for (const [fx, fy] of feet) {
+        const along = ((vertical ? fy : fx) - (vertical ? c.y : c.x)) * (vertical ? vy : vx) - c.len / 2, across = Math.abs((vertical ? fx - c.x : fy - c.y));
+        if (across < 0.8 && along > -0.6 && along < 1.7) want = 0;
+      }
+      // The next junction: decide where to go before reaching it; wait at the line if the light isn't ours, if traffic
+      // is crossing, or if there is no room where we're going.
+      const here = boxOf(c.x, c.y);
+      if (here < 0) {
+        const jn = m.junctions.findIndex(([jx, jy], k) => k !== c.done && (vertical ? laneOf(c.dir, jx, jy) === Math.round(c.x) : laneOf(c.dir, jx, jy) === Math.round(c.y)) && (() => { const start = vertical ? (vy > 0 ? jy - 0.5 : jy + 1.5) : (vx > 0 ? jx - 0.5 : jx + 1.5); const dist = (start - front) * (vertical ? vy : vx); return dist > -0.3 && dist < 2.2; })());
+        if (jn >= 0) {
+          const j = m.junctions[jn], [jx, jy] = j;
+          if (!c.plan || c.plan.j !== jn) {
+            const opts = exits(j).filter((d) => d !== ({ up: 'down', down: 'up', left: 'right', right: 'left' })[c.dir]);
+            const r = Math.random(), straight = opts.includes(c.dir), right = opts.includes(RIGHT_OF[c.dir]), left = opts.includes(LEFT_OF[c.dir]);
+            const nd = straight && r < 0.6 ? c.dir : right && (r < 0.85 || !left) ? RIGHT_OF[c.dir] : left ? LEFT_OF[c.dir] : straight ? c.dir : RIGHT_OF[c.dir];
+            c.plan = { j: jn, nd, tx: (nd === 'up' || nd === 'down') ? laneOf(nd, jx, jy) : laneOf(c.dir, jx, jy), ty: (nd === 'left' || nd === 'right') ? laneOf(nd, jx, jy) : laneOf(c.dir, jx, jy) };
+          }
+          const start = vertical ? (vy > 0 ? jy - 0.5 : jy + 1.5) : (vx > 0 ? jx - 0.5 : jx + 1.5), toLine = (start - front) * (vertical ? vy : vx);
+          const axis = vertical ? 'ns' : 'ew', [go, st] = WACity.lightGo(jn, now);
+          const crossing = CARS.some((o) => o !== c && inBox(o.x, o.y, j) && ((o.dir === 'up' || o.dir === 'down') !== vertical));
+          const [nvx, nvy] = VEC[c.plan.nd], ex = c.plan.nd === 'up' || c.plan.nd === 'down' ? c.plan.tx : (nvx > 0 ? jx + 2 : jx - 1), ey = c.plan.nd === 'left' || c.plan.nd === 'right' ? c.plan.ty : (nvy > 0 ? jy + 2 : jy - 1);
+          const full = CARS.some((o) => o !== c && o.dir === c.plan.nd && Math.abs(o.x - ex - nvx) + Math.abs(o.y - ey - nvy) < 1.8);
+          if (toLine > -0.2 && (go !== axis || st !== 'g' || crossing || full)) want = Math.min(want, toLine > 0.15 ? want * Math.min(1, toLine / 1.2) : 0);
+        }
+      } else if (c.plan && c.plan.j === here) {
+        // Turning: when the middle of the car reaches the lane it turns onto, it turns.
+        const p = c.plan;
+        if (p.nd !== c.dir && (vertical ? (c.y - p.ty) * vy >= 0 : (c.x - p.tx) * vx >= 0)) {
+          c.turn = (RIGHT_OF[c.dir] === p.nd ? 1 : -1); c.turnAt = now;
+          c.dir = p.nd; c.x = p.tx; c.y = p.ty;
+        }
+        c.done = here;
+      }
+      if (c.turn && now - (c.turnAt || 0) > 260) c.turn = 0;
+      if (boxOf(c.x, c.y) < 0 && c.done >= 0 && !inBox(c.x, c.y, m.junctions[c.done])) c.done = -1;
+      c.braking = want < c.v - 0.1;
+      c.v += Math.max(-c.top * 3 * step, Math.min(c.top * step, want - c.v));
+      const [ux, uy] = VEC[c.dir];
+      c.x += ux * c.v * step; c.y += uy * c.v * step;
+      if (c.x < -3 || c.y < -3 || c.x > W + 2 || c.y > H + 2) CARS.splice(i, 1);
     }
-    // New cars come in at a road's end, mostly on the roads the trainer can see.
+    // New cars come in where the roads come into the city, now and then.
     if (now > lastTraffic && CARS.length < 30) {
-      lastTraffic = now + 500 + Math.random() * 1200;
-      const px0 = P.px / 16, py0 = P.py / 16, near = m.lanes.filter((ln) => (ln.x != null ? Math.abs(ln.x - px0) < 14 : Math.abs(ln.y - py0) < 10));
-      const pool = near.length && Math.random() < 0.7 ? near : m.lanes;
-      spawn(pool[Math.floor(Math.random() * pool.length)], 0);
+      lastTraffic = now + 600 + Math.random() * 1400;
+      const [dir, x, y] = entries[Math.floor(Math.random() * entries.length)];
+      add(dir, x, y);
     }
   }
-  function drawCar(car, cx, cy, now) {
-    const side = car.lane.dir === 'left' || car.lane.dir === 'right', L = car.len * 16 + 6;
-    bg.save(); bg.translate(Math.round(cx + 8), Math.round(cy + 8));
-    bg.fillStyle = 'rgba(0,0,0,.25)'; if (side) bg.fillRect(-L / 2, 4, L, 4); else bg.fillRect(-6, -L / 2 + 2, 12, L);
-    if (side) {
-      if (car.lane.dir === 'left') bg.scale(-1, 1);
-      const h2 = car.kind === 'bus' || car.kind === 'van' ? 13 : car.kind === 'sports' ? 7 : 9;
-      bg.fillStyle = car.colour; bg.fillRect(-L / 2, 5 - h2, L, h2);
-      bg.fillStyle = 'rgba(190,230,255,.9)'; if (car.kind === 'bus') for (let x = -L / 2 + 3; x < L / 2 - 4; x += 6) bg.fillRect(x, -6, 4, 4); else bg.fillRect(-L / 2 + 4, 5 - h2 + 1, L - 9, Math.max(2, h2 - 6));
-      bg.fillStyle = '#16131c'; for (const wx of [-L / 2 + 4, L / 2 - 7]) { bg.beginPath(); bg.arc(wx + 1.5, 5, 2.5, 0, Math.PI * 2); bg.fill(); }
-      bg.fillStyle = '#fff6c8'; bg.fillRect(L / 2 - 1, 0, 1, 2); bg.fillStyle = '#ff4d4d'; bg.fillRect(-L / 2, 0, 1, 2);
-      if (car.kind === 'taxi') { bg.fillStyle = '#16131c'; bg.fillRect(-3, 5 - h2 - 2, 6, 2); }
-      if (car.kind === 'police') { bg.fillStyle = Math.floor(now / 200) % 2 ? '#ff4d4d' : '#3f7fff'; bg.fillRect(-2, 5 - h2 - 2, 4, 2); bg.fillStyle = '#2f6fd1'; bg.fillRect(-L / 2, 1, L, 1); }
-    } else {
-      if (car.lane.dir === 'up') bg.scale(1, -1);
-      bg.fillStyle = car.colour; bg.fillRect(-6, -L / 2, 12, L);
-      bg.fillStyle = 'rgba(190,230,255,.9)'; bg.fillRect(-5, L / 2 - 6, 10, 3); bg.fillRect(-5, -L / 2 + 2, 10, 2);
-      if (car.kind === 'police') { bg.fillStyle = Math.floor(now / 200) % 2 ? '#ff4d4d' : '#3f7fff'; bg.fillRect(-4, -1, 8, 2); }
-      if (car.kind === 'taxi') { bg.fillStyle = '#16131c'; bg.fillRect(-2, -1, 4, 2); }
-      bg.fillStyle = '#fff6c8'; bg.fillRect(-5, L / 2 - 1, 3, 1); bg.fillRect(2, L / 2 - 1, 3, 1);
-    }
-    bg.restore();
-  }
+  function drawCar(car, cx, cy, now) { WACity.car(bg, car, cx, cy, now, nightNow()); }
   async function cableFlow() {
     if (CABLE || mode !== 'world') return;
     const to = map().id === 'cable_snowcrest' ? 'Aurora Summit' : 'Snowcrest Town';
@@ -1250,6 +1297,7 @@
     }
     const gate = gateShut(m, nx, ny);
     if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
+    if (m.roadGrid && carAt(m, nx, ny)) { pathQueue = []; return; } // release 25c: cars are solid
     const rt = rideAt(m, nx, ny);
     if (rt && !solidNpc(m, nx, ny)) {
       if (!RIDE || RIDE.kind !== rt) { pathQueue = []; held.clear(); offerRide(rt); return; }
@@ -1503,7 +1551,8 @@
       if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
       if (m.marsh && MARSH[ground]) ground = MARSH[ground];
       if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
-      if (m.city && CITYGROUND[ground]) ground = CITYGROUND[ground];               // release 20a: the tundra in snow and ice
+      if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
+      if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground]; // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
       if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
         if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1603,10 +1652,13 @@
       if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); things.push({ y: y * T + 13, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
     }
     for (const b of m.buildings) {
+      if (m.city && window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
       things.push({ y: (b.y + b.h) * T - 1, draw: () => { bg.drawImage(art, dx, dy); if (m.snowy && window.WARegion) bg.drawImage(window.WARegion.snowCap(art), dx, dy); } }); // snow on the roofs (release 20a)
     }
+    // Release 25b: the city's street furniture (static/wild-city.js `prop`): trees, lamps, traffic lights, benches ...
+    if (m.props && window.WACity) { const nt = nightNow(); for (const p of m.props) { const dx = p.x * T - ox, dy = p.y * T - oy; if (dx < -32 || dy < -40 || dx > view.bw + 32 || dy > view.bh + 40) continue; things.push({ y: p.k === 'towel' ? -1e8 : p.y * T + 14.5, draw: () => window.WACity.prop(bg, p, dx, dy, now, nt) }); } }
     for (const n of m.npcs) {
       if (n.hidden) continue; // the gondola at a station's platform (drawn with the dock)
       const dx = n.x * T - ox, dy = n.y * T - oy;
@@ -1632,7 +1684,7 @@
     // logical starting point and ends at a certain point"): Voltaris City's traffic. Each car comes in where a road
     // leaves the map, keeps to its lane, waits for the car ahead, at a junction where another car is crossing and for a
     // trainer in the road, and leaves at the far edge. Sedans, taxis, buses, vans, sports cars and police cars.
-    if (m.lanes) { traffic(m, dtFrame, now, ox, oy); for (const car of CARS) { const cx = car.x * T - ox, cy = car.y * T - oy; if (cx < -60 || cy < -60 || cx > view.bw + 60 || cy > view.bh + 60) continue; things.push({ y: car.y * T + 14, draw: () => drawCar(car, cx, cy, now) }); } }
+    if (m.lanes && m.roadGrid && window.WACity) { traffic(m, dtFrame, now); for (const car of CARS) { const cx = car.x * T - ox, cy = car.y * T - oy; if (cx < -60 || cy < -60 || cx > view.bw + 60 || cy > view.bh + 60) continue; things.push({ y: car.y * T + 14, draw: () => drawCar(car, cx, cy, now) }); } }
     // Release 21a: fog drifting over Duskmire Marsh, and will-o'-wisps at night.
     if (m.marsh) over.push(() => {
       for (let i = 0; i < 6; i++) {

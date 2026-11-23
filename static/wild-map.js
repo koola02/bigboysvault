@@ -1508,31 +1508,39 @@
     const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
     const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
     const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
+    // A building that only shows (the city's offices, shops and homes: release 25a), with its sign and what it's like.
+    const block = (x, y, w, h, kind, name, opts = {}) => Object.assign(shut(building(x, y, w, h, kind, name)), opts);
     const area = (x0, y0, w, h, id, c = 'G') => { rect(m, x0, y0, w, h, c); zone(m, x0, y0, w, h, id); };
-    const AV = [34, 74, 114, 150], ST = [32, 76, 120];
+    // Release 25a (the owner, 23 Nov 2026: "Completely improve the overall visual design, building structures, road
+    // traffic, and environment of Voltaris City ... a dense and bustling urban core occupying approximately 50% of the
+    // map and a beautiful California-inspired beachfront occupying the entire eastern edge"): three avenues and Beach
+    // Boulevard run north-south, three streets east-west; the streets end at the boulevard (the beach is beyond it).
+    const AV = [34, 74, 114], BLVD = 156, ST = [32, 76, 120];
+    m.roadGrid = { av: [...AV, BLVD], st: ST, blvd: BLVD };
     // ---------------------------------------------------------------- districts
     area(0, 0, 180, 150, 'voltaris', 'L');
     area(2, 2, 32, 30, 'voltaris_labs'); area(2, 34, 32, 42, 'voltaris_labs');
     area(76, 2, 38, 30, 'skyline', 'L');
-    area(116, 2, 62, 30, 'gigawatt_plant'); area(116, 34, 34, 42, 'gigawatt_plant'); area(152, 34, 26, 42, 'gigawatt_plant');
+    area(116, 2, 37, 30, 'gigawatt_plant'); area(116, 34, 19, 14, 'gigawatt_plant');
     area(76, 78, 38, 42, 'circuit_park');
-    area(116, 78, 62, 70, 'ironport');
+    area(116, 122, 34, 16, 'ironport');
     area(2, 122, 72, 26, 'rustbelt', 'S');
     area(76, 122, 38, 26, 'circuit_park');
     // ---------------------------------------------------------------- roads and pavements
-    for (const x of AV) rect(m, x, 0, 2, 150, 'A');
-    for (const y of ST) rect(m, 0, y, 180, 2, 'A');
+    for (const x of [...AV, BLVD]) rect(m, x, 0, 2, 150, 'A');
+    for (const y of ST) rect(m, 0, y, BLVD + 2, 2, 'A');
     for (let y = 0; y < 150; y++) for (let x = 0; x < 180; x++) if (at(x, y) !== 'A' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'A')) { set(m, x, y, 'L'); }
-    for (const x of AV) for (const y of ST) { rect(m, x, y - 1, 2, 1, 'J'); rect(m, x, y + 2, 2, 1, 'J'); rect(m, x - 1, y, 1, 2, 'J'); rect(m, x + 2, y, 1, 2, 'J'); }
-    for (const x of AV) for (let y = 0; y < 150; y++) for (const xx of [x, x + 1]) if (!ST.some((s2) => y >= s2 && y <= s2 + 1)) m.z[y][xx] = 'voltaris';
-    for (const y of ST) for (let x = 0; x < 180; x++) for (const yy of [y, y + 1]) m.z[yy][x] = 'voltaris';
-    // The lanes (for the traffic): each avenue down on its west lane and up on its east; each street east on its
-    // south lane and west on its north. Cars come in where a road leaves the map and go out at the other end.
+    for (const x of [...AV, BLVD]) for (const y of ST) { rect(m, x, y - 1, 2, 1, 'J'); rect(m, x, y + 2, 2, 1, 'J'); rect(m, x - 1, y, 1, 2, 'J'); if (x !== BLVD) rect(m, x + 2, y, 1, 2, 'J'); }
+    for (const x of [...AV, BLVD]) for (let y = 0; y < 150; y++) for (const xx of [x, x + 1]) if (!ST.some((s2) => y >= s2 && y <= s2 + 1)) m.z[y][xx] = 'voltaris';
+    for (const y of ST) for (let x = 0; x <= BLVD + 1; x++) for (const yy of [y, y + 1]) m.z[yy][x] = 'voltaris';
+    // The roads' lanes, as a network for the traffic (static/wild.js `traffic`): each avenue down its west lane and up
+    // its east one; each street east on its south lane and west on its north one. Cars turn at the junctions and leave
+    // only where a road leaves the map (never onto sand or water).
+    m.junctions = [...AV, BLVD].flatMap((x) => ST.map((y) => [x, y]));
     m.lanes = [];
-    for (const x of AV) { m.lanes.push({ dir: 'down', x, from: [x, -1], to: [x, 150] }); m.lanes.push({ dir: 'up', x: x + 1, from: [x + 1, 150], to: [x + 1, -1] }); }
-    for (const y of ST) { m.lanes.push({ dir: 'right', y: y + 1, from: [-1, y + 1], to: [180, y + 1] }); m.lanes.push({ dir: 'left', y, from: [180, y], to: [-1, y] }); }
-    m.junctions = AV.flatMap((x) => ST.map((y) => [x, y]));
-    // ---------------------------------------------------------------- downtown (two blocks between the avenues)
+    for (const x of [...AV, BLVD]) { m.lanes.push({ dir: 'down', x, from: [x, -1], to: [x, 150] }); m.lanes.push({ dir: 'up', x: x + 1, from: [x + 1, 150], to: [x + 1, -1] }); }
+    for (const y of ST) { m.lanes.push({ dir: 'right', y: y + 1, from: [-1, y + 1], to: [BLVD, y + 1], end: true }); m.lanes.push({ dir: 'left', y, from: [BLVD + 1, y], to: [-1, y], start: true }); }
+    // ---------------------------------------------------------------- downtown (as before: the plaza, the mall)
     building(37, 36, 7, 4, 'centermodern', 'Poké Center'); building(45, 36, 6, 4, 'martmodern', 'Pokémart');
     for (const [x, kind, name, sg] of [[52, 'store_cafe', 'Volt Café', 'CAFE'], [57, 'store_bubbletea', 'Bubble Tea', 'BOBA'], [62, 'store_tech', 'Gadget Hub', 'TECH'], [67, 'store_fashion', 'Boutique', 'FASHION']]) { const b = building(x, 37, 5, 3, kind, name); b.sign = sg; shut(b); }
     shut(building(37, 64, 22, 7, 'mall', 'Voltaris Mall')).sign = 'VOLTARIS MALL';
@@ -1540,22 +1548,51 @@
     for (const [x, y] of [[46, 50], [62, 50]]) set(m, x, y, '~');                           // fountains in the plaza
     for (const [x, y] of [[44, 48], [48, 48], [60, 48], [64, 48], [44, 53], [48, 53], [60, 53], [64, 53]]) set(m, x, y, 'q');
     for (const [x, y] of [[40, 45], [55, 45], [70, 45], [40, 57], [55, 57], [70, 57]]) set(m, x, y, 'l');
+    // Release 25a: the plaza's corners: a condo with a café downstairs, a bank tower.
+    block(37, 44, 5, 9, 'condo', 'Plaza Condominium', { shop: 'CAFE', tint: '#c98b5a', floors: 12 });
+    block(67, 47, 5, 10, 'sky', 'First Voltaris Bank', { sign: 'BANK', tint: '#3a5a7a', floors: 16 });
     shut(building(77, 36, 6, 9, 'tower', 'Hotel Voltaris')); shut(building(84, 36, 5, 9, 'tower2', 'Office Tower'));
     shut(building(90, 36, 6, 9, 'tower', 'Office Tower')); shut(building(97, 37, 5, 3, 'store_cafe', 'Espresso Bar')).sign = 'CAFE';
     const sub = building(104, 40, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub.door[0], y: sub.door[1], to: 'underline', tx: 6, ty: 4, dir: 'down' });
     const sub2 = building(138, 108, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub2.door[0], y: sub2.door[1], to: 'underline', tx: 55, ty: 4, dir: 'down' });
     shut(building(77, 62, 12, 9, 'tower', 'Voltaris Tower'));
-    // Release 24c: the city's own Training Center, glass and steel, in place of an office tower (the owner: "Add
-    // another training center in voltaris city ... You can also enter inside it. Make it more modern than the first one").
+    // Release 24c: the city's own Training Center.
     const gym2 = building(91, 64, 6, 7, 'trainmodern', 'Voltaris Training Center');
     m.warps.push({ x: gym2.door[0], y: gym2.door[1], to: 'training_volt', tx: 10, ty: 13, dir: 'up' });
     for (const [x, kind, name, sg] of [[99, 'store_tech', 'Pokégear Store', 'TECH'], [105, 'store_bubbletea', 'Smoothie Bar', 'JUICE']]) shut(building(x, 68, 5, 3, kind, name)).sign = sg;
+    // Release 25a: the east blocks of downtown filled in: a hotel tower over the subway, fast food and a 24-hour store
+    // beside a condo, offices behind the gym.
+    block(109, 35, 4, 10, 'sky', 'Meridian Tower', { tint: '#4a6a8a', floors: 18 });
+    block(99, 55, 5, 3, 'fastfood', 'Pikaburger', { sign: 'BURGER' });
+    block(105, 55, 5, 3, 'conv', 'Volt Mart 24', { sign: '24/7' });
+    block(100, 60, 6, 6, 'condo', 'Riverside Condominium', { shop: 'BAKERY', tint: '#9a7ab0', floors: 9 });
+    block(108, 59, 4, 7, 'office', 'Circuit Offices', { tint: '#6a7a8a', floors: 10 });
     npc('joy', 40, 42, 'joy', 'down', ['Welcome to the Voltaris Pokémon Center! Our machines heal a whole team in seconds.'], { action: 'heal' });
     npc('clerk', 48, 42, 'clerk', 'down', ['Welcome to Pokémart Voltaris! Twenty-four hours, seven days.'], { action: 'shop' });
     npc('barista', 54, 41, 'vendor1', 'down', ['Oran-berry latte? It’s the city’s favourite.']);
     npc('commuter', 80, 47, 'trainerm', 'left', ['Watch the traffic! Cross at the stripes.', 'The subway gets you under the whole city. Mind the Pokémon in the tunnels.']);
     npc('shopper', 50, 60, 'shopper1', 'up', ['The mall has everything. I came for one thing and left with nine.']);
-    sign(56, 46, 'Voltaris City. Downtown. North: Skyline Rooftops. South: Circuit Park. East: Gigawatt Plant and Ironport Docks. West: Voltaris Labs.');
+    npc('burgerfan', 101, 59, 'villager1', 'up', ['Pikaburger’s lightning fries! They actually tingle.']);
+    sign(56, 46, 'Voltaris City. Downtown. North: Skyline Rooftops. South: Circuit Park. East: the Business District and Beach Boulevard. West: Voltaris Labs.');
+    // ---------------------------------------------------------------- Northside (north of downtown, release 25a)
+    // Condos and towers along the top, a row of shops facing the street, a little park between them.
+    block(37, 3, 6, 9, 'condo', 'Northside Lofts', { shop: 'CAFE', tint: '#c8906a', floors: 10 });
+    block(45, 3, 6, 9, 'condo', 'Maple Court', { shop: 'BAKERY', tint: '#8aa0c0', floors: 9 });
+    block(53, 3, 5, 10, 'office', 'Northside Clinic', { sign: 'CLINIC', tint: '#e8e8ec', floors: 6 });
+    block(60, 3, 6, 9, 'condo', 'Willow Residences', { shop: 'FLOWERS', tint: '#a08ab0', floors: 11 });
+    block(67, 3, 6, 11, 'sky', 'Northgate Tower', { tint: '#5a7a9a', floors: 18 });
+    for (const [x, w, kind, name, sg, tint] of [[37, 5, 'cafe2', 'Corner Café', 'CAFE', '#e0a040'], [43, 5, 'conv', 'Volt Mart 24', '24/7', ''], [49, 6, 'shop2', 'Page Turner Books', 'BOOKS', '#7a5aa0'], [56, 5, 'fastfood', 'Pizza Spark', 'PIZZA', '#e0393b'], [62, 5, 'cafe2', 'Tea Leaf', 'TEA', '#3f9e5a'], [68, 5, 'shop2', 'Toy Box', 'TOYS', '#2f6fd1']]) block(x, 26, w, 4, kind, name, Object.assign({ sign: sg }, tint ? { tint } : {}));
+    npc('northsider', 52, 24, 'villager2', 'down', ['Northside’s quieter than downtown. Still five cafés on one street, though.']);
+    // ---------------------------------------------------------------- the Business District (east of downtown)
+    // The plant's Generator Hall and the fenced Reactor Core stay; towers, a hotel and a shopping centre round them.
+    shut(building(120, 40, 14, 7, 'turbine', 'Generator Hall'));
+    block(117, 50, 6, 10, 'sky', 'Sparkline Tower', { tint: '#2f5f7f', floors: 20, spire: true });
+    block(125, 51, 5, 8, 'office', 'Ampere House', { tint: '#7a6a5a', floors: 11 });
+    block(132, 51, 6, 8, 'condo', 'Bayview Residences', { shop: 'DELI', tint: '#5a8a7a', floors: 12 });
+    block(117, 63, 7, 9, 'hotel', 'Grand Voltaris Hotel', { sign: 'HOTEL', tint: '#8a5a3a', floors: 13 });
+    block(126, 64, 12, 7, 'mallx', 'Galvani Shopping Centre', { sign: 'GALVANI', tint: '#5a4a8a' });
+    block(146, 58, 4, 4, 'fastfood', 'Taco Volt', { sign: 'TACOS' });
+    npc('banker', 129, 61, 'officeworker', 'down', ['The Business District never sleeps. Neither do I, apparently.']);
     // ---------------------------------------------------------------- Voltaris Heights: modern houses for sale
     m.houses = [];
     const plot = (id, x0, y0, w, kind, name) => {
@@ -1573,6 +1610,15 @@
     plot(27, 57, 82, 9, 'modern3', 'Solar Villa'); plot(28, 37, 98, 9, 'modern4', 'Garden Penthouse');
     for (const [x, y] of [[48, 100], [58, 100]]) shut(building(x, y, 8, 6, 'apartment', 'Apartments'));
     sign(66, 92, 'Voltaris Heights. Modern homes for sale.');
+    // Release 25a: the neighbourhood round them: condos along the avenue, a row of shops and cafés, a school.
+    block(67, 79, 6, 9, 'condo', 'Heights Tower', { shop: 'PHARMACY', tint: '#b07a5a', floors: 11 });
+    block(67, 95, 6, 8, 'condo', 'Linden Condominium', { shop: 'CAFE', tint: '#6a8ab0', floors: 9 });
+    block(37, 110, 6, 4, 'shop2', 'Heights Grocer', { sign: 'GROCER', tint: '#3f9e5a' });
+    block(44, 110, 5, 4, 'cafe2', 'Sunny Side Café', { sign: 'CAFE', tint: '#e0a040' });
+    block(50, 110, 5, 4, 'conv', 'Volt Mart 24', { sign: '24/7' });
+    block(56, 109, 9, 5, 'office', 'Heights School', { sign: 'SCHOOL', tint: '#c06040', floors: 3 });
+    block(67, 108, 6, 9, 'condo', 'Parkside Lofts', { shop: 'FLOWERS', tint: '#8a6aa0', floors: 10 });
+    npc('neighbour', 46, 116, 'villager2', 'up', ['The café does the best berry pancakes in the city.']);
     // ---------------------------------------------------------------- Circuit Park
     blob(m, 95, 98, 7, 4, 'W', 701, ['G']); patches(m, 76, 78, 38, 42, 9, 702); scatter(m, 76, 78, 38, 42, 'E', 0.07, 703, ['G']); scatter(m, 76, 78, 38, 42, 'F', 0.05, 704, ['G']);
     path(m, [[76, 90], [113, 90]], 'P', 1); path(m, [[95, 78], [95, 119]], 'P', 1);
@@ -1589,19 +1635,61 @@
     for (const [x, y, w, h] of [[80, 6, 8, 5], [92, 4, 10, 6], [104, 8, 7, 5], [82, 18, 9, 6], [100, 18, 9, 6]]) { rect(m, x, y, w, h, 'G'); blob(m, x + w / 2, y + h / 2, w / 2 - 1, h / 2 - 1, 'T', 720 + x, ['G']); }
     for (const [x, y] of [[90, 14], [110, 26], [78, 26]]) set(m, x, y, '|');
     sign(97, 29, 'Skyline Rooftops. Roof gardens above the city.');
-    // ---------------------------------------------------------------- Gigawatt Plant (north-east)
-    for (const [x, y] of [[120, 4], [132, 4], [154, 4]]) shut(building(x, y, 9, 9, 'cooling', 'Cooling Tower'));
-    shut(building(166, 6, 11, 6, 'turbine', 'Turbine Hall')); shut(building(120, 40, 14, 7, 'turbine', 'Generator Hall'));
-    for (let x = 118; x < 178; x += 8) { if (at(x, 22) === 'G') set(m, x, 22, '|'); if (at(x, 60) === 'G') set(m, x, 60, '|'); }
-    patches(m, 116, 14, 34, 16, 6, 731); patches(m, 116, 48, 34, 26, 6, 732); patches(m, 152, 14, 26, 60, 8, 733);
-    npc('engineer', 144, 26, 'hiker', 'left', ['The plant powers the whole city. The Pokémon round here are full of static. Careful.']);
-    // ---------------------------------------------------------------- Ironport Docks (south-east)
-    rect(m, 160, 78, 20, 72, 'W'); rect(m, 116, 140, 64, 10, 'W');
-    for (const y of [86, 100, 114, 128]) rect(m, 160, y, 14, 2, 'Q');
-    for (let i = 0, r = rand(741); i < 40; i++) { const x = 118 + Math.floor(r() * 30), y = 80 + Math.floor(r() * 56); if (at(x, y) === 'G') set(m, x, y, 'K'); }
-    patches(m, 116, 78, 42, 60, 8, 742);
-    for (let y = 78; y < 140; y++) if (at(159, y) === 'G') set(m, 159, y, 'R');
-    npc('docker', 156, 100, 'fisher', 'left', ['Ships from every region unload here. Some Pokémon stow away.']);
+    // ---------------------------------------------------------------- Gigawatt Plant (north-east, behind the beach shops)
+    for (const [x, y] of [[120, 4], [132, 4], [141, 4]]) shut(building(x, y, 9, 9, 'cooling', 'Cooling Tower'));
+    shut(building(120, 17, 11, 6, 'turbine', 'Turbine Hall'));
+    for (let x = 118; x < 152; x += 8) if (at(x, 26) === 'G') set(m, x, 26, '|');
+    patches(m, 133, 14, 18, 16, 5, 731); patches(m, 116, 25, 34, 6, 3, 732); patches(m, 116, 34, 19, 5, 2, 733);
+    npc('engineer', 138, 26, 'hiker', 'left', ['The plant powers the whole city. The Pokémon round here are full of static. Careful.']);
+    // ---------------------------------------------------------------- Ironport: the waterfront district (south-east)
+    // Warehouses and offices on the north side, a market and fast food in the middle, the dock grounds (long grass,
+    // cranes, containers) by the bay, and piers out into it.
+    block(118, 80, 10, 6, 'warehouse', 'Ironport Warehouse 1', { sign: 'IRONPORT 1', tint: '#7a5a3a' });
+    block(130, 80, 10, 6, 'warehouse', 'Ironport Warehouse 2', { sign: 'IRONPORT 2', tint: '#3a5a7a' });
+    block(142, 80, 6, 7, 'office', 'Harbour Authority', { sign: 'HARBOUR', tint: '#5a6a7a', floors: 8 });
+    block(118, 92, 6, 9, 'sky', 'Seaport Tower', { tint: '#3f6f8f', floors: 15 });
+    block(126, 93, 6, 8, 'condo', 'Wharf Lofts', { shop: 'CAFE', tint: '#a0705a', floors: 9 });
+    block(118, 105, 9, 6, 'mallx', 'Bayside Market', { sign: 'MARKET', tint: '#c07a3a' });
+    block(129, 106, 5, 4, 'fastfood', 'Fish ’n’ Volts', { sign: 'FISH', tint: '#2f6fd1' });
+    block(145, 92, 4, 6, 'office', 'Customs House', { tint: '#6a6a7a', floors: 5 });
+    rect(m, 116, 140, 37, 10, 'W');
+    for (const x of [122, 132, 142]) rect(m, x, 137, 2, 11, 'Q');
+    for (const [x, y] of [[120, 124], [128, 124], [138, 124], [146, 124]]) set(m, x, y, '|');   // cranes
+    for (let i = 0, r = rand(741); i < 26; i++) { const x = 117 + Math.floor(r() * 32), y = 123 + Math.floor(r() * 14); if (at(x, y) === 'G') set(m, x, y, 'K'); }
+    patches(m, 116, 122, 34, 15, 7, 742);
+    npc('docker', 128, 136, 'fisher', 'down', ['Ships from every region unload here. Some Pokémon stow away.']);
+    // ---------------------------------------------------------------- Beach Boulevard: the shops across from the beach
+    // A row of cafés, restaurants, surf and beach shops and a resort hotel on the inland side, the whole length.
+    const strip = [
+      [3, 5, 'resort', 'Surfside Resort', { sign: 'RESORT', tint: '#e8a070', floors: 6 }], [10, 4, 'cafe2', 'Sunset Café', { sign: 'CAFE', tint: '#f0a040' }],
+      [16, 4, 'seafood', 'Pier 7 Seafood', { sign: 'SEAFOOD', tint: '#2f8fb0' }], [22, 6, 'condo', 'Ocean Drive Lofts', { shop: 'SURF', tint: '#e0c090', floors: 7 }],
+      [36, 4, 'cafe2', 'Palm Tree Café', { sign: 'CAFE', tint: '#3fb07a' }], [42, 5, 'conv', 'Beach Mart', { sign: '24/7' }],
+      [49, 4, 'seafood', 'Crab Shack', { sign: 'CRABS', tint: '#d04030' }], [55, 6, 'condo', 'Coral Apartments', { shop: 'TACOS', tint: '#f0b0a0', floors: 8 }],
+      [63, 4, 'beachshop', 'Wave Rider Surf', { sign: 'SURF', tint: '#2fb0c0' }], [69, 4, 'icecream', 'Sea Breeze Ice Cream', { sign: 'ICE CREAM', tint: '#f080b0' }],
+      [80, 5, 'resort', 'Bayshore Hotel', { sign: 'HOTEL', tint: '#f0d0a0', floors: 8 }], [87, 4, 'cafe2', 'Driftwood Café', { sign: 'CAFE', tint: '#b08050' }],
+      [93, 6, 'condo', 'Malibu Heights', { shop: 'JUICE', tint: '#a0d0e0', floors: 9 }], [101, 4, 'seafood', 'Lobster Lounge', { sign: 'LOBSTER', tint: '#c03040' }],
+      [107, 4, 'beachshop', 'Sun & Sand', { sign: 'BEACH', tint: '#f0c040' }], [113, 5, 'conv', 'Boardwalk Mart', { sign: '24/7' }],
+      [124, 4, 'icecream', 'Scoops', { sign: 'GELATO', tint: '#f0a0c0' }], [130, 5, 'cafe2', 'Pacific Coffee', { sign: 'COFFEE', tint: '#6a4a3a' }],
+      [137, 3, 'beachshop', 'Bait & Boards', { sign: 'SURF', tint: '#3f8fd0' }],
+    ];
+    for (const [y, h, kind, name, opts] of strip) block(150, y, 5, h, kind, name, opts);
+    // ---------------------------------------------------------------- the beach (the whole east edge)
+    // A promenade with palm trees beside the boulevard, then sand, then the sea; the shore wanders a little.
+    rect(m, BLVD + 2, 0, 2, 150, 'L');
+    for (let y = 0; y < 150; y++) {
+      const shore = 169 + Math.round(Math.sin(y / 9) * 1.5 + Math.sin(y / 3.7) * 0.8);
+      for (let x = BLVD + 4; x < 180; x++) set(m, x, y, x < shore ? 'S' : 'W');
+      if (y % 4 === 1 && !ST.some((s2) => y >= s2 - 1 && y <= s2 + 2)) set(m, BLVD + 3, y, 'f');
+    }
+    for (const y of [18, 58, 98, 134]) { rect(m, 164, y, 2, 2, 'H'); m.buildings.push({ x: 164, y, w: 2, h: 2, kind: 'lifeguard', name: 'Lifeguard Tower', door: [-1, -1] }); }
+    zone(m, BLVD + 2, 0, 180 - BLVD - 2, 150, 'voltaris');
+    sign(BLVD + 2, 78, 'Voltaris Beach. Lifeguards on duty, sunrise to sunset. No Gyarados beyond the buoys.');
+    npc('surfer', 166, 40, 'kai', 'right', ['The waves on Voltaris Beach are the best on the whole coast.']);
+    npc('sunbather', 162, 72, 'marina', 'down', ['Sun, sand and a smoothie. Who needs a Gym Badge?']);
+    npc('beachkid', 161, 110, 'villager1', 'right', ['I built a sandcastle shaped like Voltaris Tower!']);
+    npc('lifeguard', 166, 100, 'riku', 'left', ['Swim between the flags, and keep an eye out for Tentacool.']);
+    npc('volleyball', 163, 125, 'aiko', 'left', ['Beach volleyball at sunset! Want to play next round?']);
+    npc('icecreamfan', 158, 71, 'shopper2', 'left', ['Sea Breeze does a Vanillite flavour. Don’t ask.']);
     // ---------------------------------------------------------------- Rustbelt Yard (south-west)
     for (let i = 0, r = rand(751); i < 70; i++) { const x = 3 + Math.floor(r() * 70), y = 123 + Math.floor(r() * 24); if (at(x, y) === 'S') set(m, x, y, 'K'); }
     patches(m, 2, 122, 72, 26, 10, 752, 'T', [3, 6, 1.5, 3]);
@@ -1609,7 +1697,70 @@
     npc('scrapper', 30, 130, 'woodsman', 'down', ['One trainer’s junk is a Magnemite’s castle.']);
     // ---------------------------------------------------------------- the way in from Duskmire Marsh (west edge, the middle street)
     m.warps.push({ x: 0, y: 76, to: 'duskmire', tx: 178, ty: 77, dir: 'left' }, { x: 0, y: 77, to: 'duskmire', tx: 178, ty: 78, dir: 'left' });
-    for (const [x, y] of [[0, 0], [179, 149]]) set(m, x, y, 'E');
+    set(m, 0, 0, 'E');
+    // ---------------------------------------------------------------- street furniture (release 25b)
+    // Drawn by static/wild-city.js; each stands on its tile and blocks it (`m.block`), except towels. Never in front of a
+    // door, on a crossing, beside a person, a sign or a way in, nor where it would close a pavement.
+    m.props = []; m.block = new Set();
+    const used = new Set();
+    const isRoad = (x, y) => at(x, y) === 'A' || at(x, y) === 'J';
+    const near = (x, y, r) => m.npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) <= r)
+      || m.signs.some((s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= r)
+      || m.warps.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) <= r + 1)
+      || m.buildings.some((b) => b.door[0] >= 0 && Math.abs(b.door[0] - x) + Math.abs(b.door[1] + 1 - y) <= r + 1)
+      || (m.houses || []).some((hs) => Math.abs(hs.gate[0] - x) + Math.abs(hs.gate[1] - y) <= r + 1 || Math.abs(hs.mailbox[0] - x) + Math.abs(hs.mailbox[1] - y) <= 1);
+    const free = (x, y) => !used.has(y * 180 + x) && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => used.has((y + b) * 180 + x + a) && !m.props.find((p) => p.x === x + a && p.y === y + b && p.pass));
+    const prop = (x, y, k, o = {}) => {
+      const ground = o.on || 'L';
+      if (!ground.includes(at(x, y)) || !free(x, y) || near(x, y, o.r == null ? 1 : o.r)) return false;
+      m.props.push(Object.assign({ x, y, k }, o)); used.add(y * 180 + x); if (!o.pass) m.block.add(y * 180 + x);
+      return true;
+    };
+    const rp = rand(2525);
+    // Trees and street lamps along the kerbs, away from the junctions, only where the pavement goes on behind them.
+    for (let y = 1; y < 149; y++) for (let x = 1; x < 179; x++) {
+      if (at(x, y) !== 'L') continue;
+      const rd = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => at(x + a, y + b) === 'A');
+      if (!rd) continue;
+      let crossing = false; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (at(x + i, y + j) === 'J') crossing = true;
+      if (crossing) continue;
+      const back = at(x - rd[0], y - rd[1]);
+      if (!WALK.has(back) || back === 'A') continue;
+      const along = rd[0] ? y : x;
+      if (along % 9 === 0) prop(x, y, m.z[y][x] === 'voltaris' && x > BLVD ? 'lamp' : 'tree');
+      else if (along % 9 === 4 || along % 9 === 5 && x > BLVD) prop(x, y, 'lamp');
+    }
+    // Traffic lights on the four corners of every junction (their lights follow the junction's own timing).
+    m.junctions.forEach(([jx, jy], j) => { for (const [x, y, axis] of [[jx - 1, jy - 1, 'ns'], [jx + 2, jy - 1, 'ew'], [jx - 1, jy + 2, 'ew'], [jx + 2, jy + 2, 'ns']]) if (at(x, y) === 'L') { m.props.push({ x, y, k: 'tlight', j, axis }); used.add(y * 180 + x); m.block.add(y * 180 + x); } });
+    // Bus stops on the avenues and Beach Boulevard.
+    for (const x of [...AV, BLVD]) for (const y of [52, 98, 138]) prop(x - 1, y, 'busstop');
+    // Café tables in front of the places that eat and drink.
+    for (const b of m.buildings) if (['cafe2', 'seafood', 'icecream', 'fastfood'].includes(b.kind) || /CAFE|BAKERY|DELI|JUICE|TACOS/.test(b.shop || '')) for (const x of [b.x, b.x + b.w - 1]) if (WALK.has(at(x, b.y + b.h + 1))) prop(x, b.y + b.h, 'parasol', { r: 0, c: Math.floor(rp() * 5) });
+    // Open pavement in the middle of the blocks: lawns with trees and benches; in the docks, a car park and containers.
+    const open = (x, y) => { for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (at(x + i, y + j) !== 'L') return false; return !near(x, y, 3); };
+    const fill = [];
+    for (let y = 3; y < 147; y++) for (let x = 3; x < BLVD - 1; x++) if (m.z[y][x] === 'voltaris' && !(x >= 36 && x <= 73 && y >= 40 && y <= 63) && open(x, y)) fill.push([x, y]); // (the downtown plaza stays paved)
+    for (const [x, y] of fill) {
+      if (x >= 116 && y >= 86) {
+        if (y % 6 === 2 && x % 2 === 0) prop(x, y, 'parked', { r: 0, dir: x % 4 ? 'up' : 'down', c: Math.floor(rp() * 8) });
+        else if (y % 6 === 5 && x % 4 === 1) prop(x, y, 'container', { r: 0, c: Math.floor(rp() * 5) });
+      } else {
+        set(m, x, y, 'G');
+        const rr = rp();
+        if (rr < 0.075) prop(x, y, 'tree', { on: 'G', r: 0 });
+        else if (rr < 0.09) prop(x, y, 'bench', { on: 'G', r: 0 });
+      }
+    }
+    // The plaza: planters and trees round the fountains.
+    for (const [x, y] of [[43, 46], [51, 46], [59, 46], [65, 46], [43, 55], [51, 55], [59, 55], [65, 55]]) prop(x, y, rp() < 0.5 ? 'planter' : 'tree', { r: 0 });
+    // The beach: umbrellas and towels, surfboards, now and then.
+    for (let y = 2; y < 148; y += 3) {
+      const x = 161 + Math.floor(rp() * 6);
+      if (rp() < 0.55 && prop(x, y, 'umbrella', { on: 'S', r: 1, c: Math.floor(rp() * 5) })) { if (at(x + 1, y) === 'S' && !near(x + 1, y, 0)) { m.props.push({ x: x + 1, y, k: 'towel', pass: true, c: Math.floor(rp() * 5) }); used.add(y * 180 + x + 1); } }
+      else if (rp() < 0.25) prop(x, y, 'surfboard', { on: 'S', r: 1, c: Math.floor(rp() * 4) });
+    }
+    // Benches along the promenade, between the palms.
+    for (let y = 3; y < 148; y += 8) prop(BLVD + 3, y, 'bench', { r: 0 });
     return m;
   }
   // The Underline Subway (release 22a): tunnels under the city, dark: tracks along the floor, a platform at the
@@ -2234,7 +2385,7 @@
     gateways(maps);
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
-      m.walk = (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]);
+      m.walk = m.block ? (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]) && !m.block.has(y * m.w + x) : (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]); // release 25b: street furniture blocks its tile
       // In a cave, wild Pokémon hide only in gravel patches (a third of the floor, in 3×3 blocks; the owner, 21 Nov
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };

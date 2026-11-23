@@ -44,7 +44,7 @@ function reach(m, extraBlock) {
     const [x, y] = q.shift();
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + a, ny = y + b, k = key(nx, ny);
-      if (seen.has(k) || block.has(k) || !inb(m, nx, ny) || !WALK.has(m.t[ny][nx])) continue;
+      if (seen.has(k) || block.has(k) || !inb(m, nx, ny) || !m.walk(nx, ny)) continue; // (m.walk: street furniture too, release 25b)
       seen.add(k); q.push([nx, ny]);
     }
   }
@@ -94,8 +94,9 @@ function place(a, what) {
   for (let r = 0; r <= 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
     const x = cx + off[0] + dx, y = cy + off[1] + dy;
-    if (!inb(m, x, y) || !WALK.has(m.t[y][x]) || !R0.has(key(x, y))) continue;
+    if (!inb(m, x, y) || !m.walk(x, y) || !R0.has(key(x, y))) continue;
     if (a.zone && a.strict !== false && m.z[y][x] !== a.zone) continue;
+    if (m.t[y][x] === 'A' || m.t[y][x] === 'J') continue; // never in a road cars drive on (release 25a)
     if (m.signs.some((s) => s.x === x && s.y === y) || m.warps.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) < 3)) continue;
     if (m.buildings.some((b) => b.door && Math.abs(b.door[0] - x) + Math.abs(b.door[1] - y) < 3)) continue;
     if ([...taken[m.id]].some((k) => { const [tx, ty] = k.split(',').map(Number); return Math.abs(tx - x) + Math.abs(ty - y) < 2; })) continue;

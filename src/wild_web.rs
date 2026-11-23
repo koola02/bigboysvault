@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "37"; // release 24d: Voltaris City has every generation
+const DATA_V: &str = "38"; // release 25: the new Voltaris City
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -94,7 +94,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 12] = ["wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js", "wild-lore.js", "wild-roam.js", "wild-scene.js"];
+const GAME_CODE: [&str; 13] = ["wild-city.js", "wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js", "wild-lore.js", "wild-roam.js", "wild-scene.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,

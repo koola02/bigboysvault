@@ -69,8 +69,21 @@
     { id: 'medium', map: 'duskmire', zones: ['murkhollow', 'witherwood'], speed: 1.1, observe: true, members: [{ look: 'hexmaniac' }, { mon: 971, role: 'follow' }] },
     { id: 'ranger', map: 'duskmire', zones: ['fogmire', 'peatbog'], speed: 1.4, members: [{ look: 'marshranger' }, { mon: 948, role: 'ahead' }] },
     { id: 'lanternkids', map: 'duskmire', zones: ['murkhollow'], speed: 1.5, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 92, role: 'circle' }] },
-    { id: 'commuters', map: 'voltaris', zones: ['voltaris'], speed: 1.6, kind: 'duo', members: [{ look: 'officeworker' }, { look: 'trainerf', role: 'beside' }] },
-    { id: 'jogger', map: 'voltaris', zones: ['circuit_park', 'voltaris'], speed: 2.2, members: [{ look: 'jogger' }, { mon: 309, role: 'ahead' }] },
+    { id: 'commuters', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.6, kind: 'duo', members: [{ look: 'officeworker' }, { look: 'trainerf', role: 'beside' }] },
+    // Release 25b (the owner: "Add pedestrians and NPCs walking around the city ... The city should feel populated and
+    // active even when the player is standing still"): office workers, shoppers, tourists, families, beachgoers.
+    { id: 'suits', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.8, members: [{ look: 'officeworker' }] },
+    { id: 'suits2', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.7, kind: 'duo', members: [{ look: 'officeworker' }, { look: 'scientist', role: 'beside' }] },
+    { id: 'shopping', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.3, kind: 'duo', screens: true, members: [{ look: 'shopper1' }, { look: 'shopper2', role: 'beside' }] },
+    { id: 'shopper3', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.4, members: [{ look: 'shopper2' }, { mon: 52, role: 'follow' }] },
+    { id: 'tourists', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.2, observe: true, kind: 'duo', members: [{ look: 'trainerm' }, { look: 'trainerf', role: 'beside' }, { mon: 25, role: 'circle' }] },
+    { id: 'family', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.2, kind: 'duo', members: [{ look: 'villager2' }, { look: 'villager1', role: 'beside' }, { mon: 133, role: 'follow' }] },
+    { id: 'courier2', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 2.2, members: [{ look: 'jogger' }] },
+    { id: 'oldman_v', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 0.9, members: [{ look: 'elder' }, { mon: 108, role: 'follow' }] },
+    { id: 'beach1', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.3, kind: 'duo', members: [{ look: 'kai' }, { look: 'marina', role: 'beside' }, { mon: 131, role: 'roam' }] },
+    { id: 'beach2', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.6, members: [{ look: 'riku' }, { mon: 54, role: 'ahead' }] },
+    { id: 'beach3', map: 'voltaris', zones: ['voltaris'], sidewalk: true, speed: 1.2, members: [{ look: 'aiko' }, { mon: 120, role: 'follow' }] },
+    { id: 'jogger', map: 'voltaris', zones: ['circuit_park', 'voltaris'], sidewalk: true, speed: 2.2, members: [{ look: 'jogger' }, { mon: 309, role: 'ahead' }] },
     { id: 'labwalk', map: 'voltaris', zones: ['voltaris_labs'], speed: 1.1, observe: true, members: [{ look: 'scientist' }, { mon: 137, role: 'follow' }] },
     { id: 'engineer', map: 'voltaris', zones: ['gigawatt_plant', 'rustbelt'], speed: 1.2, members: [{ look: 'engineer' }, { mon: 81, role: 'follow' }] },
   ];
@@ -78,8 +91,9 @@
   const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
     ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku'],
     ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers'],
-    ['mikowalk'], ['medium', 'lanternkids'], ['ranger'], ['commuters', 'jogger'], ['labwalk'], ['engineer']];
-  const MAX_GROUPS = 33;
+    ['mikowalk'], ['medium', 'lanternkids'], ['ranger'], ['commuters', 'jogger'], ['labwalk'], ['engineer'],
+    ['suits', 'suits2'], ['shopping', 'shopper3'], ['tourists', 'family'], ['courier2', 'oldman_v'], ['beach1', 'beach2', 'beach3']]; // (release 25b: Voltaris City's walkers)
+  const MAX_GROUPS = 45;
   // The regions' ambient Pokémon (release 12a, the owner's rules): three kinds a region, roaming only their own
   // ground (`near`: beside one of these tiles, `on`: on one of these), coming and going at random, greeting each other
   // when they meet. Separate from wild Pokémon: never battled, never caught, never in the way.
@@ -137,6 +151,7 @@
       if (x < 0 || y < 0 || x >= m.w || y >= m.h || !m.walk(x, y)) return false;
       const t = m.t[y][x];
       if ('OgNUVe'.includes(t)) return false; // doors, hidden gaps, the cave mouth and ways out
+      if (def.sidewalk && t === 'A') return false; // release 25b: city people keep to the pavements and the crossings
       const z = m.z[y][x];
       if (def.zones === '*' ? HIDDEN.includes(z) : !def.zones.includes(z)) return false;
       if (m.npcs.some((n) => (n.x === x && n.y === y) || (n.blocks && n.blocks[0] === x && n.blocks[1] === y))) return false;

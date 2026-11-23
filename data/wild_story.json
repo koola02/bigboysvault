@@ -842,8 +842,8 @@
     "A crackling voice that never sits still: \"The Sparkfire would not lie down. It ran, and where it ran the ground hummed. Build on it, and you will never sleep again.\""
    ],
    "map": "voltaris",
-   "x": 142,
-   "y": 35
+   "x": 132,
+   "y": 21
   },
   "r6_cornerstone": {
    "kind": "writing",
@@ -855,7 +855,7 @@
    ],
    "map": "voltaris",
    "x": 86,
-   "y": 76
+   "y": 75
   },
   "r6_genesis_log": {
    "kind": "writing",
@@ -903,8 +903,8 @@
     "A low, wordless hum, then something like words: \"We were here first. The city is loud. We do not mind loud. We mind being forgotten.\""
    ],
    "map": "voltaris",
-   "x": 136,
-   "y": 47
+   "x": 122,
+   "y": 29
   },
   "r6_container_tag": {
    "kind": "writing",
@@ -915,8 +915,8 @@
     "A tag on a container that rattles: \"Live cargo. North-bound. Do not open. Do not feed. Signed for: T.R.\" Someone has crossed it out and written: \"Opened. Fed. Sorry not sorry.\""
    ],
    "map": "voltaris",
-   "x": 146,
-   "y": 112
+   "x": 133,
+   "y": 130
   },
   "r6_note_city": {
    "kind": "note",
@@ -1012,8 +1012,8 @@
    "places": [
     {
      "map": "valley",
-     "x": 157,
-     "y": 120
+     "x": 156,
+     "y": 119
     }
    ]
   },
@@ -1074,8 +1074,8 @@
    "places": [
     {
      "map": "valley",
-     "x": 124,
-     "y": 120
+     "x": 123,
+     "y": 119
     }
    ]
   },
@@ -2288,8 +2288,8 @@
    "places": [
     {
      "map": "voltaris",
-     "x": 173,
-     "y": 16
+     "x": 127,
+     "y": 27
     }
    ]
   },
@@ -2344,8 +2344,8 @@
    "places": [
     {
      "map": "voltaris",
-     "x": 153,
-     "y": 44
+     "x": 137,
+     "y": 27
     }
    ]
   },
@@ -2484,8 +2484,8 @@
    "places": [
     {
      "map": "voltaris",
-     "x": 159,
-     "y": 101
+     "x": 131,
+     "y": 137
     }
    ]
   },
@@ -2498,8 +2498,8 @@
    "places": [
     {
      "map": "voltaris",
-     "x": 76,
-     "y": 73
+     "x": 104,
+     "y": 75
     }
    ]
   }
