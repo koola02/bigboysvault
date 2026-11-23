@@ -261,7 +261,7 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
             s.grand_foes = wild::grand_foes(&tx, id, now)?;
         }
         if what == "house_go" {
-            s.houses_owned = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([id], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
+            s.houses_owned = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1 AND slot=?2")?.query_map(rusqlite::params![id, s.slot], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         }
         let locked = wild::locked_mons(&tx, id)?;
         // Release 20b: worn ground. Each step a trainer reports wears its patch of floor; the more worn, the less often a
@@ -1510,16 +1510,18 @@ fn start_pvp(c: &rusqlite::Connection, asker: i64, answerer: i64, now: i64) -> r
 
 // ---------------------------------------------------------------- Pinewood's houses (release 10i)
 
-fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
-    let mut st = c.prepare("SELECT house, owner FROM wild_houses")?;
-    let owned: std::collections::HashMap<i64, i64> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+fn houses_list(c: &rusqlite::Connection, me_id: i64) -> rusqlite::Result<Value> {
+    // Release 26d: a house belongs to one of a player's characters: (player, character).
+    let me = (me_id, wild::chars::active_slot(c, me_id)?);
+    let mut st = c.prepare("SELECT house, owner, slot FROM wild_houses")?;
+    let owned: std::collections::HashMap<i64, (i64, u8)> = st.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?.collect::<Result<_, _>>()?;
     let mut out = vec![];
-    let houses_of = |o: i64| -> Vec<u32> { owned.iter().filter(|(_, w)| **w == o).map(|(h, _)| *h as u32).collect() };
+    let houses_of = |o: (i64, u8)| -> Vec<u32> { owned.iter().filter(|(_, w)| **w == o).map(|(h, _)| *h as u32).collect() };
     // Each owner's save read once (release 18j: it was once a house, and the trainer's own once more for each).
-    let mut saves: std::collections::HashMap<i64, wild::Save> = std::collections::HashMap::new();
+    let mut saves: std::collections::HashMap<(i64, u8), wild::Save> = std::collections::HashMap::new();
     for o in owned.values().copied().chain(std::iter::once(me)) {
         if let std::collections::hash_map::Entry::Vacant(e) = saves.entry(o) {
-            e.insert(wild::peek(c, o)?);
+            e.insert(wild::chars::peek_char(c, o.0, o.1)?);
         }
     }
     let now = crate::unix_now();
@@ -1530,7 +1532,7 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
                 let s = &saves[&o];
                 // Each house shows the Pokémon staying at it (release 17f).
                 let here = wild::home_at(s, id, &houses_of(o));
-                (json!({ "id": o, "name": s.name, "look": s.look }), here.iter().filter_map(|m| s.mons.iter().find(|x| x.id == *m)).map(wild::home_mini).collect::<Vec<_>>())
+                (json!({ "id": o.0, "name": s.name, "look": s.look }), here.iter().filter_map(|m| s.mons.iter().find(|x| x.id == *m)).map(wild::home_mini).collect::<Vec<_>>())
             }
             None => (Value::Null, vec![]),
         };
@@ -1591,6 +1593,59 @@ pub async fn arena_board(State(app): State<App>, h: HeaderMap, axum::extract::Qu
 }
 
 /// `GET /arcade/wild-adventures/houses`: every house, its owner and the Pokémon in its yard (everyone sees them).
+/// `GET /arcade/wild-adventures/characters`: the player's three characters (release 26d).
+/// `POST` `{ "slot": 0-2 }`: switch to one. The one playing waits as it is (every move is already saved); the other
+/// comes in, a new one from the beginning. Trades on offer are called off first (they name Pokémon of the character
+/// that offered them), and the other trainer is told.
+pub async fn characters(State(app): State<App>, h: HeaderMap) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let me = m.id;
+    let v = with_db(&app, move |c| wild::chars::list(c, me)).await?;
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(v)).into_response())
+}
+
+pub async fn switch_character(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let me = m.id;
+    let to = body["slot"].as_u64().unwrap_or(99).min(99) as u8;
+    let now = crate::unix_now();
+    let out = with_db(&app, move |c| {
+        let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
+        let name = wild::load(&tx, me)?.name;
+        let open: Vec<(i64, i64, i64)> = tx
+            .prepare("SELECT id, from_id, to_id FROM wild_trades WHERE (from_id=?1 OR to_id=?1) AND status IN ('offered','accepted')")?
+            .query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        let r = wild::chars::switch(&tx, me, to, now)?;
+        if r.is_ok() {
+            for (id, from, to_id) in &open {
+                tx.execute("UPDATE wild_trades SET status='cancelled', updated=?2, note='switched character' WHERE id=?1", rusqlite::params![id, now])?;
+                let other = if *from == me { *to_id } else { *from };
+                bell(&tx, other, me, &format!("wild-trade-{id}"), &format!("{name} cancelled the Wild Adventures trade."));
+            }
+        }
+        tx.commit()?;
+        Ok(r.map(|s| (s, open.len())))
+    })
+    .await?;
+    match out {
+        Ok((s, called_off)) => Ok(ok(json!({ "save": wild::view(&s, now), "badges": badges(), "items": items(), "called_off": called_off }))),
+        Err(e) => Ok(fail(StatusCode::CONFLICT, &e)),
+    }
+}
+
 pub async fn houses(State(app): State<App>, h: HeaderMap) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -1619,8 +1674,9 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
     let now = crate::unix_now();
     let out = with_db(&app, move |c| {
         let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
-        let mine: Vec<u32> = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1")?.query_map([me], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         let mut s = wild::load(&tx, me)?;
+        // Release 26d: the houses of the character being played.
+        let mine: Vec<u32> = tx.prepare("SELECT house FROM wild_houses WHERE owner=?1 AND slot=?2")?.query_map(rusqlite::params![me, s.slot], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?.into_iter().map(|h| h as u32).collect();
         let at = body["house"].as_u64().unwrap_or(0) as u32;
         let r: Result<String, String> = match body["op"].as_str().unwrap_or("") {
             "buy" => {
@@ -1637,7 +1693,7 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
                         } else if s.money < price {
                             Err(format!("The {name} costs {price} coins. You have {}.", s.money))
                         } else {
-                            match tx.execute("INSERT INTO wild_houses(house, owner, claimed) VALUES (?1, ?2, ?3)", rusqlite::params![id, me, now]) {
+                            match tx.execute("INSERT INTO wild_houses(house, owner, claimed, slot) VALUES (?1, ?2, ?3, ?4)", rusqlite::params![id, me, now, s.slot]) {
                                 Ok(_) => {
                                     s.money -= price;
                                     Ok(format!("The {name} is yours! Leave up to {} Pokémon there.", wild::HOME_MAX))

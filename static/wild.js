@@ -94,7 +94,8 @@
     let j = {}; try { j = await r.json(); } catch (_) { /* nothing to read */ }
     if (!r.ok) throw new Error(j.error || 'That didn’t go through. Try again in a moment.');
     // The newest save wins: an older answer arriving late doesn't undo a newer one.
-    if (j.save && !(S && S.rev != null && j.save.rev != null && j.save.rev < S.rev)) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; syncStoryPeople(); }
+    if (j.save && S && (j.save.slot || 0) !== (S.slot || 0)) { /* release 26d: an answer about the character played before a switch */ }
+    else if (j.save && !(S && S.rev != null && j.save.rev != null && j.save.rev < S.rev)) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; syncStoryPeople(); }
     else if (j.rev != null && S) S.rev = Math.max(S.rev || 0, j.rev);
     return j;
   }
@@ -1467,6 +1468,7 @@
   let fogLevel = 0.55, fogAt = 0;
   function frame(now) {
     const dt = Math.min(100, now - last); last = now; dtFrame = dt; // the city's cars move by it (release 22a)
+    if (chatPills.size) { const away = mode !== 'world'; chatPills.forEach((p) => { if (p.hidden !== away) p.hidden = away; }); } // release 26d: a waiting message's pill only while walking about, never over a menu, a battle or a screen
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
     // Release 18k: nothing of the world shows under a battle, and little under the menu: drawing it there only spent
     // the phone's battery.
@@ -4002,11 +4004,11 @@
     ['dex', 'Pokédex', 'dex', null],
     ['chronicle', 'Chronicle', 'book', [['threads', 'Threads'], ['history', 'History']]], // release 23e
     ['bag', 'Bag', 'bag', null],
-    ['trainers', 'Trainers', 'people', [['trainer', 'My Trainer'], ['trainers', 'Other Trainers'], ['trades', 'Trades']]],
+    ['trainers', 'Trainers', 'people', [['trainer', 'My Trainer'], ['characters', 'Characters'], ['trainers', 'Other Trainers'], ['trades', 'Trades']]],
     ['settings', 'Settings', 'gear', null],
     ['kb', 'Knowledge Base', 'book', null], // the vault's admins only (release 18m)
   ];
-  const PART_OF = { threads: 'chronicle', history: 'chronicle', home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
+  const PART_OF = { threads: 'chronicle', history: 'chronicle', home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', characters: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
   function menuParts() { return MENU_PARTS.filter((x) => x[0] !== 'kb' || ROOT.dataset.lab === 'true'); }
   function openMenu(tab = 'home', detail) {
     if (!S || !S.starter) return;
@@ -4042,7 +4044,7 @@
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
-      const done = ({ threads: threadsTab, history: historyTab, home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
+      const done = ({ threads: threadsTab, history: historyTab, home: menuHome, characters: charactersTab, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
@@ -4858,6 +4860,76 @@
     return h('div', { class: 'wm-card' }, h('div', { class: 'wt-swap' }, side(a, la), h('span', { class: 'wt-arrows', 'aria-hidden': 'true' }, '⇄'), side(b, lb)),
       feeMine != null ? h('dl', { class: 'wm-facts' }, h('dt', null, 'Your Fee'), h('dd', null, `${Number(feeMine).toLocaleString()} Coins (for the Pokémon you get)`), h('dt', null, `${other}'s Fee`), h('dd', null, `${Number(feeTheirs).toLocaleString()} Coins`)) : null);
   }
+  // Release 26d (the owner: "3 characters they can switch easily. Main character stays and progress etc, the 2
+  // characters starts new, with seemless switch character load mechanism, saving is handled automatically"): three
+  // cards, the one playing marked; a tap plays another, a new one from the beginning. Every move is saved as it
+  // happens, so a switch has nothing to save: the game fades, the other character comes in where they were.
+  async function loadCharacters() {
+    const r = await fetch(`${API}/characters`, { credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'No connection. Please try again.');
+    openTrades = j.open_trades || 0;
+    return j.characters || [];
+  }
+  let openTrades = 0;
+  function characterCards(list) {
+    return h('div', { class: 'wc-list' }, list.map((c) => {
+      const pic = c.new ? h('span', { class: 'wc-new', 'aria-hidden': 'true' }, '+') : portrait(c.look, 2);
+      const facts = c.new ? 'Starts A New Adventure' : `Trainer Lv. ${c.level} · ${c.caught} Caught · ${c.badges} Badge${c.badges === 1 ? '' : 's'}`;
+      const go = c.playing ? h('span', { class: 'wc-on' }, 'Playing Now')
+        : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => switchCharacter(c) }, c.new ? 'Start New' : 'Play');
+      return h('div', { class: `wc-card${c.playing ? ' on' : ''}` }, h('div', { class: 'wc-pic' }, pic),
+        h('div', { class: 'wc-t' }, h('small', null, c.label), h('b', null, c.new ? 'New Character' : c.name), h('span', null, facts), c.place ? h('span', null, c.place) : null), go);
+    }));
+  }
+  async function charactersTab(body) {
+    loading(body);
+    let list; try { list = await loadCharacters(); } catch (e) { body.replaceChildren(h('p', { class: 'wm-empty' }, e.message)); return; }
+    body.replaceChildren(characterCards(list));
+  }
+  // From a new character's first screens: back to the others.
+  async function charactersScreen() {
+    let list; try { list = await loadCharacters(); } catch (e) { toast(e.message, 3600); return; }
+    const s = screen(h('h1', { class: 'wa-h1' }, 'Your Characters'), characterCards(list),
+      h('div', { class: 'wa-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => s.remove() }, 'Close')));
+    s.classList.add('wc-screen');
+  }
+  const backToCharacters = () => (S && S.slot ? h('button', { type: 'button', class: 'wa-btn ghost', onclick: charactersScreen }, 'My Characters') : null);
+  let switching = false;
+  async function switchCharacter(c) {
+    if (switching) return;
+    if (openTrades) {
+      const pick = await say([`Switching calls off your ${openTrades} open trade${openTrades === 1 ? '' : 's'}. Switch anyway?`], { who: 'Characters', choices: ['Switch', 'Not Now'] });
+      if (pick !== 0) return;
+    }
+    switching = true;
+    const veil = h('div', { class: 'wc-veil', role: 'status', 'aria-live': 'polite' }, h('div', { class: 'wc-veil-in' },
+      c.new ? h('span', { class: 'wc-new big', 'aria-hidden': 'true' }, '+') : portrait(c.look, 4), h('b', null, c.new ? 'New Character' : c.name), h('small', null, 'Loading…')));
+    ROOT.append(veil);
+    requestAnimationFrame(() => veil.classList.add('on'));
+    const was = mode; mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
+    const [res] = await Promise.all([
+      fetch(`${API}/characters`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slot: c.slot }) })
+        .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That didn’t go through. Try again in a moment.'); return j; })
+        .catch((e) => ({ error: e.message })),
+      sleep(420)]);
+    if (res.error) {
+      veil.classList.remove('on'); setTimeout(() => veil.remove(), 300); mode = was; switching = false; toast(res.error, 4200); return;
+    }
+    // In: close whatever is open, forget the last character's world, and start this one where they were.
+    if (closeMenuHook) closeMenuHook();
+    document.querySelectorAll('.wa-screen, .wa-dialog, .wa-ask').forEach((x) => x.remove());
+    S = res.save; META = { badges: res.badges || META.badges, items: res.items || META.items };
+    if (S.train) clockSkew = S.train.now - Date.now() / 1000;
+    syncStoryPeople();
+    spot = null; if (spotEl) { spotEl.remove(); spotEl = null; }
+    RIDE = null; lastBuddy = -1; tradeCount = 0;
+    $('#waTop').hidden = true; PAD.hidden = true; HUD.hidden = true;
+    mode = 'busy';
+    route();
+    if (S.look) updateHud();
+    if (res.called_off) toast(`${res.called_off} open trade${res.called_off === 1 ? ' was' : 's were'} called off.`, 3600);
+    setTimeout(() => { veil.classList.remove('on'); setTimeout(() => veil.remove(), 400); switching = false; }, 250);
+  }
   async function tradesTab(body, _, show) {
     loading(body);
     let j; try { j = await (await fetch(`${API}/trades`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
@@ -5034,7 +5106,7 @@
       looks,
       h('div', { class: 'wa-field' }, h('label', { for: 'waName' }, 'Set Your Trainer Name'), name, h('small', null, 'Enter the name you want other players to see. 2 to 16 letters.')),
       err,
-      h('div', { class: 'wa-row' }, save, editing ? h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { s.remove(); mode = 'world'; } }, 'Cancel') : null));
+      h('div', { class: 'wa-row' }, save, editing ? h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => { s.remove(); mode = 'world'; } }, 'Cancel') : backToCharacters()));
     save.addEventListener('click', async () => {
       save.disabled = true; err.textContent = '';
       try { await api('character', { look, name: name.value }); P.look = S.look; s.remove(); if (editing) { mode = 'world'; toast('Character saved.'); } else route(); }
@@ -5059,7 +5131,7 @@
       h('p', { class: 'wa-lead' }, 'Every great adventure begins with a partner. Choose your first Pokémon. Your journey together starts here!'),
       cards,
       h('p', { class: 'wa-lead' }, 'Once you’ve made your choice, this Pokémon will join your team.'),
-      err, h('div', { class: 'wa-row' }, confirm));
+      err, h('div', { class: 'wa-row' }, confirm, backToCharacters()));
     confirm.addEventListener('click', async () => {
       confirm.disabled = true; err.textContent = '';
       try { await api('starter', { starter: pick }); s.remove(); route(); } catch (e) { err.textContent = e.message; confirm.disabled = false; }

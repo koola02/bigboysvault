@@ -43,6 +43,7 @@ mod trading;
 mod travel;
 pub mod story; // release 23e: the world's story, its threads and its history
 pub use story::*;
+pub mod chars; // release 26d: three characters for every player
 pub mod world; // release 23j: Hearth Flares for everyone, and the Ages a trainer swears to
 pub use world::*;
 pub use dna::*;
@@ -1301,6 +1302,9 @@ pub struct Save {
     /// The real day of the trainer's last rift encounter (release 23h: one a day).
     #[serde(default)]
     pub rift_day: i64,
+    /// Which of the player's three characters this is (release 26d, src/wild/chars.rs): 0 the main character.
+    #[serde(default)]
+    pub slot: u8,
     /// The Age the trainer swore to ("" none) and when (release 23j).
     #[serde(default)]
     pub oath: String,
@@ -3872,7 +3876,7 @@ pub fn view(save: &Save, now: i64) -> Value {
     }).collect();
     let level = save.level();
     json!({
-        "look": save.look, "name": save.name, "starter": save.starter, "intro": save.intro, "money": save.money,
+        "look": save.look, "name": save.name, "starter": save.starter, "intro": save.intro, "money": save.money, "slot": save.slot,
         "level": level, "xp": save.xp, "xp_from": trainer_xp_for(level), "xp_next": trainer_xp_for(level + 1),
         "map": save.map, "x": save.x, "y": save.y, "dir": save.dir,
         "party": party, "storage": storage, "items": save.items, "seen": save.seen, "caught": save.caught, "shiny_caught": save.shiny_caught,
@@ -3932,7 +3936,8 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
         "CREATE TABLE IF NOT EXISTS wild_saves(
            member_id INTEGER PRIMARY KEY, data TEXT NOT NULL, caught INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1,
            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);",
-    )
+    )?;
+    chars::migrate(c)
 }
 
 pub fn load(c: &Connection, member: i64) -> rusqlite::Result<Save> {

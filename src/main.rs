@@ -1285,6 +1285,7 @@ async fn main() {
         .route("/arcade/wild-adventures/ask", post(wild_web::ask))
         .route("/arcade/wild-adventures/chat", post(wild_web::chat))
         .route("/arcade/wild-adventures/houses", get(wild_web::houses))
+        .route("/arcade/wild-adventures/characters", get(wild_web::characters).post(wild_web::switch_character)) // release 26d
         .route("/arcade/wild-adventures/kb", get(wild_web::kb))
         .route("/arcade/wild-adventures/version", get(wild_web::version))
         .route("/arcade/wild-adventures/arena", get(wild_web::arena_board))
