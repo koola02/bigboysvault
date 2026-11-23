@@ -457,6 +457,11 @@
     evolve: { bpm: 140, w: 'triangle', notes: [[0, 1, 67], [1, 1, 69], [2, 1, 71], [3, 1, 72], [4, 1, 74], [5, 1, 76], [6, 1, 78], [7, 8, 79]], chord: [67, 71, 74, 79], v: 0.16 },
     lost: { bpm: 90, w: 'triangle', notes: [[0, 3, 67], [3, 3, 63], [6, 8, 60]], chord: [60, 63, 67], v: 0.16 },
     item: { bpm: 200, w: 'sine', notes: [[0, 1, 84], [1, 4, 91]], v: 0.14 },
+    // Release 29d: a rare one's fanfares (Epic, Celestial, Divine, Special).
+    epic: { bpm: 150, w: 'pulse25', notes: [[0, 1, 67], [1, 1, 71], [2, 1, 74], [3, 2, 79], [6, 1, 78], [7, 1, 79], [8, 8, 86]], chord: [67, 71, 74, 79], v: 0.13 },
+    celestial: { bpm: 132, w: 'triangle', notes: [[0, 1, 76], [1, 1, 79], [2, 1, 83], [3, 1, 88], [4, 1, 91], [5, 2, 88], [7, 10, 95]], chord: [76, 79, 83, 88], v: 0.15 },
+    divine: { bpm: 104, w: 'sine', notes: [[0, 2, 72], [2, 2, 79], [4, 2, 84], [6, 2, 88], [8, 2, 91], [10, 12, 96]], chord: [72, 76, 79, 84, 88], v: 0.17 },
+    special: { bpm: 170, w: 'square', notes: [[0, 1, 79], [1, 1, 84], [2, 1, 79], [3, 1, 88], [4, 1, 84], [5, 1, 91], [6, 6, 96]], chord: [72, 79, 84], v: 0.1 },
   };
   function playJingle(e, name, t0) {
     const J = JINGLES[name]; if (!J) return 0;
@@ -464,7 +469,7 @@
     let end = t;
     for (const [s, len, m] of J.notes) end = Math.max(end, e.tone(e.bus.ui, { t: t + s * sd, d: len * sd * 0.95 + 0.05, f: mtof(m), w: J.w, v: J.v, a: 0.005, sus: 0.6, lp: 4200 }));
     if (J.chord) { const last = J.notes[J.notes.length - 1], tt = t + last[0] * sd; for (const m of J.chord) e.tone(e.bus.ui, { t: tt, d: last[1] * sd + 0.4, f: mtof(m - 12), w: 'triangle', v: 0.06, a: 0.01, sus: 0.7, rel: 0.3 }); }
-    for (let i = 0; i < 3 && (name === 'heal' || name === 'evolve' || name === 'caught'); i++) e.tone(e.bus.ui, { t: end - 0.3 + i * 0.08, d: 0.4, f: mtof(96 + i * 4), w: 'sine', v: 0.04 });
+    for (let i = 0; i < (name === 'divine' || name === 'celestial' ? 6 : 3) && (name === 'heal' || name === 'evolve' || name === 'caught' || name === 'celestial' || name === 'divine' || name === 'special'); i++) e.tone(e.bus.ui, { t: end - 0.3 + i * 0.08, d: 0.4, f: mtof(96 + i * 4), w: 'sine', v: 0.04 });
     return end - t;
   }
   function jingle(name) {

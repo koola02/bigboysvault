@@ -125,18 +125,18 @@
 
   // ---------------------------------------------------------------- trainer sprites (drawn here, 16×20 each)
   const LOOKS = {
-    ash: { name: 'Ash', skin: '#f6c9a0', hair: '#2a2430', style: 'cap', hat: '#e0393b', hat2: '#ffffff', top: '#2f5fb8', top2: '#f2f2f2', legs: '#2b3a6b', shoes: '#d33', vest: true },
-    misty: { name: 'Misty', skin: '#f8d0a8', hair: '#f28a2e', style: 'pony', top: '#f5d742', top2: '#d8343a', legs: '#3b6fd1', shorts: true, shoes: '#d33', straps: true },
-    brock: { name: 'Brock', skin: '#c98a5a', hair: '#4a3020', style: 'spiky', eyes: 'line', top: '#e47a2e', top2: '#3f8a3c', legs: '#6b5436', shoes: '#3a3a3a', vest: true },
-    gary: { name: 'Gary', skin: '#f3c49b', hair: '#a8642c', style: 'spiky', top: '#6b4bb0', top2: '#2a2a3a', legs: '#3a3550', shoes: '#2a2a2a' },
-    may: { name: 'May', skin: '#f6c9a0', hair: '#7a4a2a', style: 'bandana', hat: '#e0393b', hat2: '#ffffff', top: '#e0393b', top2: '#222222', legs: '#2b2b3a', shorts: true, shoes: '#e0393b' },
-    dawn: { name: 'Dawn', skin: '#f8d4b4', hair: '#1f2a5a', style: 'long', hatKind: 'beanie', hat: '#f4f4f4', hat2: '#e05a9a', top: '#222431', top2: '#e05a9a', legs: '#e05a9a', skirt: true, shoes: '#e05a9a' },
-    serena: { name: 'Serena', skin: '#f8d4b4', hair: '#e5c06b', style: 'long', hatKind: 'fedora', hat: '#e86aa0', hat2: '#2a2a33', top: '#2a2a33', top2: '#e86aa0', legs: '#c0393b', skirt: true, shoes: '#3a2a2a' },
-    jessie: { name: 'Jessie', skin: '#f8d4b4', hair: '#d84a8f', style: 'jessie', top: '#f4f4f4', top2: '#d33', legs: '#f4f4f4', skirt: true, shoes: '#222', mark: true },
-    james: { name: 'James', skin: '#f3d0b0', hair: '#7f8fd8', style: 'james', top: '#f4f4f4', top2: '#d33', legs: '#f4f4f4', shoes: '#222', mark: true },
+    ash: { name: 'Ash', skin: '#f6c9a0', hair: '#1f1a26', style: 'ash', eye: '#6a4428', cheeks: 'z', hat: '#e0393b', hat2: '#ffffff', top: '#2f5fb8', jacket: '#2f5fb8', under: '#1f1f28', collar: '#f2f2f2', sleeve: 'short', sleeveTrim: '#f2f2f2', top2: '#f2f2f2', gloves: '#3fae4a', fingerless: true, legs: '#36507e', shoes: '#e0393b', backpack: '#3fae4a', mouth: 'grin' },
+    misty: { name: 'Misty', skin: '#f8d0a8', hair: '#f28a2e', style: 'misty', eye: '#3a8a9a', top: '#f5d742', top2: '#e8bf22', crop: true, sleeve: 'none', straps: '#d8343a', legs: '#3b6fd1', shorts: true, shoes: '#d33', f: true },
+    brock: { name: 'Brock', skin: '#b97a4a', hair: '#3a2618', style: 'brock', eyes: 'line', top: '#e47a2e', vest: '#4a7a3c', under: '#e47a2e', sleeve: 'short', legs: '#7a6040', belt: '#4a3020', shoes: '#2a3a6a' },
+    gary: { name: 'Gary', skin: '#f3c49b', hair: '#a8642c', style: 'gary', eye: '#3a2a20', browStyle: 'cocky', top: '#5a3fa0', top2: '#3a2870', legs: '#2a2a3a', shoes: '#2a2a2a', necklace: '#e8e8e8' },
+    may: { name: 'May', skin: '#f6c9a0', hair: '#8a4a24', style: 'may', eye: '#3a5ad8', hat: '#e0393b', top: '#e0393b', top2: '#ffffff', sleeve: 'short', sleeveTrim: '#ffffff', legs: '#222228', shorts: true, skirt: true, skirtCol: '#f4f4f4', gloves: '#f4f4f4', fanny: '#f2c94c', shoes: '#e0393b', f: true },
+    dawn: { name: 'Dawn', skin: '#f8d4b4', hair: '#1f2a5a', style: 'dawn', eye: '#3a5ad8', hat: '#f4f4f4', hat2: '#e05a9a', top: '#222431', top2: '#f4f4f4', sleeve: 'none', scarf: '#e05a9a', legs: '#222431', skirt: true, skirtCol: '#e05a9a', pleats: true, socks: '#222431', boots: '#e05a9a', shoes: '#e05a9a', f: true },
+    serena: { name: 'Serena', skin: '#f8d4b4', hair: '#e5c06b', style: 'serena', eye: '#3a6ad8', hat: '#e86aa0', hat2: '#2a2a33', top: '#2a2a33', top2: '#f4f4f4', sleeve: 'none', legs: '#2a2a33', skirt: true, skirtCol: '#c0393b', socks: '#2a2a33', shoes: '#3a2a2a', necklace: '#f4f4f4', f: true },
+    jessie: { name: 'Jessie', skin: '#f8d4b4', hair: '#d0407f', style: 'jessie', eye: '#3a6ad8', earrings: '#3fc05a', top: '#f4f4f4', jacket: '#f4f4f4', under: '#1f1f28', top2: '#1f1f28', crop: true, under2: '#1f1f28', mark: 'R', gloves: '#1f1f28', gloveLong: true, legs: '#f4f4f4', skirt: true, skirtCol: '#f4f4f4', boots: '#1f1f28', bootsHigh: true, shoes: '#1f1f28', f: true },
+    james: { name: 'James', skin: '#f6d8bc', hair: '#8f92e8', style: 'james', eye: '#3f8a5a', top: '#f4f4f4', jacket: '#f4f4f4', under: '#1f1f28', top2: '#1f1f28', mark: 'R', gloves: '#1f1f28', legs: '#f4f4f4', boots: '#1f1f28', shoes: '#1f1f28', rose: true, f: false },
     // Region 2's people (release 12a).
-    flannery: { name: 'Flannery', skin: '#f6c9a0', hair: '#d8343a', style: 'pony', top: '#2a2a2a', top2: '#ffffff', legs: '#3b5fb8', shorts: true, shoes: '#2a2a2a' },
-    blaine: { name: 'Blaine', skin: '#e9b98c', hair: '#f2f2f2', style: 'short', top: '#f2f2f2', top2: '#d8343a', legs: '#3a3a3a', shoes: '#2a2a2a', coat: true },
+    flannery: { name: 'Flannery', skin: '#f6c9a0', hair: '#d8343a', style: 'flannery', eye: '#b8402a', top: '#2a2a2a', top2: '#f4f4f4', crop: true, sleeve: 'none', legs: '#3b5fb8', belt: '#6a4a2a', shoes: '#2a2a2a', f: true },
+    blaine: { name: 'Blaine', skin: '#e9b98c', hair: 'none', style: 'bald', noEars: false, mustache: '#f2f2f2', shades: true, brow: '#f2f2f2', top: '#f2f2f2', top2: '#d8343a', coat: true, coatCol: '#f6f6f2', tie: '#d8343a', legs: '#3a3a3a', shoes: '#2a2a2a' },
     daisuke: { name: 'Hiker Daisuke', skin: '#c98a5a', hair: '#3a2a20', style: 'bucket', hat: '#8a6a3a', hat2: '#6a4a2a', top: '#b8573a', top2: '#8a3a2a', legs: '#5a4a3a', shoes: '#3a2a20', vest: true },
     kento: { name: 'Miner Kento', skin: '#d9a070', hair: '#2a2430', style: 'cap', hat: '#f2c94c', hat2: '#d8a830', top: '#6b7280', top2: '#f2a93b', legs: '#3a4a6a', shoes: '#3a2a20' },
     // Region 3's people (release 12b).
@@ -146,24 +146,24 @@
     kai: { name: 'Kai', skin: '#e9b98c', hair: '#2a2430', style: 'short', top: '#1f8a8a', top2: '#2fb3b3', legs: '#1f2f6a', shorts: true, shoes: '#2fb3b3' },
     riku: { name: 'Riku', skin: '#f0c49a', hair: '#8a8a8a', style: 'short', top: '#c0393b', top2: '#f2f2f2', legs: '#3a3a3a', shoes: '#2a2a2a', vest: true },
     hana: { name: 'Attendant Hana', skin: '#f8d4b4', hair: '#2a2430', style: 'long', top: '#f08ab0', top2: '#ffffff', legs: '#c8507a', skirt: true, shoes: '#6b4424' },
-    oak: { name: 'Professor Oak', skin: '#f0c7a0', hair: '#bdbdbd', style: 'short', top: '#f2f2f2', top2: '#b8573a', legs: '#6b4a2e', shoes: '#4a3020', coat: true },
-    joy: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', top: '#ffe0ec', top2: '#f07aa8', legs: '#ffffff', skirt: true, shoes: '#ffffff' },
+    oak: { name: 'Professor Oak', skin: '#f0c7a0', hair: '#bdbdbd', style: 'oak', eye: '#5a4a3a', brow: '#9a9a9a', top: '#a8443a', top2: '#7a2a22', coat: true, coatCol: '#f6f6f2', legs: '#6b4a2e', belt: '#4a3020', shoes: '#4a3020' },
+    joy: { name: 'Nurse Joy', skin: '#f8d4b4', hair: '#f07aa8', style: 'joy', eye: '#3a6ad8', top: '#ffd0e0', top2: '#f07aa8', apron: '#ffffff', sleeve: 'short', legs: '#ffffff', skirt: true, skirtCol: '#ffd0e0', shoes: '#ffffff', f: true },
     clerk: { name: 'Clerk', skin: '#e9b98c', hair: '#3a2a20', style: 'cap', hat: '#3a6fd1', hat2: '#3a6fd1', top: '#3a6fd1', top2: '#ffffff', legs: '#2a2f45', shoes: '#222' },
     villager1: { name: 'Youngster', skin: '#f0c49a', hair: '#6b4220', style: 'short', top: '#3f9a54', top2: '#2f7a40', legs: '#3a4a7a', shorts: true, shoes: '#5a3a2a' },
     villager2: { name: 'Lass', skin: '#f8d4b4', hair: '#e8c45a', style: 'long', top: '#f08ab0', top2: '#ffffff', legs: '#5a7ad8', skirt: true, shoes: '#c0393b' },
     fisher: { name: 'Fisherman', skin: '#d9a070', hair: '#3a2a20', style: 'bucket', hat: '#c9a46a', hat2: '#a8864e', top: '#6f7d3a', top2: '#4f5a2a', legs: '#3a4a6a', shoes: '#3a2a20' },
     bugcatcher: { name: 'Bug Catcher', skin: '#f0c49a', hair: '#2a2430', style: 'straw', hat: '#e8cf7a', hat2: '#c9a24a', top: '#f4f4f4', top2: '#dddddd', legs: '#4a8a3a', shorts: true, shoes: '#5a3a2a' },
     hiker: { name: 'Hiker', skin: '#c98a5a', hair: '#4a3020', style: 'bucket', hat: '#8a5a2a', hat2: '#6a4220', top: '#e07a2e', top2: '#8a5a2a', legs: '#5a4a3a', shoes: '#3a2a20', coat: true },
-    butch: { name: 'Butch', skin: '#f0c49a', hair: '#3a9a8a', style: 'spiky', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', shoes: '#8a8a95', mark: true },
-    grunt: { name: 'Team Rocket Grunt', skin: '#f0c49a', hair: '#2a2a33', style: 'cap', hat: '#2a2a33', hat2: '#2a2a33', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', shoes: '#8a8a95', mark: true },
-    gruntf: { name: 'Team Rocket Grunt', skin: '#f8d4b4', hair: '#b0443a', style: 'long', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', skirt: true, shoes: '#8a8a95', mark: true },
-    rocketadmin: { name: 'Team Rocket Admin', skin: '#f0c49a', hair: '#7a2a3a', style: 'spiky', top: '#f2f2f2', top2: '#d33', legs: '#f2f2f2', shoes: '#2a2a33', mark: true, coat: true },
+    butch: { name: 'Butch', skin: '#f0c49a', hair: '#3a9a8a', style: 'butch', eye: '#2a2a33', browStyle: 'sharp', top: '#24242c', top2: '#d33', mark: 'R', gloves: '#3a3a44', legs: '#24242c', boots: '#8a8a95', shoes: '#8a8a95' },
+    grunt: { name: 'Team Rocket Grunt', skin: '#f0c49a', hair: '#2a2a33', style: 'grunt', hat: '#24242c', top: '#24242c', top2: '#d33', mark: 'R', gloves: '#8a8a95', legs: '#24242c', belt: '#8a8a95', boots: '#8a8a95', shoes: '#8a8a95' },
+    gruntf: { name: 'Team Rocket Grunt', skin: '#f8d4b4', hair: '#b0443a', style: 'long', top: '#24242c', top2: '#d33', mark: 'R', gloves: '#8a8a95', legs: '#24242c', skirt: true, skirtCol: '#24242c', boots: '#8a8a95', shoes: '#8a8a95', f: true },
+    rocketadmin: { name: 'Team Rocket Admin', skin: '#f0c49a', hair: '#7a2a3a', style: 'spiky', top: '#f2f2f2', top2: '#d33', mark: 'R', gloves: '#24242c', legs: '#f2f2f2', boots: '#24242c', shoes: '#2a2a33', coat: true, coatCol: '#f2f2f2' },
     pirate: { name: 'Blacktide Deckhand', skin: '#d9a070', hair: '#2a2020', style: 'bandana', hat: '#1f2a4a', hat2: '#f2f2f2', top: '#f2f2f2', top2: '#1f2a4a', legs: '#5a4a3a', shoes: '#2a2020', vest: true },
     pirate2: { name: 'Blacktide Gunner', skin: '#f0c49a', hair: '#8a3a20', style: 'bandana', hat: '#8a1f2a', hat2: '#f2f2f2', top: '#e8e0d0', top2: '#8a1f2a', legs: '#3a3a44', shoes: '#2a2020', vest: true },
     captain: { name: 'Blacktide Captain', skin: '#d9a070', hair: '#1a1a22', style: 'bucket', hat: '#1a1a22', hat2: '#c9a43a', top: '#5a1a22', top2: '#c9a43a', legs: '#2a2a33', shoes: '#2a2020', coat: true },
-    cassidy: { name: 'Cassidy', skin: '#f8d4b4', hair: '#f0d060', style: 'long', top: '#2a2a33', top2: '#d33', legs: '#2a2a33', skirt: true, shoes: '#8a8a95', mark: true },
-    jenny: { name: 'Officer Jenny', skin: '#f6c9a0', hair: '#3fbf9a', style: 'cap', hat: '#2f4fa8', hat2: '#f0d040', top: '#2f4fa8', top2: '#f0d040', legs: '#2f4fa8', skirt: true, shoes: '#222' },
-    tracey: { name: 'Tracey', skin: '#e9b98c', hair: '#2f4a2a', style: 'bandana', hat: '#f2f2f2', hat2: '#f2f2f2', top: '#e5833a', top2: '#3f8a3c', legs: '#4a7a3a', shoes: '#5a3a2a' },
+    cassidy: { name: 'Cassidy', skin: '#f8d4b4', hair: '#f0d060', style: 'cassidy', eye: '#8a3a3a', top: '#24242c', top2: '#d33', mark: 'R', gloves: '#3a3a44', gloveLong: true, legs: '#24242c', skirt: true, skirtCol: '#24242c', boots: '#8a8a95', bootsHigh: true, shoes: '#8a8a95', f: true },
+    jenny: { name: 'Officer Jenny', skin: '#f6c9a0', hair: '#3fbf9a', style: 'jenny', eye: '#2a6a5a', hat: '#2f4fa8', top: '#2f4fa8', top2: '#24407e', tie: '#f0d040', gloves: '#f4f4f4', legs: '#2f4fa8', skirt: true, skirtCol: '#2f4fa8', boots: '#1f1f28', shoes: '#1f1f28', belt: '#1f1f28', f: true },
+    tracey: { name: 'Tracey', skin: '#e9b98c', hair: '#2f4a2a', style: 'tracey', headband: '#d8343a', top: '#e5833a', top2: '#c8601a', sleeve: 'short', legs: '#3f7a3a', shorts: true, socks: '#f4f4f4', shoes: '#5a3a2a', backpack: '#c9a46a' },
     vendor1: { name: 'Vendor', skin: '#e9b98c', hair: '#2a2430', style: 'bandana', hat: '#ffffff', hat2: '#e0393b', top: '#ffffff', top2: '#2f4fa8', legs: '#2a2f45', shoes: '#222', coat: true },
     vendor2: { name: 'Sushi Chef', skin: '#f0c49a', hair: '#2a2430', style: 'bucket', hat: '#ffffff', hat2: '#e8e8f0', top: '#ffffff', top2: '#1f2f6a', legs: '#1f2f6a', shoes: '#222', coat: true },
     vendor3: { name: 'Vendor', skin: '#f8d4b4', hair: '#7a4a2a', style: 'pony', top: '#f2a93b', top2: '#ffffff', legs: '#3a3f55', shoes: '#222', straps: true },
@@ -870,8 +870,8 @@
   // Pokémon as creatures (release 17d, static/wild-mons.js): sized by their real height against the trainer, their own
   // idle animation (breathing, blinking), walking, flying, floating, slithering or hopping by their body.
   let dexIndex = null;
-  const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || null; };
-  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }) }) : null;
+  const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || (typeof dex === 'string' && dex.startsWith('female/') ? dexIndex[dex.slice(7)] || null : null); }; // (release 29d: a female form's picture is still its kind)
+  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png` }) : null; // (release 29d: `hd`, the big ones' sharp pictures)
   // Indoors and in yards the biggest are held to the room there is (about two and a quarter tiles).
   const ROOM_CAP = 36;
   // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),
@@ -3170,6 +3170,31 @@
       h('div', { class: 'wa-spot-t' }, h('b', null, `A wild ${w.name} appeared!`), h('small', null, `Lv. ${w.level} · `, h('span', { style: `color:${rc}` }, rn)), w.shiny ? shinyMark() : null),
       h('div', { class: 'wa-spot-act' }, h('button', { type: 'button', class: 'wa-btn sm', onclick: engageFlow }, 'Battle'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => leaveSpot(false) }, 'Leave')));
     LAYER.append(spotEl);
+    // Release 29d (the owner: "Create special notifications when encountering epic pokemon and above").
+    const key = `${w.sp || w.dex}|${w.level}|${S.pending.at || ''}`;
+    if (RARE_ALERT[S.pending.tier] && rareSaid !== key) { rareSaid = key; rareAlert(w, S.pending.tier); }
+  }
+  // A rare one's arrival: Epic, Celestial, Divine or Special (a costume). A burst of light in its rarity's colour, rays
+  // turning behind its picture, the rarity's name and its own, and its fanfare. Goes by itself after a few seconds (or
+  // at a tap) and never stops the game; without the motion for those who'd rather.
+  const RARE_ALERT = { legendary: 'epic', shiny_legendary: 'celestial', divine: 'divine', special: 'special' };
+  let rareSaid = '';
+  function rareAlert(w, tier) {
+    document.querySelectorAll('.wa-rare').forEach((x) => x.remove());
+    const [rn, rc] = RARITY[tier] || RARITY.legendary;
+    const n = parseInt(String(w.pic || w.dex).replace('female/', ''), 10);
+    const pic = h('img', { class: 'wr-pic', alt: '', src: n > 0 && n < 30000 ? `${SPR}/other/home/${w.shiny ? 'shiny/' : ''}${w.pic || w.dex}.png` : spr(w.pic || w.dex, { shiny: w.shiny }) });
+    pic.onerror = () => { pic.onerror = null; pic.src = spr(w.pic || w.dex, { shiny: w.shiny }); pic.classList.add('px'); };
+    const box = h('div', { class: `wa-rare t-${RARE_ALERT[tier]}`, role: 'alert', style: `--rc:${rc}`, onclick: () => box.remove() },
+      h('div', { class: 'wr-rays', 'aria-hidden': 'true' }), h('div', { class: 'wr-glow', 'aria-hidden': 'true' }),
+      pic,
+      h('div', { class: 'wr-text' }, h('small', null, `${rn} Encounter`), h('b', null, w.shiny ? `A Shiny ${w.name}!` : `A Wild ${w.name}!`), h('span', null, `Lv. ${w.level}`)));
+    for (let i = 0; i < 14; i++) box.append(h('i', { class: 'wr-spark', 'aria-hidden': 'true', style: `--a:${(i * 360) / 14}deg;--d:${(i % 5) * 0.12}s` }));
+    LAYER.append(box);
+    snd.jingle(RARE_ALERT[tier]);
+    if (navigator.vibrate) try { navigator.vibrate(tier === 'divine' ? [60, 40, 60, 40, 160] : [50, 40, 120]); } catch (_) { /* no buzz */ }
+    setTimeout(() => box.classList.add('out'), tier === 'divine' ? 4200 : 3400);
+    setTimeout(() => box.remove(), tier === 'divine' ? 4800 : 4000);
   }
   function leaveSpot(walkedAway) {
     if (!spot) return;

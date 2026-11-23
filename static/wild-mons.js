@@ -372,9 +372,48 @@
     // to fly at), far (drawn smaller, as if far away up in the sky), emerge (0–1: coming up out of the ground), bank,
     // perch (a flyer landed on the ground).
     // Returns false while its picture is still loading.
+    // Release 29d (the owner: "Dodonzo and other super large buddy appears pixelated. Fix and improve it"): a big one is
+    // drawn from its high-resolution picture (Pokémon HOME), cropped to the Pokémon and shrunk to its size, so it stays
+    // sharp however large it is on the screen; it moves as before (its stride, breath, turns, flight).
+    const HD_MIN = 50;
+    const hds = new Map();
+    function hdGet(dex, shiny) {
+      const key = `${dex}${shiny ? 's' : ''}`;
+      let e = hds.get(key);
+      if (e) return e;
+      e = { ready: false }; hds.set(key, e);
+      const n = parseInt(String(dex).replace('female/', ''), 10);
+      if (!o.hd || !(n > 0 && n < 30000)) return e;
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const W0 = im.naturalWidth, H0 = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W0; cv.height = H0;
+          const g2 = cv.getContext('2d'); g2.drawImage(im, 0, 0);
+          const d = g2.getImageData(0, 0, W0, H0).data;
+          let x0 = W0, y0 = H0, x1 = -1, y1 = -1;
+          for (let y = 0; y < H0; y += 2) for (let x = 0; x < W0; x += 2) if (d[(y * W0 + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          if (x1 < 0) return;
+          const pad = 6; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W0 - 1, x1 + pad); y1 = Math.min(H0 - 1, y1 + 2);
+          const w = x1 - x0 + 1, h = y1 - y0 + 1, out = document.createElement('canvas'); out.width = w; out.height = h;
+          out.getContext('2d').drawImage(im, x0, y0, w, h, 0, 0, w, h);
+          Object.assign(e, { img: out, w, h, n: 1, delays: [1000], total: 1000, ready: true, hd: true });
+        } catch (_) { /* a picture that can't be read: the small one */ }
+      };
+      im.src = o.hd(dex, shiny);
+      return e;
+    }
     function draw(c, dex, shiny, x, y, opt, now) {
+      const was = c.imageSmoothingEnabled, q = c.imageSmoothingQuality;
+      const r = drawInner(c, dex, shiny, x, y, opt, now);
+      c.imageSmoothingEnabled = was; if (q) c.imageSmoothingQuality = q;
+      return r;
+    }
+    function drawInner(c, dex, shiny, x, y, opt, now) {
       let e = get(dex, shiny, !!opt.back);
       if (!e.ready && opt.back) e = get(dex, shiny, false);
+      // (a big one: its sharp picture, once it has come)
+      let hdUse = false;
+      if (o.hd && !opt.cap && opt.emerge == null && !opt.wear && Math.max(opt.minSize || 0, Math.min(size(dex), MAX)) * (opt.far || 1) >= HD_MIN) { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
       if (!e.ready) return false;
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';
@@ -423,7 +462,7 @@
         if (m.air > 0.35) k = 'fly';
       }
       // Release 22b: its own walk in eight directions, where the set has it.
-      if (!opt.wear && opt.emerge == null && g.body !== 'burrow') {
+      if (!opt.wear && opt.emerge == null && g.body !== 'burrow' && !hdUse) {
         const wk0 = walkGet(dex), wk = wk0 && wk0.ready ? (shiny ? walkShiny(dex, wk0) : wk0) : null;
         if (wk && wk.ready) {
           let wl = 0;

@@ -387,6 +387,27 @@ button { font: inherit; color: inherit; }
 /* A wild Pokémon waiting on the map. */
 .wa-spot { position: absolute; z-index: 16; left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 190px); transform: translateX(-50%); width: min(460px, calc(100% - 24px)); display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 14px; border-radius: 16px; background: rgba(13,16,27,.94); box-shadow: inset 0 0 0 2px var(--gold), 0 14px 36px rgba(0,0,0,.5); animation: waIn .2s ease-out; }
 .wa-spot img { grid-row: span 2; width: 64px; height: 64px; image-rendering: pixelated; }
+/* Release 29d: the announcement of an Epic, Celestial, Divine or Special Pokémon (static/wild.js `rareAlert`). */
+.wa-rare { position: absolute; z-index: 30; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 24px)); aspect-ratio: 1 / 1; display: grid; place-items: center; pointer-events: auto; cursor: pointer; animation: wrIn .5s cubic-bezier(.2,1.4,.4,1) both; }
+.wa-rare.out { animation: wrOut .6s ease-in forwards; }
+.wa-rare .wr-glow { position: absolute; inset: 14%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 85%, white) 0%, color-mix(in srgb, var(--rc) 55%, transparent) 45%, transparent 100%); filter: blur(4px); animation: wrPulse 1.4s ease-in-out infinite; }
+.wa-rare .wr-rays { position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 70%, transparent) 0deg 7deg, transparent 7deg 22deg); -webkit-mask: radial-gradient(closest-side, #000 30%, transparent 100%); mask: radial-gradient(closest-side, #000 30%, transparent 100%); animation: wrSpin 9s linear infinite; opacity: .85; }
+.wa-rare .wr-pic { position: relative; width: 46%; height: 46%; object-fit: contain; filter: drop-shadow(0 0 10px var(--rc)) drop-shadow(0 6px 10px rgba(0,0,0,.45)); animation: wrFloat 2.4s ease-in-out infinite; margin-top: -12%; }
+.wa-rare .wr-pic.px { image-rendering: pixelated; }
+.wa-rare .wr-text { position: absolute; bottom: 10%; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 8px 18px; border-radius: 14px; background: rgba(13,16,27,.88); box-shadow: inset 0 0 0 2px var(--rc), 0 0 24px color-mix(in srgb, var(--rc) 60%, transparent); white-space: nowrap; text-align: center; }
+.wa-rare .wr-text small { font-size: .78rem; font-weight: 800; letter-spacing: .06em; color: var(--rc); }
+.wa-rare .wr-text b { font-size: 1.15rem; color: #fff; }
+.wa-rare .wr-text span { font-size: .8rem; color: #cfd3e6; }
+.wa-rare .wr-spark { position: absolute; left: 50%; top: 44%; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--rc), 0 0 14px var(--rc); transform: rotate(var(--a)) translateY(0); animation: wrSpark 1.6s ease-out var(--d) infinite; opacity: 0; }
+.wa-rare.t-divine .wr-rays { animation-duration: 6s; }
+.wa-rare.t-divine .wr-text { box-shadow: inset 0 0 0 2px var(--rc), 0 0 34px var(--rc); }
+@keyframes wrIn { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes wrOut { to { opacity: 0; transform: translate(-50%, -50%) scale(1.15); } }
+@keyframes wrSpin { to { transform: rotate(360deg); } }
+@keyframes wrPulse { 0%, 100% { transform: scale(.92); opacity: .8; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes wrFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4%; } }
+@keyframes wrSpark { 0% { opacity: 0; transform: rotate(var(--a)) translateY(-20px); } 20% { opacity: 1; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-150px); } }
+@media (prefers-reduced-motion: reduce) { .wa-rare, .wa-rare .wr-rays, .wa-rare .wr-glow, .wa-rare .wr-pic, .wa-rare .wr-spark { animation: none !important; } .wa-rare .wr-spark { display: none; } }
 .wa-spot-t { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
 .wa-spot-t b { flex-basis: 100%; font-size: 1rem; }
 .wa-spot-t small { color: var(--muted); font-weight: 700; }
