@@ -53,6 +53,16 @@
     return b;
   }
 
+  // Its DNA's own ways (release 28d): how fast and how deep it breathes, how high it bobs, how far it sways.
+  function nuance(img, dna) {
+    const g = typeof dna === 'string' && /^[0-9a-f]{32}$/i.test(dna) ? [0, 2, 4, 6].map((i) => parseInt(dna.slice(i, i + 2), 16) / 255) : [0.5, 0.5, 0.5, 0.5];
+    const by = 1.016 + g[1] * 0.022;
+    img.style.setProperty('--bd', `${(2.3 + g[0] * 1.5).toFixed(2)}s`);
+    img.style.setProperty('--by', by.toFixed(4));
+    img.style.setProperty('--bx', (1 + (by - 1) * 0.42).toFixed(4));
+    img.style.setProperty('--hv', `${(-3 - g[2] * 4).toFixed(1)}%`);
+    img.style.setProperty('--sw', `${(1 + g[3] * 1.6).toFixed(2)}deg`);
+  }
   // field: the battle field; o.species(dex) its data, o.kind(dex) how it gets about ('fly', 'float', 'walk' ...),
   // o.body(dex) its body ('serpent' ...).
   function mount(field, o = {}) {
@@ -90,10 +100,15 @@
       // How tall it stands: by its real height (a Pikachu small, a Wailord huge), nearer things larger.
       let tall = H * Math.min(0.52, Math.max(0.16, 0.19 + 0.105 * Math.log2(1 + metres))) * sp.k;
       if (info.mon.max) tall *= 1.35;
+      // Release 28d: its own size (0.8 to 1.2 times its kind's, as its own height), a touch stockier or leaner by its
+      // heft; and its own rhythm from its DNA.
+      tall *= 0.8 + 0.4 * ((info.mon.size ?? 128) / 255);
+      const wide = 0.95 + 0.1 * ((info.mon.heft ?? 128) / 255);
+      nuance(img, info.mon.dna);
       const b = info.box, visH = Math.max(1, b.y1 - b.y0), visW = Math.max(1, b.x1 - b.x0);
       let k = tall / visH;
       k = Math.min(k, (W * (info.side === 'me' ? 0.5 : 0.42)) / visW);
-      const w = b.w * k, h = b.h * k, cx = ((b.x0 + b.x1) / 2) * k;
+      const w = b.w * k * wide, h = b.h * k, cx = ((b.x0 + b.x1) / 2) * k * wide;
       const kind = (o.kind && o.kind(info.mon.dex)) || 'walk', body = (o.body && o.body(info.mon.dex)) || '';
       const lift = (kind === 'fly' ? 0.12 : kind === 'float' ? 0.05 : 0) * H * sp.k;
       const ax = W * sp.x, ay = H * sp.y;
@@ -102,7 +117,7 @@
       img.classList.toggle('flier', lift > 0);
       img.classList.toggle('serpent', !lift && body === 'serpent');
       // Its shadow on the ground under it (smaller and fainter the higher it is), and its spot.
-      const sw = Math.max(18, visW * k * (lift ? 0.6 : 0.85)), sh = Math.max(6, sw * 0.24);
+      const sw = Math.max(18, visW * k * wide * (lift ? 0.6 : 0.85)), sh = Math.max(6, sw * 0.24);
       Object.assign(shadows[info.side].style, { left: `${ax - sw / 2}px`, top: `${ay - sh / 2}px`, width: `${sw}px`, height: `${sh}px`, opacity: lift ? '0.32' : '0.55' });
       shadows[info.side].classList.toggle('flier', lift > 0);
       const p = plats[info.side];

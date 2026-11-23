@@ -901,7 +901,7 @@
   }
   function drawBuddy(bud, x, y, now, st = B) {
     // Release 19j: with its body (`st`), so its legs keep time with its steps, it turns round naturally, flies at its height.
-    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: 0, cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
+    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: dnaSeed(bud), far: indiv(bud), cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
     const float = !FEET.has(bud.shape || '');
     const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.
@@ -1220,7 +1220,7 @@
       const pick = await say([`${p.call || p.name} can carry you ${kind === 'surf' ? 'across the water' : 'over the lava'}. Ride it?`], { who: p.call || p.name, choices: ['Ride', 'Not Now'] });
       if (pick !== 0) return;
       const j = await api('ride', { mon: p.id, kind });
-      RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name };
+      RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name, size: p.size, dna: p.dna };
       (j.events || []).forEach((e) => e.text && toast(e.text, 2200));
       tryStep(P.dir);
     } catch (e) { toast(e.message); } finally { rideAsking = false; }
@@ -1229,7 +1229,7 @@
     RIDE = null;
     const [kind, id] = String(S.riding || '').split(':');
     const p = (S.party || []).find((x) => String(x.id) === id);
-    if (p && (kind === 'fly' || rideAt(map(), P.x, P.y) === kind) && (p.skills || []).includes(kind)) RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name };
+    if (p && (kind === 'fly' || rideAt(map(), P.x, P.y) === kind) && (p.skills || []).includes(kind)) RIDE = { kind, mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name, size: p.size, dna: p.dna };
   }
   // Release 20b (the owner: "The fly option on pokemon just teleports me to a location. I want an actual animation of me
   // riding the pokemon and me controling where to go"): Fly takes off on the Buddy's back. Flying, the trainer goes
@@ -1859,13 +1859,13 @@
           const up = Math.min(1, (now - (RIDE.at || 0)) / 700), down = RIDE.landing ? Math.max(0, 1 - (now - RIDE.landing) / 650) : 1;
           const alt = 30 * Math.min(up, down), bob = Math.sin(now / 260) * 2;
           const big = Math.max(MONS.size(RIDE.dex), 36);
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', far: indiv(RIDE), moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
           // The trainer sits on its back: the upper body shows above it.
           person(bg, P.look, 0, row * 20, 16, 13, dx, dy - alt - bob - Math.min(big, 60) * 0.62, 16, 13);
           return;
         }
         if (RIDE && MONS) {
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', ride: true, moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', far: indiv(RIDE), ride: true, moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
           person(bg, P.look, 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }
@@ -1919,7 +1919,7 @@
     }
     if (mode !== 'title' && myEmote && performance.now() - myEmote.at < EMOTE_MS) bubbles.push([P.px + 8 - ox, P.py - 8 - oy, myEmote.key, myEmote.at]);
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.x * 31 + spot.y, far: 1.4, cap: 80 } : { seed: spot.x * 31 + spot.y }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80 } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
@@ -2996,7 +2996,7 @@
     let at = [P.x + dx, P.y + dy];
     if (!free(...at)) at = Object.values(DIRS).map(([a, b]) => [P.x + a, P.y + b]).find((q) => free(...q)) || [P.x + dx, P.y + dy];
     const [rn, rc] = RARITY[S.pending.tier] || RARITY.common;
-    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc, max: isMax(w) };
+    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc, max: isMax(w), far: indiv(w), seed: dnaSeed(w) };
     if (spotEl) spotEl.remove();
     spotEl = h('div', { class: 'wa-spot', role: 'status' },
       h('img', { src: spr(w.pic || w.dex, { shiny: w.shiny }), alt: '' }),
@@ -3360,6 +3360,11 @@
     g.addColorStop(0, `rgba(255,60,90,${0.42 * p})`); g.addColorStop(0.6, `rgba(230,30,80,${0.2 * p})`); g.addColorStop(1, 'rgba(200,20,60,0)');
     bg.fillStyle = g; bg.beginPath(); bg.ellipse(x + 8, y + 6, 30, 26, 0, 0, Math.PI * 2); bg.fill();
   }
+  // Release 28d (the owner: "dont forget about pokemon size scalings and nuances in dna"): each Pokémon at its own size
+  // (its size byte: 0.8 to 1.2 times its kind's height, as its own height says, src/wild/identity.rs `scaled`), and its
+  // own rhythm from its DNA (where in its idle it is).
+  const indiv = (m) => 0.8 + 0.4 * ((m && m.size != null ? m.size : 128) / 255);
+  const dnaSeed = (m) => (m && typeof m.dna === 'string' && m.dna.length >= 6 ? parseInt(m.dna.slice(0, 6), 16) % 9973 : 0);
   // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
   function battleStage(field) {
     return window.WAStage ? window.WAStage.mount(field, { base: SPR, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
@@ -3367,7 +3372,7 @@
   function setPic(stage, img, mon, side) {
     const back = side === 'me', dex = mon.pic || mon.dex;
     const old = () => spr(dex, { anim: true, back, shiny: mon.shiny }), still = () => spr(dex, { back, shiny: mon.shiny });
-    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna }, side, old, still);
+    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna, size: mon.size, heft: mon.heft }, side, old, still);
     else { img.onerror = () => { img.onerror = null; img.src = still(); }; img.src = old(); }
     paintSpinda(img, mon, back);
   }
