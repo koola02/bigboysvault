@@ -351,7 +351,7 @@ impl Pvp {
         json!({
             "phase": self.phase, "turn": self.turn, "deadline": self.deadline, "now": now,
             "me": { "name": self.names[s], "team": self.team[s].iter().map(mon).collect::<Vec<_>>(), "active": self.active[s], "switches_left": MAX_SWITCHES - self.switches[s], "chose": self.choice[s].is_some() || (self.phase == "team" && !self.team[s].is_empty()), "left": self.left(s) },
-            "foe": { "name": self.names[o], "active": if self.phase == "battle" || done { self.team[o].get(self.active[o]).map(mon) } else { None }, "seen": seen_foe,
+            "foe": { "id": self.ids[o], "name": self.names[o], "active": if self.phase == "battle" || done { self.team[o].get(self.active[o]).map(mon) } else { None }, "seen": seen_foe,
                      "team": if done { Some(self.team[o].iter().map(mon).collect::<Vec<_>>()) } else { None }, "left": self.left(o), "chose": self.choice[o].is_some() || (self.phase == "team" && !self.team[o].is_empty()) },
             "weather": self.field.weather, "field": flip(&json!({ "field": engine::field_view(&self.field) }))["field"].clone(),
             "log": self.log.iter().filter(|(t, _)| *t >= since).map(|(t, e)| json!({ "turn": t, "events": e.iter().map(flip).collect::<Vec<_>>() })).collect::<Vec<_>>(),

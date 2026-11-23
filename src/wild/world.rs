@@ -37,6 +37,11 @@ pub fn world_migrate(c: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// The trainers' chats (release 24b; src/wild_web.rs `chat`).
+pub fn chat_migrate(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch("CREATE TABLE IF NOT EXISTS wild_chat(id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, sender INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS wild_chat_pair ON wild_chat(a, b, id);")
+}
+
 /// Whether a region's Hearth is flaring now.
 pub fn flaring(region: usize, now: i64) -> bool {
     FLARES.read().ok().and_then(|f| f.get(region).copied()).is_some_and(|(from, until)| from <= now && now < until)

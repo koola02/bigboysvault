@@ -1409,6 +1409,57 @@ pub fn outbreak(now: i64) -> Option<(String, String)> {
 
 /// An encounter with a shiny multiplier (the Shiny Charm doubles shiny chances).
 pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
+    roll_encounter_at(area, night, shiny_mult, None, rng)
+}
+
+// ---------------------------------------------------------------- encounters that grow with the trainer (release 24a)
+//
+// The owner, 23 Nov 2026: "Implement a dynamic Pokémon encounter system based on: 1. Trainer level. 2. Region level 3.
+// Pokémon rarity. 4. Existing regional environmental and other spawn restrictions. The objective is to make Pokémon
+// encounters progressively more rewarding as trainers level up and explore higher regions, without making rare Pokémon
+// too easy to find."
+//
+// The owner's rarity chances stay the base. A trainer's progress here is half the region (Region 1 nothing, Region 8
+// all) and half their Trainer Level, counted only up to the region's cap (`REGION_CAP`: a Level 90 trainer back in
+// Region 1 counts as Level 10, so early places can't be farmed). Each rarer rarity grows by its own share of that
+// progress (`GROWTH`); Common gives up what they gain. The rarest also wait for the trainer: Epic at half its chance
+// under Trainer Level 15, Celestial under 25, Divine under 40. The places' own rules still hold (rarities a place
+// doesn't have, day and night, villages, the Megas' Ultra Rare share); secret places keep their own chances.
+
+/// The Trainer Level each region counts up to (the next region's opening level).
+pub const REGION_CAP: [u32; 8] = [10, 20, 30, 45, 60, 75, 90, 100];
+/// How much each rarity grows at full progress, in `TIERS` order (Common gives up the rest).
+pub const GROWTH: [f64; 8] = [0.0, 0.10, 0.35, 0.60, 0.50, 0.60, 0.50, 0.40];
+/// Below these Trainer Levels, Epic, Celestial and Divine come at half their chance.
+pub const READY_LEVEL: [(usize, u32); 3] = [(5, 15), (6, 25), (7, 40)];
+/// A trainer's progress for encounters, 0 to 1.
+pub fn encounter_progress(region: usize, level: u32) -> f64 {
+    let r = region.min(7);
+    0.5 * r as f64 / 7.0 + 0.5 * f64::from(level.min(REGION_CAP[r]).min(100)) / 100.0
+}
+/// The chances for this trainer in this region, in ten-thousandths (adding up to 10,000).
+pub fn dynamic_chances(base: [u32; 8], region: usize, level: u32) -> [u32; 8] {
+    let p = encounter_progress(region, level);
+    let total: f64 = base.iter().map(|x| f64::from(*x)).sum::<f64>().max(1.0);
+    let mut w: Vec<f64> = (0..8).map(|i| f64::from(base[i]) / total * 10_000.0 * (1.0 + GROWTH[i] * p)).collect();
+    for (i, lv) in READY_LEVEL {
+        if level < lv {
+            w[i] *= 0.5;
+        }
+    }
+    let rest: f64 = w[1..].iter().sum();
+    w[0] = (10_000.0 - rest).max(0.0);
+    let mut out = [0u32; 8];
+    for i in 0..8 {
+        out[i] = w[i].round() as u32;
+    }
+    // Rounding: Common takes up the difference, so the chances add up exactly.
+    let sum: u32 = out[1..].iter().sum();
+    out[0] = 10_000u32.saturating_sub(sum);
+    out
+}
+/// An encounter for a trainer of this level (None: the owner's chances as they are).
+pub fn roll_encounter_at(area: &Area, night: bool, shiny_mult: f64, level: Option<u32>, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
     if area.tied {
         // Pinewood: one of its Pokémon, each as likely; a shiny as rarely as the Shiny Legendary / Mythical tier.
         let list: Vec<&Wild> = area.wild.iter().filter(|w| !((w.time == "day" && night) || (w.time == "night" && !night)) && species(&w.p).is_some()).collect();
@@ -1447,7 +1498,7 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
     }
     // A rarity first. A place that has no Pokémon of some rarity shares that chance out among the rarities it has
     // (in proportion), so every roll is a real Pokémon of this place.
-    let chances = if area.secret { secret_chances() } else { rarity_chances() };
+    let chances = if area.secret { secret_chances() } else { level.map_or_else(rarity_chances, |lv| dynamic_chances(rarity_chances(), region_index(&area.id), lv)) };
     let shiny_part = |t: &str| {
         let l = &by_tier[t];
         let all: f64 = l.iter().map(|x| x.2).sum();
@@ -2516,7 +2567,7 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
             let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) }.max(rarity_level(tier, region_index(&a.id), rng));
             (osp.clone(), shiny, level.max(1), tier)
         }
-        _ => roll_encounter_with(a, is_night(now), mult, rng).ok_or("Nothing lives here.")?,
+        _ => roll_encounter_at(a, is_night(now), mult, Some(save.level()), rng).ok_or("Nothing lives here.")?,
     };
     let (sp, level, tier) = legal_wild(&sp, level, shiny, tier, rng);
     let mut wild = Mon::new(&sp, level, shiny, rng);
@@ -3708,6 +3759,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "secrets": secrets_view(save, now),
         "story": story_view(save, now),
         "oath": oath_view(save, now),
+        "rates": map_region(&save.map).map(|r| json!({ "region": r, "level": save.level(), "cap": REGION_CAP[r.min(7)], "tiers": dynamic_chances(rarity_chances(), r, save.level()).iter().enumerate().map(|(i, c)| json!({ "key": TIERS[i].0, "name": TIERS[i].1, "pct": f64::from(*c) / 100.0 })).collect::<Vec<_>>() })),
         "world": world_view(now),
     })
 }
@@ -3729,6 +3781,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS wild_config(key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
     load_rarity(c)?;
     world_migrate(c)?;
+    chat_migrate(c)?;
     load_item_rarity(c)?;
     load_tier_overrides(c)?;
     c.execute_batch(
@@ -5865,5 +5918,44 @@ mod min_tier_tests {
         let p = s.pending.clone().unwrap();
         assert!(matches!(p.tier.as_str(), "legendary" | "shiny_legendary"));
         assert!(rift_encounter(&mut s, &r[0].area, now + 5, &mut rng).unwrap_err().contains("today"));
+    }
+}
+
+#[cfg(test)]
+mod dynamic_rate_tests {
+    use super::*;
+
+    /// Release 24a: the chances grow with the region and the Trainer Level, add up to 100%, can't be farmed in early
+    /// regions by a high-level trainer, and never make the rarest easy. Prints the table (cargo test -- --nocapture).
+    #[test]
+    fn encounters_grow_with_the_trainer_but_rares_stay_rare() {
+        let base = TIERS.map(|t| t.2);
+        let pct = |c: [u32; 8]| c.map(|x| f64::from(x) / 100.0);
+        let mut last_rare = 0.0;
+        for (r, lv) in [(0usize, 1u32), (0, 10), (1, 15), (2, 25), (3, 35), (3, 45), (4, 50), (4, 60), (5, 65), (5, 75), (6, 90), (7, 100)] {
+            let c = dynamic_chances(base, r, lv);
+            assert_eq!(c.iter().sum::<u32>(), 10_000, "adds up to 100%");
+            let p = pct(c);
+            let rare_up: f64 = p[3..].iter().sum();
+            println!("Region {} Lv {:>3}: {}  | Very Rare and up {:.2}%", r + 1, lv, TIERS.iter().zip(p.iter()).map(|(t, x)| format!("{} {:.2}%", t.1, x)).collect::<Vec<_>>().join(", "), rare_up);
+            assert!(rare_up >= last_rare - 1e-9, "never falls as the trainer goes on");
+            last_rare = rare_up;
+            assert!(p[0] >= 35.0, "Common stays the most common");
+            assert!(rare_up <= 16.0, "Very Rare and up never past 16%");
+            assert!(p[7] <= 0.15 && p[5] <= 1.7, "Divine and Epic stay rare");
+        }
+        // A Level 90 trainer back in Region 1 grows no more than a Level 40 one (the cap; both are ready for the rarest).
+        assert_eq!(dynamic_chances(base, 0, 90), dynamic_chances(base, 0, 40));
+        // Under the readiness levels, the rarest come at half their chance.
+        let early = pct(dynamic_chances(base, 0, 5));
+        assert!((early[7] - 0.05).abs() < 0.011 && (early[5] - 0.5).abs() < 0.05, "{early:?}");
+        // In play: a Region 4 place with every rarity gives more Rare-and-up to a Level 45 trainer than the base.
+        let a = area("shiverwood").unwrap();
+        let count = |lv: Option<u32>| {
+            let mut rng = Rng::seeded(9);
+            (0..60_000).filter(|_| roll_encounter_at(a, false, 1.0, lv, &mut rng).is_some_and(|x| !matches!(x.3, "common" | "uncommon"))).count()
+        };
+        let (plain, grown) = (count(None), count(Some(45)));
+        assert!(grown > plain, "{grown} > {plain}");
     }
 }

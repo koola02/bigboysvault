@@ -1818,7 +1818,7 @@
       } });
     }
     // Other trainers in the game right now, with their Buddies.
-    const tags = [];
+    const tags = [], bubbles = [];
     if (mode !== 'title' && m.houses && HOUSES) for (const hs of m.houses) {
       const info = HOUSES.houses.find((x) => x.id === hs.id); if (!info) continue;
       const x = hs.mailbox[0] * T + 8 - ox, y = hs.mailbox[1] * T - 2 - oy;
@@ -1832,7 +1832,9 @@
       things.push({ y: o.py + 15.4, draw: () => { bg.drawImage(sheet(o.look), o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20); if (o.busy) drawDots(dx, dy, now); } });
       if (o.buddy) { const st = o.bud; things.push({ y: st.py + 15, draw: () => drawBuddy(o.buddy, st.px - ox, st.py - oy, now, st) }); }
       tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
+      if (o.emote && performance.now() - o.emoteAt < EMOTE_MS) bubbles.push([dx + 8, dy - (o.busy ? 15 : 7) - 12, o.emote, o.emoteAt]);
     }
+    if (mode !== 'title' && myEmote && performance.now() - myEmote.at < EMOTE_MS) bubbles.push([P.px + 8 - ox, P.py - 8 - oy, myEmote.key, myEmote.at]);
     // A wild Pokémon waiting to be battled.
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, { seed: spot.x * 31 + spot.y }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
@@ -1868,6 +1870,7 @@
     }
     out.setTransform(1, 0, 0, 1, 0, 0);
     if (tags.length) nameTags(tags);
+    if (bubbles.length) emoteBubbles(bubbles); // release 24b
   }
   // Names over other trainers, in a real font on top of the pixels.
   function nameTags(tags) {
@@ -2546,7 +2549,8 @@
     hereBusy = true;
     const steps = myTrail.splice(0);
     try {
-      const r = await fetch(`${API}/here`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ map: P.map, x: P.x, y: P.y, dir: P.dir, busy: mode !== 'world', steps }) });
+      const emote = emoteOut; emoteOut = '';
+      const r = await fetch(`${API}/here`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ map: P.map, x: P.x, y: P.y, dir: P.dir, busy: mode !== 'world', steps, emote }) });
       if (!r.ok) return;
       const j = await r.json();
       online = j.online || 0;
@@ -2564,6 +2568,7 @@
         o.seq = t.seq; o.face = t.dir;
         if (!o.moving && !o.queue.length) o.dir = t.dir;
         Object.assign(o, { name: t.name, look: t.look, level: t.level, rank: t.rank, busy: t.busy, buddy: t.buddy });
+        if (t.emote && t.emote_n !== o.emoteN) { o.emote = t.emote; o.emoteAt = performance.now(); } o.emoteN = t.emote_n; // release 24b
       }
       for (const id of [...others.keys()]) if (!seen.has(id)) others.delete(id);
       if (j.pvp && !pvpOpen && (mode === 'world' || mode === 'dialog-ask')) openPvp();
@@ -2571,6 +2576,7 @@
       else if (answering && askBox && mode === 'dialog-ask') { closeAsk(); answering = 0; toast('The request was called off.', 2600); }
       else answering = 0;
       asked(j.ask);
+      chatWaiting(j.chat || []); // release 24b
     } catch (_) { /* next second */ } finally { hereBusy = false; }
   }
   setInterval(hereTick, 1000);
@@ -2684,7 +2690,7 @@
   }
   function waitBox(o, kind, text) {
     askBox = h('div', { class: 'wa-ask wait', role: 'status' }, h('b', null, kind === 'battle' ? 'Battle Request' : 'Trade Request'), h('p', null, text || `Waiting for ${o.name}…`),
-      h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: async () => { closeAsk(); askingState = ''; try { await api('ask', { op: 'cancel' }); } catch (_) { /* it ends by itself */ } } }, 'Cancel Request')));
+      h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn', onclick: () => openChat(o.id, o.name) }, 'Chat'), h('button', { type: 'button', class: 'wa-btn ghost', onclick: async () => { closeAsk(); askingState = ''; try { await api('ask', { op: 'cancel' }); } catch (_) { /* it ends by itself */ } } }, 'Cancel Request')));
     LAYER.append(askBox);
   }
   function incoming(a) {
@@ -2705,6 +2711,7 @@
       h('p', null, a.kind === 'battle' ? `${a.name} wants to battle you!` : `${a.name} wants to trade with you!`),
       h('div', { class: 'wa-ask-row' },
         h('button', { type: 'button', class: 'wa-btn', onclick: () => answer(true) }, 'Accept'),
+        h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => openChat(a.from, a.name) }, 'Chat'),
         h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => answer(false) }, 'Decline')));
     LAYER.append(askBox); askBox.querySelector('button').focus();
   }
@@ -2720,6 +2727,97 @@
     else if (mine.state === 'declined') toast(`${n} said no.`, 2800);
     else if (mine.state === 'moved') toast('You walked apart, so the request was called off.', 3200);
     else if (mine.state === 'expired') toast(`No answer from ${n}.`, 2800);
+  }
+  // ------------------------------------------------------------ chat and emotes (release 24b)
+  // The owner: chat inside a battle or trade request, "same distance requirement. Chat history will be saved but the
+  // trainer cannot reply if the other trainer moves out of the required distance." The server decides who may send
+  // (src/wild_web.rs `chat`); the panel reads the whole chat back and greys the reply out with the reason.
+  let chatEl = null, chatWith = 0, chatTimer = 0, chatLast = 0;
+  const chatPills = new Map();
+  function closeChat() { if (chatEl) chatEl.remove(); chatEl = null; chatWith = 0; clearInterval(chatTimer); }
+  async function openChat(id, name) {
+    if (!id) return;
+    closeChat();
+    const pill = chatPills.get(id); if (pill) { pill.remove(); chatPills.delete(id); }
+    chatWith = id; chatLast = 0;
+    const list = h('div', { class: 'wa-chat-list', role: 'log', 'aria-live': 'polite' });
+    const note = h('p', { class: 'wa-chat-note', hidden: true });
+    const input = h('input', { type: 'text', maxlength: '200', placeholder: 'Say something…', 'aria-label': 'Message', autocomplete: 'off' });
+    const send = h('button', { type: 'submit', class: 'wa-btn sm' }, 'Send');
+    const title = h('b', null, `Chat With ${name}`);
+    const form = h('form', { class: 'wa-chat-form', onsubmit: async (e) => {
+      e.preventDefault();
+      const text = input.value.trim(); if (!text) return;
+      send.disabled = true;
+      try { const j = await api('chat', { op: 'send', with: id, text, after: chatLast }); input.value = ''; show(j); } catch (er) { note.hidden = false; note.textContent = er.message; } finally { send.disabled = !!input.disabled; input.focus(); }
+    } }, input, send);
+    chatEl = h('section', { class: 'wa-chat', role: 'dialog', 'aria-label': `Chat With ${name}` },
+      h('div', { class: 'wa-chat-head' }, title, h('button', { type: 'button', class: 'wa-chat-x', 'aria-label': 'Close Chat', onclick: closeChat }, '×')),
+      list, note, form);
+    chatEl.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') closeChat(); });
+    LAYER.append(chatEl);
+    const show = (j) => {
+      if (!chatEl || chatWith !== id) return;
+      title.textContent = `Chat With ${j.name || name}`;
+      for (const m of j.messages || []) {
+        if (m.id <= chatLast) continue;
+        chatLast = m.id;
+        list.append(h('div', { class: `wa-chat-msg ${m.mine ? 'mine' : ''}` }, h('span', null, m.text), h('small', null, new Date(m.at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))));
+      }
+      if (!list.childElementCount && !list.querySelector('.wa-chat-empty')) list.append(h('p', { class: 'wa-chat-empty' }, 'No messages yet. Say hello!'));
+      else if (list.childElementCount > 1) { const e2 = list.querySelector('.wa-chat-empty'); if (e2) e2.remove(); }
+      list.scrollTop = list.scrollHeight;
+      input.disabled = send.disabled = !j.can;
+      note.hidden = !!j.can; note.textContent = j.why || '';
+    };
+    const poll = async () => { try { show(await api('chat', { op: 'get', with: id, after: chatLast })); } catch (er) { note.hidden = false; note.textContent = er.message; } };
+    await poll();
+    chatTimer = setInterval(() => { if (!document.hidden) poll(); }, 2000);
+    if (!input.disabled) input.focus();
+  }
+  // A message waiting from someone whose chat isn't open: a small pill to tap (nothing opens by itself).
+  function chatWaiting(list) {
+    for (const c of list) {
+      if (c.id === chatWith || chatPills.has(c.id)) continue;
+      const pill = h('button', { type: 'button', class: 'wa-chat-pill', onclick: () => openChat(c.id, c.name || 'Trainer') }, `💬 ${c.name || 'A Trainer'}`);
+      chatPills.set(c.id, pill); LAYER.append(pill);
+      chatPills.forEach((p, i) => { p.style.setProperty('--i', [...chatPills.keys()].indexOf(i)); });
+    }
+  }
+  // Emotes: shown over the trainer's head for everyone on the map, for a few seconds. No one else needs to be near.
+  const EMOTE = { happy: ['😊', 'Happy'], laugh: ['😂', 'Laughing'], excited: ['🤩', 'Excited'], love: ['😍', 'Love'], wow: ['😮', 'Surprised'], sad: ['😢', 'Sad'], angry: ['😠', 'Angry'], cool: ['😎', 'Cool'], thumbs: ['👍', 'Thumbs Up'], wave: ['👋', 'Hello'], think: ['🤔', 'Thinking'], sleepy: ['😴', 'Sleepy'] };
+  const EMOTE_MS = 4500;
+  let emoteOut = '', myEmote = null, emotePick = null, emoteLast = 0;
+  function emote(key) {
+    if (!EMOTE[key] || performance.now() - emoteLast < 1500) return;
+    emoteLast = performance.now(); myEmote = { key, at: emoteLast }; emoteOut = key;
+    closeEmotes();
+  }
+  function closeEmotes() { if (emotePick) { emotePick.remove(); emotePick = null; } const b = $('#waEmoteBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function openEmotes() {
+    if (emotePick) { closeEmotes(); return; }
+    emotePick = h('div', { class: 'wa-emotes', role: 'menu', 'aria-label': 'Emotes' }, Object.entries(EMOTE).map(([k, [e, label]]) => h('button', { type: 'button', role: 'menuitem', 'aria-label': label, title: label, onclick: () => emote(k) }, h('span', { 'aria-hidden': 'true' }, e), h('small', null, label))));
+    emotePick.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') closeEmotes(); });
+    LAYER.append(emotePick); $('#waEmoteBtn').setAttribute('aria-expanded', 'true');
+    emotePick.querySelector('button').focus();
+  }
+  { const b = $('#waEmoteBtn'); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); openEmotes(); }); }
+  function emoteBubbles(list) {
+    const k = view.k, d = view.dpr, now = performance.now();
+    out.textAlign = 'center'; out.textBaseline = 'middle';
+    for (const [x, y, key, at] of list) {
+      const age = now - at, e = (EMOTE[key] || [])[0]; if (!e) continue;
+      const pop = Math.min(1, age / 160), fade = Math.min(1, (EMOTE_MS - age) / 400);
+      const s = (0.6 + 0.4 * pop) * d, w = 30 * s, hh = 26 * s;
+      const tx = (x - view.fx) * k, ty = (y - view.fy) * k - hh / 2 - 6 * d - Math.sin(age / 300) * 1.5 * d;
+      out.globalAlpha = Math.max(0, fade);
+      out.fillStyle = 'rgba(255,255,255,.95)';
+      out.beginPath(); if (out.roundRect) out.roundRect(tx - w / 2, ty - hh / 2, w, hh, 9 * s); else out.rect(tx - w / 2, ty - hh / 2, w, hh); out.fill();
+      out.beginPath(); out.moveTo(tx - 4 * s, ty + hh / 2 - 1); out.lineTo(tx, ty + hh / 2 + 6 * s); out.lineTo(tx + 4 * s, ty + hh / 2 - 1); out.fill();
+      out.font = `${Math.round(18 * s)}px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif`;
+      out.fillStyle = '#000'; out.fillText(e, tx, ty + 1 * d);
+      out.globalAlpha = 1;
+    }
   }
   const hereGone = () => { if (!S || !S.intro) return; try { fetch(`${API}/here`, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gone: true }) }); } catch (_) { /* it lapses by itself */ } };
   addEventListener('pagehide', hereGone);
@@ -2990,6 +3088,14 @@
       O.age ? h('p', null, 'Your Oath: ', h('b', { style: `color:${O.colour}` }, O.title), ` (${O.name})`) : h('p', { class: 'ws-note' }, 'No oath sworn. The Oathkeeper waits at the Summit Hall in Hoshiyuki Village.'),
       lit.length ? lit.map((f) => h('p', null, h('b', null, `Hearth Flare: ${f.fire.replace(/^the /, 'The ')}`), ` over ${f.name}, ${Math.max(1, Math.ceil(f.ends / 60))} min left. Shinies twice as likely, every ball half as good again.`)) : null,
       h('dl', { class: 'wm-facts' }, (W.progress || []).flatMap((p) => [h('dt', null, p.fire.replace(/^the /, 'The ')), h('dd', null, p.lit_today ? 'Flared Today' : `${p.n} Of ${p.need} Trainers Beat The Warden Today`)])));
+  }
+  // Release 24a: the trainer's own encounter chances in this region (they grow with the region and the Trainer Level).
+  function ratesCard() {
+    const R = S && S.rates; if (!R) return null;
+    const reg = ((D.regions || [])[R.region] || {}).name || 'This Region';
+    return h('div', { class: 'wm-card' }, h('h3', null, 'Encounter Chances'),
+      h('p', { class: 'ws-note' }, `${reg} at Trainer Level ${R.level}${R.level > R.cap ? ` (counts as ${R.cap} here)` : ''}. They grow as you level up and travel on.`),
+      h('dl', { class: 'wm-facts' }, R.tiers.flatMap((t) => [h('dt', null, rarityChip(t.key, true)), h('dd', null, `${t.pct < 1 ? t.pct.toFixed(2) : t.pct.toFixed(1)}%`)])));
   }
   // The Chronicle (Menu): the threads the trainer has picked up, in their own words, and the history they've found.
   const chronState = { kind: '' };
@@ -3508,7 +3614,8 @@
       const t = secs();
       top.replaceChildren(
         h('div', { class: 'pv-side' }, h('b', null, V.me.name), balls(null, 3, V.me.team)),
-        h('div', { class: 'pv-mid' }, h('b', null, V.phase === 'team' ? 'Choose Your Team' : V.phase === 'done' ? 'Battle Over' : `Turn ${V.turn}`), V.phase !== 'done' ? h('small', { class: t <= 10 ? 'warn' : '' }, `${t}s`) : null),
+        h('div', { class: 'pv-mid' }, h('b', null, V.phase === 'team' ? 'Choose Your Team' : V.phase === 'done' ? 'Battle Over' : `Turn ${V.turn}`), V.phase !== 'done' ? h('small', { class: t <= 10 ? 'warn' : '' }, `${t}s`) : null,
+          V.foe.id ? h('button', { type: 'button', class: 'pv-chat', onclick: () => openChat(V.foe.id, V.foe.name) }, 'Chat') : null),
         h('div', { class: 'pv-side foe' }, h('b', null, V.foe.name), balls(null, 3, (V.foe.team || V.foe.seen || []).slice().sort((a, b) => (a.idx ?? 0) - (b.idx ?? 0)))));
     }
     const monById = (side, idx) => (side === 'me' ? V.me.team[idx] : (V.foe.team ? V.foe.team[idx] : (V.foe.seen || []).find((x) => x.idx === idx)));
@@ -4545,7 +4652,7 @@
   }
   function trainerTab(body) {
     const span = Math.max(1, S.xp_next - S.xp_from);
-    queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) { d.prepend(marksCard()); d.insertBefore(worldCard(), d.children[1] || null); } });
+    queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) { d.prepend(marksCard()); d.insertBefore(worldCard(), d.children[1] || null); const rc = ratesCard(); if (rc) d.insertBefore(rc, d.children[2] || null); } });
     body.append(h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
@@ -4629,7 +4736,7 @@
     const back = (label, fn) => h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: fn }, label));
     if (o.step === 1) {
       const mine = [...S.party, ...(S.storage || [])];
-      body.append(back(`‹ ${o.to.name}`, () => show('tcard', o.to)), h('h3', { class: 'wm-h3' }, 'Choose What You Give'), h('p', { class: 'wd-count' }, `Trading with ${o.to.name}.`),
+      body.append(back(`‹ ${o.to.name}`, () => show('tcard', o.to)), h('h3', { class: 'wm-h3' }, 'Choose What You Give'), h('p', { class: 'wd-count' }, `Trading with ${o.to.name}. `, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => openChat(o.to.id, o.to.name) }, 'Chat')),
         h('div', { class: 'wm-list' }, mine.map((p) => { const c = monCard(p, () => show('offer', { ...o, step: 2, give: p })); c.querySelector('small').textContent = `Lv. ${p.level} · ${p.class}`; return c; })));
       return;
     }

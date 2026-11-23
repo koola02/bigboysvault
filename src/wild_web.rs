@@ -936,7 +936,15 @@ struct Here {
     /// The last tiles walked, and how many tiles ever, so each game can walk the trainer along the same path.
     trail: std::collections::VecDeque<(i32, i32)>,
     seq: u64,
+    /// The trainer's last emote (release 24b): which, when, and a count so the same one twice shows twice.
+    emote: &'static str,
+    emote_at: i64,
+    emote_n: u64,
 }
+/// The emotes a trainer can show over their head (the owner, 23 Nov 2026: "Happy - angry - sad - excited - etc").
+pub const EMOTES: [&str; 12] = ["happy", "laugh", "excited", "love", "wow", "sad", "angry", "cool", "thumbs", "wave", "think", "sleepy"];
+/// Seconds an emote shows.
+const EMOTE_FOR: i64 = 5;
 const TRAIL: usize = 24;
 
 static HERE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, Here>>> = std::sync::LazyLock::new(Default::default);
@@ -1004,7 +1012,7 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
             return Ok(ok(json!({ "others": [], "online": 0 })));
         }
         if let Ok(mut all) = HERE.lock() {
-            all.insert(id, Here { name: s.name.clone(), look: s.look.clone(), level: s.level(), rank: wild::rank(s.level()), buddy: buddy_card(&s), map: map.clone(), x, y, dir: dir.clone(), busy, at: now, trail: [(x, y)].into(), seq: 1 });
+            all.insert(id, Here { name: s.name.clone(), look: s.look.clone(), level: s.level(), rank: wild::rank(s.level()), buddy: buddy_card(&s), map: map.clone(), x, y, dir: dir.clone(), busy, at: now, trail: [(x, y)].into(), seq: 1, emote: "", emote_at: 0, emote_n: 0 });
         }
     }
     // The lock is let go before waiting on the database.
@@ -1028,18 +1036,30 @@ pub async fn here(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
                 h.trail.pop_front();
             }
             (h.map, h.x, h.y, h.dir, h.busy, h.at) = (map.clone(), x, y, dir, busy, now);
+            if let Some(e) = EMOTES.iter().find(|e| **e == text(&body, "emote")) {
+                (h.emote, h.emote_at, h.emote_n) = (e, now, h.emote_n + 1);
+            }
         }
         let others: Vec<Value> = all
             .iter()
             .filter(|(k, h)| **k != id && h.map == map)
-            .map(|(k, h)| json!({ "id": k, "name": h.name, "look": h.look, "level": h.level, "rank": h.rank, "x": h.x, "y": h.y, "dir": h.dir, "busy": h.busy, "buddy": h.buddy, "seq": h.seq, "trail": h.trail.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>() }))
+            .map(|(k, h)| json!({ "id": k, "name": h.name, "look": h.look, "level": h.level, "rank": h.rank, "x": h.x, "y": h.y, "dir": h.dir, "busy": h.busy, "buddy": h.buddy, "seq": h.seq, "trail": h.trail.iter().map(|p| [p.0, p.1]).collect::<Vec<_>>(),
+                "emote": if now - h.emote_at <= EMOTE_FOR { h.emote } else { "" }, "emote_n": h.emote_n }))
             .collect();
         let online = all.len();
         (others, online)
     };
     let (asks, mine) = asks_for(id, now);
-    let fight = with_db(&app, move |c| Ok(wild::pvp::current(c, id)?.map(|(pid, p)| json!({ "id": pid, "phase": p.phase })))).await?;
-    Ok(ok(json!({ "others": others, "online": online, "asks": asks, "ask": mine, "pvp": fight })))
+    let seen = CHAT_SEEN.lock().map(|m| m.get(&id).copied().unwrap_or(0)).unwrap_or(0);
+    let (fight, unread) = with_db(&app, move |c| {
+        let fight = wild::pvp::current(c, id)?.map(|(pid, p)| json!({ "id": pid, "phase": p.phase }));
+        // Release 24b: messages waiting from other trainers (newer than the last chat this trainer opened).
+        let unread: Vec<(i64, i64)> = c.prepare("SELECT sender, MAX(id) FROM wild_chat WHERE (a=?1 OR b=?1) AND sender<>?1 AND id>?2 GROUP BY sender")?.query_map(rusqlite::params![id, seen], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        Ok((fight, unread))
+    })
+    .await?;
+    let names = HERE.lock().map(|all| unread.iter().map(|(from, _)| json!({ "id": from, "name": all.get(from).map(|h| h.name.clone()) })).collect::<Vec<_>>()).unwrap_or_default();
+    Ok(ok(json!({ "others": others, "online": online, "asks": asks, "ask": mine, "pvp": fight, "chat": names })))
 }
 
 /// `POST /admin/wild/xp` {name, mon, remove}: the vault's team takes experience back from one Pokémon (to correct a
@@ -1101,6 +1121,97 @@ fn near(all: &std::collections::HashMap<i64, Here>, a: i64, b: i64, now: i64) ->
         (Some(x), Some(y)) => now - x.at <= HERE_FOR && now - y.at <= HERE_FOR && x.map == y.map && (x.x - y.x).abs() + (x.y - y.y).abs() <= ASK_RANGE,
         _ => false,
     }
+}
+
+// ---------------------------------------------------------------- chatting in person (release 24b)
+//
+// The owner, 23 Nov 2026: "Inside the trainers battle and trade request add a feature where trainers can chat - same
+// distance requirement. Chat history will be saved but the trainer cannot reply if the other trainer moves out of the
+// required distance." Two trainers can chat while a request, a battle or a trade is between them; a message is sent
+// only while they stand within `ASK_RANGE` of each other (as a request is); everything said is kept (`wild_chat`, the
+// last `CHAT_KEEP` of each pair) and can always be read back.
+
+const CHAT_KEEP: i64 = 200;
+const CHAT_LEN: usize = 200;
+const CHAT_PER_MINUTE: u32 = 15;
+/// The newest message each trainer has read (memory only: after a restart old messages may show as new once).
+static CHAT_SEEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, i64>>> = std::sync::LazyLock::new(Default::default);
+
+/// Whether something is going on between two trainers that they may chat about: a request either way, a battle, or a
+/// trade they agreed to.
+fn linked(a: i64, b: i64, now: i64, in_battle: bool) -> bool {
+    in_battle
+        || may_trade(a, b, now)
+        || ASKS.lock().map(|asks| asks.iter().any(|(f, x)| ((*f == a && x.to == b) || (*f == b && x.to == a)) && (x.state == "waiting" || x.state == "accepted" || now - x.at <= ASK_FOR + 30))).unwrap_or(false)
+}
+/// A message as typed: one line, no control characters, at most `CHAT_LEN` characters.
+fn clean_chat(t: &str) -> String {
+    let one: String = t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    one.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(CHAT_LEN).collect()
+}
+
+/// `POST /arcade/wild-adventures/chat` {op: "get", with, after} · {op: "send", with, text}: the chat with one trainer,
+/// and whether a message can be sent now (and why not).
+pub async fn chat(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let now = crate::unix_now();
+    let me = m.id;
+    let with = body["with"].as_i64().unwrap_or(0);
+    if with == me || with <= 0 {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Choose who to chat with."));
+    }
+    let send = body["op"].as_str() == Some("send");
+    let words = clean_chat(&text(&body, "text"));
+    if send {
+        if words.is_empty() {
+            return Ok(fail(StatusCode::BAD_REQUEST, "Write something first."));
+        }
+        let key = format!("wild-chat|{me}|{}", now / 60);
+        let n = app.limits.get(&key).unwrap_or(0) + 1;
+        app.limits.insert(key, n);
+        if n > CHAT_PER_MINUTE {
+            return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "That's a lot of messages. Wait a moment."));
+        }
+    }
+    let (here, their_name) = HERE.lock().map(|all| (near(&all, me, with, now), all.get(&with).map(|h| h.name.clone()))).unwrap_or((false, None));
+    let after = body["after"].as_i64().unwrap_or(0);
+    let out = with_db(&app, move |c| {
+        let (a, b) = if me < with { (me, with) } else { (with, me) };
+        let battle = wild::pvp::current(c, me)?.is_some_and(|(_, p)| p.ids.contains(&with));
+        let can = here && linked(me, with, now, battle);
+        let name: String = match their_name {
+            Some(n) => n,
+            None => c.query_row("SELECT data FROM wild_saves WHERE member_id=?1", [with], |r| r.get::<_, String>(0)).ok().and_then(|d| serde_json::from_str::<Value>(&d).ok()).and_then(|v| v["name"].as_str().map(String::from)).unwrap_or_else(|| "The trainer".into()),
+        };
+        let why = if can { String::new() } else if !here { format!("{name} isn't close by. You can read your chat, but you can't reply until you're close again.") } else { format!("Ask {name} to battle or trade to chat.") };
+        if send {
+            if !can {
+                return Ok(Err(why));
+            }
+            c.execute("INSERT INTO wild_chat(a, b, sender, text, at) VALUES (?1, ?2, ?3, ?4, ?5)", rusqlite::params![a, b, me, words, now])?;
+            c.execute("DELETE FROM wild_chat WHERE a=?1 AND b=?2 AND id NOT IN (SELECT id FROM wild_chat WHERE a=?1 AND b=?2 ORDER BY id DESC LIMIT ?3)", rusqlite::params![a, b, CHAT_KEEP])?;
+        }
+        let mut msgs: Vec<(i64, i64, String, i64)> = c.prepare("SELECT id, sender, text, at FROM wild_chat WHERE a=?1 AND b=?2 AND id>?3 ORDER BY id DESC LIMIT 60")?.query_map(rusqlite::params![a, b, after], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<Result<_, _>>()?;
+        msgs.reverse();
+        Ok(Ok((msgs, can, why, name)))
+    })
+    .await?;
+    Ok(match out {
+        Ok((msgs, can, why, name)) => {
+            if let (Some(last), Ok(mut seen)) = (msgs.last(), CHAT_SEEN.lock()) {
+                let e = seen.entry(me).or_insert(0);
+                *e = (*e).max(last.0);
+            }
+            ok(json!({ "name": name, "can": can, "why": why, "messages": msgs.iter().map(|(id, from, t, at)| json!({ "id": id, "mine": *from == me, "text": t, "at": at })).collect::<Vec<_>>() }))
+        }
+        Err(why) => fail(StatusCode::BAD_REQUEST, &why),
+    })
 }
 
 /// Whether two trainers agreed in person to trade (and still may).

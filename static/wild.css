@@ -680,6 +680,29 @@ span.wt-mini { cursor: default; }
 .wa-top .wa-where { order: 2; }
 .wa-top .wa-hud-bud { order: 3; }
 .wa-top .wa-menu-btn { order: 4; }
+/* release 24b: emotes and chat */
+.wa-emote-btn { order: 3; display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(11,13,20,.78); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 1.2rem; cursor: pointer; }
+.wa-emote-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--gold); }
+.wa-emotes { position: absolute; top: 62px; right: 12px; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px; border-radius: 16px; background: rgba(14,16,26,.96); box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 0 0 1px var(--line-2); max-width: calc(100vw - 24px); }
+.wa-emotes button { display: grid; justify-items: center; gap: 2px; min-width: 64px; padding: 8px 4px 6px; border: 0; border-radius: 12px; background: var(--panel-2, #1b1f2e); color: var(--text); cursor: pointer; }
+.wa-emotes button span { font-size: 1.6rem; line-height: 1; }
+.wa-emotes button small { font: 600 .68rem/1.1 var(--font); color: var(--faint); }
+.wa-emotes button:hover, .wa-emotes button:focus-visible { background: #2a3048; outline: 2px solid var(--gold); outline-offset: -2px; }
+.wa-chat { position: absolute; right: 12px; top: 62px; z-index: 60; width: min(360px, calc(100vw - 24px)); max-height: min(55vh, 440px); display: flex; flex-direction: column; border-radius: 16px; background: rgba(14,16,26,.97); box-shadow: 0 12px 36px rgba(0,0,0,.5), inset 0 0 0 1px var(--line-2); color: var(--text); }
+.wa-chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line-2); }
+.wa-chat-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--text); font-size: 1.3rem; cursor: pointer; }
+.wa-chat-list { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.wa-chat-msg { align-self: flex-start; max-width: 85%; padding: 7px 10px; border-radius: 12px 12px 12px 4px; background: #262c42; overflow-wrap: anywhere; }
+.wa-chat-msg.mine { align-self: flex-end; border-radius: 12px 12px 4px 12px; background: var(--gold); color: var(--gold-ink); }
+.wa-chat-msg small { display: block; margin-top: 2px; font-size: .68rem; opacity: .7; }
+.wa-chat-empty { margin: auto; color: var(--faint); font-size: .85rem; }
+.wa-chat-note { margin: 0 12px 6px; padding: 6px 10px; border-radius: 10px; background: rgba(255,214,102,.12); color: var(--gold); font-size: .8rem; }
+.wa-chat-form { display: flex; gap: 6px; padding: 10px 12px 12px; }
+.wa-chat-form input { flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #1b2032; color: var(--text); font: 500 .95rem var(--font); box-shadow: inset 0 0 0 1px var(--line-2); }
+.wa-chat-form input:disabled { opacity: .5; }
+.wa-chat-pill { position: absolute; left: 12px; bottom: calc(150px + var(--i, 0) * 46px); z-index: 45; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--gold); color: var(--gold-ink); font: 700 .88rem var(--font); box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; }
+.pv-chat { margin-top: 4px; min-height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); color: inherit; font: 700 .75rem var(--font); cursor: pointer; }
+@media (max-width: 520px) { .wa-chat { left: 8px; right: 8px; width: auto; top: 58px; max-height: 42vh; } .wa-emotes { left: 8px; right: 8px; top: 58px; } }
 .wa-top .wa-hud-me, .wa-top .wa-hud-bud { flex: 0 1 auto; max-width: 210px; min-height: 40px; background: rgba(11,13,20,.62); }
 .wa-banner { top: calc(var(--mmtop) + var(--mm) + 12px); }
 @media (min-width: 561px) { .wa-banner { top: calc(var(--mmtop) + var(--mm) + 12px); } }
