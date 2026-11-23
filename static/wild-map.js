@@ -1544,7 +1544,11 @@
     shut(building(90, 36, 6, 9, 'tower', 'Office Tower')); shut(building(97, 37, 5, 3, 'store_cafe', 'Espresso Bar')).sign = 'CAFE';
     const sub = building(104, 40, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub.door[0], y: sub.door[1], to: 'underline', tx: 6, ty: 4, dir: 'down' });
     const sub2 = building(138, 108, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub2.door[0], y: sub2.door[1], to: 'underline', tx: 55, ty: 4, dir: 'down' });
-    shut(building(77, 62, 12, 9, 'tower', 'Voltaris Tower')); shut(building(91, 64, 6, 7, 'tower2', 'Office Tower'));
+    shut(building(77, 62, 12, 9, 'tower', 'Voltaris Tower'));
+    // Release 24c: the city's own Training Center, glass and steel, in place of an office tower (the owner: "Add
+    // another training center in voltaris city ... You can also enter inside it. Make it more modern than the first one").
+    const gym2 = building(91, 64, 6, 7, 'trainmodern', 'Voltaris Training Center');
+    m.warps.push({ x: gym2.door[0], y: gym2.door[1], to: 'training_volt', tx: 10, ty: 13, dir: 'up' });
     for (const [x, kind, name, sg] of [[99, 'store_tech', 'Pokégear Store', 'TECH'], [105, 'store_bubbletea', 'Smoothie Bar', 'JUICE']]) shut(building(x, 68, 5, 3, kind, name)).sign = sg;
     npc('joy', 40, 42, 'joy', 'down', ['Welcome to the Voltaris Pokémon Center! Our machines heal a whole team in seconds.'], { action: 'heal' });
     npc('clerk', 48, 42, 'clerk', 'down', ['Welcome to Pokémart Voltaris! Twenty-four hours, seven days.'], { action: 'shop' });
@@ -1688,6 +1692,39 @@
     npc('machop', 6, 10, null, 'left', ['Machop flexes its muscles proudly!'], { mon: 66, name: 'Machop' });
     npc('hitmonchan', 13, 10, null, 'right', ['Hitmonchan throws a flurry of punches at the air.'], { mon: 107, name: 'Hitmonchan' });
     npc('makuhita', 16, 5, null, 'down', ['Makuhita stomps the floor, ready to train.'], { mon: 296, name: 'Makuhita' });
+    return m;
+  }
+
+  // ------------------------------------------------------------------ the Voltaris Training Center, inside (release 24c)
+  // Modern: the lab's clean floor, a wall of screens showing each Pokémon's numbers, machines along the sides (treadmills,
+  // weights, a pool tank), four training mats under lights, a lounge with a smoothie bar, glass partitions of potted
+  // plants. The coach at the front desk takes Pokémon in; the Pokémon training show on the mats.
+  function trainingVolt(back) {
+    const m = grid(22, 16, 'Z');
+    m.id = 'training_volt'; m.name = 'Voltaris Training Center'; m.indoor = true; m.lab = true; m.trainSite = 'volt';
+    rect(m, 1, 2, 20, 13, 'L');
+    for (let x = 2; x < 20; x += 2) set(m, x, 1, 't');                       // the wall of screens
+    rect(m, 8, 3, 6, 1, 'n');                                                // the front desk
+    for (const [x, y] of [[1, 3], [1, 5], [1, 7], [20, 3], [20, 5], [20, 7]]) set(m, x, y, '*'); // machines
+    set(m, 18, 2, 'v'); set(m, 19, 2, 'v'); set(m, 2, 2, 'v');             // the smoothie bar and drinks
+    rect(m, 3, 6, 4, 3, 'm'); rect(m, 15, 6, 4, 3, 'm'); rect(m, 3, 10, 4, 2, 'm'); rect(m, 15, 10, 4, 2, 'm');
+    for (const [x, y] of [[9, 11], [12, 11]]) set(m, x, y, 'j');            // the lounge
+    for (const [x, y] of [[8, 11], [10, 11], [11, 11], [13, 11]]) set(m, x, y, 'q');
+    for (const [x, y] of [[7, 6], [14, 6], [7, 9], [14, 9], [1, 14], [20, 14]]) set(m, x, y, 'p');
+    set(m, 9, 2, 'b'); set(m, 12, 2, 'b');                                  // trophies
+    rect(m, 9, 13, 4, 1, 'r');
+    set(m, 10, 15, 'e'); set(m, 11, 15, 'e'); rect(m, 10, 14, 2, 1, 'L');
+    m.warps.push({ x: 10, y: 15, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 11, y: 15, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    m.spots = [[4, 7], [16, 7], [4, 10], [16, 10]];
+    const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
+    npc('voltcoach', 10, 2, 'engineer', 'down', ['Welcome to the Voltaris Training Center! Our machines train Pokémon faster and better than anywhere. It costs a little more, mind.'], { action: 'training', site: 'volt' });
+    npc('voltdesk', 12, 2, 'scientist', 'down', ['Every rep is measured. The screens show each Pokémon’s numbers live.']);
+    npc('voltrunner', 18, 12, 'jogger', 'left', ['The treadmills here go faster than my Rapidash!']);
+    npc('voltlifter', 2, 12, 'trainerm', 'right', ['Seven stat points an hour. Pinewood only does four!']);
+    npc('voltfan', 9, 12, 'officeworker', 'up', ['I bring my Pokémon here on my lunch break.']);
+    npc('electabuzz', 6, 4, null, 'down', ['Electabuzz sparks as it shadow-boxes.'], { mon: 125, name: 'Electabuzz' });
+    npc('machoke', 15, 4, null, 'down', ['Machoke counts its reps out loud.'], { mon: 67, name: 'Machoke' });
+    npc('porygon2', 19, 9, null, 'left', ['Porygon2 is checking everyone’s numbers.'], { mon: 233, name: 'Porygon2' });
     return m;
   }
 
@@ -2190,6 +2227,7 @@
     districts(maps);
     maps.rocket_keep = rocketKeep(['valley', 9, 145]);
     maps.genesis_lab = genesisLab(['voltaris', 24, 11]); // release 23a
+    maps.training_volt = trainingVolt(['voltaris', 94, 71]); // release 24c
     // Release 20e: the cable car's two stations, inside.
     maps.cable_snowcrest = cableStation('cable_snowcrest', 'Snowcrest Cable Car Station', ['frostveil', 105, 114], 'Aurora Summit');
     maps.cable_summit = cableStation('cable_summit', 'Aurora Summit Station', ['frostveil', 98, 24], 'Snowcrest Town');

@@ -398,7 +398,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "buddy" => wild::set_buddy(s, body["mon"].as_u64().unwrap_or(0), now),
         "walk" => wild::buddy_walk(s, body["steps"].as_u64().unwrap_or(0).min(1000) as u32, now, &mut rng),
         "deposit" if locked.contains(&body["mon"].as_u64().unwrap_or(0)) => Err("That Pokémon is in a trade offer. Cancel the offer first.".into()),
-        "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), now),
+        "deposit" => wild::deposit(s, body["mon"].as_u64().unwrap_or(0), body["hours"].as_u64().unwrap_or(0) as u32, &text(body, "focus"), &text(body, "site"), now),
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
         // Release 19b: Poké Tools.

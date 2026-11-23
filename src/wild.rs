@@ -2837,6 +2837,24 @@ pub struct Training {
     pub hours: u32,
     pub focus: String,
     pub level: u32,
+    /// Where: "" Pinewood Village's Training Center, "volt" Voltaris City's (release 24c).
+    #[serde(default)]
+    pub site: String,
+}
+
+// Voltaris City's Training Center (release 24c; the owner, 23 Nov 2026: "Add another training center in voltaris city
+// where it trains faster and more efficient but cost more. You can also enter inside it. Make it more modern than the
+// first one"). Its own training places (as many as Pinewood's); 1.75× the experience an hour and the daily limit, 7
+// stat points an hour instead of 4, Balanced 40% more experience instead of 25%; a booking fee when a Pokémon starts
+// and 300 coins for each level gained, never free. Pokémon are left there in person, inside.
+pub const VOLT_SPEED: f64 = 1.75;
+pub const VOLT_POINTS: u32 = 7;
+pub const VOLT_BALANCED: f64 = 1.40;
+pub const VOLT_FEE_PER_LEVEL: u64 = 300;
+pub const VOLT_BOOKING: u64 = 500;
+pub const VOLT_MAP: &str = "training_volt";
+fn site_speed(site: &str) -> f64 {
+    if site == "volt" { VOLT_SPEED } else { 1.0 }
 }
 
 /// Training places: one, two at Trainer Level 5, three at Level 10, four at Level 20 (the advanced Training Center).
@@ -2848,11 +2866,11 @@ pub fn train_cap(trainer_level: u32) -> u32 {
     (10 + 5 * trainer_level).min(100)
 }
 /// Experience an hour for a Pokémon of this level.
-fn train_rate(level: u32, focus: &str) -> f64 {
+fn train_rate(level: u32, focus: &str, site: &str) -> f64 {
     // 30% of a level an hour (release 16b, the owner: "increase xp etc gain per hr"; 15% since release 10f).
-    let base = mon_need(level) as f64 * 0.30;
+    let base = mon_need(level) as f64 * 0.30 * site_speed(site);
     if focus == "balanced" {
-        base * 1.25
+        base * if site == "volt" { VOLT_BALANCED } else { 1.25 }
     } else {
         base
     }
@@ -2866,9 +2884,18 @@ fn level_for(growth: &str, xp: u64) -> u32 {
 }
 
 /// Leaves a Pokémon at the Training Center.
-pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, now: i64) -> Out {
+pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, site: &str, now: i64) -> Out {
     if save.battle.is_some() {
         return Err("Finish the battle first.".into());
+    }
+    let site = if site == "volt" { "volt" } else { "" };
+    if site == "volt" {
+        if save.map != VOLT_MAP {
+            return Err("Leave a Pokémon at the Voltaris Training Center in person, inside.".into());
+        }
+        if save.money < VOLT_BOOKING {
+            return Err(format!("Booking a training here costs {VOLT_BOOKING} coins, and you have {}.", save.money));
+        }
     }
     if !train_hours(save.level()).contains(&hours) {
         return Err(if hours == 48 { "48-hour training opens at Trainer Level 20.".into() } else { "Choose how long to train.".into() });
@@ -2876,8 +2903,8 @@ pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, now: i64) -> O
     if !FOCUS.contains(&focus) {
         return Err("Choose what to train.".into());
     }
-    if save.daycare.len() >= train_slots(save.level()) {
-        return Err("Every training place is in use. Collect a Pokémon first.".into());
+    if save.daycare.iter().filter(|t| t.site == site).count() >= train_slots(save.level()) {
+        return Err("Every training place here is in use. Collect a Pokémon first.".into());
     }
     let cap = train_cap(save.level());
     let m = save.mon(id).ok_or("That Pokémon isn't yours.")?;
@@ -2899,9 +2926,13 @@ pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, now: i64) -> O
     if let Some(m) = save.mon_mut(id) {
         m.away = true;
     }
-    save.daycare.push(Training { mon: id, start: now, hours, focus: focus.into(), level });
+    save.daycare.push(Training { mon: id, start: now, hours, focus: focus.into(), level, site: site.into() });
+    if site == "volt" {
+        save.money -= VOLT_BOOKING;
+    }
     let what = if focus == "balanced" { "a bit of everything".to_string() } else { title_case(focus) };
-    Ok(vec![json!({ "t": "text", "text": format!("{name} started {hours} hour{} of training: {what}.", if hours == 1 { "" } else { "s" }) })])
+    let paid = if site == "volt" { format!(" Booking: {VOLT_BOOKING} coins.") } else { String::new() };
+    Ok(vec![json!({ "t": "text", "text": format!("{name} started {hours} hour{} of training: {what}.{paid}", if hours == 1 { "" } else { "s" }) })])
 }
 
 fn title_case(s: &str) -> String {
@@ -2914,10 +2945,11 @@ fn training_so_far(t: &Training, m: &Mon, cap: u32, now: i64) -> (f64, u64, u32)
     let hours = ((now - t.start).max(0) as f64 / 3600.0).min(f64::from(t.hours));
     // A daily limit (the owner, 21 Nov 2026): two and a half levels' worth for each day of training at most.
     let days = (f64::from(t.hours) / 24.0).ceil().max(1.0);
-    let limit = mon_need(t.level) as f64 * 3.0 * days; // three levels' worth a day (release 16b; was one and a half)
-    let xp = (train_rate(t.level, &t.focus) * hours).min(limit) as u64;
+    let limit = mon_need(t.level) as f64 * 3.0 * days * site_speed(&t.site); // three levels' worth a day (release 16b; was one and a half)
+    let xp = (train_rate(t.level, &t.focus, &t.site) * hours).min(limit) as u64;
     let room = xp_for(&m.data().growth, cap).saturating_sub(m.xp);
-    let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * 4 }; // 4 stat points an hour (release 16b)
+    let per_hour = if t.site == "volt" { VOLT_POINTS } else { 4 }; // 4 stat points an hour (release 16b); 7 in Voltaris
+    let points = if t.focus == "balanced" { 0 } else { (hours.floor() as u32) * per_hour };
     (hours, xp.min(room), points)
 }
 
@@ -2931,7 +2963,7 @@ pub fn claim(save: &mut Save, id: u64, now: i64, rng: &mut Rng) -> Out {
     let (hours, xp, points) = training_so_far(&t, &m, cap, now);
     let to_level = level_for(&m.data().growth, m.xp + xp).max(m.level);
     let gained = to_level - m.level;
-    let fee = if save.trainings >= FREE_TRAININGS { u64::from(gained) * FEE_PER_LEVEL } else { 0 };
+    let fee = if t.site == "volt" { u64::from(gained) * VOLT_FEE_PER_LEVEL } else if save.trainings >= FREE_TRAININGS { u64::from(gained) * FEE_PER_LEVEL } else { 0 };
     if fee > save.money {
         return Err(format!("The fee is {fee} coins ({gained} level{} gained), and you have {}.", if gained == 1 { "" } else { "s" }, save.money));
     }
@@ -3725,7 +3757,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         let m = save.mon(t.mon)?;
         let (hours, xp, points) = training_so_far(t, m, cap, now);
         let level_now = level_for(&m.data().growth, m.xp + xp).max(m.level);
-        Some(json!({ "mon": mon_view(m), "start": t.start, "hours": t.hours, "focus": t.focus, "level": t.level, "done_hours": (hours * 10.0).round() / 10.0, "ends": t.start + i64::from(t.hours) * 3600, "xp": xp, "level_now": level_now, "points": points }))
+        Some(json!({ "mon": mon_view(m), "site": t.site, "start": t.start, "hours": t.hours, "focus": t.focus, "level": t.level, "done_hours": (hours * 10.0).round() / 10.0, "ends": t.start + i64::from(t.hours) * 3600, "xp": xp, "level_now": level_now, "points": points }))
     }).collect();
     let level = save.level();
     json!({
@@ -3750,7 +3782,8 @@ pub fn view(save: &Save, now: i64) -> Value {
         "finds_today": save.finds_today, "finds_a_day": FINDS_A_DAY,
         "storage_cap": storage_cap(level), "visited": save.visited, "buddy_steps": save.buddy_steps, "pvp_battles": save.pvp_battles, "pvp_wins": save.pvp_wins,
         "evolutions": save.evolutions.iter().filter_map(|(id, into)| { let m = save.mon(*id)?; let s = species(into)?; Some(json!({ "mon": id, "into": into, "name": m.data().name, "into_name": s.name, "dex": m.data().id, "into_dex": s.id, "shiny": m.shiny })) }).collect::<Vec<_>>(),
-        "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
+        "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now,
+            "volt": { "speed": VOLT_SPEED, "points": VOLT_POINTS, "balanced": VOLT_BALANCED, "fee_per_level": VOLT_FEE_PER_LEVEL, "booking": VOLT_BOOKING } }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
         "rifts": rifts(now).iter().map(|r| json!({ "kind": r.kind, "area": r.area, "map": area(&r.area).map(|a| a.map.clone()).unwrap_or_default(), "area_name": area(&r.area).map(|a| a.name.clone()).unwrap_or_default(), "ends": r.ends - now, "used": save.rift_day == now.div_euclid(86_400) })).collect::<Vec<_>>(),
@@ -5153,15 +5186,15 @@ mod tests {
         let mut rng = Rng::seeded(23);
         let mut s = trainer(&mut rng);
         let starter = s.party[0];
-        assert!(deposit(&mut s, starter, 3, "attack", 0).unwrap_err().contains("at least one"), "the last Pokémon stays");
+        assert!(deposit(&mut s, starter, 3, "attack", "", 0).unwrap_err().contains("at least one"), "the last Pokémon stays");
         let (pid, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
-        assert!(deposit(&mut s, pid, 2, "attack", 0).is_err(), "only the owner's hours");
+        assert!(deposit(&mut s, pid, 2, "attack", "", 0).is_err(), "only the owner's hours");
         set_buddy(&mut s, pid, 0).unwrap();
-        deposit(&mut s, pid, 24, "speed", 0).unwrap();
+        deposit(&mut s, pid, 24, "speed", "", 0).unwrap();
         assert!(!s.party.contains(&pid) && s.buddy == 0, "it can't battle or walk while training");
         assert!(set_party(&mut s, &[starter, pid]).is_err());
         let (rat, _) = s.add_mon(Mon::new("rattata", 4, false, &mut rng));
-        assert!(deposit(&mut s, rat, 1, "attack", 0).unwrap_err().contains("training place"), "one place at first");
+        assert!(deposit(&mut s, rat, 1, "attack", "", 0).unwrap_err().contains("training place"), "one place at first");
         // A full day later: levels up to the cap (Trainer Level 1: Lv. 15), Speed points, and free (the first three).
         let speed0 = s.mons.iter().find(|m| m.id == pid).unwrap().stat(5);
         let ev = claim(&mut s, pid, 24 * 3600, &mut rng).unwrap();
@@ -5178,7 +5211,7 @@ mod tests {
         assert!(s.party.contains(&pid));
         // After three free trainings, each level gained costs coins.
         s.trainings = FREE_TRAININGS;
-        deposit(&mut s, rat, 12, "balanced", 100).unwrap();
+        deposit(&mut s, rat, 12, "balanced", "", 100).unwrap();
         let money = s.money;
         let ev = claim(&mut s, rat, 100 + 12 * 3600, &mut rng).unwrap();
         let gained = ev[0]["to_level"].as_u64().unwrap() - ev[0]["from_level"].as_u64().unwrap();
@@ -5195,7 +5228,7 @@ mod tests {
         let mut rng = Rng::seeded(24);
         let mut s = trainer(&mut rng);
         let (cat, _) = s.add_mon(Mon::new("caterpie", 6, false, &mut rng));
-        deposit(&mut s, cat, 24, "balanced", 0).unwrap();
+        deposit(&mut s, cat, 24, "balanced", "", 0).unwrap();
         let ev = claim(&mut s, cat, 24 * 3600, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["t"] == "evolve_ready" && e["into"] == "metapod"), "{ev:?}");
         evolve_now(&mut s, cat, 24 * 3600).unwrap();
@@ -5957,5 +5990,52 @@ mod dynamic_rate_tests {
         };
         let (plain, grown) = (count(None), count(Some(45)));
         assert!(grown > plain, "{grown} > {plain}");
+    }
+}
+
+#[cfg(test)]
+mod volt_training_tests {
+    use super::*;
+
+    /// Release 24c: the Voltaris Training Center trains faster and better, costs more, has its own places and is used
+    /// in person.
+    #[test]
+    fn voltaris_trains_faster_and_better_and_costs_more() {
+        let mut rng = Rng::seeded(21);
+        let mut s = super::tests::trainer(&mut rng);
+        s.xp = trainer_xp_for(60);
+        s.money = 100_000;
+        s.trainings = 0; // Pinewood's first trainings are free; Voltaris's never are
+        let mut ids = vec![];
+        for k in ["rattata", "pidgey", "zubat"] {
+            let mut m = Mon::new(k, 20, false, &mut rng);
+            m.id = 700 + ids.len() as u64;
+            ids.push(m.id);
+            s.mons.push(m);
+            s.party.push(*ids.last().unwrap());
+        }
+        s.map = "voltaris".into();
+        assert!(deposit(&mut s, ids[0], 12, "attack", "volt", 0).unwrap_err().contains("inside"));
+        s.map = VOLT_MAP.into();
+        deposit(&mut s, ids[0], 12, "attack", "volt", 0).unwrap();
+        assert_eq!(s.money, 100_000 - VOLT_BOOKING, "the booking fee");
+        deposit(&mut s, ids[1], 12, "attack", "", 0).unwrap();
+        // The same Pokémon level, twelve hours each: Voltaris gives more experience and more stat points.
+        let (v, p) = (s.daycare[0].clone(), s.daycare[1].clone());
+        let (mv, mp) = (s.mon(ids[0]).unwrap().clone(), s.mon(ids[1]).unwrap().clone());
+        let (_, xv, pv) = training_so_far(&v, &mv, 100, 12 * 3600);
+        let (_, xp, pp) = training_so_far(&p, &mp, 100, 12 * 3600);
+        assert_eq!((pv, pp), (12 * VOLT_POINTS, 12 * 4));
+        let ratio = xv as f64 / mon_need(20) as f64 / (xp as f64 / mon_need(20) as f64).max(1e-9);
+        assert!(ratio > 1.5, "faster: {xv} vs {xp}");
+        // Collecting: Voltaris charges for every level; Pinewood's first trainings are free.
+        let money = s.money;
+        let ev = claim(&mut s, ids[0], 12 * 3600, &mut rng).unwrap();
+        let fee = ev.iter().find(|e| e["t"] == "report").unwrap()["fee"].as_u64().unwrap();
+        assert!(fee > 0 && fee % VOLT_FEE_PER_LEVEL == 0 && s.money == money - fee, "{fee}");
+        let ev = claim(&mut s, ids[1], 12 * 3600, &mut rng).unwrap();
+        assert_eq!(ev.iter().find(|e| e["t"] == "report").unwrap()["fee"], 0);
+        // Its own places: Pinewood's being full doesn't stop Voltaris.
+        assert_eq!(map_region(VOLT_MAP), Some(5));
     }
 }

@@ -1794,7 +1794,7 @@
       } });
     }
     // Pokémon training on the mats.
-    if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => { if (!(MONS && MONS.draw(bg, tr.mon.dex, tr.mon.shiny, at[0] * T - ox, at[1] * T - oy, { seed: i * 997, cap: ROOM_CAP, flip: i % 2 === 1 }, now))) drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now); } }); });
+    if (m.spots && S && S.daycare) S.daycare.filter((tr) => (tr.site || '') === (m.trainSite || '')).forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => { if (!(MONS && MONS.draw(bg, tr.mon.dex, tr.mon.shiny, at[0] * T - ox, at[1] * T - oy, { seed: i * 997, cap: ROOM_CAP, flip: i % 2 === 1 }, now))) drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now); } }); });
     // The rifts (release 23h).
     if (mode !== 'title') for (const { r, at } of riftsHere(m)) { const x = at[0] * T - ox, y = at[1] * T - oy; if (x > -T * 2 && y > -T * 2 && x < view.bw + T && y < view.bh + T) things.push({ y: at[1] * T + 1, draw: () => drawRift(x, y, r.kind, now, r.used) }); }
     // The outbreak's marker: its Pokémon in a bubble over the place.
@@ -2026,7 +2026,7 @@
       if (b.kind === 'center') talk(m.npcs.find((n) => n.id === 'joy'));
       else if (b.kind === 'mart') talk(m.npcs.find((n) => n.id === 'clerk'));
       else if (b.kind === 'lab') talk(m.npcs.find((n) => n.id === 'oak'));
-      else if (b.kind === 'training') say(['The Pokémon Training Center. Walk in through the door!'], { who: b.name });
+      else if (b.kind === 'training' || b.kind === 'trainmodern') say([b.kind === 'trainmodern' ? 'The Voltaris Training Center. Faster training, for more coins. Walk in through the door!' : 'The Pokémon Training Center. Walk in through the door!'], { who: b.name });
       else if (b.house) houseDoor(b.house);
       else if (TOWN_LINES[b.kind]) say([TOWN_LINES[b.kind]], { who: b.name });
       else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
@@ -2071,7 +2071,7 @@
       return;
     }
     if (npc.action === 'shop') { await say([line], { who: L.name, look: npc.look }); openMenu('shop'); return; }
-    if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(); return; }
+    if (npc.action === 'training') { await say([line], { who: L.name, look: npc.look }); openTraining(npc.site || ''); return; }
     if (npc.action === 'tools') { await say([line], { who: L.name, look: npc.look }); openMenu('toolshop'); return; }
     // Release 19e: the arenas' people.
     if (npc.action === 'cup') { await cupFlow(npc); return; }
@@ -4830,31 +4830,35 @@
   }
   const MON_TOTAL = (() => { const t = [0, 0]; for (let l = 2; l <= 100; l++) t[l] = t[l - 1] + monNeed(l - 1); return t; })();
   function xpFor(_, l) { return MON_TOTAL[Math.max(1, Math.min(100, l))]; }
-  function projected(p, hours, focus) {
-    const cap = S.train.cap, need = Math.max(1, monNeed(p.level));
-    const rate = need * 0.15 * (focus === 'balanced' ? 1.25 : 1);
-    const dayCap = need * 1.5 * Math.max(1, Math.ceil(hours / 24));
+  function projected(p, hours, focus, site) {
+    const cap = S.train.cap, need = Math.max(1, monNeed(p.level)), V = site === 'volt' ? (S.train.volt || {}) : null;
+    const speed = V ? V.speed || 1.75 : 1;
+    const rate = need * 0.30 * speed * (focus === 'balanced' ? (V ? V.balanced || 1.4 : 1.25) : 1);
+    const dayCap = need * 3 * speed * Math.max(1, Math.ceil(hours / 24));
     const xp = Math.min(Math.floor(rate * hours), dayCap, Math.max(0, xpFor('', cap) - p.xp));
     let l = p.level; while (l < 100 && p.xp + xp >= xpFor('', l + 1)) l++;
     return { xp, level: l };
   }
   const FOCUS_TEXT = { attack: ['Attack', '+4 Attack an hour'], defense: ['Defense', '+4 Defense an hour'], speed: ['Speed', '+4 Speed an hour'], balanced: ['Balanced', 'A quarter more Exp.'] };
-  function openTraining() {
+  function openTraining(site = '') {
     mode = 'menu'; held.clear(); pathQueue = [];
+    const volt = site === 'volt', place = volt ? 'Voltaris Training Center' : 'Training Center';
     const body = h('div', { class: 'wm-in' });
     const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; updateHud(); playLater(); };
-    const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Training Center' },
-      h('div', { class: 'wm-bar' }, h('h2', null, 'Training Center'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
+    const root = h('section', { class: `wm ${volt ? 'volt' : ''}`, role: 'dialog', 'aria-label': place },
+      h('div', { class: 'wm-bar' }, h('h2', null, place), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       h('div', { class: 'wm-body' }, body));
     LAYER.append(root); closeMenuHook = close;
     let timer = null;
     const view = (fn) => { clearInterval(timer); body.replaceChildren(); fn(); root.querySelector('.wm-body').scrollTop = 0; };
     const home = () => view(() => {
-      const T = S.train, list = S.daycare || [];
+      const T = S.train, V = T.volt || {}, list = (S.daycare || []).filter((t) => (t.site || '') === site);
       body.append(h('div', { class: 'wm-card' }, h('dl', { class: 'wm-facts' },
         h('dt', null, 'Training Places'), h('dd', null, `${list.length} of ${T.slots}${T.slots < 3 ? ` (more at Trainer Lv. ${T.slots === 1 ? 5 : 10})` : ''}`),
         h('dt', null, 'Level Limit'), h('dd', null, `Lv. ${T.cap} (Rises With Your Trainer Level)`),
-        h('dt', null, 'Cost'), h('dd', null, T.free_left > 0 ? `Free For Your Next ${T.free_left} Training${T.free_left === 1 ? '' : 's'}` : `${T.fee_per_level} Coins for each level gained`))));
+        volt ? h('dt', null, 'Training') : null, volt ? h('dd', null, `${V.speed}× Faster · ${V.points} Stat Points An Hour · Balanced ${Math.round((V.balanced - 1) * 100)}% More Exp.`) : null,
+        h('dt', null, 'Cost'), h('dd', null, volt ? `${V.booking} Coins To Start, Then ${V.fee_per_level} Coins For Each Level Gained` : T.free_left > 0 ? `Free For Your Next ${T.free_left} Training${T.free_left === 1 ? '' : 's'}` : `${T.fee_per_level} Coins for each level gained`)),
+        volt ? null : h('p', { class: 'ws-note' }, 'Voltaris City has a Training Center that trains faster and better, for more coins.')));
       const cards = list.map((tr) => {
         const done = tr.ends <= nowSec();
         const pct = Math.min(100, (100 * (nowSec() - tr.start)) / (tr.hours * 3600));
@@ -4872,18 +4876,18 @@
     const choose = () => view(() => {
       const cap = S.train.cap;
       const can = [...S.party, ...(S.storage || [])].filter((p) => p.level < cap);
-      body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: home }, '‹ Training Center')), h('h3', { class: 'wm-h3' }, 'Choose A Pokémon'));
+      body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: home }, `‹ ${place}`)), h('h3', { class: 'wm-h3' }, 'Choose A Pokémon'));
       body.append(can.length ? h('div', { class: 'wm-list' }, can.map((p) => monCard(p, () => setup(p)))) : h('p', { class: 'wm-empty' }, `Every Pokémon is at the level limit (Lv. ${cap}). Raise your Trainer Level to train them further.`));
     });
     const setup = (p) => view(() => {
       let hours = 3, focus = 'balanced';
       const proj = h('p', { class: 'wd-count' });
-      const paint = () => { const r = projected(p, hours, focus); proj.textContent = `In ${hours} h: about +${r.xp.toLocaleString()} Exp., Lv. ${p.level} → Lv. ${r.level}.`; };
+      const paint = () => { const r = projected(p, hours, focus, site); proj.textContent = `In ${hours} h: about +${r.xp.toLocaleString()} Exp., Lv. ${p.level} → Lv. ${r.level}.`; };
       const chipRow = (vals, cur, label, onPick) => { const row = h('div', { class: 'wa-chips', role: 'group', 'aria-label': label }, vals.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(v === cur), onclick: (e) => { row.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); onPick(v); paint(); } }, l))); return row; };
       const T = S.train;
-      const fee = T.free_left > 0 ? 'This training is free.' : `When you collect it: ${T.fee_per_level} Coins for each level gained.`;
+      const fee = volt ? `${(T.volt || {}).booking} coins now, and when you collect it ${(T.volt || {}).fee_per_level} coins for each level gained.` : T.free_left > 0 ? 'This training is free.' : `When you collect it: ${T.fee_per_level} Coins for each level gained.`;
       const err = h('p', { class: 'wa-err', role: 'alert' });
-      const go = h('button', { type: 'button', class: 'wa-btn', onclick: async () => { go.disabled = true; err.textContent = ''; try { const j = await api('deposit', { mon: p.id, hours, focus }); (j.events || []).forEach((e) => e.text && toast(e.text)); updateHud(); home(); } catch (e) { err.textContent = e.message; go.disabled = false; } } }, 'Start Training');
+      const go = h('button', { type: 'button', class: 'wa-btn', onclick: async () => { go.disabled = true; err.textContent = ''; try { const j = await api('deposit', { mon: p.id, hours, focus, site }); (j.events || []).forEach((e) => e.text && toast(e.text)); updateHud(); home(); } catch (e) { err.textContent = e.message; go.disabled = false; } } }, 'Start Training');
       body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: choose }, '‹ Choose Again')),
         h('div', { class: 'wt-train' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level} · Limit Lv. ${T.cap}`))),
         h('h3', { class: 'wm-h3' }, 'How Long'), chipRow(T.hours.map((x) => [x, `${x} Hour${x === 1 ? '' : 's'}`]), hours, 'How Long', (v) => { hours = v; }),

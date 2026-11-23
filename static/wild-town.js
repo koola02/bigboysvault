@@ -375,7 +375,7 @@
   // Voltaris City's buildings (release 22a): glass and steel. Towers rise far above their ground; the Poké Center and
   // Pokémart in glass with their colours; the mall's long glass front; the subway's canopy over stairs going down;
   // apartments in rows of windows; cooling towers steaming; turbine halls in steel.
-  const CITY = ['centermodern', 'martmodern', 'mall', 'tower', 'tower2', 'subway', 'apartment', 'cooling', 'turbine'];
+  const CITY = ['centermodern', 'martmodern', 'mall', 'tower', 'tower2', 'subway', 'apartment', 'cooling', 'turbine', 'trainmodern'];
   function cityArt(g, px, W, H, kind, doorX, label) {
     const base = H - 3;
     const glass = (x, y, w, h, tint) => { px(x, y, tint, w, h); for (let xx = x; xx < x + w; xx += 6) px(xx, y, 'rgba(255,255,255,.18)', 1, h); for (let yy = y; yy < y + h; yy += 7) px(x, yy, 'rgba(0,0,0,.25)', w, 1); px(x + 2, y + 2, 'rgba(255,255,255,.35)', 3, Math.min(h - 4, 14)); };
@@ -391,14 +391,22 @@
       px(0, 10, '#6a7a8a', W, base - 10); for (let x = 0; x < W; x += 8) px(x, 10, '#5a6a7a', 4, base - 10); px(0, 6, '#3a4a5a', W, 5);
       for (let x = 6; x < W - 6; x += 14) { px(x, 16, '#ffd34d', 6, 6); px(x + 1, 17, '#2a2a33', 4, 4); }
     } else {
-      const tint = kind === 'centermodern' ? '#c0392b' : kind === 'martmodern' ? '#2f6fd1' : kind === 'mall' ? '#7a5aa0' : kind === 'subway' ? '#2f9e5a' : '#8a8a94';
+      const tint = kind === 'centermodern' ? '#c0392b' : kind === 'martmodern' ? '#2f6fd1' : kind === 'mall' ? '#7a5aa0' : kind === 'subway' ? '#2f9e5a' : kind === 'trainmodern' ? '#19c27a' : '#8a8a94';
       const wallTop = kind === 'apartment' ? 2 : 14;
       px(0, wallTop, kind === 'apartment' ? '#c8c0b0' : '#e8ecf0', W, base - wallTop); px(0, wallTop, tint, W, 5);
       if (kind === 'apartment') { for (let y = wallTop + 8; y < base - 12; y += 12) for (let x = 6; x < W - 8; x += 12) { px(x, y, '#2a3a4a', 8, 8); px(x + 1, y + 1, '#9fd0f0', 6, 6); px(x, y + 8, '#8a8a94', 8, 1); } }
       else glass(4, wallTop + 8, W - 8, base - wallTop - 22, '#7fb2d4');
       if (kind === 'subway') { px(W / 2 - 10, wallTop - 4, '#2f9e5a', 20, 6); px(2, base - 8, '#3a3a44', W - 4, 8); px(W / 2 - 6, base - 8, '#1a1a22', 12, 8); for (let i = 0; i < 4; i++) px(W / 2 - 6, base - 8 + i * 2, '#5a5a64', 12, 1); }
       if (kind === 'centermodern') { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(W / 2, wallTop + 2, 5, 0, Math.PI * 2); g.fill(); g.fillStyle = '#e0393b'; g.beginPath(); g.arc(W / 2, wallTop + 2, 5, Math.PI, 0); g.fill(); px(W / 2 - 5, wallTop + 2, '#16131c', 10, 1); }
-      const sg = kind === 'centermodern' ? 'POKEMON CENTER' : kind === 'martmodern' ? 'POKEMART' : kind === 'mall' ? (label || 'MALL') : kind === 'subway' ? 'SUBWAY' : '';
+      if (kind === 'trainmodern') {
+        // Release 24c: the Voltaris Training Center: a green light stripe round the roof, a lit gym floor behind the
+        // glass with a dumbbell on the sign, a rooftop screen.
+        px(0, wallTop - 6, '#2a2f3a', W, 6); px(2, wallTop - 4, '#19c27a', W - 4, 2);
+        px(W / 2 - 14, wallTop - 14, '#1a1f2a', 28, 9); px(W / 2 - 13, wallTop - 13, '#3fe0a0', 26, 7);
+        for (let x = 8; x < W - 8; x += 10) { px(x, base - 26, '#ffe08a', 6, 2); }
+        px(W / 2 - 6, wallTop - 11, '#1a1f2a', 3, 3); px(W / 2 + 3, wallTop - 11, '#1a1f2a', 3, 3); px(W / 2 - 3, wallTop - 10, '#1a1f2a', 6, 1);
+      }
+      const sg = kind === 'centermodern' ? 'POKEMON CENTER' : kind === 'martmodern' ? 'POKEMART' : kind === 'mall' ? (label || 'MALL') : kind === 'subway' ? 'SUBWAY' : kind === 'trainmodern' ? 'TRAINING' : '';
       if (sg) { const sw = Math.min(W - 6, sg.length * 4 + 8); px(W / 2 - sw / 2, wallTop + 6, '#1a1a22', sw, 8); text(g, sg, W / 2, wallTop + 10, '#ffffff'); }
       if (kind !== 'apartment' && kind !== 'subway') door();
     }
