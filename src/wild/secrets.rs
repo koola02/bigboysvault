@@ -103,7 +103,7 @@ pub const BLOCKERS: [Blocker; 18] = [
     Blocker { id: "rocket_core_3", name: "Team Rocket Admin", secret: "reactor_core", mon: "tyranitar", level: 80, team: &[("nidoking", 78), ("nidoqueen", 78), ("magneton", 79), ("persian", 79)], before: "The valley, the highlands, and now the city. Team Rocket never gives up. Once we bottle that reactor's power, no Hearth can stop us!", after: "Team Rocket is blasting off again! Keep your city's lights, then." },
 ];
 pub fn blocker(id: &str) -> Option<&'static Blocker> {
-    BLOCKERS.iter().chain(GYM_TRAINERS.iter()).chain(ARENA_LADDER.iter()).find(|b| b.id == id)
+    BLOCKERS.iter().chain(GYM_TRAINERS.iter()).chain(ARENA_LADDER.iter()).chain(STORY_TRAINERS.iter()).find(|b| b.id == id)
 }
 impl Blocker {
     /// How a line names them: "the Team Rocket Grunt" (a secret place's), "Hearthwarden Maren" (a gym's).
@@ -434,7 +434,7 @@ pub fn secrets_view(save: &Save, now: i64) -> Value {
     json!({
         "beaten": save.beaten, "flags": save.flags, "low_tide": is_low_tide(now),
         "places": SECRETS.iter().map(|s| json!({ "id": s.id, "name": s.name, "kind": s.kind, "unlock": s.unlock, "ready": secret_ready(save, s, now).is_ok() })).collect::<Vec<_>>(),
-        "trainers": BLOCKERS.iter().chain(GYM_TRAINERS.iter()).chain(ARENA_LADDER.iter()).map(|b| json!({ "id": b.id, "name": b.name, "title": b.the_cap(), "gym": gym_of(b.id).map(|g| g.id), "arena": arena_of(b.id).map(|(a, i)| json!([a.id, i])), "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
+        "trainers": BLOCKERS.iter().chain(GYM_TRAINERS.iter()).chain(ARENA_LADDER.iter()).chain(STORY_TRAINERS.iter()).map(|b| json!({ "id": b.id, "name": b.name, "title": b.the_cap(), "gym": gym_of(b.id).map(|g| g.id), "arena": arena_of(b.id).map(|(a, i)| json!([a.id, i])), "secret": b.secret, "before": b.before, "after": b.after, "beaten": save.beaten.contains(b.id), "rematch": save.beaten.contains(b.id) && save.rematch.get(b.id) != Some(&game_day(now)) })).collect::<Vec<_>>(),
     })
 }
 

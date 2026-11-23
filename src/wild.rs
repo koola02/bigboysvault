@@ -41,6 +41,8 @@ mod levels;
 mod secrets;
 mod trading;
 mod travel;
+pub mod story; // release 23e: the world's story, its threads and its history
+pub use story::*;
 pub use dna::*;
 pub use forage::*;
 pub use houses::*;
@@ -364,6 +366,7 @@ pub fn data_json() -> String {
     let mut v = BASE.clone();
     v["tools"] = tool_catalog();
     v["breakables"] = break_catalog();
+    v["story"] = story_catalog();
     if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
         for (slug, (t, st)) in o.iter() {
             if let Some(e) = sp.get_mut(slug) {
@@ -1178,6 +1181,16 @@ pub struct Save {
     pub grand: Option<GrandRun>,
     #[serde(skip)]
     pub grand_foes: Vec<(String, Vec<Mon>)>,
+    /// The world's story (release 23e): each storyline's step, where each story person stands for this trainer, the
+    /// pieces of history found, and the titles earned.
+    #[serde(default)]
+    pub story: BTreeMap<String, LineState>,
+    #[serde(default)]
+    pub story_at: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub lore: BTreeSet<String>,
+    #[serde(default)]
+    pub titles: BTreeSet<String>,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -3506,6 +3519,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "outbreak": outbreak(now).map(|(aid, sp)| json!({ "area": aid, "area_name": area(&aid).map(|a| a.name.clone()).unwrap_or_default(), "sp": sp, "name": species(&sp).map(|s| s.name.clone()).unwrap_or_default(), "dex": species(&sp).map_or(0, |s| s.id), "ends": (now.div_euclid(DAY_SECS) + 1) * DAY_SECS - now })),
         "shiny_charm": has_charm(save), "charm_kinds": CHARM_KINDS,
         "secrets": secrets_view(save, now),
+        "story": story_view(save, now),
     })
 }
 

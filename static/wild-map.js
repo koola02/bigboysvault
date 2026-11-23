@@ -2230,5 +2230,17 @@
     return maps;
   }
 
-  root.WAMap = { build, WALK, WILD, ROAD, VALLEY_SHIFT, COAST_SHIFT };
+  // Release 23e: the story's pieces placed in the world (data/wild_story.json, placed by tools/story_build.mjs): an Echo
+  // Stone stands as a rock, an inscription as a sign.
+  function applyStory(maps, story) {
+    if (!story || !story.fragments) return;
+    for (const [id, f] of Object.entries(story.fragments)) {
+      const m = f.map && maps[f.map];
+      if (!m || !inb(m, f.x, f.y) || m.signs.some((s) => s.lore === id)) continue;
+      m.t[f.y][f.x] = f.kind === 'echo' ? 'K' : 'Y';
+      m.signs.push({ x: f.x, y: f.y, text: f.title, lore: id, echo: f.kind === 'echo' });
+    }
+  }
+
+  root.WAMap = { build, applyStory, WALK, WILD, ROAD, VALLEY_SHIFT, COAST_SHIFT };
 })(typeof window !== 'undefined' ? window : globalThis);

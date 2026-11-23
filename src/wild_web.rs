@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "32"; // release 23c: the level curve, Megas and Paradox Pokémon
+const DATA_V: &str = "33"; // release 23e: the world's story
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -396,6 +396,10 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         // Release 19c: breaking things.
         // Release 19d: a gym's guide hands out its tools.
         "gym_kit" => wild::gym_kit(s, &text(body, "gym"), now),
+        // Release 23e: the world's story.
+        "story_talk" => wild::story_talk(s, &text(body, "who"), now),
+        "story_choose" => wild::story_choose(s, &text(body, "line"), body["choice"].as_u64().unwrap_or(99) as usize, now),
+        "story_read" => wild::story_read(s, &text(body, "id"), now),
         // Release 19e: the arenas.
         "cup_battle" => wild::cup_battle(s, &text(body, "arena"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "ap_buy" => wild::ap_buy(s, &text(body, "key")),

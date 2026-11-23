@@ -1,0 +1,1381 @@
+{
+ "eras": [
+  {
+   "id": "unbound",
+   "name": "The Unbound Age"
+  },
+  {
+   "id": "kindling",
+   "name": "The Kindling"
+  },
+  {
+   "id": "wardens",
+   "name": "The Warden Age"
+  },
+  {
+   "id": "concord",
+   "name": "The Concord"
+  },
+  {
+   "id": "held_minute",
+   "name": "The Held Minute"
+  },
+  {
+   "id": "present",
+   "name": "These Days"
+  }
+ ],
+ "fragments": {
+  "r1_echo_rootfire": {
+   "kind": "echo",
+   "era": "wardens",
+   "region": 0,
+   "title": "Echo Stone: The First Gardener",
+   "text": [
+    "A voice, warm as sun on bark: \"Grow slow. Grow deep. What grows fast, the wind takes.\"",
+    "\"I kept the fire under the roots by keeping still. That was all the Warden Hall ever was: a garden around a sleeper.\""
+   ],
+   "map": "valley",
+   "x": 145,
+   "y": 33
+  },
+  "r1_echo_unbound": {
+   "kind": "echo",
+   "era": "unbound",
+   "region": 0,
+   "title": "Echo Stone: Before The Roots",
+   "text": [
+    "A voice older than the others, hardly a voice at all: \"We walked, and where we walked the ground rose up to meet us.\"",
+    "\"Then six of us were tired. Only six. The rest walked on.\""
+   ],
+   "map": "valley",
+   "x": 168,
+   "y": 5
+  },
+  "r1_echo_concord": {
+   "kind": "echo",
+   "era": "concord",
+   "region": 0,
+   "title": "Echo Stone: The Meadow Games",
+   "text": [
+    "A cheerful voice, a crowd behind it: \"Six banners on the meadow this year! Root, Forge, Tide, and the three from the cold country.\"",
+    "\"Whoever wins, nobody marches. That is the whole point of the Games.\""
+   ],
+   "map": "valley",
+   "x": 117,
+   "y": 86
+  },
+  "r1_echo_shore": {
+   "kind": "echo",
+   "era": "held_minute",
+   "region": 0,
+   "title": "Echo Stone: The Last Night",
+   "text": [
+    "A tired voice, the sea under it: \"The fires were all rising at once. We held the minute. A minute to midnight, and we held it.\"",
+    "\"The cold country would not hold it with us. They said it should be allowed to come. We have not spoken since.\""
+   ],
+   "map": "valley",
+   "x": 17,
+   "y": 16
+  },
+  "r1_echo_depths": {
+   "kind": "echo",
+   "era": "kindling",
+   "region": 0,
+   "title": "Echo Stone: Two Fires Joined",
+   "text": [
+    "The carving is still warm. Two fires, one under the valley and one under the mountain, joined by a single line.",
+    "Under it, scratched later in a rougher hand: \"Kin. Every one of them. Six sleepers, one family.\""
+   ],
+   "map": "cave",
+   "x": 36,
+   "y": 8
+  },
+  "r1_clock_gear": {
+   "kind": "writing",
+   "era": "held_minute",
+   "region": 0,
+   "title": "A Brass Gear",
+   "text": [
+    "A brass gear wedged between the creek stones. Scratched on it: \"Held for the one who walks back.\""
+   ],
+   "map": "valley",
+   "x": 22,
+   "y": 125
+  },
+  "r1_clock_spring": {
+   "kind": "writing",
+   "era": "held_minute",
+   "region": 0,
+   "title": "A Coiled Spring",
+   "text": [
+    "A coiled clock spring caught in the reeds by the lake. Etched along it: \"Held for the one who walks back.\""
+   ],
+   "map": "valley",
+   "x": 32,
+   "y": 82
+  },
+  "r1_clock_key": {
+   "kind": "writing",
+   "era": "held_minute",
+   "region": 0,
+   "title": "A Winding Key",
+   "text": [
+    "A clock key jammed in a crack in the ridge. On its bow: \"Held for the one who walks back. Do not wind before.\""
+   ],
+   "map": "valley",
+   "x": 90,
+   "y": 32
+  },
+  "r1_rocket_diary": {
+   "kind": "writing",
+   "era": "present",
+   "region": 0,
+   "title": "The Admin's Diary",
+   "text": [
+    "A diary left under the throne: \"The old mill was the wrong place. The valley's fire sleeps too deep to bottle.\"",
+    "\"Orders from the boss: the mountain next. The Forgefire is closer to the surface. Then the coast. Then whatever is north of the pass.\""
+   ],
+   "map": "rocket_keep",
+   "x": 20,
+   "y": 10
+  },
+  "r1_house_note": {
+   "kind": "writing",
+   "era": "present",
+   "region": 0,
+   "title": "A Note In The Empty House",
+   "text": [
+    "A note pinned by the door of the empty house, in a child's hand: \"Dear Gastly. You can stay. Please stop rattling the pots. Love, the family who moved to the coast.\""
+   ],
+   "map": "valley",
+   "x": 129,
+   "y": 145
+  },
+  "r1_note_seed": {
+   "kind": "note",
+   "era": "wardens",
+   "region": 0,
+   "title": "The First Warden's Seed",
+   "text": [
+    "Briony's grandmother's words: the first Warden of the valley planted one seed over the Rootfire and swore to tend it, not to own it. Every Warden since has kept that promise."
+   ]
+  },
+  "r1_note_minute": {
+   "kind": "note",
+   "era": "held_minute",
+   "region": 0,
+   "title": "The Held Minute",
+   "text": [
+    "Clockmaker Tobias: \"Every clock that was running that night stopped at a minute to midnight. Mine run a minute slow even now, as if the world is still holding it.\""
+   ]
+  },
+  "r1_note_rocket_badge": {
+   "kind": "note",
+   "era": "present",
+   "region": 0,
+   "title": "Dorran's Old Badge",
+   "text": [
+    "A Team Rocket badge, scratched where the R was. Dorran says: \"They want the Hearths, one by one. Valley, mountain, coast. They don't know what's holding them quiet.\""
+   ]
+  },
+  "r1_note_star": {
+   "kind": "note",
+   "era": "unbound",
+   "region": 0,
+   "title": "The Star That Looked Back",
+   "text": [
+    "Lyse, the stargazer's apprentice: \"It landed on Starfall Hill and it wasn't a star. It looked at me. It was looking for someone, I think. Someone who isn't here any more.\""
+   ]
+  },
+  "r1_note_oak": {
+   "kind": "note",
+   "era": "kindling",
+   "region": 0,
+   "title": "Oak's Draft: No Two Alike",
+   "text": [
+    "Professor Oak's draft: \"Two Pokémon of one kind from two places differ in small, stubborn ways, as if each place had pressed its thumb into them. The old books call that thumb a Hearth.\""
+   ]
+  },
+  "r1_note_two_fires": {
+   "kind": "note",
+   "era": "kindling",
+   "region": 0,
+   "title": "The Miners' Story",
+   "text": [
+    "Old Miner Garrick: \"The night the tunnel to the Highlands opened, the stone sang. Two fires calling to each other through the rock. Then it stopped, like someone hushed them.\""
+   ]
+  },
+  "r1_note_painting": {
+   "kind": "note",
+   "era": "unbound",
+   "region": 0,
+   "title": "Odile's Painting",
+   "text": [
+    "A painting of the valley from above, done by a Smeargle: six small fires in a ring, and in the middle, very faint, the shape of something curled up asleep."
+   ]
+  }
+ },
+ "people": {
+  "briony": {
+   "name": "Gardener Briony",
+   "look": "villager2",
+   "idle": [
+    "The roots under Victory Row are older than Pinewood itself.",
+    "Grow slow, grow deep. Grandma always said that."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 101,
+     "y": 139
+    }
+   ]
+  },
+  "tobias": {
+   "name": "Clockmaker Tobias",
+   "look": "elder",
+   "idle": [
+    "Tick, tock. A minute slow, always a minute slow."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 157,
+     "y": 120
+    }
+   ]
+  },
+  "dorran": {
+   "name": "Ex-Grunt Dorran",
+   "look": "grunt",
+   "idle": [
+    "I left Team Rocket. Best thing I ever did."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 15,
+     "y": 146
+    }
+   ]
+  },
+  "vale": {
+   "name": "Old Observer Vale",
+   "look": "elder",
+   "idle": [
+    "Clear skies tonight, I hope."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 80,
+     "y": 10
+    }
+   ]
+  },
+  "lyse": {
+   "name": "Wanderer Lyse",
+   "look": "trainerf",
+   "idle": [
+    "The sea is good for listening.",
+    "Vale and I watch the hill together now."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 16,
+     "y": 15
+    },
+    {
+     "map": "valley",
+     "x": 74,
+     "y": 10
+    }
+   ]
+  },
+  "fennel": {
+   "name": "Oak's Aide Fennel",
+   "look": "trainerm",
+   "idle": [
+    "The Professor never sleeps when he is writing."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 124,
+     "y": 120
+    }
+   ]
+  },
+  "garrick": {
+   "name": "Old Miner Garrick",
+   "look": "hiker",
+   "idle": [
+    "Listen. Can you hear the stone? No? Good."
+   ],
+   "places": [
+    {
+     "map": "cave",
+     "x": 12,
+     "y": 16
+    }
+   ]
+  },
+  "nell": {
+   "name": "Little Nell",
+   "look": "villager1",
+   "idle": [
+    "Pichu and I are going to be champions!"
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 103,
+     "y": 121
+    }
+   ]
+  },
+  "rowe": {
+   "name": "Orchard Keeper Rowe",
+   "look": "hiker",
+   "idle": [
+    "Best apples in the valley, these."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 69,
+     "y": 131
+    }
+   ]
+  },
+  "tilly": {
+   "name": "Scamp Tilly",
+   "look": "bugcatcher",
+   "idle": [
+    "Aipom says sorry. Mostly."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 77,
+     "y": 135
+    }
+   ]
+  },
+  "maya": {
+   "name": "Breeder Maya",
+   "look": "trainerf",
+   "idle": [
+    "Every Egg is a little different. That is the fun of it."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 111,
+     "y": 130
+    }
+   ]
+  },
+  "benn": {
+   "name": "Courier Benn",
+   "look": "trainerm",
+   "idle": [
+    "Deliveries, deliveries!"
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 120,
+     "y": 119
+    }
+   ]
+  },
+  "rudy": {
+   "name": "Punk Rudy",
+   "look": "gruntf",
+   "idle": [
+    "Yeah, yeah, I gave the bike back."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 21,
+     "y": 124
+    }
+   ]
+  },
+  "ollie": {
+   "name": "Cameraman Ollie",
+   "look": "trainerm",
+   "idle": [
+    "The Pinewood Screen needs fresh footage every day."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 154,
+     "y": 129
+    }
+   ]
+  },
+  "odile": {
+   "name": "Painter Odile",
+   "look": "villager1",
+   "idle": [
+    "The light on the lake is never the same twice."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 42,
+     "y": 75
+    }
+   ]
+  },
+  "gil": {
+   "name": "Fisher Gil",
+   "look": "fisher",
+   "idle": [
+    "Biggest catch of my life? Still out there."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 28,
+     "y": 119
+    }
+   ]
+  },
+  "june": {
+   "name": "Beekeeper June",
+   "look": "villager2",
+   "idle": [
+    "Mind the hives, dear."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 116,
+     "y": 85
+    }
+   ]
+  },
+  "kit": {
+   "name": "Trainee Kit",
+   "look": "trainerm",
+   "idle": [
+    "One more set! Then one more!"
+   ],
+   "places": [
+    {
+     "map": "training",
+     "x": 15,
+     "y": 11
+    }
+   ]
+  },
+  "arlo": {
+   "name": "Brave Arlo",
+   "look": "villager1",
+   "idle": [
+    "I am not scared of anything. Mostly."
+   ],
+   "places": [
+    {
+     "map": "valley",
+     "x": 132,
+     "y": 145
+    }
+   ]
+  }
+ },
+ "trainers": [
+  {
+   "id": "r1_tilly",
+   "name": "Scamp Tilly",
+   "mon": "aipom",
+   "level": 12,
+   "team": [
+    [
+     "rattata",
+     10
+    ]
+   ],
+   "before": "These apples are ours now! Unless you beat me!",
+   "after": "Okay, okay! Aipom was just hungry."
+  },
+  {
+   "id": "r1_rudy",
+   "name": "Punk Rudy",
+   "mon": "raticate",
+   "level": 20,
+   "team": [
+    [
+     "zubat",
+     16
+    ],
+    [
+     "ekans",
+     17
+    ]
+   ],
+   "before": "Finders keepers! That bike is mine now!",
+   "after": "Fine, take the stupid bike."
+  }
+ ],
+ "lines": [
+  {
+   "id": "r1_first_warden",
+   "region": 0,
+   "kind": "main",
+   "title": "The First Warden",
+   "steps": [
+    {
+     "who": "briony",
+     "say": [
+      "The roots under Victory Row are older than Pinewood. My grandmother said the first Warden planted them, back when the Warden was a gardener, not a fighter.",
+      "There is a stone deep in Mosswood Forest she used to talk to. Would you read it for me? My knees won't take the walk any more."
+     ],
+     "note": "Gardener Briony on Victory Row says the first Warden of the valley was a gardener. She asked me to find a stone in Mosswood Forest that her grandmother used to talk to."
+    },
+    {
+     "read": "r1_echo_rootfire",
+     "say": [
+      "The words feel warm, like sun on bark. Briony will want to hear this."
+     ],
+     "note": "I am looking for an old stone somewhere in Mosswood Forest."
+    },
+    {
+     "who": "briony",
+     "say": [
+      "\"Grow slow, grow deep.\" That is what Grandma used to hum! So the stone was real.",
+      "Then her seed is real too: the first Warden's seed. It only wakes for a Grass-type Pokémon that has been raised with care. Bring one along."
+     ],
+     "note": "The stone remembered a gardener who kept the fire by keeping still. Briony wants me to bring a Grass-type Pokémon to wake the first Warden's seed."
+    },
+    {
+     "who": "briony",
+     "need": {
+      "party": "type:grass"
+     },
+     "wait": [
+      "Bring a Grass-type Pokémon along, dear. The seed only wakes for one."
+     ],
+     "say": [
+      "Look how it leans toward the roots! It can feel the Rootfire.",
+      "Here is the seed. Plant it here by the old roots, or give it to Hearthwarden Maren, so the Warden Hall is whole again. Your choice. I trust you."
+     ],
+     "note": "The seed woke for my Grass-type Pokémon. Briony gave it to me to plant or to take to Hearthwarden Maren.",
+     "choices": [
+      {
+       "label": "Plant It Here",
+       "say": [
+        "There. Grow slow, little one. We'll be gone long before you're done."
+       ],
+       "go": "end:planted"
+      },
+      {
+       "label": "Give It To Maren",
+       "say": [
+        "Maren will cry, I think. Go on, take it to her in the gym. Tell her it came from Grandma."
+       ],
+       "go": "end:maren"
+      }
+     ]
+    }
+   ],
+   "outcomes": {
+    "planted": {
+     "title": "Planted By The Roots",
+     "note": "I planted the first Warden's seed on Victory Row. Briony says it will be a tree long after both of us are gone.",
+     "reward": {
+      "txp": 150,
+      "items": {
+       "leaf-stone": 1
+      },
+      "fragments": [
+       "r1_note_seed"
+      ]
+     }
+    },
+    "maren": {
+     "title": "Back To The Hall",
+     "note": "I gave the first Warden's seed to Hearthwarden Maren. The Rootwood Gym has a new pot by the door now.",
+     "reward": {
+      "txp": 150,
+      "tools": [
+       "emblem_grass@rare"
+      ],
+      "fragments": [
+       "r1_note_seed"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_stopped_clock",
+   "region": 0,
+   "kind": "main",
+   "title": "The Stopped Clock",
+   "steps": [
+    {
+     "who": "tobias",
+     "say": [
+      "That old clock among the Mosswood trees stopped at a minute to midnight. Every clock I have built since runs a minute slow, as if the world were still holding that minute.",
+      "The clock lost three pieces. A gear washed down the creek, a spring fell in the lake, and the key blew up onto the ridge, so the old folk say. Find them for me?"
+     ],
+     "note": "Clockmaker Tobias in Pinewood wants the three lost pieces of the stopped clock in Mosswood: a gear by the creek, a spring by the lake, a key on the ridge."
+    },
+    {
+     "who": "tobias",
+     "need": {
+      "fragments": [
+       "r1_clock_gear",
+       "r1_clock_spring",
+       "r1_clock_key"
+      ]
+     },
+     "wait": [
+      "Still looking? The gear by the creek, the spring by the lake, the key up on the ridge."
+     ],
+     "say": [
+      "All three! And look: each one says the same. \"Held for the one who walks back.\"",
+      "Someone held that minute on purpose. I could mend the clock and let the minute go. Or leave it held, for whoever it is held for. What do you think?"
+     ],
+     "note": "I found all three pieces. Each says the minute is \"held for the one who walks back.\" Tobias asked me whether to mend the clock.",
+     "choices": [
+      {
+       "label": "Mend The Clock",
+       "say": [
+        "Tick... tock. There. It runs.",
+        "...Did you hear that? The leaves, all over the valley. And not a breath of wind."
+       ],
+       "go": "end:mended"
+      },
+      {
+       "label": "Leave The Minute Held",
+       "say": [
+        "Then we leave it. Whoever is walking back, we won't shut the door on them."
+       ],
+       "go": "end:held"
+      }
+     ]
+    }
+   ],
+   "outcomes": {
+    "mended": {
+     "title": "The Clock Ticks On",
+     "note": "Tobias mended the old clock. The moment it ran, every leaf in the valley rustled, though there was no wind. Something noticed.",
+     "reward": {
+      "txp": 200,
+      "items": {
+       "timer-ball": 3
+      },
+      "fragments": [
+       "r1_note_minute"
+      ]
+     }
+    },
+    "held": {
+     "title": "The Minute Still Held",
+     "note": "We left the minute held. Tobias says someone is still walking back through it, and he won't shut the door on them.",
+     "reward": {
+      "txp": 200,
+      "items": {
+       "quick-ball": 3
+      },
+      "fragments": [
+       "r1_note_minute"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_rocket_keep",
+   "region": 0,
+   "kind": "main",
+   "title": "Rocket's Keep",
+   "steps": [
+    {
+     "who": "dorran",
+     "need": {
+      "beaten": "rocket_mill_3"
+     },
+     "wait": [
+      "You want to talk Team Rocket? Get past the Admin at the mill first. Then I'll talk."
+     ],
+     "say": [
+      "You beat the Admin? Then they have already moved on. Team Rocket never holds a place it can't use.",
+      "I quit, you know. But I know where the Admin kept a diary: under the throne in the keep. Read it, if you dare go in."
+     ],
+     "note": "Ex-Grunt Dorran by the Old Mill says the Rocket Admin kept a diary under the throne inside the keep."
+    },
+    {
+     "read": "r1_rocket_diary",
+     "say": [
+      "\"The mountain next.\" The Emberfall Highlands. Dorran should know."
+     ],
+     "note": "I am looking for the Admin's diary in the keep's Throne Room."
+    },
+    {
+     "who": "dorran",
+     "say": [
+      "The Forgefire, then the coast, then the North. They're going after the Hearths one by one.",
+      "Take my old badge. Wherever you run into Team Rocket again, they'll see it and know someone is onto them."
+     ],
+     "note": "The diary says Team Rocket is going after the Hearths one by one: the mountain next, then the coast, then the North."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "On Rocket's Trail",
+     "note": "Team Rocket left the valley for the Forgefire in the Emberfall Highlands. Dorran gave me his old badge. This isn't over.",
+     "reward": {
+      "coins": 1500,
+      "txp": 200,
+      "fragments": [
+       "r1_note_rocket_badge"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_starfall",
+   "region": 0,
+   "kind": "main",
+   "title": "Starfall's Lost Apprentice",
+   "steps": [
+    {
+     "who": "vale",
+     "say": [
+      "My apprentice went up Starfall Hill one night to count falling stars. She came back quiet, and left Pinewood the next day.",
+      "She wrote me once, signed with a star I don't know. Fishers say a girl sits by the sea on the hidden shore in the north-west. Would you look?"
+     ],
+     "note": "Old Observer Vale by Starfall Hill lost his apprentice after a night on the hill. She may be on the hidden shore in the valley's north-west."
+    },
+    {
+     "who": "lyse",
+     "say": [
+      "Vale sent you? ...That night a star landed on the hill. It wasn't a star. It looked at me.",
+      "It was looking for someone, I think. Someone who isn't here any more. I couldn't stay on the hill after that."
+     ],
+     "note": "I found Vale's apprentice, Lyse, by the sea. She says the star that landed on the hill looked at her, searching for someone.",
+     "choices": [
+      {
+       "label": "Ask Her To Come Home",
+       "say": [
+        "...You're right. He must be worried sick. I'll go back to him."
+       ],
+       "go": "end:home",
+       "moves": {
+        "lyse": 1
+       }
+      },
+      {
+       "label": "Keep Her Secret",
+       "say": [
+        "Thank you. Tell him I'm well. Just... not yet."
+       ],
+       "go": 2
+      }
+     ]
+    },
+    {
+     "who": "vale",
+     "say": [
+      "She's well? Then that is all I wanted to know.",
+      "Looking for someone, you say... Then the hill isn't finished with us yet."
+     ],
+     "note": "I promised Lyse to keep her secret, and told Vale only that she is well."
+    }
+   ],
+   "outcomes": {
+    "home": {
+     "title": "Home Under The Stars",
+     "note": "Lyse came back to Pinewood. She and Vale watch Starfall Hill together on clear nights.",
+     "reward": {
+      "txp": 180,
+      "items": {
+       "moon-stone": 1
+      },
+      "fragments": [
+       "r1_note_star"
+      ]
+     }
+    },
+    "done": {
+     "title": "A Secret Kept",
+     "note": "I kept Lyse's secret. Vale knows she is well. The hill isn't finished with any of us.",
+     "reward": {
+      "txp": 180,
+      "items": {
+       "dusk-ball": 3
+      },
+      "fragments": [
+       "r1_note_star"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_oak_paper",
+   "region": 0,
+   "kind": "main",
+   "title": "Oak's Unfinished Paper",
+   "steps": [
+    {
+     "who": "fennel",
+     "say": [
+      "The Professor is writing a paper called \"No Two Alike.\" He needs field notes on how Pokémon differ from one place to another.",
+      "Could you help? Start with five different kinds of Grass-type Pokémon. Catch them, and I'll take notes from your Pokédex."
+     ],
+     "note": "Oak's Aide Fennel wants field notes for the Professor's paper. First: five different kinds of Grass-type Pokémon caught."
+    },
+    {
+     "who": "fennel",
+     "need": {
+      "caught_type": [
+       "grass",
+       5
+      ]
+     },
+     "wait": [
+      "Five different kinds of Grass-type Pokémon, please. The Pokédex keeps count for you."
+     ],
+     "say": [
+      "Five Grass kinds, and every one a little stubborn in its own way. Lovely!",
+      "Next, the water's edge: five different kinds of Water-type Pokémon."
+     ],
+     "note": "Next for Fennel: five different kinds of Water-type Pokémon caught."
+    },
+    {
+     "who": "fennel",
+     "need": {
+      "caught_type": [
+       "water",
+       5
+      ]
+     },
+     "wait": [
+      "Five different kinds of Water-type Pokémon, please."
+     ],
+     "say": [
+      "Wonderful. Last of all, the bugs: five different kinds of Bug-type Pokémon."
+     ],
+     "note": "Last for Fennel: five different kinds of Bug-type Pokémon caught."
+    },
+    {
+     "who": "fennel",
+     "need": {
+      "caught_type": [
+       "bug",
+       5
+      ]
+     },
+     "wait": [
+      "Five different kinds of Bug-type Pokémon, and the paper is nearly done!"
+     ],
+     "say": [
+      "That's everything! The Professor says the paper is still missing one thing: where the patterns come from in the first place.",
+      "The old books blame something called a Hearth. Here, a copy of his draft for you, and a little thank-you."
+     ],
+     "note": "Fennel has all the notes. The paper is still missing where the patterns come from."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Field Notes Delivered",
+     "note": "Professor Oak's paper is nearly done. The old books say each place presses its thumb into its Pokémon, and they call that thumb a Hearth.",
+     "reward": {
+      "txp": 250,
+      "items": {
+       "ability-capsule": 1
+      },
+      "fragments": [
+       "r1_note_oak"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_depths",
+   "region": 0,
+   "kind": "main",
+   "title": "The Singing Stone",
+   "steps": [
+    {
+     "who": "garrick",
+     "say": [
+      "Down in the Emberstone Depths the walls are warm. The night the tunnel to the Highlands opened, my crew heard the stone sing.",
+      "There's a carving at the far end of the Depths. Read it and tell me I'm not mad."
+     ],
+     "note": "Old Miner Garrick in Emberstone Cave heard the stone sing the night the tunnel to the Highlands opened. There is a carving in the Depths."
+    },
+    {
+     "read": "r1_echo_depths",
+     "say": [
+      "Two fires joined by one line. Garrick isn't mad."
+     ],
+     "note": "I am looking for a carving at the far end of the Emberstone Depths."
+    },
+    {
+     "who": "garrick",
+     "say": [
+      "Two fires, joined. The Rootfire and the Forgefire are kin, then! The old Wardens knew.",
+      "Take this. My crew found it the night the singing stopped."
+     ],
+     "note": "The carving shows the valley's fire and the mountain's fire joined. Kin."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Kin Under The Stone",
+     "note": "The Rootfire and the Forgefire are joined under the rock. Someone later scratched: six sleepers, one family.",
+     "reward": {
+      "txp": 200,
+      "items": {
+       "fire-stone": 1
+      },
+      "fragments": [
+       "r1_note_two_fires"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_lost_pichu",
+   "region": 0,
+   "kind": "side",
+   "title": "The Lost Pichu",
+   "steps": [
+    {
+     "who": "nell",
+     "say": [
+      "My Pichu ran off toward the meadow and won't come back! Maybe if it sees another one like it, it will come home."
+     ],
+     "note": "Little Nell lost her Pichu. If I catch a Pichu, Pikachu or Raichu, hers might come home."
+    },
+    {
+     "who": "nell",
+     "need": {
+      "caught": [
+       "pichu",
+       "pikachu",
+       "raichu"
+      ]
+     },
+     "wait": [
+      "Have you caught a Pichu, or a Pikachu, or a Raichu yet?"
+     ],
+     "say": [
+      "Look, look! It heard yours and came running! Thank you!"
+     ],
+     "note": "Nell is waiting for me to catch a Pichu, Pikachu or Raichu."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Home Again",
+     "note": "Nell's Pichu came home.",
+     "reward": {
+      "txp": 60,
+      "items": {
+       "friend-ball": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_orchard_thief",
+   "region": 0,
+   "kind": "side",
+   "title": "The Orchard Thief",
+   "steps": [
+    {
+     "who": "rowe",
+     "say": [
+      "Someone has been stripping my best tree bare every night. Little footprints and a long, long tail. Catch the thief for me?"
+     ],
+     "note": "Orchard Keeper Rowe has an apple thief with a long tail. Someone in the orchard knows more."
+    },
+    {
+     "who": "tilly",
+     "fight": "r1_tilly",
+     "wait": [
+      "These apples are ours now! Unless you can beat me!"
+     ],
+     "say": [
+      "Fine! Aipom was just hungry. We'll say sorry."
+     ],
+     "note": "The thief is Scamp Tilly and her Aipom. I have to beat her first."
+    },
+    {
+     "who": "rowe",
+     "say": [
+      "An Aipom? Ha! I'll leave a basket out for it. No harm done."
+     ],
+     "note": "Tilly and Aipom said sorry. Rowe should know."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "A Basket For Aipom",
+     "note": "Rowe leaves a basket of windfalls out for Aipom now.",
+     "reward": {
+      "txp": 80,
+      "coins": 500,
+      "items": {
+       "super-potion": 2
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_breeder",
+   "region": 0,
+   "kind": "side",
+   "title": "Maya's Breeding Notes",
+   "steps": [
+    {
+     "who": "maya",
+     "say": [
+      "I'm studying why no two Eggs are alike. Could you show me an Eevee you've raised? Eevee carry their parents' patterns better than anyone."
+     ],
+     "note": "Breeder Maya wants to see an Eevee."
+    },
+    {
+     "who": "maya",
+     "need": {
+      "party": "eevee"
+     },
+     "wait": [
+      "Bring an Eevee along on your team, please."
+     ],
+     "say": [
+      "See the ears? A little longer than most. That's from one parent; the tail's from the other. Here, take this. It keeps a Pokémon just as it is."
+     ],
+     "note": "Maya is waiting for an Eevee on my team."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Patterns In The Fur",
+     "note": "Maya showed me how an Eevee carries its parents' patterns.",
+     "reward": {
+      "txp": 70,
+      "items": {
+       "everstone": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_bike",
+   "region": 0,
+   "kind": "side",
+   "title": "The Courier's Bike",
+   "steps": [
+    {
+     "who": "benn",
+     "say": [
+      "Someone took my delivery bike while I was in the Pokémart! I saw a punk with a Raticate heading for the creek."
+     ],
+     "note": "Courier Benn's bike was stolen. A punk with a Raticate went toward Willow Creek."
+    },
+    {
+     "who": "rudy",
+     "fight": "r1_rudy",
+     "wait": [
+      "Finders keepers! Beat me and maybe I'll give it back."
+     ],
+     "say": [
+      "Fine. Take the stupid bike."
+     ],
+     "note": "Punk Rudy has the bike by the creek. I have to beat him."
+    },
+    {
+     "who": "benn",
+     "say": [
+      "My bike! You're a hero. Here, a delivery bonus."
+     ],
+     "note": "I got the bike back. Benn is waiting by the Pokémart."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Back On Two Wheels",
+     "note": "Benn has his bike back.",
+     "reward": {
+      "txp": 90,
+      "coins": 900
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_rare_shot",
+   "region": 0,
+   "kind": "side",
+   "title": "The Rare Shot",
+   "steps": [
+    {
+     "who": "ollie",
+     "say": [
+      "The Pinewood Screen wants footage of a rare Pokémon. A Dratini, a Lapras, a Snorlax... Catch one and I'll film it!"
+     ],
+     "note": "Cameraman Ollie wants to film a rare Pokémon: a Dratini line, a Lapras or a Snorlax."
+    },
+    {
+     "who": "ollie",
+     "need": {
+      "caught": [
+       "dratini",
+       "dragonair",
+       "dragonite",
+       "lapras",
+       "snorlax"
+      ]
+     },
+     "wait": [
+      "Still no rare one? A Dratini, a Lapras, a Snorlax!"
+     ],
+     "say": [
+      "Perfect! Hold still... and... we're rolling! That's going on the big screen tonight."
+     ],
+     "note": "Ollie is waiting for a Dratini, Lapras or Snorlax."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "On The Big Screen",
+     "note": "My Pokémon was on the Pinewood Screen!",
+     "reward": {
+      "txp": 100,
+      "coins": 1200
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_painting",
+   "region": 0,
+   "kind": "side",
+   "title": "The Painter's Helper",
+   "steps": [
+    {
+     "who": "odile",
+     "say": [
+      "I'm painting the valley from above, but I can't get up there. A Smeargle could. Have you ever caught one?"
+     ],
+     "note": "Painter Odile by the lake wants a Smeargle to help her paint the valley from above."
+    },
+    {
+     "who": "odile",
+     "need": {
+      "caught": [
+       "smeargle"
+      ]
+     },
+     "wait": [
+      "A Smeargle, if you find one. They paint what they see."
+     ],
+     "say": [
+      "Look what your Smeargle painted! Six little fires in a ring... and something in the middle, asleep. Strange. You keep it."
+     ],
+     "note": "Odile is waiting for me to catch a Smeargle."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Six Fires In A Ring",
+     "note": "My Smeargle painted the valley from above: six fires in a ring around something asleep.",
+     "reward": {
+      "txp": 90,
+      "fragments": [
+       "r1_note_painting"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_bet",
+   "region": 0,
+   "kind": "side",
+   "title": "The Magikarp Bet",
+   "steps": [
+    {
+     "who": "gil",
+     "say": [
+      "Everyone laughs at Magikarp. I bet you two thousand coins nobody can raise one into a Gyarados. Prove me wrong!"
+     ],
+     "note": "Fisher Gil by the creek bet I can't raise a Magikarp into a Gyarados."
+    },
+    {
+     "who": "gil",
+     "need": {
+      "party": "gyarados"
+     },
+     "wait": [
+      "No Gyarados yet? Ha! Keep training that Magikarp."
+     ],
+     "say": [
+      "A... a Gyarados! All right, all right, a bet's a bet!"
+     ],
+     "note": "Gil wants to see a Gyarados on my team."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Bet Won",
+     "note": "I won Gil's bet with a Gyarados.",
+     "reward": {
+      "txp": 120,
+      "coins": 2000
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_swarm",
+   "region": 0,
+   "kind": "side",
+   "title": "The Beekeeper's Swarm",
+   "steps": [
+    {
+     "who": "june",
+     "say": [
+      "A Beedrill swarm moved into my meadow and the little ones are frightened. If a trainer caught one, the rest might move on."
+     ],
+     "note": "Beekeeper June wants a Beedrill caught so the swarm moves on."
+    },
+    {
+     "who": "june",
+     "need": {
+      "caught": [
+       "beedrill"
+      ]
+     },
+     "wait": [
+      "A Beedrill, dear. Just one. They follow the strongest."
+     ],
+     "say": [
+      "They're leaving! Thank you. Have a jar of my best, and these."
+     ],
+     "note": "June is waiting for me to catch a Beedrill."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "A Quiet Meadow",
+     "note": "The Beedrill swarm left June's meadow.",
+     "reward": {
+      "txp": 80,
+      "items": {
+       "net-ball": 3
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_runaway",
+   "region": 0,
+   "kind": "side",
+   "title": "The Training Center Runaway",
+   "steps": [
+    {
+     "who": "kit",
+     "say": [
+      "My Machop ran off to train alone on the ridge. It wants to get strong without me! Could you catch one so I can show it we can train together?"
+     ],
+     "note": "Trainee Kit at the Training Center lost a Machop to the ridge."
+    },
+    {
+     "who": "kit",
+     "need": {
+      "caught": [
+       "machop",
+       "machoke",
+       "machamp"
+      ]
+     },
+     "wait": [
+      "A Machop, or a Machoke, or a Machamp! Mine will want to meet it."
+     ],
+     "say": [
+      "It came back to see yours! We'll train together from now on. Here, this suits a fighter."
+     ],
+     "note": "Kit is waiting for me to catch a Machop, Machoke or Machamp."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Training Partners",
+     "note": "Kit and Machop train together again.",
+     "reward": {
+      "txp": 80,
+      "items": {
+       "adamant-mint": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "r1_haunted_house",
+   "region": 0,
+   "kind": "side",
+   "title": "The Rattling House",
+   "steps": [
+    {
+     "who": "arlo",
+     "say": [
+      "The empty house rattles at night! I'm not scared. But you go first. There's a note by the door, read it at night."
+     ],
+     "note": "Brave Arlo says the empty house rattles at night. There is a note by its door."
+    },
+    {
+     "read": "r1_house_note",
+     "need": {
+      "night": true
+     },
+     "say": [
+      "A Gastly, left behind with a kind note. Arlo will be relieved."
+     ],
+     "note": "I should read the note by the empty house's door at night."
+    },
+    {
+     "who": "arlo",
+     "say": [
+      "A Gastly that wanted company? Oh. Then I'll visit it. Not scared at all. Here, these work best at night."
+     ],
+     "note": "The rattling house is a lonely Gastly. Arlo should know."
+    }
+   ],
+   "outcomes": {
+    "done": {
+     "title": "Company For Gastly",
+     "note": "Arlo visits the lonely Gastly every evening now.",
+     "reward": {
+      "txp": 80,
+      "items": {
+       "dusk-ball": 3
+      }
+     }
+    }
+   }
+  }
+ ]
+}

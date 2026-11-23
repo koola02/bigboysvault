@@ -94,7 +94,7 @@
     let j = {}; try { j = await r.json(); } catch (_) { /* nothing to read */ }
     if (!r.ok) throw new Error(j.error || 'That didn’t go through. Try again in a moment.');
     // The newest save wins: an older answer arriving late doesn't undo a newer one.
-    if (j.save && !(S && S.rev != null && j.save.rev != null && j.save.rev < S.rev)) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; }
+    if (j.save && !(S && S.rev != null && j.save.rev != null && j.save.rev < S.rev)) { S = j.save; if (S.train) clockSkew = S.train.now - Date.now() / 1000; syncStoryPeople(); }
     else if (j.rev != null && S) S.rev = Math.max(S.rev || 0, j.rev);
     return j;
   }
@@ -1581,6 +1581,13 @@
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(st.dir));
       if (n.sit) { things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 15, dx, dy - 2 + st.dy, 16, 15) }); continue; }
       things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 20, dx, dy - 6 + st.dy, 16, 20) });
+      if (n.hot) things.push({ y: n.y * T + 15.5, draw: () => storyMark(dx, dy - 6, now) }); // release 23e
+    }
+    for (const s of m.signs) { // release 23e: an Echo Stone's soft glow
+      if (!s.echo) continue;
+      const sx = s.x * T - ox, sy = s.y * T - oy;
+      if (sx < -T || sy < -T || sx > view.bw || sy > view.bh) continue;
+      things.push({ y: s.y * T + 15.6, draw: () => echoGlow(sx, sy, now, (S && S.story && (S.story.lore || []).includes(s.lore)) ? 0.45 : 1) });
     }
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
@@ -1928,6 +1935,7 @@
     const holder = gateShut(m, fx, fy);
     if (holder) { talk(holder); return; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
+    if (sign && sign.lore) { storyRead(sign); return; } // release 23e
     if (sign && sign.secret) { secretStory(sign); return; }
     if (sign && sign.mirror != null) { mirrorTouch(sign); return; }
     if (sign) { say([sign.text], { who: 'Sign' }); return; }
@@ -1951,6 +1959,7 @@
 
   async function talk(npc) {
     if (!npc) return;
+    if (npc.story) { await storyTalk(npc); return; } // release 23e
     if (npc.trainer) { await trainerTalk(npc); return; }
     if (npc.song) { await songPuzzle(npc); return; }
     if (npc.gateKind) {
@@ -2790,6 +2799,114 @@
     try { j = await api('challenge', { npc: npc.trainer, mon }); } catch (e) { toast(e.message); mode = 'world'; return; }
     await battle(j.events || []);
   }
+  // ------------------------------------------------------------ the world's story (release 23e)
+  // The owner: "a lore that grows like elden ring ... the players can explore the world without having to follow a very
+  // strict and boring story or main questline". People with stories stand about the world (data/wild_story.json); the
+  // server decides what each says to this trainer (src/wild/story.rs). Echo Stones and inscriptions are read where they
+  // stand. Nothing points the way: the Chronicle (Menu) keeps the trainer's own notes and the history they've found.
+  function syncStoryPeople() {
+    const st = D && D.story;
+    if (!st || !st.people || !S) return;
+    const at = (S.story && S.story.at) || {}, hot = new Set((S.story && S.story.hot) || []);
+    for (const [id, p] of Object.entries(st.people)) {
+      const pl = p.places[Math.min(at[id] || 0, p.places.length - 1)];
+      for (const m of Object.values(MAPS)) { const i = m.npcs.findIndex((n) => n.story === id); if (i >= 0 && m.id !== pl.map) m.npcs.splice(i, 1); }
+      const m = MAPS[pl.map];
+      if (!m) continue;
+      let n = m.npcs.find((x) => x.story === id);
+      if (!n) { n = { id: `story_${id}`, story: id, look: p.look || undefined, mon: p.mon || undefined, name: p.name, dir: 'down', lines: [] }; m.npcs.push(n); }
+      n.x = pl.x; n.y = pl.y; n.hot = hot.has(id);
+    }
+  }
+  function storyMark(x, y, now) {
+    const bob = Math.round(Math.sin(now / 300) * 1.5);
+    bg.fillStyle = 'rgba(0,0,0,.35)'; bg.fillRect(x + 4, y - 9 + bob, 9, 7);
+    bg.fillStyle = '#fff8e0'; bg.fillRect(x + 3, y - 10 + bob, 9, 7); bg.fillRect(x + 5, y - 3 + bob, 2, 2);
+    bg.fillStyle = '#d9a93a'; for (let i = 0; i < 3; i++) bg.fillRect(x + 4 + i * 3, y - 7 + bob, 1, 1);
+  }
+  function echoGlow(x, y, now, k) {
+    const a = (0.25 + Math.sin(now / 700) * 0.12) * k;
+    const g = bg.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 14);
+    g.addColorStop(0, `rgba(170,235,255,${a})`); g.addColorStop(1, 'rgba(170,235,255,0)');
+    bg.fillStyle = g; bg.fillRect(x - 8, y - 8, 32, 32);
+    bg.fillStyle = `rgba(210,250,255,${0.55 * k})`;
+    for (let i = 0; i < 3; i++) { const t = ((now / 900) + i / 3) % 1; bg.fillRect(Math.round(x + 4 + i * 4), Math.round(y + 6 - t * 14), 1, 1); }
+  }
+  // Play what the server said: lines (with choices or a battle), history read, and the rest as map phrases.
+  async function storyEvents(evs) {
+    const later = [];
+    for (const e of evs) {
+      if (e.t === 'lore') { await say(e.lines, { who: e.title }); continue; }
+      if (e.t !== 'story') { const s = shortLine(e); if (s) later.push({ text: s, t: e.t }); continue; }
+      const person = ((D.story || {}).people || {})[e.who] || {};
+      const opts = { who: e.name || '', look: person.look };
+      const lines = (e.lines || []).slice();
+      if (e.choices && e.choices.length) {
+        const last = lines.pop() || '…';
+        if (lines.length) await say(lines, opts);
+        const pick = await say([last], Object.assign({ choices: e.choices }, opts));
+        if (typeof pick !== 'number' || pick < 0) break;
+        let j; mode = 'busy';
+        try { j = await api('story_choose', { line: e.line, choice: pick }); } catch (er) { mode = 'world'; toast(er.message); break; }
+        mode = 'world';
+        await storyEvents(j.events || []);
+        continue;
+      }
+      if (lines.length) await say(lines, opts);
+      if (e.fight) {
+        const go = await say([`${e.name} wants to battle!`], Object.assign({ choices: ['Battle', 'Not Now'] }, opts));
+        if (go !== 0) break;
+        const mon = await pickMon(`Battle ${e.name}`, 'Choose your Pokémon.');
+        if (!mon) break;
+        mode = 'busy';
+        let j; try { j = await api('challenge', { npc: e.fight, mon }); } catch (er) { toast(er.message); mode = 'world'; break; }
+        if (later.length) mapPops(later.splice(0));
+        await battle(j.events || []);
+        return;
+      }
+    }
+    if (later.length) mapPops(later);
+  }
+  async function storyTalk(npc) {
+    mode = 'busy';
+    let j; try { j = await api('story_talk', { who: npc.story }); } catch (e) { mode = 'world'; toast(e.message); return; }
+    mode = 'world';
+    await storyEvents(j.events || []);
+  }
+  async function storyRead(sign) {
+    mode = 'busy';
+    let j; try { j = await api('story_read', { id: sign.lore }); } catch (e) { mode = 'world'; await say([sign.text], { who: 'Stone' }); return; }
+    mode = 'world';
+    await storyEvents(j.events || []);
+  }
+  // The Chronicle (Menu): the threads the trainer has picked up, in their own words, and the history they've found.
+  const chronState = { kind: '' };
+  function threadsTab(body, _, show) {
+    const T0 = (S.story && S.story.threads) || [];
+    const list = T0.filter((t) => !chronState.kind || t.kind === chronState.kind);
+    body.append(h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['', 'All'], ['main', 'Main'], ['side', 'Side']].map(([v, l]) =>
+      h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(chronState.kind === v), onclick: () => { chronState.kind = v; show('threads'); } }, l))));
+    if (!list.length) { body.append(h('p', { class: 'ws-note' }, 'No threads yet. Talk to the people you meet. Some of them have stories.')); return; }
+    const regionName = (i) => ((D.regions || [])[i] || {}).name || '';
+    const card = (t) => h('article', { class: `wc-thread ${t.done ? 'done' : ''}` },
+      h('div', { class: 'wc-head' }, h('b', null, t.title), h('span', { class: `wc-kind ${t.kind}` }, t.kind === 'main' ? 'Main' : 'Side')),
+      h('small', { class: 'wc-where' }, `${regionName(t.region)} · ${t.done ? t.outcome : `Step ${t.step + 1} Of ${t.steps}`}`),
+      h('p', null, t.note));
+    const open = list.filter((t) => !t.done), done = list.filter((t) => t.done);
+    if (open.length) body.append(h('h3', { class: 'wc-h' }, `Open · ${open.length}`), ...open.map(card));
+    if (done.length) body.append(h('h3', { class: 'wc-h' }, `Finished · ${done.length}`), ...done.map(card));
+  }
+  function historyTab(body) {
+    const st = D.story || {}, found = new Set((S.story && S.story.lore) || []);
+    const pieces = Object.entries(st.fragments || {});
+    body.append(h('p', { class: 'ws-note' }, `${found.size} Of ${pieces.length} Pieces Found`));
+    if (!found.size) { body.append(h('p', { class: 'ws-note' }, 'Echo Stones, inscriptions and letters you find are kept here.')); return; }
+    for (const era of st.eras || []) {
+      const mine = pieces.filter(([id, f]) => f.era === era.id && found.has(id));
+      if (!mine.length) continue;
+      body.append(h('h3', { class: 'wc-h' }, era.name), ...mine.map(([, f]) => h('article', { class: `wc-piece ${f.kind}` }, h('b', null, f.title), ...f.text.map((t) => h('p', null, t)))));
+    }
+  }
   // A secret place's heart: its story, told with this trainer's featured Pokémon, then the battle.
   async function secretStory(sign) {
     mode = 'busy';
@@ -3544,12 +3661,13 @@
   const MENU_PARTS = [
     ['storage', 'Pokémon Storage', 'ball', [['team', 'Pokémon'], ['card', 'My Card'], ['other', 'Other Storages']]],
     ['dex', 'Pokédex', 'dex', null],
+    ['chronicle', 'Chronicle', 'book', [['threads', 'Threads'], ['history', 'History']]], // release 23e
     ['bag', 'Bag', 'bag', null],
     ['trainers', 'Trainers', 'people', [['trainer', 'My Trainer'], ['trainers', 'Other Trainers'], ['trades', 'Trades']]],
     ['settings', 'Settings', 'gear', null],
     ['kb', 'Knowledge Base', 'book', null], // the vault's admins only (release 18m)
   ];
-  const PART_OF = { home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
+  const PART_OF = { threads: 'chronicle', history: 'chronicle', home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
   function menuParts() { return MENU_PARTS.filter((x) => x[0] !== 'kb' || ROOT.dataset.lab === 'true'); }
   function openMenu(tab = 'home', detail) {
     if (!S || !S.starter) return;
@@ -3585,7 +3703,7 @@
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
-      const done = ({ home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
+      const done = ({ threads: threadsTab, history: historyTab, home: menuHome, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
@@ -3596,7 +3714,7 @@
     const items = Object.values(S.items || {}).reduce((a, b) => a + (b > 0 ? b : 0), 0);
     const note = {
       storage: `${S.party.length + (S.storage || []).length} Pokémon`, dex: `${(S.caught || []).length} Caught`, bag: `${items} Item${items === 1 ? '' : 's'}`,
-      trainers: tradeCount ? `${tradeCount} Trade${tradeCount === 1 ? '' : 's'} Waiting` : '', settings: '', kb: 'Admins Only',
+      trainers: tradeCount ? `${tradeCount} Trade${tradeCount === 1 ? '' : 's'} Waiting` : '', settings: '', kb: 'Admins Only', chronicle: (() => { const t = (S.story && S.story.threads) || []; const open = t.filter((x) => !x.done).length; return t.length ? `${open} Open · ${t.length - open} Finished` : ''; })(),
     };
     body.append(h('nav', { class: 'wm-home', 'aria-label': 'Menu' }, menuParts().map(([k, name, ico, tabs]) =>
       h('button', { type: 'button', class: 'wm-go', onclick: () => show(tabs ? tabs[0][0] : k) },
@@ -4778,6 +4896,7 @@
     try {
       setP(20, 'Loading Pokémon…');
       D = await (await fetch(`${API}/data?v=${ROOT.dataset.v}`)).json();
+      window.WAMap.applyStory(MAPS, D.story); // release 23e
       if (ROOT.dataset.lab === 'true' && /[?&]lab=1/.test(location.search)) { $('#waLoad').remove(); effectLab(); return; }
       setP(60, 'Loading your adventure…');
       const j = await api('save');
