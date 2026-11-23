@@ -295,6 +295,8 @@
   const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
   const sheets = new Map();
   function sheet(look) {
+    // Release 28c: drawn with curves and an eight-frame walk (static/wild-people.js); the old flat one without it.
+    if (window.WAPeople) return window.WAPeople.sheet(look, LOOKS[look] || LOOKS.ash);
     if (sheets.has(look)) return sheets.get(look);
     const L = LOOKS[look] || LOOKS.ash;
     const c = document.createElement('canvas'); c.width = 16 * 5; c.height = 20 * 4;
@@ -303,6 +305,17 @@
     ['down', 'up', 'left', 'right'].forEach((dir, row) => { for (let f = 0; f < 5; f++) drawTrainer(x, f * 16, row * 20, L, dir, f); });
     sheets.set(look, c); return c;
   }
+  // Release 28c: a person drawn from the detailed sheet (static/wild-people.js) at the screen's own sharpness, as the
+  // Pokémon are; the same source rectangle as the small sheet's (16 × 20 a frame).
+  function person(ctx, look, sx, sy, sw, sh, dx, dy, dw, dh) {
+    if (!window.WAPeople) { ctx.drawImage(sheet(look), sx, sy, sw, sh, dx, dy, dw, dh); return; }
+    const H = window.WAPeople.hi(look, LOOKS[look] || LOOKS.ash), U = window.WAPeople.U, was = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(H, sx * U, sy * U, sw * U, sh * U, dx, dy, dw, dh);
+    ctx.imageSmoothingEnabled = was;
+  }
+  // A place in the stride (0 to 1) as the sheet's frame (release 28c: eight walking frames; two without them).
+  function walkFrame(p) { return window.WAPeople ? window.WAPeople.walkFrame(p) : (((p % 1) + 1) % 1) < 0.5 ? 1 : 2; }
   function drawTrainer(ctx, ox, oy, L, dir, frame) {
     const cell = document.createElement('canvas'); cell.width = 16; cell.height = 20;
     const g = cell.getContext('2d');
@@ -411,6 +424,7 @@
     ctx.drawImage(cell, ox, oy);
   }
   function portrait(look, scale = 4, dir = 'down') {
+    if (window.WAPeople) return window.WAPeople.portrait(look, LOOKS[look] || LOOKS.ash, scale, dir); // release 28c: sharp
     const c = document.createElement('canvas'); c.width = 16 * scale; c.height = 20 * scale;
     const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
     const row = ['down', 'up', 'left', 'right'].indexOf(dir);
@@ -958,7 +972,7 @@
     charms: 'Fire charms on red string, said to keep a Pokémon warm and brave.',
   };
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
-  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, monIcon: (d, s) => monIcon(d, s), ctx: () => bg, mons: MONS, roomCap: ROOM_CAP, data: () => D });
+  const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, person: (...a) => person(...a), monIcon: (d, s) => monIcon(d, s), ctx: () => bg, mons: MONS, roomCap: ROOM_CAP, data: () => D });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
@@ -1171,7 +1185,7 @@
     bg.fillStyle = '#bfe9ff'; bg.fillRect(-10, 2, 20, 8);
     if (C) {
       const riders = [C.look, ...(C.with || []).map((w) => w.look)].slice(0, 2);
-      riders.forEach((lk, i) => { const sx = riders.length === 2 ? (i ? 1 : -9) : -5; bg.drawImage(sheet(lk), 0, 0, 16, 12, sx - 3, -1, 16, 12); });
+      riders.forEach((lk, i) => { const sx = riders.length === 2 ? (i ? 1 : -9) : -5; person(bg, lk, 0, 0, 16, 12, sx - 3, -1, 16, 12); });
       bg.fillStyle = 'rgba(191,233,255,.25)'; bg.fillRect(-10, 2, 20, 8);
     }
     bg.fillStyle = '#16131c'; bg.fillRect(-1, 2, 2, 8); bg.fillStyle = '#8a2a20'; bg.fillRect(-12, 13, 24, 4);
@@ -1489,7 +1503,7 @@
       const [fx, fy] = P.from;
       const k = Math.min(1, P.t / 16);
       P.px = (fx + (P.x - fx) * k) * 16; P.py = (fy + (P.y - fy) * k) * 16;
-      P.frame = k < 0.5 ? (P.x + P.y) % 2 ? 1 : 2 : 0;
+      P.frame = walkFrame(((P.x + P.y) % 2 ? 0 : 0.5) + k * 0.5); // release 28c: the whole stride, every step
       if (B.moving) { B.px = (B.from[0] + (B.x - B.from[0]) * k) * 16; B.py = (B.from[1] + (B.y - B.from[1]) * k) * 16; }
       if (k >= 1) {
         P.moving = false; P.px = P.x * 16; P.py = P.y * 16; P.frame = 0;
@@ -1683,8 +1697,8 @@
       // Standing people blink, breathe, look about and now and then gesture (the owner, 21 Nov 2026).
       const st = life.idle(n, now);
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(st.dir));
-      if (n.sit) { things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 15, dx, dy - 2 + st.dy, 16, 15) }); continue; }
-      things.push({ y: n.y * T + 15, draw: () => bg.drawImage(sheet(n.look), st.frame * 16, row * 20, 16, 20, dx, dy - 6 + st.dy, 16, 20) });
+      if (n.sit) { things.push({ y: n.y * T + 15, draw: () => person(bg, n.look, st.frame * 16, row * 20, 16, 15, dx, dy - 2 + st.dy, 16, 15) }); continue; }
+      things.push({ y: n.y * T + 15, draw: () => person(bg, n.look, st.frame * 16, row * 20, 16, 20, dx, dy - 6 + st.dy, 16, 20) });
       if (n.hot) things.push({ y: n.y * T + 15.5, draw: () => storyMark(dx, dy - 6, now) }); // release 23e
     }
     for (const s of m.signs) { // release 23e: an Echo Stone's soft glow
@@ -1847,15 +1861,15 @@
           const big = Math.max(MONS.size(RIDE.dex), 36);
           MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
           // The trainer sits on its back: the upper body shows above it.
-          bg.drawImage(sheet(P.look), 0, row * 20, 16, 13, dx, dy - alt - bob - Math.min(big, 60) * 0.62, 16, 13);
+          person(bg, P.look, 0, row * 20, 16, 13, dx, dy - alt - bob - Math.min(big, 60) * 0.62, 16, 13);
           return;
         }
         if (RIDE && MONS) {
           MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', ride: true, moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
-          bg.drawImage(sheet(P.look), 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
+          person(bg, P.look, 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }
-        bg.drawImage(sheet(P.look), P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
+        person(bg, P.look, P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
         // Standing in tall grass: the grass covers the feet.
         const under = m.t[P.y][P.x];
         const look = m.desert && DESERT[under] ? DESERT[under] : m.celestial && CELESTIAL[under] ? CELESTIAL[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
@@ -1898,7 +1912,7 @@
       const dx = o.px - ox, dy = o.py - oy;
       if (dx < -32 || dy < -48 || dx > view.bw + 32 || dy > view.bh + 32) continue;
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(o.dir));
-      things.push({ y: o.py + 15.4, draw: () => { bg.drawImage(sheet(o.look), o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20); if (o.busy) drawDots(dx, dy, now); } });
+      things.push({ y: o.py + 15.4, draw: () => { person(bg, o.look, o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20); if (o.busy) drawDots(dx, dy, now); } });
       if (o.buddy) { const st = o.bud; things.push({ y: st.py + 15, draw: () => drawBuddy(o.buddy, st.px - ox, st.py - oy, now, st) }); }
       tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
       if (o.emote && performance.now() - o.emoteAt < EMOTE_MS) bubbles.push([dx + 8, dy - (o.busy ? 15 : 7) - 12, o.emote, o.emoteAt]);
@@ -2500,7 +2514,7 @@
       o.t += dt * 4.2 * 16 / 1000 * Math.max(1, o.queue.length / 3);
       const k = Math.min(1, o.t / 16), b = o.bud;
       o.px = (o.from[0] + (o.x - o.from[0]) * k) * 16; o.py = (o.from[1] + (o.y - o.from[1]) * k) * 16;
-      o.frame = k < 0.5 ? ((o.x + o.y) % 2 ? 1 : 2) : 0;
+      o.frame = walkFrame(((o.x + o.y) % 2 ? 0 : 0.5) + k * 0.5);
       if (b.moving) { b.px = (b.from[0] + (b.x - b.from[0]) * k) * 16; b.py = (b.from[1] + (b.y - b.from[1]) * k) * 16; }
       if (k >= 1) { o.moving = false; o.px = o.x * 16; o.py = o.y * 16; o.frame = 0; if (b.moving) { b.moving = false; b.px = b.x * 16; b.py = b.y * 16; } if (!o.queue.length && o.face) o.dir = o.face; }
     }

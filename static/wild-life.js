@@ -285,7 +285,7 @@
       if (e.last) rate *= Math.max(0.45, 1.3 - e.t);
       e.t = Math.min(1, e.t + (dt / 1000) * rate);
       e.px = (e.fx + (e.x - e.fx) * e.t) * T; e.py = (e.fy + (e.y - e.fy) * e.t) * T;
-      e.frame = e.t < 0.5 ? ((e.x + e.y) % 2 ? 1 : 2) : 0;
+      e.frame = window.WAPeople ? window.WAPeople.walkFrame(((e.x + e.y) % 2 ? 0 : 0.5) + e.t * 0.5) : e.t < 0.5 ? ((e.x + e.y) % 2 ? 1 : 2) : 0; // release 28c
       if (e.t >= 1) { e.moving = false; e.frame = 0; e.px = e.x * T; e.py = e.y * T; }
     }
     // One step toward a tile (the nearest free neighbour that gets closer), or a short way round.
@@ -809,7 +809,7 @@
             if (ts.gesture) e.gestureUntil = now + 120;
             const f = trainerFrame(e, now);
             const breathe = !e.moving && ((now + e.seed) % 3400) < 450 ? 1 : 0;
-            things.push({ y: e.py + 15.3, draw: () => c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) });
+            things.push({ y: e.py + 15.3, draw: () => (h.person ? h.person(c, e.look, f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) : c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20)) }); // release 28c: the detailed sheet
           } else {
             const im = h.monIcon(e.mon);
             things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', dir: e.dir, scale: e.scale, hop: ts.hop, body: e, wear: e.wear }, now) });
