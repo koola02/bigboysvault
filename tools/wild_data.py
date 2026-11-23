@@ -286,7 +286,10 @@ SHINY_UP = {"common": "uncommon", "uncommon": "rare", "rare": "very_rare", "very
 # The owner's rules of 22 Nov 2026 (the keys stay; their names: legendary is Epic, shiny_legendary is Celestial).
 #   divine           shiny Legendary and Mythical Pokemon (their Megas too)
 #   shiny_legendary  Celestial: Legendary and Mythical Pokemon (their Megas too)
-#   legendary        Epic: pseudo-legendaries and the special rare kinds (the ULTRA list), shiny or not; shiny Megas
+#   shiny_legendary  ... and shiny Paradox Pokemon (release 23c, the owner: "paradox pokemon should be tagged epic as
+#                    well, their shiny celestial")
+#   legendary        Epic: pseudo-legendaries and the special rare kinds (the ULTRA list), shiny or not; shiny Megas;
+#                    Paradox Pokemon (PARADOX)
 #   ultra_rare       Mega Evolutions (and Primal Reversions)
 #   very_rare        shiny second and final stages, shiny Pokemon that never evolve; shiny Bulbasaur, Charmander,
 #                    Squirtle and Pikachu
@@ -294,6 +297,7 @@ SHINY_UP = {"common": "uncommon", "uncommon": "rare", "rare": "very_rare", "very
 #   uncommon         second and final stages, Pokemon that never evolve
 #   common           first stages that evolve (babies too)
 # In that order of priority.
+PARADOX = {"great-tusk", "scream-tail", "brute-bonnet", "flutter-mane", "slither-wing", "sandy-shocks", "roaring-moon", "walking-wake", "gouging-fire", "raging-bolt", "iron-treads", "iron-bundle", "iron-hands", "iron-jugulis", "iron-moth", "iron-thorns", "iron-valiant", "iron-leaves", "iron-boulder", "iron-crown"}
 def tier(slug):
     n = nodes[slug]
     sp = species_data[slug]
@@ -301,6 +305,8 @@ def tier(slug):
         return "shiny_legendary", "divine"
     if slug in MEGAS:
         return "ultra_rare", "legendary"
+    if slug in PARADOX:
+        return "legendary", "shiny_legendary"
     if slug in PSEUDO_FINAL or slug in ULTRA:
         return "legendary", "legendary"
     if slug in RARE_PICKS:

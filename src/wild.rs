@@ -262,13 +262,47 @@ pub static DATA: LazyLock<Data> = LazyLock::new(|| {
 // ('tier_overrides') and win over the data's, everywhere (encounters, labels, the Pokédex, trades, the lab).
 static TIER_OVERRIDES: LazyLock<std::sync::RwLock<HashMap<String, (String, String)>>> = LazyLock::new(Default::default);
 static TIER_REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// A kind's rarity now (the owner's, or the data's).
+/// A kind's rarity now (the owner's, or the data's). Release 23c (the owner: "Mega Pokémon are not properly tagged as
+/// Ultra Rare ... appearing in the wild at Common and Uncommon rates"): a Mega (or Primal) is never under Ultra Rare and
+/// its shiny never under Epic, whatever is set; a Legendary's Mega stays Celestial, rarer still.
 pub fn sp_tier(s: &Species) -> String {
-    TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.0.clone())).unwrap_or_else(|| s.tier.clone())
+    let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.0.clone())).unwrap_or_else(|| s.tier.clone());
+    if is_paradox(&s.slug) {
+        return tier_at_least(t, "legendary");
+    }
+    if s.mega.is_empty() { t } else { tier_at_least(t, "ultra_rare") }
+}
+/// The Paradox Pokémon (release 23c, the owner: "paradox pokemon should be tagged epic as well, their shiny
+/// celestial"): the ancient and future kinds of Generation 9.
+pub const PARADOX: [&str; 20] = ["great-tusk", "scream-tail", "brute-bonnet", "flutter-mane", "slither-wing", "sandy-shocks", "roaring-moon", "walking-wake", "gouging-fire", "raging-bolt", "iron-treads", "iron-bundle", "iron-hands", "iron-jugulis", "iron-moth", "iron-thorns", "iron-valiant", "iron-leaves", "iron-boulder", "iron-crown"];
+pub fn is_paradox(slug: &str) -> bool {
+    PARADOX.contains(&slug)
 }
 /// Its shiny's rarity now.
 pub fn sp_shiny_tier(s: &Species) -> String {
-    TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.1.clone())).unwrap_or_else(|| s.shiny_tier.clone())
+    let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.1.clone())).unwrap_or_else(|| s.shiny_tier.clone());
+    if is_paradox(&s.slug) {
+        return tier_at_least(t, "shiny_legendary");
+    }
+    if s.mega.is_empty() { t } else { tier_at_least(t, "legendary") }
+}
+/// The rarer of a rarity and a floor.
+fn tier_at_least(t: String, floor: &str) -> String {
+    let at = |k: &str| TIERS.iter().position(|x| x.0 == k).unwrap_or(0);
+    if at(&t) < at(floor) { floor.to_string() } else { t }
+}
+/// Every Mega and Primal Pokémon's name says what it is ("Mega Charizard X", "Mega Absol Z", "Primal Kyogre"), never
+/// only its Pokémon's (the data has them so; this is the check, and the fallback should a name ever come without it).
+pub fn mega_name(s: &Species) -> String {
+    if s.mega.is_empty() || s.name.starts_with("Mega ") || s.name.starts_with("Primal ") {
+        return s.name.clone();
+    }
+    let base = species(&s.mega).map_or_else(|| s.name.clone(), |b| b.name.clone());
+    if s.slug.ends_with("-primal") {
+        return format!("Primal {base}");
+    }
+    let letter = s.slug.rsplit('-').next().filter(|x| x.len() == 1).map(|x| format!(" {}", x.to_uppercase())).unwrap_or_default();
+    format!("Mega {base}{letter}")
 }
 /// Bumped on every change, so browsers fetch the data again.
 pub fn tier_rev() -> u64 {
@@ -294,6 +328,12 @@ pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result
         let s = species(slug).ok_or("One of those Pokémon wasn't found. Reload the page and try again.")?;
         if !ok(t) || !ok(st) {
             return Err("Choose one of the eight rarities.".into());
+        }
+        if !s.mega.is_empty() && (tier_at_least(t.clone(), "ultra_rare") != *t || tier_at_least(st.clone(), "legendary") != *st) {
+            return Err(format!("{} is a Mega: Ultra Rare or rarer, and its shiny Epic or rarer.", s.name));
+        }
+        if is_paradox(&s.slug) && (tier_at_least(t.clone(), "legendary") != *t || tier_at_least(st.clone(), "shiny_legendary") != *st) {
+            return Err(format!("{} is a Paradox Pokémon: Epic or rarer, and its shiny Celestial or rarer.", s.name));
         }
         if *t == s.tier && *st == s.shiny_tier {
             map.remove(slug);
@@ -1344,11 +1384,22 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         if all > 0.0 { l.iter().filter(|x| x.1).map(|x| x.2).sum::<f64>() / all } else { 0.0 }
     };
     // The Shiny Charm (the owner's rules of 22 Nov 2026 make whole rarities shinies): those rarities grow by the charm.
+    // Release 23c: a place without some rarities (Regions 6-8 have no Common or Uncommon) shares their chance out among
+    // the others, but never to Ultra Rare: the Megas stay exactly as rare as the rarity chances say, everywhere.
+    let full: u32 = chances.iter().sum();
+    let ur = TIERS.iter().position(|t| t.0 == "ultra_rare").unwrap_or(4);
+    let present: u32 = TIERS.iter().enumerate().filter(|(_, t)| by_tier.contains_key(t.0)).map(|(i, _)| chances[i]).sum();
+    let ur_here = if by_tier.contains_key("ultra_rare") { chances[ur] } else { 0 };
+    let others = present.saturating_sub(ur_here);
+    let grow = if others > 0 && present < full { f64::from(full - ur_here) / f64::from(others) } else { 1.0 };
     let have: Vec<(usize, u32)> = TIERS
         .iter()
         .enumerate()
         .filter(|(_, t)| by_tier.contains_key(t.0))
-        .map(|(i, t)| (i, if (shiny_mult - 1.0).abs() > 1e-9 { (f64::from(chances[i]) * (1.0 + (shiny_mult - 1.0) * shiny_part(t.0))).round() as u32 } else { chances[i] }))
+        .map(|(i, t)| {
+            let base = if i == ur { f64::from(chances[i]) } else { f64::from(chances[i]) * grow };
+            (i, if (shiny_mult - 1.0).abs() > 1e-9 { (base * (1.0 + (shiny_mult - 1.0) * shiny_part(t.0))).round() as u32 } else { base.round() as u32 })
+        })
         .collect();
     let total: u32 = have.iter().map(|x| x.1).sum();
     let tier = if total == 0 {
@@ -1376,7 +1427,7 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
         }
         r -= x.2;
     }
-    let level = if choice.3 > 0 { choice.3 } else { rng.range(area.levels[0], area.levels[1]) }.max(rarity_level(tier, region_index(&area.id), rng));
+    let level = if choice.3 > 0 { choice.3 } else { rng.range(area.levels[0], area.levels[1]) + tier_lift(tier) }.max(rarity_level(tier, region_index(&area.id), rng));
     Some((choice.0.clone(), choice.1, level.max(1), tier))
 }
 
@@ -1397,6 +1448,25 @@ pub fn rarity_level(tier: &str, region: usize, rng: &mut Rng) -> u32 {
     };
     let r = region as u32;
     rng.range(lo, hi) + if r > 0 { rng.range(r, 3 * r) } else { 0 }
+}
+/// The wild levels of each region, its first place to its last (release 23c; the owner: "the level progression ratio
+/// across regions is way too steep ... by Region 5, common wild Pokémon are already spawning at Level 49"). Regions 1
+/// to 3 as they were; from Region 4 each starts six levels on and spans fourteen, so no region is a cliff. Regions 7 and
+/// 8 are planned. Secret places sit a little above their region's band; the rarer finds a few levels above a place's
+/// own (`tier_lift`).
+pub const REGION_LEVELS: [[u32; 2]; 8] = [[2, 18], [13, 28], [20, 36], [26, 40], [32, 46], [38, 52], [44, 58], [50, 64]];
+/// How many levels above a place's own a rarity is met (release 23c): Common 0, Uncommon 1, Rare 2, Very Rare 3, Ultra
+/// Rare (Megas) 4, Epic 5, Celestial and Divine 6 (Legendary and Mythical Pokémon still never under 50).
+pub fn tier_lift(tier: &str) -> u32 {
+    match tier {
+        "uncommon" => 1,
+        "rare" => 2,
+        "very_rare" => 3,
+        "ultra_rare" => 4,
+        "legendary" => 5,
+        "shiny_legendary" | "divine" => 6,
+        _ => 0,
+    }
 }
 /// Which region an area is in (0 for the first).
 pub fn region_index(area_id: &str) -> usize {
@@ -3715,6 +3785,92 @@ pub fn store(c: &Connection, member: i64, save: &Save, now: i64) -> rusqlite::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Release 23c: every region's wild places on its band of the level curve, a steady climb from Region 1 to 8, and
+    /// Region 5's everyday Pokémon well under Level 49.
+    #[test]
+    fn wild_levels_climb_steadily_region_by_region() {
+        for w in REGION_LEVELS.windows(2) {
+            let (step, span) = (w[1][0] as i64 - w[0][0] as i64, w[1][1] as i64 - w[1][0] as i64);
+            assert!((5..=11).contains(&step) && (14..=16).contains(&span), "{w:?}");
+        }
+        for (i, r) in DATA.regions.iter().enumerate() {
+            let [lo, hi] = REGION_LEVELS[i];
+            for a in r.areas.iter().filter(|a| a.map.is_empty() && !a.wild.is_empty()) {
+                if a.secret {
+                    assert!(a.levels[0] >= hi.saturating_sub(4) && a.levels[1] <= hi + 23, "{} {:?} (band {lo}-{hi})", a.id, a.levels);
+                } else {
+                    assert!(a.levels[0] >= lo && a.levels[1] <= hi, "{} {:?} is off {}'s band {lo}-{hi}", a.id, a.levels, r.id);
+                }
+            }
+        }
+        let duskmire = DATA.regions.iter().find(|r| r.id == "duskmire").unwrap();
+        let mut rng = Rng::seeded(2323);
+        let mut commons = vec![];
+        for a in duskmire.areas.iter().filter(|a| !a.secret && !a.wild.is_empty()) {
+            for _ in 0..400 {
+                if let Some((sp, shiny, lv, t)) = roll_encounter(a, false, &mut rng) {
+                    if t == "common" {
+                        commons.push(legal_wild(&sp, lv, shiny, t, &mut rng).1);
+                    }
+                }
+            }
+        }
+        commons.sort();
+        let mid = commons[commons.len() / 2];
+        assert!(mid <= 40, "Region 5's everyday Pokémon are around Lv. {mid}");
+    }
+
+    /// Release 23c: Megas are named as Megas, never under Ultra Rare, never set under it, and met exactly as often as
+    /// Ultra Rare is, in every place (Regions 6-8, without Common or Uncommon, included).
+    #[test]
+    fn megas_are_named_ultra_rare_and_as_rare_everywhere() {
+        let megas: Vec<&Species> = DATA.species.values().filter(|s| !s.mega.is_empty()).collect();
+        assert!(megas.len() > 90);
+        for s in &megas {
+            let n = mega_name(s);
+            assert!(n.starts_with("Mega ") || n.starts_with("Primal "), "{} is named {n}", s.slug);
+            assert_eq!(n, s.name, "{}'s data name", s.slug);
+            for x in ["-x", "-y", "-z"] {
+                if s.slug.ends_with(x) {
+                    assert!(n.ends_with(&x[1..].to_uppercase()), "{n}");
+                }
+            }
+            let at = |k: &str| TIERS.iter().position(|t| t.0 == k).unwrap();
+            assert!(at(&sp_tier(s)) >= at("ultra_rare") && at(&sp_shiny_tier(s)) >= at("legendary"), "{}", s.slug);
+        }
+        let c = Connection::open_in_memory().unwrap();
+        assert!(set_tiers(&c, &[("lucario-mega".into(), "common".into(), "rare".into())]).unwrap_err().contains("Mega"));
+        // The Paradox Pokémon: Epic, shiny Celestial; never set under.
+        for k in PARADOX {
+            let s = species(k).unwrap_or_else(|| panic!("{k}"));
+            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str(), s.tier.as_str()), ("legendary", "shiny_legendary", "legendary"), "{k}");
+        }
+        assert!(set_tiers(&c, &[("great-tusk".into(), "uncommon".into(), "very_rare".into())]).unwrap_err().contains("Paradox"));
+        // How often a Mega is met: Ultra Rare's own share, in a place with every rarity and in one with Rare and up.
+        let ur = f64::from(rarity_chances()[4]) / f64::from(rarity_chances().iter().sum::<u32>());
+        for id in ["fogmire", "circuit_park", "skyline"] {
+            let a = area(id).unwrap();
+            let mut rng = Rng::seeded(77);
+            let (mut megas, mut low) = (0u32, 0u32);
+            let n = 200_000;
+            for _ in 0..n {
+                let (sp, _, _, t) = roll_encounter(a, false, &mut rng).unwrap();
+                if species(&sp).is_some_and(|s| !s.mega.is_empty()) {
+                    // (A shiny Mega is Epic and a Legendary's Mega Celestial: rarer still, counted with those.)
+                    if t == "ultra_rare" {
+                        megas += 1;
+                    }
+                    if matches!(t, "common" | "uncommon" | "rare" | "very_rare") {
+                        low += 1;
+                    }
+                }
+            }
+            let share = f64::from(megas) / f64::from(n);
+            assert_eq!(low, 0, "{id}: never under Ultra Rare");
+            assert!((share - ur).abs() < ur * 0.25 + 0.0005, "{id}: Megas {share:.4} vs Ultra Rare {ur:.4}");
+        }
+    }
 
     fn trainer(rng: &mut Rng) -> Save {
         let mut s = Save::default();

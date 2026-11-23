@@ -88,7 +88,8 @@ fn build() -> Value {
         }
     }
     let balls = ["poke", "great", "ultra", "master"];
-    let mut mons: Vec<Value> = DATA.species.iter().filter(|(_, s)| s.mega.is_empty()).map(|(k, s)| {
+    // Release 23c: Megas are listed too, under their own names and rarity.
+    let mut mons: Vec<Value> = DATA.species.iter().map(|(k, s)| {
         let tier = tier_key(&sp_tier(s));
         let stier = tier_key(&sp_shiny_tier(s));
         let lv = lowest_seen.get(k).copied().unwrap_or_else(|| min_level(k)).max(min_level(k));
@@ -96,7 +97,7 @@ fn build() -> Value {
         let mut pl = places.remove(k).unwrap_or_default();
         pl.sort_by(|a, b| b["chance"].as_f64().unwrap_or(0.0).total_cmp(&a["chance"].as_f64().unwrap_or(0.0)));
         json!({
-            "key": k, "id": s.id, "num": if s.num > 0 { s.num } else { s.id }, "name": s.name, "types": s.types, "gen": s.gen,
+            "key": k, "id": s.id, "num": if s.num > 0 { s.num } else { s.id }, "name": mega_name(s), "mega": !s.mega.is_empty(), "types": s.types, "gen": s.gen,
             "tier": tier, "shiny_tier": stier, "legend": s.legend, "myth": s.myth, "baby": s.baby, "from": s.from,
             "min_level": min_level(k), "catch_level": lv, "catch": catch(tier), "shiny_catch": catch(stier), "places": pl,
         })
@@ -107,7 +108,7 @@ fn build() -> Value {
     let tiers: Vec<Value> = TIERS.iter().enumerate().map(|(i, (k, name, _))| {
         let range = |r: usize| { let (lo, hi) = rarity_range(k); json!([lo + if r > 0 { r as u32 } else { 0 }, hi + 3 * r as u32]) };
         json!({ "key": k, "name": name, "chance": f64::from(chances[i]) / 10.0, "secret_chance": f64::from(secret[i]) / 100.0, // ten-thousandths
-            "levels": [range(0), range(1), range(2)],
+            "levels": (0..DATA.regions.len()).map(range).collect::<Vec<_>>(),
             "catch_full": balls.iter().map(|b| (base_catch(b, k, 1.0) * 1000.0).round() / 10.0).collect::<Vec<_>>(),
             "catch_quarter": balls.iter().map(|b| (base_catch(b, k, 0.25) * 1000.0).round() / 10.0).collect::<Vec<_>>() })
     }).collect();

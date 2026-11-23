@@ -168,7 +168,7 @@
   const draw = () => {
     const q = search.value.trim().toLowerCase(), f = filter.value;
     const rows = list.filter((p) => (!q || p.name.toLowerCase().includes(q) || String(p.dex) === q) && (!f || (edits.get(p.slug) || p).tier === f) && (!only.checked || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny || edits.has(p.slug)));
-    body.replaceChildren(...rows.slice(0, 500).map((p) => {
+    body.replaceChildren(...rows.slice(0, 1500).map((p) => {
       const cur = edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier };
       const tr = document.createElement('tr'); if (edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny) tr.className = 'changed';
       const set = (k, v) => { const e = Object.assign({}, edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier }); e[k] = v; if (e.tier === p.tier && e.shiny_tier === p.shiny_tier) edits.delete(p.slug); else edits.set(p.slug, e); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; tr.className = edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? 'changed' : ''; };
