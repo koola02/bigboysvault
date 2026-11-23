@@ -163,6 +163,14 @@
     beach3: { roof: '#3c8f7a', roof2: '#5fc0a5', sign: '', door: '#f4e3b0', home: true },
     beach4: { roof: '#b8913f', roof2: '#e0b75a', sign: '', door: '#f4e3b0', home: true },
     // The Frostveil Tundra's chalets on Chalet Row (release 20c): deep alpine roofs (the snow lies on them by itself).
+    swamp1: { roof: '#3a4a3a', roof2: '#4f6a4a', sign: '', door: '#8a6a4a', home: true },
+    swamp2: { roof: '#4a3e34', roof2: '#6a5646', sign: '', door: '#8a6a4a', home: true },
+    swamp3: { roof: '#2f3a44', roof2: '#46566a', sign: '', door: '#8a6a4a', home: true },
+    swamp4: { roof: '#4a3a4a', roof2: '#6a506a', sign: '', door: '#8a6a4a', home: true },
+    swamphome1: { roof: '#3a5a3a', roof2: '#4f7a4a', sign: '', door: '#c0a070', home: true },
+    swamphome2: { roof: '#5a4a6a', roof2: '#7a6a8a', sign: '', door: '#c0a070', home: true },
+    swamphome3: { roof: '#6a4a2a', roof2: '#8a6a3a', sign: '', door: '#c0a070', home: true },
+    swamphome4: { roof: '#2f4a5a', roof2: '#46667a', sign: '', door: '#c0a070', home: true },
     chalet1: { roof: '#7a2a2a', roof2: '#a83a3a', sign: '', door: '#e0b77a', home: true },
     chalet2: { roof: '#2f4f6a', roof2: '#4f7a9e', sign: '', door: '#e0b77a', home: true },
     chalet3: { roof: '#3a5a2a', roof2: '#5a8a3e', sign: '', door: '#e0b77a', home: true },
@@ -188,6 +196,11 @@
     store_dango: { roof: '#6a3a4a', roof2: '#8a5060', sign: 'DANGO', ink: '#ffd0e0', logo: 'skewer', goods: ['#f8c0d0', '#ffffff', '#8ac06a'] },
     store_tea: { roof: '#2f4a3a', roof2: '#46705a', sign: 'TEA', ink: '#e0ffe8', logo: 'leaf', goods: ['#5a8a3e', '#c8b080', '#2f4a3a'] },
     store_souvenir: { roof: '#7a2a2a', roof2: '#a83a3a', sign: 'GIFTS', ink: '#ffe0c0', logo: 'gift', goods: ['#e0393b', '#ffd34d', '#ffffff'] },
+    // Release 21a: Duskmire's shops and houses (mossy roofs).
+    store_potions: { roof: '#3a2a4a', roof2: '#5a3a6a', sign: 'POTIONS', ink: '#e0c8ff', logo: 'gem', goods: ['#7fffd4', '#c86ae0', '#e0e080'] },
+    store_candles: { roof: '#4a3a2a', roof2: '#6a503a', sign: 'CANDLES', ink: '#ffe0a0', logo: 'gift', goods: ['#f4e3b0', '#e0393b', '#ffd27a'] },
+    store_bait: { roof: '#2a4a3a', roof2: '#3a6a50', sign: 'BAIT', ink: '#d0ffe0', logo: 'fish', goods: ['#8ac06a', '#c0c0a0', '#5a8aa0'] },
+    store_antiques: { roof: '#3a3030', roof2: '#5a4848', sign: 'ANTIQUES', ink: '#f0d8c0', logo: 'gem', goods: ['#c0a060', '#8a6a4a', '#d0d0d0'] },
     store_ski: { roof: '#1f5a7a', roof2: '#2f7fa8', sign: 'SKI RENTAL', ink: '#e0f4ff', logo: 'tools', goods: ['#e0393b', '#ffd34d', '#3a6fd1'] }, // Snowcrest (release 20e)
     store_cocoa: { roof: '#6b3a1f', roof2: '#9a5a2e', sign: 'HOT COCOA', ink: '#ffe0c0', logo: 'ramen', goods: ['#6b3a1f', '#f4f4f4', '#e0393b'] }, // Snowcrest (release 20c)
     store_icecream: { roof: '#d86aa0', roof2: '#f29ac4', sign: 'ICE CREAM', ink: '#ffe0f0', logo: 'icecream', goods: ['#ffd9e8', '#f2e2c4', '#8a5d38'] },
@@ -264,10 +277,10 @@
     if (d >= 0) { glass(3, d - 4); glass(d + 18, W - d - 21); px(d + 1, gy - 1, dark, 14, base - gy + 1); px(d + 2, gy, '#8fcbef', 12, base - gy); px(d + 7, gy, dark, 2, base - gy); px(d + 3, gy + 1, 'rgba(255,255,255,.6)', 1, 5); }
     else glass(3, W - 6);
   }
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation' || kind === 'shrine'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation' || kind === 'shrine' || kind === 'ruin' || kind === 'clocktower'); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
-    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : b.kind === 'shrine' ? 22 : 16, H = b.h * 16 + extra;
+    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : b.kind === 'shrine' ? 22 : b.kind === 'clocktower' ? 30 : 16, H = b.h * 16 + extra;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
@@ -291,6 +304,8 @@
     else if (b.kind === 'rocketkeep') keepArt(g, px, W, H, doorX);
     else if (b.kind === 'cablestation') cableArt(g, px, W, H, doorX);
     else if (b.kind === 'shrine') shrineArt(g, px, W, H);
+    else if (b.kind === 'ruin') ruinArt(g, px, W, H, b.x * 7 + b.y);
+    else if (b.kind === 'clocktower') clockArt(g, px, W, H);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
       px(0, 0, '#1c1f2b', W, 34); px(1, 1, '#3a3f4a', W - 2, 32);
@@ -336,6 +351,25 @@
     px(cx - 1, cy - 1, '#3a2616', 3, 3);
     // Ivy creeping up the keep.
     for (const [x, y] of [[16, 58], [17, 54], [15, 50], [W - 17, 60], [W - 16, 55]]) { px(x, y, '#3f7a3a', 2, 2); px(x + 1, y - 2, '#4f9a46', 1, 2); }
+  }
+  // Sunken Hamlet's houses (release 21a): abandoned: grey boards, a roof fallen in, boarded windows, moss and a lean.
+  function ruinArt(g, px, W, H, v) {
+    const base = H - 3, wallTop = base - 26;
+    px(0, wallTop, '#4a4a44', W, base - wallTop); for (let x = 0; x < W; x += 4) px(x, wallTop, '#3a3a34', 1, base - wallTop);
+    for (const wx of [6, W - 16]) { px(wx, wallTop + 6, '#1a1a18', 10, 9); px(wx - 1, wallTop + 8, '#6a5a44', 12, 2); px(wx - 1, wallTop + 12, '#6a5a44', 12, 2); }
+    g.fillStyle = '#2a2a26'; g.beginPath(); g.moveTo(-2, wallTop + 2); g.lineTo(W * 0.35, wallTop - 14); g.lineTo(W * 0.55, wallTop - 6); g.lineTo(W * 0.7, wallTop - 12); g.lineTo(W + 2, wallTop + 2); g.fill();
+    px(W * 0.45, wallTop - 4, '#1a1a18', 8, 6);
+    px(W / 2 - 5, base - 14, '#1a1a18', 10, 14); px(W / 2 - 6, base - 10, '#6a5a44', 12, 2);
+    for (let i = 0; i < 8; i++) px(((i * 11 + v) % (W - 4)) + 2, wallTop + ((i * 7 + v) % 20), '#4f6a3a', 3, 2);
+  }
+  // Murkhollow's clock tower (release 21a): grey stone, a tall slate spire, the clock face stopped at midnight.
+  function clockArt(g, px, W, H) {
+    const base = H - 3;
+    px(2, 12, '#5a5e58', W - 4, base - 12); for (let y = 14; y < base; y += 5) px(2, y, '#4a4e48', W - 4, 1);
+    g.fillStyle = '#2a2e36'; g.beginPath(); g.moveTo(0, 14); g.lineTo(W / 2, -2); g.lineTo(W, 14); g.fill();
+    g.fillStyle = '#e8e0c8'; g.beginPath(); g.arc(W / 2, 26, 9, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#2a2420'; g.lineWidth = 1.5; g.stroke();
+    g.beginPath(); g.moveTo(W / 2, 26); g.lineTo(W / 2, 19); g.moveTo(W / 2, 26); g.lineTo(W / 2 + 0.5, 20); g.stroke();
+    px(W / 2 - 4, base - 12, '#2a2420', 8, 12); for (let i = 0; i < 5; i++) px(4 + i * 12 % (W - 8), 40 + (i * 9) % 20, '#4f6a3a', 3, 2);
   }
   // Hoshiyuki Shrine (release 20f): vermilion pillars on a stone base, a deep curved roof of dark tiles, the bell rope
   // and shimenawa with its paper streamers, an offering box, a gold crest under the gable.

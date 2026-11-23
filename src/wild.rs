@@ -1422,6 +1422,8 @@ fn region_types(region: usize) -> &'static [&'static str] {
         1 => &["fire", "rock", "ground", "fighting"],
         2 => &["water", "flying", "ice", "poison"],
         3 => &["ice", "steel", "water", "fairy"], // release 20a: the Frostveil Tundra's snow, ice and cold water
+        4 => &["ghost", "poison", "water", "dark"], // release 21a: Duskmire Marsh
+        5 => &["electric", "steel", "psychic", "normal"], // Voltaris City
         _ => &[],
     }
 }
@@ -3771,7 +3773,7 @@ mod tests {
     /// Mythical and Mega ones included, and every wild place gives every rarity its chance.
     #[test]
     fn every_pokemon_of_a_region_can_turn_up_there() {
-        let gens: [(&str, &[u32]); 4] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8])];
+        let gens: [(&str, &[u32]); 5] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9])];
         for (rid, g) in gens {
             let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
@@ -3789,6 +3791,12 @@ mod tests {
                 let mut tiers: HashMap<&str, u32> = HashMap::new();
                 for _ in 0..100_000 {
                     *tiers.entry(roll_encounter(a, false, &mut rng).unwrap().3).or_default() += 1;
+                }
+                // Release 21a: from Region 5 on the region's Megas are wild too (the owner's plan): every rarity turns up there.
+                if g.iter().any(|x| *x >= 9) {
+                    assert!(a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())), "{rid}'s Megas are wild in {}", a.id);
+                    assert!(["ultra_rare", "legendary", "shiny_legendary"].iter().all(|t| tiers.get(t).copied().unwrap_or(0) > 0), "{}: Megas, Epic and Celestial turn up ({tiers:?})", a.id);
+                    continue;
                 }
                 // Every rarity but Ultra Rare (Megas only, in Regions 5-8); its share goes to the others in proportion.
                 assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| s.mega.is_empty())), "no Megas wild in {rid}");

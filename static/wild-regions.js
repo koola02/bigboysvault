@@ -219,6 +219,18 @@
       case 'ic': // the cave's walls: dark ice
         px(0, 0, '#1e2a36', 16, 16); px(0, 0, '#2c3d4e', 16, 2); if (v % 3 === 0) px(4, 6, '#3d5a74', 3, 1);
         return true;
+      // Release 21a: Duskmire Marsh's ground: dark olive grass, swamp reeds, black mud, rotting boardwalk paths, mossy
+      // cobbles and rock, glowing mushrooms, murky water.
+      case 'mG': px(0, 0, '#3f4a2a', 16, 16); for (let i = 0; i < 12; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4a5631' : '#353f24', 2, 1); return true;
+      case 'mF': { px(0, 0, '#3f4a2a', 16, 16); for (const [x, y] of [[3, 9], [11, 5], [8, 12]]) { px(x, y, '#e8e0c8', 1, 3); px(x - 1, y - 2, '#7fffd4', 3, 2); px(x, y - 3, '#bfffea', 1, 1); } return true; }
+      case 'mT': { px(0, 0, '#353f24', 16, 16); for (let i = 0; i < 8; i++) { const x = 1 + ((i * 5 + v) % 14), h = 7 + ((i * 3 + v) % 6); px(x, 15 - h, '#5a6a32', 1, h); px(x, 15 - h, '#8a7a3a', 1, 2); } return true; }
+      case 'mS': px(0, 0, '#3a2e22', 16, 16); for (let i = 0; i < 9; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#4a3a2a' : '#2a2018', 2, 1); px(4 + (v % 6), 9, '#5a6a5a', 3, 1); return true;
+      case 'mR': { px(0, 0, '#2e3a2a', 16, 16); for (let i = 0; i < 5; i++) { const x = 2 + i * 3, h = 8 + ((i + v) % 5); px(x, 15 - h, '#5a4a2a', 1, h); px(x - 1, 15 - h, '#6a3a1f', 2, 3); } px(0, 14, '#2a3a3a', 16, 2); return true; }
+      case 'mP': px(0, 0, '#5a4630', 16, 16); for (let y = 0; y < 16; y += 4) { px(0, y, '#6b5438', 16, 3); px(0, y + 3, '#3a2a1a', 16, 1); } if (v % 3 === 0) px(6, 5, '#3a2a1a', 2, 2); return true;
+      case 'mL': px(0, 0, '#3e4040', 16, 16); for (const [x, y, w] of [[1, 1, 6], [9, 1, 6], [4, 6, 7], [12, 6, 3], [1, 11, 5], [8, 11, 7]]) { px(x, y, '#5a5e58', w, 4); px(x, y, '#6a705e', w, 1); } if (v % 2) px(3, 4, '#4f6a3a', 2, 1); return true;
+      case 'mM': px(0, 0, '#3a3e34', 16, 16); px(0, 0, '#4f5a3a', 16, 3); px(2, 5, '#4a4e44', 5, 4); px(9, 7, '#4a4e44', 6, 3); px(0, 15, '#24261f', 16, 1); return true;
+      case 'mW': { const sh = (f || 0) % 4; px(0, 0, '#23302a', 16, 16); px((sh * 4) % 16, 4, '#2f4036', 5, 1); px((sh * 4 + 8) % 16, 11, '#2f4036', 4, 1); if (v % 3 === 0) { px(5, 7, '#3f5a3a', 3, 2); px(6, 6, '#4f6a3a', 1, 1); } return true; }
+      case 'mX': px(0, 0, '#3f4a2a', 16, 16); for (const x of [1, 11]) px(x, 3, '#2a2018', 3, 12); for (const ry of [6, 11]) px(0, ry, '#3a2a1a', 16, 2); return true;
       // Release 19k: Team Rocket's keep (the Old Mill Hideout, inside).
       case 'kL': { // polished dark stone flags, a faint check
         px(0, 0, '#3b3640', 16, 16); px(0, 0, (v % 2) ? '#433d49' : '#38333d', 8, 8); px(8, 8, (v % 2) ? '#433d49' : '#38333d', 8, 8);
@@ -271,6 +283,17 @@
     }
     px(10, 0, '#ffffff', 2, 2);
     pines.set(v, c); return c;
+  }
+  // Duskmire's trees (release 21a): dead and twisted, bare black branches, grey moss hanging from them.
+  const deadTrees = new Map();
+  function deadTree(v) {
+    if (deadTrees.has(v)) return deadTrees.get(v);
+    const c = document.createElement('canvas'); c.width = 24; c.height = 30; const g = c.getContext('2d');
+    g.strokeStyle = '#1f1a18'; g.lineCap = 'round';
+    const br = (x, y, a, l, w) => { if (l < 3) return; const x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); br(x2, y2, a - 0.5 - (v % 3) * 0.1, l * 0.68, Math.max(1, w * 0.65)); br(x2, y2, a + 0.45 + (v % 2) * 0.15, l * 0.62, Math.max(1, w * 0.65)); };
+    br(12, 30, -Math.PI / 2 + ((v % 5) - 2) * 0.06, 11, 4);
+    g.fillStyle = 'rgba(150,160,140,.75)'; for (let i = 0; i < 6; i++) { const x = 4 + ((i * 7 + v * 3) % 16), y = 6 + ((i * 5 + v) % 10); g.fillRect(x, y, 1, 4 + (i % 3) * 2); }
+    deadTrees.set(v, c); return c;
   }
   // Snowcrest's fir in the square, lit with coloured lights that twinkle.
   function festiveFir(g, dx, dy, now) {
@@ -605,6 +628,6 @@
     for (const [x, col] of [[2, '#b07cff'], [W - 6, '#7fd7ff']]) { g.fillStyle = col; g.fillRect(x, 26, 2, 6); g.fillRect(x + 2, 28, 2, 4); g.fillStyle = '#e2ccff'; g.fillRect(x, 26, 1, 2); }
     archs.set(key, c); return c;
   }
-  const ANIMATED = new Set(['3', '5', 'a', 'z', 'I']);
-  root.WARegion = { snowPine, festiveFir, snowCap, keepProp, tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
+  const ANIMATED = new Set(['3', '5', 'a', 'z', 'I', 'mW']);
+  root.WARegion = { deadTree, snowPine, festiveFir, snowCap, keepProp, tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
 })(typeof window !== 'undefined' ? window : globalThis);

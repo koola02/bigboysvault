@@ -1015,6 +1015,8 @@
   }
   let buddyStill = 0; // how long the trainer and Buddy have stood still (release 20b)
   // Release 20a: the Frostveil Tundra draws the other regions' ground in snow and ice.
+  // Release 21a: Duskmire Marsh draws them as marsh.
+  const MARSH = { G: 'mG', g: 'mG', F: 'mF', T: 'mT', S: 'mS', R: 'mR', P: 'mP', L: 'mL', M: 'mM', W: 'mW', X: 'mX', '1': 'mG' };
   const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP', X: 'fX' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
   const rideAt = (m, x, y) => (m.t[y] && m.t[y][x] != null ? rideTile(m.t[y][x]) : null);
@@ -1344,7 +1346,9 @@
       if (c === '|') ground = 'G';                                                        // under a cable car pylon
       if (m.snowy && (c === ',' || c === '&')) ground = m.z[y][x] === 'hoshiyuki' || m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // lanterns, igloos (release 20f)
       if (m.snowy && (c === 'K' || c === '*' || c === '<')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
-      if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];               // release 20a: the tundra in snow and ice
+      if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];
+      if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
+      if (m.marsh && MARSH[ground]) ground = MARSH[ground];               // release 20a: the tundra in snow and ice
       if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
         if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1372,11 +1376,21 @@
         if (deep && (x + y) % 2 === 0) things.push({ y: y * T + 9, draw: () => bg.drawImage(RG.charredTree((v + 3) % 8, (kind + 1) % 4), dx + 5, dy - 22, 16, 23) });
       }
       else if (c === 'E' && m.id === 'azure' && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16) });
+      else if (c === 'E' && m.marsh && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.deadTree(v), dx - 4, dy - 14) });
       else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.snowPine(v), dx - 3, dy - 14) });
       else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
       if (c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
       if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
-      if (c === '~' && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
+      if (c === '~' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old stone well (release 21a)
+        bg.fillStyle = '#5a5e58'; bg.beginPath(); bg.ellipse(dx + 8, dy + 11, 7, 4, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#1a2420'; bg.beginPath(); bg.ellipse(dx + 8, dy + 10, 5, 2.5, 0, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#3a2a1a'; bg.fillRect(dx + 1, dy - 6, 2, 16); bg.fillRect(dx + 13, dy - 6, 2, 16); bg.fillRect(dx, dy - 8, 16, 3); bg.fillStyle = '#4f6a3a'; bg.fillRect(dx + 2, dy + 12, 4, 2);
+      } });
+      if (c === ',' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old lantern on a pole (release 21a)
+        bg.fillStyle = '#2a2018'; bg.fillRect(dx + 7, dy - 14, 2, 28); bg.fillRect(dx + 4, dy - 16, 8, 2);
+        const on = Math.sin(now / 700 + x * 3) > -0.6; bg.fillStyle = on ? '#ffd27a' : '#8a6a3a'; bg.fillRect(dx + 5, dy - 13, 6, 5);
+        if (on) { bg.globalAlpha = 0.18; bg.fillStyle = '#ffd27a'; bg.beginPath(); bg.arc(dx + 8, dy - 10, 10, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1; }
+      } });
+      if (c === '~' && !m.marsh && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
       if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
       if (c === '5') springLook(m, x, y, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
@@ -1444,6 +1458,19 @@
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
+    // Release 21a: fog drifting over Duskmire Marsh, and will-o'-wisps at night.
+    if (m.marsh) over.push(() => {
+      for (let i = 0; i < 6; i++) {
+        const w = view.bw * 0.9, x0 = ((now / (60 + i * 15) + i * 137) % (view.bw + w)) - w, y0 = (i * 53 + Math.sin(now / 4000 + i) * 20) % view.bh;
+        const gr = bg.createLinearGradient(0, y0, 0, y0 + 40); gr.addColorStop(0, 'rgba(200,210,200,0)'); gr.addColorStop(0.5, 'rgba(200,210,200,.16)'); gr.addColorStop(1, 'rgba(200,210,200,0)');
+        bg.fillStyle = gr; bg.fillRect(x0, y0, w, 40);
+      }
+      if (nightNow()) for (let i = 0; i < 9; i++) {
+        const x = ((i * 97 + Math.sin(now / 1700 + i) * 30) % view.bw + view.bw) % view.bw, y = ((i * 61 + Math.cos(now / 1300 + i * 2) * 20) % view.bh + view.bh) % view.bh;
+        bg.globalAlpha = 0.35 + 0.25 * Math.sin(now / 300 + i); bg.fillStyle = i % 3 ? '#7fffd4' : '#9fd0ff'; bg.beginPath(); bg.arc(x, y, 2.5, 0, Math.PI * 2); bg.fill();
+        bg.globalAlpha = 0.12; bg.beginPath(); bg.arc(x, y, 7, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1;
+      }
+    });
     // Release 20a: snow falling over the tundra, and the northern lights at night (brightest on Aurora Ridge).
     if (m.snowy) over.push(() => {
       if (nightNow()) {
@@ -1469,7 +1496,8 @@
       const ember = g.theme === 'ember';
       for (const px0 of [lx, rx - T]) things.push({ y: g.y * T + 15, draw: () => {
         // A post: basalt with a brazier, or a driftwood pole bound with rope.
-        if (g.theme === 'torii') { bg.fillStyle = '#b0222e'; bg.fillRect(px0 + 5, py - 30, 6, 46); bg.fillStyle = '#d84a3a'; bg.fillRect(px0 + 5, py - 30, 2, 46); bg.fillStyle = '#1f1a24'; bg.fillRect(px0 + 4, py + 12, 8, 4); }
+        if (g.theme === 'marsh') { bg.fillStyle = '#2a2018'; bg.fillRect(px0 + 5, py - 28, 5, 44); bg.fillStyle = '#4f6a3a'; bg.fillRect(px0 + 5, py - 10, 5, 3); bg.fillStyle = Math.sin(now / 500 + px0) > -0.5 ? '#9fffd4' : '#5fbfa0'; bg.fillRect(px0 + 4, py - 34, 7, 6); }
+        else if (g.theme === 'torii') { bg.fillStyle = '#b0222e'; bg.fillRect(px0 + 5, py - 30, 6, 46); bg.fillStyle = '#d84a3a'; bg.fillRect(px0 + 5, py - 30, 2, 46); bg.fillStyle = '#1f1a24'; bg.fillRect(px0 + 4, py + 12, 8, 4); }
         else if (g.theme === 'frost') { bg.fillStyle = '#4f86ad'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#bfe3f5'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#f4f8ff'; bg.fillRect(px0, py - 30, 16, 5); bg.fillStyle = '#2f4f6a'; bg.fillRect(px0, py + 12, 16, 4); }
         else if (ember) { bg.fillStyle = '#2a2224'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#463a3c'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#1a1416'; bg.fillRect(px0, py + 12, 16, 4);
           bg.fillStyle = '#5a4a40'; bg.fillRect(px0 + 1, py - 30, 14, 4); const f = Math.sin(now / 90 + px0) > 0; bg.fillStyle = f ? '#ffb347' : '#ff7a2a'; bg.fillRect(px0 + 4, py - 37, 8, 7); bg.fillStyle = '#fff2a8'; bg.fillRect(px0 + 6, py - (f ? 36 : 35), 4, 4); }
@@ -1486,7 +1514,8 @@
           bg.fillStyle = '#1f1a24'; bg.fillRect(lx + w / 2 - 16, top + 4, 32, 9); window.WATown.text(bg, g.label, lx + w / 2, top + 8.5, '#d9a93a');
           bg.globalAlpha = 1; return;
         }
-        if (g.theme === 'frost') { bg.fillStyle = '#2f4f6a'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#4f86ad'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#f4f8ff'; bg.fillRect(lx - 4, top - 2, w + 8, 3); for (let ix = lx; ix < rx; ix += 7) { bg.fillStyle = 'rgba(220,240,255,.9)'; bg.fillRect(ix, top + 16, 1, 3 + (ix % 3)); } }
+        if (g.theme === 'marsh') { bg.fillStyle = '#1f1a18'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a3028'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = 'rgba(150,160,140,.8)'; for (let ix = lx; ix < rx; ix += 6) bg.fillRect(ix, top + 16, 1, 4 + (ix % 4)); }
+        else if (g.theme === 'frost') { bg.fillStyle = '#2f4f6a'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#4f86ad'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#f4f8ff'; bg.fillRect(lx - 4, top - 2, w + 8, 3); for (let ix = lx; ix < rx; ix += 7) { bg.fillStyle = 'rgba(220,240,255,.9)'; bg.fillRect(ix, top + 16, 1, 3 + (ix % 3)); } }
         else if (ember) { bg.fillStyle = '#1a1416'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a2e30'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#ff7a2a'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
         else { bg.fillStyle = '#6b4f34'; bg.fillRect(lx - 4, top, w + 8, 15); bg.fillStyle = '#2f6fb0'; bg.fillRect(lx, top + 2, w, 11); bg.fillStyle = '#f4ead0'; bg.fillRect(lx, top + 12, w, 1);
           bg.strokeStyle = '#d9c79a'; bg.lineWidth = 1; bg.beginPath(); bg.moveTo(lx - 4, top + 15); bg.quadraticCurveTo(lx + w / 2, top + 24, rx + 4, top + 15); bg.stroke();

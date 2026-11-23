@@ -1303,6 +1303,185 @@
     return m;
   }
 
+
+  // ------------------------------------------------------------------ Region 5: Duskmire Marsh (release 21a)
+  // The owner, 23 Nov 2026: "proceed with region 5 applying the previous info i provided with region 1 as always the
+  // perfect model for everything. Region 5 - Duskmire Marsh. Environment: Swamps, abandoned houses, haunted forests,
+  // foggy wetlands." 180 × 150, entered from its west edge by the road east out of the Frostveil Tundra's Howling Steppe
+  // (Trainer Level 45).
+  //   Murkhollow Town      the town, fenced like Pinewood: Poké Center, Pokémart, an apothecary, a candle maker, bait
+  //                        and tackle, a tea room, antiques, the old clock tower in the square; houses for sale south
+  //   Bogwater Village     stilt houses on boardwalks over the water, four tied Pokémon (north-west)
+  //   Fogmire Wetlands     pools, reeds and mud under the fog (south-west)
+  //   Witherwood           the haunted forest: dead trees close together, clearings, will-o'-wisps (north)
+  //   Sunken Hamlet        an abandoned village half under water, its houses falling in (middle east)
+  //   Peat Bog             mud flats, peat stacks, black pools (south)
+  //   Lantern Fen          reeds and water lit by old lanterns on poles (south-east)
+  //   Drowned Grove        a flooded forest, trees standing in the water (north-east)
+  //   Mire Barrow          a crypt under a mound, dark (map `mirebarrow`)
+  // Kept for the region's secret places: Witherwood's north-west corner, the grove's north-east corner, the fen's
+  // south-east corner. The ground is the other regions' tiles drawn as marsh on this map (static/wild.js `MARSH`).
+  function duskmire() {
+    const m = grid(180, 150, 'E');
+    m.id = 'duskmire'; m.name = 'Duskmire Marsh'; m.marsh = true;
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'G'); m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts)); };
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
+    const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
+    const land = (x0, y0, w, h, id, c, seed, depth = 3) => { rect(m, x0, y0, w, h, c); zone(m, x0, y0, w, h, id); const r = rand(seed); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const d = Math.min(x - x0, y - y0, x0 + w - 1 - x, y0 + h - 1 - y); if (d < depth && r() < (depth - d) / (depth + 1.5)) m.t[y][x] = 'E'; } };
+    const pools = (x0, y0, w, h, n, seed, onto = ['G', 'T', 'S']) => { const r = rand(seed); for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), 1.5 + r() * 4, 1 + r() * 2.5, 'W', seed * 13 + i, onto, 0.4); };
+    const reeds = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (at(x, y) === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W') && (x * 3 + y) % 3) set(m, x, y, 'R'); };
+
+    // ---------------------------------------------------------------- Witherwood (north): the haunted forest
+    land(40, 4, 62, 48, 'witherwood', 'G', 601);
+    scatter(m, 40, 4, 62, 48, 'E', 0.3, 602, ['G']);
+    for (let i = 0, r = rand(603); i < 12; i++) { const x = 44 + Math.floor(r() * 52), y = 8 + Math.floor(r() * 38), w = 4 + Math.floor(r() * 5), h = 3 + Math.floor(r() * 4); rect(m, x, y, w, h, 'G'); blob(m, x + w / 2, y + h / 2, w / 2, h / 2, 'T', 6030 + i, ['G'], 0.3); }
+    scatter(m, 40, 4, 62, 48, 'F', 0.03, 604, ['G']);
+    rect(m, 40, 4, 13, 11, 'E'); zone(m, 40, 4, 13, 11, '');                // kept for a secret place
+    sign(70, 50, 'Witherwood. Stay on the path. Whatever whispers your name, do not answer.');
+
+    // ---------------------------------------------------------------- Bogwater Village (north-west): stilts over water
+    land(4, 4, 34, 38, 'bogwater', 'W', 611, 1);
+    for (let i = 0, r = rand(612); i < 6; i++) blob(m, 8 + r() * 26, 8 + r() * 30, 2 + r() * 3, 1.5 + r() * 2, 'G', 6120 + i, ['W'], 0.35);
+    rect(m, 8, 10, 26, 2, 'Q'); rect(m, 8, 24, 26, 2, 'Q'); rect(m, 20, 6, 2, 34, 'Q'); rect(m, 8, 10, 2, 16, 'Q'); rect(m, 32, 10, 2, 16, 'Q');
+    for (const [x, y, kind, name] of [[10, 6, 'swamp1', 'Stilt House'], [24, 6, 'swamp2', 'Fisher Hut'], [10, 20, 'swamp3', 'Old Lodge'], [24, 20, 'swamp4', 'Net Mender'], [12, 27, 'swamp2', 'Reed Cottage'], [24, 27, 'swamp1', 'Boat House']]) shut(building(x, y, 5, 3, kind, name));
+    reeds(4, 4, 34, 38);
+    sign(22, 40, 'Bogwater Village. Mind the boardwalks: the water is deeper than it looks.');
+
+    // ---------------------------------------------------------------- Fogmire Wetlands (south-west)
+    land(2, 96, 60, 52, 'fogmire', 'G', 621);
+    pools(2, 96, 60, 52, 22, 622);
+    for (let i = 0, r = rand(623); i < 10; i++) blob(m, 6 + r() * 52, 100 + r() * 44, 2 + r() * 4, 1.5 + r() * 2, 'S', 6230 + i, ['G'], 0.35);
+    patches(m, 2, 96, 60, 52, 10, 624);
+    reeds(2, 96, 60, 52);
+    scatter(m, 2, 96, 60, 52, 'E', 0.04, 625, ['G']);
+    sign(40, 98, 'Fogmire Wetlands. On foggy mornings you can’t see your own feet.');
+
+    // ---------------------------------------------------------------- Sunken Hamlet (middle east): abandoned, half drowned
+    land(92, 56, 46, 40, 'sunken_hamlet', 'G', 631, 2);
+    for (const [x, y] of [[96, 60], [104, 60], [112, 61], [122, 60], [97, 72], [116, 70], [126, 72], [101, 84], [112, 86], [124, 84]]) shut(building(x, y, 5, 3, 'ruin', 'Abandoned House'));
+    pools(92, 56, 46, 40, 8, 632, ['G']); reeds(92, 56, 46, 40);
+    patches(m, 92, 56, 46, 40, 7, 633);
+    sign(98, 94, 'Sunken Hamlet. The river rose one spring and never went down. Nobody lives here now. Nobody living.');
+
+    // ---------------------------------------------------------------- Peat Bog (south)
+    land(64, 100, 58, 48, 'peatbog', 'S', 641);
+    for (let i = 0, r = rand(642); i < 12; i++) blob(m, 68 + r() * 50, 104 + r() * 40, 2 + r() * 4, 1.5 + r() * 2.5, 'G', 6420 + i, ['S'], 0.35);
+    pools(64, 100, 58, 48, 10, 643, ['S', 'G']);
+    scatter(m, 64, 100, 58, 48, 'K', 0.03, 644, ['S', 'G']);
+    patches(m, 64, 100, 58, 48, 8, 645);
+    sign(92, 102, 'Peat Bog. The peat cutters left long ago. Their stacks are still drying.');
+
+    // ---------------------------------------------------------------- Lantern Fen (south-east)
+    land(124, 100, 54, 48, 'lanternfen', 'G', 651);
+    pools(124, 100, 54, 48, 16, 652); reeds(124, 100, 54, 48);
+    patches(m, 124, 100, 54, 48, 10, 653);
+    for (let i = 0, r = rand(654); i < 26; i++) { const x = 126 + Math.floor(r() * 50), y = 102 + Math.floor(r() * 44); if (at(x, y) === 'G') set(m, x, y, ','); } // lanterns on poles
+    rect(m, 165, 135, 13, 13, 'E'); zone(m, 165, 135, 13, 13, '');           // kept for a secret place
+    sign(130, 102, 'Lantern Fen. Nobody remembers who lights the lanterns.');
+
+    // ---------------------------------------------------------------- Drowned Grove (north-east): a flooded forest
+    land(104, 4, 74, 50, 'drowned_grove', 'W', 661, 2);
+    for (let i = 0, r = rand(662); i < 16; i++) blob(m, 108 + r() * 66, 8 + r() * 42, 2 + r() * 4, 1.5 + r() * 3, 'G', 6620 + i, ['W'], 0.35);
+    scatter(m, 104, 4, 74, 50, 'E', 0.12, 663, ['G']); scatter(m, 104, 4, 74, 50, 'E', 0.05, 664, ['W']); // trees standing in the water
+    reeds(104, 4, 74, 50); patches(m, 104, 4, 74, 50, 6, 665);
+    rect(m, 165, 4, 13, 12, 'E'); zone(m, 165, 4, 13, 12, '');               // kept for a secret place
+    sign(110, 52, 'Drowned Grove. The trees still stand, though the ground is long gone.');
+
+    // ---------------------------------------------------------------- Mire Barrow's mound (east of the hamlet)
+    rect(m, 142, 66, 12, 9, 'M'); blob(m, 148, 70, 6, 4, 'M', 671, null, 0.2); set(m, 148, 74, 'N'); rect(m, 147, 75, 3, 2, 'G');
+    m.warps.push({ x: 148, y: 74, to: 'mirebarrow', tx: 20, ty: 27, dir: 'up', area: 'mirebarrow' });
+    sign(150, 76, 'Mire Barrow. Something old is buried here.');
+
+    // ---------------------------------------------------------------- the trails
+    rect(m, 0, 73, 8, 2, 'P');
+    trail(m, [[2, 73], [40, 73]]);                                           // the way in, to the town's west gate
+    trail(m, [[62, 55], [62, 40], [70, 40], [70, 20]]);                       // north into Witherwood
+    trail(m, [[70, 30], [36, 30], [21, 30]]);                                 // west to Bogwater's boardwalks
+    trail(m, [[84, 70], [100, 70], [100, 78], [134, 78], [148, 78], [148, 76]]); // east through the hamlet to the barrow
+    trail(m, [[118, 78], [118, 54], [118, 30]]);                              // north into the grove
+    trail(m, [[118, 30], [150, 30], [150, 12], [170, 12]]); trail(m, [[118, 42], [140, 42], [160, 46], [172, 46]]); trail(m, [[118, 20], [106, 20]]); trail(m, [[150, 30], [150, 46]]); // boardwalks across the flooded grove
+    trail(m, [[62, 86], [62, 100], [92, 100], [92, 124]]);                    // south to the peat bog
+    trail(m, [[92, 124], [140, 124], [140, 110]]);                            // east to the fen
+    trail(m, [[50, 86], [50, 96], [30, 110]]);                                // south-west into the wetlands
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.t[y][x] === 'P' && !m.z[y][x]) m.z[y][x] = y > 96 ? 'fogmire' : x > 88 ? 'sunken_hamlet' : 'witherwood';
+    m.warps.push({ x: 0, y: 73, to: 'frostveil', tx: 178, ty: 115, dir: 'left' }, { x: 0, y: 74, to: 'frostveil', tx: 178, ty: 116, dir: 'left' });
+
+    // ---------------------------------------------------------------- Murkhollow Town (laid out like Pinewood)
+    const X0 = 40, Y0 = 55, W0 = 45, H0 = 32;
+    for (let y = Y0; y < Y0 + H0; y++) for (let x = X0; x < X0 + W0; x++) { m.t[y][x] = 'G'; m.z[y][x] = 'murkhollow'; }
+    rect(m, X0, Y0, W0, 1, 'X'); rect(m, X0, Y0 + H0 - 1, W0, 1, 'X'); rect(m, X0, Y0, 1, H0, 'X'); rect(m, X0 + W0 - 1, Y0, 1, H0, 'X');
+    rect(m, 42, 57, 41, 28, 'L');
+    rect(m, 61, Y0, 3, 2, 'L'); rect(m, 61, Y0 + H0 - 2, 3, 2, 'L'); rect(m, X0, 72, 2, 3, 'L'); rect(m, X0 + W0 - 2, 69, 2, 3, 'L'); rect(m, 49, Y0 + H0 - 2, 3, 2, 'L');
+    for (let y = 58; y <= 84; y += 3) if (y < 70 || y > 75) { set(m, 41, y, 'E'); set(m, 83, y, 'E'); }
+    building(43, 58, 6, 3, 'center', 'Poké Center'); building(50, 58, 5, 3, 'mart', 'Pokémart');
+    const shops = [[56, 'store_potions', 'Apothecary', 'POTIONS'], [66, 'store_candles', 'Candle Maker', 'CANDLES'], [72, 'store_bait', 'Bait And Tackle', 'BAIT']];
+    for (const [x, kind, name, sg] of shops) { const b = building(x, 58, 5, 3, kind, name); b.sign = sg; shut(b); }
+    const tower = building(78, 56, 4, 5, 'clocktower', 'Clock Tower'); shut(tower);
+    for (const [x, kind, name, sg] of [[44, 'store_tea', 'Tea Room', 'TEA'], [56, 'store_antiques', 'Antiques', 'ANTIQUES']]) { const b = building(x, 80, 5, 3, kind, name); b.sign = sg; shut(b); }
+    for (const [x, kind, name] of [[67, 'swamp3', 'Old Manor'], [74, 'swamp1', 'Mayor’s House']]) shut(building(x, 80, 5, 3, kind, name));
+    // The square: an old stone well, benches, lamps.
+    set(m, 62, 70, '~'); for (const [x, y] of [[59, 68], [65, 68], [59, 72], [65, 72]]) set(m, x, y, 'q');
+    for (const [x, y] of [[57, 66], [67, 66], [57, 74], [67, 74], [48, 63], [76, 63], [48, 77], [76, 77]]) set(m, x, y, 'l');
+    npc('joy', 46, 62, 'joy', 'down', ['Welcome to the Murkhollow Poké Center! The fog never lifts, but the lights stay on in here.'], { action: 'heal' });
+    m.npcs.push({ id: 'murkchansey', x: 47, y: 62, mon: 113, dir: 'down', lines: ['Chansey offers you a warm egg-shaped smile.'] });
+    npc('clerk', 52, 62, 'clerk', 'down', ['Welcome! Repels sell fast here. Very fast.'], { action: 'shop' });
+    npc('apothecary', 58, 62, 'elder', 'down', ['Antidotes, Full Heals, and a tea for bad dreams. The marsh gives both.']);
+    npc('candlemaker', 68, 62, 'villager2', 'down', ['Every house keeps a candle in the window. For the travellers. And for the others.']);
+    npc('angler', 74, 62, 'fisher', 'down', ['Bait and tackle! The fish in the fen glow at night. Don’t eat those.']);
+    npc('clockkeeper', 79, 62, 'hiker', 'left', ['The clock stopped at midnight a hundred years ago. Some nights you can still hear it chime.']);
+    npc('teaservant', 46, 78, 'villager1', 'down', ['Swamp-mint tea! Settles the nerves.']);
+    m.npcs.push({ id: 'murkgengar', x: 64, y: 76, mon: 94, dir: 'left', lines: ['Gengar grins at you from the shadow of the well.'] });
+    sign(60, 64, 'Murkhollow Town. North: Witherwood. East: Sunken Hamlet. South: Peat Bog. South-west: Fogmire Wetlands.');
+
+    // ---------------------------------------------------------------- Willow Row: four houses for sale, south of town
+    m.houses = [];
+    const plot = (id, x0, y0, w, kind, name) => {
+      rect(m, x0, y0 - 1, w, 11, 'G');
+      const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
+      const b = building(hx, y0, hw, 3, kind, name); b.house = id;
+      set(m, x0, y0 + 1, 'E'); set(m, x0 + w - 1, y0 + 1, 'E');
+      rect(m, x0, y0 + 3, 1, 4, 'X'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'X'); rect(m, x0, y0 + 6, w, 1, 'X');
+      rect(m, door, y0 + 3, 1, 4, 'P');
+      const yard = [];
+      for (let y = y0 + 3; y < y0 + 6; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) yard.push([x, y]);
+      m.houses.push({ id, name, kind, x: hx, y: y0, w: hw, door: [door, y0 + 2], gate: [door, y0 + 6], yard, mailbox: [door + 1, y0 + 6] });
+    };
+    rect(m, 40, 87, 45, 1, 'P');
+    plot(21, 52, 89, 9, 'swamphome1', 'Willow House'); plot(22, 62, 89, 9, 'swamphome2', 'Moss Cottage');
+    plot(23, 72, 89, 9, 'swamphome3', 'Lantern House'); plot(24, 30, 89, 9, 'swamphome4', 'Heron Hall');
+    rect(m, 30, 86, 22, 2, 'P');
+    rect(m, 28, 99, 57, 2, 'P');                                            // the lane below the houses
+    sign(45, 88, 'Willow Row. Houses for sale.');
+
+    // ---------------------------------------------------------------- the people out in the marsh
+    npc('bogfisher', 22, 12, 'fisher', 'down', ['I fish from the boardwalk. Anything that bites, I let go. Anything that bites back, I run from.']);
+    npc('ghosthunter', 70, 36, 'hiker', 'down', ['I came to Witherwood to find ghosts. I’ve heard plenty. Haven’t seen one. Yet.']);
+    npc('peatcutter', 94, 112, 'woodsman', 'right', ['Peat burns slow and warm. Good for the long foggy nights.']);
+    npc('fenwalker', 138, 120, 'elder', 'left', ['Follow the lanterns, they say. But nobody says where they lead.']);
+    npc('hamletghost', 110, 76, 'villager2', 'down', ['This was my house... I think. I can’t quite remember leaving.']);
+    // The edges: dead trees all round.
+    for (let x = 0; x < m.w; x++) { m.t[0][x] = 'E'; m.t[m.h - 1][x] = 'E'; }
+    for (let y = 0; y < m.h; y++) { if (y < 72 || y > 75) m.t[y][0] = 'E'; m.t[y][m.w - 1] = 'E'; }
+    return m;
+  }
+  // Mire Barrow (release 21a): a crypt under a mound in the marsh, dark; stone passages, coffin niches, still water.
+  function mirebarrow() {
+    const m = grid(40, 30, 'c');
+    m.id = 'mirebarrow'; m.name = 'Mire Barrow'; m.dark = true;
+    const dig = (x, y, w, h) => rect(m, x, y, w, h, 'C');
+    dig(18, 22, 5, 6); dig(18, 14, 4, 9); dig(8, 14, 12, 4); dig(8, 4, 4, 11); dig(8, 3, 22, 3); dig(26, 3, 5, 13); dig(20, 10, 9, 3); dig(29, 15, 7, 9); dig(12, 8, 6, 3);
+    rect(m, 31, 19, 3, 2, 'W'); rect(m, 13, 9, 2, 1, 'W');
+    zone(m, 0, 0, 40, 30, 'mirebarrow');
+    scatter(m, 0, 0, 40, 30, 'K', 0.05, 681, ['C']);
+    for (const [x, y] of [[20, 27], [21, 27], [20, 22], [20, 16], [12, 15], [9, 9], [15, 4], [27, 6], [24, 11], [30, 14], [32, 18]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
+    set(m, 20, 28, 'U'); set(m, 21, 28, 'U');
+    m.warps.push({ x: 20, y: 28, to: 'duskmire', tx: 148, ty: 75, dir: 'down' }, { x: 21, y: 28, to: 'duskmire', tx: 148, ty: 75, dir: 'down' });
+    m.npcs.push({ id: 'barrowscholar', x: 9, y: 15, look: 'elder', dir: 'right', lines: ['The barrow is older than the marsh. Whoever was laid here was laid with their Pokémon.'] });
+    return m;
+  }
+
   // ------------------------------------------------------------------ Emberstone Cave
   function cave() {
     const m = grid(42, 30, 'c');
@@ -1484,8 +1663,20 @@
     e.npcs.push({ id: 'frostguard2', x: 171, y: 1, look: 'jenny', dir: 'left', lines: ['Snow ahead! The tundra opens to trainers of Level 30 and up.'], gate: 'frost', blocks: [170, 1], unlock: 30 });
     e.signs.push({ x: 173, y: 11, text: 'North: Frostbite Pass to the Frostveil Tundra (Region 4). Trainers of Level 30 and up.' }); set(e, 173, 11, 'Y');
   }
+  // The road east to Region 5 (release 21a): out of the Howling Steppe's east edge, two guards until Trainer Level 45.
+  function marshRoad(f) {
+    rect(f, 151, 115, 29, 2, 'P'); for (let x = 151; x < 180; x++) { if (f.t[114][x] === 'E' || f.t[114][x] === 'M') f.t[114][x] = 'G'; if (f.t[117][x] === 'E') f.t[117][x] = 'G'; }
+    for (let y = 115; y <= 116; y++) for (let x = 151; x < 180; x++) f.z[y][x] = 'howling_steppe';
+    f.warps.push({ x: 179, y: 115, to: 'duskmire', tx: 1, ty: 73, dir: 'right' }, { x: 179, y: 116, to: 'duskmire', tx: 1, ty: 74, dir: 'right' });
+    f.npcs.push({ id: 'marshguard', x: 177, y: 114, look: 'hiker', dir: 'down', lines: ['The road east goes down into Duskmire Marsh. Only trainers of Level 45 and up may go on.'], gate: 'marsh', blocks: [177, 115], unlock: 45 });
+    f.npcs.push({ id: 'marshguard2', x: 177, y: 117, look: 'jenny', dir: 'up', lines: ['Fog ahead! The marsh is open to trainers of Level 45 and up.'], gate: 'marsh', blocks: [177, 116], unlock: 45 });
+  }
   function gateways(maps) {
     const v = maps.valley, c = maps.cave;
+    gateway(maps.frostveil, { x0: 168, x1: 172, y: 114, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[179, 115], [179, 116]], region: 'Duskmire Marsh', level: 45,
+      hint: 'The road east goes down to Region 5, Duskmire Marsh.' });
+    gateway(maps.duskmire, { x0: 8, x1: 13, y: 72, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[0, 73], [0, 74]], region: 'Duskmire Marsh', level: 45,
+      hint: 'Welcome to Duskmire Marsh, Region 5. Murkhollow Town is east along the road.' });
     gateway(maps.emberfall, { x0: 167, x1: 172, y: 9, label: 'FROSTVEIL TUNDRA', sub: 'REGION 4', theme: 'frost', glow: [[169, 0], [170, 0], [169, 9], [170, 9]], region: 'Frostveil Tundra', level: 30,
       hint: 'Frostbite Pass climbs north to Region 4, the Frostveil Tundra.' });
     gateway(maps.frostveil, { x0: 97, x1: 100, y: 28, label: 'HOSHIYUKI', sub: 'VILLAGE', theme: 'torii', glow: [], region: 'Frostveil Tundra', level: 30,
@@ -1667,7 +1858,8 @@
   }
 
   function build() {
-    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang() };
+    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang(), duskmire: duskmire(), mirebarrow: mirebarrow() };
+    marshRoad(maps.frostveil);
     frostbitePass(maps.emberfall);
     secretPlaces(maps);
     districts(maps);
@@ -1683,9 +1875,9 @@
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
-      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki']);
+      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki', 'murkhollow']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
-      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
+      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
       // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and
       // never in a house's yard or its path.
       const yards = new Set();
@@ -1696,7 +1888,7 @@
       // (the forest places; beside trees and palms), roads and walkways, and grass for the rest (tall grass, short grass,
       // scorched grass, sand dunes, ash). Each brings only its own types.
       const near = (x, y, set, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (!i && !j) continue; const c = inb(m, x + i, y + j) && m.t[y + j][x + i]; if (c && set.includes(c)) return true; } return false; };
-      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods', 'palm_jungle', 'shiverwood']);
+      const FOREST_ZONES = new Set(['forest', 'glade', 'orchard', 'charred_woods', 'palm_jungle', 'shiverwood', 'witherwood', 'drowned_grove']);
       m.biome = (x, y) => {
         if (!inb(m, x, y) || m.keep) return ''; // the keep's Pokémon are its own (release 19k)
         const c = m.t[y][x];

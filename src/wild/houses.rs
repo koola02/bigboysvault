@@ -11,7 +11,7 @@ use super::*;
 /// its map is built. Release 20d (the owner, 23 Nov 2026: "Upper region would be progressively more expensive than the
 /// previous regions"): every house of a region costs more than any house of the region before (Verdant Valley 4,000-10,000,
 /// the Emberfall Highlands 11,000-15,000, the Azure Coast 16,000-22,000, the Frostveil Tundra 24,000-30,000).
-pub const HOUSES: [(u32, &str, u64, usize); 20] = [
+pub const HOUSES: [(u32, &str, u64, usize); 24] = [
     (1, "Wooden House", 6000, 0), (2, "Suburban Home", 8000, 0), (3, "Countryside Cottage", 4000, 0), (4, "Family House", 10000, 0),
     (5, "Minimalist House", 9000, 0), (6, "Garden House", 7000, 0), (7, "Picket Fence House", 6500, 0), (8, "Patio House", 7500, 0),
     // Emberfall Village's houses (release 15b; the owner, 22 Nov 2026: moved up from Cinderpeak, "Those houses are
@@ -21,13 +21,15 @@ pub const HOUSES: [(u32, &str, u64, usize); 20] = [
     (13, "Beach Cottage", 18_000, 2), (14, "Surfer's Shack", 16_000, 2), (15, "Coral House", 20_000, 2), (16, "Lighthouse View", 22_000, 2),
     // The Frostveil Tundra's chalets on Chalet Row, west of Snowcrest Town (release 20c).
     (17, "Snowdrift Chalet", 26_000, 3), (18, "Ski Lodge", 28_000, 3), (19, "Frostpine Cabin", 24_000, 3), (20, "Aurora Chalet", 30_000, 3),
+    // Duskmire Marsh's Willow Row, south of Murkhollow (release 21a).
+    (21, "Willow House", 33_000, 4), (22, "Moss Cottage", 31_000, 4), (23, "Lantern House", 35_000, 4), (24, "Heron Hall", 37_000, 4),
 ];
 /// A house's name and region.
 pub fn house_info(id: u32) -> Option<(&'static str, u64, usize)> {
     HOUSES.iter().find(|h| h.0 == id).map(|h| (h.1, h.2, h.3))
 }
 /// The regions' names, for the houses.
-pub const REGION_NAMES: [&str; 4] = ["Verdant Valley", "Emberfall Highlands", "Azure Coast", "Frostveil Tundra"];
+pub const REGION_NAMES: [&str; 6] = ["Verdant Valley", "Emberfall Highlands", "Azure Coast", "Frostveil Tundra", "Duskmire Marsh", "Voltaris City"];
 /// Pokémon that can stay at a house (each house the trainer owns holds this many, more with the room bought).
 pub const HOME_MAX: usize = 5;
 /// Room for 5 more Pokémon at the house (the owner, 22 Nov 2026): (Trainer Level it opens at, price in coins; my call
@@ -319,7 +321,7 @@ mod house_tests {
         assert!((1..=4).all(|r| HOUSES.iter().filter(|h| h.3 == r - 1).count() >= 4), "every region has houses for sale");
         assert!(HOUSE_CATCHES.windows(2).all(|w| w[1] > w[0]), "release 20g: more catches for each region's houses");
         assert!(HOME_ROOMS.windows(2).all(|w| w[1].0 > w[0].0), "each extra room at a higher Trainer Level");
-        for r in 1..REGION_NAMES.len() {
+        for r in 1..=HOUSES.iter().map(|h| h.3).max().unwrap() {
             let dearest_before = HOUSES.iter().filter(|h| h.3 == r - 1).map(|h| h.2).max().unwrap();
             let cheapest = HOUSES.iter().filter(|h| h.3 == r).map(|h| h.2).min().unwrap();
             assert!(cheapest > dearest_before, "region {r}: every house dearer than the region before ({cheapest} vs {dearest_before})");
