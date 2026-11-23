@@ -351,7 +351,7 @@
       if (moving && !air && !flying) f = Math.floor((((ph % 1) + 1) % 1) * s2.n) % s2.n;
       else { let r = (now + (opt.seed || 0)) % s2.total; while (f < s2.n - 1 && r >= s2.dur[f]) { r -= s2.dur[f]; f++; } }
       const fx = x + 8, fy = y + 16, swim = opt.motion === 'swim';
-      if (!swim) {
+      if (!swim && !opt.noShadow) { // (release 29b: none against the open sky)
         const k2 = lift > 7 ? 1 / (1 + (lift - 7) / 30) : 1;
         c.globalAlpha = a * (lift > 7 ? 0.08 + 0.12 * k2 : 0.24) * (opt.far ? 0.5 : 1); c.fillStyle = '#000';
         c.beginPath(); c.ellipse(fx, fy - 1, Math.max(4, H * 0.33) * (lift > 7 ? 0.45 + 0.4 * k2 : 1), Math.max(1.3, H * 0.1), 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
@@ -497,7 +497,7 @@
         c.globalAlpha = a * 0.85; c.fillStyle = '#5b3d22'; c.beginPath(); c.ellipse(x + 8, fy - 1, r, Math.max(2, r * 0.32), 0, 0, TAU); c.fill();
         c.fillStyle = '#2a1a0e'; c.beginPath(); c.ellipse(x + 8, fy - 1, r * 0.7, Math.max(1.4, r * 0.2), 0, 0, TAU); c.fill();
         c.globalAlpha = 1;
-      } else if (!swim) {
+      } else if (!swim && !opt.noShadow) {
         const k2 = lift > 7 ? 1 / (1 + (lift - 7) / 30) : 1;
         c.globalAlpha = a * (lift > 7 ? 0.08 + 0.12 * k2 : 0.24) * (opt.far ? 0.5 : 1); c.fillStyle = '#000';
         c.beginPath(); c.ellipse(x + 8, fy - 1, Math.max(4, W * 0.33) * (lift > 7 ? 0.45 + 0.4 * k2 : 1), Math.max(1.3, W * 0.1) * (lift > 7 ? 0.5 + 0.4 * k2 : 1), 0, 0, TAU); c.fill();

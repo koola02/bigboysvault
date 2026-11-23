@@ -35,6 +35,9 @@ PLANS = {
         ("starpeak_mountains", "Starpeak Mountains", 93, [53, 59], {"rock": 2, "steel": 2, "ground": 2, "fighting": 2, "ice": 1}, 1.5, None),
         ("seraph_temples", "The Seraph Temples", 95, [55, 61], {"psychic": 2, "fairy": 2, "ghost": 2, "electric": 1, "fire": 1}, 2.5, None),
         ("celestial_ruins", "Celestial Ruins", 97, [58, 64], {"dragon": 2, "dark": 2, "ghost": 1, "steel": 1, "poison": 1, "fire": 1}, 3, None),
+        # Release 29c: the halls inside the Sky Palace and the Seraph Temple (no Rare inside: release 29a).
+        ("palace_halls", "Sky Palace Halls", 95, [56, 62], {"psychic": 2, "fairy": 2, "steel": 2, "dragon": 1, "normal": 1, "flying": 1}, 2.5, "sky_palace"),
+        ("seraph_halls", "Seraph Temple Halls", 95, [56, 62], {"ghost": 2, "psychic": 2, "fire": 2, "electric": 1, "fairy": 1}, 2.5, "seraph_halls"),
     ]),
 }
 

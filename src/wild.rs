@@ -6455,7 +6455,7 @@ mod costume_tests {
         let (mut max, mut great_max, mut paradox) = (0.0, 0.0, 0.0);
         for a in reg.areas.iter().filter(|a| !a.wild.is_empty()) {
             for x in encounter_table(a, false, 1.0, Some(100)) {
-                kinds.insert(x.tier);
+                if a.map.is_empty() { kinds.insert(x.tier); } // (release 29c: the halls inside go without Rare instead)
                 let s = species(&x.sp).unwrap();
                 if !s.dynamax.is_empty() {
                     max += x.p;

@@ -908,7 +908,7 @@
     function idlePoke(n, im, x, y, now) {
       const i = n._i || (n._i = { seed: Math.random() * 4000, flipAt: now + rnd(4000, 12000), flip: false });
       if (now >= i.flipAt) { i.flip = !i.flip; i.flipAt = now + (i.flip ? rnd(1500, 3000) : rnd(6000, 14000)); }
-      drawPoke(h.ctx(), im, x, y, { motion: MOTION[n.mon] || 'bob', seed: i.seed, flip: i.flip, wear: n.wear }, now);
+      drawPoke(h.ctx(), im, x, y, { motion: n.motion || MOTION[n.mon] || 'bob', seed: i.seed, flip: i.flip, wear: n.wear, perch: n.perch }, now); // (release 29c: one resting or asleep where it is)
     }
 
     // For the page's own checks (`?lifetest`): put a group on a tile, start a meeting.

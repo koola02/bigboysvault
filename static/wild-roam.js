@@ -62,7 +62,7 @@
           const sp = D.species[w.p];
           if (!sp || sp.legend || sp.myth || !w.w) continue;
           if ((a.without || []).includes(sp.tier)) continue; // release 29a: a rarity not met here
-          list.push({ slug: w.p, sp, dex: sp.id, w: w.w });
+          list.push({ slug: w.p, sp, dex: sp.id, w: w.w, rich: (a.without || []).includes('common') });
           all.set(w.p, (all.get(w.p) || 0) + w.w);
         }
         byZone.set(a.id, list);
@@ -140,7 +140,7 @@
         const water = isWater(m, x, y);
         if (!water && !groundOk(m, x, y)) continue;
         const cands = list.filter((c) => {
-          if (!GROUND_TIERS.has(c.sp.tier)) return false;
+          if (!GROUND_TIERS.has(c.sp.tier) && !(c.rich && (c.sp.tier === 'very_rare' || c.sp.tier === 'ultra_rare'))) return false; // (release 29c: where there is no Common, the rarer ones roam too)
           const ct = cat(c.sp);
           return water ? ct === 'water' : ct === 'land' || ct === 'burrow' || ct === 'flier';
         });
@@ -332,18 +332,19 @@
     function update(dt, now) {
       const m = h.map(), P = h.player();
       if (m.id !== mapNow) { mapNow = m.id; roamers.length = 0; flocks.length = 0; holes.length = 0; nextSpawn = now + 1500; nextFlock = now + rnd(6000, 15000); nextBats = now + rnd(3000, 8000); }
-      if (m.indoor || !M) return;
+      if ((m.indoor && !m.hall) || !M) return; // (release 29c: in the halls too)
       for (const e of roamers) roamerUpdate(e, m, now, dt);
       for (const f of flocks) flockUpdate(f, now, dt);
       for (let i = roamers.length - 1; i >= 0; i--) if (roamers[i].gone) roamers.splice(i, 1);
       for (let i = flocks.length - 1; i >= 0; i--) if (flocks[i].gone) flocks.splice(i, 1);
       for (let i = holes.length - 1; i >= 0; i--) if (now > holes[i].until) holes.splice(i, 1);
       if (now >= nextSpawn) { nextSpawn = now + rnd(2500, 6000); if (roamers.length < MAX_ROAMERS) spawnRoamer(m, now); }
+      if (m.hall) return; // (release 29c: no flocks under a roof)
       if (m.dark) {
         if (now >= nextBats) { nextBats = now + rnd(12000, 30000); if (flocks.length < 2) startBats(m, now); }
         return;
       }
-      if (now >= nextFlock) {
+      if (now >= nextFlock && !m.celestial) { // (release 29b: the Celestial Highlands' sky has its own, static/wild-sky.js)
         nextFlock = now + rnd(18000, 45000);
         if (Math.random() < 0.25 && !flocks.some((f) => f.kind === 'bats')) startBats(m, now);
         else if (Math.random() < 0.8 && flocks.filter((f) => f.kind === 'flock').length < 2) startFlock(m, now);
@@ -362,7 +363,7 @@
     }
     function push(things, over, ox, oy, now) {
       const m = h.map(), c = h.ctx(), cam = k.cam();
-      if (m.indoor) return;
+      if (m.indoor && !m.hall) return;
       const vis = (px, py, pad = 48, up = 0) => px - ox > -pad && py - oy > -pad && px - ox < cam.bw + pad && py - oy < cam.bh + pad + up; // `up`: drawn that high above its ground point
       // Holes left by diggers, fading.
       for (const hl of holes) {

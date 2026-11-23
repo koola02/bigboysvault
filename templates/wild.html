@@ -69,21 +69,23 @@
   </section>
 </main>
 {#- Private (the owner, 21 Nov 2026): the game's code only reaches those let in (/arcade/wild-adventures/js/…). -#}
-{% if signed && access == "ok" %}<script src="/arcade/wild-adventures/js/wild-map.js?v=44"></script>
+{% if signed && access == "ok" %}<script src="/arcade/wild-adventures/js/wild-map.js?v=45"></script>
 <script src="/arcade/wild-adventures/js/wild-town.js?v=24"></script>
 <script src="/arcade/wild-adventures/js/wild-regions.js?v=12"></script>
-<script src="/arcade/wild-adventures/js/wild-roam.js?v=5"></script>
+<script src="/arcade/wild-adventures/js/wild-roam.js?v=6"></script>
+<script src="/arcade/wild-adventures/js/wild-monuments.js?v=1"></script>
+<script src="/arcade/wild-adventures/js/wild-sky.js?v=1"></script>
 <script src="/arcade/wild-adventures/js/wild-life.js?v=19"></script>
 <script src="/arcade/wild-adventures/js/wild-audio.js?v=7"></script>
 <script src="/arcade/wild-adventures/js/wild-mini.js?v=8"></script>
-<script src="/arcade/wild-adventures/js/wild-mons.js?v=8"></script>
+<script src="/arcade/wild-adventures/js/wild-mons.js?v=9"></script>
 <script src="/arcade/wild-adventures/js/wild-fx.js?v=5"></script>
 <script src="/arcade/wild-adventures/js/wild-scene.js?v=3"></script>
 <script src="/arcade/wild-adventures/js/wild-city.js?v=6"></script>
 <script src="/arcade/wild-adventures/js/wild-stage.js?v=4"></script>
 <script src="/arcade/wild-adventures/js/wild-people.js?v=3"></script>
 <script src="/arcade/wild-adventures/js/wild-lore.js?v=2"></script>
-<script src="/arcade/wild-adventures/js/wild.js?v=104"></script>
+<script src="/arcade/wild-adventures/js/wild.js?v=105"></script>
 {% else %}<script>
 (() => {
   const st = document.getElementById('waStatus'), bar = document.getElementById('waBar'), ask = document.getElementById('waAsk');

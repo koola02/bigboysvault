@@ -974,6 +974,11 @@
   // The living world (static/wild-life.js): trainers and Pokémon in the background, and idle movements.
   const life = window.WALife.create({ toast: (t, ms) => toast(t, ms), maps: MAPS, map, player: () => P, buddy: () => (S && S.buddy ? B : null), sheet, person: (...a) => person(...a), monIcon: (d, s) => monIcon(d, s), ctx: () => bg, mons: MONS, roomCap: ROOM_CAP, data: () => D });
   if (/[?&]lifetest=/.test(location.search)) window.__life = life;
+  // Release 29c: the great buildings and monuments of Regions 7 and 8 (static/wild-monuments.js).
+  const MONU = window.WAMonu ? window.WAMonu.create({ spr: SPR, ctx: () => bg }) : null;
+  // Release 29b: the sky of the Celestial Highlands (static/wild-sky.js): clouds in layers, far islands, flyers.
+  const SKY = window.WASky && MONS ? window.WASky.create({ mons: MONS, data: () => D, hour: () => { const c = gameClock(); return c.h + c.m / 60; }, ctx: () => bg, cam: () => ({ ox: camX, oy: camY, bw: view.bw, bh: view.bh }), perches: (m) => (MONU ? MONU.perches(m) : []) }) : null;
+  if (SKY && /[?&]lifetest=/.test(location.search)) window.__sky = SKY;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
   function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && npcBlocks(n) && !gateInside(m, n)); }
@@ -1485,6 +1490,7 @@
     const dt = Math.min(100, now - last); last = now; dtFrame = dt; // the city's cars move by it (release 22a)
     if (chatPills.size) { const away = mode !== 'world'; chatPills.forEach((p) => { if (p.hidden !== away) p.hidden = away; }); } // release 26d: a waiting message's pill only while walking about, never over a menu, a battle or a screen
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
+    if (SKY && mode !== 'title') SKY.update(dt, now, map(), { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
     // Release 18k: nothing of the world shows under a battle, and little under the menu: drawing it there only spent
     // the phone's battery.
     frameNo++;
@@ -1522,6 +1528,132 @@
     }
   }
 
+  // Release 29b: under a floating island, its rock hanging down into the sky (deeper under its middle, rough at the
+  // bottom, in layers of stone, roots hanging from it).
+  const hsh = (a, b) => { let h = Math.imul(a * 374761393 + b * 668265263, 1274126177); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000; };
+  function isleUnder(m, x, y, dx, dy) {
+    const land = (i) => { const c = m.t[y - 1] && m.t[y - 1][i]; return c && c !== '_' && c !== ';'; };
+    let l = 0, r = 0; while (l < 6 && land(x - l - 1)) l++; while (r < 6 && land(x + r + 1)) r++;
+    const e = Math.min(l, r), T = 16;
+    const deep = (i) => { let a = 0, b = 0; while (a < 6 && land(i - a - 1)) a++; while (b < 6 && land(i + b + 1)) b++; return (8 + hsh(i, y) * 10) * (1 + Math.min(a, b) * 0.75); };
+    const d0 = (deep(x - 1) + deep(x)) / 2, d1 = (deep(x) + deep(x + 1)) / 2, dm = deep(x) + hsh(x, y + 7) * 6;
+    void e;
+    bg.fillStyle = '#7a6656'; bg.beginPath(); bg.moveTo(dx, dy); bg.lineTo(dx + T, dy); bg.lineTo(dx + T, dy + d1); bg.lineTo(dx + T / 2, dy + dm); bg.lineTo(dx, dy + d0); bg.closePath(); bg.fill();
+    bg.fillStyle = '#5c4b40'; bg.beginPath(); bg.moveTo(dx, dy + d0 * 0.55); bg.lineTo(dx + T, dy + d1 * 0.55); bg.lineTo(dx + T, dy + d1); bg.lineTo(dx + T / 2, dy + dm); bg.lineTo(dx, dy + d0); bg.closePath(); bg.fill();
+    bg.fillStyle = '#9c8676'; bg.fillRect(dx, dy, T, 2); bg.fillStyle = '#8a7464'; bg.fillRect(dx, dy + 2 + Math.round(d0 * 0.25), T, 1);
+    bg.fillStyle = '#47392f'; bg.fillRect(dx + 3 + Math.round(hsh(x, y) * 9), dy + Math.round(Math.min(d0, d1) * 0.7), 2, 3);
+    if (hsh(x + 3, y) > 0.55) { bg.fillStyle = '#5f8a48'; const rx = dx + 2 + Math.round(hsh(x, y + 3) * 12), rl = 4 + Math.round(hsh(x + 5, y) * Math.max(4, dm * 0.6)); bg.fillRect(rx, dy + 1, 1, rl); bg.fillStyle = '#7aa85a'; bg.fillRect(rx, dy + rl, 1, 1); }
+  }
+  // A river pouring off an island's edge: a fall of water into the clouds, thinning to spray as it goes.
+  function skyFall(m, x, y, dx, dy, now) {
+    let k = 0; while (k < 8 && m.t[y - k - 1] && m.t[y - k - 1][x] === ';') k++;
+    const T = 16, a = Math.max(0, 1 - k / 6), w = T * (0.9 - k * 0.06);
+    const gr = bg.createLinearGradient(0, dy, 0, dy + T); gr.addColorStop(0, `rgba(170,214,250,${(0.9 * a).toFixed(3)})`); gr.addColorStop(1, `rgba(200,230,255,${(0.9 * Math.max(0, a - 0.17)).toFixed(3)})`);
+    bg.fillStyle = gr; bg.fillRect(dx + (T - w) / 2, dy, w, T);
+    bg.fillStyle = `rgba(255,255,255,${(0.75 * a).toFixed(3)})`;
+    for (let i = 0; i < 4; i++) { const sx = dx + (T - w) / 2 + ((i * 5 + x * 3) % Math.max(2, Math.floor(w - 1))), sy = dy + ((now / 9 + i * 13 + x * 7) % T); bg.fillRect(Math.round(sx), Math.round(sy), 1, 3); }
+    if (!(m.t[y + 1] && m.t[y + 1][x] === ';')) for (let i = 0; i < 5; i++) { const q = ((now / 1300) + i / 5) % 1; bg.fillStyle = `rgba(255,255,255,${(0.35 * (1 - q) * Math.max(0.3, a)).toFixed(3)})`; bg.beginPath(); bg.arc(dx + 8 + Math.sin(i * 2.1 + now / 900) * 6, dy + T + q * 10, 3 + q * 6, 0, Math.PI * 2); bg.fill(); }
+  }
+
+  // Release 29c: the halls of Regions 7 and 8. In the sky: polished marble in two tones with gold inlay, a royal carpet
+  // edged in gold, the glowing star mosaic where wild Pokémon are met, walls of marble with gold pilasters and arched
+  // windows of light, great columns. In the desert: sandstone blocks, a red carpet, drifts of sand where wild Pokémon
+  // hide, carved walls with torches. A wall that is only a curtain of light (`m`) shimmers.
+  function hallTile(m, c, x, y, dx, dy, now, things) {
+    const sky = m.hall === 'sky', T = 16, t = m.t;
+    const solid = (ch) => ch === 'Z' || ch === 'm' || ch === undefined;
+    if (c === 'Z' || c === 'm') {
+      // A wall rises three tiles over the floor in front of it (high ceilings): its foot with the base band, its
+      // middle with tall arched windows of light (carvings and torches in the desert), its top with a gold cornice.
+      let d = 0; while (d < 3 && t[y + d + 1] && solid(t[y + d + 1][x])) d++;
+      const below = t[y + d + 1] && t[y + d + 1][x];
+      if (d <= 2 && below !== undefined && !solid(below)) {
+        const g = bg.createLinearGradient(0, dy - (2 - d) * T, 0, dy + (d + 1) * T); g.addColorStop(0, sky ? '#cfc8e0' : '#9c7646'); g.addColorStop(1, sky ? '#f4f0ea' : '#c89e64');
+        bg.fillStyle = g; bg.fillRect(dx, dy, T, T);
+        const pil = x % 4 === 0, win = x % 4 === 2;
+        if (pil) { bg.fillStyle = sky ? '#c8c0d4' : '#94703e'; bg.fillRect(dx, dy, 3, T); bg.fillStyle = sky ? '#ded8e8' : '#a8804c'; bg.fillRect(dx, dy, 1, T); }
+        if (d === 0) { bg.fillStyle = sky ? '#e2b850' : '#8a6234'; bg.fillRect(dx, dy + T - 3, T, 3); bg.fillStyle = sky ? '#fff0b8' : '#a87a44'; bg.fillRect(dx, dy + T - 3, T, 1); }
+        if (d === 2) { bg.fillStyle = sky ? '#b8b0c8' : '#76552e'; bg.fillRect(dx, dy, T, 3); bg.fillStyle = sky ? '#e8c25a' : '#a87a44'; bg.fillRect(dx, dy + 3, T, 2); bg.fillStyle = sky ? '#d8d2e2' : '#8a6234'; for (let i = 1; i < T; i += 3) bg.fillRect(dx + i, dy + 5, 2, 2); if (pil) { bg.fillStyle = sky ? '#e8c25a' : '#8a6234'; bg.fillRect(dx - 1, dy + 5, 5, 3); } }
+        if (sky && win && d <= 1) {
+          // the tall window: its arched top in the middle tile, its sill at the foot
+          const lit = (0.55 + 0.2 * Math.sin(now / 1500 + x)).toFixed(2);
+          bg.fillStyle = '#4a4a7a';
+          if (d === 1) { bg.beginPath(); bg.moveTo(dx + 4, dy + T); bg.lineTo(dx + 4, dy + 8); bg.arc(dx + 8, dy + 8, 4, Math.PI, Math.PI * 2); bg.lineTo(dx + 12, dy + T); bg.closePath(); bg.fill(); bg.fillStyle = `rgba(255,236,180,${lit})`; bg.fillRect(dx + 5, dy + 6, 6, T - 6); }
+          else { bg.fillRect(dx + 4, dy, 8, T - 5); bg.fillStyle = `rgba(255,236,180,${lit})`; bg.fillRect(dx + 5, dy, 6, T - 6); bg.fillStyle = '#e8c25a'; bg.fillRect(dx + 3, dy + T - 6, 10, 2); }
+          bg.fillStyle = '#e8c25a'; bg.fillRect(dx + 7, dy + (d === 1 ? 5 : 0), 2, d === 1 ? T - 5 : T - 6);
+        }
+        if (!sky) {
+          if (d === 1) { const k = 0.25 + 0.3 * Math.max(0, Math.sin(now / 1200 + x * 0.6)); bg.fillStyle = `rgba(120,230,255,${k.toFixed(2)})`; for (let i = 0; i < 3; i++) bg.fillRect(dx + 2 + i * 5, dy + 6, 3, 3); bg.fillStyle = 'rgba(70,48,24,.55)'; bg.fillRect(dx, dy + 4, T, 1); bg.fillRect(dx, dy + 10, T, 1); }
+          if (d === 0) { bg.fillStyle = 'rgba(70,48,24,.45)'; for (let k = 0; k < 2; k++) bg.fillRect(dx + 2 + ((x * 5 + k * 6) % 11), dy + 3 + k * 4, 3, 2); }
+          if (d === 1 && x % 6 === 3) { const f = Math.sin(now / 90 + x) > 0; bg.fillStyle = '#5a4028'; bg.fillRect(dx + 7, dy + 8, 2, 7); bg.fillStyle = f ? '#ffb347' : '#ff7a2a'; bg.fillRect(dx + 6, dy + 3, 4, 5); bg.fillStyle = '#fff2a8'; bg.fillRect(dx + 7, dy + 4, 2, 3); }
+        }
+        if (c === 'm') { const k = 0.35 + 0.25 * Math.sin(now / 400 + y); bg.fillStyle = sky ? `rgba(200,230,255,${k.toFixed(2)})` : `rgba(255,220,150,${k.toFixed(2)})`; for (let i = 0; i < 4; i++) bg.fillRect(dx + 2 + i * 4, dy + ((now / 30 + i * 5) % 12), 1, 4); }
+      } else {
+        bg.fillStyle = sky ? '#26243e' : '#2a1e14'; bg.fillRect(dx, dy, T, T);
+        if (sky && (x * 7 + y * 3) % 11 === 0) { bg.fillStyle = 'rgba(255,230,160,.35)'; bg.fillRect(dx + 7, dy + 7, 2, 2); }
+        if (c === 'm') { bg.fillStyle = sky ? 'rgba(200,230,255,.18)' : 'rgba(255,220,150,.18)'; bg.fillRect(dx, dy, T, T); }
+      }
+      return;
+    }
+    // the floor
+    const even = (x + y) % 2 === 0;
+    bg.fillStyle = sky ? (even ? '#f2eee6' : '#e4ddd2') : (even ? '#cfa872' : '#c29a62'); bg.fillRect(dx, dy, T, T);
+    if (sky) { bg.fillStyle = 'rgba(255,255,255,.35)'; bg.fillRect(dx + 1, dy + 1, 6, 1); if (x % 4 === 0) { bg.fillStyle = '#e0bc5a'; bg.fillRect(dx, dy, 1, T); } if (y % 4 === 0) { bg.fillStyle = '#e0bc5a'; bg.fillRect(dx, dy, T, 1); } }
+    else { bg.fillStyle = 'rgba(80,56,30,.35)'; bg.fillRect(dx, dy + T - 1, T, 1); bg.fillRect(dx + (y % 2 ? 8 : 0), dy, 1, T); if ((x * 3 + y * 5) % 7 === 0) { bg.fillStyle = 'rgba(236,214,160,.7)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 12, 7, 3, 0, 0, Math.PI * 2); bg.fill(); } }
+    if (c === 'r') {
+      bg.fillStyle = sky ? '#34449c' : '#8a2a20'; bg.fillRect(dx, dy, T, T);
+      bg.fillStyle = sky ? '#e8c25a' : '#e0b050';
+      if (t[y][x - 1] !== 'r') bg.fillRect(dx, dy, 2, T); if (t[y][x + 1] !== 'r') bg.fillRect(dx + T - 2, dy, 2, T);
+      if ((y % 3) === 0) bg.fillRect(dx + 6, dy + 7, 4, 2);
+    } else if (c === 'D') {
+      const k = 0.5 + 0.5 * Math.sin(now / 800 + x * 0.7 + y * 0.9);
+      if (sky) {
+        bg.fillStyle = '#26346a'; bg.fillRect(dx, dy, T, T);
+        bg.strokeStyle = `rgba(255,220,120,${(0.55 + 0.35 * k).toFixed(2)})`; bg.lineWidth = 1;
+        bg.beginPath(); bg.moveTo(dx + 8, dy + 1); bg.lineTo(dx + 10, dy + 6); bg.lineTo(dx + 15, dy + 8); bg.lineTo(dx + 10, dy + 10); bg.lineTo(dx + 8, dy + 15); bg.lineTo(dx + 6, dy + 10); bg.lineTo(dx + 1, dy + 8); bg.lineTo(dx + 6, dy + 6); bg.closePath(); bg.stroke();
+        bg.fillStyle = `rgba(160,210,255,${(0.25 + 0.3 * k).toFixed(2)})`; bg.fillRect(dx + 7, dy + 7, 2, 2);
+        if ((x + y) % 3 === 0) { bg.fillStyle = 'rgba(255,255,255,.7)'; bg.fillRect(dx + 3, dy + 3, 1, 1); }
+      } else {
+        bg.fillStyle = '#e6c890'; bg.fillRect(dx, dy, T, T); bg.fillStyle = 'rgba(160,120,70,.45)';
+        for (let i = 0; i < 3; i++) bg.fillRect(dx + 1, dy + 3 + i * 5 + Math.round(Math.sin((x + i) * 1.7)), 14, 1);
+        bg.fillStyle = '#9a7a5a'; bg.fillRect(dx + ((x * 7) % 12) + 1, dy + ((y * 5) % 12) + 2, 2, 2);
+        bg.fillStyle = `rgba(120,230,255,${(0.12 + 0.2 * k).toFixed(2)})`; bg.fillRect(dx + 6, dy + 6, 4, 4);
+      }
+    } else if (c === 'e') {
+      bg.fillStyle = sky ? '#c89a3a' : '#7a5530'; bg.fillRect(dx + 1, dy + 3, T - 2, T - 4); bg.fillStyle = 'rgba(255,240,190,.5)'; bg.fillRect(dx + 2, dy + 4, T - 4, 2);
+    } else if (c === '#') {
+      // a great column, rising high
+      things.push({ y: y * T + 15, draw: () => {
+        const H = 46, x0 = dx + 3, w = 10;
+        bg.fillStyle = 'rgba(0,0,0,.18)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 14, 8, 3, 0, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = sky ? '#d6cfc2' : '#a8804c'; bg.fillRect(x0 - 2, dy + 10, w + 4, 5);
+        bg.fillStyle = sky ? '#ece6da' : '#c89e64'; bg.fillRect(x0, dy + 10 - H, w, H);
+        bg.fillStyle = sky ? '#fbf8f2' : '#dcb878'; bg.fillRect(x0, dy + 10 - H, 3, H);
+        bg.fillStyle = 'rgba(0,0,0,.07)'; for (let i = 4; i < w - 1; i += 2) bg.fillRect(x0 + i, dy + 12 - H, 1, H - 4);
+        bg.fillStyle = sky ? '#e8c25a' : '#8a6234'; bg.fillRect(x0 - 3, dy + 6 - H, w + 6, 5); bg.fillStyle = sky ? '#ffe9a0' : '#a87a44'; bg.fillRect(x0 - 3, dy + 6 - H, w + 6, 1);
+        if (!sky) { bg.fillStyle = 'rgba(70,48,24,.5)'; for (let k = 0; k < 4; k++) bg.fillRect(x0 + 3, dy + 14 - H + k * 9, 4, 3); }
+      } });
+    }
+  }
+  // The air of a hall: shafts of light from the windows, motes drifting in them (the sky); dust and the dark beyond the
+  // torches (the desert).
+  function hallAir(m, ox, oy, now) {
+    const sky = m.hall === 'sky';
+    bg.save(); bg.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 157 + 40 - ox * 0.9) % (view.bw + 200) + view.bw + 200) % (view.bw + 200) - 100, k = (sky ? 0.06 : 0.035) * (0.7 + 0.3 * Math.sin(now / 2200 + i));
+      const g = bg.createLinearGradient(0, 0, 0, view.bh); g.addColorStop(0, sky ? `rgba(255,240,200,${k.toFixed(3)})` : `rgba(255,200,120,${k.toFixed(3)})`); g.addColorStop(1, 'rgba(255,240,200,0)');
+      bg.fillStyle = g; bg.beginPath(); bg.moveTo(x, 0); bg.lineTo(x + 26, 0); bg.lineTo(x + 26 + view.bh * 0.4, view.bh); bg.lineTo(x + view.bh * 0.4, view.bh); bg.closePath(); bg.fill();
+    }
+    bg.restore();
+    for (let i = 0; i < 26; i++) {
+      const x = ((i * 61.7 + Math.sin(now / 1800 + i) * 18 + now * 0.004 * ((i % 3) - 1)) % view.bw + view.bw) % view.bw, y = ((i * 43.3 - now * 0.006 * (1 + i % 2)) % view.bh + view.bh) % view.bh;
+      bg.globalAlpha = 0.3 + 0.3 * Math.sin(now / 600 + i); bg.fillStyle = sky ? '#fff2c0' : '#f0d6a0'; bg.fillRect(Math.round(x), Math.round(y), 1, 1);
+    }
+    bg.globalAlpha = 1;
+    if (!sky) { const lx = P.px + 8 - ox, ly = P.py + 4 - oy; const g = bg.createRadialGradient(lx, ly, 40, lx, ly, Math.hypot(view.bw, view.bh) * 0.6); g.addColorStop(0, 'rgba(20,10,0,0)'); g.addColorStop(1, 'rgba(20,10,0,.55)'); bg.fillStyle = g; bg.fillRect(0, 0, view.bw, view.bh); }
+  }
+
   function draw(now) {
     const m = map();
     const T = 16, anim = Math.floor(now / 450) % 2, wanim = Math.floor(now / 300) % 4;
@@ -1539,6 +1671,8 @@
     out.imageSmoothingEnabled = false;
     camX = mode === 'title' ? camX : fx; camY = fy;
     bg.fillStyle = m.dark ? '#120d0a' : m.indoor ? '#2a201a' : '#1f5a2e'; bg.fillRect(0, 0, view.bw, view.bh);
+    const skyOn = !!(m.celestial && SKY && mode !== 'title'); // release 29b: the open sky under and round the islands
+    if (skyOn) SKY.back(bg, m, ox, oy, view.bw, view.bh, now);
     const x0 = Math.max(0, Math.floor(ox / T) - 1), y0 = Math.max(0, Math.floor(oy / T) - 1);
     const x1 = Math.min(m.w - 1, Math.ceil((ox + view.bw) / T) + 1), y1 = Math.min(m.h - 1, Math.ceil((oy + view.bh) / T) + 2);
     const things = [];
@@ -1549,6 +1683,7 @@
       if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
       if (c === 'f') ground = 'S';
       if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
+      if (m.hall) { hallTile(m, c, x, y, dx, dy, now, things); continue; } // release 29c
       const ember = m.id === 'emberfall', RG = window.WARegion;
       if (ember && c === 'M') ground = 'eM';
       if (ember && c === 'Q') ground = 'eQ';
@@ -1583,9 +1718,11 @@
         else if (c === 'r') ground = 'kr';
         else if (c !== 'e') ground = 'kL';
       }
-      bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
+      if (!(skyOn && (c === '_' || c === ';'))) bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') waterLook(m, x, y, dx, dy, now);
-      if (m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
+      if (skyOn && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') isleUnder(m, x, y, dx, dy); // release 29b
+      if (skyOn && c === ';') skyFall(m, x, y, dx, dy, now);
+      if (!skyOn && m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
         bg.fillStyle = '#8a7a6a'; bg.fillRect(dx, dy, T, 6); bg.fillStyle = '#6a5a4c'; bg.fillRect(dx + 2, dy + 6, T - 4, 3); bg.fillStyle = '#4e4238'; bg.fillRect(dx + 5 + ((x * 3) % 4), dy + 9, 4, 3);
         bg.fillStyle = '#a89888'; bg.fillRect(dx, dy, T, 1); if ((x + y) % 3 === 0) { bg.fillStyle = '#5a8a4a'; bg.fillRect(dx + 3 + (x % 7), dy + 6, 1, 5); }
       }
@@ -1710,6 +1847,9 @@
     }
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
+    if (skyOn) { SKY.push(things, ox, oy, view.bw, view.bh, now); over.push(() => SKY.over(bg, m, ox, oy, view.bw, view.bh, now)); } // release 29b
+    if (MONU && m.monuments && mode !== 'title') MONU.push(things, m, ox, oy, view.bw, view.bh, now); // release 29c
+    if (m.hall) over.push(() => hallAir(m, ox, oy, now)); // release 29c
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
     // Release 22a (the owner: "make sure that there are variety of moving cars showing up in random and appears from a
     // logical starting point and ends at a certain point"): Voltaris City's traffic. Each car comes in where a road
