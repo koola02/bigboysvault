@@ -164,7 +164,7 @@
       return { c, ox: x0, oy: gy, rings: [cx, gy - 150, gy - 40, tw * 0.75], glow: [[cx, gy - 160, 18]] };
     },
     statue(o) {
-      const W = o.w * T, D = o.h * T, tall = o.tall || 96, top = tall + 30, c = canvas(W + 8, top + D + 4), g = c.getContext('2d'), s = STONE[o.stone === 'gold' ? 'marble' : o.stone || 'marble'], x0 = 4, gy = top + D, cx = x0 + W / 2;
+      const W = o.w * T, D = o.h * T, tall = o.tall || 96, top = tall + 30, c = canvas(W + 8, top + D + 4), g = c.getContext('2d'), s = STONE[o.base || (o.stone === 'gold' ? 'marble' : o.stone || 'marble')], x0 = 4, gy = top + D, cx = x0 + W / 2;
       block(g, x0 + 2, gy - 18, W - 4, 5, 13, s); block(g, x0 + 8, gy - 30, W - 16, 4, 12, s);
       rect(g, cx - 8, gy - 24, 16, 5, STONE.gold[1]); rect(g, cx - 6, gy - 23, 12, 1, STONE.gold[3]); rect(g, cx - 5, gy - 21, 10, 1, STONE.gold[3]);
       return { c, ox: x0, oy: gy, figure: { cx, by: gy - 30, tall, maxW: W + 30 } };
@@ -213,7 +213,7 @@
       return { c, ox: x0, oy: gy, perch: [[cx - W / 3, gy - 46], [cx + W / 3, gy - 46], [cx, gy - 52]] };
     },
     deck(o) {
-      const W = o.w * T, D = o.h * T, top = 34, c = canvas(W + 8, top + D + 4), g = c.getContext('2d'), s = STONE.marble, x0 = 4, gy = top + D;
+      const W = o.w * T, D = o.h * T, top = 34, c = canvas(W + 8, top + D + 4), g = c.getContext('2d'), s = o.stone === 'sand' ? STONE.sand : STONE.marble, x0 = 4, gy = top + D;
       // the balustrade along its front and sides
       for (let x = x0; x < x0 + W; x += 5) { rect(g, x, gy - 14, 3, 12, s[1]); rect(g, x, gy - 14, 1, 12, s[0]); }
       rect(g, x0 - 1, gy - 16, W + 2, 3, s[0]); rect(g, x0 - 1, gy - 13, W + 2, 1, s[3]);
@@ -276,6 +276,7 @@
       g.beginPath(); g.moveTo(cx + W * 0.28, gy - 22); g.lineTo(cx + W * 0.33, gy - 40); g.lineTo(cx + W * 0.18, gy - 30); g.closePath(); g.fill();
       for (let i = 0; i < 3; i++) { const x = x0 + 4 + r() * (W - 12), h = 6 + r() * 14; column(g, x, gy - 4 - h, 6, h + 2, s, false); }
       g.fillStyle = '#ecd6a0'; g.beginPath(); g.ellipse(cx, gy - 2, W / 2, 7, 0, 0, TAU); g.fill();
+      if (o.door) { g.fillStyle = '#2a1e14'; g.beginPath(); g.ellipse(cx, gy - 6, 8, 7, 0, Math.PI, TAU); g.fill(); rect(g, cx - 8, gy - 6, 16, 5, '#2a1e14'); g.fillStyle = '#ecd6a0'; for (let i = 0; i < 4; i++) g.fillRect(cx - 7 + i * 4, gy - 3 - (i % 2), 3, 2); }
       return { c, ox: x0, oy: gy, glow: [[cx - 9, gy - 21, 6], [cx + 9, gy - 21, 6]] };
     },
     pavilion(o) {

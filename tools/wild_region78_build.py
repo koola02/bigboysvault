@@ -27,6 +27,10 @@ PLANS = {
         ("sunscar_canyon", "Sunscar Canyon", 80, [49, 54], {"rock": 2, "fighting": 2, "fire": 2, "flying": 2, "dragon": 1, "steel": 1}, 2, None),
         ("hidden_temple", "The Hidden Temple", 82, [51, 56], {"psychic": 2, "fairy": 2, "dragon": 2, "ghost": 1, "electric": 1, "ice": 1}, 2.5, None),
         ("ancient_ruins", "Ancient Ruins", 85, [53, 58], {"ghost": 2, "dark": 2, "steel": 2, "rock": 1, "poison": 1}, 3, "solstice_ruins"),
+        # Release 29c: the pyramids you can enter and the Buried City.
+        ("moon_pyramid", "Pyramid Of The Moon", 78, [48, 53], {"ghost": 2, "dark": 2, "psychic": 1, "poison": 1, "bug": 1}, 1.5, "moon_pyramid"),
+        ("star_pyramid", "Pyramid Of The Stars", 78, [48, 53], {"psychic": 2, "steel": 2, "fairy": 1, "electric": 1, "rock": 1}, 1.5, "star_pyramid"),
+        ("buried_city", "The Buried City", 80, [50, 55], {"ground": 2, "rock": 2, "steel": 1, "ghost": 1, "dragon": 1}, 2, "buried_city"),
     ]),
     8: ("celestial", "Celestial Highlands", "", [
         ("haloreach", "Haloreach", 90, [50, 54], None, 0, None),
@@ -91,7 +95,11 @@ for n in which:
             a["without"] = (["rare"] if mp else ["common", "uncommon"]) if n == 8 else ["common"]
             if n == 8: a["own_shiny"] = True
         areas.append(a)
-    regions["regions"] = [r for r in regions["regions"] if r["id"] != rid] + [{"id": rid, "name": rname, "areas": areas}]
+    # (release 29c: kept in its place; the game counts regions by their order)
+    new = {"id": rid, "name": rname, "areas": areas}
+    at = next((i for i, r in enumerate(regions["regions"]) if r["id"] == rid), None)
+    if at is None: regions["regions"].append(new)
+    else: regions["regions"][at] = new
     print(rid, {a["id"]: len(a["wild"]) for a in areas}, len(everywhere), "everywhere")
 rp.write_bytes((json.dumps(regions, indent=2, ensure_ascii=False) + "\n").replace("\n", "\r\n").encode("utf-8"))
 data["regions"] = regions["regions"]

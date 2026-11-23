@@ -979,6 +979,9 @@
   // Release 29b: the sky of the Celestial Highlands (static/wild-sky.js): clouds in layers, far islands, flyers.
   const SKY = window.WASky && MONS ? window.WASky.create({ mons: MONS, data: () => D, hour: () => { const c = gameClock(); return c.h + c.m / 60; }, ctx: () => bg, cam: () => ({ ox: camX, oy: camY, bw: view.bw, bh: view.bh }), perches: (m) => (MONU ? MONU.perches(m) : []) }) : null;
   if (SKY && /[?&]lifetest=/.test(location.search)) window.__sky = SKY;
+  // Release 29c: the Solstice Desert's dunes, drifting sand, storms, heat haze and Pokémon moments (static/wild-desert.js).
+  const DSRT = window.WADesert && MONS ? window.WADesert.create({ mons: MONS, hour: () => { const c = gameClock(); return c.h + c.m / 60; }, ctx: () => bg, player: () => P }) : null;
+  if (DSRT && /[?&]lifetest=/.test(location.search)) window.__desert = DSRT;
   function solidNpc(m, x, y) { return m.npcs.some((n) => n.x === x && n.y === y); }
   // A gate is shut below its Trainer Level, unless the owner opened every region to this player.
   function gateShut(m, x, y) { return m.npcs.find((n) => n.blocks && n.blocks[0] === x && n.blocks[1] === y && npcBlocks(n) && !gateInside(m, n)); }
@@ -1491,6 +1494,7 @@
     if (chatPills.size) { const away = mode !== 'world'; chatPills.forEach((p) => { if (p.hidden !== away) p.hidden = away; }); } // release 26d: a waiting message's pill only while walking about, never over a menu, a battle or a screen
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
     if (SKY && mode !== 'title') SKY.update(dt, now, map(), { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
+    if (DSRT && mode !== 'title') DSRT.update(dt, now, map(), { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
     // Release 18k: nothing of the world shows under a battle, and little under the menu: drawing it there only spent
     // the phone's battery.
     frameNo++;
@@ -1543,6 +1547,17 @@
     bg.fillStyle = '#9c8676'; bg.fillRect(dx, dy, T, 2); bg.fillStyle = '#8a7464'; bg.fillRect(dx, dy + 2 + Math.round(d0 * 0.25), T, 1);
     bg.fillStyle = '#47392f'; bg.fillRect(dx + 3 + Math.round(hsh(x, y) * 9), dy + Math.round(Math.min(d0, d1) * 0.7), 2, 3);
     if (hsh(x + 3, y) > 0.55) { bg.fillStyle = '#5f8a48'; const rx = dx + 2 + Math.round(hsh(x, y + 3) * 12), rl = 4 + Math.round(hsh(x + 5, y) * Math.max(4, dm * 0.6)); bg.fillRect(rx, dy + 1, 1, rl); bg.fillStyle = '#7aa85a'; bg.fillRect(rx, dy + rl, 1, 1); }
+  }
+  // Release 29c: a sky bridge's rails where it crosses open sky: posts every few steps and a rope slung between them.
+  function skyBridge(m, x, y, dx, dy) {
+    const open = (a, b) => { const c = m.t[y + b] && m.t[y + b][x + a]; return c === '_' || c === ';'; };
+    const T = 16;
+    const rail = (vertical, at) => {
+      if (vertical) { const px = dx + at; if (y % 3 === 0) { bg.fillStyle = '#8a6a40'; bg.fillRect(px - 1, dy + 2, 3, 9); bg.fillStyle = '#e8c25a'; bg.fillRect(px - 1, dy + 1, 3, 2); } bg.strokeStyle = 'rgba(150,120,80,.9)'; bg.lineWidth = 1; bg.beginPath(); bg.moveTo(px + 0.5, dy + 3); bg.quadraticCurveTo(px + 0.5, dy + 8, px + 0.5, dy + T + 3); bg.stroke(); }
+      else { const py = dy + at; if (x % 3 === 0) { bg.fillStyle = '#8a6a40'; bg.fillRect(dx + 7, py - 8, 3, 9); bg.fillStyle = '#e8c25a'; bg.fillRect(dx + 7, py - 9, 3, 2); } bg.strokeStyle = 'rgba(150,120,80,.9)'; bg.lineWidth = 1; bg.beginPath(); bg.moveTo(dx, py - 6); bg.quadraticCurveTo(dx + 8, py - 4, dx + T, py - 6); bg.stroke(); }
+    };
+    if (open(-1, 0)) rail(true, 1); if (open(1, 0)) rail(true, T - 2);
+    if (open(0, -1)) rail(false, 2); if (open(0, 1)) rail(false, T - 1);
   }
   // A river pouring off an island's edge: a fall of water into the clouds, thinning to spray as it goes.
   function skyFall(m, x, y, dx, dy, now) {
@@ -1722,6 +1737,9 @@
       if (c === 'W') waterLook(m, x, y, dx, dy, now);
       if (skyOn && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') isleUnder(m, x, y, dx, dy); // release 29b
       if (skyOn && c === ';') skyFall(m, x, y, dx, dy, now);
+      if (skyOn && c === 'Q') skyBridge(m, x, y, dx, dy); // release 29c: rope rails and posts
+      if (skyOn && c === 'T') { const w = Math.sin(x * 0.45 + y * 0.18 - (now / 380) * SKY.wind()); if (w > 0.55) { bg.fillStyle = `rgba(255,255,236,${((w - 0.55) * 0.6).toFixed(3)})`; bg.fillRect(dx, dy, 16, 16); } } // the wind rolling over the grass
+      if (m.desert && DSRT && ground === 'dS') DSRT.shade(bg, m, x, y, dx, dy); // release 29c: the dunes
       if (!skyOn && m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
         bg.fillStyle = '#8a7a6a'; bg.fillRect(dx, dy, T, 6); bg.fillStyle = '#6a5a4c'; bg.fillRect(dx + 2, dy + 6, T - 4, 3); bg.fillStyle = '#4e4238'; bg.fillRect(dx + 5 + ((x * 3) % 4), dy + 9, 4, 3);
         bg.fillStyle = '#a89888'; bg.fillRect(dx, dy, T, 1); if ((x + y) % 3 === 0) { bg.fillStyle = '#5a8a4a'; bg.fillRect(dx + 3 + (x % 7), dy + 6, 1, 5); }
@@ -1850,6 +1868,7 @@
     if (skyOn) { SKY.push(things, ox, oy, view.bw, view.bh, now); over.push(() => SKY.over(bg, m, ox, oy, view.bw, view.bh, now)); } // release 29b
     if (MONU && m.monuments && mode !== 'title') MONU.push(things, m, ox, oy, view.bw, view.bh, now); // release 29c
     if (m.hall) over.push(() => hallAir(m, ox, oy, now)); // release 29c
+    if (m.desert && DSRT && mode !== 'title') { DSRT.push(things, m, ox, oy, view.bw, view.bh, now); over.push(() => DSRT.over(bg, m, ox, oy, view.bw, view.bh, now)); } // release 29c
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
     // Release 22a (the owner: "make sure that there are variety of moving cars showing up in random and appears from a
     // logical starting point and ends at a certain point"): Voltaris City's traffic. Each car comes in where a road

@@ -2437,7 +2437,7 @@
     rect(m, 68, 34, 62, 68, 'G'); zone(m, 68, 34, 62, 68, 'pyramid_valley');
     rect(m, 89, 30, 2, 6, 'L');
     const great = building(91, 42, 18, 13, 'pyramid', 'Great Pyramid');
-    shut(building(72, 64, 12, 9, 'pyramid', 'Pyramid Of The Moon')); shut(building(116, 64, 12, 9, 'pyramid', 'Pyramid Of The Stars'));
+    const moonP = building(72, 64, 12, 9, 'pyramid', 'Pyramid Of The Moon'), starP = building(116, 64, 12, 9, 'pyramid', 'Pyramid Of The Stars'); // (release 29c: open)
     rect(m, 99, 55, 2, 45, 'L'); zone(m, 99, 55, 2, 45, 'pyramid_valley');
     for (let y = 60; y <= 96; y += 6) { prop(97, y, 'statue'); prop(102, y, 'statue'); }
     for (const [x, y] of [[87, 58], [113, 58], [80, 80], [120, 80]]) prop(x, y, 'obelisk');
@@ -2472,8 +2472,69 @@
     sign(152, 122, 'The Temple Of The Sun. Its stair climbs to the Celestial Highlands, Region 8.');
     npc('priestess', 154, 121, 'miko', 'left', ['The stair beyond this door climbs to the Celestial Highlands. Only trainers of Level 90 and up may go on.'], { gate: 'sky', blocks: [153, 121], unlock: 90 });
     void temple; void great;
+    // ---------------------------------------------------------------- release 29c: an ancient civilisation in the sand
+    // The owner, 24 Nov 2026: "Make the desert feel like a vast ancient civilization rather than an empty sandy map ...
+    // Ancient pyramids of different sizes. Giant stone monuments. Desert canyons and cliffs. Underground ruins and
+    // partially buried structures. Beautiful oases ... Ancient stone bridges and pathways ... Hidden entrances beneath
+    // sand dunes ... Elevated platforms overlooking the desert. Large desert landmarks visible from a distance.
+    // Different types of vegetation and desert formations." The dunes themselves, the drifting sand, the storms, the heat
+    // haze and the desert's Pokémon moments are static/wild-desert.js.
+    m.monuments = [];
+    const W7 = m.w;
+    const clear = (x, y, w, h) => { m.props = m.props.filter((p) => !(p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) m.block.delete(j * W7 + i); };
+    const monument = (k, x, y, w, h, o = {}) => {
+      clear(x, y, w, h + 2);
+      const v = Object.assign({ k, x, y, w, h, stone: 'sand', base: 'sand' }, o);
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+        if (!inb(m, i, j)) continue;
+        if (o.posts && (i === x || i === x + w - 1) && !WALK.has(at(i, j))) continue;
+        if (!WALK.has(at(i, j)) && at(i, j) !== 'M') set(m, i, j, 'S');
+        if (!(o.posts && i > x && i < x + w - 1)) m.block.add(j * W7 + i);
+      }
+      if (o.door) { const dx = x + Math.floor(w / 2), dy = y + h - 1; m.block.delete(dy * W7 + dx); set(m, dx, dy, 'O'); v.doorAt = [dx, dy]; for (let j = dy + 1; j <= dy + 2; j++) { if (!WALK.has(at(dx, j))) set(m, dx, j, 'S'); m.block.delete(j * W7 + dx); } }
+      m.monuments.push(v);
+      return v;
+    };
+    // Desert formations: mesas and buttes standing out of the dunes.
+    for (const [cx, cy, rx, ry, s] of [[15, 51, 4, 2.5, 871], [53, 23, 4, 2, 872], [37, 99, 5, 2.5, 873], [118, 133, 4, 2, 874], [8, 18, 3, 2, 875], [60, 70, 3, 2, 876]]) { clear(Math.floor(cx - rx * 1.4), Math.floor(cy - ry * 1.4), Math.ceil(rx * 2.8) + 1, Math.ceil(ry * 2.8) + 1); blob(m, cx, cy, rx, ry, 'M', s, ['S', 'T'], 0.3); }
+    // Pyramids of every size across the sand.
+    for (const [x, y, w, h, name] of [[44, 60, 8, 6, 'Lesser Pyramid'], [8, 86, 7, 5, 'Pyramid Of The Sands'], [96, 124, 10, 7, 'Sunken Pyramid'], [30, 6, 6, 4, 'Little Pyramid']]) { clear(x, y, w, h + 1); shut(building(x, y, w, h, 'pyramid', name)); }
+    // The Colossus: Groudon carved from the rock, seen from far across the dunes.
+    monument('statue', 22, 16, 6, 3, { dex: 383, stone: 'sand', tall: 132, name: 'Colossus Of Groudon' });
+    sign(25, 20, 'The Colossus Of Groudon. The old ones say it was carved to hold the sun in the sky.');
+    // Ruins half under the sand; one stone head has a way down under it.
+    monument('buried', 50, 44, 6, 2, { seed: 11 }); monument('buried', 12, 68, 6, 2, { seed: 12 }); monument('buried', 76, 112, 6, 2, { seed: 14 });
+    const head = monument('buried', 34, 80, 6, 2, { seed: 13, door: true, name: 'A Buried Head' });
+    sign(31, 82, 'Sand pours into a dark opening under the stone head.');
+    // The oases: pavilions by the pools, palms, Pokémon resting in the shade.
+    monument('pavilion', 28, 115, 4, 2); monument('pavilion', 48, 137, 4, 2);
+    for (let y = 110; y < 148; y++) for (let x = 2; x < 68; x++) if (at(x, y) === 'G' && [[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => at(x + a, y + b) === 'W') && (x * 7 + y * 3) % 5 === 0 && !m.block.has(y * W7 + x) && !m.npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) < 2)) set(m, x, y, 'f');
+    m.npcs.push({ id: 'oasis_maractus', x: 46, y: 124, mon: 556, dir: 'left', lines: ['Maractus sways by the water, humming to itself.'] });
+    m.npcs.push({ id: 'oasis_hippopotas', x: 25, y: 128, mon: 449, dir: 'left', motion: 'sleep', lines: ['Hippopotas is asleep in the cool mud by the pool.'] });
+    m.npcs.push({ id: 'oasis_sandile', x: 60, y: 125, mon: 551, dir: 'left', lines: ['Sandile has come to drink. It keeps one eye on you.'] });
+    m.npcs.push({ id: 'oasis_cacnea', x: 12, y: 131, mon: 331, dir: 'right', lines: ['Cacnea stands very still in the shade. It might be a cactus.'] });
+    for (const [x, y] of [[46, 124], [25, 128], [60, 125], [12, 131]]) if (!WALK.has(at(x, y))) set(m, x, y, 'G');
+    // Pyramid Valley: the Pyramid Of The Sun Kings (stepped), Sigilyph guardians on the avenue, obelisks whose
+    // inscriptions glow, an arch over the way in from Sunspire.
+    monument('steppyramid', 106, 82, 12, 7, { name: 'Pyramid Of The Sun Kings' });
+    monument('statue', 92, 96, 4, 2, { dex: 561, stone: 'sand', tall: 70 }); monument('statue', 104, 96, 4, 2, { dex: 561, stone: 'sand', tall: 70, flip: true });
+    monument('obelisk', 87, 48, 2, 1); monument('obelisk', 111, 48, 2, 1);
+    monument('arch', 88, 33, 4, 1, { posts: true, stone: 'sand', name: 'The Valley Gate' });
+    // Sunscar Canyon: stone arches over the trail, a lookout on the top.
+    monument('arch', 139, 22, 5, 1, { posts: true, stone: 'sand' }); monument('arch', 145, 62, 5, 1, { posts: true, stone: 'sand' });
+    path(m, [[142, 15], [151, 15]], 'P', 2); for (let y = 15; y < 17; y++) for (let x = 142; x < 152; x++) m.z[y][x] = 'sunscar_canyon'; // (the way up to the lookout)
+    rect(m, 146, 7, 7, 3, 'P'); monument('deck', 146, 7, 7, 3, { pass: true, stone: 'sand', name: 'Sunscar Lookout' });
+    for (let j = 7; j < 10; j++) for (let i = 146; i < 153; i++) if (!(j === 7 || i === 146 || i === 152)) m.block.delete(j * W7 + i);
+    sign(149, 11, 'Sunscar Lookout. The whole desert, and on a clear day the clouds of Region 8.');
+    // The Hidden Temple: Arcanine guardians, Solgaleo in gold before the steps.
+    monument('statue', 137, 121, 4, 2, { dex: 59, stone: 'sand', tall: 58 }); monument('statue', 163, 121, 4, 2, { dex: 59, stone: 'sand', tall: 58, flip: true });
+    monument('statue', 147, 126, 4, 2, { dex: 791, stone: 'gold', tall: 80, name: 'Statue Of Solgaleo' });
+    // Desert plants: shrubs, agaves, dead trees and rocks among the cacti.
+    for (let i = 0, r = rand(877); i < 150; i++) { const x = 2 + Math.floor(r() * 176), y = 2 + Math.floor(r() * 146); const z = m.z[y][x]; if (at(x, y) !== 'S' && at(x, y) !== 'G') continue; if (z === 'sunspire' || m.block.has(y * W7 + x)) continue; prop(x, y, ['shrub', 'shrub', 'agave', 'deadtree', 'rocks'][Math.floor(r() * 5)], { c: Math.floor(r() * 3) }); }
     // ---------------------------------------------------------------- the ways in and out
     m.warps.push({ x: 89, y: 0, to: 'voltaris', tx: 34, ty: 147, dir: 'up' }, { x: 90, y: 0, to: 'voltaris', tx: 35, ty: 147, dir: 'up' });
+    m.warps.push({ x: moonP.door[0], y: moonP.door[1], to: 'moon_pyramid', tx: 15, ty: 26, dir: 'up' }, { x: starP.door[0], y: starP.door[1], to: 'star_pyramid', tx: 14, ty: 24, dir: 'up' });
+    m.warps.push({ x: head.doorAt[0], y: head.doorAt[1], to: 'buried_city', tx: 21, ty: 30, dir: 'up' });
     m.warps.push({ x: great.door[0], y: great.door[1], to: 'solstice_ruins', tx: 30, ty: 37, dir: 'up' });
     m.warps.push({ x: temple.door[0], y: temple.door[1], to: 'celestial', tx: 79, ty: 137, dir: 'up' }); // release 26c
     return m;
@@ -2536,6 +2597,7 @@
     island(32, 28, 26, 19, 921);
     blob(m, 24, 22, 7, 4.5, 'W', 922, ['G'], 0.25); blob(m, 46, 32, 6, 4, 'W', 923, ['G'], 0.25);
     fall(20, 22); fall(21, 22); fall(48, 32); fall(49, 32);
+    fall(19, 22); fall(22, 22); fall(47, 32); // (release 29c: the great falls, wider)
     zoneLand(2, 2, 64, 52, 'cloudfall_cascades');
     scrub(4, 4, 58, 46, 14, 924);
     scatter(m, 4, 4, 58, 46, 'E', 0.04, 925, ['G']);
@@ -2737,6 +2799,72 @@
     });
   }
 
+  // ------------------------------------------------------------------ Region 7's halls (release 29c)
+  // The owner: "Enormous ancient pyramids that players can enter ... Ancient underground chambers. Grand halls with
+  // enormous stone pillars. Hidden tombs and mysterious chambers ... Underground sanctuaries and treasure rooms." In
+  // sandstone (static/wild.js `hallTile`, 'sand'): drifts of sand (`D`) where wild Pokémon are met, carved walls with
+  // glowing inscriptions and torches, great columns, a wall that is only a curtain of light (`m`) to a hidden room.
+  // The Pyramid Of The Moon: the entrance passage, the antechamber, galleries each side, the burial chamber with
+  // Cofagrigus's sarcophagus, and behind a curtain of light the treasure room.
+  function moonPyramid(back) {
+    return grandHall('moon_pyramid', 'Pyramid Of The Moon', 32, 28, 'moon_pyramid', back, {
+      hall: 'sand',
+      rooms: [[14, 18, 4, 9], [8, 12, 16, 7], [11, 2, 10, 8], [15, 10, 2, 2], [1, 10, 6, 12], [7, 14, 1, 2], [25, 10, 6, 12], [24, 14, 1, 2], [1, 1, 8, 6]],
+      carpets: [[15, 5, 2, 22]],
+      mosaic: [[9, 13, 4, 4], [19, 13, 4, 4], [2, 11, 4, 4], [26, 11, 4, 4], [2, 17, 4, 4], [26, 17, 4, 4], [12, 3, 3, 3], [17, 3, 3, 3], [2, 2, 5, 3]],
+      columns: [[10, 16], [21, 16], [14, 21], [17, 21], [12, 7], [19, 7]],
+      hidden: [[3, 7, 2, 3]],
+      exit: [15, 27],
+      statues: [{ x: 14, y: 2, dex: 563, stone: 'sand', tall: 40 }],
+      crystals: [{ x: 2, y: 1, hue: [255, 210, 90] }, { x: 6, y: 1, hue: [255, 200, 80] }],
+      npcs: [
+        { id: 'moon_explorer', x: 17, y: 24, look: 'hiker', dir: 'left', lines: ['The Pyramid Of The Moon. Its builders slept by moonlight and worked by it too.', 'The inscriptions glow when no one is looking at them. Try it.'] },
+        { id: 'moon_sigilyph', x: 27, y: 13, mon: 561, dir: 'left', perch: true, lines: ['Sigilyph hangs in the air, still as a carving, watching the door.'] },
+      ],
+      signs: [{ x: 13, y: 9, text: 'Carved over the tomb: "Here sleeps the keeper of the moon. Wake it gently."' }],
+    });
+  }
+  // The Pyramid Of The Stars: the passage, the great star chamber, its shrine above with Sigilyph in gold, side rooms,
+  // and behind a curtain of light the star vault.
+  function starPyramid(back) {
+    return grandHall('star_pyramid', 'Pyramid Of The Stars', 30, 26, 'star_pyramid', back, {
+      hall: 'sand',
+      rooms: [[13, 17, 4, 8], [6, 8, 18, 10], [10, 1, 10, 6], [14, 7, 2, 1], [1, 9, 4, 7], [5, 12, 1, 2], [25, 9, 4, 7], [24, 12, 1, 2], [24, 1, 5, 5]],
+      carpets: [[14, 3, 2, 22]],
+      mosaic: [[7, 9, 4, 4], [19, 9, 4, 4], [7, 14, 4, 3], [19, 14, 4, 3], [2, 10, 2, 5], [26, 10, 2, 5], [11, 2, 3, 3], [16, 2, 3, 3]],
+      columns: [[10, 12], [19, 12], [13, 20], [16, 20]],
+      hidden: [[26, 6, 2, 3]],
+      exit: [14, 25],
+      statues: [{ x: 13, y: 1, dex: 561, stone: 'gold', tall: 44 }],
+      crystals: [{ x: 24, y: 1, hue: [120, 230, 255] }, { x: 27, y: 3, hue: [196, 150, 255] }],
+      npcs: [
+        { id: 'star_scholar', x: 16, y: 22, look: 'scientist', dir: 'left', lines: ['The ceiling once showed every star. The sand has eaten most of them.', 'There is a room no map shows. The light gives it away.'] },
+        { id: 'star_claydol', x: 25, y: 3, mon: 344, dir: 'down', lines: ['Claydol turns slowly in the dark, its eyes glowing one by one.'] },
+      ],
+      signs: [{ x: 12, y: 7, text: 'Sigilyph, the star guardian, cast in gold.' }],
+    });
+  }
+  // The Buried City: under the stone head in the Dune Sea, a city the sand swallowed: its sunken plaza of columns, the
+  // sanctuary with Regirock carved in stone, houses, a tunnel east, and behind a curtain of light the treasure room
+  // where Regirock itself stands.
+  function buriedCity(back) {
+    return grandHall('buried_city', 'The Buried City', 44, 32, 'buried_city', back, {
+      hall: 'sand',
+      rooms: [[20, 24, 4, 7], [6, 12, 32, 13], [16, 2, 12, 8], [21, 10, 2, 2], [1, 14, 4, 8], [5, 17, 1, 2], [39, 14, 4, 8], [38, 17, 1, 2], [36, 2, 7, 6]],
+      mosaic: [[7, 13, 6, 4], [30, 13, 6, 4], [7, 20, 6, 4], [30, 20, 6, 4], [16, 16, 4, 3], [24, 16, 4, 3], [2, 15, 2, 6], [40, 15, 2, 6], [17, 3, 3, 4], [24, 3, 3, 4], [37, 4, 2, 3]],
+      columns: [[10, 15], [14, 15], [29, 15], [33, 15], [10, 22], [14, 22], [29, 22], [33, 22]],
+      hidden: [[39, 8, 2, 6]],
+      exit: [21, 31],
+      statues: [{ x: 20, y: 2, dex: 377, stone: 'sand', tall: 56 }],
+      crystals: [{ x: 37, y: 2, hue: [255, 210, 90] }, { x: 40, y: 2, hue: [255, 190, 80] }],
+      npcs: [
+        { id: 'buried_archaeologist', x: 23, y: 27, look: 'hiker', dir: 'left', lines: ['A whole city, under the dunes! The stone head above was its gate.', 'The people who lived here carved Regirock everywhere. I wonder why.'] },
+        { id: 'buried_regirock', x: 40, y: 5, mon: 377, dir: 'down', lines: ['Regirock stands motionless among the treasure. Its lights blink, slowly, as if it is dreaming.'] },
+      ],
+      signs: [{ x: 19, y: 9, text: 'Carved on the wall: a figure of seven stones, guarding a city of gold.' }],
+    });
+  }
+
   // The Ancient Ruins (release 26b): halls under the Great Pyramid, dark: sand-drifted corridors, a sunken court.
   function solsticeRuins() {
     const m = grid(60, 40, 'c');
@@ -2763,6 +2891,7 @@
     maps.genesis_lab = genesisLab(['voltaris', 24, 11]); // release 23a
     maps.training_volt = trainingVolt(['voltaris', 94, 71]); // release 24c
     maps.solstice = solstice(); maps.solstice_ruins = solsticeRuins(); // release 26b: Region 7
+    maps.moon_pyramid = moonPyramid(['solstice', 78, 73]); maps.star_pyramid = starPyramid(['solstice', 122, 73]); maps.buried_city = buriedCity(['solstice', 37, 82]); // release 29c
     maps.celestial = celestial(); // release 26c: Region 8
     maps.sky_palace = skyPalace(['celestial', 104, 57]); maps.seraph_halls = seraphHalls(['celestial', 132, 111]); // release 29c
     // Release 20e: the cable car's two stations, inside.

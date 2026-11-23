@@ -391,6 +391,34 @@
         if (p.c === 0) px(2, top - 3, 12, 3, '#d8b480'); else { px(4, top - 2, 3, 2, '#e0c08a'); px(8, top - 1, 3, 1, '#e0c08a'); }
         break;
       }
+      // Release 29c: more of the desert's plants and stones.
+      case 'shrub': {
+        shadow(6, 2);
+        const gr = ['#8a8a4a', '#9a8a50', '#7a7a44'][p.c % 3];
+        ctx.fillStyle = gr; for (const [a, b, r] of [[5, 9, 4], [10, 8, 4], [8, 6, 4], [3, 7, 3], [12, 6, 3]]) { ctx.beginPath(); ctx.arc(x + a, y + b, r, 0, 7); ctx.fill(); }
+        ctx.fillStyle = 'rgba(255,240,180,.25)'; ctx.beginPath(); ctx.arc(x + 7, y + 5, 2.5, 0, 7); ctx.fill();
+        px(7, 11, 2, 3, '#6a5a3a');
+        break;
+      }
+      case 'agave': {
+        shadow(6, 2);
+        const gr = ['#5a8a6a', '#6a9a7a', '#4a7a5a'][p.c % 3];
+        for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.42; ctx.fillStyle = i % 2 ? gr : '#7aaa8a'; ctx.beginPath(); ctx.moveTo(x + 6, y + 12); ctx.lineTo(x + 8 + Math.cos(a) * 10, y + 12 + Math.sin(a) * 12); ctx.lineTo(x + 10, y + 12); ctx.closePath(); ctx.fill(); }
+        if (p.c === 2) { px(7, -8, 2, 10, '#8a7a4a'); px(6, -10, 4, 3, '#f0c040'); }
+        break;
+      }
+      case 'deadtree': {
+        shadow(7, 2);
+        ctx.strokeStyle = '#7a6044'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 8, y + 14); ctx.lineTo(x + 8, y - 6); ctx.moveTo(x + 8, y + 2); ctx.lineTo(x + 2, y - 6); ctx.moveTo(x + 8, y - 2); ctx.lineTo(x + 14, y - 10); ctx.moveTo(x + 8, y - 6); ctx.lineTo(x + 5, y - 12); ctx.stroke();
+        ctx.strokeStyle = '#9a8060'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 2, y - 6); ctx.lineTo(x - 1, y - 9); ctx.moveTo(x + 14, y - 10); ctx.lineTo(x + 16, y - 8); ctx.stroke();
+        break;
+      }
+      case 'rocks': {
+        ctx.fillStyle = 'rgba(10,14,30,.18)'; ctx.beginPath(); ctx.ellipse(x + 9, y + 13, 8, 3, 0, 0, 7); ctx.fill();
+        for (const [a, b, r, col] of [[6, 9, 5, '#b08a5a'], [12, 10, 4, '#9a7448'], [9, 6, 3, '#c8a06a']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x + a, y + b, r, r * 0.8, 0, 0, 7); ctx.fill(); }
+        px(4, 6, 3, 1, 'rgba(255,240,200,.5)');
+        break;
+      }
       case 'parked': car(ctx, { kind: ['sedan', 'hatch', 'suv', 'sedan', 'pickup', 'van', 'sports', 'hatch'][p.c % 8], colour: CARCOL[p.c % CARCOL.length], dir: p.dir, len: 1 }, x, y, now, night, true); break;
       default: break;
     }
