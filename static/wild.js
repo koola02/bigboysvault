@@ -800,7 +800,7 @@
   // idle animation (breathing, blinking), walking, flying, floating, slithering or hopping by their body.
   let dexIndex = null;
   const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || null; };
-  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, still: (dex, shiny, back) => spr(dex, { shiny, back }) }) : null;
+  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }) }) : null;
   // Indoors and in yards the biggest are held to the room there is (about two and a quarter tiles).
   const ROOM_CAP = 36;
   // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),
@@ -830,7 +830,7 @@
   }
   function drawBuddy(bud, x, y, now, st = B) {
     // Release 19j: with its body (`st`), so its legs keep time with its steps, it turns round naturally, flies at its height.
-    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, back: st.dir === 'up', flip: st.dir === 'right', seed: 0, cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
+    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: 0, cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
     const float = !FEET.has(bud.shape || '');
     const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.

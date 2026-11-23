@@ -1854,6 +1854,93 @@ pub async fn strip(State(app): State<App>, h: HeaderMap, Path(id): Path<String>)
     Ok(send(body))
 }
 
+// ---------------------------------------------------------------- walking in eight directions (release 22b)
+
+const PMD_UPSTREAM: &str = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite/";
+/// `GET /arcade/wild-adventures/walk/{num}`: a Pokémon's walk and idle animations in eight directions (the owner, 23 Nov
+/// 2026, yes to the sprite set with walk frames: "When buddy switches direction they are like papers being flipped ...
+/// they are just wiggling"): from PMD Sprite Collab (CC BY-NC 4.0, credited on the game page), fetched once and kept
+/// beside the pictures. JSON: {walk: {fw, fh, dur, png}, idle: {...}}, each sheet 8 rows (down, down-right, right,
+/// up-right, up, up-left, left, down-left), its frames side by side, `dur` in 1/60 s. 404 when the set has none.
+pub async fn walk(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let Ok(num) = id.parse::<u32>() else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    if !(1..=1025).contains(&num) {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    let file = SPRITE_DIR.join("pmd").join(format!("{num}.json"));
+    let send = |body: Vec<u8>| ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], body).into_response();
+    let none = || ([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response();
+    if let Ok(b) = tokio::fs::read(&file).await {
+        return Ok(if b.len() < 4 { none() } else { send(b) });
+    }
+    let base = format!("{PMD_UPSTREAM}{num:04}/");
+    let get = |url: String| {
+        let app = app.clone();
+        async move {
+            let res = app.http.get(url).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(15)).send().await.ok()?;
+            if !res.status().is_success() {
+                return None;
+            }
+            let b = res.bytes().await.ok()?;
+            (b.len() < 3_000_000).then(|| b.to_vec())
+        }
+    };
+    let save = |body: Vec<u8>| {
+        let file = file.clone();
+        async move {
+            if let Some(dir) = file.parent() {
+                let _ = tokio::fs::create_dir_all(dir).await;
+            }
+            let tmp = file.with_extension(format!("part{}", std::process::id()));
+            if tokio::fs::write(&tmp, &body).await.is_ok() {
+                let _ = tokio::fs::rename(&tmp, &file).await;
+            }
+        }
+    };
+    let Some(xml) = get(format!("{base}AnimData.xml")).await else {
+        save(b"{}".to_vec()).await;
+        return Ok(none());
+    };
+    let xml = String::from_utf8_lossy(&xml).to_string();
+    let anims = pmd_anims(&xml);
+    let mut out = serde_json::Map::new();
+    for name in ["Walk", "Idle"] {
+        let Some(mut a) = anims.iter().find(|a| a.0 == name).cloned() else { continue };
+        if let Some(target) = a.4.clone() {
+            if let Some(t) = anims.iter().find(|x| x.0 == target) {
+                a = t.clone();
+            }
+        }
+        let Some(png) = get(format!("{base}{}-Anim.png", a.0)).await else { continue };
+        use base64::Engine;
+        out.insert(name.to_lowercase(), json!({ "fw": a.1, "fh": a.2, "dur": a.3, "png": base64::engine::general_purpose::STANDARD.encode(&png) }));
+    }
+    if !out.contains_key("walk") {
+        save(b"{}".to_vec()).await;
+        return Ok(none());
+    }
+    let body = serde_json::to_vec(&Value::Object(out)).unwrap_or_default();
+    save(body.clone()).await;
+    Ok(send(body))
+}
+/// The animations in an AnimData.xml: (name, frame width, frame height, durations, the one it is a copy of).
+fn pmd_anims(xml: &str) -> Vec<(String, u32, u32, Vec<u32>, Option<String>)> {
+    let tag = |s: &str, t: &str| -> Option<String> { let a = s.find(&format!("<{t}>"))? + t.len() + 2; let b = s[a..].find(&format!("</{t}>"))? + a; Some(s[a..b].trim().to_string()) };
+    xml.split("<Anim>").skip(1).filter_map(|chunk| {
+        let chunk = chunk.split("</Anim>").next()?;
+        let name = tag(chunk, "Name")?;
+        let durs: Vec<u32> = chunk.split("<Duration>").skip(1).filter_map(|d| d.split("</Duration>").next()?.trim().parse().ok()).collect();
+        Some((name, tag(chunk, "FrameWidth").and_then(|v| v.parse().ok()).unwrap_or(0), tag(chunk, "FrameHeight").and_then(|v| v.parse().ok()).unwrap_or(0), durs, tag(chunk, "CopyOf")))
+    }).collect()
+}
+
 /// A picture from the cache, or fetched once from PokeAPI's collection and kept there (as `sprite` does).
 async fn sprite_bytes(app: &App, path: &str) -> Option<Vec<u8>> {
     if !sprite_path_ok(path) {

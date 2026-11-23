@@ -384,7 +384,7 @@
         }
         const im = h.monIcon(e.mon);
         const high = e.cat === 'flier' && e.alt > 20;
-        things.push({ y: high ? 1e7 + e.py : e.py + 15, draw: () => k.drawPoke(c, im, x, y, { moving: e.moving, motion: e.cat === 'water' ? 'swim' : '', seed: e.seed, flip: e.dir === 'right', body: e, emerge: e.emerge, alt: e.cat === 'flier' ? e.alt : null, perch: e.cat === 'flier' && e.perch }, now) });
+        things.push({ y: high ? 1e7 + e.py : e.py + 15, draw: () => k.drawPoke(c, im, x, y, { moving: e.moving, motion: e.cat === 'water' ? 'swim' : '', seed: e.seed, flip: e.dir === 'right', dir: e.dir, body: e, emerge: e.emerge, alt: e.cat === 'flier' ? e.alt : null, perch: e.cat === 'flier' && e.perch }, now) });
       }
       // Flocks, bats and the big flyers, over everything (they are in the air).
       for (const f of flocks) {
@@ -393,7 +393,7 @@
           if (!vis(mm.body.px, mm.body.py, 80, f.base + 40)) continue;
           const x = mm.body.px - ox, y = mm.body.py - oy;
           const alt = f.base + Math.sin(now / 900 + mm.seed) * (f.high ? 4 : 2);
-          things.push({ y: 1e7 + mm.body.py + (f.high ? 1e6 : 0), draw: () => k.drawPoke(c, h.monIcon(mm.dex), x, y, { motion: 'soar', seed: mm.seed, flip: f.vx > 0, body: mm.body, alt, far: f.far, alpha: f.high ? 0.9 : null }, now) }); // far up: smaller, a little hazy
+          things.push({ y: 1e7 + mm.body.py + (f.high ? 1e6 : 0), draw: () => k.drawPoke(c, h.monIcon(mm.dex), x, y, { motion: 'soar', seed: mm.seed, flip: f.vx > 0, dir: Math.abs(f.vx) >= Math.abs(f.vy) ? (f.vx > 0 ? 'right' : 'left') : (f.vy > 0 ? 'down' : 'up'), body: mm.body, alt, far: f.far, alpha: f.high ? 0.9 : null }, now) }); // far up: smaller, a little hazy
         }
       }
     }

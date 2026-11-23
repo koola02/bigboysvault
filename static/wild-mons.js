@@ -237,6 +237,67 @@
     function turning(s, now, g) { const to = s.flip ? -1 : 1; if (s.from === to) return 0; const p = (now - s.turnAt) / turnTime(g); return p >= 1 ? 0 : p; }
     function speck(s, x, y, vx, vy, life, col, r) { if (s.parts.length < 28) s.parts.push({ x, y, vx, vy, age: 0, life, col, r }); }
 
+    // ------------------------------------------------------------ walking in eight directions (release 22b)
+    // The owner, 23 Nov 2026 (yes to the sprite set with walk frames): each Pokémon's own walk and idle animations in
+    // eight directions (PMD Sprite Collab, served by src/wild_web.rs `walk`). Walking, its walk frames keep time with
+    // the ground it covers; standing, its idle; turning, it turns through the directions between, a step at a time;
+    // north and south are its own back and front. Where the set has none (and for Pokémon in winter clothes), the
+    // drawing below.
+    const ROWS = { down: 0, right: 2, up: 4, left: 6 };
+    const walks = new Map();
+    function walkGet(dex) {
+      if (!o.walk || dex > 1025) return null;
+      let w = walks.get(dex);
+      if (w) return w;
+      w = { ready: false }; walks.set(dex, w);
+      fetch(o.walk(dex), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+        if (!j || !j.walk) { w.none = true; return; }
+        let left = j.idle ? 2 : 1;
+        const finish = () => {
+          if (!w.walk) { w.none = true; return; }
+          try { // how tall the body is in the frames, and where its feet are
+            const s2 = w.walk, cv = document.createElement('canvas'); cv.width = s2.fw; cv.height = s2.fh; const g2 = cv.getContext('2d'); g2.drawImage(s2.img, 0, 0, s2.fw, s2.fh, 0, 0, s2.fw, s2.fh);
+            const d = g2.getImageData(0, 0, s2.fw, s2.fh).data; let top = -1, bot = -1;
+            for (let y = 0; y < s2.fh; y++) for (let x = 0; x < s2.fw; x++) if (d[(y * s2.fw + x) * 4 + 3] > 40) { if (top < 0) top = y; bot = y; }
+            w.bodyH = Math.max(4, bot - top + 1); w.foot = bot + 1;
+            w.ready = true;
+          } catch (_) { w.none = true; }
+        };
+        const sheet = (k, sj) => { const im = new Image(); im.onload = () => { const s2 = { img: im, fw: sj.fw, fh: sj.fh, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
+        sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle);
+      }).catch(() => { w.none = true; });
+      return w;
+    }
+    function drawWalk(c, w, dex, shiny, x, y, opt, now, m, moving, ph, lift, a) {
+      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc2 = H / w.bodyH;
+      const dir = opt.dir || (opt.back ? 'up' : opt.flip ? 'right' : 'down');
+      let row = ROWS[dir] != null ? ROWS[dir] : 0;
+      if (m) { // turning: a step through the directions between, every 70 ms
+        if (m.row == null) m.row = row;
+        if (m.row !== row && now - (m.rowAt || 0) > 70) { const dd = (row - m.row + 8) % 8; m.row = (m.row + (dd <= 4 ? 1 : 7)) % 8; m.rowAt = now; }
+        row = m.row;
+      }
+      const s2 = moving || !w.idle ? w.walk : w.idle;
+      if (row >= s2.rows) row = row % s2.rows;
+      let f = 0;
+      if (moving) f = Math.floor((((ph % 1) + 1) % 1) * s2.n) % s2.n;
+      else { let r = (now + (opt.seed || 0)) % s2.total; while (f < s2.n - 1 && r >= s2.dur[f]) { r -= s2.dur[f]; f++; } }
+      const fx = x + 8, fy = y + 16, swim = opt.motion === 'swim';
+      if (!swim) {
+        const k2 = lift > 7 ? 1 / (1 + (lift - 7) / 30) : 1;
+        c.globalAlpha = a * (lift > 7 ? 0.08 + 0.12 * k2 : 0.24) * (opt.far ? 0.5 : 1); c.fillStyle = '#000';
+        c.beginPath(); c.ellipse(fx, fy - 1, Math.max(4, H * 0.33) * (lift > 7 ? 0.45 + 0.4 * k2 : 1), Math.max(1.3, H * 0.1), 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
+      }
+      c.save(); c.globalAlpha = a;
+      if (swim) { c.beginPath(); c.rect(fx - s2.fw * sc2, fy - s2.fh * sc2 * 2, s2.fw * sc2 * 2, s2.fh * sc2 * 2 - 3); c.clip(); }
+      c.imageSmoothingEnabled = sc2 < 0.98;
+      c.drawImage(s2.img, f * s2.fw, row * s2.fh, s2.fw, s2.fh, Math.round(fx - (s2.fw * sc2) / 2), Math.round(fy - lift - w.foot * sc2), s2.fw * sc2, s2.fh * sc2);
+      c.restore(); c.imageSmoothingEnabled = false;
+      if (swim) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; const r2 = H * 0.32 + (Math.floor(now / 300) % 3); c.beginPath(); c.ellipse(fx, fy - 3, r2, r2 * 0.25, 0, 0, Math.PI * 2); c.stroke(); }
+      if (shiny) { const s3 = Math.floor(now / 250) % 3; c.fillStyle = '#fff6b0'; c.fillRect(fx - 6 + s3 * 4, fy - lift - H - 2 + s3, 2, 2); c.fillRect(fx + 4 - s3 * 3, fy - lift - H * 0.6 - s3, 1, 1); }
+      return true;
+    }
+
     // Draw a Pokémon standing on tile pixel (x, y) (its feet at the tile's bottom middle). opt: moving, back (walking
     // away), flip (facing right), seed, motion (sleep, swim, hover: a scene's own; soar: up in the sky), hop (a little
     // jump), alpha, cap, body (what moves it: its world position `px`/`py`, for speeds, gaits and turns), alt (a height
@@ -292,6 +353,18 @@
         const want = m.fast > 450 ? 1 : m.slow > 700 ? 0 : m.air > 0.5 ? 1 : 0;
         m.air = clamp(m.air + (want ? 1 : -1) * (m.dt / 650), 0, 1);
         if (m.air > 0.35) k = 'fly';
+      }
+      // Release 22b: its own walk in eight directions, where the set has it.
+      if (!opt.wear && opt.emerge == null && g.body !== 'burrow') {
+        const wk = walkGet(dex);
+        if (wk && wk.ready) {
+          let wl = 0;
+          if (opt.motion === 'swim') wl = -H * (opt.ride ? 0.2 : 0.35);
+          else if (k === 'fly') wl = opt.perch ? 0 : (opt.alt != null ? opt.alt : opt.motion === 'hover' ? 12 : alt(dex, opt) * (m && st.takeoff && !soar ? m.air : 1)) + Math.sin(t / 240) * 2;
+          else if (k === 'float') wl = 5 + Math.sin(t / 380) * 1.8;
+          wl += hopLift + (opt.hop ? 2 : 0);
+          return drawWalk(c, wk, dex, shiny, x, y, opt, now, m, moving, ph, wl, opt.alpha == null ? 1 : opt.alpha);
+        }
       }
       let lift = 0, sx = 1, sy = 1, rot = 0, mode = g.body, jx = 0;
       const up = clamp(H * 0.07, 1.2, 5);

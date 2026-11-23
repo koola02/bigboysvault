@@ -663,7 +663,7 @@
     function drawPoke(c, im, x, y, o, now) {
       // Release 17d: by species (size, idle animation, walking, flying ...), see static/wild-mons.js.
       // Release 19j: with its `body`, so its legs keep time with its steps, it turns round naturally and so on.
-      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', back: o.back, hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch, wear: o.wear }, now)) return;
+      if (h.mons && im && im.dex && h.mons.draw(c, im.dex, !!im.shinyMon, x, y, { moving: o.moving, flip: o.flip, seed: o.seed, motion: ['sleep', 'swim', 'hover', 'soar'].includes(o.motion) ? o.motion : '', back: o.back, hop: o.hop, alpha: o.alpha, cap: o.cap, body: o.body, emerge: o.emerge, far: o.far, alt: o.alt, perch: o.perch, wear: o.wear, dir: o.dir }, now)) return;
       if (!im || !im.complete || !im.naturalWidth) return;
       const k = (now + (o.seed || 0)), kind = o.moving ? 'walk' : o.motion || 'bob';
       let lift = 0, rot = 0, sx = 1, sy = 1;
@@ -754,7 +754,7 @@
             things.push({ y: e.py + 15.3, draw: () => c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) });
           } else {
             const im = h.monIcon(e.mon);
-            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', scale: e.scale, hop: ts.hop, body: e, wear: e.wear }, now) });
+            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', dir: e.dir, scale: e.scale, hop: ts.hop, body: e, wear: e.wear }, now) });
           }
           if (ts.emote) over.push(() => bubble(c, x, y - (e.mon ? 4 : 0), ts.emote, now));
         }
@@ -780,7 +780,7 @@
           things.push({ y: e.py + 15, draw: () => drawPoke(c, im, x, y - lift, { motion: 'bob', seed: e.seed, flip: e.dir === 'right', scale: 1 }, now) });
           over.push(() => { c.globalAlpha = 1 - jp; c.strokeStyle = '#ffffff'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x + 8, y + 15, 6 + jp * 10, 2 + jp * 3, 0, 0, Math.PI * 2); c.stroke();
             for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; c.fillStyle = '#e8f8ff'; c.fillRect(Math.round(x + 8 + Math.cos(a) * jp * 12), Math.round(y + 12 - Math.sin(jp * Math.PI) * 8 + Math.sin(a) * 3), 2, 2); } c.globalAlpha = 1; });
-        } else things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.def.water ? 'swim' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, body: e }, now) }); // release 20b: in the sea, swimming
+        } else things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: greeting ? 'hop' : e.def.water ? 'swim' : e.motion, seed: e.seed, flip: e.dir === 'right', dir: e.dir, scale: 1, body: e }, now) }); // release 20b: in the sea, swimming
         if (greeting) over.push(() => bubble(c, x, y - 4, '♥', now));
         else if (e.motion === 'sleep' && !e.moving) over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
@@ -825,7 +825,7 @@
         const im = h.monIcon(e.mon, e.shiny);
         // Release 19i (the owner, 23 Nov 2026: "Why does the big pokemon appear smaller at the house?"): a yard is out of
         // doors, so its Pokémon are their full size, as on the rest of the map (only the rooms indoors keep a limit).
-        things.push({ y: sortY(e, e.py + 15, 0), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', scale: 1, cap: 0, body: e }, now) });
+        things.push({ y: sortY(e, e.py + 15, 0), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: e.rest ? 'sleep' : e.motion, seed: e.seed, flip: e.dir === 'right', dir: e.dir, scale: 1, cap: 0, body: e }, now) });
         if (e.rest && e.motion !== 'float') over.push(() => bubble(c, x + 2, y - 2, 'z', now));
       }
       if (roam) roam.push(things, over, ox, oy, now);
