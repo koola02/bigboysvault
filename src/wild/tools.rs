@@ -139,10 +139,14 @@ pub fn gear_emblem(m: &Mon, ty: &str) -> f64 {
 }
 
 /// The shops: their map and their emblems (every type is sold somewhere).
-pub const TOOL_SHOPS: [(&str, &str, [&str; 6]); 3] = [
+pub const TOOL_SHOPS: [(&str, &str, [&str; 6]); 6] = [
     ("tools_valley", "Pinewood Poké Tools", ["normal", "grass", "bug", "flying", "poison", "electric"]),
     ("tools_ember", "Cinderpeak Poké Tools", ["fire", "rock", "ground", "steel", "fighting", "dragon"]),
     ("tools_azure", "Azureport Poké Tools", ["water", "ice", "psychic", "fairy", "ghost", "dark"]),
+    // Release 23a: the far regions' shops, each with its region's emblems.
+    ("tools_frost", "Snowcrest Poké Tools", ["ice", "steel", "water", "fairy", "flying", "normal"]),
+    ("tools_mire", "Murkhollow Poké Tools", ["ghost", "poison", "dark", "water", "bug", "grass"]),
+    ("tools_volt", "Voltaris Poké Tools", ["electric", "steel", "psychic", "normal", "fighting", "fire"]),
 ];
 const EVERY_SHOP: [&str; 10] = ["vital_core", "power_band", "guard_plate", "focus_lens", "calm_charm", "swift_anklet", "keen_scope", "mend_moss", "ward_charm", "lucky_bell"];
 fn shop_at(save: &Save) -> Option<&'static (&'static str, &'static str, [&'static str; 6])> {

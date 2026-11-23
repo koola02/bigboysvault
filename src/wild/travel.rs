@@ -9,17 +9,17 @@ use super::*;
 // map only through the doorways that join them; any jump right after Fly, Dig, the house tunnel or the way out.
 
 /// The maps joined by doorways and paths.
-pub(crate) const MAP_LINKS: [(&str, &str); 23] = [("duskmire", "voltaris"), ("voltaris", "underline"), ("frostveil", "duskmire"), ("duskmire", "mirebarrow"), ("frostveil", "cable_snowcrest"), ("frostveil", "cable_summit"), ("emberfall", "frostveil"), ("frostveil", "rimefang"), ("valley", "rocket_keep"), ("valley", "arena_valley"), ("emberfall", "arena_ember"), ("azure", "arena_azure"), ("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
-pub const MAPS: [&str; 24] = ["voltaris", "underline", "duskmire", "mirebarrow", "cable_snowcrest", "cable_summit", "frostveil", "rimefang", "rocket_keep", "arena_valley", "arena_ember", "arena_azure", "gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
+pub(crate) const MAP_LINKS: [(&str, &str); 33] = [("frostveil", "gym_frost"), ("frostveil", "arena_frost"), ("frostveil", "tools_frost"), ("duskmire", "gym_mire"), ("duskmire", "arena_mire"), ("duskmire", "tools_mire"), ("voltaris", "gym_volt"), ("voltaris", "arena_volt"), ("voltaris", "tools_volt"), ("voltaris", "genesis_lab"), ("duskmire", "voltaris"), ("voltaris", "underline"), ("frostveil", "duskmire"), ("duskmire", "mirebarrow"), ("frostveil", "cable_snowcrest"), ("frostveil", "cable_summit"), ("emberfall", "frostveil"), ("frostveil", "rimefang"), ("valley", "rocket_keep"), ("valley", "arena_valley"), ("emberfall", "arena_ember"), ("azure", "arena_azure"), ("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
+pub const MAPS: [&str; 34] = ["gym_frost", "arena_frost", "tools_frost", "gym_mire", "arena_mire", "tools_mire", "gym_volt", "arena_volt", "tools_volt", "genesis_lab", "voltaris", "underline", "duskmire", "mirebarrow", "cable_snowcrest", "cable_summit", "frostveil", "rimefang", "rocket_keep", "arena_valley", "arena_ember", "arena_azure", "gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
 /// The region a map belongs to.
 pub fn map_region(map: &str) -> Option<usize> {
     match map {
         "valley" | "cave" | "training" | "tools_valley" | "gym_valley" | "arena_valley" | "rocket_keep" => Some(0),
         "emberfall" | "obsidian" | "tools_ember" | "gym_ember" | "arena_ember" => Some(1),
         "azure" | "tools_azure" | "gym_azure" | "arena_azure" => Some(2),
-        "frostveil" | "rimefang" | "cable_snowcrest" | "cable_summit" => Some(3),
-        "duskmire" | "mirebarrow" => Some(4),
-        "voltaris" | "underline" => Some(5),
+        "frostveil" | "rimefang" | "cable_snowcrest" | "cable_summit" | "gym_frost" | "arena_frost" | "tools_frost" => Some(3),
+        "duskmire" | "mirebarrow" | "gym_mire" | "arena_mire" | "tools_mire" => Some(4),
+        "voltaris" | "underline" | "gym_volt" | "arena_volt" | "tools_volt" | "genesis_lab" => Some(5),
         _ => None,
     }
 }

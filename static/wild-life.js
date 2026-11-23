@@ -62,12 +62,24 @@
     { id: 'snowkid', map: 'frostveil', zones: ['snowcrest'], speed: 1.7, members: [{ look: 'snowkid' }, { mon: 361, role: 'ahead', wear: { scarf: '#e0393b' } }] },
     { id: 'woodsman', map: 'frostveil', zones: ['snowcrest', 'shiverwood'], speed: 1.2, observe: true, members: [{ look: 'woodsman' }, { mon: 216, role: 'follow', wear: { hat: '#c0392b', band: '#2a2a33' } }] },
     { id: 'carolers', map: 'frostveil', zones: ['snowcrest'], speed: 0.9, kind: 'duo', screens: false, members: [{ look: 'caroler' }, { look: 'elder', role: 'beside' }, { mon: 225, role: 'follow', wear: { scarf: '#2f6a3a' } }] },
+    // Release 23a (the owner: "continue with Regions 4–6 ... wandering trainers"): Hoshiyuki's shrine maiden on her
+    // rounds; in Duskmire Marsh a medium and her Greavard, a marsh ranger and Toedscool, two lantern-carrying kids and
+    // a Gastly; in Voltaris City commuters, a jogger and Electrike, a scientist and Porygon, an engineer and Magnemite.
+    { id: 'mikowalk', map: 'frostveil', zones: ['hoshiyuki'], speed: 1.0, observe: true, members: [{ look: 'miko' }, { mon: 873, role: 'follow' }] },
+    { id: 'medium', map: 'duskmire', zones: ['murkhollow', 'witherwood'], speed: 1.1, observe: true, members: [{ look: 'hexmaniac' }, { mon: 971, role: 'follow' }] },
+    { id: 'ranger', map: 'duskmire', zones: ['fogmire', 'peatbog'], speed: 1.4, members: [{ look: 'marshranger' }, { mon: 948, role: 'ahead' }] },
+    { id: 'lanternkids', map: 'duskmire', zones: ['murkhollow'], speed: 1.5, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 92, role: 'circle' }] },
+    { id: 'commuters', map: 'voltaris', zones: ['voltaris'], speed: 1.6, kind: 'duo', members: [{ look: 'officeworker' }, { look: 'trainerf', role: 'beside' }] },
+    { id: 'jogger', map: 'voltaris', zones: ['circuit_park', 'voltaris'], speed: 2.2, members: [{ look: 'jogger' }, { mon: 309, role: 'ahead' }] },
+    { id: 'labwalk', map: 'voltaris', zones: ['voltaris_labs'], speed: 1.1, observe: true, members: [{ look: 'scientist' }, { mon: 137, role: 'follow' }] },
+    { id: 'engineer', map: 'voltaris', zones: ['gigawatt_plant', 'rustbelt'], speed: 1.2, members: [{ look: 'engineer' }, { mon: 81, role: 'follow' }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
   const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
     ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku'],
-    ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers']];
-  const MAX_GROUPS = 25;
+    ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers'],
+    ['mikowalk'], ['medium', 'lanternkids'], ['ranger'], ['commuters', 'jogger'], ['labwalk'], ['engineer']];
+  const MAX_GROUPS = 33;
   // The regions' ambient Pokémon (release 12a, the owner's rules): three kinds a region, roaming only their own
   // ground (`near`: beside one of these tiles, `on`: on one of these), coming and going at random, greeting each other
   // when they meet. Separate from wild Pokémon: never battled, never caught, never in the way.
@@ -80,12 +92,31 @@
     { mon: 320, map: 'azure', zones: ['wailmer_bay', 'azureport'], on: 'W', near: 'SR6', water: true, count: 4, motion: 'swim', speed: 0.8, jump: true },
     { mon: 278, map: 'azure', zones: ['wailmer_bay', 'azureport', 'seabreeze'], on: 'S6', count: 4, motion: 'float', speed: 1.6 },
     { mon: 72, map: 'azure', zones: ['crystal_reef', 'seabreeze'], on: 'aW', water: true, count: 4, motion: 'float', speed: 0.6 },
+    // Release 23a. Frostveil Tundra: Snom inching over the snowfield, Wooloo rolling about the steppe, Eiscue by the
+    // lake's edge. Duskmire Marsh: Bramblin tumbling through Witherwood, Toedscool by the bog's pools, Greavard sniffing
+    // round the old houses. Voltaris City: Magnemite drifting round the plant's pylons, Plusle in the plant's grounds,
+    // Grimer by the labs.
+    { mon: 872, map: 'frostveil', zones: ['whitepine', 'pinehollow'], on: 'GT', count: 3, motion: 'bob', speed: 0.5 },
+    { mon: 831, map: 'frostveil', zones: ['howling_steppe', 'whitepine'], on: 'GT', count: 3, motion: 'hop', speed: 1.2 },
+    { mon: 875, map: 'frostveil', zones: ['mirrorice'], near: 'W', count: 2, motion: 'sway', speed: 0.7 },
+    { mon: 946, map: 'duskmire', zones: ['witherwood'], on: 'GT', count: 3, motion: 'hop', speed: 1.8 },
+    { mon: 948, map: 'duskmire', zones: ['peatbog', 'lanternfen'], near: 'WR', count: 3, motion: 'sway', speed: 0.6 },
+    { mon: 971, map: 'duskmire', zones: ['witherwood', 'sunken_hamlet'], on: 'GTP', count: 2, motion: 'wag', speed: 1.0 },
+    { mon: 81, map: 'voltaris', zones: ['gigawatt_plant'], near: '|', count: 3, motion: 'float', speed: 0.7 },
+    { mon: 311, map: 'voltaris', zones: ['gigawatt_plant'], on: 'GT', count: 2, motion: 'hop', speed: 1.4 },
+    { mon: 88, map: 'voltaris', zones: ['voltaris_labs'], on: 'G', count: 2, motion: 'sway', speed: 0.5 },
   ];
   // The regions' legendary sightings: very rare, a few seconds, never battled or caught.
   const LEGENDS = [
     { mon: 244, map: 'emberfall', zones: ['solstice'], on: '9', effect: 'fire', key: 'wa-entei', name: 'Entei', msg: "Entei appeared! It's watching you from the crater's rim..." },
     { mon: 382, map: 'azure', zones: ['moonlit'], on: 'W', water: true, far: true, effect: 'water', key: 'wa-kyogre', name: 'Kyogre', msg: 'Something huge is surfacing out at sea... Kyogre!', stays: true },
+    // Release 23a: Glastrier on the glacier, Pecharunt in Witherwood, Zapdos over the Gigawatt Plant.
+    { mon: 896, map: 'frostveil', zones: ['everfrost', 'aurora_ridge'], on: 'SG', effect: 'ice', key: 'wa-glastrier', name: 'Glastrier', msg: 'Glastrier appeared! Frost spreads from its hooves...' },
+    { mon: 1025, map: 'duskmire', zones: ['witherwood'], on: 'GT', effect: 'ghost', key: 'wa-pecharunt', name: 'Pecharunt', msg: 'Pecharunt appeared! It\u2019s peeking out at you from its shell...' },
+    { mon: 145, map: 'voltaris', zones: ['gigawatt_plant'], on: 'GT', effect: 'electric', key: 'wa-zapdos', name: 'Zapdos', msg: 'Zapdos appeared! Lightning crackles over the cooling towers...' },
   ];
+  // Each legend's glow and sparks: the ground glow, then three colours for what rises round it.
+  const GLOW = { fire: ['#ff8a2a', '#ffb347', '#ff5a1f', '#ffd27a'], ice: ['#9fdcff', '#e8f8ff', '#bfe9ff', '#ffffff'], ghost: ['#a06bff', '#c9a8ff', '#7a4ad1', '#e2ccff'], electric: ['#ffe14d', '#fff3a0', '#ffd000', '#ffffff'] };
   // Where people stop to watch Pinewood's screens (facing up).
   // Release 16e: Verdant Valley is 176 × 150 and Pinewood Village moved by (80, 74) (static/wild-map.js VALLEY_SHIFT).
   const SCREEN_SPOTS = [[153, 126], [155, 126], [154, 127], [135, 118], [146, 118]];
@@ -791,7 +822,7 @@
         const p = now - L.start, left = L.until - now, alpha = Math.max(0, Math.min(1, Math.min(p, left) / 700));
         // A glow on the ground, the Pokémon, and embers rising behind it.
         things.push({ y: L.py + 15, draw: () => {
-          c.globalAlpha = 0.35 * alpha + Math.sin(now / 160) * 0.08; c.fillStyle = L.def.effect === 'fire' ? '#ff8a2a' : '#5fb6ff';
+          c.globalAlpha = 0.35 * alpha + Math.sin(now / 160) * 0.08; c.fillStyle = (GLOW[L.def.effect] || ['#5fb6ff'])[0];
           c.beginPath(); c.ellipse(x + 8, y + 15, 14, 5, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
           if (L.def.effect === 'water') {
             // Kyogre rises out of the sea and sinks back: only its upper body shows above the water.
@@ -813,9 +844,10 @@
         over.push(() => {
           for (let i = 0; i < 10; i++) {
             const k = ((now / 1400) + i / 10) % 1, ex = x + 8 + Math.sin(i * 2.1 + now / 300) * 10, ey = y + 10 - k * 34;
-            c.globalAlpha = alpha * (1 - k); c.fillStyle = i % 3 ? '#ffb347' : '#ff5a1f'; c.fillRect(Math.round(ex), Math.round(ey), 2, 2);
+            const G = GLOW[L.def.effect] || GLOW.fire;
+            c.globalAlpha = alpha * (1 - k); c.fillStyle = i % 3 ? G[1] : G[2]; c.fillRect(Math.round(ex), Math.round(ey), 2, 2);
           }
-          if (p < 600) { c.globalAlpha = (1 - p / 600) * 0.7; c.strokeStyle = '#ffd27a'; c.lineWidth = 2; c.beginPath(); c.ellipse(x + 8, y + 10, 8 + p / 25, 4 + p / 60, 0, 0, Math.PI * 2); c.stroke(); }
+          if (p < 600) { c.globalAlpha = (1 - p / 600) * 0.7; c.strokeStyle = (GLOW[L.def.effect] || GLOW.fire)[3]; c.lineWidth = 2; c.beginPath(); c.ellipse(x + 8, y + 10, 8 + p / 25, 4 + p / 60, 0, 0, Math.PI * 2); c.stroke(); }
           c.globalAlpha = 1;
         });
       }

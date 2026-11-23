@@ -1784,6 +1784,95 @@
     rect(a, 41, 136, 18, 1, 'S'); for (let x = 41; x < 56; x++) a.z[136][x] = '';
     set(a, 41, 137, '6'); npc(a, 'boatman', 41, 137, 'fisher', 'up', ['The sandbar to the grotto only shows at low tide. The sea covers it again soon after!'], { gateKind: 'tide', blocks: [41, 136] });
     set(a, 63, 134, 'Y'); mark(a, 63, 134, 'A grotto whose walls glitter like a night sky.', { secret: 'diamond_grotto' });
+    // ================================================================ Regions 4 to 6 (release 23a)
+    // The owner, 23 Nov 2026: "continue with Regions 4–6: each region's gym, arena, Poké Tool Shop, wandering trainers,
+    // Pokémon sightings, three secret places and lore." Each in the corners kept for them.
+
+    // ---------------------------------------------------------------- Region 4: Frostveil Tundra
+    const f = maps.frostveil;
+    // Frostfang Camp (the Frostfang Poachers): the taiga's far north-west corner, down the trappers' narrow track.
+    rect(f, 4, 4, 13, 11, 'G'); zone(f, 4, 4, 13, 11, 'frostfang_camp');
+    scatter(f, 4, 4, 13, 11, 'T', 0.16, 801, ['G']);
+    rect(f, 17, 3, 1, 13, 'E');                                            // trees close the camp's open side
+    for (const [x, y] of [[6, 6], [13, 6], [6, 12], [13, 12]]) set(f, x, y, '&'); // the poachers' tents
+    for (const [x, y] of [[9, 6], [11, 6]]) set(f, x, y, 'K');               // their crates
+    rect(f, 16, 9, 8, 1, 'P');                                             // the trappers' track in from the taiga
+    for (let x = 17; x < 24; x++) { set(f, x, 8, 'E'); set(f, x, 10, 'E'); }
+    trainer(f, 'poacher_trapper', 22, 8, 'poacher', 'down', [22, 9]);
+    trainer(f, 'poacher_hunter', 20, 10, 'poacher2', 'up', [20, 9]);
+    trainer(f, 'poacher_boss', 18, 8, 'poacherboss', 'down', [18, 9]);
+    set(f, 10, 9, 'Y'); mark(f, 10, 9, 'The poachers’ cages, empty and open. Something stirs under the snow beside them.', { secret: 'frostfang_camp' });
+    // Aurora Shrine (a story): out on the Everfrost Glacier's far north-east, through a gap in the trees.
+    rect(f, 163, 5, 12, 10, 'S'); zone(f, 162, 4, 14, 12, 'aurora_shrine');
+    set(f, 162, 9, 'S'); set(f, 162, 10, 'S');
+    const shrine = { x: 166, y: 5, w: 7, h: 3, kind: 'shrine', name: 'Aurora Shrine', door: [-1, -1] }; rect(f, 166, 5, 7, 3, 'H'); f.buildings.push(shrine);
+    for (const [x, y] of [[165, 9], [173, 9], [165, 13], [173, 13]]) set(f, x, y, ',');  // stone lanterns
+    for (const [x, y] of [[163, 5], [174, 5], [163, 14], [174, 14]]) set(f, x, y, '~');  // ice crystals
+    set(f, 169, 9, 'Y'); mark(f, 169, 9, 'Aurora Shrine. The shrine maidens say the aurora itself built it.', { secret: 'aurora_shrine' });
+    // Moonfrost Hollow (only at night): the steppe's far south-east corner; the watcher lets people in after dark.
+    rect(f, 164, 134, 11, 11, 'G'); zone(f, 163, 133, 13, 13, 'moonfrost_hollow');
+    scatter(f, 164, 134, 11, 11, 'T', 0.14, 802, ['G']);
+    blob(f, 168, 137, 2.5, 1.5, 'W', 803, ['G', 'T']);
+    for (const [x, y] of [[165, 135], [173, 135], [165, 143], [173, 143]]) set(f, x, y, '~');
+    set(f, 163, 139, 'G');
+    set(f, 162, 138, 'G'); npc(f, 'moonwatcher', 162, 138, 'woodsman', 'down', ['The hollow past these trees only opens on frozen nights, when the ice glows. Come back after dark!'], { gateKind: 'night', blocks: [163, 139], opened: 'The ice is glowing. The hollow is open: go on in!' });
+    set(f, 170, 141, 'Y'); mark(f, 170, 141, 'Moonfrost Hollow. On frozen nights the ice here glows like the moon.', { secret: 'moonfrost_hollow' });
+
+    // ---------------------------------------------------------------- Region 5: Duskmire Marsh
+    const d = maps.duskmire;
+    // Hollowgrave Manor (the Mirewraith Gang): Witherwood's far north-west corner, up an old carriage track.
+    rect(d, 40, 4, 13, 11, 'G'); zone(d, 40, 4, 13, 11, 'hollowgrave_manor');
+    scatter(d, 40, 4, 13, 11, 'T', 0.16, 811, ['G']);
+    rect(d, 53, 3, 1, 13, 'E');
+    const manor = { x: 42, y: 5, w: 7, h: 4, kind: 'ruin', name: 'Hollowgrave Manor', door: [-1, -1] }; rect(d, 42, 5, 7, 4, 'H'); d.buildings.push(manor);
+    for (const [x, y] of [[41, 11], [44, 13], [47, 11], [50, 13]]) set(d, x, y, 'K'); // old gravestones
+    for (const [x, y] of [[50, 6], [50, 9]]) set(d, x, y, ',');
+    rect(d, 52, 9, 8, 1, 'P');
+    for (let x = 53; x < 60; x++) { set(d, x, 8, 'E'); set(d, x, 10, 'E'); }
+    trainer(d, 'wraith_lookout', 58, 8, 'wraith', 'down', [58, 9]);
+    trainer(d, 'wraith_smuggler', 56, 10, 'wraith2', 'up', [56, 9]);
+    trainer(d, 'wraith_boss', 54, 8, 'wraithboss', 'down', [54, 9]);
+    set(d, 45, 10, 'Y'); mark(d, 45, 10, 'The manor’s cellar door, hanging off one hinge. Something moves down there.', { secret: 'hollowgrave_manor' });
+    // Lantern Isle (a puzzle): east of the Sunken Hamlet's track, an isle in a still pond; four lanterns on the shore.
+    rect(d, 165, 4, 13, 8, 'W'); zone(d, 165, 4, 13, 8, 'lantern_isle');
+    rect(d, 168, 5, 7, 5, 'G'); scatter(d, 168, 5, 7, 5, 'T', 0.25, 812, ['G']);
+    rect(d, 172, 12, 4, 2, 'P'); for (let y = 12; y < 14; y++) for (let x = 172; x < 176; x++) d.z[y][x] = 'sunken_hamlet';
+    set(d, 171, 11, 'Q'); set(d, 172, 11, 'Q'); set(d, 171, 10, 'Q'); d.z[11][171] = 'lantern_isle'; d.z[11][172] = 'lantern_isle';
+    for (const [i, x, c] of [[1, 165, 'blue'], [3, 167, 'gold'], [0, 169, 'violet'], [2, 171, 'green']]) { set(d, x, 14, ','); mark(d, x, 14, `An old lantern with ${c === 'gold' ? 'a gold' : `a ${c}`} glass.`, { mirror: i, colour: c, puzzle: 'lantern_isle', what: 'lantern' }); }
+    set(d, 174, 14, 'Y'); mark(d, 174, 14, 'Carved on a post: "Light us as the night goes by: violet at dusk, blue at midnight, green in the small hours, gold at dawn."');
+    npc(d, 'fogkeeper', 172, 11, 'elder', 'left', ['Fog hides the isle until its lanterns are lit, in the order the post tells.'], { gateKind: 'flag', flag: 'lantern_isle', blocks: [171, 11], opened: 'The fog has lifted. Go on across to the isle.' });
+    set(d, 171, 6, 'Y'); mark(d, 171, 6, 'A little stone shrine on the isle. Its lamp has been dark for a hundred years.', { secret: 'lantern_isle' });
+    // The Drowned Bell (only at night): Lantern Fen's far south-east corner, a sunken bell tower in a black pool.
+    rect(d, 166, 136, 11, 11, 'G'); zone(d, 165, 135, 13, 13, 'drowned_bell');
+    blob(d, 172, 141, 4, 4, 'W', 813, ['G']);
+    for (let y = 136; y < 147; y++) for (let x = 166; x < 177; x++) if (d.t[y][x] === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => d.t[y + b] && d.t[y + b][x + a] === 'W') && (x + y) % 3) set(d, x, y, 'R');
+    const tower = { x: 173, y: 136, w: 4, h: 5, kind: 'clocktower', name: 'Drowned Bell Tower', door: [-1, -1] }; rect(d, 173, 136, 4, 5, 'H'); d.buildings.push(tower);
+    rect(d, 165, 140, 6, 1, 'Q');
+    set(d, 164, 139, 'G'); npc(d, 'bellringer', 164, 139, 'elder', 'down', ['I rang the chapel bell for fifty years before the marsh took it. It still rings, you know. Only at night.'], { gateKind: 'night', blocks: [165, 140], opened: 'Listen... the bell! It’s night. Go on, the boardwalk is safe.' });
+    set(d, 171, 140, 'Y'); mark(d, 171, 140, 'The drowned bell, just under the black water. Its rope still floats on top.', { secret: 'drowned_bell' });
+
+    // ---------------------------------------------------------------- Region 6: Voltaris City
+    const vc = maps.voltaris;
+    // Reactor Core (Team Rocket): fenced off at the east end of the Gigawatt Plant's grounds, up a single walkway.
+    rect(vc, 136, 36, 13, 11, 'X'); rect(vc, 137, 37, 11, 9, 'L'); zone(vc, 137, 37, 11, 9, 'reactor_core');
+    for (const [x, y] of [[138, 38], [146, 38], [138, 44], [146, 44]]) set(vc, x, y, '|');
+    for (const [x, y] of [[140, 38], [144, 38]]) set(vc, x, y, 'i');
+    set(vc, 142, 46, 'L'); vc.z[46][142] = 'reactor_core';
+    rect(vc, 142, 47, 1, 8, 'P'); for (let y = 47; y < 55; y++) { set(vc, 141, y, 'X'); set(vc, 143, y, 'X'); }
+    trainer(vc, 'rocket_core_1', 141, 53, 'grunt', 'right', [142, 53]);
+    trainer(vc, 'rocket_core_2', 143, 51, 'gruntf', 'left', [142, 51]);
+    trainer(vc, 'rocket_core_3', 141, 49, 'rocketadmin', 'right', [142, 49]);
+    set(vc, 142, 40, 'Y'); mark(vc, 142, 40, 'The reactor core, humming behind thick glass. Something inside is glowing.', { secret: 'reactor_core' });
+    // The Genesis Vault (a puzzle): inside the Genetics Lab, closed for years (`genesisLab`).
+    const glab = vc.buildings.find((b) => b.name === 'Genetics Lab');
+    if (glab) { glab.door = [24, 10]; set(vc, 24, 10, 'O'); vc.warps.push({ x: 24, y: 10, to: 'genesis_lab', tx: 9, ty: 13, dir: 'up' }); }
+    // Platform Zero (a story): off the subway's short north tunnel, a platform on no map.
+    const u = maps.underline;
+    rect(u, 40, 3, 12, 5, 'C'); zone(u, 40, 3, 12, 5, 'platform_zero');
+    rect(u, 41, 4, 10, 2, 'L');
+    rect(u, 40, 6, 12, 2, 'D');
+    set(u, 50, 4, 'Y'); mark(u, 50, 4, 'Platform Zero. The clock above it stopped at 0:00 fifty years ago.', { secret: 'platform_zero' });
+    set(u, 37, 9, 'C'); u.npcs.push({ id: 'oldcrew', x: 37, y: 9, look: 'clerk', dir: 'up', lines: ['Up this tunnel is a platform that isn’t on any map. Platform Zero, the old crews called it.', 'The last train never came. Some nights you can still hear it.'] });
   }
 
   // ------------------------------------------------------------------ the gateways to other regions (release 19l)
@@ -2009,6 +2098,87 @@
     maps.tools_valley = toolShop('tools_valley', 'Pinewood Poké Tools', ['valley', vt.door[0], vt.door[1] + 1], 'clerk', ['A Power Band on my Pikachu and it hits like a Raichu!', 'They sell Grass, Bug and Flying Emblems here. For Fire ones you go to Cinderpeak.']);
     maps.tools_ember = toolShop('tools_ember', 'Cinderpeak Poké Tools', ['emberfall', et.door[0], et.door[1] + 1], 'clerk', ['Cinderpeak smiths forge the best Fire and Steel Emblems in the land.', 'Mend Moss grows on the cooled lava. Pokémon wearing it heal a little every turn.']);
     maps.tools_azure = toolShop('tools_azure', 'Azureport Poké Tools', ['azure', at.door[0], at.door[1] + 1], 'clerk', ['Sailors swear by the Ward Charm. Nothing like a storm to teach you about bad luck!', 'Three tools alike make one of the next tier. The fee goes up as you climb.']);
+    // ================================================================ Regions 4 to 6 (release 23a)
+    // ---------------------------------------------------------------- Snowcrest: Hearth Row
+    // Snowcrest's rows were full, so Hearth Row, a walled quarter like Pinewood's Victory Row, is laid out on the steppe
+    // just east of town, its gate on the road east: Rimehold Gym, Frostspire Arena and the Poké Tool Shop.
+    const f = maps.frostveil;
+    rect(f, 124, 105, 24, 16, 'L'); zone(f, 123, 104, 26, 18, 'snowcrest');
+    rect(f, 123, 104, 26, 1, 'X'); rect(f, 123, 104, 1, 18, 'X'); rect(f, 148, 104, 1, 18, 'X'); rect(f, 123, 121, 26, 1, 'X');
+    rect(f, 135, 121, 2, 1, 'L');
+    for (const [x, y] of [[125, 105], [146, 105]]) set(f, x, y, '<');            // festive firs at the back corners
+    for (const [x, y] of [[133, 113], [138, 113], [133, 118], [138, 118]]) set(f, x, y, ',');
+    set(f, 125, 118, '*'); set(f, 146, 112, '*');
+    set(f, 134, 120, 'Y'); f.signs.push({ x: 134, y: 120, text: 'Hearth Row. Left: Rimehold Gym, the hall of the Rimefire. Right: Frostspire Arena. Ahead: the Poké Tool Shop.' });
+    const fg = townBuilding(f, 125, 106, 7, 5, 'gym_rime', 'Rimehold Gym');
+    f.warps.push({ x: fg.door[0], y: fg.door[1], to: 'gym_frost', tx: 7, ty: 19, dir: 'up' });
+    const fa = townBuilding(f, 134, 106, 11, 5, 'arena_frost', 'Frostspire Arena');
+    f.warps.push({ x: fa.door[0], y: fa.door[1], to: 'arena_frost', tx: 10, ty: 14, dir: 'up' });
+    const ft = townBuilding(f, 140, 114, 6, 3, 'toolshop', 'Poké Tool Shop');
+    f.warps.push({ x: ft.door[0], y: ft.door[1], to: 'tools_frost', tx: 6, ty: 7, dir: 'up' });
+    f.npcs.push({ id: 'rowskier', x: 128, y: 114, look: 'skierf', dir: 'right', lines: ['They built Hearth Row on the old Warden grounds. The Rimefire is right under our boots, they say.'] });
+    // ---------------------------------------------------------------- Murkhollow Town
+    const dm = maps.duskmire;
+    const dg = townBuilding(dm, 43, 65, 7, 5, 'gym_gloam', 'Gloamhall Gym');
+    dm.warps.push({ x: dg.door[0], y: dg.door[1], to: 'gym_mire', tx: 7, ty: 19, dir: 'up' });
+    const da = townBuilding(dm, 70, 64, 11, 5, 'arena_wisp', 'Wisplight Arena');
+    dm.warps.push({ x: da.door[0], y: da.door[1], to: 'arena_mire', tx: 10, ty: 14, dir: 'up' });
+    const dt = townBuilding(dm, 50, 75, 6, 3, 'toolshop', 'Poké Tool Shop');
+    dm.warps.push({ x: dt.door[0], y: dt.door[1], to: 'tools_mire', tx: 6, ty: 7, dir: 'up' });
+    // ---------------------------------------------------------------- downtown Voltaris
+    const vc = maps.voltaris;
+    const va2 = townBuilding(vc, 78, 48, 11, 5, 'arena_volt', 'Voltage Dome');
+    vc.warps.push({ x: va2.door[0], y: va2.door[1], to: 'arena_volt', tx: 10, ty: 14, dir: 'up' });
+    const vg2 = townBuilding(vc, 91, 48, 7, 5, 'gym_spark', 'Sparkworks Gym');
+    vc.warps.push({ x: vg2.door[0], y: vg2.door[1], to: 'gym_volt', tx: 7, ty: 19, dir: 'up' });
+    const vt2 = townBuilding(vc, 100, 49, 6, 3, 'toolshop', 'Poké Tool Shop');
+    vc.warps.push({ x: vt2.door[0], y: vt2.door[1], to: 'tools_volt', tx: 6, ty: 7, dir: 'up' });
+    // ---------------------------------------------------------------- inside
+    maps.gym_frost = gymHall('gym_frost', 'Rimehold Gym', ['frostveil', fg.door[0], fg.door[1] + 1], { gym: 'rimehold', floor: 'L', wall: 'Z', deco: 'p',
+      guide: ['Welcome to Rimehold Gym, the hall of the Rimefire! Blocks of ice bar the way. A Fire, Fighting, Rock or Steel move breaks them, or an Ice Pick.', 'Hearthwarden Sigrun waits at the top. Beat her two trainers first.'],
+      t1: ['rimehold_1', 'skierf'], t2: ['rimehold_2', 'woodsman'], warden: ['warden_sigrun', 'sigrun'] });
+    maps.gym_mire = gymHall('gym_mire', 'Gloamhall Gym', ['duskmire', dg.door[0], dg.door[1] + 1], { gym: 'gloamhall', floor: 'w', wall: 'Z', deco: 'p',
+      guide: ['Welcome to Gloamhall Gym, the hall of the Gloamfire! Thorny brambles and old crates block the way. Grass, Bug, Steel, Fire or Dark moves cut brambles; Fighting, Normal, Water or Rock moves break crates. Bramble Shears or a Pry Bar work too.', 'Hearthwarden Morrow waits at the top. Beat his two trainers first.'],
+      t1: ['gloamhall_1', 'hexmaniac'], t2: ['gloamhall_2', 'marshranger'], warden: ['warden_morrow', 'morrow'] });
+    maps.gym_volt = gymHall('gym_volt', 'Sparkworks Gym', ['voltaris', vg2.door[0], vg2.door[1] + 1], { gym: 'sparkworks', floor: 'L', wall: 'Z', deco: 'p',
+      guide: ['Welcome to Sparkworks Gym, the hall of the Sparkfire! Crates and cracked boulders block the way. Fighting, Normal, Water or Rock moves break crates; Fighting, Rock, Ground or Steel moves break boulders. A Pry Bar or a Rock Hammer work too.', 'Hearthwarden Vesna waits at the top. Beat her two trainers first.'],
+      t1: ['sparkworks_1', 'engineer'], t2: ['sparkworks_2', 'scientist'], warden: ['warden_vesna', 'vesna'] });
+    maps.arena_frost = arenaHall('arena_frost', 'Frostspire Arena', ['frostveil', fa.door[0], fa.door[1] + 1], { arena: 'frostspire',
+      ladder: [['fs_novice', 'snowkid'], ['fs_adept', 'skier'], ['fs_veteran', 'skierf'], ['fs_master', 'woodsman'], ['fs_paragon', 'skater']],
+      fan: ['They say the north once held a Concord of its own, for the Far Hearths. Nobody remembers who won.', 'Win the Daily Cup and your name goes on the board for everyone to see!'] });
+    maps.arena_mire = arenaHall('arena_mire', 'Wisplight Arena', ['duskmire', da.door[0], da.door[1] + 1], { arena: 'wisplight',
+      ladder: [['wl_novice', 'villager1'], ['wl_adept', 'hexmaniac'], ['wl_veteran', 'fisher'], ['wl_master', 'marshranger'], ['wl_paragon', 'elder']],
+      fan: ['The will-o’-wisps float in from the fen to watch the battles. Nobody minds. Nobody dares.', 'Arena Points buy tools rarer than any shop sells. Ask at the AP Exchange.'] });
+    maps.arena_volt = arenaHall('arena_volt', 'Voltage Dome', ['voltaris', va2.door[0], va2.door[1] + 1], { arena: 'voltdome',
+      ladder: [['vd_novice', 'jogger'], ['vd_adept', 'officeworker'], ['vd_veteran', 'engineer'], ['vd_master', 'scientist'], ['vd_paragon', 'gary']],
+      fan: ['The Voltage Dome runs on the Sparkfire. On cup days the whole block flickers.', 'Climb the Ladder in order: Novice, Adept, Veteran, Master, then the Paragon.'] });
+    maps.tools_frost = toolShop('tools_frost', 'Snowcrest Poké Tools', ['frostveil', ft.door[0], ft.door[1] + 1], 'clerkwinter', ['An Ice Emblem and a Swift Anklet, and my Eiscue skates rings round anyone.', 'They sell Ice, Steel and Fairy Emblems up here. For Ghost ones you go down to Murkhollow.']);
+    maps.tools_mire = toolShop('tools_mire', 'Murkhollow Poké Tools', ['duskmire', dt.door[0], dt.door[1] + 1], 'clerk', ['A Ward Charm keeps the bad dreams off. Every house in Murkhollow keeps one.', 'Ghost, Poison and Dark Emblems are sold here. The marsh is good for them.']);
+    maps.tools_volt = toolShop('tools_volt', 'Voltaris Poké Tools', ['voltaris', vt2.door[0], vt2.door[1] + 1], 'clerk', ['Electric Emblems, made with real Sparkfire. Well, that’s what the box says.', 'Three tools alike make one of the next tier. The fee goes up as you climb.']);
+  }
+
+  // ------------------------------------------------------------------ the Genetics Lab, inside (release 23a)
+  // Closed for years. The lab floor at the front (benches, plants, the staff's note), four terminals in the wall at
+  // the back, and behind the wall the Genesis Vault: its machines, and the capsule where the vault's secret waits
+  // (src/wild/secrets.rs `genesis_vault`: the terminals woken in order open it).
+  function genesisLab(back) {
+    const m = grid(20, 16, 'Z');
+    m.id = 'genesis_lab'; m.name = 'Genetics Lab'; m.indoor = true; m.lab = true;
+    rect(m, 1, 8, 18, 7, 'L');                                             // the lab floor
+    rect(m, 1, 2, 18, 5, 'L'); zone(m, 1, 2, 18, 5, 'genesis_vault');      // the vault
+    set(m, 10, 7, 'L'); m.z[7][10] = 'genesis_vault';                      // its door
+    for (const [x, y] of [[2, 2], [3, 2], [5, 2], [14, 2], [16, 2], [17, 2]]) set(m, x, y, '*'); // the vault's machines and tanks
+    for (const [x, y] of [[1, 6], [18, 6], [1, 9], [18, 9], [1, 13], [18, 13]]) set(m, x, y, 'p');
+    for (const x of [4, 5, 14, 15]) set(m, x, 11, 'j');
+    for (const x of [4, 5, 14, 15]) set(m, x, 12, 'q');
+    for (const [i, x, c] of [[1, 3, 'yellow'], [3, 6, 'blue'], [2, 13, 'green'], [0, 16, 'red']]) { set(m, x, 7, 't'); m.signs.push({ x, y: 7, text: `A terminal with a ${c} screen, dark and dusty.`, mirror: i, colour: c, puzzle: 'genesis_vault', what: 'terminal' }); }
+    set(m, 9, 8, 'b'); m.signs.push({ x: 9, y: 8, text: 'A note pinned to the shelf: "To open the vault, wake the terminals in the order the warning lights went out: red, yellow, green, blue."' });
+    set(m, 10, 3, '*'); m.signs.push({ x: 10, y: 3, text: 'A capsule of green glass, cracked from the inside.', secret: 'genesis_vault' });
+    set(m, 9, 15, 'e'); set(m, 10, 15, 'e'); rect(m, 9, 14, 2, 1, 'L');
+    m.warps.push({ x: 9, y: 15, to: back[0], tx: back[1], ty: back[2], dir: 'down' }, { x: 10, y: 15, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    m.npcs.push({ id: 'labguard', x: 11, y: 8, look: 'scientist', dir: 'left', lines: ['The vault has been sealed since the staff left. The terminals know the way in.'], gateKind: 'flag', flag: 'genesis_vault', blocks: [10, 7], opened: 'The vault door is open. I never thought I’d see it.' });
+    m.npcs.push({ id: 'labintern', x: 16, y: 11, look: 'officeworker', dir: 'left', lines: ['Project Genesis. That’s all anyone will say about this place.', 'The staff left in such a hurry. Their coffee cups are still on the desks.'] });
+    return m;
   }
 
   function build() {
@@ -2019,6 +2189,7 @@
     secretPlaces(maps);
     districts(maps);
     maps.rocket_keep = rocketKeep(['valley', 9, 145]);
+    maps.genesis_lab = genesisLab(['voltaris', 24, 11]); // release 23a
     // Release 20e: the cable car's two stations, inside.
     maps.cable_snowcrest = cableStation('cable_snowcrest', 'Snowcrest Cable Car Station', ['frostveil', 105, 114], 'Aurora Summit');
     maps.cable_summit = cableStation('cable_summit', 'Aurora Summit Station', ['frostveil', 98, 24], 'Snowcrest Town');

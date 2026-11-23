@@ -186,6 +186,24 @@
     snowkid: { name: 'Youngster', skin: '#f0c49a', hair: '#6b4220', style: 'short', top: '#ff8a3a', top2: '#ffd34d', legs: '#3a4a7a', shoes: '#5a3a2a', parka: true, fur: '#ffffff', beanie: '#3fa05a', pom: '#ffffff', scarf: '#e0393b', mitt: '#e0393b' },
     woodsman: { name: 'Woodsman', skin: '#c98a5a', hair: '#4a3020', style: 'short', eyes: 'line', top: '#c0392b', top2: '#2a2a33', legs: '#4a3a2a', shoes: '#3a2a20', coat: true, plaid: true, trapper: '#7a4f2e', mitt: '#7a4f2e' },
     caroler: { name: 'Old Lady', skin: '#e9b98c', hair: '#dcdcdc', style: 'long', top: '#2f6a3a', top2: '#e0393b', legs: '#2f6a3a', skirt: true, shoes: '#3a2a20', scarf: '#e0393b', beanie: '#e0393b', pom: '#ffffff', mitt: '#ffffff' },
+    // Release 23a: the people of Regions 4 to 6's gyms, arenas and secret places. The Far Hearths' Wardens (Sigrun in
+    // a white parka, Morrow in a long dusk-coloured coat, Vesna in an engineer's vest and goggles), the Frostfang
+    // Poachers in dark parkas, the Mirewraith Gang under their ghost sheets, and the marsh's and the city's people.
+    sigrun: { name: 'Hearthwarden Sigrun', skin: '#f4dcd0', hair: '#e8eef5', style: 'long', top: '#3a6fd1', top2: '#ffffff', legs: '#2a2f45', shoes: '#ffffff', parka: true, fur: '#ffffff', mitt: '#ffffff' },
+    morrow: { name: 'Hearthwarden Morrow', skin: '#e9cdb4', hair: '#3a3a44', style: 'long', top: '#2a2433', top2: '#6a5acd', legs: '#1f1a24', shoes: '#1f1a24', coat: true },
+    vesna: { name: 'Hearthwarden Vesna', skin: '#f0c49a', hair: '#ff9f1c', style: 'pony', top: '#ffd34d', top2: '#2a2f45', legs: '#2a2f45', shoes: '#2a2a33', goggles: true, vest: true },
+    poacher: { name: 'Frostfang Trapper', skin: '#e0b08a', hair: '#3a3020', style: 'short', top: '#4a4f5a', top2: '#8a2a2a', legs: '#2a2a33', shoes: '#2a2a33', parka: true, fur: '#8a7a6a', trapper: '#5a4a3a', mitt: '#2a2a33' },
+    poacher2: { name: 'Frostfang Hunter', skin: '#f0c49a', hair: '#5a3a22', style: 'pony', top: '#3a3f4a', top2: '#8a2a2a', legs: '#2a2a33', shoes: '#2a2a33', parka: true, fur: '#8a7a6a', beanie: '#2a2a33', pom: '#8a2a2a', mitt: '#2a2a33' },
+    poacherboss: { name: 'Frostfang Boss', skin: '#c98a5a', hair: '#1f1a1a', style: 'spiky', top: '#2a2a33', top2: '#c0392b', legs: '#1f1a24', shoes: '#1f1a24', parka: true, fur: '#dddddd', goggles: true, mitt: '#c0392b' },
+    wraith: { name: 'Mirewraith Lookout', skin: '#e9e4f0', hair: '#f4f2f8', style: 'long', top: '#dcd8e8', top2: '#a8a2bc', legs: '#dcd8e8', skirt: true, shoes: '#6a6a7a', coat: true },
+    wraith2: { name: 'Mirewraith Smuggler', skin: '#e9e4f0', hair: '#f4f2f8', style: 'long', top: '#cfc9dd', top2: '#8a84a0', legs: '#cfc9dd', skirt: true, shoes: '#4a4a5a', coat: true },
+    wraithboss: { name: 'Mirewraith Boss', skin: '#d0c8e0', hair: '#4a3a5a', style: 'spiky', top: '#3a2a4a', top2: '#a06bff', legs: '#2a1f33', shoes: '#1f1a24', coat: true },
+    hexmaniac: { name: 'Medium', skin: '#f4dcd0', hair: '#5a2a7a', style: 'long', top: '#3a2a4a', top2: '#a06bff', legs: '#3a2a4a', skirt: true, shoes: '#1f1a24' },
+    marshranger: { name: 'Marsh Ranger', skin: '#c98a5a', hair: '#3a3020', style: 'bucket', hat: '#4a6a3a', hat2: '#3a5a2a', top: '#5a7a4a', top2: '#3a4a2a', legs: '#4a4a3a', shoes: '#3a2a20', vest: true },
+    scientist: { name: 'Scientist', skin: '#f0c49a', hair: '#8a8a95', style: 'short', top: '#ffffff', top2: '#6cb8ff', legs: '#2a2f45', shoes: '#2a2a33', coat: true },
+    engineer: { name: 'Engineer', skin: '#c98a5a', hair: '#2a2020', style: 'cap', hat: '#ffd34d', hat2: '#e0b020', top: '#ff7a2a', top2: '#ffd34d', legs: '#2a2f45', shoes: '#3a2a20', vest: true },
+    officeworker: { name: 'Office Worker', skin: '#f0c49a', hair: '#3a2a20', style: 'short', top: '#2a2f45', top2: '#ffffff', legs: '#2a2f45', shoes: '#1f1a24' },
+    jogger: { name: 'Jogger', skin: '#e0a878', hair: '#2a2020', style: 'pony', top: '#5ee0d0', top2: '#ffffff', legs: '#2a2a33', shoes: '#ff6a8a', shorts: true },
   };
   // Release 19a: a game event as a short phrase for the map.
   function shortLine(e) {
@@ -1398,6 +1416,7 @@
       if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
       if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
       if (c === 'Z' && y >= 2) ground = 'z';
+      if (m.lab && c === '*') ground = 'L'; // release 23a: the Genetics Lab's machines and tanks stand on its floor
       if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
       if (c === 'W' && m.dark) ground = 'cw';
       if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
@@ -1502,7 +1521,7 @@
       } });
       if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
-      if (m.keep && '#&*'.includes(c) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
+      if (((m.keep && '#&*'.includes(c)) || (m.lab && c === '*')) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
       if (m.keep && c === '$' && m.t[y][x - 1] !== '$' && window.WARegion) { const im = window.WARegion.keepProp('$', 0); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx, dy + 16 - im.height) }); }
       if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
       if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
@@ -1900,7 +1919,7 @@
     if (npc.song) { await songPuzzle(npc); return; }
     if (npc.gateKind) {
       const open = !npcBlocks(npc);
-      const opened = { night: 'The stars are out. The path up the hill is open: go on up!', tide: 'Low tide! The sandbar is out. Hurry across before the sea comes back.', flag: 'The door of glass stands open now. Go on through.' }[npc.gateKind];
+      const opened = npc.opened || { night: 'The stars are out. The path up the hill is open: go on up!', tide: 'Low tide! The sandbar is out. Hurry across before the sea comes back.', flag: 'The door of glass stands open now. Go on through.' }[npc.gateKind];
       await say([open ? opened : npc.lines[0]], { who: (LOOKS[npc.look] || {}).name, look: npc.look });
       return;
     }
@@ -2756,17 +2775,26 @@
     try { j = await api('featured', { secret: sign.secret, mon }); } catch (e) { toast(e.message); mode = 'world'; return; }
     await battle(j.events || []);
   }
-  // The Mirror Halls: touch the mirrors in the order of the day (red, gold, white, blue).
-  let mirrorSeq = [];
+  // The Mirror Halls: touch the mirrors in the order of the day (red, gold, white, blue). Release 23a: the same kind of
+  // puzzle at Lantern Isle (light the lanterns as the night goes by) and the Genesis Vault (wake the terminals in the
+  // order the warning lights went out); a sign says which (`puzzle`) and what it is (`what`).
+  const PUZZLES = {
+    mirror_halls: { who: 'Mirror', done: 'The mirrors are quiet. The door of glass stands open.', wrong: (c) => `The ${c} mirror flickers and every mirror goes dark. Start again.`, on: (c) => `The ${c} mirror begins to glow.`, solved: 'Every mirror lights up at once. Somewhere close by, a door of glass slides open!' },
+    lantern_isle: { who: 'Lantern', done: 'All four lanterns burn blue. The fog has lifted off the isle.', wrong: (c) => `The ${c} lantern sputters, and every lantern goes out. Start again.`, on: (c) => `The ${c} lantern flickers into light.`, solved: 'All four lanterns flare blue at once, and the fog over the isle rolls away!' },
+    genesis_vault: { who: 'Terminal', done: 'Every terminal is awake. The vault door stands open.', wrong: (c) => `The ${c} terminal buzzes, and every screen goes dark. Start again.`, on: (c) => `The ${c} terminal wakes up.`, solved: 'All four terminals light up at once. Behind the wall, the vault door unlocks with a heavy clunk!' },
+  };
+  let mirrorSeq = [], mirrorOf = '';
   async function mirrorTouch(sign) {
-    if (((S.secrets || {}).flags || []).includes('mirror_halls')) { await say(['The mirrors are quiet. The door of glass stands open.'], { who: 'Mirror' }); return; }
-    if (sign.mirror !== mirrorSeq.length) { mirrorSeq = []; snd.ui('error'); await say([`The ${sign.colour} mirror flickers and every mirror goes dark. Start again.`], { who: 'Mirror' }); return; }
+    const id = sign.puzzle || 'mirror_halls', Z = PUZZLES[id] || PUZZLES.mirror_halls;
+    if (mirrorOf !== id) { mirrorSeq = []; mirrorOf = id; }
+    if (((S.secrets || {}).flags || []).includes(id)) { await say([Z.done], { who: Z.who }); return; }
+    if (sign.mirror !== mirrorSeq.length) { mirrorSeq = []; snd.ui('error'); await say([Z.wrong(sign.colour)], { who: Z.who }); return; }
     mirrorSeq.push(sign.mirror); snd.note([60, 64, 67, 72][sign.mirror]);
-    if (mirrorSeq.length < 4) { await say([`The ${sign.colour} mirror begins to glow.`], { who: 'Mirror' }); return; }
+    if (mirrorSeq.length < 4) { await say([Z.on(sign.colour)], { who: Z.who }); return; }
     mirrorSeq = [];
-    try { await api('solve', { secret: 'mirror_halls' }); } catch (e) { toast(e.message); return; }
+    try { await api('solve', { secret: id }); } catch (e) { toast(e.message); return; }
     snd.jingle('item');
-    await say(['Every mirror lights up at once. Somewhere close by, a door of glass slides open!'], { who: 'Mirror' });
+    await say([Z.solved], { who: Z.who });
   }
   // The Silent Lighthouse: play the keeper's song on five notes.
   const SONG = [64, 62, 60, 62, 64, 64, 64], NOTES = [['Do', 60], ['Re', 62], ['Mi', 64], ['Fa', 65], ['Sol', 67]];

@@ -36,13 +36,19 @@ const CONCORD: [(&str, [&str; 3]); 6] = [
     ("Concord Champion Halloran", ["charizard", "snorlax", "jolteon"]),
 ];
 
+/// The Marks the Grand Tournament asks for (release 23a): the old Concord's three Hearths. The Far Hearths' Marks
+/// (Rime, Gloam, Spark) are earned in Regions 4 to 6 but never needed here.
+pub const GRAND_MARKS: [&str; 3] = ["root", "forge", "tide"];
+pub fn grand_marks(save: &Save) -> usize {
+    GRAND_MARKS.iter().filter(|m| save.marks.contains(**m)).count()
+}
 /// Enter this week (needs all three Marks): three different Pokémon from the team.
 pub fn grand_register(save: &mut Save, ids: &[u64], now: i64) -> Out {
     if !ARENAS.iter().any(|a| a.map == save.map) {
         return Err("The Concord Herald is in the battle arenas.".into());
     }
-    if save.marks.len() < GYMS.len() {
-        return Err(format!("The Grand Tournament is for trainers who carry all three Hearth Marks. You have {}.", save.marks.len()));
+    if grand_marks(save) < GRAND_MARKS.len() {
+        return Err(format!("The Grand Tournament is for trainers who carry the three old Hearth Marks: Root, Forge and Tide. You have {}.", grand_marks(save)));
     }
     let week = grand_week(now);
     if save.grand.as_ref().is_some_and(|g| g.week == week && (g.won > 0 || g.out)) {
@@ -181,7 +187,7 @@ pub fn grand_board(c: &Connection, now: i64) -> rusqlite::Result<Value> {
 pub fn grand_view(save: &Save, now: i64) -> Value {
     let week = grand_week(now);
     let g = save.grand.clone().filter(|g| g.week == week);
-    json!({ "entered": g.is_some(), "team": g.as_ref().map(|g| g.team.clone()).unwrap_or_default(), "won": g.as_ref().map_or(0, |g| g.won), "out": g.as_ref().is_some_and(|g| g.out), "marks": save.marks.len(), "need": GYMS.len(), "rounds": GRAND_ROUNDS })
+    json!({ "entered": g.is_some(), "team": g.as_ref().map(|g| g.team.clone()).unwrap_or_default(), "won": g.as_ref().map_or(0, |g| g.won), "out": g.as_ref().is_some_and(|g| g.out), "marks": grand_marks(save), "need": GRAND_MARKS.len(), "rounds": GRAND_ROUNDS })
 }
 
 #[cfg(test)]
@@ -216,6 +222,11 @@ mod tests {
         let mine: Vec<u64> = ["charmander", "squirtle", "bulbasaur"].iter().map(|k| { let (id, _) = me.add_mon(Mon::new(k, 45, false, &mut rng)); id }).collect();
         me.party = mine.clone();
         assert!(grand_register(&mut me, &mine, now).unwrap_err().contains("Hearth Marks"));
+        // Release 23a: the Far Hearths' Marks don't count; the old Concord's three do.
+        for m in ["rime", "gloam", "spark"] {
+            me.marks.insert(m.into());
+        }
+        assert!(grand_register(&mut me, &mine, now).is_err(), "the Rime, Gloam and Spark Marks alone aren't enough");
         for g in &GYMS {
             me.marks.insert(g.mark.into());
         }

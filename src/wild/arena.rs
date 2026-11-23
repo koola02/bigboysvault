@@ -12,6 +12,8 @@
 //! - **The AP Exchange**: Arena Points for Poké Tools too rare to buy (Very Rare, Ultra Rare, Epic, any kind).
 //! - Other trainers in the arena can be challenged to a live battle, as anywhere (release 10h).
 //! The Grand Tournament, for trainers with all three Hearth Marks, is release 19f.
+//! Release 23a: Frostspire Arena (Snowcrest's Hearth Row), Wisplight Arena (Murkhollow Town) and the Voltage Dome
+//! (downtown Voltaris), tiers 4 to 6.
 
 use super::*;
 
@@ -23,14 +25,17 @@ pub struct Arena {
     pub tier: u64,
     pub ladder: [&'static str; 5],
 }
-pub const ARENAS: [Arena; 3] = [
+pub const ARENAS: [Arena; 6] = [
     Arena { id: "greenfire", map: "arena_valley", name: "Greenfire Arena", tier: 1, ladder: ["gf_novice", "gf_adept", "gf_veteran", "gf_master", "gf_paragon"] },
     Arena { id: "cinderring", map: "arena_ember", name: "Cinder Ring", tier: 2, ladder: ["cr_novice", "cr_adept", "cr_veteran", "cr_master", "cr_paragon"] },
     Arena { id: "tidebreak", map: "arena_azure", name: "Tidebreak Arena", tier: 3, ladder: ["tb_novice", "tb_adept", "tb_veteran", "tb_master", "tb_paragon"] },
+    Arena { id: "frostspire", map: "arena_frost", name: "Frostspire Arena", tier: 4, ladder: ["fs_novice", "fs_adept", "fs_veteran", "fs_master", "fs_paragon"] },
+    Arena { id: "wisplight", map: "arena_mire", name: "Wisplight Arena", tier: 5, ladder: ["wl_novice", "wl_adept", "wl_veteran", "wl_master", "wl_paragon"] },
+    Arena { id: "voltdome", map: "arena_volt", name: "Voltage Dome", tier: 6, ladder: ["vd_novice", "vd_adept", "vd_veteran", "vd_master", "vd_paragon"] },
 ];
 pub const LADDER_RANKS: [&str; 5] = ["Novice", "Adept", "Veteran", "Master", "Paragon"];
 /// The ladders' challengers (the same trainer battles as the gyms').
-pub const ARENA_LADDER: [Blocker; 15] = [
+pub const ARENA_LADDER: [Blocker; 30] = [
     Blocker { id: "gf_novice", name: "Novice Pell", secret: "", mon: "pidgeotto", level: 18, team: &[("rattata", 16)], before: "First rung of the Greenfire Ladder! Everyone starts here. Even the Paragons did.", after: "You'll climb fast. Adept Wren is next." },
     Blocker { id: "gf_adept", name: "Adept Wren", secret: "", mon: "raticate", level: 22, team: &[("butterfree", 20), ("pikachu", 20)], before: "Adepts fight with their heads, not just their fists. Ready to think?", after: "Clever. Veteran Moss won't make it so easy." },
     Blocker { id: "gf_veteran", name: "Veteran Moss", secret: "", mon: "fearow", level: 26, team: &[("gloom", 24), ("nidorino", 24)], before: "I've been on this ladder since before Victory Row had a name. Show me something new.", after: "Something new indeed. Master Juniper's watching you now." },
@@ -46,6 +51,21 @@ pub const ARENA_LADDER: [Blocker; 15] = [
     Blocker { id: "tb_veteran", name: "Veteran Fen", secret: "", mon: "slowbro", level: 56, team: &[("jynx", 54), ("dewgong", 54)], before: "Slow and steady wins the tide. Let's see.", after: "Faster and steadier. Master Caspian next." },
     Blocker { id: "tb_master", name: "Master Caspian", secret: "", mon: "lapras", level: 60, team: &[("raichu", 58), ("cloyster", 58), ("tentacruel", 58)], before: "I've sailed every sea on this coast. None of them beat me. Will you?", after: "A new sea, then. The Paragon is yours to face." },
     Blocker { id: "tb_paragon", name: "Paragon Maris", secret: "", mon: "blastoise", level: 65, team: &[("gyarados", 62), ("jolteon", 62), ("starmie", 62), ("lapras", 62)], before: "Paragon of Tidebreak. The tide turns for no one. Turn it, if you can.", after: "You turned it. Come back; I'll be turning it back." },
+    Blocker { id: "fs_novice", name: "Novice Tove", secret: "", mon: "bewear", level: 56, team: &[("komala", 54)], before: "First rung of the Frostspire! Everybody slips on the ice at first. Let's see if you do.", after: "No slipping at all. Adept Kalle is next." },
+    Blocker { id: "fs_adept", name: "Adept Kalle", secret: "", mon: "toxapex", level: 60, team: &[("lycanroc", 58), ("ribombee", 58)], before: "Up here we say: dress warm and battle smart. I only did one of those today.", after: "Smart enough to beat me. Veteran Inga won't go easy." },
+    Blocker { id: "fs_veteran", name: "Veteran Inga", secret: "", mon: "golisopod", level: 64, team: &[("mudsdale", 62), ("salazzle", 62)], before: "Twenty winters on this ladder. I don't feel the cold any more. Do you?", after: "You don't either. Master Halvard is watching." },
+    Blocker { id: "fs_master", name: "Master Halvard", secret: "", mon: "dragapult", level: 68, team: &[("tsareena", 66), ("toucannon", 66), ("vikavolt", 66)], before: "A blizzard doesn't stop for anyone. Neither do I.", after: "The storm passed. The Paragon will see you now." },
+    Blocker { id: "fs_paragon", name: "Paragon Liv", secret: "", mon: "cinderace", level: 74, team: &[("decidueye", 72), ("inteleon", 72), ("grimmsnarl", 72)], before: "Paragon of the Frostspire. The view from the top is cold and lonely. Come and take it from me.", after: "It's yours. Keep it warm for me; I'll be back for it." },
+    Blocker { id: "wl_novice", name: "Novice Pip", secret: "", mon: "lokix", level: 68, team: &[("dachsbun", 66)], before: "W-welcome to Wisplight Arena! The lights in here move on their own. That's normal. I think.", after: "You weren't scared at all! Adept Rue is next." },
+    Blocker { id: "wl_adept", name: "Adept Rue", secret: "", mon: "pawmot", level: 72, team: &[("bellibolt", 70), ("tinkaton", 70)], before: "In the fog you battle by ear. Listen closely!", after: "You heard every move coming. Veteran Corin is next." },
+    Blocker { id: "wl_veteran", name: "Veteran Corin", secret: "", mon: "garganacl", level: 76, team: &[("revavroom", 74), ("orthworm", 74)], before: "Salt keeps the marsh from swallowing this arena. And me from losing. Usually.", after: "Not usually enough. Master Thessaly is waiting." },
+    Blocker { id: "wl_master", name: "Master Thessaly", secret: "", mon: "annihilape", level: 80, team: &[("kilowattrel", 78), ("dondozo", 78), ("espathra", 78)], before: "The will-o'-wisps gather to watch the good battles. Let's give them one.", after: "They're all watching you now. The Paragon is next." },
+    Blocker { id: "wl_paragon", name: "Paragon Noctis", secret: "", mon: "baxcalibur", level: 86, team: &[("meowscarada", 84), ("skeledirge", 84), ("quaquaval", 84)], before: "Paragon of Wisplight. In the marsh, the last light standing wins. Mine has never gone out.", after: "Until tonight. Come back and keep my light burning." },
+    Blocker { id: "vd_novice", name: "Novice Jax", secret: "", mon: "electabuzz", level: 80, team: &[("magneton", 78)], before: "Welcome to the Voltage Dome! Everything here is wired: the lights, the seats, me!", after: "Power cut! Adept Nova is next." },
+    Blocker { id: "vd_adept", name: "Adept Nova", secret: "", mon: "starmie", level: 84, team: &[("porygon2", 82), ("lanturn", 82)], before: "I ran a thousand battles on my laptop last night. You lose in nine hundred of them.", after: "Must have been one of the other hundred. Veteran Brix next." },
+    Blocker { id: "vd_veteran", name: "Veteran Brix", secret: "", mon: "aggron", level: 88, team: &[("skarmory", 86), ("forretress", 86)], before: "Steel and concrete. That's what this city is made of. That's what I'm made of.", after: "Cracked my concrete. Master Celeste is up next." },
+    Blocker { id: "vd_master", name: "Master Celeste", secret: "", mon: "gardevoir", level: 92, team: &[("alakazam", 90), ("espeon", 90), ("manectric", 90)], before: "I can see three moves ahead. Can you see four?", after: "You saw five. The Paragon waits at the top." },
+    Blocker { id: "vd_paragon", name: "Paragon Zane", secret: "", mon: "dragonite", level: 98, team: &[("metagross", 96), ("snorlax", 96), ("raichu", 96), ("salamence", 96)], before: "Paragon of the Voltage Dome, top of the last ladder. Beat me, and there's nowhere higher to climb.", after: "Nowhere higher... except a rematch. Come back any day." },
 ];
 pub fn arena(id: &str) -> Option<&'static Arena> {
     ARENAS.iter().find(|a| a.id == id)
@@ -179,8 +199,8 @@ pub fn cup_won(save: &mut Save, arena_id: &str, now: i64, rng: &mut Rng, ev: &mu
         let roll = rng.below(100);
         let tier = match (a.tier, roll) {
             (1, 0..=79) | (2, 0..=49) | (3, 0..=29) => 2,
-            (1, _) | (2, 50..=89) | (3, 30..=79) => 3,
-            (2, _) | (3, 80..=94) => 4,
+            (1, _) | (2, 50..=89) | (3, 30..=79) | (4, 0..=19) => 3,
+            (2, _) | (3, 80..=94) | (4, 20..=89) | (5, 0..=79) | (6, 0..=69) => 4,
             _ => 5,
         };
         let kind = &TOOL_KINDS[rng.below(TOOL_KINDS.len() as u32) as usize];

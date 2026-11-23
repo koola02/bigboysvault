@@ -761,6 +761,9 @@ span.wt-mini { cursor: default; }
 .wk-mark.got.root span { background: radial-gradient(circle at 40% 35%, #b8f08a, #3f8f3a 60%, #1f4a1c); }
 .wk-mark.got.forge span { background: radial-gradient(circle at 40% 35%, #ffd27a, #e0571f 60%, #6a1f0f); }
 .wk-mark.got.tide span { background: radial-gradient(circle at 40% 35%, #c8f0ff, #2f7fa8 60%, #123a5a); }
+.wk-mark.got.rime span { background: radial-gradient(circle at 40% 35%, #ffffff, #9fc8f0 60%, #2a4a7a); }
+.wk-mark.got.gloam span { background: radial-gradient(circle at 40% 35%, #d8ccff, #6a5acd 60%, #2a2433); }
+.wk-mark.got.spark span { background: radial-gradient(circle at 40% 35%, #fff3a0, #f2c94c 60%, #8a6a10); }
 .wk-mark b { font: 800 .8rem/1.2 var(--font); }
 .wk-mark small { color: var(--faint); font-size: .7rem; overflow-wrap: anywhere; }
 /* Release 19b: Poké Tools. A badge per tool: its kind in short, the tier's colour round it (an emblem in its type's colour). */

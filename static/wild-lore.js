@@ -53,20 +53,62 @@
     dna: { name: 'No Two Alike', lines: [
       'No two Pokémon are the same, not even two of one kind. Each carries its own pattern from the moment it’s born: its size, its spirit, how strong its ability runs.',
       'Two Pikachu can look alike and battle nothing alike. Get to know yours.'] },
+    // Release 23a (the owner: "continue with Regions 4–6 ... lore"): the Far Hearths and the north's own stories.
+    farhearths: { name: 'The Far Hearths', lines: [
+      'The old Concord only knew three Hearths. Past the Frostbite Pass the elders found three more, colder and stranger. We call them the Far Hearths.',
+      'The Rimefire sleeps under the Frostveil snow, and it’s why nothing up north hurries and nothing breaks. The Gloamfire burns low and blue under Duskmire Marsh and remembers everything the world forgets. The Sparkfire hums under Voltaris City, and it’s why the city never stops building.',
+      'Their Wardens keep halls of their own: Sigrun at Rimehold Gym on Snowcrest’s Hearth Row, Morrow at Gloamhall Gym in Murkhollow, Vesna at Sparkworks Gym downtown in Voltaris.'] },
+    frostfang: { name: 'The Frostfang Poachers', lines: [
+      'The Frostfang Poachers trap rare Pokémon in the taiga and sell them down south. They’ve made a camp in the far north-west corner of Shiverwood.',
+      'Their boss thinks something bigger sleeps under the camp’s snow. The rangers can’t get near it. Maybe a trainer can.'] },
+    aurora: { name: 'The Aurora Shrine', lines: [
+      'Far out on the Everfrost Glacier, in its north-east corner, there’s a shrine older than Hoshiyuki. Nobody built it, the shrine maidens say. The aurora did.',
+      'Once in a lifetime the aurora brings a guest to it. They say you can walk right up, if you dare to cross the ice.'] },
+    moonfrost: { name: 'Moonfrost Hollow', lines: [
+      'There’s a hollow in the trees at the steppe’s far south-east corner. By day it’s only snow. On frozen nights the ice there glows like the moon.',
+      'An old watcher keeps the way in. He only lets people through after dark.'] },
+    mirewraiths: { name: 'The Mirewraith Gang', lines: [
+      'Ghosts have been seen round old Hollowgrave Manor, in the far north-west of Witherwood. White sheets, moaning, the lot.',
+      'The candle maker swears they’re smugglers in costumes. Real ghosts don’t need sheets.'] },
+    lanterns: { name: 'The Lanterns By The Pond', lines: [
+      'Past the Sunken Hamlet, at the end of the boardwalk east, there’s a still pond with a little isle and four old lanterns on the shore.',
+      'Fog hides the isle until the lanterns are lit as the night goes by, from dusk to dawn. The post by the water tells the colours.'] },
+    bell: { name: 'The Drowned Bell', lines: [
+      'Lantern Fen once had a chapel with a great bell. The marsh rose and swallowed both.',
+      'On some nights you can still hear it ring under the water. The old bell ringer waits by the fen’s far south-east corner. It only rings after dark, he says.'] },
+    rocketcity: { name: 'Team Rocket In The City', lines: [
+      'Team Rocket followed the power north. They’ve dug in round the reactor at the east end of the Gigawatt Plant.',
+      'They think something is alive in the reactor. For once, they might be right.'] },
+    genesis: { name: 'Project Genesis', lines: [
+      'The Genetics Lab at Voltaris Labs closed years ago. The staff left in a hurry, and the vault inside was never opened again.',
+      'They say its terminals still work. Wake them in the right order and the vault opens. The staff left a note about it somewhere inside.'] },
+    platformzero: { name: 'Platform Zero', lines: [
+      'The Underline Subway has a platform that isn’t on any map. The old crews called it Platform Zero.',
+      'Its clock stopped at midnight fifty years ago, the night the last train never came. It’s up the short tunnel north off the main line.'] },
   };
   const REGION_TOPICS = [
     ['hearths', 'wardens', 'eggs', 'held_minute', 'starfall', 'rocket', 'tools', 'dna'],
     ['hearths', 'wardens', 'concord', 'unbound', 'rocket', 'breaking', 'tools'],
     ['hearths', 'wardens', 'concord', 'song', 'blacktide', 'unbound', 'eggs'],
+    ['hearths', 'farhearths', 'concord', 'frostfang', 'aurora', 'moonfrost', 'tools', 'dna'],
+    ['farhearths', 'wardens', 'mirewraiths', 'lanterns', 'bell', 'unbound', 'eggs'],
+    ['farhearths', 'concord', 'rocketcity', 'genesis', 'platformzero', 'tools', 'breaking'],
   ];
   const GYM = [
-    { name: 'Rootwood Gym', where: 'Victory Row, south of Pinewood Village', warden: 'Hearthwarden Maren', mark: 'root', markName: 'Root Mark', hearth: 'Rootfire', level: 20 },
-    { name: 'Cinderforge Gym', where: 'Cinderpeak Town', warden: 'Hearthwarden Idris', mark: 'forge', markName: 'Forge Mark', hearth: 'Forgefire', level: 32 },
-    { name: 'Tidecall Gym', where: 'Azureport City', warden: 'Hearthwarden Coralie', mark: 'tide', markName: 'Tide Mark', hearth: 'Tidefire', level: 45 },
+    { name: 'Rootwood Gym', where: 'Victory Row, south of Pinewood Village', warden: 'Hearthwarden Maren', mark: 'root', markName: 'Root Mark', hearth: 'Rootfire', level: 20, asks: 'whose Pokémon grow with them' },
+    { name: 'Cinderforge Gym', where: 'Cinderpeak Town', warden: 'Hearthwarden Idris', mark: 'forge', markName: 'Forge Mark', hearth: 'Forgefire', level: 32, asks: 'who never give up' },
+    { name: 'Tidecall Gym', where: 'Azureport City', warden: 'Hearthwarden Coralie', mark: 'tide', markName: 'Tide Mark', hearth: 'Tidefire', level: 45, asks: 'who change with the tide' },
+    { name: 'Rimehold Gym', where: 'Hearth Row, just east of Snowcrest Town', warden: 'Hearthwarden Sigrun', mark: 'rime', markName: 'Rime Mark', hearth: 'Rimefire', level: 55, asks: 'who can outlast a storm' },
+    { name: 'Gloamhall Gym', where: 'Murkhollow Town', warden: 'Hearthwarden Morrow', mark: 'gloam', markName: 'Gloam Mark', hearth: 'Gloamfire', level: 68, asks: 'who show him something worth remembering' },
+    { name: 'Sparkworks Gym', where: 'downtown Voltaris', warden: 'Hearthwarden Vesna', mark: 'spark', markName: 'Spark Mark', hearth: 'Sparkfire', level: 80, asks: 'who can surprise her' },
   ];
+  // Release 23a: Regions 4 to 6 (their maps, and the halls and stations inside them).
   function regionOf(map) {
     if (/^(emberfall|obsidian)$|_ember$/.test(map)) return 1;
     if (/^azure$|_azure$/.test(map)) return 2;
+    if (/^(frostveil|rimefang)$|^cable_|_frost$/.test(map)) return 3;
+    if (/^(duskmire|mirebarrow)$|_mire$/.test(map)) return 4;
+    if (/^(voltaris|underline|genesis_lab)$|_volt$/.test(map)) return 5;
     return 0;
   }
   // ---------------------------------------------------------------- what a person notices
@@ -81,12 +123,14 @@
     if (ob && ob.name && ob.area_name) out.push([6, `Did you hear? Lots of ${ob.name} are out in ${ob.area_name} right now!`]);
     const G = S.grand || {};
     if (G.won >= 4) out.push([9, 'The Grand Champion, right here! People will talk about this all week.']);
-    else if (marks.size >= 3 && !G.entered) out.push([7, 'Three Marks! The Concord Herald in the arenas has been asking about trainers like you.']);
+    else if (['root', 'forge', 'tide'].every((k) => marks.has(k)) && !G.entered) out.push([7, 'The Root, Forge and Tide Marks! The Concord Herald in the arenas has been asking about trainers like you.']);
     const cupWon = ((S.arena || {}).arenas || []).find((a) => a.cup && a.cup.won >= 3);
     if (cupWon) out.push([7, `You won today’s Daily Cup at the ${cupWon.name}? Everyone’s talking about it!`]);
     if (marks.has(g.mark)) out.push([4, `That’s the ${g.markName} on your bag! The ${g.hearth} must like you.`]);
-    else if ((S.level || 1) >= g.level) out.push([5, `Have you been to ${g.name}, in ${g.where}? ${g.warden} only gives the ${g.markName} to trainers whose Pokémon grow with them.`]);
-    if (ctx.night) out.push([3, r === 1 ? 'The mountains glow at night. That’s the Forgefire, they say, breathing.' : r === 2 ? 'Listen: the sea sounds different at night. That’s the Tidefire singing.' : 'Out this late? The valley’s night Pokémon are out. Keep your eyes open.']);
+    else if ((S.level || 1) >= g.level) out.push([5, `Have you been to ${g.name}, in ${g.where}? ${g.warden} only gives the ${g.markName} to trainers ${g.asks}.`]);
+    const NIGHT = ['Out this late? The valley’s night Pokémon are out. Keep your eyes open.', 'The mountains glow at night. That’s the Forgefire, they say, breathing.', 'Listen: the sea sounds different at night. That’s the Tidefire singing.',
+      'Look up: the aurora’s out. Up here they say that’s the Rimefire dreaming.', 'Hear that? The fen’s old bell rings at night. Stay on the boardwalks.', 'The city never sleeps, and neither does the Sparkfire under it.'];
+    if (ctx.night) out.push([3, NIGHT[r]]);
     if (ctx.buddy) out.push([2, `Your ${ctx.buddy} seems happy following you around.`]);
     if (ctx.tools) out.push([2, 'Poké Tools on your team! You’re taking this seriously.']);
     return out.sort((a, b) => b[0] - a[0]).map((x) => x[1]);
