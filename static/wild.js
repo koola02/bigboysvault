@@ -3346,6 +3346,17 @@
     g.addColorStop(0, `rgba(255,60,90,${0.42 * p})`); g.addColorStop(0.6, `rgba(230,30,80,${0.2 * p})`); g.addColorStop(1, 'rgba(200,20,60,0)');
     bg.fillStyle = g; bg.beginPath(); bg.ellipse(x + 8, y + 6, 30, 26, 0, 0, Math.PI * 2); bg.fill();
   }
+  // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
+  function battleStage(field) {
+    return window.WAStage ? window.WAStage.mount(field, { base: SPR, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
+  }
+  function setPic(stage, img, mon, side) {
+    const back = side === 'me', dex = mon.pic || mon.dex;
+    const old = () => spr(dex, { anim: true, back, shiny: mon.shiny }), still = () => spr(dex, { back, shiny: mon.shiny });
+    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna }, side, old, still);
+    else { img.onerror = () => { img.onerror = null; img.src = still(); }; img.src = old(); }
+    paintSpinda(img, mon, back);
+  }
   // Release 23i: which battle scene: the region (by the place, else the map), the kind of ground, the game's hour.
   const SCENE_REGION = ['verdant', 'ember', 'azure', 'frost', 'mire', 'volt', 'desert', 'celestial'];
   function sceneFor(areaId, m, legend) {
@@ -3367,7 +3378,7 @@
     const field = h('div', { class: `wb-field ${B.area} ${nightNow() && !m.dark ? 'night' : ''}` });
     const wx = h('span', { class: 'wb-wx', hidden: true });
     const setWeather = (w) => { field.dataset.wx = w || ''; wx.hidden = !w; wx.textContent = WEATHER[w] || ''; };
-    const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.pic || wild.dex, { shiny: wild.shiny }); } });
+    const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name });
     const meImg = h('img', { class: 'wb-sprite me', alt: '' });
     foeImg.classList.toggle('dmax', isMax(wild));
     const foeHud = hud('foe'), meHud = hud('me');
@@ -3385,13 +3396,14 @@
     const root = h('section', { class: 'wb', 'aria-label': 'Battle' }, field, panel);
     LAYER.append(root);
     const scene = window.WAScene ? window.WAScene.mount(field, sceneFor(B.area, m, B.legend || ['legendary', 'shiny_legendary', 'divine'].includes(B.tier))) : null; // release 23i
+    const stage = battleStage(field); // release 28b
     foeHud.set(wild);
-    paintSpinda(foeImg, wild, false);
+    setPic(stage, foeImg, wild, 'foe');
     setWeather(B.weather); foeHud.confused(B.foe_confused);
     let mineId = B.mine;
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
     const xpShown = new Map(), levelShown = new Map(); // release 28a: where each Pokémon's EXP bar is in this battle
-    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.classList.toggle('dmax', isMax(mm)); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(Object.assign({}, S.party.find((p) => p.id === mm.id) || (S.storage || []).find((p) => p.id === mm.id) || {}, mm)); }; // (release 28a: its EXP from the team's record; the battle's own has none)
+    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.classList.toggle('dmax', isMax(mm)); setPic(stage, meImg, mm, 'me'); meHud.set(Object.assign({}, S.party.find((p) => p.id === mm.id) || (S.storage || []).find((p) => p.id === mm.id) || {}, mm)); }; // (release 28a: its EXP from the team's record; the battle's own has none)
     showMine(mine()); meHud.confused(B.me_confused);
     const syncTags = () => { const b = S.battle; if (!b) return; if (b.npc) showTeam(b.foe_left || 0, b.foe_down || 0); showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
     syncTags();
@@ -3487,8 +3499,7 @@
             const [rn, rc] = RARITY[wild.tier] || RARITY.common;
             rarEl.textContent = rn; rarEl.style.setProperty('--rc', rc);
             foeImg.classList.remove('faint'); foeImg.style.opacity = ''; foeImg.alt = wild.name;
-            foeImg.onerror = () => { foeImg.onerror = null; foeImg.src = spr(wild.pic || wild.dex, { shiny: wild.shiny }); };
-            foeImg.src = spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }); paintSpinda(foeImg, wild, false); foeImg.classList.toggle('dmax', isMax(wild));
+            setPic(stage, foeImg, wild, 'foe'); foeImg.classList.toggle('dmax', isMax(wild));
             foeHud.set(wild); foeHud.stages([]); foeHud.confused(false); foeHud.seeded(false); foeHud.inLove(false);
             showTeam(e.left, e.down);
             snd.cry(wild, D.species[wild.sp]); if (FX) FX.sendIn(fxs, foeImg);
@@ -3504,7 +3515,7 @@
             const glow = h('div', { class: 'wb-mega', 'aria-hidden': 'true' }); field.append(glow);
             if (scene) scene.flash('mega');
             await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 650);
-            meImg.src = spr(sp.id, { anim: true, back: true, shiny: e.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(sp.id, { back: true, shiny: e.shiny }); };
+            setPic(stage, meImg, { dex: sp.id, shiny: e.shiny, sp: e.sp }, 'me');
             if (FX && FX.sendIn) FX.sendIn(fxs, meImg);
             { const nm = meHud.el.querySelector('.wb-hud-top b'), mm = mine(); if (nm && !(mm && mm.nick)) nm.textContent = sp.name || nm.textContent; }
             setTimeout(() => glow.remove(), 900);
@@ -3720,6 +3731,7 @@
     const foeImg = h('img', { class: 'wb-sprite foe', alt: '' }), meImg = h('img', { class: 'wb-sprite me', alt: '' });
     const foeHud = hud('foe'), meHud = hud('me');
     field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el);
+    const stage = battleStage(field); // release 28b
     root.append(top, field, h('div', { class: 'wb-panel' }, text, menu));
     LAYER.append(root);
     if (window.WAScene) window.WAScene.mount(field, sceneFor('', map(), false)); // release 23i
@@ -3739,9 +3751,7 @@
       if (!m) return;
       const img = side === 'me' ? meImg : foeImg;
       img.classList.remove('faint');
-      img.src = spr(m.pic || m.dex, { anim: true, back: side === 'me', shiny: m.shiny });
-      img.onerror = () => { img.onerror = null; img.src = spr(m.pic || m.dex, { back: side === 'me', shiny: m.shiny }); };
-      paintSpinda(img, m, side === 'me');
+      setPic(stage, img, m, side);
       (side === 'me' ? meHud : foeHud).set(Object.assign({ xp: 0, xp_from: 0, xp_next: 1 }, m));
     }
     function sync() {
