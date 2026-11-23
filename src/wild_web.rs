@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "35"; // release 23h: Ultra Beasts, regional forms, Pokédex notes
+const DATA_V: &str = "36"; // release 23j: the Ages
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -285,7 +285,7 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
                 return Ok(Ok(json!({ "events": [], "save": wild::view(&s, now) })));
             }
         }
-        let out = run(&mut s, &what, &body, now, &locked);
+        let mut out = run(&mut s, &what, &body, now, &locked);
         if what == "pos" && out.is_ok() && s.map == was.0 && !s.riding.starts_with("fly:") {
             let steps = f64::from((s.x - was.1).abs() + (s.y - was.2).abs());
             wild::floor::walked(&tx, &s.map, s.x, s.y, steps, now)?;
@@ -294,6 +294,14 @@ pub async fn action(State(app): State<App>, h: HeaderMap, Path(what): Path<Strin
             s.rev += 1;
             wild::store(&tx, id, &s, now)?;
             here_card(id, &s);
+        }
+        // Release 23j: a Warden beaten counts toward the region's Hearth Flare, for everyone.
+        if let Ok(ev) = &mut out {
+            if let Some(r) = ev.iter().find(|e| e["t"] == "warden_won").and_then(|e| e["region"].as_u64()) {
+                if let Some(fe) = wild::warden_won(&tx, r as usize, id, now)? {
+                    ev.push(fe);
+                }
+            }
         }
         // Release 19e: a Daily Cup champion goes on the arena's board; release 19f: a Grand Tournament entry and result.
         if let Ok(ev) = &out {
@@ -377,6 +385,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         }
         "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
         "rift" => wild::rift_encounter(s, &text(body, "area"), now, &mut rng),
+        "oath" => wild::swear(s, &text(body, "age"), now),
         // The secret places (release 16h).
         "story" => wild::secret_tell(s, &text(body, "secret"), now),
         "featured" => wild::secret_battle(s, &text(body, "secret"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),

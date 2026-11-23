@@ -1327,6 +1327,7 @@
   // server decides every find (`wild::forage`), the game only says how many steps and where.
   let forageN = 0, forageKind = '', foraging = false, budEmoteUntil = 0, outbreakSaid = '';
   const riftSaid = new Set();
+  let flareSaid = '';
   // The outbreak's marker: the place's tile nearest its middle, worked out once per outbreak.
   let obSpot = null, obKey = '';
   function outbreakSpot(m) {
@@ -1659,6 +1660,15 @@
         bg.fillRect(Math.round(x), Math.round(y), 2, 1); bg.fillRect(Math.round(x) + (i % 2), Math.round(y) + 1, 1, 1);
       }
     });
+    // Release 23j: the trainer's oath tints their world a little; a flaring Hearth glows at the edges of its region.
+    if (!m.indoor && S && S.oath && S.oath.colour) over.push(() => { bg.globalAlpha = m.dark ? 0.04 : 0.07; bg.fillStyle = S.oath.colour; bg.fillRect(0, 0, view.bw, view.bh); bg.globalAlpha = 1; });
+    const flare = S && S.world && (S.world.flares || []).find((f) => f.region === regionOfMap(m));
+    if (flare && !m.indoor) over.push(() => {
+      const k = 0.22 + 0.1 * Math.sin(now / 700), col = ['120,230,110', '255,140,50', '90,200,255', '190,230,255', '170,120,255', '255,230,90'][flare.region] || '255,214,102';
+      const fg = bg.createRadialGradient(view.bw / 2, view.bh / 2, Math.min(view.bw, view.bh) * 0.35, view.bw / 2, view.bh / 2, Math.hypot(view.bw, view.bh) * 0.6);
+      fg.addColorStop(0, `rgba(${col},0)`); fg.addColorStop(1, `rgba(${col},${k.toFixed(3)})`); bg.fillStyle = fg; bg.fillRect(0, 0, view.bw, view.bh);
+    });
+    if (flare && flareSaid !== `${flare.region}|${Math.round((now / 1000 + flare.ends) / 600)}`) { flareSaid = `${flare.region}|${Math.round((now / 1000 + flare.ends) / 600)}`; toast(`A Hearth Flare! ${flare.fire.replace(/^the /, 'The ')} burns over ${flare.name}: shinies twice as likely, every ball half as good again.`, 4600); }
     // Release 20a: snow falling over the tundra, and the northern lights at night (brightest on Aurora Ridge).
     if (m.snowy) over.push(() => {
       if (nightNow()) {
@@ -2028,6 +2038,7 @@
 
   async function talk(npc) {
     if (!npc) return;
+    if (npc.story === 'oathkeeper') { await oathTalk(npc); return; } // release 23j
     if (npc.story) { await storyTalk(npc); return; } // release 23e
     if (npc.trainer) { await trainerTalk(npc); return; }
     if (npc.song) { await songPuzzle(npc); return; }
@@ -2074,6 +2085,8 @@
     // elders and keepers know the world's story (static/wild-lore.js).
     if (!npc.mon && window.WALore) {
       const said = window.WALore.speak(npc, S, { map: P.map, night: nightNow(), buddy: (S.party.concat(S.storage || []).find((p) => p.id === S.buddy) || {}).name, tools: S.party.some((p) => (p.gear || []).length) }, line);
+      const age = S && S.oath && S.oath.age && (D.ages || []).find((a) => a.key === S.oath.age);
+      if (age && npc.turn % 3 === 1) said.lines = [...said.lines, age.remarks[(npc.turn + (npc.x || 0)) % age.remarks.length]]; // release 23j
       if (said.topics.length) {
         const pick = await say(said.lines, { who: L.name, look: npc.look, choices: ['Ask About Something', 'Goodbye'] });
         if (pick === 0) {
@@ -2947,6 +2960,36 @@
     let j; try { j = await api('story_read', { id: sign.lore }); } catch (e) { mode = 'world'; await say([sign.text], { who: 'Stone' }); return; }
     mode = 'world';
     await storyEvents(j.events || []);
+  }
+  // ------------------------------------------------------------ the Ages and the world (release 23j)
+  // The Oathkeeper at the Summit Hall: five Ages, each an answer to what should become of the Hearths. An oath gives a
+  // title, a colour over the trainer's world and remarks from people; it can be sworn again after a week.
+  async function oathTalk(npc) {
+    const who = { who: npc.name, look: npc.look }, ages = D.ages || [], O = S.oath || {};
+    const found = ((S.story && S.story.lore) || []).length;
+    if (found < (O.need || 10)) { await say(['The six Wardens met here every winter, and swore what they believed should become of the Hearths.', `Find more of the world's history first, and come back. You have ${found} of ${O.need || 10} pieces.`], who); return; }
+    if (O.age && O.wait > 0) { const d = Math.ceil(O.wait / 86400); await say([`You're sworn to ${O.name}. An oath holds for a week: come back in ${d} day${d === 1 ? '' : 's'} if your heart has changed.`], who); return; }
+    for (;;) {
+      const opts = [...ages.map((a) => a.name), ...(O.age ? ['Set My Oath Down'] : []), 'Not Now'];
+      const pick = await say([O.age ? `You're sworn to ${O.name}. Has your heart changed?` : 'What should become of the Hearths? Every Age is an answer. None is wrong, and none shuts any door.'], Object.assign({ choices: opts }, who));
+      if (typeof pick !== 'number' || pick < 0 || pick === opts.length - 1) return;
+      const a = ages[pick];
+      if (a) {
+        const sure = await say([`${a.name}: ${a.holds}`, `Swear to it, and you'll be known as ${a.title}.`], Object.assign({ choices: ['Swear', 'Back'] }, who));
+        if (sure !== 0) continue;
+      }
+      try { const j = await api('oath', { age: a ? a.key : '' }); for (const e of j.events || []) if (e.text) await say([e.text], who); } catch (e) { await say([e.message], who); }
+      return;
+    }
+  }
+  function regionOfMap(m) { return SCENE_REGION.indexOf(sceneFor(lastArea, m, false).region); }
+  function worldCard() {
+    const W = (S && S.world) || { flares: [], progress: [] }, O = (S && S.oath) || {};
+    const lit = W.flares || [];
+    return h('div', { class: 'wm-card' }, h('h3', null, 'The World'),
+      O.age ? h('p', null, 'Your Oath: ', h('b', { style: `color:${O.colour}` }, O.title), ` (${O.name})`) : h('p', { class: 'ws-note' }, 'No oath sworn. The Oathkeeper waits at the Summit Hall in Hoshiyuki Village.'),
+      lit.length ? lit.map((f) => h('p', null, h('b', null, `Hearth Flare: ${f.fire.replace(/^the /, 'The ')}`), ` over ${f.name}, ${Math.max(1, Math.ceil(f.ends / 60))} min left. Shinies twice as likely, every ball half as good again.`)) : null,
+      h('dl', { class: 'wm-facts' }, (W.progress || []).flatMap((p) => [h('dt', null, p.fire.replace(/^the /, 'The ')), h('dd', null, p.lit_today ? 'Flared Today' : `${p.n} Of ${p.need} Trainers Beat The Warden Today`)])));
   }
   // The Chronicle (Menu): the threads the trainer has picked up, in their own words, and the history they've found.
   const chronState = { kind: '' };
@@ -4502,7 +4545,7 @@
   }
   function trainerTab(body) {
     const span = Math.max(1, S.xp_next - S.xp_from);
-    queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) d.prepend(marksCard()); });
+    queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) { d.prepend(marksCard()); d.insertBefore(worldCard(), d.children[1] || null); } });
     body.append(h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },

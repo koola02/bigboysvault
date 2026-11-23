@@ -86,6 +86,10 @@ pub fn gym_ready(save: &Save, trainer: &str) -> Result<(), String> {
 pub fn gym_reward(save: &mut Save, trainer: &str, first: bool, ev: &mut Vec<Value>) {
     let Some(g) = gym_of(trainer) else { return };
     let warden = g.warden == trainer;
+    if warden {
+        // Release 23j: counted toward the region's Hearth Flare (src/wild/world.rs); the server records it.
+        ev.push(json!({ "t": "warden_won", "region": GYMS.iter().position(|x| x.id == g.id).unwrap_or(99) }));
+    }
     let coins = if warden { g.warden_coins } else { g.trainer_coins } / if first { 1 } else { 3 };
     save.money += coins;
     ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));

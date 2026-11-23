@@ -974,6 +974,20 @@
   }
  },
  "people": {
+  "oathkeeper": {
+   "name": "Oathkeeper Aldous",
+   "look": "elder",
+   "idle": [
+    "The six met here every winter. Someone should still keep their oaths."
+   ],
+   "places": [
+    {
+     "map": "frostveil",
+     "x": 95,
+     "y": 18
+    }
+   ]
+  },
   "briony": {
    "name": "Gardener Briony",
    "look": "villager2",

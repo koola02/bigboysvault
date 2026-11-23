@@ -43,6 +43,8 @@ mod trading;
 mod travel;
 pub mod story; // release 23e: the world's story, its threads and its history
 pub use story::*;
+pub mod world; // release 23j: Hearth Flares for everyone, and the Ages a trainer swears to
+pub use world::*;
 pub use dna::*;
 pub use forage::*;
 pub use houses::*;
@@ -391,6 +393,7 @@ pub fn data_json() -> String {
     v["tools"] = tool_catalog();
     v["breakables"] = break_catalog();
     v["story"] = story_catalog();
+    v["ages"] = ages_catalog();
     v["kin"] = json!(KIN.iter().map(|(a, b, k)| json!([a, b, k])).collect::<Vec<_>>());
     if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
         for (slug, (t, st)) in o.iter() {
@@ -647,6 +650,10 @@ fn ball_bonus(key: &str) -> Option<f64> {
 /// 4× as turns pass, Dusk 3× at night or underground, Net 3.5× on Water and Bug, Dive 3.5× by the water, Nest up to
 /// 4× on low levels, Repeat 3.5× on a kind already caught, Level up to 8× when the trainer's Pokémon is higher.
 pub fn ball_mult(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64> {
+    let flare = if b.npc.is_empty() && flaring(region_index(&b.area), now) { 1.5 } else { 1.0 };
+    ball_mult_plain(save, b, ball, now).map(|m| m * flare)
+}
+fn ball_mult_plain(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64> {
     let w = &b.wild;
     let is = |t: &str| w.data().types.iter().any(|x| x == t);
     let mine = save.mon(b.mine).map_or(1, |m| m.level);
@@ -1236,6 +1243,11 @@ pub struct Save {
     /// The real day of the trainer's last rift encounter (release 23h: one a day).
     #[serde(default)]
     pub rift_day: i64,
+    /// The Age the trainer swore to ("" none) and when (release 23j).
+    #[serde(default)]
+    pub oath: String,
+    #[serde(default)]
+    pub oath_at: i64,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -2492,7 +2504,7 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
     }
     save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
-    let mult = SHINY_RATE * if has_charm(save) { 2.0 } else { 1.0 };
+    let mult = SHINY_RATE * if has_charm(save) { 2.0 } else { 1.0 } * if flaring(region_index(&place.id), now) { 2.0 } else { 1.0 };
     // A mass outbreak here this hour: four in ten of the Pokémon met are that one, shiny one time in ten.
     let burst = outbreak(now).filter(|(aid, _)| *aid == a.id);
     let (sp, shiny, level, tier) = match burst {
@@ -3695,6 +3707,8 @@ pub fn view(save: &Save, now: i64) -> Value {
         "shiny_charm": has_charm(save), "charm_kinds": CHARM_KINDS,
         "secrets": secrets_view(save, now),
         "story": story_view(save, now),
+        "oath": oath_view(save, now),
+        "world": world_view(now),
     })
 }
 
@@ -3714,6 +3728,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     houses_migrate(c)?;
     c.execute_batch("CREATE TABLE IF NOT EXISTS wild_config(key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
     load_rarity(c)?;
+    world_migrate(c)?;
     load_item_rarity(c)?;
     load_tier_overrides(c)?;
     c.execute_batch(
