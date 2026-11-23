@@ -2617,9 +2617,11 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
 
 // ---------------------------------------------------------------- rifts and Mega Evolution (release 23h)
 
-/// A rift open this hour (the approved plan: Ultra Beast rift sightings and Paradox time rifts): an Ultra Wormhole in
-/// one Frostveil Tundra place, a time rift in one Duskmire Marsh place, for the first `RIFT_OPEN` seconds of every
-/// real hour, the same for everyone. A trainer can meet one rift Pokémon a day; it is Epic (shiny Celestial) as ever.
+/// A rift open this hour (the approved plan: Ultra Beast rift sightings and Paradox time rifts): an Ultra Wormhole and a
+/// time rift, each in one place of `RIFT_REGION`, for the first `RIFT_OPEN` seconds of every real hour, the same for
+/// everyone. A trainer can meet one rift Pokémon a day; it is Epic (shiny Celestial) as ever. Release 24d (the owner:
+/// "Remove paradox and ultra beast pokemon in region. Theyll be in region 7"): the rifts open in Region 7 only, so none
+/// open until it is built.
 pub struct Rift {
     pub kind: &'static str,
     pub area: String,
@@ -2627,13 +2629,15 @@ pub struct Rift {
     pub ends: i64,
 }
 pub const RIFT_OPEN: i64 = 20 * 60;
+/// Region 7 (index 6): the Paradox Pokémon's and Ultra Beasts' own region.
+pub const RIFT_REGION: usize = 6;
 pub fn rifts(now: i64) -> Vec<Rift> {
     let hour = now.div_euclid(DAY_SECS);
     if now - hour * DAY_SECS >= RIFT_OPEN {
         return vec![];
     }
     let mut out = vec![];
-    for (kind, region, list, salt) in [("ultra", 3usize, &ULTRA_BEASTS[..], 0x0B1F_u64), ("time", 4usize, &PARADOX[..], 0x71DE_u64)] {
+    for (kind, region, list, salt) in [("ultra", RIFT_REGION, &ULTRA_BEASTS[..], 0x0B1F_u64), ("time", RIFT_REGION, &PARADOX[..], 0x71DE_u64)] {
         let Some(reg) = DATA.regions.get(region) else { continue };
         let areas: Vec<&Area> = reg.areas.iter().filter(|a| !a.tied && !a.hidden && !a.secret && a.within.is_empty() && a.map.is_empty() && !a.wild.is_empty()).collect();
         let kinds: Vec<&str> = list.iter().copied().filter(|k| species(k).is_some()).collect();
@@ -4228,13 +4232,19 @@ mod tests {
     /// Mythical and Mega ones included, and every wild place gives every rarity its chance.
     #[test]
     fn every_pokemon_of_a_region_can_turn_up_there() {
-        let gens: [(&str, &[u32]); 6] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3])];
+        // Release 24d: Voltaris City has every generation; the Paradox Pokémon and Ultra Beasts wait for Region 7.
+        let gens: [(&str, &[u32]); 6] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3, 4, 5, 6, 7, 8, 9])];
+        for r in &DATA.regions {
+            for a in &r.areas {
+                assert!(a.wild.iter().all(|w| !is_paradox(&w.p) && !is_ultra_beast(&w.p)), "{} has a Paradox Pokémon or an Ultra Beast", a.id);
+            }
+        }
         for (rid, g) in gens {
             let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
             // (Megas come with Region 5; a female form turns up as its kind's females.)
-            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && !DATA.species.values().any(|b| &b.female_form == *k)) {
+            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && !is_paradox(k) && !is_ultra_beast(k) && !DATA.species.values().any(|b| &b.female_form == *k)) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
@@ -5931,26 +5941,24 @@ mod min_tier_tests {
         assert_eq!(mega_forms("charizard"), vec!["charizard-mega-x", "charizard-mega-y"]);
     }
 
-    /// Release 23h: two rifts open the first twenty minutes of each hour, in Regions 4 and 5; one rift Pokémon a day.
+    /// Release 23h: two rifts open the first twenty minutes of each hour; one rift Pokémon a day. Release 24d: they open
+    /// in Region 7 only (the Paradox Pokémon's and Ultra Beasts' region), so none open until it is built.
     #[test]
-    fn rifts_open_and_give_one_a_day() {
+    fn rifts_wait_for_region_seven() {
         let now = 1_800_000_000 - 1_800_000_000 % DAY_SECS + 60;
         let r = rifts(now);
+        if DATA.regions.len() <= RIFT_REGION {
+            assert!(r.is_empty(), "no Region 7 yet: no rifts");
+            let mut rng = Rng::seeded(4);
+            let mut s = super::tests::trainer(&mut rng);
+            s.map = "frostveil".into();
+            assert!(rift_encounter(&mut s, "whitepine", now, &mut rng).unwrap_err().contains("closed"));
+            return;
+        }
         assert_eq!(r.len(), 2);
-        assert!(is_ultra_beast(&r[0].sp) && region_index(&r[0].area) == 3, "{} {}", r[0].sp, r[0].area);
-        assert!(is_paradox(&r[1].sp) && region_index(&r[1].area) == 4, "{} {}", r[1].sp, r[1].area);
+        assert!(r.iter().all(|x| region_index(&x.area) == RIFT_REGION));
+        assert!(is_ultra_beast(&r[0].sp) && is_paradox(&r[1].sp));
         assert!(rifts(now + RIFT_OPEN).is_empty(), "closed after twenty minutes");
-        let mut rng = Rng::seeded(4);
-        let mut s = super::tests::trainer(&mut rng);
-        s.xp = 10_000_000;
-        s.map = "valley".into();
-        assert!(rift_encounter(&mut s, &r[0].area, now, &mut rng).is_err(), "only in its region");
-        s.map = "frostveil".into();
-        let ev = rift_encounter(&mut s, &r[0].area, now, &mut rng).unwrap();
-        assert_eq!(ev[0]["t"], "spot");
-        let p = s.pending.clone().unwrap();
-        assert!(matches!(p.tier.as_str(), "legendary" | "shiny_legendary"));
-        assert!(rift_encounter(&mut s, &r[0].area, now + 5, &mut rng).unwrap_err().contains("today"));
     }
 }
 

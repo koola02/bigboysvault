@@ -10,6 +10,9 @@ Every Pokemon of the generations can turn up; Legendary, Mythical, pseudo-legend
 Megas in every wild place; the rest in the one place that suits its types best; towns have none; villages keep four
 tied Pokemon. Then the pipeline: wild_data, wild_signatures, wild_newsigs, wild_moveflags, wild_looks.
 
+Release 24d: superseded for Voltaris City by tools/wild_region6_allgens.py (every generation; no Paradox Pokemon or Ultra
+Beasts in Regions 5 or 6: they belong to Region 7). Running this again would undo the later levels and secret places.
+
 Run: python tools/wild_region56_build.py
 """
 import json, pathlib, urllib.request, concurrent.futures as cf

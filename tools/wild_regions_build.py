@@ -43,7 +43,10 @@ def get(url):
 
 # The regions built so far, by their ids, and the plan for the rest (min: the lowest rarity that turns up there).
 PLAN = {1: ([1, 2], False, ""), 2: ([3, 4], False, ""), 3: ([5, 6], False, ""), 4: ([7, 8], False, ""), 5: ([9], True, ""),
-        6: ([1, 2, 3], True, "rare"), 7: ([4, 5, 6, 7, 8, 9], True, "rare"), 8: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "legendary")}
+        6: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "rare"), 7: ([4, 5, 6, 7, 8, 9], True, "rare"), 8: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "legendary")}
+# Release 24d (the owner, 23 Nov 2026): Region 6 (Voltaris City) has every generation, at its higher levels; the Paradox
+# Pokemon and Ultra Beasts live in Region 7 only (none elsewhere; tools/wild_region6_allgens.py made the change).
+REGION_7_ONLY = {"great-tusk", "scream-tail", "brute-bonnet", "flutter-mane", "slither-wing", "sandy-shocks", "roaring-moon", "walking-wake", "gouging-fire", "raging-bolt", "iron-treads", "iron-bundle", "iron-hands", "iron-jugulis", "iron-moth", "iron-thorns", "iron-valiant", "iron-leaves", "iron-boulder", "iron-crown", "nihilego", "buzzwole", "pheromosa", "xurkitree", "celesteela", "kartana", "guzzlord", "poipole", "naganadel", "stakataka", "blacephalon"}
 REGION_NO = {"verdant": 1, "emberfall": 2, "azure": 3}
 GENS = {rid: PLAN[n][0] for rid, n in REGION_NO.items()}
 WITH_MEGAS = {rid for rid, n in REGION_NO.items() if PLAN[n][1]}

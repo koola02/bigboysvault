@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "36"; // release 23j: the Ages
+const DATA_V: &str = "37"; // release 24d: Voltaris City has every generation
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
