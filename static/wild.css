@@ -134,6 +134,9 @@ button { font: inherit; color: inherit; }
 .wb-field.cave { --sky: linear-gradient(#3a2f2a 0%, #574638 50%, #6b5643 50%, #4a3a2e 100%); }
 .wb-field.depths { --sky: linear-gradient(#2a0f0b 0%, #5c1e12 48%, #7a3a1c 48%, #3d1a10 100%); }
 .wb-field.night::after { content: ""; position: absolute; inset: 0; background: rgba(20,24,70,.38); pointer-events: none; }
+.wb-scene { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; z-index: 0; pointer-events: none; }
+.wb-field.scened { background: #0b0d18; }
+.wb-field.scened.night::after { display: none; } /* the scene is lit for the night itself (release 23i) */
 .wb-plat { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.35), rgba(0,0,0,.18) 70%, transparent); }
 .wb-plat.foe { right: 6%; top: 40%; width: 44%; max-width: 300px; height: 13%; }
 .wb-plat.me { left: 2%; bottom: 2%; width: 52%; max-width: 360px; height: 15%; }

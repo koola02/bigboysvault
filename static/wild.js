@@ -1645,6 +1645,20 @@
         bg.globalAlpha = 0.12; bg.beginPath(); bg.arc(x, y, 7, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1;
       }
     });
+    // Release 23i: the seasons (the real ones). Spring a little pink with petals in the valley, summer bright, autumn
+    // warm with falling leaves, winter cool; only over the open land of Regions 1-3 (the tundra has its snow, the
+    // marsh its fog, the city its lights).
+    if (!m.indoor && !m.dark && !m.snowy && !m.marsh && !m.city && window.WAScene) over.push(() => {
+      const sea = window.WAScene.season();
+      const tint = { spring: 'rgba(255,170,210,.07)', summer: 'rgba(255,240,150,.05)', autumn: 'rgba(255,140,40,.10)', winter: 'rgba(170,200,255,.10)' }[sea];
+      bg.fillStyle = tint; bg.fillRect(0, 0, view.bw, view.bh);
+      if (m.id === 'valley' && (sea === 'spring' || sea === 'autumn') && !nightNow()) for (let i = 0; i < 16; i++) {
+        const x = ((i * 71.3 + now * 0.012 + Math.sin(now / 900 + i) * 14) % (view.bw + 20) + view.bw + 20) % (view.bw + 20) - 10;
+        const y = ((i * 43.7 + now * 0.016) % (view.bh + 8)) - 4;
+        bg.fillStyle = sea === 'spring' ? 'rgba(255,190,220,.9)' : i % 2 ? 'rgba(214,110,40,.9)' : 'rgba(190,150,40,.9)';
+        bg.fillRect(Math.round(x), Math.round(y), 2, 1); bg.fillRect(Math.round(x) + (i % 2), Math.round(y) + 1, 1, 1);
+      }
+    });
     // Release 20a: snow falling over the tundra, and the northern lights at night (brightest on Aurora Ridge).
     if (m.snowy) over.push(() => {
       if (nightNow()) {
@@ -1726,6 +1740,24 @@
         for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * 11), y = Math.round(cy + Math.sin(a) * 3.5); bg.fillStyle = '#f2efe8'; bg.fillRect(x - 1, y - 4, 2, 4); bg.fillStyle = Math.sin(now / 120 + i * 1.7) > 0 ? '#ffd27a' : '#ffb347'; bg.fillRect(x - 1, y - 6, 2, 2); }
       }
     });
+    // Release 23i: reflections. Someone standing at the water's edge shows upside down in it, rippling a little.
+    if (mode !== 'title' && !m.dark) {
+      const wet = (x, y) => m.t[y] && (m.t[y][x] === 'W' || m.t[y][x] === '5');
+      const mirror = (img, sx, sy, dx, dy, ty) => things.push({ y: ty, draw: () => {
+        bg.save(); bg.beginPath(); bg.rect(dx - 2, dy + 14, 20, 18); bg.clip();
+        bg.globalAlpha = 0.32; bg.translate(Math.round(dx + Math.sin(now / 380 + dx) * 0.8), dy + 28); bg.scale(1, -1);
+        bg.drawImage(img, sx, sy, 16, 14, 0, 0, 16, 14);
+        bg.restore();
+      } });
+      if (S && S.look && !RIDE && !CABLE && wet(P.x, P.y + 1)) { const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(P.dir)); mirror(sheet(P.look), P.frame * 16, row * 20, P.px - ox, P.py - oy, P.py + 15.4); }
+      for (const n of m.npcs) {
+        if (n.hidden || n.mon || n.sit || !n.look || !wet(n.x, n.y + 1)) continue;
+        const dx = n.x * T - ox, dy = n.y * T - oy;
+        if (dx < -T || dy < -2 * T || dx > view.bw || dy > view.bh) continue;
+        const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(n.dir || 'down'));
+        mirror(sheet(n.look), 0, row * 20, dx, dy, n.y * T + 15.4);
+      }
+    }
     if (mode !== 'title' && S && S.look) {
       const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
       const dx = P.px - ox, dy = P.py - oy;
@@ -3066,6 +3098,17 @@
     };
   }
 
+  // Release 23i: which battle scene: the region (by the place, else the map), the kind of ground, the game's hour.
+  const SCENE_REGION = ['verdant', 'ember', 'azure', 'frost', 'mire', 'volt'];
+  function sceneFor(areaId, m, legend) {
+    let ri = (D.regions || []).findIndex((r) => r.areas.some((a) => a.id === areaId));
+    const id = `${(m && m.id) || ''} ${areaId || ''}`;
+    if (ri < 0) ri = /volt|spark|underline|genesis/.test(id) ? 5 : /dusk|mire|gloam|barrow/.test(id) ? 4 : /frost|rime|snow|hoshi/.test(id) ? 3 : /azure|coast|tide|cove|lighthouse|grotto/.test(id) ? 2 : /ember|cinder|forge|sanctum/.test(id) ? 1 : 0;
+    const biome = m && m.indoor ? 'indoor' : (m && m.dark) || /cave|depth|rimefang|barrow|underline|grotto|tunnel|mine/.test(areaId || '') ? 'cave'
+      : /lake|shore|sea|bay|mirror|lagoon|reef|pool|port|fen|cove|tide/.test(areaId || '') ? 'water'
+      : /forest|wood|grove|glade|taiga|pine/.test(areaId || '') ? 'forest' : 'open';
+    return { region: SCENE_REGION[ri] || 'verdant', biome, hour: gameClock().h, place: areaId || (m && m.id) || '', legend: !!legend };
+  }
   async function battle(events) {
     mode = 'battle';
     const B = S.battle;
@@ -3092,6 +3135,7 @@
     const panel = h('div', { class: 'wb-panel' }, text, menu);
     const root = h('section', { class: 'wb', 'aria-label': 'Battle' }, field, panel);
     LAYER.append(root);
+    const scene = window.WAScene ? window.WAScene.mount(field, sceneFor(B.area, m, B.legend || ['legendary', 'shiny_legendary', 'divine'].includes(B.tier))) : null; // release 23i
     foeHud.set(wild);
     paintSpinda(foeImg, wild, false);
     setWeather(B.weather); foeHud.confused(B.foe_confused);
@@ -3206,6 +3250,7 @@
             // Release 23h: a burst of light, and the Mega in its place.
             const sp = D.species[e.sp] || {};
             const glow = h('div', { class: 'wb-mega', 'aria-hidden': 'true' }); field.append(glow);
+            if (scene) scene.flash('mega');
             await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 650);
             meImg.src = spr(sp.id, { anim: true, back: true, shiny: e.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(sp.id, { back: true, shiny: e.shiny }); };
             if (FX && FX.sendIn) FX.sendIn(fxs, meImg);
@@ -3412,6 +3457,7 @@
     field.append(h('div', { class: 'wb-plat foe' }), h('div', { class: 'wb-plat me' }), foeImg, meImg, foeHud.el, meHud.el);
     root.append(top, field, h('div', { class: 'wb-panel' }, text, menu));
     LAYER.append(root);
+    if (window.WAScene) window.WAScene.mount(field, sceneFor('', map(), false)); // release 23i
     const secs = () => Math.max(0, Math.round(V.deadline - V.now - (performance.now() - fetchedAt) / 1000));
     let fetchedAt = performance.now();
     const balls = (list, n, known) => h('span', { class: 'pv-balls' }, [0, 1, 2].map((i) => { const k = known[i]; return h('i', { class: k ? (k.fainted || k.hp === 0 ? 'out' : 'in') : 'unknown', title: k ? k.name : 'Not Seen Yet' }); }));
