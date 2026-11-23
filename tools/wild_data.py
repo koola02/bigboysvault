@@ -307,8 +307,10 @@ def tier(slug):
         return "shiny_legendary", "divine"
     if slug in MEGAS:
         return "ultra_rare", "legendary"
-    if slug in PARADOX or slug in ULTRA_BEASTS:
+    if slug in PARADOX:
         return "legendary", "shiny_legendary"
+    if slug in ULTRA_BEASTS:  # release 26a: Ultra Rare, shiny Epic (the owner's Region 7 table)
+        return "ultra_rare", "legendary"
     if slug in PSEUDO_FINAL or slug in ULTRA:
         return "legendary", "legendary"
     if slug in RARE_PICKS:
@@ -401,6 +403,8 @@ with cf.ThreadPoolExecutor(12) as pool:
 sys.path.insert(0, str(ROOT / "tools"))
 import wild_regional
 wild_regional.add(species, moves, get)
+import wild_costumes  # release 26a: the costume Pokemon
+wild_costumes.add(species)
 
 # Each move's shape for the animations (tools/wild_moveflags.py, release 13d), kept when the data is rebuilt.
 FLAGS = ROOT / "data" / "wild_moveflags.json"

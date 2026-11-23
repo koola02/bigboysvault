@@ -120,6 +120,9 @@ pub struct Species {
     /// it fits, not wherever its generation does.
     #[serde(default)]
     pub regional: String,
+    /// A costume Pokémon's own Pokémon ("pikachu" for Detective Pikachu; release 26a, tools/wild_costumes.py).
+    #[serde(default)]
+    pub costume: String,
     #[serde(default)]
     pub forms: Vec<Form>,
     pub name: String,
@@ -275,8 +278,11 @@ static TIER_REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 /// its shiny never under Epic, whatever is set; a Legendary's Mega stays Celestial, rarer still.
 pub fn sp_tier(s: &Species) -> String {
     let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.0.clone())).unwrap_or_else(|| s.tier.clone());
-    if is_paradox(&s.slug) || is_ultra_beast(&s.slug) {
+    if is_paradox(&s.slug) {
         return tier_at_least(t, "legendary");
+    }
+    if is_ultra_beast(&s.slug) {
+        return tier_at_least(t, "ultra_rare"); // release 26a: Ultra Rare (the owner's Region 7 table)
     }
     if s.mega.is_empty() { t } else { tier_at_least(t, "ultra_rare") }
 }
@@ -306,8 +312,11 @@ pub fn is_ultra_beast(slug: &str) -> bool {
 /// Its shiny's rarity now.
 pub fn sp_shiny_tier(s: &Species) -> String {
     let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.1.clone())).unwrap_or_else(|| s.shiny_tier.clone());
-    if is_paradox(&s.slug) || is_ultra_beast(&s.slug) {
+    if is_paradox(&s.slug) {
         return tier_at_least(t, "shiny_legendary");
+    }
+    if is_ultra_beast(&s.slug) {
+        return tier_at_least(t, "legendary"); // its shiny Epic
     }
     if s.mega.is_empty() { t } else { tier_at_least(t, "legendary") }
 }
@@ -360,8 +369,8 @@ pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result
         if is_paradox(&s.slug) && (tier_at_least(t.clone(), "legendary") != *t || tier_at_least(st.clone(), "shiny_legendary") != *st) {
             return Err(format!("{} is a Paradox Pokémon: Epic or rarer, and its shiny Celestial or rarer.", s.name));
         }
-        if is_ultra_beast(&s.slug) && (tier_at_least(t.clone(), "legendary") != *t || tier_at_least(st.clone(), "shiny_legendary") != *st) {
-            return Err(format!("{} is an Ultra Beast: Epic or rarer, and its shiny Celestial or rarer.", s.name));
+        if is_ultra_beast(&s.slug) && (tier_at_least(t.clone(), "ultra_rare") != *t || tier_at_least(st.clone(), "legendary") != *st) {
+            return Err(format!("{} is an Ultra Beast: Ultra Rare or rarer, and its shiny Epic or rarer.", s.name));
         }
         if *t == s.tier && *st == s.shiny_tier {
             map.remove(slug);
@@ -2570,7 +2579,13 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
     let mult = SHINY_RATE * if has_charm(save) { 2.0 } else { 1.0 } * if flaring(region_index(&place.id), now) { 2.0 } else { 1.0 };
     // A mass outbreak here this hour: four in ten of the Pokémon met are that one, shiny one time in ten.
     let burst = outbreak(now).filter(|(aid, _)| *aid == a.id);
-    let (sp, shiny, level, tier) = match burst {
+    // Release 26a: a costume Pokémon first, very rarely, anywhere but a village's or a secret place's own.
+    let dressed = if place.tied || place.secret || !place.within.is_empty() { None } else { costume_roll(save.level(), rng) };
+    let (sp, shiny, level, tier) = if let Some((k, sh, min)) = dressed {
+        let s = species(k).ok_or("Nothing lives here.")?;
+        let tier = tier_key(&if sh { sp_shiny_tier(s) } else { sp_tier(s) });
+        (k.to_string(), sh, (rng.range(a.levels[0], a.levels[1]) + tier_lift(tier)).max(min), tier)
+    } else { match burst {
         Some((_, osp)) if rng.chance(40) => {
             let s = species(&osp).ok_or("Nothing lives here.")?;
             let shiny = rng.unit() < 0.1 * mult;
@@ -2580,7 +2595,7 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
             (osp.clone(), shiny, level.max(1), tier)
         }
         _ => roll_encounter_at(a, is_night(now), mult, Some(save.level()), rng).ok_or("Nothing lives here.")?,
-    };
+    } };
     let (sp, level, tier) = legal_wild(&sp, level, shiny, tier, rng);
     let mut wild = Mon::new(&sp, level, shiny, rng);
     // Its kind's hidden ability, 1 time in 150 (the owner, 22 Nov 2026).
@@ -2593,6 +2608,37 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
     let text = format!("A wild {}{name} appeared!", if shiny { "shiny " } else { "" });
     save.pending = Some(Pending { wild, area: a.id.clone(), tier: tier.into(), at: now });
     Ok(vec![json!({ "t": "spot", "sp": sp, "shiny": shiny, "tier": tier, "level": level, "text": text })])
+}
+
+// ---------------------------------------------------------------- costume Pokémon (release 26a)
+//
+// The owner, 23 Nov 2026: "The following special costume Pokémon must be available throughout ALL regions ... The
+// percentages above are individual costume Pokémon encounter rates, not percentages to be added together or
+// redistributed ... Shiny costume Pokémon must be treated as exceptionally rare special encounters." Each wild
+// encounter anywhere (not a village's own Pokémon, not a secret place's) is first one roll of this table, each costume
+// with its own chance, normal and shiny apart (the Shiny Charm is for ordinary shinies only); a trainer meets one only
+// once they have reached its least level, and it comes at that level or the place's own, whichever is higher.
+
+/// (kind, chance in millionths, shiny chance in millionths, least level).
+pub const COSTUMES: [(&str, u32, u32, u32); 16] = [
+    ("pikachu-libre", 1_000, 100, 20), ("mewtwo-armored", 2_000, 500, 40), ("pikachu-detective", 3_000, 100, 20), ("mimikyu-costume", 4_000, 500, 20),
+    ("pikachu-poncho-charizard", 5_000, 1_000, 20), ("pikachu-poncho-rayquaza", 5_000, 1_000, 20), ("pikachu-poncho-gyarados", 5_000, 1_000, 20), ("pikachu-poncho-magikarp", 5_000, 1_000, 20),
+    ("pikachu-poncho-vaporeon", 5_000, 1_000, 20), ("pikachu-poncho-jolteon", 5_000, 1_000, 20), ("pikachu-poncho-flareon", 5_000, 1_000, 20), ("pikachu-poncho-espeon", 5_000, 1_000, 20),
+    ("pikachu-poncho-umbreon", 5_000, 1_000, 20), ("pikachu-poncho-leafeon", 5_000, 1_000, 20), ("pikachu-poncho-glaceon", 5_000, 1_000, 20), ("pikachu-poncho-sylveon", 5_000, 1_000, 20),
+];
+/// One roll of the costume table for a trainer of this level: (kind, shiny, least level).
+pub fn costume_roll(level: u32, rng: &mut Rng) -> Option<(&'static str, bool, u32)> {
+    let r = rng.below(1_000_000);
+    let mut at = 0;
+    for (k, normal, shiny, min) in COSTUMES {
+        for (n, sh) in [(shiny, true), (normal, false)] {
+            if r < at + n {
+                return (level >= min && species(k).is_some()).then_some((k, sh, min));
+            }
+            at += n;
+        }
+    }
+    None
 }
 
 /// The trainer walked away: the wild Pokémon goes back into the grass.
@@ -4239,7 +4285,7 @@ mod tests {
         assert_eq!(tier_label("shiny_legendary"), "Celestial");
         assert_eq!(species("charizard-mega-x").unwrap().num, 6, "a Mega shows its Pokémon's number");
         assert!(DATA.species.values().all(|s| TIERS.iter().any(|x| x.0 == s.tier) && TIERS.iter().any(|x| x.0 == s.shiny_tier)), "every kind has a real rarity");
-        assert!(DATA.species.values().filter(|s| s.legend).all(|s| s.tier == "shiny_legendary" && s.shiny_tier == "divine"), "every Legendary and Mythical: Celestial, shiny Divine");
+        assert!(DATA.species.values().filter(|s| s.legend && s.costume.is_empty()).all(|s| s.tier == "shiny_legendary" && s.shiny_tier == "divine"), "every Legendary and Mythical: Celestial, shiny Divine (Armored Mewtwo, a costume, is Divine)");
     }
 
     /// The owner's check (22 Nov 2026): every Pokémon of a region's generations can really turn up there, Legendary,
@@ -4258,7 +4304,7 @@ mod tests {
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
             // (Megas come with Region 5; a female form turns up as its kind's females.)
-            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && !is_paradox(k) && !is_ultra_beast(k) && !DATA.species.values().any(|b| &b.female_form == *k)) {
+            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && s.costume.is_empty() && !is_paradox(k) && !is_ultra_beast(k) && !DATA.species.values().any(|b| &b.female_form == *k)) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
@@ -5897,7 +5943,7 @@ mod min_tier_tests {
     fn ultra_beasts_regional_forms_and_the_beast_ball() {
         for k in ULTRA_BEASTS {
             let s = species(k).unwrap_or_else(|| panic!("{k}"));
-            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("legendary", "shiny_legendary"), "{k}");
+            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("ultra_rare", "legendary"), "{k} (release 26a: Ultra Rare, shiny Epic)");
         }
         let c = Connection::open_in_memory().unwrap();
         assert!(set_tiers(&c, &[("nihilego".into(), "uncommon".into(), "rare".into())]).unwrap_err().contains("Ultra Beast"));
@@ -6059,5 +6105,38 @@ mod volt_training_tests {
         assert_eq!(ev.iter().find(|e| e["t"] == "report").unwrap()["fee"], 0);
         // Its own places: Pinewood's being full doesn't stop Voltaris.
         assert_eq!(map_region(VOLT_MAP), Some(5));
+    }
+}
+
+#[cfg(test)]
+mod costume_tests {
+    use super::*;
+
+    /// Release 26a: every costume is a Pokémon of its own with its own picture number, met at its own rates (normal and
+    /// shiny apart), never under its least level, and only by a trainer who has reached it.
+    #[test]
+    fn costumes_turn_up_at_their_own_rates() {
+        for (k, _, _, _) in COSTUMES {
+            let s = species(k).unwrap_or_else(|| panic!("{k}"));
+            assert!(!s.costume.is_empty() && (s.id >= 30_000 || k == "pikachu-libre"), "{k}");
+        }
+        let mut rng = Rng::seeded(26);
+        let n = 4_000_000u32;
+        let mut seen: HashMap<(&str, bool), u32> = HashMap::new();
+        for _ in 0..n {
+            if let Some((k, sh, _)) = costume_roll(100, &mut rng) {
+                *seen.entry((k, sh)).or_default() += 1;
+            }
+        }
+        for (k, normal, shiny, _) in COSTUMES {
+            for (want, sh) in [(normal, false), (shiny, true)] {
+                let got = f64::from(seen.get(&(k, sh)).copied().unwrap_or(0)) / f64::from(n) * 1_000_000.0;
+                assert!((got - f64::from(want)).abs() < f64::from(want) * 0.15 + 30.0, "{k} shiny={sh}: {got:.0} per million, want {want}");
+            }
+        }
+        // A trainer under Level 20 meets none; Armored Mewtwo waits for Level 40.
+        let mut rng = Rng::seeded(3);
+        assert!((0..200_000).all(|_| costume_roll(19, &mut rng).is_none()));
+        assert!((0..200_000).all(|_| costume_roll(39, &mut rng).map_or(true, |x| x.0 != "mewtwo-armored")));
     }
 }

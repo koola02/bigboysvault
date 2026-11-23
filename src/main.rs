@@ -718,7 +718,7 @@ async fn count_visit(State(app): State<App>, req: axum::extract::Request, next: 
 /// Wild Adventures' own code is only handed out to those who may play (`wild_web::code`), never from /static.
 async fn hide_game_code(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let file = req.uri().path().rsplit('/').next().unwrap_or("");
-    if file.starts_with("wild") && file.ends_with(".js") {
+    if (file.starts_with("wild") && file.ends_with(".js")) || req.uri().path().contains("/wild-costumes/") { // (release 26a: the costume pictures too)
         return StatusCode::NOT_FOUND.into_response();
     }
     next.run(req).await

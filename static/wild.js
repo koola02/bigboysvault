@@ -16,7 +16,7 @@
   const SPR = '/arcade/wild-adventures/sprites';
   // Moving pictures: the Black and White ones up to No. 649, the Showdown ones after (the plain picture if one is missing).
   // The newest Megas (No. 10300 on) have no moving pictures yet.
-  const spr = (id, o = {}) => { const n = parseInt(String(id).replace('female/', ''), 10); return (o.anim && !(n >= 10300 && n < 20000)
+  const spr = (id, o = {}) => { const n = parseInt(String(id).replace('female/', ''), 10); return (o.anim && !(n >= 10300 && n < 20000) && n < 30000 /* release 26a: costume pictures are still */
     ? (n <= 649 ? `${SPR}/versions/generation-v/black-white/animated/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`
       : `${SPR}/other/showdown/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.gif`)
     : `${SPR}/${o.back ? 'back/' : ''}${o.shiny ? 'shiny/' : ''}${id}.png`); };
@@ -4548,7 +4548,7 @@
               return i ? [h('span', { class: 'wd-arrow', 'aria-hidden': 'true' }, '›'), b] : [b];
             })) : h('p', null, 'It has no evolutions.'),
             isSeen && line.length > 1 ? h('p', null, evoText(s)) : null),
-          h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')))));
+          h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, s.costume ? 'Anywhere in every region, very rarely, once you’re strong enough.' : 'Not in the wild. Evolve a Pokémon to get it.')))));
   }
   // Release 23h: what the Pokédex knows of a Pokémon's relatives: a regional form's own Pokémon, look-alikes that aren't
   // family, and the Paradox Pokémon's ancient or future likeness.

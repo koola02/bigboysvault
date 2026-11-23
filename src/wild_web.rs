@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "38"; // release 25: the new Voltaris City
+const DATA_V: &str = "39"; // release 26a: costume Pokémon, Ultra Beasts Ultra Rare
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -1851,6 +1851,14 @@ pub async fn sprite(State(app): State<App>, h: HeaderMap, Path(path): Path<Strin
         return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
     }
     let kind = if path.ends_with(".gif") { "image/gif" } else { "image/png" };
+    // Release 26a: the costume Pokémon's own pictures (30000 and up) come with the game (tools/wild_costumes.py).
+    let num: u32 = path.rsplit('/').next().and_then(|f| f.split(['.', '-']).next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+    if num >= 30_000 {
+        return Ok(match tokio::fs::read(std::path::Path::new("static/wild-costumes").join(&path)).await {
+            Ok(bytes) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=86400")], bytes).into_response(),
+            Err(_) => fail(StatusCode::NOT_FOUND, "Not found."),
+        });
+    }
     let file = SPRITE_DIR.join(&path);
     let send = |bytes: Vec<u8>| ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response();
     if let Ok(bytes) = tokio::fs::read(&file).await {
