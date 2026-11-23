@@ -1378,6 +1378,8 @@ pub fn is_night(now: i64) -> bool {
 /// rarity chances. Shiny charm doubles the chance"): a rarity made of shinies (Divine; most of Very Rare) is met half as
 /// often, its label unchanged; with the Shiny Charm, twice that, so back to the rarity's own chance.
 pub const SHINY_RATE: f64 = 0.5;
+/// Megas, the same way (release 25d): half as often as their rarity's chance (the Shiny Charm is for shinies only).
+pub const MEGA_RATE: f64 = 0.5;
 pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
     roll_encounter_with(area, night, 1.0, rng)
 }
@@ -1484,14 +1486,16 @@ pub fn roll_encounter_at(area: &Area, night: bool, shiny_mult: f64, level: Optio
         let low = TIERS.iter().position(|t| t.0 == area.min_tier).unwrap_or(0);
         let ok = |t: &str| TIERS.iter().position(|x| x.0 == t).unwrap_or(0) >= low;
         let plain = tier_key(&sp_tier(s));
+        // Release 25d: a Mega is met half as often as others of its rarity (`MEGA_RATE`), as shinies are.
+        let mega = if s.mega.is_empty() { 1.0 } else { MEGA_RATE };
         if ok(plain) {
-            by_tier.entry(plain).or_default().push((w.p.clone(), false, f64::from(w.w), w.level));
+            by_tier.entry(plain).or_default().push((w.p.clone(), false, f64::from(w.w) * mega, w.level));
         }
         let shiny_t = tier_key(&sp_shiny_tier(s));
         if !ok(shiny_t) {
             continue;
         }
-        by_tier.entry(shiny_t).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult, w.level));
+        by_tier.entry(shiny_t).or_default().push((w.p.clone(), true, f64::from(w.w) * SHINY_SHARE * shiny_mult * mega, w.level));
     }
     if by_tier.is_empty() {
         return None;
@@ -1503,6 +1507,13 @@ pub fn roll_encounter_at(area: &Area, night: bool, shiny_mult: f64, level: Optio
         let l = &by_tier[t];
         let all: f64 = l.iter().map(|x| x.2).sum();
         if all > 0.0 { l.iter().filter(|x| x.1).map(|x| x.2).sum::<f64>() / all } else { 0.0 }
+    };
+    // Release 25d (the owner: "For megas, their encounter rate is similar to shiny special encounter rule (aside from the
+    // rarity)"): a rarity is met less often by the share of it that is Megas, as it is by its shiny share.
+    let mega_part = |t: &str| {
+        let l = &by_tier[t];
+        let all: f64 = l.iter().map(|x| x.2).sum();
+        if all > 0.0 { l.iter().filter(|x| species(&x.0).is_some_and(|s| !s.mega.is_empty())).map(|x| x.2).sum::<f64>() / all } else { 0.0 }
     };
     // The Shiny Charm (the owner's rules of 22 Nov 2026 make whole rarities shinies): those rarities grow by the charm.
     // Release 23c: a place without some rarities (Regions 6-8 have no Common or Uncommon) shares their chance out among
@@ -1519,6 +1530,7 @@ pub fn roll_encounter_at(area: &Area, night: bool, shiny_mult: f64, level: Optio
         .filter(|(_, t)| by_tier.contains_key(t.0))
         .map(|(i, t)| {
             let base = if i == ur { f64::from(chances[i]) } else { f64::from(chances[i]) * grow };
+            let base = base * (1.0 + (MEGA_RATE - 1.0) * mega_part(t.0));
             (i, if (shiny_mult - 1.0).abs() > 1e-9 { (base * (1.0 + (shiny_mult - 1.0) * shiny_part(t.0))).round() as u32 } else { base.round() as u32 })
         })
         .collect();
@@ -4171,7 +4183,9 @@ mod tests {
             }
             let share = f64::from(megas) / f64::from(n);
             assert_eq!(low, 0, "{id}: never under Ultra Rare");
-            assert!((share - ur).abs() < ur * 0.25 + 0.0005, "{id}: Megas {share:.4} vs Ultra Rare {ur:.4}");
+            // Release 25d: half as often as Ultra Rare's own chance (`MEGA_RATE`), as shinies are half their rarity's.
+            let want = ur * MEGA_RATE;
+            assert!((share - want).abs() < want * 0.25 + 0.0005, "{id}: Megas {share:.4} vs half Ultra Rare {want:.4}");
         }
     }
 

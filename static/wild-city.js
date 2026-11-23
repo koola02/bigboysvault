@@ -381,5 +381,76 @@
   }
   const CAR_MODELS = Object.keys(MODEL);
 
-  root.WACity = { has, push, art, prop, car, lightGo, CARCOL, CAR_MODELS, MODEL };
+
+  // ---------------------------------------------------------------- every other region's buildings (release 25d)
+  // The owner: "Do the same 2.5D approach to the rest of the building in all regions, including pokemon center, training
+  // center, mart etc". Their own pictures stay; each gets the same depth as the city's blocks: a side wall toward the
+  // middle of the screen (its wall colour below the eaves, its roof colour above, taken from the picture's own edge),
+  // the roof leaning the same way, and a shadow on the ground. Read once from the picture (`profile`).
+  const prof = new WeakMap();
+  function profile(img) {
+    if (prof.has(img)) return prof.get(img);
+    let p = null;
+    try {
+      const W = img.width, H = img.height;
+      const cv = img.getContext ? img : (() => { const k = document.createElement('canvas'); k.width = W; k.height = H; k.getContext('2d').drawImage(img, 0, 0); return k; })();
+      const d = cv.getContext('2d').getImageData(0, 0, W, H).data;
+      const A = (x, y) => d[(y * W + x) * 4 + 3], C = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+      const solid = (x) => { for (let y = H - 1; y >= H * 0.45; y--) if (A(x, y) > 200) return true; return false; };
+      let xl = 0, xr = W - 1;
+      while (xl < W / 2 && !solid(xl)) xl++;
+      while (xr > W / 2 && !solid(xr)) xr--;
+      const edge = (x) => {
+        let top = -1, bot = -1;
+        for (let y = 0; y < H; y++) if (A(x, y) > 200) { if (top < 0) top = y; bot = y; }
+        if (top < 0) return null;
+        // The eaves: going up from near the bottom, where the colour changes for good (wall to roof).
+        const base = C(x, Math.max(top, bot - 4));
+        let eave = top, run = 0;
+        for (let y = bot - 4; y > top; y--) { const c = C(x, y); const dd = Math.abs(c[0] - base[0]) + Math.abs(c[1] - base[1]) + Math.abs(c[2] - base[2]); if (dd > 90 && A(x, y) > 200) { if (++run >= 3) { eave = y + 3; break; } } else run = 0; }
+        const avg = (y0, y1) => { const s = [0, 0, 0]; let n = 0; for (let y = y0; y <= y1; y++) if (A(x, y) > 200) { const c = C(x, y); s[0] += c[0]; s[1] += c[1]; s[2] += c[2]; n++; } return n ? s.map((v) => v / n) : [120, 120, 120]; };
+        return { top, bot, eave, wall: avg(eave, bot - 1), roof: avg(top, Math.max(top, eave - 1)) };
+      };
+      const L = edge(Math.min(xl + 1, W - 1)), R = edge(Math.max(xr - 1, 0));
+      if (L && R) p = { xl, xr, L, R, split: Math.max(1, Math.min(L.eave, R.eave)) };
+    } catch (e) { p = null; }
+    prof.set(img, p);
+    return p;
+  }
+  // img: the building's own picture, drawn at (dx, dy) as before; cap: snow on its roof (the tundra), drawn the same way.
+  function push3d(things, b, img, dx, dy, vw, now, night, ctx, cap) {
+    const p = profile(img), W = img.width, H = img.height, yb = dy + H;
+    const off = Math.max(-1, Math.min(1, (dx + W / 2 - vw / 2) / (vw / 2)));
+    const sh = -Math.round(off * Math.min(15, 4 + H / 11));
+    const Rd = Math.max(5, Math.min(12, Math.round(b.h * T * 0.24)));
+    things.push({ y: -1e9 + b.y, draw: () => {
+      const L = Math.min(30, H * 0.35), top = yb - b.h * T + 4;
+      ctx.fillStyle = night ? 'rgba(0,0,0,.08)' : 'rgba(10,14,30,.18)';
+      ctx.beginPath(); ctx.moveTo(dx + W - 2, top); ctx.lineTo(dx + W - 2 + L, top + L * 0.4); ctx.lineTo(dx + W - 2 + L, yb + L * 0.4); ctx.lineTo(dx + 6 + L, yb + L * 0.4); ctx.lineTo(dx + 6, yb); ctx.closePath(); ctx.fill();
+    } });
+    things.push({ y: (b.y + b.h) * T - 1, draw: () => {
+      if (p && Math.abs(sh) >= 1) {
+        const s = sh < 0 ? p.L : p.R, e = sh < 0 ? dx + p.xl : dx + p.xr + 1;
+        // The side wall, then the gable or roof side above the eaves.
+        ctx.fillStyle = rgb(dark(s.wall, 0.38));
+        ctx.beginPath(); ctx.moveTo(e, dy + s.bot + 1); ctx.lineTo(e, dy + s.eave); ctx.lineTo(e + sh, dy + s.eave - Rd); ctx.lineTo(e + sh, dy + s.bot + 1 - Rd); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(Math.min(e, e + sh), dy + s.bot - 2 - Rd / 2, Math.abs(sh), 2);
+        if (s.eave > s.top) {
+          ctx.fillStyle = rgb(dark(s.roof, 0.3));
+          ctx.beginPath(); ctx.moveTo(e, dy + s.eave); ctx.lineTo(e, dy + s.top); ctx.lineTo(e + sh, dy + s.top - Rd); ctx.lineTo(e + sh, dy + s.eave - Rd); ctx.closePath(); ctx.fill();
+        }
+      }
+      const draw = (im) => {
+        if (!p || Math.abs(sh) < 1) { ctx.drawImage(im, dx, dy); return; }
+        // The walls as they are; the roof (above the eaves) leaning toward its side.
+        ctx.drawImage(im, 0, p.split, W, H - p.split, dx, dy + p.split, W, H - p.split);
+        ctx.save(); ctx.translate(dx, dy + p.split); ctx.transform(1, 0, -sh / p.split, 1, 0, 0);
+        ctx.drawImage(im, 0, 0, W, p.split, 0, -p.split, W, p.split); ctx.restore();
+      };
+      draw(img);
+      if (cap) draw(cap);
+    } });
+  }
+
+  root.WACity = { has, push, push3d, art, prop, car, lightGo, CARCOL, CAR_MODELS, MODEL };
 })(window);

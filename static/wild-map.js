@@ -248,8 +248,10 @@
     bg('s1', 47, 54, 'villager2', 'right', { sit: true }); bg('s2', 54, 54, 'shopper1', 'left', { sit: true }); bg('s3', 57, 54, 'trainerm', 'right', { sit: true });
     bg('b1', 70, 53, 'elder', 'down', { sit: true }); bg('b2', 51, 56, 'shopper2', 'down', { sit: true });
     bg('w1', 74, 52, 'trainerf', 'up'); // watching the big screen
-    npc('gateguard', 94, 46, 'jenny', 'left', ['This is the Sakura Town gate. The road leads on to Voltaris City.', 'Voltaris City is still being built. Come back later!']);
-    npc('gateguard2', 94, 47, 'hiker', 'left', ['Hard hats only past this point! Voltaris City opens soon.']);
+    // Release 25d (the owner: "Reroute the entrance of voltaris city to the voltaris city gate located in region 1"): the
+    // gate is the way into Voltaris City; its guards keep it until Trainer Level 60 (`gate: 'city'`).
+    npc('gateguard', 94, 45, 'jenny', 'down', ['This is the Voltaris City gate. Only trainers of Level 60 and up may go on.'], { gate: 'city', blocks: [94, 46], unlock: 60 });
+    npc('gateguard2', 94, 48, 'hiker', 'up', ['Bright lights ahead! Voltaris City is open to trainers of Level 60 and up.'], { gate: 'city', blocks: [94, 47], unlock: 60 });
     return m;
   }
 
@@ -1696,7 +1698,7 @@
     for (let y = 122; y < 148; y++) for (let x = 2; x < 74; x++) if (at(x, y) === 'T') m.t[y][x] = 'T';
     npc('scrapper', 30, 130, 'woodsman', 'down', ['One trainer’s junk is a Magnemite’s castle.']);
     // ---------------------------------------------------------------- the way in from Duskmire Marsh (west edge, the middle street)
-    m.warps.push({ x: 0, y: 76, to: 'duskmire', tx: 178, ty: 77, dir: 'left' }, { x: 0, y: 77, to: 'duskmire', tx: 178, ty: 78, dir: 'left' });
+    m.warps.push({ x: 0, y: 76, to: 'valley', tx: 172, ty: 120, dir: 'left' }, { x: 0, y: 77, to: 'valley', tx: 172, ty: 121, dir: 'left' }); // to the gate in Pinewood Village (release 25d)
     set(m, 0, 0, 'E');
     // ---------------------------------------------------------------- street furniture (release 25b)
     // Drawn by static/wild-city.js; each stands on its tile and blocks it (`m.block`), except towels. Never in front of a
@@ -2094,14 +2096,15 @@
   // The road east to Region 6 (release 22a): out of Duskmire's east edge past Mire Barrow, two guards until Level 60.
   function cityRoad(d) {
     rect(d, 149, 77, 31, 2, 'P'); for (let x = 149; x < 180; x++) { for (const y of [76, 79]) if (d.t[y][x] === 'E' || d.t[y][x] === 'W') d.t[y][x] = 'G'; d.z[77][x] = 'sunken_hamlet'; d.z[78][x] = 'sunken_hamlet'; }
-    d.warps.push({ x: 179, y: 77, to: 'voltaris', tx: 1, ty: 76, dir: 'right' }, { x: 179, y: 78, to: 'voltaris', tx: 1, ty: 77, dir: 'right' });
-    d.npcs.push({ id: 'cityguard', x: 177, y: 76, look: 'jenny', dir: 'down', lines: ['The road east leads to Voltaris City. Only trainers of Level 60 and up may go on.'], gate: 'city', blocks: [177, 77], unlock: 60 });
-    d.npcs.push({ id: 'cityguard2', x: 177, y: 79, look: 'hiker', dir: 'up', lines: ['Bright lights ahead! The city is open to trainers of Level 60 and up.'], gate: 'city', blocks: [177, 78], unlock: 60 });
+    // Release 25d: Voltaris City is entered through its gate in Pinewood Village now; this road ends at a barrier.
+    for (const y of [76, 77, 78, 79]) d.t[y][179] = 'X';
+    d.t[76][177] = 'Y'; d.signs.push({ x: 177, y: 76, text: 'Road closed. Voltaris City is reached through the Voltaris City gate in Pinewood Village.' });
   }
   function gateways(maps) {
     const v = maps.valley, c = maps.cave;
-    gateway(maps.duskmire, { x0: 166, x1: 171, y: 76, label: 'VOLTARIS CITY', sub: 'REGION 6', theme: 'city', glow: [[179, 77], [179, 78]], region: 'Voltaris City', level: 60,
-      hint: 'The road east leads to Region 6, Voltaris City.' });
+    // Release 25d: through the Voltaris City gate, the road runs off Pinewood's east edge into the city.
+    for (const y of [120, 121]) v.t[y][175] = 'A';
+    v.warps.push({ x: 175, y: 120, to: 'voltaris', tx: 1, ty: 76, dir: 'right' }, { x: 175, y: 121, to: 'voltaris', tx: 1, ty: 77, dir: 'right' });
     gateway(maps.voltaris, { x0: 5, x1: 9, y: 74, label: 'VOLTARIS CITY', sub: 'REGION 6', theme: 'city', glow: [[0, 76], [0, 77]], region: 'Voltaris City', level: 60,
       hint: 'Welcome to Voltaris City, Region 6! Mind the traffic: cross at the stripes.' });
     gateway(maps.frostveil, { x0: 168, x1: 172, y: 114, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[179, 115], [179, 116]], region: 'Duskmire Marsh', level: 45,

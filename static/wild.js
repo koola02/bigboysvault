@@ -754,6 +754,8 @@
     props.set(key, c); return c;
   }
   const buildingArt = new Map();
+  const FLAT_KINDS = new Set(['home1', 'home2', 'home3', 'home4', 'home5', 'home6', 'home7', 'home8', 'ramen', 'general', 'takoyaki', 'sushi', 'taiyaki', 'yakitori', 'boba', 'minerals', 'ores', 'fossils', 'charms', 'billboard', 'shrine']);
+  const KEEP_FLAT = (b, m) => FLAT_KINDS.has(b.kind) || (m.z[b.y] && m.z[b.y][b.x] === 'hoshiyuki') || (m.z[b.y + b.h - 1] && m.z[b.y + b.h - 1][b.x] === 'hoshiyuki');
   // The village's buildings, each drawn to look like what it is (the owner, 21 Nov 2026): the Poké Center a clinic,
   // the Pokémart a shop, the Training Center a big modern building; the Lab and the house keep their roofs.
   function building(b) {
@@ -1655,6 +1657,10 @@
       if (m.city && window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
+      // Release 25d: every region's buildings in 2.5D (static/wild-city.js `push3d`), but not the Japanese houses, the
+      // traditional shops, the open market stalls or anything in Hoshiyuki Village (the owner: leave the Japanese
+      // houses as they are).
+      if (window.WACity && !KEEP_FLAT(b, m)) { window.WACity.push3d(things, b, art, dx, dy, view.bw, now, nightNow(), bg, m.snowy && window.WARegion ? window.WARegion.snowCap(art) : null); continue; }
       things.push({ y: (b.y + b.h) * T - 1, draw: () => { bg.drawImage(art, dx, dy); if (m.snowy && window.WARegion) bg.drawImage(window.WARegion.snowCap(art), dx, dy); } }); // snow on the roofs (release 20a)
     }
     // Release 25b: the city's street furniture (static/wild-city.js `prop`): trees, lamps, traffic lights, benches ...
