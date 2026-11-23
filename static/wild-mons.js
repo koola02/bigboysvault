@@ -268,6 +268,63 @@
       }).catch(() => { w.none = true; });
       return w;
     }
+    // Release 23b (the owner: "the colors of shiny pokemon are gone. fix this across all pokemon"): the walk sets are
+    // drawn in each Pokémon's usual colours only, so a shiny's sheets are recoloured once. Its usual and shiny still
+    // pictures are the same drawing pixel for pixel, so together they say what each usual colour becomes; every colour
+    // of the sheet then takes the shiny colour of its nearest usual colour, keeping its own shade. Until that's done
+    // (or if it can't be), the shiny is drawn the older way, from its shiny picture: never in its usual colours.
+    const shinyWalks = new Map();
+    const loadImg = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+    function pixels(im) { const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const g = cv.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, cv.width, cv.height); }
+    function shinyPalette(plain, shiny) {
+      const a = pixels(plain).data, b = pixels(shiny).data, votes = new Map();
+      if (a.length !== b.length) return null;
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i + 3] < 128 || b[i + 3] < 128) continue;
+        const k = (a[i] << 16) | (a[i + 1] << 8) | a[i + 2], v = (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
+        let t = votes.get(k); if (!t) { t = new Map(); votes.set(k, t); } t.set(v, (t.get(v) || 0) + 1);
+      }
+      const pal = [];
+      for (const [k, t] of votes) {
+        let best = 0, n = 0, all = 0; for (const [v, cnt] of t) { all += cnt; if (cnt > n) { n = cnt; best = v; } }
+        if (all < 2) continue;
+        pal.push([k >> 16, (k >> 8) & 255, k & 255, best >> 16, (best >> 8) & 255, best & 255]);
+      }
+      return pal.length ? pal : null;
+    }
+    function recolour(s2, pal) {
+      const cv = document.createElement('canvas'); cv.width = s2.img.width; cv.height = s2.img.height; const g = cv.getContext('2d');
+      g.drawImage(s2.img, 0, 0); const id = g.getImageData(0, 0, cv.width, cv.height), d = id.data, memo = new Map();
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+        let o = memo.get(k);
+        if (o === undefined) {
+          let bd = Infinity, bp = null;
+          for (const p of pal) { const dr = d[i] - p[0], dg = d[i + 1] - p[1], db = d[i + 2] - p[2], dist = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (dist < bd) { bd = dist; bp = p; } }
+          const cl = (v) => Math.max(0, Math.min(255, Math.round(v)));
+          o = bp && bd < 9 * 70 * 70 ? [cl(bp[3] + d[i] - bp[0]), cl(bp[4] + d[i + 1] - bp[1]), cl(bp[5] + d[i + 2] - bp[2])] : null;
+          memo.set(k, o);
+        }
+        if (o) { d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; }
+      }
+      g.putImageData(id, 0, 0);
+      return Object.assign({}, s2, { img: cv });
+    }
+    function walkShiny(dex, w) {
+      let s = shinyWalks.get(dex);
+      if (s) return s.ready ? s : null;
+      s = { ready: false }; shinyWalks.set(dex, s);
+      if (!o.still) { s.none = true; return null; }
+      Promise.all([loadImg(o.still(dex, false, false)), loadImg(o.still(dex, true, false))]).then(([plain, shiny]) => {
+        try {
+          const pal = plain && shiny && shinyPalette(plain, shiny);
+          if (!pal) { s.none = true; return; }
+          Object.assign(s, w, { walk: recolour(w.walk, pal), idle: w.idle ? recolour(w.idle, pal) : undefined, ready: true });
+        } catch (_) { s.none = true; }
+      });
+      return null;
+    }
     function drawWalk(c, w, dex, shiny, x, y, opt, now, m, moving, ph, lift, a) {
       const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc2 = H / w.bodyH;
       const dir = opt.dir || (opt.back ? 'up' : opt.flip ? 'right' : 'down');
@@ -356,7 +413,7 @@
       }
       // Release 22b: its own walk in eight directions, where the set has it.
       if (!opt.wear && opt.emerge == null && g.body !== 'burrow') {
-        const wk = walkGet(dex);
+        const wk0 = walkGet(dex), wk = wk0 && wk0.ready ? (shiny ? walkShiny(dex, wk0) : wk0) : null;
         if (wk && wk.ready) {
           let wl = 0;
           if (opt.motion === 'swim') wl = -H * (opt.ride ? 0.2 : 0.35);
