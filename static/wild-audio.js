@@ -208,6 +208,7 @@
     emberfall: { root: 57, lead: 'shamisen', counter: 'brass', pad: 'dark', arp: 'pluck', bass: 'deep', kit: 'taiko', swing: 0.03 },
     azure: { root: 60, lead: 'steel', counter: 'uke', pad: 'airy', arp: 'marimba', bass: 'round', kit: 'island', swing: 0.14 },
     solstice: { root: 58, lead: 'flute', counter: 'pluck', pad: 'dark', arp: 'pluck', bass: 'deep', kit: 'taiko', swing: 0.05 },
+    celestial: { root: 64, lead: 'flute', counter: 'steel', pad: 'airy', arp: 'marimba', bass: 'round', kit: 'soft', swing: 0.06 },
     battle: { root: 57, lead: 'synth', counter: 'brass', pad: 'dark', arp: 'stab', bass: 'drive', kit: 'rock', swing: 0 },
   };
   // Moods: tempo, mode, the chords of A and of B ([degree, colour]: '' a triad, '7' a seventh, '9' a ninth, 'sus' a
@@ -443,7 +444,7 @@
     if (/ember|cinder|solstice|magma|lava|ash/.test(a)) return 'fire';
     return 'route';
   }
-  function placeRegion(p) { const m = p.map || ''; return /emberfall|obsidian/.test(m) ? 'emberfall' : /azure/.test(m) ? 'azure' : /solstice/.test(m) ? 'solstice' : 'verdant'; }
+  function placeRegion(p) { const m = p.map || ''; return /emberfall|obsidian/.test(m) ? 'emberfall' : /azure/.test(m) ? 'azure' : /solstice/.test(m) ? 'solstice' : /celestial/.test(m) ? 'celestial' : 'verdant'; }
   let inBattle = false, pending = 0;
   function resumeArea(fade = 4) { clearTimeout(pending); if (areaWant && !inBattle) startSong(areaWant.key, { seed: areaWant.seed, night: areaWant.night, fade }); }
 

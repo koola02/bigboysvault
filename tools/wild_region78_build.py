@@ -3,7 +3,8 @@
   Region 7, the Solstice Desert: every Pokemon of Generations 1-9, the Paradox Pokemon and Ultra Beasts (theirs alone),
     Megas; Rare and up only (the owner's plan of the eight regions, tools/wild_regions_build.py `PLAN`).
   Region 8, the Celestial Highlands: every Pokemon of Generations 1-9 (not the Paradox Pokemon or Ultra Beasts), Megas;
-    Epic and up only. Every Pokemon there can also be met as a Dynamax Pokemon (src/wild.rs `DYNAMAX`).
+    Epic and up only. Every Pokemon there (not the Megas) can also be met as a Dynamax Pokemon ("<kind>-dynamax",
+    made when the data loads: src/wild.rs `DATA`).
 The same rules as the other regions: Legendary, Mythical, pseudo-legendary, special kinds and the region's Megas in every
 wild place; every other Pokemon in the one place that suits its types best (first stages lean to the early places, final
 stages to the later ones); towns have none. Levels: each region's band (src/wild.rs `REGION_LEVELS`), places a little
@@ -25,6 +26,14 @@ PLANS = {
         ("sunscar_canyon", "Sunscar Canyon", 80, [49, 54], {"rock": 2, "fighting": 2, "fire": 2, "flying": 2, "dragon": 1, "steel": 1}, 2, None),
         ("hidden_temple", "The Hidden Temple", 82, [51, 56], {"psychic": 2, "fairy": 2, "dragon": 2, "ghost": 1, "electric": 1, "ice": 1}, 2.5, None),
         ("ancient_ruins", "Ancient Ruins", 85, [53, 58], {"ghost": 2, "dark": 2, "steel": 2, "rock": 1, "poison": 1}, 3, "solstice_ruins"),
+    ]),
+    8: ("celestial", "Celestial Highlands", "legendary", [
+        ("haloreach", "Haloreach", 90, [50, 54], None, 0, None),
+        ("skyreach_isles", "Skyreach Isles", 90, [50, 55], {"flying": 2, "fairy": 2, "normal": 1, "grass": 1, "bug": 1}, 0, None),
+        ("cloudfall_cascades", "Cloudfall Cascades", 91, [51, 57], {"water": 2, "ice": 2, "grass": 1, "dragon": 1, "bug": 1}, 0.5, None),
+        ("starpeak_mountains", "Starpeak Mountains", 93, [53, 59], {"rock": 2, "steel": 2, "ground": 2, "fighting": 2, "ice": 1}, 1.5, None),
+        ("seraph_temples", "The Seraph Temples", 95, [55, 61], {"psychic": 2, "fairy": 2, "ghost": 2, "electric": 1, "fire": 1}, 2.5, None),
+        ("celestial_ruins", "Celestial Ruins", 97, [58, 64], {"dragon": 2, "dark": 2, "ghost": 1, "steel": 1, "poison": 1, "fire": 1}, 3, None),
     ]),
 }
 
@@ -67,6 +76,10 @@ for n in which:
                 if st == 2 or (st == 1 and parent(k)): e["level"] = max(top + (4 if st == 2 else 2), min_level(k))
                 out.append(e)
             for k in everywhere: out.append({"p": k, "w": 1, "level": max(top + 5, min_level(k))})
+            if n == 8:
+                # Release 26c: every Pokemon here can also be met as a Dynamax Pokemon (not the Megas), as often as
+                # itself; its rarity is its own (src/wild.rs `dynamax_tier`: Epic, or Celestial for a Legendary).
+                out += [dict(e, p=e["p"] + "-dynamax") for e in list(out) if not sp[e["p"]].get("mega")]
             a["wild"] = out; a["min_tier"] = min_tier
         areas.append(a)
     regions["regions"] = [r for r in regions["regions"] if r["id"] != rid] + [{"id": rid, "name": rname, "areas": areas}]

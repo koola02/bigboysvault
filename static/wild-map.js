@@ -2111,6 +2111,9 @@
       hint: 'The road south leads to Region 7, the Solstice Desert.' });
     gateway(maps.solstice, { x0: 86, x1: 93, y: 3, label: 'SOLSTICE DESERT', sub: 'REGION 7', theme: 'ember', glow: [[89, 0], [90, 0]], region: 'Solstice Desert', level: 75,
       hint: 'Welcome to the Solstice Desert, Region 7! Sunspire Town is just ahead: water, shade and a Poké Center.' });
+    // Release 26c: Region 8, at the top of the Temple Of The Sun's stair.
+    gateway(maps.celestial, { x0: 77, x1: 82, y: 134, label: 'CELESTIAL HIGHLANDS', sub: 'REGION 8', theme: 'frost', glow: [[79, 139], [80, 139]], region: 'Celestial Highlands', level: 90,
+      hint: 'Welcome to the Celestial Highlands, Region 8! Haloreach is just ahead. Watch for Dynamax Pokémon.' });
     // Release 25d: through the Voltaris City gate, the road runs off Pinewood's east edge into the city.
     for (const y of [120, 121]) v.t[y][175] = 'A';
     v.warps.push({ x: 175, y: 120, to: 'voltaris', tx: 1, ty: 76, dir: 'right' }, { x: 175, y: 121, to: 'voltaris', tx: 1, ty: 77, dir: 'right' });
@@ -2461,17 +2464,119 @@
     npc('fisherman', 30, 128, 'fisher', 'right', ['Barboach in a desert! The oasis is full of surprises.']);
     // ---------------------------------------------------------------- the Hidden Temple (south-east)
     rect(m, 132, 106, 46, 42, 'G'); zone(m, 132, 106, 46, 42, 'hidden_temple');
-    const temple = shut(building(146, 112, 14, 9, 'dtemple', 'Temple Of The Sun'));
+    const temple = building(146, 112, 14, 9, 'dtemple', 'Temple Of The Sun'); // release 26c: open, its stair up to Region 8
     for (const [x, y, w, h] of [[136, 108, 6, 1], [136, 108, 1, 8], [164, 110, 1, 9], [168, 128, 8, 1], [138, 136, 1, 7], [150, 140, 9, 1]]) rect(m, x, y, w, h, 'M');
     for (const [x, y] of [[144, 124], [161, 124], [144, 130], [161, 130], [150, 134], [156, 134], [140, 118], [166, 118]]) prop(x, y, 'pillar', { c: (x + y) % 3 });
     scrub(132, 106, 46, 42, 9, 851, ['G']);
     rect(m, 140, 102, 3, 5, 'P');
-    sign(152, 122, 'The Temple Of The Sun. A stair inside climbs into the clouds. Its door is sealed. For now.');
-    npc('priestess', 157, 123, 'miko', 'left', ['The stair beyond this door climbs to the Celestial Highlands. The door opens only when the sky is ready.']);
+    sign(152, 122, 'The Temple Of The Sun. Its stair climbs to the Celestial Highlands, Region 8.');
+    npc('priestess', 154, 121, 'miko', 'left', ['The stair beyond this door climbs to the Celestial Highlands. Only trainers of Level 90 and up may go on.'], { gate: 'sky', blocks: [153, 121], unlock: 90 });
     void temple; void great;
     // ---------------------------------------------------------------- the ways in and out
     m.warps.push({ x: 89, y: 0, to: 'voltaris', tx: 34, ty: 147, dir: 'up' }, { x: 90, y: 0, to: 'voltaris', tx: 35, ty: 147, dir: 'up' });
     m.warps.push({ x: great.door[0], y: great.door[1], to: 'solstice_ruins', tx: 30, ty: 37, dir: 'up' });
+    m.warps.push({ x: temple.door[0], y: temple.door[1], to: 'celestial', tx: 79, ty: 137, dir: 'up' }); // release 26c
+    return m;
+  }
+  // ------------------------------------------------------------------ Region 8: the Celestial Highlands (release 26c)
+  // The owner, 23 Nov 2026: "REGION 8 — CELESTIAL HIGHLANDS. Environment: Floating islands, sky temples, waterfalls,
+  // mountains, and celestial ruins. Theme: Sky, heavens, ancient guardians, and endgame exploration." 160 × 140 of open
+  // sky (`_`, never walked) with islands floating in it, joined by sky bridges; reached up the stair inside the Temple
+  // Of The Sun in the Solstice Desert (Trainer Level 90). Drawn in its own ground (static/wild.js `CELESTIAL`).
+  //   Haloreach            the town on the southern island: Poké Center, Pokémart, the Halo Shrine, white houses
+  //   Skyreach Isles       small islands strung on bridges (west)
+  //   Cloudfall Cascades   a high island of lakes whose rivers pour off its edge as waterfalls (north-west)
+  //   Celestial Ruins      broken colonnades, statues and the Celestial Sanctum (north middle), the highest levels
+  //   Starpeak Mountains   pale peaks with passes through them (north-east)
+  //   The Seraph Temples   three temples among pillars (east)
+  function celestial() {
+    const m = grid(160, 140, '_');
+    m.id = 'celestial'; m.name = 'Celestial Highlands'; m.celestial = true;
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'G'); m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts)); };
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
+    const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
+    const scrub = (x0, y0, w, h, n, seed) => { const r = rand(seed); for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), 2 + r() * 4, 1.5 + r() * 3, 'T', seed * 17 + i, ['G'], 0.35); };
+    m.props = []; m.block = new Set();
+    const prop = (x, y, k, o = {}) => { if (!inb(m, x, y) || !WALK.has(at(x, y)) || m.block.has(y * 160 + x)) return; m.props.push(Object.assign({ x, y, k }, o)); if (!o.pass) m.block.add(y * 160 + x); };
+    const island = (cx, cy, rx, ry, seed) => blob(m, cx, cy, rx, ry, 'G', seed, ['_', 'Q'], 0.28);
+    const zoneLand = (x0, y0, w, h, id) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (inb(m, x, y) && at(x, y) !== '_' && at(x, y) !== ';') m.z[y][x] = id; };
+    // A river from (x, y) down to its island's edge, then a waterfall into the sky below.
+    const fall = (x, y) => { let j = y; while (inb(m, x, j) && at(x, j) !== '_') { if (at(x, j) !== 'W') set(m, x, j, 'W'); j++; } for (let k = 0; k < 6 && at(x, j + k) === '_'; k++) set(m, x, j + k, ';'); };
+    // ---------------------------------------------------------------- the sky bridges (drawn first: islands cover their ends)
+    const bridge = (pts) => path(m, pts, 'Q', 2);
+    bridge([[79, 112], [79, 30]]);                              // Haloreach up to the Celestial Ruins
+    bridge([[60, 118], [40, 118]]); bridge([[40, 118], [40, 92]]); bridge([[40, 104], [22, 104]]); bridge([[40, 118], [40, 128], [22, 128]]);
+    bridge([[40, 92], [40, 70], [44, 70]]); bridge([[44, 70], [18, 70], [18, 80]]); bridge([[44, 72], [44, 30]]);
+    bridge([[46, 24], [80, 24]]); bridge([[80, 24], [118, 24]]); bridge([[128, 30], [128, 82]]); bridge([[96, 118], [126, 118]]);
+    // ---------------------------------------------------------------- Haloreach (the southern island)
+    island(80, 118, 22, 15, 901);
+    rect(m, 62, 104, 36, 24, 'L'); rect(m, 77, 126, 6, 14, 'L');
+    zoneLand(56, 98, 48, 42, 'haloreach');
+    building(64, 106, 6, 3, 'center', 'Poké Center'); building(72, 106, 5, 3, 'mart', 'Pokémart');
+    shut(building(83, 104, 12, 6, 'dtemple', 'Halo Shrine'));
+    for (const [x, y, name, tint] of [[63, 116, 'Cloud House', '#f4f0e8'], [63, 122, 'Feather House', '#e8eef8'], [91, 116, 'Starlight House', '#f0e8f4'], [91, 122, 'Dawn House', '#f8f0e0']]) Object.assign(shut(building(x, y, 6, 3, 'adobe', name)), { tint, floors: 1 });
+    for (const [x, y] of [[70, 114], [89, 114], [70, 124], [89, 124]]) prop(x, y, 'pillar', { c: 1 });
+    prop(79, 114, 'statue');
+    npc('joy', 67, 110, 'joy', 'down', ['Welcome to the Haloreach Poké Center, the highest in the world! Let me heal your team.'], { action: 'heal' });
+    m.npcs.push({ id: 'halochansey', x: 68, y: 110, mon: 242, dir: 'down', lines: ['Blissey hums a soft tune.'] });
+    npc('clerk', 74, 110, 'clerk', 'down', ['Welcome! Everything up here came up the Temple stair on someone’s back.'], { action: 'shop' });
+    npc('skysage', 86, 112, 'elder', 'left', ['The guardians of the sky sleep in the ruins to the north. Some wake grown huge, glowing red.', 'We call them Dynamax Pokémon. Catch one, and you’ll have caught a piece of the sky.']);
+    npc('cloudgirl', 76, 120, 'villager2', 'down', ['Don’t look down! Well, look down once. It’s beautiful.']);
+    npc('bridgekeeper', 61, 118, 'hiker', 'right', ['The bridges west lead to the Skyreach Isles. Hold the rail when the wind blows.']);
+    m.npcs.push({ id: 'togekiss', x: 82, y: 122, mon: 468, dir: 'left', lines: ['Togekiss glides a little circle and lands again.'] });
+    sign(78, 100, 'Haloreach. The town above the clouds.');
+    // ---------------------------------------------------------------- the Skyreach Isles (west)
+    for (const [cx, cy, rx, ry, s] of [[40, 118, 7, 5, 911], [22, 104, 6, 4, 912], [40, 92, 6, 4, 913], [18, 80, 6, 5, 914], [44, 70, 7, 4, 915], [22, 128, 5, 3, 916]]) island(cx, cy, rx, ry, s);
+    zoneLand(2, 60, 54, 78, 'skyreach_isles');
+    scrub(4, 62, 52, 74, 14, 917);
+    scatter(m, 4, 62, 52, 74, 'E', 0.03, 918, ['G']);
+    sign(38, 116, 'The Skyreach Isles. Every island a different wind.');
+    npc('kiteflyer', 22, 106, 'trainerm', 'left', ['My Swablu flies higher than any kite. It just won’t come down when I ask.']);
+    // ---------------------------------------------------------------- Cloudfall Cascades (north-west)
+    island(32, 28, 26, 19, 921);
+    blob(m, 24, 22, 7, 4.5, 'W', 922, ['G'], 0.25); blob(m, 46, 32, 6, 4, 'W', 923, ['G'], 0.25);
+    fall(20, 22); fall(21, 22); fall(48, 32); fall(49, 32);
+    zoneLand(2, 2, 64, 52, 'cloudfall_cascades');
+    scrub(4, 4, 58, 46, 14, 924);
+    scatter(m, 4, 4, 58, 46, 'E', 0.04, 925, ['G']);
+    for (let y = 2; y < 54; y++) for (let x = 2; x < 66; x++) if (at(x, y) === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W') && (x + y) % 2) set(m, x, y, 'R');
+    sign(40, 40, 'Cloudfall Cascades. The rivers here fall forever.');
+    npc('painter', 34, 18, 'trainerf', 'down', ['I’ve painted the falls a hundred times. They never come out the same.']);
+    m.npcs.push({ id: 'milotic', x: 30, y: 30, mon: 350, dir: 'left', lines: ['Milotic rests by the lake, shining.'] });
+    // ---------------------------------------------------------------- the Celestial Ruins (north middle)
+    island(80, 26, 14, 19, 931);
+    rect(m, 72, 10, 16, 34, 'L', ['G']);
+    shut(building(74, 6, 12, 7, 'dtemple', 'Celestial Sanctum'));
+    for (let y = 16; y <= 40; y += 6) { prop(73, y, 'pillar', { c: y % 3 }); prop(86, y, 'pillar', { c: (y + 1) % 3 }); }
+    for (const [x, y] of [[76, 30], [83, 30]]) prop(x, y, 'statue');
+    for (const [x, y] of [[69, 20], [91, 34]]) prop(x, y, 'obelisk');
+    zoneLand(62, 2, 36, 46, 'celestial_ruins');
+    scrub(64, 6, 32, 40, 8, 932);
+    sign(78, 44, 'The Celestial Ruins. Who built a city in the sky?');
+    npc('starscholar', 82, 36, 'scientist', 'left', ['The carvings here show eight Hearths, not seven. The eighth burns in the sky.', 'The guardians grow huge when the stars are right. I’ve seen them glow red from here.']);
+    // ---------------------------------------------------------------- Starpeak Mountains (north-east)
+    island(128, 26, 26, 19, 941);
+    blob(m, 130, 20, 14, 9, 'M', 942, ['G'], 0.3); blob(m, 146, 34, 8, 6, 'M', 943, ['G'], 0.3); blob(m, 112, 36, 6, 5, 'M', 944, ['G'], 0.3);
+    path(m, [[104, 24], [120, 24], [120, 40], [146, 40]], 'P', 2); path(m, [[130, 24], [130, 10]], 'P', 2); path(m, [[120, 30], [128, 30], [128, 46]], 'P', 2);
+    zoneLand(98, 2, 60, 46, 'starpeak_mountains');
+    scrub(100, 6, 56, 40, 12, 945);
+    sign(108, 22, 'Starpeak Mountains. On a clear night you can touch the stars.');
+    npc('climber2', 131, 12, 'hiker', 'down', ['Top of the world! Well, top of the sky. Same thing up here.']);
+    // ---------------------------------------------------------------- the Seraph Temples (east)
+    island(132, 96, 22, 24, 951);
+    shut(building(118, 80, 12, 7, 'dtemple', 'Temple Of The Moon')); shut(building(136, 80, 12, 7, 'dtemple', 'Temple Of The Stars'));
+    shut(building(125, 104, 14, 8, 'dtemple', 'Seraph Temple'));
+    rect(m, 116, 88, 34, 3, 'L', ['G']); rect(m, 131, 91, 2, 13, 'L', ['G']); rect(m, 112, 117, 20, 2, 'L', ['G']);
+    for (const [x, y] of [[116, 94], [146, 94], [116, 100], [146, 100], [122, 114], [142, 114]]) prop(x, y, 'pillar', { c: (x + y) % 3 });
+    zoneLand(104, 66, 54, 60, 'seraph_temples');
+    scrub(108, 70, 46, 52, 10, 952);
+    sign(130, 91, 'The Seraph Temples. Speak softly. The guardians listen.');
+    npc('acolyte', 134, 92, 'miko', 'down', ['Three temples, three guardians. The fourth temple is the sky itself.']);
+    // ---------------------------------------------------------------- the ways in and out
+    set(m, 79, 139, 'U'); set(m, 80, 139, 'U');
+    m.warps.push({ x: 79, y: 139, to: 'solstice', tx: 153, ty: 121, dir: 'down' }, { x: 80, y: 139, to: 'solstice', tx: 153, ty: 121, dir: 'down' });
     return m;
   }
   // The Ancient Ruins (release 26b): halls under the Great Pyramid, dark: sand-drifted corridors, a sunken court.
@@ -2500,6 +2605,7 @@
     maps.genesis_lab = genesisLab(['voltaris', 24, 11]); // release 23a
     maps.training_volt = trainingVolt(['voltaris', 94, 71]); // release 24c
     maps.solstice = solstice(); maps.solstice_ruins = solsticeRuins(); // release 26b: Region 7
+    maps.celestial = celestial(); // release 26c: Region 8
     // Release 20e: the cable car's two stations, inside.
     maps.cable_snowcrest = cableStation('cable_snowcrest', 'Snowcrest Cable Car Station', ['frostveil', 105, 114], 'Aurora Summit');
     maps.cable_summit = cableStation('cable_summit', 'Aurora Summit Station', ['frostveil', 98, 24], 'Snowcrest Town');
@@ -2513,7 +2619,7 @@
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
       const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki', 'murkhollow', 'voltaris', 'sunspire', 'haloreach']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
-      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' || m.id === 'voltaris' || m.id === 'solstice' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
+      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' || m.id === 'voltaris' || m.id === 'solstice' || m.id === 'celestial' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
       // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and
       // never in a house's yard or its path.
       const yards = new Set();

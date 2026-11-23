@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "40"; // release 26b: Region 7, the Solstice Desert
+const DATA_V: &str = "41"; // release 26c: Region 8, the Celestial Highlands, Dynamax Pokémon
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -1774,7 +1774,7 @@ pub async fn admin_tiers_get(State(app): State<App>, h: HeaderMap) -> Res {
     if !crate::admin::authed(&app, &h) {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
-    let mut list: Vec<&marcuru_rs::wild::Species> = wild::DATA.species.values().collect();
+    let mut list: Vec<&marcuru_rs::wild::Species> = wild::DATA.species.values().filter(|s| s.dynamax.is_empty()).collect(); // release 26c: Dynamax rarities are fixed
     list.sort_by_key(|s| s.id);
     Ok(ok(json!({
         "tiers": wild::TIERS.iter().map(|t| json!({ "key": t.0, "name": t.1 })).collect::<Vec<_>>(),

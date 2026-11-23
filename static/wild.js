@@ -1182,6 +1182,7 @@
   // Release 22a: Voltaris City: pale paving, gravel in the yards; shipping containers and scrap where rocks would be.
   const CITYGROUND = { L: 'cL', S: 'cS' };
   const DESERT = { S: 'dS', G: 'dG', F: 'dG', g: 'dG', T: 'dT', M: 'dM', P: 'dP', L: 'dL' }; // release 26b: the Solstice Desert's own ground
+  const CELESTIAL = { S: 'cS', G: 'cG', F: 'cG', g: 'cG', T: 'cT', R: 'cT', M: 'cM', P: 'cP', L: 'cL', Q: 'cQ' }; // release 26c: the Celestial Highlands'
   const MARSH = { G: 'mG', g: 'mG', F: 'mF', T: 'mT', S: 'mS', R: 'mR', P: 'mP', L: 'mL', M: 'mM', W: 'mW', X: 'mX', '1': 'mG' };
   const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP', X: 'fX' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
@@ -1554,6 +1555,7 @@
       if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
       if (m.marsh && MARSH[ground]) ground = MARSH[ground];
       if (m.desert && DESERT[ground]) ground = DESERT[ground];
+      if (m.celestial && CELESTIAL[ground]) ground = CELESTIAL[ground];
       if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
       if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
       if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground]; // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
@@ -1566,6 +1568,10 @@
       }
       bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W') waterLook(m, x, y, dx, dy, now);
+      if (m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
+        bg.fillStyle = '#8a7a6a'; bg.fillRect(dx, dy, T, 6); bg.fillStyle = '#6a5a4c'; bg.fillRect(dx + 2, dy + 6, T - 4, 3); bg.fillStyle = '#4e4238'; bg.fillRect(dx + 5 + ((x * 3) % 4), dy + 9, 4, 3);
+        bg.fillStyle = '#a89888'; bg.fillRect(dx, dy, T, 1); if ((x + y) % 3 === 0) { bg.fillStyle = '#5a8a4a'; bg.fillRect(dx + 3 + (x % 7), dy + 6, 1, 5); }
+      }
       if (m.dark) caveLook(m, x, y, c, dx, dy, now);
       if (m.dark && m.wild(x, y)) { // gravel: where wild Pokémon hide in a cave
         bg.fillStyle = m.z[y][x] === 'depths' ? 'rgba(255,150,90,.28)' : 'rgba(210,190,160,.3)';
@@ -1850,7 +1856,7 @@
         bg.drawImage(sheet(P.look), P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
         // Standing in tall grass: the grass covers the feet.
         const under = m.t[P.y][P.x];
-        const look = m.desert && DESERT[under] ? DESERT[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
+        const look = m.desert && DESERT[under] ? DESERT[under] : m.celestial && CELESTIAL[under] ? CELESTIAL[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
         if (!P.moving && (under === 'T' || under === 'R')) bg.drawImage(tile(look, (P.x * 7 + P.y * 13) % 8, anim), 0, 10, 16, 6, dx, dy + 10, 16, 6);
       } });
     }
@@ -1897,7 +1903,7 @@
     }
     if (mode !== 'title' && myEmote && performance.now() - myEmote.at < EMOTE_MS) bubbles.push([P.px + 8 - ox, P.py - 8 - oy, myEmote.key, myEmote.at]);
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, { seed: spot.x * 31 + spot.y }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.x * 31 + spot.y, far: 1.4, cap: 80 } : { seed: spot.x * 31 + spot.y }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
@@ -2974,7 +2980,7 @@
     let at = [P.x + dx, P.y + dy];
     if (!free(...at)) at = Object.values(DIRS).map(([a, b]) => [P.x + a, P.y + b]).find((q) => free(...q)) || [P.x + dx, P.y + dy];
     const [rn, rc] = RARITY[S.pending.tier] || RARITY.common;
-    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc };
+    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc, max: isMax(w) };
     if (spotEl) spotEl.remove();
     spotEl = h('div', { class: 'wa-spot', role: 'status' },
       h('img', { src: spr(w.pic || w.dex, { shiny: w.shiny }), alt: '' }),
@@ -3308,6 +3314,23 @@
     };
   }
 
+  // Release 26c: each Dynamax Pokémon a Pokémon of its own (the server makes them the same way, src/wild.rs `DATA`):
+  // every "<kind>-dynamax" a wild place lists, from its Pokémon, under its own name and rarity; it doesn't evolve.
+  function dynamaxKinds(d) {
+    for (const r of d.regions || []) for (const a of r.areas) for (const w of a.wild) {
+      const base = w.p.endsWith('-dynamax') ? w.p.slice(0, -8) : '';
+      if (!base || d.species[w.p] || !d.species[base]) continue;
+      const b = d.species[base], great = b.legend || b.myth;
+      d.species[w.p] = Object.assign({}, b, { name: `Dynamax ${b.name}`, dynamax: base, evolves: [], from: '', forms: [], female_form: '', baby: false, tier: great ? 'shiny_legendary' : 'legendary', shiny_tier: great ? 'divine' : 'shiny_legendary' });
+    }
+  }
+  const isMax = (o) => !!o && (!!(D.species[o.sp] || {}).dynamax || /^Dynamax /.test(o.name || ''));
+  // The red glow round a Dynamax Pokémon on the map.
+  function maxGlow(x, y, now) {
+    const p = 0.75 + 0.25 * Math.sin(now / 260), g = bg.createRadialGradient(x + 8, y + 6, 4, x + 8, y + 6, 30);
+    g.addColorStop(0, `rgba(255,60,90,${0.42 * p})`); g.addColorStop(0.6, `rgba(230,30,80,${0.2 * p})`); g.addColorStop(1, 'rgba(200,20,60,0)');
+    bg.fillStyle = g; bg.beginPath(); bg.ellipse(x + 8, y + 6, 30, 26, 0, 0, Math.PI * 2); bg.fill();
+  }
   // Release 23i: which battle scene: the region (by the place, else the map), the kind of ground, the game's hour.
   const SCENE_REGION = ['verdant', 'ember', 'azure', 'frost', 'mire', 'volt', 'desert', 'celestial'];
   function sceneFor(areaId, m, legend) {
@@ -3331,6 +3354,7 @@
     const setWeather = (w) => { field.dataset.wx = w || ''; wx.hidden = !w; wx.textContent = WEATHER[w] || ''; };
     const foeImg = h('img', { class: 'wb-sprite foe', alt: wild.name, src: spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }), onerror: (e) => { e.target.onerror = null; e.target.src = spr(wild.pic || wild.dex, { shiny: wild.shiny }); } });
     const meImg = h('img', { class: 'wb-sprite me', alt: '' });
+    foeImg.classList.toggle('dmax', isMax(wild));
     const foeHud = hud('foe'), meHud = hud('me');
     foeImg.id = 'wbFoeImg'; meImg.id = 'wbMeImg'; foeHud.el.dataset.img = 'wbFoeImg'; meHud.el.dataset.img = 'wbMeImg';
     const [rname, rcol] = RARITY[B.tier] || RARITY.common;
@@ -3351,7 +3375,7 @@
     setWeather(B.weather); foeHud.confused(B.foe_confused);
     let mineId = B.mine;
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
-    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
+    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.classList.toggle('dmax', isMax(mm)); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
     showMine(mine()); meHud.confused(B.me_confused);
     const syncTags = () => { const b = S.battle; if (!b) return; if (b.npc) showTeam(b.foe_left || 0, b.foe_down || 0); showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
     syncTags();
@@ -3446,7 +3470,7 @@
             rarEl.textContent = rn; rarEl.style.setProperty('--rc', rc);
             foeImg.classList.remove('faint'); foeImg.style.opacity = ''; foeImg.alt = wild.name;
             foeImg.onerror = () => { foeImg.onerror = null; foeImg.src = spr(wild.pic || wild.dex, { shiny: wild.shiny }); };
-            foeImg.src = spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }); paintSpinda(foeImg, wild, false);
+            foeImg.src = spr(wild.pic || wild.dex, { anim: true, shiny: wild.shiny }); paintSpinda(foeImg, wild, false); foeImg.classList.toggle('dmax', isMax(wild));
             foeHud.set(wild); foeHud.stages([]); foeHud.confused(false); foeHud.seeded(false); foeHud.inLove(false);
             showTeam(e.left, e.down);
             snd.cry(wild, D.species[wild.sp]); if (FX) FX.sendIn(fxs, foeImg);
@@ -4177,7 +4201,7 @@
     const st = storeState, store = S.storage || [], all = [...S.party, ...store];
     const grid = h('div', { class: 'ws-grid' }), count = h('p', { class: 'wd-count' }), more = h('div', { class: 'ws-more' });
     const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; st.shown = 60; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === String(v) }, l)));
-    const SHOW = [['shiny', 'Shiny'], ['legend', 'Legendary'], ['myth', 'Mythical'], ['fav', 'On My Card'], ['evolve', 'Can Evolve'], ['team', 'On My Team'], ['storage', 'In Storage']];
+    const SHOW = [['shiny', 'Shiny'], ['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['fav', 'On My Card'], ['evolve', 'Can Evolve'], ['team', 'On My Team'], ['storage', 'In Storage']];
     const LV = Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`]);
     const ORDER = [['new', 'Recent'], ['strong', 'Strongest'], ['high', 'Highest Level'], ['low', 'Lowest Level'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']];
     const paint = () => {
@@ -4188,6 +4212,7 @@
         if (st.show === 'shiny' && !p.shiny) return false;
         if (st.show === 'legend' && !s.legend) return false;
         if (st.show === 'myth' && !s.myth) return false;
+        if (st.show === 'dynamax' && !s.dynamax) return false;
         if (st.show === 'fav' && !fav.includes(p.id)) return false;
         if (st.show === 'evolve' && !p.evolve) return false;
         if (st.show === 'team' && !team.has(p.id)) return false;
@@ -4493,6 +4518,7 @@
         if (st.gen && String(s.gen) !== st.gen) return false;
         if (st.kind === 'legend' && !s.legend) return false;
         if (st.kind === 'myth' && !s.myth) return false;
+        if (st.kind === 'dynamax' && !s.dynamax) return false;
         if (st.kind === 'shiny' && !shinies.has(k)) return false;
         if (st.family && String(s.family) !== st.family) return false;
         if (q && !(isSeen && s.name.toLowerCase().includes(q)) && !(num && String(s.num || s.id) === num)) return false;
@@ -4520,7 +4546,7 @@
         sel('gen', 'All Generations', gens.map((g) => [String(g), `Generation ${g}`])),
         sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])),
         sel('rarity', 'All Rarities', Object.entries(RARITY).map(([k, [l]]) => [k, l])),
-        sel('kind', 'Every Kind', [['legend', 'Legendary'], ['myth', 'Mythical'], ['shiny', 'Shiny Registered']]),
+        sel('kind', 'Every Kind', [['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['shiny', 'Shiny Registered']]),
         sel('family', 'All Families', [...families].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => [String(id), `${n} Family`]))),
       chips, count, grid, more);
     paint();
@@ -4531,7 +4557,7 @@
     const [rn, rc] = RARITY[s.tier] || RARITY.common;
     const places = D.regions.flatMap((r) => r.areas).filter((a) => a.wild.some((w) => w.p === slug));
     const keyOf = (x) => Object.keys(D.species).find((k) => D.species[k] === x);
-    const line = Object.values(D.species).filter((x) => x.family === s.family && !x.mega).sort((a, b) => (a.num || a.id) - (b.num || b.id) || a.id - b.id);
+    const line = Object.values(D.species).filter((x) => x.family === s.family && !x.mega && !x.dynamax).sort((a, b) => (a.num || a.id) - (b.num || b.id) || a.id - b.id);
     const status = isCaught ? 'Registered' : isSeen ? 'Discovered' : 'Not Yet Discovered';
     body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('dex') }, '‹ Pokédex')),
       h('div', { class: 'wm-detail' },
@@ -5231,6 +5257,7 @@
     try {
       setP(20, 'Loading Pokémon…');
       D = await (await fetch(`${API}/data?v=${ROOT.dataset.v}`)).json();
+      dynamaxKinds(D);
       window.WAMap.applyStory(MAPS, D.story); // release 23e
       if (ROOT.dataset.lab === 'true' && /[?&]lab=1/.test(location.search)) { $('#waLoad').remove(); effectLab(); return; }
       setP(60, 'Loading your adventure…');

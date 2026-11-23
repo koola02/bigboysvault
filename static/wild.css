@@ -144,6 +144,9 @@ button { font: inherit; color: inherit; }
 .wb-sprite.foe { right: calc(6% + min(22%, 150px)); top: 40%; transform: translate(50%, -82%) scale(var(--s, 2.2)); }
 .wb-sprite.me { left: calc(2% + min(26%, 180px)); bottom: 6%; transform: translate(-50%, 0) scale(var(--s, 2.6)); }
 .wb-sprite.hit { animation: wbHit .45s steps(2) 1; }
+/* Release 26c: a Dynamax Pokémon stands huge in battle, glowing red. */
+.wb-sprite.foe.dmax { --s: 2.9; filter: drop-shadow(0 0 3px #ff3a6a) drop-shadow(0 0 9px rgba(255, 40, 90, .75)); }
+.wb-sprite.me.dmax { --s: 3.1; filter: drop-shadow(0 0 3px #ff3a6a) drop-shadow(0 0 9px rgba(255, 40, 90, .75)); }
 .wb-sprite.faint { opacity: 0; transition: opacity .5s, transform .5s; }
 .wb-sprite.foe.faint { transform: translate(50%, -40%) scale(var(--s, 2.2)); }
 .wb-sprite.me.faint { transform: translate(-50%, 40%) scale(var(--s, 2.6)); }

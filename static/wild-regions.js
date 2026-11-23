@@ -242,6 +242,22 @@
       case 'dM': px(0, 0, '#b8643a', 16, 16); px(0, 0, '#d0804a', 16, 3); for (let y = 5; y < 16; y += 4) px(0, y, '#a0542e', 16, 1); px(3 + (v % 5), 7, '#c87448', 4, 2); px(0, 15, '#7a3a20', 16, 1); return true;
       case 'dP': px(0, 0, '#c8a068', 16, 16); for (let i = 0; i < 8; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#b8905a' : '#d8b07a', 2, 1); return true;
       case 'dL': px(0, 0, '#e0c08a', 16, 16); px(0, 0, '#ecd09c', 16, 1); px(0, 0, '#ecd09c', 1, 16); px(15, 0, '#c8a470', 1, 16); px(0, 15, '#c8a470', 16, 1); if (v % 3 === 0) px(5, 7, '#d0ac78', 4, 1); return true;
+      // Release 26c: the Celestial Highlands: open sky with drifting cloud (never walked), a waterfall falling into it,
+      // pale meadow, silver grass (where wild Pokémon hide), white stone peaks, cloud-white paths, marble paving, starry
+      // sand and sky bridges of white planks.
+      case '_': { const sg = G.createLinearGradient(0, 0, 0, 16); sg.addColorStop(0, '#8ec5f0'); sg.addColorStop(1, '#a6d3f4'); G.fillStyle = sg; G.fillRect(0, 0, 16, 16);
+        if (v % 3 === 0) { blob(4 + (v % 7), 6 + (v % 5), 5, 2, 'rgba(255,255,255,.75)'); blob(8 + (v % 5), 5 + (v % 4), 4, 2.4, 'rgba(255,255,255,.85)'); }
+        else if (v % 5 === 1) px(2 + (v % 9), 3 + (v % 9), 'rgba(255,255,255,.5)', 5, 1);
+        return true; }
+      case ';': { px(0, 0, '#9fd0f2', 16, 16); px(2, 0, '#e8f6ff', 12, 16); for (let i = 0; i < 6; i++) { const x = 2 + ((i * 5 + v) % 12), y = (f * 4 + i * 7) % 16; px(x, y, '#ffffff', 1, 5); px((x + 3) % 14 + 2, (y + 8) % 16, '#b8e0fa', 1, 4); } px(2, 0, '#c8e8fc', 1, 16); px(13, 0, '#c8e8fc', 1, 16); return true; }
+      case 'cG': px(0, 0, '#a8d8a0', 16, 16); for (let i = 0; i < 10; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#bce6b4' : '#94c890', 2, 1); if (v % 6 === 0) { px(5, 8, '#f4e8ff', 2, 2); px(6, 7, '#ffd86a', 1, 1); } return true;
+      case 'cT': { px(0, 0, '#9cccb0', 16, 16); for (let i = 0; i < 6; i++) { const x = 1 + ((i * 5 + v) % 14), h = 6 + ((i * 3 + v) % 6); px(x, 15 - h, '#d8eef0', 1, h); px(x - 1, 15 - h + 2, '#b8dce4', 1, 2); px(x + 1, 15 - h + 3, '#88b8c8', 1, 2); } if (v % 4 === 0) px(7, 3, '#ffffff', 1, 1); return true; }
+      case 'cM': px(0, 0, '#c8ccd8', 16, 16); px(0, 0, '#e8ecf4', 16, 3); for (let y = 5; y < 16; y += 4) px(0, y, '#b0b6c6', 16, 1); px(3 + (v % 5), 7, '#a8e0f0', 3, 3); px(4 + (v % 5), 7, '#e8fcff', 1, 1); px(0, 15, '#8a90a4', 16, 1); return true;
+      case 'cP': px(0, 0, '#eef0f6', 16, 16); for (let i = 0; i < 8; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#dfe4ee' : '#ffffff', 2, 1); return true;
+      case 'cL': px(0, 0, '#f2f0ea', 16, 16); px(0, 0, '#ffffff', 16, 1); px(0, 0, '#ffffff', 1, 16); px(15, 0, '#d8d4ca', 1, 16); px(0, 15, '#d8d4ca', 16, 1); if (v % 3 === 0) px(5, 7, '#e4dccc', 5, 1); if (v % 7 === 0) px(2, 2, '#e8c860', 1, 1); return true;
+      case 'cS': px(0, 0, '#e8e4f4', 16, 16); for (let i = 0; i < 6; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.3 ? '#ffe890' : '#d4cce8', 1, 1); return true;
+      case 'cQ': { const sg = G.createLinearGradient(0, 0, 0, 16); sg.addColorStop(0, '#8ec5f0'); sg.addColorStop(1, '#a6d3f4'); G.fillStyle = sg; G.fillRect(0, 0, 16, 16);
+        px(1, 0, '#f4f0e6', 14, 16); for (let y = 0; y < 16; y += 4) px(1, y, '#d8d0bc', 14, 1); px(1, 0, '#e0b84a', 1, 16); px(14, 0, '#e0b84a', 1, 16); return true; }
       // Release 19k: Team Rocket's keep (the Old Mill Hideout, inside).
       case 'kL': { // polished dark stone flags, a faint check
         px(0, 0, '#3b3640', 16, 16); px(0, 0, (v % 2) ? '#433d49' : '#38333d', 8, 8); px(8, 8, (v % 2) ? '#433d49' : '#38333d', 8, 8);
@@ -639,6 +655,6 @@
     for (const [x, col] of [[2, '#b07cff'], [W - 6, '#7fd7ff']]) { g.fillStyle = col; g.fillRect(x, 26, 2, 6); g.fillRect(x + 2, 28, 2, 4); g.fillStyle = '#e2ccff'; g.fillRect(x, 26, 1, 2); }
     archs.set(key, c); return c;
   }
-  const ANIMATED = new Set(['3', '5', 'a', 'z', 'I', 'mW']);
+  const ANIMATED = new Set(['3', '5', 'a', 'z', 'I', 'mW', ';']);
   root.WARegion = { deadTree, snowPine, festiveFir, snowCap, keepProp, tile, ANIMATED, palm, crystal, charred, spire, magmaRock, house, isHouse: (k) => !!HOUSES[k], charredTree, tropicalTree, wall, wallShadow, prop, vent, caveMouth };
 })(typeof window !== 'undefined' ? window : globalThis);

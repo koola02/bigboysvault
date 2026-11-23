@@ -104,6 +104,7 @@ pub fn line_root(sp: &str) -> String {
     for _ in 0..6 {
         match species(&k) {
             Some(s) if !s.mega.is_empty() => k = s.mega.clone(),
+            Some(s) if !s.dynamax.is_empty() => k = s.dynamax.clone(), // release 26c: a Dynamax Pokémon's egg is its Pokémon's
             Some(s) if !s.from.is_empty() => k = s.from.clone(),
             _ => break,
         }

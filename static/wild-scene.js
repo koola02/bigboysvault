@@ -30,6 +30,8 @@
     volt: { tint: [150, 140, 200], far: [60, 66, 96], near: [44, 48, 72], ground: [[96, 100, 112], [70, 74, 88]], wx: 'neon' },
     // Release 26b: the Solstice Desert.
     desert: { tint: [255, 200, 140], far: [214, 170, 110], near: [226, 186, 124], ground: [[236, 204, 140], [216, 180, 116]], wx: 'heat' },
+    // Release 26c: the Celestial Highlands.
+    celestial: { tint: [200, 220, 255], far: [190, 205, 230], near: [168, 214, 160], ground: [[190, 228, 182], [160, 206, 156]], wx: 'stars' },
   };
   const SEASON_TREE = { spring: [236, 160, 200], summer: [60, 140, 60], autumn: [214, 120, 50], winter: [150, 170, 160] };
 
@@ -160,6 +162,17 @@
         // Dunes to the horizon, two pyramids standing on them.
         g.fillStyle = rgb(shade(mix(R.far, sky[1], 0.3))); ridgePath(farPts, hz, 4, off); g.fill();
         for (const [k, s] of [[0.28, 34], [0.7, 22]]) { const px0 = W * k + off; g.fillStyle = rgb(shade([200, 150, 90])); g.beginPath(); g.moveTo(px0 - s, hz); g.lineTo(px0, hz - s * 0.9); g.lineTo(px0 + s, hz); g.fill(); g.fillStyle = rgb(shade([170, 120, 70])); g.beginPath(); g.moveTo(px0, hz - s * 0.9); g.lineTo(px0 + s, hz); g.lineTo(px0 + s * 0.3, hz); g.fill(); }
+        return;
+      }
+      if (o.region === 'celestial') {
+        // Islands floating on the horizon, a waterfall falling from the biggest, and the cloud sea below.
+        g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(0, hz - 6, W, 8);
+        for (const [k, w, hh] of [[0.2, 46, 12], [0.55, 30, 8], [0.82, 38, 10]]) {
+          const cx = W * k + off, cy = hz - 34 - hh;
+          g.fillStyle = rgb(shade([150, 200, 140])); g.beginPath(); g.ellipse(cx, cy, w / 2, 4, 0, Math.PI, 0); g.fill();
+          g.fillStyle = rgb(shade([140, 120, 104])); g.beginPath(); g.moveTo(cx - w / 2, cy); g.lineTo(cx + w / 2, cy); g.lineTo(cx, cy + hh * 1.6); g.fill();
+          if (k === 0.2) { g.fillStyle = 'rgba(240,250,255,.8)'; g.fillRect(Math.round(cx + 6), cy, 2, hz - cy - 6); }
+        }
         return;
       }
       if (o.region === 'azure' && o.biome !== 'forest') {
@@ -327,6 +340,7 @@
         if (night && sea === 'summer') for (let i = 0; i < 10; i++) { const x = ((i * 59 + Math.sin(t / 1400 + i) * 16) % W + W) % W, y = hz - 6 + ((i * 13 + Math.cos(t / 1100 + i) * 8) % 50); g.globalAlpha = 0.5 + 0.5 * Math.sin(t / 260 + i * 2); g.fillStyle = '#e8ff8a'; g.fillRect(Math.round(x), Math.round(y), 1, 1); g.globalAlpha = 1; }
         else if (col) for (let i = 0; i < 18; i++) { const x = ((i * 67.1 + t * 0.01 + Math.sin(t / 900 + i) * 12) % (W + 10) + W + 10) % (W + 10) - 5, y = ((i * 23.3 + t * 0.014) % (H + 4)) - 2; g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 2, 1); }
       }
+      if (wx === 'stars') for (let i = 0; i < 18; i++) { const x = (i * 71.3 + Math.sin(t / 2000 + i) * 6) % W, y = (i * 23.7) % (H * 0.7), a = 0.25 + 0.35 * Math.max(0, Math.sin(t / 400 + i * 1.7)); g.fillStyle = `rgba(255,248,210,${a})`; g.fillRect(Math.round(x), Math.round(y), 1, 1); if (a > 0.5) { g.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); g.fillRect(Math.round(x), Math.round(y) - 1, 1, 3); } }
       if (wx === 'heat') {
         // Heat shimmer over the sand, and grains blowing along.
         if (!night) for (let i = 0; i < 5; i++) { const y = hz - 6 + i * 3; g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, y + Math.sin(t / 300 + i) * 1.5, W, 1); }

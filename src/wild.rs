@@ -123,6 +123,10 @@ pub struct Species {
     /// A costume Pokémon's own Pokémon ("pikachu" for Detective Pikachu; release 26a, tools/wild_costumes.py).
     #[serde(default)]
     pub costume: String,
+    /// A Dynamax Pokémon's own Pokémon ("charizard" for Dynamax Charizard; release 26c): made when the data loads, for
+    /// every "<kind>-dynamax" a wild place of the Celestial Highlands lists (`DATA`).
+    #[serde(default)]
+    pub dynamax: String,
     #[serde(default)]
     pub forms: Vec<Form>,
     pub name: String,
@@ -263,6 +267,31 @@ pub static DATA: LazyLock<Data> = LazyLock::new(|| {
     for (k, s) in d.species.iter_mut() {
         s.slug.clone_from(k);
     }
+    // Release 26c (the owner's Region 8 brief: "Dynamax Pokémon — Non-Legendary and Non-Mythical: Epic, shiny Celestial;
+    // Legendary and Mythical: Celestial, shiny Divine"): each Dynamax Pokémon a Pokémon of its own, as a Mega or a costume
+    // is (caught, stored, in the Pokédex under its own name), made from its Pokémon: the same picture, stats, types and
+    // moves; it doesn't evolve; its egg is its Pokémon's.
+    let wanted: Vec<String> = d.regions.iter().flat_map(|r| r.areas.iter()).flat_map(|a| a.wild.iter()).filter_map(|w| w.p.strip_suffix("-dynamax").map(String::from)).collect();
+    for base in wanted {
+        let key = format!("{base}-dynamax");
+        if d.species.contains_key(&key) {
+            continue;
+        }
+        let Some(b) = d.species.get(&base) else { continue };
+        let mut s = b.clone();
+        let great = b.legend || b.myth;
+        s.slug.clone_from(&key);
+        s.name = format!("Dynamax {}", b.name);
+        s.dynamax.clone_from(&base);
+        s.evolves = vec![];
+        s.from = String::new();
+        s.forms = vec![];
+        s.female_form = String::new();
+        s.baby = false;
+        s.tier = (if great { "shiny_legendary" } else { "legendary" }).into();
+        s.shiny_tier = (if great { "divine" } else { "shiny_legendary" }).into();
+        d.species.insert(key, s);
+    }
     d
 });
 
@@ -283,6 +312,9 @@ pub fn sp_tier(s: &Species) -> String {
     }
     if is_ultra_beast(&s.slug) {
         return tier_at_least(t, "ultra_rare"); // release 26a: Ultra Rare (the owner's Region 7 table)
+    }
+    if !s.dynamax.is_empty() {
+        return dynamax_tier(s, false); // release 26c
     }
     if s.mega.is_empty() { t } else { tier_at_least(t, "ultra_rare") }
 }
@@ -318,7 +350,21 @@ pub fn sp_shiny_tier(s: &Species) -> String {
     if is_ultra_beast(&s.slug) {
         return tier_at_least(t, "legendary"); // its shiny Epic
     }
+    if !s.dynamax.is_empty() {
+        return dynamax_tier(s, true);
+    }
     if s.mega.is_empty() { t } else { tier_at_least(t, "legendary") }
+}
+/// A Dynamax Pokémon's rarity (release 26c, the owner's table, fixed like the Paradox Pokémon's): Epic, its shiny
+/// Celestial; a Legendary or Mythical one Celestial, its shiny Divine.
+fn dynamax_tier(s: &Species, shiny: bool) -> String {
+    let great = s.legend || s.myth;
+    match (great, shiny) {
+        (false, false) => "legendary",
+        (false, true) | (true, false) => "shiny_legendary",
+        (true, true) => "divine",
+    }
+    .into()
 }
 /// The rarer of a rarity and a floor.
 fn tier_at_least(t: String, floor: &str) -> String {
@@ -371,6 +417,9 @@ pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result
         }
         if is_ultra_beast(&s.slug) && (tier_at_least(t.clone(), "ultra_rare") != *t || tier_at_least(st.clone(), "legendary") != *st) {
             return Err(format!("{} is an Ultra Beast: Ultra Rare or rarer, and its shiny Epic or rarer.", s.name));
+        }
+        if !s.dynamax.is_empty() {
+            return Err(format!("{} is a Dynamax Pokémon: its rarity is fixed.", s.name));
         }
         if *t == s.tier && *st == s.shiny_tier {
             map.remove(slug);
@@ -4294,7 +4343,8 @@ mod tests {
     fn every_pokemon_of_a_region_can_turn_up_there() {
         // Release 24d: Voltaris City has every generation; the Paradox Pokémon and Ultra Beasts wait for Region 7.
         // Release 26b: Region 7 (the Solstice Desert) has every generation, the Paradox Pokémon and Ultra Beasts among them.
-        let gens: [(&str, &[u32]); 7] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3, 4, 5, 6, 7, 8, 9]), ("solstice", &[1, 2, 3, 4, 5, 6, 7, 8, 9])];
+        // Release 26c: Region 8 (the Celestial Highlands) has every generation too, but not the Paradox Pokémon or Ultra Beasts.
+        let gens: [(&str, &[u32]); 8] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3, 4, 5, 6, 7, 8, 9]), ("solstice", &[1, 2, 3, 4, 5, 6, 7, 8, 9]), ("celestial", &[1, 2, 3, 4, 5, 6, 7, 8, 9])];
         for r in DATA.regions.iter().filter(|r| r.id != "solstice") {
             for a in &r.areas {
                 assert!(a.wild.iter().all(|w| !is_paradox(&w.p) && !is_ultra_beast(&w.p)), "{} has a Paradox Pokémon or an Ultra Beast", a.id);
@@ -4305,7 +4355,7 @@ mod tests {
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
             // (Megas come with Region 5; a female form turns up as its kind's females.)
-            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && s.costume.is_empty() && (rid == "solstice" || (!is_paradox(k) && !is_ultra_beast(k))) && !DATA.species.values().any(|b| &b.female_form == *k)) {
+            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && s.costume.is_empty() && s.dynamax.is_empty() && (rid == "solstice" || (!is_paradox(k) && !is_ultra_beast(k))) && !DATA.species.values().any(|b| &b.female_form == *k)) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
@@ -4322,7 +4372,9 @@ mod tests {
                 // Release 21a: from Region 5 on the region's Megas are wild too (the owner's plan): every rarity turns up there.
                 if a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())) || !a.min_tier.is_empty() {
                     assert!(a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())), "{rid}'s Megas are wild in {}", a.id);
-                    assert!(["ultra_rare", "legendary", "shiny_legendary"].iter().all(|t| tiers.get(t).copied().unwrap_or(0) > 0), "{}: Megas, Epic and Celestial turn up ({tiers:?})", a.id);
+                    // (Region 8 is Epic and up: its Megas come only shiny, at Epic.)
+                    let want: &[&str] = if a.min_tier == "legendary" { &["legendary", "shiny_legendary"] } else { &["ultra_rare", "legendary", "shiny_legendary"] };
+                    assert!(want.iter().all(|t| tiers.get(t).copied().unwrap_or(0) > 0), "{}: Megas, Epic and Celestial turn up ({tiers:?})", a.id);
                     continue;
                 }
                 // Every rarity but Ultra Rare (Megas only, in Regions 5-8); its share goes to the others in proportion.
@@ -6112,6 +6164,45 @@ mod volt_training_tests {
 #[cfg(test)]
 mod costume_tests {
     use super::*;
+
+    /// Release 26c: the Celestial Highlands, Region 8: Epic and up only; every Pokémon there met as a Dynamax Pokémon
+    /// too, at the owner's rarities (Epic, shiny Celestial; a Legendary or Mythical one Celestial, shiny Divine), its own
+    /// Pokémon under its own name that doesn't evolve and whose egg is its Pokémon's.
+    #[test]
+    fn the_celestial_highlands_and_their_dynamax_pokemon() {
+        let reg = &DATA.regions[7];
+        assert_eq!(reg.id, "celestial");
+        let s = species("charizard-dynamax").expect("Dynamax Charizard");
+        assert_eq!((s.name.as_str(), s.dynamax.as_str(), s.id, s.types.clone()), ("Dynamax Charizard", "charizard", 6, species("charizard").unwrap().types.clone()));
+        assert!(s.evolves.is_empty());
+        assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("legendary", "shiny_legendary"));
+        let l = species("rayquaza-dynamax").expect("Dynamax Rayquaza");
+        assert_eq!((sp_tier(l).as_str(), sp_shiny_tier(l).as_str()), ("shiny_legendary", "divine"));
+        assert_eq!(houses::line_root("charizard-dynamax"), "charmander");
+        let c = Connection::open_in_memory().unwrap();
+        assert!(set_tiers(&c, &[("charizard-dynamax".into(), "common".into(), "rare".into())]).unwrap_err().contains("Dynamax"));
+        assert!(DATA.species.keys().all(|k| !k.ends_with("-dynamax") || reg.areas.iter().any(|a| a.wild.iter().any(|w| &w.p == k))), "Dynamax Pokémon only in Region 8");
+        assert!(DATA.regions[..7].iter().flat_map(|r| r.areas.iter()).all(|a| a.wild.iter().all(|w| !w.p.ends_with("-dynamax"))));
+        let rank = |t: &str| TIERS.iter().position(|x| x.0 == t).unwrap_or(99);
+        let mut rng = Rng::seeded(826);
+        let (mut max, mut great_max, mut all) = (0, 0, 0);
+        for a in reg.areas.iter().filter(|a| !a.wild.is_empty()) {
+            for _ in 0..6000 {
+                let Some((k, sh, lv, tier)) = roll_encounter_at(a, false, 1.0, Some(100), &mut rng) else { continue };
+                all += 1;
+                assert!(rank(tier) >= rank("legendary"), "{} {k}: {tier}", a.id);
+                assert!(lv >= a.levels[0] && lv <= REGION_CAP[7], "{} {k}: level {lv}", a.id);
+                assert!(!is_paradox(&k) && !is_ultra_beast(&k), "{k}");
+                let s = species(&k).unwrap();
+                if !s.dynamax.is_empty() {
+                    max += 1;
+                    great_max += usize::from(s.legend || s.myth);
+                    assert_eq!(tier, tier_key(&if sh { sp_shiny_tier(s) } else { sp_tier(s) }), "{k}");
+                }
+            }
+        }
+        assert!(max * 3 > all && great_max > 0, "{max} Dynamax ({great_max} Legendary or Mythical) of {all}");
+    }
 
     /// Release 26b: the Solstice Desert, Region 7: Rare and up only, at its own levels; the Paradox Pokemon and Ultra
     /// Beasts (theirs alone) and Pokemon of every generation turn up there, and the rifts open there.
