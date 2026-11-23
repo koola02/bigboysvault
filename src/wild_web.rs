@@ -1992,6 +1992,73 @@ pub async fn sprite(State(app): State<App>, h: HeaderMap, Path(path): Path<Strin
     Ok(send(bytes.to_vec()))
 }
 
+// ---------------------------------------------------------------- your Pokémon from behind, in battle (release 28f)
+
+/// The owner, 24 Nov 2026: "In the battle my pokemon is facing me instead of the opponent". Your Pokémon is seen from
+/// behind, facing the foe, as in the main games: Pokémon Showdown's animated 3D back pictures (play.pokemonshowdown.com,
+/// credited on the game page), by picture number ("6": "charizard", "10034": "charizard-megax"; made from Showdown's
+/// Pokédex, 1,161 of the game's Pokémon; the costume Pokémon have none).
+static SD_BACK: std::sync::LazyLock<std::collections::HashMap<u32, String>> = std::sync::LazyLock::new(|| {
+    serde_json::from_str::<std::collections::HashMap<String, String>>(include_str!("../data/showdown_back.json"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| Some((k.parse().ok()?, v)))
+        .filter(|(_, v): &(u32, String)| !v.is_empty() && v.len() <= 40 && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+        .collect()
+});
+const BACK_UPSTREAM: &str = "https://play.pokemonshowdown.com/sprites/";
+
+/// `GET /arcade/wild-adventures/back/{num}.gif` (or `{num}-shiny.gif`): a Pokémon from behind, animated. Fetched once
+/// and kept beside the other pictures, like `sprite`; 404 when there is none (the game then turns its front picture).
+pub async fn back_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let Some(stem) = file.strip_suffix(".gif") else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    let (num, shiny) = match stem.strip_suffix("-shiny") { Some(n) => (n, true), None => (stem, false) };
+    let Some(name) = num.parse::<u32>().ok().and_then(|n| SD_BACK.get(&n)) else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    let folder = if shiny { "ani-back-shiny" } else { "ani-back" };
+    let path = SPRITE_DIR.join("sd").join(folder).join(format!("{name}.gif"));
+    let send = |bytes: Vec<u8>| ([(header::CONTENT_TYPE, "image/gif"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response();
+    if let Ok(bytes) = tokio::fs::read(&path).await {
+        return Ok(send(bytes));
+    }
+    let missing = path.with_extension("gif.missing");
+    if let Ok(meta) = tokio::fs::metadata(&missing).await {
+        if meta.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 7 * 86_400) {
+            return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+        }
+    }
+    let got = app.http.get(format!("{BACK_UPSTREAM}{folder}/{name}.gif")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(20)).send().await;
+    let Ok(res) = got else { return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")) };
+    if res.status() == reqwest::StatusCode::NOT_FOUND {
+        if let Some(dir) = missing.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        let _ = tokio::fs::write(&missing, b"").await;
+        return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+    }
+    if !res.status().is_success() {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now."));
+    }
+    let Ok(bytes) = res.bytes().await else { return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")) };
+    if bytes.len() > 4_000_000 || !bytes.starts_with(b"GIF8") {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "That picture couldn't be used."));
+    }
+    if let Some(dir) = path.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
+    let tmp = path.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &path).await;
+    }
+    Ok(send(bytes.to_vec()))
+}
+
 // ---------------------------------------------------------------- the items' pictures (release 18a)
 
 /// `GET /arcade/wild-adventures/items/{key}.png`: an item's own picture (the owner, 22 Nov 2026: "make sensible looking

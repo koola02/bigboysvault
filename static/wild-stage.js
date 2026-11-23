@@ -89,7 +89,15 @@
       img.classList.toggle('hd', tryHd);
       if (!tryHd) { img.src = fallback(); return; }
       const url = HD(o.base || '', mon.dex, mon.shiny);
-      if (side === 'me') turned(url).then((u) => { if (on.get(img) === info) img.src = u; }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); } });
+      const turn = () => turned(url).then((u) => { if (on.get(img) === info) img.src = u; }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); } });
+      // Release 28f (the owner: "In the battle my pokemon is facing me instead of the opponent"): yours is seen from
+      // behind, facing the foe (animated, in 3D); one with no picture from behind has its front picture turned round.
+      if (side === 'me' && o.back) {
+        const b = new Image();
+        b.onload = () => { if (on.get(img) === info) img.src = b.src; };
+        b.onerror = turn;
+        b.src = `${o.back}/${n}${mon.shiny ? '-shiny' : ''}.gif`;
+      } else if (side === 'me') turn();
       else img.src = url;
     }
     function place(img) {
