@@ -35457,6 +35457,9 @@
               "w": 1,
               "level": 54
             }
+          ],
+          "without": [
+            "common"
           ]
         },
         {
@@ -38045,6 +38048,9 @@
               "w": 1,
               "level": 55
             }
+          ],
+          "without": [
+            "common"
           ]
         },
         {
@@ -39481,6 +39487,9 @@
               "w": 1,
               "level": 57
             }
+          ],
+          "without": [
+            "common"
           ]
         },
         {
@@ -41386,6 +41395,9 @@
               "w": 1,
               "level": 59
             }
+          ],
+          "without": [
+            "common"
           ]
         },
         {
@@ -43217,6 +43229,9 @@
               "w": 1,
               "level": 61
             }
+          ],
+          "without": [
+            "common"
           ]
         },
         {
@@ -44947,6 +44962,9 @@
               "w": 1,
               "level": 63
             }
+          ],
+          "without": [
+            "common"
           ]
         }
       ]
@@ -48758,7 +48776,12 @@
               "w": 1,
               "level": 60
             }
-          ]
+          ],
+          "without": [
+            "common",
+            "uncommon"
+          ],
+          "own_shiny": true
         },
         {
           "id": "cloudfall_cascades",
@@ -52639,7 +52662,12 @@
               "w": 1,
               "level": 62
             }
-          ]
+          ],
+          "without": [
+            "common",
+            "uncommon"
+          ],
+          "own_shiny": true
         },
         {
           "id": "starpeak_mountains",
@@ -56154,7 +56182,12 @@
               "w": 1,
               "level": 64
             }
-          ]
+          ],
+          "without": [
+            "common",
+            "uncommon"
+          ],
+          "own_shiny": true
         },
         {
           "id": "seraph_temples",
@@ -59617,7 +59650,12 @@
               "w": 1,
               "level": 66
             }
-          ]
+          ],
+          "without": [
+            "common",
+            "uncommon"
+          ],
+          "own_shiny": true
         },
         {
           "id": "celestial_ruins",
@@ -62808,7 +62846,12 @@
               "w": 1,
               "level": 69
             }
-          ]
+          ],
+          "without": [
+            "common",
+            "uncommon"
+          ],
+          "own_shiny": true
         }
       ]
     }

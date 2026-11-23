@@ -238,6 +238,16 @@ pub struct Area {
     /// Release 19k: a place inside a secret place: open only when that secret place is (its trainers beaten ...).
     #[serde(default)]
     pub within: String,
+    /// Release 29a: the rarities that never turn up here (the owner, 24 Nov 2026: no Common in the Solstice Desert, no
+    /// Common or Uncommon outside in the Celestial Highlands, no Rare in its temple halls); their chance is shared out
+    /// among the others in proportion (`place_chances`).
+    #[serde(default)]
+    pub without: Vec<String>,
+    /// Release 29a (the owner: "Remove the existing Shiny Splice mechanic entirely" in Region 8): a shiny here is the
+    /// Pokémon met, shiny (one in twenty of each Pokémon's encounters, `SHINY_SLICE`, doubled by the Shiny Charm and a
+    /// Hearth Flare), not a slice of each rarity given to other Pokémon's shinies.
+    #[serde(default)]
+    pub own_shiny: bool,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -535,7 +545,10 @@ pub fn set_rarity(c: &Connection, v: [u32; 8]) -> Result<(), String> {
 }
 fn load_rarity(c: &Connection) -> rusqlite::Result<()> {
     let raw: Option<String> = c.query_row("SELECT value FROM wild_config WHERE key='rarity'", [], |r| r.get(0)).optional()?;
-    if let Some(v) = raw.and_then(|s| serde_json::from_str::<[u32; 8]>(&s).ok()).filter(|v| v.iter().sum::<u32>() == 1000) {
+    // Release 29a: with Special's chance (release 27a) the eight add up to 1,000 less Special's; they were thrown away
+    // on every restart before (only exactly 1,000 was taken), and the game fell back to its first table.
+    let special: u32 = c.query_row("SELECT value FROM wild_config WHERE key='special'", [], |r| r.get::<_, String>(0)).optional()?.and_then(|x| x.trim().parse().ok()).unwrap_or(0);
+    if let Some(v) = raw.and_then(|s| serde_json::from_str::<[u32; 8]>(&s).ok()).filter(|v| v.iter().sum::<u32>() + special == 1000 || v.iter().sum::<u32>() == 1000) {
         if let Ok(mut r) = RARITY.write() {
             *r = v;
         }
@@ -1594,18 +1607,41 @@ fn costumes_here(area: &Area) -> bool {
     !(area.tied || area.secret || !area.within.is_empty())
 }
 
+/// The rarities' chances at a place (in `TIERS` order) and Special's, adding up to 1: the owner's, with the rarities the
+/// place goes without (release 29a) shared out among the rest in proportion, so the rest keep their ratios.
+pub fn place_chances(area: &Area) -> (Vec<f64>, f64) {
+    let base = if area.secret { secret_chances() } else { rarity_chances() };
+    let sum = f64::from(base.iter().sum::<u32>().max(1)) + if area.secret { 0.0 } else { f64::from(special_chance()) };
+    let mut c: Vec<f64> = base.iter().map(|x| f64::from(*x) / sum).collect();
+    let mut special = if area.secret { 0.0 } else { f64::from(special_chance()) / sum };
+    if !area.without.is_empty() {
+        for (i, t) in TIERS.iter().enumerate() {
+            if area.without.iter().any(|w| w == t.0) {
+                c[i] = 0.0;
+            }
+        }
+        let left = c.iter().sum::<f64>() + special;
+        if left > 0.0 {
+            c.iter_mut().for_each(|x| *x /= left);
+            special /= left;
+        }
+    }
+    (c, special)
+}
+
 /// Every Pokémon a trainer can meet at a place and its chance, adding up to 1 (empty: nobody lives here). `boost`: 1,
 /// times 2 for the Shiny Charm, times 2 in a Hearth Flare; `level`: the trainer's (costumes wait for theirs; None: all).
 pub fn encounter_table(area: &Area, night: bool, boost: f64, level: Option<u32>) -> Vec<Chance> {
     let n = TIERS.len();
-    let base = if area.secret { secret_chances() } else { rarity_chances() };
-    let sum = f64::from(base.iter().sum::<u32>().max(1)) + if area.secret { 0.0 } else { f64::from(special_chance()) };
-    let mut c: Vec<f64> = base.iter().map(|x| f64::from(*x) / sum).collect();
-    // The costume Pokémon this trainer can meet here (Special): or Special's chance stays with Common.
+    let (mut c, special) = place_chances(area);
+    // Release 29a: a rarity this place goes without (its Pokémon, and the shinies that are its own, aren't met here).
+    let gone = |i: usize| area.without.iter().any(|w| w == TIERS[i].0);
+    // The costume Pokémon this trainer can meet here (Special): or Special's chance stays with Common (the place's
+    // commonest rarity).
     let dressed: Vec<(&str, u32, u32, u32)> = if costumes_here(area) { COSTUMES.iter().copied().filter(|x| level.is_none_or(|l| l >= x.3) && species(x.0).is_some()).collect() } else { vec![] };
-    let special = if area.secret { 0.0 } else { f64::from(special_chance()) / sum };
     if dressed.is_empty() {
-        c[0] += special;
+        let j = (0..n).find(|&i| !gone(i)).unwrap_or(0);
+        c[j] += special;
     }
     // Each rarity's own Pokémon and its shinies, weighed (a Mega half).
     let mut plain: Vec<Vec<(String, f64, u32)>> = vec![vec![]; n];
@@ -1624,12 +1660,12 @@ pub fn encounter_table(area: &Area, night: bool, boost: f64, level: Option<u32>)
         };
         let (pt, st) = (sp_tier(s), sp_shiny_tier(s));
         let (pt, st) = (if fits(&pt) { pt } else { String::new() }, if fits(&st) { st } else { String::new() });
-        if let Some(i) = at(&pt) {
+        if let Some(i) = at(&pt).filter(|&i| !gone(i)) {
             if !plain[i].iter().any(|x| x.0 == w.p) {
                 plain[i].push((w.p.clone(), wt, w.level));
             }
         }
-        if let Some(i) = at(&st) {
+        if let Some(i) = at(&st).filter(|&i| !gone(i)) {
             if !shin[i].iter().any(|x| x.0 == w.p) {
                 shin[i].push((w.p.clone(), wt, w.level));
             }
@@ -1640,7 +1676,9 @@ pub fn encounter_table(area: &Area, night: bool, boost: f64, level: Option<u32>)
     }
     // 2. The shinies' slice; the rest to the rarity's own Pokémon (a rarity nobody has as their own: all the shinies').
     let owned = owned_tiers();
-    let slice = (SHINY_SLICE * boost).min(1.0);
+    // (Release 29a: no slice where each Pokémon has its own shiny chance instead.)
+    let own = if area.own_shiny { (SHINY_SLICE * boost).min(1.0) } else { 0.0 };
+    let slice = if area.own_shiny { 0.0 } else { (SHINY_SLICE * boost).min(1.0) };
     let mut sh = vec![0.0; n];
     let mut pl = vec![0.0; n];
     for i in 0..n {
@@ -1694,7 +1732,17 @@ pub fn encounter_table(area: &Area, night: bool, boost: f64, level: Option<u32>)
                 continue;
             }
             for (k, w, lv) in list {
-                out.push(Chance { sp: k.clone(), shiny, tier: TIERS[i].0, p: share * w / tw, level: *lv });
+                let p = share * w / tw;
+                if !shiny && own > 0.0 {
+                    // Release 29a: one in twenty of its encounters shiny, at its shiny rarity (or the next rarity up
+                    // that is met here).
+                    let j = species(k).and_then(|s| at(&sp_shiny_tier(s))).unwrap_or(i);
+                    let j = (j..n).find(|&j| !gone(j)).unwrap_or(i);
+                    out.push(Chance { sp: k.clone(), shiny: false, tier: TIERS[i].0, p: p * (1.0 - own), level: *lv });
+                    out.push(Chance { sp: k.clone(), shiny: true, tier: TIERS[j].0, p: p * own, level: *lv });
+                } else {
+                    out.push(Chance { sp: k.clone(), shiny, tier: TIERS[i].0, p, level: *lv });
+                }
             }
         }
     }
@@ -6120,10 +6168,15 @@ mod spawn_rule_tests {
         TIERS.iter().position(|x| x.0 == t).unwrap_or(TIERS.len())
     }
     fn totals(t: &[Chance]) -> (Vec<f64>, f64, f64) {
+        totals_at(t, false)
+    }
+    fn totals_at(t: &[Chance], own_shiny: bool) -> (Vec<f64>, f64, f64) {
         let mut by = vec![0.0; TIERS.len() + 1];
         let mut shiny = 0.0;
         for x in t {
-            by[tier_of(x.tier)] += x.p;
+            // (Release 29a: where shinies are each Pokémon's own, a shiny counts in the rarity it was met in.)
+            let met = if x.shiny && own_shiny { t.iter().find(|y| !y.shiny && y.sp == x.sp && y.tier != "special").map_or(x.tier, |y| y.tier) } else { x.tier };
+            by[tier_of(if x.tier == "special" { x.tier } else { met })] += x.p;
             if x.shiny { shiny += x.p; }
         }
         let special = by[TIERS.len()];
@@ -6141,23 +6194,32 @@ mod spawn_rule_tests {
     #[test]
     fn each_rarity_keeps_its_own_chance() {
         let _lock = test_lock();
-        let c = shares();
         for id in PLACES {
             let a = area(id).unwrap_or_else(|| panic!("{id}"));
+            let (c, sp) = place_chances(a);
             let t = encounter_table(a, false, 1.0, Some(100));
             let sum: f64 = t.iter().map(|x| x.p).sum();
             assert!((sum - 1.0).abs() < 1e-9, "{id} adds up: {sum}");
-            let (by, _, special) = totals(&t);
-            for i in 1..TIERS.len() {
+            let (by, _, special) = totals_at(&t, a.own_shiny);
+            let first = (0..TIERS.len()).find(|&i| c[i] > 0.0).unwrap();
+            for i in first + 1..TIERS.len() {
                 assert!(by[i] <= c[i] + 1e-9, "{id}: {} is {:.4}%, set {:.4}%", TIERS[i].1, by[i] * 100.0, c[i] * 100.0);
             }
-            assert!((special - special_share()).abs() < 1e-9, "{id}: Special {special}");
-            // Shinies: at most a twentieth of a rarity that has its own Pokémon.
-            for i in 0..TIERS.len() {
-                let own = t.iter().any(|x| !x.shiny && x.tier == TIERS[i].0);
-                let sh: f64 = t.iter().filter(|x| x.shiny && x.tier == TIERS[i].0).map(|x| x.p).sum();
-                if own {
-                    assert!(sh <= c[i] * SHINY_SLICE + 1e-9, "{id}: {} shinies {sh}", TIERS[i].1);
+            assert!((special - sp).abs() < 1e-9, "{id}: Special {special}");
+            if a.own_shiny {
+                // Release 29a: each Pokémon shiny one time in twenty.
+                for x in t.iter().filter(|x| !x.shiny && x.tier != "special") {
+                    let s: f64 = t.iter().filter(|y| y.shiny && y.sp == x.sp).map(|y| y.p).sum();
+                    assert!(s >= x.p * SHINY_SLICE / (1.0 - SHINY_SLICE) - 1e-12, "{id}: {} shiny {s} of {}", x.sp, x.p + s);
+                }
+            } else {
+                // Shinies: at most a twentieth of a rarity that has its own Pokémon.
+                for i in 0..TIERS.len() {
+                    let own = t.iter().any(|x| !x.shiny && x.tier == TIERS[i].0);
+                    let sh: f64 = t.iter().filter(|x| x.shiny && x.tier == TIERS[i].0).map(|x| x.p).sum();
+                    if own {
+                        assert!(sh <= c[i] * SHINY_SLICE + 1e-9, "{id}: {} shinies {sh}", TIERS[i].1);
+                    }
                 }
             }
             // No Pokémon commoner than one of a commoner rarity.
@@ -6177,6 +6239,50 @@ mod spawn_rule_tests {
                 if let Some(&(p0, _)) = ps.iter().find(|x| !x.1) {
                     assert!(ps.iter().all(|(p, m)| (p - if *m { p0 * MEGA_RATE } else { p0 }).abs() < 1e-12), "{id}: {} shares", TIERS[i].1);
                 }
+            }
+        }
+    }
+
+    /// Release 29a: the owner's chances survive a restart (with Special's 0.1% they add up to 999).
+    #[test]
+    fn the_owners_chances_survive_a_restart() {
+        let _lock = test_lock();
+        let before = rarity_chances();
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE wild_config(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO wild_config VALUES ('rarity', '[603,220,132,20,10,8,5,1]'), ('special', '1');").unwrap();
+        load_rarity(&c).unwrap();
+        assert_eq!(rarity_chances(), [603, 220, 132, 20, 10, 8, 5, 1]);
+        c.execute("UPDATE wild_config SET value='[1,1,1,1,1,1,1,1]' WHERE key='rarity'", []).unwrap();
+        load_rarity(&c).unwrap();
+        assert_eq!(rarity_chances(), [603, 220, 132, 20, 10, 8, 5, 1], "a broken table is not taken");
+        if let Ok(mut r) = RARITY.write() { *r = before; }
+    }
+
+    /// Release 29a (the owner, 24 Nov 2026): no Common in the Solstice Desert, no Common or Uncommon outside in the
+    /// Celestial Highlands, no Rare in its temple halls; what they had shared out among the other rarities in proportion
+    /// (their ratios kept, 100% in all); in Region 8 a shiny is the Pokémon met (one in twenty), with no slice.
+    #[test]
+    fn regions_7_and_8_go_without_some_rarities() {
+        let _lock = test_lock();
+        let owner = rarity_chances();
+        let all = f64::from(owner.iter().sum::<u32>()) + f64::from(special_chance());
+        for (region, without) in [(6usize, vec!["common"]), (7, vec!["common", "uncommon"])] {
+            for a in DATA.regions[region].areas.iter().filter(|a| !a.wild.is_empty() && !a.tied && !a.secret) {
+                let want: Vec<&str> = if a.map.is_empty() || region == 6 { without.clone() } else { vec!["rare"] };
+                assert_eq!(a.without, want, "{}", a.id);
+                assert_eq!(a.own_shiny, region == 7, "{}", a.id);
+                let (c, sp) = place_chances(a);
+                assert!((c.iter().sum::<f64>() + sp - 1.0).abs() < 1e-12, "{}: 100%", a.id);
+                let kept: f64 = TIERS.iter().zip(owner).filter(|(t, _)| !want.contains(&t.0)).map(|(_, x)| f64::from(x)).sum::<f64>() + f64::from(special_chance());
+                for (i, t) in TIERS.iter().enumerate() {
+                    let expect = if want.contains(&t.0) { 0.0 } else { f64::from(owner[i]) / kept };
+                    assert!((c[i] - expect).abs() < 1e-12, "{} {}: {} vs {}", a.id, t.1, c[i], expect);
+                }
+                assert!((sp - f64::from(special_chance()) / kept).abs() < 1e-12 && sp > f64::from(special_chance()) / all, "{}", a.id);
+                let t = encounter_table(a, false, 1.0, Some(100));
+                assert!(t.iter().all(|x| !want.contains(&x.tier)), "{}: a removed rarity is met", a.id);
+                assert!((t.iter().map(|x| x.p).sum::<f64>() - 1.0).abs() < 1e-9);
+                assert!(t.iter().any(|x| x.shiny), "{}: shinies are still met", a.id);
             }
         }
     }
@@ -6250,16 +6356,17 @@ mod spawn_rule_tests {
     #[test]
     fn the_charm_doubles_the_shinies_slice() {
         let _lock = test_lock();
-        let c = shares();
         let owned = owned_tiers();
         for id in PLACES {
             let a = area(id).unwrap();
+            let c = place_chances(a).0;
             let one = encounter_table(a, false, 1.0, Some(100));
             let two = encounter_table(a, false, 2.0, Some(100));
             let (_, xs, _) = totals(&one);
-            let (y, ys, _) = totals(&two);
+            let (y, ys, _) = totals_at(&two, a.own_shiny);
             assert!(ys > xs, "{id}: {xs} → {ys}");
-            for i in 1..TIERS.len() {
+            let first = (0..TIERS.len()).find(|&i| c[i] > 0.0).unwrap();
+            for i in first + 1..TIERS.len() {
                 assert!(y[i] <= c[i] + 1e-9, "{id}: {} {}", TIERS[i].1, y[i]);
             }
             for i in 0..TIERS.len() {
@@ -6358,7 +6465,8 @@ mod costume_tests {
                 if is_paradox(&x.sp) || is_ultra_beast(&x.sp) { paradox += x.p; }
             }
         }
-        assert!(["common", "uncommon", "rare", "legendary", "shiny_legendary", "divine", "special"].iter().all(|t| kinds.contains(t)), "{kinds:?}");
+        // (Release 29a: no Common or Uncommon outside in Region 8.)
+        assert!(["rare", "legendary", "shiny_legendary", "divine", "special"].iter().all(|t| kinds.contains(t)) && !kinds.contains("common") && !kinds.contains("uncommon"), "{kinds:?}");
         assert!(max > 0.0 && great_max > 0.0 && paradox > 0.0, "{max} {great_max} {paradox}");
         let mut rng = Rng::seeded(826);
         let a = area("skyreach_isles").unwrap();

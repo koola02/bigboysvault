@@ -61,6 +61,7 @@
         for (const w of a.wild) {
           const sp = D.species[w.p];
           if (!sp || sp.legend || sp.myth || !w.w) continue;
+          if ((a.without || []).includes(sp.tier)) continue; // release 29a: a rarity not met here
           list.push({ slug: w.p, sp, dex: sp.id, w: w.w });
           all.set(w.p, (all.get(w.p) || 0) + w.w);
         }

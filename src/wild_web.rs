@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "42"; // release 27a: the rarity rebuild; Special for the costume Pokémon
+const DATA_V: &str = "43"; // release 29a: places that go without some rarities (Regions 7 and 8)
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 

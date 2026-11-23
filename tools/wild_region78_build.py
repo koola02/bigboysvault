@@ -83,6 +83,10 @@ for n in which:
                 out += [dict(e, p=e["p"] + "-dynamax") for e in list(out) if not sp[e["p"]].get("mega")]
             a["wild"] = out
             if min_tier: a["min_tier"] = min_tier
+            # Release 29a (the owner, 24 Nov 2026): no Common in Region 7; in Region 8 no Common or Uncommon outside and
+            # no Rare in its temple halls, and each Pokemon's own shiny chance instead of the rarities' shiny slice.
+            a["without"] = (["rare"] if mp else ["common", "uncommon"]) if n == 8 else ["common"]
+            if n == 8: a["own_shiny"] = True
         areas.append(a)
     regions["regions"] = [r for r in regions["regions"] if r["id"] != rid] + [{"id": rid, "name": rname, "areas": areas}]
     print(rid, {a["id"]: len(a["wild"]) for a in areas}, len(everywhere), "everywhere")
