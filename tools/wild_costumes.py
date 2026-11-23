@@ -33,12 +33,12 @@ PONCHO = {
     "umbreon": ((60, 60, 72), (40, 40, 52), (20, 20, 30)), "leafeon": ((216, 232, 160), (170, 200, 110), (110, 150, 70)),
     "glaceon": ((128, 208, 224), (90, 170, 200), (50, 120, 160)), "sylveon": ((248, 192, 216), (230, 150, 190), (190, 100, 150)),
 }
-COSTUMES = {"pikachu-libre": (10084, "Pikachu Libre", "pikachu", "legendary", "shiny_legendary", None),
-            "mewtwo-armored": (30002, "Armored Mewtwo", "mewtwo", "divine", "divine", "armor"),
-            "pikachu-detective": (30003, "Detective Pikachu", "pikachu", "legendary", "shiny_legendary", "detective"),
-            "mimikyu-costume": (30004, "Mimikyu In Pikachu Costume", "mimikyu-disguised", "legendary", "shiny_legendary", "same")}
+COSTUMES = {"pikachu-libre": (10084, "Pikachu Libre", "pikachu", "special", "special", None),
+            "mewtwo-armored": (30002, "Armored Mewtwo", "mewtwo", "special", "special", "armor"),
+            "pikachu-detective": (30003, "Detective Pikachu", "pikachu", "special", "special", "detective"),
+            "mimikyu-costume": (30004, "Mimikyu In Pikachu Costume", "mimikyu-disguised", "special", "special", "same")}
 for i, k in enumerate(PONCHO):
-    COSTUMES[f"pikachu-poncho-{k}"] = (30005 + i, f"{k.title()} Poncho Pikachu", "pikachu", "legendary", "shiny_legendary", "poncho:" + k)
+    COSTUMES[f"pikachu-poncho-{k}"] = (30005 + i, f"{k.title()} Poncho Pikachu", "pikachu", "special", "special", "poncho:" + k)
 
 
 def fetch(path):

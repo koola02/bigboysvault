@@ -19771,8 +19771,7 @@
               "w": 1,
               "level": 46
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "ironport",
@@ -21684,8 +21683,7 @@
               "w": 1,
               "level": 48
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "voltaris_labs",
@@ -23096,8 +23094,7 @@
               "w": 1,
               "level": 49
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "gigawatt_plant",
@@ -24678,8 +24675,7 @@
               "w": 1,
               "level": 50
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "underline",
@@ -26447,8 +26443,7 @@
               "w": 1,
               "level": 52
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "rustbelt",
@@ -27755,8 +27750,7 @@
               "w": 1,
               "level": 53
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "skyline",
@@ -29150,8 +29144,7 @@
               "w": 1,
               "level": 57
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "reactor_core",
@@ -29163,7 +29156,6 @@
             53,
             59
           ],
-          "min_tier": "rare",
           "wild": [
             {
               "p": "absol-mega",
@@ -30524,7 +30516,6 @@
             53,
             59
           ],
-          "min_tier": "rare",
           "map": "genesis_lab",
           "wild": [
             {
@@ -31822,7 +31813,6 @@
             53,
             59
           ],
-          "min_tier": "rare",
           "wild": [
             {
               "p": "absol",
@@ -35467,8 +35457,7 @@
               "w": 1,
               "level": 54
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "mirage_oasis",
@@ -38056,8 +38045,7 @@
               "w": 1,
               "level": 55
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "pyramid_valley",
@@ -39493,8 +39481,7 @@
               "w": 1,
               "level": 57
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "sunscar_canyon",
@@ -41399,8 +41386,7 @@
               "w": 1,
               "level": 59
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "hidden_temple",
@@ -43231,8 +43217,7 @@
               "w": 1,
               "level": 61
             }
-          ],
-          "min_tier": "rare"
+          ]
         },
         {
           "id": "ancient_ruins",
@@ -44962,8 +44947,7 @@
               "w": 1,
               "level": 63
             }
-          ],
-          "min_tier": "rare"
+          ]
         }
       ]
     },
@@ -45988,6 +45972,11 @@
               "level": 60
             },
             {
+              "p": "blacephalon",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "blastoise-mega",
               "w": 1,
               "level": 60
@@ -46003,6 +45992,16 @@
               "level": 60
             },
             {
+              "p": "brute-bonnet",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "buzzwole",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "calyrex",
               "w": 1,
               "level": 60
@@ -46014,6 +46013,11 @@
             },
             {
               "p": "celebi",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "celesteela",
               "w": 1,
               "level": 60
             },
@@ -46203,6 +46207,11 @@
               "level": 60
             },
             {
+              "p": "flutter-mane",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "froslass-mega",
               "w": 1,
               "level": 60
@@ -46278,6 +46287,16 @@
               "level": 60
             },
             {
+              "p": "gouging-fire",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "great-tusk",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "greninja-mega",
               "w": 1,
               "level": 60
@@ -46289,6 +46308,11 @@
             },
             {
               "p": "groudon-primal",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "guzzlord",
               "w": 1,
               "level": 60
             },
@@ -46338,6 +46362,56 @@
               "level": 64
             },
             {
+              "p": "iron-boulder",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-bundle",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-crown",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-hands",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-jugulis",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-leaves",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-moth",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-thorns",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-treads",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-valiant",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "jirachi",
               "w": 1,
               "level": 60
@@ -46349,6 +46423,11 @@
             },
             {
               "p": "kangaskhan-mega",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "kartana",
               "w": 1,
               "level": 60
             },
@@ -46573,7 +46652,17 @@
               "level": 60
             },
             {
+              "p": "naganadel",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "necrozma",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "nihilego",
               "w": 1,
               "level": 60
             },
@@ -46598,6 +46687,11 @@
               "level": 60
             },
             {
+              "p": "pheromosa",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "phione",
               "w": 1,
               "level": 60
@@ -46609,6 +46703,11 @@
             },
             {
               "p": "pinsir-mega",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "poipole",
               "w": 1,
               "level": 60
             },
@@ -46629,6 +46728,11 @@
             },
             {
               "p": "pyroar-mega",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "raging-bolt",
               "w": 1,
               "level": 60
             },
@@ -46693,6 +46797,11 @@
               "level": 60
             },
             {
+              "p": "roaring-moon",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "sableye-mega",
               "w": 1,
               "level": 60
@@ -46704,6 +46813,11 @@
             },
             {
               "p": "salamence-mega",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "sandy-shocks",
               "w": 1,
               "level": 60
             },
@@ -46733,6 +46847,11 @@
               "level": 60
             },
             {
+              "p": "scream-tail",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "sharpedo-mega",
               "w": 1,
               "level": 60
@@ -46749,6 +46868,11 @@
             },
             {
               "p": "skarmory-mega",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "slither-wing",
               "w": 1,
               "level": 60
             },
@@ -46774,6 +46898,11 @@
             },
             {
               "p": "spiritomb",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "stakataka",
               "w": 1,
               "level": 60
             },
@@ -46918,12 +47047,22 @@
               "level": 60
             },
             {
+              "p": "walking-wake",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "wo-chien",
               "w": 1,
               "level": 60
             },
             {
               "p": "xerneas",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "xurkitree",
               "w": 1,
               "level": 60
             },
@@ -47905,7 +48044,22 @@
               "level": 60
             },
             {
+              "p": "blacephalon-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "blissey-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "brute-bonnet-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "buzzwole-dynamax",
               "w": 1,
               "level": 60
             },
@@ -47916,6 +48070,11 @@
             },
             {
               "p": "celebi-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "celesteela-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48010,6 +48169,11 @@
               "level": 60
             },
             {
+              "p": "flutter-mane-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "garchomp-dynamax",
               "w": 1,
               "level": 60
@@ -48035,7 +48199,22 @@
               "level": 60
             },
             {
+              "p": "gouging-fire-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "great-tusk-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "groudon-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "guzzlord-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48060,12 +48239,67 @@
               "level": 64
             },
             {
+              "p": "iron-boulder-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-bundle-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-crown-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-hands-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-jugulis-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-leaves-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-moth-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-thorns-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-treads-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "iron-valiant-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "jirachi-dynamax",
               "w": 1,
               "level": 60
             },
             {
               "p": "kangaskhan-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "kartana-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48200,7 +48434,17 @@
               "level": 60
             },
             {
+              "p": "naganadel-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "necrozma-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "nihilego-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48225,7 +48469,17 @@
               "level": 60
             },
             {
+              "p": "pheromosa-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "phione-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "poipole-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48241,6 +48495,11 @@
             },
             {
               "p": "porygon2-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "raging-bolt-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48290,7 +48549,22 @@
               "level": 60
             },
             {
+              "p": "roaring-moon-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "salamence-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "sandy-shocks-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "scream-tail-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48301,6 +48575,11 @@
             },
             {
               "p": "silvally-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "slither-wing-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48321,6 +48600,11 @@
             },
             {
               "p": "spiritomb-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "stakataka-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48415,12 +48699,22 @@
               "level": 60
             },
             {
+              "p": "walking-wake-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
               "p": "wo-chien-dynamax",
               "w": 1,
               "level": 60
             },
             {
               "p": "xerneas-dynamax",
+              "w": 1,
+              "level": 60
+            },
+            {
+              "p": "xurkitree-dynamax",
               "w": 1,
               "level": 60
             },
@@ -48464,8 +48758,7 @@
               "w": 1,
               "level": 60
             }
-          ],
-          "min_tier": "legendary"
+          ]
         },
         {
           "id": "cloudfall_cascades",
@@ -49517,6 +49810,11 @@
               "level": 62
             },
             {
+              "p": "blacephalon",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "blastoise-mega",
               "w": 1,
               "level": 62
@@ -49532,6 +49830,16 @@
               "level": 62
             },
             {
+              "p": "brute-bonnet",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "buzzwole",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "calyrex",
               "w": 1,
               "level": 62
@@ -49543,6 +49851,11 @@
             },
             {
               "p": "celebi",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "celesteela",
               "w": 1,
               "level": 62
             },
@@ -49732,6 +50045,11 @@
               "level": 62
             },
             {
+              "p": "flutter-mane",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "froslass-mega",
               "w": 1,
               "level": 62
@@ -49807,6 +50125,16 @@
               "level": 62
             },
             {
+              "p": "gouging-fire",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "great-tusk",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "greninja-mega",
               "w": 1,
               "level": 62
@@ -49818,6 +50146,11 @@
             },
             {
               "p": "groudon-primal",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "guzzlord",
               "w": 1,
               "level": 62
             },
@@ -49867,6 +50200,56 @@
               "level": 64
             },
             {
+              "p": "iron-boulder",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-bundle",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-crown",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-hands",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-jugulis",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-leaves",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-moth",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-thorns",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-treads",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-valiant",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "jirachi",
               "w": 1,
               "level": 62
@@ -49878,6 +50261,11 @@
             },
             {
               "p": "kangaskhan-mega",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "kartana",
               "w": 1,
               "level": 62
             },
@@ -50102,7 +50490,17 @@
               "level": 62
             },
             {
+              "p": "naganadel",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "necrozma",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "nihilego",
               "w": 1,
               "level": 62
             },
@@ -50127,6 +50525,11 @@
               "level": 62
             },
             {
+              "p": "pheromosa",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "phione",
               "w": 1,
               "level": 62
@@ -50138,6 +50541,11 @@
             },
             {
               "p": "pinsir-mega",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "poipole",
               "w": 1,
               "level": 62
             },
@@ -50158,6 +50566,11 @@
             },
             {
               "p": "pyroar-mega",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "raging-bolt",
               "w": 1,
               "level": 62
             },
@@ -50222,6 +50635,11 @@
               "level": 62
             },
             {
+              "p": "roaring-moon",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "sableye-mega",
               "w": 1,
               "level": 62
@@ -50233,6 +50651,11 @@
             },
             {
               "p": "salamence-mega",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "sandy-shocks",
               "w": 1,
               "level": 62
             },
@@ -50262,6 +50685,11 @@
               "level": 62
             },
             {
+              "p": "scream-tail",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "sharpedo-mega",
               "w": 1,
               "level": 62
@@ -50278,6 +50706,11 @@
             },
             {
               "p": "skarmory-mega",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "slither-wing",
               "w": 1,
               "level": 62
             },
@@ -50303,6 +50736,11 @@
             },
             {
               "p": "spiritomb",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "stakataka",
               "w": 1,
               "level": 62
             },
@@ -50447,12 +50885,22 @@
               "level": 62
             },
             {
+              "p": "walking-wake",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "wo-chien",
               "w": 1,
               "level": 62
             },
             {
               "p": "xerneas",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "xurkitree",
               "w": 1,
               "level": 62
             },
@@ -51477,7 +51925,22 @@
               "level": 62
             },
             {
+              "p": "blacephalon-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "blissey-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "brute-bonnet-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "buzzwole-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51488,6 +51951,11 @@
             },
             {
               "p": "celebi-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "celesteela-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51582,6 +52050,11 @@
               "level": 62
             },
             {
+              "p": "flutter-mane-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "garchomp-dynamax",
               "w": 1,
               "level": 62
@@ -51607,7 +52080,22 @@
               "level": 62
             },
             {
+              "p": "gouging-fire-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "great-tusk-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "groudon-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "guzzlord-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51632,12 +52120,67 @@
               "level": 64
             },
             {
+              "p": "iron-boulder-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-bundle-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-crown-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-hands-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-jugulis-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-leaves-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-moth-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-thorns-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-treads-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "iron-valiant-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "jirachi-dynamax",
               "w": 1,
               "level": 62
             },
             {
               "p": "kangaskhan-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "kartana-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51772,7 +52315,17 @@
               "level": 62
             },
             {
+              "p": "naganadel-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "necrozma-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "nihilego-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51797,7 +52350,17 @@
               "level": 62
             },
             {
+              "p": "pheromosa-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "phione-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "poipole-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51813,6 +52376,11 @@
             },
             {
               "p": "porygon2-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "raging-bolt-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51862,7 +52430,22 @@
               "level": 62
             },
             {
+              "p": "roaring-moon-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "salamence-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "sandy-shocks-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "scream-tail-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51873,6 +52456,11 @@
             },
             {
               "p": "silvally-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "slither-wing-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51893,6 +52481,11 @@
             },
             {
               "p": "spiritomb-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "stakataka-dynamax",
               "w": 1,
               "level": 62
             },
@@ -51987,12 +52580,22 @@
               "level": 62
             },
             {
+              "p": "walking-wake-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
               "p": "wo-chien-dynamax",
               "w": 1,
               "level": 62
             },
             {
               "p": "xerneas-dynamax",
+              "w": 1,
+              "level": 62
+            },
+            {
+              "p": "xurkitree-dynamax",
               "w": 1,
               "level": 62
             },
@@ -52036,8 +52639,7 @@
               "w": 1,
               "level": 62
             }
-          ],
-          "min_tier": "legendary"
+          ]
         },
         {
           "id": "starpeak_mountains",
@@ -52906,6 +53508,11 @@
               "level": 64
             },
             {
+              "p": "blacephalon",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "blastoise-mega",
               "w": 1,
               "level": 64
@@ -52921,6 +53528,16 @@
               "level": 64
             },
             {
+              "p": "brute-bonnet",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "buzzwole",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "calyrex",
               "w": 1,
               "level": 64
@@ -52932,6 +53549,11 @@
             },
             {
               "p": "celebi",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "celesteela",
               "w": 1,
               "level": 64
             },
@@ -53121,6 +53743,11 @@
               "level": 64
             },
             {
+              "p": "flutter-mane",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "froslass-mega",
               "w": 1,
               "level": 64
@@ -53196,6 +53823,16 @@
               "level": 64
             },
             {
+              "p": "gouging-fire",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "great-tusk",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "greninja-mega",
               "w": 1,
               "level": 64
@@ -53207,6 +53844,11 @@
             },
             {
               "p": "groudon-primal",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "guzzlord",
               "w": 1,
               "level": 64
             },
@@ -53256,6 +53898,56 @@
               "level": 64
             },
             {
+              "p": "iron-boulder",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-bundle",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-crown",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-hands",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-jugulis",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-leaves",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-moth",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-thorns",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-treads",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-valiant",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "jirachi",
               "w": 1,
               "level": 64
@@ -53267,6 +53959,11 @@
             },
             {
               "p": "kangaskhan-mega",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "kartana",
               "w": 1,
               "level": 64
             },
@@ -53491,7 +54188,17 @@
               "level": 64
             },
             {
+              "p": "naganadel",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "necrozma",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "nihilego",
               "w": 1,
               "level": 64
             },
@@ -53516,6 +54223,11 @@
               "level": 64
             },
             {
+              "p": "pheromosa",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "phione",
               "w": 1,
               "level": 64
@@ -53527,6 +54239,11 @@
             },
             {
               "p": "pinsir-mega",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "poipole",
               "w": 1,
               "level": 64
             },
@@ -53547,6 +54264,11 @@
             },
             {
               "p": "pyroar-mega",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "raging-bolt",
               "w": 1,
               "level": 64
             },
@@ -53611,6 +54333,11 @@
               "level": 64
             },
             {
+              "p": "roaring-moon",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "sableye-mega",
               "w": 1,
               "level": 64
@@ -53622,6 +54349,11 @@
             },
             {
               "p": "salamence-mega",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "sandy-shocks",
               "w": 1,
               "level": 64
             },
@@ -53651,6 +54383,11 @@
               "level": 64
             },
             {
+              "p": "scream-tail",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "sharpedo-mega",
               "w": 1,
               "level": 64
@@ -53667,6 +54404,11 @@
             },
             {
               "p": "skarmory-mega",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "slither-wing",
               "w": 1,
               "level": 64
             },
@@ -53692,6 +54434,11 @@
             },
             {
               "p": "spiritomb",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "stakataka",
               "w": 1,
               "level": 64
             },
@@ -53836,12 +54583,22 @@
               "level": 64
             },
             {
+              "p": "walking-wake",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "wo-chien",
               "w": 1,
               "level": 64
             },
             {
               "p": "xerneas",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "xurkitree",
               "w": 1,
               "level": 64
             },
@@ -54683,7 +55440,22 @@
               "level": 64
             },
             {
+              "p": "blacephalon-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "blissey-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "brute-bonnet-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "buzzwole-dynamax",
               "w": 1,
               "level": 64
             },
@@ -54694,6 +55466,11 @@
             },
             {
               "p": "celebi-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "celesteela-dynamax",
               "w": 1,
               "level": 64
             },
@@ -54788,6 +55565,11 @@
               "level": 64
             },
             {
+              "p": "flutter-mane-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "garchomp-dynamax",
               "w": 1,
               "level": 64
@@ -54813,7 +55595,22 @@
               "level": 64
             },
             {
+              "p": "gouging-fire-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "great-tusk-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "groudon-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "guzzlord-dynamax",
               "w": 1,
               "level": 64
             },
@@ -54838,12 +55635,67 @@
               "level": 64
             },
             {
+              "p": "iron-boulder-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-bundle-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-crown-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-hands-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-jugulis-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-leaves-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-moth-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-thorns-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-treads-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "iron-valiant-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "jirachi-dynamax",
               "w": 1,
               "level": 64
             },
             {
               "p": "kangaskhan-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "kartana-dynamax",
               "w": 1,
               "level": 64
             },
@@ -54978,7 +55830,17 @@
               "level": 64
             },
             {
+              "p": "naganadel-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "necrozma-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "nihilego-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55003,7 +55865,17 @@
               "level": 64
             },
             {
+              "p": "pheromosa-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "phione-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "poipole-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55019,6 +55891,11 @@
             },
             {
               "p": "porygon2-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "raging-bolt-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55068,7 +55945,22 @@
               "level": 64
             },
             {
+              "p": "roaring-moon-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "salamence-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "sandy-shocks-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "scream-tail-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55079,6 +55971,11 @@
             },
             {
               "p": "silvally-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "slither-wing-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55099,6 +55996,11 @@
             },
             {
               "p": "spiritomb-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "stakataka-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55193,12 +56095,22 @@
               "level": 64
             },
             {
+              "p": "walking-wake-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
               "p": "wo-chien-dynamax",
               "w": 1,
               "level": 64
             },
             {
               "p": "xerneas-dynamax",
+              "w": 1,
+              "level": 64
+            },
+            {
+              "p": "xurkitree-dynamax",
               "w": 1,
               "level": 64
             },
@@ -55242,8 +56154,7 @@
               "w": 1,
               "level": 64
             }
-          ],
-          "min_tier": "legendary"
+          ]
         },
         {
           "id": "seraph_temples",
@@ -56086,6 +56997,11 @@
               "level": 66
             },
             {
+              "p": "blacephalon",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "blastoise-mega",
               "w": 1,
               "level": 66
@@ -56101,6 +57017,16 @@
               "level": 66
             },
             {
+              "p": "brute-bonnet",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "buzzwole",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "calyrex",
               "w": 1,
               "level": 66
@@ -56112,6 +57038,11 @@
             },
             {
               "p": "celebi",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "celesteela",
               "w": 1,
               "level": 66
             },
@@ -56301,6 +57232,11 @@
               "level": 66
             },
             {
+              "p": "flutter-mane",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "froslass-mega",
               "w": 1,
               "level": 66
@@ -56376,6 +57312,16 @@
               "level": 66
             },
             {
+              "p": "gouging-fire",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "great-tusk",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "greninja-mega",
               "w": 1,
               "level": 66
@@ -56387,6 +57333,11 @@
             },
             {
               "p": "groudon-primal",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "guzzlord",
               "w": 1,
               "level": 66
             },
@@ -56436,6 +57387,56 @@
               "level": 66
             },
             {
+              "p": "iron-boulder",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-bundle",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-crown",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-hands",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-jugulis",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-leaves",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-moth",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-thorns",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-treads",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-valiant",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "jirachi",
               "w": 1,
               "level": 66
@@ -56447,6 +57448,11 @@
             },
             {
               "p": "kangaskhan-mega",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "kartana",
               "w": 1,
               "level": 66
             },
@@ -56671,7 +57677,17 @@
               "level": 66
             },
             {
+              "p": "naganadel",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "necrozma",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "nihilego",
               "w": 1,
               "level": 66
             },
@@ -56696,6 +57712,11 @@
               "level": 66
             },
             {
+              "p": "pheromosa",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "phione",
               "w": 1,
               "level": 66
@@ -56707,6 +57728,11 @@
             },
             {
               "p": "pinsir-mega",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "poipole",
               "w": 1,
               "level": 66
             },
@@ -56727,6 +57753,11 @@
             },
             {
               "p": "pyroar-mega",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "raging-bolt",
               "w": 1,
               "level": 66
             },
@@ -56791,6 +57822,11 @@
               "level": 66
             },
             {
+              "p": "roaring-moon",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "sableye-mega",
               "w": 1,
               "level": 66
@@ -56802,6 +57838,11 @@
             },
             {
               "p": "salamence-mega",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "sandy-shocks",
               "w": 1,
               "level": 66
             },
@@ -56831,6 +57872,11 @@
               "level": 66
             },
             {
+              "p": "scream-tail",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "sharpedo-mega",
               "w": 1,
               "level": 66
@@ -56847,6 +57893,11 @@
             },
             {
               "p": "skarmory-mega",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "slither-wing",
               "w": 1,
               "level": 66
             },
@@ -56872,6 +57923,11 @@
             },
             {
               "p": "spiritomb",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "stakataka",
               "w": 1,
               "level": 66
             },
@@ -57016,12 +58072,22 @@
               "level": 66
             },
             {
+              "p": "walking-wake",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "wo-chien",
               "w": 1,
               "level": 66
             },
             {
               "p": "xerneas",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "xurkitree",
               "w": 1,
               "level": 66
             },
@@ -57837,7 +58903,22 @@
               "level": 66
             },
             {
+              "p": "blacephalon-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "blissey-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "brute-bonnet-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "buzzwole-dynamax",
               "w": 1,
               "level": 66
             },
@@ -57848,6 +58929,11 @@
             },
             {
               "p": "celebi-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "celesteela-dynamax",
               "w": 1,
               "level": 66
             },
@@ -57942,6 +59028,11 @@
               "level": 66
             },
             {
+              "p": "flutter-mane-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "garchomp-dynamax",
               "w": 1,
               "level": 66
@@ -57967,7 +59058,22 @@
               "level": 66
             },
             {
+              "p": "gouging-fire-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "great-tusk-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "groudon-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "guzzlord-dynamax",
               "w": 1,
               "level": 66
             },
@@ -57992,12 +59098,67 @@
               "level": 66
             },
             {
+              "p": "iron-boulder-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-bundle-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-crown-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-hands-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-jugulis-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-leaves-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-moth-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-thorns-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-treads-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "iron-valiant-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "jirachi-dynamax",
               "w": 1,
               "level": 66
             },
             {
               "p": "kangaskhan-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "kartana-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58132,7 +59293,17 @@
               "level": 66
             },
             {
+              "p": "naganadel-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "necrozma-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "nihilego-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58157,7 +59328,17 @@
               "level": 66
             },
             {
+              "p": "pheromosa-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "phione-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "poipole-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58173,6 +59354,11 @@
             },
             {
               "p": "porygon2-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "raging-bolt-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58222,7 +59408,22 @@
               "level": 66
             },
             {
+              "p": "roaring-moon-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "salamence-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "sandy-shocks-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "scream-tail-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58233,6 +59434,11 @@
             },
             {
               "p": "silvally-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "slither-wing-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58253,6 +59459,11 @@
             },
             {
               "p": "spiritomb-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "stakataka-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58347,12 +59558,22 @@
               "level": 66
             },
             {
+              "p": "walking-wake-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
               "p": "wo-chien-dynamax",
               "w": 1,
               "level": 66
             },
             {
               "p": "xerneas-dynamax",
+              "w": 1,
+              "level": 66
+            },
+            {
+              "p": "xurkitree-dynamax",
               "w": 1,
               "level": 66
             },
@@ -58396,8 +59617,7 @@
               "w": 1,
               "level": 66
             }
-          ],
-          "min_tier": "legendary"
+          ]
         },
         {
           "id": "celestial_ruins",
@@ -59104,6 +60324,11 @@
               "level": 69
             },
             {
+              "p": "blacephalon",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "blastoise-mega",
               "w": 1,
               "level": 69
@@ -59119,6 +60344,16 @@
               "level": 69
             },
             {
+              "p": "brute-bonnet",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "buzzwole",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "calyrex",
               "w": 1,
               "level": 69
@@ -59130,6 +60365,11 @@
             },
             {
               "p": "celebi",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "celesteela",
               "w": 1,
               "level": 69
             },
@@ -59319,6 +60559,11 @@
               "level": 69
             },
             {
+              "p": "flutter-mane",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "froslass-mega",
               "w": 1,
               "level": 69
@@ -59394,6 +60639,16 @@
               "level": 69
             },
             {
+              "p": "gouging-fire",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "great-tusk",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "greninja-mega",
               "w": 1,
               "level": 69
@@ -59405,6 +60660,11 @@
             },
             {
               "p": "groudon-primal",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "guzzlord",
               "w": 1,
               "level": 69
             },
@@ -59454,6 +60714,56 @@
               "level": 69
             },
             {
+              "p": "iron-boulder",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-bundle",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-crown",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-hands",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-jugulis",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-leaves",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-moth",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-thorns",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-treads",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-valiant",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "jirachi",
               "w": 1,
               "level": 69
@@ -59465,6 +60775,11 @@
             },
             {
               "p": "kangaskhan-mega",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "kartana",
               "w": 1,
               "level": 69
             },
@@ -59689,7 +61004,17 @@
               "level": 69
             },
             {
+              "p": "naganadel",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "necrozma",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "nihilego",
               "w": 1,
               "level": 69
             },
@@ -59714,6 +61039,11 @@
               "level": 69
             },
             {
+              "p": "pheromosa",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "phione",
               "w": 1,
               "level": 69
@@ -59725,6 +61055,11 @@
             },
             {
               "p": "pinsir-mega",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "poipole",
               "w": 1,
               "level": 69
             },
@@ -59745,6 +61080,11 @@
             },
             {
               "p": "pyroar-mega",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "raging-bolt",
               "w": 1,
               "level": 69
             },
@@ -59809,6 +61149,11 @@
               "level": 69
             },
             {
+              "p": "roaring-moon",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "sableye-mega",
               "w": 1,
               "level": 69
@@ -59820,6 +61165,11 @@
             },
             {
               "p": "salamence-mega",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "sandy-shocks",
               "w": 1,
               "level": 69
             },
@@ -59849,6 +61199,11 @@
               "level": 69
             },
             {
+              "p": "scream-tail",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "sharpedo-mega",
               "w": 1,
               "level": 69
@@ -59865,6 +61220,11 @@
             },
             {
               "p": "skarmory-mega",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "slither-wing",
               "w": 1,
               "level": 69
             },
@@ -59890,6 +61250,11 @@
             },
             {
               "p": "spiritomb",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "stakataka",
               "w": 1,
               "level": 69
             },
@@ -60034,12 +61399,22 @@
               "level": 69
             },
             {
+              "p": "walking-wake",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "wo-chien",
               "w": 1,
               "level": 69
             },
             {
               "p": "xerneas",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "xurkitree",
               "w": 1,
               "level": 69
             },
@@ -60719,7 +62094,22 @@
               "level": 69
             },
             {
+              "p": "blacephalon-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "blissey-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "brute-bonnet-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "buzzwole-dynamax",
               "w": 1,
               "level": 69
             },
@@ -60730,6 +62120,11 @@
             },
             {
               "p": "celebi-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "celesteela-dynamax",
               "w": 1,
               "level": 69
             },
@@ -60824,6 +62219,11 @@
               "level": 69
             },
             {
+              "p": "flutter-mane-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "garchomp-dynamax",
               "w": 1,
               "level": 69
@@ -60849,7 +62249,22 @@
               "level": 69
             },
             {
+              "p": "gouging-fire-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "great-tusk-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "groudon-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "guzzlord-dynamax",
               "w": 1,
               "level": 69
             },
@@ -60874,12 +62289,67 @@
               "level": 69
             },
             {
+              "p": "iron-boulder-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-bundle-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-crown-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-hands-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-jugulis-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-leaves-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-moth-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-thorns-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-treads-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "iron-valiant-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "jirachi-dynamax",
               "w": 1,
               "level": 69
             },
             {
               "p": "kangaskhan-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "kartana-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61014,7 +62484,17 @@
               "level": 69
             },
             {
+              "p": "naganadel-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "necrozma-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "nihilego-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61039,7 +62519,17 @@
               "level": 69
             },
             {
+              "p": "pheromosa-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "phione-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "poipole-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61055,6 +62545,11 @@
             },
             {
               "p": "porygon2-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "raging-bolt-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61104,7 +62599,22 @@
               "level": 69
             },
             {
+              "p": "roaring-moon-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "salamence-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "sandy-shocks-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "scream-tail-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61115,6 +62625,11 @@
             },
             {
               "p": "silvally-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "slither-wing-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61135,6 +62650,11 @@
             },
             {
               "p": "spiritomb-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "stakataka-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61229,12 +62749,22 @@
               "level": 69
             },
             {
+              "p": "walking-wake-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
               "p": "wo-chien-dynamax",
               "w": 1,
               "level": 69
             },
             {
               "p": "xerneas-dynamax",
+              "w": 1,
+              "level": 69
+            },
+            {
+              "p": "xurkitree-dynamax",
               "w": 1,
               "level": 69
             },
@@ -61278,8 +62808,7 @@
               "w": 1,
               "level": 69
             }
-          ],
-          "min_tier": "legendary"
+          ]
         }
       ]
     }

@@ -91,10 +91,18 @@
 <section class="wrap admin wide dash" id="rarityChances">
   <article class="dash-card">
     <h2 class="dash-h">Rarity Chances <small>Wild Pokémon</small></h2>
-    <p class="ga-note">The chance of each rarity when a wild Pokémon appears. Pokémon of the same rarity in a place share it. A place without a rarity shares its chance out among the ones it has. They must add up to 100%.</p>
+    <p class="ga-note">The chance of each rarity when a wild Pokémon appears, the same for every trainer everywhere. The Pokémon of a rarity in a place share it equally; shinies get a twentieth of their rarity; a rarity a place has no Pokémon for goes to Common. Special is the costume Pokémon. They must add up to 100%.</p>
     <div class="ga-rarity" id="gaRarity"><p class="ga-note">Loading…</p></div>
     <p class="ga-note" id="gaSum"></p>
     <div class="ga-act"><button type="button" class="btn" id="gaSave">Save Chances</button><button type="button" class="btn ghost" id="gaDefault">The Owner's Table</button></div>
+  </article>
+</section>
+<section class="wrap admin wide dash" id="chancesByPlace">
+  <article class="dash-card">
+    <h2 class="dash-h">Chances By Place <small>Every Pokémon</small></h2>
+    <div class="ga-act"><select class="input" id="gpRegion" aria-label="Region"></select><select class="input" id="gpArea" aria-label="Place"></select><label class="gp-check"><input type="checkbox" id="gpCharm"> With The Shiny Charm</label></div>
+    <div id="gpSum" class="gp-sum"></div>
+    <div class="gp-wrap"><table class="gp-table" id="gpTable"><thead><tr><th>Pokémon</th><th>Rarity</th><th>Chance</th><th>1 In</th></tr></thead><tbody></tbody></table></div>
   </article>
 </section>
 <style>
@@ -138,6 +146,14 @@
 .ga-who span { display: flex; flex-direction: column; min-width: 0; }
 .ga-who small { color: var(--muted); font-size: .8125rem; }
 .ga-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.gp-check { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .875rem; }
+.gp-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0; font-size: .875rem; color: var(--muted); }
+.gp-sum b { color: var(--text); }
+.gp-wrap { max-height: 520px; overflow: auto; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.gp-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.gp-table th, .gp-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.gp-table th { position: sticky; top: 0; background: var(--panel, #141826); }
+.gp-table td:nth-child(3), .gp-table td:nth-child(4), .gp-table th:nth-child(3), .gp-table th:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 <script>
 (async () => {
@@ -157,6 +173,30 @@
     } catch (_) { sum.textContent = 'No connection.'; }
     b.disabled = false;
   });
+})();
+(async () => {
+  // Chances By Place (release 27a): the very table wild Pokémon are drawn from, for a Level 100 trainer, by day.
+  const reg = document.getElementById('gpRegion'), ar = document.getElementById('gpArea'), charm = document.getElementById('gpCharm');
+  const body = document.querySelector('#gpTable tbody'), sum = document.getElementById('gpSum');
+  const get = async (q) => { const r = await fetch('/admin/wild/table' + q, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); return r.json(); };
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+  const fmt = (p) => (p >= 1 ? p.toFixed(2) : p >= 0.01 ? p.toFixed(3) : p.toFixed(4)) + '%';
+  let regions = [];
+  try { regions = (await get('')).regions || []; } catch (_) { sum.textContent = 'No connection.'; return; }
+  reg.replaceChildren(...regions.map((r, i) => opt(i, r.name)));
+  const fillAreas = () => { const r = regions[reg.value] || { areas: [] }; ar.replaceChildren(...r.areas.map((a) => opt(a.id, a.name))); };
+  const show = async () => {
+    body.replaceChildren(); sum.textContent = 'Loading…';
+    let j; try { j = await get(`?area=${encodeURIComponent(ar.value)}&boost=${charm.checked ? 2 : 1}`); } catch (_) { sum.textContent = 'No connection.'; return; }
+    if (j.tied) { sum.textContent = 'Every Pokémon here is as likely as the others (a village’s own Pokémon).'; return; }
+    const rows = (j.rows || []).sort((a, b) => b.pct - a.pct);
+    const by = {}; let shiny = 0;
+    for (const x of rows) { by[x.tier_name] = (by[x.tier_name] || 0) + x.pct; if (x.shiny) shiny += x.pct; }
+    sum.replaceChildren(...Object.entries(by).map(([k, v]) => { const s = document.createElement('span'); s.innerHTML = `<b>${k}</b> ${fmt(v)}`; return s; }), (() => { const s = document.createElement('span'); s.innerHTML = `<b>Shiny</b> ${fmt(shiny)}`; return s; })());
+    body.replaceChildren(...rows.map((x) => { const tr = document.createElement('tr'); for (const t of [(x.shiny ? 'Shiny ' : '') + x.name, x.tier_name, fmt(x.pct), Math.round(100 / x.pct).toLocaleString()]) { const td = document.createElement('td'); td.textContent = t; tr.append(td); } return tr; }));
+  };
+  reg.addEventListener('change', () => { fillAreas(); show(); }); ar.addEventListener('change', show); charm.addEventListener('change', show);
+  fillAreas(); show();
 })();
 (async () => {
   // The rarity form (the owner, 21 Nov 2026).

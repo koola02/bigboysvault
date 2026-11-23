@@ -43,7 +43,8 @@ def get(url):
 
 # The regions built so far, by their ids, and the plan for the rest (min: the lowest rarity that turns up there).
 PLAN = {1: ([1, 2], False, ""), 2: ([3, 4], False, ""), 3: ([5, 6], False, ""), 4: ([7, 8], False, ""), 5: ([9], True, ""),
-        6: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "rare"), 7: ([4, 5, 6, 7, 8, 9], True, "rare"), 8: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "legendary")}
+        6: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, ""), 7: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, ""), 8: ([1, 2, 3, 4, 5, 6, 7, 8, 9], True, "")}
+# Release 27a (the owner, 24 Nov 2026): "All common to divine are present in 6-8 but higher levels" (no lowest rarity).
 # Release 24d (the owner, 23 Nov 2026): Region 6 (Voltaris City) has every generation, at its higher levels; the Paradox
 # Pokemon and Ultra Beasts live in Region 7 only (none elsewhere; tools/wild_region6_allgens.py made the change).
 REGION_7_ONLY = {"great-tusk", "scream-tail", "brute-bonnet", "flutter-mane", "slither-wing", "sandy-shocks", "roaring-moon", "walking-wake", "gouging-fire", "raging-bolt", "iron-treads", "iron-bundle", "iron-hands", "iron-jugulis", "iron-moth", "iron-thorns", "iron-valiant", "iron-leaves", "iron-boulder", "iron-crown", "nihilego", "buzzwole", "pheromosa", "xurkitree", "celesteela", "kartana", "guzzlord", "poipole", "naganadel", "stakataka", "blacephalon"}

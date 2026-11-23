@@ -2,8 +2,9 @@
 
   Region 7, the Solstice Desert: every Pokemon of Generations 1-9, the Paradox Pokemon and Ultra Beasts (theirs alone),
     Megas; Rare and up only (the owner's plan of the eight regions, tools/wild_regions_build.py `PLAN`).
-  Region 8, the Celestial Highlands: every Pokemon of Generations 1-9 (not the Paradox Pokemon or Ultra Beasts), Megas;
-    Epic and up only. Every Pokemon there (not the Megas) can also be met as a Dynamax Pokemon ("<kind>-dynamax",
+  Region 8, the Celestial Highlands: every Pokemon of Generations 1-9, the Paradox Pokemon and Ultra Beasts too (the
+    owner, 24 Nov 2026: "Paradox and ultrabeast starts at 7"), Megas. Release 27a: every rarity, Common to Divine, in
+    Regions 7 and 8 (the owner: "All common to divine are present in 6-8 but higher levels"). Every Pokemon there (not the Megas) can also be met as a Dynamax Pokemon ("<kind>-dynamax",
     made when the data loads: src/wild.rs `DATA`).
 The same rules as the other regions: Legendary, Mythical, pseudo-legendary, special kinds and the region's Megas in every
 wild place; every other Pokemon in the one place that suits its types best (first stages lean to the early places, final
@@ -18,7 +19,7 @@ from wild_region6_allgens import REGION_7_ONLY, PSEUDO_FINAL, SPECIAL
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # (id, name, unlock, levels, type weights or None for a town, how far along, map if not the region's own)
 PLANS = {
-    7: ("solstice", "Solstice Desert", "rare", [
+    7: ("solstice", "Solstice Desert", "", [
         ("sunspire", "Sunspire Town", 75, [44, 48], None, 0, None),
         ("dune_sea", "The Dune Sea", 75, [44, 49], {"ground": 2, "rock": 2, "bug": 2, "normal": 1, "fire": 1, "dragon": 1, "dark": 1}, 0, None),
         ("mirage_oasis", "Mirage Oasis", 76, [45, 50], {"water": 2, "grass": 2, "bug": 1, "fairy": 1, "poison": 1, "normal": 1, "flying": 1}, 0.5, None),
@@ -27,7 +28,7 @@ PLANS = {
         ("hidden_temple", "The Hidden Temple", 82, [51, 56], {"psychic": 2, "fairy": 2, "dragon": 2, "ghost": 1, "electric": 1, "ice": 1}, 2.5, None),
         ("ancient_ruins", "Ancient Ruins", 85, [53, 58], {"ghost": 2, "dark": 2, "steel": 2, "rock": 1, "poison": 1}, 3, "solstice_ruins"),
     ]),
-    8: ("celestial", "Celestial Highlands", "legendary", [
+    8: ("celestial", "Celestial Highlands", "", [
         ("haloreach", "Haloreach", 90, [50, 54], None, 0, None),
         ("skyreach_isles", "Skyreach Isles", 90, [50, 55], {"flying": 2, "fairy": 2, "normal": 1, "grass": 1, "bug": 1}, 0, None),
         ("cloudfall_cascades", "Cloudfall Cascades", 91, [51, 57], {"water": 2, "ice": 2, "grass": 1, "dragon": 1, "bug": 1}, 0.5, None),
@@ -54,8 +55,8 @@ def stage(k):
 which = [int(a) for a in sys.argv[1:]] or list(PLANS)
 for n in which:
     rid, rname, min_tier, places = PLANS[n]
-    everyone = [k for k, s in sp.items() if not s.get("regional") and not s.get("costume") and k not in female and (n == 7 or k not in REGION_7_ONLY)]
-    everywhere = sorted(k for k in everyone if sp[k]["legend"] or k in PSEUDO_FINAL or k in SPECIAL or sp[k].get("mega") or (n == 7 and k in REGION_7_ONLY))
+    everyone = [k for k, s in sp.items() if not s.get("regional") and not s.get("costume") and k not in female]
+    everywhere = sorted(k for k in everyone if sp[k]["legend"] or k in PSEUDO_FINAL or k in SPECIAL or sp[k].get("mega") or (n >= 7 and k in REGION_7_ONLY))
     rest = [k for k in everyone if k not in everywhere]
     wild = [p for p in places if p[4]]
     lives = {p[0]: [] for p in wild}; count = {p[0]: 0 for p in wild}
@@ -80,7 +81,8 @@ for n in which:
                 # Release 26c: every Pokemon here can also be met as a Dynamax Pokemon (not the Megas), as often as
                 # itself; its rarity is its own (src/wild.rs `dynamax_tier`: Epic, or Celestial for a Legendary).
                 out += [dict(e, p=e["p"] + "-dynamax") for e in list(out) if not sp[e["p"]].get("mega")]
-            a["wild"] = out; a["min_tier"] = min_tier
+            a["wild"] = out
+            if min_tier: a["min_tier"] = min_tier
         areas.append(a)
     regions["regions"] = [r for r in regions["regions"] if r["id"] != rid] + [{"id": rid, "name": rname, "areas": areas}]
     print(rid, {a["id"]: len(a["wild"]) for a in areas}, len(everywhere), "everywhere")

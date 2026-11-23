@@ -21,7 +21,7 @@ static CACHE: LazyLock<std::sync::Mutex<Option<(String, Value)>>> = LazyLock::ne
 pub fn catch_preview(family: &str, tier: &str, level: u32, hp_part: f64) -> f64 {
     let p = base_catch(family, tier, hp_part) * level_catch(level);
     let p = if family == "poke" { p.min(base_catch("master", tier, hp_part) * level_catch(level)) } else { p };
-    let p = if matches!(tier, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") { p.min(0.99) } else { p };
+    let p = if matches!(tier, "ultra_rare" | "legendary" | "shiny_legendary" | "divine" | "special") { p.min(0.99) } else { p };
     p.clamp(0.0, 1.0)
 }
 
@@ -66,7 +66,7 @@ fn build() -> Value {
             for night in [false, true] {
                 let share = if night { NIGHT_SHARE } else { 1.0 - NIGHT_SHARE };
                 for _ in 0..ROLLS {
-                    let Some((sp, shiny, lv, tier)) = roll_encounter_with(area, night, SHINY_RATE, &mut rng) else { continue };
+                    let Some((sp, shiny, lv, tier)) = roll_encounter_with(area, night, 1.0, &mut rng) else { continue };
                     let (sp, lv, _) = legal_wild(&sp, lv, shiny, tier, &mut rng);
                     let e = seen.entry(sp).or_insert(Seen { lo: u32::MAX, ..Seen::default() });
                     let w = share / f64::from(ROLLS);

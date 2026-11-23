@@ -42,7 +42,7 @@
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   // The owner's rarities (21 Nov 2026, second table).
-  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Epic', '#ff9f43'], shiny_legendary: ['Celestial', '#ff7ab6'], divine: ['Divine', '#fff3a0'] };
+  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Epic', '#ff9f43'], shiny_legendary: ['Celestial', '#ff7ab6'], divine: ['Divine', '#fff3a0'], special: ['Special', '#5ee6d0'] }; // release 27a: Special, the costume Pokémon
   const rarityChip = (tier, item) => { const [n0, c] = RARITY[tier] || RARITY.common; const n = n0; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
   const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
@@ -3161,9 +3161,7 @@
   // Release 24a: the trainer's own encounter chances in this region (they grow with the region and the Trainer Level).
   function ratesCard() {
     const R = S && S.rates; if (!R) return null;
-    const reg = ((D.regions || [])[R.region] || {}).name || 'This Region';
     return h('div', { class: 'wm-card' }, h('h3', null, 'Encounter Chances'),
-      h('p', { class: 'ws-note' }, `${reg} at Trainer Level ${R.level}${R.level > R.cap ? ` (counts as ${R.cap} here)` : ''}. They grow as you level up and travel on.`),
       h('dl', { class: 'wm-facts' }, R.tiers.flatMap((t) => [h('dt', null, rarityChip(t.key, true)), h('dd', null, `${t.pct < 1 ? t.pct.toFixed(2) : t.pct.toFixed(1)}%`)])));
   }
   // The Chronicle (Menu): the threads the trainer has picked up, in their own words, and the history they've found.

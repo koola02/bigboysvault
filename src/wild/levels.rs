@@ -50,20 +50,11 @@ pub fn legal_level(sp: &str, level: u32, rng: &mut Rng) -> u32 {
     let m = min_level(sp);
     if level >= m { level } else { (m + rng.below(3)).min(100) }
 }
-/// A wild Pokémon at a level it can be (release 18h). A rare find (Ultra Rare and rarer, every Legendary and Mythical
-/// Pokémon) keeps its kind and is raised to its lowest level; an everyday one a few levels short is raised, one far
-/// short is met as the kind of its line that can be that level (its rarity follows).
-pub fn legal_wild<'a>(sp: &str, level: u32, shiny: bool, tier: &'a str, rng: &mut Rng) -> (String, u32, &'a str) {
-    let rare = matches!(tier, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") || species(sp).is_some_and(|s| s.legend || s.myth);
-    if rare {
-        return (sp.to_string(), legal_level(sp, level, rng), tier);
-    }
-    let (k, l) = legal_trainer_mon(sp, level);
-    if k == sp {
-        return (k, l, tier);
-    }
-    let t = species(&k).map_or(tier, |s| tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) }));
-    (k, l, t)
+/// A wild Pokémon at a level it can be (release 18h). Release 27a (the owner: the rarity is rolled first, then a Pokémon
+/// of it): it keeps the kind its rarity was rolled for, so its rarity never changes after the roll; one short of its
+/// lowest level is raised to it.
+pub fn legal_wild<'a>(sp: &str, level: u32, _shiny: bool, tier: &'a str, rng: &mut Rng) -> (String, u32, &'a str) {
+    (sp.to_string(), legal_level(sp, level, rng), tier)
 }
 
 /// A trainer's Pokémon at a level it can be: a few levels short, raised; far short, the kind it was before.

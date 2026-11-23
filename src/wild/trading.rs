@@ -13,6 +13,9 @@ pub const TRADE_HOURS: i64 = 24;
 /// for Mythical, shiny for shiny, shiny Legendary for shiny Legendary, and ordinary for ordinary.
 pub fn trade_class(m: &Mon) -> &'static str {
     let s = m.data();
+    if !s.costume.is_empty() {
+        return if m.shiny { "Shiny Special" } else { "Special" }; // release 27a: costume for costume
+    }
     match (s.myth, s.legend && !s.myth, m.shiny) {
         (true, _, true) => "Shiny Mythical",
         (true, _, false) => "Mythical",
@@ -27,7 +30,7 @@ pub fn trade_class(m: &Mon) -> &'static str {
 pub fn trade_fee(m: &Mon) -> u64 {
     let s = m.data();
     match (if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }).as_str() {
-        "divine" => 15_000,
+        "divine" | "special" => 15_000,
         "shiny_legendary" => 10_000,
         "legendary" => 7_500,
         "ultra_rare" => 5_000,

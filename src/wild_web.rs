@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "41"; // release 26c: Region 8, the Celestial Highlands, Dynamax Pokémon
+const DATA_V: &str = "42"; // release 27a: the rarity rebuild; Special for the costume Pokémon
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -1743,27 +1743,62 @@ pub async fn admin_rarity_get(State(app): State<App>, h: HeaderMap) -> Res {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
     let c = wild::rarity_chances();
-    Ok(ok(json!({ "tiers": wild::TIERS.iter().enumerate().map(|(i, t)| json!({ "key": t.0, "name": t.1, "percent": f64::from(c[i]) / 10.0, "default": f64::from(t.2) / 10.0 })).collect::<Vec<_>>() })))
+    // Release 27a: Special (the costume Pokémon) is the ninth; the nine add up to 100%.
+    let mut tiers: Vec<Value> = wild::TIERS.iter().enumerate().map(|(i, t)| json!({ "key": t.0, "name": t.1, "percent": f64::from(c[i]) / 10.0, "default": f64::from(if i == 0 { t.2 - 1 } else { t.2 }) / 10.0 })).collect();
+    tiers.push(json!({ "key": "special", "name": "Special", "percent": f64::from(wild::special_chance()) / 10.0, "default": 0.1 }));
+    Ok(ok(json!({ "tiers": tiers })))
+}
+
+/// `GET /admin/wild/table`: the regions and their places; `?area=<id>`: every Pokémon a trainer can meet there and its
+/// chance (release 27a: the very table encounters are drawn from; a Level 100 trainer without the Shiny Charm, by day).
+pub async fn admin_table(State(app): State<App>, h: HeaderMap, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    let Some(aid) = q.get("area") else {
+        let regions: Vec<Value> = wild::DATA.regions.iter().map(|r| json!({ "id": r.id, "name": r.name, "areas": r.areas.iter().filter(|a| !a.wild.is_empty()).map(|a| json!({ "id": a.id, "name": a.name })).collect::<Vec<_>>() })).collect();
+        return Ok(ok(json!({ "regions": regions })));
+    };
+    let Some(a) = wild::area(aid) else { return Ok(fail(StatusCode::NOT_FOUND, "There's no such place.")) };
+    let night = q.get("night").is_some_and(|v| v == "1");
+    let boost = q.get("boost").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(1.0, 4.0);
+    let rows: Vec<Value> = if a.tied {
+        vec![]
+    } else {
+        wild::encounter_table(a, night, boost, Some(100)).iter().map(|x| {
+            let s = wild::species_pub(&x.sp);
+            json!({ "sp": x.sp, "name": s.map_or(x.sp.clone(), |s| s.name.clone()), "dex": s.map_or(0, |s| s.id), "shiny": x.shiny, "tier": x.tier, "tier_name": wild::tier_label(x.tier), "pct": x.p * 100.0 })
+        }).collect()
+    };
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(json!({ "area": a.name, "tied": a.tied, "rows": rows })) ).into_response())
 }
 pub async fn admin_rarity_set(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
     if !crate::admin::authed(&app, &h) {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
     let list: Vec<f64> = body["chances"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
-    if list.len() != 8 || list.iter().any(|x| *x < 0.0) {
-        return Ok(fail(StatusCode::BAD_REQUEST, "Give a chance for each of the 8 rarities."));
+    if list.len() != 9 || list.iter().any(|x| *x < 0.0) {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Give a chance for each of the 9 rarities."));
     }
     let mut v = [0u32; 8];
-    for (i, x) in list.iter().enumerate() {
+    for (i, x) in list.iter().take(8).enumerate() {
         v[i] = (x * 10.0).round() as u32;
+    }
+    let special = (list[8] * 10.0).round() as u32;
+    if v.iter().sum::<u32>() + special != 1000 {
+        return Ok(fail(StatusCode::BAD_REQUEST, "The chances must add up to 100%."));
     }
     let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
     let out = with_db(&app, move |c| {
         let before = wild::rarity_chances();
-        let r = wild::set_rarity(c, v);
-        if r.is_ok() && before != v {
-            let names: Vec<&str> = wild::TIERS.iter().map(|t| t.1).collect();
-            wild::log_admin(c, crate::unix_now(), admin, &format!("changed the rarity chances: {}", wild::describe_chances(&names, &before, &v)))?;
+        let sp_before = wild::special_chance();
+        let r: Result<(), String> = wild::set_rarity_raw(c, v).and_then(|()| wild::set_special(c, special)).map_err(|e| e.to_string());
+        if r.is_ok() && (before != v || sp_before != special) {
+            let mut names: Vec<&str> = wild::TIERS.iter().map(|t| t.1).collect();
+            names.push("Special");
+            let b9: Vec<u32> = before.iter().copied().chain(std::iter::once(sp_before)).collect();
+            let a9: Vec<u32> = v.iter().copied().chain(std::iter::once(special)).collect();
+            wild::log_admin(c, crate::unix_now(), admin, &format!("changed the rarity chances: {}", wild::describe_chances(&names, &b9, &a9)))?;
         }
         Ok(r)
     })

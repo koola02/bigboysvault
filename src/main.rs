@@ -1301,6 +1301,7 @@ async fn main() {
         .route("/admin/wild/items", get(wild_web::admin_items_get).post(wild_web::admin_items_set))
         .route("/admin/wild/players", get(wild_web::admin_players))
         .route("/admin/wild/tiers", get(wild_web::admin_tiers_get).post(wild_web::admin_tiers_set))
+        .route("/admin/wild/table", get(wild_web::admin_table)) // release 27a: chances by place
         .route("/admin/wild/pass", post(wild_web::admin_pass))
         .route("/arcade/{game}/score", post(community::arcade_score))
         .route("/terms", get(community::terms))
