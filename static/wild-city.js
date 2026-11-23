@@ -512,6 +512,36 @@
       ctx.beginPath(); ctx.moveTo(dx + W - 2, top); ctx.lineTo(dx + W - 2 + L, top + L * 0.4); ctx.lineTo(dx + W - 2 + L, yb + L * 0.4); ctx.lineTo(dx + 6 + L, yb + L * 0.4); ctx.lineTo(dx + 6, yb); ctx.closePath(); ctx.fill();
     } });
     things.push({ y: (b.y + b.h) * T - 1, draw: () => {
+      // Release 27b (the owner: "Buildings in region 1 appears roofless"): the roof itself, seen from above, from the
+      // roof's front edge back to where the side wall ends, in the building's own roof colour (snow on it in the
+      // tundra); a flat roof gets its rim and a unit or two, a sloping one its ridge. Drawn under the picture, so the
+      // signs and emblems stay in front.
+      if (p) {
+        const s = sh < 0 ? p.L : p.R, top = Math.min(p.L.top, p.R.top);
+        const lean = p.split > 0 ? sh * Math.max(0, p.split - top) / p.split : 0;
+        const x0 = dx + p.xl + lean, x1 = dx + p.xr + 1 + lean, y0 = dy + top, depth = Math.max(Rd, 6), bx = sh - lean;
+        const pitched = (s.eave - s.top) >= 7;
+        const base = cap ? [236, 243, 250] : pitched ? light(s.roof, 0.06) : dark(s.roof, 0.18);
+        ctx.fillStyle = rgb(base);
+        ctx.beginPath(); ctx.moveTo(x0, y0 + 1); ctx.lineTo(x1, y0 + 1); ctx.lineTo(x1 + bx, y0 - depth); ctx.lineTo(x0 + bx, y0 - depth); ctx.closePath(); ctx.fill();
+        if (pitched && !cap) {
+          // Courses of tiles across the slope, and the ridge at the back.
+          ctx.fillStyle = rgb(dark(base, 0.16));
+          for (let k = 3; k < depth; k += 3) { const f = k / depth; ctx.fillRect(Math.round(x0 + bx * f), Math.round(y0 - k), Math.round(x1 - x0), 1); }
+          ctx.fillStyle = rgb(dark(base, 0.35)); ctx.fillRect(Math.round(x0 + bx), Math.round(y0 - depth), Math.round(x1 - x0), 2);
+        } else {
+          // A flat roof: a lit rim at the back and the far side, a unit or two on it.
+          ctx.fillStyle = rgb(cap ? [255, 255, 255] : light(base, 0.28)); ctx.fillRect(Math.round(x0 + bx), Math.round(y0 - depth), Math.round(x1 - x0), 1);
+          if (!cap && depth >= 7 && x1 - x0 >= 40) {
+            const seed = (b.x * 7 + b.y * 13) % 5, w = x1 - x0;
+            for (const [fx, uw] of [[0.18 + seed * 0.04, 9], [0.62 - seed * 0.03, 6]]) {
+              const ux = Math.round(x0 + bx * 0.55 + w * fx), uy = Math.round(y0 - depth * 0.55);
+              ctx.fillStyle = '#9aa2ae'; ctx.fillRect(ux, uy - 4, uw, 4); ctx.fillStyle = '#c4cad4'; ctx.fillRect(ux, uy - 5, uw, 1); ctx.fillStyle = '#6a7280'; ctx.fillRect(ux + 2, uy - 3, uw - 4, 1);
+            }
+          }
+          if (cap) { ctx.fillStyle = 'rgba(150,180,210,.35)'; ctx.fillRect(Math.round(x0 + bx * 0.5), Math.round(y0 - depth * 0.5), Math.round(x1 - x0), 1); }
+        }
+      }
       if (p && Math.abs(sh) >= 1) {
         const s = sh < 0 ? p.L : p.R, e = sh < 0 ? dx + p.xl : dx + p.xr + 1;
         // The side wall, then the gable or roof side above the eaves.
