@@ -1410,14 +1410,14 @@ fn houses_list(c: &rusqlite::Connection, me: i64) -> rusqlite::Result<Value> {
             None => (Value::Null, vec![]),
         };
         let breed = if owner == Some(me) { wild::breed_status(&saves[&me], id, &houses_of(me), now) } else { Value::Null };
-        out.push(json!({ "id": id, "name": name, "price": price, "region": region, "region_name": wild::REGION_NAMES.get(region).copied().unwrap_or(""), "owner": who, "mine": owner == Some(me), "mons": mons, "breed": breed }));
+        out.push(json!({ "id": id, "name": name, "price": price, "catches": wild::house_catches(region), "region": region, "region_name": wild::REGION_NAMES.get(region).copied().unwrap_or(""), "owner": who, "mine": owner == Some(me), "mons": mons, "breed": breed }));
     }
     let mut mine: Vec<u32> = houses_of(me);
     mine.sort_unstable();
     // The trainer's own house room: how many it holds, and the next extra room (Trainer Level, price).
     let ms = &saves[&me];
     let next = wild::home_next_room(ms).map(|(level, price)| json!({ "level": level, "price": price }));
-    Ok(json!({ "houses": out, "mine": mine, "room": { "cap": wild::home_cap(ms), "next": next } }))
+    Ok(json!({ "houses": out, "mine": mine, "caught": ms.catches, "room": { "cap": wild::home_cap(ms), "next": next } }))
 }
 
 /// `GET /arcade/wild-adventures/kb`: the knowledge base (release 18m): the vault's admins only.
@@ -1505,8 +1505,11 @@ pub async fn house(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>
                     None => Err("There's no such house.".into()),
                     // One house in each region (release 17f).
                     Some(&(_, _, _, region)) if same_region(region).is_some() => Err(format!("You already own the {} in {}. One house in each region.", wild::house_info(same_region(region).unwrap_or(0)).map_or("house", |x| x.0), wild::REGION_NAMES.get(region).copied().unwrap_or("this region"))),
-                    Some(&(_, name, price, _)) => {
-                        if s.money < price {
+                    Some(&(_, name, price, region)) => {
+                        let need = wild::house_catches(region);
+                        if s.catches < need {
+                            Err(format!("To buy a house in {} you need to have caught {need} Pokémon. You've caught {} so far.", wild::REGION_NAMES.get(region).copied().unwrap_or("this region"), s.catches))
+                        } else if s.money < price {
                             Err(format!("The {name} costs {price} coins. You have {}.", s.money))
                         } else {
                             match tx.execute("INSERT INTO wild_houses(house, owner, claimed) VALUES (?1, ?2, ?3)", rusqlite::params![id, me, now]) {

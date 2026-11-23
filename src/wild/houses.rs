@@ -32,7 +32,15 @@ pub const REGION_NAMES: [&str; 4] = ["Verdant Valley", "Emberfall Highlands", "A
 pub const HOME_MAX: usize = 5;
 /// Room for 5 more Pokémon at the house (the owner, 22 Nov 2026): (Trainer Level it opens at, price in coins; my call
 /// on the prices, near what the houses cost).
-pub const HOME_ROOMS: [(u32, u64); 2] = [(15, 6000), (30, 12000)];
+pub const HOME_ROOMS: [(u32, u64); 3] = [(20, 6000), (40, 12000), (60, 20000)];
+/// Release 20g (the owner, 23 Nov 2026: "Add a new rule in buying a house in each region. Catch atleast certain amount of
+/// pokemon to be eligible. Harder as the region progresses. And higher level to add more pokemon slots to leave"): the
+/// Pokémon a trainer must have caught (all catches, not kinds) to buy a house in each region, by region; the extra rooms
+/// above now open at Trainer Level 20, 40 and 60 (were 15 and 30; a third added). Rooms already bought are kept.
+pub const HOUSE_CATCHES: [u32; 8] = [10, 25, 50, 80, 120, 170, 230, 300];
+pub fn house_catches(region: usize) -> u32 {
+    HOUSE_CATCHES.get(region).copied().unwrap_or(300)
+}
 /// How many Pokémon the trainer's house holds now.
 pub fn home_cap(save: &Save) -> usize {
     HOME_MAX + 5 * (save.home_rooms.min(HOME_ROOMS.len() as u32) as usize)
@@ -309,6 +317,8 @@ mod house_tests {
         assert_eq!(n, 2, "the old one kept; a second, in another region, now allowed");
         houses_migrate(&c).unwrap();
         assert!((1..=4).all(|r| HOUSES.iter().filter(|h| h.3 == r - 1).count() >= 4), "every region has houses for sale");
+        assert!(HOUSE_CATCHES.windows(2).all(|w| w[1] > w[0]), "release 20g: more catches for each region's houses");
+        assert!(HOME_ROOMS.windows(2).all(|w| w[1].0 > w[0].0), "each extra room at a higher Trainer Level");
         for r in 1..REGION_NAMES.len() {
             let dearest_before = HOUSES.iter().filter(|h| h.3 == r - 1).map(|h| h.2).max().unwrap();
             let cheapest = HOUSES.iter().filter(|h| h.3 == r).map(|h| h.2).min().unwrap();
@@ -330,19 +340,25 @@ mod house_tests {
     }
 
     #[test]
-    fn the_house_gets_room_for_five_more_at_trainer_levels_15_and_30() {
+    fn the_house_gets_room_for_five_more_at_trainer_levels_20_40_and_60() {
+        // Release 20g: were 15 and 30.
         let mut s = Save::default();
         s.money = 100_000;
         assert_eq!(home_cap(&s), 5);
-        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 15"), "too early");
         s.xp = trainer_xp_for(15);
+        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 20"), "too early");
+        s.xp = trainer_xp_for(20);
         assert!(house_room(&mut s).is_ok());
         assert_eq!((home_cap(&s), s.money), (10, 94_000));
-        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 30"));
-        s.xp = trainer_xp_for(30);
+        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 40"));
+        s.xp = trainer_xp_for(40);
         house_room(&mut s).unwrap();
         assert_eq!(home_cap(&s), 15);
-        assert!(house_room(&mut s).is_err(), "no more after two");
+        assert!(house_room(&mut s).unwrap_err().contains("Trainer Level 60"));
+        s.xp = trainer_xp_for(60);
+        house_room(&mut s).unwrap();
+        assert_eq!(home_cap(&s), 20);
+        assert!(house_room(&mut s).is_err(), "no more after three");
     }
 
     #[test]

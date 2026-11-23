@@ -2210,8 +2210,10 @@
       // One house in each region (release 17f).
       const ownedHere = mineIds.map((h) => HOUSES.houses.find((x) => x.id === h)).find((x) => x && x.region === info.region);
       const owns = ownedHere ? `the ${ownedHere.name} in ${ownedHere.region_name}. One house in each region` : '';
-      box.append(h('b', null, `House ${id} · ${info.name}`), h('p', null, owns ? `You already own ${owns}.` : `For sale: ${info.price.toLocaleString()} coins. You have ${(S.money || 0).toLocaleString()}. Your Pokémon can stay here (up to 5) and play in the yard.`),
-        h('div', { class: 'wa-ask-row' }, owns ? null : h('button', { type: 'button', class: 'wa-btn', disabled: (S.money || 0) < info.price, onclick: () => act({ op: 'buy', house: id }) }, `Buy · ${info.price.toLocaleString()}`), close));
+      // Release 20g: a house in this region needs so many Pokémon caught first.
+      const need = info.catches || 0, caught = HOUSES.caught != null ? HOUSES.caught : (S.catches || 0), short = caught < need;
+      box.append(h('b', null, `House ${id} · ${info.name}`), h('p', null, owns ? `You already own ${owns}.` : `For sale: ${info.price.toLocaleString()} coins. You have ${(S.money || 0).toLocaleString()}. ${short ? `To buy a house in ${info.region_name}, catch ${need} Pokémon first (you've caught ${caught}).` : `Your Pokémon can stay here (up to 5) and play in the yard.`}`),
+        h('div', { class: 'wa-ask-row' }, owns ? null : h('button', { type: 'button', class: 'wa-btn', disabled: (S.money || 0) < info.price || short, onclick: () => act({ op: 'buy', house: id }) }, short ? `Catch ${need} First` : `Buy · ${info.price.toLocaleString()}`), close));
     } else if (info.mine) {
       // Only the Pokémon staying at this house (release 17f); one left before there were several stays at the first.
       const atHouse = (mon) => { const h = (S.home_house || {})[mon]; return mineIds.includes(h) ? h : Math.min(...mineIds); };
