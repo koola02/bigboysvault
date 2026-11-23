@@ -1699,6 +1699,10 @@
     npc('scrapper', 30, 130, 'woodsman', 'down', ['One trainer’s junk is a Magnemite’s castle.']);
     // ---------------------------------------------------------------- the way in from Duskmire Marsh (west edge, the middle street)
     m.warps.push({ x: 0, y: 76, to: 'valley', tx: 172, ty: 120, dir: 'left' }, { x: 0, y: 77, to: 'valley', tx: 172, ty: 121, dir: 'left' }); // to the gate in Pinewood Village (release 25d)
+    // Release 26b: south down the west avenue to Region 7, the Solstice Desert; two guards until Trainer Level 75.
+    m.warps.push({ x: 34, y: 149, to: 'solstice', tx: 89, ty: 1, dir: 'down' }, { x: 35, y: 149, to: 'solstice', tx: 90, ty: 1, dir: 'down' });
+    npc('desertguard', 33, 146, 'jenny', 'right', ['The road south leads to the Solstice Desert. Only trainers of Level 75 and up may go on.'], { gate: 'desert', blocks: [34, 147], unlock: 75 });
+    npc('desertguard2', 36, 146, 'hiker', 'left', ['Sand ahead! The desert is open to trainers of Level 75 and up.'], { gate: 'desert', blocks: [35, 147], unlock: 75 });
     set(m, 0, 0, 'E');
     // ---------------------------------------------------------------- street furniture (release 25b)
     // Drawn by static/wild-city.js; each stands on its tile and blocks it (`m.block`), except towels. Never in front of a
@@ -2102,6 +2106,11 @@
   }
   function gateways(maps) {
     const v = maps.valley, c = maps.cave;
+    // Release 26b: Region 7.
+    gateway(maps.voltaris, { x0: 31, x1: 38, y: 144, label: 'SOLSTICE DESERT', sub: 'REGION 7', theme: 'city', glow: [[34, 149], [35, 149]], region: 'Solstice Desert', level: 75,
+      hint: 'The road south leads to Region 7, the Solstice Desert.' });
+    gateway(maps.solstice, { x0: 86, x1: 93, y: 3, label: 'SOLSTICE DESERT', sub: 'REGION 7', theme: 'ember', glow: [[89, 0], [90, 0]], region: 'Solstice Desert', level: 75,
+      hint: 'Welcome to the Solstice Desert, Region 7! Sunspire Town is just ahead: water, shade and a Poké Center.' });
     // Release 25d: through the Voltaris City gate, the road runs off Pinewood's east edge into the city.
     for (const y of [120, 121]) v.t[y][175] = 'A';
     v.warps.push({ x: 175, y: 120, to: 'voltaris', tx: 1, ty: 76, dir: 'right' }, { x: 175, y: 121, to: 'voltaris', tx: 1, ty: 77, dir: 'right' });
@@ -2372,6 +2381,114 @@
     return m;
   }
 
+  // ------------------------------------------------------------------ Region 7: the Solstice Desert (release 26b)
+  // The owner, 23 Nov 2026: "REGION 7 — SOLSTICE DESERT. Environment: Vast sand dunes, ancient pyramids, underground
+  // ruins, hidden temples, desert canyons, and beautiful oases. Theme: Ancient civilizations, desert mysteries, powerful
+  // ancient Pokémon, and rare discoveries." 180 × 150, entered at its north edge from the south end of Voltaris City's
+  // west avenue (Trainer Level 75). Drawn in the desert's own ground (static/wild.js `DESERT`).
+  //   Sunspire Town        round an oasis pond: Poké Center, Pokémart, the Oasis Inn, adobe homes, a market (north)
+  //   The Dune Sea         rolling dunes with desert scrub, cacti, bones (west and the south middle)
+  //   Pyramid Valley       the Great Pyramid and two smaller, an avenue of guardian statues, obelisks (middle)
+  //   Sunscar Canyon       winding paths between sandstone cliffs (east)
+  //   Mirage Oasis         pools, palms and reeds (south-west)
+  //   The Hidden Temple    ruins round the Temple Of The Sun, whose stair climbs into the clouds (south-east)
+  //   The Ancient Ruins    under the Great Pyramid (map `solstice_ruins`, dark)
+  function solstice() {
+    const m = grid(180, 150, 'S');
+    m.id = 'solstice'; m.name = 'Solstice Desert'; m.desert = true;
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'G'); m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts)); };
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
+    const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
+    const scrub = (x0, y0, w, h, n, seed, onto) => { const r = rand(seed); for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), 2 + r() * 5, 1.5 + r() * 3, 'T', seed * 17 + i, onto, 0.35); };
+    m.props = []; m.block = new Set();
+    const prop = (x, y, k, o = {}) => { if (!inb(m, x, y) || !WALK.has(at(x, y)) || m.block.has(y * 180 + x)) return; m.props.push(Object.assign({ x, y, k }, o)); if (!o.pass) m.block.add(y * 180 + x); };
+    zone(m, 0, 0, 180, 150, 'dune_sea');
+    // ---------------------------------------------------------------- Sunspire Town (north middle)
+    rect(m, 68, 2, 46, 30, 'L'); zone(m, 68, 2, 46, 30, 'sunspire');
+    rect(m, 89, 0, 2, 2, 'P'); zone(m, 89, 0, 2, 2, 'sunspire');
+    blob(m, 91, 17, 6, 3.5, 'W', 801, ['L'], 0.2);
+    for (let a = 0; a < 12; a++) { const x = Math.round(91 + Math.cos(a / 12 * Math.PI * 2) * 9.5), y = Math.round(17 + Math.sin(a / 12 * Math.PI * 2) * 6); if (at(x, y) === 'L') set(m, x, y, 'f'); }
+    building(71, 5, 6, 3, 'center', 'Poké Center'); building(79, 5, 5, 3, 'mart', 'Pokémart');
+    Object.assign(shut(building(71, 23, 8, 4, 'adobe', 'Oasis Inn')), { sign: 'INN', tint: '#d89a5a', floors: 2 });
+    for (const [x, y, name, tint] of [[98, 5, 'Sandstone House', '#e0b070'], [105, 5, 'Sunset House', '#d8a060'], [98, 24, 'Palm House', '#e8c088'], [105, 24, 'Dune House', '#c89058']]) Object.assign(shut(building(x, y, 6, 3, 'adobe', name)), { tint, floors: 1 });
+    for (const [x, kind, name, sg] of [[81, 'fossils', 'Fossil Stall', 'FOSSILS'], [85, 'minerals', 'Mineral Stall', 'MINERALS'], [89, 'charms', 'Charm Stall', 'CHARMS'], [93, 'ores', 'Relic Stall', 'RELICS']]) { const b = shut(building(x, 27, 3, 3, kind, name)); b.sign = sg; }
+    npc('joy', 74, 9, 'joy', 'down', ['Welcome to the Sunspire Poké Center! Drink some water before you go back out there.'], { action: 'heal' });
+    m.npcs.push({ id: 'sunchansey', x: 75, y: 9, mon: 113, dir: 'down', lines: ['Chansey fans you with a palm leaf.'] });
+    npc('clerk', 81, 9, 'clerk', 'down', ['Welcome! We sell more Potions here than anywhere. Something about the sun.'], { action: 'shop' });
+    npc('innkeeper', 75, 28, 'vendor2', 'down', ['The Oasis Inn has the only shade for a hundred miles. Rooms are always full.']);
+    npc('archaeologist', 96, 12, 'hiker', 'left', ['The pyramids are older than the Hearths, some say. Older than the Unbound, say others.', 'There are rooms under the Great Pyramid. Bring a light, and don’t follow the whispering.']);
+    npc('merchant', 87, 24, 'vendor1', 'down', ['Fossils, crystals, charms! Everything here was dug from the sand this week.']);
+    npc('watergirl', 91, 23, 'villager2', 'up', ['Every Pokémon in the desert comes to drink here at dusk. Every single one.']);
+    m.npcs.push({ id: 'hippowdon', x: 102, y: 14, mon: 450, dir: 'left', lines: ['Hippowdon yawns, and sand pours from its back.'] });
+    sign(88, 3, 'Sunspire Town. The last water before the Dune Sea.');
+    // ---------------------------------------------------------------- the Dune Sea (west and the south middle)
+    scrub(4, 4, 60, 102, 22, 811, ['S']); scrub(70, 106, 58, 40, 9, 812, ['S']);
+    for (let i = 0, r = rand(813); i < 70; i++) { const x = 4 + Math.floor(r() * 60), y = 4 + Math.floor(r() * 102); if (at(x, y) === 'S') prop(x, y, r() < 0.72 ? 'cactus' : 'bones', { c: Math.floor(r() * 3) }); }
+    for (let i = 0, r = rand(814); i < 26; i++) { const x = 72 + Math.floor(r() * 54), y = 106 + Math.floor(r() * 40); if (at(x, y) === 'S') prop(x, y, r() < 0.8 ? 'cactus' : 'bones', { c: Math.floor(r() * 3) }); }
+    sign(40, 40, 'The Dune Sea. The dunes move a little every night. Mark your way.');
+    m.npcs.push({ id: 'sandaconda', x: 30, y: 70, mon: 844, dir: 'right', lines: ['Sandaconda coils in the shade of a dune.'] });
+    npc('nomad', 20, 30, 'hiker', 'down', ['I’ve crossed the Dune Sea forty times. The forty-first, I’ll find the city under it.']);
+    // ---------------------------------------------------------------- Pyramid Valley (middle)
+    rect(m, 68, 34, 62, 68, 'G'); zone(m, 68, 34, 62, 68, 'pyramid_valley');
+    rect(m, 89, 30, 2, 6, 'L');
+    const great = building(91, 42, 18, 13, 'pyramid', 'Great Pyramid');
+    shut(building(72, 64, 12, 9, 'pyramid', 'Pyramid Of The Moon')); shut(building(116, 64, 12, 9, 'pyramid', 'Pyramid Of The Stars'));
+    rect(m, 99, 55, 2, 45, 'L'); zone(m, 99, 55, 2, 45, 'pyramid_valley');
+    for (let y = 60; y <= 96; y += 6) { prop(97, y, 'statue'); prop(102, y, 'statue'); }
+    for (const [x, y] of [[87, 58], [113, 58], [80, 80], [120, 80]]) prop(x, y, 'obelisk');
+    scrub(70, 36, 58, 64, 12, 821, ['G']);
+    sign(98, 57, 'The Great Pyramid. Its door is open. It has always been open.');
+    npc('guardian', 103, 57, 'elder', 'left', ['I keep watch over the Great Pyramid, as my mother did, and hers.', 'The rooms below go deeper every year. I don’t know how.']);
+    // ---------------------------------------------------------------- Sunscar Canyon (east)
+    rect(m, 132, 2, 46, 100, 'M'); zone(m, 132, 2, 46, 100, 'sunscar_canyon');
+    path(m, [[113, 15], [140, 15], [140, 30], [166, 30], [166, 52], [146, 52], [146, 74], [170, 74], [170, 92], [140, 92], [140, 104]], 'P', 3);
+    path(m, [[140, 30], [140, 52]], 'P', 2); path(m, [[166, 52], [166, 74]], 'P', 2); path(m, [[150, 8], [150, 15]], 'P', 2);
+    for (const [cx, cy, rx, ry] of [[152, 40, 6, 4], [158, 62, 7, 5], [156, 84, 6, 4], [150, 10, 6, 3]]) blob(m, cx, cy, rx, ry, 'P', cx * 7 + cy, ['M'], 0.25);
+    path(m, [[152, 40], [140, 40]], 'P', 2); path(m, [[158, 62], [166, 62]], 'P', 2); path(m, [[156, 84], [156, 74]], 'P', 2); // the clearings open onto the trail
+    zone(m, 113, 13, 20, 5, 'sunscar_canyon');
+    for (let y = 2; y < 102; y++) for (let x = 132; x < 178; x++) if (at(x, y) === 'P') m.z[y][x] = 'sunscar_canyon';
+    scrub(132, 2, 46, 100, 16, 831, ['P']);
+    sign(118, 14, 'Sunscar Canyon. Keep to the floor. The walls bite.');
+    npc('climber', 152, 40, 'hiker', 'left', ['The canyon walls were carved by water, once. Imagine a river here!']);
+    // ---------------------------------------------------------------- Mirage Oasis (south-west)
+    rect(m, 2, 110, 66, 38, 'G'); zone(m, 2, 110, 66, 38, 'mirage_oasis');
+    for (const [cx, cy, rx, ry, s] of [[16, 122, 6, 4, 841], [38, 130, 8, 5, 842], [56, 118, 4, 3, 843], [22, 140, 5, 3, 844]]) blob(m, cx, cy, rx, ry, 'W', s, ['G'], 0.3);
+    for (let y = 110; y < 148; y++) for (let x = 2; x < 68; x++) if (at(x, y) === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W') && (x * 3 + y) % 3) set(m, x, y, 'R');
+    scatter(m, 2, 110, 66, 38, 'f', 0.06, 845, ['G']); scrub(2, 110, 66, 38, 7, 846, ['G']);
+    sign(34, 112, 'Mirage Oasis. It is really here. Probably.');
+    npc('fisherman', 30, 128, 'fisher', 'right', ['Barboach in a desert! The oasis is full of surprises.']);
+    // ---------------------------------------------------------------- the Hidden Temple (south-east)
+    rect(m, 132, 106, 46, 42, 'G'); zone(m, 132, 106, 46, 42, 'hidden_temple');
+    const temple = shut(building(146, 112, 14, 9, 'dtemple', 'Temple Of The Sun'));
+    for (const [x, y, w, h] of [[136, 108, 6, 1], [136, 108, 1, 8], [164, 110, 1, 9], [168, 128, 8, 1], [138, 136, 1, 7], [150, 140, 9, 1]]) rect(m, x, y, w, h, 'M');
+    for (const [x, y] of [[144, 124], [161, 124], [144, 130], [161, 130], [150, 134], [156, 134], [140, 118], [166, 118]]) prop(x, y, 'pillar', { c: (x + y) % 3 });
+    scrub(132, 106, 46, 42, 9, 851, ['G']);
+    rect(m, 140, 102, 3, 5, 'P');
+    sign(152, 122, 'The Temple Of The Sun. A stair inside climbs into the clouds. Its door is sealed. For now.');
+    npc('priestess', 157, 123, 'miko', 'left', ['The stair beyond this door climbs to the Celestial Highlands. The door opens only when the sky is ready.']);
+    void temple; void great;
+    // ---------------------------------------------------------------- the ways in and out
+    m.warps.push({ x: 89, y: 0, to: 'voltaris', tx: 34, ty: 147, dir: 'up' }, { x: 90, y: 0, to: 'voltaris', tx: 35, ty: 147, dir: 'up' });
+    m.warps.push({ x: great.door[0], y: great.door[1], to: 'solstice_ruins', tx: 30, ty: 37, dir: 'up' });
+    return m;
+  }
+  // The Ancient Ruins (release 26b): halls under the Great Pyramid, dark: sand-drifted corridors, a sunken court.
+  function solsticeRuins() {
+    const m = grid(60, 40, 'c');
+    m.id = 'solstice_ruins'; m.name = 'Ancient Ruins'; m.dark = true;
+    const dig = (x, y, w, h) => rect(m, x, y, w, h, 'C');
+    dig(28, 30, 5, 9); dig(10, 28, 40, 3); dig(10, 8, 4, 22); dig(46, 8, 4, 22); dig(10, 5, 40, 4); dig(22, 12, 16, 12); dig(26, 24, 3, 5); dig(4, 16, 7, 4); dig(49, 16, 7, 4);
+    zone(m, 0, 0, 60, 40, 'ancient_ruins');
+    scatter(m, 0, 0, 60, 40, 'K', 0.04, 861, ['C']);
+    for (const [x, y] of [[30, 38], [31, 38], [30, 32], [30, 29], [12, 20], [47, 20], [30, 6], [24, 18]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
+    set(m, 30, 39, 'U'); set(m, 31, 39, 'U');
+    m.warps.push({ x: 30, y: 39, to: 'solstice', tx: 100, ty: 55, dir: 'down' }, { x: 31, y: 39, to: 'solstice', tx: 100, ty: 55, dir: 'down' });
+    m.npcs.push({ id: 'ruinscholar', x: 24, y: 14, look: 'scientist', dir: 'right', lines: ['These walls are carved with six fires. And a seventh, scratched out.', 'Whoever built this knew the Hearths. Maybe they built the first ones.'] });
+    return m;
+  }
+
   function build() {
     const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang(), duskmire: duskmire(), mirebarrow: mirebarrow(), voltaris: voltaris(), underline: underline() };
     cityRoad(maps.duskmire);
@@ -2382,6 +2499,7 @@
     maps.rocket_keep = rocketKeep(['valley', 9, 145]);
     maps.genesis_lab = genesisLab(['voltaris', 24, 11]); // release 23a
     maps.training_volt = trainingVolt(['voltaris', 94, 71]); // release 24c
+    maps.solstice = solstice(); maps.solstice_ruins = solsticeRuins(); // release 26b: Region 7
     // Release 20e: the cable car's two stations, inside.
     maps.cable_snowcrest = cableStation('cable_snowcrest', 'Snowcrest Cable Car Station', ['frostveil', 105, 114], 'Aurora Summit');
     maps.cable_summit = cableStation('cable_summit', 'Aurora Summit Station', ['frostveil', 98, 24], 'Snowcrest Town');
@@ -2393,9 +2511,9 @@
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
-      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki', 'murkhollow', 'voltaris']);
+      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki', 'murkhollow', 'voltaris', 'sunspire', 'haloreach']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
-      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' || m.id === 'voltaris' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
+      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' || m.id === 'voltaris' || m.id === 'solstice' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
       // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and
       // never in a house's yard or its path.
       const yards = new Set();

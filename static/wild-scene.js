@@ -28,6 +28,8 @@
     frost: { tint: [170, 200, 240], far: [180, 200, 230], near: [70, 110, 100], ground: [[236, 244, 252], [206, 222, 240]], wx: 'snow' },
     mire: { tint: [120, 140, 110], far: [70, 84, 72], near: [50, 62, 52], ground: [[84, 96, 66], [64, 76, 54]], wx: 'fog' },
     volt: { tint: [150, 140, 200], far: [60, 66, 96], near: [44, 48, 72], ground: [[96, 100, 112], [70, 74, 88]], wx: 'neon' },
+    // Release 26b: the Solstice Desert.
+    desert: { tint: [255, 200, 140], far: [214, 170, 110], near: [226, 186, 124], ground: [[236, 204, 140], [216, 180, 116]], wx: 'heat' },
   };
   const SEASON_TREE = { spring: [236, 160, 200], summer: [60, 140, 60], autumn: [214, 120, 50], winter: [150, 170, 160] };
 
@@ -154,6 +156,12 @@
         }
         return;
       }
+      if (o.region === 'desert') {
+        // Dunes to the horizon, two pyramids standing on them.
+        g.fillStyle = rgb(shade(mix(R.far, sky[1], 0.3))); ridgePath(farPts, hz, 4, off); g.fill();
+        for (const [k, s] of [[0.28, 34], [0.7, 22]]) { const px0 = W * k + off; g.fillStyle = rgb(shade([200, 150, 90])); g.beginPath(); g.moveTo(px0 - s, hz); g.lineTo(px0, hz - s * 0.9); g.lineTo(px0 + s, hz); g.fill(); g.fillStyle = rgb(shade([170, 120, 70])); g.beginPath(); g.moveTo(px0, hz - s * 0.9); g.lineTo(px0 + s, hz); g.lineTo(px0 + s * 0.3, hz); g.fill(); }
+        return;
+      }
       if (o.region === 'azure' && o.biome !== 'forest') {
         // The sea to the horizon, and a lighthouse on a far headland.
         g.fillStyle = rgb(shade([60, 120, 180])); g.fillRect(0, hz - 14, W, 14);
@@ -236,7 +244,7 @@
       }
       g.fillStyle = rgb(shade(R.near));
       ridgePath(nearPts, hz + 1, 2, off); g.fill();
-      if (o.region === 'ember') return;
+      if (o.region === 'ember' || o.region === 'desert') return;
       const forest = o.biome === 'forest';
       // Two rows: the back one smaller and darker, the front one bigger (the land lies back in depth).
       for (const [row, n, scale, dim] of [[0, forest ? 30 : 18, 0.75, 0.25], [1, forest ? 22 : 11, 1, 0]]) {
@@ -318,6 +326,11 @@
         const col = sea === 'spring' ? 'rgba(255,190,220,.85)' : sea === 'autumn' ? 'rgba(220,120,40,.85)' : sea === 'winter' ? 'rgba(255,255,255,.8)' : null;
         if (night && sea === 'summer') for (let i = 0; i < 10; i++) { const x = ((i * 59 + Math.sin(t / 1400 + i) * 16) % W + W) % W, y = hz - 6 + ((i * 13 + Math.cos(t / 1100 + i) * 8) % 50); g.globalAlpha = 0.5 + 0.5 * Math.sin(t / 260 + i * 2); g.fillStyle = '#e8ff8a'; g.fillRect(Math.round(x), Math.round(y), 1, 1); g.globalAlpha = 1; }
         else if (col) for (let i = 0; i < 18; i++) { const x = ((i * 67.1 + t * 0.01 + Math.sin(t / 900 + i) * 12) % (W + 10) + W + 10) % (W + 10) - 5, y = ((i * 23.3 + t * 0.014) % (H + 4)) - 2; g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 2, 1); }
+      }
+      if (wx === 'heat') {
+        // Heat shimmer over the sand, and grains blowing along.
+        if (!night) for (let i = 0; i < 5; i++) { const y = hz - 6 + i * 3; g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, y + Math.sin(t / 300 + i) * 1.5, W, 1); }
+        for (let i = 0; i < 26; i++) { const x = ((i * 61.7 + t * 0.03 * (1 + (i % 3))) % (W + 20)) - 10, y = hz + 4 + ((i * 23.1) % (H - hz - 6)) + Math.sin(t / 400 + i) * 2; g.fillStyle = 'rgba(230,200,140,.6)'; g.fillRect(Math.round(x), Math.round(y), 2, 1); }
       }
       if (wx === 'neon' && night) { const ng = g.createLinearGradient(0, hz - 30, 0, hz + 10); ng.addColorStop(0, 'rgba(255,80,200,0)'); ng.addColorStop(0.6, 'rgba(120,80,255,.16)'); ng.addColorStop(1, 'rgba(80,220,255,0)'); g.fillStyle = ng; g.fillRect(0, hz - 30, W, 40); }
     }

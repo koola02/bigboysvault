@@ -1181,6 +1181,7 @@
   // Release 21a: Duskmire Marsh draws them as marsh.
   // Release 22a: Voltaris City: pale paving, gravel in the yards; shipping containers and scrap where rocks would be.
   const CITYGROUND = { L: 'cL', S: 'cS' };
+  const DESERT = { S: 'dS', G: 'dG', F: 'dG', g: 'dG', T: 'dT', M: 'dM', P: 'dP', L: 'dL' }; // release 26b: the Solstice Desert's own ground
   const MARSH = { G: 'mG', g: 'mG', F: 'mF', T: 'mT', S: 'mS', R: 'mR', P: 'mP', L: 'mL', M: 'mM', W: 'mW', X: 'mX', '1': 'mG' };
   const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP', X: 'fX' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
@@ -1552,6 +1553,7 @@
       if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];
       if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
       if (m.marsh && MARSH[ground]) ground = MARSH[ground];
+      if (m.desert && DESERT[ground]) ground = DESERT[ground];
       if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
       if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
       if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground]; // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
@@ -1654,7 +1656,7 @@
       if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); things.push({ y: y * T + 13, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
     }
     for (const b of m.buildings) {
-      if (m.city && window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D
+      if (window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D (26b: the desert's too)
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
       // Release 25d: every region's buildings in 2.5D (static/wild-city.js `push3d`), but not the Japanese houses, the
@@ -1848,7 +1850,8 @@
         bg.drawImage(sheet(P.look), P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
         // Standing in tall grass: the grass covers the feet.
         const under = m.t[P.y][P.x];
-        if (!P.moving && (under === 'T' || under === 'R')) bg.drawImage(tile(under, (P.x * 7 + P.y * 13) % 8, anim), 0, 10, 16, 6, dx, dy + 10, 16, 6);
+        const look = m.desert && DESERT[under] ? DESERT[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
+        if (!P.moving && (under === 'T' || under === 'R')) bg.drawImage(tile(look, (P.x * 7 + P.y * 13) % 8, anim), 0, 10, 16, 6, dx, dy + 10, 16, 6);
       } });
     }
     // Pokémon training on the mats.
@@ -3306,11 +3309,11 @@
   }
 
   // Release 23i: which battle scene: the region (by the place, else the map), the kind of ground, the game's hour.
-  const SCENE_REGION = ['verdant', 'ember', 'azure', 'frost', 'mire', 'volt'];
+  const SCENE_REGION = ['verdant', 'ember', 'azure', 'frost', 'mire', 'volt', 'desert', 'celestial'];
   function sceneFor(areaId, m, legend) {
     let ri = (D.regions || []).findIndex((r) => r.areas.some((a) => a.id === areaId));
     const id = `${(m && m.id) || ''} ${areaId || ''}`;
-    if (ri < 0) ri = /volt|spark|underline|genesis/.test(id) ? 5 : /dusk|mire|gloam|barrow/.test(id) ? 4 : /frost|rime|snow|hoshi/.test(id) ? 3 : /azure|coast|tide|cove|lighthouse|grotto/.test(id) ? 2 : /ember|cinder|forge|sanctum/.test(id) ? 1 : 0;
+    if (ri < 0) ri = /celestial|halo/.test(id) ? 7 : /solstice/.test(id) ? 6 : /volt|spark|underline|genesis/.test(id) ? 5 : /dusk|mire|gloam|barrow/.test(id) ? 4 : /frost|rime|snow|hoshi/.test(id) ? 3 : /azure|coast|tide|cove|lighthouse|grotto/.test(id) ? 2 : /ember|cinder|forge|sanctum/.test(id) ? 1 : 0;
     const biome = m && m.indoor ? 'indoor' : (m && m.dark) || /cave|depth|rimefang|barrow|underline|grotto|tunnel|mine/.test(areaId || '') ? 'cave'
       : /lake|shore|sea|bay|mirror|lagoon|reef|pool|port|fen|cove|tide/.test(areaId || '') ? 'water'
       : /forest|wood|grove|glade|taiga|pine/.test(areaId || '') ? 'forest' : 'open';

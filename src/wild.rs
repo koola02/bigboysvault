@@ -4293,8 +4293,9 @@ mod tests {
     #[test]
     fn every_pokemon_of_a_region_can_turn_up_there() {
         // Release 24d: Voltaris City has every generation; the Paradox Pokémon and Ultra Beasts wait for Region 7.
-        let gens: [(&str, &[u32]); 6] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3, 4, 5, 6, 7, 8, 9])];
-        for r in &DATA.regions {
+        // Release 26b: Region 7 (the Solstice Desert) has every generation, the Paradox Pokémon and Ultra Beasts among them.
+        let gens: [(&str, &[u32]); 7] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3, 4, 5, 6, 7, 8, 9]), ("solstice", &[1, 2, 3, 4, 5, 6, 7, 8, 9])];
+        for r in DATA.regions.iter().filter(|r| r.id != "solstice") {
             for a in &r.areas {
                 assert!(a.wild.iter().all(|w| !is_paradox(&w.p) && !is_ultra_beast(&w.p)), "{} has a Paradox Pokémon or an Ultra Beast", a.id);
             }
@@ -4304,7 +4305,7 @@ mod tests {
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
             // (Megas come with Region 5; a female form turns up as its kind's females.)
-            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && s.costume.is_empty() && !is_paradox(k) && !is_ultra_beast(k) && !DATA.species.values().any(|b| &b.female_form == *k)) {
+            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && s.costume.is_empty() && (rid == "solstice" || (!is_paradox(k) && !is_ultra_beast(k))) && !DATA.species.values().any(|b| &b.female_form == *k)) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
@@ -6111,6 +6112,31 @@ mod volt_training_tests {
 #[cfg(test)]
 mod costume_tests {
     use super::*;
+
+    /// Release 26b: the Solstice Desert, Region 7: Rare and up only, at its own levels; the Paradox Pokemon and Ultra
+    /// Beasts (theirs alone) and Pokemon of every generation turn up there, and the rifts open there.
+    #[test]
+    fn the_solstice_desert_is_region_7() {
+        let reg = &DATA.regions[6];
+        assert_eq!(reg.id, "solstice");
+        let rank = |t: &str| TIERS.iter().position(|x| x.0 == t).unwrap_or(99);
+        let mut rng = Rng::seeded(726);
+        let (mut paradox, mut beasts, mut gens) = (0, 0, std::collections::BTreeSet::new());
+        for a in reg.areas.iter().filter(|a| !a.wild.is_empty()) {
+            for _ in 0..6000 {
+                let Some((k, _, lv, tier)) = roll_encounter_at(a, false, 1.0, Some(100), &mut rng) else { continue };
+                assert!(rank(tier) >= rank("rare"), "{} {k}: {tier}", a.id);
+                assert!(lv >= a.levels[0] && lv <= REGION_CAP[6], "{} {k}: level {lv}", a.id);
+                paradox += usize::from(is_paradox(&k));
+                beasts += usize::from(is_ultra_beast(&k));
+                if let Some(s) = species(&k) { gens.insert(s.gen); }
+            }
+        }
+        assert!(paradox > 0 && beasts > 0, "paradox {paradox}, ultra beasts {beasts}");
+        assert_eq!(gens.len(), 9, "{gens:?}");
+        let opened = (0..48).flat_map(|h| rifts(h * DAY_SECS)).collect::<Vec<_>>();
+        assert!(!opened.is_empty() && opened.iter().all(|r| reg.areas.iter().any(|a| a.id == r.area)), "rifts in Region 7");
+    }
 
     /// Release 26a: every costume is a Pokémon of its own with its own picture number, met at its own rates (normal and
     /// shiny apart), never under its least level, and only by a trainer who has reached it.

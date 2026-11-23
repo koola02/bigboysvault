@@ -1,0 +1,76 @@
+"""Regions 7 and 8: who lives where (release 26b-26c; the owner's brief of 23 Nov 2026).
+
+  Region 7, the Solstice Desert: every Pokemon of Generations 1-9, the Paradox Pokemon and Ultra Beasts (theirs alone),
+    Megas; Rare and up only (the owner's plan of the eight regions, tools/wild_regions_build.py `PLAN`).
+  Region 8, the Celestial Highlands: every Pokemon of Generations 1-9 (not the Paradox Pokemon or Ultra Beasts), Megas;
+    Epic and up only. Every Pokemon there can also be met as a Dynamax Pokemon (src/wild.rs `DYNAMAX`).
+The same rules as the other regions: Legendary, Mythical, pseudo-legendary, special kinds and the region's Megas in every
+wild place; every other Pokemon in the one place that suits its types best (first stages lean to the early places, final
+stages to the later ones); towns have none. Levels: each region's band (src/wild.rs `REGION_LEVELS`), places a little
+higher the deeper in. Works from data/wild.json's species (all generations are there); writes data/wild_regions.json
+and copies the regions into data/wild.json. Run again safely: python tools/wild_region78_build.py [7] [8]
+"""
+import json, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from wild_region6_allgens import REGION_7_ONLY, PSEUDO_FINAL, SPECIAL
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+# (id, name, unlock, levels, type weights or None for a town, how far along, map if not the region's own)
+PLANS = {
+    7: ("solstice", "Solstice Desert", "rare", [
+        ("sunspire", "Sunspire Town", 75, [44, 48], None, 0, None),
+        ("dune_sea", "The Dune Sea", 75, [44, 49], {"ground": 2, "rock": 2, "bug": 2, "normal": 1, "fire": 1, "dragon": 1, "dark": 1}, 0, None),
+        ("mirage_oasis", "Mirage Oasis", 76, [45, 50], {"water": 2, "grass": 2, "bug": 1, "fairy": 1, "poison": 1, "normal": 1, "flying": 1}, 0.5, None),
+        ("pyramid_valley", "Pyramid Valley", 78, [47, 52], {"ghost": 2, "psychic": 2, "steel": 1, "rock": 1, "ground": 1, "dark": 1}, 1.5, None),
+        ("sunscar_canyon", "Sunscar Canyon", 80, [49, 54], {"rock": 2, "fighting": 2, "fire": 2, "flying": 2, "dragon": 1, "steel": 1}, 2, None),
+        ("hidden_temple", "The Hidden Temple", 82, [51, 56], {"psychic": 2, "fairy": 2, "dragon": 2, "ghost": 1, "electric": 1, "ice": 1}, 2.5, None),
+        ("ancient_ruins", "Ancient Ruins", 85, [53, 58], {"ghost": 2, "dark": 2, "steel": 2, "rock": 1, "poison": 1}, 3, "solstice_ruins"),
+    ]),
+}
+
+rp, dp = ROOT / "data" / "wild_regions.json", ROOT / "data" / "wild.json"
+regions = json.loads(rp.read_text(encoding="utf-8"))
+data = json.loads(dp.read_text(encoding="utf-8"))
+sp = data["species"]
+female = {s["female_form"] for s in sp.values() if s.get("female_form")}
+parent = lambda k: sp[k].get("from") or ""
+def min_level(k):
+    p = parent(k)
+    if not p or p not in sp: return 1
+    lv = next((e.get("level", 0) for e in sp[p]["evolves"] if e["into"] == k and e.get("kind") == "level"), 0)
+    return max(lv, min_level(p))
+def stage(k):
+    kids = bool(sp[k]["evolves"])
+    return (0 if kids else 1) if not parent(k) else (1 if kids else 2)
+which = [int(a) for a in sys.argv[1:]] or list(PLANS)
+for n in which:
+    rid, rname, min_tier, places = PLANS[n]
+    everyone = [k for k, s in sp.items() if not s.get("regional") and not s.get("costume") and k not in female and (n == 7 or k not in REGION_7_ONLY)]
+    everywhere = sorted(k for k in everyone if sp[k]["legend"] or k in PSEUDO_FINAL or k in SPECIAL or sp[k].get("mega") or (n == 7 and k in REGION_7_ONLY))
+    rest = [k for k in everyone if k not in everywhere]
+    wild = [p for p in places if p[4]]
+    lives = {p[0]: [] for p in wild}; count = {p[0]: 0 for p in wild}
+    for k in sorted(rest, key=lambda k: (sp[k].get("num") or sp[k]["id"], k)):
+        types, want = sp[k]["types"], {0: 0, 1: 1.5, 2: 3}[stage(k)]
+        best = max(wild, key=lambda p: (sum(p[4].get(t, 0) * (1.5 if i == 0 else 1) for i, t in enumerate(types)) - 0.45 * abs(want - p[5]), -count[p[0]]))
+        lives[best[0]].append(k); count[best[0]] += 1
+    areas = []
+    for pid, name, unlock, levels, theme, rank, mp in places:
+        a = {"id": pid, "name": name, "unlock": unlock, "levels": levels}
+        if mp: a["map"] = mp
+        if not theme:
+            a["wild"] = []
+        else:
+            top, out = levels[1], []
+            for k in lives[pid]:
+                st = stage(k); e = {"p": k, "w": {0: 10, 1: 6, 2: 3}[st]}
+                if st == 2 or (st == 1 and parent(k)): e["level"] = max(top + (4 if st == 2 else 2), min_level(k))
+                out.append(e)
+            for k in everywhere: out.append({"p": k, "w": 1, "level": max(top + 5, min_level(k))})
+            a["wild"] = out; a["min_tier"] = min_tier
+        areas.append(a)
+    regions["regions"] = [r for r in regions["regions"] if r["id"] != rid] + [{"id": rid, "name": rname, "areas": areas}]
+    print(rid, {a["id"]: len(a["wild"]) for a in areas}, len(everywhere), "everywhere")
+rp.write_bytes((json.dumps(regions, indent=2, ensure_ascii=False) + "\n").replace("\n", "\r\n").encode("utf-8"))
+data["regions"] = regions["regions"]
+dp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True), encoding="utf-8")

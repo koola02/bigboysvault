@@ -86,14 +86,21 @@
     { id: 'jogger', map: 'voltaris', zones: ['circuit_park', 'voltaris'], sidewalk: true, speed: 2.2, members: [{ look: 'jogger' }, { mon: 309, role: 'ahead' }] },
     { id: 'labwalk', map: 'voltaris', zones: ['voltaris_labs'], speed: 1.1, observe: true, members: [{ look: 'scientist' }, { mon: 137, role: 'follow' }] },
     { id: 'engineer', map: 'voltaris', zones: ['gigawatt_plant', 'rustbelt'], speed: 1.2, members: [{ look: 'engineer' }, { mon: 81, role: 'follow' }] },
+    // Region 7, the Solstice Desert (release 26b).
+    { id: 'dtravel', map: 'solstice', zones: ['dune_sea', 'sunspire'], speed: 1.2, members: [{ look: 'hiker' }, { mon: 449, role: 'follow' }] },
+    { id: 'digger', map: 'solstice', zones: ['pyramid_valley'], speed: 1.0, observe: true, members: [{ look: 'scientist' }, { mon: 561, role: 'ahead' }] },
+    { id: 'caravan', map: 'solstice', zones: ['dune_sea', 'sunspire'], speed: 1.1, kind: 'duo', members: [{ look: 'vendor1' }, { look: 'vendor3', role: 'beside' }, { mon: 323, role: 'follow', scale: 1.3 }] },
+    { id: 'oasiskids', map: 'solstice', zones: ['mirage_oasis'], speed: 1.6, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 194, role: 'circle' }] },
+    { id: 'monk', map: 'solstice', zones: ['hidden_temple'], speed: 0.9, observe: true, members: [{ look: 'miko' }, { mon: 177, role: 'follow' }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
   const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
     ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku'],
     ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers'],
     ['mikowalk'], ['medium', 'lanternkids'], ['ranger'], ['commuters', 'jogger'], ['labwalk'], ['engineer'],
-    ['suits', 'suits2'], ['shopping', 'shopper3'], ['tourists', 'family'], ['courier2', 'oldman_v'], ['beach1', 'beach2', 'beach3']]; // (release 25b: Voltaris City's walkers)
-  const MAX_GROUPS = 45;
+    ['suits', 'suits2'], ['shopping', 'shopper3'], ['tourists', 'family'], ['courier2', 'oldman_v'], ['beach1', 'beach2', 'beach3'],
+    ['dtravel', 'caravan'], ['digger'], ['oasiskids'], ['monk']]; // (release 26b: the Solstice Desert's walkers) // (release 25b: Voltaris City's walkers)
+  const MAX_GROUPS = 52;
   // The regions' ambient Pokémon (release 12a, the owner's rules): three kinds a region, roaming only their own
   // ground (`near`: beside one of these tiles, `on`: on one of these), coming and going at random, greeting each other
   // when they meet. Separate from wild Pokémon: never battled, never caught, never in the way.

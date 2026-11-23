@@ -31,6 +31,9 @@
     // The city's first buildings (release 22a), drawn again with depth.
     tower: { style: 'glass', floors: 15, tint: '#4f86ad' }, tower2: { style: 'office', floors: 12, tint: '#5a6a7a' },
     apartment: { style: 'condo', floors: 6, tint: '#c8b8a0' }, mall: { style: 'mall', floors: 3, tint: '#7a5aa0' },
+    // Release 26b: the Solstice Desert's pyramids, sun temple and adobe homes.
+    pyramid: { style: 'pyramid', floors: 0, tint: '#d8b070' }, dtemple: { style: 'temple', floors: 0, tint: '#e0c088' },
+    adobe: { style: 'adobe', floors: 1, tint: '#d8a060' },
   };
   const has = (kind) => !!KIND[kind];
   function specOf(b) {
@@ -46,10 +49,11 @@
   function art(b) {
     if (cache.has(b)) return cache.get(b);
     const sp = specOf(b), W = b.w * T, D = b.h * T, r = rnd(seedOf(b.name + b.x + b.y));
-    const low = sp.style === 'shop' || sp.style === 'lifeguard';
-    let F = low ? (sp.style === 'lifeguard' ? 30 : 30) : sp.style === 'warehouse' ? 36 : sp.style === 'mall' ? sp.floors * 9 + 16 : sp.floors * 7 + 16;
+    const low = sp.style === 'shop' || sp.style === 'lifeguard' || sp.style === 'adobe';
+    let F = low ? (sp.style === 'adobe' ? 22 + sp.floors * 10 : 30) : sp.style === 'warehouse' ? 36 : sp.style === 'temple' ? 62 : sp.style === 'mall' ? sp.floors * 9 + 16 : sp.floors * 7 + 16;
     let R = Math.max(10, Math.min(Math.round(D * 0.42), low ? 24 : 42));
-    if (F + R < D) { if (low || sp.style === 'mall' || sp.style === 'warehouse') R = D - F; else F = D - R; }
+    if (sp.style === 'pyramid') { F = D + 24; R = 2; }
+    if (F + R < D) { if (low || sp.style === 'mall' || sp.style === 'warehouse' || sp.style === 'temple') R = D - F; else F = D - R; }
     const front = document.createElement('canvas'); front.width = W; front.height = F;
     const roof = document.createElement('canvas'); roof.width = W; roof.height = R;
     const night = document.createElement('canvas'); night.width = W; night.height = F;
@@ -119,6 +123,37 @@
       const word = b.sign || 'MALL', sw = Math.min(W - 6, word.length * 4 + 8);
       px(g, W / 2 - sw / 2, 0, sw, 8, '#1a1a22'); text(g, word, W / 2, 4, '#ffd34d');
       px(g, ax + aw / 2 - 6, F - 12, 12, 12, '#2a2a33'); px(g, ax + aw / 2 - 5, F - 11, 10, 11, '#bfe6ff');
+    } else if (sp.style === 'pyramid') {
+      // Stepped sandstone, the light on its left face, a gold capstone; the Great Pyramid's door open and dark.
+      const steps = Math.floor(F / 6);
+      for (let i = 0; i < steps; i++) {
+        const y = F - (i + 1) * 6, half = (W / 2) * (1 - i / steps);
+        const l = light(t, 0.12 - i * 0.004), dk = dark(t, 0.12);
+        px(g, W / 2 - half, y, half, 6, rgb(l)); px(g, W / 2, y, half, 6, rgb(dk));
+        px(g, W / 2 - half, y, half * 2, 1, rgb(light(t, 0.3)));
+        for (let x = W / 2 - half + ((i % 2) * 4); x < W / 2 + half - 2; x += 8) px(g, x, y + 1, 1, 5, 'rgba(0,0,0,.12)');
+      }
+      px(g, W / 2 - 4, 0, 8, 6, '#e0b030'); px(g, W / 2 - 2, 0, 4, 2, '#fff0a0');
+      if (b.door[0] >= 0) { px(g, W / 2 - 8, F - 20, 16, 20, '#2a1a10'); px(g, W / 2 - 10, F - 22, 20, 3, rgb(dark(t, 0.3))); wins.push([W / 2 - 8, F - 20, 16, 20, 1]); }
+      else { px(g, W / 2 - 7, F - 16, 14, 16, rgb(dark(t, 0.25))); for (let y = F - 15; y < F; y += 4) px(g, W / 2 - 7, y, 14, 1, rgb(dark(t, 0.4))); }
+    } else if (sp.style === 'temple') {
+      // Steps, columns, a band and a pediment, all in sandstone; the sun on the pediment.
+      px(g, 0, F - 8, W, 8, rgb(dark(t, 0.08))); for (let y = F - 8; y < F; y += 3) px(g, 0, y, W, 1, rgb(dark(t, 0.22)));
+      px(g, 0, 14, W, F - 22, rgb(dark(t, 0.35)));
+      const cols = Math.max(4, Math.round(W / 22));
+      for (let i = 0; i < cols; i++) { const x = 6 + i * ((W - 18) / (cols - 1)); px(g, x, 16, 7, F - 24, rgb(light(t, 0.15))); px(g, x + 5, 16, 2, F - 24, rgb(dark(t, 0.1))); px(g, x - 1, 14, 9, 3, rgb(light(t, 0.25))); }
+      px(g, 0, 8, W, 6, rgb(t)); px(g, 0, 8, W, 1, rgb(light(t, 0.3)));
+      g.fillStyle = rgb(light(t, 0.08)); g.beginPath(); g.moveTo(-2, 9); g.lineTo(W / 2, -4 + 4); g.lineTo(W + 2, 9); g.fill();
+      g.fillStyle = '#e0b030'; g.beginPath(); g.arc(W / 2, 6, 3, 0, 7); g.fill();
+      if (b.door[0] >= 0) { px(g, W / 2 - 6, F - 26, 12, 18, '#2a1a10'); wins.push([W / 2 - 6, F - 26, 12, 18, 1]); }
+    } else if (sp.style === 'adobe') {
+      // Plastered walls with soft corners, small deep windows, roof beams poking out, a wooden door.
+      px(g, 0, 4, W, F - 4, rgb(t)); px(g, 0, 4, W, 2, rgb(light(t, 0.25)));
+      for (let x = 2; x < W - 2; x += 3) if ((x * 7) % 5 === 0) px(g, x, 8 + (x % 7), 1, 1, rgb(dark(t, 0.12)));
+      for (let x = 4; x < W - 4; x += 9) px(g, x, 7, 3, 2, '#6a4426');
+      for (let fl = 0; fl < sp.floors + 1; fl++) { const y = 12 + fl * 10; if (y > F - 14) break; for (let x = 6; x < W - 8; x += 13) { px(g, x, y, 5, 5, '#5a3a22'); px(g, x + 1, y + 1, 3, 3, '#2a1a10'); wins.push([x + 1, y + 1, 3, 3]); } }
+      if (b.sign) { const sw = Math.min(W - 4, b.sign.length * 4 + 6); px(g, W / 2 - sw / 2, 9, sw, 7, '#6a4426'); text(g, b.sign, W / 2, 12.5, '#ffe8b0'); }
+      px(g, W / 2 - 4, F - 12, 8, 12, '#7a4a26'); px(g, W / 2 - 3, F - 11, 6, 11, '#8a5a30'); px(g, W / 2 + 1, F - 6, 1, 1, '#e0b030');
     } else if (sp.style === 'warehouse') {
       px(g, 0, 0, W, F, wall);
       for (let x = 0; x < W; x += 3) px(g, x, 0, 1, F, rgb(dark(t, 0.25)));
@@ -150,11 +185,13 @@
     }
     px(g, 0, F - 1, W, 1, 'rgba(0,0,0,.35)');
     // ---- the roof
-    const roofc = sp.style === 'glass' ? light(t, 0.15) : sp.style === 'resort' ? [214, 120, 80] : sp.style === 'lifeguard' ? [200, 60, 50] : [150, 154, 162];
+    const roofc = sp.style === 'glass' ? light(t, 0.15) : sp.style === 'resort' ? [214, 120, 80] : sp.style === 'lifeguard' ? [200, 60, 50] : sp.style === 'temple' || sp.style === 'adobe' || sp.style === 'pyramid' ? light(t, 0.05) : [150, 154, 162];
     q.fillStyle = rgb(roofc); q.fillRect(0, 0, W, R);
     q.fillStyle = rgb(light(roofc, 0.18)); q.fillRect(0, R - 3, W, 3);           // the front edge of the roof catches the light
     q.fillStyle = rgb(dark(roofc, 0.25)); q.fillRect(0, 0, W, 2); q.fillRect(0, 0, 2, R); q.fillRect(W - 2, 0, 2, R); // the parapet
-    if (sp.style === 'lifeguard') { q.fillStyle = '#ffffff'; q.fillRect(W - 6, 0, 1, R); q.fillStyle = '#ffd34d'; q.fillRect(W - 9, 1, 4, 3); }
+    if (sp.style === 'pyramid') q.clearRect(0, 0, W, R);
+    else if (sp.style === 'adobe' || sp.style === 'temple') { for (let x = 6; x < W - 6; x += 9) { q.fillStyle = 'rgba(0,0,0,.12)'; q.fillRect(x, 3, 1, R - 6); } }
+    else if (sp.style === 'lifeguard') { q.fillStyle = '#ffffff'; q.fillRect(W - 6, 0, 1, R); q.fillStyle = '#ffd34d'; q.fillRect(W - 9, 1, 4, 3); }
     else if (sp.style === 'mall' || sp.style === 'warehouse') {
       for (let y = 5; y < R - 5; y += 9) for (let x = 6; x < W - 10; x += 14) { q.fillStyle = '#9fd0f0'; q.fillRect(x, y, 8, 4); q.fillStyle = 'rgba(255,255,255,.5)'; q.fillRect(x, y, 8, 1); }
     } else {
@@ -173,7 +210,7 @@
     if (sp.style === 'shop' && sp.shop === 'icecream') { q.fillStyle = '#d8a060'; q.beginPath(); q.moveTo(W / 2 - 4, R - 12); q.lineTo(W / 2 + 4, R - 12); q.lineTo(W / 2, R - 2); q.fill(); q.fillStyle = '#f8c0d8'; q.beginPath(); q.arc(W / 2, R - 14, 5, 0, 7); q.fill(); }
     // ---- night: the windows that are lit (about half), the shops all lit
     for (const [x, y, w, h, shopFloor] of wins) if (shopFloor || r() < 0.5) { n.fillStyle = shopFloor ? 'rgba(255,240,190,.9)' : r() < 0.15 ? 'rgba(180,220,255,.85)' : 'rgba(255,214,130,.88)'; n.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
-    const a = { front, roof, night, W, D, F, R, side: dark(sp.style === 'glass' ? t : sp.style === 'shop' ? hex('#c8c8cc') : t, 0.35), spire: sp.spire, tall: !low };
+    const a = { front, roof, night, W, D, F, R, side: dark(sp.style === 'glass' ? t : sp.style === 'shop' ? hex('#c8c8cc') : t, 0.35), spire: sp.spire, tall: !low && sp.style !== 'pyramid', pyramid: sp.style === 'pyramid' };
     cache.set(b, a);
     return a;
   }
@@ -196,6 +233,16 @@
     } });
     things.push({ y: (b.y + b.h) * T - 1, draw: () => {
       const ft = yb - a.F;
+      // A pyramid's side: a sloping face from its base corner up to the apex.
+      if (a.pyramid) {
+        if (Math.abs(sh) >= 1) {
+          const e = sh < 0 ? dx : dx + a.W, ax = dx + a.W / 2;
+          ctx.fillStyle = rgb(a.side); ctx.beginPath(); ctx.moveTo(e, yb); ctx.lineTo(ax, ft); ctx.lineTo(ax + sh * 0.4, ft - 2); ctx.lineTo(e + sh, yb - 10); ctx.closePath(); ctx.fill();
+        }
+        ctx.drawImage(a.front, dx, ft);
+        if (night) ctx.drawImage(a.night, dx, ft);
+        return;
+      }
       // The side wall.
       if (Math.abs(sh) >= 1) {
         const e = sh < 0 ? dx : dx + a.W;
@@ -306,6 +353,42 @@
         ctx.fillStyle = 'rgba(10,14,30,.22)'; ctx.fillRect(x + 4, y + 10, 16, 5);
         px(0, -6, 16, 20, col); for (let i = 1; i < 16; i += 3) px(i, -6, 1, 20, 'rgba(0,0,0,.22)');
         px(0, 4, 16, 1, 'rgba(0,0,0,.35)'); px(0, -12, 16, 6, 'rgba(255,255,255,.25)'); px(0, -12, 16, 6, col); px(0, -12, 16, 1, 'rgba(255,255,255,.4)');
+        break;
+      }
+      // Release 26b: the desert's things.
+      case 'cactus': {
+        shadow(6, 2);
+        const gr = ['#3f8a3a', '#4a9a40', '#357a32'][p.c % 3];
+        px(6, -10, 5, 24, gr); px(6, -10, 1, 24, 'rgba(255,255,255,.25)'); px(10, -10, 1, 24, 'rgba(0,0,0,.2)');
+        px(1, -2, 5, 3, gr); px(1, -8, 3, 8, gr); px(11, 0, 5, 3, gr); px(13, -6, 3, 8, gr);
+        for (let i = 0; i < 6; i++) px(7 + (i % 2) * 2, -8 + i * 4, 1, 1, '#d8e8a0');
+        if (p.c === 1) { px(7, -12, 3, 2, '#f080b0'); }
+        break;
+      }
+      case 'bones': {
+        px(3, 9, 10, 2, '#e8e0c8'); px(2, 8, 2, 4, '#e8e0c8'); px(12, 8, 2, 4, '#e8e0c8');
+        px(5, 4, 7, 5, '#f0e8d0'); px(6, 5, 2, 2, '#3a2a1a'); px(9, 5, 2, 2, '#3a2a1a');
+        break;
+      }
+      case 'statue': {
+        shadow(8, 3);
+        px(1, 6, 14, 8, '#b8905a'); px(1, 6, 14, 1, '#d8b07a');
+        px(3, -6, 10, 12, '#d0a868'); px(3, -6, 3, 12, '#e0bc80'); px(4, -12, 8, 7, '#d0a868'); px(4, -12, 8, 1, '#e8c890');
+        px(5, -9, 1, 1, '#3a2a1a'); px(9, -9, 1, 1, '#3a2a1a'); px(3, -14, 2, 3, '#c09858'); px(11, -14, 2, 3, '#c09858');
+        break;
+      }
+      case 'obelisk': {
+        ctx.fillStyle = 'rgba(10,14,30,.2)'; ctx.beginPath(); ctx.moveTo(x + 4, y + 14); ctx.lineTo(x + 30, y + 20); ctx.lineTo(x + 30, y + 22); ctx.lineTo(x + 12, y + 14); ctx.fill();
+        px(4, -26, 8, 40, '#d0a868'); px(4, -26, 3, 40, '#e0bc80'); px(10, -26, 2, 40, '#b08850');
+        ctx.fillStyle = '#e0b030'; ctx.beginPath(); ctx.moveTo(x + 4, y - 26); ctx.lineTo(x + 8, y - 32); ctx.lineTo(x + 12, y - 26); ctx.fill();
+        for (let i = 0; i < 4; i++) px(6, -20 + i * 8, 4, 2, 'rgba(90,50,20,.45)');
+        break;
+      }
+      case 'pillar': {
+        shadow(6, 2);
+        const top = p.c === 2 ? -4 : -18;
+        px(2, 10, 12, 4, '#c8a070'); px(4, top, 8, 14 - top, '#e0c08a'); px(4, top, 2, 14 - top, '#f0d4a0'); px(10, top, 2, 14 - top, '#b89060');
+        if (p.c === 0) px(2, top - 3, 12, 3, '#d8b480'); else { px(4, top - 2, 3, 2, '#e0c08a'); px(8, top - 1, 3, 1, '#e0c08a'); }
         break;
       }
       case 'parked': car(ctx, { kind: ['sedan', 'hatch', 'suv', 'sedan', 'pickup', 'van', 'sports', 'hatch'][p.c % 8], colour: CARCOL[p.c % CARCOL.length], dir: p.dir, len: 1 }, x, y, now, night, true); break;

@@ -234,6 +234,14 @@
       case 'mM': px(0, 0, '#3a3e34', 16, 16); px(0, 0, '#4f5a3a', 16, 3); px(2, 5, '#4a4e44', 5, 4); px(9, 7, '#4a4e44', 6, 3); px(0, 15, '#24261f', 16, 1); return true;
       case 'mW': { const sh = (f || 0) % 4; px(0, 0, '#23302a', 16, 16); px((sh * 4) % 16, 4, '#2f4036', 5, 1); px((sh * 4 + 8) % 16, 11, '#2f4036', 4, 1); if (v % 3 === 0) { px(5, 7, '#3f5a3a', 3, 2); px(6, 6, '#4f6a3a', 1, 1); } return true; }
       case 'mX': px(0, 0, '#3f4a2a', 16, 16); for (const x of [1, 11]) px(x, 3, '#2a2018', 3, 12); for (const ry of [6, 11]) px(0, ry, '#3a2a1a', 16, 2); return true;
+      // Release 26b: the Solstice Desert's ground: rippled dune sand, hard-packed sand, desert scrub (where wild Pokémon
+      // hide), sandstone cliffs, packed paths and sandstone paving.
+      case 'dS': { px(0, 0, '#e8c888', 16, 16); const o = (v * 5) % 16; for (let y = 2; y < 16; y += 5) { px(0, y + (o % 3) - 1, '#f4dca0', 16, 1); px(0, y + (o % 3), '#d4b070', 16, 1); } if (v % 4 === 0) px(6, 9, '#c8a060', 3, 1); return true; }
+      case 'dG': px(0, 0, '#dcb878', 16, 16); for (let i = 0; i < 10; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#e8c890' : '#c8a464', 2, 1); if (v % 5 === 0) { px(4, 10, '#8a9a4a', 1, 3); px(6, 9, '#8a9a4a', 1, 4); } return true;
+      case 'dT': { px(0, 0, '#d8b474', 16, 16); for (let i = 0; i < 6; i++) { const x = 1 + ((i * 5 + v) % 14), h = 5 + ((i * 3 + v) % 6); px(x, 15 - h, '#8a8a3a', 1, h); px(x - 1, 15 - h + 2, '#a0a04a', 1, 2); px(x + 1, 15 - h + 3, '#6a6a2a', 1, 2); } return true; }
+      case 'dM': px(0, 0, '#b8643a', 16, 16); px(0, 0, '#d0804a', 16, 3); for (let y = 5; y < 16; y += 4) px(0, y, '#a0542e', 16, 1); px(3 + (v % 5), 7, '#c87448', 4, 2); px(0, 15, '#7a3a20', 16, 1); return true;
+      case 'dP': px(0, 0, '#c8a068', 16, 16); for (let i = 0; i < 8; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#b8905a' : '#d8b07a', 2, 1); return true;
+      case 'dL': px(0, 0, '#e0c08a', 16, 16); px(0, 0, '#ecd09c', 16, 1); px(0, 0, '#ecd09c', 1, 16); px(15, 0, '#c8a470', 1, 16); px(0, 15, '#c8a470', 16, 1); if (v % 3 === 0) px(5, 7, '#d0ac78', 4, 1); return true;
       // Release 19k: Team Rocket's keep (the Old Mill Hideout, inside).
       case 'kL': { // polished dark stone flags, a faint check
         px(0, 0, '#3b3640', 16, 16); px(0, 0, (v % 2) ? '#433d49' : '#38333d', 8, 8); px(8, 8, (v % 2) ? '#433d49' : '#38333d', 8, 8);
