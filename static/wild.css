@@ -787,6 +787,20 @@ span.wt-mini { cursor: default; }
 .wa-pop { padding: 4px 14px; border-radius: 999px; background: rgba(11, 13, 20, .78); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, .35); color: var(--gold-hi); font: 900 1rem/1.25 var(--font); text-align: center; text-shadow: 0 1px 0 #000; animation: waPop 1.8s ease-out forwards; }
 .wa-pop.big { font-size: 1.2rem; color: #fff3a0; box-shadow: inset 0 0 0 1px var(--gold), 0 0 16px rgba(255, 214, 120, .35); }
 .wa-pop.coins { color: #ffd166; }
+/* Release 23d: a fight's Exp. totals, counting up on the map. */
+.wa-tally { position: absolute; z-index: 27; left: 50%; top: calc(var(--mmtop) + var(--mm) + 58px); transform: translateX(-50%); width: min(92vw, 420px); display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 16px; background: rgba(11, 13, 20, .86); box-shadow: inset 0 0 0 1px rgba(255, 214, 120, .4), 0 10px 30px rgba(0, 0, 0, .35); animation: wtIn .25s ease-out; transition: opacity .3s, transform .3s; cursor: pointer; }
+.wa-tally.out { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+.wt-row { display: grid; grid-template-columns: 36px 1fr auto; grid-template-areas: "pic name n" "pic lv lv"; align-items: center; column-gap: 10px; }
+.wt-row img, .wt-row > i { grid-area: pic; width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; }
+.wt-row b { grid-area: name; font: 800 .95rem/1.2 var(--font); color: #fff; overflow-wrap: anywhere; }
+.wt-n { grid-area: n; font: 900 1.15rem/1 var(--font); color: var(--gold-hi); font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 #000; text-align: right; white-space: nowrap; }
+.wa-tally.done .wt-n { animation: wtPop .35s ease-out; }
+.wt-lv { grid-area: lv; justify-self: start; font: 800 .78rem/1 var(--font); font-style: normal; color: #1a1406; background: linear-gradient(#fff3a0, #f2c94c); padding: 3px 8px; border-radius: 999px; margin-top: 3px; }
+.wt-row.trainer { border-top: 1px solid rgba(255, 214, 120, .2); padding-top: 6px; }
+.wt-star { display: grid; place-items: center; color: var(--gold); font-size: 1.4rem; font-style: normal; }
+@keyframes wtIn { from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.97); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes wtPop { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .wa-tally, .wa-tally.done .wt-n { animation: none; } }
 @keyframes waPop { 0% { opacity: 0; transform: translateY(10px) scale(.7); } 10% { opacity: 1; transform: translateY(0) scale(1.12); } 18% { transform: scale(1); } 78% { opacity: 1; transform: translateY(-4px); } 100% { opacity: 0; transform: translateY(-16px); } }
 @media (prefers-reduced-motion: reduce) { .wa-pop { animation: waPopFade 1.8s linear forwards; } @keyframes waPopFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
 /* Release 18n: the menu like Pokémon GO's (the owner's brief): a short list of parts with small icons; each part has a

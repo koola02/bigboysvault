@@ -222,6 +222,42 @@
       default: return /^You beat [^!]+!/.test(t) ? t.match(/^You beat [^!]+!/)[0] : t;
     }
   }
+  // Release 23d: a fight's Exp. totals on the map, counting up like a hit counter: each Pokémon that gained Exp. (its
+  // picture, its name, the total, and its new level if it grew), then the Trainer Exp. Goes by itself (or at a tap);
+  // returns how long it stays, so the other phrases follow it.
+  function showTally(t) {
+    const rows = [];
+    const counter = (n, unit) => { const el = h('span', { class: 'wt-n' }, `+0 ${unit}`); el.dataset.n = n; el.dataset.unit = unit; return el; };
+    for (const m of t.mons.values()) {
+      if (!m.n && !m.to) continue;
+      const p = (S && S.party || []).find((x) => x.id === m.id) || {};
+      rows.push(h('div', { class: 'wt-row' },
+        p.dex ? h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }) : h('i'),
+        h('b', null, p.call || p.name || 'Your Pokémon'), counter(m.n, 'Exp.'),
+        m.to ? h('em', { class: 'wt-lv' }, `Lv. ${m.from || m.to - 1} → ${m.to}`) : null));
+    }
+    if (t.txp || t.tlevel) rows.push(h('div', { class: 'wt-row trainer' }, h('i', { class: 'wt-star', 'aria-hidden': 'true' }, '★'), h('b', null, 'Trainer'), counter(t.txp, 'Trainer Exp.'), t.tlevel ? h('em', { class: 'wt-lv' }, `Trainer Lv. ${t.tlevel}!`) : null));
+    if (!rows.length) return 0;
+    document.querySelectorAll('.wa-tally').forEach((x) => x.remove());
+    const box = h('div', { class: 'wa-tally', role: 'status', 'aria-live': 'polite' }, ...rows);
+    LAYER.append(box);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, RUN = 1100, t0 = performance.now();
+    const nums = [...box.querySelectorAll('.wt-n')];
+    let ticks = 0;
+    const step = (now) => {
+      const k = still ? 1 : Math.min(1, (now - t0) / RUN), ease = 1 - (1 - k) ** 3;
+      for (const el of nums) el.textContent = `+${Math.round(Number(el.dataset.n) * ease).toLocaleString()} ${el.dataset.unit}`;
+      if (!still && Math.floor(k * 12) > ticks) { ticks = Math.floor(k * 12); snd.ui('tap'); }
+      if (k < 1) requestAnimationFrame(step);
+      else { box.classList.add('done'); if (box.querySelector('.wt-lv')) snd.jingle('level'); else snd.ui('select'); }
+    };
+    requestAnimationFrame(step);
+    const stay = RUN + 2600 + rows.length * 250;
+    const gone = () => { box.classList.add('out'); setTimeout(() => box.remove(), 300); };
+    const timer = setTimeout(gone, stay);
+    box.addEventListener('click', () => { clearTimeout(timer); gone(); });
+    return stay + 300;
+  }
   // Short phrases popping up over the map one after another, like a hit counter; each goes by itself (release 19a).
   let popBox = null, popTimer = 0;
   const popQ = [];
@@ -2962,7 +2998,23 @@
     // caught, what follows (experience, levels, coins, Trainer Exp., badges...) isn't read out here. It pops up on the
     // map after the battle closes, a phrase at a time, and goes by itself.
     const later = [];
+    // Release 23d (the owner: "there should be exp gain dialog after each pokemon fight in a trainer battle, all of
+    // those must look like a hit counter that will occur only after the entire fight and that is the total count of all
+    // exp gained by the pokemon and the trainer, we want every fight seemless"): no Exp. or level line stops a fight
+    // any more, in any battle. The HUD's Exp. bar and level move by themselves; every Pokémon's Exp. and the Trainer
+    // Exp. add up here, and once the fight is over the totals count up on the map, like a hit counter (`showTally`).
+    const tally = { mons: new Map(), txp: 0, tlevel: 0 };
+    function tallyAdd(e) {
+      if (e.t === 'txp') { tally.txp += e.n || 0; return; }
+      if (e.t === 'trainer_level') { tally.tlevel = Math.max(tally.tlevel, e.level || 0); return; }
+      let m = tally.mons.get(e.mon);
+      if (!m) { m = { id: e.mon, n: 0, from: 0, to: 0 }; tally.mons.set(e.mon, m); }
+      if (e.t === 'xp') m.n += e.n || 0;
+      if (e.t === 'level') { if (!m.from) m.from = e.level - 1; m.to = e.level; }
+    }
+    const TALLIED = new Set(['xp', 'level', 'txp', 'trainer_level']);
     function afterWin(e) {
+      if (TALLIED.has(e.t)) { tallyAdd(e); return; }
       if (e.t === 'end') result = e.result;
       if (e.t === 'evolve') { evos.push(e); return; }
       if (e.t === 'learn_ask') asks.push(e);
@@ -3046,8 +3098,9 @@
             break;
           }
           case 'caught': await line(e.text, 1400); break;
-          case 'xp': await line(e.text, 800); if (e.mon === mineId) { const mm = mine(); if (mm) meHud.xp(Object.assign({}, mm, { xp: e.xp })); } break;
-          case 'level': snd.jingle('level'); if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } await line(e.text, 1000); break;
+          case 'xp': tallyAdd(e); if (e.mon === mineId) { const mm = mine(); if (mm) meHud.xp(Object.assign({}, mm, { xp: e.xp })); } break;
+          case 'level': tallyAdd(e); if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } break;
+          case 'txp': case 'trainer_level': tallyAdd(e); break;
           case 'learn_ask': asks.push(e); await line(e.text, 1000); break;
           case 'evolve': evos.push(e); break;
           case 'evolve_ask': await line(e.text, 1000); break;
@@ -3144,7 +3197,8 @@
       snd.endBattle(result);
       await sleep(300);
       root.style.transition = 'opacity .35s'; root.style.opacity = '0'; await sleep(360); root.remove();
-      if (later.length) mapPops(later.splice(0));
+      const counting = showTally(tally);
+      if (later.length) { const rest = later.splice(0); setTimeout(() => mapPops(rest), counting); }
       for (const e of evos) await evolveScene(e);
       await askEvolutions();
       for (const a of S.learn || []) await learnScene(a);
