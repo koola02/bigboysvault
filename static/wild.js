@@ -2665,8 +2665,8 @@
     const total = h('b'), pay = h('button', { type: 'button', class: 'wa-btn' }), note = h('p');
     const sum = () => {
       const t = q.slots.filter((s) => picked.has(s.id)).reduce((n, s) => n + s.fee, 0);
-      total.textContent = `Total: ${t.toLocaleString()} Coins`;
-      note.textContent = `You have ${q.money.toLocaleString()} coins.${t > q.money ? ' Not enough to heal these.' : ''}`;
+      total.textContent = t ? `Total: ${t.toLocaleString()} Coins` : 'Healing Is Free'; // release 28a
+      note.textContent = t ? `You have ${q.money.toLocaleString()} coins.${t > q.money ? ' Not enough to heal these.' : ''}` : '';
       pay.disabled = !picked.size || t > q.money; pay.textContent = t ? `Pay ${t.toLocaleString()} And Heal` : 'Heal';
     };
     const rows = [];
@@ -2694,7 +2694,7 @@
         toast(`${(j.events && j.events[0] && j.events[0].text) || 'Your Pokémon are fighting fit!'} We hope to see you again!`, 3400);
       } catch (e) { toast(e.message, 3200); sum(); }
     });
-    box.append(h('b', null, 'Heal Pokémon'), h('p', null, 'Healing restores all HP and clears every condition. Pokémon at full HP are free.'),
+    box.append(h('b', null, 'Heal Pokémon'), h('p', null, 'Healing restores all HP and clears every condition.'),
       h('ul', { class: 'joy-list' }, ...rows), total, note, h('div', { class: 'wa-ask-row' }, pay, h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Cancel')));
     sum();
     askBox = box; LAYER.append(box); pay.focus();
@@ -3311,6 +3311,21 @@
       },
       level(l) { lvl.textContent = `Lv. ${l}`; },
       xp(m) { const span = Math.max(1, m.xp_next - m.xp_from); xp.style.width = `${Math.min(100, (100 * (m.xp - m.xp_from)) / span)}%`; },
+      // Release 28a (the owner: "exp bar should be seen filling up when i win a fight but it should happen very
+      // quickly"): from where it was to where it is now, through each level gained (full, then empty again).
+      async fill(level, from, to) {
+        const width = (l, v) => `${Math.max(0, Math.min(100, (100 * (v - xpFor('', l))) / Math.max(1, xpFor('', l + 1) - xpFor('', l))))}%`;
+        const go = (w, ms) => { xp.style.transition = `width ${ms}ms ease-out`; xp.style.width = w; return sleep(ms + 20); };
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) { let l = level; while (l < 100 && to >= xpFor('', l + 1)) l++; xp.style.transition = 'none'; xp.style.width = width(l, to); return; }
+        let l = level;
+        xp.style.transition = 'none'; xp.style.width = width(l, from); void xp.offsetWidth;
+        while (l < 100 && to >= xpFor('', l + 1)) {
+          await go('100%', 260);
+          xp.classList.add('full'); await sleep(90); xp.classList.remove('full');
+          l++; xp.style.transition = 'none'; xp.style.width = '0%'; void xp.offsetWidth;
+        }
+        await go(width(l, to), 380);
+      },
     };
   }
 
@@ -3375,7 +3390,8 @@
     setWeather(B.weather); foeHud.confused(B.foe_confused);
     let mineId = B.mine;
     const mine = () => S.party.find((p) => p.id === mineId) || (S.storage || []).find((p) => p.id === mineId);
-    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.classList.toggle('dmax', isMax(mm)); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(mm); };
+    const xpShown = new Map(), levelShown = new Map(); // release 28a: where each Pokémon's EXP bar is in this battle
+    const showMine = (mm) => { meImg.classList.remove('faint'); meImg.classList.toggle('dmax', isMax(mm)); meImg.src = spr(mm.pic || mm.dex, { anim: true, back: true, shiny: mm.shiny }); paintSpinda(meImg, mm, true); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(mm.pic || mm.dex, { back: true, shiny: mm.shiny }); }; meHud.set(Object.assign({}, S.party.find((p) => p.id === mm.id) || (S.storage || []).find((p) => p.id === mm.id) || {}, mm)); }; // (release 28a: its EXP from the team's record; the battle's own has none)
     showMine(mine()); meHud.confused(B.me_confused);
     const syncTags = () => { const b = S.battle; if (!b) return; if (b.npc) showTeam(b.foe_left || 0, b.foe_down || 0); showField(field, b.field, meHud, foeHud); meHud.stages(b.me_stages); foeHud.stages(b.foe_stages); meHud.seeded(b.me_seeded); foeHud.seeded(b.foe_seeded); meHud.confused(b.me_confused); foeHud.confused(b.foe_confused); meHud.inLove(!!b.me_love); foeHud.inLove(!!b.foe_love); };
     syncTags();
@@ -3445,7 +3461,9 @@
       if (e.t === 'level') { if (!m.from) m.from = e.level - 1; m.to = e.level; }
     }
     const TALLIED = new Set(['xp', 'level', 'txp', 'trainer_level']);
+    let winXp = null; // release 28a: where the battler's EXP ends after the win, for the bar to fill to
     function afterWin(e) {
+      if (e.t === 'xp' && e.mon === mineId) winXp = e.xp;
       if (TALLIED.has(e.t)) { tallyAdd(e); return; }
       if (e.t === 'end') result = e.result;
       if (e.t === 'evolve') { evos.push(e); return; }
@@ -3542,7 +3560,7 @@
             break;
           }
           case 'caught': await line(e.text, 1400); break;
-          case 'xp': tallyAdd(e); if (e.mon === mineId) { const mm = mine(); if (mm) meHud.xp(Object.assign({}, mm, { xp: e.xp })); } break;
+          case 'xp': tallyAdd(e); if (e.mon === mineId) { const mm = mine(); if (mm) { const from = xpShown.get(mm.id) ?? mm.xp; xpShown.set(mm.id, e.xp); await meHud.fill(levelShown.get(mm.id) ?? mm.level, from, e.xp); let l = levelShown.get(mm.id) ?? mm.level; while (l < 100 && e.xp >= xpFor('', l + 1)) l++; levelShown.set(mm.id, l); } } break;
           case 'level': tallyAdd(e); if (e.mon === mineId) { meHud.level(e.level); meHud.hp(e.hp, e.max); } break;
           case 'txp': case 'trainer_level': tallyAdd(e); break;
           case 'learn_ask': asks.push(e); await line(e.text, 1000); break;
@@ -3552,6 +3570,19 @@
           case 'end': result = e.result; if (e.text) await line(e.text, 1200); break;
           default: if (e.text) await line(e.text, 900);
         }
+      }
+      // Release 28a (the owner: "exp bar should be seen filling up when i win a fight but it should happen very
+      // quickly"): the win's EXP fills the bar before the battle closes.
+      if (won && winXp != null) {
+        const mm = mine();
+        if (mm) {
+          // (The save may already hold the new EXP: start from what this battle added, taken off again.)
+          const gained = (tally.mons.get(mm.id) || { n: 0 }).n;
+          const from = xpShown.has(mm.id) ? xpShown.get(mm.id) : Math.max(0, winXp - gained);
+          let lv = levelShown.get(mm.id) ?? 1; if (!levelShown.has(mm.id)) while (lv < 100 && from >= xpFor('', lv + 1)) lv++;
+          xpShown.set(mm.id, winXp); await meHud.fill(lv, from, winXp); await sleep(250);
+        }
+        winXp = null;
       }
     }
     function flash(where) { const f = h('div', { class: 'wb-flash' }); where.append(f); setTimeout(() => f.remove(), 400); }
@@ -4327,13 +4358,13 @@
     body.append(h('div', { class: 'ws-house-h' }, h('h3', { class: 'wm-h3' }, 'Training Center'), h('span', { class: 'ws-count' }, String(tc.length))));
     if (!tc.length) body.append(h('p', { class: 'wm-empty' }, 'No Pokémon are training.'));
     else body.append(h('div', { class: 'wm-list' }, tc.map((tr) => {
-      const p = tr.mon, now = nowSec(), done = now >= tr.ends;
-      const pct = Math.max(0, Math.min(100, (100 * (now - tr.start)) / Math.max(1, tr.ends - tr.start)));
+      const p = tr.mon, now = nowSec(), done = !tr.open && now >= tr.ends;
+      const pct = tr.open ? Math.min(100, (100 * (tr.level_now - tr.level)) / Math.max(1, S.train.cap - tr.level)) : Math.max(0, Math.min(100, (100 * (now - tr.start)) / Math.max(1, tr.ends - tr.start)));
       return h('div', { class: 'ws-away' }, pic(p), h('div', null,
         h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null),
         h('small', null, `Lv. ${tr.level} Now Lv. ${tr.level_now} · ${trainLeft(tr)}`),
         h('div', { class: 'wb-xp', title: 'Training' }, h('i', { style: `width:${pct}%` })),
-        h('small', null, done ? 'Ready: collect it at the Training Center in Pinewood Village.' : `${tr.hours} hours of ${title(tr.focus || 'balanced')} training. Collect it at the Training Center in Pinewood Village.`)));
+        h('small', null, done ? 'Ready: collect it at the Training Center in Pinewood Village.' : tr.open ? `${title(tr.focus || 'balanced')} training until you collect it at the Training Center.` : `${tr.hours} hours of ${title(tr.focus || 'balanced')} training. Collect it at the Training Center in Pinewood Village.`)));
     })));
   }
   function evoText(s) {
@@ -4973,6 +5004,10 @@
   let clockSkew = 0;
   const nowSec = () => Date.now() / 1000 + clockSkew;
   function trainLeft(tr) {
+    if (tr.open) { // release 28a: training until it's collected
+      const g = Math.max(0, nowSec() - tr.start), hh = Math.floor(g / 3600), mm = Math.floor((g % 3600) / 60);
+      return hh ? `${hh} h ${mm} min so far` : `${mm} min so far`;
+    }
     const s = Math.max(0, tr.ends - nowSec());
     if (s <= 0) return 'Training Complete';
     const hh = Math.floor(s / 3600), mm = Math.ceil((s % 3600) / 60);
@@ -5017,14 +5052,14 @@
         h('dt', null, 'Cost'), h('dd', null, volt ? `${V.booking} Coins To Start, Then ${V.fee_per_level} Coins For Each Level Gained` : T.free_left > 0 ? `Free For Your Next ${T.free_left} Training${T.free_left === 1 ? '' : 's'}` : `${T.fee_per_level} Coins for each level gained`)),
         volt ? null : h('p', { class: 'ws-note' }, 'Voltaris City has a Training Center that trains faster and better, for more coins.')));
       const cards = list.map((tr) => {
-        const done = tr.ends <= nowSec();
-        const pct = Math.min(100, (100 * (nowSec() - tr.start)) / (tr.hours * 3600));
+        const done = !tr.open && tr.ends <= nowSec();
+        const pct = tr.open ? Math.min(100, (100 * (tr.level_now - tr.level)) / Math.max(1, S.train.cap - tr.level)) : Math.min(100, (100 * (nowSec() - tr.start)) / (tr.hours * 3600));
         const left = h('small', null, trainLeft(tr));
         const bar = h('div', { class: 'wt-xp' }, h('i', { style: `width:${pct}%` }));
         const [fn] = FOCUS_TEXT[tr.focus] || ['Training'];
-        const btn = h('button', { type: 'button', class: done ? 'wa-btn sm' : 'wa-btn sm ghost', onclick: () => collect(tr, done) }, done ? 'Collect' : 'Collect Early');
+        const btn = h('button', { type: 'button', class: done || tr.open ? 'wa-btn sm' : 'wa-btn sm ghost', onclick: () => collect(tr, done || tr.open) }, done || tr.open ? 'Collect' : 'Collect Early');
         return h('div', { class: 'wt-train' }, h('img', { src: spr(tr.mon.pic || tr.mon.dex, { anim: true, shiny: tr.mon.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(tr.mon.pic || tr.mon.dex, { shiny: tr.mon.shiny }); } }),
-          h('div', null, h('b', null, tr.mon.name, tr.mon.shiny ? shinyMark(true) : null), h('small', null, `${fn} · ${tr.hours} h · Lv. ${tr.level} → Lv. ${tr.level_now} so far`), bar, left), btn);
+          h('div', null, h('b', null, tr.mon.name, tr.mon.shiny ? shinyMark(true) : null), h('small', null, `${fn}${tr.open ? '' : ` · ${tr.hours} h`} · Lv. ${tr.level} → Lv. ${tr.level_now} so far`), bar, left), btn);
       });
       for (let i = list.length; i < T.slots; i++) cards.push(h('div', { class: 'wt-train empty' }, h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'), h('div', null, h('b', null, 'Empty Training Place')), h('button', { type: 'button', class: 'wa-btn sm', onclick: choose }, 'Train A Pokémon')));
       body.append(h('div', { class: 'wm-list' }, cards));
@@ -5037,9 +5072,11 @@
       body.append(can.length ? h('div', { class: 'wm-list' }, can.map((p) => monCard(p, () => setup(p)))) : h('p', { class: 'wm-empty' }, `Every Pokémon is at the level limit (Lv. ${cap}). Raise your Trainer Level to train them further.`));
     });
     const setup = (p) => view(() => {
-      let hours = 3, focus = 'balanced';
+      // Release 28a (the owner: "training a pokemon can be forever until i come back"): it trains until it's collected.
+      const hours = 0;
+      let focus = 'balanced';
       const proj = h('p', { class: 'wd-count' });
-      const paint = () => { const r = projected(p, hours, focus, site); proj.textContent = `In ${hours} h: about +${r.xp.toLocaleString()} Exp., Lv. ${p.level} → Lv. ${r.level}.`; };
+      const paint = () => { const r = projected(p, 24, focus, site); proj.textContent = `It trains until you collect it. In a day: about +${r.xp.toLocaleString()} Exp., Lv. ${p.level} → Lv. ${r.level}.`; };
       const chipRow = (vals, cur, label, onPick) => { const row = h('div', { class: 'wa-chips', role: 'group', 'aria-label': label }, vals.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(v === cur), onclick: (e) => { row.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); onPick(v); paint(); } }, l))); return row; };
       const T = S.train;
       const fee = volt ? `${(T.volt || {}).booking} coins now, and when you collect it ${(T.volt || {}).fee_per_level} coins for each level gained.` : T.free_left > 0 ? 'This training is free.' : `When you collect it: ${T.fee_per_level} Coins for each level gained.`;
@@ -5047,7 +5084,7 @@
       const go = h('button', { type: 'button', class: 'wa-btn', onclick: async () => { go.disabled = true; err.textContent = ''; try { const j = await api('deposit', { mon: p.id, hours, focus, site }); (j.events || []).forEach((e) => e.text && toast(e.text)); updateHud(); home(); } catch (e) { err.textContent = e.message; go.disabled = false; } } }, 'Start Training');
       body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: choose }, '‹ Choose Again')),
         h('div', { class: 'wt-train' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: '' }), h('div', null, h('b', null, p.call || p.name, gsym(p)), h('small', null, `Lv. ${p.level} · Limit Lv. ${T.cap}`))),
-        h('h3', { class: 'wm-h3' }, 'How Long'), chipRow(T.hours.map((x) => [x, `${x} Hour${x === 1 ? '' : 's'}`]), hours, 'How Long', (v) => { hours = v; }),
+
         h('h3', { class: 'wm-h3' }, 'What To Train'), chipRow(Object.entries(FOCUS_TEXT).map(([k, [l, d]]) => [k, `${l} · ${d}`]), focus, 'What To Train', (v) => { focus = v; }),
         proj, h('p', { class: 'wd-count' }, fee, ' It can’t battle or be your Buddy while it trains, and it keeps training when you log out.'), err, h('div', { class: 'wa-row' }, go));
       paint();
@@ -5069,7 +5106,7 @@
           h('dt', null, 'Starting Level'), h('dd', null, `Lv. ${r.from_level}`),
           h('dt', null, 'Ending Level'), h('dd', null, `Lv. ${r.to_level}${r.to_level > r.from_level ? ` (+${r.to_level - r.from_level})` : ''}`),
           h('dt', null, 'Exp. Earned'), h('dd', null, r.xp.toLocaleString()),
-          h('dt', null, 'Training Time'), h('dd', null, `${r.hours} h of ${r.planned} h${r.early ? ' (collected early)' : ''}`),
+          h('dt', null, 'Training Time'), h('dd', null, r.planned ? `${r.hours} h of ${r.planned} h${r.early ? ' (collected early)' : ''}` : `${r.hours} h`),
           h('dt', null, 'Training'), h('dd', null, r.points ? `${fn}: +${r.points}` : fn),
           h('dt', null, 'Fee'), h('dd', null, r.fee ? `${r.fee.toLocaleString()} Coins` : 'Free'),
           h('dt', null, 'Now'), h('dd', null, r.in_party ? 'Back On Your Team' : 'In Storage (Your Team Is Full)')))));

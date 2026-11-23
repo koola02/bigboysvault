@@ -652,53 +652,55 @@ pub fn catch_chance(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
+/// Release 28a (the owner: "pokeball should only cost 50 gold ... adjust accordingly for everything gold related"): a
+/// Poké Ball 50 and the rest about a third of what they were; the Master Ball stays the owner's 4,500.
 pub const ITEMS: [(&str, &str, u32); 48] = [
-    ("poke-ball", "Poké Ball", 200),
-    ("great-ball", "Great Ball", 600),
-    ("ultra-ball", "Ultra Ball", 1200),
+    ("poke-ball", "Poké Ball", 50),
+    ("great-ball", "Great Ball", 150),
+    ("ultra-ball", "Ultra Ball", 350),
     ("master-ball", "Master Ball", 4500), // the owner, 22 Nov 2026 (was 2,500)
     // The special balls (release 11e, the compendium's table).
-    ("quick-ball", "Quick Ball", 1000),
-    ("timer-ball", "Timer Ball", 1000),
-    ("dusk-ball", "Dusk Ball", 1000),
-    ("net-ball", "Net Ball", 1000),
-    ("dive-ball", "Dive Ball", 1000),
-    ("nest-ball", "Nest Ball", 1000),
-    ("repeat-ball", "Repeat Ball", 1000),
-    ("level-ball", "Level Ball", 1200),
-    ("heal-ball", "Heal Ball", 300),
-    ("friend-ball", "Friend Ball", 600),
-    ("luxury-ball", "Luxury Ball", 3000),
+    ("quick-ball", "Quick Ball", 250),
+    ("timer-ball", "Timer Ball", 250),
+    ("dusk-ball", "Dusk Ball", 250),
+    ("net-ball", "Net Ball", 250),
+    ("dive-ball", "Dive Ball", 250),
+    ("nest-ball", "Nest Ball", 250),
+    ("repeat-ball", "Repeat Ball", 250),
+    ("level-ball", "Level Ball", 300),
+    ("heal-ball", "Heal Ball", 75),
+    ("friend-ball", "Friend Ball", 150),
+    ("luxury-ball", "Luxury Ball", 800),
     // Training items (release 11g).
-    ("ability-capsule", "Ability Capsule", 8000),
-    ("everstone", "Everstone", 1500),
-    ("adamant-mint", "Adamant Mint", 4000),
-    ("jolly-mint", "Jolly Mint", 4000),
-    ("modest-mint", "Modest Mint", 4000),
-    ("timid-mint", "Timid Mint", 4000),
-    ("bold-mint", "Bold Mint", 4000),
-    ("calm-mint", "Calm Mint", 4000),
-    ("serious-mint", "Serious Mint", 4000),
-    ("potion", "Potion", 300),
-    ("super-potion", "Super Potion", 700),
-    ("hyper-potion", "Hyper Potion", 1500),
-    ("full-restore", "Full Restore", 3000),
+    ("ability-capsule", "Ability Capsule", 3000),
+    ("everstone", "Everstone", 500),
+    ("adamant-mint", "Adamant Mint", 1500),
+    ("jolly-mint", "Jolly Mint", 1500),
+    ("modest-mint", "Modest Mint", 1500),
+    ("timid-mint", "Timid Mint", 1500),
+    ("bold-mint", "Bold Mint", 1500),
+    ("calm-mint", "Calm Mint", 1500),
+    ("serious-mint", "Serious Mint", 1500),
+    ("potion", "Potion", 75),
+    ("super-potion", "Super Potion", 200),
+    ("hyper-potion", "Hyper Potion", 450),
+    ("full-restore", "Full Restore", 900),
     // Cures for one status problem each, and PP (release 18a; the owner, 22 Nov 2026: "if a pokemon is poisoned,
     // antidote automatically appears").
-    ("antidote", "Antidote", 200),
-    ("paralyze-heal", "Paralyze Heal", 300),
-    ("burn-heal", "Burn Heal", 300),
-    ("ice-heal", "Ice Heal", 300),
-    ("awakening", "Awakening", 300),
-    ("full-heal", "Full Heal", 600),
-    ("elixir", "Elixir", 1800),
-    ("revive", "Revive", 1500),
-    ("leaf-stone", "Leaf Stone", 2100),
-    ("fire-stone", "Fire Stone", 2100),
-    ("water-stone", "Water Stone", 2100),
-    ("thunder-stone", "Thunder Stone", 2100),
-    ("moon-stone", "Moon Stone", 2100),
-    ("sun-stone", "Sun Stone", 2100),
+    ("antidote", "Antidote", 50),
+    ("paralyze-heal", "Paralyze Heal", 75),
+    ("burn-heal", "Burn Heal", 75),
+    ("ice-heal", "Ice Heal", 75),
+    ("awakening", "Awakening", 75),
+    ("full-heal", "Full Heal", 150),
+    ("elixir", "Elixir", 500),
+    ("revive", "Revive", 400),
+    ("leaf-stone", "Leaf Stone", 800),
+    ("fire-stone", "Fire Stone", 800),
+    ("water-stone", "Water Stone", 800),
+    ("thunder-stone", "Thunder Stone", 800),
+    ("moon-stone", "Moon Stone", 800),
+    ("sun-stone", "Sun Stone", 800),
     // Release 19c: tools that break things in the world (one use each).
     ("bramble-shears", "Bramble Shears", 80),
     ("rock-hammer", "Rock Hammer", 100),
@@ -706,8 +708,8 @@ pub const ITEMS: [(&str, &str, u32); 48] = [
     ("pry-bar", "Pry Bar", 60),
     // Release 23h: the Beast Ball (5× on Ultra Beasts, hardly works on anything else) and the Mega Stone (kept, not
     // used up: lets one of the trainer's Pokémon Mega Evolve once a battle).
-    ("beast-ball", "Beast Ball", 2500),
-    ("mega-stone", "Mega Stone", 40000),
+    ("beast-ball", "Beast Ball", 700),
+    ("mega-stone", "Mega Stone", 15000),
 ];
 /// The Trainer Level a Beast Ball and a Mega Stone are sold from (the Frostveil Tundra, where the rifts open; the
 /// Duskmire Marsh, where wild Megas start).
@@ -2105,7 +2107,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 if !in_party {
                     ev.push(json!({ "t": "text", "text": format!("Your team is full, so {name} was sent to Storage.") }));
                 }
-                let coins = u64::from(lvl) * 6;
+                let coins = battle_coins(lvl, tier, 15); // release 28a: 15 a level (was 6), more for a rarer one
                 save.money += coins;
                 ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
                 // A catch is worth half the experience of beating it (the owner, 21 Nov 2026).
@@ -2319,7 +2321,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             // Everyone fainted. The trainer stays where they are and has to walk back to the Poké Center to heal
             // (the owner, 21 Nov 2026: "dont instantly return the character back ... It has to walk all the way back").
             // No wild Pokémon will fight them until then (`start_battle` needs a Pokémon that can fight).
-            let lost = save.money / 10;
+            let lost = (save.money / 20).min(1000); // release 28a: 5%, at most 1,000 (was 10%)
             save.money -= lost;
             save.battles += 1;
             ev.push(json!({ "t": "end", "result": "lost", "text": format!("You have no more Pokémon that can fight! You dropped {lost} coins. Walk back to the Poké Center in Pinewood Village to heal your team.") }));
@@ -2543,6 +2545,20 @@ fn foe_switch(b: &mut Battle, mine: &Mon, rng: &mut Rng, ev: &mut Vec<Value>) ->
     true
 }
 
+/// Coins for beating or catching a wild Pokémon (release 28a): so many a level, times its rarity's bonus.
+pub fn battle_coins(level: u32, tier: &str, per_level: u64) -> u64 {
+    let bonus = match tier {
+        "uncommon" => 1.2,
+        "rare" => 1.5,
+        "very_rare" => 2.0,
+        "ultra_rare" => 3.0,
+        "legendary" => 4.0,
+        "shiny_legendary" => 6.0,
+        "divine" | "special" => 8.0,
+        _ => 1.0,
+    };
+    ((u64::from(level.max(1)) * per_level) as f64 * bonus).round() as u64
+}
 /// Experience, coins and Trainer Exp. for beating one Pokémon.
 fn beat_one(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
     let w = &b.wild;
@@ -2551,8 +2567,9 @@ fn beat_one(save: &mut Save, b: &Battle, now: i64, rng: &mut Rng, ev: &mut Vec<V
     let base = ((wild_xp(w.level, &b.tier, &b.area) as f64) * ff).round().max(1.0) as u64;
     share_xp(save, b.mine, base, w.level, now, rng, ev);
     gain_evs(save, b.mine, w.data().ev);
-    // Coins went down with experience (release 10f): 7 a level of the Pokémon beaten (was 12).
-    let coins = u64::from(w.level) * 7;
+    // Release 28a (the owner: "gold reward of each pokemon fight should be higher"): 20 a level of the Pokémon beaten
+    // (was 7), more for a rarer one.
+    let coins = battle_coins(w.level, &b.tier, 20);
     save.money += coins;
     ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins.") }));
     // Trainer XP by the beaten Pokémon's level, less for the same kind over and over (like the Pokémon's XP).
@@ -3048,7 +3065,7 @@ pub fn train_hours(trainer_level: u32) -> Vec<u32> {
 pub const FOCUS: [&str; 4] = ["attack", "defense", "speed", "balanced"];
 /// The first trainings are free; then each level gained costs this many coins.
 pub const FREE_TRAININGS: u32 = 3;
-pub const FEE_PER_LEVEL: u64 = 100;
+pub const FEE_PER_LEVEL: u64 = 30; // release 28a (was 100)
 /// Stat points one stat can get from training, at most.
 const MAX_POINTS: u32 = 60;
 
@@ -3072,8 +3089,8 @@ pub struct Training {
 pub const VOLT_SPEED: f64 = 1.75;
 pub const VOLT_POINTS: u32 = 7;
 pub const VOLT_BALANCED: f64 = 1.40;
-pub const VOLT_FEE_PER_LEVEL: u64 = 300;
-pub const VOLT_BOOKING: u64 = 500;
+pub const VOLT_FEE_PER_LEVEL: u64 = 90; // release 28a (was 300)
+pub const VOLT_BOOKING: u64 = 150; // (was 500)
 pub const VOLT_MAP: &str = "training_volt";
 fn site_speed(site: &str) -> f64 {
     if site == "volt" { VOLT_SPEED } else { 1.0 }
@@ -3119,7 +3136,8 @@ pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, site: &str, no
             return Err(format!("Booking a training here costs {VOLT_BOOKING} coins, and you have {}.", save.money));
         }
     }
-    if !train_hours(save.level()).contains(&hours) {
+    // Release 28a (the owner: "training a pokemon can be forever until i come back"): 0, until it's collected.
+    if hours != 0 && !train_hours(save.level()).contains(&hours) {
         return Err(if hours == 48 { "48-hour training opens at Trainer Level 20.".into() } else { "Choose how long to train.".into() });
     }
     if !FOCUS.contains(&focus) {
@@ -3154,7 +3172,8 @@ pub fn deposit(save: &mut Save, id: u64, hours: u32, focus: &str, site: &str, no
     }
     let what = if focus == "balanced" { "a bit of everything".to_string() } else { title_case(focus) };
     let paid = if site == "volt" { format!(" Booking: {VOLT_BOOKING} coins.") } else { String::new() };
-    Ok(vec![json!({ "t": "text", "text": format!("{name} started {hours} hour{} of training: {what}.{paid}", if hours == 1 { "" } else { "s" }) })])
+    let how_long = if hours == 0 { "training until you collect it".to_string() } else { format!("{hours} hour{} of training", if hours == 1 { "" } else { "s" }) };
+    Ok(vec![json!({ "t": "text", "text": format!("{name} started {how_long}: {what}.{paid}") })])
 }
 
 fn title_case(s: &str) -> String {
@@ -3164,9 +3183,10 @@ fn title_case(s: &str) -> String {
 
 /// What training has done so far: (hours trained, experience, stat points).
 fn training_so_far(t: &Training, m: &Mon, cap: u32, now: i64) -> (f64, u64, u32) {
-    let hours = ((now - t.start).max(0) as f64 / 3600.0).min(f64::from(t.hours));
-    // A daily limit (the owner, 21 Nov 2026): two and a half levels' worth for each day of training at most.
-    let days = (f64::from(t.hours) / 24.0).ceil().max(1.0);
+    let gone = (now - t.start).max(0) as f64 / 3600.0;
+    let hours = if t.hours == 0 { gone } else { gone.min(f64::from(t.hours)) }; // 0: until collected (release 28a)
+    // A daily limit (the owner, 21 Nov 2026): three levels' worth for each day of training at most.
+    let days = ((if t.hours == 0 { hours } else { f64::from(t.hours) }) / 24.0).ceil().max(1.0);
     let limit = mon_need(t.level) as f64 * 3.0 * days * site_speed(&t.site); // three levels' worth a day (release 16b; was one and a half)
     let xp = (train_rate(t.level, &t.focus, &t.site) * hours).min(limit) as u64;
     let room = xp_for(&m.data().growth, cap).saturating_sub(m.xp);
@@ -3215,7 +3235,7 @@ pub fn claim(save: &mut Save, id: u64, now: i64, rng: &mut Rng) -> Out {
         save.party.push(id);
     }
     let name = m.data().name.clone();
-    let early = hours < f64::from(t.hours);
+    let early = t.hours > 0 && hours < f64::from(t.hours);
     ev.insert(0, json!({
         "t": "report", "mon": id, "name": name, "from_level": t.level, "to_level": to_level, "xp": xp,
         "hours": (hours * 10.0).round() / 10.0, "planned": t.hours, "focus": t.focus, "points": added, "fee": fee, "early": early,
@@ -3313,14 +3333,14 @@ pub fn visit(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
 /// The rare shelf (the owner, 21 Nov 2026: "Rotating inventory on the item shop for the rare items - atleast one rare item
 /// per rotation - price them accordingly"): (key, name, price, how many one trainer can buy while it's on the shelf).
 pub const RARE_ITEMS: [(&str, &str, u32, u32); 8] = [
-    ("rare-candy", "Rare Candy", 4800, 3),
-    ("max-elixir", "Max Elixir", 4000, 3),
-    ("max-potion", "Max Potion", 2500, 5),
-    ("max-revive", "Max Revive", 4000, 3),
-    ("dusk-stone", "Dusk Stone", 3000, 2),
-    ("dawn-stone", "Dawn Stone", 3000, 2),
-    ("shiny-stone", "Shiny Stone", 3000, 2),
-    ("ice-stone", "Ice Stone", 3000, 2),
+    ("rare-candy", "Rare Candy", 2000, 3),
+    ("max-elixir", "Max Elixir", 1500, 3),
+    ("max-potion", "Max Potion", 900, 5),
+    ("max-revive", "Max Revive", 1500, 3),
+    ("dusk-stone", "Dusk Stone", 1200, 2),
+    ("dawn-stone", "Dawn Stone", 1200, 2),
+    ("shiny-stone", "Shiny Stone", 1200, 2),
+    ("ice-stone", "Ice Stone", 1200, 2),
 ];
 /// The shelf changes every 6 hours.
 pub const ROTATION_SECS: i64 = 6 * 3600;
@@ -3760,16 +3780,8 @@ pub fn set_party(save: &mut Save, ids: &[u64]) -> Result<(), String> {
 
 /// Coins to heal one Pokémon: a fainted one 10 a level; a hurt one up to 4 a level by the HP it lost (at least 5);
 /// at full HP nothing (a condition alone is cleared for free).
-pub fn heal_fee(m: &Mon) -> u64 {
-    let max = u64::from(m.max_hp().max(1));
-    if m.hp == 0 {
-        return u64::from(m.level) * 10;
-    }
-    let lost = max - u64::from(m.hp.min(m.max_hp()));
-    if lost == 0 {
-        return 0;
-    }
-    (u64::from(m.level) * 4 * lost).div_ceil(max).max(5)
+pub fn heal_fee(_m: &Mon) -> u64 {
+    0 // release 28a (the owner: "pokemon center heal should be free")
 }
 
 /// What Nurse Joy shows: the team (and a Buddy from Storage), each with its HP, condition and fee.
@@ -3980,7 +3992,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         let m = save.mon(t.mon)?;
         let (hours, xp, points) = training_so_far(t, m, cap, now);
         let level_now = level_for(&m.data().growth, m.xp + xp).max(m.level);
-        Some(json!({ "mon": mon_view(m), "site": t.site, "start": t.start, "hours": t.hours, "focus": t.focus, "level": t.level, "done_hours": (hours * 10.0).round() / 10.0, "ends": t.start + i64::from(t.hours) * 3600, "xp": xp, "level_now": level_now, "points": points }))
+        Some(json!({ "mon": mon_view(m), "site": t.site, "start": t.start, "hours": t.hours, "focus": t.focus, "level": t.level, "done_hours": (hours * 10.0).round() / 10.0, "ends": if t.hours == 0 { 0 } else { t.start + i64::from(t.hours) * 3600 }, "open": t.hours == 0, "xp": xp, "level_now": level_now, "points": points }))
     }).collect();
     let level = save.level();
     json!({
@@ -4608,7 +4620,7 @@ mod tests {
                     Action::Run
                 } else if b.must_switch {
                     Action::Switch { mon: s.lead().unwrap() }
-                } else if b.wild.hp * 3 < b.wild.max_hp() && s.items.get("poke-ball").copied().unwrap_or(0) > 0 {
+                } else if b.wild.hp * 3 < b.wild.max_hp() && s.items.get("poke-ball").copied().unwrap_or(0) > 0 && s.mons.len() < 55 {
                     Action::Catch { ball: "poke-ball".into() }
                 } else {
                     let me = s.mons.iter().find(|m| m.id == b.mine).unwrap();
@@ -4642,6 +4654,7 @@ mod tests {
         // Slower since release 10f (gains at 60%, levels half as much again): about Lv. 13 after 700 battles.
         assert!(lead.level >= 8, "the starter grew: {}", lead.level);
         assert!(lead.moves.len() <= 4);
+        heal_at_center(&mut s, &[]).unwrap(); // (free since release 28a)
         let r = start_battle(&mut s, "cave", 9_000, &mut rng);
         assert!(r.is_ok(), "level 5 opens the cave: {:?}", r.err());
     }
@@ -4695,10 +4708,10 @@ mod tests {
         assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
         assert_eq!(s.mons[0].hp, 0, "still fainted: healing is at the Poké Center");
-        assert_eq!(s.money, 900);
+        assert_eq!(s.money, 950, "release 28a: 5% of the coins (at most 1,000)");
         assert!(start_battle(&mut s, "meadow", 10, &mut rng).unwrap_err().contains("Poké Center"), "no wild battles until healed");
         heal_at_center(&mut s, &[]).unwrap();
-        assert!(s.money < 900, "reviving costs coins (release 11c)");
+        assert_eq!(s.money, 950, "healing is free (release 28a)");
         assert!(start_battle(&mut s, "meadow", 20, &mut rng).is_ok());
     }
 
@@ -5642,8 +5655,9 @@ mod tests {
         let mut s = trainer(&mut rng);
         assert_eq!(s.money, 3000);
         buy(&mut s, "great-ball", 2, 0).unwrap();
-        assert_eq!(s.money, 1800);
-        assert!(buy(&mut s, "ultra-ball", 5, 0).is_err(), "not enough coins");
+        assert_eq!(s.money, 2700, "release 28a: a Great Ball 150");
+        assert!(buy(&mut s, "ultra-ball", 10, 0).is_err(), "not enough coins");
+        assert_eq!(ITEMS.iter().find(|i| i.0 == "poke-ball").unwrap().2, 50, "the owner: a Poké Ball 50");
         assert!(buy(&mut s, "master-ball", 1, 0).is_err(), "not sold");
         let id = s.party[0];
         s.mons[0].hp = 3;
@@ -5879,29 +5893,23 @@ mod joy_and_oak_tests {
     }
 
     #[test]
-    fn nurse_joy_charges_for_healing() {
+    fn nurse_joy_heals_for_free() {
+        // Release 28a (the owner: "pokemon center heal should be free"): hurt, fainted or with a condition, no coins.
         let (mut s, mut rng) = game();
         let id = s.party[0];
-        // Full HP: nothing to pay; a condition alone is cleared for free.
         s.mon_mut(id).unwrap().status = "psn".into();
         s.money = 0;
-        let ev = heal_at_center(&mut s, &[]).unwrap();
-        assert_eq!(ev[0]["paid"], 0);
-        assert!(s.mon(id).unwrap().status.is_empty());
-        // Hurt: a fee; not enough coins, no healing.
         let max = s.mon(id).unwrap().max_hp();
         s.mon_mut(id).unwrap().hp = max / 2;
-        let fee = heal_fee(s.mon(id).unwrap());
-        assert!(fee >= 5);
-        assert!(heal_at_center(&mut s, &[]).is_err());
-        assert_eq!(s.mon(id).unwrap().hp, max / 2, "not healed");
-        s.money = 100;
-        heal_at_center(&mut s, &[]).unwrap();
-        assert_eq!(s.money, 100 - fee);
-        assert_eq!(s.mon(id).unwrap().hp, max);
-        // Fainted: reviving costs 10 a level.
+        assert_eq!(heal_fee(s.mon(id).unwrap()), 0);
+        let ev = heal_at_center(&mut s, &[]).unwrap();
+        assert_eq!(ev[0]["paid"], 0);
+        assert_eq!((s.mon(id).unwrap().hp, s.money), (max, 0));
+        assert!(s.mon(id).unwrap().status.is_empty());
         s.mon_mut(id).unwrap().hp = 0;
-        assert_eq!(heal_fee(s.mon(id).unwrap()), u64::from(s.mon(id).unwrap().level) * 10);
+        assert_eq!(heal_fee(s.mon(id).unwrap()), 0);
+        heal_at_center(&mut s, &[]).unwrap();
+        assert_eq!(s.mon(id).unwrap().hp, max);
         let _ = &mut rng;
     }
 

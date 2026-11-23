@@ -30,14 +30,15 @@ pub fn trade_class(m: &Mon) -> &'static str {
 pub fn trade_fee(m: &Mon) -> u64 {
     let s = m.data();
     match (if m.shiny { sp_shiny_tier(s) } else { sp_tier(s) }).as_str() {
-        "divine" | "special" => 15_000,
-        "shiny_legendary" => 10_000,
-        "legendary" => 7_500,
-        "ultra_rare" => 5_000,
-        "very_rare" => 1_000,
-        "rare" => 500,
-        "uncommon" => 200,
-        _ => 100,
+        // Release 28a: a third of what they were (the owner: "adjust accordingly for everything gold related").
+        "divine" | "special" => 5_000,
+        "shiny_legendary" => 3_300,
+        "legendary" => 2_500,
+        "ultra_rare" => 1_700,
+        "very_rare" => 350,
+        "rare" => 170,
+        "uncommon" => 70,
+        _ => 30,
     }
 }
 

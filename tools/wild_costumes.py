@@ -16,6 +16,7 @@ How often they turn up is in src/wild.rs (`COSTUMES`).
 Run: python tools/wild_costumes.py   (adds them to data/wild.json; tools/wild_data.py keeps them on a rebuild)
 """
 import json, pathlib, urllib.request, io, colorsys, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -142,11 +143,14 @@ def armor(im, back):
 def draw(slug, base_id, how, view):
     if how == "same":
         return fetch(f"{view}{base_id}.png")
-    im = fetch(f"{view}{base_id}.png")
-    back = view.startswith("back")
-    if how.startswith("poncho:"): return poncho(im, how.split(":")[1], back)
-    if how == "detective": return detective(im, back)
-    if how == "armor": return armor(im, back)
+    im = fetch(f"{view}{base_id}.png").copy()
+    back, shiny = view.startswith("back"), "shiny" in view
+    # Release 27c: drawn properly (tools/wild_costume_art.py): a hood and a draped poncho, a full suit of armour, a
+    # deerstalker; shinies in their Pokemon's shiny colours.
+    import wild_costume_art as art
+    if how.startswith("poncho:"): return art.poncho(im, how.split(":")[1], back, shiny)
+    if how == "detective": return art.detective(im, back)
+    if how == "armor": return art.armor(im, back, shiny)
     return im
 
 
