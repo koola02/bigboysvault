@@ -412,7 +412,7 @@ pub(crate) fn start_special(save: &mut Save, wild: Mon, area: &str, tier: &str, 
     let mine_name = m.data().name.clone();
     let mut ev = vec![appear];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into(), bench: vec![], foe_down: 0, foe_switched: false, opp: None };
+    let mut b = Battle { wild, area: area.into(), tier: tier.into(), mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: npc.into(), legend: legend.into(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false };
     let mine = save.mon(mon).expect("checked").clone();
     let fk = b.foe_kind();
     abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, fk, &mut ev);

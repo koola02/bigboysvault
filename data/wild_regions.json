@@ -12465,6 +12465,15 @@
               "p": "zeraora",
               "w": 1,
               "level": 34
+            },
+            {
+              "p": "vulpix-alola",
+              "w": 10
+            },
+            {
+              "p": "ninetales-alola",
+              "w": 3,
+              "level": 34
             }
           ]
         },
@@ -12825,6 +12834,15 @@
               "p": "zeraora",
               "w": 1,
               "level": 36
+            },
+            {
+              "p": "zorua-hisui",
+              "w": 10
+            },
+            {
+              "p": "zoroark-hisui",
+              "w": 3,
+              "level": 36
             }
           ]
         },
@@ -13062,6 +13080,18 @@
               "p": "zeraora",
               "w": 1,
               "level": 37
+            },
+            {
+              "p": "mr-mime-galar",
+              "w": 6
+            },
+            {
+              "p": "corsola-galar",
+              "w": 10
+            },
+            {
+              "p": "qwilfish-hisui",
+              "w": 10
             }
           ]
         },
@@ -13373,6 +13403,15 @@
               "p": "zeraora",
               "w": 1,
               "level": 38
+            },
+            {
+              "p": "darumaka-galar",
+              "w": 10
+            },
+            {
+              "p": "darmanitan-galar-standard",
+              "w": 3,
+              "level": 37
             }
           ]
         },
@@ -13581,6 +13620,19 @@
               "p": "zeraora",
               "w": 1,
               "level": 40
+            },
+            {
+              "p": "sandshrew-alola",
+              "w": 10
+            },
+            {
+              "p": "sandslash-alola",
+              "w": 3,
+              "level": 39
+            },
+            {
+              "p": "yamask-galar",
+              "w": 10
             }
           ]
         },
@@ -14075,6 +14127,10 @@
               "p": "zeraora",
               "w": 1,
               "level": 45
+            },
+            {
+              "p": "sneasel-hisui",
+              "w": 10
             }
           ]
         },
@@ -15661,6 +15717,10 @@
               "p": "tatsugiri-stretchy-mega",
               "w": 1,
               "level": 40
+            },
+            {
+              "p": "wooper-paldea",
+              "w": 10
             }
           ]
         },
@@ -18648,6 +18708,24 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 46
+            },
+            {
+              "p": "diglett-alola",
+              "w": 10
+            },
+            {
+              "p": "dugtrio-alola",
+              "w": 3,
+              "level": 46
+            },
+            {
+              "p": "ponyta-galar",
+              "w": 10
+            },
+            {
+              "p": "rapidash-galar",
+              "w": 3,
+              "level": 46
             }
           ],
           "min_tier": "rare"
@@ -19498,6 +19576,19 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 48
+            },
+            {
+              "p": "meowth-galar",
+              "w": 10
+            },
+            {
+              "p": "slowpoke-galar",
+              "w": 10
+            },
+            {
+              "p": "slowbro-galar",
+              "w": 3,
+              "level": 48
             }
           ],
           "min_tier": "rare"
@@ -20087,6 +20178,10 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 49
+            },
+            {
+              "p": "weezing-galar",
+              "w": 3
             }
           ],
           "min_tier": "rare"
@@ -20726,6 +20821,20 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 50
+            },
+            {
+              "p": "geodude-alola",
+              "w": 10
+            },
+            {
+              "p": "graveler-alola",
+              "w": 6,
+              "level": 47
+            },
+            {
+              "p": "golem-alola",
+              "w": 3,
+              "level": 49
             }
           ],
           "min_tier": "rare"
@@ -21415,6 +21524,24 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 52
+            },
+            {
+              "p": "meowth-alola",
+              "w": 10
+            },
+            {
+              "p": "persian-alola",
+              "w": 3,
+              "level": 51
+            },
+            {
+              "p": "zigzagoon-galar",
+              "w": 10
+            },
+            {
+              "p": "linoone-galar",
+              "w": 6,
+              "level": 51
             }
           ],
           "min_tier": "rare"
@@ -21962,6 +22089,19 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 53
+            },
+            {
+              "p": "grimer-alola",
+              "w": 10
+            },
+            {
+              "p": "muk-alola",
+              "w": 3,
+              "level": 52
+            },
+            {
+              "p": "farfetchd-galar",
+              "w": 6
             }
           ],
           "min_tier": "rare"
@@ -22495,6 +22635,10 @@
               "p": "victreebel-mega",
               "w": 1,
               "level": 57
+            },
+            {
+              "p": "raichu-alola",
+              "w": 3
             }
           ],
           "min_tier": "rare"

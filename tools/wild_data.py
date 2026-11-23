@@ -298,6 +298,8 @@ SHINY_UP = {"common": "uncommon", "uncommon": "rare", "rare": "very_rare", "very
 #   common           first stages that evolve (babies too)
 # In that order of priority.
 PARADOX = {"great-tusk", "scream-tail", "brute-bonnet", "flutter-mane", "slither-wing", "sandy-shocks", "roaring-moon", "walking-wake", "gouging-fire", "raging-bolt", "iron-treads", "iron-bundle", "iron-hands", "iron-jugulis", "iron-moth", "iron-thorns", "iron-valiant", "iron-leaves", "iron-boulder", "iron-crown"}
+# The Ultra Beasts (release 23h): Epic, shiny Celestial, as the Paradox Pokemon.
+ULTRA_BEASTS = {"nihilego", "buzzwole", "pheromosa", "xurkitree", "celesteela", "kartana", "guzzlord", "poipole", "naganadel", "stakataka", "blacephalon"}
 def tier(slug):
     n = nodes[slug]
     sp = species_data[slug]
@@ -305,7 +307,7 @@ def tier(slug):
         return "shiny_legendary", "divine"
     if slug in MEGAS:
         return "ultra_rare", "legendary"
-    if slug in PARADOX:
+    if slug in PARADOX or slug in ULTRA_BEASTS:
         return "legendary", "shiny_legendary"
     if slug in PSEUDO_FINAL or slug in ULTRA:
         return "legendary", "legendary"
@@ -394,6 +396,11 @@ with cf.ThreadPoolExecutor(12) as pool:
         text = next((e["short_effect"] for e in a.get("effect_entries", []) if e["language"]["name"] == "en"), "")
         flavor = next((e["flavor_text"] for e in reversed(a.get("flavor_text_entries", [])) if e["language"]["name"] == "en"), "")
         abilities[aname] = {"name": en(a["names"]) or aname.replace("-", " ").title(), "text": (flavor or text).replace(chr(10), " ").replace(chr(12), " ")}
+
+# Regional forms (release 23h, tools/wild_regional.py): Pokemon of their own, as the Megas are.
+sys.path.insert(0, str(ROOT / "tools"))
+import wild_regional
+wild_regional.add(species, moves, get)
 
 # Each move's shape for the animations (tools/wild_moveflags.py, release 13d), kept when the data is rebuilt.
 FLAGS = ROOT / "data" / "wild_moveflags.json"

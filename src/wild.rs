@@ -114,6 +114,10 @@ pub struct Species {
     pub height: u32,
     #[serde(default)]
     pub female_form: String,
+    /// A regional form's own Pokémon ("vulpix" for Alolan Vulpix; release 23h, tools/wild_regional.py): it lives where
+    /// it fits, not wherever its generation does.
+    #[serde(default)]
+    pub regional: String,
     #[serde(default)]
     pub forms: Vec<Form>,
     pub name: String,
@@ -269,7 +273,7 @@ static TIER_REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 /// its shiny never under Epic, whatever is set; a Legendary's Mega stays Celestial, rarer still.
 pub fn sp_tier(s: &Species) -> String {
     let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.0.clone())).unwrap_or_else(|| s.tier.clone());
-    if is_paradox(&s.slug) {
+    if is_paradox(&s.slug) || is_ultra_beast(&s.slug) {
         return tier_at_least(t, "legendary");
     }
     if s.mega.is_empty() { t } else { tier_at_least(t, "ultra_rare") }
@@ -280,10 +284,27 @@ pub const PARADOX: [&str; 20] = ["great-tusk", "scream-tail", "brute-bonnet", "f
 pub fn is_paradox(slug: &str) -> bool {
     PARADOX.contains(&slug)
 }
+/// Pokédex notes (release 23h, the approved plan: "look-alike Pokédex notes"): Pokémon that look alike without being
+/// family ("look": they grew alike in different places), and the Paradox Pokémon's ancient ("past") or future
+/// ("future") likeness of a Pokémon of today.
+pub const KIN: [(&str, &str, &str); 24] = [
+    ("wiglett", "diglett", "look"), ("wugtrio", "dugtrio", "look"), ("toedscool", "tentacool", "look"), ("toedscruel", "tentacruel", "look"),
+    ("great-tusk", "donphan", "past"), ("scream-tail", "jigglypuff", "past"), ("brute-bonnet", "amoonguss", "past"), ("flutter-mane", "misdreavus", "past"),
+    ("slither-wing", "volcarona", "past"), ("sandy-shocks", "magneton", "past"), ("roaring-moon", "salamence", "past"), ("walking-wake", "suicune", "past"),
+    ("gouging-fire", "entei", "past"), ("raging-bolt", "raikou", "past"), ("iron-treads", "donphan", "future"), ("iron-bundle", "delibird", "future"),
+    ("iron-hands", "hariyama", "future"), ("iron-jugulis", "hydreigon", "future"), ("iron-moth", "volcarona", "future"), ("iron-thorns", "tyranitar", "future"),
+    ("iron-valiant", "gardevoir", "future"), ("iron-leaves", "virizion", "future"), ("iron-boulder", "terrakion", "future"), ("iron-crown", "cobalion", "future"),
+];
+/// The Ultra Beasts (release 23h, the approved plan: "Ultra Beasts: Epic (shiny Celestial) like Paradox"): visitors
+/// from beyond the rifts. Caught best with a Beast Ball.
+pub const ULTRA_BEASTS: [&str; 11] = ["nihilego", "buzzwole", "pheromosa", "xurkitree", "celesteela", "kartana", "guzzlord", "poipole", "naganadel", "stakataka", "blacephalon"];
+pub fn is_ultra_beast(slug: &str) -> bool {
+    ULTRA_BEASTS.contains(&slug)
+}
 /// Its shiny's rarity now.
 pub fn sp_shiny_tier(s: &Species) -> String {
     let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.1.clone())).unwrap_or_else(|| s.shiny_tier.clone());
-    if is_paradox(&s.slug) {
+    if is_paradox(&s.slug) || is_ultra_beast(&s.slug) {
         return tier_at_least(t, "shiny_legendary");
     }
     if s.mega.is_empty() { t } else { tier_at_least(t, "legendary") }
@@ -337,6 +358,9 @@ pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result
         if is_paradox(&s.slug) && (tier_at_least(t.clone(), "legendary") != *t || tier_at_least(st.clone(), "shiny_legendary") != *st) {
             return Err(format!("{} is a Paradox Pokémon: Epic or rarer, and its shiny Celestial or rarer.", s.name));
         }
+        if is_ultra_beast(&s.slug) && (tier_at_least(t.clone(), "legendary") != *t || tier_at_least(st.clone(), "shiny_legendary") != *st) {
+            return Err(format!("{} is an Ultra Beast: Epic or rarer, and its shiny Celestial or rarer.", s.name));
+        }
         if *t == s.tier && *st == s.shiny_tier {
             map.remove(slug);
         } else {
@@ -367,6 +391,7 @@ pub fn data_json() -> String {
     v["tools"] = tool_catalog();
     v["breakables"] = break_catalog();
     v["story"] = story_catalog();
+    v["kin"] = json!(KIN.iter().map(|(a, b, k)| json!([a, b, k])).collect::<Vec<_>>());
     if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
         for (slug, (t, st)) in o.iter() {
             if let Some(e) = sp.get_mut(slug) {
@@ -544,7 +569,7 @@ pub fn catch_chance(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64
 // ---------------------------------------------------------------- items and the shop
 
 /// (key, name, price in coins). Coins are only for this game: there is nothing to buy with real money.
-pub const ITEMS: [(&str, &str, u32); 46] = [
+pub const ITEMS: [(&str, &str, u32); 48] = [
     ("poke-ball", "Poké Ball", 200),
     ("great-ball", "Great Ball", 600),
     ("ultra-ball", "Ultra Ball", 1200),
@@ -596,7 +621,15 @@ pub const ITEMS: [(&str, &str, u32); 46] = [
     ("rock-hammer", "Rock Hammer", 100),
     ("ice-pick", "Ice Pick", 100),
     ("pry-bar", "Pry Bar", 60),
+    // Release 23h: the Beast Ball (5× on Ultra Beasts, hardly works on anything else) and the Mega Stone (kept, not
+    // used up: lets one of the trainer's Pokémon Mega Evolve once a battle).
+    ("beast-ball", "Beast Ball", 2500),
+    ("mega-stone", "Mega Stone", 40000),
 ];
+/// The Trainer Level a Beast Ball and a Mega Stone are sold from (the Frostveil Tundra, where the rifts open; the
+/// Duskmire Marsh, where wild Megas start).
+pub const BEAST_BALL_LEVEL: u32 = 30;
+pub const MEGA_STONE_LEVEL: u32 = 45;
 
 fn item_name(key: &str) -> &'static str {
     ITEMS.iter().find(|i| i.0 == key).map(|i| i.1).or_else(|| RARE_ITEMS.iter().find(|i| i.0 == key).map(|i| i.1)).unwrap_or("Item")
@@ -605,7 +638,7 @@ fn ball_bonus(key: &str) -> Option<f64> {
     match key {
         // The Great, Ultra and Master Balls' strength is in their own rows of the catch table (release 17a).
         "poke-ball" | "heal-ball" | "friend-ball" | "luxury-ball" | "great-ball" | "ultra-ball" | "master-ball" => Some(1.0),
-        "quick-ball" | "timer-ball" | "dusk-ball" | "net-ball" | "dive-ball" | "nest-ball" | "repeat-ball" | "level-ball" => Some(1.0),
+        "quick-ball" | "timer-ball" | "dusk-ball" | "net-ball" | "dive-ball" | "nest-ball" | "repeat-ball" | "level-ball" | "beast-ball" => Some(1.0),
         _ => None,
     }
 }
@@ -627,6 +660,7 @@ pub fn ball_mult(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64> {
         "nest-ball" => if w.level < 30 { (f64::from(41 - w.level) / 10.0).max(1.0) } else { 1.0 },
         "repeat-ball" => if save.caught.contains(&w.sp) { 3.5 } else { 1.0 },
         "level-ball" => if mine >= w.level * 4 { 8.0 } else if mine >= w.level * 2 { 4.0 } else if mine > w.level { 2.0 } else { 1.0 },
+        "beast-ball" => if is_ultra_beast(&w.sp) { 5.0 } else { 0.1 },
         _ => plain,
     })
 }
@@ -746,6 +780,9 @@ pub struct Mon {
     pub mint: String,
     #[serde(default)]
     pub everstone: bool,
+    /// The Mega it is for this battle (release 23h); "" outside battles.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mega: String,
     // ------------------------------------------------------------ who it is (release 13b; the owner, 22 Nov 2026:
     // "add in more unique identifiers ... even gender matters")
     /// "m", "f" or "" (genderless).
@@ -877,6 +914,11 @@ fn old_xp_for(growth: &str, level: u32) -> u64 {
 
 impl Mon {
     pub fn data(&self) -> &'static Species {
+        if !self.mega.is_empty() {
+            if let Some(s) = species(&self.mega) {
+                return s;
+            }
+        }
         species(&self.sp).expect("known species")
     }
     /// The stat (0 HP .. 5 Speed) at this level, with this Pokémon's own strengths (IVs), its nature and its training.
@@ -974,7 +1016,7 @@ impl Mon {
         let pers = rng.below(PERSONALITIES.len() as u32) as u8;
         let form = if s.forms.is_empty() { String::new() } else { s.forms[rng.below(s.forms.len() as u32) as usize].key.clone() };
         let dna = birth_dna(rng);
-        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, tag: String::new(), gear: vec![], gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna, parents: String::new() };
+        let mut m = Mon { id: 0, sp, shiny, level, xp: xp_for(&s.growth, level), hp: 0, status: String::new(), sleep: 0, ivs, moves, friend: 70, ball: String::new(), caught: 0, area: String::new(), bonus: [0; 6], away: false, nature, aslot, found: 0, evs: [0; 6], mint: String::new(), everstone: false, mega: String::new(), tag: String::new(), gear: vec![], gender, size, heft, pers, ha: false, form, ot: String::new(), met: level, nick: String::new(), dna, parents: String::new() };
         m.hp = m.max_hp();
         m
     }
@@ -1191,6 +1233,9 @@ pub struct Save {
     pub lore: BTreeSet<String>,
     #[serde(default)]
     pub titles: BTreeSet<String>,
+    /// The real day of the trainer's last rift encounter (release 23h: one a day).
+    #[serde(default)]
+    pub rift_day: i64,
 }
 
 /// The trainer's level from their experience (the owner's table). Trainer Level measures the whole adventure;
@@ -1582,6 +1627,9 @@ pub struct Battle {
     /// A secret place's featured Pokémon (release 16h): the place's id.
     #[serde(default)]
     pub legend: String,
+    /// The trainer's Pokémon Mega Evolved this battle (release 23h: once a battle).
+    #[serde(default)]
+    pub mega_used: bool,
     /// A trainer's Pokémon still to come, in the order they'd send them (release 18b; the owner, 22 Nov 2026: "make the
     /// enemy npc have 2/3/4/5 pokemons not just 1").
     #[serde(default)]
@@ -1645,7 +1693,12 @@ fn best_next(bench: &[Mon], against: &Mon, ace: &str) -> usize {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
-    Fight { slot: usize },
+    Fight {
+        slot: usize,
+        /// Mega Evolve first (release 23h): "" no, or the Mega to become ("1" for its first).
+        #[serde(default)]
+        mega: String,
+    },
     Catch { ball: String },
     Item {
         item: String,
@@ -1672,6 +1725,12 @@ pub fn act(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
 /// Pokémon wake up and thaw when the battle ends (confusion already ends with it). Burn, poison and paralysis stay
 /// until the Pokémon Center, a Full Heal, or `AIL_STEPS` steps of walking (`buddy_walk`).
 fn after_battle(save: &mut Save, ev: &mut Vec<Value>) {
+    for m in &mut save.mons {
+        if !m.mega.is_empty() {
+            m.mega.clear();
+            m.hp = m.hp.min(m.max_hp());
+        }
+    }
     let ids = save.party.clone();
     for id in ids {
         if let Some(m) = save.mon_mut(id) {
@@ -1868,7 +1927,10 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
                 return Ok(ev);
             }
         }
-        Action::Fight { slot } => {
+        Action::Fight { slot, mega } => {
+            if !mega.is_empty() {
+                mega_evolve(save, &mut b, mine_idx, &mega, &mut ev)?;
+            }
             let mine = &mut save.mons[mine_idx];
             if mine.moves.iter().all(|x| x.1 == 0) {
                 my_move = Some("struggle".into());
@@ -2481,13 +2543,111 @@ pub fn engage(save: &mut Save, mon: u64, _now: i64) -> Out {
     let name = p.wild.data().name.clone();
     let mut ev = vec![json!({ "t": "appear", "sp": p.wild.sp, "shiny": p.wild.shiny, "tier": p.tier, "text": format!("You challenged the wild {}{name}!", if p.wild.shiny { "shiny " } else { "" }) })];
     ev.push(json!({ "t": "send", "mon": mon, "text": format!("Go! {mine_name}!") }));
-    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None };
+    let mut b = Battle { wild: p.wild, area: p.area, tier: p.tier, mine: mon, me: Side::default(), foe: Side::default(), fought: vec![mon], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false };
     let mine = save.mon(mon).expect("checked").clone();
     abilities::on_enter(&b.wild, false, &mine, &mut b.me, &mut b.field, Foe::Wild, &mut ev);
     abilities::on_enter(&mine, true, &b.wild, &mut b.foe, &mut b.field, Foe::Wild, &mut ev);
     save.battle = Some(b);
     save.pending = None;
     Ok(ev)
+}
+
+// ---------------------------------------------------------------- rifts and Mega Evolution (release 23h)
+
+/// A rift open this hour (the approved plan: Ultra Beast rift sightings and Paradox time rifts): an Ultra Wormhole in
+/// one Frostveil Tundra place, a time rift in one Duskmire Marsh place, for the first `RIFT_OPEN` seconds of every
+/// real hour, the same for everyone. A trainer can meet one rift Pokémon a day; it is Epic (shiny Celestial) as ever.
+pub struct Rift {
+    pub kind: &'static str,
+    pub area: String,
+    pub sp: String,
+    pub ends: i64,
+}
+pub const RIFT_OPEN: i64 = 20 * 60;
+pub fn rifts(now: i64) -> Vec<Rift> {
+    let hour = now.div_euclid(DAY_SECS);
+    if now - hour * DAY_SECS >= RIFT_OPEN {
+        return vec![];
+    }
+    let mut out = vec![];
+    for (kind, region, list, salt) in [("ultra", 3usize, &ULTRA_BEASTS[..], 0x0B1F_u64), ("time", 4usize, &PARADOX[..], 0x71DE_u64)] {
+        let Some(reg) = DATA.regions.get(region) else { continue };
+        let areas: Vec<&Area> = reg.areas.iter().filter(|a| !a.tied && !a.hidden && !a.secret && a.within.is_empty() && a.map.is_empty() && !a.wild.is_empty()).collect();
+        let kinds: Vec<&str> = list.iter().copied().filter(|k| species(k).is_some()).collect();
+        if areas.is_empty() || kinds.is_empty() {
+            continue;
+        }
+        let mut rng = Rng::seeded(hour as u64 ^ salt);
+        let a = areas[rng.below(areas.len() as u32) as usize];
+        let sp = kinds[rng.below(kinds.len() as u32) as usize];
+        out.push(Rift { kind, area: a.id.clone(), sp: sp.into(), ends: hour * DAY_SECS + RIFT_OPEN });
+    }
+    out
+}
+/// Stepping into a rift: its Pokémon stands on the map, as a wild one does.
+pub fn rift_encounter(save: &mut Save, area_id: &str, now: i64, rng: &mut Rng) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let r = rifts(now).into_iter().find(|r| r.area == area_id).ok_or("The rift has closed.")?;
+    let a = area(&r.area).ok_or("The rift has closed.")?;
+    if map_region(&save.map) != Some(region_index(&a.id)) {
+        return Err("The rift has closed.".into());
+    }
+    if a.unlock > save.level() && !save.pass {
+        return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
+    }
+    let day = now.div_euclid(86_400);
+    if save.rift_day == day {
+        return Err("The rift won't open for you again today.".into());
+    }
+    save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
+    let s = species(&r.sp).ok_or("The rift has closed.")?;
+    let shiny = rng.unit() < 0.05 * if has_charm(save) { 2.0 } else { 1.0 };
+    let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
+    let level = (a.levels[1] + tier_lift(tier)).max(min_level(&r.sp));
+    let mut wild = Mon::new(&r.sp, level, shiny, rng);
+    if rng.below(HIDDEN_ABILITY_ODDS) == 0 && !wild.data().hidden.is_empty() {
+        wild.ha = true;
+    }
+    save.rift_day = day;
+    save.seen.insert(r.sp.clone());
+    save.last_encounter = now;
+    let what = if r.kind == "ultra" { "Something came through the Ultra Wormhole" } else { "Something stepped out of the time rift" };
+    let text = format!("{what}: a wild {}{}!", if shiny { "shiny " } else { "" }, s.name);
+    save.pending = Some(Pending { wild, area: a.id.clone(), tier: tier.into(), at: now });
+    Ok(vec![json!({ "t": "spot", "sp": r.sp, "shiny": shiny, "tier": tier, "level": level, "text": text, "rift": r.kind })])
+}
+
+/// The Megas a Pokémon can become.
+pub fn mega_forms(sp: &str) -> Vec<&'static str> {
+    let mut v: Vec<&'static str> = DATA.species.values().filter(|s| s.mega == sp && !s.slug.ends_with("-primal")).map(|s| s.slug.as_str()).collect();
+    v.sort_unstable();
+    v
+}
+/// Mega Evolution (release 23h, the approved plan: "Player Mega Evolution once per battle with a Mega Stone"): with a
+/// Mega Stone in the bag, the trainer's Pokémon out now becomes its Mega until the battle ends.
+fn mega_evolve(save: &mut Save, b: &mut Battle, idx: usize, pick: &str, ev: &mut Vec<Value>) -> Result<(), String> {
+    if b.mega_used {
+        return Err("Only one Mega Evolution a battle.".into());
+    }
+    if save.items.get("mega-stone").copied().unwrap_or(0) == 0 {
+        return Err("You need a Mega Stone.".into());
+    }
+    let m = &mut save.mons[idx];
+    if !m.mega.is_empty() {
+        return Err(format!("{} has already Mega Evolved.", m.data().name));
+    }
+    let forms = mega_forms(&m.sp);
+    let form = if pick == "1" { forms.first().copied() } else { forms.iter().copied().find(|f| *f == pick) }.ok_or_else(|| format!("{} can't Mega Evolve.", m.data().name))?;
+    let before = m.data().name.clone();
+    let hp_part = f64::from(m.hp) / f64::from(m.max_hp().max(1));
+    m.mega = form.to_string();
+    m.hp = ((f64::from(m.max_hp()) * hp_part).round() as u32).clamp(u32::from(m.hp > 0), m.max_hp());
+    b.mega_used = true;
+    let after = mega_name(m.data());
+    ev.push(json!({ "t": "mega", "mon": m.id, "sp": form, "from": m.sp, "shiny": m.shiny, "text": format!("{before} is reacting to the Mega Stone! {before} Mega Evolved into {after}!") }));
+    Ok(())
 }
 
 // ---------------------------------------------------------------- the Pokémon Buddy
@@ -3104,7 +3264,20 @@ pub fn buy(save: &mut Save, item: &str, qty: u32, now: i64) -> Out {
     }
     let rare = RARE_ITEMS.iter().find(|i| i.0 == item);
     let (name, price) = match (ITEMS.iter().find(|i| i.0 == item), rare) {
-        (Some(i), _) => (i.1, i.2),
+        (Some(i), _) => {
+            let need = match i.0 {
+                "beast-ball" => BEAST_BALL_LEVEL,
+                "mega-stone" => MEGA_STONE_LEVEL,
+                _ => 0,
+            };
+            if save.level() < need {
+                return Err(format!("Reach Trainer Level {need} to buy a {}.", i.1));
+            }
+            if i.0 == "mega-stone" && (qty > 1 || save.items.get("mega-stone").copied().unwrap_or(0) > 0) {
+                return Err("You already have a Mega Stone. One is all you need.".into());
+            }
+            (i.1, i.2)
+        }
         (None, Some(r)) => {
             if !rare_shelf(now).iter().any(|x| x.0 == item) {
                 return Err(format!("{} isn't on the shelf right now. The rare shelf changes every 6 hours.", r.1));
@@ -3463,6 +3636,7 @@ fn mon_view(m: &Mon) -> Value {
         "title": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].1, "pers": PERSONALITIES[usize::from(m.pers) % PERSONALITIES.len()].0,
         "characteristic": m.characteristic(), "height": m.height(), "weight": m.weight(), "size": m.size, "heft": m.heft, "size_class": size_class(m.size),
         "ot": m.ot, "met": m.met, "parents": m.parents, "gear": m.gear, "idno": id_no(m.id), "judge": m.ivs.map(judge), "dna": m.dna,
+        "mega": m.mega, "megas": mega_forms(&m.sp),
     })
 }
 
@@ -3516,6 +3690,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "daycare": daycare, "train": json!({ "slots": train_slots(save.level()), "cap": cap, "free_left": FREE_TRAININGS.saturating_sub(save.trainings), "fee_per_level": FEE_PER_LEVEL, "hours": train_hours(level), "now": now }),
         "learn": save.learn.iter().map(|(id, m)| json!({ "mon": id, "move": m })).collect::<Vec<_>>(),
         "night": is_night(now),
+        "rifts": rifts(now).iter().map(|r| json!({ "kind": r.kind, "area": r.area, "map": area(&r.area).map(|a| a.map.clone()).unwrap_or_default(), "area_name": area(&r.area).map(|a| a.name.clone()).unwrap_or_default(), "ends": r.ends - now, "used": save.rift_day == now.div_euclid(86_400) })).collect::<Vec<_>>(),
         "outbreak": outbreak(now).map(|(aid, sp)| json!({ "area": aid, "area_name": area(&aid).map(|a| a.name.clone()).unwrap_or_default(), "sp": sp, "name": species(&sp).map(|s| s.name.clone()).unwrap_or_default(), "dex": species(&sp).map_or(0, |s| s.id), "ends": (now.div_euclid(DAY_SECS) + 1) * DAY_SECS - now })),
         "shiny_charm": has_charm(save), "charm_kinds": CHARM_KINDS,
         "secrets": secrets_view(save, now),
@@ -3525,7 +3700,7 @@ pub fn view(save: &Save, now: i64) -> Value {
 
 fn battle_view(b: &Battle) -> Value {
     json!({ "foe_left": b.bench.iter().filter(|m| m.hp > 0).count() + usize::from(b.wild.hp > 0), "foe_down": b.foe_down,
-        "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "trainer": opponent(b).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
+        "wild": mon_view(&b.wild), "area": b.area, "tier": b.tier, "npc": b.npc, "mega_used": b.mega_used, "trainer": opponent(b).map(|t| t.name), "legend": b.legend, "mine": b.mine, "must_switch": b.must_switch, "turn": b.turn, "weather": b.field.weather,
         "me_confused": b.me.confused > 0, "foe_confused": b.foe.confused > 0, "me_love": b.me.infatuated, "foe_love": b.foe.infatuated,
         "me_stages": b.me.stages, "foe_stages": b.foe.stages, "me_seeded": b.me.seeded, "foe_seeded": b.foe.seeded, "field": engine::field_view(&b.field) })
 }
@@ -3702,6 +3877,15 @@ pub fn offer_signatures(s: &mut Save) {
 /// Carries an older save over to today's level tables: every Pokémon and the trainer keep their level and their share
 /// of the way to the next one.
 pub fn upgrade(s: &mut Save) {
+    // A Mega lasts only for its battle (release 23h).
+    if s.battle.is_none() {
+        for m in &mut s.mons {
+            if !m.mega.is_empty() {
+                m.mega.clear();
+                m.hp = m.hp.min(m.max_hp());
+            }
+        }
+    }
     move_to_big_valley(s);
     move_to_big_highlands(s);
     move_to_big_coast(s);
@@ -3886,7 +4070,7 @@ mod tests {
         }
     }
 
-    fn trainer(rng: &mut Rng) -> Save {
+    pub(super) fn trainer(rng: &mut Rng) -> Save {
         let mut s = Save::default();
         set_character(&mut s, "ash", "Red", 1).unwrap();
         choose_starter(&mut s, "charmander", 1, rng).unwrap();
@@ -3949,14 +4133,15 @@ mod tests {
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
             let found = |sp: &str| wild.iter().any(|a| a.wild.iter().any(|w| w.p == sp));
             // (Megas come with Region 5; a female form turns up as its kind's females.)
-            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && !DATA.species.values().any(|b| &b.female_form == *k)) {
+            for (slug, s) in DATA.species.iter().filter(|(k, s)| g.contains(&s.gen) && s.mega.is_empty() && s.regional.is_empty() && !DATA.species.values().any(|b| &b.female_form == *k)) {
                 assert!(found(slug), "{slug} (Generation {}) can't turn up in {rid}", s.gen);
                 if s.legend {
                     assert!(wild.iter().all(|a| a.wild.iter().any(|w| &w.p == slug)), "{slug} is in every wild place of {rid}");
                 }
             }
             for a in &wild {
-                assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| g.contains(&s.gen))), "only {rid}'s generations in {}", a.id);
+                // (A regional form counts with its own generation or its Pokémon's: Alolan Vulpix is Generation 7 and 1.)
+                assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| g.contains(&s.gen) || species(&s.regional).is_some_and(|b| g.contains(&b.gen)))), "only {rid}'s generations in {}", a.id);
                 let mut rng = Rng::seeded(11);
                 let mut tiers: HashMap<&str, u32> = HashMap::new();
                 for _ in 0..100_000 {
@@ -4082,7 +4267,7 @@ mod tests {
                     Action::Catch { ball: "poke-ball".into() }
                 } else {
                     let me = s.mons.iter().find(|m| m.id == b.mine).unwrap();
-                    Action::Fight { slot: me.moves.iter().position(|m| m.1 > 0).unwrap_or(0) }
+                    Action::Fight { slot: me.moves.iter().position(|m| m.1 > 0).unwrap_or(0), mega: String::new() }
                 };
                 let ev = act(&mut s, action, 1000 + t * 600, &mut rng).unwrap();
                 for e in &ev {
@@ -4129,7 +4314,7 @@ mod tests {
                 if weaken {
                     w.hp = 1;
                 }
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
                 let ev = act(&mut s, Action::Catch { ball: "poke-ball".into() }, 5, &mut rng).unwrap();
                 got += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4160,8 +4345,8 @@ mod tests {
         s.mons[0].hp = 1;
         let mut w = Mon::new("entei", 40, false, &mut rng);
         w.moves = vec![("bite".into(), 25)];
-        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
-        let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
+        s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: "ultra_rare".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
+        let ev = act(&mut s, Action::Fight { slot: 0, mega: String::new() }, 5, &mut rng).unwrap();
         assert!(ev.iter().any(|e| e["result"] == "lost"), "{ev:?}");
         assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 12, 30), "no jump back to the village");
         assert_eq!(s.mons[0].hp, 0, "still fainted: healing is at the Poké Center");
@@ -4184,7 +4369,7 @@ mod tests {
                 let mut s = trainer(&mut rng);
                 s.items.insert(ball.into(), 1);
                 let w = Mon::new("lapras", 10, false, &mut rng);
-                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
+                s.battle = Some(Battle { wild: w, area: "lake".into(), tier: "uncommon".into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4205,7 +4390,7 @@ mod tests {
                 s.items.insert(ball.into(), 1);
                 let mut w = Mon::new(sp, 40, false, &mut rng);
                 w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
+                s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
                 n += u32::from(ev.iter().any(|e| e["t"] == "caught"));
             }
@@ -4335,7 +4520,7 @@ mod tests {
         s.mons.iter_mut().for_each(|m| { m.level = 90; m.hp = m.max_hp(); m.moves = vec![("tackle".into(), 35)]; });
         let (mut sent, mut done, coins0, mut sends) = (0, false, s.money, Vec::<String>::new());
         for _ in 0..80 {
-            let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
+            let ev = act(&mut s, Action::Fight { slot: 0, mega: String::new() }, 5, &mut rng).unwrap();
             sent += ev.iter().filter(|e| e["t"] == "foe_send").count();
             sends.extend(ev.iter().filter(|e| e["t"] == "foe_send").map(|e| e["mon"]["sp"].as_str().unwrap_or("").to_string()));
             if ev.iter().any(|e| e["t"] == "end") {
@@ -4511,7 +4696,7 @@ mod tests {
         s.map = "azure".into();
         s.x = 1;
         s.y = 1;
-        s.battle = Some(Battle { wild: Mon::new("pidgey", 3, false, &mut rng), area: "meadow".into(), tier: "common".into(), mine: pid, me: Side::default(), foe: Side::default(), fought: vec![pid], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None });
+        s.battle = Some(Battle { wild: Mon::new("pidgey", 3, false, &mut rng), area: "meadow".into(), tier: "common".into(), mine: pid, me: Side::default(), foe: Side::default(), fought: vec![pid], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
         rescue(&mut s, 1000).unwrap();
         assert!(s.battle.is_none());
         assert_eq!((s.x, s.y), AZUREPORT_CENTER);
@@ -4676,10 +4861,10 @@ mod tests {
             ch.moves = vec![("scratch".into(), 35)];
             let mut bu = Mon::new("bulbasaur", 30, false, &mut rng);
             bu.moves = vec![("tackle".into(), 35)];
-            s.battle = Some(Battle { wild: ch, area: "old_mill".into(), tier: "common".into(), mine: sq, me: Side::default(), foe: Side::default(), fought: vec![sq], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: "rocket_mill_1".into(), legend: String::new(), bench: vec![bu], foe_down: 0, foe_switched: false, opp: None });
+            s.battle = Some(Battle { wild: ch, area: "old_mill".into(), tier: "common".into(), mine: sq, me: Side::default(), foe: Side::default(), fought: vec![sq], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: "rocket_mill_1".into(), legend: String::new(), bench: vec![bu], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
             for _ in 0..3 {
                 s.mon_mut(sq).unwrap().hp = 999;
-                let Ok(ev) = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng) else { break };
+                let Ok(ev) = act(&mut s, Action::Fight { slot: 0, mega: String::new() }, 5, &mut rng) else { break };
                 if ev.iter().any(|e| e["t"] == "foe_back") {
                     assert_eq!(s.battle.as_ref().unwrap().wild.sp, "bulbasaur");
                     switched += 1;
@@ -4706,7 +4891,7 @@ mod tests {
         s.mons.iter_mut().for_each(|m| { m.level = 60; m.hp = m.max_hp(); m.moves = vec![("tackle".into(), 35)]; });
         let mut done = false;
         for _ in 0..20 {
-            let ev = act(&mut s, Action::Fight { slot: 0 }, 5, &mut rng).unwrap();
+            let ev = act(&mut s, Action::Fight { slot: 0, mega: String::new() }, 5, &mut rng).unwrap();
             if ev.iter().any(|e| e["t"] == "end") {
                 done = true;
                 break;
@@ -4771,7 +4956,7 @@ mod tests {
         let battle = |sp: &str, level: u32, tier: &str, hp_part: f64, rng: &mut Rng| {
             let mut w = Mon::new(sp, level, false, rng);
             w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
-            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None }
+            Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false }
         };
         let s = trainer(&mut rng);
         // The owner's example (release 17c): Divine, Lv. 80, a quarter of its HP, Master Ball: 20% × 0.25 = 5%.
@@ -5420,7 +5605,7 @@ mod ball_tests {
         let mut w = Mon::new("magikarp", 5, false, &mut rng);
         w.hp = w.max_hp();
         let mine = s.party[0];
-        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None };
+        let mut b = Battle { wild: w, area: "lake".into(), tier: "common".into(), mine, me: Side::default(), foe: Side::default(), fought: vec![mine], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false };
         assert_eq!(ball_mult(&s, &b, "quick-ball", 100), Some(5.0));
         assert_eq!(ball_mult(&s, &b, "net-ball", 100), Some(3.5), "Water");
         assert_eq!(ball_mult(&s, &b, "dive-ball", 100), Some(3.5), "by the lake");
@@ -5581,5 +5766,89 @@ mod min_tier_tests {
             }
         }
     }
-}
 
+    /// Release 23h: Ultra Beasts are Epic (shiny Celestial) and a Beast Ball is for them; regional forms are Rare.
+    #[test]
+    fn ultra_beasts_regional_forms_and_the_beast_ball() {
+        for k in ULTRA_BEASTS {
+            let s = species(k).unwrap_or_else(|| panic!("{k}"));
+            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("legendary", "shiny_legendary"), "{k}");
+        }
+        let c = Connection::open_in_memory().unwrap();
+        assert!(set_tiers(&c, &[("nihilego".into(), "uncommon".into(), "rare".into())]).unwrap_err().contains("Ultra Beast"));
+        for k in ["vulpix-alola", "zoroark-hisui", "golem-alola", "wooper-paldea"] {
+            let s = species(k).unwrap_or_else(|| panic!("{k}"));
+            assert_eq!(sp_tier(s), "rare", "{k}");
+            assert!(s.name.contains(' '), "{}", s.name);
+        }
+        assert!(species("vulpix-alola").unwrap().evolves.iter().any(|e| e.into == "ninetales-alola"));
+        // Every regional form lives somewhere.
+        for k in ["vulpix-alola", "corsola-galar", "grimer-alola"] {
+            assert!(DATA.regions.iter().flat_map(|r| r.areas.iter()).any(|a| a.wild.iter().any(|w| w.p == k)), "{k}");
+        }
+        let mut rng = Rng::seeded(3);
+        let s = super::tests::trainer(&mut rng);
+        let me = s.party[0];
+        let mut b = Battle { wild: Mon::new("nihilego", 40, false, &mut rng), area: "whitepine".into(), tier: "legendary".into(), mine: me, me: Side::default(), foe: Side::default(), fought: vec![me], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false };
+        assert_eq!(ball_mult(&s, &b, "beast-ball", 0), Some(5.0));
+        b.wild = Mon::new("snorunt", 40, false, &mut rng);
+        assert_eq!(ball_mult(&s, &b, "beast-ball", 0), Some(0.1));
+    }
+
+    /// Release 23h: with a Mega Stone, the trainer's Pokémon Mega Evolves once a battle and is itself again after.
+    #[test]
+    fn mega_evolution_once_a_battle() {
+        let mut rng = Rng::seeded(11);
+        let mut s = super::tests::trainer(&mut rng);
+        let mut mine = Mon::new("lucario", 50, false, &mut rng);
+        mine.id = 900;
+        mine.moves = vec![("aura-sphere".into(), 20)];
+        s.mons.push(mine);
+        s.party = vec![900];
+        let mut w = Mon::new("magikarp", 50, false, &mut rng);
+        w.moves = vec![("splash".into(), 40)];
+        let battle = |w: Mon| Battle { wild: w, area: "fogmire".into(), tier: "common".into(), mine: 900, me: Side::default(), foe: Side::default(), fought: vec![900], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false };
+        s.battle = Some(battle(w.clone()));
+        let err = act(&mut s, Action::Fight { slot: 0, mega: "1".into() }, 5, &mut rng).unwrap_err();
+        assert!(err.contains("Mega Stone"), "{err}");
+        s.items.insert("mega-stone".into(), 1);
+        let mut big = w.clone();
+        big.level = 100;
+        big.hp = big.max_hp();
+        s.battle = Some(battle(big));
+        let ev = act(&mut s, Action::Fight { slot: 0, mega: "1".into() }, 5, &mut rng).unwrap();
+        assert!(ev.iter().any(|e| e["t"] == "mega" && e["sp"] == "lucario-mega"), "{ev:?}");
+        if s.battle.is_some() {
+            assert_eq!(s.mon(900).unwrap().data().slug, "lucario-mega");
+            let again = act(&mut s, Action::Fight { slot: 0, mega: "1".into() }, 5, &mut rng).unwrap_err();
+            assert!(again.contains("Mega"), "{again}");
+            s.battle = None;
+            upgrade(&mut s);
+        }
+        assert!(s.mon(900).unwrap().mega.is_empty(), "itself again after the battle");
+        assert_eq!(s.items["mega-stone"], 1, "the stone is kept");
+        assert_eq!(mega_forms("charizard"), vec!["charizard-mega-x", "charizard-mega-y"]);
+    }
+
+    /// Release 23h: two rifts open the first twenty minutes of each hour, in Regions 4 and 5; one rift Pokémon a day.
+    #[test]
+    fn rifts_open_and_give_one_a_day() {
+        let now = 1_800_000_000 - 1_800_000_000 % DAY_SECS + 60;
+        let r = rifts(now);
+        assert_eq!(r.len(), 2);
+        assert!(is_ultra_beast(&r[0].sp) && region_index(&r[0].area) == 3, "{} {}", r[0].sp, r[0].area);
+        assert!(is_paradox(&r[1].sp) && region_index(&r[1].area) == 4, "{} {}", r[1].sp, r[1].area);
+        assert!(rifts(now + RIFT_OPEN).is_empty(), "closed after twenty minutes");
+        let mut rng = Rng::seeded(4);
+        let mut s = super::tests::trainer(&mut rng);
+        s.xp = 10_000_000;
+        s.map = "valley".into();
+        assert!(rift_encounter(&mut s, &r[0].area, now, &mut rng).is_err(), "only in its region");
+        s.map = "frostveil".into();
+        let ev = rift_encounter(&mut s, &r[0].area, now, &mut rng).unwrap();
+        assert_eq!(ev[0]["t"], "spot");
+        let p = s.pending.clone().unwrap();
+        assert!(matches!(p.tier.as_str(), "legendary" | "shiny_legendary"));
+        assert!(rift_encounter(&mut s, &r[0].area, now + 5, &mut rng).unwrap_err().contains("today"));
+    }
+}

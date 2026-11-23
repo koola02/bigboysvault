@@ -155,6 +155,11 @@ for reg in regions["regions"]:
             a.pop("min_tier", None)
     print(reg["id"], {a["id"]: len(a["wild"]) for a in reg["areas"]})
 
+# Regional forms in the places that suit them (release 23h, tools/wild_regional.py).
+import sys
+sys.path.insert(0, str(ROOT / "tools"))
+import wild_regional
+wild_regional.place(regions["regions"])
 regions["megas"] = megas
 REGIONS.write_bytes((json.dumps(regions, indent=2, ensure_ascii=False) + "\n").replace("\n", "\r\n").encode("utf-8"))
 print(len(megas), "megas:", sorted(megas))

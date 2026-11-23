@@ -60,8 +60,8 @@
     chip.hidden = !words.length; chip.textContent = words.join(' · ');
     meHud.side(f.me); foeHud.side(f.foe);
   }
-  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5', 'quick-ball': '#2f8fd8', 'timer-ball': '#d8d8d8', 'dusk-ball': '#2f7a3a', 'net-ball': '#2aa7a0', 'dive-ball': '#3a5fd0', 'nest-ball': '#8fbf3a', 'repeat-ball': '#e8a12a', 'level-ball': '#c8a52a', 'heal-ball': '#ef7fb0', 'friend-ball': '#58b84a', 'luxury-ball': '#1c1c1c' };
-  const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'quick-ball', 'timer-ball', 'dusk-ball', 'net-ball', 'dive-ball', 'nest-ball', 'repeat-ball', 'level-ball', 'heal-ball', 'friend-ball', 'luxury-ball', 'master-ball'];
+  const BALL_C = { 'poke-ball': '#e33', 'great-ball': '#3b7be5', 'ultra-ball': '#2a2a2a', 'master-ball': '#7b3fb5', 'quick-ball': '#2f8fd8', 'timer-ball': '#d8d8d8', 'dusk-ball': '#2f7a3a', 'net-ball': '#2aa7a0', 'dive-ball': '#3a5fd0', 'nest-ball': '#8fbf3a', 'repeat-ball': '#e8a12a', 'level-ball': '#c8a52a', 'heal-ball': '#ef7fb0', 'friend-ball': '#58b84a', 'luxury-ball': '#1c1c1c', 'beast-ball': '#3d6fd6' };
+  const BALLS = ['poke-ball', 'great-ball', 'ultra-ball', 'quick-ball', 'timer-ball', 'dusk-ball', 'net-ball', 'dive-ball', 'nest-ball', 'repeat-ball', 'level-ball', 'heal-ball', 'friend-ball', 'luxury-ball', 'beast-ball', 'master-ball'];
   const title = (s) => String(s || '').replace(/(^|[\s-])(\w)/g, (m, a, b) => a + b.toUpperCase());
 
   let D = null;           // the game's data (Pokémon, moves, types, regions)
@@ -1277,6 +1277,8 @@
     const area = m.area(P.x, P.y);
     if (area && area !== lastArea) { lastArea = area; const a = areaOf(area); if (a) { $('#waWhere').textContent = a.name; banner(a.name); discover(area); } placeMusic(); }
     const wildArea = m.wild(P.x, P.y);
+    if (await riftStep(m)) return; // release 23h
+    for (const { r } of riftsHere(m)) { const key = `${r.kind}|${r.area}`; if (!riftSaid.has(key) && !r.used) { riftSaid.add(key); toast(r.kind === 'ultra' ? `An Ultra Wormhole has opened in ${r.area_name}!` : `A time rift has opened in ${r.area_name}!`, 4200); } }
     forageStep(m, wildArea);
     // Release 19l: near a gateway to another region for the first time this visit, the game says where it leads.
     for (const g of m.gates || []) {
@@ -1324,6 +1326,7 @@
   // The Buddy finds things (the owner, 21 Nov 2026): where wild Pokémon live, half as often as they turn up; the
   // server decides every find (`wild::forage`), the game only says how many steps and where.
   let forageN = 0, forageKind = '', foraging = false, budEmoteUntil = 0, outbreakSaid = '';
+  const riftSaid = new Set();
   // The outbreak's marker: the place's tile nearest its middle, worked out once per outbreak.
   let obSpot = null, obKey = '';
   function outbreakSpot(m) {
@@ -1336,6 +1339,38 @@
     const cx = tiles.reduce((s, t) => s + t[0], 0) / tiles.length, cy = tiles.reduce((s, t) => s + t[1], 0) / tiles.length;
     obSpot = tiles.reduce((b, t) => (Math.hypot(t[0] - cx, t[1] - cy) < Math.hypot(b[0] - cx, b[1] - cy) ? t : b), tiles[0]);
     return obSpot;
+  }
+  // Rifts (release 23h): an Ultra Wormhole in the Frostveil Tundra and a time rift in the Duskmire Marsh, open for the
+  // first twenty minutes of each hour. Where it stands in its place is worked out the same way on every screen.
+  const riftAt = new Map();
+  function riftSpot(m, r) {
+    const key = `${m.id}|${r.kind}|${r.area}`;
+    if (riftAt.has(key)) return riftAt.get(key);
+    const tiles = [];
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.wild(x, y) === r.area && m.walk(x, y) && !m.warps.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) < 3)) tiles.push([x, y]);
+    let hsh = 7; for (const c of key) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
+    const at = tiles.length ? tiles[hsh % tiles.length] : null;
+    riftAt.set(key, at); return at;
+  }
+  function riftsHere(m) { return ((S && S.rifts) || []).map((r) => ({ r, at: riftSpot(m, r) })).filter((x) => x.at); }
+  function drawRift(x, y, kind, now, used) {
+    const k = used ? 0.35 : 1, t = now / 1000;
+    const [c1, c2] = kind === 'ultra' ? ['rgba(190,90,255,', 'rgba(255,120,220,'] : ['rgba(80,230,210,', 'rgba(255,214,102,'];
+    const g = bg.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 16);
+    g.addColorStop(0, `${c2}${0.75 * k})`); g.addColorStop(0.5, `${c1}${0.45 * k})`); g.addColorStop(1, `${c1}0)`);
+    bg.fillStyle = g; bg.fillRect(x - 10, y - 10, 36, 36);
+    bg.strokeStyle = `${c1}${0.9 * k})`; bg.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) { bg.beginPath(); bg.ellipse(x + 8, y + 8, 9 - i * 2.5, 5 - i * 1.4, t * (i % 2 ? -1.6 : 1.2) + i, 0, Math.PI * 1.4); bg.stroke(); }
+    bg.lineWidth = 1;
+  }
+  async function riftStep(m) {
+    for (const { r, at } of riftsHere(m)) {
+      if (r.used || at[0] !== P.x || at[1] !== P.y || spot || !S.party.some((p) => p.hp > 0)) continue;
+      mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
+      try { await api('rift', { area: r.area }); } catch (e) { toast(e.message); mode = 'world'; return true; }
+      mode = 'world'; showSpot(); return true;
+    }
+    return false;
   }
   function forageStep(m, wildArea) {
     if (!S || !S.buddy || !buddyMon() || !wildArea) { if (forageN) forageFlush(); return; }
@@ -1718,6 +1753,8 @@
     }
     // Pokémon training on the mats.
     if (m.spots && S && S.daycare) S.daycare.forEach((tr, i) => { const at = m.spots[i]; if (!at) return; const im = monIcon(tr.mon.dex, tr.mon.shiny); const bob = Math.floor(now / 300 + i) % 2; things.push({ y: at[1] * T + 15, draw: () => { if (!(MONS && MONS.draw(bg, tr.mon.dex, tr.mon.shiny, at[0] * T - ox, at[1] * T - oy, { seed: i * 997, cap: ROOM_CAP, flip: i % 2 === 1 }, now))) drawIcon(im, at[0] * T - ox, at[1] * T - oy - bob, tr.mon.shiny, now); } }); });
+    // The rifts (release 23h).
+    if (mode !== 'title') for (const { r, at } of riftsHere(m)) { const x = at[0] * T - ox, y = at[1] * T - oy; if (x > -T * 2 && y > -T * 2 && x < view.bw + T && y < view.bh + T) things.push({ y: at[1] * T + 1, draw: () => drawRift(x, y, r.kind, now, r.used) }); }
     // The outbreak's marker: its Pokémon in a bubble over the place.
     const obAt = mode !== 'title' && outbreakSpot(m);
     if (obAt) {
@@ -3165,6 +3202,17 @@
           case 'stat': { snd.stat(e.up); if (e.stages) sideHud(e.side).stages(e.stages); if (FX) FX.stat(fxs, fxo(otherSide(e.side), { up: e.up })); else fxStat(e.side, e.up); await line(e.text, 900); break; }
           case 'seeded': sideHud(e.side).seeded(true); fxRing(e.side, '#7fd858'); await line(e.text, 900); break;
           case 'cured': await line(e.text, 800); break;
+          case 'mega': {
+            // Release 23h: a burst of light, and the Mega in its place.
+            const sp = D.species[e.sp] || {};
+            const glow = h('div', { class: 'wb-mega', 'aria-hidden': 'true' }); field.append(glow);
+            await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 650);
+            meImg.src = spr(sp.id, { anim: true, back: true, shiny: e.shiny }); meImg.onerror = () => { meImg.onerror = null; meImg.src = spr(sp.id, { back: true, shiny: e.shiny }); };
+            if (FX && FX.sendIn) FX.sendIn(fxs, meImg);
+            { const nm = meHud.el.querySelector('.wb-hud-top b'), mm = mine(); if (nm && !(mm && mm.nick)) nm.textContent = sp.name || nm.textContent; }
+            setTimeout(() => glow.remove(), 900);
+            await line(e.text, 1500); break;
+          }
           case 'field': showField(field, e.field, meHud, foeHud); await line(e.text, 900); break;
           case 'protect': fxShield(e.side); await line(e.text, 900); break;
           case 'move': {
@@ -3273,11 +3321,21 @@
       menu.querySelector('button').focus();
     }
     function backBtn() { return opt('Back', null, 'run wb-back', choose); }
+    // Release 23h: with a Mega Stone, once a battle, Mega Evolve before the move (pick it, then the move).
+    let megaPick = '';
     function fightMenu() {
       const mm = mine(); menu.className = 'wb-menu';
       const noPP = mm.moves.every((x) => x.pp === 0);
-      menu.replaceChildren(...(noPP ? [opt('Struggle', 'No PP Left In Any Move', 'fight', () => act({ kind: 'fight', slot: 0 }))] : mm.moves.map((x, i) => {
-        const b = opt(x.sig ? `★ ${x.name}` : x.name, `${title(x.type)} · ${CLS[x.cls] || ''} · PP ${x.pp}/${x.max}`, x.sig ? 'sig' : '', () => act({ kind: 'fight', slot: i }), x.pp === 0);
+      const canMega = (S.items || {})['mega-stone'] > 0 && S.battle && !S.battle.mega_used && !mm.mega && (mm.megas || []).length;
+      if (!canMega) megaPick = '';
+      const go = (slot) => { const mega = megaPick; megaPick = ''; return act(Object.assign({ kind: 'fight', slot }, mega ? { mega } : {})); };
+      const megaBtns = canMega ? mm.megas.map((f) => {
+        const s = D.species[f] || {}, on = megaPick === f;
+        const b = opt(on ? `✓ ${s.name || 'Mega Evolve'}` : (mm.megas.length > 1 ? s.name || 'Mega Evolve' : 'Mega Evolve'), on ? 'Now Pick A Move' : 'Once This Battle', 'mega', () => { megaPick = on ? '' : f; fightMenu(); });
+        b.setAttribute('aria-pressed', String(on)); return b;
+      }) : [];
+      menu.replaceChildren(...megaBtns, ...(noPP ? [opt('Struggle', 'No PP Left In Any Move', 'fight', () => go(0))] : mm.moves.map((x, i) => {
+        const b = opt(x.sig ? `★ ${x.name}` : x.name, `${title(x.type)} · ${CLS[x.cls] || ''} · PP ${x.pp}/${x.max}`, x.sig ? 'sig' : '', () => go(i), x.pp === 0);
         b.title = `${title(x.type)} · ${CLS[x.cls] || ''}${x.power ? ` · Power ${x.power}` : ''} · PP ${x.pp}/${x.max}`;
         b.style.setProperty('--oc', TYPE_C[x.type] || '#888'); return b;
       })), backBtn());
@@ -4228,6 +4286,7 @@
           isSeen ? h('small', { class: 'wa-shiny-tier' }, 'Shiny: ', rarityChip(s.shiny_tier)) : null),
         h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
           h('div', { class: 'wm-card' }, h('h3', null, 'Pokédex Entry'), h('p', null, isCaught ? s.entry : isSeen ? 'Catch it to register it and read its full entry.' : 'Explore to find this Pokémon.')),
+          isSeen ? kinCard(slug, s, show) : null,
           h('div', { class: 'wm-card' }, h('h3', null, 'Evolution'),
             line.length > 1 ? h('div', { class: 'wd-line' }, line.flatMap((c, i) => {
               const k = keyOf(c), cs = seen.has(k);
@@ -4237,7 +4296,22 @@
             isSeen && line.length > 1 ? h('p', null, evoText(s)) : null),
           h('div', { class: 'wm-card' }, h('h3', null, 'Where To Find It'), places.length ? h('dl', { class: 'wm-facts' }, places.flatMap((a) => { const w = a.wild.find((x) => x.p === slug); return [h('dt', null, a.hidden && !isSeen ? 'A Hidden Place' : a.name), h('dd', null, w.time ? `At ${w.time}` : 'Day And Night')]; })) : h('p', null, 'Not in the wild. Evolve a Pokémon to get it.')))));
   }
-  const ITEM_INFO = { 'ability-capsule': 'Switches a Pokémon to its other ability.', everstone: 'A Pokémon holding it won’t evolve by level or friendship. Use another on it to take it back.', 'adamant-mint': 'Stats follow Adamant: more Attack, less Sp. Atk.', 'jolly-mint': 'Stats follow Jolly: more Speed, less Sp. Atk.', 'modest-mint': 'Stats follow Modest: more Sp. Atk, less Attack.', 'timid-mint': 'Stats follow Timid: more Speed, less Attack.', 'bold-mint': 'Stats follow Bold: more Defense, less Attack.', 'calm-mint': 'Stats follow Calm: more Sp. Def, less Attack.', 'serious-mint': 'Stats follow Serious: no change.', 'quick-ball': 'Five times as good on the first turn of a battle.', 'timer-ball': 'Better the longer a battle goes on, up to four times.', 'dusk-ball': 'Three times as good at night and in caves.', 'net-ball': 'Three and a half times as good on Water and Bug Pokémon.', 'dive-ball': 'Three and a half times as good by the lake and the shore.', 'nest-ball': 'Better on low-level Pokémon, up to four times.', 'repeat-ball': 'Three and a half times as good on a kind you have caught before.', 'level-ball': 'Better when your Pokémon is a higher level, up to eight times.', 'heal-ball': 'A Pokémon caught with it is fully healed.', 'friend-ball': 'A Pokémon caught with it is friendly at once.', 'luxury-ball': 'A Pokémon caught with it grows friendly twice as fast.', 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is. Even it can miss the rarest Pokémon, and high levels are harder.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
+  // Release 23h: what the Pokédex knows of a Pokémon's relatives: a regional form's own Pokémon, look-alikes that aren't
+  // family, and the Paradox Pokémon's ancient or future likeness.
+  function kinCard(slug, s, show) {
+    const notes = [];
+    const link = (k) => { const o = D.species[k]; return o ? h('button', { type: 'button', class: 'wa-link', onclick: () => show('entry', k) }, o.name) : k; };
+    if (s.regional && D.species[s.regional]) notes.push(h('p', null, `${s.name} is a regional form of `, link(s.regional), '. It grew different in another land.'));
+    for (const [a, b, k] of D.kin || []) {
+      if (a !== slug && b !== slug) continue;
+      const other = a === slug ? b : a;
+      if (k === 'look') notes.push(h('p', null, 'It looks like ', link(other), ', but they aren’t family. They grew alike in different places.'));
+      else if (a === slug) notes.push(h('p', null, k === 'past' ? 'Some say it is what ' : 'Some say it is what ', link(other), k === 'past' ? ' was like long, long ago.' : ' will be like far in the future.'));
+      else notes.push(h('p', null, 'Some say ', link(other), k === 'past' ? ' is what it was like long, long ago.' : ' is what it will be like far in the future.'));
+    }
+    return notes.length ? h('div', { class: 'wm-card' }, h('h3', null, 'Relatives And Look-Alikes'), ...notes) : null;
+  }
+  const ITEM_INFO = { 'beast-ball': 'Five times as good on Ultra Beasts. It hardly works on anything else.', 'mega-stone': 'Kept, not used up. Once a battle, one of your Pokémon that has a Mega can Mega Evolve until the battle ends.', 'ability-capsule': 'Switches a Pokémon to its other ability.', everstone: 'A Pokémon holding it won’t evolve by level or friendship. Use another on it to take it back.', 'adamant-mint': 'Stats follow Adamant: more Attack, less Sp. Atk.', 'jolly-mint': 'Stats follow Jolly: more Speed, less Sp. Atk.', 'modest-mint': 'Stats follow Modest: more Sp. Atk, less Attack.', 'timid-mint': 'Stats follow Timid: more Speed, less Attack.', 'bold-mint': 'Stats follow Bold: more Defense, less Attack.', 'calm-mint': 'Stats follow Calm: more Sp. Def, less Attack.', 'serious-mint': 'Stats follow Serious: no change.', 'quick-ball': 'Five times as good on the first turn of a battle.', 'timer-ball': 'Better the longer a battle goes on, up to four times.', 'dusk-ball': 'Three times as good at night and in caves.', 'net-ball': 'Three and a half times as good on Water and Bug Pokémon.', 'dive-ball': 'Three and a half times as good by the lake and the shore.', 'nest-ball': 'Better on low-level Pokémon, up to four times.', 'repeat-ball': 'Three and a half times as good on a kind you have caught before.', 'level-ball': 'Better when your Pokémon is a higher level, up to eight times.', 'heal-ball': 'A Pokémon caught with it is fully healed.', 'friend-ball': 'A Pokémon caught with it is friendly at once.', 'luxury-ball': 'A Pokémon caught with it grows friendly twice as fast.', 'poke-ball': 'Catches wild Pokémon.', 'great-ball': 'Better than a Poké Ball.', 'ultra-ball': 'Better than a Great Ball.', 'master-ball': 'The best ball there is. Even it can miss the rarest Pokémon, and high levels are harder.', potion: 'Heals 20 HP.', 'super-potion': 'Heals 50 HP.', 'full-heal': 'Cures any status problem.', revive: 'Brings back a fainted Pokémon with half its HP.', 'rare-candy': 'Raises a Pokémon by one level.', 'max-potion': 'Heals all HP.', 'max-revive': 'Brings back a fainted Pokémon with all its HP.' };
   Object.assign(ITEM_INFO, { 'hyper-potion': 'Heals 120 HP.', 'full-restore': 'Heals all HP and cures any status problem.', antidote: 'Cures poison.', 'paralyze-heal': 'Cures paralysis.', 'burn-heal': 'Cures a burn.', 'ice-heal': 'Thaws a frozen Pokémon.', awakening: 'Wakes a sleeping Pokémon.', elixir: 'Gives back 10 PP to each move.', 'max-elixir': 'Gives back all PP to each move.' });
   const itemInfo = (k) => ITEM_INFO[k] || (k.endsWith('-stone') ? 'Makes certain Pokémon evolve.' : '');
   const itemName = (k) => (META.items.find((i) => i.key === k) || {}).name || title(k.replace(/-/g, ' '));

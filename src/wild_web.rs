@@ -66,7 +66,7 @@ pub async fn version() -> Res {
 }
 
 /// Raised when data/wild.json changes, so browsers fetch the new one.
-const DATA_V: &str = "34"; // release 23e: the world's story
+const DATA_V: &str = "35"; // release 23h: Ultra Beasts, regional forms, Pokédex notes
 // "24": release 19b: Poké Tools
 // was "23"; // release 18f: a signature move for every kind
 
@@ -376,6 +376,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             wild::spawn(s, &text(body, "area"), &text(body, "biome"), now, &mut rng)
         }
         "engage" => wild::engage(s, body["mon"].as_u64().unwrap_or(0), now),
+        "rift" => wild::rift_encounter(s, &text(body, "area"), now, &mut rng),
         // The secret places (release 16h).
         "story" => wild::secret_tell(s, &text(body, "secret"), now),
         "featured" => wild::secret_battle(s, &text(body, "secret"), body["mon"].as_u64().unwrap_or(0), now, &mut rng),
