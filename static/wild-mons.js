@@ -77,6 +77,8 @@
     // o: { species(dex) → record or null, strip(key) → url, still(dex, shiny, back) → url }
     const strips = new Map(), kinds = new Map(), sizes = new Map(), gaits = new Map();
 
+    // Release 28e: a Mega, Primal or regional form moves as its kind does (Mega Charizard X takes off as Charizard does).
+    function styleOf(dex) { const s = o.species(dex); return STYLE[dex] || (s && s.num && STYLE[s.num]) || {}; }
     function size(dex) {
       if (sizes.has(dex)) return sizes.get(dex);
       const s = o.species(dex), m = s && s.height ? s.height / 10 : 0.6;
@@ -88,7 +90,7 @@
     // The broad way it gets about: fly, float, walk, slither or hop.
     function kind(dex) {
       if (kinds.has(dex)) return kinds.get(dex);
-      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', t = s.types || [], ab = s.abilities || [], st = STYLE[dex] || {};
+      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', t = s.types || [], ab = s.abilities || [], st = styleOf(dex);
       let k = 'hop';
       if (st.serpent === 'sky') k = 'fly';
       else if (sh === 'squiggle') k = 'slither';
@@ -102,7 +104,7 @@
     // Its body in detail: which parts move it, and how heavy or light it is.
     function gait(dex) {
       if (gaits.has(dex)) return gaits.get(dex);
-      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', st = STYLE[dex] || {}, k = kind(dex);
+      const rec = o.species(dex), s = rec || {}, sh = s.shape || '', st = styleOf(dex), k = kind(dex);
       const H = size(dex), kg = (s.weight || 100) / 10;
       let body = 'whole';
       if (st.burrow) body = 'burrow';
@@ -119,7 +121,7 @@
     // altitude"): by its real height, then higher for heavy ones, dragons and legends. Pidgey 10, Pidgeot 22,
     // Charizard 42, Salamence 42, Dragonite 54, Lugia 64, Rayquaza 90. Indoors (a room's `cap`) it keeps to 12.
     function alt(dex, opt = {}) {
-      const s = o.species(dex) || {}, m = s.height ? s.height / 10 : 0.6, st = STYLE[dex] || {}, kg = (s.weight || 100) / 10;
+      const s = o.species(dex) || {}, m = s.height ? s.height / 10 : 0.6, st = styleOf(dex), kg = (s.weight || 100) / 10;
       let a = m < 0.5 ? 10 : m < 1.0 ? 14 : m < 1.6 ? 22 : m < 3 ? 34 : m < 6 ? 48 : 62;
       if (kg >= 80) a += 8;
       if ((s.types || []).includes('dragon')) a += 12;
@@ -246,13 +248,13 @@
     const ROWS = { down: 0, right: 2, up: 4, left: 6 };
     const walks = new Map();
     function walkGet(dex) {
-      if (!o.walk || dex > 1025) return null;
+      if (!o.walk || dex >= 30000) return null; // (release 28e: the Megas' and forms' own sets too, where they have them)
       let w = walks.get(dex);
       if (w) return w;
       w = { ready: false }; walks.set(dex, w);
       fetch(o.walk(dex), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j || !j.walk) { w.none = true; return; }
-        let left = j.idle ? 2 : 1;
+        let left = 1 + (j.idle ? 1 : 0) + (j.fly ? 1 : 0);
         const finish = () => {
           if (!w.walk) { w.none = true; return; }
           try { // how tall the body is in the frames, and where its feet are
@@ -260,11 +262,17 @@
             const d = g2.getImageData(0, 0, s2.fw, s2.fh).data; let top = -1, bot = -1;
             for (let y = 0; y < s2.fh; y++) for (let x = 0; x < s2.fw; x++) if (d[(y * s2.fw + x) * 4 + 3] > 40) { if (top < 0) top = y; bot = y; }
             w.bodyH = Math.max(4, bot - top + 1); w.foot = bot + 1;
+            if (w.fly) { // its flight's own frames: where its body is in them (release 28e)
+              const f2 = w.fly, cv2 = document.createElement('canvas'); cv2.width = f2.fw; cv2.height = f2.fh; const g3 = cv2.getContext('2d'); g3.drawImage(f2.img, 0, 0, f2.fw, f2.fh, 0, 0, f2.fw, f2.fh);
+              const d2 = g3.getImageData(0, 0, f2.fw, f2.fh).data; let t2 = -1, b2 = -1;
+              for (let y = 0; y < f2.fh; y++) for (let x = 0; x < f2.fw; x++) if (d2[(y * f2.fw + x) * 4 + 3] > 40) { if (t2 < 0) t2 = y; b2 = y; }
+              if (b2 >= 0) { f2.bodyH = Math.max(4, b2 - t2 + 1); f2.foot = b2 + 1; } else w.fly = undefined;
+            }
             w.ready = true;
           } catch (_) { w.none = true; }
         };
         const sheet = (k, sj) => { const im = new Image(); im.onload = () => { const s2 = { img: im, fw: sj.fw, fh: sj.fh, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
-        sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle);
+        sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle); if (j.fly) sheet('fly', j.fly);
       }).catch(() => { w.none = true; });
       return w;
     }
@@ -320,13 +328,15 @@
         try {
           const pal = plain && shiny && shinyPalette(plain, shiny);
           if (!pal) { s.none = true; return; }
-          Object.assign(s, w, { walk: recolour(w.walk, pal), idle: w.idle ? recolour(w.idle, pal) : undefined, ready: true });
+          Object.assign(s, w, { walk: recolour(w.walk, pal), idle: w.idle ? recolour(w.idle, pal) : undefined, fly: w.fly ? Object.assign(recolour(w.fly, pal), { bodyH: w.fly.bodyH, foot: w.fly.foot }) : undefined, ready: true });
         } catch (_) { s.none = true; }
       });
       return null;
     }
-    function drawWalk(c, w, dex, shiny, x, y, opt, now, m, moving, ph, lift, a) {
-      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc2 = H / w.bodyH;
+    function drawWalk(c, w, dex, shiny, x, y, opt, now, m, moving, ph, lift, a, flying) {
+      // Release 28e: up in the air it plays its set's flight (Hover, FlapAround) where the set has one.
+      const air = flying && w.fly ? w.fly : null;
+      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc2 = H / (air ? air.bodyH : w.bodyH);
       const dir = opt.dir || (opt.back ? 'up' : opt.flip ? 'right' : 'down');
       let row = ROWS[dir] != null ? ROWS[dir] : 0;
       if (m) { // turning: a step through the directions between, every 70 ms
@@ -334,10 +344,11 @@
         if (m.row !== row && now - (m.rowAt || 0) > 70) { const dd = (row - m.row + 8) % 8; m.row = (m.row + (dd <= 4 ? 1 : 7)) % 8; m.rowAt = now; }
         row = m.row;
       }
-      const s2 = moving || !w.idle ? w.walk : w.idle;
+      // In the air with no flight of its own: its resting set (its wings and breath), never its legs walking on nothing.
+      const s2 = air || (flying && w.idle ? w.idle : moving || !w.idle ? w.walk : w.idle);
       if (row >= s2.rows) row = row % s2.rows;
       let f = 0;
-      if (moving) f = Math.floor((((ph % 1) + 1) % 1) * s2.n) % s2.n;
+      if (moving && !air && !flying) f = Math.floor((((ph % 1) + 1) % 1) * s2.n) % s2.n;
       else { let r = (now + (opt.seed || 0)) % s2.total; while (f < s2.n - 1 && r >= s2.dur[f]) { r -= s2.dur[f]; f++; } }
       const fx = x + 8, fy = y + 16, swim = opt.motion === 'swim';
       if (!swim) {
@@ -348,7 +359,7 @@
       c.save(); c.globalAlpha = a;
       if (swim) { c.beginPath(); c.rect(fx - s2.fw * sc2, fy - s2.fh * sc2 * 2, s2.fw * sc2 * 2, s2.fh * sc2 * 2 - 3); c.clip(); }
       c.imageSmoothingEnabled = sc2 < 0.98;
-      c.drawImage(s2.img, f * s2.fw, row * s2.fh, s2.fw, s2.fh, Math.round(fx - (s2.fw * sc2) / 2), Math.round(fy - lift - w.foot * sc2), s2.fw * sc2, s2.fh * sc2);
+      c.drawImage(s2.img, f * s2.fw, row * s2.fh, s2.fw, s2.fh, Math.round(fx - (s2.fw * sc2) / 2), Math.round(fy - lift - (air ? air.foot : w.foot) * sc2), s2.fw * sc2, s2.fh * sc2);
       c.restore(); c.imageSmoothingEnabled = false;
       if (swim) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; const r2 = H * 0.32 + (Math.floor(now / 300) % 3); c.beginPath(); c.ellipse(fx, fy - 3, r2, r2 * 0.25, 0, 0, Math.PI * 2); c.stroke(); }
       if (shiny) { const s3 = Math.floor(now / 250) % 3; c.fillStyle = '#fff6b0'; c.fillRect(fx - 6 + s3 * 4, fy - lift - H - 2 + s3, 2, 2); c.fillRect(fx + 4 - s3 * 3, fy - lift - H * 0.6 - s3, 1, 1); }
@@ -420,7 +431,7 @@
           else if (k === 'fly') wl = opt.perch ? 0 : (opt.alt != null ? opt.alt : opt.motion === 'hover' ? 12 : alt(dex, opt) * (m && st.takeoff && !soar ? m.air : 1)) + Math.sin(t / 240) * 2;
           else if (k === 'float') wl = 5 + Math.sin(t / 380) * 1.8;
           wl += hopLift + (opt.hop ? 2 : 0);
-          return drawWalk(c, wk, dex, shiny, x, y, opt, now, m, moving, ph, wl, opt.alpha == null ? 1 : opt.alpha);
+          return drawWalk(c, wk, dex, shiny, x, y, opt, now, m, moving, ph, wl, opt.alpha == null ? 1 : opt.alpha, k === 'fly');
         }
       }
       let lift = 0, sx = 1, sy = 1, rot = 0, mode = g.body, jx = 0;
@@ -531,6 +542,16 @@
           const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw);
           part(x0, cut, x1 - x0, legH, 0, -pulse(Math.sin((ph - offs[i]) * TAU)) * lu * amt, low);
         }
+      } else if (k === 'fly' && mode !== 'serpent' && !opt.perch && !swim) {
+        // Release 28e (the owner: "My buddy mega charizard doesnt have a flying anime"): a flier with no flight of its own
+        // (Mega Charizard Y and the like) beats its wings: its two sides rise and fall in a beat (slower for big ones),
+        // its body steady between them.
+        const period = H > 48 ? 340 : H > 28 ? 250 : 170;
+        const beat = Math.sin((t / period) * TAU), wingUp = beat * clamp(H * 0.1, 1.5, 8);
+        const q = Math.round(e.w * 0.3), cut = Math.round(e.h * 0.7);
+        part(q, 0, e.w - 2 * q, e.h, 0, 0, top);
+        part(0, 0, q, cut, 0, -wingUp, top); part(e.w - q, 0, q, cut, 0, -wingUp, top);
+        part(0, cut, q, e.h - cut, 0, 0, low); part(e.w - q, cut, q, e.h - cut, 0, 0, low);
       } else if (mode === 'serpent' && k !== 'fly' && st.serpent !== 'hover' && (amt > 0.05 || swim) && pieces(e)) {
         // Release 20b (the owner: "the serpent like to move head first and like dive and swirl, creating s shape not
         // staying how they look like in their original poses"): moving (and always in water) a serpent lays itself out

@@ -1247,7 +1247,7 @@
     if (pick === 1 && towns.length) return travelFlow(p, 'fly');
   }
   async function takeOff(p) {
-    try { const j = await api('ride', { mon: p.id, kind: 'fly' }); RIDE = { kind: 'fly', mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name, at: performance.now() }; posDirty = true; snd.ui('door'); toast(`${RIDE.name} took off! Steer with the arrows. Press A over open ground to land.`, 3600); void j; }
+    try { const j = await api('ride', { mon: p.id, kind: 'fly' }); RIDE = { kind: 'fly', mon: p.id, dex: p.pic || p.dex, shiny: p.shiny, name: p.call || p.name, size: p.size, dna: p.dna, at: performance.now() }; posDirty = true; snd.ui('door'); toast(`${RIDE.name} took off! Steer with the arrows. Press A over open ground to land.`, 3600); void j; }
     catch (e) { toast(e.message, 3200); }
   }
   function land() {
@@ -1268,6 +1268,7 @@
   function stuckCheck() {
     const m = map();
     if (m.warps.some((w) => w.x === P.x && w.y === P.y)) return;
+    if (RIDE && RIDE.kind === 'fly') return; // release 28e: flying, the trainer can always go on (or land)
     const free = Object.values(DIRS).some(([a, b]) => canWalk(m, P.x + a, P.y + b) || (RIDE && rideAt(m, P.x + a, P.y + b) === RIDE.kind));
     if (!free) rescueMe(true);
   }
@@ -1857,15 +1858,22 @@
         if (RIDE && MONS && RIDE.kind === 'fly') {
           // Release 20b: flying on the Buddy's back. It rises on take-off and settles on landing; it banks into turns.
           const up = Math.min(1, (now - (RIDE.at || 0)) / 700), down = RIDE.landing ? Math.max(0, 1 - (now - RIDE.landing) / 650) : 1;
-          const alt = 30 * Math.min(up, down), bob = Math.sin(now / 260) * 2;
-          const big = Math.max(MONS.size(RIDE.dex), 36);
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', far: indiv(RIDE), moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
-          // The trainer sits on its back: the upper body shows above it.
-          person(bg, P.look, 0, row * 20, 16, 13, dx, dy - alt - bob - Math.min(big, 60) * 0.62, 16, 13);
+          const alt = 30 * Math.min(up, down), bob = Math.sin((now + 7) / 240) * 2; // (its own bob: the same as the mount's)
+          // Release 28e (the owner: "character riding it looks cut"): the whole trainer, sitting astride its back (hips on
+          // its back, legs down its sides, holding on), wherever its back is for its size and the way it faces: coming
+          // towards us, its head and shoulders are in front of the trainer; going sideways, the trainer sits behind its
+          // neck; going away, on its back in front of us.
+          const H = Math.max(36, Math.min(MONS.size(RIDE.dex), window.WAMons.MAX)) * indiv(RIDE);
+          const side = P.dir === 'left' ? 1 : P.dir === 'right' ? -1 : 0;
+          const hip = dy + 16 - alt - bob - H * (P.dir === 'down' ? 0.62 : P.dir === 'up' ? 0.52 : 0.56), sitF = window.WAPeople ? window.WAPeople.SIT : 0;
+          const rider = () => person(bg, P.look, sitF * 16, row * 20, 16, 20, dx + side * H * 0.12, hip - 14.4, 16, 20);
+          if (P.dir === 'down') rider();
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', far: indiv(RIDE), moving: P.moving, dir: P.dir, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
+          if (P.dir !== 'down') rider();
           return;
         }
         if (RIDE && MONS) {
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', far: indiv(RIDE), ride: true, moving: P.moving, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', far: indiv(RIDE), ride: true, moving: P.moving, dir: P.dir, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
           person(bg, P.look, 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }

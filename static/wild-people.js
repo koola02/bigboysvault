@@ -9,10 +9,12 @@
 //
 // The sheet keeps its old shape, so everything that draws people still works: a frame is 16 × 20, a row each for
 // down, up, left and right; frames 0 standing, 1 and 2 walking (the two contacts), 3 blinking, 4 a wave, and 5-10 the
-// walk's in-between frames. `walkFrame(phase)` turns a place in the stride (0 to 1) into the frame.
+// walk's in-between frames, 11 sitting astride a Pokémon (release 28e: flying on its back). `walkFrame(phase)` turns a
+// place in the stride (0 to 1) into the frame.
 (function (root) {
   const U = 4; // drawn at four times the size
-  const FRAMES = 11;
+  const FRAMES = 12; // (11: sitting astride a Pokémon, release 28e)
+  const SIT = 11;
   // The stride: its eight frames in order (the phase 0, 1/8 ... 7/8).
   const CYCLE = [1, 5, 6, 7, 2, 8, 9, 10];
   const PHASE = { 1: 0, 5: 0.125, 6: 0.25, 7: 0.375, 2: 0.5, 8: 0.625, 9: 0.75, 10: 0.875 };
@@ -44,7 +46,19 @@
     // ---- legs
     const legCol = L.legs, legLow = L.shorts ? L.skin : L.legs;
     const shoe = (x, y, toward) => ell(x + toward * 0.5, y, 1.55, 0.85, L.shoes);
-    if (side) {
+    const sit = frame === SIT;
+    if (sit) {
+      // astride: the thighs forward over its back, the shins hanging down its sides
+      if (side) {
+        for (const near of [false, true]) {
+          const c = near ? legCol : shade(legCol, 0.22), c2 = near ? legLow : shade(legLow, 0.22), off = near ? 0.4 : -0.4;
+          limb(8, hipY, 5.2 + off, hipY + 0.6, 2.3, c); limb(5.2 + off, hipY + 0.6, 5.6 + off, hipY + 3.6, 2.1, c2);
+          shoe(5.6 + off, hipY + 4.0, -1);
+        }
+      } else {
+        for (const k of [-1, 1]) { limb(8 + k * 1.6, hipY, 8 + k * 4.2, hipY + 1.2, 2.3, legCol); limb(8 + k * 4.2, hipY + 1.2, 8 + k * 4.6, hipY + 3.8, 2.1, legLow); shoe(8 + k * 4.6, hipY + 4.2, 0); }
+      }
+    } else if (side) {
       // facing left: the near leg and the far one, swinging from the hip; the knee bends on the way forward
       const len = 4.4;
       const leg = (a, near) => {
@@ -69,7 +83,7 @@
     // ---- the far arm (side view), behind the body
     const armLen = 4.1;
     const sideArm = (near) => {
-      const a = wave && near ? -2.6 : (walking ? (near ? -s : s) * 0.6 : 0.05);
+      const a = sit ? 0.9 : wave && near ? -2.6 : (walking ? (near ? -s : s) * 0.6 : 0.05);
       const x0 = 8.1, y0 = shY + 0.8, x1 = x0 + Math.sin(a) * armLen, y1 = y0 + Math.cos(a) * armLen;
       limb(x0, y0, x1, y1, 1.9, near ? top : shade(top, 0.25));
       ell(x1, y1, 0.95, 0.95, near ? hand : shade(hand, 0.2));
@@ -102,7 +116,8 @@
     else {
       for (const [k, sx] of [[-1, cx - wTop / 2 + 0.4], [1, cx + wTop / 2 - 0.4]]) {
         let x1, y1;
-        if (wave && k === 1) { x1 = sx + 1.3; y1 = shY - 3.3; } // waving
+        if (sit) { x1 = sx - k * 0.4; y1 = shY + 3.6; } // holding on in front
+        else if (wave && k === 1) { x1 = sx + 1.3; y1 = shY - 3.3; } // waving
         else {
           // hanging a little outward; swinging forward (shorter, seen end-on) and back with the step
           const sw = walking ? k * s : 0;
@@ -312,5 +327,5 @@
     if (!his.has(look)) his.set(look, big(L));
     return his.get(look);
   }
-  root.WAPeople = { sheet, hi, U, portrait, walkFrame, FRAMES };
+  root.WAPeople = { sheet, hi, U, portrait, walkFrame, FRAMES, SIT };
 })(window);

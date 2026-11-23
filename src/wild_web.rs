@@ -2081,6 +2081,17 @@ pub async fn strip(State(app): State<App>, h: HeaderMap, Path(id): Path<String>)
 // ---------------------------------------------------------------- walking in eight directions (release 22b)
 
 const PMD_UPSTREAM: &str = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite/";
+/// Release 28e (the owner: "My buddy mega charizard doesnt have a flying anime"): the Megas', Primals' and regional
+/// forms' own sets in Sprite Collab, by picture number ("10034": "0006/0001", Mega Charizard X); made from its
+/// tracker.json (77 forms; the others have none and keep their still picture).
+static PMD_FORMS: std::sync::LazyLock<std::collections::HashMap<u32, String>> = std::sync::LazyLock::new(|| {
+    serde_json::from_str::<std::collections::HashMap<String, String>>(include_str!("../data/pmd_forms.json"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| Some((k.parse().ok()?, v)))
+        .filter(|(_, v): &(u32, String)| v.len() <= 16 && v.chars().all(|c| c.is_ascii_digit() || c == '/'))
+        .collect()
+});
 /// `GET /arcade/wild-adventures/walk/{num}`: a Pokémon's walk and idle animations in eight directions (the owner, 23 Nov
 /// 2026, yes to the sprite set with walk frames: "When buddy switches direction they are like papers being flipped ...
 /// they are just wiggling"): from PMD Sprite Collab (CC BY-NC 4.0, credited on the game page), fetched once and kept
@@ -2095,16 +2106,15 @@ pub async fn walk(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) 
         return Ok(r);
     }
     let Ok(num) = id.parse::<u32>() else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
-    if !(1..=1025).contains(&num) {
-        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
-    }
-    let file = SPRITE_DIR.join("pmd").join(format!("{num}.json"));
+    let folder = if (1..=1025).contains(&num) { format!("{num:04}") } else if let Some(f) = PMD_FORMS.get(&num) { f.clone() } else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    // (v2, release 28e: with its flying animation where the set has one)
+    let file = SPRITE_DIR.join("pmd").join("v2").join(format!("{num}.json"));
     let send = |body: Vec<u8>| ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], body).into_response();
     let none = || ([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response();
     if let Ok(b) = tokio::fs::read(&file).await {
         return Ok(if b.len() < 4 { none() } else { send(b) });
     }
-    let base = format!("{PMD_UPSTREAM}{num:04}/");
+    let base = format!("{PMD_UPSTREAM}{folder}/");
     let get = |url: String| {
         let app = app.clone();
         async move {
@@ -2135,8 +2145,9 @@ pub async fn walk(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) 
     let xml = String::from_utf8_lossy(&xml).to_string();
     let anims = pmd_anims(&xml);
     let mut out = serde_json::Map::new();
-    for name in ["Walk", "Idle"] {
-        let Some(mut a) = anims.iter().find(|a| a.0 == name).cloned() else { continue };
+    // Its walk and its rest; and how it flies, where the set has it (release 28e: Hover, or FlapAround).
+    for (key, names) in [("walk", &["Walk"][..]), ("idle", &["Idle"][..]), ("fly", &["Hover", "FlapAround"][..])] {
+        let Some(mut a) = anims.iter().find(|a| names.contains(&a.0.as_str())).cloned() else { continue };
         if let Some(target) = a.4.clone() {
             if let Some(t) = anims.iter().find(|x| x.0 == target) {
                 a = t.clone();
@@ -2144,7 +2155,7 @@ pub async fn walk(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) 
         }
         let Some(png) = get(format!("{base}{}-Anim.png", a.0)).await else { continue };
         use base64::Engine;
-        out.insert(name.to_lowercase(), json!({ "fw": a.1, "fh": a.2, "dur": a.3, "png": base64::engine::general_purpose::STANDARD.encode(&png) }));
+        out.insert(key.to_string(), json!({ "fw": a.1, "fh": a.2, "dur": a.3, "png": base64::engine::general_purpose::STANDARD.encode(&png) }));
     }
     if !out.contains_key("walk") {
         save(b"{}".to_vec()).await;

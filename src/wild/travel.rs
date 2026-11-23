@@ -103,7 +103,9 @@ pub fn skills(m: &Mon) -> Vec<&'static str> {
     let is = |k: &str| t.iter().any(|x| x == k);
     let carry = can_carry(m);
     let mut out = vec![];
-    if is("flying") && carry {
+    // Release 28e: a Mega whose own Pokémon flies still has its wings (Mega Charizard X).
+    let base_flies = !m.data().mega.is_empty() && species(&m.data().mega).is_some_and(|b| b.types.iter().any(|x| x == "flying"));
+    if (is("flying") || base_flies) && carry {
         out.push("fly");
     }
     if is("ground") {
