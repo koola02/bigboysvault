@@ -11,7 +11,7 @@ use super::*;
 /// its map is built. Release 20d (the owner, 23 Nov 2026: "Upper region would be progressively more expensive than the
 /// previous regions"): every house of a region costs more than any house of the region before (Verdant Valley 4,000-10,000,
 /// the Emberfall Highlands 11,000-15,000, the Azure Coast 16,000-22,000, the Frostveil Tundra 24,000-30,000).
-pub const HOUSES: [(u32, &str, u64, usize); 24] = [
+pub const HOUSES: [(u32, &str, u64, usize); 28] = [
     (1, "Wooden House", 6000, 0), (2, "Suburban Home", 8000, 0), (3, "Countryside Cottage", 4000, 0), (4, "Family House", 10000, 0),
     (5, "Minimalist House", 9000, 0), (6, "Garden House", 7000, 0), (7, "Picket Fence House", 6500, 0), (8, "Patio House", 7500, 0),
     // Emberfall Village's houses (release 15b; the owner, 22 Nov 2026: moved up from Cinderpeak, "Those houses are
@@ -23,6 +23,8 @@ pub const HOUSES: [(u32, &str, u64, usize); 24] = [
     (17, "Snowdrift Chalet", 26_000, 3), (18, "Ski Lodge", 28_000, 3), (19, "Frostpine Cabin", 24_000, 3), (20, "Aurora Chalet", 30_000, 3),
     // Duskmire Marsh's Willow Row, south of Murkhollow (release 21a).
     (21, "Willow House", 33_000, 4), (22, "Moss Cottage", 31_000, 4), (23, "Lantern House", 35_000, 4), (24, "Heron Hall", 37_000, 4),
+    // Voltaris City's modern homes in Voltaris Heights (release 22a).
+    (25, "Glass House", 40_000, 5), (26, "Sky Loft", 42_000, 5), (27, "Solar Villa", 44_000, 5), (28, "Garden Penthouse", 46_000, 5),
 ];
 /// A house's name and region.
 pub fn house_info(id: u32) -> Option<(&'static str, u64, usize)> {

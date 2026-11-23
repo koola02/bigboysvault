@@ -163,6 +163,10 @@
     beach3: { roof: '#3c8f7a', roof2: '#5fc0a5', sign: '', door: '#f4e3b0', home: true },
     beach4: { roof: '#b8913f', roof2: '#e0b75a', sign: '', door: '#f4e3b0', home: true },
     // The Frostveil Tundra's chalets on Chalet Row (release 20c): deep alpine roofs (the snow lies on them by itself).
+    modern1: { roof: '#e8e8ec', roof2: '#ffffff', sign: '', door: '#3a3a44', home: true },
+    modern2: { roof: '#2a2a33', roof2: '#3a3a44', sign: '', door: '#c0a070', home: true },
+    modern3: { roof: '#5a6a7a', roof2: '#7a8a9a', sign: '', door: '#3a3a44', home: true },
+    modern4: { roof: '#3a5a4a', roof2: '#4f7a6a', sign: '', door: '#3a3a44', home: true },
     swamp1: { roof: '#3a4a3a', roof2: '#4f6a4a', sign: '', door: '#8a6a4a', home: true },
     swamp2: { roof: '#4a3e34', roof2: '#6a5646', sign: '', door: '#8a6a4a', home: true },
     swamp3: { roof: '#2f3a44', roof2: '#46566a', sign: '', door: '#8a6a4a', home: true },
@@ -197,6 +201,11 @@
     store_tea: { roof: '#2f4a3a', roof2: '#46705a', sign: 'TEA', ink: '#e0ffe8', logo: 'leaf', goods: ['#5a8a3e', '#c8b080', '#2f4a3a'] },
     store_souvenir: { roof: '#7a2a2a', roof2: '#a83a3a', sign: 'GIFTS', ink: '#ffe0c0', logo: 'gift', goods: ['#e0393b', '#ffd34d', '#ffffff'] },
     // Release 21a: Duskmire's shops and houses (mossy roofs).
+    // Release 22a: Voltaris City's shops.
+    store_cafe: { roof: '#3a2a22', roof2: '#5a4032', sign: 'CAFE', ink: '#ffe0c0', logo: 'onigiri', goods: ['#8a5a3a', '#f4e3b0', '#ffffff'] },
+    store_bubbletea: { roof: '#d86aa0', roof2: '#f29ac4', sign: 'BOBA', ink: '#ffe0f0', logo: 'icecream', goods: ['#c8a080', '#f4c0d0', '#2a2a2a'] },
+    store_tech: { roof: '#1f2f4a', roof2: '#2f4f7a', sign: 'TECH', ink: '#9fe0ff', logo: 'tools', goods: ['#2a2a33', '#5fc8ff', '#e0e0e0'] },
+    store_fashion: { roof: '#2a2a33', roof2: '#4a4a5a', sign: 'FASHION', ink: '#ffffff', logo: 'dress', goods: ['#e05a9a', '#ffffff', '#2a2a33'] },
     store_potions: { roof: '#3a2a4a', roof2: '#5a3a6a', sign: 'POTIONS', ink: '#e0c8ff', logo: 'gem', goods: ['#7fffd4', '#c86ae0', '#e0e080'] },
     store_candles: { roof: '#4a3a2a', roof2: '#6a503a', sign: 'CANDLES', ink: '#ffe0a0', logo: 'gift', goods: ['#f4e3b0', '#e0393b', '#ffd27a'] },
     store_bait: { roof: '#2a4a3a', roof2: '#3a6a50', sign: 'BAIT', ink: '#d0ffe0', logo: 'fish', goods: ['#8ac06a', '#c0c0a0', '#5a8aa0'] },
@@ -277,10 +286,10 @@
     if (d >= 0) { glass(3, d - 4); glass(d + 18, W - d - 21); px(d + 1, gy - 1, dark, 14, base - gy + 1); px(d + 2, gy, '#8fcbef', 12, base - gy); px(d + 7, gy, dark, 2, base - gy); px(d + 3, gy + 1, 'rgba(255,255,255,.6)', 1, 5); }
     else glass(3, W - 6);
   }
-  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation' || kind === 'shrine' || kind === 'ruin' || kind === 'clocktower'); }
+  function isTown(kind) { return !!(SHOP[kind] || STALL[kind] || HOUSE[kind] || CIVIC[kind] || STORE[kind] || kind === 'billboard' || kind === 'lab' || kind === 'lighthouse' || kind === 'rocketkeep' || kind === 'cablestation' || kind === 'shrine' || kind === 'ruin' || kind === 'clocktower' || CITY.includes(kind)); }
   function building(b) {
     const key = `${b.kind}|${b.w}|${b.h}|${b.house || ''}`; if (art.has(key)) return art.get(key);
-    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : b.kind === 'shrine' ? 22 : b.kind === 'clocktower' ? 30 : 16, H = b.h * 16 + extra;
+    const W = b.w * 16, extra = STALL[b.kind] ? 10 : HOUSE[b.kind] ? (HOUSE[b.kind].kind === 'two' ? 30 : 20) : b.kind === 'rocketkeep' ? 44 : b.kind === 'cablestation' ? 30 : b.kind === 'shrine' ? 22 : b.kind === 'clocktower' ? 30 : b.kind === 'tower' || b.kind === 'tower2' ? 70 : b.kind === 'cooling' ? 20 : CITY.includes(b.kind) ? 16 : 16, H = b.h * 16 + extra;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     const px = (x, y, col, w = 1, hh = 1) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, hh); };
@@ -305,6 +314,7 @@
     else if (b.kind === 'cablestation') cableArt(g, px, W, H, doorX);
     else if (b.kind === 'shrine') shrineArt(g, px, W, H);
     else if (b.kind === 'ruin') ruinArt(g, px, W, H, b.x * 7 + b.y);
+    else if (CITY.includes(b.kind)) cityArt(g, px, W, H, b.kind, doorX, b.sign || b.name);
     else if (b.kind === 'clocktower') clockArt(g, px, W, H);
     else if (b.kind === 'billboard') {
       px(4, 6, '#2a2e38', 3, H - 8); px(W - 7, 6, '#2a2e38', 3, H - 8); // legs
@@ -351,6 +361,37 @@
     px(cx - 1, cy - 1, '#3a2616', 3, 3);
     // Ivy creeping up the keep.
     for (const [x, y] of [[16, 58], [17, 54], [15, 50], [W - 17, 60], [W - 16, 55]]) { px(x, y, '#3f7a3a', 2, 2); px(x + 1, y - 2, '#4f9a46', 1, 2); }
+  }
+  // Voltaris City's buildings (release 22a): glass and steel. Towers rise far above their ground; the Poké Center and
+  // Pokémart in glass with their colours; the mall's long glass front; the subway's canopy over stairs going down;
+  // apartments in rows of windows; cooling towers steaming; turbine halls in steel.
+  const CITY = ['centermodern', 'martmodern', 'mall', 'tower', 'tower2', 'subway', 'apartment', 'cooling', 'turbine'];
+  function cityArt(g, px, W, H, kind, doorX, label) {
+    const base = H - 3;
+    const glass = (x, y, w, h, tint) => { px(x, y, tint, w, h); for (let xx = x; xx < x + w; xx += 6) px(xx, y, 'rgba(255,255,255,.18)', 1, h); for (let yy = y; yy < y + h; yy += 7) px(x, yy, 'rgba(0,0,0,.25)', w, 1); px(x + 2, y + 2, 'rgba(255,255,255,.35)', 3, Math.min(h - 4, 14)); };
+    const door = () => { const dx = doorX >= 0 ? doorX : W / 2 - 8; px(dx + 2, base - 14, '#2a2a33', 12, 14); px(dx + 3, base - 13, '#9fdcff', 10, 13); px(dx + 8, base - 13, '#2a2a33', 1, 13); };
+    if (kind === 'tower' || kind === 'tower2') {
+      const top = 4; px(2, top, kind === 'tower' ? '#2f4f6a' : '#3a3a44', W - 4, base - top); glass(4, top + 4, W - 8, base - top - 10, kind === 'tower' ? '#4f86ad' : '#5a6a7a');
+      px(2, top, '#8a9aa8', W - 4, 3); px(W / 2 - 1, top - 4, '#8a9aa8', 2, 4); px(W / 2 - 1, top - 6, '#ff4d4d', 2, 2); px(0, base - 4, '#6a6a74', W, 4);
+    } else if (kind === 'cooling') {
+      g.fillStyle = '#c8ccd2'; g.beginPath(); g.moveTo(6, base); g.quadraticCurveTo(W / 2 - 6, base / 2, 10, 8); g.lineTo(W - 10, 8); g.quadraticCurveTo(W / 2 + 6, base / 2, W - 6, base); g.fill();
+      g.fillStyle = '#a8acb2'; g.fillRect(W / 2 + 4, 10, 6, base - 12); px(8, 8, '#8a8e94', W - 16, 3);
+      for (let i = 0; i < 3; i++) { g.fillStyle = 'rgba(240,244,248,.7)'; g.beginPath(); g.arc(W / 2 - 8 + i * 8, 4 - i * 2, 6 + i, 0, Math.PI * 2); g.fill(); }
+    } else if (kind === 'turbine') {
+      px(0, 10, '#6a7a8a', W, base - 10); for (let x = 0; x < W; x += 8) px(x, 10, '#5a6a7a', 4, base - 10); px(0, 6, '#3a4a5a', W, 5);
+      for (let x = 6; x < W - 6; x += 14) { px(x, 16, '#ffd34d', 6, 6); px(x + 1, 17, '#2a2a33', 4, 4); }
+    } else {
+      const tint = kind === 'centermodern' ? '#c0392b' : kind === 'martmodern' ? '#2f6fd1' : kind === 'mall' ? '#7a5aa0' : kind === 'subway' ? '#2f9e5a' : '#8a8a94';
+      const wallTop = kind === 'apartment' ? 2 : 14;
+      px(0, wallTop, kind === 'apartment' ? '#c8c0b0' : '#e8ecf0', W, base - wallTop); px(0, wallTop, tint, W, 5);
+      if (kind === 'apartment') { for (let y = wallTop + 8; y < base - 12; y += 12) for (let x = 6; x < W - 8; x += 12) { px(x, y, '#2a3a4a', 8, 8); px(x + 1, y + 1, '#9fd0f0', 6, 6); px(x, y + 8, '#8a8a94', 8, 1); } }
+      else glass(4, wallTop + 8, W - 8, base - wallTop - 22, '#7fb2d4');
+      if (kind === 'subway') { px(W / 2 - 10, wallTop - 4, '#2f9e5a', 20, 6); px(2, base - 8, '#3a3a44', W - 4, 8); px(W / 2 - 6, base - 8, '#1a1a22', 12, 8); for (let i = 0; i < 4; i++) px(W / 2 - 6, base - 8 + i * 2, '#5a5a64', 12, 1); }
+      if (kind === 'centermodern') { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(W / 2, wallTop + 2, 5, 0, Math.PI * 2); g.fill(); g.fillStyle = '#e0393b'; g.beginPath(); g.arc(W / 2, wallTop + 2, 5, Math.PI, 0); g.fill(); px(W / 2 - 5, wallTop + 2, '#16131c', 10, 1); }
+      const sg = kind === 'centermodern' ? 'POKEMON CENTER' : kind === 'martmodern' ? 'POKEMART' : kind === 'mall' ? (label || 'MALL') : kind === 'subway' ? 'SUBWAY' : '';
+      if (sg) { const sw = Math.min(W - 6, sg.length * 4 + 8); px(W / 2 - sw / 2, wallTop + 6, '#1a1a22', sw, 8); text(g, sg, W / 2, wallTop + 10, '#ffffff'); }
+      if (kind !== 'apartment' && kind !== 'subway') door();
+    }
   }
   // Sunken Hamlet's houses (release 21a): abandoned: grey boards, a roof fallen in, boarded windows, moss and a lean.
   function ruinArt(g, px, W, H, v) {

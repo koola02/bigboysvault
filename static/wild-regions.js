@@ -221,6 +221,9 @@
         return true;
       // Release 21a: Duskmire Marsh's ground: dark olive grass, swamp reeds, black mud, rotting boardwalk paths, mossy
       // cobbles and rock, glowing mushrooms, murky water.
+      // Release 22a: Voltaris City's paving and gravel.
+      case 'cL': px(0, 0, '#c8ccd2', 16, 16); px(0, 0, '#d6dae0', 16, 1); px(0, 0, '#d6dae0', 1, 16); px(15, 0, '#aab0b8', 1, 16); px(0, 15, '#aab0b8', 16, 1); if (v % 3 === 0) px(5, 6, '#b8bcc4', 3, 1); return true;
+      case 'cS': px(0, 0, '#6a625a', 16, 16); for (let i = 0; i < 14; i++) px((r() * 15) | 0, (r() * 15) | 0, r() < 0.5 ? '#7a7268' : '#58504a', 2, 1); return true;
       case 'mG': px(0, 0, '#3f4a2a', 16, 16); for (let i = 0; i < 12; i++) px((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4a5631' : '#353f24', 2, 1); return true;
       case 'mF': { px(0, 0, '#3f4a2a', 16, 16); for (const [x, y] of [[3, 9], [11, 5], [8, 12]]) { px(x, y, '#e8e0c8', 1, 3); px(x - 1, y - 2, '#7fffd4', 3, 2); px(x, y - 3, '#bfffea', 1, 1); } return true; }
       case 'mT': { px(0, 0, '#353f24', 16, 16); for (let i = 0; i < 8; i++) { const x = 1 + ((i * 5 + v) % 14), h = 7 + ((i * 3 + v) % 6); px(x, 15 - h, '#5a6a32', 1, h); px(x, 15 - h, '#8a7a3a', 1, 2); } return true; }

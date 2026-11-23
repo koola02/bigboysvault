@@ -948,6 +948,66 @@
   // few seconds docked while a second trainer may hop in, then along the cable over the tundra (no wild Pokémon), and
   // out onto the other station's platform.
   let CABLE = null;
+  // Release 22a: the city's cars.
+  const CARS = []; let carsMap = '', lastTraffic = 0, dtFrame = 16;
+  const CAR_KINDS = [['sedan', 1, 4.5], ['sedan', 1, 4.5], ['taxi', 1, 4.8], ['bus', 2.4, 3.2], ['van', 1.4, 4], ['sports', 1, 6.2], ['police', 1, 5.4], ['sedan', 1, 5]];
+  const CAR_COLOURS = ['#c0392b', '#2f6fd1', '#e8e8ec', '#2a2a33', '#2f9e5a', '#8a8a94', '#e0a020', '#7a5aa0'];
+  function traffic(m, dt, now) {
+    const at2 = (car, d) => car.lane.dir === 'down' ? [car.lane.x, car.lane.from[1] + d] : car.lane.dir === 'up' ? [car.lane.x, car.lane.from[1] - d] : car.lane.dir === 'right' ? [car.lane.from[0] + d, car.lane.y] : [car.lane.from[0] - d, car.lane.y];
+    const inJunction = (x, y) => m.junctions.some(([jx, jy]) => x >= jx - 0.6 && x <= jx + 1.6 && y >= jy - 0.6 && y <= jy + 1.6);
+    const spawn = (lane, d) => {
+      lane.len = lane.len || Math.abs(lane.to[0] - lane.from[0]) + Math.abs(lane.to[1] - lane.from[1]);
+      if (CARS.some((o) => o.lane === lane && Math.abs(o.d - d) < 4)) return;
+      const [kind, len, top] = CAR_KINDS[Math.floor(Math.random() * CAR_KINDS.length)];
+      const car = { lane, kind, len, top: top * (0.85 + Math.random() * 0.3), d, colour: kind === 'taxi' ? '#ffd34d' : kind === 'police' ? '#f4f4f4' : kind === 'bus' ? ['#2f9e5a', '#2f6fd1', '#c0392b'][Math.floor(Math.random() * 3)] : CAR_COLOURS[Math.floor(Math.random() * CAR_COLOURS.length)] };
+      car.v = car.top * 0.8; [car.x, car.y] = at2(car, d); CARS.push(car);
+    };
+    // Arriving in the city, its roads already have traffic on them (cars that came in a while ago).
+    if (carsMap !== m.id) { CARS.length = 0; carsMap = m.id; for (let i = 0; i < 24; i++) { const ln = m.lanes[i % m.lanes.length]; ln.len = ln.len || Math.abs(ln.to[0] - ln.from[0]) + Math.abs(ln.to[1] - ln.from[1]); spawn(ln, Math.random() * ln.len); } }
+    const step = Math.min(0.1, dt / 1000);
+    for (let i = CARS.length - 1; i >= 0; i--) {
+      const car = CARS[i];
+      let want = car.top;
+      const ahead = CARS.filter((o) => o !== car && o.lane === car.lane && o.d > car.d).reduce((b2, o) => (!b2 || o.d < b2.d ? o : b2), null);
+      if (ahead && ahead.d - car.d < car.len + ahead.len * 0.5 + 1.2) want = Math.min(want, Math.max(0, ahead.v - 0.5));
+      const [nx, ny] = at2(car, car.d + car.len * 0.5 + 1.1);
+      if (Math.abs(P.px / 16 - nx) < 1 && Math.abs(P.py / 16 - ny) < 1 && P.map === m.id) want = 0;                   // a trainer in the road
+      if (!inJunction(car.x, car.y) && inJunction(nx, ny) && CARS.some((o) => o !== car && o.lane.dir !== car.lane.dir && o.lane.dir !== ({ up: 'down', down: 'up', left: 'right', right: 'left' })[car.lane.dir] && inJunction(o.x, o.y))) want = 0; // someone crossing
+      car.v += Math.max(-car.top * 2 * step, Math.min(car.top * step, want - car.v));
+      car.d += car.v * step; [car.x, car.y] = at2(car, car.d);
+      if (car.d > car.lane.len + 3) CARS.splice(i, 1);
+    }
+    // New cars come in at a road's end, mostly on the roads the trainer can see.
+    if (now > lastTraffic && CARS.length < 30) {
+      lastTraffic = now + 500 + Math.random() * 1200;
+      const px0 = P.px / 16, py0 = P.py / 16, near = m.lanes.filter((ln) => (ln.x != null ? Math.abs(ln.x - px0) < 14 : Math.abs(ln.y - py0) < 10));
+      const pool = near.length && Math.random() < 0.7 ? near : m.lanes;
+      spawn(pool[Math.floor(Math.random() * pool.length)], 0);
+    }
+  }
+  function drawCar(car, cx, cy, now) {
+    const side = car.lane.dir === 'left' || car.lane.dir === 'right', L = car.len * 16 + 6;
+    bg.save(); bg.translate(Math.round(cx + 8), Math.round(cy + 8));
+    bg.fillStyle = 'rgba(0,0,0,.25)'; if (side) bg.fillRect(-L / 2, 4, L, 4); else bg.fillRect(-6, -L / 2 + 2, 12, L);
+    if (side) {
+      if (car.lane.dir === 'left') bg.scale(-1, 1);
+      const h2 = car.kind === 'bus' || car.kind === 'van' ? 13 : car.kind === 'sports' ? 7 : 9;
+      bg.fillStyle = car.colour; bg.fillRect(-L / 2, 5 - h2, L, h2);
+      bg.fillStyle = 'rgba(190,230,255,.9)'; if (car.kind === 'bus') for (let x = -L / 2 + 3; x < L / 2 - 4; x += 6) bg.fillRect(x, -6, 4, 4); else bg.fillRect(-L / 2 + 4, 5 - h2 + 1, L - 9, Math.max(2, h2 - 6));
+      bg.fillStyle = '#16131c'; for (const wx of [-L / 2 + 4, L / 2 - 7]) { bg.beginPath(); bg.arc(wx + 1.5, 5, 2.5, 0, Math.PI * 2); bg.fill(); }
+      bg.fillStyle = '#fff6c8'; bg.fillRect(L / 2 - 1, 0, 1, 2); bg.fillStyle = '#ff4d4d'; bg.fillRect(-L / 2, 0, 1, 2);
+      if (car.kind === 'taxi') { bg.fillStyle = '#16131c'; bg.fillRect(-3, 5 - h2 - 2, 6, 2); }
+      if (car.kind === 'police') { bg.fillStyle = Math.floor(now / 200) % 2 ? '#ff4d4d' : '#3f7fff'; bg.fillRect(-2, 5 - h2 - 2, 4, 2); bg.fillStyle = '#2f6fd1'; bg.fillRect(-L / 2, 1, L, 1); }
+    } else {
+      if (car.lane.dir === 'up') bg.scale(1, -1);
+      bg.fillStyle = car.colour; bg.fillRect(-6, -L / 2, 12, L);
+      bg.fillStyle = 'rgba(190,230,255,.9)'; bg.fillRect(-5, L / 2 - 6, 10, 3); bg.fillRect(-5, -L / 2 + 2, 10, 2);
+      if (car.kind === 'police') { bg.fillStyle = Math.floor(now / 200) % 2 ? '#ff4d4d' : '#3f7fff'; bg.fillRect(-4, -1, 8, 2); }
+      if (car.kind === 'taxi') { bg.fillStyle = '#16131c'; bg.fillRect(-2, -1, 4, 2); }
+      bg.fillStyle = '#fff6c8'; bg.fillRect(-5, L / 2 - 1, 3, 1); bg.fillRect(2, L / 2 - 1, 3, 1);
+    }
+    bg.restore();
+  }
   async function cableFlow() {
     if (CABLE || mode !== 'world') return;
     const to = map().id === 'cable_snowcrest' ? 'Aurora Summit' : 'Snowcrest Town';
@@ -1016,6 +1076,8 @@
   let buddyStill = 0; // how long the trainer and Buddy have stood still (release 20b)
   // Release 20a: the Frostveil Tundra draws the other regions' ground in snow and ice.
   // Release 21a: Duskmire Marsh draws them as marsh.
+  // Release 22a: Voltaris City: pale paving, gravel in the yards; shipping containers and scrap where rocks would be.
+  const CITYGROUND = { L: 'cL', S: 'cS' };
   const MARSH = { G: 'mG', g: 'mG', F: 'mF', T: 'mT', S: 'mS', R: 'mR', P: 'mP', L: 'mL', M: 'mM', W: 'mW', X: 'mX', '1': 'mG' };
   const SNOWY = { G: 'fG', g: 'fG', F: 'fF', T: 'fT', S: 'fS', R: 'fR', P: 'fP', L: 'fL', M: 'fM', '1': 'fG', '9': 'fP', X: 'fX' };
   const rideTile = (c) => (c === 'W' || c === '5' ? 'surf' : c === '3' ? 'lava' : null);
@@ -1262,7 +1324,7 @@
   let last = performance.now(), frameNo = 0;
   let fogLevel = 0.55, fogAt = 0;
   function frame(now) {
-    const dt = Math.min(100, now - last); last = now;
+    const dt = Math.min(100, now - last); last = now; dtFrame = dt; // the city's cars move by it (release 22a)
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
     // Release 18k: nothing of the world shows under a battle, and little under the menu: drawing it there only spent
     // the phone's battery.
@@ -1348,7 +1410,9 @@
       if (m.snowy && (c === 'K' || c === '*' || c === '<')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
       if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];
       if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
-      if (m.marsh && MARSH[ground]) ground = MARSH[ground];               // release 20a: the tundra in snow and ice
+      if (m.marsh && MARSH[ground]) ground = MARSH[ground];
+      if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
+      if (m.city && CITYGROUND[ground]) ground = CITYGROUND[ground];               // release 20a: the tundra in snow and ice
       if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
       if (m.keep) { // release 19k: the keep's own stone, carpet and walls
         if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1381,6 +1445,10 @@
       else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
       if (c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
       if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
+      if (c === '~' && m.city) things.push({ y: y * T + 14, draw: () => { // a fountain (release 22a)
+        bg.fillStyle = '#a8b0ba'; bg.beginPath(); bg.ellipse(dx + 8, dy + 11, 8, 4, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#5fb6ff'; bg.beginPath(); bg.ellipse(dx + 8, dy + 10, 6, 2.6, 0, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#a8b0ba'; bg.fillRect(dx + 7, dy - 2, 2, 12); for (let i = 0; i < 6; i++) { const k = ((now / 600) + i / 6) % 1; bg.fillStyle = 'rgba(200,235,255,.8)'; bg.fillRect(dx + 8 + Math.cos(i) * k * 6, dy - 2 + k * k * 12, 1, 2); }
+      } });
       if (c === '~' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old stone well (release 21a)
         bg.fillStyle = '#5a5e58'; bg.beginPath(); bg.ellipse(dx + 8, dy + 11, 7, 4, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#1a2420'; bg.beginPath(); bg.ellipse(dx + 8, dy + 10, 5, 2.5, 0, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#3a2a1a'; bg.fillRect(dx + 1, dy - 6, 2, 16); bg.fillRect(dx + 13, dy - 6, 2, 16); bg.fillRect(dx, dy - 8, 16, 3); bg.fillStyle = '#4f6a3a'; bg.fillRect(dx + 2, dy + 12, 4, 2);
@@ -1390,13 +1458,17 @@
         const on = Math.sin(now / 700 + x * 3) > -0.6; bg.fillStyle = on ? '#ffd27a' : '#8a6a3a'; bg.fillRect(dx + 5, dy - 13, 6, 5);
         if (on) { bg.globalAlpha = 0.18; bg.fillStyle = '#ffd27a'; bg.beginPath(); bg.arc(dx + 8, dy - 10, 10, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1; }
       } });
-      if (c === '~' && !m.marsh && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
+      if (c === '~' && !m.marsh && !m.city && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
       if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
       if (c === '5') springLook(m, x, y, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
       if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.palm(v), dx - 4, dy - 16) });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
+      else if (c === 'K' && m.city) things.push({ y: y * T + 14, draw: () => { // a shipping container or a scrap heap (release 22a)
+        if (m.z[y][x] === 'rustbelt') { bg.fillStyle = '#5a4a3a'; bg.beginPath(); bg.moveTo(dx, dy + 15); bg.lineTo(dx + 6, dy + 2); bg.lineTo(dx + 11, dy + 6); bg.lineTo(dx + 16, dy + 15); bg.fill(); bg.fillStyle = '#8a7a6a'; bg.fillRect(dx + 4, dy + 8, 5, 2); bg.fillStyle = '#a05a3a'; bg.fillRect(dx + 9, dy + 10, 4, 3); return; }
+        const col = ['#c0392b', '#2f6fd1', '#2f9e5a', '#e0a020', '#7a5aa0'][v % 5]; bg.fillStyle = col; bg.fillRect(dx, dy - 2, 16, 17); bg.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 1; i < 16; i += 3) bg.fillRect(dx + i, dy - 2, 1, 17); bg.fillStyle = 'rgba(255,255,255,.3)'; bg.fillRect(dx, dy - 2, 16, 1);
+      } });
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => { bg.drawImage(prop('rock', v), dx, dy); if (m.snowy || m.icy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 3, dy + 3, 10, 2); bg.fillRect(dx + 5, dy + 2, 6, 1); } } });
       if (c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
       if (c === '|') things.push({ y: y * T + 14, draw: () => { // a cable car pylon: a steel lattice tower, the cable's wheels on top (release 20e)
@@ -1458,6 +1530,11 @@
     const over = [];
     if (mode !== 'title') life.push(things, over, ox, oy, now);
     if (m.id === 'emberfall') over.push(() => embers(now, view.bw, view.bh));
+    // Release 22a (the owner: "make sure that there are variety of moving cars showing up in random and appears from a
+    // logical starting point and ends at a certain point"): Voltaris City's traffic. Each car comes in where a road
+    // leaves the map, keeps to its lane, waits for the car ahead, at a junction where another car is crossing and for a
+    // trainer in the road, and leaves at the far edge. Sedans, taxis, buses, vans, sports cars and police cars.
+    if (m.lanes) { traffic(m, dtFrame, now, ox, oy); for (const car of CARS) { const cx = car.x * T - ox, cy = car.y * T - oy; if (cx < -60 || cy < -60 || cx > view.bw + 60 || cy > view.bh + 60) continue; things.push({ y: car.y * T + 14, draw: () => drawCar(car, cx, cy, now) }); } }
     // Release 21a: fog drifting over Duskmire Marsh, and will-o'-wisps at night.
     if (m.marsh) over.push(() => {
       for (let i = 0; i < 6; i++) {
@@ -1496,7 +1573,8 @@
       const ember = g.theme === 'ember';
       for (const px0 of [lx, rx - T]) things.push({ y: g.y * T + 15, draw: () => {
         // A post: basalt with a brazier, or a driftwood pole bound with rope.
-        if (g.theme === 'marsh') { bg.fillStyle = '#2a2018'; bg.fillRect(px0 + 5, py - 28, 5, 44); bg.fillStyle = '#4f6a3a'; bg.fillRect(px0 + 5, py - 10, 5, 3); bg.fillStyle = Math.sin(now / 500 + px0) > -0.5 ? '#9fffd4' : '#5fbfa0'; bg.fillRect(px0 + 4, py - 34, 7, 6); }
+        if (g.theme === 'city') { bg.fillStyle = '#5a6270'; bg.fillRect(px0 + 5, py - 30, 5, 46); bg.fillStyle = '#8a94a4'; bg.fillRect(px0 + 5, py - 30, 1, 46); bg.fillStyle = '#3a404c'; bg.fillRect(px0 + 3, py + 12, 9, 4); }
+        else if (g.theme === 'marsh') { bg.fillStyle = '#2a2018'; bg.fillRect(px0 + 5, py - 28, 5, 44); bg.fillStyle = '#4f6a3a'; bg.fillRect(px0 + 5, py - 10, 5, 3); bg.fillStyle = Math.sin(now / 500 + px0) > -0.5 ? '#9fffd4' : '#5fbfa0'; bg.fillRect(px0 + 4, py - 34, 7, 6); }
         else if (g.theme === 'torii') { bg.fillStyle = '#b0222e'; bg.fillRect(px0 + 5, py - 30, 6, 46); bg.fillStyle = '#d84a3a'; bg.fillRect(px0 + 5, py - 30, 2, 46); bg.fillStyle = '#1f1a24'; bg.fillRect(px0 + 4, py + 12, 8, 4); }
         else if (g.theme === 'frost') { bg.fillStyle = '#4f86ad'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#bfe3f5'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#f4f8ff'; bg.fillRect(px0, py - 30, 16, 5); bg.fillStyle = '#2f4f6a'; bg.fillRect(px0, py + 12, 16, 4); }
         else if (ember) { bg.fillStyle = '#2a2224'; bg.fillRect(px0 + 2, py - 26, 12, 42); bg.fillStyle = '#463a3c'; bg.fillRect(px0 + 2, py - 26, 3, 42); bg.fillStyle = '#1a1416'; bg.fillRect(px0, py + 12, 16, 4);
@@ -1514,7 +1592,8 @@
           bg.fillStyle = '#1f1a24'; bg.fillRect(lx + w / 2 - 16, top + 4, 32, 9); window.WATown.text(bg, g.label, lx + w / 2, top + 8.5, '#d9a93a');
           bg.globalAlpha = 1; return;
         }
-        if (g.theme === 'marsh') { bg.fillStyle = '#1f1a18'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a3028'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = 'rgba(150,160,140,.8)'; for (let ix = lx; ix < rx; ix += 6) bg.fillRect(ix, top + 16, 1, 4 + (ix % 4)); }
+        if (g.theme === 'city') { bg.fillStyle = '#1a1a22'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#16304a'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = Math.floor(now / 400) % 2 ? '#5fc8ff' : '#3fa0e0'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
+        else if (g.theme === 'marsh') { bg.fillStyle = '#1f1a18'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a3028'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = 'rgba(150,160,140,.8)'; for (let ix = lx; ix < rx; ix += 6) bg.fillRect(ix, top + 16, 1, 4 + (ix % 4)); }
         else if (g.theme === 'frost') { bg.fillStyle = '#2f4f6a'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#4f86ad'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#f4f8ff'; bg.fillRect(lx - 4, top - 2, w + 8, 3); for (let ix = lx; ix < rx; ix += 7) { bg.fillStyle = 'rgba(220,240,255,.9)'; bg.fillRect(ix, top + 16, 1, 3 + (ix % 3)); } }
         else if (ember) { bg.fillStyle = '#1a1416'; bg.fillRect(lx - 4, top, w + 8, 16); bg.fillStyle = '#3a2e30'; bg.fillRect(lx - 2, top + 2, w + 4, 12); bg.fillStyle = '#ff7a2a'; bg.fillRect(lx - 2, top + 13, w + 4, 1); }
         else { bg.fillStyle = '#6b4f34'; bg.fillRect(lx - 4, top, w + 8, 15); bg.fillStyle = '#2f6fb0'; bg.fillRect(lx, top + 2, w, 11); bg.fillStyle = '#f4ead0'; bg.fillRect(lx, top + 12, w, 1);

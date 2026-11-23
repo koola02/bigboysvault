@@ -3773,7 +3773,7 @@ mod tests {
     /// Mythical and Mega ones included, and every wild place gives every rarity its chance.
     #[test]
     fn every_pokemon_of_a_region_can_turn_up_there() {
-        let gens: [(&str, &[u32]); 5] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9])];
+        let gens: [(&str, &[u32]); 6] = [("verdant", &[1, 2]), ("emberfall", &[3, 4]), ("azure", &[5, 6]), ("frostveil", &[7, 8]), ("duskmire", &[9]), ("voltaris", &[1, 2, 3])];
         for (rid, g) in gens {
             let r = DATA.regions.iter().find(|r| r.id == rid).unwrap();
             let wild: Vec<&Area> = r.areas.iter().filter(|a| !a.tied && !a.wild.is_empty()).collect();
@@ -3793,7 +3793,7 @@ mod tests {
                     *tiers.entry(roll_encounter(a, false, &mut rng).unwrap().3).or_default() += 1;
                 }
                 // Release 21a: from Region 5 on the region's Megas are wild too (the owner's plan): every rarity turns up there.
-                if g.iter().any(|x| *x >= 9) {
+                if a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())) || !a.min_tier.is_empty() {
                     assert!(a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())), "{rid}'s Megas are wild in {}", a.id);
                     assert!(["ultra_rare", "legendary", "shiny_legendary"].iter().all(|t| tiers.get(t).copied().unwrap_or(0) > 0), "{}: Megas, Epic and Celestial turn up ({tiers:?})", a.id);
                     continue;

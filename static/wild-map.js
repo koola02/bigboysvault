@@ -1482,6 +1482,149 @@
     return m;
   }
 
+
+  // ------------------------------------------------------------------ Region 6: Voltaris City (release 22a)
+  // The owner, 23 Nov 2026: "Region 6 - Voltaris City. Environment: Modern city, laboratories, power plants, underground
+  // subway. Modern city part - make sure that there are variety of moving cars showing up in random and appears from a
+  // logical starting point and ends at a certain point. Modern cafes shops malls modern versions of pokemon center, mart
+  // etc. house for sale appears to be modern as well." 180 × 150, entered from its west edge by the road east out of
+  // Duskmire Marsh (Trainer Level 60). Avenues run north-south and streets east-west, two lanes each with pavements;
+  // cars come in at the city's edges, keep to their lane and leave at the far edge (static/wild.js `traffic`).
+  //   Downtown (town)       a glass Poké Center and Pokémart, cafés, bubble tea, electronics, a boutique, the mall,
+  //                         office towers, a hotel, the subway's entrance, a plaza with a fountain
+  //   Voltaris Heights      modern houses for sale, south-west of downtown
+  //   Circuit Park          the city park: lawns, trees, a pond, long grass (south middle)
+  //   Voltaris Labs         a campus of laboratories (north-west)
+  //   Skyline Rooftops      roof gardens above the north quarter, up an escalator (north middle)
+  //   Gigawatt Plant        cooling towers, turbine halls, pylons (north-east)
+  //   Ironport Docks        piers, cranes and containers on the bay (south-east)
+  //   Rustbelt Yard         the scrapyard (south-west)
+  //   Underline Subway      the tunnels under the city (map `underline`)
+  function voltaris() {
+    const m = grid(180, 150, 'G');
+    m.id = 'voltaris'; m.name = 'Voltaris City'; m.city = true;
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const npc = (id, x, y, look, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'L'); m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts)); };
+    const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
+    const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
+    const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
+    const area = (x0, y0, w, h, id, c = 'G') => { rect(m, x0, y0, w, h, c); zone(m, x0, y0, w, h, id); };
+    const AV = [34, 74, 114, 150], ST = [32, 76, 120];
+    // ---------------------------------------------------------------- districts
+    area(0, 0, 180, 150, 'voltaris', 'L');
+    area(2, 2, 32, 30, 'voltaris_labs'); area(2, 34, 32, 42, 'voltaris_labs');
+    area(76, 2, 38, 30, 'skyline', 'L');
+    area(116, 2, 62, 30, 'gigawatt_plant'); area(116, 34, 34, 42, 'gigawatt_plant'); area(152, 34, 26, 42, 'gigawatt_plant');
+    area(76, 78, 38, 42, 'circuit_park');
+    area(116, 78, 62, 70, 'ironport');
+    area(2, 122, 72, 26, 'rustbelt', 'S');
+    area(76, 122, 38, 26, 'circuit_park');
+    // ---------------------------------------------------------------- roads and pavements
+    for (const x of AV) rect(m, x, 0, 2, 150, 'A');
+    for (const y of ST) rect(m, 0, y, 180, 2, 'A');
+    for (let y = 0; y < 150; y++) for (let x = 0; x < 180; x++) if (at(x, y) !== 'A' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'A')) { set(m, x, y, 'L'); }
+    for (const x of AV) for (const y of ST) { rect(m, x, y - 1, 2, 1, 'J'); rect(m, x, y + 2, 2, 1, 'J'); rect(m, x - 1, y, 1, 2, 'J'); rect(m, x + 2, y, 1, 2, 'J'); }
+    for (const x of AV) for (let y = 0; y < 150; y++) for (const xx of [x, x + 1]) if (!ST.some((s2) => y >= s2 && y <= s2 + 1)) m.z[y][xx] = 'voltaris';
+    for (const y of ST) for (let x = 0; x < 180; x++) for (const yy of [y, y + 1]) m.z[yy][x] = 'voltaris';
+    // The lanes (for the traffic): each avenue down on its west lane and up on its east; each street east on its
+    // south lane and west on its north. Cars come in where a road leaves the map and go out at the other end.
+    m.lanes = [];
+    for (const x of AV) { m.lanes.push({ dir: 'down', x, from: [x, -1], to: [x, 150] }); m.lanes.push({ dir: 'up', x: x + 1, from: [x + 1, 150], to: [x + 1, -1] }); }
+    for (const y of ST) { m.lanes.push({ dir: 'right', y: y + 1, from: [-1, y + 1], to: [180, y + 1] }); m.lanes.push({ dir: 'left', y, from: [180, y], to: [-1, y] }); }
+    m.junctions = AV.flatMap((x) => ST.map((y) => [x, y]));
+    // ---------------------------------------------------------------- downtown (two blocks between the avenues)
+    building(37, 36, 7, 4, 'centermodern', 'Poké Center'); building(45, 36, 6, 4, 'martmodern', 'Pokémart');
+    for (const [x, kind, name, sg] of [[52, 'store_cafe', 'Volt Café', 'CAFE'], [57, 'store_bubbletea', 'Bubble Tea', 'BOBA'], [62, 'store_tech', 'Gadget Hub', 'TECH'], [67, 'store_fashion', 'Boutique', 'FASHION']]) { const b = building(x, 37, 5, 3, kind, name); b.sign = sg; shut(b); }
+    shut(building(37, 64, 22, 7, 'mall', 'Voltaris Mall')).sign = 'VOLTARIS MALL';
+    shut(building(61, 62, 6, 9, 'tower', 'Office Tower')); shut(building(68, 62, 5, 9, 'tower2', 'Office Tower'));
+    for (const [x, y] of [[46, 50], [62, 50]]) set(m, x, y, '~');                           // fountains in the plaza
+    for (const [x, y] of [[44, 48], [48, 48], [60, 48], [64, 48], [44, 53], [48, 53], [60, 53], [64, 53]]) set(m, x, y, 'q');
+    for (const [x, y] of [[40, 45], [55, 45], [70, 45], [40, 57], [55, 57], [70, 57]]) set(m, x, y, 'l');
+    shut(building(77, 36, 6, 9, 'tower', 'Hotel Voltaris')); shut(building(84, 36, 5, 9, 'tower2', 'Office Tower'));
+    shut(building(90, 36, 6, 9, 'tower', 'Office Tower')); shut(building(97, 37, 5, 3, 'store_cafe', 'Espresso Bar')).sign = 'CAFE';
+    const sub = building(104, 40, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub.door[0], y: sub.door[1], to: 'underline', tx: 6, ty: 4, dir: 'down' });
+    const sub2 = building(138, 108, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub2.door[0], y: sub2.door[1], to: 'underline', tx: 55, ty: 4, dir: 'down' });
+    shut(building(77, 62, 12, 9, 'tower', 'Voltaris Tower')); shut(building(91, 64, 6, 7, 'tower2', 'Office Tower'));
+    for (const [x, kind, name, sg] of [[99, 'store_tech', 'Pokégear Store', 'TECH'], [105, 'store_bubbletea', 'Smoothie Bar', 'JUICE']]) shut(building(x, 68, 5, 3, kind, name)).sign = sg;
+    npc('joy', 40, 42, 'joy', 'down', ['Welcome to the Voltaris Pokémon Center! Our machines heal a whole team in seconds.'], { action: 'heal' });
+    npc('clerk', 48, 42, 'clerk', 'down', ['Welcome to Pokémart Voltaris! Twenty-four hours, seven days.'], { action: 'shop' });
+    npc('barista', 54, 41, 'vendor1', 'down', ['Oran-berry latte? It’s the city’s favourite.']);
+    npc('commuter', 80, 47, 'trainerm', 'left', ['Watch the traffic! Cross at the stripes.', 'The subway gets you under the whole city. Mind the Pokémon in the tunnels.']);
+    npc('shopper', 50, 60, 'shopper1', 'up', ['The mall has everything. I came for one thing and left with nine.']);
+    sign(56, 46, 'Voltaris City. Downtown. North: Skyline Rooftops. South: Circuit Park. East: Gigawatt Plant and Ironport Docks. West: Voltaris Labs.');
+    // ---------------------------------------------------------------- Voltaris Heights: modern houses for sale
+    m.houses = [];
+    const plot = (id, x0, y0, w, kind, name) => {
+      rect(m, x0, y0 - 1, w, 11, 'G');
+      const hx = x0 + 1, hw = w - 2, door = hx + Math.floor(hw / 2);
+      const b = building(hx, y0, hw, 3, kind, name); b.house = id;
+      set(m, x0, y0 + 1, 'p'); set(m, x0 + w - 1, y0 + 1, 'p');
+      rect(m, x0, y0 + 3, 1, 4, 'X'); rect(m, x0 + w - 1, y0 + 3, 1, 4, 'X'); rect(m, x0, y0 + 6, w, 1, 'X');
+      rect(m, door, y0 + 3, 1, 6, 'L');
+      const yard = [];
+      for (let y = y0 + 3; y < y0 + 6; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) yard.push([x, y]);
+      m.houses.push({ id, name, kind, x: hx, y: y0, w: hw, door: [door, y0 + 2], gate: [door, y0 + 6], yard, mailbox: [door + 1, y0 + 6] });
+    };
+    plot(25, 37, 82, 9, 'modern1', 'Glass House'); plot(26, 47, 82, 9, 'modern2', 'Sky Loft');
+    plot(27, 57, 82, 9, 'modern3', 'Solar Villa'); plot(28, 37, 98, 9, 'modern4', 'Garden Penthouse');
+    for (const [x, y] of [[48, 100], [58, 100]]) shut(building(x, y, 8, 6, 'apartment', 'Apartments'));
+    sign(66, 92, 'Voltaris Heights. Modern homes for sale.');
+    // ---------------------------------------------------------------- Circuit Park
+    blob(m, 95, 98, 7, 4, 'W', 701, ['G']); patches(m, 76, 78, 38, 42, 9, 702); scatter(m, 76, 78, 38, 42, 'E', 0.07, 703, ['G']); scatter(m, 76, 78, 38, 42, 'F', 0.05, 704, ['G']);
+    path(m, [[76, 90], [113, 90]], 'P', 1); path(m, [[95, 78], [95, 119]], 'P', 1);
+    patches(m, 76, 122, 38, 26, 6, 705); scatter(m, 76, 122, 38, 26, 'E', 0.08, 706, ['G']);
+    sign(78, 80, 'Circuit Park. The city’s green heart.');
+    // ---------------------------------------------------------------- Voltaris Labs (north-west)
+    for (const [x, y, w, h, name] of [[6, 6, 10, 5, 'Research Lab'], [19, 6, 10, 5, 'Genetics Lab'], [6, 40, 12, 6, 'Energy Lab'], [21, 44, 9, 5, 'Robotics Lab']]) shut(building(x, y, w, h, 'lab', name));
+    rect(m, 2, 18, 32, 1, 'X'); rect(m, 16, 18, 3, 1, 'L');
+    patches(m, 2, 20, 32, 12, 4, 711); patches(m, 2, 52, 32, 22, 6, 712); scatter(m, 2, 2, 32, 74, 'E', 0.03, 713, ['G']);
+    npc('scientist', 12, 14, 'elder', 'down', ['We study how Pokémon make electricity. Some of them make more than the whole plant!']);
+    // ---------------------------------------------------------------- Skyline Rooftops (up the escalator)
+    for (let x = 76; x < 114; x++) { set(m, x, 30, 'M'); set(m, x, 31, 'M'); }
+    rect(m, 94, 30, 2, 2, 'Q'); m.z[30][94] = 'skyline'; m.z[30][95] = 'skyline'; m.z[31][94] = 'skyline'; m.z[31][95] = 'skyline';
+    for (const [x, y, w, h] of [[80, 6, 8, 5], [92, 4, 10, 6], [104, 8, 7, 5], [82, 18, 9, 6], [100, 18, 9, 6]]) { rect(m, x, y, w, h, 'G'); blob(m, x + w / 2, y + h / 2, w / 2 - 1, h / 2 - 1, 'T', 720 + x, ['G']); }
+    for (const [x, y] of [[90, 14], [110, 26], [78, 26]]) set(m, x, y, '|');
+    sign(97, 29, 'Skyline Rooftops. Roof gardens above the city.');
+    // ---------------------------------------------------------------- Gigawatt Plant (north-east)
+    for (const [x, y] of [[120, 4], [132, 4], [154, 4]]) shut(building(x, y, 9, 9, 'cooling', 'Cooling Tower'));
+    shut(building(166, 6, 11, 6, 'turbine', 'Turbine Hall')); shut(building(120, 40, 14, 7, 'turbine', 'Generator Hall'));
+    for (let x = 118; x < 178; x += 8) { if (at(x, 22) === 'G') set(m, x, 22, '|'); if (at(x, 60) === 'G') set(m, x, 60, '|'); }
+    patches(m, 116, 14, 34, 16, 6, 731); patches(m, 116, 48, 34, 26, 6, 732); patches(m, 152, 14, 26, 60, 8, 733);
+    npc('engineer', 144, 26, 'hiker', 'left', ['The plant powers the whole city. The Pokémon round here are full of static. Careful.']);
+    // ---------------------------------------------------------------- Ironport Docks (south-east)
+    rect(m, 160, 78, 20, 72, 'W'); rect(m, 116, 140, 64, 10, 'W');
+    for (const y of [86, 100, 114, 128]) rect(m, 160, y, 14, 2, 'Q');
+    for (let i = 0, r = rand(741); i < 40; i++) { const x = 118 + Math.floor(r() * 30), y = 80 + Math.floor(r() * 56); if (at(x, y) === 'G') set(m, x, y, 'K'); }
+    patches(m, 116, 78, 42, 60, 8, 742);
+    for (let y = 78; y < 140; y++) if (at(159, y) === 'G') set(m, 159, y, 'R');
+    npc('docker', 156, 100, 'fisher', 'left', ['Ships from every region unload here. Some Pokémon stow away.']);
+    // ---------------------------------------------------------------- Rustbelt Yard (south-west)
+    for (let i = 0, r = rand(751); i < 70; i++) { const x = 3 + Math.floor(r() * 70), y = 123 + Math.floor(r() * 24); if (at(x, y) === 'S') set(m, x, y, 'K'); }
+    patches(m, 2, 122, 72, 26, 10, 752, 'T', [3, 6, 1.5, 3]);
+    for (let y = 122; y < 148; y++) for (let x = 2; x < 74; x++) if (at(x, y) === 'T') m.t[y][x] = 'T';
+    npc('scrapper', 30, 130, 'woodsman', 'down', ['One trainer’s junk is a Magnemite’s castle.']);
+    // ---------------------------------------------------------------- the way in from Duskmire Marsh (west edge, the middle street)
+    m.warps.push({ x: 0, y: 76, to: 'duskmire', tx: 178, ty: 77, dir: 'left' }, { x: 0, y: 77, to: 'duskmire', tx: 178, ty: 78, dir: 'left' });
+    for (const [x, y] of [[0, 0], [179, 149]]) set(m, x, y, 'E');
+    return m;
+  }
+  // The Underline Subway (release 22a): tunnels under the city, dark: tracks along the floor, a platform at the
+  // downtown end and one at the docks end (`underline`).
+  function underline() {
+    const m = grid(60, 26, 'c');
+    m.id = 'underline'; m.name = 'Underline Subway'; m.dark = true; m.subway = true;
+    rect(m, 2, 10, 56, 6, 'C'); rect(m, 2, 3, 6, 13, 'C'); rect(m, 52, 3, 6, 13, 'C'); rect(m, 20, 16, 4, 8, 'C'); rect(m, 36, 4, 4, 6, 'C');
+    for (let x = 2; x < 58; x++) { m.t[12][x] = 'D'; m.t[13][x] = 'D'; }
+    zone(m, 0, 0, 60, 26, 'underline');
+    scatter(m, 0, 0, 60, 26, 'K', 0.03, 761, ['C']);
+    for (const [x, y] of [[5, 14], [6, 14], [55, 14], [56, 14], [5, 4], [55, 4], [22, 18], [38, 6]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
+    set(m, 5, 2, 'U'); set(m, 6, 2, 'U'); set(m, 55, 2, 'U'); set(m, 56, 2, 'U');
+    m.warps.push({ x: 5, y: 2, to: 'voltaris', tx: 106, ty: 43, dir: 'down' }, { x: 6, y: 2, to: 'voltaris', tx: 106, ty: 43, dir: 'down' });
+    m.warps.push({ x: 55, y: 2, to: 'voltaris', tx: 140, ty: 111, dir: 'down' }, { x: 56, y: 2, to: 'voltaris', tx: 140, ty: 111, dir: 'down' });
+    m.npcs.push({ id: 'subwayworker', x: 8, y: 11, look: 'clerk', dir: 'right', lines: ['The trains stopped running at night years ago. The Pokémon moved in.'] });
+    return m;
+  }
+
   // ------------------------------------------------------------------ Emberstone Cave
   function cave() {
     const m = grid(42, 30, 'c');
@@ -1671,8 +1814,19 @@
     f.npcs.push({ id: 'marshguard', x: 177, y: 114, look: 'hiker', dir: 'down', lines: ['The road east goes down into Duskmire Marsh. Only trainers of Level 45 and up may go on.'], gate: 'marsh', blocks: [177, 115], unlock: 45 });
     f.npcs.push({ id: 'marshguard2', x: 177, y: 117, look: 'jenny', dir: 'up', lines: ['Fog ahead! The marsh is open to trainers of Level 45 and up.'], gate: 'marsh', blocks: [177, 116], unlock: 45 });
   }
+  // The road east to Region 6 (release 22a): out of Duskmire's east edge past Mire Barrow, two guards until Level 60.
+  function cityRoad(d) {
+    rect(d, 149, 77, 31, 2, 'P'); for (let x = 149; x < 180; x++) { for (const y of [76, 79]) if (d.t[y][x] === 'E' || d.t[y][x] === 'W') d.t[y][x] = 'G'; d.z[77][x] = 'sunken_hamlet'; d.z[78][x] = 'sunken_hamlet'; }
+    d.warps.push({ x: 179, y: 77, to: 'voltaris', tx: 1, ty: 76, dir: 'right' }, { x: 179, y: 78, to: 'voltaris', tx: 1, ty: 77, dir: 'right' });
+    d.npcs.push({ id: 'cityguard', x: 177, y: 76, look: 'jenny', dir: 'down', lines: ['The road east leads to Voltaris City. Only trainers of Level 60 and up may go on.'], gate: 'city', blocks: [177, 77], unlock: 60 });
+    d.npcs.push({ id: 'cityguard2', x: 177, y: 79, look: 'hiker', dir: 'up', lines: ['Bright lights ahead! The city is open to trainers of Level 60 and up.'], gate: 'city', blocks: [177, 78], unlock: 60 });
+  }
   function gateways(maps) {
     const v = maps.valley, c = maps.cave;
+    gateway(maps.duskmire, { x0: 166, x1: 171, y: 76, label: 'VOLTARIS CITY', sub: 'REGION 6', theme: 'city', glow: [[179, 77], [179, 78]], region: 'Voltaris City', level: 60,
+      hint: 'The road east leads to Region 6, Voltaris City.' });
+    gateway(maps.voltaris, { x0: 5, x1: 9, y: 74, label: 'VOLTARIS CITY', sub: 'REGION 6', theme: 'city', glow: [[0, 76], [0, 77]], region: 'Voltaris City', level: 60,
+      hint: 'Welcome to Voltaris City, Region 6! Mind the traffic: cross at the stripes.' });
     gateway(maps.frostveil, { x0: 168, x1: 172, y: 114, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[179, 115], [179, 116]], region: 'Duskmire Marsh', level: 45,
       hint: 'The road east goes down to Region 5, Duskmire Marsh.' });
     gateway(maps.duskmire, { x0: 8, x1: 13, y: 72, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[0, 73], [0, 74]], region: 'Duskmire Marsh', level: 45,
@@ -1858,7 +2012,8 @@
   }
 
   function build() {
-    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang(), duskmire: duskmire(), mirebarrow: mirebarrow() };
+    const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang(), duskmire: duskmire(), mirebarrow: mirebarrow(), voltaris: voltaris(), underline: underline() };
+    cityRoad(maps.duskmire);
     marshRoad(maps.frostveil);
     frostbitePass(maps.emberfall);
     secretPlaces(maps);
@@ -1875,9 +2030,9 @@
       // 2026: the cave was "packed").
       const patch = (x, y) => { const h = Math.imul(Math.floor(x / 3) + 7, 73856093) ^ Math.imul(Math.floor(y / 3) + 3, 19349663); return ((h >>> 0) % 3) === 0; };
       // Plain grass outside Pinewood counts too (the owner, 21 Nov 2026), a third as often as tall grass (the game).
-      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki', 'murkhollow']);
+      const towns = new Set(['village', 'cinderpeak', 'azureport', 'snowcrest', 'hoshiyuki', 'murkhollow', 'voltaris']);
       // Sand on the Azure Coast counts too (the owner, 22 Nov 2026: "Sand and near water should also be a spawn point").
-      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
+      const plainGround = m.id === 'emberfall' ? '1' : m.id === 'azure' || m.id === 'frostveil' || m.id === 'duskmire' || m.id === 'voltaris' ? 'GFS' : 'GF'; // the tundra's ice too (release 20a)
       // Roads and walkways too, rarely (release 16a: "make them spawnable as well but lower chance"), outside towns and
       // never in a house's yard or its path.
       const yards = new Set();
