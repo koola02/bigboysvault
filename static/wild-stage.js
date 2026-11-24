@@ -202,7 +202,7 @@
       };
       if (root.WA3D && o.model && n > 0) {
         const T3 = root.WAMons && root.WAMons.traits ? root.WAMons.traits(mon) : null;
-        root.WA3D.battle(img, { url: `${o.model}/${n}${mon.shiny ? '-shiny' : ''}.glb`, side: side === 'me' ? 'back' : 'front', traits: T3, gender: mon.gender, costume: mon.sp }).then((v) => {
+        root.WA3D.battle(img, { url: `${o.model}/${n}${mon.shiny ? '-shiny' : ''}.glb`, side: side === 'me' ? 'back' : 'front', traits: T3, gender: mon.gender, costume: mon.sp, shape: ((o.species && o.species(mon.dex)) || {}).shape }).then((v) => {
           if (on.get(img) !== info) { v.dispose(); return; }
           info.v3 = v; info.hd = true; img.classList.add('hd'); img.classList.remove('mega'); img.src = v.placeholder;
         }, () => { if (on.get(img) === info) twoD(); });
@@ -221,7 +221,8 @@
       if (info.mon.max) tall *= 1.35;
       // Release 28d: its own size (0.8 to 1.2 times its kind's, as its own height).
       // (release 30b: its size shows wide, 0.7 to 1.3 times its kind's)
-      return tall * (0.7 + 0.6 * ((info.mon.size ?? 128) / 255));
+      // (release 31b: a female a little smaller than a male of her kind)
+      return tall * (0.7 + 0.6 * ((info.mon.size ?? 128) / 255)) * (info.mon.gender === 'f' ? 0.92 : info.mon.gender === 'm' ? 1.03 : 1);
     }
     function place(img) {
       const info = on.get(img); if (!info || !info.box) return;
@@ -242,8 +243,13 @@
       // field's height and 0.72 of its width, the foe 0.45 and 0.5; on a phone Charizard's wings swept over the foe)
       { const reachH = info.body ? b.h : visH, reachW = info.body ? b.w : visW; k = Math.min(k, (H * (info.side === 'me' ? 0.62 : 0.45)) / reachH, (W * (info.side === 'me' ? 0.72 : 0.5)) / reachW); }
       const w = b.w * k * wide, h = b.h * k, cx = ((b.x0 + b.x1) / 2) * k * wide;
-      const kind = (o.kind && o.kind(info.mon.dex)) || 'walk', body = (o.body && o.body(info.mon.dex)) || '';
-      const lift = (kind === 'fly' ? 0.12 : kind === 'float' ? 0.05 : 0) * H * sp.k;
+      let kind = (o.kind && o.kind(info.mon.dex)) || 'walk';
+      const body = (o.body && o.body(info.mon.dex)) || '';
+      // Release 31b (the owner: "if they are stand they must be in the ground if flying, off the ground"): with its 3D
+      // model, how it stands is read from the model itself: a flier stood on its feet (a standing Charizard) is on the
+      // ground; one in flight (feet tucked up, or none) is off it; one with no feet or legs that isn't a snake floats.
+      if (info.v3 && info.v3.stance) kind = info.v3.stance(kind);
+      const lift = (kind === 'fly' ? 0.12 : kind === 'float' ? 0.06 : 0) * H * sp.k;
       const ax = W * sp.x, ay = H * sp.y;
       const left = ax - cx, top = ay - b.y1 * k - lift;
       Object.assign(img.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });

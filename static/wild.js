@@ -3176,7 +3176,7 @@
     const moving = () => { const mv = new Image(); mv.onload = () => { img.onerror = null; img.classList.add('hd'); img.src = mv.src; }; mv.src = `${API}/hd/front/${n}${sfx}.png`; };
     if (window.WA3D) {
       const T3 = mon && window.WAMons && window.WAMons.traits ? window.WAMons.traits(mon) : null;
-      window.WA3D.battle(img, { url: `${API}/model/${n}${shiny ? '-shiny' : ''}.glb`, side: 'menu', traits: T3, gender: mon ? mon.gender : '', costume: mon ? mon.sp : '' }).then((v) => { img.onerror = null; img.classList.add('hd'); img.src = v.placeholder; }, moving);
+      window.WA3D.battle(img, { url: `${API}/model/${n}${shiny ? '-shiny' : ''}.glb`, side: 'menu', traits: T3, gender: mon ? mon.gender : '', costume: mon ? mon.sp : '', shape: (byDex(dex) || {}).shape }).then((v) => { img.onerror = null; img.classList.add('hd'); img.src = v.placeholder; }, moving);
     } else moving();
     const T = mon && window.WAMons && window.WAMons.traits ? window.WAMons.traits(mon) : null;
     if (T) {

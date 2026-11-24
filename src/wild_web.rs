@@ -2386,7 +2386,7 @@ pub async fn model(State(app): State<App>, h: HeaderMap, Path(file): Path<String
         return not_found();
     }
     let Ok(bytes) = res.bytes().await else { return Ok(fail(StatusCode::BAD_GATEWAY, "The model couldn't be fetched just now.")) };
-    if bytes.len() > 12_000_000 || !bytes.starts_with(b"glTF") {
+    if bytes.len() > 20_000_000 || !bytes.starts_with(b"glTF") { // (Lugia's is 15 MB)
         return Ok(fail(StatusCode::BAD_GATEWAY, "The model couldn't be fetched just now."));
     }
     if let Some(dir) = path.parent() {
@@ -2405,9 +2405,10 @@ mod p3d_tests {
     fn every_pokemon_has_a_model_named_safely() {
         let m = &*super::P3D;
         assert!(m.len() > 1100, "about every Pokémon and most forms: {}", m.len());
-        for n in 1..=1025u32 {
-            assert!(m.contains_key(&n), "No. {n} has a model");
-        }
+        // (57 have no model in the library, mostly the newest; they keep their moving pictures)
+        let have = (1..=1025u32).filter(|n| m.contains_key(n)).count();
+        assert!(have >= 960, "nearly every Pokémon has a model: {have}");
+        assert!(m.contains_key(&7) && m.contains_key(&143) && !m.contains_key(&850));
         for [r, s] in m.values() {
             for p in [r, s] {
                 assert!(p.ends_with(".glb") && !p.contains("..") && p.split('/').count() == 2, "{p}");

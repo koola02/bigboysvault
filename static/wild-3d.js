@@ -15,7 +15,8 @@
 //     head away; a proud one lifts its chest and chin; a lively one bounces; a calm one sways;
 //   - the stat its nature raises shapes its body: Attack, thick long limbs; Defense, a broad heavy body; Speed, long
 //     lean legs and a slimmer body; Special Attack, a larger head; Special Defense, a deeper chest;
-//   - its weight its build, a male broader shoulders, a female slimmer and with a bow on her head;
+//   - its weight its build; a female smaller, with wider hips and narrower shoulders, slimmer arms and smaller wings,
+//     a male as his kind is, a touch broader (release 31b; no ribbons);
 //   - its attacks, hits and habits are its own: a fierce one winds up and charges, jaws wide; a timid one hops in and
 //     backs away; a lazy one half-heartedly swipes; a lively one spins; a proud one rises and slams; all varied by its
 //     DNA, so no two are the same.
@@ -54,7 +55,7 @@ function renderer() {
 // ---------------------------------------------------------------- the skeleton, read by its bones' names
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 function kindOf(name) {
-  const n = name.replace(/_\d+$/, '').replace(/^pm\d+_\d+_?/, '');
+  const n = name.replace(/_\d+$/, '').replace(/^pm\d+_\d+_?/, '').replace(/^\d+[\s_]+/, '').trim(); // ("056 Head", "Head_25")
   const m = n.match(/^([LR])(?=[A-Z])/), side = m ? (m[1] === 'L' ? 1 : -1) : 0, base = n.replace(/^[LR](?=[A-Z])/, '');
   let k = '';
   if (/^(Waist|Hips?|Pelvis)$/i.test(base)) k = 'hips';
@@ -99,7 +100,12 @@ async function build(o) {
     if (m.isMesh) {
       m.frustumCulled = false;
       const mats = Array.isArray(m.material) ? m.material : [m.material];
-      mats.forEach((mt) => { if ('metalness' in mt) mt.metalness = Math.min(mt.metalness, 0.15); if ('roughness' in mt) mt.roughness = Math.max(mt.roughness, 0.55); });
+      mats.forEach((mt) => {
+        if ('metalness' in mt) mt.metalness = Math.min(mt.metalness, 0.15);
+        if ('roughness' in mt) mt.roughness = Math.max(mt.roughness, 0.55);
+        // (a body marked see-through though it is solid, as Mewtwo's: drawn solid, its cut-outs kept)
+        if (mt.transparent && (mt.opacity ?? 1) >= 0.99) { mt.transparent = false; mt.alphaTest = 0.45; mt.depthWrite = true; }
+      });
     }
   });
   const pivot = new THREE.Group(); // the Pokémon's place: it turns, hops and lunges here
@@ -126,10 +132,37 @@ async function build(o) {
   const fix = new THREE.Quaternion(), fixInv = new THREE.Quaternion();
   {
     const feet = find('foot'), mid = boxOf(model).getCenter(new THREE.Vector3());
+    // (release 31b, from the study of every model: its feet must be at the bottom. A model is turned only when its feet
+    // are clearly not at the bottom as it comes, and another way up puts them right at the bottom; the head of one so
+    // turned then points forward.)
     if (feet.length) {
-      const fa = feet.reduce((a, f) => a.add(f.pos), new THREE.Vector3()).multiplyScalar(1 / feet.length);
-      const down = fa.sub(mid);
-      if (down.lengthSq() > 1e-8) { down.normalize(); if (down.dot(new THREE.Vector3(0, -1, 0)) < Math.cos(Math.PI / 4)) fix.setFromUnitVectors(down, new THREE.Vector3(0, -1, 0)); }
+      const bb0 = boxOf(model);
+      const lowAlong = (u) => { const lo = Math.min(u.x * (u.x > 0 ? bb0.min.x : bb0.max.x), 0) + Math.min(u.y * (u.y > 0 ? bb0.min.y : bb0.max.y), 0) + Math.min(u.z * (u.z > 0 ? bb0.min.z : bb0.max.z), 0); return lo; };
+      const feetLow = (u) => {
+        const ext = Math.abs(u.x) * (bb0.max.x - bb0.min.x) + Math.abs(u.y) * (bb0.max.y - bb0.min.y) + Math.abs(u.z) * (bb0.max.z - bb0.min.z);
+        const lo = u.x * (u.x > 0 ? bb0.min.x : bb0.max.x) + u.y * (u.y > 0 ? bb0.min.y : bb0.max.y) + u.z * (u.z > 0 ? bb0.min.z : bb0.max.z);
+        return (Math.min(...feet.map((f) => f.pos.dot(u))) - lo) / Math.max(1e-6, ext);
+      };
+      void lowAlong;
+      const own = feetLow(new THREE.Vector3(0, 1, 0));
+      if (own > 0.3) {
+        let best = null, bestLow = 1;
+        for (const v of [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) { const u = new THREE.Vector3(...v), fl = feetLow(u); if (fl < bestLow) { bestLow = fl; best = u; } }
+        if (best && bestLow < 0.12) {
+          fix.setFromUnitVectors(best, new THREE.Vector3(0, 1, 0));
+          const hipB = find('hips', 0)[0] || find('hips')[0] || find('spine')[0], headB = find('head')[0];
+          if (hipB && headB) { const a1 = headB.pos.clone().sub(hipB.pos).applyQuaternion(fix), a2 = a1.clone(); a2.y = 0; if (a2.length() > 0.6 * a1.length() && a2.lengthSq() > 1e-8) { /* (only one whose body runs level) */ a2.normalize(); fix.premultiply(new THREE.Quaternion().setFromUnitVectors(a2, new THREE.Vector3(0, 0, 1))); } }
+        }
+      }
+    }
+    // A snake or worm with no legs, stood on end (its body far taller than wide): laid along the ground, head forward.
+    if (!feet.length && !find('thigh').length && !find('leg').length) {
+      const bb = boxOf(model), dm = new THREE.Vector3().subVectors(bb.max, bb.min);
+      if (dm.y > 2.2 * Math.max(dm.x, dm.z, 1e-6)) {
+        const hb = find('head')[0], headUp = hb ? hb.pos.y > (bb.min.y + bb.max.y) / 2 : true;
+        fix.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), headUp ? Math.PI / 2 : -Math.PI / 2));
+        var laid = true; // eslint-disable-line no-var
+      }
     }
     fixInv.copy(fix).invert();
     fixG.quaternion.copy(fix);
@@ -153,20 +186,34 @@ async function build(o) {
   // ---- its body, shaped once: the raised stat, its weight, its sex
   const sc = (list, x, y, z) => list.forEach((q) => q.b.scale.set(q.restS.x * x, q.restS.y * y, q.restS.z * z));
   const limb = up === 'atk' ? 1.32 : up === 'spe' ? 1.06 : 1;
-  sc([...find('arm'), ...find('thigh'), ...find('shoulder')], limb * (male ? 1.06 : female ? 0.95 : 1), limb, limb * (male ? 1.06 : female ? 0.95 : 1));
+  // Release 31b (the owner: "females shouldnt have ribbons they just need to be less muscular more feminine than their
+  // male counterparts for example, female charizard is smaller than male charizard and wider hips, narrower shoulders
+  // and wings, male charizards similar. applie concept to all"): a female has slimmer, less muscular arms and
+  // shoulders, smaller wings and wider hips (and is smaller: static/wild-stage.js `tallOf`); a male is as his kind is,
+  // a touch broader and more muscular. (A model with no skeleton: the same, by its body's shape as it is drawn.)
+  const gArm = female ? 0.86 : male ? 1.06 : 1, gHip = female ? 1.14 : male ? 0.97 : 1, gWing = female ? 0.86 : male ? 1.05 : 1;
+  sc([...find('arm'), ...find('shoulder')], limb * gArm, limb * (female ? 0.94 : 1), limb * gArm);
+  sc(find('thigh'), limb * (female ? 1.04 : male ? 1.03 : 1), limb, limb * (female ? 1.04 : male ? 1.03 : 1));
+  sc(find('wing').filter((q) => !q.b.parent || !q.b.parent.isBone || kindOf(q.b.parent.name || '').k !== 'wing'), gWing, gWing, gWing);
   if (up === 'spe') sc([...find('leg')], 0.92, 1.16, 0.92);
   if (head) sc([head], up === 'spa' ? 1.15 : 1, up === 'spa' ? 1.15 : 1, up === 'spa' ? 1.15 : 1);
   const bulk = (up === 'def' ? 1.22 : up === 'spe' ? 0.9 : up === 'spd' ? 1.08 : 1) * (T.build || 1);
-  if (hips) sc([hips], bulk, 1, bulk);
+  if (hips) {
+    sc([hips], bulk * gHip, 1, bulk * gHip);
+    // (wider hips only: the body above them is kept as it was)
+    for (const c of hips.b.children) { const q = bones.find((y) => y.b === c); if (q && (q.k === 'spine' || q.k === 'neck' || q.k === 'head')) q.b.scale.set(q.restS.x / gHip, q.restS.y, q.restS.z / gHip); }
+  }
   find('spine').forEach((q) => q.b.scale.set(q.restS.x * Math.sqrt(bulk), q.restS.y, q.restS.z * Math.sqrt(bulk) * (up === 'spd' ? 1.1 : 1)));
   for (const x of bones) x.shape = x.b.scale.clone();
 
   // ---- its posture, from its manner
   const temper = T.temper, g = T.g;
   const P = { lean: 0, rear: 0, head: 0, headYaw: 0, jaw: 0, arms: 0, armsIn: 0, slump: 0 };
-  if (temper === 'fierce') Object.assign(P, { lean: 0.22, head: 0.18, jaw: 0.22, arms: 0.55, rear: upright < 0.55 ? Math.acos(Math.max(-1, Math.min(1, upright))) * 0.8 : 0 });
-  else if (temper === 'proud') Object.assign(P, { lean: -0.18, head: -0.32, arms: -0.25, rear: upright < 0.55 ? Math.acos(Math.max(-1, Math.min(1, upright))) * 0.45 : 0 });
-  else if (temper === 'lazy') Object.assign(P, { lean: upright > 0.55 ? 0.3 : 0.12, head: 0.55, slump: 1, arms: -0.35 });
+  // (rearing up is for one that goes on all fours: by its kind's shape when known, else by its skeleton)
+  const fours = o.shape ? ['quadruped', 'squiggle', 'legs', 'armor', 'heads'].includes(o.shape) && upright < 0.55 : upright < 0.55;
+  if (temper === 'fierce') Object.assign(P, { lean: 0.22, head: 0.18, jaw: 0.22, arms: 0.55, rear: fours ? Math.acos(Math.max(-1, Math.min(1, upright))) * 0.8 : 0 });
+  else if (temper === 'proud') Object.assign(P, { lean: -0.18, head: -0.32, arms: -0.25, rear: fours ? Math.acos(Math.max(-1, Math.min(1, upright))) * 0.45 : 0 });
+  else if (temper === 'lazy') Object.assign(P, { lean: fours ? 0.12 : 0.3, head: 0.55, slump: 1, arms: -0.35 });
   else if (temper === 'timid') Object.assign(P, { lean: -0.12, head: 0.38, headYaw: 0.45, armsIn: 0.55 });
   else if (temper === 'lively') Object.assign(P, { head: -0.1, arms: 0.3 });
   else if (temper === 'calm') Object.assign(P, { head: -0.05 });
@@ -174,8 +221,22 @@ async function build(o) {
 
   const tmp = new THREE.Quaternion();
   const turn = (x, axis, a) => { if (!a) return; const ax = axis.clone().applyQuaternion(fixInv).applyQuaternion(x.pq).normalize(); tmp.setFromAxisAngle(ax, a); x.b.quaternion.premultiply(tmp); };
+  // Its natural rest (release 31b, from the study of every model: some come in the modeller's pose): arms held straight
+  // out sideways are lowered to its sides; a long straight tail is given a curl; a laid snake or worm curves in an S.
+  const base = [];
+  {
+    const dirOf = (x, want) => { const kids = bones.filter((y) => y.b.parent === x.b); const kid = kids.find((y) => y.k === want) || kids.sort((a, b) => b.pos.distanceTo(x.pos) - a.pos.distanceTo(x.pos))[0]; return kid && kid.pos.distanceTo(x.pos) > 1e-6 ? kid.pos.clone().sub(x.pos).normalize() : null; };
+    // (an arm held out sideways: from the arm toward its forearm, or the shoulder toward the arm)
+    for (const q of find('arm')) { const dv = dirOf(q, 'forearm'); if (dv && Math.abs(dv.y) < 0.4 && Math.abs(dv.x) > 0.65) base.push([q, Z, -Math.sign(dv.x) * 1.05]); }
+    if (tails.length >= 3) {
+      const d0 = dirOf(tails[0]), d1 = dirOf(tails[tails.length - 2]);
+      if (d0 && d1 && d0.dot(d1) > 0.95) tails.forEach((q, i) => base.push([q, X, 0.16 + i * 0.01]));
+    }
+    if (typeof laid !== 'undefined' && laid) [...find('spine'), ...tails].forEach((q, i) => base.push([q, Y, Math.sin(i * 0.9) * 0.45]));
+  }
   function pose(dyn) {
     for (const x of bones) x.b.quaternion.copy(x.rest);
+    for (const [q, ax, a] of base) turn(q, ax, a);
     const d = dyn || {};
     const lean = P.lean + (d.lean || 0), rear = P.rear * (d.rearK ?? 1);
     // rearing up on its hind legs: its whole body turns up about its hips, its thighs stay under it (a model with no
@@ -208,26 +269,7 @@ async function build(o) {
   body.scale.set(T.hx || 1, T.hy || 1, T.hx || 1);
   pivot.updateMatrixWorld(true);
 
-  // A female: a bow on her head (on the head bone, so it moves with her), for every Pokémon.
-  if (female) {
-    const bow = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0xff4f9a, roughness: 0.5, metalness: 0 });
-    const loop = new THREE.ConeGeometry(0.5, 1, 18); loop.rotateZ(Math.PI / 2);
-    const a = new THREE.Mesh(loop, mat); a.position.x = 0.55; const b = new THREE.Mesh(loop, mat); b.rotation.z = Math.PI; b.position.x = -0.55;
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff2a7f, roughness: 0.45 }));
-    bow.add(a, b, knot);
-    const s = 0.1 * Math.max(0.7, Math.min(1.3, size.x / size.y + 0.4)); // (in its own height: about a tenth)
-    if (head) {
-      // on the top of its head: the highest point of its body above its head bone, in the world it now stands in
-      const all = boxOf(model);
-      const hp = new THREE.Vector3().setFromMatrixPosition(head.b.matrixWorld);
-      const at = new THREE.Vector3(hp.x, hp.y + Math.min(0.14, Math.max(0.04, (all.max.y - hp.y) * 0.35)), hp.z); // (on its head, not up at its ear tips)
-      const bq = new THREE.Quaternion(); head.b.getWorldQuaternion(bq);
-      head.b.add(bow); bow.quaternion.copy(bq.invert()); bow.position.copy(head.b.worldToLocal(at.clone()));
-      const ws = new THREE.Vector3(); head.b.getWorldScale(ws);
-      bow.scale.setScalar(s / Math.max(1e-6, ws.x));
-    } else { body.add(bow); bow.position.set(0, 1.02, 0); bow.scale.setScalar(s); }
-  }
-
+  const worn = []; // (things worn by a model with no skeleton, moved with its bend)
   // ---- a costume (release 31a, the owner: "costumes should be 3d as well and costume pokemons 3d"): made in 3D and
   // worn on its skeleton, so it moves with it. A poncho in its Pokémon's colours with a hood; a detective's deerstalker.
   const wear = (bone, mesh, at, size) => {
@@ -264,6 +306,56 @@ async function build(o) {
       const hood = new THREE.Mesh(new THREE.SphereGeometry(0.5, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), cloth); hood.rotation.x = -0.35; hood.scale.set(1, 0.9, 1);
       wear(head, hood, new THREE.Vector3(headAt.x, crownY - 0.08, headAt.z - 0.04), 0.3 * Math.max(0.6, wide * 0.8));
     }
+  }
+
+  // ---- a model with no skeleton (release 31b: 416 of them, Snorlax among them): its body bends as it is drawn, so
+  // it still breathes, leans in its manner, sways, squashes and stretches, rather than moving like a statue.
+  const U = bones.length ? null : { uUp: { value: new THREE.Vector3() }, uFwd: { value: new THREE.Vector3() }, uSide: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector3() }, uY0: { value: 0 }, uH: { value: 1 }, uBend: { value: 0 }, uSway: { value: 0 }, uBreath: { value: 0 }, uSquash: { value: 0 } };
+  if (U) {
+    pivot.updateMatrixWorld(true);
+    model.traverse((m) => {
+      if (!m.isMesh || !m.geometry) return;
+      const wq = new THREE.Quaternion(); m.getWorldQuaternion(wq); const iq = wq.clone().invert();
+      m.geometry.computeBoundingBox(); const gb = m.geometry.boundingBox;
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(iq).normalize();
+      const own = { uUp: { value: up }, uFwd: { value: new THREE.Vector3(0, 0, 1).applyQuaternion(iq).normalize() }, uSide: { value: new THREE.Vector3(1, 0, 0).applyQuaternion(iq).normalize() }, uC: { value: gb.getCenter(new THREE.Vector3()) } };
+      let lo = Infinity, hi = -Infinity;
+      for (const cx of [gb.min.x, gb.max.x]) for (const cy of [gb.min.y, gb.max.y]) for (const cz of [gb.min.z, gb.max.z]) { const d = up.x * cx + up.y * cy + up.z * cz; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+      own.uY0 = { value: lo }; own.uH = { value: Math.max(1e-6, hi - lo) };
+      // (a humanoid held in the modeller's pose, arms straight out: where its shoulders are, and how wide its body is,
+      // so its arms can be swung down to its sides as it is drawn)
+      own.uDroop = { value: 0 }; own.uW0 = { value: 1e9 }; own.uHs = { value: 1 };
+      if (o.shape === 'humanoid' && m.geometry.attributes.position) {
+        const P3 = m.geometry.attributes.position, side = own.uSide.value, cc = own.uC.value, bins = new Array(12).fill(0), H0 = hi - lo;
+        for (let i = 0; i < P3.count; i += 1) {
+          const x = P3.getX(i) - cc.x, y = P3.getY(i) - cc.y, z = P3.getZ(i) - cc.z;
+          const hN = ((x + cc.x) * up.x + (y + cc.y) * up.y + (z + cc.z) * up.z - lo) / Math.max(1e-6, H0);
+          const sd = Math.abs(x * side.x + y * side.y + z * side.z), b = Math.max(0, Math.min(11, Math.floor(hN * 12)));
+          if (sd > bins[b]) bins[b] = sd;
+        }
+        const waist = Math.max(1e-6, (bins[4] + bins[5]) / 2);
+        let best = -1; for (let b = 6; b < 11; b++) if (best < 0 || bins[b] > bins[best]) best = b;
+        if (best >= 0 && bins[best] > waist * 1.9) { own.uDroop.value = 1.15; own.uW0.value = waist * 1.15; own.uHs.value = (best + 0.5) / 12; }
+      }
+      const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((mt) => {
+        const c = mt.clone();
+        c.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, own, { uBend: U.uBend, uSway: U.uSway, uBreath: U.uBreath, uSquash: U.uSquash, uSex: { value: female ? 1 : male ? -0.3 : 0 } });
+          sh.vertexShader = 'uniform vec3 uUp; uniform vec3 uFwd; uniform vec3 uSide; uniform vec3 uC; uniform float uY0; uniform float uH; uniform float uBend; uniform float uSway; uniform float uBreath; uniform float uSquash; uniform float uSex; uniform float uDroop; uniform float uW0; uniform float uHs;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+            float hN = clamp((dot(transformed, uUp) - uY0) / uH, 0.0, 1.0);
+            if (uDroop > 0.0) { vec3 relD = transformed - uC; float sD = dot(relD, uSide); float over = abs(sD) - uW0;
+              if (over > 0.0 && hN > uHs - 0.22) { transformed -= uSide * sign(sD) * over * (1.0 - cos(uDroop)); transformed -= uUp * over * sin(uDroop); } }
+            vec3 relC = transformed - uC; vec3 flatC = relC - uUp * dot(relC, uUp);
+            transformed += flatC * uBreath * 4.0 * hN * (1.0 - hN);
+            transformed += flatC * uSex * ((1.0 - hN) * (1.0 - hN) * 0.22 - hN * hN * 0.16);
+            transformed += (uFwd * uBend + uSide * uSway) * uH * hN * hN;
+            transformed += uUp * (dot(transformed, uUp) - uY0) * uSquash;`);
+        };
+        c.customProgramCacheKey = () => 'wa3d-bend';
+        return c;
+      });
+      m.material = Array.isArray(m.material) ? mats : mats[0];
+    });
   }
 
   // ---- its moves over time
@@ -305,10 +397,27 @@ async function build(o) {
       if (p >= 1 && act.name !== 'faint') act = null;
     }
     pose(d);
+    if (U) {
+      // its whole body leans, breathes, sways and squashes (a model with no skeleton)
+      U.uBend.value = Math.max(-0.28, Math.min(0.28, (P.lean + (d.lean || 0)) * 0.4 + (P.head + (d.head || 0)) * 0.08 - P.rear * 0.2 + lunge * 0.25));
+      U.uSway.value = (d.tilt || 0) * 0.5 + Math.sin(t * 0.9 * w + seed(5) * 6) * 0.03 + (d.spineYaw || 0) * 0.3;
+      U.uBreath.value = (d.breath || 0) * 1.6 + (d.chest || 0) * 0.8;
+      U.uSquash.value = Math.max(-0.16, (temper === 'lazy' ? -0.06 : temper === 'proud' ? 0.04 : 0) + (hop > 0.02 ? 0.06 : 0) - sink * 0.3 + Math.sin(t * 2.2 * w) * 0.012);
+      // (what it wears goes with its body's bend: at its top, as far as its top leans)
+      for (const it of worn) it.o.position.set(it.p.x + U.uSway.value * 0.9, it.p.y * (1 + U.uSquash.value), it.p.z + U.uBend.value * 0.9);
+    }
     pivot.position.set(0, hop - sink * 0.15, lunge);
     pivot.userData.spin = spin;
   }
-  return { pivot, model, size, frame, play, bones: bones.length };
+  // (for the study of every model: its skeleton and how it stands)
+  const info = (() => {
+    pivot.updateMatrixWorld(true);
+    const all = boxOf(model), h = Math.max(1e-6, all.max.y - all.min.y);
+    const feet = find('foot').map((f) => new THREE.Vector3().setFromMatrixPosition(f.b.matrixWorld));
+    const feetLow = feet.length ? Math.min(...feet.map((v) => (v.y - all.min.y) / h)) : null;
+    return { laid: typeof laid !== 'undefined' && !!laid, bones: bones.length, feet: feet.length, feetLow, wings: find('wing').length, legs: find('leg').length + find('thigh').length, tails: tails.length, fixed: fix.w < 0.999, upright, size: [size.x, size.y, size.z].map((v) => Math.round(v * 100) / 100) };
+  })();
+  return { pivot, model, size, frame, play, bones: bones.length, info };
 }
 
 // ---------------------------------------------------------------- a view: one Pokémon drawn into one picture
@@ -346,6 +455,7 @@ async function view(canvas, o) {
   scene.add(m.pivot);
   const yaw = YAW[o.side] ?? YAW.front;
   m.pivot.rotation.y = yaw;
+  if (o.tip) { m.pivot.rotation.order = 'YXZ'; m.pivot.rotation.x = o.tip[0]; m.pivot.rotation.z = o.tip[1] || 0; } // (the study: seen tipped over)
   // The camera: a little above, looking at it; far enough that it, with room to move, fills most of the picture.
   const camera = new THREE.PerspectiveCamera(24, 1, 0.05, 50);
   const ext = Math.max(1, m.size.x, m.size.z) * 0.85;
@@ -373,7 +483,7 @@ async function view(canvas, o) {
       const d = g2.getImageData(0, 0, 128, 128).data;
       let x0 = 128, y0 = 128, x1 = -1, y1 = -1;
       for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) if (d[(y * 128 + x) * 4 + 3] > 30) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-      if (x1 < 0) return { x0: 0, y0: 0, x1: S, y1: S, w: S, h: S };
+      if (x1 < 0) return { x0: 0, y0: 0, x1: S, y1: S, w: S, h: S, empty: true };
       return { x0: x0 * 4, y0: y0 * 4, x1: (x1 + 1) * 4, y1: (y1 + 1) * 4, w: S, h: S };
     },
   };
@@ -390,6 +500,8 @@ async function battle(img, o) {
   canvas.setAttribute('aria-hidden', 'true');
   canvas.width = canvas.height = 512;
   const v = await view(canvas, o);
+  // (its first drawing can come out empty while its look is still being prepared: measured once it is really drawn)
+  for (let i = 0; i < 30; i++) { const b = v.box(); if (!b.empty) { const keep = b; v.box = () => keep; break; } await new Promise((r) => requestAnimationFrame(r)); }
   // (in a menu nothing sizes it, so the picture is framed on its body: about three quarters of it, centred)
   if (o.side === 'menu') {
     const b = v.box(), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, span = Math.max(40, b.x1 - b.x0, b.y1 - b.y0) / 0.76;
@@ -435,6 +547,15 @@ async function battle(img, o) {
   const dispose = v.dispose;
   v.dispose = () => { mo.disconnect(); dispose(); };
   v.placeholder = PH;
+  // how it stands, from its model: 'walk' (on the ground), 'fly' (off it, in flight) or 'float'
+  const I = v.model.info || {};
+  v.stance = (kind) => {
+    const grounded = I.feet > 0 && I.feetLow != null && I.feetLow < 0.12;
+    if (kind === 'fly') return grounded ? 'walk' : 'fly';
+    if (kind === 'float') return grounded ? 'walk' : 'float';
+    if (!I.feet && !I.legs && !I.laid && I.bones > 0 && kind !== 'swim' && kind !== 'serpent') return I.wings ? 'fly' : kind;
+    return kind;
+  };
   return v;
 }
 
@@ -446,4 +567,6 @@ function mount(canvas, o) {
   return view(canvas, o).then((v) => { v.attached = true; requestAnimationFrame(size); const iv = setInterval(() => { if (!canvas.isConnected) { clearInterval(iv); v.dispose(); } else size(); }, 1500); return v; });
 }
 
-window.WA3D = { battle, mount, PH };
+// (the study of every model: build one and report its skeleton and how it stands)
+async function audit(url) { const m = await build({ url, traits: null }); return m.info; }
+window.WA3D = { battle, mount, PH, audit };
