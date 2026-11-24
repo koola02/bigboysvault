@@ -2416,6 +2416,9 @@ mod p3d_tests {
         // Pokémon's model; with none of its own it shows its real Gigantamax picture)
         let borrowed: Vec<&str> = marcuru_rs::wild::DATA.species.values().filter(|s| !s.dynamax.is_empty() && !s.variant.is_empty()).filter(|s| marcuru_rs::wild::species_pub(&s.dynamax).is_some_and(|b| m.get(&s.id).is_some() && m.get(&s.id) == m.get(&b.id))).map(|s| s.slug.as_str()).collect();
         assert!(borrowed.is_empty(), "{borrowed:?}");
+        // (release 33c, the owner: "Are you fixing the zygarde?": the library's plain Zygarde is its Cell, a little blob;
+        // Zygarde is its 50% Forme)
+        assert_eq!(m[&718][0], "multiform/718_2.glb");
         for [r, s] in m.values() {
             for p in [r, s] {
                 assert!(p.ends_with(".glb") && !p.contains("..") && p.split('/').count() == 2, "{p}");
