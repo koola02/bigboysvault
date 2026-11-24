@@ -82,7 +82,7 @@ pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 13] = [
     ("murkhollow", "Murkhollow Town", 4, "duskmire", 62, 66),
     ("bogwater", "Bogwater Village", 4, "duskmire", 21, 25),
     ("voltaris", "Voltaris City", 5, "voltaris", 56, 47),
-    ("sunspire", "Sunspire Town", 6, "solstice", 74, 11),
+    ("sunspire", "Sunspire City", 6, "solstice", 75, 18), // (release 29e: the city rebuilt; its square by the Poké Center)
     ("haloreach", "Haloreach", 7, "celestial", 67, 112),
 ];
 pub const TRAVEL_TRAINER_LEVEL: u32 = 20;

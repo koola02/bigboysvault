@@ -2386,156 +2386,256 @@
 
   // ------------------------------------------------------------------ Region 7: the Solstice Desert (release 26b)
   // The owner, 23 Nov 2026: "REGION 7 — SOLSTICE DESERT. Environment: Vast sand dunes, ancient pyramids, underground
-  // ruins, hidden temples, desert canyons, and beautiful oases. Theme: Ancient civilizations, desert mysteries, powerful
-  // ancient Pokémon, and rare discoveries." 180 × 150, entered at its north edge from the south end of Voltaris City's
-  // west avenue (Trainer Level 75). Drawn in the desert's own ground (static/wild.js `DESERT`).
-  //   Sunspire Town        round an oasis pond: Poké Center, Pokémart, the Oasis Inn, adobe homes, a market (north)
-  //   The Dune Sea         rolling dunes with desert scrub, cacti, bones (west and the south middle)
-  //   Pyramid Valley       the Great Pyramid and two smaller, an avenue of guardian statues, obelisks (middle)
-  //   Sunscar Canyon       winding paths between sandstone cliffs (east)
-  //   Mirage Oasis         pools, palms and reeds (south-west)
-  //   The Hidden Temple    ruins round the Temple Of The Sun, whose stair climbs into the clouds (south-east)
-  //   The Ancient Ruins    under the Great Pyramid (map `solstice_ruins`, dark)
+  // ruins, hidden temples, desert canyons, and beautiful oases." Release 29e (the owner, 24 Nov 2026: "Region 7 still
+  // looks too flat ... Completely remove the current massive maze-like structure ... a lush Oasis Forest ... elevation
+  // and depth ... distinct environmental zones ... a fully developed desert town"): redrawn as a natural desert of six
+  // landscapes, the doors, stairs and the Temple Of The Sun where they were. 180 × 150, entered at its north edge from
+  // the south end of Voltaris City's west avenue (Trainer Level 75). Drawn in the desert's own ground (static/wild.js
+  // `DESERT`), its dunes, sand and storms by static/wild-desert.js, its monuments by static/wild-monuments.js.
+  //   Sunspire City          (north middle) a planned desert city: an avenue and a cross street with four gates, a
+  //                          square with an oasis pool, the Poké Center and Pokémart, the Oasis Inn, a market lane of
+  //                          stalls, homes in rows, palms along the streets, gardens, seats, flags
+  //   Golden Dune Sea        (west and the south middle) great rolling dunes, rock pillars, a natural arch, buried
+  //                          heads (one the way down to the Buried City), sinkholes, the Colossus Of Groudon
+  //   Emerald Oasis          (south-west) a lake fed by a waterfall and a stream, a small forest round it, palms, reeds
+  //                          and flowers, greener the nearer the water
+  //   Ancient Sunken Ruins   (middle) the Great Pyramid, the Pyramids Of The Moon and the Stars, the Pyramid Of The
+  //                          Sun Kings, temples half under the sand, broken statues, obelisks, the avenue of guardians
+  //   Crimson Canyon         (east) a winding gorge through red rock, ravines, rock arches and hoodoos, a hidden green
+  //                          valley, a lookout, a cave into the underground
+  //   Sunstone Highlands     (south-east) rocky plateaus round the Temple Of The Sun, whose stair climbs to Region 8
+  //   Forgotten Underground  (map `solstice_ruins`) caves and tunnels under it all, from the Great Pyramid, a sinkhole,
+  //                          the canyon and the highlands
   function solstice() {
     const m = grid(180, 150, 'S');
     m.id = 'solstice'; m.name = 'Solstice Desert'; m.desert = true;
+    const W7 = 180;
     const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
     const npc = (id, x, y, look, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'G'); m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts)); };
+    const mon = (id, x, y, dex, dir, lines, opts = {}) => { if (!WALK.has(at(x, y))) set(m, x, y, 'S'); m.npcs.push(Object.assign({ id, x, y, mon: dex, dir, lines }, opts)); };
     const sign = (x, y, text) => { set(m, x, y, 'Y'); m.signs.push({ x, y, text }); };
     const building = (x, y, w, h, kind, name) => { rect(m, x, y, w, h, 'H'); const dx = x + Math.floor(w / 2); set(m, dx, y + h - 1, 'O'); const b = { x, y, w, h, kind, name, door: [dx, y + h - 1] }; m.buildings.push(b); return b; };
     const shut = (b) => { set(m, b.door[0], b.door[1], 'H'); b.door = [-1, -1]; return b; };
-    const scrub = (x0, y0, w, h, n, seed, onto) => { const r = rand(seed); for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), 2 + r() * 5, 1.5 + r() * 3, 'T', seed * 17 + i, onto, 0.35); };
-    m.props = []; m.block = new Set();
-    const prop = (x, y, k, o = {}) => { if (!inb(m, x, y) || !WALK.has(at(x, y)) || m.block.has(y * 180 + x)) return; m.props.push(Object.assign({ x, y, k }, o)); if (!o.pass) m.block.add(y * 180 + x); };
-    zone(m, 0, 0, 180, 150, 'dune_sea');
-    // ---------------------------------------------------------------- Sunspire Town (north middle)
-    rect(m, 68, 2, 46, 30, 'L'); zone(m, 68, 2, 46, 30, 'sunspire');
-    rect(m, 89, 0, 2, 2, 'P'); zone(m, 89, 0, 2, 2, 'sunspire');
-    blob(m, 91, 17, 6, 3.5, 'W', 801, ['L'], 0.2);
-    for (let a = 0; a < 12; a++) { const x = Math.round(91 + Math.cos(a / 12 * Math.PI * 2) * 9.5), y = Math.round(17 + Math.sin(a / 12 * Math.PI * 2) * 6); if (at(x, y) === 'L') set(m, x, y, 'f'); }
-    building(71, 5, 6, 3, 'center', 'Poké Center'); building(79, 5, 5, 3, 'mart', 'Pokémart');
-    Object.assign(shut(building(71, 23, 8, 4, 'adobe', 'Oasis Inn')), { sign: 'INN', tint: '#d89a5a', floors: 2 });
-    for (const [x, y, name, tint] of [[98, 5, 'Sandstone House', '#e0b070'], [105, 5, 'Sunset House', '#d8a060'], [98, 24, 'Palm House', '#e8c088'], [105, 24, 'Dune House', '#c89058']]) Object.assign(shut(building(x, y, 6, 3, 'adobe', name)), { tint, floors: 1 });
-    for (const [x, kind, name, sg] of [[81, 'fossils', 'Fossil Stall', 'FOSSILS'], [85, 'minerals', 'Mineral Stall', 'MINERALS'], [89, 'charms', 'Charm Stall', 'CHARMS'], [93, 'ores', 'Relic Stall', 'RELICS']]) { const b = shut(building(x, 27, 3, 3, kind, name)); b.sign = sg; }
-    npc('joy', 74, 9, 'joy', 'down', ['Welcome to the Sunspire Poké Center! Drink some water before you go back out there.'], { action: 'heal' });
-    m.npcs.push({ id: 'sunchansey', x: 75, y: 9, mon: 113, dir: 'down', lines: ['Chansey fans you with a palm leaf.'] });
-    npc('clerk', 81, 9, 'clerk', 'down', ['Welcome! We sell more Potions here than anywhere. Something about the sun.'], { action: 'shop' });
-    npc('innkeeper', 75, 28, 'vendor2', 'down', ['The Oasis Inn has the only shade for a hundred miles. Rooms are always full.']);
-    npc('archaeologist', 96, 12, 'hiker', 'left', ['The pyramids are older than the Hearths, some say. Older than the Unbound, say others.', 'There are rooms under the Great Pyramid. Bring a light, and don’t follow the whispering.']);
-    npc('merchant', 87, 24, 'vendor1', 'down', ['Fossils, crystals, charms! Everything here was dug from the sand this week.']);
-    npc('watergirl', 91, 23, 'villager2', 'up', ['Every Pokémon in the desert comes to drink here at dusk. Every single one.']);
-    m.npcs.push({ id: 'hippowdon', x: 102, y: 14, mon: 450, dir: 'left', lines: ['Hippowdon yawns, and sand pours from its back.'] });
-    sign(88, 3, 'Sunspire Town. The last water before the Dune Sea.');
-    // ---------------------------------------------------------------- the Dune Sea (west and the south middle)
-    scrub(4, 4, 60, 102, 22, 811, ['S']); scrub(70, 106, 58, 40, 9, 812, ['S']);
-    for (let i = 0, r = rand(813); i < 70; i++) { const x = 4 + Math.floor(r() * 60), y = 4 + Math.floor(r() * 102); if (at(x, y) === 'S') prop(x, y, r() < 0.72 ? 'cactus' : 'bones', { c: Math.floor(r() * 3) }); }
-    for (let i = 0, r = rand(814); i < 26; i++) { const x = 72 + Math.floor(r() * 54), y = 106 + Math.floor(r() * 40); if (at(x, y) === 'S') prop(x, y, r() < 0.8 ? 'cactus' : 'bones', { c: Math.floor(r() * 3) }); }
-    sign(40, 40, 'The Dune Sea. The dunes move a little every night. Mark your way.');
-    m.npcs.push({ id: 'sandaconda', x: 30, y: 70, mon: 844, dir: 'right', lines: ['Sandaconda coils in the shade of a dune.'] });
-    npc('nomad', 20, 30, 'hiker', 'down', ['I’ve crossed the Dune Sea forty times. The forty-first, I’ll find the city under it.']);
-    // ---------------------------------------------------------------- Pyramid Valley (middle)
-    rect(m, 68, 34, 62, 68, 'G'); zone(m, 68, 34, 62, 68, 'pyramid_valley');
-    rect(m, 89, 30, 2, 6, 'L');
-    const great = building(91, 42, 18, 13, 'pyramid', 'Great Pyramid');
-    const moonP = building(72, 64, 12, 9, 'pyramid', 'Pyramid Of The Moon'), starP = building(116, 64, 12, 9, 'pyramid', 'Pyramid Of The Stars'); // (release 29c: open)
-    rect(m, 99, 55, 2, 45, 'L'); zone(m, 99, 55, 2, 45, 'pyramid_valley');
-    for (let y = 60; y <= 96; y += 6) { prop(97, y, 'statue'); prop(102, y, 'statue'); }
-    for (const [x, y] of [[87, 58], [113, 58], [80, 80], [120, 80]]) prop(x, y, 'obelisk');
-    scrub(70, 36, 58, 64, 12, 821, ['G']);
-    sign(98, 57, 'The Great Pyramid. Its door is open. It has always been open.');
-    npc('guardian', 103, 57, 'elder', 'left', ['I keep watch over the Great Pyramid, as my mother did, and hers.', 'The rooms below go deeper every year. I don’t know how.']);
-    // ---------------------------------------------------------------- Sunscar Canyon (east)
-    rect(m, 132, 2, 46, 100, 'M'); zone(m, 132, 2, 46, 100, 'sunscar_canyon');
-    path(m, [[113, 15], [140, 15], [140, 30], [166, 30], [166, 52], [146, 52], [146, 74], [170, 74], [170, 92], [140, 92], [140, 104]], 'P', 3);
-    path(m, [[140, 30], [140, 52]], 'P', 2); path(m, [[166, 52], [166, 74]], 'P', 2); path(m, [[150, 8], [150, 15]], 'P', 2);
-    for (const [cx, cy, rx, ry] of [[152, 40, 6, 4], [158, 62, 7, 5], [156, 84, 6, 4], [150, 10, 6, 3]]) blob(m, cx, cy, rx, ry, 'P', cx * 7 + cy, ['M'], 0.25);
-    path(m, [[152, 40], [140, 40]], 'P', 2); path(m, [[158, 62], [166, 62]], 'P', 2); path(m, [[156, 84], [156, 74]], 'P', 2); // the clearings open onto the trail
-    zone(m, 113, 13, 20, 5, 'sunscar_canyon');
-    for (let y = 2; y < 102; y++) for (let x = 132; x < 178; x++) if (at(x, y) === 'P') m.z[y][x] = 'sunscar_canyon';
-    scrub(132, 2, 46, 100, 16, 831, ['P']);
-    sign(118, 14, 'Sunscar Canyon. Keep to the floor. The walls bite.');
-    npc('climber', 152, 40, 'hiker', 'left', ['The canyon walls were carved by water, once. Imagine a river here!']);
-    // ---------------------------------------------------------------- Mirage Oasis (south-west)
-    rect(m, 2, 110, 66, 38, 'G'); zone(m, 2, 110, 66, 38, 'mirage_oasis');
-    for (const [cx, cy, rx, ry, s] of [[16, 122, 6, 4, 841], [38, 130, 8, 5, 842], [56, 118, 4, 3, 843], [22, 140, 5, 3, 844]]) blob(m, cx, cy, rx, ry, 'W', s, ['G'], 0.3);
-    for (let y = 110; y < 148; y++) for (let x = 2; x < 68; x++) if (at(x, y) === 'G' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W') && (x * 3 + y) % 3) set(m, x, y, 'R');
-    scatter(m, 2, 110, 66, 38, 'f', 0.06, 845, ['G']); scrub(2, 110, 66, 38, 7, 846, ['G']);
-    sign(34, 112, 'Mirage Oasis. It is really here. Probably.');
-    npc('fisherman', 30, 128, 'fisher', 'right', ['Barboach in a desert! The oasis is full of surprises.']);
-    // ---------------------------------------------------------------- the Hidden Temple (south-east)
-    rect(m, 132, 106, 46, 42, 'G'); zone(m, 132, 106, 46, 42, 'hidden_temple');
-    const temple = building(146, 112, 14, 9, 'dtemple', 'Temple Of The Sun'); // release 26c: open, its stair up to Region 8
-    for (const [x, y, w, h] of [[136, 108, 6, 1], [136, 108, 1, 8], [164, 110, 1, 9], [168, 128, 8, 1], [138, 136, 1, 7], [150, 140, 9, 1]]) rect(m, x, y, w, h, 'M');
-    for (const [x, y] of [[144, 124], [161, 124], [144, 130], [161, 130], [150, 134], [156, 134], [140, 118], [166, 118]]) prop(x, y, 'pillar', { c: (x + y) % 3 });
-    scrub(132, 106, 46, 42, 9, 851, ['G']);
-    rect(m, 140, 102, 3, 5, 'P');
-    sign(152, 122, 'The Temple Of The Sun. Its stair climbs to the Celestial Highlands, Region 8.');
-    npc('priestess', 154, 121, 'miko', 'left', ['The stair beyond this door climbs to the Celestial Highlands. Only trainers of Level 90 and up may go on.'], { gate: 'sky', blocks: [153, 121], unlock: 90 });
-    void temple; void great;
-    // ---------------------------------------------------------------- release 29c: an ancient civilisation in the sand
-    // The owner, 24 Nov 2026: "Make the desert feel like a vast ancient civilization rather than an empty sandy map ...
-    // Ancient pyramids of different sizes. Giant stone monuments. Desert canyons and cliffs. Underground ruins and
-    // partially buried structures. Beautiful oases ... Ancient stone bridges and pathways ... Hidden entrances beneath
-    // sand dunes ... Elevated platforms overlooking the desert. Large desert landmarks visible from a distance.
-    // Different types of vegetation and desert formations." The dunes themselves, the drifting sand, the storms, the heat
-    // haze and the desert's Pokémon moments are static/wild-desert.js.
-    m.monuments = [];
-    const W7 = m.w;
+    const scrub = (x0, y0, w, h, n, seed, onto) => { const r = rand(seed); for (let i = 0; i < n; i++) blob(m, x0 + 3 + r() * (w - 6), y0 + 3 + r() * (h - 6), 2 + r() * 4, 1.5 + r() * 2.5, 'T', seed * 17 + i, onto, 0.35); };
+    m.props = []; m.block = new Set(); m.monuments = []; m.green = new Set(); m.circles = []; m.redFloor = true;
+    const prop = (x, y, k, o = {}) => { if (!inb(m, x, y) || !WALK.has(at(x, y)) || m.block.has(y * W7 + x)) return; m.props.push(Object.assign({ x, y, k }, o)); if (!o.pass) m.block.add(y * W7 + x); };
     const clear = (x, y, w, h) => { m.props = m.props.filter((p) => !(p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) m.block.delete(j * W7 + i); };
     const monument = (k, x, y, w, h, o = {}) => {
-      clear(x, y, w, h + 2);
+      clear(x, y, w, h + (o.door ? 3 : 0));
       const v = Object.assign({ k, x, y, w, h, stone: 'sand', base: 'sand' }, o);
       for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
         if (!inb(m, i, j)) continue;
         if (o.posts && (i === x || i === x + w - 1) && !WALK.has(at(i, j))) continue;
-        if (!WALK.has(at(i, j)) && at(i, j) !== 'M') set(m, i, j, 'S');
+        if (!WALK.has(at(i, j)) && at(i, j) !== 'M') set(m, i, j, o.floor || 'S');
+        if (o.pass) continue;
         if (!(o.posts && i > x && i < x + w - 1)) m.block.add(j * W7 + i);
       }
-      if (o.door) { const dx = x + Math.floor(w / 2), dy = y + h - 1; m.block.delete(dy * W7 + dx); set(m, dx, dy, 'O'); v.doorAt = [dx, dy]; for (let j = dy + 1; j <= dy + 2; j++) { if (!WALK.has(at(dx, j))) set(m, dx, j, 'S'); m.block.delete(j * W7 + dx); } }
+      if (o.door) { const dx = x + Math.floor(w / 2), dy = y + h - 1; m.block.delete(dy * W7 + dx); set(m, dx, dy, 'O'); v.doorAt = [dx, dy]; for (let j = dy + 1; j <= dy + 2; j++) { if (!WALK.has(at(dx, j))) set(m, dx, j, o.floor || 'S'); m.block.delete(j * W7 + dx); } }
       m.monuments.push(v);
       return v;
     };
-    // Desert formations: mesas and buttes standing out of the dunes.
-    for (const [cx, cy, rx, ry, s] of [[15, 51, 4, 2.5, 871], [53, 23, 4, 2, 872], [37, 99, 5, 2.5, 873], [118, 133, 4, 2, 874], [8, 18, 3, 2, 875], [60, 70, 3, 2, 876]]) { clear(Math.floor(cx - rx * 1.4), Math.floor(cy - ry * 1.4), Math.ceil(rx * 2.8) + 1, Math.ceil(ry * 2.8) + 1); blob(m, cx, cy, rx, ry, 'M', s, ['S', 'T'], 0.3); }
-    // Pyramids of every size across the sand.
-    for (const [x, y, w, h, name] of [[44, 60, 8, 6, 'Lesser Pyramid'], [8, 86, 7, 5, 'Pyramid Of The Sands'], [96, 124, 10, 7, 'Sunken Pyramid'], [30, 6, 6, 4, 'Little Pyramid']]) { clear(x, y, w, h + 1); shut(building(x, y, w, h, 'pyramid', name)); }
-    // The Colossus: Groudon carved from the rock, seen from far across the dunes.
-    monument('statue', 22, 16, 6, 3, { dex: 383, stone: 'sand', tall: 132, name: 'Colossus Of Groudon' });
-    sign(25, 20, 'The Colossus Of Groudon. The old ones say it was carved to hold the sun in the sky.');
-    // Ruins half under the sand; one stone head has a way down under it.
-    monument('buried', 50, 44, 6, 2, { seed: 11 }); monument('buried', 12, 68, 6, 2, { seed: 12 }); monument('buried', 76, 112, 6, 2, { seed: 14 });
-    const head = monument('buried', 34, 80, 6, 2, { seed: 13, door: true, name: 'A Buried Head' });
-    sign(31, 82, 'Sand pours into a dark opening under the stone head.');
-    // The oases: pavilions by the pools, palms, Pokémon resting in the shade.
-    monument('pavilion', 28, 115, 4, 2); monument('pavilion', 48, 137, 4, 2);
-    for (let y = 110; y < 148; y++) for (let x = 2; x < 68; x++) if (at(x, y) === 'G' && [[2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => at(x + a, y + b) === 'W') && (x * 7 + y * 3) % 5 === 0 && !m.block.has(y * W7 + x) && !m.npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) < 2)) set(m, x, y, 'f');
-    m.npcs.push({ id: 'oasis_maractus', x: 46, y: 124, mon: 556, dir: 'left', lines: ['Maractus sways by the water, humming to itself.'] });
-    m.npcs.push({ id: 'oasis_hippopotas', x: 25, y: 128, mon: 449, dir: 'left', motion: 'sleep', lines: ['Hippopotas is asleep in the cool mud by the pool.'] });
-    m.npcs.push({ id: 'oasis_sandile', x: 60, y: 125, mon: 551, dir: 'left', lines: ['Sandile has come to drink. It keeps one eye on you.'] });
-    m.npcs.push({ id: 'oasis_cacnea', x: 12, y: 131, mon: 331, dir: 'right', lines: ['Cacnea stands very still in the shade. It might be a cactus.'] });
-    for (const [x, y] of [[46, 124], [25, 128], [60, 125], [12, 131]]) if (!WALK.has(at(x, y))) set(m, x, y, 'G');
-    // Pyramid Valley: the Pyramid Of The Sun Kings (stepped), Sigilyph guardians on the avenue, obelisks whose
-    // inscriptions glow, an arch over the way in from Sunspire.
+    // A winding trail through points (a smooth curve, two wide), laid only on open ground.
+    const trail = (pts, c = 'P', wide = 2, onto = ['S', 'G', 'T', 'F']) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const n = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 3);
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, t2 = t * t, t3 = t2 * t;
+          const x = 0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+          const y = 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+          rect(m, Math.round(x - wide / 2), Math.round(y - wide / 2), wide, wide, c, onto);
+        }
+      }
+    };
+    // A gorge or a stream carved along a curve, its width changing as it goes.
+    const carve = (pts, c, r0, r1, seed, onto) => {
+      const r = rand(seed);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5);
+        for (let k = 0; k <= n; k++) { const q = k / n, rad = r0 + (r1 - r0) * (0.5 + 0.5 * Math.sin((i + q) * 1.7 + r() * 0.6)); blob(m, x0 + (x1 - x0) * q, y0 + (y1 - y0) * q, rad, rad * 0.9, c, seed + i * 31 + k, onto, 0.25); }
+      }
+    };
+    zone(m, 0, 0, 180, 150, 'dune_sea');
+
+    // ---------------------------------------------------------------- Crimson Canyon (east): a gorge through red rock
+    rect(m, 128, 0, 52, 106, 'M'); zone(m, 128, 0, 52, 106, 'sunscar_canyon');
+    const gorge = [[124, 21], [133, 22], [141, 18], [151, 21], [157, 30], [153, 42], [146, 52], [148, 64], [158, 71], [164, 82], [158, 93], [151, 101], [150, 108]];
+    carve(gorge, 'P', 2.2, 3.8, 931, ['M']);
+    carve([[151, 21], [161, 13], [168, 8], [172, 7]], 'P', 1.4, 2.0, 932, ['M']);       // a ravine to the cave
+    carve([[146, 52], [138, 58], [135, 68], [137, 78]], 'P', 1.6, 2.4, 933, ['M']);     // a ravine west
+    carve([[141, 18], [144, 11], [148, 8]], 'P', 1.6, 1.8, 934, ['M']);                 // the climb to the lookout
+    blob(m, 149, 7, 5, 2.6, 'P', 935, ['M'], 0.2);
+    // the hidden valley: a green basin through a narrow pass
+    carve([[156, 32], [159, 38], [162, 43], [165, 49]], 'P', 1.5, 1.7, 936, ['M']);
+    blob(m, 166, 54, 8, 6, 'G', 937, ['M', 'P'], 0.3);
+    for (let y = 46; y < 62; y++) for (let x = 156; x < 176; x++) if (at(x, y) === 'G') { m.green.add(y * W7 + x); if ((x * 7 + y * 3) % 11 === 0) set(m, x, y, 'T'); }
+    blob(m, 168, 56, 2.4, 1.6, 'W', 938, ['G', 'T'], 0.2);
+    for (const [x, y] of [[162, 52], [171, 51], [163, 58], [172, 58]]) if (at(x, y) === 'G') set(m, x, y, 'f');
+    for (let y = 0; y < 106; y++) for (let x = 128; x < 180; x++) if (at(x, y) !== 'M') m.z[y][x] = 'sunscar_canyon';
+    // rock arches over the gorge, hoodoos in its wide places, a lookout over it all, a cave in the ravine's end
+    monument('rockarch', 151, 25, 6, 1, { posts: true, stone: 'red', floor: 'P' });
+    monument('rockarch', 145, 58, 6, 1, { posts: true, stone: 'red', floor: 'P' });
+    for (const [x, y, t, s] of [[155, 37, 96, 41], [149, 47, 78, 42], [160, 77, 104, 43], [154, 96, 86, 44], [138, 64, 70, 45]]) if (WALK.has(at(x, y)) && WALK.has(at(x + 1, y))) monument('hoodoo', x, y, 2, 1, { stone: 'red', tall: t, seed: s, floor: 'P' });
+    monument('deck', 146, 6, 7, 3, { pass: true, stone: 'sand', name: 'Crimson Lookout', floor: 'P' });
+    for (let i = 146; i < 153; i++) m.block.add(6 * W7 + i); for (const j of [7, 8]) { m.block.add(j * W7 + 146); m.block.add(j * W7 + 152); }
+    sign(150, 10, 'Crimson Lookout. The whole desert, and on a clear day the clouds of Region 8.');
+    const canyonCave = monument('cavemouth', 171, 4, 3, 2, { door: true, stone: 'red', floor: 'P', name: 'A Cave In The Rock' });
+    sign(170, 8, 'A cave runs down into the dark. The air coming up from it is cool.');
+    npc('climber', 153, 44, 'hiker', 'left', ['The canyon walls were carved by water, once. Imagine a river here!', 'There is a valley hidden in the rock to the east. Follow the narrow way.']);
+    mon('valley_tropius', 164, 53, 357, 'left', ['Tropius rests under the palms of the hidden valley. Fruit hangs from its neck.'], { perch: true });
+    sign(126, 18, 'Crimson Canyon. Keep to the floor of the gorge.');
+    m.circles.push({ x: 150 * 16, y: 30 * 16, r: 120, h: 110, dex: [630, 628, 142, 18, 227] }, { x: 156 * 16, y: 80 * 16, r: 110, h: 100, dex: [630, 629, 142, 18] });
+
+    // ---------------------------------------------------------------- Sunstone Highlands (south-east)
+    rect(m, 128, 106, 52, 44, 'G'); zone(m, 128, 106, 52, 44, 'hidden_temple');
+    for (const [cx, cy, rx, ry, s] of [[136, 113, 4, 3, 951], [172, 117, 6, 3, 952], [138, 141, 7, 4, 953], [171, 140, 7, 5, 954], [160, 146, 5, 2.5, 955], [131, 128, 3, 4, 956]]) blob(m, cx, cy, rx, ry, 'M', s, ['G'], 0.35);
+    const temple = building(146, 112, 14, 9, 'dtemple', 'Temple Of The Sun'); // release 26c: open, its stair up to Region 8
+    for (const [x, y] of [[144, 124], [161, 124], [144, 130], [161, 130], [150, 134], [156, 134], [140, 118], [166, 118]]) prop(x, y, 'pillar', { c: (x + y) % 3 });
+    scrub(132, 108, 44, 38, 8, 957, ['G']);
+    trail([[150, 106], [150, 112], [148, 122], [152, 124]], 'P', 2, ['G', 'T', 'S']);
+    sign(152, 122, 'The Temple Of The Sun. Its stair climbs to the Celestial Highlands, Region 8.');
+    npc('priestess', 154, 121, 'miko', 'left', ['The stair beyond this door climbs to the Celestial Highlands. Only trainers of Level 90 and up may go on.'], { gate: 'sky', blocks: [153, 121], unlock: 90 });
+    monument('statue', 137, 121, 4, 2, { dex: 59, stone: 'sand', tall: 58 }); monument('statue', 163, 121, 4, 2, { dex: 59, stone: 'sand', tall: 58, flip: true });
+    monument('statue', 147, 126, 4, 2, { dex: 791, stone: 'gold', tall: 80, name: 'Statue Of Solgaleo' });
+    monument('deck', 163, 127, 6, 3, { pass: true, stone: 'sand', name: 'Sunstone Lookout', floor: 'G' });
+    for (let i = 163; i < 169; i++) m.block.add(127 * W7 + i); for (const j of [128, 129]) { m.block.add(j * W7 + 163); m.block.add(j * W7 + 168); }
+    for (const [x, y, t, s] of [[141, 134, 66, 61], [168, 122, 74, 62], [133, 120, 60, 63]]) monument('hoodoo', x, y, 2, 1, { stone: 'sand', tall: t, seed: s, floor: 'G' });
+    const highCave = monument('cavemouth', 169, 106, 3, 2, { door: true, stone: 'sand', floor: 'G', name: 'A Cave In The Highlands' });
+    npc('monkguide', 158, 128, 'elder', 'left', ['From the Sunstone Lookout you can see the canyon, the dunes and the city all at once.']);
+    m.circles.push({ x: 153 * 16, y: 116 * 16, r: 100, h: 120, dex: [561, 630, 18] });
+
+    // ---------------------------------------------------------------- the Emerald Oasis (south-west)
+    const OX = 30, OY = 128;
+    zone(m, 0, 104, 68, 46, 'mirage_oasis');
+    rect(m, 0, 104, 68, 46, 'S');
+    const r9 = rand(841);
+    for (let y = 104; y < 150; y++) for (let x = 0; x < 68; x++) {
+      const d = Math.hypot((x - OX) / 1.35, y - OY) + (r9() - 0.5) * 3;
+      if (d < 15) { set(m, x, y, 'G'); m.green.add(y * W7 + x); }
+      else if (d < 19 && r9() < (19 - d) / 4) { set(m, x, y, 'G'); if (d < 17) m.green.add(y * W7 + x); }
+    }
+    blob(m, OX, OY, 12, 7, 'W', 842, ['G', 'S'], 0.25);                               // the lake
+    blob(m, 52, 112, 6, 4, 'M', 843, ['G', 'S'], 0.3);                                 // the spring rock
+    const fallAt = monument('cascade', 50, 115, 4, 2, { stone: 'sand', floor: 'G', name: 'The Oasis Falls' });
+    void fallAt;
+    carve([[52, 118], [48, 121], [44, 122], [40, 124]], 'W', 0.9, 1.2, 844, ['G', 'S']); // the stream
+    for (let y = 104; y < 150; y++) for (let x = 0; x < 68; x++) {
+      if (at(x, y) !== 'G') continue;
+      const nearW = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'W');
+      const d = Math.hypot((x - OX) / 1.35, y - OY), h = (x * 73 + y * 37) % 13;
+      if (nearW && h % 3) set(m, x, y, 'R');
+      else if (d > 9.5 && d < 14 && h < 5) set(m, x, y, 'E');                         // the small forest round it
+      else if (d > 7.5 && d < 10.5 && h === 7) set(m, x, y, 'f');                       // palms by the water
+      else if (d < 13 && h === 9) set(m, x, y, 'F');                                    // flowers
+      else if (d < 14 && h === 11) set(m, x, y, 'T');                                   // bushes and long grass
+    }
+    for (let y = 104; y < 150; y++) for (let x = 0; x < 68; x++) if ('ERfFT'.includes(at(x, y)) || at(x, y) === 'W') m.green.add(y * W7 + x);
+    // the ways in: from the dunes to the north and from the south middle to the east; the shore path round the lake
+    trail([[34, 98], [33, 106], [30, 112], [24, 116]], 'P', 2, ['S', 'G', 'T', 'F', 'E', 'f']);
+    trail([[70, 126], [56, 127], [46, 132], [36, 137]], 'P', 2, ['S', 'G', 'T', 'F', 'E', 'f']);
+    trail([[24, 116], [15, 121], [14, 130], [20, 137], [30, 138], [36, 137]], 'P', 2, ['G', 'T', 'F', 'E', 'f', 'S']);
+    monument('pavilion', 18, 117, 4, 2, { floor: 'G' }); monument('pavilion', 41, 138, 4, 2, { floor: 'G' });
+    sign(33, 104, 'The Emerald Oasis. Water, shade and green, in the middle of the sand.');
+    npc('fisherman', 25, 137, 'fisher', 'up', ['Barboach in a desert! And Lotad, and Ludicolo dancing on the shore.']);
+    mon('oasis_tropius', 15, 125, 357, 'right', ['Tropius naps in the shade of the palms, its leaves rustling.'], { perch: true });
+    mon('oasis_ludicolo', 44, 125, 272, 'left', ['Ludicolo dances by the stream to a rhythm only it can hear.']);
+    mon('oasis_maractus', 47, 135, 556, 'left', ['Maractus sways by the water, humming to itself.']);
+    mon('oasis_hippopotas', 13, 135, 449, 'right', ['Hippopotas is asleep in the cool mud by the pool.'], { motion: 'sleep' });
+    mon('oasis_psyduck', 29, 117, 54, 'down', ['Psyduck stares into the lake. It has a headache. It always has.']);
+    m.circles.push({ x: OX * 16, y: OY * 16, r: 150, h: 70, dex: [357, 357, 333, 278] });
+
+    // ---------------------------------------------------------------- Sunspire City (north middle)
+    // Streets first (an avenue north to south, a cross street west to east, a street round each side), then the square,
+    // then each block's buildings facing a street.
+    rect(m, 62, 1, 56, 37, 'L'); zone(m, 58, 0, 64, 40, 'sunspire');
+    rect(m, 89, 0, 2, 40, 'P'); rect(m, 56, 20, 68, 2, 'P');
+    rect(m, 64, 9, 52, 2, 'P'); rect(m, 64, 31, 52, 2, 'P'); rect(m, 64, 9, 2, 24, 'P'); rect(m, 114, 9, 2, 24, 'P');
+    rect(m, 82, 14, 16, 14, 'L');
+    monument('oasispool', 86, 17, 8, 5, { floor: 'L', name: 'The Sunspire Oasis' });
+    const center = building(69, 12, 6, 4, 'center', 'Poké Center'); const mart = building(76, 12, 5, 4, 'mart', 'Pokémart');
+    void center; void mart;
+    Object.assign(shut(building(100, 12, 8, 4, 'adobe', 'Oasis Inn')), { sign: 'INN', tint: '#d89a5a', floors: 2 });
+    Object.assign(shut(building(109, 12, 4, 4, 'adobe', 'Water Seller')), { sign: 'WATER', tint: '#e8b878', floors: 1 });
+    for (const [x, kind, name, sg] of [[69, 'fossils', 'Fossil Stall', 'FOSSILS'], [73, 'minerals', 'Mineral Stall', 'MINERALS'], [77, 'charms', 'Charm Stall', 'CHARMS']]) Object.assign(shut(building(x, 23, 3, 3, kind, name)), { sign: sg });
+    for (const [x, kind, name, sg] of [[69, 'ores', 'Relic Stall', 'RELICS'], [73, 'general', 'Spice Stall', 'SPICES'], [77, 'minerals', 'Rug Stall', 'RUGS']]) Object.assign(shut(building(x, 27, 3, 3, kind, name)), { sign: sg });
+    const homes = [[69, 3, 'Sandstone House', '#e0b070'], [76, 3, 'Sunset House', '#d8a060'], [82, 3, 'Dune House', '#c89058'], [93, 3, 'Palm House', '#e8c088'], [100, 3, 'Mirage House', '#dcae6e'], [107, 3, 'Ember House', '#d0945a'],
+      [100, 23, 'Saffron House', '#e4b47a'], [107, 23, 'Amber House', '#d49a60'], [100, 27, 'Cactus House', '#dcb07a'], [107, 27, 'Lantern House', '#cc9058'],
+      [69, 33, 'Ochre House', '#d8a468'], [76, 33, 'Copper House', '#c8885a'], [93, 33, 'Honey House', '#e8bc80'], [100, 33, 'Jasper House', '#d09460'], [107, 33, 'Shade House', '#dcaa72']];
+    for (const [x, y, name, tint] of homes) Object.assign(shut(building(x, y, 6, 3, 'adobe', name)), { tint, floors: (x + y) % 3 ? 1 : 2 });
+    // palms along the avenue and the cross street (shade over the walkways), seats in the square, gardens, flags
+    for (const y of [2, 5, 8, 29, 34, 37]) { set(m, 88, y, 'f'); set(m, 91, y, 'f'); }
+    for (const x of [60, 63, 84, 95, 117, 120]) { if (at(x, 19) === 'L' || at(x, 19) === 'S') set(m, x, 19, 'f'); if (at(x, 22) === 'L' || at(x, 22) === 'S') set(m, x, 22, 'f'); }
+    for (const [x, y] of [[82, 14], [97, 14], [82, 27], [97, 27]]) set(m, x, y, 'f');
+    for (const [x, y] of [[84, 15], [95, 15], [84, 25], [95, 25]]) prop(x, y, 'umbrella', { c: (x + y) % 5 });
+    monument('garden', 104, 17, 4, 2, { floor: 'L', seed: 71 }); monument('garden', 84, 28, 4, 2, { floor: 'L', seed: 72 }); monument('garden', 93, 28, 4, 2, { floor: 'L', seed: 73 });
+    for (const [x, y, c1] of [[86, 23, '#d8402a'], [93, 23, '#2f6fd1'], [88, 38, '#f2c94c'], [91, 38, '#d8402a']]) monument('flag', x, y, 1, 1, { floor: 'L', col: c1 });
+    for (const [x, y] of [[60, 4], [60, 33], [118, 5], [118, 33]]) blob(m, x, y, 2, 3, 'M', x * 3 + y, ['S', 'L'], 0.35); // rocks at the city's corners
+    npc('joy', 73, 17, 'joy', 'down', ['Welcome to the Sunspire Poké Center! Drink some water before you go back out there.'], { action: 'heal' });
+    mon('sunchansey', 74, 17, 113, 'down', ['Chansey fans you with a palm leaf.']);
+    npc('clerk', 79, 17, 'clerk', 'down', ['Welcome! We sell more Potions here than anywhere. Something about the sun.'], { action: 'shop' });
+    npc('innkeeper', 102, 17, 'vendor2', 'down', ['The Oasis Inn has the only shade for a hundred miles. Rooms are always full.']);
+    npc('archaeologist', 96, 18, 'hiker', 'left', ['The pyramids are older than the Hearths, some say. Older than the Unbound, say others.', 'There are rooms under the Great Pyramid. Bring a light, and don’t follow the whispering.']);
+    npc('merchant', 81, 25, 'vendor1', 'left', ['Fossils, crystals, charms! Everything here was dug from the sand this week.']);
+    npc('watergirl', 85, 22, 'villager2', 'right', ['Every Pokémon in the desert comes to drink at the oasis at dusk. Every single one.']);
+    mon('hippowdon', 116, 25, 450, 'left', ['Hippowdon yawns, and sand pours from its back.']);
+    mon('town_sandshrew', 74, 7, 27, 'down', ['Sandshrew is curled up in the shade of the doorway.'], { motion: 'sleep' });
+    mon('town_cacnea', 111, 18, 331, 'left', ['Cacnea stands very still among the garden pots. It might be a cactus.']);
+    mon('town_maractus', 94, 19, 556, 'left', ['Maractus dances by the oasis pool.']);
+    mon('town_trapinch', 81, 30, 328, 'right', ['Trapinch has dug a little pit in the sand of the street.']);
+    sign(92, 1, 'Sunspire City. The last water before the Golden Dune Sea.');
+    sign(88, 12, 'The Sunspire Oasis: the square at the heart of the city. Shops west, the inn east, homes all round.');
+
+    // ---------------------------------------------------------------- the Ancient Sunken Ruins (middle)
+    zone(m, 66, 40, 62, 64, 'pyramid_valley');
+    scrub(68, 42, 58, 60, 10, 821, ['S']);
+    const great = building(91, 42, 18, 13, 'pyramid', 'Great Pyramid');
+    const moonP = building(72, 64, 12, 9, 'pyramid', 'Pyramid Of The Moon'), starP = building(116, 64, 12, 9, 'pyramid', 'Pyramid Of The Stars');
+    rect(m, 99, 55, 2, 45, 'L'); trail([[89, 39], [93, 46], [99, 54]], 'P', 2);
+    for (let y = 60; y <= 96; y += 6) { prop(97, y, 'statue'); prop(102, y, 'statue'); }
     monument('steppyramid', 106, 82, 12, 7, { name: 'Pyramid Of The Sun Kings' });
     monument('statue', 92, 96, 4, 2, { dex: 561, stone: 'sand', tall: 70 }); monument('statue', 104, 96, 4, 2, { dex: 561, stone: 'sand', tall: 70, flip: true });
     monument('obelisk', 87, 48, 2, 1); monument('obelisk', 111, 48, 2, 1);
-    monument('arch', 88, 33, 4, 1, { posts: true, stone: 'sand', name: 'The Valley Gate' });
-    // Sunscar Canyon: stone arches over the trail, a lookout on the top.
-    monument('arch', 139, 22, 5, 1, { posts: true, stone: 'sand' }); monument('arch', 145, 62, 5, 1, { posts: true, stone: 'sand' });
-    path(m, [[142, 15], [151, 15]], 'P', 2); for (let y = 15; y < 17; y++) for (let x = 142; x < 152; x++) m.z[y][x] = 'sunscar_canyon'; // (the way up to the lookout)
-    rect(m, 146, 7, 7, 3, 'P'); monument('deck', 146, 7, 7, 3, { pass: true, stone: 'sand', name: 'Sunscar Lookout' });
-    for (let j = 7; j < 10; j++) for (let i = 146; i < 153; i++) if (!(j === 7 || i === 146 || i === 152)) m.block.delete(j * W7 + i);
-    sign(149, 11, 'Sunscar Lookout. The whole desert, and on a clear day the clouds of Region 8.');
-    // The Hidden Temple: Arcanine guardians, Solgaleo in gold before the steps.
-    monument('statue', 137, 121, 4, 2, { dex: 59, stone: 'sand', tall: 58 }); monument('statue', 163, 121, 4, 2, { dex: 59, stone: 'sand', tall: 58, flip: true });
-    monument('statue', 147, 126, 4, 2, { dex: 791, stone: 'gold', tall: 80, name: 'Statue Of Solgaleo' });
-    // Desert plants: shrubs, agaves, dead trees and rocks among the cacti.
-    for (let i = 0, r = rand(877); i < 150; i++) { const x = 2 + Math.floor(r() * 176), y = 2 + Math.floor(r() * 146); const z = m.z[y][x]; if (at(x, y) !== 'S' && at(x, y) !== 'G') continue; if (z === 'sunspire' || m.block.has(y * W7 + x)) continue; prop(x, y, ['shrub', 'shrub', 'agave', 'deadtree', 'rocks'][Math.floor(r() * 5)], { c: Math.floor(r() * 3) }); }
+    for (const [x, y, s] of [[70, 46, 31], [118, 46, 32], [72, 90, 33], [119, 92, 34]]) monument('buried', x, y, 6, 2, { seed: s });
+    for (const [x, y, w, s] of [[80, 56, 6, 35], [112, 56, 6, 36], [84, 80, 5, 37], [123, 84, 5, 38]]) monument('ruin', x, y, w, 2, { stone: 'sand', seed: s });
+    for (const [x, y] of [[87, 58], [113, 58], [80, 80], [120, 80]]) prop(x, y, 'obelisk');
+    sign(98, 57, 'The Great Pyramid. Its door is open. It has always been open.');
+    npc('guardian', 103, 57, 'elder', 'left', ['I keep watch over the Great Pyramid, as my mother did, and hers.', 'The rooms below go deeper every year. I don’t know how.']);
+    mon('ruins_sigilyph', 95, 62, 561, 'right', ['Sigilyph hangs in the air beside the guardians, as still as they are.']);
+    mon('ruins_sigilyph2', 105, 70, 561, 'left', ['Sigilyph turns slowly, watching the avenue. It has watched it for a thousand years.']);
+    npc('digger_sign', 74, 75, 'scientist', 'up', ['These temples were swallowed by the sand in a single night. We dig a little more every day.']);
+    m.circles.push({ x: 100 * 16, y: 48 * 16, r: 140, h: 150, dex: [561, 630, 629, 561] }, { x: 112 * 16, y: 85 * 16, r: 100, h: 110, dex: [561, 630] });
+
+    // ---------------------------------------------------------------- the Golden Dune Sea (west and the south middle)
+    scrub(4, 4, 56, 96, 14, 811, ['S']); scrub(70, 106, 56, 40, 6, 812, ['S']);
+    for (const [cx, cy, rx, ry, s] of [[15, 51, 4, 2.5, 871], [53, 25, 3.5, 2, 872], [118, 133, 4, 2, 874], [8, 18, 3, 2, 875], [60, 72, 3, 2, 876]]) blob(m, cx, cy, rx, ry, 'M', s, ['S', 'T'], 0.3);
+    for (const [x, y, w, h, name] of [[44, 60, 8, 6, 'Lesser Pyramid'], [8, 86, 7, 5, 'Pyramid Of The Sands'], [96, 124, 10, 7, 'Sunken Pyramid'], [30, 6, 6, 4, 'Little Pyramid']]) { clear(x, y, w, h + 1); shut(building(x, y, w, h, 'pyramid', name)); }
+    monument('statue', 22, 16, 6, 3, { dex: 383, stone: 'sand', tall: 132, name: 'Colossus Of Groudon' });
+    sign(25, 20, 'The Colossus Of Groudon. The old ones say it was carved to hold the sun in the sky.');
+    for (const [x, y, s] of [[50, 44, 11], [12, 68, 12], [76, 112, 14], [112, 140, 15]]) monument('buried', x, y, 6, 2, { seed: s });
+    const head = monument('buried', 34, 80, 6, 2, { seed: 13, door: true, name: 'A Buried Head' });
+    sign(31, 82, 'Sand pours into a dark opening under the stone head.');
+    for (const [x, y, t, s] of [[40, 30, 82, 71], [8, 40, 64, 72], [56, 92, 74, 73], [100, 142, 90, 74], [24, 96, 60, 75], [122, 112, 70, 76]]) monument('hoodoo', x, y, 2, 1, { stone: 'sand', tall: t, seed: s });
+    monument('rockarch', 24, 58, 6, 1, { posts: true, stone: 'sand' });
+    const sink = monument('sinkhole', 45, 34, 4, 2, { door: true, name: 'A Sinkhole' });
+    sign(43, 37, 'A sinkhole. The sand runs down into a cave far below.');
+    npc('nomad', 20, 30, 'hiker', 'down', ['I’ve crossed the Dune Sea forty times. The forty-first, I’ll find the city under it.', 'Watch the sand ripple. That’s Sandaconda, swimming under it.']);
+    sign(40, 40, 'The Golden Dune Sea. The dunes move a little every night. Mark your way.');
+    // the trails: from the city's west gate across the dunes, down to the oasis; from the south gate to the ruins
+    trail([[56, 21], [46, 24], [36, 22], [28, 21]]); trail([[46, 24], [46, 33]]); trail([[36, 22], [34, 40], [38, 60], [36, 78]]);
+    trail([[37, 83], [36, 92], [34, 98]]); trail([[89, 40], [80, 98], [74, 110], [70, 126]]); trail([[100, 100], [112, 108], [130, 124], [150, 108]], 'P', 2, ['S', 'G', 'T']);
+    trail([[119, 21], [124, 21]]);
+    for (let i = 0, r = rand(813); i < 90; i++) { const x = 2 + Math.floor(r() * 176), y = 2 + Math.floor(r() * 146); const z = m.z[y][x]; if (at(x, y) !== 'S' || z === 'sunspire' || m.green.has(y * W7 + x)) continue; prop(x, y, r() < 0.62 ? 'cactus' : 'bones', { c: Math.floor(r() * 3) }); }
+    for (let i = 0, r = rand(877); i < 170; i++) { const x = 2 + Math.floor(r() * 176), y = 2 + Math.floor(r() * 146); const z = m.z[y][x]; if (at(x, y) !== 'S' && at(x, y) !== 'G') continue; if (z === 'sunspire' || m.block.has(y * W7 + x) || m.green.has(y * W7 + x)) continue; prop(x, y, ['shrub', 'shrub', 'agave', 'deadtree', 'rocks', 'rocks'][Math.floor(r() * 6)], { c: Math.floor(r() * 3) }); }
+    m.circles.push({ x: 25 * 16, y: 17 * 16, r: 110, h: 160, dex: [330, 330, 630] }, { x: 40 * 16, y: 60 * 16, r: 130, h: 120, dex: [630, 629, 330] });
+
     // ---------------------------------------------------------------- the ways in and out
     m.warps.push({ x: 89, y: 0, to: 'voltaris', tx: 34, ty: 147, dir: 'up' }, { x: 90, y: 0, to: 'voltaris', tx: 35, ty: 147, dir: 'up' });
     m.warps.push({ x: moonP.door[0], y: moonP.door[1], to: 'moon_pyramid', tx: 15, ty: 26, dir: 'up' }, { x: starP.door[0], y: starP.door[1], to: 'star_pyramid', tx: 14, ty: 24, dir: 'up' });
     m.warps.push({ x: head.doorAt[0], y: head.doorAt[1], to: 'buried_city', tx: 21, ty: 30, dir: 'up' });
     m.warps.push({ x: great.door[0], y: great.door[1], to: 'solstice_ruins', tx: 30, ty: 37, dir: 'up' });
+    m.warps.push({ x: sink.doorAt[0], y: sink.doorAt[1], to: 'solstice_ruins', tx: 9, ty: 10, dir: 'down' });
+    m.warps.push({ x: canyonCave.doorAt[0], y: canyonCave.doorAt[1], to: 'solstice_ruins', tx: 72, ty: 9, dir: 'down' });
+    m.warps.push({ x: highCave.doorAt[0], y: highCave.doorAt[1], to: 'solstice_ruins', tx: 70, ty: 47, dir: 'down' });
     m.warps.push({ x: temple.door[0], y: temple.door[1], to: 'celestial', tx: 79, ty: 137, dir: 'up' }); // release 26c
     return m;
   }
@@ -2865,18 +2965,34 @@
     });
   }
 
-  // The Ancient Ruins (release 26b): halls under the Great Pyramid, dark: sand-drifted corridors, a sunken court.
+  // The Forgotten Underground (release 26b, the Ancient Ruins: halls under the Great Pyramid; release 29e: grown into the
+  // caves and tunnels under the whole desert): the old sand-drifted corridors and sunken court under the pyramid, a cave
+  // under the sinkhole in the dunes, a long tunnel east to the canyon's cave, another south-east past an underground lake
+  // to the highlands' cave. Dark; wild Pokémon in the gravel.
   function solsticeRuins() {
-    const m = grid(60, 40, 'c');
-    m.id = 'solstice_ruins'; m.name = 'Ancient Ruins'; m.dark = true;
+    const m = grid(80, 56, 'c');
+    m.id = 'solstice_ruins'; m.name = 'Forgotten Underground'; m.dark = true;
     const dig = (x, y, w, h) => rect(m, x, y, w, h, 'C');
     dig(28, 30, 5, 9); dig(10, 28, 40, 3); dig(10, 8, 4, 22); dig(46, 8, 4, 22); dig(10, 5, 40, 4); dig(22, 12, 16, 12); dig(26, 24, 3, 5); dig(4, 16, 7, 4); dig(49, 16, 7, 4);
-    zone(m, 0, 0, 60, 40, 'ancient_ruins');
-    scatter(m, 0, 0, 60, 40, 'K', 0.04, 861, ['C']);
-    for (const [x, y] of [[30, 38], [31, 38], [30, 32], [30, 29], [12, 20], [47, 20], [30, 6], [24, 18]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
+    // the cave under the sinkhole, joined to the old halls
+    blob(m, 8, 10, 4.5, 3.5, 'C', 862, ['c'], 0.3); path(m, [[8, 12], [8, 17]], 'C', 2);
+    // the tunnel east to the canyon's cave
+    path(m, [[55, 17], [61, 17], [61, 12], [70, 12]], 'C', 2); blob(m, 72, 10, 5, 3.5, 'C', 863, ['c'], 0.3);
+    // the tunnel south-east past the underground lake to the highlands' cave
+    path(m, [[48, 30], [56, 30], [56, 38], [64, 38], [64, 46], [68, 46]], 'C', 2);
+    blob(m, 59, 41, 5, 3, 'C', 864, ['c'], 0.3); blob(m, 59, 42, 3, 1.6, 'W', 865, ['C'], 0.2);
+    blob(m, 70, 47, 5, 4, 'C', 866, ['c'], 0.3);
+    zone(m, 0, 0, 80, 56, 'ancient_ruins');
+    scatter(m, 0, 0, 80, 56, 'K', 0.04, 861, ['C']);
+    for (const [x, y] of [[30, 37], [31, 37], [30, 38], [31, 38], [30, 32], [30, 29], [12, 20], [47, 20], [30, 6], [24, 18], [9, 10], [9, 9], [10, 9], [72, 9], [72, 8], [73, 8], [70, 47], [70, 45], [71, 45], [8, 12], [8, 15]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
     set(m, 30, 39, 'U'); set(m, 31, 39, 'U');
+    set(m, 9, 7, 'U'); set(m, 10, 7, 'U'); set(m, 72, 7, 'U'); set(m, 73, 7, 'U'); set(m, 70, 44, 'U'); set(m, 71, 44, 'U');
     m.warps.push({ x: 30, y: 39, to: 'solstice', tx: 100, ty: 55, dir: 'down' }, { x: 31, y: 39, to: 'solstice', tx: 100, ty: 55, dir: 'down' });
+    m.warps.push({ x: 9, y: 7, to: 'solstice', tx: 47, ty: 37, dir: 'down' }, { x: 10, y: 7, to: 'solstice', tx: 47, ty: 37, dir: 'down' });
+    m.warps.push({ x: 72, y: 7, to: 'solstice', tx: 172, ty: 7, dir: 'down' }, { x: 73, y: 7, to: 'solstice', tx: 172, ty: 7, dir: 'down' });
+    m.warps.push({ x: 70, y: 44, to: 'solstice', tx: 170, ty: 109, dir: 'down' }, { x: 71, y: 44, to: 'solstice', tx: 170, ty: 109, dir: 'down' });
     m.npcs.push({ id: 'ruinscholar', x: 24, y: 14, look: 'scientist', dir: 'right', lines: ['These walls are carved with six fires. And a seventh, scratched out.', 'Whoever built this knew the Hearths. Maybe they built the first ones.'] });
+    m.npcs.push({ id: 'cavehiker', x: 61, y: 15, look: 'hiker', dir: 'down', lines: ['These tunnels join the whole desert together. The sinkhole, the canyon, the highlands, all of it.'] });
     return m;
   }
 

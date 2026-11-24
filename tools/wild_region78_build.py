@@ -20,13 +20,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # (id, name, unlock, levels, type weights or None for a town, how far along, map if not the region's own)
 PLANS = {
     7: ("solstice", "Solstice Desert", "", [
-        ("sunspire", "Sunspire Town", 75, [44, 48], None, 0, None),
-        ("dune_sea", "The Dune Sea", 75, [44, 49], {"ground": 2, "rock": 2, "bug": 2, "normal": 1, "fire": 1, "dragon": 1, "dark": 1}, 0, None),
-        ("mirage_oasis", "Mirage Oasis", 76, [45, 50], {"water": 2, "grass": 2, "bug": 1, "fairy": 1, "poison": 1, "normal": 1, "flying": 1}, 0.5, None),
-        ("pyramid_valley", "Pyramid Valley", 78, [47, 52], {"ghost": 2, "psychic": 2, "steel": 1, "rock": 1, "ground": 1, "dark": 1}, 1.5, None),
-        ("sunscar_canyon", "Sunscar Canyon", 80, [49, 54], {"rock": 2, "fighting": 2, "fire": 2, "flying": 2, "dragon": 1, "steel": 1}, 2, None),
-        ("hidden_temple", "The Hidden Temple", 82, [51, 56], {"psychic": 2, "fairy": 2, "dragon": 2, "ghost": 1, "electric": 1, "ice": 1}, 2.5, None),
-        ("ancient_ruins", "Ancient Ruins", 85, [53, 58], {"ghost": 2, "dark": 2, "steel": 2, "rock": 1, "poison": 1}, 3, "solstice_ruins"),
+        # (release 29e: the six landscapes' new names; the Emerald Oasis's Pokémon are the forest's and the water's)
+        ("sunspire", "Sunspire City", 75, [44, 48], None, 0, None),
+        ("dune_sea", "Golden Dune Sea", 75, [44, 49], {"ground": 2, "rock": 2, "bug": 2, "normal": 1, "fire": 1, "dragon": 1, "dark": 1}, 0, None),
+        ("mirage_oasis", "Emerald Oasis", 76, [45, 50], {"water": 2, "grass": 2, "bug": 2, "fairy": 1, "normal": 1, "flying": 1}, 0.5, None),
+        ("pyramid_valley", "Ancient Sunken Ruins", 78, [47, 52], {"ghost": 2, "psychic": 2, "steel": 1, "rock": 1, "ground": 1, "dark": 1}, 1.5, None),
+        ("sunscar_canyon", "Crimson Canyon", 80, [49, 54], {"rock": 2, "fighting": 2, "fire": 2, "flying": 2, "dragon": 1, "steel": 1}, 2, None),
+        ("hidden_temple", "Sunstone Highlands", 82, [51, 56], {"psychic": 2, "fairy": 2, "dragon": 2, "ghost": 1, "electric": 1, "ice": 1}, 2.5, None),
+        ("ancient_ruins", "Forgotten Underground", 85, [53, 58], {"ghost": 2, "dark": 2, "steel": 2, "rock": 1, "poison": 1}, 3, "solstice_ruins"),
         # Release 29c: the pyramids you can enter and the Buried City.
         ("moon_pyramid", "Pyramid Of The Moon", 78, [48, 53], {"ghost": 2, "dark": 2, "psychic": 1, "poison": 1, "bug": 1}, 1.5, "moon_pyramid"),
         ("star_pyramid", "Pyramid Of The Stars", 78, [48, 53], {"psychic": 2, "steel": 2, "fairy": 1, "electric": 1, "rock": 1}, 1.5, "star_pyramid"),

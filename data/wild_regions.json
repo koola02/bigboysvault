@@ -33524,7 +33524,7 @@
       "areas": [
         {
           "id": "sunspire",
-          "name": "Sunspire Town",
+          "name": "Sunspire City",
           "unlock": 75,
           "levels": [
             44,
@@ -33534,7 +33534,7 @@
         },
         {
           "id": "dune_sea",
-          "name": "The Dune Sea",
+          "name": "Golden Dune Sea",
           "unlock": 75,
           "levels": [
             44,
@@ -33544,16 +33544,6 @@
             {
               "p": "caterpie",
               "w": 10
-            },
-            {
-              "p": "metapod",
-              "w": 6,
-              "level": 51
-            },
-            {
-              "p": "butterfree",
-              "w": 3,
-              "level": 53
             },
             {
               "p": "weedle",
@@ -33600,14 +33590,6 @@
               "w": 10
             },
             {
-              "p": "scyther",
-              "w": 10
-            },
-            {
-              "p": "pinsir",
-              "w": 6
-            },
-            {
               "p": "eevee",
               "w": 10
             },
@@ -33624,24 +33606,11 @@
               "w": 10
             },
             {
-              "p": "ledyba",
-              "w": 10
-            },
-            {
-              "p": "ledian",
-              "w": 3,
-              "level": 53
-            },
-            {
               "p": "spinarak",
               "w": 10
             },
             {
               "p": "aipom",
-              "w": 10
-            },
-            {
-              "p": "yanma",
               "w": 10
             },
             {
@@ -33662,10 +33631,6 @@
             },
             {
               "p": "shuckle",
-              "w": 6
-            },
-            {
-              "p": "heracross",
               "w": 6
             },
             {
@@ -33701,37 +33666,12 @@
               "w": 10
             },
             {
-              "p": "silcoon",
-              "w": 6,
-              "level": 51
-            },
-            {
-              "p": "beautifly",
-              "w": 3,
-              "level": 53
-            },
-            {
-              "p": "cascoon",
-              "w": 6,
-              "level": 51
-            },
-            {
-              "p": "masquerain",
-              "w": 3,
-              "level": 53
-            },
-            {
               "p": "slakoth",
               "w": 10
             },
             {
               "p": "nincada",
               "w": 10
-            },
-            {
-              "p": "ninjask",
-              "w": 3,
-              "level": 53
             },
             {
               "p": "whismur",
@@ -33744,14 +33684,6 @@
             {
               "p": "skitty",
               "w": 10
-            },
-            {
-              "p": "volbeat",
-              "w": 6
-            },
-            {
-              "p": "illumise",
-              "w": 6
             },
             {
               "p": "numel",
@@ -33787,31 +33719,12 @@
               "w": 10
             },
             {
-              "p": "kricketune",
-              "w": 3,
-              "level": 53
-            },
-            {
               "p": "cranidos",
               "w": 10
             },
             {
               "p": "burmy",
               "w": 10
-            },
-            {
-              "p": "mothim",
-              "w": 3,
-              "level": 53
-            },
-            {
-              "p": "combee",
-              "w": 10
-            },
-            {
-              "p": "vespiquen",
-              "w": 3,
-              "level": 53
             },
             {
               "p": "buneary",
@@ -33838,9 +33751,8 @@
               "w": 10
             },
             {
-              "p": "yanmega",
-              "w": 3,
-              "level": 53
+              "p": "skorupi",
+              "w": 10
             },
             {
               "p": "patrat",
@@ -33898,22 +33810,8 @@
               "w": 10
             },
             {
-              "p": "galvantula",
-              "w": 3,
-              "level": 53
-            },
-            {
               "p": "shelmet",
               "w": 10
-            },
-            {
-              "p": "accelgor",
-              "w": 3,
-              "level": 53
-            },
-            {
-              "p": "durant",
-              "w": 6
             },
             {
               "p": "deino",
@@ -33942,16 +33840,6 @@
               "w": 10
             },
             {
-              "p": "spewpa",
-              "w": 6,
-              "level": 51
-            },
-            {
-              "p": "vivillon",
-              "w": 3,
-              "level": 53
-            },
-            {
               "p": "litleo",
               "w": 10
             },
@@ -33977,20 +33865,6 @@
             },
             {
               "p": "grubbin",
-              "w": 10
-            },
-            {
-              "p": "charjabug",
-              "w": 6,
-              "level": 51
-            },
-            {
-              "p": "vikavolt",
-              "w": 3,
-              "level": 53
-            },
-            {
-              "p": "cutiefly",
               "w": 10
             },
             {
@@ -34056,11 +33930,6 @@
               "w": 10
             },
             {
-              "p": "spidops",
-              "w": 3,
-              "level": 53
-            },
-            {
               "p": "nymble",
               "w": 10
             },
@@ -34070,6 +33939,10 @@
             },
             {
               "p": "nacli",
+              "w": 10
+            },
+            {
+              "p": "shroodle",
               "w": 10
             },
             {
@@ -35321,7 +35194,7 @@
         },
         {
           "id": "mirage_oasis",
-          "name": "Mirage Oasis",
+          "name": "Emerald Oasis",
           "unlock": 76,
           "levels": [
             45,
@@ -35357,6 +35230,26 @@
               "level": 54
             },
             {
+              "p": "metapod",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "butterfree",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "kakuna",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "beedrill",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "pidgey",
               "w": 10
             },
@@ -35375,28 +35268,7 @@
               "w": 10
             },
             {
-              "p": "ekans",
-              "w": 10
-            },
-            {
-              "p": "nidoran-f",
-              "w": 10
-            },
-            {
-              "p": "nidoran-m",
-              "w": 10
-            },
-            {
               "p": "jigglypuff",
-              "w": 6,
-              "level": 52
-            },
-            {
-              "p": "zubat",
-              "w": 10
-            },
-            {
-              "p": "golbat",
               "w": 6,
               "level": 52
             },
@@ -35420,6 +35292,11 @@
             },
             {
               "p": "parasect",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "venomoth",
               "w": 3,
               "level": 54
             },
@@ -35501,10 +35378,6 @@
               "level": 54
             },
             {
-              "p": "grimer",
-              "w": 10
-            },
-            {
               "p": "shellder",
               "w": 10
             },
@@ -35530,10 +35403,6 @@
               "p": "exeggutor",
               "w": 3,
               "level": 54
-            },
-            {
-              "p": "koffing",
-              "w": 10
             },
             {
               "p": "tangela",
@@ -35565,6 +35434,14 @@
               "p": "starmie",
               "w": 3,
               "level": 54
+            },
+            {
+              "p": "scyther",
+              "w": 10
+            },
+            {
+              "p": "pinsir",
+              "w": 6
             },
             {
               "p": "tauros",
@@ -35620,6 +35497,20 @@
             {
               "p": "hoothoot",
               "w": 10
+            },
+            {
+              "p": "ledyba",
+              "w": 10
+            },
+            {
+              "p": "ledian",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "ariados",
+              "w": 3,
+              "level": 54
             },
             {
               "p": "chinchou",
@@ -35678,6 +35569,10 @@
               "level": 54
             },
             {
+              "p": "yanma",
+              "w": 10
+            },
+            {
               "p": "wooper",
               "w": 10
             },
@@ -35694,6 +35589,10 @@
             {
               "p": "qwilfish",
               "w": 10
+            },
+            {
+              "p": "heracross",
+              "w": 6
             },
             {
               "p": "ursaring",
@@ -35765,6 +35664,26 @@
               "level": 52
             },
             {
+              "p": "silcoon",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "beautifly",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "cascoon",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "dustox",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "lotad",
               "w": 10
             },
@@ -35805,6 +35724,11 @@
               "w": 10
             },
             {
+              "p": "masquerain",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "shroomish",
               "w": 10
             },
@@ -35820,6 +35744,11 @@
             },
             {
               "p": "slaking",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "ninjask",
               "w": 3,
               "level": 54
             },
@@ -35843,13 +35772,17 @@
               "level": 54
             },
             {
+              "p": "volbeat",
+              "w": 6
+            },
+            {
+              "p": "illumise",
+              "w": 6
+            },
+            {
               "p": "roselia",
               "w": 6,
               "level": 52
-            },
-            {
-              "p": "gulpin",
-              "w": 10
             },
             {
               "p": "carvanha",
@@ -35983,6 +35916,11 @@
               "level": 54
             },
             {
+              "p": "kricketune",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "budew",
               "w": 10
             },
@@ -35993,6 +35931,20 @@
             },
             {
               "p": "wormadam",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "mothim",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "combee",
+              "w": 10
+            },
+            {
+              "p": "vespiquen",
               "w": 3,
               "level": 54
             },
@@ -36043,14 +35995,6 @@
               "w": 6
             },
             {
-              "p": "skorupi",
-              "w": 10
-            },
-            {
-              "p": "croagunk",
-              "w": 10
-            },
-            {
               "p": "carnivine",
               "w": 6
             },
@@ -36083,6 +36027,11 @@
             },
             {
               "p": "tangrowth",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "yanmega",
               "w": 3,
               "level": 54
             },
@@ -36194,6 +36143,16 @@
               "level": 54
             },
             {
+              "p": "whirlipede",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "scolipede",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "cottonee",
               "w": 10
             },
@@ -36227,10 +36186,6 @@
               "p": "carracosta",
               "w": 3,
               "level": 54
-            },
-            {
-              "p": "trubbish",
-              "w": 10
             },
             {
               "p": "cinccino",
@@ -36273,8 +36228,18 @@
               "w": 6
             },
             {
+              "p": "galvantula",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "ferroseed",
               "w": 10
+            },
+            {
+              "p": "accelgor",
+              "w": 3,
+              "level": 54
             },
             {
               "p": "bouffalant",
@@ -36283,6 +36248,10 @@
             {
               "p": "rufflet",
               "w": 10
+            },
+            {
+              "p": "durant",
+              "w": 6
             },
             {
               "p": "chespin",
@@ -36310,6 +36279,16 @@
             {
               "p": "fletchling",
               "w": 10
+            },
+            {
+              "p": "spewpa",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "vivillon",
+              "w": 3,
+              "level": 54
             },
             {
               "p": "skiddo",
@@ -36375,17 +36354,31 @@
               "level": 54
             },
             {
+              "p": "charjabug",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "vikavolt",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "cutiefly",
+              "w": 10
+            },
+            {
+              "p": "ribombee",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "wishiwashi",
               "w": 6
             },
             {
               "p": "mareanie",
               "w": 10
-            },
-            {
-              "p": "toxapex",
-              "w": 3,
-              "level": 54
             },
             {
               "p": "dewpider",
@@ -36413,10 +36406,6 @@
               "p": "shiinotic",
               "w": 3,
               "level": 54
-            },
-            {
-              "p": "salandit",
-              "w": 10
             },
             {
               "p": "bounsweet",
@@ -36483,6 +36472,16 @@
             },
             {
               "p": "greedent",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "dottler",
+              "w": 6,
+              "level": 52
+            },
+            {
+              "p": "orbeetle",
               "w": 3,
               "level": 54
             },
@@ -36573,6 +36572,11 @@
               "level": 54
             },
             {
+              "p": "spidops",
+              "w": 3,
+              "level": 54
+            },
+            {
               "p": "maushold",
               "w": 3,
               "level": 54
@@ -36596,10 +36600,6 @@
               "w": 6
             },
             {
-              "p": "shroodle",
-              "w": 10
-            },
-            {
               "p": "bramblin",
               "w": 10
             },
@@ -36609,6 +36609,11 @@
             },
             {
               "p": "scovillain",
+              "w": 3,
+              "level": 54
+            },
+            {
+              "p": "rabsca",
               "w": 3,
               "level": 54
             },
@@ -37894,7 +37899,7 @@
         },
         {
           "id": "pyramid_valley",
-          "name": "Pyramid Valley",
+          "name": "Ancient Sunken Ruins",
           "unlock": 78,
           "levels": [
             47,
@@ -38050,10 +38055,6 @@
             },
             {
               "p": "greavard",
-              "w": 10
-            },
-            {
-              "p": "gimmighoul",
               "w": 10
             },
             {
@@ -39293,7 +39294,7 @@
         },
         {
           "id": "sunscar_canyon",
-          "name": "Sunscar Canyon",
+          "name": "Crimson Canyon",
           "unlock": 80,
           "levels": [
             49,
@@ -39332,6 +39333,15 @@
               "p": "ninetales",
               "w": 3,
               "level": 58
+            },
+            {
+              "p": "zubat",
+              "w": 10
+            },
+            {
+              "p": "golbat",
+              "w": 6,
+              "level": 56
             },
             {
               "p": "mankey",
@@ -39533,6 +39543,10 @@
               "level": 58
             },
             {
+              "p": "croagunk",
+              "w": 10
+            },
+            {
               "p": "toxicroak",
               "w": 3,
               "level": 58
@@ -39714,6 +39728,10 @@
             {
               "p": "oricorio",
               "w": 6
+            },
+            {
+              "p": "salandit",
+              "w": 10
             },
             {
               "p": "salazzle",
@@ -41105,7 +41123,7 @@
         },
         {
           "id": "hidden_temple",
-          "name": "The Hidden Temple",
+          "name": "Sunstone Highlands",
           "unlock": 82,
           "levels": [
             51,
@@ -41458,11 +41476,6 @@
             },
             {
               "p": "avalugg",
-              "w": 3,
-              "level": 60
-            },
-            {
-              "p": "ribombee",
               "w": 3,
               "level": 60
             },
@@ -42825,7 +42838,7 @@
         },
         {
           "id": "ancient_ruins",
-          "name": "Ancient Ruins",
+          "name": "Forgotten Underground",
           "unlock": 85,
           "levels": [
             53,
@@ -43048,6 +43061,11 @@
             },
             {
               "p": "decidueye",
+              "w": 3,
+              "level": 62
+            },
+            {
+              "p": "toxapex",
               "w": 3,
               "level": 62
             },
@@ -44396,14 +44414,12 @@
           "map": "moon_pyramid",
           "wild": [
             {
-              "p": "kakuna",
-              "w": 6,
-              "level": 55
+              "p": "ekans",
+              "w": 10
             },
             {
-              "p": "beedrill",
-              "w": 3,
-              "level": 57
+              "p": "nidoran-f",
+              "w": 10
             },
             {
               "p": "nidorina",
@@ -44411,14 +44427,17 @@
               "level": 55
             },
             {
+              "p": "nidoran-m",
+              "w": 10
+            },
+            {
               "p": "nidorino",
               "w": 6,
               "level": 55
             },
             {
-              "p": "venomoth",
-              "w": 3,
-              "level": 57
+              "p": "grimer",
+              "w": 10
             },
             {
               "p": "gastly",
@@ -44430,9 +44449,8 @@
               "level": 55
             },
             {
-              "p": "ariados",
-              "w": 3,
-              "level": 57
+              "p": "koffing",
+              "w": 10
             },
             {
               "p": "murkrow",
@@ -44447,11 +44465,6 @@
               "w": 10
             },
             {
-              "p": "dustox",
-              "w": 3,
-              "level": 57
-            },
-            {
               "p": "shedinja",
               "w": 3,
               "level": 57
@@ -44459,6 +44472,10 @@
             {
               "p": "sableye",
               "w": 6
+            },
+            {
+              "p": "gulpin",
+              "w": 10
             },
             {
               "p": "seviper",
@@ -44477,17 +44494,11 @@
               "w": 10
             },
             {
-              "p": "whirlipede",
-              "w": 6,
-              "level": 55
-            },
-            {
-              "p": "scolipede",
-              "w": 3,
-              "level": 57
-            },
-            {
               "p": "scraggy",
+              "w": 10
+            },
+            {
+              "p": "trubbish",
               "w": 10
             },
             {
@@ -44526,16 +44537,6 @@
               "w": 6
             },
             {
-              "p": "dottler",
-              "w": 6,
-              "level": 55
-            },
-            {
-              "p": "orbeetle",
-              "w": 3,
-              "level": 57
-            },
-            {
               "p": "nickit",
               "w": 10
             },
@@ -44562,9 +44563,8 @@
               "w": 10
             },
             {
-              "p": "rabsca",
-              "w": 3,
-              "level": 57
+              "p": "gimmighoul",
+              "w": 10
             },
             {
               "p": "abomasnow-mega",

@@ -413,7 +413,7 @@
       if (!e.ready && opt.back) e = get(dex, shiny, false);
       // (a big one: its sharp picture, once it has come)
       let hdUse = false;
-      if (o.hd && !opt.cap && opt.emerge == null && !opt.wear && Math.max(opt.minSize || 0, Math.min(size(dex), MAX)) * (opt.far || 1) >= HD_MIN) { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
+      if (o.hd && !opt.cap && !opt.wear && Math.max(opt.minSize || 0, Math.min(size(dex), MAX)) * (opt.far || 1) >= HD_MIN) { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
       if (!e.ready) return false;
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';

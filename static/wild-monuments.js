@@ -279,6 +279,81 @@
       if (o.door) { g.fillStyle = '#2a1e14'; g.beginPath(); g.ellipse(cx, gy - 6, 8, 7, 0, Math.PI, TAU); g.fill(); rect(g, cx - 8, gy - 6, 16, 5, '#2a1e14'); g.fillStyle = '#ecd6a0'; for (let i = 0; i < 4; i++) g.fillRect(cx - 7 + i * 4, gy - 3 - (i % 2), 3, 2); }
       return { c, ox: x0, oy: gy, glow: [[cx - 9, gy - 21, 6], [cx + 9, gy - 21, 6]] };
     },
+    // ------------------------------------------------------------ release 29e: the desert's natural formations and town
+    // A hoodoo: a tall pillar of banded rock, narrower at its waist, a harder cap stone on top.
+    hoodoo(o) {
+      const W = o.w * T, D = o.h * T, tall = o.tall || 84, top = tall + 8, c = canvas(W + 16, top + D + 4), g = c.getContext('2d'), x0 = 8, gy = top + D, cx = x0 + W / 2, r = seq(o.seed || 21);
+      const red = o.stone !== 'sand', band = red ? ['#c8603a', '#b4502e', '#d8784a', '#a8462a'] : ['#dcb878', '#c8a060', '#e8c88a', '#b8925a'];
+      g.fillStyle = 'rgba(40,20,10,.25)'; g.beginPath(); g.ellipse(cx + 6, gy - 2, W * 0.6, 4, 0, 0, TAU); g.fill();
+      const pts = []; for (let i = 0; i <= 10; i++) { const q = i / 10, wv = (W / 2) * (0.62 + 0.38 * Math.abs(Math.cos(q * 2.2 + r() * 0.4)) + (q > 0.85 ? 0.25 : 0)); pts.push([q, wv]); }
+      g.fillStyle = band[0]; g.beginPath(); pts.forEach(([q, wv], i) => { const y = gy - q * tall; i ? g.lineTo(cx - wv, y) : g.moveTo(cx - wv, y); }); for (let i = pts.length - 1; i >= 0; i--) { const [q, wv] = pts[i]; g.lineTo(cx + wv, gy - q * tall); } g.closePath(); g.fill();
+      g.save(); g.clip();
+      for (let y = 0; y < tall; y += 6) { g.fillStyle = band[(y / 6) % 4 | 0]; g.fillRect(x0 - 10, gy - y - 6, W + 20, 3 + r() * 3); }
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(cx + 1, gy - tall, W, tall); g.fillStyle = 'rgba(255,240,210,.18)'; g.fillRect(x0 - 10, gy - tall, cx - x0 + 4 - W * 0.25, tall);
+      g.restore();
+      g.fillStyle = red ? '#8a3a22' : '#a8824e'; g.beginPath(); g.ellipse(cx, gy - tall, W * 0.62, 5, 0, 0, TAU); g.fill(); g.fillStyle = red ? '#a84a2a' : '#c8a060'; g.beginPath(); g.ellipse(cx - 1, gy - tall - 2, W * 0.5, 3.5, 0, 0, TAU); g.fill();
+      return { c, ox: x0, oy: gy, perch: [[cx, gy - tall - 4]] };
+    },
+    // A natural rock arch over the way: two rough legs of banded rock and the span between them.
+    rockarch(o) {
+      const W = o.w * T, D = o.h * T, top = 86, c = canvas(W + 12, top + D + 4), g = c.getContext('2d'), x0 = 6, gy = top + D, red = o.stone !== 'sand';
+      const band = red ? ['#c8603a', '#b4502e', '#d8784a', '#a8462a'] : ['#dcb878', '#c8a060', '#e8c88a', '#b8925a'];
+      const leg = 16, h = 70;
+      g.fillStyle = band[1];
+      g.beginPath(); g.moveTo(x0, gy); g.bezierCurveTo(x0 - 4, gy - h * 0.6, x0 + 6, gy - h, x0 + W * 0.3, gy - h - 6); g.quadraticCurveTo(x0 + W / 2, gy - h - 14, x0 + W * 0.7, gy - h - 6);
+      g.bezierCurveTo(x0 + W - 6, gy - h, x0 + W + 4, gy - h * 0.6, x0 + W, gy); g.lineTo(x0 + W - leg, gy);
+      g.bezierCurveTo(x0 + W - leg, gy - h * 0.55, x0 + W - leg - 4, gy - h + 18, x0 + W / 2, gy - h + 12); g.bezierCurveTo(x0 + leg + 4, gy - h + 18, x0 + leg, gy - h * 0.55, x0 + leg, gy); g.closePath(); g.fill();
+      g.save(); g.clip(); for (let y = 0; y < h + 16; y += 5) { g.fillStyle = band[(y / 5) % 4 | 0]; g.fillRect(x0 - 6, gy - y - 5, W + 12, 3); } g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x0 + W / 2, gy - h - 20, W, h + 20); g.restore();
+      return { c, ox: x0, oy: gy, perch: [[x0 + W / 2, gy - h - 12]] };
+    },
+    // A sinkhole: sand pouring down into the dark, round its rim stones.
+    sinkhole(o) {
+      const W = o.w * T, D = o.h * T, top = 10, c = canvas(W + 8, top + D + 4), g = c.getContext('2d'), x0 = 4, gy = top + D, cx = x0 + W / 2, cy = gy - D / 2;
+      for (let i = 0; i < 5; i++) { const k = i / 5; g.fillStyle = `rgb(${Math.round(226 - 150 * k)},${Math.round(196 - 140 * k)},${Math.round(140 - 110 * k)})`; g.beginPath(); g.ellipse(cx, cy + k * 2, (W / 2) * (1 - k * 0.7), (D / 2) * (1 - k * 0.7), 0, 0, TAU); g.fill(); }
+      g.fillStyle = '#140c06'; g.beginPath(); g.ellipse(cx, cy + 3, W * 0.14, D * 0.16, 0, 0, TAU); g.fill();
+      for (const [a, b] of [[-0.42, -0.2], [0.4, -0.1], [-0.2, 0.36], [0.3, 0.34]]) { g.fillStyle = '#a88a60'; g.beginPath(); g.ellipse(cx + a * W, cy + b * D, 3, 2, 0, 0, TAU); g.fill(); }
+      return { c, ox: x0, oy: gy, trickle: [cx, cy + 3, W * 0.45, D * 0.4] };
+    },
+    // A cave mouth in a rock face.
+    cavemouth(o) {
+      const W = o.w * T, D = o.h * T, top = 30, c = canvas(W + 12, top + D + 4), g = c.getContext('2d'), x0 = 6, gy = top + D, cx = x0 + W / 2, red = o.stone !== 'sand';
+      const band = red ? ['#c8603a', '#b4502e', '#d8784a', '#a8462a'] : ['#dcb878', '#c8a060', '#e8c88a', '#b8925a'];
+      g.fillStyle = band[1]; g.beginPath(); g.moveTo(x0 - 4, gy); g.quadraticCurveTo(x0 - 2, gy - 40, cx, gy - 44); g.quadraticCurveTo(x0 + W + 2, gy - 40, x0 + W + 4, gy); g.closePath(); g.fill();
+      g.save(); g.clip(); for (let y = 0; y < 48; y += 5) { g.fillStyle = band[(y / 5) % 4 | 0]; g.fillRect(x0 - 6, gy - y - 5, W + 12, 3); } g.restore();
+      g.fillStyle = '#120a06'; g.beginPath(); g.moveTo(cx - 9, gy); g.lineTo(cx - 9, gy - 14); g.quadraticCurveTo(cx, gy - 28, cx + 9, gy - 14); g.lineTo(cx + 9, gy); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,200,120,.12)'; g.fillRect(cx - 7, gy - 4, 14, 4);
+      return { c, ox: x0, oy: gy };
+    },
+    // The town square's oasis: a stone-rimmed pool with a fountain in its middle, palms leaning over it.
+    oasispool(o) {
+      const W = o.w * T, D = o.h * T, top = 48, c = canvas(W + 16, top + D + 4), g = c.getContext('2d'), x0 = 8, gy = top + D, cx = x0 + W / 2, cy = gy - D / 2 - 2;
+      g.fillStyle = '#b8925a'; g.beginPath(); g.ellipse(cx, cy + 3, W / 2, D / 2 - 1, 0, 0, TAU); g.fill();
+      g.fillStyle = '#e8c88a'; g.beginPath(); g.ellipse(cx, cy, W / 2 - 1, D / 2 - 3, 0, 0, TAU); g.fill();
+      const wg = g.createRadialGradient(cx - W * 0.1, cy - 2, 2, cx, cy, W / 2); wg.addColorStop(0, '#7ad4f0'); wg.addColorStop(1, '#2f8fc8');
+      g.fillStyle = wg; g.beginPath(); g.ellipse(cx, cy, W / 2 - 5, D / 2 - 7, 0, 0, TAU); g.fill();
+      g.fillStyle = '#4aa84a'; for (const [a, b] of [[-0.38, 0.2], [0.36, -0.2], [0.1, 0.3]]) { g.beginPath(); g.ellipse(cx + a * W, cy + b * D, 4, 2, 0, 0, TAU); g.fill(); g.fillStyle = '#f08ab0'; g.fillRect(cx + a * W - 1, cy + b * D - 1, 2, 2); g.fillStyle = '#4aa84a'; }
+      block(g, cx - 4, cy - 22, 8, 3, 18, STONE.sand); g.fillStyle = STONE.sand[1]; g.beginPath(); g.ellipse(cx, cy - 22, 9, 3.5, 0, 0, TAU); g.fill(); g.fillStyle = '#7ad4f0'; g.beginPath(); g.ellipse(cx, cy - 23, 7, 2.4, 0, 0, TAU); g.fill();
+      const palm = (px, py, lean) => { g.strokeStyle = '#8a6a40'; g.lineWidth = 3; g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + lean * 6, py - 16, px + lean * 10, py - 30); g.stroke(); const tx = px + lean * 10, ty = py - 30; for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (i - 2.5) * 0.55; g.strokeStyle = i % 2 ? '#2f8a3a' : '#3fa84a'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo(tx + Math.cos(a) * 9, ty + Math.sin(a) * 9 - 3, tx + Math.cos(a) * 15, ty + Math.sin(a) * 12 + 5); g.stroke(); } g.fillStyle = '#8a5a2a'; g.beginPath(); g.arc(tx, ty + 2, 2, 0, TAU); g.fill(); };
+      palm(x0 + 6, gy - 6, 0.6); palm(x0 + W - 6, gy - D + 8, -0.7);
+      return { c, ox: x0, oy: gy, water: [cx, cy - 34, cy, W / 2 - 8] };
+    },
+    // A waterfall pouring off a rock ledge into a pool.
+    cascade(o) {
+      const W = o.w * T, D = o.h * T, top = 52, c = canvas(W + 16, top + D + 4), g = c.getContext('2d'), x0 = 8, gy = top + D, cx = x0 + W / 2, red = o.stone === 'red';
+      const band = red ? ['#c8603a', '#b4502e', '#d8784a', '#a8462a'] : ['#b8a888', '#a89878', '#c8b898', '#988868'];
+      g.fillStyle = band[1]; g.beginPath(); g.moveTo(x0 - 6, gy - 8); g.quadraticCurveTo(x0 - 4, gy - 56, cx, gy - 60); g.quadraticCurveTo(x0 + W + 4, gy - 56, x0 + W + 6, gy - 8); g.closePath(); g.fill();
+      g.save(); g.clip(); for (let y = 0; y < 60; y += 5) { g.fillStyle = band[(y / 5) % 4 | 0]; g.fillRect(x0 - 8, gy - y - 8, W + 16, 3); } g.restore();
+      g.fillStyle = '#4a8a3a'; for (let i = 0; i < 8; i++) g.fillRect(x0 - 4 + i * (W + 8) / 8, gy - 58 + (i % 3) * 3, 4, 3);
+      g.fillStyle = '#2f8fc8'; g.beginPath(); g.ellipse(cx, gy - 6, W / 2, 6, 0, 0, TAU); g.fill();
+      return { c, ox: x0, oy: gy, fall: [cx, gy - 54, gy - 8, Math.max(8, W * 0.35)] };
+    },
+    // A flag on a pole, flying in the wind.
+    flag(o) {
+      const W = o.w * T, D = o.h * T, top = 54, c = canvas(W + 24, top + D + 4), g = c.getContext('2d'), x0 = 4, gy = top + D, px = x0 + W / 2;
+      g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(px, gy - 2, 5, 2, 0, 0, TAU); g.fill();
+      g.fillStyle = '#8a6a40'; g.fillRect(px - 1, gy - 52, 2, 50); g.fillStyle = '#e8c25a'; g.beginPath(); g.arc(px, gy - 53, 2, 0, TAU); g.fill();
+      return { c, ox: x0, oy: gy, flag: [px + 1, gy - 50, o.col || '#d8402a', o.col2 || '#f2c94c'] };
+    },
     pavilion(o) {
       const W = o.w * T, D = o.h * T, top = 50, c = canvas(W + 8, top + D + 4), g = c.getContext('2d'), s = STONE.sand, x0 = 4, gy = top + D;
       for (const px of [x0 + 2, x0 + W - 8]) column(g, px, gy - 40, 6, 38, s, false);
@@ -368,6 +443,9 @@
       if (v.glyphs) { const on = Math.floor(now / 500) % v.glyphs.length; v.glyphs.forEach(([x, y], i) => { const k = Math.max(0, 1 - ((on - i + v.glyphs.length) % v.glyphs.length) / 3); if (k <= 0) return; g.fillStyle = `rgba(120,230,255,${(0.35 + 0.6 * k).toFixed(2)})`; g.fillRect(left + x, top + y, 4, 4); }); }
       if (v.flames) for (const [x, y] of v.flames) { const f = Math.sin(now / 80 + x) > 0; g.fillStyle = f ? '#ffb347' : '#ff7a2a'; g.fillRect(left + x - 2, top + y - 5, 4, 5); g.fillStyle = '#fff2a8'; g.fillRect(left + x - 1, top + y - 3, 2, 3); }
       if (v.petals) { const [x, y] = v.petals; for (let i = 0; i < 3; i++) { const q = ((now / 2600) + i / 3) % 1; g.fillStyle = 'rgba(255,190,214,.9)'; g.fillRect(Math.round(left + x + q * 22 + Math.sin(now / 400 + i) * 3), Math.round(top + y + q * 26), 2, 1); } }
+      if (v.trickle) { const [x, y, rx, ry] = v.trickle; for (let i = 0; i < 9; i++) { const q = ((now / 1400) + i / 9) % 1, a = i * 2.39; g.fillStyle = `rgba(240,214,160,${(0.9 * (1 - q)).toFixed(2)})`; g.fillRect(Math.round(left + x + Math.cos(a) * rx * (1 - q)), Math.round(top + y + Math.sin(a) * ry * (1 - q)), 2, 1); } }
+      if (v.fall) { const [x, y0, y1, w] = v.fall; const gr = g.createLinearGradient(0, top + y0, 0, top + y1); gr.addColorStop(0, 'rgba(180,226,250,.95)'); gr.addColorStop(1, 'rgba(230,246,255,.85)'); g.fillStyle = gr; g.fillRect(left + x - w / 2, top + y0, w, y1 - y0); g.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 10; i++) { const q = ((now / 600) + i / 10) % 1; g.fillRect(Math.round(left + x - w / 2 + ((i * 7) % Math.max(2, w - 1))), Math.round(top + y0 + q * (y1 - y0)), 1, 4); } for (let i = 0; i < 5; i++) { const q = ((now / 900) + i / 5) % 1; g.fillStyle = `rgba(255,255,255,${(0.5 * (1 - q)).toFixed(2)})`; g.beginPath(); g.arc(left + x + Math.sin(i * 2 + now / 500) * w * 0.5, top + y1 - q * 6, 2 + q * 5, 0, TAU); g.fill(); } }
+      if (v.flag) { const [x, y, c1, c2] = v.flag; g.fillStyle = c1; g.beginPath(); g.moveTo(left + x, top + y); for (let i = 0; i <= 8; i++) g.lineTo(left + x + i * 2.2, top + y + Math.sin(now / 180 - i * 0.7) * (i * 0.25)); for (let i = 8; i >= 0; i--) g.lineTo(left + x + i * 2.2, top + y + 11 + Math.sin(now / 180 - i * 0.7) * (i * 0.25)); g.closePath(); g.fill(); g.fillStyle = c2; g.fillRect(left + x + 6, top + y + 4 + Math.round(Math.sin(now / 180 - 2.1) * 0.7), 5, 3); }
       if (v.cloth) { const [x, y, w] = v.cloth; g.fillStyle = 'rgba(200,74,58,.9)'; for (let i = 0; i < w; i += 6) g.fillRect(left + x + i, top + y + Math.round(Math.sin(now / 250 + i) * 1.5), 4, 3); }
     }
     // Where flyers can land on the monuments (in map pixels: x, y on the ground under it, how high).

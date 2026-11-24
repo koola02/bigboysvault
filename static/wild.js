@@ -1570,6 +1570,37 @@
     if (!(m.t[y + 1] && m.t[y + 1][x] === ';')) for (let i = 0; i < 5; i++) { const q = ((now / 1300) + i / 5) % 1; bg.fillStyle = `rgba(255,255,255,${(0.35 * (1 - q) * Math.max(0.3, a)).toFixed(3)})`; bg.beginPath(); bg.arc(dx + 8 + Math.sin(i * 2.1 + now / 900) * 6, dy + T + q * 10, 3 + q * 6, 0, Math.PI * 2); bg.fill(); }
   }
 
+  // Release 29e: the Solstice Desert's ground in more detail. Cliffs of banded rock stand up in 2.5D (a lit top, a face of
+  // strata where the rock ends, a shadow on the ground below it); the Crimson Canyon's floor is red sand; the oasis water
+  // ripples.
+  function desertTile(m, c, ground, x, y, dx, dy, now) {
+    const T = 16, t = m.t, z = m.z[y][x];
+    if (c === 'M') {
+      const below = t[y + 1] && t[y + 1][x], above = t[y - 1] && t[y - 1][x], red = z === 'sunscar_canyon';
+      const top = red ? ['#c86a44', '#b45a38', '#d88456'] : ['#c89a60', '#b48a52', '#dcae70'];
+      const face = red ? ['#a8462a', '#8c3a22', '#c05a36', '#7a301c'] : ['#a87a48', '#946a3e', '#bc8c56', '#7c5a34'];
+      if (below !== undefined && below !== 'M') {
+        // the face of the rock, in bands
+        for (let i = 0; i < 4; i++) { bg.fillStyle = face[i]; bg.fillRect(dx, dy + 4 + i * 3, T, 3); }
+        bg.fillStyle = 'rgba(0,0,0,.22)'; bg.fillRect(dx, dy + T - 2, T, 2);
+        bg.fillStyle = top[2]; bg.fillRect(dx, dy + 2, T, 2);
+        if ((x * 5 + y) % 4 === 0) { bg.fillStyle = 'rgba(40,16,8,.35)'; bg.fillRect(dx + 3 + (x % 7), dy + 6, 1, 8); }
+      } else {
+        // the rock's top: one tone, with speckles and cracks that differ from tile to tile (no chequer)
+        bg.fillStyle = top[0]; bg.fillRect(dx, dy, T, T);
+        const hs = (x * 374761 + y * 668265) >>> 0;
+        for (let i = 0; i < 6; i++) { const q = (hs >> (i * 4)) & 15, r2 = (hs >> (i * 3 + 2)) & 15; bg.fillStyle = i % 2 ? top[1] : top[2]; bg.fillRect(dx + q, dy + r2, 2 + (i % 3), 1 + (i % 2)); }
+        bg.fillStyle = 'rgba(255,240,210,.12)'; bg.fillRect(dx, dy, T, 1);
+        if ((x * 7 + y * 3) % 9 === 0) { bg.fillStyle = 'rgba(60,24,10,.3)'; bg.fillRect(dx + (x % 9), dy + 5 + (y % 6), 5, 1); }
+        if (above !== undefined && above !== 'M') { bg.fillStyle = 'rgba(255,240,210,.25)'; bg.fillRect(dx, dy, T, 2); }
+      }
+      return;
+    }
+    // a shadow cast on the ground under a cliff
+    if (t[y - 1] && t[y - 1][x] === 'M') { const g = bg.createLinearGradient(0, dy, 0, dy + 7); g.addColorStop(0, 'rgba(60,24,10,.32)'); g.addColorStop(1, 'rgba(60,24,10,0)'); bg.fillStyle = g; bg.fillRect(dx, dy, T, 7); }
+    if (z === 'sunscar_canyon' && (c === 'P' || c === 'S' || c === 'T')) { bg.fillStyle = 'rgba(190,70,36,.26)'; bg.fillRect(dx, dy, T, T); if ((x * 3 + y * 5) % 7 === 0) { bg.fillStyle = 'rgba(120,40,20,.35)'; bg.fillRect(dx + (x % 11), dy + (y % 12), 2, 1); } }
+    if (c === 'W' && m.green && m.green.has(y * m.w + x)) { const q = ((now / 1800) + ((x * 37 + y * 17) % 100) / 100) % 1; if ((x * 3 + y * 7) % 5 === 0) { bg.strokeStyle = `rgba(255,255,255,${(0.45 * (1 - q)).toFixed(2)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(dx + 8, dy + 8, 2 + q * 6, (2 + q * 6) * 0.4, 0, 0, Math.PI * 2); bg.stroke(); } }
+  }
   // Release 29c: the halls of Regions 7 and 8. In the sky: polished marble in two tones with gold inlay, a royal carpet
   // edged in gold, the glowing star mosaic where wild Pokémon are met, walls of marble with gold pilasters and arched
   // windows of light, great columns. In the desert: sandstone blocks, a red carpet, drifts of sand where wild Pokémon
@@ -1721,7 +1752,7 @@
       if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];
       if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
       if (m.marsh && MARSH[ground]) ground = MARSH[ground];
-      if (m.desert && DESERT[ground]) ground = DESERT[ground];
+      if (m.desert && DESERT[ground] && !(m.green && m.green.has(y * m.w + x))) ground = DESERT[ground]; // (release 29e: the oasis and the hidden valley stay green)
       if (m.celestial && CELESTIAL[ground]) ground = CELESTIAL[ground];
       if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
       if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
@@ -1740,6 +1771,7 @@
       if (skyOn && c === 'Q') skyBridge(m, x, y, dx, dy); // release 29c: rope rails and posts
       if (skyOn && c === 'T') { const w = Math.sin(x * 0.45 + y * 0.18 - (now / 380) * SKY.wind()); if (w > 0.55) { bg.fillStyle = `rgba(255,255,236,${((w - 0.55) * 0.6).toFixed(3)})`; bg.fillRect(dx, dy, 16, 16); } } // the wind rolling over the grass
       if (m.desert && DSRT && ground === 'dS') DSRT.shade(bg, m, x, y, dx, dy); // release 29c: the dunes
+      if (m.desert) desertTile(m, c, ground, x, y, dx, dy, now); // release 29e
       if (!skyOn && m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
         bg.fillStyle = '#8a7a6a'; bg.fillRect(dx, dy, T, 6); bg.fillStyle = '#6a5a4c'; bg.fillRect(dx + 2, dy + 6, T - 4, 3); bg.fillStyle = '#4e4238'; bg.fillRect(dx + 5 + ((x * 3) % 4), dy + 9, 4, 3);
         bg.fillStyle = '#a89888'; bg.fillRect(dx, dy, T, 1); if ((x + y) % 3 === 0) { bg.fillStyle = '#5a8a4a'; bg.fillRect(dx + 3 + (x % 7), dy + 6, 1, 5); }
@@ -1761,7 +1793,7 @@
         const deep = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'E');
         if (deep && (x + y) % 2 === 0) things.push({ y: y * T + 9, draw: () => bg.drawImage(RG.charredTree((v + 3) % 8, (kind + 1) % 4), dx + 5, dy - 22, 16, 23) });
       }
-      else if (c === 'E' && m.id === 'azure' && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16) });
+      else if (c === 'E' && (m.id === 'azure' || m.desert) && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16) }); // (release 29e: the Emerald Oasis's forest too)
       else if (c === 'E' && m.marsh && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.deadTree(v), dx - 4, dy - 14) });
       else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.snowPine(v), dx - 3, dy - 14) });
       else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
@@ -1784,7 +1816,10 @@
       if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
       if (c === '5') springLook(m, x, y, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
-      if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.palm(v), dx - 4, dy - 16) });
+      if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => { // release 29e: palms sway in the wind
+        const sw = Math.sin(now / 1100 + x * 0.7 + y * 0.3) * 0.045 + Math.sin(now / 430 + x) * 0.012;
+        bg.save(); bg.translate(dx + 8, dy + 15); bg.transform(1, 0, sw, 1, 0, 0); bg.drawImage(window.WARegion.palm(v), -12, -31); bg.restore();
+      } });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
       else if (c === 'K' && m.city) things.push({ y: y * T + 14, draw: () => { // a shipping container or a scrap heap (release 22a)
@@ -2039,7 +2074,7 @@
         person(bg, P.look, P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
         // Standing in tall grass: the grass covers the feet.
         const under = m.t[P.y][P.x];
-        const look = m.desert && DESERT[under] ? DESERT[under] : m.celestial && CELESTIAL[under] ? CELESTIAL[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
+        const look = m.desert && DESERT[under] && !(m.green && m.green.has(P.y * m.w + P.x)) ? DESERT[under] : m.celestial && CELESTIAL[under] ? CELESTIAL[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
         if (!P.moving && (under === 'T' || under === 'R')) bg.drawImage(tile(look, (P.x * 7 + P.y * 13) % 8, anim), 0, 10, 16, 6, dx, dy + 10, 16, 6);
       } });
     }

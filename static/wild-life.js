@@ -91,6 +91,13 @@
     { id: 'digger', map: 'solstice', zones: ['pyramid_valley'], speed: 1.0, observe: true, members: [{ look: 'scientist' }, { mon: 561, role: 'ahead' }] },
     { id: 'caravan', map: 'solstice', zones: ['dune_sea', 'sunspire'], speed: 1.1, kind: 'duo', members: [{ look: 'vendor1' }, { look: 'vendor3', role: 'beside' }, { mon: 323, role: 'follow', scale: 1.3 }] },
     { id: 'oasiskids', map: 'solstice', zones: ['mirage_oasis'], speed: 1.6, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 194, role: 'circle' }] },
+    // Release 29e: Sunspire City's people out in the streets and the square, with their Pokémon.
+    { id: 'sun_market', map: 'solstice', zones: ['sunspire'], paths: true, speed: 1.0, members: [{ look: 'vendor3' }, { mon: 27, role: 'follow' }] },
+    { id: 'sun_kids', map: 'solstice', zones: ['sunspire'], speed: 1.6, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 328, role: 'ahead' }] },
+    { id: 'sun_trainer', map: 'solstice', zones: ['sunspire'], speed: 1.3, members: [{ look: 'trainerf' }, { mon: 449, role: 'follow' }] },
+    { id: 'sun_elder', map: 'solstice', zones: ['sunspire'], speed: 0.8, observe: true, members: [{ look: 'elder' }, { mon: 331, role: 'follow' }] },
+    { id: 'sun_ranger', map: 'solstice', zones: ['sunspire', 'mirage_oasis'], speed: 1.2, members: [{ look: 'hiker' }, { mon: 357, role: 'follow' }] },
+    { id: 'sun_shoppers', map: 'solstice', zones: ['sunspire'], paths: true, speed: 1.1, kind: 'duo', members: [{ look: 'shopper1' }, { look: 'shopper2', role: 'beside' }, { mon: 551, role: 'follow' }] },
     { id: 'monk', map: 'solstice', zones: ['hidden_temple'], speed: 0.9, observe: true, members: [{ look: 'miko' }, { mon: 177, role: 'follow' }] },
     // Region 8, the Celestial Highlands (release 26c).
     { id: 'pilgrim', map: 'celestial', zones: ['haloreach', 'seraph_temples'], speed: 0.9, observe: true, members: [{ look: 'elder' }, { mon: 334, role: 'follow' }] },
