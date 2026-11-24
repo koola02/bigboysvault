@@ -2096,17 +2096,23 @@ pub async fn hd_pic(State(app): State<App>, h: HeaderMap, Path((kind, file)): Pa
         return Ok(r);
     }
     let not_found = || Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
-    let back = match kind.as_str() {
-        "back" => true,
-        "front" => false,
+    // (release 30a: `turned` is the front, moving, turned to face the other way, for the few with no picture from
+    // behind; `-f` the female's own picture where hers differs, as Showdown has it, else the usual one)
+    let (back, turned) = match kind.as_str() {
+        "back" => (true, false),
+        "front" => (false, false),
+        "turned" => (false, true),
         _ => return not_found(),
     };
     let Some(stem) = file.strip_suffix(".png") else { return not_found() };
-    let (num, shiny) = match stem.strip_suffix("-shiny") { Some(n) => (n, true), None => (stem, false) };
-    let Some(name) = num.parse::<u32>().ok().and_then(|n| SD_BACK.get(&n)) else { return not_found() };
+    let (stem, shiny) = match stem.strip_suffix("-shiny") { Some(n) => (n, true), None => (stem, false) };
+    let (num, female) = match stem.strip_suffix("-f") { Some(n) => (n, true), None => (stem, false) };
+    let Some(base) = num.parse::<u32>().ok().and_then(|n| SD_BACK.get(&n)) else { return not_found() };
     let sh = if shiny { "-shiny" } else { "" };
     let folder = format!("{}{sh}", if back { "ani-back" } else { "ani" });
-    let path = SPRITE_DIR.join("sdhd").join(&folder).join(format!("{name}.png"));
+    let her = format!("{base}-f");
+    let name: &str = if female { &her } else { base };
+    let path = SPRITE_DIR.join("sdhd").join(format!("{folder}{}", if turned { "-turned" } else { "" })).join(format!("{name}.png"));
     // (its typical body height, in the picture's pixels, goes with it: the battle sizes it by that, whatever pose its
     // first frame happens to show; the owner: "why is squirtle bigger than charizard here tho")
     let note = path.with_extension("body");
@@ -2116,9 +2122,10 @@ pub async fn hd_pic(State(app): State<App>, h: HeaderMap, Path((kind, file)): Pa
     if let (Ok(bytes), Some(body)) = (tokio::fs::read(&path).await, tokio::fs::read_to_string(&note).await.ok().and_then(|t| t.trim().parse::<u32>().ok())) {
         return Ok(send(bytes, body));
     }
-    let src = match sd_gif(&app, &folder, name).await {
+    let first = if female { sd_gif(&app, &folder, name).await } else { Ok(None) };
+    let src = match if matches!(first, Ok(Some(_))) { first } else { sd_gif(&app, &folder, base).await } {
         Ok(Some(g)) => Some(g),
-        Ok(None) if back => match sd_file(&app, &format!("gen5-back{sh}"), name, "png").await {
+        Ok(None) if back => match sd_file(&app, &format!("gen5-back{sh}"), base, "png").await {
             Ok(v) => v,
             Err(()) => return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")),
         },
@@ -2126,7 +2133,7 @@ pub async fn hd_pic(State(app): State<App>, h: HeaderMap, Path((kind, file)): Pa
         Err(()) => return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")),
     };
     let Some(src) = src else { return not_found() };
-    let Some((png, body)) = tokio::task::spawn_blocking(move || build_hd(&src)).await.ok().flatten() else { return not_found() };
+    let Some((png, body)) = tokio::task::spawn_blocking(move || build_hd(&src, turned)).await.ok().flatten() else { return not_found() };
     if let Some(dir) = path.parent() {
         let _ = tokio::fs::create_dir_all(dir).await;
     }
@@ -2140,7 +2147,7 @@ pub async fn hd_pic(State(app): State<App>, h: HeaderMap, Path((kind, file)): Pa
 
 /// Builds the large smooth moving picture (an animated PNG) from a small GIF, or from a still PNG; with it, the
 /// Pokémon's typical body height in it (the middle of its frames' solid heights), in the new picture's pixels.
-pub fn build_hd(src: &[u8]) -> Option<(Vec<u8>, u32)> {
+pub fn build_hd(src: &[u8], turned: bool) -> Option<(Vec<u8>, u32)> {
     use image::AnimationDecoder;
     let mut frames: Vec<(image::RgbaImage, u32)> = Vec::new();
     if src.starts_with(b"GIF8") {
@@ -2191,7 +2198,12 @@ pub fn build_hd(src: &[u8]) -> Option<(Vec<u8>, u32)> {
             cw *= 2;
             ch *= 2;
         }
-        let px = smooth(&px, cw as usize, ch as usize);
+        let mut px = smooth(&px, cw as usize, ch as usize);
+        if turned {
+            for row in px.chunks_mut(cw as usize) {
+                row.reverse();
+            }
+        }
         (ow, oh) = (cw, ch);
         out_frames.push((px, *ms));
     }
@@ -2309,7 +2321,9 @@ mod hd_tests {
                 enc.encode_frame(Frame::from_parts(im, 0, 0, Delay::from_numer_denom_ms(100, 1))).unwrap();
             }
         }
-        let (png, body) = super::build_hd(&gif).expect("built");
+        let (png, body) = super::build_hd(&gif, false).expect("built");
+        let (turned, _) = super::build_hd(&gif, true).expect("built turned");
+        assert_ne!(png, turned, "the turned one is the mirror image");
         assert_eq!(body, 48, "its body, 12 tall, four times");
         assert!(png.starts_with(b"\x89PNG"));
         assert!(png.windows(4).any(|w| w == b"acTL"), "animated");

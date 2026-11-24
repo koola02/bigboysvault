@@ -68,14 +68,47 @@
     return hdCache.get(u);
   }
   // Its DNA's own ways (release 28d): how fast and how deep it breathes, how high it bobs, how far it sways.
-  function nuance(img, dna) {
-    const g = typeof dna === 'string' && /^[0-9a-f]{32}$/i.test(dna) ? [0, 2, 4, 6].map((i) => parseInt(dna.slice(i, i + 2), 16) / 255) : [0.5, 0.5, 0.5, 0.5];
-    const by = 1.016 + g[1] * 0.022 + (img.classList.contains('mega') ? 0.016 : 0); // (release 29h: a Mega breathes deeper)
-    img.style.setProperty('--bd', `${(2.3 + g[0] * 1.5).toFixed(2)}s`);
+  // Release 30a: and its manner from its nature (static/wild-mons.js `traits`): how it leans (toward its foe, or away),
+  // how it stands, how fast and deep it breathes, a bounce; a slightly different tone of body from its DNA.
+  const MANNERS = ['fierce', 'proud', 'lazy', 'lively', 'timid', 'calm', 'steady'];
+  function nuance(img, mon, side) {
+    const T = root.WAMons && root.WAMons.traits ? root.WAMons.traits(mon) : null;
+    const g = T ? T.g : [0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    const t = T || { dur: 1, depth: 1, lean: 0, hx: 1, hy: 1, lift: 0, tone: [1, 1], temper: 'steady' };
+    const by = 1 + (0.016 + g[1] * 0.022 + (img.classList.contains('mega') ? 0.016 : 0)) * t.depth; // (release 29h: a Mega breathes deeper)
+    img.style.setProperty('--bd', `${((2.3 + g[0] * 1.5) * t.dur).toFixed(2)}s`);
     img.style.setProperty('--by', by.toFixed(4));
     img.style.setProperty('--bx', (1 + (by - 1) * 0.42).toFixed(4));
     img.style.setProperty('--hv', `${(-3 - g[2] * 4).toFixed(1)}%`);
     img.style.setProperty('--sw', `${(1 + g[3] * 1.6).toFixed(2)}deg`);
+    img.style.setProperty('--lean', `${((side === 'me' ? 1 : -1) * t.lean).toFixed(2)}deg`); // (forward is toward its foe)
+    img.style.setProperty('--hx', String(t.hx));
+    img.style.setProperty('--hy', String(t.hy));
+    img.style.setProperty('--lift', `${t.lift}%`);
+    img.style.setProperty('--tb', t.tone[0].toFixed(3));
+    img.style.setProperty('--ts', t.tone[1].toFixed(3));
+    MANNERS.forEach((k) => img.classList.toggle(`t-${k}`, k === t.temper));
+    return T;
+  }
+  // Its mark now and then over its head (an anger mark, a note, a sweat drop, a doze ...), as in the anime.
+  function marks(field, img, info, T) {
+    if (!T || !T.mark || info.marking || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    info.marking = true;
+    const pop = () => {
+      if (!img.isConnected || !field.isConnected) return;
+      if (img.style.visibility !== 'hidden' && !img.classList.contains('faint') && info.box) {
+        const b = info.box, L = parseFloat(img.style.left) || 0, Tp = parseFloat(img.style.top) || 0, W = parseFloat(img.style.width) || 0, H = parseFloat(img.style.height) || 0;
+        const cx = L + ((b.x0 + b.x1) / 2 / (b.w || 1)) * W + (info.side === 'me' ? 1 : -1) * ((b.x1 - b.x0) / (b.w || 1)) * W * 0.22;
+        const cy = Tp + (b.y0 / (b.h || 1)) * H;
+        const d = document.createElement('div');
+        d.className = `wb-mark ${T.temper}`; d.setAttribute('aria-hidden', 'true'); d.textContent = T.mark;
+        Object.assign(d.style, { left: `${cx}px`, top: `${cy}px` });
+        field.append(d);
+        setTimeout(() => d.remove(), 1700);
+      }
+      setTimeout(pop, 7000 + ((T.g[0] * 6000) | 0));
+    };
+    setTimeout(pop, 900 + ((T.g[1] * 1500) | 0));
   }
   // field: the battle field; o.species(dex) its data, o.kind(dex) how it gets about ('fly', 'float', 'walk' ...),
   // o.body(dex) its body ('serpent' ...).
@@ -120,7 +153,7 @@
       // small one, src/wild_web.rs `hd_pic`); the small one only if that can't be had just now (tried twice); its front
       // turned round only for the few with no picture from behind at all (24 of the newest Megas). A wild Mega or other
       // form moves the same way (`/hd/front/`); its sharp still picture, with the Mega's aura, if it has none.
-      const sh = mon.shiny ? '-shiny' : '', isMega = !!(o.species && (o.species(mon.dex) || {}).mega);
+      const sh = `${String(mon.dex).startsWith('female/') ? '-f' : ''}${mon.shiny ? '-shiny' : ''}`, isMega = !!(o.species && (o.species(mon.dex) || {}).mega);
       const chain = (urls, done, last) => {
         const [u, ...rest] = urls;
         if (!u) { last(); return; }
@@ -136,12 +169,18 @@
         t.src = u;
       };
       const show = (u) => { img.classList.remove('mega'); img.src = u; };
+      // Release 30a (the owner: "megas as with all pokemon must show with moving animations, not just sharp images at all
+      // devices"): every Pokémon in battle moves, yours and the foe, Megas too, on every screen: the large smooth moving
+      // picture; the small moving one if that can't be had; for yours with no picture from behind at all, its moving
+      // front turned to face the foe. A sharp still picture only for the very few with no moving picture anywhere.
+      const shBack = mon.shiny ? '-shiny' : '';
       if (side === 'me' && o.hd) {
         const hd = `${o.hd}/back/${n}${sh}.png`;
-        chain([hd, `${hd}?again=1`, o.back ? `${o.back}/${n}${sh}.gif` : ''].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); turn(); });
+        chain([hd, `${hd}?again=1`, o.back ? `${o.back}/${n}${shBack}.gif` : '', `${o.hd}/turned/${n}${sh}.png`].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); turn(); });
       } else if (side === 'me') turn();
-      else if (n > 1025 && o.hd) {
-        chain([`${o.hd}/front/${n}${sh}.png`], show, () => { img.classList.toggle('mega', isMega); img.src = url; });
+      else if (o.hd) {
+        const hd = `${o.hd}/front/${n}${sh}.png`;
+        chain([hd, `${hd}?again=1`, o.anim ? `${o.anim}/${n}${shBack}.gif` : ''].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); img.src = url; });
       } else img.src = url;
     }
     // How tall it stands on the field, in screen pixels.
@@ -162,14 +201,18 @@
       const W = F.width, H = F.height, sp = SPOT[info.side];
       // Its height (tallOf), a touch stockier or leaner by its heft (release 28d); and its own rhythm from its DNA.
       const tall = tallOf(info);
-      const wide = 0.95 + 0.1 * ((info.mon.heft ?? 128) / 255);
-      nuance(img, info.mon.dna);
+      const wide = 0.9 + 0.2 * ((info.mon.heft ?? 128) / 255); // (release 30a: weight shows more: 0.9 to 1.1 as wide)
+      const T = nuance(img, info.mon, info.side);
+      marks(field, img, info, T);
       const b = info.box, visH = Math.max(1, b.y1 - b.y0), visW = Math.max(1, b.x1 - b.x0);
       let k = tall / visH;
       // Release 29h (the owner: "why is squirtle bigger than charizard here tho"): its size comes from its height; the
       // width only keeps one with a great wingspan from running far off the screen (it was half the field, which on a
       // phone's narrow field shrank Mega Charizard Y, nearly all wings from behind, below Squirtle).
       k = Math.min(k, (W * (info.side === 'me' ? 0.85 : 0.6)) / visW);
+      // (release 30a: and its whole reach, wings raised and all, keeps clear of the other side: yours at most 0.62 of the
+      // field's height and 0.72 of its width, the foe 0.45 and 0.5; on a phone Charizard's wings swept over the foe)
+      { const reachH = info.body ? b.h : visH, reachW = info.body ? b.w : visW; k = Math.min(k, (H * (info.side === 'me' ? 0.62 : 0.45)) / reachH, (W * (info.side === 'me' ? 0.72 : 0.5)) / reachW); }
       const w = b.w * k * wide, h = b.h * k, cx = ((b.x0 + b.x1) / 2) * k * wide;
       const kind = (o.kind && o.kind(info.mon.dex)) || 'walk', body = (o.body && o.body(info.mon.dex)) || '';
       const lift = (kind === 'fly' ? 0.12 : kind === 'float' ? 0.05 : 0) * H * sp.k;

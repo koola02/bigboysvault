@@ -413,7 +413,26 @@
     }
     function draw(c, dex, shiny, x, y, opt, now) {
       const was = c.imageSmoothingEnabled, q = c.imageSmoothingQuality;
-      const r = drawInner(c, dex, shiny, x, y, opt, now);
+      // (release 30a: its manner and build on the map too: how it leans and stands, a lively one bouncing on the spot, a
+      // timid one trembling now and then, stockier or leaner by its weight)
+      const tr = opt.traits;
+      let r;
+      if (tr) {
+        const fx = x + 8, fy = y + 16, t = now + (opt.seed || 0), face = opt.flip ? 1 : opt.dir === 'left' ? -1 : 0;
+        const still = !opt.moving && !(opt.body && opt.body.moving);
+        const build = 0.92 + 0.16 * (tr.heft / 255);
+        let lift = 0, jx = 0;
+        if (tr.temper === 'lively' && still) lift = Math.abs(Math.sin(t / 260)) * 2.2;
+        if (tr.temper === 'timid' && still && Math.sin(t / 1900) > 0.82) jx = Math.sin(t / 32) * 0.5;
+        const breath = still ? Math.sin(t / (600 * tr.dur)) * 0.018 * tr.depth : 0;
+        c.save();
+        c.translate(fx + jx, fy - lift);
+        c.rotate((tr.lean * Math.PI / 180) * face * 0.8);
+        c.scale(tr.hx * build * (1 - breath * 0.4), tr.hy * (1 + breath));
+        c.translate(-fx, -fy);
+        r = drawInner(c, dex, shiny, x, y, opt, now);
+        c.restore();
+      } else r = drawInner(c, dex, shiny, x, y, opt, now);
       c.imageSmoothingEnabled = was; if (q) c.imageSmoothingQuality = q;
       return r;
     }
@@ -662,5 +681,38 @@
     return { size, kind, gait, alt, aloft, draw, top, get, STYLE };
   }
 
-  root.WAMons = { create, TRAINER, MIN, MAX, STYLE };
+  // Release 30a (the owner: "i also want each pokemon to be unique, like 2 same pokemons look different from the battle
+  // stage. adamant pokemons look agressive, calm pokemons look calm, etc, and diferences on dna like size weight gender
+  // etc should also show in battle stage. this will show everwhere pokemons appear"). Its nature sets its manner:
+  //   fierce (Adamant, Brave, Naughty, Lonely, Rash): leans toward its foe, low, quick hard breaths, an anger mark;
+  //   proud (Bold, Sassy): chest out, leaning back, slow, a sparkle;
+  //   lazy (Relaxed, Lax): drooping, big slow breaths, dozing off;
+  //   lively (Jolly, Hasty, Naive, Impish): bouncing, quick, a note;
+  //   timid (Timid, Mild, Bashful): shrinking back, crouched, quick shallow breaths, a sweat drop;
+  //   calm (Calm, Gentle, Careful, Quiet, Modest, Serious): upright, slow deep breaths, a leaf on the breeze;
+  //   steady (Hardy, Docile, Quirky): as it is (its personality picks its mark).
+  // Its DNA gives the rest: its size and build (stockier or leaner by its weight), its own rhythm, a slightly different
+  // tone of body. The same table serves the battle (static/wild-stage.js), the map and the menus (static/wild.js).
+  const TEMPER = { Adamant: 'fierce', Brave: 'fierce', Naughty: 'fierce', Lonely: 'fierce', Rash: 'fierce', Bold: 'proud', Sassy: 'proud', Relaxed: 'lazy', Lax: 'lazy', Jolly: 'lively', Hasty: 'lively', Naive: 'lively', Impish: 'lively', Timid: 'timid', Mild: 'timid', Bashful: 'timid', Calm: 'calm', Gentle: 'calm', Careful: 'calm', Quiet: 'calm', Modest: 'calm', Serious: 'calm' };
+  const MANNER = {
+    fierce: { dur: 0.62, depth: 1.2, lean: 3.4, hx: 1.035, hy: 0.965, lift: 0, mark: '💢' },
+    proud: { dur: 1.3, depth: 1.05, lean: -2.2, hx: 0.985, hy: 1.035, lift: 0, mark: '✨' },
+    lazy: { dur: 1.85, depth: 1.25, lean: 1.6, hx: 1.035, hy: 0.96, lift: 0, mark: '💤' },
+    lively: { dur: 0.58, depth: 0.95, lean: 0, hx: 1, hy: 1, lift: -6, mark: '♪' },
+    timid: { dur: 0.5, depth: 0.6, lean: -3.2, hx: 1.025, hy: 0.95, lift: 0, mark: '💧' },
+    calm: { dur: 1.5, depth: 1.3, lean: 0, hx: 1, hy: 1.01, lift: 0, mark: '🍃' },
+    steady: { dur: 1, depth: 1, lean: 0, hx: 1, hy: 1, lift: 0, mark: '' },
+  };
+  const PERS_MARK = { rowdy: '💢', angry: '💢', intense: '💢', ferocious: '💢', peeved: '💢', scowling: '💢', joyful: '♪', smiley: '♪', upbeat: '♪', excited: '♪', vigor: '♪', 'pumped-up': '♪', jittery: '💧', flustered: '💧', teary: '💧', unsure: '💧', 'zero-energy': '💤', 'zoned-out': '💤', slump: '💤', 'absent-minded': '💤', prideful: '✨', thorny: '✨', charismatic: '✨', calm: '🍃', kindly: '🍃', humble: '🍃', intellectual: '🍃' };
+  function traits(mon) {
+    if (!mon) return null;
+    const temper = TEMPER[mon.nature] || 'steady', m = MANNER[temper];
+    const dna = typeof mon.dna === 'string' && /^[0-9a-f]{32}$/i.test(mon.dna) ? mon.dna : '';
+    const g = [0, 2, 4, 6, 8, 10].map((i) => (dna ? parseInt(dna.slice(i, i + 2), 16) / 255 : 0.5));
+    return Object.assign({ temper, g, size: mon.size ?? 128, heft: mon.heft ?? 128, female: mon.gender === 'f' }, m, {
+      mark: m.mark || PERS_MARK[mon.pers] || '',
+      tone: [0.95 + g[4] * 0.1, 0.9 + g[5] * 0.22], // brightness, saturation: a slightly different tone of body
+    });
+  }
+  root.WAMons = { create, TRAINER, MIN, MAX, STYLE, traits };
 })(typeof window !== 'undefined' ? window : globalThis);

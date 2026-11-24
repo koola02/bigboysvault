@@ -901,7 +901,7 @@
   }
   function drawBuddy(bud, x, y, now, st = B) {
     // Release 19j: with its body (`st`), so its legs keep time with its steps, it turns round naturally, flies at its height.
-    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: dnaSeed(bud), far: indiv(bud), cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
+    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: dnaSeed(bud), far: indiv(bud), traits: window.WAMons && window.WAMons.traits ? window.WAMons.traits(bud) : null, cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
     const float = !FEET.has(bud.shape || '');
     const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.
@@ -2121,7 +2121,7 @@
     }
     if (mode !== 'title' && myEmote && performance.now() - myEmote.at < EMOTE_MS) bubbles.push([P.px + 8 - ox, P.py - 8 - oy, myEmote.key, myEmote.at]);
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80 } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80, traits: spot.traits } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far, traits: spot.traits }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
@@ -2805,7 +2805,7 @@
     const box = h('div', { class: 'we' }, egg, p); LAYER.append(box);
     snd.jingle('evolve');
     await sleep(1800); egg.classList.add('crack'); await sleep(900);
-    if (kid) { egg.replaceWith(heroPic(kid.pic || kid.dex, kid.shiny, '')); snd.cry(kid, D.species[kid.sp]); }
+    if (kid) { egg.replaceWith(heroPic(kid.pic || kid.dex, kid.shiny, '', kid)); snd.cry(kid, D.species[kid.sp]); }
     p.textContent = j.text || 'The egg hatched!';
     await sleep(2600); box.remove();
     });
@@ -2946,7 +2946,7 @@
         } catch (e) { toast(e.message, 3200); show(); }
       });
       box.replaceChildren(h('b', null, `Transfer ${m.name}?`),
-        h('div', { class: 'wa-ask-pics' }, heroPic(m.pic || m.dex, m.shiny, '')),
+        h('div', { class: 'wa-ask-pics' }, heroPic(m.pic || m.dex, m.shiny, '', m)),
         h('p', null, `${m.name} (Lv. ${m.level}) goes to Professor Oak's lab for good and you get ${m.reward.toLocaleString()} coins. You can't get it back.`),
         m.notice ? h('label', { class: 'oak-notice', for: 'oakSure' }, tick, ` I understand ${m.name} is ${m.shiny ? 'a Shiny' : `a ${tierName(m.tier)}`} Pokémon and can't come back.`) : null,
         h('div', { class: 'wa-ask-row' }, go, h('button', { type: 'button', class: 'wa-btn ghost', onclick: show }, 'Back')));
@@ -3191,10 +3191,27 @@
   }
   // Release 29f: a Pokémon's large picture in the menus: its sharp picture (Pokémon HOME), breathing gently; its animated
   // sprite if there is none.
-  function heroPic(dex, shiny, alt) {
+  // Release 30a (the owner: "megas as with all pokemon must show with moving animations ... at all devices"; "each
+  // pokemon to be unique ... this will show everwhere pokemons appear"): the large smooth moving picture (its sharp
+  // still one only if there is none); given the Pokémon itself (`mon`), its own manner, size, build and tone.
+  function heroPic(dex, shiny, alt, mon) {
     const n = parseInt(String(dex).replace('female/', ''), 10);
     if (!(n > 0 && n < 30000)) return h('img', { src: spr(dex, { anim: true, shiny }), alt, onerror: (e) => { e.target.onerror = null; e.target.src = spr(dex, { shiny }); } });
-    return h('img', { class: 'hd', src: `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, alt, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(dex, { anim: true, shiny }); } });
+    const sfx = `${String(dex).startsWith('female/') ? '-f' : ''}${shiny ? '-shiny' : ''}`;
+    // (the sharp still picture first, so there is never a gap; the moving one in its place as soon as it has come: the
+    // first time a Pokémon is asked for, the server takes a moment to make it)
+    const img = h('img', { class: 'hd', src: `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, alt, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(dex, { anim: true, shiny }); } });
+    const moving = new Image();
+    moving.onload = () => { img.onerror = null; img.classList.add('hd'); img.src = moving.src; };
+    moving.src = `${API}/hd/front/${n}${sfx}.png`;
+    const T = mon && window.WAMons && window.WAMons.traits ? window.WAMons.traits(mon) : null;
+    if (T) {
+      const by = 1 + (0.016 + T.g[1] * 0.022) * T.depth;
+      const v = { '--bd': `${((2.3 + T.g[0] * 1.5) * T.dur).toFixed(2)}s`, '--by': by.toFixed(4), '--bx': (1 + (by - 1) * 0.42).toFixed(4), '--lean': `${(-T.lean).toFixed(2)}deg`, '--hx': (T.hx * (0.92 + 0.16 * T.heft / 255)).toFixed(3), '--hy': String(T.hy), '--lift': `${T.lift}%`, '--tb': T.tone[0].toFixed(3), '--ts': T.tone[1].toFixed(3), '--sz': (0.86 + 0.28 * T.size / 255).toFixed(3) };
+      for (const [k, val] of Object.entries(v)) img.style.setProperty(k, val);
+      img.classList.add('tr', `t-${T.temper}`);
+    }
+    return img;
   }
   // A wild Pokémon stands in front of the trainer (the owner, 21 Nov 2026): A (or Battle) to fight it, walk away to leave.
   function showSpot() {
@@ -3205,7 +3222,7 @@
     let at = [P.x + dx, P.y + dy];
     if (!free(...at)) at = Object.values(DIRS).map(([a, b]) => [P.x + a, P.y + b]).find((q) => free(...q)) || [P.x + dx, P.y + dy];
     const [rn, rc] = RARITY[S.pending.tier] || RARITY.common;
-    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc, max: isMax(w), far: indiv(w), seed: dnaSeed(w) };
+    spot = { map: P.map, x: at[0], y: at[1], dex: w.dex, shiny: w.shiny, name: w.name, level: w.level, color: rc, max: isMax(w), far: indiv(w), seed: dnaSeed(w), traits: window.WAMons && window.WAMons.traits ? window.WAMons.traits(w) : null };
     if (spotEl) spotEl.remove();
     spotEl = h('div', { class: 'wa-spot', role: 'status' },
       h('img', { src: spr(w.pic || w.dex, { shiny: w.shiny }), alt: '' }),
@@ -3614,7 +3631,7 @@
   function setPic(stage, img, mon, side) {
     const back = side === 'me', dex = mon.pic || mon.dex;
     const old = () => spr(dex, { anim: true, back, shiny: mon.shiny }), still = () => spr(dex, { back, shiny: mon.shiny });
-    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna, size: mon.size, heft: mon.heft }, side, old, still);
+    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna, size: mon.size, heft: mon.heft, nature: mon.nature, pers: mon.pers, gender: mon.gender }, side, old, still); // (release 30a: its nature and personality too)
     else { img.onerror = () => { img.onerror = null; img.src = still(); }; img.src = old(); }
     paintSpinda(img, mon, back);
   }
@@ -3776,7 +3793,7 @@
             const glow = h('div', { class: 'wb-mega', 'aria-hidden': 'true' }); field.append(glow);
             if (scene) scene.flash('mega');
             await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 650);
-            setPic(stage, meImg, { dex: sp.id, shiny: e.shiny, sp: e.sp }, 'me');
+            setPic(stage, meImg, Object.assign({}, mine() || {}, { dex: sp.id, pic: sp.id, shiny: e.shiny, sp: e.sp }), 'me'); // (release 30a: still itself, Mega Evolved)
             if (FX && FX.sendIn) FX.sendIn(fxs, meImg);
             { const nm = meHud.el.querySelector('.wb-hud-top b'), mm = mine(); if (nm && !(mm && mm.nick)) nm.textContent = sp.name || nm.textContent; }
             setTimeout(() => glow.remove(), 900);
@@ -4132,7 +4149,7 @@
       const won = V.winner === 'me', none = V.winner === 'none';
       snd.endBattle(won ? 'won' : none ? '' : 'lost');
       const dur = V.duration || 0;
-      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, heroPic(m.pic || m.dex, m.shiny, m.name), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
+      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, heroPic(m.pic || m.dex, m.shiny, m.name, m), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
       const box = h('div', { class: 'pv-result' },
         h('h2', { class: won ? 'win' : none ? '' : 'lose' }, won ? 'You Won!' : none ? 'No Winner' : 'You Lost'),
         h('p', null, V.reason),
@@ -4187,7 +4204,7 @@
       const o = S.evolutions[0];
       const yes = await new Promise((resolve) => {
         const box = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': 'Evolution' },
-          h('div', { class: 'wa-ask-pics' }, heroPic(o.pic || o.dex, o.shiny, o.name), h('span', null, '→'), h('img', { class: 'into hd', src: `${SPR}/other/home/${o.shiny ? 'shiny/' : ''}${o.into_dex}.png`, alt: o.into_name, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(o.into_dex, { shiny: o.shiny }); } })),
+          h('div', { class: 'wa-ask-pics' }, heroPic(o.pic || o.dex, o.shiny, o.name, o), h('span', null, '→'), h('img', { class: 'into hd', src: `${SPR}/other/home/${o.shiny ? 'shiny/' : ''}${o.into_dex}.png`, alt: o.into_name, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(o.into_dex, { shiny: o.shiny }); } })),
           h('b', null, `${o.name} is ready to evolve!`),
           h('p', null, `Evolve ${o.name} into ${o.into_name}? If you choose Not Now, you'll be asked again when it levels up.`),
           h('div', { class: 'wa-ask-row' },
@@ -4676,7 +4693,7 @@
       } }, sk === 'fly' ? 'Fly' : 'Dig'));
     }
     body.append(actions, h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, p.sp === 'spinda' ? h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }) : heroPic(p.pic || p.dex, p.shiny, p.name), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+      h('div', { class: 'wm-pic' }, p.sp === 'spinda' ? h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }) : heroPic(p.pic || p.dex, p.shiny, p.name, p), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         evoCard(p, s, body, show),
         toolsCard(p, body, show),
@@ -4722,7 +4739,7 @@
       openMenu('mon', p.id);
     } }, 'Evolve');
     body.replaceChildren(h('div', { class: 'wm-card ws-confirm' },
-      h('div', { class: 'ws-evo-pics' }, heroPic(p.pic || p.dex, p.shiny, p.name), h('span', { 'aria-hidden': 'true' }, '→'), heroPic(into.id, p.shiny, into.name)),
+      h('div', { class: 'ws-evo-pics' }, heroPic(p.pic || p.dex, p.shiny, p.name, p), h('span', { 'aria-hidden': 'true' }, '→'), heroPic(into.id, p.shiny, into.name)),
       h('h3', null, `Evolve ${p.call || p.name} Into ${into.name}?`),
       h('p', null, 'This can’t be undone.'),
       h('div', { class: 'wa-row' }, yes, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => show('mon', p.id) }, 'Not Now'))));
@@ -5157,7 +5174,7 @@
       err, h('div', { class: 'wa-row' }, send));
   }
   function tradeView(a, b, la, lb, feeMine, feeTheirs, other) {
-    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), heroPic(p.pic || p.dex, p.shiny, ''), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
+    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), heroPic(p.pic || p.dex, p.shiny, '', p), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
     return h('div', { class: 'wm-card' }, h('div', { class: 'wt-swap' }, side(a, la), h('span', { class: 'wt-arrows', 'aria-hidden': 'true' }, '⇄'), side(b, lb)),
       feeMine != null ? h('dl', { class: 'wm-facts' }, h('dt', null, 'Your Fee'), h('dd', null, `${Number(feeMine).toLocaleString()} Coins (for the Pokémon you get)`), h('dt', null, `${other}'s Fee`), h('dd', null, `${Number(feeTheirs).toLocaleString()} Coins`)) : null);
   }
@@ -5373,7 +5390,7 @@
       const mon = [...S.party, ...(S.storage || [])].find((p) => p.id === r.mon);
       const [fn] = FOCUS_TEXT[r.focus] || ['Training'];
       body.append(h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, mon ? heroPic(mon.pic || mon.dex, mon.shiny, '') : null, h('b', null, 'Training Report'), h('small', null, r.name)),
+        h('div', { class: 'wm-pic' }, mon ? heroPic(mon.pic || mon.dex, mon.shiny, '', mon) : null, h('b', null, 'Training Report'), h('small', null, r.name)),
         h('div', { class: 'wm-card' }, h('dl', { class: 'wm-facts' },
           h('dt', null, 'Starting Level'), h('dd', null, `Lv. ${r.from_level}`),
           h('dt', null, 'Ending Level'), h('dd', null, `Lv. ${r.to_level}${r.to_level > r.from_level ? ` (+${r.to_level - r.from_level})` : ''}`),
