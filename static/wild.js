@@ -4372,7 +4372,12 @@
     const nav = h('div', { class: 'wm-nav' });
     const titleEl = h('h2');
     const summary = h('div', { class: 'wm-me' });
-    const close = () => { root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater(); };
+    const close = () => {
+      // (release 33e: an emptied team must be chosen again first)
+      if (teamDraft && !S.party.length) { toast('Choose at least one Pokémon for your team first.', 3200); show('team'); return; }
+      teamDraft = false;
+      root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater();
+    };
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
       h('div', { class: 'wm-bar' }, titleEl, h('a', { class: 'wa-btn ghost sm wm-arcade', href: '/arcade' }, 'Back To Arcade'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       summary, nav, h('div', { class: 'wm-body' }, body));
@@ -4386,7 +4391,7 @@
       nav.replaceChildren();
       // (release 31c: at a Pokémart, its Market and its Poké Tools side by side)
       if (t === 'shop' || t === 'marttools') nav.append(h('div', { class: 'wm-tabs', role: 'tablist' }, [['shop', 'Market'], ['marttools', 'Poké Tools']].map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), onclick: () => show(k) }, label))));
-      if (part !== 'home' && part !== 'shop' && t !== 'toolshop' && t !== 'apshop') {
+      if (part !== 'home' && part !== 'shop' && t !== 'toolshop' && t !== 'apshop' && t !== 'mon') {
         nav.append(h('button', { type: 'button', class: 'wm-back', onclick: () => show('home') }, '‹ Menu'));
         if (P0 && P0[3]) {
           nav.append(h('div', { class: 'wm-tabs', role: 'tablist' }, P0[3].map(([k, label]) => h('button', { type: 'button', role: 'tab',
@@ -4542,27 +4547,174 @@
   // name, level), with search, filters and order. A tap opens the Pokémon's page.
   const storeState = { q: '', show: '', type: '', rarity: '', lv: '', sort: 'new', shown: 60 };
   const statTotal = (p) => (p.stats || []).reduce((a, b) => a + b, 0);
-  function monCell(p, show, extra) {
+  // Release 33e (the owner: "Just like pokemon go, pokemon should be long press clickable so we add select more than
+  // one"): a tap opens a Pokémon; held half a second it is chosen (then a tap chooses more); held and moved (on the team
+  // and the card) it is carried to a new place.
+  // (after a hold, the finger lifting is not a tap, even on the redrawn list: only a new touch is)
+  let heldOn = false;
+  function pressable(el, o) {
+    let timer = 0, sx = 0, sy = 0, long = false, dragging = false, pid = null;
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      sx = e.clientX; sy = e.clientY; long = false; dragging = false; pid = e.pointerId; heldOn = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => { long = true; heldOn = true; if (navigator.vibrate) navigator.vibrate(12); if (o.onLong) o.onLong(); }, 450);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== pid) return;
+      const d = Math.hypot(e.clientX - sx, e.clientY - sy);
+      if (!long) { if (d > 10) clearTimeout(timer); return; }
+      if (o.onDrag && (dragging || d > 10)) { if (!dragging) { dragging = true; try { el.setPointerCapture(pid); } catch (_) { /* fine */ } if (o.onDragStart) o.onDragStart(e); } o.onDrag(e); }
+    });
+    // (held, it is carried rather than the page scrolled)
+    el.addEventListener('touchmove', (e) => { if (long && o.onDrag) e.preventDefault(); }, { passive: false });
+    el.addEventListener('pointerup', (e) => { clearTimeout(timer); if (e.pointerId !== pid) return; pid = null; if (dragging) { dragging = false; if (o.onDrop) o.onDrop(e); } });
+    el.addEventListener('pointercancel', () => { clearTimeout(timer); pid = null; if (dragging) { dragging = false; if (o.onDrop) o.onDrop(null); } });
+    el.addEventListener('click', (e) => { if (long || heldOn) { e.preventDefault(); long = false; heldOn = false; return; } if (o.onTap) o.onTap(e); });
+  }
+  function monCell(p, show, extra, how) {
     const marks = [p.evolve ? h('i', { class: 'ws-evo', title: 'Ready To Evolve' }, '↑') : null, (S.favorites || []).includes(p.id) ? h('i', { class: 'ws-fav', title: 'On My Card' }, '♥') : null].filter(Boolean);
-    return h('button', { type: 'button', class: `ws-cell ${p.hp === 0 ? 'fainted' : ''}`, onclick: () => show('mon', p.id) },
-      h('span', { class: 'ws-pic' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' }), marks.length ? h('span', { class: 'ws-marks' }, marks) : null),
+    const b = h('button', { type: 'button', class: `ws-cell ${p.hp === 0 ? 'fainted' : ''} ${how && how.picked ? 'picked' : ''}`, 'data-id': String(p.id), 'data-where': how ? how.where : null, 'aria-pressed': how && how.picking ? String(!!how.picked) : null },
+      h('span', { class: 'ws-pic' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy', draggable: 'false' }), marks.length ? h('span', { class: 'ws-marks' }, marks) : null, how && how.picked ? h('span', { class: 'ws-tick', 'aria-hidden': 'true' }, '✓') : null),
       h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`), extra || null);
+    if (how) pressable(b, how); else b.addEventListener('click', () => { monFrom = 'team'; show('mon', p.id); });
+    return b;
+  }
+  // Choosing several (release 33e): what is chosen, where (the team, the card or every Pokémon).
+  let monFrom = 'team', teamDraft = false;
+  // (an emptied team is kept only here, in the menu, until a new one is chosen: the menu can't be left without one)
+  const applyDraft = () => { if (teamDraft && S.party.length) { S.storage = [...S.party, ...(S.storage || [])]; S.party = []; } };
+  const allMine = () => [...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((x) => x.mon)];
+  // Carrying one to a new place on the team or the card: its picture follows the finger; let go over another, it goes
+  // there.
+  function carrier(grid, ids, save) {
+    let ghost = null, from = 0;
+    return (id) => ({
+      onDragStart: (e) => { from = id; const c = grid.querySelector(`[data-id="${id}"]`); if (!c) return; ghost = c.cloneNode(true); ghost.classList.add('ws-ghost'); document.body.append(ghost); c.classList.add('carried'); place(e); },
+      onDrag: (e) => place(e),
+      onDrop: (e) => {
+        if (ghost) { ghost.remove(); ghost = null; }
+        grid.querySelectorAll('.carried').forEach((x) => x.classList.remove('carried'));
+        if (!e) return;
+        const over = document.elementFromPoint(e.clientX, e.clientY), to = over && over.closest('[data-id]');
+        const tid = to && grid.contains(to) ? Number(to.dataset.id) : 0;
+        if (!tid || tid === from) return;
+        const list = ids().filter((x) => x !== from), at = list.indexOf(tid);
+        list.splice(at + (ids().indexOf(from) < ids().indexOf(tid) ? 1 : 0), 0, from);
+        save(list);
+      },
+    });
+    function place(e) { if (ghost) Object.assign(ghost.style, { left: `${e.clientX}px`, top: `${e.clientY}px` }); }
+  }
+  // (choosing marks the Pokémon where they are, so one being held or carried is never swapped out under the finger)
+  function markPicked(root, pick) {
+    root.querySelectorAll('.ws-cell[data-where]').forEach((c) => {
+      const on = pick.where === c.dataset.where && pick.ids.has(Number(c.dataset.id));
+      c.classList.toggle('picked', on); c.setAttribute('aria-pressed', String(on));
+      const pic = c.querySelector('.ws-pic'), t = pic && pic.querySelector('.ws-tick');
+      if (on && pic && !t) pic.append(h('span', { class: 'ws-tick', 'aria-hidden': 'true' }, '✓')); else if (!on && t) t.remove();
+    });
+  }
+  // The bar of what can be done with the chosen ones.
+  function pickBar(n, buttons, cancel) {
+    return h('div', { class: 'ws-selbar', role: 'toolbar', 'aria-label': 'Chosen Pokémon' }, h('b', null, `${n} Chosen`), ...buttons.filter(Boolean), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: cancel }, 'Cancel'));
+  }
+  // Transfer (release 33e, the owner: "Add a transfer option ... transferring in menu would only cost half prof oak
+  // pays"): to Professor Oak's lab for good, half his coins, with his rules; a tick for shiny and rare ones.
+  async function transferChosen(ids, after) {
+    let list;
+    try { list = (await api('transfers', {})).events[0].mons; } catch (e) { toast(e.message); return; }
+    const team = new Set(S.party.map((x) => x.id));
+    const pick = ids.map((id) => list.find((m) => m.id === id) || { id, name: (allMine().find((x) => x.id === id) || {}).name || 'A Pokémon', blocked: team.has(id) ? 'On Your Team' : 'Can’t Go' });
+    const go = pick.filter((m) => !m.blocked), stay = pick.filter((m) => m.blocked);
+    const coins = go.reduce((a, m) => a + Math.floor(m.reward / 2), 0), notice = go.some((m) => m.notice);
+    const layer = h('div', { class: 'ws-modal', role: 'dialog', 'aria-label': 'Transfer Pokémon' });
+    const tick = h('input', { type: 'checkbox', id: 'wsSure' });
+    const yes = h('button', { type: 'button', class: 'wa-btn', disabled: !go.length || notice }, `Transfer For ${coins.toLocaleString()} Coins`);
+    tick.addEventListener('change', () => { yes.disabled = !tick.checked; });
+    yes.addEventListener('click', async () => {
+      yes.disabled = true;
+      try { const j = await api('transfer_many', { ids: go.map((m) => m.id), notice_ok: tick.checked }); layer.remove(); updateHud(); toast(j.events[0].text, 3200); after(); }
+      catch (e) { toast(e.message, 3200); yes.disabled = false; }
+    });
+    layer.append(h('div', { class: 'ws-modal-in' },
+      h('h3', null, go.length ? `Transfer ${go.length} Pokémon?` : 'These Can’t Be Transferred'),
+      h('div', { class: 'ws-modal-pics' }, ...go.slice(0, 12).map((m) => h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: m.name }))),
+      go.length ? h('p', null, `They go to Professor Oak's lab for good and you get ${coins.toLocaleString()} coins (half what the lab pays). You can't get them back.`) : null,
+      stay.length ? h('p', { class: 'ws-note' }, `Staying: ${stay.map((m) => `${m.name} (${String(m.blocked).toLowerCase()})`).join(', ')}.`) : null,
+      notice ? h('label', { class: 'oak-notice', for: 'wsSure' }, tick, ' I understand some of these are shiny or rare and can’t come back.') : null,
+      h('div', { class: 'wa-ask-row' }, go.length ? yes : null, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => layer.remove() }, go.length ? 'Cancel' : 'Close'))));
+    (document.querySelector('.wm') || LAYER).append(layer);
   }
   const hpLine = (p) => h('div', { class: 'wb-hp' }, h('div', { class: 'track' }, h('div', { class: `fill ${hpClass(p.hp, p.max)}`, style: `width:${(100 * p.hp) / Math.max(1, p.max)}%;transition:none` })));
   function teamTab(body, _, show) {
-    // The team, with the item a Pokémon needs right now under it (release 18a: poisoned, an Antidote is right there).
-    body.append(h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), h('div', { class: 'ws-grid ws-team' }, S.party.map((p) => {
-      const need = fitsOwned(p).find((u) => u[1] === 'cure' || u[1] === 'revive' || (u[1] === 'heal' && p.hp < p.max * 0.6));
-      const fix = need ? h('button', { type: 'button', class: 'wm-quick fix ws-fix', 'aria-label': `${itemName(need[0])}: ${useWhy(need[0], need[1], p)}`, onclick: () => useOn(need[0], p.id, body, () => show('team')) }, itemIcon(need[0]), h('span', null, h('b', null, itemName(need[0])), h('small', null, useWhy(need[0], need[1], p)))) : null;
-      return h('div', { class: 'ws-slot' }, monCell(p, show, hpLine(p)), fix);
-    })));
-    const st = storeState, store = S.storage || [], all = [...S.party, ...store];
-    const grid = h('div', { class: 'ws-grid' }), count = h('p', { class: 'wd-count' }), more = h('div', { class: 'ws-more' });
+    applyDraft();
+    const st = storeState;
+    const pick = { where: '', ids: new Set() };
+    const filters = h('div', { class: 'ws-filters' }), teamBox = h('div'), grid = h('div', { class: 'ws-grid' }), count = h('p', { class: 'wd-count' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
     const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; st.shown = 60; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === String(v) }, l)));
-    const SHOW = [['shiny', 'Shiny'], ['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['fav', 'On My Card'], ['evolve', 'Can Evolve'], ['team', 'On My Team'], ['storage', 'In Storage']];
+    const SHOW = [['', 'All'], ['team', 'On My Team'], ['storage', 'In Storage'], ['fav', 'On My Card'], ['shiny', 'Shiny'], ['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['evolve', 'Can Evolve']];
     const LV = Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`]);
     const ORDER = [['new', 'Recent'], ['strong', 'Strongest'], ['high', 'Highest Level'], ['low', 'Lowest Level'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']];
+    const chips = h('div', { class: 'wa-chips ws-chips', role: 'group', 'aria-label': 'Show' });
+    const drawChips = () => chips.replaceChildren(...SHOW.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String((st.show || '') === v), onclick: () => { st.show = v; st.shown = 60; drawChips(); paint(); } }, l)));
+    drawChips();
+    filters.append(
+      h('div', { class: 'wd-tools' }, h('input', { type: 'search', placeholder: 'Search By Name', value: st.q, 'aria-label': 'Search Your Pokémon', oninput: (e) => { st.q = e.target.value; st.shown = 60; paint(); } }),
+        h('select', { 'aria-label': 'Order', onchange: (e) => { st.sort = e.target.value; paint(); } }, ORDER.map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l)))),
+      chips,
+      h('div', { class: 'wd-tools' }, sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])), sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])), sel('lv', 'All Levels', LV)));
+    const refresh = () => { applyDraft(); paintTeam(); paint(); paintBar(); };
+    const choose = (where, id) => { if (pick.where && pick.where !== where) return; pick.where = where; if (pick.ids.has(id)) pick.ids.delete(id); else pick.ids.add(id); if (!pick.ids.size) pick.where = ''; markPicked(body, pick); paintBar(); };
+    const clear = () => { pick.where = ''; pick.ids.clear(); refresh(); };
+    const how = (where, p, extra) => ({ where, picking: pick.where === where, picked: pick.where === where && pick.ids.has(p.id),
+      onTap: () => { if (pick.where) choose(where, p.id); else { monFrom = 'team'; show('mon', p.id); } },
+      onLong: () => { if (!pick.where || pick.where === where) { if (!pick.ids.has(p.id)) choose(where, p.id); } }, ...(extra || {}),
+      ...(extra && extra.onDragStart ? { onDragStart: (e) => { pick.where = ''; pick.ids.clear(); markPicked(body, pick); paintBar(); extra.onDragStart(e); } } : {}) });
+    const setTeam = async (ids) => {
+      if (!ids.length) { teamDraft = true; applyDraft(); clear(); toast('Your team is empty. Choose its new Pokémon before you leave the menu.', 3600); return; }
+      try { await api('party', { ids }); teamDraft = false; clear(); } catch (e) { toast(e.message, 3200); }
+    };
+    const carry = carrier(teamBox, () => S.party.map((x) => x.id), (ids) => setTeam(ids));
+    function paintTeam() {
+      const tg = h('div', { class: 'ws-grid ws-team' }, S.party.map((p, i) => {
+        const need = fitsOwned(p).find((u) => u[1] === 'cure' || u[1] === 'revive' || (u[1] === 'heal' && p.hp < p.max * 0.6));
+        const fix = need && !pick.where ? h('button', { type: 'button', class: 'wm-quick fix ws-fix', 'aria-label': `${itemName(need[0])}: ${useWhy(need[0], need[1], p)}`, onclick: () => useOn(need[0], p.id, body, () => show('team')) }, itemIcon(need[0]), h('span', null, h('b', null, itemName(need[0])), h('small', null, useWhy(need[0], need[1], p)))) : null;
+        return h('div', { class: 'ws-slot' }, monCell(p, show, h('div', null, i === 0 ? h('small', { class: 'ws-lead' }, 'Leader') : null, hpLine(p)), how('team', p, carry(p.id))), fix);
+      }));
+      teamBox.replaceChildren(...[h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), S.party.length ? tg : h('p', { class: 'wm-empty' }, 'Your team is empty. Hold a Pokémon below to choose up to 6, then Add To Team.'),
+        S.party.length > 1 && !pick.where ? h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it; hold and move it to change its place. The first one leads.') : null].filter(Boolean));
+    }
+    function paintBar() {
+      const n = pick.ids.size, ids = [...pick.ids];
+      if (!pick.where) { barBox.replaceChildren(); return; }
+      if (pick.where === 'team') {
+        barBox.replaceChildren(pickBar(n, [h('button', { type: 'button', class: 'wa-btn sm', onclick: () => setTeam(S.party.map((x) => x.id).filter((x) => !pick.ids.has(x))) }, 'Remove From Team')], clear));
+        return;
+      }
+      const addTeam = () => {
+        const team = S.party.map((x) => x.id), add = ids.filter((x) => !team.includes(x) && !(allMine().find((m) => m.id === x) || {}).away);
+        if (!add.length) { toast('Those are on your team already.'); return; }
+        const room = 6 - team.length;
+        if (room <= 0) { toast('Your team is full: 6 Pokémon. Remove some first.', 3200); return; }
+        if (add.length > room) toast(`Your team holds 6: only the first ${room} went.`, 3200);
+        setTeam([...team, ...add.slice(0, room)]);
+      };
+      const addCard = async () => {
+        const fav = S.favorites || [], add = ids.filter((x) => !fav.includes(x)), room = 5 - fav.length;
+        if (!add.length) { toast('Those are on your card already.'); return; }
+        if (room <= 0) { toast('Your card is full: 5 Pokémon. Take some off first.', 3200); return; }
+        if (add.length > room) toast(`Your card shows 5: only the first ${room} went.`, 3200);
+        try { await api('favorites', { ids: [...fav, ...add.slice(0, room)] }); clear(); } catch (e) { toast(e.message, 3200); }
+      };
+      barBox.replaceChildren(pickBar(n, [
+        h('button', { type: 'button', class: 'wa-btn sm danger', onclick: () => transferChosen(ids, clear) }, 'Transfer'),
+        h('button', { type: 'button', class: 'wa-btn sm', onclick: addTeam }, 'Add To Team'),
+        h('button', { type: 'button', class: 'wa-btn sm', onclick: addCard }, 'Add To Card')], clear));
+    }
     const paint = () => {
+      const all = [...S.party, ...(S.storage || [])];
       const w = st.q.trim().toLowerCase(), fav = S.favorites || [], team = new Set(S.party.map((x) => x.id));
       const list = all.filter((p) => {
         const s = sp(p.sp) || {};
@@ -4583,43 +4735,63 @@
       const by = { new: (a, b) => b.id - a.id, strong: (a, b) => statTotal(b) - statTotal(a) || b.level - a.level, high: (a, b) => b.level - a.level || b.id - a.id, low: (a, b) => a.level - b.level || b.id - a.id,
         dex: (a, b) => (a.num || a.dex) - (b.num || b.dex) || b.level - a.level, name: (a, b) => (a.call || a.name).localeCompare(b.call || b.name) }[st.sort] || ((a, b) => b.id - a.id);
       list.sort(by);
-      count.textContent = `Showing ${Math.min(list.length, st.shown)} Of ${list.length} · Storage ${store.length}${S.storage_cap ? ` Of ${S.storage_cap}` : ''}`;
-      grid.replaceChildren(...list.slice(0, st.shown).map((p) => monCell(p, show)));
+      count.textContent = `Showing ${Math.min(list.length, st.shown)} Of ${list.length} · Storage ${(S.storage || []).length}${S.storage_cap ? ` Of ${S.storage_cap}` : ''}`;
+      grid.replaceChildren(...list.slice(0, st.shown).map((p) => monCell(p, show, null, how('all', p))));
       if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
       more.replaceChildren(...(list.length > st.shown ? [h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { st.shown += 120; paint(); } }, 'Show More')] : []));
     };
-    body.append(h('h3', { class: 'wm-h3' }, 'All Pokémon'),
-      h('div', { class: 'wd-tools' },
-        h('input', { type: 'search', placeholder: 'Search By Name', value: st.q, 'aria-label': 'Search Your Pokémon', oninput: (e) => { st.q = e.target.value; st.shown = 60; paint(); } }),
-        sel('show', 'All Pokémon', SHOW), sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])), sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])), sel('lv', 'All Levels', LV),
-        h('select', { 'aria-label': 'Order', onchange: (e) => { st.sort = e.target.value; paint(); } }, ORDER.map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l)))),
-      count, grid, more);
-    paint();
+    body.append(filters, teamBox, h('h3', { class: 'wm-h3' }, 'All Pokémon'), h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it, then tap more: Transfer, Add To Team or Add To Card.'), count, grid, more, barBox);
+    refresh();
   }
   // My Card (release 18n): the Pokémon other trainers see on your card (up to 5). Until you choose, your rarest show.
+  // Release 33e: held, chosen (Remove From Card), or carried to a new place; below, held and chosen to add.
   function cardTab(body, _, show) {
-    const all = [...S.party, ...(S.storage || []), ...(S.home || []), ...(S.daycare || []).map((x) => x.mon)];
-    const fav = S.favorites || [];
-    const set = async (ids) => { try { await api('favorites', { ids }); show('card'); } catch (e) { toast(e.message); } };
-    const onCard = (S.shown || []).map((id) => all.find((p) => p.id === id)).filter(Boolean);
-    body.append(h('h3', { class: 'wm-h3' }, `On My Card · ${onCard.length} Of 5`),
-      h('div', { class: 'ws-grid' }, onCard.map((p) => h('div', { class: 'ws-slot' }, monCell(p, show), fav.includes(p.id) ? h('button', { type: 'button', class: 'wm-quick', onclick: () => set(fav.filter((x) => x !== p.id)) }, 'Take Off') : null))),
-      fav.length ? null : h('p', { class: 'wm-empty' }, 'Your rarest Pokémon show here until you choose your own.'));
-    const RANK = Object.keys(RARITY);
+    applyDraft();
+    const pick = { where: '', ids: new Set() };
+    const top = h('div'), grid = h('div', { class: 'ws-grid' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
     const q = h('input', { type: 'search', placeholder: 'Search By Name', 'aria-label': 'Search Your Pokémon', value: cardTab.q || '' });
-    const grid = h('div', { class: 'ws-grid' }), more = h('div', { class: 'ws-more' });
     let shown = 60;
+    const refresh = () => { paintTop(); draw(); paintBar(); };
+    const clear = () => { pick.where = ''; pick.ids.clear(); refresh(); };
+    const choose = (where, id) => { if (pick.where && pick.where !== where) return; pick.where = where; if (pick.ids.has(id)) pick.ids.delete(id); else pick.ids.add(id); if (!pick.ids.size) pick.where = ''; markPicked(body, pick); paintBar(); };
+    const how = (where, p, extra) => ({ where, picking: pick.where === where, picked: pick.where === where && pick.ids.has(p.id),
+      onTap: () => { if (pick.where) choose(where, p.id); else { monFrom = 'card'; show('mon', p.id); } },
+      onLong: () => { if (!pick.where || pick.where === where) { if (!pick.ids.has(p.id)) choose(where, p.id); } }, ...(extra || {}),
+      ...(extra && extra.onDragStart ? { onDragStart: (e) => { pick.where = ''; pick.ids.clear(); markPicked(body, pick); paintBar(); extra.onDragStart(e); } } : {}) });
+    const setFav = async (ids) => { try { await api('favorites', { ids }); clear(); } catch (e) { toast(e.message, 3200); } };
+    const carry = carrier(top, () => (S.favorites || []).slice(), (ids) => setFav(ids));
+    function paintTop() {
+      const all = allMine(), fav = S.favorites || [];
+      const onCard = (S.shown || []).map((id) => all.find((p) => p.id === id)).filter(Boolean);
+      top.replaceChildren(...[h('h3', { class: 'wm-h3' }, `On My Card · ${onCard.length} Of 5`),
+        onCard.length ? h('div', { class: 'ws-grid ws-team' }, onCard.map((p) => h('div', { class: 'ws-slot' }, fav.includes(p.id) ? monCell(p, show, null, how('card', p, carry(p.id))) : monCell(p, show)))) : null,
+        fav.length ? h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it; hold and move it to change its place.') : h('p', { class: 'wm-empty' }, 'Your rarest Pokémon show here until you choose your own.')].filter(Boolean));
+    }
+    function paintBar() {
+      const n = pick.ids.size, ids = [...pick.ids], fav = S.favorites || [];
+      if (!pick.where) { barBox.replaceChildren(); return; }
+      if (pick.where === 'card') { barBox.replaceChildren(pickBar(n, [h('button', { type: 'button', class: 'wa-btn sm', onclick: () => setFav(fav.filter((x) => !pick.ids.has(x))) }, 'Remove From Card')], clear)); return; }
+      const room = 5 - fav.length;
+      barBox.replaceChildren(pickBar(n, [h('button', { type: 'button', class: 'wa-btn sm', onclick: () => {
+        if (room <= 0) { toast('Your card is full: 5 Pokémon. Take some off first.', 3200); return; }
+        if (ids.length > room) toast(`Your card shows 5: only the first ${room} went.`, 3200);
+        setFav([...fav, ...ids.slice(0, room)]);
+      } }, 'Add To Card')], clear));
+    }
+    const RANK = Object.keys(RARITY);
     const draw = () => {
-      cardTab.q = q.value; const w = q.value.trim().toLowerCase();
-      const list = all.filter((p) => !fav.includes(p.id) && (!w || (p.call || p.name).toLowerCase().includes(w) || p.name.toLowerCase().includes(w)))
+      cardTab.q = q.value; const w = q.value.trim().toLowerCase(), fav = S.favorites || [];
+      const list = allMine().filter((p) => !fav.includes(p.id) && (!w || (p.call || p.name).toLowerCase().includes(w) || p.name.toLowerCase().includes(w)))
         .sort((a, b) => RANK.indexOf(b.tier) - RANK.indexOf(a.tier) || b.level - a.level);
-      grid.replaceChildren(...list.slice(0, shown).map((p) => h('div', { class: 'ws-slot' }, monCell(p, show), h('button', { type: 'button', class: 'wm-quick', disabled: fav.length >= 5, onclick: () => set([...fav, p.id]) }, fav.length >= 5 ? 'Card Full' : 'Add To Card'))));
+      grid.replaceChildren(...list.slice(0, shown).map((p) => monCell(p, show, null, how('add', p))));
       if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
       more.replaceChildren(...(list.length > shown ? [h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { shown += 120; draw(); } }, 'Show More')] : []));
     };
     q.addEventListener('input', () => { shown = 60; draw(); });
-    body.append(h('h3', { class: 'wm-h3' }, 'Add To My Card'), h('div', { class: 'wd-tools' }, q), grid, more); draw();
+    body.append(h('div', { class: 'wd-tools' }, q), top, h('h3', { class: 'wm-h3' }, 'Add To My Card'), h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it, then tap more and Add To Card.'), grid, more, barBox);
+    refresh();
   }
+
   // Other Storages (release 18n; release 19h, the owner, 23 Nov 2026: each house on its own, by its name, with its
   // count, in the same cards as Pokémon Storage, and filters that work across every house). The Training Center keeps
   // its own section (collected there, as always).
@@ -4713,13 +4885,11 @@
     const [rn, rc] = RARITY[p.shiny ? s.shiny_tier : s.tier] || RARITY.common;
     const area = areaOf(p.area);
     const act = async (fn) => { try { await fn(); show('mon', id); } catch (e) { toast(e.message); } };
+    // (release 33e, the owner: "Remove the make a leader button ... That window should only show the current button for
+    // that window like it should only show back | assign buddy | fly": the team and the card are changed in their lists)
     const actions = h('div', { class: 'wm-actions' },
-      h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('team') }, '‹ Pokémon'),
-      inParty && S.party[0].id !== id ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [id, ...S.party.map((x) => x.id).filter((x) => x !== id)] })) }, 'Make Leader') : null,
-      inParty && S.party.length > 1 ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('party', { ids: S.party.map((x) => x.id).filter((x) => x !== id) })) }, 'Send To Storage') : null,
-      !inParty && S.party.length < 6 ? h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(() => api('party', { ids: [...S.party.map((x) => x.id), id] })) }, 'Add To Team') : null,
-      (S.favorites || []).includes(id) ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => api('favorites', { ids: S.favorites.filter((x) => x !== id) })) }, 'Take Off My Card') : h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(() => { const now = (S.favorites || []).length ? S.favorites : []; if (now.length >= 5) throw new Error('Your card shows 5 Pokémon. Take one off first.'); return api('favorites', { ids: [...now, id] }); }) }, 'Show On My Card'),
-      S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(async () => { const j = await api('buddy', { mon: 0 }); sayEvents(j); }) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(async () => { const j = await api('buddy', { mon: id }); sayEvents(j); }) }, 'Make Buddy'),
+      h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show(monFrom || 'team') }, '‹ Back'),
+      S.buddy === id ? h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => act(async () => { const j = await api('buddy', { mon: 0 }); sayEvents(j); }) }, 'Stop Buddy') : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => act(async () => { const j = await api('buddy', { mon: id }); sayEvents(j); }) }, 'Assign Buddy'),
       null);
     // Release 18g: Fly or Dig from here (Trainer Level 20, the Pokémon Lv. 30, one big enough to carry you for Fly).
     if (inParty) for (const sk of (p.skills || []).filter((k) => k === 'fly' || k === 'dig')) {

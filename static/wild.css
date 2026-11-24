@@ -1090,3 +1090,86 @@ span.wt-mini { cursor: default; }
 .wc-veil-in small { color: var(--muted); }
 @media (max-width: 420px) { .wc-card { gap: 10px; padding: 10px; } .wc-pic { width: 48px; height: 56px; } .wc-t b { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { .wc-veil, .wc-veil-in { transition-duration: .01s; } }
+
+/* ---------------------------------------------------------------- the menu, restyled (release 33e)
+   The owner: "Improve the menu design, background color buttons etc but make sure pokemon will still be highlighted just
+   like pokemon go. The options at the top shouldnt have border ... The filter options should be visible right away ...
+   Improve pokedex as well". A deep teal night; the top options plain, the chosen one underlined; buttons filled, no
+   outlines; every Pokémon on its own soft spotlight, so it stands out as in Pokémon GO; chosen ones ringed and ticked. */
+.wm { --panel: rgba(255,255,255,.06); --panel-2: rgba(255,255,255,.10); --panel-3: rgba(255,255,255,.13); --line: rgba(255,255,255,.07); --line-2: transparent;
+  background: radial-gradient(120% 60% at 50% 0%, #1b5468 0%, rgba(27,84,104,0) 60%), linear-gradient(180deg, #123b4c 0%, #0c2234 48%, #091423 100%); }
+.wm-bar { box-shadow: none; background: rgba(4, 18, 28, .35); }
+.wm-bar h2 { color: #fff; }
+.wm-nav { gap: 4px 10px; }
+.wm-back { box-shadow: none; padding: 0 6px; color: #bfe9ff; background: transparent; }
+.wm-tabs { gap: 2px; }
+.wm-tabs button, .wm-nav .wm-tabs button { position: relative; background: transparent; color: rgba(255,255,255,.66); border-radius: 0; padding: 0 12px; }
+.wm-tabs button[aria-selected="true"] { background: transparent; color: #fff; }
+.wm-tabs button[aria-selected="true"]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, #4fe0c4, #8fd8ff); }
+.wm .wa-btn.ghost { background: rgba(255,255,255,.12); box-shadow: none; color: #fff; }
+.wm .wa-btn:not(.ghost):not(.danger) { background: linear-gradient(180deg, #5fe7cb, #29b9a0); color: #05231d; box-shadow: 0 3px 0 #17806e; }
+.wm .wa-btn.danger { box-shadow: 0 3px 0 #8f2a26; }
+.wm-go { background: rgba(255,255,255,.07); box-shadow: none; }
+.wm-go:hover, .wm-go:focus-visible { background: rgba(255,255,255,.12); box-shadow: none; }
+.wm-card, .wm-empty, .wm-mon, .wm-slot, .ws-away { box-shadow: none; }
+.wm .wd-tools input, .wm .wd-tools select { background: rgba(255,255,255,.1); box-shadow: none; color: #fff; border-radius: 999px; padding: 0 14px; }
+.wm .wd-tools select option { color: #111; }
+.wm .wa-chip { background: rgba(255,255,255,.1); color: rgba(255,255,255,.8); box-shadow: none; }
+.wm .wa-chip[aria-pressed="true"] { background: #fff; color: #0b2a36; box-shadow: none; }
+.wm-h3 { color: #d9f3ff; }
+
+/* the filters first, right under the tabs */
+.ws-filters { display: flex; flex-direction: column; gap: 8px; }
+.ws-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.ws-chips .wa-chip { flex: none; }
+.ws-hint { margin: -6px 0 0; color: rgba(255,255,255,.55); font-size: .78rem; }
+
+/* each Pokémon on its own spotlight */
+.ws-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px 6px; }
+.ws-cell { background: transparent; box-shadow: none; padding: 4px 2px 6px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.ws-cell:hover, .ws-cell:focus-visible { box-shadow: none; }
+.ws-cell:focus-visible .ws-pic { outline: 3px solid #8fd8ff; outline-offset: 2px; }
+.ws-pic { width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.30), rgba(255,255,255,.10) 55%, rgba(255,255,255,0) 71%); transition: transform .12s ease; }
+.ws-pic::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 6px; height: 10px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.35), rgba(0,0,0,0) 70%); z-index: 0; }
+.ws-pic img { position: relative; z-index: 1; width: 76px; height: 76px; filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
+.ws-cell b { color: #fff; }
+.ws-cell small { color: rgba(255,255,255,.62); }
+.ws-team .ws-cell { box-shadow: none; }
+.ws-team .ws-pic { background: radial-gradient(circle at 50% 42%, rgba(255,228,150,.42), rgba(255,214,120,.12) 55%, rgba(255,214,120,0) 71%); }
+.ws-lead { display: block; color: #ffd76a !important; font: 800 .68rem/1.2 var(--font) !important; text-transform: none; }
+.ws-cell.picked .ws-pic { transform: scale(.94); box-shadow: 0 0 0 3px #4fe0c4, 0 0 14px rgba(79,224,196,.55); }
+.ws-tick { position: absolute; z-index: 2; left: -2px; top: -2px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #4fe0c4; color: #05231d; font: 900 .8rem/1 var(--font); }
+.ws-cell.carried { opacity: .35; }
+.ws-ghost { position: fixed; z-index: 99; width: 100px; pointer-events: none; transform: translate(-50%, -60%) scale(1.12); opacity: .92; }
+
+/* the bar of what to do with the chosen ones, kept in view */
+.ws-barbox:empty { display: none; }
+.ws-barbox { position: sticky; bottom: 0; z-index: 5; padding-top: 6px; }
+.ws-selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: rgba(6, 20, 32, .94); box-shadow: 0 -6px 20px rgba(0,0,0,.35); }
+.ws-selbar > b { flex: 1 1 100%; color: #8ff0dc; font: 800 .9rem/1.2 var(--font); }
+
+/* the transfer question */
+.ws-modal { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.55); }
+.ws-modal-in { width: min(420px, 100%); max-height: 90%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 18px; background: linear-gradient(180deg, #164556, #0c2234); color: #fff; }
+.ws-modal-in h3 { margin: 0; font: 900 1.15rem/1.2 var(--display); }
+.ws-modal-in p { margin: 0; color: rgba(255,255,255,.8); }
+.ws-modal-pics { display: flex; flex-wrap: wrap; gap: 4px; }
+.ws-modal-pics img { width: 52px; height: 52px; image-rendering: pixelated; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); }
+
+/* a Pokémon's window: the Pokémon large, as in Pokémon GO */
+.wm-detail { grid-template-columns: minmax(0, 1fr); }
+.wm-detail .wm-pic { padding: 18px 12px 16px; background: radial-gradient(70% 55% at 50% 42%, rgba(255,255,255,.26), rgba(255,255,255,.06) 60%, rgba(255,255,255,0) 75%); box-shadow: none; }
+.wm-detail .wm-pic img, .wm-detail .wm-pic canvas { width: min(74vw, 340px); height: min(74vw, 340px); }
+@media (min-width: 760px) { .wm-detail { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); } .wm-detail .wm-pic img, .wm-detail .wm-pic canvas { width: 320px; height: 320px; } }
+
+/* the Pokédex in the same light */
+.wd-e { background: transparent; box-shadow: none; padding: 4px 2px 8px; }
+.wd-e img { width: 76px; height: 76px; border-radius: 50%; background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.28), rgba(255,255,255,.08) 55%, rgba(255,255,255,0) 71%); }
+.wd-e.caught { box-shadow: none; }
+.wd-e.caught img { background: radial-gradient(circle at 50% 42%, rgba(255,228,150,.42), rgba(255,214,120,.12) 55%, rgba(255,214,120,0) 71%); }
+.wd-e.unseen img, img.wd-shadow { background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.12), rgba(255,255,255,0) 70%); }
+.wd-e b { color: #fff; }
+.wd-e small { color: rgba(255,255,255,.55); }
+.wd-bar { background: rgba(255,255,255,.1); box-shadow: none; height: 12px; }
+.wd-bar i { background: linear-gradient(90deg, #4fe0c4, #8fd8ff); }
+.wd-step { background: rgba(255,255,255,.08); }

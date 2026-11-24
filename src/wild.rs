@@ -3921,6 +3921,45 @@ pub fn transfer(save: &mut Save, id: u64, sure: bool, notice_ok: bool, locked: &
     Ok(vec![json!({ "t": "transferred", "mon": id, "reward": reward, "text": format!("{name} went to Professor Oak's lab. You got {reward} coins!") })])
 }
 
+/// Release 33e (the owner: "Add a transfer option ... Since we have professor oak, transferring in menu would only cost
+/// half prof oak pays"): several Pokémon at once from Pokémon Storage, for half the lab's coins each, by the lab's rules
+/// (those that can't go stay, each with why). `notice_ok`: the trainer said they understand any shiny or rare one can't
+/// come back.
+pub fn transfer_many(save: &mut Save, ids: &[u64], notice_ok: bool, locked: &[u64]) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    let mut seen = BTreeSet::new();
+    let (mut sent, mut kept, mut total) = (vec![], vec![], 0u64);
+    for id in ids.iter().filter(|id| seen.insert(**id)) {
+        let Some(m) = save.mon(*id) else { continue };
+        if let Some(why) = transfer_block(save, m, locked) {
+            kept.push(json!({ "id": id, "name": m.data().name, "why": why }));
+            continue;
+        }
+        if transfer_needs_notice(m) && !notice_ok {
+            return Err("Some of these are shiny or rare. Tick the box to say you understand they can't come back.".into());
+        }
+        total += transfer_reward(m) / 2;
+        sent.push(*id);
+    }
+    if sent.is_empty() {
+        return Err("None of these can go to the lab: your team, your Buddy, your starter and those training, in a yard or in a trade stay.".into());
+    }
+    if save.starter_id == 0 {
+        save.starter_id = starter_id(save);
+    }
+    save.mons.retain(|x| !sent.contains(&x.id));
+    save.favorites.retain(|x| !sent.contains(x));
+    save.learn.retain(|x| !sent.contains(&x.0));
+    save.evolutions.retain(|x| !sent.contains(&x.0));
+    save.money += total;
+    save.transferred += sent.len() as u32;
+    let n = sent.len();
+    Ok(vec![json!({ "t": "transferred", "mons": sent, "reward": total, "kept": kept,
+        "text": format!("{n} Pokémon went to Professor Oak's lab. You got {total} coins!") })])
+}
+
 // ---------------------------------------------------------------- what the browser sees
 
 fn mon_view(m: &Mon) -> Value {
@@ -5982,6 +6021,32 @@ mod training_tests {
         use_item(&mut s, "everstone", id, 0, &mut rng).unwrap();
         assert!(!s.mon(id).unwrap().everstone);
         assert_eq!(s.items.get("everstone"), Some(&1));
+    }
+}
+
+#[cfg(test)]
+mod transfer_many_tests {
+    use super::*;
+
+    #[test]
+    fn several_from_storage_for_half_the_labs_coins() {
+        let mut rng = Rng::seeded(3);
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let (a, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
+        let (b, _) = s.add_mon(Mon::new("rattata", 5, false, &mut rng));
+        let (c, _) = s.add_mon(Mon::new("pidgey", 5, true, &mut rng));
+        let lead = s.party[0];
+        set_party(&mut s, &[lead, b]).unwrap();
+        let money = s.money;
+        let half = (transfer_reward(s.mon(a).unwrap()) + transfer_reward(s.mon(c).unwrap())) / 2;
+        assert!(transfer_many(&mut s, &[a, b, c], false, &[]).unwrap_err().contains("shiny or rare"), "a shiny needs the box ticked");
+        let ev = transfer_many(&mut s, &[a, b, c, a], true, &[]).unwrap();
+        assert_eq!(s.money, money + half, "half the lab's coins");
+        assert!(s.mon(a).is_none() && s.mon(c).is_none() && s.mon(b).is_some(), "the team stays");
+        assert_eq!(ev[0]["kept"][0]["why"], "On your team");
+        assert!(transfer_many(&mut s, &[b], true, &[]).is_err());
     }
 }
 
