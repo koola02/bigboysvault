@@ -2253,17 +2253,19 @@
     for (const [x, y] of [[100, 130], [123, 130], [100, 145], [123, 145]]) set(v, x, y, 'y');
     for (const [x, y] of [[109, 131], [114, 131], [109, 137], [114, 137]]) set(v, x, y, 'l');
     for (const [x, y] of [[104, 140], [119, 140]]) set(v, x, y, 'o');
-    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. Left: Rootwood Gym, the hall of the Rootfire. Right: the Poké Tool Shop. Ahead: Greenfire Arena.' });
+    set(v, 110, 130, 'Y'); v.signs.push({ x: 110, y: 130, text: 'Victory Row. Left: Rootwood Gym, the hall of the Rootfire. Ahead: Greenfire Arena. The Poké Tool Shop is by the Pokémart.' });
     const vg = townBuilding(v, 100, 132, 7, 5, 'gym_root', 'Rootwood Gym');
     v.warps.push({ x: vg.door[0], y: vg.door[1], to: 'gym_valley', tx: 7, ty: 19, dir: 'up' });
-    const vt = townBuilding(v, 117, 131, 6, 3, 'toolshop', 'Poké Tool Shop');
+    // Release 31d (the owner: "move the tool shop buildings beside the pokemarts in each town"): across the little street
+    // from the Pokémart, the two doors facing each other (the Poké Center and the Lab stand on either side of it).
+    const vt = townBuilding(v, 113, 120, 6, 3, 'toolshop', 'Poké Tool Shop');
     v.warps.push({ x: vt.door[0], y: vt.door[1], to: 'tools_valley', tx: 6, ty: 7, dir: 'up' });
     const va = townBuilding(v, 106, 139, 11, 5, 'arena_green', 'Greenfire Arena');
     v.warps.push({ x: va.door[0], y: va.door[1], to: 'arena_valley', tx: 10, ty: 14, dir: 'up' });
     v.npcs.push({ id: 'rowkid', x: 102, y: 141, look: 'villager2', dir: 'right', lines: ['They cleared the old trees for Victory Row. Grandpa says the Wardens used to train here, long ago.'] });
     // ---------------------------------------------------------------- Cinderpeak Town
     const e = maps.emberfall;
-    const et = townBuilding(e, 16, 51, 5, 3, 'toolshop', 'Poké Tool Shop');
+    const et = townBuilding(e, 19, 30, 5, 3, 'toolshop', 'Poké Tool Shop'); // (release 31d: beside the Pokémart)
     const eg = townBuilding(e, 37, 45, 7, 4, 'gym_forge', 'Cinderforge Gym');
     const ea = townBuilding(e, 22, 45, 7, 3, 'arena_cinder', 'Cinder Ring');
     e.warps.push({ x: ea.door[0], y: ea.door[1], to: 'arena_ember', tx: 10, ty: 14, dir: 'up' });
@@ -2271,7 +2273,7 @@
     e.warps.push({ x: et.door[0], y: et.door[1], to: 'tools_ember', tx: 6, ty: 7, dir: 'up' });
     // ---------------------------------------------------------------- Azureport City
     const a = maps.azure;
-    const at = townBuilding(a, 4, 94, 5, 3, 'toolshop', 'Poké Tool Shop');
+    const at = townBuilding(a, 16, 86, 5, 3, 'toolshop', 'Poké Tool Shop'); // (release 31d: beside the Pokémart's clerk, across from the Pokémart)
     const ag = townBuilding(a, 15, 90, 7, 4, 'gym_tide', 'Tidecall Gym');
     const aa = townBuilding(a, 23, 90, 7, 4, 'arena_tide', 'Tidebreak Arena');
     a.warps.push({ x: aa.door[0], y: aa.door[1], to: 'arena_azure', tx: 10, ty: 14, dir: 'up' });
@@ -2312,12 +2314,12 @@
     for (const [x, y] of [[125, 105], [146, 105]]) set(f, x, y, '<');            // festive firs at the back corners
     for (const [x, y] of [[133, 113], [138, 113], [133, 118], [138, 118]]) set(f, x, y, ',');
     set(f, 125, 118, '*'); set(f, 146, 112, '*');
-    set(f, 134, 120, 'Y'); f.signs.push({ x: 134, y: 120, text: 'Hearth Row. Left: Rimehold Gym, the hall of the Rimefire. Right: Frostspire Arena. Ahead: the Poké Tool Shop.' });
+    set(f, 134, 120, 'Y'); f.signs.push({ x: 134, y: 120, text: 'Hearth Row. Left: Rimehold Gym, the hall of the Rimefire. Right: Frostspire Arena. The Poké Tool Shop is by the Pokémart in town.' });
     const fg = townBuilding(f, 125, 106, 7, 5, 'gym_rime', 'Rimehold Gym');
     f.warps.push({ x: fg.door[0], y: fg.door[1], to: 'gym_frost', tx: 7, ty: 19, dir: 'up' });
     const fa = townBuilding(f, 134, 106, 11, 5, 'arena_frost', 'Frostspire Arena');
     f.warps.push({ x: fa.door[0], y: fa.door[1], to: 'arena_frost', tx: 10, ty: 14, dir: 'up' });
-    const ft = townBuilding(f, 140, 114, 6, 3, 'toolshop', 'Poké Tool Shop');
+    const ft = townBuilding(f, 86, 111, 6, 3, 'toolshop', 'Poké Tool Shop'); // (release 31d: beside the Pokémart)
     f.warps.push({ x: ft.door[0], y: ft.door[1], to: 'tools_frost', tx: 6, ty: 7, dir: 'up' });
     f.npcs.push({ id: 'rowskier', x: 128, y: 114, look: 'skierf', dir: 'right', lines: ['They built Hearth Row on the old Warden grounds. The Rimefire is right under our boots, they say.'] });
     // ---------------------------------------------------------------- Murkhollow Town
@@ -2326,7 +2328,7 @@
     dm.warps.push({ x: dg.door[0], y: dg.door[1], to: 'gym_mire', tx: 7, ty: 19, dir: 'up' });
     const da = townBuilding(dm, 70, 64, 11, 5, 'arena_wisp', 'Wisplight Arena');
     dm.warps.push({ x: da.door[0], y: da.door[1], to: 'arena_mire', tx: 10, ty: 14, dir: 'up' });
-    const dt = townBuilding(dm, 50, 75, 6, 3, 'toolshop', 'Poké Tool Shop');
+    const dt = townBuilding(dm, 50, 63, 6, 3, 'toolshop', 'Poké Tool Shop'); // (release 31d: across from the Pokémart, behind its clerk)
     dm.warps.push({ x: dt.door[0], y: dt.door[1], to: 'tools_mire', tx: 6, ty: 7, dir: 'up' });
     // ---------------------------------------------------------------- downtown Voltaris
     const vc = maps.voltaris;
@@ -2334,7 +2336,7 @@
     vc.warps.push({ x: va2.door[0], y: va2.door[1], to: 'arena_volt', tx: 10, ty: 14, dir: 'up' });
     const vg2 = townBuilding(vc, 91, 48, 7, 5, 'gym_spark', 'Sparkworks Gym');
     vc.warps.push({ x: vg2.door[0], y: vg2.door[1], to: 'gym_volt', tx: 7, ty: 19, dir: 'up' });
-    const vt2 = townBuilding(vc, 100, 49, 6, 3, 'toolshop', 'Poké Tool Shop');
+    const vt2 = townBuilding(vc, 43, 44, 6, 3, 'toolshop', 'Poké Tool Shop'); // (release 31d: across the street from the Pokémart)
     vc.warps.push({ x: vt2.door[0], y: vt2.door[1], to: 'tools_volt', tx: 6, ty: 7, dir: 'up' });
     // ---------------------------------------------------------------- inside
     maps.gym_frost = gymHall('gym_frost', 'Rimehold Gym', ['frostveil', fg.door[0], fg.door[1] + 1], { gym: 'rimehold', floor: 'L', wall: 'Z', deco: 'p',
