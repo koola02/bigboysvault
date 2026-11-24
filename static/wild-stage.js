@@ -224,8 +224,8 @@
       // How tall it stands: by its real height (a Pikachu small, a Wailord huge), nearer things larger.
       // (release 29h, the owner: "why is squirtle bigger than charizard here tho": a steeper scale, so a big one is clearly
       // bigger: Charizard about 1.7 times Squirtle's height, where it was 1.4; the giants still capped to fit)
-      let tall = H * Math.min(0.58, Math.max(0.15, 0.11 + 0.19 * Math.log2(1 + metres))) * sp.k;
-      if (info.mon.max) tall *= 1.35;
+      let tall = H * Math.min(info.mon.max ? 0.8 : 0.58, Math.max(0.15, 0.11 + 0.19 * Math.log2(1 + metres))) * sp.k;
+      if (info.mon.max) tall *= 1.8; // (release 33b, the owner: "Dynamax should appear dynamax not just ordinary pokemon version only bigger": towering, 1.35 before)
       // Release 28d: its own size (0.8 to 1.2 times its kind's, as its own height).
       // (release 30b: its size shows wide, 0.7 to 1.3 times its kind's)
       // (release 31b: a female a little smaller than a male of her kind)
@@ -248,7 +248,7 @@
       k = Math.min(k, (W * (info.side === 'me' ? 0.85 : 0.6)) / visW);
       // (release 30a: and its whole reach, wings raised and all, keeps clear of the other side: yours at most 0.62 of the
       // field's height and 0.72 of its width, the foe 0.45 and 0.5; on a phone Charizard's wings swept over the foe)
-      { const reachH = info.body ? b.h : visH, reachW = info.body ? b.w : visW; k = Math.min(k, (H * (info.side === 'me' ? 0.62 : 0.45)) / reachH, (W * (info.side === 'me' ? 0.72 : 0.5)) / reachW); }
+      { const mx = !!info.mon.max, reachH = info.body ? b.h : visH, reachW = info.body ? b.w : visW; k = Math.min(k, (H * (info.side === 'me' ? (mx ? 0.8 : 0.62) : (mx ? 0.66 : 0.45))) / reachH, (W * (info.side === 'me' ? (mx ? 0.9 : 0.72) : (mx ? 0.72 : 0.5))) / reachW); } // (a Dynamax Pokémon fills more of the field)
       const w = b.w * k * wide, h = b.h * k, cx = ((b.x0 + b.x1) / 2) * k * wide;
       let kind = (o.kind && o.kind(info.mon.dex)) || 'walk';
       const body = (o.body && o.body(info.mon.dex)) || '';

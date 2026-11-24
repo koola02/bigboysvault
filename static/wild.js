@@ -873,7 +873,7 @@
   // idle animation (breathing, blinking), walking, flying, floating, slithering or hopping by their body.
   let dexIndex = null;
   const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || (typeof dex === 'string' && dex.startsWith('female/') ? dexIndex[dex.slice(7)] || null : null); }; // (release 29d: a female form's picture is still its kind)
-  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png` }) : null; // (release 29d: `hd`, the big ones' sharp pictures)
+  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, model: `${API}/model` }) : null; // (release 29d: `hd`, the big ones' sharp pictures; 33b: `model`, its 3D model)
   // Indoors and in yards the biggest are held to the room there is (about two and a quarter tiles).
   const ROOM_CAP = 36;
   // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),
@@ -2123,7 +2123,7 @@
     }
     if (mode !== 'title' && myEmote && performance.now() - myEmote.at < EMOTE_MS) bubbles.push([P.px + 8 - ox, P.py - 8 - oy, myEmote.key, myEmote.at]);
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80, traits: spot.traits } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far, traits: spot.traits }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80, traits: spot.traits, max: true } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far, traits: spot.traits }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());

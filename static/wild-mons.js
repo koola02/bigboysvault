@@ -452,6 +452,36 @@
       c.imageSmoothingEnabled = was; if (q) c.imageSmoothingQuality = q;
       return r;
     }
+    const root3d = () => (window.WA3D && window.WA3D.sprite ? window.WA3D : null);
+    // Its 3D picture on the map: its body as tall as its picture would be, its feet on the spot, its shadow under it.
+    function draw3d(c, s3, dex, x, y, opt, q) {
+      const { k, moving, pace, sgn, hopLift, t } = q;
+      // (its whole 3D body, wings and tail and all, is measured: drawn a third larger than a picture would be, a Mega
+      // larger still, so it stands well over its trainer; kept within a room's ceiling)
+      const sp = o.species(dex) || {};
+      const H = Math.min(opt.cap || MAX * 1.4, q.H * 1.35 * (sp.mega ? 1.2 : 1));
+      const flying = k === 'fly' && !opt.perch;
+      let yaw = (sgn === 1 ? -1 : 1) * (flying ? 0.7 : 1.15); // (facing left, or right; a flier turned more to us, its open wings seen)
+      if (opt.back) yaw = Math.PI;        // walking away
+      else if (opt.dir === 'down') yaw = -0.35 * sgn;
+      s3.set({ moving: moving && !flying, fly: flying, speed: pace === 'walk' ? 1 : pace === 'run' ? 1.5 : 2, yaw });
+      let lift = hopLift + (opt.hop ? 2 : 0);
+      if (flying) lift += (opt.alt != null ? opt.alt : opt.motion === 'hover' ? 12 : alt(dex, opt)) + Math.sin(t / 240) * 2;
+      else if (k === 'float') lift += 5 + Math.sin(t / 380) * 1.8;
+      const b = s3.box, bh = Math.max(4, b.y1 - b.y0), sc = H / bh, W = (b.x1 - b.x0) * sc;
+      const fx = x + 8, fy = y + 16, a = opt.alpha == null ? 1 : opt.alpha;
+      if (!opt.noShadow) {
+        const k2 = lift > 7 ? 1 / (1 + (lift - 7) / 30) : 1;
+        c.globalAlpha = a * (lift > 7 ? 0.08 + 0.12 * k2 : 0.24) * (opt.far ? 0.5 : 1); c.fillStyle = '#000';
+        c.beginPath(); c.ellipse(fx, fy - 1, Math.max(4, W * 0.33) * (lift > 7 ? 0.45 + 0.4 * k2 : 1), Math.max(1.3, W * 0.1) * (lift > 7 ? 0.5 + 0.4 * k2 : 1), 0, 0, TAU); c.fill();
+        c.globalAlpha = 1;
+      }
+      c.save(); c.globalAlpha = a; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      const S = s3.canvas.width, cx = (b.x0 + b.x1) / 2;
+      c.drawImage(s3.canvas, Math.round(fx - cx * sc), Math.round(fy - lift - b.y1 * sc), S * sc, S * sc);
+      c.restore();
+      return true;
+    }
     function drawInner(c, dex, shiny, x, y, opt, now) {
       let e = get(dex, shiny, !!opt.back);
       if (!e.ready && opt.back) e = get(dex, shiny, false);
@@ -510,6 +540,17 @@
         const want = m.fast > 450 ? 1 : m.slow > 700 ? 0 : m.air > 0.5 ? 1 : 0;
         m.air = clamp(m.air + (want ? 1 : -1) * (m.dt / 650), 0, 1);
         if (m.air > 0.35) k = 'fly';
+      }
+      // Release 33b (the owner: "Buddy mega and mega walkers still look like still images that are being dragged around
+      // and flipping like thin papers and very small ... Some npc flying pokemon dont even open their wings"): its 3D
+      // model, when it has one (static/wild-3d.js `sprite`), turned the way it goes, stepping, its wings open and
+      // beating as it flies. (Swimming, digging and dressed for winter it keeps its picture.)
+      if (o.model && root3d() && !opt.wear && opt.emerge == null && g.body !== 'burrow' && !swim && !opt.noModel) {
+        const n = parseInt(String(dex).replace('female/', ''), 10);
+        // (one with its own manner is drawn as itself; others of a kind going the same way share one picture: a flock)
+        const key3 = opt.traits ? String(opt.seed || '') : `${opt.back ? 'b' : sgn}`;
+        const s3 = n > 0 ? root3d().sprite({ url: `${o.model}/${n}${shiny ? '-shiny' : ''}.glb`, key: key3, traits: opt.traits || null, max: !!opt.max }) : null;
+        if (s3 && s3.ready) return draw3d(c, s3, dex, x, y, opt, { H, k, moving, pace, sgn, hopLift, t });
       }
       // Release 22b: its own walk in eight directions, where the set has it.
       if (!opt.wear && opt.emerge == null && g.body !== 'burrow' && !hdUse) {

@@ -2412,6 +2412,10 @@ mod p3d_tests {
         assert_eq!((m[&10034][0].as_str(), m[&10035][0].as_str(), m[&10033][0].as_str()), ("x/6.glb", "y/6.glb", "mega/3.glb"));
         let plain: Vec<&str> = marcuru_rs::wild::DATA.species.values().filter(|s| !s.mega.is_empty() && s.id < 10_100).filter(|s| m.get(&s.id).is_some_and(|v| v[0].starts_with("regular/"))).map(|s| s.slug.as_str()).collect();
         assert!(plain.is_empty(), "every first Mega on its own model: {plain:?}");
+        // (release 33b, the owner: "Dynamax doesnt their real actual design": a Gigantamax form never wears its plain
+        // Pokémon's model; with none of its own it shows its real Gigantamax picture)
+        let borrowed: Vec<&str> = marcuru_rs::wild::DATA.species.values().filter(|s| !s.dynamax.is_empty() && !s.variant.is_empty()).filter(|s| marcuru_rs::wild::species_pub(&s.dynamax).is_some_and(|b| m.get(&s.id).is_some() && m.get(&s.id) == m.get(&b.id))).map(|s| s.slug.as_str()).collect();
+        assert!(borrowed.is_empty(), "{borrowed:?}");
         for [r, s] in m.values() {
             for p in [r, s] {
                 assert!(p.ends_with(".glb") && !p.contains("..") && p.split('/').count() == 2, "{p}");

@@ -99,6 +99,7 @@ const PH = (() => { const c = document.createElement('canvas'); c.width = c.heig
 // ---------------------------------------------------------------- one Pokémon, set up
 async function build(o) {
   const gltf = await load(o.url);
+  const o2max = !!o.max, glows = [];
   const model = SkeletonUtils.clone(gltf.scene);
   // Release 31e (the owner: "currently they all look very bad and very uncanny with respect to how pokemon anime looks
   // and feels"): drawn as the anime draws them: flat cel shading in three bands (light, shade, deep shade) instead of
@@ -130,6 +131,20 @@ async function build(o) {
       o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale);
       o.frustumCulled = false; o.userData.ink = true; o.renderOrder = -1;
       m.parent.add(o);
+      if (o2max) {
+        // Release 33b (the owner: "Dynamax should appear dynamax not just ordinary pokemon version only bigger"): the
+        // Dynamax energy, a red glow pulsing round its whole body.
+        const U2 = { value: span * 0.05 };
+        const glow = new THREE.MeshBasicMaterial({ color: 0xff2a55, side: THREE.BackSide, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+        glow.onBeforeCompile = (sh) => { sh.uniforms.uOutT = U2; sh.vertexShader = 'uniform float uOutT;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'transformed += normalize(normal) * uOutT;'); };
+        glow.customProgramCacheKey = () => 'wa3d-dmax';
+        const g2 = m.isSkinnedMesh ? new THREE.SkinnedMesh(m.geometry, glow) : new THREE.Mesh(m.geometry, glow);
+        if (m.isSkinnedMesh) g2.bind(m.skeleton, m.bindMatrix);
+        g2.position.copy(m.position); g2.quaternion.copy(m.quaternion); g2.scale.copy(m.scale);
+        g2.frustumCulled = false; g2.userData.ink = true; g2.userData.noMeasure = true; g2.renderOrder = 2;
+        m.parent.add(g2);
+        glows.push({ U: U2, base: span * 0.05, mat: glow });
+      }
     }
   }
   const pivot = new THREE.Group(); // the Pokémon's place: it turns, hops and lunges here
@@ -267,7 +282,8 @@ async function build(o) {
     // skeleton leans, slumps and nods with its whole body)
     rearG.rotation.x = -rear + (bones.length ? 0 : lean * 0.6 + (P.head + (d.head || 0)) * 0.25);
     if (hips) turn(hips, X, lean * 0.5);
-    find('thigh').forEach((q) => turn(q, X, rear));
+    find('thigh').forEach((q) => turn(q, X, rear + (d.walk || 0) * 0.5 * (q.side || 1)));
+    if (d.walk) find('leg').forEach((q) => turn(q, X, Math.max(0, -(d.walk || 0) * (q.side || 1)) * 0.45));
     find('spine').forEach((q, i) => turn(q, X, lean * 0.5 + (d.breath || 0) * (i + 1) * 0.5 + (d.spineYaw ? 0 : 0)));
     find('spine').forEach((q) => turn(q, Y, d.spineYaw || 0));
     find('neck').forEach((q) => turn(q, X, (P.head + (d.head || 0)) * 0.4));
@@ -292,6 +308,29 @@ async function build(o) {
   const size = new THREE.Vector3().subVectors(box.max, box.min).multiplyScalar(k);
   body.scale.set(T.hx || 1, T.hy || 1, T.hx || 1);
   pivot.updateMatrixWorld(true);
+
+  // Release 33b: the Dynamax cloud crown, dark red clouds turning over its head, and red sparks rising round it.
+  let crown = null;
+  if (o2max) {
+    crown = new THREE.Group(); crown.userData.noMeasure = true;
+    const puff = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const r = g.createRadialGradient(28, 26, 2, 32, 32, 31); r.addColorStop(0, 'rgba(255,110,140,1)'); r.addColorStop(0.3, 'rgba(190,20,55,0.95)'); r.addColorStop(0.7, 'rgba(95,0,25,0.85)'); r.addColorStop(1, 'rgba(60,0,15,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    for (let i = 0; i < 11; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0.95 }));
+      const a = (i / 11) * Math.PI * 2, r = 0.16 + (i % 3) * 0.06;
+      sp.position.set(Math.cos(a) * r, (i % 3) * 0.04 + (i % 2) * 0.03, Math.sin(a) * r); sp.scale.setScalar(0.16 + (i % 4) * 0.045);
+      sp.userData.noMeasure = true; crown.add(sp);
+    }
+    crown.position.set(0, size.y * 1.0 + 0.08, 0);
+    pivot.add(crown);
+    for (let i = 0; i < 10; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: 0.8, blending: THREE.AdditiveBlending }));
+      sp.scale.setScalar(0.06); sp.userData.noMeasure = true; sp.userData.spark = { a: (i / 10) * Math.PI * 2, k: (i * 0.37) % 1 };
+      pivot.add(sp); glows.push({ spark: sp });
+    }
+  }
+  // How it is moving on the map (release 33b): walking (its legs step, its arms swing) or flying (its wings open and
+  // beat); in battle it stands.
+  const gait = { moving: false, fly: false, speed: 1 };
 
   const worn = []; // (things worn by a model with no skeleton, moved with its bend)
   // ---- a costume (release 31a, the owner: "costumes should be 3d as well and costume pokemons 3d"): made in 3D and
@@ -422,6 +461,17 @@ async function build(o) {
       else if (act.name === 'faint') { sink = p; d.head += p * 0.8; d.lean += p * 0.4; }
       if (p >= 1 && act.name !== 'faint') act = null;
     }
+    // walking: its legs step and its arms swing with them; flying: its wings beat wide (release 33b)
+    if (gait.fly) { d.wing = Math.sin(t * 9) * 0.75; d.lean += 0.18; hop += Math.sin(t * 9) * 0.02; }
+    else if (gait.moving) { const ph = t * 7.5 * gait.speed; d.walk = Math.sin(ph); d.swing += Math.sin(ph) * 0.35; hop += Math.abs(Math.sin(ph)) * 0.035; }
+    if (crown) {
+      crown.rotation.y = t * 0.9;
+      crown.children.forEach((c2, i) => { c2.material.opacity = 0.75 + 0.25 * Math.sin(t * 2 + i); });
+      for (const gl of glows) {
+        if (gl.U) { gl.U.value = gl.base * (1 + 0.35 * Math.sin(t * 3.2)); gl.mat.opacity = 0.38 + 0.2 * Math.sin(t * 3.2); }
+        else if (gl.spark) { const q = (t * 0.45 + gl.spark.k) % 1; gl.spark.a += 0.004; gl.spark.position.set(Math.cos(gl.spark.a) * 0.42, q * size.y * 1.1, Math.sin(gl.spark.a) * 0.42); gl.spark.material.opacity = Math.sin(q * Math.PI) * 0.85; }
+      }
+    }
     pose(d);
     if (U) {
       // its whole body leans, breathes, sways and squashes (a model with no skeleton)
@@ -443,7 +493,7 @@ async function build(o) {
     const feetLow = feet.length ? Math.min(...feet.map((v) => (v.y - all.min.y) / h)) : null;
     return { laid: typeof laid !== 'undefined' && !!laid, bones: bones.length, feet: feet.length, feetLow, wings: find('wing').length, legs: find('leg').length + find('thigh').length, tails: tails.length, fixed: fix.w < 0.999, upright, size: [size.x, size.y, size.z].map((v) => Math.round(v * 100) / 100) };
   })();
-  return { pivot, model, size, frame, play, bones: bones.length, info };
+  return { pivot, model, size, frame, play, bones: bones.length, info, gait };
 }
 
 // ---------------------------------------------------------------- a view: one Pokémon drawn into one picture
@@ -471,7 +521,7 @@ function loop(now) {
 }
 function wake() { if (!raf && views.size) raf = requestAnimationFrame(loop); }
 
-const YAW = { front: -0.6, back: Math.PI - 0.6, menu: -0.35 };
+const YAW = { front: -0.6, back: Math.PI - 0.6, menu: -0.35, map: -1.1 };
 async function view(canvas, o) {
   const m = await build(o);
   const scene = new THREE.Scene();
@@ -480,7 +530,7 @@ async function view(canvas, o) {
   scene.add(new THREE.AmbientLight(0xffffff, 1.05));
   const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(-1.5, 3.5, 3); scene.add(key);
   scene.add(m.pivot);
-  const yaw = YAW[o.side] ?? YAW.front;
+  let yaw = YAW[o.side] ?? YAW.front;
   m.pivot.rotation.y = yaw;
   if (o.tip) { m.pivot.rotation.order = 'YXZ'; m.pivot.rotation.x = o.tip[0]; m.pivot.rotation.z = o.tip[1] || 0; } // (the study: seen tipped over)
   // The camera: a little above, looking at it; far enough that it, with room to move, fills most of the picture.
@@ -497,6 +547,7 @@ async function view(canvas, o) {
     attached: false,
     step: (now) => { m.frame(now); m.pivot.rotation.y = yaw + (m.pivot.userData.spin || 0); const p = m.pivot.position; const dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)); m.pivot.position.set(dir.x * p.z, p.y, dir.z * p.z); },
     play: (n) => m.play(n),
+    setYaw: (y) => { yaw = y; },
     dispose: () => { views.delete(v); canvas.remove(); },
     // where its body is in the picture (for sizing and aiming): its feet, its top, its sides
     box: () => {
@@ -504,7 +555,9 @@ async function view(canvas, o) {
       const r = renderer(), S = 512, sz = r.getSize(new THREE.Vector2());
       if (sz.x < S || sz.y < S) r.setSize(Math.max(sz.x, S), Math.max(sz.y, S), false);
       v.step(performance.now());
+      const hid = []; scene.traverse((x) => { if (x.userData.noMeasure && x.visible) { x.visible = false; hid.push(x); } });
       r.setViewport(0, 0, S, S); r.setScissor(0, 0, S, S); r.setScissorTest(true); r.clear(); r.render(scene, camera);
+      for (const x of hid) x.visible = true;
       const c2 = document.createElement('canvas'); c2.width = c2.height = 128;
       const g2 = c2.getContext('2d', { willReadFrequently: true }); g2.drawImage(r.domElement, 0, r.domElement.height - S, S, S, 0, 0, 128, 128);
       const d = g2.getImageData(0, 0, 128, 128).data;
@@ -611,6 +664,42 @@ function mount(canvas, o) {
   return view(canvas, o).then((v) => { v.attached = true; requestAnimationFrame(size); const iv = setInterval(() => { if (!canvas.isConnected) { clearInterval(iv); v.dispose(); } else size(); }, 1500); return v; });
 }
 
+// ---------------------------------------------------------------- on the map (release 33b)
+// The owner: "Buddy mega and mega walkers still look like still images that are being dragged around and flipping like
+// thin papers and very small ... Some npc flying pokemon dont even open their wings ... make sure all of pokemon in all
+// regions must improve visually". A Pokémon on the map is its 3D model too: drawn small into a picture of its own,
+// turned the way it walks, its legs stepping, its wings open and beating when it flies; kept while it is on screen
+// (at most a dozen at a time; the rest keep their moving pictures).
+const sprites = new Map();
+const MAP_PX = 200, MAP_MAX = 12;
+function sprite(o) {
+  const key = `${o.url}|${o.key || ''}|${o.max ? 1 : 0}`;
+  const now = performance.now();
+  let s = sprites.get(key);
+  if (s) {
+    s.seen = now;
+    if (s.v && !views.has(s.v)) { views.add(s.v); wake(); }
+    return s;
+  }
+  let live = 0; for (const x of sprites.values()) if (now - x.seen < 1500) live++;
+  if (live >= MAP_MAX) return null;
+  if (sprites.size >= MAP_MAX * 2) { let old = null; for (const [k2, x] of sprites) if (!old || x.seen < old[1].seen) old = [k2, x]; if (old) { if (old[1].v) old[1].v.dispose(); sprites.delete(old[0]); } }
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = MAP_PX;
+  s = { ready: false, seen: now, canvas, box: null, failed: false };
+  sprites.set(key, s);
+  view(canvas, Object.assign({}, o, { side: 'map' })).then(async (v) => {
+    v.attached = true; v.alive = () => performance.now() - s.seen < 1500;
+    let prev = null, kept = null;
+    for (let i = 0; i < 60 && !kept; i++) { const b = v.box(); if (!b.empty && prev && Math.abs((b.y1 - b.y0) - (prev.y1 - prev.y0)) <= 10) kept = b; prev = b.empty ? null : b; await new Promise((r) => setTimeout(r, 90)); }
+    if (!kept) { v.dispose(); s.failed = true; return; }
+    const k = MAP_PX / 512;
+    s.box = { x0: kept.x0 * k, y0: kept.y0 * k, x1: kept.x1 * k, y1: kept.y1 * k };
+    s.v = v; s.ready = true;
+    s.set = (g) => { v.model.gait.moving = !!g.moving; v.model.gait.fly = !!g.fly; v.model.gait.speed = g.speed || 1; if (g.yaw != null) v.setYaw(g.yaw); };
+  }, () => { s.failed = true; });
+  return s;
+}
+
 // (the study of every model: build one and report its skeleton and how it stands)
 async function audit(url) { const m = await build({ url, traits: null }); return m.info; }
-window.WA3D = { battle, mount, PH, audit, lost: () => lost };
+window.WA3D = { battle, mount, PH, audit, sprite, lost: () => lost };
