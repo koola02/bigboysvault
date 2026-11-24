@@ -100,8 +100,43 @@ const TOON_RAMP = (() => { const d = new Uint8Array([96, 96, 96, 255, 178, 178, 
 const PH = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; return c.toDataURL(); })(); // a clear picture the size of a view
 
 // ---------------------------------------------------------------- one Pokémon, set up
+// Release 34b: the 3D library has no shiny model for most Pokémon (859 of them, nearly every shiny Mega): a shiny one
+// without its own is its usual model in its shiny colours, read from its usual and shiny pictures (the same pose,
+// pixel for pixel: which colour becomes which), so it stays 3D, never a flat picture.
+// (off for now: the colours come out close for many (Moltres, Ledyba, Mega Charizard Y) but wrong for some (Mega
+// Charizard X kept its usual black and blue, Gyarados's belly turned green), and a shiny in its usual colours would look
+// like a plain one; until it is right, a shiny with no model of its own keeps its true shiny picture)
+const SHINY_PAINT = false;
+const pals = new Map();
+function picture(src) { return new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
+function shinyPalette(n) {
+  if (!pals.has(n)) pals.set(n, (async () => {
+    const base = '/arcade/wild-adventures/sprites/other/home/';
+    const [a, b] = await Promise.all([picture(`${base}${n}.png`), picture(`${base}shiny/${n}.png`)]);
+    const W = 128, read = (im) => { const c = document.createElement('canvas'); c.width = c.height = W; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, W); return g.getImageData(0, 0, W, W).data; };
+    const A = read(a), B = read(b), bins = new Map();
+    for (let i = 0; i < A.length; i += 4) {
+      if (A[i + 3] < 200 || B[i + 3] < 200) continue;
+      const k = ((A[i] >> 4) << 8) | ((A[i + 1] >> 4) << 4) | (A[i + 2] >> 4);
+      const e = bins.get(k) || [0, 0, 0, 0, 0, 0, 0]; e[0]++; e[1] += A[i]; e[2] += A[i + 1]; e[3] += A[i + 2]; e[4] += B[i]; e[5] += B[i + 1]; e[6] += B[i + 2]; bins.set(k, e);
+    }
+    // (each colour as hue, strength and brightness: matched by hue, a black, white or grey one by brightness)
+    const hsv = (r, g, b2) => { const c = new THREE.Color(r / 255, g / 255, b2 / 255), o2 = {}; c.getHSL(o2); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return new THREE.Vector3(o2.h, mx > 0 ? (mx - mn) / mx : 0, mx); };
+    const top = [...bins.values()].filter((e) => e[0] >= 6).sort((x, y) => y[0] - x[0]).slice(0, 12);
+    return top.map((e) => ({ reg: hsv(e[1] / e[0], e[2] / e[0], e[3] / e[0]), sh: hsv(e[4] / e[0], e[5] / e[0], e[6] / e[0]) }));
+  })());
+  return pals.get(n);
+}
 async function build(o) {
-  const gltf = await load(o.url);
+  let gltf, pal = null;
+  try { gltf = await load(o.url); }
+  catch (e) {
+    const m = String(o.url).match(/\/(\d+)-shiny\.glb/);
+    if (!m || !SHINY_PAINT) throw e;
+    gltf = await load(o.url.replace('-shiny.glb', '.glb'));
+    pal = await shinyPalette(m[1]).catch(() => null);
+    if (!pal || !pal.length) throw e;
+  }
   const o2max = !!o.max, glows = [];
   const model = SkeletonUtils.clone(gltf.scene);
   // Release 31e (the owner: "currently they all look very bad and very uncanny with respect to how pokemon anime looks
@@ -135,6 +170,27 @@ async function build(o) {
         emissive: mt.emissive ? mt.emissive.clone() : new THREE.Color(0, 0, 0), emissiveMap: mt.emissiveMap || null, emissiveIntensity: mt.emissiveIntensity ?? 1,
         transparent: mt.transparent && !solid, opacity: mt.opacity ?? 1, alphaTest: solid ? 0.45 : mt.alphaTest || 0, side: mt.side, depthWrite: solid ? true : mt.depthWrite });
       t.name = mt.name;
+      if (pal) {
+        // (in its shiny colours: each colour near one of its usual ones takes that one's shiny shift, its shading kept)
+        const R = Array.from({ length: 12 }, (_, i) => (pal[i] ? pal[i].reg : new THREE.Vector3(9, 9, 9)));
+        const S = Array.from({ length: 12 }, (_, i) => (pal[i] ? pal[i].sh : new THREE.Vector3(9, 9, 9)));
+        t.onBeforeCompile = (sh) => {
+          sh.uniforms.uPalR = { value: R }; sh.uniforms.uPalS = { value: S };
+          const NL = String.fromCharCode(10);
+          sh.fragmentShader = ['uniform vec3 uPalR[12]; uniform vec3 uPalS[12];',
+            'vec3 waHsv(vec3 c) { vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g)); vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x); }',
+            'vec3 waRgb(vec3 c) { vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }',
+            ''].join(NL) + sh.fragmentShader.replace('#include <map_fragment>', ['#include <map_fragment>',
+            '{ vec3 ps = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2)); vec3 ph = waHsv(ps); float bw = 0.0; vec3 pr = vec3(0.0), pt = vec3(0.0);',
+            '  for (int i = 0; i < 12; i++) { vec3 r = uPalR[i]; float w;',
+            '    if (r.y > 0.25 && ph.y > 0.18) { float dh = abs(ph.x - r.x); dh = min(dh, 1.0 - dh); w = 1.0 - smoothstep(0.06, 0.15, dh); }',
+            '    else if (r.y <= 0.25 && ph.y <= 0.25) { w = 1.0 - smoothstep(0.18, 0.42, abs(ph.z - r.z)); } else { w = 0.0; }',
+            '    if (w > bw + 0.05) { bw = w; pr = r; pt = uPalS[i]; } }',
+            '  if (bw > 0.0) { float pv = clamp(ph.z * (pt.z + 0.05) / (pr.z + 0.05), 0.0, 1.0); vec3 nh = pr.y <= 0.25 && pt.y > 0.25 ? vec3(pt.x, pt.y, clamp(max(pv, pt.z * 0.55), 0.0, 1.0)) : vec3(fract(ph.x + pt.x - pr.x), clamp(ph.y * (pt.y + 0.05) / (pr.y + 0.05), 0.0, 1.0), pv);',
+            '    diffuseColor.rgb = mix(diffuseColor.rgb, pow(waRgb(nh), vec3(2.2)), bw); } }'].join(NL));
+        };
+        t.customProgramCacheKey = () => 'wa3d-shiny';
+      }
       return t;
     };
     const conv = src.map((mt) => (isFx(mt) ? fx(mt) : toon(mt)));
@@ -699,36 +755,49 @@ function mount(canvas, o) {
 // regions must improve visually". A Pokémon on the map is its 3D model too: drawn small into a picture of its own,
 // turned the way it walks, its legs stepping, its wings open and beating when it flies; kept while it is on screen
 // (at most a dozen at a time; the rest keep their moving pictures).
+// Release 34b (the owner: "my buddy charizard went back to being little ... some npcs went back to still images"): the
+// places go by priority (the Buddy and the one carrying the trainer first, then a wild Pokémon met, then the rest); a
+// lower one gives its place up to a higher, never the other way; sixteen at a time; each picture as sharp as it is
+// drawn (`o.px`). (It was the first twelve drawn each frame: on a busy map the Buddy could lose its place.)
 const sprites = new Map();
-const MAP_PX = 200, MAP_MAX = 12;
+const MAP_PX = 200, MAP_MAX = 16;
+const isLive = (x, now) => !x.out && now - x.seen < 1500;
+const stats = { live: 0, refused: 0 };
 function sprite(o) {
-  const key = `${o.url}|${o.key || ''}|${o.max ? 1 : 0}`;
+  const px = o.px || MAP_PX, prio = o.prio || 0;
+  const key = `${o.url}|${o.key || ''}|${o.max ? 1 : 0}|${px}`;
   const now = performance.now();
   let s = sprites.get(key);
+  if (!(s && isLive(s, now))) {
+    const live = [...sprites.values()].filter((x) => x !== s && isLive(x, now));
+    if (live.length >= MAP_MAX) {
+      const victim = live.filter((x) => x.prio < prio).sort((a, b) => a.prio - b.prio || a.seen - b.seen)[0];
+      if (!victim) { stats.refused++; return null; }
+      victim.out = true;
+    }
+  }
   if (s) {
-    s.seen = now;
+    s.seen = now; s.out = false; s.prio = prio;
     if (s.v && !views.has(s.v)) { views.add(s.v); wake(); }
     return s;
   }
-  let live = 0; for (const x of sprites.values()) if (now - x.seen < 1500) live++;
-  if (live >= MAP_MAX) return null;
-  if (sprites.size >= MAP_MAX * 2) { let old = null; for (const [k2, x] of sprites) if (!old || x.seen < old[1].seen) old = [k2, x]; if (old) { if (old[1].v) old[1].v.dispose(); sprites.delete(old[0]); } }
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = MAP_PX;
-  s = { ready: false, seen: now, canvas, box: null, failed: false };
+  if (sprites.size >= MAP_MAX * 3) { let old = null; for (const [k2, x] of sprites) if (!isLive(x, now) && (!old || x.seen < old[1].seen)) old = [k2, x]; if (old) { if (old[1].v) old[1].v.dispose(); sprites.delete(old[0]); } }
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = px;
+  s = { ready: false, seen: now, canvas, box: null, failed: false, prio, out: false };
   sprites.set(key, s);
   view(canvas, Object.assign({}, o, { side: 'map' })).then(async (v) => {
-    v.attached = true; v.alive = () => performance.now() - s.seen < 1500;
+    v.attached = true; v.alive = () => isLive(s, performance.now());
     let prev = null, kept = null;
     for (let i = 0; i < 60 && !kept; i++) { const b = v.box(); if (!b.empty && prev && Math.abs((b.y1 - b.y0) - (prev.y1 - prev.y0)) <= 10) kept = b; prev = b.empty ? null : b; await new Promise((r) => setTimeout(r, 90)); }
-    if (!kept) { v.dispose(); s.failed = true; return; }
-    const k = MAP_PX / 512;
+    if (!kept) { v.dispose(); s.failed = true; s.why = prev ? 'unsteady' : 'not drawn'; return; }
+    const k = px / 512;
     s.box = { x0: kept.x0 * k, y0: kept.y0 * k, x1: kept.x1 * k, y1: kept.y1 * k };
     s.v = v; s.ready = true;
     s.set = (g) => { v.model.gait.moving = !!g.moving; v.model.gait.fly = !!g.fly; v.model.gait.speed = g.speed || 1; if (g.yaw != null) v.setYaw(g.yaw); };
-  }, () => { s.failed = true; });
+  }, (e) => { s.failed = true; s.why = String(e && e.message || e).slice(0, 60); });
   return s;
 }
 
 // (the study of every model: build one and report its skeleton and how it stands)
 async function audit(url) { const m = await build({ url, traits: null }); return m.info; }
-window.WA3D = { battle, mount, PH, audit, sprite, lost: () => lost };
+window.WA3D = { battle, mount, PH, audit, sprite, palette: shinyPalette, lost: () => lost, mapStats: () => { const now = performance.now(); stats.live = [...sprites.values()].filter((x) => isLive(x, now)).length; return Object.assign({}, stats, { failed: [...sprites].filter(([, x]) => x.failed).map(([k, x]) => `${k.split('/').pop()} ${x.why || ''}`), waiting: [...sprites].filter(([, x]) => !x.ready && !x.failed).map(([k]) => k.split('/').pop()) }); } };

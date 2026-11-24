@@ -1271,3 +1271,5 @@ span.wt-mini { cursor: default; }
 .wa-banner small { color: rgba(255,255,255,.92); text-shadow: 0 1px 3px rgba(0,0,0,.85); }
 .wa-ti { width: 18px; height: 18px; }
 .wa-ti svg { width: 14px; height: 14px; }
+/* (release 34b) Back To Arcade as a corner icon, on every screen */
+.wm-cico.arcade { background: #ef5350; }

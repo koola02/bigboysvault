@@ -907,7 +907,7 @@
   }
   function drawBuddy(bud, x, y, now, st = B) {
     // Release 19j: with its body (`st`), so its legs keep time with its steps, it turns round naturally, flies at its height.
-    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: dnaSeed(bud), far: indiv(bud), traits: window.WAMons && window.WAMons.traits ? window.WAMons.traits(bud) : null, cap: map().indoor ? ROOM_CAP : 0, body: st }, now)) return;
+    if (MONS && MONS.draw(bg, bud.dex, bud.shiny, x, y, { moving: st.moving, dir: st.dir, back: st.dir === 'up', flip: st.dir === 'right', seed: dnaSeed(bud), far: indiv(bud), traits: window.WAMons && window.WAMons.traits ? window.WAMons.traits(bud) : null, cap: map().indoor ? ROOM_CAP : 0, body: st, prio: 100 }, now)) return;
     const float = !FEET.has(bud.shape || '');
     const lift = float ? 3 + Math.round(Math.sin(now / 260) * 2) : (st.moving && Math.floor(now / 110) % 2 ? 1 : 0);
     // A shadow on the ground; smaller under a Pokémon in the air.
@@ -2068,12 +2068,12 @@
           const hip = dy + 16 - alt - bob - H * (P.dir === 'down' ? 0.62 : P.dir === 'up' ? 0.52 : 0.56), sitF = window.WAPeople ? window.WAPeople.SIT : 0;
           const rider = () => person(bg, P.look, sitF * 16, row * 20, 16, 20, dx + side * H * 0.12, hip - 14.4, 16, 20);
           if (P.dir === 'down') rider();
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', far: indiv(RIDE), moving: P.moving, dir: P.dir, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36 }, now);
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: 'soar', far: indiv(RIDE), moving: P.moving, dir: P.dir, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt, body: P, minSize: 36, prio: 100 }, now);
           if (P.dir !== 'down') rider();
           return;
         }
         if (RIDE && MONS) {
-          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', far: indiv(RIDE), ride: true, moving: P.moving, dir: P.dir, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P }, now); // carrying the trainer: low
+          MONS.draw(bg, RIDE.dex, RIDE.shiny, dx, dy, { motion: RIDE.kind === 'surf' ? 'swim' : '', far: indiv(RIDE), ride: true, moving: P.moving, dir: P.dir, flip: P.dir === 'right', back: P.dir === 'up', seed: 7, alt: 12, body: P, prio: 100 }, now); // carrying the trainer: low
           person(bg, P.look, 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }
@@ -2127,7 +2127,7 @@
     }
     if (mode !== 'title' && myEmote && performance.now() - myEmote.at < EMOTE_MS) bubbles.push([P.px + 8 - ox, P.py - 8 - oy, myEmote.key, myEmote.at]);
     // A wild Pokémon waiting to be battled.
-    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80, traits: spot.traits, max: true } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far, traits: spot.traits }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
+    if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80, traits: spot.traits, max: true, prio: 90 } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far, traits: spot.traits, prio: 90 }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
@@ -4403,7 +4403,8 @@
         // (release 33f: "Separate the settings chronicles and knowledge based. Replace them with icons and put them at
         // the top right of the window just like pokemon go")
         h('div', { class: 'wm-corner' }, ...menuParts().filter((x) => CORNER.includes(x[0])).map(([k, name, ico, tabs]) => h('button', { type: 'button', class: `wm-cico ${k}`, 'aria-label': name, title: name, html: MENU_ICONS[ico], onclick: () => show(tabs ? tabs[0][0] : k) }))),
-        h('a', { class: 'wa-btn ghost sm wm-arcade', href: '/arcade' }, 'Back To Arcade'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
+        // (release 34b, the owner: "The back to the arcade is gone": an icon here on every screen)
+        h('a', { class: 'wm-cico arcade', href: '/arcade', 'aria-label': 'Back To Arcade', title: 'Back To Arcade', html: '<svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>' }), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       summary, nav, h('div', { class: 'wm-body' }, body));
     LAYER.append(root);
     closeMenuHook = close; snd.ui('open');

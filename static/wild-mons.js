@@ -91,7 +91,9 @@
       if (sizes.has(dex)) return sizes.get(dex);
       const s = o.species(dex), m = s && s.height ? s.height / 10 : 0.6;
       const small = TRAINER * Math.pow(m / 1.5, 0.66), big = 22 * Math.pow(m / 1.5, 0.92);
-      const v = Math.round(Math.max(MIN, Math.min(MAX, Math.max(small, big))));
+      // (release 34b: a third larger, a Mega larger still, however it is drawn, 3D model or picture: it never shrinks
+      // back when one stands in for the other)
+      const v = Math.round(Math.max(MIN, Math.min(MAX * 1.4, Math.max(small, big) * 1.35 * (s && s.mega ? 1.2 : 1))));
       if (s) sizes.set(dex, v); // remembered only once the data is in
       return v;
     }
@@ -345,7 +347,7 @@
     function drawWalk(c, w, dex, shiny, x, y, opt, now, m, moving, ph, lift, a, flying) {
       // Release 28e: up in the air it plays its set's flight (Hover, FlapAround) where the set has one.
       const air = flying && w.fly ? w.fly : null;
-      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc2 = H / (air ? air.bodyH : w.bodyH);
+      const H = Math.min(size(dex), opt.cap || MAX * 1.4) * (opt.far || 1), sc2 = H / (air ? air.bodyH : w.bodyH);
       const dir = opt.dir || (opt.back ? 'up' : opt.flip ? 'right' : 'down');
       let row = ROWS[dir] != null ? ROWS[dir] : 0;
       if (m) { // turning: a step through the directions between, every 70 ms
@@ -458,8 +460,7 @@
       const { k, moving, pace, sgn, hopLift, t } = q;
       // (its whole 3D body, wings and tail and all, is measured: drawn a third larger than a picture would be, a Mega
       // larger still, so it stands well over its trainer; kept within a room's ceiling)
-      const sp = o.species(dex) || {};
-      const H = Math.min(opt.cap || MAX * 1.4, q.H * 1.35 * (sp.mega ? 1.2 : 1));
+      const H = q.H;
       const flying = k === 'fly' && !opt.perch;
       let yaw = (sgn === 1 ? -1 : 1) * (flying ? 0.7 : 1.15); // (facing left, or right; a flier turned more to us, its open wings seen)
       if (opt.back) yaw = Math.PI;        // walking away
@@ -489,7 +490,7 @@
       let hdUse = false;
       // (release 29g, the owner: "mega evolution pokemons look like still images": a Mega or another form whose animated
       // picture is about as large as it is drawn keeps it, smoothed, and moves; the sharp still one only when it is not)
-      const H0 = Math.max(opt.minSize || 0, Math.min(size(dex), MAX)) * (opt.far || 1);
+      const H0 = Math.max(opt.minSize || 0, Math.min(size(dex), MAX * 1.4)) * (opt.far || 1);
       if (o.hd && !opt.cap && !opt.wear && H0 >= HD_MIN) {
         if (dex > 1025 && e.ready && e.n > 1 && e.h >= H0 * 0.9) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
         else { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
@@ -498,7 +499,7 @@
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';
       let k = opt.motion === 'hover' || soar ? 'fly' : g.k;
-      const H = Math.max(opt.minSize || 0, Math.min(size(dex), opt.cap || MAX)) * (opt.far || 1), sc = H / e.h, W = e.w * sc; // minSize: big enough to carry the trainer (release 20b)
+      const H = Math.max(opt.minSize || 0, Math.min(size(dex), opt.cap || MAX * 1.4)) * (opt.far || 1), sc = H / e.h, W = e.w * sc; // minSize: big enough to carry the trainer (release 20b)
       const t = now + (opt.seed || 0), sleeping = opt.motion === 'sleep', swim = opt.motion === 'swim';
       const m = opt.body ? memo(opt.body, now, opt, g) : null;
       // How fast it really goes (pixels a second), and what that means for its legs.
@@ -549,7 +550,12 @@
         const n = parseInt(String(dex).replace('female/', ''), 10);
         // (one with its own manner is drawn as itself; others of a kind going the same way share one picture: a flock)
         const key3 = opt.traits ? String(opt.seed || '') : `${opt.back ? 'b' : sgn}`;
-        const s3 = n > 0 ? root3d().sprite({ url: `${o.model}/${n}${shiny ? '-shiny' : ''}.glb`, key: key3, traits: opt.traits || null, max: !!opt.max }) : null;
+        // (its place by priority: the Buddy and the one carrying the trainer, then a wild one met, then the rest; its
+        // picture as sharp as it shows: its body about half the picture's height)
+        const dev = (c.getTransform ? Math.abs(c.getTransform().a) : 1) * (window.devicePixelRatio || 1);
+        const want = H * dev * 1.9, px3 = want <= 170 ? 160 : want <= 270 ? 256 : 384;
+        const s3 = n > 0 ? root3d().sprite({ url: `${o.model}/${n}${shiny ? '-shiny' : ''}.glb`, key: key3, traits: opt.traits || null, max: !!opt.max, prio: opt.prio || 0, px: px3 }) : null;
+        if (window.WA_MAPLOG) window.WA_MAPLOG.push([dex, s3 && s3.ready ? '3d' : '2d', opt.prio || 0]);
         if (s3 && s3.ready) return draw3d(c, s3, dex, x, y, opt, { H, k, moving, pace, sgn, hopLift, t });
       }
       // Release 22b: its own walk in eight directions, where the set has it.
@@ -731,7 +737,7 @@
       return true;
     }
     // How tall it stands above its tile's bottom (for marks drawn over it).
-    function top(dex, opt = {}) { const k = kind(dex); return Math.min(size(dex), opt.cap || MAX) + (k === 'fly' ? alt(dex, opt) + 2 : k === 'float' ? 6 : 0); }
+    function top(dex, opt = {}) { const k = kind(dex); return Math.min(size(dex), opt.cap || MAX * 1.4) + (k === 'fly' ? alt(dex, opt) + 2 : k === 'float' ? 6 : 0); }
     // Whether it is up in the air high enough to pass over roofs and trees (drawn above them).
     function aloft(dex, opt = {}) { return kind(dex) === 'fly' && alt(dex, opt) >= 24; }
 
