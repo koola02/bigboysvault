@@ -407,6 +407,8 @@ import wild_forms  # release 32a: every other form and the Gigantamax forms
 wild_forms.add(species, moves, get)
 import wild_costumes  # release 26a: the costume Pokemon
 wild_costumes.add(species)
+import wild_rarity  # release 33a: the seven rarities, by the owner's rules
+wild_rarity.apply(species)
 
 # Each move's shape for the animations (tools/wild_moveflags.py, release 13d), kept when the data is rebuilt.
 FLAGS = ROOT / "data" / "wild_moveflags.json"

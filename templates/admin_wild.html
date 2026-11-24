@@ -54,10 +54,10 @@
 <section class="wrap admin wide dash" id="tierForm">
   <article class="dash-card">
     <h2 class="dash-h">Pokémon Rarity <small>Every Kind</small></h2>
-    <p class="ga-note">Set any Pokémon's rarity and its shiny's rarity. Changed rows turn gold. Save Changes puts them in the game at once: wild Pokémon, labels, the Pokédex, trades and Professor Oak's rewards. Restore Original puts a row back the way it was.</p>
-    <div class="tf-tools"><input class="input" id="tfSearch" type="search" placeholder="Search Pokémon" aria-label="Search Pokémon"><select class="input" id="tfFilter" aria-label="Show"><option value="">All Rarities</option></select><label class="tf-only"><input type="checkbox" id="tfChanged"> Only Changed</label></div>
-    <div class="tf-wrap"><table class="tf"><thead><tr><th>No.</th><th>Pokémon</th><th>Rarity</th><th>Shiny Rarity</th><th></th></tr></thead><tbody id="tfBody"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
-    <div class="ga-act"><button type="button" class="btn" id="tfSave" disabled>Save Changes</button></div>
+    <p class="ga-note">Each Pokémon's rarity and its shiny's, and the share of the rarity it is met in, by the rarity rules.</p>
+    <div class="tf-tools"><input class="input" id="tfSearch" type="search" placeholder="Search Pokémon" aria-label="Search Pokémon"><select class="input" id="tfFilter" aria-label="Show"><option value="">All Rarities</option></select></div>
+    <div class="tf-wrap"><table class="tf"><thead><tr><th>No.</th><th>Pokémon</th><th>Rarity</th><th>Shiny Rarity</th></tr></thead><tbody id="tfBody"><tr><td colspan="4">Loading…</td></tr></tbody></table></div>
+    
     <p class="ga-note" id="tfSaid"></p>
   </article>
 </section>
@@ -91,18 +91,21 @@
 <section class="wrap admin wide dash" id="rarityChances">
   <article class="dash-card">
     <h2 class="dash-h">Rarity Chances <small>Wild Pokémon</small></h2>
-    <p class="ga-note">The chance of each rarity when a wild Pokémon appears, the same for every trainer everywhere. The Pokémon of a rarity in a place share it equally; shinies get a twentieth of their rarity; a rarity a place has no Pokémon for goes to Common. Special is the costume Pokémon. They must add up to 100%.</p>
+    <p class="ga-note">The chance of each rarity when a wild Pokémon appears, the same for every trainer everywhere. Inside each rarity its shares are fixed: shinies, costume Pikachu, Megas and the rest. A share a place has no Pokémon for goes to Common. They must add up to 100%.</p>
     <div class="ga-rarity" id="gaRarity"><p class="ga-note">Loading…</p></div>
     <p class="ga-note" id="gaSum"></p>
     <div class="ga-act"><button type="button" class="btn" id="gaSave">Save Chances</button><button type="button" class="btn ghost" id="gaDefault">The Owner's Table</button></div>
+    <h3 class="ga-h3">Shares Inside Each Rarity</h3>
+    <p class="ga-note">Fixed by the rarity rules. Inside a share each evolution line is as likely as the next; a three-stage line is met 70%, 25% and 5% by stage, a two-stage line 90% and 10%.</p>
+    <div class="ga-shares" id="gaShares"></div>
   </article>
 </section>
 <section class="wrap admin wide dash" id="chancesByPlace">
   <article class="dash-card">
     <h2 class="dash-h">Chances By Place <small>Every Pokémon</small></h2>
-    <div class="ga-act"><select class="input" id="gpRegion" aria-label="Region"></select><select class="input" id="gpArea" aria-label="Place"></select><label class="gp-check"><input type="checkbox" id="gpCharm"> With The Shiny Charm</label></div>
+    <div class="ga-act"><select class="input" id="gpRegion" aria-label="Region"></select><select class="input" id="gpArea" aria-label="Place"></select></div>
     <div id="gpSum" class="gp-sum"></div>
-    <div class="gp-wrap"><table class="gp-table" id="gpTable"><thead><tr><th>Pokémon</th><th>Rarity</th><th>Chance</th><th>1 In</th></tr></thead><tbody></tbody></table></div>
+    <div class="gp-wrap"><table class="gp-table" id="gpTable"><thead><tr><th>Pokémon</th><th>Rarity</th><th>Share</th><th>Chance</th><th>1 In</th></tr></thead><tbody></tbody></table></div>
   </article>
 </section>
 <style>
@@ -153,16 +156,36 @@
 .gp-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .gp-table th, .gp-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .gp-table th { position: sticky; top: 0; background: var(--panel, #141826); }
-.gp-table td:nth-child(3), .gp-table td:nth-child(4), .gp-table th:nth-child(3), .gp-table th:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
+.gp-table td:nth-child(4), .gp-table td:nth-child(5), .gp-table th:nth-child(4), .gp-table th:nth-child(5) { text-align: right; font-variant-numeric: tabular-nums; }
+.ga-h3 { font-size: 1rem; margin: 18px 0 4px; }
+.ga-shares { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin: 10px 0; }
+.ga-shares div { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); padding: 10px 12px; font-size: .875rem; }
+.ga-shares b { display: block; margin-bottom: 4px; }
+.ga-shares p { display: flex; justify-content: space-between; gap: 10px; margin: 2px 0; color: var(--muted); }
+.ga-shares p span:last-child { font-variant-numeric: tabular-nums; color: var(--text); }
 </style>
 <script>
+// The shares inside the rarities (release 33a, the owner's table), by their keys.
+const SHARE = { common: 'Evolution Lines', unc_line: 'Special Evolution Lines', unc_solo: 'Don’t Evolve', unc_baby: 'Baby Pokémon', rare_solo: 'Special, Don’t Evolve',
+  shiny_common: 'Shiny Common', regional: 'Regional Forms', shiny_unc_line: 'Shiny Special Evolution Lines', shiny_unc_solo: 'Shiny, Don’t Evolve', shiny_unc_baby: 'Shiny Baby Pokémon', shiny_regional: 'Shiny Regional Forms',
+  costume: 'Costume Pikachu', costume_shiny: 'Shiny Costume Pikachu', mega: 'Mega Evolution', mega_shiny: 'Shiny Mega Evolution', ub: 'Ultra Beasts', ub_shiny: 'Shiny Ultra Beasts',
+  paradox: 'Paradox Pokémon', paradox_shiny: 'Shiny Paradox Pokémon', legend: 'Legendary', legend_shiny: 'Shiny Legendary', armored: 'Armored Mewtwo', myth: 'Mythical', myth_shiny: 'Shiny Mythical',
+  gmax: 'Gigantamax', gmax_shiny: 'Shiny Gigantamax', gmax_legend: 'Legendary Gigantamax', gmax_legend_shiny: 'Shiny Legendary Gigantamax' };
 (async () => {
   const box = document.getElementById('gaRarity'), sum = document.getElementById('gaSum');
   let tiers = [];
   const total = () => [...box.querySelectorAll('input')].reduce((n, i) => n + (parseFloat(i.value) || 0), 0);
   const show = () => { const t = Math.round(total() * 10) / 10; sum.textContent = `Total: ${t}%${t === 100 ? '' : ' (it must be 100%)'}`; };
   const fill = (vals) => { box.replaceChildren(...tiers.map((t, i) => { const l = document.createElement('label'); l.textContent = t.name; const inp = document.createElement('input'); inp.type = 'number'; inp.min = '0'; inp.max = '100'; inp.step = '0.1'; inp.value = vals[i]; inp.className = 'input'; inp.addEventListener('input', show); l.append(inp); return l; })); show(); };
-  try { const r = await fetch('/admin/wild/rarity', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); const j = await r.json(); tiers = j.tiers; fill(tiers.map((t) => t.percent)); } catch (_) { box.textContent = 'No connection.'; }
+  try {
+    const r = await fetch('/admin/wild/rarity', { credentials: 'same-origin', headers: { Accept: 'application/json' } }); const j = await r.json(); tiers = j.tiers; fill(tiers.map((t) => t.percent));
+    const pct = (v) => `${Math.round(v * 10) / 10}%`;
+    document.getElementById('gaShares').replaceChildren(...tiers.map((t) => {
+      const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = t.name; d.append(b);
+      for (const g of (j.shares || []).filter((g) => g.tier === t.key)) { const p = document.createElement('p'); const a = document.createElement('span'); a.textContent = SHARE[g.key] || g.key; const v = document.createElement('span'); v.textContent = pct(g.part); p.append(a, v); d.append(p); }
+      return d;
+    }));
+  } catch (_) { box.textContent = 'No connection.'; }
   document.getElementById('gaDefault').addEventListener('click', () => fill(tiers.map((t) => t.default)));
   document.getElementById('gaSave').addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true;
@@ -175,8 +198,9 @@
   });
 })();
 (async () => {
-  // Chances By Place (release 27a): the very table wild Pokémon are drawn from, for a Level 100 trainer, by day.
-  const reg = document.getElementById('gpRegion'), ar = document.getElementById('gpArea'), charm = document.getElementById('gpCharm');
+  // Chances By Place (release 27a): the very table wild Pokémon are drawn from, for a Level 100 trainer, by day (release
+  // 33a: with each row's share of its rarity).
+  const reg = document.getElementById('gpRegion'), ar = document.getElementById('gpArea');
   const body = document.querySelector('#gpTable tbody'), sum = document.getElementById('gpSum');
   const get = async (q) => { const r = await fetch('/admin/wild/table' + q, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); return r.json(); };
   const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
@@ -187,59 +211,40 @@
   const fillAreas = () => { const r = regions[reg.value] || { areas: [] }; ar.replaceChildren(...r.areas.map((a) => opt(a.id, a.name))); };
   const show = async () => {
     body.replaceChildren(); sum.textContent = 'Loading…';
-    let j; try { j = await get(`?area=${encodeURIComponent(ar.value)}&boost=${charm.checked ? 2 : 1}`); } catch (_) { sum.textContent = 'No connection.'; return; }
-    if (j.tied) { sum.textContent = 'Every Pokémon here is as likely as the others (a village’s own Pokémon).'; return; }
+    let j; try { j = await get(`?area=${encodeURIComponent(ar.value)}`); } catch (_) { sum.textContent = 'No connection.'; return; }
     const rows = (j.rows || []).sort((a, b) => b.pct - a.pct);
     const by = {}; let shiny = 0;
     for (const x of rows) { by[x.tier_name] = (by[x.tier_name] || 0) + x.pct; if (x.shiny) shiny += x.pct; }
     sum.replaceChildren(...Object.entries(by).map(([k, v]) => { const s = document.createElement('span'); s.innerHTML = `<b>${k}</b> ${fmt(v)}`; return s; }), (() => { const s = document.createElement('span'); s.innerHTML = `<b>Shiny</b> ${fmt(shiny)}`; return s; })());
-    body.replaceChildren(...rows.map((x) => { const tr = document.createElement('tr'); for (const t of [(x.shiny ? 'Shiny ' : '') + x.name, x.tier_name, fmt(x.pct), Math.round(100 / x.pct).toLocaleString()]) { const td = document.createElement('td'); td.textContent = t; tr.append(td); } return tr; }));
+    body.replaceChildren(...rows.map((x) => { const tr = document.createElement('tr'); for (const t of [(x.shiny ? 'Shiny ' : '') + x.name, x.tier_name, SHARE[x.share] || '', fmt(x.pct), Math.round(100 / x.pct).toLocaleString()]) { const td = document.createElement('td'); td.textContent = t; tr.append(td); } return tr; }));
   };
-  reg.addEventListener('change', () => { fillAreas(); show(); }); ar.addEventListener('change', show); charm.addEventListener('change', show);
+  reg.addEventListener('change', () => { fillAreas(); show(); }); ar.addEventListener('change', show);
   fillAreas(); show();
 })();
 (async () => {
-  // The rarity form (the owner, 21 Nov 2026).
-  const body = document.getElementById('tfBody'), search = document.getElementById('tfSearch'), filter = document.getElementById('tfFilter'), only = document.getElementById('tfChanged'), save = document.getElementById('tfSave'), said = document.getElementById('tfSaid');
+  // Pokémon Rarity (release 33a: read only; each Pokémon's rarity follows the owner's rarity rules).
+  const body = document.getElementById('tfBody'), search = document.getElementById('tfSearch'), filter = document.getElementById('tfFilter');
   let tiers = [], list = [];
-  const edits = new Map();
   const nameOf = (k) => (tiers.find((t) => t.key === k) || {}).name || k;
-  const sel = (val, on) => { const s = document.createElement('select'); s.className = 'input'; for (const t of tiers) { const o = document.createElement('option'); o.value = t.key; o.textContent = t.name; if (t.key === val) o.selected = true; s.append(o); } s.addEventListener('change', on); return s; };
   const draw = () => {
     const q = search.value.trim().toLowerCase(), f = filter.value;
-    const rows = list.filter((p) => (!q || p.name.toLowerCase().includes(q) || String(p.dex) === q) && (!f || (edits.get(p.slug) || p).tier === f) && (!only.checked || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny || edits.has(p.slug)));
+    const rows = list.filter((p) => (!q || p.name.toLowerCase().includes(q) || String(p.dex) === q) && (!f || p.tier === f));
+    const td = (t) => { const c = document.createElement('td'); c.textContent = t; return c; };
     body.replaceChildren(...rows.slice(0, 1500).map((p) => {
-      const cur = edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier };
-      const tr = document.createElement('tr'); if (edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny) tr.className = 'changed';
-      const set = (k, v) => { const e = Object.assign({}, edits.get(p.slug) || { tier: p.tier, shiny_tier: p.shiny_tier }); e[k] = v; if (e.tier === p.tier && e.shiny_tier === p.shiny_tier) edits.delete(p.slug); else edits.set(p.slug, e); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; tr.className = edits.has(p.slug) || p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? 'changed' : ''; };
-      const td = (...k) => { const c = document.createElement('td'); c.append(...k); return c; };
-      const back = document.createElement('button'); back.type = 'button'; back.className = 'btn ghost sm'; back.textContent = 'Restore Original';
-      back.disabled = p.tier === p.data_tier && p.shiny_tier === p.data_shiny && !edits.has(p.slug);
-      back.addEventListener('click', () => { edits.set(p.slug, { tier: p.data_tier, shiny_tier: p.data_shiny }); if (p.tier === p.data_tier && p.shiny_tier === p.data_shiny) edits.delete(p.slug); save.disabled = !edits.size; save.textContent = edits.size ? `Save Changes (${edits.size})` : 'Save Changes'; draw(); });
-      const was = document.createElement('div'); was.className = 'tf-was'; was.textContent = p.tier !== p.data_tier || p.shiny_tier !== p.data_shiny ? `Original: ${nameOf(p.data_tier)} / ${nameOf(p.data_shiny)}` : '';
-      const nm = document.createElement('b'); nm.textContent = p.name;
-      tr.append(td(String(p.dex).padStart(3, '0')), td(nm, was), td(sel(cur.tier, (e) => set('tier', e.target.value))), td(sel(cur.shiny_tier, (e) => set('shiny_tier', e.target.value))), td(back));
+      const tr = document.createElement('tr');
+      const nm = document.createElement('td'); const b = document.createElement('b'); b.textContent = p.name; nm.append(b);
+      tr.append(td(String(p.dex).padStart(3, '0')), nm, td(`${nameOf(p.tier)} · ${SHARE[p.group] || ''}`), td(`${nameOf(p.shiny_tier)} · ${SHARE[p.shiny_group] || ''}`));
       return tr;
     }));
-    if (!rows.length) { const tr = document.createElement('tr'); tr.innerHTML = '<td colspan="5">No Pokémon match.</td>'; body.replaceChildren(tr); }
+    if (!rows.length) { const tr = document.createElement('tr'); tr.innerHTML = '<td colspan="4">No Pokémon match.</td>'; body.replaceChildren(tr); }
   };
-  const load = async () => {
+  try {
     const j = await (await fetch('/admin/wild/tiers', { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
     tiers = j.tiers; list = j.species;
-    if (filter.options.length === 1) for (const t of tiers) { const o = document.createElement('option'); o.value = t.key; o.textContent = t.name; filter.append(o); }
+    for (const t of tiers) { const o = document.createElement('option'); o.value = t.key; o.textContent = t.name; filter.append(o); }
     draw();
-  };
-  try { await load(); } catch (_) { body.innerHTML = '<tr><td colspan="5">No connection.</td></tr>'; }
-  search.addEventListener('input', draw); filter.addEventListener('change', draw); only.addEventListener('change', draw);
-  save.addEventListener('click', async () => {
-    save.disabled = true;
-    try {
-      const r = await fetch('/admin/wild/tiers', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ changes: [...edits].map(([slug, e]) => ({ slug, tier: e.tier, shiny_tier: e.shiny_tier })) }) });
-      const j = await r.json().catch(() => ({}));
-      said.textContent = r.ok ? j.text : (j.error || 'The rarities weren’t saved. Try again.');
-      if (r.ok) { edits.clear(); save.textContent = 'Save Changes'; await load(); } else save.disabled = false;
-    } catch (_) { said.textContent = 'No connection.'; save.disabled = false; }
-  });
+  } catch (_) { body.innerHTML = '<tr><td colspan="4">No connection.</td></tr>'; }
+  search.addEventListener('input', draw); filter.addEventListener('change', draw);
 })();
 (async () => {
   // Open All Regions (the owner, 21 Nov 2026).

@@ -41,11 +41,13 @@ function load(url) {
   return models.get(url);
 }
 
-let R = null;
+let R = null, lost = 0;
 function renderer() {
   if (R) return R;
   const c = document.createElement('canvas');
   R = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  // (release 33a: if the device takes its drawing surface back, it is asked for again rather than left blank)
+  c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost++; });
   R.setPixelRatio(1);
   R.setClearColor(0x000000, 0);
   R.outputColorSpace = THREE.SRGBColorSpace;
@@ -512,6 +514,8 @@ async function view(canvas, o) {
       return { x0: x0 * 4, y0: y0 * 4, x1: (x1 + 1) * 4, y1: (y1 + 1) * 4, w: S, h: S };
     },
   };
+  // (release 33a: its shading made ready before it is shown, or it can stay invisible for seconds on a slow device)
+  try { const r = renderer(); if (r.compileAsync) await r.compileAsync(scene, camera); } catch (_) { /* drawn as it comes */ }
   views.add(v); wake();
   return v;
 }
@@ -525,8 +529,23 @@ async function battle(img, o) {
   canvas.setAttribute('aria-hidden', 'true');
   canvas.width = canvas.height = 512;
   const v = await view(canvas, o);
-  // (its first drawing can come out empty while its look is still being prepared: measured once it is really drawn)
-  for (let i = 0; i < 30; i++) { const b = v.box(); if (!b.empty) { const keep = b; v.box = () => keep; break; } await new Promise((r) => requestAnimationFrame(r)); }
+  // (its first drawings can come out empty or in part while its look is still being prepared: measured once it is
+  // really drawn, the same three times running; release 33a: until then the battle keeps its moving picture, and if it
+  // is never drawn the 3D one isn't used)
+  const measure = v.box;
+  {
+    const t0 = performance.now(); let prev = null, same = 0, kept = null;
+    while (!kept && performance.now() - t0 < 12000) {
+      const b = measure(), ok = !b.empty && b.y1 - b.y0 >= 24 && b.x1 - b.x0 >= 12;
+      if (ok && prev && Math.abs((b.y1 - b.y0) - (prev.y1 - prev.y0)) <= 10 && Math.abs((b.x1 - b.x0) - (prev.x1 - prev.x0)) <= 10) { if (++same >= 2) kept = b; } else same = 0;
+      prev = ok ? b : null;
+      await new Promise((r) => setTimeout(r, ok ? 70 : 140));
+    }
+    if (!kept) { v.dispose(); throw new Error('not drawn'); }
+    v.box = () => kept;
+    // (looked at again a little later: if it has grown since, as a part still being prepared came in, sized anew)
+    for (const ms of [1500, 4000]) setTimeout(() => { if (!v.alive()) return; const b = measure(); if (!b.empty && (b.y1 - b.y0 > (kept.y1 - kept.y0) * 1.1 || b.x1 - b.x0 > (kept.x1 - kept.x0) * 1.1)) { kept = b; if (v.onbox) v.onbox(); } }, ms);
+  }
   // (in a menu nothing sizes it, so the picture is framed on its body: about three quarters of it, centred)
   if (o.side === 'menu') {
     const b = v.box(), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, span = Math.max(40, b.x1 - b.x0, b.y1 - b.y0) / 0.76;
@@ -559,7 +578,7 @@ async function battle(img, o) {
     // its place and size on the page (before any of its moves, which follow below)
     const w = img.offsetWidth, h = img.offsetHeight;
     const px = Math.round(Math.max(w, h) * dpr);
-    if (px > 0 && Math.abs(px - canvas.width) > 2) { canvas.width = canvas.height = Math.min(1400, px); }
+    if (px > 0 && Math.abs(Math.min(1000, px) - canvas.width) > 2) { canvas.width = canvas.height = Math.min(1000, px); } // (release 33a: 1,000 at most: larger ones ran a phone out of drawing memory)
     Object.assign(canvas.style, { left: `${img.offsetLeft}px`, top: `${img.offsetTop}px`, width: `${w}px`, height: `${h}px`, transform: st.transform, transformOrigin: st.transformOrigin, filter: st.filter, opacity: st.opacity, visibility: st.visibility, zIndex: st.zIndex });
     requestAnimationFrame(follow);
   };
@@ -594,4 +613,4 @@ function mount(canvas, o) {
 
 // (the study of every model: build one and report its skeleton and how it stands)
 async function audit(url) { const m = await build({ url, traits: null }); return m.info; }
-window.WA3D = { battle, mount, PH, audit };
+window.WA3D = { battle, mount, PH, audit, lost: () => lost };

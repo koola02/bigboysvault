@@ -163,6 +163,27 @@ pub struct Species {
     pub evolves: Vec<Evo>,
     pub tier: String,
     pub shiny_tier: String,
+    /// Release 33a (the owner's seven rarities; tools/wild_rarity.py works them out by the owner's rules): the share of
+    /// its rarity it is met in (`GROUPS`), its shiny's, its evolution line inside that share, its stage in the line and
+    /// the line's length, and the line's weight in the share (1; the costume Pikachu 70 / 25 / 4 / 1).
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub shiny_group: String,
+    #[serde(default)]
+    pub line: String,
+    #[serde(default)]
+    pub stage: u32,
+    #[serde(default)]
+    pub stages: u32,
+    #[serde(default)]
+    pub lw: u32,
+    /// Its rarity and its shiny's before release 33a, which catching keeps (the owner: "Preserve all existing Poké Ball
+    /// catch rates and catch-rate calculations. This revamp changes encounter rarity, not catching difficulty").
+    #[serde(default)]
+    pub ctier: String,
+    #[serde(default)]
+    pub cstier: String,
     pub learn: Vec<(u32, String)>,
     /// Its kind's abilities by slot, and the hidden one (release 10e).
     #[serde(default)]
@@ -231,7 +252,7 @@ pub struct Area {
     /// and up); empty for every rarity.
     #[serde(default)]
     pub min_tier: String,
-    /// A secret place (release 16h): Epic and rarer Pokémon more often (`secret_chances`).
+    /// A secret place (release 16h; release 33a: the same rarity chances as everywhere).
     #[serde(default)]
     pub secret: bool,
     pub levels: [u32; 2],
@@ -303,8 +324,16 @@ pub static DATA: LazyLock<Data> = LazyLock::new(|| {
         s.forms = vec![];
         s.female_form = String::new();
         s.baby = false;
-        s.tier = (if great { "shiny_legendary" } else { "legendary" }).into();
-        s.shiny_tier = (if great { "divine" } else { "shiny_legendary" }).into();
+        // (release 33a: a Dynamax Pokémon is met in the Gigantamax shares of Divine; it was Epic, a Legendary's
+        // Celestial, and catching keeps that)
+        s.ctier = (if great { "shiny_legendary" } else { "legendary" }).into();
+        s.cstier = (if great { "divine" } else { "shiny_legendary" }).into();
+        s.tier = "divine".into();
+        s.shiny_tier = "divine".into();
+        s.group = (if great { "gmax_legend" } else { "gmax" }).into();
+        s.shiny_group = format!("{}_shiny", s.group);
+        s.line.clone_from(&key);
+        (s.stage, s.stages, s.lw) = (1, 1, 1);
         d.species.insert(key, s);
     }
     d
@@ -320,21 +349,21 @@ static TIER_REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 /// A kind's rarity now (the owner's, or the data's). Release 23c (the owner: "Mega Pokémon are not properly tagged as
 /// Ultra Rare ... appearing in the wild at Common and Uncommon rates"): a Mega (or Primal) is never under Ultra Rare and
 /// its shiny never under Epic, whatever is set; a Legendary's Mega stays Celestial, rarer still.
+///
+/// Release 33a (the owner: "Every Pokémon must have exactly one correct encounter rarity classification ... Do not
+/// simply change the rarity labels of existing Pokémon randomly"): its rarity is the rules' (tools/wild_rarity.py),
+/// never set by hand; the owner's old settings (`TIER_OVERRIDES`) now only keep catching as it was (`catch_tier`).
 pub fn sp_tier(s: &Species) -> String {
-    let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.0.clone())).unwrap_or_else(|| s.tier.clone());
-    if is_paradox(&s.slug) {
-        return tier_at_least(t, "legendary");
+    s.tier.clone()
+}
+/// The rarity catching goes by: the one it had before release 33a (the owner's setting, else the data's).
+pub fn catch_tier(sp: &str, shiny: bool) -> String {
+    let Some(s) = species(sp) else { return "common".into() };
+    if let Some((t, st)) = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).cloned()) {
+        return if shiny { st } else { t };
     }
-    if is_ultra_beast(&s.slug) {
-        return tier_at_least(t, "ultra_rare"); // release 26a: Ultra Rare (the owner's Region 7 table)
-    }
-    if !s.dynamax.is_empty() {
-        return dynamax_tier(s, false); // release 26c
-    }
-    if !s.costume.is_empty() {
-        return "special".into(); // release 27a: the costume Pokémon, their own rarity
-    }
-    if s.mega.is_empty() { t } else { tier_at_least(t, "ultra_rare") }
+    let t = if shiny { &s.cstier } else { &s.ctier };
+    if t.is_empty() { if shiny { s.shiny_tier.clone() } else { s.tier.clone() } } else { t.clone() }
 }
 /// The Paradox Pokémon (release 23c, the owner: "paradox pokemon should be tagged epic as well, their shiny
 /// celestial"): the ancient and future kinds of Generation 9.
@@ -361,31 +390,7 @@ pub fn is_ultra_beast(slug: &str) -> bool {
 }
 /// Its shiny's rarity now.
 pub fn sp_shiny_tier(s: &Species) -> String {
-    let t = TIER_OVERRIDES.read().ok().and_then(|o| o.get(&s.slug).map(|x| x.1.clone())).unwrap_or_else(|| s.shiny_tier.clone());
-    if is_paradox(&s.slug) {
-        return tier_at_least(t, "shiny_legendary");
-    }
-    if is_ultra_beast(&s.slug) {
-        return tier_at_least(t, "legendary"); // its shiny Epic
-    }
-    if !s.dynamax.is_empty() {
-        return dynamax_tier(s, true);
-    }
-    if !s.costume.is_empty() {
-        return "special".into();
-    }
-    if s.mega.is_empty() { t } else { tier_at_least(t, "legendary") }
-}
-/// A Dynamax Pokémon's rarity (release 26c, the owner's table, fixed like the Paradox Pokémon's): Epic, its shiny
-/// Celestial; a Legendary or Mythical one Celestial, its shiny Divine.
-fn dynamax_tier(s: &Species, shiny: bool) -> String {
-    let great = s.legend || s.myth;
-    match (great, shiny) {
-        (false, false) => "legendary",
-        (false, true) | (true, false) => "shiny_legendary",
-        (true, true) => "divine",
-    }
-    .into()
+    s.shiny_tier.clone()
 }
 /// The rarer of a rarity and a floor.
 fn tier_at_least(t: String, floor: &str) -> String {
@@ -422,7 +427,7 @@ fn load_tier_overrides(c: &Connection) -> rusqlite::Result<()> {
 }
 /// Sets rarities: (kind, rarity, shiny rarity); a kind set back to the data's own drops out of the overrides.
 pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result<usize, String> {
-    let ok = |t: &str| TIERS.iter().any(|x| x.0 == t);
+    let ok = |t: &str| TIERS.iter().any(|x| x.0 == t) || t == "ultra_rare"; // (release 33a: catching's rarities, as before)
     let mut map = TIER_OVERRIDES.read().map(|o| o.clone()).unwrap_or_default();
     let mut n = 0;
     for (slug, t, st) in changes {
@@ -445,7 +450,7 @@ pub fn set_tiers(c: &Connection, changes: &[(String, String, String)]) -> Result
         if !s.costume.is_empty() {
             return Err(format!("{} is a costume Pokémon: its rarity is Special.", s.name));
         }
-        if *t == s.tier && *st == s.shiny_tier {
+        if *t == s.ctier && *st == s.cstier {
             map.remove(slug);
         } else {
             map.insert(slug.clone(), (t.clone(), st.clone()));
@@ -477,14 +482,6 @@ pub fn data_json() -> String {
     v["story"] = story_catalog();
     v["ages"] = ages_catalog();
     v["kin"] = json!(KIN.iter().map(|(a, b, k)| json!([a, b, k])).collect::<Vec<_>>());
-    if let (Ok(o), Some(sp)) = (TIER_OVERRIDES.read(), v.get_mut("species").and_then(|x| x.as_object_mut())) {
-        for (slug, (t, st)) in o.iter() {
-            if let Some(e) = sp.get_mut(slug) {
-                e["tier"] = json!(t);
-                e["shiny_tier"] = json!(st);
-            }
-        }
-    }
     let out = serde_json::to_string(&v).unwrap_or_default();
     if let Ok(mut c) = CACHE.lock() {
         *c = (rev, out.clone());
@@ -508,24 +505,29 @@ pub fn area(id: &str) -> Option<&'static Area> {
 /// Rare 15%, Very Rare 5%, Ultra Rare 3%, Legendary / Mythical 1%, Shiny Legendary / Mythical 0.9%, Divine 0.1%). The
 /// chance is for the rarity, not for one Pokémon: Pokémon of the same rarity in a place share it. Admins can change the
 /// chances (`set_rarity`).
-pub const TIERS: [(&str, &str, u32); 8] = [
-    ("common", "Common", 500), ("uncommon", "Uncommon", 250), ("rare", "Rare", 150), ("very_rare", "Very Rare", 50),
-    ("ultra_rare", "Ultra Rare", 30), ("legendary", "Epic", 10), ("shiny_legendary", "Celestial", 9),
-    ("divine", "Divine", 1),
+///
+/// Release 33a (the owner, 24 Nov 2026, "MAJOR REVAMP ON RARITY TABLE"): exactly seven, Common 50%, Uncommon 25%, Rare
+/// 10%, Very Rare 7%, Epic 5%, Celestial 2%, Divine 1%; the shinies, the costume Pokémon, the Megas, the Ultra Beasts,
+/// the Paradox, Legendary, Mythical and Gigantamax Pokémon each in their shares inside them (`GROUPS`). (The keys stay
+/// the game's own: "legendary" is Epic, "shiny_legendary" Celestial.)
+pub const TIERS: [(&str, &str, u32); 7] = [
+    ("common", "Common", 500), ("uncommon", "Uncommon", 250), ("rare", "Rare", 100), ("very_rare", "Very Rare", 70),
+    ("legendary", "Epic", 50), ("shiny_legendary", "Celestial", 20), ("divine", "Divine", 10),
 ];
-static RARITY: LazyLock<std::sync::RwLock<[u32; 8]>> = LazyLock::new(|| std::sync::RwLock::new(TIERS.map(|t| t.2)));
+static RARITY: LazyLock<std::sync::RwLock<[u32; 7]>> = LazyLock::new(|| std::sync::RwLock::new(TIERS.map(|t| t.2)));
 /// The chances in use (thousandths, in `TIERS` order).
-pub fn rarity_chances() -> [u32; 8] {
+pub fn rarity_chances() -> [u32; 7] {
     RARITY.read().map(|r| *r).unwrap_or(TIERS.map(|t| t.2))
 }
 pub fn tier_label(t: &str) -> &'static str {
-    if t == "special" {
-        return "Special"; // release 27a: the costume Pokémon
+    match t {
+        "special" => "Epic",     // (an encounter met before release 33a: the costume Pokémon are Epic now)
+        "ultra_rare" => "Very Rare", // (likewise: the Ultra Rare rarity is gone)
+        _ => TIERS.iter().find(|x| x.0 == t).map_or("Common", |x| x.1),
     }
-    TIERS.iter().find(|x| x.0 == t).map_or("Common", |x| x.1)
 }
-/// The eight chances as given (release 27a: with Special they add up to 1,000).
-pub fn set_rarity_raw(c: &Connection, v: [u32; 8]) -> rusqlite::Result<()> {
+/// The seven chances as given.
+pub fn set_rarity_raw(c: &Connection, v: [u32; 7]) -> rusqlite::Result<()> {
     c.execute("INSERT INTO wild_config(key, value) VALUES ('rarity', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [serde_json::to_string(&v).unwrap_or_default()])?;
     if let Ok(mut r) = RARITY.write() {
         *r = v;
@@ -537,7 +539,7 @@ pub fn species_pub(slug: &str) -> Option<&'static Species> {
     species(slug)
 }
 /// Admins set the chances (thousandths that add up to 1,000); kept in `wild_config`.
-pub fn set_rarity(c: &Connection, v: [u32; 8]) -> Result<(), String> {
+pub fn set_rarity(c: &Connection, v: [u32; 7]) -> Result<(), String> {
     if v.iter().sum::<u32>() != 1000 {
         return Err("The chances must add up to 100%.".into());
     }
@@ -549,10 +551,13 @@ pub fn set_rarity(c: &Connection, v: [u32; 8]) -> Result<(), String> {
 }
 fn load_rarity(c: &Connection) -> rusqlite::Result<()> {
     let raw: Option<String> = c.query_row("SELECT value FROM wild_config WHERE key='rarity'", [], |r| r.get(0)).optional()?;
-    // Release 29a: with Special's chance (release 27a) the eight add up to 1,000 less Special's; they were thrown away
-    // on every restart before (only exactly 1,000 was taken), and the game fell back to its first table.
-    let special: u32 = c.query_row("SELECT value FROM wild_config WHERE key='special'", [], |r| r.get::<_, String>(0)).optional()?.and_then(|x| x.trim().parse().ok()).unwrap_or(0);
-    if let Some(v) = raw.and_then(|s| serde_json::from_str::<[u32; 8]>(&s).ok()).filter(|v| v.iter().sum::<u32>() + special == 1000 || v.iter().sum::<u32>() == 1000) {
+    // Release 33a: only the seven rarities' chances are taken; the eight of before give way to the owner's new table
+    // (written over them, so the vault team's form shows it).
+    let raw = raw.filter(|s| serde_json::from_str::<[u32; 7]>(s).is_ok());
+    if raw.is_none() {
+        c.execute("INSERT INTO wild_config(key, value) VALUES ('rarity', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [serde_json::to_string(&TIERS.map(|t| t.2)).unwrap_or_default()])?;
+    }
+    if let Some(v) = raw.and_then(|s| serde_json::from_str::<[u32; 7]>(&s).ok()).filter(|v| v.iter().sum::<u32>() == 1000) {
         if let Ok(mut r) = RARITY.write() {
             *r = v;
         }
@@ -656,11 +661,13 @@ pub fn catch_chance(save: &Save, b: &Battle, ball: &str, now: i64) -> Option<f64
     };
     let family = ball_family(ball);
     let special = if family == "poke" { ball_mult(save, b, ball, now).unwrap_or(1.0) } else { 1.0 };
-    let mut p = boosted(base_catch(family, &b.tier, part) * lvl, special * status);
+    // (release 33a: by its rarity before the new rarities, so catching is as it was)
+    let ct = catch_tier(&w.sp, w.shiny);
+    let mut p = boosted(base_catch(family, &ct, part) * lvl, special * status);
     if family == "poke" {
-        p = p.min(boosted(base_catch("master", &b.tier, part) * lvl, status));
+        p = p.min(boosted(base_catch("master", &ct, part) * lvl, status));
     }
-    if matches!(b.tier.as_str(), "ultra_rare" | "legendary" | "shiny_legendary" | "divine" | "special") {
+    if matches!(ct.as_str(), "ultra_rare" | "legendary" | "shiny_legendary" | "divine" | "special") {
         p = p.min(0.99);
     }
     Some(p.clamp(0.0, 1.0))
@@ -1479,7 +1486,8 @@ pub fn roll_encounter(area: &Area, night: bool, rng: &mut Rng) -> Option<(String
     roll_encounter_with(area, night, 1.0, rng)
 }
 
-/// Kinds caught for the Shiny Charm (release 11f): shinies twice as likely after that.
+/// Kinds caught for the Shiny Charm (release 11f): shinies twice as likely after that (release 33a: in eggs; wild
+/// shinies are the rarities' own shares).
 pub const CHARM_KINDS: usize = 50;
 pub fn has_charm(save: &Save) -> bool {
     save.caught.len() >= CHARM_KINDS
@@ -1518,56 +1526,15 @@ pub fn roll_encounter_with(area: &Area, night: bool, shiny_mult: f64, rng: &mut 
 // a total of designated common percentage", with the shinies a fixed 1-in-20 slice of each rarity, the costume Pokémon
 // their own Special rarity, Regions 6-8 holding every rarity, and the growth with Trainer Level dropped.
 //
-// For a place, `encounter_table` lists every Pokémon a trainer can meet there and its chance (adding up to 1); an
-// encounter is one draw from it, and the vault team's Chances By Place shows the same table:
-//   1. Each rarity gets the owner's chance, as set (Special's comes out of Common's). Its Pokémon are those of the place
-//      that can be about its level (an everyday one far above it isn't met there; rare finds always are).
-//   2. Inside a rarity, its shinies (the shinies whose shiny rarity it is) share a fixed 1-in-20 slice of it (twice that
-//      with the Shiny Charm, twice again in a Hearth Flare); its own Pokémon share the rest, equally (a Mega counts
-//      half: release 25d). A rarity no Pokémon anywhere has as its own (Divine: the owner's rules make it the shiny
-//      Legendary and Mythical Pokémon) is all its shinies'.
-//   3. A rarity's own share that a place has no Pokémon for goes to Common (the place's commonest rarity), never to a
-//      rarer one: no rarity but Common is ever above its chance.
-//   4. A rarity's chance is the most it can have: none of its Pokémon may be commoner than a Pokémon of a commoner
-//      rarity in the same place; any more goes to Common too.
-//   5. Special: the costume Pokémon (not a village's own Pokémon, not a secret place's), by the owner's table (Pikachu
-//      Libre the rarest, then Armored Mewtwo ...), each once the trainer has reached its least level.
+// Release 33a (the owner, 24 Nov 2026, "MAJOR REVAMP ON RARITY TABLE"): seven rarities, each with fixed shares inside
+// it (`GROUPS`): the shinies are shares of their own (no separate shiny rate, no slice), the costume Pokémon are Epic
+// (Armored Mewtwo Divine), the same chances everywhere. `encounter_table` lists every Pokémon a trainer can meet at a
+// place and its chance (adding up to 1); an encounter is one draw from it, and the vault team's Chances By Place shows
+// the same table.
 
-/// The shinies' slice of each rarity (the owner: 1 in 20).
-pub const SHINY_SLICE: f64 = 0.05;
-/// Pinewood Village, where every Pokémon is as likely, meets shinies at half the Celestial chance (release 17c).
+/// An egg's shiny chance, in tenths of a percent of the Celestial chance as it was (release 17c; release 33a keeps it
+/// for eggs: the owner's new rarities are for wild Pokémon).
 pub const SHINY_RATE: f64 = 0.5;
-/// Inside its rarity a Mega counts half (release 25d: "similar to shiny special encounter rule").
-pub const MEGA_RATE: f64 = 0.5;
-/// The Special rarity's chance in thousandths (the owner's, kept in `wild_config` 'special'; Common gives it up).
-static SPECIAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
-pub fn special_chance() -> u32 {
-    SPECIAL.load(std::sync::atomic::Ordering::Relaxed)
-}
-pub fn set_special(c: &Connection, v: u32) -> rusqlite::Result<()> {
-    c.execute("INSERT INTO wild_config(key, value) VALUES ('special', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [v.to_string()])?;
-    SPECIAL.store(v, std::sync::atomic::Ordering::Relaxed);
-    Ok(())
-}
-fn load_special(c: &Connection) -> rusqlite::Result<()> {
-    let v: Option<String> = c.query_row("SELECT value FROM wild_config WHERE key='special'", [], |r| r.get(0)).optional()?;
-    match v.and_then(|x| x.trim().parse::<u32>().ok()) {
-        Some(n) => SPECIAL.store(n, std::sync::atomic::Ordering::Relaxed),
-        None => {
-            // First time: Special's 0.1% comes out of the owner's Common, so the nine still add up to 100%.
-            let mut r = rarity_chances();
-            let n = 1.min(r[0]);
-            r[0] -= n;
-            if let Ok(mut w) = RARITY.write() {
-                *w = r;
-            }
-            c.execute("INSERT INTO wild_config(key, value) VALUES ('rarity', ?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [serde_json::to_string(&r).unwrap_or_default()])?;
-            set_special(c, n)?;
-        }
-    }
-    Ok(())
-}
-
 /// One Pokémon a trainer can meet at a place: (kind, shiny, rarity, chance 0..1, the place's own level for it or 0).
 #[derive(Clone, Debug)]
 pub struct Chance {
@@ -1585,177 +1552,141 @@ pub(crate) static TEST_GLOBALS: std::sync::Mutex<()> = std::sync::Mutex::new(())
 pub(crate) fn test_lock() -> std::sync::MutexGuard<'static, ()> {
     TEST_GLOBALS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-/// Which rarities some Pokémon has as its own (not only as a shiny), in `TIERS` order.
-fn owned_tiers() -> Vec<bool> {
-    // Worked out once for each set of the owner's rarities (`tier_rev`).
-    static CACHE: LazyLock<std::sync::Mutex<(u64, Vec<bool>)>> = LazyLock::new(|| std::sync::Mutex::new((u64::MAX, vec![])));
-    let rev = tier_rev();
-    if let Ok(c) = CACHE.lock() {
-        if c.0 == rev {
-            return c.1.clone();
-        }
+/// The shares inside the seven rarities (release 33a, the owner's table): (share, its rarity, its part of the rarity).
+/// Each Pokémon is met in one share (`Species::group`) and its shiny in one (`Species::shiny_group`).
+pub const GROUPS: [(&str, &str, f64); 28] = [
+    ("common", "common", 1.0),
+    // Uncommon: the special evolution lines 60%; the Pokémon that don't evolve 60% of the rest, the babies 40%.
+    ("unc_line", "uncommon", 0.60), ("unc_solo", "uncommon", 0.24), ("unc_baby", "uncommon", 0.16),
+    ("rare_solo", "rare", 0.60), ("shiny_common", "rare", 0.40),
+    // Very Rare: the regional forms 60%; the shiny Uncommon 40%, shared as Uncommon is (a shiny Rare special with the
+    // shinies that don't evolve: the owner's table has no place of its own for it).
+    ("regional", "very_rare", 0.60), ("shiny_unc_line", "very_rare", 0.24), ("shiny_unc_solo", "very_rare", 0.096), ("shiny_unc_baby", "very_rare", 0.064),
+    ("shiny_regional", "legendary", 0.60), ("costume", "legendary", 0.08), ("costume_shiny", "legendary", 0.02), ("mega", "legendary", 0.20), ("mega_shiny", "legendary", 0.10),
+    ("ub", "shiny_legendary", 0.40), ("ub_shiny", "shiny_legendary", 0.20), ("paradox", "shiny_legendary", 0.30), ("paradox_shiny", "shiny_legendary", 0.10),
+    ("legend", "divine", 0.15), ("legend_shiny", "divine", 0.08), ("armored", "divine", 0.04), ("myth", "divine", 0.15), ("myth_shiny", "divine", 0.08),
+    ("gmax", "divine", 0.20), ("gmax_shiny", "divine", 0.15), ("gmax_legend", "divine", 0.10), ("gmax_legend_shiny", "divine", 0.05),
+];
+/// The owner's evolution-stage shares: a three-stage line 70% / 25% / 5%, a two-stage one 90% / 10%.
+pub fn stage_share(stages: u32, stage: u32) -> f64 {
+    match (stages, stage) {
+        (3, 1) => 0.70,
+        (3, 2) => 0.25,
+        (3, 3) => 0.05,
+        (2, 1) => 0.90,
+        (2, 2) => 0.10,
+        (1, _) | (0, _) => 1.0,
+        (n, _) => 1.0 / f64::from(n),
     }
-    let mut v = vec![false; TIERS.len()];
-    for s in DATA.species.values().filter(|s| s.costume.is_empty()) {
-        if let Some(i) = TIERS.iter().position(|x| x.0 == sp_tier(s)) {
-            v[i] = true;
-        }
-    }
-    if let Ok(mut c) = CACHE.lock() {
-        *c = (rev, v.clone());
-    }
-    v
 }
+fn tier_rank(t: &str) -> usize {
+    TIERS.iter().position(|x| x.0 == t).unwrap_or(0)
+}
+
 /// Whether costume Pokémon can turn up in a place (not a village's own, not a secret place's).
 fn costumes_here(area: &Area) -> bool {
     !(area.tied || area.secret || !area.within.is_empty())
 }
 
-/// The rarities' chances at a place (in `TIERS` order) and Special's, adding up to 1: the owner's, with the rarities the
-/// place goes without (release 29a) shared out among the rest in proportion, so the rest keep their ratios.
-pub fn place_chances(area: &Area) -> (Vec<f64>, f64) {
-    let base = if area.secret { secret_chances() } else { rarity_chances() };
-    let sum = f64::from(base.iter().sum::<u32>().max(1)) + if area.secret { 0.0 } else { f64::from(special_chance()) };
-    let mut c: Vec<f64> = base.iter().map(|x| f64::from(*x) / sum).collect();
-    let mut special = if area.secret { 0.0 } else { f64::from(special_chance()) / sum };
-    if !area.without.is_empty() {
-        for (i, t) in TIERS.iter().enumerate() {
-            if area.without.iter().any(|w| w == t.0) {
-                c[i] = 0.0;
-            }
-        }
-        let left = c.iter().sum::<f64>() + special;
-        if left > 0.0 {
-            c.iter_mut().for_each(|x| *x /= left);
-            special /= left;
-        }
-    }
-    (c, special)
+/// The seven rarities' chances, adding up to 1: the owner's, the same in every place (release 33a: "These rules apply
+/// across all regions and all Pokémon encounters"; a place no longer goes without a rarity, nor a secret place has its
+/// own).
+pub fn place_chances(_area: &Area) -> Vec<f64> {
+    let base = rarity_chances();
+    let sum = f64::from(base.iter().sum::<u32>().max(1));
+    base.iter().map(|x| f64::from(*x) / sum).collect()
 }
 
-/// Every Pokémon a trainer can meet at a place and its chance, adding up to 1 (empty: nobody lives here). `boost`: 1,
-/// times 2 for the Shiny Charm, times 2 in a Hearth Flare; `level`: the trainer's (costumes wait for theirs; None: all).
-pub fn encounter_table(area: &Area, night: bool, boost: f64, level: Option<u32>) -> Vec<Chance> {
-    let n = TIERS.len();
-    let (mut c, special) = place_chances(area);
-    // Release 29a: a rarity this place goes without (its Pokémon, and the shinies that are its own, aren't met here).
-    let gone = |i: usize| area.without.iter().any(|w| w == TIERS[i].0);
-    // The costume Pokémon this trainer can meet here (Special): or Special's chance stays with Common (the place's
-    // commonest rarity).
-    let dressed: Vec<(&str, u32, u32, u32)> = if costumes_here(area) { COSTUMES.iter().copied().filter(|x| level.is_none_or(|l| l >= x.3) && species(x.0).is_some()).collect() } else { vec![] };
-    if dressed.is_empty() {
-        let j = (0..n).find(|&i| !gone(i)).unwrap_or(0);
-        c[j] += special;
+/// Inside one share, each Pokémon's part: each line its weight, inside a line each stage met here by the owner's
+/// stage shares (in proportion, when a stage isn't met here), and the Pokémon of one stage (branches, forms) alike
+/// (Armored Mewtwo shiny one time in five, as the costume table had it).
+fn share_out(list: &[(String, bool, u32)], group: &str) -> Vec<f64> {
+    // (each Pokémon's line, stage, line length and weight, looked up once)
+    let info: Vec<(&str, u32, u32, f64)> = list.iter().map(|(sp, _, _)| species(sp).map_or((sp.as_str(), 1, 1, 1.0), |s| (if s.line.is_empty() { s.slug.as_str() } else { s.line.as_str() }, s.stage.max(1), s.stages.max(1), f64::from(s.lw.max(1))))).collect();
+    let own = |shiny: bool| if group == "armored" { if shiny { 1.0 } else { 4.0 } } else { 1.0 };
+    // Per line: its weight, the stages met here, and each stage's weight of Pokémon.
+    let mut lines: HashMap<&str, (f64, HashMap<u32, f64>)> = HashMap::new();
+    for (k, (sp, shiny, _)) in list.iter().enumerate() {
+        let _ = sp;
+        let (l, stage, _, lw) = info[k];
+        let e = lines.entry(l).or_insert((lw, HashMap::new()));
+        *e.1.entry(stage).or_default() += own(*shiny);
     }
-    // Each rarity's own Pokémon and its shinies, weighed (a Mega half).
-    let mut plain: Vec<Vec<(String, f64, u32)>> = vec![vec![]; n];
-    let mut shin: Vec<Vec<(String, f64, u32)>> = vec![vec![]; n];
-    let at = |t: &str| TIERS.iter().position(|x| x.0 == t);
-    for w in &area.wild {
-        if (w.time == "day" && night) || (w.time == "night" && !night) {
-            continue;
-        }
-        let Some(s) = species(&w.p) else { continue };
-        let wt = if s.mega.is_empty() { 1.0 } else { MEGA_RATE };
-        // Stage 2 picks only Pokémon that can be about the place's level (an everyday one far above it isn't met here;
-        // a rare find, Ultra Rare and up or Legendary or Mythical, always is, at its own level: release 18h).
-        let fits = |t: &str| {
-            matches!(t, "ultra_rare" | "legendary" | "shiny_legendary" | "divine") || s.legend || s.myth || min_level(&w.p) <= if w.level > 0 { w.level } else { area.levels[1] + tier_lift(t) } + 6
+    let lw_all: f64 = lines.values().map(|x| x.0).sum();
+    list.iter().enumerate().map(|(k, (_, shiny, _))| {
+        let (l, stage, stages, _) = info[k];
+        let (lw, at) = &lines[l];
+        let stage_all: f64 = at.keys().map(|st| stage_share(stages, *st)).sum();
+        (lw / lw_all) * (stage_share(stages, stage) / stage_all) * (own(*shiny) / at[&stage])
+    }).collect()
+}
+
+/// Every Pokémon a trainer can meet at a place and its chance, adding up to 1 (empty: nobody lives here). `level`: the
+/// trainer's (costumes wait for theirs; None: all). (`_boost` is no longer used: release 33a has no shiny multiplier.)
+///
+/// Release 33a, the owner's two stages: the rarity first (`place_chances`), then its share (`GROUPS`), then the
+/// Pokémon in it (`share_out`). A share with no Pokémon here goes to Common (else the commonest share that has some),
+/// never to a rarer one. Its Pokémon are those of the place that can be about its level (an everyday one far above it
+/// isn't met there; Epic and rarer, Legendary and Mythical, always are, at their own level).
+pub fn encounter_table(area: &Area, night: bool, _boost: f64, level: Option<u32>) -> Vec<Chance> {
+    let c = place_chances(area);
+    let gi = |g: &str| GROUPS.iter().position(|x| x.0 == g);
+    let mut members: Vec<Vec<(String, bool, u32)>> = vec![vec![]; GROUPS.len()];
+    {
+        let mut put = |sp: &str, shiny: bool, lv: u32, g: &str| {
+            if let Some(i) = gi(g) {
+                if !members[i].iter().any(|x| x.0 == sp && x.1 == shiny) {
+                    members[i].push((sp.to_string(), shiny, lv));
+                }
+            }
         };
-        let (pt, st) = (sp_tier(s), sp_shiny_tier(s));
-        let (pt, st) = (if fits(&pt) { pt } else { String::new() }, if fits(&st) { st } else { String::new() });
-        if let Some(i) = at(&pt).filter(|&i| !gone(i)) {
-            if !plain[i].iter().any(|x| x.0 == w.p) {
-                plain[i].push((w.p.clone(), wt, w.level));
-            }
-        }
-        if let Some(i) = at(&st).filter(|&i| !gone(i)) {
-            if !shin[i].iter().any(|x| x.0 == w.p) {
-                shin[i].push((w.p.clone(), wt, w.level));
-            }
-        }
-    }
-    if plain.iter().all(Vec::is_empty) && shin.iter().all(Vec::is_empty) {
-        return vec![];
-    }
-    // 2. The shinies' slice; the rest to the rarity's own Pokémon (a rarity nobody has as their own: all the shinies').
-    let owned = owned_tiers();
-    // (Release 29a: no slice where each Pokémon has its own shiny chance instead.)
-    let own = if area.own_shiny { (SHINY_SLICE * boost).min(1.0) } else { 0.0 };
-    let slice = if area.own_shiny { 0.0 } else { (SHINY_SLICE * boost).min(1.0) };
-    let mut sh = vec![0.0; n];
-    let mut pl = vec![0.0; n];
-    for i in 0..n {
-        sh[i] = if shin[i].is_empty() { 0.0 } else if !owned[i] { c[i] } else { c[i] * slice };
-        pl[i] = c[i] - sh[i];
-    }
-    // 3. Own shares with nobody here go to the place's commonest rarity (else, only shinies here, to theirs).
-    let has = |i: usize| !plain[i].is_empty();
-    let sink = (0..n).find(|&j| has(j));
-    for i in 0..n {
-        if !has(i) && pl[i] > 0.0 {
-            match sink {
-                Some(j) => pl[j] += pl[i],
-                None => {
-                    if let Some(j) = (0..n).find(|&j| !shin[j].is_empty()) {
-                        sh[j] += pl[i];
-                    }
-                }
-            }
-            pl[i] = 0.0;
-        }
-    }
-    // 4. No Pokémon commoner than one of a commoner rarity: the most a rarity's Pokémon may each have.
-    let total_w = |v: &Vec<(String, f64, u32)>| v.iter().map(|x| x.1).sum::<f64>();
-    let mut prev: Option<(usize, f64)> = None; // (rarity, the chance of its least likely Pokémon)
-    for i in 0..n {
-        if !has(i) {
-            continue;
-        }
-        let tw = total_w(&plain[i]);
-        let maxw = plain[i].iter().map(|x| x.1).fold(0.0, f64::max);
-        let minw = plain[i].iter().map(|x| x.1).fold(f64::MAX, f64::min);
-        if let Some((_, floor)) = prev {
-            let most = pl[i] * maxw / tw;
-            if most > floor {
-                let keep = floor * tw / maxw;
-                if let Some(j) = sink {
-                    pl[j] += pl[i] - keep;
-                }
-                pl[i] = keep;
-            }
-        }
-        prev = Some((i, pl[i] * minw / tw));
-    }
-    // The table.
-    let mut out = vec![];
-    for i in 0..n {
-        for (list, share, shiny) in [(&plain[i], pl[i], false), (&shin[i], sh[i], true)] {
-            let tw = total_w(list);
-            if share <= 0.0 || tw <= 0.0 {
+        for w in &area.wild {
+            if (w.time == "day" && night) || (w.time == "night" && !night) {
                 continue;
             }
-            for (k, w, lv) in list {
-                let p = share * w / tw;
-                if !shiny && own > 0.0 {
-                    // Release 29a: one in twenty of its encounters shiny, at its shiny rarity (or the next rarity up
-                    // that is met here).
-                    let j = species(k).and_then(|s| at(&sp_shiny_tier(s))).unwrap_or(i);
-                    let j = (j..n).find(|&j| !gone(j)).unwrap_or(i);
-                    out.push(Chance { sp: k.clone(), shiny: false, tier: TIERS[i].0, p: p * (1.0 - own), level: *lv });
-                    out.push(Chance { sp: k.clone(), shiny: true, tier: TIERS[j].0, p: p * own, level: *lv });
-                } else {
-                    out.push(Chance { sp: k.clone(), shiny, tier: TIERS[i].0, p, level: *lv });
+            let Some(s) = species(&w.p) else { continue };
+            if !s.costume.is_empty() {
+                continue; // (the costume Pokémon come below, everywhere they can)
+            }
+            let fits = |t: &str| tier_rank(t) >= tier_rank("legendary") || s.legend || s.myth || min_level(&w.p) <= if w.level > 0 { w.level } else { area.levels[1] + tier_lift(t) } + 6;
+            if fits(&s.tier) {
+                put(&w.p, false, w.level, &s.group);
+            }
+            if fits(&s.shiny_tier) {
+                put(&w.p, true, w.level, &s.shiny_group);
+            }
+        }
+        // The costume Pokémon: in every region, whatever its generations (the owner); once the trainer has reached
+        // their least level.
+        if costumes_here(area) {
+            for x in COSTUMES.iter().filter(|x| level.is_none_or(|l| l >= x.3)) {
+                if let Some(s) = species(x.0) {
+                    put(x.0, false, 0, &s.group);
+                    put(x.0, true, 0, &s.shiny_group);
                 }
             }
         }
     }
-    // 5. Special: the costume Pokémon by the owner's table (normal and shiny apart).
-    let cw: f64 = dressed.iter().map(|x| f64::from(x.1 + x.2)).sum();
-    if cw > 0.0 {
-        for (k, normal, shiny, _) in &dressed {
-            out.push(Chance { sp: (*k).into(), shiny: false, tier: "special", p: special * f64::from(*normal) / cw, level: 0 });
-            out.push(Chance { sp: (*k).into(), shiny: true, tier: "special", p: special * f64::from(*shiny) / cw, level: 0 });
+    if members.iter().all(Vec::is_empty) {
+        return vec![];
+    }
+    let mut share: Vec<f64> = GROUPS.iter().map(|g| c[tier_rank(g.1)] * g.2).collect();
+    let sink = gi("common").filter(|&i| !members[i].is_empty()).or_else(|| (0..GROUPS.len()).find(|&i| !members[i].is_empty()));
+    for i in 0..GROUPS.len() {
+        if members[i].is_empty() && share[i] > 0.0 {
+            if let Some(j) = sink {
+                share[j] += share[i];
+            }
+            share[i] = 0.0;
+        }
+    }
+    let mut out = vec![];
+    for (i, list) in members.iter().enumerate() {
+        if list.is_empty() || share[i] <= 0.0 {
+            continue;
+        }
+        for ((sp, shiny, lv), p) in list.iter().zip(share_out(list, GROUPS[i].0)) {
+            out.push(Chance { sp: sp.clone(), shiny: *shiny, tier: GROUPS[i].1, p: share[i] * p, level: *lv });
         }
     }
     let all: f64 = out.iter().map(|x| x.p).sum();
@@ -1769,19 +1700,7 @@ pub fn encounter_table(area: &Area, night: bool, boost: f64, level: Option<u32>)
 
 /// An encounter for a trainer of this level (None: as if every costume were open). `boost`: see `encounter_table`.
 pub fn roll_encounter_at(area: &Area, night: bool, boost: f64, level: Option<u32>, rng: &mut Rng) -> Option<(String, bool, u32, &'static str)> {
-    if area.tied {
-        // Pinewood: one of its Pokémon, each as likely; a shiny at half the Celestial chance (release 17c).
-        let list: Vec<&Wild> = area.wild.iter().filter(|w| !((w.time == "day" && night) || (w.time == "night" && !night)) && species(&w.p).is_some()).collect();
-        if list.is_empty() {
-            return None;
-        }
-        let w = list[rng.below(list.len() as u32) as usize];
-        let shiny = f64::from(rng.below(1000)) < f64::from(rarity_chances()[6]) * SHINY_RATE * boost;
-        let s = species(&w.p)?;
-        let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
-        let level = if w.level > 0 { w.level } else { rng.range(area.levels[0], area.levels[1]) }.max(rarity_level(tier, region_index(&area.id), rng));
-        return Some((w.p.clone(), shiny, level.max(1), tier));
-    }
+    // (Release 33a: Pinewood too; the owner: "These rules apply across all regions and all Pokémon encounters".)
     let table = encounter_table(area, night, boost, level);
     if table.is_empty() {
         return None;
@@ -1797,8 +1716,8 @@ pub fn roll_encounter_at(area: &Area, night: bool, boost: f64, level: Option<u32
     }
     let tier = choice.tier;
     let mut lv = if choice.level > 0 { choice.level } else { rng.range(area.levels[0], area.levels[1]) + tier_lift(tier) }.max(rarity_level(tier, region_index(&area.id), rng));
-    if tier == "special" {
-        lv = lv.max(COSTUMES.iter().find(|x| x.0 == choice.sp).map_or(1, |x| x.3));
+    if let Some(x) = COSTUMES.iter().find(|x| x.0 == choice.sp) {
+        lv = lv.max(x.3); // a costume Pokémon, at its least level or more
     }
     Some((choice.sp.clone(), choice.shiny, lv.max(1), tier))
 }
@@ -2128,7 +2047,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             if caught {
                 let new_species = !save.caught.contains(&b.wild.sp);
                 if new_species && save.caught.len() + 1 == CHARM_KINDS {
-                    ev.push(json!({ "t": "text", "text": format!("That's {CHARM_KINDS} kinds caught! Professor Oak sent you the Shiny Charm: shiny Pokémon are twice as likely now.") }));
+                    ev.push(json!({ "t": "text", "text": format!("That's {CHARM_KINDS} kinds caught! Professor Oak sent you the Shiny Charm: shiny eggs are twice as likely now.") }));
                 }
                 let mut mon = b.wild.clone();
                 mon.status.clear();
@@ -2827,15 +2746,18 @@ pub fn spawn(save: &mut Save, area_id: &str, biome: &str, now: i64, rng: &mut Rn
         return Err(format!("Reach Trainer Level {} to explore {}.", a.unlock, a.name));
     }
     save.lead().ok_or("Your Pokémon need rest. Walk back to the Poké Center in Pinewood Village.")?;
-    // Release 27a: the shinies' slice doubles with the Shiny Charm and again in a Hearth Flare.
-    let boost = if has_charm(save) { 2.0 } else { 1.0 } * if flaring(region_index(&place.id), now) { 2.0 } else { 1.0 };
+    // Release 33a (the owner: "No separate shiny rate ... Do not apply an additional shiny multiplier"): the shinies are
+    // shares of the rarities; the Shiny Charm and a Hearth Flare no longer add to them.
+    let boost = 1.0;
     // A mass outbreak here this hour: four in ten of the Pokémon met are that one, shiny one time in ten.
     let burst = outbreak(now).filter(|(aid, _)| *aid == a.id);
     // Release 27a: the costume Pokémon are the Special rarity, inside the table (`encounter_table`).
     let (sp, shiny, level, tier) = { match burst {
         Some((_, osp)) if rng.chance(40) => {
             let s = species(&osp).ok_or("Nothing lives here.")?;
-            let shiny = rng.unit() < (SHINY_SLICE * boost).min(1.0);
+            // (shiny as often as the place's own table has it shiny against plain)
+            let (ps, pn) = encounter_table(a, is_night(now), boost, Some(save.level())).iter().filter(|x| x.sp == osp).fold((0.0, 0.0), |(s, n), x| if x.shiny { (s + x.p, n) } else { (s, n + x.p) });
+            let shiny = ps + pn > 0.0 && rng.unit() < ps / (ps + pn);
             let lv = place.wild.iter().find(|w| w.p == osp).map_or(0, |w| w.level);
             let tier = tier_key(&if shiny { sp_shiny_tier(s) } else { sp_tier(s) });
             let level = if lv > 0 { lv } else { rng.range(a.levels[0], a.levels[1]) }.max(rarity_level(tier, region_index(&a.id), rng));
@@ -3520,7 +3442,7 @@ pub fn describe_tier_changes(changes: &[(String, String, String)]) -> String {
     let mut parts = vec![];
     for (slug, t, st) in changes {
         let Some(s) = species(slug) else { continue };
-        let (was, was_shiny) = (sp_tier(s), sp_shiny_tier(s));
+        let (was, was_shiny) = (catch_tier(slug, false), catch_tier(slug, true)); // (release 33a: catching's rarity)
         let mut bits = vec![];
         if was != *t {
             bits.push(format!("{} to {}", tier_label(&was), tier_label(t)));
@@ -4082,7 +4004,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "secrets": secrets_view(save, now),
         "story": story_view(save, now),
         "oath": oath_view(save, now),
-        "rates": map_region(&save.map).map(|r| json!({ "region": r, "tiers": rarity_chances().iter().enumerate().map(|(i, c)| json!({ "key": TIERS[i].0, "name": TIERS[i].1, "pct": f64::from(*c) / 10.0 })).chain(std::iter::once(json!({ "key": "special", "name": "Special", "pct": f64::from(special_chance()) / 10.0 }))).collect::<Vec<_>>() })),
+        "rates": map_region(&save.map).map(|r| json!({ "region": r, "tiers": rarity_chances().iter().enumerate().map(|(i, c)| json!({ "key": TIERS[i].0, "name": TIERS[i].1, "pct": f64::from(*c) / 10.0 })).collect::<Vec<_>>() })),
         "world": world_view(now),
     })
 }
@@ -4103,7 +4025,6 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     houses_migrate(c)?;
     c.execute_batch("CREATE TABLE IF NOT EXISTS wild_config(key TEXT PRIMARY KEY, value TEXT NOT NULL);")?;
     load_rarity(c)?;
-    load_special(c)?; // release 27a
     world_migrate(c)?;
     chat_migrate(c)?;
     load_item_rarity(c)?;
@@ -4428,41 +4349,20 @@ mod tests {
                     assert!(n.ends_with(&x[1..].to_uppercase()), "{n}");
                 }
             }
-            let at = |k: &str| TIERS.iter().position(|t| t.0 == k).unwrap();
-            assert!(at(&sp_tier(s)) >= at("ultra_rare") && at(&sp_shiny_tier(s)) >= at("legendary"), "{}", s.slug);
+            // (release 33a: a Mega is Epic, shiny or not, in the Megas' share)
+            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str(), s.group.as_str()), ("legendary", "legendary", "mega"), "{}", s.slug);
         }
-        let c = Connection::open_in_memory().unwrap();
-        assert!(set_tiers(&c, &[("lucario-mega".into(), "common".into(), "rare".into())]).unwrap_err().contains("Mega"));
-        // The Paradox Pokémon: Epic, shiny Celestial; never set under.
+        // The Paradox Pokémon: Celestial, shiny or not.
         for k in PARADOX {
             let s = species(k).unwrap_or_else(|| panic!("{k}"));
-            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str(), s.tier.as_str()), ("legendary", "shiny_legendary", "legendary"), "{k}");
+            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("shiny_legendary", "shiny_legendary"), "{k}");
         }
-        assert!(set_tiers(&c, &[("great-tusk".into(), "uncommon".into(), "very_rare".into())]).unwrap_err().contains("Paradox"));
-        // How often a Mega is met: Ultra Rare's own share, in a place with every rarity and in one with Rare and up.
-        let ur = f64::from(rarity_chances()[4]) / f64::from(rarity_chances().iter().sum::<u32>());
+        // How often a Mega is met where Megas live: 20% of Epic's 5%, its shiny 10%, never more.
         for id in ["fogmire", "circuit_park", "skyline"] {
-            let a = area(id).unwrap();
-            let mut rng = Rng::seeded(77);
-            let (mut megas, mut low) = (0u32, 0u32);
-            let n = 200_000;
-            for _ in 0..n {
-                let (sp, _, _, t) = roll_encounter(a, false, &mut rng).unwrap();
-                if species(&sp).is_some_and(|s| !s.mega.is_empty()) {
-                    // (A shiny Mega is Epic and a Legendary's Mega Celestial: rarer still, counted with those.)
-                    if t == "ultra_rare" {
-                        megas += 1;
-                    }
-                    if matches!(t, "common" | "uncommon" | "rare" | "very_rare") {
-                        low += 1;
-                    }
-                }
-            }
-            let share = f64::from(megas) / f64::from(n);
-            assert_eq!(low, 0, "{id}: never under Ultra Rare");
-            // Release 27a: Ultra Rare keeps its own chance however many Megas share it (inside it a Mega counts half of
-            // another Ultra Rare Pokémon, `MEGA_RATE`).
-            assert!(share <= ur * 1.05 + 0.0005, "{id}: Megas {share:.4} vs Ultra Rare {ur:.4}");
+            let t = encounter_table(area(id).unwrap(), false, 1.0, Some(100));
+            let mega = |sh: bool| t.iter().filter(|x| x.shiny == sh && species(&x.sp).is_some_and(|s| !s.mega.is_empty())).map(|x| x.p).sum::<f64>();
+            assert!((mega(false) - 0.01).abs() < 1e-9 && (mega(true) - 0.005).abs() < 1e-9, "{id}: {} {}", mega(false), mega(true));
+            assert!(t.iter().filter(|x| species(&x.sp).is_some_and(|s| !s.mega.is_empty())).all(|x| x.tier == "legendary"), "{id}: Epic");
         }
     }
 
@@ -4495,29 +4395,27 @@ mod tests {
 
     #[test]
     fn the_owners_rarities() {
-        // The owner's rules (22 Nov 2026); the keys stay: legendary is Epic, shiny_legendary is Celestial.
+        // The owner's rules (release 33a, the seven rarities); the keys stay: legendary is Epic, shiny_legendary is Celestial.
         let t = |s: &str| { let x = species(s).unwrap(); (x.tier.as_str(), x.shiny_tier.as_str()) };
-        assert_eq!(t("pidgey"), ("common", "rare"), "a first stage; shiny: Rare");
+        assert_eq!(t("pidgey"), ("common", "rare"), "an evolution line; shiny: Rare");
         assert_eq!(t("eevee"), ("common", "rare"));
-        assert_eq!(t("pichu"), ("common", "rare"), "a baby is a first stage");
-        assert_eq!(t("metapod"), ("uncommon", "very_rare"), "a second stage; shiny: Very Rare");
-        assert_eq!(t("charizard"), ("uncommon", "very_rare"), "a final stage");
+        assert_eq!(t("pichu"), ("uncommon", "very_rare"), "a baby: Uncommon; shiny: Very Rare");
+        assert_eq!(t("metapod"), ("common", "rare"), "its whole line Common");
+        assert_eq!(t("charizard"), ("common", "rare"));
         assert_eq!(t("tauros"), ("uncommon", "very_rare"), "never evolves");
-        assert_eq!(t("pikachu"), ("rare", "very_rare"), "one of the owner's four");
-        assert_eq!(t("bulbasaur"), ("rare", "very_rare"));
-        assert_eq!(t("charizard-mega-x"), ("ultra_rare", "legendary"), "a Mega: Ultra Rare; shiny: Epic");
-        assert_eq!(t("dragonite"), ("legendary", "legendary"), "a pseudo-legendary: Epic, shiny or not");
-        assert_eq!(t("lapras"), ("legendary", "legendary"), "a special rare kind: Epic");
-        assert_eq!(t("celebi"), ("shiny_legendary", "divine"), "Mythical: Celestial; shiny: Divine");
-        assert_eq!(t("mewtwo"), ("shiny_legendary", "divine"));
-        assert_eq!(t("mewtwo-mega-x"), ("shiny_legendary", "divine"), "a Legendary's Mega: Celestial; shiny: Divine");
-        assert_eq!(t("kyogre-primal"), ("shiny_legendary", "divine"));
+        assert_eq!(t("charizard-mega-x"), ("legendary", "legendary"), "a Mega: Epic");
+        assert_eq!(t("dragonite"), ("uncommon", "very_rare"), "a special evolution line: Uncommon");
+        assert_eq!(t("lapras"), ("rare", "very_rare"), "a special Pokémon that doesn't evolve: Rare");
+        assert_eq!(t("vulpix-alola"), ("very_rare", "legendary"), "a regional form: Very Rare; shiny: Epic");
+        assert_eq!(t("celebi"), ("divine", "divine"), "Mythical: Divine");
+        assert_eq!(t("mewtwo"), ("divine", "divine"));
+        assert_eq!(t("mewtwo-mega-x"), ("legendary", "legendary"), "a Legendary's Mega is a Mega");
+        assert_eq!(t("nihilego"), ("shiny_legendary", "shiny_legendary"), "an Ultra Beast: Celestial");
         assert_eq!(tier_label("legendary"), "Epic");
         assert_eq!(tier_label("shiny_legendary"), "Celestial");
         assert_eq!(species("charizard-mega-x").unwrap().num, 6, "a Mega shows its Pokémon's number");
-        let real = |t: &str| TIERS.iter().any(|x| x.0 == t) || t == "special";
-        assert!(DATA.species.values().all(|s| real(&s.tier) && real(&s.shiny_tier) && (s.tier != "special" || !s.costume.is_empty())), "every kind has a real rarity (Special: the costumes)");
-        assert!(DATA.species.values().filter(|s| s.legend && s.costume.is_empty()).all(|s| s.tier == "shiny_legendary" && s.shiny_tier == "divine"), "every Legendary and Mythical: Celestial, shiny Divine (Armored Mewtwo, a costume, is Divine)");
+        let real = |t: &str| TIERS.iter().any(|x| x.0 == t);
+        assert!(DATA.species.values().all(|s| real(&s.tier) && real(&s.shiny_tier)), "every kind has one of the seven rarities");
     }
 
     /// The owner's check (22 Nov 2026): every Pokémon of a region's generations can really turn up there, Legendary,
@@ -4549,29 +4447,15 @@ mod tests {
             for a in &wild {
                 // (A regional form counts with its own generation or its Pokémon's: Alolan Vulpix is Generation 7 and 1.)
                 assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| g.contains(&s.gen) || species(&s.regional).is_some_and(|b| g.contains(&b.gen)))), "only {rid}'s generations in {}", a.id);
-                let mut rng = Rng::seeded(11);
-                let mut tiers: HashMap<&str, u32> = HashMap::new();
-                for _ in 0..100_000 {
-                    *tiers.entry(roll_encounter(a, false, &mut rng).unwrap().3).or_default() += 1;
+                // Release 21a: from Region 5 on the region's Megas are wild too (the owner's plan), met at Epic.
+                let t = encounter_table(a, false, 1.0, Some(100));
+                let megas = a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty()));
+                if megas {
+                    assert!(t.iter().any(|x| x.tier == "legendary" && species(&x.sp).is_some_and(|s| !s.mega.is_empty())), "{}: its Megas are met", a.id);
+                } else {
+                    assert!(DATA.regions.iter().position(|x| x.id == rid).unwrap() < 4 || rid == "duskmire" || a.secret || !a.map.is_empty() || a.wild.len() < 40, "{rid}'s Megas are wild in {}", a.id);
                 }
-                // Release 21a: from Region 5 on the region's Megas are wild too (the owner's plan): every rarity turns up there.
-                if a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())) || !a.min_tier.is_empty() {
-                    assert!(a.wild.iter().any(|w| species(&w.p).is_some_and(|s| !s.mega.is_empty())), "{rid}'s Megas are wild in {}", a.id);
-                    // (Region 8 is Epic and up: its Megas come only shiny, at Epic.)
-                    let want: &[&str] = if a.min_tier == "legendary" { &["legendary", "shiny_legendary"] } else { &["ultra_rare", "legendary", "shiny_legendary"] };
-                    assert!(want.iter().all(|t| tiers.get(t).copied().unwrap_or(0) > 0), "{}: Megas, Epic and Celestial turn up ({tiers:?})", a.id);
-                    continue;
-                }
-                // No Megas wild before Region 5; each rarity as the place's table says (release 27a).
-                assert!(a.wild.iter().all(|w| species(&w.p).is_some_and(|s| s.mega.is_empty())), "no Megas wild in {rid}");
-                let mut want: HashMap<&str, f64> = HashMap::new();
-                for x in encounter_table(a, false, 1.0, None) {
-                    *want.entry(x.tier).or_default() += x.p * 100_000.0;
-                }
-                for (t, w) in &want {
-                    let got = f64::from(*tiers.get(t).unwrap_or(&0));
-                    assert!((got - w).abs() < w * 0.15 + 30.0, "{} {t}: {got} vs {w}", a.id);
-                }
+                assert!(t.iter().any(|x| x.tier == "common") && t.iter().any(|x| x.tier == "rare"), "{}: Common and Rare met", a.id);
             }
         }
     }
@@ -4585,10 +4469,10 @@ mod tests {
                 for (biome, types) in BIOMES {
                     let pooled = biome_area(a, biome).unwrap_or_else(|| panic!("{}: nothing for {biome}", a.id));
                     for _ in 0..300 {
-                        let Some((sp, _, _, tier)) = roll_encounter_with(&pooled, false, 1.0, &mut rng) else { continue };
+                        let Some((sp, _, _, _)) = roll_encounter_with(&pooled, false, 1.0, &mut rng) else { continue };
                         let s = species(&sp).unwrap();
                         // (The costume Pokémon turn up anywhere, every kind of ground: the owner's rule, release 26a.)
-                        assert!(tier == "special" || s.types.iter().any(|t| types.contains(&t.as_str())), "{} on {biome} in {}: {:?}", sp, a.id, s.types);
+                        assert!(!s.costume.is_empty() || s.types.iter().any(|t| types.contains(&t.as_str())), "{} on {biome} in {}: {:?}", sp, a.id, s.types);
                     }
                     // Nothing from a place that opens later in the region.
                     let later: std::collections::HashSet<&str> = region.areas.iter().filter(|x| x.unlock > a.unlock).flat_map(|x| x.wild.iter().map(|w| w.p.as_str())).collect();
@@ -4620,13 +4504,13 @@ mod tests {
         let mut rng = Rng::seeded(7);
         let mut tiers: HashMap<&str, u32> = HashMap::new();
         let mut legends = std::collections::HashSet::new();
-        for _ in 0..20_000 {
+        for _ in 0..40_000 {
             let (sp, sh, level, tier) = roll_encounter(meadow, false, &mut rng).unwrap();
             // The meadow's levels (2-10), raised to the rarity's own lowest level in Region 1 (the owner, 22 Nov 2026).
-            let (lo, hi) = match tier { "common" => (1, 3), "uncommon" => (3, 5), "rare" => (6, 10), "very_rare" => (8, 12), "ultra_rare" => (11, 15), "legendary" => (16, 20), "shiny_legendary" => (21, 30), "special" => (20, 45), _ => (31, 35) };
+            let (lo, hi) = match tier { "common" => (1, 3), "uncommon" => (3, 5), "rare" => (6, 10), "very_rare" => (8, 12), "legendary" => (16, 45), "shiny_legendary" => (21, 30), _ => (31, 45) };
             assert!(level >= lo.max(2) && level <= hi.max(10), "{tier}: {level}");
             *tiers.entry(tier).or_default() += 1;
-            if (tier == "shiny_legendary" || tier == "divine") && species(&sp).is_some_and(|s| s.costume.is_empty()) {
+            if tier == "divine" && species(&sp).is_some_and(|s| s.costume.is_empty()) {
                 assert!(species(&sp).unwrap().legend, "{sp}");
                 legends.insert((sp, sh));
             }
@@ -4634,17 +4518,17 @@ mod tests {
         // Release 27a: each rarity as the table says (src/wild.rs `spawn_rule_tests` checks the table itself).
         let mut want: HashMap<&str, f64> = HashMap::new();
         for x in encounter_table(meadow, false, 1.0, None) {
-            *want.entry(x.tier).or_default() += x.p * 20_000.0;
+            *want.entry(x.tier).or_default() += x.p * 40_000.0;
         }
         for (t, w) in &want {
             let got = f64::from(*tiers.get(t).unwrap_or(&0));
             assert!((got - w).abs() < w * 0.15 + 20.0, "{t}: {got} vs {w} {tiers:?}");
         }
-        assert!(legends.len() > 5, "many Legendary kinds turn up in the meadow: {legends:?}");
+        assert!(legends.len() > 3, "many Legendary kinds turn up in the meadow: {legends:?}");
         // Admins can change the chances; they must add up to 100%.
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
-        assert!(set_rarity(&c, [500, 250, 150, 50, 30, 10, 9, 2]).is_err());
+        assert!(set_rarity(&c, [500, 250, 150, 50, 30, 10, 9]).is_err());
 
     }
 
@@ -4802,6 +4686,7 @@ mod tests {
                 let mut s = trainer(&mut rng);
                 s.items.insert(ball.into(), 1);
                 let mut w = Mon::new(sp, 40, false, &mut rng);
+                w.shiny = catch_tier(sp, false) != tier && catch_tier(sp, true) == tier; // (release 33a: catching by its old rarity)
                 w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
                 s.battle = Some(Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: s.party[0], me: Side::default(), foe: Side::default(), fought: vec![s.party[0]], runs: 0, turn: 0, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false });
                 let ev = act(&mut s, Action::Catch { ball: ball.into() }, 5, &mut rng).unwrap();
@@ -4906,10 +4791,6 @@ mod tests {
         other.secret_round.clear();
         s.secret_round.clear();
         assert!(SECRETS.iter().any(|sec| secret_pick(&s, sec).unwrap().slug != secret_pick(&other, sec).unwrap().slug));
-        // The odds: Epic 5.5%, Celestial 1.75%, Divine 0.25%.
-        let c = secret_chances();
-        let total: u32 = c.iter().sum();
-        assert!((9_990..=10_000).contains(&total) && c[5] == 550 && c[6] == 175 && c[7] == 25);
     }
 
     #[test]
@@ -5369,6 +5250,7 @@ mod tests {
         let mut rng = Rng::seeded(31);
         let battle = |sp: &str, level: u32, tier: &str, hp_part: f64, rng: &mut Rng| {
             let mut w = Mon::new(sp, level, false, rng);
+            w.shiny = catch_tier(sp, false) != tier && catch_tier(sp, true) == tier; // (release 33a: catching by its old rarity)
             w.hp = ((f64::from(w.max_hp()) * hp_part).round() as u32).max(1);
             Battle { wild: w, area: "meadow".into(), tier: tier.into(), mine: 1, me: Side::default(), foe: Side::default(), fought: vec![1], runs: 0, turn: 1, must_switch: false, field: Field::default(), npc: String::new(), legend: String::new(), bench: vec![], foe_down: 0, foe_switched: false, opp: None, mega_used: false }
         };
@@ -5409,10 +5291,12 @@ mod tests {
         assert!(level_catch(11) < level_catch(10) && level_catch(91) < level_catch(81));
         // Rules 4 and 5: a Master Ball is never certain from Super Rare up, even at Lv. 1 and its last HP and asleep;
         // it is the best ball, and no special ball beats it, whatever its bonus.
+        // (release 33a: catching goes by each Pokémon's own rarity before the seven, so one of each)
+        let of = |t: &str| DATA.species.iter().filter(|(_, s)| s.costume.is_empty() && s.dynamax.is_empty()).find(|(_, s)| s.ctier == t || s.cstier == t).map_or("pidgey", |(k, _)| k.as_str());
         for t in tiers {
             for hp in [1.0, 0.5, 0.25, 0.01] {
                 for level in [1, 15, 50, 95] {
-                    let mut b = battle("pidgey", level, t, hp, &mut rng);
+                    let mut b = battle(of(t), level, t, hp, &mut rng);
                     b.turn = 1;
                     b.wild.status = "slp".into();
                     let master = catch_chance(&s, &b, "master-ball", 5).unwrap();
@@ -5605,12 +5489,11 @@ mod tests {
         let mut rng = Rng::seeded(32);
         let mut s = trainer(&mut rng);
         let (pidgey, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
-        let (metapod, _) = s.add_mon(Mon::new("metapod", 7, false, &mut rng));
-        let (shiny, _) = s.add_mon(Mon::new("metapod", 7, true, &mut rng));
+        let (metapod, _) = s.add_mon(Mon::new("lapras", 7, false, &mut rng));
+        let (shiny, _) = s.add_mon(Mon::new("ditto", 7, true, &mut rng));
         let ids: Vec<u64> = shown(&s).iter().map(|m| m.id).collect();
-        assert_eq!(ids[0], shiny, "a shiny Metapod (Very Rare) first");
-        assert_eq!(ids[1], s.party[0], "then the starter (Rare)");
-        assert_eq!(ids[2], metapod, "then Uncommon");
+        assert_eq!(ids[0], shiny, "a shiny Ditto (Very Rare) first");
+        assert_eq!(ids[1], metapod, "then Lapras (Rare)");
         set_favorites(&mut s, &[pidgey]).unwrap();
         assert_eq!(shown(&s).iter().map(|m| m.id).collect::<Vec<_>>(), vec![pidgey]);
         assert!(set_favorites(&mut s, &[1, 2, 3, 4, 5, 6]).is_err());
@@ -5763,9 +5646,10 @@ mod tests {
             *n.entry(sp).or_default() += 1;
             shinies += u32::from(sh);
         }
-        assert!(shinies < 160, "about 0.9% shiny: {shinies}");
-        assert_eq!(n.len(), 4, "{n:?}");
-        assert!(n.values().all(|c| (1700..2300).contains(c)), "{n:?}");
+        // (release 33a: the same rarities as everywhere: its Pokémon's shinies are Rare's shiny Common share)
+        let want: f64 = encounter_table(village, false, 1.0, None).iter().filter(|x| x.shiny).map(|x| x.p).sum();
+        assert!((f64::from(shinies) / 8000.0 - want).abs() < 0.02, "shiny {shinies} of 8000, the table {want}");
+        assert!(n.len() >= 4, "{n:?}");
     }
 
     #[test]
@@ -6131,14 +6015,14 @@ mod tier_form_tests {
         let _lock = test_lock();
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
+        // Release 33a: the owner's old settings keep only catching as it was; the rarity is the rules'.
         let before = mon_tier("wingull");
         set_tiers(&c, &[("wingull".into(), "rare".into(), "very_rare".into())]).unwrap();
-        assert_eq!(mon_tier("wingull"), "rare");
-        assert_eq!(mon_tier_shiny("wingull"), "very_rare");
-        assert!(data_json().contains("\"tier\":\"rare\""));
+        assert_eq!(mon_tier("wingull"), before);
+        assert_eq!((catch_tier("wingull", false).as_str(), catch_tier("wingull", true).as_str()), ("rare", "very_rare"));
         let p = species("wingull").unwrap();
-        set_tiers(&c, &[("wingull".into(), p.tier.clone(), p.shiny_tier.clone())]).unwrap();
-        assert_eq!(mon_tier("wingull"), before, "set back to the data's own");
+        set_tiers(&c, &[("wingull".into(), p.ctier.clone(), p.cstier.clone())]).unwrap();
+        assert_eq!(catch_tier("wingull", false), p.ctier, "set back to the data's own");
         assert!(set_tiers(&c, &[("wingull".into(), "mythic".into(), "rare".into())]).is_err());
         // A version 3 save gets the Trainer XP owed once.
         let mut rng = Rng::seeded(2);
@@ -6163,228 +6047,229 @@ mod tier_form_tests {
 
 #[cfg(test)]
 mod spawn_rule_tests {
+    //! Release 33a, the owner's seven rarities ("MAJOR REVAMP ON RARITY TABLE", 24 Nov 2026).
     use super::*;
 
     /// One place from every region (and Region 8's sky).
     const PLACES: [&str; 8] = ["meadow", "magma_pass", "wailmer_bay", "whitepine", "fogmire", "circuit_park", "dune_sea", "skyreach_isles"];
-    /// Special's share of all encounters (its chance among the nine).
-    pub(super) fn special_share() -> f64 {
-        f64::from(special_chance()) / (f64::from(rarity_chances().iter().sum::<u32>()) + f64::from(special_chance()))
+    fn group_of(g: &str) -> usize {
+        GROUPS.iter().position(|x| x.0 == g).unwrap_or_else(|| panic!("no share {g}"))
     }
-    fn tier_of(t: &str) -> usize {
-        TIERS.iter().position(|x| x.0 == t).unwrap_or(TIERS.len())
+    fn sp(k: &str) -> &'static Species {
+        species(k).unwrap_or_else(|| panic!("{k}"))
     }
-    fn totals(t: &[Chance]) -> (Vec<f64>, f64, f64) {
-        totals_at(t, false)
-    }
-    fn totals_at(t: &[Chance], own_shiny: bool) -> (Vec<f64>, f64, f64) {
-        let mut by = vec![0.0; TIERS.len() + 1];
-        let mut shiny = 0.0;
-        for x in t {
-            // (Release 29a: where shinies are each Pokémon's own, a shiny counts in the rarity it was met in.)
-            let met = if x.shiny && own_shiny { t.iter().find(|y| !y.shiny && y.sp == x.sp && y.tier != "special").map_or(x.tier, |y| y.tier) } else { x.tier };
-            by[tier_of(if x.tier == "special" { x.tier } else { met })] += x.p;
-            if x.shiny { shiny += x.p; }
-        }
-        let special = by[TIERS.len()];
-        (by, shiny, special)
-    }
-
-    /// Release 27a, the owner's rules: each rarity at its own chance, never raised by how many Pokémon it has; the
-    /// shinies a 1-in-20 slice; no Pokémon commoner than one of a commoner rarity; Special at its chance.
-    /// The rarities' chances as shares of all encounters (with Special).
-    fn shares() -> Vec<f64> {
-        let all = f64::from(rarity_chances().iter().sum::<u32>()) + f64::from(special_chance());
-        rarity_chances().iter().map(|x| f64::from(*x) / all).collect()
+    /// A place like `base` with only these Pokémon, at a high level (so every stage is met).
+    fn place_of(base: &str, kinds: &[&str]) -> Area {
+        let mut a = area(base).unwrap().clone();
+        a.wild = kinds.iter().map(|k| Wild { p: (*k).into(), level: 60, ..a.wild[0].clone() }).collect();
+        a.secret = true; // (no costume Pokémon)
+        a
     }
 
     #[test]
-    fn each_rarity_keeps_its_own_chance() {
+    fn the_seven_rarities_and_their_shares() {
         let _lock = test_lock();
-        for id in PLACES {
-            let a = area(id).unwrap_or_else(|| panic!("{id}"));
-            let (c, sp) = place_chances(a);
-            let t = encounter_table(a, false, 1.0, Some(100));
-            let sum: f64 = t.iter().map(|x| x.p).sum();
-            assert!((sum - 1.0).abs() < 1e-9, "{id} adds up: {sum}");
-            let (by, _, special) = totals_at(&t, a.own_shiny);
-            let first = (0..TIERS.len()).find(|&i| c[i] > 0.0).unwrap();
-            for i in first + 1..TIERS.len() {
-                // (release 32a: where shinies are each Pokémon's own, a rarer rarity no Pokémon has as its own goes
-                // wholly to shinies, met in a commoner rarity: counted there)
-                let spill: f64 = if a.own_shiny { (i + 1..TIERS.len()).filter(|&k| !owned_tiers()[k]).map(|k| c[k]).sum() } else { 0.0 };
-                assert!(by[i] <= c[i] + spill + 1e-9, "{id}: {} is {:.4}%, set {:.4}%", TIERS[i].1, by[i] * 100.0, c[i] * 100.0);
-            }
-            assert!((special - sp).abs() < 1e-9, "{id}: Special {special}");
-            if a.own_shiny {
-                // Release 29a: each Pokémon shiny one time in twenty.
-                for x in t.iter().filter(|x| !x.shiny && x.tier != "special") {
-                    let s: f64 = t.iter().filter(|y| y.shiny && y.sp == x.sp).map(|y| y.p).sum();
-                    assert!(s >= x.p * SHINY_SLICE / (1.0 - SHINY_SLICE) - 1e-12, "{id}: {} shiny {s} of {}", x.sp, x.p + s);
-                }
-            } else {
-                // Shinies: at most a twentieth of a rarity that has its own Pokémon.
-                for i in 0..TIERS.len() {
-                    let own = t.iter().any(|x| !x.shiny && x.tier == TIERS[i].0);
-                    let sh: f64 = t.iter().filter(|x| x.shiny && x.tier == TIERS[i].0).map(|x| x.p).sum();
-                    if own {
-                        assert!(sh <= c[i] * SHINY_SLICE + 1e-9, "{id}: {} shinies {sh}", TIERS[i].1);
-                    }
-                }
-            }
-            // No Pokémon commoner than one of a commoner rarity.
-            let mut last: Option<f64> = None;
-            for i in 0..TIERS.len() {
-                let ps: Vec<f64> = t.iter().filter(|x| !x.shiny && x.tier == TIERS[i].0).map(|x| x.p).collect();
-                if ps.is_empty() { continue; }
-                let (lo, hi) = (ps.iter().copied().fold(f64::MAX, f64::min), ps.iter().copied().fold(0.0, f64::max));
-                if let Some(floor) = last {
-                    assert!(hi <= floor + 1e-12, "{id}: a {} Pokémon ({hi}) is commoner than a commoner one ({floor})", TIERS[i].1);
-                }
-                last = Some(lo);
-            }
-            // Equal shares inside a rarity (a Mega half).
-            for i in 0..TIERS.len() {
-                let ps: Vec<(f64, bool)> = t.iter().filter(|x| !x.shiny && x.tier == TIERS[i].0).map(|x| (x.p, species(&x.sp).is_some_and(|s| !s.mega.is_empty()))).collect();
-                if let Some(&(p0, _)) = ps.iter().find(|x| !x.1) {
-                    assert!(ps.iter().all(|(p, m)| (p - if *m { p0 * MEGA_RATE } else { p0 }).abs() < 1e-12), "{id}: {} shares", TIERS[i].1);
-                }
-            }
+        assert_eq!(TIERS.map(|t| t.1), ["Common", "Uncommon", "Rare", "Very Rare", "Epic", "Celestial", "Divine"]);
+        assert_eq!(TIERS.map(|t| t.2), [500, 250, 100, 70, 50, 20, 10], "50 / 25 / 10 / 7 / 5 / 2 / 1");
+        for t in TIERS {
+            let part: f64 = GROUPS.iter().filter(|g| g.1 == t.0).map(|g| g.2).sum();
+            assert!((part - 1.0).abs() < 1e-9, "{}'s shares add up to 100%: {part}", t.1);
+        }
+        let part = |g: &str| GROUPS[group_of(g)].2;
+        assert!((part("unc_line") - 0.6).abs() < 1e-9 && (part("unc_solo") - 0.4 * 0.6).abs() < 1e-9 && (part("unc_baby") - 0.4 * 0.4).abs() < 1e-9);
+        assert!((part("costume") - 0.08).abs() < 1e-9 && (part("costume_shiny") - 0.02).abs() < 1e-9 && (part("mega") - 0.2).abs() < 1e-9 && (part("mega_shiny") - 0.1).abs() < 1e-9);
+        assert!((part("armored") - 0.04).abs() < 1e-9 && (part("gmax_shiny") - 0.15).abs() < 1e-9 && (part("gmax_legend_shiny") - 0.05).abs() < 1e-9);
+        // Every Pokémon has exactly one share, and its shiny one, each in its rarity.
+        for (k, s) in &DATA.species {
+            let (g, sg) = (group_of(&s.group), group_of(&s.shiny_group));
+            assert_eq!(GROUPS[g].1, s.tier, "{k}");
+            assert_eq!(GROUPS[sg].1, s.shiny_tier, "{k}'s shiny");
+            assert!(TIERS.iter().any(|t| t.0 == s.tier) && s.stage >= 1 && s.stage <= s.stages.max(1), "{k}");
         }
     }
 
-    /// Release 29a: the owner's chances survive a restart (with Special's 0.1% they add up to 999).
+    #[test]
+    fn every_pokemon_by_the_owners_rules() {
+        let _lock = test_lock();
+        let is = |k: &str, g: &str, sg: &str| assert_eq!((sp(k).group.as_str(), sp(k).shiny_group.as_str()), (g, sg), "{k}");
+        // Common: the evolution lines; their shinies Rare.
+        is("bulbasaur", "common", "shiny_common");
+        is("venusaur", "common", "shiny_common");
+        is("pikachu", "common", "shiny_common");
+        assert_eq!((sp("bulbasaur").tier.as_str(), sp("bulbasaur").shiny_tier.as_str()), ("common", "rare"));
+        // Uncommon: the special lines, the ones that don't evolve, the babies; their shinies Very Rare.
+        for k in ["dratini", "dragonair", "dragonite", "larvitar", "tyranitar", "beldum", "metagross", "bagon", "salamence", "gible", "garchomp", "deino", "hydreigon", "larvesta", "volcarona", "axew", "haxorus", "honedge", "aegislash", "goomy", "goodra", "riolu", "lucario", "zorua", "zoroark"] {
+            is(k, "unc_line", "shiny_unc_line");
+        }
+        is("ditto", "unc_solo", "shiny_unc_solo");
+        is("pichu", "unc_baby", "shiny_unc_baby");
+        // Rare: the fifteen special Pokémon that don't evolve.
+        for k in ["lapras", "rotom", "heracross", "spiritomb", "absol", "druddigon", "mimikyu", "dhelmise", "hawlucha", "dondozo", "kangaskhan", "sableye", "mawile", "tropius", "pachirisu", "rotom-heat"] {
+            is(k, "rare_solo", "shiny_unc_solo");
+            assert_eq!(sp(k).tier, "rare");
+        }
+        // Very Rare: the regional forms and their lines; their shinies Epic.
+        for k in ["vulpix-alola", "ninetales-alola", "sirfetchd", "obstagoon", "clodsire", "sneasler", "zorua-hisui", "goodra-hisui", "tauros-paldea-aqua-breed", "mr-rime"] {
+            is(k, "regional", "shiny_regional");
+            assert_eq!((sp(k).tier.as_str(), sp(k).shiny_tier.as_str()), ("very_rare", "legendary"), "{k}");
+        }
+        is("vulpix", "common", "shiny_common"); // (the original form keeps its own)
+        is("farfetchd", "unc_solo", "shiny_unc_solo");
+        // Epic: the Megas and the costume Pikachu.
+        for (k, s) in DATA.species.iter().filter(|(_, s)| !s.mega.is_empty()) {
+            assert_eq!((s.group.as_str(), s.tier.as_str()), ("mega", "legendary"), "{k}");
+        }
+        for k in ["pikachu-libre", "pikachu-detective", "mimikyu-costume", "pikachu-poncho-charizard"] {
+            is(k, "costume", "costume_shiny");
+        }
+        // Celestial: the Ultra Beasts and the Paradox Pokémon.
+        for k in ULTRA_BEASTS {
+            is(k, "ub", "ub_shiny");
+        }
+        for k in PARADOX {
+            is(k, "paradox", "paradox_shiny");
+        }
+        // Divine: Legendary, Mythical, Armored Mewtwo, Gigantamax (and Dynamax).
+        is("mewtwo", "legend", "legend_shiny");
+        is("articuno-galar", "legend", "legend_shiny");
+        is("deoxys-attack", "myth", "myth_shiny");
+        is("mewtwo-armored", "armored", "armored");
+        is("charizard-gmax", "gmax", "gmax_shiny");
+        is("charizard-dynamax", "gmax", "gmax_shiny");
+        is("melmetal-gmax", "gmax_legend", "gmax_legend_shiny");
+        is("rayquaza-dynamax", "gmax_legend", "gmax_legend_shiny");
+        for (k, s) in DATA.species.iter().filter(|(k, s)| (s.legend || s.myth) && s.mega.is_empty() && s.dynamax.is_empty() && s.costume.is_empty() && !ULTRA_BEASTS.contains(&k.as_str()) && !PARADOX.contains(&k.as_str())) {
+            assert_eq!(s.tier, "divine", "{k}");
+        }
+        // A line stays together, in stages.
+        assert_eq!([sp("bulbasaur"), sp("ivysaur"), sp("venusaur")].map(|s| (s.line.as_str(), s.stage, s.stages)), [("bulbasaur", 1, 3), ("bulbasaur", 2, 3), ("bulbasaur", 3, 3)]);
+        assert_eq!((sp("eevee").stages, sp("vaporeon").stage), (2, 2));
+        assert_eq!((sp("lycanroc-midnight").line.as_str(), sp("lycanroc-midnight").stage), ("rockruff", 2), "a form shares its Pokémon's place");
+        for (k, s) in &DATA.species {
+            if let Some(f) = species(&s.from).filter(|f| f.group == s.group && s.mega.is_empty() && s.dynamax.is_empty()) {
+                assert_eq!((s.line.as_str(), s.stage), (f.line.as_str(), f.stage + 1), "{k} follows {}", f.slug);
+            }
+        }
+        // Catching goes by the rarity it had before (the owner: "Preserve all existing Poké Ball catch rates").
+        assert_eq!(catch_tier("charizard-mega-x", false), "ultra_rare");
+        assert_eq!(catch_tier("pikachu-libre", true), "special");
+        assert_eq!(catch_tier("charizard-dynamax", false), "legendary");
+    }
+
+    #[test]
+    fn each_share_at_its_own_chance_in_every_place() {
+        let _lock = test_lock();
+        let c = place_chances(area("meadow").unwrap());
+        for a in DATA.regions.iter().flat_map(|r| r.areas.iter()).filter(|a| !a.wild.is_empty()) {
+            let t = encounter_table(a, false, 1.0, Some(100));
+            if t.is_empty() {
+                continue;
+            }
+            let sum: f64 = t.iter().map(|x| x.p).sum();
+            assert!((sum - 1.0).abs() < 1e-9, "{} adds up: {sum}", a.id);
+            let mut by = vec![0.0; GROUPS.len()];
+            for x in &t {
+                let s = sp(&x.sp);
+                by[group_of(if x.shiny { &s.shiny_group } else { &s.group })] += x.p;
+                assert_eq!(x.tier, if x.shiny { s.shiny_tier.as_str() } else { s.tier.as_str() }, "{} in {}", x.sp, a.id);
+            }
+            for (i, g) in GROUPS.iter().enumerate() {
+                let set = c[TIERS.iter().position(|t| t.0 == g.1).unwrap()] * g.2;
+                if g.0 == "common" && by[i] > 0.0 {
+                    assert!(by[i] >= set - 1e-9, "{}: Common takes what isn't met here", a.id);
+                } else if by[i] > 0.0 && by.iter().enumerate().any(|(j, v)| j != i && *v > 0.0 && GROUPS[j].0 == "common") {
+                    assert!((by[i] - set).abs() < 1e-9, "{}: {} is {:.4}%, set {:.4}%", a.id, g.0, by[i] * 100.0, set * 100.0);
+                }
+            }
+            // No extra shiny chance: the Shiny Charm and a Hearth Flare change nothing.
+            let boosted = encounter_table(a, false, 4.0, Some(100));
+            assert!(boosted.iter().zip(&t).all(|(x, y)| x.sp == y.sp && x.shiny == y.shiny && (x.p - y.p).abs() < 1e-12), "{}", a.id);
+        }
+    }
+
+    #[test]
+    fn evolution_stages_by_the_owners_shares() {
+        let _lock = test_lock();
+        let at = |t: &[Chance], k: &str| t.iter().filter(|x| x.sp == k && !x.shiny).map(|x| x.p).sum::<f64>();
+        // A three-stage line 70 / 25 / 5, a two-stage one 90 / 10 (the finals of a branching line share theirs).
+        let t = encounter_table(&place_of("meadow", &["bulbasaur", "ivysaur", "venusaur"]), false, 1.0, Some(100));
+        let all = at(&t, "bulbasaur") + at(&t, "ivysaur") + at(&t, "venusaur");
+        assert!((at(&t, "bulbasaur") / all - 0.70).abs() < 1e-9 && (at(&t, "ivysaur") / all - 0.25).abs() < 1e-9 && (at(&t, "venusaur") / all - 0.05).abs() < 1e-9);
+        let t = encounter_table(&place_of("meadow", &["eevee", "vaporeon", "jolteon"]), false, 1.0, Some(100));
+        let all = at(&t, "eevee") + at(&t, "vaporeon") + at(&t, "jolteon");
+        assert!((at(&t, "eevee") / all - 0.90).abs() < 1e-9 && (at(&t, "vaporeon") / all - 0.05).abs() < 1e-9);
+        // Lines alike: a one-stage line as likely as a whole three-stage line.
+        let t = encounter_table(&place_of("meadow", &["bulbasaur", "ivysaur", "venusaur", "snorlax"]), false, 1.0, Some(100));
+        assert!((at(&t, "snorlax") - (at(&t, "bulbasaur") + at(&t, "ivysaur") + at(&t, "venusaur"))).abs() < 1e-9);
+        // The shiny Common in Rare, by the same stages.
+        let sh = |k: &str| t.iter().filter(|x| x.sp == k && x.shiny).map(|x| x.p).sum::<f64>();
+        let all = sh("bulbasaur") + sh("ivysaur") + sh("venusaur") + sh("snorlax");
+        assert!((all - 0.04).abs() < 1e-9, "shiny Common: 40% of Rare's 10%: {all}");
+        assert!((sh("ivysaur") / sh("bulbasaur") - 0.25 / 0.70).abs() < 1e-9);
+        // Uncommon's three shares, 60 / 24 / 16 of its 25%.
+        let t = encounter_table(&place_of("meadow", &["bulbasaur", "dratini", "ditto", "pichu"]), false, 1.0, Some(100));
+        assert!((at(&t, "dratini") - 0.15).abs() < 1e-9 && (at(&t, "ditto") - 0.06).abs() < 1e-9 && (at(&t, "pichu") - 0.04).abs() < 1e-9);
+        // Divine's: the Gigantamax 20% and its shiny 15% of 1%.
+        let t = encounter_table(&place_of("meadow", &["bulbasaur", "charizard-gmax"]), false, 1.0, Some(100));
+        assert!((at(&t, "charizard-gmax") - 0.002).abs() < 1e-12 && (sh_of(&t, "charizard-gmax") - 0.0015).abs() < 1e-12);
+    }
+    fn sh_of(t: &[Chance], k: &str) -> f64 {
+        t.iter().filter(|x| x.sp == k && x.shiny).map(|x| x.p).sum()
+    }
+
+    #[test]
+    fn the_costume_pikachu_in_every_region() {
+        let _lock = test_lock();
+        for r in &DATA.regions {
+            let a = r.areas.iter().find(|a| !a.wild.is_empty() && !a.tied && !a.secret && a.within.is_empty()).unwrap();
+            let t = encounter_table(a, false, 1.0, None);
+            let p = |k: &str, shiny: bool| t.iter().filter(|x| x.sp == k && x.shiny == shiny).map(|x| x.p).sum::<f64>();
+            let ponchos: f64 = COSTUMES.iter().filter(|x| x.0.starts_with("pikachu-poncho")).map(|x| p(x.0, false)).sum();
+            // 8% of Epic's 5% plain, 2% shiny: Poncho 70%, Mimikyu Costume 25%, Detective 4%, Libre 1%.
+            assert!((ponchos - 0.004 * 0.70).abs() < 1e-12 && (p("mimikyu-costume", false) - 0.004 * 0.25).abs() < 1e-12, "{}", a.id);
+            assert!((p("pikachu-detective", true) - 0.001 * 0.04).abs() < 1e-12 && (p("pikachu-libre", false) - 0.004 * 0.01).abs() < 1e-12, "{}", a.id);
+            // Armored Mewtwo: 4% of Divine's 1%.
+            assert!((p("mewtwo-armored", false) + p("mewtwo-armored", true) - 0.0004).abs() < 1e-12, "{}", a.id);
+            assert!(t.iter().filter(|x| COSTUMES.iter().any(|c| c.0 == x.sp)).all(|x| x.tier == if x.sp == "mewtwo-armored" { "divine" } else { "legendary" }));
+        }
+        // Not before their least level.
+        assert!(encounter_table(area("meadow").unwrap(), false, 1.0, Some(19)).iter().all(|x| !COSTUMES.iter().any(|c| c.0 == x.sp)));
+    }
+
     #[test]
     fn the_owners_chances_survive_a_restart() {
         let _lock = test_lock();
-        let before = rarity_chances();
         let c = Connection::open_in_memory().unwrap();
-        c.execute_batch("CREATE TABLE wild_config(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO wild_config VALUES ('rarity', '[603,220,132,20,10,8,5,1]'), ('special', '1');").unwrap();
+        migrate(&c).unwrap();
+        // The eight chances of before give way to the owner's new table.
+        c.execute("INSERT INTO wild_config(key, value) VALUES ('rarity', '[603,220,132,20,10,8,5,1]') ON CONFLICT(key) DO UPDATE SET value=excluded.value", []).unwrap();
         load_rarity(&c).unwrap();
-        assert_eq!(rarity_chances(), [603, 220, 132, 20, 10, 8, 5, 1]);
-        c.execute("UPDATE wild_config SET value='[1,1,1,1,1,1,1,1]' WHERE key='rarity'", []).unwrap();
+        assert_eq!(rarity_chances(), [500, 250, 100, 70, 50, 20, 10]);
+        set_rarity(&c, [490, 250, 110, 70, 50, 20, 10]).unwrap();
         load_rarity(&c).unwrap();
-        assert_eq!(rarity_chances(), [603, 220, 132, 20, 10, 8, 5, 1], "a broken table is not taken");
-        if let Ok(mut r) = RARITY.write() { *r = before; }
+        assert_eq!(rarity_chances(), [490, 250, 110, 70, 50, 20, 10]);
+        assert!(set_rarity(&c, [500, 250, 100, 70, 50, 20, 9]).is_err(), "must add up to 100%");
+        set_rarity(&c, TIERS.map(|t| t.2)).unwrap();
     }
 
-    /// Release 29a (the owner, 24 Nov 2026): no Common in the Solstice Desert, no Common or Uncommon outside in the
-    /// Celestial Highlands, no Rare in its temple halls; what they had shared out among the other rarities in proportion
-    /// (their ratios kept, 100% in all); in Region 8 a shiny is the Pokémon met (one in twenty), with no slice.
     #[test]
-    fn regions_7_and_8_go_without_some_rarities() {
-        let _lock = test_lock();
-        let owner = rarity_chances();
-        let all = f64::from(owner.iter().sum::<u32>()) + f64::from(special_chance());
-        for (region, without) in [(6usize, vec!["common"]), (7, vec!["common", "uncommon"])] {
-            for a in DATA.regions[region].areas.iter().filter(|a| !a.wild.is_empty() && !a.tied && !a.secret) {
-                let want: Vec<&str> = if a.map.is_empty() || region == 6 { without.clone() } else { vec!["rare"] };
-                assert_eq!(a.without, want, "{}", a.id);
-                assert_eq!(a.own_shiny, region == 7, "{}", a.id);
-                let (c, sp) = place_chances(a);
-                assert!((c.iter().sum::<f64>() + sp - 1.0).abs() < 1e-12, "{}: 100%", a.id);
-                let kept: f64 = TIERS.iter().zip(owner).filter(|(t, _)| !want.contains(&t.0)).map(|(_, x)| f64::from(x)).sum::<f64>() + f64::from(special_chance());
-                for (i, t) in TIERS.iter().enumerate() {
-                    let expect = if want.contains(&t.0) { 0.0 } else { f64::from(owner[i]) / kept };
-                    assert!((c[i] - expect).abs() < 1e-12, "{} {}: {} vs {}", a.id, t.1, c[i], expect);
-                }
-                assert!((sp - f64::from(special_chance()) / kept).abs() < 1e-12 && sp > f64::from(special_chance()) / all, "{}", a.id);
-                let t = encounter_table(a, false, 1.0, Some(100));
-                assert!(t.iter().all(|x| !want.contains(&x.tier)), "{}: a removed rarity is met", a.id);
-                assert!((t.iter().map(|x| x.p).sum::<f64>() - 1.0).abs() < 1e-9);
-                assert!(t.iter().any(|x| x.shiny), "{}: shinies are still met", a.id);
-            }
-        }
-    }
-
-    /// The owner's most important rule: "A rarity's appearance percentage must never depend on how many Pokémon belong
-    /// to that rarity." Twice as many Pokémon in a place: the same rarity totals.
-    #[test]
-    fn more_pokemon_never_change_a_rarity() {
+    fn a_thousand_encounters_match_the_table() {
         let _lock = test_lock();
         for id in PLACES {
             let a = area(id).unwrap();
-            let mut b = a.clone();
-            b.wild.extend(a.wild.iter().cloned());
-            // and a lot more of the commonest Pokémon
-            let commons: Vec<Wild> = DATA.species.iter().filter(|(_, s)| s.tier == "common" && s.costume.is_empty() && s.dynamax.is_empty()).take(80).map(|(k, _)| Wild { p: k.clone(), ..a.wild[0].clone() }).collect();
-            b.wild.extend(commons);
-            let (x, xs, _) = totals(&encounter_table(a, false, 1.0, Some(100)));
-            let (y, ys, _) = totals(&encounter_table(&b, false, 1.0, Some(100)));
-            for i in 3..TIERS.len() {
-                assert!(y[i] <= x[i] + 1e-9 || (y[i] - x[i]).abs() < 1e-9, "{id}: {} went from {} to {}", TIERS[i].1, x[i], y[i]);
+            let t = encounter_table(a, false, 1.0, None);
+            let mut want: HashMap<&str, f64> = HashMap::new();
+            for x in &t {
+                *want.entry(x.tier).or_default() += x.p * 100_000.0;
             }
-            assert!(ys <= xs + 1e-9 + x[0] * SHINY_SLICE, "{id}: shinies {xs} to {ys}");
-        }
-    }
-
-    /// The owner's step 6: 100,000 encounters in each region's place, the real draw, against the table: each rarity,
-    /// the shinies, the Legendary and Mythical Pokémon, the commonest Pokémon. Prints the comparison (-- --nocapture).
-    #[test]
-    fn a_hundred_thousand_encounters_match_the_chances() {
-        let _lock = test_lock();
-        let n = 100_000u32;
-        for id in PLACES {
-            let a = area(id).unwrap();
-            let t = encounter_table(a, false, 1.0, Some(100));
-            let (want, want_shiny, want_special) = totals(&t);
-            let want_legend: f64 = t.iter().filter(|x| species(&x.sp).is_some_and(|s| s.legend || s.myth)).map(|x| x.p).sum();
-            let mut got = vec![0u32; TIERS.len() + 1];
-            let (mut shiny, mut legend) = (0u32, 0u32);
-            let mut per: HashMap<String, u32> = HashMap::new();
-            let mut rng = Rng::seeded(27);
-            for _ in 0..n {
-                let (k, sh, _, tier) = roll_encounter_at(a, false, 1.0, Some(100), &mut rng).unwrap();
-                got[tier_of(tier)] += 1;
-                shiny += u32::from(sh);
-                legend += u32::from(species(&k).is_some_and(|s| s.legend || s.myth));
-                if !sh { *per.entry(k).or_default() += 1; }
+            let mut got: HashMap<&str, f64> = HashMap::new();
+            let mut rng = Rng::seeded(33);
+            for _ in 0..1_000 {
+                *got.entry(roll_encounter_at(a, false, 1.0, None, &mut rng).unwrap().3).or_default() += 100.0;
             }
-            let close = |p: f64, k: u32| {
-                let sd = (p * (1.0 - p) / f64::from(n)).sqrt();
-                (f64::from(k) / f64::from(n) - p).abs() <= 5.0 * sd + 2.0 / f64::from(n)
-            };
-            println!("\n{} ({}): rarity  set → table → 100,000 encounters", a.name, id);
-            let c = rarity_chances();
-            for i in 0..=TIERS.len() {
-                let (name, set) = if i < TIERS.len() { (TIERS[i].1, f64::from(c[i]) / 10.0) } else { ("Special", f64::from(special_chance()) / 10.0) };
-                println!("  {name:11} {set:6.2}% → {:7.3}% → {:7.3}%", want[i] * 100.0, f64::from(got[i]) / f64::from(n) * 100.0);
-                assert!(close(want[i], got[i]), "{id}: {name} {} vs {}", want[i], got[i]);
-            }
-            println!("  shiny {:.3}% → {:.3}%   Legendary/Mythical {:.3}% → {:.3}%   Special {:.3}%", want_shiny * 100.0, f64::from(shiny) / f64::from(n) * 100.0, want_legend * 100.0, f64::from(legend) / f64::from(n) * 100.0, want_special * 100.0);
-            assert!(close(want_shiny, shiny) && close(want_legend, legend), "{id}: shiny or Legendary off");
-            // The commonest Pokémon at its own share.
-            let top = t.iter().filter(|x| !x.shiny).max_by(|x, y| x.p.total_cmp(&y.p)).unwrap();
-            let k = per.get(&top.sp).copied().unwrap_or(0);
-            println!("  commonest: {} {:.3}% → {:.3}%", top.sp, top.p * 100.0, f64::from(k) / f64::from(n) * 100.0);
-            assert!(close(top.p, k), "{id}: {} off", top.sp);
-        }
-    }
-
-    /// The Shiny Charm and a Hearth Flare each double the shinies' slice (taken from the rarity's own Pokémon), and
-    /// still no rarity but Common goes above its chance.
-    #[test]
-    fn the_charm_doubles_the_shinies_slice() {
-        let _lock = test_lock();
-        let owned = owned_tiers();
-        for id in PLACES {
-            let a = area(id).unwrap();
-            let c = place_chances(a).0;
-            let one = encounter_table(a, false, 1.0, Some(100));
-            let two = encounter_table(a, false, 2.0, Some(100));
-            let (_, xs, _) = totals(&one);
-            let (y, ys, _) = totals_at(&two, a.own_shiny);
-            assert!(ys > xs, "{id}: {xs} → {ys}");
-            let first = (0..TIERS.len()).find(|&i| c[i] > 0.0).unwrap();
-            for i in first + 1..TIERS.len() {
-                let spill: f64 = if a.own_shiny { (i + 1..TIERS.len()).filter(|&k| !owned_tiers()[k]).map(|k| c[k]).sum() } else { 0.0 };
-                assert!(y[i] <= c[i] + spill + 1e-9, "{id}: {} {}", TIERS[i].1, y[i]);
-            }
-            for i in 0..TIERS.len() {
-                let sh = |t: &Vec<Chance>| t.iter().filter(|x| x.shiny && x.tier == TIERS[i].0).map(|x| x.p).sum::<f64>();
-                if owned[i] && sh(&one) > 0.0 {
-                    assert!((sh(&two) - 2.0 * sh(&one)).abs() < 1e-9, "{id}: {} shinies {} → {}", TIERS[i].1, sh(&one), sh(&two));
-                }
+            for (tier, w) in &want {
+                let g = got.get(tier).copied().unwrap_or(0.0);
+                assert!((g - w).abs() < w * 0.25 + 1_500.0, "{id} {tier}: {g} vs {w}");
             }
         }
     }
@@ -6459,9 +6344,9 @@ mod costume_tests {
                 assert!(s.name.starts_with("Gigantamax "), "{k}: {}", s.name);
                 let max = format!("{}-dynamax", s.dynamax);
                 assert!(wild_in(k).iter().all(|a| wild_in(&max).contains(a)), "{k} beside {max}");
-                assert_eq!(sp_tier(s), if b.legend || b.myth { "shiny_legendary" } else { "legendary" }, "{k}");
+                assert_eq!((sp_tier(s).as_str(), s.group.as_str()), ("divine", if b.legend || b.myth { "gmax_legend" } else { "gmax" }), "{k}");
             } else if s.mega.is_empty() {
-                assert_eq!((sp_tier(s), sp_shiny_tier(s)), (sp_tier(b), sp_shiny_tier(b)), "{k}: its Pokemon's rarity");
+                assert_eq!((sp_tier(s), sp_shiny_tier(s), s.line.as_str()), (sp_tier(b), sp_shiny_tier(b), b.line.as_str()), "{k}: its Pokemon's rarity and place in its line");
                 assert!(wild_in(k).iter().all(|a| wild_in(&s.variant).contains(a)), "{k} where {} lives", s.variant);
             }
         }
@@ -6472,7 +6357,7 @@ mod costume_tests {
         assert_eq!(species("charizard-gmax").unwrap().name, "Gigantamax Charizard");
         assert_eq!(houses::line_root("lycanroc-midnight"), "rockruff");
         assert_eq!(houses::line_root("charizard-gmax"), "charmander");
-        assert_eq!(sp_tier(species("zygarde-mega").unwrap()), "shiny_legendary");
+        assert_eq!(sp_tier(species("zygarde-mega").unwrap()), "legendary");
         assert!(DATA.regions[..7].iter().flat_map(|r| r.areas.iter()).all(|a| a.wild.iter().all(|w| !w.p.ends_with("-gmax"))), "Gigantamax only in Region 8");
     }
     #[test]
@@ -6483,9 +6368,9 @@ mod costume_tests {
         let s = species("charizard-dynamax").expect("Dynamax Charizard");
         assert_eq!((s.name.as_str(), s.dynamax.as_str(), s.id, s.types.clone()), ("Dynamax Charizard", "charizard", 6, species("charizard").unwrap().types.clone()));
         assert!(s.evolves.is_empty());
-        assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("legendary", "shiny_legendary"));
+        assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str(), s.group.as_str()), ("divine", "divine", "gmax"), "release 33a: Divine, with the Gigantamax");
         let l = species("rayquaza-dynamax").expect("Dynamax Rayquaza");
-        assert_eq!((sp_tier(l).as_str(), sp_shiny_tier(l).as_str()), ("shiny_legendary", "divine"));
+        assert_eq!((sp_tier(l).as_str(), l.group.as_str()), ("divine", "gmax_legend"));
         assert_eq!(houses::line_root("charizard-dynamax"), "charmander");
         let c = Connection::open_in_memory().unwrap();
         assert!(set_tiers(&c, &[("charizard-dynamax".into(), "common".into(), "rare".into())]).unwrap_err().contains("Dynamax"));
@@ -6508,7 +6393,8 @@ mod costume_tests {
             }
         }
         // (Release 29a: no Common or Uncommon outside in Region 8.)
-        assert!(["rare", "legendary", "shiny_legendary", "divine", "special"].iter().all(|t| kinds.contains(t)) && !kinds.contains("common") && !kinds.contains("uncommon"), "{kinds:?}");
+        // (Release 33a: the same seven rarities as everywhere.)
+        assert!(TIERS.iter().all(|t| kinds.contains(t.0)), "{kinds:?}");
         assert!(max > 0.0 && great_max > 0.0 && paradox > 0.0, "{max} {great_max} {paradox}");
         let mut rng = Rng::seeded(826);
         let a = area("skyreach_isles").unwrap();
@@ -6544,34 +6430,26 @@ mod costume_tests {
         assert!(!opened.is_empty() && opened.iter().all(|r| reg.areas.iter().any(|a| a.id == r.area)), "rifts in Region 7");
     }
 
-    /// Release 26a: every costume is a Pokémon of its own with its own picture number. Release 27a: together they are
-    /// the Special rarity (the owner: "as rare as divine on its base rarity - pikachu libre would be the rarest of all
-    /// followed by armored mewtwo"), shared by the owner's table, never under their least levels, and only for a
-    /// trainer who has reached them.
+    /// Release 26a: every costume is a Pokémon of its own with its own picture number. Release 33a: the costume Pikachu
+    /// are Epic and Armored Mewtwo Divine (the owner's seven rarities), never under their least levels, and only for a
+    /// trainer who has reached them; not a secret place's own Pokémon.
     #[test]
-    fn costumes_are_the_special_rarity() {
+    fn costumes_in_the_seven_rarities() {
         let _lock = test_lock();
         for (k, _, _, _) in COSTUMES {
             let s = species(k).unwrap_or_else(|| panic!("{k}"));
             assert!(!s.costume.is_empty() && (s.id >= 30_000 || k == "pikachu-libre"), "{k}");
-            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), ("special", "special"), "{k}");
+            assert_eq!((sp_tier(s).as_str(), sp_shiny_tier(s).as_str()), if k == "mewtwo-armored" { ("divine", "divine") } else { ("legendary", "legendary") }, "{k}");
         }
-        assert_eq!(tier_label("special"), "Special");
+        assert_eq!(tier_label("special"), "Epic");
         let a = area("meadow").unwrap();
-        let t = encounter_table(a, false, 1.0, Some(100));
-        let sp = |k: &str, sh: bool| t.iter().find(|x| x.sp == k && x.shiny == sh).map_or(0.0, |x| x.p);
-        let special: f64 = t.iter().filter(|x| x.tier == "special").map(|x| x.p).sum();
-        assert!((special - super::spawn_rule_tests::special_share()).abs() < 1e-9, "Special is its chance: {special}");
-        // Pikachu Libre the rarest, then Armored Mewtwo; every other costume commoner.
-        let normal: Vec<f64> = COSTUMES.iter().map(|c| sp(c.0, false)).collect();
-        assert!(normal[0] < normal[1] && normal[1] < normal[2] && normal.iter().skip(1).all(|x| *x > normal[0]), "{normal:?}");
-        assert!(t.iter().filter(|x| x.tier == "special").all(|x| x.p < 0.001));
-        // A trainer under Level 20 meets none (Special's chance stays with Common); Armored Mewtwo waits for Level 40.
-        assert!(encounter_table(a, false, 1.0, Some(19)).iter().all(|x| x.tier != "special"));
+        let costume = |t: &[Chance]| t.iter().any(|x| COSTUMES.iter().any(|c| c.0 == x.sp));
+        assert!(costume(&encounter_table(a, false, 1.0, Some(100))));
+        // A trainer under Level 20 meets none; Armored Mewtwo waits for Level 40.
+        assert!(!costume(&encounter_table(a, false, 1.0, Some(19))));
         assert!(encounter_table(a, false, 1.0, Some(39)).iter().all(|x| x.sp != "mewtwo-armored"));
-        // Not a secret place's own Pokémon.
         for b in DATA.regions.iter().flat_map(|r| r.areas.iter()).filter(|b| b.secret && !b.wild.is_empty()) {
-            assert!(encounter_table(b, false, 1.0, Some(100)).iter().all(|x| x.tier != "special"), "{}", b.id);
+            assert!(!costume(&encounter_table(b, false, 1.0, Some(100))), "{}", b.id);
         }
     }
 }

@@ -85,7 +85,7 @@ pub fn warden_won(c: &Connection, region: usize, member: i64, now: i64) -> rusql
         *f = all;
     }
     let (fire, name) = HEARTHS.get(region).copied().unwrap_or(("the Hearth", "the region"));
-    Ok(Some(json!({ "t": "flare", "region": region, "text": format!("Your win lit {fire}! A Hearth Flare burns over {name} for three hours: shinies twice as likely, every ball half as good again, for everyone.") })))
+    Ok(Some(json!({ "t": "flare", "region": region, "text": format!("Your win lit {fire}! A Hearth Flare burns over {name} for three hours: every ball half as good again, for everyone.") })))
 }
 /// Each region's Hearth and the region's name, for the words.
 const HEARTHS: [(&str, &str); 6] = [("the Rootfire", "Verdant Valley"), ("the Forgefire", "the Emberfall Highlands"), ("the Tidefire", "the Azure Coast"), ("the Rimefire", "the Frostveil Tundra"), ("the Gloamfire", "the Duskmire Marsh"), ("the Sparkfire", "Voltaris City")];

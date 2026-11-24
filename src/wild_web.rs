@@ -1743,10 +1743,11 @@ pub async fn admin_rarity_get(State(app): State<App>, h: HeaderMap) -> Res {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
     let c = wild::rarity_chances();
-    // Release 27a: Special (the costume Pokémon) is the ninth; the nine add up to 100%.
-    let mut tiers: Vec<Value> = wild::TIERS.iter().enumerate().map(|(i, t)| json!({ "key": t.0, "name": t.1, "percent": f64::from(c[i]) / 10.0, "default": f64::from(if i == 0 { t.2 - 1 } else { t.2 }) / 10.0 })).collect();
-    tiers.push(json!({ "key": "special", "name": "Special", "percent": f64::from(wild::special_chance()) / 10.0, "default": 0.1 }));
-    Ok(ok(json!({ "tiers": tiers })))
+    // Release 33a: the owner's seven rarities (the costume Pokémon are Epic now, no longer a rarity of their own).
+    let tiers: Vec<Value> = wild::TIERS.iter().enumerate().map(|(i, t)| json!({ "key": t.0, "name": t.1, "percent": f64::from(c[i]) / 10.0, "default": f64::from(t.2) / 10.0 })).collect();
+    // (and the fixed shares inside each rarity, the owner's table)
+    let shares: Vec<Value> = wild::GROUPS.iter().map(|g| json!({ "key": g.0, "tier": g.1, "part": g.2 * 100.0 })).collect();
+    Ok(ok(json!({ "tiers": tiers, "shares": shares })))
 }
 
 /// `GET /admin/wild/table`: the regions and their places; `?area=<id>`: every Pokémon a trainer can meet there and its
@@ -1762,43 +1763,36 @@ pub async fn admin_table(State(app): State<App>, h: HeaderMap, axum::extract::Qu
     let Some(a) = wild::area(aid) else { return Ok(fail(StatusCode::NOT_FOUND, "There's no such place.")) };
     let night = q.get("night").is_some_and(|v| v == "1");
     let boost = q.get("boost").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(1.0, 4.0);
-    let rows: Vec<Value> = if a.tied {
-        vec![]
-    } else {
-        wild::encounter_table(a, night, boost, Some(100)).iter().map(|x| {
-            let s = wild::species_pub(&x.sp);
-            json!({ "sp": x.sp, "name": s.map_or(x.sp.clone(), |s| s.name.clone()), "dex": s.map_or(0, |s| s.id), "shiny": x.shiny, "tier": x.tier, "tier_name": wild::tier_label(x.tier), "pct": x.p * 100.0 })
-        }).collect()
-    };
-    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(json!({ "area": a.name, "tied": a.tied, "rows": rows })) ).into_response())
+    // (release 33a: Pinewood too, and each row's share of its rarity)
+    let rows: Vec<Value> = wild::encounter_table(a, night, boost, Some(100)).iter().map(|x| {
+        let s = wild::species_pub(&x.sp);
+        let share = s.map_or(String::new(), |s| if x.shiny { s.shiny_group.clone() } else { s.group.clone() });
+        json!({ "sp": x.sp, "name": s.map_or(x.sp.clone(), |s| s.name.clone()), "dex": s.map_or(0, |s| s.id), "shiny": x.shiny, "tier": x.tier, "tier_name": wild::tier_label(x.tier), "share": share, "pct": x.p * 100.0 })
+    }).collect();
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(json!({ "area": a.name, "rows": rows })) ).into_response())
 }
 pub async fn admin_rarity_set(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>) -> Res {
     if !crate::admin::authed(&app, &h) {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
     let list: Vec<f64> = body["chances"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
-    if list.len() != 9 || list.iter().any(|x| *x < 0.0) {
-        return Ok(fail(StatusCode::BAD_REQUEST, "Give a chance for each of the 9 rarities."));
+    if list.len() != 7 || list.iter().any(|x| *x < 0.0) {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Give a chance for each of the 7 rarities."));
     }
-    let mut v = [0u32; 8];
-    for (i, x) in list.iter().take(8).enumerate() {
+    let mut v = [0u32; 7];
+    for (i, x) in list.iter().enumerate() {
         v[i] = (x * 10.0).round() as u32;
     }
-    let special = (list[8] * 10.0).round() as u32;
-    if v.iter().sum::<u32>() + special != 1000 {
+    if v.iter().sum::<u32>() != 1000 {
         return Ok(fail(StatusCode::BAD_REQUEST, "The chances must add up to 100%."));
     }
     let admin = current(&app, &h).await?.map(|m| m.id).unwrap_or(0);
     let out = with_db(&app, move |c| {
         let before = wild::rarity_chances();
-        let sp_before = wild::special_chance();
-        let r: Result<(), String> = wild::set_rarity_raw(c, v).and_then(|()| wild::set_special(c, special)).map_err(|e| e.to_string());
-        if r.is_ok() && (before != v || sp_before != special) {
-            let mut names: Vec<&str> = wild::TIERS.iter().map(|t| t.1).collect();
-            names.push("Special");
-            let b9: Vec<u32> = before.iter().copied().chain(std::iter::once(sp_before)).collect();
-            let a9: Vec<u32> = v.iter().copied().chain(std::iter::once(special)).collect();
-            wild::log_admin(c, crate::unix_now(), admin, &format!("changed the rarity chances: {}", wild::describe_chances(&names, &b9, &a9)))?;
+        let r: Result<(), String> = wild::set_rarity_raw(c, v).map_err(|e| e.to_string());
+        if r.is_ok() && before != v {
+            let names: Vec<&str> = wild::TIERS.iter().map(|t| t.1).collect();
+            wild::log_admin(c, crate::unix_now(), admin, &format!("changed the rarity chances: {}", wild::describe_chances(&names, &before, &v)))?;
         }
         Ok(r)
     })
@@ -1865,11 +1859,11 @@ pub async fn admin_tiers_get(State(app): State<App>, h: HeaderMap) -> Res {
     if !crate::admin::authed(&app, &h) {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
-    let mut list: Vec<&marcuru_rs::wild::Species> = wild::DATA.species.values().filter(|s| s.dynamax.is_empty()).collect(); // release 26c: Dynamax rarities are fixed
+    let mut list: Vec<&marcuru_rs::wild::Species> = wild::DATA.species.values().collect();
     list.sort_by_key(|s| s.id);
     Ok(ok(json!({
         "tiers": wild::TIERS.iter().map(|t| json!({ "key": t.0, "name": t.1 })).collect::<Vec<_>>(),
-        "species": list.iter().map(|s| json!({ "slug": s.slug, "name": s.name, "dex": s.id, "tier": wild::sp_tier(s), "shiny_tier": wild::sp_shiny_tier(s), "data_tier": s.tier, "data_shiny": s.shiny_tier, "legend": s.legend })).collect::<Vec<_>>(),
+        "species": list.iter().map(|s| json!({ "slug": s.slug, "name": s.name, "dex": s.id, "tier": wild::sp_tier(s), "shiny_tier": wild::sp_shiny_tier(s), "group": s.group, "shiny_group": s.shiny_group, "data_tier": s.tier, "data_shiny": s.shiny_tier, "legend": s.legend })).collect::<Vec<_>>(),
     })))
 }
 /// `POST /admin/wild/tiers` {changes: [{slug, tier, shiny_tier}]}.
@@ -1877,7 +1871,12 @@ pub async fn admin_tiers_set(State(app): State<App>, h: HeaderMap, Json(body): J
     if !crate::admin::authed(&app, &h) {
         return Ok(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
     }
-    let changes: Vec<(String, String, String)> = body["changes"].as_array().map(|a| a.iter().map(|x| (text(x, "slug"), text(x, "tier"), text(x, "shiny_tier"))).collect()).unwrap_or_default();
+    // Release 33a (the owner: "Every Pokémon must have exactly one correct encounter rarity classification ... Do not
+    // simply change the rarity labels of existing Pokémon randomly"): each Pokémon's rarity follows the rules now.
+    if body.get("changes").is_some() {
+        return Ok(fail(StatusCode::BAD_REQUEST, "Each Pokémon's rarity follows the rarity rules now, so it can't be set by hand."));
+    }
+    let changes: Vec<(String, String, String)> = vec![];
     if changes.is_empty() {
         return Ok(fail(StatusCode::BAD_REQUEST, "No changes to save."));
     }
@@ -2409,6 +2408,10 @@ mod p3d_tests {
         let have = (1..=1025u32).filter(|n| m.contains_key(n)).count();
         assert!(have >= 960, "nearly every Pokémon has a model: {have}");
         assert!(m.contains_key(&7) && m.contains_key(&143) && !m.contains_key(&850));
+        // (release 33a: a Mega keeps its own Mega model; 32a had put the plain Pokémon's in by mistake)
+        assert_eq!((m[&10034][0].as_str(), m[&10035][0].as_str(), m[&10033][0].as_str()), ("x/6.glb", "y/6.glb", "mega/3.glb"));
+        let plain: Vec<&str> = marcuru_rs::wild::DATA.species.values().filter(|s| !s.mega.is_empty() && s.id < 10_100).filter(|s| m.get(&s.id).is_some_and(|v| v[0].starts_with("regular/"))).map(|s| s.slug.as_str()).collect();
+        assert!(plain.is_empty(), "every first Mega on its own model: {plain:?}");
         for [r, s] in m.values() {
             for p in [r, s] {
                 assert!(p.ends_with(".glb") && !p.contains("..") && p.split('/').count() == 2, "{p}");

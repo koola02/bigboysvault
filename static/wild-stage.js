@@ -156,10 +156,13 @@
       // Release 31a (the owner: "EVERYTHING MUST BE 3D MODEL NO LOW QUALITY BLURRY AND BLOCKY SMOOTH MOVING PICTURE"):
       // its 3D model (static/wild-3d.js), drawn sharp on every screen, from behind for yours, in front for the foe, in
       // its own posture, body and moves; the pictures below only if its model can't be had at all.
+      // (release 33a: the moving picture shows at once while its 3D model is still on its way, and gives way to it:
+      // the owner, "my pokemon dont show on the screen" while a model came from the 3D library the first time)
+      const put = (u) => { if (!info.v3 && on.get(img) === info) img.src = u; };
       const twoD = () => {
-        if (!tryHd) { img.src = fallback(); return; }
+        if (!tryHd) { put(fallback()); return; }
         const url = HD(o.base || '', mon.dex, mon.shiny);
-        const turn = () => turned(url).then((u) => { if (on.get(img) === info) img.src = u; }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); } });
+        const turn = () => turned(url).then((u) => { if (on.get(img) === info) put(u); }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); put(fallback()); } });
         // Release 28f (the owner: "In the battle my pokemon is facing me instead of the opponent"): yours is seen from
         // behind, facing the foe (animated, in 3D); one with no picture from behind has its front picture turned round.
         // Release 29h (the owner: "why does my squirtle look very bad and pixelated when i use it in battle"; "obviously,
@@ -185,7 +188,7 @@
           t.onerror = () => { if (on.get(img) === info) chain(rest, done, last); };
           t.src = u;
         };
-        const show = (u) => { img.classList.remove('mega'); img.src = u; };
+        const show = (u) => { img.classList.remove('mega'); put(u); };
         // Release 30a (the owner: "megas as with all pokemon must show with moving animations, not just sharp images at all
         // devices"): every Pokémon in battle moves, yours and the foe, Megas too, on every screen: the large smooth moving
         // picture; the small moving one if that can't be had; for yours with no picture from behind at all, its moving
@@ -197,15 +200,19 @@
         } else if (side === 'me') turn();
         else if (o.hd) {
           const hd = `${o.hd}/front/${n}${sh}.png`;
-          chain([hd, `${hd}?again=1`, o.anim ? `${o.anim}/${n}${shBack}.gif` : ''].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); img.src = url; });
-        } else img.src = url;
+          chain([hd, `${hd}?again=1`, o.anim ? `${o.anim}/${n}${shBack}.gif` : ''].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); put(url); });
+        } else put(url);
       };
       if (root.WA3D && o.model && n > 0) {
         const T3 = root.WAMons && root.WAMons.traits ? root.WAMons.traits(mon) : null;
-        root.WA3D.battle(img, { url: `${o.model}/${n}${mon.shiny ? '-shiny' : ''}.glb`, side: side === 'me' ? 'back' : 'front', traits: T3, gender: mon.gender, costume: mon.sp, shape: ((o.species && o.species(mon.dex)) || {}).shape }).then((v) => {
+        let shown2 = false;
+        const early = setTimeout(() => { if (!info.v3 && on.get(img) === info) { shown2 = true; twoD(); } }, 350);
+        root.WA3D.battle(img, { url: `${o.model}/${n}${mon.shiny ? '-shiny' : ''}.glb`, side: side === 'me' ? 'back' : 'front', traits: T3, gender: mon.gender, costume: mon.sp, shape: ((o.species && o.species(mon.dex)) || {}).shape, max: !!mon.max }).then((v) => {
+          clearTimeout(early);
           if (on.get(img) !== info) { v.dispose(); return; }
-          info.v3 = v; info.hd = true; img.classList.add('hd'); img.classList.remove('mega'); img.src = v.placeholder;
-        }, () => { if (on.get(img) === info) twoD(); });
+          info.v3 = v; info.hd = true; info.body = 0; img.classList.add('hd'); img.classList.remove('mega'); img.src = v.placeholder;
+          v.onbox = () => { if (on.get(img) === info && info.v3 === v) { info.box = v.box(); place(img); } };
+        }, () => { clearTimeout(early); if (on.get(img) === info && !shown2) twoD(); });
         return;
       }
       twoD();

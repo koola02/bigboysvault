@@ -93,21 +93,21 @@ fn build() -> Value {
         let tier = tier_key(&sp_tier(s));
         let stier = tier_key(&sp_shiny_tier(s));
         let lv = lowest_seen.get(k).copied().unwrap_or_else(|| min_level(k)).max(min_level(k));
+        // (release 33a: the catch chances by its rarity before the new rarities: catching is as it was)
         let catch = |t: &str| balls.iter().map(|b| json!([(catch_preview(b, t, lv, 1.0) * 1000.0).round() / 10.0, (catch_preview(b, t, lv, 0.25) * 1000.0).round() / 10.0])).collect::<Vec<_>>();
         let mut pl = places.remove(k).unwrap_or_default();
         pl.sort_by(|a, b| b["chance"].as_f64().unwrap_or(0.0).total_cmp(&a["chance"].as_f64().unwrap_or(0.0)));
         json!({
             "key": k, "id": s.id, "num": if s.num > 0 { s.num } else { s.id }, "name": mega_name(s), "mega": !s.mega.is_empty(), "types": s.types, "gen": s.gen,
             "tier": tier, "shiny_tier": stier, "legend": s.legend, "myth": s.myth, "baby": s.baby, "from": s.from,
-            "min_level": min_level(k), "catch_level": lv, "catch": catch(tier), "shiny_catch": catch(stier), "places": pl,
+            "min_level": min_level(k), "catch_level": lv, "catch": catch(&catch_tier(k, false)), "shiny_catch": catch(&catch_tier(k, true)), "places": pl,
         })
     }).collect();
     mons.sort_by_key(|m| (m["num"].as_u64().unwrap_or(0), m["key"].as_str().unwrap_or("").to_string()));
     let chances = rarity_chances();
-    let secret = secret_chances();
     let tiers: Vec<Value> = TIERS.iter().enumerate().map(|(i, (k, name, _))| {
         let range = |r: usize| { let (lo, hi) = rarity_range(k); json!([lo + if r > 0 { r as u32 } else { 0 }, hi + 3 * r as u32]) };
-        json!({ "key": k, "name": name, "chance": f64::from(chances[i]) / 10.0, "secret_chance": f64::from(secret[i]) / 100.0, // ten-thousandths
+        json!({ "key": k, "name": name, "chance": f64::from(chances[i]) / 10.0,
             "levels": (0..DATA.regions.len()).map(range).collect::<Vec<_>>(),
             "catch_full": balls.iter().map(|b| (base_catch(b, k, 1.0) * 1000.0).round() / 10.0).collect::<Vec<_>>(),
             "catch_quarter": balls.iter().map(|b| (base_catch(b, k, 0.25) * 1000.0).round() / 10.0).collect::<Vec<_>>() })
@@ -149,9 +149,9 @@ mod tests {
         let ray = mons.iter().find(|m| m["key"] == "rayquaza").unwrap();
         assert_eq!(ray["min_level"], 50);
         assert!(ray["places"].as_array().unwrap().iter().all(|p| p["lv"][0].as_u64().unwrap() >= 50), "never under 50: {ray}");
-        assert_eq!(kb["tiers"].as_array().unwrap().len(), 8);
-        // Each column of chances adds up to 100%.
-        for k in ["chance", "secret_chance"] {
+        assert_eq!(kb["tiers"].as_array().unwrap().len(), 7, "the owner's seven rarities");
+        // The chances add up to 100%.
+        for k in ["chance"] {
             let sum: f64 = kb["tiers"].as_array().unwrap().iter().map(|t| t[k].as_f64().unwrap()).sum();
             assert!((sum - 100.0).abs() < 0.5, "{k} adds up to {sum}");
         }

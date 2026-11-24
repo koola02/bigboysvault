@@ -42,7 +42,9 @@
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   // The owner's rarities (21 Nov 2026, second table).
-  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Epic', '#ff9f43'], shiny_legendary: ['Celestial', '#ff7ab6'], divine: ['Divine', '#fff3a0'], special: ['Special', '#5ee6d0'] }; // release 27a: Special, the costume Pokémon
+  const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Epic', '#ff9f43'], shiny_legendary: ['Celestial', '#ff7ab6'], divine: ['Divine', '#fff3a0'], special: ['Epic', '#ff9f43'] }; // (release 33a: no Special rarity; an old encounter's shows Epic)
+  // Release 33a (the owner's seven rarities): the Pokémon's, commonest first (Ultra Rare stays for items).
+  const MON_RARITIES = ['common', 'uncommon', 'rare', 'very_rare', 'legendary', 'shiny_legendary', 'divine'];
   const rarityChip = (tier, item) => { const [n0, c] = RARITY[tier] || RARITY.common; const n = n0; return h('span', { class: 'wa-rchip', style: `--rc:${c}` }, n); };
   const STATUS = { par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX', slp: 'SLP', frz: 'FRZ' };
   const STATUS_NAME = { par: 'Paralyzed', brn: 'Burned', psn: 'Poisoned', tox: 'Badly Poisoned', slp: 'Asleep', frz: 'Frozen' };
@@ -1945,7 +1947,7 @@
       const fg = bg.createRadialGradient(view.bw / 2, view.bh / 2, Math.min(view.bw, view.bh) * 0.35, view.bw / 2, view.bh / 2, Math.hypot(view.bw, view.bh) * 0.6);
       fg.addColorStop(0, `rgba(${col},0)`); fg.addColorStop(1, `rgba(${col},${k.toFixed(3)})`); bg.fillStyle = fg; bg.fillRect(0, 0, view.bw, view.bh);
     });
-    if (flare && flareSaid !== `${flare.region}|${Math.round((now / 1000 + flare.ends) / 600)}`) { flareSaid = `${flare.region}|${Math.round((now / 1000 + flare.ends) / 600)}`; toast(`A Hearth Flare! ${flare.fire.replace(/^the /, 'The ')} burns over ${flare.name}: shinies twice as likely, every ball half as good again.`, 4600); }
+    if (flare && flareSaid !== `${flare.region}|${Math.round((now / 1000 + flare.ends) / 600)}`) { flareSaid = `${flare.region}|${Math.round((now / 1000 + flare.ends) / 600)}`; toast(`A Hearth Flare! ${flare.fire.replace(/^the /, 'The ')} burns over ${flare.name}: every ball half as good again.`, 4600); }
     // Release 20a: snow falling over the tundra, and the northern lights at night (brightest on Aurora Ridge).
     if (m.snowy) over.push(() => {
       if (nightNow()) {
@@ -3278,7 +3280,7 @@
   // A rare one's arrival: Epic, Celestial, Divine or Special (a costume). A burst of light in its rarity's colour, rays
   // turning behind its picture, the rarity's name and its own, and its fanfare. Goes by itself after a few seconds (or
   // at a tap) and never stops the game; without the motion for those who'd rather.
-  const RARE_ALERT = { legendary: 'epic', shiny_legendary: 'celestial', divine: 'divine', special: 'special' };
+  const RARE_ALERT = { legendary: 'epic', shiny_legendary: 'celestial', divine: 'divine' }; // (release 33a: the costume Pokémon are Epic)
   let rareSaid = '';
   function rareAlert(w, tier) {
     document.querySelectorAll('.wa-rare').forEach((x) => x.remove());
@@ -3462,7 +3464,7 @@
     const lit = W.flares || [];
     return h('div', { class: 'wm-card' }, h('h3', null, 'The World'),
       O.age ? h('p', null, 'Your Oath: ', h('b', { style: `color:${O.colour}` }, O.title), ` (${O.name})`) : h('p', { class: 'ws-note' }, 'No oath sworn. The Oathkeeper waits at the Summit Hall in Hoshiyuki Village.'),
-      lit.length ? lit.map((f) => h('p', null, h('b', null, `Hearth Flare: ${f.fire.replace(/^the /, 'The ')}`), ` over ${f.name}, ${Math.max(1, Math.ceil(f.ends / 60))} min left. Shinies twice as likely, every ball half as good again.`)) : null,
+      lit.length ? lit.map((f) => h('p', null, h('b', null, `Hearth Flare: ${f.fire.replace(/^the /, 'The ')}`), ` over ${f.name}, ${Math.max(1, Math.ceil(f.ends / 60))} min left. Every ball half as good again.`)) : null,
       h('dl', { class: 'wm-facts' }, (W.progress || []).flatMap((p) => [h('dt', null, p.fire.replace(/^the /, 'The ')), h('dd', null, p.lit_today ? 'Flared Today' : `${p.n} Of ${p.need} Trainers Beat The Warden Today`)])));
   }
   // Release 24a: the trainer's own encounter chances in this region (they grow with the region and the Trainer Level).
@@ -3643,7 +3645,7 @@
       const base = w.p.endsWith('-dynamax') ? w.p.slice(0, -8) : '';
       if (!base || d.species[w.p] || !d.species[base]) continue;
       const b = d.species[base], great = b.legend || b.myth;
-      d.species[w.p] = Object.assign({}, b, { name: `Dynamax ${b.name}`, dynamax: base, evolves: [], from: '', forms: [], female_form: '', baby: false, tier: great ? 'shiny_legendary' : 'legendary', shiny_tier: great ? 'divine' : 'shiny_legendary' });
+      d.species[w.p] = Object.assign({}, b, { name: `Dynamax ${b.name}`, dynamax: base, evolves: [], from: '', forms: [], female_form: '', baby: false, tier: 'divine', shiny_tier: 'divine' }); // (release 33a: Divine, with the Gigantamax)
     }
   }
   const isMax = (o) => !!o && (!!(D.species[o.sp] || {}).dynamax || /^Dynamax /.test(o.name || ''));
@@ -4440,8 +4442,8 @@
     if (kbState.view === 'tiers') {
       const regions = KB.regions.slice(0, 3);
       body.append(
-        kbTable(['Rarity', 'In The Wild', 'In Secret Places'], KB.tiers.map((t) => h('tr', null,
-          h('th', { scope: 'row' }, rarityChip(t.key)), h('td', null, kbPct(t.chance)), h('td', null, kbPct(t.secret_chance)))), { caption: 'How Often Each Rarity Is Met' }),
+        kbTable(['Rarity', 'In The Wild'], KB.tiers.map((t) => h('tr', null,
+          h('th', { scope: 'row' }, rarityChip(t.key)), h('td', null, kbPct(t.chance)))), { caption: 'How Often Each Rarity Is Met' }),
         kbTable(['Rarity', ...regions], KB.tiers.map((t) => h('tr', null,
           h('th', { scope: 'row' }, rarityChip(t.key)), ...t.levels.slice(0, regions.length).map((l) => h('td', null, kbLevels(l))))), { caption: 'Wild Levels In Each Region' }),
         kbTable(['Rarity', 'Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'], KB.tiers.map((t) => h('tr', null,
@@ -4589,7 +4591,7 @@
     body.append(h('h3', { class: 'wm-h3' }, 'All Pokémon'),
       h('div', { class: 'wd-tools' },
         h('input', { type: 'search', placeholder: 'Search By Name', value: st.q, 'aria-label': 'Search Your Pokémon', oninput: (e) => { st.q = e.target.value; st.shown = 60; paint(); } }),
-        sel('show', 'All Pokémon', SHOW), sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])), sel('rarity', 'All Rarities', Object.entries(RARITY).map(([k, [l]]) => [k, l])), sel('lv', 'All Levels', LV),
+        sel('show', 'All Pokémon', SHOW), sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])), sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])), sel('lv', 'All Levels', LV),
         h('select', { 'aria-label': 'Order', onchange: (e) => { st.sort = e.target.value; paint(); } }, ORDER.map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l)))),
       count, grid, more);
     paint();
@@ -4674,7 +4676,7 @@
       sel('house', 'All Houses', owned.map((x) => [String(x.id), `${x.name} (${x.region_name})`])),
       sel('show', 'All Pokémon', [['shiny', 'Shiny'], ['evolve', 'Can Evolve']]),
       sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])),
-      sel('rarity', 'All Rarities', Object.entries(RARITY).map(([k, [l]]) => [k, l])),
+      sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])),
       sel('lv', 'All Levels', Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`])),
       sel('sort', '', [['high', 'Highest Level'], ['low', 'Lowest Level'], ['new', 'Recent'], ['rarity', 'Rarest'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']])), results);
     paint();
@@ -4901,7 +4903,7 @@
         sel('region', 'National Pokédex', D.regions.map((r) => [r.id, `${r.name} Pokédex`])),
         sel('gen', 'All Generations', gens.map((g) => [String(g), `Generation ${g}`])),
         sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])),
-        sel('rarity', 'All Rarities', Object.entries(RARITY).map(([k, [l]]) => [k, l])),
+        sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])),
         sel('kind', 'Every Kind', [['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['shiny', 'Shiny Registered']]),
         sel('family', 'All Families', [...families].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => [String(id), `${n} Family`]))),
       chips, count, grid, more);
@@ -5100,7 +5102,7 @@
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
-          h('dl', { class: 'wm-facts' }, h('dt', null, 'Shiny Charm'), h('dd', null, S.shiny_charm ? 'Yes: Shiny Pokémon Twice As Likely' : `At ${S.charm_kinds} Kinds Caught (${(S.caught || []).length} So Far)`),
+          h('dl', { class: 'wm-facts' }, h('dt', null, 'Shiny Charm'), h('dd', null, S.shiny_charm ? 'Yes: Shiny Eggs Twice As Likely' : `At ${S.charm_kinds} Kinds Caught (${(S.caught || []).length} So Far)`),
             S.outbreak ? h('dt', null, 'Mass Outbreak') : null, S.outbreak ? h('dd', null, `${S.outbreak.name} In ${S.outbreak.area_name} (${Math.max(1, Math.ceil(S.outbreak.ends / 60))} Min Left)`) : null,
             h('dt', null, 'Coins'), h('dd', null, (S.money || 0).toLocaleString()), h('dt', null, 'Pokédex'), h('dd', null, `${(S.caught || []).length} caught · ${(S.seen || []).length} seen`), h('dt', null, 'Battles'), h('dd', null, `${S.battles} (${S.wins} won)`), h('dt', null, 'Catches'), h('dd', null, S.catches), h('dt', null, 'Places Found'), h('dd', null, (S.visited || []).length), h('dt', null, 'Storage'), h('dd', null, `${(S.storage || []).length + (S.party || []).length} Of ${S.storage_cap || 60}`))),
         h('div', { class: 'wm-card' }, h('h3', null, 'Trainer Level Rewards'), h('ul', { class: 'wt-rewards' }, (S.rewards || []).map((r) => h('li', { class: r.reached ? 'got' : '' }, h('i', null, r.reached ? '✓' : `${r.level}`), h('div', null, h('b', null, `Lv. ${r.level} · ${r.name}`), h('small', null, r.text, r.live ? '' : ' (Coming Later)')))))),

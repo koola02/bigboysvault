@@ -438,19 +438,3 @@ pub fn secrets_view(save: &Save, now: i64) -> Value {
     })
 }
 
-/// Rarity chances in a secret place (the owner's plan: Epic and rarer more often, "not too high"): Epic 5.5%, Celestial
-/// 1.75%, Divine 0.25%, the rest shared out among the others as everywhere. In ten-thousandths.
-pub fn secret_chances() -> [u32; 8] {
-    let base = rarity_chances();
-    let mut v = [0u32; 8];
-    let (epic, cel, div) = (550u32, 175u32, 25u32);
-    let low: u32 = base[..5].iter().sum();
-    let rest = 10_000 - epic - cel - div;
-    for i in 0..5 {
-        v[i] = if low > 0 { (u64::from(base[i]) * u64::from(rest) / u64::from(low)) as u32 } else { 0 };
-    }
-    v[5] = epic;
-    v[6] = cel;
-    v[7] = div;
-    v
-}
