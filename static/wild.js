@@ -3205,7 +3205,21 @@
       h('div', { class: 'wa-spot-t' }, h('b', null, `A wild ${w.name} appeared!`), h('small', null, `Lv. ${w.level} · `, h('span', { style: `color:${rc}` }, rn)), w.shiny ? shinyMark() : null),
       h('div', { class: 'wa-spot-act' }, h('button', { type: 'button', class: 'wa-btn sm', onclick: engageFlow }, 'Battle'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => leaveSpot(false) }, 'Leave')));
     LAYER.append(spotEl);
-    // Release 29d (the owner: "Create special notifications when encountering epic pokemon and above").
+    // Release 29f: its sharp picture and your lead's from behind, fetched now, so the battle opens with them ready.
+    try {
+      const n = parseInt(String(w.pic || w.dex).replace('female/', ''), 10);
+      if (n > 0 && n < 30000) new Image().src = `${SPR}/other/home/${w.shiny ? 'shiny/' : ''}${w.pic || w.dex}.png`;
+      const lead = (S.party || []).find((p) => p.hp > 0), ln = lead ? parseInt(String(lead.pic || lead.dex).replace('female/', ''), 10) : 0;
+      if (ln > 0 && ln < 30000) { new Image().src = `${API}/back/${ln}${lead.shiny ? '-shiny' : ''}.gif`; new Image().src = `${SPR}/other/home/${lead.shiny ? 'shiny/' : ''}${lead.pic || lead.dex}.png`; }
+    } catch (_) { /* only a head start */ }
+    // Release 29f: a Pokémon's large picture in the menus: its sharp picture (Pokémon HOME), breathing gently; its animated
+  // sprite if there is none.
+  function heroPic(dex, shiny, alt) {
+    const n = parseInt(String(dex).replace('female/', ''), 10);
+    if (!(n > 0 && n < 30000)) return h('img', { src: spr(dex, { anim: true, shiny }), alt, onerror: (e) => { e.target.onerror = null; e.target.src = spr(dex, { shiny }); } });
+    return h('img', { class: 'hd', src: `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, alt, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(dex, { anim: true, shiny }); } });
+  }
+  // Release 29d (the owner: "Create special notifications when encountering epic pokemon and above").
     const key = `${w.sp || w.dex}|${w.level}|${S.pending.at || ''}`;
     if (RARE_ALERT[S.pending.tier] && rareSaid !== key) { rareSaid = key; rareAlert(w, S.pending.tier); }
   }
@@ -4660,7 +4674,7 @@
       } }, sk === 'fly' ? 'Fly' : 'Dig'));
     }
     body.append(actions, h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
+      h('div', { class: 'wm-pic' }, p.sp === 'spinda' ? h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }) : heroPic(p.pic || p.dex, p.shiny, p.name), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         evoCard(p, s, body, show),
         toolsCard(p, body, show),
@@ -4849,7 +4863,7 @@
     body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('dex') }, '‹ Pokédex')),
       h('div', { class: 'wm-detail' },
         h('div', { class: 'wm-pic' },
-          h('img', { src: isSeen ? spr(s.id, { anim: true }) : spr(s.id), alt: isSeen ? s.name : 'Unknown', class: isSeen ? '' : 'wd-shadow', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }),
+          isSeen ? heroPic(s.id, false, s.name) : h('img', { src: spr(s.id), alt: 'Unknown', class: 'wd-shadow', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } }),
           h('b', null, isSeen ? s.name : '???'), h('small', null, `No. ${String(s.num || s.id).padStart(3, '0')}${isSeen ? ` · ${s.genus}` : ''}`),
           isSeen ? types(s.types) : null, h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn),
           h('span', { class: `wd-status ${isCaught ? 'caught' : isSeen ? 'seen' : ''}` }, status, shiny ? shinyMark(true) : null),

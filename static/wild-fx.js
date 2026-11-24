@@ -167,8 +167,11 @@
       const fw = field.clientWidth || 1, fh = field.clientHeight || 1;
       const im = getImg('foe') || getImg('me');
       let k = 3;
-      // The battle enlarges sprites with a CSS scale, so the shown size is the box on screen.
-      if (im && im.naturalWidth) { const r = im.getBoundingClientRect(); if (r.width) k = Math.max(1, Math.round(r.width / (st.camS || 1) / im.naturalWidth)); }
+      // Release 29f (the owner: "attack animations are very underwhelming"): the effects' pixel size comes from the field
+      // (about 200 × 150 effect pixels across it), not from the Pokémon's picture. Since the battle shows the large sharp
+      // pictures (release 28b) the picture's own scale came out at 1, and every lunge, shake, trail and burst was a third
+      // of its size.
+      if (im && im.naturalWidth && !im.dataset.box) { const r = im.getBoundingClientRect(); if (r.width) k = Math.max(2, Math.round(r.width / (st.camS || 1) / im.naturalWidth)); }
       else k = Math.max(2, Math.round(Math.min(fw / 200, fh / 150)));
       st.k = k; st.w = Math.ceil(fw / k); st.h = Math.ceil(fh / k);
       if (cv.width !== st.w || cv.height !== st.h) { cv.width = st.w; cv.height = st.h; gcv.width = st.w; gcv.height = st.h; }
@@ -189,7 +192,19 @@
     st.point = (who, where, look) => {
       const b = st.box(who), L = look || {};
       const back = who === 'me';
-      const fx = (v) => b.x + (back ? 1 - v / 96 : v / 96) * b.w, fy = (v) => b.y + (v / 96) * b.h;
+      let fx = (v) => b.x + (back ? 1 - v / 96 : v / 96) * b.w, fy = (v) => b.y + (v / 96) * b.h;
+      // (release 29f: in a sharp picture, its points are where they are in the Pokémon itself, not in a 96-pixel frame)
+      const im = st.getImg(who), hb = im && im.dataset.box ? im.dataset.box.split(',').map(Number) : null;
+      if (hb && hb.length === 6 && L.box) {
+        const [x0, y0, x1, y1, NW, NH] = hb, rx = b.w / NW, ry = b.h / NH;
+        fx = (v) => { let q = (v - L.box[0]) / Math.max(1, L.box[2]); if (back) q = 1 - q; return b.x + (x0 + q * (x1 - x0)) * rx; };
+        fy = (v) => b.y + (y0 + ((v - L.box[1]) / Math.max(1, L.box[3])) * (y1 - y0)) * ry;
+      } else if (hb && hb.length === 6) {
+        const [x0, y0, x1, y1, NW, NH] = hb, rx = b.w / NW, ry = b.h / NH;
+        if (where === 'feet') return { x: b.x + ((x0 + x1) / 2) * rx, y: b.y + y1 * ry };
+        if (where === 'head' || where === 'top' || where === 'mouth') return { x: b.x + ((x0 + x1) / 2 + (back ? 0 : -(x1 - x0) * 0.12)) * rx, y: b.y + (y0 + (y1 - y0) * 0.2) * ry };
+        return { x: b.x + ((x0 + x1) / 2) * rx, y: b.y + ((y0 + y1) / 2) * ry };
+      }
       if (where === 'mouth' && L.mouth) return { x: fx(L.mouth[0]), y: fy(L.mouth[1]) };
       if (where === 'feet' && L.feet) return { x: fx(L.feet[0]), y: fy(L.feet[1]) };
       if ((where === 'top' || where === 'tail' || where === 'hand') && L[where]) return { x: fx(L[where][0]), y: fy(L[where][1]) };
@@ -199,7 +214,11 @@
       if (L.box) return { x: fx(L.box[0] + L.box[2] / 2), y: fy(L.box[1] + L.box[3] / 2) };
       return { x: b.x + b.w / 2, y: b.y + b.h * 0.55 };
     };
-    st.size = (who, look) => { const b = st.box(who), L = look || {}; const s = L.box ? Math.max(L.box[2], L.box[3]) / 96 : 0.6; return Math.max(8, Math.max(b.w, b.h) * s); };
+    st.size = (who, look) => {
+      const b = st.box(who), L = look || {}, im = getImg(who), hb = im && im.dataset.box ? im.dataset.box.split(',').map(Number) : null;
+      if (hb && hb.length === 6) return Math.max(8, Math.max((hb[2] - hb[0]) * b.w / hb[4], (hb[3] - hb[1]) * b.h / hb[5]) * 0.8); // (release 29f: the Pokémon's own size in a sharp picture)
+      const s = L.box ? Math.max(L.box[2], L.box[3]) / 96 : 0.6; return Math.max(8, Math.max(b.w, b.h) * s);
+    };
     st.destroy = () => { cancelAnimationFrame(st.raf); if (st.ro) st.ro.disconnect(); cv.remove(); gcv.remove(); };
     return st;
   }
@@ -1297,7 +1316,11 @@
     async status(st, o) { if (!st || settings.speed === 'skip') return; release(st, 120); const cx = context(st, Object.assign({ type: 'normal' }, o)); await run(st, [{ do: 'ring', pos: 'target.center', color: 'status', times: 2 }, { at: '<', do: 'orbit', on: 'target', color: 'status', count: 6, ms: 500 }], cx); },
     async stat(st, o) { if (!st || settings.speed === 'skip') return; const cx = context(st, Object.assign({ type: 'normal' }, o)); await run(st, o.up ? [{ do: 'rise', on: 'target', color: '#ffd166', p: 'star', count: 10 }] : [{ do: 'fall', on: 'target', color: '#7a8ab0', p: 'dot', count: 10 }], cx); },
     async faint(st, img) { if (!st || !img) return; await moveSprite(img, settings.calm ? 200 : 520, (k, im) => { im.style.translate = `0 ${(EASE.accel(k) * 40).toFixed(1)}px`; im.style.opacity = String(1 - k); }, st); img.style.opacity = ''; },
-    async sendIn(st, img) { if (!st || !img || settings.speed === 'skip' || settings.calm) return; await moveSprite(img, 320, (k, im) => { const e = EASE.back(k); im.style.scale = (0.2 + 0.8 * e).toFixed(3); im.style.opacity = String(Math.min(1, k * 2)); }, st); img.style.opacity = ''; },
+    async sendIn(st, img) {
+      // (release 29f: wait for its picture, up to a second, so it never comes out as a dark shape)
+      if (img && !(img.complete && img.naturalWidth)) await new Promise((r) => { const t = setTimeout(r, 1000); img.addEventListener('load', () => { clearTimeout(t); r(); }, { once: true }); });
+      if (st && img && !(settings.speed === 'skip' || settings.calm)) { const p = st.point(img === st.getImg('me') ? 'me' : 'foe', 'center'); for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; addPart(st, { x: p.x, y: p.y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 45, drag: 0.9, life: 420, size: 2, size2: 0, c: '#ffffff', glow: true }); } }
+      if (!st || !img || settings.speed === 'skip' || settings.calm) return; await moveSprite(img, 320, (k, im) => { const e = EASE.back(k); im.style.scale = (0.2 + 0.8 * e).toFixed(3); im.style.opacity = String(Math.min(1, k * 2)); }, st); img.style.opacity = ''; },
     // Tap the stage: the effect running now jumps to its end.
     finish(st) {
       if (!st) return; st.skip = true; st.parts.length = 0; st.shapes.length = 0; st.tint = null; st.freezeUntil = 0; st.decals.length = 0; st.gg.clearRect(0, 0, st.w, st.h);

@@ -79,9 +79,10 @@
       const spotted = mon.sp === 'spinda' && mon.dna; // (Spinda's spots are painted on its own picture)
       const n = parseInt(String(mon.dex).replace('female/', ''), 10);
       const tryHd = !spotted && n > 0 && n < 30000;
-      img.onload = () => { info.box = measure(img); place(img); };
+      img.onload = () => { info.box = measure(img); const b = info.box; img.dataset.box = info.hd ? [b.x0, b.y0, b.x1, b.y1, b.w, b.h].map((v) => Math.round(v)).join(',') : ''; place(img); img.style.visibility = ''; };
+      img.style.visibility = 'hidden'; // (release 29f: shown once its picture has come)
       img.onerror = () => {
-        if (info.hd) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); return; }
+        if (info.hd) { info.hd = false; img.classList.remove('hd'); img.dataset.box = ''; img.src = fallback(); return; }
         img.onerror = null; if (still) img.src = still();
       };
       info.hd = tryHd;

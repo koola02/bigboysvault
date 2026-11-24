@@ -78,7 +78,15 @@
     const strips = new Map(), kinds = new Map(), sizes = new Map(), gaits = new Map();
 
     // Release 28e: a Mega, Primal or regional form moves as its kind does (Mega Charizard X takes off as Charizard does).
-    function styleOf(dex) { const s = o.species(dex); return STYLE[dex] || (s && s.num && STYLE[s.num]) || {}; }
+    // (release 29f: a Mega keeps only its base form's build, a serpent's or a flutterer's, not its habits: Mega Charizard
+    // was hopping and taking off as Charizard does)
+    function styleOf(dex) {
+      if (STYLE[dex]) return STYLE[dex];
+      const s = o.species(dex), base = s && s.num && STYLE[s.num];
+      if (!base) return {};
+      if (s.mega) { const out = {}; for (const key of ['serpent', 'flutter', 'erratic', 'heavy']) if (base[key]) out[key] = base[key]; return out; }
+      return base;
+    }
     function size(dex) {
       if (sizes.has(dex)) return sizes.get(dex);
       const s = o.species(dex), m = s && s.height ? s.height / 10 : 0.6;
@@ -529,6 +537,20 @@
       if (sleeping) sy *= 1 + Math.sin(t / 950) * 0.035;
       else if (!moving && k !== 'fly') sy *= 1 + Math.sin(t / 700) * 0.018;   // breathing
       if (opt.hop) lift += 2;
+      // Release 29f (the owner: "not a fan of the new pokemon animation its buggy ... improve 2x all pokemon animations in
+      // everywhere they're seen. without any bug or errors"): a Pokémon drawn from its picture moves as one body; it is
+      // never cut into pieces any more (the cut legs, wings and bands showed as tears and seams, worst on the sharp
+      // pictures). Walking on two legs it rocks from foot to foot, settling a little as each foot lands; on four it
+      // stretches and gathers; a flier's whole body lifts on each downstroke and gives on the upstroke; a serpent or a fish
+      // sways along its length (sheared from its base, so it bends smoothly); turning round it narrows and widens again.
+      let shear = 0;
+      const step2 = Math.sin(ph * TAU), land = Math.abs(Math.cos(ph * TAU));
+      if (mode === 'biped' && moving) { rot += step2 * (g.heavy ? 0.06 : 0.042) * amt; jx += step2 * 0.5 * amt; sy *= 1 - land * 0.035 * amt; sx *= 1 + land * 0.025 * amt; }
+      else if ((mode === 'quad' || mode === 'multi') && moving) { const g2 = Math.sin(ph * TAU * 2); sx *= 1 + g2 * 0.03 * amt; sy *= 1 - g2 * 0.025 * amt; rot += step2 * 0.025 * amt; }
+      else if (k === 'fly' && mode !== 'serpent' && !opt.perch && !swim) { const period = H > 48 ? 560 : H > 28 ? 400 : 230; const beat = Math.sin((t / period) * TAU); sy *= 1 + beat * 0.045; sx *= 1 - beat * 0.03; lift += Math.max(0, beat) * clamp(H * 0.035, 0.6, 2.5); }
+      if (mode === 'serpent' && st.serpent !== 'hover') { const wave = ph * TAU * 0.9 + t / (moving ? 650 : 1000); shear = Math.sin(wave) * (moving || swim ? 0.2 : 0.09); rot += Math.cos(wave) * 0.03; if (st.serpent === 'heavy') lift += Math.abs(Math.sin(wave)) * amt; }
+      else if (mode === 'fish') { shear = Math.sin(t / 420 + ph * TAU) * 0.1; }
+      if (turnP) sx *= Math.max(0.2, Math.abs(Math.cos(turnP * Math.PI)));
       const fx = x + 8 + jx, fy = y + 16, a = opt.alpha == null ? 1 : opt.alpha;
       // The shadow stays on the ground (smaller and fainter the higher it is); a digger has its hole instead.
       if (mode === 'burrow') {
@@ -561,90 +583,8 @@
         c.drawImage(e.img, sxp + sx0, sy0, sw, sh, -W / 2 + sx0 * sc + ox, -H + sy0 * sc + oy, sw * sc + 0.3, sh * sc + 0.4);
         if (f !== 1) c.restore();
       };
-      // While it turns, its head (the top) turns first and the rest follows.
-      const top = sgn, low = sgn;
-      if (mode === 'biped' && moving) {
-        const cut = Math.round(e.h * 0.62), legH = e.h - cut, half = Math.floor(e.w / 2), s1 = Math.sin(ph * TAU);
-        const lu = up * (pace === 'walk' ? 1 : 1.6), l1 = Math.max(0, s1) * lu * amt, l2 = Math.max(0, -s1) * lu * amt;
-        const nod = st.headBob ? Math.sin(ph * TAU * 2) * 1.5 * amt : 0;
-        part(0, 0, e.w, cut, nod, 0, top);
-        part(0, cut, half, legH, 0, -l1, low);
-        part(half, cut, e.w - half, legH, 0, -l2, low);
-      } else if ((mode === 'quad' || mode === 'multi') && moving) {
-        // Legs in columns: front legs on the side it faces (the picture's left), back legs behind.
-        const n = mode === 'quad' ? 4 : 6, cut = Math.round(e.h * (mode === 'quad' ? 0.58 : 0.6)), legH = e.h - cut, cw = e.w / n;
-        const offs = mode === 'multi' ? [0, 1, 2, 3, 4, 5].map((i) => i / 6) : pace === 'walk' ? [0, 0.5, 0.25, 0.75] : pace === 'run' ? [0, 0.5, 0.5, 0] : [0, 0.08, 0.5, 0.58];
-        const lu = up * (pace === 'walk' ? 1 : pace === 'run' ? 1.5 : 2.1) * (mode === 'multi' ? 0.7 : 1);
-        const mane = pace === 'sprint' ? Math.sin(ph * TAU) * 1.2 * amt : mode === 'multi' ? Math.sin(ph * TAU) * 0.8 * amt : 0;
-        part(0, 0, e.w, cut, mane, 0, top);
-        for (let i = 0; i < n; i++) {
-          const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw);
-          part(x0, cut, x1 - x0, legH, 0, -pulse(Math.sin((ph - offs[i]) * TAU)) * lu * amt, low);
-        }
-      } else if (k === 'fly' && mode !== 'serpent' && !opt.perch && !swim) {
-        // Release 28e (the owner: "My buddy mega charizard doesnt have a flying anime"): a flier with no flight of its own
-        // (Mega Charizard Y and the like) beats its wings: its two sides rise and fall in a beat (slower for big ones),
-        // its body steady between them.
-        const period = H > 48 ? 340 : H > 28 ? 250 : 170;
-        const beat = Math.sin((t / period) * TAU), wingUp = beat * clamp(H * 0.1, 1.5, 8);
-        const q = Math.round(e.w * 0.3), cut = Math.round(e.h * 0.7);
-        part(q, 0, e.w - 2 * q, e.h, 0, 0, top);
-        part(0, 0, q, cut, 0, -wingUp, top); part(e.w - q, 0, q, cut, 0, -wingUp, top);
-        part(0, cut, q, e.h - cut, 0, 0, low); part(e.w - q, cut, q, e.h - cut, 0, 0, low);
-      } else if (mode === 'serpent' && k !== 'fly' && st.serpent !== 'hover' && (amt > 0.05 || swim) && pieces(e)) {
-        // Release 20b (the owner: "the serpent like to move head first and like dive and swirl, creating s shape not
-        // staying how they look like in their original poses"): moving (and always in water) a serpent lays itself out
-        // head first: its head raised in front, its body behind it in humps that rise and fall in an S, the tail last.
-        // In water the humps break the surface; now and then a sea serpent dives, and comes up again in a swirl.
-        const P = e.pieces, style = st.serpent || '';
-        const n = clamp(Math.round(H / 13), 3, 7), segW = P.seg.w * sc, segH = P.seg.h * sc, headW = P.head.w * sc, headH = P.head.h * sc;
-        const spacing = segW * (style === 'grace' ? 0.62 : 0.55), L = headW * 0.5 + n * spacing + P.tail.w * sc * 0.5;
-        const speed = style === 'grace' ? 0.75 : style === 'heavy' ? 0.6 : style === 'mighty' ? 1.35 : 1;
-        const wave = ph * TAU * speed + t / (swim ? 520 : 800);
-        const amp = segH * (swim ? 0.55 : 0.32);
-        const sink = swim ? segH * 0.45 : 0;
-        let dive = 0;
-        if (swim && m) {
-          if (!m.diveNext) m.diveNext = now + 6000 + Math.random() * 8000;
-          if (now > m.diveNext && !m.diveAt) m.diveAt = now;
-          if (m.diveAt) { const q = (now - m.diveAt) / 2600; dive = q < 0.3 ? q / 0.3 : q < 0.7 ? 1 : Math.max(0, (1 - q) / 0.3); if (q >= 1) { m.diveAt = 0; m.diveNext = now + 7000 + Math.random() * 9000; } }
-        }
-        const drop = dive * (headH + segH + 4);
-        const blit = (pc, cx, cy, rotA) => { c.save(); c.translate(cx * sgn, cy + drop); if (rotA) c.rotate(rotA * sgn); c.scale(sgn, 1); c.drawImage(e.img, sxp + pc.x, pc.y, pc.w, pc.h, -pc.w * sc / 2, -pc.h * sc / 2, pc.w * sc + 0.3, pc.h * sc + 0.3); c.restore(); };
-        // Tail, then the humps from the back, then the head: each piece where the wave has it, tilted along the curve.
-        const x0 = -L / 2 + headW * 0.5;
-        const yAt = (i) => -segH / 2 + sink - Math.max(swim ? -1 : 0, Math.sin(wave - i * 0.95)) * amp;
-        blit(P.tail, x0 + (n + 0.6) * spacing, yAt(n + 1) + segH * 0.1, Math.cos(wave - (n + 1) * 0.95) * 0.35);
-        for (let i = n; i >= 1; i--) blit(P.seg, x0 + i * spacing, yAt(i), Math.cos(wave - i * 0.95) * (swim ? 0.45 : 0.3));
-        blit(P.head, x0, -headH / 2 - segH * (swim ? 0.25 : 0.55) + sink * 0.4 + Math.sin(wave + 0.6) * amp * 0.35, Math.sin(wave) * 0.06);
-        if (swim && dive > 0.05) { // the swirl where it went down or comes up
-          c.restore(); c.save();
-          c.strokeStyle = `rgba(255,255,255,${0.6 * Math.min(1, dive * 1.5)})`; c.lineWidth = 1.2; c.beginPath();
-          for (let k2 = 0; k2 < 40; k2++) { const a2 = k2 * 0.42 + now / 260, r2 = 2 + k2 * (W * 0.012); c.lineTo(fx + Math.cos(a2) * r2, fy - 3 + Math.sin(a2) * r2 * 0.32); }
-          c.stroke();
-        }
-      } else if (mode === 'serpent') {
-        // Bands from the head (top) to the tail (bottom); an S-wave runs down the body, each band a little behind the
-        // one above and swinging wider toward the tail; turning, the body curls round.
-        const n = clamp(Math.round(H / 8), 5, 12), bh = e.h / n;
-        const style = st.serpent || '';
-        const amp = clamp(W * (style === 'mighty' ? 0.09 : style === 'grace' ? 0.08 : 0.06), 1.5, 9) * (swim || k === 'fly' ? 1.3 : 1) * (moving ? 0.4 + 0.6 * amt : 0.35);
-        const speed = style === 'grace' ? 0.7 : style === 'heavy' ? 0.6 : style === 'mighty' ? 1.3 : 1;
-        const wave = ph * TAU * speed + t / (moving ? 900 : 650);
-        for (let i = 0; i < n; i++) {
-          const q = i / (n - 1), lag = q * (style === 'grace' ? 2.6 : 3.2);
-          let ox = Math.sin(wave - lag) * amp * (0.3 + 0.7 * q);
-          const oy = style === 'heavy' ? -Math.abs(Math.sin(wave - lag)) * 1.2 * amt : 0;
-          const fq = sgn;
-          if (m && turnP) ox += Math.sin(clamp(turnP * 1.3 - q * 0.4, 0, 1) * Math.PI) * W * 0.12 * to;
-          part(0, Math.floor(i * bh), e.w, Math.ceil(bh), ox, oy, fq);
-        }
-      } else if (mode === 'fish') {
-        // In water: columns from the head (the side it faces) to the tail, the tail end sweeping hardest.
-        const n = 6, cw = e.w / n, wave = ph * TAU * 1.3 + t / 420;
-        const amp = clamp(H * 0.08, 1, 4) * (0.4 + 0.6 * amt);
-        for (let i = 0; i < n; i++) { const x0 = Math.round(i * cw), x1 = Math.round((i + 1) * cw), q = i / (n - 1); part(x0, 0, x1 - x0, e.h, 0, Math.sin(wave - q * 2.4) * amp * Math.pow(q, 1.6), sgn); }
-      } else if (mode === 'burrow') {
+      if (shear) c.transform(1, 0, -shear, 1, 0, 0); // (sheared from its base: the top sways the most)
+      if (mode === 'burrow') {
         // In the ground: risen `emerge` of the way (Dugtrio's three heads one after another); travelling under the
         // ground only the top shows, soil thrown up behind.
         let em = opt.emerge != null ? opt.emerge : moving ? 0.5 : 1;
@@ -656,10 +596,6 @@
           if (ei > 0) part(x0, 0, x1 - x0, e.h, 0, (1 - ei) * H + Math.sin(t / 160 + i) * 0.4 * (1 - ei), sgn);
         }
         if (m && moving && Math.random() < 0.35) speck(m, opt.body.px + 8 + to * W * 0.3, opt.body.py + 14, to * (6 + Math.random() * 10), -8 - Math.random() * 8, 520, 'rgba(120,84,48,', 1.6);
-      } else if (m && (turnP || mode === 'whole') && top !== low) {
-        // Turning: the top half first.
-        const cut = Math.round(e.h * 0.45);
-        part(0, 0, e.w, cut, 0, 0, top); part(0, cut, e.w, e.h - cut, 0, 0, low);
       } else part(0, 0, e.w, e.h, 0, 0, sgn);
       // Winter clothes (release 20c; the owner: "pokemon npcs that also wear winter clothes like blissey beside nurse
       // joy"): a beanie with a pompom (or earmuffs) on its head, a scarf round its neck with an end hanging down.
