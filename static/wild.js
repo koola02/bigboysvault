@@ -226,38 +226,38 @@
   // Release 23d: a fight's Exp. totals on the map, counting up like a hit counter: each Pokémon that gained Exp. (its
   // picture, its name, the total, and its new level if it grew), then the Trainer Exp. Goes by itself (or at a tap);
   // returns how long it stays, so the other phrases follow it.
+  // Release 29g (the owner: "this box is not needed, it should be an individual small hit counter instead that
+  // disappears very quickly in quick successions"): after a fight each Pokémon's Exp., then the Trainer's, pops up as
+  // its own small counter under the top bar, one after another a fifth of a second apart; each counts up in a blink and
+  // is gone in about a second (a level gained stays a little longer). Returns how long they take, so other phrases
+  // follow them.
   function showTally(t) {
-    const rows = [];
-    const counter = (n, unit) => { const el = h('span', { class: 'wt-n' }, `+0 ${unit}`); el.dataset.n = n; el.dataset.unit = unit; return el; };
+    const items = [];
     for (const m of t.mons.values()) {
       if (!m.n && !m.to) continue;
       const p = (S && S.party || []).find((x) => x.id === m.id) || {};
-      rows.push(h('div', { class: 'wt-row' },
-        p.dex ? h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '' }) : h('i'),
-        h('b', null, p.call || p.name || 'Your Pokémon'), counter(m.n, 'Exp.'),
-        m.to ? h('em', { class: 'wt-lv' }, `Lv. ${m.from || m.to - 1} → ${m.to}`) : null));
+      items.push({ pic: p.dex ? spr(p.pic || p.dex, { shiny: p.shiny }) : '', name: p.call || p.name || 'Your Pokémon', n: m.n || 0, unit: 'Exp.', up: m.to ? `Lv. ${m.to}!` : '' });
     }
-    if (t.txp || t.tlevel) rows.push(h('div', { class: 'wt-row trainer' }, h('i', { class: 'wt-star', 'aria-hidden': 'true' }, '★'), h('b', null, 'Trainer'), counter(t.txp, 'Trainer Exp.'), t.tlevel ? h('em', { class: 'wt-lv' }, `Trainer Lv. ${t.tlevel}!`) : null));
-    if (!rows.length) return 0;
-    document.querySelectorAll('.wa-tally').forEach((x) => x.remove());
-    const box = h('div', { class: 'wa-tally', role: 'status', 'aria-live': 'polite' }, ...rows);
-    LAYER.append(box);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, RUN = 1100, t0 = performance.now();
-    const nums = [...box.querySelectorAll('.wt-n')];
-    let ticks = 0;
-    const step = (now) => {
-      const k = still ? 1 : Math.min(1, (now - t0) / RUN), ease = 1 - (1 - k) ** 3;
-      for (const el of nums) el.textContent = `+${Math.round(Number(el.dataset.n) * ease).toLocaleString()} ${el.dataset.unit}`;
-      if (!still && Math.floor(k * 12) > ticks) { ticks = Math.floor(k * 12); snd.ui('tap'); }
-      if (k < 1) requestAnimationFrame(step);
-      else { box.classList.add('done'); if (box.querySelector('.wt-lv')) snd.jingle('level'); else snd.ui('select'); }
-    };
-    requestAnimationFrame(step);
-    const stay = RUN + 2600 + rows.length * 250;
-    const gone = () => { box.classList.add('out'); setTimeout(() => box.remove(), 300); };
-    const timer = setTimeout(gone, stay);
-    box.addEventListener('click', () => { clearTimeout(timer); gone(); });
-    return stay + 300;
+    if (t.txp || t.tlevel) items.push({ star: true, name: 'Trainer', n: t.txp || 0, unit: 'Trainer Exp.', up: t.tlevel ? `Trainer Lv. ${t.tlevel}!` : '' });
+    if (!items.length) return 0;
+    let box = document.querySelector('.wa-hits');
+    if (!box) { box = h('div', { class: 'wa-hits', role: 'status', 'aria-live': 'polite' }); LAYER.append(box); }
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, GAP = 190;
+    items.forEach((it, i) => setTimeout(() => {
+      const num = h('span', { class: 'wh-n' }, `+0 ${it.unit}`);
+      const el = h('div', { class: `wa-hit${it.up ? ' up' : ''}${it.star ? ' tr' : ''}` },
+        it.star ? h('i', { class: 'wh-star', 'aria-hidden': 'true' }, '★') : it.pic ? h('img', { src: it.pic, alt: '' }) : null,
+        h('b', null, it.name), num, it.up ? h('em', null, it.up) : null);
+      box.append(el);
+      const t0 = performance.now(), RUN = still ? 0 : 260;
+      const step = (now) => { const k = RUN ? Math.min(1, (now - t0) / RUN) : 1; num.textContent = `+${Math.round(it.n * (1 - (1 - k) ** 3)).toLocaleString()} ${it.unit}`; if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+      if (it.up) snd.jingle('level'); else snd.ui('tap');
+      const life = it.up ? 1700 : 1050;
+      setTimeout(() => el.classList.add('out'), life);
+      setTimeout(() => { el.remove(); if (!box.children.length) box.remove(); }, life + 260);
+    }, i * GAP));
+    return (items.length - 1) * GAP + 600;
   }
   // Short phrases popping up over the map one after another, like a hit counter; each goes by itself (release 19a).
   let popBox = null, popTimer = 0;
@@ -3189,6 +3189,13 @@
     showSpot();
     void j;
   }
+  // Release 29f: a Pokémon's large picture in the menus: its sharp picture (Pokémon HOME), breathing gently; its animated
+  // sprite if there is none.
+  function heroPic(dex, shiny, alt) {
+    const n = parseInt(String(dex).replace('female/', ''), 10);
+    if (!(n > 0 && n < 30000)) return h('img', { src: spr(dex, { anim: true, shiny }), alt, onerror: (e) => { e.target.onerror = null; e.target.src = spr(dex, { shiny }); } });
+    return h('img', { class: 'hd', src: `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, alt, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(dex, { anim: true, shiny }); } });
+  }
   // A wild Pokémon stands in front of the trainer (the owner, 21 Nov 2026): A (or Battle) to fight it, walk away to leave.
   function showSpot() {
     if (!S.pending || S.battle) return;
@@ -3209,17 +3216,11 @@
     try {
       const n = parseInt(String(w.pic || w.dex).replace('female/', ''), 10);
       if (n > 0 && n < 30000) new Image().src = `${SPR}/other/home/${w.shiny ? 'shiny/' : ''}${w.pic || w.dex}.png`;
+      if (n > 1025 && n < 30000) new Image().src = `${API}/anim/${n}${w.shiny ? '-shiny' : ''}.gif`;
       const lead = (S.party || []).find((p) => p.hp > 0), ln = lead ? parseInt(String(lead.pic || lead.dex).replace('female/', ''), 10) : 0;
       if (ln > 0 && ln < 30000) { new Image().src = `${API}/back/${ln}${lead.shiny ? '-shiny' : ''}.gif`; new Image().src = `${SPR}/other/home/${lead.shiny ? 'shiny/' : ''}${lead.pic || lead.dex}.png`; }
     } catch (_) { /* only a head start */ }
-    // Release 29f: a Pokémon's large picture in the menus: its sharp picture (Pokémon HOME), breathing gently; its animated
-  // sprite if there is none.
-  function heroPic(dex, shiny, alt) {
-    const n = parseInt(String(dex).replace('female/', ''), 10);
-    if (!(n > 0 && n < 30000)) return h('img', { src: spr(dex, { anim: true, shiny }), alt, onerror: (e) => { e.target.onerror = null; e.target.src = spr(dex, { shiny }); } });
-    return h('img', { class: 'hd', src: `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, alt, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(dex, { anim: true, shiny }); } });
-  }
-  // Release 29d (the owner: "Create special notifications when encountering epic pokemon and above").
+    // Release 29d (the owner: "Create special notifications when encountering epic pokemon and above").
     const key = `${w.sp || w.dex}|${w.level}|${S.pending.at || ''}`;
     if (RARE_ALERT[S.pending.tier] && rareSaid !== key) { rareSaid = key; rareAlert(w, S.pending.tier); }
   }
@@ -3608,7 +3609,7 @@
   const dnaSeed = (m) => (m && typeof m.dna === 'string' && m.dna.length >= 6 ? parseInt(m.dna.slice(0, 6), 16) % 9973 : 0);
   // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
   function battleStage(field) {
-    return window.WAStage ? window.WAStage.mount(field, { base: SPR, back: `${API}/back`, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
+    return window.WAStage ? window.WAStage.mount(field, { base: SPR, back: `${API}/back`, anim: `${API}/anim`, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
   }
   function setPic(stage, img, mon, side) {
     const back = side === 'me', dex = mon.pic || mon.dex;

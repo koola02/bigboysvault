@@ -1274,6 +1274,7 @@ async fn main() {
         .route("/arcade/wild-adventures/strip/{id}", get(wild_web::strip))
         .route("/arcade/wild-adventures/walk/{id}", get(wild_web::walk))
         .route("/arcade/wild-adventures/back/{file}", get(wild_web::back_pic))
+        .route("/arcade/wild-adventures/anim/{file}", get(wild_web::anim_pic))
         .route("/arcade/wild-adventures/save", get(wild_web::save))
         .route("/arcade/wild-adventures/request", post(wild_web::request))
         .route("/admin/wild-access", get(wild_web::admin_page))

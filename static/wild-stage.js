@@ -93,25 +93,43 @@
       const turn = () => turned(url).then((u) => { if (on.get(img) === info) img.src = u; }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); } });
       // Release 28f (the owner: "In the battle my pokemon is facing me instead of the opponent"): yours is seen from
       // behind, facing the foe (animated, in 3D); one with no picture from behind has its front picture turned round.
+      // Release 29g (the owner: "why does my squirtle look very bad and pixelated when i use it in battle"): the animated
+      // pictures (from behind, and the Megas' from the front) are drawn at the Pokémon's true size, so a small one's is
+      // tiny (Squirtle's is 62 × 53) and was blown up five to eight times. One is used only when it is large enough to
+      // stay clear where it is shown; otherwise the sharp picture, turned to face the foe.
+      // (at least seven tenths of its shown height from behind; a Mega, whose pictures are large, at least half)
+      const big = (im, part = 0.7) => { const bx = measure(im); return Math.max(1, bx.y1 - bx.y0) >= tallOf(info) * part; };
       if (side === 'me' && o.back) {
         const b = new Image();
-        b.onload = () => { if (on.get(img) === info) img.src = b.src; };
+        b.onload = () => { if (on.get(img) !== info) return; if (big(b)) img.src = b.src; else turn(); };
         b.onerror = turn;
         b.src = `${o.back}/${n}${mon.shiny ? '-shiny' : ''}.gif`;
       } else if (side === 'me') turn();
-      else img.src = url;
+      else if (n > 1025 && o.anim) {
+        // (release 29g, the owner: "mega evolution pokemons look like still images": a Mega or another form moves, from
+        // its animated picture, when it has one large enough)
+        const a = new Image();
+        a.onload = () => { if (on.get(img) !== info) return; img.src = big(a, 0.5) ? a.src : url; };
+        a.onerror = () => { if (on.get(img) === info) img.src = url; };
+        a.src = `${o.anim}/${n}${mon.shiny ? '-shiny' : ''}.gif`;
+      } else img.src = url;
     }
-    function place(img) {
-      const info = on.get(img); if (!info || !info.box) return;
-      const F = field.getBoundingClientRect(); if (!F.width || !F.height) return;
-      const W = F.width, H = F.height, sp = SPOT[info.side], s = (o.species && o.species(info.mon.dex)) || {};
+    // How tall it stands on the field, in screen pixels.
+    function tallOf(info) {
+      const H = field.getBoundingClientRect().height || 300, sp = SPOT[info.side], s = (o.species && o.species(info.mon.dex)) || {};
       const metres = s.height ? s.height / 10 : 0.6;
       // How tall it stands: by its real height (a Pikachu small, a Wailord huge), nearer things larger.
       let tall = H * Math.min(0.52, Math.max(0.16, 0.19 + 0.105 * Math.log2(1 + metres))) * sp.k;
       if (info.mon.max) tall *= 1.35;
-      // Release 28d: its own size (0.8 to 1.2 times its kind's, as its own height), a touch stockier or leaner by its
-      // heft; and its own rhythm from its DNA.
-      tall *= 0.8 + 0.4 * ((info.mon.size ?? 128) / 255);
+      // Release 28d: its own size (0.8 to 1.2 times its kind's, as its own height).
+      return tall * (0.8 + 0.4 * ((info.mon.size ?? 128) / 255));
+    }
+    function place(img) {
+      const info = on.get(img); if (!info || !info.box) return;
+      const F = field.getBoundingClientRect(); if (!F.width || !F.height) return;
+      const W = F.width, H = F.height, sp = SPOT[info.side];
+      // Its height (tallOf), a touch stockier or leaner by its heft (release 28d); and its own rhythm from its DNA.
+      const tall = tallOf(info);
       const wide = 0.95 + 0.1 * ((info.mon.heft ?? 128) / 255);
       nuance(img, info.mon.dna);
       const b = info.box, visH = Math.max(1, b.y1 - b.y0), visW = Math.max(1, b.x1 - b.x0);

@@ -2011,43 +2011,58 @@ const BACK_UPSTREAM: &str = "https://play.pokemonshowdown.com/sprites/";
 /// `GET /arcade/wild-adventures/back/{num}.gif` (or `{num}-shiny.gif`): a Pokémon from behind, animated. Fetched once
 /// and kept beside the other pictures, like `sprite`; 404 when there is none (the game then turns its front picture).
 pub async fn back_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
-    let m = match signed(current(&app, &h).await?) {
+    sd_pic(&app, &h, &file, "ani-back").await
+}
+/// `GET /arcade/wild-adventures/anim/{num}.gif` (or `{num}-shiny.gif`): a Pokémon from the front, animated (release
+/// 29g: the owner, "mega evolution pokemons look like still images"; the battle's foe when its picture is big enough).
+pub async fn anim_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    sd_pic(&app, &h, &file, "ani").await
+}
+async fn sd_pic(app: &App, h: &HeaderMap, file: &str, kind: &str) -> Res {
+    let m = match signed(current(app, h).await?) {
         Ok(m) => m,
         Err(r) => return Ok(r),
     };
-    if let Some(r) = locked_out(&app, &m).await? {
+    if let Some(r) = locked_out(app, &m).await? {
         return Ok(r);
     }
     let Some(stem) = file.strip_suffix(".gif") else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
     let (num, shiny) = match stem.strip_suffix("-shiny") { Some(n) => (n, true), None => (stem, false) };
     let Some(name) = num.parse::<u32>().ok().and_then(|n| SD_BACK.get(&n)) else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
-    let folder = if shiny { "ani-back-shiny" } else { "ani-back" };
+    let folder = if shiny { format!("{kind}-shiny") } else { kind.to_string() };
+    Ok(match sd_gif(app, &folder, name).await {
+        Ok(Some(bytes)) => ([(header::CONTENT_TYPE, "image/gif"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response(),
+        Ok(None) => ([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response(),
+        Err(()) => fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now."),
+    })
+}
+/// One of Pokémon Showdown's animated pictures (`ani`, `ani-back`, and their `-shiny`), fetched once and kept beside the
+/// other pictures; None when Showdown has none (remembered for a week).
+async fn sd_gif(app: &App, folder: &str, name: &str) -> Result<Option<Vec<u8>>, ()> {
     let path = SPRITE_DIR.join("sd").join(folder).join(format!("{name}.gif"));
-    let send = |bytes: Vec<u8>| ([(header::CONTENT_TYPE, "image/gif"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response();
     if let Ok(bytes) = tokio::fs::read(&path).await {
-        return Ok(send(bytes));
+        return Ok(Some(bytes));
     }
     let missing = path.with_extension("gif.missing");
     if let Ok(meta) = tokio::fs::metadata(&missing).await {
         if meta.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 7 * 86_400) {
-            return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+            return Ok(None);
         }
     }
-    let got = app.http.get(format!("{BACK_UPSTREAM}{folder}/{name}.gif")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(20)).send().await;
-    let Ok(res) = got else { return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")) };
+    let res = app.http.get(format!("{BACK_UPSTREAM}{folder}/{name}.gif")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(20)).send().await.map_err(|_| ())?;
     if res.status() == reqwest::StatusCode::NOT_FOUND {
         if let Some(dir) = missing.parent() {
             let _ = tokio::fs::create_dir_all(dir).await;
         }
         let _ = tokio::fs::write(&missing, b"").await;
-        return Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+        return Ok(None);
     }
     if !res.status().is_success() {
-        return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now."));
+        return Err(());
     }
-    let Ok(bytes) = res.bytes().await else { return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")) };
+    let bytes = res.bytes().await.map_err(|_| ())?;
     if bytes.len() > 4_000_000 || !bytes.starts_with(b"GIF8") {
-        return Ok(fail(StatusCode::BAD_GATEWAY, "That picture couldn't be used."));
+        return Err(());
     }
     if let Some(dir) = path.parent() {
         let _ = tokio::fs::create_dir_all(dir).await;
@@ -2056,7 +2071,7 @@ pub async fn back_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<Str
     if tokio::fs::write(&tmp, &bytes).await.is_ok() {
         let _ = tokio::fs::rename(&tmp, &path).await;
     }
-    Ok(send(bytes.to_vec()))
+    Ok(Some(bytes.to_vec()))
 }
 
 // ---------------------------------------------------------------- the items' pictures (release 18a)
@@ -2121,7 +2136,8 @@ pub async fn strip(State(app): State<App>, h: HeaderMap, Path(id): Path<String>)
     let digits: String = id.chars().take_while(char::is_ascii_digit).collect();
     let rest = &id[digits.len()..];
     let Ok(num) = digits.parse::<u32>() else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
-    if !(1..=1025).contains(&num) || !matches!(rest, "" | "s" | "b" | "bs") {
+    // (release 29g: a Mega or another form, 1026 and up, from Showdown's animated pictures when it has them)
+    if !(num >= 1 && (num <= 1025 || (num < 30_000 && SD_BACK.contains_key(&num)))) || !matches!(rest, "" | "s" | "b" | "bs") {
         return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
     }
     let (back, shiny) = (rest.starts_with('b'), rest.ends_with('s'));
@@ -2131,9 +2147,16 @@ pub async fn strip(State(app): State<App>, h: HeaderMap, Path(id): Path<String>)
     if let Ok(b) = tokio::fs::read(&file).await {
         return Ok(send(b));
     }
-    let (b, s) = (if back { "back/" } else { "" }, if shiny { "shiny/" } else { "" });
-    let path = if num <= 649 { format!("versions/generation-v/black-white/animated/{b}{s}{num}.gif") } else { format!("other/showdown/{b}{s}{num}.gif") };
-    let Some(gif) = sprite_bytes(&app, &path).await else { return Ok(none()) };
+    let gif = if num > 1025 {
+        let folder = format!("ani{}{}", if back { "-back" } else { "" }, if shiny { "-shiny" } else { "" });
+        let Some(name) = SD_BACK.get(&num) else { return Ok(none()) };
+        match sd_gif(&app, &folder, name).await { Ok(Some(g)) => g, _ => return Ok(none()) }
+    } else {
+        let (b, s) = (if back { "back/" } else { "" }, if shiny { "shiny/" } else { "" });
+        let path = if num <= 649 { format!("versions/generation-v/black-white/animated/{b}{s}{num}.gif") } else { format!("other/showdown/{b}{s}{num}.gif") };
+        let Some(gif) = sprite_bytes(&app, &path).await else { return Ok(none()) };
+        gif
+    };
     let Some(body) = tokio::task::spawn_blocking(move || build_strip(&gif)).await.ok().flatten() else { return Ok(none()) };
     if let Some(dir) = file.parent() {
         let _ = tokio::fs::create_dir_all(dir).await;
@@ -2276,7 +2299,10 @@ pub fn build_strip(gif: &[u8]) -> Option<Vec<u8>> {
     use base64::Engine;
     use image::AnimationDecoder;
     let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(gif)).ok()?;
-    let frames: Vec<image::Frame> = dec.into_frames().take(64).collect::<Result<_, _>>().ok()?;
+    let all: Vec<image::Frame> = dec.into_frames().take(160).collect::<Result<_, _>>().ok()?;
+    // (release 29g: a long animation thinned to at most 48 frames, each lasting as long as the ones it stands for)
+    let step = all.len().div_ceil(48).max(1);
+    let frames: Vec<image::Frame> = all.into_iter().step_by(step).collect();
     let first = frames.first()?;
     let (fw, fh) = first.buffer().dimensions();
     let (mut x0, mut y0, mut x1, mut y1) = (fw, fh, 0u32, 0u32);
@@ -2301,7 +2327,7 @@ pub fn build_strip(gif: &[u8]) -> Option<Vec<u8>> {
             }
         }
         let (num, den) = f.delay().numer_denom_ms();
-        delays.push((num / den.max(1)).max(30));
+        delays.push(((num / den.max(1)).max(20) * step as u32).max(30));
     }
     let mut png = Vec::new();
     image::DynamicImage::ImageRgba8(out).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;

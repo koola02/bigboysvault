@@ -163,7 +163,8 @@
       let e = strips.get(key);
       if (e) return e;
       e = { ready: false }; strips.set(key, e);
-      if (dex > 1025) { still(e, dex, shiny, back); return e; }
+      // (release 29g: a Mega or another form moves too, from its animated picture, when there is one)
+      if (!(dex > 0 && dex < 30000)) { still(e, dex, shiny, back); return e; }
       fetch(o.strip(key), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j || !j.n) { still(e, dex, shiny, back); return; }
         const im = new Image();
@@ -421,7 +422,13 @@
       if (!e.ready && opt.back) e = get(dex, shiny, false);
       // (a big one: its sharp picture, once it has come)
       let hdUse = false;
-      if (o.hd && !opt.cap && !opt.wear && Math.max(opt.minSize || 0, Math.min(size(dex), MAX)) * (opt.far || 1) >= HD_MIN) { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
+      // (release 29g, the owner: "mega evolution pokemons look like still images": a Mega or another form whose animated
+      // picture is about as large as it is drawn keeps it, smoothed, and moves; the sharp still one only when it is not)
+      const H0 = Math.max(opt.minSize || 0, Math.min(size(dex), MAX)) * (opt.far || 1);
+      if (o.hd && !opt.cap && !opt.wear && H0 >= HD_MIN) {
+        if (dex > 1025 && e.ready && e.n > 1 && e.h >= H0 * 0.9) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
+        else { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
+      }
       if (!e.ready) return false;
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';
