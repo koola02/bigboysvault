@@ -152,6 +152,51 @@ const EVERY_SHOP: [&str; 10] = ["vital_core", "power_band", "guard_plate", "focu
 fn shop_at(save: &Save) -> Option<&'static (&'static str, &'static str, [&'static str; 6])> {
     TOOL_SHOPS.iter().find(|s| s.0 == save.map)
 }
+/// Release 31c (the owner: "poke tools shop should be beside market place"): every Pokémart has a Poké Tools counter
+/// beside its Market, with its region's tool shop's stock (a region with no tool shop: every kind).
+pub fn mart_tool_shop(map: &str) -> Option<&'static (&'static str, &'static str, [&'static str; 6])> {
+    let shop = match map {
+        "valley" => "tools_valley",
+        "emberfall" => "tools_ember",
+        "azure" => "tools_azure",
+        "frostveil" => "tools_frost",
+        "duskmire" => "tools_mire",
+        "voltaris" => "tools_volt",
+        _ => return None,
+    };
+    TOOL_SHOPS.iter().find(|s| s.0 == shop)
+}
+fn mart_kinds(map: &str) -> Vec<&'static str> {
+    match mart_tool_shop(map) {
+        Some(s) => shop_kinds(s.0),
+        None => EVERY_SHOP.iter().copied().chain(EMBLEM_KEYS.iter().copied()).collect(),
+    }
+}
+/// Buy several at once (1 to 20), at the shop the trainer stands in or at a Pokémart's Poké Tools counter.
+pub fn tool_buy_n(save: &mut Save, key: &str, qty: u32, at_mart: bool) -> Out {
+    if !(1..=20).contains(&qty) {
+        return Err("Buy 1 to 20 at a time.".into());
+    }
+    let (kind, tier) = tool_of(key).ok_or("There's no such tool.")?;
+    let sold = if at_mart { mart_kinds(&save.map) } else { shop_at(save).map(|s| shop_kinds(s.0)).ok_or("Poké Tools are sold at the Poké Tool Shop and the Pokémart.")? };
+    if !sold.contains(&kind.key) {
+        return Err("That one isn't sold here.".into());
+    }
+    if tier > 2 {
+        return Err("Tools rarer than Rare aren't sold. Gyms and arenas give them, or uplift three alike.".into());
+    }
+    if tier == 2 && save.level() < RARE_TOOL_LEVEL {
+        return Err(format!("Rare tools are sold from Trainer Level {RARE_TOOL_LEVEL}."));
+    }
+    let price = TOOL_PRICES[tier] * u64::from(qty);
+    if save.money < price {
+        return Err(format!("That costs {price} coins, and you have {}.", save.money));
+    }
+    save.money -= price;
+    *save.tools.entry(key.to_string()).or_insert(0) += qty;
+    let name = tool_name(key);
+    Ok(vec![json!({ "t": "text", "text": if qty == 1 { format!("You bought a {name}.") } else { format!("You bought {qty} {name}s.") } })])
+}
 /// The kinds a shop sells.
 pub fn shop_kinds(shop: &str) -> Vec<&'static str> {
     let Some(s) = TOOL_SHOPS.iter().find(|s| s.0 == shop) else { return vec![] };
@@ -253,6 +298,7 @@ pub fn give_tool(save: &mut Save, key: &str, ev: &mut Vec<Value>) {
 }
 /// Every kind and its effect at every tier, and the shops (for the game's data).
 pub fn tool_catalog() -> Value {
+    let marts: serde_json::Map<String, Value> = ["valley", "emberfall", "azure", "frostveil", "duskmire", "voltaris"].iter().map(|m| (m.to_string(), json!(mart_kinds(m)))).collect();
     json!({
         "tiers": TOOL_TIERS, "max": MAX_GEAR, "prices": TOOL_PRICES, "rare_level": RARE_TOOL_LEVEL, "uplift": UPLIFT_FEES,
         "kinds": TOOL_KINDS.iter().map(|k| json!({
@@ -263,6 +309,8 @@ pub fn tool_catalog() -> Value {
             "texts": (0..6).map(|t| tool_text(&tool_key(k.key, t))).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "shops": TOOL_SHOPS.iter().map(|s| json!({ "map": s.0, "name": s.1, "kinds": shop_kinds(s.0) })).collect::<Vec<_>>(),
+        "marts": marts,
+        "every": mart_kinds(""),
     })
 }
 
@@ -329,5 +377,43 @@ mod tests {
         assert!((gear_xp(&m) - 1.12).abs() < 1e-9);
         assert!((gear_mend(&m) - 0.03).abs() < 1e-9);
         assert_eq!(gear_crit(&m), 0.0);
+    }
+
+    #[test]
+    fn several_tools_are_bought_at_once_at_the_shop_or_the_pokemart() {
+        let mut rng = Rng::seeded(95);
+        let mut s = rich(&mut rng);
+        let money = s.money;
+        tool_buy_n(&mut s, "lucky_bell@common", 5, false).unwrap();
+        assert_eq!(s.tools["lucky_bell@common"], 5);
+        assert_eq!(s.money, money - 5 * TOOL_PRICES[0]);
+        s.map = "valley".into();
+        assert!(tool_buy_n(&mut s, "lucky_bell@common", 1, false).is_err(), "not outside a shop");
+        tool_buy_n(&mut s, "emblem_grass@uncommon", 2, true).unwrap(); // (Pinewood's Pokémart: Pinewood's stock)
+        assert!(tool_buy_n(&mut s, "emblem_fire@common", 1, true).is_err(), "Pinewood sells no Fire Emblem");
+        s.map = "solstice".into();
+        tool_buy_n(&mut s, "emblem_fire@common", 1, true).unwrap(); // (no tool shop in that region: every kind)
+        assert!(tool_buy_n(&mut s, "power_band@common", 21, true).is_err());
+    }
+
+    #[test]
+    fn a_lucky_bell_adds_its_bonus_after_a_won_fight_and_says_so() {
+        // (release 31c: the owner found no bonus; it was there but never said)
+        let mut rng = Rng::seeded(94);
+        let mut s = rich(&mut rng);
+        let id = s.party[0];
+        let before = s.mon(id).unwrap().xp;
+        let mut ev = vec![];
+        crate::wild::levels::share_xp(&mut s, id, 100, 30, 1, &mut rng, &mut ev);
+        let plain = s.mon(id).unwrap().xp - before;
+        s.mon_mut(id).unwrap().gear = vec!["lucky_bell@legendary".into()];
+        let mid = s.mon(id).unwrap().xp;
+        let mut ev = vec![];
+        crate::wild::levels::share_xp(&mut s, id, 100, 30, 1, &mut rng, &mut ev);
+        let with = s.mon(id).unwrap().xp - mid;
+        assert_eq!(with, plain + (plain as f64 * 0.25).round() as u64, "an Epic Lucky Bell: +25% ({plain} -> {with})");
+        let e = ev.iter().find(|e| e["t"] == "xp").expect("an xp event");
+        assert_eq!(e["bonus"].as_u64(), Some(with - plain));
+        assert!(e["text"].as_str().unwrap().contains("Lucky Bell"), "{e}");
     }
 }

@@ -891,6 +891,10 @@ span.wt-mini { cursor: default; }
 .wk-mark small { color: var(--faint); font-size: .7rem; overflow-wrap: anywhere; }
 /* Release 19b: Poké Tools. A badge per tool: its kind in short, the tier's colour round it (an emblem in its type's colour). */
 .wt-ico { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--tf); box-shadow: inset 0 0 0 2px var(--tr), 0 0 0 1px rgba(0,0,0,.4); color: #fff; font: 900 .6rem/1 var(--font); letter-spacing: .02em; text-shadow: 0 1px 0 rgba(0,0,0,.6); }
+.wt-ico.art { background: radial-gradient(circle at 50% 38%, #2a3352, #151a2b); padding: 3px; } /* release 31c: drawn pictures */
+.wt-ico.art svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+.wt-shoprow .wt-ico.art { width: 46px; height: 46px; border-radius: 12px; }
+.wt-buy { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .wt-ico.big { width: 72px; height: 72px; border-radius: 18px; font-size: 1.1rem; box-shadow: inset 0 0 0 3px var(--tr), 0 0 0 1px rgba(0,0,0,.4); }
 .wt-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wt-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -951,6 +955,7 @@ span.wt-mini { cursor: default; }
 .wa-hit .wh-n { color: #9fd4ff; font-variant-numeric: tabular-nums; }
 .wa-hit.tr .wh-n { color: var(--gold-hi); }
 .wa-hit em { font-style: normal; color: #fff3a0; padding-left: 4px; }
+.wa-hit .wh-bonus { font-style: normal; color: #ffd36a; font-size: .78rem; padding-left: 2px; } /* release 31c: a Lucky Bell's part */
 .wa-hit.up { box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px rgba(255, 214, 120, .4); }
 .wa-hit.out { opacity: 0; transform: translateY(-8px) scale(.94); }
 @keyframes whIn { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 100% { opacity: 1; transform: none; } }

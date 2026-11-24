@@ -402,7 +402,7 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
         "claim" => wild::claim(s, body["mon"].as_u64().unwrap_or(0), now, &mut rng),
         "evolve" => wild::evolve_now(s, body["mon"].as_u64().unwrap_or(0), now),
         // Release 19b: Poké Tools.
-        "tool_buy" => wild::tool_buy(s, &text(body, "key")),
+        "tool_buy" => wild::tool_buy_n(s, &text(body, "key"), body["qty"].as_u64().unwrap_or(1) as u32, body["at"].as_str() == Some("mart")),
         // Release 19c: breaking things.
         // Release 19d: a gym's guide hands out its tools.
         "gym_kit" => wild::gym_kit(s, &text(body, "gym"), now),

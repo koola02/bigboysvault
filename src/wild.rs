@@ -2635,11 +2635,14 @@ pub fn gain_xp(save: &mut Save, id: u64, n: u64, now: i64, rng: &mut Rng, ev: &m
 fn gain_xp_with(save: &mut Save, id: u64, n: u64, now: i64, _rng: &mut Rng, ev: &mut Vec<Value>, ask: bool) {
     let Some(m) = save.mon_mut(id) else { return };
     let name = m.data().name.clone();
-    // Release 19b: a Lucky Bell.
-    let n = if m.gear.is_empty() { n } else { (n as f64 * gear_xp(m)).round() as u64 };
+    // Release 19b: a Lucky Bell. Release 31c (the owner: "bonus exp gain after fight does not give bonus"): the bonus
+    // was given but never said, so it looked as if nothing happened; it is now named, in the text and the counters.
+    let bonus = if m.gear.is_empty() { 0 } else { ((n as f64) * (gear_xp(m) - 1.0)).round() as u64 };
+    let n = n + bonus;
     m.xp += n;
     m.friend = (m.friend + if m.ball == "luxury-ball" { 4 } else { 2 }).min(255);
-    ev.push(json!({ "t": "xp", "mon": id, "n": n, "xp": m.xp, "text": format!("{name} gained {n} Exp. Points!") }));
+    let text = if bonus > 0 { format!("{name} gained {n} Exp. Points! (+{bonus} from its Lucky Bell)") } else { format!("{name} gained {n} Exp. Points!") };
+    ev.push(json!({ "t": "xp", "mon": id, "n": n, "bonus": bonus, "xp": m.xp, "text": text }));
     let mut learned: Vec<String> = vec![];
     let mut leveled = false;
     while m.level < 100 && m.xp >= xp_for(&m.data().growth, m.level + 1) {
