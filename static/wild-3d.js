@@ -32,9 +32,12 @@ draco.setDecoderConfig({ type: 'wasm' });
 const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
 const models = new Map();
+// (release 33f: the models' version in their address, so a browser that kept an old one fetches the new: the owner saw
+// Zygarde's old one after it changed; raise it whenever data/p3d_models.json changes)
+const MODEL_REV = '33f';
 function load(url) {
   if (!models.has(url)) {
-    const p = new Promise((ok, no) => loader.load(url, ok, undefined, no));
+    const p = new Promise((ok, no) => loader.load(`${url}${url.includes('?') ? '&' : '?'}r=${MODEL_REV}`, ok, undefined, no));
     models.set(url, p);
     p.catch(() => models.delete(url));
   }

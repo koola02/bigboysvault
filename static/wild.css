@@ -1157,10 +1157,10 @@ span.wt-mini { cursor: default; }
 .ws-modal-pics img { width: 52px; height: 52px; image-rendering: pixelated; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%); }
 
 /* a Pokémon's window: the Pokémon large, as in Pokémon GO */
-.wm-detail { grid-template-columns: minmax(0, 1fr); }
-.wm-detail .wm-pic { padding: 18px 12px 16px; background: radial-gradient(70% 55% at 50% 42%, rgba(255,255,255,.26), rgba(255,255,255,.06) 60%, rgba(255,255,255,0) 75%); box-shadow: none; }
-.wm-detail .wm-pic img, .wm-detail .wm-pic canvas { width: min(74vw, 340px); height: min(74vw, 340px); }
-@media (min-width: 760px) { .wm-detail { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); } .wm-detail .wm-pic img, .wm-detail .wm-pic canvas { width: 320px; height: 320px; } }
+.wm-detail.mon { grid-template-columns: minmax(0, 1fr); }
+.wm-detail.mon .wm-pic { padding: 18px 12px 16px; background: radial-gradient(70% 55% at 50% 42%, rgba(255,255,255,.26), rgba(255,255,255,.06) 60%, rgba(255,255,255,0) 75%); box-shadow: none; }
+.wm-detail.mon .wm-pic img, .wm-detail.mon .wm-pic canvas { width: min(74vw, 340px); height: min(74vw, 340px); }
+@media (min-width: 760px) { .wm-detail.mon { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); } .wm-detail.mon .wm-pic img, .wm-detail.mon .wm-pic canvas { width: 320px; height: 320px; } }
 
 /* the Pokédex in the same light */
 .wd-e { background: transparent; box-shadow: none; padding: 4px 2px 8px; }
@@ -1173,3 +1173,101 @@ span.wt-mini { cursor: default; }
 .wd-bar { background: rgba(255,255,255,.1); box-shadow: none; height: 12px; }
 .wd-bar i { background: linear-gradient(90deg, #4fe0c4, #8fd8ff); }
 .wd-step { background: rgba(255,255,255,.08); }
+
+/* ---------------------------------------------------------------- cleaner and wider (release 33f)
+   The owner: "Smaller fonts ... 3 cards per line ... colorful icons ... circle just like pokemon go ... the trainer name
+   display ... clickable ... just the face ... Lv 30 ... Coins should appear on top of it ... Combine the trainer face
+   icon and pokemon face icon ... more transparent ... Make the background lighter ... remove the background of the
+   location name ... As well as inside the mini map ... make the game screen feels wider and cleaner ... Background of
+   the main menu replace with lighter color ... battle screen ... Remove the background color of each pokemon name card
+   and add the pokemon typings ... redesign it to a more modern look". */
+
+/* type icons */
+.wa-types { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
+.wa-ti { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--tc); box-shadow: 0 1px 2px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.35); font-style: normal; flex: none; }
+.wa-ti svg { width: 11px; height: 11px; }
+
+/* the game screen: the trainer's card, light glass, faces side by side, coins above */
+.wa-top .wa-hud-me { flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; background: none; box-shadow: none; max-width: none; min-height: 0; }
+.wa-hud-money { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 999px; background: rgba(255,255,255,.72); color: #3b2a06; font: 800 .7rem/1.4 var(--font); box-shadow: 0 1px 4px rgba(0,0,0,.18); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.wa-hud-money::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3c4, #e2a93b 55%, #9a6a17); box-shadow: inset 0 0 0 1px #7a5210; }
+.wa-hud-card { display: flex; align-items: center; gap: 7px; padding: 3px 12px 3px 3px; border: 0; border-radius: 999px; background: rgba(255,255,255,.72); color: #16242c; box-shadow: 0 1px 6px rgba(0,0,0,.2); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer; font: inherit; text-align: left; }
+.wa-hud-card:focus-visible { outline: 2px solid #2bb7a0; outline-offset: 2px; }
+.wa-hud-card .wa-hud-t b { font-size: .72rem; color: #16242c; }
+.wa-hud-card .wa-hud-t small { font-size: .62rem; color: #3d5560; font-weight: 800; }
+.wa-faces { display: flex; align-items: center; }
+.wa-face { position: relative; display: block; width: 32px; height: 32px; flex: none; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #ffffff, #cfe9f1); box-shadow: 0 0 0 2px #fff; }
+.wa-face canvas { position: absolute; left: 50%; top: -1px; width: 48px !important; height: 60px !important; transform: translateX(-50%); image-rendering: pixelated; }
+.wa-face.bud { margin-left: -6px; background: radial-gradient(circle at 50% 40%, #ffffff, #d8f2e6); }
+.wa-face.bud img { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -46%); image-rendering: pixelated; object-fit: contain; }
+.wa-face.bud .wa-hud-plus { width: 100%; height: 100%; background: transparent; color: #2bb7a0; }
+.wa-face.big { width: 64px; height: 64px; }
+.wa-face.big img { width: 84px; height: 84px; }
+/* the place's name: no box, just its words */
+.wa-top .wa-where, .wa-where { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.75), 0 0 8px rgba(0,0,0,.35); font-weight: 800; }
+/* the minimap: no dark frame */
+.wa-mini { background: transparent; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.wa-mini::after { box-shadow: inset 0 0 0 2px rgba(255,255,255,.75); }
+.wa-clock:not(.night) { background: rgba(255,255,255,.72); color: #3b2a06; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.wa-clock.night { background: rgba(30, 38, 84, .62); }
+.wa-menu-btn { background: rgba(255,255,255,.78); color: #16242c; box-shadow: 0 1px 6px rgba(0,0,0,.2); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.wa-emote-btn { background: rgba(255,255,255,.6); box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+/* the controls: see-through, round, light */
+.wa-dpad { position: relative; width: 162px; height: 162px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.16) 0 28%, rgba(255,255,255,.08) 29% 100%); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35); }
+.wa-dpad button { background: transparent !important; box-shadow: none !important; color: rgba(255,255,255,.88); text-shadow: 0 1px 3px rgba(0,0,0,.6); font-size: 1rem; }
+.wa-dpad button.on { color: #fff; text-shadow: 0 0 10px rgba(255,214,102,.9); }
+.wa-a { background: rgba(255,214,102,.42); color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.55), 0 2px 10px rgba(0,0,0,.2); text-shadow: 0 1px 3px rgba(0,0,0,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.wa-b { background: rgba(255,255,255,.18) !important; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45) !important; text-shadow: 0 1px 3px rgba(0,0,0,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+
+/* the menu: lighter */
+.wm { background: radial-gradient(120% 60% at 50% 0%, #4fb3c2 0%, rgba(79,179,194,0) 62%), linear-gradient(180deg, #2f8796 0%, #226b7c 50%, #1a5466 100%); }
+.wm-bar { background: rgba(255,255,255,.08); }
+/* its circles (no words: their names are read out and shown on hover) */
+.wm-circles { display: flex; flex-wrap: wrap; justify-content: center; gap: 26px 30px; padding: 30px 0 10px; }
+.wm-circle { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; cursor: pointer; color: #fff; }
+.wm-circle .wm-ico { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--cc) 55%, #fff), var(--cc) 62%, color-mix(in srgb, var(--cc) 70%, #000)); box-shadow: 0 6px 16px rgba(0,0,0,.25), inset 0 0 0 4px rgba(255,255,255,.85); transition: transform .12s ease; }
+.wm-circle .wm-ico svg { width: 46px; height: 46px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wm-circle small { font: 800 .72rem/1.2 var(--font); color: rgba(255,255,255,.85); }
+.wm-circle:active .wm-ico { transform: scale(.94); }
+.wm-circle:focus-visible .wm-ico { outline: 3px solid #fff; outline-offset: 3px; }
+/* Chronicle, Settings and the Knowledge Base by the close button */
+.wm-corner { display: flex; gap: 6px; }
+.wm-cico { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; cursor: pointer; background: rgba(255,255,255,.16); }
+.wm-cico svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wm-cico.chronicle { background: #f0a23a; } .wm-cico.settings { background: #6b7c93; } .wm-cico.kb { background: #3e9be0; }
+.wm-cico:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 520px) { .wm-arcade { display: none; } }
+/* Pokémon Storage: three to a row, each larger, its words small */
+.ws-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+@media (min-width: 720px) { .ws-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+.ws-pic { width: min(100%, 118px); height: auto; aspect-ratio: 1; }
+.ws-pic img { width: 86%; height: 86%; }
+.ws-cell b { font: 800 .7rem/1.2 var(--font); }
+.ws-cell small { font: 700 .62rem/1.2 var(--font); }
+.ws-cell .wa-types { margin-top: 2px; }
+.wd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 720px) { .wd-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+.wd-e img { width: min(100%, 104px); height: auto; aspect-ratio: 1; }
+.wd-e b { font-size: .72rem; } .wd-e small { font-size: .62rem; }
+.wt-buddy-row { display: flex; align-items: center; gap: 12px; }
+.wt-buddy-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+
+/* the battle: name cards without their box, the types beside the name; options light and modern */
+.wb-hud { background: none; box-shadow: none; padding: 4px 6px; }
+.wb-hud-top b, .wb-hud-top small, .wb-hpn, .wb-hud .wa-g { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 0 6px rgba(0,0,0,.4); }
+.wb-hud .wb-hp { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.wb-hud-top .wa-types { margin-left: 2px; }
+.wb-panel { background: linear-gradient(180deg, rgba(36,104,120,.96), rgba(22,70,86,.98)); box-shadow: 0 -6px 18px rgba(0,0,0,.18); border-radius: 20px 20px 0 0; }
+.wb-text { background: rgba(255,255,255,.12); box-shadow: none; color: #fff; border-radius: 14px; }
+.wb-opt { background: rgba(255,255,255,.14); box-shadow: none; border-radius: 16px; padding-left: 46px; color: #fff; }
+.wb-opt::before { content: ""; position: absolute; left: 12px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 50%; background: var(--oc, #ffd166); box-shadow: inset 0 0 0 3px rgba(255,255,255,.65); }
+.wb-opt small { color: rgba(255,255,255,.72); }
+.wb-opt:active:not(:disabled) { background: rgba(255,255,255,.22); }
+.wb-opt:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* (release 33f, after a look on a phone) the card's words without the old outline; the place banner without its band;
+   the type icons a little larger, their signs readable */
+.wa-hud-card .wa-hud-t b, .wa-hud-card .wa-hud-t small, .wa-hud-money { text-shadow: none; }
+.wa-banner { background: none !important; box-shadow: none !important; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.8), 0 0 12px rgba(0,0,0,.45); }
+.wa-banner small { color: rgba(255,255,255,.92); text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+.wa-ti { width: 18px; height: 18px; }
+.wa-ti svg { width: 14px; height: 14px; }

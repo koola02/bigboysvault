@@ -42,6 +42,10 @@
   const shinyMark = (icon) => { const s = document.createElement('span'); s.className = `wa-shiny${icon ? ' icon' : ''}`; s.title = 'Shiny'; s.innerHTML = SPARKLE + (icon ? '' : '<b>Shiny</b>'); return s; };
   const TYPE_C = { normal: '#9fa19f', fire: '#e8622c', water: '#3b8fe5', electric: '#e5b900', grass: '#3fa129', ice: '#3fc7d9', fighting: '#ff8000', poison: '#9141cb', ground: '#915121', flying: '#81b9ef', psychic: '#ef4179', bug: '#91a119', rock: '#afa981', ghost: '#704170', dragon: '#5060e1', dark: '#624d4e', steel: '#60a1b8', fairy: '#ef70ef' };
   // The owner's rarities (21 Nov 2026, second table).
+  // Release 33f (the owner: "Add colorful icons as well ... add the pokemon typings (you can add just the icons of the
+  // typings)"): a type as a small coloured circle with its sign (`TYPE_GLYPH`, the Poké Tools' signs).
+  const typeIcon = (t) => h('i', { class: 'wa-ti', style: `--tc:${TYPE_C[t] || '#888'}`, title: title(t), 'aria-label': title(t), html: `<svg viewBox="0 0 48 48" aria-hidden="true">${(typeof TYPE_GLYPH !== 'undefined' && TYPE_GLYPH[t]) || ''}</svg>` });
+  const typeIcons = (types) => h('span', { class: 'wa-types' }, ...(types || []).map(typeIcon));
   const RARITY = { common: ['Common', '#c9cbd8'], uncommon: ['Uncommon', '#7ee2a8'], rare: ['Rare', '#6cb8ff'], very_rare: ['Very Rare', '#c08bff'], ultra_rare: ['Ultra Rare', '#ffd166'], legendary: ['Epic', '#ff9f43'], shiny_legendary: ['Celestial', '#ff7ab6'], divine: ['Divine', '#fff3a0'], special: ['Epic', '#ff9f43'] }; // (release 33a: no Special rarity; an old encounter's shows Epic)
   // Release 33a (the owner's seven rarities): the Pokémon's, commonest first (Ultra Rare stays for items).
   const MON_RARITIES = ['common', 'uncommon', 'rare', 'very_rare', 'legendary', 'shiny_legendary', 'divine'];
@@ -3590,13 +3594,14 @@
     const conf = h('span', { class: 'wb-tag conf', hidden: true }, 'Confused'), seed = h('span', { class: 'wb-tag seed', hidden: true }, 'Seeded'), love = h('span', { class: 'wb-tag love', hidden: true }, 'In Love');
     const stagesEl = h('span', { class: 'wb-stages' }), sideEl = h('span', { class: 'wb-stages' });
     const shine = shinyMark(true); shine.hidden = true;
-    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, gen, shine, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, tags, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
+    const types = h('span', { class: 'wa-types' });
+    const el = h('div', { class: `wb-hud ${side}` }, h('div', { class: 'wb-hud-top' }, caught, name, gen, shine, types, lvl), h('div', { class: 'wb-hp' }, h('em', null, 'HP'), h('div', { class: 'track' }, fill)), nums, tags, side === 'me' ? h('div', { class: 'wb-xp' }, xp) : null);
     tags.append(st, conf, seed, love, stagesEl, sideEl);
     const mark = () => { tags.hidden = st.hidden && conf.hidden && seed.hidden && love.hidden && !stagesEl.childElementCount && !sideEl.childElementCount; };
     mark();
     return {
       el,
-      set(m) { name.textContent = m.call || m.name; gen.className = `wa-g ${m.gender || ''}`; gen.textContent = m.gender === 'm' ? '♂' : m.gender === 'f' ? '♀' : ''; love.hidden = true; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
+      set(m) { types.replaceChildren(...typeIcons(m.types || (sp(m.sp) || {}).types).childNodes); name.textContent = m.call || m.name; gen.className = `wa-g ${m.gender || ''}`; gen.textContent = m.gender === 'm' ? '♂' : m.gender === 'f' ? '♀' : ''; love.hidden = true; shine.hidden = !m.shiny; lvl.textContent = `Lv. ${m.level}`; this.hp(m.hp, m.max, true); this.status(m.status); if (side === 'me') this.xp(m); caught.hidden = side !== 'foe' || !(S.caught || []).includes(m.sp); },
       hp(hp, max, instant) { this.ratio = hp / Math.max(1, max); if (instant) fill.style.transition = 'none'; fill.style.width = `${(100 * hp) / Math.max(1, max)}%`; fill.className = `fill ${hpClass(hp, max)}`; nums.textContent = `${hp} / ${max}`; if (instant) { void fill.offsetWidth; fill.style.transition = ''; } },
       status(s) { st.hidden = !s; st.className = `wb-tag wb-status ${s || ''}`; st.textContent = STATUS_NAME[s] || ''; mark(); const img = el.dataset.img && document.getElementById(el.dataset.img); if (img) { img.classList.remove('st-par', 'st-brn', 'st-psn', 'st-tox', 'st-slp', 'st-frz'); if (s) img.classList.add(`st-${s}`); } },
       confused(on) { conf.hidden = !on; mark(); },
@@ -4329,6 +4334,19 @@
   function meCard() {
     return [portrait(S.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', { title: S.rank || '' }, `Trainer Lv. ${S.level}`), h('span', { class: 'wa-hud-coins' }, `${(S.money || 0).toLocaleString()} Coins`))];
   }
+  // Release 33f (the owner: "The card name level coins appearing at the top screen of the map - should be clickable.
+  // Replace the whole body with just the face. Just like pokemon go ... Lv 30 ... Coins should appear on top of it ...
+  // Combine the trainer face icon and pokemon face icon put them side by side"): the trainer's face and the Buddy's,
+  // name and level; a tap opens My Trainer. The coins above it.
+  function faceOf(look) { const c = portrait(look, 3); return h('span', { class: 'wa-face' }, c); }
+  function hudCard() {
+    const b = S.party.find((p) => p.id === S.buddy) || (S.storage || []).find((p) => p.id === S.buddy);
+    return [
+      h('span', { class: 'wa-hud-money', 'aria-label': `${(S.money || 0).toLocaleString()} Coins` }, (S.money || 0).toLocaleString()),
+      h('button', { type: 'button', class: 'wa-hud-card', 'aria-label': `${S.name}, Lv ${S.level}: My Trainer`, onclick: () => { if (mode === 'world') openMenu('trainer'); } },
+        h('span', { class: 'wa-faces' }, faceOf(S.look), h('span', { class: 'wa-hud-bud wa-face bud' }, b ? h('img', { src: spr(b.dex, { shiny: b.shiny }), alt: '' }) : h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'))),
+        h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', null, `Lv ${S.level}`)))];
+  }
   function budCard() {
     const b = buddyMon();
     if (!b) return [h('span', { class: 'wa-hud-plus', 'aria-hidden': 'true' }, '+'), h('span', { class: 'wa-hud-t' }, h('b', null, 'Buddy'), h('small', null, 'Choose One'))];
@@ -4337,7 +4355,7 @@
   }
   function updateHud() {
     if (!S || !S.look) return;
-    HUD.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('button', { type: 'button', class: 'wa-hud-bud', 'aria-label': 'Your Buddy', onclick: () => { if (mode === 'world') openMenu('team'); } }, ...budCard()));
+    HUD.replaceChildren(h('div', { class: 'wa-hud-me' }, ...hudCard()));
     // The cards at the top of an open menu too, so coins change the moment something is bought.
     document.querySelectorAll('.wm-me').forEach((el) => el.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard())));
     if (S.buddy !== lastBuddy) { lastBuddy = S.buddy; placeBuddy(); }
@@ -4364,6 +4382,8 @@
   ];
   const PART_OF = { threads: 'chronicle', history: 'chronicle', home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', marttools: 'shop', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', characters: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
   function menuParts() { return MENU_PARTS.filter((x) => x[0] !== 'kb' || ROOT.dataset.lab === 'true'); }
+  const CORNER = ['chronicle', 'settings', 'kb']; // (by the close button, as icons)
+  const HOME_COLOURS = { storage: '#ef5350', dex: '#ff9f43', bag: '#7c5cff' };
   function openMenu(tab = 'home', detail) {
     if (!S || !S.starter) return;
     savePos();
@@ -4379,14 +4399,18 @@
       root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater();
     };
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
-      h('div', { class: 'wm-bar' }, titleEl, h('a', { class: 'wa-btn ghost sm wm-arcade', href: '/arcade' }, 'Back To Arcade'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'wm-bar' }, titleEl,
+        // (release 33f: "Separate the settings chronicles and knowledge based. Replace them with icons and put them at
+        // the top right of the window just like pokemon go")
+        h('div', { class: 'wm-corner' }, ...menuParts().filter((x) => CORNER.includes(x[0])).map(([k, name, ico, tabs]) => h('button', { type: 'button', class: `wm-cico ${k}`, 'aria-label': name, title: name, html: MENU_ICONS[ico], onclick: () => show(tabs ? tabs[0][0] : k) }))),
+        h('a', { class: 'wa-btn ghost sm wm-arcade', href: '/arcade' }, 'Back To Arcade'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
       summary, nav, h('div', { class: 'wm-body' }, body));
     LAYER.append(root);
     closeMenuHook = close; snd.ui('open');
     const show = (t, arg) => {
       const part = PART_OF[t] || 'home';
       const P0 = menuParts().find((x) => x[0] === part);
-      summary.hidden = part !== 'home';
+      summary.hidden = true; // (release 33f: the menu is its circles; the trainer is on the game screen's card)
       if (part === 'home') summary.replaceChildren(h('div', { class: 'wa-hud-me' }, ...meCard()), h('div', { class: 'wa-hud-bud' }, ...budCard()));
       nav.replaceChildren();
       // (release 31c: at a Pokémart, its Market and its Poké Tools side by side)
@@ -4418,9 +4442,12 @@
       storage: `${S.party.length + (S.storage || []).length} Pokémon`, dex: `${(S.caught || []).length} Caught`, bag: `${items} Item${items === 1 ? '' : 's'}`,
       trainers: tradeCount ? `${tradeCount} Trade${tradeCount === 1 ? '' : 's'} Waiting` : '', settings: '', kb: 'Admins Only', chronicle: (() => { const t = (S.story && S.story.threads) || []; const open = t.filter((x) => !x.done).length; return t.length ? `${open} Open · ${t.length - open} Finished` : ''; })(),
     };
-    body.append(h('nav', { class: 'wm-home', 'aria-label': 'Menu' }, menuParts().map(([k, name, ico, tabs]) =>
-      h('button', { type: 'button', class: 'wm-go', onclick: () => show(tabs ? tabs[0][0] : k) },
-        h('span', { class: 'wm-ico', html: MENU_ICONS[ico] }), h('b', null, name), note[k] ? h('small', null, note[k]) : null, h('i', { 'aria-hidden': 'true' }, '›')))));
+    // Release 33f (the owner: "When pressing the menu, box options would appear with colorful icons ... Or circle just like
+    // pokemon go ... for the menu options no need for the label just the icons are enough ... Remove trainers"): a
+    // colourful circle for each (its name said aloud and shown on hover), what is in it beneath.
+    body.append(h('nav', { class: 'wm-home wm-circles', 'aria-label': 'Menu' }, menuParts().filter(([k]) => !CORNER.includes(k) && k !== 'trainers').map(([k, name, ico, tabs]) =>
+      h('button', { type: 'button', class: `wm-circle ${k}`, style: `--cc:${HOME_COLOURS[k] || '#29b9a0'}`, 'aria-label': `${name}${note[k] ? `: ${note[k]}` : ''}`, title: name, onclick: () => show(tabs ? tabs[0][0] : k) },
+        h('span', { class: 'wm-ico', html: MENU_ICONS[ico] }), note[k] ? h('small', null, note[k]) : null))));
   }
 
   // The knowledge base (release 18m; the owner: "a knowledge base for each pokemons rarity, encounter, capture rates,
@@ -4577,7 +4604,7 @@
     const marks = [p.evolve ? h('i', { class: 'ws-evo', title: 'Ready To Evolve' }, '↑') : null, (S.favorites || []).includes(p.id) ? h('i', { class: 'ws-fav', title: 'On My Card' }, '♥') : null].filter(Boolean);
     const b = h('button', { type: 'button', class: `ws-cell ${p.hp === 0 ? 'fainted' : ''} ${how && how.picked ? 'picked' : ''}`, 'data-id': String(p.id), 'data-where': how ? how.where : null, 'aria-pressed': how && how.picking ? String(!!how.picked) : null },
       h('span', { class: 'ws-pic' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy', draggable: 'false' }), marks.length ? h('span', { class: 'ws-marks' }, marks) : null, how && how.picked ? h('span', { class: 'ws-tick', 'aria-hidden': 'true' }, '✓') : null),
-      h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`), extra || null);
+      h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`), typeIcons(p.types), extra || null);
     if (how) pressable(b, how); else b.addEventListener('click', () => { monFrom = 'team'; show('mon', p.id); });
     return b;
   }
@@ -4900,7 +4927,7 @@
         body.closest('.wm').remove(); closeMenuHook = null; mode = 'world'; sk === 'fly' ? flyFlow(p) : travelFlow(p, sk);
       } }, sk === 'fly' ? 'Fly' : 'Dig'));
     }
-    body.append(actions, h('div', { class: 'wm-detail' },
+    body.append(actions, h('div', { class: 'wm-detail mon' },
       h('div', { class: 'wm-pic' }, p.sp === 'spinda' ? h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: p.name, ref: (el) => paintSpinda(el, p, false), onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }) : heroPic(p.pic || p.dex, p.shiny, p.name, p), h('b', null, p.call || p.name, gsym(p)), p.shiny ? shinyMark() : null, h('small', null, `Lv. ${p.level} · No. ${String(p.num || p.dex).padStart(3, '0')}`), types(p.types), h('span', { class: 'wb-rar', style: `position:static;--rc:${rc}` }, rn)),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         evoCard(p, s, body, show),
@@ -5265,12 +5292,23 @@
     return h('div', { class: 'wm-card' }, h('h3', null, `Hearth Marks · ${marks.filter((x) => x.got).length} Of ${marks.length}`), h('small', { class: 'ws-note' }, `Arena Points: ${(((S && S.arena) || {}).ap || 0).toLocaleString()}`),
       h('div', { class: 'wk-marks' }, marks.map((x) => h('div', { class: `wk-mark ${x.got ? 'got' : ''} ${x.key}` }, h('span', { 'aria-hidden': 'true' }), h('b', null, x.name), h('small', null, x.got ? 'Earned' : x.gym)))));
   }
+  // (release 33f, the owner: "Remove the details of buddy, transfer it inside the Trainer card menu")
+  function buddyCard() {
+    const b = S.party.find((p) => p.id === S.buddy) || (S.storage || []).find((p) => p.id === S.buddy);
+    if (!b) return h('div', { class: 'wm-card' }, h('h3', null, 'Buddy'), h('p', null, 'No Buddy yet. Open a Pokémon in Pokémon Storage and tap Assign Buddy.'));
+    const pct = Math.min(100, (100 * ((b.xp || 0) - (b.xp_from || 0))) / Math.max(1, (b.xp_next || 1) - (b.xp_from || 0)));
+    return h('div', { class: 'wm-card wt-buddy' }, h('h3', null, 'Buddy'),
+      h('div', { class: 'wt-buddy-row' }, h('span', { class: 'wa-face bud big' }, h('img', { src: spr(b.dex, { shiny: b.shiny }), alt: '' })),
+        h('div', null, h('b', null, b.call || b.name, gsym(b), b.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${b.level} · ${b.hp}/${b.max} HP`), typeIcons(b.types),
+          h('div', { class: 'wb-xp', title: `${Math.round(pct)}% to Lv. ${b.level + 1}` }, h('i', { style: `width:${pct}%` })))));
+  }
   function trainerTab(body) {
     const span = Math.max(1, S.xp_next - S.xp_from);
     queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) { d.prepend(marksCard()); d.insertBefore(worldCard(), d.children[1] || null); const rc = ratesCard(); if (rc) d.insertBefore(rc, d.children[2] || null); } });
     body.append(h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+        buddyCard(),
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
           h('dl', { class: 'wm-facts' }, h('dt', null, 'Shiny Charm'), h('dd', null, S.shiny_charm ? 'Yes: Shiny Eggs Twice As Likely' : `At ${S.charm_kinds} Kinds Caught (${(S.caught || []).length} So Far)`),
             S.outbreak ? h('dt', null, 'Mass Outbreak') : null, S.outbreak ? h('dd', null, `${S.outbreak.name} In ${S.outbreak.area_name} (${Math.max(1, Math.ceil(S.outbreak.ends / 60))} Min Left)`) : null,
