@@ -2419,6 +2419,9 @@ mod p3d_tests {
         // (release 33c, the owner: "Are you fixing the zygarde?": the library's plain Zygarde is its Cell, a little blob;
         // Zygarde is its 50% Forme)
         assert_eq!(m[&718][0], "multiform/718_2.glb");
+        // (and every Mega: its own Mega model, or none, so it shows its real Mega picture; never its plain Pokémon's)
+        let megas_plain: Vec<&str> = marcuru_rs::wild::DATA.species.values().filter(|s| !s.mega.is_empty()).filter(|s| m.get(&s.id).is_some_and(|v| v[0].starts_with("regular/"))).map(|s| s.slug.as_str()).collect();
+        assert!(megas_plain.is_empty(), "{megas_plain:?}");
         for [r, s] in m.values() {
             for p in [r, s] {
                 assert!(p.ends_with(".glb") && !p.contains("..") && p.split('/').count() == 2, "{p}");

@@ -106,8 +106,25 @@ async function build(o) {
   // shiny plastic, and a dark ink outline round every part (which bends with it).
   const meshes = [];
   model.traverse((m) => { if (m.isMesh) meshes.push(m); });
+  // Release 33c (the owner: "is the design of for example my moltres as is? It doesnt look like the rest, it looks way
+  // low quality"): a sheet of fire, smoke or glow (Moltres's wings and tail, Charizard's tail flame) is drawn as its
+  // maker drew it, soft-edged and glowing, without shading or ink; and the ink round a part with see-through bits
+  // follows only what shows (it was drawn round the whole sheet, black scribbles along every flame).
+  const FX = /fire|flame|faiya|honoo|hono|blaze|smoke|aura|glow|effect|^fx|_fx|spark/i;
   for (const m of meshes) {
     m.frustumCulled = false;
+    // (each of its surfaces as it is: fire glowing, the rest cel-shaded)
+    const src = Array.isArray(m.material) ? m.material : [m.material];
+    const isFx = (mt) => !!mt && !!mt.map && FX.test(mt.name || '');
+    const cutOf = (mt) => !!mt && !!mt.map && (mt.transparent || mt.alphaTest > 0);
+    // (a flame drawn in grey, as some models carry it for the game to colour: coloured fire, orange to yellow by its
+    // brightness, its dark parts see-through; a coloured one keeps its colours, its dark parts see-through too)
+    const fx = (mt) => {
+      const t = new THREE.MeshBasicMaterial({ map: mt.map || null, color: mt.color ? mt.color.clone() : new THREE.Color(1, 1, 1), transparent: true, opacity: mt.opacity ?? 1, side: THREE.DoubleSide, depthWrite: false, alphaTest: 0.03 });
+      t.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', ['#include <map_fragment>', 'float fxHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), fxLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));', 'float fxSat = fxHi - fxLo;', 'vec3 fxFire = mix(vec3(0.93, 0.28, 0.04), vec3(1.0, 0.86, 0.32), smoothstep(0.25, 0.95, fxHi));', 'diffuseColor.rgb = mix(fxFire, diffuseColor.rgb, smoothstep(0.08, 0.25, fxSat));', 'diffuseColor.a *= smoothstep(0.06, 0.45, fxHi);'].join(String.fromCharCode(10))); };
+      t.customProgramCacheKey = () => 'wa3d-fire';
+      t.name = mt.name; return t;
+    };
     const toon = (mt) => {
       // (a body marked see-through though it is solid, as Mewtwo's: drawn solid, its cut-outs kept)
       const solid = mt.transparent && (mt.opacity ?? 1) >= 0.99;
@@ -117,15 +134,24 @@ async function build(o) {
       t.name = mt.name;
       return t;
     };
-    m.material = Array.isArray(m.material) ? m.material.map(toon) : toon(m.material);
-    // its ink outline: the same shape, a little larger, drawn from inside in dark ink
-    if (m.geometry && m.geometry.attributes.normal && !(Array.isArray(m.material) ? m.material[0] : m.material).transparent) {
+    const conv = src.map((mt) => (isFx(mt) ? fx(mt) : toon(mt)));
+    m.material = Array.isArray(m.material) ? conv : conv[0];
+    if (src.some(isFx)) m.renderOrder = 3;
+    // its ink outline: the same shape, a little larger, drawn from inside in dark ink; none round fire, nor round a
+    // two-sided sheet with see-through bits (feathers, a mane: its inside would show as a black sheet)
+    const inked = (mt) => !isFx(mt) && !(cutOf(mt) && mt.side === THREE.DoubleSide);
+    if (m.geometry && m.geometry.attributes.normal && src.some(inked) && !conv.every((t) => t.transparent)) {
       m.geometry.computeBoundingBox();
       const gb = m.geometry.boundingBox, span = Math.max(gb.max.x - gb.min.x, gb.max.y - gb.min.y, gb.max.z - gb.min.z);
-      const ink = new THREE.MeshBasicMaterial({ color: 0x17141f, side: THREE.BackSide });
-      ink.userData.outline = Math.max(1e-5, span * 0.011);
-      ink.onBeforeCompile = (sh) => { sh.uniforms.uOutT = { value: ink.userData.outline }; sh.vertexShader = 'uniform float uOutT;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'transformed += normalize(normal) * uOutT;'); };
-      ink.customProgramCacheKey = () => 'wa3d-ink';
+      const out = Math.max(1e-5, span * 0.011);
+      const inkOf = (mt) => {
+        if (!inked(mt)) return new THREE.MeshBasicMaterial({ visible: false });
+        const cut = cutOf(mt), ink = new THREE.MeshBasicMaterial({ color: 0x17141f, side: THREE.BackSide, map: cut ? mt.map : null, alphaTest: cut ? 0.45 : 0 });
+        ink.onBeforeCompile = (sh) => { sh.uniforms.uOutT = { value: out }; sh.vertexShader = 'uniform float uOutT;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'transformed += normalize(normal) * uOutT;'); };
+        ink.customProgramCacheKey = () => (cut ? 'wa3d-ink-cut' : 'wa3d-ink');
+        return ink;
+      };
+      const ink = Array.isArray(m.material) ? src.map(inkOf) : inkOf(src[0]);
       const o = m.isSkinnedMesh ? new THREE.SkinnedMesh(m.geometry, ink) : new THREE.Mesh(m.geometry, ink);
       if (m.isSkinnedMesh) o.bind(m.skeleton, m.bindMatrix);
       o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale);
