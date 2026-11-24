@@ -132,6 +132,7 @@
     // Puts a Pokémon in the picture: `mon` {dex, shiny, sp, max (Dynamax), dna}; `fallback()` its old picture,
     // `still()` the old still one should that fail too.
     function set(img, mon, side, fallback, still) {
+      const was = on.get(img); if (was && was.v3) was.v3.dispose(); // (release 31a: the last one's 3D picture goes)
       const info = { mon, side, hd: false };
       on.set(img, info);
       const spotted = mon.sp === 'spinda' && mon.dna; // (Spinda's spots are painted on its own picture)
@@ -141,7 +142,8 @@
         info.box = measure(img);
         // (release 29h: a server picture is cut to the Pokémon over all its frames; it stands on the picture's bottom and is
         // as tall as its typical body, whatever its first frame shows)
-        if (info.body && img.src.startsWith('blob:')) { const W = img.naturalWidth, H = img.naturalHeight; info.box = { x0: 0, y0: Math.max(0, H - info.body), x1: W, y1: H, w: W, h: H }; }
+        if (info.v3 && img.src === info.v3.placeholder) info.box = info.v3.box(); // (release 31a: where its 3D body is)
+        else if (info.body && img.src.startsWith('blob:')) { const W = img.naturalWidth, H = img.naturalHeight; info.box = { x0: 0, y0: Math.max(0, H - info.body), x1: W, y1: H, w: W, h: H }; }
         const b = info.box; img.dataset.box = info.hd ? [b.x0, b.y0, b.x1, b.y1, b.w, b.h].map((v) => Math.round(v)).join(',') : ''; place(img); img.style.visibility = ''; };
       img.style.visibility = 'hidden'; // (release 29f: shown once its picture has come)
       img.onerror = () => {
@@ -151,48 +153,62 @@
       info.hd = tryHd;
       img.classList.add('staged'); img.classList.remove('mega');
       img.classList.toggle('hd', tryHd);
-      if (!tryHd) { img.src = fallback(); return; }
-      const url = HD(o.base || '', mon.dex, mon.shiny);
-      const turn = () => turned(url).then((u) => { if (on.get(img) === info) img.src = u; }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); } });
-      // Release 28f (the owner: "In the battle my pokemon is facing me instead of the opponent"): yours is seen from
-      // behind, facing the foe (animated, in 3D); one with no picture from behind has its front picture turned round.
-      // Release 29h (the owner: "why does my squirtle look very bad and pixelated when i use it in battle"; "obviously,
-      // this dont apply only to squirtle and megas, scrape all back views and all pokemons too"; "check also there are
-      // no pokemons showing their front when it should be showing their back"): every picture from behind was measured;
-      // all are small (about 50 to 250 pixels) and a phone shows them up to ten times that, so they were blocky. Yours
-      // is now always seen from behind, from its large smooth moving picture (`/hd/back/`, made by the server from the
-      // small one, src/wild_web.rs `hd_pic`); the small one only if that can't be had just now (tried twice); its front
-      // turned round only for the few with no picture from behind at all (24 of the newest Megas). A wild Mega or other
-      // form moves the same way (`/hd/front/`); its sharp still picture, with the Mega's aura, if it has none.
-      const sh = `${String(mon.dex).startsWith('female/') ? '-f' : ''}${mon.shiny ? '-shiny' : ''}`, isMega = !!(o.species && (o.species(mon.dex) || {}).mega);
-      const chain = (urls, done, last) => {
-        const [u, ...rest] = urls;
-        if (!u) { last(); return; }
-        // (a large smooth picture from the server comes with its body height, for sizing it the same in every pose)
-        if (u.includes('/hd/')) {
-          hdLoad(u).then((r) => { if (on.get(img) !== info) return; info.body = r.body; done(r.src); }, () => { if (on.get(img) === info) chain(rest, done, last); });
-          return;
-        }
-        info.body = 0;
-        const t = new Image();
-        t.onload = () => { if (on.get(img) === info) done(t.src); };
-        t.onerror = () => { if (on.get(img) === info) chain(rest, done, last); };
-        t.src = u;
+      // Release 31a (the owner: "EVERYTHING MUST BE 3D MODEL NO LOW QUALITY BLURRY AND BLOCKY SMOOTH MOVING PICTURE"):
+      // its 3D model (static/wild-3d.js), drawn sharp on every screen, from behind for yours, in front for the foe, in
+      // its own posture, body and moves; the pictures below only if its model can't be had at all.
+      const twoD = () => {
+        if (!tryHd) { img.src = fallback(); return; }
+        const url = HD(o.base || '', mon.dex, mon.shiny);
+        const turn = () => turned(url).then((u) => { if (on.get(img) === info) img.src = u; }, () => { if (on.get(img) === info) { info.hd = false; img.classList.remove('hd'); img.src = fallback(); } });
+        // Release 28f (the owner: "In the battle my pokemon is facing me instead of the opponent"): yours is seen from
+        // behind, facing the foe (animated, in 3D); one with no picture from behind has its front picture turned round.
+        // Release 29h (the owner: "why does my squirtle look very bad and pixelated when i use it in battle"; "obviously,
+        // this dont apply only to squirtle and megas, scrape all back views and all pokemons too"; "check also there are
+        // no pokemons showing their front when it should be showing their back"): every picture from behind was measured;
+        // all are small (about 50 to 250 pixels) and a phone shows them up to ten times that, so they were blocky. Yours
+        // is now always seen from behind, from its large smooth moving picture (`/hd/back/`, made by the server from the
+        // small one, src/wild_web.rs `hd_pic`); the small one only if that can't be had just now (tried twice); its front
+        // turned round only for the few with no picture from behind at all (24 of the newest Megas). A wild Mega or other
+        // form moves the same way (`/hd/front/`); its sharp still picture, with the Mega's aura, if it has none.
+        const sh = `${String(mon.dex).startsWith('female/') ? '-f' : ''}${mon.shiny ? '-shiny' : ''}`, isMega = !!(o.species && (o.species(mon.dex) || {}).mega);
+        const chain = (urls, done, last) => {
+          const [u, ...rest] = urls;
+          if (!u) { last(); return; }
+          // (a large smooth picture from the server comes with its body height, for sizing it the same in every pose)
+          if (u.includes('/hd/')) {
+            hdLoad(u).then((r) => { if (on.get(img) !== info) return; info.body = r.body; done(r.src); }, () => { if (on.get(img) === info) chain(rest, done, last); });
+            return;
+          }
+          info.body = 0;
+          const t = new Image();
+          t.onload = () => { if (on.get(img) === info) done(t.src); };
+          t.onerror = () => { if (on.get(img) === info) chain(rest, done, last); };
+          t.src = u;
+        };
+        const show = (u) => { img.classList.remove('mega'); img.src = u; };
+        // Release 30a (the owner: "megas as with all pokemon must show with moving animations, not just sharp images at all
+        // devices"): every Pokémon in battle moves, yours and the foe, Megas too, on every screen: the large smooth moving
+        // picture; the small moving one if that can't be had; for yours with no picture from behind at all, its moving
+        // front turned to face the foe. A sharp still picture only for the very few with no moving picture anywhere.
+        const shBack = mon.shiny ? '-shiny' : '';
+        if (side === 'me' && o.hd) {
+          const hd = `${o.hd}/back/${n}${sh}.png`;
+          chain([hd, `${hd}?again=1`, o.back ? `${o.back}/${n}${shBack}.gif` : '', `${o.hd}/turned/${n}${sh}.png`].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); turn(); });
+        } else if (side === 'me') turn();
+        else if (o.hd) {
+          const hd = `${o.hd}/front/${n}${sh}.png`;
+          chain([hd, `${hd}?again=1`, o.anim ? `${o.anim}/${n}${shBack}.gif` : ''].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); img.src = url; });
+        } else img.src = url;
       };
-      const show = (u) => { img.classList.remove('mega'); img.src = u; };
-      // Release 30a (the owner: "megas as with all pokemon must show with moving animations, not just sharp images at all
-      // devices"): every Pokémon in battle moves, yours and the foe, Megas too, on every screen: the large smooth moving
-      // picture; the small moving one if that can't be had; for yours with no picture from behind at all, its moving
-      // front turned to face the foe. A sharp still picture only for the very few with no moving picture anywhere.
-      const shBack = mon.shiny ? '-shiny' : '';
-      if (side === 'me' && o.hd) {
-        const hd = `${o.hd}/back/${n}${sh}.png`;
-        chain([hd, `${hd}?again=1`, o.back ? `${o.back}/${n}${shBack}.gif` : '', `${o.hd}/turned/${n}${sh}.png`].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); turn(); });
-      } else if (side === 'me') turn();
-      else if (o.hd) {
-        const hd = `${o.hd}/front/${n}${sh}.png`;
-        chain([hd, `${hd}?again=1`, o.anim ? `${o.anim}/${n}${shBack}.gif` : ''].filter(Boolean), show, () => { img.classList.toggle('mega', isMega); img.src = url; });
-      } else img.src = url;
+      if (root.WA3D && o.model && n > 0) {
+        const T3 = root.WAMons && root.WAMons.traits ? root.WAMons.traits(mon) : null;
+        root.WA3D.battle(img, { url: `${o.model}/${n}${mon.shiny ? '-shiny' : ''}.glb`, side: side === 'me' ? 'back' : 'front', traits: T3, gender: mon.gender, costume: mon.sp }).then((v) => {
+          if (on.get(img) !== info) { v.dispose(); return; }
+          info.v3 = v; info.hd = true; img.classList.add('hd'); img.classList.remove('mega'); img.src = v.placeholder;
+        }, () => { if (on.get(img) === info) twoD(); });
+        return;
+      }
+      twoD();
     }
     // How tall it stands on the field, in screen pixels.
     function tallOf(info) {

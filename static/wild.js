@@ -3171,9 +3171,13 @@
     // (the sharp still picture first, so there is never a gap; the moving one in its place as soon as it has come: the
     // first time a Pokémon is asked for, the server takes a moment to make it)
     const img = h('img', { class: 'hd', src: `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, alt, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(dex, { anim: true, shiny }); } });
-    const moving = new Image();
-    moving.onload = () => { img.onerror = null; img.classList.add('hd'); img.src = moving.src; };
-    moving.src = `${API}/hd/front/${n}${sfx}.png`;
+    // (release 31a: its 3D model over it, sharp and moving in its own posture and body; the moving picture only if the
+    // model can't be had)
+    const moving = () => { const mv = new Image(); mv.onload = () => { img.onerror = null; img.classList.add('hd'); img.src = mv.src; }; mv.src = `${API}/hd/front/${n}${sfx}.png`; };
+    if (window.WA3D) {
+      const T3 = mon && window.WAMons && window.WAMons.traits ? window.WAMons.traits(mon) : null;
+      window.WA3D.battle(img, { url: `${API}/model/${n}${shiny ? '-shiny' : ''}.glb`, side: 'menu', traits: T3, gender: mon ? mon.gender : '', costume: mon ? mon.sp : '' }).then((v) => { img.onerror = null; img.classList.add('hd'); img.src = v.placeholder; }, moving);
+    } else moving();
     const T = mon && window.WAMons && window.WAMons.traits ? window.WAMons.traits(mon) : null;
     if (T) {
       const by = 1 + (0.02 + T.g[1] * 0.025) * T.depth;
@@ -3603,7 +3607,7 @@
   const dnaSeed = (m) => (m && typeof m.dna === 'string' && m.dna.length >= 6 ? parseInt(m.dna.slice(0, 6), 16) % 9973 : 0);
   // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
   function battleStage(field) {
-    return window.WAStage ? window.WAStage.mount(field, { base: SPR, back: `${API}/back`, anim: `${API}/anim`, hd: `${API}/hd`, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
+    return window.WAStage ? window.WAStage.mount(field, { base: SPR, back: `${API}/back`, anim: `${API}/anim`, hd: `${API}/hd`, model: `${API}/model`, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
   }
   function setPic(stage, img, mon, side) {
     const back = side === 'me', dex = mon.pic || mon.dex;

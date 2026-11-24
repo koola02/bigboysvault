@@ -159,13 +159,13 @@ button { font: inherit; color: inherit; }
 .wb-sprite.staged.tr.t-timid:not(.flier):not(.serpent):not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint) { animation-name: wbCower, wbAura; }
 @keyframes wbAura { 0%, 100% { filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 0 4px rgba(var(--aura), .55)) brightness(var(--tb, 1)) saturate(var(--ts, 1)) hue-rotate(var(--th, 0deg)); } 50% { filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 0 12px rgba(var(--aura), .95)) brightness(var(--tb, 1)) saturate(var(--ts, 1)) hue-rotate(var(--th, 0deg)); } }
 @keyframes wbCower { 0%, 100% { transform: rotate(var(--lean)) scale(var(--hx), var(--hy)); } 10%, 30%, 50%, 70%, 90% { transform: translateX(1.4%) rotate(var(--lean)) scale(var(--hx), var(--hy)); } 20%, 40%, 60%, 80% { transform: translateX(-1.4%) rotate(var(--lean)) scale(calc(var(--hx) * var(--bx)), calc(var(--hy) * var(--by))); } }
-.wb-sprite.staged.tr.tr.tr.tic-charge:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-charge { animation: wbCharge .9s cubic-bezier(.3, .7, .4, 1) 1; }
-.wb-sprite.staged.tr.tr.tr.tic-flinch:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-flinch { animation: wbFlinch 1s ease-out 1; }
-.wb-sprite.staged.tr.tr.tr.tic-hop:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-hop { animation: wbHop .9s ease-in-out 1; }
-.wb-sprite.staged.tr.tr.tr.tic-nod:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-nod { animation: wbNod 1.6s ease-in-out 1; }
-.wb-sprite.staged.tr.tr.tr.tic-pose:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-pose { animation: wbPose 1.3s ease-in-out 1; }
-.wb-sprite.staged.tr.tr.tr.tic-float:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-float { animation: wbFloat 1.8s ease-in-out 1; }
-.wb-sprite.staged.tr.tr.tr.tic-shift:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), img.hd.tr.tic-shift { animation: wbShift 1.2s ease-in-out 1; }
+.wb-sprite.staged.tr.tr.tr.tic-charge:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-charge { animation: wbCharge .9s cubic-bezier(.3, .7, .4, 1) 1; }
+.wb-sprite.staged.tr.tr.tr.tic-flinch:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-flinch { animation: wbFlinch 1s ease-out 1; }
+.wb-sprite.staged.tr.tr.tr.tic-hop:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-hop { animation: wbHop .9s ease-in-out 1; }
+.wb-sprite.staged.tr.tr.tr.tic-nod:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-nod { animation: wbNod 1.6s ease-in-out 1; }
+.wb-sprite.staged.tr.tr.tr.tic-pose:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-pose { animation: wbPose 1.3s ease-in-out 1; }
+.wb-sprite.staged.tr.tr.tr.tic-float:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-float { animation: wbFloat 1.8s ease-in-out 1; }
+.wb-sprite.staged.tr.tr.tr.tic-shift:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint), :is(img, canvas).hd.tr.tic-shift { animation: wbShift 1.2s ease-in-out 1; }
 @keyframes wbCharge { 0%, 100% { transform: rotate(var(--lean)) scale(calc(var(--sz, 1) * var(--hx)), calc(var(--sz, 1) * var(--hy))); } 22% { transform: translateX(calc(var(--fwd) * -5%)) rotate(calc(var(--lean) - var(--fwd) * 4deg)) scale(calc(var(--sz, 1) * var(--hx) * 1.07), calc(var(--sz, 1) * var(--hy) * .9)); } 45% { transform: translateX(calc(var(--fwd) * 9%)) rotate(calc(var(--lean) + var(--fwd) * 8deg)) scale(calc(var(--sz, 1) * var(--hx) * .96), calc(var(--sz, 1) * var(--hy) * 1.06)); filter: brightness(1.35) saturate(1.4) drop-shadow(0 0 14px rgba(var(--aura), 1)); } 62% { transform: translateX(calc(var(--fwd) * 6%)) rotate(var(--lean)) scale(calc(var(--sz, 1) * var(--hx) * 1.04), calc(var(--sz, 1) * var(--hy) * .95)); } }
 @keyframes wbFlinch { 0%, 100% { transform: rotate(var(--lean)) scale(calc(var(--sz, 1) * var(--hx)), calc(var(--sz, 1) * var(--hy))); } 12% { transform: translate(calc(var(--fwd) * -9%), -7%) rotate(calc(var(--lean) - var(--fwd) * 6deg)) scale(calc(var(--sz, 1) * var(--hx) * .9), calc(var(--sz, 1) * var(--hy) * 1.08)); } 30% { transform: translateX(calc(var(--fwd) * -6%)) rotate(var(--lean)) scale(calc(var(--sz, 1) * var(--hx) * 1.06), calc(var(--sz, 1) * var(--hy) * .86)); } 40%, 56%, 72% { transform: translateX(calc(var(--fwd) * -4%)) rotate(var(--lean)) scale(calc(var(--sz, 1) * var(--hx)), calc(var(--sz, 1) * var(--hy) * .9)); } 48%, 64%, 80% { transform: translateX(calc(var(--fwd) * -6%)) rotate(var(--lean)) scale(calc(var(--sz, 1) * var(--hx)), calc(var(--sz, 1) * var(--hy) * .9)); } }
 @keyframes wbHop { 0%, 100% { transform: scale(calc(var(--sz, 1) * var(--hx)), calc(var(--sz, 1) * var(--hy))); } 15% { transform: scale(calc(var(--sz, 1) * var(--hx) * 1.08), calc(var(--sz, 1) * var(--hy) * .9)); } 35% { transform: translateY(-20%) scale(calc(var(--sz, 1) * var(--hx) * .94), calc(var(--sz, 1) * var(--hy) * 1.08)); } 52% { transform: scale(calc(var(--sz, 1) * var(--hx) * 1.07), calc(var(--sz, 1) * var(--hy) * .92)); } 70% { transform: translateY(-12%) rotate(calc(var(--fwd) * 8deg)) scale(calc(var(--sz, 1) * var(--hx)), calc(var(--sz, 1) * var(--hy) * 1.05)); } 86% { transform: scale(calc(var(--sz, 1) * var(--hx) * 1.05), calc(var(--sz, 1) * var(--hy) * .95)); } }
@@ -324,15 +324,15 @@ button { font: inherit; color: inherit; }
 .wm-pic { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; border-radius: 16px; background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.12), var(--panel) 70%); box-shadow: inset 0 0 0 1px var(--line); text-align: center; }
 .wm-pic img { width: 160px; height: 160px; image-rendering: pixelated; object-fit: contain; }
 /* Release 29f: the sharp picture, breathing, a soft shadow under it. */
-.wm-pic img.hd { image-rendering: auto; transform-origin: 50% 90%; animation: wmBreathe 3.4s ease-in-out infinite; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
+.wm-pic :is(img, canvas).hd { image-rendering: auto; transform-origin: 50% 90%; animation: wmBreathe 3.4s ease-in-out infinite; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
 /* Release 30a: the large pictures breathe everywhere, and one that is a Pokémon of yours (.tr) in its own manner,
    size, build and tone. */
-:is(.we, .wt-side, .pv-rmon, .wa-ask-pics, .ws-evo-pics, .wa-starter, .wk-head) img.hd { transform-origin: 50% 90%; animation: wmBreathe 3.4s ease-in-out infinite; }
-img.hd.tr { animation-duration: var(--bd, 3.4s); filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)) brightness(var(--tb, 1)) saturate(var(--ts, 1)) hue-rotate(var(--th, 0deg)); }
-img.hd.tr.aura:not([class*="tic-"]) { animation-name: wmBreathe, wmAura; }
+:is(.we, .wt-side, .pv-rmon, .wa-ask-pics, .ws-evo-pics, .wa-starter, .wk-head) :is(img, canvas).hd { transform-origin: 50% 90%; animation: wmBreathe 3.4s ease-in-out infinite; }
+:is(img, canvas).hd.tr { animation-duration: var(--bd, 3.4s); filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)) brightness(var(--tb, 1)) saturate(var(--ts, 1)) hue-rotate(var(--th, 0deg)); }
+:is(img, canvas).hd.tr.aura:not([class*="tic-"]) { animation-name: wmBreathe, wmAura; }
 @keyframes wmAura { 0%, 100% { filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)) drop-shadow(0 0 6px rgba(var(--aura), .5)) brightness(var(--tb, 1)) saturate(var(--ts, 1)) hue-rotate(var(--th, 0deg)); } 50% { filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)) drop-shadow(0 0 16px rgba(var(--aura), .95)) brightness(var(--tb, 1)) saturate(var(--ts, 1)) hue-rotate(var(--th, 0deg)); } }
 @keyframes wmBreathe { 0%, 100% { transform: rotate(var(--lean, 0deg)) scale(calc(var(--sz, 1) * var(--hx, 1)), calc(var(--sz, 1) * var(--hy, 1))); } 50% { transform: translateY(calc(-3px + var(--lift, 0%))) rotate(var(--lean, 0deg)) scale(calc(var(--sz, 1) * var(--hx, 1) * var(--bx, 1.012)), calc(var(--sz, 1) * var(--hy, 1) * var(--by, 1.03))); } }
-@media (prefers-reduced-motion: reduce) { .wm-pic img.hd, img.hd.tr, img.hd.tr.aura, :is(.we, .wt-side, .pv-rmon, .wa-ask-pics, .ws-evo-pics, .wa-starter, .wk-head) img.hd { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .wm-pic :is(img, canvas).hd, :is(img, canvas).hd.tr, :is(img, canvas).hd.tr.aura, :is(.we, .wt-side, .pv-rmon, .wa-ask-pics, .ws-evo-pics, .wa-starter, .wk-head) :is(img, canvas).hd { animation: none; } }
 .wm-pic b { font: 900 1.4rem/1.1 var(--display); font-stretch: 110%; }
 .wm-pic small { color: var(--faint); }
 .wm-card { padding: 14px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 8px; }
@@ -934,7 +934,9 @@ span.wt-mini { cursor: default; }
 /* Release 23d: a fight's Exp. totals, counting up on the map. */
 /* Release 29h: the sharp pictures wherever a Pokémon is shown large (evolving, hatching, the starters, a trade, a
    versus, the Knowledge Base, the questions): smooth, never blocky. */
-:is(.we, .wa-starter, .wk-head, .ws-evo-pics, .wt-side, .pv-rmon, .wa-ask-pics, .wm-pic) img.hd { image-rendering: auto; object-fit: contain; }
+:is(.we, .wa-starter, .wk-head, .ws-evo-pics, .wt-side, .pv-rmon, .wa-ask-pics, .wm-pic) :is(img, canvas).hd { image-rendering: auto; object-fit: contain; }
+/* Release 31a: a Pokémon's 3D picture over its place (static/wild-3d.js), following it. */
+.wb-3d { position: absolute; pointer-events: none; display: block; }
 /* Release 30b: healing at the Pokémon Center: a light medicine-green glow and crosses rising (static/wild.js `healGlow`). */
 .wa-heal-glow { position: absolute; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(circle at 50% 55%, rgba(90, 235, 150, .42), rgba(90, 235, 150, .12) 45%, transparent 70%); animation: waHealGlow 1.2s ease-out forwards; overflow: hidden; }
 .wa-heal-glow i { position: absolute; bottom: 30%; color: #7dffb0; font-style: normal; font-size: 1.3rem; text-shadow: 0 0 8px rgba(90, 235, 150, .9); animation: waHealRise 1.1s ease-out forwards; opacity: 0; }

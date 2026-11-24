@@ -94,7 +94,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 18] = ["wild-desert.js", "wild-monuments.js", "wild-sky.js", "wild-people.js", "wild-stage.js", "wild-city.js", "wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js", "wild-lore.js", "wild-roam.js", "wild-scene.js"];
+const GAME_CODE: [&str; 19] = ["wild-3d.js", "wild-desert.js", "wild-monuments.js", "wild-sky.js", "wild-people.js", "wild-stage.js", "wild-city.js", "wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js", "wild-lore.js", "wild-roam.js", "wild-scene.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -2340,6 +2340,79 @@ mod hd_tests {
         let out = super::scale2x(&[x, o, o, o], 2, 2);
         assert_eq!(out.len(), 16);
         assert_eq!(out[0], x);
+    }
+}
+
+/// Release 31a (the owner: "pokemon backs still look very ugly and blurred ... EVERY POKEMON ANIMATION EVERYWHERE MUST BE
+/// CRISP AND PERFECT NO BLURRY OR BLOCKY"): every Pokémon as a 3D model (the Pokemon 3D API's models, MIT licence:
+/// github.com/Pokemon-3D-api/assets), drawn by the player's own screen at its full sharpness from any side, moved by its
+/// own skeleton (static/wild-3d.js). Which model is whose: data/p3d_models.json (`num` to [regular, shiny]).
+static P3D: std::sync::LazyLock<std::collections::HashMap<u32, [String; 2]>> = std::sync::LazyLock::new(|| {
+    serde_json::from_str::<std::collections::HashMap<String, [String; 2]>>(include_str!("../data/p3d_models.json"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| Some((k.parse().ok()?, v)))
+        .collect()
+});
+const P3D_UPSTREAM: &str = "https://raw.githubusercontent.com/Pokemon-3D-api/assets/main/models/opt/";
+/// `GET /arcade/wild-adventures/model/{num}[-shiny].glb`: a Pokémon's 3D model, fetched once and kept beside the pictures.
+pub async fn model(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let not_found = || Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+    let Some(stem) = file.strip_suffix(".glb") else { return not_found() };
+    let (num, shiny) = match stem.strip_suffix("-shiny") { Some(n) => (n, true), None => (stem, false) };
+    let Some(paths) = num.parse::<u32>().ok().and_then(|n| P3D.get(&n)) else { return not_found() };
+    let rel = &paths[usize::from(shiny)];
+    // (only the library's own folder names and numbers: nothing else can be asked for)
+    if !rel.split('/').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')) || rel.contains("..") {
+        return not_found();
+    }
+    let path = SPRITE_DIR.join("p3d").join(rel);
+    let send = |bytes: Vec<u8>| ([(header::CONTENT_TYPE, "model/gltf-binary"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], bytes).into_response();
+    if let Ok(bytes) = tokio::fs::read(&path).await {
+        return Ok(send(bytes));
+    }
+    let res = match app.http.get(format!("{P3D_UPSTREAM}{rel}")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(30)).send().await {
+        Ok(r) => r,
+        Err(_) => return Ok(fail(StatusCode::BAD_GATEWAY, "The model couldn't be fetched just now.")),
+    };
+    if res.status() == reqwest::StatusCode::NOT_FOUND {
+        return not_found();
+    }
+    let Ok(bytes) = res.bytes().await else { return Ok(fail(StatusCode::BAD_GATEWAY, "The model couldn't be fetched just now.")) };
+    if bytes.len() > 12_000_000 || !bytes.starts_with(b"glTF") {
+        return Ok(fail(StatusCode::BAD_GATEWAY, "The model couldn't be fetched just now."));
+    }
+    if let Some(dir) = path.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
+    let tmp = path.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &path).await;
+    }
+    Ok(send(bytes.to_vec()))
+}
+
+#[cfg(test)]
+mod p3d_tests {
+    #[test]
+    fn every_pokemon_has_a_model_named_safely() {
+        let m = &*super::P3D;
+        assert!(m.len() > 1100, "about every Pokémon and most forms: {}", m.len());
+        for n in 1..=1025u32 {
+            assert!(m.contains_key(&n), "No. {n} has a model");
+        }
+        for [r, s] in m.values() {
+            for p in [r, s] {
+                assert!(p.ends_with(".glb") && !p.contains("..") && p.split('/').count() == 2, "{p}");
+            }
+        }
     }
 }
 
