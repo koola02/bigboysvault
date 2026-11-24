@@ -90,24 +90,46 @@ function boxOf(root) {
   root.traverseVisible((o) => { if (o.isMesh && o.geometry) { tb.makeEmpty(); tb.expandByObject(o, true); b.union(tb); } });
   return b.isEmpty() ? new THREE.Box3().setFromObject(root, true) : b;
 }
+// The cel shading's three bands (release 31e).
+const TOON_RAMP = (() => { const d = new Uint8Array([96, 96, 96, 255, 178, 178, 178, 255, 255, 255, 255, 255]); const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
 const PH = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; return c.toDataURL(); })(); // a clear picture the size of a view
 
 // ---------------------------------------------------------------- one Pokémon, set up
 async function build(o) {
   const gltf = await load(o.url);
   const model = SkeletonUtils.clone(gltf.scene);
-  model.traverse((m) => {
-    if (m.isMesh) {
-      m.frustumCulled = false;
-      const mats = Array.isArray(m.material) ? m.material : [m.material];
-      mats.forEach((mt) => {
-        if ('metalness' in mt) mt.metalness = Math.min(mt.metalness, 0.15);
-        if ('roughness' in mt) mt.roughness = Math.max(mt.roughness, 0.55);
-        // (a body marked see-through though it is solid, as Mewtwo's: drawn solid, its cut-outs kept)
-        if (mt.transparent && (mt.opacity ?? 1) >= 0.99) { mt.transparent = false; mt.alphaTest = 0.45; mt.depthWrite = true; }
-      });
+  // Release 31e (the owner: "currently they all look very bad and very uncanny with respect to how pokemon anime looks
+  // and feels"): drawn as the anime draws them: flat cel shading in three bands (light, shade, deep shade) instead of
+  // shiny plastic, and a dark ink outline round every part (which bends with it).
+  const meshes = [];
+  model.traverse((m) => { if (m.isMesh) meshes.push(m); });
+  for (const m of meshes) {
+    m.frustumCulled = false;
+    const toon = (mt) => {
+      // (a body marked see-through though it is solid, as Mewtwo's: drawn solid, its cut-outs kept)
+      const solid = mt.transparent && (mt.opacity ?? 1) >= 0.99;
+      const t = new THREE.MeshToonMaterial({ map: mt.map || null, color: mt.color ? mt.color.clone() : new THREE.Color(1, 1, 1), gradientMap: TOON_RAMP,
+        emissive: mt.emissive ? mt.emissive.clone() : new THREE.Color(0, 0, 0), emissiveMap: mt.emissiveMap || null, emissiveIntensity: mt.emissiveIntensity ?? 1,
+        transparent: mt.transparent && !solid, opacity: mt.opacity ?? 1, alphaTest: solid ? 0.45 : mt.alphaTest || 0, side: mt.side, depthWrite: solid ? true : mt.depthWrite });
+      t.name = mt.name;
+      return t;
+    };
+    m.material = Array.isArray(m.material) ? m.material.map(toon) : toon(m.material);
+    // its ink outline: the same shape, a little larger, drawn from inside in dark ink
+    if (m.geometry && m.geometry.attributes.normal && !(Array.isArray(m.material) ? m.material[0] : m.material).transparent) {
+      m.geometry.computeBoundingBox();
+      const gb = m.geometry.boundingBox, span = Math.max(gb.max.x - gb.min.x, gb.max.y - gb.min.y, gb.max.z - gb.min.z);
+      const ink = new THREE.MeshBasicMaterial({ color: 0x17141f, side: THREE.BackSide });
+      ink.userData.outline = Math.max(1e-5, span * 0.011);
+      ink.onBeforeCompile = (sh) => { sh.uniforms.uOutT = { value: ink.userData.outline }; sh.vertexShader = 'uniform float uOutT;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'transformed += normalize(normal) * uOutT;'); };
+      ink.customProgramCacheKey = () => 'wa3d-ink';
+      const o = m.isSkinnedMesh ? new THREE.SkinnedMesh(m.geometry, ink) : new THREE.Mesh(m.geometry, ink);
+      if (m.isSkinnedMesh) o.bind(m.skeleton, m.bindMatrix);
+      o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale);
+      o.frustumCulled = false; o.userData.ink = true; o.renderOrder = -1;
+      m.parent.add(o);
     }
-  });
+  }
   const pivot = new THREE.Group(); // the Pokémon's place: it turns, hops and lunges here
   const body = new THREE.Group(); // its build (wider or slimmer)
   const norm = new THREE.Group(); // its size: one unit tall, standing on the ground
@@ -339,9 +361,10 @@ async function build(o) {
       }
       const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((mt) => {
         const c = mt.clone();
+        const inkT = mt.userData && mt.userData.outline;
         c.onBeforeCompile = (sh) => {
-          Object.assign(sh.uniforms, own, { uBend: U.uBend, uSway: U.uSway, uBreath: U.uBreath, uSquash: U.uSquash, uSex: { value: female ? 1 : male ? -0.3 : 0 } });
-          sh.vertexShader = 'uniform vec3 uUp; uniform vec3 uFwd; uniform vec3 uSide; uniform vec3 uC; uniform float uY0; uniform float uH; uniform float uBend; uniform float uSway; uniform float uBreath; uniform float uSquash; uniform float uSex; uniform float uDroop; uniform float uW0; uniform float uHs;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          Object.assign(sh.uniforms, own, { uBend: U.uBend, uSway: U.uSway, uBreath: U.uBreath, uSquash: U.uSquash, uSex: { value: female ? 1 : male ? -0.3 : 0 }, uOutT: { value: inkT || 0 } });
+          sh.vertexShader = 'uniform vec3 uUp; uniform vec3 uFwd; uniform vec3 uSide; uniform vec3 uC; uniform float uY0; uniform float uH; uniform float uBend; uniform float uSway; uniform float uBreath; uniform float uSquash; uniform float uSex; uniform float uDroop; uniform float uW0; uniform float uHs; uniform float uOutT;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
             float hN = clamp((dot(transformed, uUp) - uY0) / uH, 0.0, 1.0);
             if (uDroop > 0.0) { vec3 relD = transformed - uC; float sD = dot(relD, uSide); float over = abs(sD) - uW0;
               if (over > 0.0 && hN > uHs - 0.22) { transformed -= uSide * sign(sD) * over * (1.0 - cos(uDroop)); transformed -= uUp * over * sin(uDroop); } }
@@ -349,9 +372,10 @@ async function build(o) {
             transformed += flatC * uBreath * 4.0 * hN * (1.0 - hN);
             transformed += flatC * uSex * ((1.0 - hN) * (1.0 - hN) * 0.22 - hN * hN * 0.16);
             transformed += (uFwd * uBend + uSide * uSway) * uH * hN * hN;
-            transformed += uUp * (dot(transformed, uUp) - uY0) * uSquash;`);
+            transformed += uUp * (dot(transformed, uUp) - uY0) * uSquash;
+            transformed += normalize(normal) * uOutT;`);
         };
-        c.customProgramCacheKey = () => 'wa3d-bend';
+        c.customProgramCacheKey = () => (inkT ? 'wa3d-bend-ink' : 'wa3d-bend');
         return c;
       });
       m.material = Array.isArray(m.material) ? mats : mats[0];
@@ -449,9 +473,10 @@ const YAW = { front: -0.6, back: Math.PI - 0.6, menu: -0.35 };
 async function view(canvas, o) {
   const m = await build(o);
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a9a, 2.1));
-  const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(-2, 4, 3); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xdfe8ff, 1.1); rim.position.set(2, 2, -3); scene.add(rim);
+  // (release 31e: lit for cel shading: a soft fill so its colours stay true, and one clear light from above in front
+  // that makes the crisp shadow bands)
+  scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+  const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(-1.5, 3.5, 3); scene.add(key);
   scene.add(m.pivot);
   const yaw = YAW[o.side] ?? YAW.front;
   m.pivot.rotation.y = yaw;
