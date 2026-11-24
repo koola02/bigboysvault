@@ -103,13 +103,19 @@ pub(crate) fn farm_factor(save: &mut Save, sp: &str, now: i64) -> f64 {
 pub(crate) fn share_xp(save: &mut Save, battler: u64, base: u64, foe_level: u32, now: i64, rng: &mut Rng, ev: &mut Vec<Value>) {
     // EXP Share (the owner, 21 Nov 2026): the battler gets it all; half of it is divided among the rest of the team
     // ("The 50% xp that non battling pokemon gain should be divided. Not 50% xp per each").
+    // Release 34a (the owner: "The pokemon who defeated a wild pokemon gets the same xp as the other members of the
+    // team"): the half the team shares is half of what the win was worth to the battler, after its own level gap (a
+    // strong one beating a weak Pokémon gets little, so the team gets less too); it was half of the full amount, so a
+    // battler far above the Pokémon it beat got less than each of the others. Each other one keeps its own level gap.
+    let won = save.mon(battler).map_or(base as f64, |m| (base as f64) * gap_factor(m.level, foe_level));
     let others: Vec<u64> = save.party.iter().copied().filter(|id| *id != battler && save.mon(*id).is_some_and(|m| !m.fainted())).collect();
     let each = if others.is_empty() { 0.0 } else { 0.5 / others.len() as f64 };
     for (id, share) in std::iter::once((battler, 1.0)).chain(others.into_iter().map(|id| (id, each))) {
         let Some(m) = save.mon(id) else { continue };
         // A very loyal Pokémon learns a little faster (×1.2, the compendium's Affection).
         let bond = if m.friend >= 220 { 1.2 } else { 1.0 };
-        let n = ((base as f64) * share * bond * gap_factor(m.level, foe_level)).round().max(1.0) as u64;
+        let gap = if id == battler { 1.0 } else { gap_factor(m.level, foe_level) };
+        let n = (won * share * bond * gap).round().max(1.0) as u64;
         gain_xp(save, id, n, now, rng, ev);
     }
 }

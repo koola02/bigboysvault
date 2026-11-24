@@ -6025,6 +6025,44 @@ mod training_tests {
 }
 
 #[cfg(test)]
+mod xp_share_tests {
+    use super::*;
+
+    /// Release 34a (the owner: "The pokemon who defeated a wild pokemon gets the same xp as the other members of the
+    /// team"): the battler always gets the most, the others half of what it got, shared.
+    #[test]
+    fn the_battler_gets_the_most() {
+        let mut rng = Rng::seeded(8);
+        let gained = |s: &mut Save, mine: u32, team: u32, foe: u32, rng: &mut Rng| -> Vec<u64> {
+            let ids = s.party.clone();
+            for (i, id) in ids.iter().enumerate() {
+                let m = s.mon_mut(*id).unwrap();
+                m.level = if i == 0 { mine } else { team };
+                m.xp = xp_for(&m.data().growth.clone(), m.level);
+                m.friend = 70;
+                m.hp = m.max_hp();
+            }
+            let mut ev = vec![];
+            levels::share_xp(s, ids[0], 600, foe, 0, rng, &mut ev);
+            ids.iter().map(|id| ev.iter().filter(|e| e["t"] == "xp" && e["mon"] == *id).map(|e| e["n"].as_u64().unwrap()).sum()).collect()
+        };
+        let mut s = Save::default();
+        set_character(&mut s, "ash", "Red", 1).unwrap();
+        choose_starter(&mut s, "charmander", 1, &mut rng).unwrap();
+        let (a, _) = s.add_mon(Mon::new("pidgey", 5, false, &mut rng));
+        let (b, _) = s.add_mon(Mon::new("rattata", 5, false, &mut rng));
+        let lead = s.party[0];
+        set_party(&mut s, &[lead, a, b]).unwrap();
+        // the same levels: 100%, and 25% each for the two others
+        assert_eq!(gained(&mut s, 30, 30, 30, &mut rng), vec![600, 150, 150]);
+        // a battler far above the Pokémon it beat earns little, and the others half of that, shared
+        let g = gained(&mut s, 60, 20, 30, &mut rng);
+        assert!(g[0] >= 2 * g[1] && g[0] >= 2 * g[2], "{g:?}");
+        assert_eq!(g, vec![60, 15, 15]);
+    }
+}
+
+#[cfg(test)]
 mod transfer_many_tests {
     use super::*;
 
