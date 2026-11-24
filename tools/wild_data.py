@@ -403,6 +403,8 @@ with cf.ThreadPoolExecutor(12) as pool:
 sys.path.insert(0, str(ROOT / "tools"))
 import wild_regional
 wild_regional.add(species, moves, get)
+import wild_forms  # release 32a: every other form and the Gigantamax forms
+wild_forms.add(species, moves, get)
 import wild_costumes  # release 26a: the costume Pokemon
 wild_costumes.add(species)
 

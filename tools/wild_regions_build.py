@@ -164,6 +164,11 @@ import sys
 sys.path.insert(0, str(ROOT / "tools"))
 import wild_regional
 wild_regional.place(regions["regions"])
+# Every other form beside its Pokemon, the Gigantamax forms beside their Dynamax (release 32a, tools/wild_forms.py).
+import wild_forms
+_data = ROOT / "data" / "wild.json"
+if _data.exists():
+    wild_forms.place(regions["regions"], json.loads(_data.read_text(encoding="utf-8"))["species"])
 regions["megas"] = megas
 REGIONS.write_bytes((json.dumps(regions, indent=2, ensure_ascii=False) + "\n").replace("\n", "\r\n").encode("utf-8"))
 print(len(megas), "megas:", sorted(megas))

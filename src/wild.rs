@@ -128,6 +128,10 @@ pub struct Species {
     /// every "<kind>-dynamax" a wild place of the Celestial Highlands lists (`DATA`).
     #[serde(default)]
     pub dynamax: String,
+    /// Another form's own Pokémon ("deoxys" for Deoxys's Attack Forme, "charizard" for Gigantamax Charizard; release 32a,
+    /// tools/wild_forms.py): its egg is its Pokémon's.
+    #[serde(default)]
+    pub variant: String,
     #[serde(default)]
     pub forms: Vec<Form>,
     pub name: String,
@@ -6206,7 +6210,10 @@ mod spawn_rule_tests {
             let (by, _, special) = totals_at(&t, a.own_shiny);
             let first = (0..TIERS.len()).find(|&i| c[i] > 0.0).unwrap();
             for i in first + 1..TIERS.len() {
-                assert!(by[i] <= c[i] + 1e-9, "{id}: {} is {:.4}%, set {:.4}%", TIERS[i].1, by[i] * 100.0, c[i] * 100.0);
+                // (release 32a: where shinies are each Pokémon's own, a rarer rarity no Pokémon has as its own goes
+                // wholly to shinies, met in a commoner rarity: counted there)
+                let spill: f64 = if a.own_shiny { (i + 1..TIERS.len()).filter(|&k| !owned_tiers()[k]).map(|k| c[k]).sum() } else { 0.0 };
+                assert!(by[i] <= c[i] + spill + 1e-9, "{id}: {} is {:.4}%, set {:.4}%", TIERS[i].1, by[i] * 100.0, c[i] * 100.0);
             }
             assert!((special - sp).abs() < 1e-9, "{id}: Special {special}");
             if a.own_shiny {
@@ -6370,7 +6377,8 @@ mod spawn_rule_tests {
             assert!(ys > xs, "{id}: {xs} → {ys}");
             let first = (0..TIERS.len()).find(|&i| c[i] > 0.0).unwrap();
             for i in first + 1..TIERS.len() {
-                assert!(y[i] <= c[i] + 1e-9, "{id}: {} {}", TIERS[i].1, y[i]);
+                let spill: f64 = if a.own_shiny { (i + 1..TIERS.len()).filter(|&k| !owned_tiers()[k]).map(|k| c[k]).sum() } else { 0.0 };
+                assert!(y[i] <= c[i] + spill + 1e-9, "{id}: {} {}", TIERS[i].1, y[i]);
             }
             for i in 0..TIERS.len() {
                 let sh = |t: &Vec<Chance>| t.iter().filter(|x| x.shiny && x.tier == TIERS[i].0).map(|x| x.p).sum::<f64>();
@@ -6436,6 +6444,37 @@ mod costume_tests {
     /// Release 26c: the Celestial Highlands, Region 8: Epic and up only; every Pokémon there met as a Dynamax Pokémon
     /// too, at the owner's rarities (Epic, shiny Celestial; a Legendary or Mythical one Celestial, shiny Divine), its own
     /// Pokémon under its own name that doesn't evolve and whose egg is its Pokémon's.
+    #[test]
+    fn every_other_form_and_the_gigantamax_forms() {
+        // Release 32a (the owner: "Just add the missing forms and the Gigantamax forms applying the existing rule of
+        // rarity, animation, size and design"): each form a Pokemon of its own, living where its Pokemon lives, at its
+        // Pokemon's rarity; a Gigantamax form beside its Pokemon's Dynamax, at the Dynamax rarity.
+        let _lock = test_lock();
+        let wild_in = |sp: &str| DATA.regions.iter().flat_map(|r| r.areas.iter()).filter(|a| a.wild.iter().any(|w| w.p == sp)).map(|a| a.id.clone()).collect::<Vec<_>>();
+        for (k, s) in DATA.species.iter().filter(|(_, s)| !s.variant.is_empty()) {
+            let b = species(&s.variant).unwrap_or_else(|| panic!("{k}: its Pokemon {}", s.variant));
+            assert!(!wild_in(k).is_empty(), "{k} turns up somewhere");
+            assert!(s.evolves.is_empty() && s.from.is_empty(), "{k} doesn't evolve");
+            if !s.dynamax.is_empty() {
+                assert!(s.name.starts_with("Gigantamax "), "{k}: {}", s.name);
+                let max = format!("{}-dynamax", s.dynamax);
+                assert!(wild_in(k).iter().all(|a| wild_in(&max).contains(a)), "{k} beside {max}");
+                assert_eq!(sp_tier(s), if b.legend || b.myth { "shiny_legendary" } else { "legendary" }, "{k}");
+            } else if s.mega.is_empty() {
+                assert_eq!((sp_tier(s), sp_shiny_tier(s)), (sp_tier(b), sp_shiny_tier(b)), "{k}: its Pokemon's rarity");
+                assert!(wild_in(k).iter().all(|a| wild_in(&s.variant).contains(a)), "{k} where {} lives", s.variant);
+            }
+        }
+        for k in ["deoxys-attack", "giratina-origin", "rotom-wash", "lycanroc-midnight", "kyurem-black", "calyrex-shadow", "charizard-gmax", "urshifu-rapid-strike-gmax", "zygarde-mega", "minior-blue-meteor"] {
+            assert!(species(k).is_some(), "{k}");
+        }
+        assert_eq!(species("deoxys-attack").unwrap().name, "Deoxys Attack Forme");
+        assert_eq!(species("charizard-gmax").unwrap().name, "Gigantamax Charizard");
+        assert_eq!(houses::line_root("lycanroc-midnight"), "rockruff");
+        assert_eq!(houses::line_root("charizard-gmax"), "charmander");
+        assert_eq!(sp_tier(species("zygarde-mega").unwrap()), "shiny_legendary");
+        assert!(DATA.regions[..7].iter().flat_map(|r| r.areas.iter()).all(|a| a.wild.iter().all(|w| !w.p.ends_with("-gmax"))), "Gigantamax only in Region 8");
+    }
     #[test]
     fn the_celestial_highlands_and_their_dynamax_pokemon() {
         let _lock = test_lock();
