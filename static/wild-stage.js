@@ -73,42 +73,53 @@
   const MANNERS = ['fierce', 'proud', 'lazy', 'lively', 'timid', 'calm', 'steady'];
   function nuance(img, mon, side) {
     const T = root.WAMons && root.WAMons.traits ? root.WAMons.traits(mon) : null;
-    const g = T ? T.g : [0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
-    const t = T || { dur: 1, depth: 1, lean: 0, hx: 1, hy: 1, lift: 0, tone: [1, 1], temper: 'steady' };
-    const by = 1 + (0.016 + g[1] * 0.022 + (img.classList.contains('mega') ? 0.016 : 0)) * t.depth; // (release 29h: a Mega breathes deeper)
-    img.style.setProperty('--bd', `${((2.3 + g[0] * 1.5) * t.dur).toFixed(2)}s`);
-    img.style.setProperty('--by', by.toFixed(4));
-    img.style.setProperty('--bx', (1 + (by - 1) * 0.42).toFixed(4));
-    img.style.setProperty('--hv', `${(-3 - g[2] * 4).toFixed(1)}%`);
-    img.style.setProperty('--sw', `${(1 + g[3] * 1.6).toFixed(2)}deg`);
-    img.style.setProperty('--lean', `${((side === 'me' ? 1 : -1) * t.lean).toFixed(2)}deg`); // (forward is toward its foe)
-    img.style.setProperty('--hx', String(t.hx));
-    img.style.setProperty('--hy', String(t.hy));
-    img.style.setProperty('--lift', `${t.lift}%`);
-    img.style.setProperty('--tb', t.tone[0].toFixed(3));
-    img.style.setProperty('--ts', t.tone[1].toFixed(3));
+    const g = T ? T.g : [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    const t = T || { dur: 1, depth: 1, lean: 0, hx: 1, hy: 1, lift: 0, tone: [1, 1, 0], temper: 'steady', aura: '' };
+    const fwd = side === 'me' ? 1 : -1; // (forward is toward its foe)
+    const by = 1 + (0.02 + g[1] * 0.025 + (img.classList.contains('mega') ? 0.016 : 0)) * t.depth;
+    const v = {
+      '--bd': `${((2.3 + g[0] * 1.5) * t.dur).toFixed(2)}s`, '--by': by.toFixed(4), '--bx': (1 + (by - 1) * 0.42).toFixed(4),
+      '--hv': `${(-3 - g[2] * 4).toFixed(1)}%`, '--sw': `${(1 + g[3] * 1.6).toFixed(2)}deg`,
+      '--fwd': String(fwd), '--lean': `${(fwd * t.lean).toFixed(2)}deg`, '--hx': String(t.hx), '--hy': String(t.hy), '--lift': `${t.lift}%`,
+      '--tb': t.tone[0].toFixed(3), '--ts': t.tone[1].toFixed(3), '--th': `${t.tone[2] || 0}deg`, '--aura': t.aura || '0, 0, 0',
+    };
+    for (const [k, val] of Object.entries(v)) img.style.setProperty(k, val);
     MANNERS.forEach((k) => img.classList.toggle(`t-${k}`, k === t.temper));
+    img.classList.toggle('tr', !!T); img.classList.toggle('aura', !!t.aura);
     return T;
   }
-  // Its mark now and then over its head (an anger mark, a note, a sweat drop, a doze ...), as in the anime.
+  // Its mark over its head every few seconds (an anger mark, a note, a sweat drop, Zs ...), as in the anime, and its
+  // habit acted out every few seconds (release 30b): a fierce one charges, a timid one flinches, a lively one hops ...
+  const TIC_MS = { charge: 900, flinch: 1000, hop: 900, nod: 1600, pose: 1300, float: 1800, shift: 1200 };
   function marks(field, img, info, T) {
-    if (!T || !T.mark || info.marking || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!T || info.marking || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     info.marking = true;
+    const busy = () => ['hit', 'lunge-me', 'lunge-foe', 'faint'].some((c) => img.classList.contains(c));
     const pop = () => {
       if (!img.isConnected || !field.isConnected) return;
-      if (img.style.visibility !== 'hidden' && !img.classList.contains('faint') && info.box) {
+      if (T.mark && img.style.visibility !== 'hidden' && !img.classList.contains('faint') && info.box) {
         const b = info.box, L = parseFloat(img.style.left) || 0, Tp = parseFloat(img.style.top) || 0, W = parseFloat(img.style.width) || 0, H = parseFloat(img.style.height) || 0;
         const cx = L + ((b.x0 + b.x1) / 2 / (b.w || 1)) * W + (info.side === 'me' ? 1 : -1) * ((b.x1 - b.x0) / (b.w || 1)) * W * 0.22;
         const cy = Tp + (b.y0 / (b.h || 1)) * H;
-        const d = document.createElement('div');
-        d.className = `wb-mark ${T.temper}`; d.setAttribute('aria-hidden', 'true'); d.textContent = T.mark;
-        Object.assign(d.style, { left: `${cx}px`, top: `${cy}px` });
-        field.append(d);
-        setTimeout(() => d.remove(), 1700);
+        const n = T.temper === 'lazy' || T.temper === 'lively' ? 3 : T.temper === 'fierce' ? 2 : 1; // Zs and notes come in a string
+        for (let i = 0; i < n; i++) setTimeout(() => {
+          const d = document.createElement('div');
+          d.className = `wb-mark ${T.temper}`; d.setAttribute('aria-hidden', 'true'); d.textContent = T.mark;
+          Object.assign(d.style, { left: `${cx + i * (info.side === 'me' ? 14 : -14)}px`, top: `${cy - i * 10}px` });
+          field.append(d); setTimeout(() => d.remove(), 1700);
+        }, i * 260);
       }
-      setTimeout(pop, 7000 + ((T.g[0] * 6000) | 0));
+      setTimeout(pop, 2600 + ((T.g[0] * 2600) | 0));
     };
-    setTimeout(pop, 900 + ((T.g[1] * 1500) | 0));
+    const tic = () => {
+      if (!img.isConnected || !field.isConnected) return;
+      if (!busy() && img.style.visibility !== 'hidden') {
+        const cls = `tic-${T.tic}`; img.classList.add(cls); setTimeout(() => img.classList.remove(cls), TIC_MS[T.tic] || 1000);
+      }
+      setTimeout(tic, T.every[0] + ((T.g[7] * (T.every[1] - T.every[0])) | 0));
+    };
+    setTimeout(pop, 700 + ((T.g[1] * 900) | 0));
+    setTimeout(tic, 1300 + ((T.g[2] * 1200) | 0));
   }
   // field: the battle field; o.species(dex) its data, o.kind(dex) how it gets about ('fly', 'float', 'walk' ...),
   // o.body(dex) its body ('serpent' ...).
@@ -193,7 +204,8 @@
       let tall = H * Math.min(0.58, Math.max(0.15, 0.11 + 0.19 * Math.log2(1 + metres))) * sp.k;
       if (info.mon.max) tall *= 1.35;
       // Release 28d: its own size (0.8 to 1.2 times its kind's, as its own height).
-      return tall * (0.8 + 0.4 * ((info.mon.size ?? 128) / 255));
+      // (release 30b: its size shows wide, 0.7 to 1.3 times its kind's)
+      return tall * (0.7 + 0.6 * ((info.mon.size ?? 128) / 255));
     }
     function place(img) {
       const info = on.get(img); if (!info || !info.box) return;
@@ -201,7 +213,7 @@
       const W = F.width, H = F.height, sp = SPOT[info.side];
       // Its height (tallOf), a touch stockier or leaner by its heft (release 28d); and its own rhythm from its DNA.
       const tall = tallOf(info);
-      const wide = 0.9 + 0.2 * ((info.mon.heft ?? 128) / 255); // (release 30a: weight shows more: 0.9 to 1.1 as wide)
+      const wide = 0.82 + 0.36 * ((info.mon.heft ?? 128) / 255); // (release 30a, 30b: its weight shows: 0.82 to 1.18 as wide)
       const T = nuance(img, info.mon, info.side);
       marks(field, img, info, T);
       const b = info.box, visH = Math.max(1, b.y1 - b.y0), visW = Math.max(1, b.x1 - b.x0);

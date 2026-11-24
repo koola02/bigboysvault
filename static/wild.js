@@ -2345,11 +2345,10 @@
     if (npc.cable) { await cableFlow(); return; } // release 20e
     npc.turn = ((npc.turn || 0) + 1);
     const line = npc.lines[(npc.turn - 1) % npc.lines.length];
-    if (npc.action === 'heal') {
-      const yes = await say([line], { who: L.name, look: npc.look, choices: ['Heal Pokémon', 'No, Thanks'] });
-      if (yes === 0) joyPanel();
-      return;
-    }
+    // Release 30b (the owner: "when healing from pokecenter remove the selection window its always for all pokemon no
+    // need to pick. it just happens very quickly with some light aura animation color medicine green after healing"):
+    // talking to her heals the whole team at once (healing is free, release 28a), with a soft green glow.
+    if (npc.action === 'heal') { await joyHeal(L.name); return; }
     if (npc.id === 'oak') {
       const pick = await say([line], { who: L.name, look: npc.look, choices: ['Transfer Pokémon', 'Not Now'] });
       if (pick === 0) oakPanel();
@@ -2871,51 +2870,22 @@
   let askBox = null, askingState = '', answering = 0;
   // Nurse Joy (release 11c, the owner): the team with its HP, which need healing, each fee and the total; pay, then
   // every chosen Pokémon is back to full HP with no condition. Not enough coins: no healing.
-  async function joyPanel() {
-    if (askBox || mode !== 'world') return;
-    mode = 'dialog-ask'; held.clear(); pathQueue = [];
+  async function joyHeal(who) {
     let q;
-    try { q = (await api('heal_quote', {})).events[0]; } catch (e) { mode = 'world'; toast(e.message); return; }
-    const box = h('div', { class: 'wa-ask house joy', role: 'dialog', 'aria-label': 'Heal Pokémon' });
-    const picked = new Set(q.slots.filter((s) => s.needs).map((s) => s.id));
-    const total = h('b'), pay = h('button', { type: 'button', class: 'wa-btn' }), note = h('p');
-    const sum = () => {
-      const t = q.slots.filter((s) => picked.has(s.id)).reduce((n, s) => n + s.fee, 0);
-      total.textContent = t ? `Total: ${t.toLocaleString()} Coins` : 'Healing Is Free'; // release 28a
-      note.textContent = t ? `You have ${q.money.toLocaleString()} coins.${t > q.money ? ' Not enough to heal these.' : ''}` : '';
-      pay.disabled = !picked.size || t > q.money; pay.textContent = t ? `Pay ${t.toLocaleString()} And Heal` : 'Heal';
-    };
-    const rows = [];
-    for (let i = 0; i < 6; i++) {
-      const s = q.slots.filter((x) => !x.buddy)[i];
-      if (!s) { rows.push(h('li', { class: 'joy-row empty' }, h('span', null, 'Empty'))); continue; }
-      rows.push(joyRow(s));
-    }
-    const bud = q.slots.find((x) => x.buddy); if (bud) rows.push(joyRow(bud));
-    function joyRow(s) {
-      const pct = Math.round((100 * s.hp) / Math.max(1, s.max));
-      const box2 = h('input', { type: 'checkbox', checked: picked.has(s.id), disabled: !s.needs, 'aria-label': `Heal ${s.name}` });
-      box2.addEventListener('change', () => { if (box2.checked) picked.add(s.id); else picked.delete(s.id); sum(); });
-      return h('li', { class: `joy-row ${s.needs ? 'needs' : ''}` }, box2, h('img', { src: spr(s.pic || s.dex, { shiny: s.shiny }), alt: '' }),
-        h('div', null, h('b', null, `${s.name}${s.buddy ? ' (Buddy)' : ''}`, h('small', null, ` Lv. ${s.level}`)),
-          h('div', { class: 'joy-hp' }, h('i', { class: hpClass(s.hp, s.max), style: `width:${pct}%` })),
-          h('small', null, `${s.hp}/${s.max} HP`, s.fainted ? ' · Fainted' : '', s.status ? ` · ${STATUS_NAME[s.status]}` : '')),
-        h('span', { class: 'joy-fee' }, !s.needs ? 'Healthy' : s.fee ? `${s.fee.toLocaleString()} Coins` : 'Free'));
-    }
-    pay.addEventListener('click', async () => {
-      pay.disabled = true;
-      try {
-        const j = await api('heal', { mons: [...picked] });
-        restWarned = false; flashScreen(); snd.jingle('heal'); updateHud(); closeAsk();
-        toast(`${(j.events && j.events[0] && j.events[0].text) || 'Your Pokémon are fighting fit!'} We hope to see you again!`, 3400);
-      } catch (e) { toast(e.message, 3200); sum(); }
-    });
-    box.append(h('b', null, 'Heal Pokémon'), h('p', null, 'Healing restores all HP and clears every condition.'),
-      h('ul', { class: 'joy-list' }, ...rows), total, note, h('div', { class: 'wa-ask-row' }, pay, h('button', { type: 'button', class: 'wa-btn ghost', onclick: closeAsk }, 'Cancel')));
-    sum();
-    askBox = box; LAYER.append(box); pay.focus();
+    try { q = (await api('heal_quote', {})).events[0]; } catch (e) { toast(e.message); return; }
+    const ids = q.slots.filter((s) => s.needs).map((s) => s.id);
+    try {
+      const j = ids.length ? await api('heal', { mons: ids }) : null;
+      restWarned = false; snd.jingle('heal'); updateHud(); healGlow();
+      toast(`${who}: ${ids.length ? (j && j.events && j.events[0] && j.events[0].text) || 'Your Pokémon are fighting fit!' : 'Your Pokémon are already fighting fit!'} We hope to see you again!`, 2600);
+    } catch (e) { toast(e.message, 3200); }
   }
-
+  // A light medicine-green glow over the screen and crosses rising, then gone (about a second).
+  function healGlow() {
+    const g = h('div', { class: 'wa-heal-glow', 'aria-hidden': 'true' });
+    for (let i = 0; i < 9; i++) g.append(h('i', { style: `left:${10 + ((i * 37) % 80)}%;animation-delay:${(i % 4) * 90}ms` }, '✚'));
+    LAYER.append(g); setTimeout(() => g.remove(), 1300);
+  }
   // Professor Oak (release 11c, the owner): send a Pokémon to the lab for good, for coins. A confirmation first, and
   // a box to tick for shiny and rare ones.
   async function oakPanel() {
@@ -3206,10 +3176,17 @@
     moving.src = `${API}/hd/front/${n}${sfx}.png`;
     const T = mon && window.WAMons && window.WAMons.traits ? window.WAMons.traits(mon) : null;
     if (T) {
-      const by = 1 + (0.016 + T.g[1] * 0.022) * T.depth;
-      const v = { '--bd': `${((2.3 + T.g[0] * 1.5) * T.dur).toFixed(2)}s`, '--by': by.toFixed(4), '--bx': (1 + (by - 1) * 0.42).toFixed(4), '--lean': `${(-T.lean).toFixed(2)}deg`, '--hx': (T.hx * (0.92 + 0.16 * T.heft / 255)).toFixed(3), '--hy': String(T.hy), '--lift': `${T.lift}%`, '--tb': T.tone[0].toFixed(3), '--ts': T.tone[1].toFixed(3), '--sz': (0.86 + 0.28 * T.size / 255).toFixed(3) };
+      const by = 1 + (0.02 + T.g[1] * 0.025) * T.depth;
+      const v = { '--bd': `${((2.3 + T.g[0] * 1.5) * T.dur).toFixed(2)}s`, '--by': by.toFixed(4), '--bx': (1 + (by - 1) * 0.42).toFixed(4), '--fwd': '-1', '--lean': `${(-T.lean).toFixed(2)}deg`, '--hx': (T.hx * T.build).toFixed(3), '--hy': T.hy.toFixed(3), '--lift': `${T.lift}%`, '--tb': T.tone[0].toFixed(3), '--ts': T.tone[1].toFixed(3), '--th': `${T.tone[2]}deg`, '--aura': T.aura || '0, 0, 0', '--sz': (0.78 + 0.44 * T.size / 255).toFixed(3) };
       for (const [k, val] of Object.entries(v)) img.style.setProperty(k, val);
       img.classList.add('tr', `t-${T.temper}`);
+      if (T.aura) img.classList.add('aura');
+      // (release 30b: its habit acted out every few seconds here too, while the picture is on the screen)
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const MS = { charge: 900, flinch: 1000, hop: 900, nod: 1600, pose: 1300, float: 1800, shift: 1200 };
+        let waits = 0; const tic = () => { if (!img.isConnected && (img.dataset.seen || ++waits > 20)) return; if (img.isConnected) { img.dataset.seen = '1'; img.classList.add(`tic-${T.tic}`); setTimeout(() => img.classList.remove(`tic-${T.tic}`), MS[T.tic] || 1000); } setTimeout(tic, T.every[0] + ((T.g[7] * (T.every[1] - T.every[0])) | 0)); };
+        setTimeout(tic, 1200);
+      }
     }
     return img;
   }
@@ -3622,7 +3599,7 @@
   // Release 28d (the owner: "dont forget about pokemon size scalings and nuances in dna"): each Pokémon at its own size
   // (its size byte: 0.8 to 1.2 times its kind's height, as its own height says, src/wild/identity.rs `scaled`), and its
   // own rhythm from its DNA (where in its idle it is).
-  const indiv = (m) => 0.8 + 0.4 * ((m && m.size != null ? m.size : 128) / 255);
+  const indiv = (m) => 0.7 + 0.6 * ((m && m.size != null ? m.size : 128) / 255); // (release 30b: sizes shown wide, 0.7 to 1.3)
   const dnaSeed = (m) => (m && typeof m.dna === 'string' && m.dna.length >= 6 ? parseInt(m.dna.slice(0, 6), 16) % 9973 : 0);
   // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
   function battleStage(field) {
@@ -3631,7 +3608,7 @@
   function setPic(stage, img, mon, side) {
     const back = side === 'me', dex = mon.pic || mon.dex;
     const old = () => spr(dex, { anim: true, back, shiny: mon.shiny }), still = () => spr(dex, { back, shiny: mon.shiny });
-    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna, size: mon.size, heft: mon.heft, nature: mon.nature, pers: mon.pers, gender: mon.gender }, side, old, still); // (release 30a: its nature and personality too)
+    if (stage) stage.set(img, { dex, shiny: mon.shiny, sp: mon.sp, max: isMax(mon), dna: mon.dna, size: mon.size, heft: mon.heft, nature: mon.nature, mint: mon.mint, pers: mon.pers, gender: mon.gender }, side, old, still); // (release 30a: its nature and personality too; 30b: its mint)
     else { img.onerror = () => { img.onerror = null; img.src = still(); }; img.src = old(); }
     paintSpinda(img, mon, back);
   }

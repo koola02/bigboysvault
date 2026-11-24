@@ -413,25 +413,41 @@
     }
     function draw(c, dex, shiny, x, y, opt, now) {
       const was = c.imageSmoothingEnabled, q = c.imageSmoothingQuality;
-      // (release 30a: its manner and build on the map too: how it leans and stands, a lively one bouncing on the spot, a
-      // timid one trembling now and then, stockier or leaner by its weight)
+      // (release 30a, made strong in 30b: its manner and build on the map too: a deep lean, a crouch or a puffed chest,
+      // a lively one bouncing high, a timid one shivering, a lazy one nodding off, a fierce one jabbing forward, a glow
+      // in its manner's colour, and its mark over its head every few seconds)
       const tr = opt.traits;
       let r;
       if (tr) {
         const fx = x + 8, fy = y + 16, t = now + (opt.seed || 0), face = opt.flip ? 1 : opt.dir === 'left' ? -1 : 0;
         const still = !opt.moving && !(opt.body && opt.body.moving);
-        const build = 0.92 + 0.16 * (tr.heft / 255);
-        let lift = 0, jx = 0;
-        if (tr.temper === 'lively' && still) lift = Math.abs(Math.sin(t / 260)) * 2.2;
-        if (tr.temper === 'timid' && still && Math.sin(t / 1900) > 0.82) jx = Math.sin(t / 32) * 0.5;
-        const breath = still ? Math.sin(t / (600 * tr.dur)) * 0.018 * tr.depth : 0;
+        const cyc = (period) => (t % period) / period; // 0..1 through a habit's cycle
+        let lift = 0, jx = 0, lean = tr.lean * face, sxk = tr.hx * tr.build, syk = tr.hy;
+        const breath = Math.sin(t / (520 * tr.dur)) * 0.03 * tr.depth;
+        if (tr.temper === 'lively') lift = Math.abs(Math.sin(t / (still ? 210 : 160))) * (still ? 5 : 2.5);
+        if (tr.temper === 'timid') { jx = Math.sin(t / 26) * (still ? 0.8 : 0.4); const q = cyc(2900); if (q < 0.12) { jx -= face * 3 * Math.sin(q / 0.12 * Math.PI); syk *= 0.92; } }
+        if (tr.temper === 'fierce') { const q = cyc(3100); if (q < 0.14) { jx += face * 3.5 * Math.sin(q / 0.14 * Math.PI); lean += face * 6; } }
+        if (tr.temper === 'lazy' && still) { const q = cyc(4300); if (q > 0.55 && q < 0.85) { lean += (face || 1) * 9 * Math.sin((q - 0.55) / 0.3 * Math.PI); syk *= 0.93; } }
+        if (tr.temper === 'proud' && still) { const q = cyc(5100); if (q < 0.2) { syk *= 1 + 0.08 * Math.sin(q / 0.2 * Math.PI); lift += 2 * Math.sin(q / 0.2 * Math.PI); } }
+        if (tr.temper === 'calm' && still) { lift += 1.5 + Math.sin(t / 900) * 1.5; jx += Math.sin(t / 1400) * 0.8; }
         c.save();
+        if (tr.aura) { c.shadowColor = `rgba(${tr.aura}, ${0.55 + 0.35 * Math.sin(t / 380)})`; c.shadowBlur = 7; }
         c.translate(fx + jx, fy - lift);
-        c.rotate((tr.lean * Math.PI / 180) * face * 0.8);
-        c.scale(tr.hx * build * (1 - breath * 0.4), tr.hy * (1 + breath));
+        c.rotate((lean * Math.PI) / 180);
+        c.scale(sxk * (1 - breath * 0.5), syk * (1 + breath));
         c.translate(-fx, -fy);
         r = drawInner(c, dex, shiny, x, y, opt, now);
         c.restore();
+        // its mark over its head for a second and a half every few seconds
+        if (r !== false && tr.mark && opt.marks !== false) {
+          const q = cyc(4200 + ((tr.g[0] * 2500) | 0));
+          if (q < 0.3) {
+            const k = q / 0.3, hy = fy - top(dex, opt) * (opt.far || 1) - 6 - k * 6;
+            c.save(); c.globalAlpha = k < 0.15 ? k / 0.15 : k > 0.8 ? (1 - k) / 0.2 : 1;
+            c.font = '11px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom';
+            c.fillText(tr.mark, fx + (face || 1) * 6, hy); c.restore();
+          }
+        }
       } else r = drawInner(c, dex, shiny, x, y, opt, now);
       c.imageSmoothingEnabled = was; if (q) c.imageSmoothingQuality = q;
       return r;
@@ -694,24 +710,39 @@
   // Its DNA gives the rest: its size and build (stockier or leaner by its weight), its own rhythm, a slightly different
   // tone of body. The same table serves the battle (static/wild-stage.js), the map and the menus (static/wild.js).
   const TEMPER = { Adamant: 'fierce', Brave: 'fierce', Naughty: 'fierce', Lonely: 'fierce', Rash: 'fierce', Bold: 'proud', Sassy: 'proud', Relaxed: 'lazy', Lax: 'lazy', Jolly: 'lively', Hasty: 'lively', Naive: 'lively', Impish: 'lively', Timid: 'timid', Mild: 'timid', Bashful: 'timid', Calm: 'calm', Gentle: 'calm', Careful: 'calm', Quiet: 'calm', Modest: 'calm', Serious: 'calm' };
+  // Release 30b (the owner: "we also have mints that alters each pokemon's temperament like adamant mint etc. so take
+  // that into consideration. individualism is not yet enough. The identity and differences in their animations are too
+  // subtle. make it really different and really unique, it should be in-your-face"): a mint's nature sets the manner
+  // (it changes how it carries itself, not only its stats); every manner is now strong and unmistakable: a deep lean,
+  // a real crouch or puffed-up chest, a glow in its manner's colour, its mark every few seconds, and a habit it acts out
+  // every few seconds (`tic`): a fierce one charges at its foe, a timid one flinches back and shivers, a lively one
+  // hops and hops again, a lazy one nods off and jerks awake, a proud one rises up and shines, a calm one floats and
+  // sways, a steady one shifts its weight.
   const MANNER = {
-    fierce: { dur: 0.62, depth: 1.2, lean: 3.4, hx: 1.035, hy: 0.965, lift: 0, mark: '💢' },
-    proud: { dur: 1.3, depth: 1.05, lean: -2.2, hx: 0.985, hy: 1.035, lift: 0, mark: '✨' },
-    lazy: { dur: 1.85, depth: 1.25, lean: 1.6, hx: 1.035, hy: 0.96, lift: 0, mark: '💤' },
-    lively: { dur: 0.58, depth: 0.95, lean: 0, hx: 1, hy: 1, lift: -6, mark: '♪' },
-    timid: { dur: 0.5, depth: 0.6, lean: -3.2, hx: 1.025, hy: 0.95, lift: 0, mark: '💧' },
-    calm: { dur: 1.5, depth: 1.3, lean: 0, hx: 1, hy: 1.01, lift: 0, mark: '🍃' },
-    steady: { dur: 1, depth: 1, lean: 0, hx: 1, hy: 1, lift: 0, mark: '' },
+    fierce: { dur: 0.5, depth: 1.6, lean: 9, hx: 1.07, hy: 0.92, lift: 0, mark: '💢', aura: '255, 59, 48', tic: 'charge', every: [2400, 4200] },
+    proud: { dur: 1.4, depth: 1.25, lean: -7, hx: 0.95, hy: 1.09, lift: 0, mark: '✨', aura: '255, 205, 60', tic: 'pose', every: [3800, 6200] },
+    lazy: { dur: 2.5, depth: 1.7, lean: 7, hx: 1.08, hy: 0.89, lift: 0, mark: '💤', aura: '160, 140, 255', tic: 'nod', every: [3200, 5600] },
+    lively: { dur: 0.42, depth: 1.1, lean: 0, hx: 1, hy: 1, lift: -14, mark: '♪', aura: '255, 225, 90', tic: 'hop', every: [1800, 3200] },
+    timid: { dur: 0.34, depth: 0.5, lean: -9, hx: 1.06, hy: 0.86, lift: 0, mark: '💧', aura: '140, 210, 255', tic: 'flinch', every: [2000, 3600] },
+    calm: { dur: 2.1, depth: 1.6, lean: 0, hx: 1, hy: 1.03, lift: 0, mark: '🍃', aura: '190, 255, 215', tic: 'float', every: [4500, 7500] },
+    steady: { dur: 1, depth: 1.15, lean: 2.5, hx: 1.02, hy: 0.98, lift: 0, mark: '', aura: '', tic: 'shift', every: [4500, 7500] },
   };
   const PERS_MARK = { rowdy: '💢', angry: '💢', intense: '💢', ferocious: '💢', peeved: '💢', scowling: '💢', joyful: '♪', smiley: '♪', upbeat: '♪', excited: '♪', vigor: '♪', 'pumped-up': '♪', jittery: '💧', flustered: '💧', teary: '💧', unsure: '💧', 'zero-energy': '💤', 'zoned-out': '💤', slump: '💤', 'absent-minded': '💤', prideful: '✨', thorny: '✨', charismatic: '✨', calm: '🍃', kindly: '🍃', humble: '🍃', intellectual: '🍃' };
   function traits(mon) {
     if (!mon) return null;
-    const temper = TEMPER[mon.nature] || 'steady', m = MANNER[temper];
+    const nat = mon.mint || mon.nature; // (release 30b: a mint's nature sets its manner)
+    const temper = TEMPER[nat] || 'steady', m = MANNER[temper];
     const dna = typeof mon.dna === 'string' && /^[0-9a-f]{32}$/i.test(mon.dna) ? mon.dna : '';
-    const g = [0, 2, 4, 6, 8, 10].map((i) => (dna ? parseInt(dna.slice(i, i + 2), 16) / 255 : 0.5));
-    return Object.assign({ temper, g, size: mon.size ?? 128, heft: mon.heft ?? 128, female: mon.gender === 'f' }, m, {
+    const g = [0, 2, 4, 6, 8, 10, 12, 14].map((i) => (dna ? parseInt(dna.slice(i, i + 2), 16) / 255 : 0.5));
+    const female = mon.gender === 'f', male = mon.gender === 'm';
+    return Object.assign({ temper, nature: nat, g, size: mon.size ?? 128, heft: mon.heft ?? 128, female }, m, {
       mark: m.mark || PERS_MARK[mon.pers] || '',
-      tone: [0.95 + g[4] * 0.1, 0.9 + g[5] * 0.22], // brightness, saturation: a slightly different tone of body
+      // a broader stance for a male, a slimmer one for a female
+      hx: m.hx * (male ? 1.04 : female ? 0.96 : 1), hy: m.hy * (female ? 1.02 : 1),
+      // its own tone of body: brightness, saturation and a touch of hue, all from its DNA
+      tone: [0.88 + g[4] * 0.24, 0.8 + g[5] * 0.45, Math.round((g[6] - 0.5) * 22)],
+      // its size and build, shown wide: 0.7 to 1.3 as tall, 0.82 to 1.18 as wide
+      scale: 0.7 + 0.6 * ((mon.size ?? 128) / 255), build: 0.82 + 0.36 * ((mon.heft ?? 128) / 255),
     });
   }
   root.WAMons = { create, TRAINER, MIN, MAX, STYLE, traits };
