@@ -1840,6 +1840,7 @@ dependencies = [
  "moka",
  "p256",
  "password-hash",
+ "png",
  "rand_core 0.6.4",
  "reqwest",
  "rusqlite",

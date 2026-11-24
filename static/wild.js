@@ -2805,7 +2805,7 @@
     const box = h('div', { class: 'we' }, egg, p); LAYER.append(box);
     snd.jingle('evolve');
     await sleep(1800); egg.classList.add('crack'); await sleep(900);
-    if (kid) { egg.replaceWith(h('img', { src: spr(kid.pic || kid.dex, { anim: true, shiny: kid.shiny }), alt: '' })); snd.cry(kid, D.species[kid.sp]); }
+    if (kid) { egg.replaceWith(heroPic(kid.pic || kid.dex, kid.shiny, '')); snd.cry(kid, D.species[kid.sp]); }
     p.textContent = j.text || 'The egg hatched!';
     await sleep(2600); box.remove();
     });
@@ -2946,7 +2946,7 @@
         } catch (e) { toast(e.message, 3200); show(); }
       });
       box.replaceChildren(h('b', null, `Transfer ${m.name}?`),
-        h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(m.pic || m.dex, { anim: true, shiny: m.shiny }), alt: '' })),
+        h('div', { class: 'wa-ask-pics' }, heroPic(m.pic || m.dex, m.shiny, '')),
         h('p', null, `${m.name} (Lv. ${m.level}) goes to Professor Oak's lab for good and you get ${m.reward.toLocaleString()} coins. You can't get it back.`),
         m.notice ? h('label', { class: 'oak-notice', for: 'oakSure' }, tick, ` I understand ${m.name} is ${m.shiny ? 'a Shiny' : `a ${tierName(m.tier)}`} Pokémon and can't come back.`) : null,
         h('div', { class: 'wa-ask-row' }, go, h('button', { type: 'button', class: 'wa-btn ghost', onclick: show }, 'Back')));
@@ -3216,9 +3216,9 @@
     try {
       const n = parseInt(String(w.pic || w.dex).replace('female/', ''), 10);
       if (n > 0 && n < 30000) new Image().src = `${SPR}/other/home/${w.shiny ? 'shiny/' : ''}${w.pic || w.dex}.png`;
-      if (n > 1025 && n < 30000) new Image().src = `${API}/anim/${n}${w.shiny ? '-shiny' : ''}.gif`;
+      if (n > 1025 && n < 30000) new Image().src = `${API}/hd/front/${n}${w.shiny ? '-shiny' : ''}.png`; // (release 29h)
       const lead = (S.party || []).find((p) => p.hp > 0), ln = lead ? parseInt(String(lead.pic || lead.dex).replace('female/', ''), 10) : 0;
-      if (ln > 0 && ln < 30000) { new Image().src = `${API}/back/${ln}${lead.shiny ? '-shiny' : ''}.gif`; new Image().src = `${SPR}/other/home/${lead.shiny ? 'shiny/' : ''}${lead.pic || lead.dex}.png`; }
+      if (ln > 0 && ln < 30000) { new Image().src = `${API}/hd/back/${ln}${lead.shiny ? '-shiny' : ''}.png`; new Image().src = `${SPR}/other/home/${lead.shiny ? 'shiny/' : ''}${lead.pic || lead.dex}.png`; }
     } catch (_) { /* only a head start */ }
     // Release 29d (the owner: "Create special notifications when encountering epic pokemon and above").
     const key = `${w.sp || w.dex}|${w.level}|${S.pending.at || ''}`;
@@ -3609,7 +3609,7 @@
   const dnaSeed = (m) => (m && typeof m.dna === 'string' && m.dna.length >= 6 ? parseInt(m.dna.slice(0, 6), 16) % 9973 : 0);
   // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
   function battleStage(field) {
-    return window.WAStage ? window.WAStage.mount(field, { base: SPR, back: `${API}/back`, anim: `${API}/anim`, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
+    return window.WAStage ? window.WAStage.mount(field, { base: SPR, back: `${API}/back`, anim: `${API}/anim`, hd: `${API}/hd`, species: (dex) => byDex(dex), kind: (dex) => (MONS ? MONS.kind(dex) : 'walk'), body: (dex) => (MONS ? MONS.gait(dex).body : '') }) : null;
   }
   function setPic(stage, img, mon, side) {
     const back = side === 'me', dex = mon.pic || mon.dex;
@@ -4132,7 +4132,7 @@
       const won = V.winner === 'me', none = V.winner === 'none';
       snd.endBattle(won ? 'won' : none ? '' : 'lost');
       const dur = V.duration || 0;
-      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: m.name }), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
+      const card = (name, team) => h('div', { class: 'pv-team' }, h('b', null, name), h('div', null, (team || []).map((m) => h('span', { class: `pv-rmon ${m.hp === 0 ? 'out' : ''}` }, heroPic(m.pic || m.dex, m.shiny, m.name), h('small', null, `${m.name} · ${m.hp === 0 ? 'Fainted' : `${m.hp}/${m.max} HP`}`)))));
       const box = h('div', { class: 'pv-result' },
         h('h2', { class: won ? 'win' : none ? '' : 'lose' }, won ? 'You Won!' : none ? 'No Winner' : 'You Lost'),
         h('p', null, V.reason),
@@ -4187,7 +4187,7 @@
       const o = S.evolutions[0];
       const yes = await new Promise((resolve) => {
         const box = h('div', { class: 'wa-ask', role: 'dialog', 'aria-label': 'Evolution' },
-          h('div', { class: 'wa-ask-pics' }, h('img', { src: spr(o.pic || o.dex, { anim: true, shiny: o.shiny }), alt: o.name }), h('span', null, '→'), h('img', { class: 'into', src: spr(o.into_dex, { shiny: o.shiny }), alt: o.into_name })),
+          h('div', { class: 'wa-ask-pics' }, heroPic(o.pic || o.dex, o.shiny, o.name), h('span', null, '→'), h('img', { class: 'into hd', src: `${SPR}/other/home/${o.shiny ? 'shiny/' : ''}${o.into_dex}.png`, alt: o.into_name, onerror: (e) => { e.target.onerror = null; e.target.classList.remove('hd'); e.target.src = spr(o.into_dex, { shiny: o.shiny }); } })),
           h('b', null, `${o.name} is ready to evolve!`),
           h('p', null, `Evolve ${o.name} into ${o.into_name}? If you choose Not Now, you'll be asked again when it levels up.`),
           h('div', { class: 'wa-ask-row' },
@@ -4205,12 +4205,13 @@
   async function evolveScene(e) {
     mode = 'busy';
     const from = Object.values(D.species).find((x) => x.name === e.from);
-    const img = h('img', { src: spr(from ? from.id : e.id, { anim: true }), alt: '' });
+    // (release 29h: the large pictures here are the sharp ones; the small ones were blown up to 200 pixels)
+    const img = heroPic(from ? from.id : e.id, false, '');
     const p = h('p', null, `What? ${e.from} is evolving!`);
     snd.jingle('evolve');
     const box = h('div', { class: 'we' }, img, p); LAYER.append(box);
     await sleep(900); img.classList.add('glow'); await sleep(3000);
-    img.classList.remove('glow'); img.src = spr(e.id, { anim: true });
+    img.classList.remove('glow'); img.replaceWith(heroPic(e.id, false, ''));
     p.textContent = e.text; await sleep(2400); box.remove();
   }
   function learnScene(a) {
@@ -4439,7 +4440,7 @@
     const facts = [['Rarity', rarityChip(m.tier)], ['Shiny Rarity', rarityChip(m.shiny_tier)], ['Lowest Level', String(m.min_level)], ['Types', m.types.map(title).join(' / ')], ['Generation', String(m.gen)],
       ...(from ? [['Evolves From', from.name]] : []), ...(m.legend ? [['Kind', 'Legendary']] : m.myth ? [['Kind', 'Mythical']] : m.baby ? [['Kind', 'Baby']] : [])];
     body.append(
-      h('div', { class: 'wk-head' }, h('img', { src: spr(m.id), alt: '' }), h('div', null, h('small', null, `No. ${String(m.num).padStart(3, '0')}`), h('b', null, m.name))),
+      h('div', { class: 'wk-head' }, heroPic(m.id, false, ''), h('div', null, h('small', null, `No. ${String(m.num).padStart(3, '0')}`), h('b', null, m.name))),
       h('dl', { class: 'wk-facts' }, facts.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
       m.places.length
         ? kbTable(['Place', 'Chance', 'Shiny', 'Levels'], m.places.map((p) => h('tr', null,
@@ -4721,7 +4722,7 @@
       openMenu('mon', p.id);
     } }, 'Evolve');
     body.replaceChildren(h('div', { class: 'wm-card ws-confirm' },
-      h('div', { class: 'ws-evo-pics' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: p.name }), h('span', { 'aria-hidden': 'true' }, '→'), h('img', { src: spr(into.id, { shiny: p.shiny }), alt: into.name })),
+      h('div', { class: 'ws-evo-pics' }, heroPic(p.pic || p.dex, p.shiny, p.name), h('span', { 'aria-hidden': 'true' }, '→'), heroPic(into.id, p.shiny, into.name)),
       h('h3', null, `Evolve ${p.call || p.name} Into ${into.name}?`),
       h('p', null, 'This can’t be undone.'),
       h('div', { class: 'wa-row' }, yes, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => show('mon', p.id) }, 'Not Now'))));
@@ -5156,7 +5157,7 @@
       err, h('div', { class: 'wa-row' }, send));
   }
   function tradeView(a, b, la, lb, feeMine, feeTheirs, other) {
-    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), h('img', { src: spr(p.pic || p.dex, { anim: true, shiny: p.shiny }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(p.pic || p.dex, { shiny: p.shiny }); } }), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
+    const side = (p, label) => h('div', { class: 'wt-side' }, h('small', null, label), heroPic(p.pic || p.dex, p.shiny, ''), h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level ?? '?'}${p.class ? ` · ${p.class}` : ''}`));
     return h('div', { class: 'wm-card' }, h('div', { class: 'wt-swap' }, side(a, la), h('span', { class: 'wt-arrows', 'aria-hidden': 'true' }, '⇄'), side(b, lb)),
       feeMine != null ? h('dl', { class: 'wm-facts' }, h('dt', null, 'Your Fee'), h('dd', null, `${Number(feeMine).toLocaleString()} Coins (for the Pokémon you get)`), h('dt', null, `${other}'s Fee`), h('dd', null, `${Number(feeTheirs).toLocaleString()} Coins`)) : null);
   }
@@ -5372,7 +5373,7 @@
       const mon = [...S.party, ...(S.storage || [])].find((p) => p.id === r.mon);
       const [fn] = FOCUS_TEXT[r.focus] || ['Training'];
       body.append(h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, mon ? h('img', { src: spr(mon.pic || mon.dex, { anim: true, shiny: mon.shiny }), alt: '' }) : null, h('b', null, 'Training Report'), h('small', null, r.name)),
+        h('div', { class: 'wm-pic' }, mon ? heroPic(mon.pic || mon.dex, mon.shiny, '') : null, h('b', null, 'Training Report'), h('small', null, r.name)),
         h('div', { class: 'wm-card' }, h('dl', { class: 'wm-facts' },
           h('dt', null, 'Starting Level'), h('dd', null, `Lv. ${r.from_level}`),
           h('dt', null, 'Ending Level'), h('dd', null, `Lv. ${r.to_level}${r.to_level > r.from_level ? ` (+${r.to_level - r.from_level})` : ''}`),
@@ -5428,7 +5429,7 @@
     const cards = h('div', { class: 'wa-starters' }, D.starters.map((k) => {
       const s = sp(k);
       const b = h('button', { type: 'button', class: 'wa-starter', style: `--c:${TYPE_C[s.types[0]]}`, 'aria-pressed': 'false', onclick: () => { pick = k; cards.querySelectorAll('.wa-starter').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); confirm.disabled = false; } },
-        h('span', { class: 'wa-mon' }, h('img', { src: spr(s.id, { anim: true }), alt: '', onerror: (e) => { e.target.onerror = null; e.target.src = spr(s.id); } })), h('b', null, s.name), types(s.types), h('small', null, blurb[k] || ''));
+        h('span', { class: 'wa-mon' }, heroPic(s.id, false, '')), h('b', null, s.name), types(s.types), h('small', null, blurb[k] || ''));
       return b;
     }));
     const s = screen(

@@ -2039,17 +2039,21 @@ async fn sd_pic(app: &App, h: &HeaderMap, file: &str, kind: &str) -> Res {
 /// One of Pokémon Showdown's animated pictures (`ani`, `ani-back`, and their `-shiny`), fetched once and kept beside the
 /// other pictures; None when Showdown has none (remembered for a week).
 async fn sd_gif(app: &App, folder: &str, name: &str) -> Result<Option<Vec<u8>>, ()> {
-    let path = SPRITE_DIR.join("sd").join(folder).join(format!("{name}.gif"));
+    sd_file(app, folder, name, "gif").await
+}
+/// (release 29h: also a still picture, `.png`, such as `gen5-back`, for the Pokémon with no animated one from behind)
+async fn sd_file(app: &App, folder: &str, name: &str, ext: &str) -> Result<Option<Vec<u8>>, ()> {
+    let path = SPRITE_DIR.join("sd").join(folder).join(format!("{name}.{ext}"));
     if let Ok(bytes) = tokio::fs::read(&path).await {
         return Ok(Some(bytes));
     }
-    let missing = path.with_extension("gif.missing");
+    let missing = path.with_extension(format!("{ext}.missing"));
     if let Ok(meta) = tokio::fs::metadata(&missing).await {
         if meta.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 7 * 86_400) {
             return Ok(None);
         }
     }
-    let res = app.http.get(format!("{BACK_UPSTREAM}{folder}/{name}.gif")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(20)).send().await.map_err(|_| ())?;
+    let res = app.http.get(format!("{BACK_UPSTREAM}{folder}/{name}.{ext}")).header(header::USER_AGENT, "sprite-cache/1.0").timeout(std::time::Duration::from_secs(20)).send().await.map_err(|_| ())?;
     if res.status() == reqwest::StatusCode::NOT_FOUND {
         if let Some(dir) = missing.parent() {
             let _ = tokio::fs::create_dir_all(dir).await;
@@ -2061,7 +2065,7 @@ async fn sd_gif(app: &App, folder: &str, name: &str) -> Result<Option<Vec<u8>>, 
         return Err(());
     }
     let bytes = res.bytes().await.map_err(|_| ())?;
-    if bytes.len() > 4_000_000 || !bytes.starts_with(b"GIF8") {
+    if bytes.len() > 4_000_000 || !(if ext == "png" { bytes.starts_with(b"\x89PNG") } else { bytes.starts_with(b"GIF8") }) {
         return Err(());
     }
     if let Some(dir) = path.parent() {
@@ -2072,6 +2076,257 @@ async fn sd_gif(app: &App, folder: &str, name: &str) -> Result<Option<Vec<u8>>, 
         let _ = tokio::fs::rename(&tmp, &path).await;
     }
     Ok(Some(bytes.to_vec()))
+}
+
+/// `GET /arcade/wild-adventures/hd/{back|front}/{num}[-shiny].png` (release 29h; the owner: "why does my squirtle look
+/// very bad and pixelated when i use it in battle", then "obviously, this dont apply only to squirtle and megas, scrape
+/// all back views and all pokemons too", and "check also there are no pokemons showing their front when it should be
+/// showing their back"). Every Pokémon's animated picture from behind (and a Mega's or another form's from the front)
+/// is small, about 50 to 250 pixels tall, and the battle shows it up to ten times that on a phone. This makes it a
+/// large, smooth, moving picture: each frame enlarged along its edges (Scale2x with a colour tolerance, twice for a
+/// small one), its last little steps smoothed and its outline kept crisp, all frames in one animated PNG. Made once
+/// per picture and kept beside the others. A Pokémon with no animated picture from behind has its still one (Showdown's
+/// `gen5-back`) made large the same way.
+pub async fn hd_pic(State(app): State<App>, h: HeaderMap, Path((kind, file)): Path<(String, String)>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let not_found = || Ok(([(header::CACHE_CONTROL, "private, max-age=86400")], StatusCode::NOT_FOUND).into_response());
+    let back = match kind.as_str() {
+        "back" => true,
+        "front" => false,
+        _ => return not_found(),
+    };
+    let Some(stem) = file.strip_suffix(".png") else { return not_found() };
+    let (num, shiny) = match stem.strip_suffix("-shiny") { Some(n) => (n, true), None => (stem, false) };
+    let Some(name) = num.parse::<u32>().ok().and_then(|n| SD_BACK.get(&n)) else { return not_found() };
+    let sh = if shiny { "-shiny" } else { "" };
+    let folder = format!("{}{sh}", if back { "ani-back" } else { "ani" });
+    let path = SPRITE_DIR.join("sdhd").join(&folder).join(format!("{name}.png"));
+    // (its typical body height, in the picture's pixels, goes with it: the battle sizes it by that, whatever pose its
+    // first frame happens to show; the owner: "why is squirtle bigger than charizard here tho")
+    let note = path.with_extension("body");
+    let send = |bytes: Vec<u8>, body: u32| {
+        ([(header::CONTENT_TYPE, "image/png".to_string()), (header::CACHE_CONTROL, "private, max-age=31536000, immutable".to_string()), (header::HeaderName::from_static("x-body"), body.to_string())], bytes).into_response()
+    };
+    if let (Ok(bytes), Some(body)) = (tokio::fs::read(&path).await, tokio::fs::read_to_string(&note).await.ok().and_then(|t| t.trim().parse::<u32>().ok())) {
+        return Ok(send(bytes, body));
+    }
+    let src = match sd_gif(&app, &folder, name).await {
+        Ok(Some(g)) => Some(g),
+        Ok(None) if back => match sd_file(&app, &format!("gen5-back{sh}"), name, "png").await {
+            Ok(v) => v,
+            Err(()) => return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")),
+        },
+        Ok(None) => None,
+        Err(()) => return Ok(fail(StatusCode::BAD_GATEWAY, "The picture couldn't be fetched just now.")),
+    };
+    let Some(src) = src else { return not_found() };
+    let Some((png, body)) = tokio::task::spawn_blocking(move || build_hd(&src)).await.ok().flatten() else { return not_found() };
+    if let Some(dir) = path.parent() {
+        let _ = tokio::fs::create_dir_all(dir).await;
+    }
+    let tmp = path.with_extension(format!("part{}", std::process::id()));
+    if tokio::fs::write(&tmp, &png).await.is_ok() {
+        let _ = tokio::fs::rename(&tmp, &path).await;
+        let _ = tokio::fs::write(&note, body.to_string()).await;
+    }
+    Ok(send(png, body))
+}
+
+/// Builds the large smooth moving picture (an animated PNG) from a small GIF, or from a still PNG; with it, the
+/// Pokémon's typical body height in it (the middle of its frames' solid heights), in the new picture's pixels.
+pub fn build_hd(src: &[u8]) -> Option<(Vec<u8>, u32)> {
+    use image::AnimationDecoder;
+    let mut frames: Vec<(image::RgbaImage, u32)> = Vec::new();
+    if src.starts_with(b"GIF8") {
+        let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(src)).ok()?;
+        let all: Vec<image::Frame> = dec.into_frames().take(160).collect::<Result<_, _>>().ok()?;
+        // At most 32 frames (each lasting as long as the ones it stands for), so the picture stays light.
+        let step = all.len().div_ceil(32).max(1);
+        for f in all.into_iter().step_by(step) {
+            let (num, den) = f.delay().numer_denom_ms();
+            let ms = ((num / den.max(1)).max(20) * step as u32).clamp(30, 2000);
+            frames.push((f.into_buffer(), ms));
+        }
+    } else {
+        frames.push((image::load_from_memory(src).ok()?.to_rgba8(), 1000));
+    }
+    let (fw, fh) = frames.first()?.0.dimensions();
+    // The part that is ever solid, with a pixel to spare.
+    let (mut x0, mut y0, mut x1, mut y1) = (fw, fh, 0u32, 0u32);
+    for (b, _) in &frames {
+        for (x, y, p) in b.enumerate_pixels() {
+            if p[3] > 20 {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+    }
+    if x1 < x0 || y1 < y0 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = (x0.saturating_sub(1), y0.saturating_sub(1), (x1 + 1).min(fw - 1), (y1 + 1).min(fh - 1));
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    let passes = if h < 120 { 2 } else { 1 }; // four times a small one, twice a big one
+    let mut heights: Vec<u32> = frames
+        .iter()
+        .filter_map(|(b, _)| {
+            let rows: Vec<u32> = (y0..=y1).filter(|&y| (x0..=x1).any(|x| b.get_pixel(x, y)[3] > 20)).collect();
+            Some(rows.last()? - rows.first()? + 1)
+        })
+        .collect();
+    heights.sort_unstable();
+    let body = heights.get(heights.len() / 2).copied().unwrap_or(h) << passes;
+    let mut out_frames = Vec::with_capacity(frames.len());
+    let (mut ow, mut oh) = (w, h);
+    for (b, ms) in &frames {
+        let mut px: Vec<[u8; 4]> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| b.get_pixel(x0 + x, y0 + y).0).collect();
+        let (mut cw, mut ch) = (w, h);
+        for _ in 0..passes {
+            px = scale2x(&px, cw as usize, ch as usize);
+            cw *= 2;
+            ch *= 2;
+        }
+        let px = smooth(&px, cw as usize, ch as usize);
+        (ow, oh) = (cw, ch);
+        out_frames.push((px, *ms));
+    }
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, ow, oh);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Balanced);
+        if out_frames.len() > 1 {
+            enc.set_animated(out_frames.len() as u32, 0).ok()?;
+        }
+        let mut wr = enc.write_header().ok()?;
+        for (px, ms) in &out_frames {
+            if out_frames.len() > 1 {
+                wr.set_frame_delay((*ms).min(u16::MAX as u32) as u16, 1000).ok()?;
+                wr.set_dispose_op(png::DisposeOp::Background).ok()?;
+                wr.set_blend_op(png::BlendOp::Source).ok()?;
+            }
+            let flat: Vec<u8> = px.iter().flatten().copied().collect();
+            wr.write_image_data(&flat).ok()?;
+        }
+        wr.finish().ok()?;
+    }
+    Some((png, body))
+}
+
+/// Two colours close enough to count as the same for following an edge (both clear, or near in brightness and tint).
+fn alike(p: [u8; 4], q: [u8; 4]) -> bool {
+    if p[3] < 40 && q[3] < 40 {
+        return true;
+    }
+    if (p[3] as i32 - q[3] as i32).abs() >= 60 {
+        return false;
+    }
+    let yuv = |c: [u8; 4]| {
+        let (r, g, b) = (c[0] as f32, c[1] as f32, c[2] as f32);
+        let y = 0.299 * r + 0.587 * g + 0.114 * b;
+        (y, (b - y) * 0.5, (r - y) * 0.6)
+    };
+    let (a, b) = (yuv(p), yuv(q));
+    (a.0 - b.0).abs() < 24.0 && (a.1 - b.1).abs() < 14.4 && (a.2 - b.2).abs() < 14.4
+}
+/// Scale2x (EPX): each pixel becomes four, taking a neighbour's colour where two neighbours meet at a corner, so edges
+/// run on diagonally instead of in steps.
+fn scale2x(px: &[[u8; 4]], w: usize, h: usize) -> Vec<[u8; 4]> {
+    let at = |x: isize, y: isize| px[(y.clamp(0, h as isize - 1) as usize) * w + x.clamp(0, w as isize - 1) as usize];
+    let mut out = vec![[0u8; 4]; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let (xi, yi) = (x as isize, y as isize);
+            let p = at(xi, yi);
+            let (a, b, c, d) = (at(xi, yi - 1), at(xi + 1, yi), at(xi - 1, yi), at(xi, yi + 1));
+            let e1 = if alike(c, a) && !alike(c, d) && !alike(a, b) { a } else { p };
+            let e2 = if alike(a, b) && !alike(a, c) && !alike(b, d) { b } else { p };
+            let e3 = if alike(d, c) && !alike(d, b) && !alike(c, a) { c } else { p };
+            let e4 = if alike(b, d) && !alike(b, a) && !alike(d, c) { d } else { p };
+            let (ox, oy, ow) = (x * 2, y * 2, w * 2);
+            out[oy * ow + ox] = e1;
+            out[oy * ow + ox + 1] = e2;
+            out[(oy + 1) * ow + ox] = e3;
+            out[(oy + 1) * ow + ox + 1] = e4;
+        }
+    }
+    out
+}
+/// The last little steps softened (a 3 × 3 blur, weighted by how solid each pixel is, so no dark fringe), and the
+/// outline made crisp again (its edge steepened).
+fn smooth(px: &[[u8; 4]], w: usize, h: usize) -> Vec<[u8; 4]> {
+    const K: [[f32; 3]; 3] = [[1.0, 2.0, 1.0], [2.0, 4.0, 2.0], [1.0, 2.0, 1.0]];
+    let mut out = vec![[0u8; 4]; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let (mut r, mut g, mut b, mut a, mut wsum) = (0f32, 0f32, 0f32, 0f32, 0f32);
+            for (dy, row) in K.iter().enumerate() {
+                for (dx, k) in row.iter().enumerate() {
+                    let sx = (x as isize + dx as isize - 1).clamp(0, w as isize - 1) as usize;
+                    let sy = (y as isize + dy as isize - 1).clamp(0, h as isize - 1) as usize;
+                    let c = px[sy * w + sx];
+                    let al = c[3] as f32 / 255.0;
+                    r += c[0] as f32 * al * k;
+                    g += c[1] as f32 * al * k;
+                    b += c[2] as f32 * al * k;
+                    a += al * k;
+                    wsum += k;
+                }
+            }
+            let al = a / wsum;
+            if al <= 0.0 {
+                continue;
+            }
+            let crisp = ((al - 0.5) * 2.2 + 0.5).clamp(0.0, 1.0);
+            out[y * w + x] = [(r / a).round().clamp(0.0, 255.0) as u8, (g / a).round().clamp(0.0, 255.0) as u8, (b / a).round().clamp(0.0, 255.0) as u8, (crisp * 255.0).round() as u8];
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod hd_tests {
+    #[test]
+    fn a_small_animated_picture_becomes_a_large_smooth_animated_png() {
+        use image::codecs::gif::GifEncoder;
+        use image::{Delay, Frame, Rgba, RgbaImage};
+        let mut gif = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut gif);
+            for i in 0..3u32 {
+                let mut im = RgbaImage::new(20, 20);
+                for y in 4..16 {
+                    for x in (4 + i)..(12 + i) {
+                        im.put_pixel(x, y, Rgba([200, 60, 40, 255]));
+                    }
+                }
+                enc.encode_frame(Frame::from_parts(im, 0, 0, Delay::from_numer_denom_ms(100, 1))).unwrap();
+            }
+        }
+        let (png, body) = super::build_hd(&gif).expect("built");
+        assert_eq!(body, 48, "its body, 12 tall, four times");
+        assert!(png.starts_with(b"\x89PNG"));
+        assert!(png.windows(4).any(|w| w == b"acTL"), "animated");
+        let dec = png::Decoder::new(std::io::Cursor::new(&png)).read_info().unwrap();
+        let info = dec.info();
+        // the solid part (10 × 12, with a pixel to spare: 12 × 14), four times as large
+        assert_eq!((info.width, info.height), (48, 56));
+        assert_eq!(info.animation_control.map(|a| a.num_frames), Some(3));
+    }
+    #[test]
+    fn edges_run_on_diagonally_when_enlarged() {
+        // a 2 × 2 corner: Scale2x keeps a single solid pixel at a diagonal from being a block
+        let (o, x) = ([0, 0, 0, 0], [255, 255, 255, 255]);
+        let out = super::scale2x(&[x, o, o, o], 2, 2);
+        assert_eq!(out.len(), 16);
+        assert_eq!(out[0], x);
+    }
 }
 
 // ---------------------------------------------------------------- the items' pictures (release 18a)

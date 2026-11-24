@@ -171,6 +171,12 @@ button { font: inherit; color: inherit; }
 @keyframes wbLungeHdMe { 0% { transform: none; } 25% { transform: translate(-7%, 3%) scale(1.08, .9); } 52% { transform: translate(22%, -11%) scale(.94, 1.08); } 70% { transform: translate(18%, -9%) scale(1.04, .97); } 100% { transform: none; } }
 @keyframes wbLungeHdFoe { 0% { transform: none; } 25% { transform: translate(7%, -3%) scale(1.08, .9); } 52% { transform: translate(-22%, 11%) scale(.94, 1.08); } 70% { transform: translate(-18%, 9%) scale(1.04, .97); } 100% { transform: none; } }
 @keyframes wbFaintHd { 0% { transform: none; opacity: 1; } 35% { transform: translateY(-4%); opacity: 1; } 100% { transform: translateY(22%) scaleY(.35); opacity: 0; } }
+/* Release 29h: a Mega shown from its sharp picture: the Mega Evolution's shimmering aura (cyan, violet, pink) around
+   it, as well as its breath, hover or sway. */
+.wb-sprite.staged.hd.mega:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint) { animation-name: wbBreathe, wbMegaAura; }
+.wb-sprite.staged.hd.mega.flier:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint) { animation-name: wbHover, wbMegaAura; }
+.wb-sprite.staged.hd.mega.serpent:not(.hit):not(.lunge-me):not(.lunge-foe):not(.faint) { animation-name: wbSway, wbMegaAura; }
+@keyframes wbMegaAura { 0%, 100% { filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 0 5px rgba(120, 220, 255, .9)) drop-shadow(0 0 14px rgba(120, 220, 255, .45)); } 33% { filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 0 7px rgba(190, 140, 255, .95)) drop-shadow(0 0 18px rgba(190, 140, 255, .5)); } 66% { filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 0 5px rgba(255, 150, 215, .9)) drop-shadow(0 0 14px rgba(255, 150, 215, .45)); } }
 @media (prefers-reduced-motion: reduce) { .wb-sprite.staged, .wb-shadow.flier { animation: none !important; } }
 /* Release 26c: a Dynamax Pokémon stands huge in battle, glowing red. */
 .wb-sprite.foe.dmax { --s: 2.9; filter: drop-shadow(0 0 3px #ff3a6a) drop-shadow(0 0 9px rgba(255, 40, 90, .75)); }
@@ -892,6 +898,9 @@ span.wt-mini { cursor: default; }
 .wc-piece.echo { box-shadow: inset 0 0 0 1px rgba(170, 235, 255, .35); }
 .wc-piece.echo b { color: #c8f0ff; }
 /* Release 23d: a fight's Exp. totals, counting up on the map. */
+/* Release 29h: the sharp pictures wherever a Pokémon is shown large (evolving, hatching, the starters, a trade, a
+   versus, the Knowledge Base, the questions): smooth, never blocky. */
+:is(.we, .wa-starter, .wk-head, .ws-evo-pics, .wt-side, .pv-rmon, .wa-ask-pics, .wm-pic) img.hd { image-rendering: auto; object-fit: contain; }
 /* Release 29g: the small Exp. counters after a fight, one after another (static/wild.js `showTally`). */
 .wa-hits { position: absolute; z-index: 27; left: 50%; top: calc(var(--mmtop) + var(--mm) + 58px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(92vw, 360px); pointer-events: none; }
 .wa-hit { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 6px; border-radius: 999px; background: rgba(11, 13, 20, .8); box-shadow: inset 0 0 0 1px rgba(120, 190, 255, .45); color: #fff; font: 800 .88rem/1.2 var(--font); white-space: nowrap; animation: whIn .22s cubic-bezier(.2, 1.5, .4, 1) both; transition: opacity .25s, transform .25s; }
