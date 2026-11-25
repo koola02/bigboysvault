@@ -1,0 +1,380 @@
+// Wild Adventures, release 38: the map's new art (the owner's revamp, approved 25 Nov 2026: floors, water edges, roads
+// and paths, walls and cliffs, trees and props). Pictures come from tools/map_art/export_game_art.py, at 64 px a map
+// square, and are drawn at the map's 16 world px a square with smoothing, so they stay sharp at every zoom.
+// Each ground square is composed once (its floor, soft edges where a softer ground meets it, shores, kerbs and lane
+// lines, cliff faces) and kept; water squares have four frames for their ripples and foam. Trees and props are single
+// pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
+// Anything not covered here is drawn as before.
+(function (root) {
+  const V = '38a', BASE = '/arcade/wild-adventures/art/';
+  const imgs = new Map();
+  let INDEX = null;
+  function img(name) {
+    let i = imgs.get(name);
+    if (!i) { i = new Image(); i.decoding = 'async'; i.onload = () => { i._ok = true; }; i.src = `${BASE}${name}.webp?v=${V}`; imgs.set(name, i); }
+    return i._ok ? i : null;
+  }
+  fetch(`${BASE}index.json?v=${V}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { INDEX = j; }).catch(() => {});
+  const FLOORS = ['asphalt_road', 'basalt_flagstones', 'beach_sand', 'brick_basket_weave', 'brick_herringbone', 'brick_running_bond', 'cave_floor', 'ceramic_tiles', 'cobblestone', 'concrete_pavers', 'desert_sand', 'dirt_path', 'dry_grass', 'flagstone', 'ice', 'lawn', 'marble', 'marsh', 'meadow', 'mud', 'snow', 'soil', 'tall_grass', 'terracotta_tiles', 'volcanic_ash', 'wet_sand', 'wood_floor', 'wooden_deck'];
+  FLOORS.forEach((f) => img('f_' + f)); img('w_ripple'); img('w_noise');
+
+  // ---------------------------------------------------------------- what each ground code looks like now
+  const SOFT = { lawn: 6, meadow: 6, marsh: 6, dry_grass: 6, snow: 6, tall_grass: 7, desert_sand: 4, beach_sand: 4, wet_sand: 4, volcanic_ash: 5, cave_floor: 5, dirt_path: 3, mud: 3, soil: 3 };
+  function waterType(m) { return m.dark ? 'cave' : m.marsh ? 'marsh' : (m.snowy || m.icy) ? 'icy' : (m.id === 'azure' || m.city) ? 'sea' : m.desert ? 'oasis' : 'lake'; }
+  function look(m, g) {
+    const F = (t, tint, a) => ({ t, tint, a: a || 0.4 });
+    switch (g) {
+      case 'G': case 'g': return m.indoor ? null : F('lawn');
+      case 'F': return F('meadow');
+      case 'T': return F('tall_grass');
+      case 'R': return { ...(m.marsh ? F('marsh') : F('lawn')), reeds: 1 };
+      case 'mR': return { ...F('marsh'), reeds: 1 };
+      case 'fR': return { ...F('snow'), reeds: 2 };
+      case 'P': return F('dirt_path');
+      case 'L': return m.city ? F('concrete_pavers') : F('flagstone');
+      case 'S': return F('beach_sand');
+      case 'W': return { w: waterType(m) };
+      case 'cw': return { w: 'cave' };
+      case '5': return { w: 'spring' };
+      case 'a': return { w: 'reef' };
+      case '3': return { w: 'lava' };
+      case 'M': case 'N': return { k: m.snowy ? 'snowrock' : 'rock' };
+      case 'C': return F('cave_floor');
+      case 'D': return F('cave_floor', '#3a2420', 0.45);
+      case 'c': return { k: 'cave' };
+      case 'w': return F('wood_floor');
+      case 'A': return { ...F('asphalt_road'), road: 1 };
+      case 'J': return { ...F('asphalt_road'), road: 2 };
+      case 'd': case '6': return F('wooden_deck');
+      case 'Q': return m.indoor ? null : { bridge: 1 };
+      case '1': return F('volcanic_ash');
+      case '2': return F('dry_grass', '#6a4a30', 0.35);
+      case '4': return { k: 'basalt' };
+      case 'eM': return { k: 'volcanic' };
+      case 'eF': return F('volcanic_ash', '#2a2020', 0.35);
+      case 'eL': return F('flagstone', '#c09070', 0.35);
+      case '9': return F('basalt_flagstones');
+      case 'fG': case 'fF': return F('snow');
+      case 'fT': return F('tall_grass', '#dcecf6', 0.68);
+      case 'fS': return F('ice');
+      case 'fP': return F('snow', '#9ab0c8', 0.3);
+      case 'fL': return F('cobblestone', '#eef4fa', 0.35);
+      case 'fM': return { k: 'glacier' };
+      case 'iC': return F('cave_floor', '#b8d8ec', 0.35);
+      case 'ic': return { k: 'icecave' };
+      case 'mG': case 'mF': return F('marsh');
+      case 'mT': return F('tall_grass', '#4a5a30', 0.4);
+      case 'mS': return F('mud');
+      case 'mP': return F('dirt_path', '#4a4030', 0.3);
+      case 'mL': return F('cobblestone', '#4a5040', 0.35);
+      case 'mM': return { k: 'marshrock' };
+      case 'mW': return { w: 'marsh' };
+      case 'dS': return F('desert_sand');
+      case 'dG': return F('desert_sand', '#b8885a', 0.3);
+      case 'dT': return F('dry_grass', '#e8c890', 0.35);
+      case 'dM': return { k: 'sandstone' };
+      case 'dP': return F('dirt_path', '#e8c090', 0.35);
+      case 'dL': return F('flagstone', '#f0c890', 0.4);
+      case 'cG': return F('meadow', '#f4fff8', 0.35);
+      case 'cT': return F('tall_grass', '#e8f4fa', 0.45);
+      case 'cM': return { k: 'white' };
+      case 'cP': return F('marble');
+      case 'cL': return m.city ? F('concrete_pavers') : F('marble');
+      case 'cS': return m.city ? F('beach_sand') : F('beach_sand', '#e8dcf8', 0.35);
+      case 'kL': return F('basalt_flagstones', '#8a8098', 0.3);
+      case 'kD': return F('basalt_flagstones', '#2a2430', 0.35);
+      case 'kZ': return { k: 'castle', top: 1 };
+      case 'kF': return { k: 'castle', face: 1 };
+    }
+    return null;
+  }
+  const famOf = (d) => !d ? '-' : d.w ? (d.w === 'lava' ? 'L' : 'w') : d.k ? 'k' + d.k : d.bridge ? 'w' : d.road ? 'r' : d.t;
+  const WPAL = { lake: ['#6aa8b0', '#1e4f72', 3], sea: ['#7ad8d0', '#1a6aa0', 4], marsh: ['#5e7a62', '#1a2e2c', 2], cave: ['#2e4a52', '#081418', 2], icy: ['#3a6a8a', '#0c2440', 3],
+    oasis: ['#8ae0d0', '#1e7a9a', 2.5], spring: ['#b0ece4', '#3aa8b8', 1.5], reef: ['#a8f4e4', '#3a9ec8', 3] };
+  const FOAM = { lake: 0.35, sea: 0.85, marsh: 0.15, cave: 0.12, icy: 0.5, oasis: 0.4, spring: 0.25, reef: 0.7 };
+
+  // ---------------------------------------------------------------- helpers
+  const cnv = (w = 64, h = 64) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  let NZ = null;   // the seamless noise (0..1), 256 × 256, for soft and broken edges
+  function noiseReady() {
+    if (NZ) return true;
+    const i = img('w_noise'); if (!i) return false;
+    const c = cnv(256, 256), g = c.getContext('2d'); g.drawImage(i, 0, 0);
+    const d = g.getImageData(0, 0, 256, 256).data; NZ = new Float32Array(65536);
+    for (let k = 0; k < 65536; k++) NZ[k] = d[k * 4 + 3] / 255;
+    return true;
+  }
+  const nz = (wx, wy) => NZ[((wy & 255) << 8) | (wx & 255)];
+  let NZB = null;
+  function smoothNoise() {
+    if (NZB) return NZB;
+    let a = Float32Array.from(NZ); const b = new Float32Array(65536), R = 7;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let t = 0; for (let k = -R; k <= R; k++) t += a[(y << 8) | ((x + k) & 255)]; b[(y << 8) | x] = t / (2 * R + 1); }
+      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let t = 0; for (let k = -R; k <= R; k++) t += b[(((y + k) & 255) << 8) | x]; a[(y << 8) | x] = t / (2 * R + 1); }
+    }
+    let lo = 1, hi = 0; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    for (let k = 0; k < 65536; k++) a[k] = (a[k] - lo) / (hi - lo + 1e-6);
+    NZB = a; return a;
+  }
+  const nzb = (wx, wy) => smoothNoise()[((wy & 255) << 8) | (wx & 255)];
+  const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  function texInto(g, d, sx, sy) {
+    const t = img('f_' + d.t); if (!t) return false;
+    g.drawImage(t, sx, sy, 64, 64, 0, 0, 64, 64);
+    if (d.tint) { g.save(); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = d.a; g.fillStyle = d.tint; g.fillRect(0, 0, 64, 64); g.restore(); }
+    return true;
+  }
+  // A mask that is solid along one side (or round one corner) and breaks up into the noise `w` px in.
+  const masks = new Map();
+  function mask(side, w, sx, sy) {
+    const key = `${side}${w}|${sx}|${sy}`; let c = masks.get(key); if (c) return c;
+    c = cnv(); const g = c.getContext('2d'), im = g.createImageData(64, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      let d;
+      if (side === 'N') d = y; else if (side === 'S') d = 63 - y; else if (side === 'W') d = x; else if (side === 'E') d = 63 - x;
+      else { const cx = side[1] === 'W' ? 0 : 63, cy = side[0] === 'N' ? 0 : 63; d = Math.hypot(x - cx, y - cy); }
+      const a = Math.max(0, Math.min(1, (w - d + (nz(sx + x, sy + y) - 0.5) * w * 0.9) / 4));
+      im.data[(y * 64 + x) * 4 + 3] = a * 255;
+    }
+    g.putImageData(im, 0, 0); masks.set(key, c); return c;
+  }
+  const tmp = cnv(), tg = tmp.getContext('2d');
+  function overlay(g, d, sx, sy, side, w) {   // the neighbour's floor laid over this square's edge, broken up
+    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
+    if (!texInto(tg, d, sx, sy)) return;
+    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask(side, w, sx, sy), 0, 0); tg.globalCompositeOperation = 'source-over';
+    g.drawImage(tmp, 0, 0);
+  }
+  function band(g, side, w, col, a0, a1) {   // a gradient band along one side
+    const [x0, y0, x1, y1] = side === 'N' ? [0, 0, 0, w] : side === 'S' ? [0, 64, 0, 64 - w] : side === 'W' ? [0, 0, w, 0] : [64, 0, 64 - w, 0];
+    const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, `rgba(${col},${a0})`); gr.addColorStop(1, `rgba(${col},${a1})`);
+    g.fillStyle = gr; g.fillRect(side === 'E' ? 64 - w : 0, side === 'S' ? 64 - w : 0, side === 'N' || side === 'S' ? 64 : w, side === 'W' || side === 'E' ? 64 : w);
+  }
+
+  // ---------------------------------------------------------------- water depth (squares from the shore), per map
+  function depth(m) {
+    if (m._wd) return m._wd;
+    const W = m.w, H = m.h, d = new Float32Array(W * H), q = [];
+    const wet = (x, y) => 'W5a3QzI'.includes(m.t[y][x]);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (wet(x, y)) d[y * W + x] = 99; else { d[y * W + x] = 0; q.push(y * W + x); } }
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % W, y = (i / W) | 0;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = ny * W + nx; if (d[j] > d[i] + 1) { d[j] = d[i] + 1; q.push(j); } }
+    }
+    m._wd = d; return d;
+  }
+  function waterInto(g, m, x, y, type, f, side) {
+    const d = depth(m), W = m.w;
+    const at = (a, b) => (a < 0 || b < 0 || a >= m.w || b >= m.h) ? 3 : Math.min(8, d[b * W + a]);
+    const cn = (a, b) => (at(a - 1, b - 1) + at(a, b - 1) + at(a - 1, b) + at(a, b)) / 4;
+    const c00 = cn(x, y), c10 = cn(x + 1, y), c01 = cn(x, y + 1), c11 = cn(x + 1, y + 1);
+    if (type === 'lava') return lavaInto(g, x, y, f, [c00, c10, c01, c11]);
+    const [sh, dp, D] = WPAL[type] || WPAL.lake, S = hex(sh), P = hex(dp);
+    const im = g.createImageData(64, 64), sx = (x & 3) * 64, sy = (y & 3) * 64;
+    for (let py = 0; py < 64; py++) for (let px = 0; px < 64; px++) {
+      const u = px / 63, v = py / 63, dd = (c00 * (1 - u) + c10 * u) * (1 - v) + (c01 * (1 - u) + c11 * u) * v;
+      const t = Math.min(1, Math.max(0, dd / D + (nz(sx + px, sy + py) - 0.5) * 0.12)) ** 0.75, k = (py * 64 + px) * 4;
+      im.data[k] = S[0] + (P[0] - S[0]) * t; im.data[k + 1] = S[1] + (P[1] - S[1]) * t; im.data[k + 2] = S[2] + (P[2] - S[2]) * t; im.data[k + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    const rip = img('w_ripple');
+    if (rip) { g.save(); g.globalAlpha = type === 'marsh' || type === 'cave' ? 0.25 : 0.5; g.drawImage(rip, (sx + f * 16) % 256, sy, 64, 64, 0, 0, 64, 64); if ((sx + f * 16) % 256 > 192) g.drawImage(rip, 0, sy, 64, 64, 256 - (sx + f * 16) % 256, 0, 64, 64); g.restore(); }
+    if (type === 'spring') { g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, 0, 64, 64); }
+    // foam where the water meets land, breaking up, coming and going with the frames
+    const fa = FOAM[type] || 0.4;
+    for (const s of side) {
+      tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64); tg.fillStyle = `rgba(250,252,255,${fa})`; tg.fillRect(0, 0, 64, 64);
+      tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask(s, 6 + (f % 2) * 3, sx + f * 7, sy), 0, 0); tg.globalCompositeOperation = 'source-over';
+      g.drawImage(tmp, 0, 0);
+      if (type === 'sea' || type === 'reef') { g.save(); g.globalAlpha = 0.35; band(g, s, 18 + f * 2, '255,255,255', 0, 0.0); g.restore(); }
+      band(g, s, 10, '0,0,0', 0.18, 0);
+    }
+  }
+  function lavaInto(g, x, y, f, cs) {
+    const im = g.createImageData(64, 64), sx = (x & 3) * 64, sy = (y & 3) * 64, ph = f * 9;
+    for (let py = 0; py < 64; py++) for (let px = 0; px < 64; px++) {
+      const u = px / 63, v = py / 63, dd = (cs[0] * (1 - u) + cs[1] * u) * (1 - v) + (cs[2] * (1 - u) + cs[3] * u) * v;
+      const wx = x * 64 + px, wy = y * 64 + py, n = nzb(wx + ph, wy), n2 = nzb(wx + 97, wy + 131 + ph), k = (py * 64 + px) * 4;
+      const vein = Math.max(0, 1 - Math.abs(n - 0.5) / 0.05), crust = dd < 0.4 + n2 * 0.5 || n2 > 0.8;
+      let r, gg, b;
+      if (crust) { const c = 28 + n2 * 30; r = c + 8; gg = c; b = c - 2; if (Math.abs(n2 - 0.5) < 0.02) { r = 255; gg = 120; b = 40; } }
+      else { r = 216 + 39 * vein; gg = 72 + 136 * vein; b = 26 + 70 * vein; }
+      im.data[k] = r; im.data[k + 1] = gg; im.data[k + 2] = b; im.data[k + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+  }
+
+  // ---------------------------------------------------------------- cliffs
+  function cliffInto(g, d, sx, x, y, n) {
+    const top = img(d.k === 'glacier' || d.k === 'snowrock' ? 'f_snow' : 't_' + d.k), face = img('c_' + d.k);
+    if (!top || !face) return false;
+    const same = (e) => e && e.k === d.k;
+    if (d.face) { g.drawImage(face, sx, 0, 64, 64, 0, 0, 64, 64); return true; }
+    g.drawImage(top, sx, (y & 3) * 64, 64, 64, 0, 0, 64, 64);
+    if (!d.top && !same(n.S) && n.S !== undefined) {   // the face, dropping to the ground below
+      g.drawImage(face, sx, 0, 64, 64, 0, 14, 64, 50);
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 12, 64, 3);
+    }
+    if (!same(n.N)) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, 0, 64, 3); }
+    if (!same(n.W)) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, 3, 64); }
+    if (!same(n.E)) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(61, 0, 3, 64); }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- one ground square
+  const cache = new Map();
+  const DIRS = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0], NW: [-1, -1], NE: [1, -1], SW: [-1, 1], SE: [1, 1] };
+  function ground(bg, m, x, y, c, gcode, dx, dy, now, groundOf) {
+    if (!noiseReady()) return false;
+    const d = look(m, gcode); if (!d) return false;
+    if (m.z && m.z[y] && m.z[y][x] === 'hoshiyuki') return false;   // Hoshiyuki Village stays as it is
+    const n = {}; let sig = '';
+    for (const k in DIRS) {
+      const nx = x + DIRS[k][0], ny = y + DIRS[k][1];
+      n[k] = nx < 0 || ny < 0 || nx >= m.w || ny >= m.h ? undefined : look(m, groundOf(m, nx, ny));
+      sig += famOf(n[k]) + (n[k] && n[k].t && n[k].tint ? n[k].tint : '') + ',';
+    }
+    const animated = !!(d.w || d.bridge);
+    const f = animated ? Math.floor(now / 320) % 4 : 0;
+    const key = `${gcode}|${m.id}|${x & 3}|${y & 3}|${f}|${sig}` + (d.road ? `|${roadSig(m, x, y, groundOf)}` : '') + (d.w || d.bridge ? `|${x},${y}` : '');
+    let cv = cache.get(key);
+    if (!cv) {
+      cv = cnv(); const g = cv.getContext('2d');
+      if (!compose(g, m, x, y, d, n, f, groundOf)) return false;
+      cache.set(key, cv);
+      if (cache.size > 1600) { for (const k of cache.keys()) { cache.delete(k); if (cache.size <= 1300) break; } }
+    }
+    const was = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true; bg.drawImage(cv, dx, dy, 16, 16); bg.imageSmoothingEnabled = was;
+    return true;
+  }
+  function roadSig(m, x, y, groundOf) {
+    const R = (a, b) => { const e = (a < 0 || b < 0 || a >= m.w || b >= m.h) ? null : look(m, groundOf(m, a, b)); return e && e.road ? 1 : 0; };
+    return `${R(x - 2, y)}${R(x + 2, y)}${R(x, y - 2)}${R(x, y + 2)}`;
+  }
+  const over = (e, d, soft) => !!(e && e.t && (e.t !== d.t || e.tint !== d.tint) && (SOFT[e.t] > soft || (SOFT[e.t] === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')))));
+  function compose(g, m, x, y, d, n, f, groundOf) {
+    const sx = (x & 3) * 64, sy = (y & 3) * 64;
+    if (d.k) return cliffInto(g, d, sx, x, y, n);
+    const isW = (e) => e && (e.w || e.bridge);
+    if (d.w || d.bridge) {
+      const sides = ['N', 'S', 'W', 'E'].filter((s) => n[s] && !isW(n[s]) && !(d.w === 'lava'));
+      waterInto(g, m, x, y, d.w || waterType(m), f, sides);
+      if (d.w !== 'lava') for (const s of ['NW', 'NE', 'SW', 'SE']) {
+        const a = n[s[0]], b = n[s[1]], c = n[s];
+        if (a && b && a.t && b.t && !isW(a) && !isW(b)) overlay(g, a, sx, sy, s, 26);
+        else if (c && c.t && !isW(c) && isW(a) && isW(b)) overlay(g, c, sx, sy, s, 11);
+      }
+      if (d.bridge) bridgeInto(g, x, y, n);
+      return true;
+    }
+    if (!texInto(g, d, sx, sy)) return false;
+    const soft = SOFT[d.t] || 0, hard = !soft;
+    // softer ground running over this square's edges (grass over a path, sand over packed earth...)
+    if (!hard) for (const s of ['N', 'S', 'W', 'E']) {
+      const e = n[s]; if (!over(e, d, soft)) continue;
+      overlay(g, e, sx, sy, s, 20);
+    }
+    if (!hard) for (const s of ['NW', 'NE', 'SW', 'SE']) {
+      const e = n[s]; if (!over(e, d, soft)) continue;
+      const a = n[s[0]], b = n[s[1]];
+      if ((a && a.t === e.t) || (b && b.t === e.t)) continue;
+      overlay(g, e, sx, sy, s, 14);
+    }
+    // the shore on the land side: wet sand, an earth bank, a stone edge; heat beside lava
+    for (const s of ['N', 'S', 'W', 'E']) {
+      const e = n[s]; if (!e || !(e.w || e.bridge)) continue;
+      if (e.w === 'lava') { band(g, s, 26, '255,110,30', 0.4, 0); continue; }
+      if (d.t === 'beach_sand' || d.t === 'desert_sand') { const ws = { t: 'wet_sand', tint: d.tint, a: d.a }; overlay(g, ws, sx, sy, s, 20); band(g, s, 6, '255,255,255', 0.35, 0); }
+      else if (hard) { band(g, s, 9, '235,232,226', 0.9, 0.9); band(g, s, 3, '90,86,80', 0.8, 0.8); }
+      else if (d.t === 'snow' || d.t === 'ice') band(g, s, 8, '255,255,255', 0.6, 0);
+      else { overlay(g, { t: 'soil', tint: '#3a2a1a', a: 0.35 }, sx, sy, s, 9); band(g, s, 4, '40,30,20', 0.4, 0); }
+    }
+    for (const s of ['NW', 'NE', 'SW', 'SE']) {
+      const a = n[s[0]], b = n[s[1]], c = n[s];
+      if (!(a && b && c && a.w && b.w && c.w) || a.w === 'lava') continue;
+      const wc = cnv(), wg = wc.getContext('2d'); waterInto(wg, m, x, y, a.w, 0, []);
+      wg.globalCompositeOperation = 'destination-in'; wg.drawImage(mask(s, 30, sx, sy), 0, 0); g.drawImage(wc, 0, 0);
+    }
+    // the ground at a cliff's foot lies in its shadow
+    if (n.N && n.N.k && !n.N.top) band(g, 'N', 16, '0,0,0', 0.45, 0);
+    if (d.road) roadInto(g, m, x, y, d, n, groundOf);
+    if (d.reeds) reedsInto(g, x, y, d.reeds === 2);
+    return true;
+  }
+  function roadInto(g, m, x, y, d, n, groundOf) {
+    const R = (e) => e && e.road;
+    for (const s of ['N', 'S', 'W', 'E']) {     // kerbs where the road meets anything else
+      const e = n[s]; if (!e || R(e) || e.w) continue;
+      if (s === 'N') { g.fillStyle = '#d2cdc5'; g.fillRect(0, 0, 64, 7); g.fillStyle = '#8a867f'; g.fillRect(0, 7, 64, 4); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 11, 64, 4); }
+      if (s === 'S') { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 54, 64, 3); g.fillStyle = '#d2cdc5'; g.fillRect(0, 57, 64, 7); g.fillStyle = '#f0ede8'; g.fillRect(0, 57, 64, 1); }
+      if (s === 'W') { g.fillStyle = '#d2cdc5'; g.fillRect(0, 0, 7, 64); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(7, 0, 4, 64); }
+      if (s === 'E') { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(54, 0, 3, 64); g.fillStyle = '#c2bdb5'; g.fillRect(57, 0, 7, 64); }
+    }
+    g.fillStyle = 'rgba(240,239,232,.9)';
+    if (d.road === 2) {   // a pedestrian crossing: bars along the traffic, across the road
+      const across = (n.W && n.W.road === 2) || (n.E && n.E.road === 2);
+      for (let k = 0; k < 64; k++) { const w = across ? (x * 64 + k) % 52 : (y * 64 + k) % 52; if (w < 26) { if (across) g.fillRect(k, 4, 1, 56); else g.fillRect(4, k, 56, 1); } }
+      return;
+    }
+    const vert = R(n.N) || R(n.S), horz = R(n.W) || R(n.E);
+    if (vert && !horz) return;
+    const [l2, r2, u2, d2] = roadSig(m, x, y, groundOf).split('').map(Number);
+    const dash = (k, wy) => (wy + k) % 128 < 76;
+    if (vert && !(R(n.W) && R(n.E))) { /* a one-lane-wide piece of a vertical road: unused */ }
+    if (R(n.N) || R(n.S)) {
+      if (R(n.E) && !R(n.W) && !r2) for (let k = 0; k < 64; k++) if (dash(k, y * 64)) g.fillRect(61, k, 3, 1);
+      if (R(n.W) && !R(n.E) && !l2) for (let k = 0; k < 64; k++) if (dash(k, y * 64)) g.fillRect(0, k, 3, 1);
+    }
+    if (R(n.W) || R(n.E)) {
+      if (R(n.S) && !R(n.N) && !d2) for (let k = 0; k < 64; k++) if (dash(k, x * 64)) g.fillRect(k, 61, 1, 3);
+      if (R(n.N) && !R(n.S) && !u2) for (let k = 0; k < 64; k++) if (dash(k, x * 64)) g.fillRect(k, 0, 1, 3);
+    }
+  }
+  function reedsInto(g, x, y, frozen) {   // a bed of reeds and cattails, where wild Pokemon hide by the water
+    let r = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0; const rnd = () => { r ^= r << 13; r >>>= 0; r ^= r >> 17; r ^= r << 5; r >>>= 0; return r / 4294967296; };
+    const cols = frozen ? ['#c8d8d8', '#a8bcbc', '#e4eeee'] : ['#4f7a2e', '#5f8a3a', '#6f9a44', '#3f6a26'];
+    g.lineCap = 'round';
+    for (let k = 0; k < 5; k++) {
+      const bx = 6 + rnd() * 52, by = 14 + k * 11 + rnd() * 6;
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(bx, by + 2, 11, 3, 0, 0, 7); g.fill();
+      for (let i = 0; i < 9; i++) {
+        const x0 = bx + (rnd() - 0.5) * 16, ln = 14 + rnd() * 22, lean = (rnd() - 0.5) * 12;
+        g.strokeStyle = cols[(rnd() * cols.length) | 0]; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, by); g.quadraticCurveTo(x0 + lean * 0.3, by - ln * 0.6, x0 + lean, by - ln); g.stroke();
+        if (!frozen && i % 4 === 0) { g.fillStyle = '#6a4424'; g.beginPath(); g.ellipse(x0 + lean * 0.95, by - ln * 0.92, 2.3, 4.5, 0, 0, 7); g.fill(); }
+      }
+    }
+  }
+  function bridgeInto(g, x, y, n) {
+    const Bq = (e) => e && e.bridge, L = (e) => e && !e.w && !e.k && !e.bridge;
+    const vert = Bq(n.N) || Bq(n.S) ? true : Bq(n.W) || Bq(n.E) ? false : (L(n.N) || L(n.S));
+    const t = img('f_wooden_deck'); if (!t) return;
+    g.save();
+    const a0 = vert ? (Bq(n.W) ? 0 : 6) : (Bq(n.N) ? 0 : 6), a1 = vert ? (Bq(n.E) ? 64 : 58) : (Bq(n.S) ? 64 : 58);
+    if (vert) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(a0 + 8, 0, 64 - a0 - 8, 64); g.drawImage(t, (x & 3) * 64 + a0, (y & 3) * 64, a1 - a0, 64, a0, 0, a1 - a0, 64); }
+    else { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, a0 + 8, 64, 64 - a0 - 8); g.drawImage(t, (x & 3) * 64, (y & 3) * 64 + a0, 64, a1 - a0, 0, a0, 64, a1 - a0); }
+    g.fillStyle = '#6a4a2c';
+    const rail = (rx, ry, rw, rh, px, py) => { g.fillStyle = '#6a4a2c'; g.fillRect(rx, ry, rw, rh); g.fillStyle = '#a8805a'; g.fillRect(rx + (rw > rh ? 0 : 2), ry + (rw > rh ? 2 : 0), rw > rh ? rw : 2, rw > rh ? 2 : rh); g.fillStyle = '#4a3420'; g.fillRect(px, py, 12, 12); };
+    if (vert) { if (!Bq(n.W)) rail(4, 0, 8, 64, 2, 26); if (!Bq(n.E)) rail(52, 0, 8, 64, 50, 26); }
+    else { if (!Bq(n.N)) rail(0, 4, 64, 8, 26, 2); if (!Bq(n.S)) rail(0, 52, 64, 8, 26, 50); }
+    g.restore();
+  }
+
+  // ---------------------------------------------------------------- trees and props
+  const hsh = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
+  function sprite(key, bg, fx, fy, scale = 1, fit = 0) {
+    if (!INDEX || !INDEX[key]) return false;
+    const im = img('s_' + key); if (!im) return false;
+    const [w, h, ax, ay] = INDEX[key];
+    let k = scale / 4; if (fit && w * k > fit * 16) k = (fit * 16) / w;
+    const was = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true;
+    bg.drawImage(im, fx - ax * k, fy - ay * k, w * k, h * k); bg.imageSmoothingEnabled = was;
+    return true;
+  }
+  // A tree of a kind: one of its four looks by place, nudged a little so a wood never looks planted in rows.
+  function tree(bg, kind, x, y, dx, dy, opts = {}) {
+    const h = hsh(x, y), v = opts.v != null ? opts.v : h % 4, jx = ((h >> 4) % 7) - 3, jy = ((h >> 8) % 3) - 1;
+    return sprite(`t_${kind}_${v}`, bg, (opts.fx != null ? opts.fx : dx + 8 + jx), (opts.fy != null ? opts.fy : dy + 15 + jy), opts.scale || 1);
+  }
+  root.WAArt = { ground, sprite, tree, look, ready: () => !!INDEX && noiseReady() };
+})(typeof window !== 'undefined' ? window : globalThis);

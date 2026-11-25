@@ -94,7 +94,7 @@ pub async fn page(State(app): State<App>, h: HeaderMap) -> Res {
 
 /// The game's own code, only for those who may play (`/arcade/wild-adventures/js/{file}`). The same files under
 /// /static are not served to anyone (`hide_game_code` in main.rs).
-const GAME_CODE: [&str; 19] = ["wild-3d.js", "wild-desert.js", "wild-monuments.js", "wild-sky.js", "wild-people.js", "wild-stage.js", "wild-city.js", "wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js", "wild-lore.js", "wild-roam.js", "wild-scene.js"];
+const GAME_CODE: [&str; 20] = ["wild-art.js", "wild-3d.js", "wild-desert.js", "wild-monuments.js", "wild-sky.js", "wild-people.js", "wild-stage.js", "wild-city.js", "wild.js", "wild-map.js", "wild-town.js", "wild-life.js", "wild-regions.js", "wild-fx.js", "wild-audio.js", "wild-mini.js", "wild-mons.js", "wild-lore.js", "wild-roam.js", "wild-scene.js"];
 pub async fn code(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
         Ok(m) => m,
@@ -1954,6 +1954,26 @@ pub async fn people_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<S
     }
     Ok(match tokio::fs::read(std::path::Path::new("static/wild-people").join(format!("{key}.png"))).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=86400")], bytes).into_response(),
+        Err(_) => fail(StatusCode::NOT_FOUND, "Not found."),
+    })
+}
+
+/// `GET /arcade/wild-adventures/art/{file}`: the map's new pictures (release 38: floors, water, cliffs, trees and
+/// props, made by tools/map_art/export_game_art.py into static/wild-art/). Only for those who may play, like the rest.
+pub async fn art_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let (key, kind) = if let Some(k) = file.strip_suffix(".webp") { (k, "image/webp") } else if let Some(k) = file.strip_suffix(".json") { (k, "application/json") } else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    if key.is_empty() || key.len() > 40 || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    Ok(match tokio::fs::read(std::path::Path::new("static/wild-art").join(&file)).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=86400")], bytes).into_response(),
         Err(_) => fail(StatusCode::NOT_FOUND, "Not found."),
     })
 }

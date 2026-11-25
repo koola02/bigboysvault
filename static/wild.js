@@ -938,6 +938,50 @@
     bg.fillStyle = '#16131c'; bg.fillRect(x + 4, y - 22, 8, 10); bg.fillStyle = '#fff'; bg.fillRect(x + 5, y - 21, 6, 8); bg.fillStyle = '#e33'; bg.fillRect(x + 7, y - 20, 2, 4); bg.fillRect(x + 7, y - 15, 2, 1);
   }
 
+  // The ground a square shows (release 38: taken out of the map loop so the new art can look at a square's neighbours).
+  function groundOf(m, x, y) {
+    const k = y * m.w + x; if (m._gc && m._gc[k] !== undefined && m._gcT && m._gcT[k] === m.t[y][x]) return m._gc[k];
+    const c = m.t[y][x], ember = m.id === 'emberfall';
+    let ground = c;
+    if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
+    if (c === 'f') ground = 'S';
+    if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
+    if (ember && c === 'M') ground = 'eM';
+    if (ember && c === 'Q') ground = 'eQ';
+    if (ember && c === '%') ground = '1';
+    if (ember && c === 'E' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => { const n = m.t[y + b] && m.t[y + b][x + a]; return n === 'E' || n === '4' || n === 'M' || n === undefined; }).length >= 2) ground = 'eF'; // the forest floor, where trees stand together
+    if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
+    if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
+    if (c === 'Z' && y >= 2) ground = 'z';
+    if (m.lab && c === '*') ground = 'L'; // release 23a: the Genetics Lab's machines and tanks stand on its floor
+    if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
+    if (c === 'W' && m.dark) ground = 'cw';
+    if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
+    if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
+    if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
+    if (m.station && c === 'Q') ground = 'sQ';
+    if (m.station && c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'sF' : 'sZ'; // the station's timber walls                                        // the station's stair (release 20e)
+    if (c === '|') ground = 'G';                                                        // under a cable car pylon
+    if (m.snowy && (c === ',' || c === '&')) ground = m.z[y][x] === 'hoshiyuki' || m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // lanterns, igloos (release 20f)
+    if (m.snowy && (c === 'K' || c === '*' || c === '<')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
+    if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];
+    if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
+    if (m.marsh && MARSH[ground]) ground = MARSH[ground];
+    if (m.desert && DESERT[ground] && !(m.green && m.green.has(y * m.w + x))) ground = DESERT[ground]; // (release 29e: the oasis and the hidden valley stay green)
+    if (m.celestial && CELESTIAL[ground]) ground = CELESTIAL[ground];
+    if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
+    if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
+    if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground]; // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
+    if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
+    if (m.keep) { // release 19k: the keep's own stone, carpet and walls
+      if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
+      else if (c === 'D') ground = 'kD';
+      else if (c === 'r') ground = 'kr';
+      else if (c !== 'e') ground = 'kL';
+    }
+    if (!m._gc) { m._gc = new Array(m.w * m.h); m._gcT = new Array(m.w * m.h); }
+    m._gc[k] = ground; m._gcT[k] = c; return ground;
+  }
   // ---------------------------------------------------------------- the world
   const view = { S: 3, dpr: 1, bw: 0, bh: 0 };
   const out = CAN.getContext('2d', { alpha: false });
@@ -1740,78 +1784,43 @@
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const c = m.t[y][x], v = (x * 7 + y * 13) % 8;
       const dx = x * T - ox, dy = y * T - oy;
-      let ground = c;
-      if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
-      if (c === 'f') ground = 'S';
-      if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
+      let ground = groundOf(m, x, y);
       if (m.hall) { hallTile(m, c, x, y, dx, dy, now, things); continue; } // release 29c
       const ember = m.id === 'emberfall', RG = window.WARegion;
-      if (ember && c === 'M') ground = 'eM';
-      if (ember && c === 'Q') ground = 'eQ';
-      if (ember && c === '%') ground = '1';
-      if (ember && c === 'E' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => { const n = m.t[y + b] && m.t[y + b][x + a]; return n === 'E' || n === '4' || n === 'M' || n === undefined; }).length >= 2) ground = 'eF'; // the forest floor, where trees stand together
-      if (c === 'p' || c === 'q' || c === 'j' || c === 'v') ground = m.indoor ? 'w' : window.WATown.ground(m, x, y);
-      if (window.WATown.PROP_OF[c]) ground = window.WATown.ground(m, x, y);
-      if (c === 'Z' && y >= 2) ground = 'z';
-      if (m.lab && c === '*') ground = 'L'; // release 23a: the Genetics Lab's machines and tanks stand on its floor
-      if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
-      if (c === 'W' && m.dark) ground = 'cw';
-      if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
-      if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
-      if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
-      if (m.station && c === 'Q') ground = 'sQ';
-      if (m.station && c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'sF' : 'sZ'; // the station's timber walls                                        // the station's stair (release 20e)
-      if (c === '|') ground = 'G';                                                        // under a cable car pylon
-      if (m.snowy && (c === ',' || c === '&')) ground = m.z[y][x] === 'hoshiyuki' || m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // lanterns, igloos (release 20f)
-      if (m.snowy && (c === 'K' || c === '*' || c === '<')) ground = m.z[y][x] === 'snowcrest' ? 'L' : 'G'; // boulders and snowmen stand on snow (release 20c)
-      if (m.snowy && SNOWY[ground]) ground = SNOWY[ground];
-      if (m.marsh && (c === ',' || c === '~' || c === 'K')) ground = m.z[y][x] === 'murkhollow' ? 'L' : 'G';
-      if (m.marsh && MARSH[ground]) ground = MARSH[ground];
-      if (m.desert && DESERT[ground] && !(m.green && m.green.has(y * m.w + x))) ground = DESERT[ground]; // (release 29e: the oasis and the hidden valley stay green)
-      if (m.celestial && CELESTIAL[ground]) ground = CELESTIAL[ground];
-      if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
-      if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
-      if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground]; // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
-      if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
-      if (m.keep) { // release 19k: the keep's own stone, carpet and walls
-        if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
-        else if (c === 'D') ground = 'kD';
-        else if (c === 'r') ground = 'kr';
-        else if (c !== 'e') ground = 'kL';
-      }
-      if (!(skyOn && (c === '_' || c === ';'))) bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
-      if (c === 'W') waterLook(m, x, y, dx, dy, now);
+      const ART = window.WAArt, art = !!(ART && !(skyOn && (c === '_' || c === ';')) && ART.ground(bg, m, x, y, c, ground, dx, dy, now, groundOf)); // release 38: the new map art
+      if (!art && !(skyOn && (c === '_' || c === ';'))) bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
+      if (c === 'W' && !art) waterLook(m, x, y, dx, dy, now);
       if (skyOn && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') isleUnder(m, x, y, dx, dy); // release 29b
       if (skyOn && c === ';') skyFall(m, x, y, dx, dy, now);
       if (skyOn && c === 'Q') skyBridge(m, x, y, dx, dy); // release 29c: rope rails and posts
       if (skyOn && c === 'T') { const w = Math.sin(x * 0.45 + y * 0.18 - (now / 380) * SKY.wind()); if (w > 0.55) { bg.fillStyle = `rgba(255,255,236,${((w - 0.55) * 0.6).toFixed(3)})`; bg.fillRect(dx, dy, 16, 16); } } // the wind rolling over the grass
-      if (m.desert && DSRT && ground === 'dS') DSRT.shade(bg, m, x, y, dx, dy); // release 29c: the dunes
-      if (m.desert) desertTile(m, c, ground, x, y, dx, dy, now); // release 29e
+      if (m.desert && DSRT && ground === 'dS' && !art) DSRT.shade(bg, m, x, y, dx, dy); // release 29c: the dunes
+      if (m.desert && !art) desertTile(m, c, ground, x, y, dx, dy, now); // release 29e (38: the new art draws its own cliffs and shade)
       if (!skyOn && m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
         bg.fillStyle = '#8a7a6a'; bg.fillRect(dx, dy, T, 6); bg.fillStyle = '#6a5a4c'; bg.fillRect(dx + 2, dy + 6, T - 4, 3); bg.fillStyle = '#4e4238'; bg.fillRect(dx + 5 + ((x * 3) % 4), dy + 9, 4, 3);
         bg.fillStyle = '#a89888'; bg.fillRect(dx, dy, T, 1); if ((x + y) % 3 === 0) { bg.fillStyle = '#5a8a4a'; bg.fillRect(dx + 3 + (x % 7), dy + 6, 1, 5); }
       }
-      if (m.dark) caveLook(m, x, y, c, dx, dy, now);
+      if (m.dark && !art) caveLook(m, x, y, c, dx, dy, now);
       if (m.dark && m.wild(x, y)) { // gravel: where wild Pokémon hide in a cave
         bg.fillStyle = m.z[y][x] === 'depths' ? 'rgba(255,150,90,.28)' : 'rgba(210,190,160,.3)';
         for (let k = 0; k < 6; k++) bg.fillRect(dx + ((x * 5 + y * 3 + k * 7) % 14) + 1, dy + ((x * 3 + y * 7 + k * 5) % 13) + 1, 2, 1);
       }
 
-      if (c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = ember ? '#241d1b' : m.snowy ? '#4f86ad' : '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); if (ember) { bg.fillStyle = '#4a3d38'; bg.fillRect(dx, dy + 12, T, 1); } }
+      if (!art && c === 'M' && y + 1 < m.h && m.t[y + 1][x] !== 'M' && m.t[y + 1][x] !== 'K' && m.t[y + 1][x] !== 'N') { bg.fillStyle = ember ? '#241d1b' : m.snowy ? '#4f86ad' : '#5a4634'; bg.fillRect(dx, dy + 12, T, 4); if (ember) { bg.fillStyle = '#4a3d38'; bg.fillRect(dx, dy + 12, T, 1); } }
       // Release 15b: the highlands' basalt walls stand up in 3D and cast a shadow; the forest is charred (four kinds,
       // by place); the coast has broadleaf and frangipani trees.
-      if (ember && RG) { if (c === '4') RG.wall(bg, m, x, y, dx, dy, v); RG.wallShadow(bg, m, x, y, dx, dy); }
+      if (ember && RG && !art) { if (c === '4') RG.wall(bg, m, x, y, dx, dy, v); RG.wallShadow(bg, m, x, y, dx, dy); }
       if (c === 'E' && ember && RG) {
         const z = m.z[y][x], kind = z === 'cinderpeak' ? 3 : z === 'emberfall' ? [2, 0, 2, 3][(x + y) % 4] : z === 'magma_pass' ? [1, 0][(x * 3 + y) % 2] : [0, 1, 0, 2, 1, 0, 3, 1][(x * 7 + y * 3) % 8];
-        things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.charredTree(v, kind), dx - 3, dy - 16) });
+        things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, ['burnt_pine', 'scorched_oak', 'ash_birch', 'emberleaf'][kind], x, y, dx, dy))) bg.drawImage(RG.charredTree(v, kind), dx - 3, dy - 16); } });
         // In the deep forest (trees all round), a second, younger tree between them so the woods read as dense.
         const deep = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'E');
-        if (deep && (x + y) % 2 === 0) things.push({ y: y * T + 9, draw: () => bg.drawImage(RG.charredTree((v + 3) % 8, (kind + 1) % 4), dx + 5, dy - 22, 16, 23) });
+        if (deep && (x + y) % 2 === 0) things.push({ y: y * T + 9, draw: () => { if (!(ART && ART.tree(bg, ['burnt_pine', 'scorched_oak', 'ash_birch', 'emberleaf'][(kind + 1) % 4], x, y, dx, dy, { v: 1, fx: dx + 13, fy: dy + 2, scale: 0.85 }))) bg.drawImage(RG.charredTree((v + 3) % 8, (kind + 1) % 4), dx + 5, dy - 22, 16, 23); } });
       }
-      else if (c === 'E' && (m.id === 'azure' || m.desert) && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16) }); // (release 29e: the Emerald Oasis's forest too)
-      else if (c === 'E' && m.marsh && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.deadTree(v), dx - 4, dy - 14) });
-      else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.snowPine(v), dx - 3, dy - 14) });
-      else if (c === 'E') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('tree', v), dx - 2, dy - 12) });
+      else if (c === 'E' && (m.id === 'azure' || m.desert) && RG) things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, m.desert && v % 3 === 0 ? 'date_palm' : v % 2 ? 'broadleaf' : 'frangipani', x, y, dx, dy))) bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16); } }); // (release 29e: the Emerald Oasis's forest too)
+      else if (c === 'E' && m.marsh && RG) { const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'W').length >= 2; things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, wet ? 'drowned_grove_tree' : 'moss_hung_marsh_tree', x, y, dx, dy))) bg.drawImage(RG.deadTree(v), dx - 4, dy - 14); } }); }
+      else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => { if (m.z[y][x] === 'hoshiyuki' || !(ART && ART.tree(bg, 'snow_pine', x, y, dx, dy))) bg.drawImage(RG.snowPine(v), dx - 3, dy - 14); } });
+      else if (c === 'E') { const kind = m.city && /^(cL|L)$/.test(ground) ? 'street_tree' : ['oak', 'oak', 'pine', 'birch', 'oak', 'pine', 'cypress', 'autumn_maple'][v % 8]; things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, kind, x, y, dx, dy))) bg.drawImage(prop('tree', v), dx - 2, dy - 12); } }); }
       if (c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
       if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
       if (c === '~' && m.city) things.push({ y: y * T + 14, draw: () => { // a fountain (release 22a)
@@ -1828,19 +1837,20 @@
         if (on) { bg.globalAlpha = 0.18; bg.fillStyle = '#ffd27a'; bg.beginPath(); bg.arc(dx + 8, dy - 10, 10, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1; }
       } });
       if (c === '~' && !m.marsh && !m.city && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
-      if (m.id === 'emberfall') lavaLook(m, x, y, c, dx, dy, now);
-      if (c === '5') springLook(m, x, y, dx, dy, now);
-      if (c === 'y') things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18) });
+      if (m.id === 'emberfall' && !art) lavaLook(m, x, y, c, dx, dy, now);
+      if (c === '5' && !art) springLook(m, x, y, dx, dy, now);
+      if (c === 'y') things.push({ y: y * T + 15, draw: () => { if (m.z[y][x] === 'hoshiyuki' || !(ART && ART.tree(bg, 'sakura', x, y, dx, dy))) bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18); } });
       if (c === 'f' && window.WARegion) things.push({ y: y * T + 15, draw: () => { // release 29e: palms sway in the wind
         const sw = Math.sin(now / 1100 + x * 0.7 + y * 0.3) * 0.045 + Math.sin(now / 430 + x) * 0.012;
-        bg.save(); bg.translate(dx + 8, dy + 15); bg.transform(1, 0, sw, 1, 0, 0); bg.drawImage(window.WARegion.palm(v), -12, -31); bg.restore();
+        bg.save(); bg.translate(dx + 8, dy + 15); bg.transform(1, 0, sw, 1, 0, 0); if (!(ART && ART.tree(bg, 'coconut_palm', x, y, 0, 0, { fx: 0, fy: 0 }))) bg.drawImage(window.WARegion.palm(v), -12, -31); bg.restore();
       } });
-      if (c === 'B') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('bush', v), dx, dy) });
+      if (c === 'B') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite('p_shrub', bg, dx + 8, dy + 15, 1, 1.3))) bg.drawImage(prop('bush', v), dx, dy); } });
       if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
       else if (c === 'K' && m.city) things.push({ y: y * T + 14, draw: () => { // a shipping container or a scrap heap (release 22a)
         if (m.z[y][x] === 'rustbelt') { bg.fillStyle = '#5a4a3a'; bg.beginPath(); bg.moveTo(dx, dy + 15); bg.lineTo(dx + 6, dy + 2); bg.lineTo(dx + 11, dy + 6); bg.lineTo(dx + 16, dy + 15); bg.fill(); bg.fillStyle = '#8a7a6a'; bg.fillRect(dx + 4, dy + 8, 5, 2); bg.fillStyle = '#a05a3a'; bg.fillRect(dx + 9, dy + 10, 4, 3); return; }
         const col = ['#c0392b', '#2f6fd1', '#2f9e5a', '#e0a020', '#7a5aa0'][v % 5]; bg.fillStyle = col; bg.fillRect(dx, dy - 2, 16, 17); bg.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 1; i < 16; i += 3) bg.fillRect(dx + i, dy - 2, 1, 17); bg.fillStyle = 'rgba(255,255,255,.3)'; bg.fillRect(dx, dy - 2, 16, 1);
       } });
+      else if (c === 'K' && ART && m.z[y][x] !== 'hoshiyuki') things.push({ y: y * T + 14, draw: () => { if (!ART.sprite(m.snowy || m.icy ? 'p_snow_capped_boulder' : m.marsh || v % 3 === 0 ? 'p_mossy_boulder' : m.desert ? 'p_sandstone_rock' : 'p_granite_boulder', bg, dx + 8, dy + 15, 1, 1.15)) bg.drawImage(prop('rock', v), dx, dy); } });
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => { bg.drawImage(prop('rock', v), dx, dy); if (m.snowy || m.icy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 3, dy + 3, 10, 2); bg.fillRect(dx + 5, dy + 2, 6, 1); } } });
       if (c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
       if (c === '|') things.push({ y: y * T + 14, draw: () => { // a cable car pylon: a steel lattice tower, the cable's wheels on top (release 20e)
@@ -1873,15 +1883,15 @@
         bg.fillStyle = '#6b4a2a'; bg.fillRect(dx + 1, dy + 6, 3, 1); bg.fillRect(dx + 12, dy + 6, 3, 1);
       } });
       if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
-      if (c === 'Y') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('sign', 0), dx, dy - 2) });
+      if (c === 'Y') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite('p_message_sign', bg, dx + 8, dy + 15, 1, 1.4))) bg.drawImage(prop('sign', 0), dx, dy - 2); } });
       if (((m.keep && '#&*'.includes(c)) || (m.lab && c === '*')) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
       if (m.keep && c === '$' && m.t[y][x - 1] !== '$' && window.WARegion) { const im = window.WARegion.keepProp('$', 0); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx, dy + 16 - im.height) }); }
-      if (c === 'p') things.push({ y: y * T + 14, draw: () => bg.drawImage(prop('plant', 0), dx, dy - 4) });
+      if (c === 'p') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite(m.indoor ? 'p_potted_fern' : 'p_terracotta_urn', bg, dx + 8, dy + 15, 1, 1))) bg.drawImage(prop('plant', 0), dx, dy - 4); } });
       if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
       if (c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
-      if (c === 'v') things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('vending', 0), dx, dy - 10) });
+      if (c === 'v') things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.sprite('p_vending_machine', bg, dx + 8, dy + 15, 1, 1.1))) bg.drawImage(prop('vending', 0), dx, dy - 10); } });
       const tp = window.WATown.PROP_OF[c];
-      if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); things.push({ y: y * T + 13, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
+      if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); const nk = m.z[y][x] === 'hoshiyuki' ? null : ({ lantern: ember ? 'p_r2_ember_lamp' : 'p_classic_lamp_post', streetlight: 'p_street_lamp', bench: 'p_park_bench', bikes: 'p_bicycle_rack', planter: 'p_flower_planter', parasol: ember ? 'p_r2_ember_parasol' : 'p_parasol_table' })[tp]; things.push({ y: y * T + 13, draw: () => { if (!(nk && ART && ART.sprite(nk, bg, dx + 8, dy + 15, 1, 2))) bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height); } }); }
     }
     for (const b of m.buildings) {
       if (window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D (26b: the desert's too)
