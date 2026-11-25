@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38e', BASE = '/arcade/wild-adventures/art/';
+  const V = '38f', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -558,7 +558,26 @@
     return placed(things, key, b.x * 16 - ox, (b.y + b.h) * 16 - oy, b.w, (b.y + b.h) * 16 - 1, vw, vh, now, g);
   }
   const MONU = { palace: 'palace', parthenon: 'parthenon', steppyramid: 'steppyramid', ziggurat: 'ziggurat', pavilion: 'pavilion', arch: 'arch', obelisk: 'obelisk', rockarch: 'rockarch', spire: 'sunspire' };
+  // Release 38f: the garden plots (Sunspire City, Skyreach), a raised bed the width of the plot with the largest of the
+  // three approved trees that the open ground behind it has room for (the owner: "use the garden plot size that
+  // matches their location").
+  const OPEN = new Set(['G', 'L', 'P', 'S', 'F', 'T', 'g', 'd', '1', '6', 'W', 'R', 'A', 'J']);
+  function gardenArt(things, m, o, ox, oy, vw, vh, g) {
+    if (!INDEX) return false;
+    const st = m.desert ? 'desert' : 'sky', w = o.w >= 4 ? 4 : 3;
+    if (!o._gs) {
+      let room = 0;
+      for (let y = o.y - 1; y >= Math.max(0, o.y - 8); y--, room++) { let open = true; for (let x = o.x; x < o.x + o.w; x++) if (!OPEN.has(m.t[y] && m.t[y][x])) open = false; if (!open) break; }
+      o._gs = ['l', 'm', 's'].find((sz) => { const e = INDEX[`g_${st}_${sz}_${w}`]; return e && Math.ceil(e[3] / 64 - o.h - 0.25) <= room; }) || 's';
+    }
+    const key = `g_${st}_${o._gs}_${w}`; if (!INDEX[key]) return false;
+    const fx = o.x * 16 + o.w * 8 - ox, fy = (o.y + o.h) * 16 - oy;
+    if (fx < -120 || fx > vw + 120 || fy < -20 || fy - 140 > vh) return true;
+    things.push({ y: (o.y + o.h) * 16 - 0.5, draw: () => sprite(key, g, fx, fy, 1) });
+    return true;
+  }
   function monument(things, m, o, ox, oy, vw, vh, now, g) {
+    if (o.k === 'garden') return gardenArt(things, m, o, ox, oy, vw, vh, g);
     if (!BINDEX) return false;
     const key = o.k === 'rotunda' ? (o.w >= 12 ? 'rotunda' : 'rotunda_small') : MONU[o.k]; if (!key) return false;
     return placed(things, key, o.x * 16 - ox, (o.y + o.h) * 16 - oy, o.w, (o.y + o.h) * 16 - 0.5 - (o.front || 0), vw, vh, now, g, true);

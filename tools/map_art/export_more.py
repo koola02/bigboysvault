@@ -5,7 +5,7 @@
 import sys, json, pathlib, subprocess
 from PIL import Image
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import props7 as P7, props8 as P8, vehicles as VH
+import props7 as P7, props8 as P8, vehicles as VH, garden as GD, props6 as P6
 from props import DEFS
 from props2 import DEFS2
 
@@ -26,12 +26,16 @@ def items():
             ['c_urchins', P8.urchins()], ['c_seagrass', P8.seagrass()], ['c_pinkstag', P8.staghorn('#e8a0b8', 11)], ['c_brain2', P8.brain(34, '#d89aa8', 13)]]
     for kind in VH.SPEC:
         out += [[f'v_{kind}_side', VH.side(kind)], [f'v_{kind}_front', VH.end(kind, True)], [f'v_{kind}_back', VH.end(kind, False)]]
+    # release 38f: the garden plots, all three tree sizes kept (the owner: "Save all of them"), for plots 3 and 4 squares wide
+    for st in ('desert', 'sky'):
+        for sz, k in (('s', 0.55), ('m', 0.75), ('l', 1.0)):
+            for w in (3, 4): out.append([f'g_{st}_{sz}_{w}', GD.garden(w, 2, st, k, 7)])
     return out
 
 if __name__ == '__main__':
     src, work = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]); work.mkdir(parents=True, exist_ok=True)
     Image.open(src / 'reef_water.png').convert('RGB').save(OUT / 'f_reef_water.webp', 'WEBP', quality=84, method=6)
-    (work / 'more_in.json').write_text(json.dumps({'defs': DEFS.replace('</defs>', DEFS2 + '</defs>'), 'items': items()}), encoding='utf-8')
+    (work / 'more_in.json').write_text(json.dumps({'defs': DEFS.replace('</defs>', DEFS2 + P6.DEFS6 + '</defs>'), 'items': items()}), encoding='utf-8')
     subprocess.run(['node', str(HERE / 'export_sprites.mjs'), str(work / 'more_in.json'), str(work / 'more')], check=True)
     idx = json.loads((OUT / 'index.json').read_text())
     new = json.loads((work / 'more' / 'index.json').read_text())
