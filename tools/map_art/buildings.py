@@ -9,6 +9,7 @@
 import json, sys, pathlib, math, random
 
 T = 64                      # one map square
+DOOR_AT = None              # set by export_buildings.py: a function of the width giving where the door stands
 ST = 150                    # one storey
 _n = [0]
 def uid(p='b'):
@@ -109,17 +110,19 @@ def plant(x, s=1.0):
             + ''.join(f'<circle cx="{x + dx * s}" cy="{(-30 + dy) * s}" r="{9 * s}" fill="{c}"/>' for dx, dy, c in ((-7, 2, '#2f6a2a'), (7, 2, '#2f6a2a'), (0, -6, '#3f8a3a'), (-3, -2, '#5aa84a'))))
 
 # ---- roofs seen from above
-def roof(kind, x0, x1, yb, depth, back, mat, tint, rng, ov=14):
+def roof(kind, x0, x1, yb, depth, back, mat, tint, rng, ov=14, snow=False):
     """The roof over a front wall from x0 to x1 whose top is at yb: `depth` is how far the front slope rises on the
     screen, `back` the sliver of the far slope beyond the ridge."""
     pid, pdef = wall_pattern(mat, tint, rng)
     s = pdef
     L, R = x0 - ov, x1 + ov
     yr, yt = yb - depth, yb - depth - back
+    sg = uid('sn')
+    if snow: s += f'<linearGradient id="{sg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".72" stop-color="#eef4fa" stop-opacity=".9"/><stop offset=".9" stop-color="#e4eef6" stop-opacity="0"/></linearGradient>'
     def plane(pts, f):
         d = 'M' + ' L'.join(f'{px:.1f} {py:.1f}' for px, py in pts) + ' Z'
         shade = f'<path d="{d}" fill="#000" opacity="{(1 - f) * 0.9:.2f}"/>' if f < 1 else f'<path d="{d}" fill="#fff" opacity="{(f - 1) * 0.9:.2f}"/>'
-        return f'<path d="{d}" fill="url(#{pid})" stroke="{sh(tint, 0.45)}" stroke-width="1.2"/>' + shade
+        return f'<path d="{d}" fill="url(#{pid})" stroke="{sh(tint, 0.45)}" stroke-width="1.2"/>' + (f'<path d="{d}" fill="url(#{sg})"/>' if snow else '') + shade
     if kind in ('gable', 'hip'):
         hi = depth * 0.95 if kind == 'hip' else 0
         s += plane([(L, yt), (R, yt), (R - hi, yr), (L + hi, yr)], 1.12)
@@ -127,6 +130,7 @@ def roof(kind, x0, x1, yb, depth, back, mat, tint, rng, ov=14):
         s += plane([(L, yb), (R, yb), (R - hi, yr), (L + hi, yr)], 0.86)
         s += f'<path d="M{L + hi} {yr} L{R - hi} {yr}" stroke="{sh(tint, 0.5)}" stroke-width="5" stroke-linecap="round"/><path d="M{L + hi} {yr - 1.5} L{R - hi} {yr - 1.5}" stroke="{sh(tint, 1.3)}" stroke-width="1.5"/>'
         s += f'<rect x="{L}" y="{yb - 2}" width="{R - L}" height="8" fill="{sh(tint, 0.5)}"/>'
+        if snow: s += ''.join(f'<path d="M{xx - 2.5:.0f} {yb + 5} L{xx + 2.5:.0f} {yb + 5} L{xx:.0f} {yb + 5 + rng.uniform(7, 18):.0f} Z" fill="#e4f4fc" stroke="#a8c8dc" stroke-width=".6"/>' for xx in [L + 10 + k * 19 for k in range(int((R - L - 20) / 19))])
     elif kind == 'front':   # the gable faces us: the wall's triangle, the two slopes running back
         cx = (x0 + x1) / 2; gh = (x1 - x0) * 0.32
         s += f'<path d="M{x0} {yb} L{x1} {yb} L{cx} {yb - gh} Z" fill="url(#GABLE)"/>'
@@ -148,8 +152,9 @@ def chimney(x, y, col='#9a5a3a'):
 
 # ---- a whole building
 def build(wt, storeys, wall, wtint, rkind, rmat, rtint, depth_t=3, seed=1, door_at=0.5, door_col='#7a3a2a', frame='#f4f2ec',
-          shutters=None, boxes=False, curtain=None, chim=None, shop=None, extra='', extra_back='', win_w=46, win_h=70, porch=False):
+          shutters=None, boxes=False, curtain=None, chim=None, shop=None, extra='', extra_back='', win_w=46, win_h=70, porch=False, snow=False, stilts=0):
     rng = random.Random(seed)
+    if DOOR_AT is not None: door_at = DOOR_AT(wt)   # the game: the door where the map's door square is
     Wp = wt * T; Fh = storeys * ST + 12
     pid, pdef = wall_pattern(wall, wtint, rng)
     depth = 56 + 22 * depth_t; back = 34
@@ -166,7 +171,7 @@ def build(wt, storeys, wall, wtint, rkind, rmat, rtint, depth_t=3, seed=1, door_
     dw = 60 if not shop else 84
     dx = Wp * door_at - dw / 2
     # windows on every storey, kept clear of the door
-    for k in range(storeys):
+    for k in range(storeys if win_w else 0):
         if k == 0 and shop: continue
         n = max(1, int((Wp - 40) / (win_w + 46)))
         xs = [40 + (Wp - 80 - win_w) * (i / (n - 1) if n > 1 else 0.5) for i in range(n)] if n > 1 else [Wp / 2 - win_w / 2]
@@ -183,7 +188,7 @@ def build(wt, storeys, wall, wtint, rkind, rmat, rtint, depth_t=3, seed=1, door_
         s += door(dx, dw, 112, door_col, frame=frame) + lamp(dx + dw + 22, -132)
     if porch:
         s += f'<rect x="-10" y="-10" width="{Wp + 20}" height="14" fill="#c8b89a" stroke="#7a6a50"/>' + ''.join(f'<rect x="{x}" y="-60" width="5" height="52" fill="#f4f2ec" stroke="#9a948a" stroke-width=".8"/>' for x in range(-6, int(Wp) + 10, 16) if not (dx - 10 < x < dx + dw + 6)) + f'<rect x="-10" y="-64" width="{dx}" height="6" fill="#f4f2ec" stroke="#9a948a"/><rect x="{dx + dw + 4}" y="-64" width="{Wp - dx - dw + 6}" height="6" fill="#f4f2ec" stroke="#9a948a"/>'
-    s += roof(rkind, 0, Wp, -Fh, depth, back, rmat, rtint, rng)
+    s += roof(rkind, 0, Wp, -Fh, depth, back, rmat, rtint, rng, snow=snow)
     if rkind == 'flat':   # what stands on a flat roof: air-conditioning units and a vent
         for ux in (Wp * 0.22, Wp * 0.62):
             uy = -Fh - depth * 0.55
@@ -194,6 +199,12 @@ def build(wt, storeys, wall, wtint, rkind, rmat, rtint, depth_t=3, seed=1, door_
     if chim is not None: s += chimney(Wp * chim, -Fh - depth * 0.45)
     s += extra
     Hp = Fh + depth + back + (80 if chim is not None else 30) + (Wp * 0.32 if rkind == 'front' else 0)
+    if stilts:   # raised on posts over wet ground, a flight of steps to the door
+        under = ''.join(f'<rect x="{x}" y="-{stilts}" width="10" height="{stilts + 4}" fill="#4a3a2a" stroke="#2a1e14"/><rect x="{x}" y="-8" width="10" height="8" fill="#3a4a2a" opacity=".7"/>' for x in range(6, int(Wp) - 8, 48))
+        dxs = Wp * door_at - 30
+        steps = ''.join(f'<rect x="{dxs - 4}" y="{-stilts + k * stilts / 4:.0f}" width="68" height="6" fill="#8a6a48" stroke="#4a3420"/>' for k in range(4))
+        s = f'<path d="M0 0 L{Wp} 0 L{Wp + 40} 26 L40 26 Z" fill="#000" opacity=".22"/>' + under + f'<g transform="translate(0 -{stilts})">{s}</g>' + steps
+        Hp += stilts
     return s, Wp, Hp
 
 # ---- sheet 10a: Regions 1 to 3

@@ -1894,6 +1894,7 @@
       if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); const nk = m.z[y][x] === 'hoshiyuki' ? null : ({ lantern: ember ? 'p_r2_ember_lamp' : 'p_classic_lamp_post', streetlight: 'p_street_lamp', bench: 'p_park_bench', bikes: 'p_bicycle_rack', planter: 'p_flower_planter', parasol: ember ? 'p_r2_ember_parasol' : 'p_parasol_table' })[tp]; things.push({ y: y * T + 13, draw: () => { if (!(nk && ART && ART.sprite(nk, bg, dx + 8, dy + 15, 1, 2))) bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height); } }); }
     }
     for (const b of m.buildings) {
+      if (window.WAArt && !KEEP_FLAT(b, m) && window.WAArt.building(things, m, b, ox, oy, view.bw, view.bh, now, bg)) continue; // release 38b: the new buildings, standing still
       if (window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D (26b: the desert's too)
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;

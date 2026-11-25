@@ -410,6 +410,7 @@
     // Push the map's monuments in view into the frame (things in the map's own order; their moving parts with them).
     function push(things, m, ox, oy, W, H, now) {
       for (const o of m.monuments || []) {
+        if (window.WAArt && window.WAArt.monument(things, m, o, ox, oy, W, H, now, kit.ctx())) continue; // release 38b: the new temples and monuments
         const px = o.x * T - ox, py = (o.y + o.h) * T - oy;
         if (px > W + 40 || px + o.w * T < -40 || py < -20 || py - 200 > H) continue;
         const v = get(m, o); if (!v) continue;

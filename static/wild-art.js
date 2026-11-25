@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38a', BASE = '/arcade/wild-adventures/art/';
+  const V = '38b', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -376,5 +376,61 @@
     const h = hsh(x, y), v = opts.v != null ? opts.v : h % 4, jx = ((h >> 4) % 7) - 3, jy = ((h >> 8) % 3) - 1;
     return sprite(`t_${kind}_${v}`, bg, (opts.fx != null ? opts.fx : dx + 8 + jx), (opts.fy != null ? opts.fy : dy + 15 + jy), opts.scale || 1);
   }
-  root.WAArt = { ground, sprite, tree, look, ready: () => !!INDEX && noiseReady() };
+
+  // ---------------------------------------------------------------- buildings (release 38b)
+  // The approved buildings, one picture each, its foot at the front-left corner of the footprint, scaled to the
+  // footprint's width. They stand still (the old turning with the camera is gone) and are drawn in the map's depth order:
+  // the footprint blocks, everything rising above it can be walked behind (the owner's rule). Smoke and steam move.
+  let BINDEX = null;
+  fetch(`${BASE}bindex.json?v=${V}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { BINDEX = j; }).catch(() => {});
+  const CONDO = { CAFE: 'condo_cafe', BAKERY: 'condo_bakery', FLOWERS: 'condo_flowers' };
+  function bdesign(m, b) {
+    const k = b.kind, n = b.name || '', h = hsh(b.x, b.y);
+    if (k === 'center' || k === 'centermodern') return null;                 // the Poke Centers come with their own set
+    if (m.snowy && /^house[234]?$/.test(k)) return { house: 'chalet1', house2: 'chalet2', house3: 'chalet3', house4: 'chalet4' }[k];
+    if (k === 'store_cafe') return m.snowy ? 'store_cafe_snow' : 'cafe2';
+    if (k === 'tower') return /hotel/i.test(n) ? 'hotel' : b.w >= 12 ? 'voltaris_tower' : 'office_tower';
+    if (k === 'tower2') return 'office_green';
+    if (k === 'turbine') return b.w >= 14 ? 'generator' : 'turbine';
+    if (k === 'adobe') return b.w >= 8 ? 'oasis_inn' : b.w >= 6 ? 'adobe_long' : 'adobe';
+    if (k === 'pyramid') return b.w >= 18 ? 'great_pyramid' : 'pyramid';
+    if (k === 'ruin') return m.desert ? 'desert_ruin' : 'ruin';
+    if (k === 'condo') return CONDO[b.shop] || ['condo_cafe', 'condo_bakery', 'condo_flowers'][h % 3];
+    if (k === 'office') return 'office_glass';
+    if (k === 'mallx') return 'mall';
+    return BINDEX && BINDEX[k] ? k : null;
+  }
+  function smoke(g, x, y, size, dark, drift, k, now) {   // puffs rising, spreading, thinning and leaning with the wind
+    const N = 14, c = dark ? '150,152,158' : '246,248,250';
+    for (let i = 0; i < N; i++) {
+      const t = ((now / 5600) + i / N) % 1, sway = Math.sin(now / 1700 + i * 1.3) * 12 * t;
+      const px = x + (drift * Math.pow(t, 1.6) * 260 * size + sway) * k, py = y - t * 330 * size * k, r = (16 + t * 70) * size * k;
+      const a = (0.7 - t * 0.66) * Math.min(1, t / 0.08);
+      const gr = g.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${c},${a.toFixed(3)})`); gr.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(px, py, r, 0, 7); g.fill();
+    }
+  }
+  function placed(things, key, fx0, fy0, wTiles, ybase, vw, vh, now, g) {
+    if (!BINDEX || !BINDEX[key]) return false;
+    const im = img('b_' + key); if (!im) return false;
+    const [w, h, ax, ay, wt, em] = BINDEX[key], k = (wTiles / wt) / 4;
+    const L = fx0 - ax * k, Tp = fy0 - ay * k, W = w * k, H = h * k;
+    if (L > vw + 40 || L + W < -40 || Tp > vh + 40 || Tp + H < -40) return true;
+    things.push({ y: ybase, draw: () => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, L, Tp, W, H); g.imageSmoothingEnabled = was; } });
+    if (em && em.length) things.push({ y: ybase + 0.4, draw: () => { for (const [ex, ey, sz, dk, dr] of em) smoke(g, fx0 + ex * k, fy0 + ey * k, sz, dk, dr, k, now); } });
+    return true;
+  }
+  function building(things, m, b, ox, oy, vw, vh, now, g) {
+    if (!BINDEX) return false;
+    if (m.z && m.z[b.y] && (m.z[b.y][b.x] === 'hoshiyuki' || (m.z[b.y + b.h - 1] && m.z[b.y + b.h - 1][b.x] === 'hoshiyuki'))) return false;
+    const key = bdesign(m, b); if (!key) return false;
+    return placed(things, key, b.x * 16 - ox, (b.y + b.h) * 16 - oy, b.w, (b.y + b.h) * 16 - 1, vw, vh, now, g);
+  }
+  const MONU = { palace: 'palace', parthenon: 'parthenon', steppyramid: 'steppyramid', ziggurat: 'ziggurat', pavilion: 'pavilion', arch: 'arch', obelisk: 'obelisk', rockarch: 'rockarch', spire: 'sunspire' };
+  function monument(things, m, o, ox, oy, vw, vh, now, g) {
+    if (!BINDEX) return false;
+    const key = o.k === 'rotunda' ? (o.w >= 12 ? 'rotunda' : 'rotunda_small') : MONU[o.k]; if (!key) return false;
+    return placed(things, key, o.x * 16 - ox, (o.y + o.h) * 16 - oy, o.w, (o.y + o.h) * 16 - 0.5 - (o.front || 0), vw, vh, now, g);
+  }
+  root.WAArt = { ground, sprite, tree, look, building, monument, ready: () => !!INDEX && !!BINDEX && noiseReady() };
 })(typeof window !== 'undefined' ? window : globalThis);
