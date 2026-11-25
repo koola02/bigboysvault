@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38d', BASE = '/arcade/wild-adventures/art/';
+  const V = '38e', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -19,7 +19,8 @@
   FLOORS.concat(['reef_water']).forEach((f) => img('f_' + f)); img('w_ripple'); img('w_noise');
 
   // ---------------------------------------------------------------- what each ground code looks like now
-  const SOFT = { lawn: 6, meadow: 6, marsh: 6, dry_grass: 6, snow: 6, tall_grass: 7, desert_sand: 4, beach_sand: 4, wet_sand: 4, volcanic_ash: 5, cave_floor: 5, dirt_path: 3, mud: 3, soil: 3 };
+  const FAM = { desert_sand: 'sand', beach_sand: 'sand', wet_sand: 'sand', lawn: 'grass', meadow: 'grass', dry_grass: 'grass' };
+  const SOFT = { lawn: 6, meadow: 6, marsh: 6, dry_grass: 6, snow: 6, ice: 2, tall_grass: 7, desert_sand: 4, beach_sand: 4, wet_sand: 4, volcanic_ash: 5, cave_floor: 5, dirt_path: 3, mud: 3, soil: 3 };
   function waterType(m) { return m.dark ? 'cave' : m.marsh ? 'marsh' : (m.snowy || m.icy) ? 'icy' : (m.id === 'azure' || m.city) ? 'sea' : m.desert ? 'oasis' : 'lake'; }
   function look(m, g) {
     const F = (t, tint, a) => ({ t, tint, a: a || 0.4 });
@@ -211,20 +212,83 @@
   }
 
   // ---------------------------------------------------------------- cliffs
-  function cliffInto(g, d, sx, x, y, n) {
-    const top = img(d.k === 'glacier' || d.k === 'snowrock' ? 'f_snow' : 't_' + d.k), face = img('c_' + d.k);
-    if (!top || !face) return false;
-    const same = (e) => e && e.k === d.k;
-    if (d.face) { g.drawImage(face, sx, 0, 64, 64, 0, 0, 64, 64); return true; }
-    g.drawImage(top, sx, (y & 3) * 64, 64, 64, 0, 0, 64, 64);
-    if (!d.top && !same(n.S) && n.S !== undefined) {   // the face, dropping to the ground below
-      g.drawImage(face, sx, 0, 64, 64, 0, 14, 64, 50);
-      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 12, 64, 3);
+  // Release 38e (the owner, 26 Nov 2026: "no hard square cliffs, edges"): a natural cliff's outline is worked out over
+  // the whole cliff, not square by square. Each corner where four squares meet takes the share of them that are cliff,
+  // and the edge runs where that, blended across the square, is one half (broken up a little). A straight side stays on
+  // its line, an outer corner rounds off, an inner corner fills in, a staircase of single squares becomes a slope. The
+  // ground squares beside a cliff draw their share of it too. Castle walls stay square; caves come with their own set.
+  const NATURAL = (k) => k !== 'castle' && k !== 'cave' && k !== 'icecave';
+  const cliffTop = (k) => img(k === 'glacier' || k === 'snowrock' ? 'f_snow' : 't_' + k);
+  const smasks = new Map();
+  // sg: +1 when the shares are the leading side's, -1 when they are the other side's, so that both sides of a border
+  // wander the same way and meet without a seam
+  function smoothMask(c, sx, sy, sg = 1) {   // c: the four corners' shares, [NW, NE, SW, SE]
+    const key = `${c.join(',')}|${sx}|${sy}|${sg}`; let cv = smasks.get(key); if (cv) return cv;
+    cv = cnv(); const g = cv.getContext('2d'), im = g.createImageData(64, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const u = x / 64, w = y / 64, v = (c[0] * (1 - u) + c[1] * u) * (1 - w) + (c[2] * (1 - u) + c[3] * u) * w;
+      const a = Math.max(0, Math.min(1, (v - 0.5 + sg * ((nzb(sx + x, sy + y) - 0.5) * 0.6 + (nz(sx + x, sy + y) - 0.5) * 0.14)) * 14));   // a slow wander and a fine breakup
+      im.data[(y * 64 + x) * 4 + 3] = a * 255;
     }
-    if (!same(n.N)) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, 0, 64, 3); }
-    if (!same(n.W)) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, 3, 64); }
-    if (!same(n.E)) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(61, 0, 3, 64); }
+    g.putImageData(im, 0, 0);
+    if (smasks.size > 900) smasks.clear();
+    smasks.set(key, cv); return cv;
+  }
+  function shares(n, is, self) {
+    const o = (s) => (n[s] === undefined ? self : is(n[s]) ? 1 : 0);
+    return [(self + o('N') + o('W') + o('NW')) / 4, (self + o('N') + o('E') + o('NE')) / 4, (self + o('S') + o('W') + o('SW')) / 4, (self + o('S') + o('E') + o('SE')) / 4];
+  }
+  // The cliff's shares at this square's corners, the square itself counted as `self` (1 for a cliff square, 0 for ground).
+  function corners(n, k, self) {
+    const o = (s) => (n[s] === undefined ? self : n[s] && n[s].k === k && !n[s].top && !n[s].face ? 1 : 0);
+    return [(self + o('N') + o('W') + o('NW')) / 4, (self + o('N') + o('E') + o('NE')) / 4, (self + o('S') + o('W') + o('SW')) / 4, (self + o('S') + o('E') + o('SE')) / 4];
+  }
+  const ctmp = cnv(), ctg = ctmp.getContext('2d');
+  // The cliff as it looks in this square: its snow or rock top, and its face where it drops to the ground below.
+  function cliffLayer(k, sx, y, layout) {
+    const top = cliffTop(k), face = img('c_' + k); if (!top || !face) return false;
+    ctg.globalCompositeOperation = 'source-over'; ctg.clearRect(0, 0, 64, 64);
+    if (layout === 'face') ctg.drawImage(face, sx, 0, 64, 64, 0, 0, 64, 64);
+    else {
+      ctg.drawImage(top, sx, (y & 3) * 64, 64, 64, 0, 0, 64, 64);
+      if (layout === 'drop') { ctg.drawImage(face, sx, 0, 64, 64, 0, 14, 64, 50); ctg.fillStyle = 'rgba(255,255,255,.35)'; ctg.fillRect(0, 12, 64, 3); }
+    }
     return true;
+  }
+  function laySmooth(g, c, sx, y) {
+    ctg.globalCompositeOperation = 'destination-in'; ctg.drawImage(smoothMask(c, sx, (y & 3) * 64), 0, 0); ctg.globalCompositeOperation = 'source-over';
+    g.save(); g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 7; g.shadowOffsetX = 2; g.shadowOffsetY = 3; g.drawImage(ctmp, 0, 0); g.restore();
+  }
+  function cliffInto(g, m, d, sx, x, y, n, f) {
+    const top = cliffTop(d.k), face = img('c_' + d.k);
+    if (!top || !face) return false;
+    const same = (e) => e && e.k === d.k, open = (s) => n[s] !== undefined && !same(n[s]);
+    if (d.face) { g.drawImage(face, sx, 0, 64, 64, 0, 0, 64, 64); return true; }
+    if (!NATURAL(d.k) || d.top) {   // castle walls: square, as designed
+      g.drawImage(top, sx, (y & 3) * 64, 64, 64, 0, 0, 64, 64);
+      if (!d.top && open('S')) { g.drawImage(face, sx, 0, 64, 64, 0, 14, 64, 50); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, 12, 64, 3); }
+      if (!same(n.N)) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(0, 0, 64, 3); }
+      if (!same(n.W)) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(0, 0, 3, 64); }
+      if (!same(n.E)) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(61, 0, 3, 64); }
+      return true;
+    }
+    const c = corners(n, d.k, 1);
+    if (Math.min(...c) < 1) {   // some ground shows: lay it first
+      const under = ['S', 'W', 'E', 'N', 'SW', 'SE', 'NW', 'NE'].map((s) => n[s]).find((e) => e && !e.k && (e.t || e.w));
+      if (under && under.w) waterInto(g, m, x, y, under.w, f, []);
+      else if (!(under && texInto(g, under, sx, (y & 3) * 64))) g.drawImage(top, sx, (y & 3) * 64, 64, 64, 0, 0, 64, 64);
+    }
+    cliffLayer(d.k, sx, y, open('S') ? 'drop' : 'top');
+    if (Math.min(...c) < 1) laySmooth(g, c, sx, y); else g.drawImage(ctmp, 0, 0);
+    return true;
+  }
+  // A ground square beside a natural cliff: the cliff's rounded share of it.
+  function cliffFillets(g, sx, y, n) {
+    const ref = ['W', 'E', 'N', 'S', 'NW', 'NE', 'SW', 'SE'].find((s) => n[s] && n[s].k && NATURAL(n[s].k) && !n[s].top && !n[s].face); if (!ref) return;
+    const k = n[ref].k, c = corners(n, k, 0); if (Math.max(...c) < 0.3) return;
+    const north = ['N', 'NW', 'NE'].some((s) => n[s] && n[s].k === k) && !['W', 'E'].some((s) => n[s] && n[s].k === k);
+    if (!cliffLayer(k, sx, y, north ? 'face' : (n.S && n.S.k === k) || (n.SW && n.SW.k === k && n.SE && n.SE.k === k) ? 'top' : 'drop')) return;
+    laySmooth(g, c, sx, y);
   }
 
   // ---------------------------------------------------------------- one ground square
@@ -260,15 +324,28 @@
   const over = (e, d, soft) => !!(e && e.t && (e.t !== d.t || e.tint !== d.tint) && (SOFT[e.t] > soft || (SOFT[e.t] === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')))));
   function compose(g, m, x, y, d, n, f, groundOf) {
     const sx = (x & 3) * 64, sy = (y & 3) * 64;
-    if (d.k) return cliffInto(g, d, sx, x, y, n);
+    if (d.k) return cliffInto(g, m, d, sx, x, y, n, f);
     const isW = (e) => e && (e.w || e.bridge);
     if (d.w || d.bridge) {
-      const sides = ['N', 'S', 'W', 'E'].filter((s) => n[s] && !isW(n[s]) && !(d.w === 'lava'));
+      const natural = (e) => e && !isW(e) && (e.k ? NATURAL(e.k) : !!(e.t && SOFT[e.t]));
+      const sides = ['N', 'S', 'W', 'E'].filter((s) => n[s] && !isW(n[s]) && !natural(n[s]) && !(d.w === 'lava'));
       waterInto(g, m, x, y, d.w || waterType(m), f, sides);
       if (d.w !== 'lava') for (const s of ['NW', 'NE', 'SW', 'SE']) {
         const a = n[s[0]], b = n[s[1]], c = n[s];
+        if (natural(a) || natural(b) || natural(c)) continue;
         if (a && b && a.t && b.t && !isW(a) && !isW(b)) overlay(g, a, sx, sy, s, 26);
         else if (c && c.t && !isW(c) && isW(a) && isW(b)) overlay(g, c, sx, sy, s, 11);
+      }
+      if (d.w && d.w !== 'lava' && !d.bridge) {   // release 38e: natural shores, smooth
+        const land = ['N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE'].map((s) => n[s]).find((e) => natural(e) && e.t);
+        const c = shares(n, natural, 0);
+        if (land && Math.max(...c) >= 0.3) {
+          tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
+          if (texInto(tg, land, sx, sy)) {
+            tg.globalCompositeOperation = 'destination-in'; tg.drawImage(smoothMask(c, sx, sy), 0, 0); tg.globalCompositeOperation = 'source-over';
+            g.save(); g.shadowColor = `rgba(250,252,255,${Math.min(0.9, (FOAM[d.w] || 0.4) + 0.2)})`; g.shadowBlur = 6; g.drawImage(tmp, 0, 0); g.restore();
+          }
+        }
       }
       if (d.bridge) bridgeInto(g, x, y, n);
       return true;
@@ -276,33 +353,55 @@
     if (!texInto(g, d, sx, sy)) return false;
     const soft = SOFT[d.t] || 0, hard = !soft;
     // softer ground running over this square's edges (grass over a path, sand over packed earth...)
-    if (!hard) for (const s of ['N', 'S', 'W', 'E']) {
-      const e = n[s]; if (!over(e, d, soft)) continue;
-      overlay(g, e, sx, sy, s, 20);
-    }
-    if (!hard) for (const s of ['NW', 'NE', 'SW', 'SE']) {
-      const e = n[s]; if (!over(e, d, soft)) continue;
-      const a = n[s[0]], b = n[s[1]];
-      if ((a && a.t === e.t) || (b && b.t === e.t)) continue;
-      overlay(g, e, sx, sy, s, 14);
+    // (release 38e: by the shared corner field, so a patch's outline is smooth on both sides and its corners round off;
+    // paving, roads and other built ground keep their straight edges)
+    if (!hard) {
+      const seen = new Set();
+      for (const s of ['N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE']) {
+        const e = n[s]; if (!e || !e.t || e.w || e.k || e.bridge || e.road || !SOFT[e.t] || (e.t === d.t && e.tint === d.tint)) continue;
+        // one family (the sands, the grasses) counts as one ground against another family, so three grounds at a
+        // corner still meet without a seam
+        const fam = (q) => FAM[q.t] || q.t, other = fam(e) !== fam(d);
+        const id = other ? 'f|' + fam(e) : e.t + '|' + (e.tint || ''); if (seen.has(id)) continue; seen.add(id);
+        const c = shares(n, (q) => q && q.t && !q.road && !q.w && !q.k && (other ? fam(q) === fam(e) : q.t === e.t && q.tint === e.tint), 0);
+        if (Math.max(...c) < 0.3) continue;
+        tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
+        if (!texInto(tg, e, sx, sy)) continue;
+        const lead = other ? (SOFT[e.t] > soft || (SOFT[e.t] === soft && fam(e) > fam(d))) : SOFT[e.t] > soft || (SOFT[e.t] === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
+        tg.globalCompositeOperation = 'destination-in'; tg.drawImage(smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
+        g.drawImage(tmp, 0, 0);
+      }
     }
     // the shore on the land side: wet sand, an earth bank, a stone edge; heat beside lava
+    const wet = (e) => !!(e && ((e.w && e.w !== 'lava') || e.bridge));
     for (const s of ['N', 'S', 'W', 'E']) {
       const e = n[s]; if (!e || !(e.w || e.bridge)) continue;
       if (e.w === 'lava') { band(g, s, 26, '255,110,30', 0.4, 0); continue; }
+      if (!hard) continue;   // natural ground: see the smooth shore below
       if (d.t === 'beach_sand' || d.t === 'desert_sand') { const ws = { t: 'wet_sand', tint: d.tint, a: d.a }; overlay(g, ws, sx, sy, s, 20); band(g, s, 6, '255,255,255', 0.35, 0); }
       else if (hard) { band(g, s, 9, '235,232,226', 0.9, 0.9); band(g, s, 3, '90,86,80', 0.8, 0.8); }
       else if (d.t === 'snow' || d.t === 'ice') band(g, s, 8, '255,255,255', 0.6, 0);
       else { overlay(g, { t: 'soil', tint: '#3a2a1a', a: 0.35 }, sx, sy, s, 9); band(g, s, 4, '40,30,20', 0.4, 0); }
     }
+    if (!hard) {
+      const wn = ['N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE'].map((s) => n[s]).find((e) => e && e.w && e.w !== 'lava');
+      const c = shares(n, wet, 0);
+      if (wn && Math.max(...c) >= 0.3) {
+        const wc = cnv(), wg = wc.getContext('2d'); waterInto(wg, m, x, y, wn.w, 0, []);
+        wg.globalCompositeOperation = 'destination-in'; wg.drawImage(smoothMask(c, sx, sy, -1), 0, 0);
+        const sandy = d.t === 'beach_sand' || d.t === 'desert_sand';
+        g.save(); g.shadowColor = sandy ? 'rgba(120,96,60,.55)' : d.t === 'snow' || d.t === 'ice' ? 'rgba(255,255,255,.7)' : 'rgba(40,30,20,.5)'; g.shadowBlur = sandy ? 10 : 5; g.drawImage(wc, 0, 0); g.restore();
+      }
+    }
     for (const s of ['NW', 'NE', 'SW', 'SE']) {
       const a = n[s[0]], b = n[s[1]], c = n[s];
-      if (!(a && b && c && a.w && b.w && c.w) || a.w === 'lava') continue;
+      if (!hard || !(a && b && c && a.w && b.w && c.w) || a.w === 'lava') continue;
       const wc = cnv(), wg = wc.getContext('2d'); waterInto(wg, m, x, y, a.w, 0, []);
       wg.globalCompositeOperation = 'destination-in'; wg.drawImage(mask(s, 30, sx, sy), 0, 0); g.drawImage(wc, 0, 0);
     }
+    cliffFillets(g, sx, y, n);
     // the ground at a cliff's foot lies in its shadow
-    if (n.N && n.N.k && !n.N.top) band(g, 'N', 16, '0,0,0', 0.45, 0);
+    if (n.N && n.N.k && !n.N.top && !NATURAL(n.N.k)) band(g, 'N', 16, '0,0,0', 0.45, 0);
     if (d.road) roadInto(g, m, x, y, d, n, groundOf);
     if (d.reeds) reedsInto(g, x, y, d.reeds === 2);
     return true;
