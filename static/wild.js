@@ -3428,6 +3428,10 @@
       }
     }
     if (later.length) mapPops(later);
+    // (release 35a: a finished quest pays coins and gives the whole team Exp., so a level gained may bring an evolution
+    // or a move)
+    updateHud();
+    if ((S.evolutions || []).length || (S.learn || []).length) setTimeout(playLater, 900);
   }
   async function storyTalk(npc) {
     mode = 'busy';

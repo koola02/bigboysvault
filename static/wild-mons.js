@@ -413,6 +413,31 @@
       im.src = o.hd(dex, shiny);
       return e;
     }
+    // Release 34e (the owner: "the map is still very laggy. especially towns"): a Pokémon's DNA colour tone and the
+    // glow of its manner were worked out again for every Pokémon on every frame (a colour filter and a blurred shadow
+    // on each picture drawn: heavy work for a phone's graphics chip, and the more Pokémon, as in a town, the worse).
+    // Each picture is now coloured once (its tone) and its glow made once, both kept and reused; drawing them is as
+    // light as drawing the plain picture. They look the same; the glow still pulses.
+    const toneKept = new WeakMap(), glowKept = new WeakMap();
+    let curTone = '', curAura = null;
+    const canFilter = (() => { try { return 'filter' in document.createElement('canvas').getContext('2d'); } catch (_) { return false; } })();
+    function kept(store, img, key, make) {
+      let m = store.get(img); if (!m) { m = new Map(); store.set(img, m); }
+      let cv = m.get(key);
+      if (!cv) {
+        cv = document.createElement('canvas'); cv.width = img.naturalWidth || img.width; cv.height = img.naturalHeight || img.height;
+        make(cv.getContext('2d'), cv.width, cv.height);
+        if (m.size >= 12) m.delete(m.keys().next().value);
+        m.set(key, cv);
+      }
+      return cv;
+    }
+    const toned = (img, key) => (key && canFilter ? kept(toneKept, img, key, (g) => { g.filter = key; g.drawImage(img, 0, 0); }) : img);
+    const glowOf = (img, rgb) => kept(glowKept, img, rgb, (g, w, h) => {
+      if (canFilter) g.filter = 'blur(1.6px)';
+      g.drawImage(img, 0, 0); g.filter = 'none';
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = `rgb(${rgb})`; g.fillRect(0, 0, w, h);
+    });
     function draw(c, dex, shiny, x, y, opt, now) {
       const was = c.imageSmoothingEnabled, q = c.imageSmoothingQuality;
       // (release 30a, made strong in 30b: its manner and build on the map too: a deep lean, a crouch or a puffed chest,
@@ -433,14 +458,14 @@
         if (tr.temper === 'proud' && still) { const q = cyc(5100); if (q < 0.2) { syk *= 1 + 0.08 * Math.sin(q / 0.2 * Math.PI); lift += 2 * Math.sin(q / 0.2 * Math.PI); } }
         if (tr.temper === 'calm' && still) { lift += 1.5 + Math.sin(t / 900) * 1.5; jx += Math.sin(t / 1400) * 0.8; }
         c.save();
-        if (tr.aura) { c.shadowColor = `rgba(${tr.aura}, ${0.55 + 0.35 * Math.sin(t / 380)})`; c.shadowBlur = 7; }
+        curAura = tr.aura ? [tr.aura, 0.55 + 0.35 * Math.sin(t / 380)] : null;
         c.translate(fx + jx, fy - lift);
         c.rotate((lean * Math.PI) / 180);
         c.scale(sxk * (1 - breath * 0.5), syk * (1 + breath));
         c.translate(-fx, -fy);
         // (release 34c: its own tone from its DNA, as in battle and the menus)
-        if (tr.tone && 'filter' in c) c.filter = `brightness(${(1 + (tr.tone[0] - 1) * 0.5).toFixed(3)}) saturate(${(1 + (tr.tone[1] - 1) * 0.5).toFixed(3)}) hue-rotate(${(tr.tone[2] || 0) * 0.5}deg)`; // (half as strong as in battle: on a small picture it reads stronger)
-        r = drawInner(c, dex, shiny, x, y, opt, now);
+        curTone = tr.tone ? `brightness(${(1 + (tr.tone[0] - 1) * 0.5).toFixed(2)}) saturate(${(1 + (tr.tone[1] - 1) * 0.5).toFixed(2)}) hue-rotate(${Math.round((tr.tone[2] || 0) * 0.5)}deg)` : ''; // (half as strong as in battle: on a small picture it reads stronger)
+        try { r = drawInner(c, dex, shiny, x, y, opt, now); } finally { curTone = ''; curAura = null; }
         c.restore();
         // its mark over its head for a second and a half every few seconds
         if (r !== false && tr.mark && opt.marks !== false) {
@@ -669,9 +694,13 @@
       c.imageSmoothingEnabled = dev < 0.98;
       if (swim) { const wl = lift - 1; c.beginPath(); c.rect(-W * 3, -H * 3, W * 6, H * 3 + wl); c.clip(); } // the waterline stays put
       // One part of the picture (source rows/columns sx0..sx0+sw, sy0..sy0+sh), moved by (ox, oy), facing `f`.
+      // (release 34e: its kept toned picture, and its kept glow drawn just behind it, a little larger, pulsing)
+      const src = toned(e.img, curTone), glow = curAura ? glowOf(e.img, curAura[0]) : null, pulse = curAura ? curAura[1] : 0;
       const part = (sx0, sy0, sw, sh, ox, oy, f) => {
         if (f !== 1) { c.save(); c.scale(f, 1); }
-        c.drawImage(e.img, sxp + sx0, sy0, sw, sh, -W / 2 + sx0 * sc + ox, -H + sy0 * sc + oy, sw * sc + 0.3, sh * sc + 0.4);
+        const dx = -W / 2 + sx0 * sc + ox, dy = -H + sy0 * sc + oy, dw = sw * sc + 0.3, dh = sh * sc + 0.4;
+        if (glow) { const ga = c.globalAlpha, k = 0.12; c.globalAlpha = ga * pulse; c.drawImage(glow, sxp + sx0, sy0, sw, sh, dx - (dw * k) / 2, dy - (dh * k) / 2, dw * (1 + k), dh * (1 + k)); c.globalAlpha = ga; }
+        c.drawImage(src, sxp + sx0, sy0, sw, sh, dx, dy, dw, dh);
         if (f !== 1) c.restore();
       };
       if (shear) c.transform(1, 0, -shear, 1, 0, 0); // (sheared from its base: the top sways the most)

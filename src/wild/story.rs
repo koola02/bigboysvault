@@ -283,7 +283,40 @@ fn apply_moves(save: &mut Save, moves: &BTreeMap<String, usize>) {
         save.story_at.insert(p.clone(), *i);
     }
 }
-fn finish(save: &mut Save, l: &Line, key: &str, ev: &mut Vec<Value>) {
+/// Release 35a (the owner, 25 Nov 2026: "completing quest should also give more rewards so for every quest or sideline
+/// quest there should be gold and exp (trainer and all pokemon in the team). main quests get higher rewards"): on top
+/// of each ending's own reward, every finished quest pays coins, Trainer Exp. and Exp. for every Pokémon on the team; a
+/// main quest three times a side quest's coins and more than twice its Exp.; more in each later region. A Pokémon's Exp.
+/// is a share of its own next level (half a level for a main quest, a fifth for a side one, before the region's
+/// raise), so it means as much to a young Pokémon as to a strong one; a Lv. 100 one has nothing left to gain.
+pub const QUEST_COINS: (u64, u64) = (3000, 1000);
+pub const QUEST_TXP: (f64, f64) = (250.0, 100.0);
+pub const QUEST_MON_LEVEL: (f64, f64) = (0.5, 0.2);
+/// (coins, Trainer Exp., share of a level for each Pokémon) for finishing a quest.
+pub fn quest_pay(l: &Line) -> (u64, u64, f64) {
+    let main = l.kind == "main";
+    let pick = |p: (f64, f64)| if main { p.0 } else { p.1 };
+    let raise = 1.0 + 0.15 * l.region as f64;
+    let coins = (if main { QUEST_COINS.0 } else { QUEST_COINS.1 }) * (l.region as u64 + 1);
+    (coins, (pick(QUEST_TXP) * raise).round() as u64, pick(QUEST_MON_LEVEL) * raise)
+}
+fn pay_quest(save: &mut Save, l: &Line, now: i64, ev: &mut Vec<Value>) {
+    let (coins, txp, share) = quest_pay(l);
+    save.money += coins;
+    ev.push(json!({ "t": "coins", "n": coins, "text": format!("You got {coins} coins for finishing {}.", l.title) }));
+    let mut rng = Rng::new();
+    for id in save.party.clone() {
+        let Some(m) = save.mon(id) else { continue };
+        if m.level >= 100 {
+            continue;
+        }
+        let n = ((mon_need(m.level) as f64) * share).round().max(1.0) as u64;
+        gain_xp(save, id, n, now, &mut rng, ev);
+    }
+    ev.push(json!({ "t": "txp", "n": txp, "text": format!("Trainer Exp. +{txp}.") }));
+    save.give_trainer_xp(txp, ev);
+}
+fn finish(save: &mut Save, l: &Line, key: &str, now: i64, ev: &mut Vec<Value>) {
     let st = save.story.entry(l.id.clone()).or_default();
     st.done = true;
     st.outcome = key.to_string();
@@ -291,16 +324,17 @@ fn finish(save: &mut Save, l: &Line, key: &str, ev: &mut Vec<Value>) {
     ev.push(json!({ "t": "chronicle", "text": format!("{}: {}", l.title, if o.title.is_empty() { "Finished".into() } else { o.title.clone() }) }));
     apply_moves(save, &o.moves);
     give(save, &o.reward, ev);
+    pay_quest(save, l, now, ev);
 }
 /// After a step is done: the next one, or the end.
-fn advance(save: &mut Save, l: &'static Line, go: &Value, ev: &mut Vec<Value>) {
+fn advance(save: &mut Save, l: &'static Line, go: &Value, now: i64, ev: &mut Vec<Value>) {
     if let Some(key) = go.as_str().and_then(|g| g.strip_prefix("end:")) {
-        return finish(save, l, key, ev);
+        return finish(save, l, key, now, ev);
     }
     let cur = save.story.get(&l.id).map_or(0, |s| s.step);
     let next = go.as_u64().map_or(cur + 1, |n| n as usize);
     if next >= l.steps.len() {
-        return finish(save, l, "done", ev);
+        return finish(save, l, "done", now, ev);
     }
     save.story.entry(l.id.clone()).or_default().step = next;
 }
@@ -371,7 +405,7 @@ pub fn story_talk(save: &mut Save, who: &str, now: i64) -> Out {
     ev.insert(0, e);
     apply_moves(save, &step.moves);
     give(save, &step.reward, &mut ev);
-    advance(save, l, &Value::Null, &mut ev);
+    advance(save, l, &Value::Null, now, &mut ev);
     Ok(ev)
 }
 
@@ -399,7 +433,7 @@ pub fn story_choose(save: &mut Save, line_id: &str, pick: usize, now: i64) -> Ou
     apply_moves(save, &c.moves);
     give(save, &step.reward, &mut ev);
     give(save, &c.reward, &mut ev);
-    advance(save, l, &c.go, &mut ev);
+    advance(save, l, &c.go, now, &mut ev);
     Ok(ev)
 }
 
@@ -430,7 +464,7 @@ pub fn story_read(save: &mut Save, id: &str, now: i64) -> Out {
         }
         apply_moves(save, &step.moves);
         give(save, &step.reward, &mut ev);
-        advance(save, l, &Value::Null, &mut ev);
+        advance(save, l, &Value::Null, now, &mut ev);
     }
     Ok(ev)
 }
@@ -592,6 +626,41 @@ mod tests {
                 assert!(main == 6 && (8..=12).contains(&side), "region {r}: {main} main, {side} side");
             }
         }
+    }
+
+    /// Release 35a: every quest pays coins, Trainer Exp. and Exp. for each Pokémon on the team (a fainted one too); a
+    /// main quest more than a side one in the same region, a later region more than an earlier one.
+    #[test]
+    fn every_quest_pays_coins_and_exp_for_the_whole_team() {
+        for region in 0..6 {
+            let main = STORY.lines.iter().find(|l| l.region == region && l.kind == "main").unwrap();
+            let side = STORY.lines.iter().find(|l| l.region == region && l.kind == "side").unwrap();
+            let (mc, mt, ms) = quest_pay(main);
+            let (sc, st, ss) = quest_pay(side);
+            assert!(sc > 0 && st > 0 && ss > 0.0, "a side quest pays");
+            assert!(mc >= sc * 3 && mt > st * 2 && ms > ss * 2.0, "a main quest pays more");
+            if region > 0 {
+                let earlier = STORY.lines.iter().find(|l| l.region == region - 1 && l.kind == "main").unwrap();
+                assert!(quest_pay(earlier).0 < mc, "a later region pays more");
+            }
+        }
+        let l = STORY.lines.iter().find(|l| l.kind == "side").unwrap();
+        let mut rng = Rng::seeded(9);
+        let mut s = Save { pass: true, ..Save::default() };
+        let ids: Vec<u64> = [("pikachu", 30), ("eevee", 12), ("bulbasaur", 100)].iter().map(|(sp, lv)| s.add_mon(Mon::new(sp, *lv, false, &mut rng)).0).collect();
+        s.party = ids.clone();
+        s.mon_mut(ids[1]).unwrap().hp = 0;
+        let before: Vec<u64> = ids.iter().map(|i| s.mon(*i).unwrap().xp).collect();
+        let (money, txp) = (s.money, s.xp);
+        let mut ev = vec![];
+        finish(&mut s, l, "done", 1000, &mut ev);
+        let (c, t, share) = quest_pay(l);
+        assert_eq!(s.money - money, c + l.outcomes.get("done").map_or(0, |o| o.reward.coins));
+        assert!(s.xp - txp >= t);
+        assert_eq!(s.mon(ids[0]).unwrap().xp - before[0], ((mon_need(30) as f64) * share).round() as u64, "its share of its own next level");
+        assert!(s.mon(ids[1]).unwrap().xp > before[1], "a fainted one on the team too");
+        assert_eq!(s.mon(ids[2]).unwrap().xp, before[2], "Lv. 100 has nothing left to gain");
+        assert!(ev.iter().any(|e| e["t"] == "coins") && ev.iter().filter(|e| e["t"] == "xp").count() == 2, "{ev:?}");
     }
 
     /// A storyline played through: a step that waits, a choice, the end and its reward; reading a stone moves a waiting

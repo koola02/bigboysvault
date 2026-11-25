@@ -1286,3 +1286,11 @@ span.wt-mini { cursor: default; }
   .wb:not(.pvp):not(.lab) .wb-opt { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
   .wb:not(.pvp):not(.lab) .wb-speed { top: 8px; bottom: auto; left: auto; height: auto; transform: none; top: 50px; right: 12px; min-height: 34px; padding: 0 10px; font-size: .8rem; white-space: nowrap; }
 }
+/* (release 34d, the owner: "the map is still very laggy. how did that happen"): no frosted-glass blur over the map. Each
+   blurred card or button made the phone's graphics chip blur what lay under it again every frame, and the map changes
+   every frame (33f added four more). The same light look, a little more solid instead. */
+.wa-back, .wa-menu-btn, .wa-where, .wa-hud-me, .wa-hud-bud, .wa-hud-money, .wa-hud-card, .wa-a, .wa-b, .wa-emote-btn, .wa-clock, .wa-dpad, .wa-top *, .wa-pad * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.wa-hud-money, .wa-hud-card, .wa-clock:not(.night) { background: rgba(255,255,255,.86); }
+.wa-menu-btn { background: rgba(255,255,255,.88); }
+.wa-a { background: rgba(240,196,80,.6); }
+.wa-b { background: rgba(255,255,255,.26) !important; }
