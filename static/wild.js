@@ -74,6 +74,7 @@
   let S = null;           // the trainer's save, as the server last said
   let META = { badges: [], items: [] };
   const MAPS = window.WAMap.build();
+  window.WAMaps = MAPS;   // (release 40: for the map check, tests/browser/oldart.mjs)
 
   // ---------------------------------------------------------------- small helpers
   function h(tag, attrs, ...kids) {
@@ -939,21 +940,23 @@
   }
 
   // The ground a square shows (release 38: taken out of the map loop so the new art can look at a square's neighbours).
+  window.WAGroundOf = (m, x, y) => groundOf(m, x, y);   // (release 40: for the map check)
   function groundOf(m, x, y) {
     const k = y * m.w + x; if (m._gc && m._gc[k] !== undefined && m._gcT && m._gcT[k] === m.t[y][x]) return m._gc[k];
     const c = m.t[y][x], ember = m.id === 'emberfall';
     let ground = c;
     if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
     if (c === 'f') ground = 'S';
-    // release 39: in an organized town square a tree, a sign or a building stands on the ground round it (the park's lawn,
-    // the paving), never on a square of the region's plain ground
-    if (m.organized && m.z && m.z[y] && m.organized[m.z[y][x]] && 'EBYyHO'.includes(c)) {
-      if (c === 'H' || c === 'O') ground = 'L';
-      else {
-        const tally = {}; let best = null;
-        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const n = m.t[y + b] && m.t[y + b][x + a]; if (!n || 'EBYyHOWlhn'.includes(n)) continue; tally[n] = (tally[n] || 0) + (a && b ? 1 : 2); if (!best || tally[n] > tally[best]) best = n; }
-        if (best) ground = best;
-      }
+    if (c === 'M' && window.WAArt && window.WAArt.hasMountains(m)) ground = 'G';   // release 40: under a drawn mountain
+    // release 39-40 (the owner: "the floor where the signs stood is always grass"): a tree, a bush, a sign or a building
+    // stands on the ground round it (a path, the paving, a lawn), never on a square of the region's plain ground
+    if ('EBYyHO'.includes(c) && !m.indoor && !m.hall && !(m.z && m.z[y] && m.z[y][x] === 'hoshiyuki')) {
+      const tally = {}; let best = null;
+      const plain = (n) => !!n && 'GgFTRPLSd6912{}XxCD7U'.includes(n);   // real ground only (never a palm, a lantern or a post)
+      if (c === 'H' || c === 'O') {   // a building: the ground round it, looking out each way past its walls
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { for (let r = 1; r < 14; r++) { const n = m.t[y + b * r] && m.t[y + b * r][x + a * r]; if (n === 'H' || n === 'O') continue; if (plain(n)) { tally[n] = (tally[n] || 0) + 1; if (!best || tally[n] > tally[best]) best = n; } break; } }
+      } else for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const n = m.t[y + b] && m.t[y + b][x + a]; if (!plain(n)) continue; tally[n] = (tally[n] || 0) + (a && b ? 1 : 2); if (!best || tally[n] > tally[best]) best = n; }
+      if (best) ground = best === 'T' ? 'G' : best;
     }
     if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
     if ((c === 'H' || c === 'O') && m.city) ground = 'L';                              // paving under the city's buildings (release 38d)
@@ -1254,6 +1257,56 @@
     C.lift = 34 - Math.sin(k * Math.PI) * 6; // hanging lower between the pylons
   }
   // The gondola: a red cabin with windows hanging from its wheel; the trainer (and a second) seen through the windows.
+  // Release 40: the Voltaris LRT. A solid concrete deck over the middle avenue, raised on the piers (drawn with the
+  // street things), its rails hidden behind its parapets; a train each way, always running, stopping at each station
+  // under its canopy; the deck's shadow on the road below.
+  let LRT_DEST = null;
+  const LRT_E = 22, LRT_K = 0.058;
+  function lrtPos(m, now, east) {
+    const L = m.lrt, stops = [L.x0 + 5, ...L.stations.map((s) => s.x), L.x1 - 5].sort((a, b) => a - b);
+    const seq = east ? stops : [...stops].reverse(), V = 6, DW = 4000, END = 6000;
+    const legs = []; let tot = 0;
+    for (let i = 0; i < seq.length - 1; i++) { const d = Math.abs(seq[i + 1] - seq[i]) / V * 1000; legs.push([seq[i], seq[i + 1], d, i === 0 ? END : DW]); tot += d + (i === 0 ? END : DW); }
+    let t = (now + (east ? 0 : tot / 2)) % tot;
+    for (const [a, b, d, w] of legs) { if (t < w) return a; t -= w; if (t < d) { const f = t / d, e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; return a + (b - a) * e; } t -= d; }
+    return seq[seq.length - 1];
+  }
+  function lrtDraw(m, ox, oy, now) {
+    const L = m.lrt, T = 16, D = 20, y0 = L.y * T + 6 - LRT_E - oy, x0 = Math.max(L.x0 * T - ox, -40), x1 = Math.min((L.x1 + 1) * T - ox, view.bw + 40);
+    if (y0 > view.bh + 40 || y0 + 60 < 0 || x1 < x0) return;
+    bg.save();
+    if (P && P.map === m.id && P.y >= L.y - 3 && P.y <= L.y + 1) bg.globalAlpha = 0.42;   // the trainer walking under it sees through it
+    bg.fillStyle = 'rgba(20,24,30,.18)'; bg.fillRect(x0 + 5, L.y * T - oy + 10, x1 - x0, D - 4);                // its shadow on the road
+    const g1 = bg.createLinearGradient(0, y0, 0, y0 + D); g1.addColorStop(0, '#d2d6dc'); g1.addColorStop(1, '#b4b9c0');
+    bg.fillStyle = g1; bg.fillRect(x0, y0, x1 - x0, D);                                                          // the deck, slim: two tracks
+    bg.fillStyle = '#e8ebee'; bg.fillRect(x0, y0 - 2, x1 - x0, 3);                                               // the far parapet
+    bg.fillStyle = '#9aa0a8'; bg.fillRect(x0, y0 + 9.5, x1 - x0, 1);                                             // between the tracks
+    const train = window.WAArt && window.WAArt.sprite;
+    for (const east of [false, true]) {                                                                          // the far track west, the near track east
+      const tx = lrtPos(m, now, east) * T + 8 - ox, ty = y0 + (east ? 18 : 9);
+      if (train) train('x_lrt_train', bg, tx, ty, LRT_K * 4);
+    }
+    for (const st of L.stations) {                                                                               // the platforms' roofs, over the deck
+      const cx = st.x * T + 8 - ox; if (cx < -100 || cx > view.bw + 100) continue;
+      bg.fillStyle = 'rgba(30,74,154,.92)'; bg.beginPath(); bg.moveTo(cx - 52, y0 + 1); bg.lineTo(cx - 48, y0 - 5); bg.lineTo(cx + 48, y0 - 5); bg.lineTo(cx + 52, y0 + 1); bg.closePath(); bg.fill();
+      bg.fillStyle = '#ffffff'; bg.font = 'bold 3.6px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText(`${st.name.toUpperCase()} STATION`, cx, y0 - 1.2); bg.textAlign = 'left';
+    }
+    bg.fillStyle = '#e4e8ec'; bg.fillRect(x0, y0 + D - 4, x1 - x0, 4);                                          // the near parapet hides the rails
+    bg.fillStyle = '#f4f6f8'; bg.fillRect(x0, y0 + D - 4, x1 - x0, 0.8);
+    const g2 = bg.createLinearGradient(0, y0 + D, 0, y0 + D + 6); g2.addColorStop(0, '#a4aab2'); g2.addColorStop(1, '#7a8088');
+    bg.fillStyle = g2; bg.fillRect(x0, y0 + D, x1 - x0, 6);                                                       // the deck's face
+    bg.fillStyle = 'rgba(0,0,0,.12)'; for (let x = Math.floor((x0 + ox) / 48) * 48 - ox; x < x1; x += 48) bg.fillRect(x, y0 + D, 0.8, 6);   // its joints
+    bg.restore();
+  }
+  async function lrtAsk(m) {
+    const V = window.WAMaps.voltaris, list = (V && V.lrt ? V.lrt.stations : []).filter((s) => s.id !== m.id);
+    const n = await say(['The next train is coming in. Where would you like to ride to?'], { who: 'Voltaris LRT', choices: [...list.map((s) => `${s.name} Station`), 'Not now'] });
+    if (n < 0 || n >= list.length) return;
+    LRT_DEST = list[n];
+    const tr = window.WAMaps.lrt_train; for (const w of tr.warps) if (w.lrt) { w.to = LRT_DEST.id; w.tx = 16; w.ty = 9; w.dir = 'down'; }
+    await fadeTo(async () => { P.map = 'lrt_train'; P.x = 11; P.y = 6; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; placeBuddy(); savePos(true); });
+    toast(`Next stop: ${LRT_DEST.name} Station. Step out through the doors when you are ready.`, 4200);
+  }
   function drawGondola(cx, cy, C, now, moving) {
     const sway = moving ? Math.sin(now / 500) * 0.05 : 0;
     bg.save(); bg.translate(Math.round(cx), Math.round(cy - 4)); bg.rotate(sway);
@@ -1631,14 +1684,41 @@
     if (open(0, -1)) rail(false, 2); if (open(0, 1)) rail(false, T - 1);
   }
   // A river pouring off an island's edge: a fall of water into the clouds, thinning to spray as it goes.
-  function skyFall(m, x, y, dx, dy, now) {
-    let k = 0; while (k < 8 && m.t[y - k - 1] && m.t[y - k - 1][x] === ';') k++;
-    const T = 16, a = Math.max(0, 1 - k / 6), w = T * (0.9 - k * 0.06);
-    const gr = bg.createLinearGradient(0, dy, 0, dy + T); gr.addColorStop(0, `rgba(170,214,250,${(0.9 * a).toFixed(3)})`); gr.addColorStop(1, `rgba(200,230,255,${(0.9 * Math.max(0, a - 0.17)).toFixed(3)})`);
-    bg.fillStyle = gr; bg.fillRect(dx + (T - w) / 2, dy, w, T);
-    bg.fillStyle = `rgba(255,255,255,${(0.75 * a).toFixed(3)})`;
-    for (let i = 0; i < 4; i++) { const sx = dx + (T - w) / 2 + ((i * 5 + x * 3) % Math.max(2, Math.floor(w - 1))), sy = dy + ((now / 9 + i * 13 + x * 7) % T); bg.fillRect(Math.round(sx), Math.round(sy), 1, 3); }
-    if (!(m.t[y + 1] && m.t[y + 1][x] === ';')) for (let i = 0; i < 5; i++) { const q = ((now / 1300) + i / 5) % 1; bg.fillStyle = `rgba(255,255,255,${(0.35 * (1 - q) * Math.max(0.3, a)).toFixed(3)})`; bg.beginPath(); bg.arc(dx + 8 + Math.sin(i * 2.1 + now / 900) * 6, dy + T + q * 10, 3 + q * 6, 0, Math.PI * 2); bg.fill(); }
+  function skyFall(m, x, y, dx, dy, now) {   // (release 40: soft-edged, smooth streaks, a mist at its foot)
+    if (!m._fallTop) {   // each fall's top row: the whole fall fades as one sheet (no step from column to column)
+      m._fallTop = new Map(); const seen = new Set();
+      for (let yy = 0; yy < m.h; yy++) for (let xx = 0; xx < m.w; xx++) {
+        if (m.t[yy][xx] !== ';' || seen.has(yy * m.w + xx)) continue;
+        const q = [[xx, yy]], cells = []; seen.add(yy * m.w + xx); let top = yy;
+        while (q.length) { const [a, b] = q.pop(); cells.push(b * m.w + a); top = Math.min(top, b); for (const [dx2, dy2] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i2 = a + dx2, j2 = b + dy2; if (m.t[j2] && m.t[j2][i2] === ';' && !seen.has(j2 * m.w + i2)) { seen.add(j2 * m.w + i2); q.push([i2, j2]); } } }
+        for (const c2 of cells) m._fallTop.set(c2, top);
+      }
+    }
+    const k = y - (m._fallTop.get(y * m.w + x) ?? y);
+    const T = 16, a = Math.max(0, 1 - k / 6.5), w = T * (0.98 - k * 0.05), cx = dx + 8, last = !(m.t[y + 1] && m.t[y + 1][x] === ';');
+    const side = (dd) => m.t[y] && m.t[y][x + dd] === ';';
+    const l = side(-1) ? dx : cx - w / 2, r = side(1) ? dx + T : cx + w / 2;
+    const hg = bg.createLinearGradient(l, 0, r, 0);
+    hg.addColorStop(0, `rgba(190,226,255,${side(-1) ? (0.86 * a).toFixed(3) : 0})`); hg.addColorStop(0.25, `rgba(196,230,255,${(0.86 * a).toFixed(3)})`);
+    hg.addColorStop(0.5, `rgba(232,246,255,${(0.94 * a).toFixed(3)})`); hg.addColorStop(0.75, `rgba(176,216,250,${(0.86 * a).toFixed(3)})`); hg.addColorStop(1, `rgba(176,216,250,${side(1) ? (0.86 * a).toFixed(3) : 0})`);
+    const vg = bg.createLinearGradient(0, dy, 0, dy + T), a1 = Math.max(0, 1 - (k + 1) / 6.5);
+    bg.save(); bg.fillStyle = hg; for (let s2 = 0; s2 < 8; s2++) { bg.globalAlpha = Math.min(1, (a > 0 ? (a + (a1 - a) * (s2 + 0.5) / 8) / a : 0)); bg.fillRect(l, dy + s2 * 2, r - l, 2); } bg.globalAlpha = 1;   // fading smoothly down the fall
+    vg.addColorStop(0, 'rgba(255,255,255,0)'); vg.addColorStop(1, `rgba(255,255,255,${(0.18 * (1 - a)).toFixed(3)})`); bg.fillStyle = vg; bg.fillRect(l, dy, r - l, T);
+    bg.lineCap = 'round';
+    for (let i = 0; i < 7; i++) {
+      const sx = l + 1.5 + ((i * 37 + x * 11) % Math.max(3, Math.floor(r - l - 3))), sy = dy + ((now / 6 + i * 29 + x * 13 + y * 5) % (T + 8)) - 8;
+      bg.strokeStyle = `rgba(255,255,255,${(0.6 * a).toFixed(3)})`; bg.lineWidth = 0.7; bg.beginPath(); bg.moveTo(sx, sy); bg.lineTo(sx, sy + 6); bg.stroke();
+    }
+    if (!(m.t[y - 1] && m.t[y - 1][x] === ';')) {   // the lip: white water curling over the edge, softly rounded
+      const lg2 = bg.createLinearGradient(0, dy - 3, 0, dy + 6); lg2.addColorStop(0, 'rgba(255,255,255,0)'); lg2.addColorStop(0.45, 'rgba(255,255,255,.85)'); lg2.addColorStop(1, 'rgba(255,255,255,0)');
+      bg.fillStyle = lg2; bg.beginPath(); bg.ellipse(dx + 8, dy + 1.5, 9.5, 4, 0, 0, Math.PI * 2); bg.fill();
+    }
+    if (last) for (let i = 0; i < 6; i++) {
+      const q = ((now / 1500) + i / 6) % 1, px = cx + Math.sin(i * 2.1 + now / 900) * 6, py = dy + T * 0.6 + q * 10, rr = 4 + q * 9;
+      const mg = bg.createRadialGradient(px, py, 0, px, py, rr); mg.addColorStop(0, `rgba(255,255,255,${(0.35 * (1 - q)).toFixed(3)})`); mg.addColorStop(1, 'rgba(255,255,255,0)');
+      bg.fillStyle = mg; bg.beginPath(); bg.arc(px, py, rr, 0, Math.PI * 2); bg.fill();
+    }
+    bg.restore();
   }
 
   // Release 29e: the Solstice Desert's ground in more detail. Cliffs of banded rock stand up in 2.5D (a lit top, a face of
@@ -1790,12 +1870,15 @@
     bg.fillStyle = m.dark ? '#120d0a' : m.indoor ? '#2a201a' : '#1f5a2e'; bg.fillRect(0, 0, view.bw, view.bh);
     const skyOn = !!(m.celestial && SKY && mode !== 'title'); // release 29b: the open sky under and round the islands
     if (skyOn) SKY.back(bg, m, ox, oy, view.bw, view.bh, now);
+    if (m.backdrop) { const im = window.WAArt && window.WAArt.pic(m.backdrop); if (im) { const sm = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true; bg.drawImage(im, -ox, -oy, m.w * T, m.h * T); bg.imageSmoothingEnabled = sm; } }
+    const isles = !!(skyOn && window.WAArt && window.WAArt.islands(bg, m, ox, oy, view.bw, view.bh)); // release 40: the rock under the islands, rounded
     const x0 = Math.max(0, Math.floor(ox / T) - 1), y0 = Math.max(0, Math.floor(oy / T) - 1);
     const x1 = Math.min(m.w - 1, Math.ceil((ox + view.bw) / T) + 1), y1 = Math.min(m.h - 1, Math.ceil((oy + view.bh) / T) + 2);
     const things = [];
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const c = m.t[y][x], v = (x * 7 + y * 13) % 8;
       const dx = x * T - ox, dy = y * T - oy;
+      if (m.backdrop) continue;   // release 40: a room drawn whole from its approved picture
       let ground = groundOf(m, x, y);
       if (m.hall) { hallTile(m, c, x, y, dx, dy, now, things); continue; } // release 29c
       const ember = m.id === 'emberfall', RG = window.WARegion;
@@ -1803,10 +1886,10 @@
       const dec = !!(ART && ART.deco(things, m, c, x, y, dx, dy, v, now, bg)); // release 38c: the decorations from the approved designs
       if (!art && !(skyOn && (c === '_' || c === ';'))) bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W' && !art) waterLook(m, x, y, dx, dy, now);
-      if (skyOn && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') isleUnder(m, x, y, dx, dy); // release 29b
+      if (skyOn && !isles && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') isleUnder(m, x, y, dx, dy); // release 29b
       if (skyOn && c === ';') skyFall(m, x, y, dx, dy, now);
-      if (skyOn && c === 'Q') skyBridge(m, x, y, dx, dy); // release 29c: rope rails and posts
-      if (skyOn && c === 'T') { const w = Math.sin(x * 0.45 + y * 0.18 - (now / 380) * SKY.wind()); if (w > 0.55) { bg.fillStyle = `rgba(255,255,236,${((w - 0.55) * 0.6).toFixed(3)})`; bg.fillRect(dx, dy, 16, 16); } } // the wind rolling over the grass
+      if (skyOn && c === 'Q' && !art) skyBridge(m, x, y, dx, dy); // release 29c: rope rails and posts (40: the approved bridge when the new art is up)
+      // (release 40: the old wind shimmer lit whole squares at a time; gone)
       if (m.desert && DSRT && ground === 'dS' && !art) DSRT.shade(bg, m, x, y, dx, dy); // release 29c: the dunes
       if (m.desert && !art) desertTile(m, c, ground, x, y, dx, dy, now); // release 29e (38: the new art draws its own cliffs and shade)
       if (!skyOn && m.celestial && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') { // release 26c: the floating island's underside
@@ -1907,6 +1990,7 @@
       const tp = window.WATown.PROP_OF[c];
       if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); const nk = m.z[y][x] === 'hoshiyuki' ? null : ({ lantern: ember ? 'p_r2_ember_lamp' : 'p_classic_lamp_post', streetlight: 'p_street_lamp', bench: 'p_park_bench', bikes: 'p_bicycle_rack', planter: 'p_flower_planter', parasol: ember ? 'p_r2_ember_parasol' : 'p_parasol_table' })[tp]; things.push({ y: y * T + 13, draw: () => { if (!(nk && ART && ART.sprite(nk, bg, dx + 8, dy + 15, 1, 2))) bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height); } }); }
     }
+    if (window.WAArt) window.WAArt.mountains(bg, m, ox, oy, view.bw, view.bh);   // release 40: the mountains, over the ground, under everything standing
     for (const b of m.buildings) {
       if (window.WAArt && window.WAArt.building(things, m, b, ox, oy, view.bw, view.bh, now, bg, nightNow())) continue; // release 38b: the new buildings, standing still
       if (window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D (26b: the desert's too)
@@ -2057,8 +2141,27 @@
       const pts = [m.cable.a, ...m.cable.pylons, m.cable.b].map(([cx, cy], i, all) => [cx * T + 8 - ox, cy * T + 16 - oy - (i === 0 || i === all.length - 1 ? 30 : 34)]);
       for (const off of [0, 3]) { bg.strokeStyle = off ? '#5a6270' : '#3a404c'; bg.lineWidth = 1; bg.beginPath(); pts.forEach(([px0, py0], i) => { if (!i) bg.moveTo(px0, py0 + off); else { const [qx, qy] = pts[i - 1]; bg.quadraticCurveTo((qx + px0) / 2, (qy + py0) / 2 + 6 + off, px0, py0 + off); } }); bg.stroke(); }
     });
+    // Release 40 (the owner: "cable car in snow region should also be seen moving without players riding it"): two empty
+    // gondolas always going to and fro along the cable, one each way, waiting a moment at each end.
+    if (m.cable && !(CABLE && CABLE.phase === 'ride')) {
+      const pts = [m.cable.a, ...m.cable.pylons, m.cable.b].map(([cx, cy], i, all) => [cx * T + 8, cy * T + 16 - (i === 0 || i === all.length - 1 ? 30 : 34)]);
+      const len = []; let tot = 0; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); len.push(d); tot += d; }
+      const at = (u) => { let d = u * tot; for (let i = 0; i < len.length; i++) { if (d <= len[i]) { const f = d / len[i], [ax, ay] = pts[i], [bx, by] = pts[i + 1]; return [ax + (bx - ax) * f, ay + (by - ay) * f + Math.sin(f * Math.PI) * 6]; } d -= len[i]; } return pts[pts.length - 1]; };
+      const period = Math.max(30000, tot * 90);
+      for (const off of [0, 0.5]) {
+        const ph = ((now / period) + off) % 1, u = ph < 0.45 ? ph / 0.45 : ph < 0.5 ? 1 : ph < 0.95 ? 1 - (ph - 0.5) / 0.45 : 0;
+        if (u <= 0.02 || u >= 0.98) continue;   // waiting at a station: drawn there by its dock
+        const [gx, gy] = at(u);
+        things.push({ y: 1e7 + gy, draw: () => drawGondola(gx - ox, gy - oy + 14, null, now, true) });
+      }
+    }
     if (m.dock) things.push({ y: m.dock[1] * T + 14, draw: () => drawGondola(m.dock[0] * T + 8 - ox, m.dock[1] * T + 4 - oy, CABLE && CABLE.phase === 'wait' ? CABLE : null, now) });
     if (CABLE && CABLE.phase === 'ride' && m.cable) things.push({ y: 1e8, draw: () => drawGondola(P.px + 8 - ox, P.py + 16 - oy - CABLE.lift, CABLE, now, true) });
+    if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
+    if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
+      const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);
+      bg.fillStyle = '#f2c12e'; bg.font = 'bold 6px Arial, sans-serif'; bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.fillText(`NEXT: ${LRT_DEST.name.toUpperCase()} STATION`, x + 45, y + 5); bg.textAlign = 'left'; bg.textBaseline = 'alphabetic';
+    });
     // The keep's chandeliers (release 19k): gold rings of candles hanging over the halls, a warm glow below.
     if (m.chandeliers) over.push(() => {
       for (const [cx0, cy0] of m.chandeliers) {
@@ -2346,6 +2449,7 @@
     const holder = gateShut(m, fx, fy);
     if (holder) { talk(holder); return true; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
+    if (sign && sign.lrt) { lrtAsk(m); return true; }   // release 40: up to the platform
     if (sign && sign.lore) { storyRead(sign); return true; } // release 23e
     if (sign && sign.secret) { secretStory(sign); return true; }
     if (sign && sign.mirror != null) { mirrorTouch(sign); return true; }

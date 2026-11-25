@@ -30,6 +30,8 @@ def items():
     for st in ('desert', 'sky'):
         for sz, k in (('s', 0.55), ('m', 0.75), ('l', 1.0)):
             for w in (3, 4): out.append([f'g_{st}_{sz}_{w}', GD.garden(w, 2, st, k, 7)])
+    # release 40: the city's pavement beds, flat ones and one with a small tree
+    out += [['g_city_bed_2', GD.garden(2, 1, 'city', 0, 12)], ['g_city_bed_3', GD.garden(3, 1, 'city', 0, 11)], ['g_city_tree_3', GD.garden(3, 1, 'city', 0.42, 13)]]
     # release 38g (approved 26 Nov 2026): the cave things and the two stairways down
     out += [['cd_stalagmites', CD.stalagmites()], ['cd_crystal_purple', CD.crystal_cluster('#b07aff', 33)], ['cd_crystal_blue', CD.crystal_cluster('#7ad8ff', 34)],
             ['cd_crystal_amber', CD.crystal_cluster('#ffb84a', 35)], ['cd_mushrooms', CD.mushroom_patch()], ['cd_mushrooms_teal', CD.mushroom_patch('#78d8a8', 38)],

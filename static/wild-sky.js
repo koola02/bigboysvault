@@ -63,9 +63,9 @@
     const key = `${seed}|${kind}|${w}|${h}|${bucket}`;
     if (cloudCache.has(key)) return cloudCache.get(key);
     if (cloudCache.size > 400) cloudCache.clear();
-    const pad = 6, c = document.createElement('canvas'); c.width = w + pad * 2; c.height = h + pad * 2;
+    const pad = 6, K = 3, c = document.createElement('canvas'); c.width = (w + pad * 2) * K; c.height = (h + pad * 2) * K;   // (release 40: drawn at three times the size, shown smoothed)
     const g = c.getContext('2d'), r = seq(seed);
-    g.translate(pad, pad);
+    g.scale(K, K); g.translate(pad, pad);
     const n = kind === 'bank' ? 9 + Math.floor(r() * 5) : kind === 'wisp' ? 6 + Math.floor(r() * 4) : 5 + Math.floor(r() * 4);
     const puffs = [];
     for (let i = 0; i < n; i++) {
@@ -94,9 +94,9 @@
     let out = c;
     try { // soft edges
       const s = document.createElement('canvas'); s.width = c.width; s.height = c.height;
-      const q = s.getContext('2d'); q.filter = kind === 'wisp' ? 'blur(2.2px)' : 'blur(0.8px)'; q.drawImage(c, 0, 0); out = s;
+      const q = s.getContext('2d'); q.filter = kind === 'wisp' ? `blur(${2.2 * K}px)` : `blur(${0.8 * K}px)`; q.drawImage(c, 0, 0); out = s;
     } catch (_) { /* no filters: sharper edges */ }
-    out.pad = pad;
+    out.pad = pad; out.lw = w + pad * 2; out.lh = h + pad * 2;
     cloudCache.set(key, out);
     return out;
   }
@@ -108,8 +108,9 @@
     if (isleCache.has(key)) return isleCache.get(key);
     if (isleCache.size > 120) isleCache.clear();
     const r = seq(seed), top = Math.max(6, Math.round(w * (0.18 + r() * 0.08))), under = Math.round(w * (0.55 + r() * 0.35));
-    const c = document.createElement('canvas'); c.width = w + 4; c.height = top + under + 24;
-    const g = c.getContext('2d'), cx = w / 2 + 2, ty = 22;
+    // (release 40: drawn at four times the size and shown smoothed, so the far islands are no longer blocky)
+    const K = 4, c = document.createElement('canvas'); c.width = (w + 4) * K; c.height = (top + under + 24) * K;
+    const g = c.getContext('2d'), cx = w / 2 + 2, ty = 22; g.scale(K, K);
     const h = (col) => css(mix(col, pal.hor, haze));
     // The rock underneath, narrowing to a point: layers of stone, roots hanging.
     g.fillStyle = h([120, 104, 92]);
@@ -142,7 +143,7 @@
       const ax = cx + (r() - 0.5) * w * 0.3, by = ty + top * 0.42, aw = w * 0.22;
       g.strokeStyle = h([226, 220, 206]); g.lineWidth = 2.5; g.beginPath(); g.moveTo(ax - aw / 2, by); g.lineTo(ax - aw / 2, by - aw * 0.6); g.arc(ax, by - aw * 0.6, aw / 2, Math.PI, 1.7 * Math.PI); g.stroke();
     }
-    const out = { c, cx, ty, top, under, w, fall: r() < 0.55 ? cx + (r() - 0.5) * w * 0.6 : null };
+    const out = { c, cw: w + 4, ch: top + under + 24, cx, ty, top, under, w, fall: r() < 0.55 ? cx + (r() - 0.5) * w * 0.6 : null };
     isleCache.set(key, out);
     return out;
   }
@@ -431,7 +432,7 @@
         for (let ix = x; ix < W; ix += PX) for (let iy = y; iy < H; iy += PY) {
           if (ix + w + 12 < 0 || iy + h + 12 < 0) continue;
           const im = cloud(sd, o.kind, w, h, p2, bucket);
-          c.globalAlpha = o.alpha; c.drawImage(im, Math.round(ix - im.pad), Math.round(iy - im.pad));
+          c.globalAlpha = o.alpha; const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = true; c.drawImage(im, ix - im.pad, iy - im.pad, im.lw, im.lh); c.imageSmoothingEnabled = sm;
         }
       }
       c.globalAlpha = 1;
@@ -441,9 +442,9 @@
       for (let i = 0; i < o.n; i++) {
         const bx = r() * PX, by = r() * PY, w = Math.round(o.w[0] + r() * (o.w[1] - o.w[0])), sd = Math.floor(r() * 99999), bob = r() * TAU;
         const I = isle(sd, w, pal, bucket, o.haze);
-        const x = wrap(bx - ox * o.f + o.drift, PX) - I.c.width, y = wrap(by - oy * o.f, PY) - I.c.height + Math.sin(now / 3000 + bob) * 2;
+        const x = wrap(bx - ox * o.f + o.drift, PX) - I.cw, y = wrap(by - oy * o.f, PY) - I.ch + Math.sin(now / 3000 + bob) * 2;
         for (let ix = x; ix < W; ix += PX) for (let iy = y; iy < H; iy += PY) {
-          if (ix + I.c.width < 0 || iy + I.c.height + 80 < 0) continue;
+          if (ix + I.cw < 0 || iy + I.ch + 80 < 0) continue;
           if (I.fall != null) { // its waterfall, falling and fading into the clouds
             const fx = Math.round(ix + I.fall), top = iy + I.ty + I.top * 0.55, len = 36 + w * 0.6;
             const gr = c.createLinearGradient(0, top, 0, top + len); gr.addColorStop(0, css(mix([200, 232, 255], pal.hor, o.haze), 0.85)); gr.addColorStop(1, css(mix([230, 244, 255], pal.hor, o.haze), 0));
@@ -451,7 +452,7 @@
             c.fillStyle = css(mix([255, 255, 255], pal.hor, o.haze), 0.55);
             for (let k = 0; k < 3; k++) { const yy = top + wrap(now / 14 + k * len / 3, len); c.fillRect(fx, yy, 1, 3); }
           }
-          c.drawImage(I.c, Math.round(ix), Math.round(iy));
+          const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = true; c.drawImage(I.c, ix, iy, I.cw, I.ch); c.imageSmoothingEnabled = sm;
         }
       }
     }
@@ -462,7 +463,7 @@
       for (const lc of lowClouds) {
         const x = lc.x + Math.sin(now / 9000 * (0.6 + lc.drift / 20) + lc.ph) * lc.drift - ox, y = lc.y - oy;
         if (x < -lc.w - 20 || y < -40 || x > W + lc.w || y > H + 40) continue;
-        things.push({ y: lc.y + 6, draw: (c) => { const im = cloud(lc.seed, 'bank', lc.w, lc.h, pal, bucket); const cc = c || kit.ctx(); cc.globalAlpha = 0.62 + 0.12 * Math.sin(now / 4000 + lc.ph); cc.drawImage(im, Math.round(x - lc.w / 2 - im.pad), Math.round(y - lc.h * 0.7 - im.pad)); cc.globalAlpha = 1; } });
+        things.push({ y: lc.y + 6, draw: (c) => { const im = cloud(lc.seed, 'bank', lc.w, lc.h, pal, bucket); const cc = c || kit.ctx(); cc.globalAlpha = 0.62 + 0.12 * Math.sin(now / 4000 + lc.ph); const sm = cc.imageSmoothingEnabled; cc.imageSmoothingEnabled = true; cc.drawImage(im, x - lc.w / 2 - im.pad, y - lc.h * 0.7 - im.pad, im.lw, im.lh); cc.imageSmoothingEnabled = sm; cc.globalAlpha = 1; } });
       }
       // Flyers at the islands' height, and those resting on pillars and roofs: in the map's order too.
       for (const f of flyers) {
@@ -484,7 +485,7 @@
         c.fillStyle = gr; c.fillRect(x0, y0, w, 34);
       }
       // Clouds drifting over everything, close: the temples show through them.
-      for (const fc of fronts) { const im = cloud(fc.seed, 'heap', fc.w, fc.h, pal, bucket); c.globalAlpha = fc.a; c.drawImage(im, Math.round(fc.x), Math.round(fc.y)); }
+      for (const fc of fronts) { const im = cloud(fc.seed, 'heap', fc.w, fc.h, pal, bucket); c.globalAlpha = fc.a; const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = true; c.drawImage(im, fc.x, fc.y, im.lw, im.lh); c.imageSmoothingEnabled = sm; }
       c.globalAlpha = 1;
       // The sun's rays slanting through the clouds (gold at dawn and dusk; none at night).
       if (pal.sun > 0) {

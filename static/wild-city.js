@@ -299,10 +299,20 @@
       }
       case 'tlight': {
         shadow(3, 1.5);
-        px(7, -8, 2, 22, '#2a2e36'); px(4, -16, 8, 10, '#1a1c22');
         const [go, st] = lightGo(p.j, now), mine = go === p.axis;
         const on = (k) => (mine ? st === k : k === 'r');
-        px(6, -15, 4, 2, on('r') ? '#ff4040' : '#4a1a1a'); px(6, -12, 4, 2, on('a') ? '#ffb020' : '#4a3a10'); px(6, -9, 4, 2, on('g') ? '#40e060' : '#103a18');
+        // (release 40: drawn smooth: a round pole, a rounded housing with hoods, lit lenses that glow)
+        ctx.save(); ctx.translate(x, y);
+        const pg = ctx.createLinearGradient(6.6, 0, 9.4, 0); pg.addColorStop(0, '#5a606a'); pg.addColorStop(0.5, '#8a909a'); pg.addColorStop(1, '#3a3e46');
+        ctx.fillStyle = pg; ctx.fillRect(6.8, -8, 2.4, 22.5); ctx.fillStyle = '#2a2e36'; ctx.fillRect(5.6, 13.6, 4.8, 1.4);
+        ctx.fillStyle = '#1c1f25'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(4.2, -17, 7.6, 11.5, 1.6) : ctx.rect(4.2, -17, 7.6, 11.5); ctx.fill();
+        for (const [k, yy, col, off] of [['r', -14.6, '#ff4a3a', '#3a1614'], ['a', -11.3, '#ffb428', '#3a2c10'], ['g', -8, '#3ae070', '#0e2e18']]) {
+          const lit = on(k);
+          if (lit) { const gl = ctx.createRadialGradient(8, yy, 0, 8, yy, 4.5); gl.addColorStop(0, col + 'aa'); gl.addColorStop(1, col + '00'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(8, yy, 4.5, 0, Math.PI * 2); ctx.fill(); }
+          ctx.fillStyle = lit ? col : off; ctx.beginPath(); ctx.arc(8, yy, 1.35, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0c0d10'; ctx.beginPath(); ctx.arc(8, yy - 0.6, 1.8, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+        }
+        ctx.restore();
         break;
       }
       case 'busstop': {

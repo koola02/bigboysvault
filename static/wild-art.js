@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '39d', BASE = '/arcade/wild-adventures/art/';
+  const V = '40l', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -55,6 +55,9 @@
       case '3': return { w: 'lava' };
       case 'M': case 'N': return { k: m.snowy ? 'snowrock' : 'rock' };
       case 'C': return F('cave_floor');
+      case '7': return F('cave_floor', '#2a2036', 0.55);   // release 40: the Obsidian Cavern's dark glassy floor
+      case 'U': return F('dirt_path', '#c8b48a', 0.3);     // release 40: the worn ground at a cave's way out
+      case 'V': return F('cave_floor', '#4a3e36', 0.35);
       case 'D': return F('cave_floor', '#3a2420', 0.45);
       case 'c': return { k: 'cave' };
       case 'w': return F('wood_floor');
@@ -62,6 +65,8 @@
       case 'J': return { ...F('asphalt_road'), road: 2 };
       case 'd': case '6': return F('wooden_deck');
       case 'Q': return m.indoor ? null : { bridge: 1 };
+      case 'cQ': return { bridge: 1, sky: 1 };   // release 40: a bridge between the islands, over open sky
+      case 'eQ': return { bridge: 1, w: 'lava' };   // release 40: a bridge over the lava
       case '1': return F('volcanic_ash');
       case '2': return F('dry_grass', '#6a4a30', 0.35);
       case '4': return { k: 'basalt' };
@@ -73,7 +78,7 @@
       // release 39: the way to the Gym ({) and the way to the Arena (}), each town's own
       case '{': case '}': { const W = GRAND[m.id] || GRAND.valley; const v = W[g === '{' ? 0 : 1]; return F(v[0], v[1], v[2]); }
       case 'fG': case 'fF': return F('snow');
-      case 'fT': return F('tall_grass', '#dcecf6', 0.68);
+      case 'fT': return F('tall_grass', '#eef4f8', 0.8);   // (release 40: frosted, not green squares on the snow)
       case 'fS': return F('ice');
       case 'fP': return F('snow', '#9ab0c8', 0.3);
       case 'fL': return F('cobblestone', '#eef4fa', 0.35);
@@ -319,11 +324,12 @@
     const animated = !!(d.w || d.bridge);
     const f = animated ? Math.floor(now / 320) % 4 : 0;
     const key = `${gcode}|${m.id}|${x & 3}|${y & 3}|${f}|${sig}` + (d.road ? `|${roadSig(m, x, y, groundOf)}` : '') + (d.w || d.bridge ? `|${x},${y}` : '');
-    let cv = cache.get(key);
+    const skyKey = m.celestial ? '|' + Object.values(DIRS).map(([a, b]) => { const c = m.t[y + b] && m.t[y + b][x + a]; return c !== undefined && SKYC(c) ? 1 : 0; }).join('') : '';   // (release 40: which sides look into the sky, so an island's edge is never taken from an inland copy)
+    let cv = cache.get(key + skyKey);
     if (!cv) {
       cv = cnv(); const g = cv.getContext('2d');
       if (!compose(g, m, x, y, d, n, f, groundOf)) return false;
-      cache.set(key, cv);
+      cache.set(key + skyKey, cv);
       if (cache.size > 1600) { for (const k of cache.keys()) { cache.delete(k); if (cache.size <= 1300) break; } }
     }
     const was = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true; bg.drawImage(cv, dx, dy, 16, 16); bg.imageSmoothingEnabled = was;
@@ -338,6 +344,7 @@
     const sx = (x & 3) * 64, sy = (y & 3) * 64;
     if (d.k) return cliffInto(g, m, d, sx, x, y, n, f);
     const isW = (e) => e && (e.w || e.bridge);
+    if (d.bridge && d.sky) { bridgeInto(g, x, y, n); return true; }   // nothing under it but the sky
     if (d.w || d.bridge) {
       const natural = (e) => e && !isW(e) && (e.k ? NATURAL(e.k) : !!(e.t && SOFT[e.t]));
       const sides = ['N', 'S', 'W', 'E'].filter((s) => n[s] && !isW(n[s]) && !natural(n[s]) && !(d.w === 'lava'));
@@ -415,7 +422,114 @@
     // the ground at a cliff's foot lies in its shadow
     if (n.N && n.N.k && !n.N.top && !NATURAL(n.N.k)) band(g, 'N', 16, '0,0,0', 0.45, 0);
     if (d.road) roadInto(g, m, x, y, d, n, groundOf);
-    if (d.reeds) reedsInto(g, x, y, d.reeds === 2);
+    if (d.reeds) {   // (release 40: the reeds thin out towards ground without reeds, never a square patch of them)
+      const c = shares(n, (q) => q && q.reeds, 1);
+      if (Math.min(...c) >= 1) reedsInto(g, x, y, d.reeds === 2);
+      else { const rc = cnv(), rg = rc.getContext('2d'); reedsInto(rg, x, y, d.reeds === 2); rg.globalCompositeOperation = 'destination-in'; rg.drawImage(smoothMask(c, sx, sy, 1), 0, 0); g.drawImage(rc, 0, 0); }
+    }
+    if (m.celestial) skyEdge(g, m, x, y, sx, sy);
+    return true;
+  }
+  // Release 40 (the owner, 26 Nov 2026: "Celestial highlands still have so many hard square edges, specially that this
+  // place is on a floating island"): where an island meets the open sky its ground ends in a rounded, broken outline
+  // (the same shared-corner field as every other edge), never a square; the rock under it hangs from that outline
+  // (`islands` below).
+  const SKYC = (c) => c === '_' || c === ';';
+  function skyEdge(g, m, x, y, sx, sy) {
+    const sk = (a, b) => { const c = m.t[y + b] && m.t[y + b][x + a]; return c === undefined ? false : SKYC(c); };
+    if (![[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].some(([a, b]) => sk(a, b))) return;
+    const o = (a, b) => (sk(a, b) ? 0 : 1);
+    const c = [(1 + o(0, -1) + o(-1, 0) + o(-1, -1)) / 4, (1 + o(0, -1) + o(1, 0) + o(1, -1)) / 4, (1 + o(0, 1) + o(-1, 0) + o(-1, 1)) / 4, (1 + o(0, 1) + o(1, 0) + o(1, 1)) / 4];
+    // a soft light lip just inside the edge (grass catching the sky light), then the cut
+    const lip = cnv(), lg = lip.getContext('2d'); lg.fillStyle = 'rgba(255,255,250,.28)'; lg.fillRect(0, 0, 64, 64);
+    lg.globalCompositeOperation = 'destination-out'; lg.drawImage(smoothMask(c.map((v) => Math.min(1, v + 0.16)), sx, sy, 1.5), 0, 0);
+    g.drawImage(lip, 0, 0);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(smoothMask(c, sx, sy, 1.5), 0, 0); g.globalCompositeOperation = 'source-over';
+  }
+  // The rock under the islands: from every edge that looks down into the sky it hangs in a deep, rounded keel, deepest
+  // under the middle of the island and tapering to nothing at its ends: a lip of grass and roots, a band of earth, then
+  // layered rock, lit from the left and darkening downwards, with hanging roots, vines and the odd glowing crystal.
+  // Drawn behind the ground, a chunk of 16 × 16 squares at a time (twice the game's resolution), kept once made.
+  const ICH = new Map(); let ICHq = 0;
+  const ROCK = [[146, 132, 118], [122, 108, 98], [98, 86, 80], [72, 64, 62]];
+  function islandChunk(m, cx, cy) {
+    const S = 2, N = 16, P = N * 16 * S, c = cnv(P, P), g = c.getContext('2d'), im = g.createImageData(P, P), D = im.data;
+    const isSky = (x, y) => { const r = m.t[y]; return !r || r[x] === undefined || SKYC(r[x]); };
+    const land = (x, y) => !isSky(x, y) && m.t[y][x] !== 'Q';   // (no rock under the bridges)
+    const X0 = cx * N, Y0 = cy * N;
+    // each edge square (land above, sky below): where its run of edge starts and ends (following the outline up or down
+    // a square where it steps), and the keel's foot at the square's middle; between square middles the foot is drawn
+    // straight, so the keel is one smooth mass with no seams at the squares
+    const at = (i, r) => (land(i, r - 1) && isSky(i, r) ? r : land(i, r - 2) && isSky(i, r - 1) ? r - 1 : land(i, r) && isSky(i, r + 1) ? r + 1 : null);
+    const memo = new Map();
+    function info(tx, ey) {
+      const k = tx * 4096 + ey; if (memo.has(k)) return memo.get(k);
+      const rows = new Map([[tx, ey]]);
+      let L = tx, R = tx, r = ey; while (L > tx - 30) { const q = at(L - 1, r); if (q == null) break; L--; r = q; rows.set(L, q); }
+      r = ey; while (R < tx + 30) { const q = at(R + 1, r); if (q == null) break; R++; r = q; rows.set(R, q); }
+      let sum = 0, cnt = 0; for (let i = tx - 3; i <= tx + 3; i++) if (rows.has(i)) { sum += rows.get(i); cnt++; }
+      let up = 0; while (up < 8 && land(tx, ey - 1 - up)) up++;
+      const big = Math.min(1, (R - L + 1) / 10) * Math.min(1, 0.45 + up / 6);
+      const o = { L, R, rows, big, mean: sum / cnt };
+      memo.set(k, o); return o;
+    }
+    const foot = (tx, ey, wx) => {                 // the keel's foot (world px at the game's scale) under column wx of square tx
+      const o = info(tx, ey), t = Math.min((wx - o.L * 16) / 16, ((o.R + 1) * 16 - wx) / 16);
+      const n1 = nzb((wx * S) >> 1, Math.round(o.mean) * 7);
+      const spike = Math.pow(Math.max(0, Math.sin(wx * 0.22 + o.mean * 1.7)), 8) * 14 * o.big;
+      const d = (Math.min(1, t / 3.2) ** 0.7) * (16 + 70 * o.big) * (0.8 + 0.4 * n1) + spike * Math.min(1, t);
+      return { y: o.mean * 16 + d, t, o };
+    };
+    for (let tx = X0 - 1; tx <= X0 + N; tx++) {
+      for (let ey = Y0 - 9; ey <= Y0 + N; ey++) {
+        if (!(land(tx, ey - 1) && isSky(tx, ey))) continue;
+        const o = info(tx, ey);
+        const mid = (i) => { const r = o.rows.get(i); return r == null ? null : foot(i, r, i * 16 + 8).y; };
+        const here = mid(tx), lft = mid(tx - 1), rgt = mid(tx + 1);
+        for (let px = 0; px < 16 * S; px++) {
+          const wx = tx * 16 * S + px, gx = wx - X0 * 16 * S; if (gx < 0 || gx >= P) continue;
+          const xg = wx / S, u = (xg - tx * 16) / 16;
+          const f0 = foot(tx, ey, xg);
+          let fy = f0.y;
+          if (u < 0.5 && lft != null) fy = lft + (here - lft) * (u + 0.5); else if (u >= 0.5 && rgt != null) fy = here + (rgt - here) * (u - 0.5);
+          if (f0.t < 1.2) fy = Math.min(fy, f0.y);                   // the ends still taper to nothing
+          const n2 = nz(wx, 37);
+          const bot = (fy + (n2 - 0.5) * 2.5) * S, top = (ey * 16 - 6) * S;
+          if (bot <= ey * 16 * S + S) continue;
+          const slope = (u < 0.5 ? (lft != null ? here - lft : 0) : (rgt != null ? rgt - here : 0)) / 16;   // > 0: the face turns to the left, to the light
+          const depthPx = bot - top;
+          for (let wy = top; wy < bot; wy++) {
+            const gy = wy - Y0 * 16 * S; if (gy < 0 || gy >= P) continue;
+            const k = (gy * P + gx) * 4; if (D[k + 3]) continue;
+            const ref = (o.mean * 16 - 6) * S, dy = (wy - top) / S, f = Math.max(0, Math.min(1, (wy - ref) / Math.max(1, bot - ref)));   // (shaded from the run's mean line: no seam where it steps)
+            const n1 = nzb(wx >> 2, wy >> 2);
+            let col;
+            if (dy < 7 + n2 * 2) col = [86 + n2 * 20, 120 + n2 * 22, 64];                  // the grass lip
+            else if (dy < 13 + n1 * 3) col = [118 - n2 * 14, 88 - n2 * 10, 62];            // earth
+            else { const band = Math.floor((wy / S + n1 * 8) / 7) % 4, r = ROCK[Math.min(3, Math.floor(f * 3.2))]; col = [r[0] - band * 5, r[1] - band * 5, r[2] - band * 3]; }
+            const sh = (1 - f * 0.45) * (1 + Math.max(-0.25, Math.min(0.25, slope * 0.35))) * (0.92 + nz(wx * 3, wy) * 0.16) * (bot - wy < 2 * S ? 0.7 : 1);
+            D[k] = Math.min(255, col[0] * sh); D[k + 1] = Math.min(255, col[1] * sh); D[k + 2] = Math.min(255, col[2] * sh); D[k + 3] = 255;
+          }
+          const hr = hsh(wx >> 2, ey) % 97;
+          if (hr < 5) { const rl = (6 + hr * 3) * S; for (let wy = ey * 16 * S + 8 * S; wy < Math.min(bot, ey * 16 * S + 8 * S + rl); wy++) { const gy = wy - Y0 * 16 * S + Math.round(Math.sin(wy * 0.15) * S); if (gy >= 0 && gy < P) { const k = (gy * P + gx) * 4; D[k] = 58; D[k + 1] = hr < 2 ? 96 : 44; D[k + 2] = hr < 2 ? 52 : 32; D[k + 3] = 255; } } }
+          if (hr === 50 && depthPx > 60 * S) { const cy0 = top + depthPx * 0.55 - Y0 * 16 * S; for (let a = -5 * S; a <= 5 * S; a++) for (let b = -2 * S; b <= 2 * S; b++) { const gy = Math.round(cy0 + a), gx2 = gx + b; if (gy < 0 || gy >= P || gx2 < 0 || gx2 >= P || Math.abs(b) > (5 * S - Math.abs(a)) * 0.45) continue; const k = (gy * P + gx2) * 4; D[k] = 168; D[k + 1] = 220; D[k + 2] = 250; D[k + 3] = 255; } }
+        }
+      }
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  function islands(bg, m, ox, oy, vw, vh) {
+    if (!noiseReady() || !m.celestial) return false;
+    const N = 16 * 16, c0 = Math.floor(ox / N), c1 = Math.floor((ox + vw) / N), r0 = Math.floor(oy / N), r1 = Math.floor((oy + vh) / N);
+    let made = 0;
+    const was = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true;
+    for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
+      const key = `${m.id}|${cx}|${cy}`; let ch = ICH.get(key);
+      if (!ch) { if (made++ > 1) continue; ch = islandChunk(m, cx, cy); ICH.set(key, ch); if (ICH.size > 60) ICH.delete(ICH.keys().next().value); }
+      bg.drawImage(ch, cx * N - ox, cy * N - oy, N, N);
+    }
+    bg.imageSmoothingEnabled = was;
     return true;
   }
   function roadInto(g, m, x, y, d, n, groundOf) {
@@ -498,6 +612,21 @@
   // footprint's width. They stand still (the old turning with the camera is gone) and are drawn in the map's depth order:
   // the footprint blocks, everything rising above it can be walked behind (the owner's rule). Smoke and steam move.
   let BINDEX = null;
+  // Release 40: the rock masses drawn as real mountains (tools/map_art/mountain.py): one picture per mass, over its
+  // squares and the ground round its foot, the peaks rising over the squares behind it.
+  let MTN = null;
+  fetch(`${BASE}mt_index.json?v=${V}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { MTN = j; for (const mm of Object.values(root.WAMaps || {})) if (j && j[mm.id]) mm._gc = null; }).catch(() => {});   // (the ground under them looked up again)
+  function mountains(bg, m, ox, oy, vw, vh) {
+    const list = MTN && MTN[m.id]; if (!list) return;
+    const was = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true;
+    for (const [name, tx, ty, tw, th] of list) {
+      const x = tx * 16 - ox, y = ty * 16 - oy;
+      if (x > vw || y > vh || x + tw * 16 < 0 || y + th * 16 < 0) continue;
+      const im = img(name); if (im) bg.drawImage(im, x, y, tw * 16, th * 16);
+    }
+    bg.imageSmoothingEnabled = was;
+  }
+  const hasMountains = (m) => !!(MTN && MTN[m.id]);
   fetch(`${BASE}bindex.json?v=${V}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { BINDEX = j; }).catch(() => {});
   const CONDO = { CAFE: 'condo_cafe', BAKERY: 'condo_bakery', FLOWERS: 'condo_flowers' };
   function bdesign(m, b) {
@@ -534,7 +663,7 @@
   const capOf = (key, big) => (big || BIG.test(key) ? 0.25 : 0.22);
   // Release 38d: a building drawn lower than its footprint is deep leaves bare rows at the back of it; those become the
   // ground beside them, open to walk on (the owner's rule: a building blocks only what it stands on).
-  const WALKG = new Set(['G', 'L', 'P', 'S', 'F', '1', '6', 'd']);
+  const WALKG = new Set(['G', 'L', 'P', 'S', 'F', '1', '6', 'd', '9', '{', '}']);
   function trim(m) {
     if (m._trim || !BINDEX || !m.buildings) return; m._trim = 1;
     for (const b of m.buildings) {
@@ -544,11 +673,14 @@
       const e = BINDEX[key]; if (!e) continue;
       const k = Math.min(b.w * 16 / ((e[7] || e[0]) - (e[6] || 0)), capOf(key)), bare = Math.floor(b.h - (e[3] * k) / 16 - 0.15);
       if (bare < 1 || bare >= b.h) continue;
-      for (let y = b.y; y < b.y + bare; y++) for (let x = b.x; x < b.x + b.w; x++) {
-        if (m.t[y][x] !== 'H') continue;
-        const up = m.t[b.y - 1] && m.t[b.y - 1][x], lf = m.t[y][b.x - 1], rt = m.t[y][b.x + b.w];
-        m.t[y][x] = WALKG.has(up) ? up : WALKG.has(lf) ? lf : WALKG.has(rt) ? rt : m.city ? 'L' : 'G';
-      }
+      // (release 40, the owner: "the back of the shops in region 1 is uneven ... the back of some shops turn into square
+      // grass like in region 8"): the whole strip takes the one ground most common round the building, so it is even
+      const tally = {}, see = (c, w) => { if (c && WALKG.has(c)) tally[c] = (tally[c] || 0) + w; };
+      for (let x = b.x - 1; x <= b.x + b.w; x++) { see(m.t[b.y - 1] && m.t[b.y - 1][x], 2); see(m.t[b.y + b.h] && m.t[b.y + b.h][x], 1); }
+      for (let y = b.y; y < b.y + b.h; y++) { see(m.t[y][b.x - 1], 2); see(m.t[y][b.x + b.w], 2); }
+      let fill = null; for (const [c, n] of Object.entries(tally)) if (!fill || n > tally[fill]) fill = c;
+      fill = fill || (m.city ? 'L' : 'G');
+      for (let y = b.y; y < b.y + bare; y++) for (let x = b.x; x < b.x + b.w; x++) if (m.t[y][x] === 'H') m.t[y][x] = fill;
     }
   }
   function placed(things, key, fx0, fy0, wTiles, ybase, vw, vh, now, g, big) {
@@ -599,6 +731,13 @@
   }
   function monument(things, m, o, ox, oy, vw, vh, now, g) {
     if (o.k === 'garden') return gardenArt(things, m, o, ox, oy, vw, vh, g);
+    if (o.k === 'citybed') {   // release 40: a slim flower bed on the city's pavement, now and then with a small tree
+      const k2 = `g_city_${o.tree ? 'tree' : 'bed'}_${o.w}`; if (!INDEX || !INDEX[k2]) return false;
+      const fx = o.x * 16 + o.w * 8 - ox, fy = (o.y + o.h) * 16 - oy;
+      if (fx < -80 || fx > vw + 80 || fy < -10 || fy - 60 > vh) return true;
+      things.push({ y: (o.y + o.h) * 16 - 0.5, draw: () => sprite(k2, g, fx, fy, 1) });
+      return true;
+    }
     if (!BINDEX) return false;
     const key = o.k === 'rotunda' ? (o.w >= 12 ? 'rotunda' : 'rotunda_small') : MONU[o.k]; if (!key) return false;
     return placed(things, key, o.x * 16 - ox, (o.y + o.h) * 16 - oy, o.w, (o.y + o.h) * 16 - 0.5 - (o.front || 0), vw, vh, now, g, true);
@@ -681,7 +820,7 @@
     const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, -ax * k, -ay * k, w * k, h * k); g.imageSmoothingEnabled = was;
     g.restore(); return true;
   }
-  const CP = { lamp: ['p_street_lamp', 1.4], bench: ['p_park_bench', 2], busstop: ['p_bus_stop', 2.4], planter: ['p_flower_planter', 1.6], parasol: ['p_parasol_table', 2], umbrella: ['p_beach_umbrella_and_towel', 2.2],
+  const CP = { lrtpier: ['x_lrt_pier', 0], lamp: ['p_street_lamp', 1.4], bench: ['p_park_bench', 2], busstop: ['p_bus_stop', 2.4], planter: ['p_flower_planter', 1.6], parasol: ['p_parasol_table', 2], umbrella: ['p_beach_umbrella_and_towel', 2.2],
     surfboard: ['p_surfboard', 1], container: ['p_shipping_container', 2], agave: ['p_agave', 1.5], bones: ['p_bones', 1.5], rocks: ['p_rocks', 1.6], shrub: ['p_shrub', 1.4], obelisk: ['p_obelisk', 1.2], pillar: ['p_marble_column', 1.2], statue: ['p_statue', 1.6] };
   function cityProp(g, p, x, y) {
     if (!INDEX) return false;
@@ -690,6 +829,7 @@
     if (p.k === 'cactus') return sprite(CAPTS[h % CAPTS.length], g, x + 8, y + 15, 1, 1.6);
     if (p.k === 'deadtree') return sprite(DEADS[h % DEADS.length], g, x + 8, y + 15, 1, 2.4);
     if (p.k === 'tree') return sprite(`t_street_tree_${h % 4}`, g, x + 8, y + 15, 1);
+    if (p.k === 'lrtpier') { if (p.y !== 78) return true; return sprite('x_lrt_pier', g, x + 8, y + 15, 0.55); }   // (the north piers stand hidden behind the deck)
     const d = CP[p.k]; if (!d) return false;
     return sprite(d[0], g, x + 8, y + 15, 1, d[1]);
   }
@@ -703,5 +843,5 @@
     over.push(() => { const ty = py + 15 - 300 * k / 4; bg.fillStyle = 'rgba(30,26,22,.85)'; const tw = String(g.label || '').length * 4 + 8; bg.fillRect(cx - tw / 2, ty - 5, tw, 10); if (window.WATown) window.WATown.text(bg, g.label, cx, ty, '#f4ead0'); });
     return true;
   }
-  root.WAArt = { ground, sprite, tree, look, building, monument, deco, vehicle, cityProp, gate, ready: () => !!INDEX && !!BINDEX && noiseReady() };
+  root.WAArt = { pic: img, mountains, hasMountains, islands, ground, sprite, tree, look, building, monument, deco, vehicle, cityProp, gate, ready: () => !!INDEX && !!BINDEX && noiseReady() };
 })(typeof window !== 'undefined' ? window : globalThis);

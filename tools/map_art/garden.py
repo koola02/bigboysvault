@@ -9,6 +9,8 @@ import props6 as P6
 
 STYLE = {
     'desert': dict(edge='#d8b478', lip='#ead0a0', line='#a8844a', soil='#5a3a22', flowers=['#f28a1e', '#f6c52e', '#d8287a', '#fff4e0', '#e8503a'], tree=P6.frangipani),
+    # release 40: the city's slim pavement beds (the owner: "flat bed plants on side of the roads"), a concrete kerb
+    'city': dict(edge='#c4c8ce', lip='#e8ebee', line='#98a0a8', soil='#3e3228', flowers=['#ff6a8a', '#ffd24a', '#ffffff', '#9ac8ff', '#ff9a4a'], tree=P6.frangipani),
     'sky': dict(edge='#f2efe6', lip='#ffffff', line='#c8c2b4', soil='#4a3a2e', flowers=['#f8b4cc', '#c8a8f0', '#ffffff', '#a8d4f8', '#ffd0e0'], tree=P6.sakura),
 }
 
