@@ -5,7 +5,7 @@
 import sys, json, pathlib, subprocess
 from PIL import Image
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import props7 as P7, props8 as P8, vehicles as VH, garden as GD, props6 as P6
+import props7 as P7, props8 as P8, vehicles as VH, garden as GD, props6 as P6, cavedecor as CD
 from props import DEFS
 from props2 import DEFS2
 
@@ -25,11 +25,17 @@ def items():
     out += [['c_brain', P8.brain()], ['c_staghorn', P8.staghorn()], ['c_tubes', P8.tubes()], ['c_anemone', P8.anemone()], ['c_clam', P8.clam()],
             ['c_urchins', P8.urchins()], ['c_seagrass', P8.seagrass()], ['c_pinkstag', P8.staghorn('#e8a0b8', 11)], ['c_brain2', P8.brain(34, '#d89aa8', 13)]]
     for kind in VH.SPEC:
-        out += [[f'v_{kind}_side', VH.side(kind)], [f'v_{kind}_front', VH.end(kind, True)], [f'v_{kind}_back', VH.end(kind, False)]]
+        out += [[f'v_{kind}_side', VH.side(kind)], [f'v_{kind}_sideL', VH.side_left(kind)], [f'v_{kind}_front', VH.end(kind, True)], [f'v_{kind}_back', VH.end(kind, False)]]
     # release 38f: the garden plots, all three tree sizes kept (the owner: "Save all of them"), for plots 3 and 4 squares wide
     for st in ('desert', 'sky'):
         for sz, k in (('s', 0.55), ('m', 0.75), ('l', 1.0)):
             for w in (3, 4): out.append([f'g_{st}_{sz}_{w}', GD.garden(w, 2, st, k, 7)])
+    # release 38g (approved 26 Nov 2026): the cave things and the two stairways down
+    out += [['cd_stalagmites', CD.stalagmites()], ['cd_crystal_purple', CD.crystal_cluster('#b07aff', 33)], ['cd_crystal_blue', CD.crystal_cluster('#7ad8ff', 34)],
+            ['cd_crystal_amber', CD.crystal_cluster('#ffb84a', 35)], ['cd_mushrooms', CD.mushroom_patch()], ['cd_mushrooms_teal', CD.mushroom_patch('#78d8a8', 38)],
+            ['cd_ore', CD.ore_rock()], ['cd_minecart', CD.minecart()], ['cd_lantern', CD.lantern_post()], ['cd_icecolumn', CD.ice_column()], ['cd_roots', CD.roots_hanging()],
+            ['cd_pillar', CD.broken_pillar()], ['cd_rubble', CD.rubble()], ['cd_rubble2', CD.rubble(29)], ['cd_boulder', CD.boulder()], ['cd_boulder2', CD.boulder(31)],
+            ['x_stair_subway', CD.subway_entrance2()], ['x_stair_ruin', CD.ruin_entrance2()]]
     return out
 
 if __name__ == '__main__':
@@ -42,5 +48,9 @@ if __name__ == '__main__':
     for k, v in new.items():
         Image.open(work / 'more' / f'{k}.png').convert('RGBA').save(OUT / f's_{k}.webp', 'WEBP', quality=86, method=6)
         idx[k] = v
+    import water as WT, cavefront as CF                      # the cave fronts (raster, faded into the cliff)
+    WT.FL = src
+    for key, f in (('cf_emberstone', CF.emberstone), ('cf_obsidian', CF.obsidian), ('cf_rimefang', CF.rimefang), ('cf_mirebarrow', CF.mirebarrow)):
+        im, ax, ay = CF.sprite(f); im.save(OUT / f's_{key}.webp', 'WEBP', quality=86, method=6); idx[key] = [int(im.width), int(im.height), int(ax), int(ay)]
     (OUT / 'index.json').write_text(json.dumps(idx, separators=(',', ':')))
     print('more sprites', len(new), 'index', len(idx))

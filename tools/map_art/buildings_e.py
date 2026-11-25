@@ -149,9 +149,11 @@ def gym(wt, dt, theme):
     return s, Wp, H + 360 + d * KY
 
 # ---------------------------------------------------------------- arenas
+def light(x, y, r=1.0): return ''   # export_buildings.py records these: the game makes them shine at night
+
 def arena(wt, dt, theme):
     import buildings as _BW; wt = _BW.WT or wt
-    Wp = wt * T; cx = Wp / 2; rx = Wp / 2; ry = dt * T * 0.55; H = 150; G, gdef = gold_def()
+    Wp = wt * T; cx = Wp / 2; rx = Wp / 2; ry = dt * T * 0.3; H = 430; G, gdef = gold_def()   # three storeys of wall, a slim top (26 Nov 2026)
     th = {'green': ('#b8a888', '#4f9a3a', '#3f8a3a'), 'cinder': ('#4a4044', '#5a4a44', '#c8402a'), 'tide': ('#e8f0f4', '#3a9ad8', '#2a6aa8'),
           'frost': ('#c8d8e8', '#dff2ff', '#7ab8e8'), 'wisp': ('#4a4058', '#3a3a5a', '#8a5ad8'), 'volt': ('#c8ccd2', '#3a3e4a', '#f2c12e')}[theme]
     s = gdef + ground_shadow(0, Wp, ry * 1.6, 120)
@@ -163,6 +165,11 @@ def arena(wt, dt, theme):
     for k in range(13):
         a = math.pi * (k + 0.5) / 13; x = cx - rx * math.cos(a); yb = cy + H + ry * math.sin(a)
         s += f'<path d="M{x - 14:.0f} {yb - 6:.0f} L{x - 14:.0f} {yb - 70:.0f} Q{x:.0f} {yb - 92:.0f} {x + 14:.0f} {yb - 70:.0f} L{x + 14:.0f} {yb - 6:.0f} Z" fill="{sh(th[0], 0.45)}"/>'
+        s += f'<rect x="{x - 11:.0f}" y="{yb - 250:.0f}" width="22" height="56" rx="10" fill="{sh(th[0], 0.5)}"/><rect x="{x - 8:.0f}" y="{yb - 246:.0f}" width="16" height="22" rx="7" fill="#8ab0d0" opacity=".55"/>'   # the upper windows
+        s += f'<rect x="{x - 4:.0f}" y="{yb - 380:.0f}" width="8" height="90" fill="{sh(th[0], 0.7)}"/>'                                                              # the top tier's ribs
+    # the bands round the wall: above the arcade, under the windows, the team's colour near the top
+    for dy, col, wd in ((112, sh(th[0], 0.62), 10), (170, sh(th[0], 1.2), 6), (276, sh(th[0], 0.62), 10), (H - 34, th[2], 22), (H - 8, sh(th[0], 1.25), 8)):
+        s += f'<path d="M0 {cy + H - dy} A{rx} {ry} 0 0 0 {Wp} {cy + H - dy}" stroke="{col}" stroke-width="{wd}" fill="none"/>'
     s += f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="{sh(th[0], 1.15)}" stroke="#00000044"/>'
     for k, f in enumerate((0.92, 0.82, 0.72, 0.62)):   # tiers of seats, people dotted on them
         s += f'<ellipse cx="{cx}" cy="{cy + 6 * k}" rx="{rx * f}" ry="{ry * f}" fill="{sh(th[0], 0.95 - k * 0.08)}" stroke="#00000033"/>'
@@ -180,12 +187,64 @@ def arena(wt, dt, theme):
         gd = uid('vd')
         s += f'<radialGradient id="{gd}" cx=".35" cy=".25" r=".9"><stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#8ac8f0" stop-opacity=".18"/></radialGradient>'
         s += f'<path d="M0 {cy} A{rx} {rx * 0.7} 0 0 1 {Wp} {cy} A{rx} {ry} 0 0 1 0 {cy} Z" fill="url(#{gd})" stroke="#c8d8e8" stroke-width="3"/>' + ''.join(f'<path d="M{cx + rx * math.cos(a):.0f} {cy + ry * 0.3 * math.sin(a):.0f} Q{cx + rx * 0.5 * math.cos(a):.0f} {cy - rx * 0.6:.0f} {cx} {cy - rx * 0.7:.0f}" stroke="#c8d8e8" stroke-width="2" fill="none"/>' for a in [math.pi * k / 6 for k in range(7)])
+    # a few small floodlights on the top rim, turned in over the field, and small lamps along the middle of the wall
+    for a in (math.pi * 1.15, math.pi * 1.5, math.pi * 1.85, math.pi * 0.2, math.pi * 0.8):
+        lx, ly = cx + rx * 0.97 * math.cos(a), cy + ry * 0.97 * math.sin(a)
+        s += f'<rect x="{lx - 2:.1f}" y="{ly - 30:.1f}" width="4" height="30" fill="#5a6270"/><rect x="{lx - 9:.1f}" y="{ly - 38:.1f}" width="18" height="10" rx="2" fill="#3a3e48"/><rect x="{lx - 7:.1f}" y="{ly - 36:.1f}" width="14" height="6" rx="1" fill="#fff8d0"/>'
+        s += light(lx, ly - 33, 1.6)
+    for k in range(7):
+        a = math.pi * (k + 0.5) / 7; x = cx - rx * math.cos(a); yb = cy + H + ry * math.sin(a) - 150
+        s += f'<circle cx="{x:.1f}" cy="{yb:.1f}" r="5" fill="#ffe8a0" stroke="#8a6a3a" stroke-width="1.5"/>' + light(x, yb, 0.8)
     # the main gate, its banners and lights
     s += f'<path d="M{cx - 70} {cy + H + ry} L{cx - 70} {cy + H + ry - 80} Q{cx} {cy + H + ry - 118} {cx + 70} {cy + H + ry - 80} L{cx + 70} {cy + H + ry} Z" fill="#1e1a22" stroke="url(#{G})" stroke-width="8"/>'
     s += sign(cx, cy + H + ry - 150, {'green': 'GREENFIRE ARENA', 'cinder': 'CINDER RING', 'tide': 'TIDEBREAK ARENA', 'frost': 'FROSTSPIRE ARENA', 'wisp': 'WISPLIGHT ARENA', 'volt': 'VOLTAGE DOME'}[theme], '#2a2e38', '#f2e6b0', 30)
     for sg in (-1, 1): s += banner(cx + sg * 170 - (40 if sg > 0 else 0), cy + H + ry - 6, 190, th[2], G) + brazier(cx + sg * 105, cy + H + ry + 8, G, 0.8)
     for x in (12, Wp - 12): s += f'<rect x="{x - 6}" y="{cy - 160}" width="12" height="170" fill="#6a7078"/><rect x="{x - 26}" y="{cy - 176}" width="52" height="24" fill="#e8ecf0" stroke="#3a3e48"/><ellipse cx="{x}" cy="{cy - 150}" rx="60" ry="30" fill="#fff8d0" opacity=".15"/>'
     return s, Wp, -cy + ry + 240 + 40
+
+
+# ---------------------------------------------------------------- the Pokémon Centers (the owner, 26 Nov 2026: "fix the
+# remaining old design buildings, i think the pokemon centers are still moving"): white walls, a red roof with only a
+# little of it showing, a red band with a big Poké Ball and the name, wide sliding glass doors under a red canopy, a
+# second storey of windows, planters either side; the modern one (Voltaris City) in glass and steel with a red fin.
+def pokeball_emblem(cx, cy, r):
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r + 4}" fill="#1e1a22"/><path d="M{cx - r} {cy} A{r} {r} 0 0 1 {cx + r} {cy} Z" fill="#e0393b"/>'
+            f'<path d="M{cx - r} {cy} A{r} {r} 0 0 0 {cx + r} {cy} Z" fill="#f8f6f2"/><rect x="{cx - r}" y="{cy - 3}" width="{2 * r}" height="6" fill="#1e1a22"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r * 0.32:.1f}" fill="#f8f6f2" stroke="#1e1a22" stroke-width="4"/><path d="M{cx - r * 0.55:.1f} {cy - r * 0.6:.1f} q{r * 0.3:.1f} -{r * 0.25:.1f} {r * 0.6:.1f} -{r * 0.2:.1f}" stroke="#fff" stroke-opacity=".6" stroke-width="4" fill="none"/>')
+
+def pokecenter(wt, modern=False):
+    import buildings as _BW; wt = _BW.WT or wt
+    Wp = wt * T; d = 1.3 * T; ox, oy = d * KX, -d * KY; H = 300 if not modern else 430
+    door_at = _BW.DOOR_AT(wt) if _BW.DOOR_AT else 0.5; dcx = Wp * door_at
+    wallc = '#f4f1ea' if not modern else '#dfe3ea'; red = '#d8423c'
+    s = ground_shadow(0, Wp, d, 80)
+    s += box(-14, 0, Wp + 28, 10, d + 24, '#d8d4ca')                                                          # a step all along
+    base = -10
+    s += box(0, base, Wp, H, d, wallc, top=red, side=sh(wallc, 0.78))                                           # the hall, its roof red on top
+    if modern:   # glass upper floors between steel bands
+        g = uid('pcg')
+        s += f'<linearGradient id="{g}" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#a8d4f0"/><stop offset="1" stop-color="#4a7aa8"/></linearGradient>'
+        s += f'<rect x="10" y="{base - H + 40}" width="{Wp - 20}" height="{H - 210}" fill="url(#{g})"/>' + ''.join(f'<path d="M{x} {base - H + 40} L{x} {base - 170}" stroke="#6a7484" stroke-width="3"/>' for x in range(10, int(Wp), 48))
+        s += ''.join(f'<path d="M10 {y} L{Wp - 10} {y}" stroke="#6a7484" stroke-width="5"/>' for y in (base - H + 40, base - 260, base - 170))
+        fx = Wp * 0.16; s += box(fx - 26, base - 150, 52, H - 140, 14, red, top='#f06a60') + pokeball_emblem(fx, base - H + 70, 20)   # the red fin
+    else:   # a row of upper windows with red sills
+        for k in range(max(2, int(wt * 1.3))):
+            x = 24 + k * (Wp - 48) / max(1, int(wt * 1.3) - 1) - 22
+            if abs(x + 22 - dcx) < 60: continue
+            s += f'<rect x="{x:.0f}" y="{base - H + 70}" width="44" height="52" rx="3" fill="#8ab8d8" stroke="#c8c4ba" stroke-width="4"/><rect x="{x - 2:.0f}" y="{base - H + 122}" width="48" height="6" fill="{red}"/>'
+    # the red band with the Poké Ball and the name
+    by = base - (170 if not modern else 160)
+    s += f'<rect x="-6" y="{by - 44}" width="{Wp + 12}" height="44" fill="{red}" stroke="#8a1810" stroke-width="2"/><rect x="-6" y="{by - 44}" width="{Wp + 12}" height="8" fill="#f06a60"/>'
+    s += pokeball_emblem(dcx, by - 22, 30)
+    s += f'<text x="{dcx - 46:.0f}" y="{by - 13}" text-anchor="end" font-family="Arial Black" font-size="22" fill="#ffffff">POKÉMON</text><text x="{dcx + 46:.0f}" y="{by - 13}" font-family="Arial Black" font-size="22" fill="#ffffff">CENTER</text>'
+    # ground floor: windows with blinds either side of the doors, the doors under a canopy
+    for x in [x for x in range(22, int(Wp) - 70, 92) if abs(x + 35 - dcx) > 110]:
+        s += f'<rect x="{x}" y="{base - 128}" width="70" height="80" rx="3" fill="#a8d0e8" stroke="#c8c4ba" stroke-width="4"/>' + ''.join(f'<path d="M{x + 3} {base - 120 + k * 10} L{x + 67} {base - 120 + k * 10}" stroke="#ffffff" stroke-opacity=".6" stroke-width="2"/>' for k in range(4))
+    s += glass_doors(dcx, 120, 124, '#c83a2a').replace('y="-', f'y="{base}-').replace(f'y="{base}-', 'y="-') if False else f'<g transform="translate(0 {base})">{glass_doors(dcx, 120, 124, "#c83a2a")}</g>'
+    s += box(dcx - 96, base - 132, 192, 14, 40, red, top='#f06a60', side='#8a1810')                              # the canopy
+    for x in (dcx - 120, dcx + 104):                                                                           # planters with shrubs
+        s += box(x, base + 4, 30, 26, 22, '#c8c4ba') + f'<circle cx="{x + 15}" cy="{base - 30}" r="18" fill="#4f9a44" stroke="#2f6a2a"/><circle cx="{x + 9}" cy="{base - 36}" r="7" fill="#7ac860"/>'
+    return s, Wp, H + 60
 
 # ---------------------------------------------------------------- the Poké Tool Shop and the regional shops
 def wrench(cx, cy):

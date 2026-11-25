@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38f', BASE = '/arcade/wild-adventures/art/';
+  const V = '38i', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -217,7 +217,7 @@
   // and the edge runs where that, blended across the square, is one half (broken up a little). A straight side stays on
   // its line, an outer corner rounds off, an inner corner fills in, a staircase of single squares becomes a slope. The
   // ground squares beside a cliff draw their share of it too. Castle walls stay square; caves come with their own set.
-  const NATURAL = (k) => k !== 'castle' && k !== 'cave' && k !== 'icecave';
+  const NATURAL = (k) => k !== 'castle';   // (26 Nov 2026: the caves' walls too, the owner asked for no square turns in them)
   const cliffTop = (k) => img(k === 'glacier' || k === 'snowrock' ? 'f_snow' : 't_' + k);
   const smasks = new Map();
   // sg: +1 when the shares are the leading side's, -1 when they are the other side's, so that both sides of a border
@@ -490,7 +490,6 @@
   const CONDO = { CAFE: 'condo_cafe', BAKERY: 'condo_bakery', FLOWERS: 'condo_flowers' };
   function bdesign(m, b) {
     const k = b.kind, n = b.name || '', h = hsh(b.x, b.y);
-    if (k === 'center' || k === 'centermodern') return null;                 // the Poke Centers come with their own set
     if (m.snowy && /^house[234]?$/.test(k)) return { house: 'chalet1', house2: 'chalet2', house3: 'chalet3', house4: 'chalet4' }[k];
     if (k === 'store_cafe') return m.snowy ? 'store_cafe_snow' : 'cafe2';
     if (k === 'tower') return /hotel/i.test(n) ? 'hotel' : b.w >= 12 ? 'voltaris_tower' : 'office_tower';
@@ -542,22 +541,29 @@
     const im = img('b_' + key); if (!im) return false;
     // Release 38d (the owner, 26 Nov 2026: nothing may stand over the roads and walks): the whole picture, side and eaves
     // included, fits inside the footprint, never larger than 0.22 (a door about 1.2 times a person).
-    const [w, h, ax, ay, wt, em, bl = 0, br = w] = BINDEX[key], fw = wTiles * 16, k = Math.min(fw / (br - bl), capOf(key, big));   // the solid building fits; its soft shadow may fall outside
+    const [w, h, ax, ay, wt, em, bl = 0, br = w, lights] = BINDEX[key], fw = wTiles * 16, k = Math.min(fw / (br - bl), capOf(key, big));   // the solid building fits; its soft shadow may fall outside
     const W = w * k, H = h * k, L = fx0 + (fw - (br - bl) * k) / 2 - bl * k, Tp = fy0 - ay * k, fx = L + ax * k;
     if (L > vw + 40 || L + W < -40 || Tp > vh + 40 || Tp + H < -40) return true;
     things.push({ y: ybase, draw: () => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, L, Tp, W, H); g.imageSmoothingEnabled = was; } });
+    if (NIGHT && lights && lights.length) things.push({ y: ybase + 0.45, draw: () => {   // its lights, shining at night (release 38i)
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [lx, ly, r] of lights) { const x = fx + lx * k, y = fy0 + ly * k, R = 26 * r * k * 4; const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(255,244,200,.85)'); gr.addColorStop(0.25, 'rgba(255,230,160,.35)'); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }
+      g.restore();
+    } });
     if (em && em.length) things.push({ y: ybase + 0.4, draw: () => { for (const [ex, ey, sz, dk, dr] of em) smoke(g, fx + ex * k, fy0 + ey * k, sz, dk, dr, k, now); } });
     return true;
   }
-  function building(things, m, b, ox, oy, vw, vh, now, g) {
+  let NIGHT = false;
+  function building(things, m, b, ox, oy, vw, vh, now, g, night) {
     if (!BINDEX) return false;
+    NIGHT = !!night;
     if (!m._trim) trim(m);
     if (m.z && m.z[b.y] && (m.z[b.y][b.x] === 'hoshiyuki' || (m.z[b.y + b.h - 1] && m.z[b.y + b.h - 1][b.x] === 'hoshiyuki')) && !/^store_(ramen|dango)$/.test(b.kind)) return false;   // (the owner, 26 Nov 2026: only its ramen and dango shops are new)
     let key = bdesign(m, b); if (!key) return false;
     if (BINDEX[`${key}_${b.w}`]) key = `${key}_${b.w}`;                         // drawn for this footprint's own width (release 38d)
     return placed(things, key, b.x * 16 - ox, (b.y + b.h) * 16 - oy, b.w, (b.y + b.h) * 16 - 1, vw, vh, now, g);
   }
-  const MONU = { palace: 'palace', parthenon: 'parthenon', steppyramid: 'steppyramid', ziggurat: 'ziggurat', pavilion: 'pavilion', arch: 'arch', obelisk: 'obelisk', rockarch: 'rockarch', spire: 'sunspire' };
+  const MONU = { cavemouth: 'stair_ruin', sinkhole: 'stair_ruin', palace: 'palace', parthenon: 'parthenon', steppyramid: 'steppyramid', ziggurat: 'ziggurat', pavilion: 'pavilion', arch: 'arch', obelisk: 'obelisk', rockarch: 'rockarch', spire: 'sunspire' };
   // Release 38f: the garden plots (Sunspire City, Skyreach), a raised bed the width of the plot with the largest of the
   // three approved trees that the open ground behind it has room for (the owner: "use the garden plot size that
   // matches their location").
@@ -602,18 +608,31 @@
       case ',': if (m.marsh) { put(things, yb, 'p_r5_marsh_lantern', bg, dx + 8, dy + 15, 1, 1.2); return true; } if (m.snowy) { put(things, yb, 'p_r4_frost_lantern', bg, dx + 8, dy + 15, 1, 1.2); return true; } return false;
       case '<': put(things, yb + 1, 'p_festive_fir', bg, dx + 8, dy + 15, 1, 3); return true;
       case '~': {
+        if (m.dark && m.id === 'rimefang') { put(things, yb, h % 2 ? 'cd_crystal_blue' : 'cd_icecolumn', bg, dx + 8, dy + 15, 1, 1.5); return true; }
         const key = m.city ? 'p_fountain' : m.marsh ? 'p_stone_well' : m.id === 'emberfall' ? 'p_r2_ember_crystals' : m.celestial ? 'p_r8_floating_crystal' : 'p_sky_crystal';
         put(things, yb, key, bg, dx + 8, dy + 15, 1, m.city ? 2.4 : 1.4); return true;
       }
       case 'K':
+        if (m.dark) {   // release 38g: the things in the caves (approved 26 Nov 2026), each cave its own
+          const pick = { cave: ['cd_boulder', 'cd_stalagmites', 'cd_rubble', 'cd_ore', 'cd_boulder2', 'cd_minecart', 'cd_lantern', 'cd_mushrooms'], rimefang: ['cd_icecolumn', 'cd_crystal_blue', 'cd_boulder2'],
+            mirebarrow: ['cd_roots', 'cd_mushrooms_teal', 'cd_boulder', 'cd_mushrooms', 'cd_rubble2'], underline: ['cd_rubble', 'cd_rubble2', 'cd_lantern'], solstice_ruins: ['cd_pillar', 'cd_rubble2', 'cd_crystal_amber', 'cd_rubble'] }[m.id] || ['cd_boulder', 'cd_rubble'];
+          const key = pick[h % pick.length];
+          put(things, yb, key, bg, dx + 8, dy + 15, 1, key === 'cd_minecart' || key === 'cd_pool' ? 2.2 : 1.5); return true;
+        }
         if (m.city) { put(things, yb, z === 'rustbelt' ? 'p_scrap_heap' : 'p_shipping_container', bg, dx + 8, dy + 15, 1, 1.6); return true; }
         if (m.id === 'emberfall') { put(things, yb, 'p_magma_rock', bg, dx + 8, dy + 15, 1, 1.3); return true; }
         return false;
       case '^': put(things, yb + 1, 'p_rock_spire', bg, dx + 8, dy + 15, 1, 1.8); return true;
-      case 'N': {
+      case 'N': {   // release 38g: the cave's own mouth carved into the cliff (approved 26 Nov 2026)
         if (x > 0 && m.t[y][x - 1] === 'N') return true;
-        const two = x + 1 < m.w && m.t[y][x + 1] === 'N';
-        put(things, yb + 1, 'p_cave_mouth', bg, dx + (two ? 16 : 8), dy + 15, 1, two ? 2.6 : 1.6); return true;
+        const two = x + 1 < m.w && m.t[y][x + 1] === 'N', w = (m.warps || []).find((q) => (q.x === x || q.x === x + 1) && q.y === y);
+        const key = { cave: 'cf_emberstone', obsidian: 'cf_obsidian', rimefang: 'cf_rimefang', mirebarrow: 'cf_mirebarrow' }[w && w.to] || (m.snowy ? 'cf_rimefang' : m.marsh ? 'cf_mirebarrow' : m.id === 'emberfall' ? 'cf_obsidian' : 'cf_emberstone');
+        if (!INDEX[key]) { put(things, yb + 1, 'p_cave_mouth', bg, dx + (two ? 16 : 8), dy + 15, 1, two ? 2.6 : 1.6); return true; }
+        put(things, yb + 1, key, bg, dx + (two ? 16 : 8), dy + 16, 0.92); return true;
+      }
+      case '8': {   // the Obsidian Cavern's crystals
+        if (m.id !== 'obsidian') return false;
+        put(things, yb, h % 4 ? 'cd_crystal_purple' : 'cd_crystal_amber', bg, dx + 8, dy + 15, 1, 1.5); return true;
       }
       case '|': put(things, yb, 'x_pylon', bg, dx + 8, dy + 15, 1, 2.2); return true;
       case 'z': put(things, yb, h % 3 ? 'x_rowboat' : 'x_sailboat', bg, dx + 8, dy + 13, 1, 2.6); return true;
@@ -634,15 +653,16 @@
   }
   // The city's vehicles: the same cars on the same lanes with the same size on the map, drawn from the approved designs.
   const VK = { hatch: 'hatchback', truck: 'boxtruck' };
-  const VLEN = { sedan: 240, hatchback: 205, suv: 250, sports: 240, taxi: 240, police: 240, van: 270, pickup: 280, boxtruck: 380, flatbed: 400, bus: 620, garbage: 420 };
+  const VLEN = { jeepney: 330, sedan: 240, hatchback: 205, suv: 250, sports: 240, taxi: 240, police: 240, van: 270, pickup: 280, boxtruck: 380, flatbed: 400, bus: 620, garbage: 420 };
   function vehicle(g, c, x, y) {
     if (!INDEX) return false;
     const kind = VK[c.kind] || c.kind, sideV = c.dir === 'left' || c.dir === 'right';
-    const key = `v_${kind}_${sideV ? 'side' : c.dir === 'down' ? 'front' : 'back'}`;
+    const L = c.dir === 'left' && INDEX[`v_${kind}_sideL`];                       // its own left-facing picture, the writing reading right (release 38g)
+    const key = `v_${kind}_${sideV ? (L ? 'sideL' : 'side') : c.dir === 'down' ? 'front' : 'back'}`;
     if (!INDEX[key] || !VLEN[kind]) return false;
     const im = img('s_' + key); if (!im) return false;
     const [w, h, ax, ay] = INDEX[key], k = ((c.len || 1) * 16 + 8) / VLEN[kind];
-    g.save(); g.translate(Math.round(x + 8), Math.round(y + 12)); if (c.turn) g.rotate(c.turn * 0.35); if (c.dir === 'left') g.scale(-1, 1);
+    g.save(); g.translate(Math.round(x + 8), Math.round(y + 12)); if (c.turn) g.rotate(c.turn * 0.35); if (c.dir === 'left' && !L) g.scale(-1, 1);
     const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, -ax * k, -ay * k, w * k, h * k); g.imageSmoothingEnabled = was;
     g.restore(); return true;
   }

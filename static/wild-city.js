@@ -222,7 +222,7 @@
     const dx = b.x * T - ox, yb = (b.y + b.h) * T - oy;
     if (dx > vw + 80 || dx + a.W < -80) return;
     // How far round the block turns: its middle against the middle of the screen.
-    const off = Math.max(-1, Math.min(1, (dx + a.W / 2 - vw / 2) / (vw / 2)));
+    const off = 0.35;   // (26 Nov 2026: buildings stand still)
     const S = Math.round(off * Math.min(16, 3 + a.F / 9));
     const sh = -S; // the back of the block shifts away from the middle
     things.push({ y: -1e9 + b.y, draw: () => {
@@ -430,7 +430,7 @@
   // How each model is built: length in tiles, body height, cabin share, roof height.
   const MODEL = {
     sedan: { body: 6, cab: 0.45, roof: 5 }, hatch: { body: 6, cab: 0.55, roof: 5 }, suv: { body: 8, cab: 0.6, roof: 6 },
-    pickup: { body: 7, cab: 0.35, roof: 5, bed: true }, flatbed: { body: 10, cab: 0.3, roof: 8, box: true }, garbage: { body: 10, cab: 0.3, roof: 8, box: true }, taxi: { body: 6, cab: 0.45, roof: 5, sign: true }, police: { body: 6, cab: 0.45, roof: 5, bar: true },
+    pickup: { body: 7, cab: 0.35, roof: 5, bed: true }, flatbed: { body: 10, cab: 0.3, roof: 8, box: true }, jeepney: { body: 8, cab: 0.8, roof: 6 }, garbage: { body: 10, cab: 0.3, roof: 8, box: true }, taxi: { body: 6, cab: 0.45, roof: 5, sign: true }, police: { body: 6, cab: 0.45, roof: 5, bar: true },
     sports: { body: 5, cab: 0.35, roof: 3 }, van: { body: 9, cab: 0.8, roof: 7 }, bus: { body: 11, cab: 0.95, roof: 8, bus: true }, truck: { body: 10, cab: 0.3, roof: 8, box: true },
   };
   // A car at tile (x, y) (its middle), facing car.dir; `turn` (−1..1) leans it into a turn.
@@ -533,7 +533,7 @@
   // img: the building's own picture, drawn at (dx, dy) as before; cap: snow on its roof (the tundra), drawn the same way.
   function push3d(things, b, img, dx, dy, vw, now, night, ctx, cap) {
     const p = profile(img), W = img.width, H = img.height, yb = dy + H;
-    const off = Math.max(-1, Math.min(1, (dx + W / 2 - vw / 2) / (vw / 2)));
+    const off = 0.35;   // (26 Nov 2026: buildings stand still; the side no longer turns as the trainer walks past)
     const sh = -Math.round(off * Math.min(15, 4 + H / 11));
     const Rd = Math.max(5, Math.min(12, Math.round(b.h * T * 0.24)));
     things.push({ y: -1e9 + b.y, draw: () => {

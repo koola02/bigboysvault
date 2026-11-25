@@ -8,6 +8,7 @@ from PIL import Image
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import buildings as A
 A.DOOR_AT = lambda wt: (wt // 2 + 0.5) / wt
+import cavedecor as CD
 import buildings_b as B, buildings_c as Cc, buildings25 as D, temples25 as TP, towers25 as TW, buildings_e as E, stalls as ST_, japan as JP, props5 as P5
 
 HERE = pathlib.Path(__file__).parent
@@ -16,6 +17,10 @@ EMIT = []
 def rec(x, y, n=14, drift=1.0, rise=1.0, size=1.0, col='#f4f6f8', dark=False, seed=1):
     EMIT.append([round(x, 1), round(y, 1), round(size, 2), 1 if dark else 0, round(drift, 2)]); return ''
 D.plume = rec; E.plume = rec; ST_.plume = rec   # smoke is animated by the game, not drawn in
+LIGHTS = []
+def rec_light(x, y, r=1.0):
+    LIGHTS.append([round(x, 1), round(y, 1), round(r, 2)]); return ''
+E.light = rec_light   # the lights that shine at night (release 38i)
 
 DESIGNS = {
     # Regions 1 to 3
@@ -47,7 +52,7 @@ DESIGNS = {
     'beachshop': (lambda: Cc.shop(4, 'SURF', '#e05a4a', 'siding', '#f6e08a', ('#e05a4a', '#ffffff'), '#fff', 'gable', '#3a8a8a', 236, 'metal'), 4),
     'icecream': (lambda: Cc.shop(4, 'ICE CREAM', '#e87aa8', 'siding', '#fce8f0', ('#e87aa8', '#ffffff'), '#fff', 'gable', '#a8d8e8', 237, 'shingle'), 4),
     'martmodern': (lambda: Cc.shop(6, 'MART', '#2a5ab8', 'panel', '#eef2f8', None, '#fff', 'flat', '#5a8ad0', 238, ball=True), 6),
-    'mall': (Cc.mall, 12), 'subway': (Cc.subway, 5),
+    'mall': (Cc.mall, 12), 'subway': (lambda: (CD.subway_entrance2(), 0, 0), 5), 'stair_ruin': (lambda: (CD.ruin_entrance2(), 0, 0), 4),   # release 38g: the stairways down
     **{f'modern{n}': ((lambda n=n: Cc.modern_house(n)), 4) for n in range(1, 5)},
     'cooling': (D.cooling_tower, 9), 'generator': (D.generator_hall, 14), 'turbine': (lambda: D.generator_hall(11, 'TURBINE HALL'), 11), 'warehouse': (D.warehouse25, 10),
     # Regions 7, 8 and the keep
@@ -61,7 +66,7 @@ DESIGNS = {
     # set 11: gyms, arenas, the tool shop, the lifeguard tower, the regional shops
     **{f'gym_{t}': ((lambda t=t, w=w, d=d: E.gym(w, d, t)), w) for t, w, d in (('root', 7, 5), ('forge', 7, 4), ('tide', 7, 4), ('rime', 7, 5), ('gloam', 7, 5), ('spark', 7, 5))},
     **{f'arena_{t}': ((lambda t=t, w=w, d=d: E.arena(w, d, t)), w) for t, w, d in (('green', 11, 5), ('cinder', 7, 3), ('tide', 7, 4), ('frost', 11, 5), ('wisp', 11, 5), ('volt', 11, 5))},
-    'toolshop': (lambda: E.toolshop(6), 6), 'lifeguard': (lambda: (P5.lifeguard_tower(), 128, 260), 2),
+    'toolshop': (lambda: E.toolshop(6), 6), 'center': (lambda: E.pokecenter(6), 6), 'centermodern': (lambda: E.pokecenter(7, True), 7), 'lifeguard': (lambda: (P5.lifeguard_tower(), 128, 260), 2),
     **{k: (f, w) for k, f, w in [(k, dict((n, f) for n, f, _ in E.SHEET_F)[n], w) for k, n, w in (
         ('store_grill', 'Grill House', 3), ('store_icecream', 'Ice Cream Parlor', 3), ('store_fish', 'Fish Market', 3), ('store_squid', 'Grilled Squid', 3),
         ('store_tea', 'Tea House', 4), ('store_souvenir', 'Souvenirs', 4), ('store_tea_marsh', 'Tea Room', 5), ('store_potions', 'Apothecary', 5),
@@ -89,9 +94,9 @@ SCALE = 0.2          # map pixels (16 a square) per design pixel (64 a square): 
 def render(work, name, jobs):
     items, meta = [], {}
     for key, f, wt, door in jobs:
-        EMIT.clear(); A.WT = wt if door is not None else None
+        EMIT.clear(); LIGHTS.clear(); A.WT = wt if door is not None else None
         A.DOOR_AT = (lambda _w, d=door: d) if door is not None else (lambda w: (w // 2 + 0.5) / w)
-        items.append([key, f()[0]]); meta[key] = (wt, [e[:] for e in EMIT])
+        items.append([key, f()[0]]); meta[key] = (wt, [e[:] for e in EMIT], [l[:] for l in LIGHTS])
     A.WT = None; A.DOOR_AT = lambda w: (w // 2 + 0.5) / w
     (work / f'{name}_in.json').write_text(json.dumps({'defs': '', 'items': items}), encoding='utf-8')
     subprocess.run(['node', str(HERE / 'export_sprites.mjs'), str(work / f'{name}_in.json'), str(work / name)], check=True)
@@ -100,7 +105,7 @@ def render(work, name, jobs):
     for k, (w, h, ax, ay) in index.items():
         im = Image.open(work / name / f'{k}.png').convert('RGBA'); im.save(OUT / f'b_{k}.webp', 'WEBP', quality=84, method=6)
         bb = im.getchannel('A').point(lambda a: 255 if a > 200 else 0).getbbox() or (0, 0, w, h)   # the solid building, not its soft shadow
-        out[k] = [w, h, ax, ay, meta[k][0], meta[k][1], bb[0], bb[2]]
+        out[k] = [w, h, ax, ay, meta[k][0], meta[k][1], bb[0], bb[2]] + ([meta[k][2]] if meta[k][2] else [])
     return out
 
 def widens(f, wt):
@@ -118,7 +123,7 @@ if __name__ == '__main__':
         if key not in DESIGNS or key not in out: continue
         f, wt = DESIGNS[key]
         if not widens(f, wt): continue
-        _, _, ax, _, _, _, bl, br = out[key]; over = (br - bl) - wt * A.T     # what stands out past the front: eaves and side
+        ax, bl, br = out[key][2], out[key][6], out[key][7]; over = (br - bl) - wt * A.T     # what stands out past the front: eaves and side
         sc, cap = (0.25, 0.25) if key in BIG else (SCALE, 0.22)                 # the game's capOf
         wt2 = min(range(1, 60), key=lambda n: abs(w * 16 / (n * A.T + over) - sc))
         k = min(w * 16 / (wt2 * A.T + over), cap)

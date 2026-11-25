@@ -958,6 +958,7 @@
     if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
     if (c === 'W' && m.dark) ground = 'cw';
     if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
+    if (c === '8' && m.id === 'obsidian') ground = '7';                                // release 38g: the crystals are drawn standing on it
     if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
     if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)
     if (m.station && c === 'Q') ground = 'sQ';
@@ -1095,7 +1096,7 @@
   // distance, and stop for anyone in front of them (trainers, other players, people walking) until the way is clear.
   // They leave only where a road leaves the map. A trainer can't walk into a car (`carAt`).
   const CARS = []; let carsMap = '', lastTraffic = 0, dtFrame = 16; window.WA_CARS = CARS; // (read by the browser checks)
-  const CAR_KINDS = [['sedan', 1, 4.6], ['sedan', 1, 4.4], ['sedan', 1, 4.8], ['hatch', 1, 4.6], ['hatch', 1, 4.4], ['suv', 1.2, 4.4], ['suv', 1.2, 4.2], ['pickup', 1.3, 4.3], ['taxi', 1, 5], ['taxi', 1, 4.8], ['police', 1, 5.4], ['sports', 1, 6.2], ['van', 1.4, 4], ['bus', 2.4, 3.2], ['truck', 2, 3.4], ['flatbed', 2, 3.4], ['garbage', 2, 3.2]];
+  const CAR_KINDS = [['sedan', 1, 4.6], ['sedan', 1, 4.4], ['sedan', 1, 4.8], ['hatch', 1, 4.6], ['hatch', 1, 4.4], ['suv', 1.2, 4.4], ['suv', 1.2, 4.2], ['pickup', 1.3, 4.3], ['taxi', 1, 5], ['taxi', 1, 4.8], ['police', 1, 5.4], ['sports', 1, 6.2], ['van', 1.4, 4], ['bus', 2.4, 3.2], ['truck', 2, 3.4], ['flatbed', 2, 3.4], ['garbage', 2, 3.2], ['jeepney', 1.6, 3.8], ['jeepney', 1.6, 3.6]];   // release 38g: jeepneys (the owner, 26 Nov 2026)
   const LEFT_OF = { down: 'right', up: 'left', right: 'up', left: 'down' }, RIGHT_OF = { down: 'left', up: 'right', right: 'down', left: 'up' };
   const VEC = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] };
   const laneOf = (dir, jx, jy) => (dir === 'down' ? jx : dir === 'up' ? jx + 1 : dir === 'right' ? jy + 1 : jy); // a lane's column or row
@@ -1897,7 +1898,7 @@
       if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); const nk = m.z[y][x] === 'hoshiyuki' ? null : ({ lantern: ember ? 'p_r2_ember_lamp' : 'p_classic_lamp_post', streetlight: 'p_street_lamp', bench: 'p_park_bench', bikes: 'p_bicycle_rack', planter: 'p_flower_planter', parasol: ember ? 'p_r2_ember_parasol' : 'p_parasol_table' })[tp]; things.push({ y: y * T + 13, draw: () => { if (!(nk && ART && ART.sprite(nk, bg, dx + 8, dy + 15, 1, 2))) bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height); } }); }
     }
     for (const b of m.buildings) {
-      if (window.WAArt && window.WAArt.building(things, m, b, ox, oy, view.bw, view.bh, now, bg)) continue; // release 38b: the new buildings, standing still
+      if (window.WAArt && window.WAArt.building(things, m, b, ox, oy, view.bw, view.bh, now, bg, nightNow())) continue; // release 38b: the new buildings, standing still
       if (window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D (26b: the desert's too)
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
