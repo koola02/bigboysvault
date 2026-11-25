@@ -1385,3 +1385,57 @@ span.wt-mini { cursor: default; }
 .wa-hud-card .wa-faces { flex: none; }
 .wa-hud-card .wa-hud-t { min-width: 0; }
 .wa-hud-card .wa-hud-t b { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+
+/* ---------------------------------------------------------------- release 36b
+   Each team card, On My Card, each house and the Training Center in a see-through red, yellow or green with the thin
+   black outline; the menu's title smaller, in the window between "‹ Menu" and nothing; A a speech bubble (something in
+   front) or a smile (the emotes); the whole map: no title bar, its name small in the top left, zoom, scrolling, plain
+   place names, the trainer in a pulsing ring; the corner map's middle ringed too. */
+.wm-card.tint-r, .wm-card.tint-y, .wm-card.tint-g { box-shadow: inset 0 0 0 1.5px var(--c-ink) !important; padding: 12px; border-radius: 16px; }
+.wm-card.tint-r { background: rgba(229, 57, 53, .2) !important; }
+.wm-card.tint-y { background: rgba(253, 216, 53, .16) !important; }
+.wm-card.tint-g { background: rgba(67, 160, 71, .2) !important; }
+.ws-house.wm-card { margin-bottom: 12px; }
+.ws-oncard { margin-bottom: 12px; }
+.ws-oncard .wm-h3:first-child, .ws-house.wm-card .wm-h3 { margin-top: 0; }
+/* the title in the window */
+.wm-bar { justify-content: flex-end; }
+.wm-bar-sp { flex: 1; }
+.wm-head { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
+.wm-head > :first-child { justify-self: start; }
+.wm-head h2 { margin: 0; max-width: 60vw; text-align: center; font: 900 1.02rem/1.2 var(--display); color: #fff; overflow-wrap: anywhere; }
+.wm-nav { padding-top: 6px; }
+/* A: a speech bubble or a smile */
+.wa-a { display: grid; place-items: center; font-size: 0; }
+.wa-a svg { width: 54%; height: 54%; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+.wa-a svg circle[r="1.15"] { fill: #fff; stroke: none; }
+.wa-a .wa-a-emote { display: none; }
+.wa-a.emote .wa-a-talk { display: none; }
+.wa-a.emote .wa-a-emote { display: block; }
+.wa-emotes { top: auto; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 120px); right: max(12px, env(safe-area-inset-right)); }
+/* the whole map */
+.wa-map-in { padding: 0; background: none; box-shadow: none; width: min(100%, 980px); max-width: 100%; }
+.wa-map-frame { position: relative; max-width: 100%; max-height: calc(100dvh - 40px); margin: 0 auto; border-radius: 14px; overflow: hidden; background: #0b0d14; box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 0 1.5px var(--c-ink); }
+.wa-map-view { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; cursor: grab; }
+.wa-map-view::-webkit-scrollbar { display: none; }
+.wa-map-view.drag { cursor: grabbing; }
+.wa-map-zoom { position: relative; width: 100%; min-width: 100%; }
+.wa-map-zoom canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.wa-map-label { background: none !important; box-shadow: none !important; padding: 0; color: #fff; font: 800 .72rem/1.2 var(--font); text-shadow: var(--outline); }
+.wa-map-name { position: absolute; z-index: 2; top: 10px; left: 12px; max-width: 60%; color: #fff; font: 900 .78rem/1.2 var(--display); text-shadow: var(--outline); pointer-events: none; }
+.wa-map-x { position: absolute; z-index: 2; top: 8px; right: 8px; width: 34px; height: 34px; font-size: 1rem; background: var(--c-lg) !important; color: var(--c-dg); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.wa-map-zbs { position: absolute; z-index: 2; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.wa-map-zb { width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--c-lg); color: var(--c-dg); font: 800 1.2rem/1 var(--font); box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; }
+.wa-map-zb:disabled { opacity: .45; cursor: default; }
+.wa-map-zb:focus-visible, .wa-map-x:focus-visible { outline: 3px solid var(--c-yel); outline-offset: 2px; }
+.wa-map-me { position: absolute; z-index: 1; width: 0; height: 0; pointer-events: none; }
+.wa-map-me::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--c-yel); box-shadow: 0 0 0 1.5px var(--c-ink), inset 0 0 0 1.5px var(--c-ink); animation: wa-ping 1.6s ease-out infinite; }
+.wa-map-me i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--c-red); box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--c-ink); }
+.wa-map-me i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid #fff; transform: translate(-50%, -60%); }
+.wa-map-me i.d-down::after { transform: translate(-50%, -40%) rotate(180deg); }
+.wa-map-me i.d-left::after { transform: translate(-55%, -50%) rotate(-90deg); }
+.wa-map-me i.d-right::after { transform: translate(-45%, -50%) rotate(90deg); }
+@keyframes wa-ping { 0% { transform: scale(.55); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+/* the corner map: its middle (the trainer) ringed */
+.wa-mini::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2.5px solid var(--c-yel); box-shadow: 0 0 0 1px var(--c-ink); animation: wa-ping 1.6s ease-out infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .wa-map-me::before, .wa-mini::before { animation: none; opacity: .9; } }

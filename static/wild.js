@@ -1507,6 +1507,7 @@
     if (!(mode === 'battle' || mode === 'pvp') && (mode !== 'menu' || frameNo % 4 === 0)) draw(now);
     if (mini) mini.frame({ show: mode === 'world' && !TOP.hidden, map: map(), x: P.x, y: P.y, px: P.px, py: P.py, dir: P.dir });
     clockTick(mode === 'world' && !TOP.hidden);
+    if (mode === 'world') aRefresh(now);
     requestAnimationFrame(frame);
   }
   function update(dt, now) {
@@ -2284,34 +2285,34 @@
     }
   }, 60);
 
-  function interact() {
-    if (RIDE && RIDE.kind === 'fly') { if (!P.moving && !RIDE.landing) land(); return; }
-    if (P.moving) return;
-    if (spot) { engageFlow(); return; }
+  function interactAt() {
+    if (RIDE && RIDE.kind === 'fly') { if (!P.moving && !RIDE.landing) land(); return true; }
+    if (P.moving) return true;
+    if (spot) { engageFlow(); return true; }
     const m = map();
     const [dx, dy] = DIRS[P.dir];
     const fx = P.x + dx, fy = P.y + dy;
     // Another trainer in front: Battle or Trade.
     const facing = [...others.values()].find((o) => o.x === fx && o.y === fy);
-    if (facing) { askMenu(facing); return; }
+    if (facing) { askMenu(facing); return true; }
     // Across a counter: the person behind it.
     const over = m.t[fy] && m.t[fy][fx] === 'n' ? m.npcs.find((n) => n.x === fx + dx && n.y === fy + dy && !n.bg) : null;
-    if (over) { talk(over); return; }
+    if (over) { talk(over); return true; }
     const brk = breakAt(m, fx, fy);
-    if (brk) { breakFlow(brk); return; }
-    if (m.npcs.some((n) => n.x === fx && n.y === fy && n.bg)) return; // street people go about their day
+    if (brk) { breakFlow(brk); return true; }
+    if (m.npcs.some((n) => n.x === fx && n.y === fy && n.bg)) return false; // street people go about their day
     const house = (m.houses || []).find((hh) => hh.mailbox[0] === fx && hh.mailbox[1] === fy);
-    if (house) { housePanel(house.id); return; }
+    if (house) { housePanel(house.id); return true; }
     const npc = m.npcs.find((n) => n.x === fx && n.y === fy);
-    if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; npc.faceAt = performance.now(); talk(npc); return; }
+    if (npc) { npc.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir]; npc.faceAt = performance.now(); talk(npc); return true; }
     // A guard or a trainer holding the way in front (release 16h): they answer too.
     const holder = gateShut(m, fx, fy);
-    if (holder) { talk(holder); return; }
+    if (holder) { talk(holder); return true; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
-    if (sign && sign.lore) { storyRead(sign); return; } // release 23e
-    if (sign && sign.secret) { secretStory(sign); return; }
-    if (sign && sign.mirror != null) { mirrorTouch(sign); return; }
-    if (sign) { say([sign.text], { who: 'Sign' }); return; }
+    if (sign && sign.lore) { storyRead(sign); return true; } // release 23e
+    if (sign && sign.secret) { secretStory(sign); return true; }
+    if (sign && sign.mirror != null) { mirrorTouch(sign); return true; }
+    if (sign) { say([sign.text], { who: 'Sign' }); return true; }
     const b = m.buildings.find((bb) => bb.door[0] === fx && bb.door[1] === fy) || m.buildings.find((bb) => bb.door[0] === P.x && bb.door[1] === P.y);
     if (b) {
       if (b.kind === 'center') talk(m.npcs.find((n) => n.id === 'joy'));
@@ -2321,13 +2322,42 @@
       else if (b.house) houseDoor(b.house);
       else if (TOWN_LINES[b.kind]) say([TOWN_LINES[b.kind]], { who: b.name });
       else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
-      return;
+      return true;
     }
-    const c = m.t[fy] && m.t[fy][fx];
-    if (c === 'W') { say(['The water is clear and cool. Maybe something is swimming in there.'], {}); return; }
     // Nothing in front, but a trainer close by (two steps or less): ask them.
     const close = [...others.values()].map((o) => [o, Math.abs(o.x - P.x) + Math.abs(o.y - P.y)]).filter(([, d]) => d <= 2).sort((a, b) => a[1] - b[1])[0];
-    if (close) askMenu(close[0]);
+    if (close) { askMenu(close[0]); return true; }
+    return false;
+  }
+
+  // Release 36b (the owner: "A button replace A with a better icon. Also it now holds the emoji options. So when it's
+  // not near an npc to talk to it will automatically be an emoji option"): A does what is in front; with nothing there it
+  // opens the emotes. Its icon says which (a speech bubble or a smile), looked at a few times a second, never per frame.
+  function interact() { if (interactAt() === false) openEmotes(); }
+  function aHas() {
+    if (RIDE && RIDE.kind === 'fly') return true;
+    if (spot) return true;
+    const m = map(); if (!m) return false;
+    const [dx, dy] = DIRS[P.dir] || [0, 1], fx = P.x + dx, fy = P.y + dy;
+    if ([...others.values()].some((o) => o.x === fx && o.y === fy)) return true;
+    if (m.t[fy] && m.t[fy][fx] === 'n' && m.npcs.some((n) => n.x === fx + dx && n.y === fy + dy && !n.bg)) return true;
+    if (breakAt(m, fx, fy)) return true;
+    if (m.npcs.some((n) => n.x === fx && n.y === fy && n.bg)) return false;
+    if ((m.houses || []).some((hh) => hh.mailbox[0] === fx && hh.mailbox[1] === fy)) return true;
+    if (m.npcs.some((n) => n.x === fx && n.y === fy)) return true;
+    if (gateShut(m, fx, fy)) return true;
+    if (m.signs.some((sg) => sg.x === fx && sg.y === fy)) return true;
+    if (m.buildings.some((bb) => (bb.door[0] === fx && bb.door[1] === fy) || (bb.door[0] === P.x && bb.door[1] === P.y))) return true;
+    return [...others.values()].some((o) => Math.abs(o.x - P.x) + Math.abs(o.y - P.y) <= 2);
+  }
+  let aState = null, aAt = 0;
+  function aRefresh(now) {
+    if (now - aAt < 200) return;
+    aAt = now;
+    const k = mode === 'world' && !P.moving ? aHas() : aState;
+    if (k === aState) return;
+    aState = k;
+    A.classList.toggle('emote', !k); A.setAttribute('aria-label', k ? 'Interact' : 'Emotes');
   }
 
   async function talk(npc) {
@@ -3107,15 +3137,15 @@
     emoteLast = performance.now(); myEmote = { key, at: emoteLast }; emoteOut = key;
     closeEmotes();
   }
-  function closeEmotes() { if (emotePick) { emotePick.remove(); emotePick = null; } const b = $('#waEmoteBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function closeEmotes() { if (emotePick) { emotePick.remove(); emotePick = null; } A.setAttribute('aria-expanded', 'false'); }
   function openEmotes() {
     if (emotePick) { closeEmotes(); return; }
     emotePick = h('div', { class: 'wa-emotes', role: 'menu', 'aria-label': 'Emotes' }, Object.entries(EMOTE).map(([k, [e, label]]) => h('button', { type: 'button', role: 'menuitem', 'aria-label': label, title: label, onclick: () => emote(k) }, h('span', { 'aria-hidden': 'true' }, e), h('small', null, label))));
     emotePick.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') closeEmotes(); });
-    LAYER.append(emotePick); $('#waEmoteBtn').setAttribute('aria-expanded', 'true');
+    LAYER.append(emotePick); A.setAttribute('aria-expanded', 'true');
     emotePick.querySelector('button').focus();
   }
-  { const b = $('#waEmoteBtn'); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); openEmotes(); }); }
+  // (release 36b: the emotes open from A when nothing is in front)
   function emoteBubbles(list) {
     const k = view.k, d = view.dpr, now = performance.now();
     out.textAlign = 'center'; out.textBaseline = 'middle';
@@ -4413,14 +4443,18 @@
       teamDraft = false;
       root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater();
     };
+    // (release 36b, the owner: "The font of the title header on each tab in menu make them [smaller] and relocate them
+    // inside their windows. For example < Menu  Pokemon Storage (centered)": the bar keeps its icons; the title sits in
+    // the window, between the way back and nothing)
+    const head = h('div', { class: 'wm-head' });
     const root = h('section', { class: 'wm', role: 'dialog', 'aria-label': 'Menu' },
-      h('div', { class: 'wm-bar' }, titleEl,
+      h('div', { class: 'wm-bar' }, h('span', { class: 'wm-bar-sp' }),
         // (release 33f: "Separate the settings chronicles and knowledge based. Replace them with icons and put them at
         // the top right of the window just like pokemon go")
         h('div', { class: 'wm-corner' }, ...menuParts().filter((x) => CORNER.includes(x[0])).map(([k, name, ico, tabs]) => h('button', { type: 'button', class: `wm-cico ${k}`, 'aria-label': name, title: name, html: MENU_ICONS[ico], onclick: () => show(tabs ? tabs[0][0] : k) }))),
         // (release 34b, the owner: "The back to the arcade is gone": an icon here on every screen)
         h('a', { class: 'wm-cico arcade', href: '/arcade', 'aria-label': 'Back To Arcade', title: 'Back To Arcade', html: '<svg viewBox="0 0 24 24"><path d="M14 4h5v16h-5"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>' }), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
-      summary, nav, h('div', { class: 'wm-body' }, body));
+      summary, head, nav, h('div', { class: 'wm-body' }, body));
     LAYER.append(root);
     closeMenuHook = close; snd.ui('open');
     const show = (t, arg) => {
@@ -4431,8 +4465,9 @@
       nav.replaceChildren();
       // (release 31c: at a Pokémart, its Market and its Poké Tools side by side)
       if (t === 'shop' || t === 'marttools') nav.append(h('div', { class: 'wm-tabs', role: 'tablist' }, [['shop', 'Market'], ['marttools', 'Poké Tools']].map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), onclick: () => show(k) }, label))));
-      if (part !== 'home' && part !== 'shop' && t !== 'toolshop' && t !== 'apshop' && t !== 'mon') {
-        nav.append(h('button', { type: 'button', class: 'wm-back', onclick: () => show('home') }, '‹ Menu'));
+      const back = part !== 'home' && part !== 'shop' && t !== 'toolshop' && t !== 'apshop' && t !== 'mon';
+      head.replaceChildren(back ? h('button', { type: 'button', class: 'wm-back', onclick: () => show('home') }, '‹ Menu') : h('span'), titleEl, h('span'));
+      if (back) {
         if (P0 && P0[3]) {
           nav.append(h('div', { class: 'wm-tabs', role: 'tablist' }, P0[3].map(([k, label]) => h('button', { type: 'button', role: 'tab',
             'aria-selected': String(k === t || (t === 'mon' && k === 'team') || ((t === 'tcard' || t === 'offer') && k === 'trainers')),
@@ -4889,7 +4924,7 @@
               try { const j = await api('team_choose', { team: k }); teamDraft = false; updateHud(); toast(((j.events || [])[0] || {}).text || `Team ${k + 1} is your active team now.`); } catch (er) { toast(er.message, 3200); }
               show('teams');
             } }, 'Select As Active Team'));
-        return h('section', { class: `wm-card wt-team ${active ? 'on' : ''}`, 'aria-label': `Team ${k + 1}${active ? ', Active' : ''}` }, head, grid,
+        return h('section', { class: `wm-card wt-team tint-${'ryg'[k]} ${active ? 'on' : ''}`, 'aria-label': `Team ${k + 1}${active ? ', Active' : ''}` }, head, grid,
           mons.length > 1 && !pick.where ? h('p', { class: 'ws-hint' }, active ? 'Hold a Pokémon to choose it; hold and move it to change its place. The first one leads.' : 'Hold a Pokémon to choose it; hold and move it to change its place.') : null);
       }));
     }
@@ -4901,7 +4936,7 @@
   function cardTab(body, _, show) {
     applyDraft();
     const pick = { where: '', ids: new Set() };
-    const top = h('div'), grid = h('div', { class: 'ws-grid' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
+    const top = h('div', { class: 'wm-card tint-y ws-oncard' }), grid = h('div', { class: 'ws-grid' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
     const cst = cardTab.st || (cardTab.st = { q: '', sort: 'rarity', show: '', type: '', rarity: '', lv: '' });
     let shown = 60;
     const refresh = () => { paintTop(); draw(); paintBar(); };
@@ -4984,7 +5019,7 @@
         const n = st.shown[hs.id] || 30;
         const grid = h('div', { class: 'ws-grid' }, list.slice(0, n).map((p) => h('div', { class: 'ws-slot' }, monCell(p, show), bringBack(p))));
         if (!list.length) grid.append(h('p', { class: 'wm-empty' }, all.length ? 'No Pokémon here match.' : 'Nobody is staying here yet.'));
-        results.append(h('section', { class: 'ws-house', 'aria-label': hs.name },
+        results.append(h('section', { class: `ws-house wm-card tint-${'ryg'[owned.indexOf(hs) % 3]}`, 'aria-label': hs.name },
           h('div', { class: 'ws-house-h' }, h('h3', { class: 'wm-h3' }, hs.name, h('small', null, ` · ${hs.region_name}`)), h('span', { class: 'ws-count' }, cap ? `${all.length} Of ${cap}` : String(all.length))),
           list.length !== all.length ? h('p', { class: 'wd-count' }, `Showing ${list.length} Of ${all.length}`) : null,
           grid,
@@ -4999,9 +5034,10 @@
     paint();
     // The Training Center (unchanged: how far along, how long left; collected there).
     const pic = (p) => h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' });
-    body.append(h('div', { class: 'ws-house-h' }, h('h3', { class: 'wm-h3' }, 'Training Center'), h('span', { class: 'ws-count' }, String(tc.length))));
-    if (!tc.length) body.append(h('p', { class: 'wm-empty' }, 'No Pokémon are training.'));
-    else body.append(h('div', { class: 'wm-list' }, tc.map((tr) => {
+    const tcBox = h('section', { class: `ws-house wm-card tint-${'ryg'[owned.length % 3]}`, 'aria-label': 'Training Center' }); body.append(tcBox);
+    tcBox.append(h('div', { class: 'ws-house-h' }, h('h3', { class: 'wm-h3' }, 'Training Center'), h('span', { class: 'ws-count' }, String(tc.length))));
+    if (!tc.length) tcBox.append(h('p', { class: 'wm-empty' }, 'No Pokémon are training.'));
+    else tcBox.append(h('div', { class: 'wm-list' }, tc.map((tr) => {
       const p = tr.mon, now = nowSec(), done = !tr.open && now >= tr.ends;
       const pct = tr.open ? Math.min(100, (100 * (tr.level_now - tr.level)) / Math.max(1, S.train.cap - tr.level)) : Math.max(0, Math.min(100, (100 * (now - tr.start)) / Math.max(1, tr.ends - tr.start)));
       return h('div', { class: 'ws-away' }, pic(p), h('div', null,

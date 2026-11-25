@@ -152,7 +152,7 @@
       ctx.fillStyle = '#0b0d14'; ctx.fillRect(0, 0, SIZE, SIZE);
       blit(ctx, p.seen, m, cx - n / 2, cy - n / 2, n, k);
       gates(ctx, m, (gx) => (gx - (cx - n / 2)) * k, (gy) => (gy - (cy - n / 2)) * k, Math.max(5, k * 1.4));
-      arrow(ctx, SIZE / 2, SIZE / 2, Math.max(15, k * 1.7), s.dir);
+      arrow(ctx, SIZE / 2, SIZE / 2, Math.max(19, k * 2.1), s.dir); // (release 36b: bigger, in a pulsing ring)
     }
 
     // The gateways to other regions (release 19l): a gold diamond on the map, always shown, so a new trainer can find
@@ -166,6 +166,14 @@
       }
     }
     // The whole map, with the names of the places found so far.
+    // Release 36b (the owner: "The labels on the mini map - remove their background. Zoom the map a bit more - make them
+    // scrollable too so you can zoom a bit. Or add an option to zoom in and out (just a small plus and minus icon). Remove
+    // the title bar, insert the region name inside the map at the top left part and make it smaller. Make your current
+    // location more visible"): it opens closer in, on the trainer, and scrolls (a finger, or the mouse held down); a small
+    // + and − zoom; the place's name small in its top left corner, the close button in the other; the names of the
+    // places without a band; the trainer a big arrow in a pulsing ring.
+    const ZOOMS = [1, 1.6, 2.5, 4];
+    let zoomAt = 1;
     function openFull() {
       const s = cur; if (!s) return;
       const m = s.map, p = picture(m);
@@ -174,19 +182,43 @@
       const b = big.getContext('2d'); b.imageSmoothingEnabled = false;
       b.drawImage(p.seen, 0, 0, big.width, big.height);
       gates(b, m, (gx) => gx * scale, (gy) => gy * scale, Math.max(9, scale * 1.6));
-      arrow(b, (s.px / 16 + 0.5) * scale, (s.py / 16 + 0.5) * scale, Math.max(14, scale * 1.4), s.dir);
+      const fx = (s.px / 16 + 0.5) / m.w, fy = (s.py / 16 + 0.5) / m.h;
       const h = o.h, labels = [];
       for (const [id, x, y] of zones(m, p)) {
         const name = o.areaName(id); // only places already found
-        if (name) labels.push(h('span', { class: 'wa-map-label', style: `left:${Math.min(86, Math.max(14, ((x + 0.5) / m.w) * 100))}%;top:${Math.min(95, Math.max(5, ((y + 0.5) / m.h) * 100))}%` }, name)); // kept inside the picture
+        if (name) labels.push(h('span', { class: 'wa-map-label', style: `left:${Math.min(92, Math.max(8, ((x + 0.5) / m.w) * 100))}%;top:${Math.min(96, Math.max(4, ((y + 0.5) / m.h) * 100))}%` }, name)); // kept inside the picture
       }
+      const me = h('span', { class: 'wa-map-me', style: `left:${(fx * 100).toFixed(2)}%;top:${(fy * 100).toFixed(2)}%`, 'aria-label': 'You Are Here', role: 'img' }, h('i', { class: `d-${s.dir || 'up'}` }));
+      const inner = h('div', { class: 'wa-map-zoom', style: `aspect-ratio:${m.w} / ${m.h}` }, big, ...labels, me);
+      const view = h('div', { class: 'wa-map-view' }, inner);
+      const ratio = (m.w / m.h).toFixed(4);
+      const zoomBy = (d) => {
+        const vx = view.scrollLeft + view.clientWidth / 2, vy = view.scrollTop + view.clientHeight / 2, w0 = inner.offsetWidth || 1, h0 = inner.offsetHeight || 1;
+        zoomAt = Math.max(0, Math.min(ZOOMS.length - 1, zoomAt + d)); paint(vx / w0, vy / h0);
+      };
+      const minus = h('button', { type: 'button', class: 'wa-map-zb', 'aria-label': 'Zoom Out', onclick: () => zoomBy(-1) }, '−');
+      const plus = h('button', { type: 'button', class: 'wa-map-zb', 'aria-label': 'Zoom In', onclick: () => zoomBy(1) }, '+');
+      function paint(cx, cy) {
+        inner.style.width = `${ZOOMS[zoomAt] * 100}%`;
+        minus.disabled = zoomAt === 0; plus.disabled = zoomAt === ZOOMS.length - 1;
+        view.scrollLeft = cx * inner.offsetWidth - view.clientWidth / 2;
+        view.scrollTop = cy * inner.offsetHeight - view.clientHeight / 2;
+      }
+      // (held down with the mouse, the map moves with it; a finger scrolls it already)
+      let drag = null;
+      view.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button !== 0) return; drag = { x: e.clientX, y: e.clientY, l: view.scrollLeft, t: view.scrollTop }; view.classList.add('drag'); });
+      window.addEventListener('pointermove', (e) => { if (!drag) return; view.scrollLeft = drag.l - (e.clientX - drag.x); view.scrollTop = drag.t - (e.clientY - drag.y); });
+      window.addEventListener('pointerup', () => { drag = null; view.classList.remove('drag'); });
       const close = () => { box.remove(); o.closed(); };
-      const box = h('section', { class: 'wa-map', role: 'dialog', 'aria-label': 'Map', onclick: (e) => { if (e.target === box) close(); } },
-        h('div', { class: 'wa-map-in' },
-          h('div', { class: 'wm-bar' }, h('h2', null, o.mapName(m) || 'Map'), h('button', { type: 'button', class: 'wa-x', 'aria-label': 'Close', onclick: close }, '✕')),
-          h('div', { class: 'wa-map-pic', style: `aspect-ratio:${m.w} / ${m.h};width:min(100%, calc((100dvh - 130px) * ${(m.w / m.h).toFixed(4)}))` }, big, ...labels)));
+      const frameEl = h('div', { class: 'wa-map-frame', style: `aspect-ratio:${m.w} / ${m.h};width:min(100%, calc((100dvh - 40px) * ${ratio}))` },
+        view,
+        h('b', { class: 'wa-map-name' }, o.mapName(m) || 'Map'),
+        h('button', { type: 'button', class: 'wa-x wa-map-x', 'aria-label': 'Close', onclick: close }, '✕'),
+        h('div', { class: 'wa-map-zbs' }, minus, plus));
+      const box = h('section', { class: 'wa-map', role: 'dialog', 'aria-label': o.mapName(m) || 'Map', onclick: (e) => { if (e.target === box) close(); } }, h('div', { class: 'wa-map-in' }, frameEl));
       o.layer.append(box);
       o.opened(close);
+      requestAnimationFrame(() => paint(fx, fy));
     }
     // The middle of each place on a map (its tiles' average), worked out once.
     function zones(m, p) {
