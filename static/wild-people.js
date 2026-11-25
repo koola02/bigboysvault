@@ -487,6 +487,24 @@
   }
   // ------------------------------------------------------------------------------------------------ sheets
   const sheets = new Map(), faces = new Map();
+  // Release 37b (the owner, 25 Nov 2026: "Apply the updated looks on characters and npc without changing their sizes"):
+  // every look now has a sheet drawn in the new style (tools/trainer_art/v2/map_sheets.py), in this same layout and at
+  // this same size (64 x 80 a frame, four times the map's 16 x 20). A look uses its sheet once the picture has loaded;
+  // until then, or for a look without one, it is drawn here as before.
+  const NEW_LOOKS = new Set(["aiko", "ash", "attendant", "blaine", "boarder", "brock", "bugcatcher", "butch", "captain", "caroler", "cassidy", "clerk", "clerkwinter", "daisuke", "dawn", "elder", "engineer", "fisher", "flannery", "gary", "grunt", "gruntf", "hana", "hexmaniac", "hiker", "hiro", "james", "jenny", "jessie", "jogger", "joy", "joywinter", "kai", "kento", "marina", "marshranger", "may", "miko", "misty", "morrow", "oak", "officeworker", "pirate", "pirate2", "poacher", "poacher2", "poacherboss", "riku", "rocketadmin", "scientist", "serena", "shopper1", "shopper2", "sigrun", "skater", "skier", "skierf", "snowkid", "tracey", "trainerf", "trainerm", "vendor1", "vendor2", "vendor3", "vesna", "villager1", "villager2", "woodsman", "wraith", "wraith2", "wraithboss"]);
+  const NEW_V = '37b';
+  const pics = new Map(), ready = new Set();
+  function newSheet(look) {
+    if (!NEW_LOOKS.has(look)) return null;
+    if (ready.has(look)) return pics.get(look);
+    if (!pics.has(look)) {
+      const im = new Image();
+      im.onload = () => { ready.add(look); sheets.delete(look); his.delete(look); for (const k of [...faces.keys()]) if (k.startsWith(`${look}|`)) faces.delete(k); };
+      im.src = `/arcade/wild-adventures/people/${look}.png?v=${NEW_V}`;
+      pics.set(look, im);
+    }
+    return null;
+  }
   // The figure at four times the size, outlined (one frame).
   function bigFrame(L, dir, frame) {
     const c = document.createElement('canvas'); c.width = 16 * U; c.height = 20 * U;
@@ -537,7 +555,11 @@
     const c = document.createElement('canvas'); c.width = 16 * scale; c.height = 20 * scale;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     const key = `${look}|${dir}`;
-    if (!faces.has(key)) faces.set(key, bigFrame(L, dir, 0));
+    const pic = newSheet(look);
+    if (!faces.has(key)) {
+      if (pic) { const f = document.createElement('canvas'); f.width = 16 * U; f.height = 20 * U; f.getContext('2d').drawImage(pic, 0, ['down', 'up', 'left', 'right'].indexOf(dir) * 20 * U, 16 * U, 20 * U, 0, 0, 16 * U, 20 * U); faces.set(key, f); }
+      else faces.set(key, bigFrame(L, dir, 0));
+    }
     g.drawImage(faces.get(key), 0, 0, 16 * U, 20 * U, 0, 0, 16 * scale, 20 * scale);
     return c;
   }
@@ -546,6 +568,8 @@
   // (the map is drawn zoomed onto the full-size screen, as the Pokémon are).
   const his = new Map();
   function hi(look, L) {
+    const pic = newSheet(look);
+    if (pic) return pic;
     if (!his.has(look)) his.set(look, big(L));
     return his.get(look);
   }

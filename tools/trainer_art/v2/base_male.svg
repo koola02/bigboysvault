@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 960" width="1300" height="960" font-family="sans-serif">
+<rect width="1300" height="960" fill="#f4f6f9"/>
+<text x="30" y="34" fill="#1d1b22" font-size="22" font-weight="900">Male Anime Anatomy Reference · Teen, 6.5 Heads</text>
+<line x1="20" y1="60" x2="420" y2="60" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="78" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">1</text><line x1="20" y1="190" x2="420" y2="190" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="208" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">2</text><line x1="20" y1="320" x2="420" y2="320" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="338" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">3</text><line x1="20" y1="450" x2="420" y2="450" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="468" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">4</text><line x1="20" y1="580" x2="420" y2="580" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="598" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">5</text><line x1="20" y1="710" x2="420" y2="710" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="728" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">6</text><line x1="20" y1="840" x2="420" y2="840" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="858" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700"></text><line x1="20" y1="905" x2="420" y2="905" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="4 4"/><text x="26" y="900" fill="#3aa0c8" font-size="14" font-family="sans-serif" font-weight="700">6.5</text><line x1="220" y1="40" x2="220" y2="920" stroke="#3aa0c8" stroke-width="1" opacity=".5"/><line x1="300" y1="125.0" x2="430" y2="125.0" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="130.0" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Eyes: Half Way Down The Head</text><line x1="300" y1="190" x2="430" y2="190" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="195" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Chin: 1 Head</text><line x1="300" y1="238" x2="430" y2="238" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="243" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Shoulders: About 2 Head Widths</text><line x1="300" y1="410" x2="430" y2="410" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="415" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Waist And Elbows: Level</text><line x1="300" y1="488" x2="430" y2="488" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="493" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Crotch: Half The Height; Wrists Level</text><line x1="300" y1="684" x2="430" y2="684" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="689" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Knees</text><line x1="300" y1="870" x2="430" y2="870" stroke="#c0392b" stroke-width="1.4"/><text x="434" y="875" fill="#8a2a20" font-size="14" font-family="sans-serif" font-weight="700">Ankles</text>
+<g stroke="#1d1b22" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M 150 236 C 128 238 116 252 114 272 C 112 300 108 330 104 356 C 100 380 96 400 94 420 C 90 446 86 466 84 486 C 80 500 76 512 78 528 C 80 548 92 556 104 552 C 112 548 116 536 112 522 C 110 512 110 500 112 488 C 116 466 120 446 124 424 C 128 402 132 382 138 360 C 142 340 148 320 152 300 Z" fill="#f3d2b8"/><path d="M 290 236 C 312 238 324 252 326 272 C 328 300 332 330 336 356 C 340 380 344 400 346 420 C 350 446 354 466 356 486 C 360 500 364 512 362 528 C 360 548 348 556 336 552 C 328 548 324 536 328 522 C 330 512 330 500 328 488 C 324 466 320 446 316 424 C 312 402 308 382 302 360 C 298 340 292 320 288 300 Z" fill="#f3d2b8"/>
+  <path d="M 212 190 C 211 202 210 212 206 220 C 190 226 166 230 148 238 C 136 244 130 256 132 270 C 138 300 154 330 160 360 C 164 380 164 396 162 410 C 158 432 152 452 152 476 C 152 520 156 560 162 600 C 166 630 168 655 168 680 C 166 700 162 720 162 745 C 164 790 172 830 176 868 C 174 880 166 890 160 898 C 158 906 166 908 176 908 L 206 908 C 208 896 206 884 204 872 C 204 830 206 790 208 752 C 210 730 210 710 208 690 C 210 650 214 600 216 560 C 218 530 218 505 220 492 L 220 492 C 222 505 222 530 224 560 C 226 600 230 650 232 690 C 230 710 230 730 232 752 C 234 790 236 830 236 872 C 234 884 232 896 234 908 L 264 908 C 274 908 282 906 280 898 C 274 890 266 880 264 868 C 268 830 276 790 278 745 C 278 720 274 700 272 680 C 272 655 274 630 278 600 C 284 560 288 520 288 476 C 288 452 282 432 278 410 C 276 396 276 380 280 360 C 286 330 302 300 308 270 C 310 256 304 244 292 238 C 274 230 250 226 234 220 C 230 212 229 202 228 190 Z" fill="#f3d2b8"/>
+  <path d="M 156 470 C 180 480 200 486 220 492 C 240 486 260 480 284 470 L 286 520 C 262 530 240 534 220 540 C 200 534 178 530 154 520 Z" fill="#b9c4d4"/>
+  <path d="M 172 300 C 190 312 206 312 216 304 M 268 300 C 250 312 234 312 224 304" fill="none" stroke="#e2b496" stroke-width="2"/>
+  <path d="M 220 330 L 220 400 M 196 360 Q 220 366 244 360 M 198 390 Q 220 396 242 390" fill="none" stroke="#e2b496" stroke-width="1.8"/>
+  <path d="M 178 600 Q 190 640 186 680 M 262 600 Q 250 640 254 680" fill="none" stroke="#e2b496" stroke-width="1.8"/>
+  <path d="M 172 690 Q 186 698 200 690 M 268 690 Q 254 698 240 690" fill="none" stroke="#e2b496" stroke-width="1.8"/>
+  <path d="M 170 120 C 160 116 156 130 160 142 C 163 150 170 152 173 147 Z" fill="#f3d2b8"/><path d="M 270 120 C 280 116 284 130 280 142 C 277 150 270 152 267 147 Z" fill="#f3d2b8"/>
+  <path d="M 168 110 C 166 80 186 62 220 60 C 254 62 274 80 272 110 C 272 140 266 160 252 174 C 242 184 232 190 220 192 C 208 190 198 184 188 174 C 174 160 168 140 168 110 Z" fill="#f3d2b8"/>
+  <path d="M 168 108 C 172 74 196 58 220 58 C 244 58 268 74 272 108 C 262 96 246 90 236 92 C 236 102 232 110 226 114 C 222 104 214 96 204 94 C 202 104 196 112 188 116 C 186 106 178 100 168 108 Z" fill="#3a3f52"/>
+  <line x1="170" y1="125.0" x2="270" y2="125.0" stroke="#3aa0c8" stroke-width="1" stroke-dasharray="3 3"/>
+  <clipPath id="bl"><path d="M 184 126 C 190 118 204 116 213 121 C 214 129 212 136 209 140 C 200 143 191 142 187 138 C 184 134 183 130 184 126 Z"/></clipPath><path d="M 184 126 C 190 118 204 116 213 121 C 214 129 212 136 209 140 C 200 143 191 142 187 138 C 184 134 183 130 184 126 Z" fill="#fff" stroke="none"/><g clip-path="url(#bl)" stroke="none"><ellipse cx="199" cy="130" rx="8" ry="11" fill="#6a4a30"/><ellipse cx="199" cy="131" rx="3.8" ry="5.6" fill="#120a05"/><circle cx="196" cy="125" r="3" fill="#fff"/></g><clipPath id="br"><path d="M 256 126 C 250 118 236 116 227 121 C 226 129 228 136 231 140 C 240 143 249 142 253 138 C 256 134 257 130 256 126 Z"/></clipPath><path d="M 256 126 C 250 118 236 116 227 121 C 226 129 228 136 231 140 C 240 143 249 142 253 138 C 256 134 257 130 256 126 Z" fill="#fff" stroke="none"/><g clip-path="url(#br)" stroke="none"><ellipse cx="241" cy="130" rx="8" ry="11" fill="#6a4a30"/><ellipse cx="241" cy="131" rx="3.8" ry="5.6" fill="#120a05"/><circle cx="238" cy="125" r="3" fill="#fff"/></g>
+  <path d="M 180 128 C 188 115 204 112 216 120" fill="none" stroke-width="3.6"/><path d="M 260 128 C 252 115 236 112 224 120" fill="none" stroke-width="3.6"/>
+  <path d="M 186 112 Q 198 106 212 110" fill="none" stroke-width="2.6"/><path d="M 254 112 Q 242 106 228 110" fill="none" stroke-width="2.6"/>
+  <path d="M 221 146 Q 223 152 219 154" fill="none" stroke="#c98d68" stroke-width="1.8"/>
+  <path d="M 210 166 Q 220 170 230 166" fill="none" stroke-width="2"/>
+</g>
+<rect x="690" y="50" width="590" height="230" rx="14" fill="#fff" stroke="#c9d3de" stroke-width="2"/><text x="704" y="76" fill="#1d1b22" font-size="16" font-family="sans-serif" font-weight="800">Eyes</text>
+<g transform="translate(740 130)" stroke="#1d1b22" stroke-linejoin="round" stroke-linecap="round">
+      <clipPath id="be740"><path d="M 0 12 C 14 -6 48 -10 70 2 C 72 22 68 40 62 50 C 42 58 20 56 10 48 C 4 38 -2 26 0 12 Z"/></clipPath>
+      <path d="M 0 12 C 14 -6 48 -10 70 2 C 72 22 68 40 62 50 C 42 58 20 56 10 48 C 4 38 -2 26 0 12 Z" fill="#fff" stroke="#b9c2cc" stroke-width="1.5"/>
+      <g clip-path="url(#be740)" stroke="none"><ellipse cx="36" cy="26" rx="20" ry="27" fill="#7a5233"/><ellipse cx="36" cy="30" rx="12" ry="17" fill="#4a2e18"/>
+        <ellipse cx="36" cy="30" rx="8" ry="12" fill="#120a05"/><ellipse cx="28" cy="14" rx="7" ry="8" fill="#fff"/><circle cx="45" cy="42" r="3" fill="#fff"/></g>
+      <path d="M -8 16 C 8 -8 48 -14 76 2" fill="none" stroke-width="7"/><path d="M -8 16 L -16 22" fill="none" stroke-width="4"/>
+      <path d="M 14 52 Q 36 58 60 50" fill="none" stroke-width="2"/>
+      <path d="M 4 -20 Q 34 -32 70 -24" fill="none" stroke-width="6"/></g><g transform="translate(1000 130) scale(-1 1)" stroke="#1d1b22" stroke-linejoin="round" stroke-linecap="round">
+      <clipPath id="be1000"><path d="M 0 12 C 14 -6 48 -10 70 2 C 72 22 68 40 62 50 C 42 58 20 56 10 48 C 4 38 -2 26 0 12 Z"/></clipPath>
+      <path d="M 0 12 C 14 -6 48 -10 70 2 C 72 22 68 40 62 50 C 42 58 20 56 10 48 C 4 38 -2 26 0 12 Z" fill="#fff" stroke="#b9c2cc" stroke-width="1.5"/>
+      <g clip-path="url(#be1000)" stroke="none"><ellipse cx="36" cy="26" rx="20" ry="27" fill="#7a5233"/><ellipse cx="36" cy="30" rx="12" ry="17" fill="#4a2e18"/>
+        <ellipse cx="36" cy="30" rx="8" ry="12" fill="#120a05"/><ellipse cx="28" cy="14" rx="7" ry="8" fill="#fff"/><circle cx="45" cy="42" r="3" fill="#fff"/></g>
+      <path d="M -8 16 C 8 -8 48 -14 76 2" fill="none" stroke-width="7"/><path d="M -8 16 L -16 22" fill="none" stroke-width="4"/>
+      <path d="M 14 52 Q 36 58 60 50" fill="none" stroke-width="2"/>
+      <path d="M 4 -20 Q 34 -32 70 -24" fill="none" stroke-width="6"/></g>
+<text x="1030" y="120" fill="#1d1b22" font-size="13">Heavy Upper Lid With A Flick</text>
+<text x="1030" y="140" fill="#1d1b22" font-size="13">Tall Iris Touching The Lid</text>
+<text x="1030" y="160" fill="#1d1b22" font-size="13">Big Highlight Up, Small One Down</text>
+<text x="1030" y="180" fill="#1d1b22" font-size="13">Thin Lower Lid, Not Closed</text>
+<text x="1030" y="200" fill="#1d1b22" font-size="13">One Eye Width Between The Eyes</text>
+<text x="1030" y="220" fill="#1d1b22" font-size="13">Brows Straighter For Boys</text>
+<rect x="690" y="300" width="290" height="300" rx="14" fill="#fff" stroke="#c9d3de" stroke-width="2"/><text x="704" y="326" fill="#1d1b22" font-size="16" font-family="sans-serif" font-weight="800">Hands</text>
+<g transform="translate(720 400)" stroke="#1d1b22" stroke-width="2.2" stroke-linejoin="round" fill="#f3d2b8">
+      <path d="M 10 60 C 8 40 12 24 22 18 L 70 18 C 80 24 84 40 82 60 C 80 84 70 98 46 100 C 22 98 12 84 10 60 Z"/>
+      <path d="M 22 20 C 20 4 22 -24 26 -40 C 30 -46 38 -44 38 -36 L 38 18"/>
+      <path d="M 38 18 L 38 -46 C 40 -54 50 -54 52 -46 L 52 18"/>
+      <path d="M 52 18 L 54 -40 C 56 -48 66 -48 66 -40 L 66 20"/>
+      <path d="M 66 20 L 70 -20 C 72 -28 82 -26 82 -18 L 80 30"/>
+      <path d="M 10 60 C -2 50 -14 34 -18 20 C -20 12 -12 8 -6 14 C 2 24 8 34 14 40"/>
+      <path d="M 26 -14 L 36 -14 M 40 -20 L 50 -20 M 54 -14 L 64 -14 M 70 0 L 80 0" fill="none" stroke-width="1.4"/></g><g transform="translate(850 420)" stroke="#1d1b22" stroke-width="2.2" stroke-linejoin="round" fill="#f3d2b8">
+      <path d="M 0 30 C 0 10 12 0 30 0 L 74 0 C 88 2 94 14 92 28 L 90 62 C 88 80 74 90 54 90 L 30 90 C 10 88 0 74 0 56 Z"/>
+      <path d="M 18 0 C 16 16 18 26 22 32 M 40 0 C 38 16 40 26 44 32 M 62 0 C 60 16 62 26 66 32 M 22 32 L 88 32" fill="none"/>
+      <path d="M 0 50 C 18 46 34 48 46 56 C 52 62 50 70 42 70 C 28 70 14 66 0 64" /></g>
+<text x="704" y="580" fill="#1d1b22" font-size="13">Palm About Square; Fingers As Long As The Palm</text>
+<rect x="1000" y="300" width="280" height="300" rx="14" fill="#fff" stroke="#c9d3de" stroke-width="2"/><text x="1014" y="326" fill="#1d1b22" font-size="16" font-family="sans-serif" font-weight="800">Hair</text>
+<g transform="translate(1030 350)" stroke="#1d1b22" stroke-width="2.2" stroke-linejoin="round" fill="#3a3f52">
+      <path d="M 0 0 C 10 20 14 50 6 90 C 20 70 30 40 26 0 Z"/>
+      <path d="M 40 0 C 56 24 64 52 52 96 C 74 70 80 36 70 0 Z"/>
+      <path d="M 92 0 C 120 10 140 34 150 66 C 132 52 116 46 100 48 C 108 34 104 16 92 0 Z"/>
+      <path d="M 8 20 Q 14 40 12 60 M 54 20 Q 62 44 58 70" fill="none" stroke="#6a7290" stroke-width="2"/>
+      <text x="0" y="128" fill="#1d1b22" stroke="none" font-size="13" font-family="sans-serif">A Lock: Wide At The Root,</text><text x="0" y="146" fill="#1d1b22" stroke="none" font-size="13" font-family="sans-serif">Curving, Ending In A Point.</text><text x="0" y="170" fill="#1d1b22" stroke="none" font-size="13" font-family="sans-serif">Spikes: Groups Of 3 To 5,</text><text x="0" y="188" fill="#1d1b22" stroke="none" font-size="13" font-family="sans-serif">Different Lengths.</text></g>
+<rect x="690" y="620" width="300" height="320" rx="14" fill="#fff" stroke="#c9d3de" stroke-width="2"/><text x="704" y="646" fill="#1d1b22" font-size="16" font-family="sans-serif" font-weight="800">Legs</text>
+<g transform="translate(730 680) scale(.68)" stroke="#1d1b22" stroke-width="2.6" stroke-linejoin="round" fill="#f3d2b8">
+      <path d="M 20 0 C 4 40 0 90 8 130 C 12 150 14 166 12 180 C 6 210 10 250 22 290 L 26 330 C 30 340 60 344 84 340 C 90 334 86 326 70 322 L 46 314 C 44 290 46 250 50 220 C 54 196 50 176 48 160 C 56 120 58 60 54 0 Z"/>
+      <path d="M 14 170 Q 30 176 46 170" fill="none" stroke="#e2b496"/>
+      <text x="90" y="120" fill="#1d1b22" stroke="none" font-size="19" font-family="sans-serif">From The Side:</text>
+      <text x="90" y="148" fill="#1d1b22" stroke="none" font-size="19" font-family="sans-serif">Thigh Curves Forward,</text>
+      <text x="90" y="176" fill="#1d1b22" stroke="none" font-size="19" font-family="sans-serif">Calf Curves Back,</text>
+      <text x="90" y="204" fill="#1d1b22" stroke="none" font-size="19" font-family="sans-serif">Knee About Halfway</text>
+      <text x="90" y="232" fill="#1d1b22" stroke="none" font-size="19" font-family="sans-serif">Down The Leg.</text></g>
+<rect x="1010" y="620" width="270" height="320" rx="14" fill="#fff" stroke="#c9d3de" stroke-width="2"/><text x="1024" y="646" fill="#1d1b22" font-size="16" font-family="sans-serif" font-weight="800">Proportions</text>
+<text x="1026" y="670" fill="#1d1b22" font-size="13">Head Height: 1</text>
+<text x="1026" y="694" fill="#1d1b22" font-size="13">Whole Body: 6.5 Heads (Teen)</text>
+<text x="1026" y="718" fill="#1d1b22" font-size="13">Adult: 7 To 7.5 Heads</text>
+<text x="1026" y="742" fill="#1d1b22" font-size="13">Shoulders: About 2 Head Widths</text>
+<text x="1026" y="766" fill="#1d1b22" font-size="13">Waist: Narrower Than The Shoulders</text>
+<text x="1026" y="790" fill="#1d1b22" font-size="13">Hips: A Little Narrower Than Shoulders</text>
+<text x="1026" y="814" fill="#1d1b22" font-size="13">Elbows At The Waist</text>
+<text x="1026" y="838" fill="#1d1b22" font-size="13">Wrists At The Crotch</text>
+<text x="1026" y="862" fill="#1d1b22" font-size="13">Fingertips At Mid Thigh</text>
+<text x="1026" y="886" fill="#1d1b22" font-size="13">Legs: Half The Height</text>
+</svg>

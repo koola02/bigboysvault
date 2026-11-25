@@ -162,6 +162,13 @@
     // The great flyers: winged Legendary and Mythical Pokémon and the biggest, most impressive flyers, whichever the
     // game has (the owner: "Do not limit majestic NPC appearances exclusively to Legendary and Mythical Pokémon").
     const GREAT = [249, 250, 384, 149, 6, 373, 468, 381, 380, 144, 145, 146, 717, 641, 642, 645, 18, 142, 334, 330, 715, 823, 628, 635, 398, 227, 357, 887, 704, 706, 621, 612, 330, 445, 715, 1007, 1008, 892, 488, 487, 483, 484, 643, 644, 646, 791, 792, 800, 890];
+    // Release 37a (the owner, 25 Nov 2026: "Npc pokemon in region 8 doesnt match the region. The region is described as
+    // majestic. Pick the right pokemon. They dont follow the rarity ... way too many"): the Celestial Highlands' Pokémon on the
+    // map are majestic kinds only (dragons, regal birds, guardians of the ruins, the elegant and the celestial), each as
+    // often as its rarity there says (its weight in the place's list).
+    const MAJESTIC = new Set([6, 18, 35, 36, 38, 59, 78, 131, 134, 135, 136, 142, 149, 176, 196, 197, 227, 234, 282, 330, 334, 337, 338, 344, 350, 357, 373, 376, 398, 437,
+      445, 448, 468, 470, 471, 475, 521, 561, 579, 609, 612, 623, 628, 635, 637, 655, 663, 700, 706, 715, 784, 823, 887, 899, 936, 937, 956, 973, 998, 1000, 1018]);
+    const wpickDex = (list) => { let s = 0; for (const x of list) s += x.w; let r = Math.random() * s; for (const x of list) { r -= x.w; if (r <= 0) return x.dex; } return list[list.length - 1].dex; };
     function rosterOf() {
       if (roster) return roster;
       const D = kit.data && kit.data();
@@ -169,16 +176,17 @@
       const byKey = D.species, byNum = new Map();
       for (const s of Object.values(byKey)) if (s && s.id && !s.costume && !s.dynamax && !(s.mega)) byNum.set(s.id, s);
       const reg = D.regions.find((r) => r.id === 'celestial');
-      const small = [], mid = [];
-      const seen = new Set();
+      // (release 37a: majestic flyers only, each weighted by how common it is in the region's lists)
+      const weight = new Map();
       for (const a of (reg ? reg.areas : [])) for (const w of a.wild || []) {
-        const s = byKey[w.p]; if (!s || seen.has(s.id) || s.legend || s.myth || s.mega || s.dynamax || s.costume) continue;
-        seen.add(s.id);
-        if (M.kind(s.id) !== 'fly') continue;
-        if (s.height <= 8) small.push(s.id); else if (s.height <= 25) mid.push(s.id);
+        const s = byKey[w.p]; if (!s || s.legend || s.myth || s.mega || s.dynamax || s.costume) continue;
+        if (M.kind(s.id) !== 'fly' || !MAJESTIC.has(s.id)) continue;
+        weight.set(s.id, (weight.get(s.id) || 0) + (w.w || 1));
       }
+      const small = [], mid = [];
+      for (const [id, w] of weight) { const s = byNum.get(id); if (!s) continue; (s.height <= 12 ? small : mid).push({ dex: id, w }); }
       const great = [...new Set(GREAT)].filter((n) => byNum.has(n) && (M.kind(n) === 'fly' || n === 384 || n === 483 || n === 484 || n === 487 || n === 644 || n === 643 || n === 646 || n === 890 || n === 800));
-      roster = { small: small.length ? small : [16, 21, 276, 396, 333, 519, 661], mid: mid.length ? mid : [17, 22, 277, 397, 334, 520, 662], great: great.length ? great : [149, 6, 18], byNum };
+      roster = { small: small.length ? small : [{ dex: 176, w: 2 }, { dex: 334, w: 1 }], mid: mid.length ? mid : [{ dex: 334, w: 3 }, { dex: 18, w: 2 }, { dex: 468, w: 1 }, { dex: 628, w: 1 }], great: great.length ? great : [149, 6, 18], byNum };
       return roster;
     }
     const sp = (n) => roster && roster.byNum.get(n);
@@ -221,7 +229,7 @@
     function screenOf(f, ox, oy) { const k = factor(f.depth); return [f.x - f.ox0 - (ox - f.ox0) * k, f.y - f.oy0 - (oy - f.oy0) * k]; }
     function startFlock(cam, now, depth) {
       const R = rosterOf(); if (!R) return;
-      const dex = pick(R.small.concat(R.small, R.mid)), n = 3 + Math.floor(rnd(0, 6)), fromLeft = Math.random() < 0.5;
+      const dex = wpickDex(R.small.concat(R.mid)), n = 2 + Math.floor(rnd(0, 3)), fromLeft = Math.random() < 0.5; // (release 37a: two to four)
       const sx = fromLeft ? -60 : cam.bw + 60, sy = rnd(0.15, 0.85) * cam.bh;
       const ang = rnd(-0.35, 0.35) + (fromLeft ? 0 : Math.PI), speed = rnd(36, 62) * (0.7 + depth * 0.6);
       const form = pick(['v', 'v', 'line', 'loose']), lead = { x: cam.ox + sx, y: cam.oy + sy, head: ang, speed, turn: 0, turnAt: now + rnd(2500, 6000) };
@@ -237,7 +245,7 @@
     }
     function startSolo(cam, now) {
       const R = rosterOf(); if (!R) return;
-      const dex = pick(R.mid.concat(R.small)), depth = pick([0.2, 0.5, 0.5, 0.5, 0.7]), fromLeft = Math.random() < 0.5;
+      const dex = wpickDex(R.mid.concat(R.small)), depth = pick([0.2, 0.5, 0.5, 0.5, 0.7]), fromLeft = Math.random() < 0.5;
       flyer({ dex, depth, x: cam.ox + (fromLeft ? -50 : cam.bw + 50), y: cam.oy + rnd(0.1, 0.9) * cam.bh, ox0: cam.ox, oy0: cam.oy, head: rnd(-0.4, 0.4) + (fromLeft ? 0 : Math.PI), speed: rnd(40, 70), turnAt: now + rnd(1500, 4000), turn: 0, alt: M.alt(dex) + rnd(0, 12), solo: true });
       stats.solos++;
     }
@@ -274,7 +282,7 @@
       const R = rosterOf(); if (!R) return;
       const free = perches.filter((p) => !p.who && p.x > cam.ox - 40 && p.x < cam.ox + cam.bw + 40 && p.y > cam.oy - 20 && p.y < cam.oy + cam.bh + 60);
       if (!free.length) return;
-      const p = pick(free), dex = pick(R.small), fromLeft = p.x - cam.ox > cam.bw / 2 ? false : true;
+      const p = pick(free), dex = wpickDex(R.small.length ? R.small : R.mid), fromLeft = p.x - cam.ox > cam.bw / 2 ? false : true;
       const f = flyer({ dex, depth: 0.5, useWorld: true, ox0: 0, oy0: 0, x: fromLeft ? cam.ox - 40 : cam.ox + cam.bw + 40, y: p.y - rnd(40, 90), perchAt: p, stage: 'in', alt: M.alt(dex) + 10, speed: rnd(40, 56) });
       p.who = f; stats.perched++;
     }
@@ -290,12 +298,12 @@
       const night = palette(kit.hour()).night;
       const live = (d) => flyers.filter((f) => !f.gone && (d == null || (f.group ? f.group.depth === d : false))).length;
       if (now > nextFlock) {
-        nextFlock = now + rnd(night ? 14000 : 6000, night ? 30000 : 14000);
-        if (flyers.filter((f) => f.group).length < 26) startFlock(cam, now, pick([0.12, 0.25, 0.5, 0.5, 0.5, 0.8]));
+        nextFlock = now + rnd(night ? 40000 : 20000, night ? 70000 : 40000); // (release 37a: far fewer)
+        if (flyers.filter((f) => f.group).length < 8) startFlock(cam, now, pick([0.12, 0.25, 0.5, 0.5, 0.5, 0.8]));
       }
-      if (now > nextSolo) { nextSolo = now + rnd(5000, 12000); if (flyers.filter((f) => f.solo).length < 3) startSolo(cam, now); }
-      if (now > nextPerch) { nextPerch = now + rnd(6000, 14000); if (flyers.filter((f) => f.perchAt).length < 4) startPerch(m, cam, now); }
-      if (now > nextGreat) { nextGreat = now + rnd(70000, 150000); if (!flyers.some((f) => f.great) && Math.random() < 0.85) startGreat(cam, now); }
+      if (now > nextSolo) { nextSolo = now + rnd(14000, 30000); if (flyers.filter((f) => f.solo).length < 1) startSolo(cam, now); }
+      if (now > nextPerch) { nextPerch = now + rnd(18000, 36000); if (flyers.filter((f) => f.perchAt).length < 2) startPerch(m, cam, now); }
+      if (now > nextGreat) { nextGreat = now + rnd(110000, 220000); if (!flyers.some((f) => f.great) && Math.random() < 0.85) startGreat(cam, now); }
       if (now > nextFront) { nextFront = now + rnd(14000, 34000); if (fronts.length < 2) { const fromLeft = wind >= 0; fronts.push({ x: fromLeft ? -260 : cam.bw + 40, y: rnd(-20, cam.bh * 0.8), w: Math.round(rnd(160, 260)), h: Math.round(rnd(60, 96)), seed: Math.floor(rnd(1, 9999)), a: rnd(0.32, 0.5) }); stats.fronts++; } }
       void live;
       for (const f of fronts) f.x += dt / 1000 * (10 + wind * 9);

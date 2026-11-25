@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 820" width="400" height="820" data-feet="720">
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde3cb"/><stop offset="1" stop-color="#f6cfad"/></linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0c878"/><stop offset="1" stop-color="#d9a24f"/></linearGradient>
+    <linearGradient id="coat" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c41e2a"/><stop offset=".5" stop-color="#e02a35"/><stop offset="1" stop-color="#b51a26"/></linearGradient>
+    <linearGradient id="hat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7b3c9"/><stop offset="1" stop-color="#ec8fae"/></linearGradient>
+    <radialGradient id="iris" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#8fc0ff"/><stop offset=".6" stop-color="#3a78d8"/><stop offset="1" stop-color="#173c86"/></radialGradient>
+    <clipPath id="eL"><path d="M142 178 C152 164 176 162 190 170 L189 202 C180 212 158 212 148 204 C143 196 142 188 142 178 Z"/></clipPath>
+    <clipPath id="eR"><path d="M258 178 C248 164 224 162 210 170 L211 202 C220 212 242 212 252 204 C257 196 258 188 258 178 Z"/></clipPath>
+  </defs>
+  <g stroke="#1c1a1f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <!-- the back of the bob -->
+    <path d="M118 140 C108 190 112 232 126 262 C140 254 150 250 160 252 L240 252 C250 250 260 254 274 262 C288 232 292 190 282 140 Z" fill="url(#hair)"/>
+    <!-- the coat's inside, behind -->
+    <path d="M146 300 L126 566 L168 566 L176 480 L224 480 L232 566 L274 566 L254 300 Z" fill="#8f1520"/>
+    <!-- legs: dark grey thigh-high socks, brown boots -->
+    <path d="M160 470 L196 470 L194 668 L164 668 Q156 570 160 470 Z" fill="url(#skin)"/>
+    <path d="M204 470 L240 470 Q244 570 236 668 L206 668 Z" fill="url(#skin)"/>
+    <path d="M158 536 L196 536 L194 668 L164 668 Q156 600 158 536 Z" fill="#4a4a54"/>
+    <path d="M204 536 L242 536 Q244 600 236 668 L206 668 Z" fill="#4a4a54"/>
+    <path d="M160 548 L196 548 M204 548 L240 548" fill="none" stroke="#2e2e36" stroke-width="2"/>
+    <path d="M158 640 L198 640 L198 698 Q200 720 180 722 L140 722 Q128 720 134 706 Q144 696 158 692 Z" fill="#7a4a2a"/>
+    <path d="M202 640 L242 640 L242 692 Q256 696 266 706 Q272 720 260 722 L220 722 Q200 720 202 698 Z" fill="#7a4a2a"/>
+    <path d="M160 652 L196 652 M204 652 L240 652" fill="none" stroke="#a36a42" stroke-width="3"/>
+    <!-- bare arms, open hands -->
+    <path d="M136 286 Q118 300 112 330 L102 404 Q98 430 96 446 L116 450 Q120 424 126 402 L142 334 Z" fill="url(#skin)"/>
+    <path d="M96 442 Q86 458 90 474 Q94 486 104 482 Q110 476 112 466 L118 450 Z" fill="url(#skin)"/>
+    <path d="M92 470 L86 478 M98 476 L94 486" fill="none" stroke-width="2"/>
+    <path d="M264 286 Q282 300 288 330 L298 404 Q302 430 304 446 L284 450 Q280 424 274 402 L258 334 Z" fill="url(#skin)"/>
+    <path d="M304 442 Q314 458 310 474 Q306 486 296 482 Q290 476 288 466 L282 450 Z" fill="url(#skin)"/>
+    <path d="M308 470 L314 478 M302 476 L306 486" fill="none" stroke-width="2"/>
+    <!-- the light pink dress -->
+    <path d="M170 276 L230 276 Q246 290 248 316 L250 400 Q262 440 268 478 Q200 492 132 478 Q138 440 150 400 L152 316 Q154 290 170 276 Z" fill="#f7c9d6"/>
+    <path d="M160 420 Q200 430 240 420" fill="none" stroke="#e3a2b6" stroke-width="2"/>
+    <!-- the red coat's open front, to the knees -->
+    <path d="M168 274 Q144 280 136 300 L132 330 L124 562 Q140 570 158 564 L172 420 Q176 340 186 300 Z" fill="url(#coat)"/>
+    <path d="M232 274 Q256 280 264 300 L268 330 L276 562 Q260 570 242 564 L228 420 Q224 340 214 300 Z" fill="url(#coat)"/>
+    <path d="M172 420 Q176 340 186 300 L192 304 Q182 360 180 430 L166 564 L158 564 Z" fill="#8f1520"/>
+    <path d="M228 420 Q224 340 214 300 L208 304 Q218 360 220 430 L234 564 L242 564 Z" fill="#8f1520"/>
+    <path d="M150 360 Q160 364 170 360 M230 360 Q240 364 250 360" fill="none" stroke="#8f1520" stroke-width="2"/>
+    <!-- neck and collar, the blue ribbon -->
+    <path d="M186 240 L214 240 L216 274 Q200 284 184 274 Z" fill="#efc09c"/>
+    <path d="M178 270 Q200 290 222 270 L226 282 Q200 304 174 282 Z" fill="#f7c9d6"/>
+    <path d="M200 290 L178 280 L182 300 Z M200 290 L222 280 L218 300 Z" fill="#3a78d8" stroke-width="2.4"/>
+    <path d="M200 290 L188 330 L198 324 L204 336 L210 322 Z" fill="#3a78d8" stroke-width="2.4"/>
+    <circle cx="200" cy="291" r="4.5" fill="#2a5ab0" stroke-width="2"/>
+    <!-- ears -->
+    <path d="M130 172 Q116 166 116 184 Q118 202 134 202 Z" fill="url(#skin)"/>
+    <path d="M270 172 Q284 166 284 184 Q282 202 266 202 Z" fill="url(#skin)"/>
+    <!-- face -->
+    <path d="M128 140 C128 192 142 222 168 240 C182 250 192 254 200 254 C208 254 218 250 232 240 C258 222 272 192 272 140 Z" fill="url(#skin)"/>
+    <!-- side locks of the bob, ends flicking out -->
+    <path d="M128 132 C116 170 116 214 124 252 C130 262 140 266 148 262 C140 246 140 226 144 206 C146 184 150 160 156 140 Z" fill="url(#hair)"/>
+    <path d="M272 132 C284 170 284 214 276 252 C270 262 260 266 252 262 C260 246 260 226 256 206 C254 184 250 160 244 140 Z" fill="url(#hair)"/>
+    <path d="M124 252 Q112 258 106 252 M276 252 Q288 258 294 252" fill="url(#hair)"/>
+    <path d="M132 200 Q134 230 138 250 M268 200 Q266 230 262 250" fill="none" stroke="#b88438" stroke-width="2"/>
+    <!-- the hat: pink, a darker band, a wide brim -->
+    <path d="M132 124 C128 76 162 52 200 50 C238 52 272 76 268 124 Z" fill="url(#hat)"/>
+    <path d="M132 112 C170 102 230 102 268 112 L268 126 C230 116 170 116 132 126 Z" fill="#c42a5c"/>
+    <path d="M168 66 Q160 90 162 112 M232 66 Q240 90 238 112" fill="none" stroke="#d47896" stroke-width="2"/>
+    <path d="M92 132 C130 112 270 112 308 132 C312 142 304 148 292 146 C250 132 150 132 108 146 C96 148 88 142 92 132 Z" fill="url(#hat)"/>
+    <path d="M110 144 C150 132 250 132 290 144" fill="none" stroke="#d47896" stroke-width="2"/>
+    <!-- bangs swept to one side -->
+    <path d="M132 146 C150 140 178 138 206 140 C236 142 258 146 270 152 C262 166 250 172 240 174 C246 164 246 158 242 154 C232 168 218 176 202 176 C210 168 212 160 210 152 C196 168 176 176 156 176 C162 170 166 162 166 154 C156 166 144 176 132 180 Z" fill="url(#hair)"/>
+    <path d="M170 156 Q178 166 176 172 M214 156 Q222 164 220 172" fill="none" stroke="#b88438" stroke-width="2"/>
+    <!-- eyebrows -->
+    <path d="M150 168 Q166 162 184 166" fill="none" stroke="#8a5a26" stroke-width="3.4"/>
+    <path d="M216 166 Q234 162 250 168" fill="none" stroke="#8a5a26" stroke-width="3.4"/>
+    <!-- eyes, with lashes -->
+    <path d="M142 178 C152 164 176 162 190 170 L189 202 C180 212 158 212 148 204 C143 196 142 188 142 178 Z" fill="#fff" stroke="none"/>
+    <path d="M258 178 C248 164 224 162 210 170 L211 202 C220 212 242 212 252 204 C257 196 258 188 258 178 Z" fill="#fff" stroke="none"/>
+    <g clip-path="url(#eL)" stroke="none"><ellipse cx="170" cy="189" rx="14" ry="18" fill="url(#iris)"/><ellipse cx="170" cy="191" rx="6.5" ry="9" fill="#0d1a3a"/><ellipse cx="164" cy="180" rx="5" ry="6" fill="#fff"/><circle cx="176" cy="198" r="2.2" fill="#fff"/></g>
+    <g clip-path="url(#eR)" stroke="none"><ellipse cx="230" cy="189" rx="14" ry="18" fill="url(#iris)"/><ellipse cx="230" cy="191" rx="6.5" ry="9" fill="#0d1a3a"/><ellipse cx="224" cy="180" rx="5" ry="6" fill="#fff"/><circle cx="236" cy="198" r="2.2" fill="#fff"/></g>
+    <path d="M136 182 C148 160 178 158 194 170" fill="none" stroke-width="6"/>
+    <path d="M264 182 C252 160 222 158 206 170" fill="none" stroke-width="6"/>
+    <path d="M136 182 L128 176 M140 174 L132 166" fill="none" stroke-width="3"/>
+    <path d="M264 182 L272 176 M260 174 L268 166" fill="none" stroke-width="3"/>
+    <path d="M152 208 Q168 213 184 207" fill="none" stroke-width="2"/>
+    <path d="M216 207 Q232 213 248 208" fill="none" stroke-width="2"/>
+    <ellipse cx="152" cy="220" rx="10" ry="4.5" fill="#f59fa6" opacity=".55" stroke="none"/>
+    <ellipse cx="248" cy="220" rx="10" ry="4.5" fill="#f59fa6" opacity=".55" stroke="none"/>
+    <!-- nose, a gentle smile -->
+    <path d="M201 208 Q204 214 199 216" fill="none" stroke="#d79c7a" stroke-width="2.2"/>
+    <path d="M186 228 Q200 240 214 228 Q200 233 186 228 Z" fill="#c2485a" stroke-width="2.2"/>
+  </g>
+</svg>

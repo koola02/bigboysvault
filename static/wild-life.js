@@ -101,9 +101,10 @@
     { id: 'monk', map: 'solstice', zones: ['hidden_temple'], speed: 0.9, observe: true, members: [{ look: 'miko' }, { mon: 177, role: 'follow' }] },
     // Region 8, the Celestial Highlands (release 26c).
     { id: 'pilgrim', map: 'celestial', zones: ['haloreach', 'seraph_temples'], speed: 0.9, observe: true, members: [{ look: 'elder' }, { mon: 334, role: 'follow' }] },
-    { id: 'skykids', map: 'celestial', zones: ['haloreach', 'skyreach_isles'], speed: 1.6, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 333, role: 'circle' }] },
-    { id: 'stargazer', map: 'celestial', zones: ['celestial_ruins', 'starpeak_mountains'], speed: 1.0, observe: true, members: [{ look: 'scientist' }, { mon: 36, role: 'follow' }] },
-    { id: 'falls', map: 'celestial', zones: ['cloudfall_cascades'], speed: 1.2, members: [{ look: 'trainerf' }, { mon: 131, role: 'follow' }] },
+    // (release 37a: majestic Pokémon only up here: Togetic, Gardevoir, Milotic)
+    { id: 'skykids', map: 'celestial', zones: ['haloreach', 'skyreach_isles'], speed: 1.6, kind: 'duo', members: [{ look: 'villager1' }, { look: 'villager2', role: 'beside' }, { mon: 176, role: 'circle' }] },
+    { id: 'stargazer', map: 'celestial', zones: ['celestial_ruins', 'starpeak_mountains'], speed: 1.0, observe: true, members: [{ look: 'scientist' }, { mon: 282, role: 'follow' }] },
+    { id: 'falls', map: 'celestial', zones: ['cloudfall_cascades'], speed: 1.2, members: [{ look: 'trainerf' }, { mon: 350, role: 'follow' }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
   const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
@@ -111,7 +112,7 @@
     ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers'],
     ['mikowalk'], ['medium', 'lanternkids'], ['ranger'], ['commuters', 'jogger'], ['labwalk'], ['engineer'],
     ['suits', 'suits2'], ['shopping', 'shopper3'], ['tourists', 'family'], ['courier2', 'oldman_v'], ['beach1', 'beach2', 'beach3'],
-    ['dtravel', 'caravan'], ['digger'], ['oasiskids'], ['monk'], ['pilgrim', 'skykids'], ['stargazer'], ['falls']]; // (release 26b: the Solstice Desert's walkers) // (release 25b: Voltaris City's walkers)
+    ['dtravel', 'caravan'], ['digger'], ['oasiskids'], ['monk'], ['pilgrim', 'skykids', 'stargazer', 'falls']]; // (release 37a: Region 8's four share one slot: far fewer at once) // (release 26b: the Solstice Desert's walkers) // (release 25b: Voltaris City's walkers)
   const MAX_GROUPS = 52;
   // The regions' ambient Pokémon (release 12a, the owner's rules): three kinds a region, roaming only their own
   // ground (`near`: beside one of these tiles, `on`: on one of these), coming and going at random, greeting each other
@@ -305,14 +306,21 @@
     }
 
     function makeGroup(def) {
-      const g = { def, present: false, leaving: false, members: def.members.map((s) => ent({ look: s.look || '', mon: s.mon || 0, role: s.role || 'lead', scale: s.scale || 1, slow: !!s.slow, wear: s.wear || null })), state: 'pause', until: 0, route: [], trail: [], ahead: false, aheadUntil: 0, lastTalk: 0, waited: 0, patrolI: 0, patrolStep: 1, next: 0 };
+      const g = { def, present: false, leaving: false, show: 'people', members: def.members.map((s) => ent({ look: s.look || '', mon: s.mon || 0, role: s.role || 'lead', scale: s.scale || 1, slow: !!s.slow, wear: s.wear || null })), state: 'pause', until: 0, route: [], trail: [], ahead: false, aheadUntil: 0, lastTalk: 0, waited: 0, patrolI: 0, patrolStep: 1, next: 0 };
       g.lead = g.members[0];
+      g.all = g.members;
       return g;
     }
     for (const def of ROSTER) groups.set(def.id, makeGroup(def));
 
     function spawn(g, now) {
       const m = h.maps[g.def.map];
+      // Release 37a (the owner: "npc character in each region and their pokemon should NOT appear both at the same time"):
+      // each time a group comes out it is its people or its Pokémon, never both together.
+      const ppl = g.all.filter((e) => e.look), mons = g.all.filter((e) => e.mon);
+      g.show = ppl.length && mons.length ? (Math.random() < 0.5 ? 'people' : 'mons') : ppl.length ? 'people' : 'mons';
+      g.members = g.show === 'people' ? ppl : mons;
+      g.lead = g.members[0];
       const c = candidates(m, g.def);
       const busy = taken(m.id);
       const P = h.player();
@@ -409,7 +417,7 @@
         // Looking around while it stands (Tracey, Ash; Gary turns about).
         if (!g.watch && (g.def.observe || g.def.turns || g.def.kind === 'rocket') && Math.random() < dt / 1600) L.dir = pick(Object.keys(DIRS));
         if (g.def.kind === 'rocket' && Math.random() < dt / 2600) { const who = pick(g.members.slice(0, 2)); who.gestureUntil = now + 700; }
-        if (g.def.kind === 'duo' && Math.random() < dt / 3000) { const [a, b] = g.members; a.dir = dirTo(a.x, a.y, b.x, b.y); b.dir = dirTo(b.x, b.y, a.x, a.y); }
+        if (g.def.kind === 'duo' && g.members.length > 1 && g.members[1].look && Math.random() < dt / 3000) { const [a, b] = g.members; a.dir = dirTo(a.x, a.y, b.x, b.y); b.dir = dirTo(b.x, b.y, a.x, a.y); }
         if (now >= g.until) {
           const d = newDest(g, m, now);
           const r = d && route(m, g.def, [L.x, L.y], d);

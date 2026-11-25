@@ -718,7 +718,7 @@ async fn count_visit(State(app): State<App>, req: axum::extract::Request, next: 
 /// Wild Adventures' own code is only handed out to those who may play (`wild_web::code`), never from /static.
 async fn hide_game_code(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let file = req.uri().path().rsplit('/').next().unwrap_or("");
-    if (file.starts_with("wild") && file.ends_with(".js")) || req.uri().path().contains("/wild-costumes/") { // (release 26a: the costume pictures too)
+    if (file.starts_with("wild") && file.ends_with(".js")) || req.uri().path().contains("/wild-costumes/") || req.uri().path().contains("/wild-people/") { // (release 26a: the costume pictures too; 37b: the people)
         return StatusCode::NOT_FOUND.into_response();
     }
     next.run(req).await
@@ -1271,6 +1271,7 @@ async fn main() {
         .route("/arcade/wild-adventures/js/{file}", get(wild_web::code))
         .route("/arcade/wild-adventures/sprites/{*path}", get(wild_web::sprite))
         .route("/arcade/wild-adventures/items/{file}", get(wild_web::item_pic))
+        .route("/arcade/wild-adventures/people/{file}", get(wild_web::people_pic))
         .route("/arcade/wild-adventures/strip/{id}", get(wild_web::strip))
         .route("/arcade/wild-adventures/walk/{id}", get(wild_web::walk))
         .route("/arcade/wild-adventures/back/{file}", get(wild_web::back_pic))

@@ -36,6 +36,13 @@
   const smooth = (v) => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
   const GROUND_TIERS = new Set(['common', 'uncommon', 'rare']);
   const MAX_ROAMERS = 5;
+  // Release 37a (the owner, 25 Nov 2026: "Npc pokemon in region 8 doesnt match the region. The region is described as
+  // majestic. Pick the right pokemon. They dont follow the rarity ... way too many"): the Celestial Highlands' Pokémon on the
+  // map are majestic kinds only (dragons, regal birds, guardians of the ruins, the elegant and the celestial), each as
+  // often as its rarity there says (its weight in the place's list).
+  const MAJESTIC = new Set([6, 18, 35, 36, 38, 59, 78, 131, 134, 135, 136, 142, 149, 176, 196, 197, 227, 234, 282, 330, 334, 337, 338, 344, 350, 357, 373, 376, 398, 437,
+    445, 448, 468, 470, 471, 475, 521, 561, 579, 609, 612, 623, 628, 635, 637, 655, 663, 700, 706, 715, 784, 823, 887, 899, 936, 937, 956, 973, 998, 1000, 1018]);
+  const MAX_ROAMERS_CELESTIAL = 2;
 
   function create(k) {
     // k: { h (wild-life's hooks: maps, map(), player(), mons, monIcon, ctx, data()), inView(x, y, pad), cam(), ent(spec),
@@ -139,7 +146,8 @@
         const water = isWater(m, x, y);
         if (!water && !groundOk(m, x, y)) continue;
         const cands = list.filter((c) => {
-          if (!GROUND_TIERS.has(c.sp.tier) && !(c.rich && (c.sp.tier === 'very_rare' || c.sp.tier === 'ultra_rare'))) return false; // (release 29c: where there is no Common, the rarer ones roam too)
+          if (m.celestial && !MAJESTIC.has(c.dex)) return false; // (release 37a: majestic only, any rarity, by its weight)
+          if (!m.celestial && !GROUND_TIERS.has(c.sp.tier) && !(c.rich && (c.sp.tier === 'very_rare' || c.sp.tier === 'ultra_rare'))) return false; // (release 29c: where there is no Common, the rarer ones roam too)
           const ct = cat(c.sp);
           return water ? ct === 'water' : ct === 'land' || ct === 'burrow' || ct === 'flier';
         });
@@ -337,7 +345,7 @@
       for (let i = roamers.length - 1; i >= 0; i--) if (roamers[i].gone) roamers.splice(i, 1);
       for (let i = flocks.length - 1; i >= 0; i--) if (flocks[i].gone) flocks.splice(i, 1);
       for (let i = holes.length - 1; i >= 0; i--) if (now > holes[i].until) holes.splice(i, 1);
-      if (now >= nextSpawn) { nextSpawn = now + rnd(2500, 6000); if (roamers.length < MAX_ROAMERS) spawnRoamer(m, now); }
+      if (now >= nextSpawn) { nextSpawn = now + (m.celestial ? rnd(9000, 18000) : rnd(2500, 6000)); if (roamers.length < (m.celestial ? MAX_ROAMERS_CELESTIAL : MAX_ROAMERS)) spawnRoamer(m, now); }
       if (m.hall) return; // (release 29c: no flocks under a roof)
       if (m.dark) {
         if (now >= nextBats) { nextBats = now + rnd(12000, 30000); if (flocks.length < 2) startBats(m, now); }

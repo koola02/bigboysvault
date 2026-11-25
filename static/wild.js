@@ -1896,7 +1896,10 @@
       const st = life.idle(n, now);
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(st.dir));
       if (n.sit) { things.push({ y: n.y * T + 15, draw: () => person(bg, n.look, st.frame * 16, row * 20, 16, 15, dx, dy - 2 + st.dy, 16, 15) }); continue; }
-      things.push({ y: n.y * T + 15, draw: () => person(bg, n.look, st.frame * 16, row * 20, 16, 20, dx, dy - 6 + st.dy, 16, 20) });
+      // Release 37b: someone standing inside a stall or kiosk (behind its counter, under its sign) is drawn a little lower,
+      // so their face shows under the sign as before (the new looks' heads are smaller than the old ones').
+      if (n._low == null) n._low = m.buildings.some((b) => n.x >= b.x && n.x < b.x + b.w && n.y >= b.y && n.y < b.y + b.h) ? 5 : 0;
+      things.push({ y: n.y * T + 15, draw: () => person(bg, n.look, st.frame * 16, row * 20, 16, 20, dx, dy - 6 + n._low + st.dy, 16, 20) });
       if (n.hot) things.push({ y: n.y * T + 15.5, draw: () => storyMark(dx, dy - 6, now) }); // release 23e
     }
     for (const s of m.signs) { // release 23e: an Echo Stone's soft glow

@@ -1938,6 +1938,26 @@ pub fn sprite_path_ok(path: &str) -> bool {
     stem_ok && matches!(ext, "png" | "gif") && dirs.iter().all(|d| SPRITE_DIRS.contains(d))
 }
 
+/// `GET /arcade/wild-adventures/people/{file}`: the map's people sheets (release 37b: the new looks, made by
+/// tools/trainer_art/v2/map_sheets.py into static/wild-people/<look>.png). Only for those who may play, like the rest.
+pub async fn people_pic(State(app): State<App>, h: HeaderMap, Path(file): Path<String>) -> Res {
+    let m = match signed(current(&app, &h).await?) {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = locked_out(&app, &m).await? {
+        return Ok(r);
+    }
+    let Some(key) = file.strip_suffix(".png") else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    if key.is_empty() || key.len() > 24 || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+    }
+    Ok(match tokio::fs::read(std::path::Path::new("static/wild-people").join(format!("{key}.png"))).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "private, max-age=86400")], bytes).into_response(),
+        Err(_) => fail(StatusCode::NOT_FOUND, "Not found."),
+    })
+}
+
 /// `GET /arcade/wild-adventures/sprites/{*path}`.
 pub async fn sprite(State(app): State<App>, h: HeaderMap, Path(path): Path<String>) -> Res {
     let m = match signed(current(&app, &h).await?) {
