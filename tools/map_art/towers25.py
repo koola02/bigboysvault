@@ -23,6 +23,7 @@ def side_windows(x, H, ox, oy, floors, n, frame, glass):
     return s
 
 def tower25(wt, floors, kind, tint, ground=None, bg='#2a4a8a', dt=4, crown=None, seed=1, balconies=False):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; H = floors * ST + 14; d = dt * T; ox, oy = d * KX, -d * KY
     r = random.Random(seed)
     s = ground_shadow(0, Wp, d, 120 + floors * 14)
@@ -71,18 +72,18 @@ def tower25(wt, floors, kind, tint, ground=None, bg='#2a4a8a', dt=4, crown=None,
         Hp += 260
     return s, Wp, Hp
 
-TOWERS = [('Condo (Café)', lambda: tower25(6, 6, 'plain', '#c98b5a', 'CAFE', '#3a2a22', 5, seed=1, balconies=True), 'concrete_pavers'),
-          ('Condo (Bakery)', lambda: tower25(6, 6, 'plain', '#9a7ab0', 'BAKERY', '#8a5a2a', 5, seed=2, balconies=True), 'concrete_pavers'),
-          ('Condo (Flowers)', lambda: tower25(6, 6, 'plain', '#8aa0c0', 'FLOWERS', '#2a7a4a', 5, seed=3, balconies=True), 'concrete_pavers'),
-          ('Hotel', lambda: tower25(7, 7, 'plain', '#d8c8b0', 'HOTEL', '#8a2a2a', 5, seed=4), 'concrete_pavers'),
-          ('Office (Glass)', lambda: tower25(5, 6, 'glass', '#5a8ab8', 'OFFICES', '#1e3a5a', 5, seed=5), 'concrete_pavers'),
-          ('Office Tower', lambda: tower25(6, 7, 'glass', '#3a6a9a', 'OFFICES', '#1e3a5a', 5, seed=6), 'concrete_pavers'),
-          ('Office Tower (Green)', lambda: tower25(5, 7, 'glass', '#3a8a7a', 'OFFICES', '#1e4a3a', 5, seed=7), 'concrete_pavers'),
-          ('Skyscraper', lambda: tower25(6, 8, 'glass', '#2a4a6a', 'LOBBY', '#1e2630', 5, seed=8), 'concrete_pavers'),
-          ('Voltaris Tower', lambda: tower25(12, 8, 'glass', '#3a7ab8', 'VOLTARIS TOWER', '#1e3a5a', 5, crown='VOLTARIS', seed=9), 'concrete_pavers'),
-          ('Apartment Block', lambda: tower25(8, 4, 'plain', '#b8a080', None, '#5a4a3a', 4, seed=10, balconies=True), 'concrete_pavers'),
-          ('Resort', lambda: tower25(6, 4, 'plain', '#a0d0e0', 'RESORT', '#2a8a9a', 4, seed=11, balconies=True), 'beach_sand'),
-          ('Voltaris Training Center', lambda: tower25(6, 4, 'glass', '#c8502a', 'TRAINING', '#c8402a', 5, seed=12), 'concrete_pavers')]
+TOWERS = [('Condo (Café)', lambda: tower25(6, 4, 'plain', '#c98b5a', 'CAFE', '#3a2a22', 5, seed=1, balconies=True), 'concrete_pavers'),
+          ('Condo (Bakery)', lambda: tower25(6, 4, 'plain', '#9a7ab0', 'BAKERY', '#8a5a2a', 5, seed=2, balconies=True), 'concrete_pavers'),
+          ('Condo (Flowers)', lambda: tower25(6, 4, 'plain', '#8aa0c0', 'FLOWERS', '#2a7a4a', 5, seed=3, balconies=True), 'concrete_pavers'),
+          ('Hotel', lambda: tower25(7, 4, 'plain', '#d8c8b0', 'HOTEL', '#8a2a2a', 5, seed=4), 'concrete_pavers'),
+          ('Office (Glass)', lambda: tower25(5, 4, 'glass', '#5a8ab8', 'OFFICES', '#1e3a5a', 5, seed=5), 'concrete_pavers'),
+          ('Office Tower', lambda: tower25(6, 5, 'glass', '#3a6a9a', 'OFFICES', '#1e3a5a', 5, seed=6), 'concrete_pavers'),
+          ('Office Tower (Green)', lambda: tower25(5, 5, 'glass', '#3a8a7a', 'OFFICES', '#1e4a3a', 5, seed=7), 'concrete_pavers'),
+          ('Skyscraper', lambda: tower25(6, 5, 'glass', '#2a4a6a', 'LOBBY', '#1e2630', 5, seed=8), 'concrete_pavers'),
+          ('Voltaris Tower', lambda: tower25(12, 6, 'glass', '#3a7ab8', 'VOLTARIS TOWER', '#1e3a5a', 5, crown='VOLTARIS', seed=9), 'concrete_pavers'),
+          ('Apartment Block', lambda: tower25(8, 3, 'plain', '#b8a080', None, '#5a4a3a', 4, seed=10, balconies=True), 'concrete_pavers'),
+          ('Resort', lambda: tower25(6, 3, 'plain', '#a0d0e0', 'RESORT', '#2a8a9a', 4, seed=11, balconies=True), 'beach_sand'),
+          ('Voltaris Training Center', lambda: tower25(6, 3, 'glass', '#c8502a', 'TRAINING', '#c8402a', 5, seed=12), 'concrete_pavers')]
 
 if __name__ == '__main__':
     out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)

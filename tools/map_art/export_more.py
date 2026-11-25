@@ -13,7 +13,7 @@ HERE = pathlib.Path(__file__).parent
 OUT = HERE.parents[1] / 'static' / 'wild-art'
 STYLES = {'wood': P7.wood_style(), 'iron': P7.iron_style('#ff9a4a', '#3a3436', glow=True), 'picket': P7.picket_style(), 'snowwood': P7.wood_style('#7a5234', snow=True),
           'marsh': P7.wood_style('#5a4a3a', moss=True, crooked=3), 'city': P7.iron_style('#c8ccd2'), 'sandstone': P7.wall_style('#d8b478', '#e8c890'),
-          'marble': P7.wall_style('#f2efe6', '#ebe7dc', gold=True, balusters=True)}
+          'marble': P7.wall_style('#f2efe6', '#ebe7dc', gold=True, balusters=True), 'bamboo': P7.bamboo_style()}
 
 def items():
     out = []

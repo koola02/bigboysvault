@@ -84,6 +84,7 @@ def cooling_tower():
     return s, Wp, 1080
 
 def generator_hall(wt=14, title='GENERATOR HALL'):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; d = 5 * T; H = 2 * ST + 20
     wall, pdef = tex('panel', '#a8b0b8', 3); roofm, rdef = tex('metal', '#6a7078', 4)
     s = pdef + rdef + ground_shadow(0, Wp, d, 80)
@@ -121,6 +122,7 @@ def warehouse25(text='IRONPORT 1', tint='#7a5a3a'):
 
 # ---------------------------------------------------------------- Region 7
 def adobe25(wt, storeys=1, text=None, seed=300):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; d = 3 * T; H = storeys * ST + 20
     wall, pdef = tex('stucco', '#d8a878', seed)
     s = pdef + ground_shadow(0, Wp, d, 50) + box(0, 0, Wp, H, d, wall, top='#c89868')
@@ -138,6 +140,7 @@ def adobe25(wt, storeys=1, text=None, seed=300):
     return s, Wp, H + d * KY + 110
 
 def pyramid25(wt, dt, seed=310, cap='#f2c94c'):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; d = dt * T; ox, oy = d * KX, -d * KY; Hh = Wp * 0.62
     stone, pdef = tex('stone', '#d8b878', seed)
     ax, ay = Wp / 2 + ox / 2, oy / 2 - Hh
@@ -204,6 +207,7 @@ def sunspire25():
     return s, Wp, 1020
 
 def ruin25(wt=5, tint='#a89a86', seed=330, floor_d=2):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; stone, pdef = tex('stone', tint, seed); r = random.Random(seed)
     s = pdef + ground_shadow(0, Wp, 2 * T, 40)
     s += box(0, 0, Wp * 0.55, 150, 50, stone)

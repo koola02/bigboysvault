@@ -9,6 +9,7 @@
 import json, sys, pathlib, math, random
 
 T = 64                      # one map square
+WT = None                   # set by export_buildings.py: draw for this many squares (the footprint's own width), release 38d
 DOOR_AT = None              # set by export_buildings.py: a function of the width giving where the door stands
 ST = 150                    # one storey
 _n = [0]
@@ -153,6 +154,7 @@ def chimney(x, y, col='#9a5a3a'):
 # ---- a whole building
 def build(wt, storeys, wall, wtint, rkind, rmat, rtint, depth_t=3, seed=1, door_at=0.5, door_col='#7a3a2a', frame='#f4f2ec',
           shutters=None, boxes=False, curtain=None, chim=None, shop=None, extra='', extra_back='', win_w=46, win_h=70, porch=False, snow=False, stilts=0):
+    wt = WT or wt
     rng = random.Random(seed)
     if DOOR_AT is not None: door_at = DOOR_AT(wt)   # the game: the door where the map's door square is
     Wp = wt * T; Fh = storeys * ST + 12

@@ -39,6 +39,22 @@ def wood_style(col='#8a5a34', snow=False, moss=False, crooked=0):
         return s
     return post, rail
 
+def bamboo_style(col='#c9b25a'):
+    lt, dk = sh(col, 1.25), sh(col, 0.62)
+    def post(x, y):
+        s = f'<rect x="{x - 6}" y="{y - 70}" width="12" height="70" rx="5" fill="{col}" stroke="{dk}" stroke-width="1.2"/><rect x="{x - 3}" y="{y - 68}" width="3" height="66" fill="{lt}" opacity=".8"/>'
+        s += ''.join(f'<path d="M{x - 6} {y - h} L{x + 6} {y - h}" stroke="{dk}" stroke-width="2"/>' for h in (22, 46))
+        return s + f'<ellipse cx="{x}" cy="{y - 70}" rx="6" ry="3" fill="{sh(col, 0.85)}" stroke="{dk}"/>'
+    def rail(x0, y0, x1, y1, away):
+        s = ''
+        if not away:   # the thin upright canes, seen face on
+            s += ''.join(f'<rect x="{x - 2.5}" y="{y0 - 60}" width="5" height="58" rx="2" fill="{col if (x // 9) % 2 else sh(col, 0.9)}" stroke="{dk}" stroke-width=".7"/>' for x in range(int(x0) + 9, int(x1) - 4, 9))
+        for h in (14, 34, 54):
+            s += f'<path d="M{x0} {y0 - h} L{x1} {y1 - h}" stroke="{dk}" stroke-width="7" stroke-linecap="round"/><path d="M{x0} {y0 - h - 1.5} L{x1} {y1 - h - 1.5}" stroke="{lt}" stroke-width="2.5"/>'
+            if not away: s += ''.join(f'<path d="M{x - 3} {y0 - h - 3} L{x + 3} {y0 - h + 3} M{x + 3} {y0 - h - 3} L{x - 3} {y0 - h + 3}" stroke="#2a2420" stroke-width="1.4"/>' for x in range(int(x0) + 9, int(x1) - 4, 18))
+        return s
+    return post, rail
+
 def picket_style():
     def post(x, y): return box(x - 5, y, 10, 56, 8, '#f4f2ec')
     def rail(x0, y0, x1, y1, away):

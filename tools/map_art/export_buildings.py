@@ -78,19 +78,52 @@ DESIGNS = {
     'shrine': (JP.shrine, 9), 'billboard': (JP.screen, 5),
 }
 
-if __name__ == '__main__':
-    work = pathlib.Path(sys.argv[1]); work.mkdir(parents=True, exist_ok=True)
+# Release 38d (the owner, 26 Nov 2026: doors and windows too big for the people, sides over the roads): each building is
+# drawn again for the width of its own footprint (bwidths.json, every design and width on the maps), wide enough that the
+# whole picture, side and eaves included, fits inside the footprint at about 0.8 of the old scale (SCALE: a door is then
+# about 1.2 times a person). The game finds b_<key>_<width> and fits it to the footprint; the plain b_<key> stays as the
+# fallback. The door is put where the map's door square is.
+BIG = ('pyramid', 'great_pyramid', 'dtemple', 'cooling')   # no door to measure against: kept at the old scale
+SCALE = 0.2          # map pixels (16 a square) per design pixel (64 a square): 0.25 was true scale before
+
+def render(work, name, jobs):
     items, meta = [], {}
-    for key, (f, wt) in DESIGNS.items():
-        EMIT.clear()
-        s = f()[0]
-        items.append([key, s]); meta[key] = (wt, [e[:] for e in EMIT])
-    (work / 'bld_in.json').write_text(json.dumps({'defs': '', 'items': items}), encoding='utf-8')
-    subprocess.run(['node', str(HERE / 'export_sprites.mjs'), str(work / 'bld_in.json'), str(work / 'bld')], check=True)
-    index = json.loads((work / 'bld' / 'index.json').read_text())
+    for key, f, wt, door in jobs:
+        EMIT.clear(); A.WT = wt if door is not None else None
+        A.DOOR_AT = (lambda _w, d=door: d) if door is not None else (lambda w: (w // 2 + 0.5) / w)
+        items.append([key, f()[0]]); meta[key] = (wt, [e[:] for e in EMIT])
+    A.WT = None; A.DOOR_AT = lambda w: (w // 2 + 0.5) / w
+    (work / f'{name}_in.json').write_text(json.dumps({'defs': '', 'items': items}), encoding='utf-8')
+    subprocess.run(['node', str(HERE / 'export_sprites.mjs'), str(work / f'{name}_in.json'), str(work / name)], check=True)
+    index = json.loads((work / name / 'index.json').read_text())
     out = {}
     for k, (w, h, ax, ay) in index.items():
-        Image.open(work / 'bld' / f'{k}.png').convert('RGBA').save(OUT / f'b_{k}.webp', 'WEBP', quality=84, method=6)
-        out[k] = [w, h, ax, ay, meta[k][0], meta[k][1]]
+        im = Image.open(work / name / f'{k}.png').convert('RGBA'); im.save(OUT / f'b_{k}.webp', 'WEBP', quality=84, method=6)
+        bb = im.getchannel('A').point(lambda a: 255 if a > 200 else 0).getbbox() or (0, 0, w, h)   # the solid building, not its soft shadow
+        out[k] = [w, h, ax, ay, meta[k][0], meta[k][1], bb[0], bb[2]]
+    return out
+
+def widens(f, wt):
+    """Whether the design draws itself for another width (the builders read A.WT)."""
+    A.WT = wt + 1
+    try: r = f()
+    finally: A.WT = None
+    return isinstance(r, tuple) and len(r) > 1 and abs(r[1] - (wt + 1) * A.T) < 1
+
+if __name__ == '__main__':
+    work = pathlib.Path(sys.argv[1]); work.mkdir(parents=True, exist_ok=True)
+    out = render(work, 'bld', [(k, f, wt, None) for k, (f, wt) in DESIGNS.items()])
+    jobs = []
+    for key, w in json.loads((HERE / 'bwidths.json').read_text()):
+        if key not in DESIGNS or key not in out: continue
+        f, wt = DESIGNS[key]
+        if not widens(f, wt): continue
+        _, _, ax, _, _, _, bl, br = out[key]; over = (br - bl) - wt * A.T     # what stands out past the front: eaves and side
+        sc, cap = (0.25, 0.25) if key in BIG else (SCALE, 0.22)                 # the game's capOf
+        wt2 = min(range(1, 60), key=lambda n: abs(w * 16 / (n * A.T + over) - sc))
+        k = min(w * 16 / (wt2 * A.T + over), cap)
+        door = ((w // 2 + 0.5) * 16 - (w * 16 - (wt2 * A.T + over) * k) / 2) / k + bl - ax   # the door square's middle, in the front's own pixels
+        jobs.append((f'{key}_{w}', f, wt2, max(0.12, min(0.88, door / (wt2 * A.T)))))
+    out.update(render(work, 'bldw', jobs))
     (OUT / 'bindex.json').write_text(json.dumps(out, separators=(',', ':')))
-    print('buildings', len(out))
+    print('buildings', len(DESIGNS), 'for their footprints', len(jobs), 'pictures', len(out))

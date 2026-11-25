@@ -35,6 +35,7 @@ def stone_lantern(x, y):
             + f'<rect x="{x - 7}" y="{y - 34}" width="14" height="12" fill="#ffd27a" opacity=".9"/>' + face([(x - 20, y - 38), (x + 20, y - 38), (x + 4, y - 54)], '#8a867e', 1.0))
 
 def house(kind, wt):
+    import buildings as _BW; wt = _BW.WT or wt
     rc, wall, timber, nr, rk, win, ex = HOUSE[kind]; Wp = wt * T; cx = Wp / 2
     two = rk == 'two'; H = (2 * ST if two else ST + 30)
     pid, pdef = wall_pattern('stucco', wall, random.Random(hash(kind) % 99))
@@ -70,6 +71,7 @@ def house(kind, wt):
     return s, Wp, H + 140
 
 def shrine(wt=9):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; cx = Wp / 2; H = 190; red = '#c8302a'
     s = ground_shadow(0, Wp, 60, 50)
     s += ''.join(box(cx - 200 + k * 16, -k * 10 - 40, 400 - k * 32, 10, 60, '#a8a49c') for k in range(3))   # stone steps up to the hall
@@ -92,6 +94,7 @@ def shrine(wt=9):
     return s, Wp, 520
 
 def screen(wt=5):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; cx = Wp / 2
     s = f'<path d="M20 0 L{Wp - 20} 0 L{Wp + 20} 24 L60 24 Z" fill="#000" opacity=".2"/>'
     s += ''.join(box(x, 0, 18, 150, 18, '#3a3e48') for x in (40, Wp - 58))

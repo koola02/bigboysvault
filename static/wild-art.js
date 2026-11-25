@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38c', BASE = '/arcade/wild-adventures/art/';
+  const V = '38d', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -39,6 +39,7 @@
       case 'a': case 'I': return F('reef_water');
       case 'z': return { w: waterType(m) };
       case 'X': return m.city ? F('concrete_pavers') : m.desert ? F('desert_sand') : m.id === 'azure' ? F('beach_sand') : m.id === 'emberfall' ? F('volcanic_ash') : m.celestial ? F('meadow', '#f4fff8', 0.35) : F('lawn');
+      case 'x': return F('lawn');
       case 'mX': return F('marsh');
       case 'fX': return F('snow');
       case '3': return { w: 'lava' };
@@ -416,27 +417,52 @@
       g.fillStyle = gr; g.beginPath(); g.arc(px, py, r, 0, 7); g.fill();
     }
   }
-  function placed(things, key, fx0, fy0, wTiles, ybase, vw, vh, now, g) {
+  const BIG = /^(pyramid|great_pyramid|dtemple|cooling)/;                       // no door to measure against: the old scale
+  const capOf = (key, big) => (big || BIG.test(key) ? 0.25 : 0.22);
+  // Release 38d: a building drawn lower than its footprint is deep leaves bare rows at the back of it; those become the
+  // ground beside them, open to walk on (the owner's rule: a building blocks only what it stands on).
+  const WALKG = new Set(['G', 'L', 'P', 'S', 'F', '1', '6', 'd']);
+  function trim(m) {
+    if (m._trim || !BINDEX || !m.buildings) return; m._trim = 1;
+    for (const b of m.buildings) {
+      if (m.z && m.z[b.y] && m.z[b.y][b.x] === 'hoshiyuki') continue;
+      let key = bdesign(m, b); if (!key) continue;
+      if (BINDEX[`${key}_${b.w}`]) key = `${key}_${b.w}`;
+      const e = BINDEX[key]; if (!e) continue;
+      const k = Math.min(b.w * 16 / ((e[7] || e[0]) - (e[6] || 0)), capOf(key)), bare = Math.floor(b.h - (e[3] * k) / 16 - 0.15);
+      if (bare < 1 || bare >= b.h) continue;
+      for (let y = b.y; y < b.y + bare; y++) for (let x = b.x; x < b.x + b.w; x++) {
+        if (m.t[y][x] !== 'H') continue;
+        const up = m.t[b.y - 1] && m.t[b.y - 1][x], lf = m.t[y][b.x - 1], rt = m.t[y][b.x + b.w];
+        m.t[y][x] = WALKG.has(up) ? up : WALKG.has(lf) ? lf : WALKG.has(rt) ? rt : m.city ? 'L' : 'G';
+      }
+    }
+  }
+  function placed(things, key, fx0, fy0, wTiles, ybase, vw, vh, now, g, big) {
     if (!BINDEX || !BINDEX[key]) return false;
     const im = img('b_' + key); if (!im) return false;
-    const [w, h, ax, ay, wt, em] = BINDEX[key], k = (wTiles / wt) / 4;
-    const L = fx0 - ax * k, Tp = fy0 - ay * k, W = w * k, H = h * k;
+    // Release 38d (the owner, 26 Nov 2026: nothing may stand over the roads and walks): the whole picture, side and eaves
+    // included, fits inside the footprint, never larger than 0.22 (a door about 1.2 times a person).
+    const [w, h, ax, ay, wt, em, bl = 0, br = w] = BINDEX[key], fw = wTiles * 16, k = Math.min(fw / (br - bl), capOf(key, big));   // the solid building fits; its soft shadow may fall outside
+    const W = w * k, H = h * k, L = fx0 + (fw - (br - bl) * k) / 2 - bl * k, Tp = fy0 - ay * k, fx = L + ax * k;
     if (L > vw + 40 || L + W < -40 || Tp > vh + 40 || Tp + H < -40) return true;
     things.push({ y: ybase, draw: () => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, L, Tp, W, H); g.imageSmoothingEnabled = was; } });
-    if (em && em.length) things.push({ y: ybase + 0.4, draw: () => { for (const [ex, ey, sz, dk, dr] of em) smoke(g, fx0 + ex * k, fy0 + ey * k, sz, dk, dr, k, now); } });
+    if (em && em.length) things.push({ y: ybase + 0.4, draw: () => { for (const [ex, ey, sz, dk, dr] of em) smoke(g, fx + ex * k, fy0 + ey * k, sz, dk, dr, k, now); } });
     return true;
   }
   function building(things, m, b, ox, oy, vw, vh, now, g) {
     if (!BINDEX) return false;
+    if (!m._trim) trim(m);
     if (m.z && m.z[b.y] && (m.z[b.y][b.x] === 'hoshiyuki' || (m.z[b.y + b.h - 1] && m.z[b.y + b.h - 1][b.x] === 'hoshiyuki')) && !/^store_(ramen|dango)$/.test(b.kind)) return false;   // (the owner, 26 Nov 2026: only its ramen and dango shops are new)
-    const key = bdesign(m, b); if (!key) return false;
+    let key = bdesign(m, b); if (!key) return false;
+    if (BINDEX[`${key}_${b.w}`]) key = `${key}_${b.w}`;                         // drawn for this footprint's own width (release 38d)
     return placed(things, key, b.x * 16 - ox, (b.y + b.h) * 16 - oy, b.w, (b.y + b.h) * 16 - 1, vw, vh, now, g);
   }
   const MONU = { palace: 'palace', parthenon: 'parthenon', steppyramid: 'steppyramid', ziggurat: 'ziggurat', pavilion: 'pavilion', arch: 'arch', obelisk: 'obelisk', rockarch: 'rockarch', spire: 'sunspire' };
   function monument(things, m, o, ox, oy, vw, vh, now, g) {
     if (!BINDEX) return false;
     const key = o.k === 'rotunda' ? (o.w >= 12 ? 'rotunda' : 'rotunda_small') : MONU[o.k]; if (!key) return false;
-    return placed(things, key, o.x * 16 - ox, (o.y + o.h) * 16 - oy, o.w, (o.y + o.h) * 16 - 0.5 - (o.front || 0), vw, vh, now, g);
+    return placed(things, key, o.x * 16 - ox, (o.y + o.h) * 16 - oy, o.w, (o.y + o.h) * 16 - 0.5 - (o.front || 0), vw, vh, now, g, true);
   }
 
   // ---------------------------------------------------------------- release 38c: decorations, fences, boats, corals,
@@ -476,8 +502,8 @@
       case 'I': put(things, yb - 4, CORALS[h % CORALS.length], bg, dx + 6, dy + 13, 1, 1.2); if (h % 2) put(things, yb - 3, CORALS[(h >> 3) % CORALS.length], bg, dx + 12, dy + 9, 0.7, 0.8); return true;
       case 'j': if (!m.indoor) return false; put(things, yb, 'p_table_and_chairs', bg, dx + 8, dy + 15, 1, 1.6); return true;
       case 'q': if (!m.indoor || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some((q) => T(q) === 'j')) return false; return true;   // chairs come with their table
-      case 'X': {
-        const st = fstyle(m), F = (q) => T(q) === 'X';
+      case 'x': case 'X': {   // fences: a post on every square, a rail to the next one; running up the screen they stand upright
+        const st = c === 'x' ? 'bamboo' : fstyle(m), F = (q) => T(q) === c;
         things.push({ y: yb, draw: () => {
           if (F([0, -1])) sprite(`fence_${st}_v`, bg, dx + 8, dy + 15);
           if (F([1, 0])) sprite(`fence_${st}_h`, bg, dx + 8, dy + 15);

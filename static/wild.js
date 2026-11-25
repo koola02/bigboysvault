@@ -946,6 +946,7 @@
     if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
     if (c === 'f') ground = 'S';
     if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
+    if ((c === 'H' || c === 'O') && m.city) ground = 'L';                              // paving under the city's buildings (release 38d)
     if (ember && c === 'M') ground = 'eM';
     if (ember && c === 'Q') ground = 'eQ';
     if (ember && c === '%') ground = '1';

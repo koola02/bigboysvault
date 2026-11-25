@@ -27,6 +27,7 @@ def glass_doors(cx, w=110, h=120, frame='#2a2e38'):
 
 # ---------------------------------------------------------------- gyms
 def gym(wt, dt, theme):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; d = dt * T * 0.9; H = 2 * ST + 30; G, gdef = gold_def(); cx = Wp / 2
     th = {'root': ('#8a6a4a', 'logs', '#3f7a3a', 'leaf', '#7ad86a', 'ROOTWOOD GYM'), 'forge': ('#3a3436', 'stone', '#2a2426', 'flame', '#ff9a4a', 'CINDERFORGE GYM'),
           'tide': ('#e8f0f4', 'panel', '#2a6aa8', 'wave', '#8ad8ff', 'TIDECALL GYM'), 'rime': ('#a8b8c8', 'stone', '#e8f2fa', 'snow', '#cfeaff', 'RIMEHOLD GYM'),
@@ -93,6 +94,7 @@ def pokeball_statue(x, y, G):
     return s
 
 def gym(wt, dt, theme):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; cx = Wp / 2; d = 1.3 * T; H = 300; G, gdef = gold_def(); ox, oy = d * KX, -d * KY
     th = {'root': ('#8a6a4a', 'logs', '#4f8a3a', 'leaf', '#7ad86a', 'ROOTWOOD GYM', '#3f8a3a'), 'forge': ('#3a3436', 'stone', '#2a2426', 'flame', '#ff9a4a', 'CINDERFORGE GYM', '#b8302a'),
           'tide': ('#eef4f8', 'panel', '#2a6aa8', 'wave', '#8ad8ff', 'TIDECALL GYM', '#2a6aa8'), 'rime': ('#a8b8c8', 'stone', '#e8f2fa', 'snow', '#cfeaff', 'RIMEHOLD GYM', '#5aa8e8'),
@@ -148,6 +150,7 @@ def gym(wt, dt, theme):
 
 # ---------------------------------------------------------------- arenas
 def arena(wt, dt, theme):
+    import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; cx = Wp / 2; rx = Wp / 2; ry = dt * T * 0.55; H = 150; G, gdef = gold_def()
     th = {'green': ('#b8a888', '#4f9a3a', '#3f8a3a'), 'cinder': ('#4a4044', '#5a4a44', '#c8402a'), 'tide': ('#e8f0f4', '#3a9ad8', '#2a6aa8'),
           'frost': ('#c8d8e8', '#dff2ff', '#7ab8e8'), 'wisp': ('#4a4058', '#3a3a5a', '#8a5ad8'), 'volt': ('#c8ccd2', '#3a3e4a', '#f2c12e')}[theme]
