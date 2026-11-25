@@ -313,9 +313,10 @@
   }
   // Release 28c: a person drawn from the detailed sheet (static/wild-people.js) at the screen's own sharpness, as the
   // Pokémon are; the same source rectangle as the small sheet's (16 × 20 a frame).
-  function person(ctx, look, sx, sy, sw, sh, dx, dy, dw, dh) {
+  function person(ctx, look, sx, sy, sw, sh, dx, dy, dw, dh, run) {
     if (!window.WAPeople) { ctx.drawImage(sheet(look), sx, sy, sw, sh, dx, dy, dw, dh); return; }
-    const H = window.WAPeople.hi(look, LOOKS[look] || LOOKS.ash), U = window.WAPeople.U, was = ctx.imageSmoothingEnabled;
+    // (release 37c: the players run: their own run sheet once it has loaded)
+    const H = (run && window.WAPeople.hiRun && window.WAPeople.hiRun(look)) || window.WAPeople.hi(look, LOOKS[look] || LOOKS.ash), U = window.WAPeople.U, was = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(H, sx * U, sy * U, sw * U, sh * U, dx, dy, dw, dh);
     ctx.imageSmoothingEnabled = was;
@@ -428,6 +429,13 @@
     ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(ox + 8, oy + 19, 5, 1.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) ctx.drawImage(o, ox + dx, oy + dy);
     ctx.drawImage(cell, ox, oy);
+  }
+  // Release 37c (the owner: "It appears blurred in My trainer - also pls make it bigger display. And should only show face
+  // on the trainer menu icon"): a named character's sharp picture (its reference design: the whole figure, or the face),
+  // the small drawn one for anyone else.
+  function artPic(look, kind, scale) {
+    const im = window.WAPeople && window.WAPeople.art && window.WAPeople.art(look, kind);
+    return im || portrait(look, scale);
   }
   function portrait(look, scale = 4, dir = 'down') {
     if (window.WAPeople) return window.WAPeople.portrait(look, LOOKS[look] || LOOKS.ash, scale, dir); // release 28c: sharp
@@ -2081,7 +2089,7 @@
           person(bg, P.look, 0, row * 20, 16, 20, dx, dy - 15 + (Math.floor(now / 400) % 2), 16, 20);
           return;
         }
-        person(bg, P.look, P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20);
+        person(bg, P.look, P.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20, true);
         // Standing in tall grass: the grass covers the feet.
         const under = m.t[P.y][P.x];
         const look = m.desert && DESERT[under] && !(m.green && m.green.has(P.y * m.w + P.x)) ? DESERT[under] : m.celestial && CELESTIAL[under] ? CELESTIAL[under] : m.snowy && SNOWY[under] ? SNOWY[under] : m.marsh && MARSH[under] ? MARSH[under] : under; // in the region's own grass (release 26b)
@@ -2124,7 +2132,7 @@
       const dx = o.px - ox, dy = o.py - oy;
       if (dx < -32 || dy < -48 || dx > view.bw + 32 || dy > view.bh + 32) continue;
       const row = Math.max(0, ['down', 'up', 'left', 'right'].indexOf(o.dir));
-      things.push({ y: o.py + 15.4, draw: () => { person(bg, o.look, o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20); if (o.busy) drawDots(dx, dy, now); } });
+      things.push({ y: o.py + 15.4, draw: () => { person(bg, o.look, o.frame * 16, row * 20, 16, 20, dx, dy - 6, 16, 20, true); if (o.busy) drawDots(dx, dy, now); } });
       if (o.buddy) { const st = o.bud; things.push({ y: st.py + 15, draw: () => drawBuddy(o.buddy, st.px - ox, st.py - oy, now, st) }); }
       tags.push([dx + 8, dy - (o.busy ? 15 : 7), o.name]);
       if (o.emote && performance.now() - o.emoteAt < EMOTE_MS) bubbles.push([dx + 8, dy - (o.busy ? 15 : 7) - 12, o.emote, o.emoteAt]);
@@ -4380,13 +4388,13 @@
   if (mini) ROOT.insertBefore(mini.el, LAYER);
   let lastBuddy = 0;
   function meCard() {
-    return [portrait(S.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', { title: S.rank || '' }, `Trainer Lv. ${S.level}`), h('span', { class: 'wa-hud-coins' }, `${(S.money || 0).toLocaleString()} Coins`))];
+    return [artPic(S.look, 'face', 2), h('span', { class: 'wa-hud-t' }, h('b', null, S.name), h('small', { title: S.rank || '' }, `Trainer Lv. ${S.level}`), h('span', { class: 'wa-hud-coins' }, `${(S.money || 0).toLocaleString()} Coins`))];
   }
   // Release 33f (the owner: "The card name level coins appearing at the top screen of the map - should be clickable.
   // Replace the whole body with just the face. Just like pokemon go ... Lv 30 ... Coins should appear on top of it ...
   // Combine the trainer face icon and pokemon face icon put them side by side"): the trainer's face and the Buddy's,
   // name and level; a tap opens My Trainer. The coins above it.
-  function faceOf(look) { const c = portrait(look, 3); return h('span', { class: 'wa-face' }, c); }
+  function faceOf(look) { const c = artPic(look, 'face', 3); return h('span', { class: 'wa-face' }, c); }
   function hudCard() {
     const b = S.party.find((p) => p.id === S.buddy) || (S.storage || []).find((p) => p.id === S.buddy);
     return [
@@ -5500,7 +5508,7 @@
     const span = Math.max(1, S.xp_next - S.xp_from);
     queueMicrotask(() => { const d = body.querySelector('.wm-detail > div:last-child'); if (d) { d.prepend(marksCard()); d.insertBefore(worldCard(), d.children[1] || null); const rc = ratesCard(); if (rc) d.insertBefore(rc, d.children[2] || null); } });
     body.append(h('div', { class: 'wm-detail' },
-      h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
+      h('div', { class: 'wm-pic' }, artPic(S.look, 'full', 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
           h('dl', { class: 'wm-facts' }, h('dt', null, 'Shiny Charm'), h('dd', null, S.shiny_charm ? 'Yes: Shiny Eggs Twice As Likely' : `At ${S.charm_kinds} Kinds Caught (${(S.caught || []).length} So Far)`),
@@ -5553,7 +5561,7 @@
       const w = trState.q.trim().toLowerCase(), mine = list.filter((tr) => !w || tr.name.toLowerCase().includes(w));
       count.textContent = w ? `${mine.length} Of ${list.length} Trainers` : `${list.length} trainer${list.length === 1 ? '' : 's'} in Verdant Valley`;
       cards.replaceChildren(...mine.map((tr) => h('button', { type: 'button', class: 'wt-card', onclick: () => show('tcard', tr) },
-        h('div', { class: 'wt-card-top' }, portrait(tr.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, tr.name, tr.me ? ' (You)' : ''), h('small', null, `Trainer Lv. ${tr.level} · ${tr.rank || ''}`), h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`))),
+        h('div', { class: 'wt-card-top' }, artPic(tr.look, 'face', 2), h('span', { class: 'wa-hud-t' }, h('b', null, tr.name, tr.me ? ' (You)' : ''), h('small', null, `Trainer Lv. ${tr.level} · ${tr.rank || ''}`), h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`))),
         miniRow(tr.shown))));
       if (!mine.length) cards.append(h('p', { class: 'wm-empty' }, 'No trainers match.'));
       if (board.paint) board.paint();
@@ -5568,7 +5576,7 @@
     let j; try { j = await (await fetch(`${API}/leaderboard`, { credentials: 'same-origin' })).json(); } catch (_) { card.append(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
     const rows = h('ol', { class: 'wl-rows' });
     const paint = () => rows.replaceChildren(...(j[trState.by] || []).filter((r) => !trState.q.trim() || r.name.toLowerCase().includes(trState.q.trim().toLowerCase())).map((r, i) => h('li', { class: r.me ? 'me' : '' },
-      h('span', { class: `wl-pos p${i + 1}` }, String(i + 1)), portrait(r.look, 2),
+      h('span', { class: `wl-pos p${i + 1}` }, String(i + 1)), artPic(r.look, 'face', 2),
       h('button', { type: 'button', class: 'wl-name', onclick: () => { const tr = list.find((x) => x.id === r.id); if (tr) show('tcard', tr); } }, h('b', null, r.name, r.me ? ' (You)' : ''), h('small', null, r.rank)),
       h('span', { class: 'wl-val' }, r.value))));
     card.paint = paint;
@@ -5579,7 +5587,7 @@
     const ready = S.level >= (S.trade_min || 5) && tr.can_trade;
     body.append(h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => show('trainers') }, '‹ Other Trainers')),
       h('div', { class: 'wm-detail' },
-        h('div', { class: 'wm-pic' }, portrait(tr.look, 6), h('b', null, tr.name), h('small', null, `Trainer Lv. ${tr.level}`), tr.rank ? h('span', { class: 'wt-rank' }, tr.rank) : null, h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`)),
+        h('div', { class: 'wm-pic' }, artPic(tr.look, 'full', 6), h('b', null, tr.name), h('small', null, `Trainer Lv. ${tr.level}`), tr.rank ? h('span', { class: 'wt-rank' }, tr.rank) : null, h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`)),
         h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
           h('div', { class: 'wm-card' }, h('h3', null, 'On Their Card'), miniRow(tr.shown)),
           tr.me ? null : h('div', { class: 'wm-card' }, h('h3', null, 'Trade'),
@@ -5639,7 +5647,7 @@
   let openTrades = 0;
   function characterCards(list) {
     return h('div', { class: 'wc-list' }, list.map((c) => {
-      const pic = c.new ? h('span', { class: 'wc-new', 'aria-hidden': 'true' }, '+') : portrait(c.look, 2);
+      const pic = c.new ? h('span', { class: 'wc-new', 'aria-hidden': 'true' }, '+') : artPic(c.look, 'face', 2);
       const facts = c.new ? 'Starts A New Adventure' : `Trainer Lv. ${c.level} · ${c.caught} Caught · ${c.badges} Badge${c.badges === 1 ? '' : 's'}`;
       const go = c.playing ? h('span', { class: 'wc-on' }, 'Playing Now')
         : h('button', { type: 'button', class: 'wa-btn sm', onclick: () => switchCharacter(c) }, c.new ? 'Start New' : 'Play');
@@ -5669,7 +5677,7 @@
     }
     switching = true;
     const veil = h('div', { class: 'wc-veil', role: 'status', 'aria-live': 'polite' }, h('div', { class: 'wc-veil-in' },
-      c.new ? h('span', { class: 'wc-new big', 'aria-hidden': 'true' }, '+') : portrait(c.look, 4), h('b', null, c.new ? 'New Character' : c.name), h('small', null, 'Loading…')));
+      c.new ? h('span', { class: 'wc-new big', 'aria-hidden': 'true' }, '+') : artPic(c.look, 'full', 4), h('b', null, c.new ? 'New Character' : c.name), h('small', null, 'Loading…')));
     ROOT.append(veil);
     requestAnimationFrame(() => veil.classList.add('on'));
     const was = mode; mode = 'busy'; held.clear(); pathQueue = []; padSet(null);
@@ -5878,7 +5886,7 @@
     const name = h('input', { id: 'waName', maxlength: '16', autocomplete: 'off', value: (S && S.name) || SITE_NAME.slice(0, 16), placeholder: 'Your Trainer Name' });
     const save = h('button', { type: 'button', class: 'wa-btn' }, 'Save Character');
     const looks = h('div', { class: 'wa-looks', role: 'group', 'aria-label': 'Characters' }, PLAYER_LOOKS.map((k) => {
-      const b = h('button', { type: 'button', class: 'wa-look', 'aria-pressed': String(look === k), onclick: () => { look = k; looks.querySelectorAll('.wa-look').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); check(); } }, portrait(k, 4), h('b', null, LOOKS[k].name));
+      const b = h('button', { type: 'button', class: 'wa-look', 'aria-pressed': String(look === k), onclick: () => { look = k; looks.querySelectorAll('.wa-look').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); check(); } }, artPic(k, 'full', 4), h('b', null, LOOKS[k].name));
       return b;
     }));
     const check = () => { save.disabled = !look || name.value.trim().length < 2; };

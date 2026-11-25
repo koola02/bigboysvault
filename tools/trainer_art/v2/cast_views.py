@@ -182,9 +182,11 @@ def front_view(c, back=False):
         LR = [(400 - x, y) for x, y in LL]
     elif F.get('walk') is not None:
         xl, xr = 200 - B['hw'] * 0.5, 200 + B['hw'] * 0.5
-        liftL, liftR = max(0, sw_) * 22, max(0, -sw_) * 22
-        LL = [(xl, hip), (xl - 1, knee - liftL * 0.45), (xl + 2, 760 - liftL)]
-        LR = [(xr, hip), (xr + 1, knee - liftR * 0.45), (xr - 2, 760 - liftR)]
+        amp = F.get('amp', 1.0)
+        liftL, liftR = max(0, sw_) * 22 * amp, max(0, -sw_) * 22 * amp
+        kn = 0.45 if amp <= 1 else 0.62
+        LL = [(xl, hip), (xl - 1, knee - liftL * kn), (xl + 2, 760 - liftL)]
+        LR = [(xr, hip), (xr + 1, knee - liftR * kn), (xr - 2, 760 - liftR)]
     elif back:
         LL = [(200 - B['hw'] * 0.52, hip), (200 - B['hw'] * 0.75, knee), (200 - B['hw'] * 0.98, 762)]
         LR = [(400 - x, y) for x, y in LL]
@@ -192,7 +194,7 @@ def front_view(c, back=False):
         LL = [hL, (hL[0] - 2, knee), (hL[0], 760)]
         LR = [hR, (hR[0] + 8, knee - 4), (hR[0] + 24, 754)]
     pose = 'wave' if F.get('wave') else c.get('pose', 'relaxed')
-    A1, A2, hands = arms_front(c, B, pose, back, sw_)
+    A1, A2, hands = arms_front(c, B, pose, back, sw_ * (2.6 if F.get('amp', 1) > 1 else 1))
     if back:
         A1, A2 = A2, A1   # from behind, her right arm is on our right
         A1 = tuple((400 - p[0], p[1]) for p in A2) if False else A1
@@ -298,11 +300,28 @@ def side_view(c, run=False):
         Pc = (170, hip + 6)
         H1 = (174, hip + 10); K1 = angle_pt(H1, 24, knee - hip); A1 = angle_pt(K1, 98, 768 - knee - 4)
         H2 = (166, hip + 6); K2 = angle_pt(H2, 102, knee - hip); A2 = angle_pt(K2, 138, 768 - knee - 18)
+        Fr = (c.get('_f') or {}).get('run')
+        if Fr is not None:
+            KF = [(0.0, 68, 96), (0.15, 88, 98), (0.35, 116, 130), (0.55, 100, 166), (0.75, 40, 122), (0.9, 56, 92), (1.0, 68, 96)]
+            def kf(q):
+                q = q % 1.0
+                for (q0, t0, s0), (q1, t1, s1) in zip(KF, KF[1:]):
+                    if q <= q1:
+                        u = (q - q0) / (q1 - q0); return t0 + (t1 - t0) * u, s0 + (s1 - s0) * u
+                return KF[-1][1], KF[-1][2]
+            tl_, sl2 = knee - hip, 768 - knee
+            t1_, s1_ = kf(Fr); t2_, s2_ = kf(Fr + 0.5)
+            K1 = angle_pt(H1, t1_, tl_); A1 = angle_pt(K1, s1_, sl2)
+            K2 = angle_pt(H2, t2_, tl_); A2 = angle_pt(K2, s2_, sl2)
         def rot(pt, deg, cc=Pc):
             r = math.radians(deg); x, y = pt[0] - cc[0], pt[1] - cc[1]
             return (cc[0] + x * math.cos(r) - y * math.sin(r), cc[1] + x * math.sin(r) + y * math.cos(r))
         S1 = rot((196, B['sh'] + 12), 15); E1 = angle_pt(S1, 148, B['ua']); W1 = angle_pt(E1, 84, B['fa'])
         S2 = rot((204, B['sh'] + 16), 15); E2 = angle_pt(S2, 56, B['ua']); W2 = angle_pt(E2, -76, B['fa'])
+        if Fr is not None:
+            cc_ = math.cos(2 * math.pi * (Fr - 0.75))   # the near arm swings back as the near knee drives forward
+            E1 = angle_pt(S1, 102 + 46 * cc_, B['ua']); W1 = angle_pt(E1, 4 + 80 * cc_, B['fa'])
+            E2 = angle_pt(S2, 102 - 46 * cc_, B['ua']); W2 = angle_pt(E2, 4 - 80 * cc_, B['fa'])
         FAR, NEAR = [H2, K2, A2], [H1, K1, A1]
         neck = rot((216, B['nb'] - 6), 15)
         body_tf = f'rotate(15 {Pc[0]} {Pc[1]}) translate(-22 6)'
@@ -348,8 +367,9 @@ def side_view(c, run=False):
         out += shoe_side(FAR[2][0] - 4, FAR[2][1] - 6, c2, fa_, True) + f'  <g {G}>\n' + leg_side(FAR, True) + '  </g>\n'
         out += shoe_side(NEAR[2][0], NEAR[2][1] - 6, c2, na_) + f'  <g {G}>\n' + leg_side(NEAR, False) + '  </g>\n'
     else:
-        out += shoe_side(FAR[2][0], FAR[2][1], c2, 48, True) + f'  <g {G}>\n' + leg_side(FAR, True) + '  </g>\n'
-        out += shoe_side(NEAR[2][0], NEAR[2][1], c2, -6) + f'  <g {G}>\n' + leg_side(NEAR, False) + '  </g>\n'
+        fang = 48 if Fr is None else max(-10, min(60, (s2_ - 96) * 0.9)); nang = -6 if Fr is None else max(-10, min(60, (s1_ - 96) * 0.9))
+        out += shoe_side(FAR[2][0], FAR[2][1], c2, fang, True) + f'  <g {G}>\n' + leg_side(FAR, True) + '  </g>\n'
+        out += shoe_side(NEAR[2][0], NEAR[2][1], c2, nang) + f'  <g {G}>\n' + leg_side(NEAR, False) + '  </g>\n'
     # the seat / skirt / shorts in profile
     bt = bottom_top(B) - 12
     fx = 10 if B.get('fem') else 0

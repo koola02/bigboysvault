@@ -492,18 +492,35 @@
   // this same size (64 x 80 a frame, four times the map's 16 x 20). A look uses its sheet once the picture has loaded;
   // until then, or for a look without one, it is drawn here as before.
   const NEW_LOOKS = new Set(["aiko", "ash", "attendant", "blaine", "boarder", "brock", "bugcatcher", "butch", "captain", "caroler", "cassidy", "clerk", "clerkwinter", "daisuke", "dawn", "elder", "engineer", "fisher", "flannery", "gary", "grunt", "gruntf", "hana", "hexmaniac", "hiker", "hiro", "james", "jenny", "jessie", "jogger", "joy", "joywinter", "kai", "kento", "marina", "marshranger", "may", "miko", "misty", "morrow", "oak", "officeworker", "pirate", "pirate2", "poacher", "poacher2", "poacherboss", "riku", "rocketadmin", "scientist", "serena", "shopper1", "shopper2", "sigrun", "skater", "skier", "skierf", "snowkid", "tracey", "trainerf", "trainerm", "vendor1", "vendor2", "vendor3", "vesna", "villager1", "villager2", "woodsman", "wraith", "wraith2", "wraithboss"]);
-  const NEW_V = '37b';
+  const NEW_V = '37c3';
+  // Release 37c (the owner: "Players character should be running instead of walking animation due to its pace"): the
+  // players' characters have a run sheet too (the same layout: 1, 2 and 5-10 a running stride); and the named characters
+  // have sharp pictures for the menus (their reference designs: <look>_full, <look>_face).
+  const RUN_LOOKS = new Set(["ash", "brock", "dawn", "gary", "james", "jessie", "may", "misty", "serena"]);
+  const ART_LOOKS = new Set(["ash", "blaine", "brock", "butch", "cassidy", "dawn", "flannery", "gary", "james", "jenny", "jessie", "joy", "may", "misty", "oak", "serena", "tracey"]);
   const pics = new Map(), ready = new Set();
-  function newSheet(look) {
-    if (!NEW_LOOKS.has(look)) return null;
-    if (ready.has(look)) return pics.get(look);
-    if (!pics.has(look)) {
+  function load(name, done) {
+    if (ready.has(name)) return pics.get(name);
+    if (!pics.has(name)) {
       const im = new Image();
-      im.onload = () => { ready.add(look); sheets.delete(look); his.delete(look); for (const k of [...faces.keys()]) if (k.startsWith(`${look}|`)) faces.delete(k); };
-      im.src = `/arcade/wild-adventures/people/${look}.png?v=${NEW_V}`;
-      pics.set(look, im);
+      im.onload = () => { ready.add(name); if (done) done(); };
+      im.src = `/arcade/wild-adventures/people/${name}.png?v=${NEW_V}`;
+      pics.set(name, im);
     }
     return null;
+  }
+  function newSheet(look) {
+    if (!NEW_LOOKS.has(look)) return null;
+    return load(look, () => { sheets.delete(look); his.delete(look); for (const k of [...faces.keys()]) if (k.startsWith(`${look}|`)) faces.delete(k); });
+  }
+  // The run sheet, once it has loaded (until then the walking one is used).
+  function hiRun(look) { return RUN_LOOKS.has(look) ? load(`${look}_run`) : null; }
+  // A sharp picture for the menus: 'full' (the whole figure) or 'face'; null for a look without one.
+  function art(look, kind) {
+    if (!ART_LOOKS.has(look)) return null;
+    const im = new Image(); im.src = `/arcade/wild-adventures/people/${look}_${kind === 'face' ? 'face' : 'full'}.png?v=${NEW_V}`; im.alt = ''; im.decoding = 'async';
+    im.className = `wa-art ${kind === 'face' ? 'face' : 'full'}`;
+    return im;
   }
   // The figure at four times the size, outlined (one frame).
   function bigFrame(L, dir, frame) {
@@ -573,5 +590,5 @@
     if (!his.has(look)) his.set(look, big(L));
     return his.get(look);
   }
-  root.WAPeople = { sheet, hi, U, portrait, walkFrame, FRAMES, SIT };
+  root.WAPeople = { sheet, hi, hiRun, art, U, portrait, walkFrame, FRAMES, SIT };
 })(window);
