@@ -3070,7 +3070,7 @@
     };
     // the ways through: from each way in, straight to the middle, kept clear
     const cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
-    const walkway = spec.path || spec.floor;
+    const walkway = spec.floor;   // release 40: one floor all over the square, the park in the middle its only other ground
     const stubs = [];
     const lane = (x, y, dir) => {
       let i = x, j = y, li = x, lj = y; const stub = [];
@@ -3081,6 +3081,10 @@
         if (dir === 'N') j++; else if (dir === 'S') j--; else if (dir === 'W') i++; else i--;
       }
       for (const [a, b] of [[0, 0], [dir === 'N' || dir === 'S' ? 1 : 0, dir === 'W' || dir === 'E' ? 1 : 0]]) if (inBox(i + a, j + b)) reserve.add(key(i + a, j + b));   // and the square after it stays free of buildings
+      for (let k = 0; k < 6; k++) for (let sd = (dir === 'W' || dir === 'E' ? 0 : -1); sd <= (dir === 'W' || dir === 'E' ? 4 : 1); sd++) {   // (release 40: the road out never hidden)
+        const ii = dir === 'W' ? x + k : dir === 'E' ? x - k : x + sd, jj = dir === 'N' ? y + k : dir === 'S' ? y - k : y + sd;
+        if (inBox(ii, jj)) reserve.add(key(ii, jj));
+      }
       stubs.push({ end: [li, lj], cells: new Set(stub) });
     };
     for (const [x, y, d] of exits) lane(x, y, d);
@@ -3090,7 +3094,7 @@
     const corner = (b, side) => {
       const roomy = x1 - x0 >= (gym ? gym.w : 0) + (arena ? arena.w : 0) + 20;   // a narrow square (Pinewood's): both in their corners
       const want = !roomy ? (side === 'L' ? x0 + 2 : x1 - 1 - b.w) : side === 'L' ? x0 + 10 - Math.floor(b.w / 2) : x1 - 9 - Math.floor(b.w / 2);
-      const xs = [...Array(x1 - x0).keys()].map((k) => x0 + 1 + k).filter((x) => x + b.w <= x1).sort((p, q) => Math.abs(p - want) - Math.abs(q - want));
+      const xs = [...Array(x1 - x0).keys()].map((k) => x0 + 1 + k).filter((x) => x + b.w - 1 <= x1).sort((p, q) => Math.abs(p - want) - Math.abs(q - want));
       for (let y = y0 + 1; y < y1 - b.h; y++) for (const x of xs) if (free(x, y, b.w, b.h)) return [x, y];
       return null;
     };
@@ -3111,17 +3115,31 @@
       for (const b of list) {
         if (!b) continue;
         while (y + b.h < y1 - 1 && !free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h)) y++;
-        let spot = free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h) ? [side === 'L' ? x : x - b.w + 1, y] : null;
-        // a small square: anywhere free on its own side (a third of the width), top to bottom
-        const rows = [...Array(Math.max(0, y1 - b.h - y0)).keys()].map((k) => y0 + 1 + k); rows.sort((p, q) => Math.abs(p - y) - Math.abs(q - y) || q - p);   // as close below its neighbour as it fits
-        for (const yy of rows) for (let k = 0; !spot && k < (x1 - x0) / 3; k++) { const xx = side === 'L' ? x0 + 1 + k : x1 - b.w - k; if (free(xx, yy, b.w, b.h)) spot = [xx, yy]; }
-        if (!spot) { spec.lost = (spec.lost || []).concat(b.name); continue; }
+        let spot = y + b.h - 1 <= y1 - 2 && free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h) ? [side === 'L' ? x : x - b.w + 1, y] : null;   // (its door never on the square's bottom edge)
+        // (release 40, the owner: "Push all the buildings and shops all the way to the edge as organize and neat as
+        // possible"): on its own edge, or, if the edge is full, as near to it as it fits
+        const rows = [...Array(Math.max(0, y1 - b.h - y0)).keys()].map((k) => y0 + 1 + k); rows.sort((p, q) => Math.abs(p - y) - Math.abs(q - y) || q - p);
+        const reach = b.small ? 4 : (x1 - x0) / 3;   // (the Center, Mart, Training Center and Tool Shop may stand a little further in if the edge is full)
+        for (let k = 0; !spot && k < reach; k++) for (const yy of rows) { const xx = side === 'L' ? x0 + 1 + k : x1 - b.w - k; if (!spot && yy + b.h - 1 <= y1 - 2 && free(xx, yy, b.w, b.h)) spot = [xx, yy]; }
+        if (!spot) { if (b.small) { b.unplaced = true; continue; } spec.lost = (spec.lost || []).concat(b.name); continue; }
         out.push(place(b, spot[0], spot[1])); y = spot[1] + b.h + 1;
       }
       if (out.length) { const px = side === 'L' ? x + Math.max(...out.map((b) => b.w)) : x - Math.max(...out.map((b) => b.w)); for (let j = out[0].y; j <= out[out.length - 1].y + out[out.length - 1].h; j++) if (inBox(px, j) && m.t[j][px] !== 'H') { m.t[j][px] = walkway; reserve.add(key(px, j)); } }
       return out;
     };
+    for (const b of shops) b.small = true;
+    const sL = shops.filter((_, i) => i % 2 === 0), sR = shops.filter((_, i) => i % 2 === 1);
     const leftCol = column([training, tools], x0 + 1, leftTop, 'L'), rightCol = column([center, mart], x1 - 1, rightTop, 'R');
+    const lastY = (col, t) => (col.length ? Math.max(...col.map((b) => b.y + b.h + 1)) : t);
+    leftCol.push(...column(sL, x0 + 1, lastY(leftCol, leftTop), 'L')); rightCol.push(...column(sR, x1 - 1, lastY(rightCol, rightTop), 'R'));
+    {   // the shops that found no room down the sides: side by side along the top, between the Gym and the Arena
+      const gx = gym && gym.placedAs ? gym.placedAs.x + gym.w + 2 : x0 + 2, ax = arena && arena.placedAs ? arena.placedAs.x - 4 : x1 - 2;
+      let x = gx;
+      for (const b of shops.filter((q) => q.unplaced)) {
+        let ok = false;
+        for (let xx = x; xx + b.w - 1 <= ax && !ok; xx++) if (free(xx, y0 + 1, b.w, b.h)) { place(b, xx, y0 + 1); x = xx + b.w + 1; ok = true; b.unplaced = false; }
+      }
+    }
     // the park in the middle, its walkway round it
     const lw = Math.max(x0 + 1, ...leftCol.map((b) => b.x + b.w)), rw = Math.min(x1, ...rightCol.map((b) => b.x));
     const topBand = Math.max(gym && gym.placedAs ? gym.h : 0, arena && arena.placedAs ? arena.h : 0) + 3;
@@ -3148,15 +3166,13 @@
     };
     // the way to the Gym and the way to the Arena (the owner, 26 Nov 2026: "a clear and unique pathway going towards the
     // entrance of gyms and arenas"): three squares wide, paved in the town's own stone, from the door to the park's walkway
-    const grandWay = (b, ch) => {
+    const grandWay = (b, ch) => {   // (release 40b: a neat apron three squares wide and three deep before the door, the rest of the square one floor)
       if (!b || !b.placedAs || b.placedAs.door[0] < 0) return;
-      const d = b.placedAs.door, line = [];
-      const ok = pathTo(d[0], d[1] + 1, (x, y) => ringAt.has(key(x, y)), (x, y) => inBox(x, y) && !'HO{}'.includes(m.t[y][x]) && !(m.monuments || []).some((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h) && !fixedAt(x, y), (x, y) => line.push([x, y]));
-      if (!ok) return;
-      for (const [x, y] of line) for (const [a, c] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const i = x + a, j = y + c; if (!inBox(i, j) || 'HO'.includes(m.t[j][i]) || ringAt.has(key(i, j)) || fixedAt(i, j)) continue;
-        if ((a || c) && !(m.t[j][i] === spec.floor || m.t[j][i] === walkway)) continue;
-        m.t[j][i] = ch; reserve.add(key(i, j));
+      const d = b.placedAs.door;
+      const clear = (x, y) => inBox(x, y) && !'HO'.includes(m.t[y][x]) && !fixedAt(x, y) && !ringAt.has(key(x, y)) && !(m.monuments || []).some((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+      for (let y = d[1] + 1; y <= d[1] + 3; y++) {
+        if (![d[0] - 1, d[0], d[0] + 1].every((x) => clear(x, y))) break;
+        for (let x = d[0] - 1; x <= d[0] + 1; x++) { m.t[y][x] = ch; reserve.add(key(x, y)); }
       }
       b.placedAs.grand = true;
     };
@@ -3168,6 +3184,8 @@
     for (let a = 0; a < 360; a += 5) { const d = (a + 180) % 360; if (d > 55 && d < 125) continue; order.push(d); }
     order.sort((p, q) => Math.abs(((p - 180 + 540) % 360) - 180) - Math.abs(((q - 180 + 540) % 360) - 180)).reverse();
     for (const b of shops) {
+      if (b.placedAs) continue;
+      if (b.small) { away.push(b); continue; }   // (release 40: never round the park; outside the square instead)
       let spot = null;
       for (let ring = 0; ring < 10 && !spot; ring++) for (const d of order) {
         const r = d * Math.PI / 180, x = Math.round(pcx + Math.cos(r) * (prx + 4 + ring * 2 + b.w / 2) - b.w / 2), y = Math.round(pcy + Math.sin(r) * (pry + 3 + ring) - b.h / 2);
@@ -3441,7 +3459,7 @@
     }
   }
   const TOWN_PLANS = [
-    { map: 'valley', zone: 'village', box: [99, 115, 124, 146], floor: 'L', path: 'P', lawn: 'G', tree: 'y', park: PARKS.village },
+    { map: 'valley', zone: 'village', box: [99, 113, 124, 146], floor: 'L', path: 'P', lawn: 'G', tree: 'y', park: PARKS.village },
     { map: 'emberfall', zone: 'cinderpeak', box: [6, 29, 45, 55], floor: 'L', path: '9', lawn: '1', tree: 'E', park: PARKS.cinderpeak,
       add: [TRAIN('training_ember', 'Cinderpeak Training Center')] },
     { map: 'azure', zone: 'azureport', box: [3, 82, 36, 97], floor: 'L', path: 'd', lawn: 'G', tree: 'E', park: PARKS.azureport, border: 'E', borderOver: 'S',

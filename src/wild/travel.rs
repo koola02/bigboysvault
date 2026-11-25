@@ -72,19 +72,19 @@ pub fn house_go(save: &mut Save, house: u32, houses: &[u32], now: i64) -> Out {
 /// The towns to fly or dig to: (place, name, region, map, x, y), the spot in front of their Poké Center or their square.
 pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 13] = [
     // release 39: every town on the one plan; each lands by its Poké Center door
-    ("village", "Pinewood Village", 0, "valley", 121, 128),
+    ("village", "Pinewood Village", 0, "valley", 121, 134),
     ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 42, 38),
     ("emberfall", "Emberfall Village", 1, "emberfall", 34, 16),
-    ("azureport", "Azureport City", 2, "azure", 33, 95),
+    ("azureport", "Azureport City", 2, "azure", 28, 96),
     ("seabreeze", "Seabreeze Village", 2, "azure", 13, 131),
-    ("snowcrest", "Snowcrest Town", 3, "frostveil", 109, 122),
+    ("snowcrest", "Snowcrest Town", 3, "frostveil", 109, 132),
     ("pinehollow", "Pinehollow Village", 3, "frostveil", 30, 74),
     ("hoshiyuki", "Hoshiyuki Village", 3, "frostveil", 98, 25),
     ("murkhollow", "Murkhollow Town", 4, "duskmire", 80, 67),
     ("bogwater", "Bogwater Village", 4, "duskmire", 21, 25),
     ("voltaris", "Voltaris City", 5, "voltaris", 56, 47),
-    ("sunspire", "Sunspire City", 6, "solstice", 110, 27), // (release 29e: the city rebuilt; its square by the Poké Center)
-    ("haloreach", "Haloreach", 7, "celestial", 94, 121),
+    ("sunspire", "Sunspire City", 6, "solstice", 105, 29), // (release 29e: the city rebuilt; its square by the Poké Center)
+    ("haloreach", "Haloreach", 7, "celestial", 94, 124),
 ];
 pub const TRAVEL_TRAINER_LEVEL: u32 = 20;
 pub const TRAVEL_MON_LEVEL: u32 = 30;

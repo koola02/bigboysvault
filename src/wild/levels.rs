@@ -151,7 +151,7 @@ pub const TXP_DEX_MILESTONE: u64 = 300;
 pub(crate) const DEX_MILESTONES: [usize; 9] = [10, 25, 50, 75, 100, 150, 200, 250, 300];
 
 /// Where a new trainer starts: in front of Pinewood Village's Poké Center.
-pub const HOME: (&str, i32, i32) = ("valley", 121, 126);   // release 39: the Poké Center moved to the square's right edge (a trainer stands two below: its door front)
+pub const HOME: (&str, i32, i32) = ("valley", 121, 132);   // release 39: the Poké Center moved to the square's right edge (a trainer stands two below: its door front)
 /// Release 16e: Verdant Valley grew to 176 × 150 and Pinewood Village moved as a whole by this much (static/wild-map.js
 /// `VALLEY_SHIFT`); the old village block was x ≥ 18, y ≥ 37.
 pub const VALLEY_SHIFT: (i32, i32) = (80, 74);

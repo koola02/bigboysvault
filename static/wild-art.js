@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '40l', BASE = '/arcade/wild-adventures/art/';
+  const V = '40n', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -76,7 +76,7 @@
       case 'ecL': return F('flagstone', '#5e463c', 0.55);   // release 39: Cinderpeak's square (the owner: the floor was brighter than its walks)
       case '9': return F('basalt_flagstones');
       // release 39: the way to the Gym ({) and the way to the Arena (}), each town's own
-      case '{': case '}': { const W = GRAND[m.id] || GRAND.valley; const v = W[g === '{' ? 0 : 1]; return F(v[0], v[1], v[2]); }
+      case '{': case '}': { const W = GRAND[m.id] || GRAND.valley; const v = W[g === '{' ? 0 : 1]; return { ...F(v[0], v[1], v[2]), crisp: 1 }; }
       case 'fG': case 'fF': return F('snow');
       case 'fT': return F('tall_grass', '#eef4f8', 0.8);   // (release 40: frosted, not green squares on the snow)
       case 'fS': return F('ice');
@@ -344,7 +344,23 @@
     const sx = (x & 3) * 64, sy = (y & 3) * 64;
     if (d.k) return cliffInto(g, m, d, sx, x, y, n, f);
     const isW = (e) => e && (e.w || e.bridge);
-    if (d.bridge && d.sky) { bridgeInto(g, x, y, n); return true; }   // nothing under it but the sky
+    if (d.bridge && d.sky) {   // (release 40b, the owner: "That bridge is terrible. Region 8 again is the grandest"): a marble bridge
+      const Bq = (e) => e && e.bridge, run = (dx, dy) => { let k = 0; while (k < 30 && m.t[y + dy * (k + 1)] && m.t[y + dy * (k + 1)][x + dx * (k + 1)] === 'Q') k++; return k; };
+      const vert = run(0, -1) + run(0, 1) > run(-1, 0) + run(1, 0);   // the way it runs: along its longer side
+      const a0 = vert ? (Bq(n.W) ? 0 : 5) : (Bq(n.N) ? 0 : 5), a1 = vert ? (Bq(n.E) ? 64 : 59) : (Bq(n.S) ? 64 : 59);
+      const t = img('f_marble'); if (!t) return false;
+      g.save();
+      if (vert) g.drawImage(t, (x & 3) * 64 + a0, (y & 3) * 64, a1 - a0, 64, a0, 0, a1 - a0, 64); else g.drawImage(t, (x & 3) * 64, (y & 3) * 64 + a0, 64, a1 - a0, 0, a0, 64, a1 - a0);
+      g.fillStyle = 'rgba(244,240,230,.35)'; if (vert) g.fillRect(a0, 0, a1 - a0, 64); else g.fillRect(0, a0, 64, a1 - a0);
+      const gold = g.createLinearGradient(0, 0, 64, 64); gold.addColorStop(0, '#f6dc8a'); gold.addColorStop(0.5, '#d8a840'); gold.addColorStop(1, '#f2cf6a');
+      g.fillStyle = gold; if (vert) { if (!Bq(n.W)) g.fillRect(a0, 0, 2, 64); if (!Bq(n.E)) g.fillRect(a1 - 2, 0, 2, 64); } else { if (!Bq(n.N)) g.fillRect(0, a0, 64, 2); if (!Bq(n.S)) g.fillRect(0, a1 - 2, 64, 2); }
+      if (!vert && !Bq(n.S)) {   // its carved face on the open side below: marble, a gold band, a soft shadow under
+        const fg = g.createLinearGradient(0, 52, 0, 64); fg.addColorStop(0, '#e8e2d4'); fg.addColorStop(1, '#bdb4a2'); g.fillStyle = fg; g.fillRect(0, 54, 64, 10);
+        g.fillStyle = gold; g.fillRect(0, 57, 64, 2);
+      }
+      g.restore();
+      return true;
+    }
     if (d.w || d.bridge) {
       const natural = (e) => e && !isW(e) && (e.k ? NATURAL(e.k) : !!(e.t && SOFT[e.t]));
       const sides = ['N', 'S', 'W', 'E'].filter((s) => n[s] && !isW(n[s]) && !natural(n[s]) && !(d.w === 'lava'));
@@ -374,10 +390,10 @@
     // softer ground running over this square's edges (grass over a path, sand over packed earth...)
     // (release 38e: by the shared corner field, so a patch's outline is smooth on both sides and its corners round off;
     // paving, roads and other built ground keep their straight edges)
-    if (!d.road) {   // (26 Nov 2026: paving too, the owner: no solid squares anywhere; only roads keep straight edges)
+    if (!d.road && !d.crisp) {   // (26 Nov 2026: paving too, the owner: no solid squares anywhere; only roads keep straight edges)
       const seen = new Set();
       for (const s of ['N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE']) {
-        const e = n[s]; if (!e || !e.t || e.w || e.k || e.bridge || e.road || (e.t === d.t && e.tint === d.tint)) continue;
+        const e = n[s]; if (!e || !e.t || e.w || e.k || e.bridge || e.road || e.crisp || (e.t === d.t && e.tint === d.tint)) continue;
         // one family (the sands, the grasses) counts as one ground against another family, so three grounds at a
         // corner still meet without a seam
         const fam = (q) => FAM[q.t] || q.t, other = fam(e) !== fam(d);
@@ -788,6 +804,19 @@
         if (m.id !== 'obsidian') return false;
         put(things, yb, h % 4 ? 'cd_crystal_purple' : 'cd_crystal_amber', bg, dx + 8, dy + 15, 1, 1.5); return true;
       }
+      case 'Q': {   // release 40b: the sky bridges' balustrades, the approved marble-and-gold railing on each open side
+        if (!m.celestial || m.indoor) return false;
+        const Bq = (q) => T(q) === 'Q', run = (ddx, ddy) => { let k = 0; while (k < 30 && T([ddx * (k + 1), ddy * (k + 1)]) === 'Q') k++; return k; };
+        const vert = run(0, -1) + run(0, 1) > run(-1, 0) + run(1, 0);
+        if (vert) {
+          if (!Bq([-1, 0])) things.push({ y: yb, draw: () => { sprite('fence_marble_v', bg, dx + 2, dy + 15, 0.8); if (y % 2 === 0) sprite('fence_marble_post', bg, dx + 2, dy + 15, 0.8); } });
+          if (!Bq([1, 0])) things.push({ y: yb, draw: () => { sprite('fence_marble_v', bg, dx + 14, dy + 15, 0.8); if (y % 2 === 0) sprite('fence_marble_post', bg, dx + 14, dy + 15, 0.8); } });
+        } else {
+          if (!Bq([0, -1])) things.push({ y: yb - 13, draw: () => { sprite('fence_marble_h', bg, dx, dy + 3, 0.8); if (x % 2 === 0) sprite('fence_marble_post', bg, dx, dy + 3, 0.8); } });
+          if (!Bq([0, 1])) things.push({ y: yb, draw: () => { sprite('fence_marble_h', bg, dx, dy + 14, 0.8); if (x % 2 === 0) sprite('fence_marble_post', bg, dx, dy + 14, 0.8); } });
+        }
+        return true;
+      }
       case '|': put(things, yb, 'x_pylon', bg, dx + 8, dy + 15, 1, 2.2); return true;
       case 'z': put(things, yb, h % 3 ? 'x_rowboat' : 'x_sailboat', bg, dx + 8, dy + 13, 1, 2.6); return true;
       case 'I': put(things, yb - 4, CORALS[h % CORALS.length], bg, dx + 6, dy + 13, 1, 1.2); if (h % 2) put(things, yb - 3, CORALS[(h >> 3) % CORALS.length], bg, dx + 12, dy + 9, 0.7, 0.8); return true;
@@ -829,7 +858,21 @@
     if (p.k === 'cactus') return sprite(CAPTS[h % CAPTS.length], g, x + 8, y + 15, 1, 1.6);
     if (p.k === 'deadtree') return sprite(DEADS[h % DEADS.length], g, x + 8, y + 15, 1, 2.4);
     if (p.k === 'tree') return sprite(`t_street_tree_${h % 4}`, g, x + 8, y + 15, 1);
-    if (p.k === 'lrtpier') { if (p.y !== 78) return true; return sprite('x_lrt_pier', g, x + 8, y + 15, 0.55); }   // (the north piers stand hidden behind the deck)
+    if (p.k === 'lrtpier') {   // (release 40b: one strong column from its bed right up under the deck, never apart from it)
+      const top = y + (root.WA_LRT_UNDER || 1158) - p.y * 16, base = y + 14, cx = x + 8;
+      if (base - top > 2) {
+        g.save();
+        const cg = g.createLinearGradient(cx - 5, 0, cx + 5, 0); cg.addColorStop(0, '#e2e5e9'); cg.addColorStop(0.45, '#c8ccd2'); cg.addColorStop(1, '#9aa0a8');
+        g.fillStyle = cg; g.fillRect(cx - 5, top + 4, 10, base - top - 4);                                    // the column, chamfered light edge
+        g.fillStyle = '#f0f2f4'; g.fillRect(cx - 5, top + 4, 1.2, base - top - 4);
+        g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(cx - 5, top + 4, 10, 3);
+        const hg = g.createLinearGradient(0, top - 1, 0, top + 5); hg.addColorStop(0, '#dcdfe4'); hg.addColorStop(1, '#a4aab2');
+        g.fillStyle = hg; g.beginPath(); g.moveTo(cx - 11, top - 1); g.lineTo(cx + 11, top - 1); g.lineTo(cx + 7, top + 5); g.lineTo(cx - 7, top + 5); g.closePath(); g.fill();   // the hammerhead cap under the deck
+        g.fillStyle = '#b8bcc2'; g.fillRect(cx - 7, base - 2, 14, 3);                                       // the footing
+        g.restore();
+      }
+      return sprite('g_city_bed_2', g, cx, y + 15.5, 0.9);                                                   // its slim bed of flowers
+    }
     const d = CP[p.k]; if (!d) return false;
     return sprite(d[0], g, x + 8, y + 15, 1, d[1]);
   }

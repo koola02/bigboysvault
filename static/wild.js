@@ -1261,7 +1261,8 @@
   // street things), its rails hidden behind its parapets; a train each way, always running, stopping at each station
   // under its canopy; the deck's shadow on the road below.
   let LRT_DEST = null;
-  const LRT_E = 22, LRT_K = 0.058;
+  const LRT_E = 60, LRT_K = 0.058;   // (release 40b, the owner: "Train platform line should be way higher")
+  window.WA_LRT_UNDER = 76 * 16 + 6 - LRT_E + 20 + 6;   // the deck's underside, for the piers (static/wild-art.js)
   function lrtPos(m, now, east) {
     const L = m.lrt, stops = [L.x0 + 5, ...L.stations.map((s) => s.x), L.x1 - 5].sort((a, b) => a - b);
     const seq = east ? stops : [...stops].reverse(), V = 6, DW = 4000, END = 6000;
@@ -1275,7 +1276,7 @@
     const L = m.lrt, T = 16, D = 20, y0 = L.y * T + 6 - LRT_E - oy, x0 = Math.max(L.x0 * T - ox, -40), x1 = Math.min((L.x1 + 1) * T - ox, view.bw + 40);
     if (y0 > view.bh + 40 || y0 + 60 < 0 || x1 < x0) return;
     bg.save();
-    if (P && P.map === m.id && P.y >= L.y - 3 && P.y <= L.y + 1) bg.globalAlpha = 0.42;   // the trainer walking under it sees through it
+    if (P && P.map === m.id && P.y >= L.y - 7 && P.y <= L.y + 2) bg.globalAlpha = 0.42;   // the trainer walking under it sees through it
     bg.fillStyle = 'rgba(20,24,30,.18)'; bg.fillRect(x0 + 5, L.y * T - oy + 10, x1 - x0, D - 4);                // its shadow on the road
     const g1 = bg.createLinearGradient(0, y0, 0, y0 + D); g1.addColorStop(0, '#d2d6dc'); g1.addColorStop(1, '#b4b9c0');
     bg.fillStyle = g1; bg.fillRect(x0, y0, x1 - x0, D);                                                          // the deck, slim: two tracks
