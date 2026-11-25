@@ -438,6 +438,8 @@
         c.rotate((lean * Math.PI) / 180);
         c.scale(sxk * (1 - breath * 0.5), syk * (1 + breath));
         c.translate(-fx, -fy);
+        // (release 34c: its own tone from its DNA, as in battle and the menus)
+        if (tr.tone && 'filter' in c) c.filter = `brightness(${(1 + (tr.tone[0] - 1) * 0.5).toFixed(3)}) saturate(${(1 + (tr.tone[1] - 1) * 0.5).toFixed(3)}) hue-rotate(${(tr.tone[2] || 0) * 0.5}deg)`; // (half as strong as in battle: on a small picture it reads stronger)
         r = drawInner(c, dex, shiny, x, y, opt, now);
         c.restore();
         // its mark over its head for a second and a half every few seconds

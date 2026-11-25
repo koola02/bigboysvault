@@ -3663,7 +3663,8 @@
   // Release 28d (the owner: "dont forget about pokemon size scalings and nuances in dna"): each Pokémon at its own size
   // (its size byte: 0.8 to 1.2 times its kind's height, as its own height says, src/wild/identity.rs `scaled`), and its
   // own rhythm from its DNA (where in its idle it is).
-  const indiv = (m) => 0.7 + 0.6 * ((m && m.size != null ? m.size : 128) / 255); // (release 30b: sizes shown wide, 0.7 to 1.3)
+  // (release 30b: sizes shown wide, 0.7 to 1.3; release 34c: a female a little smaller, a male a little larger, as in battle)
+  const indiv = (m) => (0.7 + 0.6 * ((m && m.size != null ? m.size : 128) / 255)) * (m && m.gender === 'f' ? 0.92 : m && m.gender === 'm' ? 1.03 : 1);
   const dnaSeed = (m) => (m && typeof m.dna === 'string' && m.dna.length >= 6 ? parseInt(m.dna.slice(0, 6), 16) % 9973 : 0);
   // Release 28b: the battle field's stage (static/wild-stage.js) and putting a Pokémon on it (HD, stood on its spot).
   function battleStage(field) {

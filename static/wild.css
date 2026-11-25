@@ -1273,3 +1273,16 @@ span.wt-mini { cursor: default; }
 .wa-ti svg { width: 14px; height: 14px; }
 /* (release 34b) Back To Arcade as a corner icon, on every screen */
 .wm-cico.arcade { background: #ef5350; }
+/* (release 34c, the owner: "perfectly consistent on all devices in all orientations") a battle on a short sideways screen
+   (a phone on its side): the field the whole height on the left, the buttons in a column on the right; on a tall screen
+   the buttons stay below */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wb:not(.pvp):not(.lab) { flex-direction: row; }
+  .wb:not(.pvp):not(.lab) > .wb-field { flex: 1 1 auto; min-width: 0; width: auto; height: auto; align-self: stretch; }
+  .wb:not(.pvp):not(.lab) > .wb-panel { align-self: stretch; margin: 0; max-width: none; }
+  .wb:not(.pvp):not(.lab) > .wb-panel { width: min(40vw, 360px); flex: none; overflow-y: auto; gap: 8px; border-radius: 20px 0 0 20px; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 10px; }
+  .wb:not(.pvp):not(.lab) .wb-menu, .wb:not(.pvp):not(.lab) .wb-menu.top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wb:not(.pvp):not(.lab) .wb-text { min-height: 2.4em; font-size: .9rem; padding: 8px 12px; }
+  .wb:not(.pvp):not(.lab) .wb-opt { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+  .wb:not(.pvp):not(.lab) .wb-speed { top: 8px; bottom: auto; left: auto; height: auto; transform: none; top: 50px; right: 12px; min-height: 34px; padding: 0 10px; font-size: .8rem; white-space: nowrap; }
+}
