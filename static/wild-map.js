@@ -3115,13 +3115,15 @@
       for (const b of list) {
         if (!b) continue;
         while (y + b.h < y1 - 1 && !free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h)) y++;
-        let spot = y + b.h - 1 <= y1 - 2 && free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h) ? [side === 'L' ? x : x - b.w + 1, y] : null;   // (its door never on the square's bottom edge)
+        const low = b.small ? y1 - 2 : y1 - 1;   // (release 40d: the main buildings may stand right on the bottom edge, their doors facing in)
+        let spot = y + b.h - 1 <= low && free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h) ? [side === 'L' ? x : x - b.w + 1, y] : null;   // (its door never on the square's bottom edge)
         // (release 40, the owner: "Push all the buildings and shops all the way to the edge as organize and neat as
         // possible"): on its own edge, or, if the edge is full, as near to it as it fits
         const rows = [...Array(Math.max(0, y1 - b.h - y0)).keys()].map((k) => y0 + 1 + k); rows.sort((p, q) => Math.abs(p - y) - Math.abs(q - y) || q - p);
         const reach = wide ? (x1 - x0) / 3 : 2;   // (the Center, Mart, Training Center and Tool Shop may stand a little further in if the edge is full)
-        for (let k = 0; !spot && k < reach; k++) for (const yy of rows) { const xx = side === 'L' ? x0 + 1 + k : x1 - b.w - k; if (!spot && yy + b.h - 1 <= y1 - 2 && free(xx, yy, b.w, b.h)) spot = [xx, yy]; }
+        for (let k = 0; !spot && k < reach; k++) for (const yy of rows) { const xx = side === 'L' ? x0 + 1 + k : x1 - b.w - k; if (!spot && yy + b.h - 1 <= low && free(xx, yy, b.w, b.h)) spot = [xx, yy]; }
         if (!spot) { if (b.small || !wide) { b.unplaced = true; continue; } spec.lost = (spec.lost || []).concat(b.name); continue; }
+        if (!b.small && low - (spot[1] + b.h - 1) <= 2) for (let yy = low - b.h + 1; yy > spot[1]; yy--) if (free(spot[0], yy, b.w, b.h)) { spot = [spot[0], yy]; break; }   // (near the bottom: right down on its edge)
         b.unplaced = false;
         out.push(place(b, spot[0], spot[1])); y = spot[1] + b.h + 1;
       }
@@ -3142,6 +3144,11 @@
         for (let xx = x; xx + b.w - 1 <= ax && !ok; xx++) if (free(xx, y0 + 1, b.w, b.h)) { place(b, xx, y0 + 1); x = xx + b.w + 1; ok = true; b.unplaced = false; }
       }
       // a main building with still no place: as near its own side as it fits
+      for (const [b, side] of [[training, 'L'], [tools, 'L'], [center, 'R'], [mart, 'R']]) {   // then along the bottom edge from its own corner
+        if (!b || !b.unplaced) continue;
+        const yy = y1 - b.h, xs = [...Array(Math.max(0, x1 - x0 - b.w)).keys()].map((k) => (side === 'L' ? x0 + 1 + k : x1 - b.w - k)).filter((xx) => Math.abs(xx + b.w / 2 - (x0 + x1) / 2) > 4);
+        for (const xx of xs) if (b.unplaced && free(xx, yy, b.w, b.h)) { (side === 'L' ? leftCol : rightCol).push(place(b, xx, yy)); b.unplaced = false; }
+      }
       for (const [b, side] of [[training, 'L'], [tools, 'L'], [center, 'R'], [mart, 'R']]) if (b && b.unplaced) (side === 'L' ? leftCol : rightCol).push(...column([b], side === 'L' ? x0 + 1 : x1 - 1, y0 + 1, side, true));
     }
     // the park in the middle, its walkway round it
