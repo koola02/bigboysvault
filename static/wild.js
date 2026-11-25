@@ -886,7 +886,7 @@
   // idle animation (breathing, blinking), walking, flying, floating, slithering or hopping by their body.
   let dexIndex = null;
   const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || (typeof dex === 'string' && dex.startsWith('female/') ? dexIndex[dex.slice(7)] || null : null); }; // (release 29d: a female form's picture is still its kind)
-  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`, model: `${API}/model` }) : null; // (release 29d: `hd`, the big ones' sharp pictures; 33b: `model`, its 3D model)
+  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => (Number(dex) === 10084 ? `${SPR}/other/official-artwork/${shiny ? 'shiny/' : ''}10084.png` : `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`), model: `${API}/model` }) : null; // (release 29d: `hd`, the big ones' sharp pictures; 33b: `model`, its 3D model)
   // Indoors and in yards the biggest are held to the room there is (about two and a quarter tiles).
   const ROOM_CAP = 36;
   // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),

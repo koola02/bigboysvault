@@ -3273,14 +3273,15 @@
       m.warps.push({ x: nb.door[0], y: nb.door[1], to: a.inside.id, tx: a.inside.tx, ty: a.inside.ty, dir: 'up' });
     }
     // people and signs: beside the door they kept, else where they stood if they still can, else the nearest open square
-    const open = (x, y) => inBox(x, y) && WALK.has(at(x, y)) && at(x, y) !== 'O' && !m.npcs.some((n) => n.x === x && n.y === y);
+    const blocked = (x, y) => !!(m.block && m.block.has(y * m.w + x)) || (m.monuments || []).some((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+    const open = (x, y) => inBox(x, y) && WALK.has(at(x, y)) && at(x, y) !== 'O' && !blocked(x, y) && !m.npcs.some((n) => n.x === x && n.y === y);
     const nearest = (x, y) => { for (let r = 1; r < 30; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && open(x + i, y + j)) return [x + i, y + j]; return [x, y]; };
     for (const n of m.npcs) {
       if (!inBox(n.x, n.y)) continue;
       const by = old.find((b) => !b.add && b.door[0] >= 0 && Math.abs(n.x - b.door[0]) <= 3 && n.y - b.door[1] >= 0 && n.y - b.door[1] <= 3);
       const d = by && moved.get(key(by.door[0], by.door[1]));
       if (d) { n.x = d[0] + (n.x - by.door[0]); n.y = d[1] + (n.y - by.door[1]); }
-      if (!(WALK.has(at(n.x, n.y)) && at(n.x, n.y) !== 'O')) [n.x, n.y] = nearest(n.x, n.y);
+      if (!(WALK.has(at(n.x, n.y)) && at(n.x, n.y) !== 'O') || blocked(n.x, n.y)) [n.x, n.y] = nearest(n.x, n.y);
     }
     for (const s of m.signs) if (inBox(s.x, s.y)) { if (at(s.x, s.y) !== spec.floor && at(s.x, s.y) !== walkway) [s.x, s.y] = nearest(s.x, s.y); m.t[s.y][s.x] = 'Y'; }
     m.organized = m.organized || {}; m.organized[spec.zone] = { center: center && center.placedAs ? center.placedAs.door : null, lost: spec.lost || [] };

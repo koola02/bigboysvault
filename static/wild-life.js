@@ -690,7 +690,7 @@
         for (const mon of hs.mons) {
           const k = `${hs.house}:${mon.id}`; keep.add(k);
           if (yards.has(k)) continue;
-          const e = ent({ mon: mon.dex, shiny: mon.shiny, map: hs.map || 'valley', yard: hs.yard, motion: MOTION[mon.dex] || (['upright', 'quadruped', 'humanoid', 'armor', 'legs'].includes(mon.shape) ? 'hop' : 'float'), rest: false, next: 0, flipAt: 0 });
+          const e = ent({ mon: mon.dex, shiny: mon.shiny, map: hs.map || 'valley', yard: hs.yard, motion: (MOTION[mon.dex] !== 'swim' && MOTION[mon.dex]) || (['upright', 'quadruped', 'humanoid', 'armor', 'legs'].includes(mon.shape) ? 'hop' : 'float'), rest: false, next: 0, flipAt: 0 });
           // Release 17d: a big Pokémon keeps off the row by the house (it would stand against the wall and the door).
           const roomy = bigInYard(mon.dex) ? hs.yard.filter(([, y]) => y > Math.min(...hs.yard.map((t) => t[1]))) : hs.yard;
           e.yard = roomy.length ? roomy : hs.yard;
@@ -731,6 +731,14 @@
     }
 
     // ------------------------------------------------------------ drawing
+    // (release 41, the owner: "wipe out all the bugs happening on our pokemon npcs such as lapras swimming on a land"):
+    // swimming only in water; on land the same Pokemon moves as it does on land
+    function onLand(mapId, tx, ty, motion) {
+      if (motion !== 'swim') return motion;
+      const m = (mapId && h.maps ? h.maps[mapId] : null) || (h.map ? h.map() : null);
+      const t = m && m.t[Math.round(ty)] && m.t[Math.round(ty)][Math.round(tx)];
+      return t === 'W' || t === '5' || t === 'a' || t === 'I' ? 'swim' : '';
+    }
     function shadow(c, x, y, r) { c.globalAlpha = 0.22; c.fillStyle = '#000'; c.beginPath(); c.ellipse(x + 8, y + 16, r, r * 0.34, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
     // A Pokémon with its own little movements (bounce, sway, wag, hop, float, sleep, swim, hover, play).
     function drawPoke(c, im, x, y, o, now) {
@@ -827,7 +835,7 @@
             things.push({ y: e.py + 15.3, draw: () => (h.person ? h.person(c, e.look, f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20) : c.drawImage(h.sheet(e.look), f * 16, row * 20, 16, 20, x, y - 6 + breathe, 16, 20)) }); // release 28c: the detailed sheet
           } else {
             const im = h.monIcon(e.mon);
-            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: MOTION[e.mon], seed: e.seed, flip: e.dir === 'right', dir: e.dir, scale: e.scale, hop: ts.hop, body: e, wear: e.wear }, now) });
+            things.push({ y: sortY(e, e.py + 15), draw: () => drawPoke(c, im, x, y, { moving: e.moving, motion: onLand(e.map, e.x, e.y, MOTION[e.mon]), seed: e.seed, flip: e.dir === 'right', dir: e.dir, scale: e.scale, hop: ts.hop, body: e, wear: e.wear }, now) });
           }
           if (ts.emote) over.push(() => bubble(c, x, y - (e.mon ? 4 : 0), ts.emote, now));
         }
@@ -923,7 +931,7 @@
     function idlePoke(n, im, x, y, now) {
       const i = n._i || (n._i = { seed: Math.random() * 4000, flipAt: now + rnd(4000, 12000), flip: false });
       if (now >= i.flipAt) { i.flip = !i.flip; i.flipAt = now + (i.flip ? rnd(1500, 3000) : rnd(6000, 14000)); }
-      drawPoke(h.ctx(), im, x, y, { motion: n.motion || MOTION[n.mon] || 'bob', seed: i.seed, flip: i.flip, wear: n.wear, perch: n.perch }, now); // (release 29c: one resting or asleep where it is)
+      drawPoke(h.ctx(), im, x, y, { motion: onLand(null, n.x, n.y, n.motion || MOTION[n.mon] || 'bob'), seed: i.seed, flip: i.flip, wear: n.wear, perch: n.perch }, now); // (release 29c: one resting or asleep where it is)
     }
 
     // For the page's own checks (`?lifetest`): put a group on a tile, start a meeting.

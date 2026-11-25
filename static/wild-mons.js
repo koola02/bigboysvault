@@ -46,7 +46,7 @@
 // hovers). Cheap to draw: a handful of drawImage calls a Pokémon a frame, every picture fetched once.
 (function (root) {
   'use strict';
-  const TRAINER = 20, MIN = 12, MAX = 160;
+  const TRAINER = 20, MIN = 10, MAX = 72;   // (release 41: 12 and 160 (224 drawn) before)
   const FEET = new Set(['upright', 'quadruped', 'humanoid', 'armor', 'legs']);
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -90,10 +90,9 @@
     function size(dex) {
       if (sizes.has(dex)) return sizes.get(dex);
       const s = o.species(dex), m = s && s.height ? s.height / 10 : 0.6;
-      const small = TRAINER * Math.pow(m / 1.5, 0.66), big = 22 * Math.pow(m / 1.5, 0.92);
-      // (release 34b: a third larger, a Mega larger still, however it is drawn, 3D model or picture: it never shrinks
-      // back when one stands in for the other)
-      const v = Math.round(Math.max(MIN, Math.min(MAX * 1.4, Math.max(small, big) * 1.35 * (s && s.mega ? 1.2 : 1))));
+      // (release 41: one curve against the trainer's 20 pixels for 1.5 m, gentle at both ends: Pikachu 10, Bulbasaur 12,
+      // Charizard 21, Snorlax 25, Gyarados 47, Onix 56, Wailord and the Gigantamax 72; a Mega a tenth larger)
+      const v = Math.round(Math.max(MIN, Math.min(MAX, TRAINER * Math.pow(m / 1.5, 0.6) * (s && s.mega ? 1.1 : 1))));
       if (s) sizes.set(dex, v); // remembered only once the data is in
       return v;
     }
@@ -394,7 +393,7 @@
       if (e) return e;
       e = { ready: false }; hds.set(key, e);
       const n = parseInt(String(dex).replace('female/', ''), 10);
-      if (!o.hd || !(n > 0 && n < 30000)) return e;
+      if (!o.hd || !(n > 0)) return e;   // (release 41: the costume Pokemon too, their own large pictures)
       const im = new Image();
       im.onload = () => {
         try {
@@ -405,12 +404,30 @@
           for (let y = 0; y < H0; y += 2) for (let x = 0; x < W0; x += 2) if (d[(y * W0 + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
           if (x1 < 0) return;
           const pad = 6; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W0 - 1, x1 + pad); y1 = Math.min(H0 - 1, y1 + 2);
-          const w = x1 - x0 + 1, h = y1 - y0 + 1, out = document.createElement('canvas'); out.width = w; out.height = h;
+          const w = x1 - x0 + 1, h = y1 - y0 + 1;
+          let out = document.createElement('canvas'); out.width = w; out.height = h;
           out.getContext('2d').drawImage(im, x0, y0, w, h, 0, 0, w, h);
-          Object.assign(e, { img: out, w, h, n: 1, delays: [1000], total: 1000, ready: true, hd: true });
+          // (release 41: shrunk in halves down to about six times its drawn height, so it is drawn sharp, never blurred
+          // or with a heavy edge, at any zoom)
+          const want = o.species(dex) ? Math.max(48, size(dex) * 6) : MAX * 6;
+          while (out.height / 2 >= want) {
+            const half = document.createElement('canvas'); half.width = Math.max(1, Math.round(out.width / 2)); half.height = Math.max(1, Math.round(out.height / 2));
+            const hg = half.getContext('2d'); hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high'; hg.drawImage(out, 0, 0, half.width, half.height); out = half;
+          }
+          Object.assign(e, { img: out, w: out.width, h: out.height, n: 1, delays: [1000], total: 1000, ready: true, hd: true });
         } catch (_) { /* a picture that can't be read: the small one */ }
       };
-      im.src = o.hd(dex, shiny);
+      // (no large picture: a female form takes its kind's, Koraidon's and Miraidon's modes their own Pokemon's; failing
+      // that, the plain one)
+      const ALIAS = { 10264: 1007, 10265: 1007, 10266: 1007, 10267: 1007, 10268: 1008, 10269: 1008, 10270: 1008, 10271: 1008 };
+      let tried = 0;
+      im.onerror = () => {
+        tried++;
+        if (tried === 1 && String(dex).startsWith('female/')) { im.src = o.hd(n, shiny); return; }
+        if (tried <= 2 && ALIAS[n]) { im.src = o.hd(ALIAS[n], shiny); tried = 3; return; }
+        e.failed = true;
+      };
+      im.src = ALIAS[n] ? o.hd(ALIAS[n], shiny) : o.hd(dex, shiny);
       return e;
     }
     // Release 34e (the owner: "the map is still very laggy. especially towns"): a Pokémon's DNA colour tone and the
@@ -511,17 +528,19 @@
       return true;
     }
     function drawInner(c, dex, shiny, x, y, opt, now) {
-      let e = get(dex, shiny, !!opt.back);
-      if (!e.ready && opt.back) e = get(dex, shiny, false);
+      // (release 41, the owner: "update the pokemon designs and size in the map only ... no more blurry, no more
+      // inconsistent design": every Pokemon on the map, the Buddy, the wild ones, the town's, flying and swimming, from
+      // its one large picture (Pokemon HOME, its shiny, its forms, Megas, Gigantamax, the costumes' own), seen front on
+      // (turned for left and right); the older moving pictures, walking sheets and 3D models are no longer used here)
+      let e = hdGet(dex, shiny);
+      if (!e.ready && e.failed) { e = get(dex, shiny, false); }
       // (a big one: its sharp picture, once it has come)
       let hdUse = false;
       // (release 29g, the owner: "mega evolution pokemons look like still images": a Mega or another form whose animated
       // picture is about as large as it is drawn keeps it, smoothed, and moves; the sharp still one only when it is not)
       const H0 = Math.max(opt.minSize || 0, Math.min(size(dex), MAX * 1.4)) * (opt.far || 1);
-      if (o.hd && !opt.cap && !opt.wear && H0 >= HD_MIN) {
-        if (dex > 1025 && e.ready && e.n > 1 && e.h >= H0 * 0.9) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
-        else { const hd = hdGet(dex, shiny); if (hd.ready) { e = hd; hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; } }
-      }
+      void H0; void HD_MIN;
+      if (e.hd) { hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
       if (!e.ready) return false;
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';
@@ -573,7 +592,7 @@
       // and flipping like thin papers and very small ... Some npc flying pokemon dont even open their wings"): its 3D
       // model, when it has one (static/wild-3d.js `sprite`), turned the way it goes, stepping, its wings open and
       // beating as it flies. (Swimming, digging and dressed for winter it keeps its picture.)
-      if (o.model && root3d() && !opt.wear && opt.emerge == null && g.body !== 'burrow' && !swim && !opt.noModel) {
+      if (false && o.model && root3d() && !opt.wear && opt.emerge == null && g.body !== 'burrow' && !swim && !opt.noModel) {
         const n = parseInt(String(dex).replace('female/', ''), 10);
         // (one with its own manner is drawn as itself; others of a kind going the same way share one picture: a flock)
         const key3 = opt.traits ? String(opt.seed || '') : `${opt.back ? 'b' : sgn}`;
@@ -586,7 +605,7 @@
         if (s3 && s3.ready) return draw3d(c, s3, dex, x, y, opt, { H, k, moving, pace, sgn, hopLift, t });
       }
       // Release 22b: its own walk in eight directions, where the set has it.
-      if (!opt.wear && opt.emerge == null && g.body !== 'burrow' && !hdUse) {
+      if (!hdUse && !opt.wear && opt.emerge == null && g.body !== 'burrow') {
         const wk0 = walkGet(dex), wk = wk0 && wk0.ready ? (shiny ? walkShiny(dex, wk0) : wk0) : null;
         if (wk && wk.ready) {
           let wl = 0;
