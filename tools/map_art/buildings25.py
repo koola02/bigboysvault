@@ -6,7 +6,7 @@
 import json, sys, pathlib, random, math
 from buildings import wall_pattern, sh, uid, window, door, sign, T, ST
 
-KX, KY = 0.42, 0.58          # how depth shows: to the right and up
+KX, KY = 0.2, 0.28            # how depth shows: to the right and up; only a little side (the owner, 26 Nov 2026)
 
 def P(pts): return 'M' + ' L'.join(f'{x:.1f} {y:.1f}' for x, y in pts) + ' Z'
 def face(pts, fill, f=1.0, stroke='#00000055'):

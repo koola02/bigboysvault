@@ -1094,7 +1094,7 @@
   // distance, and stop for anyone in front of them (trainers, other players, people walking) until the way is clear.
   // They leave only where a road leaves the map. A trainer can't walk into a car (`carAt`).
   const CARS = []; let carsMap = '', lastTraffic = 0, dtFrame = 16; window.WA_CARS = CARS; // (read by the browser checks)
-  const CAR_KINDS = [['sedan', 1, 4.6], ['sedan', 1, 4.4], ['sedan', 1, 4.8], ['hatch', 1, 4.6], ['hatch', 1, 4.4], ['suv', 1.2, 4.4], ['suv', 1.2, 4.2], ['pickup', 1.3, 4.3], ['taxi', 1, 5], ['taxi', 1, 4.8], ['police', 1, 5.4], ['sports', 1, 6.2], ['van', 1.4, 4], ['bus', 2.4, 3.2], ['truck', 2, 3.4]];
+  const CAR_KINDS = [['sedan', 1, 4.6], ['sedan', 1, 4.4], ['sedan', 1, 4.8], ['hatch', 1, 4.6], ['hatch', 1, 4.4], ['suv', 1.2, 4.4], ['suv', 1.2, 4.2], ['pickup', 1.3, 4.3], ['taxi', 1, 5], ['taxi', 1, 4.8], ['police', 1, 5.4], ['sports', 1, 6.2], ['van', 1.4, 4], ['bus', 2.4, 3.2], ['truck', 2, 3.4], ['flatbed', 2, 3.4], ['garbage', 2, 3.2]];
   const LEFT_OF = { down: 'right', up: 'left', right: 'up', left: 'down' }, RIGHT_OF = { down: 'left', up: 'right', right: 'down', left: 'up' };
   const VEC = { down: [0, 1], up: [0, -1], right: [1, 0], left: [-1, 0] };
   const laneOf = (dir, jx, jy) => (dir === 'down' ? jx : dir === 'up' ? jx + 1 : dir === 'right' ? jy + 1 : jy); // a lane's column or row
@@ -1788,6 +1788,7 @@
       if (m.hall) { hallTile(m, c, x, y, dx, dy, now, things); continue; } // release 29c
       const ember = m.id === 'emberfall', RG = window.WARegion;
       const ART = window.WAArt, art = !!(ART && !(skyOn && (c === '_' || c === ';')) && ART.ground(bg, m, x, y, c, ground, dx, dy, now, groundOf)); // release 38: the new map art
+      const dec = !!(ART && ART.deco(things, m, c, x, y, dx, dy, v, now, bg)); // release 38c: the decorations from the approved designs
       if (!art && !(skyOn && (c === '_' || c === ';'))) bg.drawImage(tile(ground, v, ground === 'W' || (window.WARegion && window.WARegion.ANIMATED.has(ground)) ? wanim : ground === 'D' ? Math.floor(now / 500) % 3 : anim), dx, dy);
       if (c === 'W' && !art) waterLook(m, x, y, dx, dy, now);
       if (skyOn && (c === '_' || c === ';') && y > 0 && m.t[y - 1][x] !== '_' && m.t[y - 1][x] !== ';') isleUnder(m, x, y, dx, dy); // release 29b
@@ -1821,22 +1822,22 @@
       else if (c === 'E' && m.marsh && RG) { const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'W').length >= 2; things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, wet ? 'drowned_grove_tree' : 'moss_hung_marsh_tree', x, y, dx, dy))) bg.drawImage(RG.deadTree(v), dx - 4, dy - 14); } }); }
       else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => { if (m.z[y][x] === 'hoshiyuki' || !(ART && ART.tree(bg, 'snow_pine', x, y, dx, dy))) bg.drawImage(RG.snowPine(v), dx - 3, dy - 14); } });
       else if (c === 'E') { const kind = m.city && /^(cL|L)$/.test(ground) ? 'street_tree' : ['oak', 'oak', 'pine', 'birch', 'oak', 'pine', 'cypress', 'autumn_maple'][v % 8]; things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, kind, x, y, dx, dy))) bg.drawImage(prop('tree', v), dx - 2, dy - 12); } }); }
-      if (c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
-      if (c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
-      if (c === '~' && m.city) things.push({ y: y * T + 14, draw: () => { // a fountain (release 22a)
+      if (!dec && c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
+      if (!dec && c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
+      if (!dec && c === '~' && m.city) things.push({ y: y * T + 14, draw: () => { // a fountain (release 22a)
         bg.fillStyle = '#a8b0ba'; bg.beginPath(); bg.ellipse(dx + 8, dy + 11, 8, 4, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#5fb6ff'; bg.beginPath(); bg.ellipse(dx + 8, dy + 10, 6, 2.6, 0, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#a8b0ba'; bg.fillRect(dx + 7, dy - 2, 2, 12); for (let i = 0; i < 6; i++) { const k = ((now / 600) + i / 6) % 1; bg.fillStyle = 'rgba(200,235,255,.8)'; bg.fillRect(dx + 8 + Math.cos(i) * k * 6, dy - 2 + k * k * 12, 1, 2); }
       } });
-      if (c === '~' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old stone well (release 21a)
+      if (!dec && c === '~' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old stone well (release 21a)
         bg.fillStyle = '#5a5e58'; bg.beginPath(); bg.ellipse(dx + 8, dy + 11, 7, 4, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#1a2420'; bg.beginPath(); bg.ellipse(dx + 8, dy + 10, 5, 2.5, 0, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#3a2a1a'; bg.fillRect(dx + 1, dy - 6, 2, 16); bg.fillRect(dx + 13, dy - 6, 2, 16); bg.fillRect(dx, dy - 8, 16, 3); bg.fillStyle = '#4f6a3a'; bg.fillRect(dx + 2, dy + 12, 4, 2);
       } });
-      if (c === ',' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old lantern on a pole (release 21a)
+      if (!dec && c === ',' && m.marsh) things.push({ y: y * T + 14, draw: () => { // an old lantern on a pole (release 21a)
         bg.fillStyle = '#2a2018'; bg.fillRect(dx + 7, dy - 14, 2, 28); bg.fillRect(dx + 4, dy - 16, 8, 2);
         const on = Math.sin(now / 700 + x * 3) > -0.6; bg.fillStyle = on ? '#ffd27a' : '#8a6a3a'; bg.fillRect(dx + 5, dy - 13, 6, 5);
         if (on) { bg.globalAlpha = 0.18; bg.fillStyle = '#ffd27a'; bg.beginPath(); bg.arc(dx + 8, dy - 10, 10, 0, Math.PI * 2); bg.fill(); bg.globalAlpha = 1; }
       } });
-      if (c === '~' && !m.marsh && !m.city && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
+      if (!dec && c === '~' && !m.marsh && !m.city && window.WARegion) things.push({ y: y * T + 15, draw: () => { const cr = window.WARegion.crystal(m.snowy || m.icy ? 2 + (v % 2) * 4 : v); /* ice-blue in the tundra (release 20a) */ bg.drawImage(cr, dx, dy - 4); bg.fillStyle = `rgba(255,255,255,${0.15 + 0.15 * Math.sin(now / 600 + v)})`; bg.fillRect(dx + 8, dy + 1, 1, 2); } });
       if (m.id === 'emberfall' && !art) lavaLook(m, x, y, c, dx, dy, now);
       if (c === '5' && !art) springLook(m, x, y, dx, dy, now);
       if (c === 'y') things.push({ y: y * T + 15, draw: () => { if (m.z[y][x] === 'hoshiyuki' || !(ART && ART.tree(bg, 'sakura', x, y, dx, dy))) bg.drawImage(window.WATown.prop('sakura', v), dx - 4, dy - 18); } });
@@ -1845,34 +1846,35 @@
         bg.save(); bg.translate(dx + 8, dy + 15); bg.transform(1, 0, sw, 1, 0, 0); if (!(ART && ART.tree(bg, 'coconut_palm', x, y, 0, 0, { fx: 0, fy: 0 }))) bg.drawImage(window.WARegion.palm(v), -12, -31); bg.restore();
       } });
       if (c === 'B') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite('p_shrub', bg, dx + 8, dy + 15, 1, 1.3))) bg.drawImage(prop('bush', v), dx, dy); } });
-      if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
+      if (dec && c === 'K') { /* drawn by the new art */ }
+      else if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
       else if (c === 'K' && m.city) things.push({ y: y * T + 14, draw: () => { // a shipping container or a scrap heap (release 22a)
         if (m.z[y][x] === 'rustbelt') { bg.fillStyle = '#5a4a3a'; bg.beginPath(); bg.moveTo(dx, dy + 15); bg.lineTo(dx + 6, dy + 2); bg.lineTo(dx + 11, dy + 6); bg.lineTo(dx + 16, dy + 15); bg.fill(); bg.fillStyle = '#8a7a6a'; bg.fillRect(dx + 4, dy + 8, 5, 2); bg.fillStyle = '#a05a3a'; bg.fillRect(dx + 9, dy + 10, 4, 3); return; }
         const col = ['#c0392b', '#2f6fd1', '#2f9e5a', '#e0a020', '#7a5aa0'][v % 5]; bg.fillStyle = col; bg.fillRect(dx, dy - 2, 16, 17); bg.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 1; i < 16; i += 3) bg.fillRect(dx + i, dy - 2, 1, 17); bg.fillStyle = 'rgba(255,255,255,.3)'; bg.fillRect(dx, dy - 2, 16, 1);
       } });
       else if (c === 'K' && ART && m.z[y][x] !== 'hoshiyuki') things.push({ y: y * T + 14, draw: () => { if (!ART.sprite(m.snowy || m.icy ? 'p_snow_capped_boulder' : m.marsh || v % 3 === 0 ? 'p_mossy_boulder' : m.desert ? 'p_sandstone_rock' : 'p_granite_boulder', bg, dx + 8, dy + 15, 1, 1.15)) bg.drawImage(prop('rock', v), dx, dy); } });
       else if (c === 'K') things.push({ y: y * T + 14, draw: () => { bg.drawImage(prop('rock', v), dx, dy); if (m.snowy || m.icy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 3, dy + 3, 10, 2); bg.fillRect(dx + 5, dy + 2, 6, 1); } } });
-      if (c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
-      if (c === '|') things.push({ y: y * T + 14, draw: () => { // a cable car pylon: a steel lattice tower, the cable's wheels on top (release 20e)
+      if (!dec && c === '<' && RG) things.push({ y: y * T + 15, draw: () => RG.festiveFir(bg, dx, dy, now) });
+      if (!dec && c === '|') things.push({ y: y * T + 14, draw: () => { // a cable car pylon: a steel lattice tower, the cable's wheels on top (release 20e)
         bg.fillStyle = 'rgba(0,0,0,.2)'; bg.fillRect(dx + 2, dy + 13, 12, 3);
         bg.fillStyle = '#5a6270'; bg.fillRect(dx + 4, dy - 30, 2, 45); bg.fillRect(dx + 10, dy - 30, 2, 45);
         bg.strokeStyle = '#7a8494'; bg.lineWidth = 1; bg.beginPath(); for (let k = 0; k < 5; k++) { const yy = dy - 28 + k * 9; bg.moveTo(dx + 5, yy); bg.lineTo(dx + 11, yy + 9); bg.moveTo(dx + 11, yy); bg.lineTo(dx + 5, yy + 9); } bg.stroke();
         bg.fillStyle = '#3a404c'; bg.fillRect(dx - 2, dy - 33, 20, 3); bg.fillStyle = '#c0c6d0'; bg.fillRect(dx - 1, dy - 35, 3, 2); bg.fillRect(dx + 14, dy - 35, 3, 2);
         if (m.snowy) { bg.fillStyle = '#f4f8ff'; bg.fillRect(dx - 2, dy - 34, 20, 1); }
       } });
-      if (c === ',' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a stone lantern (toro), snow on its roof, lit (release 20f)
+      if (!dec && c === ',' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a stone lantern (toro), snow on its roof, lit (release 20f)
         bg.fillStyle = 'rgba(0,0,0,.2)'; bg.fillRect(dx + 3, dy + 13, 10, 3);
         bg.fillStyle = '#8b8494'; bg.fillRect(dx + 6, dy + 4, 4, 10); bg.fillRect(dx + 3, dy + 12, 10, 3); bg.fillRect(dx + 4, dy - 4, 8, 6);
         bg.fillStyle = Math.sin(now / 400 + x) > -0.3 ? '#ffd27a' : '#ffb347'; bg.fillRect(dx + 6, dy - 2, 4, 3);
         bg.fillStyle = '#6d6775'; bg.fillRect(dx + 1, dy - 7, 14, 3); bg.fillStyle = '#f4f8ff'; bg.fillRect(dx + 1, dy - 8, 14, 2); bg.fillRect(dx + 6, dy - 10, 4, 2);
       } });
-      if (c === '&' && m.snowy) things.push({ y: y * T + 14, draw: () => { // an igloo (release 20f)
+      if (!dec && c === '&' && m.snowy) things.push({ y: y * T + 14, draw: () => { // an igloo (release 20f)
         bg.fillStyle = 'rgba(0,0,0,.18)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 15, 10, 2.5, 0, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#f4f8ff'; bg.beginPath(); bg.arc(dx + 8, dy + 15, 11, Math.PI, 0); bg.fill();
         bg.strokeStyle = '#cfe0f0'; bg.lineWidth = 1; for (const r2 of [4, 8]) { bg.beginPath(); bg.arc(dx + 8, dy + 15, r2, Math.PI, 0); bg.stroke(); } bg.beginPath(); for (const a2 of [0.6, 1.2, 1.9, 2.5]) { bg.moveTo(dx + 8 + Math.cos(Math.PI + a2) * 4, dy + 15 + Math.sin(Math.PI + a2) * 4); bg.lineTo(dx + 8 + Math.cos(Math.PI + a2) * 11, dy + 15 + Math.sin(Math.PI + a2) * 11); } bg.stroke();
         bg.fillStyle = '#2a3a4a'; bg.beginPath(); bg.arc(dx + 8, dy + 15, 3.5, Math.PI, 0); bg.fill();
       } });
-      if (c === '*' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a snowman (release 20c)
+      if (!dec && c === '*' && m.snowy) things.push({ y: y * T + 14, draw: () => { // a snowman (release 20c)
         bg.fillStyle = 'rgba(0,0,0,.2)'; bg.beginPath(); bg.ellipse(dx + 8, dy + 15, 6, 2, 0, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#f4f8ff'; bg.beginPath(); bg.arc(dx + 8, dy + 10, 6, 0, Math.PI * 2); bg.fill(); bg.beginPath(); bg.arc(dx + 8, dy + 1, 4.5, 0, Math.PI * 2); bg.fill();
         bg.fillStyle = '#cfe0f0'; bg.fillRect(dx + 3, dy + 13, 10, 2);
@@ -1882,19 +1884,19 @@
         bg.fillStyle = '#2a2a33'; bg.fillRect(dx + 5, dy - 5, 6, 2); bg.fillRect(dx + 6, dy - 8, 4, 3);
         bg.fillStyle = '#6b4a2a'; bg.fillRect(dx + 1, dy + 6, 3, 1); bg.fillRect(dx + 12, dy + 6, 3, 1);
       } });
-      if (c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
+      if (!dec && c === 'N' && (x === 0 || m.t[y][x - 1] !== 'N')) { const two = x + 1 < m.w && m.t[y][x + 1] === 'N'; if (ember && RG && m.warps.some((w) => w.x === x && w.y === y && w.to === 'obsidian')) things.push({ y: y * T + 15, draw: () => bg.drawImage(RG.caveMouth(two), dx - (two ? 4 : 8), dy - 16) }); else things.push({ y: y * T + 15, draw: () => bg.drawImage(prop('cavemouth', 0), dx - (two ? 4 : 12), dy - 14) }); }
       if (c === 'Y') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite('p_message_sign', bg, dx + 8, dy + 15, 1, 1.4))) bg.drawImage(prop('sign', 0), dx, dy - 2); } });
       if (((m.keep && '#&*'.includes(c)) || (m.lab && c === '*')) && window.WARegion) { const im = window.WARegion.keepProp(c, v); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height) }); }
       if (m.keep && c === '$' && m.t[y][x - 1] !== '$' && window.WARegion) { const im = window.WARegion.keepProp('$', 0); things.push({ y: y * T + 14, draw: () => bg.drawImage(im, dx, dy + 16 - im.height) }); }
       if (c === 'p') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite(m.indoor ? 'p_potted_fern' : 'p_terracotta_urn', bg, dx + 8, dy + 15, 1, 1))) bg.drawImage(prop('plant', 0), dx, dy - 4); } });
-      if (c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
-      if (c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
+      if (!dec && c === 'q') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('chair', 0), dx, dy) });
+      if (!dec && c === 'j') things.push({ y: y * T + 12, draw: () => bg.drawImage(prop('table', 0), dx, dy) });
       if (c === 'v') things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.sprite('p_vending_machine', bg, dx + 8, dy + 15, 1, 1.1))) bg.drawImage(prop('vending', 0), dx, dy - 10); } });
       const tp = window.WATown.PROP_OF[c];
       if (tp) { const im = (ember && RG && RG.prop(tp, v)) || window.WATown.prop(tp, v); const nk = m.z[y][x] === 'hoshiyuki' ? null : ({ lantern: ember ? 'p_r2_ember_lamp' : 'p_classic_lamp_post', streetlight: 'p_street_lamp', bench: 'p_park_bench', bikes: 'p_bicycle_rack', planter: 'p_flower_planter', parasol: ember ? 'p_r2_ember_parasol' : 'p_parasol_table' })[tp]; things.push({ y: y * T + 13, draw: () => { if (!(nk && ART && ART.sprite(nk, bg, dx + 8, dy + 15, 1, 2))) bg.drawImage(im, dx + 8 - im.width / 2, dy + 16 - im.height); } }); }
     }
     for (const b of m.buildings) {
-      if (window.WAArt && !KEEP_FLAT(b, m) && window.WAArt.building(things, m, b, ox, oy, view.bw, view.bh, now, bg)) continue; // release 38b: the new buildings, standing still
+      if (window.WAArt && window.WAArt.building(things, m, b, ox, oy, view.bw, view.bh, now, bg)) continue; // release 38b: the new buildings, standing still
       if (window.WACity && window.WACity.has(b.kind)) { window.WACity.push(things, b, ox, oy, view.bw, now, nightNow(), bg); continue; } // release 25b: 2.5D (26b: the desert's too)
       const art = building(b), dx = b.x * T - ox, dy = (b.y + b.h) * T - oy - art.height;
       if (dx > view.bw || dy > view.bh || dx + art.width < 0 || dy + art.height < 0) continue;
@@ -1997,6 +1999,7 @@
     for (const g of m.gates || []) {
       const lx = g.x0 * T - ox, rx = (g.x1 + 1) * T - ox, py = g.y * T - oy;
       if (rx < -40 || lx > view.bw + 40 || py < -80 || py > view.bh + 80) continue;
+      if (window.WAArt && window.WAArt.gate(things, over, g, lx, rx, py, bg)) continue; // release 38c
       const ember = g.theme === 'ember';
       for (const px0 of [lx, rx - T]) things.push({ y: g.y * T + 15, draw: () => {
         // A post: basalt with a brazier, or a driftwood pole bound with rope.

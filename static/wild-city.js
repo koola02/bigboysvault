@@ -277,6 +277,7 @@
     return t < 5 ? ['ns', 'g'] : t < 6 ? ['ns', 'a'] : t < 6.5 ? ['', 'r'] : t < 11.5 ? ['ew', 'g'] : t < 12.5 ? ['ew', 'a'] : ['', 'r'];
   }
   function prop(ctx, p, x, y, now, night) {
+    if (p.k !== 'parked' && p.k !== 'tlight' && window.WAArt && window.WAArt.cityProp(ctx, p, x, y)) return; // release 38c
     const px = (a, b, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x + a), Math.round(y + b), w, h); };
     const shadow = (w, h, ox = 0) => { ctx.fillStyle = 'rgba(10,14,30,.22)'; ctx.beginPath(); ctx.ellipse(x + 8 + ox, y + 14, w, h, 0, 0, 7); ctx.fill(); };
     switch (p.k) {
@@ -429,11 +430,12 @@
   // How each model is built: length in tiles, body height, cabin share, roof height.
   const MODEL = {
     sedan: { body: 6, cab: 0.45, roof: 5 }, hatch: { body: 6, cab: 0.55, roof: 5 }, suv: { body: 8, cab: 0.6, roof: 6 },
-    pickup: { body: 7, cab: 0.35, roof: 5, bed: true }, taxi: { body: 6, cab: 0.45, roof: 5, sign: true }, police: { body: 6, cab: 0.45, roof: 5, bar: true },
+    pickup: { body: 7, cab: 0.35, roof: 5, bed: true }, flatbed: { body: 10, cab: 0.3, roof: 8, box: true }, garbage: { body: 10, cab: 0.3, roof: 8, box: true }, taxi: { body: 6, cab: 0.45, roof: 5, sign: true }, police: { body: 6, cab: 0.45, roof: 5, bar: true },
     sports: { body: 5, cab: 0.35, roof: 3 }, van: { body: 9, cab: 0.8, roof: 7 }, bus: { body: 11, cab: 0.95, roof: 8, bus: true }, truck: { body: 10, cab: 0.3, roof: 8, box: true },
   };
   // A car at tile (x, y) (its middle), facing car.dir; `turn` (−1..1) leans it into a turn.
   function car(ctx, c, x, y, now, night, parked) {
+    if (window.WAArt && window.WAArt.vehicle(ctx, c, x, y)) return; // release 38c: the approved vehicles (same lanes, size and solidity)
     const md = MODEL[c.kind] || MODEL.sedan, col = hex(c.colour || '#c0392b');
     const side = c.dir === 'left' || c.dir === 'right';
     const L = Math.round((c.len || 1) * 16 + 8), Wd = 12;

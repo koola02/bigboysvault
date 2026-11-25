@@ -157,7 +157,7 @@ def build(wt, storeys, wall, wtint, rkind, rmat, rtint, depth_t=3, seed=1, door_
     if DOOR_AT is not None: door_at = DOOR_AT(wt)   # the game: the door where the map's door square is
     Wp = wt * T; Fh = storeys * ST + 12
     pid, pdef = wall_pattern(wall, wtint, rng)
-    depth = 56 + 22 * depth_t; back = 34
+    depth = 30 + 4 * depth_t; back = 10       # only a little roof shows, for depth (the owner, 26 Nov 2026)
     s = pdef + f'<linearGradient id="GABLE"><stop offset="0" stop-color="{sh(wtint, 1.05)}"/><stop offset="1" stop-color="{sh(wtint, 0.92)}"/></linearGradient>'
     # the shadow the building casts on the ground (light from the upper left)
     s += f'<path d="M0 0 L{Wp} 0 L{Wp + 40} 26 L40 26 Z" fill="#000" opacity=".22"/>'
@@ -222,8 +222,8 @@ def lab():
     r = random.Random(30)
     s, Wp, Hp = build(5, 2, 'panel', '#eef0f2', 'flat', 'stucco', '#b8c0c8', seed=30, door_at=0.5, door_col='#4a5a6a', frame='#d8dde2', win_w=64, win_h=76)
     Fh = 2 * ST + 12; d = 56 + 66
-    panels = ''.join(f'<path d="M{x} {-Fh - 30} L{x + 54} {-Fh - 30} L{x + 48} {-Fh - 66} L{x + 6} {-Fh - 66} Z" fill="#1e3a68" stroke="#c8d0d8" stroke-width="2"/><path d="M{x + 27} {-Fh - 30} L{x + 27} {-Fh - 66} M{x + 3} {-Fh - 48} L{x + 51} {-Fh - 48}" stroke="#8aa0c0" stroke-width="1"/>' for x in (20, 84, 148))
-    dish = f'<path d="M{Wp - 70} {-Fh - 40} L{Wp - 60} {-Fh - 70}" stroke="#8a929a" stroke-width="4"/><ellipse cx="{Wp - 56}" cy="{-Fh - 84}" rx="26" ry="16" fill="#e8ecf0" stroke="#8a929a" stroke-width="2" transform="rotate(-25 {Wp - 56} {-Fh - 84})"/>'
+    panels = ''.join(f'<path d="M{x} {-Fh - 8} L{x + 54} {-Fh - 8} L{x + 50} {-Fh - 30} L{x + 4} {-Fh - 30} Z" fill="#1e3a68" stroke="#c8d0d8" stroke-width="2"/><path d="M{x + 27} {-Fh - 8} L{x + 27} {-Fh - 30} M{x + 2} {-Fh - 19} L{x + 52} {-Fh - 19}" stroke="#8aa0c0" stroke-width="1"/>' for x in (20, 84, 148))
+    dish = f'<path d="M{Wp - 70} {-Fh - 14} L{Wp - 60} {-Fh - 44}" stroke="#8a929a" stroke-width="4"/><ellipse cx="{Wp - 56}" cy="{-Fh - 58}" rx="26" ry="16" fill="#e8ecf0" stroke="#8a929a" stroke-width="2" transform="rotate(-25 {Wp - 56} {-Fh - 58})"/>'
     s += panels + dish + sign(Wp / 2, -ST - 2, 'LAB', '#4a6a8a', '#ffffff', 30)
     return s, Wp, Hp + 20
 def training():

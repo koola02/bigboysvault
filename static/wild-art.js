@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38b', BASE = '/arcade/wild-adventures/art/';
+  const V = '38c', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -16,7 +16,7 @@
   }
   fetch(`${BASE}index.json?v=${V}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { INDEX = j; }).catch(() => {});
   const FLOORS = ['asphalt_road', 'basalt_flagstones', 'beach_sand', 'brick_basket_weave', 'brick_herringbone', 'brick_running_bond', 'cave_floor', 'ceramic_tiles', 'cobblestone', 'concrete_pavers', 'desert_sand', 'dirt_path', 'dry_grass', 'flagstone', 'ice', 'lawn', 'marble', 'marsh', 'meadow', 'mud', 'snow', 'soil', 'tall_grass', 'terracotta_tiles', 'volcanic_ash', 'wet_sand', 'wood_floor', 'wooden_deck'];
-  FLOORS.forEach((f) => img('f_' + f)); img('w_ripple'); img('w_noise');
+  FLOORS.concat(['reef_water']).forEach((f) => img('f_' + f)); img('w_ripple'); img('w_noise');
 
   // ---------------------------------------------------------------- what each ground code looks like now
   const SOFT = { lawn: 6, meadow: 6, marsh: 6, dry_grass: 6, snow: 6, tall_grass: 7, desert_sand: 4, beach_sand: 4, wet_sand: 4, volcanic_ash: 5, cave_floor: 5, dirt_path: 3, mud: 3, soil: 3 };
@@ -36,7 +36,11 @@
       case 'W': return { w: waterType(m) };
       case 'cw': return { w: 'cave' };
       case '5': return { w: 'spring' };
-      case 'a': return { w: 'reef' };
+      case 'a': case 'I': return F('reef_water');
+      case 'z': return { w: waterType(m) };
+      case 'X': return m.city ? F('concrete_pavers') : m.desert ? F('desert_sand') : m.id === 'azure' ? F('beach_sand') : m.id === 'emberfall' ? F('volcanic_ash') : m.celestial ? F('meadow', '#f4fff8', 0.35) : F('lawn');
+      case 'mX': return F('marsh');
+      case 'fX': return F('snow');
       case '3': return { w: 'lava' };
       case 'M': case 'N': return { k: m.snowy ? 'snowrock' : 'rock' };
       case 'C': return F('cave_floor');
@@ -397,6 +401,8 @@
     if (k === 'ruin') return m.desert ? 'desert_ruin' : 'ruin';
     if (k === 'condo') return CONDO[b.shop] || ['condo_cafe', 'condo_bakery', 'condo_flowers'][h % 3];
     if (k === 'office') return 'office_glass';
+    if (m.desert && /^(minerals|ores|fossils|charms|general)$/.test(k)) return `${k}_desert`;
+    if (k === 'store_tea' && m.marsh) return 'store_tea_marsh';
     if (k === 'mallx') return 'mall';
     return BINDEX && BINDEX[k] ? k : null;
   }
@@ -422,7 +428,7 @@
   }
   function building(things, m, b, ox, oy, vw, vh, now, g) {
     if (!BINDEX) return false;
-    if (m.z && m.z[b.y] && (m.z[b.y][b.x] === 'hoshiyuki' || (m.z[b.y + b.h - 1] && m.z[b.y + b.h - 1][b.x] === 'hoshiyuki'))) return false;
+    if (m.z && m.z[b.y] && (m.z[b.y][b.x] === 'hoshiyuki' || (m.z[b.y + b.h - 1] && m.z[b.y + b.h - 1][b.x] === 'hoshiyuki')) && !/^store_(ramen|dango)$/.test(b.kind)) return false;   // (the owner, 26 Nov 2026: only its ramen and dango shops are new)
     const key = bdesign(m, b); if (!key) return false;
     return placed(things, key, b.x * 16 - ox, (b.y + b.h) * 16 - oy, b.w, (b.y + b.h) * 16 - 1, vw, vh, now, g);
   }
@@ -432,5 +438,91 @@
     const key = o.k === 'rotunda' ? (o.w >= 12 ? 'rotunda' : 'rotunda_small') : MONU[o.k]; if (!key) return false;
     return placed(things, key, o.x * 16 - ox, (o.y + o.h) * 16 - oy, o.w, (o.y + o.h) * 16 - 0.5 - (o.front || 0), vw, vh, now, g);
   }
-  root.WAArt = { ground, sprite, tree, look, building, monument, ready: () => !!INDEX && !!BINDEX && noiseReady() };
+
+  // ---------------------------------------------------------------- release 38c: decorations, fences, boats, corals,
+  // gates, the city's vehicles and street furniture, all from the approved designs
+  const CAPTS = ['p_saguaro_cactus', 'p_young_saguaro', 'p_saguaro_one_arm', 'p_crooked_saguaro', 'p_giant_saguaro_in_bloom', 'p_barrel_cactus', 'p_prickly_pear', 'p_cactus_cluster', 'p_cholla'];
+  const DEADS = ['p_dead_tree', 'p_dead_sapling', 'p_dead_snag', 'p_leaning_dead_tree', 'p_wide_dead_tree', 'p_twisted_dead_tree', 'p_dead_stump'];
+  const CORALS = ['c_brain', 'c_staghorn', 'c_tubes', 'c_anemone', 'c_clam', 'c_urchins', 'c_seagrass', 'c_pinkstag', 'c_brain2'];
+  const fstyle = (m) => m.snowy ? 'snowwood' : m.marsh ? 'marsh' : m.id === 'emberfall' ? 'iron' : m.id === 'azure' ? 'picket' : m.city ? 'city' : m.desert ? 'sandstone' : m.celestial ? 'marble' : 'wood';
+  function put(things, ybase, key, bg, fx, fy, scale, fit) { things.push({ y: ybase, draw: () => sprite(key, bg, fx, fy, scale || 1, fit || 0) }); }
+  // Returns true when it has drawn the square's decoration (the map then skips its old drawing).
+  function deco(things, m, c, x, y, dx, dy, v, now, bg) {
+    if (!INDEX) return false;
+    const z = m.z && m.z[y] && m.z[y][x], yb = y * 16 + 14, h = hsh(x, y), T = (q) => m.t[y + q[1]] && m.t[y + q[1]][x + q[0]];
+    if (z === 'hoshiyuki') return false;
+    switch (c) {
+      case '%': if (m.id !== 'emberfall') return false; things.push({ y: yb, draw: () => { sprite('p_r2_steam_vent', bg, dx + 8, dy + 15, 1, 1.4); smoke(bg, dx + 8, dy + 4, 0.35, 0, 0.5, 0.25, now + x * 700); } }); return true;
+      case '&': if (!m.snowy) return false; put(things, yb, 'p_igloo', bg, dx + 8, dy + 15, 1, 2.6); return true;
+      case '*': if (!m.snowy) return false; put(things, yb, 'p_r4_snowman', bg, dx + 8, dy + 15, 1, 1.4); return true;
+      case ',': if (m.marsh) { put(things, yb, 'p_r5_marsh_lantern', bg, dx + 8, dy + 15, 1, 1.2); return true; } if (m.snowy) { put(things, yb, 'p_r4_frost_lantern', bg, dx + 8, dy + 15, 1, 1.2); return true; } return false;
+      case '<': put(things, yb + 1, 'p_festive_fir', bg, dx + 8, dy + 15, 1, 3); return true;
+      case '~': {
+        const key = m.city ? 'p_fountain' : m.marsh ? 'p_stone_well' : m.id === 'emberfall' ? 'p_r2_ember_crystals' : m.celestial ? 'p_r8_floating_crystal' : 'p_sky_crystal';
+        put(things, yb, key, bg, dx + 8, dy + 15, 1, m.city ? 2.4 : 1.4); return true;
+      }
+      case 'K':
+        if (m.city) { put(things, yb, z === 'rustbelt' ? 'p_scrap_heap' : 'p_shipping_container', bg, dx + 8, dy + 15, 1, 1.6); return true; }
+        if (m.id === 'emberfall') { put(things, yb, 'p_magma_rock', bg, dx + 8, dy + 15, 1, 1.3); return true; }
+        return false;
+      case '^': put(things, yb + 1, 'p_rock_spire', bg, dx + 8, dy + 15, 1, 1.8); return true;
+      case 'N': {
+        if (x > 0 && m.t[y][x - 1] === 'N') return true;
+        const two = x + 1 < m.w && m.t[y][x + 1] === 'N';
+        put(things, yb + 1, 'p_cave_mouth', bg, dx + (two ? 16 : 8), dy + 15, 1, two ? 2.6 : 1.6); return true;
+      }
+      case '|': put(things, yb, 'x_pylon', bg, dx + 8, dy + 15, 1, 2.2); return true;
+      case 'z': put(things, yb, h % 3 ? 'x_rowboat' : 'x_sailboat', bg, dx + 8, dy + 13, 1, 2.6); return true;
+      case 'I': put(things, yb - 4, CORALS[h % CORALS.length], bg, dx + 6, dy + 13, 1, 1.2); if (h % 2) put(things, yb - 3, CORALS[(h >> 3) % CORALS.length], bg, dx + 12, dy + 9, 0.7, 0.8); return true;
+      case 'j': if (!m.indoor) return false; put(things, yb, 'p_table_and_chairs', bg, dx + 8, dy + 15, 1, 1.6); return true;
+      case 'q': if (!m.indoor || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some((q) => T(q) === 'j')) return false; return true;   // chairs come with their table
+      case 'X': {
+        const st = fstyle(m), F = (q) => T(q) === 'X';
+        things.push({ y: yb, draw: () => {
+          if (F([0, -1])) sprite(`fence_${st}_v`, bg, dx + 8, dy + 15);
+          if (F([1, 0])) sprite(`fence_${st}_h`, bg, dx + 8, dy + 15);
+          sprite(`fence_${st}_post`, bg, dx + 8, dy + 15);
+        } });
+        return true;
+      }
+    }
+    return false;
+  }
+  // The city's vehicles: the same cars on the same lanes with the same size on the map, drawn from the approved designs.
+  const VK = { hatch: 'hatchback', truck: 'boxtruck' };
+  const VLEN = { sedan: 240, hatchback: 205, suv: 250, sports: 240, taxi: 240, police: 240, van: 270, pickup: 280, boxtruck: 380, flatbed: 400, bus: 620, garbage: 420 };
+  function vehicle(g, c, x, y) {
+    if (!INDEX) return false;
+    const kind = VK[c.kind] || c.kind, sideV = c.dir === 'left' || c.dir === 'right';
+    const key = `v_${kind}_${sideV ? 'side' : c.dir === 'down' ? 'front' : 'back'}`;
+    if (!INDEX[key] || !VLEN[kind]) return false;
+    const im = img('s_' + key); if (!im) return false;
+    const [w, h, ax, ay] = INDEX[key], k = ((c.len || 1) * 16 + 8) / VLEN[kind];
+    g.save(); g.translate(Math.round(x + 8), Math.round(y + 12)); if (c.turn) g.rotate(c.turn * 0.35); if (c.dir === 'left') g.scale(-1, 1);
+    const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, -ax * k, -ay * k, w * k, h * k); g.imageSmoothingEnabled = was;
+    g.restore(); return true;
+  }
+  const CP = { lamp: ['p_street_lamp', 1.4], bench: ['p_park_bench', 2], busstop: ['p_bus_stop', 2.4], planter: ['p_flower_planter', 1.6], parasol: ['p_parasol_table', 2], umbrella: ['p_beach_umbrella_and_towel', 2.2],
+    surfboard: ['p_surfboard', 1], container: ['p_shipping_container', 2], agave: ['p_agave', 1.5], bones: ['p_bones', 1.5], rocks: ['p_rocks', 1.6], shrub: ['p_shrub', 1.4], obelisk: ['p_obelisk', 1.2], pillar: ['p_marble_column', 1.2], statue: ['p_statue', 1.6] };
+  function cityProp(g, p, x, y) {
+    if (!INDEX) return false;
+    const h = hsh(p.x | 0, p.y | 0);
+    if (p.k === 'towel') return true;                                   // the towel comes with its umbrella now
+    if (p.k === 'cactus') return sprite(CAPTS[h % CAPTS.length], g, x + 8, y + 15, 1, 1.6);
+    if (p.k === 'deadtree') return sprite(DEADS[h % DEADS.length], g, x + 8, y + 15, 1, 2.4);
+    if (p.k === 'tree') return sprite(`t_street_tree_${h % 4}`, g, x + 8, y + 15, 1);
+    const d = CP[p.k]; if (!d) return false;
+    return sprite(d[0], g, x + 8, y + 15, 1, d[1]);
+  }
+  // The gateways between regions: a stone arch with its keystone and lanterns, its region's name on a plaque.
+  function gate(things, over, g, lx, rx, py, bg) {
+    if (!INDEX || g.theme === 'torii') return false;
+    const key = g.theme === 'desert' ? 'x_gate_desert' : (g.theme === 'sky' || g.theme === 'celestial') ? 'x_gate_sky' : g.theme === 'frost' ? 'x_gate_snow' : 'x_gate_stone';
+    if (!INDEX[key]) return false;
+    const k = ((rx - lx) * 4) / 300, cx = (lx + rx) / 2;
+    things.push({ y: g.y * 16 + 15, draw: () => sprite(key, bg, cx, py + 15, k) });
+    over.push(() => { const ty = py + 15 - 300 * k / 4; bg.fillStyle = 'rgba(30,26,22,.85)'; const tw = String(g.label || '').length * 4 + 8; bg.fillRect(cx - tw / 2, ty - 5, tw, 10); if (window.WATown) window.WATown.text(bg, g.label, cx, ty, '#f4ead0'); });
+    return true;
+  }
+  root.WAArt = { ground, sprite, tree, look, building, monument, deco, vehicle, cityProp, gate, ready: () => !!INDEX && !!BINDEX && noiseReady() };
 })(typeof window !== 'undefined' ? window : globalThis);

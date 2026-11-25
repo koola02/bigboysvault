@@ -8,14 +8,14 @@ from PIL import Image
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import buildings as A
 A.DOOR_AT = lambda wt: (wt // 2 + 0.5) / wt
-import buildings_b as B, buildings_c as Cc, buildings25 as D, temples25 as TP, towers25 as TW
+import buildings_b as B, buildings_c as Cc, buildings25 as D, temples25 as TP, towers25 as TW, buildings_e as E, stalls as ST_, japan as JP, props5 as P5
 
 HERE = pathlib.Path(__file__).parent
 OUT = HERE.parents[1] / 'static' / 'wild-art'
 EMIT = []
 def rec(x, y, n=14, drift=1.0, rise=1.0, size=1.0, col='#f4f6f8', dark=False, seed=1):
     EMIT.append([round(x, 1), round(y, 1), round(size, 2), 1 if dark else 0, round(drift, 2)]); return ''
-D.plume = rec
+D.plume = rec; E.plume = rec; ST_.plume = rec   # smoke is animated by the game, not drawn in
 
 DESIGNS = {
     # Regions 1 to 3
@@ -57,6 +57,25 @@ DESIGNS = {
     'dtemple': (TP.desert_temple_rich, 14), 'steppyramid': (lambda: TP.stepped_rich(12, 5), 12), 'ziggurat': (lambda: TP.stepped_rich(14, 4, '#c89a70', 341, zig=True), 14),
     'palace': (D.sky_palace25, 16), 'parthenon': (TP.parthenon_rich, 12), 'rotunda': (TP.rotunda_rich, 12), 'rotunda_small': (lambda: TP.rotunda_rich(8), 8),
     'pavilion': (D.pavilion25, 4), 'arch': (D.sky_arch25, 4), 'obelisk': (D.obelisk25, 2), 'rocketkeep': (D.rocket_keep25, 10),
+
+    # set 11: gyms, arenas, the tool shop, the lifeguard tower, the regional shops
+    **{f'gym_{t}': ((lambda t=t, w=w, d=d: E.gym(w, d, t)), w) for t, w, d in (('root', 7, 5), ('forge', 7, 4), ('tide', 7, 4), ('rime', 7, 5), ('gloam', 7, 5), ('spark', 7, 5))},
+    **{f'arena_{t}': ((lambda t=t, w=w, d=d: E.arena(w, d, t)), w) for t, w, d in (('green', 11, 5), ('cinder', 7, 3), ('tide', 7, 4), ('frost', 11, 5), ('wisp', 11, 5), ('volt', 11, 5))},
+    'toolshop': (lambda: E.toolshop(6), 6), 'lifeguard': (lambda: (P5.lifeguard_tower(), 128, 260), 2),
+    **{k: (f, w) for k, f, w in [(k, dict((n, f) for n, f, _ in E.SHEET_F)[n], w) for k, n, w in (
+        ('store_grill', 'Grill House', 3), ('store_icecream', 'Ice Cream Parlor', 3), ('store_fish', 'Fish Market', 3), ('store_squid', 'Grilled Squid', 3),
+        ('store_tea', 'Tea House', 4), ('store_souvenir', 'Souvenirs', 4), ('store_tea_marsh', 'Tea Room', 5), ('store_potions', 'Apothecary', 5),
+        ('store_candles', 'Candle Maker', 5), ('store_bait', 'Bait And Tackle', 5), ('store_antiques', 'Antiques', 5), ('store_bubbletea', 'Bubble Tea', 5),
+        ('store_tech', 'Gadget Hub', 5), ('store_fashion', 'Fashion', 5))]},
+    # set 12: every stall, Pinewood's Japanese buildings
+    **{k: (f, w) for k, f, w in [(k, dict((n, f) for n, f, _ in ST_.SHEET)[n], w) for k, n, w in (
+        ('takoyaki', 'Takoyaki Stall', 3), ('sushi', 'Sushi Stall', 3), ('taiyaki', 'Taiyaki Stall', 3), ('yakitori', 'Yakitori Stall', 3), ('boba', 'Boba Kiosk', 2),
+        ('ramen', 'Ramen Restaurant', 5), ('general', 'General Store', 4), ('store_taiyaki', 'Taiyaki Shop', 3), ('store_sushi', 'Sushi Shop', 3), ('store_takoyaki', 'Takoyaki Shop', 3),
+        ('store_ramen', 'Ramen Shop (Snow)', 4), ('store_dango', 'Dango Shop (Snow)', 4), ('minerals', 'Minerals Stall', 3), ('ores', 'Ores Stall', 3), ('fossils', 'Fossils Stall', 3),
+        ('charms', 'Charms Stall', 3), ('minerals_desert', 'Minerals Stall (Desert)', 3), ('ores_desert', 'Ores Stall (Desert)', 3), ('fossils_desert', 'Fossils Stall (Desert)', 3),
+        ('charms_desert', 'Charms Stall (Desert)', 3), ('general_desert', 'General Store (Desert)', 3))]},
+    **{k: ((lambda k=k, w=w: JP.house(k, w)), w) for k, w in (('home1', 7), ('home2', 7), ('home3', 6), ('home4', 7), ('home5', 7), ('home6', 7), ('home7', 6), ('home8', 7))},
+    'shrine': (JP.shrine, 9), 'billboard': (JP.screen, 5),
 }
 
 if __name__ == '__main__':
