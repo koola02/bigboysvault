@@ -547,7 +547,7 @@
     things.push({ y: ybase, draw: () => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, L, Tp, W, H); g.imageSmoothingEnabled = was; } });
     if (NIGHT && lights && lights.length) things.push({ y: ybase + 0.45, draw: () => {   // its lights, shining at night (release 38i)
       g.save(); g.globalCompositeOperation = 'lighter';
-      for (const [lx, ly, r] of lights) { const x = fx + lx * k, y = fy0 + ly * k, R = 26 * r * k * 4; const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(255,244,200,.85)'); gr.addColorStop(0.25, 'rgba(255,230,160,.35)'); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }
+      for (const [lx, ly, r] of lights) { const x = fx + lx * k, y = fy0 + ly * k, R = 7 * r * k * 4; const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(255,248,210,.9)'); gr.addColorStop(0.3, 'rgba(255,232,170,.4)'); gr.addColorStop(1, 'rgba(255,220,140,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); }
       g.restore();
     } });
     if (em && em.length) things.push({ y: ybase + 0.4, draw: () => { for (const [ex, ey, sz, dk, dr] of em) smoke(g, fx + ex * k, fy0 + ey * k, sz, dk, dr, k, now); } });
