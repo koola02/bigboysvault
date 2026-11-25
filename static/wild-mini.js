@@ -111,7 +111,7 @@
     ctx.save(); ctx.translate(x, y); ctx.rotate(a);
     ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * 0.7, -size * 0.75); ctx.lineTo(-size * 0.35, 0); ctx.lineTo(-size * 0.7, size * 0.75); ctx.closePath();
     ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, size * 0.35); ctx.strokeStyle = '#0b0d14'; ctx.stroke();
-    ctx.fillStyle = '#fff7d6'; ctx.fill();
+    ctx.fillStyle = '#e53935'; ctx.fill(); // (release 36c: red, as on the big map)
     ctx.restore();
   }
   // Part of a map's picture, clipped to the map, drawn at `k` pixels a tile with (sx, sy) at the canvas's top left.
@@ -152,7 +152,7 @@
       ctx.fillStyle = '#0b0d14'; ctx.fillRect(0, 0, SIZE, SIZE);
       blit(ctx, p.seen, m, cx - n / 2, cy - n / 2, n, k);
       gates(ctx, m, (gx) => (gx - (cx - n / 2)) * k, (gy) => (gy - (cy - n / 2)) * k, Math.max(5, k * 1.4));
-      arrow(ctx, SIZE / 2, SIZE / 2, Math.max(19, k * 2.1), s.dir); // (release 36b: bigger, in a pulsing ring)
+      arrow(ctx, SIZE / 2, SIZE / 2, Math.max(19, k * 2.1), s.dir); // (release 36b: bigger; 36c: red, no ring)
     }
 
     // The gateways to other regions (release 19l): a gold diamond on the map, always shown, so a new trainer can find

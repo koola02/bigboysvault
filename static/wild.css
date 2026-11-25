@@ -1429,13 +1429,11 @@ span.wt-mini { cursor: default; }
 .wa-map-zb:disabled { opacity: .45; cursor: default; }
 .wa-map-zb:focus-visible, .wa-map-x:focus-visible { outline: 3px solid var(--c-yel); outline-offset: 2px; }
 .wa-map-me { position: absolute; z-index: 1; width: 0; height: 0; pointer-events: none; }
-.wa-map-me::before { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--c-yel); box-shadow: 0 0 0 1.5px var(--c-ink), inset 0 0 0 1.5px var(--c-ink); animation: wa-ping 1.6s ease-out infinite; }
 .wa-map-me i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--c-red); box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--c-ink); }
 .wa-map-me i::after { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid #fff; transform: translate(-50%, -60%); }
 .wa-map-me i.d-down::after { transform: translate(-50%, -40%) rotate(180deg); }
 .wa-map-me i.d-left::after { transform: translate(-55%, -50%) rotate(-90deg); }
 .wa-map-me i.d-right::after { transform: translate(-45%, -50%) rotate(90deg); }
-@keyframes wa-ping { 0% { transform: scale(.55); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
 /* the corner map: its middle (the trainer) ringed */
-.wa-mini::before { content: ""; position: absolute; z-index: 1; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2.5px solid var(--c-yel); box-shadow: 0 0 0 1px var(--c-ink); animation: wa-ping 1.6s ease-out infinite; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .wa-map-me::before, .wa-mini::before { animation: none; opacity: .9; } }
+/* (release 36c, the owner: "Remove the hollow circle around the arrow in the mini map. The red arrow is good enough": no rings;
+   the corner map's arrow red like the big map's) */
