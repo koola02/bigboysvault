@@ -16,6 +16,10 @@ def emblem(cx, cy, r, kind, col):
     if kind == 'wave': s += f'<path d="M{cx - r * .7} {cy + r * .2} Q{cx - r * .3} {cy - r * .6} {cx + r * .1} {cy - r * .1} Q{cx + r * .3} {cy + r * .2} {cx + r * .1} {cy + r * .3} Q{cx + r * .5} {cy + r * .3} {cx + r * .7} {cy} L{cx + r * .7} {cy + r * .5} L{cx - r * .7} {cy + r * .5} Z" fill="#2a7ad8" stroke="#103a7a" stroke-width="2"/>'
     if kind == 'snow': s += ''.join(f'<path d="M{cx} {cy} L{cx + r * .7 * math.cos(a):.1f} {cy + r * .7 * math.sin(a):.1f}" stroke="#3a8ad8" stroke-width="4" stroke-linecap="round"/>' for a in [k * math.pi / 3 for k in range(6)])
     if kind == 'moon': s += f'<path d="M{cx + r * .2} {cy - r * .65} A{r * .65} {r * .65} 0 1 0 {cx + r * .2} {cy + r * .65} A{r * .5} {r * .55} 0 1 1 {cx + r * .2} {cy - r * .65} Z" fill="#7a4ab8" stroke="#3a1a6a" stroke-width="2"/>'
+    if kind == 'sun':
+        s += f'<circle cx="{cx}" cy="{cy}" r="{r * .32:.1f}" fill="#ffb020" stroke="#8a5010" stroke-width="2"/>' + ''.join(f'<path d="M{cx + r * .42 * math.cos(a):.1f} {cy + r * .42 * math.sin(a):.1f} L{cx + r * .72 * math.cos(a):.1f} {cy + r * .72 * math.sin(a):.1f}" stroke="#e8900a" stroke-width="5" stroke-linecap="round"/>' for a in [k * math.pi / 4 for k in range(8)])
+    if kind == 'wing':
+        s += ''.join(f'<path d="M{cx} {cy + r * .2} Q{cx + sg * r * .3} {cy - r * .7} {cx + sg * r * .75} {cy - r * .45} Q{cx + sg * r * .5} {cy - r * .2} {cx + sg * r * .65} {cy - r * .05} Q{cx + sg * r * .4} {cy + r * .05} {cx + sg * r * .5} {cy + r * .25} Q{cx + sg * r * .25} {cy + r * .3} {cx} {cy + r * .2} Z" fill="#ffffff" stroke="#5aa8e8" stroke-width="2"/>' for sg in (-1, 1))
     if kind == 'bolt': s += f'<path d="M{cx + r * .15} {cy - r * .7} L{cx - r * .45} {cy + r * .1} L{cx - r * .05} {cy + r * .1} L{cx - r * .2} {cy + r * .7} L{cx + r * .45} {cy - r * .15} L{cx + r * .05} {cy - r * .15} Z" fill="#f2c12e" stroke="#7a5a10" stroke-width="2"/>'
     return s
 
@@ -98,7 +102,8 @@ def gym(wt, dt, theme):
     Wp = wt * T; cx = Wp / 2; d = 1.3 * T; H = 300; G, gdef = gold_def(); ox, oy = d * KX, -d * KY
     th = {'root': ('#8a6a4a', 'logs', '#4f8a3a', 'leaf', '#7ad86a', 'ROOTWOOD GYM', '#3f8a3a'), 'forge': ('#3a3436', 'stone', '#2a2426', 'flame', '#ff9a4a', 'CINDERFORGE GYM', '#b8302a'),
           'tide': ('#eef4f8', 'panel', '#2a6aa8', 'wave', '#8ad8ff', 'TIDECALL GYM', '#2a6aa8'), 'rime': ('#a8b8c8', 'stone', '#e8f2fa', 'snow', '#cfeaff', 'RIMEHOLD GYM', '#5aa8e8'),
-          'gloam': ('#3a3044', 'stone', '#2a2232', 'moon', '#c8a8ff', 'GLOAMHALL GYM', '#6a3ab8'), 'spark': ('#dfe2e8', 'panel', '#3a3e48', 'bolt', '#ffe08a', 'SPARKWORKS GYM', '#e8b02a')}[theme]
+          'gloam': ('#3a3044', 'stone', '#2a2232', 'moon', '#c8a8ff', 'GLOAMHALL GYM', '#6a3ab8'), 'spark': ('#dfe2e8', 'panel', '#3a3e48', 'bolt', '#ffe08a', 'SPARKWORKS GYM', '#e8b02a'),
+          'dune': ('#d8b478', 'stone', '#c8643a', 'sun', '#ffe8a0', 'DUNESPIRE GYM', '#c8402a'), 'halo': ('#f2efe6', 'stone', '#ffffff', 'wing', '#d8f0ff', 'SKYHALO GYM', '#5aa8e8')}[theme]
     wall, pdef = tex(th[1], th[0], hash(theme) % 97)
     s = pdef + gdef + ground_shadow(0, Wp, d, 90)
     s += ''.join(box(-20 + k * 14, -k * 10, Wp + 40 - k * 28, 10, d + 30 - k * 8, '#d8d4ca') for k in range(3))   # wide steps
@@ -123,6 +128,13 @@ def gym(wt, dt, theme):
     if theme == 'spark':
         gd = uid('sd'); s += f'<radialGradient id="{gd}" cx=".35" cy=".3"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#8a929a"/></radialGradient><path d="M{cx - 150} {base - H + 10} A150 110 0 0 1 {cx + 150} {base - H + 10} Z" fill="url(#{gd})" stroke="#5a6068" stroke-width="3"/>'
         s += f'<path d="M{cx} {base - H - 100} L{cx} {base - H - 190}" stroke="#5a6068" stroke-width="6"/><circle cx="{cx}" cy="{base - H - 196}" r="10" fill="#ffe08a"/><path d="M{cx + 10} {base - H - 196} L{cx + 40} {base - H - 230} L{cx + 30} {base - H - 206} L{cx + 62} {base - H - 244}" stroke="#ffe08a" stroke-width="4" fill="none"/>'
+    if theme == 'dune':   # a stepped crown of sandstone with a gold cap, an obelisk either side
+        for k in range(4): s += box(Wp * 0.18 + k * 26, base - H + 10 - k * 34, Wp * 0.64 - k * 52, 34, d, '#d8b478' if k % 2 else '#c8a468', top='#e8c890')
+        s += f'<path d="M{cx - 40} {base - H - 126} L{cx} {base - H - 176} L{cx + 40} {base - H - 126} Z" fill="url(#{G})" stroke="#8a6010" stroke-width="2"/>'
+        for x0 in (Wp * 0.06, Wp * 0.94): s += f'<path d="M{x0 - 16} {base - H + 10} L{x0 - 10} {base - H - 170} L{x0} {base - H - 190} L{x0 + 10} {base - H - 170} L{x0 + 16} {base - H + 10} Z" fill="#c8a468" stroke="#8a6a3a" stroke-width="2"/><path d="M{x0 - 10} {base - H - 170} L{x0} {base - H - 190} L{x0 + 10} {base - H - 170} Z" fill="url(#{G})"/>'
+    if theme == 'halo':   # a white dome with a gold lantern, a ring of light floating over it
+        s += dome(cx, base - H + 10, Wp * 0.3, '#f4f2ea') + f'<ellipse cx="{cx}" cy="{base - H - Wp * 0.3 - 30}" rx="{Wp * 0.22:.0f}" ry="18" fill="none" stroke="#ffe08a" stroke-width="6" opacity=".85"/>'
+        for x0 in (Wp * 0.12, Wp * 0.88): s += f'<ellipse cx="{x0}" cy="{base - H - 30}" rx="40" ry="16" fill="#ffffff" opacity=".9"/><ellipse cx="{x0 + 24}" cy="{base - H - 40}" rx="30" ry="14" fill="#ffffff" opacity=".9"/>'
     # the hall: little of its side shows
     s += box(0, base, Wp, H, d, wall, top=th[2], side=wall)
     s += box(-8, base - H, Wp + 16, 46, d + 6, '#2a2e38')                                      # the name band across the top
@@ -141,7 +153,7 @@ def gym(wt, dt, theme):
     s += f'<rect x="{cx - 60}" y="{base - 112}" width="120" height="112" fill="#2a2e38"/><rect x="{cx - 54}" y="{base - 106}" width="108" height="106" fill="url(#{gg})"/><path d="M{cx} {base - 106} L{cx} {base}" stroke="#2a2e38" stroke-width="5"/>'
     s += emblem(cx, base - H + 66, 46, th[3], th[4])
     s += pokeball_statue(cx - 210, 26, G) + pokeball_statue(cx + 204, 26, G)
-    for x in (cx - 130, cx + 130): s += brazier(x, 20, G, 0.7) if theme in ('forge', 'gloam', 'rime', 'root') else f'<rect x="{x - 3}" y="-90" width="6" height="96" fill="#3a3e48"/><rect x="{x - 16}" y="-104" width="32" height="16" fill="#e8ecf0" stroke="#3a3e48"/><ellipse cx="{x}" cy="-90" rx="40" ry="20" fill="#fff8d0" opacity=".2"/>'
+    for x in (cx - 130, cx + 130): s += brazier(x, 20, G, 0.7) if theme in ('forge', 'gloam', 'rime', 'root', 'dune') else f'<rect x="{x - 3}" y="-90" width="6" height="96" fill="#3a3e48"/><rect x="{x - 16}" y="-104" width="32" height="16" fill="#e8ecf0" stroke="#3a3e48"/><ellipse cx="{x}" cy="-90" rx="40" ry="20" fill="#fff8d0" opacity=".2"/>'
     if theme == 'forge': s += f'<rect x="-10" y="{base - 6}" width="{Wp + 20}" height="8" fill="#ff7a2a"/>'
     if theme == 'gloam': s += ''.join(f'<circle cx="{x}" cy="{y}" r="7" fill="#c8f0ff"/><circle cx="{x}" cy="{y}" r="22" fill="#a8e8ff" opacity=".2"/>' for x, y in ((Wp * 0.2, base - H - 120), (Wp * 0.75, base - H - 180), (Wp * 0.9, -140)))
     if theme == 'root': s += ''.join(f'<path d="M{x} {base} C{x - 10} {base - H * 0.4} {x + 14} {base - H * 0.7} {x} {base - H}" stroke="#3f7a2e" stroke-width="5" fill="none"/>' + ''.join(f'<ellipse cx="{x + (6 if k % 2 else -6)}" cy="{base - 30 - k * 36}" rx="9" ry="5" fill="#5aa84a"/>' for k in range(7)) for x in (30, Wp - 30))
@@ -155,7 +167,8 @@ def arena(wt, dt, theme):
     import buildings as _BW; wt = _BW.WT or wt
     Wp = wt * T; cx = Wp / 2; rx = Wp / 2; ry = dt * T * 0.3; H = 430; G, gdef = gold_def()   # three storeys of wall, a slim top (26 Nov 2026)
     th = {'green': ('#b8a888', '#4f9a3a', '#3f8a3a'), 'cinder': ('#4a4044', '#5a4a44', '#c8402a'), 'tide': ('#e8f0f4', '#3a9ad8', '#2a6aa8'),
-          'frost': ('#c8d8e8', '#dff2ff', '#7ab8e8'), 'wisp': ('#4a4058', '#3a3a5a', '#8a5ad8'), 'volt': ('#c8ccd2', '#3a3e4a', '#f2c12e')}[theme]
+          'frost': ('#c8d8e8', '#dff2ff', '#7ab8e8'), 'wisp': ('#4a4058', '#3a3a5a', '#8a5ad8'), 'volt': ('#c8ccd2', '#3a3e4a', '#f2c12e'),
+          'dune': ('#d8b478', '#e8c890', '#c8402a'), 'halo': ('#f2efe6', '#8fd0a0', '#5aa8e8')}[theme]
     s = gdef + ground_shadow(0, Wp, ry * 1.6, 120)
     cy = -H - ry   # the rim's middle, seen from above
     g = uid('aw')
@@ -197,7 +210,7 @@ def arena(wt, dt, theme):
         s += f'<circle cx="{x:.1f}" cy="{yb:.1f}" r="5" fill="#ffe8a0" stroke="#8a6a3a" stroke-width="1.5"/>' + light(x, yb, 0.8)
     # the main gate, its banners and lights
     s += f'<path d="M{cx - 70} {cy + H + ry} L{cx - 70} {cy + H + ry - 80} Q{cx} {cy + H + ry - 118} {cx + 70} {cy + H + ry - 80} L{cx + 70} {cy + H + ry} Z" fill="#1e1a22" stroke="url(#{G})" stroke-width="8"/>'
-    s += sign(cx, cy + H + ry - 150, {'green': 'GREENFIRE ARENA', 'cinder': 'CINDER RING', 'tide': 'TIDEBREAK ARENA', 'frost': 'FROSTSPIRE ARENA', 'wisp': 'WISPLIGHT ARENA', 'volt': 'VOLTAGE DOME'}[theme], '#2a2e38', '#f2e6b0', 30)
+    s += sign(cx, cy + H + ry - 150, {'green': 'GREENFIRE ARENA', 'cinder': 'CINDER RING', 'tide': 'TIDEBREAK ARENA', 'frost': 'FROSTSPIRE ARENA', 'wisp': 'WISPLIGHT ARENA', 'volt': 'VOLTAGE DOME', 'dune': 'MIRAGE ARENA', 'halo': 'CLOUDTOP ARENA'}[theme], '#2a2e38', '#f2e6b0', 30)
     for sg in (-1, 1): s += banner(cx + sg * 170 - (40 if sg > 0 else 0), cy + H + ry - 6, 190, th[2], G) + brazier(cx + sg * 105, cy + H + ry + 8, G, 0.8)
     for x in (12, Wp - 12): s += f'<rect x="{x - 6}" y="{cy - 160}" width="12" height="170" fill="#6a7078"/><rect x="{x - 26}" y="{cy - 176}" width="52" height="24" fill="#e8ecf0" stroke="#3a3e48"/><ellipse cx="{x}" cy="{cy - 150}" rx="60" ry="30" fill="#fff8d0" opacity=".15"/>'
     return s, Wp, -cy + ry + 240 + 40
@@ -274,7 +287,33 @@ ANTIQUE = lambda x, j: [f'<path d="M{x - 8} -38 Q{x - 10} -60 {x} -64 Q{x + 10} 
 TOOL = lambda x, j: [wrench(x, -50).replace('r="20"', 'r="11"'), f'<path d="M{x - 8} -38 L{x + 6} -60" stroke="#8a6a4a" stroke-width="4"/><path d="M{x} -64 L{x + 14} -56 L{x + 8} -52 Z" fill="#8a929a"/>', f'<circle cx="{x}" cy="-48" r="10" fill="none" stroke="#c8a060" stroke-width="4"/>'][j % 3]
 CONE = lambda x, j: f'<path d="M{x - 6} -50 L{x + 6} -50 L{x} -34 Z" fill="#d8a85a"/><circle cx="{x}" cy="-54" r="7" fill="{["#f4c8d8", "#fff4d0", "#8a5a3a"][j % 3]}"/>'
 
-def toolshop(wt):
+TRAINING = {   # wall, its colour, roof, roof material, roof colour, sign colour, extra
+    'ember': ('stone', '#4a4044', 'hip', 'slate', '#2a2426', '#c8402a', {}), 'coast': ('stucco', '#eef4f8', 'hip', 'tile', '#2a6aa8', '#2a6aa8', {}),
+    'snow': ('logs', '#7a5234', 'gable', 'shingle', '#7a2a2a', '#c8402a', {'snow': True}), 'marsh': ('siding', '#5a5040', 'gable', 'shingle', '#3a4a3a', '#3a5a3a', {'stilts': 26}),
+    'dune': ('stucco', '#d8b478', 'flat', 'stucco', '#c8a468', '#c8402a', {}), 'halo': ('stucco', '#f2efe6', 'flat', 'stucco', '#e8e4da', '#5aa8e8', {}),
+}
+def training_center(theme, wt=7):
+    """A Training Center (the owner, 26 Nov 2026: the buildings each town is missing), in the region's own materials."""
+    w, tint, rk, rm, rt, bg, ex = TRAINING[theme]
+    s, Wp, Hp = build(wt, 2, w, tint, rk, rm, rt, depth_t=4, seed=40 + len(theme), shop={'sign': 'TRAINING CENTER', 'bg': bg, 'band': '#2a2e38'}, win_w=90, win_h=80, **ex)
+    s += f'<circle cx="{Wp - 40}" cy="{-2 * ST + 40}" r="22" fill="#ffffff" stroke="{bg}" stroke-width="6"/><path d="M{Wp - 52} {-2 * ST + 40} L{Wp - 28} {-2 * ST + 40} M{Wp - 40} {-2 * ST + 28} L{Wp - 40} {-2 * ST + 52}" stroke="{bg}" stroke-width="6"/>'
+    return s, Wp, Hp
+
+def toolshop(wt, theme=None):
+    if theme == 'dune':   # the desert's: sand walls, a terracotta-striped awning, a stepped parapet, palms in pots
+        s, Wp, Hp = shopE(wt, 'POKÉ TOOLS', '#2a5ab8', 'stucco', '#d8b478', ('#c8402a', '#f4e8c8'), 'flat', 'stucco', '#c8a468', 410, items=TOOL)
+        s = box(-6, -ST - 30, Wp + 12, 16, 30, '#c8a468', top='#e0c08a') + box(Wp * 0.3, -ST - 46, Wp * 0.4, 18, 24, '#d8b478', top='#ecd09a') + s   # the stepped parapet behind the sign
+        for x in (-30, Wp + 8): s += box(x, 0, 24, 24, 18, '#b8643a', top='#c8744a') + ''.join(f'<path d="M{x + 12} -24 q{dx} -30 {dx * 2.2:.0f} -44" stroke="#3f7a34" stroke-width="5" fill="none"/>' for dx in (-14, -6, 4, 12))
+        return s, Wp, Hp
+    if theme == 'halo':   # the sky's: white marble, a sky-blue awning, a gold cornice, marble columns either side
+        s, Wp, Hp = shopE(wt, 'POKÉ TOOLS', '#2a5ab8', 'stucco', '#f2efe6', ('#5aa8e8', '#ffffff'), 'flat', 'stucco', '#e8e4da', 410, items=TOOL)
+        G, gdef = gold_def()
+        s += gdef + f'<rect x="-8" y="{-ST - 6}" width="{Wp + 16}" height="10" fill="url(#{G})"/>'
+        for x in (-4, Wp - 22): s += column(x + 13, 0, ST - 4, 11)
+        return s, Wp, Hp
+    return toolshop_plain(wt)
+
+def toolshop_plain(wt):
     s, Wp, Hp = shopE(wt, 'POKÉ TOOLS', '#2a5ab8', 'panel', '#eef0f4', ('#2a5ab8', '#ffffff'), 'flat', 'stucco', '#8aa0c0', 410, items=TOOL)
     return s + wrench(Wp - 40, -ST - 20), Wp, Hp
 

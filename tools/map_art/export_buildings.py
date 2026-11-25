@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import buildings as A
 A.DOOR_AT = lambda wt: (wt // 2 + 0.5) / wt
 import cavedecor as CD
+import grand as GR
 import buildings_b as B, buildings_c as Cc, buildings25 as D, temples25 as TP, towers25 as TW, buildings_e as E, stalls as ST_, japan as JP, props5 as P5
 
 HERE = pathlib.Path(__file__).parent
@@ -81,6 +82,11 @@ DESIGNS = {
         ('charms_desert', 'Charms Stall (Desert)', 3), ('general_desert', 'General Store (Desert)', 3))]},
     **{k: ((lambda k=k, w=w: JP.house(k, w)), w) for k, w in (('home1', 7), ('home2', 7), ('home3', 6), ('home4', 7), ('home5', 7), ('home6', 7), ('home7', 6), ('home8', 7))},
     'shrine': (JP.shrine, 9), 'billboard': (JP.screen, 5),
+    # release 39 (the owner, 26 Nov 2026: every town on the one plan): the grand gyms and arenas of Regions 7 and 8, the
+    # Tool Shops of the desert and the sky, a Training Center in each region's own materials
+    'gym_dune': (lambda: GR.gym_dune(9), 9), 'arena_dune': (lambda: GR.arena_dune(13, 6), 13), 'gym_halo': (lambda: GR.gym_halo(9), 9), 'arena_halo': (lambda: GR.arena_halo(13, 6), 13),
+    'toolshop_dune': (lambda: E.toolshop(6, 'dune'), 6), 'toolshop_halo': (lambda: E.toolshop(6, 'halo'), 6),
+    **{f'training_{t}': ((lambda t=t: E.training_center(t)), 7) for t in ('ember', 'coast', 'snow', 'marsh', 'dune', 'halo')},
 }
 
 # Release 38d (the owner, 26 Nov 2026: doors and windows too big for the people, sides over the roads): each building is

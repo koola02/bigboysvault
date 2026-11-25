@@ -945,6 +945,16 @@
     let ground = c;
     if (c === 'E' || c === 'B' || c === 'Y' || c === 'H' || c === 'O' || c === 'y') ground = m.id === 'emberfall' ? '1' : m.id === 'azure' ? 'S' : 'G';
     if (c === 'f') ground = 'S';
+    // release 39: in an organized town square a tree, a sign or a building stands on the ground round it (the park's lawn,
+    // the paving), never on a square of the region's plain ground
+    if (m.organized && m.z && m.z[y] && m.organized[m.z[y][x]] && 'EBYyHO'.includes(c)) {
+      if (c === 'H' || c === 'O') ground = 'L';
+      else {
+        const tally = {}; let best = null;
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const n = m.t[y + b] && m.t[y + b][x + a]; if (!n || 'EBYyHOWlhn'.includes(n)) continue; tally[n] = (tally[n] || 0) + (a && b ? 1 : 2); if (!best || tally[n] > tally[best]) best = n; }
+        if (best) ground = best;
+      }
+    }
     if ((c === 'H' || c === 'O') && (m.z[y][x] === 'village' || m.z[y][x] === 'cinderpeak')) ground = 'L';
     if ((c === 'H' || c === 'O') && m.city) ground = 'L';                              // paving under the city's buildings (release 38d)
     if (ember && c === 'M') ground = 'eM';
@@ -2347,6 +2357,7 @@
       else if (b.kind === 'lab') talk(m.npcs.find((n) => n.id === 'oak'));
       else if (b.kind === 'training' || b.kind === 'trainmodern') say([b.kind === 'trainmodern' ? 'The Voltaris Training Center. Faster training, for more coins. Walk in through the door!' : 'The Pokémon Training Center. Walk in through the door!'], { who: b.name });
       else if (b.house) houseDoor(b.house);
+      else if (b.closed) say([`The ${b.name} opens soon. Come back later!`], { who: b.name });   // release 39: the new gyms and arenas of Regions 7 and 8
       else if (TOWN_LINES[b.kind]) say([TOWN_LINES[b.kind]], { who: b.name });
       else say(['Home sweet home. Your bed is made and the TV is on.'], { who: b.name });
       return true;

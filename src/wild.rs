@@ -4207,7 +4207,7 @@ pub fn move_to_big_valley(s: &mut Save) {
 /// their tiles (everything west of x 50, and the village up to its crater gate). A position saved there stays; one in
 /// the old Magma Pass or Solstice Crater, which were rebuilt, moves to Cinderpeak's Poké Center; one in the old Obsidian
 /// Cavern (40 × 30, rebuilt at 100 × 72) moves to its entrance. Once; positions already outside the old maps are new ones.
-pub const CINDERPEAK_CENTER: (i32, i32) = (10, 34);
+pub const CINDERPEAK_CENTER: (i32, i32) = (42, 38);   // release 39: in front of its moved Poké Center
 pub const OBSIDIAN_ENTRANCE: (i32, i32) = (49, 68);
 pub fn move_to_big_highlands(s: &mut Save) {
     if s.highlands_v >= 2 {
@@ -4230,7 +4230,7 @@ pub fn move_to_big_highlands(s: &mut Save) {
 /// bay, reef or island, which were rebuilt, moves to Azureport's Poké Center. Once; positions already outside the old
 /// 92 × 72 map are new ones.
 pub const COAST_SHIFT: i32 = 78;
-pub const AZUREPORT_CENTER: (i32, i32) = (7, 86);
+pub const AZUREPORT_CENTER: (i32, i32) = (33, 95);   // release 39: in front of its moved Poké Center
 pub fn move_to_big_coast(s: &mut Save) {
     if s.coast_v >= 2 {
         return;
@@ -5086,7 +5086,7 @@ mod tests {
         assert!(travel(&mut s, pid, "village", 1000).unwrap_err().contains("Buddy"), "not the Buddy: no flight");
         s.buddy = pid;
         travel(&mut s, pid, "village", 1000).unwrap();
-        assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 106, 118));
+        assert_eq!((s.map.as_str(), s.x, s.y), ("valley", 121, 128));
         assert!(travel(&mut s, dug, "azureport", 1000).is_err(), "only places already explored");
         travel(&mut s, dug, "cinderpeak", 1000).unwrap();
         assert_eq!(s.map, "emberfall");

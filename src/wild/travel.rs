@@ -9,19 +9,19 @@ use super::*;
 // map only through the doorways that join them; any jump right after Fly, Dig, the house tunnel or the way out.
 
 /// The maps joined by doorways and paths.
-pub(crate) const MAP_LINKS: [(&str, &str); 42] = [("solstice", "moon_pyramid"), ("solstice", "star_pyramid"), ("solstice", "buried_city"), ("celestial", "sky_palace"), ("celestial", "seraph_halls"), ("solstice", "celestial"), ("voltaris", "solstice"), ("solstice", "solstice_ruins"), ("frostveil", "gym_frost"), ("frostveil", "arena_frost"), ("frostveil", "tools_frost"), ("duskmire", "gym_mire"), ("duskmire", "arena_mire"), ("duskmire", "tools_mire"), ("voltaris", "gym_volt"), ("voltaris", "arena_volt"), ("voltaris", "tools_volt"), ("voltaris", "genesis_lab"), ("valley", "voltaris"), ("voltaris", "training_volt"), ("voltaris", "underline"), ("frostveil", "duskmire"), ("duskmire", "mirebarrow"), ("frostveil", "cable_snowcrest"), ("frostveil", "cable_summit"), ("emberfall", "frostveil"), ("frostveil", "rimefang"), ("valley", "rocket_keep"), ("valley", "arena_valley"), ("emberfall", "arena_ember"), ("azure", "arena_azure"), ("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
-pub const MAPS: [&str; 43] = ["moon_pyramid", "star_pyramid", "buried_city", "sky_palace", "seraph_halls", "celestial", "solstice", "solstice_ruins", "training_volt", "gym_frost", "arena_frost", "tools_frost", "gym_mire", "arena_mire", "tools_mire", "gym_volt", "arena_volt", "tools_volt", "genesis_lab", "voltaris", "underline", "duskmire", "mirebarrow", "cable_snowcrest", "cable_summit", "frostveil", "rimefang", "rocket_keep", "arena_valley", "arena_ember", "arena_azure", "gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
+pub(crate) const MAP_LINKS: [(&str, &str); 50] = [("emberfall", "training_ember"), ("azure", "training_azure"), ("frostveil", "training_frost"), ("duskmire", "training_mire"), ("solstice", "training_sun"), ("celestial", "training_halo"), ("solstice", "tools_sun"), ("celestial", "tools_halo"), ("solstice", "moon_pyramid"), ("solstice", "star_pyramid"), ("solstice", "buried_city"), ("celestial", "sky_palace"), ("celestial", "seraph_halls"), ("solstice", "celestial"), ("voltaris", "solstice"), ("solstice", "solstice_ruins"), ("frostveil", "gym_frost"), ("frostveil", "arena_frost"), ("frostveil", "tools_frost"), ("duskmire", "gym_mire"), ("duskmire", "arena_mire"), ("duskmire", "tools_mire"), ("voltaris", "gym_volt"), ("voltaris", "arena_volt"), ("voltaris", "tools_volt"), ("voltaris", "genesis_lab"), ("valley", "voltaris"), ("voltaris", "training_volt"), ("voltaris", "underline"), ("frostveil", "duskmire"), ("duskmire", "mirebarrow"), ("frostveil", "cable_snowcrest"), ("frostveil", "cable_summit"), ("emberfall", "frostveil"), ("frostveil", "rimefang"), ("valley", "rocket_keep"), ("valley", "arena_valley"), ("emberfall", "arena_ember"), ("azure", "arena_azure"), ("valley", "gym_valley"), ("emberfall", "gym_ember"), ("azure", "gym_azure"), ("valley", "training"), ("valley", "cave"), ("valley", "azure"), ("cave", "emberfall"), ("emberfall", "obsidian"), ("valley", "tools_valley"), ("emberfall", "tools_ember"), ("azure", "tools_azure")];
+pub const MAPS: [&str; 51] = ["training_ember", "training_azure", "training_frost", "training_mire", "training_sun", "training_halo", "tools_sun", "tools_halo", "moon_pyramid", "star_pyramid", "buried_city", "sky_palace", "seraph_halls", "celestial", "solstice", "solstice_ruins", "training_volt", "gym_frost", "arena_frost", "tools_frost", "gym_mire", "arena_mire", "tools_mire", "gym_volt", "arena_volt", "tools_volt", "genesis_lab", "voltaris", "underline", "duskmire", "mirebarrow", "cable_snowcrest", "cable_summit", "frostveil", "rimefang", "rocket_keep", "arena_valley", "arena_ember", "arena_azure", "gym_valley", "gym_ember", "gym_azure", "valley", "cave", "training", "emberfall", "obsidian", "azure", "tools_valley", "tools_ember", "tools_azure"];
 /// The region a map belongs to.
 pub fn map_region(map: &str) -> Option<usize> {
     match map {
         "valley" | "cave" | "training" | "tools_valley" | "gym_valley" | "arena_valley" | "rocket_keep" => Some(0),
-        "emberfall" | "obsidian" | "tools_ember" | "gym_ember" | "arena_ember" => Some(1),
-        "azure" | "tools_azure" | "gym_azure" | "arena_azure" => Some(2),
-        "frostveil" | "rimefang" | "cable_snowcrest" | "cable_summit" | "gym_frost" | "arena_frost" | "tools_frost" => Some(3),
-        "duskmire" | "mirebarrow" | "gym_mire" | "arena_mire" | "tools_mire" => Some(4),
+        "emberfall" | "obsidian" | "training_ember" | "tools_ember" | "gym_ember" | "arena_ember" => Some(1),
+        "azure" | "training_azure" | "tools_azure" | "gym_azure" | "arena_azure" => Some(2),
+        "frostveil" | "training_frost" | "rimefang" | "cable_snowcrest" | "cable_summit" | "gym_frost" | "arena_frost" | "tools_frost" => Some(3),
+        "duskmire" | "training_mire" | "mirebarrow" | "gym_mire" | "arena_mire" | "tools_mire" => Some(4),
         "training_volt" => Some(5), // release 24c
-        "solstice" | "solstice_ruins" | "moon_pyramid" | "star_pyramid" | "buried_city" => Some(6), // release 26b: Region 7, the Solstice Desert (release 29c: its pyramids and the Buried City)
-        "celestial" | "sky_palace" | "seraph_halls" => Some(7), // release 26c: Region 8, the Celestial Highlands (release 29c: its halls)
+        "solstice" | "training_sun" | "tools_sun" | "solstice_ruins" | "moon_pyramid" | "star_pyramid" | "buried_city" => Some(6), // release 26b: Region 7, the Solstice Desert (release 29c: its pyramids and the Buried City)
+        "celestial" | "training_halo" | "tools_halo" | "sky_palace" | "seraph_halls" => Some(7), // release 26c: Region 8, the Celestial Highlands (release 29c: its halls)
         "voltaris" | "underline" | "gym_volt" | "arena_volt" | "tools_volt" | "genesis_lab" => Some(5),
         _ => None,
     }
@@ -71,19 +71,20 @@ pub fn house_go(save: &mut Save, house: u32, houses: &[u32], now: i64) -> Out {
 
 /// The towns to fly or dig to: (place, name, region, map, x, y), the spot in front of their Poké Center or their square.
 pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 13] = [
-    ("village", "Pinewood Village", 0, "valley", 106, 118),
-    ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 10, 33),
+    // release 39: every town on the one plan; each lands by its Poké Center door
+    ("village", "Pinewood Village", 0, "valley", 121, 128),
+    ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 42, 38),
     ("emberfall", "Emberfall Village", 1, "emberfall", 34, 16),
-    ("azureport", "Azureport City", 2, "azure", 7, 86),
+    ("azureport", "Azureport City", 2, "azure", 33, 95),
     ("seabreeze", "Seabreeze Village", 2, "azure", 13, 131),
-    ("snowcrest", "Snowcrest Town", 3, "frostveil", 89, 126),
+    ("snowcrest", "Snowcrest Town", 3, "frostveil", 109, 122),
     ("pinehollow", "Pinehollow Village", 3, "frostveil", 30, 74),
     ("hoshiyuki", "Hoshiyuki Village", 3, "frostveil", 98, 25),
-    ("murkhollow", "Murkhollow Town", 4, "duskmire", 62, 66),
+    ("murkhollow", "Murkhollow Town", 4, "duskmire", 80, 67),
     ("bogwater", "Bogwater Village", 4, "duskmire", 21, 25),
     ("voltaris", "Voltaris City", 5, "voltaris", 56, 47),
-    ("sunspire", "Sunspire City", 6, "solstice", 75, 18), // (release 29e: the city rebuilt; its square by the Poké Center)
-    ("haloreach", "Haloreach", 7, "celestial", 67, 112),
+    ("sunspire", "Sunspire City", 6, "solstice", 110, 27), // (release 29e: the city rebuilt; its square by the Poké Center)
+    ("haloreach", "Haloreach", 7, "celestial", 94, 121),
 ];
 pub const TRAVEL_TRAINER_LEVEL: u32 = 20;
 pub const TRAVEL_MON_LEVEL: u32 = 30;

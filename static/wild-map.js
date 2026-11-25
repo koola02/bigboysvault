@@ -2998,6 +2998,319 @@
     return m;
   }
 
+  // ------------------------------------------------------------------ the town squares, organized (release 39)
+  // The owner, 26 Nov 2026: "Propose a template for organizing towns in each region. Right now they are all over the
+  // place ... a small park or garden in the middle and pathwalk for the human on the side; parks have unique designs per
+  // region; the arenas and gym should be at the top part ... arena on the right most top part and gym is the left most.
+  // Add cute trees on their sides. Make sure that no roads going to another area is blocked. Pokemon center and mart are
+  // on the right side edge with their own small pathway; training center and tools shop on the left side edge; other
+  // buildings not needed at the bottom; for vacant slots around the circle, relocate small shops there, except near
+  // arena; keep the other buildings outside the big plot of square ... around the square, fill with trees or walls or
+  // something so the square is defined, leaving the visible roads open"; "make sure that there is dedicate space to walk
+  // into those shops". Each town names its square (the inner area; its border drawn round it unless it has its own
+  // wall); the square is cleared and laid out again; every door that moved takes its warps with it (and the halls' ways
+  // back out); new buildings come with their insides; houses and the like move just outside, each with a path to the
+  // nearest way; the people and signs move to stand where they still can.
+  const SMALL = /^(store_|gear$|souvenir$|pokegoods$|boutique$|konbini$|general$|ramen$|takoyaki$|sushi$|taiyaki$|yakitori$|boba$|minerals$|ores$|fossils$|charms$|shop2$|cafe2$|seafood$|icecream$|beachshop$|fastfood$|conv$)/;
+  const TEMPLATE = /^(gym_|arena_|center|mart|training$|trainmodern$|toolshop$)/;
+  function organize(maps, spec) {
+    const m = maps[spec.map];
+    if (spec.prep) spec.prep(m, maps);
+    const [x0, y0, x1, y1] = spec.box;
+    const inBox = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
+    const key = (x, y) => `${x},${y}`;
+    // the ways in and out: walkable squares on the edge with walkable ground just outside
+    const exits = [];
+    for (let x = x0; x <= x1; x++) { if (WALK.has(at(x, y0 - 1)) && WALK.has(at(x, y0))) exits.push([x, y0, 'N']); if (WALK.has(at(x, y1 + 1)) && WALK.has(at(x, y1))) exits.push([x, y1, 'S']); }
+    for (let y = y0; y <= y1; y++) { if (WALK.has(at(x0 - 1, y)) && WALK.has(at(x0, y))) exits.push([x0, y, 'W']); if (WALK.has(at(x1 + 1, y)) && WALK.has(at(x1, y))) exits.push([x1, y, 'E']); }
+    {   // a way in is a short opening; along a long open edge (sand, lawn, a ring of path) only its middle is kept
+      const runs = [];
+      for (const e of exits) { const r = runs.find((q) => q.d === e[2] && q.items.some(([x, y]) => Math.abs(x - e[0]) + Math.abs(y - e[1]) === 1)); if (r) r.items.push(e); else runs.push({ d: e[2], items: [e] }); }
+      exits.length = 0;
+      for (const r of runs) { r.items.sort((p, q) => p[0] - q[0] || p[1] - q[1]); if (r.items.length <= 2) exits.push(...r.items); else { const mid = Math.floor(r.items.length / 2); exits.push(r.items[mid - 1], r.items[mid]); } }   // each opening: its middle two squares
+    }
+    const fixedRe = spec.fixed ? new RegExp(spec.fixed) : null;
+    const isFixed = (b) => fixedRe && fixedRe.test(b.kind);
+    // the buildings to lay out: those in the square, those pulled in from outside it, the new ones
+    const inside = (b) => inBox(b.x, b.y) && inBox(b.x + b.w - 1, b.y + b.h - 1);
+    const pulled = spec.pull ? m.buildings.filter((b) => !inside(b) && new RegExp(spec.pull).test(b.name)) : [];
+    for (const b of pulled) { for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) m.t[j][i] = spec.pullFloor || 'L'; }
+    const old = m.buildings.filter((b) => (inside(b) && !isFixed(b)) || pulled.includes(b));
+    const fixed = m.buildings.filter((b) => inside(b) && isFixed(b));
+    m.buildings = m.buildings.filter((b) => !old.includes(b));
+    for (const a of spec.add || []) old.push({ x: -1, y: -1, w: a.w, h: a.h, kind: a.kind, name: a.name, door: a.noDoor ? [-1, -1] : [0, 0], add: a });
+    const oldMon = (m.monuments || []).filter((o) => inBox(o.x, o.y));
+    m.monuments = (m.monuments || []).filter((o) => !oldMon.includes(o));
+    const one = (re) => old.find((b) => re.test(b.kind));
+    const gym = one(/^gym_/), arena = one(/^arena_/), center = one(/^center/), mart = one(/^mart/), training = one(/^(training|trainmodern)$/), tools = one(/^toolshop$/);
+    const shops = old.filter((b) => SMALL.test(b.kind));
+    const away = old.filter((b) => !TEMPLATE.test(b.kind) && !SMALL.test(b.kind));   // houses and the like: outside the square
+    const placed = [...fixed], reserve = new Set();
+    // clear the square (what stays put keeps its ground)
+    const fixedAt = (x, y) => fixed.some((b) => x >= b.x - 1 && x < b.x + b.w + 1 && y >= b.y - 1 && y < b.y + b.h + 2);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!fixedAt(x, y)) m.t[y][x] = spec.floor;
+    for (const b of fixed) for (let i = b.x - 1; i <= b.x + b.w; i++) for (let j = b.y - 1; j <= b.y + b.h + 1; j++) reserve.add(key(i, j));
+    if (m.block) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!fixedAt(x, y)) m.block.delete(y * m.w + x);
+    const free = (x, y, w, h, pad = 1) => {
+      for (let j = y - pad; j < y + h + pad; j++) for (let i = x - pad; i < x + w + pad; i++) {
+        if (!inBox(i, j) && (j >= y && j < y + h && i >= x && i < x + w)) return false;
+        if (reserve.has(key(i, j)) && j >= y && j < y + h && i >= x && i < x + w) return false;
+        if (placed.some((b) => i >= b.x && i < b.x + b.w && j >= b.y && j < b.y + b.h)) return false;
+      }
+      return true;
+    };
+    const place = (b, x, y) => {
+      const nb = Object.assign({}, b, { x, y, door: b.door[0] < 0 ? b.door : [x + Math.floor(b.w / 2), y + b.h - 1] });
+      delete nb.add;
+      for (let j = y; j < y + b.h; j++) for (let i = x; i < x + b.w; i++) m.t[j][i] = 'H';
+      if (nb.door[0] >= 0) m.t[nb.door[1]][nb.door[0]] = 'O';
+      reserve.add(key(nb.door[0] >= 0 ? nb.door[0] : x + Math.floor(b.w / 2), y + b.h));
+      placed.push(nb); m.buildings.push(nb); b.placedAs = nb; return nb;
+    };
+    // the ways through: from each way in, straight to the middle, kept clear
+    const cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
+    const walkway = spec.path || spec.floor;
+    const stubs = [];
+    const lane = (x, y, dir) => {
+      let i = x, j = y, li = x, lj = y; const stub = [];
+      for (let n = 0; n < 2; n++) {
+        li = i; lj = j;
+        for (const [a, b] of [[0, 0], [dir === 'N' || dir === 'S' ? 1 : 0, dir === 'W' || dir === 'E' ? 1 : 0]]) if (inBox(i + a, j + b) && !fixedAt(i + a, j + b)) { reserve.add(key(i + a, j + b)); m.t[j + b][i + a] = walkway; stub.push(key(i + a, j + b)); }
+        if ((dir === 'N' && j >= cy) || (dir === 'S' && j <= cy) || (dir === 'W' && i >= cx) || (dir === 'E' && i <= cx)) break;
+        if (dir === 'N') j++; else if (dir === 'S') j--; else if (dir === 'W') i++; else i--;
+      }
+      for (const [a, b] of [[0, 0], [dir === 'N' || dir === 'S' ? 1 : 0, dir === 'W' || dir === 'E' ? 1 : 0]]) if (inBox(i + a, j + b)) reserve.add(key(i + a, j + b));   // and the square after it stays free of buildings
+      stubs.push({ end: [li, lj], cells: new Set(stub) });
+    };
+    for (const [x, y, d] of exits) lane(x, y, d);
+    // the top: the gym on the left, the arena on the right, a tree either side of each
+    const tree = spec.tree || 'E';
+    const corner = (b, side) => { for (let y = y0 + 1; y < y1 - b.h; y++) { const xs = side === 'L' ? [...Array(Math.max(1, x1 - x0 - b.w)).keys()].map((k) => x0 + 2 + k) : [...Array(Math.max(1, x1 - x0 - b.w)).keys()].map((k) => x1 - 1 - b.w - k); for (const x of xs) if (free(x, y, b.w, b.h)) return [x, y]; } return null; };
+    const withTrees = (b, side) => {
+      const s = corner(b, side); if (!s) { spec.lost = (spec.lost || []).concat(b.name); return null; }
+      const nb = place(b, s[0], s[1]);
+      for (const tx of [nb.x - 1, nb.x + b.w]) if (inBox(tx, nb.y + b.h - 1) && !reserve.has(key(tx, nb.y + b.h - 1)) && m.t[nb.y + b.h - 1][tx] === spec.floor) m.t[nb.y + b.h - 1][tx] = tree;
+      return nb;
+    };
+    let leftTop = y0 + 1, rightTop = y0 + 1, arenaAt = null;
+    if (gym) { const g = withTrees(gym, 'L'); if (g) leftTop = g.y + g.h + 2; }
+    if (arena) { const a = withTrees(arena, 'R'); if (a) { rightTop = a.y + a.h + 2; arenaAt = a; } }
+    // the left edge: the Training Center and the Tool Shop; the right edge: the Poké Center and the Pokémart, each side
+    // with its own little walkway in front of the doors
+    const column = (list, x, yStart, side) => {
+      let y = yStart; const out = [];
+      for (const b of list) {
+        if (!b) continue;
+        while (y + b.h < y1 - 1 && !free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h)) y++;
+        let spot = free(side === 'L' ? x : x - b.w + 1, y, b.w, b.h) ? [side === 'L' ? x : x - b.w + 1, y] : null;
+        // a small square: anywhere free on its own side (a third of the width), top to bottom
+        const rows = [...Array(Math.max(0, y1 - b.h - y0)).keys()].map((k) => y0 + 1 + k); rows.sort((p, q) => Math.abs(p - y) - Math.abs(q - y) || q - p);   // as close below its neighbour as it fits
+        for (const yy of rows) for (let k = 0; !spot && k < (x1 - x0) / 3; k++) { const xx = side === 'L' ? x0 + 1 + k : x1 - b.w - k; if (free(xx, yy, b.w, b.h)) spot = [xx, yy]; }
+        if (!spot) { spec.lost = (spec.lost || []).concat(b.name); continue; }
+        out.push(place(b, spot[0], spot[1])); y = spot[1] + b.h + 1;
+      }
+      if (out.length) { const px = side === 'L' ? x + Math.max(...out.map((b) => b.w)) : x - Math.max(...out.map((b) => b.w)); for (let j = out[0].y; j <= out[out.length - 1].y + out[out.length - 1].h; j++) if (inBox(px, j) && m.t[j][px] !== 'H') { m.t[j][px] = walkway; reserve.add(key(px, j)); } }
+      return out;
+    };
+    const leftCol = column([training, tools], x0 + 1, leftTop, 'L'), rightCol = column([center, mart], x1 - 1, rightTop, 'R');
+    // the park in the middle, its walkway round it
+    const lw = Math.max(x0 + 1, ...leftCol.map((b) => b.x + b.w)), rw = Math.min(x1, ...rightCol.map((b) => b.x));
+    const topBand = Math.max(gym && gym.placedAs ? gym.h : 0, arena && arena.placedAs ? arena.h : 0) + 3;
+    const pcx = Math.round((lw + rw) / 2), pcy = Math.round((y0 + topBand + y1 - 4) / 2);
+    const prx = Math.max(4, Math.floor((rw - lw) / 2) - 6), pry = Math.max(3, Math.floor((y1 - 4 - y0 - topBand) / 2) - 2);
+    const inPark = (x, y) => ((x - pcx) / prx) ** 2 + ((y - pcy) / pry) ** 2 <= 1;
+    for (let y = pcy - pry; y <= pcy + pry; y++) for (let x = pcx - prx; x <= pcx + prx; x++) if (inPark(x, y) && inBox(x, y) && !reserve.has(key(x, y)) && !fixedAt(x, y) && !'HO'.includes(m.t[y][x])) m.t[y][x] = spec.lawn || 'G';
+    for (let y = pcy - pry - 2; y <= pcy + pry + 2; y++) for (let x = pcx - prx - 3; x <= pcx + prx + 3; x++) if (inBox(x, y) && !fixedAt(x, y) && !inPark(x, y) && !'HO'.includes(m.t[y][x]) && ((x - pcx) / (prx + 3)) ** 2 + ((y - pcy) / (pry + 2)) ** 2 <= 1) { m.t[y][x] = walkway; reserve.add(key(x, y)); }
+    if (spec.park) spec.park(m, pcx, pcy, prx, pry, inPark, oldMon);
+    for (const o of m.monuments || []) if (inBox(o.x, o.y)) for (let j = o.y - 1; j <= o.y + o.h; j++) for (let i = o.x - 1; i <= o.x + o.w; i++) reserve.add(key(i, j));   // the park's pieces keep their ground
+    for (let y = pcy - pry - 3; y <= pcy + pry + 3; y++) for (let x = pcx - prx - 4; x <= pcx + prx + 4; x++) if (((x - pcx) / (prx + 4)) ** 2 + ((y - pcy) / (pry + 3)) ** 2 <= 1) reserve.add(key(x, y));
+    // the small shops in a ring round the park, facing it: none by the arena, the middle of the bottom kept open
+    const near = (b, x, y, w, h, r) => b && x < b.x + b.w + r && x + w > b.x - r && y < b.y + b.h + r && y + h > b.y - r;
+    const pa = arenaAt, bottom = pcy + pry + 2;
+    const order = [];
+    for (let a = 0; a < 360; a += 5) { const d = (a + 180) % 360; if (d > 55 && d < 125) continue; order.push(d); }
+    order.sort((p, q) => Math.abs(((p - 180 + 540) % 360) - 180) - Math.abs(((q - 180 + 540) % 360) - 180)).reverse();
+    for (const b of shops) {
+      let spot = null;
+      for (let ring = 0; ring < 10 && !spot; ring++) for (const d of order) {
+        const r = d * Math.PI / 180, x = Math.round(pcx + Math.cos(r) * (prx + 4 + ring * 2 + b.w / 2) - b.w / 2), y = Math.round(pcy + Math.sin(r) * (pry + 3 + ring) - b.h / 2);
+        if (y + b.h > (ring < 4 ? bottom : y1 - 1) || !free(x, y, b.w, b.h) || near(pa, x, y, b.w, b.h, 6)) continue;
+        spot = [x, y]; break;
+      }
+      if (!spot) for (let y = y0 + 1; y <= y1 - b.h && !spot; y++) for (let x = x0 + 1; x <= x1 - b.w && !spot; x++) if (free(x, y, b.w, b.h) && !near(pa, x, y, b.w, b.h, 6) && Math.abs(x + b.w / 2 - cx) > 6) spot = [x, y];
+      if (spot) place(b, spot[0], spot[1]); else away.push(b);
+    }
+    // lamps round the walkway, benches facing the park
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.39, x = Math.round(pcx + Math.cos(a) * (prx + 2)), y = Math.round(pcy + Math.sin(a) * (pry + 1)); if (inBox(x, y) && at(x, y) === walkway && !exits.some(([ex, ey]) => Math.abs(ex - x) + Math.abs(ey - y) < 2)) m.t[y][x] = k % 2 ? 'l' : 'h'; }
+    // every door its own walkway: from in front of the door (a stall: its counter), the shortest way to the walkways
+    const pathTo = (sx, sy, goalOk, passOk, lay) => {
+      const prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]]; let goal = null;
+      for (let h = 0; h < q.length && h < 6000; h++) {
+        const [x, y] = q[h];
+        if ((x !== sx || y !== sy) && goalOk(x, y)) { goal = [x, y]; break; }
+        for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!inb(m, nx, ny) || prev.has(k) || !passOk(nx, ny)) continue; prev.set(k, [x, y]); q.push([nx, ny]); }
+      }
+      if (!goal) return false;
+      for (let c = prev.get(key(goal[0], goal[1])); c; c = prev.get(key(c[0], c[1]))) if (m.t[c[1]][c[0]] !== 'H' && m.t[c[1]][c[0]] !== 'O') lay(c[0], c[1]);   // never over a building or its door
+      return true;
+    };
+    for (const b of placed) {
+      if (fixed.includes(b)) continue;
+      const sx = b.door[0] >= 0 ? b.door[0] : b.x + Math.floor(b.w / 2), sy = (b.door[0] >= 0 ? b.door[1] : b.y + b.h - 1) + 1; if (!inBox(sx, sy)) continue;
+      if (m.t[sy][sx] === spec.floor) m.t[sy][sx] = walkway;
+      pathTo(sx, sy, (x, y) => m.t[y][x] === walkway && reserve.has(key(x, y)), (x, y) => inBox(x, y) && (m.t[y][x] === spec.floor || m.t[y][x] === walkway), (x, y) => { m.t[y][x] = walkway; reserve.add(key(x, y)); });
+    }
+    for (const st of stubs) pathTo(st.end[0], st.end[1], (x, y) => m.t[y][x] === walkway && reserve.has(key(x, y)) && !st.cells.has(key(x, y)), (x, y) => inBox(x, y) && (m.t[y][x] === spec.floor || m.t[y][x] === walkway), (x, y) => { m.t[y][x] = walkway; reserve.add(key(x, y)); });
+    // houses and the like: just outside the square, near it, each with a path to the nearest way
+    const OVER = new Set(spec.outsideOver || ['G', 'T', 'F', 'E', 'B', 'S', '1', 'y', 'K']);
+    const taken = (x, y) => m.buildings.some((b) => x >= b.x - 1 && x < b.x + b.w + 1 && y >= b.y - 1 && y < b.y + b.h + 1) || (m.monuments || []).some((o) => x >= o.x - 1 && x < o.x + o.w + 1 && y >= o.y - 1 && y < o.y + o.h + 1)
+      || m.npcs.some((n) => n.x === x && n.y === y) || m.signs.some((s) => s.x === x && s.y === y) || m.warps.some((w) => w.x === x && w.y === y) || (m.houses || []).some((hs) => hs.yard.some(([a, b]) => a === x && b === y));
+    const roadish = new Set(['P', 'L', 'A', 'J', '9', 'd', 'Q', '6']);
+    for (const b of away) {
+      let done = false;
+      const cand = [];
+      for (let y = y0 - 40; y <= y1 + 40; y++) for (let x = x0 - 40; x <= x1 + 40; x++) {
+        if (x + b.w + 1 > x0 - 1 && x - 1 < x1 + 1 && y + b.h + 2 > y0 - 1 && y - 1 < y1 + 1) continue;   // not in or on the square
+        if (spec.awayBox && !(x >= spec.awayBox[0] && y >= spec.awayBox[1] && x + b.w - 1 <= spec.awayBox[2] && y + b.h - 1 <= spec.awayBox[3])) continue;
+        cand.push([x, y, Math.hypot(x + b.w / 2 - cx, y + b.h / 2 - cy)]);
+      }
+      cand.sort((p, q) => p[2] - q[2]);
+      for (const [x, y] of cand) {
+        let ok = true;
+        for (let j = y - 1; j <= y + b.h + 1 && ok; j++) for (let i = x - 1; i <= x + b.w && ok; i++) if (!inb(m, i, j) || !OVER.has(m.t[j][i]) || taken(i, j)) ok = false;
+        if (!ok) continue;
+        const nb = Object.assign({}, b, { x, y, door: b.door[0] < 0 ? b.door : [x + Math.floor(b.w / 2), y + b.h - 1] }); delete nb.add;
+        const fx = nb.door[0] >= 0 ? nb.door[0] : x + Math.floor(b.w / 2), fy = y + b.h;
+        const route = [];
+        const reach = pathTo(fx, fy, (i, j) => roadish.has(m.t[j][i]) && !inBox(i, j) || (inBox(i, j) && WALK.has(m.t[j][i])), (i, j) => !(i >= x && i < x + b.w && j >= y && j < y + b.h) && (OVER.has(m.t[j][i]) || WALK.has(m.t[j][i])) && !taken(i, j), (i, j) => route.push([i, j]));
+        if (!reach || route.length > 40) continue;
+        for (let j = y; j < y + b.h; j++) for (let i = x; i < x + b.w; i++) m.t[j][i] = 'H';
+        if (nb.door[0] >= 0) m.t[nb.door[1]][nb.door[0]] = 'O';
+        for (const [i, j] of [[fx, fy], ...route]) if (!WALK.has(m.t[j][i]) || 'GTF1S'.includes(m.t[j][i])) m.t[j][i] = spec.outPath || 'P';
+        m.buildings.push(nb); b.placedAs = nb; done = true; break;
+      }
+      if (!done) spec.lost = (spec.lost || []).concat(b.name);
+    }
+    // the border round the square (towns with their own wall keep it), the ways in left open
+    if (spec.border) {
+      const gaps = new Set();
+      for (const [x, y, d] of exits) for (const k of [0, 1]) gaps.add(key(d === 'W' ? x - 1 - k : d === 'E' ? x + 1 + k : x, d === 'N' ? y - 1 - k : d === 'S' ? y + 1 + k : y));
+      const edge = (x, y) => { if (!inb(m, x, y) || gaps.has(key(x, y)) || taken(x, y)) return; if (!WALK.has(at(x, y)) || (spec.borderOver || '').includes(at(x, y))) m.t[y][x] = spec.border; };
+      for (let x = x0 - 1; x <= x1 + 1; x++) { edge(x, y0 - 1); edge(x, y1 + 1); }
+      for (let y = y0; y <= y1; y++) { edge(x0 - 1, y); edge(x1 + 1, y); }
+    }
+    // the old square's street furniture: the old plaza pillars go, and anything now on a building, a door or a walkway
+    if (m.props) m.props = m.props.filter((p) => {
+      if (!inBox(p.x, p.y)) return true;
+      const t = at(p.x, p.y), drop = p.k === 'pillar' || t === 'H' || t === 'O' || t === walkway || reserve.has(key(p.x, p.y));
+      if (drop && m.block) m.block.delete(p.y * m.w + p.x);
+      return !drop;
+    });
+    // the doors that moved take their warps with them, and every hall's way back out; the new buildings their insides
+    const moved = new Map();
+    for (const b of old) if (!b.add && b.placedAs && b.door[0] >= 0) moved.set(key(b.door[0], b.door[1]), b.placedAs.door);
+    for (const w of m.warps) { const d = moved.get(key(w.x, w.y)); if (d) { w.x = d[0]; w.y = d[1]; } }
+    for (const mm of Object.values(maps)) for (const w of mm.warps || []) if (w.to === m.id) { const d = moved.get(key(w.tx, w.ty - 1)); if (d) { w.tx = d[0]; w.ty = d[1] + 1; } }
+    for (const b of old) if (b.add && b.add.inside && b.placedAs) {
+      const nb = b.placedAs, a = b.add, back = [m.id, nb.door[0], nb.door[1] + 1];
+      const hall = a.inside.make(back);
+      maps[a.inside.id] = hall;
+      m.warps.push({ x: nb.door[0], y: nb.door[1], to: a.inside.id, tx: a.inside.tx, ty: a.inside.ty, dir: 'up' });
+    }
+    // people and signs: beside the door they kept, else where they stood if they still can, else the nearest open square
+    const open = (x, y) => inBox(x, y) && WALK.has(at(x, y)) && at(x, y) !== 'O' && !m.npcs.some((n) => n.x === x && n.y === y);
+    const nearest = (x, y) => { for (let r = 1; r < 30; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && open(x + i, y + j)) return [x + i, y + j]; return [x, y]; };
+    for (const n of m.npcs) {
+      if (!inBox(n.x, n.y)) continue;
+      const by = old.find((b) => !b.add && b.door[0] >= 0 && Math.abs(n.x - b.door[0]) <= 3 && n.y - b.door[1] >= 0 && n.y - b.door[1] <= 3);
+      const d = by && moved.get(key(by.door[0], by.door[1]));
+      if (d) { n.x = d[0] + (n.x - by.door[0]); n.y = d[1] + (n.y - by.door[1]); }
+      if (!(WALK.has(at(n.x, n.y)) && at(n.x, n.y) !== 'O')) [n.x, n.y] = nearest(n.x, n.y);
+    }
+    for (const s of m.signs) if (inBox(s.x, s.y)) { if (at(s.x, s.y) !== spec.floor && at(s.x, s.y) !== walkway) [s.x, s.y] = nearest(s.x, s.y); m.t[s.y][s.x] = 'Y'; }
+    m.organized = m.organized || {}; m.organized[spec.zone] = { center: center && center.placedAs ? center.placedAs.door : null, lost: spec.lost || [] };
+  }
+  // The parks, each region its own.
+  const ell = (m, cx, cy, rx, ry, c, ok) => { for (let y = cy - ry; y <= cy + ry; y++) for (let x = cx - rx; x <= cx + rx; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 && (!ok || ok(x, y))) m.t[y][x] = c; };
+  const ring = (cx, cy, rx, ry, n, off = 0) => [...Array(n).keys()].map((k) => { const a = off + k * Math.PI * 2 / n; return [Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry)]; });
+  const putMon = (m, o, x, y) => { const v = Object.assign({}, o, { x, y }); m.monuments.push(v); for (let j = y; j < y + o.h; j++) for (let i = x; i < x + o.w; i++) { if (m.block) m.block.add(j * m.w + i); } return v; };
+  const PARKS = {
+    village: (m, cx, cy, rx, ry, inPark) => {   // a sakura garden round a koi pond, stone lanterns, flowers
+      ell(m, cx, cy, Math.max(2, Math.round(rx / 2.6)), Math.max(1, Math.round(ry / 2.4)), 'W');
+      for (const [x, y] of ring(cx, cy, rx - 2, ry - 1, 6, 0.5)) if (inPark(x, y)) m.t[y][x] = 'y';
+      for (const [x, y] of ring(cx, cy, rx - 1, ry, 12, 0.2)) if (inPark(x, y) && m.t[y][x] === 'G') m.t[y][x] = 'F';
+      for (const [x, y] of ring(cx, cy, Math.round(rx / 2.6) + 2, Math.round(ry / 2.4) + 1, 2, 0)) if (inPark(x, y)) m.t[y][x] = 'l';
+    },
+    cinderpeak: (m, cx, cy, rx, ry, inPark) => {   // a hot-spring garden: the steaming pool, ember trees, glowing crystals
+      for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 2; x <= cx + 2; x++) m.t[y][x] = '5';
+      for (const [dx, dy] of [[-rx + 2, 0], [rx - 2, 0], [-Math.round(rx / 2), -ry + 1], [Math.round(rx / 2), ry - 1], [Math.round(rx / 2), -ry + 1], [-Math.round(rx / 2), ry - 1]]) if (inPark(cx + dx, cy + dy)) m.t[cy + dy][cx + dx] = 'E';
+      for (const [dx, dy] of [[-4, 0], [4, 0], [0, -2], [0, 2]]) if (inPark(cx + dx, cy + dy)) m.t[cy + dy][cx + dx] = '~';
+    },
+    azureport: (m, cx, cy, rx, ry, inPark) => {   // a seaside garden: a lagoon pool in white sand, palms, flowers
+      ell(m, cx, cy, Math.max(2, Math.round(rx / 2.4)), Math.max(1, Math.round(ry / 2.2)), 'W');   // (a lawn round it: lone squares of sand showed as squares)
+      for (const [x, y] of ring(cx, cy, rx - 1, ry - 1, 6, 0.4)) if (inPark(x, y)) m.t[y][x] = 'E';
+      for (const [x, y] of ring(cx, cy, rx - 2, ry - 2, 8, 0.1)) if (inPark(x, y) && m.t[y][x] === 'G') m.t[y][x] = 'F';
+    },
+    snowcrest: (m, cx, cy, rx, ry, inPark) => {   // a frozen pond for skating, firs hung with lights, two snowmen, lanterns
+      ell(m, cx, cy, Math.max(3, Math.round(rx / 1.8)), Math.max(2, Math.round(ry / 1.7)), 'W');
+      for (const [x, y] of ring(cx, cy, rx - 1, ry - 1, 6, 0.5)) if (inPark(x, y)) m.t[y][x] = '<';
+      for (const [x, y] of [[cx - rx + 2, cy], [cx + rx - 2, cy]]) if (inPark(x, y)) m.t[y][x] = '*';
+      for (const [x, y] of ring(cx, cy, rx, ry + 1, 4, Math.PI / 4)) if (m.t[y] && m.t[y][x] === 'P') m.t[y][x] = ',';
+    },
+    murkhollow: (m, cx, cy, rx, ry, inPark) => {   // a misty pond with reeds, willows, lanterns
+      ell(m, cx, cy, Math.max(2, Math.round(rx / 2.2)), Math.max(1, Math.round(ry / 2)), 'W');
+      for (const [x, y] of ring(cx, cy, Math.round(rx / 2.2) + 1, Math.round(ry / 2) + 1, 8, 0.2)) if (inPark(x, y) && m.t[y][x] !== 'W') m.t[y][x] = 'R';
+      for (const [x, y] of ring(cx, cy, rx - 1, ry - 1, 5, 0.6)) if (inPark(x, y)) m.t[y][x] = 'E';
+      for (const [x, y] of ring(cx, cy, rx - 2, ry - 2, 3, 0)) if (inPark(x, y) && m.t[y][x] === 'G') m.t[y][x] = ',';
+    },
+    sunspire: (m, cx, cy, rx, ry, inPark, mons) => {   // the oasis: its pool in the middle, palms, the gardens round it, flags
+      const pool = mons.find((o) => o.k === 'oasispool'); if (pool) putMon(m, pool, cx - Math.floor(pool.w / 2), cy - Math.floor(pool.h / 2));
+      for (const [x, y] of ring(cx, cy, rx - 1, ry - 1, 8, 0.3)) if (inPark(x, y) && !(pool && x >= cx - pool.w / 2 - 1 && x <= cx + pool.w / 2 && y >= cy - pool.h / 2 - 1 && y <= cy + pool.h / 2)) m.t[y][x] = 'E';
+      const gardens = mons.filter((o) => o.k === 'garden');
+      [[cx - rx - 2, cy + ry + 3], [cx + rx - 2, cy + ry + 3], [cx - 2, cy - ry - 4]].forEach(([x, y], i) => { if (gardens[i]) putMon(m, gardens[i], x, y); });
+      const flags = mons.filter((o) => o.k === 'flag');
+      [[cx - rx - 3, cy], [cx + rx + 3, cy]].forEach(([x, y], i) => { if (flags[i]) putMon(m, flags[i], x, y); });
+    },
+    haloreach: (m, cx, cy, rx, ry, inPark, mons) => {   // a sky garden: Arceus in gold in the middle, the fountain, the gardens, crystals
+      const statue = mons.find((o) => o.k === 'statue'); if (statue) putMon(m, statue, cx - Math.floor(statue.w / 2), cy - 2);
+      const fountain = mons.find((o) => o.k === 'fountain'); if (fountain) putMon(m, fountain, cx - Math.floor(fountain.w / 2), cy + 2);
+      const gardens = mons.filter((o) => o.k === 'garden');
+      [[cx - 8, cy + 5], [cx + 2, cy + 5]].forEach(([x, y], i) => { if (gardens[i]) putMon(m, gardens[i], x, y); });   // below the park, either side of the way in, clear of the walkways
+      for (const [x, y] of ring(cx, cy, rx - 1, ry - 1, 6, 0.9)) if (inPark(x, y) && m.t[y][x] === 'G') m.t[y][x] = '~';
+    },
+  };
+  // The insides of the new buildings: a Training Center like Pinewood's (the same service), the Tool Shops.
+  const trainingHall = (id, name) => (back) => { const h = training(); h.id = id; h.name = name; h.warps = h.warps.map((w) => Object.assign({}, w, { to: back[0], tx: back[1], ty: back[2] })); return h; };
+  const TRAIN = (id, name) => ({ kind: 'training', name: 'Training Center', w: 7, h: 4, inside: { id, tx: 9, ty: 11, make: trainingHall(id, name) } });
+  const TOOLS = (id, name, chat) => ({ kind: 'toolshop', name: 'Poké Tool Shop', w: 6, h: 3, inside: { id, tx: 6, ty: 7, make: (back) => toolShop(id, name, back, 'clerk', chat) } });
+  const TOWN_PLANS = [
+    { map: 'valley', zone: 'village', box: [99, 115, 124, 146], floor: 'L', path: 'P', lawn: 'G', tree: 'y', park: PARKS.village },
+    { map: 'emberfall', zone: 'cinderpeak', box: [6, 29, 45, 55], floor: 'L', path: '9', lawn: '1', tree: 'E', park: PARKS.cinderpeak,
+      add: [TRAIN('training_ember', 'Cinderpeak Training Center')] },
+    { map: 'azure', zone: 'azureport', box: [3, 82, 36, 97], floor: 'L', path: 'd', lawn: 'G', tree: 'E', park: PARKS.azureport, border: 'E', borderOver: 'S',
+      add: [TRAIN('training_azure', 'Azureport Training Center')], outsideOver: ['S', 'G', 'f'] },
+    { map: 'frostveil', zone: 'snowcrest', box: [71, 109, 112, 138], floor: 'L', path: 'P', lawn: 'G', tree: '<', park: PARKS.snowcrest,
+      fixed: '^cablestation$', pull: '^(Rimehold Gym|Frostspire Arena)$', pullFloor: 'L', outsideOver: ['L', 'G', 'T', 'E', 'K'], awayBox: [118, 104, 150, 122],
+      add: [TRAIN('training_frost', 'Snowcrest Training Center')] },
+    { map: 'duskmire', zone: 'murkhollow', box: [41, 56, 83, 85], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.murkhollow,
+      add: [TRAIN('training_mire', 'Murkhollow Training Center')] },
+    { map: 'solstice', zone: 'sunspire', box: [66, 11, 113, 30], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.sunspire,
+      add: [{ kind: 'gym_dune', name: 'Dunespire Gym', w: 9, h: 5, closed: true }, { kind: 'arena_dune', name: 'Mirage Arena', w: 13, h: 6, closed: true },
+        TOOLS('tools_sun', 'Sunspire Poké Tools', ['Sand gets into everything. A Soft Sand Emblem keeps it working for you.', 'Ground and Rock Emblems sell best out here.']), TRAIN('training_sun', 'Sunspire Training Center')],
+      outsideOver: ['S', 'G'] },
+    { map: 'celestial', zone: 'haloreach', box: [62, 104, 97, 127], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.haloreach,
+      prep: (m) => {   // a floating terrace off the plaza's east side for the Halo Shrine, a bridge to it
+        for (let y = 95; y <= 117; y++) for (let x = 100; x <= 121; x++) if (m.t[y][x] === '_' || m.t[y][x] === ';') m.t[y][x] = 'L';
+        for (let x = 98; x <= 99; x++) for (const y of [106, 107]) m.t[y][x] = 'Q';
+        const sh = m.monuments.find((o) => o.k === 'parthenon' && o.x === 84 && o.y === 104);
+        if (sh) { if (m.block) for (let j = sh.y; j < sh.y + sh.h; j++) for (let i = sh.x; i < sh.x + sh.w; i++) m.block.delete(j * m.w + i); sh.x = 105; sh.y = 96; if (m.block) for (let j = sh.y; j < sh.y + sh.h; j++) for (let i = sh.x; i < sh.x + sh.w; i++) m.block.add(j * m.w + i); }
+      },
+      add: [{ kind: 'gym_halo', name: 'Skyhalo Gym', w: 9, h: 5, closed: true }, { kind: 'arena_halo', name: 'Cloudtop Arena', w: 13, h: 6, closed: true },
+        TOOLS('tools_halo', 'Haloreach Poké Tools', ['Up here the wind takes everything. A Feather Emblem rides it instead.', 'Fairy and Flying Emblems sell best in the Highlands.']), TRAIN('training_halo', 'Haloreach Training Center')],
+      outsideOver: ['G', 'L'], awayBox: [100, 102, 121, 117] },
+  ];
+
   function build() {
     const maps = { valley: valley(), cave: cave(), training: training(), emberfall: emberfall(), obsidian: obsidian(), azure: azure(), frostveil: frostveil(), rimefang: rimefang(), duskmire: duskmire(), mirebarrow: mirebarrow(), voltaris: voltaris(), underline: underline() };
     cityRoad(maps.duskmire);
@@ -3016,6 +3329,7 @@
     maps.cable_snowcrest = cableStation('cable_snowcrest', 'Snowcrest Cable Car Station', ['frostveil', 105, 114], 'Aurora Summit');
     maps.cable_summit = cableStation('cable_summit', 'Aurora Summit Station', ['frostveil', 98, 24], 'Snowcrest Town');
     gateways(maps);
+    for (const spec of TOWN_PLANS) organize(maps, spec);   // release 39: the town squares, organized
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = m.block ? (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]) && !m.block.has(y * m.w + x) : (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]); // release 25b: street furniture blocks its tile

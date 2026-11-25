@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '38i', BASE = '/arcade/wild-adventures/art/';
+  const V = '39a', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -355,10 +355,10 @@
     // softer ground running over this square's edges (grass over a path, sand over packed earth...)
     // (release 38e: by the shared corner field, so a patch's outline is smooth on both sides and its corners round off;
     // paving, roads and other built ground keep their straight edges)
-    if (!hard) {
+    if (!d.road) {   // (26 Nov 2026: paving too, the owner: no solid squares anywhere; only roads keep straight edges)
       const seen = new Set();
       for (const s of ['N', 'S', 'W', 'E', 'NW', 'NE', 'SW', 'SE']) {
-        const e = n[s]; if (!e || !e.t || e.w || e.k || e.bridge || e.road || !SOFT[e.t] || (e.t === d.t && e.tint === d.tint)) continue;
+        const e = n[s]; if (!e || !e.t || e.w || e.k || e.bridge || e.road || (e.t === d.t && e.tint === d.tint)) continue;
         // one family (the sands, the grasses) counts as one ground against another family, so three grounds at a
         // corner still meet without a seam
         const fam = (q) => FAM[q.t] || q.t, other = fam(e) !== fam(d);
@@ -367,7 +367,7 @@
         if (Math.max(...c) < 0.3) continue;
         tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
         if (!texInto(tg, e, sx, sy)) continue;
-        const lead = other ? (SOFT[e.t] > soft || (SOFT[e.t] === soft && fam(e) > fam(d))) : SOFT[e.t] > soft || (SOFT[e.t] === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
+        const se = SOFT[e.t] || 0, lead = other ? (se > soft || (se === soft && fam(e) > fam(d))) : se > soft || (se === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
         tg.globalCompositeOperation = 'destination-in'; tg.drawImage(smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
         g.drawImage(tmp, 0, 0);
       }
@@ -503,6 +503,9 @@
     if (m.desert && /^(minerals|ores|fossils|charms|general)$/.test(k)) return `${k}_desert`;
     if (k === 'store_tea' && m.marsh) return 'store_tea_marsh';
     if (k === 'mallx') return 'mall';
+    // release 39: each region's own Training Center and, in the desert and the sky, their own Tool Shops
+    if (k === 'training') return { emberfall: 'training_ember', azure: 'training_coast', frostveil: 'training_snow', duskmire: 'training_marsh', solstice: 'training_dune', celestial: 'training_halo' }[m.id] || 'training';
+    if (k === 'toolshop' && (m.id === 'solstice' || m.id === 'celestial')) return m.id === 'solstice' ? 'toolshop_dune' : 'toolshop_halo';
     return BINDEX && BINDEX[k] ? k : null;
   }
   function smoke(g, x, y, size, dark, drift, k, now) {   // puffs rising, spreading, thinning and leaning with the wind
