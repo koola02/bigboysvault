@@ -1294,3 +1294,94 @@ span.wt-mini { cursor: default; }
 .wa-menu-btn { background: rgba(255,255,255,.88); }
 .wa-a { background: rgba(240,196,80,.6); }
 .wa-b { background: rgba(255,255,255,.26) !important; }
+
+/* ---------------------------------------------------------------- release 36a
+   The owner: the menu's three circles red, yellow and green with a thin black outline and black icons; the icons on top
+   light grey; "Apply that design to the rest of the menu and trainer menu": buttons, chips, the Pokémon's circles and
+   faces the same (thin black outline, red / yellow / green, light grey for the quiet ones). Filters: two fields and
+   + Filter. On the map: the Menu a Poké Ball; the trainer and Buddy card, the coins and the clock without a background
+   (a soft dark outline on their words instead), the card a little bigger; the coins and the clock above the Poké Ball. */
+.wa { --c-red: #e53935; --c-yel: #fdd835; --c-grn: #43a047; --c-ink: #111; --c-lg: #d9dde2; --c-dg: #3a414c;
+  --outline: 0 0 2px rgba(0,0,0,.95), 0 1px 3px rgba(0,0,0,.8), 0 0 8px rgba(0,0,0,.35); }
+/* the menu's front page and its corner icons */
+.wm-circle .wm-ico { box-shadow: 0 6px 16px rgba(0,0,0,.25), inset 0 0 0 1.5px var(--c-ink); }
+.wm-circle .wm-ico svg { stroke: var(--c-ink); stroke-width: 2; }
+.wm-cico, .wm-cico.chronicle, .wm-cico.settings, .wm-cico.kb, .wm-cico.arcade, .wm .wa-x { background: var(--c-lg); color: var(--c-dg); }
+.wm-cico svg { stroke: var(--c-dg); }
+/* buttons and chips in the menus */
+.wm .wa-btn:not(.ghost):not(.danger), .ws-modal .wa-btn:not(.ghost):not(.danger) { background: var(--c-yel); color: var(--c-ink); box-shadow: inset 0 0 0 1.5px var(--c-ink); }
+.wm .wa-btn.danger, .ws-modal .wa-btn.danger { background: var(--c-red); color: var(--c-ink); box-shadow: inset 0 0 0 1.5px var(--c-ink); }
+.wm .wa-btn.ghost, .ws-modal .wa-btn.ghost { background: var(--c-lg); color: var(--c-dg); box-shadow: none; }
+.wm .wa-btn:disabled { filter: none; opacity: .5; }
+.wm .wa-chip { background: var(--c-lg); color: var(--c-dg); }
+.wm .wa-chip[aria-pressed="true"] { background: var(--c-yel); color: var(--c-ink); box-shadow: inset 0 0 0 1.5px var(--c-ink); }
+.wm-tabs button[aria-selected="true"]::after { background: var(--c-yel); }
+/* the Pokémon's circles, faces and marks */
+.ws-pic, .wd-e img { box-shadow: inset 0 0 0 1.5px rgba(17,17,17,.85); }
+.ws-cell.picked .ws-pic { box-shadow: inset 0 0 0 1.5px var(--c-ink), 0 0 0 3px var(--c-yel); }
+.ws-tick { background: var(--c-yel); color: var(--c-ink); box-shadow: 0 0 0 1.5px var(--c-ink); }
+.wa-face { box-shadow: 0 0 0 1.5px var(--c-ink); }
+.wk-mark span, .wt-badge i { box-shadow: inset 0 0 0 1.5px var(--c-ink); }
+.ws-lead { color: var(--c-yel) !important; }
+/* filters: two fields, then + Filter */
+.wf { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 8px; }
+.wf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wf-row input { flex: 1 1 150px; min-width: 0; user-select: text; -webkit-user-select: text; }
+.wf-row select { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.wf-row.two select { max-width: 48%; }
+.wf-row input, .wf-row select { min-height: 42px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255,255,255,.12); color: #fff; font: 700 .9rem var(--font); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
+.wf-row input::placeholder { color: rgba(255,255,255,.6); }
+.wf-row select option { color: #111; }
+.wf-add { display: inline-flex; align-items: center; gap: 4px; min-height: 42px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--c-yel); color: var(--c-ink); font: 800 .86rem var(--font); box-shadow: inset 0 0 0 1.5px var(--c-ink); cursor: pointer; white-space: nowrap; }
+.wf-add span { font-size: 1.1rem; line-height: 1; }
+.wf-add[hidden], .wf-chips[hidden] { display: none; }
+.wf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 6px 0 12px; border: 0; border-radius: 999px; background: var(--c-lg); color: var(--c-dg); font: 700 .8rem var(--font); box-shadow: inset 0 0 0 1.5px var(--c-ink); cursor: pointer; }
+.wf-chip b { color: var(--c-ink); }
+.wf-chip i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c-ink); color: #fff; font: 800 .66rem/1 var(--font); font-style: normal; }
+.wf-add:focus-visible, .wf-chip:focus-visible, .wf-opt:focus-visible { outline: 3px solid var(--c-yel); outline-offset: 2px; }
+.wf-list { display: flex; flex-direction: column; gap: 6px; max-height: 56vh; overflow-y: auto; }
+.wf-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: rgba(255,255,255,.1); color: #fff; font: 700 .95rem var(--font); text-align: left; cursor: pointer; }
+.wf-opt i { font-style: normal; opacity: .7; }
+.wf-opt small { color: rgba(255,255,255,.7); font-weight: 700; }
+.wf-pick .ws-modal-in { width: min(680px, 100%); max-height: 92%; }
+.wf-pick .ws-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 560px) { .wf-pick .ws-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } }
+/* teams */
+.wt-teams { display: flex; flex-direction: column; gap: 12px; }
+.wt-team-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.wt-team-h h3 { margin: 0; }
+.wt-team-h h3 small { color: rgba(255,255,255,.65); font-weight: 700; }
+.wm-card.wt-team.on { box-shadow: inset 0 0 0 2px var(--c-grn); }
+.wt-active { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; background: var(--c-grn); color: var(--c-ink); font: 800 .76rem/1 var(--font); box-shadow: inset 0 0 0 1.5px var(--c-ink); }
+.wf-opt .wt-active { min-height: 22px; margin-left: 8px; padding: 0 8px; font-size: .66rem; }
+.ws-addcell { cursor: pointer; }
+.ws-addcell .ws-pic { background: none; box-shadow: none; border: 2px dashed rgba(255,255,255,.55); box-sizing: border-box; }
+.ws-addcell .ws-pic::after { display: none; }
+.ws-addcell .ws-pic i { font: 300 2.6rem/1 var(--font); font-style: normal; color: rgba(255,255,255,.85); }
+/* the Buddy tab */
+.wt-bud-pic { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wa-face.huge { width: 128px; height: 128px; }
+.wa-face.huge img { width: 160px; height: 160px; }
+.wt-bud-acts { flex-wrap: wrap; }
+/* the map: the Menu a Poké Ball, the coins and the clock above it; the card, coins and clock without a background */
+.wa-top .wa-menu-btn { top: calc(max(8px, env(safe-area-inset-top)) + 58px); width: 48px; height: 48px; min-height: 0; padding: 0; border-radius: 50%; background: none !important; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.wa-menu-btn svg { display: block; width: 48px; height: 48px; }
+.wa-menu-btn[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--c-red); color: #fff; font: 800 .7rem/20px var(--font); text-align: center; box-shadow: 0 0 0 1.5px var(--c-ink); }
+.wa-top .wa-hud-money { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); padding: 0; background: none !important; box-shadow: none; color: #fff; font: 800 .82rem/1.4 var(--font); text-shadow: var(--outline) !important; }
+.wa-hud-money::before { width: 14px; height: 14px; box-shadow: inset 0 0 0 1px #7a5210, 0 0 0 1px rgba(0,0,0,.5); }
+.wa-clock, .wa-clock:not(.night), .wa-clock.night { top: calc(var(--mmtop) + 24px); left: auto; right: max(10px, env(safe-area-inset-right)); width: auto; padding: 0; background: none !important; box-shadow: none !important; color: #fff; text-shadow: var(--outline); }
+.wa-clock b, .wa-clock small { text-align: right; }
+.wa-clock-dial { box-shadow: 0 0 0 1.5px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5); }
+.wa-hud-card, .wa-top .wa-hud-card { padding: 0; background: none !important; box-shadow: none !important; color: #fff; gap: 8px; }
+.wa-hud-card .wa-face { width: 42px; height: 42px; }
+.wa-hud-card .wa-face canvas { width: 63px !important; height: 79px !important; }
+.wa-hud-card .wa-face.bud img { width: 58px; height: 58px; }
+.wa-hud-card .wa-hud-t b { font-size: .9rem; color: #fff; text-shadow: var(--outline) !important; }
+.wa-hud-card .wa-hud-t small { font-size: .74rem; color: #fff; text-shadow: var(--outline) !important; }
+.wa-top { padding-right: calc(max(10px, env(safe-area-inset-right)) + 86px); }
+.wa-top .wa-hud-me { flex: 0 1 auto; min-width: 0 !important; max-width: 100%; }
+.wa-hud-card { min-width: 0; max-width: 100%; }
+.wa-hud-card .wa-faces { flex: none; }
+.wa-hud-card .wa-hud-t { min-width: 0; }
+.wa-hud-card .wa-hud-t b { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }

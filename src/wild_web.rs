@@ -471,6 +471,12 @@ fn run(s: &mut Save, what: &str, body: &Value, now: i64, locked: &[u64]) -> Resu
             let ids: Vec<u64> = body["ids"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64()).collect()).unwrap_or_default();
             wild::set_party(s, &ids).map(|_| vec![])
         }
+        // Release 36a: three teams.
+        "team" => {
+            let ids: Vec<u64> = body["ids"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64()).collect()).unwrap_or_default();
+            wild::set_team(s, body["team"].as_u64().unwrap_or(99) as usize, &ids)
+        }
+        "team_choose" => wild::choose_team(s, body["team"].as_u64().unwrap_or(99) as usize),
         _ => Err("That isn't something you can do here.".into()),
     }
 }

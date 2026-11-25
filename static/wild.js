@@ -3482,21 +3482,31 @@
       h('dl', { class: 'wm-facts' }, R.tiers.flatMap((t) => [h('dt', null, rarityChip(t.key, true)), h('dd', null, `${t.pct < 1 ? t.pct.toFixed(2) : t.pct.toFixed(1)}%`)])));
   }
   // The Chronicle (Menu): the threads the trainer has picked up, in their own words, and the history they've found.
-  const chronState = { kind: '' };
-  function threadsTab(body, _, show) {
+  const chronState = { kind: '', q: '', state: '', region: '' };
+  function threadsTab(body) {
     const T0 = (S.story && S.story.threads) || [];
-    const list = T0.filter((t) => !chronState.kind || t.kind === chronState.kind);
-    body.append(h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['', 'All'], ['main', 'Main'], ['side', 'Side']].map(([v, l]) =>
-      h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(chronState.kind === v), onclick: () => { chronState.kind = v; show('threads'); } }, l))));
-    if (!list.length) { body.append(h('p', { class: 'ws-note' }, 'No threads yet. Talk to the people you meet. Some of them have stories.')); return; }
+    if (!T0.length) { body.append(h('p', { class: 'ws-note' }, 'No threads yet. Talk to the people you meet. Some of them have stories.')); return; }
     const regionName = (i) => ((D.regions || [])[i] || {}).name || '';
     const card = (t) => h('article', { class: `wc-thread ${t.done ? 'done' : ''}` },
       h('div', { class: 'wc-head' }, h('b', null, t.title), h('span', { class: `wc-kind ${t.kind}` }, t.kind === 'main' ? 'Main' : 'Side')),
       h('small', { class: 'wc-where' }, `${regionName(t.region)} · ${t.done ? t.outcome : `Step ${t.step + 1} Of ${t.steps}`}`),
       h('p', null, t.note));
-    const open = list.filter((t) => !t.done), done = list.filter((t) => t.done);
-    if (open.length) body.append(h('h3', { class: 'wc-h' }, `Open · ${open.length}`), ...open.map(card));
-    if (done.length) body.append(h('h3', { class: 'wc-h' }, `Finished · ${done.length}`), ...done.map(card));
+    const out = h('div');
+    const regions = [...new Set(T0.map((t) => t.region))].sort((x, y) => x - y);
+    const paint = () => {
+      const w = chronState.q.trim().toLowerCase();
+      const list = T0.filter((t) => (!chronState.kind || t.kind === chronState.kind) && (!w || `${t.title} ${t.note}`.toLowerCase().includes(w))
+        && (!chronState.state || (chronState.state === 'done') === !!t.done) && (chronState.region === '' || String(t.region) === chronState.region));
+      const open = list.filter((t) => !t.done), done = list.filter((t) => t.done);
+      out.replaceChildren();
+      if (!list.length) out.append(h('p', { class: 'wm-empty' }, 'No threads match.'));
+      if (open.length) out.append(h('h3', { class: 'wc-h' }, `Open · ${open.length}`), ...open.map(card));
+      if (done.length) out.append(h('h3', { class: 'wc-h' }, `Finished · ${done.length}`), ...done.map(card));
+    };
+    // (release 36a: a search and Main or Side; + Filter for how far along and the region)
+    body.append(filterBar(chronState, { q: 'q', ph: 'Search Threads', label: 'Search Your Threads', main: { key: 'kind', label: 'Show', opts: [['', 'All Threads'], ['main', 'Main'], ['side', 'Side']] },
+      cats: [{ key: 'state', label: 'Progress', opts: [['open', 'Open'], ['done', 'Finished']] }, { key: 'region', label: 'Region', opts: regions.map((r) => [String(r), regionName(r)]) }], change: paint }), out);
+    paint();
   }
   function historyTab(body) {
     const st = D.story || {}, found = new Set((S.story && S.story.lore) || []);
@@ -4377,18 +4387,18 @@
     book: '<svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6M9 10.5h6"/></svg>',
   };
   const MENU_PARTS = [
-    ['storage', 'Pokémon Storage', 'ball', [['team', 'Pokémon'], ['card', 'My Card'], ['other', 'Other Storages']]],
+    ['storage', 'Pokémon Storage', 'ball', [['team', 'Pokémon'], ['teams', 'Teams'], ['card', 'My Card'], ['other', 'Other Storages']]], // release 36a: Teams
     ['dex', 'Pokédex', 'dex', null],
     ['chronicle', 'Chronicle', 'book', [['threads', 'Threads'], ['history', 'History']]], // release 23e
     ['bag', 'Bag', 'bag', null],
-    ['trainers', 'Trainers', 'people', [['trainer', 'My Trainer'], ['characters', 'Characters'], ['trainers', 'Other Trainers'], ['trades', 'Trades']]],
+    ['trainers', 'Trainers', 'people', [['trainer', 'My Trainer'], ['buddy', 'Buddy'], ['characters', 'Characters'], ['trainers', 'Other Trainers'], ['trades', 'Trades']]], // release 36a: Buddy
     ['settings', 'Settings', 'gear', null],
     ['kb', 'Knowledge Base', 'book', null], // the vault's admins only (release 18m)
   ];
-  const PART_OF = { threads: 'chronicle', history: 'chronicle', home: 'home', team: 'storage', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', marttools: 'shop', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', characters: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
+  const PART_OF = { threads: 'chronicle', history: 'chronicle', home: 'home', team: 'storage', teams: 'storage', buddy: 'trainers', mon: 'storage', card: 'storage', other: 'storage', dex: 'dex', entry: 'dex', bag: 'bag', item: 'bag', tool: 'bag', marttools: 'shop', toolshop: 'shop', apshop: 'shop', trainer: 'trainers', characters: 'trainers', trainers: 'trainers', tcard: 'trainers', offer: 'trainers', trades: 'trainers', settings: 'settings', kb: 'kb', kbmon: 'kb', shop: 'shop' };
   function menuParts() { return MENU_PARTS.filter((x) => x[0] !== 'kb' || ROOT.dataset.lab === 'true'); }
   const CORNER = ['chronicle', 'settings', 'kb']; // (by the close button, as icons)
-  const HOME_COLOURS = { storage: '#ef5350', dex: '#ff9f43', bag: '#7c5cff' };
+  const HOME_COLOURS = { storage: '#e53935', dex: '#fdd835', bag: '#43a047' }; // release 36a: red, yellow and green
   function openMenu(tab = 'home', detail) {
     if (!S || !S.starter) return;
     savePos();
@@ -4399,7 +4409,7 @@
     const summary = h('div', { class: 'wm-me' });
     const close = () => {
       // (release 33e: an emptied team must be chosen again first)
-      if (teamDraft && !S.party.length) { toast('Choose at least one Pokémon for your team first.', 3200); show('team'); return; }
+      if (teamDraft && !S.party.length) { toast('Choose at least one Pokémon for your team first.', 3200); show('teams'); return; }
       teamDraft = false;
       root.remove(); closeMenuHook = null; mode = 'world'; snd.ui('close'); updateHud(); playLater();
     };
@@ -4435,7 +4445,7 @@
       body.replaceChildren();
       if (t === 'tcard' || t === 'offer') titleEl.textContent = t === 'offer' ? 'New Trade' : arg.name;
       const foot = () => body.append(h('p', { class: 'wm-flags' }, 'Unofficial Fan Project · Free to Play Only'));
-      const done = ({ marttools: martToolsTab, threads: threadsTab, history: historyTab, home: menuHome, characters: charactersTab, team: teamTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
+      const done = ({ marttools: martToolsTab, threads: threadsTab, history: historyTab, home: menuHome, characters: charactersTab, team: teamTab, teams: teamsTab, buddy: buddyTab, card: cardTab, other: otherTab, dex: dexTab, bag: bagTab, item: itemPage, tool: toolPage, toolshop: toolShopTab, apshop: apShopTab, trainer: trainerTab, shop: shopTab, mon: monDetail, entry: dexEntry, trainers: trainersTab, tcard: trainerCard, trades: tradesTab, offer: offerFlow, settings: settingsTab, kb: kbTab, kbmon: kbMon })[t](body, arg, show);
       if (done && done.then) done.then(foot); else foot();
       root.querySelector('.wm-body').scrollTop = 0;
     };
@@ -4475,8 +4485,8 @@
   }
   async function kbTab(body, _, show) {
     if (!(await kbLoad(body))) return;
-    const views = h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['mons', 'Pokémon'], ['tiers', 'Rarities'], ['levels', 'Levels']].map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(kbState.view === v), onclick: () => { kbState.view = v; show('kb'); } }, l)));
-    body.append(views);
+    const VIEWS = { key: 'view', label: 'Show', opts: [['mons', 'Pokémon'], ['tiers', 'Rarities'], ['levels', 'Levels']] };
+    if (kbState.view !== 'mons') body.append(filterBar(kbState, { main: VIEWS, change: () => show('kb') }));
     if (kbState.view === 'tiers') {
       const regions = KB.regions.slice(0, 3);
       body.append(
@@ -4500,7 +4510,6 @@
       return;
     }
     const table = h('div'), count = h('p', { class: 'wd-count' });
-    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { kbState[key] = e.target.value; kbState.shown = 60; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: kbState[key] === String(v) }, l)));
     const paint = () => {
       const q = kbState.q.trim().toLowerCase().replace(/^#?0*/, '');
       const list = KB.mons.filter((m) => {
@@ -4519,11 +4528,9 @@
       table.replaceChildren(kbTable(['Pokémon', 'Rarity', 'Lowest Level', 'Places'], rows),
         list.length > kbState.shown ? h('button', { type: 'button', class: 'wa-btn ghost sm wk-more', onclick: () => { kbState.shown += 120; paint(); } }, 'Show More') : null);
     };
-    body.append(h('div', { class: 'wd-tools' },
-      h('input', { type: 'search', placeholder: 'Name Or Number', value: kbState.q, 'aria-label': 'Search Pokémon', oninput: (e) => { kbState.q = e.target.value; kbState.shown = 60; paint(); } }),
-      sel('region', 'All Regions', KB.regions.map((r, i) => [String(i), r])),
-      sel('rarity', 'All Rarities', KB.tiers.map((t) => [t.key, tierName(t.key)])),
-      sel('met', 'Wild Or Not', [['wild', 'Met In The Wild'], ['not', 'Not In The Wild']])), count, table);
+    body.append(filterBar(kbState, { q: 'q', ph: 'Name Or Number', label: 'Search Pokémon', main: VIEWS,
+      cats: [{ key: 'region', label: 'Region', opts: KB.regions.map((r, i) => [String(i), r]) }, { key: 'rarity', label: 'Rarity', opts: KB.tiers.map((t) => [t.key, tierName(t.key)]) }, { key: 'met', label: 'Wild Or Not', opts: [['wild', 'Met In The Wild'], ['not', 'Not In The Wild']] }],
+      change: () => { if (kbState.view !== 'mons') { show('kb'); return; } kbState.shown = 60; paint(); } }), count, table);
     paint();
   }
   async function kbMon(body, key, show) {
@@ -4681,59 +4688,142 @@
     (document.querySelector('.wm') || LAYER).append(layer);
   }
   const hpLine = (p) => h('div', { class: 'wb-hp' }, h('div', { class: 'track' }, h('div', { class: `fill ${hpClass(p.hp, p.max)}`, style: `width:${(100 * p.hp) / Math.max(1, p.max)}%;transition:none` })));
+  // ------------------------------------------------------------ filters (release 36a)
+  // The owner: "The filters scattering all over menu - organize them in to a single or fewer fields or options. Start
+  // with 2 fields and then just select more categories to process. Apply to all tabs in mainmenu and trainer menu."
+  // Every list starts with two fields, a search and its main choice; + Filter adds one category at a time, each shown as
+  // a chip that a tap takes off. `st` keeps the choices; `o.change` repaints the list.
+  function filterBar(st, o) {
+    const box = h('div', { class: 'wf' });
+    const none = (c) => (c.none != null ? c.none : '');
+    const cats = () => (o.cats || []).filter((c) => c.opts && c.opts.length);
+    const isOn = (c) => String(st[c.key]) !== String(none(c));
+    const nameOf = (c) => { const x = c.opts.find(([k]) => String(k) === String(st[c.key])); return x ? x[1] : String(st[c.key]); };
+    const input = o.q ? h('input', { type: 'search', placeholder: o.ph || 'Search', value: st[o.q] || '', 'aria-label': o.label || o.ph || 'Search', oninput: (e) => { st[o.q] = e.target.value; o.change(); } }) : null;
+    const main = o.main ? h('select', { 'aria-label': o.main.label, title: o.main.label, onchange: (e) => { st[o.main.key] = e.target.value; o.change(); } }, o.main.opts.map(([v, l]) => h('option', { value: v, selected: String(st[o.main.key]) === String(v) }, l))) : null;
+    const add = h('button', { type: 'button', class: 'wf-add', 'aria-haspopup': 'dialog', onclick: () => pick() }, h('span', { 'aria-hidden': 'true' }, '+'), ' Filter');
+    const chips = h('div', { class: 'wf-chips' });
+    const paintChips = () => {
+      const on = cats().filter(isOn);
+      chips.replaceChildren(...on.map((c) => h('button', { type: 'button', class: 'wf-chip', 'aria-label': `Remove ${c.label}: ${nameOf(c)}`, onclick: () => { st[c.key] = none(c); paintChips(); o.change(); } },
+        h('span', null, `${c.label}: `, h('b', null, nameOf(c))), h('i', { 'aria-hidden': 'true' }, '✕'))));
+      chips.hidden = !on.length;
+      add.hidden = !cats().length || on.length >= cats().length;
+    };
+    function pick() {
+      const layer = h('div', { class: 'ws-modal wf-sheet', role: 'dialog', 'aria-label': 'Add A Filter' }), inner = h('div', { class: 'ws-modal-in' });
+      const close = () => layer.remove();
+      const first = () => inner.replaceChildren(h('h3', null, 'Add A Filter'),
+        h('div', { class: 'wf-list' }, cats().filter((c) => !isOn(c)).map((c) => h('button', { type: 'button', class: 'wf-opt', onclick: () => values(c) }, h('span', null, c.label), h('i', { 'aria-hidden': 'true' }, '›')))),
+        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: close }, 'Cancel')));
+      const values = (c) => inner.replaceChildren(h('h3', null, c.label),
+        h('div', { class: 'wf-list' }, c.opts.filter(([v]) => String(v) !== String(none(c))).map(([v, l]) => h('button', { type: 'button', class: 'wf-opt', onclick: () => { st[c.key] = v; close(); paintChips(); o.change(); } }, h('span', null, l)))),
+        h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: first }, '‹ Back')));
+      layer.addEventListener('click', (e) => { if (e.target === layer) close(); });
+      first(); layer.append(inner); (box.closest('.wm') || document.querySelector('.wm') || LAYER).append(layer);
+      const f = inner.querySelector('.wf-opt'); if (f) f.focus();
+    }
+    box.append(h('div', { class: `wf-row ${input && main ? 'two' : ''}` }, input, main, add), chips);
+    paintChips();
+    return box;
+  }
+  // The same choices for every list of your Pokémon.
+  const MON_ORDER = [['new', 'Recent'], ['strong', 'Strongest'], ['high', 'Highest Level'], ['low', 'Lowest Level'], ['rarity', 'Rarest'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']];
+  const LV_BANDS = Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`]);
+  const monCats = (where) => [
+    { key: 'show', label: 'Show', opts: [...(where ? [['team', 'On My Team'], ['storage', 'In Storage'], ['fav', 'On My Card']] : []), ['shiny', 'Shiny'], ['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['evolve', 'Can Evolve']] },
+    { key: 'type', label: 'Type', opts: Object.keys(TYPE_C).map((x) => [x, title(x)]) },
+    { key: 'rarity', label: 'Rarity', opts: MON_RARITIES.map((k) => [k, RARITY[k][0]]) },
+    { key: 'lv', label: 'Level', opts: LV_BANDS }];
+  function monsFiltered(all, st) {
+    const w = (st.q || '').trim().toLowerCase(), fav = S.favorites || [], team = new Set(S.party.map((x) => x.id)), RANK = Object.keys(RARITY);
+    const list = all.filter((p) => {
+      const s = sp(p.sp) || {};
+      if (w && !(p.call || p.name).toLowerCase().includes(w) && !p.name.toLowerCase().includes(w)) return false;
+      if (st.show === 'shiny' && !p.shiny) return false;
+      if (st.show === 'legend' && !s.legend) return false;
+      if (st.show === 'myth' && !s.myth) return false;
+      if (st.show === 'dynamax' && !s.dynamax) return false;
+      if (st.show === 'fav' && !fav.includes(p.id)) return false;
+      if (st.show === 'evolve' && !p.evolve) return false;
+      if (st.show === 'team' && !team.has(p.id)) return false;
+      if (st.show === 'storage' && team.has(p.id)) return false;
+      if (st.type && !(p.types || []).includes(st.type)) return false;
+      if (st.rarity && p.tier !== st.rarity) return false;
+      if (st.lv != null && st.lv !== '' && Math.min(9, Math.floor((p.level - 1) / 10)) !== Number(st.lv)) return false;
+      return true;
+    });
+    const by = { new: (a, b) => b.id - a.id, strong: (a, b) => statTotal(b) - statTotal(a) || b.level - a.level, high: (a, b) => b.level - a.level || b.id - a.id, low: (a, b) => a.level - b.level || b.id - a.id,
+      rarity: (a, b) => RANK.indexOf(b.tier) - RANK.indexOf(a.tier) || b.level - a.level,
+      dex: (a, b) => (a.num || a.dex) - (b.num || b.dex) || b.level - a.level, name: (a, b) => (a.call || a.name).localeCompare(b.call || b.name) }[st.sort] || ((a, b) => b.id - a.id);
+    return list.sort(by);
+  }
+  // Choosing Pokémon in a window (release 36a): several for a team, or one for a new Buddy (a tap chooses it).
+  const pickState = { q: '', sort: 'high', show: '', type: '', rarity: '', lv: '' };
+  function pickMons(heading, o) {
+    const layer = h('div', { class: 'ws-modal wf-pick', role: 'dialog', 'aria-label': heading }), chosen = [];
+    const grid = h('div', { class: 'ws-grid' }), more = h('div', { class: 'ws-more' });
+    const go = o.one ? null : h('button', { type: 'button', class: 'wa-btn', disabled: true, onclick: () => { layer.remove(); o.onDone(chosen.slice()); } }, 'Add');
+    let shown = 60;
+    const cell = (p) => {
+      const on = chosen.includes(p.id);
+      return h('button', { type: 'button', class: `ws-cell ${on ? 'picked' : ''} ${p.hp === 0 ? 'fainted' : ''}`, 'aria-pressed': o.one ? null : String(on), onclick: () => {
+        if (o.one) { layer.remove(); o.onDone([p.id]); return; }
+        const i = chosen.indexOf(p.id);
+        if (i >= 0) chosen.splice(i, 1); else if (chosen.length >= o.max) { toast(`This team has room for ${o.max} more.`); return; } else chosen.push(p.id);
+        go.disabled = !chosen.length; go.textContent = chosen.length ? `Add ${chosen.length}` : 'Add'; paint();
+      } }, h('span', { class: 'ws-pic' }, h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy', draggable: 'false' }), on ? h('span', { class: 'ws-tick', 'aria-hidden': 'true' }, '✓') : null),
+        h('b', null, p.call || p.name, gsym(p), p.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${p.level}`), typeIcons(p.types));
+    };
+    const paint = () => {
+      const list = monsFiltered([...S.party, ...(S.storage || [])].filter((p) => !(o.exclude && o.exclude.has(p.id)) && !p.away), pickState);
+      grid.replaceChildren(...list.slice(0, shown).map(cell));
+      if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
+      more.replaceChildren(...(list.length > shown ? [h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { shown += 120; paint(); } }, 'Show More')] : []));
+    };
+    layer.append(h('div', { class: 'ws-modal-in' }, h('h3', null, heading),
+      filterBar(pickState, { q: 'q', ph: 'Search By Name', label: 'Search Your Pokémon', main: { key: 'sort', label: 'Sort By', opts: MON_ORDER }, cats: monCats(true), change: () => { shown = 60; paint(); } }),
+      h('div', { class: 'wf-pick-list' }, grid, more),
+      h('div', { class: 'wa-ask-row' }, go, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => layer.remove() }, 'Cancel'))));
+    layer.addEventListener('click', (e) => { if (e.target === layer) layer.remove(); });
+    (document.querySelector('.wm') || LAYER).append(layer);
+    paint();
+  }
+  // Which team (release 36a): the active one marked.
+  const teamIdsOf = (k) => (k === (S.team_on || 0) ? S.party.map((x) => x.id) : ((S.teams || [])[k] || []).filter((id) => allMine().some((m) => m.id === id)));
+  function chooseTeam(heading, then) {
+    const layer = h('div', { class: 'ws-modal', role: 'dialog', 'aria-label': heading });
+    layer.append(h('div', { class: 'ws-modal-in' }, h('h3', null, heading),
+      h('div', { class: 'wf-list' }, [0, 1, 2].map((k) => h('button', { type: 'button', class: 'wf-opt', onclick: () => { layer.remove(); then(k); } },
+        h('span', null, `Team ${k + 1}`, k === (S.team_on || 0) ? h('small', { class: 'wt-active' }, 'Active') : null), h('small', null, `${teamIdsOf(k).length} Of 6`)))),
+      h('div', { class: 'wa-ask-row' }, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => layer.remove() }, 'Cancel'))));
+    layer.addEventListener('click', (e) => { if (e.target === layer) layer.remove(); });
+    (document.querySelector('.wm') || LAYER).append(layer);
+  }
+  // Adds Pokémon to a team (as many as it has room for).
+  async function addToTeam(k, ids) {
+    const team = teamIdsOf(k), add = ids.filter((x) => !team.includes(x) && !(allMine().find((m) => m.id === x) || {}).away);
+    if (!add.length) { toast(`Those are on Team ${k + 1} already.`); return false; }
+    const room = 6 - team.length;
+    if (room <= 0) { toast(`Team ${k + 1} is full: 6 Pokémon. Remove some first.`, 3200); return false; }
+    if (add.length > room) toast(`A team holds 6: only the first ${room} went.`, 3200);
+    try { await api('team', { team: k, ids: [...team, ...add.slice(0, room)] }); if (k === (S.team_on || 0)) teamDraft = false; return true; } catch (e) { toast(e.message, 3200); return false; }
+  }
+  // Pokémon (release 36a: the team has its own tab now): every Pokémon you have with you, to open, choose or carry.
   function teamTab(body, _, show) {
     applyDraft();
     const st = storeState;
     const pick = { where: '', ids: new Set() };
-    const filters = h('div', { class: 'ws-filters' }), teamBox = h('div'), grid = h('div', { class: 'ws-grid' }), count = h('p', { class: 'wd-count' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
-    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; st.shown = 60; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === String(v) }, l)));
-    const SHOW = [['', 'All'], ['team', 'On My Team'], ['storage', 'In Storage'], ['fav', 'On My Card'], ['shiny', 'Shiny'], ['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['evolve', 'Can Evolve']];
-    const LV = Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`]);
-    const ORDER = [['new', 'Recent'], ['strong', 'Strongest'], ['high', 'Highest Level'], ['low', 'Lowest Level'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']];
-    const chips = h('div', { class: 'wa-chips ws-chips', role: 'group', 'aria-label': 'Show' });
-    const drawChips = () => chips.replaceChildren(...SHOW.map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String((st.show || '') === v), onclick: () => { st.show = v; st.shown = 60; drawChips(); paint(); } }, l)));
-    drawChips();
-    filters.append(
-      h('div', { class: 'wd-tools' }, h('input', { type: 'search', placeholder: 'Search By Name', value: st.q, 'aria-label': 'Search Your Pokémon', oninput: (e) => { st.q = e.target.value; st.shown = 60; paint(); } }),
-        h('select', { 'aria-label': 'Order', onchange: (e) => { st.sort = e.target.value; paint(); } }, ORDER.map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l)))),
-      chips,
-      h('div', { class: 'wd-tools' }, sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])), sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])), sel('lv', 'All Levels', LV)));
-    const refresh = () => { applyDraft(); paintTeam(); paint(); paintBar(); };
+    const grid = h('div', { class: 'ws-grid' }), count = h('p', { class: 'wd-count' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
+    const refresh = () => { applyDraft(); paint(); paintBar(); };
     const choose = (where, id) => { if (pick.where && pick.where !== where) return; pick.where = where; if (pick.ids.has(id)) pick.ids.delete(id); else pick.ids.add(id); if (!pick.ids.size) pick.where = ''; markPicked(body, pick); paintBar(); };
     const clear = () => { pick.where = ''; pick.ids.clear(); refresh(); };
-    const how = (where, p, extra) => ({ where, picking: pick.where === where, picked: pick.where === where && pick.ids.has(p.id),
+    const how = (where, p) => ({ where, picking: pick.where === where, picked: pick.where === where && pick.ids.has(p.id),
       onTap: () => { if (pick.where) choose(where, p.id); else { monFrom = 'team'; show('mon', p.id); } },
-      onLong: () => { if (!pick.where || pick.where === where) { if (!pick.ids.has(p.id)) choose(where, p.id); } }, ...(extra || {}),
-      ...(extra && extra.onDragStart ? { onDragStart: (e) => { pick.where = ''; pick.ids.clear(); markPicked(body, pick); paintBar(); extra.onDragStart(e); } } : {}) });
-    const setTeam = async (ids) => {
-      if (!ids.length) { teamDraft = true; applyDraft(); clear(); toast('Your team is empty. Choose its new Pokémon before you leave the menu.', 3600); return; }
-      try { await api('party', { ids }); teamDraft = false; clear(); } catch (e) { toast(e.message, 3200); }
-    };
-    const carry = carrier(teamBox, () => S.party.map((x) => x.id), (ids) => setTeam(ids));
-    function paintTeam() {
-      const tg = h('div', { class: 'ws-grid ws-team' }, S.party.map((p, i) => {
-        const need = fitsOwned(p).find((u) => u[1] === 'cure' || u[1] === 'revive' || (u[1] === 'heal' && p.hp < p.max * 0.6));
-        const fix = need && !pick.where ? h('button', { type: 'button', class: 'wm-quick fix ws-fix', 'aria-label': `${itemName(need[0])}: ${useWhy(need[0], need[1], p)}`, onclick: () => useOn(need[0], p.id, body, () => show('team')) }, itemIcon(need[0]), h('span', null, h('b', null, itemName(need[0])), h('small', null, useWhy(need[0], need[1], p)))) : null;
-        return h('div', { class: 'ws-slot' }, monCell(p, show, h('div', null, i === 0 ? h('small', { class: 'ws-lead' }, 'Leader') : null, hpLine(p)), how('team', p, carry(p.id))), fix);
-      }));
-      teamBox.replaceChildren(...[h('h3', { class: 'wm-h3' }, `Team · ${S.party.length} Of 6`), S.party.length ? tg : h('p', { class: 'wm-empty' }, 'Your team is empty. Hold a Pokémon below to choose up to 6, then Add To Team.'),
-        S.party.length > 1 && !pick.where ? h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it; hold and move it to change its place. The first one leads.') : null].filter(Boolean));
-    }
+      onLong: () => { if (!pick.where || pick.where === where) { if (!pick.ids.has(p.id)) choose(where, p.id); } } });
     function paintBar() {
       const n = pick.ids.size, ids = [...pick.ids];
       if (!pick.where) { barBox.replaceChildren(); return; }
-      if (pick.where === 'team') {
-        barBox.replaceChildren(pickBar(n, [h('button', { type: 'button', class: 'wa-btn sm', onclick: () => setTeam(S.party.map((x) => x.id).filter((x) => !pick.ids.has(x))) }, 'Remove From Team')], clear));
-        return;
-      }
-      const addTeam = () => {
-        const team = S.party.map((x) => x.id), add = ids.filter((x) => !team.includes(x) && !(allMine().find((m) => m.id === x) || {}).away);
-        if (!add.length) { toast('Those are on your team already.'); return; }
-        const room = 6 - team.length;
-        if (room <= 0) { toast('Your team is full: 6 Pokémon. Remove some first.', 3200); return; }
-        if (add.length > room) toast(`Your team holds 6: only the first ${room} went.`, 3200);
-        setTeam([...team, ...add.slice(0, room)]);
-      };
       const addCard = async () => {
         const fav = S.favorites || [], add = ids.filter((x) => !fav.includes(x)), room = 5 - fav.length;
         if (!add.length) { toast('Those are on your card already.'); return; }
@@ -4743,38 +4833,68 @@
       };
       barBox.replaceChildren(pickBar(n, [
         h('button', { type: 'button', class: 'wa-btn sm danger', onclick: () => transferChosen(ids, clear) }, 'Transfer'),
-        h('button', { type: 'button', class: 'wa-btn sm', onclick: addTeam }, 'Add To Team'),
+        h('button', { type: 'button', class: 'wa-btn sm', onclick: () => chooseTeam('Add To Which Team?', async (k) => { if (await addToTeam(k, ids)) { toast(`Added to Team ${k + 1}.`); clear(); } }) }, 'Add To Team'),
         h('button', { type: 'button', class: 'wa-btn sm', onclick: addCard }, 'Add To Card')], clear));
     }
     const paint = () => {
-      const all = [...S.party, ...(S.storage || [])];
-      const w = st.q.trim().toLowerCase(), fav = S.favorites || [], team = new Set(S.party.map((x) => x.id));
-      const list = all.filter((p) => {
-        const s = sp(p.sp) || {};
-        if (w && !(p.call || p.name).toLowerCase().includes(w) && !p.name.toLowerCase().includes(w)) return false;
-        if (st.show === 'shiny' && !p.shiny) return false;
-        if (st.show === 'legend' && !s.legend) return false;
-        if (st.show === 'myth' && !s.myth) return false;
-        if (st.show === 'dynamax' && !s.dynamax) return false;
-        if (st.show === 'fav' && !fav.includes(p.id)) return false;
-        if (st.show === 'evolve' && !p.evolve) return false;
-        if (st.show === 'team' && !team.has(p.id)) return false;
-        if (st.show === 'storage' && team.has(p.id)) return false;
-        if (st.type && !(p.types || []).includes(st.type)) return false;
-        if (st.rarity && p.tier !== st.rarity) return false;
-        if (st.lv !== '' && Math.min(9, Math.floor((p.level - 1) / 10)) !== Number(st.lv)) return false;
-        return true;
-      });
-      const by = { new: (a, b) => b.id - a.id, strong: (a, b) => statTotal(b) - statTotal(a) || b.level - a.level, high: (a, b) => b.level - a.level || b.id - a.id, low: (a, b) => a.level - b.level || b.id - a.id,
-        dex: (a, b) => (a.num || a.dex) - (b.num || b.dex) || b.level - a.level, name: (a, b) => (a.call || a.name).localeCompare(b.call || b.name) }[st.sort] || ((a, b) => b.id - a.id);
-      list.sort(by);
+      const list = monsFiltered([...S.party, ...(S.storage || [])], st);
       count.textContent = `Showing ${Math.min(list.length, st.shown)} Of ${list.length} · Storage ${(S.storage || []).length}${S.storage_cap ? ` Of ${S.storage_cap}` : ''}`;
       grid.replaceChildren(...list.slice(0, st.shown).map((p) => monCell(p, show, null, how('all', p))));
       if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
       more.replaceChildren(...(list.length > st.shown ? [h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { st.shown += 120; paint(); } }, 'Show More')] : []));
     };
-    body.append(filters, teamBox, h('h3', { class: 'wm-h3' }, 'All Pokémon'), h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it, then tap more: Transfer, Add To Team or Add To Card.'), count, grid, more, barBox);
+    body.append(filterBar(st, { q: 'q', ph: 'Search By Name', label: 'Search Your Pokémon', main: { key: 'sort', label: 'Sort By', opts: MON_ORDER }, cats: monCats(true), change: () => { st.shown = 60; paint(); } }),
+      h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it, then tap more: Transfer, Add To Team or Add To Card.'), count, grid, more, barBox);
     refresh();
+  }
+  // Teams (release 36a, the owner: "Relocate the team to a new tab - in between Pokemon and My Card. Add an option to
+  // create 2 more 6-team. Each team card has Select as Active team. Once selective, other teams will automatically
+  // unselected"): three teams of six; the active one is the team you walk and battle with.
+  function teamsTab(body, _, show) {
+    applyDraft();
+    const on = S.team_on || 0, pick = { where: '', ids: new Set() };
+    const box = h('div', { class: 'wt-teams' }), barBox = h('div', { class: 'ws-barbox' });
+    const byId = (id) => allMine().find((p) => p.id === id);
+    const clear = () => { pick.where = ''; pick.ids.clear(); applyDraft(); paint(); paintBar(); };
+    const save = async (k, ids) => {
+      if (k === on && !ids.length) { teamDraft = true; applyDraft(); clear(); toast('Your team is empty. Choose its new Pokémon before you leave the menu.', 3600); return; }
+      try { await api('team', { team: k, ids }); if (k === on) teamDraft = false; clear(); } catch (e) { toast(e.message, 3200); }
+    };
+    const choose = (where, id) => { if (pick.where && pick.where !== where) return; pick.where = where; if (pick.ids.has(id)) pick.ids.delete(id); else pick.ids.add(id); if (!pick.ids.size) pick.where = ''; markPicked(body, pick); paintBar(); };
+    const how = (where, p, extra) => ({ where, picking: pick.where === where, picked: pick.where === where && pick.ids.has(p.id),
+      onTap: () => { if (pick.where) choose(where, p.id); else { monFrom = 'teams'; show('mon', p.id); } },
+      onLong: () => { if (!pick.where || pick.where === where) { if (!pick.ids.has(p.id)) choose(where, p.id); } }, ...(extra || {}),
+      ...(extra && extra.onDragStart ? { onDragStart: (e) => { pick.where = ''; pick.ids.clear(); markPicked(body, pick); paintBar(); extra.onDragStart(e); } } : {}) });
+    function paintBar() {
+      if (!pick.where) { barBox.replaceChildren(); return; }
+      const k = Number(pick.where.slice(1));
+      barBox.replaceChildren(pickBar(pick.ids.size, [h('button', { type: 'button', class: 'wa-btn sm', onclick: () => save(k, teamIdsOf(k).filter((x) => !pick.ids.has(x))) }, 'Remove From Team')], () => { pick.where = ''; pick.ids.clear(); markPicked(body, pick); paintBar(); }));
+    }
+    function paint() {
+      box.replaceChildren(...[0, 1, 2].map((k) => {
+        const ids = teamIdsOf(k), mons = ids.map(byId).filter(Boolean), active = k === on, where = `t${k}`;
+        const grid = h('div', { class: `ws-grid ws-team ${active ? 'on' : ''}` });
+        const carry = carrier(grid, () => teamIdsOf(k), (l) => save(k, l));
+        grid.append(...mons.map((p, i) => {
+          const need = active ? fitsOwned(p).find((u) => u[1] === 'cure' || u[1] === 'revive' || (u[1] === 'heal' && p.hp < p.max * 0.6)) : null;
+          const fix = need && !pick.where ? h('button', { type: 'button', class: 'wm-quick fix ws-fix', 'aria-label': `${itemName(need[0])}: ${useWhy(need[0], need[1], p)}`, onclick: () => useOn(need[0], p.id, body, () => show('teams')) }, itemIcon(need[0]), h('span', null, h('b', null, itemName(need[0])), h('small', null, useWhy(need[0], need[1], p)))) : null;
+          return h('div', { class: 'ws-slot' }, monCell(p, show, h('div', null, i === 0 && active ? h('small', { class: 'ws-lead' }, 'Leader') : null, hpLine(p)), how(where, p, carry(p.id))), fix);
+        }));
+        if (mons.length < 6 && !pick.where) grid.append(h('button', { type: 'button', class: 'ws-cell ws-addcell', 'aria-label': `Add Pokémon To Team ${k + 1}`, onclick: () => pickMons(`Add To Team ${k + 1}`, { max: 6 - mons.length, exclude: new Set(ids), onDone: (add) => save(k, [...ids, ...add]) }) },
+          h('span', { class: 'ws-pic' }, h('i', { 'aria-hidden': 'true' }, '+')), h('b', null, 'Add')));
+        const head = h('div', { class: 'wt-team-h' }, h('h3', null, `Team ${k + 1}`, h('small', null, ` · ${mons.length} Of 6`)),
+          active ? h('span', { class: 'wt-active' }, 'Active Team')
+            : h('button', { type: 'button', class: 'wa-btn sm', disabled: !mons.length, title: mons.length ? '' : 'Add Pokémon First', onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try { const j = await api('team_choose', { team: k }); teamDraft = false; updateHud(); toast(((j.events || [])[0] || {}).text || `Team ${k + 1} is your active team now.`); } catch (er) { toast(er.message, 3200); }
+              show('teams');
+            } }, 'Select As Active Team'));
+        return h('section', { class: `wm-card wt-team ${active ? 'on' : ''}`, 'aria-label': `Team ${k + 1}${active ? ', Active' : ''}` }, head, grid,
+          mons.length > 1 && !pick.where ? h('p', { class: 'ws-hint' }, active ? 'Hold a Pokémon to choose it; hold and move it to change its place. The first one leads.' : 'Hold a Pokémon to choose it; hold and move it to change its place.') : null);
+      }));
+    }
+    body.append(box, barBox);
+    paint();
   }
   // My Card (release 18n): the Pokémon other trainers see on your card (up to 5). Until you choose, your rarest show.
   // Release 33e: held, chosen (Remove From Card), or carried to a new place; below, held and chosen to add.
@@ -4782,7 +4902,7 @@
     applyDraft();
     const pick = { where: '', ids: new Set() };
     const top = h('div'), grid = h('div', { class: 'ws-grid' }), more = h('div', { class: 'ws-more' }), barBox = h('div', { class: 'ws-barbox' });
-    const q = h('input', { type: 'search', placeholder: 'Search By Name', 'aria-label': 'Search Your Pokémon', value: cardTab.q || '' });
+    const cst = cardTab.st || (cardTab.st = { q: '', sort: 'rarity', show: '', type: '', rarity: '', lv: '' });
     let shown = 60;
     const refresh = () => { paintTop(); draw(); paintBar(); };
     const clear = () => { pick.where = ''; pick.ids.clear(); refresh(); };
@@ -4811,17 +4931,14 @@
         setFav([...fav, ...ids.slice(0, room)]);
       } }, 'Add To Card')], clear));
     }
-    const RANK = Object.keys(RARITY);
     const draw = () => {
-      cardTab.q = q.value; const w = q.value.trim().toLowerCase(), fav = S.favorites || [];
-      const list = allMine().filter((p) => !fav.includes(p.id) && (!w || (p.call || p.name).toLowerCase().includes(w) || p.name.toLowerCase().includes(w)))
-        .sort((a, b) => RANK.indexOf(b.tier) - RANK.indexOf(a.tier) || b.level - a.level);
+      const fav = S.favorites || [];
+      const list = monsFiltered(allMine().filter((p) => !fav.includes(p.id)), cst);
       grid.replaceChildren(...list.slice(0, shown).map((p) => monCell(p, show, null, how('add', p))));
       if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
       more.replaceChildren(...(list.length > shown ? [h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { shown += 120; draw(); } }, 'Show More')] : []));
     };
-    q.addEventListener('input', () => { shown = 60; draw(); });
-    body.append(h('div', { class: 'wd-tools' }, q), top, h('h3', { class: 'wm-h3' }, 'Add To My Card'), h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it, then tap more and Add To Card.'), grid, more, barBox);
+    body.append(filterBar(cst, { q: 'q', ph: 'Search By Name', label: 'Search Your Pokémon', main: { key: 'sort', label: 'Sort By', opts: MON_ORDER }, cats: monCats(false), change: () => { shown = 60; draw(); } }), top, h('h3', { class: 'wm-h3' }, 'Add To My Card'), h('p', { class: 'ws-hint' }, 'Hold a Pokémon to choose it, then tap more and Add To Card.'), grid, more, barBox);
     refresh();
   }
 
@@ -4848,7 +4965,6 @@
     };
     const ORDER = { high: (a, b) => b.level - a.level || b.id - a.id, low: (a, b) => a.level - b.level || b.id - a.id, new: (a, b) => b.id - a.id, rarity: (a, b) => RANK.indexOf(b.tier) - RANK.indexOf(a.tier) || b.level - a.level, dex: (a, b) => (a.num || a.dex) - (b.num || b.dex), name: (a, b) => (a.call || a.name).localeCompare(b.call || b.name) };
     const filtered = () => st.q.trim() || st.show || st.type || st.rarity || st.lv !== '';
-    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; st.shown = {}; paint(); } }, ...(label ? [h('option', { value: '' }, label)] : []), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === String(v) }, l)));
     const results = h('div', { class: 'ws-houses' });
     const bringBack = (p) => h('button', { type: 'button', class: 'wm-quick', onclick: async (e) => {
       e.currentTarget.disabled = true;
@@ -4876,14 +4992,10 @@
       }
       if (filtered() && owned.length && !matches) results.append(h('p', { class: 'wm-empty' }, 'No Pokémon at your houses match.'));
     };
-    body.append(h('div', { class: 'wd-tools' },
-      h('input', { type: 'search', placeholder: 'Search By Name', value: st.q, 'aria-label': 'Search Your Houses', oninput: (e) => { st.q = e.target.value; st.shown = {}; paint(); } }),
-      sel('house', 'All Houses', owned.map((x) => [String(x.id), `${x.name} (${x.region_name})`])),
-      sel('show', 'All Pokémon', [['shiny', 'Shiny'], ['evolve', 'Can Evolve']]),
-      sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])),
-      sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])),
-      sel('lv', 'All Levels', Array.from({ length: 10 }, (_, i) => [String(i), `Lv. ${i * 10 + 1}–${i * 10 + 10}`])),
-      sel('sort', '', [['high', 'Highest Level'], ['low', 'Lowest Level'], ['new', 'Recent'], ['rarity', 'Rarest'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']])), results);
+    body.append(filterBar(st, { q: 'q', ph: 'Search By Name', label: 'Search Your Houses', main: { key: 'sort', label: 'Sort By', opts: [['high', 'Highest Level'], ['low', 'Lowest Level'], ['new', 'Recent'], ['rarity', 'Rarest'], ['dex', 'Pokédex Number'], ['name', 'Name A–Z']] },
+      cats: [{ key: 'house', label: 'House', opts: owned.map((x) => [String(x.id), `${x.name} (${x.region_name})`]) }, { key: 'show', label: 'Show', opts: [['shiny', 'Shiny'], ['evolve', 'Can Evolve']] },
+        { key: 'type', label: 'Type', opts: Object.keys(TYPE_C).map((x) => [x, title(x)]) }, { key: 'rarity', label: 'Rarity', opts: MON_RARITIES.map((k) => [k, RARITY[k][0]]) }, { key: 'lv', label: 'Level', opts: LV_BANDS }],
+      change: () => { st.shown = {}; paint(); } }), results);
     paint();
     // The Training Center (unchanged: how far along, how long left; collected there).
     const pic = (p) => h('img', { src: spr(p.pic || p.dex, { shiny: p.shiny }), alt: '', loading: 'lazy' });
@@ -5095,21 +5207,16 @@
       if (!list.length) grid.append(h('p', { class: 'wm-empty' }, 'No Pokémon match.'));
       more.replaceChildren(...(list.length > st.shown ? [h('button', { type: 'button', class: 'wa-btn ghost sm', onclick: () => { st.shown += 180; paint(); } }, 'Show More')] : []));
     };
-    const sel = (key, label, opts) => h('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; st.shown = 90; paint(); } }, h('option', { value: '' }, label), opts.map(([v, l]) => h('option', { value: v, selected: st[key] === String(v) }, l)));
     const families = new Map(); for (const [, s] of Object.entries(D.species)) if ((!s.from || !D.species[s.from]) && !families.has(s.family)) families.set(s.family, s.name);
     const gens = [...new Set(Object.values(D.species).map((s) => s.gen))].filter(Boolean).sort((a, b) => a - b);
-    const chips = h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['caught', 'Registered'], ['uncaught', 'Not Registered'], ['seen', 'Discovered'], ['unseen', 'Not Yet Discovered']].map(([v, l]) =>
-      h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(st.status === v), onclick: (e) => { st.status = v; st.shown = 90; chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); paint(); } }, l)));
     body.append(progress,
-      h('div', { class: 'wd-tools' },
-        h('input', { type: 'search', placeholder: 'Name Or Number', value: st.q, 'aria-label': 'Search The Pokédex', oninput: (e) => { st.q = e.target.value; st.shown = 90; paint(); } }),
-        sel('region', 'National Pokédex', D.regions.map((r) => [r.id, `${r.name} Pokédex`])),
-        sel('gen', 'All Generations', gens.map((g) => [String(g), `Generation ${g}`])),
-        sel('type', 'All Types', Object.keys(TYPE_C).map((x) => [x, title(x)])),
-        sel('rarity', 'All Rarities', MON_RARITIES.map((k) => [k, RARITY[k][0]])),
-        sel('kind', 'Every Kind', [['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['shiny', 'Shiny Registered']]),
-        sel('family', 'All Families', [...families].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => [String(id), `${n} Family`]))),
-      chips, count, grid, more);
+      filterBar(st, { q: 'q', ph: 'Name Or Number', label: 'Search The Pokédex', main: { key: 'region', label: 'Pokédex', opts: [['', 'National Pokédex'], ...D.regions.map((r) => [r.id, `${r.name} Pokédex`])] },
+        cats: [{ key: 'status', label: 'Show', none: 'all', opts: [['caught', 'Registered'], ['uncaught', 'Not Registered'], ['seen', 'Discovered'], ['unseen', 'Not Yet Discovered']] },
+          { key: 'gen', label: 'Generation', opts: gens.map((g) => [String(g), `Generation ${g}`]) }, { key: 'type', label: 'Type', opts: Object.keys(TYPE_C).map((x) => [x, title(x)]) },
+          { key: 'rarity', label: 'Rarity', opts: MON_RARITIES.map((k) => [k, RARITY[k][0]]) }, { key: 'kind', label: 'Kind', opts: [['legend', 'Legendary'], ['myth', 'Mythical'], ['dynamax', 'Dynamax'], ['shiny', 'Shiny Registered']] },
+          { key: 'family', label: 'Family', opts: [...families].sort((x, y) => x[1].localeCompare(y[1])).map(([id, n]) => [String(id), `${n} Family`]) }],
+        change: () => { st.shown = 90; paint(); } }),
+      count, grid, more);
     paint();
   }
   function dexEntry(body, slug, show) {
@@ -5204,7 +5311,7 @@
     ['other', 'Other', () => true],
   ];
   const bagKind = (k) => BAG_KINDS.find(([, , test]) => test(k))[0];
-  let bagShow = 'all';
+  const bagState = { q: '', kind: 'all' };
   function bagTab(body, arg, show) {
     const forMon = arg && arg.mon;
     if (forMon) { const p = [...S.party, ...(S.storage || [])].find((x) => x.id === forMon); if (p) { monItems(body, p, show, true); return; } }
@@ -5214,23 +5321,31 @@
     if (!items.length && !tools.length) { body.append(h('p', { class: 'wm-empty' }, 'Your bag is empty. The Pokémart in Pinewood Village sells Poké Balls and Potions.')); return; }
     const kinds = BAG_KINDS.filter(([key]) => items.some(([k]) => bagKind(k) === key));
     if (tools.length) kinds.push(['tools', 'Poké Tools', () => false]);
-    if (bagShow !== 'all' && !kinds.some(([key]) => key === bagShow)) bagShow = 'all';
+    if (bagState.kind !== 'all' && !kinds.some(([key]) => key === bagState.kind)) bagState.kind = 'all';
     const total = items.reduce((a, [, n]) => a + n, 0) + tools.reduce((a, [, n]) => a + n, 0);
-    body.append(h('p', { class: 'wd-count' }, `${total} Item${total === 1 ? '' : 's'} In Your Bag`),
-      h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ...kinds.map(([key, label]) => [key, label])].map(([v, l]) =>
-        h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(bagShow === v), onclick: () => { bagShow = v; show('bag'); } }, l))));
+    const out = h('div');
+    const paint = () => {
+    out.replaceChildren();
+    const w = bagState.q.trim().toLowerCase(), named = (name) => !w || String(name).toLowerCase().includes(w);
     for (const [key, label] of kinds) {
-      if (bagShow !== 'all' && bagShow !== key) continue;
+      if (bagState.kind !== 'all' && bagState.kind !== key) continue;
       if (key === 'tools') {
-        body.append(h('h3', { class: 'wm-h3' }, label), h('div', { class: 'wi-grid' }, tools.map(([k, n]) => { const t = toolInfo(k); return t ? h('button', { type: 'button', class: 'wi-cell', onclick: () => show('tool', k) }, h('span', { class: 'wi-ico' }, toolIcon(k)), h('b', null, t.name), h('small', null, `× ${n}`)) : null; })));
+        const mine = tools.filter(([k]) => { const t = toolInfo(k); return t && named(t.name); });
+        if (mine.length) out.append(h('h3', { class: 'wm-h3' }, label), h('div', { class: 'wi-grid' }, mine.map(([k, n]) => { const t = toolInfo(k); return t ? h('button', { type: 'button', class: 'wi-cell', onclick: () => show('tool', k) }, h('span', { class: 'wi-ico' }, toolIcon(k)), h('b', null, t.name), h('small', null, `× ${n}`)) : null; })));
         continue;
       }
-      const here = items.filter(([k]) => bagKind(k) === key);
-      body.append(h('h3', { class: 'wm-h3' }, label), h('div', { class: 'wi-grid' }, here.map(([k, n]) => {
+      const here = items.filter(([k]) => bagKind(k) === key && named((META.items.find((i) => i.key === k) || { name: title(k) }).name));
+      if (here.length) out.append(h('h3', { class: 'wm-h3' }, label), h('div', { class: 'wi-grid' }, here.map(([k, n]) => {
         const meta = META.items.find((i) => i.key === k) || { name: title(k) };
         return h('button', { type: 'button', class: `wi-cell ${meta.rare ? 'rare' : ''}`, onclick: () => show('item', k) }, h('span', { class: 'wi-ico' }, itemIcon(k)), h('b', null, meta.name), h('small', null, `× ${n}`));
       })));
     }
+      if (!out.children.length) out.append(h('p', { class: 'wm-empty' }, 'No items match.'));
+    };
+    // (release 36a: a search and its category, as every list)
+    body.append(filterBar(bagState, { q: 'q', ph: 'Search Items', label: 'Search Your Bag', main: { key: 'kind', label: 'Category', opts: [['all', 'All Items'], ...kinds.map(([key, label]) => [key, label])] }, change: () => paint() }),
+      h('p', { class: 'wd-count' }, `${total} Item${total === 1 ? '' : 's'} In Your Bag`), out);
+    paint();
   }
   // One item: its picture, how many, what it does, and only the actions it really has.
   function itemPage(body, k, show) {
@@ -5298,15 +5413,49 @@
     return h('div', { class: 'wm-card' }, h('h3', null, `Hearth Marks · ${marks.filter((x) => x.got).length} Of ${marks.length}`), h('small', { class: 'ws-note' }, `Arena Points: ${(((S && S.arena) || {}).ap || 0).toLocaleString()}`),
       h('div', { class: 'wk-marks' }, marks.map((x) => h('div', { class: `wk-mark ${x.got ? 'got' : ''} ${x.key}` }, h('span', { 'aria-hidden': 'true' }), h('b', null, x.name), h('small', null, x.got ? 'Earned' : x.gym)))));
   }
-  // (release 33f, the owner: "Remove the details of buddy, transfer it inside the Trainer card menu")
-  function buddyCard() {
+  // The Buddy (release 36a, the owner: "add a buddy tab in between My trainer and Characters. This tab shows the buddy
+  // details, fly/dig/swim button, replace buddy"). Fly and Dig as from its window; Swim beside water (walking into water
+  // asks too); Replace Buddy chooses another.
+  function buddyTab(body, _, show) {
     const b = S.party.find((p) => p.id === S.buddy) || (S.storage || []).find((p) => p.id === S.buddy);
-    if (!b) return h('div', { class: 'wm-card' }, h('h3', null, 'Buddy'), h('p', null, 'No Buddy yet. Open a Pokémon in Pokémon Storage and tap Assign Buddy.'));
+    const replace = () => pickMons(b ? 'Replace Buddy' : 'Choose A Buddy', { one: true, exclude: new Set(b ? [b.id] : []), onDone: async ([id]) => {
+      try { const j = await api('buddy', { mon: id }); sayEvents(j); updateHud(); } catch (e) { toast(e.message, 3200); }
+      show('buddy');
+    } });
+    if (!b) { body.append(h('div', { class: 'wm-card wt-nobud' }, h('h3', null, 'No Buddy Yet'), h('div', { class: 'wm-actions' }, h('button', { type: 'button', class: 'wa-btn', onclick: replace }, 'Choose A Buddy')))); return; }
+    const inParty = S.party.some((x) => x.id === b.id), skills = b.skills || [];
+    const away = () => { const m = body.closest('.wm'); if (m) m.remove(); closeMenuHook = null; mode = 'world'; };
+    const ready = (what) => {
+      if ((S.level || 1) < (S.travel_level || 20)) { toast(`Travelling with Pokémon opens at Trainer Level ${S.travel_level || 20}.`); return false; }
+      if (!inParty) { toast(`Put ${b.call || b.name} on your active team first, then it can ${what} with you.`, 3200); return false; }
+      return true;
+    };
+    const swim = () => {
+      if (!ready('swim')) return;
+      if (RIDE) { toast('You are riding already.'); return; }
+      const m = map(), d = [['up', 0, -1], ['down', 0, 1], ['left', -1, 0], ['right', 1, 0]].find(([, dx, dy]) => rideAt(m, P.x + dx, P.y + dy) === 'surf');
+      if (!d) { toast('Walk up to the water, then tap Swim.', 3000); return; }
+      away(); P.dir = d[0]; offerRide('surf');
+    };
     const pct = Math.min(100, (100 * ((b.xp || 0) - (b.xp_from || 0))) / Math.max(1, (b.xp_next || 1) - (b.xp_from || 0)));
-    return h('div', { class: 'wm-card wt-buddy' }, h('h3', null, 'Buddy'),
-      h('div', { class: 'wt-buddy-row' }, h('span', { class: 'wa-face bud big' }, h('img', { src: spr(b.dex, { shiny: b.shiny }), alt: '' })),
-        h('div', null, h('b', null, b.call || b.name, gsym(b), b.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${b.level} · ${b.hp}/${b.max} HP`), typeIcons(b.types),
-          h('div', { class: 'wb-xp', title: `${Math.round(pct)}% to Lv. ${b.level + 1}` }, h('i', { style: `width:${pct}%` })))));
+    const travel = skills.length ? skills.map((k) => ({ fly: 'Fly To Towns', dig: 'Dig To Towns', surf: 'Carries You Across Water', lava: 'Carries You Over Lava' })[k]).filter(Boolean).join(' · ')
+      : b.level < (S.travel_mon_level || 30) ? `From Lv. ${S.travel_mon_level || 30}, By Its Type` : b.carry ? 'None For Its Type' : 'Too Small To Carry You';
+    const btn = (label, fn, cls = '') => h('button', { type: 'button', class: `wa-btn sm ${cls}`, onclick: fn }, label);
+    body.append(h('div', { class: 'wm-detail wt-buddytab' },
+      h('button', { type: 'button', class: 'wm-pic wt-bud-pic', 'aria-label': `Open ${b.call || b.name}`, onclick: () => { monFrom = 'buddy'; show('mon', b.id); } },
+        h('span', { class: 'wa-face bud huge' }, h('img', { src: spr(b.pic || b.dex, { shiny: b.shiny }), alt: '' })),
+        h('b', null, b.call || b.name, gsym(b), b.shiny ? shinyMark(true) : null), h('small', null, `Lv. ${b.level}`), typeIcons(b.types)),
+      h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
+        h('div', { class: 'wm-actions wt-bud-acts' },
+          skills.includes('fly') ? btn('Fly', () => { if (ready('fly')) { away(); flyFlow(b); } }) : null,
+          skills.includes('dig') ? btn('Dig', () => { if (ready('dig')) { away(); travelFlow(b, 'dig'); } }) : null,
+          skills.includes('surf') ? btn('Swim', swim) : null,
+          btn('Replace Buddy', replace, 'ghost')),
+        h('div', { class: 'wm-card' }, h('h3', null, 'Buddy'),
+          hpLine(b), h('small', { class: 'ws-note' }, `${b.hp} / ${b.max} HP`),
+          h('div', { class: 'wb-xp', title: `${Math.round(pct)}% to Lv. ${b.level + 1}` }, h('i', { style: `width:${pct}%` })), h('small', { class: 'ws-note' }, `${Math.round(pct)}% To Lv. ${b.level + 1}`),
+          h('dl', { class: 'wm-facts' }, b.nature ? h('dt', null, 'Nature') : null, b.nature ? h('dd', null, b.nature) : null, h('dt', null, 'Travel'), h('dd', null, travel),
+            inParty ? null : h('dt', null, 'Team'), inParty ? null : h('dd', null, 'Not On Your Active Team'))))));
   }
   function trainerTab(body) {
     const span = Math.max(1, S.xp_next - S.xp_from);
@@ -5314,7 +5463,6 @@
     body.append(h('div', { class: 'wm-detail' },
       h('div', { class: 'wm-pic' }, portrait(S.look, 6), h('b', null, S.name), h('small', null, `Trainer Level ${S.level}`), h('span', { class: 'wt-rank' }, S.rank || 'Beginner'), h('button', { type: 'button', class: 'wa-btn sm ghost', onclick: () => { document.querySelector('.wm').remove(); closeMenuHook = null; characterScreen(true); } }, 'Edit Character')),
       h('div', { style: 'display:flex;flex-direction:column;gap:12px;min-width:0' },
-        buddyCard(),
         h('div', { class: 'wm-card' }, h('h3', null, 'Progress'), h('div', { class: 'wt-xp' }, h('i', { style: `width:${Math.min(100, (100 * (S.xp - S.xp_from)) / span)}%` })), h('small', { style: 'color:var(--faint)' }, `${Math.max(0, S.xp_next - S.xp).toLocaleString()} Exp. to Trainer Level ${S.level + 1}`),
           h('dl', { class: 'wm-facts' }, h('dt', null, 'Shiny Charm'), h('dd', null, S.shiny_charm ? 'Yes: Shiny Eggs Twice As Likely' : `At ${S.charm_kinds} Kinds Caught (${(S.caught || []).length} So Far)`),
             S.outbreak ? h('dt', null, 'Mass Outbreak') : null, S.outbreak ? h('dd', null, `${S.outbreak.name} In ${S.outbreak.area_name} (${Math.max(1, Math.ceil(S.outbreak.ends / 60))} Min Left)`) : null,
@@ -5348,7 +5496,7 @@
     try {
       const j = await (await fetch(`${API}/trades`, { credentials: 'same-origin' })).json();
       tradeCount = (j.trades || []).filter((x) => (!x.mine && x.status === 'offered') || (x.mine && x.status === 'accepted')).length;
-      const b = $('#waMenuBtn'); b.textContent = tradeCount ? `Menu · ${tradeCount}` : 'Menu';
+      const b = $('#waMenuBtn'); b.dataset.n = tradeCount ? String(tradeCount) : ''; b.setAttribute('aria-label', tradeCount ? `Menu: ${tradeCount} Trade${tradeCount === 1 ? '' : 's'} Waiting` : 'Menu');
     } catch (_) { /* tried again soon */ }
   }
   setInterval(pollTrades, 60000);
@@ -5361,23 +5509,32 @@
     let j; try { j = await (await fetch(`${API}/trainers`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
     const list = j.trainers || [];
     const board = h('div', { class: 'wm-card wl-board' }, h('h3', null, 'Leaderboard'));
-    body.replaceChildren(board, h('p', { class: 'wd-count' }, `${list.length} trainer${list.length === 1 ? '' : 's'} in Verdant Valley`),
-      h('div', { class: 'wm-list' }, list.map((tr) => h('button', { type: 'button', class: 'wt-card', onclick: () => show('tcard', tr) },
+    const count = h('p', { class: 'wd-count' }), cards = h('div', { class: 'wm-list' });
+    const paint = () => {
+      const w = trState.q.trim().toLowerCase(), mine = list.filter((tr) => !w || tr.name.toLowerCase().includes(w));
+      count.textContent = w ? `${mine.length} Of ${list.length} Trainers` : `${list.length} trainer${list.length === 1 ? '' : 's'} in Verdant Valley`;
+      cards.replaceChildren(...mine.map((tr) => h('button', { type: 'button', class: 'wt-card', onclick: () => show('tcard', tr) },
         h('div', { class: 'wt-card-top' }, portrait(tr.look, 2), h('span', { class: 'wa-hud-t' }, h('b', null, tr.name, tr.me ? ' (You)' : ''), h('small', null, `Trainer Lv. ${tr.level} · ${tr.rank || ''}`), h('small', null, `${tr.caught} Caught · ${tr.badges} Badges`))),
-        miniRow(tr.shown)))));
+        miniRow(tr.shown))));
+      if (!mine.length) cards.append(h('p', { class: 'wm-empty' }, 'No trainers match.'));
+      if (board.paint) board.paint();
+    };
+    // (release 36a: a search and Rank By, as every list)
+    body.replaceChildren(filterBar(trState, { q: 'q', ph: 'Search Trainers', label: 'Search Trainers', main: { key: 'by', label: 'Rank By', opts: [['level', 'Trainer Level'], ['dex', 'Pokédex'], ['wins', 'Battles Won']] }, change: paint }), board, count, cards);
+    paint();
     leaderboard(board, list, show);
   }
-  let boardBy = 'level';
+  const trState = { q: '', by: 'level' };
   async function leaderboard(card, list, show) {
     let j; try { j = await (await fetch(`${API}/leaderboard`, { credentials: 'same-origin' })).json(); } catch (_) { card.append(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
     const rows = h('ol', { class: 'wl-rows' });
-    const paint = () => rows.replaceChildren(...(j[boardBy] || []).map((r, i) => h('li', { class: r.me ? 'me' : '' },
+    const paint = () => rows.replaceChildren(...(j[trState.by] || []).filter((r) => !trState.q.trim() || r.name.toLowerCase().includes(trState.q.trim().toLowerCase())).map((r, i) => h('li', { class: r.me ? 'me' : '' },
       h('span', { class: `wl-pos p${i + 1}` }, String(i + 1)), portrait(r.look, 2),
       h('button', { type: 'button', class: 'wl-name', onclick: () => { const tr = list.find((x) => x.id === r.id); if (tr) show('tcard', tr); } }, h('b', null, r.name, r.me ? ' (You)' : ''), h('small', null, r.rank)),
       h('span', { class: 'wl-val' }, r.value))));
-    const chips = h('div', { class: 'wa-chips', role: 'group', 'aria-label': 'Rank By' }, [['level', 'Trainer Level'], ['dex', 'Pokédex'], ['wins', 'Battles Won']].map(([v, l]) => h('button', { type: 'button', class: 'wa-chip', 'aria-pressed': String(boardBy === v), onclick: (e) => { boardBy = v; chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false')); e.currentTarget.setAttribute('aria-pressed', 'true'); paint(); } }, l)));
+    card.paint = paint;
     paint();
-    card.append(chips, rows);
+    card.append(rows);
   }
   function trainerCard(body, tr, show) {
     const ready = S.level >= (S.trade_min || 5) && tr.can_trade;
@@ -5500,6 +5657,7 @@
     if (res.called_off) toast(`${res.called_off} open trade${res.called_off === 1 ? ' was' : 's were'} called off.`, 3600);
     setTimeout(() => { veil.classList.remove('on'); setTimeout(() => veil.remove(), 400); switching = false; }, 250);
   }
+  const tradeState = { q: '', show: '' };
   async function tradesTab(body, _, show) {
     loading(body);
     let j; try { j = await (await fetch(`${API}/trades`, { credentials: 'same-origin' })).json(); } catch (_) { body.replaceChildren(h('p', { class: 'wm-empty' }, 'No connection. Please try again.')); return; }
@@ -5532,11 +5690,21 @@
     const yours = open.filter((x) => (!x.mine && x.status === 'offered') || (x.mine && x.status === 'accepted'));
     const theirs = open.filter((x) => !yours.includes(x));
     const old = list.filter((x) => !open.includes(x)).slice(0, 10);
+    // (release 36a: a search and Show, as every list)
+    const out = h('div');
+    const paint = () => {
+      const w = tradeState.q.trim().toLowerCase(), who = (x) => !w || (x.mine ? x.to : x.from).name.toLowerCase().includes(w), f = tradeState.show;
+      const Y = yours.filter(who), T = theirs.filter(who), O = old.filter(who);
+      out.replaceChildren(); add(out,
+        !f || f === 'you' ? [h('h3', { class: 'wm-h3' }, `Waiting For You · ${Y.length}`), ...(Y.length ? Y.map(row) : [h('p', { class: 'wm-empty' }, 'Nothing to answer.')])] : null,
+        !f || f === 'others' ? [h('h3', { class: 'wm-h3' }, `Waiting For Others · ${T.length}`), ...(T.length ? T.map(row) : [h('p', { class: 'wm-empty' }, 'No open offers.')])] : null,
+        (!f || f === 'old') && O.length ? [h('h3', { class: 'wm-h3' }, 'Earlier'), ...O.map(row)] : null,
+        f === 'old' && !O.length ? h('p', { class: 'wm-empty' }, 'No earlier trades.') : null);
+    };
     body.replaceChildren(); add(body,
-      h('p', { class: 'wd-count' }, `Trade from Trainer Level ${S.trade_min || 5}: open Other Trainers and choose someone. Each trainer pays a fee for the Pokémon they get, by its rarity.`),
-      h('h3', { class: 'wm-h3' }, `Waiting For You · ${yours.length}`), ...(yours.length ? yours.map(row) : [h('p', { class: 'wm-empty' }, 'Nothing to answer.')]),
-      h('h3', { class: 'wm-h3' }, `Waiting For Others · ${theirs.length}`), ...(theirs.length ? theirs.map(row) : [h('p', { class: 'wm-empty' }, 'No open offers.')]),
-      old.length ? h('h3', { class: 'wm-h3' }, 'Earlier') : null, ...old.map(row));
+      filterBar(tradeState, { q: 'q', ph: 'Search By Trainer', label: 'Search Your Trades', main: { key: 'show', label: 'Show', opts: [['', 'All Trades'], ['you', 'Waiting For You'], ['others', 'Waiting For Others'], ['old', 'Earlier']] }, change: paint }),
+      h('p', { class: 'wd-count' }, `Trade from Trainer Level ${S.trade_min || 5}: open Other Trainers and choose someone. Each trainer pays a fee for the Pokémon they get, by its rarity.`), out);
+    paint();
   }
 
   // ---------------------------------------------------------------- the Pokémon Training Center

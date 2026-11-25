@@ -1233,6 +1233,12 @@ pub struct Save {
     /// The Pokémon on the trainer's card (empty: their rarest five).
     #[serde(default)]
     pub favorites: Vec<u64>,
+    /// Release 36a: up to three teams of six (`TEAMS`); the one at `team_on` is always the team itself (`party`), the
+    /// others are kept here as the trainer left them.
+    #[serde(default)]
+    pub teams: Vec<Vec<u64>>,
+    #[serde(default)]
+    pub team_on: usize,
     /// The rare shelf's rotation and what this trainer bought from it.
     #[serde(default)]
     pub rare_rot: i64,
@@ -3749,6 +3755,80 @@ pub fn set_party(save: &mut Save, ids: &[u64]) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- three teams (release 36a)
+//
+// The owner (25 Nov 2026): "Relocate the team to a new tab ... Add an option to create 2 more 6-team. Each team card has
+// Select as Active team. Once selective, other teams will automatically unselected." The active team is the team the
+// trainer walks and battles with (`party`); the other two are kept as lists. A Pokémon may be in more than one; one that
+// has left (traded, transferred) simply drops out of a kept list.
+
+pub const TEAMS: usize = 3;
+
+/// The three teams as they stand: the active one is the team itself.
+pub fn teams_now(save: &Save) -> Vec<Vec<u64>> {
+    let on = save.team_on.min(TEAMS - 1);
+    (0..TEAMS)
+        .map(|i| {
+            if i == on {
+                return save.party.clone();
+            }
+            let mut seen = BTreeSet::new();
+            let mut l: Vec<u64> = save.teams.get(i).cloned().unwrap_or_default().into_iter().filter(|id| save.mon(*id).is_some() && seen.insert(*id)).collect();
+            l.truncate(6);
+            l
+        })
+        .collect()
+}
+
+/// One team's Pokémon, in order: the active one is the team itself (1 to 6); another may be empty.
+pub fn set_team(save: &mut Save, k: usize, ids: &[u64]) -> Out {
+    if k >= TEAMS {
+        return Err("There's no such team.".into());
+    }
+    if k == save.team_on.min(TEAMS - 1) {
+        set_party(save, ids)?;
+        return Ok(vec![]);
+    }
+    if ids.len() > 6 {
+        return Err("A team holds up to 6 Pokémon.".into());
+    }
+    let mut seen = BTreeSet::new();
+    for id in ids {
+        if save.mon(*id).is_none() || !seen.insert(*id) {
+            return Err("That team isn't right.".into());
+        }
+    }
+    let mut t = teams_now(save);
+    t[k] = ids.to_vec();
+    save.teams = t;
+    Ok(vec![])
+}
+
+/// Makes a kept team the active one: the team leaving is kept as it was.
+pub fn choose_team(save: &mut Save, k: usize) -> Out {
+    if save.battle.is_some() {
+        return Err("Finish the battle first.".into());
+    }
+    if k >= TEAMS {
+        return Err("There's no such team.".into());
+    }
+    let on = save.team_on.min(TEAMS - 1);
+    if k == on {
+        return Ok(vec![json!({ "t": "text", "text": format!("Team {} is your active team already.", k + 1) })]);
+    }
+    let mut t = teams_now(save);
+    let list: Vec<u64> = t[k].iter().copied().filter(|id| save.mon(*id).is_some_and(|m| !m.away)).collect();
+    if list.is_empty() {
+        return Err(format!("Team {} is empty. Add Pokémon to it first.", k + 1));
+    }
+    t[on] = save.party.clone();
+    set_party(save, &list)?;
+    t[k] = list;
+    save.teams = t;
+    save.team_on = k;
+    Ok(vec![json!({ "t": "text", "text": format!("Team {} is your active team now.", k + 1) })])
+}
+
 // ---------------------------------------------------------------- Nurse Joy (release 11c)
 //
 // The owner (21 Nov 2026): healing and reviving cost a fee; the six team places with their HP, which need healing, the
@@ -4022,6 +4102,7 @@ pub fn view(save: &Save, now: i64) -> Value {
         "pending": save.pending.as_ref().map(|p| json!({ "wild": mon_view(&p.wild), "area": p.area, "tier": p.tier })),
         "buddy": save.buddy, "buddy_left": save.buddy_left, "buddy_every": BUDDY_STEPS, "steps": save.steps,
         "favorites": save.favorites, "shown": shown(save).iter().map(|m| m.id).collect::<Vec<_>>(),
+        "teams": teams_now(save), "team_on": save.team_on.min(TEAMS - 1),
         "rare": json!({ "shelf": rare_shelf(now).iter().map(|r| json!({ "key": r.0, "name": r.1, "price": r.2, "left": r.3.saturating_sub(if save.rare_rot == rotation(now) { save.rare_bought.get(r.0).copied().unwrap_or(0) } else { 0 }) })).collect::<Vec<_>>(), "ends": (rotation(now) + 1) * ROTATION_SECS }),
         "inbox": save.inbox, "trade_min": TRADE_MIN_LEVEL, "pass": save.pass,
         "rev": save.rev, "riding": save.riding, "tools": save.tools, "broken": broken_view(save, now), "marks": marks_view(save), "arena": arenas_view(save, now), "grand": grand_view(save, now), "travel_level": TRAVEL_TRAINER_LEVEL, "travel_mon_level": TRAVEL_MON_LEVEL,
@@ -6554,5 +6635,36 @@ mod costume_tests {
         for b in DATA.regions.iter().flat_map(|r| r.areas.iter()).filter(|b| b.secret && !b.wild.is_empty()) {
             assert!(!costume(&encounter_table(b, false, 1.0, Some(100))), "{}", b.id);
         }
+    }
+}
+
+#[cfg(test)]
+mod teams_tests {
+    use super::*;
+
+    /// Release 36a: three teams; choosing one makes it the team and keeps the one leaving; a kept team may be empty but
+    /// can't be chosen then; a Pokémon may be in two teams; one that has left drops out.
+    #[test]
+    fn three_teams_one_active() {
+        let mut rng = Rng::seeded(3);
+        let mut s = Save { pass: true, ..Save::default() };
+        let ids: Vec<u64> = ["pikachu", "eevee", "bulbasaur", "charmander", "squirtle"].iter().map(|sp| s.add_mon(Mon::new(sp, 20, false, &mut rng)).0).collect();
+        s.party = vec![ids[0], ids[1]];
+        let t = teams_now(&s);
+        assert_eq!(t, vec![vec![ids[0], ids[1]], vec![], vec![]]);
+        assert!(choose_team(&mut s, 1).is_err(), "an empty team can't be chosen");
+        set_team(&mut s, 1, &[ids[2], ids[3], ids[0]]).unwrap();
+        assert_eq!(s.party, vec![ids[0], ids[1]], "a kept team leaves the active one alone");
+        assert!(set_team(&mut s, 0, &[]).is_err(), "the active team can't be empty");
+        choose_team(&mut s, 1).unwrap();
+        assert_eq!(s.party, vec![ids[2], ids[3], ids[0]]);
+        assert_eq!(s.team_on, 1);
+        assert_eq!(teams_now(&s)[0], vec![ids[0], ids[1]], "the team leaving is kept");
+        set_team(&mut s, 1, &[ids[4]]).unwrap();
+        assert_eq!(s.party, vec![ids[4]], "editing the active team edits the team");
+        s.mons.retain(|m| m.id != ids[1]);
+        assert_eq!(teams_now(&s)[0], vec![ids[0]], "one that has left drops out");
+        assert!(set_team(&mut s, 3, &[ids[0]]).is_err());
+        assert!(set_team(&mut s, 2, &ids.iter().chain(ids.iter().take(2)).copied().collect::<Vec<_>>()).is_err(), "no more than 6, no twice");
     }
 }
