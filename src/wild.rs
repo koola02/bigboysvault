@@ -4230,7 +4230,7 @@ pub fn move_to_big_highlands(s: &mut Save) {
 /// bay, reef or island, which were rebuilt, moves to Azureport's Poké Center. Once; positions already outside the old
 /// 92 × 72 map are new ones.
 pub const COAST_SHIFT: i32 = 78;
-pub const AZUREPORT_CENTER: (i32, i32) = (28, 96);   // release 39: in front of its moved Poké Center
+pub const AZUREPORT_CENTER: (i32, i32) = (33, 96);   // release 39: in front of its moved Poké Center
 pub fn move_to_big_coast(s: &mut Save) {
     if s.coast_v >= 2 {
         return;

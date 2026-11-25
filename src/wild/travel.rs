@@ -75,16 +75,16 @@ pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 13] = [
     ("village", "Pinewood Village", 0, "valley", 121, 134),
     ("cinderpeak", "Cinderpeak Town", 1, "emberfall", 42, 38),
     ("emberfall", "Emberfall Village", 1, "emberfall", 34, 16),
-    ("azureport", "Azureport City", 2, "azure", 28, 96),
+    ("azureport", "Azureport City", 2, "azure", 33, 96),
     ("seabreeze", "Seabreeze Village", 2, "azure", 13, 131),
-    ("snowcrest", "Snowcrest Town", 3, "frostveil", 109, 132),
+    ("snowcrest", "Snowcrest Town", 3, "frostveil", 109, 130),
     ("pinehollow", "Pinehollow Village", 3, "frostveil", 30, 74),
     ("hoshiyuki", "Hoshiyuki Village", 3, "frostveil", 98, 25),
     ("murkhollow", "Murkhollow Town", 4, "duskmire", 80, 67),
     ("bogwater", "Bogwater Village", 4, "duskmire", 21, 25),
     ("voltaris", "Voltaris City", 5, "voltaris", 56, 47),
-    ("sunspire", "Sunspire City", 6, "solstice", 105, 29), // (release 29e: the city rebuilt; its square by the Poké Center)
-    ("haloreach", "Haloreach", 7, "celestial", 94, 124),
+    ("sunspire", "Sunspire City", 6, "solstice", 110, 28), // (release 29e: the city rebuilt; its square by the Poké Center)
+    ("haloreach", "Haloreach", 7, "celestial", 94, 122),
 ];
 pub const TRAVEL_TRAINER_LEVEL: u32 = 20;
 pub const TRAVEL_MON_LEVEL: u32 = 30;

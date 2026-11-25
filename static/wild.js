@@ -1264,7 +1264,7 @@
   const LRT_E = 60, LRT_K = 0.058;   // (release 40b, the owner: "Train platform line should be way higher")
   window.WA_LRT_UNDER = 76 * 16 + 6 - LRT_E + 20 + 6;   // the deck's underside, for the piers (static/wild-art.js)
   function lrtPos(m, now, east) {
-    const L = m.lrt, stops = [L.x0 + 5, ...L.stations.map((s) => s.x), L.x1 - 5].sort((a, b) => a - b);
+    const L = m.lrt, stops = L.stations.map((s) => s.x).sort((a, b) => a - b);   // (release 40c: the two end stations are the terminals)
     const seq = east ? stops : [...stops].reverse(), V = 6, DW = 4000, END = 6000;
     const legs = []; let tot = 0;
     for (let i = 0; i < seq.length - 1; i++) { const d = Math.abs(seq[i + 1] - seq[i]) / V * 1000; legs.push([seq[i], seq[i + 1], d, i === 0 ? END : DW]); tot += d + (i === 0 ? END : DW); }
@@ -1287,8 +1287,28 @@
       const tx = lrtPos(m, now, east) * T + 8 - ox, ty = y0 + (east ? 18 : 9);
       if (train) train('x_lrt_train', bg, tx, ty, LRT_K * 4);
     }
+    // the two terminals: the deck ends in a closed end wall with buffer stops on both tracks, under one long hall roof
+    // that runs from the platform to the very end, the station's name over its glazed end
+    const xs = L.stations.map((s) => s.x), west = Math.min(...xs), east = Math.max(...xs);
+    for (const [sx, dir] of [[west, -1], [east, 1]]) {
+      const cx = sx * T + 8 - ox, ex = dir < 0 ? L.x0 * T - ox : (L.x1 + 1) * T - ox;
+      if (Math.max(cx, ex) < -120 || Math.min(cx, ex) > view.bw + 120) continue;
+      const wx = dir < 0 ? ex : ex - 7;
+      const wg = bg.createLinearGradient(wx, 0, wx + 7, 0); wg.addColorStop(0, '#c8ccd2'); wg.addColorStop(1, '#9aa0a8');
+      bg.fillStyle = wg; bg.fillRect(wx, y0 - 3, 7, D + 9);                                                   // the end wall
+      bg.fillStyle = '#1e4a9a'; bg.fillRect(wx, y0 + 4, 7, 2.5);
+      for (const ty of [y0 + 4, y0 + 13]) { const bx = dir < 0 ? wx + 7 : wx - 4; bg.fillStyle = '#d83a2a'; bg.fillRect(bx, ty, 4, 4); bg.fillStyle = '#ffffff'; bg.fillRect(bx, ty + 1.5, 4, 1); }   // buffer stops
+    }
     for (const st of L.stations) {                                                                               // the platforms' roofs, over the deck
       const cx = st.x * T + 8 - ox; if (cx < -100 || cx > view.bw + 100) continue;
+      if (st.x === west || st.x === east) {   // a terminal's hall roof, over the platform and on to the line's end
+        const ex = st.x === west ? L.x0 * T - ox : (L.x1 + 1) * T - ox, a = Math.min(cx - 52, ex), b = Math.max(cx + 52, ex);
+        const rg = bg.createLinearGradient(0, y0 - 9, 0, y0 + 1); rg.addColorStop(0, '#2a5ab8'); rg.addColorStop(1, '#173a7a');
+        bg.fillStyle = rg; bg.beginPath(); bg.moveTo(a, y0 + 1); bg.lineTo(a + 3, y0 - 9); bg.lineTo(b - 3, y0 - 9); bg.lineTo(b, y0 + 1); bg.closePath(); bg.fill();
+        bg.fillStyle = 'rgba(168,208,236,.55)'; for (let k = a + 8; k < b - 8; k += 14) bg.fillRect(k, y0 - 7.5, 8, 2.5);   // its skylights
+        bg.fillStyle = '#ffffff'; bg.font = 'bold 3.6px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText(`${st.name.toUpperCase()} STATION`, cx, y0 - 1.6); bg.textAlign = 'left';
+        continue;
+      }
       bg.fillStyle = 'rgba(30,74,154,.92)'; bg.beginPath(); bg.moveTo(cx - 52, y0 + 1); bg.lineTo(cx - 48, y0 - 5); bg.lineTo(cx + 48, y0 - 5); bg.lineTo(cx + 52, y0 + 1); bg.closePath(); bg.fill();
       bg.fillStyle = '#ffffff'; bg.font = 'bold 3.6px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText(`${st.name.toUpperCase()} STATION`, cx, y0 - 1.2); bg.textAlign = 'left';
     }

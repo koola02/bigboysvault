@@ -3081,7 +3081,7 @@
         if (dir === 'N') j++; else if (dir === 'S') j--; else if (dir === 'W') i++; else i--;
       }
       for (const [a, b] of [[0, 0], [dir === 'N' || dir === 'S' ? 1 : 0, dir === 'W' || dir === 'E' ? 1 : 0]]) if (inBox(i + a, j + b)) reserve.add(key(i + a, j + b));   // and the square after it stays free of buildings
-      for (let k = 0; k < 6; k++) for (let sd = (dir === 'W' || dir === 'E' ? 0 : -1); sd <= (dir === 'W' || dir === 'E' ? 4 : 1); sd++) {   // (release 40: the road out never hidden)
+      for (let k = 0; k < (dir === 'W' || dir === 'E' ? 3 : 6); k++) for (let sd = 0; sd <= (dir === 'W' || dir === 'E' ? 2 : 0); sd++) {   // (release 40: the road out never hidden)
         const ii = dir === 'W' ? x + k : dir === 'E' ? x - k : x + sd, jj = dir === 'N' ? y + k : dir === 'S' ? y - k : y + sd;
         if (inBox(ii, jj)) reserve.add(key(ii, jj));
       }
@@ -3110,7 +3110,7 @@
     if (arena) { const a = withTrees(arena, 'R'); if (a) { rightTop = a.y + a.h + 2; arenaAt = a; } }
     // the left edge: the Training Center and the Tool Shop; the right edge: the Poké Center and the Pokémart, each side
     // with its own little walkway in front of the doors
-    const column = (list, x, yStart, side) => {
+    const column = (list, x, yStart, side, wide) => {
       let y = yStart; const out = [];
       for (const b of list) {
         if (!b) continue;
@@ -3119,9 +3119,10 @@
         // (release 40, the owner: "Push all the buildings and shops all the way to the edge as organize and neat as
         // possible"): on its own edge, or, if the edge is full, as near to it as it fits
         const rows = [...Array(Math.max(0, y1 - b.h - y0)).keys()].map((k) => y0 + 1 + k); rows.sort((p, q) => Math.abs(p - y) - Math.abs(q - y) || q - p);
-        const reach = b.small ? 4 : (x1 - x0) / 3;   // (the Center, Mart, Training Center and Tool Shop may stand a little further in if the edge is full)
+        const reach = wide ? (x1 - x0) / 3 : 2;   // (the Center, Mart, Training Center and Tool Shop may stand a little further in if the edge is full)
         for (let k = 0; !spot && k < reach; k++) for (const yy of rows) { const xx = side === 'L' ? x0 + 1 + k : x1 - b.w - k; if (!spot && yy + b.h - 1 <= y1 - 2 && free(xx, yy, b.w, b.h)) spot = [xx, yy]; }
-        if (!spot) { if (b.small) { b.unplaced = true; continue; } spec.lost = (spec.lost || []).concat(b.name); continue; }
+        if (!spot) { if (b.small || !wide) { b.unplaced = true; continue; } spec.lost = (spec.lost || []).concat(b.name); continue; }
+        b.unplaced = false;
         out.push(place(b, spot[0], spot[1])); y = spot[1] + b.h + 1;
       }
       if (out.length) { const px = side === 'L' ? x + Math.max(...out.map((b) => b.w)) : x - Math.max(...out.map((b) => b.w)); for (let j = out[0].y; j <= out[out.length - 1].y + out[out.length - 1].h; j++) if (inBox(px, j) && m.t[j][px] !== 'H') { m.t[j][px] = walkway; reserve.add(key(px, j)); } }
@@ -3135,10 +3136,13 @@
     {   // the shops that found no room down the sides: side by side along the top, between the Gym and the Arena
       const gx = gym && gym.placedAs ? gym.placedAs.x + gym.w + 2 : x0 + 2, ax = arena && arena.placedAs ? arena.placedAs.x - 4 : x1 - 2;
       let x = gx;
-      for (const b of shops.filter((q) => q.unplaced)) {
+      const keyB = [training, tools, center, mart].filter((q) => q && q.unplaced);
+      for (const b of [...keyB, ...shops.filter((q) => q.unplaced)]) {
         let ok = false;
         for (let xx = x; xx + b.w - 1 <= ax && !ok; xx++) if (free(xx, y0 + 1, b.w, b.h)) { place(b, xx, y0 + 1); x = xx + b.w + 1; ok = true; b.unplaced = false; }
       }
+      // a main building with still no place: as near its own side as it fits
+      for (const [b, side] of [[training, 'L'], [tools, 'L'], [center, 'R'], [mart, 'R']]) if (b && b.unplaced) (side === 'L' ? leftCol : rightCol).push(...column([b], side === 'L' ? x0 + 1 : x1 - 1, y0 + 1, side, true));
     }
     // the park in the middle, its walkway round it
     const lw = Math.max(x0 + 1, ...leftCol.map((b) => b.x + b.w)), rw = Math.min(x1, ...rightCol.map((b) => b.x));
@@ -3412,7 +3416,7 @@
   // on the pavements in slim beds; three stations on the street (West Gate, Central, Bayfront), each with its own inside
   // (the approved rooms); the escalator up to the platform; the train's inside, which takes the trainer to the station
   // they chose. Trains run both ways all the time, stopping at each station (static/wild.js `lrtDraw`).
-  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 16 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 145 }];
+  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 4 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 152 }];   // (release 40c, the owner: "relocate the two to both ends")
   function lrtRoom(id, name, pic, back, train) {
     const m = grid(22, 11, 'Z');
     m.id = id; m.name = name; m.indoor = true; m.backdrop = pic;
@@ -3434,7 +3438,8 @@
   }
   function lrtLine(maps) {
     const m = maps.voltaris; if (!m) return;
-    m.lrt = { y: 76, x0: 0, x1: 157, stations: LRT_STATIONS.map((st) => ({ id: st.id, name: st.name, x: st.x })) };
+    const ends = LRT_STATIONS.map((st) => st.x);
+    m.lrt = { y: 76, x0: Math.max(0, Math.min(...ends) - 4), x1: Math.min(m.w - 1, Math.max(...ends) + 3), stations: LRT_STATIONS.map((st) => ({ id: st.id, name: st.name, x: st.x })) };   // (release 40c: it ends in its terminals)
     m.lrtRows = [75, 78];
     const doors = [];
     for (const st of LRT_STATIONS) {
@@ -3451,7 +3456,10 @@
     maps.lrt_train = lrtRoom('lrt_train', 'Voltaris LRT', 'r_lrt_train', null, true);
     // the piers: every twelve squares on both pavements, clear of the stations' doors and the crossings
     m.lrtPiers = [];
-    for (let x = 6; x < 156; x += 12) {
+    const pierAt = [];
+    for (let x = m.lrt.x0 + 1; x <= m.lrt.x1 - 1; x += 12) pierAt.push(x);
+    if (m.lrt.x1 - 1 - pierAt[pierAt.length - 1] > 4) pierAt.push(m.lrt.x1 - 1);   // (a pier under each end, too)
+    for (const x of pierAt) {
       if (doors.some((d) => Math.abs(d - x) < 3)) continue;
       if (!m.lrtRows.every((y) => m.t[y][x] === 'L')) continue;
       m.lrtPiers.push(x);
