@@ -967,7 +967,7 @@
     if (m.lab && c === '*') ground = 'L'; // release 23a: the Genetics Lab's machines and tanks stand on its floor
     if (c === 'K') ground = m.dark ? (m.z[y][x] === 'depths' ? 'D' : 'C') : m.id === 'emberfall' ? '1' : 'M';
     if (c === 'W' && m.dark) ground = 'cw';
-    if (ground === 'L' && m.id === 'emberfall') ground = 'eL';
+    if (ground === 'L' && m.id === 'emberfall') ground = m.z[y] && m.z[y][x] === 'cinderpeak' ? 'ecL' : 'eL';   // release 39: Cinderpeak's square in a darker stone, one with its basalt walks
     if (c === '8' && m.id === 'obsidian') ground = '7';                                // release 38g: the crystals are drawn standing on it
     if (c === '~' || c === '^') ground = m.id === 'obsidian' ? '7' : m.dark ? 'C' : m.id === 'emberfall' ? '1' : 'G';
     if (c === '=') ground = (m.under && m.under[`${x},${y}`]) || 'G'; // a gateway's post stands on the ground that was there (release 19l)

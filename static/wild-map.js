@@ -11,7 +11,7 @@
 // Pinewood's streets (release 10i): A road, J pedestrian crossing, l lantern post, i street light, h bench, k bicycle
 // rack, o flower planter, u parasol table, d wooden patio deck (walkable), x bamboo fence, y sakura tree.
 (function (root) {
-  const WALK = new Set(['G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd', '1', '2', '6', '7', '9', 'a']);
+  const WALK = new Set(['{', '}', 'G', 'T', 'F', 'P', 'L', 'S', 'R', 'Q', 'O', 'N', 'g', 'C', 'D', 'U', 'V', 'w', 'm', 'e', 'r', 'A', 'J', 'd', '1', '2', '6', '7', '9', 'a']);
   const WILD = new Set(['T', 'R', 'C', 'D', '2', '7', 'a']);
   // Roads and walkways (release 16a): paths, flagstones, boardwalks, decks, crossings, bridges.
   const ROAD = new Set(['P', '9', '6', 'A', 'J', 'Q', 'd', 'L']);
@@ -3086,10 +3086,18 @@
     for (const [x, y, d] of exits) lane(x, y, d);
     // the top: the gym on the left, the arena on the right, a tree either side of each
     const tree = spec.tree || 'E';
-    const corner = (b, side) => { for (let y = y0 + 1; y < y1 - b.h; y++) { const xs = side === 'L' ? [...Array(Math.max(1, x1 - x0 - b.w)).keys()].map((k) => x0 + 2 + k) : [...Array(Math.max(1, x1 - x0 - b.w)).keys()].map((k) => x1 - 1 - b.w - k); for (const x of xs) if (free(x, y, b.w, b.h)) return [x, y]; } return null; };
+    // (its door just past the side column below it, so the way from the door runs straight down beside that column)
+    const corner = (b, side) => {
+      const roomy = x1 - x0 >= (gym ? gym.w : 0) + (arena ? arena.w : 0) + 20;   // a narrow square (Pinewood's): both in their corners
+      const want = !roomy ? (side === 'L' ? x0 + 2 : x1 - 1 - b.w) : side === 'L' ? x0 + 10 - Math.floor(b.w / 2) : x1 - 9 - Math.floor(b.w / 2);
+      const xs = [...Array(x1 - x0).keys()].map((k) => x0 + 1 + k).filter((x) => x + b.w <= x1).sort((p, q) => Math.abs(p - want) - Math.abs(q - want));
+      for (let y = y0 + 1; y < y1 - b.h; y++) for (const x of xs) if (free(x, y, b.w, b.h)) return [x, y];
+      return null;
+    };
     const withTrees = (b, side) => {
       const s = corner(b, side); if (!s) { spec.lost = (spec.lost || []).concat(b.name); return null; }
       const nb = place(b, s[0], s[1]);
+      for (let j = nb.y + b.h; j <= Math.min(y1 - 2, cy); j++) for (let i = nb.door[0] - 1; i <= nb.door[0] + 1; i++) if (inBox(i, j)) reserve.add(key(i, j));   // its way down kept clear
       for (const tx of [nb.x - 1, nb.x + b.w]) if (inBox(tx, nb.y + b.h - 1) && !reserve.has(key(tx, nb.y + b.h - 1)) && m.t[nb.y + b.h - 1][tx] === spec.floor) m.t[nb.y + b.h - 1][tx] = tree;
       return nb;
     };
@@ -3121,10 +3129,38 @@
     const prx = Math.max(4, Math.floor((rw - lw) / 2) - 6), pry = Math.max(3, Math.floor((y1 - 4 - y0 - topBand) / 2) - 2);
     const inPark = (x, y) => ((x - pcx) / prx) ** 2 + ((y - pcy) / pry) ** 2 <= 1;
     for (let y = pcy - pry; y <= pcy + pry; y++) for (let x = pcx - prx; x <= pcx + prx; x++) if (inPark(x, y) && inBox(x, y) && !reserve.has(key(x, y)) && !fixedAt(x, y) && !'HO'.includes(m.t[y][x])) m.t[y][x] = spec.lawn || 'G';
-    for (let y = pcy - pry - 2; y <= pcy + pry + 2; y++) for (let x = pcx - prx - 3; x <= pcx + prx + 3; x++) if (inBox(x, y) && !fixedAt(x, y) && !inPark(x, y) && !'HO'.includes(m.t[y][x]) && ((x - pcx) / (prx + 3)) ** 2 + ((y - pcy) / (pry + 2)) ** 2 <= 1) { m.t[y][x] = walkway; reserve.add(key(x, y)); }
+    const ringAt = new Set();
+    for (let y = pcy - pry - 2; y <= pcy + pry + 2; y++) for (let x = pcx - prx - 3; x <= pcx + prx + 3; x++) if (inBox(x, y) && !fixedAt(x, y) && !inPark(x, y) && !'HO'.includes(m.t[y][x]) && ((x - pcx) / (prx + 3)) ** 2 + ((y - pcy) / (pry + 2)) ** 2 <= 1) { m.t[y][x] = walkway; reserve.add(key(x, y)); ringAt.add(key(x, y)); }
     if (spec.park) spec.park(m, pcx, pcy, prx, pry, inPark, oldMon);
     for (const o of m.monuments || []) if (inBox(o.x, o.y)) for (let j = o.y - 1; j <= o.y + o.h; j++) for (let i = o.x - 1; i <= o.x + o.w; i++) reserve.add(key(i, j));   // the park's pieces keep their ground
     for (let y = pcy - pry - 3; y <= pcy + pry + 3; y++) for (let x = pcx - prx - 4; x <= pcx + prx + 4; x++) if (((x - pcx) / (prx + 4)) ** 2 + ((y - pcy) / (pry + 3)) ** 2 <= 1) reserve.add(key(x, y));
+    // the shortest way from a square to where goalOk says, through what passOk allows; lay() each square on it
+    const pathTo = (sx, sy, goalOk, passOk, lay) => {
+      const prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]]; let goal = null;
+      for (let h = 0; h < q.length && h < 6000; h++) {
+        const [x, y] = q[h];
+        if ((x !== sx || y !== sy) && goalOk(x, y)) { goal = [x, y]; break; }
+        for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!inb(m, nx, ny) || prev.has(k) || !passOk(nx, ny)) continue; prev.set(k, [x, y]); q.push([nx, ny]); }
+      }
+      if (!goal) return false;
+      for (let c = prev.get(key(goal[0], goal[1])); c; c = prev.get(key(c[0], c[1]))) if (m.t[c[1]][c[0]] !== 'H' && m.t[c[1]][c[0]] !== 'O') lay(c[0], c[1]);   // never over a building or its door
+      return true;
+    };
+    // the way to the Gym and the way to the Arena (the owner, 26 Nov 2026: "a clear and unique pathway going towards the
+    // entrance of gyms and arenas"): three squares wide, paved in the town's own stone, from the door to the park's walkway
+    const grandWay = (b, ch) => {
+      if (!b || !b.placedAs || b.placedAs.door[0] < 0) return;
+      const d = b.placedAs.door, line = [];
+      const ok = pathTo(d[0], d[1] + 1, (x, y) => ringAt.has(key(x, y)), (x, y) => inBox(x, y) && !'HO{}'.includes(m.t[y][x]) && !(m.monuments || []).some((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h) && !fixedAt(x, y), (x, y) => line.push([x, y]));
+      if (!ok) return;
+      for (const [x, y] of line) for (const [a, c] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const i = x + a, j = y + c; if (!inBox(i, j) || 'HO'.includes(m.t[j][i]) || ringAt.has(key(i, j)) || fixedAt(i, j)) continue;
+        if ((a || c) && !(m.t[j][i] === spec.floor || m.t[j][i] === walkway)) continue;
+        m.t[j][i] = ch; reserve.add(key(i, j));
+      }
+      b.placedAs.grand = true;
+    };
+    grandWay(gym, '{'); grandWay(arena, '}');
     // the small shops in a ring round the park, facing it: none by the arena, the middle of the bottom kept open
     const near = (b, x, y, w, h, r) => b && x < b.x + b.w + r && x + w > b.x - r && y < b.y + b.h + r && y + h > b.y - r;
     const pa = arenaAt, bottom = pcy + pry + 2;
@@ -3144,19 +3180,8 @@
     // lamps round the walkway, benches facing the park
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.39, x = Math.round(pcx + Math.cos(a) * (prx + 2)), y = Math.round(pcy + Math.sin(a) * (pry + 1)); if (inBox(x, y) && at(x, y) === walkway && !exits.some(([ex, ey]) => Math.abs(ex - x) + Math.abs(ey - y) < 2)) m.t[y][x] = k % 2 ? 'l' : 'h'; }
     // every door its own walkway: from in front of the door (a stall: its counter), the shortest way to the walkways
-    const pathTo = (sx, sy, goalOk, passOk, lay) => {
-      const prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]]; let goal = null;
-      for (let h = 0; h < q.length && h < 6000; h++) {
-        const [x, y] = q[h];
-        if ((x !== sx || y !== sy) && goalOk(x, y)) { goal = [x, y]; break; }
-        for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!inb(m, nx, ny) || prev.has(k) || !passOk(nx, ny)) continue; prev.set(k, [x, y]); q.push([nx, ny]); }
-      }
-      if (!goal) return false;
-      for (let c = prev.get(key(goal[0], goal[1])); c; c = prev.get(key(c[0], c[1]))) if (m.t[c[1]][c[0]] !== 'H' && m.t[c[1]][c[0]] !== 'O') lay(c[0], c[1]);   // never over a building or its door
-      return true;
-    };
     for (const b of placed) {
-      if (fixed.includes(b)) continue;
+      if (fixed.includes(b) || b.grand) continue;
       const sx = b.door[0] >= 0 ? b.door[0] : b.x + Math.floor(b.w / 2), sy = (b.door[0] >= 0 ? b.door[1] : b.y + b.h - 1) + 1; if (!inBox(sx, sy)) continue;
       if (m.t[sy][sx] === spec.floor) m.t[sy][sx] = walkway;
       pathTo(sx, sy, (x, y) => m.t[y][x] === walkway && reserve.has(key(x, y)), (x, y) => inBox(x, y) && (m.t[y][x] === spec.floor || m.t[y][x] === walkway), (x, y) => { m.t[y][x] = walkway; reserve.add(key(x, y)); });

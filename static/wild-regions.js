@@ -82,7 +82,7 @@
         px(0, 0, '#0c0a0e', 1, 16); px(15, 0, '#0c0a0e', 1, 16); px(1, 0, '#3a3438', 1, 16); px(14, 0, '#3a3438', 1, 16);
         return true;
       }
-      case 'eL': { // Cinderpeak's square: big flagstones of warm tuff, ash in the joints
+      case 'eL': case 'ecL': { // Cinderpeak's square: big flagstones of warm tuff, ash in the joints
         if (!g) break;
         px(0, 0, '#3e3534', 16, 16);
         const tones = ['#8a7366', '#7e685c', '#94796a', '#806b60'];

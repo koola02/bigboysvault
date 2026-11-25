@@ -19,7 +19,7 @@ function townSvg([id, z, title]) {
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.z[y][x] === z) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   x0 = Math.max(0, x0 - 3); y0 = Math.max(0, y0 - 3); x1 = Math.min(m.w - 1, x1 + 3); y1 = Math.min(m.h - 1, y1 + 3);
   const W = (x1 - x0 + 1) * K, H = (y1 - y0 + 1) * K; let s = '';
-  const COL = { G: '#8fc870', T: '#6fae54', F: '#a8d880', P: '#d8c8a0', L: '#d0d0cc', S: '#ecd8a0', W: '#6ab0d8', E: '#3f7a3a', B: '#5a9a44', A: '#6a6e76', J: '#9a9ea6', d: '#b88a5a', M: '#8a8478', X: '#a08060' };
+  const COL = { '{': '#b8644a', '}': '#d08a60', G: '#8fc870', T: '#6fae54', F: '#a8d880', P: '#d8c8a0', L: '#d0d0cc', S: '#ecd8a0', W: '#6ab0d8', E: '#3f7a3a', B: '#5a9a44', A: '#6a6e76', J: '#9a9ea6', d: '#b88a5a', M: '#8a8478', X: '#a08060' };
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = m.t[y][x]; const col = COL[c] || (c === 'H' || c === 'O' ? '#d0d0cc' : '#b8c0a8'); s += `<rect x="${(x - x0) * K}" y="${(y - y0) * K}" width="${K}" height="${K}" fill="${col}"/>`; }
   for (const b of m.buildings || []) {
     if (b.x + b.w < x0 || b.x > x1 || b.y + b.h < y0 || b.y > y1) continue;

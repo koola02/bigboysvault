@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '39a', BASE = '/arcade/wild-adventures/art/';
+  const V = '39d', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -22,6 +22,15 @@
   const FAM = { desert_sand: 'sand', beach_sand: 'sand', wet_sand: 'sand', lawn: 'grass', meadow: 'grass', dry_grass: 'grass' };
   const SOFT = { lawn: 6, meadow: 6, marsh: 6, dry_grass: 6, snow: 6, ice: 2, tall_grass: 7, desert_sand: 4, beach_sand: 4, wet_sand: 4, volcanic_ash: 5, cave_floor: 5, dirt_path: 3, mud: 3, soil: 3 };
   function waterType(m) { return m.dark ? 'cave' : m.marsh ? 'marsh' : (m.snowy || m.icy) ? 'icy' : (m.id === 'azure' || m.city) ? 'sea' : m.desert ? 'oasis' : 'lake'; }
+  const GRAND = {   // [the Gym's way, the Arena's way]: texture, tint, how much tint
+    valley: [['brick_herringbone'], ['brick_basket_weave']],
+    emberfall: [['terracotta_tiles', '#b0462a', 0.3], ['brick_running_bond', '#8a3a28', 0.3]],
+    azure: [['ceramic_tiles', '#5a9ad0', 0.45], ['brick_herringbone', '#f0c890', 0.3]],
+    frostveil: [['brick_running_bond', '#c8dcf0', 0.45], ['ceramic_tiles', '#5a8ac8', 0.5]],
+    duskmire: [['brick_running_bond', '#5a6a4a', 0.4], ['brick_basket_weave', '#4a5a48', 0.4]],
+    solstice: [['terracotta_tiles'], ['ceramic_tiles', '#2a8aa8', 0.5]],
+    celestial: [['ceramic_tiles', '#7ab0e8', 0.5], ['brick_herringbone', '#e8c860', 0.45]],
+  };
   function look(m, g) {
     const F = (t, tint, a) => ({ t, tint, a: a || 0.4 });
     switch (g) {
@@ -59,7 +68,10 @@
       case 'eM': return { k: 'volcanic' };
       case 'eF': return F('volcanic_ash', '#2a2020', 0.35);
       case 'eL': return F('flagstone', '#c09070', 0.35);
+      case 'ecL': return F('flagstone', '#5e463c', 0.55);   // release 39: Cinderpeak's square (the owner: the floor was brighter than its walks)
       case '9': return F('basalt_flagstones');
+      // release 39: the way to the Gym ({) and the way to the Arena (}), each town's own
+      case '{': case '}': { const W = GRAND[m.id] || GRAND.valley; const v = W[g === '{' ? 0 : 1]; return F(v[0], v[1], v[2]); }
       case 'fG': case 'fF': return F('snow');
       case 'fT': return F('tall_grass', '#dcecf6', 0.68);
       case 'fS': return F('ice');
