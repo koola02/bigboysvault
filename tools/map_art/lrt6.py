@@ -45,7 +45,16 @@ def floor(tex, x, y, w, h, rep=256, pid=None):
     return (f'<defs><pattern id="{pid}" width="{rep}" height="{rep}" patternUnits="userSpaceOnUse" x="{x}" y="{y}"><image href="{uri(ART / (tex + ".webp"))}" width="{rep}" height="{rep}"/></pattern></defs>'
             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#{pid})"/>')
 
-DEFS = DEFS5.replace('</defs>', '''
+PLANT_DEFS = """
+<linearGradient id="potStone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4c4f52"/><stop offset=".45" stop-color="#6f7376"/><stop offset="1" stop-color="#3c3f42"/></linearGradient>
+<linearGradient id="potConc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#aaa59c"/><stop offset=".45" stop-color="#cfc9bf"/><stop offset="1" stop-color="#9a958c"/></linearGradient>
+<linearGradient id="potBlack" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#232527"/><stop offset=".4" stop-color="#45484b"/><stop offset="1" stop-color="#1c1e20"/></linearGradient>
+<linearGradient id="trough" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a7258"/><stop offset="1" stop-color="#6a5644"/></linearGradient>
+<linearGradient id="leafA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f5a2c"/><stop offset=".5" stop-color="#4f8a43"/><stop offset="1" stop-color="#2a4f27"/></linearGradient>
+<linearGradient id="leafB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c9b4e"/><stop offset="1" stop-color="#3b6a32"/></linearGradient>
+<radialGradient id="olive" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#a9b88a"/><stop offset=".55" stop-color="#7f9466"/><stop offset="1" stop-color="#58704a"/></radialGradient>
+"""
+DEFS = DEFS5.replace('</defs>', PLANT_DEFS + '''
 <linearGradient id="frost" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(232,238,240,.78)"/><stop offset="1" stop-color="rgba(205,214,218,.62)"/></linearGradient>
 <linearGradient id="gate" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5d646b"/><stop offset=".5" stop-color="#8c949b"/><stop offset="1" stop-color="#4f555b"/></linearGradient>
 <linearGradient id="gateTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c7ccd0"/><stop offset="1" stop-color="#9aa1a6"/></linearGradient>
@@ -56,6 +65,60 @@ DEFS = DEFS5.replace('</defs>', '''
 <linearGradient id="travertine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8cfbf"/><stop offset="1" stop-color="#c3b9a8"/></linearGradient>
 <linearGradient id="bronze" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e5a44"/><stop offset=".5" stop-color="#a88c6a"/><stop offset="1" stop-color="#5e4c3a"/></linearGradient>
 </defs>''')
+
+# ------------------------------------------------------------------ new modern planters (the owner, 27 Nov 2026: "The
+# potted plants inside and outside are still old designs"): matte stone and concrete, clean shapes, plants drawn leaf by
+# leaf with light and shade
+
+
+def _shadow(x, y, rx):
+    return f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{rx*0.28}" fill="rgba(0,0,0,.22)"/>'
+
+def planter_snake(x, y, s=1.0):
+    """A tall tapered stone planter with snake plant: upright pointed leaves, yellow-edged."""
+    o = [_shadow(x, y, 30 * s), f'<path d="M{x-22*s},{y-62*s} L{x+22*s},{y-62*s} L{x+17*s},{y} L{x-17*s},{y} Z" fill="url(#potStone)"/>',
+         f'<rect x="{x-24*s}" y="{y-66*s}" width="{48*s}" height="{6*s}" rx="{2*s}" fill="#5d6164"/><rect x="{x-24*s}" y="{y-66*s}" width="{48*s}" height="{2*s}" fill="rgba(255,255,255,.25)"/>']
+    for dx, h, lean in ((-14, 70, -8), (-6, 96, -3), (2, 110, 2), (10, 88, 6), (16, 66, 10), (-1, 78, -1)):
+        bx, by = x + dx * s, y - 64 * s
+        o.append(f'<path d="M{bx-5*s},{by} Q{bx-6*s+lean*s*0.3},{by-h*s*0.6} {bx+lean*s},{by-h*s} Q{bx+5*s+lean*s*0.3},{by-h*s*0.55} {bx+5*s},{by} Z" fill="url(#leafA)" stroke="#c9c46a" stroke-width="{1.3*s}"/>')
+        o.append(f'<path d="M{bx},{by} Q{bx+lean*s*0.2},{by-h*s*0.5} {bx+lean*s*0.9},{by-h*s*0.92}" stroke="rgba(190,220,160,.45)" stroke-width="{1.2*s}" fill="none"/>')
+    return ''.join(o)
+
+def planter_olive(x, y, s=1.0):
+    """A square pale-concrete planter with a small olive tree: a slim trunk, an airy grey-green crown."""
+    o = [_shadow(x, y, 36 * s), f'<rect x="{x-28*s}" y="{y-44*s}" width="{56*s}" height="{44*s}" rx="{3*s}" fill="url(#potConc)"/>',
+         f'<rect x="{x-30*s}" y="{y-48*s}" width="{60*s}" height="{6*s}" rx="{2*s}" fill="#d9d4cb"/><rect x="{x-24*s}" y="{y-46*s}" width="{48*s}" height="{3*s}" fill="#6a5a48"/>',
+         f'<path d="M{x-2*s},{y-46*s} C{x-6*s},{y-80*s} {x+6*s},{y-96*s} {x+1*s},{y-118*s}" stroke="#6b5a48" stroke-width="{5*s}" fill="none"/>',
+         f'<path d="M{x},{y-92*s} C{x+10*s},{y-104*s} {x+18*s},{y-110*s} {x+24*s},{y-124*s}" stroke="#6b5a48" stroke-width="{3*s}" fill="none"/>']
+    for cx, cy, r in ((0, -134, 30), (-22, -122, 22), (22, -126, 22), (-8, -152, 20), (14, -150, 18), (2, -112, 18)):
+        o.append(f'<ellipse cx="{x+cx*s}" cy="{y+cy*s}" rx="{r*s}" ry="{r*0.82*s}" fill="url(#olive)"/>')
+    for k in range(18):   # leaf flecks: light on the top left, shade below
+        fx, fy = x + ((k * 37) % 56 - 28) * s, y + (-160 + (k * 23) % 60) * s
+        o.append(f'<ellipse cx="{fx}" cy="{fy}" rx="{4*s}" ry="{1.6*s}" fill="{"#c3cfa6" if k % 3 == 0 else "#4e6440"}" transform="rotate({(k*41)%180} {fx} {fy})"/>')
+    return ''.join(o)
+
+def planter_fig(x, y, s=1.0):
+    """A round matte black pot with a fiddle-leaf fig: big glossy leaves on a straight stem."""
+    o = [_shadow(x, y, 30 * s), f'<path d="M{x-24*s},{y-48*s} L{x+24*s},{y-48*s} Q{x+24*s},{y} {x},{y} Q{x-24*s},{y} {x-24*s},{y-48*s} Z" fill="url(#potBlack)"/>',
+         f'<ellipse cx="{x}" cy="{y-48*s}" rx="{24*s}" ry="{6*s}" fill="#2e3134"/><ellipse cx="{x}" cy="{y-48*s}" rx="{20*s}" ry="{4*s}" fill="#4a3c30"/>',
+         f'<path d="M{x},{y-50*s} L{x+2*s},{y-140*s}" stroke="#5e5040" stroke-width="{4*s}"/>']
+    for k, (lx, ly, a) in enumerate(((-18, -70, -40), (18, -80, 40), (-20, -98, -30), (20, -108, 35), (-14, -124, -20), (14, -136, 20), (0, -150, 0))):
+        cx, cy = x + lx * s, y + ly * s
+        o.append(f'<g transform="rotate({a} {cx} {cy})"><ellipse cx="{cx}" cy="{cy}" rx="{11*s}" ry="{17*s}" fill="url(#leafB)"/><path d="M{cx},{cy+16*s} L{cx},{cy-15*s}" stroke="#a8c88a" stroke-width="{1.2*s}"/><ellipse cx="{cx-4*s}" cy="{cy-6*s}" rx="{3*s}" ry="{6*s}" fill="rgba(255,255,255,.18)"/></g>')
+    return ''.join(o)
+
+def planter_trough(x, y, w=150, s=1.0):
+    """A long low planter in warm wood slats with ornamental grasses and small flowers."""
+    o = [f'<ellipse cx="{x+w/2}" cy="{y}" rx="{w*0.55}" ry="{8*s}" fill="rgba(0,0,0,.2)"/>', f'<rect x="{x}" y="{y-34*s}" width="{w}" height="{34*s}" rx="{3*s}" fill="url(#trough)"/>']
+    for k in range(int(x) + 8, int(x + w) - 4, 10):
+        o.append(f'<rect x="{k}" y="{y-34*s}" width="1.5" height="{34*s}" fill="rgba(0,0,0,.18)"/>')
+    o.append(f'<rect x="{x-2}" y="{y-38*s}" width="{w+4}" height="{5*s}" rx="2" fill="#9a8068"/>')
+    for k in range(int(w / 6)):
+        gx = x + 6 + k * 6; h = (26 + (k * 13) % 22) * s; lean = ((k * 7) % 9 - 4) * s
+        o.append(f'<path d="M{gx},{y-36*s} Q{gx+lean*0.4},{y-36*s-h*0.6} {gx+lean*2},{y-36*s-h}" stroke="{"#7c9a52" if k % 2 else "#5f7f40"}" stroke-width="{2.2*s}" fill="none"/>')
+    for k in range(int(w / 22)):
+        o.append(f'<circle cx="{x+12+k*22}" cy="{y-46*s-(k%3)*6}" r="{3.2*s}" fill="{["#e9d28a","#d8a8c0","#f2efe8"][k%3]}"/>')
+    return ''.join(o)
 
 # ------------------------------------------------------------------ new modern decor (none in the approved sets)
 def ticket_gate(x, y):
@@ -136,9 +199,10 @@ def sheet_inside(with_train):
             things.append((ry, spr('p_park_bench', bx, ry)))
         for look, k in sitting:
             things.append((ry - 2, guy(look, 1.3 * T + k * 1.55 * T, ry - 6, 0, 0, 0.95)))
-    for key, x, y in (('p_potted_monstera', 0.45 * T, ft + 1.3 * T), ('p_potted_tree', 5.6 * T, ft + 1.3 * T), ('p_potted_fern', 5.6 * T, fb - 1.4 * T), ('p_topiary_pot', 10.3 * T, fb - 0.5 * T),
-                      ('p_potted_monstera', 10.3 * T, ft + 1.0 * T), ('p_marble_column', 3.4 * T, fb - 0.4 * T), ('p_marble_column', 8.4 * T, fb - 0.4 * T),
-                      ('p_litter_bin', 6.0 * T, ft + 4.2 * T), ('p_floor_lamp', 0.4 * T, fb - 0.3 * T)):
+    for f, x, y in ((planter_snake, 0.45 * T, ft + 1.3 * T), (planter_olive, 5.6 * T, ft + 1.3 * T), (planter_fig, 5.6 * T, fb - 1.4 * T), (planter_snake, 10.3 * T, fb - 0.5 * T), (planter_olive, 10.3 * T, ft + 1.0 * T)):
+        things.append((y, f(x, y)))
+    things.append((fb - 0.3 * T, planter_trough(3.3 * T, fb - 0.3 * T, 150)))
+    for key, x, y in (('p_litter_bin', 6.0 * T, ft + 4.2 * T), ('p_floor_lamp', 0.4 * T, fb - 0.3 * T)):
         things.append((y, spr(key, x, y)))
     # the coffee and snack corner (counter and shelf), a vending machine, its server
     things.append((fb - 1.6 * T, spr('p_vending_machine', 1.0 * T, fb - 1.6 * T)))
@@ -162,8 +226,8 @@ def sheet_inside(with_train):
     # the platform: benches back to back, columns, a vending machine, bins, people waiting at the doors
     for y in (ft + 2.4 * T, ft + 6.4 * T):
         things.append((y, spr('p_park_bench', split + 2.4 * T, y))); things.append((y + 4, spr('p_park_bench', split + 4.1 * T, y + 4)))
-    for y in (ft + 1.4 * T, ft + 4.6 * T, fb - 0.3 * T):
-        things.append((y, spr('p_marble_column', split + 6.4 * T, y)))
+    for f, y in ((planter_fig, ft + 1.2 * T), (planter_snake, ft + 4.6 * T), (planter_olive, fb - 0.3 * T)):   # (release 44: the big pillars gone)
+        things.append((y, f(split + 6.4 * T, y)))
     things.append((ft + 1.1 * T, spr('p_vending_machine', split + 0.9 * T, ft + 1.1 * T)))
     for y in (ft + 3.6 * T, fb - 1.2 * T):
         things.append((y, spr('p_litter_bin', split + 0.6 * T, y)))
@@ -183,7 +247,7 @@ def sheet_inside(with_train):
         o.append(f'<rect x="{dx+6}" y="{oy+1}" width="{T*1.5-12}" height="17" rx="3" fill="#3c4148"/><text x="{dx+T*0.75}" y="{oy+14}" text-anchor="middle" font-family="Arial" font-size="11" font-weight="700" fill="#fff">{lab}</text><rect x="{dx+10}" y="{oy+wall_h-6}" width="{T*1.5-20}" height="5" fill="{col}"/>')
     o.append(screen(5.6 * T, oy + 18)); o.append(screen(13.0 * T, oy + 18, title='PLATFORM 1', lines=(('Bayfront', 'Now' if with_train else '2 min'), ('West Gate', '6 min'))))
     o.append(wall_clock(9.6 * T, oy + 52)); o.append(wall_clock(17.6 * T, oy + 52))
-    o.append(f'<rect x="0" y="0" width="{W}" height="{oy}" fill="rgba(30,30,32,.92)"/><text x="20" y="35" font-family="Arial" font-size="20" font-weight="700" fill="#fff">Station inside - {"the train standing" if with_train else "the empty track, no train"} - our approved floors, benches, plants, columns, counters and people; new: gates, ticket machines, screens</text>')
+    o.append(f'<rect x="0" y="0" width="{W}" height="{oy}" fill="rgba(30,30,32,.92)"/><text x="20" y="35" font-family="Arial" font-size="20" font-weight="700" fill="#fff">Station inside - {"the train standing" if with_train else "the empty track, no train"} - our approved floors, benches, counters, vending machines and people; new: modern planters, gates, ticket machines, screens</text>')
     for lx, lab in ((0.3 * T, 'THE HALL (cool, carpeted half)'), (split + 0.3 * T, 'THE PLATFORM (concrete)'), (tx + 8, 'THE TRACK (N-S)')):
         o.append(f'<text x="{lx}" y="{H-36}" font-family="Arial" font-size="16" font-weight="700" fill="#e6dfd2">{lab}</text>')
     o.append('</svg>')
@@ -239,7 +303,7 @@ def sheet_station(which):
     # the upper floor (the platform level): a band of reflective glass between stone piers, the line entering through portals
     up0, up1 = deck_top - 130, deck_top + depth + 10
     o.append(f'<rect x="{sx0}" y="{up0}" width="{sx1-sx0}" height="{up1-up0}" fill="{st["clad2"]}"/>')
-    for k in range(int(sx0) + 40, int(sx1) - 40, 92):
+    for k in range(int(sx0) + 40, int(sx1) - 40 - 76 + 1, 92):
         o.append(f'<rect x="{k}" y="{up0+18}" width="76" height="{up1-up0-36}" fill="{st["glass"]}"/><path d="M{k+8},{up1-18} L{k+40},{up0+18}" stroke="rgba(255,255,255,.18)" stroke-width="14"/>')
     for px, side in ((sx0, 'l'), (sx1 - 34, 'r')):   # the portals where the line enters, framed in the station's metal
         if (st['side'] == 'left' and side == 'l') or (st['side'] == 'right' and side == 'r'):
@@ -258,7 +322,7 @@ def sheet_station(which):
         o.append(f'<rect x="{dx}" y="{g0+90}" width="130" height="{base-g0-90}" fill="url(#reflect)"/><rect x="{dx}" y="{g0+90}" width="130" height="{base-g0-90}" fill="none" stroke="{st["trim"]}" stroke-width="6"/><line x1="{dx+65}" y1="{g0+90}" x2="{dx+65}" y2="{base}" stroke="#6f757c" stroke-width="4"/>')
         o.append(f'<rect x="{dx+42}" y="{g0+76}" width="46" height="14" rx="3" fill="#3c4148"/><text x="{dx+65}" y="{g0+87}" text-anchor="middle" font-family="Arial" font-size="11" font-weight="700" fill="#fff">{lab}</text>')
     for px in (sx0 + 70, sx1 - 140):
-        o.append(spr('p_topiary_pot', px, base - 2)); o.append(spr('p_potted_tree', px + 60, base - 2))
+        o.append(planter_olive(px + 10, base - 2)); o.append(planter_snake(px + 70, base - 2))
     if st['tower']:   # Central: a clock on a slim tower over the entrance
         o.append(f'<rect x="{cx-50}" y="{top-80}" width="100" height="90" fill="{st["clad2"]}"/><circle cx="{cx}" cy="{top-36}" r="30" fill="#f4f1ea" stroke="#3c4148" stroke-width="5"/><path d="M{cx},{top-36} v-20 M{cx},{top-36} h14" stroke="#3c4148" stroke-width="4"/>')
     o.append(guy('officeworker', cx - 120, base + 40, 1)); o.append(guy('shopper1', cx + 140, base + 50, 0)); o.append(guy('jogger', sx0 - 140, base + 30, 3, 2))
