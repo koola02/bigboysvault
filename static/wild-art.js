@@ -684,6 +684,7 @@
   fetch(`${BASE}bindex.json?v=${V}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => { BINDEX = j; }).catch(() => {});
   const CONDO = { CAFE: 'condo_cafe', BAKERY: 'condo_bakery', FLOWERS: 'condo_flowers' };
   function bdesign(m, b) {
+    if (b.design) return b.design;   // (release 45: a dense city block's building, its design and colours chosen)
     const k = b.kind, n = b.name || '', h = hsh(b.x, b.y);
     if (m.snowy && /^house[234]?$/.test(k)) return { house: 'chalet1', house2: 'chalet2', house3: 'chalet3', house4: 'chalet4' }[k];
     if (k === 'store_cafe') return m.snowy ? 'store_cafe_snow' : 'cafe2';

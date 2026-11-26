@@ -1264,86 +1264,111 @@
   // street things), its rails hidden behind its parapets; a train each way, always running, stopping at each station
   // under its canopy; the deck's shadow on the road below.
   let LRT_DEST = null;
-  // (release 44, the owner: "Increase the train's overall size slightly": 0.058 drew it shorter than a person; now it
-  // stands a little taller than one, as a light-rail car does)
-  const LRT_E = 60, LRT_K = 0.074;   // (release 40b, the owner: "Train platform line should be way higher")
-  window.WA_LRT_UNDER = 76 * 16 + 6 - LRT_E + 20 + 6;   // the deck's underside, for the piers (static/wild-art.js)
-  function lrtPos(m, now, east) {
-    const L = m.lrt, stops = L.stations.map((s) => s.x).sort((a, b) => a - b);   // (release 40c: the two end stations are the terminals)
-    const seq = east ? stops : [...stops].reverse(), V = 6, DW = 4000, END = 6000;
-    const legs = []; let tot = 0;
-    for (let i = 0; i < seq.length - 1; i++) { const d = Math.abs(seq[i + 1] - seq[i]) / V * 1000; legs.push([seq[i], seq[i + 1], d, i === 0 ? END : DW]); tot += d + (i === 0 ? END : DW); }
-    let t = (now + (east ? 0 : tot / 2)) % tot;
-    for (const [a, b, d, w] of legs) { if (t < w) return a; t -= w; if (t < d) { const f = t / d, e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; return a + (b - a) * e; } t -= d; }
-    return seq[seq.length - 1];
+  // Release 44 (the owner, 27 Nov 2026: cover option 1, the train, the stations inside and outside approved): one track,
+  // one train (the approved two-car train) running from West Gate to Bayfront and back, stopping at Central; the line
+  // under the approved glass cover; the stations stand on the pavement on the pillars' line, the line running into
+  // their upper floors (drawn with the street things, so whoever walks in front of one is drawn in front of it).
+  const LRT_E = 60, LRT_D = 12;
+  window.WA_LRT_UNDER = 76 * 16 + 6 - LRT_E + LRT_D + 6;   // the deck's underside, for the piers (static/wild-art.js)
+  function lrtPos(m, now) {   // where the train is (squares along the line, its middle): out and back, a stop at each station
+    const L = m.lrt, stops = L.stations.map((s) => s.x).sort((a, b) => a - b), seq = [...stops, ...stops.slice(0, -1).reverse()];
+    const V = 8, DW = 6000, legs = []; let tot = 0;
+    for (let i = 0; i < seq.length - 1; i++) { const d = Math.abs(seq[i + 1] - seq[i]) / V * 1000; legs.push([seq[i], seq[i + 1], d]); tot += d + DW; }
+    let t = now % tot;
+    for (const [a, b, d] of legs) { if (t < DW) return a; t -= DW; if (t < d) { const f = t / d, e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; return a + (b - a) * e; } t -= d; }
+    return seq[0];
   }
   function lrtDraw(m, ox, oy, now) {
-    const L = m.lrt, T = 16, D = 20, y0 = L.y * T + 6 - LRT_E - oy, x0 = Math.max(L.x0 * T - ox, -40), x1 = Math.min((L.x1 + 1) * T - ox, view.bw + 40);
+    const L = m.lrt, T = 16, D = LRT_D, y0 = L.y * T + 6 - LRT_E - oy, x0 = Math.max(L.x0 * T - ox, -40), x1 = Math.min((L.x1 + 1) * T - ox, view.bw + 40);
     if (y0 > view.bh + 40 || y0 + 60 < 0 || x1 < x0) return;
     bg.save();
-    // Release 44 (the owner, 27 Nov 2026: "The railway line must remain solid, fully visible ... Do not make the railway
-    // itself transparent ... The train should run directly on top of the solid elevated railway support. Only show the
-    // top surface ... The elevated railway edges should naturally hide the train's wheels"): the line is always solid:
-    // plain warm concrete on top with a low wall between its two tracks, no road markings; each train stands on its own
-    // track, its wheels hidden behind the wall (the far one) or the near edge (the near one). A trainer walking behind it
-    // is seen as an outline through it (drawn after), never the line made see-through.
-    bg.fillStyle = 'rgba(20,24,30,.18)'; bg.fillRect(x0 + 5, L.y * T - oy + 10, x1 - x0, D - 4);                // its shadow on the road
-    const g1 = bg.createLinearGradient(0, y0, 0, y0 + D); g1.addColorStop(0, '#c9c4bb'); g1.addColorStop(1, '#b9b3a9');
-    bg.fillStyle = g1; bg.fillRect(x0, y0, x1 - x0, D);                                                          // the top: two tracks
-    bg.fillStyle = '#d3cec5'; bg.fillRect(x0, y0 - 1.5, x1 - x0, 2);                                             // the far edge
-    const train = window.WAArt && window.WAArt.sprite;
-    const wallY = y0 + D * 0.5, TW = 1618 * LRT_K;   // (centred on its stop, kept between the end walls)
-    const at = (east) => Math.max(L.x0 * T - ox + 4, Math.min((L.x1 + 1) * T - ox - 4 - TW, lrtPos(m, now, east) * T + 8 - ox - TW / 2));
-    if (train) train('x_lrt_train', bg, at(false), wallY + 1, LRT_K * 4);   // the far track: westbound
-    bg.fillStyle = '#aaa499'; bg.fillRect(x0, wallY - 1, x1 - x0, 3.2);                                          // the low wall between the tracks
-    bg.fillStyle = '#d6d1c8'; bg.fillRect(x0, wallY - 1, x1 - x0, 0.8);
-    if (train) train('x_lrt_train', bg, at(true), y0 + D + 0.5, LRT_K * 4);   // the near track: eastbound
-    // the two terminals: the deck ends in a closed end wall with buffer stops on both tracks, under one long hall roof
-    // that runs from the platform to the very end, the station's name over its glazed end
-    const xs = L.stations.map((s) => s.x), west = Math.min(...xs), east = Math.max(...xs);
-    for (const [sx, dir] of [[west, -1], [east, 1]]) {
-      const cx = sx * T + 8 - ox, ex = dir < 0 ? L.x0 * T - ox : (L.x1 + 1) * T - ox;
-      if (Math.max(cx, ex) < -120 || Math.min(cx, ex) > view.bw + 120) continue;
-      const wx = dir < 0 ? ex : ex - 7;
-      const wg = bg.createLinearGradient(wx, 0, wx + 7, 0); wg.addColorStop(0, '#c8ccd2'); wg.addColorStop(1, '#9aa0a8');
-      bg.fillStyle = wg; bg.fillRect(wx, y0 - 3, 7, D + 9);                                                   // the end wall
-      bg.fillStyle = '#1e4a9a'; bg.fillRect(wx, y0 + 4, 7, 2.5);
-      for (const ty of [y0 + 4, y0 + 13]) { const bx = dir < 0 ? wx + 7 : wx - 4; bg.fillStyle = '#d83a2a'; bg.fillRect(bx, ty, 4, 4); bg.fillStyle = '#ffffff'; bg.fillRect(bx, ty + 1.5, 4, 1); }   // buffer stops
-    }
-    for (const st of L.stations) {                                                                               // the platforms' roofs, over the deck
-      const cx = st.x * T + 8 - ox; if (cx < -100 || cx > view.bw + 100) continue;
-      if (st.x === west || st.x === east) {   // a terminal's hall roof, over the platform and on to the line's end
-        const ex = st.x === west ? L.x0 * T - ox : (L.x1 + 1) * T - ox, a = Math.min(cx - 52, ex), b = Math.max(cx + 52, ex);
-        const rg = bg.createLinearGradient(0, y0 - 9, 0, y0 + 1); rg.addColorStop(0, '#2a5ab8'); rg.addColorStop(1, '#173a7a');
-        bg.fillStyle = rg; bg.beginPath(); bg.moveTo(a, y0 + 1); bg.lineTo(a + 3, y0 - 9); bg.lineTo(b - 3, y0 - 9); bg.lineTo(b, y0 + 1); bg.closePath(); bg.fill();
-        bg.fillStyle = 'rgba(168,208,236,.55)'; for (let k = a + 8; k < b - 8; k += 14) bg.fillRect(k, y0 - 7.5, 8, 2.5);   // its skylights
-        bg.fillStyle = '#ffffff'; bg.font = 'bold 3.6px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText(`${st.name.toUpperCase()} STATION`, cx, y0 - 1.6); bg.textAlign = 'left';
-        continue;
-      }
-      bg.fillStyle = 'rgba(30,74,154,.92)'; bg.beginPath(); bg.moveTo(cx - 52, y0 + 1); bg.lineTo(cx - 48, y0 - 5); bg.lineTo(cx + 48, y0 - 5); bg.lineTo(cx + 52, y0 + 1); bg.closePath(); bg.fill();
-      bg.fillStyle = '#ffffff'; bg.font = 'bold 3.6px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText(`${st.name.toUpperCase()} STATION`, cx, y0 - 1.2); bg.textAlign = 'left';
-    }
+    // inside a station the line is the station's (it runs into its upper floor): nothing of it is drawn there
+    bg.beginPath(); bg.rect(-50, -50, view.bw + 100, view.bh + 100);
+    for (const q of m.lrtStations || []) bg.rect(q.x0 * T - ox, -50, (q.x1 - q.x0 + 1) * T, view.bh + 100);
+    bg.clip('evenodd');
+    // The line: always solid (the owner: "The railway line must remain solid, fully visible ... The train should run
+    // directly on top of the solid elevated railway support ... edges should naturally hide the train's wheels"): plain
+    // warm concrete, one track; the train on it, its wheels behind the near edge.
+    bg.fillStyle = 'rgba(20,24,30,.18)'; bg.fillRect(x0 + 5, L.y * T - oy + 10, x1 - x0, D);                    // its shadow on the road
+    const g1 = bg.createLinearGradient(0, y0, 0, y0 + D); g1.addColorStop(0, '#c9c4bb'); g1.addColorStop(1, '#b6b0a6');
+    bg.fillStyle = g1; bg.fillRect(x0, y0, x1 - x0, D);
+    bg.fillStyle = '#d3cec5'; bg.fillRect(x0, y0 - 1, x1 - x0, 1.5);
+    const sprite = window.WAArt && window.WAArt.sprite, TW = 820 / 4;
+    const tx = Math.max(L.x0 * T - ox, Math.min((L.x1 + 1) * T - ox - TW, lrtPos(m, now) * T + 8 - ox - TW / 2));
+    if (sprite) sprite('x_lrt_train2', bg, tx, y0 + D + 1.5, 1);
     bg.fillStyle = '#d6d1c8'; bg.fillRect(x0, y0 + D - 2.5, x1 - x0, 2.8);                                      // the near edge: it hides the wheels
     bg.fillStyle = '#e4e0d8'; bg.fillRect(x0, y0 + D - 2.5, x1 - x0, 0.7);
     const g2 = bg.createLinearGradient(0, y0 + D, 0, y0 + D + 6); g2.addColorStop(0, '#a8a298'); g2.addColorStop(1, '#7a746b');
-    bg.fillStyle = g2; bg.fillRect(x0, y0 + D, x1 - x0, 6);                                                       // the deck's face
+    bg.fillStyle = g2; bg.fillRect(x0, y0 + D, x1 - x0, 6);
     bg.fillStyle = 'rgba(0,0,0,.12)'; for (let x = Math.floor((x0 + ox) / 48) * 48 - ox; x < x1; x += 48) bg.fillRect(x, y0 + D, 0.8, 6);   // its joints
+    // the approved cover (option 1): a low arch of clear glass on slim steel ribs, just clearing the train
+    const cr = y0 - 38, cb = y0 + D - 2.5;
+    const gc = bg.createLinearGradient(0, cr, 0, cb); gc.addColorStop(0, 'rgba(236,245,251,.42)'); gc.addColorStop(0.3, 'rgba(205,226,240,.18)'); gc.addColorStop(1, 'rgba(178,208,228,.10)');
+    bg.fillStyle = gc; bg.fillRect(x0, cr, x1 - x0, cb - cr);
+    bg.fillStyle = 'rgba(255,255,255,.22)'; bg.fillRect(x0, cr + 1, x1 - x0, 5);
+    bg.strokeStyle = 'rgba(139,145,152,.85)'; bg.lineWidth = 1;
+    bg.beginPath();
+    for (let x = Math.floor((x0 + ox) / 24) * 24 - ox; x < x1; x += 24) { bg.moveTo(x, cb); bg.bezierCurveTo(x, cr + 12, x + 2, cr, x + 5, cr); }
+    bg.stroke();
+    bg.fillStyle = 'rgba(154,160,166,.9)'; for (const yy of [cr, cr + 11, cb - 6.5]) bg.fillRect(x0, yy, x1 - x0, 0.8);
+    bg.fillStyle = 'rgba(255,255,255,.12)'; for (let x = Math.floor((x0 + ox) / 60) * 60 - ox; x < x1; x += 60) { bg.beginPath(); bg.moveTo(x, cb - 2); bg.lineTo(x + 3, cb - 2); bg.lineTo(x + 20, cr + 2); bg.lineTo(x + 17, cr + 2); bg.fill(); }
+    const gs = bg.createLinearGradient(0, 0, 1, 0); void gs;
+    bg.fillStyle = '#a4aab0'; bg.fillRect(x0, cb - 2, x1 - x0, 2.2); bg.fillRect(x0, cr - 1.5, x1 - x0, 1.8);
     bg.restore();
     // the trainer, if the line hides them: seen through it as a soft outline, the line itself staying solid
     if (P && P.map === m.id && S && S.look && !RIDE && !CABLE) {
       const dx = P.px - ox, dy = P.py - oy - 6;
-      if (dy + 20 > y0 - 16 && dy < y0 + D + 6 && dx + 16 > x0 && dx < x1) {
+      if (dy + 20 > cr && dy < y0 + D + 6 && dx + 16 > x0 && dx < x1) {
         const row = ['down', 'up', 'left', 'right'].indexOf(P.dir);
         bg.save(); bg.globalAlpha = 0.5; person(bg, P.look, P.frame * 16, row * 20, 16, 20, dx, dy, 16, 20, true); bg.restore();
       }
     }
   }
+  // The stations, drawn with the street things (sorted by their base): eleven squares wide on the pillars' line.
+  function lrtStations(m, ox, oy, things) {
+    const T = 16, sprite = window.WAArt && window.WAArt.sprite; if (!sprite) return;
+    for (const q of m.lrtStations || []) {
+      const cx = (q.x0 + 5.5) * T - ox, by = 79 * T - oy;
+      if (cx < -120 || cx > view.bw + 120 || by < -10 || by - 210 > view.bh) continue;
+      things.push({ y: 78 * T + 15.5, draw: () => sprite(`x_lrt_st_${q.which}`, bg, cx, by, 1) });
+    }
+  }
+  // Inside a station (the owner's schedule): the track empty for ten seconds, the train coming in (slowing to a stop
+  // beside the platform), its doors open for five seconds (the only time one can board), then away; north to south,
+  // then south to north on the next. The same for everyone (by the clock).
+  const LRT_WAIT = 10000, LRT_IN = 4000, LRT_STOP = 5000, LRT_OUT = 4000, LRT_CYC = LRT_WAIT + LRT_IN + LRT_STOP + LRT_OUT;
+  function lrtRoomState(m) {
+    const off = { west: 0, central: 7000, bay: 14000 }[m.lrtRoom] || 0, at = Date.now() + off, t = at % LRT_CYC, south = Math.floor(at / LRT_CYC) % 2 === 0;
+    const stopY = 16, far = south ? -175 : 210, away = south ? 210 : -175;
+    if (t < LRT_WAIT) return { here: false, wait: (LRT_WAIT - t) / 1000 };
+    if (t < LRT_WAIT + LRT_IN) { const u = (t - LRT_WAIT) / LRT_IN, e = 1 - Math.pow(1 - u, 3); return { here: true, y: far + (stopY - far) * e, open: false }; }
+    if (t < LRT_WAIT + LRT_IN + LRT_STOP) { const u = (t - LRT_WAIT - LRT_IN) / LRT_STOP; return { here: true, y: stopY, open: u > 0.06 && u < 0.94, u }; }
+    const u = (t - LRT_WAIT - LRT_IN - LRT_STOP) / LRT_OUT, e = u * u * u;
+    return { here: true, y: stopY + (away - stopY) * e, open: false };
+  }
+  const LRT_RIDERS = ['villager1', 'shopper2', 'officeworker', 'trainerf', 'jogger', 'skater', 'hiker', 'marina'];
+  function lrtRoomDraw(m, ox, oy, now) {
+    const s = lrtRoomState(m), sprite = window.WAArt && window.WAArt.sprite; if (!sprite || !s.here) return;
+    bg.save(); bg.beginPath(); bg.rect(320 - ox, 30 - oy, 64, 162); bg.clip();                                // the train only over its track, below the wall
+    sprite(s.open ? 'x_lrt_top_open' : 'x_lrt_top', bg, 352 - ox, s.y - oy, 1);
+    bg.restore();
+    if (s.open) {   // people getting off and on at its doors (the doors at 3.6, 5.6, 7.6 and 9.6 squares down)
+      const k = Math.floor(Date.now() / LRT_CYC);
+      [3.6, 5.6, 7.6, 9.6].forEach((dr, i) => {
+        const off = (s.u - 0.08 - i * 0.05) / 0.6; if (off < 0 || off > 1) return;
+        const look = LRT_RIDERS[(k + i) % LRT_RIDERS.length], fr = Math.floor(now / 130) % 4;
+        if ((i + k) % 2) { const x = 19.7 - off * 3.2; bg.globalAlpha = Math.min(1, off * 4); person(bg, look, fr * 16, 2 * 20, 16, 20, x * 16 - ox, dr * 16 - 14 - oy, 16, 20, true); }   // off, walking left
+        else { const x = 16.5 + off * 3.3; bg.globalAlpha = Math.min(1, (1 - off) * 4); person(bg, look, fr * 16, 3 * 20, 16, 20, x * 16 - ox, dr * 16 - 14 - oy, 16, 20, true); }   // on, walking right
+        bg.globalAlpha = 1;
+      });
+    }
+  }
   async function lrtAsk(m) {
     const V = window.WAMaps.voltaris, list = (V && V.lrt ? V.lrt.stations : []).filter((s) => s.id !== m.id);
-    const n = await say(['The next train is coming in. Where would you like to ride to?'], { who: 'Voltaris LRT', choices: [...list.map((s) => `${s.name} Station`), 'Not now'] });
+    const n = await say(['The doors are open. Where would you like to ride to?'], { who: 'Voltaris LRT', choices: [...list.map((s) => `${s.name} Station`), 'Not now'] });
     if (n < 0 || n >= list.length) return;
     LRT_DEST = list[n];
-    const tr = window.WAMaps.lrt_train; for (const w of tr.warps) if (w.lrt) { w.to = LRT_DEST.id; w.tx = 16; w.ty = 9; w.dir = 'down'; }
+    const tr = window.WAMaps.lrt_train; for (const w of tr.warps) if (w.lrt) { w.to = LRT_DEST.id; w.tx = 19; w.ty = 5; w.dir = 'left'; }   // (release 44: off the train onto the platform)
     await fadeTo(async () => { P.map = 'lrt_train'; P.x = 11; P.y = 6; P.px = P.x * 16; P.py = P.y * 16; P.dir = 'down'; placeBuddy(); savePos(true); });
     toast(`Next stop: ${LRT_DEST.name} Station. Step out through the doors when you are ready.`, 4200);
   }
@@ -2202,6 +2227,8 @@
     if (m.dock) things.push({ y: m.dock[1] * T + 14, draw: () => drawGondola(m.dock[0] * T + 8 - ox, m.dock[1] * T + 4 - oy, CABLE && CABLE.phase === 'wait' ? CABLE : null, now) });
     if (CABLE && CABLE.phase === 'ride' && m.cable) things.push({ y: 1e8, draw: () => drawGondola(P.px + 8 - ox, P.py + 16 - oy - CABLE.lift, CABLE, now, true) });
     if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
+    if (m.lrtStations) lrtStations(m, ox, oy, things);   // release 44: the stations on the pillars' line
+    if (m.lrtRoom) over.push(() => lrtRoomDraw(m, ox, oy, now));   // release 44: the train inside a station
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
       const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);
       bg.fillStyle = '#f2c12e'; bg.font = 'bold 6px Arial, sans-serif'; bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.fillText(`NEXT: ${LRT_DEST.name.toUpperCase()} STATION`, x + 45, y + 5); bg.textAlign = 'left'; bg.textBaseline = 'alphabetic';
@@ -2509,6 +2536,8 @@
     // A guard or a trainer holding the way in front (release 16h): they answer too.
     const holder = gateShut(m, fx, fy);
     if (holder) { talk(holder); return true; }
+    // Release 44: at the platform's edge, facing the track: aboard while the doors are open, else wait for it
+    if (m.lrtRoom && fx >= 20) { const st2 = lrtRoomState(m); if (st2.here && st2.open) lrtAsk(m); else toast(st2.here ? 'Wait for the doors to open.' : `The next train is due in ${Math.max(1, Math.ceil(st2.wait))} seconds. Stand behind the yellow line.`, 2600); return true; }
     const sign = m.signs.find((s) => s.x === fx && s.y === fy);
     if (sign && sign.lrt) { lrtAsk(m); return true; }   // release 40: up to the platform
     if (sign && sign.lore) { storyRead(sign); return true; } // release 23e

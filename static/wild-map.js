@@ -3367,7 +3367,8 @@
       m.buildings = m.buildings.filter((b) => !move.includes(b));
       const taken = (x, y, w, h, pad) => stay.some((b) => x < b.x + b.w + pad && x + w + pad > b.x && y < b.y + b.h + pad && y + h + pad > b.y)
         || m.warps.some((wp) => wp.x >= x - 1 && wp.x < x + w + 1 && wp.y >= y && wp.y <= y + h + 2)
-        || m.signs.some((sg) => sg.x >= x && sg.x < x + w && sg.y >= y && sg.y < y + h + 1);
+        || m.signs.some((sg) => sg.x >= x && sg.x < x + w && sg.y >= y && sg.y < y + h + 1)
+        || (m.lrtStations || []).some((q) => x <= q.x1 + 1 && x + w > q.x0 - 1 && y <= 90 && y + h > 78);   // (release 44: a station's plaza stays open)
       const tall = move.filter((b) => TALL.test(b.kind)).sort((p, q) => q.h - p.h), shops = move.filter((b) => SHOP.test(b.kind));
       const order = []; let ti = 0, si = 0;
       while (ti < tall.length || si < shops.length) { for (let k = 0; k < 2 && ti < tall.length; k++) order.push(tall[ti++]); if (si < shops.length) order.push(shops[si++]); }
@@ -3419,12 +3420,115 @@
       if (north.length) kerb(y0, north, false);
     }
   }
+  // Release 45 (the owner, 27 Nov 2026: "Major City Layout Revamp - Voltaris City Building Placement & Urban Density":
+  // "Buildings should form continuous rows and clusters ... organize them into realistic city blocks ... reuse our
+  // building designs and replace them with other colors ... stack them together so they dont take so much space behind
+  // ... copy this layout to the next nearby street line"). Voltaris's downtown blocks are filled as real city blocks:
+  // rows of buildings wall to wall, one behind another (shops and mixed condos on the streets, offices and towers
+  // behind them, the tallest in the middle so the skyline layers), each design in its own colours or one of three new
+  // ones (tools/map_art/city_variants.py). The streets stay as they are: a two-square pavement round every block is
+  // kept, and so is everything one can use or walk to (every door's way to the street, three wide; the stations; the
+  // houses and their yards; signs and people). A building may rise over the row behind it (it stands in front of it),
+  // never over a pavement or a way to a door. Now and then a small courtyard with a tree breaks a row.
+  // [design, width in squares, drawn height in squares] (only designs drawn to the full width of their plot)
+  const DENSE = {
+    tower: [['office_glass', 4, 9], ['office_glass', 5, 10], ['office_glass', 6, 10], ['office_glass', 9, 10], ['office_green', 5, 12], ['office_tower', 6, 12], ['sky', 4, 11], ['sky', 5, 12], ['sky', 6, 12], ['hotel', 6, 10], ['hotel', 7, 9]],
+    mid: [['condo_cafe', 5, 10], ['condo_cafe', 6, 10], ['condo_bakery', 5, 10], ['condo_bakery', 6, 10], ['condo_flowers', 5, 10], ['condo_flowers', 6, 10], ['apartment', 8, 8]],
+    shop: [['conv', 5, 3], ['store_fashion', 5, 3], ['fastfood', 4, 3], ['fastfood', 5, 3], ['gear', 4, 3], ['gear', 5, 3], ['store_tech', 5, 3], ['store_bubbletea', 5, 3], ['konbini', 5, 3], ['icecream', 5, 3], ['pokegoods', 5, 3], ['boutique', 4, 3], ['store_bakery', 4, 3], ['seafood', 5, 3], ['store_grill', 3, 4]],
+  };
+  function denseCity(m) {
+    if (!m || m.id !== 'voltaris') return;
+    const r = rand(4545), W = m.w, key = (x, y) => y * W + x;
+    // the blocks: the three on the main street (the train's avenue) and, across the next avenue up, the one opposite
+    // (and the homes south of the main street - condos and apartments round the houses for sale - and the harbour's)
+    const BLOCKS = [[36, 34, 73, 75, 'down'], [76, 34, 113, 75, 'down'], [116, 34, 155, 75, 'down'], [36, 0, 73, 31, 'down'], [36, 78, 73, 119, 'home'], [116, 78, 155, 119, 'mixed']];
+    const GROUND = new Set(['L', 'G', 'T', 'F', 'g', 'E', 'P', 'K', 'B', 'R', '1', 'Y']);
+    const res = new Set();
+    for (const b of m.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) res.add(key(x, y));
+    for (const h of m.houses || []) { for (const [x, y] of h.yard || []) res.add(key(x, y)); for (const q of [h.gate, h.mailbox, h.door]) if (q) res.add(key(q[0], q[1])); }
+    for (const sg of m.signs) { res.add(key(sg.x, sg.y)); res.add(key(sg.x, sg.y + 1)); }
+    for (const n of m.npcs) res.add(key(n.x, n.y));
+    for (const it of m.items || []) res.add(key(it.x, it.y));
+    for (const q of m.lrtStations || []) for (let y = 78; y <= 85; y++) for (let x = q.x0 - 1; x <= q.x1 + 1; x++) res.add(key(x, y));   // (release 44: an open plaza in front of each station)
+    for (const mo of m.monuments || []) if (mo.k !== 'citybed') for (let y = mo.y; y < mo.y + (mo.h || 1); y++) for (let x = mo.x; x < mo.x + (mo.w || 1); x++) res.add(key(x, y));
+    const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < m.h && WALK.has(m.t[y][x]);
+    for (const [x0, y0, x1, y1, role] of BLOCKS) {
+      const inside = (x, y) => x >= x0 + 2 && x <= x1 - 2 && y >= y0 + 2 && y <= y1 - 2;
+      // every door and way in this block keeps its way to the pavement, three squares wide
+      const doors = [...m.buildings.filter((b) => b.door && b.door[0] >= 0).map((b) => [b.door[0], b.door[1] + 1]), ...m.warps.map((w) => [w.x, w.y + 1])].filter(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+      for (const [dx, dy] of doors) {
+        if (!inside(dx, dy)) continue;
+        const prev = new Map([[key(dx, dy), -1]]); const q = [[dx, dy]]; let end = null;
+        while (q.length && !end) {
+          const [x, y] = q.shift();
+          for (const [ax, ay] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+            const nx = x + ax, ny = y + ay, k = key(nx, ny);
+            if (prev.has(k) || !walkable(nx, ny) || nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
+            prev.set(k, key(x, y)); if (!inside(nx, ny)) { end = k; break; } q.push([nx, ny]);
+          }
+        }
+        for (let k = end; k != null && k !== -1; k = prev.get(k)) { const x = k % W, y = Math.floor(k / W); for (const [ax, ay] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) res.add(key(x + ax, y + ay)); }
+      }
+      const free = (x, y) => inside(x, y) && !res.has(key(x, y)) && GROUND.has(m.t[y][x]);
+      const built = (x, y) => m.t[y] && m.t[y][x] === 'H';
+      // the rows: the street front (three deep: shops and mixed condos), then rows four deep behind it (offices, towers,
+      // condos), filled from the back (north) forward so each rises over the row already behind it
+      const bases = [y1 - 2];
+      for (let yb = y1 - 5; yb - 3 >= y0 + 2; yb -= 4) bases.push(yb);
+      const widths = { tower: [4, 5, 6, 9], mid: [5, 6, 8], shop: [3, 4, 5] };
+      const split = (run, kind) => {   // widths that add up to the run exactly (any run of three or more can be made)
+        const out = []; let rem = run;
+        while (rem > 0) {
+          const ok = [...new Set([...widths[kind], ...widths.shop])].filter((w) => w === rem || rem - w >= 3);
+          const pref = ok.filter((w) => widths[kind].includes(w));
+          const pick = (pref.length && r() < 0.85 ? pref : ok); const w = pick[Math.floor(r() * pick.length)];
+          if (!w) break; out.push(w); rem -= w;
+        }
+        return out;
+      };
+      [...bases].reverse().forEach((yb) => {
+        const front = yb === y1 - 2, back = yb === bases[bases.length - 1], deep = front ? 3 : 4;
+        let x = x0 + 2, prevD = '';
+        while (x <= x1 - 2) {
+          let run = 0; while (x + run <= x1 - 2 && run < 16) { let ok = true; for (let y = yb - deep + 1; y <= yb; y++) if (!free(x + run, y)) ok = false; if (!ok) break; run++; }
+          if (run < 3) { x += Math.max(1, run); continue; }
+          if (front && run >= 8 && r() < 0.12) {   // now and then a small plaza on the street: a tree
+            m.props = m.props || []; m.props.push({ x: x + 1, y: yb - 1, k: 'tree' }); if (m.block) m.block.add(key(x + 1, yb - 1)); x += 3; continue;
+          }
+          const kind = role === 'home' ? (front && r() < 0.4 ? 'shop' : 'mid') : role === 'mixed' ? (front ? (r() < 0.6 ? 'shop' : 'mid') : r() < 0.5 ? 'mid' : 'tower')
+            : front ? (r() < 0.7 ? 'shop' : 'mid') : back ? (r() < 0.5 ? 'mid' : 'tower') : (r() < 0.75 ? 'tower' : 'mid');
+          for (const w of split(run, kind)) {
+            const opts = (k2) => DENSE[k2].filter(([, ww]) => ww === w);
+            let cands = opts(kind); if (!cands.length) cands = opts('mid'); if (!cands.length) cands = opts('tower'); if (!cands.length) cands = opts('shop');
+            let placedOne = false;
+            for (const [d, , hT] of [...cands].sort(() => r() - 0.5).concat(opts('shop'))) {
+              const h = Math.min(hT, deep);
+              // it may rise over what is behind it, inside the block and clear of every way to a door, sign or person
+              let ok = true;
+              for (let y = yb - hT + 1; y <= yb && ok; y++) for (let xx = x; xx < x + w; xx++) {
+                if (y > yb - h) { if (!free(xx, y)) { ok = false; break; } }
+                else if (!inside(xx, y) || (!built(xx, y) && (res.has(key(xx, y)) || !GROUND.has(m.t[y][xx])))) { ok = false; break; }
+              }
+              if (!ok) continue;
+              const v = ['', '_v1', '_v2', '_v3'][Math.floor(r() * 4)]; let design = d + v; if (design === prevD) design = d + (v === '' ? '_v1' : '');
+              const b = { kind: hT <= 4 ? 'shop2' : d === 'apartment' || d.startsWith('condo') ? 'condo' : 'office', name: '', x, y: yb - h + 1, w, h, door: [-1, -1], design, dense: true };
+              for (let y = yb - hT + 1; y <= yb; y++) for (let xx = x; xx < x + w; xx++) { if (!built(xx, y)) m.t[y][xx] = 'H'; res.add(key(xx, y)); }   // (behind it, hidden: closed)
+              if (m.props) m.props = m.props.filter((pp) => { const hit = pp.x >= x && pp.x < x + w && pp.y >= yb - hT + 1 && pp.y <= yb; if (hit && m.block) m.block.delete(key(pp.x, pp.y)); return !hit; });
+              m.monuments = (m.monuments || []).filter((mo) => !(mo.k === 'citybed' && mo.x < x + w && mo.x + (mo.w || 1) > x && mo.y >= yb - hT + 1 && mo.y <= yb));
+              m.buildings.push(b); prevD = design; placedOne = true; break;
+            }
+            x += w; void placedOne;
+          }
+        }
+      });
+    }
+  }
   // Release 40: the Voltaris LRT (the approved second-round design; the owner, 26 Nov 2026: "deploy that together with the
   // train"). One solid line on strong piers over the middle avenue from the west edge of the city to the beach, the piers
   // on the pavements in slim beds; three stations on the street (West Gate, Central, Bayfront), each with its own inside
   // (the approved rooms); the escalator up to the platform; the train's inside, which takes the trainer to the station
   // they chose. Trains run both ways all the time, stopping at each station (static/wild.js `lrtDraw`).
-  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 4 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 152 }];   // (release 40c, the owner: "relocate the two to both ends")
+  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 6 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 150 }];   // (release 44: each station eleven squares wide, its middle here)   // (release 40c, the owner: "relocate the two to both ends")
   function lrtRoom(id, name, pic, back, train) {
     const m = grid(22, 11, 'Z');
     m.id = id; m.name = name; m.indoor = true; m.backdrop = pic;
@@ -3444,23 +3548,56 @@
     m.npcs.push({ id: `${id}_staff`, x: 4, y: 6, look: 'clerk', dir: 'down', lines: [`Welcome to ${name} Station. Ride the LRT across Voltaris City: walk up to the escalator and press A.`] });
     return m;
   }
+  // Release 44 (the owner, 27 Nov 2026: the stations' inside approved): the station's inside, 24 x 12 squares, the
+  // approved picture (tools/map_art/lrt7.py). Its solid squares are exactly what is drawn there: the wall, the benches,
+  // planters, counters, vending machines, ticket machines, bins, the gates' scanners (their lanes open) and the track.
+  // The way in and out is in the top wall; the platform runs north to south beside the track (static/wild.js runs the
+  // trains: ten seconds empty, in, five seconds with the doors open, out).
+  const LRT_ROOM = ['########################', '#....###################', '#.....###.#.#.....#.####', '.....#.....#........####', '.####........####...####', '...........#........####', '.####.#.....#.....#.####', '...........#........####', '.####........####...####', '.....#.....#........####', '#.#...##............####', '#####.....###.....#.####'];
+  function lrtRoom2(id, name, pic, back, which) {
+    const m = grid(24, 12, 'Z');
+    m.id = id; m.name = name; m.indoor = true; m.backdrop = pic; m.lrtRoom = which;
+    LRT_ROOM.forEach((row, y) => [...row].forEach((c, x) => { m.t[y][x] = c === '#' ? 'Z' : 'w'; }));
+    for (const x of [1, 2, 3, 4]) m.warps.push({ x, y: 1, to: back[0], tx: back[1], ty: back[2], dir: 'down' });
+    const n = (k, x, y, look, dir, lines) => m.npcs.push({ id: `${id}_${k}`, x, y, look, dir, lines });
+    n('info', 7, 9, 'attendant', 'down', [`Welcome to ${name}. Walk through the gates to the platform; when the train's doors open, step up to them and press A.`]);
+    n('snack', 1, 10, 'vendor1', 'down', ['Coffee, rice balls, sandwiches. Something for the ride?']);
+    n('queue', 7, 3, 'shopper1', 'up', ['One ticket to Bayfront, please... come on, machine.']);
+    n('wait1', 17, 3, 'villager2', 'right', ['The next one should be here any second.']);
+    n('wait2', 19, 9, 'officeworker', 'right', ['Stand behind the yellow line until the doors open.']);
+    n('bench', 2, 7, 'elder', 'down', ['I like to watch the trains come and go.']);
+    return m;
+  }
   function lrtLine(maps) {
     const m = maps.voltaris; if (!m) return;
     const ends = LRT_STATIONS.map((st) => st.x);
     m.lrt = { y: 76, x0: Math.max(0, Math.min(...ends) - 4), x1: Math.min(m.w - 1, Math.max(...ends) + 3), stations: LRT_STATIONS.map((st) => ({ id: st.id, name: st.name, x: st.x })) };   // (release 40c: it ends in its terminals)
     m.lrtRows = [75, 78];
     const doors = [];
+    // Release 44 (the owner: "its base should appear on the same line as the base of the rail pillars"): each station
+    // stands on the pavement south of the avenue, on the line of the tall pillars, eleven squares wide, the line running
+    // into its upper floor (its picture rises over the avenue to the line: static/wild.js draws it); the way in is its
+    // two doors (in and out) on that pavement. The line ends inside the two end stations.
+    m.lrtStations = [];
     for (const st of LRT_STATIONS) {
-      const bx = st.x - 3, by = 70;
-      for (let y = by - 1; y <= by + 4; y++) for (let x = bx - 1; x <= bx + 7; x++) if (m.t[y] && m.t[y][x] !== undefined && !'AJ'.includes(m.t[y][x])) m.t[y][x] = 'L';
-      m.buildings = m.buildings.filter((b) => !(b.x < bx + 8 && b.x + b.w > bx - 1 && b.y < by + 5 && b.y + b.h > by - 1 && !m.warps.some((w) => w.x === b.door[0] && w.y === b.door[1])));
-      if (m.props) m.props = m.props.filter((p) => !(p.x >= bx - 1 && p.x <= bx + 7 && p.y >= by - 1 && p.y <= by + 5));
-      const b = { kind: `lrt_${st.id.slice(4)}`, name: `${st.name} Station`, x: bx, y: by, w: 7, h: 4, door: [st.x, by + 3] };
-      for (let y = by; y < by + 4; y++) for (let x = bx; x < bx + 7; x++) m.t[y][x] = 'H';
-      m.t[by + 3][st.x] = 'O'; m.buildings.push(b); doors.push(st.x);
-      m.warps.push({ x: st.x, y: by + 3, to: st.id, tx: 11, ty: 9, dir: 'up' });
-      maps[st.id] = lrtRoom(st.id, `${st.name} Station`, `r_${st.id}`, ['voltaris', st.x, by + 4]);
+      const which = st.id.slice(4), sx0 = st.x - 5, sx1 = st.x + 5, sy = 78;
+      if (m.props) m.props = m.props.filter((pp) => { const hit = pp.x >= sx0 - 1 && pp.x <= sx1 + 1 && pp.y >= sy && pp.y <= sy + 1; if (hit && m.block) m.block.delete(pp.y * m.w + pp.x); return !hit; });
+      m.monuments = (m.monuments || []).filter((mo) => !(mo.x <= sx1 + 1 && mo.x + (mo.w || 1) >= sx0 - 1 && mo.y >= sy && mo.y <= sy + 1));
+      for (const nn of m.npcs) if (nn.x >= sx0 && nn.x <= sx1 && nn.y === sy) nn.y = sy + 1;
+      // its plaza (the pavement and seven squares in front of it): any show-only building standing there moves out of the way
+      m.buildings = m.buildings.filter((b) => {
+        const hit = b.x <= sx1 + 1 && b.x + b.w > sx0 - 1 && b.y <= sy + 12 && b.y + b.h > sy && !m.warps.some((w) => w.x === b.door[0] && w.y === b.door[1]) && !b.house;
+        if (hit) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (m.t[y][x] === 'H' || m.t[y][x] === 'O') m.t[y][x] = 'L';
+        return !hit;
+      });
+      for (let x = sx0; x <= sx1; x++) m.t[sy][x] = 'H';
+      const inX = sx0 + 4, outX = sx0 + 6;
+      for (const dx of [inX, outX]) { m.t[sy][dx] = 'O'; m.warps.push({ x: dx, y: sy, to: st.id, tx: 2, ty: 2, dir: 'down' }); }
+      m.lrtStations.push({ id: st.id, which, x0: sx0, x1: sx1 });
+      doors.push(st.x);
+      maps[st.id] = lrtRoom2(st.id, `${st.name} Station`, `r_lrt2_${which}`, ['voltaris', inX, sy + 1], which);
     }
+    m.lrt.x0 = m.lrtStations[0].x0 + 1; m.lrt.x1 = m.lrtStations[m.lrtStations.length - 1].x1 - 1;
     maps.lrt_train = lrtRoom('lrt_train', 'Voltaris LRT', 'r_lrt_train', null, true);
     // the piers: every twelve squares on both pavements, clear of the stations' doors and the crossings
     m.lrtPiers = [];
@@ -3468,7 +3605,7 @@
     for (let x = m.lrt.x0 + 1; x <= m.lrt.x1 - 1; x += 12) pierAt.push(x);
     if (m.lrt.x1 - 1 - pierAt[pierAt.length - 1] > 4) pierAt.push(m.lrt.x1 - 1);   // (a pier under each end, too)
     for (const x of pierAt) {
-      if (doors.some((d) => Math.abs(d - x) < 3)) continue;
+      if (m.lrtStations.some((q) => x >= q.x0 - 1 && x <= q.x1 + 1)) continue;   // (none under a station)
       if (!m.lrtRows.every((y) => m.t[y][x] === 'L')) continue;
       m.lrtPiers.push(x);
       for (const y of m.lrtRows) { m.props = (m.props || []).filter((p) => !(p.x === x && p.y === y)); m.props.push({ x, y, k: 'lrtpier' }); if (m.block) m.block.add(y * m.w + x); }
@@ -3522,6 +3659,7 @@
     for (const spec of TOWN_PLANS) organize(maps, spec);   // release 39: the town squares, organized
     lrtLine(maps);             // release 40: the Voltaris LRT, its three stations and the train
     cityRows(maps.voltaris);   // release 40: Voltaris City's towers side by side along its streets
+    denseCity(maps.voltaris);  // release 45: and its downtown blocks filled wall to wall, as a real city
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = m.block ? (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]) && !m.block.has(y * m.w + x) : (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]); // release 25b: street furniture blocks its tile
