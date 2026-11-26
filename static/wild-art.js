@@ -401,15 +401,15 @@
     const sx = (x & 3) * 64, sy = (y & 3) * 64;
     if (d.k) return cliffInto(g, m, d, sx, x, y, n, f);
     const isW = (e) => e && (e.w || e.bridge);
-    if (d.bridge && d.sky) {   // (release 40b, the owner: "That bridge is terrible. Region 8 again is the grandest"): a marble bridge
+    if (d.bridge && (d.sky || m.city)) {   // (release 40b, the owner: "That bridge is terrible. Region 8 again is the grandest"): a marble bridge (release 45: the city's, pale stone with steel rails)
       const Bq = (e) => e && e.bridge, run = (dx, dy) => { let k = 0; while (k < 30 && m.t[y + dy * (k + 1)] && m.t[y + dy * (k + 1)][x + dx * (k + 1)] === 'Q') k++; return k; };
       const vert = run(0, -1) + run(0, 1) > run(-1, 0) + run(1, 0);   // the way it runs: along its longer side
       const a0 = vert ? (Bq(n.W) ? 0 : 5) : (Bq(n.N) ? 0 : 5), a1 = vert ? (Bq(n.E) ? 64 : 59) : (Bq(n.S) ? 64 : 59);
-      const t = img('f_marble'); if (!t) return false;
+      const t = img(d.sky ? 'f_marble' : 'f_concrete_pavers'); if (!t) return false;
       g.save();
       if (vert) g.drawImage(t, (x & 3) * 64 + a0, (y & 3) * 64, a1 - a0, 64, a0, 0, a1 - a0, 64); else g.drawImage(t, (x & 3) * 64, (y & 3) * 64 + a0, 64, a1 - a0, 0, a0, 64, a1 - a0);
       g.fillStyle = 'rgba(244,240,230,.35)'; if (vert) g.fillRect(a0, 0, a1 - a0, 64); else g.fillRect(0, a0, 64, a1 - a0);
-      const gold = g.createLinearGradient(0, 0, 64, 64); gold.addColorStop(0, '#f6dc8a'); gold.addColorStop(0.5, '#d8a840'); gold.addColorStop(1, '#f2cf6a');
+      const gold = g.createLinearGradient(0, 0, 64, 64); if (d.sky) { gold.addColorStop(0, '#f6dc8a'); gold.addColorStop(0.5, '#d8a840'); gold.addColorStop(1, '#f2cf6a'); } else { gold.addColorStop(0, '#9aa2aa'); gold.addColorStop(0.5, '#d4d9de'); gold.addColorStop(1, '#8a9299'); }
       g.fillStyle = gold; if (vert) { if (!Bq(n.W)) g.fillRect(a0, 0, 2, 64); if (!Bq(n.E)) g.fillRect(a1 - 2, 0, 2, 64); } else { if (!Bq(n.N)) g.fillRect(0, a0, 64, 2); if (!Bq(n.S)) g.fillRect(0, a1 - 2, 64, 2); }
       if (!vert && !Bq(n.S)) {   // its carved face on the open side below: marble, a gold band, a soft shadow under
         const fg = g.createLinearGradient(0, 52, 0, 64); fg.addColorStop(0, '#e8e2d4'); fg.addColorStop(1, '#bdb4a2'); g.fillStyle = fg; g.fillRect(0, 54, 64, 10);

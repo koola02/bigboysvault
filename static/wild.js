@@ -1340,13 +1340,6 @@
       const top = Y * T - oy, bot = (Y + 6) * T - oy;   // (it falls southwards, from the wall's top to the street below)
       const g = bg.createLinearGradient(0, top, 0, bot); g.addColorStop(0, 'rgba(0,0,0,.05)'); g.addColorStop(0.45, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       bg.fillStyle = g; bg.fillRect(rx, top, 2 * T, bot - top);
-      for (const [ex, dir] of [[rx, -1], [rx + 2 * T, 1]]) {   // its low walls, standing above the pavement below at the top, level with it at the foot
-        bg.fillStyle = '#857e73'; bg.beginPath(); bg.moveTo(ex, top); bg.lineTo(ex + dir * 10, top); bg.lineTo(ex + dir * 10, top + 24); bg.lineTo(ex, bot); bg.closePath(); bg.fill();
-        const sh = bg.createLinearGradient(0, top + 24, 0, bot); sh.addColorStop(0, 'rgba(0,0,0,.25)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); bg.fillStyle = sh; bg.beginPath(); bg.moveTo(ex + dir * 10, top + 24); bg.lineTo(ex + dir * 16, top + 30); bg.lineTo(ex, bot); bg.closePath(); bg.fill();
-        bg.fillStyle = '#ddd8ce'; bg.fillRect(ex - (dir < 0 ? 2 : 0), top, 2, bot - top);
-        bg.fillStyle = '#5c646c'; for (let yy = top; yy < bot - 8; yy += 8) bg.fillRect(ex - (dir < 0 ? 1.5 : 0.5), yy - 5, 1, 5.5);   // railing posts
-        bg.fillStyle = '#7a828a'; bg.fillRect(ex - (dir < 0 ? 1.5 : 0.5) - 0.5, top - 5, 2, bot - top - 8);
-      }
     }
     things.push({ y: Y * T + 0.5, draw: () => {
       for (let x = xa; x <= xb; x++) {
@@ -1375,6 +1368,23 @@
         bg.fillStyle = '#626a73'; bg.fillRect(px, py - 8.5, T, 1.6); bg.fillStyle = '#b4bcc4'; bg.fillRect(px, py - 8.5, T, 0.6);
         bg.fillStyle = '#545c64'; bg.fillRect(px, py - 4.3, T, 1);
         if (x % 13 === 6 && !stairs.has(x - 1) && !stairs.has(x + 1)) railScreen(px, py, x);   // now and then a small screen on the railing
+      }
+      // (the owner: "The road elevation for cars should have a protective side on each side"): each ramp walled on both
+      // sides by a concrete barrier from the upper level down to the street, a steel guardrail along its top, its shadow
+      for (const r of Q.ramps) {
+        const rx = r * T - ox; if (rx < -40 || rx > view.bw + 40) continue;
+        const top = py - 10, bot = (Y + 6) * T - oy;
+        for (const [ex, dir] of [[rx, -1], [rx + 2 * T, 1]]) {
+          const bw = 6, wx = dir < 0 ? ex - bw + 1 : ex - 1;
+          const sh = bg.createLinearGradient(0, top, 0, bot); sh.addColorStop(0, 'rgba(0,0,0,.30)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+          bg.fillStyle = sh; bg.fillRect(dir < 0 ? wx - 7 : wx + bw, top + 8, 7, bot - top - 8);
+          const fg = bg.createLinearGradient(wx, 0, wx + bw, 0); fg.addColorStop(0, dir < 0 ? '#8a8479' : '#d9d4ca'); fg.addColorStop(0.5, '#c4beb3'); fg.addColorStop(1, dir < 0 ? '#d9d4ca' : '#8a8479');
+          bg.fillStyle = fg; bg.fillRect(wx, top, bw, bot - top);
+          bg.fillStyle = '#ebe7df'; bg.fillRect(wx + 1.5, top, bw - 3, bot - top);   // its top
+          bg.fillStyle = 'rgba(0,0,0,.18)'; for (let yy = top + 12; yy < bot; yy += 12) bg.fillRect(wx, yy, bw, 0.8);
+          bg.fillStyle = '#3f464e'; for (let yy = top + 4; yy < bot - 2; yy += 8) bg.fillRect(wx + bw / 2 - 0.6, yy - 5, 1.2, 5);   // the guardrail
+          bg.fillStyle = '#8b939b'; bg.fillRect(wx + bw / 2 - 1.1, top - 5, 2.2, bot - top + 2); bg.fillStyle = '#d2d8dd'; bg.fillRect(wx + bw / 2 - 1.1, top - 5, 0.8, bot - top + 2);
+        }
       }
     } });
   }

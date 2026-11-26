@@ -1532,7 +1532,9 @@
     for (const x of [...AV, BLVD]) rect(m, x, 0, 2, 150, 'A');
     for (const y of ST) rect(m, 0, y, BLVD + 2, 2, 'A');
     rect(m, 36, 54, 78, 2, 'A'); rect(m, 74, 54, 2, 2, 'A');   // release 45: the secondary road through B2 and B3
+    rect(m, 36, 24, 38, 2, 'A');                                // release 45: A2's side street, in front of its hotel row
     for (let y = 0; y < 150; y++) for (let x = 0; x < 180; x++) if (at(x, y) !== 'A' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(x + a, y + b) === 'A')) { set(m, x, y, 'L'); }
+    for (const [x, y] of [[36, 54], [72, 54], [76, 54], [112, 54], [36, 24], [72, 24]]) rect(m, x, y, 2, 2, 'J');   // release 45: the side streets' crossings (their turns in, plain to see)
     for (const x of [...AV, BLVD]) for (const y of ST) { rect(m, x, y - 1, 2, 1, 'J'); rect(m, x, y + 2, 2, 1, 'J'); rect(m, x - 1, y, 1, 2, 'J'); if (x !== BLVD) rect(m, x + 2, y, 1, 2, 'J'); }
     for (const x of [...AV, BLVD]) for (let y = 0; y < 150; y++) for (const xx of [x, x + 1]) if (!ST.some((s2) => y >= s2 && y <= s2 + 1)) m.z[y][xx] = 'voltaris';
     for (const y of ST) for (let x = 0; x <= BLVD + 1; x++) for (const yy of [y, y + 1]) m.z[yy][x] = 'voltaris';
@@ -1565,8 +1567,8 @@
     // Release 25a: the east blocks of downtown filled in: a hotel tower over the subway, fast food and a 24-hour store
     // beside a condo, offices behind the gym.
     block(109, 35, 4, 10, 'sky', 'Meridian Tower', { tint: '#4a6a8a', floors: 18 });
-    block(99, 55, 5, 3, 'fastfood', 'Pikaburger', { sign: 'BURGER' });
-    block(105, 55, 5, 3, 'conv', 'Volt Mart 24', { sign: '24/7' });
+    block(99, 58, 5, 3, 'fastfood', 'Pikaburger', { sign: 'BURGER' });
+    block(105, 58, 5, 3, 'conv', 'Volt Mart 24', { sign: '24/7' });   // (release 45: off the side street)
     block(100, 60, 6, 6, 'condo', 'Riverside Condominium', { shop: 'BAKERY', tint: '#9a7ab0', floors: 9 });
     block(108, 59, 4, 7, 'office', 'Circuit Offices', { tint: '#6a7a8a', floors: 10 });
     npc('joy', 7, 42, 'joy', 'down', ['Welcome to the Voltaris Pokémon Center! Our machines heal a whole team in seconds.'], { action: 'heal' });
@@ -1722,8 +1724,18 @@
       for (let y = 136; y <= 149; y++) for (let x = 83; x <= 99; x++) if (inP(x, y) && m.t[y][x] === 'G') { const v = r(); if (v < 0.09) m.t[y][x] = 'K'; else if (v < 0.24) m.t[y][x] = 'E'; }
       // the Great Lawn (C3, north-west): open grass, trees round its edge
       for (let y = 79; y <= 93; y++) for (let x = 77; x <= 100; x++) { const edge = y <= 80 || y >= 92 || x <= 78 || x >= 99; if (edge && inP(x, y) && m.t[y][x] === 'G' && r() < 0.4) m.t[y][x] = 'E'; }
-      // the botanical gardens (D2, west): beds of flowers in rows, low hedges, stone walks between them
-      for (let y = 123; y <= 148; y++) for (let x = 39; x <= 64; x++) { if (!inP(x, y) || m.t[y][x] === 'W') continue; const gx = (x - 39) % 6, gy = (y - 123) % 5; m.t[y][x] = gx === 0 || gy === 0 ? 'L' : gx === 1 || gx === 5 ? 'B' : 'F'; }
+      // the gardens (D2), release 45 (the owner, 27 Nov 2026: "I was referring to d2 block ... the walk paths around it and
+      // trees pattern look the same. Add maybe different rock formation which serves as a wall to some part of the street"):
+      // open lawn; flower beds of every size and shape; groves of different trees; rock outcrops along its street edges
+      for (let y = 120; y <= 149; y++) for (let x = 38; x <= 73; x++) if (inP(x, y) && m.t[y][x] !== 'W') m.t[y][x] = 'G';
+      // flower beds (the approved beds) in curving clusters of different sizes, a shrub or two beside them
+      m._gardenBeds = [];
+      for (const [cx, cy, n, dir] of [[43, 127, 3, 1], [61, 126, 2, -1], [46, 142, 4, 1], [65, 141, 2, 1], [57, 146, 3, -1], [41, 136, 2, 1]]) {
+        for (let k = 0; k < n; k++) { const x = cx + k * 3 * dir - (dir < 0 ? 2 : 0), y = cy + (k % 2) - Math.floor(k / 2); m._gardenBeds.push([x, y, k === Math.floor(n / 2)]); }
+        if (inP(cx - 2, cy + 1) && m.t[cy + 1][cx - 2] === 'G') m.t[cy + 1][cx - 2] = 'B';
+      }
+      blobAt(56, 135, 6, 4, 'W', 0.15);
+      wood(38, 120, 43, 124, 0.5); wood(66, 120, 73, 126, 0.45); wood(38, 144, 45, 149, 0.45); wood(68, 132, 73, 139, 0.4);
       // walks: stone (wide, the main ones) and trails (gravel, winding); over water they are bridges
       const walk = (pts, c, wide) => {
         for (let i = 0; i < pts.length - 1; i++) {
@@ -1737,7 +1749,7 @@
       };
       const ringPts = (cx, cy, rx, ry, n) => [...Array(n + 1).keys()].map((k) => [cx + Math.cos(k / n * Math.PI * 2) * rx, cy + Math.sin(k / n * Math.PI * 2) * ry]);
       // the walk round the lake: stone on its north side, a wooden boardwalk along its south shore
-      { const pts = ringPts(96, 103, 15, 11, 40); for (let k = 0; k < pts.length - 1; k++) { const a = (k + 0.5) / 40 * Math.PI * 2; walk([pts[k], pts[k + 1]], a > 0.25 * Math.PI && a < 0.85 * Math.PI ? 'd' : 'L', 2); } }
+      walk(ringPts(96, 103, 15, 11, 40), 'L', 2);   // (stone all round: the owner, 27 Nov 2026, "I dont like the wooden path")
       walk([[84, 103], [108, 103]], 'L', 2);                                           // the footbridge over it
       walk([[95, 78], [93, 82], [97, 87], [95, 92]], 'L', 3);                            // in from the north (the main street): a curving promenade
       walk([[76, 86], [86, 87], [95, 90]], 'P', 2);                                     // in from the west avenue, across the lawn (gravel)
@@ -1746,9 +1758,12 @@
       walk([[113, 100], [110, 101]], 'L', 2);                                          // in from the east avenue
       walk([[96, 114], [93, 120], [88, 126]], 'L', 3);                                  // down to the fountain plaza
       walk([[88, 126], [76, 129], [66, 131], [62, 134]], 'L', 2);                       // west to the gardens and the pond
-      walk(ringPts(56, 135, 8.5, 6, 28), 'P', 1);                                       // the trail round the pond
+      walk(ringPts(56, 135, 8.5, 6, 28), 'L', 2);                                       // the stone walk round the pond
       walk([[50, 135], [62, 135]], 'L', 1);                                             // the pond's little bridge
-      walk([[52, 120], [52, 129]], 'L', 2);                                             // in from the street above the gardens
+      walk([[52, 120], [50, 124], [53, 129]], 'L', 2);                                  // in from the street above the gardens, curving
+      walk([[38, 131], [42, 131], [47, 133]], 'L', 2);                                  // in from the west avenue
+      walk([[60, 141], [56, 145], [50, 148], [44, 149]], 'P', 1);                       // a gravel trail through the south beds
+      walk([[64, 131], [68, 127], [70, 122]], 'P', 1);                                  // ... and one up through the east grove
       walk([[88, 126], [96, 131], [104, 129], [110, 134], [113, 135]], 'P', 1);          // the woodland trail, out to the east avenue
       walk([[104, 129], [106, 140], [102, 147], [96, 148]], 'P', 1);                    // ... deep into the woods
       walk([[88, 130], [90, 137], [93, 140], [96, 148]], 'P', 1);                       // up through the rocks
@@ -1756,9 +1771,11 @@
       // rock outcrops as a wall along parts of the park's edges to the street: not every edge can be walked into; the
       // entrances (where the walks meet the street) stay open, with room either side
       {
-        const gate = [[95, 81], [76, 86], [113, 100], [76, 129], [113, 135], [52, 120]], nearGate = (x, y) => gate.some(([gx, gy]) => Math.abs(gx - x) + Math.abs(gy - y) <= 4);
+        const gate = [[52, 120], [38, 131], [95, 81], [76, 86], [113, 100], [76, 129], [113, 135], [52, 120]], nearGate = (x, y) => gate.some(([gx, gy]) => Math.abs(gx - x) + Math.abs(gy - y) <= 4);
         const edge = [];
         for (let x = 77; x <= 112; x++) edge.push([x, 81, 0, 1]);
+        for (let y = 122; y <= 148; y++) edge.push([38, y, 1, 0]);   // the gardens' west edge
+        for (let x = 39; x <= 73; x++) edge.push([x, 120, 0, 1]);   // the gardens' north edge
         for (let y = 79; y <= 118; y++) { edge.push([76, y, 1, 0]); edge.push([113, y, -1, 0]); }
         for (const [x, y, dx, dy] of edge) {
           if (nearGate(x, y) || m.t[y][x] === 'L' || m.t[y][x] === 'P' || m.t[y][x] === 'd' || m.t[y][x] === 'W') continue;
@@ -1787,7 +1804,7 @@
       m.t[126][88] = '~'; m.t[126][87] = '~';
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, x = Math.round(88 + Math.cos(a) * 7.5), y = Math.round(126.5 + Math.sin(a) * 5.5); if (inP(x, y) && m.t[y][x] === 'G') m.t[y][x] = 'E'; }
       // small fountains in the gardens
-      m.t[128][45] = '~'; m.t[143][57] = '~';
+      m.t[128][45] = '~';
       sign(96, 80, 'Circuit Park. The city’s green heart: the Great Lawn, the Lake, the Gardens, the Woods and the Rocks.');
       sign(53, 123, 'Circuit Park Botanical Gardens.');
       // people at their leisure
@@ -1821,6 +1838,8 @@
     m.props = []; m.block = new Set();
     const used = new Set();
     for (const [x, y, k] of m._parkFurniture || []) { m.props.push({ x, y, k }); m.block.add(y * 180 + x); used.add(y * 180 + x); }   // release 45: the park's benches and lamps
+    m.monuments = m.monuments || [];
+    for (const [x, y, tree] of m._gardenBeds || []) { if (![0, 1, 2].every((k) => m.t[y] && m.t[y][x + k] === 'G')) continue; m.monuments.push({ k: 'citybed', x, y, w: 3, h: 1, tree }); for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); } }   // release 45: the gardens' flower beds
     const isRoad = (x, y) => at(x, y) === 'A' || at(x, y) === 'J';
     const near = (x, y, r) => m.npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) <= r)
       || m.signs.some((s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= r)
@@ -3473,7 +3492,7 @@
   function cityRows(m) {
     if (!m) return;
     const TALL = /^(condo|office|sky|tower2?|hotel|apartment|mall|mallx|resort)$/, SHOP = /^(cafe2|conv|shop2|fastfood|seafood|beachshop|icecream|store_\w+)$/;
-    const BLOCKS = [[36, 0, 73, 31], [36, 34, 73, 52], [36, 57, 73, 75], [36, 78, 73, 119], [76, 34, 113, 52], [76, 57, 113, 75], [116, 34, 155, 75], [116, 78, 155, 119]];   // (release 45: B2 and B3 split by the secondary road)
+    const BLOCKS = [[36, 0, 73, 23], [36, 25, 73, 31], [36, 34, 73, 53], [36, 56, 73, 75], [36, 78, 73, 119], [76, 34, 113, 53], [76, 56, 113, 75], [116, 34, 155, 75], [116, 78, 155, 119]];   // (release 45: B2 and B3 split by the secondary road)
     m.monuments = m.monuments || [];
     const key = (x, y) => y * m.w + x;
     const warped = (b) => m.warps.some((w) => w.x === b.door[0] && w.y === b.door[1]);
@@ -3630,7 +3649,7 @@
     // (and the homes south of the main street - condos and apartments round the houses for sale - and the harbour's)
     // (release 45, the owner: "A2 a3 b2 b3: city busy street where tall modern buildings and small shops"; B2 and B3 split
     // by their secondary road; C2 (the houses gone to A1) and the harbour mixed; B4 as before)
-    const BLOCKS = [[36, 0, 73, 31, 'down'], [76, 15, 113, 31, 'down'], [36, 34, 73, 52, 'down'], [36, 57, 73, 75, 'down'], [76, 34, 113, 52, 'down'], [76, 57, 113, 75, 'down'], [116, 34, 155, 75, 'down'], [36, 78, 73, 119, 'mixed'], [116, 78, 155, 119, 'mixed']];
+    const BLOCKS = [[36, 0, 73, 24, 'down'], [36, 25, 73, 31, 'down'], [76, 15, 113, 31, 'down'], [36, 34, 73, 53, 'down'], [36, 56, 73, 75, 'down'], [76, 34, 113, 53, 'down'], [76, 56, 113, 75, 'down'], [116, 34, 155, 75, 'down'], [36, 78, 73, 119, 'mixed'], [116, 78, 155, 119, 'mixed']];
     const GROUND = new Set(['L', 'G', 'T', 'F', 'g', 'E', 'P', 'K', 'B', 'R', '1', 'Y']);
     const res = new Set();
     for (const b of m.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) res.add(key(x, y));
@@ -3719,6 +3738,30 @@
           }
         }
       });
+      // (the owner: "B2 and B3 fill the gaps with more buildings stacked together"): what open ground is left inside the
+      // block, two rows deep or more, is filled with shops and small offices wall to wall
+      if (role === 'down') for (let yb = y1 - 2; yb >= y0 + 3; yb--) {
+        let x = x0 + 2, prevD = '';
+        while (x <= x1 - 2) {
+          let run = 0; while (x + run <= x1 - 2 && free(x + run, yb) && free(x + run, yb - 1)) run++;
+          if (run < 3) { x += Math.max(1, run); continue; }
+          let rem = run;
+          while (rem >= 3) {
+            const opts = DENSE.shop.filter(([, ww]) => ww <= rem && (rem - ww === 0 || rem - ww >= 3));
+            if (!opts.length) break;
+            const [d, w, hT] = opts[Math.floor(r() * opts.length)];
+            const deep = free(x, yb - 2) && free(x + w - 1, yb - 2) ? 3 : 2;
+            let ok = true; for (let y = yb - deep + 1; y <= yb && ok; y++) for (let xx = x; xx < x + w; xx++) if (!free(xx, y)) { ok = false; break; }
+            if (!ok) { x++; rem--; continue; }
+            const v = ['', '_v1', '_v2', '_v3'][Math.floor(r() * 4)]; let design = d + v; if (design === prevD) design = d + (v === '' ? '_v2' : '');
+            const b = { kind: 'shop2', name: '', x, y: yb - deep + 1, w, h: deep, door: [-1, -1], design, dense: true, hT };
+            for (let y = b.y; y <= yb; y++) for (let xx = x; xx < x + w; xx++) { m.t[y][xx] = 'H'; res.add(key(xx, y)); }
+            if (m.props) m.props = m.props.filter((pp) => { const hit = pp.x >= x && pp.x < x + w && pp.y >= b.y && pp.y <= yb; if (hit && m.block) m.block.delete(key(pp.x, pp.y)); return !hit; });
+            m.buildings.push(b); prevD = design; x += w; rem -= w;
+          }
+          x += Math.max(0, rem);
+        }
+      }
     }
   }
   // Release 40: the Voltaris LRT (the approved second-round design; the owner, 26 Nov 2026: "deploy that together with the
