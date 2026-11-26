@@ -886,7 +886,7 @@
   // idle animation (breathing, blinking), walking, flying, floating, slithering or hopping by their body.
   let dexIndex = null;
   const byDex = (dex) => { if (!D || !D.species) return null; if (!dexIndex) { dexIndex = {}; for (const s of Object.values(D.species)) if (!dexIndex[s.id]) dexIndex[s.id] = s; } return dexIndex[dex] || (typeof dex === 'string' && dex.startsWith('female/') ? dexIndex[dex.slice(7)] || null : null); }; // (release 29d: a female form's picture is still its kind)
-  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}?v=42`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => (Number(dex) === 10084 ? `${SPR}/other/official-artwork/${shiny ? 'shiny/' : ''}10084.png` : `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`), model: `${API}/model` }) : null; // (release 29d: `hd`, the big ones' sharp pictures; 33b: `model`, its 3D model)
+  const MONS = window.WAMons ? window.WAMons.create({ species: byDex, strip: (key) => `${API}/strip/${key}`, walk: (dex) => `${API}/walk/${dex}?v=42`, still: (dex, shiny, back) => spr(dex, { shiny, back }), hd: (dex, shiny) => (Number(dex) === 10084 ? `${SPR}/other/official-artwork/${shiny ? 'shiny/' : ''}10084.png` : `${SPR}/other/home/${shiny ? 'shiny/' : ''}${dex}.png`), model: `${API}/model`, zoom: () => view.k, sheetWorker: `${API}/js/wild-sheets.js?v=1` }) : null; // (release 43: `zoom`, the screen pixels per map pixel; `sheetWorker`, the helper that makes the moving sheets ready; release 29d: `hd`, the big ones' sharp pictures; 33b: `model`, its 3D model)
   // Indoors and in yards the biggest are held to the room there is (about two and a quarter tiles).
   const ROOM_CAP = 36;
   // The Buddy: it faces the way it walks (the menu picture faces left, so it is mirrored for right; its back for up),
@@ -1017,8 +1017,11 @@
     // About 12 tiles across a phone and 11 tiles tall on a computer (the owner: "too small for desktop"); a whole
     // number of screen pixels per world pixel, so every pixel is the same size.
     const want = Math.max(2, Math.min(vw / (16 * 15), vh / (16 * 11)));
+    // Release 43 (the owner, 27 Nov 2026: the map lagged on phones): a phone held upright shows about twelve squares
+    // across, as first meant, not sixteen across and thirty-five tall (three times what a computer's screen draws).
+    const upright = vh > vw && vw < 700, wantK = upright ? Math.round((vw / (16 * 12)) * view.dpr) : Math.floor(want * view.dpr);
     // A forced zoom (the map overview checks set window.__waZoom to see a whole map at once).
-    view.k = Number(window.__waZoom) > 0 ? Number(window.__waZoom) : Math.max(2, Math.floor(want * view.dpr));
+    view.k = Number(window.__waZoom) > 0 ? Number(window.__waZoom) : Math.max(2, wantK);
     view.S = view.k / view.dpr;
     CAN.width = Math.round(vw * view.dpr); CAN.height = Math.round(vh * view.dpr);
     view.bw = Math.ceil(CAN.width / view.k) + 2; view.bh = Math.ceil(CAN.height / view.k) + 2;
@@ -1633,7 +1636,11 @@
 
   let last = performance.now(), frameNo = 0;
   let fogLevel = 0.55, fogAt = 0;
+  let drawnAt = 0;
   function frame(now) {
+    // Release 43: at most about sixty frames a second; a phone with a fast screen (120 a second) drew every frame twice
+    if (now - drawnAt < 1000 / 64) { requestAnimationFrame(frame); return; }
+    drawnAt = now;
     const dt = Math.min(100, now - last); last = now; dtFrame = dt; // the city's cars move by it (release 22a)
     if (chatPills.size) { const away = mode !== 'world'; chatPills.forEach((p) => { if (p.hidden !== away) p.hidden = away; }); } // release 26d: a waiting message's pill only while walking about, never over a menu, a battle or a screen
     update(dt, now); moveOthers(dt); life.update(dt, now, { ox: camX, oy: camY, bw: view.bw, bh: view.bh });
@@ -2291,6 +2298,23 @@
     // A wild Pokémon waiting to be battled.
     if (spot && spot.map === P.map) { const im = monIcon(spot.dex, spot.shiny); const bob = Math.floor(now / 220) % 2; const sx = spot.x * T - ox, sy = spot.y * T - oy; things.push({ y: spot.y * T + 15.6, draw: () => { drawRing(sx, sy, spot.color, now); if (spot.max) maxGlow(sx, sy, now); if (!(MONS && MONS.draw(bg, spot.dex, spot.shiny, sx, sy, spot.max ? { seed: spot.seed + spot.x * 31 + spot.y, far: 1.4 * spot.far, cap: 80, traits: spot.traits, max: true, prio: 90 } : { seed: spot.seed + spot.x * 31 + spot.y, far: spot.far, traits: spot.traits, prio: 90 }, now))) drawIcon(im, sx, sy - bob, spot.shiny, now); drawBang(sx, sy - (MONS ? Math.max(0, MONS.top(spot.dex) - 18) : 0), now); } }); }
     drawBreakables(m, ox, oy, things, now);
+    // Release 43: the ground just beyond the screen (four squares round it) made ready in up to three milliseconds a
+    // frame, nearest first, so walking on never waits for a new row of squares
+    if (mode === 'world' && window.WAArt && window.WAArt.warm && !m.backdrop && !m.hall) {
+      const until = performance.now() + 3, WARM = window.WAArt.warm;
+      ring: for (let r = 0; r <= 4; r++) {   // (r 0: the screen itself, water's frames not yet made)
+        const ax = x0 - r, bx = x1 + r, ay = y0 - r, by = y1 + r;
+        for (let y = ay; y <= by; y++) {
+          if (y < 0 || y >= m.h) continue;
+          const step = r === 0 || y === ay || y === by ? 1 : bx - ax;
+          for (let x = ax; x <= bx; x += step) {
+            if (x < 0 || x >= m.w) continue;
+            const c = m.t[y][x]; if (skyOn && (c === '_' || c === ';')) continue;
+            if (!WARM(m, x, y, groundOf(m, x, y), groundOf, until)) break ring;
+          }
+        }
+      }
+    }
     things.sort((a, b) => a.y - b.y).forEach((t) => t.draw());
     over.forEach((f) => f());
     if (!m.indoor && !m.dark) window.WATown.overlay(bg, m, ox, oy, now, view.bw, view.bh, { monIcon: (d) => monIcon(d) });

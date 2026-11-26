@@ -542,16 +542,34 @@
     return out;
   }
   // The detailed sheet (for portraits) and the map's (16 × 20 a frame).
-  function big(L) {
+  // Release 43 (the owner, 27 Nov 2026: the map lagged on phones while walking): a figure's 48 frames were all drawn the
+  // moment it first came into view, a long stop on a phone. Now its standing frame in each direction is drawn at once
+  // (and stands in for the others), and the rest a few at a time between frames.
+  const bigQueue = [];
+  function bigWork() {
+    const until = performance.now() + 4;
+    while (bigQueue.length && performance.now() < until) bigQueue.shift()();
+    if (bigQueue.length) setTimeout(bigWork, 16);
+  }
+  function big(L, done, live) {
     const c = document.createElement('canvas'); c.width = 16 * U * FRAMES; c.height = 20 * U * 4;
     const g = c.getContext('2d');
-    ['down', 'up', 'left', 'right'].forEach((dir, row) => {
-      for (let f = 0; f < FRAMES; f++) {
-        // a soft shadow under each frame, then the figure
-        g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse((f * 16 + 8) * U, (row * 20 + 19.2) * U, 4.8 * U, 1.5 * U, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
-        g.drawImage(bigFrame(L, dir, f), f * 16 * U, row * 20 * U);
-      }
+    const one = (dir, row, f) => {
+      g.clearRect(f * 16 * U, row * 20 * U, 16 * U, 20 * U);
+      // a soft shadow under each frame, then the figure
+      g.globalAlpha = 0.25; g.fillStyle = '#000'; g.beginPath(); g.ellipse((f * 16 + 8) * U, (row * 20 + 19.2) * U, 4.8 * U, 1.5 * U, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      g.drawImage(bigFrame(L, dir, f), f * 16 * U, row * 20 * U);
+    };
+    const dirs = ['down', 'up', 'left', 'right'];
+    dirs.forEach((dir, row) => {
+      one(dir, row, 0);
+      for (let f = 1; f < FRAMES; f++) g.drawImage(c, 0, row * 20 * U, 16 * U, 20 * U, f * 16 * U, row * 20 * U, 16 * U, 20 * U);
     });
+    const was = bigQueue.length;
+    // (its drawn sheet, when it comes, takes over: the rest is then never drawn)
+    for (let f = 1; f < FRAMES; f++) dirs.forEach((dir, row) => bigQueue.push(() => { if (!live || live()) one(dir, row, f); }));
+    bigQueue.push(() => { if (done) done(); });
+    if (!was) setTimeout(bigWork, 2500);   // (a moment first: its drawn sheet usually comes, and then none of this is needed)
     return c;
   }
   function sheet(look, L) {
@@ -587,7 +605,7 @@
   function hi(look, L) {
     const pic = newSheet(look);
     if (pic) return pic;
-    if (!his.has(look)) his.set(look, big(L));
+    if (!his.has(look)) { let c0 = null; c0 = big(L, () => { if (his.get(look) === c0) sheets.delete(look); }, () => his.get(look) === c0); his.set(look, c0); }   // (release 43: its small sheet made again once every frame is in)
     return his.get(look);
   }
   root.WAPeople = { sheet, hi, hiRun, art, U, portrait, walkFrame, FRAMES, SIT };

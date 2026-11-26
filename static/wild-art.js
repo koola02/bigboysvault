@@ -311,28 +311,66 @@
   // ---------------------------------------------------------------- one ground square
   const cache = new Map();
   const DIRS = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0], NW: [-1, -1], NE: [1, -1], SW: [-1, 1], SE: [1, 1] };
-  function ground(bg, m, x, y, c, gcode, dx, dy, now, groundOf) {
-    if (!noiseReady()) return false;
-    const d = look(m, gcode); if (!d) return false;
-    if (m.z && m.z[y] && m.z[y][x] === 'hoshiyuki') return false;   // Hoshiyuki Village stays as it is
-    const n = {}; let sig = '';
-    for (const k in DIRS) {
-      const nx = x + DIRS[k][0], ny = y + DIRS[k][1];
-      n[k] = nx < 0 || ny < 0 || nx >= m.w || ny >= m.h ? undefined : look(m, groundOf(m, nx, ny));
-      sig += famOf(n[k]) + (n[k] && n[k].t && n[k].tint ? n[k].tint : '') + ',';
+  // Release 43 (the owner, 27 Nov 2026: the map lagged on phones while walking): what a square needs to find its picture
+  // (its look, its neighbours, its key) is worked out once and remembered, not again every frame; water has its own
+  // store, big enough for everything on the screen in all four of its frames, so it is never made again while in view.
+  const wcache = new Map();
+  function squareOf(m, x, y, gcode, groundOf) {
+    const i = y * m.w + x;
+    if (!m._gk) { m._gk = new Array(m.w * m.h); m._gkT = new Array(m.w * m.h); }
+    if (m._gkT[i] === gcode && m._gk[i] !== undefined) return m._gk[i];
+    let q = null;
+    const d = look(m, gcode);
+    if (d && !(m.z && m.z[y] && m.z[y][x] === 'hoshiyuki')) {   // Hoshiyuki Village stays as it is
+      const n = {}; let sig = '';
+      for (const k in DIRS) {
+        const nx = x + DIRS[k][0], ny = y + DIRS[k][1];
+        n[k] = nx < 0 || ny < 0 || nx >= m.w || ny >= m.h ? undefined : look(m, groundOf(m, nx, ny));
+        sig += famOf(n[k]) + (n[k] && n[k].t && n[k].tint ? n[k].tint : '') + ',';
+      }
+      const anim = !!(d.w || d.bridge);
+      const skyKey = m.celestial ? '|' + Object.values(DIRS).map(([a1, b1]) => { const c = m.t[y + b1] && m.t[y + b1][x + a1]; return c !== undefined && SKYC(c) ? 1 : 0; }).join('') : '';   // (release 40: which sides look into the sky, so an island's edge is never taken from another square's)
+      const pre = `${gcode}|${m.id}|${x & 3}|${y & 3}|`, post = `|${sig}` + (d.road ? `|${roadSig(m, x, y, groundOf)}` : '') + (anim ? `|${x},${y}` : '') + skyKey;
+      q = { d, n, anim, keys: anim ? [0, 1, 2, 3].map((f) => pre + f + post) : [pre + 0 + post] };
     }
-    const animated = !!(d.w || d.bridge);
-    const f = animated ? Math.floor(now / 320) % 4 : 0;
-    const key = `${gcode}|${m.id}|${x & 3}|${y & 3}|${f}|${sig}` + (d.road ? `|${roadSig(m, x, y, groundOf)}` : '') + (d.w || d.bridge ? `|${x},${y}` : '');
-    const skyKey = m.celestial ? '|' + Object.values(DIRS).map(([a, b]) => { const c = m.t[y + b] && m.t[y + b][x + a]; return c !== undefined && SKYC(c) ? 1 : 0; }).join('') : '';   // (release 40: which sides look into the sky, so an island's edge is never taken from an inland copy)
-    let cv = cache.get(key + skyKey);
+    m._gk[i] = q; m._gkT[i] = gcode;
+    return q;
+  }
+  function squarePic(m, x, y, q, f, groundOf) {
+    const key = q.keys[q.anim ? f : 0], store = q.anim ? wcache : cache;
+    let cv = store.get(key);
     if (!cv) {
       cv = cnv(); const g = cv.getContext('2d');
-      if (!compose(g, m, x, y, d, n, f, groundOf)) return false;
-      cache.set(key + skyKey, cv);
-      if (cache.size > 1600) { for (const k of cache.keys()) { cache.delete(k); if (cache.size <= 1300) break; } }
+      if (!compose(g, m, x, y, q.d, q.n, q.anim ? f : 0, groundOf)) return null;
+      store.set(key, cv);
+      const cap = q.anim ? 2000 : 1600;
+      if (store.size > cap) { for (const k of store.keys()) { store.delete(k); if (store.size <= cap - 300) break; } }
     }
+    return cv;
+  }
+  function ground(bg, m, x, y, c, gcode, dx, dy, now, groundOf) {
+    if (!noiseReady()) return false;
+    const q = squareOf(m, x, y, gcode, groundOf); if (!q) return false;
+    const f = Math.floor(now / 320) % 4;
+    let cv = q.anim ? wcache.get(q.keys[f]) : null;
+    if (q.anim && !cv) {   // (release 43: water: a frame already made stands in while the next is made in spare time)
+      for (let k = 1; k < 4 && !cv; k++) cv = wcache.get(q.keys[(f + k) % 4]);
+    }
+    if (!cv) cv = squarePic(m, x, y, q, f, groundOf);
+    if (!cv) return false;
     const was = bg.imageSmoothingEnabled; bg.imageSmoothingEnabled = true; bg.drawImage(cv, dx, dy, 16, 16); bg.imageSmoothingEnabled = was;
+    return true;
+  }
+  // Release 43: the squares just beyond the screen made ready in the frame's spare time, so walking on never has to stop
+  // to make a row of new ones. Returns false once `until` (a performance.now() time) has passed.
+  function warm(m, x, y, gcode, groundOf, until) {
+    if (!noiseReady() || performance.now() > until) return false;
+    const q = squareOf(m, x, y, gcode, groundOf); if (!q) return true;
+    for (let f = 0; f < (q.anim ? 4 : 1); f++) {
+      if ((q.anim ? wcache : cache).has(q.keys[q.anim ? f : 0])) continue;
+      if (performance.now() > until) return false;
+      squarePic(m, x, y, q, f, groundOf);
+    }
     return true;
   }
   function roadSig(m, x, y, groundOf) {
@@ -886,5 +924,5 @@
     over.push(() => { const ty = py + 15 - 300 * k / 4; bg.fillStyle = 'rgba(30,26,22,.85)'; const tw = String(g.label || '').length * 4 + 8; bg.fillRect(cx - tw / 2, ty - 5, tw, 10); if (window.WATown) window.WATown.text(bg, g.label, cx, ty, '#f4ead0'); });
     return true;
   }
-  root.WAArt = { pic: img, mountains, hasMountains, islands, ground, sprite, tree, look, building, monument, deco, vehicle, cityProp, gate, ready: () => !!INDEX && !!BINDEX && noiseReady() };
+  root.WAArt = { pic: img, mountains, hasMountains, islands, warm, ground, sprite, tree, look, building, monument, deco, vehicle, cityProp, gate, ready: () => !!INDEX && !!BINDEX && noiseReady() };
 })(typeof window !== 'undefined' ? window : globalThis);

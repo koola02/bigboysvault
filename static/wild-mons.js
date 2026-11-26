@@ -323,15 +323,21 @@
       bg.putImageData(id, 0, 0);
       return big;
     }
+    // Release 43 (the owner, 27 Nov 2026: "do a full audit to find out what is causing the lag on mobile devices when
+    // walking ... proceed with all"): each sheet is kept as it came (small) and made ready at the size it is drawn on
+    // this screen by a helper away from the game's screen (static/wild-sheets.js), so walking never stops while a new
+    // Pokémon comes into view and a phone's memory holds only what is drawn: the same look (enlarged, outline thinned,
+    // shrunk once), about a tenth of the memory. One not drawn for a while is let go and made again if it comes back.
     function walkGet(dex) {
       if (!o.walk) return null; // (release 28e: the Megas' and forms' own sets too; release 42: the costumes' too)
       let w = walks.get(dex);
       if (w) return w;
-      w = { ready: false }; walks.set(dex, w);
+      w = { ready: false, dex }; walks.set(dex, w);
       fetch(o.walk(dex), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j || !j.walk) { w.none = true; return; }
         const sh = j.shiny || null;   // (release 42: our own sheets carry their shiny sheets, made from the shiny picture)
         let left = 1 + (j.idle ? 1 : 0) + (j.fly ? 1 : 0) + (sh ? 1 + (sh.idle ? 1 : 0) + (sh.fly ? 1 : 0) : 0);
+        const own = {};
         const finish = () => {
           if (!w.walk) { w.none = true; return; }
           try { // how tall the body is in the frames, and where its feet are
@@ -345,18 +351,76 @@
               for (let y = 0; y < f2.fh; y++) for (let x = 0; x < f2.fw; x++) if (d2[(y * f2.fw + x) * 4 + 3] > 40) { if (t2 < 0) t2 = y; b2 = y; }
               if (b2 >= 0) { f2.bodyH = Math.max(4, b2 - t2 + 1); f2.foot = b2 + 1; } else w.fly = undefined;
             }
-            if (w.sWalk) { // its own shiny sheets: the same frames in the shiny colours, measured the same
-              const fl = w.sFly && w.fly ? Object.assign(w.sFly, { bodyH: w.fly.bodyH, foot: w.fly.foot }) : undefined;
-              w.shinySet = { walk: w.sWalk, idle: w.sIdle, fly: fl, bodyH: w.bodyH, foot: w.foot, ready: true };
-            }
+            if (own.walk) w.own = own;   // its own shiny sheets: the same frames in the shiny colours
             w.ready = true;
           } catch (_) { w.none = true; }
         };
-        const sheet = (k, sj) => { const im = new Image(); im.onload = () => { let big = im, K = 1; try { big = thinEdge(scale2x(scale2x(im)), im); K = 4; } catch (_) { big = im; K = 1; } const s2 = { img: big, fw: sj.fw * K, fh: sj.fh * K, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
-        sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle); if (j.fly) sheet('fly', j.fly);
-        if (sh) { sheet('sWalk', sh.walk); if (sh.idle) sheet('sIdle', sh.idle); if (sh.fly) sheet('sFly', sh.fly); }
+        const sheet = (into, k, sj) => { const im = new Image(); im.onload = () => { const s2 = { img: im, png: sj.png, fw: sj.fw, fh: sj.fh, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); into[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
+        sheet(w, 'walk', j.walk); if (j.idle) sheet(w, 'idle', j.idle); if (j.fly) sheet(w, 'fly', j.fly);
+        if (sh) { sheet(own, 'walk', sh.walk); if (sh.idle) sheet(own, 'idle', sh.idle); if (sh.fly) sheet(own, 'fly', sh.fly); }
       }).catch(() => { w.none = true; });
       return w;
+    }
+    // The helper (a Worker with an OffscreenCanvas); where a browser has none, the same work on the page, one sheet at a
+    // time between frames.
+    let helper = null, helperOff = false, jobN = 0;
+    const jobs = new Map();
+    function sheetHelper() {
+      if (helper || helperOff) return helper;
+      try {
+        if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined' || !o.sheetWorker) throw new Error('none');
+        helper = new Worker(o.sheetWorker);
+        helper.onmessage = (ev) => { const done = jobs.get(ev.data.id); jobs.delete(ev.data.id); if (done) done(ev.data); };
+        helper.onerror = () => { helperOff = true; helper = null; const all = [...jobs.values()]; jobs.clear(); all.forEach((done) => done({ error: 'helper' })); };
+      } catch (_) { helperOff = true; helper = null; }
+      return helper;
+    }
+    const mainQueue = [];
+    function prepOnPage(s2, t, pal, done) {
+      mainQueue.push(() => {
+        try {
+          let src = s2.img;
+          if (pal) src = recolour({ img: s2.img }, pal).img;
+          const big = thinEdge(scale2x(scale2x(src)), src);
+          const fw = Math.max(1, Math.round(s2.fw * t)), fh = Math.max(1, Math.round(s2.fh * t));
+          let cur = big;
+          while (cur.width / 2 >= s2.n * fw * 1.2 && cur.height / 2 >= s2.rows * fh * 1.2) {
+            const half = document.createElement('canvas'); half.width = Math.ceil(cur.width / 2); half.height = Math.ceil(cur.height / 2);
+            const hg = half.getContext('2d'); hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high'; hg.drawImage(cur, 0, 0, half.width, half.height); cur = half;
+          }
+          const kx = cur.width / s2.img.width, ky = cur.height / s2.img.height;
+          const out = document.createElement('canvas'); out.width = s2.n * fw; out.height = s2.rows * fh;
+          const og = out.getContext('2d'); og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high';
+          for (let r = 0; r < s2.rows; r++) for (let f = 0; f < s2.n; f++) og.drawImage(cur, f * s2.fw * kx, r * s2.fh * ky, s2.fw * kx, s2.fh * ky, f * fw, r * fh, fw, fh);
+          done({ bmp: out, fw, fh });
+        } catch (err) { done({ error: String(err) }); }
+      });
+      if (mainQueue.length === 1) setTimeout(function next() { const job = mainQueue.shift(); if (job) job(); if (mainQueue.length) setTimeout(next, 30); }, 0);
+    }
+    const preps = new Map();
+    let sweptAt = 0;
+    function prepGet(w, kind, shiny, t) {
+      const now = performance.now();
+      if (now - sweptAt > 4000) { // let go of what has not been drawn for twenty seconds
+        sweptAt = now;
+        for (const [k2, p2] of preps) if (p2.ready && now - p2.used > 20000) { if (p2.img && p2.img.close) p2.img.close(); preps.delete(k2); }
+      }
+      const key = `${w.dex}|${kind}|${shiny ? 1 : 0}|${t.toFixed(3)}`;
+      let p = preps.get(key);
+      if (p) { p.used = now; return p.ready ? p : null; }
+      const s2 = shiny && w.own ? w.own[kind] : w[kind];
+      if (!s2) return null;
+      p = { ready: false, used: now }; preps.set(key, p);
+      const pal = shiny && !w.own ? w.pal : null;
+      const done = (r) => {
+        if (r && r.bmp) { Object.assign(p, { img: r.bmp, fw: r.fw, fh: r.fh, ready: true }); return; }
+        if (r && r.error === 'helper') { preps.delete(key); return; }   // the helper is gone: made on the page next time
+        prepOnPage(s2, t, pal, (r2) => { if (r2 && r2.bmp) Object.assign(p, { img: r2.bmp, fw: r2.fw, fh: r2.fh, ready: true }); });
+      };
+      const hp = sheetHelper();
+      if (hp) { const id = ++jobN; jobs.set(id, done); hp.postMessage({ id, png: s2.png, fw: s2.fw, fh: s2.fh, t, pal }); }
+      else prepOnPage(s2, t, pal, done);
+      return null;
     }
     // Release 23b (the owner: "the colors of shiny pokemon are gone. fix this across all pokemon"): the walk sets are
     // drawn in each Pokémon's usual colours only, so a shiny's sheets are recoloured once. Its usual and shiny still
@@ -402,17 +466,12 @@
       return Object.assign({}, s2, { img: cv });
     }
     function walkShiny(dex, w) {
-      if (w.shinySet) return Object.assign({}, w, w.shinySet);
-      let s = shinyWalks.get(dex);
-      if (s) return s.ready ? s : null;
-      s = { ready: false }; shinyWalks.set(dex, s);
-      if (!o.still) { s.none = true; return null; }
+      if (w.own || w.pal) return w;   // its own shiny sheets, or its shiny palette is known
+      if (shinyWalks.has(dex)) return null;
+      shinyWalks.set(dex, true);
+      if (!o.still) return null;
       Promise.all([loadImg(o.still(dex, false, false)), loadImg(o.still(dex, true, false))]).then(([plain, shiny]) => {
-        try {
-          const pal = plain && shiny && shinyPalette(plain, shiny);
-          if (!pal) { s.none = true; return; }
-          Object.assign(s, w, { walk: recolour(w.walk, pal), idle: w.idle ? recolour(w.idle, pal) : undefined, fly: w.fly ? Object.assign(recolour(w.fly, pal), { bodyH: w.fly.bodyH, foot: w.fly.foot }) : undefined, ready: true });
-        } catch (_) { s.none = true; }
+        try { const pal = plain && shiny && shinyPalette(plain, shiny); if (pal) w.pal = pal; } catch (_) { /* drawn the older way */ }
       });
       return null;
     }
@@ -428,7 +487,7 @@
         row = m.row;
       }
       // In the air with no flight of its own: its resting set (its wings and breath), never its legs walking on nothing.
-      const s2 = air || (flying && w.idle ? w.idle : moving || !w.idle ? w.walk : w.idle);
+      const kind = air ? 'fly' : flying && w.idle ? 'idle' : moving || !w.idle ? 'walk' : 'idle', s2 = w[kind];
       if (row >= s2.rows) row = row % s2.rows;
       let f = 0;
       if (moving && !air && !flying) f = Math.floor((((ph % 1) + 1) % 1) * s2.n) % s2.n;
@@ -441,8 +500,13 @@
       }
       c.save(); c.globalAlpha = a;
       if (swim) { c.beginPath(); c.rect(fx - s2.fw * sc2, fy - s2.fh * sc2 * 2, s2.fw * sc2 * 2, s2.fh * sc2 * 2 - 3); c.clip(); }
-      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-      c.drawImage(s2.img, f * s2.fw, row * s2.fh, s2.fw, s2.fh, Math.round(fx - (s2.fw * sc2) / 2), Math.round(fy - lift - (air ? air.foot : w.foot) * sc2), s2.fw * sc2, s2.fh * sc2);
+      // (release 43: the sheet made ready at the size it is drawn at full size on this screen; smaller, or until it is
+      // ready, shrunk from what there is)
+      const zoom = o.zoom ? o.zoom() : 3, t = Math.round(Math.min(size(dex), MAX) * zoom) / (air ? air.bodyH : w.bodyH);
+      const ready = prepGet(w, kind, shiny, t), X = Math.round(fx - (s2.fw * sc2) / 2), Y = Math.round(fy - lift - (air ? air.foot : w.foot) * sc2);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = ready && Math.abs(sc2 * zoom - t) < 0.02 ? 'low' : 'high';
+      if (ready) c.drawImage(ready.img, f * ready.fw, row * ready.fh, ready.fw, ready.fh, X, Y, s2.fw * sc2, s2.fh * sc2);
+      else if (!shiny || w.own) { const sm = shiny ? w.own[kind] || s2 : s2; c.drawImage(sm.img, f * sm.fw, row * sm.fh, sm.fw, sm.fh, X, Y, s2.fw * sc2, s2.fh * sc2); }
       c.restore(); c.imageSmoothingEnabled = false;
       if (swim) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; const r2 = H * 0.32 + (Math.floor(now / 300) % 3); c.beginPath(); c.ellipse(fx, fy - 3, r2, r2 * 0.25, 0, 0, Math.PI * 2); c.stroke(); }
       if (shiny) { const s3 = Math.floor(now / 250) % 3; c.fillStyle = '#fff6b0'; c.fillRect(fx - 6 + s3 * 4, fy - lift - H - 2 + s3, 2, 2); c.fillRect(fx + 4 - s3 * 3, fy - lift - H * 0.6 - s3, 1, 1); }
@@ -605,9 +669,12 @@
       // inconsistent design": every Pokemon on the map, the Buddy, the wild ones, the town's, flying and swimming, from
       // its one large picture (Pokemon HOME, its shiny, its forms, Megas, Gigantamax, the costumes' own), seen front on
       // (turned for left and right); the older moving pictures, walking sheets and 3D models are no longer used here)
-      let e = hdGet(dex, shiny);
-      if (!e.ready) e = get(dex, shiny, false);
+      // (release 43: the large picture only where it is drawn, a Pokémon with no moving sheet or in clothes; the rest
+      // keep its small one for their measures: a phone no longer loads and holds a large picture for each)
       const wkP = (!opt.wear && opt.emerge == null) ? walkGet(dex) : null, hasWalk = !!(wkP && wkP.ready);
+      const useHd = !wkP || wkP.none;
+      let e = useHd ? hdGet(dex, shiny) : get(dex, shiny, false);
+      if (!e.ready && useHd) e = get(dex, shiny, false);
       // (a big one: its sharp picture, once it has come)
       let hdUse = false;
       // (release 29g, the owner: "mega evolution pokemons look like still images": a Mega or another form whose animated
