@@ -278,6 +278,51 @@
       og.putImageData(od, 0, 0);
       return out;
     }
+    // Release 41c (the owner, 27 Nov 2026: "That charizard has super duper thick border thats why they dont look match
+    // the rest of the design"): the sheets' dark outline is one whole sheet pixel wide, so once enlarged it is the
+    // heaviest line on the map. On the big canvas it is thinned to a quarter: the outermost sliver stays as a fine edge,
+    // the rest of the old outline takes the colour just inside it. Inner lines (wings over body, eyes) stay as drawn.
+    function thinEdge(big, src) {
+      const sw = src.width, sh = src.height, sc = document.createElement('canvas'); sc.width = sw; sc.height = sh;
+      const sg = sc.getContext('2d'); sg.drawImage(src, 0, 0);
+      const a = new Uint32Array(sg.getImageData(0, 0, sw, sh).data.buffer);
+      const op = (i) => (a[i] >>> 24) > 40, lum = (v) => (v & 255) * 3 + ((v >>> 8) & 255) * 6 + ((v >>> 16) & 255);
+      const edge = new Uint8Array(sw * sh);
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+        const i = y * sw + x; if (!op(i)) continue;
+        if (x === 0 || y === 0 || x === sw - 1 || y === sh - 1 || !op(i - 1) || !op(i + 1) || !op(i - sw) || !op(i + sw)) edge[i] = 1;
+      }
+      const ink = new Set();   // the outline's colours: edge pixels clearly darker than what lies just inside them
+      for (let y = 1; y < sh - 1; y++) for (let x = 1; x < sw - 1; x++) {
+        const i = y * sw + x; if (!edge[i]) continue;
+        let n = 0, sum = 0;
+        for (const j of [i - 1, i + 1, i - sw, i + sw]) if (op(j) && !edge[j]) { n++; sum += lum(a[j]); }
+        if (n && lum(a[i]) < sum / n - 120) ink.add(a[i]);
+      }
+      const W = big.width, H = big.height, K = W / sw, bg = big.getContext('2d'), id = bg.getImageData(0, 0, W, H), b = new Uint32Array(id.data.buffer);
+      const dist = new Uint8Array(W * H), bo = (i) => (b[i] >>> 24) > 40;
+      let layer = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x; if (!bo(i)) continue;
+        if (x === 0 || y === 0 || x === W - 1 || y === H - 1 || !bo(i - 1) || !bo(i + 1) || !bo(i - W) || !bo(i + W)) { dist[i] = 1; layer.push(i); }
+      }
+      for (let k = 2; k <= K + 1 && layer.length; k++) {
+        const next = [];
+        for (const i of layer) for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < W * H && !dist[j] && bo(j)) { dist[j] = k; next.push(j); }
+        layer = next;
+      }
+      // from the inside out: each outline pixel behind the fine edge takes the colour of its neighbour further in
+      const todo = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) if (dist[i] >= 2 && ink.has(b[i])) todo[i] = 1;
+      for (let k = K + 1; k >= 2; k--) for (let i = 0; i < W * H; i++) {
+        if (!todo[i] || dist[i] !== k) continue;
+        let got = 0;
+        for (const j of [i - 1, i + 1, i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1]) if (j >= 0 && j < W * H && bo(j) && !todo[j] && (dist[j] === 0 || dist[j] > k)) { got = b[j]; break; }
+        if (got) { b[i] = got; todo[i] = 0; }
+      }
+      bg.putImageData(id, 0, 0);
+      return big;
+    }
     function walkGet(dex) {
       if (!o.walk || dex >= 30000) return null; // (release 28e: the Megas' and forms' own sets too, where they have them)
       let w = walks.get(dex);
@@ -302,7 +347,7 @@
             w.ready = true;
           } catch (_) { w.none = true; }
         };
-        const sheet = (k, sj) => { const im = new Image(); im.onload = () => { let big = im, K = 1; try { big = scale2x(scale2x(im)); K = 4; } catch (_) { big = im; K = 1; } const s2 = { img: big, fw: sj.fw * K, fh: sj.fh * K, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
+        const sheet = (k, sj) => { const im = new Image(); im.onload = () => { let big = im, K = 1; try { big = thinEdge(scale2x(scale2x(im)), im); K = 4; } catch (_) { big = im; K = 1; } const s2 = { img: big, fw: sj.fw * K, fh: sj.fh * K, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
         sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle); if (j.fly) sheet('fly', j.fly);
       }).catch(() => { w.none = true; });
       return w;
