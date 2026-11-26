@@ -257,6 +257,27 @@
     // drawing below.
     const ROWS = { down: 0, right: 2, up: 4, left: 6 };
     const walks = new Map();
+    // Release 41b (the owner, 27 Nov 2026: "I need movement, i need their previous movements, wings flying, walking
+    // running etc ... front back and side view"): the walking, resting and flying sheets (eight directions) are back
+    // for every Pokemon that has them, each enlarged four times on a big canvas (Scale2x twice) before it is shrunk to
+    // its size, so it is drawn smooth and sharp, never blocky or blurred.
+    function scale2x(src) {
+      const w = src.width, h = src.height, sc = document.createElement('canvas'); sc.width = w; sc.height = h;
+      const sg = sc.getContext('2d'); sg.drawImage(src, 0, 0);
+      const a = new Uint32Array(sg.getImageData(0, 0, w, h).data.buffer);
+      const out = document.createElement('canvas'); out.width = w * 2; out.height = h * 2;
+      const og = out.getContext('2d'), od = og.createImageData(w * 2, h * 2), b = new Uint32Array(od.data.buffer), W2 = w * 2;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const P = a[y * w + x], A = y > 0 ? a[(y - 1) * w + x] : P, D = y < h - 1 ? a[(y + 1) * w + x] : P, C = x > 0 ? a[y * w + x - 1] : P, B = x < w - 1 ? a[y * w + x + 1] : P;
+        const o = (y * 2) * W2 + x * 2;
+        b[o] = C === A && C !== D && A !== B ? A : P;
+        b[o + 1] = A === B && A !== C && B !== D ? B : P;
+        b[o + W2] = D === C && D !== B && C !== A ? C : P;
+        b[o + W2 + 1] = B === D && B !== A && D !== C ? D : P;
+      }
+      og.putImageData(od, 0, 0);
+      return out;
+    }
     function walkGet(dex) {
       if (!o.walk || dex >= 30000) return null; // (release 28e: the Megas' and forms' own sets too, where they have them)
       let w = walks.get(dex);
@@ -281,7 +302,7 @@
             w.ready = true;
           } catch (_) { w.none = true; }
         };
-        const sheet = (k, sj) => { const im = new Image(); im.onload = () => { const s2 = { img: im, fw: sj.fw, fh: sj.fh, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
+        const sheet = (k, sj) => { const im = new Image(); im.onload = () => { let big = im, K = 1; try { big = scale2x(scale2x(im)); K = 4; } catch (_) { big = im; K = 1; } const s2 = { img: big, fw: sj.fw * K, fh: sj.fh * K, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
         sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle); if (j.fly) sheet('fly', j.fly);
       }).catch(() => { w.none = true; });
       return w;
@@ -346,7 +367,7 @@
     function drawWalk(c, w, dex, shiny, x, y, opt, now, m, moving, ph, lift, a, flying) {
       // Release 28e: up in the air it plays its set's flight (Hover, FlapAround) where the set has one.
       const air = flying && w.fly ? w.fly : null;
-      const H = Math.min(size(dex), opt.cap || MAX * 1.4) * (opt.far || 1), sc2 = H / (air ? air.bodyH : w.bodyH);
+      const H = Math.min(size(dex), opt.cap || MAX) * (opt.far || 1), sc2 = H / (air ? air.bodyH : w.bodyH);
       const dir = opt.dir || (opt.back ? 'up' : opt.flip ? 'right' : 'down');
       let row = ROWS[dir] != null ? ROWS[dir] : 0;
       if (m) { // turning: a step through the directions between, every 70 ms
@@ -368,7 +389,7 @@
       }
       c.save(); c.globalAlpha = a;
       if (swim) { c.beginPath(); c.rect(fx - s2.fw * sc2, fy - s2.fh * sc2 * 2, s2.fw * sc2 * 2, s2.fh * sc2 * 2 - 3); c.clip(); }
-      c.imageSmoothingEnabled = sc2 < 0.98;
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
       c.drawImage(s2.img, f * s2.fw, row * s2.fh, s2.fw, s2.fh, Math.round(fx - (s2.fw * sc2) / 2), Math.round(fy - lift - (air ? air.foot : w.foot) * sc2), s2.fw * sc2, s2.fh * sc2);
       c.restore(); c.imageSmoothingEnabled = false;
       if (swim) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; const r2 = H * 0.32 + (Math.floor(now / 300) % 3); c.beginPath(); c.ellipse(fx, fy - 3, r2, r2 * 0.25, 0, 0, Math.PI * 2); c.stroke(); }
@@ -533,14 +554,15 @@
       // its one large picture (Pokemon HOME, its shiny, its forms, Megas, Gigantamax, the costumes' own), seen front on
       // (turned for left and right); the older moving pictures, walking sheets and 3D models are no longer used here)
       let e = hdGet(dex, shiny);
-      if (!e.ready && e.failed) { e = get(dex, shiny, false); }
+      if (!e.ready) e = get(dex, shiny, false);
+      const wkP = (!opt.wear && opt.emerge == null) ? walkGet(dex) : null, hasWalk = !!(wkP && wkP.ready);
       // (a big one: its sharp picture, once it has come)
       let hdUse = false;
       // (release 29g, the owner: "mega evolution pokemons look like still images": a Mega or another form whose animated
       // picture is about as large as it is drawn keeps it, smoothed, and moves; the sharp still one only when it is not)
       const H0 = Math.max(opt.minSize || 0, Math.min(size(dex), MAX * 1.4)) * (opt.far || 1);
       void H0; void HD_MIN;
-      if (e.hd) { hdUse = true; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
+      if (e.hd) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; if (!hasWalk) hdUse = true; }
       if (!e.ready) return false;
       const g = gait(dex), st = g.st;
       const soar = opt.motion === 'soar';
@@ -592,7 +614,7 @@
       // and flipping like thin papers and very small ... Some npc flying pokemon dont even open their wings"): its 3D
       // model, when it has one (static/wild-3d.js `sprite`), turned the way it goes, stepping, its wings open and
       // beating as it flies. (Swimming, digging and dressed for winter it keeps its picture.)
-      if (false && o.model && root3d() && !opt.wear && opt.emerge == null && g.body !== 'burrow' && !swim && !opt.noModel) {
+      if (!hasWalk && wkP && wkP.none && o.model && root3d() && !opt.wear && opt.emerge == null && g.body !== 'burrow' && !swim && !opt.noModel) {
         const n = parseInt(String(dex).replace('female/', ''), 10);
         // (one with its own manner is drawn as itself; others of a kind going the same way share one picture: a flock)
         const key3 = opt.traits ? String(opt.seed || '') : `${opt.back ? 'b' : sgn}`;
@@ -685,7 +707,8 @@
       else if (k === 'fly' && mode !== 'serpent' && !opt.perch && !swim) { const period = H > 48 ? 560 : H > 28 ? 400 : 230; const beat = Math.sin((t / period) * TAU); sy *= 1 + beat * 0.045; sx *= 1 - beat * 0.03; lift += Math.max(0, beat) * clamp(H * 0.035, 0.6, 2.5); }
       if (mode === 'serpent' && st.serpent !== 'hover') { const wave = ph * TAU * 0.9 + t / (moving ? 650 : 1000); shear = Math.sin(wave) * (moving || swim ? 0.2 : 0.09); rot += Math.cos(wave) * 0.03; if (st.serpent === 'heavy') lift += Math.abs(Math.sin(wave)) * amt; }
       else if (mode === 'fish') { shear = Math.sin(t / 420 + ph * TAU) * 0.1; }
-      if (turnP) sx *= Math.max(0.2, Math.abs(Math.cos(turnP * Math.PI)));
+      // (release 41b, the owner: "I dont want to see them back and forth like a thin paper i want to see volume": no squeezing
+      // flat through a turn; with its own sheets it steps round its eight views, with a 3D model it turns in the round)
       const fx = x + 8 + jx, fy = y + 16, a = opt.alpha == null ? 1 : opt.alpha;
       // The shadow stays on the ground (smaller and fainter the higher it is); a digger has its hole instead.
       if (mode === 'burrow') {
