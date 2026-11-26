@@ -984,7 +984,7 @@
     if (m.marsh && MARSH[ground]) ground = MARSH[ground];
     if (m.desert && DESERT[ground] && !(m.green && m.green.has(y * m.w + x))) ground = DESERT[ground]; // (release 29e: the oasis and the hidden valley stay green)
     if (m.celestial && CELESTIAL[ground]) ground = CELESTIAL[ground];
-    if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
+    if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : c === 'K' && m.z[y][x] === 'circuit_park' ? 'G' : 'L';   // (release 45: the park's boulders on the grass)
     if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
     if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground];
     if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
@@ -1352,7 +1352,7 @@
       for (let x = xa; x <= xb; x++) {
         if (rampAt(x)) continue;
         const px = x * T - ox;
-        const F = 24;   // the wall a storey high: its face falls a square and a half
+        const F = 34;   // the wall a storey high: its face falls two squares
         if (stairs.has(x)) {   // cement steps, six, pale treads and shadowed risers, cheek walls and handrails at the ends
           for (let k = 0; k < 6; k++) { const sy = py + k * (F / 6); bg.fillStyle = '#d6d0c6'; bg.fillRect(px, sy, T, F / 6); bg.fillStyle = '#9a9489'; bg.fillRect(px, sy + F / 6 - 1.4, T, 1.4); }
           const l = !stairs.has(x - 1), rgt = !stairs.has(x + 1);
@@ -1366,14 +1366,83 @@
         bg.fillStyle = 'rgba(0,0,0,.16)'; if (x % 3 === 0) bg.fillRect(px, py + 3, 0.8, F - 3);
         bg.fillRect(px, py + 3 + (F - 3) / 2, T, 0.7);
         bg.fillStyle = 'rgba(0,0,0,.22)'; for (const [hx, hy] of [[4, 7], [12, 7], [4, 17], [12, 17]]) bg.fillRect(px + hx, py + hy, 1, 1);
-        const sg = bg.createLinearGradient(0, py + F, 0, py + F + 10); sg.addColorStop(0, 'rgba(0,0,0,.32)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
-        bg.fillStyle = sg; bg.fillRect(px, py + F, T, 10);
+        const sg = bg.createLinearGradient(0, py + F, 0, py + F + 22); sg.addColorStop(0, 'rgba(0,0,0,.42)'); sg.addColorStop(0.4, 'rgba(0,0,0,.18)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+        bg.fillStyle = sg; bg.fillRect(px, py + F, T, 22);
+        const lit = bg.createLinearGradient(0, py - 18, 0, py); lit.addColorStop(0, 'rgba(255,255,255,0)'); lit.addColorStop(1, 'rgba(255,250,240,.10)'); bg.fillStyle = lit; bg.fillRect(px, py - 18, T, 18);   // the upper level catches the light at its edge
+        bg.fillStyle = 'rgba(0,0,0,.10)'; bg.fillRect(px, py + 3, T, 4);   // the coping's own shadow on the face
         // the railing on top: posts and two rails, brushed steel
         bg.fillStyle = '#3f464e'; bg.fillRect(px + 1, py - 8, 1.4, 8); bg.fillRect(px + 9, py - 8, 1.4, 8);
         bg.fillStyle = '#626a73'; bg.fillRect(px, py - 8.5, T, 1.6); bg.fillStyle = '#b4bcc4'; bg.fillRect(px, py - 8.5, T, 0.6);
         bg.fillStyle = '#545c64'; bg.fillRect(px, py - 4.3, T, 1);
+        if (x % 13 === 6 && !stairs.has(x - 1) && !stairs.has(x + 1)) railScreen(px, py, x);   // now and then a small screen on the railing
       }
     } });
+  }
+  // Release 45 (the owner: "On some parts of the railings add a modern screen or like small working billboards ... Add big
+  // working billboards on some part of the city with different content"): city screens, each showing its own run of
+  // adverts, news and sightings, changing every few seconds, brighter at night.
+  const ADS = [
+    { bg: ['#1e4a9a', '#3a7ad8'], t: 'VOLTARIS LRT', s: 'Across the city in minutes', icon: 'train' },
+    { bg: ['#c0392b', '#f2a33a'], t: 'PIKABURGER', s: 'Lightning fries - now 2 for 1', icon: 'burger' },
+    { bg: ['#4b2a7a', '#8a4ad0'], t: 'GRAND TOURNAMENT', s: 'Sign up at any Pokémon Center', icon: 'cup' },
+    { bg: ['#0f6a5a', '#2fae8a'], t: 'CIRCUIT PARK', s: 'Picnics at the Great Lawn', icon: 'tree' },
+    { bg: ['#1a2a3a', '#2f5a7a'], t: 'WEATHER', s: 'Sunny, 28° - light sea breeze', icon: 'sun' },
+    { bg: ['#d8336a', '#f27aa0'], t: 'POKÉMART', s: 'Potions half price today', icon: 'ball' },
+    { bg: ['#2a2a2a', '#5a5a5a'], t: 'SPOTTED TODAY', s: '', icon: 'mon' },
+    { bg: ['#8a5a1a', '#d8a040'], t: 'VOLTARIS HEIGHTS', s: 'Modern homes for sale', icon: 'home' },
+  ];
+  const SPOT_MONS = [25, 125, 135, 181, 239, 310, 405, 466, 523, 587, 602, 642, 702, 777, 849, 894];
+  function adIcon(kind, x, y, s, now) {
+    bg.save(); bg.translate(x, y);
+    if (kind === 'mon' && typeof monIcon === 'function') { const im = monIcon(SPOT_MONS[Math.floor(now / 6000) % SPOT_MONS.length], false); if (im && im.width) { bg.imageSmoothingEnabled = true; bg.drawImage(im, -s * 0.6, -s * 0.6, s * 1.2, s * 1.2); bg.restore(); return; } }
+    bg.fillStyle = 'rgba(255,255,255,.92)';
+    if (kind === 'train') { bg.fillRect(-s * 0.5, -s * 0.25, s, s * 0.45); bg.fillStyle = 'rgba(30,74,154,.9)'; bg.fillRect(-s * 0.42, -s * 0.18, s * 0.84, s * 0.16); }
+    else if (kind === 'burger') { bg.beginPath(); bg.arc(0, 0, s * 0.42, Math.PI, 0); bg.fill(); bg.fillStyle = '#5a3a1a'; bg.fillRect(-s * 0.44, 0, s * 0.88, s * 0.12); bg.fillStyle = 'rgba(255,255,255,.92)'; bg.fillRect(-s * 0.42, s * 0.14, s * 0.84, s * 0.12); }
+    else if (kind === 'cup') { bg.fillStyle = '#f2cf6a'; bg.fillRect(-s * 0.3, -s * 0.4, s * 0.6, s * 0.45); bg.fillRect(-s * 0.08, 0, s * 0.16, s * 0.25); bg.fillRect(-s * 0.25, s * 0.25, s * 0.5, s * 0.1); }
+    else if (kind === 'tree') { bg.fillStyle = '#bfe8a0'; bg.beginPath(); bg.arc(0, -s * 0.12, s * 0.35, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#e8d8b8'; bg.fillRect(-s * 0.05, s * 0.15, s * 0.1, s * 0.3); }
+    else if (kind === 'sun') { bg.fillStyle = '#ffd84a'; bg.beginPath(); bg.arc(0, 0, s * 0.28, 0, Math.PI * 2); bg.fill(); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + now / 2000; bg.fillRect(Math.cos(a) * s * 0.38 - 0.5, Math.sin(a) * s * 0.38 - 0.5, 1.2, 1.2); } }
+    else if (kind === 'ball') { bg.fillStyle = '#ffffff'; bg.beginPath(); bg.arc(0, 0, s * 0.38, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#e03a3a'; bg.beginPath(); bg.arc(0, 0, s * 0.38, Math.PI, 0); bg.fill(); bg.fillStyle = '#222'; bg.fillRect(-s * 0.38, -0.4, s * 0.76, 0.8); }
+    else if (kind === 'home') { bg.beginPath(); bg.moveTo(-s * 0.4, 0); bg.lineTo(0, -s * 0.38); bg.lineTo(s * 0.4, 0); bg.fill(); bg.fillRect(-s * 0.3, 0, s * 0.6, s * 0.35); }
+    bg.restore();
+  }
+  // one screen's picture: (x, y) its top left, w x h, the advert it is on and how far into the change it is
+  function screenShow(x, y, w, h, seed, now) {
+    const per = 5000 + (seed % 5) * 700, off = seed * 2311, k = Math.floor((now + off) / per), u = ((now + off) % per) / per, ad = ADS[(k * 3 + seed) % ADS.length];   // (each screen its own order and pace)
+    bg.save(); bg.beginPath(); bg.rect(x, y, w, h); bg.clip();
+    const g = bg.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, ad.bg[0]); g.addColorStop(1, ad.bg[1]); bg.fillStyle = g; bg.fillRect(x, y, w, h);
+    bg.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 4; i++) { const sx = x + ((now / 40 + i * w / 3 + seed * 9) % (w + 20)) - 10; bg.fillRect(sx, y, 3, h); }   // a moving shine
+    const ic = Math.min(h * 0.62, w * 0.28);
+    adIcon(ad.icon, x + ic * 0.7, y + h / 2 + Math.sin(now / 500) * 0.4, ic, now);
+    bg.fillStyle = '#ffffff'; bg.textBaseline = 'middle'; bg.textAlign = 'left';
+    const tx = x + ic * 1.35, fs = Math.max(2.2, h * 0.3);
+    const room = x + w - tx - 2, fit = (txt, size, bold) => { bg.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`; const mw = bg.measureText(txt).width; if (mw > room) { size *= room / mw; bg.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`; } return size; };   // (each line shrunk to fit its screen)
+    fit(ad.t, fs, true); bg.fillText(ad.t, tx, y + h * (ad.s || ad.icon === 'mon' ? 0.36 : 0.5));
+    const sub = ad.icon === 'mon' ? 'Seen in Circuit Park' : ad.s;
+    if (sub && h >= 6) { fit(sub, Math.max(1.8, fs * 0.62), false); bg.fillStyle = 'rgba(255,255,255,.88)'; bg.fillText(sub, tx, y + h * 0.7); }
+    if (u > 0.9) { bg.fillStyle = `rgba(0,0,0,${(u - 0.9) * 8})`; bg.fillRect(x, y, w, h); }   // the change, a quick fade
+    bg.restore(); bg.textBaseline = 'alphabetic';
+  }
+  function railScreen(px, py, x) {
+    const now = performance.now(), sx = px - 6, sy = py - 26, w = 28, h = 13;
+    bg.fillStyle = '#2b3036'; bg.fillRect(px + 7, sy + h, 1.6, py - sy - h - 8);                                // its post
+    bg.fillStyle = '#1b1f24'; bg.fillRect(sx - 1, sy - 1, w + 2, h + 2);
+    screenShow(sx, sy, w, h, x, now);
+    bg.fillStyle = 'rgba(255,255,255,.18)'; bg.fillRect(sx, sy, w, 0.6);
+  }
+  function billboards(m, ox, oy, things, now) {
+    const T = 16;
+    for (const b of m.buildings) {
+      if (!b.screen) continue;
+      const bx = b.x * T - ox, base = (b.y + b.h) * T - oy, H = b.hT * T;
+      if (bx > view.bw + 40 || bx + b.w * T < -40 || base < -10 || base - H > view.bh + 40) continue;
+      const w = Math.min(b.w * T - 12, 70), h = Math.round(w * 0.42), x = bx + (b.w * T - w) / 2, y = base - H * 0.78;
+      things.push({ y: (b.y + b.h) * T - 0.4, draw: () => {
+        bg.fillStyle = '#15181c'; bg.fillRect(x - 2, y - 2, w + 4, h + 4);
+        bg.fillStyle = '#3a4048'; bg.fillRect(x - 2, y + h + 2, w + 4, 2);
+        screenShow(x, y, w, h, (b.x * 7 + b.y * 13 + b.screen * 5) % 97, now);
+        if (nightNow()) { bg.save(); bg.globalCompositeOperation = 'lighter'; bg.globalAlpha = 0.18; bg.fillStyle = '#9cc8ff'; bg.fillRect(x - 6, y - 6, w + 12, h + 12); bg.restore(); }
+      } });
+    }
   }
   // The stations, drawn with the street things (sorted by their base): eleven squares wide on the pillars' line.
   function lrtStations(m, ox, oy, things) {
@@ -2281,6 +2350,7 @@
     if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
     if (m.lrtStations) lrtStations(m, ox, oy, things);   // release 44: the stations on the pillars' line
     if (m.terrace) terraceDraw(m, ox, oy, things);   // release 45: the raised north half
+    if (m.city) billboards(m, ox, oy, things, now);   // release 45: the city's big screens
     if (m.lrtRoom) over.push(() => lrtRoomDraw(m, ox, oy, now));   // release 44: the train inside a station
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
       const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);

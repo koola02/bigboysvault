@@ -1627,6 +1627,10 @@
     plot(28, 3, 5, 9, 'modern4', 'Garden Penthouse');
     plot(25, 3, 19, 9, 'modern1', 'Glass House'); plot(26, 13, 19, 9, 'modern2', 'Sky Loft'); plot(27, 23, 19, 9, 'modern3', 'Solar Villa');
     for (const [x0, y0] of [[3, 5], [3, 19], [13, 19], [23, 19]]) zone(m, x0, y0 - 1, 9, 11, 'voltaris');
+    // (the owner, 27 Nov 2026: "The pathway should be a consistent path not broken patches"): one paved walk network,
+    // the rest lawn: a walk along the front of the top house and the lab, one along the three houses below, each house's
+    // own path from its gate, all joining the avenue's pavement
+    m.walkways = [[2, 14, 33, 15], [2, 28, 33, 29], [7, 8, 7, 13], [7, 22, 7, 27], [17, 22, 17, 27], [27, 22, 27, 27], [24, 11, 24, 13], [32, 14, 33, 29]];
     sign(13, 16, 'Voltaris Heights. Modern homes for sale.');
     npc('scientist', 12, 14, 'elder', 'down', ['We study how Pokémon make electricity. Some of them make more than the whole plant!']);
     // ---------------------------------------------------------------- Skyline Rooftops (up the escalator)
@@ -1714,7 +1718,7 @@
       const wood = (x0, y0, x1, y1, p) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inP(x, y) && m.t[y][x] === 'G') { const v = r(); m.t[y][x] = v < p ? 'E' : v < p + 0.07 ? 'B' : v < p + 0.12 ? 'F' : 'G'; } };
       wood(100, 123, 113, 149, 0.48); wood(106, 79, 113, 92, 0.42); wood(68, 141, 83, 149, 0.4); wood(76, 112, 82, 125, 0.32);
       // the rock and nature area: outcrops, boulders, trees growing round them
-      blobAt(90, 141, 3, 2, 'M', 0.25); blobAt(95, 144, 2.5, 2, 'M', 0.25); blobAt(86, 145, 2, 1.5, 'M', 0.2);
+      blobAt(90, 141, 3, 2, 'K', 0.25); blobAt(95, 144, 2.5, 2, 'K', 0.25); blobAt(86, 145, 2, 1.5, 'K', 0.2);   // (release 45: outcrops of the approved boulders)
       for (let y = 136; y <= 149; y++) for (let x = 83; x <= 99; x++) if (inP(x, y) && m.t[y][x] === 'G') { const v = r(); if (v < 0.09) m.t[y][x] = 'K'; else if (v < 0.24) m.t[y][x] = 'E'; }
       // the Great Lawn (C3, north-west): open grass, trees round its edge
       for (let y = 79; y <= 93; y++) for (let x = 77; x <= 100; x++) { const edge = y <= 80 || y >= 92 || x <= 78 || x >= 99; if (edge && inP(x, y) && m.t[y][x] === 'G' && r() < 0.4) m.t[y][x] = 'E'; }
@@ -1761,7 +1765,7 @@
           const run = nz(Math.floor((x + y) / 7), 31);            // in stretches: some walled, some open lawn edge
           if (run < 0.35) continue;
           const deep = 1 + (nz(x, y) < 0.45 ? 1 : 0);
-          for (let k = 0; k < deep; k++) { const xx = x + dx * k, yy = y + dy * k; if (inP(xx, yy) && 'GFEB'.includes(m.t[yy][xx])) m.t[yy][xx] = nz(xx * 7, yy * 3) < 0.78 ? 'K' : 'B'; }   // boulders shoulder to shoulder, a shrub between some
+          for (let k = 0; k < deep; k++) { const xx = x + dx * k, yy = y + dy * k; if (inP(xx, yy) && 'GFEB'.includes(m.t[yy][xx])) { const v = nz(xx * 7, yy * 3); m.t[yy][xx] = v < 0.62 ? 'K' : v < 0.82 ? 'B' : 'E'; } }   // boulders of every size, shrubs and a tree between them
           const fx = x + dx * deep, fy = y + dy * deep;          // boulders and shrubs at its foot, inside the park
           if (inP(fx, fy) && m.t[fy][fx] === 'G') { const v = nz(fx * 3, fy); if (v < 0.25) m.t[fy][fx] = 'K'; else if (v < 0.5) m.t[fy][fx] = 'B'; }
         }
@@ -3564,11 +3568,17 @@
     if (!m || m.id !== 'voltaris') return;
     const W = m.w, key = (x, y) => y * W + x, keep = new Set();
     for (const h of m.houses || []) for (const [x, y] of h.yard || []) keep.add(key(x, y));
+    for (const [a0, b0, a1, b1] of m.walkways || []) for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
+      if (m.t[y][x] === 'H' || m.t[y][x] === 'O' || m.t[y][x] === 'Y') continue;
+      m.t[y][x] = 'L'; keep.add(key(x, y));
+      if (m.props) m.props = m.props.filter((pp) => { const hit = pp.x === x && pp.y === y; if (hit && m.block) m.block.delete(key(x, y)); return !hit; });
+    }
     const GREEN = new Set(['G', 'F', 'T', 'g']), xs = [0, 36, 76, 116, 158], ys = [0, 34, 57, 78, 122, 150];
     for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
       const x0 = xs[i] + 2, x1 = xs[i + 1] - 5, y0 = ys[j] + 2, y1 = ys[j + 1] - 5;
       const z = m.z[Math.floor((y0 + y1) / 2)][Math.floor((x0 + x1) / 2)];
       if (z === 'circuit_park' || (m.organized && x0 <= 33 && y0 >= 34 && y1 <= 75)) continue;   // the park; the square
+      if (x0 <= 33 && y1 <= 31) { for (let y = y0 - 2; y <= y1 + 3; y++) for (let x = Math.max(2, x0); x <= 31; x++) { const c = m.t[y] && m.t[y][x]; if (!keep.has(key(x, y)) && (c === 'L' || c === 'F' || c === 'T' || c === 'g')) m.t[y][x] = 'G'; } continue; }   // the houses' block: lawn, its walks only
       let g = 0, l = 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = m.t[y] && m.t[y][x]; if (GREEN.has(c)) g++; else if (c === 'L') l++; }
       if (!g || !l) continue;
@@ -3702,6 +3712,7 @@
               for (let y = yb - hT + 1; y <= yb; y++) for (let xx = x; xx < x + w; xx++) { if (!built(xx, y)) m.t[y][xx] = 'H'; res.add(key(xx, y)); }   // (behind it, hidden: closed)
               if (m.props) m.props = m.props.filter((pp) => { const hit = pp.x >= x && pp.x < x + w && pp.y >= yb - hT + 1 && pp.y <= yb; if (hit && m.block) m.block.delete(key(pp.x, pp.y)); return !hit; });
               m.monuments = (m.monuments || []).filter((mo) => !(mo.k === 'citybed' && mo.x < x + w && mo.x + (mo.w || 1) > x && mo.y >= yb - hT + 1 && mo.y <= yb));
+              b.hT = hT; if (hT >= 9 && w >= 5 && role === 'down' && r() < 0.4) b.screen = 1 + Math.floor(r() * 6);   // (release 45: a big working screen on some towers)
               m.buildings.push(b); prevD = design; placedOne = true; break;
             }
             x += w; void placedOne;

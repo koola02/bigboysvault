@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '40n', BASE = '/arcade/wild-adventures/art/';
+  const V = '45a', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -252,6 +252,24 @@
     if (smasks.size > 900) smasks.clear();
     smasks.set(key, cv); return cv;
   }
+  // Release 45 (the owner: "Fill in the entire area where grass is supposed to grow and fill in those where bricks are
+  // supposed to be, in a straight or maybe a bit curve line"): in the city, lawn and paving meet on one clean line (the
+  // same field as the soft edges, without their wander), straight along a run and rounding off at corners, a kerb on it.
+  const cmasks = new Map();
+  function crispMask(c, kerb) {
+    const key = `${c.join(',')}|${kerb ? 1 : 0}`; let cv = cmasks.get(key); if (cv) return cv;
+    cv = cnv(); const g = cv.getContext('2d'), im = g.createImageData(64, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const u = (x + 0.5) / 64, w = (y + 0.5) / 64, v = (c[0] * (1 - u) + c[1] * u) * (1 - w) + (c[2] * (1 - u) + c[3] * u) * w;
+      const du = (c[1] - c[0]) * (1 - w) + (c[3] - c[2]) * w, dw = (c[2] - c[0]) * (1 - u) + (c[3] - c[1]) * u, gp = Math.max(1e-4, Math.hypot(du, dw) / 64);
+      const d = (v - 0.5) / gp;   // pixels from the line (+ inside)
+      const a = kerb ? Math.max(0, Math.min(1, 3.2 - Math.abs(d))) : Math.max(0, Math.min(1, 0.5 + d));
+      im.data[(y * 64 + x) * 4 + 3] = a * 255;
+    }
+    g.putImageData(im, 0, 0);
+    if (cmasks.size > 900) cmasks.clear();
+    cmasks.set(key, cv); return cv;
+  }
   function shares(n, is, self) {
     const o = (s) => (n[s] === undefined ? self : is(n[s]) ? 1 : 0);
     return [(self + o('N') + o('W') + o('NW')) / 4, (self + o('N') + o('E') + o('NE')) / 4, (self + o('S') + o('W') + o('SW')) / 4, (self + o('S') + o('E') + o('SE')) / 4];
@@ -442,8 +460,10 @@
         tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
         if (!texInto(tg, e, sx, sy)) continue;
         const se = SOFT[e.t] || 0, lead = other ? (se > soft || (se === soft && fam(e) > fam(d))) : se > soft || (se === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
-        tg.globalCompositeOperation = 'destination-in'; tg.drawImage(smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
+        const crisp = m.city && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
+        tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crisp ? crispMask(c, false) : smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
         g.drawImage(tmp, 0, 0);
+        if (crisp) { tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64); tg.fillStyle = '#d4cfc6'; tg.fillRect(0, 0, 64, 64); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crispMask(c, true), 0, 0); tg.globalCompositeOperation = 'source-over'; g.drawImage(tmp, 0, 0); }
       }
     }
     // the shore on the land side: wet sand, an earth bank, a stone edge; heat beside lava
@@ -829,7 +849,11 @@
           const key = pick[h % pick.length];
           put(things, yb, key, bg, dx + 8, dy + 15, 1, key === 'cd_minecart' || key === 'cd_pool' ? 2.2 : 1.5); return true;
         }
-        if (m.city && z === 'circuit_park') { put(things, yb, ['p_granite_boulder', 'p_mossy_boulder', 'p_rocks', 'p_granite_boulder'][h % 4], bg, dx + 8, dy + 15, 1, 1.35); return true; }   // release 45: the park's rock walls
+        if (m.city && z === 'circuit_park') {   // release 45 (the owner: "Use our approved designs of rock with different sizes"): the approved boulders and rocks, each its own size, set a little off the grid
+          const kinds = ['p_granite_boulder', 'p_mossy_boulder', 'p_rocks', 'cd_boulder', 'p_mossy_boulder', 'cd_boulder2', 'p_granite_boulder', 'p_rocks'], key = kinds[h % kinds.length];
+          const sc = [0.62, 0.8, 1.0, 1.18, 0.7, 0.9, 1.35, 0.85][(h >> 3) % 8] * (key === 'p_rocks' ? 0.9 : 1), jx = ((h >> 6) % 9) - 4, jy = ((h >> 10) % 5) - 2;
+          put(things, yb + jy * 0.05, key, bg, dx + 8 + jx, dy + 15 + jy, sc * 0.52); return true;
+        }
         if (m.city) { put(things, yb, z === 'rustbelt' ? 'p_scrap_heap' : 'p_shipping_container', bg, dx + 8, dy + 15, 1, 1.6); return true; }
         if (m.id === 'emberfall') { put(things, yb, 'p_magma_rock', bg, dx + 8, dy + 15, 1, 1.3); return true; }
         return false;
