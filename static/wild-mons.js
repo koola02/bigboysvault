@@ -324,13 +324,14 @@
       return big;
     }
     function walkGet(dex) {
-      if (!o.walk || dex >= 30000) return null; // (release 28e: the Megas' and forms' own sets too, where they have them)
+      if (!o.walk) return null; // (release 28e: the Megas' and forms' own sets too; release 42: the costumes' too)
       let w = walks.get(dex);
       if (w) return w;
       w = { ready: false }; walks.set(dex, w);
       fetch(o.walk(dex), { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j || !j.walk) { w.none = true; return; }
-        let left = 1 + (j.idle ? 1 : 0) + (j.fly ? 1 : 0);
+        const sh = j.shiny || null;   // (release 42: our own sheets carry their shiny sheets, made from the shiny picture)
+        let left = 1 + (j.idle ? 1 : 0) + (j.fly ? 1 : 0) + (sh ? 1 + (sh.idle ? 1 : 0) + (sh.fly ? 1 : 0) : 0);
         const finish = () => {
           if (!w.walk) { w.none = true; return; }
           try { // how tall the body is in the frames, and where its feet are
@@ -344,11 +345,16 @@
               for (let y = 0; y < f2.fh; y++) for (let x = 0; x < f2.fw; x++) if (d2[(y * f2.fw + x) * 4 + 3] > 40) { if (t2 < 0) t2 = y; b2 = y; }
               if (b2 >= 0) { f2.bodyH = Math.max(4, b2 - t2 + 1); f2.foot = b2 + 1; } else w.fly = undefined;
             }
+            if (w.sWalk) { // its own shiny sheets: the same frames in the shiny colours, measured the same
+              const fl = w.sFly && w.fly ? Object.assign(w.sFly, { bodyH: w.fly.bodyH, foot: w.fly.foot }) : undefined;
+              w.shinySet = { walk: w.sWalk, idle: w.sIdle, fly: fl, bodyH: w.bodyH, foot: w.foot, ready: true };
+            }
             w.ready = true;
           } catch (_) { w.none = true; }
         };
         const sheet = (k, sj) => { const im = new Image(); im.onload = () => { let big = im, K = 1; try { big = thinEdge(scale2x(scale2x(im)), im); K = 4; } catch (_) { big = im; K = 1; } const s2 = { img: big, fw: sj.fw * K, fh: sj.fh * K, n: Math.max(1, Math.round(im.width / sj.fw)), rows: Math.max(1, Math.round(im.height / sj.fh)), dur: (sj.dur && sj.dur.length ? sj.dur : [8]).map((tt) => (tt * 1000) / 60) }; s2.total = s2.dur.reduce((p1, p2) => p1 + p2, 0); w[k] = s2; if (--left === 0) finish(); }; im.onerror = () => { if (--left === 0) finish(); }; im.src = 'data:image/png;base64,' + sj.png; };
         sheet('walk', j.walk); if (j.idle) sheet('idle', j.idle); if (j.fly) sheet('fly', j.fly);
+        if (sh) { sheet('sWalk', sh.walk); if (sh.idle) sheet('sIdle', sh.idle); if (sh.fly) sheet('sFly', sh.fly); }
       }).catch(() => { w.none = true; });
       return w;
     }
@@ -396,6 +402,7 @@
       return Object.assign({}, s2, { img: cv });
     }
     function walkShiny(dex, w) {
+      if (w.shinySet) return Object.assign({}, w, w.shinySet);
       let s = shinyWalks.get(dex);
       if (s) return s.ready ? s : null;
       s = { ready: false }; shinyWalks.set(dex, s);

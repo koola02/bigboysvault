@@ -2602,6 +2602,11 @@ pub async fn walk(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) 
         return Ok(r);
     }
     let Ok(num) = id.parse::<u32>() else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
+    // Release 42 (the owner, 27 Nov 2026: "I want them all to be consistent - no exception"): our own sheets, in the same
+    // shape, for the Pokemon the collection has none for (static/wild-walk, made by tools/map_art/walk_make.py)
+    if let Ok(b) = tokio::fs::read(std::path::Path::new("static/wild-walk").join(format!("{num}.json"))).await {
+        return Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "private, max-age=86400")], b).into_response());
+    }
     let folder = if (1..=1025).contains(&num) { format!("{num:04}") } else if let Some(f) = PMD_FORMS.get(&num) { f.clone() } else { return Ok(fail(StatusCode::NOT_FOUND, "Not found.")) };
     // (v2, release 28e: with its flying animation where the set has one)
     let file = SPRITE_DIR.join("pmd").join("v2").join(format!("{num}.json"));
