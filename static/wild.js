@@ -1131,13 +1131,14 @@
     const boxOf = (x, y) => m.junctions.findIndex((j) => inBox(x, y, j));
     // The roads leaving a junction: north and south always (the avenues run the whole way), west always (the streets
     // start at the west edge), east unless it's Beach Boulevard.
-    const exits = ([jx]) => ['down', 'up', 'left', ...(jx === G.blvd ? [] : ['right'])];
+    const road = (x, y) => m.t[y] && (m.t[y][x] === 'A' || m.t[y][x] === 'J');
+    const exits = ([jx, jy]) => ['down', 'up', 'left', ...(jx === G.blvd ? [] : ['right'])].filter((d) => (d === 'down' ? road(jx, jy + 3) : d === 'up' ? road(jx, jy - 2) : d === 'left' ? road(jx - 2, jy) : road(jx + 3, jy)) || (d === 'down' ? jy + 3 >= H : d === 'up' ? jy - 2 < 0 : d === 'left' ? jx - 2 < 0 : jx + 3 >= W));
     const model = () => { const k = CAR_KINDS[Math.floor(Math.random() * CAR_KINDS.length)]; return { kind: k[0], len: k[1], top: k[2] * (0.85 + Math.random() * 0.3) }; };
     const colourOf = (kind) => (kind === 'taxi' ? '#ffd34d' : kind === 'police' ? '#f4f4f4' : kind === 'bus' ? ['#2f9e5a', '#2f6fd1', '#c0392b'][Math.floor(Math.random() * 3)] : kind === 'truck' ? '#e8e8ec' : WACity.CARCOL[Math.floor(Math.random() * WACity.CARCOL.length)]);
     const room = (x, y, r) => !CARS.some((o) => Math.abs(o.x - x) + Math.abs(o.y - y) < r);
-    const add = (dir, x, y) => { if (!room(x, y, 3)) return; const md = model(); CARS.push({ dir, x, y, ...md, colour: colourOf(md.kind), v: md.top * 0.7, plan: null, turn: 0, done: -1 }); };
+    const add = (dir, x, y) => { if (!room(x, y, 3)) return; if (x >= 0 && y >= 0 && x < W && y < H && !(m.t[Math.floor(y)] && 'AJ'.includes(m.t[Math.floor(y)][Math.floor(x)]))) return; const md = model(); CARS.push({ dir, x, y, ...md, colour: colourOf(md.kind), v: md.top * 0.7, plan: null, turn: 0, done: -1 }); };
     // Where cars come in: the avenues' ends and the streets' west ends.
-    const entries = [...G.av.flatMap((x) => [['down', x, -1.5], ['up', x + 1, H + 0.5]]), ...G.st.map((y) => ['right', -1.5, y + 1])];
+    const entries = [...G.av.flatMap((x) => [['down', x, -1.5], ['up', x + 1, H + 0.5]]), ...G.st.map((y) => ['right', -1.5, y + 1])].filter(([d, x, y]) => road(Math.max(0, Math.min(W - 1, Math.floor(x))), Math.max(0, Math.min(H - 1, Math.floor(y)))));
     if (carsMap !== m.id) {
       CARS.length = 0; carsMap = m.id;
       for (let i = 0; i < 40 && CARS.length < 28; i++) {

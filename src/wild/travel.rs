@@ -82,7 +82,7 @@ pub const TOWNS: [(&str, &str, usize, &str, i32, i32); 13] = [
     ("hoshiyuki", "Hoshiyuki Village", 3, "frostveil", 98, 25),
     ("murkhollow", "Murkhollow Town", 4, "duskmire", 80, 67),
     ("bogwater", "Bogwater Village", 4, "duskmire", 21, 25),
-    ("voltaris", "Voltaris City", 5, "voltaris", 56, 47),
+    ("voltaris", "Voltaris City", 5, "voltaris", 17, 50), // (release 45: the city square, B1)
     ("sunspire", "Sunspire City", 6, "solstice", 110, 30), // (release 29e: the city rebuilt; its square by the Poké Center)
     ("haloreach", "Haloreach", 7, "celestial", 94, 122),
 ];
