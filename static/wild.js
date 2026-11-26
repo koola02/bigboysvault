@@ -986,7 +986,8 @@
     if (m.celestial && CELESTIAL[ground]) ground = CELESTIAL[ground];
     if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : 'L';
     if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
-    if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground]; // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
+    if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground];
+    if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
     if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
     if (m.keep) { // release 19k: the keep's own stone, carpet and walls
       if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1324,6 +1325,55 @@
         bg.save(); bg.globalAlpha = 0.5; person(bg, P.look, P.frame * 16, row * 20, 16, 20, dx, dy, 16, 20, true); bg.restore();
       }
     }
+  }
+  // Release 45: the raised north half of Voltaris: its retaining wall (warm concrete, panel joints, a coping) with a steel
+  // railing on top, its shadow on the pavement below; cement steps where it can be walked down; each avenue's ramp, its
+  // road sloping down between low walls.
+  function terraceDraw(m, ox, oy, things) {
+    const T = 16, Q = m.terrace, Y = Q.y, py = Y * T - oy;
+    if (py < -40 || py > view.bh + 40) return;
+    const xa = Math.max(Q.x0, Math.floor(ox / T) - 1), xb = Math.min(Q.x1, Math.ceil((ox + view.bw) / T) + 1);
+    const stairs = new Set(Q.stairs), rampAt = (x) => Q.ramps.some((r) => x === r || x === r + 1);
+    // the ramps: the road darkening as it falls, its low walls rising either side (drawn on the ground, under people)
+    for (const r of Q.ramps) {
+      const rx = r * T - ox; if (rx < -40 || rx > view.bw + 40) continue;
+      const top = Y * T - oy, bot = (Y + 6) * T - oy;   // (it falls southwards, from the wall's top to the street below)
+      const g = bg.createLinearGradient(0, top, 0, bot); g.addColorStop(0, 'rgba(0,0,0,.05)'); g.addColorStop(0.45, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      bg.fillStyle = g; bg.fillRect(rx, top, 2 * T, bot - top);
+      for (const [ex, dir] of [[rx, -1], [rx + 2 * T, 1]]) {   // its low walls, standing above the pavement below at the top, level with it at the foot
+        bg.fillStyle = '#857e73'; bg.beginPath(); bg.moveTo(ex, top); bg.lineTo(ex + dir * 10, top); bg.lineTo(ex + dir * 10, top + 24); bg.lineTo(ex, bot); bg.closePath(); bg.fill();
+        const sh = bg.createLinearGradient(0, top + 24, 0, bot); sh.addColorStop(0, 'rgba(0,0,0,.25)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); bg.fillStyle = sh; bg.beginPath(); bg.moveTo(ex + dir * 10, top + 24); bg.lineTo(ex + dir * 16, top + 30); bg.lineTo(ex, bot); bg.closePath(); bg.fill();
+        bg.fillStyle = '#ddd8ce'; bg.fillRect(ex - (dir < 0 ? 2 : 0), top, 2, bot - top);
+        bg.fillStyle = '#5c646c'; for (let yy = top; yy < bot - 8; yy += 8) bg.fillRect(ex - (dir < 0 ? 1.5 : 0.5), yy - 5, 1, 5.5);   // railing posts
+        bg.fillStyle = '#7a828a'; bg.fillRect(ex - (dir < 0 ? 1.5 : 0.5) - 0.5, top - 5, 2, bot - top - 8);
+      }
+    }
+    things.push({ y: Y * T + 0.5, draw: () => {
+      for (let x = xa; x <= xb; x++) {
+        if (rampAt(x)) continue;
+        const px = x * T - ox;
+        const F = 24;   // the wall a storey high: its face falls a square and a half
+        if (stairs.has(x)) {   // cement steps, six, pale treads and shadowed risers, cheek walls and handrails at the ends
+          for (let k = 0; k < 6; k++) { const sy = py + k * (F / 6); bg.fillStyle = '#d6d0c6'; bg.fillRect(px, sy, T, F / 6); bg.fillStyle = '#9a9489'; bg.fillRect(px, sy + F / 6 - 1.4, T, 1.4); }
+          const l = !stairs.has(x - 1), rgt = !stairs.has(x + 1);
+          for (const [on, ex] of [[l, px], [rgt, px + T - 3]]) if (on) { bg.fillStyle = '#8c867b'; bg.fillRect(ex, py - 1, 3, F + 1); bg.fillStyle = '#ddd8ce'; bg.fillRect(ex, py - 1, 3, 1.2); bg.fillStyle = '#4a5058'; bg.fillRect(ex + 1, py - 7, 1, F + 3); bg.fillStyle = '#9aa2aa'; bg.fillRect(ex + 1, py - 7, 1, 1); }
+          continue;
+        }
+        // the wall: coping, face with panel joints and tie holes, darker at its foot; its shadow on the pavement below
+        bg.fillStyle = '#e2ddd3'; bg.fillRect(px, py - 1, T, 3); bg.fillStyle = 'rgba(0,0,0,.18)'; bg.fillRect(px, py + 2, T, 1);
+        const g = bg.createLinearGradient(0, py + 2, 0, py + F); g.addColorStop(0, '#a39c90'); g.addColorStop(0.6, '#8a8378'); g.addColorStop(1, '#6c665d');
+        bg.fillStyle = g; bg.fillRect(px, py + 3, T, F - 3);
+        bg.fillStyle = 'rgba(0,0,0,.16)'; if (x % 3 === 0) bg.fillRect(px, py + 3, 0.8, F - 3);
+        bg.fillRect(px, py + 3 + (F - 3) / 2, T, 0.7);
+        bg.fillStyle = 'rgba(0,0,0,.22)'; for (const [hx, hy] of [[4, 7], [12, 7], [4, 17], [12, 17]]) bg.fillRect(px + hx, py + hy, 1, 1);
+        const sg = bg.createLinearGradient(0, py + F, 0, py + F + 10); sg.addColorStop(0, 'rgba(0,0,0,.32)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+        bg.fillStyle = sg; bg.fillRect(px, py + F, T, 10);
+        // the railing on top: posts and two rails, brushed steel
+        bg.fillStyle = '#3f464e'; bg.fillRect(px + 1, py - 8, 1.4, 8); bg.fillRect(px + 9, py - 8, 1.4, 8);
+        bg.fillStyle = '#626a73'; bg.fillRect(px, py - 8.5, T, 1.6); bg.fillStyle = '#b4bcc4'; bg.fillRect(px, py - 8.5, T, 0.6);
+        bg.fillStyle = '#545c64'; bg.fillRect(px, py - 4.3, T, 1);
+      }
+    } });
   }
   // The stations, drawn with the street things (sorted by their base): eleven squares wide on the pillars' line.
   function lrtStations(m, ox, oy, things) {
@@ -1986,6 +2036,7 @@
       else if (c === 'E' && (m.id === 'azure' || m.desert) && RG) things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, m.desert && v % 3 === 0 ? 'date_palm' : v % 2 ? 'broadleaf' : 'frangipani', x, y, dx, dy))) bg.drawImage(RG.tropicalTree(v), dx - 4, dy - 16); } }); // (release 29e: the Emerald Oasis's forest too)
       else if (c === 'E' && m.marsh && RG) { const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'W').length >= 2; things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, wet ? 'drowned_grove_tree' : 'moss_hung_marsh_tree', x, y, dx, dy))) bg.drawImage(RG.deadTree(v), dx - 4, dy - 14); } }); }
       else if (c === 'E' && m.snowy && RG) things.push({ y: y * T + 15, draw: () => { if (m.z[y][x] === 'hoshiyuki' || !(ART && ART.tree(bg, 'snow_pine', x, y, dx, dy))) bg.drawImage(RG.snowPine(v), dx - 3, dy - 14); } });
+      else if (c === 'E' && m.treeKind && m.treeKind.has(y * m.w + x)) { const tk = m.treeKind.get(y * m.w + x); things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, tk.kind, x, y, dx, dy, { scale: tk.scale }))) bg.drawImage(prop('tree', v), dx - 2, dy - 12); } }); }   // release 45: the park's groves
       else if (c === 'E') { const kind = m.city && /^(cL|L)$/.test(ground) ? 'street_tree' : ['oak', 'oak', 'pine', 'birch', 'oak', 'pine', 'cypress', 'autumn_maple'][v % 8]; things.push({ y: y * T + 15, draw: () => { if (!(ART && ART.tree(bg, kind, x, y, dx, dy))) bg.drawImage(prop('tree', v), dx - 2, dy - 12); } }); }
       if (!dec && c === '%' && RG) things.push({ y: y * T + 14, draw: () => RG.vent(bg, v, dx, dy, now) });
       if (!dec && c === '^' && window.WARegion) things.push({ y: y * T + 15, draw: () => bg.drawImage(window.WARegion.spire(v), dx - 4, dy - 26) });
@@ -2013,7 +2064,7 @@
       if (c === 'B') things.push({ y: y * T + 14, draw: () => { if (!(ART && ART.sprite('p_shrub', bg, dx + 8, dy + 15, 1, 1.3))) bg.drawImage(prop('bush', v), dx, dy); } });
       if (dec && c === 'K') { /* drawn by the new art */ }
       else if (c === 'K' && m.id === 'emberfall' && window.WARegion) things.push({ y: y * T + 14, draw: () => window.WARegion.magmaRock(bg, v, dx, dy, now) });
-      else if (c === 'K' && m.city) things.push({ y: y * T + 14, draw: () => { // a shipping container or a scrap heap (release 22a)
+      else if (c === 'K' && m.city && m.z[y][x] !== 'circuit_park') things.push({ y: y * T + 14, draw: () => { // a shipping container or a scrap heap (release 22a; release 45: never in the park, its rocks are boulders)
         if (m.z[y][x] === 'rustbelt') { bg.fillStyle = '#5a4a3a'; bg.beginPath(); bg.moveTo(dx, dy + 15); bg.lineTo(dx + 6, dy + 2); bg.lineTo(dx + 11, dy + 6); bg.lineTo(dx + 16, dy + 15); bg.fill(); bg.fillStyle = '#8a7a6a'; bg.fillRect(dx + 4, dy + 8, 5, 2); bg.fillStyle = '#a05a3a'; bg.fillRect(dx + 9, dy + 10, 4, 3); return; }
         const col = ['#c0392b', '#2f6fd1', '#2f9e5a', '#e0a020', '#7a5aa0'][v % 5]; bg.fillStyle = col; bg.fillRect(dx, dy - 2, 16, 17); bg.fillStyle = 'rgba(0,0,0,.25)'; for (let i = 1; i < 16; i += 3) bg.fillRect(dx + i, dy - 2, 1, 17); bg.fillStyle = 'rgba(255,255,255,.3)'; bg.fillRect(dx, dy - 2, 16, 1);
       } });
@@ -2229,6 +2280,7 @@
     if (CABLE && CABLE.phase === 'ride' && m.cable) things.push({ y: 1e8, draw: () => drawGondola(P.px + 8 - ox, P.py + 16 - oy - CABLE.lift, CABLE, now, true) });
     if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
     if (m.lrtStations) lrtStations(m, ox, oy, things);   // release 44: the stations on the pillars' line
+    if (m.terrace) terraceDraw(m, ox, oy, things);   // release 45: the raised north half
     if (m.lrtRoom) over.push(() => lrtRoomDraw(m, ox, oy, now));   // release 44: the train inside a station
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
       const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);

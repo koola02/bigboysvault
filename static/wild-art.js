@@ -103,6 +103,7 @@
       case 'cM': return { k: 'white' };
       case 'cP': return F('marble');
       case 'cL': return m.city ? F('concrete_pavers') : F('marble');
+      case 'vL': return F('marble', '#b4aea4', 0.32);   // release 45: Voltaris's square: large pale granite slabs
       case 'cS': return m.city ? F('beach_sand') : F('beach_sand', '#e8dcf8', 0.35);
       case 'kL': return F('basalt_flagstones', '#8a8098', 0.3);
       case 'kD': return F('basalt_flagstones', '#2a2430', 0.35);
@@ -828,6 +829,7 @@
           const key = pick[h % pick.length];
           put(things, yb, key, bg, dx + 8, dy + 15, 1, key === 'cd_minecart' || key === 'cd_pool' ? 2.2 : 1.5); return true;
         }
+        if (m.city && z === 'circuit_park') { put(things, yb, ['p_granite_boulder', 'p_mossy_boulder', 'p_rocks', 'p_granite_boulder'][h % 4], bg, dx + 8, dy + 15, 1, 1.35); return true; }   // release 45: the park's rock walls
         if (m.city) { put(things, yb, z === 'rustbelt' ? 'p_scrap_heap' : 'p_shipping_container', bg, dx + 8, dy + 15, 1, 1.6); return true; }
         if (m.id === 'emberfall') { put(things, yb, 'p_magma_rock', bg, dx + 8, dy + 15, 1, 1.3); return true; }
         return false;

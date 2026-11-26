@@ -1732,10 +1732,13 @@
         }
       };
       const ringPts = (cx, cy, rx, ry, n) => [...Array(n + 1).keys()].map((k) => [cx + Math.cos(k / n * Math.PI * 2) * rx, cy + Math.sin(k / n * Math.PI * 2) * ry]);
-      walk(ringPts(96, 103, 15, 11, 40), 'L', 2);                                     // the walk round the lake
+      // the walk round the lake: stone on its north side, a wooden boardwalk along its south shore
+      { const pts = ringPts(96, 103, 15, 11, 40); for (let k = 0; k < pts.length - 1; k++) { const a = (k + 0.5) / 40 * Math.PI * 2; walk([pts[k], pts[k + 1]], a > 0.25 * Math.PI && a < 0.85 * Math.PI ? 'd' : 'L', 2); } }
       walk([[84, 103], [108, 103]], 'L', 2);                                           // the footbridge over it
-      walk([[95, 78], [95, 92]], 'L', 3);                                              // in from the north (the main street)
-      walk([[76, 86], [86, 87], [95, 90]], 'L', 2);                                     // in from the west avenue, across the lawn
+      walk([[95, 78], [93, 82], [97, 87], [95, 92]], 'L', 3);                            // in from the north (the main street): a curving promenade
+      walk([[76, 86], [86, 87], [95, 90]], 'P', 2);                                     // in from the west avenue, across the lawn (gravel)
+      walk([[86, 87], [82, 95], [84, 101], [81, 108], [78, 114]], 'P', 1);               // a winding trail down the west side
+      walk([[100, 89], [106, 84], [110, 88], [108, 94]], 'P', 1);                        // a loop through the east woods
       walk([[113, 100], [110, 101]], 'L', 2);                                          // in from the east avenue
       walk([[96, 114], [93, 120], [88, 126]], 'L', 3);                                  // down to the fountain plaza
       walk([[88, 126], [76, 129], [66, 131], [62, 134]], 'L', 2);                       // west to the gardens and the pond
@@ -1746,6 +1749,35 @@
       walk([[104, 129], [106, 140], [102, 147], [96, 148]], 'P', 1);                    // ... deep into the woods
       walk([[88, 130], [90, 137], [93, 140], [96, 148]], 'P', 1);                       // up through the rocks
       walk([[74, 129], [74, 145], [68, 148]], 'P', 1);                                  // where the avenue was: a trail
+      // rock outcrops as a wall along parts of the park's edges to the street: not every edge can be walked into; the
+      // entrances (where the walks meet the street) stay open, with room either side
+      {
+        const gate = [[95, 81], [76, 86], [113, 100], [76, 129], [113, 135], [52, 120]], nearGate = (x, y) => gate.some(([gx, gy]) => Math.abs(gx - x) + Math.abs(gy - y) <= 4);
+        const edge = [];
+        for (let x = 77; x <= 112; x++) edge.push([x, 81, 0, 1]);
+        for (let y = 79; y <= 118; y++) { edge.push([76, y, 1, 0]); edge.push([113, y, -1, 0]); }
+        for (const [x, y, dx, dy] of edge) {
+          if (nearGate(x, y) || m.t[y][x] === 'L' || m.t[y][x] === 'P' || m.t[y][x] === 'd' || m.t[y][x] === 'W') continue;
+          const run = nz(Math.floor((x + y) / 7), 31);            // in stretches: some walled, some open lawn edge
+          if (run < 0.35) continue;
+          const deep = 1 + (nz(x, y) < 0.45 ? 1 : 0);
+          for (let k = 0; k < deep; k++) { const xx = x + dx * k, yy = y + dy * k; if (inP(xx, yy) && 'GFEB'.includes(m.t[yy][xx])) m.t[yy][xx] = nz(xx * 7, yy * 3) < 0.78 ? 'K' : 'B'; }   // boulders shoulder to shoulder, a shrub between some
+          const fx = x + dx * deep, fy = y + dy * deep;          // boulders and shrubs at its foot, inside the park
+          if (inP(fx, fy) && m.t[fy][fx] === 'G') { const v = nz(fx * 3, fy); if (v < 0.25) m.t[fy][fx] = 'K'; else if (v < 0.5) m.t[fy][fx] = 'B'; }
+        }
+      }
+      for (let y = 78; y <= 80; y++) for (let x = 76; x <= 113; x++) if (m.t[y][x] !== 'L') { m.t[y][x] = 'L'; m.z[y][x] = 'voltaris'; }   // the main street's pavement, up on the terrace
+      // groves: the park's trees by kind in clusters (oaks here, maples there, birches by the water, pines on the rocks),
+      // each a little larger or smaller, never one repeating pattern
+      m.treeKind = m.treeKind || new Map();
+      for (let y = 78; y <= 149; y++) for (let x = 38; x <= 113; x++) {
+        if (!inP(x, y) || m.t[y][x] !== 'E') continue;
+        const gx = Math.floor((x + nz(y, 7) * 4) / 7), gy = Math.floor((y + nz(x, 9) * 4) / 6), g = nz(gx * 13, gy * 7);
+        const water = [[0, 1], [0, -1], [1, 0], [-1, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([a, b]) => m.t[y + b] && m.t[y + b][x + a] === 'W');
+        const rocky = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => m.t[y + b] && (m.t[y + b][x + a] === 'M' || m.t[y + b][x + a] === 'K'));
+        const kind = rocky ? (g < 0.5 ? 'pine' : 'cypress') : water ? (g < 0.5 ? 'birch' : 'broadleaf') : ['oak', 'autumn_maple', 'oak', 'broadleaf', 'birch', 'pine', 'autumn_maple', 'cypress'][Math.floor(g * 8)];
+        m.treeKind.set(y * m.w + x, { kind, scale: 0.82 + nz(x * 5, y * 11) * 0.42 });
+      }
       // the fountain plaza: stone, a great fountain, a ring of trees
       for (let y = 122; y <= 131; y++) for (let x = 82; x <= 94; x++) if (((x - 88) / 6) ** 2 + ((y - 126.5) / 4.5) ** 2 <= 1) m.t[y][x] = 'L';
       m.t[126][88] = '~'; m.t[126][87] = '~';
@@ -3548,6 +3580,39 @@
       }
     }
   }
+  // Release 45 (the owner, 27 Nov 2026: "add elevation effect to some part of the city: A and B blocks are elevated. Add
+  // railings to the side of the road where the elevation splits ... cemented steps for the humans and elevated road for
+  // the cars"): the north half of the city (rows A and B) stands a storey above the main street. Its edge is a retaining
+  // wall along the north pavement (row 74) with railings on top; cement steps lead down to the main street's pavement,
+  // and each avenue slopes down as a ramp. The wall itself cannot be walked over; the steps and the ramps can.
+  function cityTerrace(m) {
+    if (!m || m.id !== 'voltaris') return;
+    const Y = 80, W = m.w, ramps = [], stairs = new Set();   // (the main street and the stations on the upper level; the wall south of them, in view)
+    const road = (x) => m.t[Y][x] === 'A' || m.t[Y][x] === 'J';
+    for (let x = 0; x <= 157; x++) if (road(x) && !road(x - 1)) ramps.push(x);
+    const need = new Set();   // where a door, a way in or a person needs a way down
+    for (const b of m.buildings) if (b.door[0] >= 0 && b.door[1] === Y - 1) need.add(b.door[0]);
+    for (const w of m.warps) if (w.y === Y - 1 || w.y === Y) need.add(w.x);
+    for (const q of m.lrtStations || []) for (let x = q.x0 + 1; x <= q.x1 - 1; x++) need.add(x);   // a wide flight down from each station's plaza
+    for (const x of [95, 52]) need.add(x);   // the park's north gate; the gardens' gate
+    for (const sg of m.signs) if (sg.y === Y) need.add(sg.x);
+    const piers = new Set();
+    const ok = (x) => x >= 1 && x + 1 <= 155 && [x - 1, x, x + 1].every((xx) => !road(xx) && m.t[Y][xx] !== 'H' && m.t[Y][xx] !== 'O' && m.t[Y + 1] && WALK.has(m.t[Y + 1][xx]) && !(m.block && m.block.has((Y + 1) * W + xx)) && WALK.has(m.t[Y - 1][xx]));
+    const put = (x) => { for (const xx of [x - 1, x, x + 1]) stairs.add(xx); };
+    for (const x of need) { for (let d = 0; d < 6; d++) { if (ok(x + d)) { put(x + d); break; } if (ok(x - d)) { put(x - d); break; } } }
+    for (const x of need) if (ok(x)) put(x);
+    // and a flight every block or so, between the avenues
+    for (const [a, b] of [[2, 33], [36, 73], [76, 113], [116, 155]]) for (const f of [0.3, 0.7]) { const x0 = Math.round(a + (b - a) * f); for (let d = 0; d < 6; d++) { if (ok(x0 + d)) { put(x0 + d); break; } if (ok(x0 - d)) { put(x0 - d); break; } } }
+    m.block = m.block || new Set();
+    for (let x = 0; x <= 157; x++) {
+      if (road(x) || stairs.has(x) || m.t[Y][x] === 'H' || m.t[Y][x] === 'O') continue;
+      m.block.add(Y * W + x);
+    }
+    if (m.props) m.props = m.props.filter((pp) => !(pp.y === Y && pp.x <= 157));
+    m.monuments = (m.monuments || []).filter((mo) => !(mo.y === Y && mo.x <= 157));
+    for (const n of m.npcs) if (n.y === Y && n.x <= 157) n.y = Y - 1;
+    m.terrace = { y: Y, x0: 0, x1: 157, ramps, stairs: [...stairs].sort((a, b) => a - b) };
+  }
   function denseCity(m) {
     if (!m || m.id !== 'voltaris') return;
     const r = rand(4545), W = m.w, key = (x, y) => y * W + x;
@@ -3564,6 +3629,7 @@
     for (const n of m.npcs) res.add(key(n.x, n.y));
     for (const it of m.items || []) res.add(key(it.x, it.y));
     for (const [a0, b0, a1, b1] of m.denseKeep || []) for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) res.add(key(x, y));
+    for (let x = 0; x <= 157; x++) res.add(key(x, 80));   // (release 45: the retaining wall's row)
     for (const q of m.lrtStations || []) for (let y = 78; y <= 85; y++) for (let x = q.x0 - 1; x <= q.x1 + 1; x++) res.add(key(x, y));   // (release 44: an open plaza in front of each station)
     for (const mo of m.monuments || []) if (mo.k !== 'citybed') for (let y = mo.y; y < mo.y + (mo.h || 1); y++) for (let x = mo.x; x < mo.x + (mo.w || 1); x++) res.add(key(x, y));
     const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < m.h && WALK.has(m.t[y][x]);
@@ -3784,7 +3850,9 @@
     lrtLine(maps);             // release 40: the Voltaris LRT, its three stations and the train
     cityRows(maps.voltaris);   // release 40: Voltaris City's towers side by side along its streets
     denseCity(maps.voltaris);
-    cleanGround(maps.voltaris);   // release 45: grass and paving in clean lines  // release 45: and its downtown blocks filled wall to wall, as a real city (not yet approved: off)
+    cleanGround(maps.voltaris);   // release 45: grass and paving in clean lines
+    cityTerrace(maps.voltaris);   // release 45: the north half a storey up, its wall, steps and ramps
+    if (maps.voltaris) maps.voltaris.plaza = [2, 34, 33, 75];   // release 45: the square's own paving  // release 45: and its downtown blocks filled wall to wall, as a real city (not yet approved: off)
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = m.block ? (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]) && !m.block.has(y * m.w + x) : (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]); // release 25b: street furniture blocks its tile
