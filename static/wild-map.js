@@ -3528,7 +3528,7 @@
   // on the pavements in slim beds; three stations on the street (West Gate, Central, Bayfront), each with its own inside
   // (the approved rooms); the escalator up to the platform; the train's inside, which takes the trainer to the station
   // they chose. Trains run both ways all the time, stopping at each station (static/wild.js `lrtDraw`).
-  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 6 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 150 }];   // (release 44: each station eleven squares wide, its middle here)   // (release 40c, the owner: "relocate the two to both ends")
+  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 6 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 147 }];   // (release 44: each station eleven squares wide, its middle here, at least three squares clear of the roads at its sides)   // (release 40c, the owner: "relocate the two to both ends")
   function lrtRoom(id, name, pic, back, train) {
     const m = grid(22, 11, 'Z');
     m.id = id; m.name = name; m.indoor = true; m.backdrop = pic;
@@ -3659,7 +3659,7 @@
     for (const spec of TOWN_PLANS) organize(maps, spec);   // release 39: the town squares, organized
     lrtLine(maps);             // release 40: the Voltaris LRT, its three stations and the train
     cityRows(maps.voltaris);   // release 40: Voltaris City's towers side by side along its streets
-    denseCity(maps.voltaris);  // release 45: and its downtown blocks filled wall to wall, as a real city
+    if (window.WA_DENSE_CITY) denseCity(maps.voltaris);  // release 45: and its downtown blocks filled wall to wall, as a real city (not yet approved: off)
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {
       m.walk = m.block ? (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]) && !m.block.has(y * m.w + x) : (x, y) => inb(m, x, y) && WALK.has(m.t[y][x]); // release 25b: street furniture blocks its tile
