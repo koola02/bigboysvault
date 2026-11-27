@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '45a', BASE = '/arcade/wild-adventures/art/';
+  const V = '46a', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -960,6 +960,11 @@
   // The gateways between regions: a stone arch with its keystone and lanterns, its region's name on a plaque.
   function gate(things, over, g, lx, rx, py, bg) {
     if (!INDEX || g.theme === 'torii') return false;
+    // Release 46 (the owner: "All region arches are currently oversized ... redesign them ... The region name must use a
+    // beautiful font ... An arch must display the name of the destination region"): each gate its own drawn arch, in its
+    // region's style, its destination's name carved or lit on it (tools/map_art/arches.py)
+    const own = g.map && `x_arch_${g.map}_${g.x0}`;
+    if (own && INDEX[own]) { const sc = ((rx - lx) * 4) / INDEX[own][0], cx2 = (lx + rx) / 2; things.push({ y: g.y * 16 + 15, draw: () => sprite(own, bg, cx2, py + 15, sc) }); return true; }
     const key = g.theme === 'desert' ? 'x_gate_desert' : (g.theme === 'sky' || g.theme === 'celestial') ? 'x_gate_sky' : g.theme === 'frost' ? 'x_gate_snow' : 'x_gate_stone';
     if (!INDEX[key]) return false;
     const k = ((rx - lx) * 4) / 300, cx = (lx + rx) / 2;

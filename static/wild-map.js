@@ -2274,7 +2274,7 @@
   // braziers for the highlands, driftwood, rope and sailcloth for the coast), light shimmering in the passage, a mark on
   // the minimap and a word the first time a trainer comes near. The arch's two posts stand on (x0, y) and (x1, y).
   function gateway(m, g) {
-    m.gates = m.gates || []; m.under = m.under || {};
+    m.gates = m.gates || []; m.under = m.under || {}; g.map = m.id;
     for (const x of [g.x0, g.x1]) { m.under[`${x},${g.y}`] = m.t[g.y][x]; set(m, x, g.y, '='); }
     m.gates.push(g);
   }
@@ -2308,25 +2308,25 @@
     // Release 26b: Region 7.
     gateway(maps.voltaris, { x0: 31, x1: 38, y: 144, label: 'SOLSTICE DESERT', sub: 'REGION 7', theme: 'city', glow: [[34, 149], [35, 149]], region: 'Solstice Desert', level: 75,
       hint: 'The road south leads to Region 7, the Solstice Desert.' });
-    gateway(maps.solstice, { x0: 86, x1: 93, y: 3, label: 'SOLSTICE DESERT', sub: 'REGION 7', theme: 'ember', glow: [[89, 0], [90, 0]], region: 'Solstice Desert', level: 75,
+    gateway(maps.solstice, { x0: 86, x1: 93, y: 3, label: 'VOLTARIS CITY', sub: 'REGION 6', theme: 'ember', glow: [[89, 0], [90, 0]], region: 'Solstice Desert', level: 75,
       hint: 'Welcome to the Solstice Desert, Region 7! Sunspire Town is just ahead: water, shade and a Poké Center.' });
     // Release 26c: Region 8, at the top of the Temple Of The Sun's stair.
-    gateway(maps.celestial, { x0: 77, x1: 82, y: 134, label: 'CELESTIAL HIGHLANDS', sub: 'REGION 8', theme: 'frost', glow: [[79, 139], [80, 139]], region: 'Celestial Highlands', level: 90,
+    gateway(maps.celestial, { x0: 77, x1: 82, y: 134, label: 'SOLSTICE DESERT', sub: 'REGION 7', theme: 'frost', glow: [[79, 139], [80, 139]], region: 'Celestial Highlands', level: 90,
       hint: 'Welcome to the Celestial Highlands, Region 8! Haloreach is just ahead. Watch for Dynamax Pokémon.' });
     // Release 25d: through the Voltaris City gate, the road runs off Pinewood's east edge into the city.
     for (const y of [120, 121]) v.t[y][175] = 'A';
     v.warps.push({ x: 175, y: 120, to: 'voltaris', tx: 1, ty: 76, dir: 'right' }, { x: 175, y: 121, to: 'voltaris', tx: 1, ty: 77, dir: 'right' });
-    gateway(maps.voltaris, { x0: 5, x1: 9, y: 74, label: 'VOLTARIS CITY', sub: 'REGION 6', theme: 'city', glow: [[0, 76], [0, 77]], region: 'Voltaris City', level: 60,
+    gateway(maps.voltaris, { x0: 5, x1: 9, y: 74, label: 'VERDANT VALLEY', sub: 'REGION 1', theme: 'city', glow: [[0, 76], [0, 77]], region: 'Voltaris City', level: 60,
       hint: 'Welcome to Voltaris City, Region 6! Mind the traffic: cross at the stripes.' });
     gateway(maps.frostveil, { x0: 168, x1: 172, y: 114, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[179, 115], [179, 116]], region: 'Duskmire Marsh', level: 45,
       hint: 'The road east goes down to Region 5, Duskmire Marsh.' });
-    gateway(maps.duskmire, { x0: 8, x1: 13, y: 72, label: 'DUSKMIRE MARSH', sub: 'REGION 5', theme: 'marsh', glow: [[0, 73], [0, 74]], region: 'Duskmire Marsh', level: 45,
+    gateway(maps.duskmire, { x0: 8, x1: 13, y: 72, label: 'FROSTVEIL TUNDRA', sub: 'REGION 4', theme: 'marsh', glow: [[0, 73], [0, 74]], region: 'Duskmire Marsh', level: 45,
       hint: 'Welcome to Duskmire Marsh, Region 5. Murkhollow Town is east along the road.' });
     gateway(maps.emberfall, { x0: 167, x1: 172, y: 9, label: 'FROSTVEIL TUNDRA', sub: 'REGION 4', theme: 'frost', glow: [[169, 0], [170, 0], [169, 9], [170, 9]], region: 'Frostveil Tundra', level: 30,
       hint: 'Frostbite Pass climbs north to Region 4, the Frostveil Tundra.' });
     gateway(maps.frostveil, { x0: 97, x1: 100, y: 28, label: 'HOSHIYUKI', sub: 'VILLAGE', theme: 'torii', glow: [], region: 'Frostveil Tundra', level: 30,
       hint: 'Hoshiyuki Village, on Aurora Summit: a shrine, an onsen and tea above the clouds.' });
-    gateway(maps.frostveil, { x0: 87, x1: 92, y: 138, label: 'SNOWCREST TOWN', sub: 'FROSTVEIL TUNDRA', theme: 'frost', glow: [[89, 139], [90, 139]], region: 'Frostveil Tundra', level: 30,
+    gateway(maps.frostveil, { x0: 87, x1: 92, y: 138, label: 'EMBERFALL HIGHLANDS', sub: 'REGION 2', theme: 'frost', glow: [[89, 139], [90, 139]], region: 'Frostveil Tundra', level: 30,
       hint: 'Welcome to the Frostveil Tundra, Region 4! Snowcrest Town is just ahead.' });
     gateway(v, { x0: 86, x1: 90, y: 31, label: 'EMBERFALL HIGHLANDS', sub: 'VIA EMBERSTONE CAVE', theme: 'ember', glow: [[88, 30]], region: 'Emberfall Highlands', level: 10,
       hint: 'Through Emberstone Cave lies the road to Region 2, the Emberfall Highlands.' });
