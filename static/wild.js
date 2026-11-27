@@ -987,7 +987,8 @@
     if (m.city && (c === 'K' || c === '~' || c === '|')) ground = m.z[y][x] === 'rustbelt' ? 'S' : c === 'K' && m.z[y][x] === 'circuit_park' ? 'G' : 'L';   // (release 45: the park's boulders on the grass)
     if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
     if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground];
-    if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
+    if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving
+    if (ground === 'cL' && m.brick && m.brick.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)) ground = 'bL';   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
     if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
     if (m.keep) { // release 19k: the keep's own stone, carpet and walls
       if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1431,6 +1432,75 @@
     if (sub && h >= 6) { fit(sub, Math.max(1.8, fs * 0.62), false); bg.fillStyle = 'rgba(255,255,255,.88)'; bg.fillText(sub, tx, y + h * 0.7); }
     if (u > 0.9) { bg.fillStyle = `rgba(0,0,0,${(u - 0.9) * 8})`; bg.fillRect(x, y, w, h); }   // the change, a quick fade
     bg.restore(); bg.textBaseline = 'alphabetic';
+  }
+  // Release 46: Ironport Pier. Its brick edge stands above the water (a brick face with a stone coping, its shadow on the
+  // water, black rubber fenders along it); stacks of containers, each a box in the light with its ribs and doors; and a
+  // cargo ship that comes in from the open sea to the south, berths beside the jetty, and sails away again, on a loop.
+  const SHIP_AWAY = 18000, SHIP_IN = 14000, SHIP_STAY = 16000, SHIP_OUT = 14000, SHIP_CYC = SHIP_AWAY + SHIP_IN + SHIP_STAY + SHIP_OUT;
+  const CCOL = [['#c0392b', '#8a2a20'], ['#2f6fd1', '#1f4a8a'], ['#e0a020', '#a07010'], ['#2f9e5a', '#1f6a3a'], ['#d8d8dc', '#9a9aa0'], ['#7a5aa0', '#4f3a6a']];
+  function container(x, y, w, ci, level) {   // one container (x, y: its top face's top-left), w long, seen from above and the south
+    const [c0, c1] = CCOL[ci % CCOL.length], hh = 9;
+    bg.fillStyle = c0; bg.fillRect(x, y, w, 12);                                          // its top
+    bg.fillStyle = 'rgba(255,255,255,.18)'; bg.fillRect(x, y, w, 1.5);
+    bg.fillStyle = c1; bg.fillRect(x, y + 12, w, hh);                                     // its south face
+    bg.fillStyle = 'rgba(0,0,0,.18)'; for (let k = x + 3; k < x + w - 2; k += 3) bg.fillRect(k, y + 12, 0.8, hh);   // its ribs
+    bg.fillStyle = 'rgba(0,0,0,.35)'; bg.fillRect(x, y + 12, w, 0.8); bg.fillRect(x + w - 0.8, y, 0.8, 12 + hh);
+    void level;
+  }
+  function pierDraw(m, ox, oy, things, now, x0, y0, x1, y1) {
+    const T = 16, isB = (x, y) => m.brick.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d) || (m.t[y] && m.t[y][x] === 'L' && m.z[y] && m.z[y][x] === 'ironport'), wet = (x, y) => m.t[y] && m.t[y][x] === 'W';
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (!isB(x, y)) continue;
+      const dx = x * T - ox, dy = y * T - oy;
+      if (wet(x, y + 1)) things.push({ y: y * T + 15.7, draw: () => {   // the south edge: the brick wall down to the water
+        bg.fillStyle = '#d8d0c0'; bg.fillRect(dx, dy + 14, T, 2.5);                                         // its coping
+        const fg = bg.createLinearGradient(0, dy + 16, 0, dy + 28); fg.addColorStop(0, '#9a5a40'); fg.addColorStop(1, '#5e3626'); bg.fillStyle = fg; bg.fillRect(dx, dy + 16.5, T, 11);
+        bg.fillStyle = 'rgba(0,0,0,.22)'; for (let r = 0; r < 3; r++) { bg.fillRect(dx, dy + 19.5 + r * 3.5, T, 0.6); for (let k = (r % 2) * 4; k < T; k += 8) bg.fillRect(dx + k, dy + 16.5 + r * 3.5, 0.6, 3.5); }
+        bg.fillStyle = 'rgba(20,40,50,.35)'; bg.fillRect(dx, dy + 27.5, T, 5);                                // its shadow on the water
+        if (x % 3 === 0) { bg.fillStyle = '#1e2124'; bg.beginPath(); bg.ellipse(dx + 8, dy + 23, 3, 4.5, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#3a3e42'; bg.fillRect(dx + 6, dy + 19, 4, 1); }   // a fender
+      } });
+      for (const [sx, side] of [[-1, 'w'], [1, 'e']]) if (wet(x + sx, y)) things.push({ y: y * T + 15.5, draw: () => {   // the jetty's sides
+        const ex = side === 'w' ? dx - 3 : dx + T; bg.fillStyle = '#7a4a34'; bg.fillRect(ex, dy, 3, T); bg.fillStyle = '#d8d0c0'; bg.fillRect(side === 'w' ? dx - 1 : dx + T - 1, dy, 1.5, T);
+        if (y % 3 === 0) { bg.fillStyle = '#1e2124'; bg.fillRect(side === 'w' ? ex - 2 : ex + 1, dy + 4, 3, 7); }
+      } });
+    }
+    for (const [cx, cy, ci, hi] of m.containers || []) {   // the stacks
+      const dx = cx * T - ox, dy = cy * T - oy; if (dx < -60 || dx > view.bw + 60 || dy < -80 || dy > view.bh + 40) continue;
+      things.push({ y: cy * T + 15, draw: () => { bg.fillStyle = 'rgba(0,0,0,.22)'; bg.fillRect(dx + 2, dy + 16, 48, 5); for (let k = 0; k < hi; k++) container(dx, dy + 4 - k * 9, 46, ci + k * 2, k); } });
+    }
+    shipDraw(m, ox, oy, things, now);
+  }
+  function shipDraw(m, ox, oy, things, now) {
+    const T = 16, t = Date.now() % SHIP_CYC; if (t < SHIP_AWAY) return;
+    const [bx, by] = m.shipBerth, L = 15 * T, W = 4.6 * T, berthY = by * T, farY = (m.h + 4) * T;
+    let y, moving = 0;
+    if (t < SHIP_AWAY + SHIP_IN) { const u = (t - SHIP_AWAY) / SHIP_IN, e = 1 - Math.pow(1 - u, 3); y = farY + (berthY - farY) * e; moving = 1 - u; }
+    else if (t < SHIP_AWAY + SHIP_IN + SHIP_STAY) y = berthY;
+    else { const u = (t - SHIP_AWAY - SHIP_IN - SHIP_STAY) / SHIP_OUT; y = berthY + (farY - berthY) * u * u; moving = u; }
+    const cx = bx * T + 8 - ox, top = y - oy;
+    if (top > view.bh + 40 || top + L < -60) return;
+    things.push({ y: by * T + 20, draw: () => {
+      bg.save();
+      bg.fillStyle = 'rgba(10,30,45,.35)'; bg.beginPath(); bg.moveTo(cx + 6, top + 10); bg.lineTo(cx + W / 2 + 6, top + 40); bg.lineTo(cx + W / 2 + 6, top + L + 6); bg.lineTo(cx - W / 2 + 6, top + L + 6); bg.lineTo(cx - W / 2 + 6, top + 40); bg.closePath(); bg.fill();   // its shadow
+      if (moving > 0.05) { bg.fillStyle = `rgba(255,255,255,${0.45 * moving})`; for (let k = 0; k < 3; k++) { bg.beginPath(); bg.ellipse(cx, top + L + 10 + k * 12, W / 2 + k * 6, 4 + k * 2, 0, 0, Math.PI * 2); bg.fill(); } }   // its wake
+      const hull = (inset, col) => { bg.fillStyle = col; bg.beginPath(); bg.moveTo(cx, top + inset); bg.quadraticCurveTo(cx + W / 2 - inset, top + 22, cx + W / 2 - inset, top + 52); bg.lineTo(cx + W / 2 - inset, top + L - inset); bg.lineTo(cx - W / 2 + inset, top + L - inset); bg.lineTo(cx - W / 2 + inset, top + 52); bg.quadraticCurveTo(cx - W / 2 + inset, top + 22, cx, top + inset); bg.closePath(); bg.fill(); };
+      hull(0, '#1b2a3f'); hull(3, '#24395a');                                                         // the hull: navy, its sheer rim
+      const dg = bg.createLinearGradient(cx - W / 2, 0, cx + W / 2, 0); dg.addColorStop(0, '#5e6e63'); dg.addColorStop(0.5, '#7d8c80'); dg.addColorStop(1, '#55645a');
+      bg.fillStyle = dg; bg.fillRect(cx - W / 2 + 5, top + 34, W - 10, L - 48);                        // its deck
+      bg.fillStyle = '#c0392b'; bg.fillRect(cx - W / 2 + 1, top + L - 6, W - 2, 6);                      // its stern, red below the waterline
+      bg.fillStyle = '#f2f2f0'; bg.font = 'bold 7px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText('VOLTARIS STAR', cx, top + L - 8); bg.textAlign = 'left';
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 2; c++) {                                        // its containers, in bays, two stacks wide
+        const ci = (r * 3 + c + Math.floor(bx)) % CCOL.length, hi = 1 + ((r + c) % 3 === 0 ? 1 : 0);
+        for (let k = 0; k < hi; k++) container(cx - W / 2 + 8 + c * (W / 2 - 8), top + 40 + r * 24 - k * 9, W / 2 - 9, ci + k, k);
+      }
+      const sy = top + L - 50;                                                                          // its bridge at the stern
+      bg.fillStyle = '#d8dcde'; bg.fillRect(cx - W / 2 + 6, sy - 22, W - 12, 34); bg.fillStyle = '#f4f6f6'; bg.fillRect(cx - W / 2 + 6, sy - 30, W - 12, 9);
+      bg.fillStyle = '#2b3a46'; for (let k = 0; k < 6; k++) bg.fillRect(cx - W / 2 + 10 + k * ((W - 20) / 6), sy - 17, (W - 20) / 6 - 2, 5);
+      bg.fillStyle = '#2b3a46'; for (let k = 0; k < 6; k++) bg.fillRect(cx - W / 2 + 10 + k * ((W - 20) / 6), sy - 6, (W - 20) / 6 - 2, 4);
+      bg.fillStyle = '#c0392b'; bg.fillRect(cx - 5, sy - 44, 10, 16); bg.fillStyle = '#1b1b1b'; bg.fillRect(cx - 5, sy - 46, 10, 3);   // its funnel
+      bg.fillStyle = '#e8e8e8'; bg.fillRect(cx - 1, top + 12, 2, 22);                                   // the foremast
+      bg.restore();
+    } });
   }
   // Release 46: the scramble crossing's stripes: a band across each of its four sides and two across it diagonally
   function scrambleDraw(m, ox, oy, things) {
@@ -2480,6 +2550,7 @@
     if (m.terrace) terraceDraw(m, ox, oy, things);   // release 45: the raised north half
     if (m.city) cityBridges(m, ox, oy, things, x0, y0, x1, y1);   // release 46: the park bridges' depth
     if (m.bigFountain) bigFountain(m, ox, oy, things, now);         // release 46: the park's great fountain
+    if (m.brick) pierDraw(m, ox, oy, things, now, x0, y0, x1, y1);  // release 46: the pier's edges, its containers, the ship
     if (m.decor && window.WAArt) for (const d of m.decor) {   // release 46: approved pictures placed on the map (cacti, rocks, lamps...)
       const dx = d.x * 16 - ox, dy = d.y * 16 - oy; if (dx < -80 || dx > view.bw + 80 || dy < -10 || dy > view.bh + 120) continue;
       things.push({ y: d.y * 16 + 15, draw: () => window.WAArt.sprite(d.key, bg, dx + 8, dy + 15, d.s || 1) });

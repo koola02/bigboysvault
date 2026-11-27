@@ -1652,20 +1652,45 @@
     // ---------------------------------------------------------------- Ironport: the waterfront district (south-east)
     // Warehouses and offices on the north side, a market and fast food in the middle, the dock grounds (long grass,
     // cranes, containers) by the bay, and piers out into it.
-    block(118, 80, 10, 6, 'warehouse', 'Ironport Warehouse 1', { sign: 'IRONPORT 1', tint: '#7a5a3a' });
-    block(130, 80, 10, 6, 'warehouse', 'Ironport Warehouse 2', { sign: 'IRONPORT 2', tint: '#3a5a7a' });
+    // (release 46: the two Ironport warehouses moved down to the pier, D4)
     block(142, 80, 6, 7, 'office', 'Harbour Authority', { sign: 'HARBOUR', tint: '#5a6a7a', floors: 8 });
     block(118, 92, 6, 9, 'sky', 'Seaport Tower', { tint: '#3f6f8f', floors: 15 });
     block(126, 93, 6, 8, 'condo', 'Wharf Lofts', { shop: 'CAFE', tint: '#a0705a', floors: 9 });
     block(118, 105, 9, 6, 'mallx', 'Bayside Market', { sign: 'MARKET', tint: '#c07a3a' });
     block(129, 106, 5, 4, 'fastfood', 'Fish ’n’ Volts', { sign: 'FISH', tint: '#2f6fd1' });
     block(145, 92, 4, 6, 'office', 'Customs House', { tint: '#6a6a7a', floors: 5 });
-    rect(m, 116, 140, 37, 10, 'W');
-    for (const x of [122, 132, 142]) rect(m, x, 137, 2, 11, 'Q');
-    for (const [x, y] of [[120, 124], [128, 124], [138, 124], [146, 124]]) set(m, x, y, '|');   // cranes
-    for (let i = 0, r = rand(741); i < 26; i++) { const x = 117 + Math.floor(r() * 32), y = 123 + Math.floor(r() * 14); if (at(x, y) === 'G') set(m, x, y, 'K'); }
-    patches(m, 116, 122, 34, 15, 7, 742);
-    npc('docker', 128, 136, 'fisher', 'down', ['Ships from every region unload here. Some Pokémon stow away.']);
+    // ---------------------------------------------------------------- D4: Ironport Pier (release 46)
+    // The owner, 27 Nov 2026: "update D4 into a modern, busy San Francisco-inspired waterfront pier and cargo dock ... extend
+    // the water ... a straight-edged pier with brick flooring and a brick-lined edge ... elevation and depth between the
+    // pier floor and the water ... bollards, cleats, fenders, walkways ... 2 warehouses ... stacks of shipping containers ...
+    // a smaller grassy park along the transition ... trees, streetlights and benches along the waterfront walkway ... busy
+    // NPCs ... a cargo ship that periodically sails in and out" (static/wild.js draws the edges, the containers, the ship).
+    {
+      for (let y = 122; y <= 149; y++) for (let x = 116; x <= 153; x++) { m.t[y][x] = 'L'; m.z[y][x] = 'ironport'; }
+      for (let y = 122; y <= 133; y++) for (let x = 116; x <= 124; x++) m.t[y][x] = 'G';                 // the park strip
+      for (let y = 134; y <= 149; y++) for (let x = 116; x <= 153; x++) m.t[y][x] = 'W';                 // the harbour
+      for (let y = 134; y <= 146; y++) for (let x = 126; x <= 133; x++) m.t[y][x] = 'L';                 // the jetty
+      for (let y = 122; y <= 133; y++) m.t[y][124] = 'L';                                                  // the walk between the park and the pier
+      for (let x = 116; x <= 124; x++) m.t[133][x] = 'L';                                                  // the waterfront walk
+      for (const [x, y] of [[117, 124], [119, 128], [122, 125], [117, 131], [121, 131]]) m.t[y][x] = 'E';
+      m.brick = [[125, 122, 153, 133], [126, 134, 133, 146]];
+      for (const [x, name, tint] of [[126, 'Ironport Warehouse 1', '#7a5a3a'], [137, 'Ironport Warehouse 2', '#3a5a7a']]) shut(Object.assign(building(x, 122, 10, 6, 'warehouse', name), { sign: name.toUpperCase(), tint }));
+      m.containers = [];   // [x, y, colour index, stacked high]
+      for (let y = 123; y <= 131; y += 2) for (let x = 148; x <= 152; x += 4) m.containers.push([x, y, (x + y) % 6, y % 4 === 1 ? 3 : 2]);
+      for (let x = 126; x <= 146; x += 4) m.containers.push([x, 130, (x * 3) % 6, x % 8 === 2 ? 2 : 1]);
+      m.containers.push([129, 140, 2, 2], [129, 143, 4, 1]);
+      m.shipBerth = [136.5, 134];   // the ship's bow when berthed (x its middle), east of the jetty
+      const dock = (id, x, y, look, dir, line) => { m.t[y][x] = 'L'; npc(id, x, y, look, dir, [line]); };
+      dock('docker', 130, 137, 'fisher', 'right', 'Ships from every region unload here. Some Pokémon stow away.');
+      dock('docker2', 134, 129, 'engineer', 'down', 'Next ship in a few minutes. Containers off, containers on.');
+      dock('docker3', 146, 129, 'woodsman', 'left', 'Mind the forklifts! Well, there are no forklifts. Mind the containers.');
+      dock('captain', 132, 145, 'captain', 'down', 'I have sailed every sea in this world. Voltaris has the best harbour.');
+      dock('visitor1', 120, 133, 'shopper2', 'down', 'The sea air! And you can watch the ships come in from the benches.');
+      dock('visitor2', 123, 129, 'villager1', 'left', 'Best view in the city, right here by the water.');
+      dock('photog', 127, 133, 'scientist', 'down', 'I photograph every ship that docks. That is 412 so far.');
+      m._dockDecor = [['p_bollard', 126, 133, 1], ['p_bollard', 130, 133, 1], ['p_bollard', 140, 133, 1], ['p_bollard', 144, 133, 1], ['p_bollard', 150, 133, 1], ['p_r3_mooring_post', 133, 136, 0.9], ['p_r3_mooring_post', 133, 140, 0.9], ['p_r3_mooring_post', 133, 144, 0.9], ['p_r3_mooring_post', 126, 139, 0.9], ['p_r3_mooring_post', 126, 143, 0.9],
+        ['p_park_bench', 118, 133, 1], ['p_park_bench', 122, 133, 1], ['p_street_lamp', 116, 133, 1], ['p_street_lamp', 124, 128, 1], ['p_street_lamp', 136, 133, 1], ['p_street_lamp', 147, 133, 1], ['p_crates_and_barrel', 136, 129, 0.9], ['p_r3_net_rack', 127, 145, 0.9], ['p_r3_anchor', 120, 126, 0.9]];
+    }
     // ---------------------------------------------------------------- Beach Boulevard: the shops across from the beach
     // A row of cafés, restaurants, surf and beach shops and a resort hotel on the inland side, the whole length.
     const strip = [
@@ -1879,7 +1904,8 @@
     m.props = []; m.block = new Set();
     const used = new Set();
     for (const [x, y, k] of m._parkFurniture || []) { m.props.push({ x, y, k }); m.block.add(y * 180 + x); used.add(y * 180 + x); }   // release 45: the park's benches and lamps
-    m.decor = (m._decor || []).map(([key, x, y, s]) => { m.block.add(y * 180 + x); used.add(y * 180 + x); return { key, x, y, s }; });   // release 46: placed approved pictures
+    m.decor = [...(m._decor || []), ...(m._dockDecor || [])].map(([key, x, y, s]) => { m.block.add(y * 180 + x); used.add(y * 180 + x); return { key, x, y, s }; });   // release 46: placed approved pictures
+    for (const [x, y, , hi] of m.containers || []) for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); }   // the containers are solid
     m.monuments = m.monuments || [];
     for (const [x, y, tree] of m._gardenBeds || []) { for (let k = 0; k < 3; k++) if (m.t[y] && 'GRFB'.includes(m.t[y][x + k])) m.t[y][x + k] = 'G'; if (![0, 1, 2].every((k) => m.t[y] && m.t[y][x + k] === 'G')) continue; m.monuments.push({ k: 'citybed', x, y, w: 3, h: 1, tree, grey: true }); for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); } }   // release 45: the gardens' flower beds
     const isRoad = (x, y) => at(x, y) === 'A' || at(x, y) === 'J';
@@ -3637,7 +3663,7 @@
     for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
       const x0 = xs[i] + 2, x1 = xs[i + 1] - 5, y0 = ys[j] + 2, y1 = ys[j + 1] - 5;
       const z = m.z[Math.floor((y0 + y1) / 2)][Math.floor((x0 + x1) / 2)];
-      if (z === 'circuit_park' || (m.organized && x0 <= 33 && y0 >= 34 && y1 <= 75)) continue;   // the park; the square
+      if (z === 'circuit_park' || z === 'ironport' || z === 'rustbelt' || (m.organized && x0 <= 33 && y0 >= 34 && y1 <= 75)) continue;   // the park; the pier; the desert park; the square
       if (x0 <= 33 && y1 <= 31) { for (let y = y0 - 2; y <= y1 + 3; y++) for (let x = Math.max(2, x0); x <= 31; x++) { const c = m.t[y] && m.t[y][x]; if (!keep.has(key(x, y)) && (c === 'L' || c === 'F' || c === 'T' || c === 'g')) m.t[y][x] = 'G'; } continue; }   // the houses' block: lawn, its walks only
       let g = 0, l = 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = m.t[y] && m.t[y][x]; if (GREEN.has(c)) g++; else if (c === 'L') l++; }
@@ -3964,6 +3990,10 @@
     // around the edges that look empty; remove the brick walkway on the left side"): the square walled in a low city wall
     // with its four ways in (from the north street, the east avenue, and two from the main street's side) left open; a
     // band of trees inside its west and south edges; the strip of paving down its west side lawn instead
+    if (maps.voltaris) {   // release 46: the pier (D4) is the pier's alone: the beach strip's shops there come down
+      const v = maps.voltaris;
+      v.buildings = v.buildings.filter((b) => { const inD4 = b.x >= 116 && b.x <= 155 && b.y >= 122 && !/^warehouse$/.test(b.kind); if (inD4) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) v.t[y][x] = y >= 134 && x >= 134 ? 'W' : 'L'; return !inD4; });
+    }
     if (maps.voltaris) {   // release 46 (the owner: "Shibuya Crossing: make the B2 and B3 secondary crossing a Shibuya-inspired area.
       // Remove some buildings near that crossing to give more space ... buildings around and stacks of buildings in the
       // background, with lots of different working screens"): where the side street meets the middle avenue, the buildings
