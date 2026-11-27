@@ -104,6 +104,7 @@
       case 'cP': return F('marble', '#8f887c', 0.4);   // (release 47, the owner: "Darken the tiles or flooring a bit so the buildings etc will be highlighted more")
       case 'cL': return m.city ? F('concrete_pavers') : F('marble', '#8f887c', 0.4);
       case 'vL': return F('marble', '#b4aea4', 0.32);   // release 45: Voltaris's square: large pale granite slabs
+      case 'qL': return m.plazaLook ? F(m.plazaLook[0], m.plazaLook[1], m.plazaLook[2]) : F('flagstone');   // release 48: a region's square, its own floor in its region's colour
       case 'bL': return { ...F('brick_herringbone'), crisp: 1 };   // release 46: the pier's brick floor
       case 'sL': return { ...F('marble', '#3c4048', 0.62), crisp: 1 };   // release 46: the scramble plaza: large charcoal stone slabs
       case 'cS': return m.city ? F('beach_sand') : F('beach_sand', '#e8dcf8', 0.35);
@@ -462,7 +463,7 @@
         tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
         if (!texInto(tg, e, sx, sy)) continue;
         const se = SOFT[e.t] || 0, lead = other ? (se > soft || (se === soft && fam(e) > fam(d))) : se > soft || (se === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
-        const crisp = (m.city || m.celestial || m.id === 'azure') && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 48: Region 3's walks too: "fix the patchy appearance on the road or walk paths")   // (release 47: Region 8 too: no grass blending into its paving)   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
+        const crisp = !m.indoor && !m.hall && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 48: every region now: paving meets grass, sand or snow on one clean line, rounded only at a corner)   // (release 48: Region 3's walks too: "fix the patchy appearance on the road or walk paths")   // (release 47: Region 8 too: no grass blending into its paving)   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
         tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crisp ? crispMask(c, false) : smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
         g.drawImage(tmp, 0, 0);
         if (crisp) { tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64); tg.fillStyle = '#d4cfc6'; tg.fillRect(0, 0, 64, 64); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crispMask(c, true), 0, 0); tg.globalCompositeOperation = 'source-over'; g.drawImage(tmp, 0, 0); }

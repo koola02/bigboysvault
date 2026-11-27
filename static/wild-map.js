@@ -3232,6 +3232,27 @@
   function organize(maps, spec) {
     const m = maps[spec.map];
     if (spec.prep) spec.prep(m, maps);
+    // Release 48 (the owner, 28 Nov 2026: "Volcaris city is the pilot / ideal layout and size. Apply the same layout to all other
+    // regions ... Same size and buildings center gym arena etc placements. Keep each regions buildings ... designs. Each the
+    // square must have a different flooring style than the rest of their region - but somehow same color ... The entire square
+    // should be filled with one flooring type instead of the middle part - retain each region the square's middle park
+    // designs and decors. Highlight the borders of each the square by placing stack of trees on a certain side and walls on
+    // the rest. Entrance or exit going towards other places should [stay open]"; "fits all, adjust the nearby accordingly"):
+    // a square laid out on the Voltaris template (spec.tpl: [frame x, frame y, width, height], Voltaris's own 33 x 42 where
+    // the land allows, shorter where it does not): its wall round it with gates where the ways in arrive, trees in a band
+    // along its west and south insides, the Gym top left, the Arena top right, the Training Center over the Tool Shop down
+    // the left, the Poké Center over the Pokémart down the right, the region's own park in the middle, one floor elsewhere.
+    const TPL = spec.tpl ? { fx: spec.tpl[0], fy: spec.tpl[1], FW: spec.tpl[2], FH: spec.tpl[3] } : null;
+    if (TPL) spec.box = [TPL.fx + 1, TPL.fy + 1, TPL.fx + TPL.FW - 2, TPL.fy + TPL.FH - 2];
+    if (TPL && spec.oldBox) {   // the old square's land outside the new frame: the region's ground first (so it is not taken for a way in), then its paths
+      const [a0, b0, a1, b1] = spec.oldBox, { fx, fy, FW, FH } = TPL, KEEP = 'PAJQd69UWHOY';
+      for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
+        if (x >= fx && x <= fx + FW - 1 && y >= fy && y <= fy + FH - 1) continue;
+        const c = m.t[y] && m.t[y][x]; if (!c || KEEP.includes(c)) continue;
+        m.t[y][x] = spec.outGround || 'G'; if (m.block) m.block.delete(y * m.w + x);
+      }
+      for (const [x0p, y0p, x1p, y1p, ch] of spec.paths || []) for (let y = y0p; y <= y1p; y++) for (let x = x0p; x <= x1p; x++) if (m.t[y] && !'HO'.includes(m.t[y][x])) m.t[y][x] = ch;
+    }
     const [x0, y0, x1, y1] = spec.box;
     const inBox = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
     const at = (x, y) => (inb(m, x, y) ? m.t[y][x] : '');
@@ -3246,12 +3267,24 @@
       exits.length = 0;
       for (const r of runs) { r.items.sort((p, q) => p[0] - q[0] || p[1] - q[1]); if (r.items.length <= 2) exits.push(...r.items); else { const mid = Math.floor(r.items.length / 2); exits.push(r.items[mid - 1], r.items[mid]); } }   // each opening: its middle two squares
     }
+    if (TPL) {   // (release 48: the template's gates: where a road, a path or a bridge comes up to its wall, never on open grass)
+      const { fx, fy, FW, FH } = TPL, X1 = fx + FW - 1, Y1 = fy + FH - 1, RD = (c) => !!c && 'PLAJQd69{}U'.includes(c), g = [];
+      for (let x = fx + 1; x < X1; x++) { if (RD(at(x, fy - 1)) && RD(at(x, fy - 2))) g.push([x, fy + 1, 'N']); if (RD(at(x, Y1 + 1)) && RD(at(x, Y1 + 2))) g.push([x, Y1 - 1, 'S']); }
+      for (let y = fy + 1; y < Y1; y++) { if (RD(at(fx - 1, y)) && RD(at(fx - 2, y))) g.push([fx + 1, y, 'W']); if (RD(at(X1 + 1, y)) && RD(at(X1 + 2, y))) g.push([X1 - 1, y, 'E']); }
+      for (const e of spec.gatesAt || []) g.push(e);
+      const runs = [];   // (a long open side, a dock or a promenade, keeps its middle four)
+      for (const e of g) { const r = runs.find((q) => q.d === e[2] && q.items.some(([x, y]) => Math.abs(x - e[0]) + Math.abs(y - e[1]) === 1)); if (r) r.items.push(e); else runs.push({ d: e[2], items: [e] }); }
+      exits.length = 0;
+      for (const r of runs) { r.items.sort((p, q) => p[0] - q[0] || p[1] - q[1]); if (r.items.length <= 4) exits.push(...r.items); else { const mid = Math.floor(r.items.length / 2); exits.push(...r.items.slice(mid - 2, mid + 2)); } }
+      TPL.gates = exits.map((e) => [...e]);
+    }
     const fixedRe = spec.fixed ? new RegExp(spec.fixed) : null;
     const isFixed = (b) => fixedRe && fixedRe.test(b.kind);
     // the buildings to lay out: those in the square, those pulled in from outside it, the new ones
-    const inside = (b) => inBox(b.x, b.y) && inBox(b.x + b.w - 1, b.y + b.h - 1);
-    const pulled = spec.pull ? m.buildings.filter((b) => !inside(b) && new RegExp(spec.pull).test(b.name)) : [];
-    for (const b of pulled) { for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) m.t[j][i] = spec.pullFloor || 'L'; }
+    const inside = (b) => TPL ? (b.x <= TPL.fx + TPL.FW - 1 && b.x + b.w - 1 >= TPL.fx && b.y <= TPL.fy + TPL.FH - 1 && b.y + b.h - 1 >= TPL.fy) : inBox(b.x, b.y) && inBox(b.x + b.w - 1, b.y + b.h - 1);
+    const inOld = (b) => spec.oldBox && b.x >= spec.oldBox[0] - 2 && b.x + b.w - 1 <= spec.oldBox[2] + 2 && b.y >= spec.oldBox[1] - 2 && b.y + b.h - 1 <= spec.oldBox[3] + 2;
+    const pulled = spec.pull ? m.buildings.filter((b) => !inside(b) && new RegExp(spec.pull).test(b.name)) : TPL ? m.buildings.filter((b) => !inside(b) && inOld(b) && TEMPLATE.test(b.kind)) : [];   // (release 48: the main buildings left outside a new frame come into it)
+    for (const b of pulled) { for (let j = b.y; j < b.y + b.h; j++) for (let i = b.x; i < b.x + b.w; i++) m.t[j][i] = spec.pullFloor || (TPL ? spec.outGround || 'G' : 'L'); }
     const old = m.buildings.filter((b) => (inside(b) && !isFixed(b)) || pulled.includes(b));
     const fixed = m.buildings.filter((b) => inside(b) && isFixed(b));
     m.buildings = m.buildings.filter((b) => !old.includes(b));
@@ -3316,6 +3349,52 @@
       for (let c = prev.get(key(goal[0], goal[1])); c; c = prev.get(key(c[0], c[1]))) if (m.t[c[1]][c[0]] !== 'H' && m.t[c[1]][c[0]] !== 'O') lay(c[0], c[1]);   // never over a building or its door
       return true;
     };
+    if (TPL) {
+      const { fx, fy, FW, FH } = TPL, X1 = fx + FW - 1, Y1 = fy + FH - 1;
+      const topH = Math.max(gym ? gym.h : 0, arena ? arena.h : 0), trH = training ? training.h : 0, toH = tools ? tools.h : 0, ceH = center ? center.h : 0, maH = mart ? mart.h : 0;
+      const colH = Math.max(trH + (toH ? toH + 1 : 0), ceH + (maH ? maH + 1 : 0));
+      const ty = Math.max(fy + topH + 2, Math.min(fy + Math.round(FH * 0.5), Y1 - 1 - colH - (FH >= 36 ? 6 : 0)));
+      TPL.pcx = fx + 17; TPL.pcy = fy + Math.round((topH + 1 + FH - 2) / 2); TPL.prx = 6; TPL.pry = Math.max(2, Math.min(8, Math.floor((FH - 2 - topH - 2) / 2) - 1));
+      const lane = new Set();
+      for (const [gx, gy, d] of TPL.gates) {
+        if (d === 'N') for (let y = gy; y <= TPL.pcy - TPL.pry; y++) lane.add(key(gx, y));
+        if (d === 'S') for (let y = TPL.pcy + TPL.pry; y <= gy; y++) lane.add(key(gx, y));
+        if ((d === 'W' || d === 'E') && gy <= fy + topH + 1) { lane.add(key(gx, gy)); continue; }   // (beside the Gym or the Arena: it opens onto the free strip along the wall)
+        if (d === 'W') for (let x = gx; x <= TPL.pcx - TPL.prx; x++) lane.add(key(x, gy));
+        if (d === 'E') for (let x = TPL.pcx + TPL.prx; x <= gx; x++) lane.add(key(x, gy));
+      }
+      TPL.lane = lane;
+      const fixedR = fixed.map((b) => [b.x - 1, b.y - 1, b.x + b.w, b.y + b.h + 1]);
+      const ok = (x, y, w, h, taken) => {
+        if (x < fx + 1 || y < fy + 1 || x + w - 1 > X1 - 1 || y + h > Y1 - 1) return false;
+        for (let j = y; j <= y + h; j++) for (let i = x; i < x + w; i++) if (lane.has(key(i, j))) return false;   // (and its doorstep)
+        if (fixedR.some(([a, b, c, d]) => x <= c && x + w - 1 >= a && y <= d && y + h - 1 >= b)) return false;
+        return !taken.some(([a, b, c, d]) => x <= c && x + w - 1 >= a && y <= d + 1 && y + h - 1 >= b - 1);
+      };
+      const at0 = {}, taken = [];
+      const putA = (role, b, x, y) => { at0[role] = [x, y]; taken.push([x, y, x + b.w - 1, y + b.h - 1]); };
+      for (const [role, b, xx] of [['gym', gym, fx + 3], ['arena', arena, arena ? fx + FW - 2 - arena.w : 0]]) {   // along the top, sliding sideways out of a lane
+        if (!b) continue; let done = false;
+        for (let k = 0; k < 24 && !done; k++) for (const dx of [k, -k]) if (!done && ok(xx + dx, fy + 1, b.w, b.h, taken)) { putA(role, b, xx + dx, fy + 1); done = true; }
+      }
+      for (const [r1, b1, r2, b2, xa, xb] of [['training', training, 'tools', tools, fx + 2, fx + 2], ['center', center, 'mart', mart, center ? fx + FW - 1 - center.w : 0, mart ? fx + FW - 1 - mart.w : 0]]) {   // a column pair, moving up or down together
+        if (!b1) continue; let done = false;
+        for (let k = 0; k < 20 && !done; k++) for (const dy of [k, -k]) {
+          if (done) continue; const y1 = ty + dy, y2 = y1 + b1.h + 1;
+          if (!ok(xa, y1, b1.w, b1.h, taken)) continue; if (b2 && !ok(xb, y2, b2.w, b2.h, [...taken, [xa, y1, xa + b1.w - 1, y1 + b1.h - 1]])) continue;
+          putA(r1, b1, xa, y1); if (b2) putA(r2, b2, xb, y2); done = true;
+        }
+        // (a short square: the pair side by side along their edge instead, the second just inside the first)
+        const left = r1 === 'training', xs2 = b2 ? (left ? xa + b1.w + 1 : xa - b2.w - 1) : 0;
+        for (let k = 0; k < 20 && !done; k++) for (const dy of [k, -k]) {
+          if (done) continue; const yy = ty + dy;
+          if (!ok(xa, yy, b1.w, b1.h, taken)) continue; if (b2 && !ok(xs2, yy, b2.w, b2.h, [...taken, [xa, yy, xa + b1.w - 1, yy + b1.h - 1]])) continue;
+          putA(r1, b1, xa, yy); if (b2) putA(r2, b2, xs2, yy); done = true;
+        }
+      }
+      for (const [role, b] of [['gym', gym], ['arena', arena], ['training', training], ['tools', tools], ['center', center], ['mart', mart]]) if (b && !at0[role]) away.push(b);   // (never lost: if there is truly no room, just outside)
+      spec.at = at0; m._tpl = { frame: [TPL.fx, TPL.fy, TPL.FW, TPL.FH], gates: TPL.gates };
+    }
     if (!spec.at) {
     // the top: the gym on the left, the arena on the right, a tree either side of each
     const tree = spec.tree || 'E';
@@ -3428,6 +3507,62 @@
     } else {   // (release 47) a town laid out by hand: each building where its spec says, the park and the decor its own
       for (const [role, b] of [['gym', gym], ['arena', arena], ['training', training], ['tools', tools], ['center', center], ['mart', mart]]) if (b && spec.at[role]) place(b, spec.at[role][0], spec.at[role][1]);
       for (const b of shops) away.push(b);
+      if (TPL) {
+        const { fx, fy, FW, FH, pcx, pcy, prx, pry } = TPL, X1 = fx + FW - 1, Y1 = fy + FH - 1, W2 = m.w;
+        const hz = (x, y) => (((Math.imul(x + 7, 73856093) ^ Math.imul(y + 3, 19349663)) >>> 0) % 1000) / 1000;
+        const gateAt = new Set(TPL.gates.map(([x, y, d]) => key(d === 'W' ? x - 1 : d === 'E' ? x + 1 : x, d === 'N' ? y - 1 : d === 'S' ? y + 1 : y)));
+        if (m.block) for (let y = fy; y <= Y1; y++) for (let x = fx; x <= X1; x++) m.block.delete(y * W2 + x);
+        for (let y = fy; y <= Y1; y++) for (let x = fx; x <= X1; x++) {   // the wall round it, open at its gates
+          if (!(x === fx || x === X1 || y === fy || y === Y1)) continue;
+          m.t[y][x] = gateAt.has(key(x, y)) ? spec.floor : (spec.wall || 'X');
+        }
+        if (spec.wall && spec.wall !== 'X' && m.block) for (let y = fy; y <= Y1; y++) for (let x = fx; x <= X1; x++) if (m.t[y][x] === spec.wall) m.block.add(y * W2 + x);
+        const onRing = (x, y) => x >= fx && x <= X1 && y >= fy && y <= Y1 && (x === fx || x === X1 || y === fy || y === Y1);
+        if (m.props) m.props = m.props.filter((pp) => !onRing(pp.x, pp.y));
+        m.monuments = (m.monuments || []).filter((o) => !onRing(o.x, o.y));
+        for (const n of m.npcs) if (onRing(n.x, n.y) || (n.x > fx && n.x < X1 && n.y > fy && n.y < Y1 && !WALK.has(at(n.x, n.y)))) { n.y = Math.min(Y1 - 1, Math.max(fy + 1, n.y)); n.x = Math.min(X1 - 1, Math.max(fx + 1, n.x)); }
+        // the park in the middle: its lawn, the region's own garden in it; a ring of lamps round it
+        const inPark = (x, y) => ((x - pcx) / prx) ** 2 + ((y - pcy) / pry) ** 2 <= 1;
+        for (let y = pcy - pry; y <= pcy + pry; y++) for (let x = pcx - prx; x <= pcx + prx; x++) if (inPark(x, y) && inBox(x, y) && !'HO'.includes(m.t[y][x])) m.t[y][x] = spec.lawn || 'G';
+        const monBefore = new Set(m.monuments || []);
+        if (spec.park) spec.park(m, pcx, pcy, prx, pry, inPark, oldMon);
+        {
+          const busy = (x, y, w, h, self) => { for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) { if (!inBox(i, j) || 'HO'.includes(at(i, j)) || TPL.lane.has(key(i, j))) return true; if ((m.monuments || []).some((o) => o !== self && i >= o.x && i < o.x + o.w && j >= o.y && j < o.y + o.h)) return true; } return false; };
+          for (const o of m.monuments || []) {
+            if ((monBefore.has(o) && !oldMon.includes(o)) || (o.x >= fx + 1 && o.y >= fy + 1 && o.x + o.w - 1 <= X1 - 1 && o.y + o.h - 1 <= Y1 - 1 && !busy(o.x, o.y, o.w, o.h, o))) continue;
+            if (m.block) for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) m.block.delete(j * W2 + i);
+            let best = null;
+            for (let r2 = 0; r2 < 14 && !best; r2++) for (let dy = -r2; dy <= r2 && !best; dy++) for (let dx = -r2 * 2; dx <= r2 * 2 && !best; dx++) { const x = pcx - Math.floor(o.w / 2) + dx, y = pcy + dy; if (!busy(x, y, o.w, o.h, o)) best = [x, y]; }
+            if (best) { o.x = best[0]; o.y = best[1]; if (m.block) for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) m.block.add(j * W2 + i); }
+            else m.monuments.splice(m.monuments.indexOf(o), 1);
+          }
+        }
+        m.monuments = (m.monuments || []).filter((o) => { const mine = !monBefore.has(o) || oldMon.includes(o); const out = o.x < fx + 1 || o.y < fy + 1 || o.x + o.w - 1 > X1 - 1 || o.y + o.h - 1 > Y1 - 1; if (mine && out && m.block) for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) m.block.delete(j * W2 + i); return !(mine && out); });
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.39, x = Math.round(pcx + Math.cos(a) * (prx + 2)), y = Math.round(pcy + Math.sin(a) * (pry + 1)); if (inBox(x, y) && at(x, y) === spec.floor && !TPL.lane.has(key(x, y))) m.t[y][x] = k % 2 ? 'l' : 'h'; }
+        // the tree bands: down the west side and across the south, never in a lane, a doorway or the park
+        const doorway = new Set(); for (const b of placed) if (b.door[0] >= 0) for (let j = 1; j <= 3; j++) for (let i = -1; i <= 1; i++) doorway.add(key(b.door[0] + i, b.door[1] + j));
+        const bandS = FH >= 36 ? 6 : FH >= 24 ? 3 : -99, tree = spec.tree || 'E';   // (a short square keeps its bottom row open, before the doors)
+        for (let y = fy + 1; y < Y1; y++) for (let x = fx + 1; x < X1; x++) {
+          if (!(x <= fx + 3 || y >= Y1 - bandS)) continue;
+          if (at(x, y) !== spec.floor || TPL.lane.has(key(x, y)) || doorway.has(key(x, y)) || inPark(x, y)) continue;
+          if ([...gateAt].some((k2) => { const [gx, gy] = k2.split(',').map(Number); return Math.abs(gx - x) + Math.abs(gy - y) <= 2; })) continue;
+          if (hz(x, y) < 0.62) m.t[y][x] = tree; else if (spec.lawn) m.t[y][x] = spec.lawn;
+        }
+        // its own floor, in its region's colour (static/wild.js, `qL`), and its ground the town's (no wild Pokémon on it)
+        m.plazaQ = [fx + 1, fy + 1, X1 - 1, Y1 - 1]; m.plazaLook = spec.look || null;
+        for (let y = fy; y <= Y1; y++) for (let x = fx; x <= X1; x++) if (m.z[y]) m.z[y][x] = spec.zone;
+        // the land round it that the old square left: the region's ground, its trees, the ways through it kept
+        if (spec.oldBox) {
+          const [a0, b0, a1, b1] = spec.oldBox, KEEP = 'PAJQd69UWHOY';
+          for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
+            if (x >= fx && x <= X1 && y >= fy && y <= Y1) continue;
+            const c = at(x, y); if (c !== (spec.outGround || 'G')) continue;
+            if (spec.outTree && hz(x, y) < (spec.outDensity || 0.3) && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => 'PAJQd69UOY'.includes(at(x + a, y + b) || '-'))) m.t[y][x] = spec.outTree;
+          }
+          if (m.props) m.props = m.props.filter((pp) => !(pp.x >= a0 && pp.x <= a1 && pp.y >= b0 && pp.y <= b1 && !(pp.x >= fx && pp.x <= X1 && pp.y >= fy && pp.y <= Y1)));
+          m.monuments = (m.monuments || []).filter((o) => !(o.x >= a0 && o.x <= a1 && o.y >= b0 && o.y <= b1 && !(o.x >= fx && o.x <= X1 && o.y >= fy && o.y <= Y1)));
+        }
+      }
       if (spec.hand) spec.hand(m, { inBox, reserve, key, oldMon, placed });
     }
     // every door its own walkway: from in front of the door (a stall: its counter), the shortest way to the walkways
@@ -3511,6 +3646,10 @@
       const by = old.find((b) => !b.add && b.door[0] >= 0 && Math.abs(n.x - b.door[0]) <= 3 && n.y - b.door[1] >= 0 && n.y - b.door[1] <= 3);
       const d = by && moved.get(key(by.door[0], by.door[1]));
       if (d) { n.x = d[0] + (n.x - by.door[0]); n.y = d[1] + (n.y - by.door[1]); }
+      else {   // (release 48: a stall's keeper goes with the stall, standing where they stood before its counter)
+        const st = old.find((b) => b.placedAs && Math.abs(n.x - (b.x + Math.floor(b.w / 2))) <= Math.floor(b.w / 2) + 1 && n.y - (b.y + b.h - 1) >= 0 && n.y - (b.y + b.h - 1) <= 3);
+        if (st) { const nb = st.placedAs; n.x = nb.x + Math.floor(nb.w / 2) + (n.x - (st.x + Math.floor(st.w / 2))); n.y = nb.y + nb.h - 1 + (n.y - (st.y + st.h - 1)); }
+      }
       if (!(WALK.has(at(n.x, n.y)) && at(n.x, n.y) !== 'O') || blocked(n.x, n.y)) [n.x, n.y] = nearest(n.x, n.y);
     }
     for (const s of m.signs) if (inBox(s.x, s.y)) { if (at(s.x, s.y) !== spec.floor && at(s.x, s.y) !== walkway) [s.x, s.y] = nearest(s.x, s.y); m.t[s.y][s.x] = 'Y'; }
@@ -4156,17 +4295,29 @@
     // Release 45: Voltaris's square (B1): the Poké Center, Pokémart, Tool Shop, the Voltage Dome, Sparkworks Gym and the
     // Training Center round a modern civic park; its lawns keep the Voltaris Labs' wild Pokémon
     { map: 'voltaris', zone: 'voltaris_labs', box: [2, 34, 33, 69], parkPad: 2, floor: 'L', path: 'L', lawn: 'G', tree: 'E', park: (m, cx, cy, rx, ry, inPark) => PARKS.voltaris(m, cx, cy, rx, ry, inPark) },
-    { map: 'valley', zone: 'village', box: [99, 113, 124, 146], floor: 'L', path: 'P', lawn: 'G', tree: 'y', park: PARKS.village },
-    { map: 'emberfall', zone: 'cinderpeak', box: [6, 29, 45, 55], floor: 'L', path: '9', lawn: '1', tree: 'E', park: PARKS.cinderpeak,
+    // (release 48: on the Voltaris template, stretched west and north into the woods; Your House and the Lab move just west)
+    { map: 'valley', zone: 'village', tpl: [93, 106, 33, 42], oldBox: [98, 112, 125, 147], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.village,
+      look: ['cobblestone', '#b3a892', 0.5], outGround: 'G', outTree: 'E', outDensity: 0.25 },
+    // (release 48: the Voltaris template, narrowed and run south into the woods; its basalt wall; the road east kept)
+    { map: 'emberfall', zone: 'cinderpeak', tpl: [4, 27, 33, 42], oldBox: [4, 27, 47, 57], wall: '4', floor: 'L', path: '9', lawn: '1', tree: 'E', park: PARKS.cinderpeak,
+      look: ['brick_running_bond', '#5e463c', 0.55], outGround: '1', outTree: 'E', outDensity: 0.35, paths: [[37, 43, 47, 44, '9']],
       add: [TRAIN('training_ember', 'Cinderpeak Training Center')] },
-    { map: 'azure', zone: 'azureport', box: [3, 82, 36, 97], floor: 'L', path: 'd', lawn: 'G', tree: 'E', park: PARKS.azureport, border: 'E', borderOver: 'S',
+    // (release 48: the Voltaris template as tall as the land between the sea and the docks allows)
+    { map: 'azure', zone: 'azureport', tpl: [2, 81, 33, 17], oldBox: [2, 81, 37, 97], floor: 'L', path: 'd', lawn: 'G', tree: 'E', park: PARKS.azureport,
+      look: ['ceramic_tiles', '#d9c9a6', 0.45], outGround: 'S', outTree: 'f', outDensity: 0.2, paths: [[35, 87, 37, 88, '6']],
       add: [TRAIN('training_azure', 'Azureport Training Center')], outsideOver: ['S', 'G', 'f'] },
-    { map: 'frostveil', zone: 'snowcrest', box: [71, 109, 112, 138], floor: 'L', path: 'P', lawn: 'G', tree: '<', park: PARKS.snowcrest,
+    // (release 48: the Voltaris template, run north into the firs; the cable car station stays where it is)
+    { map: 'frostveil', zone: 'snowcrest', tpl: [77, 98, 33, 42], oldBox: [70, 108, 113, 139], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.snowcrest,
+      look: ['marble', '#dfe7ef', 0.42], outGround: 'G', outTree: 'E', outDensity: 0.3, paths: [[70, 123, 76, 124, 'P'], [110, 123, 113, 124, 'P']],
       fixed: '^cablestation$', pull: '^(Rimehold Gym|Frostspire Arena)$', pullFloor: 'L', outsideOver: ['L', 'G', 'T', 'E', 'K'], awayBox: [118, 104, 150, 122],
       add: [TRAIN('training_frost', 'Snowcrest Training Center')] },
-    { map: 'duskmire', zone: 'murkhollow', box: [41, 56, 83, 85], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.murkhollow,
+    // (release 48: the Voltaris template, narrowed and run north; the clock tower and the old houses there move close by)
+    { map: 'duskmire', zone: 'murkhollow', tpl: [46, 45, 33, 42], oldBox: [40, 55, 84, 86], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.murkhollow,
+      look: ['basalt_flagstones', '#4a5040', 0.45], outGround: 'G', outTree: 'E', outDensity: 0.35, paths: [[40, 73, 45, 74, 'P'], [79, 70, 84, 71, 'P']],
       add: [TRAIN('training_mire', 'Murkhollow Training Center')] },
-    { map: 'solstice', zone: 'sunspire', box: [66, 11, 113, 30], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.sunspire,
+    // (release 48: the Voltaris template inside the city's ring road, as tall as the ring allows)
+    { map: 'solstice', zone: 'sunspire', tpl: [72, 11, 33, 20], oldBox: [66, 11, 113, 30], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.sunspire,
+      look: ['terracotta_tiles', '#e6bd84', 0.35], outGround: 'S', outTree: 'f', outDensity: 0.18, paths: [[66, 20, 71, 21, 'P'], [105, 20, 113, 21, 'P']],
       add: [{ kind: 'gym_dune', name: 'Dunespire Gym', w: 9, h: 5, closed: true }, { kind: 'arena_dune', name: 'Mirage Arena', w: 13, h: 6, closed: true },
         TOOLS('tools_sun', 'Sunspire Poké Tools', ['Sand gets into everything. A Soft Sand Emblem keeps it working for you.', 'Ground and Rock Emblems sell best out here.']), TRAIN('training_sun', 'Sunspire Training Center')],
       outsideOver: ['S', 'G'] },
@@ -4179,7 +4330,9 @@
     // lined with star lamps) meeting round a lawn in the middle, the Statue Of Arceus at its heart, gardens either side,
     // benches facing it. East over the little bridge, the Halo Shrine's terrace: a clean paved court, the shrine at its
     // head, an avenue down from its steps, the four homes (now the approved white townhouses) in pairs either side.
-    { map: 'celestial', zone: 'haloreach', box: [62, 104, 97, 127], floor: 'L', path: 'P', lawn: 'G', tree: 'E',
+    // (release 48, the owner: "fits all": Haloreach on the Voltaris template too, as tall as its island allows)
+    { map: 'celestial', zone: 'haloreach', tpl: [64, 104, 33, 24], oldBox: [62, 104, 97, 127], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.haloreach,
+      look: ['ceramic_tiles', '#8f887c', 0.4], outGround: 'G', paths: [[62, 118, 63, 119, 'L'], [97, 118, 99, 119, 'L'], [97, 106, 97, 107, 'L']],
       prep: (m) => {
         for (let y = 95; y <= 117; y++) for (let x = 100; x <= 121; x++) if (m.t[y][x] !== 'Q') m.t[y][x] = 'L';   // the terrace: one clean paved court
         for (let x = 98; x <= 99; x++) for (const y of [106, 107]) m.t[y][x] = 'Q';
@@ -4188,25 +4341,11 @@
         const sh = m.monuments.find((o) => o.k === 'parthenon' && o.x === 84 && o.y === 104);
         if (sh) { if (m.block) for (let j = sh.y; j < sh.y + sh.h; j++) for (let i = sh.x; i < sh.x + sh.w; i++) m.block.delete(j * m.w + i); sh.x = 105; sh.y = 96; if (m.block) for (let j = sh.y; j < sh.y + sh.h; j++) for (let i = sh.x; i < sh.x + sh.w; i++) m.block.add(j * m.w + i); }
       },
-      at: { gym: [63, 104], arena: [84, 104], training: [62, 111], tools: [62, 122], center: [92, 111], mart: [93, 121] },
       add: [{ kind: 'gym_halo', name: 'Skyhalo Gym', w: 9, h: 5, closed: true }, { kind: 'arena_halo', name: 'Cloudtop Arena', w: 13, h: 6, closed: true },
         TOOLS('tools_halo', 'Haloreach Poké Tools', ['Up here the wind takes everything. A Feather Emblem rides it instead.', 'Fairy and Flying Emblems sell best in the Highlands.']), TRAIN('training_halo', 'Haloreach Training Center')],
       awayAt: [[102, 109], [106, 109], [112, 109], [116, 109]],
-      hand: (m, { oldMon }) => {
-        for (let y = 113; y <= 122; y++) for (let x = 72; x <= 87; x++) m.t[y][x] = 'G';   // the lawn
-        const statue = oldMon.find((o) => o.k === 'statue'); if (statue) putMon(m, statue, 78, 115);
-        const gardens = oldMon.filter((o) => o.k === 'garden'); [[74, 119], [82, 119]].forEach(([x, y], i) => { if (gardens[i]) putMon(m, gardens[i], x, y); });
-        m.decor = m.decor || []; m.block = m.block || new Set();
-        const put = (key, x, y, s = 1) => { m.decor.push({ key, x, y, s }); m.block.add(y * m.w + x); };
-        for (const [x, y] of [[78, 106], [81, 106], [78, 110], [81, 110], [71, 112], [88, 112], [71, 123], [88, 123], [76, 125], [83, 125], [64, 117], [68, 117], [64, 120], [68, 120], [91, 117], [95, 117], [91, 120], [95, 120],
-          [109, 104], [112, 104], [109, 115], [112, 115]]) put('p_r8_star_lamp', x, y, 0.9);
-        for (const x of [75, 84]) { put('p_park_bench', x, 112, 0.9); put('p_park_bench', x, 123, 0.9); }
-        for (const [x, y] of [[65, 109], [69, 109], [88, 110], [92, 110], [93, 114], [97, 114], [93, 124], [97, 124], [63, 115], [67, 115], [62, 125], [66, 125], [108, 101], [113, 101]]) put('p_stone_urn_with_flowers', x, y, 0.8);
-        put('p_r8_floating_crystal', 107, 104, 0.9);
-        const npcAt = (id, x, y, dir) => { const n = m.npcs.find((q) => q.id === id); if (n) { n.x = x; n.y = y; if (dir) n.dir = dir; } };
-        npcAt('joy', 94, 114, 'down'); npcAt('halochansey', 96, 114, 'down'); npcAt('clerk', 96, 124, 'down'); npcAt('skysage', 89, 116, 'left');
-        npcAt('cloudgirl', 80, 121, 'down'); npcAt('togekiss', 79, 113, 'left'); npcAt('bridgekeeper', 60, 117, 'right');
-      } },
+    },
+
   ];
 
   function build() {
