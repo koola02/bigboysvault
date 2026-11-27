@@ -993,7 +993,7 @@
     // release 48 (the owner: "Pier bricks should only be applied to small narrow walking path beside the roads. So the walking
     // path is highlighted - not the entire city. Dont add pier bricks on grassy area or parks"): the pier's brick only on the
     // pavement strips along the roads (within two squares of one), never in the parks, the desert park or the squares
-    if (ground === 'cL' && m.city && !/^(circuit_park|rustbelt)$/.test((m.z[y] && m.z[y][x]) || '')) {
+    if (ground === 'cL' && m.city && !/^(circuit_park|rustbelt|ironport)$/.test((m.z[y] && m.z[y][x]) || '') && !(x >= 114 && y >= 118)) {
       const rd = (a, b) => { const r = m.t[b]; const t = r && r[a]; return t === 'A' || t === 'J'; };
       if (rd(x - 1, y) || rd(x + 1, y) || rd(x, y - 1) || rd(x, y + 1) || rd(x - 2, y) || rd(x + 2, y) || rd(x, y - 2) || rd(x, y + 2)) ground = 'bL';
     }   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
