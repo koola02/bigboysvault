@@ -115,11 +115,32 @@ def pavilion(x, y):
     return ''.join(o)
 
 def deck(x, y, w, h):
-    o = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#a88a64"/>']
-    for k in range(int(x) + 6, int(x + w), 8): o.append(f'<rect x="{k}" y="{y}" width="1.2" height="{h}" fill="rgba(0,0,0,.18)"/>')
-    o.append(f'<rect x="{x}" y="{y}" width="{w}" height="3" fill="#4b525a"/><rect x="{x}" y="{y}" width="3" height="{h}" fill="#4b525a"/><rect x="{x+w-3}" y="{y}" width="3" height="{h}" fill="#4b525a"/>')
-    for k in range(int(x), int(x + w), 12): o.append(f'<rect x="{k}" y="{y-8}" width="2" height="10" fill="#4b525a"/>')
-    o.append(f'<rect x="{x}" y="{y+h}" width="{w}" height="10" fill="#6c5a44"/><rect x="{x}" y="{y+h+10}" width="{w}" height="5" fill="rgba(0,0,0,.25)"/>')
+    """The ridge's viewing deck: a raised timber platform on a stone base with steel posts, its edge face showing its
+    thickness, planks in perspective, a glass balustrade with steel posts and handrail on its open sides, two coin
+    telescopes facing the city, a bench, a planter and a sign."""
+    o = []
+    o.append(f'<rect x="{x+6}" y="{y+h+6}" width="{w}" height="22" fill="rgba(0,0,0,.28)"/>')                       # its shadow on the slope
+    o.append(f'<rect x="{x+4}" y="{y+h+8}" width="{w-8}" height="14" fill="url(#stone)"/><rect x="{x+4}" y="{y+h+8}" width="{w-8}" height="2" fill="#cfc6b6"/>')   # the stone base
+    for px in range(int(x) + 14, int(x + w) - 8, 46):                                                                 # steel posts under its edge
+        o.append(f'<rect x="{px}" y="{y+h+2}" width="5" height="12" fill="#5c646c"/><rect x="{px}" y="{y+h+2}" width="1.5" height="12" fill="#9aa2aa"/>')
+    o.append(f'<rect x="{x}" y="{y+h-2}" width="{w}" height="9" fill="#6a4e34"/><rect x="{x}" y="{y+h-2}" width="{w}" height="2" fill="#8a6a48"/>')   # the deck's edge face
+    o.append(f'<rect x="{x+w}" y="{y}" width="6" height="{h+7}" fill="#4e3826"/>')                                     # its shaded side
+    gtop = f'<linearGradient id="dk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b48e62"/><stop offset="1" stop-color="#94724c"/></linearGradient>'
+    o.append(f'<defs>{gtop}</defs><rect x="{x}" y="{y}" width="{w}" height="{h-2}" fill="url(#dk)"/>')
+    for k in range(int(y) + 5, int(y + h - 2), 6):                                                                    # the planks, their joints and grain
+        o.append(f'<rect x="{x}" y="{k}" width="{w}" height="1" fill="rgba(60,40,20,.35)"/>')
+        o.append(f'<rect x="{x + ((k * 37) % int(w - 30))}" y="{k-3}" width="22" height="0.8" fill="rgba(255,240,210,.18)"/>')
+    for k in range(int(x) + 40, int(x + w), 60): o.append(f'<rect x="{k}" y="{y}" width="1" height="{h-2}" fill="rgba(60,40,20,.25)"/>')
+    # the balustrade: glass panels between steel posts, a handrail, on the open (north and west) sides
+    o.append(f'<rect x="{x}" y="{y-12}" width="{w}" height="12" fill="rgba(200,228,240,.35)"/><rect x="{x}" y="{y-12}" width="{w}" height="1.2" fill="rgba(255,255,255,.7)"/>')
+    o.append(f'<rect x="{x-2}" y="{y-14}" width="{w+4}" height="3" fill="#8a9298"/><rect x="{x-2}" y="{y-14}" width="{w+4}" height="1" fill="#d6dce0"/>')
+    for k in range(int(x), int(x + w) + 1, 22): o.append(f'<rect x="{k-1}" y="{y-14}" width="2.4" height="15" fill="#5c646c"/>')
+    o.append(f'<rect x="{x-2}" y="{y-14}" width="3" height="{h+2}" fill="#5c646c"/><rect x="{x}" y="{y-12}" width="2" height="{h}" fill="rgba(200,228,240,.3)"/>')
+    for tx in (x + 28, x + w - 40):                                                                                   # coin telescopes
+        o.append(f'<rect x="{tx-1.5}" y="{y+4}" width="3" height="12" fill="#3c4246"/><rect x="{tx-6}" y="{y-2}" width="12" height="7" rx="2" fill="#2f6f8a"/><rect x="{tx+5}" y="{y}" width="4" height="3" fill="#1f4a5c"/><rect x="{tx-4}" y="{y+15}" width="8" height="2" fill="#3c4246"/>')
+    o.append(spr('p_park_bench', x + w * 0.5, y + h - 8, 0.45))
+    o.append(f'<rect x="{x+w-22}" y="{y+h-26}" width="16" height="12" rx="2" fill="#7a8a6a"/><circle cx="{x+w-14}" cy="{y+h-30}" r="9" fill="#5c8a46"/><circle cx="{x+w-17}" cy="{y+h-33}" r="5" fill="#76a85a"/>')   # a planter
+    o.append(f'<rect x="{x+8}" y="{y+h-20}" width="22" height="12" fill="#3c4148"/><rect x="{x+18}" y="{y+h-8}" width="2" height="6" fill="#3c4148"/><text x="{x+19}" y="{y+h-11}" text-anchor="middle" font-family="Arial" font-size="6" font-weight="700" fill="#fff">VIEW</text>')
     return ''.join(o)
 
 def build():
