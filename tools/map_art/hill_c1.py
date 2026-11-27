@@ -180,7 +180,7 @@ def build():
     palms = ['t_coconut_palm_0', 't_coconut_palm_1', 't_coconut_palm_2', 't_date_palm_0', 't_date_palm_1', 't_date_palm_2']
     top_y, bot_y = by0, 47 * S
     def kind(x, y):
-        t = (y - top_y) / (bot_y - top_y); pr = min(1, max(0, (t - 0.38) / 0.5))
+        t = (y - top_y) / (bot_y - top_y); pr = 0
         return rnd.choice(palms) if rnd.random() < pr else rnd.choice(forest)
     def near_seg(x, y, pts, r):
         for (ax, ay), (bx2, by2) in zip(pts, pts[1:]):
@@ -220,15 +220,24 @@ def build():
             if clear(x, y): planted.append((x, y, kind(x, y)))
     for y in range(int(3 * S), int(40 * S), int(0.9 * S)):   # the left side: palms and sakura, palms only lower down
         for k, x in enumerate((0.6 * S, 1.7 * S, 2.8 * S)):
-            key = rnd.choice(palms) if y > 30 * S else ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'][(int(y / S) + k) % 6]
+            key = ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'][(int(y / S) + k) % 6]
             planted.append((x + rnd.uniform(-5, 5), y + k * 4, key))
     d1 = 42 * S
-    o.append(f'<rect x="0" y="{d1-2.6*S}" width="{W-2*S}" height="{8.6*S}" fill="url(#lawn)"/><path d="M0,{d1+6*S} Q{W*0.3},{d1+8*S} {W*0.55},{d1+6*S} T{W-2*S},{d1+7*S} L{W-2*S},{H} L0,{H} Z" fill="#e6cf9a"/>')
-    for row, yy in enumerate((d1 + 0.4 * S, d1 + 2.0 * S, d1 + 3.6 * S, d1 + 5.2 * S)):   # down into D1: palms only
-        x = 0.6 * S + (row % 2) * 0.7 * S
-        while x < W - 2.6 * S:
-            if math.hypot(x - 25.5 * S, yy - 37.4 * S) > 4 * S: planted.append((x + rnd.uniform(-4, 4), yy + rnd.uniform(-4, 4), rnd.choice(palms)))
-            x += 1.5 * S + row * 0.35 * S
+    # (the owner: "The transition of c1 and d1 should be smooth"): the lawn thins to dry grass, then to sand, over five
+    # squares, its edge wandering; tufts of grass stray onto the sand; one fringe of palms along the edge
+    o.append(f'<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f7f3a"/><stop offset=".35" stop-color="#7f9a4c"/><stop offset=".6" stop-color="#b9b06a"/><stop offset=".85" stop-color="#dcc88e"/><stop offset="1" stop-color="#e6cf9a"/></linearGradient></defs>')
+    o.append(f'<rect x="0" y="{d1-2.6*S}" width="{W-2*S}" height="{3*S}" fill="url(#lawn)"/>')
+    o.append(f'<rect x="0" y="{d1+0.3*S}" width="{W-2*S}" height="{5.5*S}" fill="url(#fade)"/><rect x="0" y="{d1+5.8*S}" width="{W-2*S}" height="{H-d1-5.8*S}" fill="#e6cf9a"/>')
+    for k in range(70):   # the wandering edge: patches of grass reaching into the sand, sand reaching into the grass
+        x, y = rnd.uniform(0, W - 2 * S), d1 + rnd.uniform(1.2, 6.5) * S; t = (y - d1) / (6.5 * S)
+        col = '#7f9a4c' if rnd.random() > t else '#e2cc94'
+        o.append(f'<ellipse cx="{x}" cy="{y}" rx="{rnd.uniform(0.6, 1.8)*S}" ry="{rnd.uniform(0.3, 0.7)*S}" fill="{col}" opacity=".7"/>')
+    for k in range(90):   # tufts of grass straying out onto the sand
+        x, y = rnd.uniform(0.3 * S, W - 2.4 * S), d1 + rnd.uniform(2.5, 9) * S
+        o.append(''.join(f'<path d="M{x+i*3},{y} q{(i-1)*2},-6 {(i-1)*4},-9" stroke="#7a8f44" stroke-width="1.6" fill="none"/>' for i in range(3)))
+    x = 1.0 * S
+    while x < W - 2.6 * S:   # one fringe of palms along the edge where the grass meets the sand
+        planted.append((x + rnd.uniform(-6, 6), d1 + 2.2 * S + rnd.uniform(-8, 8), rnd.choice(palms))); x += 1.7 * S + rnd.uniform(0, 0.5 * S)
     for x, y, key in sorted(planted, key=lambda q: q[1]):
         o.append(spr(key, x, y, (0.5 if 'palm' in key else 0.46) + rnd.random() * 0.1))
     o.append(f'<text x="{W/2}" y="{d1+11*S}" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#8a6a3a">D1: the desert park continues here</text>')
@@ -236,7 +245,7 @@ def build():
     for look, x, y, row in (('hiker', 9 * S, 31 * S, 1), ('scientist', 6 * S, 6.4 * S, 1), ('trainerf', 8 * S, 6.6 * S, 0), ('shopper2', 15 * S, 10.6 * S, 0), ('villager1', 18 * S, 10.8 * S, 2),
                             ('jogger', 23 * S, 29.6 * S, 2), ('marina', 21 * S, 25 * S, 1), ('elder', 4 * S, 41 * S, 0), ('skater', 13.8 * S, 17.4 * S, 3), ('trainerm', 22.5 * S, 39 * S, 0)):
         o.append(guy(look, x, y, row))
-    o.append(f'<rect x="0" y="{H}" width="{W}" height="60" fill="rgba(30,30,32,.92)"/><text x="16" y="{H+26}" font-family="Arial" font-size="18" font-weight="700" fill="#fff">C1 design, revised: our approved trees only, palms and sakura dense on the left, the forest running on into D1</text><text x="16" y="{H+48}" font-family="Arial" font-size="14" fill="#ddd">Stone retaining wall and sidewalk at its base; paths and stone stairs climbing the terraces; a stream falling terrace to terrace; footbridges; a solid pavilion and a viewing deck on the ridge; our trees in rows, avenues and groves, turning to palms toward D1; tourists</text>')
+    o.append(f'<rect x="0" y="{H}" width="{W}" height="60" fill="rgba(30,30,32,.92)"/><text x="16" y="{H+26}" font-family="Arial" font-size="18" font-weight="700" fill="#fff">C1 design, round 4: forest inside, palms only on the edges, a smooth grass-to-sand fade into D1</text><text x="16" y="{H+48}" font-family="Arial" font-size="14" fill="#ddd">Stone retaining wall and sidewalk at its base; paths and stone stairs climbing the terraces; a stream falling terrace to terrace; footbridges; a solid pavilion and a viewing deck on the ridge; our trees in rows, avenues and groves, turning to palms toward D1; tourists</text>')
     o.append('</svg>')
     return ''.join(o)
 
