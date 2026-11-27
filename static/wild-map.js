@@ -1644,10 +1644,16 @@
     for (const [x, y] of [[90, 13]]) set(m, x, y, '|');
     sign(97, 29, 'Skyline Rooftops. Roof gardens above the city: the escalator is straight ahead.');
     // ---------------------------------------------------------------- Gigawatt Plant (north-east, behind the beach shops)
-    for (const [x, y] of [[120, 4], [132, 4], [141, 4]]) shut(building(x, y, 9, 9, 'cooling', 'Cooling Tower'));
-    shut(building(120, 17, 11, 6, 'turbine', 'Turbine Hall'));
+    // (release 48, the owner: "Compress the factory related buildings at the top and add tall walls around them as they are
+    // not intended to be passable or entry"): the three cooling towers side by side, the Turbine Hall below them, a
+    // transformer yard beside it, all inside one compound of tall concrete walls with no way in (static/wild.js draws them)
+    for (const [x, y] of [[118, 3], [128, 3], [138, 3]]) shut(building(x, y, 9, 9, 'cooling', 'Cooling Tower'));
+    shut(building(119, 12, 11, 6, 'turbine', 'Turbine Hall'));
     for (let x = 118; x < 152; x += 8) if (at(x, 26) === 'G') set(m, x, 26, '|');
-    patches(m, 133, 14, 18, 16, 5, 731); patches(m, 116, 25, 34, 6, 3, 732); patches(m, 116, 34, 19, 5, 2, 733);
+    patches(m, 133, 21, 18, 9, 4, 731); patches(m, 116, 25, 34, 6, 3, 732); patches(m, 116, 34, 19, 5, 2, 733);
+    m.compound = [[117, 2, 148, 19]];
+    for (let y = 2; y <= 19; y++) for (let x = 117; x <= 148; x++) if (at(x, y) !== 'H') set(m, x, y, 'L');
+    m._plantYard = [[133, 16], [139, 16], [145, 16]];
     npc('engineer', 138, 26, 'hiker', 'left', ['The plant powers the whole city. The Pokémon round here are full of static. Careful.']);
     // ---------------------------------------------------------------- Ironport: the waterfront district (south-east)
     // Warehouses and offices on the north side, a market and fast food in the middle, the dock grounds (long grass,
@@ -1674,7 +1680,7 @@
       for (let x = 116; x <= 124; x++) m.t[133][x] = 'L';                                                  // the waterfront walk
       for (const [x, y] of [[117, 124], [119, 128], [122, 125], [117, 131], [121, 131]]) m.t[y][x] = 'E';
       m.brick = [[125, 122, 153, 133], [126, 134, 133, 146]];
-      for (const [x, name, tint, d] of [[126, 'Ironport Warehouse 1', '#7a5a3a', 'warehouse_open1'], [137, 'Ironport Warehouse 2', '#3a5a7a', 'warehouse_open2']]) shut(Object.assign(building(x, 122, 10, 6, 'warehouse', name), { sign: name.toUpperCase(), tint, design: d }));   // (release 46: doors open, the stock inside)
+      for (const [x, name, tint, d] of [[126, 'Ironport Warehouse 1', '#7a5a3a', 'warehouse_open1'], [137, 'Ironport Warehouse 2', '#3a5a7a', 'warehouse_open2']]) shut(Object.assign(building(x, 125, 10, 3, 'warehouse', name), { sign: name.toUpperCase(), tint, design: d }));   // (release 46: doors open, the stock inside; release 48, the owner: "Half of the back of the warehouse should be passable": it stands on its front half, one walks behind it)
       m.containers = [];   // [x, y, colour index, stacked high]
       for (let y = 123; y <= 131; y += 2) for (let x = 148; x <= 152; x += 4) m.containers.push([x, y, (x + y) % 6, y % 4 === 1 ? 3 : 2]);
       for (let x = 126; x <= 146; x += 4) m.containers.push([x, 130, (x * 3) % 6, x % 8 === 2 ? 2 : 1]);
@@ -1830,10 +1836,13 @@
       // (release 46, the owner: "The flower beds dont match the parks color and theyre disorganized. Put them side by side on a
       // strategic location and replace the color of their base to something gray concrete ... grasses around them too and 1
       // tree"): two rows of beds side by side on the lawn beside the pond walk, ornamental grass round them, a tree at each row's end
-      for (const [x0, y, n] of [[42, 126, 4], [42, 143, 4]]) {
-        for (let k = 0; k < n; k++) { m._gardenBeds.push([x0 + k * 3, y, false]); for (let j = 0; j < 3; j++) m.t[y][x0 + k * 3 + j] = 'G'; }
-        for (let x = x0 - 1; x <= x0 + n * 3; x++) for (const yy of [y - 1, y + 1]) if (inP(x, yy) && m.t[yy][x] === 'G') m.t[yy][x] = 'R';
-        if (inP(x0 + n * 3 + 1, y) && 'GRF'.includes(m.t[y][x0 + n * 3 + 1])) m.t[y][x0 + n * 3 + 1] = 'E';
+      // (release 48, the owner: "A flower bed is blocking the walk path in D2 block and another one in the entrance going to
+      // the c2. Remove it and reconnect the path. Keep the empty space grass land for now with trees on the edge of the
+      // road"): no beds; open lawn; the walks run through again; trees along the park's edges by the roads
+      for (const [a0, a1, b0, b1] of [[38, 73, 120, 121], [38, 39, 120, 149]]) for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
+        if (!inP(x, y) || !'GRFBK'.includes(m.t[y][x])) continue;
+        const onWalk = [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].some(([a2, b2]) => m.t[y + b2] && 'LPQ'.includes(m.t[y + b2][x + a2]));
+        m.t[y][x] = !onWalk && (x + y) % 2 === 0 ? 'E' : 'G';
       }
       // rock outcrops as a wall along parts of the park's edges to the street: not every edge can be walked into; the
       // entrances (where the walks meet the street) stay open, with room either side
@@ -1908,6 +1917,8 @@
     for (const [x, y, k] of m._parkFurniture || []) { m.props.push({ x, y, k }); m.block.add(y * 180 + x); used.add(y * 180 + x); }   // release 45: the park's benches and lamps
     m.decor = [...(m._decor || []), ...(m._dockDecor || [])].map(([key, x, y, s]) => { m.block.add(y * 180 + x); used.add(y * 180 + x); return { key, x, y, s }; });   // release 46: placed approved pictures
     for (const [x, y, , hi] of m.containers || []) for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); }   // the containers are solid
+    for (const [x0, y0, x1, y1] of m.compound || []) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { m.block.add(y * 180 + x); used.add(y * 180 + x); }   // release 48: the plant's walled compound: no way in
+    for (const [x, y] of m._plantYard || []) m.decor.push({ key: 'p_r6_power_pylon', x, y, s: 0.9 });
     m.monuments = m.monuments || [];
     for (const [x, y, tree] of m._gardenBeds || []) { for (let k = 0; k < 3; k++) if (m.t[y] && 'GRFB'.includes(m.t[y][x + k])) m.t[y][x + k] = 'G'; if (![0, 1, 2].every((k) => m.t[y] && m.t[y][x + k] === 'G')) continue; m.monuments.push({ k: 'citybed', x, y, w: 3, h: 1, tree, grey: true }); for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); } }   // release 45: the gardens' flower beds
     const isRoad = (x, y) => at(x, y) === 'A' || at(x, y) === 'J';
@@ -1940,7 +1951,7 @@
     // Traffic lights on the four corners of every junction (their lights follow the junction's own timing).
     m.junctions.forEach(([jx, jy], j) => { for (const [x, y, axis] of [[jx - 1, jy - 1, 'ns'], [jx + 2, jy - 1, 'ew'], [jx - 1, jy + 2, 'ew'], [jx + 2, jy + 2, 'ns']]) if (at(x, y) === 'L') { m.props.push({ x, y, k: 'tlight', j, axis }); used.add(y * 180 + x); m.block.add(y * 180 + x); } });
     // Bus stops on the avenues and Beach Boulevard.
-    for (const x of [...AV, BLVD]) for (const y of [52, 98, 138]) prop(x - 1, y, 'busstop');
+    for (const x of [...AV, BLVD]) for (const y of [52, 98, 138]) { if (WALK.has(at(x - 2, y)) && WALK.has(at(x - 1, y))) prop(x - 2, y, 'busstop'); }   // (release 48, the owner: "The bus waiting sheds are touching the road": a step back from the kerb, the kerb side left to walk)
     // Café tables in front of the places that eat and drink.
     for (const b of m.buildings) if (['cafe2', 'seafood', 'icecream', 'fastfood'].includes(b.kind) || /CAFE|BAKERY|DELI|JUICE|TACOS/.test(b.shop || '')) for (const x of [b.x, b.x + b.w - 1]) if (WALK.has(at(x, b.y + b.h + 1))) prop(x, b.y + b.h, 'parasol', { r: 0, c: Math.floor(rp() * 5) });
     // Open pavement in the middle of the blocks: lawns with trees and benches; in the docks, a car park and containers.
@@ -3663,7 +3674,7 @@
   const DENSE = {
     tower: [['office_glass', 4, 9], ['office_glass', 5, 10], ['office_glass', 6, 10], ['office_glass', 9, 10], ['office_green', 5, 12], ['office_tower', 6, 12], ['sky', 4, 11], ['sky', 5, 12], ['sky', 6, 12], ['hotel', 6, 10], ['hotel', 7, 9]],
     mid: [['condo_cafe', 5, 10], ['condo_cafe', 6, 10], ['condo_bakery', 5, 10], ['condo_bakery', 6, 10], ['condo_flowers', 5, 10], ['condo_flowers', 6, 10], ['apartment', 8, 8]],
-    shop: [['conv', 5, 3], ['store_fashion', 5, 3], ['fastfood', 4, 3], ['fastfood', 5, 3], ['gear', 4, 3], ['gear', 5, 3], ['store_tech', 5, 3], ['store_bubbletea', 5, 3], ['konbini', 5, 3], ['icecream', 5, 3], ['pokegoods', 5, 3], ['boutique', 4, 3], ['store_bakery', 4, 3], ['seafood', 5, 3], ['store_grill', 3, 4]],
+    shop: [['conv', 5, 3], ['store_fashion', 5, 3], ['fastfood', 4, 3], ['fastfood', 5, 3], ['gear', 4, 3], ['gear', 5, 3], ['store_tech', 5, 3], ['store_bubbletea', 5, 3], ['konbini', 5, 3], ['icecream', 5, 3], ['pokegoods', 5, 3], ['boutique', 4, 3], ['store_bakery', 4, 3], ['seafood', 5, 3], ['store_grill', 3, 4]],   // (release 48: the grills are replaced after the layout is made, below, so the layout itself stays as it is)
   };
   // Release 45 (the owner, 27 Nov 2026: "the patches of grass and bricks do not make sense as grass doesnt grow on bricks.
   // Fill in the entire area where grass is supposed to grow and fill in those where bricks are supposed to be, in a
@@ -3717,6 +3728,9 @@
     const put = (x) => { for (const xx of [x - 1, x, x + 1]) stairs.add(xx); };
     for (const x of need) { for (let d = 0; d < 6; d++) { if (ok(x + d)) { put(x + d); break; } if (ok(x - d)) { put(x - d); break; } } }
     for (const x of need) if (ok(x)) put(x);
+    // (release 48, the owner: "Make sure all road sides have enough small walkable space and theres no blockage - including
+    // elevated roads (stairs)"): the pavements alongside every ramp go on up and down the wall by their own steps
+    for (const r of ramps) for (const x of [r - 2, r - 1, r + 2, r + 3]) if (x >= 0 && x <= 157 && m.t[Y][x] === 'L' && m.t[Y + 1] && WALK.has(m.t[Y + 1][x]) && WALK.has(m.t[Y - 1][x])) stairs.add(x);
     // and a flight every block or so, between the avenues
     for (const [a, b] of [[2, 33], [36, 73], [76, 113], [116, 155]]) for (const f of [0.3, 0.7]) { const x0 = Math.round(a + (b - a) * f); for (let d = 0; d < 6; d++) { if (ok(x0 + d)) { put(x0 + d); break; } if (ok(x0 - d)) { put(x0 - d); break; } } }
     m.block = m.block || new Set();
@@ -3728,6 +3742,12 @@
     m.monuments = (m.monuments || []).filter((mo) => !(mo.y === Y && mo.x <= 157));
     for (const n of m.npcs) if (n.y === Y && n.x <= 157) n.y = Y - 1;
     m.terrace = { y: Y, x0: 0, x1: 157, ramps, stairs: [...stairs].sort((a, b) => a - b) };
+    // (release 48, the owner: "The fences and wall of the elevated road ... You can pass through them. They should be solid
+    // ... The elevated road sides should be passable as well"): each ramp's barriers are walls between the road and the
+    // pavement beside it: nobody crosses them, and the pavements alongside stay open to walk
+    m.edgeBlock = m.edgeBlock || new Set();
+    const wall = (a, b, c, d) => { m.edgeBlock.add(`${a},${b}|${c},${d}`); m.edgeBlock.add(`${c},${d}|${a},${b}`); };
+    for (const r of ramps) for (let y = Y; y <= Y + 5; y++) { wall(r - 1, y, r, y); wall(r + 1, y, r + 2, y); }
   }
   // Release 46 (the owner's approved C1 design, tools/map_art/hill_c1.py, round 4): C1 as a Hong Kong-style terraced
   // hillside forest. Stone-walled terraces stepping up to a ridge; a sunken stream falling terrace to terrace into a pool;
@@ -3738,50 +3758,77 @@
   // static/wild.js draws the terraces, stream, paths, stairs, bridges, wall, fade and deck (hillDraw).
   function cityHill(m) {
     if (!m || m.id !== 'voltaris') return;
+    // Release 48 (the owner, 28 Nov 2026, on the hill as built: "no passable entrance ... aside from the stairs ... allocate
+    // a new clear entrance on the right side ... Fix the double number of street lights and the benches should be facing
+    // east ... Just completely close the stairs entrance ... Extend the top hill a bit more ... Edges of each cliffs level
+    // should not be passable ... Stairs doesnt align with the direction of the walk path ... Remove a few trees ... darken the
+    // lower levels on the back of the hills ... Little bridges over the little river looks off ... Dont extend the river on
+    // the top hill - also it looks like a canal, not a river"): the ways onto the hill are the lawn at its foot and a wide
+    // way in from the avenue on the east; the steps down from the street above are gone; every terrace's edge is solid
+    // except where a trail climbs it by a flight of steps laid along the trail; the top is larger; the stream rises from a
+    // spring halfway up, a natural brook with rocky banks, falling twice, crossed by one stone bridge on the low walk.
     const W = m.w, key = (x, y) => y * W + x, r = rand(4646), at = (x, y) => (m.t[y] ? m.t[y][x] : undefined);
     const BX0 = 0.4, BY0 = 80.6, BX1 = 31.4, BY1 = 117.4, CX = 13, CY = 90;
     m.block = m.block || new Set();
-    // the old lawn's benches and planter trees go (the hill has its own; the sidewalk keeps the street's)
-    if (m.props) m.props = m.props.filter((pp) => { const inC1 = pp.x <= 31 && pp.y >= 81 && pp.y <= 125 && !(pp.y >= 123 && pp.x >= 17); if (inC1) m.block.delete(key(pp.x, pp.y)); return !inC1; });
+    // the old lawn's benches and planter trees go, and the sidewalk's benches that faced into the walk
+    if (m.props) m.props = m.props.filter((pp) => { const inC1 = (pp.x <= 31 && pp.y >= 81 && pp.y <= 125 && !(pp.y >= 123 && pp.x >= 17)) || (pp.k === 'bench' && pp.x >= 32 && pp.x <= 33 && pp.y >= 81 && pp.y <= 119); if (inC1) m.block.delete(key(pp.x, pp.y)); return !inC1; });
     m.monuments = (m.monuments || []).filter((mo) => !(mo.x <= 31 && mo.y >= 81 && mo.y <= 122));
-    const rings = [[0.80, 34], [0.62, 38], [0.44, 40], [0.26, 42]].map(([f, face], k) => {
+    if (m.terrace) { const gone = m.terrace.stairs.filter((x) => x <= 31); m.terrace.stairs = m.terrace.stairs.filter((x) => x > 31); for (const x of gone) m.block.add(key(x, 80)); }   // the steps down from the street above: closed
+    const rings = [[0.86, 34], [0.70, 38], [0.55, 40], [0.40, 42]].map(([f, face], k) => {
       const rx = (BX1 - BX0) * f * 0.62, ry = (BY1 - BY0) * f * 0.52, pts = [];
-      for (let a = 0; a < 360; a += 15) { const rr = a * Math.PI / 180, wob = 1 + 0.08 * Math.sin(3 * rr + k) + 0.05 * Math.cos(5 * rr); pts.push([CX + Math.cos(rr) * rx * wob, CY + Math.sin(rr) * ry * wob + (1 - f) * 1.25]); }
+      for (let a = 0; a < 360; a += 15) { const rr = a * Math.PI / 180, wob = 1 + 0.07 * Math.sin(3 * rr + k) + 0.04 * Math.cos(5 * rr); pts.push([CX + Math.cos(rr) * rx * wob, CY + Math.sin(rr) * ry * wob + (1 - f) * 1.25]); }
       return { pts, lower: pts.slice(0, 13), face: face / 32 };
     });
-    const stream = [[10, 87], [12, 91], [11, 95], [14, 99], [16, 104], [19, 108], [22, 112], [25, 115]], pool = [25.5, 115.4, 2.79, 1.46];
-    const paths = [[[2, 116], [6, 113], [9, 109], [7, 105], [10, 101]], [[29, 111], [24, 108], [21, 103], [23, 98], [19, 93]], [[10, 101], [15, 97], [19, 93]]];
-    const stairs = [[[10, 101], [9, 95]], [[19, 93], [16, 87.5]], [[6, 113], [3, 118]], [[29, 111], [30.8, 116]]];
     const segDist = (px, py, pts) => { let best = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)); best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy)); } return best; };
-    const cross = (a, b, c, d) => { const r1 = [b[0] - a[0], b[1] - a[1]], r2 = [d[0] - c[0], d[1] - c[1]], den = r1[0] * r2[1] - r1[1] * r2[0]; if (Math.abs(den) < 1e-9) return null; const t = ((c[0] - a[0]) * r2[1] - (c[1] - a[1]) * r2[0]) / den, u = ((c[0] - a[0]) * r1[1] - (c[1] - a[1]) * r1[0]) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + r1[0] * t, a[1] + r1[1] * t] : null; };
+    const unit = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+    const cross = (a, b, c, d) => { const r1 = [b[0] - a[0], b[1] - a[1]], r2 = [d[0] - c[0], d[1] - c[1]], den = r1[0] * r2[1] - r1[1] * r2[0]; if (Math.abs(den) < 1e-9) return null; const t = ((c[0] - a[0]) * r2[1] - (c[1] - a[1]) * r2[0]) / den, u = ((c[0] - a[0]) * r1[1] - (c[1] - a[1]) * r1[0]) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + r1[0] * t, a[1] + r1[1] * t, unit(a, b)] : null; };
+    // the trails (squares; the design's frame): the west trail from the lawn at the foot to the top, the east trail in from
+    // the avenue to the top, the low walk across the foot of the hill and over the brook
+    const paths = [
+      [[4, 118], [5, 114], [7, 110], [7.4, 106], [8.8, 102], [10, 98.5], [11, 95.5]],
+      [[33.5, 100], [28, 100], [25.5, 98.6], [22.6, 96.6], [20, 94.6], [17.6, 92.4]],
+      [[7, 110], [12, 110.6], [17, 110.6], [22, 110.2], [26.4, 109], [28.4, 104], [28, 100]],
+    ];
+    const ENTRY = [31, 99, 101];   // the way in through the east wall: x, from row, to row
+    // the brook: a spring halfway up (never on the top), winding down to the pool, sampled smooth, its width varying
+    const ctrl = [[13.6, 101.4], [14.3, 103.6], [15.6, 106], [17.8, 108], [20.4, 110.4], [22.6, 112.6], [24.4, 114.3], [25.3, 115.2]];
+    const brook = [];
+    for (let i = 0; i < ctrl.length - 1; i++) {
+      const p0 = ctrl[Math.max(0, i - 1)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
+      for (let k = 0; k < 8; k++) { const t = k / 8, t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); const n = brook.length; brook.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1]), 0.5 + 0.18 * Math.min(1, n / 10) + 0.1 * Math.sin(n * 0.55)]); }
+    }
+    brook.push([...ctrl[ctrl.length - 1], 0.75]);
+    const bline = brook.map(([x, y]) => [x, y]), pool = [25.6, 115.5, 2.7, 1.45];
     const hits = (A, B) => { const out = []; for (let i = 0; i < A.length - 1; i++) for (let j = 0; j < B.length - 1; j++) { const p = cross(A[i], A[i + 1], B[j], B[j + 1]); if (p) out.push(p); } return out; };
-    const inBox = (x, y) => x >= 1 && x <= 30 && y >= 81 && y <= 117;
-    const walks = [...paths, ...stairs], onWalk = (x, y) => walks.some((pp) => segDist(x + 0.5, y + 0.5, pp) < 0.75);
-    // where the stream falls over a terrace wall, and where a path climbs one (a flight of steps)
-    const falls = [], flights = [];
-    for (const rg of rings) { for (const p of hits(stream, rg.lower)) falls.push([p[0], p[1], rg.face]); for (const pp of paths) for (const p of hits(pp, rg.lower)) flights.push([p[0], p[1], rg.face]); }
-    // the footbridges: where a path meets the stream, and the design's three more across it
-    const streamX = (y) => { for (let i = 0; i < stream.length - 1; i++) { const [ax, ay] = stream[i], [bx, by] = stream[i + 1]; if (y >= ay && y <= by) return ax + (bx - ax) * (y - ay) / (by - ay); } return null; };
-    const bridges = [];
-    for (const pp of paths) for (const p of hits(pp, stream)) bridges.push([p[0], Math.floor(p[1])]);
-    for (const y of [95.6, 105.5, 111.6]) bridges.push([streamX(y), Math.floor(y)]);
-    const onBridge = (x, y) => bridges.some(([bx, by]) => y === by && x >= Math.floor(bx) - 1 && x <= Math.floor(bx) + 1);
-    // the stream's bed, the pool, the terrace walls and the east wall: solid, except where a path, a flight or a bridge crosses
+    // the flights: wherever a trail meets a terrace's edge, laid along the trail; the falls where the brook drops over one
+    const flights = [], falls = [];
+    rings.forEach((rg) => {
+      const loop = [...rg.pts, rg.pts[0]], onLower = (pt) => segDist(pt[0], pt[1], rg.lower) < 0.05;
+      for (const pp of paths) for (const [x, y, d] of hits(pp, loop)) flights.push({ x, y, dx: d[0], dy: d[1], face: onLower([x, y]) ? rg.face : 0 });
+      for (const [x, y] of hits(bline, rg.lower)) falls.push([x, y, rg.face]);
+    });
+    const bridges = hits(paths[2], bline).map(([x, y]) => [x, y]);
+    // what is solid: each terrace's edge all round (its wall face on the lower side), the brook and the pool, the east
+    // wall; never where a trail, a flight or the bridge goes
+    const onWalk = (x, y) => paths.some((pp) => segDist(x + 0.5, y + 0.5, pp) < 0.8) || (x >= 31 && y >= ENTRY[1] && y <= ENTRY[2]);
+    const onBridge = (x, y) => bridges.some(([bx, by]) => Math.abs(x + 0.5 - bx) < 1.8 && Math.abs(y + 0.5 - by) < 0.9);
     const solid = new Set();
     for (let y = 81; y <= 117; y++) for (let x = 1; x <= 31; x++) {
       const cx = x + 0.5, cy = y + 0.5;
       if (onBridge(x, y)) continue;
-      if (segDist(cx, cy, stream) < 0.62 || ((cx - pool[0]) / (pool[2] + 0.3)) ** 2 + ((cy - pool[1]) / (pool[3] + 0.3)) ** 2 < 1) { solid.add(key(x, y)); continue; }
-      if (x === 31) { solid.add(key(x, y)); continue; }
+      const wet = segDist(cx, cy, bline) < 0.55 || ((cx - pool[0]) / (pool[2] + 0.3)) ** 2 + ((cy - pool[1]) / (pool[3] + 0.3)) ** 2 < 1;
+      if (wet) { solid.add(key(x, y)); continue; }
       if (onWalk(x, y)) continue;
-      for (const rg of rings) for (let i = 0; i < rg.lower.length - 1; i++) {
-        const [ax, ay] = rg.lower[i], [bx, by] = rg.lower[i + 1], lo = Math.min(ax, bx), hi = Math.max(ax, bx);
-        if (cx < lo || cx > hi || hi - lo < 1e-6) continue;
-        const ey = ay + (by - ay) * (cx - ax) / (bx - ax);
-        if (cy >= ey && cy < ey + rg.face) solid.add(key(x, y));
+      if (x === 31) { solid.add(key(x, y)); continue; }
+      for (const rg of rings) {
+        if (segDist(cx, cy, [...rg.pts, rg.pts[0]]) < 0.55) { solid.add(key(x, y)); break; }
+        let face = false;
+        for (let i = 0; i < rg.lower.length - 1 && !face; i++) { const [ax, ay] = rg.lower[i], [bx, by] = rg.lower[i + 1], lo = Math.min(ax, bx), hi = Math.max(ax, bx); if (cx < lo || cx > hi || hi - lo < 1e-6) continue; const ey = ay + (by - ay) * (cx - ax) / (bx - ax); if (cy >= ey && cy < ey + rg.face) face = true; }
+        if (face) { solid.add(key(x, y)); break; }
       }
     }
-    for (const k of solid) if (inBox(k % W, Math.floor(k / W)) || k % W === 31) m.block.add(k);
+    for (const k of solid) m.block.add(k);
+    for (let y = ENTRY[1]; y <= ENTRY[2]; y++) { m.block.delete(key(31, y)); for (const x of [31, 32, 33]) if (at(x, y) !== 'L' && at(x, y) !== 'A') m.t[y][x] = x === 31 ? 'G' : 'L'; }
     // the street between C1 and D1 gone: lawn running on, fading to the sand; the curb along D1 only behind its shops
     const hz = (x, y) => { const h = Math.imul(x + 31, 73856093) ^ Math.imul(y + 17, 19349663); return ((h >>> 0) % 1000) / 1000; };
     for (let x = 0; x <= 33; x++) for (const y of [118, 119, 120, 121]) { if (x >= 32) { m.t[y][x] = 'L'; continue; } m.t[y][x] = 'G'; }
@@ -3789,63 +3836,77 @@
     for (let x = 0; x <= 16; x++) if (at(x, 123) === 'X') m.t[123][x] = 'S';
     for (const [y, p] of [[122, 0.55], [123, 0.3], [124, 0.12], [125, 0.05]]) for (let x = 0; x <= 31; x++) if (at(x, y) === 'S' && hz(x, y) < p) m.t[y][x] = 'G';
     for (let y = 80; y <= 117; y++) for (const x of [0, 1]) if (at(x, y) === 'L') m.t[y][x] = 'G';
-    // the trees: only our approved ones, placed as the design places them
+    // the trees: only our approved ones; fewer than before, so there is room to walk
     const FOREST = ['t_broadleaf_0', 't_broadleaf_1', 't_oak_2', 't_cypress_0', 't_broadleaf_3', 't_oak_1', 't_birch_1', 't_broadleaf_2', 't_oak_3', 't_cypress_2', 't_sakura_0'];
     const PALMS = ['t_coconut_palm_0', 't_coconut_palm_1', 't_coconut_palm_2', 't_date_palm_0', 't_date_palm_1', 't_date_palm_2'];
-    const pick = (a) => a[Math.floor(r() * a.length)], planted = new Map(), stairX = (m.terrace && m.terrace.stairs) || [];
-    const free = (x, y) => { const c = at(x, y); return c !== undefined && 'GLS'.includes(c) && !m.block.has(key(x, y)) && !solid.has(key(x, y)) && !planted.has(key(x, y)) && !m.npcs.some((n) => n.x === x && n.y === y) && !m.warps.some((w) => w.x === x && w.y === y) && !(y <= 83 && stairX.some((sx) => Math.abs(sx - x) <= 1)); };
+    const pick = (a) => a[Math.floor(r() * a.length)], planted = new Map();
+    const DECK = [6, 88.6];   // the viewing deck's top-left, on the top
+    const free = (x, y) => { const c = at(x, y); return c !== undefined && 'GLS'.includes(c) && !m.block.has(key(x, y)) && !solid.has(key(x, y)) && !planted.has(key(x, y)) && !m.npcs.some((n) => n.x === x && n.y === y) && !m.warps.some((w) => w.x === x && w.y === y); };
     const clear = (x, y) => {
       const cx = x + 0.5, cy = y + 0.5;
       if (!(cx > BX0 + 3.6 && cx < BX1 - 0.6 && cy > BY0 + 0.6 && cy < BY1 - 0.3)) return false;
-      if (segDist(cx, cy, stream) < 1.5 || walks.some((pp) => segDist(cx, cy, pp) < 0.9)) return false;
-      if (cx > 3 && cx < 12 && cy > 80.9 && cy < 86.5) return false;      // the deck
-      if (cx > 12 && cx < 20.5 && cy > 82 && cy < 90.8) return false;     // the pavilion's lawn
+      if (segDist(cx, cy, bline) < 1.4 || paths.some((pp) => segDist(cx, cy, pp) < 1.1)) return false;
+      if (cx > 4.5 && cx < 14.5 && cy > 87.4 && cy < 92.6) return false;    // the deck
+      if (cx > 13 && cx < 21 && cy > 83 && cy < 91.5) return false;         // the pavilion's lawn
+      if (cx > 25 && cy > 97 && cy < 103) return false;                     // the way in from the east
       if (Math.hypot(cx - pool[0], cy - pool[1]) < 3.4) return false;
-      if (bridges.some(([bx, by]) => Math.abs(cx - bx) < 2 && Math.abs(cy - by - 0.5) < 1.5)) return false;
+      if (bridges.some(([bx, by]) => Math.abs(cx - bx) < 2.4 && Math.abs(cy - by) < 1.6)) return false;
       return free(x, y);
     };
     const plant = (x, y, k, s) => { x = Math.floor(x); y = Math.floor(y); if (!free(x, y)) return; planted.set(key(x, y), [k, x, y, s]); };
-    for (const rg of rings) {   // rows along each terrace's edge
+    for (const rg of rings) {   // a row along each terrace, just inside its edge
       const loop = [...rg.pts, rg.pts[0]];
-      for (let i = 0; i < loop.length - 1; i++) { const [ax, ay] = loop[i], [bx, by] = loop[i + 1], n = Math.max(1, Math.floor(Math.hypot(bx - ax, by - ay) / 1.25)); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t - 0.6; if (clear(Math.floor(x), Math.floor(y))) plant(x, y, pick(FOREST), 0.92 + r() * 0.2); } }
+      for (let i = 0; i < loop.length - 1; i++) { const [ax, ay] = loop[i], [bx, by] = loop[i + 1], n = Math.max(1, Math.floor(Math.hypot(bx - ax, by - ay) / 1.9)); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t - 0.95; if (clear(Math.floor(x), Math.floor(y))) plant(x, y, pick(FOREST), 0.92 + r() * 0.2); } }
     }
-    for (const pp of paths) for (let i = 0; i < pp.length - 1; i++) {   // an avenue along each path
+    for (const pp of paths) for (let i = 0; i < pp.length - 1; i++) {   // an avenue along each trail
       const [ax, ay] = pp[i], [bx, by] = pp[i + 1], L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L;
-      for (let k = 0; (k + 0.5) * 2.2 < L; k++) { const t = (k + 0.5) * 2.2 / L; for (const sd of [1, -1]) { const x = ax + (bx - ax) * t + nx * 1.25 * sd, y = ay + (by - ay) * t + ny * 1.25 * sd; if (clear(Math.floor(x), Math.floor(y))) plant(x, y, pick(FOREST), 0.92 + r() * 0.2); } }
+      for (let k = 0; (k + 0.5) * 3 < L; k++) { const t = (k + 0.5) * 3 / L; for (const sd of [1, -1]) { const x = ax + (bx - ax) * t + nx * 1.5 * sd, y = ay + (by - ay) * t + ny * 1.5 * sd; if (clear(Math.floor(x), Math.floor(y))) plant(x, y, pick(FOREST), 0.92 + r() * 0.2); } }
     }
-    for (const [gx, gy] of [[27, 83], [24, 89], [28, 100], [6, 92], [6, 100], [14, 111], [29, 106]]) for (let k = 0; k < 9; k++) {   // groves
-      const a = k * 2.4, rr = 0.9 * Math.sqrt(k + 0.5), x = gx + Math.cos(a) * rr, y = gy + Math.sin(a) * rr * 0.8;
+    for (const [gx, gy] of [[27, 85], [24.5, 89.5], [5, 97], [5.5, 104], [14, 114]]) for (let k = 0; k < 6; k++) {   // groves
+      const a = k * 2.4, rr = 1.0 * Math.sqrt(k + 0.5), x = gx + Math.cos(a) * rr, y = gy + Math.sin(a) * rr * 0.8;
       if (clear(Math.floor(x), Math.floor(y))) plant(x, y, pick(FOREST), 0.92 + r() * 0.2);
     }
     const LEFT = ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'];
     for (let y = 78; y <= 123; y++) for (let x = 0; x <= 2; x++) plant(x, y, LEFT[(y + x) % 6], LEFT[(y + x) % 6].includes('palm') ? 1.05 + r() * 0.15 : 0.95 + r() * 0.15);   // the left side, the whole length
-    for (const [row, yy] of [[0, 118], [1, 120]]) for (let x = 3.6 + row * 0.8; x < 31.2; x += 1.35 + r() * 0.3) if (Math.hypot(x - pool[0], yy + 0.6 - pool[1]) > 3.6) plant(x, yy, pick(FOREST), 0.92 + r() * 0.2);   // ordinary trees before the palms
-    for (let x = 3.2; x < 31.4; x += 1.7 + r() * 0.5) plant(x, 122, pick(PALMS), 1.0 + r() * 0.2);   // one fringe of palms where the grass meets the sand
+    for (const [row, yy] of [[0, 118], [1, 120]]) for (let x = 3.6 + row * 0.8; x < 31.2; x += 1.7 + r() * 0.3) if (Math.hypot(x - pool[0], yy + 0.6 - pool[1]) > 3.6 && Math.abs(x - 4.5) > 1.2) plant(x, yy, pick(FOREST), 0.92 + r() * 0.2);   // ordinary trees before the palms
+    for (let x = 3.2; x < 31.4; x += 1.9 + r() * 0.5) plant(x, 122, pick(PALMS), 1.0 + r() * 0.2);   // one fringe of palms where the grass meets the sand
     m.decor = m.decor || [];
     for (const [k, x, y, s] of planted.values()) { m.decor.push({ key: k, x, y, s }); m.block.add(key(x, y)); }
-    // the ridge: the pavilion (its plinth solid, its steps open) and the viewing deck (its rail, its furniture and its
-    // edge solid; walked onto from the east)
-    m.decor.push({ key: 'x_c1_pavilion', x: 16, y: 89, s: 1 });
-    for (const [x, y] of [[15, 88], [16, 88], [17, 88], [15, 89], [17, 89]]) m.block.add(key(x, y));
-    for (let x = 4; x <= 10; x++) { m.block.add(key(x, 82)); m.block.add(key(x, 85)); }
-    for (const [x, y] of [[4, 84], [7, 84], [9, 84], [10, 84], [3, 83], [3, 84]]) m.block.add(key(x, y));
-    // the sidewalk on the avenue: lamps and benches along the retaining wall
-    for (const [k, y] of [['p_street_lamp', 84], ['p_park_bench', 87], ['p_street_lamp', 91], ['p_park_bench', 94], ['p_street_lamp', 98], ['p_park_bench', 101], ['p_street_lamp', 105], ['p_park_bench', 108], ['p_street_lamp', 112], ['p_park_bench', 115]]) {
-      if (at(32, y) !== 'L' || m.block.has(key(32, y)) || (m.props || []).some((pp) => pp.x === 32 && pp.y === y)) continue;
-      m.decor.push({ key: k, x: 32, y, s: k === 'p_park_bench' ? 0.9 : 1 }); m.block.add(key(32, y));
+    // the top: the pavilion (its plinth solid, its steps open) and the viewing deck (its rail, furniture and edge solid; walked onto from the east)
+    m.decor.push({ key: 'x_c1_pavilion', x: 17, y: 89, s: 1 });
+    for (const [x, y] of [[16, 88], [17, 88], [18, 88], [16, 89], [18, 89]]) m.block.add(key(x, y));
+    for (let x = 6; x <= 12; x++) { m.block.add(key(x, 88)); m.block.add(key(x, 91)); }
+    for (const [x, y] of [[6, 89], [6, 90], [9, 90], [11, 90], [12, 90]]) m.block.add(key(x, y));
+    // the back of the hill: the narrow strips behind each terrace that no trail reaches are forest, not lawn one cannot reach
+    {
+      const seen = new Set(), q = [[4, 118], [33, 100]], ok = (x, y) => x >= 0 && y >= 78 && x <= 33 && y <= 121 && WALK.has(at(x, y)) && !m.block.has(key(x, y));
+      for (const [x, y] of q) seen.add(key(x, y));
+      for (let h = 0; h < q.length; h++) { const [x, y] = q[h]; for (const [a2, b2] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a2, ny = y + b2; if (ok(nx, ny) && !seen.has(key(nx, ny))) { seen.add(key(nx, ny)); q.push([nx, ny]); } } }
+      for (let y = 81; y <= 117; y++) for (let x = 1; x <= 30; x++) {
+        if (!ok(x, y) || seen.has(key(x, y))) continue;
+        if ((x + y) % 2 === 0) m.decor.push({ key: pick(FOREST), x, y, s: 0.9 + r() * 0.2 });
+        m.block.add(key(x, y));
+      }
     }
-    // tourists
-    const T = [['hiker', 9, 109, 'up', 'The trail climbs all the way to the pavilion. Worth every step!'], ['scientist', 6, 84, 'up', 'From this deck you can see the whole of Voltaris.'],
-      ['trainerf', 8, 84, 'up', 'Put a coin in the telescope and you can spot the harbour!'], ['shopper2', 14, 89, 'right', 'They say the pavilion is older than the city itself.'],
-      ['villager1', 18, 89, 'left', 'I come up here every morning for the quiet.'], ['jogger', 23, 107, 'up', 'Stairs, stairs and more stairs. Great for the legs!'],
-      ['marina', 21, 103, 'down', 'Listen. You can hear the little waterfalls from here.'], ['elder', 4, 119, 'down', 'The forest meets the desert right here. Beautiful, isn’t it?'],
-      ['skater', 13, 97, 'left', 'No skating on the hill paths. I checked.'], ['trainerm', 22, 117, 'right', 'Wild Pokémon love the cool water of the pool.']];
+    // the sidewalk on the avenue: benches against the wall, facing the street (east), clear of the street's own lamps
+    for (const y of [87, 94, 106, 113]) {
+      if (at(32, y) !== 'L' || m.block.has(key(32, y)) || (m.props || []).some((pp) => Math.abs(pp.y - y) <= 1 && pp.x >= 32 && pp.x <= 33)) continue;
+      m.decor.push({ key: 'p_park_bench_east', x: 32, y, s: 0.5 }); m.block.add(key(32, y));
+    }
+    // visitors, on the trails, the top and the deck
+    const T = [['hiker', 7, 108, 'up', 'The trail climbs all the way to the pavilion. Worth every step!'], ['scientist', 8, 89, 'up', 'From this deck you can see the whole of Voltaris.'],
+      ['trainerf', 10, 89, 'up', 'Put a coin in the telescope and you can spot the harbour!'], ['shopper2', 15, 90, 'right', 'They say the pavilion is older than the city itself.'],
+      ['villager1', 19, 90, 'left', 'I come up here every morning for the quiet.'], ['jogger', 24, 98, 'left', 'Stairs, stairs and more stairs. Great for the legs!'],
+      ['marina', 15, 111, 'right', 'Listen to the brook. The spring is just up there.'], ['elder', 4, 119, 'down', 'The forest meets the desert right here. Beautiful, isn’t it?'],
+      ['trainerm', 22, 111, 'down', 'Wild Pokémon love the cool water of the pool.']];
     T.forEach(([look, x, y, dir, line], i) => { if (at(x, y) && 'GLS'.includes(at(x, y)) && !m.block.has(key(x, y)) && !m.npcs.some((n) => n.x === x && n.y === y)) m.npcs.push({ id: `c1tour${i}`, x, y, look, dir, lines: [line] }); });
-    // the fade's wandering edge and the tufts straying onto the sand (drawn by static/wild.js)
+    // the brook's stones along its banks; the fade's wandering edge and tufts on the sand (drawn by static/wild.js)
+    const stones = [];
+    for (let i = 2; i < brook.length - 1; i += 2) { const [x, y, w] = brook[i], [x2, y2] = brook[i + 1], L = Math.hypot(x2 - x, y2 - y) || 1, nx = -(y2 - y) / L, ny = (x2 - x) / L; for (const sd of [1, -1]) if (r() < 0.75) stones.push([x + nx * sd * (w / 2 + 0.12 + r() * 0.12), y + ny * sd * (w / 2 + 0.12 + r() * 0.12), 0.1 + r() * 0.13]); }
     const patches = [], tufts = [];
     for (let k = 0; k < 70; k++) { const x = r() * 32, y = 120 + r() * 6.5, t = (y - 120) / 6.5; patches.push([x, y, 0.6 + r() * 1.2, 0.3 + r() * 0.4, r() > t ? 1 : 0]); }
     for (let k = 0; k < 90; k++) tufts.push([0.3 + r() * 31.3, 122.5 + r() * 6.5]);
-    m.hill = { box: [BX0, BY0, BX1, BY1], rings, stream, pool, paths, stairs, falls, flights, bridges, patches, tufts, deck: [4, 82.5] };
+    m.hill = { box: [BX0, BY0, BX1, BY1], rings, brook, stones, pool, paths, flights, falls, bridges, patches, tufts, deck: DECK, entry: ENTRY };
   }
   function denseCity(m) {
     if (!m || m.id !== 'voltaris') return;
@@ -3980,6 +4041,27 @@
           }
           x += Math.max(0, rem);
         }
+      }
+    }
+    // (release 48: of the modern food stalls, a few, spread across the city; every other three-wide plot an open corner on
+    // the street: paving and a street tree)
+    {
+      const stalls = m.buildings.filter((b) => /^store_grill/.test(b.design || '')), keep = [];
+      for (const b of [...stalls].sort((p, q) => (p.x * 7 + p.y * 13) % 17 - (q.x * 7 + q.y * 13) % 17)) if (keep.length < 10 && keep.every((k) => Math.abs(k.x - b.x) + Math.abs(k.y - b.y) > 16)) keep.push(b);
+      keep.forEach((b, i) => { b.design = i % 2 ? 'stall_taco' : 'stall_burger'; });
+      // (release 48, the owner: "Buildings on each block should have a matching colors ... subtle calm neutral pastel palette"):
+      // the homes-over-shops and apartment blocks of one block all in that block's one pastel (tools/map_art/pastel_city.py)
+      const XS = [0, 36, 76, 116, 158], YS = [0, 34, 57, 78, 122, 150];
+      for (const b of m.buildings) {
+        const mm = /^(condo_cafe|condo_bakery|condo_flowers|apartment)(_v[123])?$/.exec(b.design || ''); if (!mm) continue;
+        const bi = XS.findIndex((x0, i) => b.x >= x0 && b.x < XS[i + 1]), bj = YS.findIndex((y0, j) => b.y >= y0 && b.y < YS[j + 1]);
+        b.design = mm[1] + ['', '_v1', '_v2', '_v3'][(bi * 2 + bj * 3) % 4];
+      }
+      m.props = m.props || [];
+      for (const b of stalls) if (!keep.includes(b)) {
+        m.buildings.splice(m.buildings.indexOf(b), 1);
+        for (let y = b.y + b.h - (b.hT || b.h); y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (m.t[y] && m.t[y][x] === 'H') m.t[y][x] = 'L';
+        const tx = b.x + 1, ty = b.y + b.h - 1; m.props.push({ x: tx, y: ty, k: 'tree' }); if (m.block) m.block.add(key(tx, ty));
       }
     }
   }
@@ -4238,6 +4320,127 @@
     }
     cityTerrace(maps.voltaris);   // release 45: the north half a storey up, its wall, steps and ramps
     cityHill(maps.voltaris);      // release 46: C1, the terraced hillside forest, running on into D1
+    if (maps.voltaris) {   // release 48: every pavement beside a road keeps a free lane: where both its rows are taken, the kerbside thing goes
+      const v = maps.voltaris, W = v.w, K = (x, y) => y * W + x, at = (x, y) => (v.t[y] ? v.t[y][x] : undefined), road = (x, y) => 'AJ'.includes(at(x, y) || '-');
+      const taken = (x, y) => v.block.has(K(x, y)), pave = (x, y) => at(x, y) === 'L';
+      const free = (x, y) => {
+        v.props = (v.props || []).filter((pp) => { const hit = pp.x === x && pp.y === y && pp.k !== 'tlight' && pp.k !== 'lrtpier' && pp.k !== 'busstop'; if (hit) v.block.delete(K(x, y)); return !hit; });
+        v.decor = (v.decor || []).filter((d) => { const hit = d.x === x && d.y === y && !/^x_/.test(d.key); if (hit) v.block.delete(K(x, y)); return !hit; });
+        v.monuments = (v.monuments || []).filter((mo) => { const hit = mo.k === 'citybed' && mo.y === y && x >= mo.x && x < mo.x + (mo.w || 1); if (hit) for (let k = 0; k < (mo.w || 1); k++) v.block.delete(K(mo.x + k, mo.y)); return !hit; });
+      };
+      const Y = v.terrace ? v.terrace.y : -1;
+      for (let y = 0; y < v.h; y++) for (let x = 0; x < W; x++) {
+        if (!road(x, y)) continue;
+        for (const [nx, ny] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x1 = x + nx, y1 = y + ny, x2 = x + 2 * nx, y2 = y + 2 * ny;
+          if (!pave(x1, y1) || y1 === Y || y2 === Y) continue;
+          if (taken(x1, y1) && (!pave(x2, y2) || taken(x2, y2))) free(x1, y1);
+        }
+      }
+    }
+    if (maps.voltaris) {   // release 48: the owner's city list of 28 Nov 2026 (Shibuya, C4's promenade, the subway, the beachfront, people)
+      const v = maps.voltaris, W = v.w, K = (x, y) => y * W + x, at = (x, y) => (v.t[y] ? v.t[y][x] : undefined);
+      const take = (x, y) => { const i = v.buildings.findIndex((b) => b.x === x && b.y === y); if (i < 0) return null; const b = v.buildings.splice(i, 1)[0]; for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) if ('HO'.includes(at(xx, yy))) v.t[yy][xx] = 'L'; return b; };
+      const clearAt = (x0, y0, x1, y1) => {
+        v.props = (v.props || []).filter((pp) => { const hit = pp.x >= x0 && pp.x <= x1 && pp.y >= y0 && pp.y <= y1 && pp.k !== 'tlight'; if (hit) v.block.delete(K(pp.x, pp.y)); return !hit; });
+        v.monuments = (v.monuments || []).filter((mo) => { const hit = mo.k === 'citybed' && mo.x <= x1 && mo.x + (mo.w || 1) - 1 >= x0 && mo.y >= y0 && mo.y <= y1; if (hit) for (let k = 0; k < (mo.w || 1); k++) v.block.delete(K(mo.x + k, mo.y)); return !hit; });
+        v.decor = (v.decor || []).filter((d) => { const hit = d.x >= x0 && d.x <= x1 && d.y >= y0 && d.y <= y1; if (hit) v.block.delete(K(d.x, d.y)); return !hit; });
+      };
+      const put = (b) => { for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) { v.t[yy][xx] = 'H'; v.block.delete(K(xx, yy)); } if (b.door[0] >= 0) v.t[b.door[1]][b.door[0]] = 'O'; v.buildings.push(b); return b; };
+      v.decor = v.decor || []; v.strollers = v.strollers || [];
+      const deco = (key, x, y, s = 1) => { if (!at(x, y) || !'LSG'.includes(at(x, y)) || v.block.has(K(x, y))) return; v.decor.push({ key, x, y, s }); v.block.add(K(x, y)); };
+      const prop = (k, x, y, o = {}) => { if (!at(x, y) || !'LSG'.includes(at(x, y)) || v.block.has(K(x, y))) return; v.props.push(Object.assign({ x, y, k }, o)); v.block.add(K(x, y)); };
+      // ---- Shibuya (the owner: "Add a subway entrance to where one of the grill shop is located - remove the other one. The burger
+      // behind them - replace them with taller modern establishment with working japanese screens as well. The gear shop - replace
+      // it with similar tall building as next to it. This building shows the biggest screen showing pokemon anime characters")
+      for (const [x, y] of [[46, 58], [46, 60], [50, 58], [51, 60], [53, 58]]) take(x, y);
+      clearAt(46, 58, 56, 62);
+      put({ kind: 'office', name: '', x: 46, y: 58, w: 4, h: 5, door: [-1, -1], design: 'office_glass_v3', dense: true, hT: 9, screen: 4, shib: true, jp: true });
+      put({ kind: 'subway', name: 'Subway Station', x: 50, y: 58, w: 3, h: 2, door: [51, 59], design: 'subway' });
+      v.warps.push({ x: 51, y: 59, to: 'underline', tx: 5, ty: 4, dir: 'down' });
+      const gear = v.buildings.find((b) => b.x === 53 && b.y === 64);
+      if (gear) Object.assign(gear, { kind: 'office', design: 'office_glass_v1', hT: 9, screen: 2, shib: true, anime: true });
+      // ---- C4 (the owner: "Remove the building block obstructing the long passable area in C4 and transform it into a pedestrian-
+      // friendly walkway inspired by California streets. Add modern buildings with integrated cafés and storefronts facing the
+      // walkway ... do not add separate small shops or standalone kiosks ... Flooring would the be the similar to the pier/port
+      // bricks"): the band across the block's middle (rows 107-111) opened from the avenue to the beach; on its north side the
+      // approved homes-over-shops (café, bakery, florist on the ground floor), facing it; palms in planters, café tables,
+      // lamps and benches along its edges, the middle kept clear
+      const PY0 = 107, PY1 = 111;
+      const subOld = v.buildings.find((b) => b.kind === 'subway' && b.x === 138 && b.y === 108);
+      if (subOld) { v.warps = v.warps.filter((w) => !(w.x === subOld.door[0] && w.y === subOld.door[1])); take(138, 108); }
+      for (const b of [...v.buildings]) {
+        if (b.x > 155 || b.x + b.w - 1 < 116 || b.y > PY1 || b.y + b.h - 1 < PY0) continue;
+        if (b.y + b.h - 1 > PY1 && b.h > 5) { for (let yy = b.y; yy <= PY1; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) v.t[yy][xx] = 'L'; const nh = b.y + b.h - (PY1 + 1); b.y = PY1 + 1; b.h = nh; continue; }   // (the Seaport Tower, the Wharf Lofts: on their front rows now)
+        take(b.x, b.y);
+      }
+      for (let y = PY0; y <= PY1; y++) for (let x = 116; x <= 155; x++) if (!'AJ'.includes(at(x, y))) v.t[y][x] = 'L';
+      clearAt(116, PY0, 155, PY1);
+      const north = v.buildings.filter((b) => b.y + b.h - 1 === PY0 - 1 && b.x >= 116 && b.x + b.w - 1 <= 149);
+      for (const b of north) take(b.x, b.y);
+      let x = 118; const SF = [['condo_cafe', 6], ['condo_bakery', 5], ['condo_flowers', 6], ['condo_cafe', 5], ['condo_bakery', 5], ['condo_flowers', 5]];
+      SF.forEach(([d, w]) => { put({ kind: 'condo', name: '', x, y: PY0 - 4, w, h: 4, door: [-1, -1], design: d + '_v3', dense: true, hT: 10 }); x += w; });   // (the block's one pastel)
+      for (let i = 0, xx = 119; xx <= 148; i++, xx += 3) if (i % 3 !== 2) prop('parasol', xx, PY0, { c: (i * 2) % 5 });   // café tables before the storefronts, now and then a gap
+      for (let xx = 119; xx <= 153; xx += 5) { deco(['t_coconut_palm_0', 't_date_palm_1', 't_coconut_palm_2'][xx % 3], xx, PY1, 0.95); deco('p_classic_lamp_post', xx + 2, PY1, 0.9); }   // palms in planters and lamps along its south edge
+      for (const xx of [124, 136, 146]) deco('p_park_bench', xx, PY1, 0.9);
+      // ---- the Underline's entrance, now in the elevated road's wall beside the Bayfront station stairs, on the beach side (the
+      // owner: "The subwaye entrace there - relocate on the elevated road in front of the beach. Stick it on the elevated wall
+      // itself beside the stairs")
+      const ss = v.buildings.find((b) => b.x === 145 && b.y === 80); if (ss) take(145, 80);
+      for (let xx = 145; xx <= 149; xx++) v.block.add(K(xx, 80));
+      const PX = 145; v.block.delete(K(PX, 80)); v.t[80][PX] = 'L';
+      v.warps.push({ x: PX, y: 80, to: 'underline', tx: 55, ty: 4, dir: 'up' });
+      if (v.terrace) v.terrace.portal = PX;
+      const u = maps.underline;
+      if (u) for (const w of u.warps) { if (w.x === 5 || w.x === 6) { w.tx = 51; w.ty = 60; } else if (w.x === 55 || w.x === 56) { w.tx = PX; w.ty = 81; } }
+      // ---- the beachfront (the owner: "Strategically rearrange beachfront buildings into organized, vertical formations ...
+      // buildings at the back should barely visible so it wont look like theres still a gap. Add dedicated walking spaces
+      // along the sides of building areas. Decorate the front of beachfront buildings with tables, umbrellas, beachside
+      // storefront details, and NPCs naturally walking around - dont touch the beach area"): in each block the beach
+      // buildings stand in one column, wall to wall from the block's top to its foot (x 150-153), the ones behind showing
+      // only above the ones in front; a walk on each side of them (x 149, x 154-155); café tables, umbrellas and boards on
+      // the beach side
+      const BEACH = ['resort', 'cafe2', 'seafood', 'beachshop', 'icecream', 'conv', 'condo'];
+      for (const [y0, y1] of [[2, 30], [43, 73], [80, 106], [112, 117]]) {
+        const old = v.buildings.filter((b) => b.x + b.w - 1 >= 149 && b.x <= 155 && b.y >= y0 && b.y + b.h - 1 <= y1 && b.kind !== 'lifeguard' && b.w <= 6);
+        for (const b of old) take(b.x, b.y);
+        clearAt(149, y0, 155, y1);
+        for (let y = y0; y <= y1; y++) for (let xx = 149; xx <= 155; xx++) if (!'AJ'.includes(at(xx, y))) v.t[y][xx] = 'L';
+        let y = y0, i = 0; const rows = y1 - y0 + 1;
+        const list = old.length ? old : [];
+        while (y <= y1 - 1) {
+          const src = list[i] || { kind: BEACH[(i + y0) % BEACH.length], name: '' }, kind = src.kind === 'office' || src.kind === 'shop2' ? BEACH[(i + 2) % BEACH.length] : src.kind;
+          // (each one as deep as its picture is tall, so the one behind shows just above it and no gap shows between them)
+          let h = /^(cafe2|seafood|beachshop|icecream|conv)$/.test(kind) ? 2 : kind === 'resort' || kind === 'condo' ? 4 : 3;
+          if (y + h - 1 > y1) h = y1 - y + 1;
+          if (h < 2) break;
+          put({ kind, name: src.name || '', x: 150, y, w: 4, h, door: [-1, -1], design: src.design && !/^(office|sky|store_grill|stall)/.test(src.design) ? src.design : undefined, tint: src.tint, shop: src.shop });
+          y += h; i++;
+        }
+        void rows;
+        for (let yy = y0 + 1; yy <= y1; yy += 3) { if (yy % 2) prop('parasol', 154, yy, { c: yy % 5 }); else prop('umbrella', 154, yy, { c: (yy + 1) % 5 }); }
+        prop('surfboard', 154, y0 + 2, { c: y0 % 4 });
+      }
+      // ---- people (the owner: "Add more npcs in the beach and in other places that are expected to have more npcs"): people
+      // strolling to and fro along the promenade, the beachfront walk, the beach and the Shibuya plaza; more on the sand
+      const LOOKS = ['villager1', 'shopper2', 'officeworker', 'trainerf', 'skater', 'marina', 'jogger', 'hiker', 'villager2', 'elder', 'shopper1', 'trainerm', 'scientist'];
+      const stroll = (look, pts, speed, off) => v.strollers.push({ look, pts, speed, off });
+      [[PY0 + 1, 118, 153], [PY0 + 2, 153, 118], [PY0 + 3, 120, 150]].forEach(([yy, a, b], i) => { for (let k = 0; k < 3; k++) stroll(LOOKS[(i * 3 + k) % LOOKS.length], [[a, yy], [b, yy]], 1.1 + k * 0.25, k * 7000 + i * 2500); });
+      [[3, 29], [36, 73], [79, 117], [123, 147]].forEach(([a, b], k) => { stroll(LOOKS[(k + 4) % LOOKS.length], [[155, a], [155, b]], 1.0 + (k % 3) * 0.3, k * 3100); stroll(LOOKS[(k + 9) % LOOKS.length], [[155, b], [155, a]], 1.25, k * 5300); });
+      [[4, 28], [45, 72], [82, 105]].forEach(([a, b], k) => stroll(LOOKS[(k + 7) % LOOKS.length], [[149, a], [149, b]], 0.9 + (k % 2) * 0.4, k * 4100));
+      for (let k = 0; k < 8; k++) { const sx = 161 + (k % 4) * 2; stroll(LOOKS[(k + 1) % LOOKS.length], [[sx, 6 + k * 17], [sx, 16 + k * 17]], 0.8 + (k % 3) * 0.2, k * 2700); }
+      for (const [a, b, yy] of [[66, 83, 47], [83, 66, 62], [66, 66, 50]]) stroll(LOOKS[(a + yy) % LOOKS.length], a === b ? [[a, 47], [a, 62]] : [[a, yy], [b, yy]], 1.2, a * 311);
+      const BEACHERS = [['marina', 163, 12, 'down', 'The water is perfect today!'], ['skater', 165, 30, 'left', 'Waiting for the next big wave.'], ['trainerf', 162, 47, 'right', 'My Wingull keeps stealing my snacks.'], ['villager2', 166, 64, 'down', 'Best beach in all eight regions.'],
+        ['jogger', 163, 82, 'up', 'Ten laps of the beach every morning.'], ['elder', 165, 101, 'left', 'I have watched this tide for sixty years.'], ['shopper2', 162, 118, 'down', 'Sunscreen first, then ice cream.'], ['trainerm', 166, 136, 'left', 'Water Pokémon love the shallows here.']];
+      BEACHERS.forEach(([look, bx, by, dir, line], i) => { for (let d = 0; d < 4; d++) { const xx = bx + d; if (at(xx, by) === 'S' && !v.block.has(K(xx, by)) && !v.npcs.some((n) => n.x === xx && n.y === by)) { v.npcs.push({ id: `beach48_${i}`, x: xx, y: by, look, dir, lines: [line] }); break; } } });
+    }
+    if (maps.voltaris) {   // release 48: nothing standing where a park walk meets the street (the bed at the gardens' way in from C2)
+      const v = maps.voltaris, ends = [];
+      for (let x = 36; x <= 113; x++) for (const y of [120, 121, 122]) if (v.t[y] && 'LP'.includes(v.t[y][x]) && v.z[y] && /circuit_park/.test(v.z[y][x] || '')) ends.push([x, y]);
+      const near = (x, y) => ends.some(([ex, ey]) => Math.abs(ex - x) <= 1 && ey - y >= 0 && ey - y <= 4);
+      if (v.props) v.props = v.props.filter((pp) => { const drop = pp.k !== 'tlight' && pp.k !== 'lamp' && near(pp.x, pp.y); if (drop) v.block.delete(pp.y * v.w + pp.x); return !drop; });
+      v.monuments = (v.monuments || []).filter((mo) => { const drop = mo.k === 'citybed' && [...Array(mo.w || 1).keys()].some((k) => near(mo.x + k, mo.y)); if (drop) for (let k = 0; k < (mo.w || 1); k++) v.block.delete(mo.y * v.w + mo.x + k); return !drop; });
+    }
     if (maps.voltaris) maps.voltaris.plaza = [2, 34, 33, 75];   // release 45: the square's own paving  // release 45: and its downtown blocks filled wall to wall, as a real city (not yet approved: off)
     // Each map's tiles of wild Pokémon remember which area they belong to.
     for (const m of Object.values(maps)) {

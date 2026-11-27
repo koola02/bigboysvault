@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '47a', BASE = '/arcade/wild-adventures/art/';
+  const V = '48b', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -825,9 +825,9 @@
       const k2 = `g_city_${o.tree ? 'tree' : 'bed'}_${o.w}`; if (!INDEX || !INDEX[k2]) return false;
       const fx = o.x * 16 + o.w * 8 - ox, fy = (o.y + o.h) * 16 - oy;
       if (fx < -80 || fx > vw + 80 || fy < -10 || fy - 60 > vh) return true;
-      if (o.grey) {   // release 46: the park's beds on a grey concrete base (the picture's warm stone base turned grey)
-        const key = k2 + '_grey';
-        if (!greyBeds.has(key)) { const im0 = img('s_' + k2); if (im0 && im0.width) { const c = document.createElement('canvas'); c.width = im0.width; c.height = im0.height; const cg = c.getContext('2d'); cg.drawImage(im0, 0, 0); const id = cg.getImageData(0, 0, c.width, c.height), d = id.data; for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (d[i + 3] && mx - mn < 60 && r >= b && mx > 90 && gg <= r + 8) { const l = (r * 0.3 + gg * 0.59 + b * 0.11) * 0.92; d[i] = l; d[i + 1] = l + 2; d[i + 2] = l + 5; } } cg.putImageData(id, 0, 0); greyBeds.set(key, c); } }
+      if (o.grey || m.city) {   // release 46: the park's beds on a grey concrete base (the picture's warm stone base turned grey); release 48 (the owner: "Change all city flower beds and plant beds from pure white to a more subtle grayish tone"): every bed in the city
+        const key = k2 + '_grey2';
+        if (!greyBeds.has(key)) { const im0 = img('s_' + k2); if (im0 && im0.width) { const c = document.createElement('canvas'); c.width = im0.width; c.height = im0.height; const cg = c.getContext('2d'); cg.drawImage(im0, 0, 0); const id = cg.getImageData(0, 0, c.width, c.height), d = id.data; for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (d[i + 3] && mx - mn < 60 && mx > 90) { const l0 = r * 0.3 + gg * 0.59 + b * 0.11, l = l0 * (l0 > 190 ? 0.7 : 0.86); d[i] = l; d[i + 1] = l + 1; d[i + 2] = l + 4; } } cg.putImageData(id, 0, 0); greyBeds.set(key, c); } }
         const gc = greyBeds.get(key);
         if (gc) { const [w, h, ax, ay] = INDEX[k2]; things.push({ y: (o.y + o.h) * 16 - 0.5, draw: () => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(gc, fx - ax / 4, fy - ay / 4, w / 4, h / 4); g.imageSmoothingEnabled = was; } }); return true; }
       }
@@ -924,13 +924,19 @@
   const VLEN = { jeepney: 330, sedan: 240, hatchback: 205, suv: 250, sports: 240, taxi: 240, police: 240, van: 270, pickup: 280, boxtruck: 380, flatbed: 400, bus: 620, garbage: 420 };
   function vehicle(g, c, x, y) {
     if (!INDEX) return false;
-    const kind = VK[c.kind] || c.kind, sideV = c.dir === 'left' || c.dir === 'right';
-    const L = c.dir === 'left' && INDEX[`v_${kind}_sideL`];                       // its own left-facing picture, the writing reading right (release 38g)
-    const key = `v_${kind}_${sideV ? (L ? 'sideL' : 'side') : c.dir === 'down' ? 'front' : 'back'}`;
+    // (release 48: in a turn, the picture it shows and its lean follow the curve: the old heading turning half way, then the new)
+    let dir = c.dir, rot = 0; const ar = c.arc, u = c.arcU;
+    if (ar && u != null && u < 1) {
+      if (ar.mid) { dir = u < 0.33 ? ar.from : u < 0.67 ? ar.mid : ar.to; rot = ar.sgn * (u < 0.33 ? u : u < 0.67 ? u - 0.5 : u - 1) * Math.PI * 0.85; }
+      else { dir = u < 0.5 ? ar.from : ar.to; rot = ar.sgn * (u < 0.5 ? u : u - 1) * Math.PI * 0.42; }
+    }
+    const kind = VK[c.kind] || c.kind, sideV = dir === 'left' || dir === 'right';
+    const L = dir === 'left' && INDEX[`v_${kind}_sideL`];                       // its own left-facing picture, the writing reading right (release 38g)
+    const key = `v_${kind}_${sideV ? (L ? 'sideL' : 'side') : dir === 'down' ? 'front' : 'back'}`;
     if (!INDEX[key] || !VLEN[kind]) return false;
     const im = img('s_' + key); if (!im) return false;
     const [w, h, ax, ay] = INDEX[key], k = ((c.len || 1) * 16 + 8) / VLEN[kind];
-    g.save(); g.translate(Math.round(x + 8), Math.round(y + 12)); if (c.turn) g.rotate(c.turn * 0.35); if (c.dir === 'left' && !L) g.scale(-1, 1);
+    g.save(); g.translate(Math.round(x + 8), Math.round(y + 12)); if (rot) g.rotate(rot); if (dir === 'left' && !L) g.scale(-1, 1);
     const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(im, -ax * k, -ay * k, w * k, h * k); g.imageSmoothingEnabled = was;
     g.restore(); return true;
   }

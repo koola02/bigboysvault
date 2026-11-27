@@ -989,7 +989,8 @@
     if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground];
     if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving
     if (ground === 'cL' && m.shibPlaza && x >= m.shibPlaza[0] && x <= m.shibPlaza[2] && y >= m.shibPlaza[1] && y <= m.shibPlaza[3]) ground = 'sL';   // release 46: the scramble plaza
-    if (ground === 'cL' && m.brick && m.brick.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)) ground = 'bL';   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
+    if (ground === 'cL' && m.brick && m.brick.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)) ground = 'bL';
+    if (ground === 'cL' && m.city) ground = 'bL';   // release 48 (the owner: "Replace the walking paths throughout the entire city with distinct flooring matching the color and style of pier/port bricks, clearly highlighting walkable areas")   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
     if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
     if (m.keep) { // release 19k: the keep's own stone, carpet and walls
       if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1179,8 +1180,13 @@
           if (!c.plan || c.plan.j !== jn) {
             const opts = exits(j).filter((d) => d !== ({ up: 'down', down: 'up', left: 'right', right: 'left' })[c.dir]);
             const r = Math.random(), straight = opts.includes(c.dir), right = opts.includes(RIGHT_OF[c.dir]), left = opts.includes(LEFT_OF[c.dir]);
+            const back = ({ up: 'down', down: 'up', left: 'right', right: 'left' })[c.dir];
+            if (!opts.length) {   // (release 48: a dead end - the avenue that now ends at the park - turns the car round, never into the park)
+              c.plan = { j: jn, nd: back, u: true, tx: vertical ? laneOf(back, jx, jy) : jx + 0.5, ty: vertical ? jy + 0.5 : laneOf(back, jx, jy) };
+            } else {
             const nd = straight && r < 0.6 ? c.dir : right && (r < 0.85 || !left) ? RIGHT_OF[c.dir] : left ? LEFT_OF[c.dir] : straight ? c.dir : RIGHT_OF[c.dir];
             c.plan = { j: jn, nd, tx: (nd === 'up' || nd === 'down') ? laneOf(nd, jx, jy) : laneOf(c.dir, jx, jy), ty: (nd === 'left' || nd === 'right') ? laneOf(nd, jx, jy) : laneOf(c.dir, jx, jy) };
+            }
           }
           const start = vertical ? (vy > 0 ? jy - 0.5 : jy + 1.5) : (vx > 0 ? jx - 0.5 : jx + 1.5), toLine = (start - front) * (vertical ? vy : vx);
           const axis = vertical ? 'ns' : 'ew', [go, st] = WACity.lightGo(jn, now);
@@ -1190,11 +1196,23 @@
           if (toLine > -0.2 && (go !== axis || st !== 'g' || crossing || full)) want = Math.min(want, toLine > 0.15 ? want * Math.min(1, toLine / 1.2) : 0);
         }
       } else if (c.plan && c.plan.j === here) {
-        // Turning: when the middle of the car reaches the lane it turns onto, it turns.
-        const p = c.plan;
-        if (p.nd !== c.dir && (vertical ? (c.y - p.ty) * vy >= 0 : (c.x - p.tx) * vx >= 0)) {
-          c.turn = (RIGHT_OF[c.dir] === p.nd ? 1 : -1); c.turnAt = now;
-          c.dir = p.nd; c.x = p.tx; c.y = p.ty;
+        // Turning (release 48, the owner: "The turns of all cars look weird - fix that"): a little before the lane it turns
+        // onto, the car starts round a curve through the corner (static/wild.js draws it along the curve, its picture
+        // turning with it); a U-turn swings wide through the junction.
+        const p = c.plan, early = p.u ? 0 : -0.45;
+        if (p.nd !== c.dir && (vertical ? (c.y - p.ty) * vy >= early : (c.x - p.tx) * vx >= early)) {
+          const from = c.dir, sx = c.x, sy = c.y, [nvx, nvy] = VEC[p.nd];
+          if (p.u) {
+            const [ovx, ovy] = VEC[from];
+            c.arc = { sx, sy, qx: (sx + p.tx) / 2 + ovx * 0.9, qy: (sy + p.ty) / 2 + ovy * 0.9, ex: p.tx, ey: p.ty, from, to: p.nd, mid: vertical ? (p.tx > sx ? 'right' : 'left') : (p.ty > sy ? 'down' : 'up'), t0: now };
+            c.arc.sgn = RIGHT_OF[from] === c.arc.mid ? 1 : -1; c.arc.dur = Math.max(450, Math.min(1500, 1700 / Math.max(0.7, c.v)));
+            c.x = p.tx; c.y = p.ty;
+          } else {
+            const qx = vertical ? sx : p.tx, qy = vertical ? p.ty : sy, ex = qx + nvx * 0.45, ey = qy + nvy * 0.45;
+            c.arc = { sx, sy, qx, qy, ex, ey, from, to: p.nd, sgn: RIGHT_OF[from] === p.nd ? 1 : -1, t0: now, dur: Math.max(260, Math.min(1100, 800 / Math.max(0.7, c.v))) };
+            c.x = ex; c.y = ey;
+          }
+          c.dir = p.nd; c.turn = 0;
         }
         c.done = here;
       }
@@ -1348,6 +1366,19 @@
         if (rampAt(x)) continue;
         const px = x * T - ox;
         const F = 34;   // the wall a storey high: its face falls two squares
+        if (Q.portal === x) {   // release 48: the Underline's entrance set into the wall: a lit doorway, steps down into it, its roundel above
+          bg.fillStyle = '#e2ddd3'; bg.fillRect(px - 3, py - 1, T + 6, 3);
+          bg.fillStyle = '#8a8378'; bg.fillRect(px - 3, py + 2, T + 6, F - 2);
+          bg.fillStyle = '#1a1d22'; bg.fillRect(px + 1, py + 5, T - 2, F - 5);
+          for (let k = 0; k < 6; k++) { const sy = py + 9 + k * 4.2; bg.fillStyle = k % 2 ? '#5a5e66' : '#4a4e56'; bg.fillRect(px + 2, sy, T - 4, 4.2); bg.fillStyle = 'rgba(255,230,170,.18)'; bg.fillRect(px + 2, sy, T - 4, 1); }
+          const gl = bg.createLinearGradient(0, py + 5, 0, py + 14); gl.addColorStop(0, 'rgba(255,224,150,.55)'); gl.addColorStop(1, 'rgba(255,224,150,0)'); bg.fillStyle = gl; bg.fillRect(px + 1, py + 5, T - 2, 9);
+          bg.fillStyle = '#c9ced4'; bg.fillRect(px - 1, py + 3, 2, F - 3); bg.fillRect(px + T - 1, py + 3, 2, F - 3); bg.fillRect(px - 1, py + 3, T + 2, 2);
+          const cx0 = px + T / 2, cy0 = py - 12;   // the roundel on a post above the railing
+          bg.fillStyle = '#4a5058'; bg.fillRect(cx0 - 0.7, cy0, 1.4, 12);
+          bg.fillStyle = '#d63a2e'; bg.beginPath(); bg.arc(cx0, cy0, 6, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#ffffff'; bg.beginPath(); bg.arc(cx0, cy0, 3.8, 0, Math.PI * 2); bg.fill();
+          bg.fillStyle = '#1f3f8a'; bg.fillRect(cx0 - 8, cy0 - 1.6, 16, 3.2); bg.fillStyle = '#ffffff'; bg.font = 'bold 2.4px Arial, sans-serif'; bg.textAlign = 'center'; bg.fillText('UNDERLINE', cx0, cy0 + 0.9); bg.textAlign = 'left';
+          continue;
+        }
         if (stairs.has(x)) {   // cement steps, six, pale treads and shadowed risers, cheek walls and handrails at the ends
           for (let k = 0; k < 6; k++) { const sy = py + k * (F / 6); bg.fillStyle = '#d6d0c6'; bg.fillRect(px, sy, T, F / 6); bg.fillStyle = '#9a9489'; bg.fillRect(px, sy + F / 6 - 1.4, T, 1.4); }
           const l = !stairs.has(x - 1), rgt = !stairs.has(x + 1);
@@ -1417,9 +1448,42 @@
     else if (kind === 'home') { bg.beginPath(); bg.moveTo(-s * 0.4, 0); bg.lineTo(0, -s * 0.38); bg.lineTo(s * 0.4, 0); bg.fill(); bg.fillRect(-s * 0.3, 0, s * 0.6, s * 0.35); }
     bg.restore();
   }
+  // Release 48 (the owner: "replace them with taller modern establishment with working japanese screens"): the same adverts
+  // in Japanese, for Shibuya's new tower
+  const ADS_JP = [
+    { bg: ['#1e4a9a', '#3a7ad8'], t: 'ボルタリス LRT', s: '毎分運行中', icon: 'train' },
+    { bg: ['#c0392b', '#f2a33a'], t: 'ピカバーガー', s: '本日限定 2個で1個の値段', icon: 'burger' },
+    { bg: ['#4b2a7a', '#8a4ad0'], t: 'グランドトーナメント', s: '参加受付中', icon: 'cup' },
+    { bg: ['#d8336a', '#f27aa0'], t: 'ポケモンマート', s: 'キズぐすり 半額セール', icon: 'ball' },
+    { bg: ['#1a2a3a', '#2f5a7a'], t: '天気', s: '晴れ 28° 海風', icon: 'sun' },
+    { bg: ['#2a2a2a', '#5a5a5a'], t: '本日の目撃情報', s: '', icon: 'mon' },
+  ];
+  // Release 48 (the owner: "This building shows the biggest screen showing pokemon anime characters (pikachu, charmander etc)"):
+  // the big screen's show: a bright scene, two Pokémon of the cartoon at a time bounding about, the title, a subtitle line
+  const ANIME = [[25, 4], [7, 1], [25, 133], [39, 52], [4, 7], [25, 1]];
+  const ANIME_SUBS = ['ピカチュウ、きみにきめた！', 'Pikachu, I choose you!', 'ゲットだぜ！', 'Gotta catch them all!', 'つづく…', 'Next time: a new adventure!'];
+  function animeShow(x, y, w, h, now) {
+    const k = Math.floor(now / 5200) % ANIME.length, u = (now % 5200) / 5200;
+    bg.save(); bg.beginPath(); bg.rect(x, y, w, h); bg.clip();
+    const sky = bg.createLinearGradient(0, y, 0, y + h); sky.addColorStop(0, ['#5ec8ff', '#ffb26b', '#7fd88a', '#ff9ad0', '#8ab4ff', '#ffd75a'][k]); sky.addColorStop(1, '#ffffff');
+    bg.fillStyle = sky; bg.fillRect(x, y, w, h);
+    bg.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 3; i++) { const cx = x + ((now / 60 + i * w / 2.3) % (w + 30)) - 15, cy = y + h * (0.18 + i * 0.12); bg.beginPath(); bg.ellipse(cx, cy, 9, 3.5, 0, 0, Math.PI * 2); bg.fill(); }
+    bg.fillStyle = '#7ccf5a'; bg.fillRect(x, y + h * 0.78, w, h * 0.22); bg.fillStyle = '#5fb048'; bg.fillRect(x, y + h * 0.78, w, 1.5);
+    ANIME[k].forEach((id, i) => {
+      const im = typeof monIcon === 'function' ? monIcon(id, false) : null; if (!im || !im.width) return;
+      const sz = h * 0.52, px = x + w * (i ? 0.66 : 0.3) - sz / 2 + Math.sin(now / 700 + i * 2) * 3, hop = Math.abs(Math.sin(now / (260 + i * 70) + i)) * h * 0.1, py = y + h * 0.8 - sz - hop;
+      bg.imageSmoothingEnabled = true; bg.save(); if (i) { bg.translate(px + sz, py); bg.scale(-1, 1); bg.drawImage(im, 0, 0, sz, sz); } else bg.drawImage(im, px, py, sz, sz); bg.restore();
+    });
+    bg.fillStyle = 'rgba(0,0,0,.55)'; bg.fillRect(x, y, w, h * 0.17); bg.fillStyle = '#ffde3a'; bg.font = `bold ${Math.max(4, h * 0.12)}px Arial, sans-serif`; bg.textAlign = 'center'; bg.textBaseline = 'middle';
+    bg.fillText('ポケットモンスター', x + w / 2, y + h * 0.09);
+    bg.fillStyle = 'rgba(0,0,0,.5)'; bg.fillRect(x, y + h * 0.84, w, h * 0.16); bg.fillStyle = '#ffffff'; bg.font = `${Math.max(3.5, h * 0.1)}px Arial, sans-serif`;
+    bg.fillText(ANIME_SUBS[k], x + w / 2, y + h * 0.92);
+    if (u > 0.94) { bg.fillStyle = `rgba(255,255,255,${(u - 0.94) * 10})`; bg.fillRect(x, y, w, h); }
+    bg.restore(); bg.textAlign = 'left'; bg.textBaseline = 'alphabetic';
+  }
   // one screen's picture: (x, y) its top left, w x h, the advert it is on and how far into the change it is
-  function screenShow(x, y, w, h, seed, now) {
-    const per = 5000 + (seed % 5) * 700, off = seed * 2311, k = Math.floor((now + off) / per), u = ((now + off) % per) / per, ad = ADS[(k * 3 + seed) % ADS.length];   // (each screen its own order and pace)
+  function screenShow(x, y, w, h, seed, now, list) {
+    const LIST = list || ADS, per = 5000 + (seed % 5) * 700, off = seed * 2311, k = Math.floor((now + off) / per), u = ((now + off) % per) / per, ad = LIST[(k * 3 + seed) % LIST.length];   // (each screen its own order and pace)
     bg.save(); bg.beginPath(); bg.rect(x, y, w, h); bg.clip();
     const g = bg.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, ad.bg[0]); g.addColorStop(1, ad.bg[1]); bg.fillStyle = g; bg.fillRect(x, y, w, h);
     bg.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 4; i++) { const sx = x + ((now / 40 + i * w / 3 + seed * 9) % (w + 20)) - 10; bg.fillRect(sx, y, 3, h); }   // a moving shine
@@ -1429,7 +1493,7 @@
     const tx = x + ic * 1.35, fs = Math.max(2.2, h * 0.3);
     const room = x + w - tx - 2, fit = (txt, size, bold) => { bg.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`; const mw = bg.measureText(txt).width; if (mw > room) { size *= room / mw; bg.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`; } return size; };   // (each line shrunk to fit its screen)
     fit(ad.t, fs, true); bg.fillText(ad.t, tx, y + h * (ad.s || ad.icon === 'mon' ? 0.36 : 0.5));
-    const sub = ad.icon === 'mon' ? 'Seen in Circuit Park' : ad.s;
+    const sub = ad.icon === 'mon' ? (list ? 'サーキットパークで発見' : 'Seen in Circuit Park') : ad.s;
     if (sub && h >= 6) { fit(sub, Math.max(1.8, fs * 0.62), false); bg.fillStyle = 'rgba(255,255,255,.88)'; bg.fillText(sub, tx, y + h * 0.7); }
     if (u > 0.9) { bg.fillStyle = `rgba(0,0,0,${(u - 0.9) * 8})`; bg.fillRect(x, y, w, h); }   // the change, a quick fade
     bg.restore(); bg.textBaseline = 'alphabetic';
@@ -1552,17 +1616,18 @@
       if (!b.screen) continue;
       const bx = b.x * T - ox, base = (b.y + b.h) * T - oy, H = b.hT * T;
       if (bx > view.bw + 40 || bx + b.w * T < -40 || base < -10 || base - H > view.bh + 40) continue;
-      const w = b.shib ? Math.min(b.w * T - 6, 92) : Math.min(b.w * T - 12, 70), h = Math.round(w * (b.shib ? 0.62 : 0.42)), x = bx + (b.w * T - w) / 2, y = base - H * (b.shib ? 0.86 : 0.78);
+      const w = b.anime ? b.w * T + 10 : b.shib ? Math.min(b.w * T - 6, 92) : Math.min(b.w * T - 12, 70), h = Math.round(w * (b.anime ? 0.8 : b.shib ? 0.62 : 0.42)), x = bx + (b.w * T - w) / 2, y = base - H * (b.anime ? 0.92 : b.shib ? 0.86 : 0.78);
       things.push({ y: (b.y + b.h) * T - 0.4, draw: () => {
         bg.fillStyle = '#15181c'; bg.fillRect(x - 2, y - 2, w + 4, h + 4);
         bg.fillStyle = '#3a4048'; bg.fillRect(x - 2, y + h + 2, w + 4, 2);
-        screenShow(x, y, w, h, (b.x * 7 + b.y * 13 + b.screen * 5) % 97, now);
+        if (b.anime) { animeShow(x, y, w, h, now); bg.fillStyle = '#3a4048'; bg.fillRect(x + w * 0.2, y + h + 4, 3, 10); bg.fillRect(x + w * 0.8 - 3, y + h + 4, 3, 10); if (nightNow()) { bg.save(); bg.globalCompositeOperation = 'lighter'; bg.globalAlpha = 0.22; bg.fillStyle = '#bfe0ff'; bg.fillRect(x - 8, y - 8, w + 16, h + 16); bg.restore(); } return; }   // (release 48: the biggest screen in the city)
+        screenShow(x, y, w, h, (b.x * 7 + b.y * 13 + b.screen * 5) % 97, now, b.jp ? ADS_JP : null);
         if (b.shib) {   // a news ticker running under the big screen
           const ty = y + h + 2; bg.fillStyle = '#0b0d10'; bg.fillRect(x, ty, w, 7);
           bg.save(); bg.beginPath(); bg.rect(x, ty, w, 7); bg.clip(); bg.fillStyle = '#ffd84a'; bg.font = 'bold 5.5px Arial, sans-serif';
-          const msg = 'VOLTARIS NEWS  -  GRAND TOURNAMENT TICKETS ON SALE  -  LRT EVERY MINUTE  -  SHINY SIGHTED IN CIRCUIT PARK  -  ', mw = bg.measureText(msg).width, off = (now / 30 + b.x * 17) % mw;
+          const msg = b.jp ? 'ボルタリス ニュース ・ グランドトーナメント チケット発売中 ・ LRT 毎分運行 ・ サーキットパークで色違いを目撃 ・ ' : 'VOLTARIS NEWS  -  GRAND TOURNAMENT TICKETS ON SALE  -  LRT EVERY MINUTE  -  SHINY SIGHTED IN CIRCUIT PARK  -  ', mw = bg.measureText(msg).width, off = (now / 30 + b.x * 17) % mw;
           bg.fillText(msg + msg, x - off, ty + 5.6); bg.restore();
-          for (const [nx, word, col] of [[bx + 2, 'OPEN', '#ff4aa8'], [bx + b.w * T - 9, 'BAR', '#4ae0ff']]) {   // neon signs up its sides
+          for (const [nx, word, col] of b.jp ? [[bx + 2, 'カラオケ', '#ff4aa8'], [bx + b.w * T - 9, 'ラーメン', '#4ae0ff']] : [[bx + 2, 'OPEN', '#ff4aa8'], [bx + b.w * T - 9, 'BAR', '#4ae0ff']]) {   // neon signs up its sides
             if (H < 80) break;
             bg.save(); bg.fillStyle = '#121418'; bg.fillRect(nx - 1, base - H * 0.6, 8, word.length * 8 + 4);
             bg.shadowColor = col; bg.shadowBlur = nightNow() ? 6 : 2; bg.fillStyle = col; bg.font = 'bold 7px Arial, sans-serif'; bg.textAlign = 'center';
@@ -1576,33 +1641,39 @@
           const k = Math.floor((now + b.x * 997) / 3000) % 4, cols = [['#ff3a8a', '#ffb13a'], ['#2ad0ff', '#6a4aff'], ['#30e07a', '#1a8aff'], ['#ffe14a', '#ff5a2a']][k];
           const gg = bg.createLinearGradient(0, sy2, 0, sy2 + sh); gg.addColorStop(0, cols[0]); gg.addColorStop(1, cols[1]); bg.fillStyle = gg; bg.fillRect(sx2, sy2, sw, sh);
           bg.fillStyle = 'rgba(255,255,255,.9)'; bg.font = 'bold 8px Arial, sans-serif'; bg.textAlign = 'center';
-          const word = ['NEW', 'SALE', 'LIVE', 'VOLT'][k]; for (let i = 0; i < word.length; i++) bg.fillText(word[i], sx2 + sw / 2, sy2 + 12 + i * 10 + ((now / 60) % 10));
+          const word = (b.jp ? ['新発売', 'セール', 'ライブ', '限定'] : ['NEW', 'SALE', 'LIVE', 'VOLT'])[k]; for (let i = 0; i < word.length; i++) bg.fillText(word[i], sx2 + sw / 2, sy2 + 12 + i * 10 + ((now / 60) % 10));
           bg.textAlign = 'left';
         }
         if (nightNow()) { bg.save(); bg.globalCompositeOperation = 'lighter'; bg.globalAlpha = 0.18; bg.fillStyle = '#9cc8ff'; bg.fillRect(x - 6, y - 6, w + 12, h + 12); bg.restore(); }
       } });
     }
   }
-  // Release 46: C1, the terraced hillside (static/wild-map.js cityHill; the owner's approved design, tools/map_art/
-  // hill_c1.py): drawn on the ground, under trees and people. Terraces lit a little more at each level, a stone wall face
-  // along each one's lower edge with its shadow, a coping along its rim; the stream sunk in its stone bed, flowing, falling
-  // over each wall into foam, ending in a pool; paved paths; stone stairs with handrails; footbridges with their depth; the
-  // east retaining wall; the lawn fading to the desert park's sand; the viewing deck.
+  // Release 46/48: C1, the terraced hillside (static/wild-map.js cityHill), drawn on the ground, under trees and people.
+  // The lower a level, the darker it lies, and each terrace casts a shadow on the level behind it (release 48, the owner:
+  // "The elevation also isnt clear on c1 - maybe darken the lower levels on the back of the hills"); a stone wall face along
+  // each terrace's lower edge, a coping along its rim; the brook with rocky banks, rising from its spring, tumbling over
+  // the walls, ending in a pool; the trails paved in the pier's brick; stone steps laid along each trail where it climbs;
+  // one arched stone bridge; the east retaining wall with its way in; the lawn fading to the sand; the viewing deck.
   function hillDraw(m, ox, oy, now) {
     const T = 16, H = m.hill, [BX0, BY0, BX1, BY1] = H.box, P = (x, y) => [x * T - ox, y * T - oy];
     if (BX1 * T - ox < -40 || BX0 * T - ox > view.bw + 40 || BY0 * T - oy > view.bh + 60 || 129 * T - oy < -60) return;
-    const poly = (pts) => { bg.beginPath(); pts.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) bg.lineTo(px, py); else bg.moveTo(px, py); }); };
+    const poly = (pts, close) => { bg.beginPath(); pts.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) bg.lineTo(px, py); else bg.moveTo(px, py); }); if (close) bg.closePath(); };
+    const [bx0, by0] = P(BX0, BY0), bw = (BX1 - BX0) * T, bh = (BY1 - BY0) * T;
     bg.save();
-    bg.beginPath(); bg.rect(BX0 * T - ox, BY0 * T - oy, (BX1 - BX0) * T, (BY1 - BY0) * T + 30); bg.clip();
+    bg.beginPath(); bg.rect(bx0, by0, bw, bh + 30); bg.clip();
+    bg.fillStyle = 'rgba(12,32,10,.20)'; bg.fillRect(bx0, by0, bw, bh + 30);   // the foot of the hill, lowest, darkest
     for (const rg of H.rings) {
-      poly(rg.pts); bg.closePath(); bg.fillStyle = 'rgba(170,215,120,.10)'; bg.fill();   // each level up a little brighter
+      // the shadow this terrace casts on the level behind it (its north side)
+      bg.save(); bg.beginPath(); bg.rect(bx0, by0, bw, bh + 30); rg.pts.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) bg.lineTo(px, py); else bg.moveTo(px, py); }); bg.closePath(); bg.clip('evenodd');
+      bg.translate(0, -5); poly([...rg.pts.slice(11), rg.pts[0], rg.pts[1]]); bg.strokeStyle = 'rgba(8,20,6,.22)'; bg.lineWidth = 14; bg.lineJoin = 'round'; bg.stroke(); bg.restore();
+      poly(rg.pts, true); bg.fillStyle = 'rgba(240,255,200,.085)'; bg.fill();   // each level up a little brighter
       const F = rg.face * T;
       for (let i = 0; i < rg.lower.length - 1; i++) {
         const [ax, ay] = P(...rg.lower[i]), [bx, by] = P(...rg.lower[i + 1]);
-        bg.fillStyle = 'rgba(0,0,0,.28)'; bg.beginPath(); bg.moveTo(ax, ay + F); bg.lineTo(bx, by + F); bg.lineTo(bx, by + F + 7); bg.lineTo(ax, ay + F + 7); bg.fill();   // its shadow below
-        bg.fillStyle = '#958b7d'; bg.beginPath(); bg.moveTo(ax, ay); bg.lineTo(bx, by); bg.lineTo(bx, by + F); bg.lineTo(ax, ay + F); bg.fill();             // the face
-        bg.fillStyle = '#776f62'; bg.beginPath(); bg.moveTo(ax, ay + F * 0.55); bg.lineTo(bx, by + F * 0.55); bg.lineTo(bx, by + F); bg.lineTo(ax, ay + F); bg.fill();   // darker towards its foot
-        bg.strokeStyle = 'rgba(0,0,0,.2)'; bg.lineWidth = 0.7; bg.beginPath();                                                                           // its courses and joints
+        bg.fillStyle = 'rgba(0,0,0,.30)'; bg.beginPath(); bg.moveTo(ax, ay + F); bg.lineTo(bx, by + F); bg.lineTo(bx, by + F + 8); bg.lineTo(ax, ay + F + 8); bg.fill();
+        bg.fillStyle = '#958b7d'; bg.beginPath(); bg.moveTo(ax, ay); bg.lineTo(bx, by); bg.lineTo(bx, by + F); bg.lineTo(ax, ay + F); bg.fill();
+        bg.fillStyle = '#776f62'; bg.beginPath(); bg.moveTo(ax, ay + F * 0.55); bg.lineTo(bx, by + F * 0.55); bg.lineTo(bx, by + F); bg.lineTo(ax, ay + F); bg.fill();
+        bg.strokeStyle = 'rgba(0,0,0,.2)'; bg.lineWidth = 0.7; bg.beginPath();
         for (const f of [0.3, 0.55, 0.8]) { bg.moveTo(ax, ay + F * f); bg.lineTo(bx, by + F * f); }
         const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 7));
         for (let k = 0; k < n; k++) { const t = (k + (i % 2) * 0.5) / n, jx = ax + (bx - ax) * t, jy = ay + (by - ay) * t; bg.moveTo(jx, jy + F * (k % 2 ? 0.3 : 0.55)); bg.lineTo(jx, jy + F * (k % 2 ? 0.55 : 0.8)); }
@@ -1611,52 +1682,71 @@
       }
       poly([...rg.pts, rg.pts[0]]); bg.strokeStyle = '#d6cfc2'; bg.lineWidth = 1.6; bg.stroke();   // the coping along its rim
     }
-    // the stream, sunk in its stone bed
-    const sline = () => poly(H.stream);
-    bg.lineJoin = 'round'; bg.lineCap = 'round';
-    bg.save(); bg.translate(2, 3); sline(); bg.strokeStyle = 'rgba(0,0,0,.25)'; bg.lineWidth = 20; bg.stroke(); bg.restore();
-    sline(); bg.strokeStyle = '#8a8070'; bg.lineWidth = 17; bg.stroke();
-    bg.setLineDash([3, 2.5]); bg.strokeStyle = 'rgba(181,171,152,.55)'; bg.stroke(); bg.setLineDash([]);
-    sline(); bg.strokeStyle = '#2f261c'; bg.lineWidth = 12; bg.stroke();
-    bg.save(); bg.translate(0, 1); sline(); bg.strokeStyle = '#1f5a78'; bg.lineWidth = 9; bg.stroke(); bg.restore();
-    sline(); bg.strokeStyle = '#5aa8c8'; bg.lineWidth = 5.5; bg.stroke();
-    bg.save(); bg.translate(-1.5, -0.5); sline(); bg.setLineDash([5, 7]); bg.lineDashOffset = -now / 60; bg.strokeStyle = 'rgba(168,224,240,.9)'; bg.lineWidth = 1.5; bg.stroke(); bg.setLineDash([]); bg.restore();
-    for (const [fx, fy, face] of H.falls) {   // the falls: water dropping down the wall, white streaks moving, foam at its foot
+    // the brook: wet earth banks, the water, a light ripple along its middle, stones on its banks
+    const side = (k) => H.brook.map(([x, y, w], i) => { const a = H.brook[Math.max(0, i - 1)], b = H.brook[Math.min(H.brook.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [x - (b[1] - a[1]) / L * w * k, y + (b[0] - a[0]) / L * w * k]; });
+    const band = (k, fill) => { const L = side(k), R = side(-k).reverse(); poly([...L, ...R], true); bg.fillStyle = fill; bg.fill(); };
+    band(0.78, 'rgba(60,46,30,.55)'); band(0.62, '#4f3f2b'); band(0.5, '#2f6f86'); band(0.32, '#4b97ae'); band(0.14, '#6cb6c8');
+    bg.save(); poly(H.brook.map(([x, y]) => [x - 0.05, y])); bg.setLineDash([3, 6]); bg.lineDashOffset = -now / 55; bg.strokeStyle = 'rgba(220,244,250,.75)'; bg.lineWidth = 1; bg.stroke(); bg.restore();
+    { const [sx, sy] = P(H.brook[0][0], H.brook[0][1]);   // the spring: water welling up among rocks
+      for (const [dx, dy, rr] of [[-5, -3, 4], [4, -4, 3.5], [-2, -6, 3], [6, 0, 2.6]]) { bg.fillStyle = '#6e675c'; bg.beginPath(); bg.ellipse(sx + dx, sy + dy + 1, rr, rr * 0.7, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#a8a092'; bg.beginPath(); bg.ellipse(sx + dx - 0.6, sy + dy - 0.4, rr * 0.75, rr * 0.5, 0, 0, Math.PI * 2); bg.fill(); }
+      const u = (now / 900) % 1; bg.strokeStyle = `rgba(235,250,255,${0.6 * (1 - u)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(sx, sy + 1, 2 + u * 4, (2 + u * 4) * 0.5, 0, 0, Math.PI * 2); bg.stroke(); }
+    for (const [x, y, rr] of H.stones) { const [px, py] = P(x, y), s = rr * T; bg.fillStyle = 'rgba(0,0,0,.25)'; bg.beginPath(); bg.ellipse(px + 1, py + 1.2, s, s * 0.6, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#7d766a'; bg.beginPath(); bg.ellipse(px, py, s, s * 0.65, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#b3ab9c'; bg.beginPath(); bg.ellipse(px - s * 0.25, py - s * 0.2, s * 0.6, s * 0.35, 0, 0, Math.PI * 2); bg.fill(); }
+    for (const [fx, fy, face] of H.falls) {   // where it tumbles over a wall: over rocks, white water, foam at the foot
       const [x, y] = P(fx, fy), F = face * T;
-      bg.fillStyle = '#2f261c'; bg.fillRect(x - 5.5, y - 2, 11, F + 2); bg.fillStyle = '#6fbcd8'; bg.fillRect(x - 4.5, y - 2, 9, F + 1);
-      bg.fillStyle = 'rgba(255,255,255,.75)'; for (let k = 0; k < 5; k++) { const o = ((now / 90 + k * 3.1) % (F + 2)); bg.fillRect(x - 4 + k * 2, y - 2 + o * 0.3, 0.8, F * 0.7); }
-      bg.fillStyle = 'rgba(255,255,255,.9)'; bg.beginPath(); bg.ellipse(x, y + F + 1, 7.5, 2.5, 0, 0, Math.PI * 2); bg.fill();
-      bg.fillStyle = 'rgba(255,255,255,.7)'; bg.beginPath(); bg.ellipse(x - 3 + Math.sin(now / 300) * 0.8, y + F + 2.6, 3, 1.2, 0, 0, Math.PI * 2); bg.fill();
+      bg.fillStyle = '#4a4238'; bg.beginPath(); bg.ellipse(x - 6, y + F * 0.5, 3.5, F * 0.45, 0, 0, Math.PI * 2); bg.ellipse(x + 6, y + F * 0.55, 3.2, F * 0.42, 0, 0, Math.PI * 2); bg.fill();
+      bg.fillStyle = '#7cc3d6'; bg.beginPath(); bg.moveTo(x - 4.5, y - 1); bg.quadraticCurveTo(x - 5.5, y + F * 0.5, x - 4, y + F); bg.lineTo(x + 4, y + F); bg.quadraticCurveTo(x + 5.5, y + F * 0.5, x + 4.5, y - 1); bg.fill();
+      bg.fillStyle = 'rgba(255,255,255,.8)'; for (let k = 0; k < 5; k++) { const o = (now / 80 + k * 3.7) % (F + 2); bg.fillRect(x - 3.6 + k * 1.8, y - 1 + o * 0.4, 0.7, F * 0.6); }
+      bg.fillStyle = 'rgba(255,255,255,.9)'; bg.beginPath(); bg.ellipse(x, y + F + 1, 7, 2.4, 0, 0, Math.PI * 2); bg.fill();
+      bg.fillStyle = 'rgba(255,255,255,.6)'; bg.beginPath(); bg.ellipse(x + 2 + Math.sin(now / 300), y + F + 3, 3, 1.1, 0, 0, Math.PI * 2); bg.fill();
     }
-    const [pcx, pcy] = P(H.pool[0], H.pool[1]), prx = H.pool[2] * T, pry = H.pool[3] * T;   // the pool
-    bg.fillStyle = 'rgba(0,0,0,.25)'; bg.beginPath(); bg.ellipse(pcx + 2, pcy + 3, prx + 3, pry + 2.5, 0, 0, Math.PI * 2); bg.fill();
-    bg.fillStyle = '#8a8070'; bg.beginPath(); bg.ellipse(pcx, pcy, prx + 3, pry + 2.5, 0, 0, Math.PI * 2); bg.fill();
-    bg.fillStyle = '#1f5a78'; bg.beginPath(); bg.ellipse(pcx, pcy + 1.5, prx, pry, 0, 0, Math.PI * 2); bg.fill();
-    bg.fillStyle = '#5aa8c8'; bg.beginPath(); bg.ellipse(pcx - 3, pcy, prx * 0.85, pry * 0.77, 0, 0, Math.PI * 2); bg.fill();
-    for (let k = 0; k < 2; k++) { const u = ((now / 1600) + k / 2) % 1; bg.strokeStyle = `rgba(255,255,255,${0.4 * (1 - u)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(pcx - prx * 0.55, pcy - pry * 0.5, 3 + u * 14, (3 + u * 14) * 0.35, 0, 0, Math.PI * 2); bg.stroke(); }
-    // the paved paths
-    for (const pp of H.paths) { poly(pp); bg.strokeStyle = '#b5ad9f'; bg.lineWidth = 13; bg.stroke(); poly(pp); bg.strokeStyle = '#cfc8bc'; bg.lineWidth = 11; bg.stroke(); poly(pp); bg.setLineDash([1, 7]); bg.strokeStyle = 'rgba(150,140,125,.6)'; bg.lineWidth = 11; bg.stroke(); bg.setLineDash([]); }
-    // stone stairs: along the stair runs, and a flight wherever a path climbs a terrace wall
-    const flight = (x0, y0, x1, y1, w) => {
-      const n = Math.max(3, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 3.5));
-      for (let k = 0; k < n; k++) { const t = k / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; bg.fillStyle = k % 2 ? '#d9d2c6' : '#c2baad'; bg.fillRect(x - w / 2, y - 1.5, w, 3); bg.fillStyle = 'rgba(0,0,0,.3)'; bg.fillRect(x - w / 2, y + 1, w, 0.8); }
-      bg.strokeStyle = '#4b525a'; bg.lineWidth = 1; bg.beginPath(); for (const s of [-1, 1]) { bg.moveTo(x0 + s * w / 2, y0 - 4); bg.lineTo(x1 + s * w / 2, y1 - 4); } bg.stroke();
-      bg.fillStyle = '#4b525a'; for (const s of [-1, 1]) for (const [px, py] of [[x0, y0], [x1, y1]]) bg.fillRect(px + s * w / 2 - 0.5, py - 4, 1, 4);
-    };
-    for (const [[ax, ay], [bx, by]] of H.stairs) { const [x0, y0] = P(ax, ay), [x1, y1] = P(bx, by); flight(x0, y0, x1, y1, 14); }
-    for (const [fx, fy, face] of H.flights) { const [x, y] = P(fx, fy); flight(x, y - 2, x, y + face * T + 2, 14); }
-    // the footbridges: a stone deck over the stream, its edge's thickness and shadow, steel rails
+    const [pcx, pcy] = P(H.pool[0], H.pool[1]), prx = H.pool[2] * T, pry = H.pool[3] * T;   // the pool, a natural one ringed with stones
+    bg.fillStyle = 'rgba(60,46,30,.55)'; bg.beginPath(); bg.ellipse(pcx, pcy, prx + 5, pry + 4, 0, 0, Math.PI * 2); bg.fill();
+    bg.fillStyle = '#2f6f86'; bg.beginPath(); bg.ellipse(pcx, pcy + 1, prx, pry, 0, 0, Math.PI * 2); bg.fill();
+    bg.fillStyle = '#4b97ae'; bg.beginPath(); bg.ellipse(pcx - 3, pcy, prx * 0.8, pry * 0.7, 0, 0, Math.PI * 2); bg.fill();
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + 0.3, rx = pcx + Math.cos(a) * (prx + 2), ry = pcy + Math.sin(a) * (pry + 2), s = 2.6 + ((k * 7) % 4); bg.fillStyle = '#7d766a'; bg.beginPath(); bg.ellipse(rx, ry + 0.8, s, s * 0.62, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#b3ab9c'; bg.beginPath(); bg.ellipse(rx - 0.6, ry - 0.5, s * 0.62, s * 0.36, 0, 0, Math.PI * 2); bg.fill(); }
+    for (let k = 0; k < 2; k++) { const u = ((now / 1600) + k / 2) % 1; bg.strokeStyle = `rgba(255,255,255,${0.4 * (1 - u)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(pcx - prx * 0.5, pcy - pry * 0.3, 3 + u * 14, (3 + u * 14) * 0.35, 0, 0, Math.PI * 2); bg.stroke(); }
+    // the trails, paved in the pier's brick, a darker kerb along each side
+    const brick = window.WAArt && window.WAArt.pic('f_brick_herringbone');
+    let pat = '#a8704e'; if (brick) { pat = bg.createPattern(brick, 'repeat'); if (pat.setTransform) pat.setTransform(new DOMMatrix([0.25, 0, 0, 0.25, -ox, -oy])); }
+    bg.lineJoin = 'round'; bg.lineCap = 'round';
+    H.paths.forEach((pp, i) => { const w = i === 1 ? 1.15 : 1; poly(pp); bg.strokeStyle = '#6e4632'; bg.lineWidth = w * T + 3; bg.stroke(); poly(pp); bg.strokeStyle = pat; bg.lineWidth = w * T; bg.stroke(); });
+    { const [ex, ey] = P(31, H.entry[1]); bg.fillStyle = '#6e4632'; bg.fillRect(ex - 2, ey - 1, 3 * T + 4, (H.entry[2] - H.entry[1] + 1) * T + 2); bg.fillStyle = pat; bg.fillRect(ex - 1, ey, 3 * T + 2, (H.entry[2] - H.entry[1] + 1) * T); }   // the way in, as wide as its gap
+    // the steps: laid along the trail wherever it climbs a terrace, treads square to the way it runs, cheek walls, handrails
+    for (const f of H.flights) {
+      const [x, y] = P(f.x, f.y), ux = f.dx, uy = f.dy, len = f.face ? Math.min(2.6 * T, (f.face * T + 6) / Math.max(0.35, Math.abs(uy))) : 0.9 * T;
+      const dir = f.face ? (uy >= 0 ? 1 : -1) : 1, s0 = f.face ? (dir > 0 ? -3 : len - 3) : -len / 2, wv = 0.62 * T, nx = -uy, ny = ux;
+      const n = Math.max(3, Math.round(len / 3.2));
+      for (let k = 0; k < n; k++) {
+        const t = s0 * dir + (k / n) * len * (f.face ? dir : 1), cx = x + ux * t, cy = y + uy * t;
+        bg.fillStyle = k % 2 ? '#d9d2c6' : '#c4bcaf'; bg.beginPath(); bg.moveTo(cx + nx * wv, cy + ny * wv); bg.lineTo(cx - nx * wv, cy - ny * wv); bg.lineTo(cx - nx * wv + ux * 3.2, cy - ny * wv + uy * 3.2); bg.lineTo(cx + nx * wv + ux * 3.2, cy + ny * wv + uy * 3.2); bg.fill();
+        bg.strokeStyle = 'rgba(0,0,0,.32)'; bg.lineWidth = 0.8; bg.beginPath(); bg.moveTo(cx + nx * wv + ux * 3, cy + ny * wv + uy * 3); bg.lineTo(cx - nx * wv + ux * 3, cy - ny * wv + uy * 3); bg.stroke();
+      }
+      const a0 = s0 * dir, a1 = a0 + len * (f.face ? dir : 1);
+      for (const sd of [1, -1]) {   // cheek walls and a steel handrail on each side
+        const ex0 = x + ux * a0 + nx * wv * sd, ey0 = y + uy * a0 + ny * wv * sd, ex1 = x + ux * a1 + nx * wv * sd, ey1 = y + uy * a1 + ny * wv * sd;
+        bg.strokeStyle = '#8c867b'; bg.lineWidth = 2.4; bg.beginPath(); bg.moveTo(ex0, ey0); bg.lineTo(ex1, ey1); bg.stroke();
+        bg.strokeStyle = '#4a5058'; bg.lineWidth = 0.9; bg.beginPath(); bg.moveTo(ex0, ey0 - 4); bg.lineTo(ex1, ey1 - 4); bg.stroke();
+        bg.fillStyle = '#4a5058'; bg.fillRect(ex0 - 0.5, ey0 - 4, 1, 4); bg.fillRect(ex1 - 0.5, ey1 - 4, 1, 4);
+      }
+    }
+    // the bridge: one arched stone footbridge on the low walk, its abutments on the banks, parapets either side
     for (const [bx, by] of H.bridges) {
-      const x = (Math.floor(bx) - 1) * T - ox + 2, y = by * T - oy + 3, w = 3 * T - 4;
-      bg.fillStyle = 'rgba(0,0,0,.3)'; bg.fillRect(x + 1, y + 13, w, 4);
-      bg.fillStyle = '#7a6e5c'; bg.fillRect(x, y + 9, w, 4);
-      bg.fillStyle = '#b0a48e'; bg.fillRect(x, y, w, 10); bg.fillStyle = 'rgba(0,0,0,.12)'; for (let k = x + 4; k < x + w; k += 4) bg.fillRect(k, y, 0.6, 10);
-      bg.fillStyle = '#4b525a'; bg.fillRect(x, y - 0.5, w, 1.4); bg.fillRect(x, y + 8.5, w, 1.4);
-      bg.fillStyle = '#aab2ba'; bg.fillRect(x, y - 0.5, w, 0.5); bg.fillRect(x, y + 8.5, w, 0.5);
+      const [x, y] = P(bx, by), L = 2.6 * T, x0 = x - L / 2, x1 = x + L / 2, top = y - 6, rise = 3.5;
+      bg.fillStyle = 'rgba(0,0,0,.3)'; bg.beginPath(); bg.ellipse(x + 2, y + 8, L * 0.42, 3.5, 0, 0, Math.PI * 2); bg.fill();          // its shadow on the water
+      bg.fillStyle = '#8f877a'; bg.beginPath(); bg.moveTo(x0, top + 12); bg.quadraticCurveTo(x, top + 12 - rise * 2, x1, top + 12); bg.lineTo(x1, top + 16); bg.lineTo(x0, top + 16); bg.fill();   // the arch's face
+      bg.fillStyle = '#2c3a3a'; bg.beginPath(); bg.moveTo(x0 + 6, top + 16); bg.quadraticCurveTo(x, top + 4, x1 - 6, top + 16); bg.fill();   // under the arch
+      bg.fillStyle = '#cfc7b8'; bg.beginPath(); bg.moveTo(x0, top + 2); bg.quadraticCurveTo(x, top + 2 - rise * 2, x1, top + 2); bg.lineTo(x1, top + 12); bg.quadraticCurveTo(x, top + 12 - rise * 2, x0, top + 12); bg.fill();   // its deck
+      bg.strokeStyle = 'rgba(0,0,0,.14)'; bg.lineWidth = 0.6; for (let k = 1; k < 8; k++) { const t = k / 8, px = x0 + (x1 - x0) * t, dy = -rise * 2 * 2 * t * (1 - t) * 1; bg.beginPath(); bg.moveTo(px, top + 2 + dy); bg.lineTo(px, top + 12 + dy); bg.stroke(); }
+      for (const [o, c] of [[0, '#e2dbcd'], [11, '#bdb4a5']]) {   // the parapets
+        bg.fillStyle = c; bg.beginPath(); bg.moveTo(x0, top + o); bg.quadraticCurveTo(x, top + o - rise * 2, x1, top + o); bg.lineTo(x1, top + o - 3); bg.quadraticCurveTo(x, top + o - 3 - rise * 2, x0, top + o - 3); bg.fill();
+      }
+      for (const px of [x0, x1]) { bg.fillStyle = '#b7ae9f'; bg.fillRect(px - 2, top - 5, 4, 19); bg.fillStyle = '#e8e1d4'; bg.fillRect(px - 2.5, top - 6, 5, 2); }   // end posts
     }
     bg.restore();
-    // the east retaining wall, its coping and shadow
-    { const [x, y0] = P(BX1, BY0), [, y1] = P(BX1, BY1); bg.fillStyle = 'rgba(0,0,0,.22)'; bg.fillRect(x - 3, y0, 3, y1 - y0); bg.fillStyle = '#a59b8c'; bg.fillRect(x, y0, 6, y1 - y0); bg.fillStyle = 'rgba(0,0,0,.18)'; for (let yy = y0 + 6; yy < y1; yy += 6) bg.fillRect(x, yy, 6, 0.7); bg.fillStyle = '#d6cfc2'; bg.fillRect(x, y0, 1.5, y1 - y0); }
+    // the east retaining wall, its coping and shadow, open where the way in passes
+    { const [x, y0] = P(BX1, BY0), [, y1] = P(BX1, BY1), [, g0] = P(0, H.entry[1]), [, g1] = P(0, H.entry[2] + 1);
+      for (const [a, b] of [[y0, g0], [g1, y1]]) { bg.fillStyle = 'rgba(0,0,0,.22)'; bg.fillRect(x - 3, a, 3, b - a); bg.fillStyle = '#a59b8c'; bg.fillRect(x, a, 6, b - a); bg.fillStyle = 'rgba(0,0,0,.18)'; for (let yy = a + 6; yy < b; yy += 6) bg.fillRect(x, yy, 6, 0.7); bg.fillStyle = '#d6cfc2'; bg.fillRect(x, a, 1.5, b - a); }
+      for (const py of [g0, g1]) { bg.fillStyle = '#b8ae9e'; bg.fillRect(x - 1, py - 4, 8, 6); bg.fillStyle = '#e4ddd0'; bg.fillRect(x - 1, py - 5, 8, 1.5); } }
     // the lawn fading to the sand: dry grass, then sand, the edge wandering, tufts straying out onto the sand
     { const [x0, y0] = P(0, 119.6), [x1, y1] = P(32, 126.5), g = bg.createLinearGradient(0, y0, 0, y1);
       g.addColorStop(0, 'rgba(127,154,76,0)'); g.addColorStop(0.3, 'rgba(127,154,76,.35)'); g.addColorStop(0.55, 'rgba(185,176,106,.45)'); g.addColorStop(0.8, 'rgba(220,200,142,.35)'); g.addColorStop(1, 'rgba(230,207,154,0)');
@@ -1665,8 +1755,41 @@
       bg.strokeStyle = '#7a8f44'; bg.lineWidth = 0.8; bg.beginPath();
       for (const [x, y] of H.tufts) { const [px, py] = P(x, y); for (let i = 0; i < 3; i++) { bg.moveTo(px + i * 1.5, py); bg.quadraticCurveTo(px + i * 1.5 + (i - 1), py - 3, px + i * 1.5 + (i - 1) * 2, py - 4.5); } }
       bg.stroke(); }
-    // the viewing deck on the ridge (its own picture; people walk on it)
+    // the viewing deck on the top (its own picture; people walk on it)
     if (window.WAArt) { const [dx, dy] = P(H.deck[0], H.deck[1]); window.WAArt.sprite('x_c1_deck', bg, dx, dy, 1); }
+  }
+  // Release 48 (the owner: "Compress the factory related buildings at the top and add tall walls around them as they are
+  // not intended to be passable or entry"): the plant's compound walls: tall precast concrete panels, a coping, razor
+  // wire along the top, high-voltage signs on the street side, a shadow at the foot; drawn row by row so what stands
+  // inside or outside them overlaps them in the right order.
+  function compoundDraw(m, ox, oy, things) {
+    const T = 16, HH = 30;
+    for (const [x0, y0, x1, y1] of m.compound) {
+      if (x1 * T - ox < -40 || x0 * T - ox > view.bw + 40 || y1 * T - oy < -40 || y0 * T - oy - HH > view.bh + 40) continue;
+      const wire = (ax, ay, bx) => { bg.strokeStyle = '#7e858d'; bg.lineWidth = 0.7; for (let x = ax; x < bx; x += 3.4) { bg.beginPath(); bg.arc(x, ay - 2.2, 2, 0, Math.PI * 2); bg.stroke(); } };
+      const face = (lx, rx, base) => {   // a run of wall facing south: its face, panel joints, its coping, wire on top, shadow at its foot
+        const top = base - HH, g = bg.createLinearGradient(0, top, 0, base); g.addColorStop(0, '#cbc7bf'); g.addColorStop(0.7, '#aeaaa2'); g.addColorStop(1, '#8e8a83');
+        const sh = bg.createLinearGradient(0, base, 0, base + 12); sh.addColorStop(0, 'rgba(0,0,0,.34)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); bg.fillStyle = sh; bg.fillRect(lx, base, rx - lx, 12);
+        bg.fillStyle = g; bg.fillRect(lx, top, rx - lx, HH);
+        bg.fillStyle = 'rgba(0,0,0,.16)'; for (let x = lx + 24; x < rx; x += 24) bg.fillRect(x, top + 3, 1, HH - 3); bg.fillRect(lx, top + HH * 0.55, rx - lx, 0.8);
+        bg.fillStyle = 'rgba(0,0,0,.28)'; bg.fillRect(lx, base - 2, rx - lx, 2);
+        bg.fillStyle = '#e4e1da'; bg.fillRect(lx - 1, top - 3, rx - lx + 2, 4); bg.fillStyle = 'rgba(0,0,0,.18)'; bg.fillRect(lx, top + 1, rx - lx, 1.2);
+        wire(lx + 1, top - 3, rx);
+      };
+      const [nx0] = [x0 * T - ox], nx1 = (x1 + 1) * T - ox;
+      things.push({ y: y0 * T + 8, draw: () => face(nx0 + 3, nx1 - 3, y0 * T + 8 - oy) });                       // the north wall (its inner face)
+      for (let y = y0; y <= y1; y++) for (const [x, side] of [[x0, -1], [x1, 1]]) {                               // the side walls, a row at a time
+        const sx = side < 0 ? x * T - ox + 3 : (x + 1) * T - ox - 9, top = y * T + 8 - oy - HH;
+        things.push({ y: y * T + 15, draw: () => { bg.fillStyle = '#9a968e'; bg.fillRect(sx, top, 6, T + (y === y1 ? 4 : 0)); bg.fillStyle = '#e4e1da'; bg.fillRect(sx - 0.5, top - 3, 7, T + 1); bg.fillStyle = 'rgba(0,0,0,.2)'; bg.fillRect(side < 0 ? sx - 2 : sx + 6, top, 2, T); bg.strokeStyle = '#7e858d'; bg.lineWidth = 0.7; for (let k = 0; k < T; k += 3.4) { bg.beginPath(); bg.arc(sx + 3, top - 5 + k, 2, 0, Math.PI * 2); bg.stroke(); } } });
+      }
+      things.push({ y: y1 * T + 15.5, draw: () => {                                                               // the south wall, on the street
+        const base = y1 * T + 14 - oy; face(nx0 + 3, nx1 - 3, base);
+        for (let x = nx0 + 40; x < nx1 - 30; x += 128) {   // a high-voltage sign now and then
+          const sy = base - HH + 8; bg.fillStyle = '#f2c12e'; bg.fillRect(x, sy, 16, 11); bg.strokeStyle = '#1c1c1c'; bg.lineWidth = 0.8; bg.strokeRect(x + 0.5, sy + 0.5, 15, 10);
+          bg.fillStyle = '#1c1c1c'; bg.beginPath(); bg.moveTo(x + 9, sy + 1.5); bg.lineTo(x + 5.5, sy + 6); bg.lineTo(x + 8, sy + 6); bg.lineTo(x + 6.5, sy + 9.5); bg.lineTo(x + 10.5, sy + 4.8); bg.lineTo(x + 8, sy + 4.8); bg.closePath(); bg.fill();
+        }
+      } });
+    }
   }
   // Release 46 (the owner: "The bridge on the lake should have a visible support under for its depth and 3d look"): a
   // bridge running across the water shows its deck's thickness below its edge, piers down into the water with their
@@ -1946,6 +2069,7 @@
     // Release 46 (the owner: "Players are currently unable to enter the train ... make sure the train can be entered from all
     // sides (every door)"): stepping into the train while its doors are open boards it, at any door along the platform
     if (m.lrtRoom && nx >= 20) { const st2 = lrtRoomState(m); pathQueue = []; held.clear(); if (st2.here && st2.open) lrtAsk(m); else toast(st2.here ? 'Wait for the doors to open.' : `The next train is due in ${Math.max(1, Math.ceil(st2.wait))} seconds. Stand behind the yellow line.`, 2200); return; }
+    if (m.edgeBlock && m.edgeBlock.has(`${P.x},${P.y}|${nx},${ny}`)) { pathQueue = []; return; }   // release 48: a wall between two squares (the ramps' barriers)
     const gate = gateShut(m, nx, ny);
     if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
     if (m.roadGrid && carAt(m, nx, ny)) { pathQueue = []; return; } // release 25c: cars are solid
@@ -2541,7 +2665,9 @@
     // logical starting point and ends at a certain point"): Voltaris City's traffic. Each car comes in where a road
     // leaves the map, keeps to its lane, waits for the car ahead, at a junction where another car is crossing and for a
     // trainer in the road, and leaves at the far edge. Sedans, taxis, buses, vans, sports cars and police cars.
-    if (m.lanes && m.roadGrid && window.WACity) { traffic(m, dtFrame, now); for (const car of CARS) { const cx = car.x * T - ox, cy = car.y * T - oy; if (cx < -60 || cy < -60 || cx > view.bw + 60 || cy > view.bh + 60) continue; things.push({ y: car.y * T + 14, draw: () => drawCar(car, cx, cy, now) }); } }
+    if (m.lanes && m.roadGrid && window.WACity) { traffic(m, dtFrame, now); for (const car of CARS) { let gx = car.x, gy = car.y; const a = car.arc;
+      if (a) { const u = Math.min(1, (now - a.t0) / a.dur); if (u >= 1) { car.arc = null; car.arcU = null; } else { const bz = (s0, q0, e0) => (1 - u) * (1 - u) * s0 + 2 * u * (1 - u) * q0 + u * u * e0; gx = bz(a.sx, a.qx, a.ex) + (car.x - a.ex); gy = bz(a.sy, a.qy, a.ey) + (car.y - a.ey); car.arcU = u; } }   // (release 48: round the curve of its turn)
+      const cx = gx * T - ox, cy = gy * T - oy; if (cx < -60 || cy < -60 || cx > view.bw + 60 || cy > view.bh + 60) continue; things.push({ y: car.y * T + 14, draw: () => drawCar(car, cx, cy, now) }); } }
     // Release 21a: fog drifting over Duskmire Marsh, and will-o'-wisps at night.
     if (m.marsh) over.push(() => {
       for (let i = 0; i < 6; i++) {
@@ -2665,6 +2791,7 @@
     if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
     if (m.lrtStations) lrtStations(m, ox, oy, things);   // release 44: the stations on the pillars' line
     if (m.hill) hillDraw(m, ox, oy, now);              // release 46: C1's terraced hillside (on the ground, under all)
+    if (m.compound) compoundDraw(m, ox, oy, things);    // release 48: the plant's walled compound
     if (m.terrace) terraceDraw(m, ox, oy, things);   // release 45: the raised north half
     if (m.city) cityBridges(m, ox, oy, things, x0, y0, x1, y1);   // release 46: the park bridges' depth
     if (m.bigFountain) bigFountain(m, ox, oy, things, now);         // release 46: the park's great fountain
@@ -2674,6 +2801,14 @@
       things.push({ y: d.y * 16 + 15, draw: () => window.WAArt.sprite(d.key, bg, dx + 8, dy + 15, d.s || 1) });
     }
     if (m.city) billboards(m, ox, oy, things, now);   // release 45: the city's big screens
+    if (m.strollers) for (const st of m.strollers) {   // release 48: people strolling to and fro on the promenade, the beachfront and the beach
+      if (!st.path) { st.path = []; for (let i = 0; i < st.pts.length - 1; i++) { const [ax, ay] = st.pts[i], [bx2, by2] = st.pts[i + 1], n = Math.max(Math.abs(bx2 - ax), Math.abs(by2 - ay)); for (let k = 0; k < n; k++) st.path.push([ax + Math.sign(bx2 - ax) * k, ay + Math.sign(by2 - ay) * k]); } st.path.push(st.pts[st.pts.length - 1]); st.back = [...st.path].reverse(); }
+      const L = st.path.length - 1; if (L < 1) continue;
+      const t = (((now + st.off) / 1000) * st.speed) % (2 * L + 4), going = t < L + 2, u = Math.max(0, Math.min(1, ((going ? t : t - L - 2) - 1) / L)), path = going ? st.path : st.back;
+      const f = u * L, i = Math.min(L - 1, Math.floor(f)), gy = path[i][1] + (path[i + 1][1] - path[i][1]) * (f - i), gx = path[i][0] + (path[i + 1][0] - path[i][0]) * (f - i);
+      if (gx * T - ox < -30 || gx * T - ox > view.bw + 30 || gy * T - oy < -30 || gy * T - oy > view.bh + 30) continue;
+      things.push({ y: gy * T + 12, draw: () => lrtWalker(m, path, u, st.look, now, ox, oy) });
+    }
     if (m.scramble) scrambleDraw(m, ox, oy, things, now);   // release 46: the Shibuya-style crossing
     if (m.lrtRoom) { over.push(() => lrtRoomDraw(m, ox, oy, now)); things.push({ y: 1e6, draw: () => lrtPassengers(m, ox, oy, now) }); }   // release 44: the train inside a station (46: its passengers)
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
@@ -2942,7 +3077,7 @@
       if (goalOk(x, y)) { end = [x, y]; break; }
       for (const [d, [dx, dy]] of Object.entries(DIRS)) {
         const nx = x + dx, ny = y + dy, k = key(nx, ny);
-        if (prev.has(k) || !canWalk(m, nx, ny)) continue;
+        if (prev.has(k) || !canWalk(m, nx, ny) || (m.edgeBlock && m.edgeBlock.has(`${x},${y}|${nx},${ny}`))) continue;
         prev.set(k, [x, y, d]); q.push([nx, ny]);
       }
     }
