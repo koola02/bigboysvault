@@ -239,7 +239,7 @@ def build():
             a2 = k * 2.4; r2 = 0.9 * S * math.sqrt(k + 0.5)
             x, y = gx + math.cos(a2) * r2, gy + math.sin(a2) * r2 * 0.8
             if clear(x, y): planted.append((x, y, kind(x, y)))
-    for y in range(int(3 * S), int(40 * S), int(0.9 * S)):   # the left side: palms and sakura, palms only lower down
+    for y in range(int(0.2 * S), int(46 * S), int(0.9 * S)):   # the left side: palms and sakura, the full length, top to the sand
         for k, x in enumerate((0.6 * S, 1.7 * S, 2.8 * S)):
             key = ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'][(int(y / S) + k) % 6]
             planted.append((x + rnd.uniform(-5, 5), y + k * 4, key))
@@ -256,6 +256,13 @@ def build():
     for k in range(90):   # tufts of grass straying out onto the sand
         x, y = rnd.uniform(0.3 * S, W - 2.4 * S), d1 + rnd.uniform(2.5, 9) * S
         o.append(''.join(f'<path d="M{x+i*3},{y} q{(i-1)*2},-6 {(i-1)*4},-9" stroke="#7a8f44" stroke-width="1.6" fill="none"/>' for i in range(3)))
+    # (the owner: "Behind the palm trees should be regular trees for the transition as well"): a band of ordinary trees,
+    # two deep, between the forest and the palm fringe
+    for row, yy in enumerate((d1 - 1.4 * S, d1 + 0.2 * S)):
+        x = 3.6 * S + row * 0.8 * S
+        while x < W - 2.8 * S:
+            if math.hypot(x - 25.5 * S, yy - 37.4 * S) > 3.6 * S: planted.append((x + rnd.uniform(-5, 5), yy + rnd.uniform(-5, 5), rnd.choice(forest)))
+            x += 1.35 * S + rnd.uniform(0, 0.3 * S)
     x = 1.0 * S
     while x < W - 2.6 * S:   # one fringe of palms along the edge where the grass meets the sand
         planted.append((x + rnd.uniform(-6, 6), d1 + 2.2 * S + rnd.uniform(-8, 8), rnd.choice(palms))); x += 1.7 * S + rnd.uniform(0, 0.5 * S)
