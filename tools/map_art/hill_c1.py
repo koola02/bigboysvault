@@ -10,7 +10,7 @@ Run: python tools/map_art/hill_c1.py <out.html>   then   node tools/map_art/shot
 """
 import math, pathlib, random, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from lrt6 import uri, ART, INDEX, PEOPLE
+from lrt6 import uri, ART, INDEX, PEOPLE, planter_olive, planter_snake, PLANT_DEFS
 
 S = 32                      # a square
 COLS, ROWS = 34, 56   # (C1 and, below it, the top of D1 it now runs into: the street between them gone)
@@ -25,7 +25,7 @@ def guy(look, x, y, row=0, frame=0, s=0.5):
     u = uri(PEOPLE / f'{look}.png', (frame * 64, row * 80, frame * 64 + 64, row * 80 + 80))
     return f'<ellipse cx="{x}" cy="{y-1}" rx="{9*s*2}" ry="{3*s*2}" fill="rgba(0,0,0,.22)"/><image href="{u}" x="{x-32*s}" y="{y-78*s}" width="{64*s}" height="{80*s}"/>'
 
-DEFS = '''<defs>
+DEFS = '''<defs>''' + PLANT_DEFS + '''
 <linearGradient id="wallF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9c9284"/><stop offset="1" stop-color="#6c6457"/></linearGradient>
 <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd4e6"/><stop offset="1" stop-color="#3c8fb0"/></linearGradient>
 <linearGradient id="roofR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f6a54"/><stop offset="1" stop-color="#244534"/></linearGradient>
@@ -136,11 +136,18 @@ def deck(x, y, w, h):
     o.append(f'<rect x="{x-2}" y="{y-14}" width="{w+4}" height="3" fill="#8a9298"/><rect x="{x-2}" y="{y-14}" width="{w+4}" height="1" fill="#d6dce0"/>')
     for k in range(int(x), int(x + w) + 1, 22): o.append(f'<rect x="{k-1}" y="{y-14}" width="2.4" height="15" fill="#5c646c"/>')
     o.append(f'<rect x="{x-2}" y="{y-14}" width="3" height="{h+2}" fill="#5c646c"/><rect x="{x}" y="{y-12}" width="2" height="{h}" fill="rgba(200,228,240,.3)"/>')
-    for tx in (x + 28, x + w - 40):                                                                                   # coin telescopes
-        o.append(f'<rect x="{tx-1.5}" y="{y+4}" width="3" height="12" fill="#3c4246"/><rect x="{tx-6}" y="{y-2}" width="12" height="7" rx="2" fill="#2f6f8a"/><rect x="{tx+5}" y="{y}" width="4" height="3" fill="#1f4a5c"/><rect x="{tx-4}" y="{y+15}" width="8" height="2" fill="#3c4246"/>')
+    for tx in (x + 28, x + w - 40):   # coin telescopes: a steel pedestal, the binocular head on its yoke, shaded, lit on top
+        ty = y + 14
+        o.append(f'<ellipse cx="{tx}" cy="{ty+1}" rx="7" ry="2.2" fill="rgba(0,0,0,.3)"/>')
+        o.append(f'<rect x="{tx-5}" y="{ty-2}" width="10" height="3" rx="1" fill="#4a5056"/>')
+        o.append(f'<rect x="{tx-2.2}" y="{ty-15}" width="4.4" height="13" fill="#6c747c"/><rect x="{tx-2.2}" y="{ty-15}" width="1.4" height="13" fill="#aab2ba"/><rect x="{tx+1}" y="{ty-15}" width="1.2" height="13" fill="#40464c"/>')
+        o.append(f'<rect x="{tx-4}" y="{ty-17}" width="8" height="3" fill="#3c4246"/>')
+        o.append(f'<rect x="{tx-7.5}" y="{ty-25}" width="15" height="8" rx="2.5" fill="#2e6f8e"/><rect x="{tx-7.5}" y="{ty-25}" width="15" height="2.4" rx="1.2" fill="#5aa0c2"/><rect x="{tx-7.5}" y="{ty-19}" width="15" height="2" fill="#1f4a5e"/>')
+        o.append(f'<circle cx="{tx-3.5}" cy="{ty-27}" r="2.6" fill="#1c2a30"/><circle cx="{tx+3.5}" cy="{ty-27}" r="2.6" fill="#1c2a30"/><circle cx="{tx-4.2}" cy="{ty-27.6}" r="0.9" fill="#8fd0ee"/><circle cx="{tx+2.8}" cy="{ty-27.6}" r="0.9" fill="#8fd0ee"/>')
+        o.append(f'<rect x="{tx-1.5}" y="{ty-11}" width="3" height="2" fill="#e8c068"/>')
     o.append(spr('p_park_bench', x + w * 0.5, y + h - 8, 0.45))
-    o.append(f'<rect x="{x+w-22}" y="{y+h-26}" width="16" height="12" rx="2" fill="#7a8a6a"/><circle cx="{x+w-14}" cy="{y+h-30}" r="9" fill="#5c8a46"/><circle cx="{x+w-17}" cy="{y+h-33}" r="5" fill="#76a85a"/>')   # a planter
-    o.append(f'<rect x="{x+8}" y="{y+h-20}" width="22" height="12" fill="#3c4148"/><rect x="{x+18}" y="{y+h-8}" width="2" height="6" fill="#3c4148"/><text x="{x+19}" y="{y+h-11}" text-anchor="middle" font-family="Arial" font-size="6" font-weight="700" fill="#fff">VIEW</text>')
+    o.append(planter_olive(x + w - 18, y + h - 6, 0.42)); o.append(planter_snake(x + w - 40, y + h - 6, 0.38))
+    o.append(spr('p_r1_notice_board', x + 22, y + h - 6, 0.36))
     return ''.join(o)
 
 def build():
