@@ -2879,7 +2879,9 @@
     rect(m, 62, 104, 36, 24, 'L'); rect(m, 77, 126, 6, 14, 'L');
     zoneLand(56, 98, 48, 42, 'haloreach');
     building(64, 106, 6, 3, 'center', 'Poké Center'); building(72, 106, 5, 3, 'mart', 'Pokémart');
-    for (const [x, y, name, tint] of [[63, 116, 'Cloud House', '#f4f0e8'], [63, 122, 'Feather House', '#e8eef8'], [91, 116, 'Starlight House', '#f0e8f4'], [91, 122, 'Dawn House', '#f8f0e0']]) Object.assign(shut(building(x, y, 6, 3, 'adobe', name)), { tint, floors: 1 });
+    // (release 47, the owner: "There are buildings in the entire region that dont match this region like the sandy looking
+    // buildings"): the four homes in the approved white modern townhouse designs, not the desert's adobe
+    for (const [x, y, name, kind] of [[63, 116, 'Cloud House', 'modern1'], [63, 122, 'Feather House', 'modern2'], [91, 116, 'Starlight House', 'modern3'], [91, 122, 'Dawn House', 'modern4']]) shut(building(x, y, 4, 3, kind, name));
     for (const [x, y] of [[70, 114], [89, 114], [70, 124], [89, 124]]) prop(x, y, 'pillar', { c: 1 });
     npc('joy', 67, 110, 'joy', 'down', ['Welcome to the Haloreach Poké Center, the highest in the world! Let me heal your team.'], { action: 'heal' });
     m.npcs.push({ id: 'halochansey', x: 68, y: 110, mon: 242, dir: 'down', lines: ['Blissey hums a soft tune.'] });
@@ -2921,7 +2923,9 @@
     // ---------------------------------------------------------------- Starpeak Mountains (north-east)
     island(128, 26, 26, 19, 941);
     blob(m, 130, 20, 14, 9, 'M', 942, ['G'], 0.3); blob(m, 146, 34, 8, 6, 'M', 943, ['G'], 0.3); blob(m, 112, 36, 6, 5, 'M', 944, ['G'], 0.3);
-    path(m, [[104, 24], [120, 24], [120, 40], [146, 40]], 'P', 2); path(m, [[130, 24], [130, 10]], 'P', 2); path(m, [[120, 30], [128, 30], [128, 46]], 'P', 2);
+    // (release 47, the owner: "not clear where is the walk path"): one clear route: from the bridge in the west along the
+    // pass to the crossing, north up between the peaks to the lookout, south down to the bridge to the Seraph Temples
+    path(m, [[104, 24], [130, 24]], 'P', 2); path(m, [[130, 24], [130, 8]], 'P', 2); path(m, [[128, 24], [128, 46]], 'P', 2);
     zoneLand(98, 2, 60, 46, 'starpeak_mountains');
     scrub(100, 6, 56, 40, 12, 945);
     sign(108, 22, 'Starpeak Mountains. On a clear night you can touch the stars.');
@@ -2968,7 +2972,7 @@
     // a waterfall off its southern edge; bridges west to the great bridge and east to the Seraph Temples.
     island(104, 60, 16, 12, 961);
     land(92, 56, 24, 12);
-    blob(m, 110, 66, 3, 2, 'W', 964, ['L'], 0.2); fall(111, 68); fall(112, 68);
+    rect(m, 110, 64, 4, 3, 'W'); fall(111, 67); fall(112, 67);   // (release 47: a clean rectangular pool, its edges straight, not a jagged pond in the paving)
     bridge([[80, 62], [90, 62]]); bridge([[118, 62], [128, 62]]);
     const palace = monument('palace', 96, 50, 16, 6, { door: true, name: 'Sky Palace' });
     monument('fountain', 102, 60, 3, 2);
@@ -3289,6 +3293,19 @@
       stubs.push({ end: [li, lj], cells: new Set(stub) });
     };
     for (const [x, y, d] of exits) lane(x, y, d);
+    // the shortest way from a square to where goalOk says, through what passOk allows; lay() each square on it
+    const pathTo = (sx, sy, goalOk, passOk, lay) => {
+      const prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]]; let goal = null;
+      for (let h = 0; h < q.length && h < 6000; h++) {
+        const [x, y] = q[h];
+        if ((x !== sx || y !== sy) && goalOk(x, y)) { goal = [x, y]; break; }
+        for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!inb(m, nx, ny) || prev.has(k) || !passOk(nx, ny)) continue; prev.set(k, [x, y]); q.push([nx, ny]); }
+      }
+      if (!goal) return false;
+      for (let c = prev.get(key(goal[0], goal[1])); c; c = prev.get(key(c[0], c[1]))) if (m.t[c[1]][c[0]] !== 'H' && m.t[c[1]][c[0]] !== 'O') lay(c[0], c[1]);   // never over a building or its door
+      return true;
+    };
+    if (!spec.at) {
     // the top: the gym on the left, the arena on the right, a tree either side of each
     const tree = spec.tree || 'E';
     // (its door just past the side column below it, so the way from the door runs straight down beside that column)
@@ -3364,18 +3381,6 @@
     if (spec.park) spec.park(m, pcx, pcy, prx, pry, inPark, oldMon);
     for (const o of m.monuments || []) if (inBox(o.x, o.y)) for (let j = o.y - 1; j <= o.y + o.h; j++) for (let i = o.x - 1; i <= o.x + o.w; i++) reserve.add(key(i, j));   // the park's pieces keep their ground
     for (let y = pcy - pry - 3; y <= pcy + pry + 3; y++) for (let x = pcx - prx - 4; x <= pcx + prx + 4; x++) if (((x - pcx) / (prx + 4)) ** 2 + ((y - pcy) / (pry + 3)) ** 2 <= 1) reserve.add(key(x, y));
-    // the shortest way from a square to where goalOk says, through what passOk allows; lay() each square on it
-    const pathTo = (sx, sy, goalOk, passOk, lay) => {
-      const prev = new Map([[key(sx, sy), null]]), q = [[sx, sy]]; let goal = null;
-      for (let h = 0; h < q.length && h < 6000; h++) {
-        const [x, y] = q[h];
-        if ((x !== sx || y !== sy) && goalOk(x, y)) { goal = [x, y]; break; }
-        for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!inb(m, nx, ny) || prev.has(k) || !passOk(nx, ny)) continue; prev.set(k, [x, y]); q.push([nx, ny]); }
-      }
-      if (!goal) return false;
-      for (let c = prev.get(key(goal[0], goal[1])); c; c = prev.get(key(c[0], c[1]))) if (m.t[c[1]][c[0]] !== 'H' && m.t[c[1]][c[0]] !== 'O') lay(c[0], c[1]);   // never over a building or its door
-      return true;
-    };
     // the way to the Gym and the way to the Arena (the owner, 26 Nov 2026: "a clear and unique pathway going towards the
     // entrance of gyms and arenas"): three squares wide, paved in the town's own stone, from the door to the park's walkway
     const grandWay = (b, ch) => {   // (release 40b: a neat apron three squares wide and three deep before the door, the rest of the square one floor)
@@ -3409,6 +3414,11 @@
     }
     // lamps round the walkway, benches facing the park
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.39, x = Math.round(pcx + Math.cos(a) * (prx + 2)), y = Math.round(pcy + Math.sin(a) * (pry + 1)); if (inBox(x, y) && at(x, y) === walkway && !exits.some(([ex, ey]) => Math.abs(ex - x) + Math.abs(ey - y) < 2)) m.t[y][x] = k % 2 ? 'l' : 'h'; }
+    } else {   // (release 47) a town laid out by hand: each building where its spec says, the park and the decor its own
+      for (const [role, b] of [['gym', gym], ['arena', arena], ['training', training], ['tools', tools], ['center', center], ['mart', mart]]) if (b && spec.at[role]) place(b, spec.at[role][0], spec.at[role][1]);
+      for (const b of shops) away.push(b);
+      if (spec.hand) spec.hand(m, { inBox, reserve, key, oldMon, placed });
+    }
     // every door its own walkway: from in front of the door (a stall: its counter), the shortest way to the walkways
     for (const b of placed) {
       if (fixed.includes(b) || b.grand) continue;
@@ -3422,7 +3432,15 @@
     const taken = (x, y) => m.buildings.some((b) => x >= b.x - 1 && x < b.x + b.w + 1 && y >= b.y - 1 && y < b.y + b.h + 1) || (m.monuments || []).some((o) => x >= o.x - 1 && x < o.x + o.w + 1 && y >= o.y - 1 && y < o.y + o.h + 1)
       || m.npcs.some((n) => n.x === x && n.y === y) || m.signs.some((s) => s.x === x && s.y === y) || m.warps.some((w) => w.x === x && w.y === y) || (m.houses || []).some((hs) => hs.yard.some(([a, b]) => a === x && b === y));
     const roadish = new Set(['P', 'L', 'A', 'J', '9', 'd', 'Q', '6']);
+    away.forEach((b, i) => {   // (release 47: a town laid out by hand gives each its place)
+      const at0 = spec.awayAt && spec.awayAt[i]; if (!at0) return;
+      const [x, y] = at0, nb = Object.assign({}, b, { x, y, door: b.door[0] < 0 ? b.door : [x + Math.floor(b.w / 2), y + b.h - 1] }); delete nb.add;
+      for (let j = y; j < y + b.h; j++) for (let k = x; k < x + b.w; k++) m.t[j][k] = 'H';
+      if (nb.door[0] >= 0) m.t[nb.door[1]][nb.door[0]] = 'O';
+      m.buildings.push(nb); b.placedAs = nb;
+    });
     for (const b of away) {
+      if (b.placedAs) continue;
       let done = false;
       const cand = [];
       for (let y = y0 - 40; y <= y1 + 40; y++) for (let x = x0 - 40; x <= x1 + 40; x++) {
@@ -4071,16 +4089,43 @@
       add: [{ kind: 'gym_dune', name: 'Dunespire Gym', w: 9, h: 5, closed: true }, { kind: 'arena_dune', name: 'Mirage Arena', w: 13, h: 6, closed: true },
         TOOLS('tools_sun', 'Sunspire Poké Tools', ['Sand gets into everything. A Soft Sand Emblem keeps it working for you.', 'Ground and Rock Emblems sell best out here.']), TRAIN('training_sun', 'Sunspire Training Center')],
       outsideOver: ['S', 'G'] },
-    { map: 'celestial', zone: 'haloreach', box: [62, 104, 97, 127], floor: 'L', path: 'P', lawn: 'G', tree: 'E', park: PARKS.haloreach,
-      prep: (m) => {   // a floating terrace off the plaza's east side for the Halo Shrine, a bridge to it
-        for (let y = 95; y <= 117; y++) for (let x = 100; x <= 121; x++) if (m.t[y][x] === '_' || m.t[y][x] === ';') m.t[y][x] = 'L';
+    // Release 47 (the owner, 27 Nov 2026: "The region 8 looks so messy right now. Its the square wasnt strategically planned
+    // ... Move all the shop at the very edge and make sure there is a space to go into their front doors ... not clear
+    // where is the walk path ... ONLY USE MODERN SOLID REALISTIC 3D DESIGNS AND PLACE THEM STRATEGICALLY"): Haloreach
+    // laid out by hand, symmetrical about its north-south axis (the North Gate to the stair down to Region 7). The Gym and
+    // the Arena in the top corners; the Training Center and the Tool Shop on the west edge, the Poké Center and the Mart on
+    // the east edge, each door with open paving before it; four straight ways in (north, south, west and east, each
+    // lined with star lamps) meeting round a lawn in the middle, the Statue Of Arceus at its heart, gardens either side,
+    // benches facing it. East over the little bridge, the Halo Shrine's terrace: a clean paved court, the shrine at its
+    // head, an avenue down from its steps, the four homes (now the approved white townhouses) in pairs either side.
+    { map: 'celestial', zone: 'haloreach', box: [62, 104, 97, 127], floor: 'L', path: 'P', lawn: 'G', tree: 'E',
+      prep: (m) => {
+        for (let y = 95; y <= 117; y++) for (let x = 100; x <= 121; x++) if (m.t[y][x] !== 'Q') m.t[y][x] = 'L';   // the terrace: one clean paved court
         for (let x = 98; x <= 99; x++) for (const y of [106, 107]) m.t[y][x] = 'Q';
+        for (const y of [118, 119]) { for (let x = 56; x <= 61; x++) m.t[y][x] = 'L'; for (let x = 98; x <= 99; x++) m.t[y][x] = 'L'; }   // the west and east ways in, paved to their bridges
+        if (m.props) m.props = m.props.filter((pp) => { const on = pp.x >= 100 && pp.x <= 122 && pp.y >= 95 && pp.y <= 117; if (on && m.block) m.block.delete(pp.y * m.w + pp.x); return !on; });
         const sh = m.monuments.find((o) => o.k === 'parthenon' && o.x === 84 && o.y === 104);
         if (sh) { if (m.block) for (let j = sh.y; j < sh.y + sh.h; j++) for (let i = sh.x; i < sh.x + sh.w; i++) m.block.delete(j * m.w + i); sh.x = 105; sh.y = 96; if (m.block) for (let j = sh.y; j < sh.y + sh.h; j++) for (let i = sh.x; i < sh.x + sh.w; i++) m.block.add(j * m.w + i); }
       },
+      at: { gym: [63, 104], arena: [84, 104], training: [62, 111], tools: [62, 122], center: [92, 111], mart: [93, 121] },
       add: [{ kind: 'gym_halo', name: 'Skyhalo Gym', w: 9, h: 5, closed: true }, { kind: 'arena_halo', name: 'Cloudtop Arena', w: 13, h: 6, closed: true },
         TOOLS('tools_halo', 'Haloreach Poké Tools', ['Up here the wind takes everything. A Feather Emblem rides it instead.', 'Fairy and Flying Emblems sell best in the Highlands.']), TRAIN('training_halo', 'Haloreach Training Center')],
-      outsideOver: ['G', 'L'], awayBox: [100, 102, 121, 117] },
+      awayAt: [[102, 109], [106, 109], [112, 109], [116, 109]],
+      hand: (m, { oldMon }) => {
+        for (let y = 113; y <= 122; y++) for (let x = 72; x <= 87; x++) m.t[y][x] = 'G';   // the lawn
+        const statue = oldMon.find((o) => o.k === 'statue'); if (statue) putMon(m, statue, 78, 115);
+        const gardens = oldMon.filter((o) => o.k === 'garden'); [[74, 119], [82, 119]].forEach(([x, y], i) => { if (gardens[i]) putMon(m, gardens[i], x, y); });
+        m.decor = m.decor || []; m.block = m.block || new Set();
+        const put = (key, x, y, s = 1) => { m.decor.push({ key, x, y, s }); m.block.add(y * m.w + x); };
+        for (const [x, y] of [[78, 106], [81, 106], [78, 110], [81, 110], [71, 112], [88, 112], [71, 123], [88, 123], [76, 125], [83, 125], [64, 117], [68, 117], [64, 120], [68, 120], [91, 117], [95, 117], [91, 120], [95, 120],
+          [109, 104], [112, 104], [109, 115], [112, 115]]) put('p_r8_star_lamp', x, y, 0.9);
+        for (const x of [75, 84]) { put('p_park_bench', x, 112, 0.9); put('p_park_bench', x, 123, 0.9); }
+        for (const [x, y] of [[65, 109], [69, 109], [88, 110], [92, 110], [93, 114], [97, 114], [93, 124], [97, 124], [63, 115], [67, 115], [62, 125], [66, 125], [108, 101], [113, 101]]) put('p_stone_urn_with_flowers', x, y, 0.8);
+        put('p_r8_floating_crystal', 107, 104, 0.9);
+        const npcAt = (id, x, y, dir) => { const n = m.npcs.find((q) => q.id === id); if (n) { n.x = x; n.y = y; if (dir) n.dir = dir; } };
+        npcAt('joy', 94, 114, 'down'); npcAt('halochansey', 96, 114, 'down'); npcAt('clerk', 96, 124, 'down'); npcAt('skysage', 89, 116, 'left');
+        npcAt('cloudgirl', 80, 121, 'down'); npcAt('togekiss', 79, 113, 'left'); npcAt('bridgekeeper', 60, 117, 'right');
+      } },
   ];
 
   function build() {

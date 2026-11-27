@@ -6,7 +6,7 @@
 // pictures with their foot marked, drawn in the map's depth order so a trainer passes behind or in front of them.
 // Anything not covered here is drawn as before.
 (function (root) {
-  const V = '46b', BASE = '/arcade/wild-adventures/art/';
+  const V = '47a', BASE = '/arcade/wild-adventures/art/';
   const imgs = new Map();
   let INDEX = null;
   function img(name) {
@@ -101,8 +101,8 @@
       case 'cG': return F('meadow', '#f4fff8', 0.35);
       case 'cT': return F('tall_grass', '#e8f4fa', 0.45);
       case 'cM': return { k: 'white' };
-      case 'cP': return F('marble');
-      case 'cL': return m.city ? F('concrete_pavers') : F('marble');
+      case 'cP': return F('marble', '#8f887c', 0.4);   // (release 47, the owner: "Darken the tiles or flooring a bit so the buildings etc will be highlighted more")
+      case 'cL': return m.city ? F('concrete_pavers') : F('marble', '#8f887c', 0.4);
       case 'vL': return F('marble', '#b4aea4', 0.32);   // release 45: Voltaris's square: large pale granite slabs
       case 'bL': return { ...F('brick_herringbone'), crisp: 1 };   // release 46: the pier's brick floor
       case 'sL': return { ...F('marble', '#3c4048', 0.62), crisp: 1 };   // release 46: the scramble plaza: large charcoal stone slabs
@@ -462,7 +462,7 @@
         tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
         if (!texInto(tg, e, sx, sy)) continue;
         const se = SOFT[e.t] || 0, lead = other ? (se > soft || (se === soft && fam(e) > fam(d))) : se > soft || (se === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
-        const crisp = m.city && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
+        const crisp = (m.city || m.celestial) && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 47: Region 8 too: no grass blending into its paving)   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
         tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crisp ? crispMask(c, false) : smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
         g.drawImage(tmp, 0, 0);
         if (crisp) { tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64); tg.fillStyle = '#d4cfc6'; tg.fillRect(0, 0, 64, 64); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crispMask(c, true), 0, 0); tg.globalCompositeOperation = 'source-over'; g.drawImage(tmp, 0, 0); }
@@ -504,7 +504,7 @@
       if (Math.min(...c) >= 1) reedsInto(g, x, y, d.reeds === 2);
       else { const rc = cnv(), rg = rc.getContext('2d'); reedsInto(rg, x, y, d.reeds === 2); rg.globalCompositeOperation = 'destination-in'; rg.drawImage(smoothMask(c, sx, sy, 1), 0, 0); g.drawImage(rc, 0, 0); }
     }
-    if (m.celestial) skyEdge(g, m, x, y, sx, sy);
+    if (m.celestial) skyEdge(g, m, x, y, sx, sy, hard);
     return true;
   }
   // Release 40 (the owner, 26 Nov 2026: "Celestial highlands still have so many hard square edges, specially that this
@@ -512,16 +512,27 @@
   // (the same shared-corner field as every other edge), never a square; the rock under it hangs from that outline
   // (`islands` below).
   const SKYC = (c) => c === '_' || c === ';';
-  function skyEdge(g, m, x, y, sx, sy) {
+  // Release 47 (the owner, 27 Nov 2026: "Edges in the entire region 8 appear to have broken tiles. Apply the rule we set in
+  // voltaris about solid flooring like brick, tiles, etc - that they shouldnt be unnaturally patchy looking. They can
+  // appear straight but round at the very last tiles in the corner"): paving, bridges' ends and any built floor end on one
+  // straight line, rounding off only at a corner, with a pale stone coping along it; grass keeps a natural edge, smoother.
+  function skyEdge(g, m, x, y, sx, sy, hard) {
     const sk = (a, b) => { const c = m.t[y + b] && m.t[y + b][x + a]; return c === undefined ? false : SKYC(c); };
     if (![[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].some(([a, b]) => sk(a, b))) return;
     const o = (a, b) => (sk(a, b) ? 0 : 1);
     const c = [(1 + o(0, -1) + o(-1, 0) + o(-1, -1)) / 4, (1 + o(0, -1) + o(1, 0) + o(1, -1)) / 4, (1 + o(0, 1) + o(-1, 0) + o(-1, 1)) / 4, (1 + o(0, 1) + o(1, 0) + o(1, 1)) / 4];
     // a soft light lip just inside the edge (grass catching the sky light), then the cut
+    if (hard) {
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(crispMask(c, false), 0, 0); g.globalCompositeOperation = 'source-over';
+      const cp = cnv(), cg = cp.getContext('2d'); cg.fillStyle = '#ece6d8'; cg.fillRect(0, 0, 64, 64);
+      cg.globalCompositeOperation = 'destination-in'; cg.drawImage(crispMask(c, true), 0, 0);
+      g.globalCompositeOperation = 'source-atop'; g.drawImage(cp, 0, 0); g.globalCompositeOperation = 'source-over';
+      return;
+    }
     const lip = cnv(), lg = lip.getContext('2d'); lg.fillStyle = 'rgba(255,255,250,.28)'; lg.fillRect(0, 0, 64, 64);
-    lg.globalCompositeOperation = 'destination-out'; lg.drawImage(smoothMask(c.map((v) => Math.min(1, v + 0.16)), sx, sy, 1.5), 0, 0);
+    lg.globalCompositeOperation = 'destination-out'; lg.drawImage(smoothMask(c.map((v) => Math.min(1, v + 0.16)), sx, sy, 0.7), 0, 0);
     g.drawImage(lip, 0, 0);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(smoothMask(c, sx, sy, 1.5), 0, 0); g.globalCompositeOperation = 'source-over';
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(smoothMask(c, sx, sy, 0.7), 0, 0); g.globalCompositeOperation = 'source-over';
   }
   // The rock under the islands: from every edge that looks down into the sky it hangs in a deep, rounded keel, deepest
   // under the middle of the island and tapering to nothing at its ends: a lip of grass and roots, a band of earth, then

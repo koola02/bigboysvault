@@ -15,6 +15,8 @@ from scipy import ndimage
 
 R = 48                      # picture pixels per map square (the game draws it at 16)
 LIFT = 0.85                 # how far up the screen a point rises per pixel of height (the game's slant)
+import os
+PALETTE = os.environ.get('MT_PALETTE', '')   # 'sky': Region 8's pale peaks
 
 def fbm(h, w, seed, base=8.0, octaves=5, ridged=False):
     rng = np.random.default_rng(seed); out = np.zeros((h, w)); amp = 1.0; tot = 0.0; f = base
@@ -87,12 +89,16 @@ def render(t, cells, seed):
     hn = h / peak
     grass = np.array([104, 132, 62]); moss = np.array([96, 118, 64]); rockA = np.array([164, 150, 132]); rockB = np.array([138, 128, 118])
     stone = np.array([206, 198, 186]); dark = np.array([92, 82, 76])
+    if PALETTE == 'sky':   # (release 47: Region 8's Starpeak: pale blue-grey rock, snow on the summits, the highlands' pale meadow)
+        grass = np.array([126, 168, 96]); moss = np.array([110, 150, 96]); rockA = np.array([178, 180, 192]); rockB = np.array([150, 152, 166])
+        stone = np.array([246, 248, 252]); dark = np.array([96, 98, 112])
     strata = 0.5 + 0.5 * np.sin((np.arange(H)[:, None] + fbm(H, W, seed + 4, base=R * 1.2, octaves=3) * R * 1.4) / (R * 0.16))
     grain = fbm(H, W, seed + 5, base=6, octaves=3)
     rock = rockA[None, None] * (1 - strata[..., None] * 0.3) + rockB[None, None] * (strata[..., None] * 0.3)
     rock = rock * (1 - 0.18 * (fbm(H, W, seed + 11, base=R * 2.5, octaves=2)[..., None] - 0.5))   # warmer and cooler stretches
     rock = rock * (0.86 + grain[..., None] * 0.28)
     top = rock * (1 - np.clip((hn[..., None] - 0.6) / 0.4, 0, 1)) + stone[None, None] * np.clip((hn[..., None] - 0.6) / 0.4, 0, 1)
+    if PALETTE == 'sky': top = rock * (1 - np.clip((hn[..., None] - 0.45) / 0.3, 0, 1)) + stone[None, None] * np.clip((hn[..., None] - 0.45) / 0.3, 0, 1)   # more of it under snow
     grassy = np.clip((0.16 - hn) / 0.14, 0, 1) * np.clip((0.5 - slope) / 0.4, 0, 1)
     grassy = np.clip(grassy + np.clip((0.1 - slope) / 0.1, 0, 1) * 0.85 * (hn < 0.45) * (fbm(H, W, seed + 8, base=R * 1.4, octaves=2) > 0.56), 0, 1)
     grassy = ndimage.gaussian_filter(grassy, 2)   # in patches, not specks
