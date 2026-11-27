@@ -1557,7 +1557,8 @@
     block(67, 40, 5, 10, 'sky', 'First Voltaris Bank', { sign: 'BANK', tint: '#3a5a7a', floors: 16 });
     shut(building(77, 36, 6, 9, 'tower', 'Hotel Voltaris')); shut(building(84, 36, 5, 9, 'tower2', 'Office Tower'));
     shut(building(90, 36, 6, 9, 'tower', 'Office Tower')); shut(building(97, 37, 5, 3, 'store_cafe', 'Espresso Bar')).sign = 'CAFE';
-    const sub = building(26, 71, 5, 3, 'subway', 'Subway Station');   // (release 45: beside the square, B1, on the main street) m.warps.push({ x: sub.door[0], y: sub.door[1], to: 'underline', tx: 6, ty: 4, dir: 'down' });
+    // (release 46, the owner: "there is a very small establishment there that reads voltaris central ... Remove it and fill the
+    // gap with grasses": the second subway entrance gone; the Underline is entered from the one by the harbour)
     const sub2 = building(138, 108, 5, 3, 'subway', 'Subway Station'); m.warps.push({ x: sub2.door[0], y: sub2.door[1], to: 'underline', tx: 55, ty: 4, dir: 'down' });
     shut(building(77, 62, 12, 9, 'tower', 'Voltaris Tower'));
     // Release 24c: the city's own Training Center.
@@ -1697,10 +1698,44 @@
     npc('lifeguard', 166, 100, 'riku', 'left', ['Swim between the flags, and keep an eye out for Tentacool.']);
     npc('volleyball', 163, 125, 'aiko', 'left', ['Beach volleyball at sunset! Want to play next round?']);
     npc('icecreamfan', 158, 71, 'shopper2', 'left', ['Sea Breeze does a Vanillite flavour. Don’t ask.']);
-    // ---------------------------------------------------------------- Rustbelt Yard (south-west)
-    for (let i = 0, r = rand(751); i < 34; i++) { const x = 3 + Math.floor(r() * 30), y = 123 + Math.floor(r() * 24); if (at(x, y) === 'S') set(m, x, y, 'K'); }
-    patches(m, 2, 122, 32, 26, 6, 752, 'T', [3, 6, 1.5, 3]);
-    for (let y = 122; y < 148; y++) for (let x = 2; x < 34; x++) if (at(x, y) === 'T') m.t[y][x] = 'T';
+    // ---------------------------------------------------------------- D1: Rustbelt Sands, an open desert park (release 46)
+    // The owner, 27 Nov 2026: "Remove those black rocks. Fill the entire block with sand including the left and bottom part.
+    // Add walls connected to the arch all the way to the left side ... Fill the outside walls (solstice desert) side with
+    // palm trees ... an open sandy city park ... low, weathered sandstone curb ... wooden boardwalks and stone-paved
+    // walkways ... a wooden signpost near the entrance ... the center a wide, open, flat sandy area ... cacti, desert shrubs,
+    // half-buried boulders and ancient stone fragments ... crates, desert streetlamps, a small dried-up stone well ...
+    // palm trees and desert plants ... 2-3 desert but modern-style shops along the top corner edge". All from the approved
+    // pictures.
+    {
+      for (let y = 122; y <= 149; y++) for (let x = 0; x <= 32; x++) if (at(x, y) !== '=') { set(m, x, y, 'S'); m.z[y][x] = 'rustbelt'; }
+      for (let y = 123; y <= 149; y++) set(m, 33, y, 'L');
+      for (let x = 0; x <= 30; x++) set(m, x, 144, 'X');                                         // the wall from the arch to the left edge
+      m.fenceStyle = (x, y) => (m.z[y] && m.z[y][x] === 'rustbelt' ? 'sandstone' : null);
+      for (let x = 1; x <= 30; x += 2) set(m, x, 146 + (x % 4 === 1 ? 0 : 2), 'f');               // palms on the desert side
+      for (let x = 0; x <= 32; x++) if (!(x >= 13 && x <= 16)) set(m, x, 123, 'X');                // the low sandstone curb along the street
+      for (let y = 124; y <= 143; y++) if (!(y >= 131 && y <= 133)) set(m, 32, y, 'X');             // ... and along the avenue
+      // the shops in the top corner, screening the park from the city
+      for (const [x, w, d, name] of [[18, 6, 'adobe_long', 'Dune Café'], [24, 4, 'adobe', 'Oasis Goods'], [28, 3, 'general_desert', 'Sand & Sun']]) {
+        const b = shut(building(x, 124, w, 3, 'adobe', name)); b.design = d;
+        for (let xx = x; xx < x + w; xx++) set(m, xx, 123, 'X');
+      }
+      // the walks: a wooden boardwalk curving down the west side, a stone walk in from each entrance
+      const walkLine = (pts, c, wide) => { for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2); for (let k = 0; k <= n; k++) { const xx = Math.round(ax + (bx - ax) * k / n), yy = Math.round(ay + (by - ay) * k / n); for (let j = 0; j < wide; j++) if (at(xx + j, yy) === 'S') set(m, xx + j, yy, c); } } };
+      walkLine([[14, 124], [9, 126], [5, 130], [4, 136], [6, 142]], 'd', 2);
+      walkLine([[15, 124], [18, 128], [24, 130], [31, 132]], 'L', 2);
+      sign(12, 125, 'Rustbelt Sands. An open desert park on the city’s edge. The Solstice Desert begins beyond the wall.');
+      // what stands round the edges (sprite, x, y, scale): the middle stays open sand
+      m._decor = [
+        ['p_cactus_cluster', 2, 127, 1], ['p_saguaro_cactus', 3, 125, 1], ['p_prickly_pear', 7, 125, 1], ['p_agave', 2, 133, 1],
+        ['p_giant_saguaro_in_bloom', 2, 139, 1], ['p_prickly_pear', 8, 141, 0.9], ['p_barrel_cactus', 10, 142, 1], ['p_cholla', 13, 142, 1],
+        ['p_sandstone_rock', 17, 142, 0.7], ['p_ruined_column', 20, 141, 1], ['p_sandstone_rock', 22, 142, 0.55], ['p_r7_sandstone_statue', 25, 141, 0.9],
+        ['p_young_saguaro', 28, 142, 1], ['p_cactus_cluster', 30, 139, 1], ['p_agave', 30, 136, 1], ['p_crates_and_barrel', 30, 128, 0.9],
+        ['p_stone_well', 26, 135, 1], ['p_sandstone_rock', 8, 133, 0.5], ['p_ruined_column', 6, 128, 0.8], ['p_dead_sapling', 11, 137, 1],
+        ['p_desert_lantern', 7, 131, 1], ['p_desert_lantern', 5, 139, 1], ['p_desert_lantern', 20, 129, 1], ['p_desert_lantern', 27, 131, 1],
+        ['t_date_palm_0', 4, 124, 0.9], ['t_date_palm_2', 31, 125, 0.9], ['t_date_palm_1', 15, 141, 1], ['t_date_palm_3', 1, 142, 0.9],
+        ['p_r7_clay_pots', 23, 127, 0.9],
+      ];
+    }
     npc('scrapper', 30, 130, 'woodsman', 'down', ['One trainer’s junk is a Magnemite’s castle.']);
     // ---------------------------------------------------------------- Circuit Park (release 45)
     // The owner, 27 Nov 2026 ("New York City-Inspired Metropolitan Park in the Circuit Park ... C3 d3 d2 park ... Remove
@@ -1730,10 +1765,6 @@
       for (let y = 120; y <= 149; y++) for (let x = 38; x <= 73; x++) if (inP(x, y) && m.t[y][x] !== 'W') m.t[y][x] = 'G';
       // flower beds (the approved beds) in curving clusters of different sizes, a shrub or two beside them
       m._gardenBeds = [];
-      for (const [cx, cy, n, dir] of [[43, 127, 3, 1], [61, 126, 2, -1], [46, 142, 4, 1], [65, 141, 2, 1], [57, 146, 3, -1], [41, 136, 2, 1]]) {
-        for (let k = 0; k < n; k++) { const x = cx + k * 3 * dir - (dir < 0 ? 2 : 0), y = cy + (k % 2) - Math.floor(k / 2); m._gardenBeds.push([x, y, k === Math.floor(n / 2)]); }
-        if (inP(cx - 2, cy + 1) && m.t[cy + 1][cx - 2] === 'G') m.t[cy + 1][cx - 2] = 'B';
-      }
       blobAt(56, 135, 6, 4, 'W', 0.15);
       wood(38, 120, 43, 124, 0.5); wood(66, 120, 73, 126, 0.45); wood(38, 144, 45, 149, 0.45); wood(68, 132, 73, 139, 0.4);
       // walks: stone (wide, the main ones) and trails (gravel, winding); over water they are bridges
@@ -1768,6 +1799,15 @@
       walk([[104, 129], [106, 140], [102, 147], [96, 148]], 'P', 1);                    // ... deep into the woods
       walk([[88, 130], [90, 137], [93, 140], [96, 148]], 'P', 1);                       // up through the rocks
       walk([[74, 129], [74, 145], [68, 148]], 'P', 1);                                  // where the avenue was: a trail
+      for (let y = 92; y <= 112; y++) for (let x = 82; x <= 110; x++) { const c = m.t[y][x]; if ((c === 'L' || c === 'G') && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => m.t[y + b][x + a] === 'W').length >= 3) m.t[y][x] = 'W'; }   // (release 46: no lone squares standing in the lake)
+      // (release 46, the owner: "The flower beds dont match the parks color and theyre disorganized. Put them side by side on a
+      // strategic location and replace the color of their base to something gray concrete ... grasses around them too and 1
+      // tree"): two rows of beds side by side on the lawn beside the pond walk, ornamental grass round them, a tree at each row's end
+      for (const [x0, y, n] of [[42, 126, 4], [42, 143, 4]]) {
+        for (let k = 0; k < n; k++) { m._gardenBeds.push([x0 + k * 3, y, false]); for (let j = 0; j < 3; j++) m.t[y][x0 + k * 3 + j] = 'G'; }
+        for (let x = x0 - 1; x <= x0 + n * 3; x++) for (const yy of [y - 1, y + 1]) if (inP(x, yy) && m.t[yy][x] === 'G') m.t[yy][x] = 'R';
+        if (inP(x0 + n * 3 + 1, y) && 'GRF'.includes(m.t[y][x0 + n * 3 + 1])) m.t[y][x0 + n * 3 + 1] = 'E';
+      }
       // rock outcrops as a wall along parts of the park's edges to the street: not every edge can be walked into; the
       // entrances (where the walks meet the street) stay open, with room either side
       {
@@ -1801,20 +1841,21 @@
       }
       // the fountain plaza: stone, a great fountain, a ring of trees
       for (let y = 122; y <= 131; y++) for (let x = 82; x <= 94; x++) if (((x - 88) / 6) ** 2 + ((y - 126.5) / 4.5) ** 2 <= 1) m.t[y][x] = 'L';
-      m.t[126][88] = '~'; m.t[126][87] = '~';
+      m.bigFountain = [88, 126];   // release 46: one great fountain (drawn in static/wild.js), its basin's squares closed
+      for (let y = 125; y <= 127; y++) for (let x = 86; x <= 90; x++) m.t[y][x] = 'L';
       for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, x = Math.round(88 + Math.cos(a) * 7.5), y = Math.round(126.5 + Math.sin(a) * 5.5); if (inP(x, y) && m.t[y][x] === 'G') m.t[y][x] = 'E'; }
       // small fountains in the gardens
       m.t[128][45] = '~';
       sign(96, 80, 'Circuit Park. The city’s green heart: the Great Lawn, the Lake, the Gardens, the Woods and the Rocks.');
       sign(53, 123, 'Circuit Park Botanical Gardens.');
       // people at their leisure
-      const P2 = [['parkjog1', 98, 97, 'jogger', 'left', ['Three laps of the lake every morning. Want to race?']], ['parkjog2', 104, 112, 'jogger', 'up', ['The woods trail is the best run in the city.']],
+      const P2 = [['parkjog1', 104, 94, 'jogger', 'left', ['Three laps of the lake every morning. Want to race?']], ['parkjog2', 104, 112, 'jogger', 'up', ['The woods trail is the best run in the city.']],
         ['picnic1', 84, 84, 'villager1', 'down', ['A picnic on the Great Lawn. Sandwiches for me, berries for my Pokémon.']], ['picnic2', 86, 85, 'marina', 'left', ['Pass the lemonade? It’s a perfect day for this.']],
-        ['reader', 90, 89, 'elder', 'down', ['A good book, a bench in the sun. The city can wait.']], ['ducks', 91, 99, 'snowkid', 'right', ['The Ducklett come right up if you sit still!']],
+        ['reader', 90, 89, 'elder', 'down', ['A good book, a bench in the sun. The city can wait.']], ['ducks', 84, 100, 'snowkid', 'right', ['The Ducklett come right up if you sit still!']],
         ['musician', 85, 127, 'vendor2', 'down', ['♪ A song for the fountain! Tips welcome, applause even more. ♪']], ['photo', 92, 122, 'scientist', 'up', ['The skyline over the trees, from right here: the best photo in Voltaris.']],
         ['gardener', 47, 131, 'woodsman', 'left', ['Every bed in these gardens is planted by hand. The Combee love it.']], ['hiker', 91, 138, 'hiker', 'up', ['Climb the rocks and look back: the whole city in one view.']],
         ['walker', 62, 132, 'shopper1', 'left', ['I walk my Growlithe round the pond every evening.']], ['cyclist', 76, 90, 'skater', 'right', ['Cycling through the park beats the traffic any day.']]];
-      for (const [id, x, y, look, dir, lines] of P2) { if (!WALK.has(at(x, y))) set(m, x, y, 'L'); npc(id, x, y, look, dir, lines); }
+      for (const [id, x, y, look, dir, lines] of P2) { if (at(x, y) === 'W') continue; if (!WALK.has(at(x, y))) set(m, x, y, 'L'); npc(id, x, y, look, dir, lines); }   // (release 46: never on the water)
       // benches and lamps along the walks (placed with the street furniture, below)
       m._parkFurniture = [];
       for (let y = 79; y <= 148; y++) for (let x = 39; x <= 112; x++) {
@@ -1838,8 +1879,9 @@
     m.props = []; m.block = new Set();
     const used = new Set();
     for (const [x, y, k] of m._parkFurniture || []) { m.props.push({ x, y, k }); m.block.add(y * 180 + x); used.add(y * 180 + x); }   // release 45: the park's benches and lamps
+    m.decor = (m._decor || []).map(([key, x, y, s]) => { m.block.add(y * 180 + x); used.add(y * 180 + x); return { key, x, y, s }; });   // release 46: placed approved pictures
     m.monuments = m.monuments || [];
-    for (const [x, y, tree] of m._gardenBeds || []) { if (![0, 1, 2].every((k) => m.t[y] && m.t[y][x + k] === 'G')) continue; m.monuments.push({ k: 'citybed', x, y, w: 3, h: 1, tree }); for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); } }   // release 45: the gardens' flower beds
+    for (const [x, y, tree] of m._gardenBeds || []) { for (let k = 0; k < 3; k++) if (m.t[y] && 'GRFB'.includes(m.t[y][x + k])) m.t[y][x + k] = 'G'; if (![0, 1, 2].every((k) => m.t[y] && m.t[y][x + k] === 'G')) continue; m.monuments.push({ k: 'citybed', x, y, w: 3, h: 1, tree, grey: true }); for (let k = 0; k < 3; k++) { m.block.add(y * 180 + x + k); used.add(y * 180 + x + k); } }   // release 45: the gardens' flower beds
     const isRoad = (x, y) => at(x, y) === 'A' || at(x, y) === 'J';
     const near = (x, y, r) => m.npcs.some((n) => Math.abs(n.x - x) + Math.abs(n.y - y) <= r)
       || m.signs.some((s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= r)
@@ -1911,7 +1953,7 @@
     scatter(m, 0, 0, 60, 26, 'K', 0.03, 761, ['C']);
     for (const [x, y] of [[5, 14], [6, 14], [55, 14], [56, 14], [5, 4], [55, 4], [22, 18], [38, 6]]) if (m.t[y][x] === 'K') m.t[y][x] = 'C';
     set(m, 5, 2, 'U'); set(m, 6, 2, 'U'); set(m, 55, 2, 'U'); set(m, 56, 2, 'U');
-    m.warps.push({ x: 5, y: 2, to: 'voltaris', tx: 28, ty: 74, dir: 'down' }, { x: 6, y: 2, to: 'voltaris', tx: 28, ty: 74, dir: 'down' });   // (release 45: the square's subway)
+    m.warps.push({ x: 5, y: 2, to: 'voltaris', tx: 140, ty: 111, dir: 'down' }, { x: 6, y: 2, to: 'voltaris', tx: 140, ty: 111, dir: 'down' });   // (release 46: both ways out to the harbour entrance)
     m.warps.push({ x: 55, y: 2, to: 'voltaris', tx: 140, ty: 111, dir: 'down' }, { x: 56, y: 2, to: 'voltaris', tx: 140, ty: 111, dir: 'down' });
     m.npcs.push({ id: 'subwayworker', x: 8, y: 11, look: 'clerk', dir: 'right', lines: ['The trains stopped running at night years ago. The Pokémon moved in.'] });
     return m;
@@ -3769,7 +3811,7 @@
   // on the pavements in slim beds; three stations on the street (West Gate, Central, Bayfront), each with its own inside
   // (the approved rooms); the escalator up to the platform; the train's inside, which takes the trainer to the station
   // they chose. Trains run both ways all the time, stopping at each station (static/wild.js `lrtDraw`).
-  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 12 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 138 }];   // (release 44: each station eleven squares wide, its middle here, at least three squares clear of the roads at its sides)   // (release 40c, the owner: "relocate the two to both ends")
+  const LRT_STATIONS = [{ id: 'lrt_west', name: 'West Gate', x: 19 }, { id: 'lrt_central', name: 'Central', x: 55 }, { id: 'lrt_bay', name: 'Bayfront', x: 138 }];   // (release 44: each station eleven squares wide, its middle here, at least three squares clear of the roads at its sides)   // (release 40c, the owner: "relocate the two to both ends")
   function lrtRoom(id, name, pic, back, train) {
     const m = grid(22, 11, 'Z');
     m.id = id; m.name = name; m.indoor = true; m.backdrop = pic;
@@ -3905,6 +3947,7 @@
     cityRows(maps.voltaris);   // release 40: Voltaris City's towers side by side along its streets
     denseCity(maps.voltaris);
     cleanGround(maps.voltaris);   // release 45: grass and paving in clean lines
+    if (maps.voltaris) for (let y = 70; y <= 73; y++) for (let x = 25; x <= 31; x++) if ('LHO'.includes(maps.voltaris.t[y][x])) maps.voltaris.t[y][x] = 'G';   // release 46: grass where the subway entrance stood
     cityTerrace(maps.voltaris);   // release 45: the north half a storey up, its wall, steps and ramps
     if (maps.voltaris) maps.voltaris.plaza = [2, 34, 33, 75];   // release 45: the square's own paving  // release 45: and its downtown blocks filled wall to wall, as a real city (not yet approved: off)
     // Each map's tiles of wild Pokémon remember which area they belong to.

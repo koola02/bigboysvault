@@ -1454,6 +1454,67 @@
       } });
     }
   }
+  // Release 46 (the owner: "The bridge on the lake should have a visible support under for its depth and 3d look"): a
+  // bridge running across the water shows its deck's thickness below its edge, piers down into the water with their
+  // shadows and ripples, and a steel rail along each side.
+  function cityBridges(m, ox, oy, things, x0, y0, x1, y1) {
+    const T = 16, isQ = (x, y) => m.t[y] && m.t[y][x] === 'Q', wet = (x, y) => m.t[y] && (m.t[y][x] === 'W');
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (!isQ(x, y) || isQ(x, y + 1)) continue;   // the bridge's south edge (east-west bridges)
+      if (!(isQ(x - 1, y) || isQ(x + 1, y))) continue;
+      const dx = x * T - ox, dy = y * T - oy;
+      things.push({ y: y * T + 15.6, draw: () => {
+        const fg = bg.createLinearGradient(0, dy + 16, 0, dy + 22); fg.addColorStop(0, '#b9b4aa'); fg.addColorStop(1, '#7c776d');
+        bg.fillStyle = fg; bg.fillRect(dx, dy + 15, T, 6);                                     // the deck's edge: its thickness
+        bg.fillStyle = 'rgba(0,0,0,.28)'; bg.fillRect(dx, dy + 21, T, 4);                        // its shadow on the water
+        if (wet(x, y + 1) && x % 3 === 0) {                                                      // a pier into the water
+          const pg = bg.createLinearGradient(dx + 5, 0, dx + 11, 0); pg.addColorStop(0, '#a9a49a'); pg.addColorStop(1, '#6e695f');
+          bg.fillStyle = pg; bg.fillRect(dx + 5, dy + 21, 6, 9);
+          bg.fillStyle = 'rgba(255,255,255,.35)'; bg.fillRect(dx + 3, dy + 30, 10, 1); bg.fillStyle = 'rgba(255,255,255,.18)'; bg.fillRect(dx + 1, dy + 32, 14, 0.8);   // ripples round it
+        }
+        bg.fillStyle = '#4b525a'; bg.fillRect(dx, dy + 12, T, 1.2); if (x % 2 === 0) bg.fillRect(dx + 1, dy + 9, 1.2, 4);   // the rail
+        bg.fillStyle = '#aab2ba'; bg.fillRect(dx, dy + 11.6, T, 0.5);
+      } });
+      if (!isQ(x, y - 1)) continue;
+    }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {   // the north rail
+      if (!isQ(x, y) || isQ(x, y - 1) || !(isQ(x - 1, y) || isQ(x + 1, y))) continue;
+      const dx = x * T - ox, dy = y * T - oy;
+      things.push({ y: y * T + 2, draw: () => { bg.fillStyle = '#4b525a'; bg.fillRect(dx, dy + 1, T, 1.2); if (x % 2 === 0) bg.fillRect(dx + 1, dy - 2, 1.2, 4); bg.fillStyle = '#aab2ba'; bg.fillRect(dx, dy + 0.6, T, 0.5); } });
+    }
+  }
+  // Release 46 (the owner: "The 2 fountains look like they are cheaply stacked together ... improve the design into way way
+  // realistic"): one great tiered fountain: a wide stone basin with its rim and water, a carved pedestal, two bowls, jets
+  // falling from each in arcs, spray and ripples; lit at night.
+  function bigFountain(m, ox, oy, things, now) {
+    const T = 16, [fx0, fy0] = m.bigFountain, cx = fx0 * T + 8 - ox, cy = fy0 * T + 10 - oy;
+    if (cx < -80 || cx > view.bw + 80 || cy < -80 || cy > view.bh + 80) return;
+    things.push({ y: fy0 * T + 15, draw: () => {
+      bg.save();
+      bg.fillStyle = 'rgba(0,0,0,.22)'; bg.beginPath(); bg.ellipse(cx, cy + 9, 40, 14, 0, 0, Math.PI * 2); bg.fill();
+      const rim = bg.createLinearGradient(0, cy - 4, 0, cy + 10); rim.addColorStop(0, '#e4ded2'); rim.addColorStop(1, '#a49d90');
+      bg.fillStyle = rim; bg.beginPath(); bg.ellipse(cx, cy + 4, 38, 13, 0, 0, Math.PI * 2); bg.fill();   // the basin's wall
+      bg.fillStyle = '#cfc8bb'; bg.beginPath(); bg.ellipse(cx, cy, 38, 12.5, 0, 0, Math.PI * 2); bg.fill();
+      const wg = bg.createRadialGradient(cx - 8, cy - 3, 2, cx, cy, 34); wg.addColorStop(0, '#9fd8ec'); wg.addColorStop(1, '#3f86a6');
+      bg.fillStyle = wg; bg.beginPath(); bg.ellipse(cx, cy, 34, 10.5, 0, 0, Math.PI * 2); bg.fill();   // its water
+      for (let k = 0; k < 3; k++) { const r = ((now / 900 + k / 3) % 1); bg.strokeStyle = `rgba(255,255,255,${0.45 * (1 - r)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(cx, cy, 8 + r * 24, (8 + r * 24) * 0.3, 0, 0, Math.PI * 2); bg.stroke(); }
+      const ped = bg.createLinearGradient(cx - 5, 0, cx + 5, 0); ped.addColorStop(0, '#d8d1c4'); ped.addColorStop(1, '#948d80');
+      bg.fillStyle = ped; bg.fillRect(cx - 4, cy - 24, 8, 24);                                          // the pedestal
+      bg.fillStyle = '#b8b0a2'; bg.fillRect(cx - 6, cy - 3, 12, 3);
+      for (const [by, rx] of [[cy - 14, 16], [cy - 27, 9]]) {                                          // the two bowls
+        bg.fillStyle = '#9c9588'; bg.beginPath(); bg.ellipse(cx, by + 2, rx, rx * 0.32, 0, 0, Math.PI); bg.fill();
+        bg.fillStyle = '#ddd6c9'; bg.beginPath(); bg.ellipse(cx, by, rx, rx * 0.32, 0, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#7fc0dc'; bg.beginPath(); bg.ellipse(cx, by, rx - 2, rx * 0.26, 0, 0, Math.PI * 2); bg.fill();
+        bg.strokeStyle = 'rgba(205,236,248,.8)'; bg.lineWidth = 1; for (let k = -3; k <= 3; k++) { const ex = cx + k * rx / 3.2; bg.beginPath(); bg.moveTo(ex, by + 1); bg.quadraticCurveTo(ex + k * 2.5, by + 4, ex + k * 4, by + 12 + Math.abs(k)); bg.stroke(); }   // water falling over its lip
+      }
+      const jet = cy - 27, hgt = 14 + Math.sin(now / 300) * 1.5;                                        // the top jet
+      bg.strokeStyle = 'rgba(225,245,252,.9)'; bg.lineWidth = 1.4; bg.beginPath(); bg.moveTo(cx, jet); bg.lineTo(cx, jet - hgt); bg.stroke();
+      for (const s of [-1, 1]) { bg.beginPath(); bg.moveTo(cx, jet - hgt); bg.quadraticCurveTo(cx + s * 5, jet - hgt - 3, cx + s * 8, jet - 2); bg.stroke(); }
+      bg.fillStyle = 'rgba(255,255,255,.7)'; for (let k = 0; k < 10; k++) { const a = k * 2.4 + now / 200, r = (now / 60 + k * 7) % 12; bg.fillRect(cx + Math.cos(a) * r, jet - hgt + Math.abs(Math.sin(a)) * 4 + r * 0.4, 0.8, 0.8); }   // spray
+      if (nightNow()) { bg.globalCompositeOperation = 'lighter'; const lg = bg.createRadialGradient(cx, cy - 10, 2, cx, cy - 10, 40); lg.addColorStop(0, 'rgba(160,210,255,.35)'); lg.addColorStop(1, 'rgba(160,210,255,0)'); bg.fillStyle = lg; bg.fillRect(cx - 40, cy - 50, 80, 70); }
+      bg.restore();
+    } });
+  }
   // The stations, drawn with the street things (sorted by their base): eleven squares wide on the pillars' line.
   function lrtStations(m, ox, oy, things) {
     const T = 16, sprite = window.WAArt && window.WAArt.sprite; if (!sprite) return;
@@ -1482,15 +1543,42 @@
     bg.save(); bg.beginPath(); bg.rect(320 - ox, 30 - oy, 64, 162); bg.clip();                                // the train only over its track, below the wall
     sprite(s.open ? 'x_lrt_top_open' : 'x_lrt_top', bg, 352 - ox, s.y - oy, 1);
     bg.restore();
-    if (s.open) {   // people getting off and on at its doors (the doors at 3.6, 5.6, 7.6 and 9.6 squares down)
-      const k = Math.floor(Date.now() / LRT_CYC);
-      [3.6, 5.6, 7.6, 9.6].forEach((dr, i) => {
-        const off = (s.u - 0.08 - i * 0.05) / 0.6; if (off < 0 || off > 1) return;
-        const look = LRT_RIDERS[(k + i) % LRT_RIDERS.length], fr = Math.floor(now / 130) % 4;
-        if ((i + k) % 2) { const x = 19.7 - off * 3.2; bg.globalAlpha = Math.min(1, off * 4); person(bg, look, fr * 16, 2 * 20, 16, 20, x * 16 - ox, dr * 16 - 14 - oy, 16, 20, true); }   // off, walking left
-        else { const x = 16.5 + off * 3.3; bg.globalAlpha = Math.min(1, (1 - off) * 4); person(bg, look, fr * 16, 3 * 20, 16, 20, x * 16 - ox, dr * 16 - 14 - oy, 16, 20, true); }   // on, walking right
-        bg.globalAlpha = 1;
-      });
+    void s;
+  }
+  // Release 46 (the owner: "NPCs entering the station/train are popping in out of nowhere, and exiting NPCs are suddenly
+  // vanishing in mid-view"): passengers walk the station's own ways: those catching the train come in at the entrance,
+  // through the gates and along the platform to a door, timed to reach it as the doors open, and step aboard; those
+  // getting off step out of a door as it opens and walk the platform, the gates and the hall out through the exit.
+  const lrtWays = new Map();
+  function lrtWay(m, from, to) {
+    const k = `${m.id}|${from}|${to}`; if (lrtWays.has(k)) return lrtWays.get(k);
+    const [fx, fy] = from, [tx, ty] = to, prev = new Map([[fy * m.w + fx, -1]]), q = [[fx, fy]];
+    while (q.length) { const [x, y] = q.shift(); if (x === tx && y === ty) break; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b, kk = ny * m.w + nx; if (prev.has(kk) || !(m.t[ny] && m.t[ny][nx] === 'w')) continue; prev.set(kk, y * m.w + x); q.push([nx, ny]); } }
+    const path = []; for (let kk = ty * m.w + tx; kk !== -1 && kk !== undefined; kk = prev.get(kk)) path.unshift([kk % m.w, Math.floor(kk / m.w)]);
+    lrtWays.set(k, path); return path;
+  }
+  function lrtWalker(m, path, u, look, now, ox, oy) {   // u: 0..1 along the path
+    if (path.length < 2) return;
+    const L = path.length - 1, f = Math.max(0, Math.min(L, u * L)), i = Math.min(L - 1, Math.floor(f)), r = f - i;
+    const [ax, ay] = path[i], [bx, by] = path[i + 1], x = ax + (bx - ax) * r, y = ay + (by - ay) * r;
+    const row = bx > ax ? 3 : bx < ax ? 2 : by < ay ? 1 : 0, fr = Math.floor(now / 140) % 4;
+    person(bg, look, fr * 16, row * 20, 16, 20, x * 16 - ox, y * 16 - 6 - oy, 16, 20, true);
+  }
+  function lrtPassengers(m, ox, oy, now) {
+    const DOORS = [3, 5, 7, 9], SPD = 2.6;   // squares a second
+    const off = { west: 0, central: 7000, bay: 14000 }[m.lrtRoom] || 0, at = Date.now() + off, k = Math.floor(at / LRT_CYC), t = at % LRT_CYC;
+    const openAt = LRT_WAIT + LRT_IN + 300;
+    for (let i = 0; i < 4; i++) {
+      const door = [19, DOORS[(i + k) % 4]], look = LRT_RIDERS[(k * 3 + i) % LRT_RIDERS.length];
+      if (i % 2 === 0) {   // boarding: from the entrance, reaching the door as it opens (plus a moment each)
+        const path = lrtWay(m, [2, 1], door), dur = path.length / SPD * 1000, start = openAt + i * 350 - dur;
+        let tt = t - start; if (tt < 0) tt += LRT_CYC; if (tt > dur) continue;
+        lrtWalker(m, path, tt / dur, look, now, ox, oy);
+      } else {             // getting off: out of the door as it opens, out through the exit
+        const path = lrtWay(m, door, [4, 1]), dur = path.length / SPD * 1000, start = openAt + i * 300;
+        let tt = t - start; if (tt < 0) tt += LRT_CYC; if (tt > dur) continue;
+        lrtWalker(m, path, tt / dur, look, now, ox, oy);
+      }
     }
   }
   async function lrtAsk(m) {
@@ -1641,6 +1729,9 @@
       if (pathQueue.length) pathQueue.shift();
       return;
     }
+    // Release 46 (the owner: "Players are currently unable to enter the train ... make sure the train can be entered from all
+    // sides (every door)"): stepping into the train while its doors are open boards it, at any door along the platform
+    if (m.lrtRoom && nx >= 20) { const st2 = lrtRoomState(m); pathQueue = []; held.clear(); if (st2.here && st2.open) lrtAsk(m); else toast(st2.here ? 'Wait for the doors to open.' : `The next train is due in ${Math.max(1, Math.ceil(st2.wait))} seconds. Stand behind the yellow line.`, 2200); return; }
     const gate = gateShut(m, nx, ny);
     if (gate) { pathQueue = []; held.clear(); talk(gate); return; }
     if (m.roadGrid && carAt(m, nx, ny)) { pathQueue = []; return; } // release 25c: cars are solid
@@ -2360,8 +2451,14 @@
     if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
     if (m.lrtStations) lrtStations(m, ox, oy, things);   // release 44: the stations on the pillars' line
     if (m.terrace) terraceDraw(m, ox, oy, things);   // release 45: the raised north half
+    if (m.city) cityBridges(m, ox, oy, things, x0, y0, x1, y1);   // release 46: the park bridges' depth
+    if (m.bigFountain) bigFountain(m, ox, oy, things, now);         // release 46: the park's great fountain
+    if (m.decor && window.WAArt) for (const d of m.decor) {   // release 46: approved pictures placed on the map (cacti, rocks, lamps...)
+      const dx = d.x * 16 - ox, dy = d.y * 16 - oy; if (dx < -80 || dx > view.bw + 80 || dy < -10 || dy > view.bh + 120) continue;
+      things.push({ y: d.y * 16 + 15, draw: () => window.WAArt.sprite(d.key, bg, dx + 8, dy + 15, d.s || 1) });
+    }
     if (m.city) billboards(m, ox, oy, things, now);   // release 45: the city's big screens
-    if (m.lrtRoom) over.push(() => lrtRoomDraw(m, ox, oy, now));   // release 44: the train inside a station
+    if (m.lrtRoom) { over.push(() => lrtRoomDraw(m, ox, oy, now)); things.push({ y: 1e6, draw: () => lrtPassengers(m, ox, oy, now) }); }   // release 44: the train inside a station (46: its passengers)
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
       const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);
       bg.fillStyle = '#f2c12e'; bg.font = 'bold 6px Arial, sans-serif'; bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.fillText(`NEXT: ${LRT_DEST.name.toUpperCase()} STATION`, x + 45, y + 5); bg.textAlign = 'left'; bg.textBaseline = 'alphabetic';

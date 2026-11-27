@@ -805,12 +805,19 @@
     things.push({ y: (o.y + o.h) * 16 - 0.5, draw: () => sprite(key, g, fx, fy, 1) });
     return true;
   }
+  const greyBeds = new Map();
   function monument(things, m, o, ox, oy, vw, vh, now, g) {
     if (o.k === 'garden') return gardenArt(things, m, o, ox, oy, vw, vh, g);
     if (o.k === 'citybed') {   // release 40: a slim flower bed on the city's pavement, now and then with a small tree
       const k2 = `g_city_${o.tree ? 'tree' : 'bed'}_${o.w}`; if (!INDEX || !INDEX[k2]) return false;
       const fx = o.x * 16 + o.w * 8 - ox, fy = (o.y + o.h) * 16 - oy;
       if (fx < -80 || fx > vw + 80 || fy < -10 || fy - 60 > vh) return true;
+      if (o.grey) {   // release 46: the park's beds on a grey concrete base (the picture's warm stone base turned grey)
+        const key = k2 + '_grey';
+        if (!greyBeds.has(key)) { const im0 = img('s_' + k2); if (im0 && im0.width) { const c = document.createElement('canvas'); c.width = im0.width; c.height = im0.height; const cg = c.getContext('2d'); cg.drawImage(im0, 0, 0); const id = cg.getImageData(0, 0, c.width, c.height), d = id.data; for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (d[i + 3] && mx - mn < 60 && r >= b && mx > 90 && gg <= r + 8) { const l = (r * 0.3 + gg * 0.59 + b * 0.11) * 0.92; d[i] = l; d[i + 1] = l + 2; d[i + 2] = l + 5; } } cg.putImageData(id, 0, 0); greyBeds.set(key, c); } }
+        const gc = greyBeds.get(key);
+        if (gc) { const [w, h, ax, ay] = INDEX[k2]; things.push({ y: (o.y + o.h) * 16 - 0.5, draw: () => { const was = g.imageSmoothingEnabled; g.imageSmoothingEnabled = true; g.drawImage(gc, fx - ax / 4, fy - ay / 4, w / 4, h / 4); g.imageSmoothingEnabled = was; } }); return true; }
+      }
       things.push({ y: (o.y + o.h) * 16 - 0.5, draw: () => sprite(k2, g, fx, fy, 1) });
       return true;
     }
@@ -888,7 +895,7 @@
       case 'j': if (!m.indoor) return false; put(things, yb, 'p_table_and_chairs', bg, dx + 8, dy + 15, 1, 1.6); return true;
       case 'q': if (!m.indoor || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some((q) => T(q) === 'j')) return false; return true;   // chairs come with their table
       case 'x': case 'X': {   // fences: a post on every square, a rail to the next one; running up the screen they stand upright
-        const st = c === 'x' ? 'bamboo' : fstyle(m), F = (q) => T(q) === c;
+        const st = c === 'x' ? 'bamboo' : (m.fenceStyle && m.fenceStyle(x, y)) || fstyle(m), F = (q) => T(q) === c;
         things.push({ y: yb, draw: () => {
           if (F([0, -1])) sprite(`fence_${st}_v`, bg, dx + 8, dy + 15);
           if (F([1, 0])) sprite(`fence_${st}_h`, bg, dx + 8, dy + 15);
@@ -927,13 +934,21 @@
       const top = y + (root.WA_LRT_UNDER || 1158) - p.y * 16, base = y + 14, cx = x + 8;
       if (base - top > 2) {
         g.save();
-        const cg = g.createLinearGradient(cx - 5, 0, cx + 5, 0); cg.addColorStop(0, '#e2e5e9'); cg.addColorStop(0.45, '#c8ccd2'); cg.addColorStop(1, '#9aa0a8');
-        g.fillStyle = cg; g.fillRect(cx - 5, top + 4, 10, base - top - 4);                                    // the column, chamfered light edge
-        g.fillStyle = '#f0f2f4'; g.fillRect(cx - 5, top + 4, 1.2, base - top - 4);
-        g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(cx - 5, top + 4, 10, 3);
-        const hg = g.createLinearGradient(0, top - 1, 0, top + 5); hg.addColorStop(0, '#dcdfe4'); hg.addColorStop(1, '#a4aab2');
+        // (release 46, the owner: "The pillars ... are too bright white and unrealistic. Maybe add shades at the top and on the
+        // side for 3D effect. And details and change color to light grayish"): weathered light-grey concrete, lit on the
+        // left, its right side in shade, darker under the deck, form joints and a few stains down it
+        const cg = g.createLinearGradient(cx - 5, 0, cx + 5, 0); cg.addColorStop(0, '#b9bbbc'); cg.addColorStop(0.35, '#a8aaab'); cg.addColorStop(0.7, '#8e9091'); cg.addColorStop(1, '#6f7172');
+        g.fillStyle = cg; g.fillRect(cx - 5, top + 4, 10, base - top - 4);
+        g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(cx - 5, top + 4, 1.2, base - top - 4);              // its lit edge
+        g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(cx + 2.5, top + 4, 2.5, base - top - 4);                  // its shaded side
+        const ug = g.createLinearGradient(0, top + 4, 0, top + 22); ug.addColorStop(0, 'rgba(0,0,0,.38)'); ug.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = ug; g.fillRect(cx - 5, top + 4, 10, 18);                                                   // the deck's shadow on its top
+        g.fillStyle = 'rgba(0,0,0,.18)'; for (let yy = top + 30; yy < base - 6; yy += 26) g.fillRect(cx - 5, yy, 10, 0.7);   // form joints
+        g.fillStyle = 'rgba(60,55,45,.10)'; g.fillRect(cx - 2, top + 8, 1.4, Math.min(40, base - top - 12)); g.fillRect(cx + 1, top + 14, 1, Math.min(24, base - top - 18));   // weather streaks
+        const hg = g.createLinearGradient(0, top - 1, 0, top + 5); hg.addColorStop(0, '#a9abac'); hg.addColorStop(1, '#727475');
         g.fillStyle = hg; g.beginPath(); g.moveTo(cx - 11, top - 1); g.lineTo(cx + 11, top - 1); g.lineTo(cx + 7, top + 5); g.lineTo(cx - 7, top + 5); g.closePath(); g.fill();   // the hammerhead cap under the deck
-        g.fillStyle = '#b8bcc2'; g.fillRect(cx - 7, base - 2, 14, 3);                                       // the footing
+        g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(cx - 7, top + 5, 14, 1.2);   // the cap's shadow
+        g.fillStyle = '#9c9e9f'; g.fillRect(cx - 7, base - 2, 14, 3); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(cx - 7, base, 14, 1);   // the footing
         g.restore();
       }
       return sprite('g_city_bed_2', g, cx, y + 15.5, 0.9);                                                   // its slim bed of flowers
