@@ -89,10 +89,29 @@ def footbridge(x, y, l, vert=False):
             f'<rect x="{x}" y="{y+12}" width="{l}" height="8" fill="#7a6e5c"/><rect x="{x}" y="{y+20}" width="{l}" height="5" fill="rgba(0,0,0,.25)"/>')
 
 def pavilion(x, y):
-    o = [f'<ellipse cx="{x}" cy="{y+4}" rx="54" ry="12" fill="rgba(0,0,0,.25)"/>', f'<rect x="{x-44}" y="{y-6}" width="88" height="12" fill="#cfc6b6"/>']
-    for px in (x - 36, x - 12, x + 12, x + 36): o.append(f'<rect x="{px-3}" y="{y-52}" width="6" height="48" fill="#8a2a20"/>')
-    o.append(f'<path d="M{x-62},{y-50} Q{x-40},{y-58} {x},{y-86} Q{x+40},{y-58} {x+62},{y-50} Q{x+40},{y-54} {x},{y-62} Q{x-40},{y-54} {x-62},{y-50} Z" fill="url(#roofR)"/>')
-    o.append(f'<path d="M{x-62},{y-50} q-6,-8 -2,-14 M{x+62},{y-50} q6,-8 2,-14" stroke="#244534" stroke-width="4" fill="none"/><circle cx="{x}" cy="{y-90}" r="5" fill="#c8983a"/>')
+    """A solid hilltop pavilion: a granite plinth with steps and its shaded side, four lacquered columns, a carved beam,
+    and a deep two-tier tiled roof with upturned eaves, its underside in shadow; (x, y) the plinth's front middle."""
+    o = [f'<ellipse cx="{x+8}" cy="{y+10}" rx="78" ry="16" fill="rgba(0,0,0,.3)"/>']
+    o.append(f'<path d="M{x-58},{y-14} L{x+58},{y-14} L{x+70},{y-22} L{x-46},{y-22} Z" fill="#d6cfc2"/>')
+    o.append(f'<rect x="{x-58}" y="{y-14}" width="116" height="18" fill="#b2a998"/><rect x="{x-58}" y="{y-14}" width="116" height="3" fill="#e4ddd0"/>')
+    o.append(f'<path d="M{x+58},{y-14} L{x+70},{y-22} L{x+70},{y-4} L{x+58},{y+4} Z" fill="#8a8172"/>')
+    for k in range(3):
+        o.append(f'<rect x="{x-24+k*4}" y="{y+4+k*5}" width="{48-k*8}" height="5" fill="{["#c9c1b2", "#bcb3a3", "#aea595"][k]}"/><rect x="{x-24+k*4}" y="{y+8+k*5}" width="{48-k*8}" height="1.2" fill="rgba(0,0,0,.3)"/>')
+    for px in (x - 34, x + 54):   # the back columns, in shade
+        o.append(f'<rect x="{px-3}" y="{y-70}" width="6" height="48" fill="#5a1610"/>')
+    for px in (x - 44, x - 15, x + 15, x + 44):
+        o.append(f'<rect x="{px-5}" y="{y-20}" width="10" height="5" fill="#9a9284"/>')
+        o.append(f'<rect x="{px-3.5}" y="{y-66}" width="7" height="46" fill="#9a2a20"/><rect x="{px-3.5}" y="{y-66}" width="2" height="46" fill="#c8483a"/><rect x="{px+1.5}" y="{y-66}" width="2" height="46" fill="#6a1a14"/>')
+    o.append(f'<rect x="{x-56}" y="{y-74}" width="112" height="10" fill="#7a2018"/><rect x="{x-56}" y="{y-71}" width="112" height="3" fill="#c8983a"/>')
+    o.append(f'<path d="M{x-80},{y-74} Q{x-60},{y-70} {x-52},{y-80} L{x+52},{y-80} Q{x+60},{y-70} {x+80},{y-74} L{x+68},{y-68} L{x-68},{y-68} Z" fill="#1c2a22"/>')
+    o.append(f'<path d="M{x-84},{y-78} Q{x-62},{y-74} {x-50},{y-96} L{x+50},{y-96} Q{x+62},{y-74} {x+84},{y-78} Q{x+60},{y-84} {x+50},{y-88} L{x-50},{y-88} Q{x-60},{y-84} {x-84},{y-78} Z" fill="url(#roofR)"/>')
+    for k in range(-6, 7):
+        o.append(f'<line x1="{x+k*7.6}" y1="{y-95}" x2="{x+k*9.4}" y2="{y-79}" stroke="rgba(0,0,0,.22)" stroke-width="1.4"/>')
+    o.append(f'<rect x="{x-26}" y="{y-110}" width="52" height="16" fill="#7a2018"/><rect x="{x-26}" y="{y-110}" width="52" height="3" fill="#c8983a"/>')
+    o.append(f'<path d="M{x-52},{y-108} Q{x-38},{y-106} {x-26},{y-126} L{x+26},{y-126} Q{x+38},{y-106} {x+52},{y-108} Q{x+36},{y-114} {x+24},{y-118} L{x-24},{y-118} Q{x-36},{y-114} {x-52},{y-108} Z" fill="url(#roofR)"/>')
+    o.append(f'<path d="M{x-26},{y-126} Q{x},{y-142} {x+26},{y-126} Z" fill="#2f5644"/><rect x="{x-1.5}" y="{y-152}" width="3" height="14" fill="#c8983a"/><circle cx="{x}" cy="{y-153}" r="4" fill="#e8c068"/>')
+    for ex, ey in ((-84, 78), (84, 78), (-52, 108), (52, 108)):
+        o.append(f'<circle cx="{x+ex}" cy="{y-ey}" r="2.5" fill="#c8983a"/>')
     return ''.join(o)
 
 def deck(x, y, w, h):
@@ -120,6 +139,7 @@ def build():
     rings = [(0.80, 'url(#lawn)', 34), (0.62, 'url(#lawn2)', 38), (0.44, 'url(#lawn3)', 40), (0.26, 'url(#lawn2)', 42)]
     o.append(f'<clipPath id="blk"><rect x="{bx0}" y="{by0}" width="{bx1-bx0}" height="{by1-by0}"/></clipPath><g clip-path="url(#blk)">')
     cx, cy = 13 * S, 12 * S
+    ring_pts = []
     for k, (f, fill, face) in enumerate(rings):
         rx, ry = (bx1 - bx0) * f * 0.62, (by1 - by0) * f * 0.52
         pts = []
@@ -127,51 +147,96 @@ def build():
             r = math.radians(a); wob = 1 + 0.08 * math.sin(3 * r + k) + 0.05 * math.cos(5 * r)
             pts.append((cx + math.cos(r) * rx * wob, cy + math.sin(r) * ry * wob + (1 - f) * 40))
         pts.sort(key=lambda p: math.atan2(p[1] - cy, p[0] - cx))
-        o.append(terrace(pts, fill, face))
+        o.append(terrace(pts, fill, face)); ring_pts.append(pts)
     o.append('</g>')
     # the stream: from a spring at the ridge, falling over each terrace wall, to a pool at the bottom right
     stream = [(10 * S, 9 * S), (12 * S, 13 * S), (11 * S, 17 * S), (14 * S, 21 * S), (16 * S, 26 * S), (19 * S, 30 * S), (22 * S, 34 * S), (25 * S, 37 * S)]
     d = 'M' + ' L'.join(f'{x},{y}' for x, y in stream)
-    o.append(f'<path d="{d}" stroke="#5c4a36" stroke-width="22" fill="none" stroke-linejoin="round"/><path d="{d}" stroke="url(#water)" stroke-width="15" fill="none" stroke-linejoin="round"/>')
-    for (x, y) in stream[1:-1]:   # the little falls
-        o.append(f'<rect x="{x-9}" y="{y-2}" width="18" height="10" fill="rgba(235,248,255,.85)"/><path d="M{x-8},{y+9} q8,6 16,0" stroke="#fff" stroke-width="2" fill="none"/>')
-    o.append(f'<ellipse cx="{25.5*S}" cy="{37.4*S}" rx="{2.6*S}" ry="{1.3*S}" fill="url(#water)" stroke="#8a7e6c" stroke-width="5"/>')
+    o.append(f'<path d="{d}" stroke="rgba(0,0,0,.25)" stroke-width="40" fill="none" stroke-linejoin="round" transform="translate(4,6)"/>')
+    o.append(f'<path d="{d}" stroke="#8a8070" stroke-width="34" fill="none" stroke-linejoin="round"/>')
+    o.append(f'<path d="{d}" stroke="#b5ab98" stroke-width="34" fill="none" stroke-linejoin="round" stroke-dasharray="6 5" opacity=".55"/>')
+    o.append(f'<path d="{d}" stroke="#2f261c" stroke-width="24" fill="none" stroke-linejoin="round"/>')
+    o.append(f'<path d="{d}" stroke="#1f5a78" stroke-width="18" fill="none" stroke-linejoin="round" transform="translate(0,2)"/>')
+    o.append(f'<path d="{d}" stroke="#5aa8c8" stroke-width="11" fill="none" stroke-linejoin="round"/>')
+    o.append(f'<path d="{d}" stroke="#a8e0f0" stroke-width="3" fill="none" stroke-linejoin="round" stroke-dasharray="10 14" transform="translate(-3,-1)"/>')
+    for (x, y) in stream[1:-1]:   # falls dropping down each terrace wall, foam at the foot
+        o.append(f'<rect x="{x-11}" y="{y-4}" width="22" height="30" fill="#2f261c"/><rect x="{x-9}" y="{y-4}" width="18" height="28" fill="#6fbcd8"/>')
+        for k in range(5):
+            o.append(f'<rect x="{x-8+k*4}" y="{y-3}" width="1.6" height="26" fill="rgba(255,255,255,.75)"/>')
+        o.append(f'<ellipse cx="{x}" cy="{y+25}" rx="15" ry="5" fill="rgba(255,255,255,.9)"/><ellipse cx="{x-6}" cy="{y+28}" rx="6" ry="2.5" fill="rgba(255,255,255,.7)"/>')
+    o.append(f'<ellipse cx="{25.5*S+4}" cy="{37.4*S+6}" rx="{2.6*S+6}" ry="{1.3*S+5}" fill="rgba(0,0,0,.25)"/><ellipse cx="{25.5*S}" cy="{37.4*S}" rx="{2.6*S+6}" ry="{1.3*S+5}" fill="#8a8070"/>')
+    o.append(f'<ellipse cx="{25.5*S}" cy="{37.4*S+3}" rx="{2.6*S}" ry="{1.3*S}" fill="#1f5a78"/><ellipse cx="{25.5*S-6}" cy="{37.4*S}" rx="{2.2*S}" ry="{1.0*S}" fill="#5aa8c8"/><ellipse cx="{25.5*S-14}" cy="{37.4*S-6}" rx="{1.0*S}" ry="{0.3*S}" fill="rgba(255,255,255,.35)"/>')
     # winding paved paths, stone staircases between the terraces
-    o.append(path([(2 * S, 38 * S), (6 * S, 35 * S), (9 * S, 31 * S), (7 * S, 27 * S), (10 * S, 23 * S)]))
-    o.append(path([(29 * S, 33 * S), (24 * S, 30 * S), (21 * S, 25 * S), (23 * S, 20 * S), (19 * S, 15 * S)]))
-    o.append(path([(10 * S, 23 * S), (15 * S, 19 * S), (19 * S, 15 * S)]))
+    paths = [[(2 * S, 38 * S), (6 * S, 35 * S), (9 * S, 31 * S), (7 * S, 27 * S), (10 * S, 23 * S)], [(29 * S, 33 * S), (24 * S, 30 * S), (21 * S, 25 * S), (23 * S, 20 * S), (19 * S, 15 * S)], [(10 * S, 23 * S), (15 * S, 19 * S), (19 * S, 15 * S)]]
+    for pp in paths:
+        o.append(path(pp))
     o.append(stairs(10 * S, 23 * S, 9 * S, 17 * S)); o.append(stairs(19 * S, 15 * S, 16 * S, 9.5 * S)); o.append(stairs(6 * S, 35 * S, 3 * S, 40 * S)); o.append(stairs(29 * S, 33 * S, 30.8 * S, 38 * S))
     o.append(footbridge(12.5 * S, 17.6 * S, 4.2 * S)); o.append(footbridge(17.2 * S, 27.5 * S, 4 * S)); o.append(footbridge(21.5 * S, 33.6 * S, 3.6 * S))
     # the ridge: a pavilion and a panoramic deck looking over the city
     o.append(deck(4 * S, 4.5 * S, 7 * S, 2.4 * S)); o.append(pavilion(16 * S, 8.5 * S))
-    # dense greenery: banyans, approved trees, ferns, set on the terraces
-    trees = ['t_broadleaf_0', 't_broadleaf_1', 't_oak_2', 't_cypress_0', 't_broadleaf_3', 't_oak_1', 't_birch_1', 't_coconut_palm_1', 't_sakura_0', 't_broadleaf_2', 't_oak_3', 't_cypress_2']
-    for y in range(int(3 * S), int(48 * S), int(0.9 * S)):   # the left side: palms and sakura, three deep, crowns overlapping
+    # the planting: rows along each terrace edge, an avenue along each path, groves; open lawn round the pavilion, the deck
+    # and the stream; forest kinds at the top giving way to palms lower down, and only palms where it meets D1
+    forest = ['t_broadleaf_0', 't_broadleaf_1', 't_oak_2', 't_cypress_0', 't_broadleaf_3', 't_oak_1', 't_birch_1', 't_broadleaf_2', 't_oak_3', 't_cypress_2', 't_sakura_0']
+    palms = ['t_coconut_palm_0', 't_coconut_palm_1', 't_coconut_palm_2', 't_date_palm_0', 't_date_palm_1', 't_date_palm_2']
+    top_y, bot_y = by0, 47 * S
+    def kind(x, y):
+        t = (y - top_y) / (bot_y - top_y); pr = min(1, max(0, (t - 0.38) / 0.5))
+        return rnd.choice(palms) if rnd.random() < pr else rnd.choice(forest)
+    def near_seg(x, y, pts, r):
+        for (ax, ay), (bx2, by2) in zip(pts, pts[1:]):
+            dx, dy = bx2 - ax, by2 - ay; L2 = dx * dx + dy * dy or 1; t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / L2))
+            if math.hypot(x - ax - t * dx, y - ay - t * dy) < r: return True
+        return False
+    planted = []
+    def clear(x, y):
+        if not (bx0 + 3.6 * S < x < bx1 - 0.6 * S and by0 + 0.6 * S < y < by1 - 0.3 * S): return False
+        if near_seg(x, y, stream, 1.5 * S): return False
+        if any(near_seg(x, y, pp, 0.9 * S) for pp in paths): return False
+        if 3.5 * S < x < 11.5 * S and 3.5 * S < y < 7.6 * S: return False
+        if 10.5 * S < x < 21.5 * S and 3.5 * S < y < 12.8 * S: return False
+        if math.hypot(x - 25.5 * S, y - 37.4 * S) < 3.4 * S: return False
+        return all(math.hypot(x - qx, y - qy) > 0.95 * S for qx, qy, _ in planted)
+    for pts in ring_pts:
+        loop = pts + [pts[0]]
+        for (ax, ay), (bx2, by2) in zip(loop, loop[1:]):
+            n = max(1, int(math.hypot(bx2 - ax, by2 - ay) / (1.25 * S)))
+            for k in range(n):
+                t = (k + 0.5) / n; x, y = ax + (bx2 - ax) * t, ay + (by2 - ay) * t - 0.6 * S
+                if clear(x, y): planted.append((x, y, kind(x, y)))
+    for pp in paths:
+        for (ax, ay), (bx2, by2) in zip(pp, pp[1:]):
+            L = math.hypot(bx2 - ax, by2 - ay); nx, ny = -(by2 - ay) / L, (bx2 - ax) / L
+            k = 0
+            while (k + 0.5) * 2.2 * S < L:
+                t = (k + 0.5) * 2.2 * S / L
+                for sd in (1, -1):
+                    x, y = ax + (bx2 - ax) * t + nx * 1.25 * S * sd, ay + (by2 - ay) * t + ny * 1.25 * S * sd
+                    if clear(x, y): planted.append((x, y, kind(x, y)))
+                k += 1
+    for gx, gy in ((27 * S, 5 * S), (24 * S, 11 * S), (28 * S, 22 * S), (6 * S, 14 * S), (6 * S, 22 * S), (14 * S, 33 * S), (29 * S, 28 * S)):
+        for k in range(9):
+            a2 = k * 2.4; r2 = 0.9 * S * math.sqrt(k + 0.5)
+            x, y = gx + math.cos(a2) * r2, gy + math.sin(a2) * r2 * 0.8
+            if clear(x, y): planted.append((x, y, kind(x, y)))
+    for y in range(int(3 * S), int(40 * S), int(0.9 * S)):   # the left side: palms and sakura, palms only lower down
         for k, x in enumerate((0.6 * S, 1.7 * S, 2.8 * S)):
-            key = ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'][(int(y / S) + k) % 6]
-            o.append(spr(key, x + rnd.uniform(-6, 6), y + rnd.uniform(-6, 6) + k * 4, 0.5 + rnd.random() * 0.12))
-    spots = []
-    for _ in range(170):
-        x, y = rnd.uniform(bx0 + S, bx1 - S), rnd.uniform(by0 + 2 * S, by1 - S)
-        if any(math.hypot(x - sx, y - sy) < 1.4 * S for sx, sy in stream): continue
-        if 3.5 * S < x < 11.5 * S and 3.5 * S < y < 7.5 * S: continue
-        if 11 * S < x < 21 * S and 5 * S < y < 12.5 * S: continue
-        spots.append((x, y))
-    for x, y in sorted(spots, key=lambda p: p[1]):
-        k = rnd.random()
-        o.append(spr(rnd.choice(trees), x, y, 0.42 + rnd.random() * 0.16))
-    # the forest running on into the top of D1 (the street between them gone), opening onto D1's sand
+            key = rnd.choice(palms) if y > 30 * S else ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'][(int(y / S) + k) % 6]
+            planted.append((x + rnd.uniform(-5, 5), y + k * 4, key))
     d1 = 42 * S
     o.append(f'<rect x="0" y="{d1-2.6*S}" width="{W-2*S}" height="{8.6*S}" fill="url(#lawn)"/><path d="M0,{d1+6*S} Q{W*0.3},{d1+8*S} {W*0.55},{d1+6*S} T{W-2*S},{d1+7*S} L{W-2*S},{H} L0,{H} Z" fill="#e6cf9a"/>')
-    for k in range(70):
-        x, y = rnd.uniform(3.5 * S, W - 2.5 * S), rnd.uniform(d1 - 2 * S, d1 + 6 * S)
-        o.append(spr(rnd.choice(trees + ['t_coconut_palm_0', 't_date_palm_1']), x, y, 0.42 + rnd.random() * 0.14))
+    for row, yy in enumerate((d1 + 0.4 * S, d1 + 2.0 * S, d1 + 3.6 * S, d1 + 5.2 * S)):   # down into D1: palms only
+        x = 0.6 * S + (row % 2) * 0.7 * S
+        while x < W - 2.6 * S:
+            if math.hypot(x - 25.5 * S, yy - 37.4 * S) > 4 * S: planted.append((x + rnd.uniform(-4, 4), yy + rnd.uniform(-4, 4), rnd.choice(palms)))
+            x += 1.5 * S + row * 0.35 * S
+    for x, y, key in sorted(planted, key=lambda q: q[1]):
+        o.append(spr(key, x, y, (0.5 if 'palm' in key else 0.46) + rnd.random() * 0.1))
     o.append(f'<text x="{W/2}" y="{d1+11*S}" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#8a6a3a">D1: the desert park continues here</text>')
     # tourists
     for look, x, y, row in (('hiker', 9 * S, 31 * S, 1), ('scientist', 6 * S, 6.4 * S, 1), ('trainerf', 8 * S, 6.6 * S, 0), ('shopper2', 15 * S, 10.6 * S, 0), ('villager1', 18 * S, 10.8 * S, 2),
                             ('jogger', 23 * S, 29.6 * S, 2), ('marina', 21 * S, 25 * S, 1), ('elder', 4 * S, 41 * S, 0), ('skater', 13.8 * S, 17.4 * S, 3), ('trainerm', 22.5 * S, 39 * S, 0)):
         o.append(guy(look, x, y, row))
-    o.append(f'<rect x="0" y="{H}" width="{W}" height="60" fill="rgba(30,30,32,.92)"/><text x="16" y="{H+26}" font-family="Arial" font-size="18" font-weight="700" fill="#fff">C1 design, revised: our approved trees only, palms and sakura dense on the left, the forest running on into D1</text><text x="16" y="{H+48}" font-family="Arial" font-size="14" fill="#ddd">Stone retaining wall and sidewalk at its base; paths and stone stairs climbing the terraces; a stream falling terrace to terrace; footbridges; a pavilion and a viewing deck on the ridge; banyans, ferns and our trees; tourists</text>')
+    o.append(f'<rect x="0" y="{H}" width="{W}" height="60" fill="rgba(30,30,32,.92)"/><text x="16" y="{H+26}" font-family="Arial" font-size="18" font-weight="700" fill="#fff">C1 design, revised: our approved trees only, palms and sakura dense on the left, the forest running on into D1</text><text x="16" y="{H+48}" font-family="Arial" font-size="14" fill="#ddd">Stone retaining wall and sidewalk at its base; paths and stone stairs climbing the terraces; a stream falling terrace to terrace; footbridges; a solid pavilion and a viewing deck on the ridge; our trees in rows, avenues and groves, turning to palms toward D1; tourists</text>')
     o.append('</svg>')
     return ''.join(o)
 
