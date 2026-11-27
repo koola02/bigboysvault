@@ -1583,6 +1583,91 @@
       } });
     }
   }
+  // Release 46: C1, the terraced hillside (static/wild-map.js cityHill; the owner's approved design, tools/map_art/
+  // hill_c1.py): drawn on the ground, under trees and people. Terraces lit a little more at each level, a stone wall face
+  // along each one's lower edge with its shadow, a coping along its rim; the stream sunk in its stone bed, flowing, falling
+  // over each wall into foam, ending in a pool; paved paths; stone stairs with handrails; footbridges with their depth; the
+  // east retaining wall; the lawn fading to the desert park's sand; the viewing deck.
+  function hillDraw(m, ox, oy, now) {
+    const T = 16, H = m.hill, [BX0, BY0, BX1, BY1] = H.box, P = (x, y) => [x * T - ox, y * T - oy];
+    if (BX1 * T - ox < -40 || BX0 * T - ox > view.bw + 40 || BY0 * T - oy > view.bh + 60 || 129 * T - oy < -60) return;
+    const poly = (pts) => { bg.beginPath(); pts.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) bg.lineTo(px, py); else bg.moveTo(px, py); }); };
+    bg.save();
+    bg.beginPath(); bg.rect(BX0 * T - ox, BY0 * T - oy, (BX1 - BX0) * T, (BY1 - BY0) * T + 30); bg.clip();
+    for (const rg of H.rings) {
+      poly(rg.pts); bg.closePath(); bg.fillStyle = 'rgba(170,215,120,.10)'; bg.fill();   // each level up a little brighter
+      const F = rg.face * T;
+      for (let i = 0; i < rg.lower.length - 1; i++) {
+        const [ax, ay] = P(...rg.lower[i]), [bx, by] = P(...rg.lower[i + 1]);
+        bg.fillStyle = 'rgba(0,0,0,.28)'; bg.beginPath(); bg.moveTo(ax, ay + F); bg.lineTo(bx, by + F); bg.lineTo(bx, by + F + 7); bg.lineTo(ax, ay + F + 7); bg.fill();   // its shadow below
+        bg.fillStyle = '#958b7d'; bg.beginPath(); bg.moveTo(ax, ay); bg.lineTo(bx, by); bg.lineTo(bx, by + F); bg.lineTo(ax, ay + F); bg.fill();             // the face
+        bg.fillStyle = '#776f62'; bg.beginPath(); bg.moveTo(ax, ay + F * 0.55); bg.lineTo(bx, by + F * 0.55); bg.lineTo(bx, by + F); bg.lineTo(ax, ay + F); bg.fill();   // darker towards its foot
+        bg.strokeStyle = 'rgba(0,0,0,.2)'; bg.lineWidth = 0.7; bg.beginPath();                                                                           // its courses and joints
+        for (const f of [0.3, 0.55, 0.8]) { bg.moveTo(ax, ay + F * f); bg.lineTo(bx, by + F * f); }
+        const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 7));
+        for (let k = 0; k < n; k++) { const t = (k + (i % 2) * 0.5) / n, jx = ax + (bx - ax) * t, jy = ay + (by - ay) * t; bg.moveTo(jx, jy + F * (k % 2 ? 0.3 : 0.55)); bg.lineTo(jx, jy + F * (k % 2 ? 0.55 : 0.8)); }
+        bg.stroke();
+        bg.fillStyle = 'rgba(0,0,0,.45)'; bg.beginPath(); bg.moveTo(ax, ay + F - 1); bg.lineTo(bx, by + F - 1); bg.lineTo(bx, by + F + 0.6); bg.lineTo(ax, ay + F + 0.6); bg.fill();
+      }
+      poly([...rg.pts, rg.pts[0]]); bg.strokeStyle = '#d6cfc2'; bg.lineWidth = 1.6; bg.stroke();   // the coping along its rim
+    }
+    // the stream, sunk in its stone bed
+    const sline = () => poly(H.stream);
+    bg.lineJoin = 'round'; bg.lineCap = 'round';
+    bg.save(); bg.translate(2, 3); sline(); bg.strokeStyle = 'rgba(0,0,0,.25)'; bg.lineWidth = 20; bg.stroke(); bg.restore();
+    sline(); bg.strokeStyle = '#8a8070'; bg.lineWidth = 17; bg.stroke();
+    bg.setLineDash([3, 2.5]); bg.strokeStyle = 'rgba(181,171,152,.55)'; bg.stroke(); bg.setLineDash([]);
+    sline(); bg.strokeStyle = '#2f261c'; bg.lineWidth = 12; bg.stroke();
+    bg.save(); bg.translate(0, 1); sline(); bg.strokeStyle = '#1f5a78'; bg.lineWidth = 9; bg.stroke(); bg.restore();
+    sline(); bg.strokeStyle = '#5aa8c8'; bg.lineWidth = 5.5; bg.stroke();
+    bg.save(); bg.translate(-1.5, -0.5); sline(); bg.setLineDash([5, 7]); bg.lineDashOffset = -now / 60; bg.strokeStyle = 'rgba(168,224,240,.9)'; bg.lineWidth = 1.5; bg.stroke(); bg.setLineDash([]); bg.restore();
+    for (const [fx, fy, face] of H.falls) {   // the falls: water dropping down the wall, white streaks moving, foam at its foot
+      const [x, y] = P(fx, fy), F = face * T;
+      bg.fillStyle = '#2f261c'; bg.fillRect(x - 5.5, y - 2, 11, F + 2); bg.fillStyle = '#6fbcd8'; bg.fillRect(x - 4.5, y - 2, 9, F + 1);
+      bg.fillStyle = 'rgba(255,255,255,.75)'; for (let k = 0; k < 5; k++) { const o = ((now / 90 + k * 3.1) % (F + 2)); bg.fillRect(x - 4 + k * 2, y - 2 + o * 0.3, 0.8, F * 0.7); }
+      bg.fillStyle = 'rgba(255,255,255,.9)'; bg.beginPath(); bg.ellipse(x, y + F + 1, 7.5, 2.5, 0, 0, Math.PI * 2); bg.fill();
+      bg.fillStyle = 'rgba(255,255,255,.7)'; bg.beginPath(); bg.ellipse(x - 3 + Math.sin(now / 300) * 0.8, y + F + 2.6, 3, 1.2, 0, 0, Math.PI * 2); bg.fill();
+    }
+    const [pcx, pcy] = P(H.pool[0], H.pool[1]), prx = H.pool[2] * T, pry = H.pool[3] * T;   // the pool
+    bg.fillStyle = 'rgba(0,0,0,.25)'; bg.beginPath(); bg.ellipse(pcx + 2, pcy + 3, prx + 3, pry + 2.5, 0, 0, Math.PI * 2); bg.fill();
+    bg.fillStyle = '#8a8070'; bg.beginPath(); bg.ellipse(pcx, pcy, prx + 3, pry + 2.5, 0, 0, Math.PI * 2); bg.fill();
+    bg.fillStyle = '#1f5a78'; bg.beginPath(); bg.ellipse(pcx, pcy + 1.5, prx, pry, 0, 0, Math.PI * 2); bg.fill();
+    bg.fillStyle = '#5aa8c8'; bg.beginPath(); bg.ellipse(pcx - 3, pcy, prx * 0.85, pry * 0.77, 0, 0, Math.PI * 2); bg.fill();
+    for (let k = 0; k < 2; k++) { const u = ((now / 1600) + k / 2) % 1; bg.strokeStyle = `rgba(255,255,255,${0.4 * (1 - u)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(pcx - prx * 0.55, pcy - pry * 0.5, 3 + u * 14, (3 + u * 14) * 0.35, 0, 0, Math.PI * 2); bg.stroke(); }
+    // the paved paths
+    for (const pp of H.paths) { poly(pp); bg.strokeStyle = '#b5ad9f'; bg.lineWidth = 13; bg.stroke(); poly(pp); bg.strokeStyle = '#cfc8bc'; bg.lineWidth = 11; bg.stroke(); poly(pp); bg.setLineDash([1, 7]); bg.strokeStyle = 'rgba(150,140,125,.6)'; bg.lineWidth = 11; bg.stroke(); bg.setLineDash([]); }
+    // stone stairs: along the stair runs, and a flight wherever a path climbs a terrace wall
+    const flight = (x0, y0, x1, y1, w) => {
+      const n = Math.max(3, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 3.5));
+      for (let k = 0; k < n; k++) { const t = k / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; bg.fillStyle = k % 2 ? '#d9d2c6' : '#c2baad'; bg.fillRect(x - w / 2, y - 1.5, w, 3); bg.fillStyle = 'rgba(0,0,0,.3)'; bg.fillRect(x - w / 2, y + 1, w, 0.8); }
+      bg.strokeStyle = '#4b525a'; bg.lineWidth = 1; bg.beginPath(); for (const s of [-1, 1]) { bg.moveTo(x0 + s * w / 2, y0 - 4); bg.lineTo(x1 + s * w / 2, y1 - 4); } bg.stroke();
+      bg.fillStyle = '#4b525a'; for (const s of [-1, 1]) for (const [px, py] of [[x0, y0], [x1, y1]]) bg.fillRect(px + s * w / 2 - 0.5, py - 4, 1, 4);
+    };
+    for (const [[ax, ay], [bx, by]] of H.stairs) { const [x0, y0] = P(ax, ay), [x1, y1] = P(bx, by); flight(x0, y0, x1, y1, 14); }
+    for (const [fx, fy, face] of H.flights) { const [x, y] = P(fx, fy); flight(x, y - 2, x, y + face * T + 2, 14); }
+    // the footbridges: a stone deck over the stream, its edge's thickness and shadow, steel rails
+    for (const [bx, by] of H.bridges) {
+      const x = (Math.floor(bx) - 1) * T - ox + 2, y = by * T - oy + 3, w = 3 * T - 4;
+      bg.fillStyle = 'rgba(0,0,0,.3)'; bg.fillRect(x + 1, y + 13, w, 4);
+      bg.fillStyle = '#7a6e5c'; bg.fillRect(x, y + 9, w, 4);
+      bg.fillStyle = '#b0a48e'; bg.fillRect(x, y, w, 10); bg.fillStyle = 'rgba(0,0,0,.12)'; for (let k = x + 4; k < x + w; k += 4) bg.fillRect(k, y, 0.6, 10);
+      bg.fillStyle = '#4b525a'; bg.fillRect(x, y - 0.5, w, 1.4); bg.fillRect(x, y + 8.5, w, 1.4);
+      bg.fillStyle = '#aab2ba'; bg.fillRect(x, y - 0.5, w, 0.5); bg.fillRect(x, y + 8.5, w, 0.5);
+    }
+    bg.restore();
+    // the east retaining wall, its coping and shadow
+    { const [x, y0] = P(BX1, BY0), [, y1] = P(BX1, BY1); bg.fillStyle = 'rgba(0,0,0,.22)'; bg.fillRect(x - 3, y0, 3, y1 - y0); bg.fillStyle = '#a59b8c'; bg.fillRect(x, y0, 6, y1 - y0); bg.fillStyle = 'rgba(0,0,0,.18)'; for (let yy = y0 + 6; yy < y1; yy += 6) bg.fillRect(x, yy, 6, 0.7); bg.fillStyle = '#d6cfc2'; bg.fillRect(x, y0, 1.5, y1 - y0); }
+    // the lawn fading to the sand: dry grass, then sand, the edge wandering, tufts straying out onto the sand
+    { const [x0, y0] = P(0, 119.6), [x1, y1] = P(32, 126.5), g = bg.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, 'rgba(127,154,76,0)'); g.addColorStop(0.3, 'rgba(127,154,76,.35)'); g.addColorStop(0.55, 'rgba(185,176,106,.45)'); g.addColorStop(0.8, 'rgba(220,200,142,.35)'); g.addColorStop(1, 'rgba(230,207,154,0)');
+      bg.fillStyle = g; bg.fillRect(x0, y0, x1 - x0, y1 - y0);
+      for (const [x, y, rx, ry, green] of H.patches) { const [px, py] = P(x, y); bg.fillStyle = green ? 'rgba(127,154,76,.5)' : 'rgba(226,204,148,.55)'; bg.beginPath(); bg.ellipse(px, py, rx * T, ry * T, 0, 0, Math.PI * 2); bg.fill(); }
+      bg.strokeStyle = '#7a8f44'; bg.lineWidth = 0.8; bg.beginPath();
+      for (const [x, y] of H.tufts) { const [px, py] = P(x, y); for (let i = 0; i < 3; i++) { bg.moveTo(px + i * 1.5, py); bg.quadraticCurveTo(px + i * 1.5 + (i - 1), py - 3, px + i * 1.5 + (i - 1) * 2, py - 4.5); } }
+      bg.stroke(); }
+    // the viewing deck on the ridge (its own picture; people walk on it)
+    if (window.WAArt) { const [dx, dy] = P(H.deck[0], H.deck[1]); window.WAArt.sprite('x_c1_deck', bg, dx, dy, 1); }
+  }
   // Release 46 (the owner: "The bridge on the lake should have a visible support under for its depth and 3d look"): a
   // bridge running across the water shows its deck's thickness below its edge, piers down into the water with their
   // shadows and ripples, and a steel rail along each side.
@@ -2579,6 +2664,7 @@
     if (CABLE && CABLE.phase === 'ride' && m.cable) things.push({ y: 1e8, draw: () => drawGondola(P.px + 8 - ox, P.py + 16 - oy - CABLE.lift, CABLE, now, true) });
     if (m.lrt) over.push(() => lrtDraw(m, ox, oy, now));
     if (m.lrtStations) lrtStations(m, ox, oy, things);   // release 44: the stations on the pillars' line
+    if (m.hill) hillDraw(m, ox, oy, now);              // release 46: C1's terraced hillside (on the ground, under all)
     if (m.terrace) terraceDraw(m, ox, oy, things);   // release 45: the raised north half
     if (m.city) cityBridges(m, ox, oy, things, x0, y0, x1, y1);   // release 46: the park bridges' depth
     if (m.bigFountain) bigFountain(m, ox, oy, things, now);         // release 46: the park's great fountain
