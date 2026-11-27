@@ -105,6 +105,7 @@
       case 'cL': return m.city ? F('concrete_pavers') : F('marble');
       case 'vL': return F('marble', '#b4aea4', 0.32);   // release 45: Voltaris's square: large pale granite slabs
       case 'bL': return { ...F('brick_herringbone'), crisp: 1 };   // release 46: the pier's brick floor
+      case 'sL': return { ...F('marble', '#3c4048', 0.62), crisp: 1 };   // release 46: the scramble plaza: large charcoal stone slabs
       case 'cS': return m.city ? F('beach_sand') : F('beach_sand', '#e8dcf8', 0.35);
       case 'kL': return F('basalt_flagstones', '#8a8098', 0.3);
       case 'kD': return F('basalt_flagstones', '#2a2430', 0.35);

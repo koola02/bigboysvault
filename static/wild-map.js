@@ -1674,7 +1674,7 @@
       for (let x = 116; x <= 124; x++) m.t[133][x] = 'L';                                                  // the waterfront walk
       for (const [x, y] of [[117, 124], [119, 128], [122, 125], [117, 131], [121, 131]]) m.t[y][x] = 'E';
       m.brick = [[125, 122, 153, 133], [126, 134, 133, 146]];
-      for (const [x, name, tint] of [[126, 'Ironport Warehouse 1', '#7a5a3a'], [137, 'Ironport Warehouse 2', '#3a5a7a']]) shut(Object.assign(building(x, 122, 10, 6, 'warehouse', name), { sign: name.toUpperCase(), tint }));
+      for (const [x, name, tint, d] of [[126, 'Ironport Warehouse 1', '#7a5a3a', 'warehouse_open1'], [137, 'Ironport Warehouse 2', '#3a5a7a', 'warehouse_open2']]) shut(Object.assign(building(x, 122, 10, 6, 'warehouse', name), { sign: name.toUpperCase(), tint, design: d }));   // (release 46: doors open, the stock inside)
       m.containers = [];   // [x, y, colour index, stacked high]
       for (let y = 123; y <= 131; y += 2) for (let x = 148; x <= 152; x += 4) m.containers.push([x, y, (x + y) % 6, y % 4 === 1 ? 3 : 2]);
       for (let x = 126; x <= 146; x += 4) m.containers.push([x, 130, (x * 3) % 6, x % 8 === 2 ? 2 : 1]);
@@ -1736,7 +1736,6 @@
       for (let y = 123; y <= 149; y++) set(m, 33, y, 'L');
       for (let x = 0; x <= 30; x++) set(m, x, 144, 'X');                                         // the wall from the arch to the left edge
       m.fenceStyle = (x, y) => (m.z[y] && m.z[y][x] === 'rustbelt' ? 'sandstone' : null);
-      for (let x = 1; x <= 30; x += 2) set(m, x, 146 + (x % 4 === 1 ? 0 : 2), 'f');               // palms on the desert side
       for (let x = 0; x <= 32; x++) if (!(x >= 13 && x <= 16)) set(m, x, 123, 'X');                // the low sandstone curb along the street
       for (let y = 124; y <= 143; y++) if (!(y >= 131 && y <= 133)) set(m, 32, y, 'X');             // ... and along the avenue
       // the shops in the top corner, screening the park from the city
@@ -1760,6 +1759,9 @@
         ['t_date_palm_0', 4, 124, 0.9], ['t_date_palm_2', 31, 125, 0.9], ['t_date_palm_1', 15, 141, 1], ['t_date_palm_3', 1, 142, 0.9],
         ['p_r7_clay_pots', 23, 127, 0.9],
       ];
+      // (release 46, the owner: "The stacked palm trees dont look stacked enough. There are gaps. And its ok to show just the
+      // leaves"): the desert side of the wall packed with the approved palms, three rows deep, crowns overlapping
+      for (const [y, off] of [[145, 0], [146, 1], [147, 0], [148, 1], [149, 0]]) for (let x = off; x <= 31; x += 2) m._decor.push([['t_coconut_palm_0', 't_date_palm_1', 't_coconut_palm_2', 't_date_palm_3', 't_coconut_palm_1', 't_date_palm_0'][(x * 7 + y * 3) % 6], x, y, 1.05 + ((x * 13 + y) % 5) * 0.06]);
     }
     npc('scrapper', 30, 130, 'woodsman', 'down', ['One trainer’s junk is a Magnemite’s castle.']);
     // ---------------------------------------------------------------- Circuit Park (release 45)
@@ -4009,7 +4011,7 @@
       if (v.props) v.props = v.props.filter((pp) => { const hit = pp.x >= X0 && pp.x <= X1 && pp.y >= Y0 && pp.y <= Y1 && pp.k !== 'lrtpier'; if (hit && v.block) v.block.delete(pp.y * v.w + pp.x); return !hit; });
       v.monuments = (v.monuments || []).filter((mo) => !(mo.x <= X1 && mo.x + (mo.w || 1) - 1 >= X0 && mo.y >= Y0 && mo.y <= Y1));
       for (let y = CY0; y <= CY1; y++) for (let x = CX0; x <= CX1; x++) v.t[y][x] = 'A';   // the scramble: the junction widened
-      v.scramble = [CX0, CY0, CX1, CY1];
+      v.scramble = [CX0, CY0, CX1, CY1]; v.shibPlaza = [X0, Y0, X1, Y1];   // (its own paving: static/wild.js)
       for (const b of v.buildings) {   // the screens on everything round it
         const near = b.x <= X1 + 6 && b.x + b.w - 1 >= X0 - 6 && b.y <= Y1 + 6 && b.y + b.h - 1 >= Y0 - 8;
         const tall = (b.hT || b.h) >= 8 && !/^(mall|mallx|turbine|warehouse|apartment)/.test(b.kind || '');
@@ -4022,7 +4024,7 @@
         const [look, dir] = crowd[ci % crowd.length]; v.npcs.push({ id: `shib${ci++}`, x, y, look, dir, lines: [['Waiting for the lights. Then everyone goes at once!', 'The busiest crossing in Voltaris.', 'I always get lost here. Which way is the station?', 'Look at all the screens!'][ci % 4]] });
       }
       v.decor = v.decor || [];
-      for (const [key, x, y] of [['p_traffic_light', CX0 - 1, CY0 - 1], ['p_traffic_light', CX1 + 1, CY0 - 1], ['p_traffic_light', CX0 - 1, CY1 + 1], ['p_traffic_light', CX1 + 1, CY1 + 1]]) if (v.t[y][x] === 'L') { v.decor.push({ key, x, y, s: 1 }); v.block.add(y * v.w + x); }
+      for (const [key, x, y] of [['p_statue', CX0 - 3, CY1 + 3], ['p_traffic_light', CX0 - 1, CY0 - 1], ['p_traffic_light', CX1 + 1, CY0 - 1], ['p_traffic_light', CX0 - 1, CY1 + 1], ['p_traffic_light', CX1 + 1, CY1 + 1]]) if (v.t[y][x] === 'L') { v.decor.push({ key, x, y, s: 1 }); v.block.add(y * v.w + x); }
     }
     if (maps.voltaris) {   // release 46 (the owner: "Lower A2 ... looks empty and quiet. Specially behind those small shops. Add groups
       // of people in the area and something else that could make this area look interesting and lively")

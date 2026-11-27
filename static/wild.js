@@ -988,6 +988,7 @@
     if (m.city && c === 'f' && m.roadGrid && x <= m.roadGrid.blvd + 3) ground = 'L';  // release 25a: palms along the promenade
     if (m.city && CITYGROUND[ground] && !(ground === 'S' && m.roadGrid && x > m.roadGrid.blvd + 1)) ground = CITYGROUND[ground];
     if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving
+    if (ground === 'cL' && m.shibPlaza && x >= m.shibPlaza[0] && x <= m.shibPlaza[2] && y >= m.shibPlaza[1] && y <= m.shibPlaza[3]) ground = 'sL';   // release 46: the scramble plaza
     if (ground === 'cL' && m.brick && m.brick.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)) ground = 'bL';   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
     if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
     if (m.keep) { // release 19k: the keep's own stone, carpet and walls
@@ -1503,7 +1504,7 @@
     } });
   }
   // Release 46: the scramble crossing's stripes: a band across each of its four sides and two across it diagonally
-  function scrambleDraw(m, ox, oy, things) {
+  function scrambleDraw(m, ox, oy, things, now) {
     const T = 16, [a, b, c, d] = m.scramble, x0 = a * T - ox, y0 = b * T - oy, x1 = (c + 1) * T - ox, y1 = (d + 1) * T - oy;
     if (x1 < -20 || x0 > view.bw + 20 || y1 < -20 || y0 > view.bh + 20) return;
     things.push({ y: b * T, draw: () => {
@@ -1519,6 +1520,24 @@
       }
       bg.restore();
     } });
+    // (release 46, the owner: "still doesnt look ... identifiable as shibuya"): when the walk signal comes on, everyone
+    // crosses at once, in every direction, the diagonals too
+    const CYC = 24000, WALK0 = 14000, t = Date.now() % CYC;
+    const lit = t >= WALK0;
+    things.push({ y: d * T + 15.9, draw: () => {   // the walk signals at the corners
+      for (const [sx, sy] of [[x0 - 6, y0 - 6], [x1 + 2, y0 - 6], [x0 - 6, y1 + 2], [x1 + 2, y1 + 2]]) { bg.fillStyle = '#1b1f24'; bg.fillRect(sx, sy - 8, 5, 8); bg.fillStyle = lit ? '#3ee07a' : '#ff4a3a'; bg.fillRect(sx + 1, sy - 7, 3, 3); }
+    } });
+    if (!lit) return;
+    const u = (t - WALK0) / (CYC - WALK0), looks = ['villager1', 'shopper2', 'officeworker', 'trainerf', 'skater', 'marina', 'jogger', 'hiker', 'villager2', 'elder', 'shopper1', 'trainerm'];
+    const C = [[x0 - 4, y0 - 4], [x1 + 4, y0 - 4], [x1 + 4, y1 + 4], [x0 - 4, y1 + 4]];
+    for (let i = 0; i < 24; i++) {
+      const from = C[i % 4], to = i % 3 === 0 ? C[(i + 2) % 4] : C[(i + (i % 2 ? 1 : 3)) % 4];   // straight across, or the diagonal
+      const delay = (i % 6) * 0.05, uu = Math.max(0, Math.min(1, (u - delay) / 0.75)); if (uu <= 0 || uu >= 1) continue;
+      const jx = ((i * 37) % 13) - 6, jy = ((i * 23) % 11) - 5;
+      const px = from[0] + (to[0] - from[0]) * uu + jx, py = from[1] + (to[1] - from[1]) * uu + jy;
+      const dxv = to[0] - from[0], dyv = to[1] - from[1], row = Math.abs(dxv) > Math.abs(dyv) ? (dxv > 0 ? 3 : 2) : (dyv > 0 ? 0 : 1);
+      things.push({ y: py + oy + 15, draw: () => person(bg, looks[i % looks.length], (Math.floor(now / 140 + i) % 4) * 16, row * 20, 16, 20, px - 8, py - 16, 16, 20, true) });
+    }
   }
   function railScreen(px, py, x) {
     const now = performance.now(), sx = px - 6, sy = py - 26, w = 28, h = 13;
@@ -1533,11 +1552,24 @@
       if (!b.screen) continue;
       const bx = b.x * T - ox, base = (b.y + b.h) * T - oy, H = b.hT * T;
       if (bx > view.bw + 40 || bx + b.w * T < -40 || base < -10 || base - H > view.bh + 40) continue;
-      const w = b.shib ? Math.min(b.w * T - 8, 84) : Math.min(b.w * T - 12, 70), h = Math.round(w * (b.shib ? 0.5 : 0.42)), x = bx + (b.w * T - w) / 2, y = base - H * (b.shib ? 0.82 : 0.78);
+      const w = b.shib ? Math.min(b.w * T - 6, 92) : Math.min(b.w * T - 12, 70), h = Math.round(w * (b.shib ? 0.62 : 0.42)), x = bx + (b.w * T - w) / 2, y = base - H * (b.shib ? 0.86 : 0.78);
       things.push({ y: (b.y + b.h) * T - 0.4, draw: () => {
         bg.fillStyle = '#15181c'; bg.fillRect(x - 2, y - 2, w + 4, h + 4);
         bg.fillStyle = '#3a4048'; bg.fillRect(x - 2, y + h + 2, w + 4, 2);
         screenShow(x, y, w, h, (b.x * 7 + b.y * 13 + b.screen * 5) % 97, now);
+        if (b.shib) {   // a news ticker running under the big screen
+          const ty = y + h + 2; bg.fillStyle = '#0b0d10'; bg.fillRect(x, ty, w, 7);
+          bg.save(); bg.beginPath(); bg.rect(x, ty, w, 7); bg.clip(); bg.fillStyle = '#ffd84a'; bg.font = 'bold 5.5px Arial, sans-serif';
+          const msg = 'VOLTARIS NEWS  -  GRAND TOURNAMENT TICKETS ON SALE  -  LRT EVERY MINUTE  -  SHINY SIGHTED IN CIRCUIT PARK  -  ', mw = bg.measureText(msg).width, off = (now / 30 + b.x * 17) % mw;
+          bg.fillText(msg + msg, x - off, ty + 5.6); bg.restore();
+          for (const [nx, word, col] of [[bx + 2, 'OPEN', '#ff4aa8'], [bx + b.w * T - 9, 'BAR', '#4ae0ff']]) {   // neon signs up its sides
+            if (H < 80) break;
+            bg.save(); bg.fillStyle = '#121418'; bg.fillRect(nx - 1, base - H * 0.6, 8, word.length * 8 + 4);
+            bg.shadowColor = col; bg.shadowBlur = nightNow() ? 6 : 2; bg.fillStyle = col; bg.font = 'bold 7px Arial, sans-serif'; bg.textAlign = 'center';
+            for (let i = 0; i < word.length; i++) bg.fillText(word[i], nx + 3, base - H * 0.6 + 8 + i * 8);
+            bg.restore();
+          }
+        }
         if (b.shib && H > 90) {   // (release 46: a second, tall screen down its side)
           const sw = 14, sh = Math.min(70, H * 0.42), sx2 = bx + b.w * T - sw - 3, sy2 = y + h + 6;
           bg.fillStyle = '#15181c'; bg.fillRect(sx2 - 1.5, sy2 - 1.5, sw + 3, sh + 3);
@@ -2556,7 +2588,7 @@
       things.push({ y: d.y * 16 + 15, draw: () => window.WAArt.sprite(d.key, bg, dx + 8, dy + 15, d.s || 1) });
     }
     if (m.city) billboards(m, ox, oy, things, now);   // release 45: the city's big screens
-    if (m.scramble) scrambleDraw(m, ox, oy, things);   // release 46: the Shibuya-style crossing
+    if (m.scramble) scrambleDraw(m, ox, oy, things, now);   // release 46: the Shibuya-style crossing
     if (m.lrtRoom) { over.push(() => lrtRoomDraw(m, ox, oy, now)); things.push({ y: 1e6, draw: () => lrtPassengers(m, ox, oy, now) }); }   // release 44: the train inside a station (46: its passengers)
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
       const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);

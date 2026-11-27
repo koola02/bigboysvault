@@ -13,7 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from lrt6 import uri, ART, INDEX, PEOPLE
 
 S = 32                      # a square
-COLS, ROWS = 34, 42
+COLS, ROWS = 34, 56   # (C1 and, below it, the top of D1 it now runs into: the street between them gone)
 W, H = COLS * S, ROWS * S
 rnd = random.Random(46)
 
@@ -107,14 +107,13 @@ def build():
     o = [f'<svg id="c1_hillside" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{W}" height="{H+60}" viewBox="0 0 {W} {H+60}">', DEFS]
     o.append(f'<rect width="{W}" height="{H+60}" fill="#4a4d52"/>')
     # the streets round it (west edge of the map, the street above, the avenue on the right, the street below)
-    o.append(f'<rect x="0" y="0" width="{W}" height="{2*S}" fill="url(#pave)"/><rect x="0" y="{H-2*S}" width="{W}" height="{2*S}" fill="url(#pave)"/><rect x="{W-2*S}" y="0" width="{2*S}" height="{H}" fill="url(#pave)"/>')
+    o.append(f'<rect x="0" y="0" width="{W}" height="{2*S}" fill="url(#pave)"/><rect x="{W-2*S}" y="0" width="{2*S}" height="{H}" fill="url(#pave)"/>')
     # the base: a sturdy stone retaining wall all round, a sidewalk outside it with benches and lamps
-    bx0, by0, bx1, by1 = 0.4 * S, 2.6 * S, W - 2.6 * S, H - 2.6 * S
+    bx0, by0, bx1, by1 = 0.4 * S, 2.6 * S, W - 2.6 * S, 42 * S - 2.6 * S
     o.append(f'<rect x="{bx0}" y="{by0}" width="{bx1-bx0}" height="{by1-by0}" fill="url(#lawn)"/>')
     o.append(f'<rect x="{bx0}" y="{by1}" width="{bx1-bx0}" height="{0.7*S}" fill="url(#stone)"/><rect x="{bx0}" y="{by1+0.7*S}" width="{bx1-bx0}" height="4" fill="rgba(0,0,0,.35)"/>')
     o.append(f'<rect x="{bx1}" y="{by0}" width="{0.35*S}" height="{by1-by0+0.7*S}" fill="url(#stone)"/>')
-    for k in range(4):
-        o.append(spr('p_park_bench', 3 * S + k * 7 * S, H - 1.1 * S)); o.append(spr('p_street_lamp', 6.5 * S + k * 7 * S, H - 0.9 * S))
+
     for k in range(5):
         o.append(spr('p_street_lamp', W - 1.4 * S, 6 * S + k * 7 * S)); o.append(spr('p_park_bench', W - 1.2 * S, 9 * S + k * 7 * S))
     # the terraces, stepping up to a ridge near the top left
@@ -146,7 +145,11 @@ def build():
     # the ridge: a pavilion and a panoramic deck looking over the city
     o.append(deck(4 * S, 4.5 * S, 7 * S, 2.4 * S)); o.append(pavilion(16 * S, 8.5 * S))
     # dense greenery: banyans, approved trees, ferns, set on the terraces
-    trees = ['t_broadleaf_0', 't_broadleaf_1', 't_oak_2', 't_cypress_0', 't_broadleaf_3', 't_oak_1', 't_birch_1', 't_coconut_palm_1']
+    trees = ['t_broadleaf_0', 't_broadleaf_1', 't_oak_2', 't_cypress_0', 't_broadleaf_3', 't_oak_1', 't_birch_1', 't_coconut_palm_1', 't_sakura_0', 't_broadleaf_2', 't_oak_3', 't_cypress_2']
+    for y in range(int(3 * S), int(48 * S), int(0.9 * S)):   # the left side: palms and sakura, three deep, crowns overlapping
+        for k, x in enumerate((0.6 * S, 1.7 * S, 2.8 * S)):
+            key = ['t_coconut_palm_0', 't_sakura_1', 't_date_palm_2', 't_sakura_3', 't_coconut_palm_2', 't_sakura_0'][(int(y / S) + k) % 6]
+            o.append(spr(key, x + rnd.uniform(-6, 6), y + rnd.uniform(-6, 6) + k * 4, 0.5 + rnd.random() * 0.12))
     spots = []
     for _ in range(170):
         x, y = rnd.uniform(bx0 + S, bx1 - S), rnd.uniform(by0 + 2 * S, by1 - S)
@@ -156,14 +159,19 @@ def build():
         spots.append((x, y))
     for x, y in sorted(spots, key=lambda p: p[1]):
         k = rnd.random()
-        if k < 0.12: o.append(banyan(x, y, 0.8 + rnd.random() * 0.3))
-        elif k < 0.32: o.append(fern(x, y, 1.2) + fern(x + 8, y + 4, 1))
-        else: o.append(spr(rnd.choice(trees), x, y, 0.42 + rnd.random() * 0.14))
+        o.append(spr(rnd.choice(trees), x, y, 0.42 + rnd.random() * 0.16))
+    # the forest running on into the top of D1 (the street between them gone), opening onto D1's sand
+    d1 = 42 * S
+    o.append(f'<rect x="0" y="{d1-2.6*S}" width="{W-2*S}" height="{8.6*S}" fill="url(#lawn)"/><path d="M0,{d1+6*S} Q{W*0.3},{d1+8*S} {W*0.55},{d1+6*S} T{W-2*S},{d1+7*S} L{W-2*S},{H} L0,{H} Z" fill="#e6cf9a"/>')
+    for k in range(70):
+        x, y = rnd.uniform(3.5 * S, W - 2.5 * S), rnd.uniform(d1 - 2 * S, d1 + 6 * S)
+        o.append(spr(rnd.choice(trees + ['t_coconut_palm_0', 't_date_palm_1']), x, y, 0.42 + rnd.random() * 0.14))
+    o.append(f'<text x="{W/2}" y="{d1+11*S}" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#8a6a3a">D1: the desert park continues here</text>')
     # tourists
     for look, x, y, row in (('hiker', 9 * S, 31 * S, 1), ('scientist', 6 * S, 6.4 * S, 1), ('trainerf', 8 * S, 6.6 * S, 0), ('shopper2', 15 * S, 10.6 * S, 0), ('villager1', 18 * S, 10.8 * S, 2),
                             ('jogger', 23 * S, 29.6 * S, 2), ('marina', 21 * S, 25 * S, 1), ('elder', 4 * S, 41 * S, 0), ('skater', 13.8 * S, 17.4 * S, 3), ('trainerm', 22.5 * S, 39 * S, 0)):
         o.append(guy(look, x, y, row))
-    o.append(f'<rect x="0" y="{H}" width="{W}" height="60" fill="rgba(30,30,32,.92)"/><text x="16" y="{H+26}" font-family="Arial" font-size="18" font-weight="700" fill="#fff">C1 design (for approval): a terraced hillside forest after Hong Kong\'s hill parks</text><text x="16" y="{H+48}" font-family="Arial" font-size="14" fill="#ddd">Stone retaining wall and sidewalk at its base; paths and stone stairs climbing the terraces; a stream falling terrace to terrace; footbridges; a pavilion and a viewing deck on the ridge; banyans, ferns and our trees; tourists</text>')
+    o.append(f'<rect x="0" y="{H}" width="{W}" height="60" fill="rgba(30,30,32,.92)"/><text x="16" y="{H+26}" font-family="Arial" font-size="18" font-weight="700" fill="#fff">C1 design, revised: our approved trees only, palms and sakura dense on the left, the forest running on into D1</text><text x="16" y="{H+48}" font-family="Arial" font-size="14" fill="#ddd">Stone retaining wall and sidewalk at its base; paths and stone stairs climbing the terraces; a stream falling terrace to terrace; footbridges; a pavilion and a viewing deck on the ridge; banyans, ferns and our trees; tourists</text>')
     o.append('</svg>')
     return ''.join(o)
 
