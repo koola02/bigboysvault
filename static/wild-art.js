@@ -63,7 +63,7 @@
       case 'w': return F('wood_floor');
       case 'A': return { ...F('asphalt_road'), road: 1 };
       case 'J': return { ...F('asphalt_road'), road: 2 };
-      case 'd': case '6': return F('wooden_deck');
+      case 'd': case '6': return m.id === 'azure' ? { ...F('flagstone', '#b5844f', 0.38), crisp: 1 } : F('wooden_deck');   // (release 48, the owner: "In region 3 - im not a fan of wooden floors across all the region, replace them with similar color solid flooring")
       case 'Q': return m.indoor ? null : { bridge: 1 };
       case 'cQ': return { bridge: 1, sky: 1 };   // release 40: a bridge between the islands, over open sky
       case 'eQ': return { bridge: 1, w: 'lava' };   // release 40: a bridge over the lava
@@ -462,7 +462,7 @@
         tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64);
         if (!texInto(tg, e, sx, sy)) continue;
         const se = SOFT[e.t] || 0, lead = other ? (se > soft || (se === soft && fam(e) > fam(d))) : se > soft || (se === soft && (e.t + (e.tint || '')) > (d.t + (d.tint || '')));
-        const crisp = (m.city || m.celestial) && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 47: Region 8 too: no grass blending into its paving)   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
+        const crisp = (m.city || m.celestial || m.id === 'azure') && (!SOFT[d.t] !== !SOFT[e.t]);   // (release 48: Region 3's walks too: "fix the patchy appearance on the road or walk paths")   // (release 47: Region 8 too: no grass blending into its paving)   // (release 45: lawn against paving in the city: one clean line, a kerb on it)
         tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crisp ? crispMask(c, false) : smoothMask(c, sx, sy, lead ? 1 : -1), 0, 0); tg.globalCompositeOperation = 'source-over';
         g.drawImage(tmp, 0, 0);
         if (crisp) { tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 64, 64); tg.fillStyle = '#d4cfc6'; tg.fillRect(0, 0, 64, 64); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(crispMask(c, true), 0, 0); tg.globalCompositeOperation = 'source-over'; g.drawImage(tmp, 0, 0); }
