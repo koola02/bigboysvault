@@ -3846,7 +3846,7 @@
       const cx = x + 0.5, cy = y + 0.5;
       if (!(cx > BX0 + 3.6 && cx < BX1 - 0.6 && cy > BY0 + 0.6 && cy < BY1 - 0.3)) return false;
       if (segDist(cx, cy, bline) < 1.4 || paths.some((pp) => segDist(cx, cy, pp) < 1.1)) return false;
-      if (cx > 4.5 && cx < 14.5 && cy > 87.4 && cy < 92.6) return false;    // the deck
+      if (cx > 6 && cx < 14.5 && cy > 87.4 && cy < 92.6) return false;      // (the top's open lawn, where the deck stood)
       if (cx > 13 && cx < 21 && cy > 83 && cy < 91.5) return false;         // the pavilion's lawn
       if (cx > 25 && cy > 97 && cy < 103) return false;                     // the way in from the east
       if (Math.hypot(cx - pool[0], cy - pool[1]) < 3.4) return false;
@@ -3875,8 +3875,7 @@
     // the top: the pavilion (its plinth solid, its steps open) and the viewing deck (its rail, furniture and edge solid; walked onto from the east)
     m.decor.push({ key: 'x_c1_pavilion', x: 17, y: 89, s: 1 });
     for (const [x, y] of [[16, 88], [17, 88], [18, 88], [16, 89], [18, 89]]) m.block.add(key(x, y));
-    for (let x = 6; x <= 12; x++) { m.block.add(key(x, 88)); m.block.add(key(x, 91)); }
-    for (const [x, y] of [[6, 89], [6, 90], [9, 90], [11, 90], [12, 90]]) m.block.add(key(x, y));
+    // (release 48, the owner: "remove the brown thing at the top of the hillside": no viewing deck; the top is open lawn)
     // the back of the hill: the narrow strips behind each terrace that no trail reaches are forest, not lawn one cannot reach
     {
       const seen = new Set(), q = [[4, 118], [33, 100]], ok = (x, y) => x >= 0 && y >= 78 && x <= 33 && y <= 121 && WALK.has(at(x, y)) && !m.block.has(key(x, y));
@@ -3894,8 +3893,8 @@
       m.decor.push({ key: 'p_park_bench_east', x: 32, y, s: 0.5 }); m.block.add(key(32, y));
     }
     // visitors, on the trails, the top and the deck
-    const T = [['hiker', 7, 108, 'up', 'The trail climbs all the way to the pavilion. Worth every step!'], ['scientist', 8, 89, 'up', 'From this deck you can see the whole of Voltaris.'],
-      ['trainerf', 10, 89, 'up', 'Put a coin in the telescope and you can spot the harbour!'], ['shopper2', 15, 90, 'right', 'They say the pavilion is older than the city itself.'],
+    const T = [['hiker', 7, 108, 'up', 'The trail climbs all the way to the pavilion. Worth every step!'], ['scientist', 8, 89, 'up', 'From up here you can see the whole of Voltaris.'],
+      ['trainerf', 10, 90, 'up', 'What a view of the harbour!'], ['shopper2', 15, 90, 'right', 'They say the pavilion is older than the city itself.'],
       ['villager1', 19, 90, 'left', 'I come up here every morning for the quiet.'], ['jogger', 24, 98, 'left', 'Stairs, stairs and more stairs. Great for the legs!'],
       ['marina', 15, 111, 'right', 'Listen to the brook. The spring is just up there.'], ['elder', 4, 119, 'down', 'The forest meets the desert right here. Beautiful, isn’t it?'],
       ['trainerm', 22, 111, 'down', 'Wild Pokémon love the cool water of the pool.']];

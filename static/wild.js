@@ -990,7 +990,13 @@
     if (ground === 'cL' && m.plaza && x >= m.plaza[0] && x <= m.plaza[2] && y >= m.plaza[1] && y <= m.plaza[3]) ground = 'vL';   // release 45: the square's own paving
     if (ground === 'cL' && m.shibPlaza && x >= m.shibPlaza[0] && x <= m.shibPlaza[2] && y >= m.shibPlaza[1] && y <= m.shibPlaza[3]) ground = 'sL';   // release 46: the scramble plaza
     if (ground === 'cL' && m.brick && m.brick.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)) ground = 'bL';
-    if (ground === 'cL' && m.city) ground = 'bL';   // release 48 (the owner: "Replace the walking paths throughout the entire city with distinct flooring matching the color and style of pier/port bricks, clearly highlighting walkable areas")   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
+    // release 48 (the owner: "Pier bricks should only be applied to small narrow walking path beside the roads. So the walking
+    // path is highlighted - not the entire city. Dont add pier bricks on grassy area or parks"): the pier's brick only on the
+    // pavement strips along the roads (within two squares of one), never in the parks, the desert park or the squares
+    if (ground === 'cL' && m.city && !/^(circuit_park|rustbelt)$/.test((m.z[y] && m.z[y][x]) || '')) {
+      const rd = (a, b) => { const r = m.t[b]; const t = r && r[a]; return t === 'A' || t === 'J'; };
+      if (rd(x - 1, y) || rd(x + 1, y) || rd(x, y - 1) || rd(x, y + 1) || rd(x - 2, y) || rd(x + 2, y) || rd(x, y - 2) || rd(x, y + 2)) ground = 'bL';
+    }   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
     if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
     if (m.keep) { // release 19k: the keep's own stone, carpet and walls
       if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';
@@ -1706,11 +1712,11 @@
     for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + 0.3, rx = pcx + Math.cos(a) * (prx + 2), ry = pcy + Math.sin(a) * (pry + 2), s = 2.6 + ((k * 7) % 4); bg.fillStyle = '#7d766a'; bg.beginPath(); bg.ellipse(rx, ry + 0.8, s, s * 0.62, 0, 0, Math.PI * 2); bg.fill(); bg.fillStyle = '#b3ab9c'; bg.beginPath(); bg.ellipse(rx - 0.6, ry - 0.5, s * 0.62, s * 0.36, 0, 0, Math.PI * 2); bg.fill(); }
     for (let k = 0; k < 2; k++) { const u = ((now / 1600) + k / 2) % 1; bg.strokeStyle = `rgba(255,255,255,${0.4 * (1 - u)})`; bg.lineWidth = 0.8; bg.beginPath(); bg.ellipse(pcx - prx * 0.5, pcy - pry * 0.3, 3 + u * 14, (3 + u * 14) * 0.35, 0, 0, Math.PI * 2); bg.stroke(); }
     // the trails, paved in the pier's brick, a darker kerb along each side
-    const brick = window.WAArt && window.WAArt.pic('f_brick_herringbone');
-    let pat = '#a8704e'; if (brick) { pat = bg.createPattern(brick, 'repeat'); if (pat.setTransform) pat.setTransform(new DOMMatrix([0.25, 0, 0, 0.25, -ox, -oy])); }
+    const pave = window.WAArt && window.WAArt.pic('f_flagstone');   // (release 48: the trails in pale stone, as designed; the pier's brick stays on the pier and the street pavements)
+    let pat = '#cfc8bc'; if (pave) { pat = bg.createPattern(pave, 'repeat'); if (pat.setTransform) pat.setTransform(new DOMMatrix([0.25, 0, 0, 0.25, -ox, -oy])); }
     bg.lineJoin = 'round'; bg.lineCap = 'round';
-    H.paths.forEach((pp, i) => { const w = i === 1 ? 1.15 : 1; poly(pp); bg.strokeStyle = '#6e4632'; bg.lineWidth = w * T + 3; bg.stroke(); poly(pp); bg.strokeStyle = pat; bg.lineWidth = w * T; bg.stroke(); });
-    { const [ex, ey] = P(31, H.entry[1]); bg.fillStyle = '#6e4632'; bg.fillRect(ex - 2, ey - 1, 3 * T + 4, (H.entry[2] - H.entry[1] + 1) * T + 2); bg.fillStyle = pat; bg.fillRect(ex - 1, ey, 3 * T + 2, (H.entry[2] - H.entry[1] + 1) * T); }   // the way in, as wide as its gap
+    H.paths.forEach((pp, i) => { const w = i === 1 ? 1.15 : 1; poly(pp); bg.strokeStyle = '#a69e90'; bg.lineWidth = w * T + 3; bg.stroke(); poly(pp); bg.strokeStyle = pat; bg.lineWidth = w * T; bg.stroke(); });
+    { const [ex, ey] = P(31, H.entry[1]); bg.fillStyle = '#a69e90'; bg.fillRect(ex - 2, ey - 1, 3 * T + 4, (H.entry[2] - H.entry[1] + 1) * T + 2); bg.fillStyle = pat; bg.fillRect(ex - 1, ey, 3 * T + 2, (H.entry[2] - H.entry[1] + 1) * T); }   // the way in, as wide as its gap
     // the steps: laid along the trail wherever it climbs a terrace, treads square to the way it runs, cheek walls, handrails
     for (const f of H.flights) {
       const [x, y] = P(f.x, f.y), ux = f.dx, uy = f.dy, len = f.face ? Math.min(2.6 * T, (f.face * T + 6) / Math.max(0.35, Math.abs(uy))) : 0.9 * T;
@@ -1755,8 +1761,7 @@
       bg.strokeStyle = '#7a8f44'; bg.lineWidth = 0.8; bg.beginPath();
       for (const [x, y] of H.tufts) { const [px, py] = P(x, y); for (let i = 0; i < 3; i++) { bg.moveTo(px + i * 1.5, py); bg.quadraticCurveTo(px + i * 1.5 + (i - 1), py - 3, px + i * 1.5 + (i - 1) * 2, py - 4.5); } }
       bg.stroke(); }
-    // the viewing deck on the top (its own picture; people walk on it)
-    if (window.WAArt) { const [dx, dy] = P(H.deck[0], H.deck[1]); window.WAArt.sprite('x_c1_deck', bg, dx, dy, 1); }
+    // (release 48, the owner: "remove the brown thing at the top of the hillside": the viewing deck is gone)
   }
   // Release 48 (the owner: "Compress the factory related buildings at the top and add tall walls around them as they are
   // not intended to be passable or entry"): the plant's compound walls: tall precast concrete panels, a coping, razor
