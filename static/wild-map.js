@@ -3360,7 +3360,7 @@
       }
       b.placedAs.grand = true;
     };
-    grandWay(gym, '{'); grandWay(arena, '}');
+    void grandWay;   // (release 46, the owner: "Remove the different walkway going to the entrances of gym and arena - do the same to all other gyms and arenas")
     // the small shops in a ring round the park, facing it: none by the arena, the middle of the bottom kept open
     const near = (b, x, y, w, h, r) => b && x < b.x + b.w + r && x + w > b.x - r && y < b.y + b.h + r && y + h > b.y - r;
     const pa = arenaAt, bottom = pcy + pry + 2;
@@ -3468,12 +3468,11 @@
       // fountain plaza where they meet, trees along its edge, flower beds by the fountain
       const x0 = cx - rx, x1 = cx + rx, y0 = cy - ry, y1 = cy + ry;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inPark(x, y)) m.t[y][x] = 'G';
-      if (rx >= 8) for (let y = y0; y <= y1; y++) for (const x of [cx, cx + 1]) if (inPark(x, y)) m.t[y][x] = 'L';   // (a narrow lawn: one walk across only)
-      for (let x = x0; x <= x1; x++) for (const y of [cy, cy + 1]) if (inPark(x, y)) m.t[y][x] = 'L';
-      for (let y = cy - 2; y <= cy + 3; y++) for (let x = cx - 2; x <= cx + 3; x++) if (inPark(x, y)) m.t[y][x] = 'L';
-      if (inPark(cx, cy)) m.t[cy][cx] = '~';
+      // (release 46: no walks across the lawn now: the lake in its middle, paving round the lawn)
+      // (release 46: "Instead of fountain, create a mini lake there"): a small natural lake where the walks met
+      for (let y = cy - 3; y <= cy + 4; y++) for (let x = cx - 4; x <= cx + 5; x++) if (inPark(x, y) && ((x - cx - 0.5) / 4.6) ** 2 + ((y - cy - 0.5) / 3.4) ** 2 <= 1) m.t[y][x] = 'W';
       for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2, x = Math.round(cx + Math.cos(a) * (rx - 1)), y = Math.round(cy + Math.sin(a) * (ry - 1)); if (inPark(x, y) && m.t[y][x] === 'G') m.t[y][x] = 'E'; }   // trees round its curved edge
-      for (const [dx, dy] of [[-3, -3], [4, -3], [-3, 4], [4, 4]]) if (inPark(cx + dx, cy + dy) && m.t[cy + dy][cx + dx] === 'G') m.t[cy + dy][cx + dx] = 'F';
+      for (const [dx, dy] of [[-6, -3], [7, -3], [-6, 4], [7, 4]]) if (inPark(cx + dx, cy + dy) && m.t[cy + dy][cx + dx] === 'G') m.t[cy + dy][cx + dx] = 'R';   // reeds by the water
     },
     village: (m, cx, cy, rx, ry, inPark) => {   // a sakura garden round a koi pond, stone lanterns, flowers
       ell(m, cx, cy, Math.max(2, Math.round(rx / 2.6)), Math.max(1, Math.round(ry / 2.4)), 'W');
@@ -3691,7 +3690,8 @@
     // (and the homes south of the main street - condos and apartments round the houses for sale - and the harbour's)
     // (release 45, the owner: "A2 a3 b2 b3: city busy street where tall modern buildings and small shops"; B2 and B3 split
     // by their secondary road; C2 (the houses gone to A1) and the harbour mixed; B4 as before)
-    const BLOCKS = [[36, 0, 73, 24, 'down'], [36, 25, 73, 31, 'down'], [76, 15, 113, 31, 'down'], [36, 34, 73, 53, 'down'], [36, 56, 73, 75, 'down'], [76, 34, 113, 53, 'down'], [76, 56, 113, 75, 'down'], [116, 34, 155, 75, 'down'], [36, 78, 73, 119, 'mixed'], [116, 78, 155, 119, 'mixed']];
+    const BLOCKS = [[36, 0, 73, 24, 'tall'], [36, 25, 73, 31, 'down'],   // (release 46: upper A2 all towers)
+      [76, 15, 113, 31, 'down'], [36, 34, 73, 53, 'down'], [36, 56, 73, 75, 'down'], [76, 34, 113, 53, 'down'], [76, 56, 113, 75, 'down'], [116, 34, 155, 75, 'down'], [36, 78, 73, 119, 'mixed'], [116, 78, 155, 119, 'mixed']];
     const GROUND = new Set(['L', 'G', 'T', 'F', 'g', 'E', 'P', 'K', 'B', 'R', '1', 'Y']);
     const res = new Set();
     for (const b of m.buildings) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) res.add(key(x, y));
@@ -3705,6 +3705,14 @@
     for (const mo of m.monuments || []) if (mo.k !== 'citybed') for (let y = mo.y; y < mo.y + (mo.h || 1); y++) for (let x = mo.x; x < mo.x + (mo.w || 1); x++) res.add(key(x, y));
     const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < m.h && WALK.has(m.t[y][x]);
     for (const [x0, y0, x1, y1, role] of BLOCKS) {
+      if (role === 'tall') {   // (release 46: no small shops left in a block of towers: they come down, towers take their place)
+        m.buildings = m.buildings.filter((b) => {
+          const inB = b.x >= x0 && b.x + b.w - 1 <= x1 && b.y >= y0 && b.y + b.h - 1 <= y1, small = b.h <= 4 || /^(shop2|cafe2|conv|fastfood|store_|beachshop|icecream|seafood)/.test(b.kind);
+          if (!inB || !small || b.house || m.warps.some((w) => w.x === b.door[0] && w.y === b.door[1])) return true;
+          for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) { m.t[y][x] = 'L'; res.delete(key(x, y)); }
+          return false;
+        });
+      }
       const inside = (x, y) => x >= x0 + 2 && x <= x1 - 2 && y >= y0 + 2 && y <= y1 - 2;
       // every door and way in this block keeps its way to the pavement, three squares wide
       const doors = [...m.buildings.filter((b) => b.door && b.door[0] >= 0).map((b) => [b.door[0], b.door[1] + 1]), ...m.warps.map((w) => [w.x, w.y + 1])].filter(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
@@ -3752,7 +3760,7 @@
             m.props = m.props || []; m.props.push({ x: x + 1, y: yb - 1, k: 'tree' }); if (m.block) m.block.add(key(x + 1, yb - 1)); x += 3; continue;
           }
           widthsNow = { tower: widthsOf('tower'), mid: widthsOf('mid'), shop: widthsOf('shop') };
-          let kind = role === 'home' ? (front && r() < 0.4 ? 'shop' : 'mid') : role === 'mixed' ? (front ? (r() < 0.6 ? 'shop' : 'mid') : r() < 0.5 ? 'mid' : 'tower')
+          let kind = role === 'tall' ? (r() < 0.7 ? 'tower' : 'mid') : role === 'home' ? (front && r() < 0.4 ? 'shop' : 'mid') : role === 'mixed' ? (front ? (r() < 0.6 ? 'shop' : 'mid') : r() < 0.5 ? 'mid' : 'tower')
             : front ? (r() < 0.7 ? 'shop' : 'mid') : back ? (r() < 0.5 ? 'mid' : 'tower') : (r() < 0.75 ? 'tower' : 'mid');
           if (!widthsNow[kind].length) kind = widthsNow.mid.length ? 'mid' : 'shop';
           for (const w of split(run, kind)) {
@@ -3782,21 +3790,26 @@
       });
       // (the owner: "B2 and B3 fill the gaps with more buildings stacked together"): what open ground is left inside the
       // block, two rows deep or more, is filled with shops and small offices wall to wall
-      if (role === 'down') for (let yb = y1 - 2; yb >= y0 + 3; yb--) {
+      if (role === 'down' || role === 'tall') for (let yb = y1 - 2; yb >= y0 + 3; yb--) {
         let x = x0 + 2, prevD = '';
         while (x <= x1 - 2) {
           let run = 0; while (x + run <= x1 - 2 && free(x + run, yb) && free(x + run, yb - 1)) run++;
           if (run < 3) { x += Math.max(1, run); continue; }
           let rem = run;
           while (rem >= 3) {
-            const opts = DENSE.shop.filter(([, ww]) => ww <= rem && (rem - ww === 0 || rem - ww >= 3));
+            // (release 46, the owner: "remove small shops behind and replace with stack of tall buildings effect"): a tower or
+            // a condo that rises over what stands behind it; a shop only where it faces a street
+            const deep = free(x, yb - 2) && free(x + 2, yb - 2) ? 3 : 2, faces = yb === y1 - 2;
+            const rises = (w, hT) => { for (let y = yb - hT + 1; y <= yb - deep; y++) for (let xx = x; xx < x + w; xx++) if (y < y0 + 2 || !(built(xx, y) || free(xx, y))) return false; return true; };
+            let opts = [...DENSE.tower, ...DENSE.mid].filter(([, ww, hT]) => ww <= rem && (rem - ww === 0 || rem - ww >= 3) && rises(ww, hT));
+            if (!opts.length && role === 'tall') opts = [...DENSE.tower, ...DENSE.mid].filter(([, ww]) => ww <= rem && (rem - ww === 0 || rem - ww >= 3));   // (a block of towers: never a shop, even at the map's top edge)
+            if (!opts.length || (faces && role === 'down' && r() < 0.5)) opts = DENSE.shop.filter(([, ww]) => ww <= rem && (rem - ww === 0 || rem - ww >= 3));
             if (!opts.length) break;
             const [d, w, hT] = opts[Math.floor(r() * opts.length)];
-            const deep = free(x, yb - 2) && free(x + w - 1, yb - 2) ? 3 : 2;
             let ok = true; for (let y = yb - deep + 1; y <= yb && ok; y++) for (let xx = x; xx < x + w; xx++) if (!free(xx, y)) { ok = false; break; }
             if (!ok) { x++; rem--; continue; }
             const v = ['', '_v1', '_v2', '_v3'][Math.floor(r() * 4)]; let design = d + v; if (design === prevD) design = d + (v === '' ? '_v2' : '');
-            const b = { kind: 'shop2', name: '', x, y: yb - deep + 1, w, h: deep, door: [-1, -1], design, dense: true, hT };
+            const b = { kind: hT <= 4 ? 'shop2' : 'office', name: '', x, y: yb - deep + 1, w, h: deep, door: [-1, -1], design, dense: true, hT };
             for (let y = b.y; y <= yb; y++) for (let xx = x; xx < x + w; xx++) { m.t[y][xx] = 'H'; res.add(key(xx, y)); }
             if (m.props) m.props = m.props.filter((pp) => { const hit = pp.x >= x && pp.x < x + w && pp.y >= b.y && pp.y <= yb; if (hit && m.block) m.block.delete(key(pp.x, pp.y)); return !hit; });
             m.buildings.push(b); prevD = design; x += w; rem -= w;
@@ -3947,7 +3960,87 @@
     cityRows(maps.voltaris);   // release 40: Voltaris City's towers side by side along its streets
     denseCity(maps.voltaris);
     cleanGround(maps.voltaris);   // release 45: grass and paving in clean lines
-    if (maps.voltaris) for (let y = 70; y <= 73; y++) for (let x = 25; x <= 31; x++) if ('LHO'.includes(maps.voltaris.t[y][x])) maps.voltaris.t[y][x] = 'G';   // release 46: grass where the subway entrance stood
+    // Release 46 (the owner: "The square / B1: add realistic walls around it except the entrances; add stacks of trees
+    // around the edges that look empty; remove the brick walkway on the left side"): the square walled in a low city wall
+    // with its four ways in (from the north street, the east avenue, and two from the main street's side) left open; a
+    // band of trees inside its west and south edges; the strip of paving down its west side lawn instead
+    if (maps.voltaris) {   // release 46 (the owner: "Shibuya Crossing: make the B2 and B3 secondary crossing a Shibuya-inspired area.
+      // Remove some buildings near that crossing to give more space ... buildings around and stacks of buildings in the
+      // background, with lots of different working screens"): where the side street meets the middle avenue, the buildings
+      // round it come down to a wide plaza; the junction is widened into a scramble crossing (static/wild.js draws its
+      // stripes, straight across and both ways diagonally); every building facing it carries big screens; crowds wait.
+      const v = maps.voltaris, X0 = 66, X1 = 83, Y0 = 47, Y1 = 62, CX0 = 71, CX1 = 78, CY0 = 51, CY1 = 58;
+      v.buildings = v.buildings.filter((b) => {
+        const hit = b.x <= X1 && b.x + b.w - 1 >= X0 && b.y <= Y1 && b.y + b.h - 1 >= Y0 && !b.house && !v.warps.some((w) => w.x === b.door[0] && w.y === b.door[1]);
+        if (hit) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) v.t[y][x] = 'L';
+        return !hit;
+      });
+      for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) if (!'AJ'.includes(v.t[y][x])) v.t[y][x] = 'L';
+      if (v.props) v.props = v.props.filter((pp) => { const hit = pp.x >= X0 && pp.x <= X1 && pp.y >= Y0 && pp.y <= Y1 && pp.k !== 'lrtpier'; if (hit && v.block) v.block.delete(pp.y * v.w + pp.x); return !hit; });
+      v.monuments = (v.monuments || []).filter((mo) => !(mo.x <= X1 && mo.x + (mo.w || 1) - 1 >= X0 && mo.y >= Y0 && mo.y <= Y1));
+      for (let y = CY0; y <= CY1; y++) for (let x = CX0; x <= CX1; x++) v.t[y][x] = 'A';   // the scramble: the junction widened
+      v.scramble = [CX0, CY0, CX1, CY1];
+      for (const b of v.buildings) {   // the screens on everything round it
+        const near = b.x <= X1 + 6 && b.x + b.w - 1 >= X0 - 6 && b.y <= Y1 + 6 && b.y + b.h - 1 >= Y0 - 8;
+        const tall = (b.hT || b.h) >= 8 && !/^(mall|mallx|turbine|warehouse|apartment)/.test(b.kind || '');
+        if (near && tall && b.w >= 4 && !b.house && !(b.kind || '').startsWith('lrt')) { b.screen = b.screen || 1 + ((b.x * 7 + b.y) % 6); b.shib = true; b.hT = b.hT || b.h; }
+      }
+      const crowd = [['villager1', 'down'], ['shopper2', 'right'], ['officeworker', 'down'], ['trainerf', 'left'], ['skater', 'down'], ['marina', 'right'], ['jogger', 'up'], ['hiker', 'left'], ['villager2', 'down'], ['elder', 'right'], ['shopper1', 'up'], ['trainerm', 'left']];
+      let ci = 0;
+      for (const [cx, cy] of [[CX0 - 2, CY0 - 2], [CX1 + 1, CY0 - 2], [CX0 - 2, CY1 + 1], [CX1 + 1, CY1 + 1]]) for (let k = 0; k < 3; k++) {
+        const x = cx + (k % 2), y = cy + Math.floor(k / 2); if (v.t[y][x] !== 'L' || v.npcs.some((n) => n.x === x && n.y === y)) continue;
+        const [look, dir] = crowd[ci % crowd.length]; v.npcs.push({ id: `shib${ci++}`, x, y, look, dir, lines: [['Waiting for the lights. Then everyone goes at once!', 'The busiest crossing in Voltaris.', 'I always get lost here. Which way is the station?', 'Look at all the screens!'][ci % 4]] });
+      }
+      v.decor = v.decor || [];
+      for (const [key, x, y] of [['p_traffic_light', CX0 - 1, CY0 - 1], ['p_traffic_light', CX1 + 1, CY0 - 1], ['p_traffic_light', CX0 - 1, CY1 + 1], ['p_traffic_light', CX1 + 1, CY1 + 1]]) if (v.t[y][x] === 'L') { v.decor.push({ key, x, y, s: 1 }); v.block.add(y * v.w + x); }
+    }
+    if (maps.voltaris) {   // release 46 (the owner: "Lower A2 ... looks empty and quiet. Specially behind those small shops. Add groups
+      // of people in the area and something else that could make this area look interesting and lively")
+      const v = maps.voltaris, open = (x, y) => v.t[y] && v.t[y][x] === 'L' && !(v.block && v.block.has(y * v.w + x)) && !v.npcs.some((n) => n.x === x && n.y === y) && !v.warps.some((w) => w.x === x && w.y === y);
+      const groups = [
+        [40, 30, [['villager1', 'right', 'Lunch break! The cafés on this street are the best in town.'], ['shopper2', 'left', 'Did you see the new screen on the hotel? Huge!']]],
+        [49, 22, [['officeworker', 'right', 'Five minutes and then back to the office...'], ['trainerf', 'left', 'My Pikachu loves the smell of the bakery.'], ['skater', 'up', 'Race you to the corner!']]],
+        [58, 30, [['marina', 'right', 'Shopping day! Three bags already.'], ['villager2', 'left', 'Tell me where you got those shoes.']]],
+        [66, 22, [['hiker', 'down', 'First time in the big city. So many people!'], ['jogger', 'left', 'Morning run along the side streets.']]],
+        [70, 30, [['elder', 'right', 'I have walked this street for forty years. Never this busy.'], ['snowkid', 'left', 'Grandpa, can we get ice cream?']]],
+      ];
+      let gi = 0;
+      for (const [x0, y, members] of groups) members.forEach(([look, dir, line], k) => { const x = x0 + k; if (open(x, y)) v.npcs.push({ id: `a2crowd${gi++}`, x, y, look, dir, lines: [line] }); });
+      if (open(54, 30)) v.npcs.push({ id: 'a2busker', x: 54, y: 30, look: 'vendor2', dir: 'down', lines: ['♪ Spare a coin for a song? This one is about the Voltaris LRT. ♪'] });
+      v.decor = v.decor || [];
+      for (const [key, x, y, sc] of [['p_parasol_table', 44, 30, 0.9], ['p_parasol_table', 46, 22, 0.9], ['p_parasol_table', 62, 30, 0.9], ['p_bicycle_rack', 52, 22, 0.9], ['p_bicycle_rack', 68, 30, 0.9], ['p_r6_ev_charger', 72, 22, 0.9], ['p_vending_machine', 39, 22, 0.8], ['p_r6_neon_totem', 60, 22, 0.8]]) {
+        if (!open(x, y)) continue; v.decor.push({ key, x, y, s: sc }); v.block.add(y * v.w + x);
+      }
+    }
+    if (maps.voltaris) {   // release 46 (the owner: "A1 ... replace the brick pathway on the left side with lush stack of trees mixed
+      // with sakura trees. Do the same on the topmost part which stretches to the A2 block")
+      const v = maps.voltaris, r3 = rand(4633);
+      v.treeKind = v.treeKind || new Map();
+      const lush = (x, y) => { if (!v.t[y] || !'LG'.includes(v.t[y][x])) return; if (v.warps.some((w) => w.x === x && w.y === y)) return; const k = r3(); v.t[y][x] = k < 0.35 ? 'y' : 'E'; if (v.t[y][x] === 'E') v.treeKind.set(y * v.w + x, { kind: ['oak', 'broadleaf', 'cypress', 'oak', 'birch'][Math.floor(r3() * 5)], scale: 0.85 + r3() * 0.35 }); };
+      for (let y = 0; y <= 31; y++) for (const x of [0, 1]) lush(x, y);
+      for (let x = 0; x <= 73; x++) for (const y of [0, 1]) lush(x, y);
+    }
+    if (maps.voltaris) {
+      const v = maps.voltaris, W2 = (x, y) => { if (v.t[y] && !'HOW'.includes(v.t[y][x])) v.t[y][x] = 'X'; };
+      for (let y = 69; y <= 74; y++) for (let x = 2; x <= 32; x++) if ('LHOG='.includes(v.t[y][x])) v.t[y][x] = 'G';   // grass where the subway stood, along the bottom
+      for (let y = 35; y <= 68; y++) for (const x of [2, 3]) if (v.t[y][x] === 'L') v.t[y][x] = 'G';                       // the west strip: lawn
+      const gates = { n: [15, 18], e: [50, 53], s: [12, 15] };
+      for (let x = 2; x <= 32; x++) if (!(x >= gates.n[0] && x <= gates.n[1])) W2(x, 34);                                  // north wall
+      for (let y = 35; y <= 74; y++) if (!(y >= gates.e[0] && y <= gates.e[1])) W2(33, y);                                 // east wall (the avenue)
+      for (let y = 35; y <= 74; y++) W2(1, y);                                                                             // west wall
+      for (let x = 2; x <= 32; x++) if (!(x >= gates.s[0] && x <= gates.s[1]) && !(x >= 22 && x <= 25)) W2(x, 75);        // south wall, two ways out
+      v.fenceStyle = ((old) => (x, y) => (x <= 33 && y >= 34 && y <= 75 ? 'marble' : old ? old(x, y) : null))(v.fenceStyle);
+      const r2 = rand(4612);
+      for (let y = 35; y <= 74; y++) for (let x = 2; x <= 32; x++) {   // trees in a thick band along the empty edges (west and south)
+        const c = v.t[y][x]; if (c !== 'G' && c !== 'L') continue;
+        const edge = x <= 4 || y >= 70; if (!edge) continue;
+        const nearDoor = v.buildings.some((b) => b.door[0] >= 0 && Math.abs(b.door[0] - x) <= 2 && y - b.door[1] >= 0 && y - b.door[1] <= 3);
+        if (nearDoor || (x >= 11 && x <= 16 && y >= 70) || (x >= 21 && x <= 26 && y >= 70)) continue;   // the ways to the south gates stay open
+        if (r2() < 0.62) v.t[y][x] = 'E'; else if (c === 'L') v.t[y][x] = 'G';
+      }
+      for (let x = 12; x <= 15; x++) for (let y = 70; y <= 74; y++) v.t[y][x] = 'L';   // the walks out through the south gates
+      for (let x = 22; x <= 25; x++) for (let y = 70; y <= 74; y++) v.t[y][x] = 'L';
+    }
     cityTerrace(maps.voltaris);   // release 45: the north half a storey up, its wall, steps and ramps
     if (maps.voltaris) maps.voltaris.plaza = [2, 34, 33, 75];   // release 45: the square's own paving  // release 45: and its downtown blocks filled wall to wall, as a real city (not yet approved: off)
     // Each map's tiles of wild Pokémon remember which area they belong to.

@@ -1432,6 +1432,24 @@
     if (u > 0.9) { bg.fillStyle = `rgba(0,0,0,${(u - 0.9) * 8})`; bg.fillRect(x, y, w, h); }   // the change, a quick fade
     bg.restore(); bg.textBaseline = 'alphabetic';
   }
+  // Release 46: the scramble crossing's stripes: a band across each of its four sides and two across it diagonally
+  function scrambleDraw(m, ox, oy, things) {
+    const T = 16, [a, b, c, d] = m.scramble, x0 = a * T - ox, y0 = b * T - oy, x1 = (c + 1) * T - ox, y1 = (d + 1) * T - oy;
+    if (x1 < -20 || x0 > view.bw + 20 || y1 < -20 || y0 > view.bh + 20) return;
+    things.push({ y: b * T, draw: () => {
+      bg.save(); bg.fillStyle = 'rgba(245,245,240,.92)';
+      const bandH = (y) => { for (let x = x0 + 3; x < x1 - 3; x += 5) bg.fillRect(x, y, 2.6, 9); };
+      const bandV = (x) => { for (let y = y0 + 3; y < y1 - 3; y += 5) bg.fillRect(x, y, 9, 2.6); };
+      bandH(y0 + 2); bandH(y1 - 11); bandV(x0 + 2); bandV(x1 - 11);
+      for (const [sx, sy, ex, ey] of [[x0 + 14, y0 + 14, x1 - 14, y1 - 14], [x1 - 14, y0 + 14, x0 + 14, y1 - 14]]) {   // the diagonals
+        const len = Math.hypot(ex - sx, ey - sy), ang = Math.atan2(ey - sy, ex - sx);
+        bg.save(); bg.translate(sx, sy); bg.rotate(ang);
+        for (let k = 0; k < len; k += 5) bg.fillRect(k, -4.5, 2.6, 9);
+        bg.restore();
+      }
+      bg.restore();
+    } });
+  }
   function railScreen(px, py, x) {
     const now = performance.now(), sx = px - 6, sy = py - 26, w = 28, h = 13;
     bg.fillStyle = '#2b3036'; bg.fillRect(px + 7, sy + h, 1.6, py - sy - h - 8);                                // its post
@@ -1445,11 +1463,20 @@
       if (!b.screen) continue;
       const bx = b.x * T - ox, base = (b.y + b.h) * T - oy, H = b.hT * T;
       if (bx > view.bw + 40 || bx + b.w * T < -40 || base < -10 || base - H > view.bh + 40) continue;
-      const w = Math.min(b.w * T - 12, 70), h = Math.round(w * 0.42), x = bx + (b.w * T - w) / 2, y = base - H * 0.78;
+      const w = b.shib ? Math.min(b.w * T - 8, 84) : Math.min(b.w * T - 12, 70), h = Math.round(w * (b.shib ? 0.5 : 0.42)), x = bx + (b.w * T - w) / 2, y = base - H * (b.shib ? 0.82 : 0.78);
       things.push({ y: (b.y + b.h) * T - 0.4, draw: () => {
         bg.fillStyle = '#15181c'; bg.fillRect(x - 2, y - 2, w + 4, h + 4);
         bg.fillStyle = '#3a4048'; bg.fillRect(x - 2, y + h + 2, w + 4, 2);
         screenShow(x, y, w, h, (b.x * 7 + b.y * 13 + b.screen * 5) % 97, now);
+        if (b.shib && H > 90) {   // (release 46: a second, tall screen down its side)
+          const sw = 14, sh = Math.min(70, H * 0.42), sx2 = bx + b.w * T - sw - 3, sy2 = y + h + 6;
+          bg.fillStyle = '#15181c'; bg.fillRect(sx2 - 1.5, sy2 - 1.5, sw + 3, sh + 3);
+          const k = Math.floor((now + b.x * 997) / 3000) % 4, cols = [['#ff3a8a', '#ffb13a'], ['#2ad0ff', '#6a4aff'], ['#30e07a', '#1a8aff'], ['#ffe14a', '#ff5a2a']][k];
+          const gg = bg.createLinearGradient(0, sy2, 0, sy2 + sh); gg.addColorStop(0, cols[0]); gg.addColorStop(1, cols[1]); bg.fillStyle = gg; bg.fillRect(sx2, sy2, sw, sh);
+          bg.fillStyle = 'rgba(255,255,255,.9)'; bg.font = 'bold 8px Arial, sans-serif'; bg.textAlign = 'center';
+          const word = ['NEW', 'SALE', 'LIVE', 'VOLT'][k]; for (let i = 0; i < word.length; i++) bg.fillText(word[i], sx2 + sw / 2, sy2 + 12 + i * 10 + ((now / 60) % 10));
+          bg.textAlign = 'left';
+        }
         if (nightNow()) { bg.save(); bg.globalCompositeOperation = 'lighter'; bg.globalAlpha = 0.18; bg.fillStyle = '#9cc8ff'; bg.fillRect(x - 6, y - 6, w + 12, h + 12); bg.restore(); }
       } });
     }
@@ -2458,6 +2485,7 @@
       things.push({ y: d.y * 16 + 15, draw: () => window.WAArt.sprite(d.key, bg, dx + 8, dy + 15, d.s || 1) });
     }
     if (m.city) billboards(m, ox, oy, things, now);   // release 45: the city's big screens
+    if (m.scramble) scrambleDraw(m, ox, oy, things);   // release 46: the Shibuya-style crossing
     if (m.lrtRoom) { over.push(() => lrtRoomDraw(m, ox, oy, now)); things.push({ y: 1e6, draw: () => lrtPassengers(m, ox, oy, now) }); }   // release 44: the train inside a station (46: its passengers)
     if (m.id === 'lrt_train' && LRT_DEST) over.push(() => {   // the sign over the aisle: the stop the trainer chose
       const x = 140 - ox, y = 2.5 - oy; bg.fillStyle = '#16181c'; bg.fillRect(x, y, 90, 9.5);
