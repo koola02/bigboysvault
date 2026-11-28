@@ -26,20 +26,32 @@
 
   <form class="me-card st-form" id="storeForm" enctype="multipart/form-data">
     <h2 class="h2">The Store</h2>
-    <div class="me-fields">
-      <label>Store Name <small>Shown at the top; blank uses your trainer name</small><input name="store_name" value="{{ p.m.store_name }}" maxlength="40" autocomplete="off"></label>
-      {#- The store's own picture (the owner, 19 Nov 2026): the trainer's own shows until one is picked. -#}
+    <div class="me-fields st-rows">
+      <label>Store Name <small>Shown at the top; blank uses your trainer name</small><input name="store_name" id="storeName" value="{{ p.m.store_name }}" maxlength="40" autocomplete="off" data-fallback="{{ p.m.name }}"></label>
+      {% include "store_name_style.html" %}
+      {#- The store's own picture (the owner, 19 Nov 2026): the trainer's own shows until one is picked. Release 57: an
+          Upload Store Avatar button instead of a bare file box, and the draft preview right under it. -#}
       <div class="st-pick st-logo">
-        <span class="st-pick-l">Store Picture <small>Shown with your store's name; your own shows until you pick one</small></span>
-        <span class="st-logo-prev" id="logoPrev">{% if p.m.has_store_pic() %}<img class="av" src="{{ p.m.store_pic() }}" alt="" id="logoImg">{% else %}<span class="av" id="logoImg">{{ p.m.initial() }}</span>{% endif %}</span>
-        <input type="file" accept="image/*" id="logoFile" aria-label="Store Picture">
+        <span class="st-pick-l">Store Avatar <small>Shown with your store's name; your own picture shows until you upload one</small></span>
+        <span class="st-up">
+          <span class="st-logo-prev" id="logoPrev">{% if p.m.has_store_pic() %}<img class="av" src="{{ p.m.store_pic() }}" alt="" id="logoImg">{% else %}<span class="av" id="logoImg">{{ p.m.initial() }}</span>{% endif %}</span>
+          <label class="btn sm st-upbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Upload Store Avatar</span><input type="file" accept="image/*" id="logoFile" aria-label="Upload Store Avatar" hidden></label>
+        </span>
         <label class="chk" id="logoDrop"{% if p.m.store_avatar.is_empty() %} hidden{% endif %}><input type="checkbox" class="sr" name="drop_logo" value="1"><span class="chk-box"></span> Use My Own Picture Again</label>
       </div>
-      <label class="st-cover-pick">Cover Photo <small>Wide, like a banner</small>
+      {#- What the changes will look like, before Save (release 57, the owner: "add a portion where draft changes appear") -#}
+      <div class="st-pick st-draftw">
+        <span class="st-pick-l">Preview <small>Your changes, before you save</small></span>
+        <div class="st-draft{{ p.m.look().classes() }}" id="stDraft" style="{% if !p.m.store_border.is_empty() %}--sacc:{{ p.m.store_border }};{% endif %}{{ p.m.look().style() }}{% if p.m.look().has_photo() %}--sbg:url('{{ p.m.look().photo }}');{% endif %}">
+          <div class="st-draft-card"><span class="st-draft-av" id="draftAv">{% if p.m.has_store_pic() %}<img class="av" src="{{ p.m.store_pic() }}" alt="">{% else %}<span class="av">{{ p.m.initial() }}</span>{% endif %}</span><span class="st-draft-t"><small>Store</small><b class="st-draft-name" id="draftName">{{ p.m.store_title() }}</b></span></div>
+        </div>
+      </div>
+      <div class="st-pick st-cover-pick">
+        <span class="st-pick-l">Cover Photo <small>Wide, like a banner</small></span>
         <span class="st-cover-prev" id="coverPrev"{% if !p.m.has_cover() %} hidden{% endif %}><img src="{{ p.m.cover_photo }}" alt="" id="coverImg"></span>
-        <input type="file" name="cover" accept="image/*" id="coverFile">
+        <span class="st-up"><label class="btn sm st-upbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Upload Cover Photo</span><input type="file" name="cover" accept="image/*" id="coverFile" aria-label="Upload Cover Photo" hidden></label></span>
         <label class="chk"><input type="checkbox" class="sr" name="drop_cover" value="1"><span class="chk-box"></span> Remove The Cover Photo</label>
-      </label>
+      </div>
       <label>About The Store <small><span id="storeBioCount">0</span> Of 300</small><textarea name="store_bio" maxlength="300" rows="3" placeholder="What you sell, how you pack and ship, when you answer">{{ p.m.store_bio }}</textarea></label>
       <label>Status
         <select name="status">
@@ -54,7 +66,7 @@
     </div>
 
     <h2 class="h2">Links</h2>
-    <div class="me-fields st-links">
+    <div class="me-fields st-links st-rows">
       <label>Facebook Page Or Profile<input type="url" name="fb_url" value="{{ p.m.fb_url }}" placeholder="https://facebook.com/…" maxlength="300"></label>
       <label>Facebook Group<input type="url" name="fb_group_url" value="{{ p.m.fb_group_url }}" placeholder="https://facebook.com/groups/…" maxlength="300"></label>
       <label>Instagram<input type="url" name="ig_url" value="{{ p.m.ig_url }}" placeholder="https://instagram.com/…" maxlength="300"></label>
@@ -63,8 +75,8 @@
       <label>Other Links <small>One per line: <code>Carousell | https://…</code>, or just the address</small><textarea name="links" rows="3" placeholder="Carousell | https://carousell.ph/u/…">{{ p.m.links }}</textarea></label>
     </div>
 
-    <h2 class="h2">Store Colour</h2>
-    <div class="st-borders" role="radiogroup" aria-label="Store Colour">
+    <h2 class="h2">Store Borders</h2>
+    <div class="st-borders" role="radiogroup" aria-label="Store Borders">
       {% for (name, col) in borders %}<label class="st-border"><input type="radio" class="sr" name="store_border" value="{{ col }}"{% if *col == p.m.store_border %} checked{% endif %}><span class="st-sw" style="--sw:{% if col.is_empty() %}#efc873{% else %}{{ col }}{% endif %}"></span><span>{{ name }}</span></label>{% endfor %}
       <label class="st-border st-border-own"><input type="radio" class="sr" name="store_border" id="ownBorder" value="{% if !named_border %}{{ p.m.store_border }}{% endif %}"{% if !named_border %} checked{% endif %}><span class="st-sw" id="ownSw" style="--sw:{% if named_border %}#8a90a6{% else %}{{ p.m.store_border }}{% endif %}"></span><span>Other</span><input type="color" id="ownColor" value="{% if named_border %}#4c8dff{% else %}{{ p.m.store_border }}{% endif %}" aria-label="Pick Another Colour"></label>
     </div>
@@ -73,7 +85,7 @@
 
     <h2 class="h2">Getting Paid</h2>
     <p class="me-how">{{ nav.brand }} never handles money. A buyer pays you directly, in their own app, once you accept their order. These details are shown only then.</p>
-    <div class="me-fields">
+    <div class="me-fields st-rows">
       <input type="hidden" name="pay_methods_sent" value="1">
       <div class="st-methods">{% for m in methods %}<label class="chk"><input type="checkbox" class="sr" name="pay_method" value="{{ m }}"{% if p.m.has_pay(m) %} checked{% endif %}><span class="chk-box"></span> {{ p.m.pay_label(m) }}</label>{% endfor %}</div>
       <label>How To Pay <small>Account name and number, meetup spots, your rules</small><textarea name="pay_info" rows="4" maxlength="600" placeholder="GCash: Juan D. · 0917 123 4567&#10;BPI: 1234 5678 90&#10;Meetups: SM North, weekends">{{ p.m.pay_info }}</textarea></label>
@@ -81,7 +93,7 @@
     </div>
 
     <h2 class="h2">Email</h2>
-    <div class="me-fields">
+    <div class="me-fields st-rows">
       <label>Email <small>For notifications you switch on, and never shown to anyone</small><input type="email" name="email" value="{{ p.m.email }}" maxlength="120" autocomplete="email"></label>
     </div>
 
@@ -90,5 +102,6 @@
 </section>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/static/admin-ui.js?v=14" defer></script>
-<script src="/static/store.js?v=19" defer></script>
+<script src="/static/store.js?v=20" defer></script>
+<script src="/static/store-look.js?v=1" defer></script>
 {% endblock %}

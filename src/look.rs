@@ -375,7 +375,7 @@ pub async fn background(State(app): State<App>, h: HeaderMap, mut mp: Multipart)
 }
 
 /// Opens a big picture safely (up to 48 megapixels), turns it the right way up, and keeps a 3840 and a 1600 copy.
-fn big_background(bytes: Vec<u8>, dir: std::path::PathBuf, stem: String) -> Result<(String, String, u32, u32), String> {
+pub(crate) fn big_background(bytes: Vec<u8>, dir: std::path::PathBuf, stem: String) -> Result<(String, String, u32, u32), String> {
     use image::{codecs::jpeg::JpegEncoder, imageops::FilterType, DynamicImage, ImageDecoder, ImageReader, Limits};
     let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|_| "That picture couldn't be read. Try a JPEG, PNG or WebP.".to_string())?;
     let mut limits = Limits::default();

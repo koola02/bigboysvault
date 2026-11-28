@@ -1,32 +1,24 @@
-{#- Store design (the owner, 19 Nov 2026: "an option for everyone to improve further the design of their stores to make
-    their stores standout according to their own tastes and effort"). The same choices for a seller's store (Store
-    settings) and the vault's (Vault Manager › Store settings). Needs `look` (sellers::StoreLook) and the choices
-    `look_bgs`, `look_names`, `look_tiles`. Each choice is a small picture of itself; `look_sent` says the form
-    carried them (a form without it, like the cover photo alone, leaves the look as it is). -#}
-<h2 class="h2">Store Design</h2>
+{#- Store Background (release 57, the owner, 28 Nov 2026: "Store background (the navy background part only) ... has 2
+    options: adjust the store background colors - all colors available; upload a background photo"). It replaces the
+    old Store Design. Shared by a seller's Store settings and the vault's; needs `look` (sellers::StoreLook). The photo
+    is sent with the form as `bg_photo`; `look_sent` says the form carried these fields. static/store-look.js -#}
+<h2 class="h2">Store Background</h2>
 <input type="hidden" name="look_sent" value="1">
-<div class="me-fields">
-  <div class="st-pick">
-    <span class="st-pick-l">Background <small>Drawn In Your Store Colour</small></span>
-    <div class="st-choices" role="radiogroup" aria-label="Background">
-      {% for (v, words) in look_bgs %}<label class="st-choice"><input type="radio" class="sr" name="look_bg" value="{{ v }}"{% if *v == look.bg %} checked{% endif %}><span class="st-pic st-pic-{% if v.is_empty() %}plain{% else %}{{ v }}{% endif %}"></span><span>{{ words }}</span></label>{% endfor %}
-    </div>
-    <div class="st-bgphoto" id="bgPhotoRow"{% if look.bg != "photo" %} hidden{% endif %}>
+<div class="me-fields st-rows">
+  <div class="st-bgopts" role="radiogroup" aria-label="Store Background">
+    <label class="st-bgopt"><input type="radio" class="sr" name="look_bg" value="color"{% if look.bg == "color" %} checked{% endif %}><span class="st-bgopt-pic" id="bgOptColour" style="background:{{ look.bg_color_or() }}"></span><span class="st-bgopt-t"><b>Background Colour</b><small>Any colour you like</small></span></label>
+    <label class="st-bgopt"><input type="radio" class="sr" name="look_bg" value="photo"{% if look.bg == "photo" %} checked{% endif %}><span class="st-bgopt-pic st-bgopt-photo"{% if !look.photo.is_empty() %} style="background-image:url('{{ look.photo }}')"{% endif %} id="bgOptPhoto"></span><span class="st-bgopt-t"><b>Background Photo</b><small>Upload your own picture</small></span></label>
+    <label class="st-bgopt st-bgopt-plain"><input type="radio" class="sr" name="look_bg" value=""{% if look.bg.is_empty() %} checked{% endif %}><span class="st-bgopt-pic st-bgopt-site"></span><span class="st-bgopt-t"><b>The Site's Own</b><small>No background of your own</small></span></label>
+  </div>
+  <div class="st-bgrow" id="bgColorRow"{% if look.bg != "color" %} hidden{% endif %}>
+    <span class="st-pick-l">Background Colour</span>
+    <span class="st-ns-in"><input type="color" id="bgColor" value="{{ look.bg_color_or() }}" aria-label="Background Colour"><input type="text" class="st-hex" id="bgColorVal" name="look_bg_color" value="{{ look.bg_color }}" maxlength="7" placeholder="#1b2f57" spellcheck="false" autocomplete="off" aria-label="Background Colour Code"></span>
+  </div>
+  <div class="st-bgrow" id="bgPhotoRow"{% if look.bg != "photo" %} hidden{% endif %}>
+    <span class="st-pick-l">Background Photo <small>JPEG or PNG; it shows behind your whole store</small></span>
+    <span class="st-up">
       <span class="st-cover-prev" id="bgPrev"{% if look.photo.is_empty() %} hidden{% endif %}><img src="{{ look.photo }}" alt="" id="bgImg"></span>
-      <input type="file" accept="image/*" id="bgFile" aria-label="Background Photo">
-    </div>
+      <label class="btn sm st-upbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span>Upload Background Photo</span><input type="file" accept="image/*" id="bgFile" aria-label="Upload Background Photo" hidden></label>
+    </span>
   </div>
-  <div class="st-pick">
-    <span class="st-pick-l">Store Name</span>
-    <div class="st-choices" role="radiogroup" aria-label="Store Name">
-      {% for (v, words) in look_names %}<label class="st-choice"><input type="radio" class="sr" name="look_name" value="{{ v }}"{% if *v == look.name %} checked{% endif %}><span class="st-pic st-pic-name-{{ v }}">Aa</span><span>{{ words }}</span></label>{% endfor %}
-    </div>
-  </div>
-  <div class="st-pick">
-    <span class="st-pick-l">Card Size</span>
-    <div class="st-choices" role="radiogroup" aria-label="Card Size">
-      {% for (v, words) in look_tiles %}<label class="st-choice"><input type="radio" class="sr" name="look_tile" value="{{ v }}"{% if *v == look.tile %} checked{% endif %}><span class="st-pic st-pic-tile st-pic-tile-{{ v }}"><i></i><i></i>{% if *v != "l" %}<i></i>{% endif %}{% if *v == "s" %}<i></i>{% endif %}</span><span>{{ words }}</span></label>{% endfor %}
-    </div>
-  </div>
-  <label>Welcome Note <small>One line at the top of the store, like “Free shipping this week”</small><input name="look_note" value="{{ look.note }}" maxlength="140" autocomplete="off"></label>
 </div>

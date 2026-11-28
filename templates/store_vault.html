@@ -4,7 +4,7 @@
 {#- Big Boys Vault's own store: laid out like every trainer's store (store.html), with the vault's binders.
     Every visitor gets this same page: what only staff see is hidden by data-staff-only, so it can be kept, and the
     Follow button learns who is looking once the page is open (static/store-head.js). -#}
-<section class="wrap storefront vstore{{ look.classes() }}" style="{% if !border.is_empty() %}--sacc:{{ border }};{% endif %}{% if look.has_photo() %}--sbg:url('{{ look.photo }}');{% endif %}" id="storefront" data-slug="vault" data-name="{{ nav.brand }}">
+<section class="wrap storefront vstore{{ look.classes() }}" style="{% if !border.is_empty() %}--sacc:{{ border }};{% endif %}{% if look.has_photo() %}--sbg:url('{{ look.photo }}');{% endif %}{% if !look.photo_m().is_empty() %}--sbgm:url('{{ look.photo_m() }}');{% endif %}{{ look.style() }}" id="storefront" data-slug="vault" data-name="{{ nav.brand }}">
   <header class="sf-head{% if !cover.is_empty() %} has-cover{% endif %}" style="{% if !border.is_empty() %}--sborder:{{ border }};{% endif %}">
     <div class="sf-cover pf-cover" aria-hidden="true">{% if !cover.is_empty() %}<img src="{{ cover }}" alt="" width="1600" height="500" decoding="async">{% endif %}</div>
     <div class="sf-id">

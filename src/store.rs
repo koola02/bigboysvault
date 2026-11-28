@@ -1050,9 +1050,8 @@ struct SettingsPage {
     named_border: bool,
     /// Store design: the look saved, and the choices (`store_look_fields.html`).
     look: sellers::StoreLook,
-    look_bgs: [(&'static str, &'static str); 5],
-    look_names: [(&'static str, &'static str); 3],
-    look_tiles: [(&'static str, &'static str); 3],
+    /// (release 57) The store name's fonts: (key, name shown).
+    look_fonts: Vec<(&'static str, &'static str, &'static str)>,
 }
 
 pub async fn settings(State(app): State<App>, h: HeaderMap) -> Res {
@@ -1064,7 +1063,7 @@ pub async fn settings(State(app): State<App>, h: HeaderMap) -> Res {
     let site = nav.site.clone();
     let named_border = sellers::BORDERS.iter().any(|(_, c)| *c == p.m.store_border);
     let look = p.m.look();
-    Ok(html(render(SettingsPage { nav, p, methods: sellers::PAY_METHODS, site, borders: sellers::BORDERS, named_border, look, look_bgs: sellers::LOOK_BGS, look_names: sellers::LOOK_NAMES, look_tiles: sellers::LOOK_TILES })?))
+    Ok(html(render(SettingsPage { nav, p, methods: sellers::PAY_METHODS, site, borders: sellers::BORDERS, named_border, look, look_fonts: sellers::STORE_FONTS.to_vec() })?))
 }
 
 pub async fn save_settings(State(app): State<App>, h: HeaderMap, mut mp: Multipart) -> Res {
@@ -1198,15 +1197,15 @@ pub async fn save_settings(State(app): State<App>, h: HeaderMap, mut mp: Multipa
         };
         if let Some(bytes) = bg_photo {
             let dir = PathBuf::from(&*app.uploads);
-            let stem = format!("sbg{}-{}", m.id, members::temp_password());
-            match gated(move || store_photo(bytes, dir, stem)).await? {
-                Ok((large, small, _, _, _)) => {
-                    admin::remove_upload(&app.uploads, &small);
+            let stem = format!("sbg{}-{}-hq", m.id, members::temp_password());
+            // (release 57) kept sharp: up to 3840 pixels, with a 1600 copy beside it for phones (StoreLook::photo_m)
+            match gated(move || crate::look::big_background(bytes, dir, stem)).await? {
+                Ok((large, _small, _, _)) => {
                     new_bg = Some(large);
                 }
                 Err(e) => {
                     undo(&app);
-                    return Ok(fail(StatusCode::BAD_REQUEST, if e == crate::community::TOO_BIG { "That photo is too big. Please use a smaller one (under 16 megapixels)." } else { "That background photo couldn't be read. Try a JPEG or PNG." }));
+                    return Ok(fail(StatusCode::BAD_REQUEST, &e));
                 }
             }
         } else if look_form.wants_photo() && was_look.photo.is_empty() {
@@ -2693,9 +2692,8 @@ struct AdminStorePage {
     named_border: bool,
     /// Store design: the look saved, and the choices (`store_look_fields.html`).
     look: sellers::StoreLook,
-    look_bgs: [(&'static str, &'static str); 5],
-    look_names: [(&'static str, &'static str); 3],
-    look_tiles: [(&'static str, &'static str); 3],
+    /// (release 57) The store name's fonts: (key, name shown).
+    look_fonts: Vec<(&'static str, &'static str, &'static str)>,
 }
 
 impl AdminStorePage {
@@ -2716,7 +2714,7 @@ pub async fn admin_store(State(app): State<App>, h: HeaderMap) -> Res {
     let (nav, s, (pay_methods, pay_info), border, look) = with_db(&app, |c| Ok((chrome(c)?, sellers::vault_store(c)?, sellers::vault_pay(c)?, sellers::vault_border(c)?, sellers::vault_look(c)?))).await?;
     let bio = if s.bio.trim().is_empty() { VAULT_BIO.to_string() } else { s.bio.clone() };
     let named_border = sellers::BORDERS.iter().any(|(_, c)| *c == border);
-    Ok(html(render(AdminStorePage { nav, tab: "store", s, bio, methods: sellers::PAY_METHODS, pay_methods, pay_info, border, borders: sellers::BORDERS, named_border, look, look_bgs: sellers::LOOK_BGS, look_names: sellers::LOOK_NAMES, look_tiles: sellers::LOOK_TILES })?))
+    Ok(html(render(AdminStorePage { nav, tab: "store", s, bio, methods: sellers::PAY_METHODS, pay_methods, pay_info, border, borders: sellers::BORDERS, named_border, look, look_fonts: sellers::STORE_FONTS.to_vec() })?))
 }
 
 /// POST /admin/store: a form with the cover photo (`cover`, or `drop_cover`), `bio`, the links, `pay_method` ×n and
@@ -2776,17 +2774,17 @@ pub async fn admin_store_save(State(app): State<App>, h: HeaderMap, mut mp: Mult
     if look_form.sent {
         if let Some(bytes) = bg_photo {
             let dir = PathBuf::from(&*app.uploads);
-            let stem = format!("vbg-{}", members::temp_password());
-            match gated(move || store_photo(bytes, dir, stem)).await? {
-                Ok((large, small, _, _, _)) => {
-                    admin::remove_upload(&app.uploads, &small);
+            let stem = format!("vbg-{}-hq", members::temp_password());
+            // (release 57) kept sharp: up to 3840 pixels, with a 1600 copy beside it for phones (StoreLook::photo_m)
+            match gated(move || crate::look::big_background(bytes, dir, stem)).await? {
+                Ok((large, _small, _, _)) => {
                     new_bg = Some(large);
                 }
                 Err(e) => {
                     if let Some(k) = &new_cover {
                         admin::remove_upload(&app.uploads, k);
                     }
-                    return Ok(fail(StatusCode::BAD_REQUEST, if e == crate::community::TOO_BIG { "That photo is too big. Please use a smaller one (under 16 megapixels)." } else { "That background photo couldn't be read. Try a JPEG or PNG." }));
+                    return Ok(fail(StatusCode::BAD_REQUEST, &e));
                 }
             }
         } else if look_form.wants_photo() && was_look.photo.is_empty() {
@@ -4071,34 +4069,40 @@ mod tests {
         assert_eq!(members::get(&c, s).unwrap().unwrap().look(), sellers::StoreLook::default());
         let plain = page(&c, &slug, None);
         assert!(plain.contains("<section class=\"wrap storefront\" style=\"--sacc:#22d3ee;\"") && !plain.contains("lk-") && !plain.contains("sf-welcome"), "{plain}");
-        // The form's choices, laid over what was there; anything that isn't a choice is the plain one.
+        // (release 57) The form's choices, laid over what was there: a background colour, the name's font, size and
+        // colour; anything that isn't a choice is the site's own.
         let mut f = sellers::LookForm::default();
-        for (k, v) in [("look_sent", "1"), ("look_bg", "glow"), ("look_name", "line"), ("look_tile", "huge"), ("look_note", "  Free shipping this week  ")] {
+        for (k, v) in [("look_sent", "1"), ("look_bg", "color"), ("look_bg_color", "#2A1440"), ("look_name_font", "serif"), ("look_name_size", "90"), ("look_name_color", "#FFD166")] {
             assert!(f.take(k, v));
         }
         assert!(!f.take("store_name", "x") && f.sent && !f.wants_photo());
         let look = f.over(&sellers::StoreLook::default(), None);
-        assert_eq!((look.bg.as_str(), look.name.as_str(), look.tile.as_str(), look.note.as_str()), ("glow", "line", "", "Free shipping this week"));
+        assert_eq!((look.bg.as_str(), look.bg_color.as_str(), look.name_font.as_str(), look.name_size, look.name_color.as_str()), ("color", "#2a1440", "serif", Some(72), "#ffd166"));
         sellers::set_look(&c, s, &look).unwrap();
         let html = page(&c, &slug, None);
-        assert!(html.contains("<section class=\"wrap storefront lk-bg-glow lk-name-line\" style=\"--sacc:#22d3ee;\"") && html.contains("<p class=\"sf-welcome\">Free shipping this week</p>"), "{html}");
-        // Its own photo behind the store: only one the site stored; "photo" without one is the plain background.
+        assert!(html.contains("<section class=\"wrap storefront lk-bg-color\" style=\"--sacc:#22d3ee;--sbgc:#2a1440;--snf:Georgia, Times New Roman, serif;--sns:72px;--snc:#ffd166;\""), "{html}");
+        // The old Store Design choices read as the site's own; a colour background without a colour is the site's own.
+        let old = sellers::StoreLook::parse(r#"{"bg":"glow","name":"line","tile":"l","note":"Free shipping"}"#);
+        assert_eq!(old, sellers::StoreLook::default());
+        assert_eq!(sellers::StoreLook { bg: "color".into(), ..Default::default() }.clean().bg, "");
+        // Its own photo behind the store: only one the site stored; "photo" without one is the site's own background.
         let mut f = sellers::LookForm::default();
         f.take("look_sent", "1");
         f.take("look_bg", "photo");
         assert!(f.wants_photo());
         assert_eq!(f.over(&look, None).bg, "", "no photo yet");
-        let with = f.over(&look, Some("/uploads/sbg1-abc_l.jpg"));
-        assert_eq!((with.bg.as_str(), with.photo.as_str(), with.name.as_str(), with.note.as_str()), ("photo", "/uploads/sbg1-abc_l.jpg", "line", "Free shipping this week"), "what the form didn't send stays");
+        let with = f.over(&look, Some("/uploads/sbg1-abc-hq.jpg"));
+        assert_eq!((with.bg.as_str(), with.photo.as_str(), with.name_font.as_str(), with.name_color.as_str()), ("photo", "/uploads/sbg1-abc-hq.jpg", "serif", "#ffd166"), "what the form didn't send stays");
+        assert_eq!(with.photo_m(), "/uploads/sbg1-abc-hq-m.jpg");
         assert!(sellers::StoreLook { bg: "photo".into(), photo: "/uploads/x.jpg');background:url(//evil".into(), ..Default::default() }.clean().photo.is_empty());
         assert_eq!(sellers::StoreLook::parse("not json"), sellers::StoreLook::default());
         sellers::set_look(&c, s, &with).unwrap();
         let html = page(&c, &slug, None);
-        assert!(html.contains("lk-bg-photo lk-name-line") && html.contains("--sbg:url('/uploads/sbg1-abc_l.jpg');"), "{html}");
+        assert!(html.contains("lk-bg-photo") && html.contains("--sbg:url('/uploads/sbg1-abc-hq.jpg');--sbgm:url('/uploads/sbg1-abc-hq-m.jpg');"), "{html}");
         // The vault's store has the same choices.
-        sellers::set_vault_look(&c, &sellers::StoreLook { bg: "dots".into(), tile: "l".into(), note: "New slabs every Friday".into(), ..Default::default() }).unwrap();
+        sellers::set_vault_look(&c, &sellers::StoreLook { bg: "color".into(), bg_color: "#102030".into(), name_font: "mono".into(), ..Default::default() }).unwrap();
         let v = vault_html(&c, "");
-        assert!(v.contains("class=\"wrap storefront vstore lk-bg-dots lk-tile-l\"") && v.contains("<p class=\"sf-welcome\">New slabs every Friday</p>"), "{v}");
+        assert!(v.contains("class=\"wrap storefront vstore lk-bg-color\"") && v.contains("--sbgc:#102030;--snf:ui-monospace"), "{v}");
     }
 
     /// Sharing (the owner, 19 Nov 2026): a binder, a store, a card or a post goes into a message as a small card of its

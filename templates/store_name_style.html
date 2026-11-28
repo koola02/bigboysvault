@@ -1,0 +1,18 @@
+{#- The store name's own font, size and colour (release 57, the owner, 28 Nov 2026: "Add Store name Font, size and
+    color"). Shared by a seller's Store settings and the vault's. Needs `look` (sellers::StoreLook) and `look_fonts`.
+    Size and colour stay "The Site's Own" until one is picked (their hidden fields are empty). static/store-look.js -#}
+<div class="st-pick st-namestyle">
+  <span class="st-pick-l">Store Name Style</span>
+  <div class="st-ns">
+    <label class="st-ns-f">Font
+      <select name="look_name_font" id="nameFont">{% for (k, n, stack) in look_fonts %}<option value="{{ k }}" data-stack="{{ stack }}"{% if *k == look.name_font %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    </label>
+    <div class="st-ns-f">Size
+      <span class="st-ns-in"><input type="range" id="nameSize" min="18" max="72" value="{{ look.size_or(44) }}" aria-label="Store Name Size"><output id="nameSizeOut">{% if let Some(v) = look.name_size %}{{ v }}px{% else %}Site's Own{% endif %}</output><button type="button" class="st-undo" data-undo="size" aria-label="Store Name Size: Back To The Site's Own" title="Back To The Site's Own">↺</button></span>
+      <input type="hidden" name="look_name_size" id="nameSizeVal" value="{% if let Some(v) = look.name_size %}{{ v }}{% endif %}">
+    </div>
+    <div class="st-ns-f">Colour
+      <span class="st-ns-in"><input type="color" id="nameColor" value="{{ look.name_color_or() }}" aria-label="Store Name Colour"><input type="text" class="st-hex" id="nameColorVal" name="look_name_color" value="{{ look.name_color }}" maxlength="7" placeholder="Site's Own" spellcheck="false" autocomplete="off" aria-label="Store Name Colour Code"><button type="button" class="st-undo" data-undo="ncolor" aria-label="Store Name Colour: Back To The Site's Own" title="Back To The Site's Own">↺</button></span>
+    </div>
+  </div>
+</div>

@@ -280,44 +280,76 @@ pub fn set_slug(c: &Connection, member_id: i64, slug: &str) -> rusqlite::Result<
 /// own tastes and effort"). The same choices for a seller's store and the vault's. Kept as JSON.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoreLook {
-    /// The page behind the store: "" plain, "glow", "dots" or "lines" (drawn in the store's colour), or "photo".
+    /// The page behind the store (release 57, the owner: "Store background has 2 options"): "" the site's own,
+    /// "color" (`bg_color`), or "photo" (`photo`). The old patterns (glow, dots, lines) read as the site's own.
     #[serde(default)]
     pub bg: String,
     /// The store's own background photo. It is kept while another background is chosen, so it can come back.
     #[serde(default)]
     pub photo: String,
-    /// The store's name: "" plain, "glow", or "line" (underlined), both in the store's colour.
+    /// The background colour, "#rrggbb".
+    #[serde(default)]
+    pub bg_color: String,
+    /// (retired in release 57 with the rest of Store Design: always empty now)
     #[serde(default)]
     pub name: String,
-    /// The cards on the store: "" standard, "l" large, "s" small.
     #[serde(default)]
     pub tile: String,
-    /// One line at the top of the store ("Free shipping this week").
     #[serde(default)]
     pub note: String,
+    /// The store name's font (a key of `STORE_FONTS`), size in pixels (18-72) and colour ("#rrggbb").
+    #[serde(default)]
+    pub name_font: String,
+    #[serde(default)]
+    pub name_size: Option<i64>,
+    #[serde(default)]
+    pub name_color: String,
 }
 
-pub const LOOK_BGS: [(&str, &str); 5] = [("", "Plain"), ("glow", "Glow"), ("dots", "Dots"), ("lines", "Lines"), ("photo", "Your Photo")];
-pub const LOOK_NAMES: [(&str, &str); 3] = [("", "Plain"), ("glow", "Glow"), ("line", "Underline")];
-pub const LOOK_TILES: [(&str, &str); 3] = [("", "Standard"), ("l", "Large"), ("s", "Small")];
+pub const LOOK_BGS: [(&str, &str); 3] = [("", "The Site's Own"), ("color", "A Colour"), ("photo", "A Photo")];
+/// Fonts a store's name can use: (key, name shown, CSS font stack). Fonts phones and computers already have.
+pub const STORE_FONTS: [(&str, &str, &str); 9] = [
+    ("", "The Site's Own", ""),
+    ("sans", "Clean Sans", "system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif"),
+    ("rounded", "Rounded", "ui-rounded, SF Pro Rounded, Arial Rounded MT Bold, Segoe UI, system-ui, sans-serif"),
+    ("serif", "Classic Serif", "Georgia, Times New Roman, serif"),
+    ("slab", "Slab", "Rockwell, Roboto Slab, Courier New, Georgia, serif"),
+    ("verdana", "Wide Sans", "Verdana, Geneva, sans-serif"),
+    ("trebuchet", "Humanist", "Trebuchet MS, Segoe UI, sans-serif"),
+    ("mono", "Typewriter", "ui-monospace, SF Mono, Consolas, Courier New, monospace"),
+    ("impact", "Poster", "Impact, Arial Black, Helvetica Neue, sans-serif"),
+];
+
+fn hex_colour(s: &str) -> String {
+    let t = s.trim().to_ascii_lowercase();
+    if t.len() == 7 && t.starts_with('#') && t[1..].chars().all(|c| c.is_ascii_hexdigit()) { t } else { String::new() }
+}
 
 impl StoreLook {
     /// From what was saved. Nothing, or something unreadable, is the plain look.
     pub fn parse(saved: &str) -> Self {
         serde_json::from_str::<Self>(saved).unwrap_or_default().clean()
     }
-    /// Only the choices there are, the note as one clean line, and a photo only from the site's own uploads.
+    /// Only the choices there are, colours as #rrggbb, and a photo only from the site's own uploads.
     pub fn clean(mut self) -> Self {
-        let pick = |v: &str, all: &[(&str, &str)]| if all.iter().any(|(k, _)| *k == v) { v.to_string() } else { String::new() };
-        self.bg = pick(&self.bg, &LOOK_BGS);
-        self.name = pick(&self.name, &LOOK_NAMES);
-        self.tile = pick(&self.tile, &LOOK_TILES);
-        self.note = members::clean_line(&self.note, 140);
+        if !LOOK_BGS.iter().any(|(k, _)| *k == self.bg) {
+            self.bg.clear();
+        }
+        self.bg_color = hex_colour(&self.bg_color);
+        self.name_color = hex_colour(&self.name_color);
+        if !STORE_FONTS.iter().any(|(k, _, _)| *k == self.name_font) {
+            self.name_font.clear();
+        }
+        self.name_size = self.name_size.map(|v| v.clamp(18, 72));
+        // Store Design's other choices are gone (release 57)
+        self.name.clear();
+        self.tile.clear();
+        self.note.clear();
         let safe = self.photo.starts_with("/uploads/") && self.photo.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'));
         if !safe {
             self.photo.clear();
         }
-        if self.bg == "photo" && self.photo.is_empty() {
+        if (self.bg == "photo" && self.photo.is_empty()) || (self.bg == "color" && self.bg_color.is_empty()) {
             self.bg.clear();
         }
         self
@@ -325,36 +357,65 @@ impl StoreLook {
     pub fn json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
     }
-    /// The classes the store's page carries (" lk-bg-glow lk-name-line lk-tile-l"); nothing for the plain look.
+    /// The classes the store's page carries (" lk-bg-color"); nothing for the site's own background.
     pub fn classes(&self) -> String {
+        if self.bg.is_empty() { String::new() } else { format!(" lk-bg-{}", self.bg) }
+    }
+    /// The store's own values for its page's style attribute: background colour, the name's font, size and colour.
+    pub fn style(&self) -> String {
         let mut s = String::new();
-        for (pre, v) in [("lk-bg-", &self.bg), ("lk-name-", &self.name), ("lk-tile-", &self.tile)] {
-            if !v.is_empty() {
-                s.push(' ');
-                s.push_str(pre);
-                s.push_str(v);
-            }
+        if self.bg == "color" {
+            s.push_str(&format!("--sbgc:{};", self.bg_color));
+        }
+        if let Some((_, _, stack)) = STORE_FONTS.iter().find(|(k, _, _)| !k.is_empty() && *k == self.name_font) {
+            s.push_str(&format!("--snf:{stack};"));
+        }
+        if let Some(px) = self.name_size {
+            s.push_str(&format!("--sns:{px}px;"));
+        }
+        if !self.name_color.is_empty() {
+            s.push_str(&format!("--snc:{};", self.name_color));
         }
         s
     }
     pub fn has_note(&self) -> bool {
-        !self.note.is_empty()
+        false
     }
     /// The background is the store's own photo.
     pub fn has_photo(&self) -> bool {
         self.bg == "photo" && !self.photo.is_empty()
     }
+    /// The phone's copy of a background photo (photos from release 57 on have one beside them), or nothing.
+    pub fn photo_m(&self) -> String {
+        match self.photo.strip_suffix("-hq.jpg") {
+            Some(base) if self.has_photo() => format!("{base}-hq-m.jpg"),
+            _ => String::new(),
+        }
+    }
+    /// The name size to show in the settings (the site's own when none was picked).
+    pub fn size_or(&self, def: i64) -> i64 {
+        self.name_size.unwrap_or(def)
+    }
+    /// The colour the settings' colour box starts on.
+    pub fn bg_color_or(&self) -> String {
+        if self.bg_color.is_empty() { "#1b2f57".into() } else { self.bg_color.clone() }
+    }
+    pub fn name_color_or(&self) -> String {
+        if self.name_color.is_empty() { "#ffffff".into() } else { self.name_color.clone() }
+    }
 }
 
-/// The Store design fields of a settings form (`look_sent`, `look_bg`, `look_name`, `look_tile`, `look_note`), for a
-/// seller's Store settings and the vault's alike.
+/// The store look fields of a settings form (`look_sent`, `look_bg`, `look_bg_color`, `look_name_font`,
+/// `look_name_size`, `look_name_color`), for a seller's Store settings and the vault's alike.
 #[derive(Default)]
 pub struct LookForm {
     pub sent: bool,
     bg: Option<String>,
-    name: Option<String>,
-    tile: Option<String>,
-    note: Option<String>,
+    bg_color: Option<String>,
+    name_font: Option<String>,
+    /// "" puts it back to the site's own size
+    name_size: Option<String>,
+    name_color: Option<String>,
 }
 
 impl LookForm {
@@ -363,9 +424,10 @@ impl LookForm {
         match key {
             "look_sent" => self.sent = true,
             "look_bg" => self.bg = Some(v.to_string()),
-            "look_name" => self.name = Some(v.to_string()),
-            "look_tile" => self.tile = Some(v.to_string()),
-            "look_note" => self.note = Some(v.to_string()),
+            "look_bg_color" => self.bg_color = Some(v.to_string()),
+            "look_name_font" => self.name_font = Some(v.to_string()),
+            "look_name_size" => self.name_size = Some(v.to_string()),
+            "look_name_color" => self.name_color = Some(v.to_string()),
             _ => return false,
         }
         true
@@ -379,9 +441,11 @@ impl LookForm {
         StoreLook {
             bg: self.bg.clone().unwrap_or_else(|| was.bg.clone()),
             photo: new_photo.map(str::to_string).unwrap_or_else(|| was.photo.clone()),
-            name: self.name.clone().unwrap_or_else(|| was.name.clone()),
-            tile: self.tile.clone().unwrap_or_else(|| was.tile.clone()),
-            note: self.note.clone().unwrap_or_else(|| was.note.clone()),
+            bg_color: self.bg_color.clone().unwrap_or_else(|| was.bg_color.clone()),
+            name_font: self.name_font.clone().unwrap_or_else(|| was.name_font.clone()),
+            name_size: match &self.name_size { Some(v) => v.trim().parse::<i64>().ok(), None => was.name_size },
+            name_color: self.name_color.clone().unwrap_or_else(|| was.name_color.clone()),
+            ..Default::default()
         }
         .clean()
     }

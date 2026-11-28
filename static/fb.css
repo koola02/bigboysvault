@@ -3266,3 +3266,64 @@ html { touch-action: manipulation; }
 .lk-hint { color: var(--muted); font-size: .75rem; line-height: 1.4; }
 .lk-demo .lk-in { flex-wrap: wrap; }
 @media (max-width: 699px) { .lk-grid { grid-template-columns: 1fr; } .lk-acts { width: 100%; } .lk-acts .btn { flex: 1 1 auto; } }
+
+/* ---------- Release 57: a store's own background (a colour or a photo) and its name's font, size and colour ---------- */
+.storefront.lk-bg-color:not(#_a)::before { background: var(--sbgc); filter: none; inset: 0; }
+.storefront.lk-bg-photo:not(#_a)::before { inset: 0; background: linear-gradient(rgba(8,12,28,.30), rgba(8,12,28,.52)), var(--sbg) center / cover no-repeat; filter: none; }
+@media (max-width: 699px) { .storefront.lk-bg-photo:not(#_a)::before { background: linear-gradient(rgba(8,12,28,.30), rgba(8,12,28,.52)), var(--sbgm, var(--sbg)) center / cover no-repeat; } }
+.storefront .sf-who .h1:not(#_a):not(#_b) { font-family: var(--snf, var(--display)); color: var(--snc, var(--text)); }
+.storefront[style*="--sns"] .sf-who .h1:not(#_a):not(#_b) { font-size: min(var(--sns), 11vw); line-height: 1.08; }
+
+/* Store settings (the owner: "Each of these options should have a line divider so its not confusing"): a line
+   between every option, uploads as buttons, the name's style, the background's two options and the draft preview */
+.st-rows:not(#_a) { gap: 0; }
+.st-rows > *:not([hidden]) { padding: 14px 0; }
+.st-rows > *:not([hidden]) + *:not([hidden]) { border-top: 1px solid var(--line); }
+.st-rows > *:first-child { padding-top: 4px; }
+.st-form .st-borders { padding-bottom: 6px; }
+.st-up { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.st-upbtn { align-self: flex-start; gap: 8px; cursor: pointer; }
+.st-upbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.st-ns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.2fr); gap: 12px 16px; }
+.st-ns-f { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font: 600 .8125rem/1.2 var(--font); }
+.st-ns-f select { min-height: 40px; }
+.st-ns-in { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-ns-in input[type="range"] { flex: 1; min-width: 0; accent-color: var(--acc-fill); }
+.st-ns-in output { flex: none; min-width: 66px; color: var(--text); font-weight: 700; text-align: right; }
+.st-ns-in input[type="color"] { flex: none; width: 44px; height: 38px; padding: 2px; border: 0; border-radius: 8px; background: rgba(255,255,255,.08); cursor: pointer; }
+.st-hex:not(#_a) { flex: 1; min-width: 0; min-height: 38px; padding: 0 10px; font: 600 .9375rem/1 ui-monospace, Consolas, monospace; text-transform: lowercase; }
+.st-undo { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.07); color: var(--muted); cursor: pointer; }
+.st-undo:hover { background: rgba(255,255,255,.14); color: var(--text); }
+.st-bgopts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.st-bgopt { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px 12px; border-radius: var(--r-lg); background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer; transition: box-shadow .15s, background .15s; }
+.st-bgopt:hover { background: rgba(255,255,255,.07); }
+.st-bgopt:has(input:checked) { background: rgba(var(--acc-rgb), .12); box-shadow: inset 0 0 0 2px var(--acc-fill); }
+.st-bgopt:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.st-bgopt-pic { flex: none; width: 52px; height: 52px; border-radius: 10px; background: #1b2f57 center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.st-bgopt-photo:not([style]) { background: repeating-linear-gradient(45deg, rgba(255,255,255,.08) 0 6px, transparent 6px 12px), #22305a; }
+.st-bgopt-site { background: url("/static/img/bg/art-narrow.svg?v=1") center / 220% auto, #0e1630; }
+.st-bgopt-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.st-bgopt-t b { color: var(--text); font-size: .9375rem; }
+.st-bgopt-t small { color: var(--muted); font-size: .8125rem; }
+.st-bgrow { display: flex; flex-direction: column; gap: 8px; }
+.st-bgrow[hidden] { display: none; }
+.st-draft { display: flex; align-items: center; justify-content: center; min-height: 150px; padding: 22px 16px; border-radius: var(--r-lg); background: url("/static/img/bg/art-wide.svg?v=1") center / 900px auto, #0e1630; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.st-draft.lk-bg-color { background: var(--sbgc); }
+.st-draft.lk-bg-photo { background: linear-gradient(rgba(8,12,28,.30), rgba(8,12,28,.52)), var(--sbg) center / cover no-repeat; }
+.st-draft-card { display: flex; align-items: center; gap: 16px; max-width: 100%; padding: 16px 22px 16px 16px; border-radius: var(--r-lg); background: rgba(21,31,58,.9); box-shadow: 0 0 0 2px var(--sacc, rgba(120,150,215,.4)), 0 12px 30px rgba(0,0,0,.35); }
+.st-draft-av .av { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; font-size: 1.75rem; }
+.st-draft-av .av-logo { object-fit: contain; background: #fff; }
+.st-draft-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.st-draft-t small { color: #c6cee2; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.st-draft-name { overflow-wrap: anywhere; color: var(--snc, #f4f1ea); font: 800 min(var(--sns, 36px), 9vw)/1.05 var(--snf, var(--display)); }
+@media (max-width: 699px) {
+  .st-ns { grid-template-columns: 1fr; }
+  .st-bgopts { grid-template-columns: 1fr; }
+  .st-draft-card { padding: 12px 14px 12px 12px; gap: 12px; }
+  .st-draft-av .av { width: 56px; height: 56px; }
+}
+/* a store with its own background: the site's page background (and its artwork, or the admin's Site Look) steps aside */
+html:has(.storefront[class*="lk-bg-"]) body:not(#_a):not(#_b):not(#_c) { background: none !important; }
+html:has(.storefront.lk-bg-color) { background: var(--sbgc-page, #0e1630); }
+/* the upload buttons: the arrow beside the words */
+.st-upbtn:not(#_a):not(#_b) { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; color: var(--btn-text, #fff); font: 700 .875rem/1 var(--font); }
