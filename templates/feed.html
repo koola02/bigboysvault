@@ -23,10 +23,20 @@
       <span class="hero-plinth" aria-hidden="true"></span>
     </div>
   </section>
-  {# The showcase: the admin's hand-picked cards. With no cards the row is there for admins only, to pick some. #}
-  <section class="stories" aria-label="The Showcase"{% if stories.is_empty() %} data-full-only{% endif %}>
-    {% for s in stories %}<a class="story" href="{{ s.url }}"><img src="{{ s.img }}" {% if loop.index > 5 %}loading="lazy" {% endif %}decoding="async" alt=""><span class="av sm"><img src="/static/img/logo-sm-144.png?v=1" alt=""></span><b>{{ s.title }}</b></a>{% endfor %}
-    <a class="story add edit" href="/admin/showcase" data-full-only><span class="plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></span><b>{% if stories.is_empty() %}Pick Showcase Cards{% else %}Edit Showcase{% endif %}</b></a>
+  {#- Release 54 (the owner, 28 Nov 2026: "Replace the highlighted cards section at the top with similar header hero ...
+      (only until the headline)"): a signed-in trainer's feed opens with the hero's headline and its three cards. -#}
+  <section class="hero hero-mini" data-me-only aria-label="Big Boys Vault">
+    <div class="hero-txt">
+      <p class="hero-eyebrow"><img src="/static/img/logo-sm-144.png?v=1" width="22" height="22" alt="">Pokémon TCG Community &amp; Marketplace</p>
+      <h2 class="hero-h"><span>Your Collection.</span> <span>Your Community.</span> <span class="hero-em">Your Vault.</span></h2>
+    </div>
+    <div class="hero-stage" aria-hidden="true">
+      <span class="hero-glow"></span>
+      <figure class="hero-card c1"><img src="/static/img/hero/pikachu-360.webp" width="360" height="503" alt="" decoding="async"></figure>
+      <figure class="hero-card c3"><img src="/static/img/hero/mew-360.webp" width="360" height="503" alt="" decoding="async"></figure>
+      <figure class="hero-card c2"><img src="/static/img/hero/charizard-360.webp" width="360" height="503" alt="" decoding="async"></figure>
+      <span class="hero-plinth"></span>
+    </div>
   </section>
   <section class="box composer" data-me-only>
     <div class="composer-top"><span class="av" data-my-face></span><button type="button" class="composer-ask" data-compose>What did you pull today?</button></div>

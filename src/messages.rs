@@ -27,7 +27,7 @@ use tokio::sync::watch;
 
 const VAULT_NAME: &str = "Big Boys Vault";
 const VAULT_AVATAR: &str = "/static/img/logo-sm-144.png?v=1";
-const VOICE_MAX_BYTES: usize = 3 * 1024 * 1024;
+pub(crate) const VOICE_MAX_BYTES: usize = 3 * 1024 * 1024;
 /// A call that nobody picked up stops ringing after this long.
 const RING_SECS: i64 = 45;
 /// How long a call's messages are kept for a page that hasn't asked for them yet.
@@ -697,7 +697,7 @@ pub struct VoiceQs {
 }
 
 /// What kind of recording this is, from its first bytes (never from what the browser says).
-fn audio_ext(b: &[u8]) -> Option<&'static str> {
+pub(crate) fn audio_ext(b: &[u8]) -> Option<&'static str> {
     if b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
         Some("webm")
     } else if b.starts_with(b"OggS") {

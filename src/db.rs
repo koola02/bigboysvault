@@ -812,6 +812,11 @@ pub fn conditions_for_sale(c: &Connection) -> rusqlite::Result<Vec<String>> {
     Ok(out)
 }
 
+/// `list` with every matching card at once (Stores > Cards mixes them with the stores' own).
+pub fn list_all(c: &Connection, q: &Query) -> rusqlite::Result<Vec<Product>> {
+    Ok(list_n(c, q, 100_000, false)?.0)
+}
+
 pub fn list_with_hidden(c: &Connection, q: &Query) -> rusqlite::Result<(Vec<Product>, i64)> {
     list_n(c, q, PAGE_SIZE, true)
 }

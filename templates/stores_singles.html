@@ -1,0 +1,13 @@
+{#- Stores > Cards (release 54, the owner, 28 Nov 2026): every single for sale, four to a row on a computer and a tablet,
+    two on a phone, each in its own frame with its details under it and the store it's from. The stores' highlighted
+    cards first, then the rest in today's order (src/store.rs singles). -#}
+{% for s in singles %}<article class="box sg-tile{% if s.top %} sg-top{% endif %}">
+  <a class="sg-pic" href="{{ s.c.href }}" data-float data-c="{{ s.c.cond_class }}"><img src="{{ s.c.image }}" width="245" height="342" loading="lazy" decoding="async" alt="{{ s.c.title }}"></a>
+  <div class="sg-info">
+    <a class="sg-t" href="{{ s.c.href }}" data-float>{{ s.c.title }}</a>
+    {% if !s.c.set.is_empty() %}<p class="sg-set">{{ s.c.set }}</p>{% endif %}
+    <p class="sg-row">{% if !s.c.price.is_empty() %}<b class="sg-price">{{ s.c.price }}</b>{% else %}<b class="sg-price sg-offer">Make An Offer</b>{% endif %}{% if !s.c.cond.is_empty() %}<span class="sg-cond" data-c="{{ s.c.cond_class }}">{{ s.c.cond }}</span>{% endif %}</p>
+    <a class="sg-store" href="{{ s.store_url }}">{% if !s.avatar.is_empty() %}<img class="av{% if s.logo %} av-logo{% endif %}" src="{{ s.avatar }}" width="20" height="20" alt="" loading="lazy">{% endif %}<span>{{ s.store }}</span></a>
+  </div>
+</article>
+{% endfor %}{% if more > 0 %}<a class="btn ghost sg-more" href="/stores/cards?from={{ more }}" data-from="{{ more }}">Show More</a>{% endif %}

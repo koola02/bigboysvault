@@ -3,13 +3,13 @@
 {% block content %}
 {#- Release 50 (the owner, 28 Nov 2026): Stores is where a signed-in trainer lands. A discovery hero first, then three
     parts under it: Stores (every store's showcase), Cards (every single for sale) and Search (the search and its
-    options). Cards and Search are the card finder (static/finder-boot.js), at their own addresses so they can be shared. -#}
+    options). Cards is a server-made list (src/store.rs singles; release 54) and Search the card finder (static/finder-boot.js), at their own addresses so they can be shared. -#}
 <section class="wrap stores-page st-v-{{ tab }}">
   {#- (the card finder names the page's first heading after what is searched: on Cards and Search it gets a hidden one, so the hero keeps its own words) -#}
-  {% if tab != "stores" %}<h1 class="sr">{% if tab == "cards" %}Singles{% else %}Search{% endif %}</h1>{% endif %}
+  {% if tab == "search" %}<h1 class="sr">Search</h1>{% endif %}
   <header class="st-hero">
     <div class="st-hero-txt">
-      {% if tab == "stores" %}<h1 class="st-hero-h">Discover Collector Stores</h1>{% else %}<h2 class="st-hero-h">Discover Collector Stores</h2>{% endif %}
+      {% if tab != "search" %}<h1 class="st-hero-h">Discover Collector Stores</h1>{% else %}<h2 class="st-hero-h">Discover Collector Stores</h2>{% endif %}
       <p class="st-hero-p">Explore Pokémon card collections, find trusted sellers, and discover cards worth adding to your vault.</p>
     </div>
     <div class="st-hero-act">{% if let Some(u) = me %}{% if u.seller %}<a class="btn" href="{{ u.store_url() }}">My Store</a>{% endif %}{% else %}<a class="btn" href="/join">Open A Store</a><a class="btn ghost" href="/login">Log In</a>{% endif %}</div>
@@ -29,8 +29,11 @@
     {% for s in stores %}{% include "stores_card.html" %}{% endfor %}
   </div>
   {% endif %}
+  {% else if tab == "cards" %}
+  <h2 class="st-sec-h">Singles</h2>
+  {% if singles.is_empty() %}<p class="empty">No store has cards on sale yet.</p>
+  {% else %}<div class="sg-grid">{% include "stores_singles.html" %}</div>{% endif %}
   {% else %}
-  <h2 class="st-sec-h">{% if tab == "cards" %}Singles{% else %}Search{% endif %}</h2>
   <div id="finder" class="fd fd-{{ tab }}"></div>
   <noscript><p class="empty"><a href="/all">See Every Card For Sale</a></p></noscript>
   {% endif %}
@@ -38,8 +41,10 @@
 {% if tab == "stores" %}
 {#- Each store's owner (a full admin, for the vault's) chooses what it shows here: static/binder-tools.js. -#}
 {% if me.is_some() %}<script src="/static/binder-tools.js?v=11" defer></script>{% endif %}
+{% else if tab == "cards" %}
+<script src="/static/stores-cards.js?v=1" defer></script>
 {% else %}
-<script type="module" src="/static/finder-boot.js?v=14"></script>
+<script type="module" src="/static/finder-boot.js?v=16"></script>
 <script src="/static/browser-ai.js?v=4" defer></script>
 {% endif %}
 {% endblock %}

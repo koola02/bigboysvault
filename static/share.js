@@ -16,6 +16,7 @@
     link: '<path d="M10 13a5 5 0 0 0 7.100 0l3-3a5 5 0 0 0-7.100-7.100l-1.500 1.500"/><path d="M14 11a5 5 0 0 0-7.100 0l-3 3a5 5 0 0 0 7.100 7.100l1.500-1.500"/>',
     more: '<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.200 3-5 6-5s5.400 1.800 6 5"/><circle cx="17" cy="9" r="2.600"/><path d="M16 14.200c2.600.200 4.400 1.800 5 4.800"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
   const toast = (msg, bad) => {
@@ -57,6 +58,17 @@
       close();
       if (window.bbvDM && window.bbvDM.share) window.bbvDM.share(ref); else location.href = '/login';
     }, 'sh-main');
+    // (release 54) Into Vault Chat, for everyone there to see.
+    if (ref) row('people', 'Share In Vault Chat', async () => {
+      close();
+      try {
+        const r = await fetch('/chat/messages', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ text: '', card: { share: ref } }) });
+        if (r.status === 401) { location.href = '/login'; return; }
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "That didn't share. Please try again.");
+        toast('Shared In Vault Chat');
+      } catch (e) { toast(e.message, true); }
+    });
     if (navigator.share && touch()) {
       // A phone: its own share menu lists Messenger, Viber and whatever else is on it.
       row('bolt', 'Messenger And Other Apps', async () => {

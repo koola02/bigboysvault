@@ -1986,6 +1986,105 @@ struct StoresPage {
     me: Option<Member>,
     /// Which part of the page shows under the hero: "stores", "cards" (every single for sale) or "search".
     tab: &'static str,
+    /// Cards: the first page of every single for sale (see `singles`).
+    singles: Vec<Single>,
+    /// Where the next page of singles starts (0: there's no more).
+    more: usize,
+}
+
+/// Stores > Cards, a page at a time after the first (static/stores-cards.js asks for them).
+#[derive(Template)]
+#[template(path = "stores_singles.html")]
+struct SinglesPart {
+    singles: Vec<Single>,
+    more: usize,
+}
+
+/// One card for sale on Stores > Cards: the card, and the store it's from.
+pub(crate) struct Single {
+    pub c: Highlight,
+    pub store: String,
+    pub store_url: String,
+    pub avatar: String,
+    pub logo: bool,
+    /// One of its store's highlighted cards (they come first).
+    pub top: bool,
+}
+
+/// How many singles Stores > Cards shows at a time (four rows of four on a computer, a multiple of two on a phone).
+const SINGLES_PAGE: usize = 48;
+
+/// Today, in the Philippines: the number that shuffles Stores > Cards, the same all day for everyone.
+fn shuffle_day() -> u64 {
+    ((crate::unix_now() + 8 * 3600) / 86_400) as u64
+}
+
+/// A card's place in today's shuffle (splitmix64 of the day and the card).
+fn shuffle_rank(day: u64, key: &str) -> u64 {
+    let mut z = day.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Lists taken in turn, one from each (the release 54 mix: no store fills the page while others wait).
+fn take_turns(mut lists: Vec<Vec<Single>>) -> Vec<Single> {
+    let mut out = vec![];
+    lists.iter_mut().for_each(|l| l.reverse());
+    loop {
+        let mut any = false;
+        for l in lists.iter_mut() {
+            if let Some(x) = l.pop() {
+                out.push(x);
+                any = true;
+            }
+        }
+        if !any {
+            return out;
+        }
+    }
+}
+
+/// Every single for sale on Stores > Cards (the owner, 28 Nov 2026): each store's highlighted cards first, then every
+/// other card for sale from every store, in a fresh order each day, the stores taking turns. Sold, reserved and
+/// out-of-stock cards, cards without a photo and stores their sellers hid are left out.
+pub(crate) fn singles(c: &rusqlite::Connection, brand: &str) -> rusqlite::Result<Vec<Single>> {
+    let day = shuffle_day();
+    let shuffle = |v: &mut Vec<(String, Single)>| v.sort_by_cached_key(|(k, _)| shuffle_rank(day, k));
+    let (mut tops, mut rests): (Vec<(String, Vec<Single>)>, Vec<(String, Vec<Single>)>) = (vec![], vec![]);
+    // the vault's
+    {
+        let picked: Vec<String> = sellers::featured(c, 0)?.map(|f| f.cards).unwrap_or_default();
+        let favs: Vec<Product> = vault_highlights(c, &picked)?.into_iter().filter(|p| p.has_image()).collect();
+        let q = db::Query { collection: None, q: String::new(), sort: "newest".into(), cond: String::new(), in_stock: true, page: 0 };
+        let one = |p: &Product, top: bool| Single { c: vault_highlight(p, 360), store: brand.to_string(), store_url: VAULT_STORE.into(), avatar: "/static/img/logo-sm-144.png?v=1".into(), logo: true, top };
+        let mut top: Vec<(String, Single)> = favs.iter().map(|p| (format!("v{}", p.id), one(p, true))).collect();
+        let mut rest: Vec<(String, Single)> = db::list_all(c, &q)?.iter().filter(|p| p.available && p.has_image() && !favs.iter().any(|f| f.id == p.id)).map(|p| (format!("v{}", p.id), one(p, false))).collect();
+        shuffle(&mut top);
+        shuffle(&mut rest);
+        tops.push(("v".into(), top.into_iter().map(|x| x.1).collect()));
+        rests.push(("v".into(), rest.into_iter().map(|x| x.1).collect()));
+    }
+    // every trainer's store
+    for (m, _, _) in sellers::directory(c)?.into_iter().filter(|(m, _, _)| !m.store_hidden) {
+        let listings: Vec<MemberCard> = sellers::storefront_listings(c, m.id)?.into_iter().filter(|k| k.status == "Active" && !k.image.is_empty()).collect();
+        let picked: Vec<String> = sellers::featured(c, m.id)?.map(|f| f.cards).unwrap_or_default();
+        let favs = seller_highlights(&picked, &listings);
+        let (name, url, pic) = (m.store_title(), m.store_url(), m.store_pic().to_string());
+        let one = |k: &MemberCard, top: bool| Single { c: seller_highlight(m.id, k, false), store: name.clone(), store_url: url.clone(), avatar: pic.clone(), logo: false, top };
+        let mut top: Vec<(String, Single)> = favs.iter().filter(|k| !k.image.is_empty()).map(|k| (format!("s{}", k.id), one(k, true))).collect();
+        let mut rest: Vec<(String, Single)> = listings.iter().filter(|k| !favs.iter().any(|f| f.id == k.id)).map(|k| (format!("s{}", k.id), one(k, false))).collect();
+        shuffle(&mut top);
+        shuffle(&mut rest);
+        tops.push((format!("m{}", m.id), top.into_iter().map(|x| x.1).collect()));
+        rests.push((format!("m{}", m.id), rest.into_iter().map(|x| x.1).collect()));
+    }
+    // the stores take turns in today's order
+    tops.sort_by_cached_key(|(k, _)| shuffle_rank(day, k));
+    rests.sort_by_cached_key(|(k, _)| shuffle_rank(day, k));
+    let mut out = take_turns(tops.into_iter().map(|x| x.1).collect());
+    out.extend(take_turns(rests.into_iter().map(|x| x.1).collect()));
+    Ok(out)
 }
 
 /// How many cards a store shows off on Stores: one large and a 3 × 3 grid beside it.
@@ -2193,22 +2292,40 @@ pub(crate) fn store_cards(c: &rusqlite::Connection, brand: &str) -> rusqlite::Re
 }
 
 pub async fn directory(State(app): State<App>, h: HeaderMap) -> Res {
-    stores_page(app, h, "stores").await
+    stores_page(app, h, "stores", 0).await
 }
 /// GET /stores/cards: the Stores page with every single for sale under its hero.
-pub async fn directory_cards(State(app): State<App>, h: HeaderMap) -> Res {
-    stores_page(app, h, "cards").await
+pub async fn directory_cards(State(app): State<App>, h: HeaderMap, Query(q): Query<SinglesQs>) -> Res {
+    let from = q.from.unwrap_or(0);
+    if q.part.is_some() {
+        let singles = with_db(&app, move |c| {
+            let brand = chrome(c)?.brand;
+            singles(c, &brand)
+        })
+        .await?;
+        let more = if from + SINGLES_PAGE < singles.len() { from + SINGLES_PAGE } else { 0 };
+        let singles = singles.into_iter().skip(from).take(SINGLES_PAGE).collect();
+        return Ok(html(render(SinglesPart { singles, more })?));
+    }
+    stores_page(app, h, "cards", from).await
+}
+
+#[derive(Deserialize)]
+pub struct SinglesQs {
+    from: Option<usize>,
+    /// Only the cards (static/stores-cards.js), not the whole page.
+    part: Option<u8>,
 }
 /// GET /stores/search: the Stores page with the search and its options under its hero.
 pub async fn directory_search(State(app): State<App>, h: HeaderMap) -> Res {
-    stores_page(app, h, "search").await
+    stores_page(app, h, "search", 0).await
 }
 
-async fn stores_page(app: App, h: HeaderMap, tab: &'static str) -> Res {
+async fn stores_page(app: App, h: HeaderMap, tab: &'static str, from: usize) -> Res {
     let me = crate::community::current(&app, &h).await?;
     let (mut nav, stores) = with_db(&app, move |c| {
         let nav = chrome(c)?;
-        let stores = store_cards(c, &nav.brand)?;
+        let stores = if tab == "stores" { store_cards(c, &nav.brand)? } else { vec![] };
         Ok((nav, stores))
     })
     .await?;
@@ -2219,8 +2336,17 @@ async fn stores_page(app: App, h: HeaderMap, tab: &'static str) -> Res {
         kind: "website",
         ..Default::default()
     };
-    let stores = if tab == "stores" { stores } else { vec![] };
-    Ok(html(render(StoresPage { nav, stores, me, tab })?))
+    let (stores, singles, more) = match tab {
+        "stores" => (stores, vec![], 0),
+        "cards" => {
+            let brand = nav.brand.clone();
+            let all = with_db(&app, move |c| singles(c, &brand)).await?;
+            let more = if from + SINGLES_PAGE < all.len() { from + SINGLES_PAGE } else { 0 };
+            (vec![], all.into_iter().skip(from).take(SINGLES_PAGE).collect(), more)
+        }
+        _ => (vec![], vec![], 0),
+    };
+    Ok(html(render(StoresPage { nav, stores, me, tab, singles, more })?))
 }
 
 // ---------- what a store features on the Stores page: chosen where it shows (static/binder-tools.js) ----------
@@ -4202,8 +4328,27 @@ mod tests {
     }
 
     fn stores_html(c: &rusqlite::Connection) -> String {
-        let html = render(StoresPage { nav: chrome(c).unwrap(), stores: store_cards(c, "Big Boys Vault").unwrap(), me: None, tab: "stores" });
+        let html = render(StoresPage { nav: chrome(c).unwrap(), stores: store_cards(c, "Big Boys Vault").unwrap(), me: None, tab: "stores", singles: vec![], more: 0 });
         html.unwrap()
+    }
+
+    /// (release 54) Stores > Cards: only cards for sale, each once, the same order all day, the stores taking turns.
+    #[test]
+    fn singles_are_for_sale_once_each_and_take_turns() {
+        let c = db();
+        vault(&c);
+        let all = singles(&c, "Big Boys Vault").unwrap();
+        let hrefs: Vec<&str> = all.iter().map(|s| s.c.href.as_str()).collect();
+        let mut uniq = hrefs.clone();
+        uniq.sort();
+        uniq.dedup();
+        assert_eq!(uniq.len(), hrefs.len(), "{hrefs:?}");
+        assert!(all.iter().all(|s| !s.top && s.store == "Big Boys Vault" && s.store_url == "/store/vault"));
+        assert_eq!(hrefs, singles(&c, "Big Boys Vault").unwrap().iter().map(|s| s.c.href.as_str()).collect::<Vec<_>>());
+        let one = |n: &str| Single { c: Highlight { href: n.into(), image: String::new(), title: String::new(), set: String::new(), symbol: String::new(), cond: String::new(), cond_class: "", price: String::new() }, store: String::new(), store_url: String::new(), avatar: String::new(), logo: false, top: false };
+        let mixed = take_turns(vec![vec![one("a1"), one("a2"), one("a3")], vec![one("b1")], vec![one("c1"), one("c2")]]);
+        assert_eq!(mixed.iter().map(|s| s.c.href.as_str()).collect::<Vec<_>>(), ["a1", "b1", "c1", "a2", "c2", "a3"]);
+        assert_ne!(shuffle_rank(1, "v1"), shuffle_rank(2, "v1"));
     }
 
     #[test]

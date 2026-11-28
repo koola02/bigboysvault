@@ -2261,6 +2261,8 @@ pub async fn admin_action(State(app): State<App>, h: HeaderMap, Path(id): Path<i
 pub struct ChatHub {
     version: tokio::sync::watch::Sender<u64>,
     online: moka::sync::Cache<String, ()>,
+    /// (release 54) The signed-in trainers with the chat open, for the list of who's here.
+    people: moka::sync::Cache<i64, ()>,
     waiting: tokio::sync::Semaphore,
 }
 
@@ -2269,6 +2271,7 @@ impl ChatHub {
         Self {
             version: tokio::sync::watch::channel(1).0,
             online: moka::sync::Cache::builder().max_capacity(5000).time_to_live(std::time::Duration::from_secs(45)).build(),
+            people: moka::sync::Cache::builder().max_capacity(5000).time_to_live(std::time::Duration::from_secs(45)).build(),
             waiting: tokio::sync::Semaphore::new(120),
         }
     }
@@ -2318,7 +2321,10 @@ pub async fn ask_page(State(app): State<App>, Query(q): Query<PartQs>) -> Res {
 }
 
 fn chat_json(m: &ChatMessage) -> Value {
-    json!({ "id": m.id, "member": m.member_id, "name": m.name, "avatar": m.avatar, "role": m.role, "text": m.text, "at": m.created_at, "tags": members::tag_list(&m.tags) })
+    let card: Value = if m.card.is_empty() { Value::Null } else { serde_json::from_str(&m.card).unwrap_or(Value::Null) };
+    let mentions: Value = serde_json::from_str(&m.mentions).unwrap_or(json!([]));
+    json!({ "id": m.id, "member": m.member_id, "name": m.name, "avatar": m.avatar, "role": m.role, "text": m.text, "at": m.created_at, "tags": members::tag_list(&m.tags),
+            "kind": m.kind, "card": card, "media": m.media, "thumb": m.media_thumb, "secs": m.secs, "mentions": mentions })
 }
 
 #[derive(Deserialize)]
@@ -2331,9 +2337,12 @@ pub struct ChatQs {
     c: Option<String>,
 }
 
-pub async fn chat_messages(State(app): State<App>, Query(q): Query<ChatQs>) -> Res {
+pub async fn chat_messages(State(app): State<App>, h: HeaderMap, Query(q): Query<ChatQs>) -> Res {
     if let Some(window) = q.c.as_deref().filter(|c| !c.is_empty() && c.len() <= 32) {
         app.chat.online.insert(window.to_string(), ());
+        if let Some(m) = current(&app, &h).await? {
+            app.chat.people.insert(m.id, ());
+        }
     }
     let mut retry = 0;
     if let Some(seen) = q.v {
@@ -2364,7 +2373,62 @@ pub async fn chat_messages(State(app): State<App>, Query(q): Query<ChatQs>) -> R
 
 #[derive(Deserialize)]
 pub struct ChatPost {
+    #[serde(default)]
     text: String,
+    /// A card or anything else shared (the share menu's "Share In Vault Chat"): as a private message takes it.
+    #[serde(default)]
+    card: Option<crate::messages::CardRef>,
+    /// The trainers the words mention ("@Name"), picked from the list as they typed.
+    #[serde(default)]
+    mentions: Vec<i64>,
+}
+
+/// The trainers a message mentions: only those picked whose "@Name" is still in the words, five at most, never the writer.
+fn chat_mentions(c: &rusqlite::Connection, me: i64, text: &str, ids: &[i64]) -> rusqlite::Result<Vec<(i64, String)>> {
+    let mut out: Vec<(i64, String)> = vec![];
+    let low = text.to_lowercase();
+    for id in ids.iter().copied().filter(|i| *i != me).take(10) {
+        if out.len() >= 5 || out.iter().any(|(x, _)| *x == id) {
+            continue;
+        }
+        if let Some(p) = members::get(c, id)?.filter(|p| !p.blocked && p.profile_ok) {
+            if low.contains(&format!("@{}", p.name.to_lowercase())) {
+                out.push((p.id, p.name.clone()));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Writes a chat message and tells the trainers it mentions (as Likes, comments and replies are told).
+fn chat_save(c: &rusqlite::Connection, m: &Member, mut new: members::ChatNew, ids: &[i64], now: i64) -> rusqlite::Result<i64> {
+    let named = chat_mentions(c, m.id, &new.text, ids)?;
+    new.mentions = if named.is_empty() { String::new() } else { json!(named.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>()).to_string() };
+    let id = members::chat_post_new(c, m.id, &new, now)?;
+    for (who, _) in &named {
+        let short: String = new.text.chars().take(90).collect();
+        marcuru_rs::sellers::notify_from(c, *who, m.id, "social", &format!("chat-mention-{who}"), &format!("{} mentioned you in Vault Chat: “{short}”", m.name), &format!("/chat#m{id}"))?;
+    }
+    Ok(id)
+}
+
+/// The chat's limits for one trainer: not too fast, and not the same words twice in a row.
+async fn chat_may_post(app: &App, id: i64, text: &str) -> Result<Option<Response>, (StatusCode, String)> {
+    let (now, t2) = (crate::unix_now(), text.to_string());
+    let (minute, hour, last) = with_db(app, move |c| Ok((members::chat_recent_count(c, id, now - 30)?, members::chat_recent_count(c, id, now - 3600)?, members::chat_last_text(c, id, now - 60)?))).await?;
+    if minute >= 12 || hour >= 300 {
+        return Ok(Some(fail(StatusCode::TOO_MANY_REQUESTS, "You're typing faster than the vault can read. Wait a few seconds and try again.")));
+    }
+    if !t2.is_empty() && last.as_deref() == Some(t2.as_str()) {
+        return Ok(Some(fail(StatusCode::CONFLICT, "You just said that.")));
+    }
+    Ok(None)
+}
+
+/// Room left in the vault's photo space (the chat's photos and voice messages count with every other photo).
+async fn chat_room(app: &App) -> Result<bool, (StatusCode, String)> {
+    let used = with_db(app, |c| Ok(members::photo_bytes(c)? + marcuru_rs::dm::media_bytes(c)? + members::chat_media_bytes(c)?)).await?;
+    Ok(used < photo_cap_mb() * 1024 * 1024)
 }
 
 pub async fn chat_post(State(app): State<App>, h: HeaderMap, Json(req): Json<ChatPost>) -> Res {
@@ -2373,20 +2437,121 @@ pub async fn chat_post(State(app): State<App>, h: HeaderMap, Json(req): Json<Cha
         Err(r) => return Ok(r),
     };
     let text = members::clean_text(&req.text, members::CHAT_MAX);
-    if text.is_empty() {
+    let card_ref = req.card.filter(|r| r.share.is_some() || r.vault.is_some() || r.card.is_some());
+    if text.is_empty() && card_ref.is_none() {
         return Ok(fail(StatusCode::BAD_REQUEST, "Write something first."));
     }
-    let (id, now, t2) = (m.id, crate::unix_now(), text.clone());
-    let (minute, hour, last) = with_db(&app, move |c| Ok((members::chat_recent_count(c, id, now - 30)?, members::chat_recent_count(c, id, now - 3600)?, members::chat_last_text(c, id, now - 60)?))).await?;
-    if minute >= 12 || hour >= 300 {
-        return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "You're typing faster than the vault can read. Wait a few seconds and try again."));
+    if let Some(r) = chat_may_post(&app, m.id, &text).await? {
+        return Ok(r);
     }
-    if last.as_deref() == Some(text.as_str()) {
-        return Ok(fail(StatusCode::CONFLICT, "You just said that."));
-    }
-    let new_id = with_db(&app, move |c| members::chat_post(c, id, &t2, now)).await?;
+    let now = crate::unix_now();
+    let ids = req.mentions;
+    let saved = with_db(&app, move |c| {
+        let mut new = members::ChatNew { kind: "text".into(), text, ..Default::default() };
+        if let Some(r) = card_ref {
+            // Anything the share menu shares, or any card on the site: a copy, so the message keeps showing it as it was.
+            let copy = match r.share.as_deref() {
+                Some(s) => crate::messages::share_copy(c, s)?,
+                None => crate::messages::card_copy(c, &r)?.map(|(_, v)| v),
+            };
+            let Some(copy) = copy else { return Ok(None) };
+            new.kind = "card".into();
+            new.card = copy.to_string();
+        }
+        Ok(Some(chat_save(c, &m, new, &ids, now)?))
+    })
+    .await?;
+    let Some(new_id) = saved else { return Ok(fail(StatusCode::BAD_REQUEST, "That isn't here any more.")) };
     app.chat.changed();
     Ok(ok(json!({ "ok": true, "id": new_id })))
+}
+
+/// POST /chat/photo (a "photo" form field, and "text" for words with it): a photo in Vault Chat, made smaller and
+/// re-made from its pixels, as in a private chat.
+pub async fn chat_photo(State(app): State<App>, h: HeaderMap, mut mp: Multipart) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if let Some(r) = chat_may_post(&app, m.id, "").await? {
+        return Ok(r);
+    }
+    if !chat_room(&app).await? {
+        return Ok(fail(StatusCode::INSUFFICIENT_STORAGE, "The vault's photo space is full right now. Words still work."));
+    }
+    let (mut bytes, mut text, mut ids) = (None, String::new(), vec![]);
+    while let Some(f) = mp.next_field().await.map_err(|_| (StatusCode::BAD_REQUEST, "That photo didn't upload.".to_string()))? {
+        match f.name() {
+            Some("photo") => bytes = Some(f.bytes().await.map_err(|_| (StatusCode::BAD_REQUEST, "That photo didn't upload.".to_string()))?.to_vec()),
+            Some("text") => text = members::clean_text(&f.text().await.unwrap_or_default(), members::CHAT_MAX),
+            Some("mentions") => ids = f.text().await.unwrap_or_default().split(',').filter_map(|x| x.trim().parse::<i64>().ok()).take(10).collect(),
+            _ => {}
+        }
+    }
+    let Some(bytes) = bytes.filter(|b| !b.is_empty()) else { return Ok(fail(StatusCode::BAD_REQUEST, "That photo didn't upload.")) };
+    let dir = PathBuf::from(&*app.uploads);
+    let stem = format!("chat-{}{}", members::temp_password(), members::temp_password());
+    let (path, thumb, size) = match gated(move || store_photo(bytes, dir, stem)).await? {
+        Ok((l, s, _, _, size)) => (l, s, size),
+        Err(e) if e == TOO_BIG => return Ok(fail(StatusCode::BAD_REQUEST, "That photo is too big. Please use a smaller one.")),
+        Err(_) => return Ok(fail(StatusCode::BAD_REQUEST, "That photo couldn't be read. Try a JPEG or PNG.")),
+    };
+    let now = crate::unix_now();
+    let id = with_db(&app, move |c| chat_save(c, &m, members::ChatNew { kind: "photo".into(), text, media: path, media_thumb: thumb, bytes: size, ..Default::default() }, &ids, now)).await?;
+    app.chat.changed();
+    Ok(ok(json!({ "ok": true, "id": id })))
+}
+
+#[derive(Deserialize)]
+pub struct ChatVoiceQs {
+    secs: Option<i64>,
+}
+
+/// POST /chat/voice?secs=: a voice message in Vault Chat, the recording itself as the body (3 minutes at most).
+pub async fn chat_voice(State(app): State<App>, h: HeaderMap, Query(q): Query<ChatVoiceQs>, body: axum::body::Bytes) -> Res {
+    let m = match acting(&app, &h).await? {
+        Ok(m) => m,
+        Err(r) => return Ok(r),
+    };
+    if body.len() < 200 || body.len() > crate::messages::VOICE_MAX_BYTES {
+        return Ok(fail(StatusCode::BAD_REQUEST, "That recording is empty or too long (3 minutes at most)."));
+    }
+    let Some(ext) = crate::messages::audio_ext(&body) else { return Ok(fail(StatusCode::BAD_REQUEST, "That recording couldn't be read.")) };
+    if let Some(r) = chat_may_post(&app, m.id, "").await? {
+        return Ok(r);
+    }
+    if !chat_room(&app).await? {
+        return Ok(fail(StatusCode::INSUFFICIENT_STORAGE, "The vault's space is full right now. Words still work."));
+    }
+    let name = format!("chat-v{}{}.{ext}", members::temp_password(), members::temp_password());
+    let size = body.len() as i64;
+    tokio::fs::write(PathBuf::from(&*app.uploads).join(&name), &body).await.map_err(ise)?;
+    let (secs, now) = (q.secs.unwrap_or(0).clamp(1, 180), crate::unix_now());
+    let id = with_db(&app, move |c| chat_save(c, &m, members::ChatNew { kind: "voice".into(), media: format!("/uploads/{name}"), secs, bytes: size, ..Default::default() }, &[], now)).await?;
+    app.chat.changed();
+    Ok(ok(json!({ "ok": true, "id": id })))
+}
+
+/// GET /chat/here: the trainers with Vault Chat open now (the staff first, then by name), and how many are reading
+/// without signing in.
+pub async fn chat_here(State(app): State<App>) -> Res {
+    app.chat.people.run_pending_tasks();
+    let ids: Vec<i64> = app.chat.people.iter().map(|(k, _)| *k).collect();
+    let windows = app.chat.here();
+    let mut list = with_db(&app, move |c| {
+        let mut out = vec![];
+        for id in ids.into_iter().take(200) {
+            if let Some(p) = members::get(c, id)?.filter(|p| !p.blocked && p.profile_ok) {
+                out.push(p);
+            }
+        }
+        Ok(out)
+    })
+    .await?;
+    list.sort_by(|a, b| a.role.is_empty().cmp(&b.role.is_empty()).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    let people: Vec<Value> = list.iter().map(|p| json!({ "id": p.id, "name": p.name, "avatar": p.avatar, "initial": p.initial(), "role": p.role, "url": format!("/trainers/{}", p.id) })).collect();
+    let guests = windows.saturating_sub(people.len() as u64);
+    Ok(ok(json!({ "people": people, "guests": guests })))
 }
 
 /// Your own messages are yours to delete. Staff can delete anyone's, and moderators don't overrule other staff.

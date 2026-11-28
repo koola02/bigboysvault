@@ -1,17 +1,31 @@
 <section class="chat" data-chat data-card-title="Vault Chat">
   <header class="chat-head">
     <h1 class="h1">Vault Chat</h1>
-    <p class="chat-live" aria-live="off"><i aria-hidden="true"></i><span data-online>Connecting</span></p>
+    {#- (release 54) tap it to see who's in the chat: their pages, a message, or an @mention -#}
+    <button type="button" class="chat-live" data-here-btn aria-expanded="false" aria-controls="chatHere"><i aria-hidden="true"></i><span data-online>Connecting</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   </header>
+  <div class="chat-here" id="chatHere" data-here hidden>
+    <p class="chat-here-h">Here Now</p>
+    <ul class="chat-here-l" data-here-list></ul>
+  </div>
   <div class="chat-log" data-log role="log" aria-label="Messages" tabindex="0">
     <button type="button" class="linkbtn chat-older" data-older hidden>Show Earlier Messages</button>
     <div data-list></div>
   </div>
   <button type="button" class="chat-new" data-new hidden>New Messages ↓</button>
+  <ul class="chat-at" data-at role="listbox" aria-label="Mention Someone" hidden></ul>
   <form class="chat-form" data-form hidden>
-    <textarea data-text rows="1" maxlength="500" placeholder="Say Something To The Vault" aria-label="Your Message" enterkeyhint="send"></textarea>
+    <label class="dm-ib chat-ib" title="Take A Photo" aria-label="Take A Photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><input type="file" accept="image/*" capture="environment" data-photo hidden></label>
+    <label class="dm-ib chat-ib" title="Send A Photo From Your Gallery" aria-label="Send A Photo From Your Gallery"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><input type="file" accept="image/*" data-photo hidden></label>
+    <button type="button" class="dm-ib chat-ib" data-rec title="Voice Message" aria-label="Record A Voice Message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
+    <textarea data-text rows="1" maxlength="500" placeholder="Say Something, Or Type @ To Mention Someone" aria-label="Your Message" enterkeyhint="send" aria-autocomplete="list"></textarea>
     <button class="btn chat-send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"/></svg><span>Send</span></button>
   </form>
+  <div class="chat-recbar" data-recbar hidden>
+    <button type="button" class="dm-ib chat-ib" data-rec-x aria-label="Cancel Recording"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
+    <span class="chat-rec-dot" aria-hidden="true"></span><span class="chat-rec-t" data-rec-t>0:00</span><span class="chat-rec-l">Recording…</span>
+    <button type="button" class="btn chat-send" data-rec-go aria-label="Send Voice Message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"/></svg><span>Send</span></button>
+  </div>
   <p class="chat-note" data-note hidden></p>
   <div class="chat-join" data-join hidden>
     <p>Everyone can read along. Register to join in. It takes a few seconds and there's no email.</p>

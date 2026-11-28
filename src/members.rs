@@ -476,6 +476,23 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
             c.execute_batch(&format!("ALTER TABLE member_cards ADD COLUMN {col} {def}"))?;
         }
     }
+    // (release 54) Vault Chat carries what a private chat does: photos, voice messages, shared cards, and the trainers
+    // a message mentions (their numbers, comma-separated).
+    for (col, def) in [
+        ("kind", "TEXT NOT NULL DEFAULT 'text'"),
+        ("card", "TEXT NOT NULL DEFAULT ''"),
+        ("media", "TEXT NOT NULL DEFAULT ''"),
+        ("media_thumb", "TEXT NOT NULL DEFAULT ''"),
+        ("secs", "INTEGER NOT NULL DEFAULT 0"),
+        ("bytes", "INTEGER NOT NULL DEFAULT 0"),
+        ("mentions", "TEXT NOT NULL DEFAULT ''"),
+    ] {
+        let table: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='chat_messages'", [], |r| r.get(0))?;
+        let there: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('chat_messages') WHERE name=?1", [col], |r| r.get(0))?;
+        if table == 1 && there == 0 {
+            c.execute_batch(&format!("ALTER TABLE chat_messages ADD COLUMN {col} {def}"))?;
+        }
+    }
     // Whether a sign-in was "remember me", kept rather than guessed from the time it has left.
     // Sign-ins from before this column with more than a month left were remembered ones.
     let there: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('member_sessions') WHERE name='remember'", [], |r| r.get(0))?;
@@ -2296,16 +2313,46 @@ pub struct ChatMessage {
     pub created_at: i64,
     pub worth: f64,
     pub tags: String,
+    pub kind: String,
+    pub card: String,
+    pub media: String,
+    pub media_thumb: String,
+    pub secs: i64,
+    pub mentions: String,
 }
 
-const CHAT_COLS: &str = concat!("h.id,h.member_id,m.name,CASE WHEN m.profile_ok=1 THEN m.avatar ELSE '' END,m.role,m.stars,h.text,h.created_at,", worth_sql!(), ",m.tags");
+const CHAT_COLS: &str = concat!("h.id,h.member_id,m.name,CASE WHEN m.profile_ok=1 THEN m.avatar ELSE '' END,m.role,m.stars,h.text,h.created_at,", worth_sql!(), ",m.tags,h.kind,h.card,h.media,h.media_thumb,h.secs,h.mentions");
 
 fn map_chat(r: &Row) -> rusqlite::Result<ChatMessage> {
-    Ok(ChatMessage { id: r.get(0)?, member_id: r.get(1)?, name: r.get(2)?, avatar: r.get(3)?, role: r.get(4)?, stars: r.get(5)?, text: r.get(6)?, created_at: r.get(7)?, worth: r.get(8)?, tags: r.get(9)? })
+    Ok(ChatMessage {
+        id: r.get(0)?, member_id: r.get(1)?, name: r.get(2)?, avatar: r.get(3)?, role: r.get(4)?, stars: r.get(5)?, text: r.get(6)?, created_at: r.get(7)?, worth: r.get(8)?, tags: r.get(9)?,
+        kind: r.get(10)?, card: r.get(11)?, media: r.get(12)?, media_thumb: r.get(13)?, secs: r.get(14)?, mentions: r.get(15)?,
+    })
+}
+
+/// What a new chat message carries besides its words (release 54): a photo, a voice message or a shared card, and who it mentions.
+#[derive(Clone, Debug, Default)]
+pub struct ChatNew {
+    pub kind: String,
+    pub text: String,
+    pub card: String,
+    pub media: String,
+    pub media_thumb: String,
+    pub secs: i64,
+    pub bytes: i64,
+    pub mentions: String,
 }
 
 pub fn chat_post(c: &Connection, member_id: i64, text: &str, now: i64) -> rusqlite::Result<i64> {
-    c.execute("INSERT INTO chat_messages(member_id,text,created_at) VALUES(?1,?2,?3)", rusqlite::params![member_id, text, now])?;
+    chat_post_new(c, member_id, &ChatNew { kind: "text".into(), text: text.into(), ..Default::default() }, now)
+}
+
+pub fn chat_post_new(c: &Connection, member_id: i64, n: &ChatNew, now: i64) -> rusqlite::Result<i64> {
+    let kind = if n.kind.is_empty() { "text" } else { n.kind.as_str() };
+    c.execute(
+        "INSERT INTO chat_messages(member_id,text,created_at,kind,card,media,media_thumb,secs,bytes,mentions) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        rusqlite::params![member_id, n.text, now, kind, n.card, n.media, n.media_thumb, n.secs, n.bytes, n.mentions],
+    )?;
     let id = c.last_insert_rowid();
     if id % 200 == 0 {
         c.execute("DELETE FROM chat_messages WHERE id<=?1", [id - CHAT_KEEP])?;
@@ -2344,6 +2391,11 @@ pub fn chat_author(c: &Connection, id: i64) -> rusqlite::Result<Option<(i64, Str
 
 pub fn chat_hide(c: &Connection, id: i64) -> rusqlite::Result<usize> {
     c.execute("UPDATE chat_messages SET hidden=1 WHERE id=?1", [id])
+}
+
+/// How much room the chat's photos and voice messages take (with the other photos, against the vault's photo space).
+pub fn chat_media_bytes(c: &Connection) -> rusqlite::Result<i64> {
+    c.query_row("SELECT COALESCE(SUM(bytes),0) FROM chat_messages", [], |r| r.get(0))
 }
 
 pub fn chat_recent_count(c: &Connection, member_id: i64, since: i64) -> rusqlite::Result<i64> {

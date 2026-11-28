@@ -11,7 +11,7 @@
    buttons and badges navy with white words (--acc-fill); accent words navy on the page, a light navy-blue in the boxes. */
 :root {
   color-scheme: light;
-  --bg: #f7f3ec; --surface: #dde2eb; --surface-2: #d0d7e3; --surface-3: #c3cbda;
+  --bg: #f7f3ec; --surface: rgba(21,31,58,.86); --surface-2: rgba(42,56,94,.86); --surface-3: rgba(58,74,118,.86);
   --line: rgba(26,34,56,.12); --line-2: rgba(26,34,56,.2); --fill: rgba(26,34,56,.05);
   --text: #18203a; --muted: #4a5268; --faint: #646c82;
   --gold: #1f3a6b; --gold-hi: #2c4f93; --gold-lo: #142a52; --gold-ink: #ffffff;
@@ -30,13 +30,10 @@
   --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
   --hd-h: 56px; --bt-h: 60px; --rail: 300px; --feed: 1088px; --ctl: 40px;
   --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.2,.9,.3,1.15);
-  --shadow: 0 1px 2px rgba(20,26,44,.14), 0 4px 14px rgba(20,26,44,.06); --shadow-pop: 0 14px 32px rgba(20,26,44,.28), 0 2px 6px rgba(20,26,44,.14);
+  --shadow: 0 1px 2px rgba(15,22,42,.16), 0 6px 18px rgba(15,22,42,.12); --shadow-pop: 0 14px 32px rgba(20,26,44,.28), 0 2px 6px rgba(20,26,44,.14);
   --tone: 148, 158, 174; --tone-mix: 52%;
 }
 /* the boxes: their own words, lines and accents, light on the dark fill */
-.rr-ask,
-.storefront.lk-bg-photo,
-html:has(.storefront.lk-bg-photo) .fb-foot,
 .hd,
 .hd-search,
 svg.pk-ring,
@@ -469,14 +466,14 @@ button.kpi:hover,
 .arc-saved,
 .arc-rows li,
 .arc-rank {
-  color-scheme: light; color: var(--text); --bg: #e8ecf2;
-  --text: #18203a; --muted: #454d63; --faint: #575f75;
-  --line: rgba(26,34,56,.14); --line-2: rgba(26,34,56,.24); --fill: rgba(26,34,56,.06);
-  --gold: #1f3a6b; --gold-hi: #1a3263; --gold-lo: #142a52; --gold-tint: rgba(31,58,107,.12); --gold-edge: rgba(31,58,107,.38);
-  --acc-fill: #1f3a6b; --acc-fill-hi: #2c4f93; --acc-rgb: 31,58,107;
-  --steel: #575f75; --steel-hi: #454d63; --steel-lo: #b7c0d0; --teal: #1f7a8c;
-  --steel-plate: linear-gradient(160deg, rgba(26,34,56,.04), rgba(26,34,56,.01));
-  --ok: #1f8a54; --bad: #c0392b; --tone-mix: 52%;
+  color-scheme: dark; color: var(--text); --bg: #121a31;
+  --text: #f4f1ea; --muted: #cdd5e6; --faint: #aab4cc;
+  --line: rgba(150,178,232,.2); --line-2: rgba(150,178,232,.32); --fill: rgba(255,255,255,.07);
+  --gold: #b3cbf7; --gold-hi: #d6e3fd; --gold-lo: #7f9de0; --gold-tint: rgba(140,175,240,.16); --gold-edge: rgba(160,190,245,.5);
+  --acc-fill: #3a64b8; --acc-fill-hi: #4874c9; --acc-rgb: 140,175,240;
+  --steel: #aab4cc; --steel-hi: #c2cadc; --steel-lo: #33406a; --teal: #6fd8e8;
+  --steel-plate: linear-gradient(160deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
+  --ok: #7ee2a8; --bad: #ff9c8e; --tone-mix: 100%;
 }
 [data-c="nm"] { --tone: 52, 211, 153; } [data-c="lp"] { --tone: 251, 191, 36; } [data-c="mp"] { --tone: 255, 150, 110; }
 [data-c="hp"] { --tone: 248, 113, 113; } [data-c="dm"] { --tone: 239, 80, 95; } [data-c="gr"] { --tone: 239, 200, 115; } [data-c="sl"] { --tone: 167, 139, 250; }
@@ -1228,7 +1225,7 @@ body:has(.storefront[class*="lk-bg-"]) { background: none; }
 .storefront.lk-bg-glow::before { background: radial-gradient(90% 58% at 50% 0, color-mix(in srgb, var(--sacc) 32%, transparent), transparent 72%), radial-gradient(60% 46% at 100% 100%, color-mix(in srgb, var(--sacc) 16%, transparent), transparent 72%); }
 .storefront.lk-bg-dots::before { background: radial-gradient(color-mix(in srgb, var(--sacc) 38%, transparent) 1.2px, transparent 1.8px) 0 0 / 22px 22px; }
 .storefront.lk-bg-lines::before { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sacc) 14%, transparent) 0 2px, transparent 2px 18px); }
-.storefront.lk-bg-photo::before { inset: -24px; background: linear-gradient(rgba(8,10,16,.8), rgba(8,10,16,.9)), var(--sbg) center / cover no-repeat; filter: blur(7px); }
+.storefront.lk-bg-photo::before { inset: -24px; background: linear-gradient(rgba(247,243,236,.9), rgba(247,243,236,.95)), var(--sbg) center / cover no-repeat; filter: blur(7px); }
 .storefront.lk-name-glow .sf-who .h1 { text-shadow: 0 0 24px color-mix(in srgb, var(--sacc) 85%, transparent), 0 0 3px color-mix(in srgb, var(--sacc) 70%, transparent); }
 .storefront.lk-name-line .sf-who .h1 { text-decoration: underline; text-decoration-color: var(--sacc); text-decoration-thickness: 4px; text-underline-offset: 7px; }
 /* The welcome note: one line of the store's own, marked in its colour. */
@@ -2812,7 +2809,7 @@ dialog.pp::backdrop { background: rgba(3,4,10,.72); }
 }
 @media (prefers-reduced-motion: reduce) { .hero-card::after { animation: none; } }
 /* (release 50) a store with its own photo behind it: the page under the photo is dark too, like the photo's veil */
-html:has(.storefront.lk-bg-photo), html:has(.storefront.lk-bg-photo) body { background: #16181f; }
+
 
 /* ---------- Release 50: Stores, where a signed-in trainer lands (the owner, 28 Nov 2026). A discovery hero; Stores | Cards |
    Search under it; each store a header (picture, name, its cards and place, Visit Store) over its showcase: one large
@@ -2881,15 +2878,13 @@ html:has(.storefront.lk-bg-photo), html:has(.storefront.lk-bg-photo) body { back
 .pf-tabs:not(#_a):not(#_b),
 .sf-head:not(#_a):not(#_b),
 .mgr-bar:not(#_a):not(#_b),
-html:has(.storefront.lk-bg-photo) .fb-foot:not(#_a):not(#_b),
 .hd *:not(#_a):not(#_b),
 .bt *:not(#_a):not(#_b),
 .mn-head *:not(#_a):not(#_b),
 .tp-head *:not(#_a):not(#_b),
 .pf-tabs *:not(#_a):not(#_b),
 .sf-head *:not(#_a):not(#_b),
-.mgr-bar *:not(#_a):not(#_b),
-html:has(.storefront.lk-bg-photo) .fb-foot *:not(#_a):not(#_b) {
+.mgr-bar *:not(#_a):not(#_b) {
   color-scheme: dark;
   --bg: #16181f; --surface: #1d2029; --surface-2: #272b35; --surface-3: #323743;
   --text: #f4f1ea; --muted: #c6cad6; --faint: #a2a7b6;
@@ -2906,14 +2901,13 @@ html:has(.storefront.lk-bg-photo) .fb-foot *:not(#_a):not(#_b) {
 .tp-head:not(#_a):not(#_b),
 .pf-tabs:not(#_a):not(#_b),
 .sf-head:not(#_a):not(#_b),
-.mgr-bar:not(#_a):not(#_b),
-html:has(.storefront.lk-bg-photo) .fb-foot:not(#_a):not(#_b) { color: var(--text); }
+.mgr-bar:not(#_a):not(#_b) { color: var(--text); }
 /* the menu window: the page's own colour under its dark heading */
 html.menu-open .fb-left { background: #f7f3ec; }
 /* the menu's heading strip: dark, across the top of the menu window */
 html.menu-open .mn-head:not(#_a):not(#_b) { margin: -8px -8px 8px; padding: 14px 16px; background: #1d2029; }
 /* a store with its own photo behind it: words on the photo light; its boxes as everywhere else */
-.storefront.lk-bg-photo:not(#_a) { --text: #f4f1ea; --muted: #c6cad6; --faint: #a2a7b6; --gold: #a9c3f5; --gold-hi: #d3e1fd; --ok: #7ee2a8; color: var(--text); }
+
 
 /* ---------- Release 53: a store's header as its own online store's hero (the owner, 28 Nov 2026: "Redesign each Store
    Profile to look and function like a personal e-commerce store website, NOT a Facebook-style profile"). A tall cover:
@@ -2953,3 +2947,172 @@ html.menu-open .mn-head:not(#_a):not(#_b) { margin: -8px -8px 8px; padding: 14px
   .sf-link:not(#_a) { padding: 0 8px; font-size: .875rem; gap: 6px; }
   .sf-link + .sf-link::before { left: -2px; }
 }
+
+/* ---------- Release 54: the navy panels' edge, the warm white page under every store, the feed flush, the search's
+   filters as one row of dropdowns, the feed's own hero ---------- */
+.box, .st-card, .seller-card, .post, .fd-tools, .sf-card, .dm-page, .alerts-card, .detail-side, .tr-card { border-color: rgba(120,150,215,.35); }
+.box:not(#_a), .st-card:not(#_a) { box-shadow: 0 0 0 1px rgba(120,150,215,.32), var(--shadow); }
+
+/* the feed: one column of posts with no space between them, a hairline between each */
+.stack.feed > :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)) + :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)) { margin-top: -16px; border-top-left-radius: 0; border-top-right-radius: 0; border-top: 1px solid rgba(150,178,232,.22); }
+.stack.feed > :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)):has(+ :is(.post, .vault-unit, section.box:not(.composer):not(.welcome))) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* the feed's own hero for a signed-in trainer: the visitor's hero up to its headline */
+.hero.hero-mini { padding: 10px 8px 6px; gap: 16px; }
+.hero-mini .hero-h { margin-bottom: 0; font-size: clamp(1.75rem, 7.4cqi, 3.1rem); }
+.hero-mini .hero-stage { height: 270px; }
+.hero-mini .hero-card { width: min(36%, 176px); } .hero-mini .hero-card.c2 { width: min(40%, 196px); }
+@media (max-width: 699px) { .hero.hero-mini { padding: 12px 14px 0; } .hero-mini .hero-stage { height: min(60vw, 250px); } }
+/* the search (Stores > Search, release 54, the owner): "Search" over one field with a magnifier; under it the filters as
+   plain words with thin separators (Sold By | Condition | Finish | Language | Price), the one open or in use in the accent
+   colour and underlined, its options dropping down under it; Sort By on the same line at the right; then the filters in
+   use as small tags, each with an x to take it off (only while there are any). */
+.fd-search .fd-tools:not(#_a) { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 12px; overflow: visible; max-height: none; padding: 16px 18px 14px; }
+@media (min-width: 900px) { .fd.fd-search { display: block; } .fd-search .fd-tools:not(#_a) { position: relative; top: auto; margin-bottom: 14px; } }
+.fd-search .fd-adv:not(#_a) { order: -1; width: 100%; }
+.fd-search .fd-adv-h { display: block; margin-bottom: 8px; font: 800 1.125rem/1.2 var(--font); letter-spacing: -.01em; }
+.fd-search .fd-adv-h small { display: none; }
+.fd-search .fd-bar { width: 100%; align-items: center; }
+.fd-search .fd-field { position: relative; flex: 1; min-height: 46px; padding: 6px 14px 6px 44px; border-radius: 12px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px var(--line-2); }
+.fd-search .fd-field::before { content: ""; position: absolute; left: 15px; top: 50%; width: 18px; height: 18px; margin-top: -9px; background: var(--muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3Cpath d='M15.5 15.5L21 21' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3Cpath d='M15.5 15.5L21 21' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.fd-search .fd-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--gold-edge); }
+.fd-search .fd-field:focus-within::before { background: var(--gold); }
+.fd-search .fd-field input[type="text"]::placeholder { color: var(--faint); }
+.fd-search .fd-tok.dup { display: none; }
+.fd-search .fd-go { min-height: 46px; padding: 0 20px; border-radius: 12px; }
+/* the filters' line */
+.fd-search details.fd-filters:not(#_a) { display: block; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.fd-search details.fd-filters > summary { display: none; }
+.fd-search .fd-f-rows:not(#_a) { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.fd-search .fd-show { display: none; }
+.fd-search :is(.fd-sold, .fd-frow):not(#_a) { position: static; display: flex; flex-direction: row; align-items: center; gap: 0; flex: none; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.fd-search :is(.fd-sold, .fd-frow) + :is(.fd-sold, .fd-frow):not(:has(.fd-sort))::before { content: ""; flex: none; width: 1px; height: 14px; margin: 0 2px; background: var(--line-2); }
+.fd-search :is(.fd-sold, .fd-frow) > .fd-flabel, .fd-search .fd-fhead > .fd-flabel { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--muted); font: 600 .9375rem/1 var(--font); cursor: pointer; user-select: none; white-space: nowrap; transition: color .15s; }
+.fd-search :is(.fd-sold, .fd-frow):first-child > .fd-flabel { padding-left: 2px; }
+.fd-search :is(.fd-sold, .fd-frow) > .fd-flabel:hover, .fd-search .fd-fhead > .fd-flabel:hover { color: var(--text); }
+.fd-search :is(.fd-sold, .fd-frow) > .fd-flabel::after, .fd-search .fd-fhead > .fd-flabel::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); opacity: .7; transition: transform .15s; }
+.fd-search .fd-flabel[data-n]:not([data-n="0"]), .fd-search .open > .fd-flabel, .fd-search .open > .fd-fhead > .fd-flabel { color: var(--gold-hi); }
+.fd-search .fd-flabel[data-n]:not([data-n="0"])::before, .fd-search .open > .fd-flabel::before, .fd-search .open > .fd-fhead > .fd-flabel::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 1px; background: var(--gold); }
+.fd-search :is(.fd-sold, .fd-frow):first-child > .fd-flabel::before { left: 2px !important; }
+.fd-search .open > .fd-flabel::after, .fd-search .open > .fd-fhead > .fd-flabel::after { transform: rotate(-135deg); margin-top: 3px; }
+.fd-search .fd-fhead { display: contents; }
+.fd-search .fd-fhead .fd-tipw { display: none; }
+/* a filter's options: a panel under it */
+.fd-search :is(.fd-sold, .fd-frow) > :is(.fd-binders, .fd-opts, .fd-price) { display: none; position: absolute; z-index: 30; left: 12px; right: 12px; top: calc(100% - 4px); max-height: 60vh; overflow: auto; padding: 12px; border-radius: 14px; background: #18223f; box-shadow: 0 0 0 1px rgba(150,178,232,.3), 0 18px 40px rgba(10,16,34,.35); }
+.fd-search .open > :is(.fd-binders, .fd-opts, .fd-price) { display: flex; flex-wrap: wrap; gap: 8px; }
+.fd-search .open > .fd-binders { flex-direction: row; }
+.fd-search .open > .fd-price { align-items: center; gap: 14px; }
+.fd-search .open > .fd-price .fd-range { flex: 1; }
+@media (min-width: 900px) { .fd-search :is(.fd-sold, .fd-frow):not(#_a) { position: relative; } .fd-search :is(.fd-sold, .fd-frow) > :is(.fd-binders, .fd-opts, .fd-price) { left: 0; right: auto; top: 100%; min-width: 340px; max-width: 640px; } .fd-search .fd-frow > .fd-price { min-width: 420px; } }
+/* Sort By: plain words and a quiet menu, on the same line, at the right */
+.fd-search .fd-frow:has(.fd-sort):not(#_a) { gap: 8px; margin-left: auto; }
+.fd-search .fd-sort { display: block; margin: 0; }
+.fd-search .fd-frow:has(.fd-sort) > .fd-flabel:not(#_a) { padding: 0; color: var(--muted); font-weight: 500; cursor: default; }
+.fd-search .fd-frow:has(.fd-sort) > .fd-flabel::after, .fd-search .fd-frow:has(.fd-sort) > .fd-flabel::before { content: none !important; }
+.fd-search .fd-sort select:not(#_a) { min-height: 34px; padding: 0 30px 0 12px; border-radius: 10px; background-color: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text); font: 600 .875rem/1 var(--font); }
+/* the filters in use, as tags */
+.fd-search .fd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fd-search .fd-tags[hidden] { display: none; }
+.fd-search .fd-tag { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px 0 12px; border: 0; border-radius: var(--pill); background: rgba(var(--acc-rgb), .16); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), .38); color: var(--gold-hi); font: 600 .8125rem/1 var(--font); cursor: pointer; }
+.fd-search .fd-tag i { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: .75rem; line-height: 1; background: rgba(255,255,255,.1); }
+.fd-search .fd-tag:hover i { background: rgba(255,255,255,.22); }
+.fd-search .fd-tags-clear { min-height: 30px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: 600 .8125rem/1 var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 699px) {
+  .fd-search .fd-tools:not(#_a) { padding: 14px 14px 12px; }
+  .fd-search .fd-go { padding: 0 14px; }
+  .fd-search :is(.fd-sold, .fd-frow) > .fd-flabel, .fd-search .fd-fhead > .fd-flabel { padding: 0 7px; font-size: .8125rem; }
+  .fd-search :is(.fd-sold, .fd-frow) > .fd-flabel::after, .fd-search .fd-fhead > .fd-flabel::after { display: none; }
+  .fd-search .fd-f-rows:not(#_a) { flex-wrap: wrap; justify-content: space-between; }
+  .fd-search :is(.fd-sold, .fd-frow) + :is(.fd-sold, .fd-frow):not(:has(.fd-sort))::before { margin: 0; }
+  .fd-search .fd-flabel[data-n]:not([data-n="0"])::before, .fd-search .open > .fd-flabel::before, .fd-search .open > .fd-fhead > .fd-flabel::before { left: 7px; right: 7px; }
+  .fd-search .fd-frow:has(.fd-sort):not(#_a) { width: 100%; margin-left: 0; padding-top: 4px; border-top: 1px solid var(--line); }
+  .fd-search .fd-frow:has(.fd-sort) .fd-sort { flex: 1; } .fd-search .fd-sort select:not(#_a) { width: 100%; }
+}
+
+/* Stores > Cards (release 54, the owner): bigger cards, four to a row on a computer and a tablet, two on a phone, each
+   card with its details in its own frame (a lighter navy edge round the whole tile); the store it's from at the foot */
+.sg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.sg-tile:not(#_a) { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 10px 10px 12px; border-radius: 14px; }
+.sg-pic { display: block; border-radius: 9px; overflow: hidden; aspect-ratio: 245 / 342; background: rgba(255,255,255,.05); box-shadow: 0 0 0 1px rgba(150,178,232,.22); transition: transform .18s ease, box-shadow .18s ease; }
+.sg-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sg-pic:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(150,178,232,.45), 0 10px 22px rgba(8,12,28,.35); }
+.sg-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 2px; }
+.sg-t:not(#_a) { overflow: hidden; color: var(--text); font: 700 .9375rem/1.25 var(--font); text-decoration: none; white-space: nowrap; text-overflow: ellipsis; }
+.sg-t:hover { text-decoration: underline; }
+.sg-set { overflow: hidden; margin: 0; color: var(--muted); font-size: .8125rem; white-space: nowrap; text-overflow: ellipsis; }
+.sg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 0; min-width: 0; }
+.sg-price { color: var(--text); font: 800 1rem/1.2 var(--font); white-space: nowrap; }
+.sg-offer { color: var(--gold-hi); font-size: .875rem; }
+.sg-cond { flex: none; padding: 3px 8px; border-radius: var(--pill); background: rgba(var(--tone), .16); color: rgb(var(--tone)); font: 700 .6875rem/1.2 var(--font); white-space: nowrap; }
+.sg-store:not(#_a) { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font: 600 .8125rem/1.2 var(--font); text-decoration: none; }
+.sg-store span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sg-store:hover { color: var(--text); }
+.sg-store .av { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+.sg-store .av-logo { object-fit: contain; background: #fff; }
+.sg-more { grid-column: 1 / -1; justify-self: center; min-width: 200px; margin-top: 6px; }
+@media (max-width: 599px) {
+  .sg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stores-page.st-v-cards .sg-grid { margin-inline: -4px; }
+  .sg-tile:not(#_a) { padding: 7px 7px 10px; gap: 8px; border-radius: 12px; }
+  .sg-t:not(#_a) { font-size: .875rem; }
+  .sg-price { font-size: .9375rem; }
+  .sg-cond { padding: 2px 6px; font-size: .625rem; }
+}
+
+/* Vault Chat (release 54): photos, voice messages, shared cards, @mentions and the list of who's here */
+.chat .chat-head { position: relative; }
+.chat-live:not(#_a) { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 0 10px; border: 0; border-radius: var(--pill); background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font: 600 .8125rem/1 var(--font); cursor: pointer; }
+.chat-live:hover, .chat-live[aria-expanded="true"] { color: var(--text); background: rgba(255,255,255,.1); }
+.chat-live svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s; }
+.chat-live[aria-expanded="true"] svg { transform: rotate(180deg); }
+.chat-here { position: absolute; z-index: 6; top: 56px; right: 12px; width: min(320px, calc(100% - 24px)); max-height: min(60vh, 420px); overflow: auto; padding: 10px; border-radius: 14px; background: #18223f; box-shadow: 0 0 0 1px rgba(150,178,232,.3), 0 18px 40px rgba(10,16,34,.4); color: #f4f1ea; }
+.chat-here[hidden] { display: none; }
+.chat-here-h { margin: 2px 6px 8px; color: #cdd5e6; font: 700 .75rem/1 var(--font); letter-spacing: .06em; text-transform: uppercase; }
+.chat-here-l { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.chat-here-i { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 6px; border-radius: 10px; }
+.chat-here-i:hover { background: rgba(255,255,255,.06); }
+.chat-here-who { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; }
+.chat-here-who .av { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; font-size: .875rem; box-shadow: 0 0 0 2px #18223f, 0 0 0 4px #7ee2a8; }
+.chat-here-nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chat-here-nm b { overflow: hidden; font: 700 .9375rem/1.2 var(--font); white-space: nowrap; text-overflow: ellipsis; }
+.chat-here-nm .role { align-self: flex-start; height: 16px; padding: 0 6px; font-size: .6875rem; }
+.chat-here-acts { display: flex; gap: 4px; }
+.chat-here-b { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: #d6e3fd; font: 800 .9375rem/1 var(--font); cursor: pointer; }
+.chat-here-b:hover { background: #3a64b8; color: #fff; }
+.chat-here-b svg { width: 17px; height: 17px; }
+.chat-here-you { padding-right: 8px; color: #aab4cc; font-size: .75rem; }
+.chat-here-g { padding: 8px 6px 4px; color: #aab4cc; font-size: .8125rem; }
+/* the form's buttons and the recording bar */
+.chat .chat-form { align-items: flex-end; gap: 4px; }
+.chat .chat-form textarea { margin-left: 4px; }
+.chat-ib:not(#_a) { width: 38px; height: 40px; color: var(--muted); cursor: pointer; }
+.chat-ib:hover { color: var(--gold-hi); }
+.chat-ib svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 420px) { .chat-ib:not(#_a) { width: 32px; } .chat-ib svg { width: 19px; height: 19px; } }
+.chat-recbar { display: flex; align-items: center; gap: 10px; padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+.chat-recbar[hidden] { display: none; }
+.chat-rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff6b5e; animation: chat-rec 1s ease-in-out infinite; }
+@keyframes chat-rec { 50% { opacity: .3; } }
+.chat-rec-t { font: 700 .9375rem/1 var(--font); font-variant-numeric: tabular-nums; }
+.chat-rec-l { flex: 1; color: var(--muted); font-size: .875rem; }
+/* the @ list, over the form */
+.chat-at { position: absolute; z-index: 7; left: 12px; right: 12px; bottom: 64px; max-width: 360px; max-height: 300px; overflow: auto; margin: 0; padding: 6px; border-radius: 14px; background: #18223f; box-shadow: 0 0 0 1px rgba(150,178,232,.3), 0 14px 34px rgba(10,16,34,.4); color: #f4f1ea; list-style: none; }
+.chat-at[hidden] { display: none; }
+.chat-at-i { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.chat-at-i.on, .chat-at-i:hover { background: #3a64b8; }
+.chat-at-i .av { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; font-size: .75rem; }
+.chat-at-t { display: flex; flex-direction: column; min-width: 0; }
+.chat-at-t b { overflow: hidden; font: 700 .875rem/1.2 var(--font); white-space: nowrap; text-overflow: ellipsis; }
+.chat-at-t small { color: #7ee2a8; font-size: .6875rem; }
+/* what a message carries */
+.msg-at { padding: 0 2px; border-radius: 4px; color: inherit; font-weight: 700; text-decoration: none; background: rgba(var(--acc-rgb), .22); }
+.msg-at.me { background: rgba(255, 196, 64, .35); }
+.msg.mine .msg-at { background: rgba(0,0,0,.14); }
+.msg.at-me .msg-text { box-shadow: inset 3px 0 0 #ffc440; }
+.msg.flash .msg-body { animation: chat-flash 2.4s ease; }
+@keyframes chat-flash { 0%, 40% { filter: drop-shadow(0 0 10px rgba(255,196,64,.8)); } 100% { filter: none; } }
+.msg-photo { display: block; overflow: hidden; max-width: min(280px, 100%); margin-bottom: 4px; border-radius: 16px; background: rgba(255,255,255,.05); }
+.msg-photo img { display: block; width: 100%; height: auto; max-height: 340px; object-fit: cover; }
+.msg-voice { min-width: 200px; }
+.msg.mine .msg-voice .dm-play { background: rgba(0,0,0,.16); color: inherit; }
+.chat-card:not(#_a) { max-width: 320px; margin-bottom: 4px; }
+.msg.cont .msg-photo, .msg.cont .chat-card { margin-top: 0; }
