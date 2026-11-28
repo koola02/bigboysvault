@@ -3,10 +3,25 @@
 {% block content %}
 <div class="stack feed" id="feed"{% if single %} data-single{% endif %}>
   {% if !single %}
-  <section class="box welcome" data-guest-only>
-    <img src="/static/img/logo-sm-144.png?v=1" width="72" height="72" alt="">
-    <div><h1 class="h1">{{ nav.brand }}</h1><p class="welcome-what">Your local Pokémon community, all in one vault.</p><p class="welcome-more">Show off your collection in binders, post your pulls and chat with fellow trainers. Find the cards you're hunting for, trade with other collectors, and buy or sell with trusted local stores.</p>{% if !tagline.is_empty() %}<p class="welcome-count">{{ tagline }}</p>{% endif %}
-    <div class="lg-row"><a class="btn" href="/stores">Browse Stores</a><a class="btn ghost" href="/join">Register</a></div></div>
+  {#- Release 50 (the owner, 28 Nov 2026): the visitor's hero: the headline, what the vault is and the way in on the left;
+      three real cards on display on the right (Pikachu, Charizard ex and Mew ex from the 151 set). -#}
+  <section class="hero" data-guest-only aria-labelledby="heroH">
+    <div class="hero-txt">
+      <p class="hero-eyebrow"><img src="/static/img/logo-sm-144.png?v=1" width="22" height="22" alt="">Pokémon TCG Community &amp; Marketplace</p>
+      <h1 class="hero-h" id="heroH"><span>Your Collection.</span> <span>Your Community.</span> <span class="hero-em">Your Vault.</span></h1>
+      <p class="hero-p">Discover rare cards, showcase your collection, and connect with Pokémon TCG collectors.</p>
+      <p class="hero-p">Build your trainer profile and start exploring the vault.</p>
+      <div class="hero-cta"><a class="btn hero-go" href="/join">Join The Vault</a><a class="btn ghost hero-alt" href="/stores">Browse Stores</a></div>
+      <ul class="hero-points"><li>Rare Cards</li><li>Trusted Local Stores</li><li>Trainer Profiles</li></ul>
+      {% if !tagline.is_empty() %}<p class="hero-count">{{ tagline }}</p>{% endif %}
+    </div>
+    <div class="hero-stage" aria-label="Three cards on display: Pikachu, Charizard ex and Mew ex">
+      <span class="hero-glow" aria-hidden="true"></span>
+      <figure class="hero-card c1"><img src="/static/img/hero/pikachu-600.webp" srcset="/static/img/hero/pikachu-360.webp 360w, /static/img/hero/pikachu-600.webp 600w" sizes="(max-width: 699px) 40vw, 260px" width="600" height="838" alt="Pikachu, Illustration Rare, Pokémon 151" fetchpriority="high"></figure>
+      <figure class="hero-card c3"><img src="/static/img/hero/mew-600.webp" srcset="/static/img/hero/mew-360.webp 360w, /static/img/hero/mew-600.webp 600w" sizes="(max-width: 699px) 40vw, 260px" width="600" height="838" alt="Mew ex, Special Illustration Rare, Pokémon 151" fetchpriority="high"></figure>
+      <figure class="hero-card c2"><img src="/static/img/hero/charizard-600.webp" srcset="/static/img/hero/charizard-360.webp 360w, /static/img/hero/charizard-600.webp 600w" sizes="(max-width: 699px) 44vw, 290px" width="600" height="838" alt="Charizard ex, Special Illustration Rare, Pokémon 151" fetchpriority="high"></figure>
+      <span class="hero-plinth" aria-hidden="true"></span>
+    </div>
   </section>
   {# The showcase: the admin's hand-picked cards. With no cards the row is there for admins only, to pick some. #}
   <section class="stories" aria-label="The Showcase"{% if stories.is_empty() %} data-full-only{% endif %}>

@@ -750,7 +750,7 @@ async fn manifest(State(app): State<App>) -> impl IntoResponse {
     let brand = with_db(&app, |c| blocks::setting(c, "brand")).await.ok().flatten().filter(|b| !b.trim().is_empty()).unwrap_or_else(|| "Big Boys Vault".into());
     let m = serde_json::json!({
         "name": brand, "short_name": brand, "start_url": "/", "display": "standalone",
-        "background_color": "#0b0d12", "theme_color": "#0b0d12",
+        "background_color": "#f7f3ec", "theme_color": "#1d2029",
         "icons": [{ "src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }, { "src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
     });
     ([(header::CONTENT_TYPE, "application/manifest+json")], m.to_string())
