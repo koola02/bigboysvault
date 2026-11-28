@@ -997,7 +997,6 @@
       const rd = (a, b) => { const r = m.t[b]; const t = r && r[a]; return t === 'A' || t === 'J'; };
       if (rd(x - 1, y) || rd(x + 1, y) || rd(x, y - 1) || rd(x, y + 1) || rd(x - 2, y) || rd(x + 2, y) || rd(x, y - 2) || rd(x, y + 2)) ground = 'bL';
     }   // release 46: the pier's brick floor // (the beach keeps its own sand)               // release 20a: the tundra in snow and ice
-    if (m.plazaQ && c === 'L' && x >= m.plazaQ[0] && x <= m.plazaQ[2] && y >= m.plazaQ[1] && y <= m.plazaQ[3]) ground = 'qL';   // release 48: a town square's own floor (spec.look)
     if (m.icy) ground = ground === 'c' ? 'ic' : 'CDK~'.includes(ground) ? 'iC' : ground;
     if (m.keep) { // release 19k: the keep's own stone, carpet and walls
       if (c === 'Z') ground = y + 1 < m.h && m.walk(x, y + 1) ? 'kF' : 'kZ';

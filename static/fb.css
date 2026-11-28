@@ -36,6 +36,7 @@
 /* the boxes: their own words, lines and accents, light on the dark fill */
 .rr-ask,
 .storefront.lk-bg-photo,
+html:has(.storefront.lk-bg-photo) .fb-foot,
 .hd,
 .hd-search,
 svg.pk-ring,
@@ -468,7 +469,7 @@ button.kpi:hover,
 .arc-saved,
 .arc-rows li,
 .arc-rank {
-  color-scheme: dark; color: var(--text);
+  color-scheme: dark; color: var(--text); --bg: #16181f;
   --text: #f4f1ea; --muted: #c6cad6; --faint: #a2a7b6;
   --line: rgba(255,255,255,.09); --line-2: rgba(255,255,255,.16); --fill: rgba(255,255,255,.06);
   --gold: #a9c3f5; --gold-hi: #d3e1fd; --gold-lo: #6f8fd8; --gold-tint: rgba(140,175,240,.14); --gold-edge: rgba(150,182,242,.45);
@@ -2810,3 +2811,5 @@ dialog.pp::backdrop { background: rgba(3,4,10,.72); }
   .hero-card.c1 { transform: translate(-112%, -46%) rotate(-10deg); } .hero-card.c3 { transform: translate(12%, -46%) rotate(10deg); }
 }
 @media (prefers-reduced-motion: reduce) { .hero-card::after { animation: none; } }
+/* (release 50) a store with its own photo behind it: the page under the photo is dark too, like the photo's veil */
+html:has(.storefront.lk-bg-photo), html:has(.storefront.lk-bg-photo) body { background: #16181f; }
