@@ -109,7 +109,8 @@
       for (const hit of m.text.matchAll(re)) {
         if (hit.index > at) p.append(m.text.slice(at, hit.index));
         const who2 = names.find((x) => x.name.toLowerCase() === hit[1].toLowerCase());
-        const a = make('a', `msg-at${who2 && who2.id === who.member?.id ? ' me' : ''}`, hit[0]); a.href = `/trainers/${who2 ? who2.id : ''}`;
+        const all = who2 && who2.id === 0;
+        const a = make(all ? 'span' : 'a', `msg-at${all || (who2 && who2.id === who.member?.id) ? ' me' : ''}`, hit[0]); if (!all) a.href = `/trainers/${who2 ? who2.id : ''}`;
         p.append(a); at = hit.index + hit[0].length;
       }
       if (at < m.text.length) p.append(m.text.slice(at));
@@ -118,7 +119,7 @@
 
     function bubble(m) {
       const mine = who.member?.id === m.member;
-      const atMe = !mine && who.member && (m.mentions || []).some((x) => x.id === who.member.id);
+      const atMe = !mine && who.member && (m.mentions || []).some((x) => x.id === who.member.id || x.id === 0);
       const n = make('article', `msg${mine ? ' mine' : ''}${atMe ? ' at-me' : ''} k-${m.kind || 'text'}`);
       n.id = `m${m.id}`;
       n.dataset.id = m.id; n.dataset.member = m.member; n.dataset.at = m.at; n.dataset.role = m.role;
@@ -206,7 +207,7 @@
     });
 
     // A phone's box is narrow: the short hint (the @ list still opens on @).
-    if (matchMedia('(max-width: 599px)').matches) text.placeholder = 'Say Something…';
+    if (root.clientWidth < 600 || matchMedia('(max-width: 599px)').matches) text.placeholder = 'Say Something…';
     const grow = () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight, 132)}px`; };
     // Who the words mention now: the trainers picked whose @Name is still in them.
     const mentions = () => [...picked].filter(([nm]) => text.value.toLowerCase().includes(`@${nm.toLowerCase()}`)).map(([, id]) => id);
@@ -226,8 +227,8 @@
     const drawAt = () => {
       atList.replaceChildren(...atPeople.map((p, i) => {
         const li = make('li', `chat-at-i${i === atOn ? ' on' : ''}`); li.id = `chatAt${i}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(i === atOn));
-        if (p.avatar) { const im = make('img', 'av'); im.src = p.avatar; im.alt = ''; im.width = 28; im.height = 28; li.append(im); } else li.append(make('span', 'av', (p.initial || p.name[0] || '?').toUpperCase()));
-        const t2 = make('span', 'chat-at-t'); t2.append(make('b', '', p.name)); if (p.here) t2.append(make('small', '', 'Here Now')); li.append(t2);
+        if (p.all) li.append(make('span', 'av chat-at-all', '@')); else if (p.avatar) { const im = make('img', 'av'); im.src = p.avatar; im.alt = ''; im.width = 28; im.height = 28; li.append(im); } else li.append(make('span', 'av', (p.initial || p.name[0] || '?').toUpperCase()));
+        const t2 = make('span', 'chat-at-t'); t2.append(make('b', '', p.all ? '@everyone' : p.name)); if (p.all) t2.append(make('small', '', 'Tells Every Trainer')); else if (p.here) t2.append(make('small', '', 'Here Now')); li.append(t2);
         li.addEventListener('mousedown', (e) => { e.preventDefault(); mention(p); });
         return li;
       }));
@@ -244,7 +245,9 @@
         let more = [];
         try { const r = await fetch(`/dm/people?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (r.ok) more = (await r.json()).people || []; } catch (_) {}
         if (seq !== atSeq) return;
-        atPeople = [...near, ...more.filter((p) => !near.some((x) => x.id === p.id))].slice(0, 8);
+        // the vault's staff can call everyone (@everyone tells every trainer)
+        const all = (who.admin || who.member?.role) && 'everyone'.startsWith(q) ? [{ id: 0, name: 'everyone', all: true }] : [];
+        atPeople = [...all, ...near, ...more.filter((p) => !near.some((x) => x.id === p.id))].slice(0, 8);
         atOn = atPeople.length ? 0 : -1; drawAt();
       }, q ? 160 : 0);
     };

@@ -1,29 +1,66 @@
 {% extends "base.html" %}
 {% block title %}Trainers &amp; Collectors · {{ nav.brand }}{% endblock %}
 {% block content %}
-<section class="wrap trainers">
-  <div class="tr-head">
-    <p class="eyebrow plate">The Community</p>
-    <h1 class="h1">Trainers</h1>
-    <p class="tr-sub">Collectors who share their favorite cards here.</p>
-    {% if let Some(m) = me %}<a class="btn" href="/trainers/{{ m.id }}">My Page: {{ m.name }}</a>{% else %}<a class="btn" href="/join">Register</a><a class="linkbtn" href="/login">Log In</a>{% endif %}
-    <a class="linkbtn" href="/vouches">Read The Vouches</a>
-  </div>
+{#- Release 55 (the owner, 28 Nov 2026: "Improve the trainer page's overall design as well as each trainer's box design.
+    Also keep the inactive profiles at the bottom and most active profiles at the top. Keep the admins profile always at
+    the 5th and 6th"): a hero like Stores', a find box, then the trainers in that order (src/community.rs trainer_order),
+    each in a profile box: their cover, picture, name, badges, a line about them, their numbers, how lately they were
+    active, and View Page / Message. -#}
+<section class="wrap trainers trn-page">
+  <header class="st-hero trn-hero">
+    <div class="st-hero-txt">
+      <h1 class="st-hero-h">Meet The Trainers</h1>
+      <p class="trn-facts"><span><b>{{ trainers.len() }}</b> Trainers</span><span><b>{{ stores }}</b> Stores</span></p>
+    </div>
+    <div class="st-hero-act">
+      {% if let Some(m) = me %}<a class="btn" href="/trainers/{{ m.id }}">My Page</a>{% else %}<a class="btn" href="/join">Register</a><a class="btn ghost" href="/login">Log In</a>{% endif %}
+      <a class="btn ghost" href="/vouches">Read The Vouches</a>
+    </div>
+  </header>
   {% if trainers.is_empty() %}
   <p class="empty">No trainers yet. Be the first.</p>
   {% else %}
-  <ul class="tr-grid">
+  <div class="trn-tools">
+    <label class="trn-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input type="search" placeholder="Find A Trainer" aria-label="Find A Trainer" data-trn-find autocomplete="off"></label>
+    <p class="trn-none" data-trn-none hidden>No trainer by that name.</p>
+  </div>
+  <ul class="trn-grid">
     {% for t in trainers %}
-    <li><a class="tr-tile" data-role="{{ t.role }}" href="/trainers/{{ t.id }}">
-      {% if t.has_avatar() %}<img class="av av-lg" src="{{ t.avatar }}" width="120" height="120" alt="" loading="lazy">{% else %}<span class="av av-lg">{{ t.initial() }}</span>{% endif %}
-      <b>{{ t.name }}</b>
-      {% if !t.role_text().is_empty() %}<span class="role" data-role="{{ t.role }}">{{ t.role_text() }}</span>{% endif %}{% for g in t.tag_list() %}<span class="tag-hl mtag">{{ g }}</span>{% endfor %}
-      
-      <small>{{ t.cards }} Card{% if t.cards != 1 %}s{% endif %}</small>
-      <span class="dm-mini tr-dm" role="button" tabindex="0" data-dm-to="{{ t.id }}" aria-label="Message {{ t.name }}" title="Message {{ t.name }}"></span>
-    </a></li>
+    <li class="trn-li" data-name="{{ t.m.name|lower }} {{ t.m.store_name|lower }}">
+      <article class="box trn-card trn-{{ t.level }}" data-role="{{ t.m.role }}">
+        <a class="trn-cover" href="/trainers/{{ t.m.id }}" tabindex="-1" aria-hidden="true">{% if !t.cover.is_empty() %}<img src="{{ t.cover }}" alt="" loading="lazy" decoding="async" onerror="this.remove()">{% endif %}</a>
+        <a class="trn-av" href="/trainers/{{ t.m.id }}" tabindex="-1" aria-hidden="true">{% if t.m.has_avatar() %}<img class="av" src="{{ t.m.avatar }}" width="88" height="88" alt="" loading="lazy">{% else %}<span class="av">{{ t.m.initial() }}</span>{% endif %}<i class="trn-dot" title="{{ t.active }}"></i></a>
+        <div class="trn-body">
+          <h2 class="trn-name"><a href="/trainers/{{ t.m.id }}">{{ t.m.name }}</a></h2>
+          {% if !t.m.role_text().is_empty() || !t.m.tag_list().is_empty() || t.m.seller %}<p class="trn-tags">{% if !t.m.role_text().is_empty() %}<span class="role" data-role="{{ t.m.role }}">{{ t.m.role_text() }}</span>{% endif %}{% if t.m.seller && !t.m.store_hidden %}<a class="trn-store" href="{{ t.m.store_url() }}">{{ t.m.store_title() }}</a>{% endif %}{% for g in t.m.tag_list() %}<span class="tag-hl mtag">{{ g }}</span>{% endfor %}</p>{% endif %}
+          {% if !t.m.bio.trim().is_empty() %}<p class="trn-bio">{{ t.m.bio }}</p>{% endif %}
+          <dl class="trn-stats">
+            <div><dt>Cards</dt><dd>{{ t.m.cards }}</dd></div>
+            <div><dt>Stars</dt><dd>{{ t.m.stars }}</dd></div>
+            {% if !t.m.location.trim().is_empty() %}<div class="trn-loc"><dt>From</dt><dd>{{ t.m.location }}</dd></div>{% endif %}
+          </dl>
+          <p class="trn-active"><i aria-hidden="true"></i>{{ t.active }}</p>
+          <div class="trn-acts">
+            <a class="btn sm" href="/trainers/{{ t.m.id }}">View Page</a>
+            <button type="button" class="btn ghost sm trn-msg" data-dm-to="{{ t.m.id }}" aria-label="Message {{ t.m.name }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20l1.2-4.3A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/></svg><span>Message</span></button>
+          </div>
+        </div>
+      </article>
+    </li>
     {% endfor %}
   </ul>
   {% endif %}
 </section>
+<script>
+// Find a trainer by name or store name, as you type.
+(() => {
+  const box = document.querySelector('[data-trn-find]'); if (!box) return;
+  const items = [...document.querySelectorAll('.trn-li')], none = document.querySelector('[data-trn-none]');
+  box.addEventListener('input', () => {
+    const q = box.value.trim().toLowerCase(); let n = 0;
+    items.forEach((li) => { const on = !q || li.dataset.name.includes(q); li.hidden = !on; if (on) n++; });
+    none.hidden = n > 0;
+  });
+})();
+</script>
 {% endblock %}

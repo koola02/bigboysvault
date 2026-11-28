@@ -223,6 +223,18 @@ window.bbvWho = window.bbvWho || (() => (window.bbvWhoAnswer ||= fetch('/me/who'
     if (kind === 'chat') { t.win.remove(); delete talks[kind]; } else t.win.hidden = true;
     if (!Object.values(talks).some((x) => !x.win.hidden)) root.classList.remove('ask-open');
   }
+  // Put away, not closed: it opens again as it was.
+  function minTalk(kind) {
+    const t = talks[kind]; if (!t) return;
+    t.win.hidden = true;
+    if (!Object.values(talks).some((x) => !x.win.hidden)) root.classList.remove('ask-open');
+  }
+  // Any other button on the phone's bottom bar puts the chat window away too.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.bt a, .bt button');
+    if (!b || b.matches('a[href="/chat"]')) return;
+    Object.keys(talks).forEach(minTalk);
+  }, true);
   function openTalk(kind, q) {
     const k = TALK[kind];
     // On the chat's own page it is already there.
@@ -248,6 +260,8 @@ window.bbvWho = window.bbvWho || (() => (window.bbvWhoAnswer ||= fetch('/me/who'
     if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault(); setMenu(false);
     const kind = a.getAttribute('href').startsWith('/chat') ? 'chat' : 'ask';
+    // (release 55) Chat again while its window is open puts it away (it keeps its place for next time).
+    if (talks[kind] && !talks[kind].win.hidden) { minTalk(kind); return; }
     let q = ''; try { q = new URL(a.href, location.href).searchParams.get('q') || ''; } catch (_) {}
     openTalk(kind, q);
   });

@@ -658,6 +658,27 @@ fn seo(nav: &Chrome) -> Seo {
     }
 }
 
+/// (release 55, the owner: "Anything that has been shared outside the website should be visible to visitors") A shared
+/// post's link preview: who posted, what it says (or its cards), and its first photo or card; not just "A Post".
+fn post_seo(brand: &str, p: Option<&PostView>) -> Seo {
+    let Some(p) = p else { return Seo { title: format!("A Post · {brand}"), ..Default::default() } };
+    let site = crate::site();
+    let full = |u: &str| if u.starts_with('/') { format!("{site}{u}") } else { u.to_string() };
+    let what = if p.headline.is_empty() { "posted".to_string() } else { p.headline.clone() };
+    let words = if !p.text.trim().is_empty() {
+        crate::clip(&p.text, 180)
+    } else {
+        let names: Vec<&str> = p.tiles.iter().map(|t| t.title.as_str()).filter(|t| !t.is_empty()).take(4).collect();
+        if names.is_empty() { format!("{} {what} on {brand}.", p.who.name) } else { format!("{}. See them on {brand}.", names.join(", ")) }
+    };
+    let image = p.photos.first().map(|x| x.1.clone())
+        .or_else(|| p.tiles.iter().map(|t| t.img.clone()).find(|i| !i.is_empty()))
+        .or_else(|| p.attach.as_ref().map(|t| t.img.clone()).filter(|i| !i.is_empty()))
+        .map(|i| full(&i))
+        .unwrap_or_default();
+    Seo { title: format!("{} {what} · {brand}", p.who.name), desc: words, path: format!("/posts/{}", p.id), image, kind: "article", ..Default::default() }
+}
+
 async fn feed_html(app: &App, viewer: i64, only: Option<i64>) -> Result<String, (StatusCode, String)> {
     let t = with_db(app, move |c| {
         let mut nav = crate::chrome(c)?;
@@ -681,7 +702,7 @@ async fn feed_html(app: &App, viewer: i64, only: Option<i64>) -> Result<String, 
         // The welcome line can hold "{count}": the number of cards for sale on the site.
         let tagline = blocks::welcome(c)?.replace("{count}", &db::thousands(cards_for_sale(c)?));
         let stores = store_views(shops.all()?, 0).into_iter().take(6).collect();
-        nav.seo = if single { Seo { title: format!("A Post · {}", nav.brand), ..Default::default() } } else { seo(&nav) };
+        nav.seo = if single { post_seo(&nav.brand, items.first().and_then(|i| i.post.as_ref())) } else { seo(&nav) };
         let end = !single && !guest && next.is_empty();
         let shops_list = if guest { crate::store::store_cards(c, &nav.brand)? } else { vec![] };
         Ok(FeedPage { nav, stories, items, next, tagline, stores, single, end, guest, shops_list })

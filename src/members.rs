@@ -446,6 +446,9 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
         ("page_links", "TEXT NOT NULL DEFAULT ''"),
         // How the store looks beyond its pictures and colour (Store settings › Store design): `sellers::StoreLook`, as JSON.
         ("store_look", "TEXT NOT NULL DEFAULT ''"),
+        // (release 55) When the trainer last used the site (brought up to date at most every few minutes): the Trainers
+        // page puts the most active first.
+        ("last_seen", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let there: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('members') WHERE name=?1", [col], |r| r.get(0))?;
         if there == 0 {
@@ -2076,6 +2079,36 @@ pub fn delete_photo(c: &Connection, id: i64) -> rusqlite::Result<Option<String>>
         [vouch],
     )?;
     Ok(Some(path))
+}
+
+/// The trainer was here just now (the Trainers page's order).
+pub fn touch_seen(c: &Connection, id: i64, now: i64) -> rusqlite::Result<usize> {
+    c.execute("UPDATE members SET last_seen=?2 WHERE id=?1 AND last_seen<?2", rusqlite::params![id, now])
+}
+
+/// When each trainer was last active: the later of when they were last seen and the last thing they did (a card put up
+/// or changed, a post, a comment, a reaction, a chat or private message, a game save). Tables a copy lacks are skipped.
+pub fn last_active_all(c: &Connection) -> rusqlite::Result<std::collections::HashMap<i64, i64>> {
+    let has = |t: &str| -> rusqlite::Result<bool> { Ok(c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1", [t], |r| r.get::<_, i64>(0))? > 0) };
+    let mut parts = vec!["SELECT id AS who, last_seen AS t FROM members".to_string()];
+    for (table, who, at) in [
+        ("member_cards", "member_id", "updated_at"),
+        ("posts", "member_id", "created_at"),
+        ("comments", "member_id", "created_at"),
+        ("reactions", "member_id", "created_at"),
+        ("chat_messages", "member_id", "created_at"),
+        ("dm_messages", "author", "created_at"),
+        ("vouches", "member_id", "created_at"),
+        ("wild_saves", "member_id", "updated_at"),
+    ] {
+        if has(table)? {
+            parts.push(format!("SELECT {who} AS who, MAX(CAST({at} AS INTEGER)) AS t FROM {table} GROUP BY {who}"));
+        }
+    }
+    let sql = format!("SELECT who, MAX(t) FROM ({}) GROUP BY who", parts.join(" UNION ALL "));
+    let mut st = c.prepare(&sql)?;
+    let v = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?.unwrap_or(0))))?.collect::<Result<_, _>>()?;
+    Ok(v)
 }
 
 // ---------- what the public sees ----------

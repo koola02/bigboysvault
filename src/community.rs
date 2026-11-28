@@ -44,7 +44,18 @@ fn session_cookie(h: &HeaderMap, raw: &str, max_age: i64) -> String {
 /// Who is signed in, if anyone.
 pub(crate) async fn current(app: &App, h: &HeaderMap) -> Result<Option<Member>, (StatusCode, String)> {
     let Some(raw) = cookie_value(h) else { return Ok(None) };
-    with_db(app, move |c| members::from_session(c, &raw)).await
+    let m = with_db(app, move |c| members::from_session(c, &raw)).await?;
+    // (release 55) When they were last here, for the Trainers page's order: written at most once every five minutes each.
+    if let Some(id) = m.as_ref().map(|m| m.id) {
+        static SEEN: std::sync::OnceLock<moka::sync::Cache<i64, ()>> = std::sync::OnceLock::new();
+        let seen = SEEN.get_or_init(|| moka::sync::Cache::builder().max_capacity(20_000).time_to_live(std::time::Duration::from_secs(300)).build());
+        if !seen.contains_key(&id) {
+            seen.insert(id, ());
+            let now = crate::unix_now();
+            let _ = with_db(app, move |c| members::touch_seen(c, id, now)).await;
+        }
+    }
+    Ok(m)
 }
 
 /// Forms and buttons must come from this site, not from another page trying to act for a signed-in visitor.
@@ -184,8 +195,47 @@ struct JoinPage {
 #[template(path = "trainers.html")]
 struct TrainersPage {
     nav: Chrome,
-    trainers: Vec<Member>,
+    trainers: Vec<TrainerRow>,
     me: Option<Member>,
+    stores: usize,
+}
+
+/// One trainer on the Trainers page (release 55): their box's cover, how lately they were active, and their place.
+pub struct TrainerRow {
+    pub m: Member,
+    pub cover: String,
+    /// "Active Today", "Active 3 Days Ago", "Inactive" ...
+    pub active: String,
+    /// "now" (today), "week" (this week), "month" (this month), "off" (longer, or never).
+    pub level: &'static str,
+}
+
+/// How lately someone was active, in words, and its band.
+fn active_words(at: i64, now: i64) -> (String, &'static str) {
+    if at <= 0 {
+        return ("Inactive".into(), "off");
+    }
+    let days = (now - at).max(0) / 86_400;
+    match days {
+        0 => ("Active Today".into(), "now"),
+        1 => ("Active Yesterday".into(), "week"),
+        2..=6 => (format!("Active {days} Days Ago"), "week"),
+        7..=13 => ("Active Last Week".into(), "month"),
+        14..=30 => (format!("Active {} Weeks Ago", days / 7), "month"),
+        _ => ("Inactive".into(), "off"),
+    }
+}
+
+/// The Trainers page's order (the owner, 28 Nov 2026): the most active first, the inactive last, and the admins always
+/// 5th and 6th (or as near as a short list allows).
+fn trainer_order(mut list: Vec<(Member, i64)>) -> Vec<(Member, i64)> {
+    list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.stars.cmp(&a.0.stars)).then_with(|| a.0.id.cmp(&b.0.id)));
+    let (admins, mut rest): (Vec<_>, Vec<_>) = list.into_iter().partition(|(m, _)| m.role == "admin");
+    let at = rest.len().min(4);
+    for (i, a) in admins.into_iter().enumerate() {
+        rest.insert((at + i).min(rest.len()), a);
+    }
+    rest
 }
 
 #[derive(Template)]
@@ -580,9 +630,19 @@ pub async fn signout(State(app): State<App>, h: HeaderMap) -> Res {
 // ---------- public pages ----------
 pub async fn trainers(State(app): State<App>, h: HeaderMap) -> Res {
     let me = current(&app, &h).await?;
-    let (mut nav, list) = with_db(&app, |c| Ok((chrome(c)?, members::approved(c)?))).await?;
+    let (mut nav, list, seen) = with_db(&app, |c| Ok((chrome(c)?, members::approved(c)?, members::last_active_all(c)?))).await?;
+    let now = crate::unix_now();
+    let list: Vec<TrainerRow> = trainer_order(list.into_iter().filter(|t| !t.blocked).map(|t| { let at = seen.get(&t.id).copied().unwrap_or(0); (t, at) }).collect())
+        .into_iter()
+        .map(|(m, at)| {
+            let (active, level) = active_words(at, now);
+            let cover = if !m.page_cover.is_empty() { m.page_cover.clone() } else { m.cover_photo.clone() };
+            TrainerRow { m, cover, active, level }
+        })
+        .collect();
+    let stores = list.iter().filter(|t| t.m.seller && !t.m.store_hidden).count();
     let site = nav.site.clone();
-    let people: Vec<serde_json::Value> = list.iter().filter(|t| !t.blocked).take(50).enumerate().map(|(i, t)| json!({ "@type": "ListItem", "position": i + 1, "url": format!("{site}/trainers/{}", t.id), "name": t.name })).collect();
+    let people: Vec<serde_json::Value> = list.iter().take(50).enumerate().map(|(i, t)| json!({ "@type": "ListItem", "position": i + 1, "url": format!("{site}/trainers/{}", t.m.id), "name": t.m.name })).collect();
     nav.seo = crate::Seo {
         title: format!("Trainers · {}", nav.brand),
         desc: format!("Meet the {} trainers of {}: their Pokémon card binders, star points and vouches from other collectors.", list.len(), nav.brand),
@@ -591,7 +651,7 @@ pub async fn trainers(State(app): State<App>, h: HeaderMap) -> Res {
         ld: crate::ld(json!({ "@context": "https://schema.org", "@type": "CollectionPage", "url": format!("{site}/trainers"), "name": "Trainers", "mainEntity": { "@type": "ItemList", "itemListElement": people } })),
         ..Default::default()
     };
-    Ok(html(render(TrainersPage { nav, trainers: list, me })?))
+    Ok(html(render(TrainersPage { nav, trainers: list, me, stores })?))
 }
 
 pub async fn trainer_by_slug(State(app): State<App>, h: HeaderMap, Path(slug): Path<String>, Query(q): Query<PartQs>) -> Res {
@@ -2402,12 +2462,26 @@ fn chat_mentions(c: &rusqlite::Connection, me: i64, text: &str, ids: &[i64]) -> 
 
 /// Writes a chat message and tells the trainers it mentions (as Likes, comments and replies are told).
 fn chat_save(c: &rusqlite::Connection, m: &Member, mut new: members::ChatNew, ids: &[i64], now: i64) -> rusqlite::Result<i64> {
-    let named = chat_mentions(c, m.id, &new.text, ids)?;
+    let mut named = chat_mentions(c, m.id, &new.text, ids)?;
+    // (release 55) @everyone tells every trainer: only the vault's staff can, so it can't be used to flood everyone.
+    let everyone = !m.role.is_empty() && new.text.to_lowercase().contains("@everyone");
+    if everyone {
+        named.insert(0, (0, "everyone".into()));
+    }
     new.mentions = if named.is_empty() { String::new() } else { json!(named.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>()).to_string() };
     let id = members::chat_post_new(c, m.id, &new, now)?;
-    for (who, _) in &named {
-        let short: String = new.text.chars().take(90).collect();
-        marcuru_rs::sellers::notify_from(c, *who, m.id, "social", &format!("chat-mention-{who}"), &format!("{} mentioned you in Vault Chat: “{short}”", m.name), &format!("/chat#m{id}"))?;
+    let short: String = new.text.chars().take(90).collect();
+    let link = format!("/chat#m{id}");
+    if everyone {
+        for p in members::approved(c)?.into_iter().filter(|p| p.id != m.id && !p.blocked) {
+            marcuru_rs::sellers::notify_from(c, p.id, m.id, "social", "chat-everyone", &format!("{} mentioned everyone in Vault Chat: “{short}”", m.name), &link)?;
+        }
+    }
+    for (who, _) in named.iter().filter(|(who, _)| *who != 0) {
+        if everyone {
+            continue; // already told
+        }
+        marcuru_rs::sellers::notify_from(c, *who, m.id, "social", &format!("chat-mention-{who}"), &format!("{} mentioned you in Vault Chat: “{short}”", m.name), &link)?;
     }
     Ok(id)
 }
@@ -2917,6 +2991,34 @@ mod tests {
         assert!(from_cloudflare("104.16.0.1"));
         assert!(!from_cloudflare("104.32.0.1"));
         assert!(!from_cloudflare("not an address"));
+    }
+
+    /// (release 55) Trainers: the most active first, the inactive last, the admins 5th and 6th; and the words for how lately.
+    #[test]
+    fn trainers_most_active_first_admins_fifth_and_sixth() {
+        let c = db();
+        let mut list = vec![];
+        for (i, name) in ["A", "B", "C", "D", "E", "F", "G", "Boss1", "Boss2"].iter().enumerate() {
+            let id = members::create(&c, name, "h").unwrap().unwrap();
+            if name.starts_with("Boss") {
+                c.execute("UPDATE members SET role='admin' WHERE id=?1", [id]).unwrap();
+            }
+            // A is the most active, G has never done anything; the bosses were active long ago
+            let at = if name.starts_with("Boss") { 5 } else if *name == "G" { 0 } else { 1000 - i as i64 * 10 };
+            list.push((members::get(&c, id).unwrap().unwrap(), at));
+        }
+        list.reverse();
+        let names: Vec<String> = trainer_order(list).into_iter().map(|(m, _)| m.name).collect();
+        assert_eq!(names, ["A", "B", "C", "D", "Boss1", "Boss2", "E", "F", "G"]);
+        let short = trainer_order(vec![(members::get(&c, 8).unwrap().unwrap(), 1), (members::get(&c, 1).unwrap().unwrap(), 9)]);
+        assert_eq!(short.iter().map(|(m, _)| m.name.as_str()).collect::<Vec<_>>(), ["A", "Boss1"]);
+        let now = 100 * 86_400;
+        assert_eq!(active_words(now - 60, now), ("Active Today".to_string(), "now"));
+        assert_eq!(active_words(now - 3 * 86_400, now).0, "Active 3 Days Ago");
+        assert_eq!(active_words(0, now), ("Inactive".to_string(), "off"));
+        assert_eq!(active_words(now - 60 * 86_400, now).1, "off");
+        members::touch_seen(&c, 3, now).unwrap();
+        assert_eq!(members::last_active_all(&c).unwrap().get(&3), Some(&now));
     }
 
     fn db() -> rusqlite::Connection {
