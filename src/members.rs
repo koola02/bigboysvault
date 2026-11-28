@@ -2426,6 +2426,29 @@ pub fn chat_hide(c: &Connection, id: i64) -> rusqlite::Result<usize> {
     c.execute("UPDATE chat_messages SET hidden=1 WHERE id=?1", [id])
 }
 
+/// (release 60) A chat message's writer, their role, when it was sent, its kind, and its photo or recording.
+pub fn chat_meta(c: &Connection, id: i64) -> rusqlite::Result<Option<(i64, String, i64, String, String, String)>> {
+    c.query_row(
+        "SELECT h.member_id,m.role,h.created_at,h.kind,h.media,h.media_thumb FROM chat_messages h JOIN members m ON m.id=h.member_id WHERE h.id=?1 AND h.hidden=0",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+    )
+    .optional()
+}
+
+/// A deleted chat message leaves a mark where it was (the owner, 29 Nov 2026): "Juan deleted a message". Its words,
+/// picture, card and mentions go; `by` says whether its writer ("self") or the vault's team ("staff") took it down.
+pub fn chat_mark_deleted(c: &Connection, id: i64, by: &str) -> rusqlite::Result<usize> {
+    c.execute("UPDATE chat_messages SET kind='deleted', text=?2, card='', media='', media_thumb='', mentions='', secs=0, bytes=0 WHERE id=?1", rusqlite::params![id, by])
+}
+
+/// Messages deleted lately (after `above`): open chat windows turn them into their marks.
+pub fn chat_marked(c: &Connection, above: i64) -> rusqlite::Result<Vec<(i64, String)>> {
+    let mut st = c.prepare_cached("SELECT id, text FROM chat_messages WHERE id>?1 AND kind='deleted' AND hidden=0 ORDER BY id")?;
+    let v = st.query_map([above], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
+    Ok(v)
+}
+
 /// How much room the chat's photos and voice messages take (with the other photos, against the vault's photo space).
 pub fn chat_media_bytes(c: &Connection) -> rusqlite::Result<i64> {
     c.query_row("SELECT COALESCE(SUM(bytes),0) FROM chat_messages", [], |r| r.get(0))

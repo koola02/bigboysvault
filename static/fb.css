@@ -3441,3 +3441,34 @@ dialog.ad-rv::backdrop { background: rgba(4,8,20,.7); }
   .storefront .sf-who:not(#_a):not(#_b) { margin-top: calc(-1 * (20px + .56 * min(var(--sns, 8vw), 9vw))); flex-basis: auto; }
   .storefront .sf-who .h1:not(#_a):not(#_b) { font-size: min(var(--sns, clamp(1.6rem, 8vw, 2.1rem)), 9vw); }
 }
+
+/* ---------- Release 60 (the owner, 29 Nov 2026) ---------- */
+/* a card's details on a phone, a clear step smaller: the card's page, its window, and a trainer's card page alike */
+@media (max-width: 699px) {
+  .detail-info .h1:not(#_a):not(#_b) { font-size: 1rem; line-height: 1.3; }
+  .detail-info:not(#_a):not(#_b) { gap: 8px; padding: 12px; font-size: .8125rem; }
+  .detail-info .btn:not(#_a):not(#_b), .detail-info > .sh-btn:not(#_a), .detail-info > .bm-btn:not(#_a), .detail-info .inspect:not(#_a) { min-height: 34px; padding: 0 12px; font-size: .8125rem; gap: 6px; }
+  .detail-info .btn svg, .detail-info .inspect svg { width: 15px; height: 15px; }
+  .detail .price:not(#_a):not(#_b), .detail-info .price:not(#_a):not(#_b) { font-size: 1.1875rem; }
+  .detail-info .fact:not(#_a) { padding: 8px 10px; }
+  .detail-info .fact dt:not(#_a) { font-size: .75rem; }
+  .detail-info .fact dd:not(#_a):not(#_b) { font-size: .8125rem; margin-top: 2px; }
+  .detail-info :is(p, .prose, .hint, .note-box, .trend, small):not(#_a) { font-size: .8125rem; }
+  .detail-info .stock:not(#_a), .detail-info .worth-lg:not(#_a), .detail-info .stars-lg:not(#_a) { font-size: .75rem; }
+  .detail-buy .btn:not(#_a):not(#_b), .buy-bar .btn:not(#_a):not(#_b) { min-height: 40px; font-size: .875rem; }
+  .detail .h2:not(#_a), dialog.float .h2:not(#_a) { font-size: 1.0625rem; }
+  .cardwin-t:not(#_a) { font-size: .9375rem; }
+  .detail .card-t:not(#_a), .detail .card-p:not(#_a) { font-size: .8125rem; }
+}
+/* the owner's binders that visitors don't see: solid, not faded (it read as a broken, see-through cover); the words
+   under the name say why, and an empty one says what to do */
+.sf-bgrid .sf-btile[data-off] .sf-bcov:not(#_a) { opacity: 1; }
+.sf-bgrid .sf-btile[data-off] .sf-btxt small { color: #ffcf8a; }
+.sf-bgrid .sf-bcov:has(.sf-bnone):not(#_a) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 10px, transparent 10px 20px), linear-gradient(180deg, #22305a, #18223f); box-shadow: inset 0 0 0 2px rgba(150,178,232,.28); }
+.sf-bgrid .sf-bnone:not(#_a) { position: static; transform: none; width: 46px; height: 46px; stroke: #c6cee2; }
+.sf-bempty { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--text); font: 800 .875rem/1.2 var(--font); text-align: center; }
+.sf-bempty small { color: var(--gold-hi); font-weight: 700; font-size: .75rem; }
+.sf-bgrid .sf-bcov:not(:has(.sf-bnone)) .sf-bempty { display: none; }
+/* Vault Chat: where a message was deleted */
+.msg-gone { display: flex; justify-content: center; margin: 10px 0 4px; color: var(--faint); font-size: .8125rem; font-style: italic; }
+.msg-gone::before { content: "🗑"; margin-right: 6px; font-style: normal; opacity: .8; }

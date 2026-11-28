@@ -117,7 +117,16 @@
       return p;
     }
 
+    // (release 60, the owner) a deleted message leaves a mark where it was
+    function mark(m, by) {
+      const n = make('p', 'msg-gone');
+      n.dataset.id = m.id; n.dataset.member = m.member; n.dataset.at = m.at;
+      n.textContent = by === 'staff' ? `A message from ${m.name} was removed` : `${m.name} deleted a message`;
+      return n;
+    }
+    const STAFF = () => !!(who.admin || who.full);
     function bubble(m) {
+      if (m.kind === 'deleted') return mark(m, m.text);
       const mine = who.member?.id === m.member;
       const atMe = !mine && who.member && (m.mentions || []).some((x) => x.id === who.member.id || x.id === 0);
       const n = make('article', `msg${mine ? ' mine' : ''}${atMe ? ' at-me' : ''} k-${m.kind || 'text'}`);
@@ -143,11 +152,14 @@
       }
       if (m.kind === 'voice' && m.media) { const v = make('div', 'msg-text msg-voice'); v.append(voiceView(m)); body.append(v); }
       if (m.text) body.append(words(m));
-      if (mine || who.full || (who.admin && !m.role)) {
+      // your own message: deletable within an hour of sending it (the vault's team any time, and anyone's)
+      const fresh = Date.now() / 1000 - m.at < 3600;
+      if ((mine && (fresh || STAFF())) || who.full || (who.admin && !m.role)) {
         const x = make('button', mine ? 'msg-x' : 'msg-x staff-only', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Delete This Message');
+        if (mine && !STAFF()) setTimeout(() => x.remove(), Math.max(0, (m.at + 3600) * 1000 - Date.now()));
         x.addEventListener('click', async () => {
-          if (!(await (window.bbvConfirm ? window.bbvConfirm('Delete this message?', { yes: 'Delete', no: 'Keep It' }) : Promise.resolve(confirm('Delete this message?'))))) return;
-          try { await jsonPost(`/chat/messages/${m.id}/delete`, {}); n.remove(); tidy(); } catch (e) { say(e.message); }
+          if (!(await (window.bbvConfirm ? window.bbvConfirm('Delete this message? A note that it was deleted stays in the chat.', { yes: 'Delete', no: 'Keep It' }) : Promise.resolve(confirm('Delete this message?'))))) return;
+          try { const j = await jsonPost(`/chat/messages/${m.id}/delete`, {}); n.replaceWith(mark(m, j.by || (mine ? 'self' : 'staff'))); tidy(); } catch (e) { say(e.message); }
         });
         body.append(x);
       }
@@ -157,7 +169,8 @@
     // Messages in a row from one trainer sit together under one name.
     function tidy() {
       let prev = null;
-      list.querySelectorAll('.msg').forEach((n) => {
+      list.querySelectorAll('.msg, .msg-gone').forEach((n) => {
+        if (n.classList.contains('msg-gone')) { prev = null; return; }
         n.classList.toggle('cont', !!prev && prev.dataset.member === n.dataset.member && n.dataset.at - prev.dataset.at < 300);
         prev = n;
       });
@@ -171,6 +184,12 @@
       else fresh.forEach((m) => { list.append(bubble(m)); });
       fresh.forEach((m) => { first = first ? Math.min(first, m.id) : m.id; last = Math.max(last, m.id); });
       (j.gone || []).forEach((id) => list.querySelector(`[data-id="${id}"]`)?.remove());
+      // deleted since: the message becomes its mark
+      (j.marked || []).forEach(({ id, by }) => {
+        const n = list.querySelector(`.msg[data-id="${id}"]`); if (!n) return;
+        const name = n.querySelector('.msg-name')?.textContent || 'A trainer';
+        n.replaceWith(mark({ id, member: n.dataset.member, at: n.dataset.at, name }, by));
+      });
       tidy();
       if (prepend) log.scrollTop = log.scrollHeight - had;
       else if (fresh.length) { if (stick || fresh.some((m) => m.member === who.member?.id)) toEnd(true); else newer.hidden = false; }

@@ -2419,16 +2419,17 @@ pub async fn chat_messages(State(app): State<App>, h: HeaderMap, Query(q): Query
     }
     let version = *app.chat.version.borrow();
     let (after, before) = (q.after, q.before);
-    let (list, gone) = with_db(&app, move |c| {
+    let (list, gone, marked) = with_db(&app, move |c| {
         let list = members::chat_read(c, after, before, 60)?;
-        let gone = match after {
-            Some(a) => members::chat_gone(c, a - 300)?,
-            None => vec![],
+        let (gone, marked) = match after {
+            Some(a) => (members::chat_gone(c, a - 300)?, members::chat_marked(c, a - 300)?),
+            None => (vec![], vec![]),
         };
-        Ok((list, gone))
+        Ok((list, gone, marked))
     })
     .await?;
-    Ok(ok(json!({ "messages": list.iter().map(chat_json).collect::<Vec<_>>(), "gone": gone, "v": version, "here": app.chat.here(), "retry": retry })))
+    let marked: Vec<Value> = marked.into_iter().map(|(id, by)| json!({ "id": id, "by": by })).collect();
+    Ok(ok(json!({ "messages": list.iter().map(chat_json).collect::<Vec<_>>(), "gone": gone, "marked": marked, "v": version, "here": app.chat.here(), "retry": retry })))
 }
 
 #[derive(Deserialize)]
@@ -2637,12 +2638,18 @@ pub async fn chat_delete(State(app): State<App>, h: HeaderMap, Path(mid): Path<i
     if !same_site(&h) {
         return Ok(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
     }
-    let Some((author, role)) = with_db(&app, move |c| members::chat_author(c, mid)).await? else {
+    let Some((author, role, at, kind, media, thumb)) = with_db(&app, move |c| members::chat_meta(c, mid)).await? else {
         return Ok(ok(json!({ "ok": true })));
     };
+    if kind == "deleted" {
+        return Ok(ok(json!({ "ok": true, "by": "self" })));
+    }
     let me = current(&app, &h).await?.map(|m| m.id);
-    let allowed = me == Some(author)
-        || match admin::power(&app, &h) {
+    let power = admin::power(&app, &h);
+    let staff = power != admin::Power::Nothing;
+    let mine = me == Some(author);
+    let allowed = mine
+        || match power {
             admin::Power::Admin(_) => true,
             admin::Power::Moderator(_) => role.is_empty(),
             admin::Power::Nothing => false,
@@ -2650,9 +2657,17 @@ pub async fn chat_delete(State(app): State<App>, h: HeaderMap, Path(mid): Path<i
     if !allowed {
         return Ok(fail(StatusCode::FORBIDDEN, "That's not yours to delete."));
     }
-    with_db(&app, move |c| members::chat_hide(c, mid)).await?;
+    // (release 60, the owner) a trainer who isn't staff deletes their own message only within an hour of sending it
+    if mine && !staff && crate::unix_now() - at > 3600 {
+        return Ok(fail(StatusCode::FORBIDDEN, "A message can be deleted only within an hour of sending it."));
+    }
+    let by = if mine { "self" } else { "staff" };
+    with_db(&app, move |c| members::chat_mark_deleted(c, mid, by)).await?;
+    for f in [media, thumb].iter().filter(|f| f.starts_with("/uploads/")) {
+        admin::remove_upload(&app.uploads, f);
+    }
     app.chat.changed();
-    Ok(ok(json!({ "ok": true })))
+    Ok(ok(json!({ "ok": true, "by": by })))
 }
 
 // ---------- trainers' own photos ----------
@@ -3059,7 +3074,8 @@ mod tests {
         assert!(own.contains("id=\"feed\"") && own.contains("class=\"box composer\"") && own.contains("My first pull"), "{own}");
         members::set_seller(&c, s, true).unwrap();
         let own = page(&c, true, s);
-        assert!(own.contains("href=\"/me/store\"") && own.contains("Store Manager</a>") && !own.contains("Create A Store"), "a seller manages their store from here");
+        // (release 60, the owner) a seller's own page links to their store by its name, not to the Store Manager
+        assert!(own.contains("class=\"btn ghost pf-store\" href=\"/store/") && !own.contains("Store Manager</a>") && !own.contains("Create A Store"), "a seller's page links to their store");
         let theirs = page(&c, false, 0);
         assert!(theirs.contains("My first pull") && !theirs.contains("class=\"box composer\"") && !theirs.contains("<a class=\"btn ghost\" href=\"/me/messages\">"), "visitors read the posts but don't write here");
     }
