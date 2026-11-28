@@ -325,7 +325,7 @@ a.kpi:hover { background: var(--surface-2); text-decoration: none; }
 .tag-x { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font-size: .75rem; }
 .tag-x:hover { background: rgba(0,0,0,.3); }
 .ct-edit { justify-self: start; align-self: center; display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); white-space: nowrap; }
-.ct-edit:hover { background: #30364b; text-decoration: none; }
+.ct-edit:hover { background: var(--surface-3); text-decoration: none; }
 .ct-acts, .ls-sale:not([hidden]) { display: contents; }
 .ct-grip { display: grid; place-items: center; align-self: stretch; margin: -6px 0 !important; padding: 0; border: 0; color: var(--faint); cursor: grab; touch-action: none; }
 .ct-grip svg { width: 18px; height: 18px; fill: currentColor; }
@@ -391,7 +391,7 @@ li:hover > .ct-photo, .ct-photo:focus-within { opacity: 1; }
 .selbar-n { font-weight: 700; white-space: nowrap; }
 .selbar-acts { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .pbtn { flex: none; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); white-space: nowrap; }
-.pbtn:hover { background: #30364b; }
+.pbtn:hover { background: var(--surface-3); }
 .pbtn.danger { background: rgba(229,72,77,.18); color: #ffb4ad; }
 .selbar .pbtn { background: rgba(20,22,31,.08); color: #14161f; }
 .selbar .pbtn:hover { background: rgba(20,22,31,.16); }
@@ -485,12 +485,12 @@ details.me-card > :not(summary) { margin-top: 12px; }
 .me-tag.bad { background: rgba(229,72,77,.16); color: #ffb4ad; }
 .mtags { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); white-space: nowrap; }
-.chips button:hover { background: #30364b; }
+.chips button:hover { background: var(--surface-3); }
 .chips button.on, .chips button[aria-pressed="true"] { background: var(--gold-tint); box-shadow: inset 0 0 0 1px var(--gold-edge); color: var(--gold-hi); }
 label.pill { position: relative; display: inline-flex; min-height: 0; padding: 0; background: none; cursor: pointer; }
 label.pill input { position: absolute; opacity: 0; pointer-events: none; }
 label.pill span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); white-space: nowrap; }
-label.pill:hover span { background: #30364b; }
+label.pill:hover span { background: var(--surface-3); }
 label.pill input:checked + span { background: var(--gold-tint); box-shadow: inset 0 0 0 1px var(--gold-edge); color: var(--gold-hi); }
 label.pill input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
 .hint { margin: 0; }
@@ -781,7 +781,7 @@ body:has(.admin > .st-head:first-child) main { max-width: 912px; }
 /* ---------- 11. One card, by hand: the form at the left, how it will look at the right ---------- */
 .a-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .a-back { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); }
-.a-back:hover { background: #30364b; text-decoration: none; }
+.a-back:hover { background: var(--surface-3); text-decoration: none; }
 .a-head .h1 { font-size: 1.375rem; }
 .a-head .sub { margin: 0; }
 .a-head .ok { color: var(--ok); }
@@ -875,7 +875,7 @@ dialog.float:has(.float-edit) .float-panel { width: min(980px, 100%); padding: 0
 .fc .qa-copy .qa-price { grid-area: price; }
 .fc .qa-copy .qa-sug { grid-area: sug; }
 .fc-one { min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--pill); background: var(--surface-3); color: var(--text); font: 600 .75rem/1 var(--font); white-space: nowrap; }
-.fc-one:hover { background: #30364b; }
+.fc-one:hover { background: var(--surface-3); }
 .fc-head .qa-qty button:disabled { opacity: .4; cursor: default; }
 @container (max-width: 460px) { .fc .qa-copy { grid-template-columns: minmax(0, 1fr) 104px; grid-template-areas: "n x" "fin fin" "cond price" "sug sug"; } }
 @media (max-width: 699px) { .float-edit { padding: 12px 12px 0; } .float-edit .bar-actions { bottom: 0; } }
@@ -926,7 +926,7 @@ dialog.float:has(.float-edit) .float-panel { width: min(980px, 100%); padding: 0
 .qa-sethead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; border-radius: var(--r); background: var(--surface); box-shadow: inset 0 0 0 1px var(--gold-edge); }
 .qa-sethead[hidden] { display: none; }
 .qa-back { flex: none; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); }
-.qa-back:hover { background: #30364b; }
+.qa-back:hover { background: var(--surface-3); }
 .qa-setid { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .qa-setid > div { min-width: 0; }
 .qa-setid img { width: auto; max-width: 120px; height: 40px; object-fit: contain; }
@@ -1057,7 +1057,7 @@ body.qa-has-tray .toast { bottom: calc(84px + var(--sab)); }
 .shw-c:has(.shw-off) .shw-pic img { filter: grayscale(1) brightness(.7); }
 .shw-acts { display: flex; gap: 4px; margin-top: 4px; }
 .shw-acts button { flex: 1 1 0; min-height: 32px; padding: 0; border: 0; border-radius: 6px; background: var(--surface-3); color: var(--text); font: 700 1rem/1 var(--font); }
-.shw-acts button:hover { background: #30364b; }
+.shw-acts button:hover { background: var(--surface-3); }
 .shw-acts button:disabled { opacity: .3; cursor: default; }
 .shw-acts .shw-x { color: #ffb4ad; }
 .shw-none { margin: 0; padding: 24px 16px; border: 2px dashed var(--line-2); border-radius: var(--r); color: var(--muted); font-size: .875rem; text-align: center; }
@@ -1096,7 +1096,7 @@ body.qa-has-tray .toast { bottom: calc(84px + var(--sab)); }
 .me-av { display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; }
 .me-av .av.av-xl { width: 128px; height: 128px; font-size: 2.75rem; }
 .me-av-btn { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font: 600 .8125rem/1 var(--font); white-space: nowrap; }
-.me-av:hover .me-av-btn { background: #30364b; }
+.me-av:hover .me-av-btn { background: var(--surface-3); }
 .me-av:focus-within .me-av-btn { outline: 2px solid var(--gold); outline-offset: 2px; }
 /* Here Save sits with its own fields, not across the bottom of a long form. */
 #me .me-save-row { position: static; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
