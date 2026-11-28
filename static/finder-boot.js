@@ -12,6 +12,8 @@ async function run() {
     await finder.start('finder', '/vault.tsv');
     // The Search tab means "I want to type": put the cursor in the box.
     if (location.pathname === '/search' && !location.search) document.querySelector('form.search input')?.focus({ preventScroll: true });
+    // (release 50) Stores' Search part: its options open and ready to use.
+    if (location.pathname === '/stores/search') { document.querySelector('.fd-search details.fd-filters')?.setAttribute('open', ''); document.querySelector('.fd-search .fd-adv input')?.focus({ preventScroll: true }); }
   } catch (e) {
     console.debug('Card finder unavailable, using the server page', e);
     try { navigator.sendBeacon('/oops', `card finder: ${String(e?.stack ?? e?.message ?? e).slice(0, 220)} | ${navigator.userAgent.slice(0, 90)}`); } catch (_) {}

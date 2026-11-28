@@ -1,38 +1,19 @@
-    {#- One store on Stores, the vault's or a trainer's: the same card for every store (src/store.rs StoreCard). -#}
-    <article class="seller-card{% if !s.cover.is_empty() %} has-cover{% endif %}" style="{% if !s.cover.is_empty() %}--cover:url('{{ s.cover }}');{% endif %}{% if !s.border.is_empty() %}--sborder:{{ s.border }};{% endif %}">
-      <div class="seller-vouch-head">
-        <div class="svh-main">
-          <a class="svh-av-link" href="{{ s.url }}">{% if !s.avatar.is_empty() %}<img class="av av-lg{% if s.logo %} av-logo{% endif %}" src="{{ s.avatar }}" width="96" height="96" alt="">{% else %}<span class="av av-lg">{{ s.initial }}</span>{% endif %}</a>
-          <div class="svh-meta">
-            <div class="svh-name-row">
-              <a class="svh-name" href="{{ s.url }}">{{ s.name }}</a>
-              {% if !s.badge.is_empty() %}<span class="seller-badge">{{ s.badge }}</span>{% endif %}
-            </div>
-            <ul class="svh-facts"><li><b>{{ s.on_sale_text() }}</b> On Sale</li><li><b>{{ s.sold }}</b> Sold</li><li><b>{{ s.followers }}</b> Follower{% if s.followers != 1 %}s{% endif %}</li></ul>
-            {% if !s.location.is_empty() %}<p class="svh-place">📍 {{ s.location }}</p>{% endif %}
-            {% if !s.bio.is_empty() %}<p class="svh-bio">{{ s.bio }}</p>{% endif %}
-            {% if !s.pay.is_empty() %}<div class="svh-tags">{% for pm in s.pay %}<span class="sf-pay">{{ pm }}</span>{% endfor %}</div>{% endif %}
-          </div>
+    {#- One store on Stores, the vault's or a trainer's: the same card for every store (src/store.rs StoreCard).
+        Release 50 (the owner, 28 Nov 2026): a header (its picture, its name, its cards and place under it, Visit Store on
+        the right), then its showcase: one large card on the left and a 3 x 3 grid of nine beside it. -#}
+    <article class="seller-card st-card"{% if !s.border.is_empty() %} style="--sborder:{{ s.border }};"{% endif %}>
+      <header class="st-card-h">
+        <a class="st-card-av" href="{{ s.url }}">{% if !s.avatar.is_empty() %}<img class="av{% if s.logo %} av-logo{% endif %}" src="{{ s.avatar }}" width="56" height="56" alt="">{% else %}<span class="av">{{ s.initial }}</span>{% endif %}</a>
+        <div class="st-card-who">
+          <div class="st-card-nm"><a href="{{ s.url }}">{{ s.name }}</a>{% if !s.badge.is_empty() %}<span class="seller-badge">{{ s.badge }}</span>{% endif %}</div>
+          <p class="st-card-facts"><span><b>{{ s.on_sale_text() }}</b> Card{% if s.on_sale != 1 %}s{% endif %}</span>{% if !s.location.is_empty() %}<span>{{ s.location }}</span>{% endif %}</p>
         </div>
-        <div class="svh-act"><a class="btn" href="{{ s.url }}">Visit Store →</a>{% if s.owner == 0 %}<button type="button" class="btn ghost sm st-feat-edit" data-feature="vault" data-staff-only data-full-only aria-label="Choose What {{ s.name }} Shows Here">{% else %}<button type="button" class="btn ghost sm st-feat-edit" data-feature="seller" data-owner-only="{{ s.owner }}" hidden aria-label="Choose What Your Store Shows Here">{% endif %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Choose What Shows</span></button></div>
+        <div class="st-card-act"><a class="btn" href="{{ s.url }}">Visit Store</a>{% if s.owner == 0 %}<button type="button" class="btn ghost sm st-feat-edit" data-feature="vault" data-staff-only data-full-only aria-label="Choose What {{ s.name }} Shows Here">{% else %}<button type="button" class="btn ghost sm st-feat-edit" data-feature="seller" data-owner-only="{{ s.owner }}" hidden aria-label="Choose What Your Store Shows Here">{% endif %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Choose What Shows</span></button></div>
+      </header>
+      {% if !s.show.is_empty() %}
+      <div class="st-show" data-n="{{ s.show.len() }}">
+        {% for c in s.show.iter().take(1) %}<a class="st-sc st-sc-big" href="{{ c.href }}" data-float data-c="{{ c.cond_class }}" title="{{ c.title }}{% if !c.price.is_empty() %} · {{ c.price }}{% endif %}"><img src="{{ c.image }}" width="480" height="670" decoding="async" alt="{{ c.title }}"></a>{% endfor %}
+        <div class="st-grid">{% for c in s.show.iter().skip(1) %}<a class="st-sc" href="{{ c.href }}" data-float data-c="{{ c.cond_class }}" title="{{ c.title }}{% if !c.price.is_empty() %} · {{ c.price }}{% endif %}"><img src="{{ c.image }}" width="245" height="342" loading="lazy" decoding="async" alt="{{ c.title }}"></a>{% endfor %}</div>
       </div>
-      {#- What its owner chose to show: its binders (each opens its own page), then the cards it highlighted. -#}
-      {% if !s.binders.is_empty() %}
-      <h3 class="st-feat-h">Binders</h3>
-      <ul class="st-brow" aria-label="{{ s.name }}'s Binders">{% for t in s.binders %}{% include "binder_tile.html" %}{% endfor %}</ul>
-      {% endif %}
-      {% if !s.cards.is_empty() %}
-      <h3 class="st-feat-h">Highlights</h3>
-      <div class="seller-cards-row">
-        {% for c in s.cards %}
-        <a class="card" href="{{ c.href }}" data-float data-c="{{ c.cond_class }}">
-          <div class="card-img">{% if !c.image.is_empty() %}<img src="{{ c.image }}" width="245" height="342" loading="lazy" decoding="async" alt="{{ c.title }}">{% endif %}</div>
-          <div class="card-t">{{ c.title }}</div>
-          <div class="card-m">{% if !c.set.is_empty() %}<span class="card-set">{% if !c.symbol.is_empty() %}<img class="card-sym" src="{{ c.symbol }}" width="16" height="16" loading="lazy" decoding="async" alt="">{% endif %}{{ c.set }}</span>{% endif %}{% if !c.cond.is_empty() %}<span class="card-cond" data-c="{{ c.cond_class }}">{{ c.cond }}</span>{% endif %}</div>
-          {% if !c.price.is_empty() %}<div class="card-p"><span class="worth">{{ c.price }}</span></div>{% endif %}
-        </a>
-        {% endfor %}
-      </div>
-      {% endif %}
-      {% if s.binders.is_empty() && s.cards.is_empty() %}<p class="st-feat-none">Visit the store to see its {{ s.on_sale_text() }} card{% if s.on_sale != 1 %}s{% endif %} for sale.</p>{% endif %}
+      {% else %}<p class="st-feat-none">Visit the store to see its {{ s.on_sale_text() }} card{% if s.on_sale != 1 %}s{% endif %} for sale.</p>{% endif %}
     </article>

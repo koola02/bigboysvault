@@ -349,7 +349,16 @@ fn is_htmx(h: &HeaderMap) -> bool {
 }
 
 /// GET /: home is the feed (feed.rs).
+/// Release 50 (the owner, 28 Nov 2026: "Make the Stores Page the main landing page instead of homepage for the logged
+/// in/registered users"): a signed-in trainer opening the site lands on Stores; a visitor sees the homepage and its hero.
+/// The feed itself is at /home (the Home tab), for everyone.
 async fn home(State(app): State<App>, h: HeaderMap) -> Res {
+    if community::current(&app, &h).await?.is_some() {
+        return Ok(Redirect::to("/stores").into_response());
+    }
+    feed::home(app, h).await
+}
+async fn home_feed(State(app): State<App>, h: HeaderMap) -> Res {
     feed::home(app, h).await
 }
 
@@ -1094,6 +1103,7 @@ async fn main() {
     let big = || axum::extract::DefaultBodyLimit::max(30 * 1024 * 1024);
     let router = Router::new()
         .route("/", get(home))
+        .route("/home", get(home_feed))
         .route("/collections/{handle}", get(collection))
         .route("/search", get(search))
         .route("/all", get(all))
@@ -1195,6 +1205,8 @@ async fn main() {
         .route("/me/orders/vault/{id}", post(store::cancel_vault_order))
         // the public storefront
         .route("/stores", get(store::directory))
+        .route("/stores/cards", get(store::directory_cards))
+        .route("/stores/search", get(store::directory_search))
         // The vault's own store: a fixed address no trainer can take (sellers::VAULT_SLUG), matched before a trainer's.
         .route("/store/vault", get(store::vault_store))
         .route("/store/vault/binders/{handle}", get(store::vault_binder))

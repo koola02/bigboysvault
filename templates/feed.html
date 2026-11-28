@@ -36,7 +36,7 @@
       <a href="/ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg><span class="lbl-wide">Ask The Vault</span><span class="lbl-narrow">Ask</span></a>
     </div>
   </section>
-  {% else %}<p><a class="btn ghost sm" href="/">‹ Back To The Feed</a></p>{% if items.is_empty() %}<p class="box empty">That post isn't here any more.</p>{% endif %}{% endif %}
+  {% else %}<p><a class="btn ghost sm" href="/home">‹ Back To The Feed</a></p>{% if items.is_empty() %}<p class="box empty">That post isn't here any more.</p>{% endif %}{% endif %}
   {% if guest %}
   {#- A visitor without an account: the stores, each with the binders and cards it chose to show (stores_card.html, as on
       Stores), instead of the feed (the owner, 20 Nov 2026). Registering opens the feed. -#}

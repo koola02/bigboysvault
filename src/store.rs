@@ -1952,6 +1952,9 @@ pub(crate) struct StoreCard {
     pub owner: i64,
     pub binders: Vec<BinderTile>,
     pub cards: Vec<Highlight>,
+    /// Release 50 (the owner, 28 Nov 2026): its showcase on Stores: up to ten cards, the first drawn large. The cards its
+    /// owner highlighted come first, in their order; then its most valuable cards for sale with a picture.
+    pub show: Vec<Highlight>,
     /// When it last put up or changed a card for sale (`sellers::last_active`): the order on the page.
     pub last: i64,
 }
@@ -1981,6 +1984,37 @@ struct StoresPage {
     nav: Chrome,
     stores: Vec<StoreCard>,
     me: Option<Member>,
+    /// Which part of the page shows under the hero: "stores", "cards" (every single for sale) or "search".
+    tab: &'static str,
+}
+
+/// How many cards a store shows off on Stores: one large and a 3 × 3 grid beside it.
+pub(crate) const SHOWCASE: usize = 10;
+
+fn vault_highlight(p: &Product, w: u32) -> Highlight {
+    Highlight {
+        href: format!("/products/{}", p.handle),
+        image: if p.has_image() { p.img(w) } else { String::new() },
+        title: p.short_title(),
+        set: p.set_text(),
+        symbol: p.symbol(),
+        cond: p.tile_cond(),
+        cond_class: p.cond_class(),
+        price: p.price_text(),
+    }
+}
+
+fn seller_highlight(m_id: i64, k: &MemberCard, large: bool) -> Highlight {
+    Highlight {
+        href: format!("/trainers/{m_id}/cards/{}", k.id),
+        image: if large && !k.image_large.is_empty() { k.image_large.clone() } else { k.image.clone() },
+        title: k.title.clone(),
+        set: k.card_set.clone(),
+        symbol: k.symbol(),
+        cond: k.cond.clone(),
+        cond_class: k.cond_class(),
+        price: if k.has_price() { k.price_text() } else { String::new() },
+    }
 }
 
 /// The vault's own words under its name, where a trainer's store shows its owner's.
@@ -2009,6 +2043,20 @@ fn vault_card(c: &rusqlite::Connection, brand: &str) -> rusqlite::Result<StoreCa
     let (binders, cards) = match sellers::featured(c, 0)? {
         None => (tiles, vec![]),
         Some(f) => (chosen_binders(tiles, &f.binders), vault_highlights(c, &f.cards)?),
+    };
+    let show = {
+        let mut picks: Vec<Product> = cards.iter().filter(|p| p.has_image()).cloned().collect();
+        let q = db::Query { collection: None, q: String::new(), sort: "price-desc".into(), cond: String::new(), in_stock: true, page: 0 };
+        for p in db::list(c, &q)?.0 {
+            if picks.len() >= SHOWCASE {
+                break;
+            }
+            if p.available && p.has_image() && !picks.iter().any(|x| x.id == p.id) {
+                picks.push(p);
+            }
+        }
+        picks.truncate(SHOWCASE);
+        picks.iter().enumerate().map(|(i, p)| vault_highlight(p, if i == 0 { 720 } else { 360 })).collect::<Vec<_>>()
     };
     let (on_sale, _, _) = admin::in_vault(c)?;
     let (methods, _) = sellers::vault_pay(c)?;
@@ -2044,6 +2092,7 @@ fn vault_card(c: &rusqlite::Connection, brand: &str) -> rusqlite::Result<StoreCa
         owner: 0,
         binders,
         cards,
+        show,
         last: sellers::last_active(c, 0)?,
     })
 }
@@ -2067,6 +2116,21 @@ fn seller_card(c: &rusqlite::Connection, m: Member, s: StoreStats) -> rusqlite::
     let (binders, cards) = match sellers::featured(c, m.id)? {
         None => (tiles, vec![]),
         Some(f) => (chosen_binders(tiles, &f.binders), seller_highlights(&f.cards, &listings)),
+    };
+    let show = {
+        let mut picks: Vec<&MemberCard> = cards.iter().filter(|k| !k.image.is_empty()).collect();
+        let mut rest: Vec<&MemberCard> = listings.iter().filter(|k| k.status == "Active" && !k.image.is_empty()).collect();
+        rest.sort_by(|a, b| b.worth().partial_cmp(&a.worth()).unwrap_or(std::cmp::Ordering::Equal));
+        for k in rest {
+            if picks.len() >= SHOWCASE {
+                break;
+            }
+            if !picks.iter().any(|x| x.id == k.id) {
+                picks.push(k);
+            }
+        }
+        picks.truncate(SHOWCASE);
+        picks.iter().enumerate().map(|(i, k)| seller_highlight(m.id, k, i == 0)).collect::<Vec<_>>()
     };
     let cards = cards
         .iter()
@@ -2099,6 +2163,7 @@ fn seller_card(c: &rusqlite::Connection, m: Member, s: StoreStats) -> rusqlite::
         owner: m.id,
         binders,
         cards,
+        show,
         last: sellers::last_active(c, m.id)?,
     })
 }
@@ -2120,6 +2185,18 @@ pub(crate) fn store_cards(c: &rusqlite::Connection, brand: &str) -> rusqlite::Re
 }
 
 pub async fn directory(State(app): State<App>, h: HeaderMap) -> Res {
+    stores_page(app, h, "stores").await
+}
+/// GET /stores/cards: the Stores page with every single for sale under its hero.
+pub async fn directory_cards(State(app): State<App>, h: HeaderMap) -> Res {
+    stores_page(app, h, "cards").await
+}
+/// GET /stores/search: the Stores page with the search and its options under its hero.
+pub async fn directory_search(State(app): State<App>, h: HeaderMap) -> Res {
+    stores_page(app, h, "search").await
+}
+
+async fn stores_page(app: App, h: HeaderMap, tab: &'static str) -> Res {
     let me = crate::community::current(&app, &h).await?;
     let (mut nav, stores) = with_db(&app, move |c| {
         let nav = chrome(c)?;
@@ -2130,11 +2207,12 @@ pub async fn directory(State(app): State<App>, h: HeaderMap) -> Res {
     nav.seo = crate::Seo {
         title: format!("Stores · {}", nav.brand),
         desc: format!("The Pokémon card stores on {}: browse each store's binders and cards for sale, then add a card to your cart and send the order.", nav.brand),
-        path: "/stores".into(),
+        path: match tab { "cards" => "/stores/cards", "search" => "/stores/search", _ => "/stores" }.into(),
         kind: "website",
         ..Default::default()
     };
-    Ok(html(render(StoresPage { nav, stores, me })?))
+    let stores = if tab == "stores" { stores } else { vec![] };
+    Ok(html(render(StoresPage { nav, stores, me, tab })?))
 }
 
 // ---------- what a store features on the Stores page: chosen where it shows (static/binder-tools.js) ----------
@@ -4116,7 +4194,7 @@ mod tests {
     }
 
     fn stores_html(c: &rusqlite::Connection) -> String {
-        let html = render(StoresPage { nav: chrome(c).unwrap(), stores: store_cards(c, "Big Boys Vault").unwrap(), me: None });
+        let html = render(StoresPage { nav: chrome(c).unwrap(), stores: store_cards(c, "Big Boys Vault").unwrap(), me: None, tab: "stores" });
         html.unwrap()
     }
 
@@ -4128,29 +4206,33 @@ mod tests {
         let html = stores_html(&c);
         assert!(!html.to_lowercase().contains("official") && !html.contains("vault-card") && !html.contains("The vault and its trainers"));
         assert_eq!(html.matches("<article class=\"seller-card").count(), 1);
-        assert!(html.contains("href=\"/store/vault\"") && html.contains("<li><b>3</b> On Sale</li><li><b>0</b> Sold</li><li><b>0</b> Followers</li>"), "{html}");
-        assert!(html.contains("<a class=\"btn\" href=\"/store/vault\">Visit Store →</a>"));
-        assert_eq!(html.matches("class=\"sf-btile\" href=\"/collections/").count(), 2, "its binders with cards for sale, not a row of cards");
-        assert_eq!(html.matches("<a class=\"card\" href=\"/products/").count(), 0, "no highlighted cards until an admin picks some");
-        // A full admin chooses: one binder, and cards (one has sold: it doesn't show).
+        // (release 50) its header: the cards it has on sale under its name, Visit Store beside it
+        assert!(html.contains("href=\"/store/vault\"") && html.contains("<span><b>3</b> Cards</span>"), "{html}");
+        assert!(html.contains("<a class=\"btn\" href=\"/store/vault\">Visit Store</a>"));
+        assert_eq!(html.matches("class=\"sf-btile\"").count(), 0, "no binders on Stores now: its showcase of cards");
+        // Its showcase with nothing picked: its most valuable cards for sale, the first large; a sold card never shows.
+        let big = |h: &str| h.split("<a class=\"st-sc st-sc-big\" href=\"").nth(1).map(|r| r.split('"').next().unwrap_or("").to_string()).unwrap_or_default();
+        assert_eq!(big(&html), "/products/c5");
+        assert_eq!(html.matches("class=\"st-sc").count(), 3, "{html}");
+        assert!(!html.contains("href=\"/products/c3\""));
+        // A full admin picks cards (one has sold: it doesn't show): the picked ones lead, the rest fill in after them.
         sellers::set_featured(&c, 0, &sellers::Featured { binders: vec!["graded-cards".into()], cards: vec!["2".into(), "3".into()] }).unwrap();
         let html = stores_html(&c);
-        assert_eq!(html.matches("class=\"sf-btile\" href=\"/collections/").count(), 1);
-        assert!(html.contains("class=\"sf-btile\" href=\"/collections/graded-cards\""));
-        assert_eq!(html.matches("<a class=\"card\" href=\"/products/").count(), 1);
-        assert!(html.contains("<a class=\"card\" href=\"/products/c2\"") && html.contains(">Highlights<"));
+        assert_eq!(big(&html), "/products/c2");
+        assert_eq!(html.matches("class=\"st-sc").count(), 3);
+        assert!(!html.contains("href=\"/products/c3\""));
         // A trainer opens one and puts up a card today: theirs is the most recently active store, so it comes first,
-        // with the same gold Visit button. A seller who picked nothing gets no cards picked for them.
+        // with the same Visit button, and its one card is its showcase.
         let s = members::create(&c, "Shop", "h").unwrap().unwrap();
         members::set_seller(&c, s, true).unwrap();
         members::set_profile_ok(&c, s, true).unwrap();
-        let Added::Yes(_) = sellers::add_listing(&c, s, "tcgdex:x-1", "Mew", "1", "Set", "/p/mew.webp", "").unwrap() else { panic!() };
+        let Added::Yes(card) = sellers::add_listing(&c, s, "tcgdex:x-1", "Mew", "1", "Set", "/p/mew.webp", "").unwrap() else { panic!() };
         let html = stores_html(&c);
         let shop = members::get(&c, s).unwrap().unwrap();
         let (t, v) = (html.find(&format!("href=\"{}\"", shop.store_url())).unwrap(), html.find("href=\"/store/vault\"").unwrap());
         assert!(t < v, "the store that last put up a card first");
-        assert!(html.contains(&format!("<a class=\"btn\" href=\"{}\">Visit Store →</a>", shop.store_url())));
-        assert!(html.contains("Visit the store to see its 1 card for sale."), "{html}");
+        assert!(html.contains(&format!("<a class=\"btn\" href=\"{}\">Visit Store</a>", shop.store_url())));
+        assert_eq!(big(&html), format!("/trainers/{s}/cards/{card}"), "{html}");
         // The vault puts up a card later still: it is first again. Same rule for everyone.
         c.execute("UPDATE products SET created_at='2099-01-01T00:00:00' WHERE id=1", []).unwrap();
         let html = stores_html(&c);

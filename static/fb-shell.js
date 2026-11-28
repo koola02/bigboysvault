@@ -14,7 +14,7 @@ window.bbvWho = window.bbvWho || (() => (window.bbvWhoAnswer ||= fetch('/me/who'
   const here = location.pathname;
   // Stores is lit wherever cards are shopped: every store, the vault's binders (they belong to the vault's own store),
   // a card's page, and the search's list of cards (The Vault has no tab of its own).
-  const match = (h) => h === here || (h !== '/' && here.startsWith(h + '/'))
+  const match = (h) => h === here || (h === '/home' && here === '/') || (h !== '/' && here.startsWith(h + '/'))
     || (h === '/stores' && (/^\/(store|collections)\//.test(here) || /^\/(all|search|products)(\/|$)/.test(here)));
   document.querySelectorAll('.hd-tabs a, .bt a, .fb-left .mn-i').forEach((a) => { if (match(a.getAttribute('href'))) a.setAttribute('aria-current', 'page'); });
 

@@ -274,7 +274,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   let store = '', trainer = '';
   for (const [path, name] of [['/stores', 'Stores'], ['/store/vault', 'The vault’s store'], ['/trainers', 'Trainers'], ['/vouches', 'Vouches'], ['/ask', 'Ask the Vault'], ['/chat', 'Vault chat'], ['/login', 'Log in'], ['/join', 'Register']]) {
     await open(path, name);
-    if (path === '/stores') store = await page.evaluate(() => [...document.querySelectorAll('.seller-card a.svh-name')].map((a) => a.getAttribute('href')).find((h) => h && h !== '/store/vault') || '');
+    if (path === '/stores') store = await page.evaluate(() => [...document.querySelectorAll('.seller-card a.svh-name, .seller-card .st-card-nm a')].map((a) => a.getAttribute('href')).find((h) => h && h !== '/store/vault') || '');
     if (path === '/trainers') trainer = await page.evaluate(() => document.querySelector('.tr-grid a.tr-tile')?.getAttribute('href') || '');
   }
   // A trainer's store, and a trainer's page: what a visitor sees of the people selling.

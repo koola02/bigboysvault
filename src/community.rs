@@ -344,7 +344,7 @@ pub struct JoinQs {
 /// The page to land on after logging in: where they were, or Home (the owner's plan, 18 Nov 2026: a tap goes to the
 /// thing itself, never to the settings).
 fn landing(next: &str) -> String {
-    safe_next(next).unwrap_or("/").to_string()
+    safe_next(next).unwrap_or("/stores").to_string()
 }
 
 /// Makes a path safe to put after "?next=": letters, digits and "/-_.~" stay, everything else is %-coded.

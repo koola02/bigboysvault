@@ -2813,3 +2813,61 @@ dialog.pp::backdrop { background: rgba(3,4,10,.72); }
 @media (prefers-reduced-motion: reduce) { .hero-card::after { animation: none; } }
 /* (release 50) a store with its own photo behind it: the page under the photo is dark too, like the photo's veil */
 html:has(.storefront.lk-bg-photo), html:has(.storefront.lk-bg-photo) body { background: #16181f; }
+
+/* ---------- Release 50: Stores, where a signed-in trainer lands (the owner, 28 Nov 2026). A discovery hero; Stores | Cards |
+   Search under it; each store a header (picture, name, its cards and place, Visit Store) over its showcase: one large
+   card on the left and a 3 x 3 grid of nine beside it, realistic card shapes, little space between. ---------- */
+.stores-page { display: flex; flex-direction: column; gap: 14px; max-width: 1240px; margin: 0 auto; padding: 16px 16px 32px; }
+.st-hero { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 34px 32px 30px; overflow: hidden; border-radius: var(--r-lg); background: radial-gradient(120% 140% at 100% 0, #2c4f93 0%, rgba(44,79,147,0) 55%), linear-gradient(135deg, #15233f 0%, #1d2029 70%); box-shadow: var(--shadow); color: #f4f1ea; isolation: isolate; }
+.st-hero::after { content: ""; position: absolute; z-index: -1; right: -40px; top: -30px; width: 340px; height: 240px; background: url("/static/img/hero/charizard-360.webp") center / 160px auto no-repeat, url("/static/img/hero/mew-360.webp") right 30px top 40px / 130px auto no-repeat; opacity: .16; transform: rotate(10deg); }
+.st-hero-txt { min-width: 0; max-width: 680px; }
+.st-hero-h { margin: 0 0 10px; color: #fff; font: 800 clamp(1.75rem, 3.4vw, 2.6rem)/1.08 var(--display); letter-spacing: -.01em; }
+.st-hero-p { margin: 0; color: #c9d3e8; font-size: 1.0625rem; line-height: 1.5; }
+.st-hero-act { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.st-hero-act .btn.ghost { background: rgba(255,255,255,.1); color: #fff; }
+.st-tabs { display: flex; gap: 6px; padding: 0 2px; border-bottom: 1px solid var(--line-2); }
+.st-tabs a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--muted); font: 700 1rem/1 var(--font); }
+.st-tabs a:hover { color: var(--text); text-decoration: none; }
+.st-tabs a[aria-current="page"] { color: var(--gold); }
+.st-tabs a[aria-current="page"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--acc-fill); }
+.st-sec-h { margin: 6px 2px 0; color: var(--text); font: 800 1.375rem/1.2 var(--display); }
+.stores-page .sellers-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 16px; }
+.seller-card.st-card::before { content: none; }
+.st-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--sborder, var(--line)), var(--shadow); }
+.st-card-h { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.st-card-av { flex: none; }
+.st-card-av .av { width: 56px; height: 56px; border-radius: 50%; font-size: 1.375rem; }
+.st-card-who { flex: 1; min-width: 0; }
+.st-card-nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.st-card-nm a { overflow: hidden; color: var(--text); font: 800 1.1875rem/1.2 var(--font); white-space: nowrap; text-overflow: ellipsis; }
+.st-card-facts { display: flex; flex-wrap: wrap; align-items: center; margin: 4px 0 0; color: var(--muted); font-size: .9375rem; }
+.st-card-facts b { color: var(--text); }
+.st-card-facts span + span::before { content: ""; display: inline-block; width: 1px; height: 14px; margin: 0 10px; vertical-align: -2px; background: var(--line-2); }
+.st-card-act { display: flex; align-items: center; gap: 6px; flex: none; }
+.st-card-act .st-feat-edit span { display: none; }
+.st-show { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: 6px; align-items: start; }
+.st-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
+.st-sc { position: relative; display: block; aspect-ratio: 63 / 88; overflow: hidden; border-radius: 4.6% / 3.3%; background: var(--surface-2); box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: transform .2s var(--ease), box-shadow .2s var(--ease); }
+.st-sc img { width: 100%; height: 100%; object-fit: cover; }
+.st-sc-big { border-radius: 3.6% / 2.6%; box-shadow: 0 2px 4px rgba(0,0,0,.4), 0 10px 26px rgba(0,0,0,.35); }
+.st-sc:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,.45); text-decoration: none; }
+.st-sc::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); pointer-events: none; }
+/* the cards and the search: the card finder */
+.fd-cards .fd-tools { display: none; }
+@media (min-width: 900px) { .fd.fd-cards { display: block; } }
+.fd-cards, .fd-search { min-height: 60vh; }
+@media (max-width: 699px) {
+  .stores-page { padding: 10px 0 24px; gap: 12px; }
+  .st-hero { flex-direction: column; align-items: flex-start; gap: 14px; margin: 0 12px; padding: 24px 18px 20px; }
+  .st-hero::after { width: 220px; height: 180px; right: -60px; top: -20px; }
+  .st-hero-p { font-size: .9375rem; }
+  .st-tabs { margin: 0 12px; } .st-tabs a { flex: 1; justify-content: center; padding: 0 8px; }
+  .st-sec-h { margin-inline: 14px; }
+  .stores-page .sellers-list { gap: 12px; }
+  .st-card { border-radius: 0; padding: 14px 12px; }
+  .st-card-av .av { width: 46px; height: 46px; }
+  .st-card-nm a { font-size: 1.0625rem; }
+  .st-card-facts { font-size: .875rem; }
+  .st-card-act .btn { min-height: 38px; padding: 0 12px; }
+  .st-show, .st-grid { gap: 4px; }
+}
