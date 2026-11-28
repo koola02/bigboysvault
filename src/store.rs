@@ -2103,10 +2103,19 @@ fn vault_highlight(p: &Product, w: u32) -> Highlight {
     }
 }
 
+/// A card service picture's big PNG as its WebP (the same picture, much smaller); any other picture as it is.
+fn big_webp(url: &str) -> String {
+    match url.strip_suffix("/high.png") {
+        Some(base) if url.starts_with("https://assets.tcgdex.net/") => format!("{base}/high.webp"),
+        _ => url.to_string(),
+    }
+}
+
 fn seller_highlight(m_id: i64, k: &MemberCard, large: bool) -> Highlight {
     Highlight {
         href: format!("/trainers/{m_id}/cards/{}", k.id),
-        image: if large && !k.image_large.is_empty() { k.image_large.clone() } else { k.image.clone() },
+        // The card service's big PNG is about 300 KB and can take half a minute; its WebP of the same picture is a third of that.
+        image: if large && !k.image_large.is_empty() { big_webp(&k.image_large) } else { k.image.clone() },
         title: k.title.clone(),
         set: k.card_set.clone(),
         symbol: k.symbol(),
@@ -4349,6 +4358,8 @@ mod tests {
         let mixed = take_turns(vec![vec![one("a1"), one("a2"), one("a3")], vec![one("b1")], vec![one("c1"), one("c2")]]);
         assert_eq!(mixed.iter().map(|s| s.c.href.as_str()).collect::<Vec<_>>(), ["a1", "b1", "c1", "a2", "c2", "a3"]);
         assert_ne!(shuffle_rank(1, "v1"), shuffle_rank(2, "v1"));
+        assert_eq!(big_webp("https://assets.tcgdex.net/en/sv/sv02/195/high.png"), "https://assets.tcgdex.net/en/sv/sv02/195/high.webp");
+        assert_eq!(big_webp("/uploads/x_l.jpg"), "/uploads/x_l.jpg");
     }
 
     #[test]
