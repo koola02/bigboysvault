@@ -245,8 +245,8 @@
         let more = [];
         try { const r = await fetch(`/dm/people?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); if (r.ok) more = (await r.json()).people || []; } catch (_) {}
         if (seq !== atSeq) return;
-        // the vault's staff can call everyone (@everyone tells every trainer)
-        const all = (who.admin || who.member?.role) && 'everyone'.startsWith(q) ? [{ id: 0, name: 'everyone', all: true }] : [];
+        // @everyone tells every trainer (anyone; once an hour for a trainer who isn't staff)
+        const all = 'everyone'.startsWith(q) ? [{ id: 0, name: 'everyone', all: true }] : [];
         atPeople = [...all, ...near, ...more.filter((p) => !near.some((x) => x.id === p.id))].slice(0, 8);
         atOn = atPeople.length ? 0 : -1; drawAt();
       }, q ? 160 : 0);

@@ -73,6 +73,8 @@ impl App {
 #[derive(Clone)]
 struct Chrome {
     brand: String,
+    /// (release 56) The site's look as a full admin chose it in Admin > The Look: a small stylesheet after fb.css.
+    look_css: String,
     links: Vec<Collection>,
     /// Copyright years for the footer: "2026", or "2026–2028" once the site is older.
     years: String,
@@ -169,6 +171,7 @@ impl Chrome {
 fn chrome(c: &rusqlite::Connection) -> rusqlite::Result<Chrome> {
     Ok(Chrome {
         brand: blocks::setting(c, "brand")?.filter(|b| !b.trim().is_empty()).unwrap_or_else(|| "Big Boys Vault".into()),
+        look_css: look::page_css(c),
         links: db::collections(c)?,
         years: copyright_years(),
         menu: vec![],
@@ -1252,6 +1255,9 @@ async fn main() {
         .route("/comments/{id}/delete", post(feed::comment_remove))
         .route("/admin/feed/auto", post(feed::auto))
         .route("/admin/look", get(look::guide))
+        .route("/admin/look/site", post(look::site_save))
+        .route("/admin/look/background", post(look::background).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))
+        .route("/look/art.svg", get(look::art))
         .route("/me/messages", get(messages::page))
         .route("/admin/messages", get(messages::admin_page))
         .route("/admin/dm", get(messages::admin_list))

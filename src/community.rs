@@ -2463,8 +2463,12 @@ fn chat_mentions(c: &rusqlite::Connection, me: i64, text: &str, ids: &[i64]) -> 
 /// Writes a chat message and tells the trainers it mentions (as Likes, comments and replies are told).
 fn chat_save(c: &rusqlite::Connection, m: &Member, mut new: members::ChatNew, ids: &[i64], now: i64) -> rusqlite::Result<i64> {
     let mut named = chat_mentions(c, m.id, &new.text, ids)?;
-    // (release 55) @everyone tells every trainer: only the vault's staff can, so it can't be used to flood everyone.
-    let everyone = !m.role.is_empty() && new.text.to_lowercase().contains("@everyone");
+    // (release 56, the owner: "@mention is applicable to all") @everyone tells every trainer. Anyone can use it; a trainer
+    // who isn't staff once an hour, so it can't flood everyone's phone.
+    let wants_all = new.text.to_lowercase().contains("@everyone");
+    let everyone = wants_all
+        && (!m.role.is_empty()
+            || c.query_row("SELECT COUNT(*) FROM chat_messages WHERE member_id=?1 AND created_at>=?2 AND mentions LIKE '%\"id\":0,%'", rusqlite::params![m.id, now - 3600], |r| r.get::<_, i64>(0))? == 0);
     if everyone {
         named.insert(0, (0, "everyone".into()));
     }

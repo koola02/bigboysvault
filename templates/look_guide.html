@@ -7,6 +7,23 @@
     <p class="lg-note">Every piece of the site's look on one page, in the frame it lives in. Try it on a phone, a tablet and a computer.</p>
   </section>
 
+  {#- Release 56 (the owner, 28 Nov 2026): the site's look, changed here: the background (a colour, a picture, the
+      artwork), panels, buttons, words, header, footer and layout. Every change shows on this page at once; Save puts it
+      on every page for everyone; "Site's Own" keeps the design as it is. The controls are drawn by static/look-admin.js. -#}
+  {% if full %}
+  <section class="box box-p lk-site" id="siteLookForm" data-look="{{ look_json }}" data-choices="{{ choices_json }}">
+    <header class="lk-site-h">
+      <h2 class="h2">Site Look</h2>
+      <div class="lk-acts"><button type="button" class="btn" data-lk-save>Save For Everyone</button><button type="button" class="btn ghost" data-lk-undo-all>Undo Changes</button><button type="button" class="btn ghost" data-lk-default>Back To The Site's Own Design</button></div>
+    </header>
+    <p class="lk-msg" data-lk-msg role="status" hidden></p>
+    <div data-lk-groups></div>
+  </section>
+  <script src="/static/look-admin.js?v=1" defer></script>
+  {% else %}
+  <section class="box box-p"><h2 class="h2">Site Look</h2><p class="lg-note">Only a full admin can change the site's look.</p></section>
+  {% endif %}
+
   <section class="box box-p stack" id="auto">
     <h2 class="h2">Automatic Posts In The Feed</h2>
     <p class="lg-note">The site writes these posts by itself. Switch a kind off and its posts leave the feed (their likes and comments are kept); switch it on and they come back.{% if !full %} Only a full admin can change these.{% endif %}</p>
