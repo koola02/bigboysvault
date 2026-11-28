@@ -17,10 +17,6 @@
         <p class="sf-sub"><span>By <a href="/trainers/{{ m.id }}" data-float>{{ m.name }}</a></span>{% if !m.role_text().is_empty() %}<span class="role" data-role="{{ m.role }}">{{ m.role_text() }}</span>{% endif %}{% for g in m.tag_list() %}<span class="tag-hl mtag">{{ g }}</span>{% endfor %}</p>
         {% if !m.store_bio.is_empty() %}<p class="sf-bio">{{ m.store_bio }}</p>{% endif %}
       </div>
-      <div class="sf-acts">
-        {% if is_me %}<a class="btn" href="/me/store"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-6h4v6"/></svg>Store Manager</a><a class="btn ghost" href="/me/add">Add Cards</a><button type="button" class="btn ghost sh-btn sh-ico" data-share-ref="store:{{ m.id }}" data-share-url="{{ m.store_url() }}" data-share-title="{{ m.store_title() }}" aria-label="Share" title="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg></button>
-        {% else %}<button type="button" class="btn{% if following %} ghost{% endif %}" id="followBtn" aria-pressed="{{ following }}">{% if following %}Following ✓{% else %}Follow{% endif %}</button><button type="button" class="btn ghost dm-add" data-dm-to="{{ m.id }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20l1.2-4.3A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/></svg><span>Message</span></button><button type="button" class="btn ghost bm-btn" data-bm="store" data-id="{{ m.id }}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg><span class="bm-l">Bookmark</span></button><button type="button" class="btn ghost sh-btn sh-ico" data-share-ref="store:{{ m.id }}" data-share-url="{{ m.store_url() }}" data-share-title="{{ m.store_title() }}" aria-label="Share" title="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg></button>{% endif %}
-      </div>
     </div>
     {% if look.has_note() %}<p class="sf-welcome">{{ look.note }}</p>{% endif %}
     {% if m.store_hidden %}<div class="sf-banner sf-hidden">{% if is_me %}Your store is hidden: only you can see it and its cards. <form method="post" action="/me/store/visibility"><input type="hidden" name="hidden" value="0"><input type="hidden" name="back" value="{{ m.store_url() }}"><button class="linkbtn" type="submit">Show My Store</button></form>{% else %}This store is hidden by its seller. Only they and the vault's staff can see it.{% endif %}</div>{% endif %}
@@ -42,6 +38,10 @@
       <div class="sf-row"><dt class="sf-row-l">How To Pay</dt><dd class="sf-row-v sf-text">{% if m.pay_public && !m.pay_info.is_empty() %}{{ m.pay_info }}{% else %}<span class="sf-note-l">Shown once {{ m.store_title() }} accepts your order</span>{% endif %}</dd></div>{% endif %}
       {% if !m.contact_info.is_empty() && (m.contact_public || me.is_some()) %}<div class="sf-row"><dt class="sf-row-l">Contact</dt><dd class="sf-row-v sf-text">{{ m.contact_info }}</dd></div>{% endif %}
     </dl>
+      <nav class="sf-acts sf-nav" aria-label="Store">
+        {% if is_me %}<a class="sf-link sf-link-main" href="/me/store"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-6h4v6"/></svg>Store Manager</a><a class="sf-link" href="/me/add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add Cards</a><button type="button" class="sf-link sh-btn" data-share-ref="store:{{ m.id }}" data-share-url="{{ m.store_url() }}" data-share-title="{{ m.store_title() }}" aria-label="Share" title="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg><span>Share</span></button>
+        {% else %}<button type="button" class="sf-link sf-link-main{% if following %} ghost{% endif %}" id="followBtn" aria-pressed="{{ following }}">{% if following %}Following ✓{% else %}Follow{% endif %}</button><button type="button" class="sf-link dm-add" data-dm-to="{{ m.id }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20l1.2-4.3A8 8 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/></svg><span>Message</span></button><button type="button" class="sf-link bm-btn" data-bm="store" data-id="{{ m.id }}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg><span class="bm-l">Bookmark</span></button><button type="button" class="sf-link sh-btn" data-share-ref="store:{{ m.id }}" data-share-url="{{ m.store_url() }}" data-share-title="{{ m.store_title() }}" aria-label="Share" title="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg><span>Share</span></button>{% endif %}
+      </nav>
   </header>
   {% endif %}
 
@@ -115,7 +115,7 @@
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script src="/static/store-head.js?v=5" defer></script>
+<script src="/static/store-head.js?v=6" defer></script>
 <script src="/static/storefront.js?v=8" defer></script>
 {% if is_me %}<script src="/static/edit-listing.js?v=5" defer></script><script src="/static/pricing.js?v=2" defer></script><script src="/static/binder-tools.js?v=11" defer></script>{% endif %}
 {% endblock %}

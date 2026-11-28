@@ -32,10 +32,6 @@ pub static EVERYONE: &[Section] = &[
         Q { q: "How Do I Get More Scans?", a: "<p>Send an admin a message. The vault team can raise your daily limit. When you run out, the Scanner shows a Message An Admin button.</p>" },
         Q { q: "The Scan Got My Card Wrong. What Now?", a: "<p>Check the name and number on your card and pick the right one from Other Versions. For the best read, hold the card flat, close and in good light, so the small number at the bottom is sharp. Scan one card at a time.</p>" },
     ] },
-    Section { title: "Ask The Vault", qs: &[
-        Q { q: "What Is Ask The Vault?", a: "<p>An AI helper. Ask it about card prices, what's in stock in the stores, or ideas for what to collect. It's free.</p>" },
-        Q { q: "Is There A Limit On Ask The Vault?", a: "<p>You get 30 AI answers every 15 minutes. After that it keeps answering with simpler built-in answers until your time resets. The whole site also has a daily total of 900 AI answers; if that runs out, everyone gets the simpler answers until midnight.</p>" },
-    ] },
     Section { title: "Buying", qs: &[
         Q { q: "How Do I Buy A Card?", a: "<p>There are two ways:</p><ul><li><b>On the site:</b> tap + on a card to put it in your cart, then open the cart and tap Send Order. The store has 3 days to accept it (the Big Boys Vault store has 7).</li><li><b>Outside the site:</b> take a screenshot of the cards you want and send it to the seller, by message here or wherever you talk to them.</li></ul>" },
         Q { q: "How Do I Pay?", a: "<p>Payment is between you and the seller. It can happen on the site or outside it, by GCash, Maya, bank or however you both agree. The store's payment details are on its store page. If you ordered on the site, tap I've Paid on your order once you've paid.</p>" },
@@ -156,7 +152,6 @@ const ALSO: &[(&str, &[&str])] = &[
     ("How Do I Get More Scans?", &["more", "increase", "upgrade", "raise"]),
     ("How Do I Leave A Vouch?", &["vouch", "review", "feedback"]),
     ("Is Big Boys Vault Responsible For My Purchase?", &["responsible", "liability", "scam", "scammed", "refund"]),
-    ("What Is Ask The Vault?", &["ai", "assistant"]),
     ("I'm Busy Or Away. Can I Pause My Store?", &["pause", "vacation", "away", "close", "hide"]),
 ];
 

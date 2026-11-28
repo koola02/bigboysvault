@@ -1835,7 +1835,7 @@ fn vault_page(c: &rusqlite::Connection, q: db::Query) -> rusqlite::Result<VaultS
     let conds = db::conditions_for_sale(c)?;
     let vs = sellers::vault_store(c)?;
     let links = vs.social_links();
-    let bio = if vs.bio.trim().is_empty() { VAULT_BIO.to_string() } else { vs.bio.clone() };
+    let bio = if vs.bio.trim().is_empty() { VAULT_BIO.to_string() } else { no_ask(&vs.bio) };
     let next = next_page(&q, found);
     let site = nav.site.clone();
     let url = format!("{site}{VAULT_STORE}");
@@ -2018,7 +2018,15 @@ fn seller_highlight(m_id: i64, k: &MemberCard, large: bool) -> Highlight {
 }
 
 /// The vault's own words under its name, where a trainer's store shows its owner's.
-pub(crate) const VAULT_BIO: &str = "The vault's own cards, sorted into binders. Real photos, prices in pesos, and Ask The Vault for anything else.";
+pub(crate) const VAULT_BIO: &str = "The vault's own cards, sorted into binders. Real photos and prices in pesos.";
+/// (release 53: Ask The Vault is gone) The vault's own words, without a pointer to it.
+pub(crate) fn no_ask(bio: &str) -> String {
+    let mut out = bio.to_string();
+    for w in [", and Ask the Vault for anything else.", ", and Ask The Vault for anything else.", " Ask the Vault for anything else.", " Ask The Vault for anything else."] {
+        out = out.replace(w, if w.starts_with(',') { "." } else { "" });
+    }
+    out.trim().to_string()
+}
 
 /// Keeps the binders the owner chose to feature, in the store's own order (Edit binders arranges that order).
 fn chosen_binders(tiles: Vec<BinderTile>, keys: &[String]) -> Vec<BinderTile> {
@@ -2081,7 +2089,7 @@ fn vault_card(c: &rusqlite::Connection, brand: &str) -> rusqlite::Result<StoreCa
         initial: String::new(),
         logo: true,
         cover: vs.cover.clone(),
-        bio: if vs.bio.trim().is_empty() { VAULT_BIO.into() } else { vs.bio.clone() },
+        bio: if vs.bio.trim().is_empty() { VAULT_BIO.into() } else { no_ask(&vs.bio) },
         on_sale,
         sold: sellers::vault_sold(c)?,
         followers: sellers::followers(c, 0)?,
@@ -3756,7 +3764,7 @@ mod tests {
         let html = vault_html(&c, "");
         assert!(html.contains("<p class=\"sf-bio\">Graded slabs and sealed, from our own vault.</p>") && html.contains("sf-head has-cover") && html.contains("src=\"/uploads/vcover-x_l.jpg\""), "{html}");
         assert!(html.contains("<dt class=\"sf-row-l\">Find Us On</dt>") && html.contains("href=\"https://facebook.com/bbv\""));
-        assert!(html.contains("<a class=\"btn ghost\" href=\"/admin/store\" data-staff-only data-full-only>") && !html.contains("data-vault-store-edit"), "Edit store is Store Settings now");
+        assert!(html.contains("<a class=\"sf-link\" href=\"/admin/store\" data-staff-only data-full-only>") && !html.contains("data-vault-store-edit"), "Edit store is Store Settings now");
         // The vault's card on Stores says the same.
         let card = vault_card(&c, "Big Boys Vault").unwrap();
         assert_eq!((card.bio.as_str(), card.cover.as_str()), ("Graded slabs and sealed, from our own vault.", "/uploads/vcover-x_l.jpg"));
@@ -4029,8 +4037,8 @@ mod tests {
         let slug = members::get(&c, m).unwrap().unwrap().slug;
         let own = page_as(&c, &slug, None, true);
         assert!(own.contains("<img class=\"av av-xl\" src=\"/uploads/s-shop.jpg\"") && own.contains("<p class=\"sf-bio\">About the store</p>") && !own.contains("About me"), "{own}");
-        // Its owner gets Store Manager (Store Settings is inside it) and a small Share button.
-        assert!(own.contains("<a class=\"btn\" href=\"/me/store\">") && own.contains("Store Manager</a>") && !own.contains("href=\"/me/settings\"") && own.contains("sh-btn sh-ico") && !own.contains("data-own-store"), "{own}");
+        // (release 53) Its owner gets three text links below its details: Store Manager (Store Settings is inside it), Add Cards, Share.
+        assert!(own.contains("<a class=\"sf-link sf-link-main\" href=\"/me/store\">") && own.contains("Store Manager</a>") && own.contains("Add Cards</a>") && own.contains("<span>Share</span>") && !own.contains("href=\"/me/settings\"") && !own.contains("data-own-store"), "{own}");
         assert!(!page(&c, &slug, None).contains("href=\"/me/store\""), "only its owner gets the button");
         // Its card on Stores, and the store named beside a card for sale, carry the same picture.
         let card = store_cards(&c, "Big Boys Vault").unwrap().into_iter().find(|s| s.name == "Shop").expect("the store is on Stores");

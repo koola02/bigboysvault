@@ -33,6 +33,9 @@
   // One answer per page about who is looking, shared with the other scripts.
   const who = () => (window.bbvWho ? window.bbvWho() : (window.bbvWhoAnswer ||= fetch('/me/who', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))));
 
+  /* (release 53) A cover photo that can't be shown leaves the store's navy behind it, never a broken picture. */
+  document.querySelectorAll('.sf-cover > img').forEach((i) => { const drop = () => i.remove(); if (i.complete && !i.naturalWidth) drop(); else i.addEventListener('error', drop, { once: true }); });
+
   /* ----- Follow ----- */
   const followBtn = document.getElementById('followBtn');
   const paintFollow = (on, n) => {

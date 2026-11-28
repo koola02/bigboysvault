@@ -599,7 +599,7 @@ body[data-layout="page"] main:has(> .storefront, > .mk) { max-width: none; paddi
 /* The menu lists a place only where the screen has no other button for it. Stores is a header tab from a tablet up
    and in the phone's bottom bar, with Ask. Trainers and Vault chat are header tabs from a tablet up; Ask the Vault is
    also in the column beside the feed on wide screens. The Vault has no button anywhere. */
-@media (min-width: 700px) { .mn-i[data-mn="tab"] { display: none; } }
+.mn-i[data-mn="tab"] { display: none; }   /* (release 53: Trainers and Vault Chat are tabs on every screen now) */
 @media (max-width: 699px) { .mn-i[data-mn="ask"] { display: none; } }
 @media (min-width: 1100px) { body[data-layout="feed"] .mn-i[data-mn="ask"] { display: none; } }
 .mn-i.mn-ask { margin: 2px 0; background: var(--gold-tint); box-shadow: inset 0 0 0 1px var(--gold-edge); color: var(--gold-hi); }
@@ -679,7 +679,7 @@ html[data-me] [data-guest-only] { display: none !important; }
   /* The bell stays, beside Messages (members only; on a phone it opens the Notifications page). */
   .hd-tabs, .hd-me { display: none !important; }
   .hd-word { display: block; }
-  .bt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: fixed; inset: auto 0 0 0; z-index: 900; height: calc(var(--bt-h) + var(--sab)); padding: 0 max(4px, var(--sar)) var(--sab) max(4px, var(--sal)); background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+  .bt { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; inset: auto 0 0 0; z-index: 900; height: calc(var(--bt-h) + var(--sab)); padding: 0 max(4px, var(--sar)) var(--sab) max(4px, var(--sal)); background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
   /* Each tab is a whole quarter of the bar to tap; the pill behind its icon turns gold where you are. */
   .bt > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: 600 .75rem/1 var(--font); -webkit-tap-highlight-color: transparent; }
   .bt > *:hover { text-decoration: none; }
@@ -2914,3 +2914,42 @@ html.menu-open .fb-left { background: #f7f3ec; }
 html.menu-open .mn-head:not(#_a):not(#_b) { margin: -8px -8px 8px; padding: 14px 16px; background: #1d2029; }
 /* a store with its own photo behind it: words on the photo light; its boxes as everywhere else */
 .storefront.lk-bg-photo:not(#_a) { --text: #f4f1ea; --muted: #c6cad6; --faint: #a2a7b6; --gold: #a9c3f5; --gold-hi: #d3e1fd; --ok: #7ee2a8; color: var(--text); }
+
+/* ---------- Release 53: a store's header as its own online store's hero (the owner, 28 Nov 2026: "Redesign each Store
+   Profile to look and function like a personal e-commerce store website, NOT a Facebook-style profile"). A tall cover:
+   the store's photo, or, with none, a solid navy that is plainly meant to be there; a large avatar over its foot; the
+   store's name large beside it; its details right under the name; its actions a row of text links below. ---------- */
+.storefront .sf-head:not(#_a) { gap: 0; padding: 0 40px 6px; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.storefront .sf-head .sf-cover:not(#_a) { height: clamp(240px, 30vw, 420px); margin: 0 -40px; border-radius: 0; background: #1b2f57; }
+.storefront .sf-head .sf-cover:not(#_a):not(:has(> img)) { height: clamp(220px, 24vw, 320px); background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(0,0,0,.12)), #1b2f57; }
+.storefront .sf-head .sf-cover > img { width: 100%; height: 100%; object-fit: cover; }
+.storefront .sf-head .sf-cover:has(> img)::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(180deg, transparent, rgba(16,18,26,.55)); pointer-events: none; }
+.storefront .sf-id:not(#_a) { align-items: flex-end; gap: 16px 28px; margin-bottom: 18px; }
+.storefront .sf-id > .av.av-xl:not(#_a) { width: 196px; height: 196px; margin-top: -98px; font-size: 4.5rem; box-shadow: 0 0 0 6px var(--surface), 0 14px 32px rgba(0,0,0,.4); }
+.storefront .sf-who:not(#_a) { padding-bottom: 8px; }
+.storefront .sf-who .h1:not(#_a) { font: 800 clamp(2rem, 3.8vw, 3.25rem)/1.05 var(--display); letter-spacing: -.01em; }
+.storefront .sf-sub:not(#_a) { margin-top: 8px; font-size: 1rem; }
+.storefront .sf-bio:not(#_a) { margin-top: 10px; color: var(--muted); font-size: 1.0625rem; line-height: 1.5; }
+.storefront .sf-stats:not(#_a) { padding-top: 16px; }
+.storefront .sf-rows:not(#_a) { padding: 14px 0 4px; }
+/* the actions: text links on one line under the details, a quiet line above them */
+.sf-nav:not(#_a) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 14px 0 0; padding: 12px 0 8px; border-top: 1px solid var(--line); }
+.sf-link:not(#_a) { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 700 .9375rem/1 var(--font); letter-spacing: .01em; cursor: pointer; }
+.sf-link svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sf-link:hover { background: var(--fill); color: var(--text); text-decoration: none; }
+.sf-link-main:not(#_a) { color: var(--gold-hi); }
+.sf-link + .sf-link { position: relative; }
+.sf-link + .sf-link::before { content: ""; position: absolute; left: -5px; top: 12px; bottom: 12px; width: 1px; background: var(--line-2); }
+.sf-link[aria-pressed="true"]:not(#_a) { color: var(--ok); }
+@media (max-width: 699px) {
+  .storefront .sf-head:not(#_a) { padding: 0 16px 4px; border-radius: 0; }
+  .storefront .sf-head .sf-cover:not(#_a) { height: clamp(170px, 50vw, 240px); margin: 0 -16px; }
+  .storefront .sf-head .sf-cover:not(#_a):not(:has(> img)) { height: 150px; }
+  .storefront .sf-id:not(#_a) { gap: 10px 16px; margin-bottom: 12px; }
+  .storefront .sf-id > .av.av-xl:not(#_a) { width: 120px; height: 120px; margin-top: -60px; font-size: 2.75rem; box-shadow: 0 0 0 5px var(--surface), 0 10px 24px rgba(0,0,0,.4); }
+  .storefront .sf-who:not(#_a) { flex-basis: 100%; padding: 0; }
+  .storefront .sf-who .h1:not(#_a) { font-size: clamp(1.75rem, 8vw, 2.25rem); }
+  .sf-nav:not(#_a) { gap: 2px; justify-content: space-between; }
+  .sf-link:not(#_a) { padding: 0 8px; font-size: .875rem; gap: 6px; }
+  .sf-link + .sf-link::before { left: -2px; }
+}
