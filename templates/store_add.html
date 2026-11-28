@@ -5,8 +5,9 @@
 {% block content %}
 {#- Add cards: the one place a card is added (the owner, 18 Nov 2026: "keep the add a card tool in a dedicated single
     page"). Four ways at the top, the same for everyone: Search, Scan a card (sellers), By set, Not in the list. A
-    seller's card goes through "Add to your store" (add-card.js); a collector's joins their binder. From a seller's binder
-    (?binder=id) the store's own cards come first, new cards go into that binder, and Done goes back to it.
+    seller's card goes through "Add to your store" (add-card.js); a collector's joins their binder. Release 59: a seller
+    taps several cards (search and by set) into a tray and adds them together (add-page.js). From a seller's binder
+    (?binder=id) new cards go into that binder, the store's own cards are the "From My Store" way, and Done goes back.
     The page is static/add-page.js; Scan a card is static/scan.js. -#}
 <section class="wrap admin wide st ad" id="addPage" data-seller="{{ p.m.seller }}"{% if let Some(b) = binder %} data-binder="{{ b.id }}"{% endif %}{% if let Some(pb) = collection %} data-collection="{{ pb.id }}"{% endif %}>
   {% include "store_tabs.html" %}
@@ -19,17 +20,12 @@
   {% endif %}
 
   {% if let Some(b) = binder %}
+  {#- (release 59, the owner: "Clicking the add card inside a binder should give an option to actually Add Card") New
+      cards first, the same ways as Add Cards anywhere; the store's own cards are one more way, "From My Store". -#}
   <div class="ad-into">
     <span class="ad-into-t">Adding To The Binder <b>{{ b.title }}</b></span>
     <a class="btn" href="{{ back }}">Done</a>
   </div>
-  <section class="ad-mine" id="adMine" aria-labelledby="adMineH">
-    <h2 class="h2" id="adMineH">From Your Store</h2>
-    <input type="search" id="adMineQ" placeholder="Find One Of Your Cards" aria-label="Find One Of Your Cards" autocomplete="off" enterkeyhint="search">
-    <p class="me-state" id="adMineState" aria-live="polite"></p>
-    <div class="me-results" id="adMineList"></div>
-  </section>
-  <h2 class="h2 ad-new-h">New Cards</h2>
   {% endif %}
 
   <div class="ad-top">
@@ -38,6 +34,7 @@
       {% if scan_on %}<button type="button" data-way="scan" role="tab" aria-selected="false">Scan A Card</button>{% endif %}
       <button type="button" data-way="set" role="tab" aria-selected="false">By Set</button>
       <button type="button" data-way="own" role="tab" aria-selected="false">Not In The List</button>
+      {% if binder.is_some() %}<button type="button" data-way="mine" role="tab" aria-selected="false">From My Store</button>{% endif %}
     </div>
     <div class="lang-sw me-lang" id="adLang" role="group" aria-label="Card Language">
       <button type="button" data-lang="en" aria-pressed="true">English</button>
@@ -46,6 +43,13 @@
     </div>
   </div>
 
+  {% if binder.is_some() %}
+  <section class="ad-pane ad-mine" data-pane="mine" id="adMine" role="tabpanel" aria-label="From My Store" hidden>
+    <input type="search" id="adMineQ" placeholder="Find One Of Your Cards" aria-label="Find One Of Your Cards" autocomplete="off" enterkeyhint="search">
+    <p class="me-state" id="adMineState" aria-live="polite"></p>
+    <div class="me-results" id="adMineList"></div>
+  </section>
+  {% endif %}
   <section class="ad-pane" data-pane="search" role="tabpanel" aria-label="Search">
     <div class="me-find"><input type="search" id="adQ" placeholder="Card name, like Pikachu 58" aria-label="Find A Card" autocomplete="off" enterkeyhint="search"></div>
     <p class="me-state" id="adState" aria-live="polite">Type a name and tap your card.</p>
@@ -108,5 +112,5 @@
 <script src="/static/pricing.js?v=2" defer></script>
 {% if p.m.seller && collection.is_none() %}<script src="/static/add-card.js?v=9" defer></script>{% endif %}
 {% if scan_on %}<script src="/static/scan.js?v=11" defer></script>{% endif %}
-<script src="/static/add-page.js?v=7" defer></script>
+<script src="/static/add-page.js?v=8" defer></script>
 {% endblock %}
