@@ -3327,3 +3327,65 @@ html:has(.storefront[class*="lk-bg-"]) body:not(#_a):not(#_b):not(#_c) { backgro
 html:has(.storefront.lk-bg-color) { background: var(--sbgc-page, #0e1630); }
 /* the upload buttons: the arrow beside the words */
 .st-upbtn:not(#_a):not(#_b) { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; color: var(--btn-text, #fff); font: 700 .875rem/1 var(--font); }
+
+/* ---------- Release 58 (the owner, 29 Nov 2026) ---------- */
+/* Home: a hair of space (2px) between posts */
+.stack.feed > :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)) + :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)):not(#_a) { margin-top: calc(2px - var(--lk-gap, 16px)); border-top: 0; }
+
+/* A store's binders: one card each, in a binder (a spine with rings down its left side), the name on top; side by
+   side in one row that scrolls sideways, four to a screen on a computer and a tablet, two on a phone */
+.sf-bgrid:not(#_a) { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: min(calc((100% - 3 * 16px) / 4), 270px); gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 4px 2px 12px; scrollbar-width: thin; scrollbar-color: rgba(150,178,232,.35) transparent; }
+.sf-bgrid > li { scroll-snap-align: start; }
+@media (max-width: 699px) { .sf-bgrid:not(#_a) { grid-auto-columns: calc((100% - 10px) / 2); gap: 10px; } }
+/* while the owner arranges them: an ordinary grid, so they can be dragged */
+.sf-bgrid.bt-on:not(#_a) { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; scroll-snap-type: none; }
+@media (max-width: 699px) { .sf-bgrid.bt-on:not(#_a) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sf-bgrid .sf-btile:not(#_a) { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 10px 12px 12px 28px; border-radius: 6px 14px 14px 6px; background: linear-gradient(90deg, rgba(4,8,20,.35), transparent 18px), var(--surface); box-shadow: 0 0 0 1px var(--pnl-ring, rgba(120,150,215,.32)), 0 8px 20px rgba(4,8,20,.3); overflow: hidden; }
+.sf-bgrid .sf-btile::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; bottom: 0; width: 18px; border-radius: 6px 0 0 6px; background: linear-gradient(90deg, #0a1124 0, #22325e 55%, #101a36 100%); box-shadow: inset -1px 0 0 rgba(255,255,255,.08); }
+.sf-bgrid .sf-btile::after { content: ""; position: absolute; z-index: 2; left: 5px; top: 14%; bottom: 14%; width: 9px; background: radial-gradient(circle at 50% 50%, #d4dae6 0 2.6px, #6d7790 3.2px, transparent 3.6px) center top / 9px calc(100% / 3) repeat-y; }
+.sf-bgrid .sf-btile:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--gold-edge), 0 12px 26px rgba(4,8,20,.38); }
+.sf-bgrid .sf-btile { transition: transform .18s ease, box-shadow .18s ease; }
+.sf-bgrid .sf-btxt:not(#_a) { order: -1; padding: 0; gap: 2px; }
+.sf-bgrid .sf-bname:not(#_a) { font: 800 .9375rem/1.25 var(--font); -webkit-line-clamp: 1; }
+.sf-bgrid .sf-btxt small { font-size: .75rem; }
+.sf-bgrid .sf-bcov:not(#_a) { aspect-ratio: 63 / 88; border-radius: 7px; background: var(--surface-2); overflow: hidden; }
+.sf-bgrid .sf-bcov.has-bcol:not(#_a) { padding: 6px; }
+.sf-bgrid .sf-bcov img:not(#_a) { position: static; display: block; width: 100%; height: 100%; max-width: none; margin: 0; transform: none; translate: none; border-radius: 6px; object-fit: cover; aspect-ratio: auto; box-shadow: none; }
+.sf-bgrid .sf-bcov img:nth-child(n+2) { display: none; }
+@media (max-width: 699px) { .sf-bgrid .sf-btile:not(#_a) { padding: 8px 9px 10px 24px; } .sf-bgrid .sf-btile::before { width: 15px; } .sf-bgrid .sf-btile::after { left: 4px; } }
+
+/* a binder's page: every binder of the store by name at the top (scrolls sideways), Share in words, Add Cards */
+.sf-btabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 6px; overflow-x: auto; border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--pnl-ring, rgba(120,150,215,.32)); scrollbar-width: thin; }
+.sf-btabs a { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--pill); color: var(--muted); font: 700 .875rem/1 var(--font); white-space: nowrap; }
+.sf-btabs a:hover { background: rgba(255,255,255,.06); color: var(--text); text-decoration: none; }
+.sf-btabs a[aria-current="page"] { background: var(--acc-fill); color: #fff; }
+.sf-bbar .sh-btn:not(#_a) { width: auto; padding: 0 16px; font-weight: 700; }
+.sf-badd { flex: none; gap: 6px; min-height: 40px; }
+.sf-badd svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+@media (max-width: 699px) { .sf-badd span { display: none; } .sf-badd { width: 40px; padding: 0; } .sf-btabs { margin: 0 0 8px; border-radius: 0; } }
+
+/* a card's details on a phone: a size smaller */
+@media (max-width: 699px) {
+  .detail-info .h1:not(#_a) { font-size: 1.125rem; line-height: 1.3; }
+  .detail-info .price:not(#_a), .detail .price:not(#_a) { font-size: 1.375rem; }
+  .detail-info:not(#_a) { font-size: .875rem; gap: 10px; }
+  .detail-info .fact dd:not(#_a) { font-size: .875rem; }
+  .detail-info .prose:not(#_a) { font-size: .875rem; }
+  .detail-buy .btn:not(#_a) { font-size: .9375rem; }
+}
+
+/* every window that opens over the page is solid (the owner: "Menu window should be solid") */
+.pop:not(#_a), .notif-menu:not(#_a), .sg-panel:not(#_a), .float-panel:not(#_a), .sheet-panel:not(#_a), .bt-dlg:not(#_a), dialog.pp:not(#_a), .me-pop:not(#_a), html.menu-open .fb-left:not(#_a), .dm-win:not(#_a), .dm-drop:not(#_a) { background-color: #16203d; }
+.float-panel:not(#_a), .pop:not(#_a), .notif-menu:not(#_a) { background-image: none; }
+/* between two posts the corners stay square (on phones too), so the 2px space reads as a hairline */
+.stack.feed > :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)) + :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)):not(#_a):not(#_b) { border-top-left-radius: 0; border-top-right-radius: 0; }
+.stack.feed > :is(.post, .vault-unit, section.box:not(.composer):not(.welcome)):has(+ :is(.post, .vault-unit, section.box:not(.composer):not(.welcome))):not(#_a):not(#_b) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* the binder bar on a phone: the name gets the first row, the buttons (Share, Add Cards, Edit Binder) the next */
+@media (max-width: 699px) {
+  .sf-bbar:not(#_a) { flex-wrap: wrap; row-gap: 8px; }
+  .sf-bbar .sf-bt { flex: 1 1 calc(100% - 56px); }
+  .sf-bbar > .btn:not(#_a), .sf-bbar > .sh-btn:not(#_a) { flex: 1 1 0; width: auto; min-width: 0; justify-content: center; }
+  .sf-badd:not(#_a) span, .sf-bbar .bt-bedit span { display: inline; }
+  .sf-badd:not(#_a) { padding: 0 12px; }
+  .sf-bh:not(#_a) { -webkit-line-clamp: 2; }
+}

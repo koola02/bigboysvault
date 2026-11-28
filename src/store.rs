@@ -1526,8 +1526,15 @@ async fn store_for(app: &App, h: &HeaderMap, slug: String, binder_slug: Option<S
         None => sellers::storefront_listings(c, id),
     })
     .await?;
-    // The store page lists the binders as tiles, worked out from the cards above.
-    let tiles = if bid.is_none() { seller_tiles(&m, &binders, &cards, is_me || staff) } else { vec![] };
+    // The store page lists the binders as tiles, worked out from the cards above. (Release 58) A binder's own page lists
+    // them too, by name, in a strip at its top: worked out from every card on sale in the store, not just this binder's.
+    let tiles = match bid {
+        None => seller_tiles(&m, &binders, &cards, is_me || staff),
+        Some(_) => {
+            let all = with_db(app, move |c| sellers::storefront_listings(c, id)).await?;
+            seller_tiles(&m, &binders, &all, is_me || staff)
+        }
+    };
     let cards: Vec<(MemberCard, bool)> = cards.into_iter().map(|k| { let s = saved.contains(&k.id); (k, s) }).collect();
     let mut nav = nav;
     // "Hayme's store", so the store page and the trainer page don't share one title. A store with its own name keeps it.
@@ -3832,7 +3839,8 @@ mod tests {
         assert_eq!(store.matches("class=\"sf-bgrid\"").count(), 1);
         assert_eq!(store.matches("class=\"sf-btile\"").count(), 3, "the three public binders with cards for sale: not the empty one, not the private one");
         assert!(!store.contains("sf-binders") && !store.contains(">Secret<") && !store.contains(">Empty<"));
-        assert!(store.contains("data-n=\"3\"") && store.contains("data-n=\"2\"") && store.contains("data-n=\"1\"") && !store.contains("data-n=\"0\""));
+        // (release 58) one card per binder: its cover
+        assert!(store.matches("data-n=\"1\"").count() == 3 && !store.contains("data-n=\"0\"") && !store.contains("data-n=\"2\""));
         assert!(store.contains("<b class=\"sf-bname\">Fire</b><small>3 Cards</small>"), "the cards its page shows, not the hidden one");
         assert!(store.contains("<b class=\"sf-bname\">Grass</b><small>1 Card</small>"));
         assert!(!store.contains(" data-off>"), "a visitor sees nothing marked for the owner");
@@ -3943,8 +3951,9 @@ mod tests {
         assert!(pika < graded, "the owner's order");
         assert!(!grid.contains("/collections/trainers") && !grid.contains("/collections/legendary-collections"), "sold out or empty: no tile");
         // A tile: the cards for sale, dearest first, never the sold one; the binder's own count, as its page says it.
-        assert!(html.contains("<span class=\"sf-bcov\" data-n=\"2\"><img src=\"/uploads/c0-2_s.jpg\""));
-        assert!(html.contains("<img src=\"/uploads/c0-1_s.jpg\"") && !html.contains("c0-3_s.jpg") && !html.contains("c0-3_l.jpg"));
+        // (release 58) one card per binder: the dearest for sale, never the sold one
+        assert!(html.contains("<span class=\"sf-bcov\" data-n=\"1\"><img src=\"/uploads/c0-2_s.jpg\""));
+        assert!(!html.contains("c0-3_s.jpg") && !html.contains("c0-3_l.jpg"));
         assert!(html.contains("<b class=\"sf-bname\">Pikachu Set</b><small>3 Cards</small>"));
         assert_eq!(db::cards_in(&c, Some("pikachu-set")).unwrap(), 3, "the number the binder's page shows");
         // An uploaded cover fills its tile alone.
