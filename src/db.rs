@@ -437,8 +437,15 @@ pub fn open(path: &str) -> rusqlite::Result<Connection> {
     crate::dm::migrate(&c)?;
     crate::social::migrate(&c)?;
     crate::visits::migrate(&c)?;
-    crate::arcade::migrate(&c)?;
-    crate::wild::migrate(&c)?;
+    // The Vault Arcade's games were taken off the site on 30 Nov 2026 (the owner: three quick games cleared for good;
+    // Wild Adventures cleared but kept, with its saves, in the local Game Archive folder to put back later). Their tables
+    // go with them.
+    c.execute_batch(
+        "DROP TABLE IF EXISTS arcade_scores; DROP TABLE IF EXISTS wild_saves; DROP TABLE IF EXISTS wild_trades; DROP TABLE IF EXISTS wild_access;
+         DROP TABLE IF EXISTS wild_pvp; DROP TABLE IF EXISTS wild_config; DROP TABLE IF EXISTS wild_access_log; DROP TABLE IF EXISTS wild_admin_log;
+         DROP TABLE IF EXISTS wild_houses; DROP TABLE IF EXISTS wild_floor; DROP TABLE IF EXISTS wild_cable; DROP TABLE IF EXISTS wild_world_wins;
+         DROP TABLE IF EXISTS wild_chat; DROP TABLE IF EXISTS wild_chars; DROP TABLE IF EXISTS wild_cup; DELETE FROM settings WHERE key = 'wild_anim';",
+    )?;
     c.execute_batch(crate::similar::SCHEMA)?;
     Ok(c)
 }

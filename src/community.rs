@@ -548,18 +548,9 @@ pub async fn signin(State(app): State<App>, h: HeaderMap, Form(f): Form<JoinForm
     if by_ip || limit_hit(&app, &pair, 8) || limit_hit(&app, &by_name, 100) {
         return join_again(&app, StatusCode::TOO_MANY_REQUESTS, "signin", typed, "Too many tries. Please wait 15 minutes and try again.", &next).await;
     }
-    let who = crate::store::viewer_hash(&h).chars().take(10).collect::<String>();
-    // The access log (the owner, 21 Nov 2026): every sign-in, worked or not, with the name typed.
-    let note = |app: &App, member: i64, what: &'static str| {
-        let (app, who, name, at) = (app.clone(), who.clone(), typed.clone(), crate::unix_now());
-        tokio::spawn(async move {
-            let _ = with_db(&app, move |c| marcuru_rs::wild::log_access(c, at, member, &who, what, &format!("Sign-in as {name}"))).await;
-        });
-    };
     let wrong = |app: &App| {
         count_fail(app, &pair);
         count_fail(app, &by_name);
-        note(app, 0, "Sign-in failed");
     };
     // An admin may still log in with "name/secret". It opens their own trainer only, never the owner's cookie:
     // admin powers come from their role, checked on every request, so taking the role away or blocking them ends it at once.
@@ -582,7 +573,6 @@ pub async fn signin(State(app): State<App>, h: HeaderMap, Form(f): Form<JoinForm
             return join_again(&app, StatusCode::FORBIDDEN, "signin", typed, "This trainer has been blocked by the vault owner.", &next).await;
         }
         app.limits.invalidate(&pair);
-        note(&app, m.id, "Signed in");
         let to = safe_next(&next).unwrap_or("/admin").to_string();
         return signed_in(&app, &h, m.id, session_age(&f.remember), &to).await;
     }
@@ -606,7 +596,6 @@ pub async fn signin(State(app): State<App>, h: HeaderMap, Form(f): Form<JoinForm
         }
         Some(id) => {
             app.limits.invalidate(&pair);
-            note(&app, id, "Signed in");
             signed_in(&app, &h, id, session_age(&f.remember), &landing(&next)).await
         }
         None => {
@@ -967,79 +956,6 @@ pub async fn member_card(State(app): State<App>, h: HeaderMap, Path((id, cid)): 
     .await?;
     let left = (c.qty - held).max(0);
     Ok(html(if q.part.is_some() { render(MemberCardPart { t, c, left, related, trend, viewer: viewer.unwrap_or(0) })? } else { render(MemberCardPage { nav, t, c, left, related, trend, viewer: viewer.unwrap_or(0) })? }))
-}
-
-// ---------- Vault Arcade ----------
-#[derive(Template)]
-#[template(path = "arcade.html")]
-struct ArcadePage {
-    nav: Chrome,
-    /// Logged in: scores are saved.
-    signed: bool,
-    /// The leaderboards (never reset), { game: [rows] }, as JSON for static/arcade.js.
-    boards: String,
-}
-
-fn board_json(rows: &[marcuru_rs::arcade::Row], me: i64) -> Value {
-    json!(rows.iter().map(|r| json!({ "name": r.name, "avatar": r.avatar, "score": r.score, "level": r.level, "moves": r.moves, "ms": r.ms, "me": r.member_id == me })).collect::<Vec<_>>())
-}
-
-/// GET /arcade, from the menu: the games, and their leaderboards (never reset). Anyone can play; saving a score needs an account.
-pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
-    let me = current(&app, &h).await?.map(|m| m.id);
-    let (mut nav, boards) = with_db(&app, move |c| {
-        let mut b = json!({});
-        for g in marcuru_rs::arcade::GAMES {
-            b[g] = board_json(&marcuru_rs::arcade::board(c, g, 10)?, me.unwrap_or(-1));
-        }
-        Ok((chrome(c)?, b.to_string()))
-    })
-    .await?;
-    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Quick Pokémon games to play on your phone: name the silhouette, match the pairs and know your types, then explore Verdant Valley in Wild Adventures. Climb the leaderboards.".into(), path: "/arcade".into(), kind: "website", ..Default::default() };
-    Ok(html(render(ArcadePage { nav, signed: me.is_some(), boards: boards.replace("</", "<\\/") })?))
-}
-
-#[derive(Deserialize)]
-pub struct ArcadeScore {
-    score: i64,
-    #[serde(default)]
-    level: i64,
-    #[serde(default)]
-    moves: i64,
-    #[serde(default)]
-    ms: i64,
-}
-
-/// POST /arcade/{game}/score {score, level, moves, ms}: a logged-in trainer's score. Answers with what was kept, where
-/// it stands and the game's board.
-pub async fn arcade_score(State(app): State<App>, h: HeaderMap, Path(game): Path<String>, Json(req): Json<ArcadeScore>) -> Res {
-    let m = match acting(&app, &h).await? {
-        Ok(m) => m,
-        Err(r) => return Ok(r),
-    };
-    if !marcuru_rs::arcade::GAMES.contains(&game.as_str()) {
-        return Ok(fail(StatusCode::NOT_FOUND, "There's no game by that name."));
-    }
-    if req.score < 0 || req.score > marcuru_rs::arcade::max_score(&game) {
-        return Ok(fail(StatusCode::BAD_REQUEST, "That score can't be right."));
-    }
-    if over_limit(&app, format!("arcade|{}", m.id), 120) {
-        return Ok(fail(StatusCode::TOO_MANY_REQUESTS, "That's a lot of games! Take a short break, then try again."));
-    }
-    let (id, now) = (m.id, crate::unix_now());
-    let (level, moves, ms) = (req.level.clamp(0, 99), req.moves.clamp(0, 100_000), req.ms.clamp(0, 6 * 3_600_000));
-    let g = game.clone();
-    let (saved, board) = with_db(&app, move |c| {
-        let saved = marcuru_rs::arcade::save(c, id, &g, req.score, level, moves, ms, now)?;
-        Ok((saved, board_json(&marcuru_rs::arcade::board(c, &g, 10)?, id)))
-    })
-    .await?;
-    use marcuru_rs::arcade::Saved;
-    let (kept, rank) = match saved {
-        Saved::Best(r) => ("best", r),
-        Saved::Kept(r) => ("kept", r),
-    };
-    Ok(ok(json!({ "ok": true, "kept": kept, "rank": rank, "board": board })))
 }
 
 // ---------- FAQ ----------

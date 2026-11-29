@@ -2099,7 +2099,6 @@ pub fn last_active_all(c: &Connection) -> rusqlite::Result<std::collections::Has
         ("chat_messages", "member_id", "created_at"),
         ("dm_messages", "author", "created_at"),
         ("vouches", "member_id", "created_at"),
-        ("wild_saves", "member_id", "updated_at"),
     ] {
         if has(table)? {
             parts.push(format!("SELECT {who} AS who, MAX(CAST({at} AS INTEGER)) AS t FROM {table} GROUP BY {who}"));

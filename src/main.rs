@@ -9,8 +9,6 @@ mod push;
 mod scan;
 mod store;
 mod vault_ai;
-mod wild_web;
-mod wild_anim;
 
 use askama::Template;
 use axum::{
@@ -89,8 +87,6 @@ struct Chrome {
     applications: i64,
     /// Problems the VM raised that aren't fixed yet (shown on the Server Alerts tab).
     alerts: i64,
-    /// Trainers asking to play Wild Adventures (shown on the Game Access tab).
-    wild_requests: i64,
     /// The site's public address, for links that leave the page (search engines, link previews).
     site: String,
     /// What search engines and link previews read about this page. A page without a canonical path isn't indexed.
@@ -179,7 +175,6 @@ fn chrome(c: &rusqlite::Connection) -> rusqlite::Result<Chrome> {
         orders: marcuru_rs::sellers::vault_orders_open(c).unwrap_or(0),
         applications: marcuru_rs::sellers::applications_waiting(c).unwrap_or(0),
         alerts: ops::open_alerts(c),
-        wild_requests: marcuru_rs::wild::access_waiting(c),
         trials: std::env::var("ORIGIN_TRIALS").unwrap_or_default().split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
         site: site(),
         seo: Seo::default(),
@@ -644,7 +639,7 @@ fn product_seo(nav: &Chrome, p: &Product, canonical: &str, total: i64) -> Seo {
 /// Where search engines may go, and the map of every page worth finding.
 async fn robots() -> impl IntoResponse {
     let site = site();
-    let body = format!("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /me\nDisallow: /join\nDisallow: /signin\nDisallow: /signout\nDisallow: /api/\nDisallow: /suggest\nDisallow: /hit/\nDisallow: /oops\nDisallow: /arcade/wild-adventures\nDisallow: /login\nDisallow: /register\nDisallow: /*?part=\nDisallow: /*&part=\n\nSitemap: {site}/sitemap.xml\n");
+    let body = format!("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /me\nDisallow: /join\nDisallow: /signin\nDisallow: /signout\nDisallow: /api/\nDisallow: /suggest\nDisallow: /hit/\nDisallow: /oops\nDisallow: /login\nDisallow: /register\nDisallow: /*?part=\nDisallow: /*&part=\n\nSitemap: {site}/sitemap.xml\n");
     ([(header::CONTENT_TYPE, "text/plain; charset=utf-8"), (header::CACHE_CONTROL, "public, max-age=3600")], body)
 }
 
@@ -728,19 +723,11 @@ async fn count_visit(State(app): State<App>, req: axum::extract::Request, next: 
     res
 }
 
-/// Wild Adventures' own code is only handed out to those who may play (`wild_web::code`), never from /static.
-async fn hide_game_code(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
-    let file = req.uri().path().rsplit('/').next().unwrap_or("");
-    if (file.starts_with("wild") && file.ends_with(".js")) || req.uri().path().contains("/wild-costumes/") || req.uri().path().contains("/wild-people/") || req.uri().path().contains("/wild-art/") { // (release 26a: the costume pictures too; 37b: the people; 38: the map art)
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    next.run(req).await
-}
 
 async fn robots_header(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
     let path = req.uri().path().to_string();
     // Private and sign-in pages (the owner, 21 Nov 2026): never indexed, followed or kept in a search engine's copy.
-    let private = path.starts_with("/arcade/wild-adventures") || path == "/login" || path == "/register" || path == "/join" || path == "/signin";
+    let private = path == "/login" || path == "/register" || path == "/join" || path == "/signin";
     let part = req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv == "part" || kv.starts_with("part=")));
     let mut res = next.run(req).await;
     if private {
@@ -1287,54 +1274,6 @@ async fn main() {
         .route("/me/cards/upload", post(community::upload_card).layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024)))
         .route("/scanner", get(scan::scanner))
         .route("/faq", get(community::faq))
-        .route("/arcade", get(community::arcade))
-        .route("/arcade/wild-adventures", get(wild_web::page))
-        .route("/arcade/wild-adventures/data", get(wild_web::data))
-        .route("/arcade/wild-adventures/js/{file}", get(wild_web::code))
-        .route("/arcade/wild-adventures/sprites/{*path}", get(wild_web::sprite))
-        .route("/arcade/wild-adventures/items/{file}", get(wild_web::item_pic))
-        .route("/arcade/wild-adventures/people/{file}", get(wild_web::people_pic))
-        .route("/arcade/wild-adventures/art/{file}", get(wild_web::art_pic))
-        .route("/arcade/wild-adventures/strip/{id}", get(wild_web::strip))
-        .route("/arcade/wild-adventures/walk/{id}", get(wild_web::walk))
-        .route("/arcade/wild-adventures/back/{file}", get(wild_web::back_pic))
-        .route("/arcade/wild-adventures/anim/{file}", get(wild_web::anim_pic))
-        .route("/arcade/wild-adventures/model/{file}", get(wild_web::model))
-        .route("/arcade/wild-adventures/hd/{kind}/{file}", get(wild_web::hd_pic))
-        .route("/arcade/wild-adventures/save", get(wild_web::save))
-        .route("/arcade/wild-adventures/request", post(wild_web::request))
-        .route("/admin/wild-access", get(wild_web::admin_page))
-        .route("/admin/wild-access/animations", get(wild_anim::page).post(wild_anim::save))
-        .route("/admin/wild-access/animations/sheet/{file}", get(wild_anim::sheet))
-        .route("/admin/wild-access/animations/picture", post(wild_anim::picture).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))
-        .route("/admin/wild-access/{member}", post(wild_web::admin_decide))
-        .route("/arcade/wild-adventures/trainers", get(wild_web::trainers))
-        .route("/arcade/wild-adventures/trainers/{id}", get(wild_web::trainer_mons))
-        .route("/arcade/wild-adventures/trades", get(wild_web::trades))
-        .route("/arcade/wild-adventures/leaderboard", get(wild_web::leaderboard))
-        .route("/arcade/wild-adventures/here", post(wild_web::here))
-        .route("/arcade/wild-adventures/ask", post(wild_web::ask))
-        .route("/arcade/wild-adventures/chat", post(wild_web::chat))
-        .route("/arcade/wild-adventures/houses", get(wild_web::houses))
-        .route("/arcade/wild-adventures/characters", get(wild_web::characters).post(wild_web::switch_character)) // release 26d
-        .route("/arcade/wild-adventures/kb", get(wild_web::kb))
-        .route("/arcade/wild-adventures/version", get(wild_web::version))
-        .route("/arcade/wild-adventures/arena", get(wild_web::arena_board))
-        .route("/arcade/wild-adventures/grand", get(wild_web::grand_board))
-        .route("/arcade/wild-adventures/house", post(wild_web::house))
-        .route("/arcade/wild-adventures/pvp", get(wild_web::pvp_get).post(wild_web::pvp_post))
-        .route("/arcade/wild-adventures/trade/{op}", post(wild_web::trade))
-        .route("/arcade/wild-adventures/{action}", post(wild_web::action))
-        .route("/admin/wild/coins", post(wild_web::admin_coins))
-        .route("/admin/wild/xp", post(wild_web::admin_xp))
-        .route("/admin/wild/fix", post(wild_web::admin_fix))
-        .route("/admin/wild/rarity", get(wild_web::admin_rarity_get).post(wild_web::admin_rarity_set))
-        .route("/admin/wild/items", get(wild_web::admin_items_get).post(wild_web::admin_items_set))
-        .route("/admin/wild/players", get(wild_web::admin_players))
-        .route("/admin/wild/tiers", get(wild_web::admin_tiers_get).post(wild_web::admin_tiers_set))
-        .route("/admin/wild/table", get(wild_web::admin_table)) // release 27a: chances by place
-        .route("/admin/wild/pass", post(wild_web::admin_pass))
-        .route("/arcade/{game}/score", post(community::arcade_score))
         .route("/terms", get(community::terms))
         .route("/me/scan", get(scan::page).post(scan::read).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))
         .route("/admin/member-cards/{id}/delete", post(community::staff_remove_card))
@@ -1404,7 +1343,7 @@ async fn main() {
         // Pictures: AVIF or WebP when the browser takes it and the file exists; kept for a day.
         .nest("/uploads", Router::new().fallback_service(ServeDir::new(uploads)).layer(axum::middleware::from_fn_with_state(app.clone(), ops::negotiate_uploads)))
         // App code with a version (?v=N) keeps for a year; without one it revalidates on every load (cheap 304).
-        .nest("/static", Router::new().fallback_service(ServeDir::new("static")).layer(axum::middleware::from_fn(ops::static_cache)).layer(axum::middleware::from_fn(hide_game_code)))
+        .nest("/static", Router::new().fallback_service(ServeDir::new("static")).layer(axum::middleware::from_fn(ops::static_cache)))
         .fallback(not_found)
         .method_not_allowed_fallback(wrong_method)
         .layer(immutable)
@@ -1415,7 +1354,6 @@ async fn main() {
         .layer(SetResponseHeaderLayer::if_not_present(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=15552000")))
         .layer(axum::middleware::from_fn_with_state(app.clone(), count_visit))
         .layer(axum::middleware::from_fn(robots_header))
-        .layer(axum::middleware::from_fn_with_state(app.clone(), wild_web::guard_log))
         .layer(CompressionLayer::new())
         .layer(axum::middleware::from_fn(www_redirect))
         .with_state(app.clone());
