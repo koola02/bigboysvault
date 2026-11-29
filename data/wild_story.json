@@ -194,7 +194,7 @@
    "region": 0,
    "title": "Oak's Draft: No Two Alike",
    "text": [
-    "Professor Oak's draft: \"Two Pokémon of one kind from two places differ in small, stubborn ways, as if each place had pressed its thumb into them. The old books call that thumb a Hearth.\""
+    "Professor Hale's draft: \"Two Pokémon of one kind from two places differ in small, stubborn ways, as if each place had pressed its thumb into them. The old books call that thumb a Hearth.\""
    ]
   },
   "r1_note_two_fires": {
@@ -3048,7 +3048,7 @@
    "outcomes": {
     "done": {
      "title": "Field Notes Delivered",
-     "note": "Professor Oak's paper is nearly done. The old books say each place presses its thumb into its Pokémon, and they call that thumb a Hearth.",
+     "note": "Professor Hale's paper is nearly done. The old books say each place presses its thumb into its Pokémon, and they call that thumb a Hearth.",
      "reward": {
       "txp": 250,
       "items": {

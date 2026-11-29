@@ -71,7 +71,7 @@
     // On the grass beside the Poké Center (the owner, 21 Nov 2026: off the plaza in front of the Lab).
     building(19, 41, 4, 3, 'house', 'Your House');
     // The Lab stood where the new street now comes in (the owner, 21 Nov 2026): it moved beside the Pokémart.
-    building(40, 41, 5, 3, 'lab', "Professor Oak's Lab");
+    building(40, 41, 5, 3, 'lab', "Professor Hale's Lab");
     // The gate north to the meadow.
     rect(m, 31, 37, 2, 4, 'P'); rect(m, 31, 40, 2, 1, 'P');
     path(m, [[31, 36], [31, 44]]);
@@ -227,8 +227,8 @@
 
     // People.
     const npc = (id, x, y, look, dir, lines, opts = {}) => m.npcs.push(Object.assign({ id, x, y, look, dir, lines }, opts));
-    npc('oak', 39, 46, 'oak', 'down', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Night falls for 15 minutes every hour!']);
-    npc('joy', 26, 45, 'joy', 'down', ['Welcome to the Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('oak', 39, 46, 'hale', 'down', ['Ah, there you are! Remember: weaken a wild Pokémon before you throw a ball.', 'Tall grass, reeds and caves are where wild Pokémon hide.', 'Some Pokémon only come out at night. Night falls for 15 minutes every hour!']);
+    npc('joy', 26, 45, 'wren', 'down', ['Welcome to the Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
     // Blissey helps Nurse Joy (the owner, 21 Nov 2026).
     npc('blissey', 27, 45, null, 'down', ['Bliss! Blissey!', 'Blissey hums happily. It looks ready to help heal your Pokémon.'], { mon: 242, name: 'Blissey' });
     npc('clerk', 37, 45, 'clerk', 'down', ['Welcome to the Pokémart! Take a look around.'], { action: 'shop' });
@@ -519,7 +519,7 @@
     sign(22, 34, 'Cinderpeak Town. Welcome to the Emberfall Highlands!');
     sign(26, 29, 'North: Emberfall Village.'); sign(44, 44, 'East: Magma Pass.'); sign(6, 33, 'West: the tunnel to Emberstone Cave and Pinewood Village.');
     // The people of the town.
-    npc('joy', 12, 34, 'joy', 'down', ['Welcome to the Cinderpeak Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('joy', 12, 34, 'wren', 'down', ['Welcome to the Cinderpeak Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
     npc('clerk', 18, 34, 'clerk', 'down', ['Welcome! Fire Stones are popular around here.'], { action: 'shop' });
     npc('smith', 32, 34, 'blaine', 'down', ['The Forge never goes cold. The volcano keeps it burning day and night!', 'A Fire Stone shaped here is said to burn brighter.']);
     npc('gemmer', 37, 34, 'flannery', 'down', ['These crystals come from deep in Obsidian Cavern. Pretty, right?', 'Trainers of Level 12 may go down into the cavern from the top of Magma Pass.']);
@@ -725,7 +725,7 @@
     road([[24, 60], [24, 92], [10, 92], [10, 128], [36, 128], [36, 104]]);
     road([[24, 80], [40, 80], [40, 70]]);
     sign(26, 61, 'The Charred Woods. The trees are growing back.');
-    npc('ranger', 22, 88, 'brock', 'right', ['These woods burned long ago. Ghost and Bug Pokémon live in the black trees now.', 'Keep to the path when the smoke is thick.']);
+    npc('ranger', 22, 88, 'tobin', 'right', ['These woods burned long ago. Ghost and Bug Pokémon live in the black trees now.', 'Keep to the path when the smoke is thick.']);
 
     // ---------------------------------------------------------------- Ember Springs (new): hot-spring pools, south-east
     ash(142, 66, 57, 83, 'ember_springs', 251);
@@ -861,7 +861,7 @@
     sign(69, 44, 'Crystal Reef. Shallow water: wade in, mind the coral.');
 
     // People of the coast.
-    npc('joy', 7, 9, 'joy', 'down', ['Welcome to the Azureport Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
+    npc('joy', 7, 9, 'wren', 'down', ['Welcome to the Azureport Poké Center! Shall I heal your Pokémon?'], { action: 'heal' });
     npc('clerk', 14, 9, 'clerk', 'down', ['Welcome! Net Balls and Dive Balls sell fast by the sea.'], { action: 'shop' });
     npc('chef', 24, 9, 'villager1', 'down', ['Fresh sushi, caught this morning in Wailmer Bay!']);
     npc('seafisher', 21, 58, 'fisher', 'right', ['Welcome to Seabreeze! Up the boardwalk is Azureport City.', 'The reef round Moonlit Island glows at night.']);
@@ -986,7 +986,7 @@
 
     // ---------------------------------------------------------------- people of the new places
     npc('sandwalker', 44, 58, 'hiker', 'right', ['Sunset Dunes stretch all the way to the jungle. Ground Pokémon dig in the sand.', 'There is an oasis in the middle. Water Pokémon find it, somehow.']);
-    set(m, 122, 38, 'G'); npc('explorer', 122, 38, 'brock', 'down', ['The Palm Jungle is thick. Stay on the boardwalk if you lose your way.']);
+    set(m, 122, 38, 'G'); npc('explorer', 122, 38, 'tobin', 'down', ['The Palm Jungle is thick. Stay on the boardwalk if you lose your way.']);
     set(m, 162, 99, 'S'); npc('poolkid', 162, 99, 'villager1', 'up', ['I found a Binacle under that rock! The tide pools are full of them.']);
 
     // ---------------------------------------------------------------- the edges
@@ -1064,7 +1064,7 @@
       rect(m, 98, 121, 11, 6, 'G'); for (const x of [99, 103, 107]) { set(m, x, 122, 'E'); set(m, x, 125, 'E'); }
       for (const [x, y] of [[101, 123], [105, 124], [101, 126]]) set(m, x, y, 'F');
       // Its people and their Pokémon, dressed for the cold (release 20c).
-      npc('joy', 76, 115, 'joywinter', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?', 'Blissey knitted our scarves this winter. Isn\u2019t she clever?'], { action: 'heal' });
+      npc('joy', 76, 115, 'wren', 'down', ['Welcome to the Snowcrest Poké Center! Shall I heal your Pokémon?', 'Blissey knitted our scarves this winter. Isn\u2019t she clever?'], { action: 'heal' });
       m.npcs.push({ id: 'snowblissey', x: 77, y: 115, mon: 242, dir: 'down', lines: ['Blissey hums a happy tune. Its scarf is a little lopsided.'], wear: { scarf: '#f07aa8', muffs: '#ffffff' } });
       npc('clerk', 82, 115, 'clerkwinter', 'down', ['Welcome! Warm up a little before you go back out there.'], { action: 'shop' });
       m.npcs.push({ id: 'snowdelibird', x: 83, y: 115, mon: 225, dir: 'down', lines: ['Delibird is guarding the shop\u2019s delivery sack.'], wear: { hat: '#e0393b', band: '#ffffff' } });
@@ -1105,7 +1105,7 @@
       const shops = [[83, 'store_ramen', 'Ramen Shop', 'RAMEN'], [89, 'store_dango', 'Dango Stand', 'DANGO'], [102, 'store_tea', 'Tea House', 'TEA'], [108, 'store_souvenir', 'Souvenirs', 'GIFTS']];
       for (const [x, kind, name, sg] of shops) { const b2 = building(x, 20, 4, 3, kind, name); b2.sign = sg; shut(b2); }
       building(80, 13, 5, 3, 'center', 'Poké Center');
-      npc('joy', 83, 16, 'joywinter', 'down', ['Welcome to the Hoshiyuki Poké Center! It\u2019s small, but the tea is warm.'], { action: 'heal' });
+      npc('joy', 83, 16, 'wren', 'down', ['Welcome to the Hoshiyuki Poké Center! It\u2019s small, but the tea is warm.'], { action: 'heal' });
       npc('miko', 88, 11, 'miko', 'down', ['Welcome to Hoshiyuki Shrine. People climb all this way to ring the bell for a lucky year.', 'The stars fall here first, they say. That\u2019s where the village got its name.']);
       m.npcs.push({ id: 'shrineninetales', x: 85, y: 11, mon: 38, dir: 'right', lines: ['Ninetales sits by the shrine, still as a statue.'], wear: { scarf: '#c0392b' } });
       npc('onsenkeeper', 107, 15, 'elder', 'down', ['The onsen is fed by the mountain itself. Hot all winter long!']);
@@ -1426,7 +1426,7 @@
     // The square: an old stone well, benches, lamps.
     set(m, 62, 70, '~'); for (const [x, y] of [[59, 68], [65, 68], [59, 72], [65, 72]]) set(m, x, y, 'q');
     for (const [x, y] of [[57, 66], [67, 66], [57, 74], [67, 74], [48, 63], [76, 63], [48, 77], [76, 77]]) set(m, x, y, 'l');
-    npc('joy', 46, 62, 'joy', 'down', ['Welcome to the Murkhollow Poké Center! The fog never lifts, but the lights stay on in here.'], { action: 'heal' });
+    npc('joy', 46, 62, 'wren', 'down', ['Welcome to the Murkhollow Poké Center! The fog never lifts, but the lights stay on in here.'], { action: 'heal' });
     m.npcs.push({ id: 'murkchansey', x: 47, y: 62, mon: 113, dir: 'down', lines: ['Chansey offers you a warm egg-shaped smile.'] });
     npc('clerk', 52, 62, 'clerk', 'down', ['Welcome! Repels sell fast here. Very fast.'], { action: 'shop' });
     npc('apothecary', 58, 62, 'elder', 'down', ['Antidotes, Full Heals, and a tea for bad dreams. The marsh gives both.']);
@@ -1572,7 +1572,7 @@
     block(105, 58, 5, 3, 'conv', 'Volt Mart 24', { sign: '24/7' });   // (release 45: off the side street)
     block(100, 60, 6, 6, 'condo', 'Riverside Condominium', { shop: 'BAKERY', tint: '#9a7ab0', floors: 9 });
     block(108, 59, 4, 7, 'office', 'Circuit Offices', { tint: '#6a7a8a', floors: 10 });
-    npc('joy', 7, 42, 'joy', 'down', ['Welcome to the Voltaris Pokémon Center! Our machines heal a whole team in seconds.'], { action: 'heal' });
+    npc('joy', 7, 42, 'wren', 'down', ['Welcome to the Voltaris Pokémon Center! Our machines heal a whole team in seconds.'], { action: 'heal' });
     npc('clerk', 16, 42, 'clerk', 'down', ['Welcome to Pokémart Voltaris! Twenty-four hours, seven days.'], { action: 'shop' });
     npc('barista', 54, 45, 'vendor1', 'down', ['Oran-berry latte? It’s the city’s favourite.']);
     npc('commuter', 80, 58, 'trainerm', 'left', ['Watch the traffic! Cross at the stripes.', 'The subway gets you under the whole city. Mind the Pokémon in the tunnels.']);
@@ -2497,10 +2497,10 @@
       t1: ['rootwood_1', 'villager2'], t2: ['rootwood_2', 'bugcatcher'], warden: ['warden_maren', 'hana'] });
     maps.gym_ember = gymHall('gym_ember', 'Cinderforge Gym', ['emberfall', eg.door[0], eg.door[1] + 1], { gym: 'cinderforge', floor: 'L', wall: 'Z', deco: 'l',
       guide: ['Welcome to Cinderforge Gym, the hall of the Forgefire! Cracked boulders bar the way. A Fighting, Rock, Ground or Steel move breaks them, or a Rock Hammer.', 'Hearthwarden Idris waits at the top. Beat his two trainers first.'],
-      t1: ['cinderforge_1', 'hiker'], t2: ['cinderforge_2', 'brock'], warden: ['warden_idris', 'kento'] });
+      t1: ['cinderforge_1', 'hiker'], t2: ['cinderforge_2', 'tobin'], warden: ['warden_idris', 'kento'] });
     maps.gym_azure = gymHall('gym_azure', 'Tidecall Gym', ['azure', ag.door[0], ag.door[1] + 1], { gym: 'tidecall', floor: 'w', wall: 'Z', deco: 'p',
       guide: ['Welcome to Tidecall Gym, the hall of the Tidefire! Ice and driftwood block the way. Fire, Fighting, Rock or Steel moves break the ice; Fighting, Normal, Water or Rock moves the crates. An Ice Pick or a Pry Bar work too.', 'Hearthwarden Coralie waits at the top. Beat her two trainers first.'],
-      t1: ['tidecall_1', 'fisher'], t2: ['tidecall_2', 'misty'], warden: ['warden_coralie', 'marina'] });
+      t1: ['tidecall_1', 'fisher'], t2: ['tidecall_2', 'coral'], warden: ['warden_coralie', 'marina'] });
     // ---------------------------------------------------------------- the arenas inside
     maps.arena_valley = arenaHall('arena_valley', 'Greenfire Arena', ['valley', va.door[0], va.door[1] + 1], { arena: 'greenfire',
       ladder: [['gf_novice', 'villager1'], ['gf_adept', 'may'], ['gf_veteran', 'hiker'], ['gf_master', 'dawn'], ['gf_paragon', 'gary']],
@@ -2784,7 +2784,7 @@
     monument('garden', 104, 17, 4, 2, { floor: 'L', seed: 71 }); monument('garden', 84, 28, 4, 2, { floor: 'L', seed: 72 }); monument('garden', 93, 28, 4, 2, { floor: 'L', seed: 73 });
     for (const [x, y, c1] of [[86, 23, '#d8402a'], [93, 23, '#2f6fd1'], [88, 38, '#f2c94c'], [91, 38, '#d8402a']]) monument('flag', x, y, 1, 1, { floor: 'L', col: c1 });
     for (const [x, y] of [[60, 4], [60, 33], [118, 5], [118, 33]]) blob(m, x, y, 2, 3, 'M', x * 3 + y, ['S', 'L'], 0.35); // rocks at the city's corners
-    npc('joy', 73, 17, 'joy', 'down', ['Welcome to the Sunspire Poké Center! Drink some water before you go back out there.'], { action: 'heal' });
+    npc('joy', 73, 17, 'wren', 'down', ['Welcome to the Sunspire Poké Center! Drink some water before you go back out there.'], { action: 'heal' });
     mon('sunchansey', 74, 17, 113, 'down', ['Chansey fans you with a palm leaf.']);
     npc('clerk', 79, 17, 'clerk', 'down', ['Welcome! We sell more Potions here than anywhere. Something about the sun.'], { action: 'shop' });
     npc('innkeeper', 102, 17, 'vendor2', 'down', ['The Oasis Inn has the only shade for a hundred miles. Rooms are always full.']);
@@ -2894,7 +2894,7 @@
     // buildings"): the four homes in the approved white modern townhouse designs, not the desert's adobe
     for (const [x, y, name, kind] of [[63, 116, 'Cloud House', 'modern1'], [63, 122, 'Feather House', 'modern2'], [91, 116, 'Starlight House', 'modern3'], [91, 122, 'Dawn House', 'modern4']]) shut(building(x, y, 4, 3, kind, name));
     for (const [x, y] of [[70, 114], [89, 114], [70, 124], [89, 124]]) prop(x, y, 'pillar', { c: 1 });
-    npc('joy', 67, 110, 'joy', 'down', ['Welcome to the Haloreach Poké Center, the highest in the world! Let me heal your team.'], { action: 'heal' });
+    npc('joy', 67, 110, 'wren', 'down', ['Welcome to the Haloreach Poké Center, the highest in the world! Let me heal your team.'], { action: 'heal' });
     m.npcs.push({ id: 'halochansey', x: 68, y: 110, mon: 242, dir: 'down', lines: ['Blissey hums a soft tune.'] });
     npc('clerk', 74, 110, 'clerk', 'down', ['Welcome! Everything up here came up the Temple stair on someone’s back.'], { action: 'shop' });
     npc('skysage', 86, 112, 'elder', 'left', ['The guardians of the sky sleep in the ruins to the north. Some wake grown huge, glowing red.', 'We call them Dynamax Pokémon. Catch one, and you’ll have caught a piece of the sky.']);

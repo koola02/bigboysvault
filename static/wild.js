@@ -136,7 +136,7 @@
     kaiarden: { name: 'Kai', skin: '#f6d0b0', hair: '#d8a85a', style: 'short', eye: '#1e9a88', top: '#f2782a', top2: '#2fb8ac', under: '#f3ecdc', sleeve: 'short', legs: '#6f7c4a', shorts: true, shoes: '#22a3a0', mouth: 'grin' },
     coral: { name: 'Coral', skin: '#f0c49c', hair: '#2b3f9e', style: 'short', eye: '#c88a2a', top: '#1d2f5a', top2: '#2fae9a', sleeve: 'none', legs: '#f0c49c', skirt: true, skirtCol: '#f07860', shoes: '#e2d2b0', f: true },
     tobin: { name: 'Tobin', skin: '#f3c9a2', hair: '#a8482a', style: 'short', eye: '#3a7a3a', hat: '#c99a3a', top: '#a8482e', vest: '#5a78a8', sleeve: 'short', legs: '#5a78a8', shoes: '#6a4428' },
-    wren: { name: 'Wren', skin: '#f8dcc8', hair: '#d8dde6', style: 'long', eye: '#7a5ab8', top: '#9ad8c0', top2: '#f4f5f8', jacket: '#9ad8c0', sleeve: 'long', legs: '#f4f5f8', shoes: '#8a6a52', f: true },
+    wren: { name: 'Sister Wren', skin: '#f8dcc8', hair: '#d8dde6', style: 'long', eye: '#7a5ab8', top: '#9ad8c0', top2: '#f4f5f8', jacket: '#9ad8c0', sleeve: 'long', legs: '#f4f5f8', shoes: '#8a6a52', f: true },
     hale: { name: 'Professor Hale', skin: '#7a4a2e', hair: '#eceef2', style: 'short', eye: '#2a1a10', top: '#2e6a6a', jacket: '#c99a2e', sleeve: 'long', legs: '#5a6a3a', shoes: '#5a3a22' },
     ash: { name: 'Ash', skin: '#f6c9a0', hair: '#1f1a26', style: 'ash', eye: '#6a4428', cheeks: 'z', hat: '#e0393b', hat2: '#ffffff', top: '#2f5fb8', jacket: '#2f5fb8', under: '#1f1f28', collar: '#f2f2f2', sleeve: 'short', sleeveTrim: '#f2f2f2', top2: '#f2f2f2', gloves: '#3fae4a', fingerless: true, legs: '#36507e', shoes: '#e0393b', backpack: '#3fae4a', mouth: 'grin' },
     misty: { name: 'Misty', skin: '#f8d0a8', hair: '#f28a2e', style: 'misty', eye: '#3a8a9a', top: '#f5d742', top2: '#e8bf22', crop: true, sleeve: 'none', straps: '#d8343a', legs: '#3b6fd1', shorts: true, shoes: '#d33', f: true },
@@ -306,7 +306,9 @@
     Promise.resolve(savePos()).catch(() => {}).then(() => setTimeout(() => location.reload(), 500));
   }, 1000);
   // (release 62: the five original trainers, from their own drawn sheets)
-  const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james', 'kaiarden', 'coral', 'tobin', 'wren', 'hale'];
+  // (release 63: the five original trainers first, in place of Ash, Misty and Brock; a player who already plays as one of
+  // those keeps that look)
+  const PLAYER_LOOKS = ['kaiarden', 'coral', 'tobin', 'wren', 'hale', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
   const sheets = new Map();
   function sheet(look) {
     // Release 28c: drawn with curves and an eight-frame walk (static/wild-people.js); the old flat one without it.
@@ -1020,7 +1022,7 @@
   const bg = out;
   const B = { map: 'valley', x: 0, y: 0, px: 0, py: 0, from: [0, 0], moving: false, dir: 'down' }; // the Buddy
   let spot = null, spotEl = null;                                                       // a wild Pokémon waiting on the map
-  const P = { map: 'valley', x: 31, y: 50, px: 31 * 16, py: 50 * 16, dir: 'down', moving: false, from: null, t: 0, frame: 0, run: false, look: 'ash' };
+  const P = { map: 'valley', x: 31, y: 50, px: 31 * 16, py: 50 * 16, dir: 'down', moving: false, from: null, t: 0, frame: 0, run: false, look: 'kaiarden' };
   let mode = 'title';        // title, world, battle, menu, dialog, busy
   let camX = 0, camY = 0;
   let lastArea = '';
@@ -3832,7 +3834,7 @@
       });
       box.replaceChildren(h('b', null, `Transfer ${m.name}?`),
         h('div', { class: 'wa-ask-pics' }, heroPic(m.pic || m.dex, m.shiny, '', m)),
-        h('p', null, `${m.name} (Lv. ${m.level}) goes to Professor Oak's lab for good and you get ${m.reward.toLocaleString()} coins. You can't get it back.`),
+        h('p', null, `${m.name} (Lv. ${m.level}) goes to Professor Hale's lab for good and you get ${m.reward.toLocaleString()} coins. You can't get it back.`),
         m.notice ? h('label', { class: 'oak-notice', for: 'oakSure' }, tick, ` I understand ${m.name} is ${m.shiny ? 'a Shiny' : `a ${tierName(m.tier)}`} Pokémon and can't come back.`) : null,
         h('div', { class: 'wa-ask-row' }, go, h('button', { type: 'button', class: 'wa-btn ghost', onclick: show }, 'Back')));
       go.focus();
@@ -3866,7 +3868,7 @@
   function incoming(a) {
     if (askBox || mode !== 'world' || answering === a.from) return;
     answering = a.from; mode = 'dialog-ask'; held.clear(); pathQueue = [];
-    const o = others.get(a.from) || { name: a.name, look: 'ash', level: '' };
+    const o = others.get(a.from) || { name: a.name, look: 'kaiarden', level: '' };
     const answer = async (yes) => {
       closeAsk();
       try {
@@ -5542,7 +5544,7 @@
     layer.append(h('div', { class: 'ws-modal-in' },
       h('h3', null, go.length ? `Transfer ${go.length} Pokémon?` : 'These Can’t Be Transferred'),
       h('div', { class: 'ws-modal-pics' }, ...go.slice(0, 12).map((m) => h('img', { src: spr(m.pic || m.dex, { shiny: m.shiny }), alt: m.name }))),
-      go.length ? h('p', null, `They go to Professor Oak's lab for good and you get ${coins.toLocaleString()} coins (half what the lab pays). You can't get them back.`) : null,
+      go.length ? h('p', null, `They go to Professor Hale's lab for good and you get ${coins.toLocaleString()} coins (half what the lab pays). You can't get them back.`) : null,
       stay.length ? h('p', { class: 'ws-note' }, `Staying: ${stay.map((m) => `${m.name} (${String(m.blocked).toLowerCase()})`).join(', ')}.`) : null,
       notice ? h('label', { class: 'oak-notice', for: 'wsSure' }, tick, ' I understand some of these are shiny or rare and can’t come back.') : null,
       h('div', { class: 'wa-ask-row' }, go.length ? yes : null, h('button', { type: 'button', class: 'wa-btn ghost', onclick: () => layer.remove() }, go.length ? 'Cancel' : 'Close'))));
@@ -6746,19 +6748,19 @@
   async function professor() {
     mode = 'busy';
     const st = S.party[0];
-    const bgEl = h('section', { class: 'wa-screen', style: 'align-items:flex-start' }, h('div', { class: 'wa-screen-in', style: 'margin-top:8vh;align-items:center' }, portrait('oak', 8), st ? h('img', { src: spr(st.pic || st.dex, { anim: true }), alt: '', style: 'width:120px;height:120px;image-rendering:pixelated' }) : null));
+    const bgEl = h('section', { class: 'wa-screen', style: 'align-items:flex-start' }, h('div', { class: 'wa-screen-in', style: 'margin-top:8vh;align-items:center' }, portrait('hale', 8), st ? h('img', { src: spr(st.pic || st.dex, { anim: true }), alt: '', style: 'width:120px;height:120px;image-rendering:pixelated' }) : null));
     LAYER.append(bgEl);
     bgEl.addEventListener('click', () => advanceHook && advanceHook());
     mode = 'dialog';
     await say([
-      `Welcome to Verdant Valley, ${S.name}! I'm Professor Oak.`,
+      `Welcome to Verdant Valley, ${S.name}! I'm Professor Hale.`,
       'This valley is full of Pokémon. Some are everywhere, and some are very, very rare.',
       `You and ${st ? st.name : 'your partner'} will explore it together. Walk into tall grass, reeds or caves to meet wild Pokémon.`,
       'Weaken a wild Pokémon in battle, then throw a Poké Ball to catch it. I put five in your bag!',
       'Heal at the Poké Center and buy supplies at the Pokémart. Both are right here in Pinewood Village.',
       'Win battles and catch Pokémon to raise your Trainer Level. Emberstone Cave, to the north, opens at Level 5.',
       `Now go, ${S.name}! A whole world of Pokémon is waiting for you!`,
-    ], { who: 'Professor Oak', look: 'oak' });
+    ], { who: 'Professor Hale', look: 'hale' });
     try { await api('intro', {}); } catch (_) { /* it only stops this showing again */ }
     bgEl.remove();
     route();

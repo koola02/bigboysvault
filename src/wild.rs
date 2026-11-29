@@ -2054,7 +2054,7 @@ fn act_turn(save: &mut Save, action: Action, now: i64, rng: &mut Rng) -> Out {
             if caught {
                 let new_species = !save.caught.contains(&b.wild.sp);
                 if new_species && save.caught.len() + 1 == CHARM_KINDS {
-                    ev.push(json!({ "t": "text", "text": format!("That's {CHARM_KINDS} kinds caught! Professor Oak sent you the Shiny Charm: shiny eggs are twice as likely now.") }));
+                    ev.push(json!({ "t": "text", "text": format!("That's {CHARM_KINDS} kinds caught! Professor Hale sent you the Shiny Charm: shiny eggs are twice as likely now.") }));
                 }
                 let mut mon = b.wild.clone();
                 mon.status.clear();
@@ -3999,7 +3999,7 @@ pub fn transfer(save: &mut Save, id: u64, sure: bool, notice_ok: bool, locked: &
     save.evolutions.retain(|x| x.0 != id);
     save.money += reward;
     save.transferred += 1;
-    Ok(vec![json!({ "t": "transferred", "mon": id, "reward": reward, "text": format!("{name} went to Professor Oak's lab. You got {reward} coins!") })])
+    Ok(vec![json!({ "t": "transferred", "mon": id, "reward": reward, "text": format!("{name} went to Professor Hale's lab. You got {reward} coins!") })])
 }
 
 /// Release 33e (the owner: "Add a transfer option ... Since we have professor oak, transferring in menu would only cost
@@ -4038,7 +4038,7 @@ pub fn transfer_many(save: &mut Save, ids: &[u64], notice_ok: bool, locked: &[u6
     save.transferred += sent.len() as u32;
     let n = sent.len();
     Ok(vec![json!({ "t": "transferred", "mons": sent, "reward": total, "kept": kept,
-        "text": format!("{n} Pokémon went to Professor Oak's lab. You got {total} coins!") })])
+        "text": format!("{n} Pokémon went to Professor Hale's lab. You got {total} coins!") })])
 }
 
 // ---------------------------------------------------------------- what the browser sees

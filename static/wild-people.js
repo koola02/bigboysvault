@@ -596,6 +596,16 @@
       else faces.set(key, bigFrame(L, dir, 0));
     }
     g.drawImage(faces.get(key), 0, 0, 16 * U, 20 * U, 0, 0, 16 * scale, 20 * scale);
+    // (release 63: a picture asked for before its sheet has loaded showed the old drawn stand-in for good; now it is
+    // drawn again from the sheet the moment that arrives)
+    if (!pic && NEW_LOOKS.has(look) && pics.has(look)) {
+      pics.get(look).addEventListener('load', () => setTimeout(() => {
+        const im = pics.get(look); if (!ready.has(look)) return;
+        const row = ['down', 'up', 'left', 'right'].indexOf(dir);
+        g.clearRect(0, 0, c.width, c.height);
+        g.drawImage(im, 0, row * 20 * U, 16 * U, 20 * U, 0, 0, 16 * scale, 20 * scale);
+      }, 0), { once: true });
+    }
     return c;
   }
 

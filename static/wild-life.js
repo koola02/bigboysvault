@@ -25,18 +25,15 @@
   //   behind), ahead (runs ahead now and then, comes back), circle (moves round the trainer when stopped), roam.
   const ROSTER = [
     { id: 'rocket', map: 'valley', zones: ['forest'], speed: 1.5, kind: 'rocket', members: [{ look: 'jessie' }, { look: 'james', role: 'beside' }, { mon: 52, role: 'roam' }] },
-    { id: 'brock', map: 'valley', zones: ['forest'], speed: 1.1, members: [{ look: 'brock' }, { mon: 95, role: 'follow', scale: 1.35 }] },
     { id: 'tracey', map: 'valley', zones: ['meadow'], speed: 1.4, observe: true, members: [{ look: 'tracey' }, { mon: 183, role: 'follow' }] },
     { id: 'may', map: 'valley', zones: ['meadow'], speed: 1.5, members: [{ look: 'may' }, { mon: 255, role: 'circle' }] },
     { id: 'gary', map: 'valley', zones: ['meadow'], speed: 1.7, turns: true, members: [{ look: 'gary' }, { mon: 133, role: 'follow' }] },
-    { id: 'misty', map: 'valley', zones: ['lake'], speed: 1.4, members: [{ look: 'misty' }, { mon: 175, role: 'circle', slow: true }] },
-    { id: 'ash', map: 'valley', zones: '*', paths: true, speed: 1.8, observe: true, members: [{ look: 'ash' }, { mon: 25, role: 'ahead' }] },
     { id: 'butch', map: 'valley', zones: '*', paths: true, speed: 1.5, kind: 'duo', members: [{ look: 'butch' }, { look: 'cassidy', role: 'beside' }] },
     { id: 'jenny', map: 'valley', zones: '*', paths: true, patrol: true, speed: 1.6, members: [{ look: 'jenny' }, { mon: 58, role: 'follow' }] },
-    // release 62: the five original trainers out walking with their partners
+    // release 62: the five original trainers out walking with their partners (release 63: in place of Ash, Misty and Brock)
     { id: 'kaiarden', map: 'valley', zones: '*', paths: true, speed: 1.8, members: [{ look: 'kaiarden' }, { mon: 4, role: 'ahead' }] },
     { id: 'coral', map: 'valley', zones: ['lake'], speed: 1.5, members: [{ look: 'coral' }, { mon: 7, role: 'circle' }] },
-    { id: 'tobin', map: 'valley', zones: ['meadow'], speed: 1.2, members: [{ look: 'tobin' }, { mon: 1, role: 'follow' }] },
+    { id: 'tobin', map: 'valley', zones: ['forest'], speed: 1.2, members: [{ look: 'tobin' }, { mon: 1, role: 'follow' }] },
     { id: 'wren', map: 'valley', zones: '*', paths: true, speed: 1.3, members: [{ look: 'wren' }, { mon: 113, role: 'beside' }] },
     { id: 'hale', map: 'valley', zones: ['meadow'], speed: 1.1, observe: true, members: [{ look: 'hale' }, { mon: 35, role: 'follow' }] },
     { id: 'hiker', map: 'cave', zones: ['cave'], speed: 1.1, members: [{ look: 'hiker' }, { mon: 74, role: 'follow' }] },
