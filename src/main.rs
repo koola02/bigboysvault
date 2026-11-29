@@ -10,6 +10,7 @@ mod scan;
 mod store;
 mod vault_ai;
 mod wild_web;
+mod wild_anim;
 
 use askama::Template;
 use axum::{
@@ -1303,6 +1304,9 @@ async fn main() {
         .route("/arcade/wild-adventures/save", get(wild_web::save))
         .route("/arcade/wild-adventures/request", post(wild_web::request))
         .route("/admin/wild-access", get(wild_web::admin_page))
+        .route("/admin/wild-access/animations", get(wild_anim::page).post(wild_anim::save))
+        .route("/admin/wild-access/animations/sheet/{file}", get(wild_anim::sheet))
+        .route("/admin/wild-access/animations/picture", post(wild_anim::picture).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))
         .route("/admin/wild-access/{member}", post(wild_web::admin_decide))
         .route("/arcade/wild-adventures/trainers", get(wild_web::trainers))
         .route("/arcade/wild-adventures/trainers/{id}", get(wild_web::trainer_mons))

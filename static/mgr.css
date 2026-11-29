@@ -1235,3 +1235,9 @@ button.kpi:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; 
 .sa-dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--muted); }
 .sa-ok .sa-dot { background: var(--ok); }
 .sa-bad .sa-dot { background: var(--bad); }
+
+/* Game Access: its two parts (release 61), Players And Settings and Animations */
+.ga-sub { display: flex; gap: 4px; margin: -4px 0 4px; border-bottom: 1px solid var(--mgr-line); overflow-x: auto; scrollbar-width: none; }
+.ga-sub a { display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0 14px; border-bottom: 3px solid transparent; color: var(--muted); font: 600 .9375rem/1.2 var(--font); text-decoration: none; }
+.ga-sub a:hover { color: var(--text); text-decoration: none; }
+.ga-sub a[aria-current="page"] { border-bottom-color: var(--acc-fill); color: var(--gold); }
