@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Vault Arcade · {{ nav.brand }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vault-arcade.css?v=1"><meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+{#- Vault Arcade (release 65, src/draft.rs): admins only; to anyone else it isn't there. Its one game for now is the
+    Draft Game, the test bed for the library kept on Game Access. -#}
+<section class="wrap va" id="vaultArcade">
+  <div class="tr-head"><h1 class="h1">Vault Arcade</h1></div>
+  <div class="va-grid">
+    <a class="va-tile" href="/arcade/draft-game">
+      <span class="va-pic" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="6" y="18" width="52" height="30" rx="15"/><path d="M18 28v10M13 33h10"/><circle cx="42" cy="30" r="3"/><circle cx="49" cy="37" r="3"/></svg></span>
+      <span class="va-t"><b>Draft Game</b><small>Admins Only</small></span>
+    </a>
+  </div>
+</section>
+{% endblock %}

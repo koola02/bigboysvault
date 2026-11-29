@@ -1,0 +1,334 @@
+//! Vault Arcade, admins only, and its Draft Game (release 65; the owner, 30 Nov 2026: "Make sure game arcade page is
+//! locked - only admin can access that page. Now create draft game in the game arcade page - title Draft Game. It will
+//! serve as a testing game for each uploaded characters look in the game, sprites, animation etc, designs of house,
+//! trees etc").
+//!
+//! The Draft Game's library lives in one setting, `draft_game`: every character, building, tree, prop and ground an
+//! admin uploaded on Game Access, with how to read it (a character's sheet: its columns, rows, which way each row faces
+//! and which frames walk). The pictures are PNGs in the uploads folder (`dg-*.png`, transparency kept); a 3D model is a
+//! `dg-*.glb`. The game itself is static/draft-game.js; the library's page is static/game-access.js.
+
+use crate::community::{fail, html, ok, render};
+use crate::{with_db, App, Res};
+use axum::{
+    extract::{Multipart, State},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+const KEY: &str = "draft_game";
+pub const KINDS: [&str; 5] = ["character", "building", "tree", "prop", "ground"];
+/// The directions a sheet's rows can face ("none": a row the game doesn't use).
+pub const DIRS: [&str; 9] = ["down", "up", "left", "right", "down-right", "down-left", "up-right", "up-left", "none"];
+/// The most things the library keeps.
+const MAX_ASSETS: usize = 120;
+
+/// One uploaded thing.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Asset {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    /// The picture (`/uploads/dg-*.png`), its width and height.
+    pub url: String,
+    pub w: u32,
+    pub h: u32,
+    /// A 3D model for the 3D modes (`/uploads/dg-*.glb`), if one was uploaded.
+    pub model: String,
+    /// How tall it stands, in map squares (a person is about 1.25); for a ground, how many squares one picture covers.
+    pub size: f64,
+    /// A character's sheet: columns and rows of frames, each row's direction, the walking and running frames (in
+    /// order), the standing frame and the frames a second.
+    pub cols: u32,
+    pub rows: u32,
+    pub dirs: Vec<String>,
+    pub walk: Vec<u32>,
+    pub run: Vec<u32>,
+    pub idle: u32,
+    pub fps: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Library {
+    pub assets: Vec<Asset>,
+}
+
+fn words(s: &str, max: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
+}
+
+/// An uploads address the library made itself, or nothing.
+fn own_file(s: &str, ext: &str) -> String {
+    let ok = s.starts_with("/uploads/dg-") && s.ends_with(ext) && s.len() < 120 && s[9..].bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if ok { s.to_string() } else { String::new() }
+}
+
+impl Asset {
+    fn clean(mut self) -> Option<Asset> {
+        if !KINDS.contains(&self.kind.as_str()) {
+            return None;
+        }
+        self.id = self.id.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect();
+        if self.id.is_empty() {
+            return None;
+        }
+        self.name = words(&self.name, 40);
+        self.url = own_file(&self.url, ".png");
+        self.model = own_file(&self.model, ".glb");
+        if self.url.is_empty() && self.model.is_empty() {
+            return None;
+        }
+        self.w = self.w.min(8192);
+        self.h = self.h.min(8192);
+        let (lo, hi, def) = match self.kind.as_str() {
+            "character" => (0.5, 6.0, 1.25),
+            "building" => (1.0, 30.0, 5.0),
+            "tree" => (0.5, 20.0, 3.0),
+            "prop" => (0.2, 10.0, 1.0),
+            _ => (0.5, 16.0, 4.0),
+        };
+        self.size = if self.size.is_finite() && self.size > 0.0 { (self.size.clamp(lo, hi) * 100.0).round() / 100.0 } else { def };
+        if self.kind == "character" {
+            self.cols = self.cols.clamp(1, 32);
+            self.rows = self.rows.clamp(1, 16);
+            self.dirs.truncate(self.rows as usize);
+            for d in &mut self.dirs {
+                if !DIRS.contains(&d.as_str()) {
+                    *d = "none".into();
+                }
+            }
+            while self.dirs.len() < self.rows as usize {
+                self.dirs.push(if self.dirs.is_empty() { "down".into() } else { "none".into() });
+            }
+            let cols = self.cols;
+            for list in [&mut self.walk, &mut self.run] {
+                list.retain(|f| *f < cols);
+                list.truncate(32);
+            }
+            self.idle = self.idle.min(cols - 1);
+            self.fps = self.fps.clamp(1, 30);
+        } else {
+            (self.cols, self.rows, self.idle, self.fps) = (1, 1, 0, 8);
+            self.dirs.clear();
+            self.walk.clear();
+            self.run.clear();
+        }
+        Some(self)
+    }
+}
+
+impl Library {
+    pub fn clean(self) -> Library {
+        let mut seen = std::collections::HashSet::new();
+        let assets = self.assets.into_iter().filter_map(Asset::clean).filter(|a| seen.insert(a.id.clone())).take(MAX_ASSETS).collect();
+        Library { assets }
+    }
+    /// Every file the library uses.
+    fn files(&self) -> std::collections::HashSet<String> {
+        self.assets.iter().flat_map(|a| [a.url.clone(), a.model.clone()]).filter(|s| !s.is_empty()).collect()
+    }
+}
+
+pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
+    Ok(marcuru_rs::blocks::setting(c, KEY)?.and_then(|s| serde_json::from_str::<Library>(&s).ok()).unwrap_or_default().clean())
+}
+
+fn data_attr(lib: &Library) -> String {
+    serde_json::to_string(lib).unwrap_or_else(|_| "{}".into())
+}
+
+// ---------------------------------------------------------------- the pages
+
+#[derive(askama::Template)]
+#[template(path = "admin_game.html")]
+struct GameAccessPage {
+    nav: crate::Chrome,
+    tab: &'static str,
+    data: String,
+}
+
+/// `GET /admin/game-access`: the Arcade (admins only) and the Draft Game's library.
+pub async fn admin_page(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(axum::response::Redirect::to("/admin/trainers").into_response());
+    }
+    let page = with_db(&app, |c| Ok(GameAccessPage { nav: crate::chrome(c)?, tab: "game", data: data_attr(&load(c)?) })).await?;
+    Ok(html(render(page)?))
+}
+
+#[derive(askama::Template)]
+#[template(path = "arcade.html")]
+struct ArcadePage {
+    nav: crate::Chrome,
+}
+
+/// Nobody but the vault's admins sees the Arcade or its games: to anyone else they aren't there.
+fn hidden() -> axum::response::Response {
+    fail(StatusCode::NOT_FOUND, "Not found.")
+}
+
+/// `GET /arcade`: the games (admins only).
+pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(hidden());
+    }
+    let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
+    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), ..Default::default() };
+    Ok(html(render(ArcadePage { nav })?))
+}
+
+#[derive(askama::Template)]
+#[template(path = "draft_game.html")]
+struct DraftPage {
+    data: String,
+}
+
+/// `GET /arcade/draft-game`: the Draft Game (admins only).
+pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
+    if !crate::admin::authed(&app, &h) {
+        return Ok(hidden());
+    }
+    let data = with_db(&app, |c| Ok(data_attr(&load(c)?))).await?;
+    let mut res = html(render(DraftPage { data })?);
+    res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
+    Ok(res)
+}
+
+// ---------------------------------------------------------------- changes
+
+fn may_change(app: &App, h: &HeaderMap) -> Option<axum::response::Response> {
+    if !crate::community::same_site(h) {
+        return Some(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
+    }
+    if !crate::admin::authed(app, h) {
+        return Some(fail(StatusCode::FORBIDDEN, "Only the vault's admins can do that."));
+    }
+    None
+}
+
+/// `POST /admin/game-access/library`: keeps the library as the page holds it. A file no longer used is deleted.
+pub async fn save(State(app): State<App>, h: HeaderMap, Json(body): Json<Library>) -> Res {
+    if let Some(r) = may_change(&app, &h) {
+        return Ok(r);
+    }
+    let lib = body.clean();
+    let text = serde_json::to_string(&lib).unwrap_or_default();
+    if text.len() > 400_000 {
+        return Ok(fail(StatusCode::BAD_REQUEST, "That is more than the library can keep."));
+    }
+    let keep = lib.files();
+    let gone = with_db(&app, move |c| {
+        let old = load(c)?;
+        marcuru_rs::blocks::set_setting(c, KEY, &text)?;
+        Ok(old.files().into_iter().filter(|f| !keep.contains(f)).collect::<Vec<_>>())
+    })
+    .await?;
+    for f in gone {
+        crate::admin::remove_upload(&app.uploads, &f);
+    }
+    Ok(ok(json!({ "ok": true, "library": lib })))
+}
+
+/// `POST /admin/game-access/upload` (form field "file"): a picture, kept as a PNG with its transparency (up to 4096
+/// pixels on its longest side), or a 3D model (.glb, up to 30 MB).
+pub async fn upload(State(app): State<App>, h: HeaderMap, mut mp: Multipart) -> Res {
+    if let Some(r) = may_change(&app, &h) {
+        return Ok(r);
+    }
+    let mut bytes = None;
+    while let Some(f) = mp.next_field().await.map_err(|_| (StatusCode::BAD_REQUEST, "That file didn't upload.".to_string()))? {
+        if f.name() == Some("file") {
+            bytes = Some(f.bytes().await.map_err(|_| (StatusCode::BAD_REQUEST, "That file didn't upload. It may be too big (40 MB at most).".to_string()))?.to_vec());
+        }
+    }
+    let Some(bytes) = bytes.filter(|b| !b.is_empty()) else { return Ok(fail(StatusCode::BAD_REQUEST, "Choose a file first.")) };
+    let dir = std::path::PathBuf::from(&*app.uploads);
+    let stem = format!("dg-{}", marcuru_rs::members::temp_password());
+    if bytes.starts_with(b"glTF") {
+        if bytes.len() > 30 * 1024 * 1024 {
+            return Ok(fail(StatusCode::BAD_REQUEST, "That model is too big (30 MB at most)."));
+        }
+        let name = format!("{stem}.glb");
+        let path = dir.join(&name);
+        tokio::fs::write(&path, &bytes).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        return Ok(ok(json!({ "ok": true, "model": format!("/uploads/{name}") })));
+    }
+    let name = format!("{stem}.png");
+    match crate::community::gated(move || keep_picture(bytes, &dir, &name)).await? {
+        Ok((url, w, hgt)) => Ok(ok(json!({ "ok": true, "url": url, "w": w, "h": hgt }))),
+        Err(e) => Ok(fail(StatusCode::BAD_REQUEST, &e)),
+    }
+}
+
+/// Opens a picture safely (up to 48 megapixels), turns it the right way up and keeps it as a PNG, transparency and all.
+fn keep_picture(bytes: Vec<u8>, dir: &std::path::Path, name: &str) -> Result<(String, u32, u32), String> {
+    use image::{imageops::FilterType, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+    let bad = || "That file couldn't be read. Use a PNG, JPEG or WebP picture, or a .glb model.".to_string();
+    let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|_| bad())?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(16_000);
+    limits.max_image_height = Some(16_000);
+    limits.max_alloc = Some(260 * 1024 * 1024);
+    reader.limits(limits);
+    let mut dec = reader.into_decoder().map_err(|_| bad())?;
+    let (w, h) = dec.dimensions();
+    if u64::from(w) * u64::from(h) > 48_000_000 {
+        return Err("That picture is bigger than the server can open (48 megapixels at most). Please use a smaller one.".into());
+    }
+    let orient = dec.orientation().ok();
+    let mut img = DynamicImage::from_decoder(dec).map_err(|_| bad())?;
+    if let Some(o) = orient {
+        img.apply_orientation(o);
+    }
+    let img = DynamicImage::ImageRgba8(img.to_rgba8());
+    let img = if img.width().max(img.height()) > 4096 { img.resize(4096, 4096, FilterType::Lanczos3) } else { img };
+    img.save_with_format(dir.join(name), ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok((format!("/uploads/{name}"), img.width(), img.height()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_library_keeps_only_what_the_game_can_use() {
+        let raw = r#"{"assets":[
+            {"id":"a1","kind":"character","name":"  Kai   Arden ","url":"/uploads/dg-abc.png","w":1536,"h":1280,"size":99,"cols":12,"rows":3,"dirs":["down","sideways"],"walk":[1,5,40],"run":[],"idle":50,"fps":0},
+            {"id":"a1","kind":"tree","name":"Twin","url":"/uploads/dg-x.png"},
+            {"id":"b2","kind":"spaceship","name":"No","url":"/uploads/dg-y.png"},
+            {"id":"c3","kind":"tree","name":"Elsewhere","url":"/uploads/sitebg-1.png"},
+            {"id":"d4","kind":"building","name":"Shop","url":"","model":"/uploads/dg-shop.glb","size":0,"cols":5,"walk":[1]}
+        ]}"#;
+        let lib = serde_json::from_str::<Library>(raw).unwrap().clean();
+        assert_eq!(lib.assets.len(), 2, "{lib:?}");
+        let kai = &lib.assets[0];
+        assert_eq!(kai.name, "Kai Arden");
+        assert_eq!(kai.size, 6.0, "a person's size kept within its range");
+        assert_eq!(kai.dirs, ["down", "none", "none"], "one direction a row, unknown ones unused");
+        assert_eq!((kai.walk.clone(), kai.idle, kai.fps), (vec![1, 5], 11, 1));
+        let shop = &lib.assets[1];
+        assert_eq!((shop.model.as_str(), shop.size, shop.cols, shop.walk.len()), ("/uploads/dg-shop.glb", 5.0, 1, 0));
+    }
+
+    #[test]
+    fn pictures_keep_their_transparency_and_models_are_files() {
+        let dir = std::env::temp_dir().join(format!("dg-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut img = image::RgbaImage::new(40, 20);
+        img.put_pixel(3, 3, image::Rgba([10, 200, 30, 255]));
+        let mut png = vec![];
+        image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let (url, w, h) = keep_picture(png, &dir, "dg-t.png").unwrap();
+        assert_eq!((url.as_str(), w, h), ("/uploads/dg-t.png", 40, 20));
+        let back = image::open(dir.join("dg-t.png")).unwrap().to_rgba8();
+        assert_eq!(back.get_pixel(0, 0)[3], 0);
+        assert_eq!(back.get_pixel(3, 3)[3], 255);
+        assert!(keep_picture(b"not a picture".to_vec(), &dir, "dg-u.png").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

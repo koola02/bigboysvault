@@ -1,6 +1,7 @@
 mod admin;
 mod api;
 mod community;
+mod draft;
 mod feed;
 mod look;
 mod messages;
@@ -1243,6 +1244,12 @@ async fn main() {
         .route("/comments/{id}/delete", post(feed::comment_remove))
         .route("/admin/feed/auto", post(feed::auto))
         .route("/admin/look", get(look::guide))
+        // Release 65: the Vault Arcade (admins only) and its Draft Game; Game Access keeps the game's library.
+        .route("/arcade", get(draft::arcade))
+        .route("/arcade/draft-game", get(draft::game))
+        .route("/admin/game-access", get(draft::admin_page))
+        .route("/admin/game-access/library", post(draft::save))
+        .route("/admin/game-access/upload", post(draft::upload).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))
         .route("/admin/look/site", post(look::site_save))
         .route("/admin/look/background", post(look::background).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))
         .route("/look/art.svg", get(look::art))

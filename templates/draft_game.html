@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0d1220">
+<title>Draft Game · Vault Arcade</title>
+<link rel="stylesheet" href="/static/draft-game.css?v=1">
+<script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+{#- The Draft Game (release 65, src/draft.rs): admins only. A test bed for everything in the library on Game Access:
+    the characters' looks and animations, buildings, trees, props and grounds, in four modes. Drawn by
+    static/draft-game.js (2D Map, Side View, Showroom) and static/draft-3d.js (3D World). -#}
+<div class="dg" id="dg" data-lib="{{ data }}">
+  <canvas class="dg-canvas" id="dgCanvas" aria-label="The Game"></canvas>
+  <div class="dg-3d" id="dg3d" hidden></div>
+  <div class="dg-show" id="dgShow" hidden></div>
+
+  <div class="dg-top">
+    <a class="dg-pill" href="/arcade" aria-label="Back To Arcade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <span class="dg-mode" id="dgMode">2D Map</span>
+    <span class="dg-who" id="dgWho"></span>
+  </div>
+  <p class="dg-hint" id="dgHint" hidden></p>
+
+  <div class="dg-pad" id="dgPad" aria-label="D-Pad" role="group">
+    <span class="dg-pad-u" aria-hidden="true"></span><span class="dg-pad-d" aria-hidden="true"></span>
+    <span class="dg-pad-l" aria-hidden="true"></span><span class="dg-pad-r" aria-hidden="true"></span>
+    <span class="dg-pad-c" aria-hidden="true"></span>
+  </div>
+  <div class="dg-btns">
+    <button type="button" class="dg-b dg-run" id="dgRun" aria-pressed="false">Run</button>
+    <button type="button" class="dg-b dg-jump" id="dgJump">Jump</button>
+  </div>
+  <button type="button" class="dg-select" id="dgSelect">Select</button>
+
+  <div class="dg-menu" id="dgMenu" hidden role="dialog" aria-modal="true" aria-labelledby="dgMenuT">
+    <div class="dg-menu-in">
+      <div class="dg-menu-top">
+        <h1 id="dgMenuT">Select</h1>
+        <button type="button" class="dg-done" id="dgDone">Done</button>
+      </div>
+      <div class="dg-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="chars" aria-selected="true">Characters</button>
+        <button type="button" role="tab" data-tab="modes" aria-selected="false">Mode</button>
+        <button type="button" role="tab" data-tab="opts" aria-selected="false">Options</button>
+      </div>
+      <div class="dg-panel" id="dgChars" data-panel="chars"></div>
+      <div class="dg-panel" id="dgModes" data-panel="modes" hidden></div>
+      <div class="dg-panel" id="dgOpts" data-panel="opts" hidden></div>
+    </div>
+  </div>
+</div>
+<script src="/static/draft-game.js?v=1"></script>
+</body>
+</html>

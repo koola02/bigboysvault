@@ -1,0 +1,35 @@
+/* Game Access (release 65): the Arcade's games and the Draft Game's library. Phones first. */
+.gx-games { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gx-game { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--mgr-line); }
+.gx-game b { font-size: 1rem; }
+.gx-game .btn { margin-left: auto; }
+.gx-game.is-off { opacity: .7; }
+.gx-lock svg { display: block; width: 22px; height: 22px; fill: none; stroke: var(--gold); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gx-chip { padding: 3px 12px; border-radius: 999px; font: 700 .8125rem/1.5 var(--font); color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.gx-chip.off { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+
+.gx-head { display: flex; align-items: baseline; gap: 12px; }
+.gx-saved { margin-left: auto; color: var(--muted); font-size: .875rem; }
+.gx-up { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 4px 0 12px; }
+.gx-msg { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.gx-pick { cursor: pointer; }
+.gx-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .875rem; color: var(--muted); }
+.gx-field input, .gx-field select { min-height: 44px; min-width: 0; width: 100%; font-size: 1rem; color: var(--text); }
+.gx-filter { display: flex; gap: 6px; margin: 0 0 12px; overflow-x: auto; scrollbar-width: none; }
+.gx-filter button { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--mgr-row); color: var(--muted); font: 600 .875rem/1 var(--font); cursor: pointer; }
+.gx-filter button[aria-pressed="true"] { background: var(--acc-fill); color: #fff; }
+
+.gx-list { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 900px) { .gx-list { grid-template-columns: 1fr 1fr; } }
+.gx-card { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 12px; border-radius: var(--r); background: var(--mgr-row); box-shadow: inset 0 0 0 1px var(--mgr-line); min-width: 0; }
+@media (max-width: 420px) { .gx-card { grid-template-columns: 1fr; } }
+.gx-pic { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 10px; background: repeating-conic-gradient(#1c2233 0 25%, #232a3d 0 50%) 0 0 / 20px 20px; overflow: hidden; }
+@media (max-width: 420px) { .gx-pic { max-width: 180px; } }
+.gx-pic canvas { width: 100%; height: 100%; }
+.gx-3d { color: var(--muted); font-weight: 700; }
+.gx-badge { position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 999px; background: var(--acc-fill); color: #fff; font: 700 .75rem/1.4 var(--font); }
+.gx-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.gx-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 10px; }
+.gx-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.gx-acts .btn { min-height: 40px; cursor: pointer; }
+.gx-del { color: var(--bad); }
