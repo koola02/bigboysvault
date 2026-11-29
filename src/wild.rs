@@ -802,8 +802,18 @@ pub const BADGES: [(&str, &str, &str); 6] = [
 ];
 
 /// The trainer looks to choose from (static/wild.js draws them).
-/// (release 62: the five original trainers, Kai Arden, Coral Vey, Tobin Marsh, Sister Wren and Professor Hale Oduya)
-pub const LOOKS: [&str; 14] = ["ash", "misty", "brock", "gary", "may", "dawn", "serena", "jessie", "james", "kaiarden", "coral", "tobin", "wren", "hale"];
+/// (release 62: the five original trainers, Kai Arden, Coral Vey, Tobin Marsh, Sister Wren and Professor Hale Oduya;
+/// release 63b: they replace Ash, Misty and Brock for everyone, see `current_look`)
+pub const LOOKS: [&str; 11] = ["kaiarden", "coral", "tobin", "wren", "hale", "gary", "may", "dawn", "serena", "jessie", "james"];
+
+/// Release 63b (the owner: "every existing characters including every trainers already being used by people must be
+/// update to the current version we have"): the old looks and the original trainer who took each one's place.
+pub const RETIRED_LOOKS: [(&str, &str); 3] = [("ash", "kaiarden"), ("misty", "coral"), ("brock", "tobin")];
+
+/// A look as it is today: a retired one becomes the original trainer who replaced it.
+pub fn current_look(look: &str) -> &str {
+    RETIRED_LOOKS.iter().find(|(old, _)| *old == look).map_or(look, |(_, new)| new)
+}
 
 // ---------------------------------------------------------------- randomness
 
@@ -3531,6 +3541,7 @@ pub fn access_waiting(c: &Connection) -> i64 {
 
 /// A new character, or a changed look or name.
 pub fn set_character(save: &mut Save, look: &str, name: &str, now: i64) -> Result<(), String> {
+    let look = current_look(look);   // (a page from before release 63b may still send an old one)
     if !LOOKS.contains(&look) {
         return Err("Choose a character.".into());
     }
@@ -4312,6 +4323,10 @@ pub fn offer_signatures(s: &mut Save) {
 /// Carries an older save over to today's level tables: every Pokémon and the trainer keep their level and their share
 /// of the way to the next one.
 pub fn upgrade(s: &mut Save) {
+    // Release 63b: a retired look becomes the original trainer who replaced it.
+    if s.look != current_look(&s.look) {
+        s.look = current_look(&s.look).to_string();
+    }
     // A Mega lasts only for its battle (release 23h).
     if s.battle.is_none() {
         for m in &mut s.mons {

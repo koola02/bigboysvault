@@ -2506,10 +2506,10 @@
       ladder: [['gf_novice', 'villager1'], ['gf_adept', 'may'], ['gf_veteran', 'hiker'], ['gf_master', 'dawn'], ['gf_paragon', 'gary']],
       fan: ['They say the arenas stand where the old Concord Games were held, when the three Hearths’ champions met once a year.', 'Climb the Ladder in order: Novice, Adept, Veteran, Master, then the Paragon.'] });
     maps.arena_ember = arenaHall('arena_ember', 'Cinder Ring', ['emberfall', ea.door[0], ea.door[1] + 1], { arena: 'cinderring',
-      ladder: [['cr_novice', 'villager1'], ['cr_adept', 'brock'], ['cr_veteran', 'hana'], ['cr_master', 'hiker'], ['cr_paragon', 'kento']],
+      ladder: [['cr_novice', 'villager1'], ['cr_adept', 'tobin'], ['cr_veteran', 'hana'], ['cr_master', 'hiker'], ['cr_paragon', 'kento']],
       fan: ['The Cinder Ring was cut into the mountain so the Forgefire could watch every battle.', 'Win the Daily Cup and your name goes on the board for everyone to see!'] });
     maps.arena_azure = arenaHall('arena_azure', 'Tidebreak Arena', ['azure', aa.door[0], aa.door[1] + 1], { arena: 'tidebreak',
-      ladder: [['tb_novice', 'fisher'], ['tb_adept', 'misty'], ['tb_veteran', 'elder'], ['tb_master', 'captain'], ['tb_paragon', 'marina']],
+      ladder: [['tb_novice', 'fisher'], ['tb_adept', 'coral'], ['tb_veteran', 'elder'], ['tb_master', 'captain'], ['tb_paragon', 'marina']],
       fan: ['Sailors bet their supper on the Daily Cup here. Don’t tell the harbourmaster.', 'Arena Points buy tools rarer than any shop sells. Ask at the AP Exchange.'] });
     // ---------------------------------------------------------------- the shops inside
     maps.tools_valley = toolShop('tools_valley', 'Pinewood Poké Tools', ['valley', vt.door[0], vt.door[1] + 1], 'clerk', ['A Power Band on my Pikachu and it hits like a Raichu!', 'They sell Grass, Bug and Flying Emblems here. For Fire ones you go to Cinderpeak.']);

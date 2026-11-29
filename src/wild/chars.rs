@@ -26,6 +26,26 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if !has_slot {
         c.execute_batch("ALTER TABLE wild_houses ADD COLUMN slot INTEGER NOT NULL DEFAULT 0;")?;
     }
+    retire_looks(c)
+}
+
+/// Release 63b: every character already saved in a retired look (Ash, Misty, Brock), the one playing and the waiting
+/// ones, is changed to the original trainer who replaced it. Only the look changes; a save that can't be read is left.
+fn retire_looks(c: &Connection) -> rusqlite::Result<()> {
+    for table in ["wild_saves", "wild_chars"] {
+        let rows: Vec<(i64, String)> = {
+            let mut st = c.prepare(&format!("SELECT rowid, data FROM {table} WHERE json_valid(data) AND json_extract(data, '$.look') IN ('ash', 'misty', 'brock')"))?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        for (rowid, raw) in rows {
+            let Ok(mut v) = serde_json::from_str::<Value>(&raw) else { continue };
+            let Some(old) = v.get("look").and_then(Value::as_str).map(str::to_string) else { continue };
+            v["look"] = Value::from(super::current_look(&old));
+            c.execute(&format!("UPDATE {table} SET data=?1 WHERE rowid=?2"), params![v.to_string(), rowid])?;
+            tracing::info!("wild: a character in {table} changed from {old} to {}", super::current_look(&old));
+        }
+    }
     Ok(())
 }
 
@@ -198,5 +218,42 @@ mod tests {
         assert_eq!(load(&c, 9).unwrap().slot, 0);
         let raw: String = c.query_row("SELECT data FROM wild_chars WHERE member_id=9 AND slot=1", [], |r| r.get(0)).unwrap();
         assert_eq!(raw, "not a save");
+    }
+
+    /// Release 63b: characters already saved as Ash, Misty or Brock, playing or waiting, become Kai, Coral and Tobin;
+    /// nothing else in the save changes, other looks stay, and an old page sending "ash" gets Kai.
+    #[test]
+    fn retired_looks_become_the_original_trainers() {
+        let c = db();
+        let mut rng = Rng::seeded(5);
+        let mut main = super::super::tests::trainer(&mut rng);
+        main.look = "ash".into();
+        main.money = 4321;
+        store(&c, 11, &main, 1).unwrap();
+        let mut two = main.clone();
+        two.look = "misty".into();
+        two.slot = 1;
+        c.execute("INSERT INTO wild_chars(member_id, slot, data, created_at, updated_at) VALUES (11, 1, ?1, 1, 1)", [serde_json::to_string(&two).unwrap()]).unwrap();
+        let mut other = main.clone();
+        other.look = "may".into();
+        store(&c, 12, &other, 1).unwrap();
+        c.execute("INSERT INTO wild_chars(member_id, slot, data, created_at, updated_at) VALUES (12, 1, 'not a save', 1, 1)", []).unwrap();
+        retire_looks(&c).unwrap();
+        let raw: String = c.query_row("SELECT data FROM wild_saves WHERE member_id=11", [], |r| r.get(0)).unwrap();
+        let s: Save = serde_json::from_str(&raw).unwrap();
+        assert_eq!((s.look.as_str(), s.money, s.mons.len()), ("kaiarden", 4321, main.mons.len()));
+        assert_eq!(peek_char(&c, 11, 1).unwrap().look, "coral");
+        assert_eq!(load(&c, 12).unwrap().look, "may");
+        let raw: String = c.query_row("SELECT data FROM wild_chars WHERE member_id=12 AND slot=1", [], |r| r.get(0)).unwrap();
+        assert_eq!(raw, "not a save");
+        // a save read before the change is brought up to date too, and an old page's choice is taken as the new one
+        let mut late = main.clone();
+        late.look = "brock".into();
+        upgrade(&mut late);
+        assert_eq!(late.look, "tobin");
+        let mut fresh = Save::default();
+        set_character(&mut fresh, "ash", "Red", 1).unwrap();
+        assert_eq!(fresh.look, "kaiarden");
+        assert!(set_character(&mut fresh, "joy", "Red", 1).is_err());
     }
 }

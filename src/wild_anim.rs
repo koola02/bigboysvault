@@ -80,7 +80,7 @@ pub struct Anim {
     /// 4 or 8.
     dirs: u8,
     extras: Vec<String>,
-    /// "ash" (the Ash trial first) or "all".
+    /// "kai" (the Kai trial first; "ash" before release 63b) or "all".
     start: String,
 }
 
@@ -154,7 +154,7 @@ impl Anim {
         self.extras.sort();
         self.extras.dedup();
         if self.start != "all" {
-            self.start = "ash".into();
+            self.start = "kai".into();
         }
         self
     }
@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(a.added[0].build, "adult");
         assert_eq!(a.dirs, 4);
         assert_eq!(a.extras, vec!["throw".to_string()]);
-        assert_eq!(a.start, "ash");
+        assert_eq!(a.start, "kai");
     }
 
     #[test]

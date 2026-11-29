@@ -110,7 +110,9 @@
     { id: 'falls', map: 'celestial', zones: ['cloudfall_cascades'], speed: 1.2, members: [{ look: 'trainerf' }, { mon: 350, role: 'follow' }] },
   ];
   // Who is out, chosen again every 30–90 seconds per place.
-  const SLOTS = [['rocket', 'brock'], ['tracey', 'may', 'gary'], ['misty'], ['ash'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
+  // (release 63b: the original trainers in the places Ash, Misty and Brock had, and Wren and Hale with their own; before
+  // this a group missing here never came out)
+  const SLOTS = [['rocket', 'tobin'], ['tracey', 'may', 'gary'], ['coral'], ['kaiarden'], ['wren'], ['hale'], ['butch'], ['jenny'], ['hiker'], ['shoppers'], ['kid', 'trainerf'], ['elder', 'trainerm'],
     ['flannery', 'hana'], ['blaine'], ['daisuke'], ['kento'], ['marina', 'kai'], ['hiro'], ['aiko'], ['riku'],
     ['skiers', 'boarder'], ['skater'], ['snowkid', 'woodsman'], ['carolers'],
     ['mikowalk'], ['medium', 'lanternkids'], ['ranger'], ['commuters', 'jogger'], ['labwalk'], ['engineer'],

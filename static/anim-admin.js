@@ -17,17 +17,12 @@
   // ---------------------------------------------------------------------------------------------- the cast
   // The named trainers, with their colours from data/wild_characters.json (for the stand-in figure).
   const CAST = {
-    ash: { name: 'Ash', build: 'kid', skin: '#f3c9a2', hair: '#1b1d27', hs: 'spiky', hat: { t: 'cap', c: '#e0302f', a: '#f7f7f7' }, top: '#2f6fd6', legs: '#3d4f73', shoes: '#e0302f', gloves: '#1f2230', eyes: '#6e3b1b' },
     serena: { name: 'Serena', build: 'kid', skin: '#f6d2b4', hair: '#e0b25e', hs: 'bob', hat: { t: 'fedora', c: '#f29bb8', a: '#c9668a' }, top: '#d6262e', skirt: '#f7c9d6', legs: '#4a4a52', shoes: '#7a4a2a', eyes: '#3a78d8' },
-    misty: { name: 'Misty', build: 'kid', skin: '#f6d2b4', hair: '#f38a2b', hs: 'pony', top: '#ffd23d', legs: '#4fb3a0', shorts: 1, shoes: '#e23b3b', eyes: '#2f7ed8' },
-    brock: { name: 'Brock', build: 'teen', skin: '#b5794d', hair: '#6b3f22', hs: 'spiky', top: '#5d8a2e', legs: '#8a5a34', shoes: '#3a2a1e', eyes: '#2a1e14', squint: 1 },
     gary: { name: 'Gary', build: 'kid', skin: '#f3c9a2', hair: '#a35a2c', hs: 'spiky', top: '#6b3fa0', legs: '#2a2a3a', shoes: '#6b4a2e', eyes: '#3a2a1e' },
     may: { name: 'May', build: 'kid', skin: '#f6d2b4', hair: '#8a4b25', hs: 'bob', hat: { t: 'bandana', c: '#e0302f', a: '#f4f4f4' }, top: '#e0302f', skirt: '#f4f4f4', legs: '#2a2a2e', shoes: '#f2c12e', eyes: '#3a78d8' },
     dawn: { name: 'Dawn', build: 'kid', skin: '#f6d2b4', hair: '#25306e', hs: 'long', hat: { t: 'beanie', c: '#f7f7f7', a: '#f27fb0' }, top: '#1f1f27', skirt: '#f27fb0', legs: '#f6d2b4', boots: '#1f1f27', shoes: '#f27fb0', eyes: '#25306e' },
     jessie: { name: 'Jessie', build: 'adult', skin: '#f6d2b4', hair: '#d6336c', hs: 'curl', top: '#f7f7f7', skirt: '#f7f7f7', legs: '#1f1f27', shoes: '#1f1f27', gloves: '#1f1f27', eyes: '#2f6fd6' },
     james: { name: 'James', build: 'adult', skin: '#f3c9a2', hair: '#7b86d8', hs: 'bob', top: '#f7f7f7', legs: '#f7f7f7', shoes: '#1f1f27', gloves: '#1f1f27', eyes: '#3a9a5a' },
-    oak: { name: 'Professor Oak', build: 'old', skin: '#f0c39a', hair: '#c9c9cf', hs: 'short', top: '#f4f5f8', inner: '#a8384a', legs: '#8a7050', shoes: '#5a3a22', eyes: '#3a2a1e' },
-    joy: { name: 'Nurse Joy', build: 'adult', skin: '#f6d2b4', hair: '#f28ab8', hs: 'loops', hat: { t: 'nurse', c: '#f4f5f8', a: '#e0302f' }, top: '#f6a8c8', skirt: '#f6a8c8', legs: '#f6d2b4', shoes: '#f4f5f8', eyes: '#3a78d8' },
     jenny: { name: 'Officer Jenny', build: 'adult', skin: '#f6d2b4', hair: '#3a9aa8', hs: 'long', hat: { t: 'cap', c: '#2f5ab8', a: '#f2c12e' }, top: '#2f5ab8', skirt: '#2f5ab8', legs: '#25252d', shoes: '#25252d', gloves: '#f4f5f8', eyes: '#8a5a2a' },
     tracey: { name: 'Tracey', build: 'kid', skin: '#f3c9a2', hair: '#3a3040', hs: 'short', hat: { t: 'headband', c: '#d6262e' }, top: '#4a9a5a', legs: '#d8b25a', shorts: 1, shoes: '#3a3040', eyes: '#2a1e14', squint: 1 },
     flannery: { name: 'Flannery', build: 'adult', skin: '#f6d2b4', hair: '#d6342a', hs: 'pony', top: '#25252d', legs: '#7aa0d0', shoes: '#d6262e', eyes: '#d6342a' },
@@ -43,13 +38,16 @@
     wren: { name: 'Sister Wren', build: 'adult', skin: '#f8dcc8', hair: '#d8dde6', hs: 'long', top: '#9ad8c0', legs: '#f4f5f8', shoes: '#8a6a52', eyes: '#7a5ab8' },
     hale: { name: 'Professor Hale Oduya', build: 'old', skin: '#7a4a2e', hair: '#eceef2', hs: 'short', top: '#c99a2e', legs: '#5a6a3a', shoes: '#5a3a22', eyes: '#2a1a10' },
   });
+  // (release 63b: Ash, Misty, Brock, Professor Oak and Nurse Joy are no longer in the game, the five originals took their
+  // places, so they are off this list; the originals come first)
+  for (const k of Object.keys(CAST)) if (!['kaiarden', 'coral', 'tobin', 'wren', 'hale'].includes(k)) { const v = CAST[k]; delete CAST[k]; CAST[k] = v; }
   // The game's townspeople (static/wild-people/<key>.png): key, name, body.
   const TOWN = [
     ['aiko', 'Aiko', 'adult'], ['attendant', 'Attendant', 'adult'], ['boarder', 'Snowboarder', 'teen'], ['bugcatcher', 'Bug Catcher', 'kid'],
     ['captain', 'Captain', 'adult'], ['caroler', 'Caroler', 'adult'], ['clerk', 'Clerk', 'adult'], ['clerkwinter', 'Clerk In Winter', 'adult'],
     ['daisuke', 'Daisuke', 'adult'], ['elder', 'Elder', 'old'], ['engineer', 'Engineer', 'adult'], ['fisher', 'Fisher', 'adult'],
     ['grunt', 'Team Rocket Grunt', 'adult'], ['gruntf', 'Team Rocket Grunt (Woman)', 'adult'], ['hana', 'Hana', 'adult'], ['hexmaniac', 'Hex Maniac', 'adult'],
-    ['hiker', 'Hiker', 'adult'], ['hiro', 'Hiro', 'adult'], ['jogger', 'Jogger', 'adult'], ['joywinter', 'Nurse Joy In Winter', 'adult'],
+    ['hiker', 'Hiker', 'adult'], ['hiro', 'Hiro', 'adult'], ['jogger', 'Jogger', 'adult'],
     ['kai', 'Kai', 'adult'], ['kento', 'Kento', 'adult'], ['marina', 'Marina', 'adult'], ['marshranger', 'Marsh Ranger', 'adult'],
     ['miko', 'Miko', 'adult'], ['morrow', 'Morrow', 'adult'], ['officeworker', 'Office Worker', 'adult'], ['pirate', 'Pirate', 'adult'],
     ['pirate2', 'Pirate 2', 'adult'], ['poacher', 'Poacher', 'adult'], ['poacher2', 'Poacher 2', 'adult'], ['poacherboss', 'Poacher Boss', 'adult'],
@@ -136,8 +134,8 @@
   // ---------------------------------------------------------------------------------------------- what is saved
   let S = {};
   try { S = JSON.parse(root.dataset.set || '{}') || {}; } catch (e) { S = {}; }
-  S.chars = S.chars || {}; S.added = S.added || []; S.extras = S.extras || []; S.dirs = S.dirs === 8 ? 8 : 4; S.start = S.start === 'all' ? 'all' : 'ash';
-  const ui = { who: 'ash', move: 'walk', facing: 'right', ground: 'map', editing: false, playing: true, adding: false };
+  S.chars = S.chars || {}; S.added = S.added || []; S.extras = S.extras || []; S.dirs = S.dirs === 8 ? 8 : 4; S.start = S.start === 'all' ? 'all' : 'kai';
+  const ui = { who: 'kaiarden', move: 'walk', facing: 'right', ground: 'map', editing: false, playing: true, adding: false };
   try { const w = localStorage.getItem('wa-who'); if (w) ui.who = w; } catch (e) { /* private browsing */ }
 
   function info(id) {
@@ -153,7 +151,7 @@
     return { name, build, skin: '#f0c7a0', hair: hairs[hsh % hairs.length], hs: 'short', top: tops[(hsh >>> 3) % tops.length], legs: '#34394a', shoes: '#2a2a30', eyes: '#2a1e14' };
   }
   const allIds = () => [...Object.keys(CAST), ...TOWN.map((t) => t[0]), ...S.added.map((a) => a.id)];
-  if (!allIds().includes(ui.who)) ui.who = 'ash';
+  if (!allIds().includes(ui.who)) ui.who = 'kaiarden';
   const entry = (id) => (S.chars[id] = S.chars[id] || { dials: { ...DEF }, shape: { ...SHAPE_DEF }, note: '', pics: {} });
   const shapeVals = (id) => ({ ...SHAPE_DEF, ...((S.chars[id] && S.chars[id].shape) || {}) });
   // the body's proportions as fractions (1 = as drawn; musculature 0.5 = as drawn)
@@ -1137,7 +1135,7 @@
   seg('waFacing', [['down', 'Down'], ['up', 'Up'], ['left', 'Left'], ['right', 'Right'], ['corner', 'Three-Quarter'], ['spin', 'Turn Round']], () => ui.facing, (v) => { ui.facing = v; drawStrip(); renderPics(); if (ui.editing) setEditing(!!picsOf(ui.who)[editView()]); else frame(performance.now()); });
   seg('waGround', [['map', 'Map'], ['plain', 'Plain']], () => ui.ground, (v) => { ui.ground = v; drawStrip(); });
   seg('waDirs', [[4, '4 Directions'], [8, '8 Directions']], () => S.dirs, (v) => { S.dirs = v; save(); prompt(); });
-  seg('waStart', [['ash', 'Ash Trial First'], ['all', 'Whole Cast At Once']], () => S.start, (v) => { S.start = v; save(); prompt(); });
+  seg('waStart', [['kai', 'Kai Trial First'], ['all', 'Whole Cast At Once']], () => S.start, (v) => { S.start = v; save(); prompt(); });
 
   // the trainer list
   function fillWho() {
@@ -1168,7 +1166,7 @@
   $('waDel').addEventListener('click', () => {
     const own = S.added.find((a) => a.id === ui.who); if (!own) return;
     S.added = S.added.filter((a) => a.id !== ui.who); delete S.chars[ui.who];
-    fillWho(); pickWho('ash'); save();
+    fillWho(); pickWho('kaiarden'); save();
   });
 
   // walk styles and dials
@@ -1667,8 +1665,8 @@
     const ex = EXTRAS.filter(([k]) => S.extras.includes(k)).map(([, label]) => label.toLowerCase());
     if (ex.length) rest.push(`Add these new moves for every trainer: ${ex.join(', ')}.`);
     if (rest.length) out.push('', ...rest);
-    out.push('', S.start === 'ash'
-      ? 'Start with the Ash trial only. Keep his approved look and the current sheet layout (4 rows × 12 frames, 64 × 80 each). Run your checks, then send me the clip of him walking on the map beside the old version.'
+    out.push('', S.start === 'kai'
+      ? 'Start with the Kai trial only. Keep his approved look and the current sheet layout (4 rows × 12 frames, 64 × 80 each). Run your checks, then send me the clip of him walking on the map beside the old version.'
       : 'Do the whole cast. Keep everyone\'s approved look and the current sheet layout (4 rows × 12 frames, 64 × 80 each). Run your checks, then send me a contact sheet and clips beside the old versions.');
     out.push('Nothing goes in the game until I say ship it.');
     $('waPrompt').textContent = out.join('\n');
