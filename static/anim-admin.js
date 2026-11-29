@@ -111,8 +111,11 @@
     long: { label: 'Long Legs', hint: 'Tall And Leggy', v: { ...SHAPE_DEF, upperLeg: 115, lowerLeg: 118, torso: 95, height: 108 } },
   };
   const EXTRAS = [['throw', 'Throw A Poké Ball'], ['cheer', 'Cheer After A Win'], ['battle', 'Battle Stance'], ['sit', 'Sit On A Bench']];
-  const VIEWS = [['front', 'Front'], ['back', 'Back'], ['side', 'Side']];
-  const VIEW_OF = { down: 'front', up: 'back', left: 'side', right: 'side' };
+  const VIEWS = [['front', 'Front'], ['quarter', 'Three-Quarter'], ['side', 'Side'], ['back', 'Back']];
+  const VIEW_OF = { down: 'front', up: 'back', left: 'side', right: 'side', corner: 'quarter' };
+  const FACING_OF = { front: 'down', back: 'up', side: 'right', quarter: 'corner' };
+  // a side or three-quarter picture facing left is turned to face right before it is moved
+  const turnsLeft = (view, pic) => (view === 'side' || view === 'quarter') && pic.faces === 'left';
   const SHEET = [1, 5, 6, 7, 2, 8, 9, 10];
   const JOINT_NAMES = {
     head: 'Head', neck: 'Neck', shL: 'Left Shoulder', shR: 'Right Shoulder', elL: 'Left Elbow', elR: 'Right Elbow', haL: 'Left Hand', haR: 'Right Hand',
@@ -443,7 +446,7 @@
   function processed(pic, view) {
     const e = image(pic.url);
     if (!e.ok) return null;
-    const flip = view === 'side' && pic.faces === 'left';
+    const flip = turnsLeft(view, pic);
     const key = `${pic.url}|${pic.cut ? 1 : 0}|${pic.tol}|${flip ? 1 : 0}`;
     let pr = cuts.get(key);
     if (pr) return pr;
@@ -585,7 +588,7 @@
     const names = view === 'side' ? SIDE_J : FRONT_J;
     let jn = pic.joints || {};
     if (!names.every((n) => jn[n])) { jn = { ...findJoints(pr, view, build), ...jn }; pic.joints = jn; }
-    const flip = view === 'side' && pic.faces === 'left';
+    const flip = turnsLeft(view, pic);
     const key = `${id}|${view}|${pic.url}|${pic.cut ? 1 : 0}|${pic.tol}|${flip ? 1 : 0}|${JSON.stringify(jn)}`;
     let rg = rigs.get(key);
     if (rg) return rg;
@@ -618,7 +621,9 @@
       const p = [pos[i * 2], pos[i * 2 + 1]], w = {};
       const add = (b, x) => { if (x > 0.001) w[b] = (w[b] || 0) + x; };
       if (view === 'side') {
-        const legT = sstep(J.hip[1] - Hb * 0.03, J.hip[1] + Hb * 0.03, p[1]);
+        const legR = Hb * (build === 'kid' ? 0.075 : 0.065), [dL1] = segDist(p, J.hip, J.kn), [dL2] = segDist(p, J.kn, J.ft);
+        const legNear = 1 - sstep(legR * 0.9, legR * 1.5, Math.min(dL1, dL2 * (p[1] > J.ft[1] - Hb * 0.06 ? 0.6 : 1)));
+        const legT = sstep(J.hip[1] - Hb * 0.03, J.hip[1] + Hb * 0.03, p[1]) * legNear;
         const hipT = sstep(J.hip[1] - Hb * 0.12, J.hip[1] - Hb * 0.04, p[1]);
         const [dA, tA] = segDist(p, J.sh, J.el), [dB] = segDist(p, J.el, J.ha);
         let arm = (1 - sstep(armR * 0.8, armR * 1.4, Math.min(dA, dB))) * sstep(J.sh[1] - Hb * 0.01, J.sh[1] + Hb * 0.06, p[1]) * (1 - legT);
@@ -637,7 +642,9 @@
         const midTop = J.pelvis[0], midBot = (J.ftL[0] + J.ftR[0]) / 2;
         const mid = midTop + (midBot - midTop) * Math.min(1, Math.max(0, (p[1] - crotchY) / Math.max(1, B - crotchY)));
         const s = p[0] < mid ? 'L' : 'R';
-        const legT = sstep(crotchY - Hb * 0.03, crotchY + Hb * 0.03, p[1]);
+        const legR = Hb * (build === 'kid' ? 0.075 : 0.065), [dL1] = segDist(p, J['hip' + s], J['kn' + s]), [dL2] = segDist(p, J['kn' + s], J['ft' + s]);
+        const legNear = 1 - sstep(legR * 0.9, legR * 1.5, Math.min(dL1, dL2 * (p[1] > J['ft' + s][1] - Hb * 0.06 ? 0.6 : 1)));
+        const legT = sstep(crotchY - Hb * 0.03, crotchY + Hb * 0.03, p[1]) * legNear;
         const hipT = sstep(J.pelvis[1] - Hb * 0.1, J.pelvis[1] - Hb * 0.03, p[1]);
         const kn = J['kn' + s], kneeT = sstep(kn[1] - Hb * 0.03, kn[1] + Hb * 0.03, p[1]);
         // the arm on this side of the body
@@ -971,7 +978,7 @@
     g.fillStyle = '#22304f'; g.fillRect(0, 0, W, H);
     const view = editView(), rg = rigFor(ui.who, view);
     if (!rg) { g.fillStyle = '#c9d2e8'; g.font = `600 ${14 * dpr}px system-ui`; g.textAlign = 'center'; g.fillText('Loading The Picture…', W / 2, H / 2); return; }
-    const pl = editPlace(rg), pic = picsOf(ui.who)[view], flip = view === 'side' && pic.faces === 'left';
+    const pl = editPlace(rg), pic = picsOf(ui.who)[view], flip = turnsLeft(view, pic);
     // the picture as uploaded (turned back if it faces left)
     g.save(); g.translate(pl.cx, pl.cy); g.scale(pl.k * (flip ? -1 : 1), pl.k); g.translate(-pl.mx, -pl.my); g.drawImage(rg.pr.cv, 0, 0); g.restore();
     const pts = jointScreen(rg, pl, pic, view);
@@ -986,7 +993,7 @@
     }
   }
   function jointScreen(rg, pl, pic, view) {
-    const flip = view === 'side' && pic.faces === 'left', out = {};
+    const flip = turnsLeft(view, pic), out = {};
     for (const n of view === 'side' ? SIDE_J : FRONT_J) {
       const j = pic.joints[n];
       const px = j[0] * rg.pr.W, py = j[1] * rg.pr.H; // in the uploaded picture
@@ -1011,7 +1018,7 @@
   big.addEventListener('pointermove', (e) => {
     if (!ui.editing || drag.id !== e.pointerId || !drag.name) return;
     const view = editView(), rg = rigFor(ui.who, view); if (!rg) return;
-    const pic = picsOf(ui.who)[view], pl = editPlace(rg), at = pointerAt(e), flip = view === 'side' && pic.faces === 'left';
+    const pic = picsOf(ui.who)[view], pl = editPlace(rg), at = pointerAt(e), flip = turnsLeft(view, pic);
     let proc = (at[0] - pl.cx) / (pl.k * (flip ? -1 : 1)) + pl.mx; const py = (at[1] - pl.cy) / pl.k + pl.my;
     const px = flip ? rg.pr.W - proc : proc;
     pic.joints[drag.name] = [+Math.min(1.2, Math.max(-0.2, px / rg.pr.W)).toFixed(4), +Math.min(1.2, Math.max(-0.2, py / rg.pr.H)).toFixed(4)];
@@ -1033,7 +1040,7 @@
     const view = editView(), pic = picsOf(ui.who)[view]; if (!pic) return;
     const pr = processed(pic, view); if (!pr) return;
     const j = findJoints(pr, view, info(ui.who).build);
-    if (view === 'side' && pic.faces === 'left') for (const k of Object.keys(j)) j[k][0] = +(1 - j[k][0]).toFixed(4);
+    if (turnsLeft(view, pic)) for (const k of Object.keys(j)) j[k][0] = +(1 - j[k][0]).toFixed(4);
     pic.joints = j; save(); drawEditing(); drawStrip();
   });
 
@@ -1053,7 +1060,7 @@
     const s0 = run && s.bad ? sheet(ui.who) : s;
     nowFig.hidden = !s0.ok;
     if (!s0.ok) return;
-    const row = { down: 0, up: 1, left: 2, right: 3 }[dir];
+    const row = { down: 0, up: 1, left: 2, right: 3 }[dir] || 0;
     let f = 0;
     if (ui.move === 'walk' || ui.move === 'run') f = SHEET[Math.floor(p * 8) % 8];
     else if (ui.move === 'wave') f = 4;
@@ -1091,7 +1098,7 @@
     drawTrainer(g1, p, t, { scale: 0.72, ground: 0.93, outline: 1, big: false, dir });
     drawTrainer(g2, p, t, { scale: 0.72, ground: 0.93, outline: 1, big: false, dir });
     drawNow(p, t, dir);
-    const vName = { front: 'Front', back: 'Back', side: 'Side' }[what.view];
+    const vName = { front: 'Front', back: 'Back', side: 'Side', quarter: 'Three-Quarter' }[what.view];
     tag.textContent = what.kind === 'pic' ? `${vName} Picture` : what.kind === 'wait' ? 'Loading The Picture…' : `Stand-In · No ${vName} Picture`;
     if (dir !== stripDir) drawStrip();
   }
@@ -1116,7 +1123,7 @@
     }
   }
   seg('waMove', [['walk', 'Walk'], ['run', 'Run'], ['stand', 'Stand'], ['wave', 'Wave'], ['ride', 'Ride']], () => ui.move, (v) => { ui.move = v; drawStrip(); if (!ui.playing) frame(performance.now()); });
-  seg('waFacing', [['down', 'Down'], ['up', 'Up'], ['left', 'Left'], ['right', 'Right'], ['spin', 'Turn Round']], () => ui.facing, (v) => { ui.facing = v; drawStrip(); renderPics(); if (ui.editing) setEditing(!!picsOf(ui.who)[editView()]); else frame(performance.now()); });
+  seg('waFacing', [['down', 'Down'], ['up', 'Up'], ['left', 'Left'], ['right', 'Right'], ['corner', 'Three-Quarter'], ['spin', 'Turn Round']], () => ui.facing, (v) => { ui.facing = v; drawStrip(); renderPics(); if (ui.editing) setEditing(!!picsOf(ui.who)[editView()]); else frame(performance.now()); });
   seg('waGround', [['map', 'Map'], ['plain', 'Plain']], () => ui.ground, (v) => { ui.ground = v; drawStrip(); });
   seg('waDirs', [[4, '4 Directions'], [8, '8 Directions']], () => S.dirs, (v) => { S.dirs = v; save(); prompt(); });
   seg('waStart', [['ash', 'Ash Trial First'], ['all', 'Whole Cast At Once']], () => S.start, (v) => { S.start = v; save(); prompt(); });
@@ -1134,6 +1141,7 @@
   function pickWho(id) {
     ui.who = id; try { localStorage.setItem('wa-who', id); } catch (e) { /* private */ }
     if (ui.editing) setEditing(false);
+    if (!sheetState.busy) { sheetState.items = null; $('waSheet').hidden = true; $('waSheet').innerHTML = ''; }
     refresh();
   }
   $('waAdd').addEventListener('click', () => { $('waAddBox').hidden = false; $('waAdd').hidden = true; $('waAddName').focus(); });
@@ -1240,13 +1248,13 @@
       const pic = pics[v];
       const art = document.createElement('span'); art.className = 'wa-pic-img';
       if (uploading === v) art.innerHTML = '<small>Uploading…</small>';
-      else if (pic) { const im = document.createElement('img'); im.alt = ''; im.src = pic.url; if (v === 'side' && pic.faces === 'left') im.style.transform = 'scaleX(-1)'; art.appendChild(im); }
+      else if (pic) { const im = document.createElement('img'); im.alt = ''; im.src = pic.url; if (turnsLeft(v, pic)) im.style.transform = 'scaleX(-1)'; art.appendChild(im); }
       else art.innerHTML = '<span aria-hidden="true">+</span>';
       const cap = document.createElement('span'); cap.textContent = pic ? label : `Upload ${label}`;
       b.append(art, cap);
       b.addEventListener('click', () => {
         if (!pic) { pickFile(v); return; }
-        ui.facing = v === 'front' ? 'down' : v === 'back' ? 'up' : 'right';
+        ui.facing = FACING_OF[v];
         if (ui.editing) setEditing(true);
         syncSegs(); renderPics(); renderPicTools(); drawStrip();
       });
@@ -1275,7 +1283,7 @@
       r.addEventListener('change', () => { pic.tol = +r.value; save(); drawStrip(); if (ui.editing) drawEditing(); });
       box.append(d);
     }
-    if (v === 'side') {
+    if (v === 'side' || v === 'quarter') {
       const f = document.createElement('div'); f.className = 'wa-row';
       f.innerHTML = '<span class="wa-lab">Picture Faces</span>';
       const s2 = document.createElement('div'); s2.className = 'wa-seg'; s2.style.flex = '1';
@@ -1305,12 +1313,314 @@
       const im = image(j.url);
       if (im.ok) pic.cut = !seeThrough(im.img);
       entry(who).pics[v] = pic;
-      if (ui.who === who) ui.facing = v === 'front' ? 'down' : v === 'back' ? 'up' : 'right';
+      if (ui.who === who) ui.facing = FACING_OF[v];
       save();
     } catch (ex) { err.textContent = ex.message || 'That picture didn\'t upload. Please try again.'; err.hidden = false; }
     uploading = null;
     syncSegs(); renderPics(); renderChips(); prompt(); drawStrip();
   });
+
+
+  // ---------------------------------------------------------------------------------------------- one sheet, all views
+  // A sheet with the trainer drawn from the front, the side and the back next to each other (a turnaround). The page
+  // finds each figure (the parts that differ from the background, row by row, big enough to be a figure: titles,
+  // labels and ground lines are left out), cuts each one out with what it encloses, guesses which view it is (the
+  // narrowest is the side; of the others, the one showing more face is the front) and which way the side faces, and
+  // lets the admin change any of that before the pictures are uploaded.
+  const sheetState = { items: null, busy: false };
+  $('waSheetBtn').addEventListener('click', () => { const f = $('waSheetFile'); f.value = ''; f.click(); });
+  function loadFile(file) {
+    return new Promise((res, rej) => { const u = window.URL.createObjectURL(file), im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('That picture couldn\'t be read. Try a PNG, JPEG or WebP.')); im.src = u; });
+  }
+  $('waSheetFile').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0]; if (!file) return;
+    const err = $('waErr'), box = $('waSheet'); err.hidden = true;
+    box.hidden = false; box.innerHTML = '<p class="wa-lab">Finding The Views…</p>';
+    try {
+      const img = await loadFile(file);
+      await new Promise((r) => setTimeout(r, 30));
+      const items = splitSheet(img);
+      if (!items.length) throw new Error('No trainer was found in that picture. A sheet on a plain background works best.');
+      sheetState.items = items; renderSheet();
+    } catch (ex) { box.hidden = true; box.innerHTML = ''; err.textContent = ex.message; err.hidden = false; }
+  });
+  // skin: warm, light and not too strongly coloured (so orange, red or brown hair doesn't count)
+  const isSkin = (r, g, b) => r > 95 && g > 40 && b > 20 && r > g && g > b && r - b > 25 && r - g > 10 && b > r * 0.35 && g > r * 0.55 && g < r * 0.92 && r + g + b > 330;
+  // plain grey (no colour to speak of), darker than the backdrop but not dark like an outline: a shadow or a guide line
+  const greyish = (r, g, b, bgL) => { const L = (r + g + b) / 3; return Math.max(r, g, b) - Math.min(r, g, b) < 18 && L < bgL * 0.97 && L > bgL * 0.4; };
+  function splitSheet(img) {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const k = Math.min(1, 560 / Math.max(W, H)), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    // The background: a sheet's backdrop is often shaded (lighter in the middle, darker at the edges), so it is taken
+    // from the ends of every row and of every column, added together: row + column - the whole sheet's.
+    const m = Math.max(2, Math.round(w * 0.015)), mv = Math.max(2, Math.round(h * 0.015)), on = new Uint8Array(w * h), flat = new Uint8Array(w * h);
+    const med = (list) => { const v = list.slice().sort((a, b) => a - b); return v[v.length >> 1]; };
+    const rowBg = [], colBg = [], all3 = [[], [], [], []];
+    for (let y = 0; y < h; y++) { const ends = []; for (let x = 0; x < m; x++) ends.push(y * w + x, y * w + w - 1 - x); rowBg.push([0, 1, 2, 3].map((c) => { const v = med(ends.map((i) => d[i * 4 + c])); all3[c].push(v); return v; })); }
+    for (let x = 0; x < w; x++) { const ends = []; for (let y = 0; y < mv; y++) ends.push(y * w + x, (h - 1 - y) * w + x); colBg.push([0, 1, 2, 3].map((c) => { const v = med(ends.map((i) => d[i * 4 + c])); all3[c].push(v); return v; })); }
+    const glob = all3.map(med);
+    const clear = glob[3] < 40;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (d[i + 3] < 40) continue;
+        if (clear) { on[y * w + x] = 1; continue; }
+        const b0 = rowBg[y][0] + colBg[x][0] - glob[0], b1 = rowBg[y][1] + colBg[x][1] - glob[1], b2 = rowBg[y][2] + colBg[x][2] - glob[2];
+        if (Math.hypot(d[i] - b0, d[i + 1] - b1, d[i + 2] - b2) <= 20) continue;
+        // a shadow on the floor: plain grey, darker than the backdrop, low on the sheet
+        if (y > h * 0.55 && greyish(d[i], d[i + 1], d[i + 2], (b0 + b1 + b2) / 3)) { flat[y * w + x] = 1; continue; }
+        on[y * w + x] = 1;
+      }
+    }
+    // guide lines: thin lines drawn right across (or down) the sheet, touching every figure; their pixels have nothing
+    // above and below them (or left and right), and a row (column) with many such pixels is a line
+    { const hc = new Uint8Array(w * h), vc = new Uint8Array(w * h), rowN = new Int32Array(h), colN = new Int32Array(w);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const n = y * w + x; if (!on[n]) continue;
+        if (!(y >= 3 && on[n - 3 * w]) && !(y < h - 3 && on[n + 3 * w])) { hc[n] = 1; rowN[y]++; }
+        if (!(x >= 3 && on[n - 3]) && !(x < w - 3 && on[n + 3])) { vc[n] = 1; colN[x]++; }
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const n = y * w + x;
+        if ((hc[n] && rowN[y] >= w * 0.22) || (vc[n] && colN[x] >= h * 0.18)) { on[n] = 0; flat[n] = 1; }
+      } }
+    // the parts that hang together
+    const lab = new Int32Array(w * h).fill(-1), q = new Int32Array(w * h), comps = [];
+    for (let s = 0; s < w * h; s++) {
+      if (!on[s] || lab[s] >= 0) continue;
+      const c = { id: comps.length, x0: w, y0: h, x1: 0, y1: 0, n: 0 };
+      let qh = 0, qt = 0; q[qt++] = s; lab[s] = c.id;
+      while (qh < qt) {
+        const p = q[qh++], x = p % w, y = (p / w) | 0; c.n++;
+        if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const n = ny * w + nx; if (on[n] && lab[n] < 0) { lab[n] = c.id; q[qt++] = n; } }
+      }
+      comps.push(c);
+    }
+    const tallest = comps.reduce((a, c) => Math.max(a, c.y1 - c.y0), 0);
+    const tall = comps.filter((c) => c.y1 - c.y0 >= Math.max(h * 0.2, tallest * 0.55) && c.x1 - c.x0 >= w * 0.02 && c.n > w * h * 0.002).sort((a, b) => a.x0 - b.x0);
+    const groups = [];
+    for (const c of tall) {
+      const gp = groups.find((g2) => Math.min(g2.x1, c.x1) - Math.max(g2.x0, c.x0) > 0.4 * Math.min(g2.x1 - g2.x0, c.x1 - c.x0));
+      if (gp) { gp.ids.add(c.id); gp.x0 = Math.min(gp.x0, c.x0); gp.x1 = Math.max(gp.x1, c.x1); gp.y0 = Math.min(gp.y0, c.y0); gp.y1 = Math.max(gp.y1, c.y1); }
+      else groups.push({ ids: new Set([c.id]), x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 });
+    }
+    // small pieces inside a figure's box belong to it (a loose lock of hair, a Poké Ball), but not flat slivers such as a
+    // ground line drawn under the feet
+    // big parts straight above or below a figure belong to it too (trousers under a white coat that matches the
+    // backdrop, say); titles and labels are too short to count
+    for (let again = true; again;) {
+      again = false;
+      for (const c of comps) {
+        if (groups.some((g2) => g2.ids.has(c.id)) || c.y1 - c.y0 < h * 0.1 || c.x1 - c.x0 < w * 0.01) continue;
+        const cx = (c.x0 + c.x1) / 2, gp = groups.find((g2) => cx >= g2.x0 && cx <= g2.x1 && c.y0 <= g2.y1 + h * 0.04 && c.y1 >= g2.y0 - h * 0.04);
+        if (gp) { gp.ids.add(c.id); gp.x0 = Math.min(gp.x0, c.x0); gp.x1 = Math.max(gp.x1, c.x1); gp.y0 = Math.min(gp.y0, c.y0); gp.y1 = Math.max(gp.y1, c.y1); again = true; }
+      }
+    }
+    const near = (gp, c) => { for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) { if (lab[y * w + x] !== c.id) continue; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < w && ny < h && gp.ids.has(lab[ny * w + nx])) return true; } } return false; };
+    for (const c of comps) { if (c.y1 - c.y0 + 1 < Math.max(3, (c.x1 - c.x0 + 1) * 0.5)) continue; const gp = groups.find((g2) => !g2.ids.has(c.id) && c.x0 >= g2.x0 && c.x1 <= g2.x1 && c.y0 >= g2.y0 && c.y1 <= g2.y1); if (gp && near(gp, c)) gp.ids.add(c.id); }
+    const items = groups.map((gp) => {
+      // its own outline, a little wider, with every hole inside it kept
+      const mk = new Uint8Array(w * h);
+      for (let y = gp.y0; y <= gp.y1; y++) for (let x = gp.x0; x <= gp.x1; x++) if (gp.ids.has(lab[y * w + x])) mk[y * w + x] = 1;
+      const grow = new Uint8Array(w * h);
+      // (closed over gaps of a few pixels, so a pale outline with breaks in it still holds the figure's inside)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mk[y * w + x]) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { if (dx * dx + dy * dy > 18) continue; const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < w && ny < h) grow[ny * w + nx] = 1; }
+      const out = new Uint8Array(w * h); let qh = 0, qt = 0;
+      const seed = (x, y) => { const n = y * w + x; if (!grow[n] && !out[n]) { out[n] = 1; q[qt++] = n; } };
+      for (let x = 0; x < w; x++) { seed(x, 0); seed(x, h - 1); } for (let y = 0; y < h; y++) { seed(0, y); seed(w - 1, y); }
+      while (qh < qt) { const p = q[qh++], x = p % w, y = (p / w) | 0; if (x > 0) seed(x - 1, y); if (x < w - 1) seed(x + 1, y); if (y > 0) seed(x, y - 1); if (y < h - 1) seed(x, y + 1); }
+      // how much face shows at the top, and on which side of the head
+      let skin = 0, all = 0, sx = 0;
+      const top = gp.y0 + (gp.y1 - gp.y0) * 0.2;
+      for (let y = gp.y0; y <= top; y++) for (let x = gp.x0; x <= gp.x1; x++) { const n = y * w + x; if (!mk[n]) continue; all++; const i = n * 4; if (isSkin(d[i], d[i + 1], d[i + 2])) { skin++; sx += x; } }
+      const headMid = (() => { let a = 0, b2 = 0; for (let y = gp.y0; y <= top; y++) for (let x = gp.x0; x <= gp.x1; x++) if (mk[y * w + x]) { a += x; b2++; } return b2 ? a / b2 : (gp.x0 + gp.x1) / 2; })();
+      // which way it faces: the face shows on the side it looks to, and the toes point that way (each has a say)
+      const cxRows = (f0, f1) => { let a = 0, n = 0; for (let y = Math.round(gp.y0 + (gp.y1 - gp.y0) * f0); y <= gp.y0 + (gp.y1 - gp.y0) * f1; y++) for (let x = gp.x0; x <= gp.x1; x++) if (mk[y * w + x]) { a += x; n++; } return n ? a / n : (gp.x0 + gp.x1) / 2; };
+      const headW = Math.max(1, (() => { let l = w, r2 = 0; for (let y = gp.y0; y <= top; y++) for (let x = gp.x0; x <= gp.x1; x++) if (mk[y * w + x]) { if (x < l) l = x; if (x > r2) r2 = x; } return r2 - l; })());
+      const lean = (v, unit2) => Math.max(-1, Math.min(1, v / Math.max(1e-6, unit2)));
+      const vote = (skin ? lean(sx / skin - headMid, headW * 0.1) : 0) + lean(cxRows(0.95, 1) - cxRows(0.72, 0.88), (gp.x1 - gp.x0) * 0.04);
+      let both = 0, either = 0; const mid2 = gp.x0 + gp.x1;
+      for (let y = gp.y0; y <= gp.y1; y++) for (let x = gp.x0; x <= gp.x1; x++) { const a = mk[y * w + x], b2 = mk[y * w + Math.min(w - 1, Math.max(0, mid2 - x))]; if (a && b2) both++; if (a || b2) either++; }
+      // the cut-out, at full size
+      const padX = (gp.x1 - gp.x0) * 0.06 + 3, padT = (gp.y1 - gp.y0) * 0.03 + 3, padB = 3;
+      const X0 = Math.max(0, Math.floor((gp.x0 - padX) / k)), Y0 = Math.max(0, Math.floor((gp.y0 - padT) / k));
+      const X1 = Math.min(W, Math.ceil((gp.x1 + padX) / k)), Y1 = Math.min(H, Math.ceil((gp.y1 + padB) / k));
+      const c2 = document.createElement('canvas'); c2.width = Math.max(1, X1 - X0); c2.height = Math.max(1, Y1 - Y0);
+      const g2 = c2.getContext('2d', { willReadFrequently: true }); g2.drawImage(img, -X0, -Y0);
+      const id = g2.getImageData(0, 0, c2.width, c2.height), dd = id.data, cw = c2.width, chh = c2.height;
+      // everything outside this figure goes; then, at full size, the backdrop round it (by the same shaded
+      // background) is cut away from the outside in, so what the figure encloses stays and no grey edge is left
+      const gone = new Uint8Array(cw * chh), dist = new Float32Array(cw * chh), qq = new Int32Array(cw * chh);
+      let qa = 0, qb = 0;
+      for (let y = 0; y < chh; y++) {
+        const sy2 = Math.min(h - 1, Math.floor((y + Y0) * k));
+        for (let x = 0; x < cw; x++) {
+          const sx2 = Math.min(w - 1, Math.floor((x + X0) * k)), n = y * cw + x, i = n * 4;
+          dist[n] = clear ? (dd[i + 3] < 40 ? 0 : 999) : Math.hypot(dd[i] - (rowBg[sy2][0] + colBg[sx2][0] - glob[0]), dd[i + 1] - (rowBg[sy2][1] + colBg[sx2][1] - glob[1]), dd[i + 2] - (rowBg[sy2][2] + colBg[sx2][2] - glob[2]));
+        }
+      }
+      // floor shadows lie round the feet: only there is plain grey taken for shadow (a coat's thin grey lines higher up
+      // are part of the figure)
+      const lowY = gp.y0 + (gp.y1 - gp.y0) * 0.84;
+      const loose = (n) => {
+        const x = n % cw, y = (n / cw) | 0, sy2 = Math.min(h - 1, Math.floor((y + Y0) * k)), sx2 = Math.min(w - 1, Math.floor((x + X0) * k)), i = n * 4;
+        if (!flat[sy2 * w + sx2] && sy2 < lowY) return false;
+        const bL = (rowBg[sy2][0] + colBg[sx2][0] + rowBg[sy2][1] + colBg[sx2][1] + rowBg[sy2][2] + colBg[sx2][2]) / 3 - (glob[0] + glob[1] + glob[2]) / 3;
+        return greyish(dd[i], dd[i + 1], dd[i + 2], bL);
+      };
+      // guide lines at full size: a row (or column) of the cut-out with a long run of plain grey is a line
+      const lineRow = new Uint8Array(chh), lineCol = new Uint8Array(cw);
+      if (!clear) {
+        const rn = new Int32Array(chh), cn = new Int32Array(cw);
+        for (let n = 0; n < cw * chh; n++) { if (dist[n] <= 30) continue; const i = n * 4, x = n % cw, y = (n / cw) | 0; const sy2 = Math.min(h - 1, Math.floor((y + Y0) * k)), sx2 = Math.min(w - 1, Math.floor((x + X0) * k)); const bL = (rowBg[sy2][0] + colBg[sx2][0] + rowBg[sy2][1] + colBg[sx2][1] + rowBg[sy2][2] + colBg[sx2][2]) / 3 - (glob[0] + glob[1] + glob[2]) / 3; if (greyish(dd[i], dd[i + 1], dd[i + 2], bL)) { rn[y]++; cn[x]++; } }
+        for (let y = 0; y < chh; y++) if (rn[y] >= cw * 0.3) for (let t = -1; t <= 1; t++) if (y + t >= 0 && y + t < chh) lineRow[y + t] = 1;
+        for (let x = 0; x < cw; x++) if (cn[x] >= chh * 0.3) for (let t = -1; t <= 1; t++) if (x + t >= 0 && x + t < cw) lineCol[x + t] = 1;
+      }
+      // deep inside the figure (well within its outline on the small map) nothing is ever cut: a white coat or white
+      // socks the colour of the backdrop stay whole; only the edge is worked out at full size
+      const deep = new Uint8Array(w * h);
+      for (let y = gp.y0; y <= gp.y1; y++) for (let x = gp.x0; x <= gp.x1; x++) { let ok = true; for (let dy = -5; dy <= 5 && ok; dy++) for (let dx = -5; dx <= 5; dx++) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h || out[ny * w + nx]) { ok = false; break; } } if (ok) deep[y * w + x] = 1; }
+      const reach = (n) => {
+        if (gone[n]) return;
+        const x = n % cw, y = (n / cw) | 0, cell = Math.min(h - 1, Math.floor((y + Y0) * k)) * w + Math.min(w - 1, Math.floor((x + X0) * k));
+        if (deep[cell]) return;
+        const i = n * 4;
+        // backdrop: close to the backdrop's colour and never clearly brighter than it (a lit white coat is)
+        const bright = !clear && (dd[i] + dd[i + 1] + dd[i + 2]) / 3 > (rowBg[Math.min(h - 1, Math.floor((y + Y0) * k))][0] + colBg[Math.min(w - 1, Math.floor((x + X0) * k))][0] - glob[0]) + 10;
+        if ((dist[n] <= 30 && !bright) || (!clear && (loose(n) || ((lineRow[y] || lineCol[x]) && Math.max(dd[i], dd[i + 1], dd[i + 2]) - Math.min(dd[i], dd[i + 1], dd[i + 2]) < 18 && (dd[i] + dd[i + 1] + dd[i + 2]) / 3 > 90)))) { gone[n] = 1; qq[qb++] = n; }
+      };
+      // another figure's parts, or something lying outside this figure's box (a label, a mark); specks inside the box
+      // are the figure's own (pale bits of a white coat, say)
+      const elsewhere = (id) => { if (groups.some((g2) => g2 !== gp && g2.ids.has(id))) return true; const c = comps[id], mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2; return mx < gp.x0 || mx > gp.x1 || my < gp.y0 || my > gp.y1; };
+      // what belongs to another figure, a label or a mark goes at once; the backdrop is cut from the edges of the cut-out
+      // inward and stops at the figure's outline, so pale parts the colour of the backdrop (a white coat) stay whole
+      for (let n = 0; n < cw * chh; n++) {
+        const x = n % cw, y = (n / cw) | 0, cell = Math.min(h - 1, Math.floor((y + Y0) * k)) * w + Math.min(w - 1, Math.floor((x + X0) * k));
+        if (!out[cell]) continue;
+        if (on[cell] && !gp.ids.has(lab[cell]) && elsewhere(lab[cell])) { gone[n] = 1; qq[qb++] = n; }
+      }
+      for (let x = 0; x < cw; x++) { reach(x); reach((chh - 1) * cw + x); }
+      for (let y = 0; y < chh; y++) { reach(y * cw); reach(y * cw + cw - 1); }
+      while (qa < qb) { const n = qq[qa++], x = n % cw, y = (n / cw) | 0; if (x > 0) reach(n - 1); if (x < cw - 1) reach(n + 1); if (y > 0) reach(n - cw); if (y < chh - 1) reach(n + cw); }
+      // holes the figure encloses that show the backdrop itself (the middle of a hair loop): patches of exactly the
+      // backdrop's colour, not tiny ones
+      if (!clear) {
+        const seen = new Uint8Array(cw * chh);
+        for (let st = 0; st < cw * chh; st++) {
+          if (gone[st] || seen[st] || dist[st] > 7) continue;
+          let qa3 = 0, qb3 = 0; const list = []; qq[qb3++] = st; seen[st] = 1;
+          while (qa3 < qb3) { const n = qq[qa3++], x = n % cw, y = (n / cw) | 0; list.push(n); for (const m2 of [x > 0 ? n - 1 : -1, x < cw - 1 ? n + 1 : -1, y > 0 ? n - cw : -1, y < chh - 1 ? n + cw : -1]) if (m2 >= 0 && !seen[m2] && !gone[m2] && dist[m2] <= 7) { seen[m2] = 1; qq[qb3++] = m2; } }
+          if (list.length >= cw * chh * 0.003) for (const n of list) gone[n] = 1;
+        }
+      }
+      for (let n = 0; n < cw * chh; n++) {
+        if (gone[n]) { dd[n * 4 + 3] = 0; continue; }
+        const x = n % cw, y = (n / cw) | 0;
+        const edge = (x > 0 && gone[n - 1]) || (x < cw - 1 && gone[n + 1]) || (y > 0 && gone[n - cw]) || (y < chh - 1 && gone[n + cw]);
+        if (edge) dd[n * 4 + 3] = Math.round(dd[n * 4 + 3] * Math.min(1, Math.max(0.2, (dist[n] - 30) / 30)));
+      }
+      // bits left floating apart from the figure and tiny beside it (a mark or an arrow from the sheet) go too
+      { const pid = new Int32Array(cw * chh).fill(-1), sizes = []; let qa2 = 0, qb2 = 0;
+        for (let st = 0; st < cw * chh; st++) {
+          if (pid[st] >= 0 || dd[st * 4 + 3] < 40) continue;
+          const id2 = sizes.length; let size = 0; qa2 = 0; qb2 = 0; qq[qb2++] = st; pid[st] = id2;
+          while (qa2 < qb2) { const n = qq[qa2++], x = n % cw, y = (n / cw) | 0; size++; for (const m2 of [x > 0 ? n - 1 : -1, x < cw - 1 ? n + 1 : -1, y > 0 ? n - cw : -1, y < chh - 1 ? n + cw : -1]) if (m2 >= 0 && pid[m2] < 0 && dd[m2 * 4 + 3] >= 40) { pid[m2] = id2; qq[qb2++] = m2; } }
+          sizes.push(size);
+        }
+        const biggest = Math.max(0, ...sizes);
+        for (let n = 0; n < cw * chh; n++) if (pid[n] >= 0 && sizes[pid[n]] < biggest * 0.03) dd[n * 4 + 3] = 0; }
+      g2.putImageData(id, 0, 0);
+      return { canvas: c2, width: gp.x1 - gp.x0, x: gp.x0, face: all ? skin / all : 0, sym: either ? both / either : 0, facesRight: vote >= 0, view: 'skip', faces: 'right' };
+    }).filter((it) => it.canvas.width > 8 && it.canvas.height > 8);
+    // which view is which. Four or more (a turnaround: front, three-quarter, side, back): the one showing least face is
+    // the back, the narrowest of the rest the side, the most even of the others the front, the next the three-quarter.
+    // Fewer: the narrowest (clearly narrower) is the side, the one showing more face the front.
+    if (items.length === 1) items[0].view = 'front';
+    else if (items.length >= 4) {
+      let rest = items.slice();
+      const take = (pick, view) => { const it = pick(rest); if (!it) return; it.view = view; rest = rest.filter((x) => x !== it); };
+      take((r) => r.slice().sort((a, b) => a.face - b.face)[0], 'back');
+      take((r) => r.slice().sort((a, b) => a.width - b.width)[0], 'side');
+      take((r) => r.slice().sort((a, b) => b.sym - a.sym)[0], 'front');
+      take((r) => r.slice().sort((a, b) => b.face - a.face)[0], 'quarter');
+    } else if (items.length > 1) {
+      const byW = items.slice().sort((a, b) => a.width - b.width);
+      const others = byW.slice(1).map((x) => x.width).sort((a, b) => a - b);
+      let rest = items;
+      if (byW[0].width < 0.85 * others[others.length >> 1]) { byW[0].view = 'side'; byW[0].faces = byW[0].facesRight ? 'right' : 'left'; rest = items.filter((x) => x !== byW[0]); }
+      rest = rest.slice().sort((a, b) => b.face - a.face);
+      if (rest[0]) rest[0].view = 'front';
+      if (rest[1]) rest[1].view = items.some((x) => x.view === 'side') ? 'back' : 'side';
+      if (rest[2] && !items.some((x) => x.view === 'back')) rest[2].view = 'back';
+    }
+    for (const it of items) if (it.view === 'side' || it.view === 'quarter') it.faces = it.facesRight ? 'right' : 'left';
+    for (const it of items) {
+      const t = document.createElement('canvas'), s = Math.min(1, 240 / it.canvas.height);
+      t.width = Math.max(1, Math.round(it.canvas.width * s)); t.height = Math.max(1, Math.round(it.canvas.height * s));
+      t.getContext('2d').drawImage(it.canvas, 0, 0, t.width, t.height);
+      it.thumb = t.toDataURL('image/png');
+    }
+    return items.sort((a, b) => a.x - b.x);
+  }
+  function renderSheet() {
+    const box = $('waSheet'), items = sheetState.items || [];
+    box.innerHTML = '';
+    const hd = document.createElement('h3'); hd.className = 'wa-h3'; hd.textContent = `Views Found In The Sheet: ${items.length}`; box.appendChild(hd);
+    const grid = document.createElement('div'); grid.className = 'wa-sheet-grid';
+    items.forEach((it) => {
+      const card = document.createElement('div'); card.className = 'wa-sheet-card';
+      const art = document.createElement('span'); art.className = 'wa-pic-img'; const im = document.createElement('img'); im.alt = ''; im.src = it.thumb; art.appendChild(im);
+      const seg2 = document.createElement('select'); seg2.className = 'input'; seg2.setAttribute('aria-label', 'Use As');
+      for (const [v, label] of [...VIEWS, ['skip', 'Skip This One']]) { const o = document.createElement('option'); o.value = v; o.textContent = label; seg2.appendChild(o); }
+      seg2.value = it.view;
+      seg2.addEventListener('change', () => { const v = seg2.value; if (v !== 'skip') items.forEach((o) => { if (o !== it && o.view === v) o.view = 'skip'; }); it.view = v; renderSheet(); });
+      card.append(art, seg2);
+      if (it.view === 'side' || it.view === 'quarter') {
+        const f = document.createElement('div'); f.className = 'wa-row';
+        f.innerHTML = '<span class="wa-lab">Faces</span>';
+        const s3 = document.createElement('div'); s3.className = 'wa-seg'; s3.style.flex = '1';
+        for (const [fv, fl] of [['left', 'Left'], ['right', 'Right']]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = fl; b.setAttribute('aria-pressed', it.faces === fv ? 'true' : 'false'); b.addEventListener('click', () => { it.faces = fv; renderSheet(); }); s3.appendChild(b); }
+        f.appendChild(s3); card.appendChild(f);
+      }
+      grid.appendChild(card);
+    });
+    box.appendChild(grid);
+    const row = document.createElement('span'); row.className = 'wa-btns';
+    const use = document.createElement('button'); use.type = 'button'; use.className = 'btn'; use.id = 'waSheetUse'; use.textContent = 'Use These Pictures';
+    use.disabled = !items.some((x) => x.view !== 'skip') || sheetState.busy;
+    const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = 'Cancel'; no.disabled = sheetState.busy;
+    no.addEventListener('click', () => { sheetState.items = null; box.hidden = true; box.innerHTML = ''; });
+    use.addEventListener('click', useSheet);
+    row.append(use, no); box.appendChild(row);
+  }
+  async function useSheet() {
+    const items = (sheetState.items || []).filter((x) => x.view !== 'skip'), who = ui.who, err = $('waErr');
+    if (!items.length || sheetState.busy) return;
+    sheetState.busy = true; err.hidden = true;
+    const use = $('waSheetUse');
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (use) use.textContent = `Uploading ${i + 1} Of ${items.length}…`;
+        const blob = await new Promise((res) => it.canvas.toBlob(res, 'image/png'));
+        const fd = new FormData(); fd.append('who', info(who).name); fd.append('view', it.view); fd.append('photo', blob, `${it.view}.png`);
+        const r = await fetch('/admin/wild-access/animations/picture', { method: 'POST', body: fd, credentials: 'same-origin' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.url) throw new Error(j.error || 'That picture didn\'t upload. Please try again.');
+        entry(who).pics[it.view] = { url: j.url, w: j.w, h: j.h, joints: {}, cut: false, tol: 30, faces: it.view === 'side' || it.view === 'quarter' ? it.faces : 'right' };
+      }
+      save();
+      sheetState.items = null; $('waSheet').hidden = true; $('waSheet').innerHTML = '';
+      if (ui.who === who) ui.facing = 'down';
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    sheetState.busy = false;
+    if (sheetState.items) renderSheet();
+    syncSegs(); renderPics(); renderChips(); prompt(); drawStrip();
+  }
 
   // ---------------------------------------------------------------------------------------------- the instruction
   function describe(dl) {
@@ -1338,7 +1648,7 @@
       const sp = SHAPES.filter((d) => sv[d.k] !== d.def).map((d) => { const v = sv[d.k], r = Math.abs(v - d.def) / (d.max - d.min); return `${r >= 0.3 ? 'much ' : r < 0.1 ? 'slightly ' : ''}${v > d.def ? d.up : d.down} (${d.label.toLowerCase()} ${pct(d, v)}, normal ${pct(d, d.def)})`.replace(/^(much|slightly) a /, 'a $1 '); });
       if (sp.length) bits.push(`Proportions${bd && bd !== 'natural' ? ` (${BODIES[bd].label.toLowerCase()} build)` : ''}: ${sp.join(', ')}`);
       if (l.n) bits.push('Also: ' + l.n.replace(/[.\s]+$/, ''));
-      const pv = VIEWS.filter(([v]) => l.pics[v]).map(([v, label]) => `${label.toLowerCase()} ${location.origin}${l.pics[v].url}${v === 'side' ? ` (facing ${l.pics[v].faces || 'right'})` : ''}`);
+      const pv = VIEWS.filter(([v]) => l.pics[v]).map(([v, label]) => `${label.toLowerCase()} ${location.origin}${l.pics[v].url}${v === 'side' || v === 'quarter' ? ` (facing ${l.pics[v].faces || 'right'})` : ''}`);
       if (pv.length) bits.push(`Base pictures, with their joints placed on this page: ${pv.join('; ')}`);
       if (bits.length) out.push(`${info(l.id).name}: ${bits.join('. ')}.`);
     }

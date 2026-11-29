@@ -23,7 +23,8 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 const KEY: &str = "wild_anim";
-const VIEWS: [&str; 3] = ["front", "back", "side"];
+/// front, three-quarter (release 61d), side, back
+const VIEWS: [&str; 4] = ["front", "quarter", "side", "back"];
 /// The dials: name, lowest, highest.
 const DIALS: [(&str, i64, i64); 8] = [("bounce", 0, 100), ("stride", 0, 100), ("speed", 0, 100), ("knee", 0, 100), ("arms", 0, 100), ("lean", -20, 30), ("sway", 0, 100), ("head", -30, 30)];
 /// The body's proportions (release 61b): name, lowest, highest (percent; musculature 0-100).
