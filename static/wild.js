@@ -132,6 +132,12 @@
 
   // ---------------------------------------------------------------- trainer sprites (drawn here, 16×20 each)
   const LOOKS = {
+    // release 62: the five original trainers (their drawn sheets are what shows; these colours only stand in while they load)
+    kaiarden: { name: 'Kai', skin: '#f6d0b0', hair: '#d8a85a', style: 'short', eye: '#1e9a88', top: '#f2782a', top2: '#2fb8ac', under: '#f3ecdc', sleeve: 'short', legs: '#6f7c4a', shorts: true, shoes: '#22a3a0', mouth: 'grin' },
+    coral: { name: 'Coral', skin: '#f0c49c', hair: '#2b3f9e', style: 'short', eye: '#c88a2a', top: '#1d2f5a', top2: '#2fae9a', sleeve: 'none', legs: '#f0c49c', skirt: true, skirtCol: '#f07860', shoes: '#e2d2b0', f: true },
+    tobin: { name: 'Tobin', skin: '#f3c9a2', hair: '#a8482a', style: 'short', eye: '#3a7a3a', hat: '#c99a3a', top: '#a8482e', vest: '#5a78a8', sleeve: 'short', legs: '#5a78a8', shoes: '#6a4428' },
+    wren: { name: 'Wren', skin: '#f8dcc8', hair: '#d8dde6', style: 'long', eye: '#7a5ab8', top: '#9ad8c0', top2: '#f4f5f8', jacket: '#9ad8c0', sleeve: 'long', legs: '#f4f5f8', shoes: '#8a6a52', f: true },
+    hale: { name: 'Professor Hale', skin: '#7a4a2e', hair: '#eceef2', style: 'short', eye: '#2a1a10', top: '#2e6a6a', jacket: '#c99a2e', sleeve: 'long', legs: '#5a6a3a', shoes: '#5a3a22' },
     ash: { name: 'Ash', skin: '#f6c9a0', hair: '#1f1a26', style: 'ash', eye: '#6a4428', cheeks: 'z', hat: '#e0393b', hat2: '#ffffff', top: '#2f5fb8', jacket: '#2f5fb8', under: '#1f1f28', collar: '#f2f2f2', sleeve: 'short', sleeveTrim: '#f2f2f2', top2: '#f2f2f2', gloves: '#3fae4a', fingerless: true, legs: '#36507e', shoes: '#e0393b', backpack: '#3fae4a', mouth: 'grin' },
     misty: { name: 'Misty', skin: '#f8d0a8', hair: '#f28a2e', style: 'misty', eye: '#3a8a9a', top: '#f5d742', top2: '#e8bf22', crop: true, sleeve: 'none', straps: '#d8343a', legs: '#3b6fd1', shorts: true, shoes: '#d33', f: true },
     brock: { name: 'Brock', skin: '#b97a4a', hair: '#3a2618', style: 'brock', eyes: 'line', top: '#e47a2e', vest: '#4a7a3c', under: '#e47a2e', sleeve: 'short', legs: '#7a6040', belt: '#4a3020', shoes: '#2a3a6a' },
@@ -299,7 +305,8 @@
     updateReady = false; toast('Updating the game…', 1500);
     Promise.resolve(savePos()).catch(() => {}).then(() => setTimeout(() => location.reload(), 500));
   }, 1000);
-  const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james'];
+  // (release 62: the five original trainers, from their own drawn sheets)
+  const PLAYER_LOOKS = ['ash', 'misty', 'brock', 'gary', 'may', 'dawn', 'serena', 'jessie', 'james', 'kaiarden', 'coral', 'tobin', 'wren', 'hale'];
   const sheets = new Map();
   function sheet(look) {
     // Release 28c: drawn with curves and an eight-frame walk (static/wild-people.js); the old flat one without it.

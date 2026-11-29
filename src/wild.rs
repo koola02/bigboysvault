@@ -802,7 +802,8 @@ pub const BADGES: [(&str, &str, &str); 6] = [
 ];
 
 /// The trainer looks to choose from (static/wild.js draws them).
-pub const LOOKS: [&str; 9] = ["ash", "misty", "brock", "gary", "may", "dawn", "serena", "jessie", "james"];
+/// (release 62: the five original trainers, Kai Arden, Coral Vey, Tobin Marsh, Sister Wren and Professor Hale Oduya)
+pub const LOOKS: [&str; 14] = ["ash", "misty", "brock", "gary", "may", "dawn", "serena", "jessie", "james", "kaiarden", "coral", "tobin", "wren", "hale"];
 
 // ---------------------------------------------------------------- randomness
 

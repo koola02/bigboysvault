@@ -491,13 +491,13 @@
   // every look now has a sheet drawn in the new style (tools/trainer_art/v2/map_sheets.py), in this same layout and at
   // this same size (64 x 80 a frame, four times the map's 16 x 20). A look uses its sheet once the picture has loaded;
   // until then, or for a look without one, it is drawn here as before.
-  const NEW_LOOKS = new Set(["aiko", "ash", "attendant", "blaine", "boarder", "brock", "bugcatcher", "butch", "captain", "caroler", "cassidy", "clerk", "clerkwinter", "daisuke", "dawn", "elder", "engineer", "fisher", "flannery", "gary", "grunt", "gruntf", "hana", "hexmaniac", "hiker", "hiro", "james", "jenny", "jessie", "jogger", "joy", "joywinter", "kai", "kento", "marina", "marshranger", "may", "miko", "misty", "morrow", "oak", "officeworker", "pirate", "pirate2", "poacher", "poacher2", "poacherboss", "riku", "rocketadmin", "scientist", "serena", "shopper1", "shopper2", "sigrun", "skater", "skier", "skierf", "snowkid", "tracey", "trainerf", "trainerm", "vendor1", "vendor2", "vendor3", "vesna", "villager1", "villager2", "woodsman", "wraith", "wraith2", "wraithboss"]);
+  const NEW_LOOKS = new Set(["kaiarden", "coral", "tobin", "wren", "hale", "aiko", "ash", "attendant", "blaine", "boarder", "brock", "bugcatcher", "butch", "captain", "caroler", "cassidy", "clerk", "clerkwinter", "daisuke", "dawn", "elder", "engineer", "fisher", "flannery", "gary", "grunt", "gruntf", "hana", "hexmaniac", "hiker", "hiro", "james", "jenny", "jessie", "jogger", "joy", "joywinter", "kai", "kento", "marina", "marshranger", "may", "miko", "misty", "morrow", "oak", "officeworker", "pirate", "pirate2", "poacher", "poacher2", "poacherboss", "riku", "rocketadmin", "scientist", "serena", "shopper1", "shopper2", "sigrun", "skater", "skier", "skierf", "snowkid", "tracey", "trainerf", "trainerm", "vendor1", "vendor2", "vendor3", "vesna", "villager1", "villager2", "woodsman", "wraith", "wraith2", "wraithboss"]);
   const NEW_V = '37c3';
   // Release 37c (the owner: "Players character should be running instead of walking animation due to its pace"): the
   // players' characters have a run sheet too (the same layout: 1, 2 and 5-10 a running stride); and the named characters
   // have sharp pictures for the menus (their reference designs: <look>_full, <look>_face).
   const RUN_LOOKS = new Set(["ash", "brock", "dawn", "gary", "james", "jessie", "may", "misty", "serena"]);
-  const ART_LOOKS = new Set(["ash", "blaine", "brock", "butch", "cassidy", "dawn", "flannery", "gary", "james", "jenny", "jessie", "joy", "may", "misty", "oak", "serena", "tracey"]);
+  const ART_LOOKS = new Set(["kaiarden", "coral", "tobin", "wren", "hale", "ash", "blaine", "brock", "butch", "cassidy", "dawn", "flannery", "gary", "james", "jenny", "jessie", "joy", "may", "misty", "oak", "serena", "tracey"]);
   const pics = new Map(), ready = new Set();
   function load(name, done) {
     if (ready.has(name)) return pics.get(name);

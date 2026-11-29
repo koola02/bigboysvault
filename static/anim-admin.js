@@ -35,6 +35,14 @@
     butch: { name: 'Butch', build: 'adult', skin: '#f3c9a2', hair: '#3aa890', hs: 'short', top: '#f4f5f8', legs: '#25252d', shoes: '#25252d', gloves: '#25252d', eyes: '#2a1e14' },
     cassidy: { name: 'Cassidy', build: 'adult', skin: '#f6d2b4', hair: '#f2d36a', hs: 'pigtails', top: '#f4f5f8', skirt: '#f4f5f8', legs: '#25252d', shoes: '#25252d', gloves: '#25252d', eyes: '#8a4ad6' },
   };
+  // The five original trainers (release 62; designed for the game, sheets made in Blender).
+  Object.assign(CAST, {
+    kaiarden: { name: 'Kai Arden', build: 'kid', skin: '#f6d0b0', hair: '#d8a85a', hs: 'spiky', hat: { t: 'headband', c: '#1fa39a' }, top: '#f2782a', legs: '#6f7c4a', shorts: 1, shoes: '#22a3a0', eyes: '#1e9a88' },
+    coral: { name: 'Coral Vey', build: 'kid', skin: '#f0c49c', hair: '#2b3f9e', hs: 'bob', top: '#1d2f5a', skirt: '#f07860', legs: '#f0c49c', shoes: '#e2d2b0', eyes: '#c88a2a' },
+    tobin: { name: 'Tobin Marsh', build: 'teen', skin: '#f3c9a2', hair: '#a8482a', hs: 'short', hat: { t: 'beanie', c: '#c99a3a', a: '#f4e6c8' }, top: '#a8482e', legs: '#5a78a8', shoes: '#6a4428', eyes: '#3a7a3a' },
+    wren: { name: 'Sister Wren', build: 'adult', skin: '#f8dcc8', hair: '#d8dde6', hs: 'long', top: '#9ad8c0', legs: '#f4f5f8', shoes: '#8a6a52', eyes: '#7a5ab8' },
+    hale: { name: 'Professor Hale Oduya', build: 'old', skin: '#7a4a2e', hair: '#eceef2', hs: 'short', top: '#c99a2e', legs: '#5a6a3a', shoes: '#5a3a22', eyes: '#2a1a10' },
+  });
   // The game's townspeople (static/wild-people/<key>.png): key, name, body.
   const TOWN = [
     ['aiko', 'Aiko', 'adult'], ['attendant', 'Attendant', 'adult'], ['boarder', 'Snowboarder', 'teen'], ['bugcatcher', 'Bug Catcher', 'kid'],
@@ -142,7 +150,7 @@
     let hsh = 0; for (const ch of id) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
     const tops = ['#4a7bd0', '#c2513f', '#4f9a63', '#8a5cc2', '#d08a3a', '#3a9aa8', '#b8466e', '#6b7280'];
     const hairs = ['#2a211c', '#5a3a22', '#8a5a2a', '#1b1d27', '#c9a050', '#7a2a22'];
-    return { name, build, skin: '#f0c7a0', hair: hairs[hsh % hairs.length], hs: 'short', top: tops[(hsh >> 3) % tops.length], legs: '#34394a', shoes: '#2a2a30', eyes: '#2a1e14' };
+    return { name, build, skin: '#f0c7a0', hair: hairs[hsh % hairs.length], hs: 'short', top: tops[(hsh >>> 3) % tops.length], legs: '#34394a', shoes: '#2a2a30', eyes: '#2a1e14' };
   }
   const allIds = () => [...Object.keys(CAST), ...TOWN.map((t) => t[0]), ...S.added.map((a) => a.id)];
   if (!allIds().includes(ui.who)) ui.who = 'ash';
@@ -626,12 +634,12 @@
         const legT = sstep(J.hip[1] - Hb * 0.03, J.hip[1] + Hb * 0.03, p[1]) * legNear;
         const hipT = sstep(J.hip[1] - Hb * 0.12, J.hip[1] - Hb * 0.04, p[1]);
         const [dA, tA] = segDist(p, J.sh, J.el), [dB] = segDist(p, J.el, J.ha);
-        let arm = (1 - sstep(armR * 0.8, armR * 1.4, Math.min(dA, dB))) * sstep(J.sh[1] - Hb * 0.01, J.sh[1] + Hb * 0.06, p[1]) * (1 - legT);
+        let arm = (1 - sstep(armR * 0.55, armR * 0.85, Math.min(dA, dB))) * sstep(J.sh[1] - Hb * 0.01, J.sh[1] + Hb * 0.06, p[1]) * (1 - legT);
         const lowerArm = dB < dA || (dA === dB && tA > 0.95) ? 1 : sstep(0.75, 1, tA) * 0.5;
         const kneeT = sstep(J.kn[1] - Hb * 0.03, J.kn[1] + Hb * 0.03, p[1]);
         const headT = 1 - sstep(J.neck[1] - Hb * 0.03, J.neck[1] + Hb * 0.01, p[1]);
         const restW = 1 - arm;
-        const handT = 1 - sstep(handR * 0.8, handR * 1.4, Math.hypot(p[0] - J.ha[0], p[1] - J.ha[1]));
+        const handT = 1 - sstep(handR * 0.45, handR * 0.75, Math.hypot(p[0] - J.ha[0], p[1] - J.ha[1]));
         const footT = sstep(J.ft[1] - Hb * 0.05, J.ft[1] - Hb * 0.015, p[1]);
         add(bi.ua, arm * (1 - handT) * (1 - lowerArm)); add(bi.fa, arm * (1 - handT) * lowerArm); add(bi.hd, arm * handT);
         add(bi.th, restW * legT * (1 - kneeT)); add(bi.sn, restW * legT * kneeT * (1 - footT)); add(bi.f, restW * legT * kneeT * footT);
@@ -671,7 +679,7 @@
     }
     // which triangles are arm or leg (drawn again for the far side, in a side view)
     const limb = (i, set) => { let s = 0; for (let k = 0; k < 3; k++) if (set.has(wIdx[i * 3 + k])) s += wVal[i * 3 + k]; return s; };
-    const armSet = new Set(view === 'side' ? [bi.ua, bi.fa, bi.hd] : []), legSet = new Set(view === 'side' ? [bi.th, bi.sn, bi.f] : []);
+    const armSet = new Set(view === 'side' ? [bi.ua, bi.fa, bi.hd] : [bi.uaL, bi.faL, bi.hdL, bi.uaR, bi.faR, bi.hdR]), legSet = new Set(view === 'side' ? [bi.th, bi.sn, bi.f] : []);
     const body = [], arms = [], legs = [];
     for (let t = 0; t < tri.length; t += 3) {
       const vs = [tri[t], tri[t + 1], tri[t + 2]];
@@ -719,9 +727,9 @@
       const hip = J['hip' + s], kn = J['kn' + s], ft = J['ft' + s];
       if (P.sit) {
         const sg = s === 'L' ? 1 : -1;
-        const th = about(mul(Rm(sg * 1.0), along(...unit(hip, kn), 0.85)), hip);
+        const th = about(mul(Rm(sg * 0.55), along(...unit(hip, kn), 0.8)), hip);
         const k2 = ap(th, kn);
-        const sn = mul(Tm(k2[0] - kn[0], k2[1] - kn[1]), about(Rm(sg * 0.5), kn));
+        const sn = mul(Tm(k2[0] - kn[0], k2[1] - kn[1]), about(Rm(sg * -0.25), kn));
         return { th, sn, len: 0, rest: 0 };
       }
       const uT = unit(hip, kn), uS = unit(kn, ft);
@@ -761,9 +769,12 @@
       } else {
         const fs = Math.max(0.3, Math.cos(A.sw * 0.85)), out = sg * 0.06 * Math.abs(Math.sin(A.sw));
         const uU = unit(sh, el), uF = unit(el, ha);
-        ua = mul(base, about(mul(Rm(out), along(uU[0], uU[1], fs)), sh));
+        // a picture drawn in an A-pose (arms held out) walks with its arms brought down to its sides
+        const restOut = Math.atan2(Math.abs(el[0] - sh[0]), Math.max(1, el[1] - sh[1]));
+        const drop = restOut > 0.25 ? -sg * (restOut - 0.1) : 0;
+        ua = mul(base, about(mul(Rm(out + drop), along(uU[0], uU[1], fs)), sh));
         const e2 = ap(ua, el);
-        fa = mul(Tm(e2[0] - el[0], e2[1] - el[1]), about(mul(Rm(out * 1.5), along(uF[0], uF[1], fs * Math.max(0.4, Math.cos(A.bend * 0.8)))), el));
+        fa = mul(Tm(e2[0] - el[0], e2[1] - el[1]), about(mul(Rm(out * 1.5 + drop), along(uF[0], uF[1], fs * Math.max(0.4, Math.cos(A.bend * 0.8)))), el));
       }
       M[bi['ua' + s]] = ua; M[bi['fa' + s]] = fa;
     };
@@ -910,7 +921,7 @@
       pass(far, rg.arms, 0.72); pass(far, rg.legs, 0.72);
       const near = bonesFor(rg, P, dir, false, J);
       pass(near, rg.body, 1); pass(near, rg.arms, 1);
-    } else pass(bonesFor(rg, P, dir, false, J), rg.tri, 1);
+    } else { const M = bonesFor(rg, P, dir, false, J); pass(M, rg.body, 1); pass(M, rg.arms, 1); }
     gl.disable(gl.SCISSOR_TEST);
     g.drawImage(glc, 0, glc.height - h, w, h, 0, 0, w, h);
     return true;
@@ -1345,7 +1356,7 @@
     } catch (ex) { box.hidden = true; box.innerHTML = ''; err.textContent = ex.message; err.hidden = false; }
   });
   // skin: warm, light and not too strongly coloured (so orange, red or brown hair doesn't count)
-  const isSkin = (r, g, b) => r > 95 && g > 40 && b > 20 && r > g && g > b && r - b > 25 && r - g > 10 && b > r * 0.35 && g > r * 0.55 && g < r * 0.92 && r + g + b > 330;
+  const isSkin = (r, g, b) => r > g && g > b && r - b > 20 && r - g > 8 && b > r * 0.35 && g > r * 0.55 && g < r * 0.92 && r + g + b > 240;
   // plain grey (no colour to speak of), darker than the backdrop but not dark like an outline: a shadow or a guide line
   const greyish = (r, g, b, bgL) => { const L = (r + g + b) / 3; return Math.max(r, g, b) - Math.min(r, g, b) < 18 && L < bgL * 0.97 && L > bgL * 0.4; };
   function splitSheet(img) {
@@ -1540,13 +1551,9 @@
     // the back, the narrowest of the rest the side, the most even of the others the front, the next the three-quarter.
     // Fewer: the narrowest (clearly narrower) is the side, the one showing more face the front.
     if (items.length === 1) items[0].view = 'front';
-    else if (items.length >= 4) {
-      let rest = items.slice();
-      const take = (pick, view) => { const it = pick(rest); if (!it) return; it.view = view; rest = rest.filter((x) => x !== it); };
-      take((r) => r.slice().sort((a, b) => a.face - b.face)[0], 'back');
-      take((r) => r.slice().sort((a, b) => a.width - b.width)[0], 'side');
-      take((r) => r.slice().sort((a, b) => b.sym - a.sym)[0], 'front');
-      take((r) => r.slice().sort((a, b) => b.face - a.face)[0], 'quarter');
+    else if (items.length === 4) {
+      // a turnaround of four reads front, three-quarter, side, back from left to right (every sheet so far does)
+      items.slice().sort((a, b) => a.x - b.x).forEach((it, k) => { it.view = ['front', 'quarter', 'side', 'back'][k]; });
     } else if (items.length > 1) {
       const byW = items.slice().sort((a, b) => a.width - b.width);
       const others = byW.slice(1).map((x) => x.width).sort((a, b) => a - b);
@@ -1558,6 +1565,8 @@
       if (rest[2] && !items.some((x) => x.view === 'back')) rest[2].view = 'back';
     }
     for (const it of items) if (it.view === 'side' || it.view === 'quarter') it.faces = it.facesRight ? 'right' : 'left';
+    // a three-quarter view turns the same way as the side view beside it
+    { const sv = items.find((x) => x.view === 'side'), qv = items.find((x) => x.view === 'quarter'); if (sv && qv) qv.faces = sv.faces; }
     for (const it of items) {
       const t = document.createElement('canvas'), s = Math.min(1, 240 / it.canvas.height);
       t.width = Math.max(1, Math.round(it.canvas.width * s)); t.height = Math.max(1, Math.round(it.canvas.height * s));

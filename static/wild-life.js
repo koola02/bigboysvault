@@ -33,6 +33,12 @@
     { id: 'ash', map: 'valley', zones: '*', paths: true, speed: 1.8, observe: true, members: [{ look: 'ash' }, { mon: 25, role: 'ahead' }] },
     { id: 'butch', map: 'valley', zones: '*', paths: true, speed: 1.5, kind: 'duo', members: [{ look: 'butch' }, { look: 'cassidy', role: 'beside' }] },
     { id: 'jenny', map: 'valley', zones: '*', paths: true, patrol: true, speed: 1.6, members: [{ look: 'jenny' }, { mon: 58, role: 'follow' }] },
+    // release 62: the five original trainers out walking with their partners
+    { id: 'kaiarden', map: 'valley', zones: '*', paths: true, speed: 1.8, members: [{ look: 'kaiarden' }, { mon: 4, role: 'ahead' }] },
+    { id: 'coral', map: 'valley', zones: ['lake'], speed: 1.5, members: [{ look: 'coral' }, { mon: 7, role: 'circle' }] },
+    { id: 'tobin', map: 'valley', zones: ['meadow'], speed: 1.2, members: [{ look: 'tobin' }, { mon: 1, role: 'follow' }] },
+    { id: 'wren', map: 'valley', zones: '*', paths: true, speed: 1.3, members: [{ look: 'wren' }, { mon: 113, role: 'beside' }] },
+    { id: 'hale', map: 'valley', zones: ['meadow'], speed: 1.1, observe: true, members: [{ look: 'hale' }, { mon: 35, role: 'follow' }] },
     { id: 'hiker', map: 'cave', zones: ['cave'], speed: 1.1, members: [{ look: 'hiker' }, { mon: 74, role: 'follow' }] },
     // Pinewood's own people (release 10i): shoppers with bags, a kid and Pichu, trainers with their Pokémon, an old man.
     { id: 'shoppers', map: 'valley', zones: ['village'], speed: 1.2, screens: true, members: [{ look: 'shopper1' }, { look: 'shopper2', role: 'beside' }] },
