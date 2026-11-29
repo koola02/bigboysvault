@@ -79,6 +79,9 @@
 .wa-style span { color: var(--muted); font: 500 .8125rem/1.25 var(--font); }
 .wa-style[aria-pressed="true"] { background: var(--gold-tint, rgba(42,79,150,.35)); box-shadow: inset 0 0 0 2px var(--gold); }
 .wa-dial { margin: 4px 0 12px; }
+.wa-shape { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 20px; margin-top: 4px; }
+.wa-shape .wa-h3 { grid-column: 1 / -1; margin-bottom: 4px; padding-top: 10px; border-top: 1px solid var(--mgr-line); }
+.wa-shape .wa-dial:last-child { margin-bottom: 12px; }
 .wa-dial:last-child { margin-bottom: 0; }
 .wa-dial-top { display: flex; justify-content: space-between; gap: 8px; color: var(--text); font: 600 .9375rem/1.3 var(--font); }
 .wa-dial-top em { font: 600 .875rem/1.3 ui-monospace, Consolas, monospace; font-style: normal; color: var(--gold); white-space: nowrap; }

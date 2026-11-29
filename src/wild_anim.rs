@@ -26,6 +26,11 @@ const KEY: &str = "wild_anim";
 const VIEWS: [&str; 3] = ["front", "back", "side"];
 /// The dials: name, lowest, highest.
 const DIALS: [(&str, i64, i64); 8] = [("bounce", 0, 100), ("stride", 0, 100), ("speed", 0, 100), ("knee", 0, 100), ("arms", 0, 100), ("lean", -20, 30), ("sway", 0, 100), ("head", -30, 30)];
+/// The body's proportions (release 61b): name, lowest, highest (percent; musculature 0-100).
+const SHAPES: [(&str, i64, i64); 16] = [
+    ("height", 70, 130), ("musc", 0, 100), ("head", 60, 160), ("hair", 50, 180), ("neckLen", 40, 200), ("neckW", 60, 160), ("chest", 70, 150), ("torso", 70, 140),
+    ("waist", 60, 150), ("hips", 70, 150), ("upperArm", 70, 140), ("lowerArm", 70, 140), ("hands", 60, 170), ("upperLeg", 70, 140), ("lowerLeg", 70, 140), ("feet", 60, 170),
+];
 const EXTRAS: [&str; 4] = ["throw", "cheer", "battle", "sit"];
 const BUILDS: [&str; 4] = ["kid", "teen", "adult", "old"];
 const JOINTS: [&str; 15] = ["head", "neck", "shL", "shR", "elL", "elR", "haL", "haR", "pelvis", "hipL", "hipR", "knL", "knR", "ftL", "ftR"];
@@ -51,6 +56,8 @@ pub struct Pic {
 #[serde(default)]
 pub struct Char {
     dials: BTreeMap<String, i64>,
+    /// The body's proportions (release 61b).
+    shape: BTreeMap<String, i64>,
     note: String,
     pics: BTreeMap<String, Pic>,
 }
@@ -111,6 +118,12 @@ impl Anim {
             ch.dials.retain(|k, _| DIALS.iter().any(|d| d.0 == k));
             for (k, v) in &mut ch.dials {
                 if let Some(d) = DIALS.iter().find(|d| d.0 == k) {
+                    *v = (*v).clamp(d.1, d.2);
+                }
+            }
+            ch.shape.retain(|k, _| SHAPES.iter().any(|d| d.0 == k));
+            for (k, v) in &mut ch.shape {
+                if let Some(d) = SHAPES.iter().find(|d| d.0 == k) {
                     *v = (*v).clamp(d.1, d.2);
                 }
             }
@@ -300,12 +313,14 @@ mod tests {
 
     #[test]
     fn clean_keeps_only_what_the_page_makes() {
-        let raw = r#"{"chars":{"ash":{"dials":{"bounce":500,"lean":-90,"nope":3},"note":"cap tilts","pics":{"front":{"url":"/uploads/anim-abc.png","w":800,"h":1200,"joints":{"head":[0.5,0.1],"bad":[1,1],"knL":[3,-5]},"tol":999,"faces":"up"},"top":{"url":"/uploads/anim-x.png"},"side":{"url":"/uploads/sitebg-1.jpg"}}},"bad id!":{}},"added":[{"id":"own-1","name":"","build":"giant"},{"id":"ash","name":"Fake"}],"dirs":6,"extras":["throw","fly","throw"],"start":"x"}"#;
+        let raw = r#"{"chars":{"ash":{"dials":{"bounce":500,"lean":-90,"nope":3},"shape":{"head":300,"feet":10,"tail":120},"note":"cap tilts","pics":{"front":{"url":"/uploads/anim-abc.png","w":800,"h":1200,"joints":{"head":[0.5,0.1],"bad":[1,1],"knL":[3,-5]},"tol":999,"faces":"up"},"top":{"url":"/uploads/anim-x.png"},"side":{"url":"/uploads/sitebg-1.jpg"}}},"bad id!":{}},"added":[{"id":"own-1","name":"","build":"giant"},{"id":"ash","name":"Fake"}],"dirs":6,"extras":["throw","fly","throw"],"start":"x"}"#;
         let a = serde_json::from_str::<Anim>(raw).unwrap().clean();
         let ash = &a.chars["ash"];
         assert_eq!(ash.dials["bounce"], 100);
         assert_eq!(ash.dials["lean"], -20);
         assert!(!ash.dials.contains_key("nope"));
+        assert_eq!((ash.shape["head"], ash.shape["feet"]), (160, 60), "proportions kept within their ranges");
+        assert!(!ash.shape.contains_key("tail"));
         assert_eq!(ash.pics.keys().collect::<Vec<_>>(), vec!["front"], "only front/back/side, only our own pictures");
         let f = &ash.pics["front"];
         assert_eq!(f.tol, 120);

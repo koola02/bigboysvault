@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Game Access - Animations · Vault Manager{% endblock %}
-{% block head %}{% include "mgr_head.html" %}<link rel="stylesheet" href="/static/anim-admin.css?v=1">{% endblock %}
+{% block head %}{% include "mgr_head.html" %}<link rel="stylesheet" href="/static/anim-admin.css?v=2">{% endblock %}
 {% block layout %}wide{% endblock %}
 {% block content %}
 {#- Game Access - Animations (release 61, src/wild_anim.rs): the trainers' movement on dials, and their base pictures
@@ -66,6 +66,13 @@
       </div>
 
       <div class="wa-box">
+        <h2 class="wa-h">Body Shape</h2>
+        <div class="wa-styles" id="waBodies"></div>
+        <div class="wa-shape" id="waShape"></div>
+        <span class="wa-btns"><button type="button" class="btn ghost" id="waShapeReset">Reset Body Shape</button></span>
+      </div>
+
+      <div class="wa-box">
         <h2 class="wa-h">Walk Style</h2>
         <div class="wa-styles" id="waStyles"></div>
       </div>
@@ -98,5 +105,5 @@
     </div>
   </div>
 </section>
-<script src="/static/anim-admin.js?v=1" defer></script>
+<script src="/static/anim-admin.js?v=2" defer></script>
 {% endblock %}

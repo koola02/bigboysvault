@@ -67,7 +67,7 @@
     { k: 'arms', label: 'Arm Swing', min: 0, max: 100, def: 50, lo: 'Still', hi: 'Big', up: 'a bigger arm swing', down: 'arms held closer and stiller', g: 'B' },
     { k: 'lean', label: 'Lean', min: -20, max: 30, def: 0, lo: 'Back', hi: 'Forward', up: 'leaning forward', down: 'leaning back', g: 'B' },
     { k: 'sway', label: 'Hip Sway', min: 0, max: 100, def: 10, lo: 'None', hi: 'Strong', up: 'more hip sway', down: 'less hip sway', g: 'B' },
-    { k: 'head', label: 'Head', min: -30, max: 30, def: 0, lo: 'Down', hi: 'Chin Up', up: 'head held higher', down: 'head held lower', g: 'B' },
+    { k: 'head', label: 'Head', min: -30, max: 30, def: 0, lo: 'Down', hi: 'Chin Up', up: 'a raised head', down: 'a lowered head', g: 'B' },
   ];
   const DEF = Object.fromEntries(DIALS.map((d) => [d.k, d.def]));
   const STYLES = {
@@ -79,6 +79,36 @@
     relaxed: { label: 'Relaxed', hint: 'Easy, Loose Arms', v: { bounce: 30, stride: 50, speed: 40, knee: 35, arms: 45, lean: 0, sway: 20, head: 0 } },
     shy: { label: 'Shy', hint: 'Small Steps, Head Down', v: { bounce: 15, stride: 30, speed: 40, knee: 25, arms: 20, lean: 10, sway: 5, head: -20 } },
     lazy: { label: 'Lazy', hint: 'Slow, Shuffling', v: { bounce: 15, stride: 40, speed: 25, knee: 15, arms: 25, lean: 15, sway: 20, head: -10 } },
+  };
+  // The body's proportions (release 61b; the owner: "we should be able to customize body proportions at all size like
+  // chest width, torso, upper arms, lower arms, upper leg, lower leg, feet, neck, head, hands, hair, musculature").
+  // Percent of the trainer's own size (musculature 0-100); they reshape the stand-in and the uploaded pictures alike.
+  const SHAPES = [
+    { k: 'height', label: 'Height', min: 70, max: 130, def: 100, lo: 'Shorter', hi: 'Taller', up: 'taller', down: 'shorter', g: 'Overall' },
+    { k: 'musc', label: 'Musculature', min: 0, max: 100, def: 50, lo: 'Slender', hi: 'Muscular', up: 'more muscular', down: 'more slender', g: 'Overall', plain: 1 },
+    { k: 'head', label: 'Head', min: 60, max: 160, def: 100, lo: 'Smaller', hi: 'Bigger', up: 'a bigger head', down: 'a smaller head', g: 'Head And Neck' },
+    { k: 'hair', label: 'Hair', min: 50, max: 180, def: 100, lo: 'Less', hi: 'More', up: 'fuller hair', down: 'flatter hair', g: 'Head And Neck' },
+    { k: 'neckLen', label: 'Neck Length', min: 40, max: 200, def: 100, lo: 'Shorter', hi: 'Longer', up: 'a longer neck', down: 'a shorter neck', g: 'Head And Neck' },
+    { k: 'neckW', label: 'Neck Width', min: 60, max: 160, def: 100, lo: 'Thinner', hi: 'Thicker', up: 'a thicker neck', down: 'a thinner neck', g: 'Head And Neck' },
+    { k: 'chest', label: 'Chest Width', min: 70, max: 150, def: 100, lo: 'Narrower', hi: 'Wider', up: 'a wider chest', down: 'a narrower chest', g: 'Body' },
+    { k: 'torso', label: 'Torso Length', min: 70, max: 140, def: 100, lo: 'Shorter', hi: 'Longer', up: 'a longer torso', down: 'a shorter torso', g: 'Body' },
+    { k: 'waist', label: 'Waist', min: 60, max: 150, def: 100, lo: 'Narrower', hi: 'Wider', up: 'a wider waist', down: 'a narrower waist', g: 'Body' },
+    { k: 'hips', label: 'Hips', min: 70, max: 150, def: 100, lo: 'Narrower', hi: 'Wider', up: 'wider hips', down: 'narrower hips', g: 'Body' },
+    { k: 'upperArm', label: 'Upper Arms', min: 70, max: 140, def: 100, lo: 'Shorter', hi: 'Longer', up: 'longer upper arms', down: 'shorter upper arms', g: 'Arms' },
+    { k: 'lowerArm', label: 'Lower Arms', min: 70, max: 140, def: 100, lo: 'Shorter', hi: 'Longer', up: 'longer lower arms', down: 'shorter lower arms', g: 'Arms' },
+    { k: 'hands', label: 'Hands', min: 60, max: 170, def: 100, lo: 'Smaller', hi: 'Bigger', up: 'bigger hands', down: 'smaller hands', g: 'Arms' },
+    { k: 'upperLeg', label: 'Upper Legs', min: 70, max: 140, def: 100, lo: 'Shorter', hi: 'Longer', up: 'longer upper legs', down: 'shorter upper legs', g: 'Legs' },
+    { k: 'lowerLeg', label: 'Lower Legs', min: 70, max: 140, def: 100, lo: 'Shorter', hi: 'Longer', up: 'longer lower legs', down: 'shorter lower legs', g: 'Legs' },
+    { k: 'feet', label: 'Feet', min: 60, max: 170, def: 100, lo: 'Smaller', hi: 'Bigger', up: 'bigger feet', down: 'smaller feet', g: 'Legs' },
+  ];
+  const SHAPE_DEF = Object.fromEntries(SHAPES.map((d) => [d.k, d.def]));
+  const BODIES = {
+    natural: { label: 'Natural', hint: 'As Drawn', v: { ...SHAPE_DEF } },
+    slim: { label: 'Slim', hint: 'Narrow, Light Build', v: { ...SHAPE_DEF, musc: 25, chest: 90, waist: 85, hips: 92, neckW: 90, hands: 95 } },
+    athletic: { label: 'Athletic', hint: 'Fit, Broad Chest', v: { ...SHAPE_DEF, musc: 70, chest: 112, waist: 92, neckW: 108 } },
+    strong: { label: 'Strong', hint: 'Big And Muscular', v: { ...SHAPE_DEF, musc: 95, chest: 125, waist: 105, hips: 105, neckW: 125, hands: 112, head: 95, height: 105 } },
+    chibi: { label: 'Chibi', hint: 'Big Head, Short Limbs', v: { ...SHAPE_DEF, head: 145, hair: 115, neckLen: 60, torso: 85, upperArm: 80, lowerArm: 80, upperLeg: 75, lowerLeg: 75, hands: 115, feet: 115, height: 90 } },
+    long: { label: 'Long Legs', hint: 'Tall And Leggy', v: { ...SHAPE_DEF, upperLeg: 115, lowerLeg: 118, torso: 95, height: 108 } },
   };
   const EXTRAS = [['throw', 'Throw A Poké Ball'], ['cheer', 'Cheer After A Win'], ['battle', 'Battle Stance'], ['sit', 'Sit On A Bench']];
   const VIEWS = [['front', 'Front'], ['back', 'Back'], ['side', 'Side']];
@@ -113,10 +143,14 @@
   }
   const allIds = () => [...Object.keys(CAST), ...TOWN.map((t) => t[0]), ...S.added.map((a) => a.id)];
   if (!allIds().includes(ui.who)) ui.who = 'ash';
-  const entry = (id) => (S.chars[id] = S.chars[id] || { dials: { ...DEF }, note: '', pics: {} });
+  const entry = (id) => (S.chars[id] = S.chars[id] || { dials: { ...DEF }, shape: { ...SHAPE_DEF }, note: '', pics: {} });
+  const shapeVals = (id) => ({ ...SHAPE_DEF, ...((S.chars[id] && S.chars[id].shape) || {}) });
+  // the body's proportions as fractions (1 = as drawn; musculature 0.5 = as drawn)
+  const shapeOf = (id) => { const v = shapeVals(id), o = {}; for (const d of SHAPES) o[d.k] = v[d.k] / 100; return o; };
+  const bodyOf = (sv) => { for (const [k, b] of Object.entries(BODIES)) if (SHAPES.every((d) => b.v[d.k] === sv[d.k])) return k; return null; };
   const dialsOf = (id) => ({ ...DEF, ...((S.chars[id] && S.chars[id].dials) || {}) });
   const picsOf = (id) => (S.chars[id] && S.chars[id].pics) || {};
-  const changed = (id) => { const c = S.chars[id]; return !!c && (DIALS.some((d) => (c.dials || {})[d.k] != null && c.dials[d.k] !== d.def) || !!(c.note || '').trim() || Object.keys(c.pics || {}).length > 0); };
+  const changed = (id) => { const c = S.chars[id]; return !!c && (DIALS.some((d) => (c.dials || {})[d.k] != null && c.dials[d.k] !== d.def) || SHAPES.some((d) => (c.shape || {})[d.k] != null && c.shape[d.k] !== d.def) || !!(c.note || '').trim() || Object.keys(c.pics || {}).length > 0); };
   const styleOf = (dl) => { for (const [k, s] of Object.entries(STYLES)) if (DIALS.every((d) => s.v[d.k] === dl[d.k])) return k; return null; };
 
   // ---------------------------------------------------------------------------------------------- saving
@@ -126,6 +160,7 @@
     for (const [id, c] of Object.entries(S.chars)) {
       if (!allIds().includes(id)) { delete S.chars[id]; continue; }
       c.dials = { ...DEF, ...(c.dials || {}) };
+      c.shape = { ...SHAPE_DEF, ...(c.shape || {}) };
       if (!changed(id)) delete S.chars[id];
     }
   }
@@ -196,11 +231,13 @@
   }
 
   // ---------------------------------------------------------------------------------------------- the stand-in figure
-  function figure(g, c, P, dir, Ht, ox, gy) {
-    const b = BUILD[c.build] || BUILD.adult, H = Ht * b.H, r = H / (b.heads * 2);
-    const thL = H * b.leg * 0.5, shL = H * b.leg * 0.5, torso = H * b.torso, neck = r * 0.22;
-    const shW = H * b.shW, hipW = H * b.hipW, upL = torso * 0.5, foL = torso * 0.5;
-    const lw = Math.max(1.2, H * (c.build === 'kid' ? 0.082 : 0.066));
+  function figure(g, c, P, dir, Ht, ox, gy, sh) {
+    sh = sh || shapeOf('');
+    const b = BUILD[c.build] || BUILD.adult, H = Ht * b.H, r = (H / (b.heads * 2)) * sh.head;
+    const thL = H * b.leg * 0.5 * sh.upperLeg, shL = H * b.leg * 0.5 * sh.lowerLeg, torso = H * b.torso * sh.torso, neck = r * 0.22 + (H / (b.heads * 2)) * 0.25 * (sh.neckLen - 1);
+    const hipW0 = H * b.hipW, shW = H * b.shW * sh.chest * (1 + (sh.musc - 0.5) * 0.2), hipW = hipW0 * sh.hips, upL = H * b.torso * 0.5 * sh.upperArm, foL = H * b.torso * 0.5 * sh.lowerArm;
+    const lw = Math.max(1.2, H * (c.build === 'kid' ? 0.082 : 0.066)) * (0.8 + 0.4 * sh.musc);
+    const hdK = sh.hands, ftK = sh.feet, hk = sh.hair;
     const side = dir === 'left' || dir === 'right', up = dir === 'up';
     const S2 = (x, y) => [ox + x, gy - y];
     const line = (a, z, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(...S2(...a)); g.lineTo(...S2(...z)); g.stroke(); };
@@ -215,7 +252,9 @@
     const shY = hipY + Math.cos(side ? P.lean : 0) * tor, shX = side ? Math.sin(P.lean) * torso : -P.swayX * H * 0.4;
     const headY = shY + neck + r * 0.95, headX = shX + (side ? Math.sin(P.lean) * r * 0.9 : 0);
 
+    const hairOn = () => { g.save(); const [a, z] = S2(headX, headY); g.translate(a, z); g.scale(hk, hk); g.translate(-a, -z); };
     function hairBack(sv) {
+      hairOn();
       const hc = c.hair, x = headX, y = headY;
       if (c.hs === 'long' || c.hs === 'curl') {
         const len = c.hs === 'curl' ? r * 3.4 : r * 2.3;
@@ -226,35 +265,41 @@
       if (c.hs === 'pony') ell(sv ? x - r * 1.1 : up ? x : x - r * 1.1, y + r * 0.35, r * 0.42, r * 0.75, hc, sv ? -0.5 : 0.4);
       if (c.hs === 'pigtails') { ell(x - r * 1.15, y - r * 0.6, r * 0.38, r * 0.9, hc); if (!sv) ell(x + r * 1.15, y - r * 0.6, r * 0.38, r * 0.9, hc); }
       if (c.hs === 'loops') { ell(x - r * 0.95, y - r * 0.75, r * 0.42, r * 0.55, hc); if (!sv) ell(x + r * 0.95, y - r * 0.75, r * 0.42, r * 0.55, hc); }
+      g.restore();
     }
     function head() {
       const x = headX, y = headY, hc = c.hair, tilt = P.head;
-      line([shX, shY - r * 0.1], [x, y - r * 0.6], lw * 0.9, c.skin);
+      line([shX, shY - r * 0.1], [x, y - r * 0.6], lw * 0.9 * sh.neckW, c.skin);
       g.save();
       const [sx, sy] = S2(x, y);
       g.translate(sx, sy); g.rotate(side ? P.lean * 0.4 - tilt : 0); g.translate(-sx, -sy);
       ell(x, y, r * 0.98, r * 1.02, c.skin);
       const fy = y + (side ? 0 : -tilt * r * 0.5);
       if (side) {
+        hairOn();
         g.fillStyle = hc; g.beginPath(); const [cx, cy] = S2(x, y);
         if (c.hs !== 'bald') { g.arc(cx, cy, r * 1.06, Math.PI * 0.62, Math.PI * 1.86); g.lineTo(cx + r * 0.6, cy - r * 0.15); g.lineTo(cx + r * 0.15, cy - r * 0.35); g.lineTo(cx - r * 0.25, cy + r * 0.05); g.closePath(); g.fill(); } else ell(x - r * 0.75, y, r * 0.3, r * 0.35, hc);
         if (c.hs === 'spiky') { poly([[x - r * 0.9, y + r * 0.3], [x - r * 1.6, y + r * 0.1], [x - r * 1.0, y - r * 0.1]], hc); poly([[x - r * 0.5, y + r * 0.85], [x - r * 1.2, y + r * 1.05], [x - r * 0.9, y + r * 0.5]], hc); }
         if (c.hs === 'bob' || c.hs === 'long') poly([[x - r * 1.05, y + r * 0.1], [x - r * 0.2, y + r * 0.2], [x - r * 0.25, y - r * 0.8], [x - r * 1.0, y - r * 0.7]], hc);
+        g.restore();
         if (P.blink || c.squint) line([x + r * 0.45, fy + r * 0.03], [x + r * 0.7, fy + r * 0.03], r * 0.07, '#2a2020');
         else if (c.shades) ell(x + r * 0.6, fy + r * 0.05, r * 0.24, r * 0.12, '#141414');
         else { ell(x + r * 0.58, fy + r * 0.03, r * 0.11, r * (c.build === 'kid' ? 0.22 : 0.17), c.eyes); ell(x + r * 0.6, fy + r * 0.1, r * 0.04, r * 0.05, '#ffffff'); }
         line([x + r * 0.62, fy - r * 0.5], [x + r * 0.78, fy - r * 0.48], r * 0.06, shade(c.skin, 0.45));
       } else if (up) {
+        hairOn();
         if (c.hs !== 'bald') ell(x, y + r * 0.05, r * 1.06, r * 1.07, hc); else { ell(x - r * 0.8, y - r * 0.05, r * 0.3, r * 0.35, hc); ell(x + r * 0.8, y - r * 0.05, r * 0.3, r * 0.35, hc); }
         if (c.hs === 'pony') ell(x, y - r * 0.55, r * 0.4, r * 0.75, shade(hc, 0.08));
         if (c.hs === 'pigtails' || c.hs === 'loops') { ell(x - r * 1.0, y - r * 0.7, r * 0.36, r * 0.7, hc); ell(x + r * 1.0, y - r * 0.7, r * 0.36, r * 0.7, hc); }
         if (c.hs === 'spiky') for (let k = -2; k <= 2; k++) poly([[x + k * r * 0.4 - r * 0.25, y - r * 0.5], [x + k * r * 0.45, y - r * (1.25 - Math.abs(k) * 0.05)], [x + k * r * 0.4 + r * 0.25, y - r * 0.5]], hc);
+        g.restore();
       } else {
         const ex = r * 0.38, ey = fy - r * 0.08, big = c.build === 'kid' ? 1.15 : 1;
         if (P.blink || c.squint) { line([x - ex - r * 0.12, ey], [x - ex + r * 0.12, ey], r * 0.07, '#2a2020'); line([x + ex - r * 0.12, ey], [x + ex + r * 0.12, ey], r * 0.07, '#2a2020'); }
         else if (c.shades) { ell(x - ex, ey, r * 0.24, r * 0.13, '#141414'); ell(x + ex, ey, r * 0.24, r * 0.13, '#141414'); line([x - ex, ey], [x + ex, ey], r * 0.05, '#141414'); }
         else for (const s of [-1, 1]) { ell(x + s * ex, ey, r * 0.13 * big, r * 0.21 * big, c.eyes); ell(x + s * ex + r * 0.04, ey + r * 0.08, r * 0.05, r * 0.06, '#ffffff'); }
         line([x - r * 0.12, fy - r * 0.5], [x + r * 0.12, fy - r * 0.5], r * 0.06, shade(c.skin, 0.45));
+        hairOn();
         if (c.hs !== 'bald') {
           g.fillStyle = hc; g.beginPath(); const [cx, cy] = S2(x, y);
           g.arc(cx, cy, r * 1.06, Math.PI, Math.PI * 2);
@@ -264,6 +309,7 @@
         } else { ell(x - r * 0.85, y - r * 0.05, r * 0.25, r * 0.32, hc); ell(x + r * 0.85, y - r * 0.05, r * 0.25, r * 0.32, hc); }
         if (c.hs === 'spiky') { poly([[x - r * 0.9, y + r * 0.2], [x - r * 1.55, y - r * 0.1], [x - r * 1.0, y - r * 0.3]], hc); poly([[x + r * 0.9, y + r * 0.2], [x + r * 1.55, y - r * 0.1], [x + r * 1.0, y - r * 0.3]], hc); poly([[x - r * 0.3, y + r * 0.95], [x, y + r * 1.35], [x + r * 0.3, y + r * 0.95]], hc); }
         if (['bob', 'long', 'curl', 'pigtails', 'loops', 'pony'].includes(c.hs)) { const lo = c.hs === 'bob' ? 0.75 : 0.95; poly([[x - r * 1.08, y + r * 0.2], [x - r * 0.78, y + r * 0.2], [x - r * 0.82, y - r * lo], [x - r * 1.12, y - r * (lo - 0.05)]], hc); poly([[x + r * 1.08, y + r * 0.2], [x + r * 0.78, y + r * 0.2], [x + r * 0.82, y - r * lo], [x + r * 1.12, y - r * (lo - 0.05)]], hc); }
+        g.restore();
       }
       const h = c.hat;
       if (h) {
@@ -286,7 +332,7 @@
         line([0, hipY], knee, lw * 1.15, shade(c.skirt ? c.skin : c.legs, k));
         line(knee, foot, lw, shade(lowCol, k));
         if (c.shorts) line([0, hipY], [thL * 0.55 * Math.sin(L.th), hipY - thL * 0.55 * Math.cos(L.th)], lw * 1.3, shade(c.legs, k));
-        ell(foot[0] + lw * 0.55, foot[1] - lw * 0.1, lw * 1.05, lw * 0.5, shade(c.shoes, k), -(L.th - L.bend) * 0.3);
+        ell(foot[0] + lw * 0.55 * ftK, foot[1] - lw * 0.1, lw * 1.05 * ftK, lw * 0.5 * ftK, shade(c.shoes, k), -(L.th - L.bend) * 0.3);
       };
       const arm = (A, far) => {
         const k = far ? 0.25 : 0, sh = [shX, shY - r * 0.15];
@@ -296,16 +342,16 @@
         const el = [sh[0] + upL * Math.sin(a1), sh[1] - upL * Math.cos(a1)];
         const ha = [el[0] + foL * Math.sin(a2), el[1] - foL * Math.cos(a2)];
         line(sh, el, lw * 1.05, shade(c.top, k)); line(el, ha, lw * 0.95, shade(c.skin, k));
-        ell(ha[0], ha[1], lw * 0.42, lw * 0.42, shade(c.gloves || c.skin, k));
+        ell(ha[0], ha[1], lw * 0.42 * hdK, lw * 0.42 * hdK, shade(c.gloves || c.skin, k));
       };
       hairBack(true);
       arm(P.arms[1], true); leg(P.legs[1], true); leg(P.legs[0], false);
       const bw = shW * 0.42;
-      poly([[-bw * 0.9, hipY - r * 0.1], [bw * 0.9, hipY - r * 0.1], [shX + bw, shY], [shX - bw, shY]], c.top);
+      poly([[-bw * 0.9 * sh.waist, hipY - r * 0.1], [bw * 0.9 * sh.waist, hipY - r * 0.1], [shX + bw, shY], [shX - bw, shY]], c.top);
       line([0, hipY + r * 0.05], [shX, shY - r * 0.1], bw * 1.5, c.top);
       if (c.inner) poly([[shX + bw * 0.6, shY - r * 0.1], [bw * 0.6, hipY + r * 0.3], [bw * 0.85, hipY + r * 0.3], [shX + bw * 0.95, shY - r * 0.1]], c.inner);
-      if (c.skirt) poly([[-bw * 1.1, hipY + r * 0.25], [bw * 1.1, hipY + r * 0.25], [bw * 1.5, hipY - thL * 0.75], [-bw * 1.5, hipY - thL * 0.75]], c.skirt);
-      else ell(0, hipY, bw, r * 0.35, c.legs);
+      if (c.skirt) poly([[-bw * 1.1 * sh.hips, hipY + r * 0.25], [bw * 1.1 * sh.hips, hipY + r * 0.25], [bw * 1.5 * sh.hips, hipY - thL * 0.75], [-bw * 1.5 * sh.hips, hipY - thL * 0.75]], c.skirt);
+      else ell(0, hipY, bw * sh.hips, r * 0.35, c.legs);
       head(); arm(P.arms[0], false);
     } else {
       const legs = P.legs.map((L, i) => ({ L, s: i ? 1 : -1 }));
@@ -313,7 +359,7 @@
       const legF = ({ L, s }) => {
         if (P.sit) {
           const hp = [hx + s * hipW * 0.45, hipY], kn = [hx + s * H * 0.2, hipY - H * 0.05], ft = [hx + s * H * 0.24, hipY - H * 0.25];
-          line(hp, kn, lw * 1.15, c.skirt ? c.skin : c.legs); line(kn, ft, lw, lowCol); ell(ft[0], ft[1], lw * 0.7, lw * 0.5, c.shoes); return;
+          line(hp, kn, lw * 1.15, c.skirt ? c.skin : c.legs); line(kn, ft, lw, lowCol); ell(ft[0], ft[1], lw * 0.7 * ftK, lw * 0.5 * ftK, c.shoes); return;
         }
         const hp = [hx + s * hipW * 0.42, hipY];
         const kn = [hp[0] + s * r * 0.04, hipY - thL * Math.cos(L.th)], ft = [hp[0] + s * r * 0.08, hipY - legLen(L)];
@@ -321,24 +367,24 @@
         line(hp, kn, lw * 1.2, c.skirt ? c.skin : c.legs);
         if (c.shorts) line(hp, [hp[0], hipY - thL * 0.5], lw * 1.4, c.legs);
         line(kn, ft, lw * 1.05, lowCol);
-        ell(ft[0], ft[1] + lw * 0.1, lw * 0.7, lw * (near ? 0.55 : 0.45), up ? shade(c.shoes, 0.2) : c.shoes);
+        ell(ft[0], ft[1] + lw * 0.1, lw * 0.7 * ftK, lw * (near ? 0.55 : 0.45) * ftK, up ? shade(c.shoes, 0.2) : c.shoes);
       };
       const armF = (A, i, behind) => {
         const s = i ? 1 : -1, sh = [shX + s * shW * 0.46, shY - r * 0.15];
-        const hand = (ha) => ell(ha[0], ha[1], lw * 0.42, lw * 0.42, shade(c.gloves || c.skin, behind ? 0.18 : 0));
-        if (P.wave != null && i === 0) { const el = [sh[0] + s * r * 0.55, sh[1] + r * 0.35], ha = [el[0] + Math.sin(P.wave) * r * 0.6 * s, el[1] + r * 0.75]; line(sh, el, lw * 1.05, c.top); line(el, ha, lw * 0.95, c.skin); hand(ha); return; }
-        if (P.sit) { const el = [sh[0] + s * r * 0.25, sh[1] - upL * 0.85], ha = [hx + s * r * 0.35, hipY + r * 0.2]; line(sh, el, lw * 1.05, c.top); line(el, ha, lw * 0.95, c.skin); hand(ha); return; }
+        const hnd = (ha) => ell(ha[0], ha[1], lw * 0.42 * hdK, lw * 0.42 * hdK, shade(c.gloves || c.skin, behind ? 0.18 : 0));
+        if (P.wave != null && i === 0) { const el = [sh[0] + s * r * 0.55, sh[1] + r * 0.35], ha = [el[0] + Math.sin(P.wave) * r * 0.6 * s, el[1] + r * 0.75]; line(sh, el, lw * 1.05, c.top); line(el, ha, lw * 0.95, c.skin); hnd(ha); return; }
+        if (P.sit) { const el = [sh[0] + s * r * 0.25, sh[1] - upL * 0.85], ha = [hx + s * r * 0.35, hipY + r * 0.2]; line(sh, el, lw * 1.05, c.top); line(el, ha, lw * 0.95, c.skin); hnd(ha); return; }
         const fs = Math.cos(A.sw * 0.85);
         const el = [sh[0] + s * r * 0.12, sh[1] - upL * fs];
         const ha = [el[0] + s * r * 0.05 - s * Math.sin(Math.abs(A.bend)) * r * 0.25, el[1] - foL * fs * Math.cos(A.bend * 0.8)];
         const k = behind ? 0.18 : 0;
-        line(sh, el, lw * 1.05, shade(c.top, k)); line(el, ha, lw * 0.95, shade(c.skin, k)); hand(ha);
+        line(sh, el, lw * 1.05, shade(c.top, k)); line(el, ha, lw * 0.95, shade(c.skin, k)); hnd(ha);
       };
       const behind = (i) => (P.arms[i].sw > 0) === up;
       hairBack(false);
       [0, 1].forEach((i) => behind(i) && armF(P.arms[i], i, true));
       legs.forEach(legF);
-      const sw = shW * 0.5, ww = hipW * 0.62, hw = hipW * 0.66;
+      const sw = shW * 0.5, ww = hipW0 * 0.62 * sh.waist, hw = hipW * 0.66;
       poly([[shX - sw, shY], [shX + sw, shY], [hx + ww, hipY + tor * 0.35], [hx + hw, hipY - r * 0.05], [hx - hw, hipY - r * 0.05], [hx - ww, hipY + tor * 0.35]], c.top);
       ell(shX - sw + r * 0.08, shY - r * 0.12, r * 0.24, r * 0.22, c.top); ell(shX + sw - r * 0.08, shY - r * 0.12, r * 0.24, r * 0.22, c.top);
       if (c.inner && !up) poly([[shX - sw * 0.3, shY], [shX + sw * 0.3, shY], [hx + ww * 0.3, hipY], [hx - ww * 0.3, hipY]], c.inner);
@@ -351,12 +397,12 @@
   }
   // the stand-in with a dark edge round it, like the game's people
   const offs = new Map();
-  function standIn(g, W, H, c, P, dir, opts) {
+  function standIn(g, W, H, c, P, dir, opts, sh) {
     let pair = offs.get(W + 'x' + H);
     if (!pair) { pair = [document.createElement('canvas'), document.createElement('canvas')]; pair.forEach((o) => { o.width = W; o.height = H; }); if (offs.size > 8) offs.clear(); offs.set(W + 'x' + H, pair); }
     const [off, off2] = pair;
     const o = off.getContext('2d'); o.clearRect(0, 0, W, H);
-    figure(o, c, P, dir, H * opts.scale, W / 2, H * opts.ground);
+    figure(o, c, P, dir, H * opts.scale * sh.height, W / 2, H * opts.ground, sh);
     const o2 = off2.getContext('2d'); o2.clearRect(0, 0, W, H);
     o2.globalCompositeOperation = 'source-over'; o2.drawImage(off, 0, 0);
     o2.globalCompositeOperation = 'source-in'; o2.fillStyle = '#1a1420'; o2.fillRect(0, 0, W, H); o2.globalCompositeOperation = 'source-over';
@@ -528,8 +574,8 @@
 
   // ---- the mesh and the bones
   const rigs = new Map();
-  const FRONT_BONES = ['root', 'torso', 'head', 'uaL', 'faL', 'uaR', 'faR', 'thL', 'snL', 'thR', 'snR'];
-  const SIDE_BONES = ['root', 'torso', 'head', 'ua', 'fa', 'th', 'sn'];
+  const FRONT_BONES = ['root', 'torso', 'head', 'uaL', 'faL', 'uaR', 'faR', 'thL', 'snL', 'thR', 'snR', 'hdL', 'hdR', 'fL', 'fR'];
+  const SIDE_BONES = ['root', 'torso', 'head', 'ua', 'fa', 'th', 'sn', 'hd', 'f'];
   function rigFor(id, view) {
     const pic = picsOf(id)[view];
     if (!pic) return null;
@@ -567,7 +613,7 @@
     const bones = view === 'side' ? SIDE_BONES : FRONT_BONES;
     const bi = Object.fromEntries(bones.map((b, i) => [b, i]));
     const wIdx = new Uint8Array(nV * 3), wVal = new Float32Array(nV * 3);
-    const armR = Hb * (build === 'kid' ? 0.06 : 0.05);
+    const armR = Hb * (build === 'kid' ? 0.06 : 0.05), handR = Hb * (build === 'kid' ? 0.055 : 0.045);
     for (let i = 0; i < nV; i++) {
       const p = [pos[i * 2], pos[i * 2 + 1]], w = {};
       const add = (b, x) => { if (x > 0.001) w[b] = (w[b] || 0) + x; };
@@ -580,8 +626,10 @@
         const kneeT = sstep(J.kn[1] - Hb * 0.03, J.kn[1] + Hb * 0.03, p[1]);
         const headT = 1 - sstep(J.neck[1] - Hb * 0.03, J.neck[1] + Hb * 0.01, p[1]);
         const restW = 1 - arm;
-        add(bi.ua, arm * (1 - lowerArm)); add(bi.fa, arm * lowerArm);
-        add(bi.th, restW * legT * (1 - kneeT)); add(bi.sn, restW * legT * kneeT);
+        const handT = 1 - sstep(handR * 0.8, handR * 1.4, Math.hypot(p[0] - J.ha[0], p[1] - J.ha[1]));
+        const footT = sstep(J.ft[1] - Hb * 0.05, J.ft[1] - Hb * 0.015, p[1]);
+        add(bi.ua, arm * (1 - handT) * (1 - lowerArm)); add(bi.fa, arm * (1 - handT) * lowerArm); add(bi.hd, arm * handT);
+        add(bi.th, restW * legT * (1 - kneeT)); add(bi.sn, restW * legT * kneeT * (1 - footT)); add(bi.f, restW * legT * kneeT * footT);
         const body = restW * (1 - legT);
         add(bi.head, body * headT); add(bi.torso, body * (1 - headT) * (1 - hipT)); add(bi.root, body * (1 - headT) * hipT);
       } else {
@@ -602,8 +650,10 @@
         const lowerArm = dB < dA ? 1 : sstep(0.8, 1, tA) * 0.5;
         const headT = 1 - sstep(J.neck[1] - Hb * 0.03, J.neck[1] + Hb * 0.01, p[1]);
         const restW = 1 - arm;
-        add(bi['ua' + as], arm * (1 - lowerArm)); add(bi['fa' + as], arm * lowerArm);
-        add(bi['th' + s], restW * legT * (1 - kneeT)); add(bi['sn' + s], restW * legT * kneeT);
+        const handT = 1 - sstep(handR * 0.8, handR * 1.4, Math.hypot(p[0] - ha[0], p[1] - ha[1]));
+        const ftJ = J['ft' + s], footT = sstep(ftJ[1] - Hb * 0.05, ftJ[1] - Hb * 0.015, p[1]);
+        add(bi['ua' + as], arm * (1 - handT) * (1 - lowerArm)); add(bi['fa' + as], arm * (1 - handT) * lowerArm); add(bi['hd' + as], arm * handT);
+        add(bi['th' + s], restW * legT * (1 - kneeT)); add(bi['sn' + s], restW * legT * kneeT * (1 - footT)); add(bi['f' + s], restW * legT * kneeT * footT);
         const body = restW * (1 - legT);
         add(bi.head, body * headT); add(bi.torso, body * (1 - headT) * (1 - hipT)); add(bi.root, body * (1 - headT) * hipT);
       }
@@ -614,7 +664,7 @@
     }
     // which triangles are arm or leg (drawn again for the far side, in a side view)
     const limb = (i, set) => { let s = 0; for (let k = 0; k < 3; k++) if (set.has(wIdx[i * 3 + k])) s += wVal[i * 3 + k]; return s; };
-    const armSet = new Set(view === 'side' ? [bi.ua, bi.fa] : []), legSet = new Set(view === 'side' ? [bi.th, bi.sn] : []);
+    const armSet = new Set(view === 'side' ? [bi.ua, bi.fa, bi.hd] : []), legSet = new Set(view === 'side' ? [bi.th, bi.sn, bi.f] : []);
     const body = [], arms = [], legs = [];
     for (let t = 0; t < tri.length; t += 3) {
       const vs = [tri[t], tri[t + 1], tri[t + 2]];
@@ -626,8 +676,9 @@
   }
 
   // ---- posing the bones (matrices in the picture's pixels)
-  function bonesFor(rg, P, dir, far) {
-    const { J, Hb, bi, view } = rg;
+  function bonesFor(rg, P, dir, far, J) {
+    const { Hb, bi, view } = rg;
+    J = J || rg.J;
     const M = new Array(rg.bones.length).fill(I);
     const B = rg.pr.box.B;
     if (view === 'side') {
@@ -652,6 +703,7 @@
       const ua = mul(Tm(sh[0] - J.sh[0], sh[1] - J.sh[1]), about(Rm(-a1), J.sh));
       const el = ap(ua, J.el);
       M[bi.ua] = ua; M[bi.fa] = mul(Tm(el[0] - J.el[0], el[1] - J.el[1]), about(Rm(-a2), J.el));
+      M[bi.hd] = M[bi.fa]; M[bi.f] = M[bi.sn];
       return M;
     }
     // front and back
@@ -709,7 +761,76 @@
       M[bi['ua' + s]] = ua; M[bi['fa' + s]] = fa;
     };
     arm(P.arms[0], 'L'); arm(P.arms[1], 'R');
+    M[bi.hdL] = M[bi.faL]; M[bi.hdR] = M[bi.faR]; M[bi.fL] = M[bi.snL]; M[bi.fR] = M[bi.snR];
     return M;
+  }
+
+  // ---- reshaping: every bone's part of the picture is stretched along and across its bone, the body is widened or
+  // narrowed by height (chest, waist, hips, neck), the head grows from the neck and its hair from the head's middle;
+  // then everything is moved so the feet stay on the ground. Kept per rig until the proportions change.
+  const lerp = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
+  const Sc = (k) => [k, 0, 0, k, 0, 0];
+  const scaleAx = (u, al, ac) => { const vx = -u[1], vy = u[0]; return [al * u[0] * u[0] + ac * vx * vx, al * u[0] * u[1] + ac * vx * vy, al * u[0] * u[1] + ac * vx * vy, al * u[1] * u[1] + ac * vy * vy, 0, 0]; };
+  function shapeRig(rg, sh) {
+    const key = JSON.stringify(sh);
+    if (rg.shapeKey === key) return rg.shaped;
+    const { J, view, bi, nV, pos, wIdx } = rg, B = rg.pr.box.B, side = view === 'side';
+    const thick = 0.8 + 0.4 * sh.musc, chestK = sh.chest * (1 + (sh.musc - 0.5) * 0.2);
+    const P = side ? J.hip : J.pelvis;
+    const yN = J.neck[1], yP = P[1], yS = side ? J.sh[1] : (J.shL[1] + J.shR[1]) / 2, yW = (yS + yP) / 2;
+    const cxAt = (y) => lerp(J.neck[0], P[0], (y - yN) / Math.max(1, yP - yN));
+    const yS2 = yP + (yS - yP) * sh.torso;
+    const vy = (y) => (y >= yP ? y : y >= yS ? yP + (y - yP) * sh.torso : yS2 + (y - yS) * sh.neckLen);
+    const wAt = (y) => (y >= yP ? sh.hips : y >= yW ? lerp(sh.waist, sh.hips, (y - yW) / Math.max(1, yP - yW)) : y >= yS ? lerp(chestK, sh.waist, (y - yS) / Math.max(1, yW - yS)) : lerp(sh.neckW, chestK, (y - yN) / Math.max(1, yS - yN)));
+    const body = (p) => { const c = cxAt(p[1]); return [c + (p[0] - c) * wAt(p[1]), vy(p[1])]; };
+    const neck2 = body(J.neck), hc = J.head, R = Math.max(1, Math.hypot(hc[0] - J.neck[0], hc[1] - J.neck[1]));
+    const headFn = (p) => {
+      const dx = p[0] - hc[0], dy = p[1] - hc[1], d = Math.hypot(dx, dy);
+      const top = p[1] <= hc[1] ? 1 : 1 - sstep(hc[1], J.neck[1], p[1]);
+      const f = 1 + (sh.hair - 1) * sstep(R * 0.55, R * 1.05, d) * top;
+      return [neck2[0] + (hc[0] + dx * f - J.neck[0]) * sh.head, neck2[1] + (hc[1] + dy * f - J.neck[1]) * sh.head];
+    };
+    const fn = new Array(rg.bones.length).fill(body);
+    fn[bi.head] = headFn;
+    const J2 = { neck: neck2, head: headFn(J.head) };
+    const affine = (M) => (p) => ap(M, p);
+    const armChain = (s, ua, fa, hd) => {
+      const s0 = J['sh' + s], e0 = J['el' + s], h0 = J['ha' + s], s1 = body(s0);
+      const e1 = [s1[0] + (e0[0] - s0[0]) * sh.upperArm, s1[1] + (e0[1] - s0[1]) * sh.upperArm];
+      const h1 = [e1[0] + (h0[0] - e0[0]) * sh.lowerArm, e1[1] + (h0[1] - e0[1]) * sh.lowerArm];
+      fn[ua] = affine(mul(Tm(s1[0] - s0[0], s1[1] - s0[1]), about(scaleAx(unit(s0, e0), sh.upperArm, thick), s0)));
+      fn[fa] = affine(mul(Tm(e1[0] - e0[0], e1[1] - e0[1]), about(scaleAx(unit(e0, h0), sh.lowerArm, thick), e0)));
+      fn[hd] = affine(mul(Tm(h1[0] - h0[0], h1[1] - h0[1]), about(Sc(sh.hands), h0)));
+      J2['sh' + s] = s1; J2['el' + s] = e1; J2['ha' + s] = h1;
+    };
+    const legChain = (hipN, knN, ftN, th, sn, f) => {
+      const h0 = J[hipN], k0 = J[knN], f0 = J[ftN];
+      const h1 = side ? h0.slice() : [P[0] + (h0[0] - P[0]) * sh.hips, h0[1]];
+      const k1 = [h1[0] + (k0[0] - h0[0]) * sh.upperLeg, h1[1] + (k0[1] - h0[1]) * sh.upperLeg];
+      const f1 = [k1[0] + (f0[0] - k0[0]) * sh.lowerLeg, k1[1] + (f0[1] - k0[1]) * sh.lowerLeg];
+      fn[th] = affine(mul(Tm(h1[0] - h0[0], h1[1] - h0[1]), about(scaleAx(unit(h0, k0), sh.upperLeg, thick), h0)));
+      fn[sn] = affine(mul(Tm(k1[0] - k0[0], k1[1] - k0[1]), about(scaleAx(unit(k0, f0), sh.lowerLeg, thick), k0)));
+      fn[f] = affine(mul(Tm(f1[0] - f0[0], f1[1] - f0[1]), about(Sc(sh.feet), [f0[0], B])));
+      J2[hipN] = h1; J2[knN] = k1; J2[ftN] = f1;
+      return f1[1] - f0[1];
+    };
+    let drop;
+    if (side) {
+      armChain('', bi.ua, bi.fa, bi.hd);
+      drop = legChain('hip', 'kn', 'ft', bi.th, bi.sn, bi.f);
+    } else {
+      armChain('L', bi.uaL, bi.faL, bi.hdL); armChain('R', bi.uaR, bi.faR, bi.hdR);
+      J2.pelvis = P.slice();
+      drop = Math.max(legChain('hipL', 'knL', 'ftL', bi.thL, bi.snL, bi.fL), legChain('hipR', 'knR', 'ftR', bi.thR, bi.snR, bi.fR));
+    }
+    const out = new Float32Array(nV * 6);
+    for (let i = 0; i < nV; i++) {
+      const p = [pos[i * 2], pos[i * 2 + 1]];
+      for (let k = 0; k < 3; k++) { const q = fn[wIdx[i * 3 + k]](p); out[(i * 3 + k) * 2] = q[0]; out[(i * 3 + k) * 2 + 1] = q[1] - drop; }
+    }
+    for (const n of Object.keys(J2)) J2[n] = [J2[n][0], J2[n][1] - drop];
+    rg.shapeKey = key; rg.shaped = { pos: out, J: J2 };
+    return rg.shaped;
   }
 
   // ---- drawing with WebGL
@@ -747,21 +868,20 @@
     }
     return small ? t.small : t.big;
   }
-  const skinned = (rg, M, place) => {
+  const skinned = (rg, M, place, SP) => {
     const out = new Float32Array(rg.nV * 2);
     for (let i = 0; i < rg.nV; i++) {
-      const x = rg.pos[i * 2], y = rg.pos[i * 2 + 1];
       let sx = 0, sy = 0;
-      for (let k = 0; k < 3; k++) { const w = rg.wVal[i * 3 + k]; if (!w) continue; const m = M[rg.wIdx[i * 3 + k]]; sx += w * (m[0] * x + m[2] * y + m[4]); sy += w * (m[1] * x + m[3] * y + m[5]); }
+      for (let k = 0; k < 3; k++) { const w = rg.wVal[i * 3 + k]; if (!w) continue; const m = M[rg.wIdx[i * 3 + k]], x = SP[(i * 3 + k) * 2], y = SP[(i * 3 + k) * 2 + 1]; sx += w * (m[0] * x + m[2] * y + m[4]); sy += w * (m[1] * x + m[3] * y + m[5]); }
       out[i * 2] = place.cx + (sx - place.mx) * place.k * place.mir; out[i * 2 + 1] = place.gy + (sy - place.by) * place.k;
     }
     return out;
   };
   // Draws a rig into a 2D canvas (already holding the ground), w x h, with the figure's height Ht and feet at gy.
-  function drawRig(g, w, h, rg, P, dir, Ht, gy, still) {
+  function drawRig(g, w, h, rg, P, dir, Ht, gy, still, sh) {
     if (!gl || !prog) return false;
     if (glc.width < w || glc.height < h) { glc.width = Math.max(glc.width, w); glc.height = Math.max(glc.height, h); }
-    const { J } = rg, box = rg.pr.box;
+    const sd = shapeRig(rg, sh || shapeOf('')), J = sd.J, box = rg.pr.box;
     const mx = rg.view === 'side' ? J.hip[0] : (J.ftL[0] + J.ftR[0]) / 2;
     const k = Ht / rg.Hb;
     const mir = dir === 'left' ? -1 : 1;
@@ -773,17 +893,17 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf); gl.bufferData(gl.ARRAY_BUFFER, rg.uv, gl.STATIC_DRAW); gl.enableVertexAttribArray(aUV); gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 0, 0);
     const pass = (M, idx, shadeK) => {
       if (!idx.length) return;
-      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, skinned(rg, M, place), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, skinned(rg, M, place, sd.pos), gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.DYNAMIC_DRAW);
       gl.uniform1f(uShade, shadeK); gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
     };
     if (still) pass(new Array(rg.bones.length).fill(I), rg.tri, 1);
     else if (rg.view === 'side') {
-      const far = bonesFor(rg, P, dir, true);
+      const far = bonesFor(rg, P, dir, true, J);
       pass(far, rg.arms, 0.72); pass(far, rg.legs, 0.72);
-      const near = bonesFor(rg, P, dir, false);
+      const near = bonesFor(rg, P, dir, false, J);
       pass(near, rg.body, 1); pass(near, rg.arms, 1);
-    } else pass(bonesFor(rg, P, dir, false), rg.tri, 1);
+    } else pass(bonesFor(rg, P, dir, false, J), rg.tri, 1);
     gl.disable(gl.SCISSOR_TEST);
     g.drawImage(glc, 0, glc.height - h, w, h, 0, 0, w, h);
     return true;
@@ -801,14 +921,15 @@
     ground(g, W, H, gy, opts.big);
     const P = pose(dl, moveKey(), p, t);
     const b = BUILD[c.build] || BUILD.adult;
-    const Ht = H * opts.scale * b.H;
+    const sh = shapeOf(id);
+    const Ht = H * opts.scale * b.H * sh.height;
     shadow(g, W / 2, gy, H * opts.scale);
     if (P.sit) mount(g, W / 2, gy, Ht, dir === 'left' || dir === 'right', dir === 'up', P.lift, dir === 'left');
     const view = VIEW_OF[dir];
     const rg = gl && prog ? rigFor(id, view) : null;
-    if (rg && drawRig(g, W, H, rg, P, dir, Ht, gy, false)) return { kind: 'pic', view };
+    if (rg && drawRig(g, W, H, rg, P, dir, Ht, gy, false, sh)) return { kind: 'pic', view };
     const o = g;
-    standIn(o, W, H, c, P, dir, { scale: opts.scale, ground: opts.ground, outline: opts.outline });
+    standIn(o, W, H, c, P, dir, { scale: opts.scale, ground: opts.ground, outline: opts.outline }, sh);
     return { kind: picsOf(id)[view] ? 'wait' : 'stand', view };
   }
 
@@ -954,7 +1075,7 @@
   function drawStrip() {
     const dir = dirAt(performance.now() / 1000); stripDir = dir;
     const walking = ui.move === 'walk' || ui.move === 'run';
-    stripCv.forEach((s, i) => { drawTrainer(s.cv, i / 8, i * 0.4, { scale: 0.84, ground: 0.93, outline: 1.4, big: false, dir }); s.cap.textContent = walking ? `Frame ${SHEET[i]}` : `${i + 1}`; });
+    stripCv.forEach((s, i) => { drawTrainer(s.cv, i / 8, i * 0.4, { scale: 0.72, ground: 0.93, outline: 1.4, big: false, dir }); s.cap.textContent = walking ? `Frame ${SHEET[i]}` : `${i + 1}`; });
     $('waStripH').textContent = walking ? (ui.move === 'run' ? 'The 8 Running Frames' : 'The 8 Stride Frames') : 'Eight Moments Of This Move';
   }
 
@@ -966,9 +1087,9 @@
     const t = (now - t0) / 1000, dl = dialsOf(ui.who);
     const cyc = (1.6 - (dl.speed / 100) * 1.0) * (ui.move === 'run' ? 0.6 : ui.move === 'ride' ? 0.7 : 1);
     const p = (t / cyc) % 1, dir = dirAt(t);
-    const what = drawTrainer(big, p, t, { scale: 0.82, ground: 0.9, outline: 3 * dpr, big: true, dir });
-    drawTrainer(g1, p, t, { scale: 0.86, ground: 0.93, outline: 1, big: false, dir });
-    drawTrainer(g2, p, t, { scale: 0.86, ground: 0.93, outline: 1, big: false, dir });
+    const what = drawTrainer(big, p, t, { scale: 0.7, ground: 0.9, outline: 3 * dpr, big: true, dir });
+    drawTrainer(g1, p, t, { scale: 0.72, ground: 0.93, outline: 1, big: false, dir });
+    drawTrainer(g2, p, t, { scale: 0.72, ground: 0.93, outline: 1, big: false, dir });
     drawNow(p, t, dir);
     const vName = { front: 'Front', back: 'Back', side: 'Side' }[what.view];
     tag.textContent = what.kind === 'pic' ? `${vName} Picture` : what.kind === 'wait' ? 'Loading The Picture…' : `Stand-In · No ${vName} Picture`;
@@ -1054,6 +1175,33 @@
     const st = styleOf(dl);
     document.querySelectorAll('#waStyles .wa-style').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === st ? 'true' : 'false'));
   }
+  // the body's proportions
+  for (const [k, s] of Object.entries(BODIES)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'wa-style'; b.dataset.k = k;
+    b.innerHTML = `<b>${s.label}</b><span>${s.hint}</span>`;
+    b.addEventListener('click', () => { entry(ui.who).shape = { ...s.v }; changedShape(); });
+    $('waBodies').appendChild(b);
+  }
+  { let grp = '';
+    for (const d of SHAPES) {
+      if (d.g !== grp) { grp = d.g; const h = document.createElement('h3'); h.className = 'wa-h3'; h.textContent = grp; $('waShape').appendChild(h); }
+      const el = document.createElement('div'); el.className = 'wa-dial';
+      el.innerHTML = `<div class="wa-dial-top"><label for="waS_${d.k}">${d.label}</label><em id="waSV_${d.k}"></em></div><input type="range" id="waS_${d.k}" min="${d.min}" max="${d.max}" step="1"><div class="wa-dial-ends"><span>${d.lo}</span><span>${d.hi}</span></div>`;
+      el.querySelector('input').addEventListener('input', (e) => { entry(ui.who).shape = { ...shapeVals(ui.who), [d.k]: +e.target.value }; changedShape(true); });
+      $('waShape').appendChild(el);
+    } }
+  const pct = (d, v) => (d.plain ? String(v) : `${v}%`);
+  function syncShape(fromSlider) {
+    const sv = shapeVals(ui.who);
+    for (const d of SHAPES) {
+      if (!fromSlider) $('waS_' + d.k).value = sv[d.k];
+      const em = $('waSV_' + d.k); em.textContent = sv[d.k] === d.def ? pct(d, sv[d.k]) : `${pct(d, sv[d.k])} (Normal ${pct(d, d.def)})`; em.className = sv[d.k] === d.def ? 'def' : '';
+    }
+    const bd = bodyOf(sv);
+    document.querySelectorAll('#waBodies .wa-style').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === bd ? 'true' : 'false'));
+  }
+  function changedShape(fromSlider) { syncShape(fromSlider); renderChips(); prompt(); drawStrip(); save(); }
+  $('waShapeReset').addEventListener('click', () => { entry(ui.who).shape = { ...SHAPE_DEF }; changedShape(); });
   $('waAll').addEventListener('click', () => { const v = dialsOf(ui.who); for (const id of allIds()) entry(id).dials = { ...v }; changedDials(); });
   $('waReset').addEventListener('click', () => { const c = entry(ui.who); c.dials = { ...DEF }; c.note = ''; $('waNote').value = ''; changedDials(); });
   $('waNote').addEventListener('input', (e) => { entry(ui.who).note = e.target.value.slice(0, 600); renderChips(); prompt(); save(); });
@@ -1186,6 +1334,9 @@
     for (const l of lines) {
       const bits = [];
       if (!allSame && l.s) bits.push(l.s);
+      const sv = shapeVals(l.id), bd = bodyOf(sv);
+      const sp = SHAPES.filter((d) => sv[d.k] !== d.def).map((d) => { const v = sv[d.k], r = Math.abs(v - d.def) / (d.max - d.min); return `${r >= 0.3 ? 'much ' : r < 0.1 ? 'slightly ' : ''}${v > d.def ? d.up : d.down} (${d.label.toLowerCase()} ${pct(d, v)}, normal ${pct(d, d.def)})`.replace(/^(much|slightly) a /, 'a $1 '); });
+      if (sp.length) bits.push(`Proportions${bd && bd !== 'natural' ? ` (${BODIES[bd].label.toLowerCase()} build)` : ''}: ${sp.join(', ')}`);
       if (l.n) bits.push('Also: ' + l.n.replace(/[.\s]+$/, ''));
       const pv = VIEWS.filter(([v]) => l.pics[v]).map(([v, label]) => `${label.toLowerCase()} ${location.origin}${l.pics[v].url}${v === 'side' ? ` (facing ${l.pics[v].faces || 'right'})` : ''}`);
       if (pv.length) bits.push(`Base pictures, with their joints placed on this page: ${pv.join('; ')}`);
@@ -1216,7 +1367,7 @@
     $('waNote').value = (S.chars[ui.who] && S.chars[ui.who].note) || '';
     $('waDel').hidden = !S.added.some((a) => a.id === ui.who);
     document.querySelectorAll('#waExtras input').forEach((i) => { i.checked = S.extras.includes(i.dataset.k); });
-    syncDials(); syncSegs(); renderChips(); renderPics(); prompt(); drawStrip();
+    syncDials(); syncShape(); syncSegs(); renderChips(); renderPics(); prompt(); drawStrip();
     if (!ui.playing) frame(performance.now());
   }
   if (!gl || !prog) { const e = $('waErr'); e.textContent = 'This browser can\'t move pictures (WebGL is off). The stand-in figure still shows the dials.'; e.hidden = false; }
