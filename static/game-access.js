@@ -9,7 +9,9 @@
   lib.assets = lib.assets || [];
 
   const KINDS = [['character', 'Character', 'Characters'], ['building', 'Building', 'Buildings'], ['tree', 'Tree', 'Trees'], ['prop', 'Prop', 'Props'], ['ground', 'Ground', 'Grounds']];
-  const DIRS = [['down', 'Down'], ['up', 'Up'], ['left', 'Left'], ['right', 'Right'], ['down-right', 'Down-Right'], ['down-left', 'Down-Left'], ['up-right', 'Up-Right'], ['up-left', 'Up-Left'], ['none', 'Not Used']];
+  const DIRS8 = [['down', 'Down'], ['up', 'Up'], ['left', 'Left'], ['right', 'Right'], ['down-right', 'Down-Right'], ['down-left', 'Down-Left'], ['up-right', 'Up-Right'], ['up-left', 'Up-Left']];
+  // (release 66: a row can be seen from above: raised 25 degrees or high 50)
+  const DIRS = [...DIRS8, ...DIRS8.map(([k, l]) => [`${k}@25`, `${l}, Raised`]), ...DIRS8.map(([k, l]) => [`${k}@50`, `${l}, High`]), ['none', 'Not Used']];
   const SIZE = { character: 1.25, building: 5, tree: 3, prop: 1, ground: 4 };
   const CYCLE = [1, 5, 6, 7, 2, 8, 9, 10];
   // The sheet layouts a character can have.
@@ -17,6 +19,7 @@
     single: { label: 'Single Picture', cols: 1, rows: 1, dirs: ['down'], walk: [], run: [], idle: 0, fps: 8 },
     game4: { label: 'Game Sheet: 4 Directions', cols: 12, rows: 4, dirs: ['down', 'up', 'left', 'right'], walk: CYCLE, run: CYCLE, idle: 0, fps: 10 },
     game8: { label: 'Game Sheet: 8 Directions', cols: 12, rows: 8, dirs: ['down', 'up', 'left', 'right', 'down-right', 'down-left', 'up-right', 'up-left'], walk: CYCLE, run: CYCLE, idle: 0, fps: 10 },
+    game8run3: { label: 'Game Sheet: 8 Directions, Run, 3 Heights', cols: 20, rows: 24, dirs: [...DIRS8.map(([k]) => k), ...DIRS8.map(([k]) => `${k}@25`), ...DIRS8.map(([k]) => `${k}@50`)], walk: CYCLE, run: [12, 13, 14, 15, 16, 17, 18, 19], idle: 0, fps: 10 },
     rpg: { label: 'RPG Sheet: 3 × 4', cols: 3, rows: 4, dirs: ['down', 'left', 'right', 'up'], walk: [0, 1, 2, 1], run: [0, 1, 2, 1], idle: 1, fps: 6 },
     custom: { label: 'Custom' },
   };
@@ -33,6 +36,7 @@
     const r = w / h;
     if (Math.abs(r - (12 * 64) / (4 * 80)) < 0.02) return 'game4';
     if (Math.abs(r - (12 * 64) / (8 * 80)) < 0.02) return 'game8';
+    if (Math.abs(r - (20 * 64) / (24 * 80)) < 0.02) return 'game8run3';
     return 'single';
   }
   const proper = (s) => s.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().replace(/\s+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 40) || 'New Upload';
@@ -125,6 +129,13 @@
     })));
     top.append(field(a.kind === 'ground' ? 'Squares Per Picture' : 'Height In Squares', num(a.size, 0.05, 0.2, 30, (v) => { a.size = v; save(); })));
     body.append(top);
+    if (a.kind === 'character') {
+      // how far one walking cycle (two steps) and one running cycle carry them: the game moves them by their steps
+      const st = el('div', 'gx-row');
+      st.append(field('Walk Stride (Squares)', num(a.stride || 0, 0.01, 0, 10, (v) => { a.stride = v; save(); })));
+      st.append(field('Run Stride (Squares)', num(a.runStride || 0, 0.01, 0, 10, (v) => { a.runStride = v; save(); })));
+      body.append(st);
+    }
     if (a.kind === 'character' && a.url) {
       const lay = layoutOf(a), more = el('div', 'gx-row gx-sheet');
       body.append(el('div', 'gx-row').appendChild(field('Sheet Layout', select(Object.entries(LAYOUTS).map(([k, L]) => [k, L.label]), lay, (v) => {
@@ -133,7 +144,7 @@
       }))).parentNode);
       if (lay === 'custom') {
         more.append(field('Columns', num(a.cols, 1, 1, 32, (v) => { a.cols = v; fixDirs(a); draw(); save(); })));
-        more.append(field('Rows', num(a.rows, 1, 1, 16, (v) => { a.rows = v; fixDirs(a); draw(); save(); })));
+        more.append(field('Rows', num(a.rows, 1, 1, 32, (v) => { a.rows = v; fixDirs(a); draw(); save(); })));
         more.append(field('Walk Frames', text(a.walk.join(', '), (v) => { a.walk = frames(v); save(); }, '1, 2, 3')));
         more.append(field('Run Frames', text(a.run.join(', '), (v) => { a.run = frames(v); save(); }, 'Same As Walk')));
         more.append(field('Standing Frame', num(a.idle, 1, 0, 31, (v) => { a.idle = v; save(); })));
@@ -156,7 +167,7 @@
     return c;
   }
   function fixDirs(a) {
-    a.cols = Math.max(1, Math.min(32, a.cols | 0)); a.rows = Math.max(1, Math.min(16, a.rows | 0));
+    a.cols = Math.max(1, Math.min(32, a.cols | 0)); a.rows = Math.max(1, Math.min(32, a.rows | 0));
     a.dirs = a.dirs.slice(0, a.rows); while (a.dirs.length < a.rows) a.dirs.push(a.dirs.length ? 'none' : 'down');
   }
   function fileButton(label, accept, use) {

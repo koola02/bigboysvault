@@ -21,7 +21,8 @@ use serde_json::json;
 
 const KEY: &str = "draft_game";
 pub const KINDS: [&str; 5] = ["character", "building", "tree", "prop", "ground"];
-/// The directions a sheet's rows can face ("none": a row the game doesn't use).
+/// The directions a sheet's rows can face ("none": a row the game doesn't use). A row seen from above has its camera
+/// height after an @, in degrees: "down@25" (release 66).
 pub const DIRS: [&str; 9] = ["down", "up", "left", "right", "down-right", "down-left", "up-right", "up-left", "none"];
 /// The most things the library keeps.
 const MAX_ASSETS: usize = 120;
@@ -50,6 +51,17 @@ pub struct Asset {
     pub run: Vec<u32>,
     pub idle: u32,
     pub fps: u32,
+    /// How far one walking cycle (two steps) carries the character, and one running cycle, in map squares; 0 when
+    /// not known. The game moves them by their steps, so the feet never slide (release 66).
+    pub stride: f64,
+    #[serde(rename = "runStride")]
+    pub run_stride: f64,
+}
+
+/// A row's direction: one of `DIRS`, with a camera height (1 to 89 degrees) after an @ if it is seen from above.
+fn dir_ok(d: &str) -> bool {
+    let (base, up) = d.split_once('@').map_or((d, None), |(b, u)| (b, Some(u)));
+    DIRS.contains(&base) && up.is_none_or(|u| base != "none" && u.parse::<u32>().is_ok_and(|n| (1..90).contains(&n)))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -95,10 +107,10 @@ impl Asset {
         self.size = if self.size.is_finite() && self.size > 0.0 { (self.size.clamp(lo, hi) * 100.0).round() / 100.0 } else { def };
         if self.kind == "character" {
             self.cols = self.cols.clamp(1, 32);
-            self.rows = self.rows.clamp(1, 16);
+            self.rows = self.rows.clamp(1, 32);
             self.dirs.truncate(self.rows as usize);
             for d in &mut self.dirs {
-                if !DIRS.contains(&d.as_str()) {
+                if !dir_ok(d) {
                     *d = "none".into();
                 }
             }
@@ -112,7 +124,11 @@ impl Asset {
             }
             self.idle = self.idle.min(cols - 1);
             self.fps = self.fps.clamp(1, 30);
+            for v in [&mut self.stride, &mut self.run_stride] {
+                *v = if v.is_finite() && *v > 0.0 { (v.clamp(0.1, 10.0) * 1000.0).round() / 1000.0 } else { 0.0 };
+            }
         } else {
+            (self.stride, self.run_stride) = (0.0, 0.0);
             (self.cols, self.rows, self.idle, self.fps) = (1, 1, 0, 8);
             self.dirs.clear();
             self.walk.clear();
@@ -311,8 +327,21 @@ mod tests {
         assert_eq!(kai.size, 6.0, "a person's size kept within its range");
         assert_eq!(kai.dirs, ["down", "none", "none"], "one direction a row, unknown ones unused");
         assert_eq!((kai.walk.clone(), kai.idle, kai.fps), (vec![1, 5], 11, 1));
+        assert_eq!((kai.stride, kai.run_stride), (0.0, 0.0), "no strides given: not known");
         let shop = &lib.assets[1];
         assert_eq!((shop.model.as_str(), shop.size, shop.cols, shop.walk.len()), ("/uploads/dg-shop.glb", 5.0, 1, 0));
+    }
+
+    /// Release 66: rows seen from above ("down@25"), and the strides the game moves a character by.
+    #[test]
+    fn rows_from_above_and_strides() {
+        let raw = r#"{"assets":[{"id":"k","kind":"character","name":"Kai","url":"/uploads/dg-k.png","cols":20,"rows":5,
+            "dirs":["down","down@25","up@50","left@90","none@25"],"walk":[1],"stride":0.8814,"runStride":-2}]}"#;
+        let lib = serde_json::from_str::<Library>(raw).unwrap().clean();
+        let a = &lib.assets[0];
+        assert_eq!(a.dirs, ["down", "down@25", "up@50", "none", "none"]);
+        assert_eq!((a.stride, a.run_stride), (0.881, 0.0));
+        assert!(serde_json::to_string(a).unwrap().contains("\"runStride\":0.0"));
     }
 
     #[test]

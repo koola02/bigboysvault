@@ -85,9 +85,17 @@
   const NAMES8 = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
   function charOf(a) {
     const img = a.builtin || pic(a.url);
-    const dirs = {}; (a.dirs || ['down']).forEach((d, i) => { if (d && d !== 'none' && !(d in dirs)) dirs[d] = i; });
-    if (!Object.keys(dirs).length) dirs.down = 0;
-    return { id: a.id, name: a.name || 'Character', img, model: a.model || '', cols: a.cols || 1, rows: a.rows || 1, dirs, walk: (a.walk && a.walk.length ? a.walk : null), run: (a.run && a.run.length ? a.run : null), idle: a.idle || 0, fps: a.fps || 10, size: a.size || 1.25, asset: a };
+    // its rows by camera height (release 66: "down@25" is down seen from 25 degrees up) and direction
+    const byElev = {};
+    (a.dirs || ['down']).forEach((d, i) => {
+      if (!d || d.startsWith('none')) return;
+      const [base, up] = d.split('@'), e = Number(up) || 0;
+      byElev[e] = byElev[e] || {};
+      if (!(base in byElev[e])) byElev[e][base] = i;
+    });
+    if (!Object.keys(byElev).length) byElev[0] = { down: 0 };
+    const elevs = Object.keys(byElev).map(Number).sort((x, y) => x - y);
+    return { id: a.id, name: a.name || 'Character', img, model: a.model || '', cols: a.cols || 1, rows: a.rows || 1, byElev, elevs, dirs: byElev[elevs[0]], walk: (a.walk && a.walk.length ? a.walk : null), run: (a.run && a.run.length ? a.run : null), idle: a.idle || 0, fps: a.fps || 10, size: a.size || 1.25, stride: a.stride || 0, runStride: a.runStride || 0, asset: a };
   }
   const CHARS = LIB.filter((a) => a.kind === 'character').map(charOf);
   if (!CHARS.length) CHARS.push(charOf({ id: 'standin', name: 'Stand-In', builtin: standInSheet(), cols: 9, rows: 4, dirs: ['down', 'up', 'left', 'right'], walk: [0, 1, 2, 3, 4, 5, 6, 7], run: [0, 1, 2, 3, 4, 5, 6, 7], idle: 8, fps: 10, size: 1.25 }));
@@ -100,24 +108,27 @@
   const PROPS = thingsOf('prop', standInLamp, 'Stand-In Lamp', 2);
   const GROUNDS = thingsOf('ground', standInGround, 'Grass', 4);
 
-  // Which row and frame of a character's sheet: `dir` one of eight, `move` stand, walk, run or jump.
-  function rowFor(c, dir) {
-    if (dir in c.dirs) return { row: c.dirs[dir], flip: false };
+  // Which row and frame of a character's sheet: `dir` one of eight, `move` stand, walk, run or jump, `elev` the camera's
+  // height in degrees (the nearest the sheet has), `cyc` how far through its stride cycle it is (from the ground covered).
+  const elevOf = (c, elev) => c.elevs.reduce((best, e) => (Math.abs(e - elev) < Math.abs(best - elev) ? e : best), c.elevs[0]);
+  function rowFor(c, dir, elev = 0) {
+    const dirs = c.byElev ? c.byElev[elevOf(c, elev)] : c.dirs;
+    if (dir in dirs) return { row: dirs[dir], flip: false };
     const mirror = { left: 'right', right: 'left', 'down-left': 'down-right', 'down-right': 'down-left', 'up-left': 'up-right', 'up-right': 'up-left' };
     const side = dir.includes('left') ? 'left' : dir.includes('right') ? 'right' : '';
     const vert = dir.startsWith('down') ? 'down' : dir.startsWith('up') ? 'up' : '';
-    if (mirror[dir] && mirror[dir] in c.dirs) return { row: c.dirs[mirror[dir]], flip: true };
-    if (side && side in c.dirs) return { row: c.dirs[side], flip: false };
-    if (side && mirror[side] in c.dirs) return { row: c.dirs[mirror[side]], flip: true };
-    if (vert && vert in c.dirs) return { row: c.dirs[vert], flip: false };
-    const any = c.dirs.down ?? Object.values(c.dirs)[0];
+    if (mirror[dir] && mirror[dir] in dirs) return { row: dirs[mirror[dir]], flip: true };
+    if (side && side in dirs) return { row: dirs[side], flip: false };
+    if (side && mirror[side] in dirs) return { row: dirs[mirror[side]], flip: true };
+    if (vert && vert in dirs) return { row: dirs[vert], flip: false };
+    const any = dirs.down ?? Object.values(dirs)[0];
     return { row: any, flip: side === 'left' };
   }
-  function frameOf(c, dir, move, t) {
-    const { row, flip } = rowFor(c, dir);
+  function frameOf(c, dir, move, t, elev = 0, cyc = null) {
+    const { row, flip } = rowFor(c, dir, elev);
     let f = c.idle;
     const list = move === 'run' ? (c.run || c.walk) : c.walk;
-    if ((move === 'walk' || move === 'run') && list) f = list[Math.floor(t * c.fps * (move === 'run' ? 1.6 : 1)) % list.length];
+    if ((move === 'walk' || move === 'run') && list) f = list[(cyc != null ? Math.floor((((cyc % 1) + 1) % 1) * list.length) : Math.floor(t * c.fps * (move === 'run' ? 1.6 : 1))) % list.length];
     else if (move === 'jump' && list) f = list[Math.floor(list.length / 4) % list.length];
     const iw = wOf(c.img), ih = hOf(c.img), sw = iw / c.cols, sh = ih / c.rows;
     return { sx: Math.min(f, c.cols - 1) * sw, sy: row * sh, sw, sh, flip };
@@ -179,9 +190,9 @@
 
   // ------------------------------------------------------------------ what is kept between visits
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
-  const opt = { mode: ['map', '3d', 'side', 'show'].includes(SAVED.mode) ? SAVED.mode : 'map', walkers: SAVED.walkers !== false, grid: !!SAVED.grid, tod: ['day', 'sunset', 'night'].includes(SAVED.tod) ? SAVED.tod : 'day', zoom: 1 };
+  const opt = { mode: ['map', '3d', 'side', 'show'].includes(SAVED.mode) ? SAVED.mode : 'map', walkers: SAVED.walkers !== false, grid: !!SAVED.grid, tod: ['day', 'sunset', 'night'].includes(SAVED.tod) ? SAVED.tod : 'day', view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1 };
   let me = CHARS.find((c) => c.id === SAVED.char) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ mode: opt.mode, walkers: opt.walkers, grid: opt.grid, tod: opt.tod, char: me.id })); } catch (_) { /* private browsing */ } };
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ mode: opt.mode, walkers: opt.walkers, grid: opt.grid, tod: opt.tod, view: opt.view, char: me.id })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player and the walkers
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: Math.PI / 2, move: 'stand', t: 0 };
@@ -202,9 +213,9 @@
     if (!w.goal) { const r = Math.random; w.goal = [Math.max(1, Math.min(WORLD.w - 1, w.home[0] + (r() - 0.5) * 16)), Math.max(1, Math.min(WORLD.h - 1, w.home[1] + (r() - 0.5) * 16))]; }
     const dx = w.goal[0] - w.x, dy = w.goal[1] - w.y, d = Math.hypot(dx, dy);
     if (d < 0.3) { w.goal = null; w.wait = 1 + Math.random() * 3; return; }
-    const sp = 2.2, px = w.x, py = w.y;
+    const sp = speedOf(w.c, false), px = w.x, py = w.y;
     w.x += (dx / d) * sp * dt; w.y += (dy / d) * sp * dt; w.face = Math.atan2(dy, dx); w.move = 'walk';
-    collide(w);
+    collide(w); stepCycle(w, Math.hypot(w.x - px, w.y - py), false, dt);
     if (Math.hypot(w.x - px, w.y - py) < sp * dt * 0.3) { w.goal = null; w.wait = 0.5; }
   }
 
@@ -262,12 +273,21 @@
 
   // ------------------------------------------------------------------ the player moves (map squares; 3D World turns the D-pad by its camera)
   const WALK = 3.2, RUN = 6.2, JUMP = 7.4, GRAV = 24;
+  // Release 66 (the owner: "Change the speed for walking that matches their actual steps - theyre currently looking
+  // like gliding"): a character with known strides walks at 1.1 stride cycles a second and runs at 1.6, and its
+  // animation goes by the ground it covers, so the feet never slide. Without strides, the old speeds and its own fps.
+  const WALK_CAD = 1.1, RUN_CAD = 1.6;
+  const speedOf = (c, run) => (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
+  function stepCycle(e, dist, run, dt) {
+    const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
+    e.cyc = (e.cyc || 0) + (st ? dist / st : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
+  }
   let view3d = null;
   function stepPlayer(dt) {
     let [ix, iy] = inputVec();
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
-    const moving = ix || iy, sp = runOn() ? RUN : WALK;
-    if (moving) { P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix); collide(P); }
+    const moving = ix || iy, sp = speedOf(P.c, runOn());
+    if (moving) { const ox = P.x, oy = P.y; P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix); collide(P); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt); }
     if (jumpQueued && P.z <= 0) P.vz = JUMP;
     jumpQueued = false;
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
@@ -287,9 +307,10 @@
   const TINT = { day: null, sunset: 'rgba(255, 150, 90, .22)', night: 'rgba(30, 45, 110, .5)' };
   function tint() { if (!TINT[opt.tod]) return; g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = opt.tod === 'night' ? '#4a5a9a' : '#ffc9a0'; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = 'source-over'; g.fillStyle = TINT[opt.tod]; g.globalAlpha = 0.5; g.fillRect(0, 0, VW, VH); g.restore(); }
 
-  function drawPerson(e, sx, sy, S) {
+  const VIEW_ELEV = { level: 0, raised: 25, high: 50 };
+  function drawPerson(e, sx, sy, S, elev = 0) {
     const c = e.c; if (!ready(c.img)) return;
-    const dir = dirOfAngle(e.face), fr = frameOf(c, dir, e.move, e.t), h = c.size * S, w = h * (fr.sw / fr.sh);
+    const dir = dirOfAngle(e.face), fr = frameOf(c, dir, e.move, e.t, elev, e.cyc), h = c.size * S, w = h * (fr.sw / fr.sh);
     const lift = e.z * S;
     g.save(); g.globalAlpha = 0.28 / (1 + e.z * 0.6); g.fillStyle = '#000'; g.beginPath(); g.ellipse(sx, sy, h * 0.2, h * 0.07, 0, 0, Math.PI * 2); g.fill(); g.restore();
     g.save(); g.translate(sx, sy - lift); if (fr.flip) g.scale(-1, 1);
@@ -321,11 +342,12 @@
     const list = [];
     const vis = (x, y, pad) => ox + x * S > -pad && ox + x * S < VW + pad && oy + y * S > -pad && oy + y * S < VH + pad * 3;
     for (const o of WORLD.things) if (vis(o.x, o.y, (o.wsq || 4) * S)) list.push({ y: o.y, draw: () => drawThing(o, ox + o.x * S, oy + o.y * S, S) });
-    if (opt.walkers) for (const w of walkers) if (vis(w.x, w.y, 3 * S)) list.push({ y: w.y, draw: () => drawPerson(w, ox + w.x * S, oy + w.y * S, S) });
-    list.push({ y: P.y, draw: () => drawPerson(P, ox + P.x * S, oy + P.y * S, S) });
+    const el = VIEW_ELEV[opt.view] ?? 25;
+    if (opt.walkers) for (const w of walkers) if (vis(w.x, w.y, 3 * S)) list.push({ y: w.y, draw: () => drawPerson(w, ox + w.x * S, oy + w.y * S, S, el) });
+    list.push({ y: P.y, draw: () => drawPerson(P, ox + P.x * S, oy + P.y * S, S, el) });
     list.sort((a, b) => a.y - b.y).forEach((d) => d.draw());
     // the player shows through what stands in front of them
-    g.save(); g.globalAlpha = 0.35; drawPerson(P, ox + P.x * S, oy + P.y * S, S); g.restore();
+    g.save(); g.globalAlpha = 0.35; drawPerson(P, ox + P.x * S, oy + P.y * S, S, el); g.restore();
     tint();
   }
 
@@ -338,8 +360,8 @@
     for (let x = 0; x < 700; x += 3 + r() * 6) SIDE.scenery.push({ x, t: pool[Math.floor(r() * pool.length)] });
   })();
   function stepSide(dt) {
-    const [ix] = inputVec(), sp = runOn() ? RUN : WALK, prevY = SIDE.y;
-    if (ix) { SIDE.x = Math.max(0.5, SIDE.x + ix * sp * dt); SIDE.face = ix > 0 ? 0 : Math.PI; }
+    const [ix] = inputVec(), sp = speedOf(me, runOn()), prevY = SIDE.y;
+    if (ix) { const ox = SIDE.x, e = { c: me, cyc: SIDE.cyc }; SIDE.x = Math.max(0.5, SIDE.x + ix * sp * dt); SIDE.face = ix > 0 ? 0 : Math.PI; stepCycle(e, Math.abs(SIDE.x - ox), runOn(), dt); SIDE.cyc = e.cyc; }
     const ground = () => { let top = 0; for (const p of SIDE.plats) if (SIDE.x > p.x - 0.2 && SIDE.x < p.x + p.w + 0.2 && prevY >= p.y - 0.05) top = Math.max(top, p.y); return top; };
     if (jumpQueued && SIDE.y <= ground() + 1e-3) SIDE.vy = JUMP * 1.25;
     jumpQueued = false;
@@ -374,13 +396,13 @@
       g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x, y + S * 0.5 - 4, w, 4);
     }
     if (opt.grid) { g.strokeStyle = 'rgba(255,255,255,.25)'; g.beginPath(); for (let x = Math.floor(cam); x < cam + VW / S + 1; x++) { g.moveTo((x - cam) * S, 0); g.lineTo((x - cam) * S, VH); } for (let y = 0; y < 12; y++) { g.moveTo(0, base - y * S); g.lineTo(VW, base - y * S); } g.stroke(); }
-    const e = { c: me, face: SIDE.face, move: SIDE.move, t: SIDE.t, z: 0 };
+    const e = { c: me, face: SIDE.face, move: SIDE.move, t: SIDE.t, z: 0, cyc: SIDE.cyc };
     drawPerson(e, (SIDE.x - cam) * S, base - SIDE.y * S, S);
     tint();
   }
 
   // ------------------------------------------------------------------ Showroom
-  const SHOW = { move: 'walk', bg: 'grass', size: 2, sheet: true, hop: 0 };
+  const SHOW = { move: 'walk', bg: 'grass', size: 2, sheet: true, hop: 0, view: 'level' };
   const showEl = $('dgShow');
   function buildShow() {
     showEl.textContent = ''; showEl.className = `dg-show bg-${SHOW.bg}`;
@@ -389,6 +411,7 @@
     bar.append(nav, seg([['stand', 'Stand'], ['walk', 'Walk'], ['run', 'Run'], ['jump', 'Jump']], () => SHOW.move, (v) => { SHOW.move = v; }),
       seg([['grass', 'Grass'], ['dark', 'Dark'], ['light', 'Light'], ['check', 'Checker']], () => SHOW.bg, (v) => { SHOW.bg = v; showEl.className = `dg-show bg-${v}`; }),
       seg([[1, 'Small'], [2, 'Medium'], [3, 'Large']], () => SHOW.size, (v) => { SHOW.size = v; buildShow(); }),
+      seg([['level', 'Level'], ['raised', 'Raised'], ['high', 'High']], () => SHOW.view, (v) => { SHOW.view = v; buildShow(); }),
       seg([[true, 'Sheet On'], [false, 'Sheet Off']], () => SHOW.sheet, (v) => { SHOW.sheet = v; buildShow(); }));
     showEl.append(bar);
     const grid = el('div', 'dg-show-grid'); SHOW.cells = [];
@@ -396,7 +419,7 @@
     const LABEL = { down: 'Down', up: 'Up', left: 'Left', right: 'Right', 'down-right': 'Down-Right', 'down-left': 'Down-Left', 'up-right': 'Up-Right', 'up-left': 'Up-Left' };
     for (const d of order) {
       const cell = el('div', 'dg-show-cell'), c = canvas(64 * SHOW.size * 2, 80 * SHOW.size * 2);
-      const own = d in me.dirs, via = rowFor(me, d);
+      const ownDirs = me.byElev ? me.byElev[elevOf(me, VIEW_ELEV[SHOW.view])] : me.dirs, own = d in ownDirs, via = rowFor(me, d, VIEW_ELEV[SHOW.view]);
       cell.append(c, el('b', null, own ? LABEL[d] : `${LABEL[d]} (Uses Row ${via.row + 1}${via.flip ? ', Flipped' : ''})`));
       grid.append(cell); SHOW.cells.push({ d, c });
     }
@@ -410,7 +433,7 @@
     const t = performance.now() / 1000;
     for (const { d, c } of SHOW.cells || []) {
       const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); if (!ready(me.img)) continue;
-      const move = SHOW.hop > 0 ? 'jump' : SHOW.move, fr = frameOf(me, d, move, t);
+      const move = SHOW.hop > 0 ? 'jump' : SHOW.move, fr = frameOf(me, d, move, t, VIEW_ELEV[SHOW.view], t * (move === 'run' ? RUN_CAD : WALK_CAD));
       const s = Math.min(c.width / fr.sw, c.height / fr.sh), w = fr.sw * s, h = fr.sh * s, lift = SHOW.hop > 0 ? Math.sin((1 - SHOW.hop / 0.6) * Math.PI) * c.height * 0.12 : 0;
       x.save(); x.translate(c.width / 2, c.height - lift); if (fr.flip) x.scale(-1, 1); x.imageSmoothingQuality = 'high'; x.drawImage(me.img, fr.sx, fr.sy, fr.sw, fr.sh, -w / 2, -h, w, h); x.restore();
     }
@@ -434,7 +457,7 @@
       const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(me.img, 0, 0, c.width, c.height);
       const fw = c.width / me.cols, fh = c.height / me.rows; x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.beginPath();
       for (let i = 1; i < me.cols; i++) { x.moveTo(i * fw, 0); x.lineTo(i * fw, c.height); } for (let j = 1; j < me.rows; j++) { x.moveTo(0, j * fh); x.lineTo(c.width, j * fh); } x.stroke();
-      const fr = frameOf(me, 'down', SHOW.move, t); x.strokeStyle = '#f2c45a'; x.lineWidth = 3; x.strokeRect((fr.sx / iw) * c.width + 1.5, (fr.sy / ih) * c.height + 1.5, fw - 3, fh - 3);
+      const fr = frameOf(me, 'down', SHOW.move, t, VIEW_ELEV[SHOW.view], t * (SHOW.move === 'run' ? RUN_CAD : WALK_CAD)); x.strokeStyle = '#f2c45a'; x.lineWidth = 3; x.strokeRect((fr.sx / iw) * c.width + 1.5, (fr.sy / ih) * c.height + 1.5, fw - 3, fh - 3);
     }
   }
   let showNav = 0;
@@ -491,6 +514,7 @@
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
     row('Walkers', seg([[true, 'On'], [false, 'Off']], () => opt.walkers, (v) => { opt.walkers = v; if (view3d) view3d.refresh(); }));
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
+    row('Map Camera', seg([['level', 'Level'], ['raised', 'Raised'], ['high', 'High']], () => opt.view, (v) => { opt.view = v; }));
     row('Time Of Day', seg([['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']], () => opt.tod, (v) => { opt.tod = v; if (view3d) view3d.refresh(); }));
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
@@ -519,7 +543,7 @@
     if (k === '3d') {
       if (!view3d) {
         try {
-          const mod = await import('/static/draft-3d.js?v=1');
+          const mod = await import('/static/draft-3d.js?v=2');
           view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
           view3d.resize(VW, VH);
         } catch (err) { hint.hidden = false; hint.textContent = '3D Could Not Start On This Device'; console.error(err); }

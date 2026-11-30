@@ -45,7 +45,7 @@ export function start(ctx) {
   function picture(img, h, w) {
     const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2, 0);
     const mat = new THREE.MeshBasicMaterial({ map: tex(img), alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(geo, mat); billboards.push(m); return m;
+    const m = new THREE.Mesh(geo, mat); m.rotation.order = 'YXZ'; billboards.push(m); return m;
   }
   const std = (c, flat) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: !!flat });
   function builtinHouse(w, d, h) {
@@ -99,7 +99,7 @@ export function start(ctx) {
       else at.add(builtinLamp(t.size), shadow(0.6, 0.6));
     } else if (t.img && ready(t.img)) {
       const h = t.size, w = h * (wOf(t.img) / hOf(t.img));
-      if (t.kind === 'building') { const m = picture(t.img, h, w); m.position.z = (o.depth || 2) / 2; at.add(m, shadow(w, (o.depth || 2) * 1.2)); }
+      if (t.kind === 'building') { const m = picture(t.img, h, w); m.userData.upright = true; m.position.z = (o.depth || 2) / 2; at.add(m, shadow(w, (o.depth || 2) * 1.2)); }
       else at.add(picture(t.img, h, w), shadow(w * 0.7, w * 0.35));
     }
   }
@@ -123,19 +123,21 @@ export function start(ctx) {
       p.tex = new THREE.CanvasTexture(p.cv); p.tex.colorSpace = THREE.SRGBColorSpace; p.tex.anisotropy = maxAniso;
       const h = c.size, w = h * (cw / ch), geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2, 0);
       p.sprite = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: p.tex, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }));
+      p.sprite.rotation.order = 'YXZ';
       p.root.add(p.sprite);
     }
     scene.add(p.root);
     return p;
   }
-  function update(p, yaw, dt) {
+  function update(p, yaw, pitch, dt) {
     const e = p.e, c = e.c;
     p.root.position.set(e.x, 0, e.y);
     if (p.sprite) {
-      p.sprite.position.y = e.z || 0; p.sprite.rotation.y = yaw;
+      // turned fully to the camera (leaning back as it looks down), with the sheet's row for its height
+      p.sprite.position.y = e.z || 0; p.sprite.rotation.y = yaw; p.sprite.rotation.x = -pitch;
       // the facing seen from the camera: right of the screen, and towards the camera ("down" on the sheet)
       const fx = Math.cos(e.face), fz = Math.sin(e.face), right = fx * Math.cos(yaw) - fz * Math.sin(yaw), toward = fx * Math.sin(yaw) + fz * Math.cos(yaw);
-      const dir = dirOfAngle(Math.atan2(toward, right)), fr = frameOf(c, dir, e.move, e.t);
+      const dir = dirOfAngle(Math.atan2(toward, right)), fr = frameOf(c, dir, e.move, e.t, (pitch * 180) / Math.PI, e.cyc);
       const key = `${fr.sx}|${fr.sy}|${fr.flip}`;
       if (key !== p.key) {
         p.key = key; const x = p.cx; x.clearRect(0, 0, p.cv.width, p.cv.height); x.save();
@@ -197,9 +199,9 @@ export function start(ctx) {
     const tx = P.x, ty = (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
     camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
     camera.lookAt(tx, ty, tz);
-    for (const b of billboards) b.rotation.y = cam.yaw;
+    for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
-    for (const p of people) if (p.root.visible) update(p, cam.yaw, dt);
+    for (const p of people) if (p.root.visible) update(p, cam.yaw, cam.pitch, dt);
     renderer.render(scene, camera);
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
