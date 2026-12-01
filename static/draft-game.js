@@ -113,43 +113,129 @@
 
   // ------------------------------------------------------------------ the world
   function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-  const WORLD = { w: 56, h: 56, roads: [[0, 27, 56, 2], [27, 0, 2, 56]], things: [], walls: [] };
+  // Release 68 (the owner: "New road replacing the old road. Add new brick flooring on the side. New ground to the old
+  // ground ... remove the houses in game draft that block the road", and "The game needs to adjust not the asset"):
+  // the town is laid with the Ground Library's pieces (Draft Game Assets/Ground Library, static/draft-ground/*.glb), at
+  // their real sizes (metres x M squares). Every piece knows its footprint and walking height, so people and things
+  // stand on kerbs, sidewalks, the plaza and the boardwalk.
+  const M = 0.68;                                         // map squares per metre
+  // id: [width (local X), length (local Z), walking top, centre offset along local X, lift, edge allowance] in metres
+  const PIECE = {
+    GRD_Road_Asphalt_Straight_8m: [7.4, 8, 0.0, 0, 0.1, 0], GRD_Road_Asphalt_Crossing_8m: [7.4, 8, 0.0, 0, 0.1, 0],
+    GRD_Road_Concrete_Straight_8m: [7.4, 8, 0.0, 0, 0.1, 0],
+    GRD_Sidewalk_Brick_Herringbone_8m: [2, 8, 0.085, 1, 0.1, 0], GRD_Sidewalk_Concrete_8m: [2, 8, 0.085, 1, 0.1, 0],
+    GRD_Path_Brick_RunningBond_4m: [1.5, 4, 0.05, 0, 0, 0], GRD_Floor_Brick_Herringbone_4m: [4, 4, 0.05, 0, 0, 0],
+    GRD_Street_Cobblestone_8m: [4, 8, 0.05, 0, 0, 0], GRD_Pavement_Stone_Sandstone_4m: [4, 4, 0.05, 0, 0, 0], GRD_Pavement_Stone_Granite_4m: [4, 4, 0.05, 0, 0, 0],
+    GRD_Floor_Tile_Forecourt_4x3m: [4, 3, 0.05, 0, 0, 0], GRD_Floor_Tile_Victorian_4m: [4, 4, 0.05, 0, 0, 0], GRD_Floor_Tile_Terracotta_4m: [4, 4, 0.05, 0, 0, 0],
+    GRD_Ground_Dirt_Patch_8m: [8, 8, 0.02, 0, 0, 0.9], GRD_Path_Dirt_8m: [2.5, 8, 0.01, 0, 0, 0.3], GRD_Ground_Mud_Tracks_8m: [8, 8, 0.06, 0, 0, 1.0],
+    GRD_Path_Gravel_Granite_8m: [2.5, 8, 0.03, 0, 0, 0], GRD_Path_Gravel_River_8m: [2.5, 8, 0.03, 0, 0, 0],
+    GRD_Ground_Sand_8m: [8, 8, 0.03, 0, 0, 0.9], GRD_Ground_Rocky_8m: [8, 8, 0.04, 0, 0, 0.9],
+    GRD_Walkway_Boardwalk_4m: [2, 4, 0.3, 0, 0, 0], GRD_Walkway_Deck_4m: [1.2, 4, 0.08, 0, 0, 0],
+    GRD_Plaza_Courtyard_12m: [12, 12, 0.05, 0, 0, 0],
+    GRD_Rock_Boulder_A: [1.2, 1.0, 0, 0, 0, 0], GRD_Rock_Boulder_B: [0.8, 0.7, 0, 0, 0, 0], GRD_Rock_Slab_C: [1.5, 0.9, 0, 0, 0, 0], GRD_Rock_Small_D: [0.4, 0.35, 0, 0, 0, 0],
+  };
+  const WORLD = { w: 56, h: 56, floors: [], things: [], walls: [] };
+  WORLD.liftOf = (f) => PIECE[f.id][4];
+  const footprint = (f) => {           // a floor's walkable rectangle in map squares (rotation in quarter turns)
+    const [w, d, , ox, , edge] = PIECE[f.id], c = Math.cos(f.rot), s = Math.sin(f.rot);
+    const hw = Math.max(0, w / 2 - edge) * M, hd = Math.max(0, d / 2 - edge) * M, cx = f.x + ox * M * c, cy = f.y - ox * M * s;
+    const ax = Math.abs(c) > 0.5 ? hw : hd, ay = Math.abs(c) > 0.5 ? hd : hw;
+    return { x0: cx - ax, x1: cx + ax, y0: cy - ay, y1: cy + ay };
+  };
+  // how high the ground is under a point (map squares): the highest piece there, 0 on the bare soil
+  WORLD.heightAt = (x, y) => {
+    let h = 0;
+    for (const f of WORLD.floors) {
+      if (f.id.startsWith('GRD_Rock')) continue;
+      const r = f.rect; if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+      const [, , top, , lift] = PIECE[f.id]; h = Math.max(h, (top + lift) * M);
+    }
+    return h;
+  };
+  function layFloors() {
+    const add = (id, x, y, deg = 0) => { const f = { id, x, y, rot: (deg * Math.PI) / 180 }; f.rect = footprint(f); WORLD.floors.push(f); return f; };
+    const R = 28, S = 8 * M;                                         // the main street's centre line (y) and one 8 m piece
+    // the main asphalt road (lesson 1) east-west, a zebra crossing in the middle, brick herringbone sidewalks both sides
+    for (let i = 0; i < 11; i++) {
+      const x = R + (i - 5) * S;
+      add(i === 5 ? 'GRD_Road_Asphalt_Crossing_8m' : 'GRD_Road_Asphalt_Straight_8m', x, R, 90);
+      add('GRD_Sidewalk_Brick_Herringbone_8m', x, R - 3.7 * M, 90);
+      add('GRD_Sidewalk_Brick_Herringbone_8m', x, R + 3.7 * M, 270);
+    }
+    const north = R - 5.7 * M, south = R + 5.7 * M;                  // the sidewalks' outer edges
+    // north of the crossing: the plaza, then a cobblestone lane up to the edge of town, with granite aprons
+    const pz = north - 6 * M; add('GRD_Plaza_Courtyard_12m', R, pz);
+    for (let k = 0; k < 3; k++) add('GRD_Street_Cobblestone_8m', R, pz - 6 * M - 4 * M - k * S);
+    for (const dx of [-4 * M, 4 * M]) add('GRD_Pavement_Stone_Granite_4m', R + dx, pz - 6 * M - 2 * M);
+    // around the plaza: a hall floor (Victorian tiles) and a brick courtyard to the west, cafe terraces (terracotta) east
+    add('GRD_Floor_Tile_Victorian_4m', R - 8 * M, pz); add('GRD_Floor_Brick_Herringbone_4m', R - 12 * M, pz);
+    add('GRD_Floor_Tile_Terracotta_4m', R + 8 * M, pz); add('GRD_Floor_Tile_Terracotta_4m', R + 8 * M, pz - 4 * M);
+    // south: a sandstone promenade (the lamp showcase stands on it), a river-gravel path behind the south houses
+    for (let k = 0; k < 9; k++) for (const row of [0, 1]) add('GRD_Pavement_Stone_Sandstone_4m', R + (k - 4) * 4 * M, south + 2 * M + row * 4 * M);
+    for (let k = 0; k < 9; k++) add('GRD_Path_Gravel_River_8m', R + (k - 4) * S, 39.6, 90);
+    // west: a muddy farm track and a dirt footpath to the promenade; east: a concrete service road with sidewalks
+    add('GRD_Ground_Mud_Tracks_8m', 7, 34.6); add('GRD_Path_Dirt_8m', 12.6, 35, 90);
+    const cy = south + 4 * M; add('GRD_Road_Concrete_Straight_8m', 50, cy, 0);
+    add('GRD_Sidewalk_Concrete_8m', 50 - 3.7 * M, cy, 180); add('GRD_Sidewalk_Concrete_8m', 50 + 3.7 * M, cy, 0);
+    for (const [x, y, d] of [[42.5, 19.5, 0], [51.5, 18.5, 90]]) add('GRD_Ground_Dirt_Patch_8m', x, y, d);
+    // the beach along the south edge: sand dunes with a boardwalk on posts
+    for (let k = 0; k < 14; k++) add('GRD_Ground_Sand_8m', 2 + k * 4, 52.6 + (k % 2) * 0.6, (k % 4) * 90);   // overlapping, so the beach reads as one
+    for (let k = 0; k < 19; k++) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
+    // the rocky edge along the north, with a grey-gravel lane behind the north houses
+    for (const x of [4, 11, 18, 38, 45, 52]) add('GRD_Ground_Rocky_8m', x, 2.9, (x % 3) * 90);
+    for (let k = 0; k < 9; k++) { const x = R + (k - 4) * S; if (Math.abs(x - R) > 4) add('GRD_Path_Gravel_Granite_8m', x, 6.8, 90); }
+    // loose rocks from the kit
+    for (const [id, x, y, d] of [['GRD_Rock_Boulder_A', 14.5, 31.6 + 9, 30], ['GRD_Rock_Boulder_B', 2.6, 38.5, 110], ['GRD_Rock_Slab_C', 54, 44.5, 200], ['GRD_Rock_Small_D', 41, 37.2, 60], ['GRD_Rock_Small_D', 3.5, 30.8, 10], ['GRD_Rock_Boulder_B', 54.5, 9.5, 300]]) {
+      add(id, x, y, d); WORLD.walls.push({ cx: x, cy: y, r: PIECE[id][0] * M * 0.4 });
+    }
+  }
+  const onFloor = (x, y, pad) => WORLD.floors.some((f) => !f.id.startsWith('GRD_Rock') && x > f.rect.x0 - pad && x < f.rect.x1 + pad && y > f.rect.y0 - pad && y < f.rect.y1 + pad);
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
-    // buildings: rows facing the roads
+    layFloors();
+    // houses: two rows facing south; none on the cobblestone lane (the old row beside the road is gone: the road needs it)
     let k = 0;
-    for (const foot of [26.4, 12, 46]) {
+    for (const foot of [12, 46]) {
       for (let x = 3; x < WORLD.w - 3;) {
-        if (foot === 26.4 && x > 22 && x < 31) { x = 31; continue; }
         const b = BUILDINGS[k++ % BUILDINGS.length], wsq = Math.max(1.5, Math.min(16, b.size * aspect(b)));
         if (x + wsq > WORLD.w - 2) break;
-        WORLD.things.push({ t: b, x: x + wsq / 2, y: foot, wsq });
+        const hx = x + wsq / 2;
+        if (foot === 12 && Math.abs(hx - 28) < wsq / 2 + 1.36 + 0.6) { x = 28 + 1.36 + 0.6; continue; }
+        WORLD.things.push({ t: b, x: hx, y: foot, wsq });
         x += wsq + 1.5 + r() * 2;
       }
     }
-    // (release 67) every prop the library has, in a row just south of the start, to compare them side by side
+    // each house gets a tiled forecourt at its door; west houses on the north row a brick garden path to the sidewalk,
+    // south houses a low deck down to the beach boardwalk
+    for (const o of WORLD.things.filter((t) => t.wsq)) {
+      WORLD.floors.push(Object.assign({ id: 'GRD_Floor_Tile_Forecourt_4x3m', x: o.x, y: o.y + 1.5 * M, rot: 0 }));
+      if (o.y === 12 && o.x < 22) for (let j = 0; j < 4; j++) WORLD.floors.push({ id: 'GRD_Path_Brick_RunningBond_4m', x: o.x, y: o.y + 3 * M + (j + 0.5) * 4 * M, rot: 0 });
+      if (o.y === 46 && o.x % 2 < 1) WORLD.floors.push({ id: 'GRD_Walkway_Deck_4m', x: o.x + 1.3, y: o.y + 3 * M + 2 * M, rot: 0 });
+    }
+    for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
+    // (release 67) every prop the library has, in a row on the promenade, to compare them side by side
     const shown = LIB.filter((x) => x.kind === 'prop'), pr = PROPS.filter((t) => shown.some((x) => x.id === t.id));
     pr.forEach((t, i) => {
       let x = 28.5 + (i - (pr.length - 1) / 2) * 2.4;
-      if (x > 26.3 && x < 29.7) x += x < 28 ? -1.2 : 1.2;     // never on the road
+      if (x > 26.3 && x < 29.7) x += x < 28 ? -1.2 : 1.2;
       WORLD.things.push({ t, x, y: 36.5, showcase: true });
     });
-    // trees, away from roads and buildings
+    // trees only on bare soil, clear of every paved or laid piece and of the houses
     const free = (x, y, rad) => {
-      if (Math.abs(y - 28) < 2.4 || Math.abs(x - 28) < 2.4) return false;
+      if (onFloor(x, y, rad + 0.3)) return false;
       for (const o of WORLD.things) { const half = (o.wsq || 0.6) / 2 + rad; if (Math.abs(o.x - x) < half && y < o.y + rad + 0.6 && y > o.y - (o.wsq ? Math.min(4, o.wsq * 0.7) : 0.6) - rad) return false; }
+      for (const w of WORLD.walls) if ('r' in w && Math.hypot(w.cx - x, w.cy - y) < w.r + rad) return false;
       return true;
     };
-    for (let i = 0, n = 0; i < 800 && n < 70; i++) {
+    for (let i = 0, n = 0; i < 1500 && n < 40; i++) {
       const x = 1 + r() * (WORLD.w - 2), y = 1 + r() * (WORLD.h - 2);
       if (free(x, y, 1.2)) { WORLD.things.push({ t: TREES[n % TREES.length], x, y }); n++; }
     }
-    // props along the road's south edge, and on its north edge where no building stands
-    const byHouse = (x) => WORLD.things.some((o) => o.wsq && Math.abs(o.y - 26.4) < 0.1 && Math.abs(o.x - x) < o.wsq / 2 + 0.4);
+    // street lamps on both sidewalks, near the kerb, clear of the crossing
     for (let i = 0, n = 0; i < 400 && n < 18; i++) {
-      const x = 2 + r() * (WORLD.w - 4), y = r() < 0.5 ? 26.6 : 29.7;
-      if (Math.abs(x - 28) < 2.6 || (y < 28 && byHouse(x)) || WORLD.things.some((o) => !o.wsq && Math.hypot(o.x - x, o.y - y) < 1.2)) continue;
+      const x = 2 + r() * (WORLD.w - 4), y = r() < 0.5 ? 28 - 3.7 * M - 0.35 : 28 + 3.7 * M + 0.35;
+      if (Math.abs(x - 28) < 3.2 || WORLD.things.some((o) => !o.wsq && Math.hypot(o.x - x, o.y - y) < 2.4)) continue;
       WORLD.things.push({ t: PROPS[n % PROPS.length], x, y }); n++;
     }
     // what can't be walked through: a building's footprint, a trunk, a prop's base
@@ -259,8 +345,10 @@
   // Release 66 (the owner: "Change the speed for walking that matches their actual steps - theyre currently looking
   // like gliding"): a character with known strides walks at 1.1 stride cycles a second and runs at 1.6, and its
   // animation goes by the ground it covers, so the feet never slide. Without strides, the old speeds and its own fps.
-  const WALK_CAD = 1.1, RUN_CAD = 1.6;
-  const speedOf = (c, run) => (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
+  // Release 68 (the owner: "Double the walking and running speed of characters"): twice as fast, for the player and
+  // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
+  const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
+  const speedOf = (c, run) => SPEED_X * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
     const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
     e.cyc = (e.cyc || 0) + (st ? dist / st : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
@@ -332,7 +420,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=3');
+      const mod = await import('/static/draft-3d.js?v=4');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

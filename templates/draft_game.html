@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Draft Game · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=2">
+<link rel="stylesheet" href="/static/draft-game.css?v=3">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -20,6 +20,7 @@
     <a class="dg-pill" href="/arcade" aria-label="Back To Arcade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
     <span class="dg-mode" id="dgMode">Draft Game</span>
     <span class="dg-who" id="dgWho"></span>
+    <button type="button" class="dg-menu-btn" id="dgSelect" aria-haspopup="dialog">Menu</button>
   </div>
   <p class="dg-hint" id="dgHint" hidden></p>
 
@@ -32,12 +33,11 @@
     <button type="button" class="dg-b dg-run" id="dgRun" aria-pressed="false">Run</button>
     <button type="button" class="dg-b dg-jump" id="dgJump">Jump</button>
   </div>
-  <button type="button" class="dg-select" id="dgSelect">Select</button>
 
   <div class="dg-menu" id="dgMenu" hidden role="dialog" aria-modal="true" aria-labelledby="dgMenuT">
     <div class="dg-menu-in">
       <div class="dg-menu-top">
-        <h1 id="dgMenuT">Select</h1>
+        <h1 id="dgMenuT">Menu</h1>
         <button type="button" class="dg-done" id="dgDone">Done</button>
       </div>
       <div class="dg-tabs" role="tablist">
@@ -49,6 +49,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=3"></script>
+<script src="/static/draft-game.js?v=4"></script>
 </body>
 </html>

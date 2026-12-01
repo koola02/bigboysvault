@@ -24,13 +24,67 @@ export function start(ctx) {
   }
   const wOf = (im) => im.naturalWidth || im.width, hOf = (im) => im.naturalHeight || im.height;
 
-  // ------------------------------------------------------------------ ground, roads, grid
+  // a soft sky-to-earth environment for reflections (release 68): metals (the lamps' and plaza's brass) and wet or
+  // polished surfaces need something to reflect, or they render black
+  {
+    const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), g = new THREE.SphereGeometry(50, 32, 16), p = g.attributes.position, cols = [];
+    const top = new THREE.Color(0xbfdcf5), hor = new THREE.Color(0xf2eadc), bot = new THREE.Color(0x6b5a48), c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) { const t = p.getY(i) / 50; if (t >= 0) c.copy(hor).lerp(top, Math.min(1, t * 1.6)); else c.copy(hor).lerp(bot, Math.min(1, -t * 3)); cols.push(c.r, c.g, c.b); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    es.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    scene.environment = pm.fromScene(es, 0.02).texture; pm.dispose(); g.dispose();
+  }
+
+  // ------------------------------------------------------------------ ground (release 68: the Ground Library's compacted soil), grid
   const gr = things.GROUNDS[0], span = Math.max(W.w, W.h) * 4;
-  const gtex = tex(gr.img); gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping; gtex.repeat.set(span / gr.size, span / gr.size);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span, span), new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 }));
+  let ground;
+  if (gr && !gr.builtin && gr.img) {      // a ground picture uploaded on Game Access still wins
+    const gtex = tex(gr.img); gtex.wrapS = gtex.wrapT = THREE.RepeatWrapping; gtex.repeat.set(span / gr.size, span / gr.size);
+    ground = new THREE.Mesh(new THREE.PlaneGeometry(span, span), new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 }));
+  } else {
+    const tl = new THREE.TextureLoader(), rep = span / (4 * 0.68);
+    const ld = (n, srgb) => { const t = tl.load(`/static/draft-ground/soil_${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const orm = ld('orm'), geo = new THREE.PlaneGeometry(span, span, 112, 112), pos = geo.attributes.position, col = [];
+    // broad soft patches (5-20 m across) so the 4 m soil texture never shows a repeat
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i);
+      const n = 0.5 + 0.22 * Math.sin(x * 0.21 + 1.3) * Math.sin(y * 0.17 + 0.4) + 0.16 * Math.sin(x * 0.53 + y * 0.41 + 2.1) + 0.12 * Math.sin(x * 0.09 - y * 0.13);
+      const v = 0.84 + 0.2 * n; col.push(v, v * 0.985, v * 0.965);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: ld('basecolor', true), normalMap: ld('normal'), roughnessMap: orm, aoMap: orm, vertexColors: true, roughness: 1, metalness: 0 }));
+  }
   ground.rotation.x = -Math.PI / 2; ground.position.set(W.w / 2, 0, W.h / 2); scene.add(ground);
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0xc8b089, roughness: 1 });
-  for (const [x, y, w, h] of W.roads) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), roadMat); m.rotation.x = -Math.PI / 2; m.position.set(x + w / 2, 0.01, y + h / 2); scene.add(m); }
+
+  // the town's ground pieces (release 68): each Ground Library piece loaded once and drawn instanced (one draw per part,
+  // however many are laid), at full quality, in metres scaled to squares, lifted where the piece needs it (roads, sidewalks)
+  const MSQ = 0.68;
+  async function layFloors() {
+    if (!W.floors || !W.floors.length) return;
+    if (!gltf) {
+      const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
+      gltf = new GLTFLoader(); cloneSkinned = SU.clone;
+    }
+    const byId = new Map();
+    for (const f of W.floors) { if (!byId.has(f.id)) byId.set(f.id, []); byId.get(f.id).push(f); }
+    await Promise.all([...byId].map(async ([id, list]) => {
+      const src = await gltf.loadAsync(`/static/draft-ground/${id}.glb?v=1`);
+      src.scene.updateMatrixWorld(true);
+      const parts = [];
+      src.scene.traverse((o) => { if (!o.isMesh) return; let q = o, far = false; while (q) { if (/^LOD1/.test(q.name)) far = true; q = q.parent; } if (!far) parts.push(o); });
+      const place = new THREE.Matrix4(), rot = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(MSQ, MSQ, MSQ), at = new THREE.Vector3(), mm = new THREE.Matrix4();
+      for (const o of parts) {
+        for (const m of [].concat(o.material)) {
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'metalnessMap']) if (m[k]) m[k].anisotropy = maxAniso;
+          if (m.alphaTest > 0) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }   // road paint never flickers
+        }
+        const inst = new THREE.InstancedMesh(o.geometry, o.material, list.length);
+        list.forEach((f, i) => { rot.setFromAxisAngle(up, f.rot); at.set(f.x, W.liftOf(f) * MSQ, f.y); place.compose(at, rot, sc); mm.multiplyMatrices(place, o.matrixWorld); inst.setMatrixAt(i, mm); });
+        inst.instanceMatrix.needsUpdate = true; inst.computeBoundingSphere(); scene.add(inst);
+      }
+    }));
+  }
+  setTimeout(() => layFloors().catch((e) => console.warn('ground pieces', e)), 0);   // after this module's own setup has run
   const grid = new THREE.GridHelper(W.w, W.w, 0xffffff, 0xffffff); grid.material.opacity = 0.18; grid.material.transparent = true; grid.position.set(W.w / 2, 0.02, W.h / 2); scene.add(grid);
 
   // a soft round shadow under things that stand
@@ -103,7 +157,7 @@ export function start(ctx) {
   const thingsGroup = new THREE.Group(); scene.add(thingsGroup);
   for (const o of W.things) {
     const t = o.t, at = new THREE.Group();
-    if (t.kind === 'building') at.position.set(o.x, 0, o.y - (o.depth || 2) / 2); else at.position.set(o.x, 0, o.y);
+    if (t.kind === 'building') at.position.set(o.x, 0, o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y), o.y);   // on the sidewalk, plaza or promenade
     thingsGroup.add(at);
     if (t.model) {
       model(t.model).then(({ scene: s }) => { const m = fitModel(s, t.size); if (t.kind === 'building') { const box = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); m.scale.multiplyScalar(Math.min(1, (o.wsq || box.x) / Math.max(box.x, 0.01))); } at.add(m); }).catch(() => {});
@@ -146,7 +200,7 @@ export function start(ctx) {
   }
   function update(p, yaw, pitch, dt) {
     const e = p.e, c = e.c;
-    p.root.position.set(e.x, 0, e.y);
+    p.root.position.set(e.x, W.heightAt(e.x, e.y), e.y);                       // on the kerb, sidewalk, plaza or boardwalk
     if (p.sprite) {
       // turned fully to the camera (leaning back as it looks down), with the sheet's row for its height
       p.sprite.position.y = e.z || 0; p.sprite.rotation.y = yaw; p.sprite.rotation.x = -pitch;
@@ -194,11 +248,12 @@ export function start(ctx) {
   el.style.touchAction = 'none';
 
   // ------------------------------------------------------------------ time of day, grid, walkers
-  const SKY = { day: [0x9fd2f4, 1.2, 1.7], sunset: [0xf0a070, 0.85, 1.1], night: [0x17214a, 0.35, 0.35] };
+  const SKY = { day: [0x9fd2f4, 1.0, 1.7], sunset: [0xf0a070, 0.75, 1.1], night: [0x17214a, 0.32, 0.35] };
   function refresh() {
     const [col, h, s] = SKY[opt.tod] || SKY.day;
     scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 30, 120);
     hemi.intensity = h; sun.intensity = s; sun.color.set(opt.tod === 'sunset' ? 0xffc08a : 0xffffff);
+    scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
     grid.visible = !!opt.grid;
     if (people[0] && people[0].e.c !== P.c) makePeople();
     else if (people.length !== walkers.length + 1 || people.slice(1).some((p, i) => p.e !== walkers[i])) makePeople();
@@ -206,12 +261,13 @@ export function start(ctx) {
   }
   refresh();
 
-  let W0 = 1, H0 = 1;
+  let W0 = 1, H0 = 1, camY = 0;
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
     if (held.has('q')) cam.yaw += dt * 1.8;
     if (held.has('e')) cam.yaw -= dt * 1.8;
-    const tx = P.x, ty = (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
+    camY += (W.heightAt(P.x, P.y) - camY) * Math.min(1, dt * 8);
+    const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
     camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
     camera.lookAt(tx, ty, tz);
     for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
