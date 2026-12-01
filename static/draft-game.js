@@ -154,7 +154,7 @@
     const a = h[i] + (h[i + 1] - h[i]) * fc, b = h[i + TER.n] + (h[i + TER.n + 1] - h[i + TER.n]) * fc;
     return (a + (b - a) * fr) * M;
   };
-  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=1').then((r) => (r.ok ? r.arrayBuffer() : null))
+  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=2').then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => { if (b && b.byteLength === TER.n * TER.n * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
   const footprint = (f) => {           // a floor's walkable rectangle in map squares (rotation in quarter turns)
     const [w, d, , ox, , edge] = PIECE[f.id], c = Math.cos(f.rot), s = Math.sin(f.rot);
