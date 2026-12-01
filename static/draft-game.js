@@ -154,6 +154,18 @@
     const a = h[i] + (h[i + 1] - h[i]) * fc, b = h[i + TER.n] + (h[i + TER.n + 1] - h[i + TER.n]) * fc;
     return (a + (b - a) * fr) * M;
   };
+  // Release 70 (the owner: "Create a comprehensive, professional, step-by-step Blender tutorial on building realistic 3D
+  // trees and vegetation ... Deploy and place them in our game terrains accordingly"): the Vegetation Library (Draft
+  // Game Assets/Vegetation Library, Vegetation Tutorials V01-V31). Outside the town, every tree and bush stands where the
+  // library's placement step put it (biomes, spacing, slopes; veg_placement.json); grass and flowers grow from its
+  // density maps (veg_density.bin) round the player; the town gets gardens here (buildWorld). Drawn by draft-veg.js.
+  const VEG = { man: null, place: null, dens: null, layers: [] };
+  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + '?v=1').then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+    .then(async ([man, place, dj]) => {
+      if (!man || !place) return;
+      VEG.man = man; VEG.place = place;
+      if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=1').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
+    });
   const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => { if (b && b.byteLength === TER.n * TER.n * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
   const footprint = (f) => {           // a floor's walkable rectangle in map squares (rotation in quarter turns)
@@ -250,12 +262,12 @@
     };
     for (let i = 0, n = 0; i < 1500 && n < 40; i++) {
       const x = 1 + r() * (WORLD.w - 2), y = 1 + r() * (WORLD.h - 2);
-      if (free(x, y, 1.2)) { WORLD.things.push({ t: TREES[n % TREES.length], x, y }); n++; }
+      if (free(x, y, 1.2)) { const o = { t: TREES[n % TREES.length], x, y }; if (VEG.man) o.veg = townTree(n); WORLD.things.push(o); n++; }
     }
     // (release 69) beyond the town: a forest on the forest ground (a clearing in the middle), a few trees on the hills
     const steepAt = (x, y) => Math.hypot(WORLD.terrainAt(x + 0.4, y) - WORLD.terrainAt(x - 0.4, y), WORLD.terrainAt(x, y + 0.4) - WORLD.terrainAt(x, y - 0.4)) / 0.8;
     const spaced = (x, y, d) => !WORLD.things.some((o) => !o.wsq && Math.hypot(o.x - x, o.y - y) < d);
-    if (WORLD.hasTerrain) {
+    if (WORLD.hasTerrain && !VEG.man) {                               // (release 70: the Vegetation Library plants the land instead)
       const r = rng(691);                                             // its own random series: the town's lamps keep their places
       for (const [n0, X0, X1, Y0, Y1, gap, clear] of [[38, -112, -62, -44, -20, 2.6, [-88, -31, 8]], [9, -42, -8, 50, 72, 5, null]]) {
         for (let i = 0, n = 0; i < 3000 && n < n0; i++) {
@@ -274,8 +286,64 @@
     // what can't be walked through: a building's footprint, a trunk, a prop's base
     for (const o of WORLD.things) {
       if (o.t.kind === 'building') { const d = Math.min(4, o.wsq * 0.7); WORLD.walls.push({ x0: o.x - o.wsq * 0.46, x1: o.x + o.wsq * 0.46, y0: o.y - d, y1: o.y - 0.05 }); o.depth = d; }
-      else WORLD.walls.push({ cx: o.x, cy: o.y, r: o.t.kind === 'tree' ? 0.35 : 0.22 });
+      else WORLD.walls.push({ cx: o.x, cy: o.y, r: o.veg ? Math.max(0.15, ((VEG.man.trees[o.veg.id] || {}).trunk || 0.2) * M + 0.08) : o.t.kind === 'tree' ? 0.35 : 0.22 });
     }
+    plantWorld();
+  }
+  // (release 70) the town's garden trees: small and ornamental species, in sizes that fit between the houses
+  function townTree(n) {
+    const sp = ['Sakura', 'Maple', 'Magnolia', 'Birch', 'Apple', 'Cypress', 'Sakura', 'Maple', 'Oak', 'Birch'][n % 10];
+    const ok = { Oak: ['V01_Young', 'V04_TallSlender'], Maple: ['V01_Young', 'V02_Mature', 'V04_TallSlender'], Birch: ['V01_Young', 'V02_Mature', 'V04_TallSlender'], Cypress: ['V01_Young', 'V02_Mature', 'V04_TallSlender'] }[sp]
+      || ['V02_Mature', 'V05_ShortWide', 'V06_Dense', 'V09_Irregular', 'V01_Young'];
+    const id = `VEG_${sp}_${ok[(n * 7) % ok.length]}`;
+    return VEG.man.trees[id] ? { id, sp } : null;
+  }
+  // (release 70) planting the world: the town's gardens (trees, boxwood at the doors, a flowering bush and a flower bed by
+  // each house, lawns on the bare soil) and everything outside the town from the library's placement file
+  function plantWorld() {
+    WORLD.veg = []; WORLD.vegBeds = [];
+    if (!VEG.man) return;
+    const r = rng(70), T = VEG.man.trees, Bu = VEG.man.bushes;
+    const solid = (id, x, y, rad) => WORLD.walls.push({ cx: x, cy: y, r: rad });
+    for (const o of WORLD.things) if (o.veg) { const d = T[o.veg.id]; WORLD.veg.push({ k: 't', id: o.veg.id, x: o.x, y: o.y, r: r() * 6.283, sc: 0.9 + r() * 0.2, sink: 0.1 }); }
+    const near = (x, y, d) => WORLD.veg.some((v) => Math.hypot(v.x - x, v.y - y) < d) || WORLD.walls.some((w) => ('r' in w && Math.hypot(w.cx - x, w.cy - y) < w.r + d * 0.5) || (!('r' in w) && x > w.x0 - 0.3 && x < w.x1 + 0.3 && y > w.y0 - 0.3 && y < w.y1 + 0.3));
+    const okSpot = (x, y, pad) => !onFloor(x, y, pad) && !near(x, y, 0.9) && x > 0.5 && y > 0.5 && x < WORLD.w - 0.5 && y < WORLD.h - 0.5;
+    const flowering = ['BSH_RoseBush_S', 'BSH_Hydrangea_M', 'BSH_Azalea_M', 'BSH_Hibiscus_S', 'BSH_RoseBush_M'];
+    const beds = ['FLW_Rose', 'FLW_Tulip', 'FLW_Lavender', 'FLW_Hydrangea', 'FLW_Lily', 'FLW_Daisy', 'FLW_Tulip'];
+    let hk = 0;
+    for (const o of WORLD.things.filter((t) => t.wsq)) {
+      const fy = o.y + 1.5 * M + 0.2;
+      for (const sx of [-1, 1]) {           // boxwood balls either side of the forecourt
+        const x = o.x + sx * (2 * M + 0.45), y = fy;
+        if (Bu.BSH_Boxwood_Ball_S && okSpot(x, y, 0.2)) WORLD.veg.push({ k: 'b', id: hk % 3 ? 'BSH_Boxwood_Ball_S' : 'BSH_Boxwood_Standard', x, y, r: r() * 6.283, sc: 0.9 + r() * 0.2, sink: 0.03 });
+      }
+      const bx = o.x + o.wsq * 0.46 + 0.7, by = o.y + 0.5, id = flowering[hk % flowering.length];
+      if (Bu[id] && okSpot(bx, by, 0.3)) WORLD.veg.push({ k: 'b', id, x: bx, y: by, r: r() * 6.283, sc: 0.9 + r() * 0.2, sink: 0.03 });
+      const fx = o.x - o.wsq * 0.46 - 0.2, fyy = o.y + 0.9;
+      if (!onFloor(fx, fyy, 0.4)) WORLD.vegBeds.push({ x: fx, y: fyy, r: 0.8, type: beds[hk % beds.length] });
+      hk++;
+    }
+    // outside the town: the placement file (metres; x east, y north) -> map squares
+    for (const p of VEG.place.items) {
+      const [x, y] = sqOf(p.x, p.y), def = (p.k === 't' ? T : Bu)[p.id]; if (!def) continue;
+      if (x < WORLD.x0 || x > WORLD.x1 || y < WORLD.y0 || y > WORLD.y1) continue;
+      let rot = (p.r * Math.PI) / 180;
+      if (p.layer === 'beach_palms' && def.lean != null) rot = -def.lean + (r() - 0.5) * 1.1;     // palms lean out over the beach (south)
+      WORLD.veg.push({ k: p.k, id: p.id, x, y, r: rot, sc: p.sc, sink: p.sink });
+    }
+    // trunks and big bushes are solid
+    for (const v of WORLD.veg) {
+      if (v.k === 't' && !WORLD.things.some((o) => o.veg && o.x === v.x && o.y === v.y)) solid(v.id, v.x, v.y, Math.max(0.12, (T[v.id].trunk || 0.2) * M * v.sc + 0.08));
+      else if (v.k === 'b' && Bu[v.id] && Bu[v.id].solid) solid(v.id, v.x, v.y, Math.min(0.9, Bu[v.id].w * M * 0.32));
+    }
+    // the town's ground plants: lawns on bare soil, flower beds by the houses (draft-veg.js asks for each spot)
+    const boxes = WORLD.walls.filter((w) => !('r' in w));
+    WORLD.vegTown = (name, x, y) => {
+      for (const b of boxes) if (x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1) return 0;
+      for (const b of WORLD.vegBeds) if (Math.hypot(b.x - x, b.y - y) < b.r) return name === b.type ? 1.2 : 0;
+      return name === 'GRS_Lawn' ? 0.32 : name === 'GRS_Medium' ? 0.1 : name === 'GRS_Ornamental' ? 0.012 : name === 'FLW_Meadow' ? 0.015 : 0;
+    };
+    WORLD.onFloor = onFloor; WORLD.vegManifest = VEG.man; WORLD.vegDensity = VEG.dens; WORLD.vegDensityLayers = VEG.layers;
   }
   // (release 69) boulders from the rock kit, scaled up (the game adjusts, not the asset): on the rocky ground, along the
   // canyon floor, at the mountains' feet
@@ -482,7 +550,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=5');
+      const mod = await import('/static/draft-3d.js?v=6');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -499,7 +567,7 @@
   }
   $('dgWho').textContent = me.name;
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
-  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady]).then(() => {
+  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady]).then(() => {
     buildWorld(); makeWalkers();
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });

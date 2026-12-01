@@ -1,0 +1,21 @@
+{
+ "size": 249,
+ "layers": [
+  "GRS_Lawn",
+  "GRS_Medium",
+  "GRS_TallWild",
+  "GRS_Meadow",
+  "GRS_Sparse",
+  "GRS_Dry",
+  "GRS_Tropical",
+  "GRS_Ornamental",
+  "GRS_Reeds",
+  "FLW_Wildflowers",
+  "FLW_Meadow",
+  "FLW_Daisy",
+  "FLW_Sunflower",
+  "FLW_Lavender"
+ ],
+ "order": "row (south to north), column (west to east), layer; 1 byte each (0..255 = 0..1 density)",
+ "half_m": 124
+}

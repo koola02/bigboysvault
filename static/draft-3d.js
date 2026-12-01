@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
+  let veg = null;                           // (release 70) the vegetation module, once loaded
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -240,6 +241,7 @@ void main() {`)
   }
   const thingsGroup = new THREE.Group(); scene.add(thingsGroup);
   for (const o of W.things) {
+    if (o.veg) continue;                     // (release 70) a garden tree: drawn by the vegetation module below
     const t = o.t, at = new THREE.Group();
     if (t.kind === 'building') at.position.set(o.x, W.terrainAt(o.x, o.y), o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y), o.y);   // on the sidewalk, plaza or promenade
     thingsGroup.add(at);
@@ -338,12 +340,23 @@ void main() {`)
     scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 45, 220);          // far enough to see the mountains from the town
     hemi.intensity = h; sun.intensity = s; sun.color.set(opt.tod === 'sunset' ? 0xffc08a : 0xffffff);
     scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
+    if (veg) veg.setLight(opt.tod);
     grid.visible = !!opt.grid;
     if (people[0] && people[0].e.c !== P.c) makePeople();
     else if (people.length !== walkers.length + 1 || people.slice(1).some((p, i) => p.e !== walkers[i])) makePeople();
     for (const p of people.slice(1)) p.root.visible = !!opt.walkers;
   }
   refresh();
+
+  // ------------------------------------------------------------------ (release 70) vegetation: trees, bushes, grass, flowers
+  if (W.vegManifest) {
+    (async () => {
+      const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=1')]);
+      const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
+      veg = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
+      veg.setLight(opt.tod);
+    })().catch((e) => console.warn('vegetation', e));
+  }
 
   let W0 = 1, H0 = 1, camY = 0;
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
@@ -359,6 +372,7 @@ void main() {`)
     for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, cam.yaw, cam.pitch, dt);
+    if (veg) veg.update(dt, camera.position, P);
     renderer.render(scene, camera);
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
@@ -372,5 +386,5 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { frame, toWorld, resize, refresh, destroy };
+  return { frame, toWorld, resize, refresh, destroy, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
