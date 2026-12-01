@@ -12,7 +12,7 @@ export function start(ctx) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   host.append(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 700);
   const hemi = new THREE.HemisphereLight(0xe6f2ff, 0x4d6b3b, 1.2);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-30, 50, 20);
   scene.add(hemi, sun);
@@ -54,7 +54,91 @@ export function start(ctx) {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: ld('basecolor', true), normalMap: ld('normal'), roughnessMap: orm, aoMap: orm, vertexColors: true, roughness: 1, metalness: 0 }));
   }
-  ground.rotation.x = -Math.PI / 2; ground.position.set(W.w / 2, 0, W.h / 2); scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(W.w / 2, 0, W.h / 2);
+  if (W.hasTerrain) {
+    // (release 69) the landscape replaces the flat soil: the soil stays only as the far ground outside the map's square,
+    // just below the sea floor's edge (four strips round the landscape, so it never shows through the canyon or pond)
+    const half = 124 * 0.68, out = 400;
+    for (const [cx, cz, w, d] of [[28, 28 - half - out / 2, 2 * (half + out), out], [28, 28 + half + out / 2, 2 * (half + out), out], [28 - half - out / 2, 28, out, 2 * half], [28 + half + out / 2, 28, out, 2 * half]]) {
+      const gg = new THREE.PlaneGeometry(w, d), uv = gg.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / span, (uv.getY(i) * d) / span);     // same texture size as the town's soil
+      gg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(uv.count * 3).fill(0.9), 3));
+      const g = ground.clone(); g.geometry = gg; g.position.set(cx, -2.4, cz); scene.add(g);
+    }
+    setTimeout(() => layTerrain().catch((e) => console.warn('terrain', e)), 0);
+  } else scene.add(ground);
+
+  // ------------------------------------------------------------------ (release 69) the landscape: Ground Tutorials 12-17
+  // 8 x 8 chunks, each with a near (1 m grid) and a far (2 m grid) quality, swapped past 60 squares (about 90 m). One
+  // material blends five ground textures by the colour the landscape carries (R dirt, G sand, B rock, A mud; soil where
+  // all are 0): the flooring follows the terrain. Rock is projected from three sides, so cliff faces aren't streaked.
+  const TL = new THREE.TextureLoader();
+  const ldT = (n, srgb) => { const t = TL.load(`/static/draft-ground/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  function splatMaterial() {
+    const u = {};
+    for (const k of ['dirt', 'sand', 'rock', 'mud']) { u[`t_${k}`] = { value: ldT(`terrain_${k}_basecolor`, true) }; u[`n_${k}`] = { value: ldT(`terrain_${k}_normal`) }; }
+    const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  vSplat = splat; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
+uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_dirt, n_sand, n_rock, n_mud;
+varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
+vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
+vec4 tri(sampler2D t) { vec3 w = triW(), p = vTP / 8.0; return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
+float macro() { vec2 p = vTP.xz; return 0.9 + 0.06 * sin(p.x * 0.143 + 1.3) * sin(p.y * 0.116 + 0.4) + 0.05 * sin(p.x * 0.36 + p.y * 0.28 + 2.1) + 0.04 * sin(p.x * 0.061 - p.y * 0.088); }
+vec4 splatAlbedo(vec2 uv) {
+  vec4 c = texture2D(map, uv);
+  c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
+  c = mix(c, tri(t_rock), vSplat.b); c = mix(c, texture2D(t_mud, uv), vSplat.a);
+  c.rgb *= macro(); return c;
+}
+vec3 splatNormal(vec2 uv) {
+  vec3 n = texture2D(normalMap, uv).xyz;
+  n = mix(n, texture2D(n_dirt, uv).xyz, vSplat.r); n = mix(n, texture2D(n_sand, uv).xyz, vSplat.g);
+  n = mix(n, mix(vec3(0.5, 0.5, 1.0), texture2D(n_rock, uv).xyz, 0.3 + 0.7 * triW().y), vSplat.b); n = mix(n, texture2D(n_mud, uv).xyz, vSplat.a);
+  return n;
+}
+void main() {`)
+        // (the shader still holds its #include lines here: the three chunks are swapped for the blended versions)
+        .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = splatAlbedo( vMapUv ); diffuseColor *= sampledDiffuseColor;')
+        .replace('#include <normal_fragment_maps>', 'vec3 mapN = splatNormal( vNormalMapUv ) * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.55, vSplat.a );');
+    };
+    return m;
+  }
+  async function layTerrain() {
+    if (!gltf) {
+      const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
+      gltf = new GLTFLoader(); cloneSkinned = SU.clone;
+    }
+    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=1');
+    src.scene.updateMatrixWorld(true);
+    const mat = splatMaterial(), chunks = new Map(), land = new THREE.Group();
+    land.scale.setScalar(MSQ); land.position.set(28, 0, 28); scene.add(land);   // metres -> squares; the town's centre on square 28, 28
+    src.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = /^LOD([01])_(\d+)_(\d+)/.exec(o.name); if (!m) return;
+      const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+      const col = geo.getAttribute('color');
+      if (col) {
+        let sp = col; if (col.itemSize === 3) { const a = new Float32Array(col.count * 4); for (let i = 0; i < col.count; i++) { a[i * 4] = col.getX(i); a[i * 4 + 1] = col.getY(i); a[i * 4 + 2] = col.getZ(i); } sp = new THREE.BufferAttribute(a, 4); }
+        geo.setAttribute('splat', sp); geo.deleteAttribute('color');
+      } else geo.setAttribute('splat', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 4), 4));
+      const key = `${m[2]}_${m[3]}`; if (!chunks.has(key)) chunks.set(key, []);
+      chunks.get(key)[+m[1]] = geo;
+    });
+    for (const [, [g0, g1]] of chunks) {
+      if (!g0) continue;
+      g0.computeBoundingBox(); const c = g0.boundingBox.getCenter(new THREE.Vector3());
+      const lod = new THREE.LOD(); lod.position.copy(c);
+      // the points keep their exact landscape positions (moving them would round neighbouring chunks' shared edges
+      // differently and open hairline cracks): the LOD sits at the chunk's centre, its meshes are set back by as much
+      for (const [i, g] of [[0, g0], [1, g1]]) { if (!g) continue; g.computeBoundingSphere(); const me = new THREE.Mesh(g, mat); me.position.set(-c.x, -c.y, -c.z); lod.addLevel(me, i ? 60 : 0); }
+      land.add(lod);
+    }
+  }
 
   // the town's ground pieces (release 68): each Ground Library piece loaded once and drawn instanced (one draw per part,
   // however many are laid), at full quality, in metres scaled to squares, lifted where the piece needs it (roads, sidewalks)
@@ -79,7 +163,7 @@ export function start(ctx) {
           if (m.alphaTest > 0) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }   // road paint never flickers
         }
         const inst = new THREE.InstancedMesh(o.geometry, o.material, list.length);
-        list.forEach((f, i) => { rot.setFromAxisAngle(up, f.rot); at.set(f.x, W.liftOf(f) * MSQ, f.y); place.compose(at, rot, sc); mm.multiplyMatrices(place, o.matrixWorld); inst.setMatrixAt(i, mm); });
+        list.forEach((f, i) => { rot.setFromAxisAngle(up, f.rot); at.set(f.x, W.liftOf(f) * MSQ + W.terrainAt(f.x, f.y), f.y); sc.setScalar(MSQ * (f.s || 1)); place.compose(at, rot, sc); mm.multiplyMatrices(place, o.matrixWorld); inst.setMatrixAt(i, mm); });
         inst.instanceMatrix.needsUpdate = true; inst.computeBoundingSphere(); scene.add(inst);
       }
     }));
@@ -157,7 +241,7 @@ export function start(ctx) {
   const thingsGroup = new THREE.Group(); scene.add(thingsGroup);
   for (const o of W.things) {
     const t = o.t, at = new THREE.Group();
-    if (t.kind === 'building') at.position.set(o.x, 0, o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y), o.y);   // on the sidewalk, plaza or promenade
+    if (t.kind === 'building') at.position.set(o.x, W.terrainAt(o.x, o.y), o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y), o.y);   // on the sidewalk, plaza or promenade
     thingsGroup.add(at);
     if (t.model) {
       model(t.model).then(({ scene: s }) => { const m = fitModel(s, t.size); if (t.kind === 'building') { const box = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); m.scale.multiplyScalar(Math.min(1, (o.wsq || box.x) / Math.max(box.x, 0.01))); } at.add(m); }).catch(() => {});
@@ -251,7 +335,7 @@ export function start(ctx) {
   const SKY = { day: [0x9fd2f4, 1.0, 1.7], sunset: [0xf0a070, 0.75, 1.1], night: [0x17214a, 0.32, 0.35] };
   function refresh() {
     const [col, h, s] = SKY[opt.tod] || SKY.day;
-    scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 30, 120);
+    scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 45, 220);          // far enough to see the mountains from the town
     hemi.intensity = h; sun.intensity = s; sun.color.set(opt.tod === 'sunset' ? 0xffc08a : 0xffffff);
     scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
     grid.visible = !!opt.grid;
@@ -269,6 +353,8 @@ export function start(ctx) {
     camY += (W.heightAt(P.x, P.y) - camY) * Math.min(1, dt * 8);
     const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
     camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
+    const floor = W.terrainAt(camera.position.x, camera.position.z) + 0.6;               // never inside a hill or cliff
+    if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(tx, ty, tz);
     for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();

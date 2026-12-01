@@ -136,13 +136,33 @@
   };
   const WORLD = { w: 56, h: 56, floors: [], things: [], walls: [] };
   WORLD.liftOf = (f) => PIECE[f.id][4];
+  // Release 69 (the owner: "Game draft world is currently a flat surface everywhere with no depth or height ... build
+  // realistic, uneven 3D terrain ... deploy in game draft. Adjust the flooring type according to their terrain. Expand
+  // the game draft map if necessary"): the town (still 56 squares, flat) sits in the middle of a 248 m landscape made in
+  // Ground Tutorials 12-17: rolling hills and mountains to the north, a plateau with rocky ground, steep hills and a
+  // canyon to the east, desert dunes and forest ground to the west, the beach and a cliff coast to the south, a river
+  // bed and a pond basin (no water yet). Its ground blends soil, dirt, sand, rock and mud by terrain (draft-3d.js).
+  // Heights come from terrain_heights.bin: 249 x 249 metres (row 0 = the south edge, column 0 = the west edge, 1 m
+  // apart, the town's centre in the middle). The map now runs 80 squares (118 m) out from the town's centre each way.
+  const TER = { n: 249, half: 124, h: null };
+  WORLD.x0 = 28 - 80; WORLD.x1 = 28 + 80; WORLD.y0 = 28 - 80; WORLD.y1 = 28 + 80;
+  const sqOf = (X, Y) => [28 + X * M, 28 - Y * M];                  // landscape metres (x east, y north) -> map squares
+  WORLD.terrainAt = (x, y) => {                                       // the landscape's height under a point, in squares
+    const h = TER.h; if (!h) return 0;
+    const c = Math.max(0, Math.min(TER.n - 1.001, (x - 28) / M + TER.half)), r = Math.max(0, Math.min(TER.n - 1.001, TER.half - (y - 28) / M));
+    const c0 = Math.floor(c), r0 = Math.floor(r), fc = c - c0, fr = r - r0, i = r0 * TER.n + c0;
+    const a = h[i] + (h[i + 1] - h[i]) * fc, b = h[i + TER.n] + (h[i + TER.n + 1] - h[i + TER.n]) * fc;
+    return (a + (b - a) * fr) * M;
+  };
+  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=1').then((r) => (r.ok ? r.arrayBuffer() : null))
+    .then((b) => { if (b && b.byteLength === TER.n * TER.n * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
   const footprint = (f) => {           // a floor's walkable rectangle in map squares (rotation in quarter turns)
     const [w, d, , ox, , edge] = PIECE[f.id], c = Math.cos(f.rot), s = Math.sin(f.rot);
     const hw = Math.max(0, w / 2 - edge) * M, hd = Math.max(0, d / 2 - edge) * M, cx = f.x + ox * M * c, cy = f.y - ox * M * s;
     const ax = Math.abs(c) > 0.5 ? hw : hd, ay = Math.abs(c) > 0.5 ? hd : hw;
     return { x0: cx - ax, x1: cx + ax, y0: cy - ay, y1: cy + ay };
   };
-  // how high the ground is under a point (map squares): the highest piece there, 0 on the bare soil
+  // how high the ground is under a point (map squares): the landscape, plus the highest piece there
   WORLD.heightAt = (x, y) => {
     let h = 0;
     for (const f of WORLD.floors) {
@@ -150,7 +170,7 @@
       const r = f.rect; if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
       const [, , top, , lift] = PIECE[f.id]; h = Math.max(h, (top + lift) * M);
     }
-    return h;
+    return WORLD.terrainAt(x, y) + h;
   };
   function layFloors() {
     const add = (id, x, y, deg = 0) => { const f = { id, x, y, rot: (deg * Math.PI) / 180 }; f.rect = footprint(f); WORLD.floors.push(f); return f; };
@@ -193,7 +213,7 @@
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
-    layFloors();
+    layFloors(); layRocks(rng(69));
     // houses: two rows facing south; none on the cobblestone lane (the old row beside the road is gone: the road needs it)
     let k = 0;
     for (const foot of [12, 46]) {
@@ -232,6 +252,19 @@
       const x = 1 + r() * (WORLD.w - 2), y = 1 + r() * (WORLD.h - 2);
       if (free(x, y, 1.2)) { WORLD.things.push({ t: TREES[n % TREES.length], x, y }); n++; }
     }
+    // (release 69) beyond the town: a forest on the forest ground (a clearing in the middle), a few trees on the hills
+    const steepAt = (x, y) => Math.hypot(WORLD.terrainAt(x + 0.4, y) - WORLD.terrainAt(x - 0.4, y), WORLD.terrainAt(x, y + 0.4) - WORLD.terrainAt(x, y - 0.4)) / 0.8;
+    const spaced = (x, y, d) => !WORLD.things.some((o) => !o.wsq && Math.hypot(o.x - x, o.y - y) < d);
+    if (WORLD.hasTerrain) {
+      const r = rng(691);                                             // its own random series: the town's lamps keep their places
+      for (const [n0, X0, X1, Y0, Y1, gap, clear] of [[38, -112, -62, -44, -20, 2.6, [-88, -31, 8]], [9, -42, -8, 50, 72, 5, null]]) {
+        for (let i = 0, n = 0; i < 3000 && n < n0; i++) {
+          const X = X0 + r() * (X1 - X0), Y = Y0 + r() * (Y1 - Y0); if (clear && Math.hypot(X - clear[0], Y - clear[1]) < clear[2]) continue;
+          const [x, y] = sqOf(X, Y); if (steepAt(x, y) > 0.45 || !spaced(x, y, gap)) continue;
+          WORLD.things.push({ t: TREES[n % TREES.length], x, y }); n++;
+        }
+      }
+    }
     // street lamps on both sidewalks, near the kerb, clear of the crossing
     for (let i = 0, n = 0; i < 400 && n < 18; i++) {
       const x = 2 + r() * (WORLD.w - 4), y = r() < 0.5 ? 28 - 3.7 * M - 0.35 : 28 + 3.7 * M + 0.35;
@@ -244,6 +277,22 @@
       else WORLD.walls.push({ cx: o.x, cy: o.y, r: o.t.kind === 'tree' ? 0.35 : 0.22 });
     }
   }
+  // (release 69) boulders from the rock kit, scaled up (the game adjusts, not the asset): on the rocky ground, along the
+  // canyon floor, at the mountains' feet
+  function layRocks(r) {
+    if (!WORLD.hasTerrain) return;
+    const CANYON = [[88, 130], [92, 90], [84, 60], [90, 30], [86, 0], [92, -30], [86, -60], [90, -90], [88, -130]];
+    const canyonX = (Y) => { for (let i = 0; i < CANYON.length - 1; i++) { const [xa, ya] = CANYON[i], [xb, yb] = CANYON[i + 1]; if (Y <= ya && Y >= yb) return xa + (xb - xa) * (ya - Y) / (ya - yb); } return 88; };
+    const ids = ['GRD_Rock_Boulder_A', 'GRD_Rock_Boulder_B', 'GRD_Rock_Slab_C'];
+    const put = (X, Y, s) => {
+      const [x, y] = sqOf(X, Y), id = ids[Math.floor(r() * 3)];
+      const f = { id, x, y, rot: r() * Math.PI * 2, s }; f.rect = footprint(f); WORLD.floors.push(f);
+      WORLD.walls.push({ cx: x, cy: y, r: PIECE[id][0] * M * 0.4 * s });
+    };
+    for (let k = 0; k < 16; k++) put(62 + r() * 22, 6 + r() * 26, 1.6 + r() * 2.2);
+    for (let k = 0; k < 14; k++) { const Y = -100 + k * 15 + r() * 6; put(canyonX(Y) + (r() - 0.5) * 7, Y, 1.4 + r() * 2); }
+    for (let k = 0; k < 10; k++) { let X = -60 + r() * 120; if (Math.abs(X) < 12) X += X < 0 ? -12 : 12; put(X, 80 + r() * 8, 2 + r() * 2.5); }
+  }
   function collide(e) {
     for (const w of WORLD.walls) {
       if ('r' in w) {
@@ -254,7 +303,20 @@
         e.x += push[1] * push[0]; e.y += push[2] * push[0];
       }
     }
-    e.x = Math.max(0.5, Math.min(WORLD.w - 0.5, e.x)); e.y = Math.max(0.5, Math.min(WORLD.h - 0.5, e.y));
+    e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y));
+  }
+  // (release 69) slopes: steeper than 40 degrees can't be climbed (cliffs, canyon walls, peaks); the step slides along
+  // the slope if it can; 30-40 degrees uphill is slow going. Going down is always allowed.
+  const MAX_CLIMB = Math.tan((40 * Math.PI) / 180), SLOW_CLIMB = Math.tan((30 * Math.PI) / 180);
+  function climb(e, ox, oy) {
+    if (!WORLD.hasTerrain) return;
+    const h0 = WORLD.terrainAt(ox, oy), rise = (x, y) => { const d = Math.hypot(x - ox, y - oy); return d < 1e-6 ? 0 : (WORLD.terrainAt(x, y) - h0) / d; };
+    if (rise(e.x, e.y) > MAX_CLIMB) {
+      if (rise(e.x, oy) <= MAX_CLIMB && Math.abs(e.x - ox) > 1e-4) e.y = oy;
+      else if (rise(ox, e.y) <= MAX_CLIMB && Math.abs(e.y - oy) > 1e-4) e.x = ox;
+      else { e.x = ox; e.y = oy; }
+    }
+    if (rise(e.x, e.y) > SLOW_CLIMB) { e.x = ox + (e.x - ox) * 0.55; e.y = oy + (e.y - oy) * 0.55; }
   }
 
   // ------------------------------------------------------------------ what is kept between visits
@@ -284,7 +346,7 @@
     if (d < 0.3) { w.goal = null; w.wait = 1 + Math.random() * 3; return; }
     const sp = speedOf(w.c, false), px = w.x, py = w.y;
     w.x += (dx / d) * sp * dt; w.y += (dy / d) * sp * dt; w.face = Math.atan2(dy, dx); w.move = 'walk';
-    collide(w); stepCycle(w, Math.hypot(w.x - px, w.y - py), false, dt);
+    collide(w); climb(w, px, py); stepCycle(w, Math.hypot(w.x - px, w.y - py), false, dt);
     if (Math.hypot(w.x - px, w.y - py) < sp * dt * 0.3) { w.goal = null; w.wait = 0.5; }
   }
 
@@ -358,7 +420,7 @@
     let [ix, iy] = inputVec();
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     const moving = ix || iy, sp = speedOf(P.c, runOn());
-    if (moving) { const ox = P.x, oy = P.y; P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix); collide(P); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt); }
+    if (moving) { const ox = P.x, oy = P.y; P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix); collide(P); climb(P, ox, oy); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt); }
     if (jumpQueued && P.z <= 0) P.vz = JUMP;
     jumpQueued = false;
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
@@ -420,7 +482,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=4');
+      const mod = await import('/static/draft-3d.js?v=5');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -437,10 +499,10 @@
   }
   $('dgWho').textContent = me.name;
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
-  Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]).then(() => {
+  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady]).then(() => {
     buildWorld(); makeWalkers();
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { P, opt, pickChar, CHARS, WORLD, get view3d() { return view3d; } };
+  window.__dg = { P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get view3d() { return view3d; } };
 })();
