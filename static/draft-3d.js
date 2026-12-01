@@ -8,6 +8,7 @@ import * as THREE from 'three';
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
   let veg = null;                           // (release 70) the vegetation module, once loaded
+  let sky = null;                           // (release 73) the sky module, once loaded
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -16,7 +17,7 @@ export function start(ctx) {
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 700);
   const hemi = new THREE.HemisphereLight(0xe6f2ff, 0x4d6b3b, 1.2);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-30, 50, 20);
-  scene.add(hemi, sun);
+  scene.add(hemi, sun, sun.target);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const texOf = new Map();
   function tex(img) {
@@ -346,10 +347,13 @@ void main() {`)
   // ------------------------------------------------------------------ time of day, grid, walkers
   const SKY = { day: [0x9fd2f4, 1.0, 1.7], sunset: [0xf0a070, 0.75, 1.1], night: [0x17214a, 0.32, 0.35] };
   function refresh() {
-    const [col, h, s] = SKY[opt.tod] || SKY.day;
-    scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 45, 220);          // far enough to see the mountains from the town
-    hemi.intensity = h; sun.intensity = s; sun.color.set(opt.tod === 'sunset' ? 0xffc08a : 0xffffff);
-    scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
+    if (sky) applySky();                    // (release 73) the sky module lights the world, by the clock and the weather
+    else {
+      const [col, h, s] = SKY[opt.tod] || SKY.day;
+      scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 45, 220);          // far enough to see the mountains from the town
+      hemi.intensity = h; sun.intensity = s; sun.color.set(opt.tod === 'sunset' ? 0xffc08a : 0xffffff);
+      scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
+    }
     if (veg) veg.setLight(opt.tod);
     grid.visible = !!opt.grid;
     if (people[0] && people[0].e.c !== P.c) makePeople();
@@ -359,6 +363,16 @@ void main() {`)
   refresh();
 
   // ------------------------------------------------------------------ (release 70) vegetation: trees, bushes, grass, flowers
+  // (release 73) the sky (Draft Game Assets/Sky Library, Sky Tutorials S01-S14): the day-night cycle, the weather, the sun,
+  // moon and stars, the clouds; it sets the world's light and the fog colour every frame
+  const skyReady = import('/static/draft-sky.js?v=1').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
+    .then((s) => { sky = s; applySky(); }).catch((e) => console.warn('sky', e));
+  function applySky() {
+    const o = opt.sky || {};
+    sky.set({ speed: o.speed ?? 24, weather: o.weather || 'fair' });
+    if (o.jump != null) { sky.set({ time: o.jump }); o.jump = null; }
+    scene.background = null; if (!scene.fog) scene.fog = new THREE.Fog(0xffffff, 45, 220);
+  }
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
@@ -383,6 +397,7 @@ void main() {`)
     for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, cam.yaw, cam.pitch, dt);
+    if (sky) sky.update(dt, camera);
     if (veg) veg.update(dt, camera.position, P, camera);
     renderer.render(scene, camera);
   }
@@ -397,5 +412,5 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { scene, frame, toWorld, resize, refresh, destroy, plantsReady, onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady]), skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
