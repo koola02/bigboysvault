@@ -113,7 +113,7 @@ void main() {`)
       const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
     }
-    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=2');
+    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=3');
     src.scene.updateMatrixWorld(true);
     const mat = splatMaterial(), chunks = new Map(), land = new THREE.Group();
     land.scale.setScalar(MSQ); land.position.set(28, 0, 28); scene.add(land);   // metres -> squares; the town's centre on square 28, 28
