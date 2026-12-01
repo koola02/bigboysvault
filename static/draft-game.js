@@ -156,7 +156,7 @@
   };
   // Release 70 (the owner: "Create a comprehensive, professional, step-by-step Blender tutorial on building realistic 3D
   // trees and vegetation ... Deploy and place them in our game terrains accordingly"): the Vegetation Library (Draft
-  // Game Assets/Vegetation Library, Vegetation Tutorials V01-V31). Outside the town, every tree and bush stands where the
+  // Game Assets/Vegetation Library, Vegetation Tutorials V01-V30). Outside the town, every tree and bush stands where the
   // library's placement step put it (biomes, spacing, slopes; veg_placement.json); grass and flowers grow from its
   // density maps (veg_density.bin) round the player; the town gets gardens here (buildWorld). Drawn by draft-veg.js.
   const VEG = { man: null, place: null, dens: null, layers: [] };
@@ -344,6 +344,42 @@
       return name === 'GRS_Lawn' ? 0.32 : name === 'GRS_Medium' ? 0.1 : name === 'GRS_Ornamental' ? 0.012 : name === 'FLW_Meadow' ? 0.015 : 0;
     };
     WORLD.onFloor = onFloor; WORLD.vegManifest = VEG.man; WORLD.vegDensity = VEG.dens; WORLD.vegDensityLayers = VEG.layers;
+    grassMap(boxes);
+  }
+  // Release 71 (the owner: "Fill ground with same height small grass not just patches. Moving forward grounds where
+  // grasses usually grow will have 80% grass. Non grass area of the same ground should be just on the same area"):
+  // one map, half a metre a cell, of where the short grass grows. Wherever grass grows (the density maps' grasses, the
+  // town's soil) 80% of the ground is grass; the bare 20% lies in whole patches that never move. The landscape's ground
+  // is painted grass from this map, and the grass blades stand on the same cells, so both agree everywhere.
+  function grassMap(boxes) {
+    const N = 498, H = 124.5, out = new Uint8Array(N * N * 4), L = VEG.layers, dens = VEG.dens;
+    const gi = ['GRS_Lawn', 'GRS_Medium', 'GRS_TallWild', 'GRS_Meadow', 'GRS_Sparse', 'GRS_Dry', 'GRS_Tropical', 'GRS_Ornamental', 'GRS_Reeds'].map((n) => L.indexOf(n)).filter((i) => i >= 0);
+    const di = L.indexOf('GRS_Dry'), NL = L.length, NP = 249;
+    const h2 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = h2(i, j) + (h2(i + 1, j) - h2(i, j)) * fx, b = h2(i, j + 1) + (h2(i + 1, j + 1) - h2(i, j + 1)) * fx; return a + (b - a) * fy; };
+    const sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const grow = new Float32Array(N * N), dry = new Float32Array(N * N), bare = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const X = -H + 0.25 + c * 0.5, Y = -H + 0.25 + r * 0.5, k = r * N + c;
+      bare[k] = 0.62 * vn(X / 5.5 + 31, Y / 5.5 + 7) + 0.38 * vn(X / 2.1 + 3, Y / 2.1 + 51);        // patches about 3-6 m across
+      if (Math.abs(X) < 43 && Math.abs(Y) < 43) {                                                         // the town: its soil is lawn
+        const x = 28 + X * M, y = 28 - Y * M;
+        if (x < 0.3 || y < 0.3 || x > WORLD.w - 0.3 || y > WORLD.h - 0.3) continue;
+        if (boxes.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1)) continue;
+        if (WORLD.vegBeds.some((b) => Math.hypot(b.x - x, b.y - y) < b.r)) continue;
+        if (onFloor(x, y, 0.12)) continue;
+        grow[k] = 1;
+      } else if (dens) {
+        const pc = Math.max(0, Math.min(NP - 1, Math.round(X + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
+        let s = 0; for (const i of gi) s += dens[o + i];
+        grow[k] = sm(0.17, 0.3, s / 255); dry[k] = di >= 0 && s > 0 ? Math.min(1, dens[o + di] / s * 1.4) : 0;
+      }
+    }
+    // the bare fifth: the lowest 20% of the patch noise over the growing ground
+    const vals = []; for (let k = 0; k < N * N; k += 7) if (grow[k] > 0.5) vals.push(bare[k]);
+    vals.sort((a, b) => a - b); const q = vals.length ? vals[Math.floor(vals.length * 0.2)] : 0;
+    for (let k = 0; k < N * N; k++) { out[k * 4] = Math.round(255 * grow[k] * sm(q - 0.012, q + 0.012, bare[k])); out[k * 4 + 1] = Math.round(255 * dry[k]); out[k * 4 + 3] = 255; }
+    WORLD.grassMap = { data: out, n: N, half: H };
   }
   // (release 69) boulders from the rock kit, scaled up (the game adjusts, not the asset): on the rocky ground, along the
   // canyon floor, at the mountains' feet
@@ -550,18 +586,24 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=6');
+      const mod = await import('/static/draft-3d.js?v=7');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
+    // (release 71) the world shows once every plant is loaded (none appear one by one while the owner looks)
+    const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; plantsLoading = true;
+    hint.textContent = 'Growing The Plants';
+    view3d.onPlants((done, all) => { hint.textContent = `Growing The Plants ${Math.round((100 * done) / all)}%`; });
+    await view3d.plantsReady;
+    host.style.visibility = ''; plantsLoading = false; hint.textContent = tip;
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
   // ------------------------------------------------------------------ the loop
-  let last = performance.now();
+  let last = performance.now(), plantsLoading = false;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if ($('dgMenu').hidden) { stepPlayer(dt); if (opt.walkers) for (const w of walkers) stepWalker(w, dt); } else jumpQueued = false;
+    if ($('dgMenu').hidden && !plantsLoading) { stepPlayer(dt); if (opt.walkers) for (const w of walkers) stepWalker(w, dt); } else jumpQueued = false;
     if (view3d) view3d.frame(dt);
     requestAnimationFrame(loop);
   }

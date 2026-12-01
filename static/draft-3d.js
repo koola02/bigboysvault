@@ -78,25 +78,35 @@ export function start(ctx) {
   function splatMaterial() {
     const u = {};
     for (const k of ['dirt', 'sand', 'rock', 'mud']) { u[`t_${k}`] = { value: ldT(`terrain_${k}_basecolor`, true) }; u[`n_${k}`] = { value: ldT(`terrain_${k}_normal`) }; }
+    // (release 71) the grass ground: where the grass map says grass, the soil is painted short grass (the same grass the
+    // blades are, so the ground far away matches the blades near the player); the map's bare patches stay soil
+    u.t_grass = { value: ldT('terrain_grass_basecolor', true) };
+    const gm = W.grassMap || { data: new Uint8Array(4), n: 1 };
+    const gt = new THREE.DataTexture(gm.data, gm.n, gm.n, THREE.RGBAFormat); gt.magFilter = gt.minFilter = THREE.LinearFilter; gt.needsUpdate = true;
+    u.t_gmask = { value: gt };
     const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n  vSplat = splat; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
-uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_dirt, n_sand, n_rock, n_mud;
+uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_dirt, n_sand, n_rock, n_mud, t_grass, t_gmask;
 varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
+vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 124.5, 41.1765 - vTP.z + 124.5) / 249.0).rg; }
 vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
 vec4 tri(sampler2D t) { vec3 w = triW(), p = vTP / 8.0; return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
 float macro() { vec2 p = vTP.xz; return 0.9 + 0.06 * sin(p.x * 0.143 + 1.3) * sin(p.y * 0.116 + 0.4) + 0.05 * sin(p.x * 0.36 + p.y * 0.28 + 2.1) + 0.04 * sin(p.x * 0.061 - p.y * 0.088); }
 vec4 splatAlbedo(vec2 uv) {
   vec4 c = texture2D(map, uv);
+  vec2 g = grassAt(); vec3 gc = texture2D(t_grass, vTP.xz / 2.4).rgb * vec3(0.92, 0.9, 0.86);
+  gc = mix(gc, vec3(dot(gc, vec3(0.45, 0.45, 0.1))) * vec3(1.18, 1.0, 0.62), g.g * 0.85);          // dry ground: straw
+  c.rgb = mix(c.rgb, gc, smoothstep(0.3, 0.7, g.r));
   c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
   c = mix(c, tri(t_rock), vSplat.b); c = mix(c, texture2D(t_mud, uv), vSplat.a);
   c.rgb *= macro(); return c;
 }
 vec3 splatNormal(vec2 uv) {
-  vec3 n = texture2D(normalMap, uv).xyz;
+  vec3 n = mix(texture2D(normalMap, uv).xyz, vec3(0.5, 0.5, 1.0), smoothstep(0.3, 0.7, grassAt().r) * 0.7);
   n = mix(n, texture2D(n_dirt, uv).xyz, vSplat.r); n = mix(n, texture2D(n_sand, uv).xyz, vSplat.g);
   n = mix(n, mix(vec3(0.5, 0.5, 1.0), texture2D(n_rock, uv).xyz, 0.3 + 0.7 * triW().y), vSplat.b); n = mix(n, texture2D(n_mud, uv).xyz, vSplat.a);
   return n;
@@ -349,14 +359,15 @@ void main() {`)
   refresh();
 
   // ------------------------------------------------------------------ (release 70) vegetation: trees, bushes, grass, flowers
-  if (W.vegManifest) {
-    (async () => {
-      const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=1')]);
-      const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
-      veg = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
-      veg.setLight(opt.tod);
-    })().catch((e) => console.warn('vegetation', e));
-  }
+  // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
+  let plantsProgress = null;
+  const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=2')]);
+    const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
+    const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
+    await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
+    veg = v; veg.setLight(opt.tod);
+  })().catch((e) => console.warn('vegetation', e));
 
   let W0 = 1, H0 = 1, camY = 0;
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
@@ -372,7 +383,7 @@ void main() {`)
     for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, cam.yaw, cam.pitch, dt);
-    if (veg) veg.update(dt, camera.position, P);
+    if (veg) veg.update(dt, camera.position, P, camera);
     renderer.render(scene, camera);
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
@@ -386,5 +397,5 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { frame, toWorld, resize, refresh, destroy, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { frame, toWorld, resize, refresh, destroy, plantsReady, onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

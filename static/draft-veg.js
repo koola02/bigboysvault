@@ -1,71 +1,93 @@
-// The Draft Game's vegetation (release 70): trees, bushes, grass and flowers from the Vegetation Library
-// (Draft Game Assets/Vegetation Library, made in the Vegetation Tutorials V01-V31). WORLD.veg lists every planted tree
-// and bush (map squares); grass and flowers grow at run time in a ring round the player from density maps.
-//   near:   the model's near quality (LOD0), wind in the leaves
-//   middle: the far quality (LOD1)
-//   far:    a picture (impostor: two crossed cards from one sheet for all trees), one draw call for all of them
-// Models are fetched only when the player comes near (streaming); until then the impostor stands in.
+// The Draft Game's vegetation: trees, bushes, grass and flowers from the Vegetation Library (Draft Game Assets/Vegetation
+// Library, made in the Vegetation Tutorials V01-V30). WORLD.veg lists every planted tree and bush (map squares).
+// Release 71 (the owner: "Remove the swaying animation", "I get dizzy when they change their appearance when I'm far and
+// when approaching them", "I don't like them to load bit by bit", "just don't load those that are really hidden like
+// behind the mountain", "fill ground with same height small grass"):
+//   - nothing sways;
+//   - every model is loaded before the world is shown (loadAll), none one by one;
+//   - no flat far pictures: a tree is always its own 3D model. Near, the full model; further, the lighter model. The two
+//     blend into each other over a few squares, pixel by pixel, so there is no moment where a tree changes;
+//   - plants hidden behind the land (a hill, a mountain, the canyon wall), out of view, too far away or beyond the map's
+//     edge are not drawn (beyond the edge: not even loaded);
+//   - the short grass: one even height, on the grass map's cells (80% of grass ground), in tiles round the player that
+//     fade in at the edge; the ground beyond is painted the same grass (draft-3d.js), so no edge shows.
 import * as THREE from 'three';
 
 const BASE = '/static/draft-veg/';
-export function startVeg({ scene, W, maxAniso, gltfLoader }) {
-  const M = 0.68, man = W.vegManifest, items = W.veg || [];
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const R_MID = coarse ? 55 : 75, R_FAR = 230, R_BUSH = coarse ? 32 : 45, GRASS_R = coarse ? 26 : 38;
-  const uni = { uTime: { value: 0 }, uWind: { value: 1 } };
-  const tl = new THREE.TextureLoader(), texCache = new Map();
-  const tex = (f, srgb) => {
-    if (!texCache.has(f)) { const t = tl.load(BASE + f); t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(f, t); }
-    return texCache.get(f);
-  };
-  // wind: COLOR_0 of every model (exported as 'wind'): R sway (0 at the base), G leaf flutter, B phase
-  function windy(mat, grass) {
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uni);
-      sh.vertexShader = (grass ? 'attribute float aCell; attribute float aQuad;\n' : 'attribute vec4 wind;\n') + 'uniform float uTime; uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-  #ifdef USE_INSTANCING
+const BAND = 5, FAR_FADE = 15;                    // squares: the near/far model blend; the fade at a plant's far limit
+const BAYER = `float vegBayer(vec2 p) {
+  ivec2 q = ivec2(mod(p, 4.0));
+  int i = q.x + q.y * 4;
+  float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  return (m[i] + 0.5) / 16.0;
+}
+`;
+const IP = `#ifdef USE_INSTANCING
     vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
   #else
     vec3 ip = vec3(0.0);
   #endif
-  ${grass ? `float hh = position.y * position.y;
-    transformed.x += sin(uTime * 1.9 + ip.x * 0.7 + ip.z * 0.45) * hh * 0.22 * uWind;
-    transformed.z += cos(uTime * 1.5 + ip.x * 0.4 + ip.z * 0.8) * hh * 0.12 * uWind;` : `float ph = wind.b * 6.2831 + ip.x * 0.37 + ip.z * 0.29;
-    float sw = wind.r * uWind;
-    transformed.x += sin(uTime * 1.25 + ph) * sw * 0.16;
-    transformed.z += cos(uTime * 1.05 + ph * 1.3) * sw * 0.11;
-    transformed += objectNormal * sin(uTime * 6.5 + ph * 17.0 + transformed.y * 2.0) * wind.g * uWind * 0.03;`}`);
-      if (grass) sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-  float cq = mod(aQuad + aCell, 4.0);
-  vMapUv = uv * 0.5 + vec2(mod(cq, 2.0), floor(cq / 2.0)) * 0.5;`);
+`;
+export function startVeg({ scene, W, maxAniso, gltfLoader }) {
+  // plants beyond the map's edge (where the player can never go) are neither loaded nor drawn
+  const inMap = (v) => W.x0 == null || (v.x >= W.x0 && v.x <= W.x1 && v.y >= W.y0 && v.y <= W.y1);
+  const M = 0.68, man = W.vegManifest, items = (W.veg || []).filter(inMap);
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const TREE_FAR = coarse ? 110 : 150, BUSH_FAR = coarse ? 45 : 65, SHADOW_FAR = coarse ? 40 : 60;   // too far away: not drawn (they thin out into the haze)
+  const GR = coarse ? 22 : 32, GSTEP = coarse ? 0.3 : 0.25, TS = 14, GRASS_M = 0.32;
+  const uni = { uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3() }, uR: { value: GR } };
+  const tl = new THREE.TextureLoader(), texCache = new Map(), texWait = [];
+  const tex = (f, srgb) => {
+    if (!texCache.has(f)) {
+      let t; texWait.push(new Promise((ok) => { t = tl.load(BASE + f, ok, undefined, ok); }));
+      t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(f, t);
+    }
+    return texCache.get(f);
+  };
+  // the near/far blend: aLs = (which model 0/1, the switch distance, the far limit), per vertex of each model's mesh
+  function blended(mat) {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uni);
+      sh.vertexShader = 'attribute vec3 aLs;\nuniform vec3 uCam;\nvarying vec2 vShow;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  ${IP}
+  float dd = distance(ip.xz, uCam.xz);
+  float tt = clamp((dd - aLs.y + ${BAND.toFixed(1)}) / ${BAND.toFixed(1)}, 0.0, 1.0);
+  float ff = 1.0 - clamp((dd - aLs.z + ${FAR_FADE.toFixed(1)}) / ${FAR_FADE.toFixed(1)}, 0.0, 1.0);
+  vShow = aLs.x < 0.5 ? vec2(tt, 2.0) : vec2(0.0, min(tt, ff));`);
+      sh.fragmentShader = 'varying vec2 vShow;\n' + BAYER + sh.fragmentShader.replace('void main() {', `void main() {
+  float vb = vegBayer(gl_FragCoord.xy);
+  if (vb < vShow.x || vb >= vShow.y) discard;`);
     };
     return mat;
   }
   const mats = new Map();
-  function materialFor(name, kind) {        // the .glb carries material names only; the textures come from the manifest
-    const key = kind + ':' + name;
-    if (mats.has(key)) return mats.get(key);
+  function materialFor(name) {        // the .glb carries material names only; the textures come from the manifest
+    if (mats.has(name)) return mats.get(name);
     let m;
     const bark = /^VEG_Bark_(.+)_GAME/.exec(name), leaf = /^VEG_Leaf_(.+)$/.exec(name), orn = /^VEG_Orn_(.+)$/.exec(name);
     if (bark && man.textures['bark:' + bark[1]]) { const t = man.textures['bark:' + bark[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true), normalMap: tex(t.normal), roughness: 0.95, metalness: 0 }); }
     else if (leaf && man.textures['leaf:' + leaf[1]]) { const t = man.textures['leaf:' + leaf[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true), normalMap: tex(t.normal), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }); }
     else if (orn) { const k = Object.keys(man.ornaments).find((x) => orn[1].endsWith(x) || orn[1].startsWith(x)); m = new THREE.MeshStandardMaterial({ color: new THREE.Color(man.ornaments[k] || '#8A6A4A'), roughness: 0.5 }); }
     else m = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.9 });
-    windy(m); mats.set(key, m); return m;
+    blended(m); mats.set(name, m); return m;
   }
 
   // ------------------------------------------------------------------ groups of planted items, one per model
   const sets = new Map();
   for (const it of items) {
     const def = (it.k === 'b' ? man.bushes : man.trees)[it.id]; if (!def) continue;
-    if (!sets.has(it.id)) sets.set(it.id, { id: it.id, def, bush: it.k === 'b', items: [], state: 'idle', parts: [[], []] });
-    const m4 = new THREE.Matrix4(), s = M * (it.sc || 1);
-    m4.compose(new THREE.Vector3(it.x, W.terrainAt(it.x, it.y) - (it.sink || 0) * M, it.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.r || 0), new THREE.Vector3(s, s, s));
-    sets.get(it.id).items.push({ x: it.x, y: it.y, m: m4, sc: it.sc || 1 });
+    if (!sets.has(it.id)) {
+      // heavier models hand over to their lighter model sooner (a triangle budget, not one distance for all)
+      const t0 = (def.tris || [20000, 4000])[0], k = coarse ? 0.7 : 1, bush = it.k === 'b';
+      const sw = (bush ? Math.min(14, Math.max(6, 120000 / t0)) : Math.min(22, Math.max(7, 300000 / t0))) * k;
+      sets.set(it.id, { id: it.id, def, bush, sw, far: bush ? BUSH_FAR : TREE_FAR, items: [], state: 'idle', parts: [[], []] });
+    }
+    const m4 = new THREE.Matrix4(), s = M * (it.sc || 1), base = W.terrainAt(it.x, it.y) - (it.sink || 0) * M;
+    m4.compose(new THREE.Vector3(it.x, base, it.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.r || 0), new THREE.Vector3(s, s, s));
+    sets.get(it.id).items.push({ x: it.x, y: it.y, m: m4, sc: it.sc || 1, base, top: (def.h || 3) * s, hid: false });
   }
-  let loading = 0;
   async function load(set) {
-    set.state = 'loading'; loading++;
+    set.state = 'loading';
     try {
       const g = await gltfLoader.loadAsync(BASE + set.def.file + '?v=1');
       g.scene.updateMatrixWorld(true);
@@ -74,48 +96,43 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
         let q = o, lod = -1; while (q) { if (/^LOD0/.test(q.name)) lod = 0; else if (/^LOD1/.test(q.name)) lod = 1; q = q.parent; }
         if (lod < 0) return;
         const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
-        const c = geo.getAttribute('color'); if (c) { geo.setAttribute('wind', c); geo.deleteAttribute('color'); } else geo.setAttribute('wind', new THREE.Float32BufferAttribute(new Float32Array(geo.getAttribute('position').count * 4), 4));
-        const mat = materialFor(o.material.name || '', 'm');
-        const im = new THREE.InstancedMesh(geo, mat, set.items.length); im.count = 0; im.visible = false; im.frustumCulled = false; scene.add(im);
+        if (geo.getAttribute('color')) geo.deleteAttribute('color');          // the wind colours: nothing sways now
+        const n = geo.getAttribute('position').count, ls = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { ls[i * 3] = lod; ls[i * 3 + 1] = set.sw; ls[i * 3 + 2] = set.far; }
+        geo.setAttribute('aLs', new THREE.BufferAttribute(ls, 3));
+        const im = new THREE.InstancedMesh(geo, materialFor(o.material.name || ''), set.items.length); im.count = 0; im.visible = false; im.frustumCulled = false; scene.add(im);
         set.parts[lod].push(im);
       });
       set.state = 'ready';
     } catch (e) { console.warn('vegetation', set.id, e); set.state = 'failed'; }
-    loading--;
+  }
+  // every model at once, before the world is shown (six downloads at a time), then every texture they use
+  async function loadAll(progress) {
+    const todo = [...sets.values()], all = todo.length + 1; let done = 0;
+    const worker = async () => { while (todo.length) { await load(todo.shift()); done++; if (progress) progress(done, all); } };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    for (let n = 0; n < texWait.length; n = texWait.length) await Promise.all(texWait.slice(n));
+    if (progress) progress(all, all);
   }
 
-  // ------------------------------------------------------------------ impostors: two crossed cards per far tree, one sheet for all
-  const impItems = [...sets.values()].filter((s) => !s.bush && s.def.cell != null);
-  const impCap = impItems.reduce((n, s) => n + s.items.length, 0);
-  const ig = new THREE.BufferGeometry();
-  { // quad A (front view) in XY, quad B (side view) in ZY; unit size, base at 0
-    const p = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5];
-    const uv = [0, 0, 0.5, 0, 0.5, 1, 0, 1, 0.5, 0, 1, 0, 1, 1, 0.5, 1];
-    ig.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); ig.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    ig.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(24).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    ig.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-  }
-  const cellAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, impCap) * 2), 2); ig.setAttribute('aCellXY', cellAttr);
-  const impMat = new THREE.MeshLambertMaterial({ map: tex(man.impostor.file, true), alphaTest: 0.5, side: THREE.DoubleSide });
-  impMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute vec2 aCellXY;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-  vMapUv = (aCellXY + vec2(uv.x, 1.0 - uv.y)) / 16.0; vMapUv.y = 1.0 - vMapUv.y;`);
-  };
-  const imp = new THREE.InstancedMesh(ig, impMat, Math.max(1, impCap)); imp.count = 0; imp.frustumCulled = false; scene.add(imp);
-
-  // soft round shadows under trees and bushes (near and middle distance)
+  // soft round shadows under trees and bushes, fading out with distance
   const shc = document.createElement('canvas'); shc.width = shc.height = 64;
   { const x = shc.getContext('2d'), gd = x.createRadialGradient(32, 32, 0, 32, 32, 32); gd.addColorStop(0, 'rgba(0,0,0,.42)'); gd.addColorStop(0.6, 'rgba(0,0,0,.2)'); gd.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gd; x.fillRect(0, 0, 64, 64); }
   const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
-  const shCap = items.length || 1, shadows = new THREE.InstancedMesh(shGeo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shc), transparent: true, depthWrite: false }), shCap);
+  const shMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shc), transparent: true, depthWrite: false });
+  shMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader = 'uniform vec3 uCam;\nvarying float vA;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  ${IP}
+  vA = 1.0 - smoothstep(${(SHADOW_FAR - 12).toFixed(1)}, ${SHADOW_FAR.toFixed(1)}, distance(ip.xz, uCam.xz));`);
+    sh.fragmentShader = 'varying float vA;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a *= vA;');
+  };
+  const shCap = items.length || 1, shadows = new THREE.InstancedMesh(shGeo, shMat, shCap);
   shadows.count = 0; shadows.frustumCulled = false; shadows.renderOrder = 1; scene.add(shadows);
 
-  // ------------------------------------------------------------------ grass and flowers: a ring round the player
-  const dens = W.vegDensity, layers = (W.vegDensityLayers || []);
-  const kinds = [];
-  for (const [name, d] of Object.entries(man.grass || {})) kinds.push({ name: 'GRS_' + name, d, grass: true });
-  for (const [name, d] of Object.entries(man.flowers || {})) kinds.push({ name: 'FLW_' + name, d, grass: false });
-  const RING_CAP = coarse ? 2600 : 6000;
+  // ------------------------------------------------------------------ the short grass and the flowers, in tiles round the player
+  const gmap = W.grassMap, dens = W.vegDensity, layers = W.vegDensityLayers || [], NPD = 249, NL = layers.length;
+  const flowers = Object.entries(man.flowers || {}).map(([name, d]) => ({ name: 'FLW_' + name, d, layer: layers.indexOf('FLW_' + name) }));
   const cardGeo = new THREE.BufferGeometry();
   { const p = [], uv = [], q = [], n = [], idx = [];
     for (let k = 0; k < 3; k++) {
@@ -126,85 +143,140 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     cardGeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); cardGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     cardGeo.setAttribute('aQuad', new THREE.Float32BufferAttribute(q, 1)); cardGeo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); cardGeo.setIndex(idx);
   }
-  for (const k of kinds) {
-    const geo = cardGeo.clone(); k.cell = new THREE.InstancedBufferAttribute(new Float32Array(RING_CAP), 1); geo.setAttribute('aCell', k.cell);
-    k.mesh = new THREE.InstancedMesh(geo, windy(new THREE.MeshStandardMaterial({ map: tex(k.d.map, true), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }), true), RING_CAP);
-    k.mesh.count = 0; k.mesh.frustumCulled = false; scene.add(k.mesh); k.n = 0;
-    k.layer = layers.indexOf(k.name);
+  // a card picks one of its sheet's four pictures; it grows in from nothing at the tiles' outer edge (no line, no pop)
+  function cardMat(map) {
+    const m = new THREE.MeshStandardMaterial({ map: tex(map, true), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uni);
+      sh.vertexShader = 'attribute float aCell; attribute float aQuad;\nuniform vec3 uPlayer; uniform float uR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  ${IP}
+  transformed *= 1.0 - smoothstep(uR - 6.0, uR, distance(ip.xz, uPlayer.xz));`)
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+  float cq = mod(aQuad + aCell, 4.0);
+  vMapUv = uv * 0.5 + vec2(mod(cq, 2.0), floor(cq / 2.0)) * 0.5;`);
+      // both sides of a card are lit from above (the back of a blade is not the shade under it)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+    };
+    return m;
   }
-  const NPD = 249, NL = layers.length;
-  const densAt = (L, X, Y) => {           // metres -> 0..1 (nearest point of the 1 m map)
+  const grassMat = cardMat(man.grass.Lawn.map);
+  for (const f of flowers) f.mat = cardMat(f.d.map);
+  const GN = gmap ? gmap.n : 0;
+  const grassAt = (x, y, out) => {            // the grass map (bilinear) at a map square: [grows 0..1, dry 0..1]
+    if (!gmap) { out[0] = out[1] = 0; return out; }
+    const fc = Math.max(0, Math.min(GN - 1.001, ((x - 28) / M + gmap.half) * 2 - 0.5)), fr = Math.max(0, Math.min(GN - 1.001, (gmap.half - (y - 28) / M) * 2 - 0.5));
+    const c0 = Math.floor(fc), r0 = Math.floor(fr), a = fc - c0, b = fr - r0, d = gmap.data;
+    for (let ch = 0; ch < 2; ch++) {
+      const i = (r0 * GN + c0) * 4 + ch, j = i + GN * 4;
+      out[ch] = ((d[i] * (1 - a) + d[i + 4] * a) * (1 - b) + (d[j] * (1 - a) + d[j + 4] * a) * b) / 255;
+    }
+    return out;
+  };
+  const densAt = (L, X, Y) => {
     if (!dens || L < 0) return 0;
     const c = Math.round(X + 124), r = Math.round(Y + 124); if (c < 0 || r < 0 || c >= NPD || r >= NPD) return 0;
     return dens[(r * NPD + c) * NL + L] / 255;
   };
   const hash = (a, b, s) => { let h = (a * 374761393 + b * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-  let ringAt = null;
-  function rebuildRing(px, py) {
-    ringAt = [px, py]; for (const k of kinds) k.n = 0;
-    const step = 0.55, R = GRASS_R, i0 = Math.floor((px - R) / step), i1 = Math.ceil((px + R) / step), j0 = Math.floor((py - R) / step), j1 = Math.ceil((py + R) / step);
-    const town = W.vegTown || null;
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const x = (i + hash(i, j, 1)) * step, y = (j + hash(i, j, 2)) * step, dx = x - px, dy = y - py, d = Math.hypot(dx, dy);
-      if (d > R) continue;
-      const X = (x - 28) / M, Y = -(y - 28) / M;
-      // the layers' densities here (the town has its own: lawns on bare soil, flower beds)
-      let tot = 0; const w = [];
-      const inTown = Math.abs(X) < 43 && Math.abs(Y) < 43;
-      for (const k of kinds) {
-        let v = inTown ? (town ? town(k.name, x, y) : 0) : densAt(k.layer, X, Y);
-        w.push(v); tot += v;
-      }
-      if (tot <= 0.001) continue;
-      const r1 = hash(i, j, 3); if (r1 > Math.min(1, tot) * 0.92) continue;
-      if (hash(i, j, 9) > Math.min(1, (R - d) / 6 + 0.15)) continue;          // thinner towards the ring's edge (no hard line)
-      if (W.onFloor && W.onFloor(x, y, 0.1)) continue;
-      let pick = hash(i, j, 4) * tot, ki = 0; for (; ki < w.length - 1; ki++) { pick -= w[ki]; if (pick <= 0) break; }
-      const k = kinds[ki]; if (k.n >= RING_CAP) continue;
-      const s = k.d.size * M * (0.75 + 0.5 * hash(i, j, 5)) * (k.grass ? 1 : 0.9);
-      tmpP.set(x, W.terrainAt(x, y) - 0.03, y); tmpQ.setFromAxisAngle(UP, hash(i, j, 6) * 6.283); tmpS.set(s, s, s);
-      tmpM.compose(tmpP, tmpQ, tmpS); k.mesh.setMatrixAt(k.n, tmpM); k.cell.setX(k.n, Math.floor(hash(i, j, 7) * 4)); k.n++;
+  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpC = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0), ga = [0, 0];
+  function cardMesh(mat, list, tinted, wide = 1) {
+    const geo = cardGeo.clone(), cell = new Float32Array(list.length);
+    const im = new THREE.InstancedMesh(geo, mat, list.length); im.frustumCulled = false;
+    list.forEach((c, n) => {
+      tmpP.set(c[0], c[1], c[2]); tmpQ.setFromAxisAngle(UP, c[3]); tmpS.set(c[4] * wide, c[4], c[4] * wide); tmpM.compose(tmpP, tmpQ, tmpS); im.setMatrixAt(n, tmpM); cell[n] = c[5];
+      if (tinted) im.setColorAt(n, tmpC.setRGB(c[6], c[7], c[8]));
+    });
+    geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 1));
+    scene.add(im); return im;
+  }
+  const tiles = new Map();
+  function buildTile(ti, tj) {
+    const x0 = ti * TS, y0 = tj * TS, grass = [], fl = flowers.map(() => []);
+    const s = GRASS_M * M, town = W.vegTown || null;
+    // the short grass: every lattice cell whose grass map says grass, all one height
+    for (let i = Math.ceil(x0 / GSTEP); i < Math.ceil((x0 + TS) / GSTEP); i++) for (let j = Math.ceil(y0 / GSTEP); j < Math.ceil((y0 + TS) / GSTEP); j++) {
+      const x = (i + hash(i, j, 1)) * GSTEP, y = (j + hash(i, j, 2)) * GSTEP;
+      grassAt(x, y, ga); if (ga[0] < 0.5) continue;
+      const v = 0.9 + 0.12 * hash(i, j, 5), dry = ga[1];
+      grass.push([x, W.terrainAt(x, y) - 0.02, y, hash(i, j, 6) * 6.283, s * (0.96 + 0.08 * hash(i, j, 8)), Math.floor(hash(i, j, 7) * 4), v * (1 + 0.15 * dry), v * (1 - 0.05 * dry), v * (1 - 0.5 * dry)]);
     }
-    for (const k of kinds) { k.mesh.count = k.n; k.mesh.visible = k.n > 0; k.mesh.instanceMatrix.needsUpdate = true; k.cell.needsUpdate = true; }
+    // flowers: the density maps' flowers, the town's flower beds (a coarser lattice)
+    const FST = 0.55;
+    for (let i = Math.ceil(x0 / FST); i < Math.ceil((x0 + TS) / FST); i++) for (let j = Math.ceil(y0 / FST); j < Math.ceil((y0 + TS) / FST); j++) {
+      const x = (i + hash(i, j, 11)) * FST, y = (j + hash(i, j, 12)) * FST, X = (x - 28) / M, Y = -(y - 28) / M;
+      const inTown = Math.abs(X) < 43 && Math.abs(Y) < 43;
+      let tot = 0; const w = flowers.map((f) => { const v = inTown ? (town ? town(f.name, x, y) : 0) : densAt(f.layer, X, Y); tot += v; return v; });
+      if (tot <= 0.001 || hash(i, j, 13) > Math.min(1, tot) * 0.92) continue;
+      if (inTown && W.onFloor && W.onFloor(x, y, 0.1)) continue;
+      let pick = hash(i, j, 14) * tot, k = 0; for (; k < w.length - 1; k++) { pick -= w[k]; if (pick <= 0) break; }
+      fl[k].push([x, W.terrainAt(x, y) - 0.03, y, hash(i, j, 16) * 6.283, flowers[k].d.size * M * 0.9 * (0.85 + 0.3 * hash(i, j, 15)), Math.floor(hash(i, j, 17) * 4)]);
+    }
+    const meshes = [];
+    if (grass.length) meshes.push(cardMesh(grassMat, grass, true, 1.7));          // wide tufts that join into one carpet
+    fl.forEach((list, k) => { if (list.length) meshes.push(cardMesh(flowers[k].mat, list, false)); });
+    tiles.set(ti + ',' + tj, { ti, tj, meshes, n: grass.length + fl.reduce((a, l) => a + l.length, 0) });
+  }
+  const tileDist = (ti, tj, px, py) => Math.hypot(Math.max(ti * TS - px, 0, px - (ti + 1) * TS), Math.max(tj * TS - py, 0, py - (tj + 1) * TS));
+  function keepTiles(px, py, all) {
+    for (const [k, t] of tiles) if (tileDist(t.ti, t.tj, px, py) > GR + 6) { for (const m of t.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } tiles.delete(k); }
+    const want = [];
+    for (let ti = Math.floor((px - GR) / TS); ti <= Math.floor((px + GR) / TS); ti++) for (let tj = Math.floor((py - GR) / TS); tj <= Math.floor((py + GR) / TS); tj++) {
+      const d = tileDist(ti, tj, px, py); if (d < GR && !tiles.has(ti + ',' + tj)) want.push([d, ti, tj]);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, ti, tj] of all ? want : want.slice(0, 1)) buildTile(ti, tj);
   }
 
-  // ------------------------------------------------------------------ every few frames: which quality each item shows
-  let acc = 1, last = null;
-  function update(dt, camPos, P) {
-    uni.uTime.value += dt;
-    acc += dt; if (!ringAt || Math.hypot(P.x - ringAt[0], P.y - ringAt[1]) > 5) rebuildRing(P.x, P.y);
-    const moved = !last || Math.hypot(camPos.x - last.x, camPos.z - last.z) > 0.8;
-    if (acc < 0.25 && !moved) return;
-    acc = 0; last = { x: camPos.x, z: camPos.z };
-    let ni = 0, ns = 0;
+  // ------------------------------------------------------------------ plants hidden behind the land are not drawn
+  // a plant counts as seen while a point a little above its top can be seen from the camera (so it is already there as it
+  // comes into view over a ridge)
+  function hiddenFrom(cx, cy, cz, it) {
+    const dx = it.x - cx, dz = it.y - cz, d = Math.hypot(dx, dz); if (d < 18) return false;
+    const ty = it.base + it.top + 2 + d * 0.03, n = Math.ceil(d / 2.5);
+    for (let k = 1; k < n; k++) { const f = k / n; if (W.terrainAt(cx + dx * f, cz + dz * f) > cy + (ty - cy) * f + 0.2) return true; }
+    return false;
+  }
+
+  // ------------------------------------------------------------------ every few frames: which plants are drawn, near or far
+  // plants out of the camera's view are not drawn either; the view is taken wider than the screen (and checked again
+  // as soon as the camera turns a little), so a plant is always there before it reaches the screen's edge
+  let acc = 1, occAcc = 1, lastA = null, lastO = null, started = false;
+  const lastQ = new THREE.Quaternion(), frus = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
+  const far = (a, p, h, v) => !a || Math.hypot(p.x - a.x, p.z - a.z) > h || Math.abs(p.y - a.y) > v;
+  function update(dt, camPos, P, camera) {
+    uni.uCam.value.copy(camPos); uni.uPlayer.value.set(P.x, 0, P.y);
+    keepTiles(P.x, P.y, !started); started = true;
+    acc += dt; occAcc += dt;
+    const turned = camera && camera.quaternion.angleTo(lastQ) > 0.03;
+    if (acc < 0.2 && !turned && !far(lastA, camPos, 0.8, 0.8)) return;
+    acc = 0; lastA = { x: camPos.x, y: camPos.y, z: camPos.z };
+    if (camera) { lastQ.copy(camera.quaternion); camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frus.setFromProjectionMatrix(pm); }
+    const occ = occAcc > 0.3 || far(lastO, camPos, 2, 1);
+    if (occ) { occAcc = 0; lastO = { x: camPos.x, y: camPos.y, z: camPos.z }; }
+    let ns = 0;
     for (const set of sets.values()) {
-      // heavier models switch to their far quality, and trees to their picture, sooner (a triangle budget, not one distance)
-      const t0 = (set.def.tris || [20000, 4000])[0], t1 = (set.def.tris || [20000, 4000])[1], k = coarse ? 0.7 : 1;
-      const r0 = (set.bush ? Math.min(14, Math.max(6, 120000 / t0)) : Math.min(22, Math.max(7, 300000 / t0))) * k;
-      const r1 = (set.bush ? R_BUSH : Math.min(R_MID, Math.max(24, 220000 / t1))) * k;
-      const c = [0, 0]; let near = false;
-      const ready = set.state === 'ready';
+      if (set.state !== 'ready') continue;
+      const c = [0, 0];
       for (const it of set.items) {
+        if (occ) it.hid = hiddenFrom(camPos.x, camPos.y, camPos.z, it);
+        if (it.hid) continue;
         const d = Math.hypot(it.x - camPos.x, it.y - camPos.z);
-        if (d < r1 + 15) near = true;
-        if (ready && d < r1) {
-          const lv = d < r0 ? 0 : 1; for (const im of set.parts[lv]) im.setMatrixAt(c[lv], it.m); c[lv]++;
-        } else if (!set.bush && d < R_FAR && set.def.cell != null && ni < impCap) {
-          const s = M * it.sc; tmpP.setFromMatrixPosition(it.m); tmpQ.setFromAxisAngle(UP, Math.atan2(camPos.x - it.x, camPos.z - it.y)); tmpS.set(set.def.w * s * 0.92, set.def.h * s, set.def.w * s * 0.92);
-          tmpM.compose(tmpP, tmpQ, tmpS); imp.setMatrixAt(ni, tmpM); cellAttr.setXY(ni, set.def.cell % 16, Math.floor(set.def.cell / 16)); ni++;
-        }
-        if (d < r1 && ns < shCap) {
+        if (d > set.far) continue;
+        if (camera && d > 6) { sph.center.set(it.x, it.base + it.top * 0.5, it.y); sph.radius = it.top * 0.6 + Math.max(set.def.w || 2, 2) * M * it.sc * 0.5 + 2 + d * 0.2; if (!frus.intersectsSphere(sph)) continue; }
+        if (d < set.sw + 1) { for (const im of set.parts[0]) im.setMatrixAt(c[0], it.m); c[0]++; }
+        if (d > set.sw - BAND - 1) { for (const im of set.parts[1]) im.setMatrixAt(c[1], it.m); c[1]++; }
+        if (d < SHADOW_FAR && ns < shCap) {
           const w = Math.max(0.6, set.def.w * 0.55) * M * it.sc; tmpP.setFromMatrixPosition(it.m); tmpP.y += 0.04; tmpQ.identity(); tmpS.set(w, 1, w);
           tmpM.compose(tmpP, tmpQ, tmpS); shadows.setMatrixAt(ns++, tmpM);
         }
       }
-      if (ready) for (const lv of [0, 1]) for (const im of set.parts[lv]) { im.count = c[lv]; im.visible = c[lv] > 0; im.instanceMatrix.needsUpdate = true; }
-      if (near && set.state === 'idle' && loading < 3) load(set);
+      for (const lv of [0, 1]) for (const im of set.parts[lv]) { im.count = c[lv]; im.visible = c[lv] > 0; im.instanceMatrix.needsUpdate = true; }
     }
-    imp.count = ni; imp.visible = ni > 0; imp.instanceMatrix.needsUpdate = true; cellAttr.needsUpdate = true;
     shadows.count = ns; shadows.visible = ns > 0; shadows.instanceMatrix.needsUpdate = true;
   }
-  function setLight(tod) { uni.uWind.value = tod === 'night' ? 0.6 : 1; }
-  return { update, setLight, stats: () => ({ models: [...sets.values()].filter((s) => s.state === 'ready').length, sets: sets.size, items: items.length, grass: kinds.reduce((n, k) => n + k.n, 0) }) };
+  function setLight() {}
+  return {
+    loadAll, update, setLight,
+    stats: () => ({ models: [...sets.values()].filter((s) => s.state === 'ready').length, sets: sets.size, items: items.length, hidden: [...sets.values()].reduce((n, s) => n + s.items.filter((i) => i.hid).length, 0), tiles: tiles.size, grass: [...tiles.values()].reduce((n, t) => n + t.n, 0) }),
+  };
 }
