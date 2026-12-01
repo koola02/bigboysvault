@@ -6,21 +6,19 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Draft Game · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=1">
+<link rel="stylesheet" href="/static/draft-game.css?v=2">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
 {#- The Draft Game (release 65, src/draft.rs): admins only. A test bed for everything in the library on Game Access:
-    the characters' looks and animations, buildings, trees, props and grounds, in four modes. Drawn by
-    static/draft-game.js (2D Map, Side View, Showroom) and static/draft-3d.js (3D World). -#}
+    the characters' looks and animations, buildings, trees, props and grounds, in 3D (only, since
+    release 67): static/draft-game.js (controls, world, people) and static/draft-3d.js (the 3D World)). -#}
 <div class="dg" id="dg" data-lib="{{ data }}">
-  <canvas class="dg-canvas" id="dgCanvas" aria-label="The Game"></canvas>
-  <div class="dg-3d" id="dg3d" hidden></div>
-  <div class="dg-show" id="dgShow" hidden></div>
+  <div class="dg-3d" id="dg3d"></div>
 
   <div class="dg-top">
     <a class="dg-pill" href="/arcade" aria-label="Back To Arcade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
-    <span class="dg-mode" id="dgMode">2D Map</span>
+    <span class="dg-mode" id="dgMode">Draft Game</span>
     <span class="dg-who" id="dgWho"></span>
   </div>
   <p class="dg-hint" id="dgHint" hidden></p>
@@ -44,15 +42,13 @@
       </div>
       <div class="dg-tabs" role="tablist">
         <button type="button" role="tab" data-tab="chars" aria-selected="true">Characters</button>
-        <button type="button" role="tab" data-tab="modes" aria-selected="false">Mode</button>
         <button type="button" role="tab" data-tab="opts" aria-selected="false">Options</button>
       </div>
       <div class="dg-panel" id="dgChars" data-panel="chars"></div>
-      <div class="dg-panel" id="dgModes" data-panel="modes" hidden></div>
       <div class="dg-panel" id="dgOpts" data-panel="opts" hidden></div>
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=2"></script>
+<script src="/static/draft-game.js?v=3"></script>
 </body>
 </html>

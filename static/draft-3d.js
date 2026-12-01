@@ -78,7 +78,22 @@ export function start(ctx) {
     }
     if (!models.has(url)) models.set(url, gltf.loadAsync(url));
     const src = await models.get(url);
-    return { scene: cloneSkinned(src.scene), clips: src.animations || [] };
+    const sc0 = cloneSkinned(src.scene); lodify(sc0);
+    return { scene: sc0, clips: src.animations || [] };
+  }
+  // (release 67) a model made with two qualities (Soft Civic assets: LOD0 near, LOD1 lighter for far off) shows the
+  // near one close to the camera and the far one past LOD_FAR squares, so it is sharp up close and light at a distance
+  const LOD_FAR = 16;
+  function lodify(root) {
+    const near = [], far = [];
+    root.traverse((o) => { if (/^LOD0/.test(o.name)) near.push(o); else if (/^LOD1/.test(o.name)) far.push(o); });
+    for (const a of near) {
+      const b = far.find((x) => x.parent === a.parent); if (!b) continue;
+      const parent = a.parent, lod = new THREE.LOD();
+      lod.position.copy(a.position); a.position.set(0, 0, 0); b.position.set(0, 0, 0);
+      parent.remove(a); parent.remove(b); b.visible = true;
+      lod.addLevel(a, 0); lod.addLevel(b, LOD_FAR); parent.add(lod);
+    }
   }
   function fitModel(obj, h) {
     const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), k = size.y > 0 ? h / size.y : 1;

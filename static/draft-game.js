@@ -48,30 +48,6 @@
     });
     return c;
   }
-  function standInTree() {
-    const c = canvas(240, 340), g = c.getContext('2d');
-    g.fillStyle = '#6b4a2e'; g.beginPath(); g.moveTo(108, 340); g.lineTo(114, 200); g.lineTo(126, 200); g.lineTo(134, 340); g.closePath(); g.fill();
-    const blobs = [[120, 120, 78, '#2f6b33'], [72, 170, 56, '#2f6b33'], [170, 168, 58, '#2f6b33'], [120, 86, 60, '#3d8a3f'], [88, 140, 46, '#3d8a3f'], [154, 136, 48, '#3d8a3f'], [104, 74, 28, '#5aab4f'], [150, 104, 24, '#5aab4f']];
-    for (const [x, y, r, col] of blobs) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
-    return c;
-  }
-  function standInHouse() {
-    const c = canvas(360, 330), g = c.getContext('2d');
-    g.fillStyle = '#efe3cf'; g.fillRect(30, 150, 300, 180);
-    g.fillStyle = '#d9c9ae'; g.fillRect(30, 300, 300, 30);
-    g.fillStyle = '#b5443a'; g.beginPath(); g.moveTo(10, 160); g.lineTo(70, 30); g.lineTo(290, 30); g.lineTo(350, 160); g.closePath(); g.fill();
-    g.fillStyle = '#8f3029'; g.fillRect(10, 150, 340, 14);
-    g.fillStyle = '#6b4a2e'; g.fillRect(155, 230, 50, 100);
-    g.fillStyle = '#8fc4e8'; for (const x of [60, 245]) { g.fillRect(x, 200, 56, 48); g.fillStyle = '#ffffff'; g.fillRect(x + 26, 200, 4, 48); g.fillRect(x, 222, 56, 4); g.fillStyle = '#8fc4e8'; }
-    return c;
-  }
-  function standInLamp() {
-    const c = canvas(80, 260), g = c.getContext('2d');
-    g.fillStyle = '#2b2f3a'; g.fillRect(36, 40, 8, 214); g.fillRect(26, 246, 28, 14);
-    g.fillStyle = '#fff2b8'; g.beginPath(); g.arc(40, 30, 18, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#2b2f3a'; g.lineWidth = 5; g.beginPath(); g.arc(40, 30, 18, Math.PI, Math.PI * 2); g.stroke();
-    return c;
-  }
   function standInGround() {
     const c = canvas(256, 256), g = c.getContext('2d');
     g.fillStyle = '#5c9a43'; g.fillRect(0, 0, 256, 256);
@@ -101,11 +77,11 @@
   if (!CHARS.length) CHARS.push(charOf({ id: 'standin', name: 'Stand-In', builtin: standInSheet(), cols: 9, rows: 4, dirs: ['down', 'up', 'left', 'right'], walk: [0, 1, 2, 3, 4, 5, 6, 7], run: [0, 1, 2, 3, 4, 5, 6, 7], idle: 8, fps: 10, size: 1.25 }));
   function thingsOf(kind, make, name, size) {
     const list = LIB.filter((a) => a.kind === kind).map((a) => ({ id: a.id, kind, name: a.name, img: a.url ? pic(a.url) : null, model: a.model || '', size: a.size }));
-    return list.length ? list : [{ id: `builtin-${kind}`, kind, name, img: make(), model: '', size, builtin: true }];
+    return list.length ? list : [{ id: `builtin-${kind}`, kind, name, img: make ? make() : null, model: '', size, builtin: true }];
   }
-  const BUILDINGS = thingsOf('building', standInHouse, 'Stand-In House', 5);
-  const TREES = thingsOf('tree', standInTree, 'Stand-In Tree', 3.2);
-  const PROPS = thingsOf('prop', standInLamp, 'Stand-In Lamp', 2);
+  const BUILDINGS = thingsOf('building', null, 'Stand-In House', 5);   // (stand-ins are drawn as 3D shapes)
+  const TREES = thingsOf('tree', null, 'Stand-In Tree', 3.2);
+  const PROPS = thingsOf('prop', null, 'Stand-In Lamp', 2);
   const GROUNDS = thingsOf('ground', standInGround, 'Grass', 4);
 
   // Which row and frame of a character's sheet: `dir` one of eight, `move` stand, walk, run or jump, `elev` the camera's
@@ -135,7 +111,7 @@
   }
   const dirOfAngle = (a) => NAMES8[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 
-  // ------------------------------------------------------------------ the world (one for 2D Map and 3D World)
+  // ------------------------------------------------------------------ the world
   function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const WORLD = { w: 56, h: 56, roads: [[0, 27, 56, 2], [27, 0, 2, 56]], things: [], walls: [] };
   function buildWorld() {
@@ -152,6 +128,13 @@
         x += wsq + 1.5 + r() * 2;
       }
     }
+    // (release 67) every prop the library has, in a row just south of the start, to compare them side by side
+    const shown = LIB.filter((x) => x.kind === 'prop'), pr = PROPS.filter((t) => shown.some((x) => x.id === t.id));
+    pr.forEach((t, i) => {
+      let x = 28.5 + (i - (pr.length - 1) / 2) * 2.4;
+      if (x > 26.3 && x < 29.7) x += x < 28 ? -1.2 : 1.2;     // never on the road
+      WORLD.things.push({ t, x, y: 36.5, showcase: true });
+    });
     // trees, away from roads and buildings
     const free = (x, y, rad) => {
       if (Math.abs(y - 28) < 2.4 || Math.abs(x - 28) < 2.4) return false;
@@ -190,9 +173,9 @@
 
   // ------------------------------------------------------------------ what is kept between visits
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
-  const opt = { mode: ['map', '3d', 'side', 'show'].includes(SAVED.mode) ? SAVED.mode : 'map', walkers: SAVED.walkers !== false, grid: !!SAVED.grid, tod: ['day', 'sunset', 'night'].includes(SAVED.tod) ? SAVED.tod : 'day', view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1 };
+  const opt = { walkers: SAVED.walkers !== false, grid: !!SAVED.grid, tod: ['day', 'sunset', 'night'].includes(SAVED.tod) ? SAVED.tod : 'day', view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1 };
   let me = CHARS.find((c) => c.id === SAVED.char) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ mode: opt.mode, walkers: opt.walkers, grid: opt.grid, tod: opt.tod, view: opt.view, char: me.id })); } catch (_) { /* private browsing */ } };
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ walkers: opt.walkers, grid: opt.grid, tod: opt.tod, char: me.id })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player and the walkers
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: Math.PI / 2, move: 'stand', t: 0 };
@@ -295,183 +278,10 @@
     P.t += dt;
   }
 
-  // ------------------------------------------------------------------ drawing on the flat canvas
-  const cv = $('dgCanvas'), g = cv.getContext('2d');
-  let VW = 0, VH = 0, DPR = 1;
-  function resize() {
-    DPR = Math.min(devicePixelRatio || 1, 2); VW = innerWidth; VH = innerHeight;
-    cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
-    if (view3d) view3d.resize(VW, VH);
-  }
+  // ------------------------------------------------------------------ the screen
+  let VW = 0, VH = 0;
+  function resize() { VW = innerWidth; VH = innerHeight; if (view3d) view3d.resize(VW, VH); }
   addEventListener('resize', resize); resize();
-  const TINT = { day: null, sunset: 'rgba(255, 150, 90, .22)', night: 'rgba(30, 45, 110, .5)' };
-  function tint() { if (!TINT[opt.tod]) return; g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = opt.tod === 'night' ? '#4a5a9a' : '#ffc9a0'; g.fillRect(0, 0, VW, VH); g.globalCompositeOperation = 'source-over'; g.fillStyle = TINT[opt.tod]; g.globalAlpha = 0.5; g.fillRect(0, 0, VW, VH); g.restore(); }
-
-  const VIEW_ELEV = { level: 0, raised: 25, high: 50 };
-  function drawPerson(e, sx, sy, S, elev = 0) {
-    const c = e.c; if (!ready(c.img)) return;
-    const dir = dirOfAngle(e.face), fr = frameOf(c, dir, e.move, e.t, elev, e.cyc), h = c.size * S, w = h * (fr.sw / fr.sh);
-    const lift = e.z * S;
-    g.save(); g.globalAlpha = 0.28 / (1 + e.z * 0.6); g.fillStyle = '#000'; g.beginPath(); g.ellipse(sx, sy, h * 0.2, h * 0.07, 0, 0, Math.PI * 2); g.fill(); g.restore();
-    g.save(); g.translate(sx, sy - lift); if (fr.flip) g.scale(-1, 1);
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    g.drawImage(c.img, fr.sx, fr.sy, fr.sw, fr.sh, -w / 2, -h, w, h); g.restore();
-  }
-  function drawThing(o, sx, sy, S) {
-    const t = o.t, im = t.img; if (!im || !ready(im)) return;
-    const hh = t.size * S, w = hh * (wOf(im) / hOf(im));
-    if (t.kind !== 'building') { g.save(); g.globalAlpha = 0.22; g.fillStyle = '#000'; g.beginPath(); g.ellipse(sx, sy, w * 0.3, w * 0.09, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    g.drawImage(im, sx - w / 2, sy - hh, w, hh);
-  }
-
-  function drawMap() {
-    const S = Math.max(28, Math.min(120, Math.min(VW, VH) / 8.5)) * opt.zoom;
-    const camX = P.x, camY = P.y - 0.6, ox = VW / 2 - camX * S, oy = VH / 2 - camY * S;
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const gr = GROUNDS[0];
-    if (ready(gr.img)) { const pat = g.createPattern(gr.img, 'repeat'); const k = (gr.size * S) / wOf(gr.img); pat.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy])); g.fillStyle = pat; }
-    else g.fillStyle = '#5c9a43';
-    g.fillRect(0, 0, VW, VH);
-    // outside the world
-    g.fillStyle = 'rgba(10, 16, 28, .55)';
-    if (ox > 0) g.fillRect(0, 0, ox, VH); if (oy > 0) g.fillRect(0, 0, VW, oy);
-    if (ox + WORLD.w * S < VW) g.fillRect(ox + WORLD.w * S, 0, VW, VH); if (oy + WORLD.h * S < VH) g.fillRect(0, oy + WORLD.h * S, VW, VH);
-    for (const [x, y, w, h] of WORLD.roads) { g.fillStyle = '#c8b089'; g.fillRect(ox + x * S, oy + y * S, w * S, h * S); g.fillStyle = 'rgba(0,0,0,.08)'; if (w > h) { g.fillRect(ox + x * S, oy + y * S, w * S, 3); g.fillRect(ox + x * S, oy + (y + h) * S - 3, w * S, 3); } else { g.fillRect(ox + x * S, oy + y * S, 3, h * S); g.fillRect(ox + (x + w) * S - 3, oy + y * S, 3, h * S); } }
-    if (opt.grid) { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.beginPath(); const x0 = Math.floor(-ox / S), y0 = Math.floor(-oy / S); for (let x = x0; x < x0 + VW / S + 2; x++) { g.moveTo(ox + x * S, 0); g.lineTo(ox + x * S, VH); } for (let y = y0; y < y0 + VH / S + 2; y++) { g.moveTo(0, oy + y * S); g.lineTo(VW, oy + y * S); } g.stroke(); }
-    const list = [];
-    const vis = (x, y, pad) => ox + x * S > -pad && ox + x * S < VW + pad && oy + y * S > -pad && oy + y * S < VH + pad * 3;
-    for (const o of WORLD.things) if (vis(o.x, o.y, (o.wsq || 4) * S)) list.push({ y: o.y, draw: () => drawThing(o, ox + o.x * S, oy + o.y * S, S) });
-    const el = VIEW_ELEV[opt.view] ?? 25;
-    if (opt.walkers) for (const w of walkers) if (vis(w.x, w.y, 3 * S)) list.push({ y: w.y, draw: () => drawPerson(w, ox + w.x * S, oy + w.y * S, S, el) });
-    list.push({ y: P.y, draw: () => drawPerson(P, ox + P.x * S, oy + P.y * S, S, el) });
-    list.sort((a, b) => a.y - b.y).forEach((d) => d.draw());
-    // the player shows through what stands in front of them
-    g.save(); g.globalAlpha = 0.35; drawPerson(P, ox + P.x * S, oy + P.y * S, S, el); g.restore();
-    tint();
-  }
-
-  // ------------------------------------------------------------------ Side View: a jump and run
-  const SIDE = { x: 4, y: 0, vy: 0, face: 0, move: 'stand', t: 0, plats: [], scenery: [] };
-  (function sideLevel() {
-    const r = rng(12);
-    for (let x = 10; x < 600; x += 5 + r() * 6) SIDE.plats.push({ x, y: 1.6 + r() * 2.8, w: 2.5 + r() * 3.5 });
-    const pool = [...BUILDINGS, ...TREES, ...TREES, ...PROPS];
-    for (let x = 0; x < 700; x += 3 + r() * 6) SIDE.scenery.push({ x, t: pool[Math.floor(r() * pool.length)] });
-  })();
-  function stepSide(dt) {
-    const [ix] = inputVec(), sp = speedOf(me, runOn()), prevY = SIDE.y;
-    if (ix) { const ox = SIDE.x, e = { c: me, cyc: SIDE.cyc }; SIDE.x = Math.max(0.5, SIDE.x + ix * sp * dt); SIDE.face = ix > 0 ? 0 : Math.PI; stepCycle(e, Math.abs(SIDE.x - ox), runOn(), dt); SIDE.cyc = e.cyc; }
-    const ground = () => { let top = 0; for (const p of SIDE.plats) if (SIDE.x > p.x - 0.2 && SIDE.x < p.x + p.w + 0.2 && prevY >= p.y - 0.05) top = Math.max(top, p.y); return top; };
-    if (jumpQueued && SIDE.y <= ground() + 1e-3) SIDE.vy = JUMP * 1.25;
-    jumpQueued = false;
-    SIDE.vy -= GRAV * dt; SIDE.y += SIDE.vy * dt;
-    const top = ground();
-    if (SIDE.y <= top) { SIDE.y = top; SIDE.vy = 0; }
-    const air = SIDE.y > top + 1e-3;
-    SIDE.move = air ? 'jump' : ix ? (runOn() ? 'run' : 'walk') : 'stand'; SIDE.t += dt;
-  }
-  function drawSide() {
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const S = Math.max(30, Math.min(110, VH / 7.5)) * opt.zoom, base = VH * 0.74, cam = SIDE.x - VW / S * 0.35;
-    const sky = g.createLinearGradient(0, 0, 0, base);
-    const SK = { day: ['#7cc0f0', '#d8eefa'], sunset: ['#e87a4d', '#f7cf8e'], night: ['#0b1430', '#29386a'] }[opt.tod];
-    sky.addColorStop(0, SK[0]); sky.addColorStop(1, SK[1]); g.fillStyle = sky; g.fillRect(0, 0, VW, base);
-    // far hills, then the scenery a little slower than the ground
-    g.fillStyle = opt.tod === 'night' ? '#1c2a4a' : '#8fb7a0';
-    g.beginPath(); g.moveTo(0, base); for (let x = 0; x <= VW + 20; x += 20) g.lineTo(x, base - S * (1.2 + Math.sin((x + cam * S * 0.2) / 160) * 0.6)); g.lineTo(VW, base); g.fill();
-    for (const s of SIDE.scenery) {
-      const sx = (s.x - cam * 0.6) * S, im = s.t.img; if (!im || !ready(im)) continue;
-      const h = s.t.size * S * 0.75, w = h * (wOf(im) / hOf(im)); if (sx < -w || sx > VW + w) continue;
-      g.globalAlpha = 0.85; g.drawImage(im, sx - w / 2, base - h, w, h); g.globalAlpha = 1;
-    }
-    const gr = GROUNDS[0];
-    if (ready(gr.img)) { const pat = g.createPattern(gr.img, 'repeat'); const k = (gr.size * S) / wOf(gr.img); pat.setTransform(new DOMMatrix([k, 0, 0, k, -cam * S, base])); g.fillStyle = pat; } else g.fillStyle = '#5c9a43';
-    g.fillRect(0, base, VW, VH - base);
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, base, VW, 4);
-    for (const p of SIDE.plats) {
-      const x = (p.x - cam) * S, y = base - p.y * S, w = p.w * S; if (x > VW || x + w < 0) continue;
-      g.fillStyle = '#7a5a3c'; g.fillRect(x, y, w, S * 0.5);
-      if (ready(gr.img)) { g.save(); const pat = g.createPattern(gr.img, 'repeat'); pat.setTransform(new DOMMatrix([(gr.size * S) / wOf(gr.img), 0, 0, (gr.size * S) / wOf(gr.img), x, y])); g.fillStyle = pat; g.fillRect(x, y, w, S * 0.18); g.restore(); }
-      g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x, y + S * 0.5 - 4, w, 4);
-    }
-    if (opt.grid) { g.strokeStyle = 'rgba(255,255,255,.25)'; g.beginPath(); for (let x = Math.floor(cam); x < cam + VW / S + 1; x++) { g.moveTo((x - cam) * S, 0); g.lineTo((x - cam) * S, VH); } for (let y = 0; y < 12; y++) { g.moveTo(0, base - y * S); g.lineTo(VW, base - y * S); } g.stroke(); }
-    const e = { c: me, face: SIDE.face, move: SIDE.move, t: SIDE.t, z: 0, cyc: SIDE.cyc };
-    drawPerson(e, (SIDE.x - cam) * S, base - SIDE.y * S, S);
-    tint();
-  }
-
-  // ------------------------------------------------------------------ Showroom
-  const SHOW = { move: 'walk', bg: 'grass', size: 2, sheet: true, hop: 0, view: 'level' };
-  const showEl = $('dgShow');
-  function buildShow() {
-    showEl.textContent = ''; showEl.className = `dg-show bg-${SHOW.bg}`;
-    const bar = el('div', 'dg-show-bar'), nav = el('div', 'dg-show-nav');
-    for (const [label, step] of [['Previous Character', -1], ['Next Character', 1]]) { const b = el('button', null, label); b.type = 'button'; b.addEventListener('click', () => { const i = CHARS.indexOf(me); pickChar(CHARS[(i + step + CHARS.length) % CHARS.length]); }); nav.append(b); }
-    bar.append(nav, seg([['stand', 'Stand'], ['walk', 'Walk'], ['run', 'Run'], ['jump', 'Jump']], () => SHOW.move, (v) => { SHOW.move = v; }),
-      seg([['grass', 'Grass'], ['dark', 'Dark'], ['light', 'Light'], ['check', 'Checker']], () => SHOW.bg, (v) => { SHOW.bg = v; showEl.className = `dg-show bg-${v}`; }),
-      seg([[1, 'Small'], [2, 'Medium'], [3, 'Large']], () => SHOW.size, (v) => { SHOW.size = v; buildShow(); }),
-      seg([['level', 'Level'], ['raised', 'Raised'], ['high', 'High']], () => SHOW.view, (v) => { SHOW.view = v; buildShow(); }),
-      seg([[true, 'Sheet On'], [false, 'Sheet Off']], () => SHOW.sheet, (v) => { SHOW.sheet = v; buildShow(); }));
-    showEl.append(bar);
-    const grid = el('div', 'dg-show-grid'); SHOW.cells = [];
-    const order = ['down', 'down-right', 'right', 'up-right', 'up', 'up-left', 'left', 'down-left'];
-    const LABEL = { down: 'Down', up: 'Up', left: 'Left', right: 'Right', 'down-right': 'Down-Right', 'down-left': 'Down-Left', 'up-right': 'Up-Right', 'up-left': 'Up-Left' };
-    for (const d of order) {
-      const cell = el('div', 'dg-show-cell'), c = canvas(64 * SHOW.size * 2, 80 * SHOW.size * 2);
-      const ownDirs = me.byElev ? me.byElev[elevOf(me, VIEW_ELEV[SHOW.view])] : me.dirs, own = d in ownDirs, via = rowFor(me, d, VIEW_ELEV[SHOW.view]);
-      cell.append(c, el('b', null, own ? LABEL[d] : `${LABEL[d]} (Uses Row ${via.row + 1}${via.flip ? ', Flipped' : ''})`));
-      grid.append(cell); SHOW.cells.push({ d, c });
-    }
-    showEl.append(grid);
-    // its size beside everything else in the library
-    const sizes = el('div', 'dg-show-sheet'), sc = canvas(1200, 360); sizes.append(el('b', null, 'Beside The Rest'), sc); showEl.append(sizes); SHOW.sizes = sc;
-    if (SHOW.sheet) { const sh = el('div', 'dg-show-sheet'), c = canvas(10, 10); sh.append(el('b', null, 'The Sheet'), c); showEl.append(sh); SHOW.sheetCv = c; } else SHOW.sheetCv = null;
-  }
-  function drawShow(dt) {
-    SHOW.hop = Math.max(0, SHOW.hop - dt);
-    const t = performance.now() / 1000;
-    for (const { d, c } of SHOW.cells || []) {
-      const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); if (!ready(me.img)) continue;
-      const move = SHOW.hop > 0 ? 'jump' : SHOW.move, fr = frameOf(me, d, move, t, VIEW_ELEV[SHOW.view], t * (move === 'run' ? RUN_CAD : WALK_CAD));
-      const s = Math.min(c.width / fr.sw, c.height / fr.sh), w = fr.sw * s, h = fr.sh * s, lift = SHOW.hop > 0 ? Math.sin((1 - SHOW.hop / 0.6) * Math.PI) * c.height * 0.12 : 0;
-      x.save(); x.translate(c.width / 2, c.height - lift); if (fr.flip) x.scale(-1, 1); x.imageSmoothingQuality = 'high'; x.drawImage(me.img, fr.sx, fr.sy, fr.sw, fr.sh, -w / 2, -h, w, h); x.restore();
-    }
-    const sc = SHOW.sizes;
-    if (sc) {
-      const x = sc.getContext('2d'); x.clearRect(0, 0, sc.width, sc.height);
-      const items = [{ me: true }, ...BUILDINGS, ...TREES, ...PROPS];
-      const tallest = Math.max(me.size, ...items.filter((i) => !i.me).map((i) => i.size)), S = (sc.height - 30) / tallest;
-      let px = 10;
-      for (const it of items) {
-        if (it.me) { const fr = frameOf(me, 'down', 'stand', 0); if (!ready(me.img)) continue; const h = me.size * S, w = h * fr.sw / fr.sh; x.drawImage(me.img, fr.sx, fr.sy, fr.sw, fr.sh, px, sc.height - h, w, h); px += w + 14; continue; }
-        if (!it.img || !ready(it.img)) continue;
-        const h = it.size * S, w = h * wOf(it.img) / hOf(it.img); if (px + w > sc.width) break;
-        x.drawImage(it.img, px, sc.height - h, w, h); px += w + 14;
-      }
-      x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, sc.height - 2, sc.width, 2);
-    }
-    if (SHOW.sheetCv && ready(me.img)) {
-      const c = SHOW.sheetCv, iw = wOf(me.img), ih = hOf(me.img), k = Math.min(1, 1600 / iw);
-      if (c.width !== Math.round(iw * k)) { c.width = Math.round(iw * k); c.height = Math.round(ih * k); }
-      const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height); x.drawImage(me.img, 0, 0, c.width, c.height);
-      const fw = c.width / me.cols, fh = c.height / me.rows; x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.beginPath();
-      for (let i = 1; i < me.cols; i++) { x.moveTo(i * fw, 0); x.lineTo(i * fw, c.height); } for (let j = 1; j < me.rows; j++) { x.moveTo(0, j * fh); x.lineTo(c.width, j * fh); } x.stroke();
-      const fr = frameOf(me, 'down', SHOW.move, t, VIEW_ELEV[SHOW.view], t * (SHOW.move === 'run' ? RUN_CAD : WALK_CAD)); x.strokeStyle = '#f2c45a'; x.lineWidth = 3; x.strokeRect((fr.sx / iw) * c.width + 1.5, (fr.sy / ih) * c.height + 1.5, fw - 3, fh - 3);
-    }
-  }
-  let showNav = 0;
-  function stepShow(dt) {
-    const [ix] = inputVec();
-    showNav -= dt;
-    if (ix && showNav <= 0) { const i = CHARS.indexOf(me); pickChar(CHARS[(i + (ix > 0 ? 1 : -1) + CHARS.length) % CHARS.length]); showNav = 0.35; }
-    if (jumpQueued) { SHOW.hop = 0.6; jumpQueued = false; }
-    const r = runOn();
-    if (r !== !!SHOW.wasRun) { SHOW.move = r ? 'run' : 'walk'; buildShowSeg(); }
-    SHOW.wasRun = r;
-    drawShow(dt);
-  }
-  function buildShowSeg() { const s = showEl.querySelector('.dg-seg'); if (s) s.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === SHOW.move))); }
 
   // ------------------------------------------------------------------ the selection menu
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -484,12 +294,6 @@
     }
     return s;
   }
-  const MODES = [
-    ['map', '2D Map', '<svg viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="4"/><path d="M6 20h36M20 6v36"/><circle cx="31" cy="31" r="4"/></svg>'],
-    ['3d', '3D World', '<svg viewBox="0 0 48 48"><path d="M24 6l16 9v18l-16 9-16-9V15z"/><path d="M8 15l16 9 16-9M24 24v18"/></svg>'],
-    ['side', 'Side View', '<svg viewBox="0 0 48 48"><path d="M4 38h40"/><rect x="26" y="24" width="12" height="5" rx="1"/><circle cx="14" cy="22" r="4"/><path d="M14 26v8M10 30h8"/></svg>'],
-    ['show', 'Showroom', '<svg viewBox="0 0 48 48"><rect x="5" y="8" width="16" height="14" rx="2"/><rect x="27" y="8" width="16" height="14" rx="2"/><rect x="5" y="27" width="16" height="14" rx="2"/><rect x="27" y="27" width="16" height="14" rx="2"/></svg>'],
-  ];
   function charCard(c) {
     const b = el('button', 'dg-card'); b.type = 'button'; b.setAttribute('aria-pressed', String(c === me));
     const cvs = canvas(176, 220); b.append(cvs, el('span', null, c.name));
@@ -502,19 +306,10 @@
     const ch = $('dgChars'); ch.textContent = '';
     const grid = el('div', 'dg-grid'); CHARS.forEach((c) => grid.append(charCard(c))); ch.append(grid);
     if (!LIB.some((a) => a.kind === 'character')) ch.append(el('p', 'dg-empty', 'Upload characters on Game Access to play as them.'));
-    const md = $('dgModes'); md.textContent = '';
-    const mg = el('div', 'dg-modes');
-    for (const [k, label, svg] of MODES) {
-      const b = el('button', 'dg-card'); b.type = 'button'; b.setAttribute('aria-pressed', String(opt.mode === k)); b.innerHTML = svg; b.append(el('span', null, label));
-      b.addEventListener('click', () => { setMode(k); mg.querySelectorAll('.dg-card').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
-      mg.append(b);
-    }
-    md.append(mg);
     const op = $('dgOpts'); op.textContent = '';
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
     row('Walkers', seg([[true, 'On'], [false, 'Off']], () => opt.walkers, (v) => { opt.walkers = v; if (view3d) view3d.refresh(); }));
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
-    row('Map Camera', seg([['level', 'Level'], ['raised', 'Raised'], ['high', 'High']], () => opt.view, (v) => { opt.view = v; }));
     row('Time Of Day', seg([['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']], () => opt.tod, (v) => { opt.tod = v; if (view3d) view3d.refresh(); }));
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
@@ -530,56 +325,34 @@
   function pickChar(c) {
     me = c; P.c = c; makeWalkers(); keep();
     $('dgWho').textContent = c.name;
-    if (opt.mode === 'show') buildShow();
     if (view3d) view3d.refresh();
   }
-  async function setMode(k) {
-    opt.mode = k; keep();
-    $('dgMode').textContent = MODES.find((m) => m[0] === k)[1];
-    cv.hidden = k === '3d' || k === 'show'; showEl.hidden = k !== 'show'; $('dg3d').hidden = k !== '3d'; root.classList.toggle('is-show', k === 'show');
+  // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
+  async function start3d() {
     const hint = $('dgHint');
-    hint.hidden = k !== '3d'; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
-    if (k === 'show') buildShow();
-    if (k === '3d') {
-      if (!view3d) {
-        try {
-          const mod = await import('/static/draft-3d.js?v=2');
-          view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
-          view3d.resize(VW, VH);
-        } catch (err) { hint.hidden = false; hint.textContent = '3D Could Not Start On This Device'; console.error(err); }
-      }
-    } else if (view3d) { view3d.destroy(); view3d = null; }
-    if (k === '3d' && hint && !hint.hidden) setTimeout(() => { hint.hidden = true; }, 5000);
+    hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
+    try {
+      const mod = await import('/static/draft-3d.js?v=3');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
+      view3d.resize(VW, VH);
+    } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
+    setTimeout(() => { hint.hidden = true; }, 5000);
   }
-
-  // 2D Map: the wheel and two fingers zoom
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); opt.zoom = Math.max(0.5, Math.min(2.5, opt.zoom * (e.deltaY > 0 ? 0.9 : 1.1))); }, { passive: false });
-  const touches = new Map(); let pinch0 = 0, zoom0 = 1;
-  cv.addEventListener('pointerdown', (e) => { touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = opt.zoom; } });
-  cv.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size === 2 && pinch0) { const [a, b] = [...touches.values()]; opt.zoom = Math.max(0.5, Math.min(2.5, zoom0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch0)); } });
-  for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; });
 
   // ------------------------------------------------------------------ the loop
   let last = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if ($('dgMenu').hidden) {
-      if (opt.mode === 'side') stepSide(dt);
-      else if (opt.mode === 'show') stepShow(dt);
-      else { stepPlayer(dt); if (opt.walkers) for (const w of walkers) stepWalker(w, dt); }
-    } else jumpQueued = false;
-    if (opt.mode === 'map') drawMap();
-    else if (opt.mode === 'side') drawSide();
-    else if (opt.mode === '3d' && view3d) view3d.frame(dt);
-    else if (opt.mode === 'show' && !$('dgMenu').hidden) drawShow(0);
+    if ($('dgMenu').hidden) { stepPlayer(dt); if (opt.walkers) for (const w of walkers) stepWalker(w, dt); } else jumpQueued = false;
+    if (view3d) view3d.frame(dt);
     requestAnimationFrame(loop);
   }
   $('dgWho').textContent = me.name;
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
   Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]).then(() => {
     buildWorld(); makeWalkers();
-    setMode(opt.mode);
+    start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { P, opt, setMode, pickChar, CHARS, WORLD, SIDE };
+  window.__dg = { P, opt, pickChar, CHARS, WORLD, get view3d() { return view3d; } };
 })();
