@@ -160,11 +160,11 @@
   // library's placement step put it (biomes, spacing, slopes; veg_placement.json); grass and flowers grow from its
   // density maps (veg_density.bin) round the player; the town gets gardens here (buildWorld). Drawn by draft-veg.js.
   const VEG = { man: null, place: null, dens: null, layers: [] };
-  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + '?v=1').then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + '?v=2').then((r) => (r.ok ? r.json() : null)).catch(() => null)))
     .then(async ([man, place, dj]) => {
       if (!man || !place) return;
       VEG.man = man; VEG.place = place;
-      if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=1').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
+      if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=2').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
     });
   const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => { if (b && b.byteLength === TER.n * TER.n * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
@@ -586,7 +586,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=7');
+      const mod = await import('/static/draft-3d.js?v=8');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

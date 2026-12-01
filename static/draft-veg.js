@@ -9,12 +9,18 @@
 //     blend into each other over a few squares, pixel by pixel, so there is no moment where a tree changes;
 //   - plants hidden behind the land (a hill, a mountain, the canyon wall), out of view, too far away or beyond the map's
 //     edge are not drawn (beyond the edge: not even loaded);
+// Release 72 (the owner: "optimize the tree foliage system for mobile ... LOD0-LOD3 ... smooth transitions"; "inside the trees
+// don't make it individual leaves anymore, just the outside"): every tree and bush is the Vegetation Library's crown shell
+// (lesson V31) in three models, LOD0 near, LOD1 middle, LOD2 far, and trees beyond that are LOD3, a picture on two fixed
+// crossed cards (they keep the tree's own turn: they never swing round to the camera). Each level fades into the next pixel
+// by pixel over a few squares (aLs = where it starts and ends, and how long each fade is). The leaf cards are lit as the
+// crown's skin (their normals from Blender), on both sides.
 //   - the short grass: one even height, on the grass map's cells (80% of grass ground), in tiles round the player that
 //     fade in at the edge; the ground beyond is painted the same grass (draft-3d.js), so no edge shows.
 import * as THREE from 'three';
 
-const BASE = '/static/draft-veg/';
-const BAND = 5, FAR_FADE = 15;                    // squares: the near/far model blend; the fade at a plant's far limit
+const BASE = '/static/draft-veg/', VV = 2;           // VV: the library's version (new files, same names)
+const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));
   int i = q.x + q.y * 4;
@@ -34,29 +40,36 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   const M = 0.68, man = W.vegManifest, items = (W.veg || []).filter(inMap);
   const coarse = matchMedia('(pointer: coarse)').matches;
   const TREE_FAR = coarse ? 110 : 150, BUSH_FAR = coarse ? 45 : 65, SHADOW_FAR = coarse ? 40 : 60;   // too far away: not drawn (they thin out into the haze)
-  const GR = coarse ? 22 : 32, GSTEP = coarse ? 0.3 : 0.25, TS = 14, GRASS_M = 0.32;
+  const GR = coarse ? 17 : 24, GSTEP = coarse ? 0.38 : 0.33, TS = 12, GRASS_M = 0.32;   // (release 72) tufts to 24 squares; beyond, the painted grass ground
   const uni = { uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3() }, uR: { value: GR } };
   const tl = new THREE.TextureLoader(), texCache = new Map(), texWait = [];
   const tex = (f, srgb) => {
     if (!texCache.has(f)) {
-      let t; texWait.push(new Promise((ok) => { t = tl.load(BASE + f, ok, undefined, ok); }));
+      let t; texWait.push(new Promise((ok) => { t = tl.load(BASE + f + '?v=' + VV, ok, undefined, ok); }));
       t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(f, t);
     }
     return texCache.get(f);
   };
-  // the near/far blend: aLs = (which model 0/1, the switch distance, the far limit), per vertex of each model's mesh
-  function blended(mat) {
+  // the blend between levels: aLs = (starts at, ends at, fade in over, fade out over) in squares from the camera. A level
+  // shows the pixels whose dither value lies between its fade-out and its fade-in, so two neighbouring levels always share
+  // the pixels between them exactly (never both, never neither)
+  const SHOW = `float dd = distance(ip.xz, uCam.xz);
+  float fin = aLs.x < -50.0 ? 1.0 : clamp((dd - aLs.x + aLs.z) / aLs.z, 0.0, 1.0);
+  float fout = clamp((dd - aLs.y + aLs.w) / aLs.w, 0.0, 1.0);
+  vShow = vec2(fout, fin);`;
+  function blended(mat, leaf, inst) {
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni);
-      sh.vertexShader = 'attribute vec3 aLs;\nuniform vec3 uCam;\nvarying vec2 vShow;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      sh.vertexShader = `${inst ? 'attribute vec2 aCellXY;\n' : ''}attribute vec4 aLs;\nuniform vec3 uCam;\nvarying vec2 vShow;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   ${IP}
-  float dd = distance(ip.xz, uCam.xz);
-  float tt = clamp((dd - aLs.y + ${BAND.toFixed(1)}) / ${BAND.toFixed(1)}, 0.0, 1.0);
-  float ff = 1.0 - clamp((dd - aLs.z + ${FAR_FADE.toFixed(1)}) / ${FAR_FADE.toFixed(1)}, 0.0, 1.0);
-  vShow = aLs.x < 0.5 ? vec2(tt, 2.0) : vec2(0.0, min(tt, ff));`);
+  ${SHOW}`);
+      if (inst) sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+  vMapUv = (aCellXY + vec2(uv.x, 1.0 - uv.y)) / 16.0; vMapUv.y = 1.0 - vMapUv.y;`);
       sh.fragmentShader = 'varying vec2 vShow;\n' + BAYER + sh.fragmentShader.replace('void main() {', `void main() {
   float vb = vegBayer(gl_FragCoord.xy);
   if (vb < vShow.x || vb >= vShow.y) discard;`);
+      // leaves: lit as the crown's skin on both sides (the back of a card is not the shade under it)
+      if (leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
     };
     return mat;
   }
@@ -69,7 +82,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     else if (leaf && man.textures['leaf:' + leaf[1]]) { const t = man.textures['leaf:' + leaf[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true), normalMap: tex(t.normal), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }); }
     else if (orn) { const k = Object.keys(man.ornaments).find((x) => orn[1].endsWith(x) || orn[1].startsWith(x)); m = new THREE.MeshStandardMaterial({ color: new THREE.Color(man.ornaments[k] || '#8A6A4A'), roughness: 0.5 }); }
     else m = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.9 });
-    blended(m); mats.set(name, m); return m;
+    blended(m, !!leaf); mats.set(name, m); return m;
   }
 
   // ------------------------------------------------------------------ groups of planted items, one per model
@@ -78,28 +91,30 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     const def = (it.k === 'b' ? man.bushes : man.trees)[it.id]; if (!def) continue;
     if (!sets.has(it.id)) {
       // heavier models hand over to their lighter model sooner (a triangle budget, not one distance for all)
-      const t0 = (def.tris || [20000, 4000])[0], k = coarse ? 0.7 : 1, bush = it.k === 'b';
-      const sw = (bush ? Math.min(14, Math.max(6, 120000 / t0)) : Math.min(22, Math.max(7, 300000 / t0))) * k;
-      sets.set(it.id, { id: it.id, def, bush, sw, far: bush ? BUSH_FAR : TREE_FAR, items: [], state: 'idle', parts: [[], []] });
+      const t = def.tris || [20000, 4000, 1000], k = coarse ? 0.7 : 1, bush = it.k === 'b', cl = (v, a, b) => Math.min(b, Math.max(a, v));
+      const s1 = (bush ? cl(40000 / t[0], 7, 16) : cl(150000 / t[0], 10, 28)) * k, s2 = (bush ? cl(12000 / t[1], 16, 34) : cl(80000 / t[1], 28, 60)) * k;
+      const far = bush ? BUSH_FAR : TREE_FAR, s3 = !bush && def.cell != null ? Math.min(cl(40000 / (t[2] || 400), 70, 110) * k, far - 20) : Infinity;
+      const lv = [[-100, s1, 1, BAND], [s1, s2, BAND, BAND], [s2, Math.min(s3, far), BAND, s3 < far ? BAND3 : FAR_FADE]];
+      sets.set(it.id, { id: it.id, def, bush, lv, s3, far, items: [], state: 'idle', parts: [[], [], []] });
     }
     const m4 = new THREE.Matrix4(), s = M * (it.sc || 1), base = W.terrainAt(it.x, it.y) - (it.sink || 0) * M;
     m4.compose(new THREE.Vector3(it.x, base, it.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.r || 0), new THREE.Vector3(s, s, s));
-    sets.get(it.id).items.push({ x: it.x, y: it.y, m: m4, sc: it.sc || 1, base, top: (def.h || 3) * s, hid: false });
+    sets.get(it.id).items.push({ x: it.x, y: it.y, m: m4, r: it.r || 0, sc: it.sc || 1, base, top: (def.h || 3) * s, hid: false });
   }
   async function load(set) {
     set.state = 'loading';
     try {
-      const g = await gltfLoader.loadAsync(BASE + set.def.file + '?v=1');
+      const g = await gltfLoader.loadAsync(BASE + set.def.file + '?v=' + VV);
       g.scene.updateMatrixWorld(true);
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
-        let q = o, lod = -1; while (q) { if (/^LOD0/.test(q.name)) lod = 0; else if (/^LOD1/.test(q.name)) lod = 1; q = q.parent; }
+        let q = o, lod = -1; while (q) { const mm = /^LOD([012])/.exec(q.name); if (mm) lod = +mm[1]; q = q.parent; }
         if (lod < 0) return;
         const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
         if (geo.getAttribute('color')) geo.deleteAttribute('color');          // the wind colours: nothing sways now
-        const n = geo.getAttribute('position').count, ls = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) { ls[i * 3] = lod; ls[i * 3 + 1] = set.sw; ls[i * 3 + 2] = set.far; }
-        geo.setAttribute('aLs', new THREE.BufferAttribute(ls, 3));
+        const n = geo.getAttribute('position').count, ls = new Float32Array(n * 4), L = set.lv[lod];
+        for (let i = 0; i < n; i++) ls.set(L, i * 4);
+        geo.setAttribute('aLs', new THREE.BufferAttribute(ls, 4));
         const im = new THREE.InstancedMesh(geo, materialFor(o.material.name || ''), set.items.length); im.count = 0; im.visible = false; im.frustumCulled = false; scene.add(im);
         set.parts[lod].push(im);
       });
@@ -114,6 +129,24 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     for (let n = 0; n < texWait.length; n = texWait.length) await Promise.all(texWait.slice(n));
     if (progress) progress(all, all);
   }
+
+  // ------------------------------------------------------------------ LOD3: far trees as pictures on two fixed crossed cards
+  // (front and side views rendered from LOD0; one sheet, one draw for all of them). The cards turn with the tree, never
+  // with the camera, and match the model where they take over.
+  const impItems = [...sets.values()].filter((s) => s.s3 < Infinity);
+  const impCap = Math.max(1, impItems.reduce((n, s) => n + s.items.length, 0));
+  const ig = new THREE.BufferGeometry();
+  { // quad A (front view, seen from -z) in XY; quad B (side view, seen from +x) in ZY; unit size, base at 0
+    const p = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, 0.5, 0, 0, -0.5, 0, 1, -0.5, 0, 1, 0.5];
+    const uv = [0, 0, 0.5, 0, 0.5, 1, 0, 1, 0.5, 0, 1, 0, 1, 1, 0.5, 1];
+    ig.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); ig.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    ig.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(24).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    ig.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  }
+  const impCell = new THREE.InstancedBufferAttribute(new Float32Array(impCap * 2), 2), impLs = new THREE.InstancedBufferAttribute(new Float32Array(impCap * 4), 4);
+  ig.setAttribute('aCellXY', impCell); ig.setAttribute('aLs', impLs);
+  const imp = new THREE.InstancedMesh(ig, blended(new THREE.MeshLambertMaterial({ map: man.impostor ? tex(man.impostor.file, true) : null, alphaTest: 0.5, side: THREE.DoubleSide }), false, true), impCap);
+  imp.count = 0; imp.visible = false; imp.frustumCulled = false; scene.add(imp);
 
   // soft round shadows under trees and bushes, fading out with distance
   const shc = document.createElement('canvas'); shc.width = shc.height = 64;
@@ -135,8 +168,8 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   const flowers = Object.entries(man.flowers || {}).map(([name, d]) => ({ name: 'FLW_' + name, d, layer: layers.indexOf('FLW_' + name) }));
   const cardGeo = new THREE.BufferGeometry();
   { const p = [], uv = [], q = [], n = [], idx = [];
-    for (let k = 0; k < 3; k++) {
-      const a = (k * Math.PI) / 3, c = Math.cos(a), s = Math.sin(a), b = p.length / 3;
+    for (let k = 0; k < 2; k++) {          // two crossed cards (release 72: three cost a third more for no visible gain)
+      const a = (k * Math.PI) / 2 + 0.4, c = Math.cos(a), s = Math.sin(a), b = p.length / 3;
       for (const [x, y, u, v] of [[-0.5, 0, 0, 0], [0.5, 0, 1, 0], [0.56, 1, 1, 1], [-0.56, 1, 0, 1]]) { p.push(x * c, y, x * s); uv.push(u, v); q.push(k); n.push(0, 1, 0); }
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
@@ -145,7 +178,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   }
   // a card picks one of its sheet's four pictures; it grows in from nothing at the tiles' outer edge (no line, no pop)
   function cardMat(map) {
-    const m = new THREE.MeshStandardMaterial({ map: tex(map, true), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+    const m = new THREE.MeshLambertMaterial({ map: tex(map, true), alphaTest: 0.5, side: THREE.DoubleSide });   // (release 72) simple lighting: the grass is the most-drawn thing on screen
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni);
       sh.vertexShader = 'attribute float aCell; attribute float aQuad;\nuniform vec3 uPlayer; uniform float uR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -212,7 +245,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
       fl[k].push([x, W.terrainAt(x, y) - 0.03, y, hash(i, j, 16) * 6.283, flowers[k].d.size * M * 0.9 * (0.85 + 0.3 * hash(i, j, 15)), Math.floor(hash(i, j, 17) * 4)]);
     }
     const meshes = [];
-    if (grass.length) meshes.push(cardMesh(grassMat, grass, true, 1.7));          // wide tufts that join into one carpet
+    if (grass.length) meshes.push(cardMesh(grassMat, grass, true, 1.9));          // wide tufts that join into one carpet
     fl.forEach((list, k) => { if (list.length) meshes.push(cardMesh(flowers[k].mat, list, false)); });
     tiles.set(ti + ',' + tj, { ti, tj, meshes, n: grass.length + fl.reduce((a, l) => a + l.length, 0) });
   }
@@ -253,25 +286,34 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     if (camera) { lastQ.copy(camera.quaternion); camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frus.setFromProjectionMatrix(pm); }
     const occ = occAcc > 0.3 || far(lastO, camPos, 2, 1);
     if (occ) { occAcc = 0; lastO = { x: camPos.x, y: camPos.y, z: camPos.z }; }
-    let ns = 0;
+    let ns = 0, ni = 0;
     for (const set of sets.values()) {
       if (set.state !== 'ready') continue;
-      const c = [0, 0];
+      const c = [0, 0, 0];
       for (const it of set.items) {
         if (occ) it.hid = hiddenFrom(camPos.x, camPos.y, camPos.z, it);
         if (it.hid) continue;
         const d = Math.hypot(it.x - camPos.x, it.y - camPos.z);
         if (d > set.far) continue;
         if (camera && d > 6) { sph.center.set(it.x, it.base + it.top * 0.5, it.y); sph.radius = it.top * 0.6 + Math.max(set.def.w || 2, 2) * M * it.sc * 0.5 + 2 + d * 0.2; if (!frus.intersectsSphere(sph)) continue; }
-        if (d < set.sw + 1) { for (const im of set.parts[0]) im.setMatrixAt(c[0], it.m); c[0]++; }
-        if (d > set.sw - BAND - 1) { for (const im of set.parts[1]) im.setMatrixAt(c[1], it.m); c[1]++; }
+        for (let l = 0; l < 3; l++) {
+          const L = set.lv[l]; if (d < L[0] - L[2] - 1 || d > L[1] + 1) continue;
+          for (const im of set.parts[l]) im.setMatrixAt(c[l], it.m); c[l]++;
+        }
+        if (d > set.s3 - BAND3 - 1 && ni < impCap) {
+          // the picture's frame (as rendered): ortho = max(h x 1.04, w x 2.08) tall, half as wide, its foot 5% of h below the ground
+          const s = M * it.sc, h = set.def.h, ortho = Math.max(h * 1.04, set.def.w * 2.08);
+          tmpP.setFromMatrixPosition(it.m); tmpP.y -= 0.05 * h * s; tmpQ.setFromAxisAngle(UP, it.r); tmpS.set(ortho * 0.5 * s, ortho * s, ortho * 0.5 * s);
+          tmpM.compose(tmpP, tmpQ, tmpS); imp.setMatrixAt(ni, tmpM); impCell.setXY(ni, set.def.cell % 16, Math.floor(set.def.cell / 16)); impLs.setXYZW(ni, set.s3, set.far, BAND3, FAR_FADE); ni++;
+        }
         if (d < SHADOW_FAR && ns < shCap) {
           const w = Math.max(0.6, set.def.w * 0.55) * M * it.sc; tmpP.setFromMatrixPosition(it.m); tmpP.y += 0.04; tmpQ.identity(); tmpS.set(w, 1, w);
           tmpM.compose(tmpP, tmpQ, tmpS); shadows.setMatrixAt(ns++, tmpM);
         }
       }
-      for (const lv of [0, 1]) for (const im of set.parts[lv]) { im.count = c[lv]; im.visible = c[lv] > 0; im.instanceMatrix.needsUpdate = true; }
+      for (const lv of [0, 1, 2]) for (const im of set.parts[lv]) { im.count = c[lv]; im.visible = c[lv] > 0; im.instanceMatrix.needsUpdate = true; }
     }
+    imp.count = ni; imp.visible = ni > 0; imp.instanceMatrix.needsUpdate = true; impCell.needsUpdate = true; impLs.needsUpdate = true;
     shadows.count = ns; shadows.visible = ns > 0; shadows.instanceMatrix.needsUpdate = true;
   }
   function setLight() {}

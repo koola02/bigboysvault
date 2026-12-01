@@ -362,7 +362,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=2')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=3')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
@@ -397,5 +397,5 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { frame, toWorld, resize, refresh, destroy, plantsReady, onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, frame, toWorld, resize, refresh, destroy, plantsReady, onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
