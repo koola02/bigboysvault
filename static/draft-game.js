@@ -500,6 +500,21 @@
   }
   // (release 70) planting the world: the town's gardens (trees, boxwood at the doors, a flowering bush and a flower bed by
   // each house, lawns on the bare soil) and everything outside the town from the library's placement file
+  // (release 85) the anime foliage: five species in three variations replace the old twenty species in nine. Every old tree
+  // name is mapped to the nearest new one (with a size factor so a birch's spot doesn't get a full oak); young trees are
+  // dropped (the owner: "only have 3 variations per tree specie. Drop the younger trees"); cacti and dead trees stay.
+  const AF_SP = { Oak: ['Oak', 1], Ash: ['Oak', 0.85], Birch: ['Oak', 0.7, 'V04_TallSlender'], Willow: ['Oak', 0.8, 'V08_WideCanopy'], Apple: ['Oak', 0.55], Banyan: ['Oak', 1, 'V08_WideCanopy'],
+    Magnolia: ['Oak', 0.6], Maple: ['Maple', 1], Sakura: ['Sakura', 1], Pine: ['Pine', 1], Spruce: ['Pine', 1], Fir: ['Pine', 0.95], Cedar: ['Pine', 0.9, 'V08_WideCanopy'],
+    Cypress: ['Pine', 0.75, 'V04_TallSlender'], Redwood: ['Pine', 1.25, 'V04_TallSlender'], Sequoia: ['Pine', 1.2], Palm: ['Palm', 1], Coconut: ['Palm', 1] };
+  const AF_V = { V02_Mature: 'V02_Mature', V03_Old: 'V02_Mature', V06_Dense: 'V02_Mature', V09_Irregular: 'V02_Mature', V04_TallSlender: 'V04_TallSlender', V07_Sparse: 'V04_TallSlender', V05_ShortWide: 'V08_WideCanopy', V08_WideCanopy: 'V08_WideCanopy' };
+  function afTree(id) {               // -> [new id, size factor] or null (dropped)
+    const m = /^VEG_([A-Za-z]+)_(V\d\d_[A-Za-z]+)$/.exec(id || '');
+    if (!m || !VEG.man || !VEG.man.af || VEG.man.trees[id] && !/^(Oak|Maple|Sakura|Pine|Palm)$/.test(m[1]) && VEG.man.trees[id].species) return [id, 1];
+    if (m[2] === 'V01_Young') return null;
+    const sp = AF_SP[m[1]]; if (!sp) return [id, 1];
+    const v = sp[2] || AF_V[m[2]] || 'V02_Mature', nid = `VEG_${sp[0]}_${v}`;
+    return VEG.man.trees[nid] ? [nid, sp[1]] : null;
+  }
   function plantWorld() {
     WORLD.veg = []; WORLD.vegBeds = WORLD.vegBeds || [];       // (release 75: the gardens' flower beds are already in)
     if (!VEG.man) return;
@@ -512,21 +527,27 @@
     const beds = ['FLW_Rose', 'FLW_Tulip', 'FLW_Lavender', 'FLW_Hydrangea', 'FLW_Lily', 'FLW_Daisy', 'FLW_Tulip'];
     // outside the town: the placement file (metres; x east, y north) -> map squares
     for (const p of VEG.place.items) {
-      const [x, y] = sqOf(p.x, p.y), def = (p.k === 't' ? T : Bu)[p.id]; if (!def) continue;
+      const [x, y] = sqOf(p.x, p.y), def = (p.k === 't' ? T : Bu)[p.k === 't' ? ((afTree(p.id) || [])[0]) : p.id]; if (!def) continue;
       // (release 77, the owner: "Remove the young trees, non palm trees and bushes along the beach coastline"): on the
       // beach (south of y = -38 m, east of the cliff coast; the forest's and the cliff's own plants stay) only grown palms stand
       if (p.y < -38 && p.x > -58 && !/^(forest|cliff)_/.test(p.layer || '') && !(/^VEG_(Coconut|Palm)_/.test(p.id) && !/_Young$/.test(p.id))) continue;
       if (x < WORLD.x0 || x > WORLD.x1 || y < WORLD.y0 || y > WORLD.y1) continue;
+      let pid = p.id, psc = p.sc;
+      if (p.k === 't') { const a = afTree(p.id); if (!a) continue; pid = a[0]; psc = (p.sc || 1) * a[1]; }
       let rot = (p.r * Math.PI) / 180;
       if (p.layer === 'beach_palms' && def.lean != null) rot = -def.lean + (r() - 0.5) * 1.1;     // palms lean out over the beach (south)
-      WORLD.veg.push({ k: p.k, id: p.id, x, y, r: rot, sc: p.sc, sink: p.sink });
+      WORLD.veg.push({ k: p.k, id: pid, x, y, r: rot, sc: psc, sink: p.sink });
     }
     // (release 76) no wild plant stands in the water or at its very edge
     if (WORLD.waterAt) WORLD.veg = WORLD.veg.filter((v) => { const l = WORLD.waterAt(v.x, v.y); return l == null || WORLD.terrainAt(v.x, v.y) - l > 0.12 * M; });
     // (release 75) the houses' plots are cleared of wild plants; the gardens' own plants go in
     const inClear = (x, y, pad) => WORLD.clearRects.some((r) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad);
     WORLD.veg = WORLD.veg.filter((v) => !inClear(v.x, v.y, v.k === 't' ? 1.2 : 0.3));
-    for (const g of WORLD.gardenVeg) if ((g.k === 't' ? T : Bu)[g.id]) WORLD.veg.push(g);
+    for (const g0 of WORLD.gardenVeg) {
+      let g = g0;
+      if (g.k === 't') { const a = afTree(g.id); if (!a) continue; g = { ...g0, id: a[0], sc: (g0.sc || 1) * a[1] }; }
+      if ((g.k === 't' ? T : Bu)[g.id]) WORLD.veg.push(g);
+    }
     // (release 78, the owner: "along the side of road where the house are sittings - add pine trees or that tall thin
     // trees"): a row of tall, slender cypresses with a few pines each side of the road in the west half, on the granite
     // between the sidewalk and the gardens, every 4 squares (6 m), leaving the garden paths open
@@ -537,8 +558,8 @@
       for (const [y, northSide] of [[28 - 5.7 * M - 0.75, true], [28 + 5.7 * M + 0.75, false]]) {
         for (let x = WORLD.tx0 + 2; x < 25; x += 4) {
           if (doors.some((d) => (d.house.y < 28) === northSide && Math.abs(d.x - x) < 2.2)) continue;       // a garden's path to its gate
-          const id = sp[n++ % sp.length]; if (!T[id]) continue;
-          WORLD.veg.push({ k: 't', id, x, y, r: n * 2.39, sc: id.includes('Slender') ? 0.62 + (n % 3) * 0.05 : 0.8, sink: 0.1, street: true });
+          const id0 = sp[n++ % sp.length], a = afTree(id0); if (!a || !T[a[0]]) continue;
+          WORLD.veg.push({ k: 't', id: a[0], x, y, r: n * 2.39, sc: (id0.includes('Slender') ? 0.62 + (n % 3) * 0.05 : 0.8) * a[1], sink: 0.1, street: true });
         }
       }
     }

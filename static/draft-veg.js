@@ -24,7 +24,7 @@
 //     fade in at the edge; the ground beyond is painted the same grass (draft-3d.js), so no edge shows.
 import * as THREE from 'three';
 
-const BASE = '/static/draft-veg/', VV = 3;           // VV: the library's version (new files, same names)
+const BASE = '/static/draft-veg/', VV = 5;           // VV: the library's version (new files, same names)
 const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));
@@ -79,9 +79,72 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     return mat;
   }
   const mats = new Map();
+  // (release 85) the anime foliage (Anime Foliage Tutorials F05): cel shading. The leaf textures are white silhouettes; the
+  // colour is the species' palette in crisp bands by how much a surface faces the sun (shadow -> body -> light -> highlight),
+  // the core tone mixed in by the model's ambient occlusion (vertex colour), flowers keep their own colour. Leaf cards seen
+  // edge-on fade out (no streaks). The bark is mapped from the model's own axes (no stretching). Night: the sun's colour
+  // and strength scale it all; the street and window lamps add their light (draft-lights.js patches these materials too).
+  const AF = man.af || null;
+  const lin = (h) => new THREE.Color(h);
+  function afMaterial(kind, texKey, palKey) {
+    const leaf = kind === 'leaf';
+    const tones = (leaf ? AF.pal[palKey] : AF.bark[palKey]) || ['#203020', '#304a30', '#4a6a40', '#70904c', '#a8c870'];
+    const t5 = leaf ? tones : [tones[0], tones[0], tones[1], tones[2], tones[3]];
+    const file = leaf ? AF.masks[texKey] : AF.barkTex[palKey];
+    const m = new THREE.MeshLambertMaterial({ map: file ? tex(file, true, true) : null, alphaTest: leaf ? 0.5 : 0, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
+    blended(m, leaf);
+    const base = m.onBeforeCompile;
+    const U = { uP0: { value: lin(t5[0]) }, uP1: { value: lin(t5[1]) }, uP2: { value: lin(t5[2]) }, uP3: { value: lin(t5[3]) }, uP4: { value: lin(t5[4]) } };
+    m.onBeforeCompile = (sh, r) => {
+      base(sh, r);
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = `#ifndef USE_COLOR
+attribute vec4 color;
+#endif
+varying float vAfAO;
+varying vec3 vAfP;
+varying vec3 vAfN;
+` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  vAfAO = color.r; vAfP = position; vAfN = normal;`);
+      let f = `uniform vec3 uP0, uP1, uP2, uP3, uP4;
+varying float vAfAO;
+varying vec3 vAfP;
+varying vec3 vAfN;
+` + sh.fragmentShader;
+      if (!leaf) f = f.replace('#include <map_fragment>', `{ vec3 an = abs(normalize(vAfN)); an /= (an.x + an.y + an.z);
+    vec4 tb = texture2D(map, vAfP.zy * vec2(1.1, 0.42)) * an.x + texture2D(map, vAfP.xz * 1.1) * an.y + texture2D(map, vAfP.xy * vec2(1.1, 0.42)) * an.z;
+    diffuseColor *= tb; }`);
+      else f = f.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+  { vec3 gN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    if (abs(dot(gN, normalize(vViewPosition))) < 0.12) discard; }`);
+      f = f.replace('#include <opaque_fragment>', `
+  #if NUM_DIR_LIGHTS > 0
+  { vec3 sd = directionalLights[0].direction; float ndl = dot(normal, sd);
+    float sunK = length(directionalLights[0].color) / 2.944;
+    vec3 c = mix(uP1, uP2, smoothstep(-0.06, 0.0, ndl));
+    c = mix(c, uP3, smoothstep(0.30, 0.36, ndl));
+    c = mix(c, uP4, smoothstep(0.80, 0.86, ndl));
+    c = mix(uP0, c, clamp(vAfAO, 0.0, 1.0));
+    float tl = dot(diffuseColor.rgb, vec3(0.3333));
+    vec3 cel = c * tl;
+    float mx = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b), mn = min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b);
+    float sat = (mx - mn) / max(mx, 1e-3);
+    cel = mix(cel, diffuseColor.rgb * dot(c, vec3(0.3333)) / max(dot(uP2, vec3(0.3333)), 1e-3), smoothstep(0.12, 0.3, sat));
+    vec3 sunCol = directionalLights[0].color / max(length(directionalLights[0].color), 1e-3) * 1.732;
+    vec3 lamp = max(reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03)) - directionalLights[0].color * max(ndl, 0.0) * RECIPROCAL_PI, vec3(0.0));
+    outgoingLight = cel * mix(vec3(0.24, 0.26, 0.34), sunCol, clamp(sunK, 0.0, 1.15)) + cel * lamp * 1.1; }
+  #endif
+  #include <opaque_fragment>`);
+      sh.fragmentShader = f;
+    };
+    m.customProgramCacheKey = () => 'af' + (leaf ? 'L' : 'B') + texKey + palKey;          // one program per palette (their uniforms differ)
+    return m;
+  }
   function materialFor(name) {        // the .glb carries material names only; the textures come from the manifest
     if (mats.has(name)) return mats.get(name);
     let m;
+    const afL = AF && /^VEG_Leaf_AF_([A-Za-z]+)__([A-Za-z]+)/.exec(name), afB = AF && /^VEG_Bark_AF_([A-Za-z]+)_GAME/.exec(name);
+    if (afL || afB) { m = afL ? afMaterial('leaf', afL[1], afL[2]) : afMaterial('bark', null, afB[1]); mats.set(name, m); return m; }
     const bark = /^VEG_Bark_(.+)_GAME/.exec(name), leaf = /^VEG_Leaf_(.+)$/.exec(name), orn = /^VEG_Orn_(.+)$/.exec(name);
     const gl = man.version >= 3;          // (release 74) the models' textures the glTF way up
     if (bark && man.textures['bark:' + bark[1]]) { const t = man.textures['bark:' + bark[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true, gl), normalMap: tex(t.normal, false, gl), roughness: 0.95, metalness: 0 }); }
@@ -117,7 +180,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
         let q = o, lod = -1; while (q) { const mm = /^LOD([012])/.exec(q.name); if (mm) lod = +mm[1]; q = q.parent; }
         if (lod < 0) return;
         const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
-        if (geo.getAttribute('color')) geo.deleteAttribute('color');          // the wind colours: nothing sways now
+        if (geo.getAttribute('color') && !set.def.af) geo.deleteAttribute('color');          // the wind colours: nothing sways now (the anime models' colour is their ambient occlusion: kept)
         const n = geo.getAttribute('position').count, ls = new Float32Array(n * 4), L = set.lv[lod];
         for (let i = 0; i < n; i++) ls.set(L, i * 4);
         geo.setAttribute('aLs', new THREE.BufferAttribute(ls, 4));
