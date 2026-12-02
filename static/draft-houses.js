@@ -16,7 +16,7 @@ import * as THREE from 'three';
 // around the square"): the European Commercial Library's buildings share this renderer and one set of texture arrays with
 // the bungalows (32 layers: the bungalow materials, then limestone, brick, slate, zinc, canvas, varnished wood, terrazzo,
 // checker tiles and the sign atlas). Buildings have storeys: inside, the cut follows the floor the player stands on.
-const BASE = '/static/draft-houses/', VV = 3, BAND = 5, INNER_FAR = 12;
+const BASE = '/static/draft-houses/', VV = 4, BAND = 5, INNER_FAR = 12;
 const BAYER = `float hsBayer(vec2 p) { ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y * 4;
   float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return (m[i] + 0.5) / 16.0; }
 `;
@@ -33,6 +33,9 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   const uni = {
     uCam: { value: new THREE.Vector3() }, uNight: { value: 0 },
     uCutBox: { value: new THREE.Vector4(1e9, 1e9, 1e9, 1e9) }, uCutY: { value: 1e9 },
+    // (release 82, Indoor Camera Tutorials IC05) the walls between the player and the camera come down to uLowY; the rest
+    // stand to the storey's ceiling (uCutY); uSide: the player (x, z) and the way to the camera; uAnim: going in (0 -> 1)
+    uLowY: { value: 1e9 }, uSide: { value: new THREE.Vector4(0, 0, 0, 1) }, uAnim: { value: 0 },
   };
   // ------------------------------------------------------------------ the two texture arrays
   async function arrays(m) {
@@ -51,7 +54,13 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   // ------------------------------------------------------------------ materials
   // the cut: inside a house, everything of that house above waist height, and its roof (aPart 1), is not drawn; seen
   // from above, a cut wall shows its top as a plain cap
-  const CUT = `vec3 hw = vHsW; bool inCut = hw.x > uCutBox.x && hw.x < uCutBox.y && hw.z > uCutBox.z && hw.z < uCutBox.w;`;
+  // (release 82) not a flat cut at waist height any more: the room stands to its ceiling, and only what stands between the
+  // camera and the player comes down - a cone from the player towards the camera, a square wide at the player and
+  // widening (sd: towards the camera; lat: to the side), with soft dithered edges; the roof and the storeys above fade away
+  // as you go in and come back as you leave
+  const CUT = `vec3 hw = vHsW; bool inCut = hw.x > uCutBox.x && hw.x < uCutBox.y && hw.z > uCutBox.z && hw.z < uCutBox.w; float hsTop = 1e9;
+  if (inCut) { float sd = dot(hw.xz - uSide.xy, uSide.zw), lat = abs(dot(hw.xz - uSide.xy, vec2(-uSide.w, uSide.z))), wd = 1.0 + 0.45 * max(sd, 0.0);
+    hsTop = mix(uCutY, uLowY, smoothstep(0.02, 0.32, sd) * (1.0 - smoothstep(wd - 0.4, wd + 0.05, lat))) + (hsBayer(gl_FragCoord.xy) - 0.5) * 0.06; }`;
   function solidMaterial(tex, lvl) {
     const flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); flat.needsUpdate = true;      // (a stand-in: it only switches on three's surface-direction code; the arrays do the work)
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, normalMap: flat });
@@ -70,12 +79,12 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   #else
     vHsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #endif`);
-      sh.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray tAlb, tNrm; uniform float uMetal[40]; uniform vec4 uCutBox; uniform float uCutY;\nvarying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow;\n${BAYER}` + sh.fragmentShader
+      sh.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray tAlb, tNrm; uniform float uMetal[40]; uniform vec4 uCutBox; uniform float uCutY, uLowY, uAnim; uniform vec4 uSide;\nvarying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow;\n${BAYER}` + sh.fragmentShader
         .replace('void main() {', `void main() {
   { float vb = hsBayer(gl_FragCoord.xy); if (vb < vShow.x || vb >= vShow.y) discard; }
   ${CUT}
-  if (inCut && (vPart > 0.5 || hw.y > uCutY)) discard;
-  if (!gl_FrontFacing && !inCut) discard;`)
+  if (inCut && ((vPart > 0.5 && hsBayer(gl_FragCoord.xy) < uAnim) || hw.y > hsTop)) discard;
+  if (!gl_FrontFacing && (!inCut || hw.y < hsTop - 0.6)) discard;     // (release 82) back faces only in the band just under a cut, where they show as the wall's top: half the walls' drawing`)
         .replace('#include <map_fragment>', `vec4 hsAlb = texture(tAlb, vec3(vMapUv, vLayer)); diffuseColor *= hsAlb; if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.42, 0.4, 0.37);`)
         .replace('#include <roughnessmap_fragment>', `vec4 hsN = texture(tNrm, vec3(vMapUv, vLayer)); float roughnessFactor = hsN.b;`)
         .replace('#include <metalnessmap_fragment>', `float metalnessFactor = uMetal[int(vLayer + 0.5)];`)
@@ -101,11 +110,11 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     vHsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #endif`);
       // at night the windows glow warm from inside (the far ones a little more, so a lit village reads from afar)
-      sh.fragmentShader = 'uniform float uNight; uniform vec4 uCutBox; uniform float uCutY; varying vec3 vHsW; varying vec2 vShow;\n' + BAYER + sh.fragmentShader
+      sh.fragmentShader = 'uniform float uNight; uniform vec4 uCutBox; uniform float uCutY, uLowY, uAnim; uniform vec4 uSide; varying vec3 vHsW; varying vec2 vShow;\n' + BAYER + sh.fragmentShader
         .replace('void main() {', `void main() {
   { float vb = hsBayer(gl_FragCoord.xy); if (vb < vShow.x || vb >= vShow.y) discard; }
   ${CUT}
-  if (inCut && hw.y > uCutY) discard;`)
+  if (inCut && hw.y > hsTop) discard;`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * uNight * 0.9;`)
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>
@@ -124,10 +133,10 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   #else
     vHsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #endif`);
-      sh.fragmentShader = 'uniform float uNight; uniform vec4 uCutBox; uniform float uCutY; varying vec3 vHsW;\n' + sh.fragmentShader
+      sh.fragmentShader = 'uniform float uNight; uniform vec4 uCutBox; uniform float uCutY, uLowY, uAnim; uniform vec4 uSide; varying vec3 vHsW;\n' + BAYER + sh.fragmentShader
         .replace('void main() {', `void main() {
   ${CUT}
-  if (inCut && hw.y > uCutY) discard;`)
+  if (inCut && hw.y > hsTop) discard;`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 + uNight * 9.0;');
     };
     m.customProgramCacheKey = () => 'hs-glow';
@@ -253,7 +262,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     for (const o of shown) { o.visible = false; o.count = 0; }
   }
   // ------------------------------------------------------------------ every frame
-  let cutHouse = null, acc = 1;
+  let cutHouse = null, acc = 1, shown = null, anim = 0, lastFloor = 0;
   const frus = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), tmp = new THREE.Vector3();
   function assign(camPos, camera) {
     if (camera) { camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frus.setFromProjectionMatrix(pm); }
@@ -268,7 +277,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
           for (const im of G.lv[l] || []) if (!im.userData.inner) im.setMatrixAt(cnt[l], h.m4); cnt[l]++;
         }
         // the inside (rooms, furniture, lamps): only within 12 squares of the camera, or the house you're in
-        if (d < INNER_FAR || h === cutHouse) { for (const im of G.lv[0] || []) if (im.userData.inner) im.setMatrixAt(ci, h.m4); ci++; }
+        if (d < INNER_FAR || h === cutHouse || h === shown) { for (const im of G.lv[0] || []) if (im.userData.inner) im.setMatrixAt(ci, h.m4); ci++; }
       }
       for (let l = 0; l < 3; l++) for (const im of G.lv[l] || []) { const n = im.userData.inner ? ci : cnt[l]; im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; }
     }
@@ -287,14 +296,27 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     for (const h of W.houses || []) if (h.inside && h.inside.some((r) => P.x > r[0] && P.x < r[1] && P.y > r[2] && P.y < r[3])) { cutHouse = h; break; }
     if (was !== cutHouse) assign(camPos, camera);
     W.insideHouse = cutHouse;                 // (the plants clear the air above the house you're in)
-    // (a building with storeys: the cut is 1.15 m above the floor the player stands on, so each floor opens in turn)
-    if (cutHouse) { const b = cutHouse.box; uni.uCutBox.value.set(b[0], b[1], b[2], b[3]); uni.uCutY.value = P.floor != null && cutHouse.storeys > 1 ? P.floor + 1.15 * M : cutHouse.cutY; }
-    else { uni.uCutBox.value.set(1e9, 1e9, 1e9, 1e9); uni.uCutY.value = 1e9; }
-    const side = cutHouse ? THREE.DoubleSide : THREE.FrontSide;
+    // (release 82, IC05) the cut eases in as you enter (the roof and storeys above fade, the walls on the camera's side
+    // come down) and out as you leave; a house's cut stays shown until it has faded, then the next one's begins
+    if (shown !== cutHouse && (!shown || anim < 0.01)) { shown = cutHouse; anim = 0; }
+    const goal = shown && shown === cutHouse ? 1 : 0;
+    anim += (goal - anim) * (1 - Math.exp(-dt / 0.16)); if (goal === 0 && anim < 0.01) anim = 0;
+    if (shown) {
+      const b = shown.box; uni.uCutBox.value.set(b[0], b[1], b[2], b[3]);
+      if (shown === cutHouse && P.floor != null) lastFloor = P.floor;
+      // the storey's ceiling: the next level up less the slab (a building's levels), or 2.45 m over a bungalow's floor
+      const next = (shown.levels || []).find((l) => l > lastFloor + 0.5 * M), ceil = next != null ? next - 0.34 * M : lastFloor + 2.45 * M;
+      const full = shown.base + ((shown.plan.bounds[4] || 6) + 1) * M;
+      uni.uCutY.value = full + (ceil - full) * anim; uni.uLowY.value = full + (lastFloor + 0.62 * M - full) * anim; uni.uAnim.value = anim;
+      const dx = camPos.x - P.x, dz = camPos.z - P.y, dl = Math.hypot(dx, dz);
+      // (the camera nearly straight above the player, risen over a neighbour: keep the last direction, not a jittery one)
+      if (dl > 0.3) uni.uSide.value.set(P.x, P.y, dx / dl, dz / dl); else { uni.uSide.value.x = P.x; uni.uSide.value.y = P.y; }
+    } else { uni.uCutBox.value.set(1e9, 1e9, 1e9, 1e9); uni.uCutY.value = 1e9; uni.uLowY.value = 1e9; uni.uAnim.value = 0; }
+    const side = shown ? THREE.DoubleSide : THREE.FrontSide;
     for (const m of mats.solid) if (m.side !== side) { m.side = side; m.needsUpdate = true; }
   }
   return {
-    loadAll, update, inside: () => cutHouse, _groups: groupsByDesign, _mats: () => mats, _uni: uni,
+    loadAll, update, inside: () => cutHouse, cutState: () => ({ house: shown && shown.id, anim, cutY: uni.uCutY.value, lowY: uni.uLowY.value }), _groups: groupsByDesign, _mats: () => mats, _uni: uni,
     stats: () => ({ designs: designs.size, houses: (W.houses || []).length, props: (W.houseProps || []).length, meshes: groupsByDesign.reduce((n, G) => n + G.lv.flat().filter((m) => m && m.visible).length, 0), doors: doors.length }),
   };
 }

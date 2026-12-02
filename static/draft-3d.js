@@ -4,6 +4,7 @@
 // (front, back, sides and between). A thing with a 3D model (.glb) is that model, its walk, run and idle played.
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
+import { createCameraRig } from '/static/draft-camera.js?v=11';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -334,6 +335,12 @@ void main() {`)
       p.sprite = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: p.tex, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }));
       p.sprite.rotation.order = 'YXZ';
       p.root.add(p.sprite);
+      // (release 82, IC07) the player's silhouette: drawn only where something stands in front of them (a wall, a door,
+      // a piece of furniture), faint and blue, so they are never lost behind it
+      if (e === P) {
+        p.ghost = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: p.tex, alphaTest: 0.5, transparent: true, opacity: 0.5, color: 0x9cc8ff, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+        p.ghost.rotation.order = 'YXZ'; p.ghost.renderOrder = 20; p.root.add(p.ghost);
+      }
     }
     scene.add(p.root);
     return p;
@@ -343,7 +350,13 @@ void main() {`)
     p.root.position.set(e.x, e.floor != null ? e.floor : W.heightAt(e.x, e.y, W.terrainAt(e.x, e.y)), e.y);   // on the kerb, sidewalk, plaza or boardwalk; (release 79) or the floor of the storey they're on
     if (p.sprite) {
       // turned fully to the camera (leaning back as it looks down), with the sheet's row for its height
-      p.sprite.position.y = e.z || 0; p.sprite.rotation.y = yaw; p.sprite.rotation.x = -pitch;
+      // (release 82, IC07: the fix for walls "eating" the character) the flat picture is drawn nearer the camera, shrunk
+      // by the same ratio, so it looks exactly the same on screen but no longer leans into the wall behind the player
+      const R = p.root.position, cx = camera.position.x - R.x, cy = camera.position.y - R.y, cz = camera.position.z - R.z, D = Math.hypot(cx, cy, cz);
+      const sh = Math.min(c.size * 0.9, D * 0.45), f = D > 1e-3 ? (D - sh) / D : 1;
+      for (const m of p.ghost ? [p.sprite, p.ghost] : [p.sprite]) {
+        m.position.set(cx * (1 - f), cy * (1 - f) + (e.z || 0) * f, cz * (1 - f)); m.scale.setScalar(f); m.rotation.y = yaw; m.rotation.x = -pitch;
+      }
       // the facing seen from the camera: right of the screen, and towards the camera ("down" on the sheet)
       const fx = Math.cos(e.face), fz = Math.sin(e.face), right = fx * Math.cos(yaw) - fz * Math.sin(yaw), toward = fx * Math.sin(yaw) + fz * Math.cos(yaw);
       const dir = dirOfAngle(Math.atan2(toward, right)), fr = frameOf(c, dir, e.move, e.t, (pitch * 180) / Math.PI, e.cyc);
@@ -370,17 +383,25 @@ void main() {`)
   makePeople();
 
   // ------------------------------------------------------------------ the camera: turned by dragging, Q and E; zoomed by pinching or the wheel
-  const cam = { yaw: 0.0, pitch: 0.42, dist: 7.5 };
-  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, dist0 = 0;
-  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); dist0 = cam.dist; } };
+  // (release 82) the camera rig (draft-camera.js, Indoor Camera Tutorials IC01-IC10): presets by room, smooth moves,
+  // collision; `cam` stays as the old handle (yaw, pitch, dist: the player's outdoor view; setting them moves at once)
+  const rig = createCameraRig({ W, P, M: 0.68, camera, opt });
+  const cam = {
+    get yaw() { return rig.yaw; }, set yaw(v) { rig.snap({ yaw: v }); },
+    get pitch() { return rig.user.pitch; }, set pitch(v) { rig.snap({ pitch: v }); },
+    get dist() { return rig.user.dist; }, set dist(v) { rig.snap({ dist: v }); },
+  };
+  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0;
+  // one finger or the mouse turns the camera (after a few pixels, so a tap never jolts it); two fingers pinch to zoom
+  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const onMove = (e) => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 1) { cam.yaw -= (e.clientX - px) * 0.008; cam.pitch = Math.max(0.08, Math.min(1.35, cam.pitch + (e.clientY - py) * 0.006)); }
-    else if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()]; cam.dist = Math.max(2.5, Math.min(30, dist0 * pinch0 / Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])))); }
+    if (pts.size === 1) { moved += Math.hypot(e.clientX - px, e.clientY - py); if (moved > 4) rig.rotate(e.clientX - px, e.clientY - py); }
+    else if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()], d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); rig.zoom(pinch0 / d); pinch0 = d; }
   };
   const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
-  const onWheel = (e) => { e.preventDefault(); cam.dist = Math.max(2.5, Math.min(30, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); };
+  const onWheel = (e) => { e.preventDefault(); rig.zoom(e.deltaY > 0 ? 1.1 : 0.9); };
   const held = new Set();
   const onKey = (e) => { const k = e.key.toLowerCase(); if (k === 'q' || k === 'e') { if (e.type === 'keydown') held.add(k); else held.delete(k); } };
   el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);
@@ -428,7 +449,7 @@ void main() {`)
   // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
   // before the world shows
   const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=4')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=9')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
     await h.loadAll(); houses = h;
@@ -441,31 +462,16 @@ void main() {`)
     await w.loadAll(); water = w;
   })().catch((e) => console.warn('water', e));
 
-  let W0 = 1, H0 = 1, camY = 0;
+  let W0 = 1, H0 = 1, view = { yaw: 0, pitch: 0.42 };
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
-    if (held.has('q')) cam.yaw += dt * 1.8;
-    if (held.has('e')) cam.yaw -= dt * 1.8;
-    camY += ((P.floor != null ? P.floor : W.heightAt(P.x, P.y)) - camY) * Math.min(1, dt * 8);
-    if (houses && houses.inside()) { cam.pitch += (Math.max(cam.pitch, 0.95) - cam.pitch) * Math.min(1, dt * 3); cam.dist += (Math.min(cam.dist, 8.5) - cam.dist) * Math.min(1, dt * 3); }
-    const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
-    camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
-    const floor = W.terrainAt(camera.position.x, camera.position.z) + 0.6;               // never inside a hill or cliff
-    if (camera.position.y < floor) camera.position.y = floor;
-    if (W.waterAt) { const wl = W.waterAt(camera.position.x, camera.position.z); if (wl != null && camera.position.y < wl + 0.35) camera.position.y = wl + 0.35; }   // (release 76) never under the water
-    // (release 75) never inside a house the player isn't in: the camera comes closer until it is clear of it
-    if (W.houses && W.houses.length) {
-      const inH = houses && houses.inside();
-      for (let k = 0; k < 12; k++) {
-        const c = camera.position, hit = W.houses.find((h) => h !== inH && c.x > h.box[0] && c.x < h.box[1] && c.z > h.box[2] && c.z < h.box[3] && c.y < h.base + (h.plan.bounds[4] + 0.3) * 0.68);
-        if (!hit) break;
-        c.set(tx + (c.x - tx) * 0.85, ty + (c.y - ty) * 0.85, tz + (c.z - tz) * 0.85);
-      }
-    }
-    camera.lookAt(tx, ty, tz);
-    for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
+    if (held.has('q')) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
+    if (held.has('e')) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
+    // (release 82) the rig places the camera: the room's preset, eased; clear of other buildings; never in a hill or the water
+    view = rig.update(dt, houses ? houses.inside() : null);
+    for (const b of billboards) { b.rotation.y = view.yaw; b.rotation.x = b.userData.upright ? 0 : -view.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
-    for (const p of people) if (p.root.visible) update(p, cam.yaw, cam.pitch, dt);
+    for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
     if (veg) veg.update(dt, camera.position, P, camera);
     if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
@@ -474,7 +480,7 @@ void main() {`)
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
   function toWorld(ix, iy) {
-    const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
+    const s = Math.sin(rig.yaw), c = Math.cos(rig.yaw);
     return [ix * c + iy * s, -ix * s + iy * c];
   }
   function destroy() {
@@ -483,5 +489,6 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { scene, cam, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady]), waterStats: () => (water ? water.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  const pv = new THREE.Vector3();
+  return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady]), waterStats: () => (water ? water.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

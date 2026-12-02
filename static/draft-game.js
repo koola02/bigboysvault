@@ -263,7 +263,7 @@
   // roof lifts away there). The houses sit on the highest ground under them; their stone or concrete footings reach down
   // to meet lower ground. Gardens (fences, hedges, paths, flowers, garden pieces) settle each one into its place.
   const HOUSE = { man: null };
-  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=3').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
+  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=4').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
   WORLD.houses = []; WORLD.houseProps = []; WORLD.decks = []; WORLD.clearRects = []; WORLD.noGrass = []; WORLD.doorways = []; WORLD.gardenVeg = []; WORLD.vegBeds = [];
   // a house's metres (x right, y back; its front faces -y) -> map squares, for a house at (h.x, h.y) turned h.rot
   // (radians about up, 0 = facing south, the map's +y; pi/2 = facing east)
@@ -278,7 +278,11 @@
     for (let lx = fnd[0]; lx <= fnd[1] + 1e-6; lx += Math.max(0.5, (fnd[1] - fnd[0]) / 12)) for (let ly = fnd[2]; ly <= fnd[3] + 1e-6; ly += Math.max(0.5, (fnd[3] - fnd[2]) / 10)) { const [mx, my] = toMap(h, lx, ly); base = Math.max(base, WORLD.terrainAt(mx, my)); }
     h.base = base + 0.01;
     // (release 79) a wall of one storey: its height range (metres above the street) -> squares; it only stops a walker on that storey
-    for (const w of plan.walls) { const r = rectToMap(h, w[0], w[1], w[2], w[3]); Object.assign(r, { thin: true, kind: w[4] }); if (w.length > 6) { r.zmin = base + w[5] * M; r.zmax = base + w[6] * M; } WORLD.walls.push(r); }
+    for (const w of plan.walls) { const r = rectToMap(h, w[0], w[1], w[2], w[3]); Object.assign(r, { thin: true, kind: w[4], house: h }); if (w.length > 6) { r.zmin = base + w[5] * M; r.zmax = base + w[6] * M; } WORLD.walls.push(r); }
+    // (release 82, Indoor Camera Tutorials IC03) for the camera: the rooms and the furniture's room hints, the storey levels
+    h.hints = (plan.info.hints || []).map(([x, y, F, k]) => { const [mx, my] = toMap(h, x, y); return [mx, my, h.base + F * M, k]; });
+    h.rooms = (plan.info.rooms || []).map((r) => Object.assign(rectToMap(h, r[0], r[1], r[2], r[3]), { z: h.base + r[4] * M, kind: r[5] }));
+    h.levels = (plan.info.levels || []).map((l) => h.base + l * M);
     for (const f of plan.floors) { const r = rectToMap(h, f[0], f[1], f[2], f[3]); WORLD.decks.push(Object.assign(r, { h: h.base + f[4] * M, kind: f[5] })); }
     h.inside = plan.inside.map((r) => { const q = rectToMap(h, r[0], r[1], r[2], r[3]); return [q.x0, q.x1, q.y0, q.y1]; });
     // (release 79) a building in a row: its cut-away stops at its own side walls (padded, it would open the neighbours'
@@ -614,14 +618,30 @@
       WORLD.walls.push({ cx: x, cy: y, r: rad * M * 0.9 });
     }
   }
+  // (release 82) the walls in a grid of 4-square cells, built once the world is: each step looks only at its own cell's
+  // walls (a few dozen instead of all four thousand: the phone's frame time)
+  let wallGrid = null, wallGridN = -1;
+  const WG = 4;
+  function wallsNear(x, y) {
+    if (!wallGrid || wallGridN !== WORLD.walls.length) {
+      wallGrid = new Map(); wallGridN = WORLD.walls.length;
+      for (const w of WORLD.walls) {
+        const pad = 0.5, x0 = ('r' in w ? w.cx - w.r : w.x0) - pad, x1 = ('r' in w ? w.cx + w.r : w.x1) + pad, y0 = ('r' in w ? w.cy - w.r : w.y0) - pad, y1 = ('r' in w ? w.cy + w.r : w.y1) + pad;
+        for (let cx = Math.floor(x0 / WG); cx <= Math.floor(x1 / WG); cx++) for (let cy = Math.floor(y0 / WG); cy <= Math.floor(y1 / WG); cy++) {
+          const k = cx * 4096 + cy; if (!wallGrid.has(k)) wallGrid.set(k, []); wallGrid.get(k).push(w);
+        }
+      }
+    }
+    return wallGrid.get(Math.floor(x / WG) * 4096 + Math.floor(y / WG)) || [];
+  }
   function collide(e) {
-    for (const w of WORLD.walls) {
+    for (const w of wallsNear(e.x, e.y)) {
       if ('r' in w) {
         const dx = e.x - w.cx, dy = e.y - w.cy, d = Math.hypot(dx, dy), m = w.r + 0.28;
         if (d < m && d > 1e-6) { e.x = w.cx + (dx / d) * m; e.y = w.cy + (dy / d) * m; }
       } else {
         if (w.zmin != null) { const ef = e.floor != null ? e.floor : WORLD.terrainAt(e.x, e.y); if (ef < w.zmin - 0.2 * M || ef > w.zmax) continue; }   // (release 79) another storey's wall
-        const m = w.thin ? 0.13 : 0.25, mf = w.thin ? 0.13 : 0.2;          // (release 75) house walls: slim margins
+        const m = w.thin ? 0.16 : 0.25, mf = w.thin ? 0.16 : 0.2;          // (release 75) house walls: slim margins; (release 82) 0.16, so the character's body never overlaps a wall
         if (e.x > w.x0 - m && e.x < w.x1 + m && e.y > w.y0 - mf && e.y < w.y1 + m) {
           const push = [[e.x - (w.x0 - m), -1, 0], [w.x1 + m - e.x, 1, 0], [e.y - (w.y0 - mf), 0, -1], [w.y1 + m - e.y, 0, 1]].sort((p, q) => p[0] - q[0])[0];
           e.x += push[1] * push[0]; e.y += push[2] * push[0];
@@ -659,9 +679,9 @@
   // (release 73) the sky: a clock (Time Of Day jumps it), how long a day lasts, the weather
   const TOD = { dawn: 5.6, day: 10.5, sunset: 18.9, night: 22.5 };
   const opt = { walkers: SAVED.walkers !== false, grid: !!SAVED.grid, tod: TOD[SAVED.tod] != null ? SAVED.tod : 'day',
-    sky: { speed: [0, 48, 24, 6].includes(SAVED.daylen) ? SAVED.daylen : 24, weather: ['clear', 'fair', 'cloudy', 'overcast', 'hazy'].includes(SAVED.weather) ? SAVED.weather : 'fair', jump: TOD[SAVED.tod] ?? TOD.day }, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1 };
+    sky: { speed: [0, 48, 24, 6].includes(SAVED.daylen) ? SAVED.daylen : 24, weather: ['clear', 'fair', 'cloudy', 'overcast', 'hazy'].includes(SAVED.weather) ? SAVED.weather : 'fair', jump: TOD[SAVED.tod] ?? TOD.day }, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1) };   // (release 82) camera speed
   let me = CHARS.find((c) => c.id === SAVED.char) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ walkers: opt.walkers, grid: opt.grid, tod: opt.tod, daylen: opt.sky.speed, weather: opt.sky.weather, char: me.id })); } catch (_) { /* private browsing */ } };
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ walkers: opt.walkers, grid: opt.grid, tod: opt.tod, daylen: opt.sky.speed, weather: opt.sky.weather, char: me.id, camSens: opt.camSens })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player and the walkers
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: Math.PI / 2, move: 'stand', t: 0 };
@@ -699,8 +719,8 @@
     if (k === ' ' || k === 'Spacebar') { e.preventDefault(); if (!keys.has(' ')) jumpQueued = true; keys.add(' '); return; }
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
-    if (k === '+' || k === '=') opt.zoom = Math.min(2.5, opt.zoom * 1.15);
-    if (k === '-' || k === '_') opt.zoom = Math.max(0.5, opt.zoom / 1.15);
+    if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
+    if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
     if (k.startsWith('Arrow')) e.preventDefault();
     keys.add(k);
   });
@@ -759,12 +779,22 @@
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     const moving = ix || iy, sp = speedOf(P.c, runOn());
     if (moving) {
-      const ox = P.x, oy = P.y; P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix);
-      for (const d of WORLD.doorways) {         // (release 75) near a doorway, crossing it: drawn to its middle, so walking in is easy
-        const across = d.alongX ? Math.abs(P.y - d.y) : Math.abs(P.x - d.x), side = d.alongX ? P.x - d.x : P.y - d.y;
-        if (across < 0.9 && Math.abs(side) < d.half + 0.45) { const k = Math.min(1, dt * 7); if (d.alongX) P.x -= side * k; else P.y -= side * k; }
+      const ox = P.x, oy = P.y; P.face = Math.atan2(iy, ix);
+      // (release 82: the fix for passing through walls) the move in small steps, each one checked: a long step (running,
+      // a slow frame) could cross a thin wall in one go and come out on its far side
+      const n = Math.max(1, Math.ceil((sp * dt) / 0.08)), sdt = dt / n;
+      for (let k = 0; k < n; k++) {
+        const sx = P.x, sy = P.y; P.x += ix * sp * sdt; P.y += iy * sp * sdt;
+        for (const d of WORLD.doorways) {         // (release 75) near a doorway, crossing it: drawn to its middle, so walking in is easy
+          const across = d.alongX ? Math.abs(P.y - d.y) : Math.abs(P.x - d.x), side = d.alongX ? P.x - d.x : P.y - d.y;
+          if (across < 0.9 && Math.abs(side) < d.half + 0.45) { const q = Math.min(1, sdt * 7); if (d.alongX) P.x -= side * q; else P.y -= side * q; }
+        }
+        collide(P); climb(P, sx, sy);
+        const f0 = P.floor;
+        P.floor = WORLD.heightAt(P.x, P.y, P.floor != null ? P.floor : WORLD.heightAt(P.x, P.y, WORLD.terrainAt(P.x, P.y)));   // (each step: the walls of the storey you're on)
+        if (P.floor !== f0) collide(P);         // (a new storey's walls, checked at once: up a stair, its walls start here)
       }
-      collide(P); climb(P, ox, oy); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt);
+      stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt);
     }
     P.floor = WORLD.heightAt(P.x, P.y, P.floor != null ? P.floor : WORLD.heightAt(P.x, P.y, WORLD.terrainAt(P.x, P.y)));   // (release 79) the floor under you: the stairs take you up
     if (jumpQueued && P.z <= 0) P.vz = JUMP;
@@ -808,6 +838,7 @@
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
     row('Time Of Day', seg([['dawn', 'Dawn'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']], () => (view3d ? view3d.skyPeriod() : opt.tod), (v) => { opt.tod = v; opt.sky.jump = TOD[v]; if (view3d) view3d.refresh(); }));
     row('Day Length', seg([[0, 'Still'], [48, '48 Min'], [24, '24 Min'], [6, '6 Min']], () => opt.sky.speed, (v) => { opt.sky.speed = v; if (view3d) view3d.refresh(); }));
+    row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
     row('Weather', seg([['clear', 'Clear'], ['fair', 'Fair'], ['cloudy', 'Cloudy'], ['overcast', 'Overcast'], ['hazy', 'Hazy']], () => opt.sky.weather, (v) => { opt.sky.weather = v; if (view3d) view3d.refresh(); }));
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
@@ -830,7 +861,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=17');
+      const mod = await import('/static/draft-3d.js?v=18');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
