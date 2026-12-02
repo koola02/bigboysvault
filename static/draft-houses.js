@@ -16,7 +16,7 @@ import * as THREE from 'three';
 // around the square"): the European Commercial Library's buildings share this renderer and one set of texture arrays with
 // the bungalows (32 layers: the bungalow materials, then limestone, brick, slate, zinc, canvas, varnished wood, terrazzo,
 // checker tiles and the sign atlas). Buildings have storeys: inside, the cut follows the floor the player stands on.
-const BASE = '/static/draft-houses/', VV = 2, BAND = 5, INNER_FAR = 12;
+const BASE = '/static/draft-houses/', VV = 3, BAND = 5, INNER_FAR = 12;
 const BAYER = `float hsBayer(vec2 p) { ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y * 4;
   float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return (m[i] + 0.5) / 16.0; }
 `;
@@ -167,7 +167,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   }
   async function loadAll(progress) {
     man.data = await fetch(BASE + 'houses_manifest.json?v=' + VV).then((r) => r.json());
-    const layerOf = (name) => { const k = name.replace(/^(BNG|EUC)_/, '').replace(/\.\d+$/, ''); const i = man.data.layers.indexOf(k); return i < 0 ? 0 : i; };
+    const layerOf = (name) => { const k = name.replace(/^(BNG|EUC|EUR)_/, '').replace(/\.\d+$/, ''); const i = man.data.layers.indexOf(k); return i < 0 ? 0 : i; };
     const tex = await arrays(man.data);
     mats = { solid: [0, 1, 2].map((l) => solidMaterial(tex, l)), glass: [0, 1, 2].map((l) => glassMaterial(l)), glow: glowMaterial(), water: waterMaterial() };
     // the hand-over distances (squares): near with the inside to 26, the outside only to 70, the massing beyond

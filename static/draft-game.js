@@ -245,8 +245,9 @@
     const cy = south + 4 * M; add('GRD_Road_Concrete_Straight_8m', TX(50), cy, 0);
     add('GRD_Sidewalk_Concrete_8m', TX(50) - 3.7 * M, cy, 180); add('GRD_Sidewalk_Concrete_8m', TX(50) + 3.7 * M, cy, 0);
     // the beach along the south edge: sand dunes with a boardwalk on posts
-    for (let k = -7; k < 21; k++) add('GRD_Ground_Sand_8m', 2 + k * 4, 52.6 + ((k + 14) % 2) * 0.6, ((k + 28) % 4) * 90);   // (release 78: the new width)   // overlapping, so the beach reads as one
-    for (let k = -10; k < 30; k++) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
+    // (release 81) not in the east half: the seafront promenade in front of the beachfront homes is paved (draft-3d.js)
+    for (let k = -7; k < 21; k++) if (2 + k * 4 < 26) add('GRD_Ground_Sand_8m', 2 + k * 4, 52.6 + ((k + 14) % 2) * 0.6, ((k + 28) % 4) * 90);   // (release 78: the new width)   // overlapping, so the beach reads as one
+    for (let k = -10; k < 30; k++) if (2.36 + k * 4 * M < 27.0) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
     // the rocky edge along the north, with a grey-gravel lane behind the north houses
     for (let k = -10; k <= 10; k++) { const x = R + k * S; if (Math.abs(x - R) > 4 && !(x > 37.5 && x < 76.5)) add('GRD_Path_Gravel_Granite_8m', x, 5.0, 90); }   // (release 79: not behind the square's buildings)   // (release 75: north of the bungalows)
     // (release 78: the loose rocks that lay on the town's soil removed: the town is paved)
@@ -262,7 +263,7 @@
   // roof lifts away there). The houses sit on the highest ground under them; their stone or concrete footings reach down
   // to meet lower ground. Gardens (fences, hedges, paths, flowers, garden pieces) settle each one into its place.
   const HOUSE = { man: null };
-  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=2').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
+  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=3').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
   WORLD.houses = []; WORLD.houseProps = []; WORLD.decks = []; WORLD.clearRects = []; WORLD.noGrass = []; WORLD.doorways = []; WORLD.gardenVeg = []; WORLD.vegBeds = [];
   // a house's metres (x right, y back; its front faces -y) -> map squares, for a house at (h.x, h.y) turned h.rot
   // (radians about up, 0 = facing south, the map's +y; pi/2 = facing east)
@@ -412,12 +413,26 @@
     for (const px of [50.6, 61.4]) P_('EUP_Bin', px, 15.4);
     for (const px of [33, 36, 39, 42, 45, 48, 64, 67, 70, 73, 76, 79]) P_('EUP_Bollard', px, 23.6);
   }
+  // Release 81 (the owner chose the beachfront for the European Residential Library's seven homes, then: "Fix the street on
+  // the beachfront buildings. It should be granite and sandstone floors as well. Add lamps accordingly"): the homes side by
+  // side on the town's south edge in the east half, fronts on map line y 50.5 facing the sea, from x 29: Paris, Amsterdam,
+  // London, German, Alpine, Mediterranean, modern (Draft Game Assets/European Residential Library, Tutorials R01-R12).
+  // In front of them: a sandstone sidewalk (the square's stone) to y 53.2, then a granite promenade to the beach (57.4),
+  // painted in draft-3d.js; the Swan Arc lamps along the promenade's sea edge (buildWorld).
+  function placeBeachfront() {
+    if (!HOUSE.man || !HOUSE.man.houses.EUR_Paris_Haussmann) return;
+    const yF = 50.5; let x = 29.0;
+    for (const id of ['EUR_Paris_Haussmann', 'EUR_Canal_House', 'EUR_London_Terrace', 'EUR_Fachwerk_House', 'EUR_Alpine_Chalet', 'EUR_Med_House', 'EUR_Modern_Block']) {
+      const f = HOUSE.man.houses[id].plan.footprint, w = (f[1] - f[0]) * M, d = (f[3] - f[2]) * M;
+      placeHouse(id, x + w / 2, yF - d / 2, 0); x += w;
+    }
+  }
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
     layFloors(); layRocks(rng(69)); layRiverRocks(rng(76));
     // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
-    placeHouses(); placeBuildings();
+    placeHouses(); placeBuildings(); placeBeachfront();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
     // trees only on bare soil, clear of every paved or laid piece and of the houses
     const free = (x, y, rad) => {
@@ -454,7 +469,12 @@
       WORLD.things.push({ t: ROAD_LAMP, x, y: 28 + side * (3.7 * M + 0.35) });
     }
     // (release 78) a lamppost at each corner of the granite square (the east half of the town)
-    for (const [x, y] of [[31, 1.4], [WORLD.tx1 - 1.6, 1.4], [31, 50.2], [WORLD.tx1 - 1.6, 50.2]]) WORLD.things.push({ t: PLAZA_LAMP, x, y, corner: true });
+    // (release 81: the south corners moved north, in front of the beachfront homes' backs: the homes stand where they were)
+    for (const [x, y] of [[31, 1.4], [WORLD.tx1 - 1.6, 1.4], [31, 38.0], [WORLD.tx1 - 1.6, 38.0]]) WORLD.things.push({ t: PLAZA_LAMP, x, y, corner: true });
+    // (release 81, the owner: "Fix the street on the beachfront buildings. It should be granite and sandstone floors as
+    // well. Add lamps accordingly"): the seafront promenade's lamps, one type (Swan Arc), on its sea edge every 8 squares
+    const SEA_LAMP = PROPS.find((t) => t.id === 'lampswanarclamp') || ROAD_LAMP;
+    for (let x = 31.5; x < WORLD.tx1 - 1; x += 8) WORLD.things.push({ t: SEA_LAMP, x, y: 56.9, sea: true });
     // what can't be walked through: a building's footprint, a trunk, a prop's base
     for (const o of WORLD.things) {
       if (o.t.kind === 'building') { const d = Math.min(4, o.wsq * 0.7); WORLD.walls.push({ x0: o.x - o.wsq * 0.46, x1: o.x + o.wsq * 0.46, y0: o.y - d, y1: o.y - 0.05 }); o.depth = d; }
@@ -515,7 +535,7 @@
       }
     }
     // (release 78) no tree on the town's pavement (the gardens' too) but the roadside row
-    WORLD.veg = WORLD.veg.filter((v) => v.k !== 't' || v.street || !(v.x > WORLD.tx0 - 0.5 && v.x < WORLD.tx1 + 0.5 && v.y > -0.5 && v.y < 56.5));
+    WORLD.veg = WORLD.veg.filter((v) => v.k !== 't' || v.street || !(v.x > WORLD.tx0 - 0.5 && v.x < WORLD.tx1 + 0.5 && v.y > -0.5 && v.y < (v.x > 27.5 ? 58.2 : 56.5)));   // (release 81: and the seafront promenade)
     // trunks and big bushes are solid
     for (const v of WORLD.veg) {
       if (v.k === 't' && !WORLD.things.some((o) => o.veg && o.x === v.x && o.y === v.y)) solid(v.id, v.x, v.y, Math.max(0.12, (T[v.id].trunk || 0.2) * M * v.sc + 0.08));
@@ -546,6 +566,7 @@
     const grow = new Float32Array(N * NY), dry = new Float32Array(N * NY), bare = new Float32Array(N * NY);
     for (let r = 0; r < NY; r++) for (let c = 0; c < N; c++) {
       const X = -H + 0.25 + c * 0.5, Y = -HY + 0.25 + r * 0.5, k = r * N + c, X0 = unwarpX(X);
+      if (X > -1 && X * M + 28 < WORLD.tx1 + 0.6 && 28 - Y * M > 49 && 28 - Y * M < 57.45) continue;           // (release 81) the seafront promenade: paved, no grass
       bare[k] = 0.62 * vn(X / 5.5 + 31, Y / 5.5 + 7) + 0.38 * vn(X / 2.1 + 3, Y / 2.1 + 51);        // patches about 3-6 m across
       if (Math.abs(X0) < 43 && Math.abs(Y) < 43) {                                                         // (the town, in the lessons' metres: the wider town)                                                         // the town: its soil is lawn
         const x = 28 + X * M, y = 28 - Y * M;
@@ -809,7 +830,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=16');
+      const mod = await import('/static/draft-3d.js?v=17');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

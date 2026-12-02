@@ -111,8 +111,9 @@ vec3 nUnpack(vec2 e) { vec2 v = e * 2.0 - 1.0; return vec3(e, sqrt(max(0.0, 1.0 
 uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
 float wWet = 0.0;
 varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
-float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * (1.0 - smoothstep(40.8, 41.2, abs(m.y))); }   // the town: 162 x 82 m
-float squareSide() { return step(0.0, vTP.x - 41.1765); }                                   // (release 80) the east half: sandstone
+float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); float sea = step(-1.5, m.x) * (1.0 - smoothstep(84.2, 84.6, vTP.z)) * step(m.y, 0.0);   // (release 81) the seafront promenade: the east half to map y 57.4
+  return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * max(1.0 - smoothstep(40.8, 41.2, abs(m.y)), sea); }   // the town: 162 x 82 m
+float squareSide() { return step(0.0, vTP.x - 41.1765) * (1.0 - step(78.235, vTP.z)); }      // (release 80) the east half: sandstone; (release 81) but granite on the seafront promenade (map y 53.2-57.4)
 vec4 paveAlbedo(vec2 uv) { vec2 g = uv * vec2(0.5, 1.0); return textureGrad(t_pave, vec2(fract(uv.x) * 0.5 + 0.5 * squareSide(), uv.y), dFdx(g), dFdy(g)); }
 vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(331.0, 249.0)).rg; }   // (release 78: 331 x 249 m)
 vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
@@ -427,7 +428,7 @@ void main() {`)
   // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
   // before the world shows
   const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=3')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=4')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
     await h.loadAll(); houses = h;
