@@ -24,7 +24,7 @@
 //     fade in at the edge; the ground beyond is painted the same grass (draft-3d.js), so no edge shows.
 import * as THREE from 'three';
 
-const BASE = '/static/draft-veg/', VV = 5;           // VV: the library's version (new files, same names)
+const BASE = '/static/draft-veg/', VV = 6;           // VV: the library's version (new files, same names)
 const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));

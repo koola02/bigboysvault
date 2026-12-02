@@ -231,7 +231,8 @@ export function createLights({ W, M }) {
   }
   let gridCells = null, acc = 1;
   // ---------------------------------------------------------------- every frame
-  function occlude(cam, x, y, z, floorY) { U.uOccA.value.set(cam.x, cam.y, cam.z, 1); U.uOccB.value.set(x, y, z, 0.4); U.uOccFloor.value = floorY; }
+  // (release 86) the see-through tube is removed: uOccA.w stays 0, so the shader code never cuts anything
+  function occlude() { U.uOccA.value.w = 0; }
   function update(dt, camPos, P, night) {
     U.uLLOn.value = Math.max(0, Math.min(1, night / 0.35));          // on from early dusk (as real street lamps switch on), full by night
     acc += dt; if (acc < 0.25) return; acc = 0;

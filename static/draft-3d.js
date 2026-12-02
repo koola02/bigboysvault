@@ -4,8 +4,8 @@
 // (front, back, sides and between). A thing with a 3D model (.glb) is that model, its walk, run and idle played.
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
-import { createLights } from '/static/draft-lights.js?v=9';
-import { createCameraRig } from '/static/draft-camera.js?v=14';
+import { createLights } from '/static/draft-lights.js?v=10';
+import { createCameraRig } from '/static/draft-camera.js?v=15';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -83,7 +83,8 @@ export function start(ctx) {
   // material blends five ground textures by the colour the landscape carries (R dirt, G sand, B rock, A mud; soil where
   // all are 0): the flooring follows the terrain. Rock is projected from three sides, so cliff faces aren't streaked.
   const TL = new THREE.TextureLoader();
-  const ldT = (n, srgb) => { const t = TL.load(`/static/draft-ground/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  // (release 86) the anime grass ground has a new address (files are cached for a year)
+  const ldT = (n, srgb) => { const t = TL.load(`/static/draft-ground/${n}.webp${n === 'terrain_grass_basecolor' ? '?v=86' : ''}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   function splatMaterial() {
     const u = {};
     for (const k of ['dirt', 'sand', 'rock', 'mud']) u[`t_${k}`] = { value: ldT(`terrain_${k}_basecolor`, true) };
@@ -456,7 +457,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=9')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=10')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
@@ -479,20 +480,31 @@ void main() {`)
   })().catch((e) => console.warn('water', e));
 
   let W0 = 1, H0 = 1, view = { yaw: 0, pitch: 0.42 };
+  const X1 = new THREE.Vector3(1, 0, 0), XN = new THREE.Vector3(-1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), YN = new THREE.Vector3(0, -1, 0), Z1 = new THREE.Vector3(0, 0, 1), ZN = new THREE.Vector3(0, 0, -1);
+  const clipPl = [X1, XN, Z1, ZN, Y1, YN].map((n) => new THREE.Plane(n.clone(), 1e7));
+  renderer.clippingPlanes = clipPl;
+  let clipOn = false, skyParts = null, skyHid = false, bgWas = null; const bgOut = new THREE.Color(0xdfe6ea);
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
     if (held.has('q')) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e')) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     // (release 82) the rig places the camera: the room's preset, eased; clear of other buildings; never in a hill or the water
     view = rig.update(dt, houses ? houses.inside() : null);
-    // (release 83) the see-through tube: from the camera to the player's chest. Only above 0.7 squares (1 m) over their
-    // floor: a table, sofa, bed or counter in front stays solid and hides their legs, as it really would (dissolving it
-    // drew the player standing in the furniture); a wall in the way opens above that height
-    lights.occlude(camera.position, P.x, view.target[1], P.y, (P.floor != null ? P.floor : W.heightAt(P.x, P.y)) + 0.12);   // (walls from just above the floor; furniture +0.58: uOccFurn)
+    // (release 86) the see-through tube is gone (the owner: "Completely remove the existing see-through solid camera");
+    // in a room only that room is drawn: six clipping planes round its box (always six, so no material recompiles)
+    const clip = rig.clip();
+    if (clip) { clipPl[0].set(X1, -clip[0]); clipPl[1].set(XN, clip[1]); clipPl[2].set(Z1, -clip[2]); clipPl[3].set(ZN, clip[3]); clipPl[4].set(Y1, -clip[4]); clipPl[5].set(YN, clip[5]); }
+    else if (clipOn) for (const p of clipPl) p.constant = 1e7;
+    clipOn = !!clip;
     for (const b of billboards) { b.rotation.y = view.yaw; b.rotation.x = b.userData.upright ? 0 : -view.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
+    // (release 86) in a room the sky is hidden; doorways and windows show the outside light's colour (the fog's)
+    if (sky && !skyParts) skyParts = scene.children.filter((o) => o.renderOrder <= -960 && o.renderOrder >= -1000);
+    if (clipOn) { for (const o of skyParts || []) o.visible = false; if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color(); scene.background.copy(scene.fog ? scene.fog.color : bgOut); skyHid = true; }
+    else if (skyHid) { for (const o of skyParts || []) if (o.renderOrder !== -960) o.visible = true; scene.background = bgWas; skyHid = false; }
+    if (!skyHid) bgWas = scene.background;
     if (veg) veg.update(dt, camera.position, P, camera);
     night = sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0);
     lights.update(dt, camera.position, P, night);

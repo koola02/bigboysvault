@@ -173,7 +173,8 @@
   // library's placement step put it (biomes, spacing, slopes; veg_placement.json); grass and flowers grow from its
   // density maps (veg_density.bin) round the player; the town gets gardens here (buildWorld). Drawn by draft-veg.js.
   const VEG = { man: null, place: null, dens: null, layers: [] };
-  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + '?v=3').then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+  // (release 86) the manifest's version follows draft-veg.js's VV (files are cached for a year: a new manifest needs a new address)
+  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + (f === 'veg_manifest.json' ? '?v=6' : '?v=3')).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
     .then(async ([man, place, dj]) => {
       if (!man || !place) return;
       VEG.man = man; VEG.place = place;
@@ -505,7 +506,8 @@
   // dropped (the owner: "only have 3 variations per tree specie. Drop the younger trees"); cacti and dead trees stay.
   const AF_SP = { Oak: ['Oak', 1], Ash: ['Oak', 0.85], Birch: ['Oak', 0.7, 'V04_TallSlender'], Willow: ['Oak', 0.8, 'V08_WideCanopy'], Apple: ['Oak', 0.55], Banyan: ['Oak', 1, 'V08_WideCanopy'],
     Magnolia: ['Oak', 0.6], Maple: ['Maple', 1], Sakura: ['Sakura', 1], Pine: ['Pine', 1], Spruce: ['Pine', 1], Fir: ['Pine', 0.95], Cedar: ['Pine', 0.9, 'V08_WideCanopy'],
-    Cypress: ['Pine', 0.75, 'V04_TallSlender'], Redwood: ['Pine', 1.25, 'V04_TallSlender'], Sequoia: ['Pine', 1.2], Palm: ['Palm', 1], Coconut: ['Palm', 1] };
+    Cypress: ['Pine', 0.75, 'V04_TallSlender'], Redwood: ['Pine', 1.25, 'V04_TallSlender'], Sequoia: ['Pine', 1.2], Palm: ['Palm', 1], Coconut: ['Palm', 1],
+    Cactus: ['Cactus', 1], Dead: ['Dead', 1] };          // (release 86) the cactus (now 3.4-4 m, was up to 15 m) and the dead trees are anime models too
   const AF_V = { V02_Mature: 'V02_Mature', V03_Old: 'V02_Mature', V06_Dense: 'V02_Mature', V09_Irregular: 'V02_Mature', V04_TallSlender: 'V04_TallSlender', V07_Sparse: 'V04_TallSlender', V05_ShortWide: 'V08_WideCanopy', V08_WideCanopy: 'V08_WideCanopy' };
   function afTree(id) {               // -> [new id, size factor] or null (dropped)
     const m = /^VEG_([A-Za-z]+)_(V\d\d_[A-Za-z]+)$/.exec(id || '');
@@ -896,7 +898,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=21');
+      const mod = await import('/static/draft-3d.js?v=22');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

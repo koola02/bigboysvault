@@ -12,6 +12,17 @@
 //     view is exactly as it was;
 //   - indoors (the room view) the camera stays under the room's ceiling: a limit on how high the user can raise it, so
 //     no roof or upper storey comes into view.
+// (release 86, the owner: "The indoor camera should behave like a ceiling-mounted camera confined to the current room,
+// with a fixed maximum height and no unintended zooming or visibility beyond the room's boundaries")
+//   - indoors the camera is a ceiling camera: its height runs from about 1 m over the floor up to just under the
+//     ceiling and never higher (swipe down: up, swipe up: down); swiping sideways turns it round the player; its
+//     distance changes only by pinching (or the wheel / +-), never by a swipe;
+//   - it stays inside the room the player is in (it slides along a wall rather than passing it), and only that room is
+//     drawn: everything beyond its walls, under its floor and over its ceiling is cut away (the renderer's clipping
+//     planes, set from env.clip in draft-3d.js); the sky is hidden and the openings show the outside light's colour;
+//   - the see-through tube is gone (release 83's walls-turn-see-through; the owner asked for it removed);
+//   - going in and out of a building changes view only once the player has been on the other side for a moment (a
+//     doorway no longer flips between the street view and the room view, which drew as a zoom in and out).
 // Units are the map's squares (1 square = 1.47 m), as the rest of the 3D view.
 // (the room presets: release 82's automatic framing, kept only as data for the room tests and the tutorials; the camera no
 // longer uses them - release 83)
@@ -35,15 +46,16 @@ export const CAMERA_PRESETS = {
 const PRIORITY = ['bathroom', 'bedroom', 'kitchen', 'restaurant', 'cafe', 'shop', 'office', 'dining', 'living', 'hall'];
 const CEIL_GAP = 0.2, LIFT = 0.66, FOV = 52;
 const TAU = { dist: 0.12, pitch: 0.1 };          // (only the glide going in or out of a building)
-const LIM = { out: { dist: [2.5, 30], pitch: [0.08, 1.35] }, in: { dist: [1.6, 9], pitch: [0.1, 1.25] } };
+const LIM = { out: { dist: [2.5, 30], pitch: [0.08, 1.35] }, in: { dist: [1.2, 9], pitch: [0.1, 1.25] } };
 const clamp = (v, [a, b]) => Math.max(a, Math.min(b, v));
 
 export function createCameraRig({ W, P, M, camera, opt }) {
   // the two views the user sets: outdoors and indoors, each its own memory (only gestures change them)
   const user = { yaw: 0.0, pitch: CAMERA_PRESETS.outdoor.pitch, dist: CAMERA_PRESETS.outdoor.dist };
-  const inner = { pitch: 0.62, dist: 4.2 };
+  // indoors: the distance (pinch only) and the height, 0 = low (about 1 m over the floor) to 1 = just under the ceiling
+  const inner = { pitch: 0.62, dist: 3.6, h: 0.85 };
   const cur = { dist: user.dist, pitch: user.pitch, yaw: 0 };
-  const env = { preset: 'outdoor', house: null, room: null, area: 0, width: 0, t: 1, ceil: null };
+  const env = { preset: 'outdoor', house: null, room: null, area: 0, width: 0, t: 1, ceil: null, box: null, floorY: null, clip: null };
   let yawTarget = 0, camY = null;
 
   // ------------------------------------------------------------------ input: the user's gestures, and nothing else
@@ -59,6 +71,7 @@ export function createCameraRig({ W, P, M, camera, opt }) {
   // right. Swipe right: Move the camera left.")
   function rotate(dx, dy) {
     yawTarget -= dx * 0.008 * sens();
+    if (env.house && roomMode()) { inner.h = Math.max(0, Math.min(1, inner.h + dy * 0.004 * sens())); return; }     // (release 86) up and down, under the ceiling
     const v = view(); v.pitch = clamp(v.pitch + dy * 0.006 * sens(), lim().pitch);
     v.pitch = Math.min(v.pitch, Math.max(lim().pitch[0], ceilPitch(v.dist)));        // (raising it past the ceiling does nothing)
   }
@@ -101,6 +114,22 @@ export function createCameraRig({ W, P, M, camera, opt }) {
     let width = 1e9; for (let i = 0; i < RAYS / 2; i++) width = Math.min(width, dists[i] + dists[i + RAYS / 2]);
     return { area: area / (M * M), width: width / M };            // m^2, m
   }
+  // (release 86) the room's rectangle: the plan's room where the library recorded one, else the nearest wall in each of the
+  // four directions (the shortest of 9 rays round each direction, measured along it: a doorway can't let the box out)
+  function roomRect(house, z) {
+    for (const r of house.rooms || []) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && Math.abs(r.z - z) < 0.5 * M) return [r.x0, r.x1, r.y0, r.y1];
+    const out = [];
+    for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      let best = 12;
+      for (let k = -4; k <= 4; k++) {
+        const a = Math.atan2(ay, ax) + k * 0.09, dx = Math.cos(a), dy = Math.sin(a); let d = 0.1;
+        while (d < 12 && !blocked(P.x + dx * d, P.y + dy * d, z + 0.6 * M)) d += 0.1;
+        best = Math.min(best, d * Math.cos(k * 0.09));
+      }
+      out.push(best);
+    }
+    return [P.x - out[0], P.x + out[1], P.y - out[2], P.y + out[3]];
+  }
   function inOutline(x, y) {
     const a = Math.atan2(y - P.y, x - P.x), i = Math.round(((a < 0 ? a + Math.PI * 2 : a) / (Math.PI * 2)) * RAYS) % RAYS;
     return Math.hypot(x - P.x, y - P.y) < dists[i] + 0.2;
@@ -125,12 +154,14 @@ export function createCameraRig({ W, P, M, camera, opt }) {
     return c ? house.base + c * M : z + 2.5 * M;
   }
   function detect(house) {
-    if (!house) return { preset: 'outdoor', room: null, area: 0, width: 0, ceil: null };
+    if (!house) { env.box = null; env.floorY = null; return { preset: 'outdoor', room: null, area: 0, width: 0, ceil: null }; }
     if (!grid) buildGrid();
     const z = P.floor != null ? P.floor : house.base;
-    env.ceil = ceilingOf(house, z);
+    env.ceil = ceilingOf(house, z); env.floorY = z;
     const { area, width } = measure(z);
     const dk = deckKind();
+    // (release 86) on the stairs the "room" is the stairwell between two storeys: no box (nothing is cut away there)
+    env.box = dk === 'step' || dk === 'landing' ? null : roomRect(house, z);
     if (dk === 'step' || dk === 'landing') return { preset: 'stairs', room: 'stairs', area, width };
     // 1. the plan's rooms (the residential library records each room's rectangle and kind)
     for (const r of house.rooms || []) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && Math.abs(r.z - z) < 0.5 * M) return { preset: presetOf(r.kind, area, width), room: r.kind, area, width };
@@ -159,10 +190,16 @@ export function createCameraRig({ W, P, M, camera, opt }) {
 
   const roomMode = () => !(opt && opt.indoorView === 'cutaway');
   // ------------------------------------------------------------------ every frame
-  let acc = 1, lastHouse = null, trans = 0;
+  let acc = 1, lastHouse = null, trans = 0, pend = null, pendT = 0, boxKey = '', glide = 0;
+  const camP = { x: 0, y: 0, z: 0 };
   const ease = (a, b, dt, tau) => a + (b - a) * (1 - Math.exp(-dt / tau));
-  function update(dt, house) {
-    // where am I (a few times a second; at once when going in or out): the ceiling over the room
+  const IN_HOLD = 0.3;          // seconds on the other side of a doorway before the view changes (no flicker)
+  function update(dt, house0) {
+    // (release 86) in or out only once it has held for a moment: a doorway's edge no longer flips the view
+    let house = env.house;
+    if (house0 !== env.house) { if (pend !== house0) { pend = house0; pendT = 0; } pendT += dt; if (pendT >= IN_HOLD || env.house === undefined) house = house0; }
+    else { pend = null; pendT = 0; }
+    // where am I (a few times a second; at once when going in or out): the ceiling over the room, the room's box
     acc += dt;
     if (house !== env.house || acc > 0.2) { acc = 0; env.house = house; Object.assign(env, detect(house)); }
     const room = !!house && roomMode(), v = house ? inner : user;
@@ -178,13 +215,37 @@ export function createCameraRig({ W, P, M, camera, opt }) {
     camY = camY == null ? floor : ease(camY, floor, dt, 0.12);
     const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw);
     const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * LIFT, tz = P.y;
-    // the room view: no higher than the ceiling (a limit, not a move: the angle the user set, as far as the room allows)
-    const pitch = room ? Math.min(cur.pitch, ceilPitch(cur.dist)) : cur.pitch, d = cur.dist, cp = Math.cos(pitch);
-    camera.position.set(tx + s * cp * d, ty + Math.sin(pitch) * d, tz + c * cp * d);
-    // never inside a hill or under the water; in the room view never above the ceiling
-    const gnd = W.terrainAt(camera.position.x, camera.position.z) + 0.6; if (camera.position.y < gnd) camera.position.y = gnd;
-    if (W.waterAt) { const wl = W.waterAt(camera.position.x, camera.position.z); if (wl != null && camera.position.y < wl + 0.35) camera.position.y = wl + 0.35; }
-    if (room && env.ceil != null && camera.position.y > env.ceil - CEIL_GAP) camera.position.y = env.ceil - CEIL_GAP;
+    let pitch = cur.pitch, d = cur.dist;
+    if (room && env.ceil != null) {
+      // (release 86) the ceiling camera: the height the user set between ~1 m over the floor and just under the ceiling;
+      // round the player at the distance they pinched; inside the room's box (it slides along a wall, never through it)
+      const fl = env.floorY != null ? env.floorY : floor, top = env.ceil - CEIL_GAP, low = Math.min(top, fl + 1.0 * M + 0.3);
+      let x = tx + s * d, y = low + (top - low) * inner.h, z = tz + c * d;
+      if (env.box) {
+        const b = env.box, m = 0.28;
+        x = Math.max(b[0] + m, Math.min(b[1] - m, x)); z = Math.max(b[2] + m, Math.min(b[3] - m, z));
+        const key = b.map((v) => v.toFixed(1)).join();
+        if (key !== boxKey) { if (boxKey) glide = 0.35; boxKey = key; }
+        // the clip box: the room with its walls (a little over their thickness), from just under its floor to just over its ceiling
+        const w = 0.32; env.clip = [b[0] - w, b[1] + w, b[2] - w, b[3] + w, fl - 0.12, env.ceil + 0.08];
+      } else env.clip = null;
+      // only moving from one room into the next (the box changes) glides the camera over; otherwise it is exactly where set
+      if (glide > 0 || trans > 0) { glide -= dt; camP.x = ease(camP.x, x, dt, 0.08); camP.y = ease(camP.y, y, dt, 0.08); camP.z = ease(camP.z, z, dt, 0.08); }
+      else { camP.x = x; camP.y = y; camP.z = z; }
+      camera.position.set(camP.x, Math.min(camP.y, top), camP.z);
+      pitch = Math.atan2(camera.position.y - ty, Math.hypot(camera.position.x - tx, camera.position.z - tz));
+      d = Math.hypot(camera.position.x - tx, camera.position.y - ty, camera.position.z - tz);
+    } else {
+      env.clip = null; boxKey = '';
+      const cp = Math.cos(pitch);
+      camera.position.set(tx + s * cp * d, ty + Math.sin(pitch) * d, tz + c * cp * d);
+      camP.x = camera.position.x; camP.y = camera.position.y; camP.z = camera.position.z;
+    }
+    // never inside a hill or under the water
+    if (!room) {
+      const gnd = W.terrainAt(camera.position.x, camera.position.z) + 0.6; if (camera.position.y < gnd) camera.position.y = gnd;
+      if (W.waterAt) { const wl = W.waterAt(camera.position.x, camera.position.z); if (wl != null && camera.position.y < wl + 0.35) camera.position.y = wl + 0.35; }
+    }
     camera.lookAt(tx, ty, tz);
     if (Math.abs(camera.fov - FOV) > 0.01) { camera.fov = FOV; camera.updateProjectionMatrix(); }
     return { yaw: cur.yaw, pitch, dist: d, target: [tx, ty, tz] };
@@ -195,5 +256,5 @@ export function createCameraRig({ W, P, M, camera, opt }) {
     if (o.pitch != null) { user.pitch = o.pitch; if (!env.house) cur.pitch = o.pitch; }
     if (o.dist != null) { user.dist = o.dist; if (!env.house) cur.dist = o.dist; }
   }
-  return { update, rotate, zoom, turn, snap, user, inner, cur, env, get yaw() { return cur.yaw; }, presets: CAMERA_PRESETS, _detect: detect };
+  return { update, rotate, zoom, turn, snap, user, inner, cur, env, clip: () => env.clip, get yaw() { return cur.yaw; }, presets: CAMERA_PRESETS, _detect: detect };
 }
