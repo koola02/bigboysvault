@@ -291,7 +291,7 @@ void main() {`)
   for (const o of W.things) {
     if (o.veg) continue;                     // (release 70) a garden tree: drawn by the vegetation module below
     const t = o.t, at = new THREE.Group();
-    if (t.kind === 'building') at.position.set(o.x, W.terrainAt(o.x, o.y), o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y), o.y);   // on the sidewalk, plaza or promenade
+    if (t.kind === 'building') at.position.set(o.x, W.terrainAt(o.x, o.y), o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y, W.terrainAt(o.x, o.y)), o.y);   // on the sidewalk, plaza or promenade
     thingsGroup.add(at);
     if (t.model) {
       model(t.model).then(({ scene: s }) => { const m = fitModel(s, t.size); if (t.kind === 'building') { const box = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); m.scale.multiplyScalar(Math.min(1, (o.wsq || box.x) / Math.max(box.x, 0.01))); } at.add(m); }).catch(() => {});
@@ -334,7 +334,7 @@ void main() {`)
   }
   function update(p, yaw, pitch, dt) {
     const e = p.e, c = e.c;
-    p.root.position.set(e.x, W.heightAt(e.x, e.y), e.y);                       // on the kerb, sidewalk, plaza or boardwalk
+    p.root.position.set(e.x, e.floor != null ? e.floor : W.heightAt(e.x, e.y, W.terrainAt(e.x, e.y)), e.y);   // on the kerb, sidewalk, plaza or boardwalk; (release 79) or the floor of the storey they're on
     if (p.sprite) {
       // turned fully to the camera (leaning back as it looks down), with the sheet's row for its height
       p.sprite.position.y = e.z || 0; p.sprite.rotation.y = yaw; p.sprite.rotation.x = -pitch;
@@ -422,7 +422,7 @@ void main() {`)
   // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
   // before the world shows
   const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=2')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=3')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
     await h.loadAll(); houses = h;
@@ -440,7 +440,7 @@ void main() {`)
   function frame(dt) {
     if (held.has('q')) cam.yaw += dt * 1.8;
     if (held.has('e')) cam.yaw -= dt * 1.8;
-    camY += (W.heightAt(P.x, P.y) - camY) * Math.min(1, dt * 8);
+    camY += ((P.floor != null ? P.floor : W.heightAt(P.x, P.y)) - camY) * Math.min(1, dt * 8);
     if (houses && houses.inside()) { cam.pitch += (Math.max(cam.pitch, 0.95) - cam.pitch) * Math.min(1, dt * 3); cam.dist += (Math.min(cam.dist, 8.5) - cam.dist) * Math.min(1, dt * 3); }
     const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
     camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);

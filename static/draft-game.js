@@ -204,7 +204,9 @@
     return { x0: cx - ax, x1: cx + ax, y0: cy - ay, y1: cy + ay };
   };
   // how high the ground is under a point (map squares): the landscape, plus the highest piece there
-  WORLD.heightAt = (x, y) => {
+  // (release 79) zNow: the height the walker is at now; then only floors up to a step above it count (a building's upper
+  // floors and stairs are above the shop: the shop's floor is the one under you, until you climb the stairs)
+  WORLD.heightAt = (x, y, zNow) => {
     let h = 0;
     for (const f of WORLD.floors) {
       if (f.id.startsWith('GRD_Rock')) continue;
@@ -212,7 +214,8 @@
       const [, , top, , lift] = PIECE[f.id]; h = Math.max(h, (top + lift) * M);
     }
     let best = WORLD.terrainAt(x, y) + h;
-    for (const d of WORLD.decks) if (x > d.x0 && x < d.x1 && y > d.y0 && y < d.y1 && d.h > best) best = d.h;      // (release 75) house floors, porches, steps
+    const lim = zNow == null ? 1e9 : zNow + 0.42 * M;
+    for (const d of WORLD.decks) if (x > d.x0 && x < d.x1 && y > d.y0 && y < d.y1 && d.h > best && d.h <= lim) best = d.h;      // (release 75) house floors, porches, steps
     return best;
   };
   function layFloors() {
@@ -245,7 +248,7 @@
     for (let k = -7; k < 21; k++) add('GRD_Ground_Sand_8m', 2 + k * 4, 52.6 + ((k + 14) % 2) * 0.6, ((k + 28) % 4) * 90);   // (release 78: the new width)   // overlapping, so the beach reads as one
     for (let k = -10; k < 30; k++) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
     // the rocky edge along the north, with a grey-gravel lane behind the north houses
-    for (let k = -10; k <= 10; k++) { const x = R + k * S; if (Math.abs(x - R) > 4) add('GRD_Path_Gravel_Granite_8m', x, 5.0, 90); }   // (release 75: north of the bungalows)
+    for (let k = -10; k <= 10; k++) { const x = R + k * S; if (Math.abs(x - R) > 4 && !(x > 37.5 && x < 76.5)) add('GRD_Path_Gravel_Granite_8m', x, 5.0, 90); }   // (release 79: not behind the square's buildings)   // (release 75: north of the bungalows)
     // (release 78: the loose rocks that lay on the town's soil removed: the town is paved)
   }
   const onFloor = (x, y, pad) => WORLD.floors.some((f) => !f.id.startsWith('GRD_Rock') && x > f.rect.x0 - pad && x < f.rect.x1 + pad && y > f.rect.y0 - pad && y < f.rect.y1 + pad);
@@ -259,7 +262,7 @@
   // roof lifts away there). The houses sit on the highest ground under them; their stone or concrete footings reach down
   // to meet lower ground. Gardens (fences, hedges, paths, flowers, garden pieces) settle each one into its place.
   const HOUSE = { man: null };
-  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=1').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
+  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=2').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
   WORLD.houses = []; WORLD.houseProps = []; WORLD.decks = []; WORLD.clearRects = []; WORLD.noGrass = []; WORLD.doorways = []; WORLD.gardenVeg = []; WORLD.vegBeds = [];
   // a house's metres (x right, y back; its front faces -y) -> map squares, for a house at (h.x, h.y) turned h.rot
   // (radians about up, 0 = facing south, the map's +y; pi/2 = facing east)
@@ -268,16 +271,19 @@
   function placeHouse(id, x, y, rot) {
     const def = HOUSE.man && HOUSE.man.houses[id]; if (!def) return null;
     const plan = def.plan, h = { id, x, y, rot, plan };
-    const fnd = plan.floors[0], B = plan.bounds;
+    const fnd = plan.footprint || plan.floors[0], B = plan.bounds;          // (release 79: a building's footprint)
     // the highest ground under the footing (the footing reaches 1.5 m down to meet lower ground)
     let base = -1e9;
     for (let lx = fnd[0]; lx <= fnd[1] + 1e-6; lx += Math.max(0.5, (fnd[1] - fnd[0]) / 12)) for (let ly = fnd[2]; ly <= fnd[3] + 1e-6; ly += Math.max(0.5, (fnd[3] - fnd[2]) / 10)) { const [mx, my] = toMap(h, lx, ly); base = Math.max(base, WORLD.terrainAt(mx, my)); }
     h.base = base + 0.01;
-    for (const w of plan.walls) { const r = rectToMap(h, w[0], w[1], w[2], w[3]); WORLD.walls.push(Object.assign(r, { thin: true, kind: w[4] })); }
+    // (release 79) a wall of one storey: its height range (metres above the street) -> squares; it only stops a walker on that storey
+    for (const w of plan.walls) { const r = rectToMap(h, w[0], w[1], w[2], w[3]); Object.assign(r, { thin: true, kind: w[4] }); if (w.length > 6) { r.zmin = base + w[5] * M; r.zmax = base + w[6] * M; } WORLD.walls.push(r); }
     for (const f of plan.floors) { const r = rectToMap(h, f[0], f[1], f[2], f[3]); WORLD.decks.push(Object.assign(r, { h: h.base + f[4] * M, kind: f[5] })); }
     h.inside = plan.inside.map((r) => { const q = rectToMap(h, r[0], r[1], r[2], r[3]); return [q.x0, q.x1, q.y0, q.y1]; });
-    const bx = rectToMap(h, B[0], B[1], B[2], B[3], 0.4); h.box = [bx.x0, bx.x1, bx.y0, bx.y1];
-    h.cutY = h.base + ((plan.info.F || 0) + plan.cut) * M; h.r = Math.hypot(B[1] - B[0], B[3] - B[2]) * M / 2 + 1;
+    // (release 79) a building in a row: its cut-away stops at its own side walls (padded, it would open the neighbours'
+    // shared walls and show their rooms); front and back reach its awnings, balconies and cornices
+    const bx = plan.footprint ? rectToMap(h, plan.footprint[0] + 0.02, plan.footprint[1] - 0.02, B[2] - 0.4, B[3] + 0.4) : rectToMap(h, B[0], B[1], B[2], B[3], 0.4); h.box = [bx.x0, bx.x1, bx.y0, bx.y1];
+    h.cutY = h.base + ((plan.info.F || 0) + plan.cut) * M; h.r = Math.hypot(B[1] - B[0], B[3] - B[2]) * M / 2 + 1; h.hgt = (B[4] || 4) * M; h.storeys = plan.info.storeys || 1;
     WORLD.clearRects.push(rectToMap(h, B[0], B[1], B[2], B[3], 0.6));
     WORLD.noGrass.push(rectToMap(h, fnd[0], fnd[1], fnd[2], fnd[3], 0.1));
     for (const f of plan.floors) if (f[5] !== 'floor') WORLD.noGrass.push(rectToMap(h, f[0], f[1], f[2], f[3], 0.05));
@@ -382,12 +388,36 @@
     country('BNG_Forest_Cabin', -88, -31, Math.PI / 2, { fence: 'log', yard: 4, side: 2.5, back: 3, sides: false, path: null, flowers: ['BSH_Fern_M', 'BSH_Fern_S'], border: 'BSH_Fern_S', props: [['BNP_Firewood', 5.0, 1.0, Math.PI / 2], ['BNP_Bench', -4.2, -3.6, 0]] });
     country('BNG_Forest_Cabin', -76, -37, Math.PI / 2, { fence: null, yard: 3, path: null, flowers: ['BSH_Fern_L', 'BSH_Juniper_S'], border: 'BSH_Fern_S', props: [['BNP_Firewood', -5.0, 1.0, Math.PI / 2]] });
   }
+  // Release 79 (the owner: "Tutorial: Realistic European-Style Commercial Buildings (2-5 Floors) ... Place them
+  // strategically around the square"): the European Commercial Library's five buildings (Draft Game Assets/European
+  // Commercial Library, European Commercial Tutorials C01-C12) frame the square's north side as one street front: built
+  // directly side by side (shared walls), fronts on one line facing the plaza across a terrace, heights stepping 3-2-5-3-4
+  // floors (the hotel, the tallest, in the middle behind the plaza). On the terrace: café tables and parasols, menu
+  // boards, planters, benches and bins; bollards along the square's road side.
+  function placeBuildings() {
+    if (!HOUSE.man || !HOUSE.man.houses.EUC_Hotel_du_Parc) return;
+    const yF = 11.5;                                                  // the row's front line (map y), 6.6 m back from the plaza
+    const row = ['EUC_Librairie', 'EUC_Boulangerie', 'EUC_Hotel_du_Parc', 'EUC_Paris_Cafe', 'EUC_Napoli_Pizzeria'];
+    const wid = (id) => { const f = HOUSE.man.houses[id].plan.footprint; return f[1] - f[0]; }, dep = (id) => { const f = HOUSE.man.houses[id].plan.footprint; return f[3] - f[2]; };
+    let x = 56 - (wid(row[0]) + wid(row[1]) + wid(row[2]) / 2) * M;    // the hotel's middle on the plaza's axis (x 56)
+    for (const id of row) { placeHouse(id, x + wid(id) * M / 2, yF - dep(id) * M / 2, 0); x += wid(id) * M; }
+    const P_ = (id, px, py, rot = 0) => placeProp(id, px, py, rot);
+    for (const px of [62.4, 65.9]) P_('EUP_Cafe_Parasol', px, 13.9);           // the café's terrace
+    for (const px of [70.6, 72.9]) P_('EUP_Cafe_Parasol', px, 13.9);           // the pizzeria's
+    for (const px of [46.8, 50.4]) P_('EUP_Bistro_Set', px, 13.2);             // the bakery's
+    P_('EUP_Bistro_Set', 52.7, 13.2);                                          // the gelateria's
+    P_('EUP_Menu_Aframe', 65.4, 12.3, 0.3); P_('EUP_Menu_Aframe', 67.6, 12.3, -0.3);
+    for (const [px, py] of [[39.6, 12.6], [74.5, 12.6], [55.75, 12.15], [57.95, 12.15]]) P_('EUP_Planter', px, py);
+    for (const px of [52.0, 60.0]) P_('BNP_Bench', px, 15.4, 0);
+    for (const px of [50.6, 61.4]) P_('EUP_Bin', px, 15.4);
+    for (const px of [33, 36, 39, 42, 45, 48, 64, 67, 70, 73, 76, 79]) P_('EUP_Bollard', px, 23.6);
+  }
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
     layFloors(); layRocks(rng(69)); layRiverRocks(rng(76));
     // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
-    placeHouses();
+    placeHouses(); placeBuildings();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
     // trees only on bare soil, clear of every paved or laid piece and of the houses
     const free = (x, y, rad) => {
@@ -569,6 +599,7 @@
         const dx = e.x - w.cx, dy = e.y - w.cy, d = Math.hypot(dx, dy), m = w.r + 0.28;
         if (d < m && d > 1e-6) { e.x = w.cx + (dx / d) * m; e.y = w.cy + (dy / d) * m; }
       } else {
+        if (w.zmin != null) { const ef = e.floor != null ? e.floor : WORLD.terrainAt(e.x, e.y); if (ef < w.zmin - 0.2 * M || ef > w.zmax) continue; }   // (release 79) another storey's wall
         const m = w.thin ? 0.13 : 0.25, mf = w.thin ? 0.13 : 0.2;          // (release 75) house walls: slim margins
         if (e.x > w.x0 - m && e.x < w.x1 + m && e.y > w.y0 - mf && e.y < w.y1 + m) {
           const push = [[e.x - (w.x0 - m), -1, 0], [w.x1 + m - e.x, 1, 0], [e.y - (w.y0 - mf), 0, -1], [w.y1 + m - e.y, 0, 1]].sort((p, q) => p[0] - q[0])[0];
@@ -714,6 +745,7 @@
       }
       collide(P); climb(P, ox, oy); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt);
     }
+    P.floor = WORLD.heightAt(P.x, P.y, P.floor != null ? P.floor : WORLD.heightAt(P.x, P.y, WORLD.terrainAt(P.x, P.y)));   // (release 79) the floor under you: the stairs take you up
     if (jumpQueued && P.z <= 0) P.vz = JUMP;
     jumpQueued = false;
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
@@ -777,7 +809,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=14');
+      const mod = await import('/static/draft-3d.js?v=15');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

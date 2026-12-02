@@ -12,7 +12,11 @@
 //     camera sees the rooms (the player walks in through the door; the plan's walls keep them out of the rest).
 import * as THREE from 'three';
 
-const BASE = '/static/draft-houses/', VV = 1, BAND = 5, INNER_FAR = 12;
+// Release 79 (the owner: "Tutorial: Realistic European-Style Commercial Buildings (2-5 Floors) ... Place them strategically
+// around the square"): the European Commercial Library's buildings share this renderer and one set of texture arrays with
+// the bungalows (32 layers: the bungalow materials, then limestone, brick, slate, zinc, canvas, varnished wood, terrazzo,
+// checker tiles and the sign atlas). Buildings have storeys: inside, the cut follows the floor the player stands on.
+const BASE = '/static/draft-houses/', VV = 2, BAND = 5, INNER_FAR = 12;
 const BAYER = `float hsBayer(vec2 p) { ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y * 4;
   float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return (m[i] + 0.5) / 16.0; }
 `;
@@ -34,8 +38,9 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   async function arrays(m) {
     const load = (f) => fetch(BASE + f + '?v=' + VV).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     const [alb, nrm] = await Promise.all([load(m.textures.albedo), load(m.textures.normal)]);
-    const S = m.textures.size, N = m.layers.length;
-    const read = (bmp) => { const c = document.createElement('canvas'); c.width = S; c.height = S * N; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0); return new Uint8Array(x.getImageData(0, 0, S, S * N).data.buffer); };
+    const S = m.textures.size, N = m.layers.length, COLS = m.textures.cols || 1;
+    // (the strips come in COLS columns; the array wants the layers one under another: each layer is drawn into place)
+    const read = (bmp) => { const c = document.createElement('canvas'); c.width = S; c.height = S * N; const x = c.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < N; i++) x.drawImage(bmp, (i % COLS) * S, Math.floor(i / COLS) * S, S, S, 0, i * S, S, S); return new Uint8Array(x.getImageData(0, 0, S, S * N).data.buffer); };
     const mk = (data, srgb) => {
       const t = new THREE.DataArrayTexture(data, S, S, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
@@ -53,7 +58,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     m.userData.lvl = lvl;
     const ls = { value: new THREE.Vector4(-100, 1e6, 1, BAND) }; m.userData.ls = ls;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uni, { tAlb: { value: tex.alb }, tNrm: { value: tex.nrm }, uLs: ls, uMetal: { value: man.data.metal } });
+      Object.assign(sh.uniforms, uni, { tAlb: { value: tex.alb }, tNrm: { value: tex.nrm }, uLs: ls, uMetal: { value: man.data.metal.concat(new Array(40).fill(0)).slice(0, 40) } });
       sh.vertexShader = `attribute float aLayer; attribute float aPart; varying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow; uniform vec3 uCam; uniform vec4 uLs;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   vLayer = aLayer; vPart = aPart;
   ${IP}
@@ -65,7 +70,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   #else
     vHsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #endif`);
-      sh.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray tAlb, tNrm; uniform float uMetal[32]; uniform vec4 uCutBox; uniform float uCutY;\nvarying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow;\n${BAYER}` + sh.fragmentShader
+      sh.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray tAlb, tNrm; uniform float uMetal[40]; uniform vec4 uCutBox; uniform float uCutY;\nvarying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow;\n${BAYER}` + sh.fragmentShader
         .replace('void main() {', `void main() {
   { float vb = hsBayer(gl_FragCoord.xy); if (vb < vShow.x || vb >= vShow.y) discard; }
   ${CUT}
@@ -162,7 +167,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   }
   async function loadAll(progress) {
     man.data = await fetch(BASE + 'houses_manifest.json?v=' + VV).then((r) => r.json());
-    const layerOf = (name) => { const k = name.replace(/^BNG_/, '').replace(/\.\d+$/, ''); const i = man.data.layers.indexOf(k); return i < 0 ? 0 : i; };
+    const layerOf = (name) => { const k = name.replace(/^(BNG|EUC)_/, '').replace(/\.\d+$/, ''); const i = man.data.layers.indexOf(k); return i < 0 ? 0 : i; };
     const tex = await arrays(man.data);
     mats = { solid: [0, 1, 2].map((l) => solidMaterial(tex, l)), glass: [0, 1, 2].map((l) => glassMaterial(l)), glow: glowMaterial(), water: waterMaterial() };
     // the hand-over distances (squares): near with the inside to 26, the outside only to 70, the massing beyond
@@ -257,7 +262,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
       const cnt = [0, 0, 0]; let ci = 0;
       for (const h of G.list) {
         const d = Math.hypot(h.x - camPos.x, h.y - camPos.z);
-        if (camera) { sph.center.set(h.x, h.base + (h.r || 4) * 0.4, h.y); sph.radius = (h.r || 4) + 1; if (!frus.intersectsSphere(sph)) continue; }
+        if (camera) { const hh = h.hgt || (h.r || 4) * 0.8; sph.center.set(h.x, h.base + hh / 2, h.y); sph.radius = Math.max(h.r || 4, hh / 2) + 1; if (!frus.intersectsSphere(sph)) continue; }
         for (let l = 0; l < 3; l++) {
           const L = LV[l]; if (d < L[0] - L[2] - 1 || d > L[1] + 1) continue;
           for (const im of G.lv[l] || []) if (!im.userData.inner) im.setMatrixAt(cnt[l], h.m4); cnt[l]++;
@@ -282,13 +287,14 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     for (const h of W.houses || []) if (h.inside && h.inside.some((r) => P.x > r[0] && P.x < r[1] && P.y > r[2] && P.y < r[3])) { cutHouse = h; break; }
     if (was !== cutHouse) assign(camPos, camera);
     W.insideHouse = cutHouse;                 // (the plants clear the air above the house you're in)
-    if (cutHouse) { const b = cutHouse.box; uni.uCutBox.value.set(b[0], b[1], b[2], b[3]); uni.uCutY.value = cutHouse.cutY; }
+    // (a building with storeys: the cut is 1.15 m above the floor the player stands on, so each floor opens in turn)
+    if (cutHouse) { const b = cutHouse.box; uni.uCutBox.value.set(b[0], b[1], b[2], b[3]); uni.uCutY.value = P.floor != null && cutHouse.storeys > 1 ? P.floor + 1.15 * M : cutHouse.cutY; }
     else { uni.uCutBox.value.set(1e9, 1e9, 1e9, 1e9); uni.uCutY.value = 1e9; }
     const side = cutHouse ? THREE.DoubleSide : THREE.FrontSide;
     for (const m of mats.solid) if (m.side !== side) { m.side = side; m.needsUpdate = true; }
   }
   return {
-    loadAll, update, inside: () => cutHouse, _groups: groupsByDesign, _mats: () => mats,
+    loadAll, update, inside: () => cutHouse, _groups: groupsByDesign, _mats: () => mats, _uni: uni,
     stats: () => ({ designs: designs.size, houses: (W.houses || []).length, props: (W.houseProps || []).length, meshes: groupsByDesign.reduce((n, G) => n + G.lv.flat().filter((m) => m && m.visible).length, 0), doors: doors.length }),
   };
 }
