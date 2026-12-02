@@ -79,11 +79,11 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   #else
     vHsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #endif`);
-      sh.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray tAlb, tNrm; uniform float uMetal[40]; uniform vec4 uCutBox; uniform float uCutY, uLowY, uAnim; uniform vec4 uSide;\nvarying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow;\n${BAYER}` + sh.fragmentShader
+      sh.fragmentShader = `#define HS_PART 1\nprecision highp sampler2DArray;\nuniform sampler2DArray tAlb, tNrm; uniform float uMetal[40]; uniform vec4 uCutBox; uniform float uCutY, uLowY, uAnim; uniform vec4 uSide;\nvarying float vLayer; varying float vPart; varying vec3 vHsW; varying vec2 vShow;\n${BAYER}` + sh.fragmentShader
         .replace('void main() {', `void main() {
   { float vb = hsBayer(gl_FragCoord.xy); if (vb < vShow.x || vb >= vShow.y) discard; }
   ${CUT}
-  if (inCut && ((vPart > 0.5 && hsBayer(gl_FragCoord.xy) < uAnim) || hw.y > hsTop)) discard;
+  if (inCut && ((abs(vPart - 1.0) < 0.5 && hsBayer(gl_FragCoord.xy) < uAnim) || hw.y > hsTop)) discard;
   if (!gl_FrontFacing && (!inCut || hw.y < hsTop - 0.6)) discard;     // (release 82) back faces only in the band just under a cut, where they show as the wall's top: half the walls' drawing`)
         .replace('#include <map_fragment>', `vec4 hsAlb = texture(tAlb, vec3(vMapUv, vLayer)); diffuseColor *= hsAlb; if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.42, 0.4, 0.37);`)
         .replace('#include <roughnessmap_fragment>', `vec4 hsN = texture(tNrm, vec3(vMapUv, vLayer)); float roughnessFactor = hsN.b;`)
@@ -205,7 +205,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
           sub.applyMatrix4(o.matrixWorld);
           let bucket = /Glass/.test(name) ? 'glass' : /Lamp/.test(name) ? 'glow' : /Water/.test(name) ? 'water' : 'solid';
           if (key === 'INT') bucket = bucket === 'solid' ? 'int' : bucket === 'glow' ? 'intglow' : 'intglass';      // the inside: drawn only close by (or when you're in)
-          lv[L][bucket].push({ geo: sub, mat: name, part: key === 'ROOF' ? 1 : 0 });
+          lv[L][bucket].push({ geo: sub, mat: name, part: key === 'ROOF' ? 1 : key === 'INT' ? 2 : 0 });      // (release 84: 2 = the furniture)
         }
       });
       const d = { id, def, isProp: !man.data.houses[id], lv: lv.map((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v.length ? merge(v, layerOf) : null]))), doors: {} };

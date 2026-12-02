@@ -15,17 +15,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-hint { position: absolute; top: calc(62px + var(--sat)); left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--glass); font-size: .875rem; white-space: nowrap; pointer-events: none; }
 
 /* the D-pad: one round pad, eight ways by where the thumb is */
-.dg-pad { --s: clamp(132px, 34vmin, 184px); position: absolute; left: calc(18px + var(--sal)); bottom: calc(18px + var(--sab)); width: var(--s); height: var(--s); border-radius: 50%; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px rgba(0,0,0,.3); backdrop-filter: blur(6px); touch-action: none; }
-.dg-pad span { position: absolute; background: rgba(255,255,255,.14); border-radius: 8px; transition: background .08s; }
-.dg-pad-u, .dg-pad-d { left: 35%; width: 30%; height: 33%; }
-.dg-pad-u { top: 6%; } .dg-pad-d { bottom: 6%; }
-.dg-pad-l, .dg-pad-r { top: 35%; height: 30%; width: 33%; }
-.dg-pad-l { left: 6%; } .dg-pad-r { right: 6%; }
-.dg-pad-c { left: 35%; top: 35%; width: 30%; height: 30%; border-radius: 6px; }
-.dg-pad span.on { background: var(--gold); }
-.dg-pad-u::after, .dg-pad-d::after, .dg-pad-l::after, .dg-pad-r::after { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; border: 7px solid transparent; transform: translate(-50%, -50%); }
-.dg-pad-u::after { border-bottom-color: #fff; margin-top: -3px; } .dg-pad-d::after { border-top-color: #fff; margin-top: 3px; }
-.dg-pad-l::after { border-right-color: #fff; margin-left: -3px; } .dg-pad-r::after { border-left-color: #fff; margin-left: 3px; }
+/* (release 84) the virtual joystick: a round base, a thumbstick that follows the finger and springs back; see-through */
+.dg-stick { --s: clamp(136px, 36vmin, 176px); position: absolute; left: calc(20px + var(--sal)); bottom: calc(20px + var(--sab)); width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle, rgba(13,18,32,.18) 0 38%, rgba(13,18,32,.34) 72%); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28), 0 6px 20px rgba(0,0,0,.18); backdrop-filter: blur(3px); touch-action: none; user-select: none; -webkit-user-select: none; opacity: .78; transition: opacity .15s; }
+.dg-stick.on { opacity: .95; }
+.dg-stick-knob { --k: calc(var(--s) * .42); position: absolute; left: 50%; top: 50%; width: var(--k); height: var(--k); margin: calc(var(--k) / -2) 0 0 calc(var(--k) / -2); border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.75), rgba(255,255,255,.38) 60%, rgba(242,196,90,.45)); box-shadow: 0 3px 10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,255,255,.55); transition: transform .12s ease-out; pointer-events: none; }
+.dg-stick.on .dg-stick-knob { transition: none; }
 
 .dg-btns { --b: clamp(64px, 17vmin, 88px); position: absolute; right: calc(18px + var(--sar)); bottom: calc(18px + var(--sab)); width: calc(var(--b) * 2.1); height: calc(var(--b) * 1.9); }
 .dg-b { position: absolute; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; font: 800 .9375rem/1 system-ui, sans-serif; box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.3); cursor: pointer; touch-action: none; }

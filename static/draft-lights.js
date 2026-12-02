@@ -38,7 +38,7 @@ const MAXL = 4096, TW = 1024, CELL = 2, PER = 12, DROWS = (MAXL * 4) / TW, GROWS
 export const LL_PARS = `
 #define LL_ON 1
 uniform highp sampler2D tLLData; uniform vec4 uLLGrid; uniform float uLLRows; uniform float uLLOn;
-uniform vec4 uOccA, uOccB; uniform float uOccFloor;          // (release 83) the see-through tube: camera (xyz, on), the player's chest (xyz, margin), their floor
+uniform vec4 uOccA, uOccB; uniform float uOccFloor, uOccFurn;          // (release 83) the see-through tube: camera (xyz, on), the player's chest (xyz, margin), their floor
 varying vec3 vLLPos;
 vec3 llWin = vec3(0.0);
 vec4 llT(int i) { return texelFetch(tLLData, ivec2(i % ${TW}, i / ${TW}), 0); }
@@ -96,14 +96,18 @@ const LL_VERT = `
 // The floor the player stands on and anything below it stay; the ground and the water never take part.
 const OCC_FRAG = `
 #ifdef LL_OCC
-  if (uOccA.w > 0.5 && vLLPos.y > uOccFloor) {
+  float oFl = uOccFloor;
+  #ifdef HS_PART
+    if (vPart > 1.5) oFl += uOccFurn;          // a building's furniture: only above table height (no hole cut into a table)
+  #endif
+  if (uOccA.w > 0.5 && vLLPos.y > oFl) {
     vec3 oS = uOccB.xyz - uOccA.xyz; float oL2 = dot(oS, oS);
     if (oL2 > 0.01) {
       float oT = clamp(dot(vLLPos - uOccA.xyz, oS) / oL2, 0.0, 1.0);
       if (oT * sqrt(oL2) < sqrt(oL2) - uOccB.w) {
-        float oR = mix(0.3, 0.68, oT), oD = length(vLLPos - (uOccA.xyz + oS * oT));
-        float oK = 1.0 - smoothstep(oR * 0.65, oR, oD);
-        if (oK > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+        // (the owner, 3 Dec 2026: "completely see through not just partially") a clean opening: nothing drawn inside it
+        float oR = mix(0.42, 0.85, oT), oD = length(vLLPos - (uOccA.xyz + oS * oT));
+        if (oD < oR) discard;
       }
     }
   }
@@ -124,7 +128,7 @@ export function createLights({ W, M }) {
   const tData = new THREE.DataTexture(data, TW, DROWS + GROWS, THREE.RGBAFormat, THREE.FloatType);
   tData.minFilter = tData.magFilter = THREE.NearestFilter; tData.needsUpdate = true;
   const U = { tLLData: { value: tData }, uLLGrid: { value: new THREE.Vector4(0, 0, 1 / CELL, 1) }, uLLRows: { value: 1 }, uLLOn: { value: 0 },
-    uOccA: { value: new THREE.Vector4(0, 0, 0, 0) }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0.4) }, uOccFloor: { value: -1e9 } };
+    uOccA: { value: new THREE.Vector4(0, 0, 0, 0) }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0.4) }, uOccFloor: { value: -1e9 }, uOccFurn: { value: 0.58 } };
 
   // ---------------------------------------------------------------- the lights of the world
   const toMap = (h, lx, ly) => { const X = lx * M, Z = -ly * M, c = Math.cos(h.rot), s = Math.sin(h.rot); return [h.x + X * c + Z * s, h.y - X * s + Z * c]; };

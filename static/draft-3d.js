@@ -4,8 +4,8 @@
 // (front, back, sides and between). A thing with a 3D model (.glb) is that model, its walk, run and idle played.
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
-import { createLights } from '/static/draft-lights.js?v=8';
-import { createCameraRig } from '/static/draft-camera.js?v=13';
+import { createLights } from '/static/draft-lights.js?v=9';
+import { createCameraRig } from '/static/draft-camera.js?v=14';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -398,15 +398,22 @@ void main() {`)
     get pitch() { return rig.user.pitch; }, set pitch(v) { rig.snap({ pitch: v }); },
     get dist() { return rig.user.dist; }, set dist(v) { rig.snap({ dist: v }); },
   };
-  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0, pinched = false;
+  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0, pinched = false, axis = null, sx = 0, sy = 0;
   // one finger or the mouse turns the camera (after a few pixels, so a tap never jolts it); two fingers pinch to zoom
-  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (pts.size === 2) { pinched = true; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; axis = null; sx = sy = 0; if (pts.size === 2) { pinched = true; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const onMove = (e) => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
     // (release 83) one finger moves the camera (after a few pixels, so a tap never jolts it) - but not the finger left
     // down after a pinch, until every finger is lifted
-    if (pts.size === 1 && !pinched) { moved += Math.hypot(e.clientX - px, e.clientY - py); if (moved > 4) rig.rotate(e.clientX - px, e.clientY - py); }
+    // (the owner, 3 Dec 2026: "making the swipe controls strictly directional") the swipe's main direction is found over
+    // its first 10 pixels and kept until the finger lifts: within 35 degrees of level it only turns the camera left or
+    // right, within 35 degrees of upright it only moves it up or down; only a clear diagonal (35-55 degrees) moves both
+    if (pts.size === 1 && !pinched) {
+      const dx = e.clientX - px, dy = e.clientY - py; sx += dx; sy += dy; moved = Math.hypot(sx, sy);
+      if (!axis && moved > 10) { const a = Math.atan2(Math.abs(sy), Math.abs(sx)) * 180 / Math.PI; axis = a < 35 ? 'h' : a > 55 ? 'v' : 'd'; }
+      if (axis) rig.rotate(axis === 'v' ? 0 : dx, axis === 'h' ? 0 : dy);
+    }
     else if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()], d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); rig.zoom(pinch0 / d); pinch0 = d; }
   };
   const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (pts.size === 0) pinched = false; };
@@ -458,7 +465,7 @@ void main() {`)
   // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
   // before the world shows
   const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=13')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=14')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
     await h.loadAll(); houses = h;
@@ -481,7 +488,7 @@ void main() {`)
     // (release 83) the see-through tube: from the camera to the player's chest. Only above 0.7 squares (1 m) over their
     // floor: a table, sofa, bed or counter in front stays solid and hides their legs, as it really would (dissolving it
     // drew the player standing in the furniture); a wall in the way opens above that height
-    lights.occlude(camera.position, P.x, view.target[1], P.y, (P.floor != null ? P.floor : W.heightAt(P.x, P.y)) + 0.7);
+    lights.occlude(camera.position, P.x, view.target[1], P.y, (P.floor != null ? P.floor : W.heightAt(P.x, P.y)) + 0.12);   // (walls from just above the floor; furniture +0.58: uOccFurn)
     for (const b of billboards) { b.rotation.y = view.yaw; b.rotation.x = b.userData.upright ? 0 : -view.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);

@@ -730,7 +730,7 @@
     keys.add(k);
   });
   addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === ' ') keys.delete(' '); });
-  addEventListener('blur', () => { keys.clear(); pad.x = pad.y = 0; drawPad(); });
+  addEventListener('blur', () => { keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); });
   function inputVec() {
     let x = pad.x, y = pad.y;
     if (keys.has('ArrowLeft') || keys.has('a')) x -= 1;
@@ -741,21 +741,29 @@
   }
   const padEl = $('dgPad');
   let padId = null;
+  // (release 84, the owner: "Replace the current on-screen D-pad with a modern, mobile-friendly virtual joystick") the
+  // thumbstick follows the finger inside its base (360 degrees); past a small dead zone the player walks that way at one
+  // even speed in every direction (the direction only, never a half speed: diagonals as fast as straight); let go and
+  // the stick springs back and the player stops at once. Its own touches never reach the camera.
+  const knobEl = $('dgKnob');
+  let knob = [0, 0];
   function padAt(e) {
-    const r = padEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    let x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(x, y);
-    if (m < 0.22) { x = y = 0; } else if (m > 1) { x /= m; y /= m; }
-    // snapped to eight ways, full speed
-    if (x || y) { const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * (Math.PI / 4); x = Math.cos(a); y = Math.sin(a); if (Math.abs(x) < 1e-6) x = 0; if (Math.abs(y) < 1e-6) y = 0; }
-    pad.x = x; pad.y = y; drawPad();
+    const r = padEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
+    const reach = R * 0.62;                                                  // how far the thumbstick travels
+    let kx = e.clientX - cx, ky = e.clientY - cy; const km = Math.hypot(kx, ky);
+    if (km > reach) { kx *= reach / km; ky *= reach / km; }
+    knob = [kx, ky];
+    const m = km / reach;
+    if (m < 0.18) { pad.x = pad.y = 0; } else { pad.x = kx / Math.hypot(kx, ky); pad.y = ky / Math.hypot(kx, ky); }
+    drawPad();
   }
   function drawPad() {
-    const on = (cls, v) => padEl.querySelector(cls).classList.toggle('on', v);
-    on('.dg-pad-u', pad.y < -0.3); on('.dg-pad-d', pad.y > 0.3); on('.dg-pad-l', pad.x < -0.3); on('.dg-pad-r', pad.x > 0.3);
+    knobEl.style.transform = `translate(${knob[0].toFixed(1)}px, ${knob[1].toFixed(1)}px)`;
+    padEl.classList.toggle('on', padId != null);
   }
-  padEl.addEventListener('pointerdown', (e) => { e.preventDefault(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padAt(e); });
-  padEl.addEventListener('pointermove', (e) => { if (e.pointerId === padId) padAt(e); });
-  const padUp = (e) => { if (e.pointerId !== padId) return; padId = null; pad.x = pad.y = 0; drawPad(); };
+  padEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); padId = e.pointerId; padEl.setPointerCapture(e.pointerId); padAt(e); });
+  padEl.addEventListener('pointermove', (e) => { if (e.pointerId === padId) { e.stopPropagation(); padAt(e); } });
+  const padUp = (e) => { if (e.pointerId !== padId) return; padId = null; pad.x = pad.y = 0; knob = [0, 0]; drawPad(); };
   padEl.addEventListener('pointerup', padUp); padEl.addEventListener('pointercancel', padUp);
   const jumpEl = $('dgJump'), runEl = $('dgRun');
   jumpEl.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpQueued = true; jumpEl.classList.add('on'); });
@@ -848,7 +856,7 @@
     row('Weather', seg([['clear', 'Clear'], ['fair', 'Fair'], ['cloudy', 'Cloudy'], ['overcast', 'Overcast'], ['hazy', 'Hazy']], () => opt.sky.weather, (v) => { opt.sky.weather = v; if (view3d) view3d.refresh(); }));
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
-  function openMenu() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; drawPad(); $('dgDone').focus(); }
+  function openMenu() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
   function closeMenu() { $('dgMenu').hidden = true; }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
@@ -867,7 +875,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=20');
+      const mod = await import('/static/draft-3d.js?v=21');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

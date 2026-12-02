@@ -34,7 +34,7 @@ export const CAMERA_PRESETS = {
 // which room kind wins when hints disagree (a hotel room has a bed and a desk: it is a bedroom)
 const PRIORITY = ['bathroom', 'bedroom', 'kitchen', 'restaurant', 'cafe', 'shop', 'office', 'dining', 'living', 'hall'];
 const CEIL_GAP = 0.2, LIFT = 0.66, FOV = 52;
-const TAU = { dist: 0.22, pitch: 0.18, yaw: 0.08 };
+const TAU = { dist: 0.12, pitch: 0.1 };          // (only the glide going in or out of a building)
 const LIM = { out: { dist: [2.5, 30], pitch: [0.08, 1.35] }, in: { dist: [1.6, 9], pitch: [0.1, 1.25] } };
 const clamp = (v, [a, b]) => Math.max(a, Math.min(b, v));
 
@@ -55,10 +55,11 @@ export function createCameraRig({ W, P, M, camera, opt }) {
     const ty = camY + P.c.size * LIFT;
     return Math.asin(Math.max(-0.2, Math.min(0.98, (env.ceil - CEIL_GAP - ty) / Math.max(0.3, d))));
   }
-  // swipe right: the camera moves right (round the player); swipe down: the camera moves down
+  // (the owner, 3 Dec 2026: "Swipe down: Move the camera up. Swipe up: Move the camera down. Swipe left: Move the camera
+  // right. Swipe right: Move the camera left.")
   function rotate(dx, dy) {
-    yawTarget += dx * 0.008 * sens();
-    const v = view(); v.pitch = clamp(v.pitch - dy * 0.006 * sens(), lim().pitch);
+    yawTarget -= dx * 0.008 * sens();
+    const v = view(); v.pitch = clamp(v.pitch + dy * 0.006 * sens(), lim().pitch);
     v.pitch = Math.min(v.pitch, Math.max(lim().pitch[0], ceilPitch(v.dist)));        // (raising it past the ceiling does nothing)
   }
   // pinch inward (f > 1): zoom out; outward: zoom in
@@ -158,15 +159,20 @@ export function createCameraRig({ W, P, M, camera, opt }) {
 
   const roomMode = () => !(opt && opt.indoorView === 'cutaway');
   // ------------------------------------------------------------------ every frame
-  let acc = 1;
+  let acc = 1, lastHouse = null, trans = 0;
   const ease = (a, b, dt, tau) => a + (b - a) * (1 - Math.exp(-dt / tau));
   function update(dt, house) {
     // where am I (a few times a second; at once when going in or out): the ceiling over the room
     acc += dt;
     if (house !== env.house || acc > 0.2) { acc = 0; env.house = house; Object.assign(env, detect(house)); }
     const room = !!house && roomMode(), v = house ? inner : user;
-    // the user's view, eased (going in or out, the other view's memory eases in the same way)
-    cur.dist = ease(cur.dist, v.dist, dt, TAU.dist); cur.pitch = ease(cur.pitch, v.pitch, dt, TAU.pitch); cur.yaw = ease(cur.yaw, yawTarget, dt, TAU.yaw);
+    // (the owner, 3 Dec 2026: "make sure the camera stops immediately when the user releases the touch, with no continued
+    // movement, drifting, or momentum") the gestures move the camera directly - no easing that catches up after the
+    // finger lifts. Only going in or out of a building (the other view's memory) is a short glide, as the player walks.
+    if (house !== lastHouse) { lastHouse = house; trans = 0.35; }
+    if (trans > 0) { trans -= dt; cur.dist = ease(cur.dist, v.dist, dt, TAU.dist); cur.pitch = ease(cur.pitch, v.pitch, dt, TAU.pitch); if (trans <= 0) { cur.dist = v.dist; cur.pitch = v.pitch; } }
+    else { cur.dist = v.dist; cur.pitch = v.pitch; }
+    cur.yaw = yawTarget;
     // the target: the player's chest (the floor under them eased, so stairs and jumps don't jolt)
     const floor = P.floor != null ? P.floor : W.heightAt(P.x, P.y);
     camY = camY == null ? floor : ease(camY, floor, dt, 0.12);
