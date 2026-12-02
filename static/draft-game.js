@@ -446,6 +446,9 @@
     // outside the town: the placement file (metres; x east, y north) -> map squares
     for (const p of VEG.place.items) {
       const [x, y] = sqOf(p.x, p.y), def = (p.k === 't' ? T : Bu)[p.id]; if (!def) continue;
+      // (release 77, the owner: "Remove the young trees, non palm trees and bushes along the beach coastline"): on the
+      // beach (south of y = -38 m, east of the cliff coast; the forest's and the cliff's own plants stay) only grown palms stand
+      if (p.y < -38 && p.x > -58 && !/^(forest|cliff)_/.test(p.layer || '') && !(/^VEG_(Coconut|Palm)_/.test(p.id) && !/_Young$/.test(p.id))) continue;
       if (x < WORLD.x0 || x > WORLD.x1 || y < WORLD.y0 || y > WORLD.y1) continue;
       let rot = (p.r * Math.PI) / 180;
       if (p.layer === 'beach_palms' && def.lean != null) rot = -def.lean + (r() - 0.5) * 1.1;     // palms lean out over the beach (south)
