@@ -135,6 +135,15 @@
     GRD_Rock_Boulder_A: [1.2, 1.0, 0, 0, 0, 0], GRD_Rock_Boulder_B: [0.8, 0.7, 0, 0, 0, 0], GRD_Rock_Slab_C: [1.5, 0.9, 0, 0, 0, 0], GRD_Rock_Small_D: [0.4, 0.35, 0, 0, 0, 0],
   };
   const WORLD = { w: 56, h: 56, floors: [], things: [], walls: [] };
+  // (release 87, the owner: "Tutorial on how to make this bridge on the picture ... deploy it in the draft game on the right
+  // side of the map where the plateau is located"): the Stone Bridge Library's canyon bridge (Stone Bridge Tutorials
+  // SB01-SB09). Three stone arches over the canyon on the plateau's east edge, 60 m north of the town's line, the canyon
+  // river under it. Its numbers come from the library (Models/SB_Bridge_Canyon/SB_Bridge_Canyon.json), in the widened
+  // map's metres (x east, y north); the model stands at its real height (abs), not on the ground.
+  const BRIDGE = { id: 'SB_Bridge_Canyon', X0: 126, Y0: 60, xW: 105, xE: 147, width: 5.2, parapet: 0.45, parapetH: 0.85, hump: 0.8, hW: 9.332, hE: 8.917,
+    springing: 0.5, piers: [[116.7, 119.5], [132.5, 135.3]], cutwater: 1.7 };
+  PIECE.SB_Bridge_Canyon = [42, 5.2, 0, 0, 0, 0];
+  WORLD.bridges = [BRIDGE];
   WORLD.liftOf = (f) => PIECE[f.id][4];
   // Release 69 (the owner: "Game draft world is currently a flat surface everywhere with no depth or height ... build
   // realistic, uneven 3D terrain ... deploy in game draft. Adjust the flooring type according to their terrain. Expand
@@ -187,10 +196,10 @@
   // -99 where there is none) says how deep the water is anywhere: wading is slow, deep water can't be entered, the camera
   // stays above it, no wild plant stands in it.
   const WAT = { nx: 331, ny: 249, hx: 165, half: 124 };
-  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=4').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
+  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=5').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
     .then(([lv, kd, wb]) => {
       if (!lv || !kd || lv.byteLength !== WAT.nx * WAT.ny * 4) return;
-      WORLD.riverRocks = (wb && wb.bodies && wb.bodies.river && wb.bodies.river.rocks) || [];
+      WORLD.riverRocks = ((wb && wb.bodies && wb.bodies.river && wb.bodies.river.rocks) || []).concat((wb && wb.bodies && wb.bodies.canyon && wb.bodies.canyon.rocks) || []);   // (release 87) and the canyon's
       WORLD.waterLevel = new Float32Array(lv); WORLD.waterKind = new Uint8Array(kd); WORLD.waterMaps = { nx: WAT.nx, ny: WAT.ny, hx: WAT.hx, half: WAT.half };
       WORLD.waterAt = (x, y) => {                                     // the water's surface under a point, in squares (null: no water near)
         const c = Math.round((x - 28) / M + WAT.hx), r = Math.round(WAT.half - (y - 28) / M);
@@ -210,7 +219,7 @@
   WORLD.heightAt = (x, y, zNow) => {
     let h = 0;
     for (const f of WORLD.floors) {
-      if (f.id.startsWith('GRD_Rock')) continue;
+      if (f.id.startsWith('GRD_Rock') || f.abs != null) continue;          // (release 87) the bridge: its road is decks
       const r = f.rect; if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
       const [, , top, , lift] = PIECE[f.id]; h = Math.max(h, (top + lift) * M);
     }
@@ -441,7 +450,7 @@
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
     layFloors(); layRocks(rng(69)); layRiverRocks(rng(76));
     // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
-    placeHouses(); placeBuildings(); placeBeachfront();
+    placeHouses(); placeBuildings(); placeBeachfront(); layBridge();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
     // trees only on bare soil, clear of every paved or laid piece and of the houses
     const free = (x, y, rad) => {
@@ -567,6 +576,39 @@
     }
     // (release 78) no tree on the town's pavement (the gardens' too) but the roadside row
     WORLD.veg = WORLD.veg.filter((v) => v.k !== 't' || v.street || !(v.x > WORLD.tx0 - 0.5 && v.x < WORLD.tx1 + 0.5 && v.y > -0.5 && v.y < (v.x > 27.5 ? 58.2 : 56.5)));   // (release 81: and the seafront promenade)
+    // (release 87, Stone Bridge Tutorials SB08) the bridge's surroundings, as in the reference: its approaches and the
+    // ground under it cleared; pines along both rims (the approaches kept open); ferns, bushes and big-leaf plants on the
+    // river's banks round the piers' feet. Spots are tried on a fixed lattice (same every visit), on ground the right height.
+    for (const B of WORLD.bridges || []) {
+      const [, by] = sqN(B.X0, B.Y0), hw = B.width / 2;
+      const rx0 = 28 + (B.xW - 3) * M, rx1 = 28 + (B.xE + 3) * M, ry0 = by - (hw + 1.5) * M, ry1 = by + (hw + 1.5) * M;
+      WORLD.veg = WORLD.veg.filter((v) => !(v.x > rx0 && v.x < rx1 && v.y > ry0 && v.y < ry1));
+      const rb = rng(87), wl = (x, y) => (WORLD.waterAt ? WORLD.waterAt(x, y) : null);
+      const free = (x, y, d) => !WORLD.veg.some((v) => Math.hypot(v.x - x, v.y - y) < d) && !(x > rx0 && x < rx1 && y > ry0 && y < ry1);
+      const add = (k, id, X, Y, sc) => {
+        const [x, y] = sqN(X, Y); if (!(k === 't' ? T : Bu)[id]) return false;
+        const l = wl(x, y); if (l != null && WORLD.terrainAt(x, y) - l < 0.15 * M) return false;
+        if (!free(x, y, k === 't' ? 2.2 : 1.1)) return false;
+        WORLD.veg.push({ k, id, x, y, r: rb() * 6.283, sc, sink: 0.1 }); return true;
+      };
+      // pines on the rims: both sides of the bridge, 4.5 m and more off its line, 2-12 m back from the canyon's edge
+      const pines = ['VEG_Pine_V02_Mature', 'VEG_Pine_V04_TallSlender', 'VEG_Pine_V04_TallSlender', 'VEG_Pine_V08_WideCanopy'];
+      for (const [X0, X1] of [[93, 104], [148, 157]]) for (let Y = B.Y0 - 16; Y <= B.Y0 + 16; Y += 3.2) {
+        if (Math.abs(Y - B.Y0) < 4.5) continue;
+        const X = X0 + rb() * (X1 - X0), YY = Y + (rb() - 0.5) * 2;
+        if (WORLD.terrainAt(28 + X * M, 28 - YY * M) / M < 5) continue;                      // on the rim, not down the canyon wall
+        if (rb() < 0.75) add('t', pines[Math.floor(rb() * pines.length)], X, YY, 0.75 + rb() * 0.35);
+      }
+      // the banks: ferns, bushes and big leaves where the ground stands 0.2-2.5 m over the water, near the bridge
+      const banks = ['BSH_Fern_M', 'BSH_Fern_L', 'BSH_Fern_S', 'BSH_Juniper_S', 'BSH_Hazel_M', 'BSH_LargeLeaf_ElephantEar_S', 'BSH_Fern_M', 'BSH_Privet_S'];
+      let n = 0;
+      for (let X = B.xW + 3; X < B.xE - 3 && n < 26; X += 1.7) for (let Y = B.Y0 - 14; Y <= B.Y0 + 14 && n < 26; Y += 1.9) {
+        const x = 28 + X * M, y = 28 - Y * M, l = wl(x, y); if (l == null) continue;
+        const above = (WORLD.terrainAt(x, y) - l) / M;
+        if (above < 0.2 || above > 2.5 || rb() > 0.55) continue;
+        if (add('b', banks[Math.floor(rb() * banks.length)], X + (rb() - 0.5), Y + (rb() - 0.5), 0.8 + rb() * 0.4)) n++;
+      }
+    }
     // trunks and big bushes are solid
     for (const v of WORLD.veg) {
       if (v.k === 't' && !WORLD.things.some((o) => o.veg && o.x === v.x && o.y === v.y)) solid(v.id, v.x, v.y, Math.max(0.12, (T[v.id].trunk || 0.2) * M * v.sc + 0.08));
@@ -636,6 +678,26 @@
     for (let k = 0; k < 14; k++) { const Y = -100 + k * 15 + r() * 6; put(canyonX(Y) + (r() - 0.5) * 7, Y, 1.4 + r() * 2); }
     for (let k = 0; k < 10; k++) { let X = -60 + r() * 120; if (Math.abs(X) < 12) X += X < 0 ? -12 : 12; put(X, 80 + r() * 8, 2 + r() * 2.5); }
   }
+  // (release 87) the stone bridge: the model at its own height; its road as thin decks that follow the hump (0.4 m
+  // apart: each a step of a few millimetres); the parapets and the piers as walls, each only for the height it stands at
+  // (under the bridge, on the canyon's floor, you walk between the piers and under the arches; on it, you can't fall off)
+  function layBridge() {
+    const B = BRIDGE, [bx, by] = sqN(B.X0, B.Y0), hw = B.width / 2, inner = hw - B.parapet;
+    const deckZ = (X) => { const t = Math.max(0, Math.min(1, (X - B.xW) / (B.xE - B.xW))); return B.hW + (B.hE - B.hW) * t + B.hump * Math.sin(Math.PI * t); };
+    const f = { id: B.id, x: bx, y: by, rot: 0, abs: 0 };
+    f.rect = { x0: sqN(B.xW, 0)[0], x1: sqN(B.xE, 0)[0], y0: by - hw * M, y1: by + hw * M }; WORLD.floors.push(f);
+    let lo = 1e9, hi = -1e9;
+    for (let X = B.xW - 0.4; X < B.xE + 0.4; X += 0.4) {
+      const z = (deckZ(X + 0.2) + 0.015) * M; lo = Math.min(lo, z); hi = Math.max(hi, z);
+      WORLD.decks.push({ x0: 28 + X * M, x1: 28 + (X + 0.4) * M + 0.002, y0: by - inner * M, y1: by + inner * M, h: z, kind: 'bridge' });
+    }
+    for (const s of [-1, 1]) {
+      const ya = by + s * inner * M, yb = by + s * hw * M;
+      WORLD.walls.push({ x0: 28 + B.xW * M, x1: 28 + B.xE * M, y0: Math.min(ya, yb), y1: Math.max(ya, yb), thin: true, kind: 'bridge', zmin: lo - 0.6 * M, zmax: hi + 1.5 * M });
+    }
+    for (const [p0, p1] of B.piers) WORLD.walls.push({ x0: 28 + p0 * M, x1: 28 + p1 * M, y0: by - (hw + B.cutwater * 0.6) * M, y1: by + (hw + B.cutwater * 0.6) * M, kind: 'bridge', zmin: -9 * M, zmax: B.springing * M });
+    WORLD.bridgeDeck = deckZ;
+  }
   // (release 76) the rocks the river breaks round (the water's foam collars and wakes are drawn round these): small rocks
   // from the rock kit, sized to the water's numbers, half under the water
   function layRiverRocks(r) {
@@ -682,6 +744,8 @@
   const MAX_CLIMB = Math.tan((40 * Math.PI) / 180), SLOW_CLIMB = Math.tan((30 * Math.PI) / 180);
   function climb(e, ox, oy) {
     if (!WORLD.hasTerrain) return;
+    // (release 87) on a deck well above the ground (the stone bridge over the canyon), the ground's slope and water below don't apply
+    if (e.floor != null && e.floor > WORLD.terrainAt(ox, oy) + 0.5 * M) return;
     const h0 = WORLD.terrainAt(ox, oy), rise = (x, y) => { const d = Math.hypot(x - ox, y - oy); return d < 1e-6 ? 0 : (WORLD.terrainAt(x, y) - h0) / d; };
     if (rise(e.x, e.y) > MAX_CLIMB) {
       if (rise(e.x, oy) <= MAX_CLIMB && Math.abs(e.x - ox) > 1e-4) e.y = oy;
@@ -690,7 +754,9 @@
     }
     if (rise(e.x, e.y) > SLOW_CLIMB) { e.x = ox + (e.x - ox) * 0.55; e.y = oy + (e.y - oy) * 0.55; }
     // (release 76) water: wading through shallow water is slow; deeper than 0.85 m can't be entered (Ground Tutorials 16.4)
-    if (WORLD.waterAt) {
+    // (release 87) not when walking well above the water: on the stone bridge's deck the river is far below
+    const wl0 = WORLD.waterAt ? WORLD.waterAt(ox, oy) : null, overWater = e.floor != null && wl0 != null && e.floor > wl0 + 0.5 * M;
+    if (WORLD.waterAt && !overWater) {
       const deep = (x, y) => { const l = WORLD.waterAt(x, y); return l == null ? -1 : (l - WORLD.terrainAt(x, y)) / M; }, d0 = deep(ox, oy);
       if (deep(e.x, e.y) > 0.85 && deep(e.x, e.y) > d0) {
         if (deep(e.x, oy) <= Math.max(0.85, d0) && Math.abs(e.x - ox) > 1e-4) e.y = oy;
@@ -898,7 +964,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=23');
+      const mod = await import('/static/draft-3d.js?v=24');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

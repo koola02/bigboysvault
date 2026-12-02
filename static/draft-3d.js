@@ -169,8 +169,10 @@ void main() {`)
   }
   async function layTerrain() {
     if (!gltf) {
-      const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
+      const [{ GLTFLoader }, SU, { DRACOLoader }] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
+      // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
+      const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
     const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=5');
     src.scene.updateMatrixWorld(true);
@@ -205,13 +207,16 @@ void main() {`)
   async function layFloors() {
     if (!W.floors || !W.floors.length) return;
     if (!gltf) {
-      const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
+      const [{ GLTFLoader }, SU, { DRACOLoader }] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
+      // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
+      const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
     const byId = new Map();
     for (const f of W.floors) { if (!byId.has(f.id)) byId.set(f.id, []); byId.get(f.id).push(f); }
     await Promise.all([...byId].map(async ([id, list]) => {
-      const src = await gltf.loadAsync(`/static/draft-ground/${id}.glb?v=1`);
+      // (release 87) each piece on its own: one that fails to load never takes the others with it
+      let src; try { src = await gltf.loadAsync(`/static/draft-ground/${id}.glb?v=1`); } catch (e) { console.warn('ground piece', id, e); return; }
       src.scene.updateMatrixWorld(true);
       const parts = [];
       src.scene.traverse((o) => { if (!o.isMesh) return; let q = o, far = false; while (q) { if (/^LOD1/.test(q.name)) far = true; q = q.parent; } if (!far) parts.push(o); });
@@ -222,7 +227,8 @@ void main() {`)
           if (m.alphaTest > 0) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }   // road paint never flickers
         }
         const inst = new THREE.InstancedMesh(o.geometry, o.material, list.length);
-        list.forEach((f, i) => { rot.setFromAxisAngle(up, f.rot); at.set(f.x, W.liftOf(f) * MSQ + W.terrainAt(f.x, f.y), f.y); sc.setScalar(MSQ * (f.s || 1)); place.compose(at, rot, sc); mm.multiplyMatrices(place, o.matrixWorld); inst.setMatrixAt(i, mm); });
+        // (release 87) a piece with abs (the stone bridge) stands at its own height, not on the ground
+        list.forEach((f, i) => { rot.setFromAxisAngle(up, f.rot); at.set(f.x, f.abs != null ? f.abs * MSQ : W.liftOf(f) * MSQ + W.terrainAt(f.x, f.y), f.y); sc.setScalar(MSQ * (f.s || 1)); place.compose(at, rot, sc); mm.multiplyMatrices(place, o.matrixWorld); inst.setMatrixAt(i, mm); });
         inst.instanceMatrix.needsUpdate = true; inst.computeBoundingSphere(); scene.add(inst);
       }
     }));
@@ -270,8 +276,10 @@ void main() {`)
   const models = new Map();
   async function model(url) {
     if (!gltf) {
-      const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
+      const [{ GLTFLoader }, SU, { DRACOLoader }] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
+      // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
+      const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
     if (!models.has(url)) models.set(url, gltf.loadAsync(url));
     const src = await models.get(url);
@@ -474,7 +482,7 @@ void main() {`)
 
   // (release 76) the water (Draft Game Assets/Water Library, Water Tutorials W01-W11): loaded with the plants, before the world shows
   const waterReady = !W.waterLevel ? Promise.resolve() : (async () => {
-    const mod = await import('/static/draft-water.js?v=3');
+    const mod = await import('/static/draft-water.js?v=4');
     const w = mod.startWater({ scene, W, waterU, renderer, camera, quality: 'medium', MSQ });
     await w.loadAll(); water = w;
   })().catch((e) => console.warn('water', e));

@@ -19,8 +19,8 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
 
   async function loadAll() {
     const [meta, buf, tex, shore] = await Promise.all([
-      fetch(base + 'water_bodies.json?v=4').then((r) => r.json()),
-      fetch(base + 'water_bodies.bin?v=4').then((r) => r.arrayBuffer()),
+      fetch(base + 'water_bodies.json?v=5').then((r) => r.json()),
+      fetch(base + 'water_bodies.bin?v=5').then((r) => r.arrayBuffer()),
       WL.loadWaterTextures(base + 'tex/'),
       new THREE.TextureLoader().loadAsync(base + 'shore_game.png?v=2'),
     ]);
@@ -40,7 +40,11 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
       pond: WL.pondMaterial(tex, Q, { ...C.pond }),
       far: WL.farWaterMaterial(tex, Q, { deep: C.sea.deep, shallow: C.sea.deep }),
     };
-    for (const k of ['far', 'sea', 'pond', 'river']) {
+    // (release 87, Stone Bridge Tutorials SB07) the canyon river under the stone bridge: the river's water, calm and slow,
+    // breaking round the bridge's cutwaters and a few boulders
+    if (B.canyon) mats.canyon = WL.riverMaterial(tex, Q, { ...C.river, rocks: (B.canyon.rocks || []).map((r) => r.slice(0, 4)), flowSpeed: 0.5 });
+    for (const k of ['far', 'sea', 'pond', 'river', 'canyon']) {
+      if (!B[k] || !mats[k]) continue;
       if (mats[k] && mats[k].userData) mats[k].userData.noOcc = true;          // (release 83) the water never turns see-through
       const m = new THREE.Mesh(geo(B[k]), mats[k]); m.name = 'water_' + k;
       m.renderOrder = k === 'far' ? 0 : 2;                                      // the water after the solid world, as W10.3
