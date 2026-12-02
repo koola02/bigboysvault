@@ -174,7 +174,7 @@
   // density maps (veg_density.bin) round the player; the town gets gardens here (buildWorld). Drawn by draft-veg.js.
   const VEG = { man: null, place: null, dens: null, layers: [] };
   // (release 86) the manifest's version follows draft-veg.js's VV (files are cached for a year: a new manifest needs a new address)
-  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + (f === 'veg_manifest.json' ? '?v=6' : '?v=3')).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + (f === 'veg_manifest.json' ? '?v=7' : '?v=3')).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
     .then(async ([man, place, dj]) => {
       if (!man || !place) return;
       VEG.man = man; VEG.place = place;
@@ -898,7 +898,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=22');
+      const mod = await import('/static/draft-3d.js?v=23');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
