@@ -220,10 +220,11 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   }
   const grassMat = cardMat(man.grass.Lawn.map);
   for (const f of flowers) f.mat = cardMat(f.d.map);
-  const GN = gmap ? gmap.n : 0;
+  const GN = gmap ? gmap.n : 0, GNY = gmap ? (gmap.ny || gmap.n) : 0, GHY = gmap ? (gmap.halfY || gmap.half) : 0;   // (release 78: wider than tall)
+  const unwarpX = W.unwarpX || ((X) => X);
   const grassAt = (x, y, out) => {            // the grass map (bilinear) at a map square: [grows 0..1, dry 0..1]
     if (!gmap) { out[0] = out[1] = 0; return out; }
-    const fc = Math.max(0, Math.min(GN - 1.001, ((x - 28) / M + gmap.half) * 2 - 0.5)), fr = Math.max(0, Math.min(GN - 1.001, (gmap.half - (y - 28) / M) * 2 - 0.5));
+    const fc = Math.max(0, Math.min(GN - 1.001, ((x - 28) / M + gmap.half) * 2 - 0.5)), fr = Math.max(0, Math.min(GNY - 1.001, (GHY - (y - 28) / M) * 2 - 0.5));
     const c0 = Math.floor(fc), r0 = Math.floor(fr), a = fc - c0, b = fr - r0, d = gmap.data;
     for (let ch = 0; ch < 2; ch++) {
       const i = (r0 * GN + c0) * 4 + ch, j = i + GN * 4;
@@ -233,7 +234,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   };
   const densAt = (L, X, Y) => {
     if (!dens || L < 0) return 0;
-    const c = Math.round(X + 124), r = Math.round(Y + 124); if (c < 0 || r < 0 || c >= NPD || r >= NPD) return 0;
+    const c = Math.round(unwarpX(X) + 124), r = Math.round(Y + 124); if (c < 0 || r < 0 || c >= NPD || r >= NPD) return 0;   // (the density maps are in the lessons' metres)
     return dens[(r * NPD + c) * NL + L] / 255;
   };
   const hash = (a, b, s) => { let h = (a * 374761393 + b * 668265263 + s * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
@@ -263,7 +264,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     const FST = 0.55;
     for (let i = Math.ceil(x0 / FST); i < Math.ceil((x0 + TS) / FST); i++) for (let j = Math.ceil(y0 / FST); j < Math.ceil((y0 + TS) / FST); j++) {
       const x = (i + hash(i, j, 11)) * FST, y = (j + hash(i, j, 12)) * FST, X = (x - 28) / M, Y = -(y - 28) / M;
-      const inTown = Math.abs(X) < 43 && Math.abs(Y) < 43;
+      const inTown = Math.abs(unwarpX(X)) < 43 && Math.abs(Y) < 43;
       let tot = 0; const w = flowers.map((f) => { const v = inTown ? (town ? town(f.name, x, y) : 0) : densAt(f.layer, X, Y); tot += v; return v; });
       if (tot <= 0.001 || hash(i, j, 13) > Math.min(1, tot) * 0.92) continue;
       if (inTown && W.onFloor && W.onFloor(x, y, 0.1)) continue;

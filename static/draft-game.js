@@ -144,14 +144,27 @@
   // bed and a pond basin (water since release 76). Its ground blends soil, dirt, sand, rock and mud by terrain (draft-3d.js).
   // Heights come from terrain_heights.bin: 249 x 249 metres (row 0 = the south edge, column 0 = the west edge, 1 m
   // apart, the town's centre in the middle). The map now runs 80 squares (118 m) out from the town's centre each way.
-  const TER = { n: 249, half: 124, h: null };
-  WORLD.x0 = 28 - 80; WORLD.x1 = 28 + 80; WORLD.y0 = 28 - 80; WORLD.y1 = 28 + 80;
-  const sqOf = (X, Y) => [28 + X * M, 28 - Y * M];                  // landscape metres (x east, y north) -> map squares
+  // Release 78 (the owner: "Expand the map horizontally - stretch the flat surface in the middle twice its size. Dont add
+  // other trees or houses. Keep it as grassy land around it and outside tile floor ... on the side of the road"): the
+  // landscape is 41 m wider each way (331 x 249 metres): its middle stretched twice (the flat town 82 -> about 162 m wide),
+  // the rest moved out (Ground Library build_12_terrain.py, widen.py). The lessons' and the libraries' own positions
+  // (plants, rocks, country houses) are in the old metres: unwarpX turns a map metre back into them, warpX the other way.
+  // The town spreads with it: the houses and the town's own pieces twice as far from the middle (TX), the road, its brick
+  // sidewalks and the town's edge strips run the new width, the new ground is lawn. The map runs 108 squares each way east-west.
+  const TER = { nx: 331, ny: 249, hx: 165, half: 124, h: null };
+  WORLD.x0 = 28 - 108; WORLD.x1 = 28 + 108; WORLD.y0 = 28 - 80; WORLD.y1 = 28 + 80;
+  WORLD.tx0 = -28; WORLD.tx1 = 84;                                    // the town's ground east-west (map squares; it was 0..56)
+  const TX = (x) => 28 + (x - 28) * 2;                               // a town position spread with the wider town
+  const unwarpX = (X) => { const a = Math.abs(X), u = Math.min(1, Math.max(0, (a - 72) / 20)); return X - Math.sign(X) * (Math.min(a, 72) / 2 + 10 * (u - u ** 3 + u ** 4 / 2)); };
+  const warpX = (X0) => { let lo = -500, hi = 500; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (unwarpX(m) < X0) lo = m; else hi = m; } return (lo + hi) / 2; };
+  WORLD.unwarpX = unwarpX; WORLD.warpX = warpX;
+  const sqOf = (X, Y) => [28 + warpX(X) * M, 28 - Y * M];           // the lessons' landscape metres (x east, y north) -> map squares
+  const sqN = (X, Y) => [28 + X * M, 28 - Y * M];                    // the widened map's own metres -> map squares
   WORLD.terrainAt = (x, y) => {                                       // the landscape's height under a point, in squares
     const h = TER.h; if (!h) return 0;
-    const c = Math.max(0, Math.min(TER.n - 1.001, (x - 28) / M + TER.half)), r = Math.max(0, Math.min(TER.n - 1.001, TER.half - (y - 28) / M));
-    const c0 = Math.floor(c), r0 = Math.floor(r), fc = c - c0, fr = r - r0, i = r0 * TER.n + c0;
-    const a = h[i] + (h[i + 1] - h[i]) * fc, b = h[i + TER.n] + (h[i + TER.n + 1] - h[i + TER.n]) * fc;
+    const c = Math.max(0, Math.min(TER.nx - 1.001, (x - 28) / M + TER.hx)), r = Math.max(0, Math.min(TER.ny - 1.001, TER.half - (y - 28) / M));
+    const c0 = Math.floor(c), r0 = Math.floor(r), fc = c - c0, fr = r - r0, i = r0 * TER.nx + c0;
+    const a = h[i] + (h[i + 1] - h[i]) * fc, b = h[i + TER.nx] + (h[i + TER.nx + 1] - h[i + TER.nx]) * fc;
     return (a + (b - a) * fr) * M;
   };
   // Release 70 (the owner: "Create a comprehensive, professional, step-by-step Blender tutorial on building realistic 3D
@@ -166,22 +179,22 @@
       VEG.man = man; VEG.place = place;
       if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
     });
-  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=4').then((r) => (r.ok ? r.arrayBuffer() : null))
-    .then((b) => { if (b && b.byteLength === TER.n * TER.n * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
+  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=5').then((r) => (r.ok ? r.arrayBuffer() : null))
+    .then((b) => { if (b && b.byteLength === TER.nx * TER.ny * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
   // Release 76 (the owner: "The waters are not yet live on game draft - please fix"): the sea, the river and the pond (Water
   // Library, Water Tutorials W01-W11; drawn by draft-water.js). The water's level map (249 x 249 metres like the heights,
   // -99 where there is none) says how deep the water is anywhere: wading is slow, deep water can't be entered, the camera
   // stays above it, no wild plant stands in it.
-  const WAT = { n: 249, half: 124 };
-  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=3').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
+  const WAT = { nx: 331, ny: 249, hx: 165, half: 124 };
+  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=4').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
     .then(([lv, kd, wb]) => {
-      if (!lv || !kd || lv.byteLength !== WAT.n * WAT.n * 4) return;
+      if (!lv || !kd || lv.byteLength !== WAT.nx * WAT.ny * 4) return;
       WORLD.riverRocks = (wb && wb.bodies && wb.bodies.river && wb.bodies.river.rocks) || [];
-      WORLD.waterLevel = new Float32Array(lv); WORLD.waterKind = new Uint8Array(kd); WORLD.waterMaps = { size: WAT.n, half: WAT.half };
+      WORLD.waterLevel = new Float32Array(lv); WORLD.waterKind = new Uint8Array(kd); WORLD.waterMaps = { nx: WAT.nx, ny: WAT.ny, hx: WAT.hx, half: WAT.half };
       WORLD.waterAt = (x, y) => {                                     // the water's surface under a point, in squares (null: no water near)
-        const c = Math.round((x - 28) / M + WAT.half), r = Math.round(WAT.half - (y - 28) / M);
-        if (c < 0 || r < 0 || c >= WAT.n || r >= WAT.n) return null;
-        const l = WORLD.waterLevel[r * WAT.n + c]; return l > -50 ? l * M : null;
+        const c = Math.round((x - 28) / M + WAT.hx), r = Math.round(WAT.half - (y - 28) / M);
+        if (c < 0 || r < 0 || c >= WAT.nx || r >= WAT.ny) return null;
+        const l = WORLD.waterLevel[r * WAT.nx + c]; return l > -50 ? l * M : null;
       };
     });
   const footprint = (f) => {           // a floor's walkable rectangle in map squares (rotation in quarter turns)
@@ -206,38 +219,34 @@
     const add = (id, x, y, deg = 0) => { const f = { id, x, y, rot: (deg * Math.PI) / 180 }; f.rect = footprint(f); WORLD.floors.push(f); return f; };
     const R = 28, S = 8 * M;                                         // the main street's centre line (y) and one 8 m piece
     // the main asphalt road (lesson 1) east-west, a zebra crossing in the middle, brick herringbone sidewalks both sides
-    for (let i = 0; i < 11; i++) {
-      const x = R + (i - 5) * S;
-      add(i === 5 ? 'GRD_Road_Asphalt_Crossing_8m' : 'GRD_Road_Asphalt_Straight_8m', x, R, 90);
+    for (let i = -10; i <= 10; i++) {                              // (release 78: 21 pieces, the town's new width; was 11)
+      const x = R + i * S;
+      add(i === 0 ? 'GRD_Road_Asphalt_Crossing_8m' : 'GRD_Road_Asphalt_Straight_8m', x, R, 90);
       add('GRD_Sidewalk_Brick_Herringbone_8m', x, R - 3.7 * M, 90);
       add('GRD_Sidewalk_Brick_Herringbone_8m', x, R + 3.7 * M, 270);
     }
     const north = R - 5.7 * M, south = R + 5.7 * M;                  // the sidewalks' outer edges
     // north of the crossing: the plaza, then a cobblestone lane up to the edge of town, with granite aprons
-    const pz = north - 6 * M; add('GRD_Plaza_Courtyard_12m', R, pz);
+    // (release 78, the owner: "Move the house on the same side of the town and fill the other area with pavement stone
+    // granite - plaza courtyard in the middle. With lampost on each corner"): the houses in the west half; the east half a
+    // granite square (the town's ground, draft-3d.js) with the plaza in its middle (PX), a lamppost at each of its corners
+    const pz = north - 6 * M, PX = 56; add('GRD_Plaza_Courtyard_12m', PX, pz);
     for (let k = 0; k < 3; k++) add('GRD_Street_Cobblestone_8m', R, pz - 6 * M - 4 * M - k * S);
     for (const dx of [-4 * M, 4 * M]) add('GRD_Pavement_Stone_Granite_4m', R + dx, pz - 6 * M - 2 * M);
-    // around the plaza: a hall floor (Victorian tiles) and a brick courtyard to the west, cafe terraces (terracotta) east
-    add('GRD_Floor_Tile_Victorian_4m', R - 8 * M, pz); add('GRD_Floor_Brick_Herringbone_4m', R - 12 * M, pz);
-    add('GRD_Floor_Tile_Terracotta_4m', R + 8 * M, pz); add('GRD_Floor_Tile_Terracotta_4m', R + 8 * M, pz - 4 * M);
-    // south: a sandstone promenade (the lamp showcase stands on it), a river-gravel path behind the south houses
-    for (let k = 0; k < 9; k++) for (const row of [0, 1]) add('GRD_Pavement_Stone_Sandstone_4m', R + (k - 4) * 4 * M, south + 2 * M + row * 4 * M);
-    for (let k = 0; k < 9; k++) add('GRD_Path_Gravel_River_8m', R + (k - 4) * S, 39.6, 90);
+    // (release 78, the owner: "Why are there random floors around plaza courtyard? ... the pavement stone sandstone with many
+    // lampost? Remove them too"): the plaza's tile surrounds and the sandstone promenade with the lamp showcase removed
+    // south: a river-gravel path behind the south houses
+    for (let k = -10; k <= 10; k++) add('GRD_Path_Gravel_River_8m', R + k * S, 39.6, 90);   // (release 78: the new width)
     // west: a muddy farm track and a dirt footpath to the promenade; east: a concrete service road with sidewalks
-    add('GRD_Ground_Mud_Tracks_8m', 7, 34.6); add('GRD_Path_Dirt_8m', 12.6, 35, 90);
-    const cy = south + 4 * M; add('GRD_Road_Concrete_Straight_8m', 50, cy, 0);
-    add('GRD_Sidewalk_Concrete_8m', 50 - 3.7 * M, cy, 180); add('GRD_Sidewalk_Concrete_8m', 50 + 3.7 * M, cy, 0);
-    for (const [x, y, d] of [[42.5, 19.5, 0], [51.5, 18.5, 90]]) add('GRD_Ground_Dirt_Patch_8m', x, y, d);
+    // (release 78: the muddy farm track, the dirt footpath, the dirt patches and the rocky patches removed: the owner, "Remove the unnecessary flooring")
+    const cy = south + 4 * M; add('GRD_Road_Concrete_Straight_8m', TX(50), cy, 0);
+    add('GRD_Sidewalk_Concrete_8m', TX(50) - 3.7 * M, cy, 180); add('GRD_Sidewalk_Concrete_8m', TX(50) + 3.7 * M, cy, 0);
     // the beach along the south edge: sand dunes with a boardwalk on posts
-    for (let k = 0; k < 14; k++) add('GRD_Ground_Sand_8m', 2 + k * 4, 52.6 + (k % 2) * 0.6, (k % 4) * 90);   // overlapping, so the beach reads as one
-    for (let k = 0; k < 19; k++) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
+    for (let k = -7; k < 21; k++) add('GRD_Ground_Sand_8m', 2 + k * 4, 52.6 + ((k + 14) % 2) * 0.6, ((k + 28) % 4) * 90);   // (release 78: the new width)   // overlapping, so the beach reads as one
+    for (let k = -10; k < 30; k++) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
     // the rocky edge along the north, with a grey-gravel lane behind the north houses
-    for (const x of [4, 11, 18, 38, 45, 52]) add('GRD_Ground_Rocky_8m', x, 2.9, (x % 3) * 90);
-    for (let k = 0; k < 9; k++) { const x = R + (k - 4) * S; if (Math.abs(x - R) > 4) add('GRD_Path_Gravel_Granite_8m', x, 5.0, 90); }   // (release 75: north of the bungalows)
-    // loose rocks from the kit
-    for (const [id, x, y, d] of [['GRD_Rock_Boulder_A', 14.5, 31.6 + 9, 30], ['GRD_Rock_Boulder_B', 2.6, 38.5, 110], ['GRD_Rock_Slab_C', 54, 44.5, 200], ['GRD_Rock_Small_D', 41, 37.2, 60], ['GRD_Rock_Small_D', 3.5, 30.8, 10], ['GRD_Rock_Boulder_B', 54.5, 9.5, 300]]) {
-      add(id, x, y, d); WORLD.walls.push({ cx: x, cy: y, r: PIECE[id][0] * M * 0.4 });
-    }
+    for (let k = -10; k <= 10; k++) { const x = R + k * S; if (Math.abs(x - R) > 4) add('GRD_Path_Gravel_Granite_8m', x, 5.0, 90); }   // (release 75: north of the bungalows)
+    // (release 78: the loose rocks that lay on the town's soil removed: the town is paved)
   }
   const onFloor = (x, y, pad) => WORLD.floors.some((f) => !f.id.startsWith('GRD_Rock') && x > f.rect.x0 - pad && x < f.rect.x1 + pad && y > f.rect.y0 - pad && y < f.rect.y1 + pad);
 
@@ -349,12 +358,14 @@
     const T = (id, x, frontY) => { const p = HOUSE.man.houses[id]; if (!p) return null; return placeHouse(id, x, frontY + p.plan.floors[0][2] * M, 0); };
     const N = 13.0, S = 47.5;              // the north row's and south row's front walls (map y)
     const tree = (sp, v) => `VEG_${sp}_${v}`;
-    const linea = T('BNG_Modern_Linea', 8.6, N), home = T('BNG_Traditional_Homestead', 18.8, N), slope = T('BNG_Modern_Slope', 39.4, N), terra = T('BNG_Modern_Terra', 49.5, N);
-    const lan1 = T('BNG_Tropical_Lanai', 10.0, S), lin2 = T('BNG_Modern_Linea', 23.5, S), lan2 = T('BNG_Tropical_Lanai', 44.5, S);
+    // (release 78) all in the west half of the wider town, both rows, the road between them: the first layout, in the half
+    const WH = (x) => -28 + x * 0.95;
+    const linea = T('BNG_Modern_Linea', WH(8.6), N), home = T('BNG_Traditional_Homestead', WH(18.8), N), slope = T('BNG_Modern_Slope', WH(39.4), N), terra = T('BNG_Modern_Terra', WH(49.5), N);
+    const lan1 = T('BNG_Tropical_Lanai', WH(10.0), S), lin2 = T('BNG_Modern_Linea', WH(23.5), S), lan2 = T('BNG_Tropical_Lanai', WH(44.5), S);
     // north row gardens: the fence line just before the sidewalk (map y 22.9); the homestead's ends before the plaza's west court
     const yd = (h, mapY) => (mapY - h.y) / M + h.plan.bounds[2];        // metres from the house's front bound to a map line south of it
     if (linea) garden(linea, { yard: yd(linea, 22.9), fence: 'hedge', side: 1.8, flowers: ['BSH_Azalea_M', 'BSH_Azalea_M'], border: 'BSH_Boxwood_Cone', lamps: [[-1.5, -6.5], [-1.5, -10.0], [0.5, -13.5], [-1.5, -17.0]], trees: [[5.5, -8.5, tree('Maple', 'V04_TallSlender')], [-5.6, -9.0, tree('Birch', 'V01_Young')]], props: [['BNP_Bench', 7.4, -1.5, Math.PI / 2]], beds: [[3.0, -6.2, 1.2, 'FLW_Lavender']] });
-    if (home) garden(home, { yard: yd(home, 18.3), fence: 'picket', side: 1.6, flowers: ['BSH_Hydrangea_M', 'BSH_RoseBush_M'], trees: [[-5.4, -8.6, tree('Apple', 'V05_ShortWide')], [5.8, -8.9, tree('Sakura', 'V02_Mature')]], props: [['BNP_Mailbox', 1.4, -11.0, 0], ['BNP_Bench', 3.2, -5.0, 0, true]], beds: [[-3.0, -8.6, 1.2, 'FLW_Tulip'], [3.0, -8.8, 1.1, 'FLW_Rose']] });
+    if (home) garden(home, { yard: yd(home, 22.9), fence: 'picket', side: 1.6, flowers: ['BSH_Hydrangea_M', 'BSH_RoseBush_M'], trees: [[-5.4, -8.6, tree('Apple', 'V05_ShortWide')], [5.8, -8.9, tree('Sakura', 'V02_Mature')]], props: [['BNP_Mailbox', 1.4, -11.0, 0], ['BNP_Bench', 3.2, -5.0, 0, true]], beds: [[-3.0, -8.6, 1.2, 'FLW_Tulip'], [3.0, -8.8, 1.1, 'FLW_Rose']] });
     if (slope) garden(slope, { yard: yd(slope, 22.9), fence: 'hedge', side: 0.6, flowers: ['BSH_Croton_M', 'BSH_Croton_M'], border: 'BSH_Boxwood_Ball_S', lamps: [[-0.6, -7.0], [-0.6, -10.0]], trees: [[4.6, -8.0, tree('Birch', 'V04_TallSlender')]], props: [['BNP_PatioSet', -3.2, -5.4, 0, true]], beds: [[2.6, -7.0, 1.4, 'FLW_Lavender']] });
     if (terra) garden(terra, { yard: yd(terra, 22.9), fence: 'stone', side: 0.6, flowers: ['BSH_Hibiscus_S', 'BSH_Azalea_M'], border: 'BSH_Boxwood_Ball_S', trees: [[-5.2, -9.0, tree('Cypress', 'V02_Mature')], [-5.6, -12.5, tree('Cypress', 'V01_Young')]], props: [['BNP_PatioSet', 3.5, -6.0, 0, true]], beds: [[-2.6, -7.0, 1.3, 'FLW_Lavender']] });
     // south row: open to the beach at the front, bamboo or hedge on the sides; the tropical gardens have a nipa kubo and a pond
@@ -364,8 +375,8 @@
     if (lin2) garden(lin2, { fence: 'hedge', yard: 1.5, side: 1.6, back: -3, path: null, flowers: ['BSH_Hydrangea_M', 'BSH_Azalea_Wide'], border: 'BSH_Boxwood_Cone', trees: [[-6.2, 3.0, tree('Magnolia', 'V05_ShortWide')]], props: [['BNP_Bench', 6.9, -2.0, Math.PI / 2]] });
     // the country
     const country = (id, X, Y, rot, o) => { const [x, y] = sqOf(X, Y); const h = placeHouse(id, x, y, rot); if (h) garden(h, o); return h; };
-    // (the farmhouse sits clear of the main road's west end; the croft is in the green northern hills, the west hill is desert)
-    country('BNG_Traditional_Homestead', -49, -13, Math.PI / 2, { fence: 'picket', yard: 6, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_Hydrangea_M', 'BSH_RoseBush_S'], trees: [[-6.5, -7.5, tree('Apple', 'V02_Mature')], [6.5, -6.5, tree('Apple', 'V09_Irregular')], [7.5, 5.5, tree('Oak', 'V02_Mature')]], props: [['BNP_Mailbox', 1.7, -9.5, 0], ['BNP_Well', -6.8, 3.0, 0]], beds: [[-3.0, -7.5, 1.4, 'FLW_Sunflower'], [3.0, -7.5, 1.2, 'FLW_Daisy']] });
+    // (the farmhouse sits clear of the main road's west end (release 78: 7 m further south, the road being longer); the croft is in the green northern hills, the west hill is desert)
+    country('BNG_Traditional_Homestead', -49, -20, Math.PI / 2, { fence: 'picket', yard: 6, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_Hydrangea_M', 'BSH_RoseBush_S'], trees: [[-6.5, -7.5, tree('Apple', 'V02_Mature')], [6.5, -6.5, tree('Apple', 'V09_Irregular')], [7.5, 5.5, tree('Oak', 'V02_Mature')]], props: [['BNP_Mailbox', 1.7, -9.5, 0], ['BNP_Well', -6.8, 3.0, 0]], beds: [[-3.0, -7.5, 1.4, 'FLW_Sunflower'], [3.0, -7.5, 1.2, 'FLW_Daisy']] });
     country('BNG_Rustic_Croft', -34, 77, 0, { fence: 'stone', yard: 5, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_RoseBush_S', 'BSH_Hazel_M'], border: 'BSH_Boxwood_Natural', trees: [[-7.0, -6.0, tree('Apple', 'V05_ShortWide')], [7.2, 4.5, tree('Ash', 'V02_Mature')]], props: [['BNP_Well', 6.6, -4.4, 0], ['BNP_Firewood', -7.0, 2.4, Math.PI / 2], ['BNP_Bench', -3.2, -4.8, 0]], beds: [[2.4, -6.0, 1.3, 'FLW_Wildflowers']] });
     country('BNG_Rustic_Croft', -28, 50, 0, { fence: 'log', yard: 5, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_Hazel_M', 'BSH_RoseBush_S'], trees: [[6.8, -6.0, tree('Maple', 'V02_Mature')]], props: [['BNP_Firewood', 7.0, 2.0, -Math.PI / 2], ['BNP_PatioSet', -6.0, -3.5, 0]], beds: [[-2.6, -6.0, 1.3, 'FLW_Meadow']] });
     country('BNG_Forest_Cabin', -88, -31, Math.PI / 2, { fence: 'log', yard: 4, side: 2.5, back: 3, sides: false, path: null, flowers: ['BSH_Fern_M', 'BSH_Fern_S'], border: 'BSH_Fern_S', props: [['BNP_Firewood', 5.0, 1.0, Math.PI / 2], ['BNP_Bench', -4.2, -3.6, 0]] });
@@ -378,13 +389,6 @@
     // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
     placeHouses();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
-    // (release 67) every prop the library has, in a row on the promenade, to compare them side by side
-    const shown = LIB.filter((x) => x.kind === 'prop'), pr = PROPS.filter((t) => shown.some((x) => x.id === t.id));
-    pr.forEach((t, i) => {
-      let x = 28.5 + (i - (pr.length - 1) / 2) * 2.4;
-      if (x > 26.3 && x < 29.7) x += x < 28 ? -1.2 : 1.2;
-      WORLD.things.push({ t, x, y: 36.5, showcase: true });
-    });
     // trees only on bare soil, clear of every paved or laid piece and of the houses
     const free = (x, y, rad) => {
       if (onFloor(x, y, rad + 0.3)) return false;
@@ -393,8 +397,8 @@
       for (const w of WORLD.walls) if ('r' in w && Math.hypot(w.cx - x, w.cy - y) < w.r + rad) return false;
       return true;
     };
-    for (let i = 0, n = 0; i < 1500 && n < (WORLD.houses.length ? 16 : 40); i++) {        // (release 75: 16; the gardens plant their own)
-      const x = 1 + r() * (WORLD.w - 2), y = 1 + r() * (WORLD.h - 2);
+    for (let i = 0, n = 0; i < 1500 && n < (WORLD.houses.length ? 0 : 40); i++) {        // (release 78: none: the town is paved; the owner, "The sakura trees and other trees on the pavement. Remove them")        // (release 75: 16; the gardens plant their own)
+      const x = WORLD.tx0 + 1 + r() * (54 - 2), y = 1 + r() * (WORLD.h - 2);                // (release 78: the same number, in the west half with the houses; the square stays open)
       if (free(x, y, 1.2)) { const o = { t: TREES[n % TREES.length], x, y }; if (VEG.man) o.veg = townTree(n); WORLD.things.push(o); n++; }
     }
     // (release 69) beyond the town: a forest on the forest ground (a clearing in the middle), a few trees on the hills
@@ -410,12 +414,17 @@
         }
       }
     }
+    // (release 78, the owner: "Use just 1 type of lamp post along the road, 1 type on the plaza"): the road's lamps all
+    // Crook & Lantern, the square's corners all Landmark Candelabra (the gardens' path lamps are all Path Glow already)
+    const ROAD_LAMP = PROPS.find((t) => t.id === 'crooklamp') || PROPS[0], PLAZA_LAMP = PROPS.find((t) => t.id === 'lamplandmarkcand') || ROAD_LAMP;
     // street lamps on both sidewalks, near the kerb, clear of the crossing
-    for (let i = 0, n = 0; i < 400 && n < 18; i++) {
-      const x = 2 + r() * (WORLD.w - 4), y = r() < 0.5 ? 28 - 3.7 * M - 0.35 : 28 + 3.7 * M + 0.35;
-      if (Math.abs(x - 28) < 3.2 || WORLD.things.some((o) => !o.wsq && Math.hypot(o.x - x, o.y - y) < 2.4)) continue;
-      WORLD.things.push({ t: PROPS[n % PROPS.length], x, y }); n++;
+    // (release 78) evenly spaced, 9 a side, every 12 squares (18 m), the two sides staggered by half that, clear of the crossing
+    for (const [side, off] of [[-1, 0], [1, 6]]) for (let k = 0; k < 9; k++) {
+      let x = WORLD.tx0 + 3 + off + k * 12; if (Math.abs(x - 28) < 3.2) x += x < 28 ? -3.2 : 3.2;
+      WORLD.things.push({ t: ROAD_LAMP, x, y: 28 + side * (3.7 * M + 0.35) });
     }
+    // (release 78) a lamppost at each corner of the granite square (the east half of the town)
+    for (const [x, y] of [[31, 1.4], [WORLD.tx1 - 1.6, 1.4], [31, 50.2], [WORLD.tx1 - 1.6, 50.2]]) WORLD.things.push({ t: PLAZA_LAMP, x, y, corner: true });
     // what can't be walked through: a building's footprint, a trunk, a prop's base
     for (const o of WORLD.things) {
       if (o.t.kind === 'building') { const d = Math.min(4, o.wsq * 0.7); WORLD.walls.push({ x0: o.x - o.wsq * 0.46, x1: o.x + o.wsq * 0.46, y0: o.y - d, y1: o.y - 0.05 }); o.depth = d; }
@@ -440,7 +449,7 @@
     const solid = (id, x, y, rad) => WORLD.walls.push({ cx: x, cy: y, r: rad });
     for (const o of WORLD.things) if (o.veg) { const d = T[o.veg.id]; WORLD.veg.push({ k: 't', id: o.veg.id, x: o.x, y: o.y, r: r() * 6.283, sc: 0.9 + r() * 0.2, sink: 0.1 }); }
     const near = (x, y, d) => WORLD.veg.some((v) => Math.hypot(v.x - x, v.y - y) < d) || WORLD.walls.some((w) => ('r' in w && Math.hypot(w.cx - x, w.cy - y) < w.r + d * 0.5) || (!('r' in w) && x > w.x0 - 0.3 && x < w.x1 + 0.3 && y > w.y0 - 0.3 && y < w.y1 + 0.3));
-    const okSpot = (x, y, pad) => !onFloor(x, y, pad) && !near(x, y, 0.9) && x > 0.5 && y > 0.5 && x < WORLD.w - 0.5 && y < WORLD.h - 0.5;
+    const okSpot = (x, y, pad) => !onFloor(x, y, pad) && !near(x, y, 0.9) && x > WORLD.tx0 + 0.5 && y > 0.5 && x < WORLD.tx1 - 0.5 && y < WORLD.h - 0.5;
     const flowering = ['BSH_RoseBush_S', 'BSH_Hydrangea_M', 'BSH_Azalea_M', 'BSH_Hibiscus_S', 'BSH_RoseBush_M'];
     const beds = ['FLW_Rose', 'FLW_Tulip', 'FLW_Lavender', 'FLW_Hydrangea', 'FLW_Lily', 'FLW_Daisy', 'FLW_Tulip'];
     // outside the town: the placement file (metres; x east, y north) -> map squares
@@ -460,6 +469,23 @@
     const inClear = (x, y, pad) => WORLD.clearRects.some((r) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad);
     WORLD.veg = WORLD.veg.filter((v) => !inClear(v.x, v.y, v.k === 't' ? 1.2 : 0.3));
     for (const g of WORLD.gardenVeg) if ((g.k === 't' ? T : Bu)[g.id]) WORLD.veg.push(g);
+    // (release 78, the owner: "along the side of road where the house are sittings - add pine trees or that tall thin
+    // trees"): a row of tall, slender cypresses with a few pines each side of the road in the west half, on the granite
+    // between the sidewalk and the gardens, every 4 squares (6 m), leaving the garden paths open
+    {
+      const doors = WORLD.doorways.filter((d) => d.house && WORLD.houses.includes(d.house) && d.house.y > 0 && d.house.y < 56);
+      const sp = ['VEG_Cypress_V04_TallSlender', 'VEG_Cypress_V04_TallSlender', 'VEG_Pine_V04_TallSlender', 'VEG_Cypress_V04_TallSlender', 'VEG_Cypress_V02_Mature'];
+      let n = 0;
+      for (const [y, northSide] of [[28 - 5.7 * M - 0.75, true], [28 + 5.7 * M + 0.75, false]]) {
+        for (let x = WORLD.tx0 + 2; x < 25; x += 4) {
+          if (doors.some((d) => (d.house.y < 28) === northSide && Math.abs(d.x - x) < 2.2)) continue;       // a garden's path to its gate
+          const id = sp[n++ % sp.length]; if (!T[id]) continue;
+          WORLD.veg.push({ k: 't', id, x, y, r: n * 2.39, sc: id.includes('Slender') ? 0.62 + (n % 3) * 0.05 : 0.8, sink: 0.1, street: true });
+        }
+      }
+    }
+    // (release 78) no tree on the town's pavement (the gardens' too) but the roadside row
+    WORLD.veg = WORLD.veg.filter((v) => v.k !== 't' || v.street || !(v.x > WORLD.tx0 - 0.5 && v.x < WORLD.tx1 + 0.5 && v.y > -0.5 && v.y < 56.5));
     // trunks and big bushes are solid
     for (const v of WORLD.veg) {
       if (v.k === 't' && !WORLD.things.some((o) => o.veg && o.x === v.x && o.y === v.y)) solid(v.id, v.x, v.y, Math.max(0.12, (T[v.id].trunk || 0.2) * M * v.sc + 0.08));
@@ -470,7 +496,7 @@
     WORLD.vegTown = (name, x, y) => {
       for (const b of boxes) if (x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1) return 0;
       for (const b of WORLD.vegBeds) if (Math.hypot(b.x - x, b.y - y) < b.r) return name === b.type ? 1.2 : 0;
-      return name === 'GRS_Lawn' ? 0.32 : name === 'GRS_Medium' ? 0.1 : name === 'GRS_Ornamental' ? 0.012 : name === 'FLW_Meadow' ? 0.015 : 0;
+      return 0;                                                       // (release 78: the town is paved: only its flower beds grow)
     };
     WORLD.onFloor = onFloor; WORLD.vegManifest = VEG.man; WORLD.vegDensity = VEG.dens; WORLD.vegDensityLayers = VEG.layers;
     grassMap(boxes);
@@ -481,25 +507,25 @@
   // town's soil) 80% of the ground is grass; the bare 20% lies in whole patches that never move. The landscape's ground
   // is painted grass from this map, and the grass blades stand on the same cells, so both agree everywhere.
   function grassMap(boxes) {
-    const N = 498, H = 124.5, out = new Uint8Array(N * N * 4), L = VEG.layers, dens = VEG.dens;
+    const N = 662, NY = 498, H = 165.5, HY = 124.5, out = new Uint8Array(N * NY * 4), L = VEG.layers, dens = VEG.dens;   // (release 78: 331 x 249 m)
     const gi = ['GRS_Lawn', 'GRS_Medium', 'GRS_TallWild', 'GRS_Meadow', 'GRS_Sparse', 'GRS_Dry', 'GRS_Tropical', 'GRS_Ornamental', 'GRS_Reeds'].map((n) => L.indexOf(n)).filter((i) => i >= 0);
     const di = L.indexOf('GRS_Dry'), NL = L.length, NP = 249;
     const h2 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = h2(i, j) + (h2(i + 1, j) - h2(i, j)) * fx, b = h2(i, j + 1) + (h2(i + 1, j + 1) - h2(i, j + 1)) * fx; return a + (b - a) * fy; };
     const sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-    const grow = new Float32Array(N * N), dry = new Float32Array(N * N), bare = new Float32Array(N * N);
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-      const X = -H + 0.25 + c * 0.5, Y = -H + 0.25 + r * 0.5, k = r * N + c;
+    const grow = new Float32Array(N * NY), dry = new Float32Array(N * NY), bare = new Float32Array(N * NY);
+    for (let r = 0; r < NY; r++) for (let c = 0; c < N; c++) {
+      const X = -H + 0.25 + c * 0.5, Y = -HY + 0.25 + r * 0.5, k = r * N + c, X0 = unwarpX(X);
       bare[k] = 0.62 * vn(X / 5.5 + 31, Y / 5.5 + 7) + 0.38 * vn(X / 2.1 + 3, Y / 2.1 + 51);        // patches about 3-6 m across
-      if (Math.abs(X) < 43 && Math.abs(Y) < 43) {                                                         // the town: its soil is lawn
+      if (Math.abs(X0) < 43 && Math.abs(Y) < 43) {                                                         // (the town, in the lessons' metres: the wider town)                                                         // the town: its soil is lawn
         const x = 28 + X * M, y = 28 - Y * M;
-        if (x < 0.3 || y < 0.3 || x > WORLD.w - 0.3 || y > WORLD.h - 0.3) continue;
+        if (x < WORLD.tx0 + 0.3 || y < 0.3 || x > WORLD.tx1 - 0.3 || y > WORLD.h - 0.3) continue;
         if (boxes.some((b) => x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1)) continue;
         if (WORLD.vegBeds.some((b) => Math.hypot(b.x - x, b.y - y) < b.r)) continue;
         if (onFloor(x, y, 0.12)) continue;
-        grow[k] = 1;
+        grow[k] = 0;                                                    // (release 78: the town is paved with granite, gardens too: no lawn)
       } else if (dens) {
-        const pc = Math.max(0, Math.min(NP - 1, Math.round(X + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
+        const pc = Math.max(0, Math.min(NP - 1, Math.round(X0 + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
         let s = 0; for (const i of gi) s += dens[o + i];
         grow[k] = sm(0.17, 0.3, s / 255); dry[k] = di >= 0 && s > 0 ? Math.min(1, dens[o + di] / s * 1.4) : 0;
         // (release 76) no grass under the water or on its wet edge (the river's banks, the pond's shallows)
@@ -507,10 +533,10 @@
       }
     }
     // the bare fifth: the lowest 20% of the patch noise over the growing ground
-    const vals = []; for (let k = 0; k < N * N; k += 7) if (grow[k] > 0.5) vals.push(bare[k]);
+    const vals = []; for (let k = 0; k < N * NY; k += 7) if (grow[k] > 0.5) vals.push(bare[k]);
     vals.sort((a, b) => a - b); const q = vals.length ? vals[Math.floor(vals.length * 0.2)] : 0;
-    for (let k = 0; k < N * N; k++) { out[k * 4] = Math.round(255 * grow[k] * sm(q - 0.012, q + 0.012, bare[k])); out[k * 4 + 1] = Math.round(255 * dry[k]); out[k * 4 + 3] = 255; }
-    WORLD.grassMap = { data: out, n: N, half: H };
+    for (let k = 0; k < N * NY; k++) { out[k * 4] = Math.round(255 * grow[k] * sm(q - 0.012, q + 0.012, bare[k])); out[k * 4 + 1] = Math.round(255 * dry[k]); out[k * 4 + 3] = 255; }
+    WORLD.grassMap = { data: out, n: N, ny: NY, half: H, halfY: HY };
   }
   // (release 69) boulders from the rock kit, scaled up (the game adjusts, not the asset): on the rocky ground, along the
   // canyon floor, at the mountains' feet
@@ -532,7 +558,7 @@
   // from the rock kit, sized to the water's numbers, half under the water
   function layRiverRocks(r) {
     for (const [X, Y, rad] of WORLD.riverRocks || []) {
-      const [x, y] = sqOf(X, Y), s = rad / 0.2;                                     // GRD_Rock_Small_D is 0.4 m across
+      const [x, y] = sqN(X, Y), s = rad / 0.2;                                     // GRD_Rock_Small_D is 0.4 m across
       const f = { id: 'GRD_Rock_Small_D', x, y, rot: r() * Math.PI * 2, s }; f.rect = footprint(f); WORLD.floors.push(f);
       WORLD.walls.push({ cx: x, cy: y, r: rad * M * 0.9 });
     }
@@ -593,7 +619,7 @@
     const r = rng(7), others = CHARS.filter((c) => c !== me);
     const list = others.length ? others : [me];
     for (let i = 0; i < Math.min(8, Math.max(3, list.length)); i++) {
-      const c = list[i % list.length], hx = 6 + r() * 44, hy = r() < 0.5 ? 28 + (r() - 0.5) * 1.4 : 6 + r() * 44;
+      const c = list[i % list.length], hx = TX(6 + r() * 44), hy = r() < 0.5 ? 28 + (r() - 0.5) * 1.4 : 6 + r() * 44;
       const w = { c, x: hx, y: hy, z: 0, vz: 0, face: r() * Math.PI * 2, move: 'stand', t: r() * 5, home: [hx, hy], goal: null, wait: r() * 2 };
       collide(w); walkers.push(w);
     }
@@ -601,7 +627,7 @@
   function stepWalker(w, dt) {
     w.t += dt;
     if (w.wait > 0) { w.wait -= dt; w.move = 'stand'; return; }
-    if (!w.goal) { const r = Math.random; w.goal = [Math.max(1, Math.min(WORLD.w - 1, w.home[0] + (r() - 0.5) * 16)), Math.max(1, Math.min(WORLD.h - 1, w.home[1] + (r() - 0.5) * 16))]; }
+    if (!w.goal) { const r = Math.random; w.goal = [Math.max(WORLD.tx0 + 1, Math.min(WORLD.tx1 - 1, w.home[0] + (r() - 0.5) * 16)), Math.max(1, Math.min(WORLD.h - 1, w.home[1] + (r() - 0.5) * 16))]; }
     const dx = w.goal[0] - w.x, dy = w.goal[1] - w.y, d = Math.hypot(dx, dy);
     if (d < 0.3) { w.goal = null; w.wait = 1 + Math.random() * 3; return; }
     const sp = speedOf(w.c, false), px = w.x, py = w.y;
@@ -751,7 +777,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=12');
+      const mod = await import('/static/draft-3d.js?v=14');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

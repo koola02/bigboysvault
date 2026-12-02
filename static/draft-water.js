@@ -19,10 +19,10 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
 
   async function loadAll() {
     const [meta, buf, tex, shore] = await Promise.all([
-      fetch(base + 'water_bodies.json?v=3').then((r) => r.json()),
-      fetch(base + 'water_bodies.bin?v=3').then((r) => r.arrayBuffer()),
+      fetch(base + 'water_bodies.json?v=4').then((r) => r.json()),
+      fetch(base + 'water_bodies.bin?v=4').then((r) => r.arrayBuffer()),
       WL.loadWaterTextures(base + 'tex/'),
-      new THREE.TextureLoader().loadAsync(base + 'shore_game.png?v=1'),
+      new THREE.TextureLoader().loadAsync(base + 'shore_game.png?v=2'),
     ]);
     shore.wrapS = shore.wrapT = THREE.ClampToEdgeWrapping;
     const geo = (e) => {
@@ -49,9 +49,9 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
     if (renderer && camera) try { renderer.compile(group, camera, scene); } catch (_) { /* compiled on first sight instead */ }   // ready before the world shows: no stutter the first time the sea comes into view
     // the ground under and beside the water: wet near it, caustics under it (the landscape's shader reads these)
     if (waterU && W.waterLevel) {
-      const n = W.waterMaps.size, d = new Uint16Array(n * n * 4), H = THREE.DataUtils.toHalfFloat;
-      for (let i = 0; i < n * n; i++) { d[i * 4] = H(W.waterLevel[i]); d[i * 4 + 1] = H(W.waterKind[i] / 3); d[i * 4 + 2] = 0; d[i * 4 + 3] = H(1); }
-      const lt = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); lt.magFilter = lt.minFilter = THREE.LinearFilter; lt.needsUpdate = true;
+      const nx = W.waterMaps.nx, ny = W.waterMaps.ny, d = new Uint16Array(nx * ny * 4), H = THREE.DataUtils.toHalfFloat;   // (release 78: 331 x 249)
+      for (let i = 0; i < nx * ny; i++) { d[i * 4] = H(W.waterLevel[i]); d[i * 4 + 1] = H(W.waterKind[i] / 3); d[i * 4 + 2] = 0; d[i * 4 + 3] = H(1); }
+      const lt = new THREE.DataTexture(d, nx, ny, THREE.RGBAFormat, THREE.HalfFloatType); lt.magFilter = lt.minFilter = THREE.LinearFilter; lt.needsUpdate = true;
       waterU.tWLvl.value = lt; waterU.tWCau.value = tex.caustics; waterU.uWOn.value = Q.caustics ? 2 : 1;
     }
   }

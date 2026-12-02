@@ -66,8 +66,8 @@ export function start(ctx) {
   if (W.hasTerrain) {
     // (release 69) the landscape replaces the flat soil: the soil stays only as the far ground outside the map's square,
     // just below the sea floor's edge (four strips round the landscape, so it never shows through the canyon or pond)
-    const half = 124 * 0.68, out = 400;
-    for (const [cx, cz, w, d] of [[28, 28 - half - out / 2, 2 * (half + out), out], [28, 28 + half + out / 2, 2 * (half + out), out], [28 - half - out / 2, 28, out, 2 * half], [28 + half + out / 2, 28, out, 2 * half]]) {
+    const half = 124 * 0.68, hx = 165 * 0.68, out = 400;                                  // (release 78: 41 m wider each way)
+    for (const [cx, cz, w, d] of [[28, 28 - half - out / 2, 2 * (hx + out), out], [28, 28 + half + out / 2, 2 * (hx + out), out], [28 - hx - out / 2, 28, out, 2 * half], [28 + hx + out / 2, 28, out, 2 * half]]) {
       const gg = new THREE.PlaneGeometry(w, d), uv = gg.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / span, (uv.getY(i) * d) / span);     // same texture size as the town's soil
       gg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(uv.count * 3).fill(0.9), 3));
@@ -84,12 +84,18 @@ export function start(ctx) {
   const ldT = (n, srgb) => { const t = TL.load(`/static/draft-ground/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   function splatMaterial() {
     const u = {};
-    for (const k of ['dirt', 'sand', 'rock', 'mud']) { u[`t_${k}`] = { value: ldT(`terrain_${k}_basecolor`, true) }; u[`n_${k}`] = { value: ldT(`terrain_${k}_normal`) }; }
+    for (const k of ['dirt', 'sand', 'rock', 'mud']) u[`t_${k}`] = { value: ldT(`terrain_${k}_basecolor`, true) };
+    // (release 78) the four surface normals packed two to a texture (XY each; Z rebuilt): a phone's 16 texture units hold
+    // the town's granite as well
+    u.n_ds = { value: ldT('terrain_normals_dirt_sand') }; u.n_rm = { value: ldT('terrain_normals_rock_mud') };
     // (release 71) the grass ground: where the grass map says grass, the soil is painted short grass (the same grass the
     // blades are, so the ground far away matches the blades near the player); the map's bare patches stay soil
     u.t_grass = { value: ldT('terrain_grass_basecolor', true) };
+    // (release 78, the owner: "Fill the town first with pavement stone granite"): the town's ground is the Ground Library's
+    // granite flags (GRD_Stone_Granite, the pavement piece's own surface), painted on the flat town (no pieces to overlap)
+    u.t_gran = { value: ldT('town_granite_basecolor', true) }; u.n_gran = { value: ldT('town_granite_normal') };
     const gm = W.grassMap || { data: new Uint8Array(4), n: 1 };
-    const gt = new THREE.DataTexture(gm.data, gm.n, gm.n, THREE.RGBAFormat); gt.magFilter = gt.minFilter = THREE.LinearFilter; gt.needsUpdate = true;
+    const gt = new THREE.DataTexture(gm.data, gm.n, gm.ny || gm.n, THREE.RGBAFormat); gt.magFilter = gt.minFilter = THREE.LinearFilter; gt.needsUpdate = true;
     u.t_gmask = { value: gt };
     const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
     m.onBeforeCompile = (sh) => {
@@ -97,11 +103,13 @@ export function start(ctx) {
       sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n  vSplat = splat; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
-uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_dirt, n_sand, n_rock, n_mud, t_grass, t_gmask;
+uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_ds, n_rm, t_grass, t_gmask, t_gran, n_gran;
+vec3 nUnpack(vec2 e) { vec2 v = e * 2.0 - 1.0; return vec3(e, sqrt(max(0.0, 1.0 - dot(v, v))) * 0.5 + 0.5); }
 uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
 float wWet = 0.0;
 varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
-vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 124.5, 41.1765 - vTP.z + 124.5) / 249.0).rg; }
+float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * (1.0 - smoothstep(40.8, 41.2, abs(m.y))); }   // the town: 162 x 82 m
+vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(331.0, 249.0)).rg; }   // (release 78: 331 x 249 m)
 vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
 vec4 tri(sampler2D t) { vec3 w = triW(), p = vTP / 8.0; return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
 float macro() { vec2 p = vTP.xz; return 0.9 + 0.06 * sin(p.x * 0.143 + 1.3) * sin(p.y * 0.116 + 0.4) + 0.05 * sin(p.x * 0.36 + p.y * 0.28 + 2.1) + 0.04 * sin(p.x * 0.061 - p.y * 0.088); }
@@ -113,11 +121,12 @@ vec4 splatAlbedo(vec2 uv) {
   c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
   c = mix(c, tri(t_rock), vSplat.b); c = mix(c, texture2D(t_mud, uv), vSplat.a);
   c.rgb *= macro();
+  c = mix(c, texture2D(t_gran, uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
   // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
   // where it is wet, in a band above the water (on the beach it breathes with the waves); under the water the sun's
   // light gathers into moving caustics, fading with depth
   if (uWOn > 0.5) {
-    vec4 wl = texture2D(tWLvl, vec2(vTP.x - 41.1765 + 124.5, 41.1765 - vTP.z + 124.5) / 249.0);
+    vec4 wl = texture2D(tWLvl, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(331.0, 249.0));
     if (wl.r > -50.0) {
       float above = vTP.y - wl.r, sea = 1.0 - smoothstep(0.34, 0.5, wl.g);
       float reach = mix(0.16, 0.3, sea) + sea * 0.14 * (0.5 + 0.5 * sin(uWT * 0.78 + vTP.x * 0.05 + vTP.z * 0.02));
@@ -134,15 +143,17 @@ vec4 splatAlbedo(vec2 uv) {
 }
 vec3 splatNormal(vec2 uv) {
   vec3 n = mix(texture2D(normalMap, uv).xyz, vec3(0.5, 0.5, 1.0), smoothstep(0.3, 0.7, grassAt().r) * 0.7);
-  n = mix(n, texture2D(n_dirt, uv).xyz, vSplat.r); n = mix(n, texture2D(n_sand, uv).xyz, vSplat.g);
-  n = mix(n, mix(vec3(0.5, 0.5, 1.0), texture2D(n_rock, uv).xyz, 0.3 + 0.7 * triW().y), vSplat.b); n = mix(n, texture2D(n_mud, uv).xyz, vSplat.a);
+  vec4 nDS = texture2D(n_ds, uv), nRM = texture2D(n_rm, uv);
+  n = mix(n, nUnpack(nDS.rg), vSplat.r); n = mix(n, nUnpack(nDS.ba), vSplat.g);
+  n = mix(n, mix(vec3(0.5, 0.5, 1.0), nUnpack(nRM.rg), 0.3 + 0.7 * triW().y), vSplat.b); n = mix(n, nUnpack(nRM.ba), vSplat.a);
+  n = mix(n, texture2D(n_gran, uv).xyz, paved());                                   // (release 78) the town's granite
   return n;
 }
 void main() {`)
         // (the shader still holds its #include lines here: the three chunks are swapped for the blended versions)
         .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = splatAlbedo( vMapUv ); diffuseColor *= sampledDiffuseColor;')
         .replace('#include <normal_fragment_maps>', 'vec3 mapN = splatNormal( vNormalMapUv ) * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( roughness, 0.55, vSplat.a ), 0.3, wWet );');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( mix( roughness, 0.55, vSplat.a ), 0.3, wWet ), 0.82, paved() );');
     };
     return m;
   }
@@ -151,7 +162,7 @@ void main() {`)
       const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
     }
-    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=4');
+    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=5');
     src.scene.updateMatrixWorld(true);
     const mat = splatMaterial(), chunks = new Map(), land = new THREE.Group();
     land.scale.setScalar(MSQ); land.position.set(28, 0, 28); scene.add(land);   // metres -> squares; the town's centre on square 28, 28
@@ -402,7 +413,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=6')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=7')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
@@ -419,7 +430,7 @@ void main() {`)
 
   // (release 76) the water (Draft Game Assets/Water Library, Water Tutorials W01-W11): loaded with the plants, before the world shows
   const waterReady = !W.waterLevel ? Promise.resolve() : (async () => {
-    const mod = await import('/static/draft-water.js?v=1');
+    const mod = await import('/static/draft-water.js?v=2');
     const w = mod.startWater({ scene, W, waterU, renderer, camera, quality: 'medium', MSQ });
     await w.loadAll(); water = w;
   })().catch((e) => console.warn('water', e));
