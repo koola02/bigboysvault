@@ -16,7 +16,7 @@ import * as THREE from 'three';
 // around the square"): the European Commercial Library's buildings share this renderer and one set of texture arrays with
 // the bungalows (32 layers: the bungalow materials, then limestone, brick, slate, zinc, canvas, varnished wood, terrazzo,
 // checker tiles and the sign atlas). Buildings have storeys: inside, the cut follows the floor the player stands on.
-const BASE = '/static/draft-houses/', VV = 4, BAND = 5, INNER_FAR = 12;
+const BASE = '/static/draft-houses/', VV = 6, BAND = 5, INNER_FAR = 12;
 const BAYER = `float hsBayer(vec2 p) { ivec2 q = ivec2(mod(p, 4.0)); int i = q.x + q.y * 4;
   float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return (m[i] + 0.5) / 16.0; }
 `;
@@ -97,6 +97,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   }
   function glassMaterial(lvl) {
     const m = new THREE.MeshStandardMaterial({ color: 0x1c2a30, roughness: 0.06, metalness: 0.0, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.4 });
+    m.userData.llGlass = true;          // (release 83, Street & Window Lighting L05) its glow comes from its window's light (draft-lights.js)
     const ls = { value: new THREE.Vector4(-100, 1e6, 1, BAND) }; m.userData.ls = ls;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni, { uLs: ls });
@@ -109,16 +110,19 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
   #else
     vHsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #endif`);
-      // at night the windows glow warm from inside (the far ones a little more, so a lit village reads from afar)
+      // at night a window glows only if its room is lit: the glow is its window light's (draft-lights.js llWin), a lit
+      // room's colour and strength; a faint sky-dark tint otherwise (release 83: no more whole facades glowing alike)
       sh.fragmentShader = 'uniform float uNight; uniform vec4 uCutBox; uniform float uCutY, uLowY, uAnim; uniform vec4 uSide; varying vec3 vHsW; varying vec2 vShow;\n' + BAYER + sh.fragmentShader
         .replace('void main() {', `void main() {
   { float vb = hsBayer(gl_FragCoord.xy); if (vb < vShow.x || vb >= vShow.y) discard; }
   ${CUT}
   if (inCut && hw.y > hsTop) discard;`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * uNight * 0.9;`)
+  totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * uNight * 0.03;`)
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-  gl_FragColor.a = mix(gl_FragColor.a, 0.92, uNight * 0.85);`);
+  #ifdef LL_ON
+    gl_FragColor.a = mix(gl_FragColor.a, mix(0.5, 0.88, smoothstep(8.0, 20.0, length(cameraPosition - vLLPos))), clamp(dot(llWin, vec3(0.6)), 0.0, 1.0));
+  #endif`);
     };
     m.customProgramCacheKey = () => 'hs-glass';
     return m;
@@ -137,7 +141,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
         .replace('void main() {', `void main() {
   ${CUT}
   if (inCut && hw.y > hsTop) discard;`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 + uNight * 9.0;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= 1.0 + uNight * 4.0;');     // (release 83: 4, was 9: the shade glows, the light itself lights the room)
     };
     m.customProgramCacheKey = () => 'hs-glow';
     return m;
@@ -262,7 +266,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     for (const o of shown) { o.visible = false; o.count = 0; }
   }
   // ------------------------------------------------------------------ every frame
-  let cutHouse = null, acc = 1, shown = null, anim = 0, lastFloor = 0;
+  let cutHouse = null, acc = 1, shown = null, anim = 0, lastFloor = 0, cutaway = false;      // (release 83: the cut-away is a choice; the room camera needs none)
   const frus = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), tmp = new THREE.Vector3();
   function assign(camPos, camera) {
     if (camera) { camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frus.setFromProjectionMatrix(pm); }
@@ -277,6 +281,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
           for (const im of G.lv[l] || []) if (!im.userData.inner) im.setMatrixAt(cnt[l], h.m4); cnt[l]++;
         }
         // the inside (rooms, furniture, lamps): only within 12 squares of the camera, or the house you're in
+        // (the house you're in: its inside always drawn)
         if (d < INNER_FAR || h === cutHouse || h === shown) { for (const im of G.lv[0] || []) if (im.userData.inner) im.setMatrixAt(ci, h.m4); ci++; }
       }
       for (let l = 0; l < 3; l++) for (const im of G.lv[l] || []) { const n = im.userData.inner ? ci : cnt[l]; im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; }
@@ -298,8 +303,9 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     W.insideHouse = cutHouse;                 // (the plants clear the air above the house you're in)
     // (release 82, IC05) the cut eases in as you enter (the roof and storeys above fade, the walls on the camera's side
     // come down) and out as you leave; a house's cut stays shown until it has faded, then the next one's begins
-    if (shown !== cutHouse && (!shown || anim < 0.01)) { shown = cutHouse; anim = 0; }
-    const goal = shown && shown === cutHouse ? 1 : 0;
+    const cutFor = cutaway ? cutHouse : null;
+    if (shown !== cutFor && (!shown || anim < 0.01)) { shown = cutFor; anim = 0; }
+    const goal = shown && shown === cutFor ? 1 : 0;
     anim += (goal - anim) * (1 - Math.exp(-dt / 0.16)); if (goal === 0 && anim < 0.01) anim = 0;
     if (shown) {
       const b = shown.box; uni.uCutBox.value.set(b[0], b[1], b[2], b[3]);
@@ -316,7 +322,7 @@ export function startHouses({ scene, W, renderer, gltfLoader }) {
     for (const m of mats.solid) if (m.side !== side) { m.side = side; m.needsUpdate = true; }
   }
   return {
-    loadAll, update, inside: () => cutHouse, cutState: () => ({ house: shown && shown.id, anim, cutY: uni.uCutY.value, lowY: uni.uLowY.value }), _groups: groupsByDesign, _mats: () => mats, _uni: uni,
+    loadAll, update, prewarm, setCutaway: (v) => { cutaway = !!v; }, inside: () => cutHouse, cutState: () => ({ house: shown && shown.id, anim, cutY: uni.uCutY.value, lowY: uni.uLowY.value }), _groups: groupsByDesign, _mats: () => mats, _uni: uni,
     stats: () => ({ designs: designs.size, houses: (W.houses || []).length, props: (W.houseProps || []).length, meshes: groupsByDesign.reduce((n, G) => n + G.lv.flat().filter((m) => m && m.visible).length, 0), doors: doors.length }),
   };
 }

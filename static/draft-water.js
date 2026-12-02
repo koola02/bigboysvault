@@ -41,6 +41,7 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
       far: WL.farWaterMaterial(tex, Q, { deep: C.sea.deep, shallow: C.sea.deep }),
     };
     for (const k of ['far', 'sea', 'pond', 'river']) {
+      if (mats[k] && mats[k].userData) mats[k].userData.noOcc = true;          // (release 83) the water never turns see-through
       const m = new THREE.Mesh(geo(B[k]), mats[k]); m.name = 'water_' + k;
       m.renderOrder = k === 'far' ? 0 : 2;                                      // the water after the solid world, as W10.3
       group.add(m); meshes[k] = m;

@@ -263,7 +263,7 @@
   // roof lifts away there). The houses sit on the highest ground under them; their stone or concrete footings reach down
   // to meet lower ground. Gardens (fences, hedges, paths, flowers, garden pieces) settle each one into its place.
   const HOUSE = { man: null };
-  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=4').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
+  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=6').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
   WORLD.houses = []; WORLD.houseProps = []; WORLD.decks = []; WORLD.clearRects = []; WORLD.noGrass = []; WORLD.doorways = []; WORLD.gardenVeg = []; WORLD.vegBeds = [];
   // a house's metres (x right, y back; its front faces -y) -> map squares, for a house at (h.x, h.y) turned h.rot
   // (radians about up, 0 = facing south, the map's +y; pi/2 = facing east)
@@ -283,6 +283,10 @@
     h.hints = (plan.info.hints || []).map(([x, y, F, k]) => { const [mx, my] = toMap(h, x, y); return [mx, my, h.base + F * M, k]; });
     h.rooms = (plan.info.rooms || []).map((r) => Object.assign(rectToMap(h, r[0], r[1], r[2], r[3]), { z: h.base + r[4] * M, kind: r[5] }));
     h.levels = (plan.info.levels || []).map((l) => h.base + l * M);
+    // (release 83) the window panes, for the room camera only: it must not slip out through a window (a French window onto
+    // a balcony has no wall piece - the player walks through it - but the camera stays in the room)
+    h.glass = (plan.windows || []).map(([x, y, z0, z1, wd, nx]) => { const ax = Math.abs(nx) > 0.5, hw = wd / 2 + 0.05;
+      return Object.assign(rectToMap(h, ax ? x - 0.12 : x - hw, ax ? x + 0.12 : x + hw, ax ? y - hw : y - 0.12, ax ? y + hw : y + 0.12), { thin: true, kind: 'glass', house: h, zmin: h.base + z0 * M, zmax: h.base + z1 * M }); });
     for (const f of plan.floors) { const r = rectToMap(h, f[0], f[1], f[2], f[3]); WORLD.decks.push(Object.assign(r, { h: h.base + f[4] * M, kind: f[5] })); }
     h.inside = plan.inside.map((r) => { const q = rectToMap(h, r[0], r[1], r[2], r[3]); return [q.x0, q.x1, q.y0, q.y1]; });
     // (release 79) a building in a row: its cut-away stops at its own side walls (padded, it would open the neighbours'
@@ -679,9 +683,10 @@
   // (release 73) the sky: a clock (Time Of Day jumps it), how long a day lasts, the weather
   const TOD = { dawn: 5.6, day: 10.5, sunset: 18.9, night: 22.5 };
   const opt = { walkers: SAVED.walkers !== false, grid: !!SAVED.grid, tod: TOD[SAVED.tod] != null ? SAVED.tod : 'day',
-    sky: { speed: [0, 48, 24, 6].includes(SAVED.daylen) ? SAVED.daylen : 24, weather: ['clear', 'fair', 'cloudy', 'overcast', 'hazy'].includes(SAVED.weather) ? SAVED.weather : 'fair', jump: TOD[SAVED.tod] ?? TOD.day }, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1) };   // (release 82) camera speed
+    sky: { speed: [0, 48, 24, 6].includes(SAVED.daylen) ? SAVED.daylen : 24, weather: ['clear', 'fair', 'cloudy', 'overcast', 'hazy'].includes(SAVED.weather) ? SAVED.weather : 'fair', jump: TOD[SAVED.tod] ?? TOD.day }, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1),   // (release 82) camera speed
+    indoorView: SAVED.indoorView === 'cutaway' ? 'cutaway' : 'room' };   // (release 83) inside: the room camera under the ceiling, or the cut-away view
   let me = CHARS.find((c) => c.id === SAVED.char) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ walkers: opt.walkers, grid: opt.grid, tod: opt.tod, daylen: opt.sky.speed, weather: opt.sky.weather, char: me.id, camSens: opt.camSens })); } catch (_) { /* private browsing */ } };
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ walkers: opt.walkers, grid: opt.grid, tod: opt.tod, daylen: opt.sky.speed, weather: opt.sky.weather, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player and the walkers
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: Math.PI / 2, move: 'stand', t: 0 };
@@ -838,6 +843,7 @@
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
     row('Time Of Day', seg([['dawn', 'Dawn'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']], () => (view3d ? view3d.skyPeriod() : opt.tod), (v) => { opt.tod = v; opt.sky.jump = TOD[v]; if (view3d) view3d.refresh(); }));
     row('Day Length', seg([[0, 'Still'], [48, '48 Min'], [24, '24 Min'], [6, '6 Min']], () => opt.sky.speed, (v) => { opt.sky.speed = v; if (view3d) view3d.refresh(); }));
+    row('Indoor View', seg([['room', 'Room'], ['cutaway', 'Cutaway']], () => opt.indoorView, (v) => { opt.indoorView = v; }));   // (release 83) under the ceiling, or opened up from above
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
     row('Weather', seg([['clear', 'Clear'], ['fair', 'Fair'], ['cloudy', 'Cloudy'], ['overcast', 'Overcast'], ['hazy', 'Hazy']], () => opt.sky.weather, (v) => { opt.sky.weather = v; if (view3d) view3d.refresh(); }));
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
@@ -861,7 +867,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=18');
+      const mod = await import('/static/draft-3d.js?v=20');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

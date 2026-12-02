@@ -4,7 +4,8 @@
 // (front, back, sides and between). A thing with a 3D model (.glb) is that model, its walk, run and idle played.
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=11';
+import { createLights } from '/static/draft-lights.js?v=8';
+import { createCameraRig } from '/static/draft-camera.js?v=13';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -63,7 +64,7 @@ export function start(ctx) {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: ld('basecolor', true), normalMap: ld('normal'), roughnessMap: orm, aoMap: orm, vertexColors: true, roughness: 1, metalness: 0 }));
   }
-  ground.rotation.x = -Math.PI / 2; ground.position.set(W.w / 2, 0, W.h / 2);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(W.w / 2, 0, W.h / 2); ground.material.userData.noOcc = true;
   if (W.hasTerrain) {
     // (release 69) the landscape replaces the flat soil: the soil stays only as the far ground outside the map's square,
     // just below the sea floor's edge (four strips round the landscape, so it never shows through the canyon or pond)
@@ -101,7 +102,8 @@ export function start(ctx) {
     const gm = W.grassMap || { data: new Uint8Array(4), n: 1 };
     const gt = new THREE.DataTexture(gm.data, gm.n, gm.ny || gm.n, THREE.RGBAFormat); gt.magFilter = gt.minFilter = THREE.LinearFilter; gt.needsUpdate = true;
     u.t_gmask = { value: gt };
-    const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
+    const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });
+    m.userData.noOcc = true;          // (release 83) the ground never turns see-through   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, waterU);
       sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
@@ -295,6 +297,9 @@ void main() {`)
     const wrap = new THREE.Group(); wrap.add(obj); return wrap;
   }
   const thingsGroup = new THREE.Group(); scene.add(thingsGroup);
+  // (release 83) the local lights: lamps, lanterns, lit windows and room lights that light the world (draft-lights.js)
+  const lights = createLights({ W, M: 0.68 });
+  let night = 0, patchAcc = 0, bulbs = [];
   for (const o of W.things) {
     if (o.veg) continue;                     // (release 70) a garden tree: drawn by the vegetation module below
     const t = o.t, at = new THREE.Group();
@@ -335,12 +340,9 @@ void main() {`)
       p.sprite = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: p.tex, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }));
       p.sprite.rotation.order = 'YXZ';
       p.root.add(p.sprite);
-      // (release 82, IC07) the player's silhouette: drawn only where something stands in front of them (a wall, a door,
-      // a piece of furniture), faint and blue, so they are never lost behind it
-      if (e === P) {
-        p.ghost = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: p.tex, alphaTest: 0.5, transparent: true, opacity: 0.5, color: 0x9cc8ff, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-        p.ghost.rotation.order = 'YXZ'; p.ghost.renderOrder = 20; p.root.add(p.ghost);
-      }
+      // (release 83) no silhouette any more: release 82 drew the player faintly through whatever stood in front of them -
+      // through a sofa or a table it looked as if they walked through it. Tall things in the way turn see-through instead
+      // (the see-through tube); low furniture hides the legs, as it really would.
     }
     scene.add(p.root);
     return p;
@@ -349,13 +351,18 @@ void main() {`)
     const e = p.e, c = e.c;
     p.root.position.set(e.x, e.floor != null ? e.floor : W.heightAt(e.x, e.y, W.terrainAt(e.x, e.y)), e.y);   // on the kerb, sidewalk, plaza or boardwalk; (release 79) or the floor of the storey they're on
     if (p.sprite) {
-      // turned fully to the camera (leaning back as it looks down), with the sheet's row for its height
-      // (release 82, IC07: the fix for walls "eating" the character) the flat picture is drawn nearer the camera, shrunk
-      // by the same ratio, so it looks exactly the same on screen but no longer leans into the wall behind the player
-      const R = p.root.position, cx = camera.position.x - R.x, cy = camera.position.y - R.y, cz = camera.position.z - R.z, D = Math.hypot(cx, cy, cz);
-      const sh = Math.min(c.size * 0.9, D * 0.45), f = D > 1e-3 ? (D - sh) / D : 1;
-      for (const m of p.ghost ? [p.sprite, p.ghost] : [p.sprite]) {
-        m.position.set(cx * (1 - f), cy * (1 - f) + (e.z || 0) * f, cz * (1 - f)); m.scale.setScalar(f); m.rotation.y = yaw; m.rotation.x = -pitch;
+      // (release 83) the people are flat pictures (unlit): tinted by the night and by the lights they stand in
+      { const R = p.root.position, l = lights.sample(R.x, R.y + c.size * 0.55, R.z), amb = 1 - 0.66 * night, v = Math.min(1.12, amb + l * 0.85);
+        p.sprite.material.color.setRGB(Math.min(1.15, amb + l * 0.95), Math.min(1.1, amb + l * 0.78), Math.min(1.05, amb + l * 0.6)); void v; }
+      // (release 83, the owner: "Walls and furnitures shouldnt be passable") the picture stands UPRIGHT at the player's
+      // feet, turned to the camera, and stretched by 1 / cos(pitch) so it looks the same height on screen as a picture
+      // leaning back to face a camera looking down. Release 82 leaned it back and pulled it towards the camera so the
+      // wall behind could not cut it - which drew the player over the table, bed or wall in front of them, as if they
+      // walked through it. Upright, it sits at its true depth: what is in front covers it (the see-through tube and the
+      // silhouette take care of that), and it can never reach into the wall behind.
+      const st = 1 / Math.max(0.36, Math.cos(Math.min(1.2, Math.max(0, pitch))));
+      for (const m of [p.sprite]) {
+        m.position.set(0, e.z || 0, 0); m.scale.set(1, st, 1); m.rotation.y = yaw; m.rotation.x = 0;
       }
       // the facing seen from the camera: right of the screen, and towards the camera ("down" on the sheet)
       const fx = Math.cos(e.face), fz = Math.sin(e.face), right = fx * Math.cos(yaw) - fz * Math.sin(yaw), toward = fx * Math.sin(yaw) + fz * Math.cos(yaw);
@@ -391,16 +398,18 @@ void main() {`)
     get pitch() { return rig.user.pitch; }, set pitch(v) { rig.snap({ pitch: v }); },
     get dist() { return rig.user.dist; }, set dist(v) { rig.snap({ dist: v }); },
   };
-  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0;
+  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0, pinched = false;
   // one finger or the mouse turns the camera (after a few pixels, so a tap never jolts it); two fingers pinch to zoom
-  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (pts.size === 2) { pinched = true; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const onMove = (e) => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 1) { moved += Math.hypot(e.clientX - px, e.clientY - py); if (moved > 4) rig.rotate(e.clientX - px, e.clientY - py); }
+    // (release 83) one finger moves the camera (after a few pixels, so a tap never jolts it) - but not the finger left
+    // down after a pinch, until every finger is lifted
+    if (pts.size === 1 && !pinched) { moved += Math.hypot(e.clientX - px, e.clientY - py); if (moved > 4) rig.rotate(e.clientX - px, e.clientY - py); }
     else if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()], d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); rig.zoom(pinch0 / d); pinch0 = d; }
   };
-  const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
+  const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (pts.size === 0) pinched = false; };
   const onWheel = (e) => { e.preventDefault(); rig.zoom(e.deltaY > 0 ? 1.1 : 0.9); };
   const held = new Set();
   const onKey = (e) => { const k = e.key.toLowerCase(); if (k === 'q' || k === 'e') { if (e.type === 'keydown') held.add(k); else held.delete(k); } };
@@ -449,7 +458,7 @@ void main() {`)
   // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
   // before the world shows
   const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=9')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=13')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
     await h.loadAll(); houses = h;
@@ -457,7 +466,7 @@ void main() {`)
 
   // (release 76) the water (Draft Game Assets/Water Library, Water Tutorials W01-W11): loaded with the plants, before the world shows
   const waterReady = !W.waterLevel ? Promise.resolve() : (async () => {
-    const mod = await import('/static/draft-water.js?v=2');
+    const mod = await import('/static/draft-water.js?v=3');
     const w = mod.startWater({ scene, W, waterU, renderer, camera, quality: 'medium', MSQ });
     await w.loadAll(); water = w;
   })().catch((e) => console.warn('water', e));
@@ -469,11 +478,21 @@ void main() {`)
     if (held.has('e')) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     // (release 82) the rig places the camera: the room's preset, eased; clear of other buildings; never in a hill or the water
     view = rig.update(dt, houses ? houses.inside() : null);
+    // (release 83) the see-through tube: from the camera to the player's chest. Only above 0.7 squares (1 m) over their
+    // floor: a table, sofa, bed or counter in front stays solid and hides their legs, as it really would (dissolving it
+    // drew the player standing in the furniture); a wall in the way opens above that height
+    lights.occlude(camera.position, P.x, view.target[1], P.y, (P.floor != null ? P.floor : W.heightAt(P.x, P.y)) + 0.7);
     for (const b of billboards) { b.rotation.y = view.yaw; b.rotation.x = b.userData.upright ? 0 : -view.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
     if (veg) veg.update(dt, camera.position, P, camera);
+    night = sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0);
+    lights.update(dt, camera.position, P, night);
+    // (release 83) materials loaded late (a lamp's model) receive the lights too; lamp bulbs glow at night, dimly by day
+    patchAcc += dt; if (patchAcc > 2) { patchAcc = 0; lights.patchScene(scene); bulbs = []; thingsGroup.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.emissive && m.emissive.getHex() && m.userData.e0 == null) { m.userData.e0 = m.emissiveIntensity; } if (o.material) for (const m of [].concat(o.material)) if (m.userData.e0 != null) bulbs.push(m); }); }
+    { const on = lights.U.uLLOn.value; for (const m of bulbs) m.emissiveIntensity = m.userData.e0 * (0.25 + 1.1 * on); }
+    if (houses && houses.setCutaway) houses.setCutaway(opt.indoorView === 'cutaway');
     if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
     if (water) water.update(dt, sky ? sky.env() : null);
     renderer.render(scene, camera);
@@ -490,5 +509,5 @@ void main() {`)
   }
   void W0; void H0;
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady]), waterStats: () => (water ? water.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady]).then(() => { lights.patchScene(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
