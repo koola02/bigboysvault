@@ -141,7 +141,7 @@
   // the game draft map if necessary"): the town (still 56 squares, flat) sits in the middle of a 248 m landscape made in
   // Ground Tutorials 12-17: rolling hills and mountains to the north, a plateau with rocky ground, steep hills and a
   // canyon to the east, desert dunes and forest ground to the west, the beach and a cliff coast to the south, a river
-  // bed and a pond basin (no water yet). Its ground blends soil, dirt, sand, rock and mud by terrain (draft-3d.js).
+  // bed and a pond basin (water since release 76). Its ground blends soil, dirt, sand, rock and mud by terrain (draft-3d.js).
   // Heights come from terrain_heights.bin: 249 x 249 metres (row 0 = the south edge, column 0 = the west edge, 1 m
   // apart, the town's centre in the middle). The map now runs 80 squares (118 m) out from the town's centre each way.
   const TER = { n: 249, half: 124, h: null };
@@ -166,8 +166,24 @@
       VEG.man = man; VEG.place = place;
       if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
     });
-  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null))
+  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=4').then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => { if (b && b.byteLength === TER.n * TER.n * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
+  // Release 76 (the owner: "The waters are not yet live on game draft - please fix"): the sea, the river and the pond (Water
+  // Library, Water Tutorials W01-W11; drawn by draft-water.js). The water's level map (249 x 249 metres like the heights,
+  // -99 where there is none) says how deep the water is anywhere: wading is slow, deep water can't be entered, the camera
+  // stays above it, no wild plant stands in it.
+  const WAT = { n: 249, half: 124 };
+  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=3').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
+    .then(([lv, kd, wb]) => {
+      if (!lv || !kd || lv.byteLength !== WAT.n * WAT.n * 4) return;
+      WORLD.riverRocks = (wb && wb.bodies && wb.bodies.river && wb.bodies.river.rocks) || [];
+      WORLD.waterLevel = new Float32Array(lv); WORLD.waterKind = new Uint8Array(kd); WORLD.waterMaps = { size: WAT.n, half: WAT.half };
+      WORLD.waterAt = (x, y) => {                                     // the water's surface under a point, in squares (null: no water near)
+        const c = Math.round((x - 28) / M + WAT.half), r = Math.round(WAT.half - (y - 28) / M);
+        if (c < 0 || r < 0 || c >= WAT.n || r >= WAT.n) return null;
+        const l = WORLD.waterLevel[r * WAT.n + c]; return l > -50 ? l * M : null;
+      };
+    });
   const footprint = (f) => {           // a floor's walkable rectangle in map squares (rotation in quarter turns)
     const [w, d, , ox, , edge] = PIECE[f.id], c = Math.cos(f.rot), s = Math.sin(f.rot);
     const hw = Math.max(0, w / 2 - edge) * M, hd = Math.max(0, d / 2 - edge) * M, cx = f.x + ox * M * c, cy = f.y - ox * M * s;
@@ -358,7 +374,7 @@
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
-    layFloors(); layRocks(rng(69));
+    layFloors(); layRocks(rng(69)); layRiverRocks(rng(76));
     // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
     placeHouses();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
@@ -435,6 +451,8 @@
       if (p.layer === 'beach_palms' && def.lean != null) rot = -def.lean + (r() - 0.5) * 1.1;     // palms lean out over the beach (south)
       WORLD.veg.push({ k: p.k, id: p.id, x, y, r: rot, sc: p.sc, sink: p.sink });
     }
+    // (release 76) no wild plant stands in the water or at its very edge
+    if (WORLD.waterAt) WORLD.veg = WORLD.veg.filter((v) => { const l = WORLD.waterAt(v.x, v.y); return l == null || WORLD.terrainAt(v.x, v.y) - l > 0.12 * M; });
     // (release 75) the houses' plots are cleared of wild plants; the gardens' own plants go in
     const inClear = (x, y, pad) => WORLD.clearRects.some((r) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad);
     WORLD.veg = WORLD.veg.filter((v) => !inClear(v.x, v.y, v.k === 't' ? 1.2 : 0.3));
@@ -481,6 +499,8 @@
         const pc = Math.max(0, Math.min(NP - 1, Math.round(X + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
         let s = 0; for (const i of gi) s += dens[o + i];
         grow[k] = sm(0.17, 0.3, s / 255); dry[k] = di >= 0 && s > 0 ? Math.min(1, dens[o + di] / s * 1.4) : 0;
+        // (release 76) no grass under the water or on its wet edge (the river's banks, the pond's shallows)
+        if (grow[k] > 0 && WORLD.waterAt) { const x = 28 + X * M, y = 28 - Y * M, l = WORLD.waterAt(x, y); if (l != null) grow[k] *= sm(0.06, 0.2, (WORLD.terrainAt(x, y) - l) / M); }
       }
     }
     // the bare fifth: the lowest 20% of the patch noise over the growing ground
@@ -504,6 +524,15 @@
     for (let k = 0; k < 16; k++) put(62 + r() * 22, 6 + r() * 26, 1.6 + r() * 2.2);
     for (let k = 0; k < 14; k++) { const Y = -100 + k * 15 + r() * 6; put(canyonX(Y) + (r() - 0.5) * 7, Y, 1.4 + r() * 2); }
     for (let k = 0; k < 10; k++) { let X = -60 + r() * 120; if (Math.abs(X) < 12) X += X < 0 ? -12 : 12; put(X, 80 + r() * 8, 2 + r() * 2.5); }
+  }
+  // (release 76) the rocks the river breaks round (the water's foam collars and wakes are drawn round these): small rocks
+  // from the rock kit, sized to the water's numbers, half under the water
+  function layRiverRocks(r) {
+    for (const [X, Y, rad] of WORLD.riverRocks || []) {
+      const [x, y] = sqOf(X, Y), s = rad / 0.2;                                     // GRD_Rock_Small_D is 0.4 m across
+      const f = { id: 'GRD_Rock_Small_D', x, y, rot: r() * Math.PI * 2, s }; f.rect = footprint(f); WORLD.floors.push(f);
+      WORLD.walls.push({ cx: x, cy: y, r: rad * M * 0.9 });
+    }
   }
   function collide(e) {
     for (const w of WORLD.walls) {
@@ -532,6 +561,16 @@
       else { e.x = ox; e.y = oy; }
     }
     if (rise(e.x, e.y) > SLOW_CLIMB) { e.x = ox + (e.x - ox) * 0.55; e.y = oy + (e.y - oy) * 0.55; }
+    // (release 76) water: wading through shallow water is slow; deeper than 0.85 m can't be entered (Ground Tutorials 16.4)
+    if (WORLD.waterAt) {
+      const deep = (x, y) => { const l = WORLD.waterAt(x, y); return l == null ? -1 : (l - WORLD.terrainAt(x, y)) / M; }, d0 = deep(ox, oy);
+      if (deep(e.x, e.y) > 0.85 && deep(e.x, e.y) > d0) {
+        if (deep(e.x, oy) <= Math.max(0.85, d0) && Math.abs(e.x - ox) > 1e-4) e.y = oy;
+        else if (deep(ox, e.y) <= Math.max(0.85, d0) && Math.abs(e.y - oy) > 1e-4) e.x = ox;
+        else { e.x = ox; e.y = oy; }
+      }
+      if (deep(e.x, e.y) > 0.25) { e.x = ox + (e.x - ox) * 0.6; e.y = oy + (e.y - oy) * 0.6; }
+    }
   }
 
   // ------------------------------------------------------------------ what is kept between visits
@@ -709,7 +748,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=11');
+      const mod = await import('/static/draft-3d.js?v=12');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -732,7 +771,7 @@
   }
   $('dgWho').textContent = me.name;
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
-  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady, housesReady]).then(() => {
+  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady, housesReady, waterReady]).then(() => {
     buildWorld(); makeWalkers();
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });

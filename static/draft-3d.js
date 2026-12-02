@@ -10,6 +10,11 @@ export function start(ctx) {
   let veg = null;                           // (release 70) the vegetation module, once loaded
   let sky = null;                           // (release 73) the sky module, once loaded
   let houses = null;                        // (release 75) the bungalows, once loaded
+  let water = null;                         // (release 76) the sea, the river and the pond, once loaded
+  // (release 76) what the landscape's shader needs from the water: the water's level map (wet ground beside it), the
+  // caustics texture (light patterns under it), the time and the sun. Filled in once the water has loaded.
+  const blankT = new THREE.DataTexture(new Uint8Array(4), 1, 1); blankT.needsUpdate = true;
+  const waterU = { tWLvl: { value: blankT }, tWCau: { value: blankT }, uWT: { value: 0 }, uWSun: { value: new THREE.Color(0, 0, 0) }, uWOn: { value: 0 } };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -88,11 +93,13 @@ export function start(ctx) {
     u.t_gmask = { value: gt };
     const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u, waterU);
       sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n  vSplat = splat; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
 uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_dirt, n_sand, n_rock, n_mud, t_grass, t_gmask;
+uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
+float wWet = 0.0;
 varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
 vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 124.5, 41.1765 - vTP.z + 124.5) / 249.0).rg; }
 vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
@@ -105,7 +112,25 @@ vec4 splatAlbedo(vec2 uv) {
   c.rgb = mix(c.rgb, gc, smoothstep(0.3, 0.7, g.r));
   c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
   c = mix(c, tri(t_rock), vSplat.b); c = mix(c, texture2D(t_mud, uv), vSplat.a);
-  c.rgb *= macro(); return c;
+  c.rgb *= macro();
+  // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
+  // where it is wet, in a band above the water (on the beach it breathes with the waves); under the water the sun's
+  // light gathers into moving caustics, fading with depth
+  if (uWOn > 0.5) {
+    vec4 wl = texture2D(tWLvl, vec2(vTP.x - 41.1765 + 124.5, 41.1765 - vTP.z + 124.5) / 249.0);
+    if (wl.r > -50.0) {
+      float above = vTP.y - wl.r, sea = 1.0 - smoothstep(0.34, 0.5, wl.g);
+      float reach = mix(0.16, 0.3, sea) + sea * 0.14 * (0.5 + 0.5 * sin(uWT * 0.78 + vTP.x * 0.05 + vTP.z * 0.02));
+      wWet = 1.0 - smoothstep(reach * 0.35, reach, above);
+      c.rgb *= mix(1.0, 0.62, wWet);
+      float under = -above;
+      if (uWOn > 1.5 && under > 0.0) {
+        float k = min(texture2D(tWCau, vTP.xz * 0.21 + vec2(0.03, 0.02) * uWT).r, texture2D(tWCau, vTP.xz * 0.27 - vec2(0.02, 0.035) * uWT).r);
+        c.rgb += uWSun * k * 0.2 * exp(-under * 0.7) * smoothstep(0.05, 0.3, under);       // soft: a shimmer on the bed, not a net
+      }
+    }
+  }
+  return c;
 }
 vec3 splatNormal(vec2 uv) {
   vec3 n = mix(texture2D(normalMap, uv).xyz, vec3(0.5, 0.5, 1.0), smoothstep(0.3, 0.7, grassAt().r) * 0.7);
@@ -117,7 +142,7 @@ void main() {`)
         // (the shader still holds its #include lines here: the three chunks are swapped for the blended versions)
         .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = splatAlbedo( vMapUv ); diffuseColor *= sampledDiffuseColor;')
         .replace('#include <normal_fragment_maps>', 'vec3 mapN = splatNormal( vNormalMapUv ) * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( roughness, 0.55, vSplat.a );');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( roughness, 0.55, vSplat.a ), 0.3, wWet );');
     };
     return m;
   }
@@ -126,7 +151,7 @@ void main() {`)
       const [{ GLTFLoader }, SU] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
     }
-    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=3');
+    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=4');
     src.scene.updateMatrixWorld(true);
     const mat = splatMaterial(), chunks = new Map(), land = new THREE.Group();
     land.scale.setScalar(MSQ); land.position.set(28, 0, 28); scene.add(land);   // metres -> squares; the town's centre on square 28, 28
@@ -366,7 +391,7 @@ void main() {`)
   // ------------------------------------------------------------------ (release 70) vegetation: trees, bushes, grass, flowers
   // (release 73) the sky (Draft Game Assets/Sky Library, Sky Tutorials S01-S14): the day-night cycle, the weather, the sun,
   // moon and stars, the clouds; it sets the world's light and the fog colour every frame
-  const skyReady = import('/static/draft-sky.js?v=1').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
+  const skyReady = import('/static/draft-sky.js?v=2').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
     .then((s) => { sky = s; applySky(); }).catch((e) => console.warn('sky', e));
   function applySky() {
     const o = opt.sky || {};
@@ -377,7 +402,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=5')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=6')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
@@ -392,6 +417,13 @@ void main() {`)
     await h.loadAll(); houses = h;
   })().catch((e) => console.warn('houses', e));
 
+  // (release 76) the water (Draft Game Assets/Water Library, Water Tutorials W01-W11): loaded with the plants, before the world shows
+  const waterReady = !W.waterLevel ? Promise.resolve() : (async () => {
+    const mod = await import('/static/draft-water.js?v=1');
+    const w = mod.startWater({ scene, W, waterU, renderer, camera, quality: 'medium', MSQ });
+    await w.loadAll(); water = w;
+  })().catch((e) => console.warn('water', e));
+
   let W0 = 1, H0 = 1, camY = 0;
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
@@ -403,6 +435,7 @@ void main() {`)
     camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
     const floor = W.terrainAt(camera.position.x, camera.position.z) + 0.6;               // never inside a hill or cliff
     if (camera.position.y < floor) camera.position.y = floor;
+    if (W.waterAt) { const wl = W.waterAt(camera.position.x, camera.position.z); if (wl != null && camera.position.y < wl + 0.35) camera.position.y = wl + 0.35; }   // (release 76) never under the water
     // (release 75) never inside a house the player isn't in: the camera comes closer until it is clear of it
     if (W.houses && W.houses.length) {
       const inH = houses && houses.inside();
@@ -419,6 +452,7 @@ void main() {`)
     if (sky) sky.update(dt, camera);
     if (veg) veg.update(dt, camera.position, P, camera);
     if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
+    if (water) water.update(dt, sky ? sky.env() : null);
     renderer.render(scene, camera);
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
@@ -432,5 +466,5 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { scene, cam, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady]), houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady]), waterStats: () => (water ? water.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

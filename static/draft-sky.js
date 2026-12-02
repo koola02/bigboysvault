@@ -198,6 +198,7 @@ void main() {
   const S = { time: 10, speed: 24, weather: 'fair', day: 0, moonAge: 10.5, wind: new THREE.Vector2() };
   const W = Object.assign({}, WEATHERS.fair), WT = WEATHERS;
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), tmp = new THREE.Vector3(), cSun = new THREE.Color(), cAmb = new THREE.Color(), cHor = new THREE.Color();
+  const ENVO = { dir: new THREE.Vector3(0, 1, 0), sunCol: new THREE.Color(), amb: new THREE.Color(), hor: new THREE.Color(), zen: new THREE.Color() };   // (release 76) for the water
   const pole = new THREE.Vector3(0, Math.sin(lat * DEG), -Math.cos(lat * DEG)), qStar = new THREE.Quaternion();
   const dirOf = (el, az, out) => out.set(-Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));     // az 0 = south (+z), + = west (-x)
   function solar(hourAngle, dec, out) {
@@ -243,6 +244,9 @@ void main() {
     cHor.lerp(new THREE.Color(0.034, 0.042, 0.066).multiplyScalar(0.75 + 0.6 * illum * moonUp), night);
     cHor.lerp(new THREE.Color(0.5, 0.51, 0.53).multiplyScalar(cAmb.r * 1.3 + 0.05), W.overcast * 0.85);
     U.uSunCol.value.copy(cSun); U.uAmb.value.copy(cAmb); U.uHor.value.copy(cHor);
+    // (release 76) the sky overhead, for the water's reflection: the table's zenith in the sky's exposure, dark at night, grey under overcast
+    const zt = blendT('zenith', se, haze); ENVO.zen.setRGB(ex(zt[0]), ex(zt[1]), ex(zt[2]));
+    ENVO.zen.lerp(new THREE.Color(0.012, 0.016, 0.034).multiplyScalar(0.75 + 0.6 * illum * moonUp), night).lerp(cHor, Math.min(1, W.overcast) * 0.85);
     // the glow of a low sun on clouds (up to 6 degrees below the horizon: clouds high up still catch it)
     const glow = smooth(-6, -0.5, se) * (1 - smooth(4, 14, se)) * W.sun;
     const Tg = blendT('sun', Math.max(se, 0.5), haze), tg = Math.max(Tg[0], Tg[1], Tg[2], 1e-4);       // the sun's colour as it last was, once it has set
@@ -265,6 +269,8 @@ void main() {
     hemi.groundColor.setRGB(0.3, 0.28, 0.2).multiplyScalar(0.4 + 0.6 * day);
     hemi.intensity = 0.24 + 0.08 * illum * moonUp + (0.95 - 0.24) * day * (1 - 0.15 * W.overcast);
     scene.environmentIntensity = 0.08 + 0.42 * day;
+    // (release 76) the light the water sees: the sun's (or the moon's) direction and colour, the sky's light, horizon and zenith
+    ENVO.dir.copy(L); ENVO.sunCol.copy(sun.color).multiplyScalar(sun.intensity / 2); ENVO.amb.copy(hemi.color).multiplyScalar(hemi.intensity); ENVO.hor.copy(cHor);
     if (scene.fog) { scene.fog.color.copy(cHor); scene.fog.near = W.fog[0]; scene.fog.far = W.fog[1]; }
     // cumulus: as many as the weather has, each lit by the light of the moment
     const n = Math.round(Math.min(MAXC, W.cumulus));
@@ -281,6 +287,7 @@ void main() {
   return {
     update(dt, cam) { update(dt); follow(cam); },
     state: S,
+    env: () => ENVO,
     set(o) { Object.assign(S, o); },
     period() { const se = Math.asin(sunDir.y) / DEG; return se > 12 ? 'day' : se > -4 ? (S.time < 12 ? 'dawn' : 'sunset') : 'night'; },
     info: () => ({ time: +S.time.toFixed(2), weather: S.weather, sunElev: +(Math.asin(sunDir.y) / DEG).toFixed(1), moonElev: +(Math.asin(moonDir.y) / DEG).toFixed(1), moonAge: +S.moonAge.toFixed(1), expo: +U.uExpo.value.toFixed(3), night: +U.uNight.value.toFixed(2) }),

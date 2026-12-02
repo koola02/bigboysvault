@@ -267,6 +267,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
       let tot = 0; const w = flowers.map((f) => { const v = inTown ? (town ? town(f.name, x, y) : 0) : densAt(f.layer, X, Y); tot += v; return v; });
       if (tot <= 0.001 || hash(i, j, 13) > Math.min(1, tot) * 0.92) continue;
       if (inTown && W.onFloor && W.onFloor(x, y, 0.1)) continue;
+      if (W.waterAt) { const l = W.waterAt(x, y); if (l != null && W.terrainAt(x, y) - l < 0.12 * M) continue; }   // (release 76) no flowers in the water
       let pick = hash(i, j, 14) * tot, k = 0; for (; k < w.length - 1; k++) { pick -= w[k]; if (pick <= 0) break; }
       fl[k].push([x, W.terrainAt(x, y) - 0.03, y, hash(i, j, 16) * 6.283, flowers[k].d.size * M * 0.9 * (0.85 + 0.3 * hash(i, j, 15)), Math.floor(hash(i, j, 17) * 4)]);
     }
