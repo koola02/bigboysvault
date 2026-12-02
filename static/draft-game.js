@@ -235,7 +235,7 @@
     // granite square (the town's ground, draft-3d.js) with the plaza in its middle (PX), a lamppost at each of its corners
     const pz = north - 6 * M, PX = 56; add('GRD_Plaza_Courtyard_12m', PX, pz);
     for (let k = 0; k < 3; k++) add('GRD_Street_Cobblestone_8m', R, pz - 6 * M - 4 * M - k * S);
-    for (const dx of [-4 * M, 4 * M]) add('GRD_Pavement_Stone_Granite_4m', R + dx, pz - 6 * M - 2 * M);
+    for (const dx of [-4 * M, 4 * M]) add('GRD_Pavement_Stone_Sandstone_4m', R + dx, pz - 6 * M - 2 * M);   // (release 80: sandstone, as the square)
     // (release 78, the owner: "Why are there random floors around plaza courtyard? ... the pavement stone sandstone with many
     // lampost? Remove them too"): the plaza's tile surrounds and the sandstone promenade with the lamp showcase removed
     // south: a river-gravel path behind the south houses
@@ -809,7 +809,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=15');
+      const mod = await import('/static/draft-3d.js?v=16');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

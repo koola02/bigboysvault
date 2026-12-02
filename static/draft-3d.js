@@ -93,7 +93,10 @@ export function start(ctx) {
     u.t_grass = { value: ldT('terrain_grass_basecolor', true) };
     // (release 78, the owner: "Fill the town first with pavement stone granite"): the town's ground is the Ground Library's
     // granite flags (GRD_Stone_Granite, the pavement piece's own surface), painted on the flat town (no pieces to overlap)
-    u.t_gran = { value: ldT('town_granite_basecolor', true) }; u.n_gran = { value: ldT('town_granite_normal') };
+    // (release 80, the owner: "Replace plaza area floors with payment stone sandstone"): the square (the town's east half)
+    // in the Ground Library's sandstone flags (GRD_Stone_Sandstone). Both stones share one picture side by side and one
+    // normal picture (granite XY, sandstone XY), so the phone's texture units stay as they were
+    u.t_pave = { value: ldT('town_paving_basecolor', true) }; u.n_pave = { value: ldT('town_paving_normals') };
     const gm = W.grassMap || { data: new Uint8Array(4), n: 1 };
     const gt = new THREE.DataTexture(gm.data, gm.n, gm.ny || gm.n, THREE.RGBAFormat); gt.magFilter = gt.minFilter = THREE.LinearFilter; gt.needsUpdate = true;
     u.t_gmask = { value: gt };
@@ -103,12 +106,14 @@ export function start(ctx) {
       sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n  vSplat = splat; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
-uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_ds, n_rm, t_grass, t_gmask, t_gran, n_gran;
+uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_ds, n_rm, t_grass, t_gmask, t_pave, n_pave;
 vec3 nUnpack(vec2 e) { vec2 v = e * 2.0 - 1.0; return vec3(e, sqrt(max(0.0, 1.0 - dot(v, v))) * 0.5 + 0.5); }
 uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
 float wWet = 0.0;
 varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
 float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * (1.0 - smoothstep(40.8, 41.2, abs(m.y))); }   // the town: 162 x 82 m
+float squareSide() { return step(0.0, vTP.x - 41.1765); }                                   // (release 80) the east half: sandstone
+vec4 paveAlbedo(vec2 uv) { vec2 g = uv * vec2(0.5, 1.0); return textureGrad(t_pave, vec2(fract(uv.x) * 0.5 + 0.5 * squareSide(), uv.y), dFdx(g), dFdy(g)); }
 vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(331.0, 249.0)).rg; }   // (release 78: 331 x 249 m)
 vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
 vec4 tri(sampler2D t) { vec3 w = triW(), p = vTP / 8.0; return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
@@ -121,7 +126,7 @@ vec4 splatAlbedo(vec2 uv) {
   c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
   c = mix(c, tri(t_rock), vSplat.b); c = mix(c, texture2D(t_mud, uv), vSplat.a);
   c.rgb *= macro();
-  c = mix(c, texture2D(t_gran, uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
+  c = mix(c, paveAlbedo(uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
   // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
   // where it is wet, in a band above the water (on the beach it breathes with the waves); under the water the sun's
   // light gathers into moving caustics, fading with depth
@@ -146,14 +151,14 @@ vec3 splatNormal(vec2 uv) {
   vec4 nDS = texture2D(n_ds, uv), nRM = texture2D(n_rm, uv);
   n = mix(n, nUnpack(nDS.rg), vSplat.r); n = mix(n, nUnpack(nDS.ba), vSplat.g);
   n = mix(n, mix(vec3(0.5, 0.5, 1.0), nUnpack(nRM.rg), 0.3 + 0.7 * triW().y), vSplat.b); n = mix(n, nUnpack(nRM.ba), vSplat.a);
-  n = mix(n, texture2D(n_gran, uv).xyz, paved());                                   // (release 78) the town's granite
+  vec4 np = texture2D(n_pave, uv); n = mix(n, nUnpack(mix(np.rg, np.ba, squareSide())), paved());   // (release 78) the town's granite; (release 80) the square's sandstone
   return n;
 }
 void main() {`)
         // (the shader still holds its #include lines here: the three chunks are swapped for the blended versions)
         .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = splatAlbedo( vMapUv ); diffuseColor *= sampledDiffuseColor;')
         .replace('#include <normal_fragment_maps>', 'vec3 mapN = splatNormal( vNormalMapUv ) * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( mix( roughness, 0.55, vSplat.a ), 0.3, wWet ), 0.82, paved() );');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( mix( roughness, 0.55, vSplat.a ), 0.3, wWet ), mix(0.82, 0.88, squareSide()), paved() );');
     };
     return m;
   }
