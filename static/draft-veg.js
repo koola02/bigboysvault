@@ -15,11 +15,16 @@
 // crossed cards (they keep the tree's own turn: they never swing round to the camera). Each level fades into the next pixel
 // by pixel over a few squares (aLs = where it starts and ends, and how long each fade is). The leaf cards are lit as the
 // crown's skin (their normals from Blender), on both sides.
+// Release 74 (the owner: "LODs design should match the shape and colors so that when going near or far from the trees/bushes
+// transition won't be that noticeable"; lesson V32): LOD1 and LOD2 are now made from LOD0's own leaf clusters (the same
+// places, fewer and bigger), so the outline and colour hold through every hand-over; the far pictures are baked from LOD2
+// in these same textures, colour and facing, and lit here like the models (they were drawn with Blender's light baked
+// in, much darker); the models' textures are read the glTF way up (v down; some leaves drew nothing before).
 //   - the short grass: one even height, on the grass map's cells (80% of grass ground), in tiles round the player that
 //     fade in at the edge; the ground beyond is painted the same grass (draft-3d.js), so no edge shows.
 import * as THREE from 'three';
 
-const BASE = '/static/draft-veg/', VV = 2;           // VV: the library's version (new files, same names)
+const BASE = '/static/draft-veg/', VV = 3;           // VV: the library's version (new files, same names)
 const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));
@@ -43,10 +48,10 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   const GR = coarse ? 17 : 24, GSTEP = coarse ? 0.38 : 0.33, TS = 12, GRASS_M = 0.32;   // (release 72) tufts to 24 squares; beyond, the painted grass ground
   const uni = { uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3() }, uR: { value: GR } };
   const tl = new THREE.TextureLoader(), texCache = new Map(), texWait = [];
-  const tex = (f, srgb) => {
+  const tex = (f, srgb, model) => {        // model: a texture of the .glb models (their coordinates are glTF's: v runs down)
     if (!texCache.has(f)) {
       let t; texWait.push(new Promise((ok) => { t = tl.load(BASE + f + '?v=' + VV, ok, undefined, ok); }));
-      t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(f, t);
+      t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (model) t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; texCache.set(f, t);
     }
     return texCache.get(f);
   };
@@ -78,8 +83,9 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     if (mats.has(name)) return mats.get(name);
     let m;
     const bark = /^VEG_Bark_(.+)_GAME/.exec(name), leaf = /^VEG_Leaf_(.+)$/.exec(name), orn = /^VEG_Orn_(.+)$/.exec(name);
-    if (bark && man.textures['bark:' + bark[1]]) { const t = man.textures['bark:' + bark[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true), normalMap: tex(t.normal), roughness: 0.95, metalness: 0 }); }
-    else if (leaf && man.textures['leaf:' + leaf[1]]) { const t = man.textures['leaf:' + leaf[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true), normalMap: tex(t.normal), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }); }
+    const gl = man.version >= 3;          // (release 74) the models' textures the glTF way up
+    if (bark && man.textures['bark:' + bark[1]]) { const t = man.textures['bark:' + bark[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true, gl), normalMap: tex(t.normal, false, gl), roughness: 0.95, metalness: 0 }); }
+    else if (leaf && man.textures['leaf:' + leaf[1]]) { const t = man.textures['leaf:' + leaf[1]]; m = new THREE.MeshStandardMaterial({ map: tex(t.map, true, gl), normalMap: tex(t.normal, false, gl), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 }); }
     else if (orn) { const k = Object.keys(man.ornaments).find((x) => orn[1].endsWith(x) || orn[1].startsWith(x)); m = new THREE.MeshStandardMaterial({ color: new THREE.Color(man.ornaments[k] || '#8A6A4A'), roughness: 0.5 }); }
     else m = new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 0.9 });
     blended(m, !!leaf); mats.set(name, m); return m;
@@ -140,12 +146,32 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     const p = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, 0.5, 0, 0, -0.5, 0, 1, -0.5, 0, 1, 0.5];
     const uv = [0, 0, 0.5, 0, 0.5, 1, 0, 1, 0.5, 0, 1, 0, 1, 1, 0.5, 1];
     ig.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); ig.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    ig.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(24).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    // (release 74) each card's own facing (A faces +z, B faces +x) and the direction along it (A +x, B -z): the facing sheet is
+    // read in these
+    ig.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0], 3));
+    ig.setAttribute('aT', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], 3));
     ig.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
   }
   const impCell = new THREE.InstancedBufferAttribute(new Float32Array(impCap * 2), 2), impLs = new THREE.InstancedBufferAttribute(new Float32Array(impCap * 4), 4);
   ig.setAttribute('aCellXY', impCell); ig.setAttribute('aLs', impLs);
-  const imp = new THREE.InstancedMesh(ig, blended(new THREE.MeshLambertMaterial({ map: man.impostor ? tex(man.impostor.file, true) : null, alphaTest: 0.5, side: THREE.DoubleSide }), false, true), impCap);
+  // (release 74) lit like the models: the leaves' own colour (no light baked in) and, per pixel, which way the crown faces
+  // there (in the card's space), turned with the tree; the same material model as the leaves (roughness 0.8)
+  const impLit = !!(man.impostor && man.impostor.lit && man.impostor.normal);
+  const impMat = impLit ? new THREE.MeshStandardMaterial({ map: tex(man.impostor.file, true), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 })
+    : new THREE.MeshLambertMaterial({ map: man.impostor ? tex(man.impostor.file, true) : null, alphaTest: 0.5, side: THREE.DoubleSide });
+  blended(impMat, false, true);
+  if (impLit) {
+    const impN = tex(man.impostor.normal, false), base = impMat.onBeforeCompile;
+    impMat.onBeforeCompile = (sh) => {
+      base(sh); sh.uniforms.tImpN = { value: impN };
+      sh.vertexShader = 'attribute vec3 aT;\nvarying vec3 vImpT;\nvarying vec3 vImpN;\nvarying vec3 vImpU;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  mat3 im3 = mat3(instanceMatrix);
+  vImpT = normalize(normalMatrix * (im3 * aT)); vImpN = normalize(normalMatrix * (im3 * normal)); vImpU = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));`);
+      sh.fragmentShader = 'uniform sampler2D tImpN;\nvarying vec3 vImpT;\nvarying vec3 vImpN;\nvarying vec3 vImpU;\n' + sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+  { vec3 nt = texture2D(tImpN, vMapUv).xyz * 2.0 - 1.0; if (!gl_FrontFacing) nt.z = -nt.z; normal = normalize(nt.x * vImpT + nt.y * vImpU + nt.z * vImpN); }`);
+    };
+  }
+  const imp = new THREE.InstancedMesh(ig, impMat, impCap);
   imp.count = 0; imp.visible = false; imp.frustumCulled = false; scene.add(imp);
 
   // soft round shadows under trees and bushes, fading out with distance
