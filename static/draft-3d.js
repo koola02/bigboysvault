@@ -9,6 +9,7 @@ export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
   let veg = null;                           // (release 70) the vegetation module, once loaded
   let sky = null;                           // (release 73) the sky module, once loaded
+  let houses = null;                        // (release 75) the bungalows, once loaded
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -376,12 +377,20 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=4')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=5')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
     veg = v; veg.setLight(opt.tod);
   })().catch((e) => console.warn('vegetation', e));
+  // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
+  // before the world shows
+  const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=2')]);
+    const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
+    const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
+    await h.loadAll(); houses = h;
+  })().catch((e) => console.warn('houses', e));
 
   let W0 = 1, H0 = 1, camY = 0;
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
@@ -389,16 +398,27 @@ void main() {`)
     if (held.has('q')) cam.yaw += dt * 1.8;
     if (held.has('e')) cam.yaw -= dt * 1.8;
     camY += (W.heightAt(P.x, P.y) - camY) * Math.min(1, dt * 8);
+    if (houses && houses.inside()) { cam.pitch += (Math.max(cam.pitch, 0.95) - cam.pitch) * Math.min(1, dt * 3); cam.dist += (Math.min(cam.dist, 8.5) - cam.dist) * Math.min(1, dt * 3); }
     const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * 0.7, tz = P.y;
     camera.position.set(tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
     const floor = W.terrainAt(camera.position.x, camera.position.z) + 0.6;               // never inside a hill or cliff
     if (camera.position.y < floor) camera.position.y = floor;
+    // (release 75) never inside a house the player isn't in: the camera comes closer until it is clear of it
+    if (W.houses && W.houses.length) {
+      const inH = houses && houses.inside();
+      for (let k = 0; k < 12; k++) {
+        const c = camera.position, hit = W.houses.find((h) => h !== inH && c.x > h.box[0] && c.x < h.box[1] && c.z > h.box[2] && c.z < h.box[3] && c.y < h.base + (h.plan.bounds[4] + 0.3) * 0.68);
+        if (!hit) break;
+        c.set(tx + (c.x - tx) * 0.85, ty + (c.y - ty) * 0.85, tz + (c.z - tz) * 0.85);
+      }
+    }
     camera.lookAt(tx, ty, tz);
     for (const b of billboards) { b.rotation.y = cam.yaw; b.rotation.x = b.userData.upright ? 0 : -cam.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, cam.yaw, cam.pitch, dt);
     if (sky) sky.update(dt, camera);
     if (veg) veg.update(dt, camera.position, P, camera);
+    if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
     renderer.render(scene, camera);
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
@@ -412,5 +432,5 @@ void main() {`)
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   void W0; void H0;
-  return { scene, cam, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady]), skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady]), houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

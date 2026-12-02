@@ -182,7 +182,9 @@
       const r = f.rect; if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
       const [, , top, , lift] = PIECE[f.id]; h = Math.max(h, (top + lift) * M);
     }
-    return WORLD.terrainAt(x, y) + h;
+    let best = WORLD.terrainAt(x, y) + h;
+    for (const d of WORLD.decks) if (x > d.x0 && x < d.x1 && y > d.y0 && y < d.y1 && d.h > best) best = d.h;      // (release 75) house floors, porches, steps
+    return best;
   };
   function layFloors() {
     const add = (id, x, y, deg = 0) => { const f = { id, x, y, rot: (deg * Math.PI) / 180 }; f.rect = footprint(f); WORLD.floors.push(f); return f; };
@@ -215,36 +217,150 @@
     for (let k = 0; k < 19; k++) add('GRD_Walkway_Boardwalk_4m', 2.36 + k * 4 * M, 52.6, 90);
     // the rocky edge along the north, with a grey-gravel lane behind the north houses
     for (const x of [4, 11, 18, 38, 45, 52]) add('GRD_Ground_Rocky_8m', x, 2.9, (x % 3) * 90);
-    for (let k = 0; k < 9; k++) { const x = R + (k - 4) * S; if (Math.abs(x - R) > 4) add('GRD_Path_Gravel_Granite_8m', x, 6.8, 90); }
+    for (let k = 0; k < 9; k++) { const x = R + (k - 4) * S; if (Math.abs(x - R) > 4) add('GRD_Path_Gravel_Granite_8m', x, 5.0, 90); }   // (release 75: north of the bungalows)
     // loose rocks from the kit
     for (const [id, x, y, d] of [['GRD_Rock_Boulder_A', 14.5, 31.6 + 9, 30], ['GRD_Rock_Boulder_B', 2.6, 38.5, 110], ['GRD_Rock_Slab_C', 54, 44.5, 200], ['GRD_Rock_Small_D', 41, 37.2, 60], ['GRD_Rock_Small_D', 3.5, 30.8, 10], ['GRD_Rock_Boulder_B', 54.5, 9.5, 300]]) {
       add(id, x, y, d); WORLD.walls.push({ cx: x, cy: y, r: PIECE[id][0] * M * 0.4 });
     }
   }
   const onFloor = (x, y, pad) => WORLD.floors.some((f) => !f.id.startsWith('GRD_Rock') && x > f.rect.x0 - pad && x < f.rect.x1 + pad && y > f.rect.y0 - pad && y < f.rect.y1 + pad);
+
+  // ------------------------------------------------------------------ (release 75) the houses: the Bungalow Library
+  // The owner: "create the actual bungalow house assets and implement them directly into the current game draft. Replace
+  // the existing generic or placeholder houses ... Use the correct house styles for different environments, villages,
+  // forests, and rural areas. Ensure that every house has proper scale, collision, placement, lighting, and interaction".
+  // Each house's plan (from Blender, in metres) gives its walls (the player bumps into them; slim margins so doors are
+  // easy to walk through), its floors, porches and steps (the player stands on them), its doors and its inside (the
+  // roof lifts away there). The houses sit on the highest ground under them; their stone or concrete footings reach down
+  // to meet lower ground. Gardens (fences, hedges, paths, flowers, garden pieces) settle each one into its place.
+  const HOUSE = { man: null };
+  const housesReady = fetch('/static/draft-houses/houses_manifest.json?v=1').then((r) => (r.ok ? r.json() : null)).then((m) => { HOUSE.man = m; }).catch(() => {});
+  WORLD.houses = []; WORLD.houseProps = []; WORLD.decks = []; WORLD.clearRects = []; WORLD.noGrass = []; WORLD.doorways = []; WORLD.gardenVeg = []; WORLD.vegBeds = [];
+  // a house's metres (x right, y back; its front faces -y) -> map squares, for a house at (h.x, h.y) turned h.rot
+  // (radians about up, 0 = facing south, the map's +y; pi/2 = facing east)
+  const toMap = (h, lx, ly) => { const X = lx * M, Z = -ly * M, c = Math.cos(h.rot), s = Math.sin(h.rot); return [h.x + X * c + Z * s, h.y - X * s + Z * c]; };
+  const rectToMap = (h, x0, x1, y0, y1, pad = 0) => { const a = toMap(h, x0, y0), b = toMap(h, x1, y1); return { x0: Math.min(a[0], b[0]) - pad, x1: Math.max(a[0], b[0]) + pad, y0: Math.min(a[1], b[1]) - pad, y1: Math.max(a[1], b[1]) + pad }; };
+  function placeHouse(id, x, y, rot) {
+    const def = HOUSE.man && HOUSE.man.houses[id]; if (!def) return null;
+    const plan = def.plan, h = { id, x, y, rot, plan };
+    const fnd = plan.floors[0], B = plan.bounds;
+    // the highest ground under the footing (the footing reaches 1.5 m down to meet lower ground)
+    let base = -1e9;
+    for (let lx = fnd[0]; lx <= fnd[1] + 1e-6; lx += Math.max(0.5, (fnd[1] - fnd[0]) / 12)) for (let ly = fnd[2]; ly <= fnd[3] + 1e-6; ly += Math.max(0.5, (fnd[3] - fnd[2]) / 10)) { const [mx, my] = toMap(h, lx, ly); base = Math.max(base, WORLD.terrainAt(mx, my)); }
+    h.base = base + 0.01;
+    for (const w of plan.walls) { const r = rectToMap(h, w[0], w[1], w[2], w[3]); WORLD.walls.push(Object.assign(r, { thin: true, kind: w[4] })); }
+    for (const f of plan.floors) { const r = rectToMap(h, f[0], f[1], f[2], f[3]); WORLD.decks.push(Object.assign(r, { h: h.base + f[4] * M, kind: f[5] })); }
+    h.inside = plan.inside.map((r) => { const q = rectToMap(h, r[0], r[1], r[2], r[3]); return [q.x0, q.x1, q.y0, q.y1]; });
+    const bx = rectToMap(h, B[0], B[1], B[2], B[3], 0.4); h.box = [bx.x0, bx.x1, bx.y0, bx.y1];
+    h.cutY = h.base + ((plan.info.F || 0) + plan.cut) * M; h.r = Math.hypot(B[1] - B[0], B[3] - B[2]) * M / 2 + 1;
+    WORLD.clearRects.push(rectToMap(h, B[0], B[1], B[2], B[3], 0.6));
+    WORLD.noGrass.push(rectToMap(h, fnd[0], fnd[1], fnd[2], fnd[3], 0.1));
+    for (const f of plan.floors) if (f[5] !== 'floor') WORLD.noGrass.push(rectToMap(h, f[0], f[1], f[2], f[3], 0.05));
+    for (const d of plan.doors) {      // the doorway: the player is drawn to its middle as they walk through
+      const cx = d.hinge[0] + d.along[0] * d.w / 2, cy = d.hinge[1] + d.along[1] * d.w / 2, [mx, my] = toMap(h, cx, cy), [ax, ay] = toMap(h, cx + d.along[0], cy + d.along[1]);
+      WORLD.doorways.push({ x: mx, y: my, alongX: Math.abs(ax - mx) > Math.abs(ay - my), half: (d.w / 2) * M, house: h });
+    }
+    WORLD.houses.push(h); return h;
+  }
+  function placeProp(id, x, y, rot, base) {
+    const def = HOUSE.man && HOUSE.man.props[id]; if (!def) return null;
+    const p = { id, x, y, rot, base: base != null ? base : WORLD.terrainAt(x, y) + 0.01 };
+    for (const w of def.walls) { const r = rectToMap(p, w[0], w[1], w[2], w[3]); WORLD.walls.push(Object.assign(r, { thin: true, kind: w[4] })); }
+    for (const f of def.floors || []) { const r = rectToMap(p, f[0], f[1], f[2], f[3]); WORLD.decks.push(Object.assign(r, { h: p.base + f[4] * M, kind: f[5] })); }
+    const B = def.bounds; p.r = Math.hypot(B[1] - B[0], B[3] - B[2]) * M / 2 + 0.5;
+    if (/Pond|Kubo|Well|Firewood/.test(id)) { WORLD.clearRects.push(rectToMap(p, B[0], B[1], B[2], B[3], 0.3)); WORLD.noGrass.push(rectToMap(p, B[0], B[1], B[2], B[3], 0.05)); }
+    WORLD.houseProps.push(p); return p;
+  }
+  // a row of fence (or wall, hedge) sections along a line in a house's metres, leaving gaps [[from, to], ...]
+  function fenceLine(h, kind, a, b, gaps = []) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L;
+    const seg = kind === 'log' ? 2.5 : 2.0, ang = Math.atan2(dy, dx);
+    for (let t = 0; t + seg <= L + 0.01; t += seg) {
+      const tm = t + seg / 2; if (gaps.some(([g0, g1]) => tm + seg / 2 > g0 && tm - seg / 2 < g1)) continue;
+      const lx = a[0] + dx * tm, ly = a[1] + dy * tm, [mx, my] = toMap(h, lx, ly);
+      if (kind === 'hedge') {
+        // (2 m hedge pieces: half as many leaf cards as 1 m ones for the same hedge)
+        WORLD.gardenVeg.push({ k: 'b', id: 'BSH_Hedge_Low_2m', x: mx, y: my, r: h.rot + ang, sc: 1, sink: 0.02, hedge: true });
+        const ex = Math.abs(dx) * 1.0 + Math.abs(dy) * 0.3, ey = Math.abs(dy) * 1.0 + Math.abs(dx) * 0.3;
+        WORLD.walls.push(Object.assign(rectToMap(h, lx - ex, lx + ex, ly - ey, ly + ey), { thin: true, kind: 'hedge' })); continue;
+      }
+      const id = { picket: 'BNP_Fence_Picket', stone: 'BNP_Wall_Stone', bamboo: 'BNP_Fence_Bamboo', log: 'BNP_Fence_Log' }[kind];
+      placeProp(id, mx, my, h.rot + ang);          // (a section runs along its local x; turned to the line)
+    }
+  }
+  const atLocal = (h, lx, ly) => toMap(h, lx, ly);
+  // the gardens: each style its own fence, paths, plants and garden pieces (in the house's metres)
+  function garden(h, o) {
+    const B = h.plan.bounds, steps = h.plan.floors.filter((f) => f[5] === 'step'), door = h.plan.doors[0];
+    const dx = door ? door.hinge[0] + door.along[0] * door.w / 2 : 0;
+    const sy = steps.length ? Math.min(...steps.map((f) => f[2])) : B[2];            // the front of the lowest step
+    const yard = o.yard != null ? o.yard : 5, fy = B[2] - yard, wx0 = B[0] - (o.sideL ?? o.side ?? 2.5), wx1 = B[1] + (o.sideR ?? o.side ?? 2.5), by = B[3] + (o.back ?? 2);
+    WORLD.clearRects.push(rectToMap(h, wx0, wx1, fy, by));           // the garden plot: no wild trees or bushes in it
+    // the path: from the steps straight out to the fence line (or a fixed length)
+    const pathLen = sy - fy, pid = o.path || 'GRD_Path_Brick_RunningBond_4m', plen = pid === 'GRD_Path_Dirt_8m' ? 8 : 4;
+    if (o.path !== null) for (let t = 0; t < pathLen - 0.5; t += plen) {
+      const [mx, my] = atLocal(h, dx, sy - Math.min(t + plen / 2, pathLen - plen / 2 + 0.2));
+      const f = { id: pid, x: mx, y: my, rot: h.rot }; WORLD.floors.push(f);
+    }
+    if (o.fence) {
+      const gap = [[dx - wx0 - 0.9, dx - wx0 + 0.9]];
+      fenceLine(h, o.fence, [wx0, fy], [wx1, fy], gap);
+      if (o.fence === 'picket') { const [gx, gy] = atLocal(h, dx, fy); placeProp('BNP_Gate_Picket', gx, gy, h.rot); }
+      if (o.sides !== false) { fenceLine(h, o.fence, [wx0, by], [wx0, fy]); fenceLine(h, o.fence, [wx1, fy], [wx1, by]); }
+      if (o.backFence) fenceLine(h, o.fence, [wx1, by], [wx0, by]);
+    }
+    // plants: flowering bushes either side of the steps, boxwood along the path, a tree in a front corner
+    const fl = o.flowers || ['BSH_Hydrangea_M', 'BSH_RoseBush_S'], bb = o.border || 'BSH_Boxwood_Ball_S';
+    [-1, 1].forEach((sd, i) => { const [mx, my] = atLocal(h, dx + sd * 1.9, sy - 0.6); WORLD.gardenVeg.push({ k: 'b', id: fl[i % fl.length], x: mx, y: my, r: i * 2.1, sc: 1, sink: 0.03 }); });
+    for (let t = 1.6; t < pathLen - 0.8; t += 2.4) [-1, 1].forEach((sd) => { const [mx, my] = atLocal(h, dx + sd * 1.25, sy - t); WORLD.gardenVeg.push({ k: 'b', id: bb, x: mx, y: my, r: t, sc: 0.9, sink: 0.03 }); });
+    for (const [lx, ly, tid] of o.trees || []) { const [mx, my] = atLocal(h, lx, ly); WORLD.gardenVeg.push({ k: 't', id: tid, x: mx, y: my, r: lx, sc: 0.9, sink: 0.1, solid: true }); }
+    for (const [lx, ly, r, type] of o.beds || []) { const [mx, my] = atLocal(h, lx, ly); WORLD.vegBeds.push({ x: mx, y: my, r: r * M, type }); }
+    for (const [lx, ly, bid] of o.bushes || []) { const [mx, my] = atLocal(h, lx, ly); WORLD.gardenVeg.push({ k: 'b', id: bid, x: mx, y: my, r: lx * 1.7, sc: 1, sink: 0.03 }); }
+    for (const [pid2, lx, ly, rr, onDeck] of o.props || []) {
+      const [mx, my] = atLocal(h, lx, ly), deck = onDeck ? WORLD.decks.filter((d) => mx > d.x0 && mx < d.x1 && my > d.y0 && my < d.y1).reduce((a, d) => Math.max(a, d.h), -1e9) : null;
+      placeProp(pid2, mx, my, h.rot + (rr || 0), deck != null && deck > -1e8 ? deck : null);
+    }
+    for (const [lx, ly] of o.lamps || []) {
+      const t = PROPS.find((p) => /Path Glow/i.test(p.name || '')); if (!t || t.builtin) break;
+      const [mx, my] = atLocal(h, lx, ly); WORLD.things.push({ t, x: mx, y: my });
+    }
+  }
+  // the town: two rows facing south (the north row to the main road, the south row to the beach); the country round it:
+  // a farmhouse west of the town, crofts on the west hill and in the northern hills, log cabins in the forest
+  function placeHouses() {
+    if (!HOUSE.man) return;
+    // a town house by its front wall's map line (facing south): its middle is half its depth north of the front
+    const T = (id, x, frontY) => { const p = HOUSE.man.houses[id]; if (!p) return null; return placeHouse(id, x, frontY + p.plan.floors[0][2] * M, 0); };
+    const N = 13.0, S = 47.5;              // the north row's and south row's front walls (map y)
+    const tree = (sp, v) => `VEG_${sp}_${v}`;
+    const linea = T('BNG_Modern_Linea', 8.6, N), home = T('BNG_Traditional_Homestead', 18.8, N), slope = T('BNG_Modern_Slope', 39.4, N), terra = T('BNG_Modern_Terra', 49.5, N);
+    const lan1 = T('BNG_Tropical_Lanai', 10.0, S), lin2 = T('BNG_Modern_Linea', 23.5, S), lan2 = T('BNG_Tropical_Lanai', 44.5, S);
+    // north row gardens: the fence line just before the sidewalk (map y 22.9); the homestead's ends before the plaza's west court
+    const yd = (h, mapY) => (mapY - h.y) / M + h.plan.bounds[2];        // metres from the house's front bound to a map line south of it
+    if (linea) garden(linea, { yard: yd(linea, 22.9), fence: 'hedge', side: 1.8, flowers: ['BSH_Azalea_M', 'BSH_Azalea_M'], border: 'BSH_Boxwood_Cone', lamps: [[-1.5, -6.5], [-1.5, -10.0], [0.5, -13.5], [-1.5, -17.0]], trees: [[5.5, -8.5, tree('Maple', 'V04_TallSlender')], [-5.6, -9.0, tree('Birch', 'V01_Young')]], props: [['BNP_Bench', 7.4, -1.5, Math.PI / 2]], beds: [[3.0, -6.2, 1.2, 'FLW_Lavender']] });
+    if (home) garden(home, { yard: yd(home, 18.3), fence: 'picket', side: 1.6, flowers: ['BSH_Hydrangea_M', 'BSH_RoseBush_M'], trees: [[-5.4, -8.6, tree('Apple', 'V05_ShortWide')], [5.8, -8.9, tree('Sakura', 'V02_Mature')]], props: [['BNP_Mailbox', 1.4, -11.0, 0], ['BNP_Bench', 3.2, -5.0, 0, true]], beds: [[-3.0, -8.6, 1.2, 'FLW_Tulip'], [3.0, -8.8, 1.1, 'FLW_Rose']] });
+    if (slope) garden(slope, { yard: yd(slope, 22.9), fence: 'hedge', side: 0.6, flowers: ['BSH_Croton_M', 'BSH_Croton_M'], border: 'BSH_Boxwood_Ball_S', lamps: [[-0.6, -7.0], [-0.6, -10.0]], trees: [[4.6, -8.0, tree('Birch', 'V04_TallSlender')]], props: [['BNP_PatioSet', -3.2, -5.4, 0, true]], beds: [[2.6, -7.0, 1.4, 'FLW_Lavender']] });
+    if (terra) garden(terra, { yard: yd(terra, 22.9), fence: 'stone', side: 0.6, flowers: ['BSH_Hibiscus_S', 'BSH_Azalea_M'], border: 'BSH_Boxwood_Ball_S', trees: [[-5.2, -9.0, tree('Cypress', 'V02_Mature')], [-5.6, -12.5, tree('Cypress', 'V01_Young')]], props: [['BNP_PatioSet', 3.5, -6.0, 0, true]], beds: [[-2.6, -7.0, 1.3, 'FLW_Lavender']] });
+    // south row: open to the beach at the front, bamboo or hedge on the sides; the tropical gardens have a nipa kubo and a pond
+    const tropical = { fence: 'bamboo', yard: 1.2, side: 2.2, back: -3, path: null, flowers: ['BSH_Hibiscus_M', 'BSH_Hibiscus_S'], border: 'BSH_Croton_S', bushes: [[-8.2, -1.0, 'BSH_LargeLeaf_Banana_Mature'], [8.4, 2.5, 'BSH_LargeLeaf_ElephantEar_L'], [8.6, -2.6, 'BSH_Fern_L']] };
+    if (lan1) garden(lan1, Object.assign({}, tropical, { sideL: 5.4, sideR: 3.2, trees: [[-9.0, 2.6, tree('Palm', 'V02_Mature')], [9.6, -4.6, tree('Palm', 'V04_TallSlender')]], props: [['BNP_Kubo', -10.4, -2.4, Math.PI / 2], ['BNP_Pond', 9.2, 1.0, 0], ['BNP_Lounger', -3.6, -6.0, 0, true], ['BNP_Lounger', -2.6, -6.0, 0, true]] }));
+    if (lan2) garden(lan2, Object.assign({}, tropical, { sideL: 2.2, sideR: 5.4, trees: [[9.2, 2.8, tree('Palm', 'V05_ShortWide')], [-8.8, -4.8, tree('Palm', 'V06_Dense')]], props: [['BNP_Kubo', 10.4, -2.4, -Math.PI / 2], ['BNP_Lounger', 3.0, -6.0, 0, true], ['BNP_Lounger', 4.0, -6.0, 0, true], ['BNP_PatioSet', -4.0, -6.2, 0, true]] }));
+    if (lin2) garden(lin2, { fence: 'hedge', yard: 1.5, side: 1.6, back: -3, path: null, flowers: ['BSH_Hydrangea_M', 'BSH_Azalea_Wide'], border: 'BSH_Boxwood_Cone', trees: [[-6.2, 3.0, tree('Magnolia', 'V05_ShortWide')]], props: [['BNP_Bench', 6.9, -2.0, Math.PI / 2]] });
+    // the country
+    const country = (id, X, Y, rot, o) => { const [x, y] = sqOf(X, Y); const h = placeHouse(id, x, y, rot); if (h) garden(h, o); return h; };
+    // (the farmhouse sits clear of the main road's west end; the croft is in the green northern hills, the west hill is desert)
+    country('BNG_Traditional_Homestead', -49, -13, Math.PI / 2, { fence: 'picket', yard: 6, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_Hydrangea_M', 'BSH_RoseBush_S'], trees: [[-6.5, -7.5, tree('Apple', 'V02_Mature')], [6.5, -6.5, tree('Apple', 'V09_Irregular')], [7.5, 5.5, tree('Oak', 'V02_Mature')]], props: [['BNP_Mailbox', 1.7, -9.5, 0], ['BNP_Well', -6.8, 3.0, 0]], beds: [[-3.0, -7.5, 1.4, 'FLW_Sunflower'], [3.0, -7.5, 1.2, 'FLW_Daisy']] });
+    country('BNG_Rustic_Croft', -34, 77, 0, { fence: 'stone', yard: 5, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_RoseBush_S', 'BSH_Hazel_M'], border: 'BSH_Boxwood_Natural', trees: [[-7.0, -6.0, tree('Apple', 'V05_ShortWide')], [7.2, 4.5, tree('Ash', 'V02_Mature')]], props: [['BNP_Well', 6.6, -4.4, 0], ['BNP_Firewood', -7.0, 2.4, Math.PI / 2], ['BNP_Bench', -3.2, -4.8, 0]], beds: [[2.4, -6.0, 1.3, 'FLW_Wildflowers']] });
+    country('BNG_Rustic_Croft', -28, 50, 0, { fence: 'log', yard: 5, side: 3, back: 4, backFence: true, path: 'GRD_Path_Dirt_8m', flowers: ['BSH_Hazel_M', 'BSH_RoseBush_S'], trees: [[6.8, -6.0, tree('Maple', 'V02_Mature')]], props: [['BNP_Firewood', 7.0, 2.0, -Math.PI / 2], ['BNP_PatioSet', -6.0, -3.5, 0]], beds: [[-2.6, -6.0, 1.3, 'FLW_Meadow']] });
+    country('BNG_Forest_Cabin', -88, -31, Math.PI / 2, { fence: 'log', yard: 4, side: 2.5, back: 3, sides: false, path: null, flowers: ['BSH_Fern_M', 'BSH_Fern_S'], border: 'BSH_Fern_S', props: [['BNP_Firewood', 5.0, 1.0, Math.PI / 2], ['BNP_Bench', -4.2, -3.6, 0]] });
+    country('BNG_Forest_Cabin', -76, -37, Math.PI / 2, { fence: null, yard: 3, path: null, flowers: ['BSH_Fern_L', 'BSH_Juniper_S'], border: 'BSH_Fern_S', props: [['BNP_Firewood', -5.0, 1.0, Math.PI / 2]] });
+  }
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
     layFloors(); layRocks(rng(69));
-    // houses: two rows facing south; none on the cobblestone lane (the old row beside the road is gone: the road needs it)
-    let k = 0;
-    for (const foot of [12, 46]) {
-      for (let x = 3; x < WORLD.w - 3;) {
-        const b = BUILDINGS[k++ % BUILDINGS.length], wsq = Math.max(1.5, Math.min(16, b.size * aspect(b)));
-        if (x + wsq > WORLD.w - 2) break;
-        const hx = x + wsq / 2;
-        if (foot === 12 && Math.abs(hx - 28) < wsq / 2 + 1.36 + 0.6) { x = 28 + 1.36 + 0.6; continue; }
-        WORLD.things.push({ t: b, x: hx, y: foot, wsq });
-        x += wsq + 1.5 + r() * 2;
-      }
-    }
-    // each house gets a tiled forecourt at its door; west houses on the north row a brick garden path to the sidewalk,
-    // south houses a low deck down to the beach boardwalk
-    for (const o of WORLD.things.filter((t) => t.wsq)) {
-      WORLD.floors.push(Object.assign({ id: 'GRD_Floor_Tile_Forecourt_4x3m', x: o.x, y: o.y + 1.5 * M, rot: 0 }));
-      if (o.y === 12 && o.x < 22) for (let j = 0; j < 4; j++) WORLD.floors.push({ id: 'GRD_Path_Brick_RunningBond_4m', x: o.x, y: o.y + 3 * M + (j + 0.5) * 4 * M, rot: 0 });
-      if (o.y === 46 && o.x % 2 < 1) WORLD.floors.push({ id: 'GRD_Walkway_Deck_4m', x: o.x + 1.3, y: o.y + 3 * M + 2 * M, rot: 0 });
-    }
+    // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
+    placeHouses();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
     // (release 67) every prop the library has, in a row on the promenade, to compare them side by side
     const shown = LIB.filter((x) => x.kind === 'prop'), pr = PROPS.filter((t) => shown.some((x) => x.id === t.id));
@@ -256,11 +372,12 @@
     // trees only on bare soil, clear of every paved or laid piece and of the houses
     const free = (x, y, rad) => {
       if (onFloor(x, y, rad + 0.3)) return false;
+      if (WORLD.clearRects.some((r) => x > r.x0 - rad && x < r.x1 + rad && y > r.y0 - rad && y < r.y1 + rad)) return false;
       for (const o of WORLD.things) { const half = (o.wsq || 0.6) / 2 + rad; if (Math.abs(o.x - x) < half && y < o.y + rad + 0.6 && y > o.y - (o.wsq ? Math.min(4, o.wsq * 0.7) : 0.6) - rad) return false; }
       for (const w of WORLD.walls) if ('r' in w && Math.hypot(w.cx - x, w.cy - y) < w.r + rad) return false;
       return true;
     };
-    for (let i = 0, n = 0; i < 1500 && n < 40; i++) {
+    for (let i = 0, n = 0; i < 1500 && n < (WORLD.houses.length ? 16 : 40); i++) {        // (release 75: 16; the gardens plant their own)
       const x = 1 + r() * (WORLD.w - 2), y = 1 + r() * (WORLD.h - 2);
       if (free(x, y, 1.2)) { const o = { t: TREES[n % TREES.length], x, y }; if (VEG.man) o.veg = townTree(n); WORLD.things.push(o); n++; }
     }
@@ -301,7 +418,7 @@
   // (release 70) planting the world: the town's gardens (trees, boxwood at the doors, a flowering bush and a flower bed by
   // each house, lawns on the bare soil) and everything outside the town from the library's placement file
   function plantWorld() {
-    WORLD.veg = []; WORLD.vegBeds = [];
+    WORLD.veg = []; WORLD.vegBeds = WORLD.vegBeds || [];       // (release 75: the gardens' flower beds are already in)
     if (!VEG.man) return;
     const r = rng(70), T = VEG.man.trees, Bu = VEG.man.bushes;
     const solid = (id, x, y, rad) => WORLD.walls.push({ cx: x, cy: y, r: rad });
@@ -310,19 +427,6 @@
     const okSpot = (x, y, pad) => !onFloor(x, y, pad) && !near(x, y, 0.9) && x > 0.5 && y > 0.5 && x < WORLD.w - 0.5 && y < WORLD.h - 0.5;
     const flowering = ['BSH_RoseBush_S', 'BSH_Hydrangea_M', 'BSH_Azalea_M', 'BSH_Hibiscus_S', 'BSH_RoseBush_M'];
     const beds = ['FLW_Rose', 'FLW_Tulip', 'FLW_Lavender', 'FLW_Hydrangea', 'FLW_Lily', 'FLW_Daisy', 'FLW_Tulip'];
-    let hk = 0;
-    for (const o of WORLD.things.filter((t) => t.wsq)) {
-      const fy = o.y + 1.5 * M + 0.2;
-      for (const sx of [-1, 1]) {           // boxwood balls either side of the forecourt
-        const x = o.x + sx * (2 * M + 0.45), y = fy;
-        if (Bu.BSH_Boxwood_Ball_S && okSpot(x, y, 0.2)) WORLD.veg.push({ k: 'b', id: hk % 3 ? 'BSH_Boxwood_Ball_S' : 'BSH_Boxwood_Standard', x, y, r: r() * 6.283, sc: 0.9 + r() * 0.2, sink: 0.03 });
-      }
-      const bx = o.x + o.wsq * 0.46 + 0.7, by = o.y + 0.5, id = flowering[hk % flowering.length];
-      if (Bu[id] && okSpot(bx, by, 0.3)) WORLD.veg.push({ k: 'b', id, x: bx, y: by, r: r() * 6.283, sc: 0.9 + r() * 0.2, sink: 0.03 });
-      const fx = o.x - o.wsq * 0.46 - 0.2, fyy = o.y + 0.9;
-      if (!onFloor(fx, fyy, 0.4)) WORLD.vegBeds.push({ x: fx, y: fyy, r: 0.8, type: beds[hk % beds.length] });
-      hk++;
-    }
     // outside the town: the placement file (metres; x east, y north) -> map squares
     for (const p of VEG.place.items) {
       const [x, y] = sqOf(p.x, p.y), def = (p.k === 't' ? T : Bu)[p.id]; if (!def) continue;
@@ -331,13 +435,17 @@
       if (p.layer === 'beach_palms' && def.lean != null) rot = -def.lean + (r() - 0.5) * 1.1;     // palms lean out over the beach (south)
       WORLD.veg.push({ k: p.k, id: p.id, x, y, r: rot, sc: p.sc, sink: p.sink });
     }
+    // (release 75) the houses' plots are cleared of wild plants; the gardens' own plants go in
+    const inClear = (x, y, pad) => WORLD.clearRects.some((r) => x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad);
+    WORLD.veg = WORLD.veg.filter((v) => !inClear(v.x, v.y, v.k === 't' ? 1.2 : 0.3));
+    for (const g of WORLD.gardenVeg) if ((g.k === 't' ? T : Bu)[g.id]) WORLD.veg.push(g);
     // trunks and big bushes are solid
     for (const v of WORLD.veg) {
       if (v.k === 't' && !WORLD.things.some((o) => o.veg && o.x === v.x && o.y === v.y)) solid(v.id, v.x, v.y, Math.max(0.12, (T[v.id].trunk || 0.2) * M * v.sc + 0.08));
       else if (v.k === 'b' && Bu[v.id] && Bu[v.id].solid) solid(v.id, v.x, v.y, Math.min(0.9, Bu[v.id].w * M * 0.32));
     }
     // the town's ground plants: lawns on bare soil, flower beds by the houses (draft-veg.js asks for each spot)
-    const boxes = WORLD.walls.filter((w) => !('r' in w));
+    const boxes = WORLD.walls.filter((w) => !('r' in w)).concat(WORLD.noGrass);
     WORLD.vegTown = (name, x, y) => {
       for (const b of boxes) if (x > b.x0 - 0.1 && x < b.x1 + 0.1 && y > b.y0 - 0.1 && y < b.y1 + 0.1) return 0;
       for (const b of WORLD.vegBeds) if (Math.hypot(b.x - x, b.y - y) < b.r) return name === b.type ? 1.2 : 0;
@@ -402,9 +510,12 @@
       if ('r' in w) {
         const dx = e.x - w.cx, dy = e.y - w.cy, d = Math.hypot(dx, dy), m = w.r + 0.28;
         if (d < m && d > 1e-6) { e.x = w.cx + (dx / d) * m; e.y = w.cy + (dy / d) * m; }
-      } else if (e.x > w.x0 - 0.25 && e.x < w.x1 + 0.25 && e.y > w.y0 - 0.2 && e.y < w.y1 + 0.25) {
-        const push = [[e.x - (w.x0 - 0.25), -1, 0], [w.x1 + 0.25 - e.x, 1, 0], [e.y - (w.y0 - 0.2), 0, -1], [w.y1 + 0.25 - e.y, 0, 1]].sort((p, q) => p[0] - q[0])[0];
-        e.x += push[1] * push[0]; e.y += push[2] * push[0];
+      } else {
+        const m = w.thin ? 0.13 : 0.25, mf = w.thin ? 0.13 : 0.2;          // (release 75) house walls: slim margins
+        if (e.x > w.x0 - m && e.x < w.x1 + m && e.y > w.y0 - mf && e.y < w.y1 + m) {
+          const push = [[e.x - (w.x0 - m), -1, 0], [w.x1 + m - e.x, 1, 0], [e.y - (w.y0 - mf), 0, -1], [w.y1 + m - e.y, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+          e.x += push[1] * push[0]; e.y += push[2] * push[0];
+        }
       }
     }
     e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y));
@@ -527,7 +638,14 @@
     let [ix, iy] = inputVec();
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     const moving = ix || iy, sp = speedOf(P.c, runOn());
-    if (moving) { const ox = P.x, oy = P.y; P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix); collide(P); climb(P, ox, oy); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt); }
+    if (moving) {
+      const ox = P.x, oy = P.y; P.x += ix * sp * dt; P.y += iy * sp * dt; P.face = Math.atan2(iy, ix);
+      for (const d of WORLD.doorways) {         // (release 75) near a doorway, crossing it: drawn to its middle, so walking in is easy
+        const across = d.alongX ? Math.abs(P.y - d.y) : Math.abs(P.x - d.x), side = d.alongX ? P.x - d.x : P.y - d.y;
+        if (across < 0.9 && Math.abs(side) < d.half + 0.45) { const k = Math.min(1, dt * 7); if (d.alongX) P.x -= side * k; else P.y -= side * k; }
+      }
+      collide(P); climb(P, ox, oy); stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt);
+    }
     if (jumpQueued && P.z <= 0) P.vz = JUMP;
     jumpQueued = false;
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
@@ -591,7 +709,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=10');
+      const mod = await import('/static/draft-3d.js?v=11');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -614,7 +732,7 @@
   }
   $('dgWho').textContent = me.name;
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
-  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady]).then(() => {
+  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady, housesReady]).then(() => {
     buildWorld(); makeWalkers();
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });

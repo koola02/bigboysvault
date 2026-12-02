@@ -299,7 +299,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   // ------------------------------------------------------------------ every few frames: which plants are drawn, near or far
   // plants out of the camera's view are not drawn either; the view is taken wider than the screen (and checked again
   // as soon as the camera turns a little), so a plant is always there before it reaches the screen's edge
-  let acc = 1, occAcc = 1, lastA = null, lastO = null, started = false;
+  let acc = 1, occAcc = 1, lastA = null, lastO = null, started = false, lastIns = null;
   const lastQ = new THREE.Quaternion(), frus = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
   const far = (a, p, h, v) => !a || Math.hypot(p.x - a.x, p.z - a.z) > h || Math.abs(p.y - a.y) > v;
   function update(dt, camPos, P, camera) {
@@ -307,6 +307,8 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
     keepTiles(P.x, P.y, !started); started = true;
     acc += dt; occAcc += dt;
     const turned = camera && camera.quaternion.angleTo(lastQ) > 0.03;
+    // (release 75) inside a house the camera looks down into it: the trees and bushes round it are not drawn then
+    const ins = W.insideHouse || null; if (ins !== lastIns) { lastIns = ins; acc = 1; }
     if (acc < 0.2 && !turned && !far(lastA, camPos, 0.8, 0.8)) return;
     acc = 0; lastA = { x: camPos.x, y: camPos.y, z: camPos.z };
     if (camera) { lastQ.copy(camera.quaternion); camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frus.setFromProjectionMatrix(pm); }
@@ -319,6 +321,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
       for (const it of set.items) {
         if (occ) it.hid = hiddenFrom(camPos.x, camPos.y, camPos.z, it);
         if (it.hid) continue;
+        if (ins && it.x > ins.box[0] - 4 && it.x < ins.box[1] + 4 && it.y > ins.box[2] - 4 && it.y < ins.box[3] + 4) continue;
         const d = Math.hypot(it.x - camPos.x, it.y - camPos.z);
         if (d > set.far) continue;
         if (camera && d > 6) { sph.center.set(it.x, it.base + it.top * 0.5, it.y); sph.radius = it.top * 0.6 + Math.max(set.def.w || 2, 2) * M * it.sc * 0.5 + 2 + d * 0.2; if (!frus.intersectsSphere(sph)) continue; }
