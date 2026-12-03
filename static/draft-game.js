@@ -796,6 +796,14 @@
         const pc = Math.max(0, Math.min(NP - 1, Math.round(X0 + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
         let s = 0; for (const i of gi) s += dens[o + i];
         grow[k] = laid[k] ? 0 : sm(0.17, 0.3, s / 255); dry[k] = di >= 0 && s > 0 ? Math.min(1, dens[o + di] / s * 1.4) : 0;   // (release 88: not under the new road)
+        // (release 92, the owner: "Grass strips more") the road north's corridor, levelled in release 88 (|X| < 22 m, its
+        // banks easing out over 14 m more, Y 41-124 m), kept the old ground's plan, which had no grass there: bare brown
+        // strips along the road. There, as on the new ground: grass wherever the ground is gentle and nothing is laid.
+        if (!laid[k] && Math.abs(X) < 36 && Y > 41) {
+          const x = 28 + X * M, y = 28 - Y * M, h0 = WORLD.terrainAt(x, y) / M;
+          const sl = Math.hypot(WORLD.terrainAt(x + 0.5 * M, y) / M - h0, WORLD.terrainAt(x, y + 0.5 * M) / M - h0) / 0.5;
+          grow[k] = Math.max(grow[k], (1 - sm(0.45, 0.7, sl)) * (1 - sm(60, 80, h0)));
+        }
         // (release 76) no grass under the water or on its wet edge (the river's banks, the pond's shallows)
         if (grow[k] > 0 && WORLD.waterAt) { const x = 28 + X * M, y = 28 - Y * M, l = WORLD.waterAt(x, y); if (l != null) grow[k] *= sm(0.06, 0.2, (WORLD.terrainAt(x, y) - l) / M); }
       }
