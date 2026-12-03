@@ -5,7 +5,7 @@
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
 import { createLights } from '/static/draft-lights.js?v=10';
-import { createCameraRig } from '/static/draft-camera.js?v=16';
+import { createCameraRig } from '/static/draft-camera.js?v=17';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -408,12 +408,15 @@ void main() {`)
     get pitch() { return rig.user.pitch; }, set pitch(v) { rig.snap({ pitch: v }); },
     get dist() { return rig.user.dist; }, set dist(v) { rig.snap({ dist: v }); },
   };
-  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0, pinched = false, axis = null, sx = 0, sy = 0;
+  const el = renderer.domElement, pts = new Map(); let pinch0 = 0, moved = 0, pinched = false, axis = null, sx = 0, sy = 0, gIn = false;
+  // (release 89) the input goes only to the controller in use: outdoors, the player's camera; indoors, nothing (the room
+  // camera is fixed: no pinch, no swipe, no wheel, no Q/E). A touch that began indoors stays dead until every finger lifts.
   // one finger or the mouse turns the camera (after a few pixels, so a tap never jolts it); two fingers pinch to zoom
-  const onDown = (e) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; axis = null; sx = sy = 0; if (pts.size === 2) { pinched = true; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  const onDown = (e) => { if (pts.size === 0) gIn = rig.indoor; el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; axis = null; sx = sy = 0; if (pts.size === 2) { pinched = true; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const onMove = (e) => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (gIn || rig.indoor) { if (pts.size === 2) pinched = true; return; }
     // (release 83) one finger moves the camera (after a few pixels, so a tap never jolts it) - but not the finger left
     // down after a pinch, until every finger is lifted
     // (the owner, 3 Dec 2026: "making the swipe controls strictly directional") the swipe's main direction is found over
@@ -427,7 +430,7 @@ void main() {`)
     else if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()], d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); rig.zoom(pinch0 / d); pinch0 = d; }
   };
   const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (pts.size === 0) pinched = false; };
-  const onWheel = (e) => { e.preventDefault(); rig.zoom(e.deltaY > 0 ? 1.1 : 0.9); };
+  const onWheel = (e) => { e.preventDefault(); if (!rig.indoor) rig.zoom(e.deltaY > 0 ? 1.1 : 0.9); };
   const held = new Set();
   const onKey = (e) => { const k = e.key.toLowerCase(); if (k === 'q' || k === 'e') { if (e.type === 'keydown') held.add(k); else held.delete(k); } };
   el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);
@@ -523,10 +526,40 @@ void main() {`)
   const clipPl = [X1, XN, Z1, ZN, Y1, YN].map((n) => new THREE.Plane(n.clone(), 1e7));
   renderer.clippingPlanes = clipPl;
   let clipOn = false, skyParts = null, skyHid = false, bgWas = null, caveDim = 0, flickT = 0; const bgOut = new THREE.Color(0xdfe6ea);
+  // (release 89) only the room is drawn indoors, for everything: the water's and the waterfalls' own shaders take part in
+  // the room's clipping too (three only clips a ShaderMaterial that asks for it and has the clipping code), so the far
+  // sea or an outdoor waterfall can never show through a doorway, a window or a cave's opening. The sky is hidden instead.
+  const MAIN = /void\s+main\s*\(\s*\)/;
+  function clipPatch(root) {
+    root.traverse((o) => {
+      if (!o.material || (o.renderOrder <= -960 && o.renderOrder >= -1000)) return;
+      for (const m of [].concat(o.material)) {
+        if (!m.isShaderMaterial || m.isRawShaderMaterial || m.clipping || m.userData.clipPatched) continue;
+        m.userData.clipPatched = true;
+        if (!MAIN.test(m.vertexShader) || !MAIN.test(m.fragmentShader)) continue;
+        m.vertexShader = `#include <clipping_planes_pars_vertex>
+${m.vertexShader.replace(MAIN, 'void main_0()')}
+void main() { main_0();
+#if NUM_CLIPPING_PLANES > 0
+  vClipPosition = -(modelViewMatrix * vec4(position, 1.0)).xyz;
+#endif
+}
+`;
+        m.fragmentShader = `#include <clipping_planes_pars_fragment>
+${m.fragmentShader.replace(MAIN, 'void main_0()')}
+void main() {
+#include <clipping_planes_fragment>
+  main_0();
+}
+`;
+        m.clipping = true; m.needsUpdate = true;
+      }
+    });
+  }
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
-    if (held.has('q')) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
-    if (held.has('e')) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
+    if (held.has('q') && !rig.indoor) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
+    if (held.has('e') && !rig.indoor) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     // (release 82) the rig places the camera: the room's preset, eased; clear of other buildings; never in a hill or the water
     const inCave = W.caveInside ? W.caveInside() : null;                   // (release 88) the cave is a room for the camera too
     view = rig.update(dt, (houses ? houses.inside() : null) || inCave);
@@ -536,6 +569,7 @@ void main() {`)
     if (clip) { clipPl[0].set(X1, -clip[0]); clipPl[1].set(XN, clip[1]); clipPl[2].set(Z1, -clip[2]); clipPl[3].set(ZN, clip[3]); clipPl[4].set(Y1, -clip[4]); clipPl[5].set(YN, clip[5]); }
     else if (clipOn) for (const p of clipPl) p.constant = 1e7;
     clipOn = !!clip;
+    // (the owner, 3 Dec 2026: no see-through anywhere, indoors too: furniture or a wall really in front of the player hides them)
     for (const b of billboards) { b.rotation.y = view.yaw; b.rotation.x = b.userData.upright ? 0 : -view.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
@@ -553,9 +587,9 @@ void main() {`)
     night = sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0);
     lights.update(dt, camera.position, P, night);
     // (release 83) materials loaded late (a lamp's model) receive the lights too; lamp bulbs glow at night, dimly by day
-    patchAcc += dt; if (patchAcc > 2) { patchAcc = 0; lights.patchScene(scene); bulbs = []; thingsGroup.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.emissive && m.emissive.getHex() && m.userData.e0 == null) { m.userData.e0 = m.emissiveIntensity; } if (o.material) for (const m of [].concat(o.material)) if (m.userData.e0 != null) bulbs.push(m); }); }
+    patchAcc += dt; if (patchAcc > 2) { patchAcc = 0; lights.patchScene(scene); clipPatch(scene); bulbs = []; thingsGroup.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.emissive && m.emissive.getHex() && m.userData.e0 == null) { m.userData.e0 = m.emissiveIntensity; } if (o.material) for (const m of [].concat(o.material)) if (m.userData.e0 != null) bulbs.push(m); }); }
     { const on = lights.U.uLLOn.value; for (const m of bulbs) m.emissiveIntensity = m.userData.e0 * (0.25 + 1.1 * on); }
-    if (houses && houses.setCutaway) houses.setCutaway(opt.indoorView === 'cutaway');
+    if (houses && houses.setCutaway) houses.setCutaway(false);           // (release 89) one fixed room camera indoors: no cut-away
     if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
     if (water) water.update(dt, sky ? sky.env() : null);
     if (falls) { const nt = sky ? sky.info().night : 0; fallLight.setRGB(1, 1, 1).multiplyScalar(1 - 0.7 * nt); falls.update(dt, camera.position, fallLight); }
@@ -573,5 +607,5 @@ void main() {`)
   }
   void W0; void H0;
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady, fallsReady, caveReady]).then(() => { lights.patchScene(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), fallsStats: () => (falls ? falls.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady, fallsReady, caveReady]).then(() => { lights.patchScene(scene); clipPatch(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), fallsStats: () => (falls ? falls.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

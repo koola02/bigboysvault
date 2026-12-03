@@ -1,87 +1,74 @@
-// The Draft Game's camera (release 82: Indoor Camera Tutorials IC01-IC11; the standard: Draft Game Assets/CAMERA-STANDARD.md).
+// The Draft Game's cameras (the standard: Draft Game Assets/CAMERA-STANDARD.md; Indoor Camera Tutorials IC01-IC13).
 //
-// (release 83, the owner's rule: "The camera should not move, zoom, or rotate on its own. Make sure all camera movements
-// are smooth, stable, and directly controlled by the user's finger commands" - swipe down / up / left / right: the camera
-// moves down / up / left / right; pinch in: zoom out; pinch out: zoom in.)
-//   - the camera follows the player and does nothing else by itself: no room presets, no pulling in at walls, no rising
-//     over neighbours, no shoulder shift, no change of lens. Its angle, height and distance change only by the user's
-//     gestures (drag, pinch, wheel, Q/E, +/-), eased so every move is smooth;
-//   - whatever stands between the camera and the player (a wall, a house, a tree) turns see-through instead
-//     (draft-lights.js: the see-through tube), so the camera never has to move for it;
-//   - outdoors and indoors each remember their own zoom and height (the owner's choice): leave a house and the street
-//     view is exactly as it was;
-//   - indoors (the room view) the camera stays under the room's ceiling: a limit on how high the user can raise it, so
-//     no roof or upper storey comes into view.
-// (release 86, the owner: "The indoor camera should behave like a ceiling-mounted camera confined to the current room,
-// with a fixed maximum height and no unintended zooming or visibility beyond the room's boundaries")
-//   - indoors the camera is a ceiling camera: its height runs from about 1 m over the floor up to just under the
-//     ceiling and never higher (swipe down: up, swipe up: down); swiping sideways turns it round the player; its
-//     distance changes only by pinching (or the wheel / +-), never by a swipe;
-//   - it stays inside the room the player is in (it slides along a wall rather than passing it), and only that room is
-//     drawn: everything beyond its walls, under its floor and over its ceiling is cut away (the renderer's clipping
-//     planes, set from env.clip in draft-3d.js); the sky is hidden and the openings show the outside light's colour;
-//   - the see-through tube is gone (release 83's walls-turn-see-through; the owner asked for it removed);
-//   - going in and out of a building changes view only once the player has been on the other side for a moment (a
-//     doorway no longer flips between the street view and the room view, which drew as a zoom in and out).
+// Release 89 (the owner: "Completely rebuild and correct the indoor camera system. Use the fixed, stable indoor camera
+// behavior commonly found in high-quality apartment and city-life simulation games. The indoor camera must operate
+// independently of the outdoor camera. This includes other enclosed spaces such as cave"):
+//
+// TWO CONTROLLERS, ONE AT A TIME. The rig owns the camera; exactly one controller runs each frame:
+//   OUTDOOR  - the player's own view: it follows the player; its angle, height and distance change only by the user's
+//              gestures (drag, pinch, wheel, Q/E, +/-). Its settings are kept untouched while the player is indoors.
+//   INDOOR   - a fixed room camera, like an apartment-life game's: entering a room (a house's room, a stairwell, a cave's
+//              chamber or tunnel) it takes one fixed place inside that room - high in the corner furthest from where the
+//              player came in, just under the ceiling - and one fixed three-quarter view across the room with a fixed
+//              field of view. It never moves from that place while the player is in the room: no zoom, no drift, no
+//              following. Only if the player would leave the picture does it turn (never move) a little, smoothly, until
+//              they are back inside its frame; then it holds still. Gestures do nothing indoors (the input is routed to
+//              the active controller only: no pinch, no swipe-zoom, no rotation, no tilt).
+//   Only the room is drawn (clipping planes round its walls, floor and ceiling: draft-3d.js), so nothing outside it -
+//   no other room, storey, building or the sky - can ever be seen. Nothing is ever see-through (the owner's rule): furniture
+//   or a wall really between the camera and the player hides them.
+//   Going in, out, or from one room to the next, the view glides over half a second; nothing else ever moves it.
 // Units are the map's squares (1 square = 1.47 m), as the rest of the 3D view.
-// (the room presets: release 82's automatic framing, kept only as data for the room tests and the tutorials; the camera no
-// longer uses them - release 83)
-export const CAMERA_PRESETS = {
-  //            distance  pitch (rad)  fov (deg)  shoulder  target lift (x the player's height)
+export const CAMERA_PRESETS = {      // (release 82's room framing: data for the room tests and the tutorials only)
   outdoor:    { dist: 7.5, pitch: 0.42, fov: 55, side: 0.0, lift: 0.7 },
-  bedroom:    { dist: 5.4, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 },
-  bathroom:   { dist: 4.6, pitch: 0.98, fov: 48, side: 0.0, lift: 0.6 },
-  kitchen:    { dist: 5.6, pitch: 0.88, fov: 50, side: 0.0, lift: 0.62 },
-  dining:     { dist: 6.0, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 },
-  living:     { dist: 6.6, pitch: 0.82, fov: 52, side: 0.0, lift: 0.64 },
-  office:     { dist: 6.0, pitch: 0.84, fov: 50, side: 0.0, lift: 0.62 },
-  shop:       { dist: 7.0, pitch: 0.72, fov: 52, side: 0.0, lift: 0.68 },
-  cafe:       { dist: 6.8, pitch: 0.74, fov: 52, side: 0.0, lift: 0.68 },
-  restaurant: { dist: 7.2, pitch: 0.74, fov: 52, side: 0.0, lift: 0.68 },
-  hall:       { dist: 8.0, pitch: 0.78, fov: 54, side: 0.0, lift: 0.66 },
-  hallway:    { dist: 4.4, pitch: 0.62, fov: 50, side: 0.32, lift: 0.72 },
-  stairs:     { dist: 5.0, pitch: 0.80, fov: 50, side: 0.16, lift: 0.7 },
+  bedroom:    { dist: 5.4, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 }, bathroom: { dist: 4.6, pitch: 0.98, fov: 48, side: 0.0, lift: 0.6 },
+  kitchen:    { dist: 5.6, pitch: 0.88, fov: 50, side: 0.0, lift: 0.62 }, dining: { dist: 6.0, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 },
+  living:     { dist: 6.6, pitch: 0.82, fov: 52, side: 0.0, lift: 0.64 }, office: { dist: 6.0, pitch: 0.84, fov: 50, side: 0.0, lift: 0.62 },
+  shop:       { dist: 7.0, pitch: 0.72, fov: 52, side: 0.0, lift: 0.68 }, cafe: { dist: 6.8, pitch: 0.74, fov: 52, side: 0.0, lift: 0.68 },
+  restaurant: { dist: 7.2, pitch: 0.74, fov: 52, side: 0.0, lift: 0.68 }, hall: { dist: 8.0, pitch: 0.78, fov: 54, side: 0.0, lift: 0.66 },
+  hallway:    { dist: 4.4, pitch: 0.62, fov: 50, side: 0.32, lift: 0.72 }, stairs: { dist: 5.0, pitch: 0.80, fov: 50, side: 0.16, lift: 0.7 },
 };
-// which room kind wins when hints disagree (a hotel room has a bed and a desk: it is a bedroom)
-const PRIORITY = ['bathroom', 'bedroom', 'kitchen', 'restaurant', 'cafe', 'shop', 'office', 'dining', 'living', 'hall'];
-const CEIL_GAP = 0.2, LIFT = 0.66, FOV = 52;
-const TAU = { dist: 0.12, pitch: 0.1 };          // (only the glide going in or out of a building)
-const LIM = { out: { dist: [2.5, 30], pitch: [0.08, 1.35] }, in: { dist: [1.2, 9], pitch: [0.1, 1.25] } };
-const clamp = (v, [a, b]) => Math.max(a, Math.min(b, v));
+const LIFT = 0.66, FOV_OUT = 52;
+const LIM = { dist: [2.5, 30], pitch: [0.08, 1.35] };
+const IN = {
+  ceilGap: 0.2,          // squares under the ceiling
+  inset: 0.32,           // squares in from the walls (the camera never touches a wall)
+  fov: [64, 55],         // degrees: a phone held upright (narrow) / a wide screen
+  hold: 0.3,             // seconds on the other side of a doorway before the view changes (no flicker)
+  glide: 0.5,            // seconds to glide in, out, or to the next room
+  frame: [0.1, 0.9, 0.1, 0.9],   // the safe frame (screen fractions): the player is kept inside it
+};
+const clampR = (v, [a, b]) => Math.max(a, Math.min(b, v));
+const smooth = (t) => t * t * (3 - 2 * t);
 
 export function createCameraRig({ W, P, M, camera, opt }) {
-  // the two views the user sets: outdoors and indoors, each its own memory (only gestures change them)
+  const THREE_V = camera.position.constructor, THREE_Q = camera.quaternion.constructor;
+  const probe = camera.clone(), pv = new THREE_V();      // (the indoor camera's own measuring copy: it never touches the real camera)
+  // ================================================================== OUTDOOR: the player's own view (gestures only)
   const user = { yaw: 0.0, pitch: CAMERA_PRESETS.outdoor.pitch, dist: CAMERA_PRESETS.outdoor.dist };
-  // indoors: the distance (pinch only) and the height, 0 = low (about 1 m over the floor) to 1 = just under the ceiling
-  const inner = { pitch: 0.62, dist: 3.6, h: 0.85 };
   const cur = { dist: user.dist, pitch: user.pitch, yaw: 0 };
-  const env = { preset: 'outdoor', house: null, room: null, area: 0, width: 0, t: 1, ceil: null, box: null, floorY: null, clip: null };
-  let yawTarget = 0, camY = null;
-
-  // ------------------------------------------------------------------ input: the user's gestures, and nothing else
+  let camY = null;
   const sens = () => (opt && opt.camSens) || 1;
-  const view = () => (env.house ? inner : user), lim = () => (env.house ? LIM.in : LIM.out);
-  // the room view: the highest angle the ceiling allows at a distance (the camera's height over the target)
-  function ceilPitch(d) {
-    if (!env.house || !roomMode() || env.ceil == null || camY == null) return 1.5;
-    const ty = camY + P.c.size * LIFT;
-    return Math.asin(Math.max(-0.2, Math.min(0.98, (env.ceil - CEIL_GAP - ty) / Math.max(0.3, d))));
-  }
-  // (the owner, 3 Dec 2026: "Swipe down: Move the camera up. Swipe up: Move the camera down. Swipe left: Move the camera
-  // right. Swipe right: Move the camera left.")
-  function rotate(dx, dy) {
-    yawTarget -= dx * 0.008 * sens();
-    if (env.house && roomMode()) { inner.h = Math.max(0, Math.min(1, inner.h + dy * 0.004 * sens())); return; }     // (release 86) up and down, under the ceiling
-    const v = view(); v.pitch = clamp(v.pitch + dy * 0.006 * sens(), lim().pitch);
-    v.pitch = Math.min(v.pitch, Math.max(lim().pitch[0], ceilPitch(v.dist)));        // (raising it past the ceiling does nothing)
-  }
-  // pinch inward (f > 1): zoom out; outward: zoom in
-  function zoom(f) { const v = view(); v.dist = clamp(v.dist * f, lim().dist); }
-  function turn(a) { yawTarget += a; }
+  const outdoor = {
+    // (the owner, 3 Dec 2026: swipe down: camera up; swipe up: down; swipe left: right; swipe right: left)
+    rotate(dx, dy) { user.yaw -= dx * 0.008 * sens(); user.pitch = clampR(user.pitch + dy * 0.006 * sens(), LIM.pitch); },
+    zoom(f) { user.dist = clampR(user.dist * f, LIM.dist); },        // pinch in (f > 1): zoom out; out: in
+    turn(a) { user.yaw += a; },
+    pose(dt, out) {                                                   // where the outdoor camera is this frame
+      cur.dist = user.dist; cur.pitch = user.pitch; cur.yaw = user.yaw;
+      const floor = P.floor != null ? P.floor : W.heightAt(P.x, P.y);
+      camY = camY == null ? floor : camY + (floor - camY) * (1 - Math.exp(-dt / 0.12));
+      const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw), cp = Math.cos(cur.pitch), d = cur.dist;
+      const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * LIFT, tz = P.y;
+      out.pos.set(tx + s * cp * d, ty + Math.sin(cur.pitch) * d, tz + c * cp * d);
+      const gnd = W.terrainAt(out.pos.x, out.pos.z) + 0.6; if (out.pos.y < gnd) out.pos.y = gnd;       // never in a hill
+      if (W.waterAt) { const wl = W.waterAt(out.pos.x, out.pos.z); if (wl != null && out.pos.y < wl + 0.35) out.pos.y = wl + 0.35; }
+      out.look.set(tx, ty, tz); out.fov = FOV_OUT; out.yaw = cur.yaw; out.pitch = cur.pitch; out.dist = d;
+    },
+  };
 
-
-  // ------------------------------------------------------------------ where am I: the room's kind and size (5 times a second)
-  // the walls of the storey the player is on, in a grid (built once: the walls never move)
+  // ================================================================== where am I: the building's rooms
+  // the walls of every storey in a grid (built once: the walls never move), for measuring a room that has no plan rectangle
   let grid = null; const CELL = 3;
   function buildGrid() {
     grid = new Map();
@@ -93,176 +80,267 @@ export function createCameraRig({ W, P, M, camera, opt }) {
       }
     }
   }
-  function blocked(x, y, z) {
+  function blocked(x, y, z, noStair) {
     const list = grid.get(Math.floor(x / CELL) * 4096 + Math.floor(y / CELL)); if (!list) return false;
     for (const w of list) {
+      if (noStair && w.kind === 'stair') continue;
       if (w.zmin != null && (z < w.zmin - 0.14 || z > w.zmax)) continue;
       if (x > w.x0 && x < w.x1 && y > w.y0 && y < w.y1) return true;
     }
     return false;
-  }
-  // 16 rays across the floor from the player: the room's outline (its area and its narrowest width)
-  const RAYS = 16, dists = new Float32Array(RAYS);
-  function measure(z) {
-    for (let i = 0; i < RAYS; i++) {
-      const a = (i / RAYS) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a); let d = 0.15;
-      while (d < 12 && !blocked(P.x + dx * d, P.y + dy * d, z)) d += 0.15;
-      dists[i] = d;
-    }
-    let area = 0;
-    for (let i = 0; i < RAYS; i++) { const a = (i / RAYS) * Math.PI * 2, b = ((i + 1) / RAYS) * Math.PI * 2; area += 0.5 * dists[i] * dists[(i + 1) % RAYS] * Math.sin(b - a); }
-    let width = 1e9; for (let i = 0; i < RAYS / 2; i++) width = Math.min(width, dists[i] + dists[i + RAYS / 2]);
-    return { area: area / (M * M), width: width / M };            // m^2, m
-  }
-  // (release 86) the room's rectangle: the plan's room where the library recorded one, else the nearest wall in each of the
-  // four directions (the shortest of 9 rays round each direction, measured along it: a doorway can't let the box out)
-  function roomRect(house, z) {
-    // (release 88) a cave's rooms (chambers and tunnels) slope: any room round the player, the smallest (the most fitting)
-    if (house.cave) {
-      let best = null;
-      for (const r of house.rooms) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && (!best || (r.x1 - r.x0) * (r.y1 - r.y0) < (best.x1 - best.x0) * (best.y1 - best.y0))) best = r;
-      if (best) { env.roomCeil = best.ceil; return [best.x0, best.x1, best.y0, best.y1]; }
-    }
-    for (const r of house.rooms || []) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && Math.abs(r.z - z) < 0.5 * M) return [r.x0, r.x1, r.y0, r.y1];
-    const out = [];
-    for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      let best = 12;
-      for (let k = -4; k <= 4; k++) {
-        const a = Math.atan2(ay, ax) + k * 0.09, dx = Math.cos(a), dy = Math.sin(a); let d = 0.1;
-        while (d < 12 && !blocked(P.x + dx * d, P.y + dy * d, z + 0.6 * M)) d += 0.1;
-        best = Math.min(best, d * Math.cos(k * 0.09));
-      }
-      out.push(best);
-    }
-    return [P.x - out[0], P.x + out[1], P.y - out[2], P.y + out[3]];
-  }
-  function inOutline(x, y) {
-    const a = Math.atan2(y - P.y, x - P.x), i = Math.round(((a < 0 ? a + Math.PI * 2 : a) / (Math.PI * 2)) * RAYS) % RAYS;
-    return Math.hypot(x - P.x, y - P.y) < dists[i] + 0.2;
-  }
-  function seen2(x, y, z) {
-    const L = Math.hypot(x - P.x, y - P.y), n = Math.ceil(L / 0.15);
-    for (let i = 1; i < n - 1; i++) if (blocked(P.x + (x - P.x) * i / n, P.y + (y - P.y) * i / n, z)) return false;
-    return true;
   }
   function deckKind() {
     let kind = null, best = -1e9;
     for (const d of W.decks || []) if (P.x > d.x0 && P.x < d.x1 && P.y > d.y0 && P.y < d.y1 && Math.abs(d.h - P.floor) < 0.06 && d.h > best) { best = d.h; kind = d.kind; }
     return kind;
   }
-  // the underside of the ceiling over the floor you stand on: the next storey level less its slab, or a bungalow's ceiling
-  function ceilingOf(house, z) {
-    // (release 88) a cave: the rock over the player (its ceiling varies from place to place)
-    if (house.ceilAt) { const c = house.ceilAt(P.x, P.y); if (c != null) return c; }
-    // (the first level is the ground storey's own floor, never a ceiling - a player below a raised ground floor, on its
-    // front steps, got a ceiling 0.3 squares over the street)
+  // the underside of the ceiling over a floor: the next storey's level less its slab, or a bungalow's ceiling, or a cave's rock
+  function ceilingOf(house, z, x = P.x, y = P.y) {
+    if (house.ceilAt) { const c = house.ceilAt(x, y); if (c != null) return c; }
     const next = (house.levels || []).slice(1).find((l) => l > z + 0.5 * M);
     if (next != null) return next - 0.3 * M;
     const c = house.plan && house.plan.info && house.plan.info.ceiling;
     return c ? house.base + c * M : z + 2.5 * M;
   }
-  function detect(house) {
-    if (!house) { env.box = null; env.floorY = null; return { preset: 'outdoor', room: null, area: 0, width: 0, ceil: null }; }
+  // The room the player is in, as one stable rectangle with its floor and ceiling (found once on entering; kept until
+  // they leave it). Its id says which room it is: the camera keeps its place as long as the id stays the same.
+  function findRoom(house) {
     if (!grid) buildGrid();
     const z = P.floor != null ? P.floor : house.base;
-    env.ceil = ceilingOf(house, z); env.floorY = z;
-    const { area, width } = measure(z);
-    const dk = deckKind();
-    // (release 86) on the stairs the "room" is the stairwell between two storeys: no box (nothing is cut away there)
-    env.box = dk === 'step' || dk === 'landing' ? null : roomRect(house, z);
-    if (dk === 'step' || dk === 'landing') return { preset: 'stairs', room: 'stairs', area, width };
-    // 1. the plan's rooms (the residential library records each room's rectangle and kind)
-    for (const r of house.rooms || []) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && Math.abs(r.z - z) < 0.5 * M) return { preset: presetOf(r.kind, area, width), room: r.kind, area, width };
-    // 2. a narrow space is a hallway, whatever is in it
-    if (width < 1.75 && area < 16) return { preset: 'hallway', room: 'hallway', area, width };
-    // 3. the furniture's hints inside the measured outline, on this storey
-    // (the nearest piece decides: in an open-plan room with a bed, a sofa and a kitchen, the corner you stand in; pieces
-    // within a square of the nearest count too, and then the priority order settles it)
-    const near = [];
-    // (only pieces in plain sight: a straight line from the player to the piece crosses no wall - the bath behind the
-    // kitchen wall doesn't count, even where a ray slipped through a doorway)
-    for (const h of house.hints || []) if (h[2] > z - 0.3 * M && h[2] < z + 1.6 * M && inOutline(h[0], h[1]) && seen2(h[0], h[1], z)) near.push([Math.hypot(h[0] - P.x, h[1] - P.y), h[3]]);
-    near.sort((a, b) => a[0] - b[0]);
-    const seen = new Set(near.filter((n) => n[0] < near[0][0] + 1.0).map((n) => n[1]));
-    const kind = near.length ? PRIORITY.find((k) => seen.has(k)) : null;
-    if (kind) return { preset: presetOf(kind, area, width), room: kind, area, width };
-    // 4. by size alone
-    const k2 = area < 7 ? 'bathroom' : area < 14 ? 'bedroom' : area < 32 ? 'living' : 'hall';
-    return { preset: k2, room: null, area, width };
+    // a cave: its chambers and tunnels (the smallest that holds the player)
+    if (house.cave) {
+      let best = null;
+      for (const r of house.rooms) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && (!best || (r.x1 - r.x0) * (r.y1 - r.y0) < (best.x1 - best.x0) * (best.y1 - best.y0))) best = r;
+      if (best) return { id: 'cave:' + best.id, box: [best.x0, best.x1, best.y0, best.y1], floor: best.z, ceil: best.ceil, cave: true, src: best };
+      return null;
+    }
+    return roomAt(house, P.x, P.y, z);
   }
-  function presetOf(kind, area, width) {
-    if (kind === 'hallway' || (width < 1.6 && area < 12)) return 'hallway';
-    if (kind === 'living' && area > 45) return 'hall';
-    return CAMERA_PRESETS[kind] ? kind : 'living';
+  // the room at a spot on a storey: the plan's room (the residential library records each room's rectangle, storey and
+  // kind), else measured from the spot
+  function roomAt(house, x, y, z) {
+    for (const r of house.rooms || []) if (x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1 && Math.abs(r.z - z) < 0.5 * M) {
+      return { id: `room:${house.id}:${r.x0.toFixed(1)},${r.y0.toFixed(1)},${r.z.toFixed(1)}`, box: [r.x0, r.x1, r.y0, r.y1], floor: r.z, ceil: ceilingOf(house, r.z, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2), kind: r.kind };
+    }
+    // measured from a spot inside the building (pulled in if it isn't), and never beyond the building's own outline
+    const ins = house.inside || [];
+    const inside = (qx, qy) => ins.some((r) => qx > r[0] && qx < r[1] && qy > r[2] && qy < r[3]);
+    if (ins.length && !inside(x, y)) {
+      const cx = ins.reduce((a, r) => a + (r[0] + r[1]) / 2, 0) / ins.length, cy = ins.reduce((a, r) => a + (r[2] + r[3]) / 2, 0) / ins.length;
+      for (let k = 1; k <= 20 && !inside(x, y); k++) { x += (cx - x) * 0.1; y += (cy - y) * 0.1; }
+    }
+    const b = measure(x, y, z, false);
+    if (ins.length) {
+      b[0] = Math.max(b[0], Math.min(...ins.map((r) => r[0]))); b[1] = Math.min(b[1], Math.max(...ins.map((r) => r[1])));
+      b[2] = Math.max(b[2], Math.min(...ins.map((r) => r[2]))); b[3] = Math.min(b[3], Math.max(...ins.map((r) => r[3])));
+    }
+    return { id: `measured:${house.id}:${b.map((v) => v.toFixed(0)).join()}:${z.toFixed(1)}`, box: b, floor: z, ceil: ceilingOf(house, z, x, y) };
   }
+  // A flight of stairs (the steps and landings near the player): its box, the storeys it joins, and the room at each end
+  // (just beyond its first and its last step, so outside a stair core). Kept per flight.
+  const flights = new Map();
+  function flightOf(house) {
+    // only this flight: the steps between the storey under the player and the one over them (stacked flights apart)
+    const lv = house.levels || [], z = P.floor != null ? P.floor : house.base;
+    const below = lv.filter((l) => l <= z + 0.05).pop() ?? house.base, above = lv.find((l) => l > z + 0.05) ?? z + 4 * M;
+    const steps = (W.decks || []).filter((d) => (d.kind === 'step' || d.kind === 'landing') && d.h >= below - 0.1 && d.h <= above + 0.1 && Math.hypot((d.x0 + d.x1) / 2 - P.x, (d.y0 + d.y1) / 2 - P.y) < 4.5).sort((a, b) => a.h - b.h);
+    if (steps.length < 2) return null;
+    const sb = [Math.min(...steps.map((d) => d.x0)), Math.max(...steps.map((d) => d.x1)), Math.min(...steps.map((d) => d.y0)), Math.max(...steps.map((d) => d.y1))];
+    const id = `stairs:${house.id}:${sb.map((v) => v.toFixed(0)).join()}:${below.toFixed(1)}`;
+    if (flights.has(id)) return flights.get(id);
+    const c = (d) => [(d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2], lo = steps[0], hi = steps[steps.length - 1];
+    const out = (a, b, k) => { const [ax, ay] = c(a), [bx, by] = c(b), L = Math.hypot(ax - bx, ay - by) || 1; return [ax + (ax - bx) / L * k, ay + (ay - by) / L * k]; };
+    const fl = lv.filter((l) => l <= lo.h + 0.3 * M).pop() ?? Math.min(lo.h, house.base), up = lv.find((l) => l >= hi.h - 0.3 * M) ?? hi.h;
+    const [fx, fy] = out(lo, steps[1], 1.0), [tx, ty] = out(hi, steps[steps.length - 2], 1.0);
+    const f = { id, sb: [sb[0] - 0.2, sb[1] + 0.2, sb[2] - 0.2, sb[3] + 0.2], fl, up, down: roomAt(house, fx, fy, fl), top: roomAt(house, tx, ty, up) };
+    flights.set(id, f); return f;
+  }
+  const onStairs = () => { const k = deckKind(); return k === 'step' || k === 'landing'; };
+  // the nearest wall in each of the four directions (the shortest of 9 rays round each, measured along it, so a doorway
+  // can't let the box out)
+  function measure(x, y, z, noStair) {
+    if (!grid) buildGrid();
+    const out = [];
+    for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      let best = 12;
+      for (let k = -4; k <= 4; k++) {
+        const a = Math.atan2(ay, ax) + k * 0.09, dx = Math.cos(a), dy = Math.sin(a); let d = 0.1;
+        while (d < 12 && !blocked(x + dx * d, y + dy * d, z + 0.6 * M, noStair)) d += 0.1;
+        best = Math.min(best, d * Math.cos(k * 0.09));
+      }
+      out.push(best);
+    }
+    return [x - out[0], x + out[1], y - out[2], y + out[3]];
+  }
+  // another storey: a different room (the stairs are handled on their own, in update)
+  const left = (r) => !r.cave && P.floor != null && Math.abs(P.floor - r.floor) > 0.5 * M;
+  const inRoom = (r, x, y, pad) => x > r.box[0] - pad && x < r.box[1] + pad && y > r.box[2] - pad && y < r.box[3] + pad;
 
-  const roomMode = () => !(opt && opt.indoorView === 'cutaway');
-  // ------------------------------------------------------------------ every frame
-  let acc = 1, lastHouse = null, trans = 0, pend = null, pendT = 0, boxKey = '', glide = 0;
-  const camP = { x: 0, y: 0, z: 0 };
-  const ease = (a, b, dt, tau) => a + (b - a) * (1 - Math.exp(-dt / tau));
-  const IN_HOLD = 0.3;          // seconds on the other side of a doorway before the view changes (no flicker)
+  // ================================================================== INDOOR: the fixed room camera
+  const indoor = {
+    room: null, base: { pos: new THREE_V(), look: new THREE_V(), yaw: 0, pitch: 0, fov: 60 },
+    aim: { yaw: 0, pitch: 0 }, goal: { yaw: 0, pitch: 0 },      // the small turn that keeps the player in the frame (0 = none)
+    count: 0, reason: '', near: 1,                                // (how often, and why, the camera was placed: for the tests)
+    // the room's one camera: placed on entering (and only moved to the far side if the player walks into its own corner)
+    place(room, reason) {
+      const b = room.box, fl = room.floor, top = room.ceil - IN.ceilGap;
+      let px, py, h;
+      if (room.cave && room.house && room.house.camSpot) {
+        // a cave: the walkable spot in this chamber furthest from the player, under its own rock
+        const s = room.house.camSpot(room.src, P.x, P.y); px = s.x; py = s.y; h = Math.min(s.ceil - IN.ceilGap - 0.25, s.floor + 3.4 * M);
+      } else {
+        // a room: the corner furthest from the player, a little in from both walls, just under the ceiling
+        const ins = (lo, hi) => Math.min(IN.inset, (hi - lo) * 0.18);
+        const xs = [b[0] + ins(b[0], b[1]), b[1] - ins(b[0], b[1])], ys = [b[2] + ins(b[2], b[3]), b[3] - ins(b[2], b[3])];
+        let far = -1;
+        for (const x of xs) for (const y of ys) { const d = Math.hypot(x - P.x, y - P.y); if (d > far) { far = d; px = x; py = y; } }
+        h = top;
+      }
+      h = Math.max(fl + 1.2 * M, Math.min(top, h));
+      // the three-quarter view: towards the room's far side (60% of the way to the opposite corner), down to just over the floor
+      const cx = (b[0] + b[1]) / 2, cy = (b[2] + b[3]) / 2;
+      let lx = px + (2 * cx - px - px) * 0.6, ly = py + (2 * cy - py - py) * 0.6, lz = fl + 0.6 * M;
+      this.base.pos.set(px, h, py); this.base.look.set(lx, lz, ly);
+      const dx = lx - px, dz = ly - py, dy = lz - h;
+      this.base.yaw = Math.atan2(-dx, -dz); this.base.pitch = Math.atan2(-dy, Math.hypot(dx, dz));
+      this.base.fov = camera.aspect < 1 ? IN.fov[0] : IN.fov[1];
+      this.aim.yaw = this.aim.pitch = this.goal.yaw = this.goal.pitch = 0;
+      // under the camera the player can't be shown: this close to its spot, it goes to the far side (once)
+      this.near = clampR(0.2 * Math.hypot(b[1] - b[0], b[3] - b[2]), [0.7, 1.1]);
+      this.count++; this.reason = reason; this.roomId = room.id;
+    },
+    // how far (radians, across and up) the player's feet and head are outside the middle `lim` of the picture (-1..1),
+    // seen from the fixed place with a given turn (measured with a copy of the camera; the real one is never touched)
+    outside(ay, ap, lim) {
+      const bp = this.base, yaw = bp.yaw + ay, pitch = clampR(bp.pitch - ap, [-0.9, 1.45]);
+      probe.position.copy(bp.pos); probe.fov = bp.fov; probe.aspect = camera.aspect;
+      probe.lookAt(bp.pos.x - Math.sin(yaw) * Math.cos(pitch), bp.pos.y - Math.sin(pitch), bp.pos.z - Math.cos(yaw) * Math.cos(pitch));
+      probe.updateMatrixWorld();
+      const tv = Math.tan((bp.fov * Math.PI) / 360), th = tv * camera.aspect, hL = Math.atan(lim * th), vL = Math.atan(lim * tv);
+      const fl = P.floor != null ? P.floor : 0, feetY = fl + (P.z || 0) * 0.5 + 0.05;
+      // the furthest out on each side (feet and head); out on both sides at once (the player close and tall in the
+      // picture): centre them between the two edges
+      let r = 0, l = 0, u = 0, d = 0;
+      for (const hy of [feetY, feetY + P.c.size * 1.05]) {
+        pv.set(P.x, hy, P.y).applyMatrix4(probe.matrixWorldInverse);
+        // the angles as the picture shows them (the same projection as the screen's); behind the lens: as far out as can be
+        const zf = -pv.z, ha = zf > 0.01 ? Math.atan(pv.x / zf) : Math.sign(pv.x || 1) * 1.5, va = zf > 0.01 ? Math.atan(pv.y / zf) : Math.sign(pv.y || 1) * 1.5;
+        r = Math.max(r, ha - hL); l = Math.max(l, -hL - ha); u = Math.max(u, va - vL); d = Math.max(d, -vL - va);
+      }
+      const side = (p, n) => (p > 0 && n > 0 ? (p - n) / 2 : p > 0 ? p : n > 0 ? -n : 0);
+      const ex = side(r, l), ey = side(u, d);
+      if (!ex && (r > 0 || l > 0) && !ey && (u > 0 || d > 0)) return [1e-6, 1e-6];      // out, but centred already: keep it so
+      return [ex, ey];
+    },
+    // every frame: the fixed place; the view turns only as far as needed to keep the player inside the safe frame, and
+    // stops exactly when it gets there (a goal, reached and held: no endless easing, no drift)
+    pose(dt, out) {
+      const bp = this.base, A = this.aim, G = this.goal, lim = IN.frame[1] * 2 - 1;
+      out.pos.copy(bp.pos); out.fov = bp.fov;
+      const [ex, ey] = this.outside(A.yaw, A.pitch, lim);
+      if (ex || ey) {
+        // leaving the picture: a new goal that brings them well inside (right: the view turns right; up: it lifts)
+        const [tx, ty] = this.outside(A.yaw, A.pitch, lim - 0.14);
+        G.yaw = clampR(A.yaw - tx, [-1.2, 1.2]); G.pitch = clampR(A.pitch + ty, [-0.5, 1.7]);      // (up to looking up a stairwell at the player overhead)
+      } else if (G.yaw || G.pitch) {
+        // back to the room's own view (the whole room), but only while the player would stay well inside it there
+        const [bx, by] = this.outside(0, 0, lim - 0.26);
+        if (!bx && !by) G.yaw = G.pitch = 0;
+      }
+      const k = 1 - Math.exp(-dt / 0.3);
+      for (const c of ['yaw', 'pitch']) { const d = G[c] - A[c]; A[c] = Math.abs(d) < 0.002 ? G[c] : A[c] + d * k; }
+      const yaw = bp.yaw + A.yaw, pitch = clampR(bp.pitch - A.pitch, [-0.9, 1.45]);
+      out.look.set(bp.pos.x - Math.sin(yaw) * Math.cos(pitch), bp.pos.y - Math.sin(pitch), bp.pos.z - Math.cos(yaw) * Math.cos(pitch));
+      // (the D-pad keeps the room's own direction: rig.yaw; the picture and the people use the real one)
+      out.yaw = yaw; out.pitch = pitch;
+      out.dist = Math.hypot(P.x - bp.pos.x, P.y - bp.pos.z);
+    },
+  };
+
+  // ================================================================== the rig: one controller at a time, glides between
+  const env = { house: null, room: null, mode: 'outdoor', clip: null, ceil: null, box: null, floorY: null };
+  let pend = null, pendT = 0, leaveT = 0, glideT = 0;
+  const from = { pos: new THREE_V(), q: new THREE_Q(), fov: FOV_OUT }, view = { pos: new THREE_V(), look: new THREE_V(), fov: FOV_OUT, yaw: 0, pitch: 0, dist: 0 };
+  const tmpQ = new THREE_Q();
+  function startGlide() { from.pos.copy(camera.position); from.q.copy(camera.quaternion); from.fov = camera.fov; glideT = IN.glide; }
   function update(dt, house0) {
-    // (release 86) in or out only once it has held for a moment: a doorway's edge no longer flips the view
+    // in or out only once it has held for a moment: a doorway's edge never flips the view
     let house = env.house;
-    if (house0 !== env.house) { if (pend !== house0) { pend = house0; pendT = 0; } pendT += dt; if (pendT >= IN_HOLD || env.house === undefined) house = house0; }
+    if (house0 !== env.house) { if (pend !== house0) { pend = house0; pendT = 0; } pendT += dt; if (pendT >= IN.hold) house = house0; }
     else { pend = null; pendT = 0; }
-    // where am I (a few times a second; at once when going in or out): the ceiling over the room, the room's box
-    acc += dt;
-    if (house !== env.house || acc > 0.2) { acc = 0; env.house = house; Object.assign(env, detect(house)); }
-    const room = !!house && roomMode(), v = house ? inner : user;
-    // (the owner, 3 Dec 2026: "make sure the camera stops immediately when the user releases the touch, with no continued
-    // movement, drifting, or momentum") the gestures move the camera directly - no easing that catches up after the
-    // finger lifts. Only going in or out of a building (the other view's memory) is a short glide, as the player walks.
-    if (house !== lastHouse) { lastHouse = house; trans = 0.35; }
-    if (trans > 0) { trans -= dt; cur.dist = ease(cur.dist, v.dist, dt, TAU.dist); cur.pitch = ease(cur.pitch, v.pitch, dt, TAU.pitch); if (trans <= 0) { cur.dist = v.dist; cur.pitch = v.pitch; } }
-    else { cur.dist = v.dist; cur.pitch = v.pitch; }
-    cur.yaw = yawTarget;
-    // the target: the player's chest (the floor under them eased, so stairs and jumps don't jolt)
-    const floor = P.floor != null ? P.floor : W.heightAt(P.x, P.y);
-    camY = camY == null ? floor : ease(camY, floor, dt, 0.12);
-    const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw);
-    const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * LIFT, tz = P.y;
-    let pitch = cur.pitch, d = cur.dist;
-    if (room && env.ceil != null) {
-      // (release 86) the ceiling camera: the height the user set between ~1 m over the floor and just under the ceiling;
-      // round the player at the distance they pinched; inside the room's box (it slides along a wall, never through it)
-      const fl = env.floorY != null ? env.floorY : floor, top = env.ceil - CEIL_GAP, low = Math.min(top, fl + 1.0 * M + 0.3);
-      let x = tx + s * d, y = low + (top - low) * inner.h, z = tz + c * d;
-      if (env.box) {
-        const b = env.box, m = 0.28;
-        x = Math.max(b[0] + m, Math.min(b[1] - m, x)); z = Math.max(b[2] + m, Math.min(b[3] - m, z));
-        const key = b.map((v) => v.toFixed(1)).join();
-        if (key !== boxKey) { if (boxKey) glide = 0.35; boxKey = key; }
-        // the clip box: the room with its walls (a little over their thickness), from just under its floor to just over its ceiling
-        const w = house && house.cave ? 2.2 : 0.32; env.clip = [b[0] - w, b[1] + w, b[2] - w, b[3] + w, fl - (house && house.cave ? 1.2 * M : 0.12), house && house.cave && env.roomCeil ? env.roomCeil + 0.6 * M : env.ceil + 0.08];
-      } else env.clip = null;
-      // only moving from one room into the next (the box changes) glides the camera over; otherwise it is exactly where set
-      if (glide > 0 || trans > 0) { glide -= dt; camP.x = ease(camP.x, x, dt, 0.08); camP.y = ease(camP.y, y, dt, 0.08); camP.z = ease(camP.z, z, dt, 0.08); }
-      else { camP.x = x; camP.y = y; camP.z = z; }
-      camera.position.set(camP.x, Math.min(camP.y, top), camP.z);
-      pitch = Math.atan2(camera.position.y - ty, Math.hypot(camera.position.x - tx, camera.position.z - tz));
-      d = Math.hypot(camera.position.x - tx, camera.position.y - ty, camera.position.z - tz);
-    } else {
-      env.clip = null; boxKey = '';
-      const cp = Math.cos(pitch);
-      camera.position.set(tx + s * cp * d, ty + Math.sin(pitch) * d, tz + c * cp * d);
-      camP.x = camera.position.x; camP.y = camera.position.y; camP.z = camera.position.z;
+    if (house !== env.house) { env.house = house; env.room = null; startGlide(); }
+    // indoors: the room (found once; a new room only once the player has left this one for a moment)
+    const F = house && !house.cave && onStairs() ? flightOf(house) : null;
+    if (F) {
+      // on the stairs the camera belongs to the storey the player is on: the room at the foot of the flight on its lower
+      // half, the room at its top on its upper half (or the room they came from, on that storey: then it doesn't move
+      // at all). The drawn space is that room and the stairwell, reaching up or down only as far as the player.
+      const isUp = (P.floor != null ? P.floor : F.fl) > (F.fl + F.up) / 2, key = F.id + (isUp ? ':up' : ':down');
+      if (!env.room || env.room.key !== key) {
+        const cur = env.room && (env.room.via || env.room), lvl = isUp ? F.up : F.fl;
+        const T = cur && !cur.cave && Math.abs(cur.floor - lvl) < 0.5 * M ? cur : (isUp ? F.top : F.down);
+        const had = !!env.room;
+        env.room = { key, id: key + '|' + T.id, via: T, house, stairs: true, dyn: true, floor: T.floor, ceil: T.ceil,
+          box: [Math.min(T.box[0], F.sb[0]), Math.max(T.box[1], F.sb[1]), Math.min(T.box[2], F.sb[2]), Math.max(T.box[3], F.sb[3])] };
+        if (indoor.roomId !== T.id) { T.house = house; indoor.place(T, 'room'); if (had) startGlide(); }
+      }
+      leaveT = 0;
+    } else if (house) {
+      if (!env.room) { const r = findRoom(house); if (r) { r.house = house; env.room = r; indoor.place(r, 'enter'); } }
+      else if (env.room.stairs || !inRoom(env.room, P.x, P.y, 0.25) || left(env.room)) {
+        leaveT += dt;
+        if (leaveT > 0.25) {
+          const r = findRoom(house); leaveT = 0;
+          if (r && env.room.via && r.id === env.room.via.id) env.room = env.room.via;          // off the stairs into the camera's own room: nothing moves
+          else if (r && r.id !== env.room.id) { r.house = house; env.room = r; indoor.place(r, 'room'); startGlide(); }
+        }
+      } else {
+        leaveT = 0;
+        // the player has walked into the camera's own corner (under it they can't be shown): once, to the far side
+        if (glideT <= 0 && Math.hypot(P.x - indoor.base.pos.x, P.y - indoor.base.pos.z) < indoor.near) { indoor.place(env.room, 'near'); startGlide(); }
+      }
     }
-    // never inside a hill or under the water
-    if (!room) {
-      const gnd = W.terrainAt(camera.position.x, camera.position.z) + 0.6; if (camera.position.y < gnd) camera.position.y = gnd;
-      if (W.waterAt) { const wl = W.waterAt(camera.position.x, camera.position.z); if (wl != null && camera.position.y < wl + 0.35) camera.position.y = wl + 0.35; }
-    }
-    camera.lookAt(tx, ty, tz);
-    if (Math.abs(camera.fov - FOV) > 0.01) { camera.fov = FOV; camera.updateProjectionMatrix(); }
-    return { yaw: cur.yaw, pitch, dist: d, target: [tx, ty, tz] };
+    const room = env.room, indoorOn = !!(house && room);
+    env.mode = indoorOn ? 'indoor' : 'outdoor';
+    (indoorOn ? indoor : outdoor).pose(dt, view);
+    // the camera: the active controller's pose (a glide from where it was, after a switch)
+    camera.position.copy(view.pos); camera.lookAt(view.look);
+    if (glideT > 0) {
+      glideT -= dt; const t = smooth(1 - Math.max(0, glideT) / IN.glide);
+      tmpQ.copy(camera.quaternion); camera.position.lerpVectors(from.pos, view.pos, t); camera.quaternion.slerpQuaternions(from.q, tmpQ, t);
+      camera.fov = from.fov + (view.fov - from.fov) * t;
+    } else camera.fov = view.fov;
+    // indoors nothing right at the lens (a ceiling lamp hanging by the camera): the near cut a little further out
+    // (0.28 squares: still nearer than the walls, 0.32 away, and the ceiling over it)
+    camera.near = indoorOn ? 0.28 : 0.1;
+    camera.updateProjectionMatrix();
+    // the room's clip box: the room with its walls (a little past their faces), from just under its floor to its ceiling
+    if (indoorOn) {
+      const b = room.box, w = room.cave ? 2.2 : 0.32;
+      env.box = b; env.floorY = room.floor; env.ceil = room.ceil;
+      let top = room.ceil + (room.cave ? 0.6 * M : 0.08), bot = room.floor - (room.cave ? 1.2 * M : 0.12);
+      if (room.dyn) {
+        // on the stairs: above the ceiling or under the floor only as far as the player's own body
+        const feet = (P.floor || 0) + (P.z || 0) * 0.5;
+        top = Math.max(top, feet + P.c.size * 1.15 + 0.25); bot = Math.min(bot, feet - 0.15);
+      }
+      env.clip = [b[0] - w, b[1] + w, b[2] - w, b[3] + w, bot, top];
+    } else { env.box = null; env.clip = null; env.ceil = null; env.floorY = null; }
+    const ty = (P.floor != null ? P.floor : W.heightAt(P.x, P.y)) + (P.z || 0) * 0.5 + P.c.size * LIFT;
+    return { yaw: view.yaw, pitch: view.pitch, dist: view.dist, target: [P.x, ty, P.y], indoor: indoorOn };
   }
-  // set the view at once (scripts, tests, a restored game): no easing
+  // the gestures reach only the active controller: indoors they do nothing (the room camera is fixed)
+  const gate = (fn) => (...a) => { if (env.mode === 'outdoor') fn(...a); };
+  // scripts and tests can set the OUTDOOR view only; nothing can move the room camera
   function snap(o) {
-    if (o.yaw != null) { yawTarget = o.yaw; cur.yaw = o.yaw; }
-    if (o.pitch != null) { user.pitch = o.pitch; if (!env.house) cur.pitch = o.pitch; }
-    if (o.dist != null) { user.dist = o.dist; if (!env.house) cur.dist = o.dist; }
+    if (o.yaw != null) user.yaw = o.yaw;
+    if (o.pitch != null) user.pitch = o.pitch;
+    if (o.dist != null) user.dist = o.dist;
   }
-  return { update, rotate, zoom, turn, snap, user, inner, cur, env, clip: () => env.clip, get yaw() { return cur.yaw; }, presets: CAMERA_PRESETS, _detect: detect };
+  return {
+    update, rotate: gate(outdoor.rotate), zoom: gate(outdoor.zoom), turn: gate(outdoor.turn), snap, user, cur, env, clip: () => env.clip,
+    get indoor() { return env.mode === 'indoor'; }, roomCam: () => (env.mode === 'indoor' ? { id: env.room.id, pos: indoor.base.pos.toArray(), fov: indoor.base.fov, yaw: indoor.base.yaw, count: indoor.count, reason: indoor.reason, near: indoor.near } : null),
+    // the D-pad turns with the view: indoors with the room camera's fixed direction, outdoors with the player's view
+    get yaw() { return env.mode === 'indoor' ? indoor.base.yaw : user.yaw; }, presets: CAMERA_PRESETS,
+  };
 }
