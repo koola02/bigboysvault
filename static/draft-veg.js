@@ -277,14 +277,16 @@ varying vec3 vAfN;
     cardGeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); cardGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     cardGeo.setAttribute('aQuad', new THREE.Float32BufferAttribute(q, 1)); cardGeo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); cardGeo.setIndex(idx);
   }
-  // a card picks one of its sheet's four pictures; it grows in from nothing at the tiles' outer edge (no line, no pop)
-  function cardMat(map) {
+  // a card picks one of its sheet's four pictures; it grows in from nothing at its outer edge (no line, no pop), and a far
+  // layer grows in where a near one shrinks away (uIn: its inner edge; -100: none)
+  function cardMat(map, own) {
     const m = new THREE.MeshLambertMaterial({ map: tex(map, true), alphaTest: 0.5, side: THREE.DoubleSide });   // (release 72) simple lighting: the grass is the most-drawn thing on screen
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uni);
-      sh.vertexShader = 'attribute float aCell; attribute float aQuad;\nuniform vec3 uPlayer; uniform float uR; uniform float uGF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      Object.assign(sh.uniforms, uni, own || {});
+      sh.vertexShader = 'attribute float aCell; attribute float aQuad;\nuniform vec3 uPlayer; uniform float uR; uniform float uGF; uniform float uIn; uniform float uIF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   ${IP}
-  transformed *= 1.0 - smoothstep(uR - uGF, uR, distance(ip.xz, uPlayer.xz));`)
+  float pd = distance(ip.xz, uPlayer.xz);
+  transformed *= (1.0 - smoothstep(uR - uGF, uR, pd)) * smoothstep(uIn - uIF, uIn, pd);`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
   float cq = mod(aQuad + aCell, 4.0);
   vMapUv = uv * 0.5 + vec2(mod(cq, 2.0), floor(cq / 2.0)) * 0.5;`);
@@ -293,8 +295,15 @@ varying vec3 vAfN;
     };
     return m;
   }
-  const grassMat = cardMat(man.grass.Lawn.map);
-  for (const f of flowers) f.mat = cardMat(f.d.map);
+  // (release 91, the owner: "The sunflower is not yet showing on this distance. It should be and farther. As long as the
+  // area can be seen they should have already appeared along with other bushes and grasses") the flowers are no longer
+  // part of the small grass patch round the player: each kind is one batch reaching as far as the bushes (a small kind
+  // less far: it would be under a pixel), and a lighter outer ring of grass (fewer, bigger tufts) carries the grass on
+  // from where the dense near grass ends
+  const FR = coarse ? 75 : 100, GFAR = coarse ? 55 : 80, FFADE = 12, FGSTEP = GSTEP * 2.2, FGSIZE = 1.5;
+  const grassMat = cardMat(man.grass.Lawn.map, { uIn: { value: -100 }, uIF: { value: 1 } });
+  const farGrassMat = cardMat(man.grass.Lawn.map, { uR: { value: GFAR }, uGF: { value: FFADE }, uIn: { value: GR }, uIF: { value: GFADE } });
+  for (const f of flowers) { f.R = FR * Math.min(1, Math.max(0.4, f.d.size / 0.8)); f.mat = cardMat(f.d.map, { uR: { value: f.R }, uGF: { value: FFADE }, uIn: { value: -100 }, uIF: { value: 1 } }); }
   const GN = gmap ? gmap.n : 0, GNY = gmap ? (gmap.ny || gmap.n) : 0, GHY = gmap ? (gmap.halfY || gmap.half) : 0;   // (release 78: wider than tall)
   const unwarpX = W.unwarpX || ((X) => X);
   const grassAt = (x, y, out) => {            // the grass map (bilinear) at a map square: [grows 0..1, dry 0..1]
@@ -326,8 +335,8 @@ varying vec3 vAfN;
   }
   const tiles = new Map();
   function buildTile(ti, tj) {
-    const x0 = ti * TS, y0 = tj * TS, grass = [], fl = flowers.map(() => []);
-    const s = GRASS_M * M, town = W.vegTown || null;
+    const x0 = ti * TS, y0 = tj * TS, grass = [];
+    const s = GRASS_M * M;
     // the short grass: every lattice cell whose grass map says grass, all one height
     for (let i = Math.ceil(x0 / GSTEP); i < Math.ceil((x0 + TS) / GSTEP); i++) for (let j = Math.ceil(y0 / GSTEP); j < Math.ceil((y0 + TS) / GSTEP); j++) {
       const x = (i + hash(i, j, 1)) * GSTEP, y = (j + hash(i, j, 2)) * GSTEP;
@@ -335,6 +344,34 @@ varying vec3 vAfN;
       const v = 0.9 + 0.12 * hash(i, j, 5), dry = ga[1];
       grass.push([x, W.terrainAt(x, y) - 0.02, y, hash(i, j, 6) * 6.283, s * (0.96 + 0.08 * hash(i, j, 8)), Math.floor(hash(i, j, 7) * 4), v * (1 + 0.15 * dry), v * (1 - 0.05 * dry), v * (1 - 0.5 * dry)]);
     }
+    const meshes = [];
+    if (grass.length) meshes.push(cardMesh(grassMat, grass, true, 1.9));          // wide tufts that join into one carpet
+    tiles.set(ti + ',' + tj, { ti, tj, meshes, n: grass.length });
+  }
+  const tileDist = (ti, tj, px, py) => Math.hypot(Math.max(ti * TS - px, 0, px - (ti + 1) * TS), Math.max(tj * TS - py, 0, py - (tj + 1) * TS));
+  function keepTiles(px, py, all) {
+    for (const [k, t] of tiles) if (tileDist(t.ti, t.tj, px, py) > GR + 6) { for (const m of t.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } tiles.delete(k); }
+    const want = [];
+    for (let ti = Math.floor((px - GR) / TS); ti <= Math.floor((px + GR) / TS); ti++) for (let tj = Math.floor((py - GR) / TS); tj <= Math.floor((py + GR) / TS); tj++) {
+      const d = tileDist(ti, tj, px, py); if (d < GR && !tiles.has(ti + ',' + tj)) want.push([d, ti, tj]);
+    }
+    want.sort((a, b) => a[0] - b[0]);
+    for (const [, ti, tj] of all ? want : want.slice(0, 1)) buildTile(ti, tj);
+  }
+
+  // ------------------------------------------------------------------ (release 91) the flowers and the far grass
+  // Each tile's cards are worked out once (kept while it is in reach) and copied into one batch per kind: few draws.
+  const farTiles = new Map();
+  function pack(list, tinted, wide) {
+    const n = list.length, m = new Float32Array(n * 16), c = new Float32Array(n), col = tinted ? new Float32Array(n * 3) : null;
+    list.forEach((q, k) => {
+      tmpP.set(q[0], q[1], q[2]); tmpQ.setFromAxisAngle(UP, q[3]); tmpS.set(q[4] * wide, q[4], q[4] * wide); tmpM.compose(tmpP, tmpQ, tmpS); tmpM.toArray(m, k * 16); c[k] = q[5];
+      if (tinted) { col[k * 3] = q[6]; col[k * 3 + 1] = q[7]; col[k * 3 + 2] = q[8]; }
+    });
+    return { m, c, col, n };
+  }
+  function farTile(ti, tj) {
+    const x0 = ti * TS, y0 = tj * TS, fl = flowers.map(() => []), g = [], town = W.vegTown || null;
     // flowers: the density maps' flowers, the town's flower beds (a coarser lattice)
     const FST = 0.55;
     for (let i = Math.ceil(x0 / FST); i < Math.ceil((x0 + TS) / FST); i++) for (let j = Math.ceil(y0 / FST); j < Math.ceil((y0 + TS) / FST); j++) {
@@ -347,20 +384,51 @@ varying vec3 vAfN;
       let pick = hash(i, j, 14) * tot, k = 0; for (; k < w.length - 1; k++) { pick -= w[k]; if (pick <= 0) break; }
       fl[k].push([x, W.terrainAt(x, y) - 0.03, y, hash(i, j, 16) * 6.283, flowers[k].d.size * M * 0.9 * (0.85 + 0.3 * hash(i, j, 15)), Math.floor(hash(i, j, 17) * 4)]);
     }
-    const meshes = [];
-    if (grass.length) meshes.push(cardMesh(grassMat, grass, true, 1.9));          // wide tufts that join into one carpet
-    fl.forEach((list, k) => { if (list.length) meshes.push(cardMesh(flowers[k].mat, list, false)); });
-    tiles.set(ti + ',' + tj, { ti, tj, meshes, n: grass.length + fl.reduce((a, l) => a + l.length, 0) });
+    // the far grass: a coarser lattice of bigger tufts, the same greens
+    const s = GRASS_M * M * FGSIZE;
+    for (let i = Math.ceil(x0 / FGSTEP); i < Math.ceil((x0 + TS) / FGSTEP); i++) for (let j = Math.ceil(y0 / FGSTEP); j < Math.ceil((y0 + TS) / FGSTEP); j++) {
+      const x = (i + hash(i, j, 21)) * FGSTEP, y = (j + hash(i, j, 22)) * FGSTEP;
+      grassAt(x, y, ga); if (ga[0] < 0.5) continue;
+      const v = 0.9 + 0.12 * hash(i, j, 25), dry = ga[1];
+      g.push([x, W.terrainAt(x, y) - 0.02, y, hash(i, j, 26) * 6.283, s * (0.96 + 0.08 * hash(i, j, 28)), Math.floor(hash(i, j, 27) * 4), v * (1 + 0.15 * dry), v * (1 - 0.05 * dry), v * (1 - 0.5 * dry)]);
+    }
+    farTiles.set(ti + ',' + tj, { ti, tj, fl: fl.map((l) => pack(l, false, 1)), g: pack(g, true, 1.9) });
   }
-  const tileDist = (ti, tj, px, py) => Math.hypot(Math.max(ti * TS - px, 0, px - (ti + 1) * TS), Math.max(tj * TS - py, 0, py - (tj + 1) * TS));
-  function keepTiles(px, py, all) {
-    for (const [k, t] of tiles) if (tileDist(t.ti, t.tj, px, py) > GR + 6) { for (const m of t.meshes) { scene.remove(m); m.geometry.dispose(); m.dispose(); } tiles.delete(k); }
-    const want = [];
-    for (let ti = Math.floor((px - GR) / TS); ti <= Math.floor((px + GR) / TS); ti++) for (let tj = Math.floor((py - GR) / TS); tj <= Math.floor((py + GR) / TS); tj++) {
-      const d = tileDist(ti, tj, px, py); if (d < GR && !tiles.has(ti + ',' + tj)) want.push([d, ti, tj]);
+  // one batch per kind: grown when it must hold more
+  const batches = new Map();
+  function fillBatch(key, mat, parts, tinted) {
+    let n = 0; for (const q of parts) n += q.n;
+    let im = batches.get(key);
+    if (!im || im.userData.cap < n) {
+      if (im) { scene.remove(im); im.geometry.dispose(); im.dispose(); }
+      const cap = Math.ceil(n * 1.3) + 256, geo = cardGeo.clone();
+      geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
+      im = new THREE.InstancedMesh(geo, mat, cap); im.userData.cap = cap; im.frustumCulled = false;
+      if (tinted) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      scene.add(im); batches.set(key, im);
+    }
+    const M16 = im.instanceMatrix.array, C = im.geometry.getAttribute('aCell'), CO = im.instanceColor;
+    let o = 0;
+    for (const q of parts) { M16.set(q.m, o * 16); C.array.set(q.c, o); if (tinted) CO.array.set(q.col, o * 3); o += q.n; }
+    im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; C.needsUpdate = true; if (tinted) CO.needsUpdate = true;
+  }
+  let farAt = null;
+  function keepFar(px, py, all) {
+    const R = Math.max(FR, GFAR), want = [];
+    for (const [k, t] of farTiles) if (tileDist(t.ti, t.tj, px, py) > R + 24) farTiles.delete(k);
+    for (let ti = Math.floor((px - R) / TS); ti <= Math.floor((px + R) / TS); ti++) for (let tj = Math.floor((py - R) / TS); tj <= Math.floor((py + R) / TS); tj++) {
+      const d = tileDist(ti, tj, px, py); if (d < R && !farTiles.has(ti + ',' + tj)) want.push([d, ti, tj]);
     }
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, ti, tj] of all ? want : want.slice(0, 1)) buildTile(ti, tj);
+    const todo = all ? want : want.slice(0, 3);
+    for (const [, ti, tj] of todo) farTile(ti, tj);
+    if (!todo.length && farAt && Math.hypot(px - farAt[0], py - farAt[1]) < 3) return;
+    farAt = [px, py];
+    // each kind: the tiles within its reach; the far grass: not the tiles wholly inside the dense near grass
+    const far = (t) => Math.hypot(Math.max(Math.abs(t.ti * TS - px), Math.abs((t.ti + 1) * TS - px)), Math.max(Math.abs(t.tj * TS - py), Math.abs((t.tj + 1) * TS - py)));
+    const list = [...farTiles.values()].map((t) => [t, tileDist(t.ti, t.tj, px, py)]);
+    flowers.forEach((f, k) => fillBatch('f' + k, f.mat, list.filter(([t, d]) => d < f.R && t.fl[k].n).map(([t]) => t.fl[k]), false));
+    fillBatch('g', farGrassMat, list.filter(([t, d]) => d < GFAR && t.g.n && far(t) > GR - GFADE).map(([t]) => t.g), true);
   }
 
   // ------------------------------------------------------------------ plants hidden behind the land are not drawn
@@ -381,7 +449,7 @@ varying vec3 vAfN;
   const far = (a, p, h, v) => !a || Math.hypot(p.x - a.x, p.z - a.z) > h || Math.abs(p.y - a.y) > v;
   function update(dt, camPos, P, camera) {
     uni.uCam.value.copy(camPos); uni.uPlayer.value.set(P.x, 0, P.y);
-    keepTiles(P.x, P.y, !started); started = true;
+    keepTiles(P.x, P.y, !started); keepFar(P.x, P.y, !started); started = true;
     acc += dt; occAcc += dt;
     const turned = camera && camera.quaternion.angleTo(lastQ) > 0.03;
     // (release 75) inside a house the camera looks down into it: the trees and bushes round it are not drawn then
@@ -425,6 +493,6 @@ varying vec3 vAfN;
   function setLight() {}
   return {
     loadAll, update, setLight, _sets: () => sets, _uni: uni,
-    stats: () => ({ models: [...sets.values()].filter((s) => s.state === 'ready').length, sets: sets.size, items: items.length, hidden: [...sets.values()].reduce((n, s) => n + s.items.filter((i) => i.hid).length, 0), tiles: tiles.size, grass: [...tiles.values()].reduce((n, t) => n + t.n, 0) }),
+    stats: () => ({ models: [...sets.values()].filter((s) => s.state === 'ready').length, sets: sets.size, items: items.length, hidden: [...sets.values()].reduce((n, s) => n + s.items.filter((i) => i.hid).length, 0), tiles: tiles.size, grass: [...tiles.values()].reduce((n, t) => n + t.n, 0), far: Object.fromEntries([...batches].map(([k, im]) => [k, im.count])) }),
   };
 }
