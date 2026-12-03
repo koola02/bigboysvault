@@ -24,7 +24,7 @@
 //     fade in at the edge; the ground beyond is painted the same grass (draft-3d.js), so no edge shows.
 import * as THREE from 'three';
 
-const BASE = '/static/draft-veg/', VV = 6;           // VV: the library's version (new files, same names)
+const BASE = '/static/draft-veg/', VV = 7;           // VV: the library's version (new files, same names)
 const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));
@@ -55,7 +55,9 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   // (release 90, the owner: "the distance or LODs of bushes and grasses: they're vanishing even if they're still near or
   // within the sight and only appear slowly when just super near") bushes drawn much further, grass tufts further and
   // grown in over a longer stretch; the leaves and blades keep their fullness at a distance (MIP_ALPHA below)
-  const TREE_FAR = coarse ? 110 : 150, BUSH_FAR = coarse ? 75 : 100, BUSH_FADE = 20, SHADOW_FAR = coarse ? 40 : 60;   // too far away: not drawn (they thin out into the haze)
+  // (AM08) with the Alps the fog thins, so the trees reach across the map: LOD0-2 at the agreed distances, then the far
+  // pictures (two fixed crossed cards each) out to TREE_FAR
+  const TREE_FAR = man.impostor ? (coarse ? 400 : 600) : (coarse ? 110 : 150), BUSH_FAR = coarse ? 75 : 100, BUSH_FADE = 20, SHADOW_FAR = coarse ? 40 : 60;   // too far away: not drawn (they thin out into the haze)
   const GR = coarse ? 24 : 32, GFADE = 9, GSTEP = coarse ? 0.38 : 0.33, TS = 12, GRASS_M = 0.32;   // (release 72) tufts to 24 squares; beyond, the painted grass ground
   const uni = { uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3() }, uR: { value: GR }, uGF: { value: GFADE } };
   const tl = new THREE.TextureLoader(), texCache = new Map(), texWait = [];
@@ -88,6 +90,10 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
       if (leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
       if (leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', MIP_ALPHA);
     };
+    // (AM08) its own shader key: three.js shares one compiled program between materials whose settings match, whatever
+    // their onBeforeCompile does - the lit far pictures once matched the road paint, which then drew with their shader
+    // (and vanished)
+    mat.customProgramCacheKey = () => 'veg' + (leaf ? 'L' : 'B') + (inst ? 'I' : '');
     return mat;
   }
   const mats = new Map();
@@ -152,9 +158,33 @@ varying vec3 vAfN;
     m.customProgramCacheKey = () => 'af' + (leaf ? 'L' : 'B') + texKey + palKey;          // one program per palette (their uniforms differ)
     return m;
   }
+  // (AM08, the owner: "If our current foliage designs dont match the alpine design ... feel free to completely redesign
+  // them") the Alpine Foliage Library (Draft Game Assets/Alpine Foliage Library, Alpine Mountain Tutorials AM06): cards
+  // baked from film-quality scans in one atlas, each card tinted (its vertex colour, stored at half strength: doubled
+  // here), lit as the crown's skin (the models' bent normals); cards seen edge-on fade out (no streaks)
+  const ALP = man.alp || null;
+  function alpMaterial(leaf, bark) {
+    const m = leaf ? new THREE.MeshStandardMaterial({ map: tex(ALP.atlas, true, true), normalMap: tex(ALP.atlasN, false, true), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, vertexColors: true })
+      : new THREE.MeshStandardMaterial({ map: tex(ALP.bark[bark].map, true, true), normalMap: tex(ALP.bark[bark].normal, false, true), roughness: 0.92, metalness: 0 });
+    blended(m, leaf);
+    const base = m.onBeforeCompile, tx = (ALP.tint_x || 2).toFixed(2);
+    m.onBeforeCompile = (sh, r) => {
+      base(sh, r);
+      if (!leaf) return;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb *= ${tx};`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+  { vec3 gN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    if (abs(dot(gN, normalize(vViewPosition))) < 0.1) discard; }`);
+    };
+    m.customProgramCacheKey = () => 'alp' + (leaf ? 'L' : 'B');
+    return m;
+  }
   function materialFor(name) {        // the .glb carries material names only; the textures come from the manifest
     if (mats.has(name)) return mats.get(name);
     let m;
+    if (ALP && (name === 'AF_Cards' || /^AF_Bark_/.test(name))) {
+      const bk = name.replace(/^AF_Bark_/, ''); m = alpMaterial(name === 'AF_Cards', ALP.bark[bk] ? bk : Object.keys(ALP.bark)[0]); mats.set(name, m); return m;
+    }
     const afL = AF && /^VEG_Leaf_AF_([A-Za-z]+)__([A-Za-z]+)/.exec(name), afB = AF && /^VEG_Bark_AF_([A-Za-z]+)_GAME/.exec(name);
     if (afL || afB) { m = afL ? afMaterial('leaf', afL[1], afL[2]) : afMaterial('bark', null, afB[1]); mats.set(name, m); return m; }
     const bark = /^VEG_Bark_(.+)_GAME/.exec(name), leaf = /^VEG_Leaf_(.+)$/.exec(name), orn = /^VEG_Orn_(.+)$/.exec(name);
@@ -178,9 +208,10 @@ varying vec3 vAfN;
       const lv = [[-100, s1, 1, BAND], [s1, s2, BAND, BAND], [s2, Math.min(s3, far), BAND, s3 < far ? BAND3 : bush ? BUSH_FADE : FAR_FADE]];
       sets.set(it.id, { id: it.id, def, bush, lv, s3, far, items: [], state: 'idle', parts: [[], [], []] });
     }
-    const m4 = new THREE.Matrix4(), s = M * (it.sc || 1), base = W.terrainAt(it.x, it.y) - (it.sink || 0) * M;
+    const isc = (it.sc || 1) * (def.scale || 1);                        // (AM08) an Alpine tree sized to the old tree's height
+    const m4 = new THREE.Matrix4(), s = M * isc, base = W.terrainAt(it.x, it.y) - (it.sink || 0) * M;
     m4.compose(new THREE.Vector3(it.x, base, it.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.r || 0), new THREE.Vector3(s, s, s));
-    sets.get(it.id).items.push({ x: it.x, y: it.y, m: m4, r: it.r || 0, sc: it.sc || 1, base, top: (def.h || 3) * s, hid: false });
+    sets.get(it.id).items.push({ x: it.x, y: it.y, m: m4, r: it.r || 0, sc: isc, base, top: (def.h || 3) * s, hid: false });
   }
   async function load(set) {
     set.state = 'loading';
@@ -192,7 +223,7 @@ varying vec3 vAfN;
         let q = o, lod = -1; while (q) { const mm = /^LOD([012])/.exec(q.name); if (mm) lod = +mm[1]; q = q.parent; }
         if (lod < 0) return;
         const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
-        if (geo.getAttribute('color') && !set.def.af) geo.deleteAttribute('color');          // the wind colours: nothing sways now (the anime models' colour is their ambient occlusion: kept)
+        if (geo.getAttribute('color') && !set.def.af && !set.def.alp) geo.deleteAttribute('color');          // the wind colours: nothing sways now (the anime models' colour is their ambient occlusion: kept)
         const n = geo.getAttribute('position').count, ls = new Float32Array(n * 4), L = set.lv[lod];
         for (let i = 0; i < n; i++) ls.set(L, i * 4);
         geo.setAttribute('aLs', new THREE.BufferAttribute(ls, 4));

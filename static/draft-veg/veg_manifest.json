@@ -1,1 +1,1702 @@
-{"version":4,"trees":{"VEG_Cactus_V02_Mature":{"species":"Cactus","variant":"V02_Mature","file":"trees/VEG_Cactus_V02_Mature.glb","h":3.6,"w":2.23,"trunk":0.288,"cell":null,"tris":[4056,1968,960],"kb":101,"season":"summer","af":true},"VEG_Cactus_V04_TallSlender":{"species":"Cactus","variant":"V04_TallSlender","file":"trees/VEG_Cactus_V04_TallSlender.glb","h":4.03,"w":1.79,"trunk":0.323,"cell":null,"tris":[2712,1296,624],"kb":68,"season":"summer","af":true},"VEG_Cactus_V08_WideCanopy":{"species":"Cactus","variant":"V08_WideCanopy","file":"trees/VEG_Cactus_V08_WideCanopy.glb","h":3.38,"w":2.72,"trunk":0.271,"cell":null,"tris":[5400,2640,1296],"kb":132,"season":"summer","af":true},"VEG_Dead_V02_Mature":{"species":"Dead","variant":"V02_Mature","file":"trees/VEG_Dead_V02_Mature.glb","h":11.0,"w":12.65,"trunk":0.715,"cell":null,"tris":[11832,4200,2646],"kb":249,"season":"summer","af":true},"VEG_Dead_V04_TallSlender":{"species":"Dead","variant":"V04_TallSlender","file":"trees/VEG_Dead_V04_TallSlender.glb","h":12.32,"w":10.12,"trunk":0.801,"cell":null,"tris":[12072,4320,2646],"kb":256,"season":"summer","af":true},"VEG_Dead_V08_WideCanopy":{"species":"Dead","variant":"V08_WideCanopy","file":"trees/VEG_Dead_V08_WideCanopy.glb","h":10.34,"w":15.43,"trunk":0.672,"cell":null,"tris":[11928,4248,2646],"kb":247,"season":"summer","af":true},"VEG_Maple_V02_Mature":{"species":"Maple","variant":"V02_Mature","file":"trees/VEG_Maple_V02_Mature.glb","h":9.5,"w":11.97,"trunk":0.427,"cell":null,"tris":[17468,6130,1436],"kb":319,"season":"summer","af":true},"VEG_Maple_V04_TallSlender":{"species":"Maple","variant":"V04_TallSlender","file":"trees/VEG_Maple_V04_TallSlender.glb","h":10.64,"w":9.58,"trunk":0.479,"cell":null,"tris":[17276,6168,1566],"kb":320,"season":"summer","af":true},"VEG_Maple_V08_WideCanopy":{"species":"Maple","variant":"V08_WideCanopy","file":"trees/VEG_Maple_V08_WideCanopy.glb","h":8.93,"w":14.6,"trunk":0.402,"cell":null,"tris":[17516,6128,1590],"kb":321,"season":"summer","af":true},"VEG_Oak_V02_Mature":{"species":"Oak","variant":"V02_Mature","file":"trees/VEG_Oak_V02_Mature.glb","h":13.0,"w":17.16,"trunk":1.105,"cell":null,"tris":[16338,5682,1704],"kb":317,"season":"summer","af":true},"VEG_Oak_V04_TallSlender":{"species":"Oak","variant":"V04_TallSlender","file":"trees/VEG_Oak_V04_TallSlender.glb","h":14.56,"w":13.73,"trunk":1.238,"cell":null,"tris":[16256,5622,1742],"kb":317,"season":"summer","af":true},"VEG_Oak_V08_WideCanopy":{"species":"Oak","variant":"V08_WideCanopy","file":"trees/VEG_Oak_V08_WideCanopy.glb","h":12.22,"w":20.94,"trunk":1.039,"cell":null,"tris":[16146,5630,1714],"kb":310,"season":"summer","af":true},"VEG_Palm_V02_Mature":{"species":"Palm","variant":"V02_Mature","file":"trees/VEG_Palm_V02_Mature.glb","h":11.0,"w":10.45,"trunk":0.55,"cell":null,"tris":[1792,1792,1792],"kb":72,"season":"summer","af":true},"VEG_Palm_V04_TallSlender":{"species":"Palm","variant":"V04_TallSlender","file":"trees/VEG_Palm_V04_TallSlender.glb","h":12.32,"w":8.36,"trunk":0.616,"cell":null,"tris":[1792,1792,1792],"kb":72,"season":"summer","af":true},"VEG_Palm_V08_WideCanopy":{"species":"Palm","variant":"V08_WideCanopy","file":"trees/VEG_Palm_V08_WideCanopy.glb","h":10.34,"w":12.75,"trunk":0.517,"cell":null,"tris":[1792,1792,1792],"kb":72,"season":"summer","af":true},"VEG_Pine_V02_Mature":{"species":"Pine","variant":"V02_Mature","file":"trees/VEG_Pine_V02_Mature.glb","h":18.0,"w":10.08,"trunk":0.405,"cell":null,"tris":[9894,4620,3942],"kb":299,"season":"summer","af":true},"VEG_Pine_V04_TallSlender":{"species":"Pine","variant":"V04_TallSlender","file":"trees/VEG_Pine_V04_TallSlender.glb","h":20.16,"w":8.06,"trunk":0.454,"cell":null,"tris":[11628,5340,4554],"kb":342,"season":"summer","af":true},"VEG_Pine_V08_WideCanopy":{"species":"Pine","variant":"V08_WideCanopy","file":"trees/VEG_Pine_V08_WideCanopy.glb","h":16.92,"w":12.3,"trunk":0.381,"cell":null,"tris":[10894,4794,4094],"kb":317,"season":"summer","af":true},"VEG_Sakura_V02_Mature":{"species":"Sakura","variant":"V02_Mature","file":"trees/VEG_Sakura_V02_Mature.glb","h":7.5,"w":8.47,"trunk":0.337,"cell":null,"tris":[20600,7148,1534],"kb":382,"season":"spring","af":true},"VEG_Sakura_V04_TallSlender":{"species":"Sakura","variant":"V04_TallSlender","file":"trees/VEG_Sakura_V04_TallSlender.glb","h":8.4,"w":6.78,"trunk":0.378,"cell":null,"tris":[20080,7000,1522],"kb":371,"season":"spring","af":true},"VEG_Sakura_V08_WideCanopy":{"species":"Sakura","variant":"V08_WideCanopy","file":"trees/VEG_Sakura_V08_WideCanopy.glb","h":7.05,"w":10.34,"trunk":0.317,"cell":null,"tris":[20698,7164,1470],"kb":378,"season":"spring","af":true}},"bushes":{"BSH_Boxwood_Ball_S":{"type":"Boxwood","variant":"BSH_Boxwood_Ball_S","file":"bushes/BSH_Boxwood_Ball_S.glb","h":0.55,"w":0.6,"bark":"Oak","solid":false,"tris":[666,350,174],"kb":13,"af":true},"BSH_Boxwood_Ball_M":{"type":"Boxwood","variant":"BSH_Boxwood_Ball_M","file":"bushes/BSH_Boxwood_Ball_M.glb","h":0.91,"w":0.9,"bark":"Oak","solid":true,"tris":[640,322,158],"kb":13,"af":true},"BSH_Boxwood_Cone":{"type":"Boxwood","variant":"BSH_Boxwood_Cone","file":"bushes/BSH_Boxwood_Cone.glb","h":1.69,"w":1.22,"bark":"Oak","solid":true,"tris":[1272,540,272],"kb":27,"af":true},"BSH_Boxwood_Standard":{"type":"Boxwood","variant":"BSH_Boxwood_Standard","file":"bushes/BSH_Boxwood_Standard.glb","h":1.78,"w":0.69,"bark":"Oak","solid":true,"tris":[706,354,196],"kb":17,"af":true},"BSH_Boxwood_Natural":{"type":"Boxwood","variant":"BSH_Boxwood_Natural","file":"bushes/BSH_Boxwood_Natural.glb","h":1.31,"w":1.82,"bark":"Oak","solid":true,"tris":[714,354,174],"kb":15,"af":true},"BSH_Hedge_Low_2m":{"type":"Hedge","variant":"BSH_Hedge_Low_2m","file":"bushes/BSH_Hedge_Low_2m.glb","h":1.26,"w":2.66,"bark":"Oak","solid":true,"tris":[2332,988,542],"kb":50,"af":true},"BSH_Hedge_Std_3m":{"type":"Hedge","variant":"BSH_Hedge_Std_3m","file":"bushes/BSH_Hedge_Std_3m.glb","h":1.86,"w":3.66,"bark":"Oak","solid":true,"tris":[2064,860,460],"kb":44,"af":true},"BSH_Hedge_Tall_3m":{"type":"Hedge","variant":"BSH_Hedge_Tall_3m","file":"bushes/BSH_Hedge_Tall_3m.glb","h":2.69,"w":3.76,"bark":"Oak","solid":true,"tris":[1678,766,398],"kb":37,"af":true},"BSH_Hedge_Short_1m":{"type":"Hedge","variant":"BSH_Hedge_Short_1m","file":"bushes/BSH_Hedge_Short_1m.glb","h":1.86,"w":1.83,"bark":"Oak","solid":true,"tris":[1464,646,354],"kb":32,"af":true},"BSH_Privet_S":{"type":"Privet","variant":"BSH_Privet_S","file":"bushes/BSH_Privet_S.glb","h":1.83,"w":2.17,"bark":"Oak","solid":true,"tris":[2210,862,404],"kb":50,"af":true},"BSH_Privet_M":{"type":"Privet","variant":"BSH_Privet_M","file":"bushes/BSH_Privet_M.glb","h":2.29,"w":3.27,"bark":"Oak","solid":true,"tris":[1942,808,346],"kb":44,"af":true},"BSH_Privet_L":{"type":"Privet","variant":"BSH_Privet_L","file":"bushes/BSH_Privet_L.glb","h":2.77,"w":3.66,"bark":"Oak","solid":true,"tris":[2106,830,360],"kb":47,"af":true},"BSH_Privet_Oval":{"type":"Privet","variant":"BSH_Privet_Oval","file":"bushes/BSH_Privet_Oval.glb","h":2.87,"w":3.27,"bark":"Oak","solid":true,"tris":[2078,848,360],"kb":47,"af":true},"BSH_Juniper_S":{"type":"Juniper","variant":"BSH_Juniper_S","file":"bushes/BSH_Juniper_S.glb","h":0.94,"w":2.05,"bark":"Oak","solid":false,"tris":[1598,668,248],"kb":36,"af":true},"BSH_Juniper_M":{"type":"Juniper","variant":"BSH_Juniper_M","file":"bushes/BSH_Juniper_M.glb","h":1.18,"w":3.2,"bark":"Oak","solid":false,"tris":[1686,700,282],"kb":38,"af":true},"BSH_Juniper_Wide":{"type":"Juniper","variant":"BSH_Juniper_Wide","file":"bushes/BSH_Juniper_Wide.glb","h":1.65,"w":4.55,"bark":"Oak","solid":false,"tris":[1910,772,328],"kb":43,"af":true},"BSH_Hazel_M":{"type":"Hazel","variant":"BSH_Hazel_M","file":"bushes/BSH_Hazel_M.glb","h":2.99,"w":3.79,"bark":"Oak","solid":true,"tris":[2106,876,374],"kb":48,"af":true},"BSH_Hazel_L":{"type":"Hazel","variant":"BSH_Hazel_L","file":"bushes/BSH_Hazel_L.glb","h":3.36,"w":5.79,"bark":"Oak","solid":true,"tris":[2106,850,362],"kb":47,"af":true},"BSH_Hazel_Thicket":{"type":"Hazel","variant":"BSH_Hazel_Thicket","file":"bushes/BSH_Hazel_Thicket.glb","h":2.82,"w":5.37,"bark":"Oak","solid":true,"tris":[2182,914,416],"kb":49,"af":true},"BSH_Azalea_S":{"type":"Azalea","variant":"BSH_Azalea_S","file":"bushes/BSH_Azalea_S.glb","h":1.37,"w":1.47,"bark":"Oak","solid":true,"tris":[1942,780,316],"kb":44,"af":true},"BSH_Azalea_M":{"type":"Azalea","variant":"BSH_Azalea_M","file":"bushes/BSH_Azalea_M.glb","h":1.86,"w":2.51,"bark":"Oak","solid":true,"tris":[2078,886,370],"kb":47,"af":true},"BSH_Azalea_Wide":{"type":"Azalea","variant":"BSH_Azalea_Wide","file":"bushes/BSH_Azalea_Wide.glb","h":1.82,"w":2.74,"bark":"Oak","solid":true,"tris":[2050,830,352],"kb":46,"af":true},"BSH_Croton_S":{"type":"Croton","variant":"BSH_Croton_S","file":"bushes/BSH_Croton_S.glb","h":1.16,"w":1.37,"bark":"Oak","solid":true,"tris":[2104,862,378],"kb":48,"af":true},"BSH_Croton_M":{"type":"Croton","variant":"BSH_Croton_M","file":"bushes/BSH_Croton_M.glb","h":1.67,"w":2.17,"bark":"Oak","solid":true,"tris":[2024,808,342],"kb":45,"af":true},"BSH_Croton_L":{"type":"Croton","variant":"BSH_Croton_L","file":"bushes/BSH_Croton_L.glb","h":1.97,"w":2.91,"bark":"Oak","solid":true,"tris":[1998,840,364],"kb":45,"af":true},"BSH_Fern_S":{"type":"Fern","variant":"BSH_Fern_S","file":"bushes/BSH_Fern_S.glb","h":0.5,"w":1.41,"bark":"Oak","solid":false,"tris":[756,756,756],"kb":32,"af":true},"BSH_Fern_M":{"type":"Fern","variant":"BSH_Fern_M","file":"bushes/BSH_Fern_M.glb","h":0.72,"w":2.07,"bark":"Oak","solid":false,"tris":[756,756,756],"kb":32,"af":true},"BSH_Fern_L":{"type":"Fern","variant":"BSH_Fern_L","file":"bushes/BSH_Fern_L.glb","h":1.13,"w":3.02,"bark":"Oak","solid":false,"tris":[756,756,756],"kb":32,"af":true},"BSH_LargeLeaf_ElephantEar_S":{"type":"LargeLeaf","variant":"BSH_LargeLeaf_ElephantEar_S","file":"bushes/BSH_LargeLeaf_ElephantEar_S.glb","h":1.39,"w":1.74,"bark":"Oak","solid":true,"tris":[304,304,304],"kb":16,"af":true},"BSH_LargeLeaf_ElephantEar_L":{"type":"LargeLeaf","variant":"BSH_LargeLeaf_ElephantEar_L","file":"bushes/BSH_LargeLeaf_ElephantEar_L.glb","h":1.92,"w":3.57,"bark":"Oak","solid":true,"tris":[304,304,304],"kb":16,"af":true},"BSH_LargeLeaf_Banana_Young":{"type":"LargeLeaf","variant":"BSH_LargeLeaf_Banana_Young","file":"bushes/BSH_LargeLeaf_Banana_Young.glb","h":4.36,"w":4.58,"bark":"Oak","solid":true,"tris":[432,432,432],"kb":22,"af":true},"BSH_LargeLeaf_Banana_Mature":{"type":"LargeLeaf","variant":"BSH_LargeLeaf_Banana_Mature","file":"bushes/BSH_LargeLeaf_Banana_Mature.glb","h":6.63,"w":5.76,"bark":"Oak","solid":true,"tris":[432,432,432],"kb":22,"af":true},"BSH_GroundCover_Patch_S":{"type":"GroundCover","variant":"BSH_GroundCover_Patch_S","file":"bushes/BSH_GroundCover_Patch_S.glb","h":0.7,"w":1.79,"bark":"Oak","solid":false,"tris":[1832,750,296],"kb":41,"af":true},"BSH_GroundCover_Patch_L":{"type":"GroundCover","variant":"BSH_GroundCover_Patch_L","file":"bushes/BSH_GroundCover_Patch_L.glb","h":0.83,"w":2.44,"bark":"Oak","solid":false,"tris":[1598,662,266],"kb":36,"af":true},"BSH_GroundCover_Patch_Sparse":{"type":"GroundCover","variant":"BSH_GroundCover_Patch_Sparse","file":"bushes/BSH_GroundCover_Patch_Sparse.glb","h":0.63,"w":1.85,"bark":"Oak","solid":false,"tris":[1656,700,312],"kb":38,"af":true},"BSH_RoseBush_S":{"type":"RoseBush","variant":"BSH_RoseBush_S","file":"bushes/BSH_RoseBush_S.glb","h":1.48,"w":1.57,"bark":"Oak","solid":true,"tris":[2106,848,360],"kb":47,"af":true},"BSH_RoseBush_M":{"type":"RoseBush","variant":"BSH_RoseBush_M","file":"bushes/BSH_RoseBush_M.glb","h":1.86,"w":2.48,"bark":"Oak","solid":true,"tris":[2024,814,366],"kb":46,"af":true},"BSH_RoseBush_Climbing":{"type":"RoseBush","variant":"BSH_RoseBush_Climbing","file":"bushes/BSH_RoseBush_Climbing.glb","h":2.1,"w":2.66,"bark":"Oak","solid":true,"tris":[1912,764,322],"kb":43,"af":true},"BSH_Hydrangea_S":{"type":"Hydrangea","variant":"BSH_Hydrangea_S","file":"bushes/BSH_Hydrangea_S.glb","h":1.53,"w":1.78,"bark":"Oak","solid":true,"tris":[1996,786,378],"kb":45,"af":true},"BSH_Hydrangea_M":{"type":"Hydrangea","variant":"BSH_Hydrangea_M","file":"bushes/BSH_Hydrangea_M.glb","h":2.08,"w":2.16,"bark":"Oak","solid":true,"tris":[2024,798,354],"kb":46,"af":true},"BSH_Hydrangea_L":{"type":"Hydrangea","variant":"BSH_Hydrangea_L","file":"bushes/BSH_Hydrangea_L.glb","h":2.34,"w":3.18,"bark":"Oak","solid":true,"tris":[1996,828,348],"kb":45,"af":true},"BSH_Hibiscus_S":{"type":"Hibiscus","variant":"BSH_Hibiscus_S","file":"bushes/BSH_Hibiscus_S.glb","h":1.8,"w":2.24,"bark":"Oak","solid":true,"tris":[1942,778,352],"kb":44,"af":true},"BSH_Hibiscus_M":{"type":"Hibiscus","variant":"BSH_Hibiscus_M","file":"bushes/BSH_Hibiscus_M.glb","h":2.63,"w":3.37,"bark":"Oak","solid":true,"tris":[1884,772,340],"kb":43,"af":true},"BSH_Hibiscus_Tree":{"type":"Hibiscus","variant":"BSH_Hibiscus_Tree","file":"bushes/BSH_Hibiscus_Tree.glb","h":2.49,"w":2.46,"bark":"Oak","solid":true,"tris":[1998,852,344],"kb":45,"af":true}},"textures":{},"grass":{"Lawn":{"map":"tex/GRS_Lawn.webp","size":0.25,"h":0.1,"name":"Short lawn grass"},"Medium":{"map":"tex/GRS_Medium.webp","size":0.45,"h":0.35,"name":"Medium-length grass"},"TallWild":{"map":"tex/GRS_TallWild.webp","size":1.1,"h":0.85,"name":"Tall wild grass"},"Meadow":{"map":"tex/GRS_Meadow.webp","size":0.72,"h":0.55,"name":"Dense meadow grass"},"Sparse":{"map":"tex/GRS_Sparse.webp","size":0.45,"h":0.35,"name":"Thin sparse grass"},"Dry":{"map":"tex/GRS_Dry.webp","size":0.65,"h":0.5,"name":"Dry yellowish grass"},"Tropical":{"map":"tex/GRS_Tropical.webp","size":0.98,"h":0.75,"name":"Tropical broad-leaf grass"},"Ornamental":{"map":"tex/GRS_Ornamental.webp","size":1.3,"h":1.0,"name":"Ornamental fountain grass"},"Reeds":{"map":"tex/GRS_Reeds.webp","size":2.2,"h":1.7,"name":"Reeds and marsh grass"}},"flowers":{"Rose":{"map":"tex/FLW_Rose.webp","size":0.8,"h":0.7,"name":"Rose"},"Tulip":{"map":"tex/FLW_Tulip.webp","size":0.52,"h":0.45,"name":"Tulip"},"Sunflower":{"map":"tex/FLW_Sunflower.webp","size":2.07,"h":1.8,"name":"Sunflower"},"Daisy":{"map":"tex/FLW_Daisy.webp","size":0.4,"h":0.35,"name":"Daisy"},"Lavender":{"map":"tex/FLW_Lavender.webp","size":0.63,"h":0.55,"name":"Lavender"},"Hydrangea":{"map":"tex/FLW_Hydrangea.webp","size":1.03,"h":0.9,"name":"Hydrangea"},"Hibiscus":{"map":"tex/FLW_Hibiscus.webp","size":1.15,"h":1.0,"name":"Hibiscus"},"Lily":{"map":"tex/FLW_Lily.webp","size":0.98,"h":0.85,"name":"Lily"},"Wildflowers":{"map":"tex/FLW_Wildflowers.webp","size":0.57,"h":0.5,"name":"Wildflowers (poppy, cornflower, buttercup, clover)"},"Meadow":{"map":"tex/FLW_Meadow.webp","size":0.3,"h":0.25,"name":"Small meadow flowers (chamomile, forget-me-not)"}},"impostor":null,"ornaments":{"Apple0":"#B5261E","Apple1":"#C8402A","Apple2":"#8FAE3A","Stalk":"#4A3A24","Coconut":"#5E7A2A","CoconutRipe":"#9A6A30","MagnoliaPetal":"#F2DCE6","MagnoliaBase":"#B0507A","ConePine":"#7A5634","ConeSpruce":"#7A4E2E","ConeFir":"#5A4A5E","ConeCedar":"#7A7058","CactusFlower":"#F2EFDC","RoseBush_red":"#B81828","RoseBush_pink":"#E07A9A","Hydrangea_blue":"#6A86D0","Hydrangea_pink":"#E08AB8","Hibiscus_red":"#D0242A","Hibiscus_yellow":"#F0B830"},"af":{"pal":{"Oak":["#1C2A21","#2D4231","#4D6B40","#73944E","#AFC66E"],"Pine":["#1A2E24","#2C4836","#43674A","#6A9160","#A3C283"],"Sakura":["#8A3E5C","#C7678A","#E88FAD","#F8B4C8","#FFDCE6"],"Maple":["#4C140B","#8C2612","#C2451E","#E87A36","#FFB15E"],"Palm":["#203318","#3A5626","#5A7A33","#86A64A","#BFD27A"],"Bush":["#263513","#3E4F1A","#5E722E","#8DA44E","#BFD27A"],"Dark":["#17291A","#24402A","#3A5E3A","#5C845A","#94B884"],"Juniper":["#17302C","#23463F","#3A6658","#5E8E7A","#97BCA6"],"Croton":["#3E2410","#7A4A16","#B07A26","#D9A640","#F2D27A"],"Fern":["#1F3818","#33562A","#4F7A3A","#78A453","#B5D37F"]},"bark":{"Oak":["#281E13","#58462E","#816A4A","#AC9168"],"Pine":["#2A1E16","#553D2C","#7E5D42","#A3825F"],"Sakura":["#2B1C1E","#4E3536","#6E5150","#91736E"],"Maple":["#24191A","#47332E","#6A5145","#8E7462"],"Palm":["#4A3C2A","#7A6648","#A08A64","#C6B38A"],"Dead":["#26211E","#4A423C","#70665C","#9A8E80"],"Cactus":["#1E3A26","#2F5C38","#4E8A4C","#86B864"]},"masks":{"Bush":"tex/af_leaf_Bush.webp","FlowerBlue":"tex/af_leaf_FlowerBlue.webp","FlowerPink":"tex/af_leaf_FlowerPink.webp","FlowerRed":"tex/af_leaf_FlowerRed.webp","FlowerYellow":"tex/af_leaf_FlowerYellow.webp","Hedge":"tex/af_leaf_Hedge.webp","Maple":"tex/af_leaf_Maple.webp","Oak":"tex/af_leaf_Oak.webp","Paddle":"tex/af_leaf_Paddle.webp","Palm":"tex/af_leaf_Palm.webp","Pine":"tex/af_leaf_Pine.webp","Sakura":"tex/af_leaf_Sakura.webp"},"barkTex":{"Cactus":"tex/af_bark_Cactus.webp","Dead":"tex/af_bark_Dead.webp","Maple":"tex/af_bark_Maple.webp","Oak":"tex/af_bark_Oak.webp","Palm":"tex/af_bark_Palm.webp","Pine":"tex/af_bark_Pine.webp","Sakura":"tex/af_bark_Sakura.webp"}}}
+{
+ "version": 5,
+ "trees": {
+  "ALP_spruce_a": {
+   "species": "spruce",
+   "file": "alpine/ALP_spruce_a.glb",
+   "h": 25.76,
+   "w": 11.76,
+   "trunk": 0.4,
+   "cell": 0,
+   "tris": [
+    4700,
+    1260,
+    534
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_spruce_b": {
+   "species": "spruce",
+   "file": "alpine/ALP_spruce_b.glb",
+   "h": 27.52,
+   "w": 10.81,
+   "trunk": 0.4,
+   "cell": 1,
+   "tris": [
+    5318,
+    1412,
+    596
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_fir_a": {
+   "species": "fir",
+   "file": "alpine/ALP_fir_a.glb",
+   "h": 23.75,
+   "w": 13.82,
+   "trunk": 0.4,
+   "cell": 2,
+   "tris": [
+    3590,
+    982,
+    424
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_fir_b": {
+   "species": "fir",
+   "file": "alpine/ALP_fir_b.glb",
+   "h": 24.81,
+   "w": 14.03,
+   "trunk": 0.4,
+   "cell": 3,
+   "tris": [
+    3614,
+    986,
+    426
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_larch_a": {
+   "species": "larch",
+   "file": "alpine/ALP_larch_a.glb",
+   "h": 26.08,
+   "w": 12.01,
+   "trunk": 0.4,
+   "cell": 4,
+   "tris": [
+    2004,
+    584,
+    264
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_larch_b": {
+   "species": "larch",
+   "file": "alpine/ALP_larch_b.glb",
+   "h": 25.88,
+   "w": 12.89,
+   "trunk": 0.4,
+   "cell": 5,
+   "tris": [
+    1976,
+    578,
+    262
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_stone_pine_a": {
+   "species": "stone_pine",
+   "file": "alpine/ALP_stone_pine_a.glb",
+   "h": 15.38,
+   "w": 12.47,
+   "trunk": 0.4,
+   "cell": 6,
+   "tris": [
+    2820,
+    220,
+    104
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_stone_pine_b": {
+   "species": "stone_pine",
+   "file": "alpine/ALP_stone_pine_b.glb",
+   "h": 12.66,
+   "w": 11.23,
+   "trunk": 0.4,
+   "cell": 7,
+   "tris": [
+    2320,
+    194,
+    92
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_beech_a": {
+   "species": "beech",
+   "file": "alpine/ALP_beech_a.glb",
+   "h": 25.27,
+   "w": 24.66,
+   "trunk": 0.4,
+   "cell": 8,
+   "tris": [
+    1832,
+    570,
+    272
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_beech_b": {
+   "species": "beech",
+   "file": "alpine/ALP_beech_b.glb",
+   "h": 25.59,
+   "w": 25.81,
+   "trunk": 0.4,
+   "cell": 9,
+   "tris": [
+    1832,
+    570,
+    268
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_maple_a": {
+   "species": "maple",
+   "file": "alpine/ALP_maple_a.glb",
+   "h": 22.25,
+   "w": 24.37,
+   "trunk": 0.4,
+   "cell": 10,
+   "tris": [
+    1936,
+    588,
+    280
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_maple_b": {
+   "species": "maple",
+   "file": "alpine/ALP_maple_b.glb",
+   "h": 20.93,
+   "w": 21.68,
+   "trunk": 0.4,
+   "cell": 11,
+   "tris": [
+    1936,
+    594,
+    278
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_mugo_a": {
+   "species": "mugo",
+   "file": "alpine/ALP_mugo_a.glb",
+   "h": 2.51,
+   "w": 8.12,
+   "trunk": 0.4,
+   "cell": 12,
+   "tris": [
+    3040,
+    464,
+    242
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "ALP_mugo_b": {
+   "species": "mugo",
+   "file": "alpine/ALP_mugo_b.glb",
+   "h": 2.31,
+   "w": 7.68,
+   "trunk": 0.4,
+   "cell": 13,
+   "tris": [
+    2880,
+    456,
+    240
+   ],
+   "alp": true,
+   "season": "summer"
+  },
+  "VEG_Cactus_V02_Mature": {
+   "species": "Cactus",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_mugo_a.glb",
+   "h": 2.51,
+   "w": 8.12,
+   "trunk": 0.288,
+   "cell": 12,
+   "tris": [
+    3040,
+    464,
+    242
+   ],
+   "kb": 101,
+   "season": "summer",
+   "af": false,
+   "scale": 1.434,
+   "alp": true,
+   "alpine": "mugo_a"
+  },
+  "VEG_Cactus_V04_TallSlender": {
+   "species": "Cactus",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_mugo_b.glb",
+   "h": 2.31,
+   "w": 7.68,
+   "trunk": 0.323,
+   "cell": 13,
+   "tris": [
+    2880,
+    456,
+    240
+   ],
+   "kb": 68,
+   "season": "summer",
+   "af": false,
+   "scale": 1.6,
+   "alp": true,
+   "alpine": "mugo_b"
+  },
+  "VEG_Cactus_V08_WideCanopy": {
+   "species": "Cactus",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_mugo_a.glb",
+   "h": 2.51,
+   "w": 8.12,
+   "trunk": 0.271,
+   "cell": 12,
+   "tris": [
+    3040,
+    464,
+    242
+   ],
+   "kb": 132,
+   "season": "summer",
+   "af": false,
+   "scale": 1.347,
+   "alp": true,
+   "alpine": "mugo_a"
+  },
+  "VEG_Dead_V02_Mature": {
+   "species": "Dead",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_larch_b.glb",
+   "h": 25.88,
+   "w": 12.89,
+   "trunk": 0.715,
+   "cell": 5,
+   "tris": [
+    1976,
+    578,
+    262
+   ],
+   "kb": 249,
+   "season": "summer",
+   "af": false,
+   "scale": 0.425,
+   "alp": true,
+   "alpine": "larch_b"
+  },
+  "VEG_Dead_V04_TallSlender": {
+   "species": "Dead",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_larch_a.glb",
+   "h": 26.08,
+   "w": 12.01,
+   "trunk": 0.801,
+   "cell": 4,
+   "tris": [
+    2004,
+    584,
+    264
+   ],
+   "kb": 256,
+   "season": "summer",
+   "af": false,
+   "scale": 0.472,
+   "alp": true,
+   "alpine": "larch_a"
+  },
+  "VEG_Dead_V08_WideCanopy": {
+   "species": "Dead",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_larch_b.glb",
+   "h": 25.88,
+   "w": 12.89,
+   "trunk": 0.672,
+   "cell": 5,
+   "tris": [
+    1976,
+    578,
+    262
+   ],
+   "kb": 247,
+   "season": "summer",
+   "af": false,
+   "scale": 0.4,
+   "alp": true,
+   "alpine": "larch_b"
+  },
+  "VEG_Maple_V02_Mature": {
+   "species": "Maple",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_maple_a.glb",
+   "h": 22.25,
+   "w": 24.37,
+   "trunk": 0.427,
+   "cell": 10,
+   "tris": [
+    1936,
+    588,
+    280
+   ],
+   "kb": 319,
+   "season": "summer",
+   "af": false,
+   "scale": 0.427,
+   "alp": true,
+   "alpine": "maple_a"
+  },
+  "VEG_Maple_V04_TallSlender": {
+   "species": "Maple",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_maple_b.glb",
+   "h": 20.93,
+   "w": 21.68,
+   "trunk": 0.479,
+   "cell": 11,
+   "tris": [
+    1936,
+    594,
+    278
+   ],
+   "kb": 320,
+   "season": "summer",
+   "af": false,
+   "scale": 0.508,
+   "alp": true,
+   "alpine": "maple_b"
+  },
+  "VEG_Maple_V08_WideCanopy": {
+   "species": "Maple",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_beech_a.glb",
+   "h": 25.27,
+   "w": 24.66,
+   "trunk": 0.402,
+   "cell": 8,
+   "tris": [
+    1832,
+    570,
+    272
+   ],
+   "kb": 321,
+   "season": "summer",
+   "af": false,
+   "scale": 0.353,
+   "alp": true,
+   "alpine": "beech_a"
+  },
+  "VEG_Oak_V02_Mature": {
+   "species": "Oak",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_beech_a.glb",
+   "h": 25.27,
+   "w": 24.66,
+   "trunk": 1.105,
+   "cell": 8,
+   "tris": [
+    1832,
+    570,
+    272
+   ],
+   "kb": 317,
+   "season": "summer",
+   "af": false,
+   "scale": 0.514,
+   "alp": true,
+   "alpine": "beech_a"
+  },
+  "VEG_Oak_V04_TallSlender": {
+   "species": "Oak",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_beech_b.glb",
+   "h": 25.59,
+   "w": 25.81,
+   "trunk": 1.238,
+   "cell": 9,
+   "tris": [
+    1832,
+    570,
+    268
+   ],
+   "kb": 317,
+   "season": "summer",
+   "af": false,
+   "scale": 0.569,
+   "alp": true,
+   "alpine": "beech_b"
+  },
+  "VEG_Oak_V08_WideCanopy": {
+   "species": "Oak",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_maple_a.glb",
+   "h": 22.25,
+   "w": 24.37,
+   "trunk": 1.039,
+   "cell": 10,
+   "tris": [
+    1936,
+    588,
+    280
+   ],
+   "kb": 310,
+   "season": "summer",
+   "af": false,
+   "scale": 0.549,
+   "alp": true,
+   "alpine": "maple_a"
+  },
+  "VEG_Palm_V02_Mature": {
+   "species": "Palm",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_beech_a.glb",
+   "h": 25.27,
+   "w": 24.66,
+   "trunk": 0.55,
+   "cell": 8,
+   "tris": [
+    1832,
+    570,
+    272
+   ],
+   "kb": 72,
+   "season": "summer",
+   "af": false,
+   "scale": 0.435,
+   "alp": true,
+   "alpine": "beech_a"
+  },
+  "VEG_Palm_V04_TallSlender": {
+   "species": "Palm",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_larch_a.glb",
+   "h": 26.08,
+   "w": 12.01,
+   "trunk": 0.616,
+   "cell": 4,
+   "tris": [
+    2004,
+    584,
+    264
+   ],
+   "kb": 72,
+   "season": "summer",
+   "af": false,
+   "scale": 0.472,
+   "alp": true,
+   "alpine": "larch_a"
+  },
+  "VEG_Palm_V08_WideCanopy": {
+   "species": "Palm",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_maple_b.glb",
+   "h": 20.93,
+   "w": 21.68,
+   "trunk": 0.517,
+   "cell": 11,
+   "tris": [
+    1936,
+    594,
+    278
+   ],
+   "kb": 72,
+   "season": "summer",
+   "af": false,
+   "scale": 0.494,
+   "alp": true,
+   "alpine": "maple_b"
+  },
+  "VEG_Pine_V02_Mature": {
+   "species": "Pine",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_fir_a.glb",
+   "h": 23.75,
+   "w": 13.82,
+   "trunk": 0.405,
+   "cell": 2,
+   "tris": [
+    3590,
+    982,
+    424
+   ],
+   "kb": 299,
+   "season": "summer",
+   "af": false,
+   "scale": 0.758,
+   "alp": true,
+   "alpine": "fir_a"
+  },
+  "VEG_Pine_V04_TallSlender": {
+   "species": "Pine",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_spruce_a.glb",
+   "h": 25.76,
+   "w": 11.76,
+   "trunk": 0.454,
+   "cell": 0,
+   "tris": [
+    4700,
+    1260,
+    534
+   ],
+   "kb": 342,
+   "season": "summer",
+   "af": false,
+   "scale": 0.783,
+   "alp": true,
+   "alpine": "spruce_a"
+  },
+  "VEG_Pine_V08_WideCanopy": {
+   "species": "Pine",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_stone_pine_a.glb",
+   "h": 15.38,
+   "w": 12.47,
+   "trunk": 0.381,
+   "cell": 6,
+   "tris": [
+    2820,
+    220,
+    104
+   ],
+   "kb": 317,
+   "season": "summer",
+   "af": false,
+   "scale": 1.1,
+   "alp": true,
+   "alpine": "stone_pine_a"
+  },
+  "VEG_Sakura_V02_Mature": {
+   "species": "Sakura",
+   "variant": "V02_Mature",
+   "file": "alpine/ALP_maple_b.glb",
+   "h": 20.93,
+   "w": 21.68,
+   "trunk": 0.337,
+   "cell": 11,
+   "tris": [
+    1936,
+    594,
+    278
+   ],
+   "kb": 382,
+   "season": "spring",
+   "af": false,
+   "scale": 0.358,
+   "alp": true,
+   "alpine": "maple_b"
+  },
+  "VEG_Sakura_V04_TallSlender": {
+   "species": "Sakura",
+   "variant": "V04_TallSlender",
+   "file": "alpine/ALP_beech_b.glb",
+   "h": 25.59,
+   "w": 25.81,
+   "trunk": 0.378,
+   "cell": 9,
+   "tris": [
+    1832,
+    570,
+    268
+   ],
+   "kb": 371,
+   "season": "spring",
+   "af": false,
+   "scale": 0.328,
+   "alp": true,
+   "alpine": "beech_b"
+  },
+  "VEG_Sakura_V08_WideCanopy": {
+   "species": "Sakura",
+   "variant": "V08_WideCanopy",
+   "file": "alpine/ALP_maple_a.glb",
+   "h": 22.25,
+   "w": 24.37,
+   "trunk": 0.317,
+   "cell": 10,
+   "tris": [
+    1936,
+    588,
+    280
+   ],
+   "kb": 378,
+   "season": "spring",
+   "af": false,
+   "scale": 0.317,
+   "alp": true,
+   "alpine": "maple_a"
+  }
+ },
+ "bushes": {
+  "BSH_Boxwood_Ball_S": {
+   "type": "Boxwood",
+   "variant": "BSH_Boxwood_Ball_S",
+   "file": "alpine/BSH_Boxwood_Ball_S.glb",
+   "h": 0.55,
+   "w": 0.6,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    28,
+    14,
+    8
+   ],
+   "kb": 13,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Boxwood_Ball_M": {
+   "type": "Boxwood",
+   "variant": "BSH_Boxwood_Ball_M",
+   "file": "alpine/BSH_Boxwood_Ball_M.glb",
+   "h": 0.91,
+   "w": 0.9,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    36,
+    18,
+    10
+   ],
+   "kb": 13,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Boxwood_Cone": {
+   "type": "Boxwood",
+   "variant": "BSH_Boxwood_Cone",
+   "file": "alpine/BSH_Boxwood_Cone.glb",
+   "h": 1.69,
+   "w": 1.22,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    122,
+    60,
+    38
+   ],
+   "kb": 27,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Boxwood_Standard": {
+   "type": "Boxwood",
+   "variant": "BSH_Boxwood_Standard",
+   "file": "alpine/BSH_Boxwood_Standard.glb",
+   "h": 1.78,
+   "w": 0.69,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    70,
+    40,
+    24
+   ],
+   "kb": 17,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Boxwood_Natural": {
+   "type": "Boxwood",
+   "variant": "BSH_Boxwood_Natural",
+   "file": "alpine/BSH_Boxwood_Natural.glb",
+   "h": 1.31,
+   "w": 1.82,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    72,
+    36,
+    20
+   ],
+   "kb": 15,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hedge_Low_2m": {
+   "type": "Hedge",
+   "variant": "BSH_Hedge_Low_2m",
+   "file": "alpine/BSH_Hedge_Low_2m.glb",
+   "h": 1.26,
+   "w": 2.66,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    194,
+    98,
+    58
+   ],
+   "kb": 50,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hedge_Std_3m": {
+   "type": "Hedge",
+   "variant": "BSH_Hedge_Std_3m",
+   "file": "alpine/BSH_Hedge_Std_3m.glb",
+   "h": 1.86,
+   "w": 3.66,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    220,
+    110,
+    66
+   ],
+   "kb": 44,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hedge_Tall_3m": {
+   "type": "Hedge",
+   "variant": "BSH_Hedge_Tall_3m",
+   "file": "alpine/BSH_Hedge_Tall_3m.glb",
+   "h": 2.69,
+   "w": 3.76,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    220,
+    112,
+    64
+   ],
+   "kb": 37,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hedge_Short_1m": {
+   "type": "Hedge",
+   "variant": "BSH_Hedge_Short_1m",
+   "file": "alpine/BSH_Hedge_Short_1m.glb",
+   "h": 1.86,
+   "w": 1.83,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    220,
+    110,
+    66
+   ],
+   "kb": 32,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Privet_S": {
+   "type": "Privet",
+   "variant": "BSH_Privet_S",
+   "file": "alpine/BSH_Privet_S.glb",
+   "h": 1.83,
+   "w": 2.17,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    268,
+    140,
+    98
+   ],
+   "kb": 50,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Privet_M": {
+   "type": "Privet",
+   "variant": "BSH_Privet_M",
+   "file": "alpine/BSH_Privet_M.glb",
+   "h": 2.29,
+   "w": 3.27,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    280,
+    144,
+    102
+   ],
+   "kb": 44,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Privet_L": {
+   "type": "Privet",
+   "variant": "BSH_Privet_L",
+   "file": "alpine/BSH_Privet_L.glb",
+   "h": 2.77,
+   "w": 3.66,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    280,
+    148,
+    102
+   ],
+   "kb": 47,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Privet_Oval": {
+   "type": "Privet",
+   "variant": "BSH_Privet_Oval",
+   "file": "alpine/BSH_Privet_Oval.glb",
+   "h": 2.87,
+   "w": 3.27,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    280,
+    144,
+    104
+   ],
+   "kb": 47,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Juniper_S": {
+   "type": "Juniper",
+   "variant": "BSH_Juniper_S",
+   "file": "alpine/BSH_Juniper_S.glb",
+   "h": 0.94,
+   "w": 2.05,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    194,
+    100,
+    56
+   ],
+   "kb": 36,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Juniper_M": {
+   "type": "Juniper",
+   "variant": "BSH_Juniper_M",
+   "file": "alpine/BSH_Juniper_M.glb",
+   "h": 1.18,
+   "w": 3.2,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    220,
+    110,
+    66
+   ],
+   "kb": 38,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Juniper_Wide": {
+   "type": "Juniper",
+   "variant": "BSH_Juniper_Wide",
+   "file": "alpine/BSH_Juniper_Wide.glb",
+   "h": 1.65,
+   "w": 4.55,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    220,
+    110,
+    66
+   ],
+   "kb": 43,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hazel_M": {
+   "type": "Hazel",
+   "variant": "BSH_Hazel_M",
+   "file": "alpine/BSH_Hazel_M.glb",
+   "h": 2.99,
+   "w": 3.79,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    320,
+    172,
+    126
+   ],
+   "kb": 48,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hazel_L": {
+   "type": "Hazel",
+   "variant": "BSH_Hazel_L",
+   "file": "alpine/BSH_Hazel_L.glb",
+   "h": 3.36,
+   "w": 5.79,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    320,
+    170,
+    126
+   ],
+   "kb": 47,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hazel_Thicket": {
+   "type": "Hazel",
+   "variant": "BSH_Hazel_Thicket",
+   "file": "alpine/BSH_Hazel_Thicket.glb",
+   "h": 2.82,
+   "w": 5.37,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    320,
+    168,
+    126
+   ],
+   "kb": 49,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Azalea_S": {
+   "type": "Azalea",
+   "variant": "BSH_Azalea_S",
+   "file": "alpine/BSH_Azalea_S.glb",
+   "h": 1.37,
+   "w": 1.47,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    200,
+    106,
+    78
+   ],
+   "kb": 44,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Azalea_M": {
+   "type": "Azalea",
+   "variant": "BSH_Azalea_M",
+   "file": "alpine/BSH_Azalea_M.glb",
+   "h": 1.86,
+   "w": 2.51,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    356,
+    186,
+    126
+   ],
+   "kb": 47,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Azalea_Wide": {
+   "type": "Azalea",
+   "variant": "BSH_Azalea_Wide",
+   "file": "alpine/BSH_Azalea_Wide.glb",
+   "h": 1.82,
+   "w": 2.74,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    356,
+    184,
+    126
+   ],
+   "kb": 46,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Croton_S": {
+   "type": "Croton",
+   "variant": "BSH_Croton_S",
+   "file": "alpine/BSH_Croton_S.glb",
+   "h": 1.16,
+   "w": 1.37,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    144,
+    80,
+    60
+   ],
+   "kb": 48,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Croton_M": {
+   "type": "Croton",
+   "variant": "BSH_Croton_M",
+   "file": "alpine/BSH_Croton_M.glb",
+   "h": 1.67,
+   "w": 2.17,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    274,
+    144,
+    100
+   ],
+   "kb": 45,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Croton_L": {
+   "type": "Croton",
+   "variant": "BSH_Croton_L",
+   "file": "alpine/BSH_Croton_L.glb",
+   "h": 1.97,
+   "w": 2.91,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    280,
+    146,
+    102
+   ],
+   "kb": 45,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Fern_S": {
+   "type": "Fern",
+   "variant": "BSH_Fern_S",
+   "file": "alpine/BSH_Fern_S.glb",
+   "h": 0.5,
+   "w": 1.41,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    12,
+    8,
+    4
+   ],
+   "kb": 32,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Fern_M": {
+   "type": "Fern",
+   "variant": "BSH_Fern_M",
+   "file": "alpine/BSH_Fern_M.glb",
+   "h": 0.72,
+   "w": 2.07,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    20,
+    10,
+    6
+   ],
+   "kb": 32,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Fern_L": {
+   "type": "Fern",
+   "variant": "BSH_Fern_L",
+   "file": "alpine/BSH_Fern_L.glb",
+   "h": 1.13,
+   "w": 3.02,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    44,
+    22,
+    12
+   ],
+   "kb": 32,
+   "af": false,
+   "alp": true
+  },
+  "BSH_LargeLeaf_ElephantEar_S": {
+   "type": "LargeLeaf",
+   "variant": "BSH_LargeLeaf_ElephantEar_S",
+   "file": "alpine/BSH_LargeLeaf_ElephantEar_S.glb",
+   "h": 1.39,
+   "w": 1.74,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    180,
+    102,
+    90
+   ],
+   "kb": 16,
+   "af": false,
+   "alp": true
+  },
+  "BSH_LargeLeaf_ElephantEar_L": {
+   "type": "LargeLeaf",
+   "variant": "BSH_LargeLeaf_ElephantEar_L",
+   "file": "alpine/BSH_LargeLeaf_ElephantEar_L.glb",
+   "h": 1.92,
+   "w": 3.57,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    340,
+    182,
+    140
+   ],
+   "kb": 16,
+   "af": false,
+   "alp": true
+  },
+  "BSH_LargeLeaf_Banana_Young": {
+   "type": "LargeLeaf",
+   "variant": "BSH_LargeLeaf_Banana_Young",
+   "file": "alpine/BSH_LargeLeaf_Banana_Young.glb",
+   "h": 4.36,
+   "w": 4.58,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    340,
+    182,
+    138
+   ],
+   "kb": 22,
+   "af": false,
+   "alp": true
+  },
+  "BSH_LargeLeaf_Banana_Mature": {
+   "type": "LargeLeaf",
+   "variant": "BSH_LargeLeaf_Banana_Mature",
+   "file": "alpine/BSH_LargeLeaf_Banana_Mature.glb",
+   "h": 6.63,
+   "w": 5.76,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    340,
+    182,
+    138
+   ],
+   "kb": 22,
+   "af": false,
+   "alp": true
+  },
+  "BSH_GroundCover_Patch_S": {
+   "type": "GroundCover",
+   "variant": "BSH_GroundCover_Patch_S",
+   "file": "alpine/BSH_GroundCover_Patch_S.glb",
+   "h": 0.7,
+   "w": 1.79,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    24,
+    12,
+    8
+   ],
+   "kb": 41,
+   "af": false,
+   "alp": true
+  },
+  "BSH_GroundCover_Patch_L": {
+   "type": "GroundCover",
+   "variant": "BSH_GroundCover_Patch_L",
+   "file": "alpine/BSH_GroundCover_Patch_L.glb",
+   "h": 0.83,
+   "w": 2.44,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    40,
+    22,
+    12
+   ],
+   "kb": 36,
+   "af": false,
+   "alp": true
+  },
+  "BSH_GroundCover_Patch_Sparse": {
+   "type": "GroundCover",
+   "variant": "BSH_GroundCover_Patch_Sparse",
+   "file": "alpine/BSH_GroundCover_Patch_Sparse.glb",
+   "h": 0.63,
+   "w": 1.85,
+   "bark": "Oak",
+   "solid": false,
+   "tris": [
+    24,
+    10,
+    6
+   ],
+   "kb": 38,
+   "af": false,
+   "alp": true
+  },
+  "BSH_RoseBush_S": {
+   "type": "RoseBush",
+   "variant": "BSH_RoseBush_S",
+   "file": "alpine/BSH_RoseBush_S.glb",
+   "h": 1.48,
+   "w": 1.57,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    238,
+    128,
+    96
+   ],
+   "kb": 47,
+   "af": false,
+   "alp": true
+  },
+  "BSH_RoseBush_M": {
+   "type": "RoseBush",
+   "variant": "BSH_RoseBush_M",
+   "file": "alpine/BSH_RoseBush_M.glb",
+   "h": 1.86,
+   "w": 2.48,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    376,
+    196,
+    140
+   ],
+   "kb": 46,
+   "af": false,
+   "alp": true
+  },
+  "BSH_RoseBush_Climbing": {
+   "type": "RoseBush",
+   "variant": "BSH_RoseBush_Climbing",
+   "file": "alpine/BSH_RoseBush_Climbing.glb",
+   "h": 2.1,
+   "w": 2.66,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    376,
+    196,
+    138
+   ],
+   "kb": 43,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hydrangea_S": {
+   "type": "Hydrangea",
+   "variant": "BSH_Hydrangea_S",
+   "file": "alpine/BSH_Hydrangea_S.glb",
+   "h": 1.53,
+   "w": 1.78,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    264,
+    140,
+    96
+   ],
+   "kb": 45,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hydrangea_M": {
+   "type": "Hydrangea",
+   "variant": "BSH_Hydrangea_M",
+   "file": "alpine/BSH_Hydrangea_M.glb",
+   "h": 2.08,
+   "w": 2.16,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    356,
+    186,
+    126
+   ],
+   "kb": 46,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hydrangea_L": {
+   "type": "Hydrangea",
+   "variant": "BSH_Hydrangea_L",
+   "file": "alpine/BSH_Hydrangea_L.glb",
+   "h": 2.34,
+   "w": 3.18,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    356,
+    186,
+    126
+   ],
+   "kb": 45,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hibiscus_S": {
+   "type": "Hibiscus",
+   "variant": "BSH_Hibiscus_S",
+   "file": "alpine/BSH_Hibiscus_S.glb",
+   "h": 1.8,
+   "w": 2.24,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    346,
+    180,
+    122
+   ],
+   "kb": 44,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hibiscus_M": {
+   "type": "Hibiscus",
+   "variant": "BSH_Hibiscus_M",
+   "file": "alpine/BSH_Hibiscus_M.glb",
+   "h": 2.63,
+   "w": 3.37,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    356,
+    188,
+    126
+   ],
+   "kb": 43,
+   "af": false,
+   "alp": true
+  },
+  "BSH_Hibiscus_Tree": {
+   "type": "Hibiscus",
+   "variant": "BSH_Hibiscus_Tree",
+   "file": "alpine/BSH_Hibiscus_Tree.glb",
+   "h": 2.49,
+   "w": 2.46,
+   "bark": "Oak",
+   "solid": true,
+   "tris": [
+    324,
+    170,
+    102
+   ],
+   "kb": 45,
+   "af": false,
+   "alp": true
+  }
+ },
+ "textures": {},
+ "grass": {
+  "Lawn": {
+   "map": "tex/GRS_Lawn.webp",
+   "size": 0.25,
+   "h": 0.1,
+   "name": "Short lawn grass"
+  },
+  "Medium": {
+   "map": "tex/GRS_Medium.webp",
+   "size": 0.45,
+   "h": 0.35,
+   "name": "Medium-length grass"
+  },
+  "TallWild": {
+   "map": "tex/GRS_TallWild.webp",
+   "size": 1.1,
+   "h": 0.85,
+   "name": "Tall wild grass"
+  },
+  "Meadow": {
+   "map": "tex/GRS_Meadow.webp",
+   "size": 0.72,
+   "h": 0.55,
+   "name": "Dense meadow grass"
+  },
+  "Sparse": {
+   "map": "tex/GRS_Sparse.webp",
+   "size": 0.45,
+   "h": 0.35,
+   "name": "Thin sparse grass"
+  },
+  "Dry": {
+   "map": "tex/GRS_Dry.webp",
+   "size": 0.65,
+   "h": 0.5,
+   "name": "Dry yellowish grass"
+  },
+  "Tropical": {
+   "map": "tex/GRS_Tropical.webp",
+   "size": 0.98,
+   "h": 0.75,
+   "name": "Tropical broad-leaf grass"
+  },
+  "Ornamental": {
+   "map": "tex/GRS_Ornamental.webp",
+   "size": 1.3,
+   "h": 1.0,
+   "name": "Ornamental fountain grass"
+  },
+  "Reeds": {
+   "map": "tex/GRS_Reeds.webp",
+   "size": 2.2,
+   "h": 1.7,
+   "name": "Reeds and marsh grass"
+  }
+ },
+ "flowers": {
+  "Rose": {
+   "map": "tex/FLW_Rose.webp",
+   "size": 0.7,
+   "h": 0.6,
+   "name": "Alpenrose",
+   "alpine": true
+  },
+  "Tulip": {
+   "map": "tex/FLW_Tulip.webp",
+   "size": 0.32,
+   "h": 0.2,
+   "name": "Crocus",
+   "alpine": true
+  },
+  "Sunflower": {
+   "map": "tex/FLW_Sunflower.webp",
+   "size": 0.42,
+   "h": 0.3,
+   "name": "Spring gentian",
+   "alpine": true
+  },
+  "Daisy": {
+   "map": "tex/FLW_Daisy.webp",
+   "size": 0.38,
+   "h": 0.25,
+   "name": "Edelweiss",
+   "alpine": true
+  },
+  "Lavender": {
+   "map": "tex/FLW_Lavender.webp",
+   "size": 0.5,
+   "h": 0.4,
+   "name": "Heath",
+   "alpine": true
+  },
+  "Hydrangea": {
+   "map": "tex/FLW_Hydrangea.webp",
+   "size": 0.55,
+   "h": 0.45,
+   "name": "Trumpet gentian",
+   "alpine": true
+  },
+  "Hibiscus": {
+   "map": "tex/FLW_Hibiscus.webp",
+   "size": 0.75,
+   "h": 0.65,
+   "name": "Alpenrose",
+   "alpine": true
+  },
+  "Lily": {
+   "map": "tex/FLW_Lily.webp",
+   "size": 0.75,
+   "h": 0.6,
+   "name": "St Bruno's lily",
+   "alpine": true
+  },
+  "Wildflowers": {
+   "map": "tex/FLW_Wildflowers.webp",
+   "size": 0.5,
+   "h": 0.4,
+   "name": "Alpine meadow flowers (buttercup, gentian)",
+   "alpine": true
+  },
+  "Meadow": {
+   "map": "tex/FLW_Meadow.webp",
+   "size": 0.35,
+   "h": 0.25,
+   "name": "Meadow flowers (clover, buttercup)",
+   "alpine": true
+  }
+ },
+ "impostor": {
+  "file": "alpine/far_col.webp",
+  "normal": "alpine/far_nor.webp",
+  "lit": true,
+  "cells": 16,
+  "px": 3072
+ },
+ "ornaments": {
+  "Apple0": "#B5261E",
+  "Apple1": "#C8402A",
+  "Apple2": "#8FAE3A",
+  "Stalk": "#4A3A24",
+  "Coconut": "#5E7A2A",
+  "CoconutRipe": "#9A6A30",
+  "MagnoliaPetal": "#F2DCE6",
+  "MagnoliaBase": "#B0507A",
+  "ConePine": "#7A5634",
+  "ConeSpruce": "#7A4E2E",
+  "ConeFir": "#5A4A5E",
+  "ConeCedar": "#7A7058",
+  "CactusFlower": "#F2EFDC",
+  "RoseBush_red": "#B81828",
+  "RoseBush_pink": "#E07A9A",
+  "Hydrangea_blue": "#6A86D0",
+  "Hydrangea_pink": "#E08AB8",
+  "Hibiscus_red": "#D0242A",
+  "Hibiscus_yellow": "#F0B830"
+ },
+ "af": {
+  "pal": {
+   "Oak": [
+    "#1C2A21",
+    "#2D4231",
+    "#4D6B40",
+    "#73944E",
+    "#AFC66E"
+   ],
+   "Pine": [
+    "#1A2E24",
+    "#2C4836",
+    "#43674A",
+    "#6A9160",
+    "#A3C283"
+   ],
+   "Sakura": [
+    "#8A3E5C",
+    "#C7678A",
+    "#E88FAD",
+    "#F8B4C8",
+    "#FFDCE6"
+   ],
+   "Maple": [
+    "#4C140B",
+    "#8C2612",
+    "#C2451E",
+    "#E87A36",
+    "#FFB15E"
+   ],
+   "Palm": [
+    "#203318",
+    "#3A5626",
+    "#5A7A33",
+    "#86A64A",
+    "#BFD27A"
+   ],
+   "Bush": [
+    "#263513",
+    "#3E4F1A",
+    "#5E722E",
+    "#8DA44E",
+    "#BFD27A"
+   ],
+   "Dark": [
+    "#17291A",
+    "#24402A",
+    "#3A5E3A",
+    "#5C845A",
+    "#94B884"
+   ],
+   "Juniper": [
+    "#17302C",
+    "#23463F",
+    "#3A6658",
+    "#5E8E7A",
+    "#97BCA6"
+   ],
+   "Croton": [
+    "#3E2410",
+    "#7A4A16",
+    "#B07A26",
+    "#D9A640",
+    "#F2D27A"
+   ],
+   "Fern": [
+    "#1F3818",
+    "#33562A",
+    "#4F7A3A",
+    "#78A453",
+    "#B5D37F"
+   ]
+  },
+  "bark": {
+   "Oak": [
+    "#281E13",
+    "#58462E",
+    "#816A4A",
+    "#AC9168"
+   ],
+   "Pine": [
+    "#2A1E16",
+    "#553D2C",
+    "#7E5D42",
+    "#A3825F"
+   ],
+   "Sakura": [
+    "#2B1C1E",
+    "#4E3536",
+    "#6E5150",
+    "#91736E"
+   ],
+   "Maple": [
+    "#24191A",
+    "#47332E",
+    "#6A5145",
+    "#8E7462"
+   ],
+   "Palm": [
+    "#4A3C2A",
+    "#7A6648",
+    "#A08A64",
+    "#C6B38A"
+   ],
+   "Dead": [
+    "#26211E",
+    "#4A423C",
+    "#70665C",
+    "#9A8E80"
+   ],
+   "Cactus": [
+    "#1E3A26",
+    "#2F5C38",
+    "#4E8A4C",
+    "#86B864"
+   ]
+  },
+  "masks": {
+   "Bush": "tex/af_leaf_Bush.webp",
+   "FlowerBlue": "tex/af_leaf_FlowerBlue.webp",
+   "FlowerPink": "tex/af_leaf_FlowerPink.webp",
+   "FlowerRed": "tex/af_leaf_FlowerRed.webp",
+   "FlowerYellow": "tex/af_leaf_FlowerYellow.webp",
+   "Hedge": "tex/af_leaf_Hedge.webp",
+   "Maple": "tex/af_leaf_Maple.webp",
+   "Oak": "tex/af_leaf_Oak.webp",
+   "Paddle": "tex/af_leaf_Paddle.webp",
+   "Palm": "tex/af_leaf_Palm.webp",
+   "Pine": "tex/af_leaf_Pine.webp",
+   "Sakura": "tex/af_leaf_Sakura.webp"
+  },
+  "barkTex": {
+   "Cactus": "tex/af_bark_Cactus.webp",
+   "Dead": "tex/af_bark_Dead.webp",
+   "Maple": "tex/af_bark_Maple.webp",
+   "Oak": "tex/af_bark_Oak.webp",
+   "Palm": "tex/af_bark_Palm.webp",
+   "Pine": "tex/af_bark_Pine.webp",
+   "Sakura": "tex/af_bark_Sakura.webp"
+  }
+ },
+ "alp": {
+  "atlas": "alpine/atlas_col.webp",
+  "atlasN": "alpine/atlas_nor.webp",
+  "bark": {
+   "bark_bluegum": {
+    "map": "alpine/bark_bluegum_diff.webp",
+    "normal": "alpine/bark_bluegum_nor_gl.webp"
+   },
+   "bark_brown_02": {
+    "map": "alpine/bark_brown_02_diff.webp",
+    "normal": "alpine/bark_brown_02_nor_gl.webp"
+   },
+   "bark_willow": {
+    "map": "alpine/bark_willow_diff.webp",
+    "normal": "alpine/bark_willow_nor_gl.webp"
+   }
+  },
+  "tint_x": 2.0
+ }
+}

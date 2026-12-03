@@ -26,6 +26,7 @@ export function start(ctx) {
   const hemi = new THREE.HemisphereLight(0xe6f2ff, 0x4d6b3b, 1.2);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-30, 50, 20);
   scene.add(hemi, sun, sun.target);
+  hemi.layers.enable(1); sun.layers.enable(1);           // (stage AM08) they light the Alps' pass too (layer 1)
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const texOf = new Map();
   function tex(img) {
@@ -85,7 +86,7 @@ export function start(ctx) {
   // all are 0): the flooring follows the terrain. Rock is projected from three sides, so cliff faces aren't streaked.
   const TL = new THREE.TextureLoader();
   // (release 86) the anime grass ground has a new address (files are cached for a year)
-  const ldT = (n, srgb) => { const t = TL.load(`/static/draft-ground/${n}.webp${n === 'terrain_grass_basecolor' ? '?v=86' : ''}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const ldT = (n, srgb) => { const t = TL.load(`/static/draft-ground/${n}.webp${n === 'terrain_grass_basecolor' ? '?v=93' : ''}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   function splatMaterial() {
     const u = {};
     for (const k of ['dirt', 'sand', 'rock', 'mud']) u[`t_${k}`] = { value: ldT(`terrain_${k}_basecolor`, true) };
@@ -108,14 +109,14 @@ export function start(ctx) {
     m.userData.noOcc = true;          // (release 83) the ground never turns see-through   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, waterU);
-      sh.vertexShader = 'attribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n  vSplat = splat; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
+      sh.vertexShader = 'attribute vec4 splat;\nattribute vec4 alps;\nvarying vec4 vAlps;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n  vSplat = splat; vAlps = alps; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
 uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_ds, n_rm, t_grass, t_gmask, t_pave, n_pave;
 vec3 nUnpack(vec2 e) { vec2 v = e * 2.0 - 1.0; return vec3(e, sqrt(max(0.0, 1.0 - dot(v, v))) * 0.5 + 0.5); }
 uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
 float wWet = 0.0;
-varying vec4 vSplat; varying vec3 vTP; varying vec3 vTN;
+varying vec4 vSplat; varying vec4 vAlps; varying vec3 vTP; varying vec3 vTN;
 float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); float sea = step(-1.5, m.x) * (1.0 - smoothstep(84.2, 84.6, vTP.z)) * step(m.y, 0.0);   // (release 81) the seafront promenade: the east half to map y 57.4
   return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * max(1.0 - smoothstep(40.8, 41.2, abs(m.y)), sea); }   // the town: 162 x 82 m
 float squareSide() { return step(0.0, vTP.x - 41.1765) * (1.0 - step(78.235, vTP.z)); }      // (release 80) the east half: sandstone; (release 81) but granite on the seafront promenade (map y 53.2-57.4)
@@ -132,6 +133,11 @@ vec4 splatAlbedo(vec2 uv) {
   c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
   c = mix(c, tri(t_rock), vSplat.b); c = mix(c, texture2D(t_mud, uv), vSplat.a);
   c.rgb *= macro();
+  { // (AM08) the Alpine slopes: the Alps' colour (the background's: AM05's layers, the forest's canopy), lit like the rest;
+    // the local textures keep the detail (their brightness about its mean). Carried by the vertices: this shader has
+    // no texture units left (a GPU allows 16)
+    if (vAlps.a > 0.004) { float det = clamp(dot(c.rgb, vec3(0.3333)) / 0.42, 0.7, 1.3); c.rgb = mix(c.rgb, vAlps.rgb * det, vAlps.a); }
+  }
   c = mix(c, paveAlbedo(uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
   // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
   // where it is wet, in a band above the water (on the beach it breathes with the waves); under the water the sun's
@@ -175,7 +181,28 @@ void main() {`)
       // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
       const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
-    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=6');
+    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=7');
+    // (AM08) the Alpine slopes' colour: the background's own picture (draft-alps/near.webp: 14,390 m from x -7,125, y -7,100,
+    // its top row the north) over the map, read per vertex (linear) where the ground was reshaped (W.alpsWeight)
+    let aPx = null;
+    try {
+      const img = new Image(); img.src = '/static/draft-alps/near.webp?v=1'; await img.decode();
+      const S = img.width / 14390, x0 = Math.floor((-165 + 7125) * S) - 2, y0 = Math.floor((7290 - 324) * S) - 2, w = Math.ceil(480 * S) + 6, h = Math.ceil(448 * S) + 6;
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(img, -x0, -y0); aPx = { d: cx.getImageData(0, 0, w, h).data, w, h, x0, y0, S };
+    } catch (e) { console.warn('alps colour', e); }
+    const lin = (b) => { const c = b / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const alpsAttr = (geo) => {
+      const p = geo.getAttribute('position'), a = new Float32Array(p.count * 4);
+      if (aPx && W.alpsWeight) for (let i = 0; i < p.count; i++) {
+        const X = p.getX(i), Y = -p.getZ(i), wt = W.alpsWeight(X, Y) / 255; if (!(wt > 0)) continue;
+        const fx = Math.max(0, Math.min(aPx.w - 1.001, (X + 7125) * aPx.S - aPx.x0 - 0.5)), fy = Math.max(0, Math.min(aPx.h - 1.001, (7290 - Y) * aPx.S - aPx.y0 - 0.5));
+        const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, at = (x, y, c) => aPx.d[(y * aPx.w + x) * 4 + c];
+        for (let c = 0; c < 3; c++) a[i * 4 + c] = lin((at(ix, iy, c) * (1 - tx) + at(ix + 1, iy, c) * tx) * (1 - ty) + (at(ix, iy + 1, c) * (1 - tx) + at(ix + 1, iy + 1, c) * tx) * ty);
+        a[i * 4 + 3] = wt;
+      }
+      geo.setAttribute('alps', new THREE.BufferAttribute(a, 4));
+    };
     src.scene.updateMatrixWorld(true);
     const mat = splatMaterial(), chunks = new Map(), land = new THREE.Group();
     land.scale.setScalar(MSQ); land.position.set(28, 0, 28); scene.add(land);   // metres -> squares; the town's centre on square 28, 28
@@ -188,6 +215,7 @@ void main() {`)
         let sp = col; if (col.itemSize === 3) { const a = new Float32Array(col.count * 4); for (let i = 0; i < col.count; i++) { a[i * 4] = col.getX(i); a[i * 4 + 1] = col.getY(i); a[i * 4 + 2] = col.getZ(i); } sp = new THREE.BufferAttribute(a, 4); }
         geo.setAttribute('splat', sp); geo.deleteAttribute('color');
       } else geo.setAttribute('splat', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 4), 4));
+      alpsAttr(geo);
       const key = `${m[2]}_${m[3]}`; if (!chunks.has(key)) chunks.set(key, []);
       chunks.get(key)[+m[1]] = geo;
     });
@@ -460,6 +488,12 @@ void main() {`)
   // moon and stars, the clouds; it sets the world's light and the fog colour every frame
   const skyReady = import('/static/draft-sky.js?v=2').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
     .then((s) => { sky = s; applySky(); }).catch((e) => console.warn('sky', e));
+  // (AM08, the owner's Swiss Alps round the map: Draft Game Assets/Alpine Mountain Library) the mountains beyond the map,
+  // drawn in a pass of their own between the sky and the world (draft-alps.js); with them the fog thins (FOG_K), so
+  // they can be seen
+  let alps = null, alpsSky = false;
+  const FOG_K = 8;
+  const alpsReady = import('/static/draft-alps.js?v=1').then((m) => m.startAlps({ scene, renderer, maxAniso })).then((a) => { alps = a; }).catch((e) => console.warn('alps', e));
   function applySky() {
     const o = opt.sky || {};
     sky.set({ speed: o.speed ?? 24, weather: o.weather || 'fair' });
@@ -469,7 +503,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=12')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=13')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
@@ -574,6 +608,9 @@ void main() {
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
+    // (AM08) the sky module sets the weather's fog every frame; with the Alps it reaches FOG_K times as far
+    let fogFarW = 230;
+    if (alps && sky && scene.fog) { fogFarW = scene.fog.far; scene.fog.near *= FOG_K; scene.fog.far *= FOG_K; }
     // (release 88) in the cave: the sun and the sky far down (the cave's own light does the rest); torches flicker
     caveDim += ((inCave ? 1 : 0) - caveDim) * Math.min(1, dt * 2.5);
     if (caveDim > 0.002) { sun.intensity *= 1 - 0.85 * caveDim; hemi.intensity *= 1 - 0.75 * caveDim; }
@@ -593,7 +630,18 @@ void main() {
     if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
     if (water) water.update(dt, sky ? sky.env() : null);
     if (falls) { const nt = sky ? sky.info().night : 0; fallLight.setRGB(1, 1, 1).multiplyScalar(1 - 0.7 * nt); falls.update(dt, camera.position, fallLight); }
-    renderer.render(scene, camera);
+    renderer.info.autoReset = false; renderer.info.reset();             // (AM08) the counts cover both passes
+    if (alps && sky && !clipOn && skyParts) {
+      // (AM08) 1. the sky and the Alps with the far camera (layer 1); 2. the depth cleared, the world in front (layer 0)
+      if (!alpsSky) { alps.skyTo(1, skyParts); alpsSky = true; }
+      const far = alps.sync(camera, fogFarW);
+      renderer.autoClear = false; renderer.clear();
+      renderer.render(scene, far); renderer.clearDepth(); renderer.render(scene, camera);
+      renderer.autoClear = true;
+    } else {
+      if (alpsSky) { alps.skyTo(0); alpsSky = false; }
+      renderer.render(scene, camera);
+    }
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
   function toWorld(ix, iy) {
@@ -607,5 +655,5 @@ void main() {
   }
   void W0; void H0;
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady, fallsReady, caveReady]).then(() => { lights.patchScene(scene); clipPatch(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), fallsStats: () => (falls ? falls.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), _veg: () => veg, drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady, fallsReady, caveReady, alpsReady]).then(() => { lights.patchScene(scene); clipPatch(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), fallsStats: () => (falls ? falls.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), alpsStats: () => (alps ? alps.stats() : null), _veg: () => veg, drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

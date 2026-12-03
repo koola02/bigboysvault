@@ -190,13 +190,15 @@
   // Game Assets/Vegetation Library, Vegetation Tutorials V01-V30). Outside the town, every tree and bush stands where the
   // library's placement step put it (biomes, spacing, slopes; veg_placement.json); grass and flowers grow from its
   // density maps (veg_density.bin) round the player; the town gets gardens here (buildWorld). Drawn by draft-veg.js.
-  const VEG = { man: null, place: null, dens: null, layers: [] };
+  const VEG = { man: null, place: null, dens: null, layers: [], alps: null };
   // (release 86) the manifest's version follows draft-veg.js's VV (files are cached for a year: a new manifest needs a new address)
-  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + (f === 'veg_manifest.json' ? '?v=7' : '?v=3')).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+  const vegReady = Promise.all(['veg_manifest.json', 'veg_placement.json', 'veg_density.json'].map((f) => fetch('/static/draft-veg/' + f + (f === 'veg_manifest.json' ? '?v=8' : '?v=3')).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
     .then(async ([man, place, dj]) => {
       if (!man || !place) return;
       VEG.man = man; VEG.place = place;
       if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
+      // (AM08) the Alpine slopes' plants (where the map's edge was reshaped into the Alps' foothills)
+      VEG.alps = await fetch('/static/draft-alps/alps_veg.json?v=1').then((r) => (r.ok ? r.json() : null)).catch(() => null);
     });
   // (release 88, Cave Tutorials CV08/CV10) the cave in the east massif: its walk data (a 0.5 m grid of floor and ceiling
   // heights and what is walkable) and its rooms for the camera. Under the mountain the cave's floor is the ground: you
@@ -252,7 +254,7 @@
       } };
     return CAVE.obj;
   };
-  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=6').then((r) => (r.ok ? r.arrayBuffer() : null))
+  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=7').then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => { if (b && b.byteLength === TER.nx * TER.ny * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
   // Release 76 (the owner: "The waters are not yet live on game draft - please fix"): the sea, the river and the pond (Water
   // Library, Water Tutorials W01-W11; drawn by draft-water.js). The water's level map (249 x 249 metres like the heights,
@@ -694,6 +696,22 @@
         }
       }
     }
+    // (AM08, Alpine Mountain Tutorials AM08.4) the Alpine slopes: where the map's edge was reshaped into the foothills of
+    // the Alps, the old wild plants come off (they stood on the old ground) and the Alpine forest goes on - spruce, fir,
+    // beech, larch on the gentler ground and the ledges, dwarf pine on the rock and scree (draft-alps/alps_veg.json)
+    if (VEG.alps) {
+      const A = VEG.alps, g = A.grid;
+      if (!A.w) A.w = Uint8Array.from(atob(A.weight_b64), (c) => c.charCodeAt(0));
+      WORLD.alpsWeight = alpsWm;                                        // (the ground's colour reads it too: draft-3d.js)
+      const wAt = (x, y) => { const i = Math.round((x - 28) / M - g.x0), j = Math.round((28 - y) / M - g.y0); return i < 0 || j < 0 || i >= g.nx || j >= g.ny ? 0 : A.w[j * g.nx + i]; };
+      WORLD.veg = WORLD.veg.filter((v) => v.street || wAt(v.x, v.y) < 128);
+      for (const [k, id, x, y, rot, sc] of A.items) {
+        if (!(k === 't' ? T : Bu)[id]) continue;
+        if (WORLD.waterAt) { const l = WORLD.waterAt(x, y); if (l != null && WORLD.terrainAt(x, y) - l < 0.3 * M) continue; }
+        if (onFloor(x, y, k === 't' ? 1.2 : 0.4)) continue;
+        WORLD.veg.push({ k, id, x, y, r: rot, sc, sink: k === 't' ? 0.15 : 0.05 });
+      }
+    }
     // (release 88, WF07) ferns and moss-green shrubs round the waterfalls' pools (the spray keeps it lush)
     {
       const rw = rng(90), ferns = ['BSH_Fern_M', 'BSH_Fern_L', 'BSH_Fern_S', 'BSH_LargeLeaf_ElephantEar_S', 'BSH_Fern_M'];
@@ -756,6 +774,8 @@
   // one map, half a metre a cell, of where the short grass grows. Wherever grass grows (the density maps' grasses, the
   // town's soil) 80% of the ground is grass; the bare 20% lies in whole patches that never move. The landscape's ground
   // is painted grass from this map, and the grass blades stand on the same cells, so both agree everywhere.
+  // (AM08) how much the ground changed here (0..255; the Alpine slopes), at map metres X east, Y north
+  function alpsWm(X, Y) { const A = VEG.alps; if (!A || !A.w) return 0; const g = A.grid, i = Math.round(X - g.x0), j = Math.round(Y - g.y0); return i < 0 || j < 0 || i >= g.nx || j >= g.ny ? 0 : A.w[j * g.nx + i]; }
   function grassMap(boxes) {
     const N = 962, NY = 898, H = 165.5, HY = 124.5, out = new Uint8Array(N * NY * 4), L = VEG.layers, dens = VEG.dens;   // (release 88: 481 x 449 m)
     const gi = ['GRS_Lawn', 'GRS_Medium', 'GRS_TallWild', 'GRS_Meadow', 'GRS_Sparse', 'GRS_Dry', 'GRS_Tropical', 'GRS_Ornamental', 'GRS_Reeds'].map((n) => L.indexOf(n)).filter((i) => i >= 0);
@@ -792,6 +812,11 @@
         grow[k] = (1 - sm(0.45, 0.7, sl)) * (1 - sm(60, 80, h0)); dry[k] = 0.15 * vn(X / 30, Y / 30);
         if (laid[k]) grow[k] = 0;
         if (grow[k] > 0 && WORLD.waterAt) { const l = WORLD.waterAt(x, y); if (l != null) grow[k] *= sm(0.06, 0.2, (h0 * M - l) / M); }
+      } else if (VEG.alps && VEG.alps.w && alpsWm(X, Y) > 128) {
+        // (AM08) the Alpine slopes (the reshaped edge): grass only where it is gentle enough (the rest is rock and forest)
+        const x = 28 + X * M, y = 28 - Y * M, h0 = WORLD.terrainAt(x, y) / M;
+        const sl = Math.hypot(WORLD.terrainAt(x + 0.5 * M, y) / M - h0, WORLD.terrainAt(x, y + 0.5 * M) / M - h0) / 0.5;
+        grow[k] = (1 - sm(0.45, 0.7, sl)) * (laid[k] ? 0 : 1); dry[k] = 0.15 * vn(X / 30, Y / 30);
       } else if (dens) {
         const pc = Math.max(0, Math.min(NP - 1, Math.round(X0 + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
         let s = 0; for (const i of gi) s += dens[o + i];
@@ -1155,7 +1180,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=29');
+      const mod = await import('/static/draft-3d.js?v=30');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
