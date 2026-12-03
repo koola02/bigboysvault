@@ -117,6 +117,12 @@ export function createCameraRig({ W, P, M, camera, opt }) {
   // (release 86) the room's rectangle: the plan's room where the library recorded one, else the nearest wall in each of the
   // four directions (the shortest of 9 rays round each direction, measured along it: a doorway can't let the box out)
   function roomRect(house, z) {
+    // (release 88) a cave's rooms (chambers and tunnels) slope: any room round the player, the smallest (the most fitting)
+    if (house.cave) {
+      let best = null;
+      for (const r of house.rooms) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && (!best || (r.x1 - r.x0) * (r.y1 - r.y0) < (best.x1 - best.x0) * (best.y1 - best.y0))) best = r;
+      if (best) { env.roomCeil = best.ceil; return [best.x0, best.x1, best.y0, best.y1]; }
+    }
     for (const r of house.rooms || []) if (P.x > r.x0 && P.x < r.x1 && P.y > r.y0 && P.y < r.y1 && Math.abs(r.z - z) < 0.5 * M) return [r.x0, r.x1, r.y0, r.y1];
     const out = [];
     for (const [ax, ay] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
@@ -146,6 +152,8 @@ export function createCameraRig({ W, P, M, camera, opt }) {
   }
   // the underside of the ceiling over the floor you stand on: the next storey level less its slab, or a bungalow's ceiling
   function ceilingOf(house, z) {
+    // (release 88) a cave: the rock over the player (its ceiling varies from place to place)
+    if (house.ceilAt) { const c = house.ceilAt(P.x, P.y); if (c != null) return c; }
     // (the first level is the ground storey's own floor, never a ceiling - a player below a raised ground floor, on its
     // front steps, got a ceiling 0.3 squares over the street)
     const next = (house.levels || []).slice(1).find((l) => l > z + 0.5 * M);
@@ -227,7 +235,7 @@ export function createCameraRig({ W, P, M, camera, opt }) {
         const key = b.map((v) => v.toFixed(1)).join();
         if (key !== boxKey) { if (boxKey) glide = 0.35; boxKey = key; }
         // the clip box: the room with its walls (a little over their thickness), from just under its floor to just over its ceiling
-        const w = 0.32; env.clip = [b[0] - w, b[1] + w, b[2] - w, b[3] + w, fl - 0.12, env.ceil + 0.08];
+        const w = house && house.cave ? 2.2 : 0.32; env.clip = [b[0] - w, b[1] + w, b[2] - w, b[3] + w, fl - (house && house.cave ? 1.2 * M : 0.12), house && house.cave && env.roomCeil ? env.roomCeil + 0.6 * M : env.ceil + 0.08];
       } else env.clip = null;
       // only moving from one room into the next (the box changes) glides the camera over; otherwise it is exactly where set
       if (glide > 0 || trans > 0) { glide -= dt; camP.x = ease(camP.x, x, dt, 0.08); camP.y = ease(camP.y, y, dt, 0.08); camP.z = ease(camP.z, z, dt, 0.08); }

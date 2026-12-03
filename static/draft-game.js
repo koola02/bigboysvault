@@ -143,6 +143,10 @@
   const BRIDGE = { id: 'SB_Bridge_Canyon', X0: 126, Y0: 60, xW: 105, xE: 147, width: 5.2, parapet: 0.45, parapetH: 0.85, hump: 0.8, hW: 9.332, hE: 8.917,
     springing: 0.5, piers: [[116.7, 119.5], [132.5, 135.3]], cutwater: 1.7 };
   PIECE.SB_Bridge_Canyon = [42, 5.2, 0, 0, 0, 0];
+  // (release 88, Waterfall Tutorials WF08) the floating island over the east massif's north flank: its spring pours off its
+  // south edge as a waterfall that turns to mist (draft-falls.js); it stands at its own height like the bridge
+  PIECE.WF_Floating_Island = [18, 18, 0, 0, 0, 0];
+  WORLD.falls = [{ x: -78, y: 262, r: 8 }, { x: 80, y: 266, r: 10 }, { x: 142, y: 87, r: 4 }];     // the pools and the cascade's foot (metres)
   WORLD.bridges = [BRIDGE];
   WORLD.liftOf = (f) => PIECE[f.id][4];
   // Release 69 (the owner: "Game draft world is currently a flat surface everywhere with no depth or height ... build
@@ -160,8 +164,13 @@
   // (plants, rocks, country houses) are in the old metres: unwarpX turns a map metre back into them, warpX the other way.
   // The town spreads with it: the houses and the town's own pieces twice as far from the middle (TX), the road, its brick
   // sidewalks and the town's edge strips run the new width, the new ground is lawn. The map runs 108 squares each way east-west.
-  const TER = { nx: 331, ny: 249, hx: 165, half: 124, h: null };
-  WORLD.x0 = 28 - 108; WORLD.x1 = 28 + 108; WORLD.y0 = 28 - 80; WORLD.y1 = 28 + 80;
+  // Release 88 (the owner: "Extend the map there eastward ... add another mountain ... that fits the cave" and "Extend the
+  // northern side of the map as well ... surround it with tall mountains"): the landscape grew 150 m east and 200 m north
+  // (Ground Library extend_map.py, Ground Tutorials 18): 481 x 449 metres, x -165..315, y -124..324; its south-west corner,
+  // and so every old position, is where it was. The map runs to 7 m inside the new east and north edges.
+  const TER = { nx: 481, ny: 449, hx: 165, half: 124, h: null };
+  WORLD.x0 = 28 - 108; WORLD.x1 = 28 + 308 * M; WORLD.y0 = 28 - 317 * M; WORLD.y1 = 28 + 80;
+  WORLD.ext = { x0: -165, x1: 315, y0: -124, y1: 324 };                   // the landscape's extent (metres)
   WORLD.tx0 = -28; WORLD.tx1 = 84;                                    // the town's ground east-west (map squares; it was 0..56)
   const TX = (x) => 28 + (x - 28) * 2;                               // a town position spread with the wider town
   const unwarpX = (X) => { const a = Math.abs(X), u = Math.min(1, Math.max(0, (a - 72) / 20)); return X - Math.sign(X) * (Math.min(a, 72) / 2 + 10 * (u - u ** 3 + u ** 4 / 2)); };
@@ -189,14 +198,46 @@
       VEG.man = man; VEG.place = place;
       if (dj) { const b = await fetch('/static/draft-veg/veg_density.bin?v=3').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (b) { VEG.dens = new Uint8Array(b); VEG.layers = dj.layers; } }
     });
-  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=5').then((r) => (r.ok ? r.arrayBuffer() : null))
+  // (release 88, Cave Tutorials CV08/CV10) the cave in the east massif: its walk data (a 0.5 m grid of floor and ceiling
+  // heights and what is walkable) and its rooms for the camera. Under the mountain the cave's floor is the ground: you
+  // walk in through the mouth at the gorge, can't walk into its rock, its formations or its lake.
+  const CAVE = { j: null, floor: null, ceil: null, walk: null };
+  const caveReady = Promise.all([fetch('/static/draft-caves/CV_Massif_Cave.json?v=1').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('/static/draft-caves/CV_Massif_Cave_walk.bin?v=1').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)])
+    .then(([j, b]) => { if (!j || !b) return; const n = j.grid.nx * j.grid.ny; CAVE.j = j; CAVE.floor = new Float32Array(b, 0, n); CAVE.ceil = new Float32Array(b, n * 4, n); CAVE.walk = new Uint8Array(b, n * 8, n); });
+  const caveCell = (x, y) => {                                         // map squares -> the cave grid's cell (or -1)
+    const g = CAVE.j && CAVE.j.grid; if (!g) return -1;
+    const i = Math.round(((x - 28) / M - g.x0) / g.cell), j = Math.round(((28 - y) / M - g.y0) / g.cell);
+    if (i < 0 || j < 0 || i >= g.nx || j >= g.ny) return -1;
+    const k = j * g.nx + i; return CAVE.floor[k] > -50 ? k : -1;
+  };
+  // the cave's floor under (x, y) for someone at height zNow (squares), when they are in the cave's height (not walking on
+  // the mountain over it); null otherwise
+  WORLD.caveFloor = (x, y, zNow) => {
+    const k = caveCell(x, y); if (k < 0 || zNow == null) return null;
+    const f = CAVE.floor[k] * M, c = CAVE.ceil[k] * M;
+    if (zNow >= c - 0.4 * M) return null;
+    if (f <= zNow + 0.45 * M) return f;
+    // a step up too high (a ledge, a formation's base): under the mountain you stay where you are, never on its top
+    return WORLD.terrainAt(x, y) > zNow + 1.2 * M ? zNow : null;
+  };
+  WORLD.caveWalkable = (x, y) => { const k = caveCell(x, y); return k >= 0 && CAVE.walk[k] === 1; };
+  // the cave as a "building" for the camera (draft-camera.js): its rooms (chambers and tunnels, in squares) and the ceiling
+  WORLD.caveInside = () => {
+    if (!CAVE.j || P.floor == null) return null;
+    const k = caveCell(P.x, P.y); if (k < 0 || P.floor > CAVE.ceil[k] * M || P.floor < CAVE.floor[k] * M - 0.6 * M || WORLD.terrainAt(P.x, P.y) < P.floor + 1.2 * M) return null;
+    if (!CAVE.obj) CAVE.obj = { id: 'cave', cave: true, base: 0, levels: [], hints: [], rooms: CAVE.j.rooms.map((r) => ({ x0: 28 + r.x0 * M, x1: 28 + r.x1 * M, y0: 28 - r.y1 * M, y1: 28 - r.y0 * M, z: r.floor * M, ceil: r.ceil * M, kind: 'cave', id: r.id })),
+      ceilAt: (x, y) => { const q = caveCell(x, y); return q >= 0 ? CAVE.ceil[q] * M : null; } };
+    return CAVE.obj;
+  };
+  const terrainReady = fetch('/static/draft-ground/terrain_heights.bin?v=6').then((r) => (r.ok ? r.arrayBuffer() : null))
     .then((b) => { if (b && b.byteLength === TER.nx * TER.ny * 4) { TER.h = new Float32Array(b); WORLD.hasTerrain = true; } }).catch(() => {});
   // Release 76 (the owner: "The waters are not yet live on game draft - please fix"): the sea, the river and the pond (Water
   // Library, Water Tutorials W01-W11; drawn by draft-water.js). The water's level map (249 x 249 metres like the heights,
   // -99 where there is none) says how deep the water is anywhere: wading is slow, deep water can't be entered, the camera
   // stays above it, no wild plant stands in it.
-  const WAT = { nx: 331, ny: 249, hx: 165, half: 124 };
-  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=5').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
+  const WAT = { nx: 481, ny: 449, hx: 165, half: 124 };                // (release 88: the extended map)
+  const waterReady = Promise.all(['water_level.bin', 'water_kind.bin', 'water_bodies.json'].map((f) => fetch('/static/draft-water/' + f + '?v=6').then((r) => (r.ok ? (f.endsWith('.json') ? r.json() : r.arrayBuffer()) : null)).catch(() => null)))
     .then(([lv, kd, wb]) => {
       if (!lv || !kd || lv.byteLength !== WAT.nx * WAT.ny * 4) return;
       WORLD.riverRocks = ((wb && wb.bodies && wb.bodies.river && wb.bodies.river.rocks) || []).concat((wb && wb.bodies && wb.bodies.canyon && wb.bodies.canyon.rocks) || []);   // (release 87) and the canyon's
@@ -217,6 +258,7 @@
   // (release 79) zNow: the height the walker is at now; then only floors up to a step above it count (a building's upper
   // floors and stairs are above the shop: the shop's floor is the one under you, until you climb the stairs)
   WORLD.heightAt = (x, y, zNow) => {
+    const cv = WORLD.caveFloor(x, y, zNow); if (cv != null) return cv;     // (release 88) inside the cave: its own floor
     let h = 0;
     for (const f of WORLD.floors) {
       if (f.id.startsWith('GRD_Rock') || f.abs != null) continue;          // (release 87) the bridge: its road is decks
@@ -244,8 +286,27 @@
     // granite - plaza courtyard in the middle. With lampost on each corner"): the houses in the west half; the east half a
     // granite square (the town's ground, draft-3d.js) with the plaza in its middle (PX), a lamppost at each of its corners
     const pz = north - 6 * M, PX = 56; add('GRD_Plaza_Courtyard_12m', PX, pz);
-    for (let k = 0; k < 3; k++) add('GRD_Street_Cobblestone_8m', R, pz - 6 * M - 4 * M - k * S);
-    for (const dx of [-4 * M, 4 * M]) add('GRD_Pavement_Stone_Sandstone_4m', R + dx, pz - 6 * M - 2 * M);   // (release 80: sandstone, as the square)
+    // (release 88, the owner: "Between the town's commercial building and a residential house, add a connecting road that
+    // runs adjacent to the existing road heading north toward the next town"): from the main road's crossing, between the
+    // houses (west) and the square's commercial buildings (east), an asphalt road runs north up the valley (graded to the
+    // town's level) to the new town's ground; it replaces the cobblestone lane that ran a short way north from the crossing
+    const NT = { Y: 232, X0: -64, X1: 64, Y0: 204, Y1: 260 };            // the new town (metres): its crossing and its paved ground
+    WORLD.newTown = NT;
+    for (let y = north - S / 2; y > 28 - (NT.Y1 + 4) / M * M * 1 - 0.01 && y > 28 - (NT.Y1 + 4) * M; y -= S) {
+      const Y = (28 - y) / M;
+      if (Math.abs(Y - NT.Y) < 4) continue;                              // the new town's crossing goes there
+      add('GRD_Road_Asphalt_Straight_8m', R, y, 0);
+    }
+    // the new town (release 88: "add another adjacent road and a granite-paved ground surface around it. Do not add any
+    // houses or buildings yet"): an east-west road across the north road, a zebra crossing where they meet, and granite
+    // paving all round them; nothing built yet
+    const [, ny] = [0, 28 - NT.Y * M];
+    add('GRD_Road_Asphalt_Crossing_8m', R, ny, 0);
+    for (let X = NT.X0 + 4; X <= NT.X1 - 4; X += 8) if (Math.abs(X) > 5) add('GRD_Road_Asphalt_Straight_8m', 28 + X * M, ny, 90);
+    for (let X = NT.X0 + 2; X < NT.X1; X += 4) for (let Y = NT.Y0 + 2; Y < NT.Y1; Y += 4) {
+      if (Math.abs(X) < 4.2 || Math.abs(Y - NT.Y) < 4.2) continue;        // the roads (7.4 m wide)
+      add('GRD_Pavement_Stone_Granite_4m', 28 + X * M, 28 - Y * M);
+    }
     // (release 78, the owner: "Why are there random floors around plaza courtyard? ... the pavement stone sandstone with many
     // lampost? Remove them too"): the plaza's tile surrounds and the sandstone promenade with the lamp showcase removed
     // south: a river-gravel path behind the south houses
@@ -448,7 +509,7 @@
   function buildWorld() {
     const r = rng(65);
     const aspect = (t) => (t.img && ready(t.img) ? wOf(t.img) / hOf(t.img) : 1);
-    layFloors(); layRocks(rng(69)); layRiverRocks(rng(76));
+    layFloors(); layRocks(rng(69)); layRiverRocks(rng(76)); layNewRocks(rng(88)); layFallsRocks(rng(89));
     // (release 75) the bungalows and their gardens replace the stand-in rows (release 68) and their forecourts
     placeHouses(); placeBuildings(); placeBeachfront(); layBridge();
     for (const f of WORLD.floors) f.rect = f.rect || footprint(f);
@@ -576,6 +637,50 @@
     }
     // (release 78) no tree on the town's pavement (the gardens' too) but the roadside row
     WORLD.veg = WORLD.veg.filter((v) => v.k !== 't' || v.street || !(v.x > WORLD.tx0 - 0.5 && v.x < WORLD.tx1 + 0.5 && v.y > -0.5 && v.y < (v.x > 27.5 ? 58.2 : 56.5)));   // (release 81: and the seafront promenade)
+    // (release 88) nothing stands on the new road or the new town's paving
+    WORLD.veg = WORLD.veg.filter((v) => !(Math.abs(v.x - 28) < 4.5 && v.y < 21 && v.y > 28 - 270 * M) && !onFloor(v.x, v.y, v.k === 't' ? 1.0 : 0.3));
+    // (release 88, the owner: "surround it with tall mountains ... Fill the area with trees and include some rocky mountain
+    // terrain"): the new ground's plants, on a fixed lattice (the same every visit): forests in patches on the valley's
+    // slopes and the mountains' lower flanks (pines higher up, oaks and maples lower), bushes between; never on the road,
+    // the new town's paving, the cave's gorge, the stream or the water; not on slopes too steep or ground too high
+    {
+      const rf = rng(88), NTn = WORLD.newTown, T2 = VEG.man.trees, B2 = VEG.man.bushes;
+      const pines = ['VEG_Pine_V02_Mature', 'VEG_Pine_V04_TallSlender', 'VEG_Pine_V08_WideCanopy', 'VEG_Pine_V04_TallSlender'];
+      const broad = ['VEG_Oak_V02_Mature', 'VEG_Oak_V08_WideCanopy', 'VEG_Maple_V02_Mature', 'VEG_Oak_V04_TallSlender', 'VEG_Maple_V08_WideCanopy'];
+      const shrubs = ['BSH_Hazel_M', 'BSH_Juniper_M', 'BSH_Fern_M', 'BSH_Privet_M', 'BSH_Juniper_S', 'BSH_Fern_L'];
+      const patch = (X, Y) => 0.5 + 0.32 * Math.sin(X * 0.041 + 1.7) * Math.sin(Y * 0.047 + 0.3) + 0.22 * Math.sin(X * 0.097 + Y * 0.073 + 2.0);
+      const STEP = 10;
+      for (let X = -160; X < 312; X += STEP) for (let Y = -118; Y < 320; Y += STEP) {
+        if (X <= 165 && Y <= 124) continue;                                    // the old map keeps its own placement
+        const jx = X + (rf() - 0.5) * STEP * 0.85, jy = Y + (rf() - 0.5) * STEP * 0.85, [x, y] = sqN(jx, jy), roll = rf(), pick = rf(), size = rf(), turn = rf();
+        if (x < WORLD.x0 + 1 || x > WORLD.x1 - 1 || y < WORLD.y0 + 1 || y > WORLD.y1 - 1) continue;
+        const h = WORLD.terrainAt(x, y) / M, sl = Math.hypot(WORLD.terrainAt(x + M, y) / M - h, WORLD.terrainAt(x, y + M) / M - h);
+        if (h > 68 || sl > 0.62) continue;
+        if (Math.abs(jx) < 13 && jy > 41 && jy < NTn.Y0) continue;                // the road's valley
+        if (jx > NTn.X0 - 10 && jx < NTn.X1 + 10 && jy > NTn.Y0 - 10 && jy < NTn.Y1 + 10) continue;   // the new town's ground
+        if (jx > 172 && jx < 206 && Math.abs(jy - 52) < 16) continue;            // the cave's gorge and mouth
+        if ((WORLD.falls || []).some((F) => Math.hypot(jx - F.x, jy - F.y) < F.r + 9 || (Math.abs(jx - F.x) < F.r + 6 && jy < F.y && jy > F.y - 34))) continue;   // a clearing in front of each waterfall
+        if (WORLD.waterAt) { const l = WORLD.waterAt(x, y); if (l != null && WORLD.terrainAt(x, y) - l < 0.4 * M) continue; }
+        if (onFloor(x, y, 1.5)) continue;
+        const n = patch(jx, jy);
+        if (n > 0.52 && roll < 0.8) {
+          const id = h > 22 || (h > 10 && pick < 0.5) ? pines[Math.floor(pick * pines.length)] : broad[Math.floor(pick * broad.length)];
+          if (T2[id]) WORLD.veg.push({ k: 't', id, x, y, r: turn * 6.283, sc: 0.8 + size * 0.35, sink: 0.1 });
+        } else if (roll < 0.22 && h < 40) {
+          const id = shrubs[Math.floor(pick * shrubs.length)];
+          if (B2[id]) WORLD.veg.push({ k: 'b', id, x, y, r: turn * 6.283, sc: 0.8 + size * 0.4, sink: 0.05 });
+        }
+      }
+    }
+    // (release 88, WF07) ferns and moss-green shrubs round the waterfalls' pools (the spray keeps it lush)
+    {
+      const rw = rng(90), ferns = ['BSH_Fern_M', 'BSH_Fern_L', 'BSH_Fern_S', 'BSH_LargeLeaf_ElephantEar_S', 'BSH_Fern_M'];
+      for (const F of WORLD.falls || []) for (let k = 0; k < 10; k++) {
+        const a = rw() * Math.PI * 2, d = F.r + 1.5 + rw() * 4, [x, y] = sqN(F.x + Math.cos(a) * d, F.y + Math.sin(a) * d), id = ferns[Math.floor(rw() * ferns.length)], sc = 0.8 + rw() * 0.5, turn = rw();
+        if (WORLD.waterAt) { const l = WORLD.waterAt(x, y); if (l != null && WORLD.terrainAt(x, y) - l < 0.15 * M) continue; }
+        if (VEG.man.bushes[id] && !WORLD.veg.some((v) => Math.hypot(v.x - x, v.y - y) < 0.8)) WORLD.veg.push({ k: 'b', id, x, y, r: turn * 6.283, sc, sink: 0.05 });
+      }
+    }
     // (release 87, Stone Bridge Tutorials SB08) the bridge's surroundings, as in the reference: its approaches and the
     // ground under it cleared; pines along both rims (the approaches kept open); ferns, bushes and big-leaf plants on the
     // river's banks round the piers' feet. Spots are tried on a fixed lattice (same every visit), on ground the right height.
@@ -630,13 +735,22 @@
   // town's soil) 80% of the ground is grass; the bare 20% lies in whole patches that never move. The landscape's ground
   // is painted grass from this map, and the grass blades stand on the same cells, so both agree everywhere.
   function grassMap(boxes) {
-    const N = 662, NY = 498, H = 165.5, HY = 124.5, out = new Uint8Array(N * NY * 4), L = VEG.layers, dens = VEG.dens;   // (release 78: 331 x 249 m)
+    const N = 962, NY = 898, H = 165.5, HY = 124.5, out = new Uint8Array(N * NY * 4), L = VEG.layers, dens = VEG.dens;   // (release 88: 481 x 449 m)
     const gi = ['GRS_Lawn', 'GRS_Medium', 'GRS_TallWild', 'GRS_Meadow', 'GRS_Sparse', 'GRS_Dry', 'GRS_Tropical', 'GRS_Ornamental', 'GRS_Reeds'].map((n) => L.indexOf(n)).filter((i) => i >= 0);
     const di = L.indexOf('GRS_Dry'), NL = L.length, NP = 249;
     const h2 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let fx = x - i, fy = y - j; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const a = h2(i, j) + (h2(i + 1, j) - h2(i, j)) * fx, b = h2(i, j + 1) + (h2(i + 1, j + 1) - h2(i, j + 1)) * fx; return a + (b - a) * fy; };
     const sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     const grow = new Float32Array(N * NY), dry = new Float32Array(N * NY), bare = new Float32Array(N * NY);
+    // (release 88) where the laid pieces are (roads, paving), on the same half-metre cells, built once: a lookup instead of
+    // asking every piece for every cell (the map is 2.6 times bigger)
+    const laid = new Uint8Array(N * NY);
+    for (const f of WORLD.floors) {
+      if (f.id.startsWith('GRD_Rock') || !f.rect) continue;
+      const c0 = Math.max(0, Math.floor(((f.rect.x0 - 28) / M + H) * 2) - 1), c1 = Math.min(N - 1, Math.ceil(((f.rect.x1 - 28) / M + H) * 2) + 1);
+      const r0 = Math.max(0, Math.floor((HY - (f.rect.y1 - 28) / M) * 2) - 1), r1 = Math.min(NY - 1, Math.ceil((HY - (f.rect.y0 - 28) / M) * 2) + 1);
+      for (let r = r0; r <= r1; r++) laid.fill(1, r * N + c0, r * N + c1 + 1);
+    }
     for (let r = 0; r < NY; r++) for (let c = 0; c < N; c++) {
       const X = -H + 0.25 + c * 0.5, Y = -HY + 0.25 + r * 0.5, k = r * N + c, X0 = unwarpX(X);
       if (X > -1 && X * M + 28 < WORLD.tx1 + 0.6 && 28 - Y * M > 49 && 28 - Y * M < 57.45) continue;           // (release 81) the seafront promenade: paved, no grass
@@ -648,10 +762,18 @@
         if (WORLD.vegBeds.some((b) => Math.hypot(b.x - x, b.y - y) < b.r)) continue;
         if (onFloor(x, y, 0.12)) continue;
         grow[k] = 0;                                                    // (release 78: the town is paved with granite, gardens too: no lawn)
+      } else if (X > 165 || Y > 124) {
+        // (release 88) the new ground: grass wherever it is gentle enough and not too high (no density maps there); the
+        // valley's new town ground, the road and the cave's gorge are cleared by their own pieces (onFloor below)
+        const x = 28 + X * M, y = 28 - Y * M, h0 = WORLD.terrainAt(x, y) / M;
+        const sl = Math.hypot(WORLD.terrainAt(x + 0.5 * M, y) / M - h0, WORLD.terrainAt(x, y + 0.5 * M) / M - h0) / 0.5;
+        grow[k] = (1 - sm(0.45, 0.7, sl)) * (1 - sm(60, 80, h0)); dry[k] = 0.15 * vn(X / 30, Y / 30);
+        if (laid[k]) grow[k] = 0;
+        if (grow[k] > 0 && WORLD.waterAt) { const l = WORLD.waterAt(x, y); if (l != null) grow[k] *= sm(0.06, 0.2, (h0 * M - l) / M); }
       } else if (dens) {
         const pc = Math.max(0, Math.min(NP - 1, Math.round(X0 + 124))), pr = Math.max(0, Math.min(NP - 1, Math.round(Y + 124))), o = (pr * NP + pc) * NL;
         let s = 0; for (const i of gi) s += dens[o + i];
-        grow[k] = sm(0.17, 0.3, s / 255); dry[k] = di >= 0 && s > 0 ? Math.min(1, dens[o + di] / s * 1.4) : 0;
+        grow[k] = laid[k] ? 0 : sm(0.17, 0.3, s / 255); dry[k] = di >= 0 && s > 0 ? Math.min(1, dens[o + di] / s * 1.4) : 0;   // (release 88: not under the new road)
         // (release 76) no grass under the water or on its wet edge (the river's banks, the pond's shallows)
         if (grow[k] > 0 && WORLD.waterAt) { const x = 28 + X * M, y = 28 - Y * M, l = WORLD.waterAt(x, y); if (l != null) grow[k] *= sm(0.06, 0.2, (WORLD.terrainAt(x, y) - l) / M); }
       }
@@ -697,6 +819,36 @@
     }
     for (const [p0, p1] of B.piers) WORLD.walls.push({ x0: 28 + p0 * M, x1: 28 + p1 * M, y0: by - (hw + B.cutwater * 0.6) * M, y1: by + (hw + B.cutwater * 0.6) * M, kind: 'bridge', zmin: -9 * M, zmax: B.springing * M });
     WORLD.bridgeDeck = deckZ;
+    const [ix, iy] = sqN(252, 129.3);
+    const isl = { id: 'WF_Floating_Island', x: ix, y: iy, rot: 0, abs: 92.3 }; isl.rect = { x0: ix - 0.1, x1: ix + 0.1, y0: iy - 0.1, y1: iy + 0.1 }; WORLD.floors.push(isl);
+  }
+  // (release 88) boulders on the new ground's rocky slopes: the mountains' flanks round the north valley and the east
+  // massif, a few on the valley's knolls; scaled up from the rock kit like the others
+  function layNewRocks(r) {
+    if (!WORLD.hasTerrain) return;
+    const ids = ['GRD_Rock_Boulder_A', 'GRD_Rock_Boulder_B', 'GRD_Rock_Slab_C'];
+    let n = 0;
+    for (let k = 0; k < 900 && n < 70; k++) {
+      const X = -160 + r() * 470, Y = -100 + r() * 418, id = ids[Math.floor(r() * 3)], s = 1.6 + r() * 2.6, turn = r();
+      if (X <= 165 && Y <= 124) continue;
+      const [x, y] = sqN(X, Y); if (x < WORLD.x0 + 1 || x > WORLD.x1 - 1 || y < WORLD.y0 + 1 || y > WORLD.y1 - 1) continue;
+      const h = WORLD.terrainAt(x, y) / M, sl = Math.hypot(WORLD.terrainAt(x + M, y) / M - h, WORLD.terrainAt(x, y + M) / M - h);
+      if (sl < 0.35 || sl > 0.9 || h < 3 || h > 75) continue;                    // on the rocky slopes
+      if (Math.abs(X) < 14 && Y < 280) continue;                                 // never on the road's valley
+      const f = { id, x, y, rot: turn * Math.PI * 2, s }; f.rect = footprint(f); WORLD.floors.push(f);
+      WORLD.walls.push({ cx: x, cy: y, r: PIECE[id][0] * M * 0.4 * s }); n++;
+    }
+  }
+  // (release 88, Waterfall Tutorials WF07) wet boulders round each waterfall's pool, on its edge, where spray keeps them dark
+  function layFallsRocks(r) {
+    const ids = ['GRD_Rock_Boulder_A', 'GRD_Rock_Boulder_B', 'GRD_Rock_Slab_C'];
+    for (const F of WORLD.falls || []) for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + r() * 0.6, X = F.x + Math.cos(a) * (F.r + 0.6 + r() * 1.5), Y = F.y + Math.sin(a) * (F.r + 0.6 + r() * 1.5);
+      if (Math.sin(a) > 0.55) continue;                                          // not in front of the falling water
+      const [x, y] = sqN(X, Y), id = ids[Math.floor(r() * 3)], s = 1.2 + r() * 1.6;
+      const f = { id, x, y, rot: r() * Math.PI * 2, s }; f.rect = footprint(f); WORLD.floors.push(f);
+      WORLD.walls.push({ cx: x, cy: y, r: PIECE[id][0] * M * 0.4 * s });
+    }
   }
   // (release 76) the rocks the river breaks round (the water's foam collars and wakes are drawn round these): small rocks
   // from the rock kit, sized to the water's numbers, half under the water
@@ -744,6 +896,15 @@
   const MAX_CLIMB = Math.tan((40 * Math.PI) / 180), SLOW_CLIMB = Math.tan((30 * Math.PI) / 180);
   function climb(e, ox, oy) {
     if (!WORLD.hasTerrain) return;
+    // (release 88) in the cave (or stepping into it from the gorge): its walk data decides, not the mountain's slope over it
+    if (e.floor != null && (WORLD.caveFloor(ox, oy, e.floor) != null || WORLD.caveFloor(e.x, e.y, e.floor) != null)) {
+      // a place you can step to: walkable, and its floor no more than a step above yours
+      const can = (x, y) => { const q = caveCell(x, y); return q >= 0 && CAVE.walk[q] === 1 && CAVE.floor[q] * M <= e.floor + 0.45 * M; };
+      if (!can(e.x, e.y) && WORLD.terrainAt(e.x, e.y) > e.floor + 1.2 * M) {
+        if (can(e.x, oy)) e.y = oy; else if (can(ox, e.y)) e.x = ox; else { e.x = ox; e.y = oy; }
+      }
+      return;
+    }
     // (release 87) on a deck well above the ground (the stone bridge over the canyon), the ground's slope and water below don't apply
     if (e.floor != null && e.floor > WORLD.terrainAt(ox, oy) + 0.5 * M) return;
     const h0 = WORLD.terrainAt(ox, oy), rise = (x, y) => { const d = Math.hypot(x - ox, y - oy); return d < 1e-6 ? 0 : (WORLD.terrainAt(x, y) - h0) / d; };
@@ -964,7 +1125,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=24');
+      const mod = await import('/static/draft-3d.js?v=26');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, walkers, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { BUILDINGS, TREES, PROPS, GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -987,7 +1148,7 @@
   }
   $('dgWho').textContent = me.name;
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
-  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady, housesReady, waterReady]).then(() => {
+  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), terrainReady, vegReady, housesReady, waterReady, caveReady]).then(() => {
     buildWorld(); makeWalkers();
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });

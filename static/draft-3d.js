@@ -5,7 +5,7 @@
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
 import { createLights } from '/static/draft-lights.js?v=10';
-import { createCameraRig } from '/static/draft-camera.js?v=15';
+import { createCameraRig } from '/static/draft-camera.js?v=16';
 
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -68,8 +68,9 @@ export function start(ctx) {
   if (W.hasTerrain) {
     // (release 69) the landscape replaces the flat soil: the soil stays only as the far ground outside the map's square,
     // just below the sea floor's edge (four strips round the landscape, so it never shows through the canyon or pond)
-    const half = 124 * 0.68, hx = 165 * 0.68, out = 400;                                  // (release 78: 41 m wider each way)
-    for (const [cx, cz, w, d] of [[28, 28 - half - out / 2, 2 * (hx + out), out], [28, 28 + half + out / 2, 2 * (hx + out), out], [28 - hx - out / 2, 28, out, 2 * half], [28 + hx + out / 2, 28, out, 2 * half]]) {
+    // (release 88) round the extended landscape: x -165..315 m, y -124..324 m
+    const ex = W.ext || { x0: -165, x1: 165, y0: -124, y1: 124 }, xa = 28 + ex.x0 * 0.68, xb = 28 + ex.x1 * 0.68, za = 28 - ex.y1 * 0.68, zb = 28 - ex.y0 * 0.68, out = 400;
+    for (const [cx, cz, w, d] of [[(xa + xb) / 2, za - out / 2, xb - xa + 2 * out, out], [(xa + xb) / 2, zb + out / 2, xb - xa + 2 * out, out], [xa - out / 2, (za + zb) / 2, out, zb - za], [xb + out / 2, (za + zb) / 2, out, zb - za]]) {
       const gg = new THREE.PlaneGeometry(w, d), uv = gg.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / span, (uv.getY(i) * d) / span);     // same texture size as the town's soil
       gg.setAttribute('color', new THREE.Float32BufferAttribute(new Array(uv.count * 3).fill(0.9), 3));
@@ -119,7 +120,7 @@ float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); float sea = ste
   return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * max(1.0 - smoothstep(40.8, 41.2, abs(m.y)), sea); }   // the town: 162 x 82 m
 float squareSide() { return step(0.0, vTP.x - 41.1765) * (1.0 - step(78.235, vTP.z)); }      // (release 80) the east half: sandstone; (release 81) but granite on the seafront promenade (map y 53.2-57.4)
 vec4 paveAlbedo(vec2 uv) { vec2 g = uv * vec2(0.5, 1.0); return textureGrad(t_pave, vec2(fract(uv.x) * 0.5 + 0.5 * squareSide(), uv.y), dFdx(g), dFdy(g)); }
-vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(331.0, 249.0)).rg; }   // (release 78: 331 x 249 m)
+vec2 grassAt() { return texture2D(t_gmask, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(481.0, 449.0)).rg; }   // (release 88: 481 x 449 m)
 vec3 triW() { vec3 w = pow(abs(normalize(vTN)), vec3(4.0)); return w / (w.x + w.y + w.z); }
 vec4 tri(sampler2D t) { vec3 w = triW(), p = vTP / 8.0; return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z; }
 float macro() { vec2 p = vTP.xz; return 0.9 + 0.06 * sin(p.x * 0.143 + 1.3) * sin(p.y * 0.116 + 0.4) + 0.05 * sin(p.x * 0.36 + p.y * 0.28 + 2.1) + 0.04 * sin(p.x * 0.061 - p.y * 0.088); }
@@ -136,7 +137,7 @@ vec4 splatAlbedo(vec2 uv) {
   // where it is wet, in a band above the water (on the beach it breathes with the waves); under the water the sun's
   // light gathers into moving caustics, fading with depth
   if (uWOn > 0.5) {
-    vec4 wl = texture2D(tWLvl, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(331.0, 249.0));
+    vec4 wl = texture2D(tWLvl, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(481.0, 449.0));   // (release 88)
     if (wl.r > -50.0) {
       float above = vTP.y - wl.r, sea = 1.0 - smoothstep(0.34, 0.5, wl.g);
       float reach = mix(0.16, 0.3, sea) + sea * 0.14 * (0.5 + 0.5 * sin(uWT * 0.78 + vTP.x * 0.05 + vTP.z * 0.02));
@@ -174,7 +175,7 @@ void main() {`)
       // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
       const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
-    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=5');
+    const src = await gltf.loadAsync('/static/draft-ground/GRD_Terrain_DraftGame.glb?v=6');
     src.scene.updateMatrixWorld(true);
     const mat = splatMaterial(), chunks = new Map(), land = new THREE.Group();
     land.scale.setScalar(MSQ); land.position.set(28, 0, 28); scene.add(land);   // metres -> squares; the town's centre on square 28, 28
@@ -482,22 +483,53 @@ void main() {`)
 
   // (release 76) the water (Draft Game Assets/Water Library, Water Tutorials W01-W11): loaded with the plants, before the world shows
   const waterReady = !W.waterLevel ? Promise.resolve() : (async () => {
-    const mod = await import('/static/draft-water.js?v=4');
+    const mod = await import('/static/draft-water.js?v=5');
     const w = mod.startWater({ scene, W, waterU, renderer, camera, quality: 'medium', MSQ });
     await w.loadAll(); water = w;
   })().catch((e) => console.warn('water', e));
 
+  // (release 88) the waterfalls (Waterfall Library, Waterfall Tutorials WF01-WF10): loaded with the water
+  let falls = null;
+  const fallsReady = (async () => {
+    const mod = await import('/static/draft-falls.js?v=1');
+    const f = mod.startFalls({ scene, MSQ }); await f.loadAll(); falls = f;
+  })().catch((e) => console.warn('falls', e));
+  const fallLight = new THREE.Color();
+  // (release 88, Cave Tutorials CV07/CV10) the cave in the east massif. Its light is baked into its rock (daylight from the
+  // mouth, torches, crystals, mushrooms): the rock shows that light whatever the sun does (an emissive term of its own
+  // colour); inside, the sun and the sky are turned down so the cave is dark but for its own lights. The light shafts at
+  // the mouth are drawn additive; the torches' flames flicker.
+  let cave = null; const flames = [];
+  const caveReady = (async () => {
+    const { GLTFLoader } = await import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), { DRACOLoader } = await import('/static/vendor/three/jsm/loaders/DRACOLoader.js');
+    const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
+    const g = await gl.loadAsync('/static/draft-caves/CV_Massif_Cave.glb?v=1');
+    const grp = new THREE.Group(); grp.scale.setScalar(MSQ); grp.position.set(28, 0, 28); grp.add(g.scene); grp.name = 'cave';
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material, nm = m.name || '';
+      if (/Shaft/.test(nm)) { o.material = new THREE.MeshBasicMaterial({ color: 0xfff4dd, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); o.renderOrder = 5; return; }
+      if (/Flame/.test(nm)) { flames.push(m); m.userData.e0 = Math.min(m.emissiveIntensity || 1, 1.2); return; }
+      if (m.emissive && m.emissive.getHex() && !/Flame/.test(nm)) { m.emissiveIntensity = Math.min(m.emissiveIntensity || 1, 0.85); return; }   // crystals, mushrooms, lava: their own glow, soft
+      m.userData.noOcc = true;
+      m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += diffuseColor.rgb * 0.95;`); };
+      m.needsUpdate = true;
+    });
+    scene.add(grp); cave = grp;
+  })().catch((e) => console.warn('cave', e));
   let W0 = 1, H0 = 1, view = { yaw: 0, pitch: 0.42 };
   const X1 = new THREE.Vector3(1, 0, 0), XN = new THREE.Vector3(-1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), YN = new THREE.Vector3(0, -1, 0), Z1 = new THREE.Vector3(0, 0, 1), ZN = new THREE.Vector3(0, 0, -1);
   const clipPl = [X1, XN, Z1, ZN, Y1, YN].map((n) => new THREE.Plane(n.clone(), 1e7));
   renderer.clippingPlanes = clipPl;
-  let clipOn = false, skyParts = null, skyHid = false, bgWas = null; const bgOut = new THREE.Color(0xdfe6ea);
+  let clipOn = false, skyParts = null, skyHid = false, bgWas = null, caveDim = 0, flickT = 0; const bgOut = new THREE.Color(0xdfe6ea);
   function resize(w, h) { W0 = w; H0 = h; renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
     if (held.has('q')) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e')) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     // (release 82) the rig places the camera: the room's preset, eased; clear of other buildings; never in a hill or the water
-    view = rig.update(dt, houses ? houses.inside() : null);
+    const inCave = W.caveInside ? W.caveInside() : null;                   // (release 88) the cave is a room for the camera too
+    view = rig.update(dt, (houses ? houses.inside() : null) || inCave);
     // (release 86) the see-through tube is gone (the owner: "Completely remove the existing see-through solid camera");
     // in a room only that room is drawn: six clipping planes round its box (always six, so no material recompiles)
     const clip = rig.clip();
@@ -508,9 +540,13 @@ void main() {`)
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
+    // (release 88) in the cave: the sun and the sky far down (the cave's own light does the rest); torches flicker
+    caveDim += ((inCave ? 1 : 0) - caveDim) * Math.min(1, dt * 2.5);
+    if (caveDim > 0.002) { sun.intensity *= 1 - 0.85 * caveDim; hemi.intensity *= 1 - 0.75 * caveDim; }
+    if (flames.length) { flickT += dt; const f = 0.8 + 0.2 * Math.sin(flickT * 11) * Math.sin(flickT * 7.3 + 1); for (const m of flames) m.emissiveIntensity = m.userData.e0 * f; }
     // (release 86) in a room the sky is hidden; doorways and windows show the outside light's colour (the fog's)
     if (sky && !skyParts) skyParts = scene.children.filter((o) => o.renderOrder <= -960 && o.renderOrder >= -1000);
-    if (clipOn) { for (const o of skyParts || []) o.visible = false; if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color(); scene.background.copy(scene.fog ? scene.fog.color : bgOut); skyHid = true; }
+    if (clipOn) { for (const o of skyParts || []) o.visible = false; if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color(); if (inCave) scene.background.setRGB(0.012, 0.014, 0.02); else scene.background.copy(scene.fog ? scene.fog.color : bgOut); skyHid = true; }   // (release 88: a cave's dark)
     else if (skyHid) { for (const o of skyParts || []) if (o.renderOrder !== -960) o.visible = true; scene.background = bgWas; skyHid = false; }
     if (!skyHid) bgWas = scene.background;
     if (veg) veg.update(dt, camera.position, P, camera);
@@ -522,6 +558,7 @@ void main() {`)
     if (houses && houses.setCutaway) houses.setCutaway(opt.indoorView === 'cutaway');
     if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
     if (water) water.update(dt, sky ? sky.env() : null);
+    if (falls) { const nt = sky ? sky.info().night : 0; fallLight.setRGB(1, 1, 1).multiplyScalar(1 - 0.7 * nt); falls.update(dt, camera.position, fallLight); }
     renderer.render(scene, camera);
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
@@ -536,5 +573,5 @@ void main() {`)
   }
   void W0; void H0;
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady]).then(() => { lights.patchScene(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady, fallsReady, caveReady]).then(() => { lights.patchScene(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), fallsStats: () => (falls ? falls.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

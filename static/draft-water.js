@@ -19,10 +19,10 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
 
   async function loadAll() {
     const [meta, buf, tex, shore] = await Promise.all([
-      fetch(base + 'water_bodies.json?v=5').then((r) => r.json()),
-      fetch(base + 'water_bodies.bin?v=5').then((r) => r.arrayBuffer()),
+      fetch(base + 'water_bodies.json?v=6').then((r) => r.json()),
+      fetch(base + 'water_bodies.bin?v=6').then((r) => r.arrayBuffer()),
       WL.loadWaterTextures(base + 'tex/'),
-      new THREE.TextureLoader().loadAsync(base + 'shore_game.png?v=2'),
+      new THREE.TextureLoader().loadAsync(base + 'shore_game.png?v=3'),
     ]);
     shore.wrapS = shore.wrapT = THREE.ClampToEdgeWrapping;
     const geo = (e) => {
@@ -43,7 +43,11 @@ export function startWater({ scene, W, waterU, renderer, camera, quality = 'medi
     // (release 87, Stone Bridge Tutorials SB07) the canyon river under the stone bridge: the river's water, calm and slow,
     // breaking round the bridge's cutwaters and a few boulders
     if (B.canyon) mats.canyon = WL.riverMaterial(tex, Q, { ...C.river, rocks: (B.canyon.rocks || []).map((r) => r.slice(0, 4)), flowSpeed: 0.5 });
-    for (const k of ['far', 'sea', 'pond', 'river', 'canyon']) {
+    // (release 88, Waterfall Tutorials WF04) the stream on the canyon's east top and the pool under the mountain waterfall
+    if (B.stream) mats.stream = WL.riverMaterial(tex, Q, { ...C.river, rocks: [], flowSpeed: 1.6 });
+    // every other water is drawn by its kind: a pond (calm) or a river ribbon (flowing) - a new pool or stream needs no code
+    for (const k of Object.keys(B)) if (!mats[k]) mats[k] = B[k].type === 'pond' ? WL.pondMaterial(tex, Q, { ...C.pond }) : B[k].uv ? WL.riverMaterial(tex, Q, { ...C.river, rocks: (B[k].rocks || []).map((r) => r.slice(0, 4)), flowSpeed: 1.2 }) : null;
+    for (const k of ['far', 'sea', 'pond', 'river', 'canyon', 'stream', ...Object.keys(B).filter((q) => !['far', 'sea', 'pond', 'river', 'canyon', 'stream'].includes(q))]) {
       if (!B[k] || !mats[k]) continue;
       if (mats[k] && mats[k].userData) mats[k].userData.noOcc = true;          // (release 83) the water never turns see-through
       const m = new THREE.Mesh(geo(B[k]), mats[k]); m.name = 'water_' + k;
