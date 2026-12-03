@@ -33,6 +33,14 @@ const BAYER = `float vegBayer(vec2 p) {
   return (m[i] + 0.5) / 16.0;
 }
 `;
+// (release 90) a cut-out leaf or blade keeps its fullness at a distance: further away the graphics chip reads smaller,
+// blurrier copies of the picture (mipmaps), whose soft edges fall under the cut-out test, so leaves and grass thinned out
+// and vanished with distance. The picture's alpha is raised by how far down the copies it reads (a quarter per level).
+const MIP_ALPHA = `#include <map_fragment>
+#ifdef USE_MAP
+  { vec2 mts = vec2(textureSize(map, 0)), mdu = dFdx(vMapUv * mts), mdv = dFdy(vMapUv * mts);
+    diffuseColor.a *= 1.0 + 0.25 * max(0.0, 0.5 * log2(max(dot(mdu, mdu), dot(mdv, mdv)))); }
+#endif`;
 const IP = `#ifdef USE_INSTANCING
     vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
   #else
@@ -44,9 +52,12 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   const inMap = (v) => W.x0 == null || (v.x >= W.x0 && v.x <= W.x1 && v.y >= W.y0 && v.y <= W.y1);
   const M = 0.68, man = W.vegManifest, items = (W.veg || []).filter(inMap);
   const coarse = matchMedia('(pointer: coarse)').matches;
-  const TREE_FAR = coarse ? 110 : 150, BUSH_FAR = coarse ? 45 : 65, SHADOW_FAR = coarse ? 40 : 60;   // too far away: not drawn (they thin out into the haze)
-  const GR = coarse ? 17 : 24, GSTEP = coarse ? 0.38 : 0.33, TS = 12, GRASS_M = 0.32;   // (release 72) tufts to 24 squares; beyond, the painted grass ground
-  const uni = { uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3() }, uR: { value: GR } };
+  // (release 90, the owner: "the distance or LODs of bushes and grasses: they're vanishing even if they're still near or
+  // within the sight and only appear slowly when just super near") bushes drawn much further, grass tufts further and
+  // grown in over a longer stretch; the leaves and blades keep their fullness at a distance (MIP_ALPHA below)
+  const TREE_FAR = coarse ? 110 : 150, BUSH_FAR = coarse ? 75 : 100, BUSH_FADE = 20, SHADOW_FAR = coarse ? 40 : 60;   // too far away: not drawn (they thin out into the haze)
+  const GR = coarse ? 24 : 32, GFADE = 9, GSTEP = coarse ? 0.38 : 0.33, TS = 12, GRASS_M = 0.32;   // (release 72) tufts to 24 squares; beyond, the painted grass ground
+  const uni = { uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3() }, uR: { value: GR }, uGF: { value: GFADE } };
   const tl = new THREE.TextureLoader(), texCache = new Map(), texWait = [];
   const tex = (f, srgb, model) => {        // model: a texture of the .glb models (their coordinates are glTF's: v runs down)
     if (!texCache.has(f)) {
@@ -75,6 +86,7 @@ export function startVeg({ scene, W, maxAniso, gltfLoader }) {
   if (vb < vShow.x || vb >= vShow.y) discard;`);
       // leaves: lit as the crown's skin on both sides (the back of a card is not the shade under it)
       if (leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+      if (leaf) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', MIP_ALPHA);
     };
     return mat;
   }
@@ -163,7 +175,7 @@ varying vec3 vAfN;
       const t = def.tris || [20000, 4000, 1000], k = coarse ? 0.7 : 1, bush = it.k === 'b', cl = (v, a, b) => Math.min(b, Math.max(a, v));
       const s1 = (bush ? cl(40000 / t[0], 7, 16) : cl(150000 / t[0], 10, 28)) * k, s2 = (bush ? cl(12000 / t[1], 16, 34) : cl(80000 / t[1], 28, 60)) * k;
       const far = bush ? BUSH_FAR : TREE_FAR, s3 = !bush && def.cell != null ? Math.min(cl(40000 / (t[2] || 400), 70, 110) * k, far - 20) : Infinity;
-      const lv = [[-100, s1, 1, BAND], [s1, s2, BAND, BAND], [s2, Math.min(s3, far), BAND, s3 < far ? BAND3 : FAR_FADE]];
+      const lv = [[-100, s1, 1, BAND], [s1, s2, BAND, BAND], [s2, Math.min(s3, far), BAND, s3 < far ? BAND3 : bush ? BUSH_FADE : FAR_FADE]];
       sets.set(it.id, { id: it.id, def, bush, lv, s3, far, items: [], state: 'idle', parts: [[], [], []] });
     }
     const m4 = new THREE.Matrix4(), s = M * (it.sc || 1), base = W.terrainAt(it.x, it.y) - (it.sink || 0) * M;
@@ -270,14 +282,14 @@ varying vec3 vAfN;
     const m = new THREE.MeshLambertMaterial({ map: tex(map, true), alphaTest: 0.5, side: THREE.DoubleSide });   // (release 72) simple lighting: the grass is the most-drawn thing on screen
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni);
-      sh.vertexShader = 'attribute float aCell; attribute float aQuad;\nuniform vec3 uPlayer; uniform float uR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      sh.vertexShader = 'attribute float aCell; attribute float aQuad;\nuniform vec3 uPlayer; uniform float uR; uniform float uGF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   ${IP}
-  transformed *= 1.0 - smoothstep(uR - 6.0, uR, distance(ip.xz, uPlayer.xz));`)
+  transformed *= 1.0 - smoothstep(uR - uGF, uR, distance(ip.xz, uPlayer.xz));`)
         .replace('#include <uv_vertex>', `#include <uv_vertex>
   float cq = mod(aQuad + aCell, 4.0);
   vMapUv = uv * 0.5 + vec2(mod(cq, 2.0), floor(cq / 2.0)) * 0.5;`);
       // both sides of a card are lit from above (the back of a blade is not the shade under it)
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);').replace('#include <map_fragment>', MIP_ALPHA);
     };
     return m;
   }
@@ -412,7 +424,7 @@ varying vec3 vAfN;
   }
   function setLight() {}
   return {
-    loadAll, update, setLight,
+    loadAll, update, setLight, _sets: () => sets, _uni: uni,
     stats: () => ({ models: [...sets.values()].filter((s) => s.state === 'ready').length, sets: sets.size, items: items.length, hidden: [...sets.values()].reduce((n, s) => n + s.items.filter((i) => i.hid).length, 0), tiles: tiles.size, grass: [...tiles.values()].reduce((n, t) => n + t.n, 0) }),
   };
 }
