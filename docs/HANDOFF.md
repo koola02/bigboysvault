@@ -186,6 +186,7 @@ For real data, point `DATABASE` at a copy of a backup (never at the only copy).
   It must end with `READY`. Chrome is found by itself, or set `CHROME` to its path.
 
 ### Deploy
+**Since 5 Dec 2026 publishing is automatic:** push the finished, tested change to `master` on GitHub. GitHub runs the tests, and the VM (`ops/publish.sh`, every 5 minutes) backs up and publishes it once they pass. Don't also run `fly deploy` by hand for the same change. By hand, the steps are:
 ```
 cargo test                                                  must pass
 node tests/browser/smoke.mjs http://localhost:3000 --order  must say READY

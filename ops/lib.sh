@@ -166,7 +166,7 @@ admin_curl() { curl -sS --fail-with-body --max-time "${CURL_TIMEOUT:-600}" -H "C
 
 json_get() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
 
-# No way to reach a person? Say so in the log (not for uptime, which runs every 5 minutes).
-if [ "$JOB" != uptime ] && [ -z "${TELEGRAM_BOT_TOKEN:-}${ALERT_WEBHOOK:-}" ]; then
+# No way to reach a person? Say so in the log (not for uptime and publish, which run every 5 minutes).
+if [ "$JOB" != uptime ] && [ "$JOB" != publish ] && [ -z "${TELEGRAM_BOT_TOKEN:-}${ALERT_WEBHOOK:-}" ]; then
   log "note: no Telegram or webhook in ops/env, so problems only show on the admin dashboard and bell"
 fi

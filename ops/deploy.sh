@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Deploy from the VM: fetch, test, back up, build on Fly's builders (no Rust needed here), deploy, check it's up.
-# Usage: ops/deploy.sh [branch]   Needs: git, flyctl signed in (FLY_API_TOKEN).
+# Usage: ops/deploy.sh [branch] [commit]   Needs: git, flyctl signed in (FLY_API_TOKEN).
+# With a commit (ops/publish.sh passes the one whose tests passed), exactly that change is published, even if more
+# arrived on GitHub since.
 REPORT=0   # not a nightly job: problems go to the log and Telegram
 . "$(dirname "$0")/lib.sh"
 : "${REPO_DIR:=$(dirname "$OPS_DIR")}"
-BRANCH="${1:-master}"; SRC="$DATA_DIR/deploy-src"
+BRANCH="${1:-master}"; COMMIT="${2:-}"; SRC="$DATA_DIR/deploy-src"
 # Build from a separate copy of the code, so the scripts cron runs (in $REPO_DIR) never change branch.
 if [ ! -d "$SRC/.git" ]; then git clone -q "$(git -C "$REPO_DIR" remote get-url origin)" "$SRC"; fi
 cd "$SRC"
-git fetch -q origin && git checkout -q -B "$BRANCH" "origin/$BRANCH"
+git fetch -q origin && git checkout -q -B "$BRANCH" "${COMMIT:-origin/$BRANCH}"
 log "at $(git log --oneline -1)"
 if command -v cargo >/dev/null; then
   log "tests"; cargo test --lib -q 2>&1 | tail -3

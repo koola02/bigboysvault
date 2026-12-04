@@ -2,6 +2,7 @@
 # Every job line ends with the same tag, so install-cron.sh can find and replace them. Order each night:
 # update the scripts, back up, refresh prices, then make and push WebP/AVIF pictures.
 */5 * * * *  bash OPS/uptime.sh  >> LOGS/uptime.log 2>&1   # bigboysvault/ops
+*/5 * * * *  bash OPS/publish.sh >> LOGS/publish.log 2>&1  # bigboysvault/ops
 15 2 * * *   bash OPS/update.sh  >> LOGS/update.log 2>&1   # bigboysvault/ops
 30 2 * * *   bash OPS/backup.sh  >> LOGS/backup.log 2>&1   # bigboysvault/ops
 0 3 * * *    bash OPS/prices.sh  >> LOGS/prices.log 2>&1   # bigboysvault/ops

@@ -454,7 +454,7 @@ pub async fn warm_catalog(State(app): State<App>, h: HeaderMap, Query(q): Query<
 // ---------- what the VM's jobs say ----------
 
 /// The jobs the VM runs, and after how many hours without a good report each one counts as late (0: never late).
-pub const OPS_JOBS: [(&str, i64); 9] = [
+pub const OPS_JOBS: [(&str, i64); 10] = [
     ("backup", 30),
     ("prices", 30),
     ("images", 50),
@@ -464,6 +464,7 @@ pub const OPS_JOBS: [(&str, i64); 9] = [
     ("similar", 50),
     ("uptime", 0),
     ("update", 0),
+    ("publish", 0),
 ];
 
 /// Hours after which a job with no good report counts as late, for the admin dashboard (0: it is never late).
@@ -549,6 +550,7 @@ pub fn job_name(job: &str) -> &'static str {
         "similar" => "More Like This",
         "uptime" => "Site Up Check",
         "update" => "Script Update",
+        "publish" => "Auto-Publish",
         _ => "Other",
     }
 }
