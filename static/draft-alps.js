@@ -7,38 +7,29 @@
 // The ground is three height grids (alps_heights.bin: 40 m, 100 m, 400 m cells, each with a hole where the next nearer
 // one lies, the first a hole where the map is), coloured by the terrain's baked colour (near.webp, far.webp: forests,
 // meadows, rock, snow, no light baked in) and lit by the game's own sun and sky light, at any hour.
-// The air: the haze thickens with distance and thins with height (the valleys hazy, the high snow crisp), in the sky's
-// horizon colour of the moment (the fog's), and as thick as the weather's fog (draft-sky.js) makes it. A lake fills
-// the low ground at 0 m.
+// (4 Dec 2026, the owner: 'Remove the atmosphere') no haze: the mountains are drawn clear to the horizon. ('the
+// grass, trees and mountains are too dark') their colour is lifted by ALB (the map's Alpine slopes use the same, so
+// the two still meet without a seam: draft-3d.js). A lake fills the low ground at 0 m.
 import * as THREE from 'three';
 
 const BASE = '/static/draft-alps/', V = 1;
 const M = 0.68;                              // squares a metre
 const X0 = 41.1765;                          // the map's (0, 0) metres: world (28, 28)
-const HAZE_H = 1400 * M;                     // the haze's scale height (it halves every ~970 m up)
-const HAZE_RHO = 1 / (26000 * M);            // its thickness at the valley floor in clear weather (1/e over 26 km)
+export const ALB = 2.2;                      // the baked colour's lift (linear), shared with the map's Alpine slopes
 
 export async function startAlps({ scene, renderer, maxAniso }) {
   const meta = await (await fetch(`${BASE}alps.json?v=${V}`)).json();
   const hbuf = new Float32Array(await (await fetch(`${BASE}alps_heights.bin?v=${V}`)).arrayBuffer());
   const ld = (f) => new Promise((ok, no) => new THREE.TextureLoader().load(`${BASE}${f}?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; ok(t); }, undefined, no));
   const tex = { near: await ld('near.webp'), far: await ld('far.webp') };
-  const U = { uHazeCol: { value: new THREE.Color(0xb8c8dc) }, uHazeRho: { value: HAZE_RHO }, uHazeH: { value: HAZE_H } };
-  const haze = (m) => {
-    m.fog = false; m.userData.ll = true; m.userData.noOcc = true;          // (not the lamps' or the rooms' patches)
+  const U = { uAlb: { value: ALB } };
+  const clear = (m) => {
+    m.userData.ll = true; m.userData.noOcc = true;                         // (not the lamps' or the rooms' patches)
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = 'varying vec3 vAWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vAWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'uniform vec3 uHazeCol; uniform float uHazeRho, uHazeH;\nvarying vec3 vAWP;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `
-  {
-    // the air between the eye and this point: its haze thins with height (a closed form of the integral along the ray)
-    float d = length(vAWP - cameraPosition), hc = cameraPosition.y, k = (vAWP.y - hc) / uHazeH;
-    float f = abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-k)) / k;
-    float tau = uHazeRho * d * exp(-max(hc, -100.0) / uHazeH) * f;
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeCol, 1.0 - exp(-tau));
-  }`);
+      sh.fragmentShader = 'uniform float uAlb;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= uAlb;');
     };
-    m.customProgramCacheKey = () => 'alps' + (m.map ? 'T' : 'C');        // (its own program: see draft-veg.js, blended)
+    m.fog = false; m.customProgramCacheKey = () => 'alps' + (m.map ? 'T' : 'C');   // (its own program: see draft-veg.js, blended)
     return m;
   };
   const group = new THREE.Group(); group.name = 'Alps';
@@ -61,12 +52,12 @@ export async function startAlps({ scene, renderer, maxAniso }) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
-    const mat = haze(new THREE.MeshStandardMaterial({ map: tex[r.tex], roughness: 0.95, metalness: 0 }));
+    const mat = clear(new THREE.MeshStandardMaterial({ map: tex[r.tex], roughness: 0.95, metalness: 0 }));
     const mesh = new THREE.Mesh(g, mat); mesh.name = 'Alps_' + r.name; mesh.frustumCulled = false; mesh.layers.set(1);
     group.add(mesh); tris += idx.length / 3;
   }
   // the lake: the low ground's water at 0 m (the map's own sea lies over it near the shore)
-  const lake = new THREE.Mesh(new THREE.PlaneGeometry(90000 * M, 90000 * M), haze(new THREE.MeshStandardMaterial({ color: 0x0b2630, roughness: 0.12, metalness: 0 })));
+  const lake = new THREE.Mesh(new THREE.PlaneGeometry(90000 * M, 90000 * M), clear(new THREE.MeshStandardMaterial({ color: 0x0b2630, roughness: 0.12, metalness: 0 })));
   lake.rotation.x = -Math.PI / 2; lake.position.set(M * X0, -0.35 * M, M * X0); lake.name = 'Alps_Lake'; lake.frustumCulled = false; lake.layers.set(1);
   group.add(lake);
   group.layers.set(1); scene.add(group);
@@ -76,12 +67,10 @@ export async function startAlps({ scene, renderer, maxAniso }) {
   let skyParts = null;
   return {
     group, tris,
-    // the far camera follows the world's; the haze takes the fog's colour (the sky's horizon) and the weather's thickness
-    sync(camera, fogFar) {
+    // the far camera follows the world's
+    sync(camera) {
       far.position.copy(camera.position); far.quaternion.copy(camera.quaternion);
       if (far.fov !== camera.fov || far.aspect !== camera.aspect) { far.fov = camera.fov; far.aspect = camera.aspect; far.updateProjectionMatrix(); }
-      if (scene.fog) U.uHazeCol.value.copy(scene.fog.color);
-      U.uHazeRho.value = HAZE_RHO * (230 / Math.max(60, fogFar || 230));
       return far;
     },
     // the sky's parts move to layer 1 (drawn in the first pass, behind the mountains); back to 0 when the Alps are off

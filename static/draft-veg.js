@@ -25,6 +25,9 @@
 import * as THREE from 'three';
 
 const BASE = '/static/draft-veg/', VV = 7;           // VV: the library's version (new files, same names)
+// (4 Dec 2026, the owner: 'the grass, trees and mountains are too dark') the colour lifts (linear); the leaves' far
+// pictures take the leaves' own, so a tree does not change at its hand-over
+const LEAF_B = 1.75, BARK_B = 1.3, GRASS_B = 2.1, FLOWER_B = 1.5;
 const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));
@@ -170,9 +173,10 @@ varying vec3 vAfN;
     const base = m.onBeforeCompile, tx = (ALP.tint_x || 2).toFixed(2);
     m.onBeforeCompile = (sh, r) => {
       base(sh, r);
-      if (!leaf) return;
+      if (!leaf) { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb *= ${BARK_B.toFixed(2)};`); return; }
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  diffuseColor.rgb *= ${tx};`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+  diffuseColor.rgb *= ${tx} * ${LEAF_B.toFixed(2)};`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
   { vec3 gN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
     if (abs(dot(gN, normalize(vViewPosition))) < 0.1) discard; }`);
     };
@@ -270,6 +274,8 @@ varying vec3 vAfN;
     const impN = tex(man.impostor.normal, false), base = impMat.onBeforeCompile;
     impMat.onBeforeCompile = (sh) => {
       base(sh); sh.uniforms.tImpN = { value: impN };
+      if (man.alp) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb *= ${LEAF_B.toFixed(2)};`);
       sh.vertexShader = 'attribute vec3 aT;\nvarying vec3 vImpT;\nvarying vec3 vImpN;\nvarying vec3 vImpU;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   mat3 im3 = mat3(instanceMatrix);
   vImpT = normalize(normalMatrix * (im3 * aT)); vImpN = normalize(normalMatrix * (im3 * normal)); vImpU = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));`);
@@ -310,7 +316,7 @@ varying vec3 vAfN;
   }
   // a card picks one of its sheet's four pictures; it grows in from nothing at its outer edge (no line, no pop), and a far
   // layer grows in where a near one shrinks away (uIn: its inner edge; -100: none)
-  function cardMat(map, own) {
+  function cardMat(map, own, lift = GRASS_B) {
     const m = new THREE.MeshLambertMaterial({ map: tex(map, true), alphaTest: 0.5, side: THREE.DoubleSide });   // (release 72) simple lighting: the grass is the most-drawn thing on screen
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni, own || {});
@@ -322,8 +328,10 @@ varying vec3 vAfN;
   float cq = mod(aQuad + aCell, 4.0);
   vMapUv = uv * 0.5 + vec2(mod(cq, 2.0), floor(cq / 2.0)) * 0.5;`);
       // both sides of a card are lit from above (the back of a blade is not the shade under it)
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);').replace('#include <map_fragment>', MIP_ALPHA);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);').replace('#include <map_fragment>', MIP_ALPHA + `
+  diffuseColor.rgb *= ${lift.toFixed(2)};`);
     };
+    m.customProgramCacheKey = () => 'card' + lift;                    // (grass and flowers lift differently: their own programs)
     return m;
   }
   // (release 91, the owner: "The sunflower is not yet showing on this distance. It should be and farther. As long as the
@@ -334,7 +342,7 @@ varying vec3 vAfN;
   const FR = coarse ? 75 : 100, GFAR = coarse ? 55 : 80, FFADE = 12, FGSTEP = GSTEP * 2.2, FGSIZE = 1.5;
   const grassMat = cardMat(man.grass.Lawn.map, { uIn: { value: -100 }, uIF: { value: 1 } });
   const farGrassMat = cardMat(man.grass.Lawn.map, { uR: { value: GFAR }, uGF: { value: FFADE }, uIn: { value: GR }, uIF: { value: GFADE } });
-  for (const f of flowers) { f.R = FR * Math.min(1, Math.max(0.4, f.d.size / 0.8)); f.mat = cardMat(f.d.map, { uR: { value: f.R }, uGF: { value: FFADE }, uIn: { value: -100 }, uIF: { value: 1 } }); }
+  for (const f of flowers) { f.R = FR * Math.min(1, Math.max(0.4, f.d.size / 0.8)); f.mat = cardMat(f.d.map, { uR: { value: f.R }, uGF: { value: FFADE }, uIn: { value: -100 }, uIF: { value: 1 } }, FLOWER_B); }
   const GN = gmap ? gmap.n : 0, GNY = gmap ? (gmap.ny || gmap.n) : 0, GHY = gmap ? (gmap.halfY || gmap.half) : 0;   // (release 78: wider than tall)
   const unwarpX = W.unwarpX || ((X) => X);
   const grassAt = (x, y, out) => {            // the grass map (bilinear) at a map square: [grows 0..1, dry 0..1]

@@ -127,7 +127,7 @@ vec4 tri(sampler2D t) { vec3 w = triW(), p = vTP / 8.0; return texture2D(t, p.zy
 float macro() { vec2 p = vTP.xz; return 0.9 + 0.06 * sin(p.x * 0.143 + 1.3) * sin(p.y * 0.116 + 0.4) + 0.05 * sin(p.x * 0.36 + p.y * 0.28 + 2.1) + 0.04 * sin(p.x * 0.061 - p.y * 0.088); }
 vec4 splatAlbedo(vec2 uv) {
   vec4 c = texture2D(map, uv);
-  vec2 g = grassAt(); vec3 gc = texture2D(t_grass, vTP.xz / 2.4).rgb * vec3(0.92, 0.9, 0.86);
+  vec2 g = grassAt(); vec3 gc = texture2D(t_grass, vTP.xz / 2.4).rgb * vec3(1.45, 1.44, 1.25);   // (lifted 4 Dec 2026: too dark)
   gc = mix(gc, vec3(dot(gc, vec3(0.45, 0.45, 0.1))) * vec3(1.18, 1.0, 0.62), g.g * 0.85);          // dry ground: straw
   c.rgb = mix(c.rgb, gc, smoothstep(0.3, 0.7, g.r));
   c = mix(c, texture2D(t_dirt, uv), vSplat.r); c = mix(c, texture2D(t_sand, uv), vSplat.g);
@@ -136,7 +136,7 @@ vec4 splatAlbedo(vec2 uv) {
   { // (AM08) the Alpine slopes: the Alps' colour (the background's: AM05's layers, the forest's canopy), lit like the rest;
     // the local textures keep the detail (their brightness about its mean). Carried by the vertices: this shader has
     // no texture units left (a GPU allows 16)
-    if (vAlps.a > 0.004) { float det = clamp(dot(c.rgb, vec3(0.3333)) / 0.42, 0.7, 1.3); c.rgb = mix(c.rgb, vAlps.rgb * det, vAlps.a); }
+    if (vAlps.a > 0.004) { float det = clamp(dot(c.rgb, vec3(0.3333)) / 0.42, 0.7, 1.3); c.rgb = mix(c.rgb, vAlps.rgb * (2.2 * det), vAlps.a); }   // (2.2: draft-alps.js ALB; the owner, 4 Dec: too dark)
   }
   c = mix(c, paveAlbedo(uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
   // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
@@ -489,11 +489,9 @@ void main() {`)
   const skyReady = import('/static/draft-sky.js?v=2').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
     .then((s) => { sky = s; applySky(); }).catch((e) => console.warn('sky', e));
   // (AM08, the owner's Swiss Alps round the map: Draft Game Assets/Alpine Mountain Library) the mountains beyond the map,
-  // drawn in a pass of their own between the sky and the world (draft-alps.js); with them the fog thins (FOG_K), so
-  // they can be seen
+  // drawn in a pass of their own between the sky and the world (draft-alps.js); with them there is no fog outdoors
   let alps = null, alpsSky = false;
-  const FOG_K = 8;
-  const alpsReady = import('/static/draft-alps.js?v=1').then((m) => m.startAlps({ scene, renderer, maxAniso })).then((a) => { alps = a; }).catch((e) => console.warn('alps', e));
+  const alpsReady = import('/static/draft-alps.js?v=2').then((m) => m.startAlps({ scene, renderer, maxAniso })).then((a) => { alps = a; }).catch((e) => console.warn('alps', e));
   function applySky() {
     const o = opt.sky || {};
     sky.set({ speed: o.speed ?? 24, weather: o.weather || 'fair' });
@@ -503,7 +501,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=13')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=14')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
@@ -608,9 +606,9 @@ void main() {
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
-    // (AM08) the sky module sets the weather's fog every frame; with the Alps it reaches FOG_K times as far
-    let fogFarW = 230;
-    if (alps && sky && scene.fog) { fogFarW = scene.fog.far; scene.fog.near *= FOG_K; scene.fog.far *= FOG_K; }
+    // (AM08) the sky module sets the weather's fog every frame; (4 Dec 2026, the owner: 'Remove the atmosphere') with the
+    // Alps outdoors there is none: it starts beyond the camera's reach (the fog keeps its colour for doorways and rooms)
+    if (alps && sky && scene.fog && !clipOn) { scene.fog.near = 1e5; scene.fog.far = 2e5; }
     // (release 88) in the cave: the sun and the sky far down (the cave's own light does the rest); torches flicker
     caveDim += ((inCave ? 1 : 0) - caveDim) * Math.min(1, dt * 2.5);
     if (caveDim > 0.002) { sun.intensity *= 1 - 0.85 * caveDim; hemi.intensity *= 1 - 0.75 * caveDim; }
@@ -634,7 +632,7 @@ void main() {
     if (alps && sky && !clipOn && skyParts) {
       // (AM08) 1. the sky and the Alps with the far camera (layer 1); 2. the depth cleared, the world in front (layer 0)
       if (!alpsSky) { alps.skyTo(1, skyParts); alpsSky = true; }
-      const far = alps.sync(camera, fogFarW);
+      const far = alps.sync(camera);
       renderer.autoClear = false; renderer.clear();
       renderer.render(scene, far); renderer.clearDepth(); renderer.render(scene, camera);
       renderer.autoClear = true;
