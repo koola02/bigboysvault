@@ -17,7 +17,7 @@ const M = 0.68;                              // squares a metre
 const X0 = 41.1765;                          // the map's (0, 0) metres: world (28, 28)
 export const ALB = 2.2;                      // the baked colour's lift (linear), shared with the map's Alpine slopes
 
-export async function startAlps({ scene, renderer, maxAniso }) {
+export async function startAlps({ scene, renderer, maxAniso, lift }) {
   const meta = await (await fetch(`${BASE}alps.json?v=${V}`)).json();
   const hbuf = new Float32Array(await (await fetch(`${BASE}alps_heights.bin?v=${V}`)).arrayBuffer());
   const ld = (f) => new Promise((ok, no) => new THREE.TextureLoader().load(`${BASE}${f}?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; ok(t); }, undefined, no));
@@ -27,7 +27,17 @@ export async function startAlps({ scene, renderer, maxAniso }) {
     m.userData.ll = true; m.userData.noOcc = true;                         // (not the lamps' or the rooms' patches)
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.fragmentShader = 'uniform float uAlb;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= uAlb;');
+      sh.vertexShader = 'varying vec3 vAWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vAWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      // the terrain: its forests' canopy turns towards the map's meadow green within 1.5 km of the map (ALPS_LIFT,
+      // draft-3d.js), so the map's slopes and the mountains meet without a seam; the lake: only lifted
+      sh.fragmentShader = 'uniform float uAlb;\nvarying vec3 vAWP;\n' + (lift || 'vec3 alpsLift(vec3 c, float n) { return c * 2.2; }') + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_MAP
+  { float mX = vAWP.x / 0.68 - 41.1765, mY = 41.1765 - vAWP.z / 0.68;
+    vec2 o = max(vec2(max(-165.5 - mX, mX - 315.5), max(-324.5 - mY, mY - 124.5)), 0.0);
+    diffuseColor.rgb = alpsLift(diffuseColor.rgb, 1.0 - smoothstep(0.0, 1500.0, length(o))); }
+#else
+  diffuseColor.rgb *= uAlb;
+#endif`);
     };
     m.fog = false; m.customProgramCacheKey = () => 'alps' + (m.map ? 'T' : 'C');   // (its own program: see draft-veg.js, blended)
     return m;

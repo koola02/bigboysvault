@@ -7,6 +7,18 @@ import * as THREE from 'three';
 import { createLights } from '/static/draft-lights.js?v=10';
 import { createCameraRig } from '/static/draft-camera.js?v=17';
 
+// (4 Dec 2026, the owner: "This mountain is too dark") the Alps' baked colour shows a forest as its canopy seen from
+// above, a near-black green. The map's own Alpine slopes carry few trees, so their bare ground took that colour (and
+// went almost black on the side away from the sun); they now take the Alpine meadow's green, and the far mountains'
+// forests turn to it towards the map, so map and mountains still meet without a seam. One function for both shaders
+// (the ground's here, the Alps' in draft-alps.js). c: the baked colour (linear); near: 1 on and beside the map, 0 far out
+export const ALPS_LIFT = `
+vec3 alpsLift(vec3 c, float near) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float forest = (1.0 - smoothstep(0.03, 0.08, l)) * smoothstep(-0.005, 0.01, c.g - c.r);
+  vec3 tgt = mix(vec3(0.055, 0.095, 0.03), vec3(0.11, 0.175, 0.042), near) * (0.85 + 0.3 * smoothstep(0.01, 0.06, l));
+  return mix(c * 2.2, tgt, forest);
+}`;
 export function start(ctx) {
   const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
   let veg = null;                           // (release 70) the vegetation module, once loaded
@@ -117,6 +129,7 @@ vec3 nUnpack(vec2 e) { vec2 v = e * 2.0 - 1.0; return vec3(e, sqrt(max(0.0, 1.0 
 uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
 float wWet = 0.0;
 varying vec4 vSplat; varying vec4 vAlps; varying vec3 vTP; varying vec3 vTN;
+${ALPS_LIFT}
 float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); float sea = step(-1.5, m.x) * (1.0 - smoothstep(84.2, 84.6, vTP.z)) * step(m.y, 0.0);   // (release 81) the seafront promenade: the east half to map y 57.4
   return (1.0 - smoothstep(80.6, 81.0, abs(m.x))) * max(1.0 - smoothstep(40.8, 41.2, abs(m.y)), sea); }   // the town: 162 x 82 m
 float squareSide() { return step(0.0, vTP.x - 41.1765) * (1.0 - step(78.235, vTP.z)); }      // (release 80) the east half: sandstone; (release 81) but granite on the seafront promenade (map y 53.2-57.4)
@@ -136,7 +149,7 @@ vec4 splatAlbedo(vec2 uv) {
   { // (AM08) the Alpine slopes: the Alps' colour (the background's: AM05's layers, the forest's canopy), lit like the rest;
     // the local textures keep the detail (their brightness about its mean). Carried by the vertices: this shader has
     // no texture units left (a GPU allows 16)
-    if (vAlps.a > 0.004) { float det = clamp(dot(c.rgb, vec3(0.3333)) / 0.42, 0.7, 1.3); c.rgb = mix(c.rgb, vAlps.rgb * (2.2 * det), vAlps.a); }   // (2.2: draft-alps.js ALB; the owner, 4 Dec: too dark)
+    if (vAlps.a > 0.004) { float det = clamp(dot(c.rgb, vec3(0.3333)) / 0.42, 0.85, 1.25); c.rgb = mix(c.rgb, alpsLift(vAlps.rgb, 1.0) * det, vAlps.a); }   // (ALPS_LIFT)
   }
   c = mix(c, paveAlbedo(uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
   // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
@@ -491,7 +504,7 @@ void main() {`)
   // (AM08, the owner's Swiss Alps round the map: Draft Game Assets/Alpine Mountain Library) the mountains beyond the map,
   // drawn in a pass of their own between the sky and the world (draft-alps.js); with them there is no fog outdoors
   let alps = null, alpsSky = false;
-  const alpsReady = import('/static/draft-alps.js?v=2').then((m) => m.startAlps({ scene, renderer, maxAniso })).then((a) => { alps = a; }).catch((e) => console.warn('alps', e));
+  const alpsReady = import('/static/draft-alps.js?v=3').then((m) => m.startAlps({ scene, renderer, maxAniso, lift: ALPS_LIFT })).then((a) => { alps = a; }).catch((e) => console.warn('alps', e));
   function applySky() {
     const o = opt.sky || {};
     sky.set({ speed: o.speed ?? 24, weather: o.weather || 'fair' });
