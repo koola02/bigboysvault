@@ -7,3 +7,5 @@
 .va-t { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px; }
 .va-t b { font-size: 1.0625rem; }
 .va-t small { color: var(--muted); }
+.va-pic.va-ml { background: radial-gradient(circle at 50% 35%, #ffe2b8, #8fcf9a 70%, #5fa8c8); }
+.va-pic.va-ml svg { stroke: #fffaf1; }

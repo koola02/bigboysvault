@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meadowlight audio — structural test</title>
+<style>body{font:12px system-ui;margin:10px;background:#fffaf1;color:#4a3f45}table{border-collapse:collapse;margin:6px 0 14px}td,th{border:1px solid #efe2c8;padding:2px 6px;text-align:right}th{background:#f3e6cc}td:first-child{text-align:left}.bad{background:#f6c9c6}#info{white-space:pre;font-weight:600}</style>
+<script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="info">running…</div>
+<div id="out"></div>
+<script type="module">
+// Meadowlight audio test (Tutorial Part 14, "Test"): renders every effect, footstep, music mood, ambience mix, a mood
+// cross-fade and a busy mix in OfflineAudioContexts and measures them: errors, silence, peaks (clipping), loudness,
+// clicks at the ends, DC offset, render cost. Then runs the live AudioContext for a few seconds. Results go to
+// window.__mlTest (printed by dev/shot.mjs) and to the tables on this page.
+// Usage: node static/meadowlight/dev/shot.mjs 8706 "/static/meadowlight/audio/test.html" out.png 1400 2400 90000
+import { createAudio, nearWaterAt, renderSamples, bakeStats, bakedBuffers, bakeRate, analyse, SFX_NAMES, SFX_INFO, MOOD_NAMES, SURFACES } from './audio.js';
+const SR = 44100, out = document.getElementById('out'), info = document.getElementById('info');
+const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
+const errors = [];
+window.addEventListener('error', (e) => errors.push(String(e.message)));
+window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+function table(title, cols, rows, bad) {
+  const h = `<h3>${title}</h3><table><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr>` + rows.map((r) => `<tr class="${bad && bad(r) ? 'bad' : ''}">${cols.map((c) => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`).join('') + '</table>';
+  out.insertAdjacentHTML('beforeend', h);
+}
+// render `secs` of a scene through the whole mixing chain, stepping update() every 0.25 s like a game would
+async function renderScene(secs, setup, events = []) {
+  const oc = new OfflineAudioContext(2, Math.round(SR * secs), SR), a = createAudio({ context: oc, seed: 7, lookahead: 0.6 });
+  setup(a); a.unlock();
+  for (let t = 0; t < secs - 0.3; t += 0.25) {
+    const tt = t; oc.suspend(tt).then(() => { for (const [et, fn] of events) if (et >= tt && et < tt + 0.25) fn(a); a.update(0.25); oc.resume(); });
+  }
+  const t0 = performance.now(), buf = await oc.startRendering(), ms = performance.now() - t0;
+  const L = buf.getChannelData(0), Rr = buf.getChannelData(1), mono = new Float32Array(L.length);
+  let peak = 0; for (let i = 0; i < L.length; i++) { mono[i] = (L[i] + Rr[i]) / 2; peak = Math.max(peak, Math.abs(L[i]), Math.abs(Rr[i])); }
+  return { mono, peak, ms, secs, a };
+}
+function windows(d, from, to, w = 0.5) {     // RMS per window: the quietest window shows gaps
+  let min = 1e9, max = -1e9; const n = Math.round(w * SR);
+  for (let i = Math.round(from * SR); i + n <= Math.round(to * SR); i += n) { let s = 0; for (let k = 0; k < n; k++) s += d[i + k] * d[i + k]; const db = 10 * Math.log10(s / n + 1e-20); min = Math.min(min, db); max = Math.max(max, db); }
+  return { min, max };
+}
+const R = { errors, effects: [], steps: [], moods: [], ambience: [], checks: {} };
+try {
+  // 1. samples
+  const smp = renderSamples(); R.samples = { ms: Math.round(smp.ms), buffers: smp.buffers, MB: r2(smp.bytes / 1048576) };
+  // 2. the effect bake (offline renders of every effect and variation)
+  const A = createAudio({ context: new OfflineAudioContext(2, SR, SR), seed: 1 });
+  const tb = performance.now(); await A.prepare(); R.bakeMs = Math.round(performance.now() - tb);
+  const BR = bakeRate('medium'), st = bakeStats(BR), bk = bakedBuffers(BR); R.bakeRate = BR; let bakeBytes = 0; for (const [, l] of bk) for (const b of l) bakeBytes += b.length * 4; R.bakeMB = r2(bakeBytes / 1048576);
+  // 3. each effect through the chain at default volumes (no music, no ambience)
+  for (const name of SFX_NAMES) {
+    const s = st.get(name), dur = SFX_INFO[name].dur + 1.1, loop = !!SFX_INFO[name].loop;
+    const ch = await renderScene(dur, (a) => { a.setVolumes({ music: 0, ambience: 0 }); }, [[0.5, (a) => a.play(name)]]);
+    const c = analyse(ch.mono, SR);
+    let seam = ''; if (loop) { const d = bk.get(name)[0].getChannelData(0); seam = r3(Math.abs(d[0] - d[d.length - 1])); }
+    R.effects.push({ name, cat: SFX_INFO[name].cat + (loop ? ' loop' : ''), dur: r2(s.dur), vars: SFX_INFO[name].vars || 1, renderMs: r2(s.renderMs), rawPeak: r3(s.rawPeak), bakedPeak: r3(s.peak), bakedMomDb: r2(s.momDb), rmsDb: r2(s.rmsDb), dc: r3(s.dc * 1000), start: loop ? '' : r3(s.start), end: loop ? '' : r3(s.end), seam, outPeak: r3(ch.peak), outMomDb: r2(c.momDb) });
+  }
+  // character voices at other pitches (live synthesis path)
+  for (const name of ['greet', 'laugh_reaction', 'surprise_reaction', 'sad_reaction', 'hug']) for (const pitch of [0.75, 1.35]) {
+    // first call: live synthesis (while that pitch is being baked); second call: the baked pitch
+    const ch = await renderScene(3.6, (a) => a.setVolumes({ music: 0, ambience: 0 }), [[0.5, (a) => a.play(name, { pitch })], [2.0, (a) => a.play(name, { pitch })]]);
+    const c1 = analyse(ch.mono, SR, Math.round(0.5 * SR), Math.round(2 * SR)), c2 = analyse(ch.mono, SR, Math.round(2 * SR));
+    R.effects.push({ name: `${name} @${pitch}`, cat: 'voice', outPeak: r3(ch.peak), outMomDb: `${r2(c1.momDb)} live / ${r2(c2.momDb)} baked`, dc: r3(c1.dc * 1000) });
+  }
+  // positional: a splash 5 m to the right vs 40 m away
+  for (const d of [5, 40]) { const ch = await renderScene(1.4, (a) => { a.setVolumes({ music: 0, ambience: 0 }); a.setListener({ x: 0, y: 1.6, z: 0 }, 0); }, [[0.5, (a) => a.play('splash', { pos: { x: d, y: 1, z: 0 } })]]); R.effects.push({ name: `splash at ${d} m (3D)`, cat: 'sfx 3d', outPeak: r3(ch.peak), outMomDb: r2(analyse(ch.mono, SR).momDb) }); }
+  // 4. footsteps
+  for (const s of SURFACES) for (const run of [false, true]) {
+    const ch = await renderScene(1.1, (a) => a.setVolumes({ music: 0, ambience: 0 }), [[0.5, (a) => a.step(s, run)]]); const c = analyse(ch.mono, SR);
+    R.steps.push({ name: s + (run ? ' run' : ' walk'), outPeak: r3(ch.peak), outMomDb: r2(c.momDb), start: r3(c.start), end: r3(c.end) });
+  }
+  // 5. music moods, 20 s each (ambience off)
+  for (const m of MOOD_NAMES) {
+    const ch = await renderScene(20, (a) => { a.setVolumes({ ambience: 0 }); a.forceMood(m); });
+    const c = analyse(ch.mono, SR, Math.round(3 * SR)), w = windows(ch.mono, 3, 19.5);
+    R.moods.push({ name: m, peak: r3(ch.peak), rmsDb: r2(c.rmsDb), momDb: r2(c.momDb), quietestHalfSecDb: r2(w.min), loudestHalfSecDb: r2(w.max), dc: r3(c.dc * 1000), renderMs: Math.round(ch.ms), xRealtime: r2(20000 / ch.ms) });
+  }
+  // 6. ambience mixes, 12 s each (music off)
+  const AMBS = [
+    ['village day + fountain 10 m', { area: 'village', hour: 11, nearWater: { kind: 'fountain', distance: 10 } }],
+    ['village evening, no water', { area: 'commercial', hour: 21 }],
+    ['forest dawn 6:30 + river 6 m', { area: 'forest', hour: 6.5, nearWater: { kind: 'river', distance: 6 } }],
+    ['meadow night 23:00', { area: 'meadow', hour: 23 }],
+    ['mountain day cloudy + falls 40 m', { area: 'mountain', hour: 13, weather: 'cloudy', nearWater: { kind: 'falls', distance: 40 } }],
+    ['lakeside day + lake 5 m', { area: 'lakeside', hour: 15, nearWater: { kind: 'lake', distance: 5 } }],
+    ['beach day + sea 15 m', { area: 'beach', hour: 12, nearWater: { kind: 'sea', distance: 15 } }],
+    ['village rain outdoors', { area: 'village', hour: 14, weather: 'rain' }],
+    ['home rain indoors', { area: 'residential', hour: 14, weather: 'rain', indoor: true }],
+    ['home day indoors', { area: 'residential', hour: 10, indoor: true }],
+  ];
+  for (const [name, sc] of AMBS) {
+    const ch = await renderScene(12, (a) => { a.setVolumes({ music: 0 }); a.setScene(sc); });
+    const c = analyse(ch.mono, SR, Math.round(5 * SR)), s = ch.a.state();
+    R.ambience.push({ name, peak: r3(ch.peak), rmsDb: r2(c.rmsDb), momDb: r2(c.momDb), dc: r3(c.dc * 1000), renderMs: Math.round(ch.ms), xRealtime: r2(12000 / ch.ms), layers: Object.entries(s.layers).filter(([, v]) => v > 0).map(([k, v]) => k + ' ' + v).join(', '), events: Object.entries(s.events).filter(([, v]) => v > 0).map(([k, v]) => k + ' ' + v).join(', ') });
+  }
+  // 6b. each ambience layer and event alone (level 1 / a fixed rate), to see what each contributes
+  R.solo = [];
+  const SOLO = [['wind', { wind: 1 }], ['murmur', { murmur: 1 }], ['crickets', { crickets: 1 }], ['rain', { rain: 1 }], ['lake + laps', { lake: 1, lap: 30 }], ['river + gurgles', { river: 1, gurgle: 8 }], ['sea + waves', { sea: 1, wave: 7 }], ['falls', { falls: 1 }], ['fountain', { fountain: 1 }],
+    ['birds 30/min (forest set)', { bird: 30 }], ['gulls 20/min', { gull: 20 }], ['owl 10/min', { owl: 10 }], ['frogs 20/min', { frog: 20 }], ['chatter 20/min', { chatter: 20 }], ['woodpecker 10/min', { woodpecker: 10 }], ['hawk 10/min', { hawk: 10 }]];
+  for (const [name, map] of SOLO) {
+    const ch = await renderScene(12, (a) => { a.setVolumes({ music: 0 }); a.setScene({ area: 'forest', hour: 12 }); a.soloAmbience(map); });
+    const c = analyse(ch.mono, SR, Math.round(4 * SR));
+    R.solo.push({ name, peak: r3(ch.peak), rmsDb: r2(c.rmsDb), momDb: r2(c.momDb), dc: r3(c.dc * 1000) });
+  }
+  // 6c. render cost without the 0.25 s game-loop stepping (one update schedules the whole render): pure audio-thread work
+  R.cpu = [];
+  {                                          // baseline: an empty offline context (the renderer's own overhead)
+    const oc = new OfflineAudioContext(2, SR * 20, SR), t0 = performance.now(); await oc.startRendering(); const ms = performance.now() - t0;
+    R.cpu.push({ name: 'empty context (baseline overhead)', renderMs: Math.round(ms), xRealtime: r2(20000 / ms), audioThreadPct: r2(ms / 200) });
+  }
+  const CPU = [['mix chain idle (music and ambience volume 0)', (a) => { a.setVolumes({ music: 0, ambience: 0 }); }],
+    ['mix chain idle, quality low (1 s reverb)', (a) => { a.setVolumes({ music: 0, ambience: 0 }); }, { quality: 'low' }],
+    ['music: village', (a) => { a.setVolumes({ ambience: 0 }); a.forceMood('village'); }],
+    ['music: beach (densest)', (a) => { a.setVolumes({ ambience: 0 }); a.forceMood('beach'); }],
+    ['ambience: beach + sea 10 m', (a) => { a.setVolumes({ music: 0 }); a.setScene({ area: 'beach', hour: 12, nearWater: { kind: 'sea', distance: 10 } }); }],
+    ['ambience: village rain + fountain', (a) => { a.setVolumes({ music: 0 }); a.setScene({ area: 'village', hour: 12, weather: 'rain', nearWater: { kind: 'fountain', distance: 5 } }); }],
+    ['everything: forest music + forest dawn + river', (a) => { a.forceMood('forest'); a.setScene({ area: 'forest', hour: 6.5, nearWater: { kind: 'river', distance: 5 } }); }]];
+  for (const [name, setup, opts] of CPU) {
+    const secs = 20, oc = new OfflineAudioContext(2, SR * secs, SR), a = createAudio({ context: oc, seed: 3, lookahead: secs + 1, ...(opts || {}) }); setup(a); a.unlock(); a.update(0);
+    const t0 = performance.now(); await oc.startRendering(); const ms = performance.now() - t0;
+    R.cpu.push({ name, renderMs: Math.round(ms), xRealtime: r2(secs * 1000 / ms), audioThreadPct: r2(ms / (secs * 10)) });
+  }
+  // 7. a cross-fade: village music, the player walks into the forest at 6 s (switch after the 1.5 s border hysteresis)
+  {
+    const ch = await renderScene(18, (a) => { a.setVolumes({ ambience: 0 }); a.setScene({ area: 'village', hour: 11 }); }, [[6, (a) => a.setScene({ area: 'forest' })]]);
+    const w1 = windows(ch.mono, 3, 17.5, 0.5); R.checks.crossfade = { peak: r3(ch.peak), quietestHalfSecDb: r2(w1.min), loudestHalfSecDb: r2(w1.max), decks: ch.a.state().decks };
+  }
+  // 8. a busy moment: music + village ambience + many effects at once
+  {
+    const ev = [[1, (a) => a.play('levelup')], [1.1, (a) => a.play('achievement')], [1.2, (a) => a.play('coin')], [1.3, (a) => a.play('splash', { pos: { x: 2, y: 1, z: 1 } })], [1.4, (a) => a.play('door_close')], [1.5, (a) => a.play('greet', { pitch: 1.2 })], [1.6, (a) => a.play('guitar_strum')], [1.7, (a) => a.play('catch')], [1.8, (a) => a.play('ui_buy')], [1.9, (a) => a.play('land')]];
+    for (let i = 0; i < 16; i++) ev.push([3 + i * 0.25, (a) => a.play('pickup')]);
+    const ch = await renderScene(10, (a) => a.setScene({ area: 'village', hour: 11, nearWater: { kind: 'fountain', distance: 6 } }), ev);
+    R.checks.busy = { peak: r3(ch.peak), momDb: r2(analyse(ch.mono, SR).momDb), voices: ch.a.state().voices };
+  }
+  // 8b. which water is heard where (nearWaterAt with the real terrain curves and coast)
+  {
+    const terrain = await import('../world/terrain.js'); R.water = [];
+    for (const [name, x, z] of [['plaza, by the fountain', 0, 7], ['plaza edge', 25, 20], ['Mirror Lake shore', -132, 45], ['forest river bank', 60, -134], ['beach', 40, 215], ['below the waterfall', 140, -200], ['mountain village', 235, -205], ['commercial street', 125, 15], ['meadow pond', -150, -100]]) {
+      const w = nearWaterAt(x, z, terrain); R.water.push({ name, x, z, water: w ? `${w.kind} ${r2(w.distance)} m` : 'none' });
+    }
+  }
+  // 9. the live AudioContext (autoplay allowed in the test browser): run 4 s and measure the output
+  {
+    const a = createAudio(); a.setScene({ area: 'village', hour: 11, nearWater: { kind: 'fountain', distance: 8 } }); await a.unlock();
+    const an = a.context.createAnalyser(); an.fftSize = 2048; a.output.connect(an); const buf = new Float32Array(2048); let maxRms = 0, frames = 0, upd = 0;
+    const t0 = a.context.currentTime, w0 = performance.now();
+    await new Promise((res) => { const loop = () => { const u = performance.now(); a.update(1 / 60); upd += performance.now() - u; frames++; an.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; maxRms = Math.max(maxRms, Math.sqrt(s / buf.length)); if (performance.now() - w0 < 6000) requestAnimationFrame(loop); else res(); }; requestAnimationFrame(loop); });
+    a.play('coin'); a.step('grass');
+    R.checks.live = { state: a.context.state, advanced: r2(a.context.currentTime - t0), maxRmsDb: r2(20 * Math.log10(maxRms + 1e-9)), frames, updateMsPerFrame: r3(upd / frames), ...a.state() };
+    a.dispose();
+  }
+} catch (e) { errors.push(String(e && e.stack || e)); }
+// checks
+const bad = [];
+for (const e of R.effects) { if (e.outPeak !== undefined && e.outPeak >= 0.95) bad.push(e.name + ' peak'); if (e.outMomDb !== undefined && parseFloat(e.outMomDb) < -60) bad.push(e.name + ' silent'); if ((+e.start || 0) > 0.01 || (+e.end || 0) > 0.01) bad.push(e.name + ' edge'); if (Math.abs(e.dc ?? 0) > 2) bad.push(e.name + ' dc'); if (e.seam !== '' && e.seam > 0.15) bad.push(e.name + ' seam'); }
+for (const e of R.steps) { if (e.outPeak >= 0.95) bad.push(e.name + ' peak'); if (e.outMomDb < -60) bad.push(e.name + ' silent'); }
+for (const e of R.moods) { if (e.peak >= 0.95) bad.push(e.name + ' peak'); if (e.rmsDb < -45) bad.push(e.name + ' silent'); if (e.quietestHalfSecDb < -60) bad.push(e.name + ' gap'); }
+for (const e of R.ambience) { if (e.peak >= 0.95) bad.push(e.name + ' peak'); if (e.rmsDb < -70) bad.push(e.name + ' silent'); }
+if (R.checks.busy && R.checks.busy.peak >= 0.95) bad.push('busy mix peak');
+if (R.checks.crossfade && R.checks.crossfade.quietestHalfSecDb < -60) bad.push('crossfade gap');
+R.problems = bad;
+window.__mlTest = R;
+info.textContent = `errors: ${errors.length}  problems: ${bad.length ? bad.join('; ') : 'none'}\nsamples ${JSON.stringify(R.samples)}  bake ${R.bakeMs} ms, ${R.bakeMB} MB\nchecks ${JSON.stringify(R.checks)}`;
+table('Effects (baked: loudest 100 ms dB, peaks; out = through the mix chain at default volumes)', ['name', 'cat', 'dur', 'vars', 'renderMs', 'rawPeak', 'bakedPeak', 'bakedMomDb', 'rmsDb', 'dc', 'start', 'end', 'seam', 'outPeak', 'outMomDb'], R.effects, (r) => bad.some((b) => b.startsWith(r.name + ' ')));
+table('Ambience layers and events alone (12 s, from 4 s)', ['name', 'peak', 'rmsDb', 'momDb', 'dc'], R.solo || []);
+table('Render cost (20 s offline, no stepping)', ['name', 'renderMs', 'xRealtime', 'audioThreadPct'], R.cpu || []);
+table('Water heard (nearWaterAt)', ['name', 'x', 'z', 'water'], R.water || []);
+table('Footsteps', ['name', 'outPeak', 'outMomDb', 'start', 'end'], R.steps);
+table('Music moods (20 s, from 3 s)', ['name', 'peak', 'rmsDb', 'momDb', 'quietestHalfSecDb', 'loudestHalfSecDb', 'dc', 'renderMs', 'xRealtime'], R.moods);
+table('Ambience mixes (12 s, from 5 s)', ['name', 'peak', 'rmsDb', 'momDb', 'dc', 'renderMs', 'xRealtime', 'layers', 'events'], R.ambience);
+if (errors.length) out.insertAdjacentHTML('afterbegin', `<pre class="bad">${errors.join('\n')}</pre>`);
+</script>
+</body>
+</html>
