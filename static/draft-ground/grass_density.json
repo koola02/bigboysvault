@@ -9,13 +9,8 @@
   "GRS_Dry",
   "GRS_Tropical",
   "GRS_Ornamental",
-  "GRS_Reeds",
-  "FLW_Wildflowers",
-  "FLW_Meadow",
-  "FLW_Daisy",
-  "FLW_Sunflower",
-  "FLW_Lavender"
+  "GRS_Reeds"
  ],
  "order": "row (south to north), column (west to east), layer; 1 byte each (0..255 = 0..1 density)",
- "half_m": 124
+ "note": "where the ground is painted grass (kept from the removed vegetation, release 97)"
 }

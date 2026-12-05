@@ -4,7 +4,6 @@
 // (front, back, sides and between). A thing with a 3D model (.glb) is that model, its walk, run and idle played.
 // One map square is one unit; the map's x is x and its y is z.
 import * as THREE from 'three';
-import { createLights } from '/static/draft-lights.js?v=10';
 import { createCameraRig } from '/static/draft-camera.js?v=17';
 
 // (4 Dec 2026, the owner: "This mountain is too dark") the Alps' baked colour shows a forest as its canopy seen from
@@ -20,15 +19,10 @@ vec3 alpsLift(vec3 c, float near) {
   return mix(c * 2.2, tgt, forest);
 }`;
 export function start(ctx) {
-  const { host, world: W, P, walkers, opt, frameOf, dirOfAngle, ready, things } = ctx;
-  let veg = null;                           // (release 70) the vegetation module, once loaded
+  const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
+  // (release 97, the owner: "Only keep in the game: terrain, floors, the character, all sky") no plants, houses,
+  // buildings, lamps, water, waterfalls or cave any more; the stone bridge stays (it is one of the ground pieces)
   let sky = null;                           // (release 73) the sky module, once loaded
-  let houses = null;                        // (release 75) the bungalows, once loaded
-  let water = null;                         // (release 76) the sea, the river and the pond, once loaded
-  // (release 76) what the landscape's shader needs from the water: the water's level map (wet ground beside it), the
-  // caustics texture (light patterns under it), the time and the sun. Filled in once the water has loaded.
-  const blankT = new THREE.DataTexture(new Uint8Array(4), 1, 1); blankT.needsUpdate = true;
-  const waterU = { tWLvl: { value: blankT }, tWCau: { value: blankT }, uWT: { value: 0 }, uWSun: { value: new THREE.Color(0, 0, 0) }, uWOn: { value: 0 } };
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -45,10 +39,9 @@ export function start(ctx) {
     if (!texOf.has(img)) { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.needsUpdate = true; texOf.set(img, t); }
     return texOf.get(img);
   }
-  const wOf = (im) => im.naturalWidth || im.width, hOf = (im) => im.naturalHeight || im.height;
 
-  // a soft sky-to-earth environment for reflections (release 68): metals (the lamps' and plaza's brass) and wet or
-  // polished surfaces need something to reflect, or they render black
+  // a soft sky-to-earth environment for reflections (release 68): polished surfaces (the paving, the bridge's stone) need
+  // something to reflect, or they render black
   {
     const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), g = new THREE.SphereGeometry(50, 32, 16), p = g.attributes.position, cols = [];
     const top = new THREE.Color(0xbfdcf5), hor = new THREE.Color(0xf2eadc), bot = new THREE.Color(0x6b5a48), c = new THREE.Color();
@@ -120,14 +113,12 @@ export function start(ctx) {
     const m = new THREE.MeshStandardMaterial({ map: ldT('soil_basecolor', true), normalMap: ldT('soil_normal'), roughness: 0.95, metalness: 0 });
     m.userData.noOcc = true;          // (release 83) the ground never turns see-through   // one-sided: the skirts face outwards, and a skirt's back never shows as a dark line along a chunk edge
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, waterU);
+      Object.assign(sh.uniforms, u);
       sh.vertexShader = 'attribute vec4 splat;\nattribute vec4 alps;\nvarying vec4 vAlps;\nvarying vec4 vSplat;\nvarying vec3 vTP;\nvarying vec3 vTN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n  vSplat = splat; vAlps = alps; vTP = (modelMatrix * vec4(position, 1.0)).xyz / 0.68; vTN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `
 uniform sampler2D t_dirt, t_sand, t_rock, t_mud, n_ds, n_rm, t_grass, t_gmask, t_pave, n_pave;
 vec3 nUnpack(vec2 e) { vec2 v = e * 2.0 - 1.0; return vec3(e, sqrt(max(0.0, 1.0 - dot(v, v))) * 0.5 + 0.5); }
-uniform sampler2D tWLvl, tWCau; uniform float uWT, uWOn; uniform vec3 uWSun;
-float wWet = 0.0;
 varying vec4 vSplat; varying vec4 vAlps; varying vec3 vTP; varying vec3 vTN;
 ${ALPS_LIFT}
 float paved() { vec2 m = vec2(vTP.x - 41.1765, 41.1765 - vTP.z); float sea = step(-1.5, m.x) * (1.0 - smoothstep(84.2, 84.6, vTP.z)) * step(m.y, 0.0);   // (release 81) the seafront promenade: the east half to map y 57.4
@@ -152,23 +143,6 @@ vec4 splatAlbedo(vec2 uv) {
     if (vAlps.a > 0.004) { float det = clamp(dot(c.rgb, vec3(0.3333)) / 0.42, 0.85, 1.25); c.rgb = mix(c.rgb, alpsLift(vAlps.rgb, 1.0) * det, vAlps.a); }   // (ALPS_LIFT)
   }
   c = mix(c, paveAlbedo(uv) * vec4(vec3(0.96 + 0.08 * macro() - 0.072), 1.0), paved());
-  // (release 76) beside and under the water (Water Tutorials W04.6, W05.6, W06.6): the ground darkens and turns glossy
-  // where it is wet, in a band above the water (on the beach it breathes with the waves); under the water the sun's
-  // light gathers into moving caustics, fading with depth
-  if (uWOn > 0.5) {
-    vec4 wl = texture2D(tWLvl, vec2(vTP.x - 41.1765 + 165.5, 41.1765 - vTP.z + 124.5) / vec2(481.0, 449.0));   // (release 88)
-    if (wl.r > -50.0) {
-      float above = vTP.y - wl.r, sea = 1.0 - smoothstep(0.34, 0.5, wl.g);
-      float reach = mix(0.16, 0.3, sea) + sea * 0.14 * (0.5 + 0.5 * sin(uWT * 0.78 + vTP.x * 0.05 + vTP.z * 0.02));
-      wWet = 1.0 - smoothstep(reach * 0.35, reach, above);
-      c.rgb *= mix(1.0, 0.62, wWet);
-      float under = -above;
-      if (uWOn > 1.5 && under > 0.0) {
-        float k = min(texture2D(tWCau, vTP.xz * 0.21 + vec2(0.03, 0.02) * uWT).r, texture2D(tWCau, vTP.xz * 0.27 - vec2(0.02, 0.035) * uWT).r);
-        c.rgb += uWSun * k * 0.2 * exp(-under * 0.7) * smoothstep(0.05, 0.3, under);       // soft: a shimmer on the bed, not a net
-      }
-    }
-  }
   return c;
 }
 vec3 splatNormal(vec2 uv) {
@@ -183,7 +157,7 @@ void main() {`)
         // (the shader still holds its #include lines here: the three chunks are swapped for the blended versions)
         .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = splatAlbedo( vMapUv ); diffuseColor *= sampledDiffuseColor;')
         .replace('#include <normal_fragment_maps>', 'vec3 mapN = splatNormal( vNormalMapUv ) * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize( tbn * mapN );')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( mix( roughness, 0.55, vSplat.a ), 0.3, wWet ), mix(0.82, 0.88, squareSide()), paved() );');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( mix( roughness, 0.55, vSplat.a ), mix(0.82, 0.88, squareSide()), paved() );');
     };
     return m;
   }
@@ -285,35 +259,7 @@ void main() {`)
   const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
   function shadow(w, d) { const m = new THREE.Mesh(shGeo, shMat); m.scale.set(w, 1, d); m.position.y = 0.015; return m; }
 
-  // ------------------------------------------------------------------ things: models, built-in shapes, or upright pictures
-  const billboards = [];
-  function picture(img, h, w) {
-    const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2, 0);
-    const mat = new THREE.MeshBasicMaterial({ map: tex(img), alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(geo, mat); m.rotation.order = 'YXZ'; billboards.push(m); return m;
-  }
-  const std = (c, flat) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: !!flat });
-  function builtinHouse(w, d, h) {
-    const g = new THREE.Group(), wallH = h * 0.55;
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), std(0xefe3cf)); walls.position.y = wallH / 2; g.add(walls);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2 * 1.08, h * 0.45, 4, 1), std(0xb5443a, true)); roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.hypot(w, d) * 1.41, 1, d / Math.hypot(w, d) * 1.41); roof.position.y = wallH + h * 0.225; g.add(roof);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(w * 0.14, wallH * 0.55, 0.08), std(0x6b4a2e)); door.position.set(0, wallH * 0.275, d / 2 + 0.03); g.add(door);
-    for (const sx of [-0.3, 0.3]) { const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.16, wallH * 0.22, 0.06), new THREE.MeshStandardMaterial({ color: 0x8fc4e8, roughness: 0.2, metalness: 0.1 })); win.position.set(w * sx, wallH * 0.6, d / 2 + 0.03); g.add(win); }
-    return g;
-  }
-  function builtinTree(h) {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h * 0.45, 7), std(0x6b4a2e)); trunk.position.y = h * 0.225; g.add(trunk);
-    for (const [y, r, c] of [[0.5, 0.42, 0x2f6b33], [0.7, 0.34, 0x3d8a3f], [0.86, 0.22, 0x5aab4f]]) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(h * r * 0.6, 1), std(c, true)); b.position.y = h * y; g.add(b); }
-    return g;
-  }
-  function builtinLamp(h) {
-    const g = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, h, 8), std(0x2b2f3a)); pole.position.y = h / 2; g.add(pole);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff2b8, emissive: 0xffe08a, emissiveIntensity: 0.8 })); bulb.position.y = h; g.add(bulb);
-    return g;
-  }
-  // 3D models, loaded only when the library has one
+  // ------------------------------------------------------------------ 3D models (a character's), loaded only when the library has one
   let gltf = null, cloneSkinned = null;
   const models = new Map();
   async function model(url) {
@@ -347,28 +293,7 @@ void main() {`)
     obj.scale.multiplyScalar(k); const b2 = new THREE.Box3().setFromObject(obj); obj.position.y -= b2.min.y;
     const wrap = new THREE.Group(); wrap.add(obj); return wrap;
   }
-  const thingsGroup = new THREE.Group(); scene.add(thingsGroup);
-  // (release 83) the local lights: lamps, lanterns, lit windows and room lights that light the world (draft-lights.js)
-  const lights = createLights({ W, M: 0.68 });
-  let night = 0, patchAcc = 0, bulbs = [];
-  for (const o of W.things) {
-    if (o.veg) continue;                     // (release 70) a garden tree: drawn by the vegetation module below
-    const t = o.t, at = new THREE.Group();
-    if (t.kind === 'building') at.position.set(o.x, W.terrainAt(o.x, o.y), o.y - (o.depth || 2) / 2); else at.position.set(o.x, W.heightAt(o.x, o.y, W.terrainAt(o.x, o.y)), o.y);   // on the sidewalk, plaza or promenade
-    thingsGroup.add(at);
-    if (t.model) {
-      model(t.model).then(({ scene: s }) => { const m = fitModel(s, t.size); if (t.kind === 'building') { const box = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); m.scale.multiplyScalar(Math.min(1, (o.wsq || box.x) / Math.max(box.x, 0.01))); } at.add(m); }).catch(() => {});
-      at.add(shadow(t.kind === 'building' ? o.wsq : t.size * 0.6, t.kind === 'building' ? o.depth : t.size * 0.6));
-    } else if (t.builtin) {
-      if (t.kind === 'building') at.add(builtinHouse(o.wsq, o.depth || 3, t.size));
-      else if (t.kind === 'tree') at.add(builtinTree(t.size), shadow(1.8, 1.8));
-      else at.add(builtinLamp(t.size), shadow(0.6, 0.6));
-    } else if (t.img && ready(t.img)) {
-      const h = t.size, w = h * (wOf(t.img) / hOf(t.img));
-      if (t.kind === 'building') { const m = picture(t.img, h, w); m.userData.upright = true; m.position.z = (o.depth || 2) / 2; at.add(m, shadow(w, (o.depth || 2) * 1.2)); }
-      else at.add(picture(t.img, h, w), shadow(w * 0.7, w * 0.35));
-    }
-  }
+  let night = 0;
 
   // ------------------------------------------------------------------ people: the sheet's frame for the camera's side, or their model
   function person(e) {
@@ -402,9 +327,8 @@ void main() {`)
     const e = p.e, c = e.c;
     p.root.position.set(e.x, e.floor != null ? e.floor : W.heightAt(e.x, e.y, W.terrainAt(e.x, e.y)), e.y);   // on the kerb, sidewalk, plaza or boardwalk; (release 79) or the floor of the storey they're on
     if (p.sprite) {
-      // (release 83) the people are flat pictures (unlit): tinted by the night and by the lights they stand in
-      { const R = p.root.position, l = lights.sample(R.x, R.y + c.size * 0.55, R.z), amb = 1 - 0.66 * night, v = Math.min(1.12, amb + l * 0.85);
-        p.sprite.material.color.setRGB(Math.min(1.15, amb + l * 0.95), Math.min(1.1, amb + l * 0.78), Math.min(1.05, amb + l * 0.6)); void v; }
+      // (release 83) the player is a flat picture (unlit): tinted by the night
+      { const amb = 1 - 0.66 * night; p.sprite.material.color.setRGB(amb, amb, amb); }
       // (release 83, the owner: "Walls and furnitures shouldnt be passable") the picture stands UPRIGHT at the player's
       // feet, turned to the camera, and stretched by 1 / cos(pitch) so it looks the same height on screen as a picture
       // leaning back to face a camera looking down. Release 82 leaned it back and pulled it towards the camera so the
@@ -436,7 +360,7 @@ void main() {`)
   let people = [];
   function makePeople() {
     for (const p of people) scene.remove(p.root);
-    people = [person(P), ...walkers.map(person)];
+    people = [person(P)];
   }
   makePeople();
 
@@ -478,7 +402,7 @@ void main() {`)
   el.addEventListener('wheel', onWheel, { passive: false }); addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   el.style.touchAction = 'none';
 
-  // ------------------------------------------------------------------ time of day, grid, walkers
+  // ------------------------------------------------------------------ time of day, grid
   const SKY = { day: [0x9fd2f4, 1.0, 1.7], sunset: [0xf0a070, 0.75, 1.1], night: [0x17214a, 0.32, 0.35] };
   function refresh() {
     if (sky) applySky();                    // (release 73) the sky module lights the world, by the clock and the weather
@@ -489,15 +413,12 @@ void main() {`)
       hemi.color.setRGB(1, 1, 1); hemi.groundColor.setRGB(1, 1, 1); hemi.intensity = { day: 2.2, sunset: 1.5, night: 0.55 }[opt.tod] ?? 2.2; sun.intensity = 0; void h; void s;
       scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
     }
-    if (veg) veg.setLight(opt.tod);
     grid.visible = !!opt.grid;
     if (people[0] && people[0].e.c !== P.c) makePeople();
-    else if (people.length !== walkers.length + 1 || people.slice(1).some((p, i) => p.e !== walkers[i])) makePeople();
-    for (const p of people.slice(1)) p.root.visible = !!opt.walkers;
   }
   refresh();
 
-  // ------------------------------------------------------------------ (release 70) vegetation: trees, bushes, grass, flowers
+  // ------------------------------------------------------------------ the sky and the mountains
   // (release 73) the sky (Draft Game Assets/Sky Library, Sky Tutorials S01-S14): the day-night cycle, the weather, the sun,
   // moon and stars, the clouds; it sets the world's light and the fog colour every frame
   const skyReady = import('/static/draft-sky.js?v=4').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
@@ -512,69 +433,13 @@ void main() {`)
     if (o.jump != null) { sky.set({ time: o.jump }); o.jump = null; }
     scene.background = null; if (!scene.fog) scene.fog = new THREE.Fog(0xffffff, 45, 220);
   }
-  // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
-  let plantsProgress = null;
-  const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=17')]);
-    const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
-    const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
-    await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
-    veg = v; veg.setLight(opt.tod);
-  })().catch((e) => console.warn('vegetation', e));
-  // (release 75) the bungalows (Draft Game Assets/Bungalow Library, Bungalow Tutorials B01-B12): loaded with the plants,
-  // before the world shows
-  const housesReady = !(W.houses && W.houses.length) ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-houses.js?v=14')]);
-    const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
-    const h = mod.startHouses({ scene, W, renderer, gltfLoader: gl });
-    await h.loadAll(); houses = h;
-  })().catch((e) => console.warn('houses', e));
-
-  // (release 76) the water (Draft Game Assets/Water Library, Water Tutorials W01-W11): loaded with the plants, before the world shows
-  const waterReady = !W.waterLevel ? Promise.resolve() : (async () => {
-    const mod = await import('/static/draft-water.js?v=5');
-    const w = mod.startWater({ scene, W, waterU, renderer, camera, quality: 'medium', MSQ });
-    await w.loadAll(); water = w;
-  })().catch((e) => console.warn('water', e));
-
-  // (release 88) the waterfalls (Waterfall Library, Waterfall Tutorials WF01-WF10): loaded with the water
-  let falls = null;
-  const fallsReady = (async () => {
-    const mod = await import('/static/draft-falls.js?v=1');
-    const f = mod.startFalls({ scene, MSQ }); await f.loadAll(); falls = f;
-  })().catch((e) => console.warn('falls', e));
-  const fallLight = new THREE.Color();
-  // (release 88, Cave Tutorials CV07/CV10) the cave in the east massif. Its light is baked into its rock (daylight from the
-  // mouth, torches, crystals, mushrooms): the rock shows that light whatever the sun does (an emissive term of its own
-  // colour); inside, the sun and the sky are turned down so the cave is dark but for its own lights. The light shafts at
-  // the mouth are drawn additive; the torches' flames flicker.
-  let cave = null; const flames = [];
-  const caveReady = (async () => {
-    const { GLTFLoader } = await import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), { DRACOLoader } = await import('/static/vendor/three/jsm/loaders/DRACOLoader.js');
-    const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
-    const g = await gl.loadAsync('/static/draft-caves/CV_Massif_Cave.glb?v=1');
-    const grp = new THREE.Group(); grp.scale.setScalar(MSQ); grp.position.set(28, 0, 28); grp.add(g.scene); grp.name = 'cave';
-    g.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      const m = o.material, nm = m.name || '';
-      if (/Shaft/.test(nm)) { o.material = new THREE.MeshBasicMaterial({ color: 0xfff4dd, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); o.renderOrder = 5; return; }
-      if (/Flame/.test(nm)) { flames.push(m); m.userData.e0 = Math.min(m.emissiveIntensity || 1, 1.2); return; }
-      if (m.emissive && m.emissive.getHex() && !/Flame/.test(nm)) { m.emissiveIntensity = Math.min(m.emissiveIntensity || 1, 0.85); return; }   // crystals, mushrooms, lava: their own glow, soft
-      m.userData.noOcc = true;
-      m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += diffuseColor.rgb * 0.95;`); };
-      m.needsUpdate = true;
-    });
-    scene.add(grp); cave = grp;
-  })().catch((e) => console.warn('cave', e));
   let W0 = 1, H0 = 1, view = { yaw: 0, pitch: 0.42 };
   const X1 = new THREE.Vector3(1, 0, 0), XN = new THREE.Vector3(-1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), YN = new THREE.Vector3(0, -1, 0), Z1 = new THREE.Vector3(0, 0, 1), ZN = new THREE.Vector3(0, 0, -1);
   const clipPl = [X1, XN, Z1, ZN, Y1, YN].map((n) => new THREE.Plane(n.clone(), 1e7));
   renderer.clippingPlanes = clipPl;
-  let clipOn = false, skyParts = null, skyHid = false, bgWas = null, caveDim = 0, flickT = 0; const bgOut = new THREE.Color(0xdfe6ea);
-  // (release 89) only the room is drawn indoors, for everything: the water's and the waterfalls' own shaders take part in
-  // the room's clipping too (three only clips a ShaderMaterial that asks for it and has the clipping code), so the far
-  // sea or an outdoor waterfall can never show through a doorway, a window or a cave's opening. The sky is hidden instead.
+  let clipOn = false, skyParts = null, skyHid = false, bgWas = null; const bgOut = new THREE.Color(0xdfe6ea);
+  // (release 89) only the room is drawn indoors (three only clips a ShaderMaterial that asks for it and has the clipping
+  // code). Release 97: no rooms are left (no houses, no cave); kept for the camera rig's rooms should any come back
   const MAIN = /void\s+main\s*\(\s*\)/;
   function clipPatch(root) {
     root.traverse((o) => {
@@ -606,9 +471,8 @@ void main() {
   function frame(dt) {
     if (held.has('q') && !rig.indoor) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e') && !rig.indoor) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
-    // (release 82) the rig places the camera: the room's preset, eased; clear of other buildings; never in a hill or the water
-    const inCave = W.caveInside ? W.caveInside() : null;                   // (release 88) the cave is a room for the camera too
-    view = rig.update(dt, (houses ? houses.inside() : null) || inCave);
+    // (release 82) the rig places the camera: eased, clear of the bridge, never in a hill (release 97: always outdoors)
+    view = rig.update(dt, null);
     // (release 86) the see-through tube is gone (the owner: "Completely remove the existing see-through solid camera");
     // in a room only that room is drawn: six clipping planes round its box (always six, so no material recompiles)
     const clip = rig.clip();
@@ -616,32 +480,18 @@ void main() {
     else if (clipOn) for (const p of clipPl) p.constant = 1e7;
     clipOn = !!clip;
     // (the owner, 3 Dec 2026: no see-through anywhere, indoors too: furniture or a wall really in front of the player hides them)
-    for (const b of billboards) { b.rotation.y = view.yaw; b.rotation.x = b.userData.upright ? 0 : -view.pitch * 0.85; }
     if (people[0] && people[0].e.c !== P.c) makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (sky) sky.update(dt, camera);
     // (AM08) the sky module sets the weather's fog every frame; (4 Dec 2026, the owner: 'Remove the atmosphere') with the
     // Alps outdoors there is none: it starts beyond the camera's reach (the fog keeps its colour for doorways and rooms)
     if (alps && sky && scene.fog && !clipOn) { scene.fog.near = 1e5; scene.fog.far = 2e5; }
-    // (release 88) in the cave: the sun and the sky far down (the cave's own light does the rest); torches flicker
-    caveDim += ((inCave ? 1 : 0) - caveDim) * Math.min(1, dt * 2.5);
-    if (caveDim > 0.002) { sun.intensity *= 1 - 0.85 * caveDim; hemi.intensity *= 1 - 0.75 * caveDim; }
-    if (flames.length) { flickT += dt; const f = 0.8 + 0.2 * Math.sin(flickT * 11) * Math.sin(flickT * 7.3 + 1); for (const m of flames) m.emissiveIntensity = m.userData.e0 * f; }
     // (release 86) in a room the sky is hidden; doorways and windows show the outside light's colour (the fog's)
     if (sky && !skyParts) skyParts = scene.children.filter((o) => o.renderOrder <= -960 && o.renderOrder >= -1000);
-    if (clipOn) { for (const o of skyParts || []) o.visible = false; if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color(); if (inCave) scene.background.setRGB(0.012, 0.014, 0.02); else scene.background.copy(scene.fog ? scene.fog.color : bgOut); skyHid = true; }   // (release 88: a cave's dark)
+    if (clipOn) { for (const o of skyParts || []) o.visible = false; if (!scene.background || !scene.background.isColor) scene.background = new THREE.Color(); scene.background.copy(scene.fog ? scene.fog.color : bgOut); skyHid = true; }
     else if (skyHid) { for (const o of skyParts || []) if (o.renderOrder !== -960) o.visible = true; scene.background = bgWas; skyHid = false; }
     if (!skyHid) bgWas = scene.background;
-    if (veg) veg.update(dt, camera.position, P, camera);
     night = sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0);
-    lights.update(dt, camera.position, P, night);
-    // (release 83) materials loaded late (a lamp's model) receive the lights too; lamp bulbs glow at night, dimly by day
-    patchAcc += dt; if (patchAcc > 2) { patchAcc = 0; lights.patchScene(scene); clipPatch(scene); bulbs = []; thingsGroup.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) if (m.emissive && m.emissive.getHex() && m.userData.e0 == null) { m.userData.e0 = m.emissiveIntensity; } if (o.material) for (const m of [].concat(o.material)) if (m.userData.e0 != null) bulbs.push(m); }); }
-    { const on = lights.U.uLLOn.value; for (const m of bulbs) m.emissiveIntensity = m.userData.e0 * (0.25 + 1.1 * on); }
-    if (houses && houses.setCutaway) houses.setCutaway(false);           // (release 89) one fixed room camera indoors: no cut-away
-    if (houses) houses.update(dt, camera.position, P, sky ? sky.info().night : (opt.tod === 'night' ? 1 : 0), camera);
-    if (water) water.update(dt, sky ? sky.env() : null);
-    if (falls) { const nt = sky ? sky.info().night : 0; fallLight.setRGB(1, 1, 1).multiplyScalar(1 - 0.7 * nt); falls.update(dt, camera.position, fallLight); }
     renderer.info.autoReset = false; renderer.info.reset();             // (AM08) the counts cover both passes
     if (alps && sky && !clipOn && skyParts) {
       // (AM08) 1. the sky and the Alps with the far camera (layer 1); 2. the depth cleared, the world in front (layer 0)
@@ -667,5 +517,7 @@ void main() {
   }
   void W0; void H0;
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, lights, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, plantsReady: Promise.all([plantsReady, skyReady, housesReady, waterReady, fallsReady, caveReady, alpsReady]).then(() => { lights.patchScene(scene); clipPatch(scene); if (houses && houses.prewarm) houses.prewarm(); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }), waterStats: () => (water ? water.stats() : null), fallsStats: () => (falls ? falls.stats() : null), _water: () => water, houseStats: () => (houses ? houses.stats() : null), _houses: () => houses, skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), onPlants: (f) => { plantsProgress = f; }, vegStats: () => (veg ? veg.stats() : null), alpsStats: () => (alps ? alps.stats() : null), _veg: () => veg, drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+  return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy,
+    worldReady: Promise.all([skyReady, alpsReady]).then(() => { clipPatch(scene); try { renderer.compile(scene, camera); } catch (_) { /* compiled on first use */ } }),
+    skyInfo: () => (sky ? sky.info() : null), skyPeriod: () => (sky ? sky.period() : opt.tod), alpsStats: () => (alps ? alps.stats() : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
