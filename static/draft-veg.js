@@ -27,7 +27,9 @@ import * as THREE from 'three';
 const BASE = '/static/draft-veg/', VV = 7;           // VV: the library's version (new files, same names)
 // (4 Dec 2026, the owner: 'the grass, trees and mountains are too dark') the colour lifts (linear); the leaves' far
 // pictures take the leaves' own, so a tree does not change at its hand-over
-const LEAF_B = 1.75, BARK_B = 1.3, GRASS_B = 2.1, FLOWER_B = 1.5;
+// (5 Dec 2026) the world is now lit by one even light, not a sun from one side (draft-sky.js FLAT): the leaves no
+// longer need lifting out of the sun's shade, so they are brightened less (they washed out pale lime at 1.75)
+const LEAF_B = 1.25, BARK_B = 1.15, GRASS_B = 2.1, FLOWER_B = 1.5;
 const BAND = 5, BAND3 = 10, FAR_FADE = 15;        // squares: the blend between models, into the far picture, and out at the far limit
 const BAYER = `float vegBayer(vec2 p) {
   ivec2 q = ivec2(mod(p, 4.0));

@@ -27,6 +27,9 @@ export const WEATHERS = {
 };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+// (5 Dec 2026) the world's even light (no sun or moon direction, no sky tint): its strength by day and by night,
+// and how much of it the water takes as its sky light. Set so the town is about as bright as it was at midday.
+export const FLAT = true, FLAT_DAY = 1.75, FLAT_NIGHT = 0.32, FLAT_WATER = 0.5;
 
 export async function startSky({ scene, camera, renderer, hemi, sun, lat = 35, quality = 'high' }) {
   const [tables, cloudInfo, starBuf] = await Promise.all([
@@ -262,15 +265,26 @@ void main() {
     const useMoon = se < -3 && moonI > 0.001;
     const L = useMoon ? moonDir : sunDir;
     sun.position.copy(L).multiplyScalar(100); sun.target.position.set(0, 0, 0);
-    sun.intensity = useMoon ? moonI : sunI;
-    if (useMoon) sun.color.setRGB(0.62, 0.72, 1.0); else sun.color.setRGB(T[0] / tm, T[1] / tm, T[2] / tm);      // white at noon, gold low down
     const day = smooth(-6, 4, se);
-    hemi.color.copy(cAmb).lerp(new THREE.Color(0.45, 0.55, 0.85), night * 0.7);
-    hemi.groundColor.setRGB(0.3, 0.28, 0.2).multiplyScalar(0.4 + 0.6 * day);
-    hemi.intensity = 0.24 + 0.08 * illum * moonUp + (0.95 - 0.24) * day * (1 - 0.15 * W.overcast);
+    if (FLAT) {
+      // (5 Dec 2026, the owner: "remove the environment lighting adapting to the sunlight, moon light and atmosphere ...
+      // just retain the lamp and lighting fixtures ... night still dim ... sun shadows removed, except the fixed shadow
+      // of each item") the world is lit by one even, neutral light: no sun or moon direction (so no shaded side and
+      // no sun shadow), no sky tint, no weather. Its strength follows the day: full by day, FLAT_NIGHT at night,
+      // a smooth dusk between. The sky above still changes as before; lamps and lit windows add their own light.
+      sun.intensity = 0;
+      const lvl = FLAT_NIGHT + (FLAT_DAY - FLAT_NIGHT) * day;
+      hemi.color.setRGB(1, 1, 1); hemi.groundColor.setRGB(1, 1, 1); hemi.intensity = lvl;
+    } else {
+      sun.intensity = useMoon ? moonI : sunI;
+      if (useMoon) sun.color.setRGB(0.62, 0.72, 1.0); else sun.color.setRGB(T[0] / tm, T[1] / tm, T[2] / tm);      // white at noon, gold low down
+      hemi.color.copy(cAmb).lerp(new THREE.Color(0.45, 0.55, 0.85), night * 0.7);
+      hemi.groundColor.setRGB(0.3, 0.28, 0.2).multiplyScalar(0.4 + 0.6 * day);
+      hemi.intensity = 0.24 + 0.08 * illum * moonUp + (0.95 - 0.24) * day * (1 - 0.15 * W.overcast);
+    }
     scene.environmentIntensity = 0.08 + 0.42 * day;
     // (release 76) the light the water sees: the sun's (or the moon's) direction and colour, the sky's light, horizon and zenith
-    ENVO.dir.copy(L); ENVO.sunCol.copy(sun.color).multiplyScalar(sun.intensity / 2); ENVO.amb.copy(hemi.color).multiplyScalar(hemi.intensity); ENVO.hor.copy(cHor);
+    ENVO.dir.copy(L); ENVO.sunCol.copy(sun.color).multiplyScalar(sun.intensity / 2); ENVO.amb.copy(hemi.color).multiplyScalar(FLAT ? hemi.intensity * FLAT_WATER : hemi.intensity); ENVO.hor.copy(cHor);
     if (scene.fog) { scene.fog.color.copy(cHor); scene.fog.near = W.fog[0]; scene.fog.far = W.fog[1]; }
     // cumulus: as many as the weather has, each lit by the light of the moment
     const n = Math.round(Math.min(MAXC, W.cumulus));

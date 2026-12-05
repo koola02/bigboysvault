@@ -485,7 +485,8 @@ void main() {`)
     else {
       const [col, h, s] = SKY[opt.tod] || SKY.day;
       scene.background = new THREE.Color(col); scene.fog = new THREE.Fog(col, 45, 220);          // far enough to see the mountains from the town
-      hemi.intensity = h; sun.intensity = s; sun.color.set(opt.tod === 'sunset' ? 0xffc08a : 0xffffff);
+      // (5 Dec 2026) the same even light as the sky module's (no sun direction): night dims it, nothing else
+      hemi.color.setRGB(1, 1, 1); hemi.groundColor.setRGB(1, 1, 1); hemi.intensity = { day: 2.2, sunset: 1.5, night: 0.55 }[opt.tod] ?? 2.2; sun.intensity = 0; void h; void s;
       scene.environmentIntensity = { day: 0.5, sunset: 0.32, night: 0.08 }[opt.tod] ?? 0.5;
     }
     if (veg) veg.setLight(opt.tod);
@@ -499,7 +500,7 @@ void main() {`)
   // ------------------------------------------------------------------ (release 70) vegetation: trees, bushes, grass, flowers
   // (release 73) the sky (Draft Game Assets/Sky Library, Sky Tutorials S01-S14): the day-night cycle, the weather, the sun,
   // moon and stars, the clouds; it sets the world's light and the fog colour every frame
-  const skyReady = import('/static/draft-sky.js?v=2').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
+  const skyReady = import('/static/draft-sky.js?v=3').then((m) => m.startSky({ scene, camera, renderer, hemi, sun, lat: 35 }))
     .then((s) => { sky = s; applySky(); }).catch((e) => console.warn('sky', e));
   // (AM08, the owner's Swiss Alps round the map: Draft Game Assets/Alpine Mountain Library) the mountains beyond the map,
   // drawn in a pass of their own between the sky and the world (draft-alps.js); with them there is no fog outdoors
@@ -514,7 +515,7 @@ void main() {`)
   // (release 71) every plant is loaded before the world is shown (draft-game.js waits on plantsReady), never bit by bit
   let plantsProgress = null;
   const plantsReady = !W.vegManifest ? Promise.resolve() : (async () => {
-    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=14')]);
+    const [{ GLTFLoader }, { DRACOLoader }, mod] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js'), import('/static/draft-veg.js?v=15')]);
     const gl = new GLTFLoader(), dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gl.setDRACOLoader(dr);
     const v = mod.startVeg({ scene, W, maxAniso, gltfLoader: gl });
     await v.loadAll((done, all) => { if (plantsProgress) plantsProgress(done, all); });
