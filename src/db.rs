@@ -446,6 +446,8 @@ pub fn open(path: &str) -> rusqlite::Result<Connection> {
          DROP TABLE IF EXISTS wild_houses; DROP TABLE IF EXISTS wild_floor; DROP TABLE IF EXISTS wild_cable; DROP TABLE IF EXISTS wild_world_wins;
          DROP TABLE IF EXISTS wild_chat; DROP TABLE IF EXISTS wild_chars; DROP TABLE IF EXISTS wild_cup; DELETE FROM settings WHERE key = 'wild_anim';",
     )?;
+    // Meadowlight: Cozy Living (release 99) was deleted for good on 6 Dec 2026 at the owner's word; its saves go too.
+    c.execute("DELETE FROM settings WHERE key LIKE 'meadowlight_save:%'", [])?;
     c.execute_batch(crate::similar::SCHEMA)?;
     Ok(c)
 }
