@@ -56,6 +56,9 @@ pub struct Asset {
     pub stride: f64,
     #[serde(rename = "runStride")]
     pub run_stride: f64,
+    /// A close-up for the game's menu (the game's own people only, release 101).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub face: String,
 }
 
 /// A row's direction: one of `DIRS`, with a camera height (1 to 89 degrees) after an @ if it is seen from above.
@@ -90,6 +93,7 @@ impl Asset {
             return None;
         }
         self.name = words(&self.name, 40);
+        self.face.clear();
         self.url = own_file(&self.url, ".png");
         self.model = own_file(&self.model, ".glb");
         if self.url.is_empty() && self.model.is_empty() {
@@ -104,7 +108,7 @@ impl Asset {
             "prop" => (0.2, 10.0, 1.0),
             _ => (0.5, 16.0, 4.0),
         };
-        self.size = if self.size.is_finite() && self.size > 0.0 { (self.size.clamp(lo, hi) * 100.0).round() / 100.0 } else { def };
+        self.size = if self.size.is_finite() && self.size > 0.0 { (self.size.clamp(lo, hi) * 1000.0).round() / 1000.0 } else { def };
         if self.kind == "character" {
             self.cols = self.cols.clamp(1, 32);
             self.rows = self.rows.clamp(1, 32);
@@ -152,6 +156,128 @@ impl Library {
 
 pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
     Ok(marcuru_rs::blocks::setting(c, KEY)?.and_then(|s| serde_json::from_str::<Library>(&s).ok()).unwrap_or_default().clean())
+}
+
+// ---------------------------------------------------------------- the game's own people (release 101)
+
+/// The owner, 7 Dec 2026: "Deploy kaede in the game draft first so i can check there. Deploy the rest of the 2d characters
+/// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
+/// option for me to edit their name and height". Kaede is a 3D model; the others are still pictures from five sides
+/// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
+const PEOPLE: [(&str, &str, u32, [&str; 5]); 9] = [
+    ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
+    ("felis", "Felis", 298, ["down", "down-left", "left", "up-left", "up"]),
+    ("reaper", "Mourning Reaper", 312, ["down", "down-left", "left", "up-left", "up"]),
+    ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
+    ("heroine", "Chic Heroine", 294, ["down", "down-right", "left", "up", "right"]),
+    ("fogland", "Fogland Schoolboy", 264, ["down", "down-left", "left", "up", "right"]),
+    ("celestial", "Celestial Reverie", 274, ["down", "down-left", "left", "up", "right"]),
+    ("techwear", "Techwear Heartthrob", 262, ["down", "down-left", "left", "up", "right"]),
+    ("ray", "Ray", 248, ["down", "down-left", "left", "up", "right"]),
+];
+/// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
+const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
+/// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
+const PEOPLE_V: u32 = 1;
+/// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
+const PEOPLE_KEY: &str = "draft_people";
+
+/// A person's new name and height (in map squares; 1.25 is 170 cm).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Person {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    pub name: String,
+    pub size: f64,
+}
+type Edits = std::collections::BTreeMap<String, Person>;
+
+impl Person {
+    fn clean(&self) -> Option<Person> {
+        let name = words(&self.name, 40);
+        if name.is_empty() || !self.size.is_finite() || self.size <= 0.0 {
+            return None;
+        }
+        Some(Person { id: String::new(), name, size: (self.size.clamp(0.5, 6.0) * 1000.0).round() / 1000.0 })
+    }
+}
+
+/// The game's own people, with the owner's names and heights.
+fn people(edits: &Edits) -> Vec<Asset> {
+    PEOPLE
+        .iter()
+        .map(|&(id, name, w, dirs)| {
+            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: 1.25 });
+            let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");
+            Asset {
+                id: id.into(),
+                kind: "character".into(),
+                name: p.name,
+                size: p.size,
+                url: if w > 0 { file(".webp") } else { String::new() },
+                model: if w > 0 { String::new() } else { file(".glb") },
+                face: file("-face.webp"),
+                w,
+                h: if w > 0 { 4000 } else { 0 },
+                cols: 1,
+                rows: 5,
+                dirs: dirs.iter().map(|d| d.to_string()).collect(),
+                fps: 8,
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
+fn edits(c: &rusqlite::Connection) -> rusqlite::Result<Edits> {
+    Ok(marcuru_rs::blocks::setting(c, PEOPLE_KEY)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+}
+
+/// Everything the game shows: its own people first, then the library.
+fn roster(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
+    let mut assets = people(&edits(c)?);
+    assets.extend(load(c)?.assets.into_iter().filter(|a| PEOPLE.iter().all(|p| p.0 != a.id)));
+    for a in assets.iter_mut().filter(|a| FACES.contains(&a.id.as_str())) {
+        a.face = format!("/static/draft-people/{}-face.webp?v={PEOPLE_V}", a.id);
+    }
+    Ok(Library { assets })
+}
+
+/// Keeps a person's new name and height: the game's own in their setting, an uploaded one in the library.
+fn set_person(c: &rusqlite::Connection, id: &str, p: &Person) -> rusqlite::Result<bool> {
+    // read and written in one go, so two saves at the same moment both count
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
+    let found = put_person(&tx, id, p)?;
+    tx.commit()?;
+    Ok(found)
+}
+
+fn put_person(c: &rusqlite::Connection, id: &str, p: &Person) -> rusqlite::Result<bool> {
+    if PEOPLE.iter().any(|x| x.0 == id) {
+        let mut e = edits(c)?;
+        e.insert(id.to_string(), p.clone());
+        marcuru_rs::blocks::set_setting(c, PEOPLE_KEY, &serde_json::to_string(&e).unwrap_or_default())?;
+        return Ok(true);
+    }
+    let mut lib = load(c)?;
+    let Some(a) = lib.assets.iter_mut().find(|a| a.id == id && a.kind == "character") else { return Ok(false) };
+    (a.name, a.size) = (p.name.clone(), p.size);
+    marcuru_rs::blocks::set_setting(c, KEY, &data_attr(&lib))?;
+    Ok(true)
+}
+
+/// `POST /arcade/draft-game/person`: a character's name and height, from the game's menu.
+pub async fn person(State(app): State<App>, h: HeaderMap, Json(body): Json<Person>) -> Res {
+    if let Some(r) = may_change(&app, &h) {
+        return Ok(r);
+    }
+    let Some(p) = body.clean() else { return Ok(fail(StatusCode::BAD_REQUEST, "Give a name and a height.")) };
+    let q = p.clone();
+    if !with_db(&app, move |c| Ok(set_person(c, &body.id, &q)?)).await? {
+        return Ok(fail(StatusCode::NOT_FOUND, "That character isn't in the game any more."));
+    }
+    Ok(ok(json!({ "ok": true, "name": p.name, "size": p.size })))
 }
 
 fn data_attr(lib: &Library) -> String {
@@ -209,7 +335,7 @@ pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
     if !crate::admin::authed(&app, &h) {
         return Ok(hidden());
     }
-    let data = with_db(&app, |c| Ok(data_attr(&load(c)?))).await?;
+    let data = with_db(&app, |c| Ok(data_attr(&roster(c)?))).await?;
     let mut res = html(render(DraftPage { data })?);
     res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
     Ok(res)
@@ -342,6 +468,38 @@ mod tests {
         assert_eq!(a.dirs, ["down", "down@25", "up@50", "none", "none"]);
         assert_eq!((a.stride, a.run_stride), (0.881, 0.0));
         assert!(serde_json::to_string(a).unwrap().contains("\"runStride\":0.0"));
+    }
+
+    /// Release 101: the game's own people, and the names and heights given in the game's menu.
+    #[test]
+    fn people_and_their_names_and_heights() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)").unwrap();
+        marcuru_rs::blocks::set_setting(&c, KEY, r#"{"assets":[{"id":"kai1","kind":"character","name":"Kai","url":"/uploads/dg-k.png","size":1.3,"face":"https://elsewhere/x.png"},{"id":"t","kind":"tree","url":"/uploads/dg-t.png"}]}"#).unwrap();
+        let all = roster(&c).unwrap().assets;
+        assert_eq!(all.len(), PEOPLE.len() + 2);
+        assert_eq!((all[0].name.as_str(), all[0].size, all[0].url.as_str()), ("Kaede", 1.25, ""));
+        assert!(all[0].model.starts_with("/static/draft-people/kaede.glb?v="));
+        assert!(all[PEOPLE.len()].face.is_empty(), "an uploaded character has no close-up of its own");
+        assert!(FACES.iter().all(|f| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("static/draft-people/{f}-face.webp")).exists()));
+        for (a, p) in all.iter().zip(PEOPLE) {
+            assert!(p.3.iter().all(|d| dir_ok(d)), "{}", p.0);
+            for f in [&a.url, &a.model, &a.face] {
+                assert!(f.is_empty() || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f[1..].split('?').next().unwrap()).exists(), "{f}");
+            }
+        }
+        let new = |name: &str, size: f64| Person { id: "x".into(), name: name.into(), size }.clean();
+        assert!(new("  ", 1.2).is_none() && new("A", 0.0).is_none() && new("A", f64::NAN).is_none());
+        assert_eq!(new("Tall", 99.0).unwrap().size, 6.0);
+        assert!(set_person(&c, "felis", &new(" Miss   Felis ", 1.2132).unwrap()).unwrap());
+        assert!(set_person(&c, "kai1", &new("Kai Arden", 1.206).unwrap()).unwrap());
+        assert!(!set_person(&c, "t", &new("Tree", 1.0).unwrap()).unwrap(), "only characters");
+        assert!(!set_person(&c, "nobody", &new("No", 1.0).unwrap()).unwrap());
+        let all = roster(&c).unwrap().assets;
+        let of = |id: &str| all.iter().find(|a| a.id == id).map(|a| (a.name.clone(), a.size)).unwrap();
+        assert_eq!(of("felis"), ("Miss Felis".into(), 1.213));
+        assert_eq!(of("kai1"), ("Kai Arden".into(), 1.206));
+        assert_eq!(load(&c).unwrap().assets.len(), 2, "the game's own people never end up in the library");
     }
 
     #[test]

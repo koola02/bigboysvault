@@ -1247,6 +1247,7 @@ async fn main() {
         // Release 65: the Vault Arcade (admins only) and its Draft Game; Game Access keeps the game's library.
         .route("/arcade", get(draft::arcade))
         .route("/arcade/draft-game", get(draft::game))
+        .route("/arcade/draft-game/person", post(draft::person))
         .route("/admin/game-access", get(draft::admin_page))
         .route("/admin/game-access/library", post(draft::save))
         .route("/admin/game-access/upload", post(draft::upload).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))

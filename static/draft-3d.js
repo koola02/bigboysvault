@@ -7,7 +7,7 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=17';
+import { createCameraRig } from '/static/draft-camera.js?v=18';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -83,18 +83,20 @@ export function start(ctx) {
 
   // ------------------------------------------------------------------ people: the sheet's frame for the camera's side, or their model
   function person(e) {
-    const c = e.c, p = { e, root: new THREE.Group(), key: '' };
+    const c = e.c, p = { e, c, size: c.size, root: new THREE.Group(), key: '', done: false };
     p.root.add(shadow(c.size * 0.45, c.size * 0.3));
     if (c.model) {
       model(c.model).then(({ scene: s, clips }) => {
+        if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
         const m = fitModel(s, c.size); p.model = m; p.root.add(m);
         p.mixer = new THREE.AnimationMixer(s);
         const find = (re) => clips.find((a) => re.test(a.name));
         p.acts = { stand: find(/idle|stand|breath/i), walk: find(/walk/i), run: find(/run|sprint|jog/i), jump: find(/jump|fall|air/i) };
         for (const k of Object.keys(p.acts)) p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
-        p.cur = null;
-      }).catch(() => {});
+        p.cur = null; p.done = true;
+      }).catch((err) => { models.delete(c.model); console.error(err); p.failed = true; });
     } else if (ready(c.img)) {
+      p.done = true;
       const fr = frameOf(c, 'down', 'stand', 0), cw = Math.max(1, Math.round(fr.sw)), ch = Math.max(1, Math.round(fr.sh));
       p.cv = document.createElement('canvas'); p.cv.width = cw; p.cv.height = ch; p.cx = p.cv.getContext('2d');
       p.tex = new THREE.CanvasTexture(p.cv); p.tex.colorSpace = THREE.SRGBColorSpace; p.tex.anisotropy = maxAniso;
@@ -106,11 +108,19 @@ export function start(ctx) {
       // through a sofa or a table it looked as if they walked through it. Tall things in the way turn see-through instead
       // (the see-through tube); low furniture hides the legs, as it really would.
     }
-    scene.add(p.root);
     return p;
   }
+  const flats = new Map();
+  function flat(root) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material;
+      if (!flats.has(m)) flats.set(m, new THREE.MeshBasicMaterial({ map: m.map, color: m.color, side: m.side }));
+      o.material = flats.get(m); if (o.material.map) o.material.map.anisotropy = maxAniso;
+    });
+  }
   function update(p, yaw, pitch, dt) {
-    const e = p.e, c = e.c;
+    const e = p.e, c = p.c;
     p.root.position.set(e.x, 0, e.y);                                   // (release 98) on the plain floor
     if (p.sprite) {
       // (release 83, the owner: "Walls and furnitures shouldnt be passable") the picture stands UPRIGHT at the player's
@@ -142,9 +152,18 @@ export function start(ctx) {
     }
   }
   let people = [];
+  // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays
+  const isNow = (p) => p && p.c === P.c && p.size === P.c.size;
+  let next = null, readyNow; const firstReady = new Promise((ok) => { readyNow = ok; });
+  function drop(p) { scene.remove(p.root); if (p.sprite) { p.sprite.geometry.dispose(); p.sprite.material.dispose(); p.tex.dispose(); } }
   function makePeople() {
-    for (const p of people) scene.remove(p.root);
-    people = [person(P)];
+    if (isNow(people[0])) { if (next) { drop(next); next = null; } return; }
+    if (!isNow(next) || (!next.done && !P.c.model && ready(P.c.img))) { if (next) drop(next); next = person(P); }
+    const im = !P.c.model && P.c.img;
+    if (im && im.complete && im.naturalWidth === 0) next.failed = true;
+    if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
+    if (!next.done) return;
+    people.forEach(drop); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c);
   }
   makePeople();
 
@@ -181,7 +200,7 @@ export function start(ctx) {
   const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (pts.size === 0) pinched = false; };
   const onWheel = (e) => { e.preventDefault(); if (!rig.indoor) rig.zoom(e.deltaY > 0 ? 1.1 : 0.9); };
   const held = new Set();
-  const onKey = (e) => { const k = e.key.toLowerCase(); if (k === 'q' || k === 'e') { if (e.type === 'keydown') held.add(k); else held.delete(k); } };
+  const onKey = (e) => { const k = (e.key || '').toLowerCase(); if (k === 'q' || k === 'e') { if (e.type === 'keydown' && !(e.target instanceof HTMLInputElement)) held.add(k); else held.delete(k); } };
   el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);
   el.addEventListener('wheel', onWheel, { passive: false }); addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   el.style.touchAction = 'none';
@@ -189,7 +208,7 @@ export function start(ctx) {
   // ------------------------------------------------------------------ the grid, the character
   function refresh() {
     grid.visible = !!opt.grid;
-    if (people[0] && people[0].e.c !== P.c) makePeople();
+    makePeople();
   }
   refresh();
   let view = { yaw: 0, pitch: 0.42 };
@@ -199,7 +218,7 @@ export function start(ctx) {
     if (held.has('q') && !rig.indoor) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e') && !rig.indoor) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     view = rig.update(dt, null);
-    if (people[0] && people[0].e.c !== P.c) makePeople();
+    makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     renderer.render(scene, camera);
   }
@@ -215,5 +234,5 @@ export function start(ctx) {
   }
   const pv = new THREE.Vector3();
   return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy,
-    worldReady: Promise.resolve(), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+    retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

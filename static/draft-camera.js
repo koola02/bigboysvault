@@ -29,7 +29,7 @@ export const CAMERA_PRESETS = {      // (release 82's room framing: data for the
   hallway:    { dist: 4.4, pitch: 0.62, fov: 50, side: 0.32, lift: 0.72 }, stairs: { dist: 5.0, pitch: 0.80, fov: 50, side: 0.16, lift: 0.7 },
 };
 const LIFT = 0.66, FOV_OUT = 52;
-const LIM = { dist: [2.5, 30], pitch: [0.08, 1.35] };
+const LIM = { dist: [0.9, 30], pitch: [0.08, 1.35] };
 const IN = {
   ceilGap: 0.2,          // squares under the ceiling
   inset: 0.32,           // squares in from the walls (the camera never touches a wall)

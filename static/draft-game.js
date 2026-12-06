@@ -60,7 +60,6 @@
   // ------------------------------------------------------------------ the library, read for the game
   const NAMES8 = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
   function charOf(a) {
-    const img = a.builtin || pic(a.url);
     // its rows by camera height (release 66: "down@25" is down seen from 25 degrees up) and direction
     const byElev = {};
     (a.dirs || ['down']).forEach((d, i) => {
@@ -71,7 +70,8 @@
     });
     if (!Object.keys(byElev).length) byElev[0] = { down: 0 };
     const elevs = Object.keys(byElev).map(Number).sort((x, y) => x - y);
-    return { id: a.id, name: a.name || 'Character', img, model: a.model || '', cols: a.cols || 1, rows: a.rows || 1, byElev, elevs, dirs: byElev[elevs[0]], walk: (a.walk && a.walk.length ? a.walk : null), run: (a.run && a.run.length ? a.run : null), idle: a.idle || 0, fps: a.fps || 10, size: a.size || 1.25, stride: a.stride || 0, runStride: a.runStride || 0, asset: a };
+    // (release 101) a character's sheet is fetched when it is first needed, not all of them at the start
+    return { id: a.id, name: a.name || 'Character', get img() { return a.builtin || (a.url ? pic(a.url) : null); }, face: a.face || '', model: a.model || '', cols: a.cols || 1, rows: a.rows || 1, byElev, elevs, dirs: byElev[elevs[0]], walk: (a.walk && a.walk.length ? a.walk : null), run: (a.run && a.run.length ? a.run : null), idle: a.idle || 0, fps: a.fps || 10, size: a.size || 1.25, stride: a.stride || 0, runStride: a.runStride || 0, asset: a };
   }
   const CHARS = LIB.filter((a) => a.kind === 'character').map(charOf);
   if (!CHARS.length) CHARS.push(charOf({ id: 'standin', name: 'Stand-In', builtin: standInSheet(), cols: 9, rows: 4, dirs: ['down', 'up', 'left', 'right'], walk: [0, 1, 2, 3, 4, 5, 6, 7], run: [0, 1, 2, 3, 4, 5, 6, 7], idle: 8, fps: 10, size: 1.25 }));
@@ -122,8 +122,9 @@
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
   const opt = { grid: !!SAVED.grid, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1),   // (release 82) camera speed
     indoorView: 'room' };   // (release 83) inside: the room camera under the ceiling, or the cut-away view
-  let me = CHARS.find((c) => c.id === SAVED.char) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView })); } catch (_) { /* private browsing */ } };
+  const CAST = 101;   // (release 101) new people: the first visit after them starts as the first one (Kaede)
+  let me = (SAVED.cast === CAST && CHARS.find((c) => c.id === SAVED.char)) || CHARS[0];
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player (release 97: no walkers)
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: Math.PI / 2, move: 'stand', t: 0 };
@@ -134,7 +135,14 @@
   let runToggle = false, jumpQueued = false;
   const runOn = () => runToggle || keys.has('Shift');
   addEventListener('keydown', (e) => {
-    if ($('dgMenu').hidden === false) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); closeMenu(); } return; }
+    if ($('dgMenu').hidden === false) {
+      if (e.key === 'Escape') { e.preventDefault(); if (editing) showChars(editing); else closeMenu(); }
+      if (e.key === 'Tab') {                                                // (release 101) Tab goes round inside the menu
+        const f = [...$('dgMenu').querySelectorAll('button, input, a[href]')].filter((x) => x.offsetParent), i = f.indexOf(document.activeElement);
+        e.preventDefault(); f[(i + (e.shiftKey ? f.length - (i < 0 ? 0 : 1) : 1)) % f.length].focus();
+      }
+      return;
+    }
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === ' ' || k === 'Spacebar') { e.preventDefault(); if (!keys.has(' ')) jumpQueued = true; keys.add(' '); return; }
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { e.preventDefault(); openMenu(); return; }
@@ -241,18 +249,73 @@
     }
     return s;
   }
-  function charCard(c) {
-    const b = el('button', 'dg-card'); b.type = 'button'; b.setAttribute('aria-pressed', String(c === me));
-    const cvs = canvas(176, 220); b.append(cvs, el('span', null, c.name));
-    const paint = () => { if (!ready(c.img)) return setTimeout(paint, 200); const x = cvs.getContext('2d'), fr = frameOf(c, 'down', 'stand', 0), s = Math.min(176 / fr.sw, 220 / fr.sh), w = fr.sw * s, h = fr.sh * s; x.clearRect(0, 0, 176, 220); x.imageSmoothingQuality = 'high'; x.drawImage(c.img, fr.sx, fr.sy, fr.sw, fr.sh, (176 - w) / 2, 220 - h, w, h); };
-    paint();
-    b.addEventListener('click', () => { pickChar(c); $('dgChars').querySelectorAll('.dg-card').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
-    return b;
+  // (release 101) heights are shown in centimetres: 1.25 squares is 170 cm
+  const CM = 136, MIN_CM = 68, MAX_CM = 816, cmOf = (c) => Math.round(c.size * CM);
+  // a character's close-up: its own picture, or the head and shoulders of its sheet's front
+  function portrait(c) {
+    if (c.face) { const im = el('img', 'dg-face'); im.alt = ''; im.src = c.face; im.draggable = false; return im; }
+    const cvs = canvas(360, 360); cvs.className = 'dg-face';
+    const paint = (n) => {
+      if (!ready(c.img)) { if (n < 100) setTimeout(paint, 200, n + 1); return; }
+      const fr = frameOf(c, 'down', 'stand', 0), tw = 120, th = Math.max(1, Math.round((tw * fr.sh) / fr.sw)), t = canvas(tw, th), g = t.getContext('2d', { willReadFrequently: true });
+      g.drawImage(c.img, fr.sx, fr.sy, fr.sw, fr.sh, 0, 0, tw, th);
+      const d = g.getImageData(0, 0, tw, th).data; let top = th, low = 0, sum = 0, n2 = 0;
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (d[(y * tw + x) * 4 + 3] > 100) { top = Math.min(top, y); low = y; }
+      const side = Math.max(8, (low - top) * 0.36);
+      for (let y = top; y < top + side * 0.6; y++) for (let x = 0; x < tw; x++) if (d[(y * tw + x) * 4 + 3] > 100) { sum += x; n2++; }
+      const k = fr.sw / tw, cx = n2 ? sum / n2 : tw / 2, x2 = cvs.getContext('2d'); x2.imageSmoothingQuality = 'high';
+      const sc = 360 / (side * 1.06 * k), x0 = fr.sx + (cx - side * 0.53) * k, y0 = fr.sy + (top - side * 0.06) * k;
+      x2.save(); x2.beginPath(); x2.rect(0, 0, 360, 360); x2.clip();
+      x2.drawImage(c.img, fr.sx, fr.sy, fr.sw, fr.sh, (fr.sx - x0) * sc, (fr.sy - y0) * sc, fr.sw * sc, fr.sh * sc); x2.restore();
+    };
+    paint(0);
+    return cvs;
   }
-  function buildMenu() {
+  function charCard(c) {
+    const box = el('div', 'dg-person'), b = el('button', 'dg-card'); b.type = 'button'; b.setAttribute('aria-pressed', String(c === me));
+    b.append(portrait(c), el('span', null, c.name), el('small', null, `${cmOf(c)} cm`));
+    b.addEventListener('click', () => { pickChar(c); $('dgChars').querySelectorAll('.dg-card').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+    box.append(b);
+    if (!c.asset.builtin) { const ed = el('button', 'dg-edit', 'Edit'); ed.type = 'button'; ed.dataset.id = c.id; ed.setAttribute('aria-label', `Edit ${c.name}`); ed.addEventListener('click', () => editChar(c)); box.append(ed); }
+    return box;
+  }
+  let editing = null;
+  // the list of characters; `back`: the one just edited, so the list comes back where it was
+  function showChars(back) {
+    editing = null; $('dgMenu').classList.remove('editing');
     const ch = $('dgChars'); ch.textContent = '';
     const grid = el('div', 'dg-grid'); CHARS.forEach((c) => grid.append(charCard(c))); ch.append(grid);
-    if (!LIB.some((a) => a.kind === 'character')) ch.append(el('p', 'dg-empty', 'Upload characters on Game Access to play as them.'));
+    const b = back && [...ch.querySelectorAll('.dg-edit')].find((x) => x.dataset.id === back.id);
+    if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); }
+  }
+  function editChar(c) {
+    editing = c; $('dgMenu').classList.add('editing');
+    const ch = $('dgChars'), f = el('form', 'dg-form'); ch.textContent = ''; ch.scrollTop = 0;
+    const field = (label, type, value, more) => { const l = el('label'), i = el('input'); i.type = type; i.value = value; i.required = true; Object.assign(i, more); l.append(el('b', null, label), i); f.append(l); return i; };
+    f.append(portrait(c));
+    const name = field('Name', 'text', c.name, { maxLength: 40, autocomplete: 'off', enterKeyHint: 'done' });
+    const height = field('Height (cm)', 'number', cmOf(c), { min: MIN_CM, max: MAX_CM, step: 1, inputMode: 'numeric', enterKeyHint: 'done' });
+    const err = el('p', 'dg-err'); err.hidden = true; err.setAttribute('role', 'alert');
+    const no = el('button', 'dg-no', 'Cancel'), yes = el('button', 'dg-yes', 'Save'), row = el('div', 'dg-acts'); no.type = 'button'; yes.type = 'submit'; row.append(no, yes); f.append(err, row); ch.append(f);
+    no.addEventListener('click', () => showChars(c));
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); yes.disabled = true; err.hidden = true;
+      const cm = Math.round(Number(height.value)), size = cm === cmOf(c) ? c.size : cm / CM;
+      try {
+        const r = await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, name: name.value, size }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'That could not be saved. Please try again.');
+        c.name = j.name; c.size = j.size;
+        if (c === me) $('dgWho').textContent = c.name;
+        if (view3d) view3d.refresh();
+        if (editing === c) showChars(c);
+      } catch (x) { err.textContent = x instanceof TypeError ? 'No connection. Please try again.' : x.message; err.hidden = false; yes.disabled = false; }
+    });
+    if (matchMedia('(pointer: fine)').matches) name.focus(); else no.focus();
+  }
+  function buildMenu() {
+    showChars();
+    if (!LIB.some((a) => a.kind === 'character')) $('dgChars').append(el('p', 'dg-empty', 'Upload characters on Game Access to play as them.'));
     const op = $('dgOpts'); op.textContent = '';
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
@@ -261,7 +324,7 @@
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
   function openMenu() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
-  function closeMenu() { $('dgMenu').hidden = true; }
+  function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
   document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => {
@@ -270,17 +333,20 @@
   }));
 
   function pickChar(c) {
-    me = c; P.c = c; keep();
-    $('dgWho').textContent = c.name;
+    me = c; P.c = c; keep(); $('dgFail').hidden = true;
     if (view3d) view3d.refresh();
   }
+  // (release 101) the name at the top is the character on the screen; one that didn't load can be tried again
+  function onShow(c) { $('dgWho').textContent = c.name; $('dgFail').hidden = true; }
+  function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
+  $('dgRetry').addEventListener('click', () => { $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   async function start3d() {
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=36');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=37');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
@@ -300,6 +366,7 @@
     requestAnimationFrame(loop);
   }
   $('dgWho').textContent = me.name;
+  void me.img;   // the one being played; the rest come when they are picked
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
   Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), ]).then(() => {
     start3d();
