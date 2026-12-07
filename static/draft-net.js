@@ -15,7 +15,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, setPlace }) {
     busy = true; const t0 = performance.now();
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, g: sent.g, emo: sent.emo }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, w: P.weapon || '', g: sent.g, emo: sent.emo }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { take(await r.json(), performance.now()); wait = 0; }
@@ -33,7 +33,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, setPlace }) {
       here.add(q.k);
       let o = others.get(q.k);
       if (!o) { o = { k: q.k, name: q.n, s: [], g: q.g, greet: '', e: { c: byId(q.c), x: q.x, y: q.y, z: q.z, face: q.f, move: q.m, t: 0, cyc: 0, floor: 0, other: true } }; others.set(q.k, o); }
-      o.name = q.n; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
+      o.name = q.n; o.e.weapon = q.w || ''; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
       if (q.g !== o.g) { o.g = q.g; if (q.g) o.greet = q.emo; }
       const s = o.s, b = s[s.length - 1];
       if (!b || q.t > b.t) { s.push({ t: q.t, x: q.x, y: q.y, z: q.z, f: q.f, m: q.m }); if (s.length > 24) s.shift(); }

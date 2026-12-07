@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=20';
 import { createGrass } from '/static/draft-grass.js?v=3';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=2';
+import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=1';
 import { createPower } from '/static/draft-power.js?v=1';
 import { createBackdrop } from '/static/draft-backdrop.js?v=2';
 
@@ -51,6 +52,7 @@ export function start(ctx) {
   if (grass) grass.ready.then(() => { shMat.visible = false; }).catch((err) => console.error(err));
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
+  const weapons = createWeapons({ THREE, scene, model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
   const power = createPower({ THREE, scene, camera, maxAniso, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0) }); power.ready.catch((err) => console.error(err));
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
   const gN = Math.round(W.x1 - W.x0), grid = new THREE.GridHelper(gN, gN, 0xffffff, 0xffffff); grid.material.opacity = 0.35; grid.material.transparent = true;
@@ -198,6 +200,7 @@ export function start(ctx) {
       else if (p.once === 'cheer') want = a > 0.2 && a < 0.92 ? 'laugh' : want;
       else if (p.once === 'look') want = a > 0.1 && a < 0.9 ? 'smile' : want;
       else if (p.once === 'attack_power') { want = a > 0.07 && a < 0.74 ? 'determined' : a >= 0.74 && a < 0.97 ? 'smile' : want; shut = a > 0.745 && a < 0.785; }      // (release 114)
+      else if (p.once.startsWith('attack_')) want = a > 0.06 && a < 0.82 ? 'determined' : want;      // (release 115)
       else if (p.once === 'bow') shut = a > 0.3 && a < 0.78;
     }
     if (a >= 0 && p.once.startsWith('happy_') && a < 0.97) for (const [from, mouth, eyes] of HAPPY[p.once.slice(6)] || []) if (a >= from) { want = mouth; shut = eyes === 'shut'; }
@@ -215,14 +218,15 @@ export function start(ctx) {
   // while, a greeting; anything stops for walking, running or jumping
   function play(p, dt) {
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
-    if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greetT = (p.greetT || 0) - dt; if (p.greet !== 'attack_power' || p.greetT <= 0) p.greet = ''; } else p.still += dt;
+    if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greetT = (p.greetT || 0) - dt; if (!/^attack_/.test(p.greet) || p.greetT <= 0) p.greet = ''; } else p.still += dt;
     if (e.move === 'stand') {
       if (p.last === 'jump' && a.land) { p.once = 'land'; p.dip = 0; }
       if (p.once && (!a[p.once] || (p.cur === a[p.once] && p.cur.time >= p.cur.getClip().duration - 0.16))) { p.once = ''; p.still = 0; }
-      if (p.greet && (p.once !== 'land' || p.greet === 'attack_power')) { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
+      if (p.greet && (p.once !== 'land' || /^attack_/.test(p.greet))) { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
+      if (p.once && weapons.held(p) && p.once.startsWith('happy_')) { p.once = ''; p.still = 0; p.bag = []; }      // (release 115) whoever holds a weapon keeps hold of it
       if (!p.once && p.still > p.lookAt) {
         // the next little moment: each of them once before any comes round again, facing whoever is looking
-        if (!p.bag.length) p.bag = Object.keys(a).filter((k) => a[k] && (k.startsWith('happy_') || k === 'look')).sort(() => Math.random() - 0.5);
+        if (!p.bag.length) p.bag = Object.keys(a).filter((k) => a[k] && ((k.startsWith('happy_') && !weapons.held(p)) || k === 'look')).sort(() => Math.random() - 0.5);
         p.once = p.bag.pop() || ''; p.lookAt = 3 + Math.random() * 3;
         if (p.once && !e.other) e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw));
       }
@@ -287,13 +291,13 @@ export function start(ctx) {
       const to = Math.atan2(Math.cos(e.face), Math.sin(e.face));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      play(p, dt); faceNow(p, dt);
+      weapons.before(p); play(p, dt); faceNow(p, dt); weapons.update(p, dt);
     }
   }
   let people = [];
   // (release 108) the other players' characters (static/draft-net.js): the nearest few, the rest when they come closer
   const crowd = new Map(), NEAR = matchMedia('(pointer: coarse)').matches ? 5 : 9;
-  function away(p) { drop(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
+  function away(p) { drop(p); weapons.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   function showOthers(list) {
     const d = (o) => Math.hypot(o.e.x - P.x, o.e.y - P.y), near = [...list].sort((a, b) => d(a) - d(b)).slice(0, NEAR), here = new Set(near.map((o) => o.k));
     for (const o of list) o.shown = false;
@@ -318,7 +322,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done) return;
-    people.forEach(drop); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), !!(people[0].acts && people[0].acts.attack_power));
+    people.forEach((p) => { drop(p); weapons.put(p); }); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), !!(people[0].acts && people[0].acts.attack_slash));
   }
   makePeople();
 
@@ -378,6 +382,7 @@ export function start(ctx) {
     const shown = [...crowd.values()].filter((p) => p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
     if (grass) grass.update(people[0], view.yaw, shown);
     if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, (people[0].e.up || 0) + people[0].size * 0.75);
+    weapons.step(dt);
     power.update([people[0], ...shown].filter(Boolean), dt);
     backdrop.update(camera);
     renderer.render(scene, camera);
@@ -399,7 +404,7 @@ export function start(ctx) {
     return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
   }
   return { showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
-    // (release 114) the super power, off the way the view looks
-    power: () => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts.attack_power) return false; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = 'attack_power'; p.greetT = 0.8; return true; }, powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
+    // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
+    attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; p.greetT = 0.8; return mv === 'attack_power' ? 2 : FIGHT[mv].busy; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

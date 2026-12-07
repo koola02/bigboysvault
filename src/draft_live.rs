@@ -42,6 +42,8 @@ pub struct Live {
     pub z: f64,
     pub f: f64,
     pub m: String,
+    /// The weapon in its hand, if any.
+    pub w: String,
     /// The last emotion shown, and how many have been: a new number is a new one.
     pub g: u32,
     pub emo: String,
@@ -62,6 +64,7 @@ impl Live {
         self.z = num(self.z, 0.0, 10.0);
         self.f = num(self.f, -10.0, 10.0);
         self.c = simple(&self.c, 16);
+        self.w = simple(&self.w, 20);
         self.emo = simple(&self.emo, 24);
         if !MOVES.contains(&self.m.as_str()) {
             self.m = MOVES[0].into();
@@ -128,7 +131,7 @@ impl Stage {
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "g": p.s.g, "emo": p.s.emo, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "t": ms(p.at) })).collect();
         Some(json!({ "id": id, "k": me, "t": t, "people": people }))
     }
 }
@@ -221,7 +224,8 @@ mod tests {
 
     #[test]
     fn nonsense_never_reaches_the_others() {
-        let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), emo: "<script>wave".into(), ..Default::default() }.clean();
+        let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), w: "<b>katana</b> and a great deal more".into(), emo: "<script>wave".into(), ..Default::default() }.clean();
         assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE.1, 0.0, 0.0, "stand", "scriptwave"));
+        assert_eq!(l.w, "bkatanabandagreatdea");
     }
 }
