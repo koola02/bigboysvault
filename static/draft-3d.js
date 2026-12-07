@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=19';
 import { createGrass } from '/static/draft-grass.js?v=2';
-import { createBackdrop } from '/static/draft-backdrop.js?v=1';
+import { createBackdrop } from '/static/draft-backdrop.js?v=2';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;

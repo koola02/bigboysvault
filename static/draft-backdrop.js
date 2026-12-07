@@ -1,25 +1,26 @@
-// The Draft Game's far background (release 106): the Swiss Alps and the sky of releases 73 to 97, as still pictures. They were
-// painted once from the old 3D mountains and sky (GPTcode/art/backdrop), all the way round, so they cost a few hundred
-// triangles and nothing in them ever moves. They stand round the camera, so they never come nearer.
-//   sky.webp        the sky from 10 degrees up to straight overhead
-//   far1, far2      the mountains and the sky behind them, half the way round each (14 degrees under level to 17 over it)
-const DIR = '/static/draft-backdrop/', V = 1, R = 400, LOW = Math.tan((-14 * Math.PI) / 180), HIGH = Math.tan((17 * Math.PI) / 180);
+// The Draft Game's far background (release 110): one anime painting of the Alps under a summer sky, drawn by hand all the way
+// round (GPTcode/art/backdrop_anime/alpine_360.png). It stands round the camera, so it never comes nearer, and nothing in it
+// moves. The picture runs from 8 degrees under level to 37 over it; its plain top and bottom
+// edges carry on from there. It stands SINK degrees low, so the painted hills sit just behind the game's own grass.
+const DIR = '/static/draft-backdrop/', V = 2, R = 400, LOW = -8, HIGH = 37, SINK = 3.5;
+// rows of the shell: the angle over level, and how far the sky deepens there
+const ROWS = [[-60, 0], [LOW, 0], [1, 0], [10, 0], [19, 0], [28, 0], [HIGH, 0], [48, 0.2], [60, 0.5], [75, 0.8], [90, 1]];
 
 export function createBackdrop({ THREE, scene, maxAniso }) {
   const root = new THREE.Group(); root.name = 'Backdrop'; root.visible = false; scene.add(root);
   const picture = (name) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; ok(t); }, undefined, no));
-  // a piece of a ring or a dome, seen from inside: u runs to the right as the view turns right; -z (the start's view) is the middle
-  function shell(u0, u1, n, rows, at) {
-    const p = [], uv = [], ix = [];
-    for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) { const a = (u0 + (u1 - u0) * (i / n)) * 2 * Math.PI - Math.PI, [r, y] = at(j / rows); p.push(Math.sin(a) * r, y, -Math.cos(a) * r); uv.push(i / n, j / rows); }
-    for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, d, a, d, c); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+  // half of the way round, seen from inside: u runs to the right as the view turns right; -z (the start's view) is the middle
+  function half(u0, n) {
+    const p = [], uv = [], col = [], ix = [];
+    for (const [deg, deep] of ROWS) for (let i = 0; i <= n; i++) {
+      const a = (u0 + i / n / 2) * 2 * Math.PI - Math.PI, e = ((deg - SINK) * Math.PI) / 180, r = Math.cos(e) * R;
+      p.push(Math.sin(a) * r, Math.sin(e) * R, -Math.cos(a) * r); uv.push(i / n, Math.min(1, Math.max(0, (deg - LOW) / (HIGH - LOW)))); col.push(1 - 0.42 * deep, 1 - 0.3 * deep, 1 - 0.1 * deep);
+    }
+    for (let j = 0; j + 1 < ROWS.length; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; ix.push(a, b, d, a, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return g;
   }
-  const add = (g, t, order) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false })); m.renderOrder = order; m.frustumCulled = false; root.add(m); };
-  const ready = Promise.all(['sky.webp', 'far1.webp', 'far2.webp'].map(picture)).then(([s, a, b]) => {
-    add(shell(0, 1, 48, 16, (t) => { const e = ((10 + 80 * t) * Math.PI) / 180; return [Math.cos(e) * R, Math.sin(e) * R]; }), s, -20);
-    const ring = (t) => [R * 0.9, R * 0.9 * (LOW + (HIGH - LOW) * t)];
-    add(shell(0, 0.5, 32, 1, ring), a, -19); add(shell(0.5, 1, 32, 1, ring), b, -19);
+  const ready = Promise.all(['alps1.webp', 'alps2.webp'].map(picture)).then((two) => {
+    two.forEach((map, k) => { const m = new THREE.Mesh(half(k / 2, 48), new THREE.MeshBasicMaterial({ map, vertexColors: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false })); m.renderOrder = -20; m.frustumCulled = false; root.add(m); });
     root.visible = true;
   });
   return { ready, update: (camera) => root.position.copy(camera.position) };
