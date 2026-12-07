@@ -179,7 +179,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 3;
+const PEOPLE_V: u32 = 4;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 const KAEDE_STEPS: (f64, f64) = (0.7555, 1.6264);
 /// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
