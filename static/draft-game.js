@@ -351,7 +351,8 @@
     $('dgGreets').hidden = !list.length;
     for (const [id, label, face] of list) {
       const b = el('button', 'dg-emo-b'), pic = el('span', 'dg-emo-pic'), k = names.indexOf(face); b.type = 'button'; b.dataset.emo = id;
-      if (k >= 0) { pic.style.backgroundImage = `url(${c.model.replace('.glb', '-feelings.webp')})`; pic.style.backgroundPosition = `${(k % 6) * 20}% ${Math.floor(k / 6) * 25}%`; }
+      if (!names.includes('happy')) { if (c.face) { pic.style.backgroundImage = `url(${c.face})`; pic.style.backgroundSize = 'cover'; } }   // (release 107) no drawn feelings: the close-up
+      else if (k >= 0) { pic.style.backgroundImage = `url(${c.model.replace('.glb', '-feelings.webp')})`; pic.style.backgroundPosition = `${(k % 6) * 20}% ${Math.floor(k / 6) * 25}%`; }
       b.append(pic, el('span', 'dg-emo-t', label)); b.addEventListener('click', () => { closeEmos(); if (view3d) view3d.greet(id); }); box.append(b);
     }
   }
@@ -366,7 +367,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=41');
+      const mod = await import('/static/draft-3d.js?v=42');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

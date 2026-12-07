@@ -162,10 +162,11 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 
 /// The owner, 7 Dec 2026: "Deploy kaede in the game draft first so i can check there. Deploy the rest of the 2d characters
 /// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
-/// option for me to edit their name and height". Kaede is a 3D model; the others are still pictures from five sides
+/// option for me to edit their name and height". Kaede and Russ Guy1 (release 107) are 3D models; the others are still pictures from five sides
 /// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
-const PEOPLE: [(&str, &str, u32, [&str; 5]); 9] = [
+const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
     ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
+    ("russguy", "Russ Guy1", 0, ["down", "none", "none", "none", "none"]),
     ("felis", "Felis", 298, ["down", "down-left", "left", "up-left", "up"]),
     ("reaper", "Mourning Reaper", 312, ["down", "down-left", "left", "up-left", "up"]),
     ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
@@ -179,7 +180,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 9] = [
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
 const PEOPLE_V: u32 = 3;
-/// How much ground Kaede's walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
+/// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 const KAEDE_STEPS: (f64, f64) = (0.7555, 1.6264);
 /// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
 const PEOPLE_KEY: &str = "draft_people";
@@ -210,7 +211,7 @@ fn people(edits: &Edits) -> Vec<Asset> {
     PEOPLE
         .iter()
         .map(|&(id, name, w, dirs)| {
-            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: 1.25 });
+            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: if id == "russguy" { 1.324 } else { 1.25 } });
             let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");
             Asset {
                 id: id.into(),

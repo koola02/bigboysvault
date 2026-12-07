@@ -127,7 +127,8 @@ export function start(ctx) {
   // the eyes can blink while the mouth keeps its feeling. The first, neutral, is the painted face itself.
   const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy)_/.test(k);
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
-    names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] } };
+    names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
+    russguy: { mat: 'rhead', at: [0.09375, 0.50781, 0.43457, 0.13965], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks
   // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
   // [from this far through, mouth, eyes]
   const HAPPY = { hum: [[0.08, 'laugh'], [0.45, 'smile', 'shut'], [0.86, 'smile']], tiptoe: [[0.08, 'smile', 'shut'], [0.6, 'smile']], hair: [[0.08, 'smile'], [0.6, 'embarrassed']], stretch: [[0.1, 'laugh'], [0.62, 'happy'], [0.85, 'smile']], giggle: [[0.08, 'laugh'], [0.8, 'smile']], peek: [[0.06, 'happy'], [0.45, 'smile'], [0.8, 'wink']], swish: [[0.08, 'smile'], [0.5, 'happy'], [0.85, 'smile']] };
@@ -137,7 +138,7 @@ export function start(ctx) {
     const t = new THREE.TextureLoader().load(c.model.replace('.glb', '-moods.webp'), () => { u.uMoods.value = t; });
     t.flipY = false; t.anisotropy = maxAniso;
     let hit = null;
-    root.traverse((o) => { if (o.isMesh && (o.name === M.mesh || o.name === M.mesh.replace(/ /g, '_') || (o.userData && o.userData.name === M.mesh))) hit = o; });
+    root.traverse((o) => { if (o.isMesh && (M.mat ? o.material.name === M.mat : o.name === M.mesh || o.name === M.mesh.replace(/ /g, '_') || (o.userData && o.userData.name === M.mesh))) hit = o; });
     if (!hit) return null;
     const m = hit.material.clone();
     m.onBeforeCompile = (s) => {
@@ -151,7 +152,7 @@ export function start(ctx) {
             vec4 f = textureGrad(uMoods, (vec2(mod(k, g.x), floor(k / g.x + 0.001)) + q) / g, dFdx(vMapUv) / uAt.zw / g, dFdy(vMapUv) / uAt.zw / g);
             diffuseColor.rgb = mix(diffuseColor.rgb, moodLin(f.rgb), f.a); } }`);
     };
-    m.customProgramCacheKey = () => 'mood'; hit.material = m;
+    m.customProgramCacheKey = () => `mood-${c.id}`; hit.material = m;
     return { u, names: M.names, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 };
   }
   // (release 104) thighs under a skirt: drawn as if a hand's breadth further away, so a lifted knee never shows through the
