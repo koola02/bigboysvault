@@ -96,3 +96,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-emo-pic { width: 64px; height: 64px; border-radius: 50%; background: #fff no-repeat; background-size: 600% 500%; }
 .dg-emo-t { font: 700 .8125rem/1.15 system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; }
 @media (max-height: 460px) { .dg-greets { right: calc(18px + var(--sar) + clamp(64px, 17vmin, 88px) * 2.1 + 14px); bottom: calc(18px + var(--sab)); } .dg-emos { max-height: 84%; } }
+/* (release 108) the other players' names over their heads, and how many are here */
+.dg-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.dg-name { position: absolute; left: 0; top: 0; max-width: 180px; padding: 3px 10px; border-radius: 999px; background: rgba(13,18,32,.62); color: #fff; font: 700 .875rem/1.25 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform-origin: 50% 100%; will-change: transform; }
+.dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(64px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
+.dg-online::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #4ade80; }
+.dg-hint:not([hidden]) ~ .dg-online { top: calc(106px + var(--sat)); }
+.dg-online[hidden] { display: none; }

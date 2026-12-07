@@ -149,7 +149,7 @@
     if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets')) return;
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
-    if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { view3d.greet(greetKeys[k - 1]); return; }
+    if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
     if (k.startsWith('Arrow')) e.preventDefault();
@@ -353,13 +353,35 @@
       const b = el('button', 'dg-emo-b'), pic = el('span', 'dg-emo-pic'), k = names.indexOf(face); b.type = 'button'; b.dataset.emo = id;
       if (!names.includes('happy')) { if (c.face) { pic.style.backgroundImage = `url(${c.face})`; pic.style.backgroundSize = 'cover'; } }   // (release 107) no drawn feelings: the close-up
       else if (k >= 0) { pic.style.backgroundImage = `url(${c.model.replace('.glb', '-feelings.webp')})`; pic.style.backgroundPosition = `${(k % 6) * 20}% ${Math.floor(k / 6) * 25}%`; }
-      b.append(pic, el('span', 'dg-emo-t', label)); b.addEventListener('click', () => { closeEmos(); if (view3d) view3d.greet(id); }); box.append(b);
+      b.append(pic, el('span', 'dg-emo-t', label)); b.addEventListener('click', () => { closeEmos(); emote(id); }); box.append(b);
     }
   }
   function closeEmos() { $('dgEmos').hidden = true; $('dgEmo').setAttribute('aria-expanded', 'false'); }
   $('dgEmo').addEventListener('click', () => { const open = $('dgEmos').hidden; $('dgEmos').hidden = !open; $('dgEmo').setAttribute('aria-expanded', String(open)); $('dgEmo').blur(); });
   $('dgEmoDone').addEventListener('click', closeEmos);
   let greetKeys = [];
+  // (release 108) everybody with the game open sees everybody else: their characters, their names, what they feel
+  let net = null;
+  const tags = new Map();
+  function emote(id) { if (view3d) view3d.greet(id); if (net) net.emote(id); }
+  function startTogether() {
+    import('/static/draft-net.js?v=1').then((m) => {
+      net = m.startNet({ P, CHARS, stepCycle, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    }).catch((err) => console.error(err));
+  }
+  function stepOthers(dt) {
+    if (!net || !view3d) return;
+    net.update(dt); const list = net.others(); view3d.showOthers(list);
+    const seen = new Set();
+    for (const o of list) {
+      const at = view3d.over(o.e), far = Math.hypot(o.e.x - P.x, o.e.y - P.y); if (!at || far > 17 || !o.shown) continue;
+      seen.add(o.k); let t = tags.get(o.k);
+      if (!t) { t = el('span', 'dg-name'); $('dgNames').append(t); tags.set(o.k, t); }
+      if (t.textContent !== o.name) t.textContent = o.name;
+      t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
+    }
+    for (const [k, t] of tags) if (!seen.has(k)) { t.remove(); tags.delete(k); }
+  }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
@@ -367,7 +389,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=42');
+      const mod = await import('/static/draft-3d.js?v=43');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -375,7 +397,7 @@
     const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; worldLoading = true;
     hint.textContent = 'Loading';
     await view3d.worldReady;
-    host.style.visibility = ''; worldLoading = false; hint.textContent = tip;
+    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; startTogether();
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
@@ -384,7 +406,7 @@
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if ($('dgMenu').hidden && !worldLoading) stepPlayer(dt); else jumpQueued = false;
-    if (view3d) view3d.frame(dt);
+    if (view3d) { stepOthers(dt); view3d.frame(dt); }
     requestAnimationFrame(loop);
   }
   $('dgWho').textContent = me.name;
@@ -394,5 +416,5 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get view3d() { return view3d; } };
+  window.__dg = { get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get view3d() { return view3d; } };
 })();

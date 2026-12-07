@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=19';
-import { createGrass } from '/static/draft-grass.js?v=1';
+import { createGrass } from '/static/draft-grass.js?v=2';
 import { createBackdrop } from '/static/draft-backdrop.js?v=1';
 
 export function start(ctx) {
@@ -133,10 +133,12 @@ export function start(ctx) {
   // [from this far through, mouth, eyes]
   const HAPPY = { hum: [[0.08, 'laugh'], [0.45, 'smile', 'shut'], [0.86, 'smile']], tiptoe: [[0.08, 'smile', 'shut'], [0.6, 'smile']], hair: [[0.08, 'smile'], [0.6, 'embarrassed']], stretch: [[0.1, 'laugh'], [0.62, 'happy'], [0.85, 'smile']], giggle: [[0.08, 'laugh'], [0.8, 'smile']], peek: [[0.06, 'happy'], [0.45, 'smile'], [0.8, 'wink']], swish: [[0.08, 'smile'], [0.5, 'happy'], [0.85, 'smile']] };
   const NO_BLINK = new Set(['laugh', 'joytears', 'crying', 'hurt', 'wink', 'half', 'shut']);
+  const moodPics = new Map();
   function moodOf(root, c) {
     const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null }, uAt: { value: new THREE.Vector4(...M.at) } };
-    const t = new THREE.TextureLoader().load(c.model.replace('.glb', '-moods.webp'), () => { u.uMoods.value = t; });
-    t.flipY = false; t.anisotropy = maxAniso;
+    const url = c.model.replace('.glb', '-moods.webp');
+    if (!moodPics.has(url)) moodPics.set(url, new Promise((ok) => { const t = new THREE.TextureLoader().load(url, () => ok(t), undefined, () => { moodPics.delete(url); ok(null); }); t.flipY = false; t.anisotropy = maxAniso; }));
+    moodPics.get(url).then((t) => { u.uMoods.value = t; });
     let hit = null;
     root.traverse((o) => { if (o.isMesh && (M.mat ? o.material.name === M.mat : o.name === M.mesh || o.name === M.mesh.replace(/ /g, '_') || (o.userData && o.userData.name === M.mesh))) hit = o; });
     if (!hit) return null;
@@ -211,7 +213,7 @@ export function start(ctx) {
         // the next little moment: each of them once before any comes round again, facing whoever is looking
         if (!p.bag.length) p.bag = Object.keys(a).filter((k) => a[k] && (k.startsWith('happy_') || k === 'look')).sort(() => Math.random() - 0.5);
         p.once = p.bag.pop() || ''; p.lookAt = 3 + Math.random() * 3;
-        if (p.once) e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw));
+        if (p.once && !e.other) e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw));
       }
     }
     if (p.last === 'jump' && going && a.land) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
@@ -247,7 +249,7 @@ export function start(ctx) {
   }
   function update(p, yaw, pitch, dt) {
     const e = p.e, c = p.c;
-    p.root.position.set(e.x, 0, e.y);                                   // (release 98) on the plain floor
+    p.root.position.set(e.x, e.other && grass ? -grass.drop(e.x, e.y) : 0, e.y);                                   // (release 98) on the plain floor
     if (p.sprite) {
       // (release 83, the owner: "Walls and furnitures shouldnt be passable") the picture stands UPRIGHT at the player's
       // feet, turned to the camera, and stretched by 1 / cos(pitch) so it looks the same height on screen as a picture
@@ -278,6 +280,22 @@ export function start(ctx) {
     }
   }
   let people = [];
+  // (release 108) the other players' characters (static/draft-net.js): the nearest few, the rest when they come closer
+  const crowd = new Map(), NEAR = matchMedia('(pointer: coarse)').matches ? 5 : 9;
+  function away(p) { drop(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
+  function showOthers(list) {
+    const d = (o) => Math.hypot(o.e.x - P.x, o.e.y - P.y), near = [...list].sort((a, b) => d(a) - d(b)).slice(0, NEAR), here = new Set(near.map((o) => o.k));
+    for (const o of list) o.shown = false;
+    for (const [k, p] of crowd) if (!here.has(k)) { away(p); crowd.delete(k); }
+    for (const o of near) {
+      let p = crowd.get(o.k);
+      if (p && (p.c !== o.e.c || p.size !== o.e.c.size || p.e !== o.e || (!p.done && !p.c.model && ready(p.c.img)))) { away(p); p = null; }
+      if (!p) { p = person(o.e); crowd.set(o.k, p); }
+      if (p.done && !p.root.parent) scene.add(p.root);
+      if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
+      o.shown = p.done;
+    }
+  }
   // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays
   const isNow = (p) => p && p.c === P.c && p.size === P.c.size;
   let next = null, readyNow; const firstReady = new Promise((ok) => { readyNow = ok; });
@@ -346,7 +364,8 @@ export function start(ctx) {
     view = rig.update(dt, null);
     makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
-    if (grass) grass.update(people[0], view.yaw);
+    const shown = [...crowd.values()].filter((p) => p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
+    if (grass) grass.update(people[0], view.yaw, shown);
     backdrop.update(camera);
     renderer.render(scene, camera);
   }
@@ -361,6 +380,11 @@ export function start(ctx) {
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
+  // where on the screen (0 to 1 across and down) a place over a character's head is; nothing if it can't be seen
+  function over(e) {
+    pv.set(e.x, (e.z || 0) + e.c.size * 1.07 - (grass ? grass.drop(e.x, e.y) : 0), e.y).project(camera);
+    return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
+  }
+  return { showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

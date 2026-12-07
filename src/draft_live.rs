@@ -1,0 +1,227 @@
+//! The Draft Game together (release 108; the owner, 8 Dec 2026: "make this a multiplayer. I will be able to see other
+//! online character in the game"): who has the game open right now, and where their character stands.
+//!
+//! Each open game sends its own character's place several times a second (`POST /arcade/draft-game/live`) and gets
+//! everybody else's back: one short question and answer, nothing held open, so a new release never cuts anyone off for
+//! more than a moment. Nothing is written down: it is all forgotten when a game closes (or falls silent for 8 seconds).
+//! Only the vault's admins may play, as with the game's page. The page's side is static/draft-net.js.
+
+use crate::admin::{power, Power};
+use crate::community::{fail, ok};
+use crate::{with_db, App, Res};
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    Json,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+/// Silent for this long: gone.
+const GONE: Duration = Duration::from_secs(8);
+/// An admin's right to be here is looked up again this often.
+const CHECK: Duration = Duration::from_secs(15);
+const MOST: usize = 40;
+const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
+/// The floor's edges, in map squares (as in static/draft-game.js).
+const EDGE: (f64, f64) = (-28.0, 84.0);
+
+/// What an open game says about its own character.
+#[derive(Deserialize, Debug, Default, Clone)]
+#[serde(default)]
+pub struct Live {
+    /// The secret the server gave this open game; empty the first time.
+    pub id: String,
+    /// Which character, where (x, y on the map, z off the ground), which way it faces, what it does.
+    pub c: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub f: f64,
+    pub m: String,
+    /// The last emotion shown, and how many have been: a new number is a new one.
+    pub g: u32,
+    pub emo: String,
+    /// The game is closing.
+    pub bye: bool,
+}
+
+fn simple(s: &str, max: usize) -> String {
+    s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(max).collect()
+}
+
+impl Live {
+    /// Only sensible values get through to the others.
+    fn clean(mut self) -> Live {
+        let num = |v: f64, lo: f64, hi: f64| if v.is_finite() { (v.clamp(lo, hi) * 1000.0).round() / 1000.0 } else { 0.0_f64.clamp(lo, hi) };
+        self.x = num(self.x, EDGE.0, EDGE.1);
+        self.y = num(self.y, EDGE.0, EDGE.1);
+        self.z = num(self.z, 0.0, 10.0);
+        self.f = num(self.f, -10.0, 10.0);
+        self.c = simple(&self.c, 16);
+        self.emo = simple(&self.emo, 24);
+        if !MOVES.contains(&self.m.as_str()) {
+            self.m = MOVES[0].into();
+        }
+        self
+    }
+}
+
+struct Player {
+    /// What the others know it by (never its secret).
+    k: u32,
+    who: Option<i64>,
+    name: String,
+    at: Instant,
+    checked: Instant,
+    s: Live,
+}
+
+struct Stage {
+    began: Instant,
+    last: u32,
+    players: HashMap<String, Player>,
+}
+
+impl Stage {
+    fn new() -> Stage {
+        Stage { began: Instant::now(), last: 0, players: HashMap::new() }
+    }
+    fn tidy(&mut self, now: Instant) {
+        self.players.retain(|_, p| now.saturating_duration_since(p.at) < GONE);
+    }
+    /// Here already, and looked up lately?
+    fn known(&self, id: &str, now: Instant) -> bool {
+        self.players.get(id).is_some_and(|p| now.saturating_duration_since(p.checked) < CHECK)
+    }
+    /// Looked up again: still the same person. False if this secret isn't theirs or isn't here any more.
+    fn recheck(&mut self, id: &str, who: Option<i64>, now: Instant) -> bool {
+        match self.players.get_mut(id) {
+            Some(p) if p.who == who => {
+                p.checked = now;
+                true
+            }
+            _ => false,
+        }
+    }
+    fn join(&mut self, id: String, who: Option<i64>, name: String, now: Instant) -> bool {
+        self.tidy(now);
+        if self.players.len() >= MOST {
+            return false;
+        }
+        self.last = self.last.wrapping_add(1);
+        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, s: Live::default() });
+        true
+    }
+    /// Takes one game's news and gives it everybody else's.
+    fn tick(&mut self, id: &str, s: Live, now: Instant) -> Option<Value> {
+        self.tidy(now);
+        let ms = |t: Instant| t.saturating_duration_since(self.began).as_millis() as u64;
+        let t = ms(now);
+        let p = self.players.get_mut(id)?;
+        p.at = now;
+        p.s = s;
+        let me = p.k;
+        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
+        others.sort_by_key(|p| p.k);
+        let people: Vec<Value> =
+            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "g": p.s.g, "emo": p.s.emo, "t": ms(p.at) })).collect();
+        Some(json!({ "id": id, "k": me, "t": t, "people": people }))
+    }
+}
+
+static STAGE: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
+fn stage() -> std::sync::MutexGuard<'static, Stage> {
+    STAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `POST /arcade/draft-game/live`: my character's place in, everybody else's out (admins only).
+pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) -> Res {
+    if !crate::community::same_site(&h) {
+        return Ok(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
+    }
+    let mut id = body.id.clone();
+    if body.bye {
+        stage().players.remove(&id);
+        return Ok(ok(json!({ "ok": true })));
+    }
+    if !stage().known(&id, Instant::now()) {
+        let Power::Admin(who) = power(&app, &h) else {
+            stage().players.remove(&id);
+            return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
+        };
+        if !stage().recheck(&id, who, Instant::now()) {
+            let name = match who {
+                Some(m) => with_db(&app, move |c| c.query_row("SELECT name FROM members WHERE id=?1", [m], |r| r.get::<_, String>(0))).await.unwrap_or_default(),
+                None => String::new(),
+            };
+            let name = if name.trim().is_empty() { "Vault".to_string() } else { name.chars().filter(|c| !c.is_control()).take(40).collect() };
+            id = format!("{}{}", marcuru_rs::members::temp_password(), marcuru_rs::members::temp_password());
+            if !stage().join(id.clone(), who, name, Instant::now()) {
+                return Ok(fail(StatusCode::SERVICE_UNAVAILABLE, "The game is full just now."));
+            }
+        }
+    }
+    let news = stage().tick(&id, body.clean(), Instant::now());
+    Ok(match news {
+        Some(v) => ok(v),
+        None => fail(StatusCode::CONFLICT, "Ask again."),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: f64) -> Live {
+        Live { c: "kaede".into(), x, y: 30.0, m: "walk".into(), ..Default::default() }.clean()
+    }
+
+    #[test]
+    fn players_see_each_other_but_never_themselves_or_a_secret() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        assert!(s.join("aaa".into(), Some(1), "Ana".into(), t) && s.join("bbb".into(), Some(2), "Ben".into(), t));
+        let alone = s.tick("aaa", at(10.0), t).unwrap();
+        assert_eq!(alone["people"].as_array().unwrap().len(), 0, "Ben's game hasn't said where he is yet");
+        let seen = s.tick("bbb", at(20.0), t).unwrap();
+        assert_eq!((seen["people"][0]["n"].as_str(), seen["people"][0]["x"].as_f64(), seen["people"].as_array().unwrap().len()), (Some("Ana"), Some(10.0), 1));
+        assert!(!seen["people"].to_string().contains("aaa"));
+        // the same person on two screens is two characters
+        assert!(s.join("ccc".into(), Some(1), "Ana".into(), t));
+        assert_eq!(s.tick("ccc", at(30.0), t).unwrap()["people"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_silent_game_is_gone_and_the_stage_has_room_for_so_many() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), None, "Vault".into(), t);
+        s.tick("aaa", at(1.0), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        let later = t + GONE + Duration::from_millis(1);
+        assert!(s.tick("aaa", at(1.0), later).is_none(), "it has to join again");
+        for i in 0..MOST {
+            assert!(s.join(format!("p{i}"), None, "Vault".into(), later));
+        }
+        assert!(!s.join("one too many".into(), None, "Vault".into(), later));
+    }
+
+    #[test]
+    fn a_secret_belongs_to_one_person_and_is_looked_up_again() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), t);
+        assert!(s.known("aaa", t) && !s.known("bbb", t) && !s.known("", t));
+        let later = t + CHECK + Duration::from_millis(1);
+        assert!(!s.known("aaa", later));
+        assert!(!s.recheck("aaa", Some(2), later) && !s.recheck("aaa", None, later), "somebody else's");
+        assert!(s.recheck("aaa", Some(1), later) && s.known("aaa", later));
+    }
+
+    #[test]
+    fn nonsense_never_reaches_the_others() {
+        let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), emo: "<script>wave".into(), ..Default::default() }.clean();
+        assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE.1, 0.0, 0.0, "stand", "scriptwave"));
+    }
+}

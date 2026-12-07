@@ -9,7 +9,7 @@ const T = 4.2 / 1.36, R = 8, HOME = [28.5, 33], DIR = '/static/draft-grass/', V 
 const LAYOUT = '0313220103002133310002031222030132212320001010023300002201322222032221311222113133301103021312111211321202012033131210032';      // which piece lies where round the start, 11 x 11
 
 export function createGrass({ THREE, scene, ground, maxAniso }) {
-  const u = { uSh: { value: new THREE.Vector4(0, 0, 1, 0) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) } };
+  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) } };
   const paint = (m, blades) => {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
@@ -18,10 +18,11 @@ export function createGrass({ THREE, scene, ground, maxAniso }) {
         vG = (modelMatrix * ${blades ? 'instanceMatrix * ' : ''}vec4(position, 1.0)).xz; float far = distance(vG, uEye);
         ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 1.5) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
         transformed.y -= 0.0038 * pow(max(0.0, dot(vG - uEye, uFwd) - 3.0), 2.0);      // (away from the camera only: a level horizon)`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec4 uSh;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec4 uSh[' + SH + '];')
         .replace('#include <map_fragment>', `#include <map_fragment>
         ${blades ? '{ vec2 t = vMapUv * 512.0; float l = max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); diffuseColor.a *= 1.0 + 0.28 * l; }      // far-off grass stays as thick as near' : ''}
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.56, 0.46), uSh.w * (1.0 - smoothstep(0.80, 1.0, length((vG - uSh.xy) / uSh.z))));`);
+        { float k = 0.0; for (int i = 0; i < ${SH}; i++) if (uSh[i].w > 0.0) k = max(k, uSh[i].w * (1.0 - smoothstep(0.80, 1.0, length((vG - uSh[i].xy) / uSh[i].z))));
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.56, 0.46), k); }`);
     };
     m.customProgramCacheKey = () => (blades ? 'grass-blades' : 'grass-ground');
   };
@@ -47,9 +48,11 @@ export function createGrass({ THREE, scene, ground, maxAniso }) {
   });
   const M = new THREE.Matrix4();
   // the pieces round the player, not those well behind the camera; worked out again only on stepping into another piece or turning
-  function update(p, yaw) {
+  function update(p, yaw, more = []) {
     const e = p && p.e; if (!on || !e) return;
-    const up = e.z || 0; u.uSh.value.set(e.x, e.y, p.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); u.uEye.value.set(e.x, e.y); disc.position.set(e.x, 0, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
+    [p, ...more].slice(0, SH).forEach((q, i) => { const up = q.e.z || 0; u.uSh.value[i].set(q.e.x, q.e.y, q.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
+    for (let i = 1 + more.length; i < SH; i++) u.uSh.value[i].w = 0;
+    u.uEye.value.set(e.x, e.y); disc.position.set(e.x, 0, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
     const ci = Math.floor((HOME[0] - e.x) / T + 0.46), cj = Math.floor((e.y - HOME[1]) / T + 0.5), turn = Math.round(yaw / 0.3), key = `${ci},${cj},${turn}`;
     if (key === at) return;
     at = key; const fx = -Math.sin(turn * 0.3), fz = -Math.cos(turn * 0.3), n = pieces.map(() => 0);
@@ -60,5 +63,7 @@ export function createGrass({ THREE, scene, ground, maxAniso }) {
     }
     pieces.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
   }
-  return { ready, update, get on() { return on; }, count: () => pieces.reduce((s, m) => s + (m.count * m.geometry.index.count) / 3, gi.length / 3) };
+  // how far the land has fallen away here, seen from the player (others standing there go down with it)
+  const drop = (x, y) => (on ? 0.0038 * Math.max(0, (x - u.uEye.value.x) * u.uFwd.value.x + (y - u.uEye.value.y) * u.uFwd.value.y - 3) ** 2 : 0);
+  return { ready, update, drop, get on() { return on; }, count: () => pieces.reduce((s, m) => s + (m.count * m.geometry.index.count) / 3, gi.length / 3) };
 }

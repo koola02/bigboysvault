@@ -1,0 +1,74 @@
+// The Draft Game together (release 108): everybody who has the game open sees everybody else's character. This page tells
+// the server where its own character is and gets the others back, in one short question and answer (src/draft_live.rs):
+// about ten a second while there is company, once every second and a half when alone, none while the page is hidden.
+// The others are shown a quarter of a second late, moving smoothly between the places they were really at.
+const URL = '/arcade/draft-game/live', LATE = 260, WALKY = { walk: 1, run: 1 };
+
+export function startNet({ P, CHARS, stepCycle, onCount, setPlace }) {
+  let id = '', off = null, busy = false, stopped = false, fresh = true, sent = { g: 0, emo: '' }, timer = 0, wait = 0, count = -1;
+  const others = new Map();                                            // the server's number for it -> { k, name, e, s: places, g }
+  const byId = (c) => CHARS.find((x) => x.id === c) || CHARS[0];
+  const tell = () => { if (others.size !== count) { count = others.size; onCount(count); } };
+  async function ask() {
+    clearTimeout(timer);
+    if (busy || stopped || document.hidden) return;
+    busy = true; const t0 = performance.now();
+    try {
+      const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +P.z.toFixed(3), f: +P.face.toFixed(3), m: P.move, g: sent.g, emo: sent.emo }) });
+      if (r.status === 409) wait = 50;                                 // a moment too late: join again
+      else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
+      else { take(await r.json(), performance.now()); wait = 0; }
+    } catch (_) { wait = Math.min(8000, (wait || 500) * 2); if (wait >= 4000) clear(); }
+    busy = false;
+    const moving = P.move !== 'stand' || [...others.values()].some((o) => o.e.move !== 'stand');
+    timer = setTimeout(ask, wait || Math.max(10, (others.size ? (moving ? 95 : 170) : 1500) - (performance.now() - t0)));
+  }
+  function clear() { others.clear(); tell(); }
+  function take(j, now) {
+    if (j.id !== id) { id = j.id; off = null; }
+    const d = now - j.t; off = off == null ? d : Math.min(d, off + 2);   // the server's clock, as near as the quickest answers show
+    const here = new Set();
+    for (const q of j.people) {
+      here.add(q.k);
+      let o = others.get(q.k);
+      if (!o) { o = { k: q.k, name: q.n, s: [], g: q.g, greet: '', e: { c: byId(q.c), x: q.x, y: q.y, z: q.z, face: q.f, move: q.m, t: 0, cyc: 0, floor: 0, other: true } }; others.set(q.k, o); }
+      o.name = q.n; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
+      if (q.g !== o.g) { o.g = q.g; if (q.g) o.greet = q.emo; }
+      const s = o.s, b = s[s.length - 1];
+      if (!b || q.t > b.t) { s.push({ t: q.t, x: q.x, y: q.y, z: q.z, f: q.f, m: q.m }); if (s.length > 24) s.shift(); }
+    }
+    for (const k of others.keys()) if (!here.has(k)) others.delete(k);
+    if (fresh) { fresh = false; elbowRoom(j.people); }
+    tell();
+  }
+  // arriving on top of somebody: a place of one's own close by
+  function elbowRoom(list) {
+    const free = (x, y) => list.every((q) => Math.hypot(q.x - x, q.y - y) > 1.1);
+    if (free(P.x, P.y)) return;
+    for (const r of [1.5, 2.6, 3.8]) for (const a of [0, Math.PI, 0.6, Math.PI - 0.6, -0.6, Math.PI + 0.6]) { const x = P.x + Math.cos(a) * r, y = P.y + Math.sin(a) * r; if (free(x, y)) { setPlace(x, y); return; } }
+  }
+  const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+  // where each of the others is at this moment
+  function update(dt) {
+    if (off == null) return;
+    const t = performance.now() - off - LATE;
+    for (const { e, s } of others.values()) {
+      if (!s.length) continue;
+      while (s.length > 2 && s[1].t <= t) s.shift();
+      const a = s[0], b = s[1]; let x = a.x, y = a.y, z = a.z, f = a.f, m = a.m;
+      if (b && t > a.t) {
+        const far = Math.hypot(b.x - a.x, b.y - a.y), span = b.t - a.t, k = far > 6 ? 1 : Math.min(1, (t - a.t) / span), over = t - b.t;
+        x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; z = a.z + (b.z - a.z) * k; f = turn(a.f, b.f, k); m = k < 1 ? (WALKY[a.m] && far < 0.004 ? b.m : a.m) : b.m;
+        if (over > 0 && WALKY[b.m] && far <= 6) { const g = Math.min(over, 200) / span; x += (b.x - a.x) * g; y += (b.y - a.y) * g; if (over > 450) m = 'stand'; }   // no news for a moment: on the same way, then it waits
+      }
+      const moved = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.z = z; e.face = f; e.move = m; e.t += dt;
+      if (WALKY[m] && moved < 6) stepCycle(e, moved, m === 'run', dt);
+    }
+  }
+  function bye() { if (!id) return; try { fetch(URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, bye: true }) }).catch(() => {}); } catch (_) { /* closing anyway */ } id = ''; }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); bye(); } else { wait = 0; clear(); ask(); } });
+  addEventListener('pagehide', bye); addEventListener('pageshow', (e) => { if (e.persisted) ask(); });
+  ask();
+  return { update, others: () => [...others.values()], emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
+}
