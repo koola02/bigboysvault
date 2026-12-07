@@ -27,7 +27,7 @@ const CHECK: Duration = Duration::from_secs(15);
 const MOST: usize = 40;
 const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
 /// The floor's edges, in map squares (as in static/draft-game.js).
-const EDGE: (f64, f64) = (-28.0, 84.0);
+const EDGE: (f64, f64) = (-42.0, 98.0);
 
 /// What an open game says about its own character.
 #[derive(Deserialize, Debug, Default, Clone)]

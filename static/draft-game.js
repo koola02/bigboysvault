@@ -112,11 +112,11 @@
   // Release 98 (6 Dec 2026, the owner: "Make sure that savings of the remaining ones are organized ... Realistic Sky,
   // Realistic Terrain, Realistic House and buildings ... Remove them from the game draft as well. We will focus moving
   // forward on different design"): no landscape, floors, bridge or sky any more (their libraries are kept in Draft Game
-  // Assets). The world is a blank stage: a plain flat floor 112 squares across, centred on square (28, 28).
-  const WORLD = { w: 56, h: 56, x0: -28, x1: 84, y0: -28, y1: 84, floors: [], walls: [], decks: [] };
+  // Assets). The world is a blank stage: a floor 140 squares across, centred on square (28, 28): meadow, with rocks over a third of it.
+  const WORLD = { w: 56, h: 56, x0: -42, x1: 98, y0: -42, y1: 98, floors: [], walls: [], decks: [] };
   WORLD.terrainAt = () => 0;
   WORLD.heightAt = () => 0;
-  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); }
+  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); if (WORLD.push) WORLD.push(e); }
 
   // ------------------------------------------------------------------ what is kept between visits
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
@@ -391,7 +391,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=44');
+      const mod = await import('/static/draft-3d.js?v=45');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

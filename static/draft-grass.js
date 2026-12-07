@@ -8,23 +8,24 @@
 const T = 4.2 / 1.36, R = 8, HOME = [28.5, 33], DIR = '/static/draft-grass/', V = 1;
 const LAYOUT = '0313220103002133310002031222030132212320001010023300002201322222032221311222113133301103021312111211321202012033131210032';      // which piece lies where round the start, 11 x 11
 
-export function createGrass({ THREE, scene, ground, maxAniso }) {
-  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) } };
+export function createGrass({ THREE, scene, ground, maxAniso, hole }) {
+  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) }, uHole: { value: 0 } };
   const paint = (m, blades) => {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye, uFwd;')
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye, uFwd; uniform float uHole;' + (hole ? hole.BD : ''))
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         vG = (modelMatrix * ${blades ? 'instanceMatrix * ' : ''}vec4(position, 1.0)).xz; float far = distance(vG, uEye);
-        ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 1.5) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
+        ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 1.5) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);${hole ? ' if (uHole > 0.5) { float thin = smoothstep(-2.5, 6.5, bd(vG)), q = fract(sin(dot(floor(vG * 1.6), vec2(12.9898, 78.233))) * 43758.5453); transformed.y *= smoothstep(q - 0.12, q + 0.12, thin * 1.24 - 0.12); }' : ''}` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
         transformed.y -= 0.0038 * pow(max(0.0, dot(vG - uEye, uFwd) - 3.0), 2.0);      // (away from the camera only: a level horizon)`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec4 uSh[' + SH + '];')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>
+        ${hole && !blades ? 'if (uHole > 0.5 && bd(vG) < 8.5) discard;' : ''}
         ${blades ? '{ vec2 t = vMapUv * 512.0; float l = max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); diffuseColor.a *= 1.0 + 0.28 * l; }      // far-off grass stays as thick as near' : ''}
         { float k = 0.0; for (int i = 0; i < ${SH}; i++) if (uSh[i].w > 0.0) k = max(k, uSh[i].w * (1.0 - smoothstep(0.80, 1.0, length((vG - uSh[i].xy) / uSh[i].z))));
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.56, 0.46), k); }`);
     };
-    m.customProgramCacheKey = () => (blades ? 'grass-blades' : 'grass-ground');
+    m.customProgramCacheKey = () => (blades ? 'grass-blades' : 'grass-ground') + (hole ? '-hole' : '');
   };
   // the ground: a disc of rings that goes with the player (its drawing stays with the land)
   const rings = [1.5, 3, 5, 7, 9, 11, 13, 15, 17, 19, 22, 25, 29, 34, 42], N = 48, gp = [0, 0, 0], gi = [];
@@ -58,12 +59,13 @@ export function createGrass({ THREE, scene, ground, maxAniso }) {
     at = key; const fx = -Math.sin(turn * 0.3), fz = -Math.cos(turn * 0.3), n = pieces.map(() => 0);
     for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
       if (a * a + b * b > (R + 0.3) ** 2 || -a * fx + b * fz < -2.6) continue;
-      const i = ci + a, j = cj + b, k = Math.abs(i) <= 5 && Math.abs(j) <= 5 ? +LAYOUT[(j + 5) * 11 + i + 5] : (Math.imul((i * 73856093) ^ (j * 19349663), 2654435761) >>> 13) % pieces.length;
+      const i = ci + a, j = cj + b; if (hole && u.uHole.value && hole.bd(HOME[0] - (i - 0.46) * T, HOME[1] + (j - 0.5) * T) < -5.5) continue;
+      const k = Math.abs(i) <= 5 && Math.abs(j) <= 5 ? +LAYOUT[(j + 5) * 11 + i + 5] : (Math.imul((i * 73856093) ^ (j * 19349663), 2654435761) >>> 13) % pieces.length;
       M.makeTranslation(HOME[0] - (i - 0.46) * T, 0, HOME[1] + (j - 0.5) * T); pieces[k].setMatrixAt(n[k]++, M);
     }
     pieces.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
   }
   // how far the land has fallen away here, seen from the player (others standing there go down with it)
   const drop = (x, y) => (on ? 0.0038 * Math.max(0, (x - u.uEye.value.x) * u.uFwd.value.x + (y - u.uEye.value.y) * u.uFwd.value.y - 3) ** 2 : 0);
-  return { ready, update, drop, get on() { return on; }, count: () => pieces.reduce((s, m) => s + (m.count * m.geometry.index.count) / 3, gi.length / 3) };
+  return { ready, update, drop, open: () => { u.uHole.value = 1; at = ''; }, get on() { return on; }, count: () => pieces.reduce((s, m) => s + (m.count * m.geometry.index.count) / 3, gi.length / 3) };
 }
