@@ -1,0 +1,64 @@
+// The Draft Game's grass floor (release 105): the drawn anime meadow the owner chose, exactly as made in Blender
+// (GPTcode/art/grassland/test3d/grass_floor.blend; game/export_final.py wrote static/draft-grass/pieces.bin). The ground is one
+// drawn picture laid over and over; thick grass and flowers stand up out of it on flat crossed shapes (about 320 triangles
+// a piece, four pieces). Nothing sways, and the same spot always looks the same. The player walks on the ground itself:
+// the blades stand round the shoes. The character's shadow is one patch of darker green, on ground and grass alike. The
+// land falls away very gently with distance, so the grass itself makes the horizon and new pieces rise from behind it:
+// none ever pops.
+const T = 4.2 / 1.36, R = 8, HOME = [28.5, 33], DIR = '/static/draft-grass/', V = 1;
+const LAYOUT = '0313220103002133310002031222030132212320001010023300002201322222032221311222113133301103021312111211321202012033131210032';      // which piece lies where round the start, 11 x 11
+
+export function createGrass({ THREE, scene, ground, maxAniso }) {
+  const u = { uSh: { value: new THREE.Vector4(0, 0, 1, 0) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) } };
+  const paint = (m, blades) => {
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, u);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye, uFwd;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vG = (modelMatrix * ${blades ? 'instanceMatrix * ' : ''}vec4(position, 1.0)).xz; float far = distance(vG, uEye);
+        ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 1.5) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
+        transformed.y -= 0.0038 * pow(max(0.0, dot(vG - uEye, uFwd) - 3.0), 2.0);      // (away from the camera only: a level horizon)`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec4 uSh;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        ${blades ? '{ vec2 t = vMapUv * 512.0; float l = max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); diffuseColor.a *= 1.0 + 0.28 * l; }      // far-off grass stays as thick as near' : ''}
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.56, 0.46), uSh.w * (1.0 - smoothstep(0.80, 1.0, length((vG - uSh.xy) / uSh.z))));`);
+    };
+    m.customProgramCacheKey = () => (blades ? 'grass-blades' : 'grass-ground');
+  };
+  // the ground: a disc of rings that goes with the player (its drawing stays with the land)
+  const rings = [1.5, 3, 5, 7, 9, 11, 13, 15, 17, 19, 22, 25, 29, 34, 42], N = 48, gp = [0, 0, 0], gi = [];
+  rings.forEach((r, k) => { for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; gp.push(Math.cos(a) * r, 0, -Math.sin(a) * r); const o = 1 + k * N, j = (i + 1) % N; if (!k) gi.push(0, 1 + i, 1 + j); else gi.push(o - N + i, o + i, o + j, o - N + i, o + j, o - N + j); } });
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((gp.length / 3) * 2), 2)); gg.setIndex(gi);
+  let disc = null; const pieces = []; let at = '', on = false;
+  const picture = (name) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; ok(t); }, undefined, no));
+  const ready = Promise.all([picture('ground.webp'), picture('pieces.webp'), fetch(`${DIR}pieces.bin?v=${V}`).then((r) => { if (!r.ok) throw new Error('grass'); return r.arrayBuffer(); })]).then(([gt, pt, bin]) => {
+    gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
+    const gm = new THREE.MeshBasicMaterial({ map: gt }); paint(gm, false); disc = new THREE.Mesh(gg, gm); disc.frustumCulled = false; disc.position.set(HOME[0], 0, HOME[1]); scene.add(disc); ground.visible = false;
+    const pm = new THREE.MeshBasicMaterial({ map: pt, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }); paint(pm, true);
+    const head = new Uint32Array(bin, 0, 1)[0], counts = new Uint32Array(bin, 4, head); let o = 4 + head * 4;
+    for (const n of counts) {                                                   // n flat shapes of four corners: x, y, z, u, v
+      const d = new Float32Array(bin, o, n * 20), pos = new Float32Array(n * 12), uv = new Float32Array(n * 8), ix = new Uint16Array(n * 6); o += n * 80;
+      for (let i = 0; i < n * 4; i++) { pos.set(d.subarray(i * 5, i * 5 + 3), i * 3); uv.set(d.subarray(i * 5 + 3, i * 5 + 5), i * 2); }
+      for (let q = 0; q < n; q++) ix.set([0, 1, 2, 0, 2, 3].map((k) => q * 4 + k), q * 6);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(ix, 1));
+      const m = new THREE.InstancedMesh(g, pm, (2 * R + 1) ** 2); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); pieces.push(m);
+    }
+    on = true;
+  });
+  const M = new THREE.Matrix4();
+  // the pieces round the player, not those well behind the camera; worked out again only on stepping into another piece or turning
+  function update(p, yaw) {
+    const e = p && p.e; if (!on || !e) return;
+    const up = e.z || 0; u.uSh.value.set(e.x, e.y, p.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); u.uEye.value.set(e.x, e.y); disc.position.set(e.x, 0, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
+    const ci = Math.floor((HOME[0] - e.x) / T + 0.46), cj = Math.floor((e.y - HOME[1]) / T + 0.5), turn = Math.round(yaw / 0.3), key = `${ci},${cj},${turn}`;
+    if (key === at) return;
+    at = key; const fx = -Math.sin(turn * 0.3), fz = -Math.cos(turn * 0.3), n = pieces.map(() => 0);
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
+      if (a * a + b * b > (R + 0.3) ** 2 || -a * fx + b * fz < -2.6) continue;
+      const i = ci + a, j = cj + b, k = Math.abs(i) <= 5 && Math.abs(j) <= 5 ? +LAYOUT[(j + 5) * 11 + i + 5] : (Math.imul((i * 73856093) ^ (j * 19349663), 2654435761) >>> 13) % pieces.length;
+      M.makeTranslation(HOME[0] - (i - 0.46) * T, 0, HOME[1] + (j - 0.5) * T); pieces[k].setMatrixAt(n[k]++, M);
+    }
+    pieces.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; });
+  }
+  return { ready, update, get on() { return on; }, count: () => pieces.reduce((s, m) => s + (m.count * m.geometry.index.count) / 3, gi.length / 3) };
+}
