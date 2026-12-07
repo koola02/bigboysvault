@@ -31,6 +31,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-jump { right: 0; top: 0; width: var(--b); height: var(--b); background: #e0463b; }
 .dg-run { left: 0; bottom: 0; width: calc(var(--b) * .82); height: calc(var(--b) * .82); background: #3a63c9; }
 .dg-run[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
+/* (release 114) the super power */
+.dg-power { right: 0; bottom: 0; width: calc(var(--b) * .82); height: calc(var(--b) * .82); background: radial-gradient(circle at 50% 38%, #ffd977, #f48fb1 62%, #d9578d); color: #4a1230; font-size: .8125rem; }
+.dg-power[hidden] { display: none; }
+.dg-power.busy { filter: grayscale(.55) brightness(.75); }
 .dg-b.on { transform: scale(.94); filter: brightness(1.15); }
 /* release 68: the Menu button sits at the top right, beside the character's name */
 .dg-menu-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--gold); color: var(--ink); font: 800 .9375rem/1 system-ui, sans-serif; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; flex: none; }

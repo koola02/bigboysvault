@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=20';
 import { createGrass } from '/static/draft-grass.js?v=3';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=2';
+import { createPower } from '/static/draft-power.js?v=1';
 import { createBackdrop } from '/static/draft-backdrop.js?v=2';
 
 export function start(ctx) {
@@ -49,6 +50,8 @@ export function start(ctx) {
   if (grass) W.heightAt = grass.height;
   if (grass) grass.ready.then(() => { shMat.visible = false; }).catch((err) => console.error(err));
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
+  // (release 114) the super power's light; the game goes on without it if its pictures can't load
+  const power = createPower({ THREE, scene, camera, maxAniso, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0) }); power.ready.catch((err) => console.error(err));
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
   const gN = Math.round(W.x1 - W.x0), grid = new THREE.GridHelper(gN, gN, 0xffffff, 0xffffff); grid.material.opacity = 0.35; grid.material.transparent = true;
   grid.position.set((W.x0 + W.x1) / 2, 0.01, (W.y0 + W.y1) / 2); scene.add(grid);
@@ -102,11 +105,11 @@ export function start(ctx) {
     if (c.model) {
       model(c.model).then(({ scene: s, clips }) => {
         if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
-        const m = fitModel(s, c.size); p.model = m; p.root.add(m);
+        const m = fitModel(s, c.size); p.model = m; p.body = s; p.root.add(m);
         p.mixer = new THREE.AnimationMixer(s);
         const find = (re) => clips.find((a) => re.test(a.name));
         p.acts = { stand: find(/idle|stand|breath/i), walk: find(/walk/i), run: find(/run|sprint|jog/i), jump: find(/jump|fall|air/i) };
-        for (const k of ['look', 'land', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
+        for (const k of ['look', 'land', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
         for (const k of Object.keys(p.acts)) {
           p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
           if (p.acts[k] && (once(k) || (k === 'jump' && p.acts.land))) { p.acts[k].setLoop(THREE.LoopOnce, 1); p.acts[k].clampWhenFinished = true; }
@@ -132,7 +135,7 @@ export function start(ctx) {
   // (release 104) a face that blinks and feels: pictures of the eyes and mouth (drawn by Codex), laid over the painted face.
   // Where on the face's picture (x, y, width, height); how the pictures lie (across, down); below `split` is the mouth, so
   // the eyes can blink while the mouth keeps its feeling. The first, neutral, is the painted face itself.
-  const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy)_/.test(k);
+  const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy|attack)_/.test(k);
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
     russguy: { mat: 'rhead', at: [0.09375, 0.50781, 0.43457, 0.13965], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks
@@ -194,6 +197,7 @@ export function start(ctx) {
       else if (p.once === 'wave') want = a > 0.08 && a < 0.3 ? 'smile' : a >= 0.3 && a < 0.9 ? 'happy' : want;
       else if (p.once === 'cheer') want = a > 0.2 && a < 0.92 ? 'laugh' : want;
       else if (p.once === 'look') want = a > 0.1 && a < 0.9 ? 'smile' : want;
+      else if (p.once === 'attack_power') { want = a > 0.07 && a < 0.74 ? 'determined' : a >= 0.74 && a < 0.97 ? 'smile' : want; shut = a > 0.745 && a < 0.785; }      // (release 114)
       else if (p.once === 'bow') shut = a > 0.3 && a < 0.78;
     }
     if (a >= 0 && p.once.startsWith('happy_') && a < 0.97) for (const [from, mouth, eyes] of HAPPY[p.once.slice(6)] || []) if (a >= from) { want = mouth; shut = eyes === 'shut'; }
@@ -211,11 +215,11 @@ export function start(ctx) {
   // while, a greeting; anything stops for walking, running or jumping
   function play(p, dt) {
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
-    if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greet = ''; } else p.still += dt;
+    if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greetT = (p.greetT || 0) - dt; if (p.greet !== 'attack_power' || p.greetT <= 0) p.greet = ''; } else p.still += dt;
     if (e.move === 'stand') {
       if (p.last === 'jump' && a.land) { p.once = 'land'; p.dip = 0; }
       if (p.once && (!a[p.once] || (p.cur === a[p.once] && p.cur.time >= p.cur.getClip().duration - 0.16))) { p.once = ''; p.still = 0; }
-      if (p.greet && p.once !== 'land') { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
+      if (p.greet && (p.once !== 'land' || p.greet === 'attack_power')) { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
       if (!p.once && p.still > p.lookAt) {
         // the next little moment: each of them once before any comes round again, facing whoever is looking
         if (!p.bag.length) p.bag = Object.keys(a).filter((k) => a[k] && (k.startsWith('happy_') || k === 'look')).sort(() => Math.random() - 0.5);
@@ -299,7 +303,7 @@ export function start(ctx) {
       if (p && (p.c !== o.e.c || p.size !== o.e.c.size || p.e !== o.e || (!p.done && !p.c.model && ready(p.c.img)))) { away(p); p = null; }
       if (!p) { p = person(o.e); crowd.set(o.k, p); }
       if (p.done && !p.root.parent) scene.add(p.root);
-      if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
+      if (p.done && o.greet) { p.greet = o.greet; p.greetT = 0.8; o.greet = ''; }
       o.shown = p.done;
     }
   }
@@ -314,7 +318,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done) return;
-    people.forEach(drop); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])));
+    people.forEach(drop); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), !!(people[0].acts && people[0].acts.attack_power));
   }
   makePeople();
 
@@ -374,6 +378,7 @@ export function start(ctx) {
     const shown = [...crowd.values()].filter((p) => p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
     if (grass) grass.update(people[0], view.yaw, shown);
     if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, (people[0].e.up || 0) + people[0].size * 0.75);
+    power.update([people[0], ...shown].filter(Boolean), dt);
     backdrop.update(camera);
     renderer.render(scene, camera);
   }
@@ -394,5 +399,7 @@ export function start(ctx) {
     return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
   }
   return { showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
+    // (release 114) the super power, off the way the view looks
+    power: () => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts.attack_power) return false; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = 'attack_power'; p.greetT = 0.8; return true; }, powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

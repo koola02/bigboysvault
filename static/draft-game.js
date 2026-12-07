@@ -169,6 +169,7 @@
     if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets')) return;
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
+    if (k === 'f' && !e.repeat && !powerEl.hidden) { powerAsk = 0.8; return; }
     if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
@@ -214,10 +215,15 @@
   const jumpEl = $('dgJump'), runEl = $('dgRun');
   jumpEl.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpQueued = true; jumpEl.classList.add('on'); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
+  // (release 114) the super power's button, for whoever has one
+  const powerEl = $('dgPower'), POWER_S = 2; let powerAsk = 0;
+  powerEl.addEventListener('pointerdown', (e) => { e.preventDefault(); powerAsk = 0.8; powerEl.classList.add('on'); });
+  powerEl.addEventListener('click', (e) => { if (e.detail === 0) powerAsk = 0.8; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) powerEl.addEventListener(ev, () => powerEl.classList.remove('on'));
   function setRun(v) { runToggle = v; runEl.setAttribute('aria-pressed', String(v)); }
   runEl.addEventListener('click', () => setRun(!runToggle));
   $('dgSelect').addEventListener('click', openMenu);
-  for (const b of [jumpEl, runEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
+  for (const b of [jumpEl, runEl, powerEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ------------------------------------------------------------------ the player moves (map squares; 3D World turns the D-pad by its camera)
   const WALK = 3.2, RUN = 6.2, JUMP = 7.4, GRAV = 24;
@@ -238,6 +244,9 @@
   let view3d = null;
   function stepPlayer(dt) {
     let [ix, iy] = inputVec();
+    // (release 114) the super power: asked for in the air, it waits for the ground; she stays where she is until it is done
+    if (powerAsk > 0) { powerAsk -= dt; if (P.z <= 0 && P.vz <= 0 && !(P.busy > 0) && view3d && view3d.power()) { powerAsk = 0; P.busy = POWER_S; powerEl.classList.add('busy'); if (net) net.emote('attack_power'); } }
+    if (P.busy > 0) { P.busy -= dt; ix = iy = 0; jumpQueued = false; if (P.busy <= 0) powerEl.classList.remove('busy'); }
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     const moving = ix || iy, sp = speedOf(P.c, runOn());
     if (moving) {
@@ -366,7 +375,8 @@
   // (release 104) a character that can move and feel gets the Emotions button: a picture for each, tapped to see it
   const FEELS = { neutral: 'Calm', smile: 'Smile', happy: 'Happy', laugh: 'Laugh', joytears: 'Happy Tears', proud: 'Proud', sad: 'Sad', crying: 'Crying', worried: 'Worried', scared: 'Scared', hurt: 'Ouch', lonely: 'Lonely', annoyed: 'Annoyed', angry: 'Angry', furious: 'Furious', determined: 'Determined', disgusted: 'Disgusted', jealous: 'Jealous', surprised: 'Surprised', shocked: 'Shocked', embarrassed: 'Embarrassed', thinking: 'Thinking', sleepy: 'Sleepy', wink: 'Wink' };
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
-  function onShow(c, greets, names, can) {
+  function onShow(c, greets, names, can, power) {
+    powerEl.hidden = !power; powerAsk = 0; P.busy = 0; powerEl.classList.remove('busy');
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
@@ -385,7 +395,7 @@
   // (release 108) everybody with the game open sees everybody else: their characters, their names, what they feel
   let net = null;
   const tags = new Map();
-  function emote(id) { if (view3d) view3d.greet(id); if (net) net.emote(id); }
+  function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
     import('/static/draft-net.js?v=2').then((m) => {
       net = m.startNet({ P, CHARS, stepCycle, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
@@ -411,7 +421,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=46');
+      const mod = await import('/static/draft-3d.js?v=47');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
