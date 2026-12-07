@@ -127,7 +127,7 @@
   const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player (release 97: no walkers)
-  const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: Math.PI / 2, move: 'stand', t: 0 };
+  const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
 
   // ------------------------------------------------------------------ input: keys, the D-pad, Jump, Run, Select
   const keys = new Set();
@@ -345,7 +345,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=37');
+      const mod = await import('/static/draft-3d.js?v=38');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

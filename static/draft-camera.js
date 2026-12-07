@@ -20,7 +20,7 @@
 //   Going in, out, or from one room to the next, the view glides over half a second; nothing else ever moves it.
 // Units are the map's squares (1 square = 1.47 m), as the rest of the 3D view.
 export const CAMERA_PRESETS = {      // (release 82's room framing: data for the room tests and the tutorials only)
-  outdoor:    { dist: 7.5, pitch: 0.42, fov: 55, side: 0.0, lift: 0.7 },
+  outdoor:    { dist: 2.4, pitch: 0.08, fov: 52, side: 0.0, lift: 0.68 },
   bedroom:    { dist: 5.4, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 }, bathroom: { dist: 4.6, pitch: 0.98, fov: 48, side: 0.0, lift: 0.6 },
   kitchen:    { dist: 5.6, pitch: 0.88, fov: 50, side: 0.0, lift: 0.62 }, dining: { dist: 6.0, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 },
   living:     { dist: 6.6, pitch: 0.82, fov: 52, side: 0.0, lift: 0.64 }, office: { dist: 6.0, pitch: 0.84, fov: 50, side: 0.0, lift: 0.62 },
@@ -28,8 +28,20 @@ export const CAMERA_PRESETS = {      // (release 82's room framing: data for the
   restaurant: { dist: 7.2, pitch: 0.74, fov: 52, side: 0.0, lift: 0.68 }, hall: { dist: 8.0, pitch: 0.78, fov: 54, side: 0.0, lift: 0.66 },
   hallway:    { dist: 4.4, pitch: 0.62, fov: 50, side: 0.32, lift: 0.72 }, stairs: { dist: 5.0, pitch: 0.80, fov: 50, side: 0.16, lift: 0.7 },
 };
-const LIFT = 0.66, FOV_OUT = 52;
-const LIM = { dist: [0.9, 30], pitch: [0.08, 1.35] };
+// Release 103 (the owner's framing, from their own three screenshots): nearly level with the shoulders, starting behind
+// the character, 1.12 to 3.2 squares away (the owner's "2 to 7.5 units": a unit is about half a square), starting at 2.4.
+// FRAME: at each distance, where the top of the head sits (1 the top of the screen, 0 the middle, -1 the bottom); in
+// between, a smooth curve, so only the zoom ever moves it.
+//   the nearest: from the knees to just over the head; the start: the head by the middle, the shoes at the bottom edge;
+//   the furthest: the whole character in the lower half
+const LIFT = 0.68, FOV_OUT = 52, LENS = Math.tan((FOV_OUT * Math.PI) / 360);
+const FRAME = [{ d: 1.12, head: 0.79 }, { d: 2.4, head: 0.1 }, { d: 3.2, head: 0 }];
+const LIM = { dist: [FRAME[0].d, FRAME[2].d], pitch: [0.08, 1.35] };
+function headAt(dist) {
+  const [a, b, c] = FRAME, x = Math.log(clampR(dist, LIM.dist)), xa = Math.log(a.d), xb = Math.log(b.d), xc = Math.log(c.d);
+  const m1 = (b.head - a.head) / (xb - xa), m2 = (c.head - b.head) / (xc - xb);
+  return a.head + m1 * (x - xa) + ((m2 - m1) / (xc - xa)) * (x - xa) * (x - xb);
+}
 const IN = {
   ceilGap: 0.2,          // squares under the ceiling
   inset: 0.32,           // squares in from the walls (the camera never touches a wall)
@@ -59,11 +71,17 @@ export function createCameraRig({ W, P, M, camera, opt }) {
       const floor = P.floor != null ? P.floor : W.heightAt(P.x, P.y);
       camY = camY == null ? floor : camY + (floor - camY) * (1 - Math.exp(-dt / 0.12));
       const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw), cp = Math.cos(cur.pitch), d = cur.dist;
-      const tx = P.x, ty = camY + (P.z || 0) * 0.5 + P.c.size * LIFT, tz = P.y;
+      // in the air the view rises half as far as the character; right up close, all the way, so the head stays in it
+      const up = 1 - 0.5 * clampR((d - LIM.dist[0]) / (CAMERA_PRESETS.outdoor.dist - LIM.dist[0]), [0, 1]);
+      const tx = P.x, ty = camY + (P.z || 0) * up + P.c.size * LIFT, tz = P.y;
       out.pos.set(tx + s * cp * d, ty + Math.sin(cur.pitch) * d, tz + c * cp * d);
       const gnd = W.terrainAt(out.pos.x, out.pos.z) + 0.6; if (out.pos.y < gnd) out.pos.y = gnd;       // never in a hill
       if (W.waterAt) { const wl = W.waterAt(out.pos.x, out.pos.z); if (wl != null && out.pos.y < wl + 0.35) out.pos.y = wl + 0.35; }
-      out.look.set(tx, ty, tz); out.fov = FOV_OUT; out.yaw = cur.yaw; out.pitch = cur.pitch; out.dist = d;
+      // the picture slides up or down (a shift of the lens, never a tilt), so the head sits where FRAME says
+      const over = P.c.size * (1 - LIFT); out.fov = FOV_OUT;
+      // turned to look down from high up, the character comes to the middle instead
+      out.shift = (headAt(d) - (over * cp) / ((d - over * Math.sin(cur.pitch)) * LENS)) * (1 - smooth(clampR((cur.pitch - 0.5) / 0.6, [0, 1])));
+      out.look.set(tx, ty, tz); out.yaw = cur.yaw; out.pitch = cur.pitch; out.dist = d;
     },
   };
 
@@ -260,7 +278,7 @@ export function createCameraRig({ W, P, M, camera, opt }) {
   // ================================================================== the rig: one controller at a time, glides between
   const env = { house: null, room: null, mode: 'outdoor', clip: null, ceil: null, box: null, floorY: null };
   let pend = null, pendT = 0, leaveT = 0, glideT = 0;
-  const from = { pos: new THREE_V(), q: new THREE_Q(), fov: FOV_OUT }, view = { pos: new THREE_V(), look: new THREE_V(), fov: FOV_OUT, yaw: 0, pitch: 0, dist: 0 };
+  const from = { pos: new THREE_V(), q: new THREE_Q(), fov: FOV_OUT }, view = { pos: new THREE_V(), look: new THREE_V(), fov: FOV_OUT, yaw: 0, pitch: 0, dist: 0, shift: 0 };
   const tmpQ = new THREE_Q();
   function startGlide() { from.pos.copy(camera.position); from.q.copy(camera.quaternion); from.fov = camera.fov; glideT = IN.glide; }
   function update(dt, house0) {
@@ -313,7 +331,7 @@ export function createCameraRig({ W, P, M, camera, opt }) {
     // indoors nothing right at the lens (a ceiling lamp hanging by the camera): the near cut a little further out
     // (0.28 squares: still nearer than the walls, 0.32 away, and the ceiling over it)
     camera.near = indoorOn ? 0.28 : 0.1;
-    camera.updateProjectionMatrix();
+    if (indoorOn) camera.clearViewOffset(); else camera.setViewOffset(camera.aspect, 1, 0, view.shift / 2, camera.aspect, 1);      // (in screen heights: it resets the aspect; also updates the lens)
     // the room's clip box: the room with its walls (a little past their faces), from just under its floor to its ceiling
     if (indoorOn) {
       const b = room.box, w = room.cave ? 2.2 : 0.32;
@@ -335,7 +353,7 @@ export function createCameraRig({ W, P, M, camera, opt }) {
   function snap(o) {
     if (o.yaw != null) user.yaw = o.yaw;
     if (o.pitch != null) user.pitch = o.pitch;
-    if (o.dist != null) user.dist = o.dist;
+    if (o.dist != null) user.dist = clampR(o.dist, LIM.dist);
   }
   return {
     update, rotate: gate(outdoor.rotate), zoom: gate(outdoor.zoom), turn: gate(outdoor.turn), snap, user, cur, env, clip: () => env.clip,

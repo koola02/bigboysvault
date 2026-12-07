@@ -7,7 +7,7 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=18';
+import { createCameraRig } from '/static/draft-camera.js?v=19';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
