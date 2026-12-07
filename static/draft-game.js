@@ -208,7 +208,9 @@
   // Release 68 (the owner: "Double the walking and running speed of characters"): twice as fast, for the player and
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
-  const speedOf = (c, run) => (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
+  // (release 111) Russ Guy1 never hurries: stride cycles a second, walking and running
+  const PACE = { russguy: [0.95, 1.85] };
+  const speedOf = (c, run) => PACE[c.id] && c.runStride ? PACE[c.id][run ? 1 : 0] * (run ? c.runStride : c.stride) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
     const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
     e.cyc = (e.cyc || 0) + (st ? dist / st : (dt * c.fps * (run ? 1.6 : 1)) / list.length);

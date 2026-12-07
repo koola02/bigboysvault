@@ -179,9 +179,11 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 4;
+const PEOPLE_V: u32 = 5;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 const KAEDE_STEPS: (f64, f64) = (0.7555, 1.6264);
+/// Russ Guy1's, a slower and longer stride (release 111; 3d/out/russguy/aura).
+const RUSS_STEPS: (f64, f64) = (0.786, 1.761);
 /// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
 const PEOPLE_KEY: &str = "draft_people";
 
@@ -228,8 +230,8 @@ fn people(edits: &Edits) -> Vec<Asset> {
                 dirs: dirs.iter().map(|d| d.to_string()).collect(),
                 fps: 8,
                 // (release 104) a model's walk and run cover this much ground in two steps, so its feet never slide
-                stride: if w > 0 { 0.0 } else { p.size * KAEDE_STEPS.0 },
-                run_stride: if w > 0 { 0.0 } else { p.size * KAEDE_STEPS.1 },
+                stride: if w > 0 { 0.0 } else { p.size * if id == "russguy" { RUSS_STEPS.0 } else { KAEDE_STEPS.0 } },
+                run_stride: if w > 0 { 0.0 } else { p.size * if id == "russguy" { RUSS_STEPS.1 } else { KAEDE_STEPS.1 } },
                 ..Default::default()
             }
         })
