@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Draft Game · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=5">
+<link rel="stylesheet" href="/static/draft-game.css?v=6">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -26,9 +26,15 @@
   <div class="dg-fail" id="dgFail" role="alert" hidden><span id="dgFailT"></span><button type="button" id="dgRetry">Try Again</button></div>
 
   <div class="dg-stick" id="dgPad" aria-label="Joystick" role="group"><span class="dg-stick-knob" id="dgKnob" aria-hidden="true"></span></div>
+  <div class="dg-greets" id="dgGreets" hidden><button type="button" class="dg-greet" id="dgEmo" aria-haspopup="dialog" aria-expanded="false" aria-controls="dgEmos">Emotions</button></div>
   <div class="dg-btns">
     <button type="button" class="dg-b dg-run" id="dgRun" aria-pressed="false">Run</button>
     <button type="button" class="dg-b dg-jump" id="dgJump">Jump</button>
+  </div>
+
+  <div class="dg-emos" id="dgEmos" role="dialog" aria-labelledby="dgEmosT" hidden>
+    <div class="dg-emos-top"><h2 id="dgEmosT">Emotions</h2><button type="button" class="dg-done" id="dgEmoDone">Done</button></div>
+    <div class="dg-emo-grid" id="dgEmoGrid"></div>
   </div>
 
   <div class="dg-menu" id="dgMenu" hidden role="dialog" aria-modal="true" aria-labelledby="dgMenuT">
@@ -46,6 +52,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=41"></script>
+<script src="/static/draft-game.js?v=42"></script>
 </body>
 </html>

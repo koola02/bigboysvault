@@ -81,3 +81,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-empty { color: #9aa3b6; }
 .dg-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 14px; padding: 0 18px; border-radius: 999px; background: #1f2740; color: #fff; font-weight: 700; text-decoration: none; }
 
+/* (release 104) the Emotions button above Jump and Run, and its sheet of faces */
+.dg-greets { position: absolute; right: calc(18px + var(--sar)); bottom: calc(18px + var(--sab) + clamp(64px, 17vmin, 88px) * 1.9 + 14px); }
+.dg-greets[hidden], .dg-emos[hidden] { display: none; }
+.dg-greet { min-height: 46px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(13,18,32,.78); color: #fff; font: 700 1rem/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.dg-greet:active { transform: scale(.95); background: #3a63c9; }
+.dg-emos { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(720px, 100%); max-height: min(62%, 520px); display: flex; flex-direction: column; background: #141a2b; color: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.35); z-index: 5; padding-bottom: var(--sab); }
+.dg-emos-top { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 6px 18px; }
+.dg-emos-top h2 { margin: 0; font: 800 1.25rem/1.2 system-ui, sans-serif; }
+.dg-emo-grid { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 10px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.dg-emo-b { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px 8px; border: 0; border-radius: 14px; background: #1f2740; color: #fff; cursor: pointer; touch-action: pan-y; }
+.dg-emo-b:active { background: #3a63c9; }
+.dg-emo-b:focus-visible, .dg-greet:focus-visible { outline: 3px solid #f3c44f; outline-offset: 2px; }
+.dg-emo-pic { width: 64px; height: 64px; border-radius: 50%; background: #fff no-repeat; background-size: 600% 500%; }
+.dg-emo-t { font: 700 .8125rem/1.15 system-ui, sans-serif; text-align: center; overflow-wrap: anywhere; }
+@media (max-height: 460px) { .dg-greets { right: calc(18px + var(--sar) + clamp(64px, 17vmin, 88px) * 2.1 + 14px); bottom: calc(18px + var(--sab)); } .dg-emos { max-height: 84%; } }

@@ -145,8 +145,11 @@
     }
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === ' ' || k === 'Spacebar') { e.preventDefault(); if (!keys.has(' ')) jumpQueued = true; keys.add(' '); return; }
-    if (k === 'Enter' || k === 'Tab' || k === 'Escape') { e.preventDefault(); openMenu(); return; }
+    if (k === 'Escape' && !$('dgEmos').hidden) { e.preventDefault(); closeEmos(); return; }
+    if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets')) return;
+    if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
+    if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { view3d.greet(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
     if (k.startsWith('Arrow')) e.preventDefault();
@@ -201,10 +204,11 @@
   // Release 66 (the owner: "Change the speed for walking that matches their actual steps - theyre currently looking
   // like gliding"): a character with known strides walks at 1.1 stride cycles a second and runs at 1.6, and its
   // animation goes by the ground it covers, so the feet never slide. Without strides, the old speeds and its own fps.
+  // (release 104) a 3D character's steps are played at most 1.7 times natural speed: twice would blur its legs.
   // Release 68 (the owner: "Double the walking and running speed of characters"): twice as fast, for the player and
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
-  const speedOf = (c, run) => SPEED_X * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
+  const speedOf = (c, run) => (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
     const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
     e.cyc = (e.cyc || 0) + (st ? dist / st : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
@@ -305,7 +309,7 @@
         const r = await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, name: name.value, size }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error(j.error || 'That could not be saved. Please try again.');
-        c.name = j.name; c.size = j.size;
+        const k = j.size / c.size; c.name = j.name; c.size = j.size; if (c.model) { c.stride *= k; c.runStride *= k; }
         if (c === me) $('dgWho').textContent = c.name;
         if (view3d) view3d.refresh();
         if (editing === c) showChars(c);
@@ -337,7 +341,24 @@
     if (view3d) view3d.refresh();
   }
   // (release 101) the name at the top is the character on the screen; one that didn't load can be tried again
-  function onShow(c) { $('dgWho').textContent = c.name; $('dgFail').hidden = true; }
+  // (release 104) a character that can move and feel gets the Emotions button: a picture for each, tapped to see it
+  const FEELS = { neutral: 'Calm', smile: 'Smile', happy: 'Happy', laugh: 'Laugh', joytears: 'Happy Tears', proud: 'Proud', sad: 'Sad', crying: 'Crying', worried: 'Worried', scared: 'Scared', hurt: 'Ouch', lonely: 'Lonely', annoyed: 'Annoyed', angry: 'Angry', furious: 'Furious', determined: 'Determined', disgusted: 'Disgusted', jealous: 'Jealous', surprised: 'Surprised', shocked: 'Shocked', embarrassed: 'Embarrassed', thinking: 'Thinking', sleepy: 'Sleepy', wink: 'Wink' };
+  const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
+  function onShow(c, greets, names, can) {
+    $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
+    const box = $('dgEmoGrid'); box.textContent = '';
+    const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
+    $('dgGreets').hidden = !list.length;
+    for (const [id, label, face] of list) {
+      const b = el('button', 'dg-emo-b'), pic = el('span', 'dg-emo-pic'), k = names.indexOf(face); b.type = 'button'; b.dataset.emo = id;
+      if (k >= 0) { pic.style.backgroundImage = `url(${c.model.replace('.glb', '-feelings.webp')})`; pic.style.backgroundPosition = `${(k % 6) * 20}% ${Math.floor(k / 6) * 25}%`; }
+      b.append(pic, el('span', 'dg-emo-t', label)); b.addEventListener('click', () => { closeEmos(); if (view3d) view3d.greet(id); }); box.append(b);
+    }
+  }
+  function closeEmos() { $('dgEmos').hidden = true; $('dgEmo').setAttribute('aria-expanded', 'false'); }
+  $('dgEmo').addEventListener('click', () => { const open = $('dgEmos').hidden; $('dgEmos').hidden = !open; $('dgEmo').setAttribute('aria-expanded', String(open)); $('dgEmo').blur(); });
+  $('dgEmoDone').addEventListener('click', closeEmos);
+  let greetKeys = [];
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
@@ -345,7 +366,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=38');
+      const mod = await import('/static/draft-3d.js?v=39');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

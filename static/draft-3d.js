@@ -92,7 +92,12 @@ export function start(ctx) {
         p.mixer = new THREE.AnimationMixer(s);
         const find = (re) => clips.find((a) => re.test(a.name));
         p.acts = { stand: find(/idle|stand|breath/i), walk: find(/walk/i), run: find(/run|sprint|jog/i), jump: find(/jump|fall|air/i) };
-        for (const k of Object.keys(p.acts)) p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
+        for (const k of ['look', 'land', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
+        for (const k of Object.keys(p.acts)) {
+          p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
+          if (p.acts[k] && (once(k) || (k === 'jump' && p.acts.land))) { p.acts[k].setLoop(THREE.LoopOnce, 1); p.acts[k].clampWhenFinished = true; }
+        }
+        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] ? moodOf(s, c) : null; under(s, c);
         p.cur = null; p.done = true;
       }).catch((err) => { models.delete(c.model); console.error(err); p.failed = true; });
     } else if (ready(c.img)) {
@@ -110,12 +115,125 @@ export function start(ctx) {
     }
     return p;
   }
+  // (release 104) a face that blinks and feels: pictures of the eyes and mouth (drawn by Codex), laid over the painted face.
+  // Where on the face's picture (x, y, width, height); how the pictures lie (across, down); below `split` is the mouth, so
+  // the eyes can blink while the mouth keeps its feeling. The first, neutral, is the painted face itself.
+  const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy)_/.test(k);
+  const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
+    names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] } };
+  // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
+  // [from this far through, mouth, eyes]
+  const HAPPY = { hum: [[0.08, 'laugh'], [0.45, 'smile', 'shut'], [0.86, 'smile']], tiptoe: [[0.08, 'smile', 'shut'], [0.6, 'smile']], hair: [[0.08, 'smile'], [0.6, 'embarrassed']], stretch: [[0.1, 'laugh'], [0.62, 'happy'], [0.85, 'smile']], giggle: [[0.08, 'laugh'], [0.8, 'smile']], peek: [[0.06, 'happy'], [0.45, 'smile'], [0.8, 'wink']], swish: [[0.08, 'smile'], [0.5, 'happy'], [0.85, 'smile']] };
+  const NO_BLINK = new Set(['laugh', 'joytears', 'crying', 'hurt', 'wink', 'half', 'shut']);
+  function moodOf(root, c) {
+    const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null }, uAt: { value: new THREE.Vector4(...M.at) } };
+    const t = new THREE.TextureLoader().load(c.model.replace('.glb', '-moods.webp'), () => { u.uMoods.value = t; });
+    t.flipY = false; t.anisotropy = maxAniso;
+    let hit = null;
+    root.traverse((o) => { if (o.isMesh && (o.name === M.mesh || o.name === M.mesh.replace(/ /g, '_') || (o.userData && o.userData.name === M.mesh))) hit = o; });
+    if (!hit) return null;
+    const m = hit.material.clone();
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, u);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        uniform float uEyes, uMouth; uniform sampler2D uMoods; uniform vec4 uAt;
+        vec3 moodLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 q = (vMapUv - uAt.xy) / uAt.zw, g = vec2(${M.cols}.0, ${M.rows}.0); float k = q.y < ${M.split.toFixed(2)} ? uEyes : uMouth;
+          if (k > 0.5 && q.x > 0.002 && q.x < 0.998 && q.y > 0.002 && q.y < 0.998) {
+            vec4 f = textureGrad(uMoods, (vec2(mod(k, g.x), floor(k / g.x + 0.001)) + q) / g, dFdx(vMapUv) / uAt.zw / g, dFdy(vMapUv) / uAt.zw / g);
+            diffuseColor.rgb = mix(diffuseColor.rgb, moodLin(f.rgb), f.a); } }`);
+    };
+    m.customProgramCacheKey = () => 'mood'; hit.material = m;
+    return { u, names: M.names, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 };
+  }
+  // (release 104) thighs under a skirt: drawn as if a hand's breadth further away, so a lifted knee never shows through the
+  // cloth. Which parts (by name), and between which heights of the standing model it comes in.
+  const UNDER = { kaede: { parts: /^(Legs|Ink 112 98 94)/, low: -0.46, high: -0.36, push: 0.035 } };
+  function under(root, c) {
+    const U = UNDER[c.id]; if (!U) return;
+    const done = new Map();
+    root.traverse((o) => {
+      if (!o.isMesh || !(U.parts.test(o.name) || U.parts.test(o.material.name))) return;
+      if (!done.has(o.material)) {
+        const m = o.material.clone(); done.set(o.material, m);
+        m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+          { float k = ${U.push.toFixed(3)} * smoothstep(${U.low.toFixed(2)}, ${U.high.toFixed(2)}, position.y);
+            vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1.0 + k / length(mvPosition.xyz)), 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`); };
+        m.customProgramCacheKey = () => 'under';
+      }
+      o.material = done.get(o.material);
+    });
+  }
+  // the face for this moment: what the move feels, and a blink every few seconds. One feeling changes to the next behind
+  // half-shut eyes; a feeling that was chosen stays a little after its move.
+  function faceNow(p, dt) {
+    const m = p.mood; if (!m) return;
+    const id = (n) => Math.max(0, m.names.indexOf(n)), a = p.cur && p.once && p.acts[p.once] === p.cur ? p.cur.time / p.cur.getClip().duration : -1, mv = p.e.move;
+    let want = mv === 'walk' ? 'smile' : mv === 'run' ? 'determined' : mv === 'jump' ? 'happy' : Math.floor(p.still / 3) % 2 ? 'smile' : 'neutral', shut = false, yawn = false;
+    if (mv !== 'stand') m.holdT = 0;
+    if (a >= 0) {
+      if (p.once.startsWith('feel_')) { if (a > 0.05 && a < 0.97) { want = p.once.slice(5); m.hold = want; m.holdT = 2.5; if (want === 'smile') shut = a > 0.35 && a < 0.6; if (want === 'sleepy' && a > 0.25 && a < 0.6) yawn = true; } }
+      else if (p.once === 'wave') want = a > 0.08 && a < 0.3 ? 'smile' : a >= 0.3 && a < 0.9 ? 'happy' : want;
+      else if (p.once === 'cheer') want = a > 0.2 && a < 0.92 ? 'laugh' : want;
+      else if (p.once === 'look') want = a > 0.1 && a < 0.9 ? 'smile' : want;
+      else if (p.once === 'bow') shut = a > 0.3 && a < 0.78;
+    }
+    if (a >= 0 && p.once.startsWith('happy_') && a < 0.97) for (const [from, mouth, eyes] of HAPPY[p.once.slice(6)] || []) if (a >= from) { want = mouth; shut = eyes === 'shut'; }
+    if (a < 0 && m.holdT > 0) { m.holdT -= dt; want = m.hold; }
+    if (want !== m.to) { m.to = want; m.sw = 0.1; }
+    if (m.sw > 0) { m.sw -= dt; if (m.sw <= 0.05) m.now = m.to; } else m.now = m.to;
+    m.t += dt;
+    let eyes = m.now; const still = !NO_BLINK.has(m.now);
+    if (m.sw > 0 && still && !NO_BLINK.has(m.to)) eyes = 'half';
+    if (m.t > m.next) { const k = m.t - m.next; if (still) eyes = k < 0.05 || (k >= 0.12 && k < 0.18) ? 'half' : k < 0.12 ? 'shut' : eyes; if (k >= 0.18) { m.t = 0; m.next = 2 + Math.random() * 3.6; } }
+    if (shut) eyes = 'shut';
+    const on = !!m.u.uMoods.value; m.u.uEyes.value = on ? id(eyes) : 0; m.u.uMouth.value = on ? id(yawn ? 'o' : m.now === 'joytears' ? 'happy' : m.now) : 0;
+  }
+  // which move plays now, and how (release 104): the steps go by the ground covered, a landing, a look round after a
+  // while, a greeting; anything stops for walking, running or jumping
+  function play(p, dt) {
+    const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
+    if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greet = ''; } else p.still += dt;
+    if (e.move === 'stand') {
+      if (p.last === 'jump' && a.land) { p.once = 'land'; p.dip = 0; }
+      if (p.once && (!a[p.once] || (p.cur === a[p.once] && p.cur.time >= p.cur.getClip().duration - 0.16))) { p.once = ''; p.still = 0; }
+      if (p.greet && p.once !== 'land') { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
+      if (!p.once && p.still > p.lookAt) {
+        // the next little moment: each of them once before any comes round again, facing whoever is looking
+        if (!p.bag.length) p.bag = Object.keys(a).filter((k) => a[k] && (k.startsWith('happy_') || k === 'look')).sort(() => Math.random() - 0.5);
+        p.once = p.bag.pop() || ''; p.lookAt = 3 + Math.random() * 3;
+        if (p.once) e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw));
+      }
+    }
+    if (p.last === 'jump' && going && a.land) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
+    if (p.dip > 0) p.dip -= dt;
+    p.last = e.move;
+    const key = p.once || e.move, want = a[key] || a.walk || a.stand;
+    // one move melts into the next from wherever the last change had got to, so a change cut short never jumps
+    if (want && want !== p.cur) {
+      const gait = going && (p.cur === a.walk || p.cur === a.run); if (!want.mix) want.mix = p.cur ? 0 : 1;
+      if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : 0.22;
+    }
+    const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
+    for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
+      const m = a[k], to = m === p.cur ? 1 : m === a.land && p.dip > 0 ? 1.1 : 0, d = m.mix - to, v = m.mixV || 0, q = (v + w * d) * dt;
+      m.mixV = (v - w * q) * ex; m.mix = Math.max(0, to + (d + q) * ex);
+      if (to === 0 && m.mix < 0.004) { m.mix = 0; m.mixV = 0; m.stop(); }
+      sum += m.mix;
+    }
+    for (const k of Object.keys(a)) if (a[k] && a[k].mix) a[k].setEffectiveWeight(a[k].mix / sum);
+    if (p.cur) p.cur.timeScale = e.move === 'run' && !a.run ? 1.7 : 1;
+    if (p.c.stride) for (const k of ['walk', 'run']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
+    p.mixer.update(dt);
+  }
   const flats = new Map();
   function flat(root) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (!flats.has(m)) flats.set(m, new THREE.MeshBasicMaterial({ map: m.map, color: m.color, side: m.side }));
+      if (!flats.has(m)) flats.set(m, new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, side: m.side }));
       o.material = flats.get(m); if (o.material.map) o.material.map.anisotropy = maxAniso;
     });
   }
@@ -144,11 +262,11 @@ export function start(ctx) {
       }
     }
     if (p.model) {
-      p.model.position.y = e.z || 0; p.model.rotation.y = Math.atan2(Math.cos(e.face), Math.sin(e.face));
-      const want = p.acts[e.move] || p.acts.walk || p.acts.stand;
-      if (want && want !== p.cur) { want.reset().fadeIn(0.15).play(); if (p.cur) p.cur.fadeOut(0.15); p.cur = want; }
-      if (p.cur) p.cur.timeScale = e.move === 'run' && !p.acts.run ? 1.7 : 1;
-      p.mixer.update(dt);
+      p.model.position.y = e.z || 0; // (release 104) it turns round, quickly, rather than flipping
+      const to = Math.atan2(Math.cos(e.face), Math.sin(e.face));
+      if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
+      p.model.rotation.y = p.yaw;
+      play(p, dt); faceNow(p, dt);
     }
   }
   let people = [];
@@ -163,7 +281,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done) return;
-    people.forEach(drop); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c);
+    people.forEach(drop); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])));
   }
   makePeople();
 
@@ -233,6 +351,6 @@ export function start(ctx) {
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
   const pv = new THREE.Vector3();
-  return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy,
+  return { scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
