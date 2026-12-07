@@ -178,7 +178,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 9] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 1;
+const PEOPLE_V: u32 = 2;
 /// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
 const PEOPLE_KEY: &str = "draft_people";
 
