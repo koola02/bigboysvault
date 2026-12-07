@@ -8,11 +8,11 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=20';
-import { createGrass } from '/static/draft-grass.js?v=3';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=3';
+import { createGrass } from '/static/draft-grass.js?v=4';
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=4';
 import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=1';
 import { createPower } from '/static/draft-power.js?v=1';
-import { createBackdrop } from '/static/draft-backdrop.js?v=2';
+import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;

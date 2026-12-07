@@ -1,8 +1,8 @@
 // The Draft Game's far background (release 110): one anime painting of the Alps under a summer sky, drawn by hand all the way
 // round (GPTcode/art/backdrop_anime/alpine_360.png). It stands round the camera, so it never comes nearer, and nothing in it
 // moves. The picture runs from 8 degrees under level to 37 over it; its plain top and bottom
-// edges carry on from there. It stands SINK degrees low, so the painted hills sit just behind the game's own grass.
-const DIR = '/static/draft-backdrop/', V = 2, R = 400, LOW = -8, HIGH = 37, SINK = 3.5;
+// edges carry on from there. (release 117) Its hills stand on the game's flat horizon.
+const DIR = '/static/draft-backdrop/', V = 2, R = 400, LOW = -8, HIGH = 37, SINK = -0.2;
 // rows of the shell: the angle over level, and how far the sky deepens there
 const ROWS = [[-60, 0], [LOW, 0], [1, 0], [10, 0], [19, 0], [28, 0], [HIGH, 0], [48, 0.2], [60, 0.5], [75, 0.8], [90, 1]];
 
