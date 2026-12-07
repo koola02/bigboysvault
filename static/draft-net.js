@@ -15,7 +15,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, setPlace }) {
     busy = true; const t0 = performance.now();
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +P.z.toFixed(3), f: +P.face.toFixed(3), m: P.move, g: sent.g, emo: sent.emo }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, g: sent.g, emo: sent.emo }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { take(await r.json(), performance.now()); wait = 0; }

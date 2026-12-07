@@ -7,9 +7,9 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=19';
+import { createCameraRig } from '/static/draft-camera.js?v=20';
 import { createGrass } from '/static/draft-grass.js?v=3';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=1';
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=2';
 import { createBackdrop } from '/static/draft-backdrop.js?v=2';
 
 export function start(ctx) {
@@ -42,11 +42,11 @@ export function start(ctx) {
   // the meadow all round, and the rocks in the middle of it (a third of the map), blended into one another
   function createFloor() {
     const g = createGrass({ THREE, scene, ground, maxAniso, hole: { bd, BD } }), r = createRocky({ THREE, scene, ground, maxAniso });
-    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); }, drop: g.drop, push: r.push, clear: r.clear, height: r.height, get on() { return g.on; }, count: () => g.count() + r.count() };
+    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); }, drop: g.drop, clear: r.clear, height: r.height, get on() { return g.on; }, count: () => g.count() + r.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
   const grass = gr && !gr.builtin && gr.img ? null : createFloor();
-  if (grass && grass.push) { W.push = grass.push; W.heightAt = grass.height; }
+  if (grass) W.heightAt = grass.height;
   if (grass) grass.ready.then(() => { shMat.visible = false; }).catch((err) => console.error(err));
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
@@ -256,7 +256,7 @@ export function start(ctx) {
   }
   function update(p, yaw, pitch, dt) {
     const e = p.e, c = p.c;
-    p.root.position.set(e.x, (e.other && grass ? -grass.drop(e.x, e.y) : 0) + (grass && grass.height ? grass.height(e.x, e.y) : 0), e.y);                                   // (release 98) on the plain floor
+    p.root.position.set(e.x, e.other ? (grass ? -grass.drop(e.x, e.y) : 0) : (e.up || 0) - (e.z || 0), e.y);                                   // (release 98) on the plain floor
     if (p.sprite) {
       // (release 83, the owner: "Walls and furnitures shouldnt be passable") the picture stands UPRIGHT at the player's
       // feet, turned to the camera, and stretched by 1 / cos(pitch) so it looks the same height on screen as a picture
@@ -373,7 +373,7 @@ export function start(ctx) {
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     const shown = [...crowd.values()].filter((p) => p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
     if (grass) grass.update(people[0], view.yaw, shown);
-    if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, people[0].size * 0.75);
+    if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, (people[0].e.up || 0) + people[0].size * 0.75);
     backdrop.update(camera);
     renderer.render(scene, camera);
   }

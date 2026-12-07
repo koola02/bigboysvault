@@ -73,7 +73,7 @@ export function createCameraRig({ W, P, M, camera, opt }) {
       const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw), cp = Math.cos(cur.pitch), d = cur.dist;
       // in the air the view rises half as far as the character; right up close, all the way, so the head stays in it
       const up = 1 - 0.5 * clampR((d - LIM.dist[0]) / (CAMERA_PRESETS.outdoor.dist - LIM.dist[0]), [0, 1]);
-      const tx = P.x, ty = camY + (P.z || 0) * up + P.c.size * LIFT, tz = P.y;
+      const feet = P.up != null ? P.up : floor + (P.z || 0), tx = P.x, ty = camY + (feet - camY) * up + P.c.size * LIFT, tz = P.y;   // (release 113) smooth on and off the rocks
       out.pos.set(tx + s * cp * d, ty + Math.sin(cur.pitch) * d, tz + c * cp * d);
       const gnd = W.terrainAt(out.pos.x, out.pos.z) + 0.6; if (out.pos.y < gnd) out.pos.y = gnd;       // never in a hill
       if (W.waterAt) { const wl = W.waterAt(out.pos.x, out.pos.z); if (wl != null && out.pos.y < wl + 0.35) out.pos.y = wl + 0.35; }

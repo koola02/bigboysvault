@@ -116,7 +116,27 @@
   const WORLD = { w: 56, h: 56, x0: -42, x1: 98, y0: -42, y1: 98, floors: [], walls: [], decks: [] };
   WORLD.terrainAt = () => 0;
   WORLD.heightAt = () => 0;
-  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); if (WORLD.push) WORLD.push(e); }
+  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); }
+  // (release 113, the owner: "Make the bolders and bigger rocks walkable or jumpable") the land has heights. Round the body,
+  // anything up to STEP over the feet can be walked up; anything taller stops it, or makes it slide off a steep side. P.floor is
+  // the land under the feet, P.z how far over it they are, P.up where they are drawn (P.lag smooths the little steps).
+  const STEP = 0.34, BODY = 0.22, FALL = 0.3, RING = Array.from({ length: 12 }, (_, i) => [Math.cos((i * Math.PI) / 6) * BODY, Math.sin((i * Math.PI) / 6) * BODY]);
+  function settle(nx, ny) {                                                   // the player to (nx, ny), as far as the land lets them
+    const feet = P.floor + P.z, top = feet + STEP, e = { x: nx, y: ny }; let bad = false;
+    for (let t = 0; t < 24; t++) {
+      let px = 0, py = 0, n = 0;
+      for (const [a, b] of RING) if (WORLD.heightAt(e.x + a, e.y + b) > top) { px -= a; py -= b; n++; }
+      if (!n) break;
+      const L = Math.hypot(px, py); if (L < 1e-6) { bad = true; break; }
+      e.x += (px / L) * 0.012; e.y += (py / L) * 0.012;
+    }
+    collide(e); let h = WORLD.heightAt(e.x, e.y);
+    if (bad || h > top) { if (WORLD.heightAt(P.x, P.y) > top) return; e.x = P.x; e.y = P.y; h = WORLD.heightAt(e.x, e.y); }
+    P.x = e.x; P.y = e.y;
+    if (P.z <= 0 && P.vz <= 0 && feet - h < FALL) { P.lag += feet - h; P.floor = h; P.z = 0; }                  // on foot: up a step, or down one
+    else { if (h > feet) { P.lag += feet - h; P.z = 0; P.vz = Math.max(0, P.vz); } else P.z = feet - h; P.floor = h; }         // in the air, or off an edge
+  }
+  function land() { P.floor = WORLD.heightAt(P.x, P.y); P.z = 0; P.vz = 0; P.lag = 0; P.up = P.floor; }
 
   // ------------------------------------------------------------------ what is kept between visits
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
@@ -127,7 +147,7 @@
   const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player (release 97: no walkers)
-  const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
+  const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, floor: 0, lag: 0, up: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
 
   // ------------------------------------------------------------------ input: keys, the D-pad, Jump, Run, Select
   const keys = new Set();
@@ -226,15 +246,15 @@
       // a slow frame) could cross a thin wall in one go and come out on its far side
       const n = Math.max(1, Math.ceil((sp * dt) / 0.08)), sdt = dt / n;
       for (let k = 0; k < n; k++) {
-        P.x += ix * sp * sdt; P.y += iy * sp * sdt;
-        collide(P);
+        settle(P.x + ix * sp * sdt, P.y + iy * sp * sdt);
       }
       stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt);
     }
-    P.floor = 0;                                                        // (release 98) the plain floor
+    if (!moving) settle(P.x, P.y);                                        // (the rocks may only just have loaded; a steep side is slid off)
     if (jumpQueued && P.z <= 0) P.vz = JUMP;
     jumpQueued = false;
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
+    P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag;
     P.move = P.z > 0 ? 'jump' : moving ? (runOn() ? 'run' : 'walk') : 'stand';
     P.t += dt;
   }
@@ -367,8 +387,8 @@
   const tags = new Map();
   function emote(id) { if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=1').then((m) => {
-      net = m.startNet({ P, CHARS, stepCycle, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=2').then((m) => {
+      net = m.startNet({ P, CHARS, stepCycle, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   function stepOthers(dt) {
@@ -391,7 +411,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=45');
+      const mod = await import('/static/draft-3d.js?v=46');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
