@@ -140,11 +140,11 @@
 
   // ------------------------------------------------------------------ what is kept between visits
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
-  const opt = { grid: !!SAVED.grid, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1),   // (release 82) camera speed
+  const opt = { sound: SAVED.sound !== false, grid: !!SAVED.grid, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1),   // (release 82) camera speed
     indoorView: 'room' };   // (release 83) inside: the room camera under the ceiling, or the cut-away view
   const CAST = 101;   // (release 101) new people: the first visit after them starts as the first one (Kaede)
   let me = (SAVED.cast === CAST && CHARS.find((c) => c.id === SAVED.char)) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView, weapon: P.weapon, mode })); } catch (_) { /* private browsing */ } };
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView, weapon: P.weapon, mode, sound: opt.sound })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player (release 97: no walkers)
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, floor: 0, lag: 0, up: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
@@ -216,6 +216,10 @@
   const jumpEl = $('dgJump'), runEl = $('dgRun');
   jumpEl.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpQueued = true; jumpEl.classList.add('on'); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
+  // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
+  let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
+  import('/static/draft-sound.js?v=1').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgWeapon, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 115, the owner's drawing) Attack does what the two small buttons beside it say: the super power, which takes 20
   // seconds to come back, or the weapon in hand (with none, a push of the palm). The Weapon button shows the one in use,
   // and brings up a wheel of them all round itself, with Disarm first.
@@ -230,17 +234,19 @@
   function armPic(pic, D) { pic.style.backgroundImage = D ? `url(${ARMS.PICS.url})` : ''; pic.style.backgroundPosition = D ? `${((D.pic % 5) * 25)}% ${Math.floor(D.pic / 5) * 25}%` : ''; }
   function showWait() { const n = Math.ceil(powerIn); powerEl.classList.toggle('wait', n > 0); waitEl.hidden = n <= 0; if (n > 0) { waitEl.style.setProperty('--p', (1 - powerIn / RELOAD).toFixed(3)); if (waitEl.textContent !== String(n)) waitEl.textContent = n; } atkEl.classList.toggle('off', mode === 'power' && n > 0); }
   function setMode(v) { mode = v; keep(); showArms(); }
-  function setArm(id) { P.weapon = id; setMode('weapon'); }
+  function setArm(id) { if (id !== P.weapon) hear(id ? 'weapon_take' : 'weapon_away'); P.weapon = id; setMode('weapon'); }
   const wheel = $('dgArms'), track = el('span', 'dg-track'), slots = () => [...wheel.querySelectorAll('.dg-slot')], STEP_A = 34, MID_A = 109, SPAN_A = 62; let turn = 0, spin = 0, hold = null, wheelK = 1;
   // the wheel: each weapon 34 degrees on from the last, the ones past the ends of the arc out of sight
+  let tick = -1;
   function drawWheel() {
+    { const t = Math.round(turn); if (t !== tick) { if (tick >= 0 && !wheel.hidden) hear('wheel_tick'); tick = t; } }
     const r = armEl.getBoundingClientRect(), R = r.width * 2.02; wheelK = r.width / 50; wheel.style.left = `${r.left + r.width / 2}px`; wheel.style.top = `${r.top + r.height / 2}px`; wheel.style.setProperty('--s', `${(r.width * 1.04).toFixed(1)}px`);
     { const O = R + r.width * 0.75, I = r.width * 0.62, at = (d, q) => `${(O + Math.cos((d * Math.PI) / 180) * q).toFixed(1)}px ${(O - Math.sin((d * Math.PI) / 180) * q).toFixed(1)}px`, pts = []; for (let d = 36; d <= 182; d += 8) pts.push(at(d, O)); for (let d = 182; d >= 36; d -= 8) pts.push(at(d, I)); track.style.cssText = `width:${2 * O}px;height:${2 * O}px;left:${-O}px;top:${-O}px;clip-path:polygon(${pts.join(',')})`; }
     slots().forEach((b, i) => { const off = (i - turn) * STEP_A, fade = Math.max(0, Math.min(1, (SPAN_A + 16 - Math.abs(off)) / 16)), a = ((MID_A + off) * Math.PI) / 180; b.style.visibility = fade > 0.02 ? 'visible' : 'hidden'; b.style.opacity = fade.toFixed(2); b.style.transform = `translate(${(Math.cos(a) * R).toFixed(1)}px, ${(-Math.sin(a) * R).toFixed(1)}px) scale(${(0.7 + 0.3 * fade).toFixed(3)})`; });
   }
   const ends = () => { const n = slots().length; turn = Math.max(1.5, Math.min(n - 2.5, turn)); };
   function coast() { if (wheel.hidden || hold || Math.abs(spin) < 0.002) { spin = 0; return; } turn += spin; spin *= 0.93; const t = turn; ends(); if (t !== turn) spin = 0; drawWheel(); requestAnimationFrame(coast); }
-  function openArms() { if (!ARMS) return; closeEmos(); turn = slots().findIndex((b) => b.dataset.arm === P.weapon); ends(); spin = 0; wheel.hidden = false; $('dg').classList.add('arming'); drawWheel(); }
+  function openArms() { if (!ARMS) return; closeEmos(); turn = slots().findIndex((b) => b.dataset.arm === P.weapon); ends(); tick = -1; spin = 0; wheel.hidden = false; $('dg').classList.add('arming'); drawWheel(); }
   function closeArms() { wheel.hidden = true; hold = null; $('dg').classList.remove('arming'); }
   const angleAt = (e) => { const r = armEl.getBoundingClientRect(); return (Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - r.left - r.width / 2) * 180) / Math.PI; };
   wheel.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); hold = { id: e.pointerId, a: angleAt(e), x: e.clientX, y: e.clientY, far: 0, b: e.target.closest('.dg-slot'), t: performance.now() }; spin = 0; wheel.setPointerCapture(e.pointerId); });
@@ -261,7 +267,7 @@
   }).catch((err) => console.error(err));
   // each moment: an attack asked for in the air waits for the ground; whoever attacks stays where they are until it is done
   function stepAttack(dt) {
-    if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); }
+    if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (askFor > 0) {
       askFor -= dt; const mv = mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
       if (!armed || !mv) askFor = 0;
@@ -401,6 +407,7 @@
     if (!LIB.some((a) => a.kind === 'character')) $('dgChars').append(el('p', 'dg-empty', 'Upload characters on Game Access to play as them.'));
     const op = $('dgOpts'); op.textContent = '';
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
+    row('Sound', seg([[true, 'On'], [false, 'Off']], () => opt.sound, (v) => { opt.sound = v; if (sound) sound.changed(); }));      // (release 118)
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
     // (release 89) no "Indoor View" choice any more: indoors there is one fixed room camera (the cut-away showed the outside)
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
@@ -470,8 +477,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=50');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=51');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
@@ -497,5 +504,5 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get view3d() { return view3d; } };
+  window.__dg = { get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

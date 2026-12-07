@@ -11,7 +11,7 @@ import { createCameraRig } from '/static/draft-camera.js?v=20';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=4';
 import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=1';
-import { createPower } from '/static/draft-power.js?v=1';
+import { createPower } from '/static/draft-power.js?v=2';
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -53,7 +53,7 @@ export function start(ctx) {
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   const weapons = createWeapons({ THREE, scene, model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
-  const power = createPower({ THREE, scene, camera, maxAniso, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0) }); power.ready.catch((err) => console.error(err));
+  const power = createPower({ THREE, scene, camera, maxAniso, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (x, y) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); } }); power.ready.catch((err) => console.error(err));
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
   const gN = Math.round(W.x1 - W.x0), grid = new THREE.GridHelper(gN, gN, 0xffffff, 0xffffff); grid.material.opacity = 0.35; grid.material.transparent = true;
   grid.position.set((W.x0 + W.x1) / 2, 0.01, (W.y0 + W.y1) / 2); scene.add(grid);
@@ -382,6 +382,7 @@ export function start(ctx) {
     const shown = [...crowd.values()].filter((p) => p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
     if (grass) grass.update(people[0], view.yaw, shown);
     if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, (people[0].e.up || 0) + people[0].size * 0.75);
+    { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     weapons.step(dt);
     power.update([people[0], ...shown].filter(Boolean), dt);
     backdrop.update(camera);
