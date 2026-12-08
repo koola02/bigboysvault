@@ -528,7 +528,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=56');
+      const mod = await import('/static/draft-3d.js?v=57');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -555,5 +555,5 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { foe, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();
