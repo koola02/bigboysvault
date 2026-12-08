@@ -18,7 +18,7 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=1';      // (
 import { createSwords, CATCH } from '/static/draft-swords.js?v=1';      // (release 134) the samurai's
 import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=3';
 import { createHeal } from '/static/draft-heal.js?v=2';
-import { createCats } from '/static/draft-cats.js?v=2';      // (release 135) Felis's
+import { createCats } from '/static/draft-cats.js?v=3';      // (release 135) Felis's
 import { createBody } from '/static/draft-body.js?v=4';
 import { createHead } from '/static/draft-head.js?v=2';
 const CUTS = { attack_draw: { busy: 0.33 }, attack_cut1: { busy: 0.3 }, attack_cut2: { busy: 0.3 }, attack_cut3: { busy: 0.5 } };      // (release 125) how soon the next can follow
@@ -293,7 +293,7 @@ export function start(ctx) {
       else if (once === 'wave') want = a > 0.08 && a < 0.3 ? 'smile' : a >= 0.3 && a < 0.9 ? 'happy' : want;
       else if (once === 'cheer') want = a > 0.2 && a < 0.92 ? 'laugh' : want;
       else if (once === 'look') want = a > 0.1 && a < 0.9 ? 'smile' : want;
-      else if (p.c.id === 'felis' && once.startsWith('attack_')) { if (a > 0.03 && a < 0.96) { want = once === 'attack_power' ? 'wink' : 'laugh'; m.hold = want; m.holdT = once === 'attack_power' ? 0.2 : 0.7; } }      // (release 137, the owner's: she laughs as she fights, and winks with her super power)
+      else if (p.c.id === 'felis' && once.startsWith('attack_')) { if (a > 0.03 && a < 0.96) { want = once === 'attack_power' ? 'wink' : 'happy'; m.hold = want; m.holdT = once === 'attack_power' ? 0.2 : 0.7; } }      // (release 137, the owner's: she is happy as she fights, and winks with her super power)
       else if (m.calm && once === 'attack_power') { want = a > 0.1 && a < 0.8 ? 'determined' : want; shut = a > 0.06 && a < 0.3; }      // (release 119)
       else if (once === 'attack_power') { want = a > 0.07 && a < 0.74 ? 'determined' : a >= 0.74 && a < 0.97 ? 'smile' : want; shut = a > 0.745 && a < 0.785; }      // (release 114)
       else if (once.startsWith('attack_')) want = a > 0.06 && a < 0.82 ? 'determined' : want;      // (release 115)
@@ -304,7 +304,7 @@ export function start(ctx) {
     if (want !== m.to) { m.to = want; m.sw = 0.1; }
     if (m.sw > 0) { m.sw -= dt; if (m.sw <= 0.05) m.now = m.to; } else m.now = m.to;
     m.t += dt;
-    let eyes = m.now; const still = !NO_BLINK.has(m.now);
+    let eyes = m.now; const still = !NO_BLINK.has(m.now) && !(p.c.id === 'felis' && once && once.startsWith('attack_'));      // (release 138) her eyes stay wide and happy as she fights
     if (m.sw > 0 && still && !NO_BLINK.has(m.to)) eyes = 'half';
     if (m.t > m.next) { const k = m.t - m.next; if (still) eyes = k < 0.05 || (k >= 0.12 && k < 0.18) ? 'half' : k < 0.12 ? 'shut' : eyes; if (k >= 0.18) { m.t = 0; m.next = 2 + Math.random() * 3.6; } }
     if (shut) eyes = 'shut';
