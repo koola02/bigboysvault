@@ -1,0 +1,21 @@
+// The characters' specialties and stats (release 126, the owner's numbers, 8 Dec 2026), each out of 10. A 5 in attack, power, defense or
+// speed is what everybody had before. `art` is the super power's name, `does` what it
+// does besides the damage (or, where it doesn't hurt, the healing) that goes by the Power stat.
+// Whoever isn't listed yet has no stats to show and plays as before.
+export const STATS = {
+  kaede: { kind: ['Attacker'], health: 6, attack: 5, power: 8, defense: 5, speed: 5, art: 'Eternal Lotus Bloom', hurts: 1, does: '' },
+  russguy: { kind: ['Tank', 'Attacker'], health: 8, attack: 6, power: 6, defense: 9, speed: 4, art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' },
+  felis: { kind: ['Support'], health: 8, attack: 5, power: 8, defense: 8, speed: 5, art: 'Nine Lives Blessing', hurts: 0, does: 'Felis And Nearby Teammates' },
+  reaper: { kind: ['Assassin'], health: 5, attack: 8, power: 9, defense: 5, speed: 9, art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' },
+  ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
+};
+export const SHOWN = [['health', 'Health'], ['attack', 'Attack'], ['power', 'Power'], ['defense', 'Defense'], ['speed', 'Speed']];
+// how hard somebody hits, by weapon or by super power
+export const might = (id, power) => { const s = STATS[id]; return s ? 0.75 + 0.05 * (power ? s.power : s.attack) : 1; };
+export const POWER = 35, powerOf = (id) => Math.round(POWER * might(id, true));
+// how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
+export const taken = (id) => { const s = STATS[id]; return s ? ((1.2 - 0.04 * s.defense) * 100) / (70 + 6 * s.health) : 1; };
+// the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left
+export const slowing = (id) => (id === 'reaper' ? 3 : 0), SLOWED = 0.5;
+// how fast somebody is, beside a 5
+export const pace = (id) => { const s = STATS[id]; return s ? 1 + 0.06 * (s.speed - 5) : 1; };

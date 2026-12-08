@@ -1,10 +1,12 @@
 // Healing (release 123, the owner: "Add healing animation / Subtle"): a faint green ring at the feet and a few soft lights
 // drifting up round whoever heals. It fades in and out; nothing flashes.
-export function createHeal({ THREE, scene, drop }) {
+// (release 126) and the same in plum, sinking, round whoever is slowed
+export function createHeal({ THREE, scene, drop, dark }) {
+  const T = dark ? { in: '196,168,232', dot: '74,44,112', ring: '92,58,138', rim: '60,36,96' } : { in: '206,255,222', dot: '96,222,142', ring: '150,255,186', rim: '226,255,234' };
   const N = 20, on = new Map();
   const pic = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const dot = pic((x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.28, 'rgba(206,255,222,.95)'); g.addColorStop(0.6, 'rgba(96,222,142,.4)'); g.addColorStop(1, 'rgba(96,222,142,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
-  const hoop = pic((x) => { const g = x.createRadialGradient(64, 64, 20, 64, 64, 64); g.addColorStop(0, 'rgba(150,255,186,0)'); g.addColorStop(0.62, 'rgba(150,255,186,.28)'); g.addColorStop(0.84, 'rgba(226,255,234,.8)'); g.addColorStop(1, 'rgba(150,255,186,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
+  const dot = pic((x) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, dark ? `rgba(${T.in},1)` : 'rgba(255,255,255,1)'); g.addColorStop(0.28, `rgba(${dark ? T.dot : T.in},.95)`); g.addColorStop(0.6, `rgba(${T.dot},.4)`); g.addColorStop(1, `rgba(${T.dot},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
+  const hoop = pic((x) => { const g = x.createRadialGradient(64, 64, 20, 64, 64, 64); g.addColorStop(0, `rgba(${T.ring},0)`); g.addColorStop(0.62, `rgba(${T.ring},.28)`); g.addColorStop(0.84, `rgba(${T.rim},.8)`); g.addColorStop(1, `rgba(${T.ring},0)`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
   const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2);
   function start(p, secs) {
     let h = on.get(p); if (h) { h.left = secs; return; }
@@ -20,7 +22,7 @@ export function createHeal({ THREE, scene, drop }) {
       const e = p.e, y = (e.other ? e.z || 0 : e.up || 0) - drop(e.x, e.y), P = h.dots.geometry.attributes.position, C = h.dots.geometry.attributes.color;
       for (let i = 0; i < N; i++) {
         const u = (h.t * 0.36 + i / N) % 1, a = h.seed[i] + h.t * 0.7, r = p.size * (0.3 + 0.06 * Math.sin(i * 1.7 + h.t)) * (1 - 0.25 * u);
-        P.setXYZ(i, e.x + Math.cos(a) * r, y + p.size * (0.05 + 1.0 * u), e.y + Math.sin(a) * r); C.setW(i, Math.sin(Math.PI * u) ** 1.2 * 0.85 * h.k);
+        P.setXYZ(i, e.x + Math.cos(a) * r, y + p.size * (dark ? 0.6 * (1 - u) + 0.05 : 0.05 + 1.0 * u), e.y + Math.sin(a) * r); C.setW(i, Math.sin(Math.PI * u) ** 1.2 * 0.85 * h.k);
       }
       P.needsUpdate = C.needsUpdate = true;
       const b = 1 + 0.05 * Math.sin(h.t * 3); h.ring.position.set(e.x, y - (e.other ? 0 : e.z || 0) + 0.05, e.y); h.ring.scale.setScalar(p.size * 0.8 * b); h.ring.material.opacity = 0.6 * h.k;

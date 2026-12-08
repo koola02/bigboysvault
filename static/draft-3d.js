@@ -13,7 +13,8 @@ import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=5';
 import { createPower } from '/static/draft-power.js?v=6';
 import { createCrows } from '/static/draft-crows.js?v=4';
-import { createHeal } from '/static/draft-heal.js?v=1';
+import { might, slowing, POWER } from '/static/draft-stats.js?v=1';
+import { createHeal } from '/static/draft-heal.js?v=2';
 import { createBody } from '/static/draft-body.js?v=1';
 const CUTS = { attack_cut1: { busy: 0.46 }, attack_cut2: { busy: 0.46 }, attack_cut3: { busy: 0.95 } };      // (release 125) how soon the next can follow
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
@@ -57,12 +58,12 @@ export function start(ctx) {
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   // (release 121) hits: how hard each attack is, and the ones on their way
-  const HARM = { attack_palm: 5, attack_thrust: 10, attack_slash: 12, attack_heavy: 18, attack_aim: 10, attack_long: 14, attack_bow: 14, attack_cut1: 12, attack_cut2: 12, attack_cut3: 18, attack_power: 35 }, blows = [];
+  const HARM = { attack_palm: 5, attack_thrust: 10, attack_slash: 12, attack_heavy: 18, attack_aim: 10, attack_long: 14, attack_bow: 14, attack_cut1: 12, attack_cut2: 12, attack_cut3: 18, attack_power: POWER }, blows = [], harm = (p, mv) => (HARM[mv] || 10) * might(p.c.id, mv === 'attack_power');      // (release 126) by whose it is
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
   const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
   const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + p.size * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
   const foes = () => [target, enemy, ...crowd.values()].filter((p) => p && p.done && p.root.parent);
-  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(HARM.attack_power); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) ctx.onHit(p.k, HARM.attack_power); };
+  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(harm(by, 'attack_power')); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) { const s = slowing(by.c.id); ctx.onHit(p.k, harm(by, 'attack_power'), s); if (s && !crowd.has(p.k)) heldBack.start(p, s); } };      // (release 126) slowed
   // a blade hurts whoever it, or the sweep it leaves in the air, really touches, on any side
   const low = (q) => (q.e.other ? q.e.z || 0 : q.e.up || 0), inside = (q, at, r) => at.y > low(q) - 0.1 && at.y < low(q) + q.size + 0.1 && Math.hypot(at.x - q.e.x, at.z - q.e.y) < 0.24 + r;
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
@@ -70,7 +71,7 @@ export function start(ctx) {
     if (p !== people[0] && p !== enemy) return;
     for (const q of p === enemy ? people : foes()) if (!done.has(q.k) && sees(waist(p), q)) look: for (let i = 0; i < pts.length; i++) for (let k = 0; k < 4; k++) {
       const m = pts[i], n = pts[Math.min(i + 1, pts.length - 1)]; A.lerpVectors(m[1], n[1], k / 4); B.lerpVectors(m[0], n[0], k / 4);
-      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (p === enemy) ctx.onMine(HARM[mv]); else ctx.onHit(q.k, HARM[mv]); break look; }
+      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (p === enemy) ctx.onMine(harm(p, mv)); else ctx.onHit(q.k, harm(p, mv)); break look; }
     }
   }
   // (release 125) Russ Guy1's own sword is part of him: from its guard to its tip, as his hand carries it, while it is really swinging
@@ -90,7 +91,7 @@ export function start(ctx) {
   }
   function stepBlows(dt) {
     const p = people[0], h = p && p.hit; if (p) ownBlade(p, h, dt);
-    if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, HARM.attack_palm); } } } }
+    if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, harm(p, 'attack_palm')); } } } }
     for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of foes()) if (inside(q, b.at, 0.14)) { ctx.onHit(q.k, b.d); break; } }
   }
   // (release 124, the owner: once an attack is released its aim stays where it was, wherever the character goes) the place is fixed as
@@ -101,10 +102,11 @@ export function start(ctx) {
     if (p === enemy && people[0]) return Object.assign(new THREE.Vector3().copy(waist(people[0])), { foot: { x: P.x, z: P.y } });
     const x = p.e.x + Math.cos(p.e.face) * 13, z = p.e.y + Math.sin(p.e.face) * 13; return Object.assign(new THREE.Vector3(x, W.heightAt(x, z), z), { foot: null });
   }
-  const weapons = createWeapons({ THREE, scene, aim, clearTo, onShot: (p, wait) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: HARM[p.hit.mv] || 10 }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
+  const weapons = createWeapons({ THREE, scene, aim, clearTo, onShot: (p, wait) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
   const power = createPower({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
   const crows = createCrows({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
   const heal = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 123)
+  const heldBack = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0), dark: true });
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
   const gN = Math.round(W.x1 - W.x0), grid = new THREE.GridHelper(gN, gN, 0xffffff, 0xffffff); grid.material.opacity = 0.35; grid.material.transparent = true;
   grid.position.set((W.x0 + W.x1) / 2, 0.01, (W.y0 + W.y1) / 2); scene.add(grid);
@@ -397,6 +399,7 @@ export function start(ctx) {
       if (!p) { p = person(o.e); p.k = o.k; crowd.set(o.k, p); }
       if (p.done && !p.root.parent) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
+      if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
       if (o.hp < p.hpWas) heal.stop(p); p.hpWas = o.hp;
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
       o.shown = p.done;
@@ -474,11 +477,37 @@ export function start(ctx) {
     showEnemy(); const shown = [...crowd.values(), target, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
     if (grass) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
-    weapons.step(dt); heal.update(dt);
+    weapons.step(dt); heal.update(dt); heldBack.update(dt);
     { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper'), dt); crows.update(all, dt); }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt);
-    backdrop.update(camera);
+    backdrop.update(camera); drawStage(dt);
     renderer.render(scene, camera);
+  }
+  // (release 126) one character from the waist up, in the menu, turned with a finger. Drawn in a corner of this same picture and copied over
+  // to the menu's, before the world is drawn over it: no second 3D picture to keep in memory
+  const LIVELY = { kaede: ['wave', 'happy_hair', 'feel_wink', 'happy_giggle', 'cheer', 'happy_swish', 'feel_proud', 'happy_hum'], reaper: ['bow', 'happy_hair', 'feel_thinking', 'happy_hum', 'feel_proud'], any: ['wave', 'bow', 'cheer'] };
+  let stage = null; const sSize = new THREE.Vector2(), sScene = new THREE.Scene(), sCam = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
+  { const c = document.createElement('canvas'); c.width = 4; c.height = 128; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128); for (const [at, k] of [[0, '#6f8fd0'], [0.45, '#b7b3e0'], [0.75, '#f0cbd0'], [1, '#f5dcc0']]) g.addColorStop(at, k); x.fillStyle = g; x.fillRect(0, 0, 4, 128); sScene.background = new THREE.CanvasTexture(c); sScene.background.colorSpace = THREE.SRGBColorSpace; }
+  sScene.add(new THREE.HemisphereLight(0xffffff, 0xffffff, 2.2));
+  // (Codex's painting: an evening valley) fitted as the menu's own picture of it is: filling the space, the mountains at the bottom
+  let sBack = null; const coverBack = (a) => { const t = sBack, r = t ? t.image.width / t.image.height : 1; if (!t) return; if (a > r) { t.repeat.set(1, r / a); t.offset.set(0, 0); } else { t.repeat.set(a / r, 1); t.offset.set((1 - a / r) / 2, 0); } };
+  function show(st) { if (st && !sBack) new THREE.TextureLoader().load('/static/draft-people/stage.webp?v=1', (t) => { t.colorSpace = THREE.SRGBColorSpace; sBack = t; sScene.background = t; }); if (stage && stage.p) { const p = stage.p; p.root.removeFromParent(); away(p); } stage = st; }
+  function drawStage(dt) {
+    if (!stage) return;
+    const st = stage, cv = st.canvas, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+    if (!st.p) st.p = person({ c: st.c, x: 0, y: 0, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true });
+    const p = st.p; if (!p.done || !p.model) return;
+    if (!p.root.parent) sScene.add(p.root);
+    // (the owner: "make it with animation") one little move after another, a breath between them
+    if (!st.list) { st.list = (LIVELY[st.c.id] || LIVELY.any).filter((k) => p.acts && p.acts[k]); st.n = 0; st.gap = 0.5; }
+    if (!p.once && st.list.length && (st.gap -= dt) <= 0) { p.once = st.list[st.n++ % st.list.length]; st.gap = 1.6; if (p.mood) p.mood.holdT = 0; }
+    p.still = 0; update(p, 0, 0, dt); p.root.position.set(0, 0, 0); p.root.rotation.y = st.yaw;
+    const k = renderer.getPixelRatio(), pw = Math.round(w * k), ph = Math.round(h * k), tall = p.size * 0.58; if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    coverBack(w / h); sCam.aspect = w / h; sCam.position.set(0, p.size * 0.75, tall / 2 / Math.tan((12 * Math.PI) / 180)); sCam.lookAt(0, p.size * 0.75, 0); sCam.updateProjectionMatrix();
+    renderer.getSize(sSize); renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true); renderer.render(sScene, sCam);
+    cv.getContext('2d').drawImage(renderer.domElement, 0, renderer.domElement.height - ph, pw, ph, 0, 0, pw, ph);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, sSize.x, sSize.y);
+    if (!st.on) { st.on = true; st.ready(); }
   }
   // (release 120, the owner's circle) what everything flies at: in the middle of the screen, 35 % of the way down, as high
   // over the land there as somebody's waist, or whoever stands there; out of reach, the same place in the air
@@ -505,7 +534,7 @@ export function start(ctx) {
     pv.set(e.x, (e.z || 0) + e.c.size * 1.07 - (grass ? grass.drop(e.x, e.y) : 0), e.y).project(camera);
     return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
   }
-  return { enemy: () => enemy, strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), target: () => (target && target.done ? target.e : null), onMark: () => !!mark.who, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
+  return { show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => enemy, strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (target && target.done ? target.e : null), onMark: () => !!mark.who, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
     attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; findMark(); P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; return mv === 'attack_power' ? 2 : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };

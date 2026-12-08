@@ -260,7 +260,23 @@
   addEventListener('wheel', (e) => { if (!wheel.hidden) { e.preventDefault(); e.stopPropagation(); turn += Math.sign(e.deltaY || e.deltaX); ends(); drawWheel(); } }, { capture: true, passive: false });
   addEventListener('resize', () => { if (!wheel.hidden) drawWheel(); });
   const onWeapon = () => { setMode('weapon'); if (wheel.hidden) openArms(); else closeArms(); };
-  tap(atkEl, () => { askFor = 0.8; }); tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
+  // (release 126, the owner: "The attack button can be use to adjust camera or aim as well by pressed quick hold dragging ... After
+  // releasd, there should be no delay") let go, it attacks, at once; dragged first, it turns the camera, so the aim. Past its edge the turn keeps on
+  const atk = { id: null, x: 0, y: 0, far: 0, px: 0, py: 0, dx: 0, dy: 0 }, SLACK = 6;
+  const leans = (x, y) => { atkEl.style.setProperty('--ax', `${x.toFixed(1)}px`); atkEl.style.setProperty('--ay', `${y.toFixed(1)}px`); atkEl.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ''; };
+  atkEl.addEventListener('pointerdown', (e) => { e.preventDefault(); if (atk.id != null) return; try { atkEl.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } Object.assign(atk, { id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, far: 0, dx: 0, dy: 0 }); atkEl.classList.add('on'); });
+  atkEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== atk.id) return;
+    const dx = e.clientX - atk.px, dy = e.clientY - atk.py; atk.px = e.clientX; atk.py = e.clientY; atk.dx = e.clientX - atk.x; atk.dy = e.clientY - atk.y; atk.far = Math.max(atk.far, Math.hypot(atk.dx, atk.dy));
+    if (atk.far < SLACK) return;
+    atkEl.classList.remove('on'); atkEl.classList.add('aim'); if (view3d) view3d.look(dx, dy);
+    const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
+  });
+  const atkUp = (e) => { if (e.pointerId !== atk.id) return; atk.id = null; atkEl.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup') { askFor = 0.8; stepAttack(0); } };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) atkEl.addEventListener(ev, atkUp);
+  atkEl.addEventListener('click', (e) => { if (e.detail === 0) askFor = 0.8; });
+  function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
+  tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
   import('/static/draft-weapons.js?v=5').then((m) => {
     ARMS = m; wheel.append(track);
     for (const D of [null, ...Object.values(m.WEAPONS)]) { const b = el('button', 'dg-slot'), pic = el('span', 'dg-pic'); b.type = 'button'; b.dataset.arm = D ? D.id : ''; b.setAttribute('aria-label', D ? D.name : 'Disarm'); if (D) armPic(pic, D); else pic.classList.add('none'); b.append(pic); if (!D) b.append(el('small', null, 'Disarm')); b.addEventListener('click', (e) => { if (e.detail === 0 && !wheel.hidden) { closeArms(); setArm(b.dataset.arm); } }); b.addEventListener('focus', () => { const i = slots().indexOf(b); if (Math.abs(i - turn) > 1.5 && !hold) { turn = i; ends(); drawWheel(); } }); wheel.append(b); }
@@ -268,6 +284,7 @@
   }).catch((err) => console.error(err));
   // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
   function stepAttack(dt) {
+    stepAim(dt);
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (askFor > 0) {
       askFor -= dt; const mv = cuts ? `attack_cut${cutN + 1}` : mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
@@ -307,10 +324,13 @@
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 111) Russ Guy1 never hurries: stride cycles a second, walking and running
   const PACE = { russguy: [0.95, 1.85] };
-  const speedOf = (c, run) => PACE[c.id] && c.runStride ? PACE[c.id][run ? 1 : 0] * (run ? c.runStride : c.stride) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
+  // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (Russ Guy1 keeps his own walk)
+  let STATS = null; import('/static/draft-stats.js?v=1').then((m) => { STATS = m; }).catch((err) => console.error(err));
+  const takes = (id) => (STATS ? STATS.taken(id) : 1);
+  const speedOf = (c, run) => STATS && STATS.STATS[c.id] && !PACE[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : PACE[c.id] && c.runStride ? PACE[c.id][run ? 1 : 0] * (run ? c.runStride : c.stride) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
     const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
-    e.cyc = (e.cyc || 0) + (st ? dist / st : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
+    e.cyc = (e.cyc || 0) + (st ? Math.min(dist / st, dt * (run ? 3.3 : 2.5)) : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
   }
   let view3d = null;
   function stepPlayer(dt) {
@@ -320,6 +340,7 @@
     // (release 121) a jump with the stick pushed is a leap: on that way until the ground, even with the stick let go
     let sp = speedOf(P.c, runOn());
     if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; }
+    P.slow = Math.max(0, (P.slow || 0) - dt); if (P.slow > 0) sp *= STATS ? STATS.SLOWED : 1;                     // (release 126) held back
     const moving = ix || iy;
     if (moving) {
       const ox = P.x, oy = P.y; P.face = Math.atan2(iy, ix);
@@ -381,7 +402,7 @@
   function charCard(c) {
     const box = el('div', 'dg-person'), b = el('button', 'dg-card'); b.type = 'button'; b.setAttribute('aria-pressed', String(c === me));
     b.append(portrait(c), el('span', null, c.name), el('small', null, `${cmOf(c)} cm`));
-    b.addEventListener('click', () => { pickChar(c); $('dgChars').querySelectorAll('.dg-card').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+    b.addEventListener('click', () => showOne(c));
     box.append(b);
     if (!c.asset.builtin) { const ed = el('button', 'dg-edit', 'Edit'); ed.type = 'button'; ed.dataset.id = c.id; ed.setAttribute('aria-label', `Edit ${c.name}`); ed.addEventListener('click', () => editChar(c)); box.append(ed); }
     return box;
@@ -389,11 +410,54 @@
   let editing = null;
   // the list of characters; `back`: the one just edited, so the list comes back where it was
   function showChars(back) {
-    editing = null; $('dgMenu').classList.remove('editing');
+    editing = null; stopTurn(); $('dgMenu').classList.remove('editing');
     const ch = $('dgChars'); ch.textContent = '';
     const grid = el('div', 'dg-grid'); CHARS.forEach((c) => grid.append(charCard(c))); ch.append(grid);
     const b = back && [...ch.querySelectorAll('.dg-edit')].find((x) => x.dataset.id === back.id);
     if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); }
+  }
+  // (release 126, the owner: "When clicked show their half body picture, rotatable / Then below is their neat organized stats")
+  let turning = null;
+  function stopTurn() { if (turning && view3d) view3d.show(null); turning = null; $('dgMenu').classList.remove('one'); }
+  const svg = (box, d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="${box}" aria-hidden="true"><path d="${d}"/></svg>`; return t.content.firstChild; };
+  const STAT_HUE = { health: '#4ade80', attack: '#f87171', power: '#f59ac8', defense: '#7fb2ff', speed: '#f2c45a' }, HUE = { kaede: '#ff9ccf', reaper: '#7a5cff', russguy: '#ff8a4c', felis: '#7dffb0', ray: '#ffffff' };
+  const KIND_PIC = { Assassin: 'M20 4l-2 7-7 7-3-3 7-7zM6 13l5 5M8 16l-4 4', Attacker: 'M20 4l-9.500 9.500M20 4h-4l-8 8M20 4v4l-8 8M6 11l7 7M8.500 15.500L4 20', Support: 'M12 20C6 15.800 3 12.600 3 9c0-2.700 2-4.700 4.600-4.700C9.400 4.300 11 5.200 12 6.700c1-1.500 2.600-2.400 4.400-2.400C19 4.300 21 6.300 21 9c0 3.600-3 6.800-9 11z', Tank: 'M12 3l7.500 2.600v5.800c0 4.600-3.100 8-7.500 9.600-4.400-1.600-7.500-5-7.500-9.600V5.600z' };
+  // (the owner's order: the back arrow at the left, the picture, the name, the type, the stats, the super power)
+  function showOne(c) {
+    showChars(); editing = c; $('dgMenu').classList.add('one');
+    const ch = $('dgChars'), box = el('div', 'dg-one'), view = el('div', 'dg-turn'), cv = el('canvas'), info = el('div', 'dg-info'), name = el('div', 'dg-title'); ch.textContent = ''; ch.scrollTop = 0;
+    const no = el('button', 'dg-return'); no.type = 'button'; no.setAttribute('aria-label', 'Back'); no.innerHTML = '<svg viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="dgRet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6ff"/><stop offset=".55" stop-color="#b9c2ff"/><stop offset="1" stop-color="#7c86f0"/></linearGradient></defs><path fill="url(#dgRet)" d="M2 15 27 2l-5 9.500h24.500C55 11.500 61 17.300 61 25s-6 13-14.500 13H25l5.500-6.500H46c4.600 0 7.600-2.700 7.600-6.500s-3-6.500-7.600-6.500H22l5 9z"/></svg>';
+    view.tabIndex = 0; view.setAttribute('role', 'img'); view.setAttribute('aria-label', `${c.name}, Drag To Turn`); view.append(cv); view.style.setProperty('--m', HUE[c.id] || '#ffffff');
+    const wait = c.model && c.face ? el('img') : null; if (wait) { wait.alt = ''; wait.src = c.face; view.append(wait); }
+    const motes = el('div', 'dg-motes'); for (let i = 0; i < 12; i++) { const m = el('i'); m.style.cssText = `left:${(i * 37 + 11) % 100}%;width:${4 + (i * 5) % 7}px;animation-duration:${6 + (i * 3) % 6}s;animation-delay:${-((i * 17) % 60) / 6}s`; motes.append(m); } view.append(motes);
+    const s = STATS && STATS.STATS[c.id];
+    if (s) name.append(svg('0 0 24 24', KIND_PIC[s.kind[0]])); name.append(el('h2', null, c.name)); info.append(name);
+    if (s) {
+      const list = el('div', 'dg-stats'), art = el('div', 'dg-art'), n = STATS.powerOf(c.id); info.append(el('p', 'dg-type', s.kind.join('/')), list, art);
+      for (const [k, label] of STATS.SHOWN) { const r = el('div', 'dg-stat'), rail = el('span', 'dg-rail'), f = el('i'); r.style.setProperty('--c', STAT_HUE[k]); f.style.width = `${s[k] * 10}%`; rail.setAttribute('role', 'img'); rail.setAttribute('aria-label', `${s[k]} Of 10`); rail.append(f); r.append(el('span', null, label), rail); list.append(r); }
+      art.append(el('small', null, 'Super Power'), el('b', null, s.art), el('p', null, `${n} ${s.hurts ? 'Damage' : 'Healing'}${s.does ? ` · ${s.does}` : ''}`));
+    }
+    const yes = el('button', 'dg-go', c === me ? 'Playing' : 'Play'); yes.type = 'button';
+    no.addEventListener('click', () => showChars(c)); yes.addEventListener('click', () => { if (c !== me) pickChar(c); closeMenu(); });
+    box.append(view, no, info, yes); ch.append(box); yes.focus({ preventScroll: true });
+    const t = turning = { c, canvas: cv, yaw: 0, ready: () => { if (wait) wait.remove(); } };
+    if (c.model) { if (view3d) view3d.show(t); } else requestAnimationFrame(function live() { if (t !== turning) return; drawTurn(t); requestAnimationFrame(live); });
+    const turn = (a) => { t.yaw += a; }; let held = null;
+    view.addEventListener('pointerdown', (e) => { held = { id: e.pointerId, x: e.clientX }; view.setPointerCapture(e.pointerId); });
+    view.addEventListener('pointermove', (e) => { if (held && e.pointerId === held.id) { turn((e.clientX - held.x) * 0.012); held.x = e.clientX; } });
+    for (const ev of ['pointerup', 'pointercancel']) view.addEventListener(ev, () => { held = null; });
+    view.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turn(e.key === 'ArrowLeft' ? -0.3 : 0.3); } });
+  }
+  // a character that is still pictures: the one nearest to how far it is turned, breathing
+  function drawTurn(t) {
+    const { c, canvas: cv } = t; if (!ready(c.img)) return;
+    const k = Math.min(devicePixelRatio || 1, 2), W = Math.round(cv.clientWidth * k), H = Math.round(cv.clientHeight * k); if (!W || !H) return;
+    if (!t.ends) {
+      const f = frameOf(c, 'down', 'stand', 0), th = 200, tw = Math.max(1, Math.round((th * f.sw) / f.sh)), a = canvas(tw, th), g = a.getContext('2d', { willReadFrequently: true }); g.drawImage(c.img, f.sx, f.sy, f.sw, f.sh, 0, 0, tw, th);
+      const d = g.getImageData(0, 0, tw, th).data; let hi = th, lo = 0; for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (d[(y * tw + x) * 4 + 3] > 100) { hi = Math.min(hi, y); lo = y; } t.ends = [hi / th, lo / th];
+    }
+    const f = frameOf(c, dirOfAngle(Math.PI / 2 - t.yaw), 'stand', 0), tall = t.ends[1] - t.ends[0], sc = H / (tall * 0.58 * f.sh), w = f.sw * sc, h = f.sh * sc; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.imageSmoothingQuality = 'high';
+    const in_ = Math.sin(performance.now() / 620); x.translate(W / 2, H); x.scale(1 + 0.004 * in_, 1 + 0.008 * in_); x.translate(0, (-t.ends[0] + tall * 0.03) * h - H); if (f.flip) x.scale(-1, 1); x.drawImage(c.img, f.sx, f.sy, f.sw, f.sh, -w / 2, 0, w, h);
   }
   function editChar(c) {
     editing = c; $('dgMenu').classList.add('editing');
@@ -432,7 +496,7 @@
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
   function openMenu() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
-  function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
+  function closeMenu() { $('dgMenu').hidden = true; editing = null; stopTurn(); $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
   document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => {
@@ -472,8 +536,8 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=4').then((m) => {
-      net = m.startNet({ P, CHARS, stepCycle, onHurt: (d) => hurt(P, d), setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=5').then((m) => {
+      net = m.startNet({ P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -481,15 +545,15 @@
   // of it is gone (until the next patch, when that is the end of them)
   const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, bars = new Map(), myBar = $('dgHealth'), aimEl = $('dgAim');
   P.hp = FULL; P.hurtT = 99; P.down = false;
-  function hurt(u, d) { if (u === P) { if (P.down) return; stopHeal(); } u.hp = Math.max(0, u.hp - d); u.hurtT = 0; }
+  function hurt(u, d, id) { if (u === P) { if (P.down) return; stopHeal(); } u.hp = Math.max(0, u.hp - d * takes(id)); u.hurtT = 0; }
   function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
   function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
   function mendMine(dt) { P.hurtT += dt; if (P.hp <= 0) P.down = true; if (P.down && P.hurtT > 2) { P.hp = Math.min(FULL, P.hp + 45 * dt); if (P.hp >= FULL) P.down = false; } }
   // (release 123) the enemy: hits from her
   let enemy = null;
-  const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d); };
-  function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=1').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
-  function onHit(k, d) { if (k === 'enemy') { hurt(enemy.st, d); enemy.st.show = 4; } else if (k === 'target') { hurt(foe, d); foe.show = 4; } else if (net) net.hit(k, d); }
+  const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
+  function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=2').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
+  function onHit(k, d, slow) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; } else if (k === 'target') { hurt(foe, d); foe.show = 4; } else if (net) net.hit(k, d, slow); }
   function bar(k, u, at, e, dt) {
     u.show = Math.max(0, u.show - dt); let b = bars.get(k);
     if (!u.show || !at) { if (b) b.style.opacity = '0'; return; }
@@ -530,7 +594,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=58');
+      const mod = await import('/static/draft-3d.js?v=59');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

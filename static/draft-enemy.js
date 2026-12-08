@@ -6,13 +6,13 @@ const FIGHT = [{ move: 'attack_long', weapon: 'rifle', near: 4, far: 9, times: 2
 
 export function createEnemy({ c, P, W, speedOf, stepCycle }) {
   const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true, weapon: '' };
-  const st = { hp: 100, hurtT: 99, show: 0 };                         // her health, as every other's (static/draft-game.js)
+  const st = { hp: 100, hurtT: 99, show: 0, slow: 0 };                         // her health, as every other's (static/draft-game.js)
   let on = false, n = 0, left = 0, wait = 0, busy = 0, tired = 0, back = false, trying = 0;
   const gap = (x, y) => Math.hypot(x - e.x, y - e.y), ground = () => W.heightAt(e.x, e.y);
   function plan(k) { n = ((k % FIGHT.length) + FIGHT.length) % FIGHT.length; left = FIGHT[n].times; wait = 0.9; trying = 0; e.weapon = FIGHT[n].weapon; }
   // a step towards (x, y), or away from it, round whatever is too tall to step up
   function go(x, y, run, dt, off) {
-    const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * dt;
+    const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * (st.slow > 0 ? 0.5 : 1) * dt;
     for (const s of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
       const a = a0 + s, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d;
       if (W.heightAt(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > ground() + STEP || nx < W.x0 + 1 || nx > W.x1 - 1 || ny < W.y0 + 1 || ny > W.y1 - 1) continue;
@@ -23,7 +23,7 @@ export function createEnemy({ c, P, W, speedOf, stepCycle }) {
   // each moment: where she goes, and the attack she begins now, if any
   function step(dt, p) {
     e.t += dt; e.move = 'stand'; let mv = '';
-    const d = gap(P.x, P.y), calm = P.hp <= 0 || P.down || st.hp <= 0 || tired > 0; busy -= dt; tired = Math.max(0, tired - dt);
+    const d = gap(P.x, P.y), calm = P.hp <= 0 || P.down || st.hp <= 0 || tired > 0; busy -= dt; st.slow = Math.max(0, st.slow - dt); tired = Math.max(0, tired - dt);
     if (st.hp <= 0) tired = 6; else if (P.down) tired = 3;                                         // beaten: a rest
     if (on && (calm || Math.hypot(P.x - HOME.x, P.y - HOME.y) > GIVE_UP)) { on = false; back = true; }
     if (!on && !calm && (d < SEE || st.hurtT < 0.5) && Math.hypot(P.x - HOME.x, P.y - HOME.y) < GIVE_UP) { on = true; back = false; plan(0); }
