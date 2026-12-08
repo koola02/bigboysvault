@@ -170,6 +170,7 @@
     if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets, #dgArms, .dg-btns')) return;
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !($('dgEmos').hidden && $('dgArms').hidden)) return; e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
+    if (k === 'h' && !e.repeat) { startHeal(); return; }
     if (armed && !e.repeat) { if (k === 'f') { askFor = 0.8; return; } if (k === 'g') { closeArms(); setMode(mode === 'power' ? 'weapon' : 'power'); return; } if (k === 'x') { if ($('dgArms').hidden) { setMode('weapon'); openArms(); } else closeArms(); return; } }
     if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
@@ -275,10 +276,24 @@
     }
     if (P.busy > 0) { P.busy -= dt; if (P.busy <= 0) atkEl.classList.remove('busy'); }
   }
+  // (release 123, the owner) Heal: over five seconds, back comes 30 % of the health that is gone; a hit stops it. Ready again after 30 seconds
+  const healEl = $('dgHeal'), healWait = $('dgHealWait'), HEAL_AGAIN = 30, HEAL_LONG = 5, HEAL_PART = 0.3; let healIn = 0;
+  P.healing = null;
+  function startHeal() {
+    if (healIn > 0 || P.down || P.hp <= 0 || P.hp >= FULL || !view3d || worldLoading) return;
+    const part = (FULL - P.hp) * HEAL_PART; P.healing = { left: part, rate: part / HEAL_LONG }; healIn = HEAL_AGAIN; view3d.heal(HEAL_LONG); hear('power_ready', { vol: 0.7, rate: 0.8 }); if (net) net.emote('heal');
+  }
+  function stopHeal() { if (!P.healing) return; P.healing = null; if (view3d) view3d.heal(0); }
+  function stepHeal(dt) {
+    if (P.healing) { const h = P.healing, d = Math.min(h.left, h.rate * dt); P.hp = Math.min(FULL, P.hp + d); h.left -= d; if (h.left <= 1e-6 || P.hp >= FULL) P.healing = null; }
+    healIn = Math.max(0, healIn - dt); const n = Math.ceil(healIn); healWait.hidden = n <= 0; healEl.classList.toggle('off', n <= 0 && P.hp >= FULL);
+    if (n > 0) { healWait.style.setProperty('--p', (1 - healIn / HEAL_AGAIN).toFixed(3)); if (healWait.textContent !== String(n)) healWait.textContent = n; }
+  }
+  tap(healEl, startHeal);
   function setRun(v) { runToggle = v; runEl.setAttribute('aria-pressed', String(v)); }
   runEl.addEventListener('click', () => setRun(!runToggle));
   $('dgSelect').addEventListener('click', openMenu);
-  for (const b of [jumpEl, runEl, atkEl, powerEl, armEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
+  for (const b of [jumpEl, runEl, healEl, atkEl, powerEl, armEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ------------------------------------------------------------------ the player moves (map squares; 3D World turns the D-pad by its camera)
   const WALK = 3.2, RUN = 6.2, JUMP = 7.4, GRAV = 24;
@@ -459,14 +474,20 @@
       net = m.startNet({ P, CHARS, stepCycle, onHurt: (d) => hurt(P, d), setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
-  // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. Left
-  // alone for five seconds, it comes back by itself
+  // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
+  // target's and the enemy's come back by themselves; this player's own only with Heal (release 123), or all of it after the last
+  // of it is gone (until the next patch, when that is the end of them)
   const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, bars = new Map(), myBar = $('dgHealth'), aimEl = $('dgAim');
-  P.hp = FULL; P.hurtT = 99;
-  function hurt(u, d) { u.hp = Math.max(0, u.hp - d); u.hurtT = 0; }
+  P.hp = FULL; P.hurtT = 99; P.down = false;
+  function hurt(u, d) { if (u === P) { if (P.down) return; stopHeal(); } u.hp = Math.max(0, u.hp - d); u.hurtT = 0; }
   function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
   function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
-  function onHit(k, d) { if (k === 'target') { hurt(foe, d); foe.show = 4; } else if (net) net.hit(k, d); }
+  function mendMine(dt) { P.hurtT += dt; if (P.hp <= 0) P.down = true; if (P.down && P.hurtT > 2) { P.hp = Math.min(FULL, P.hp + 45 * dt); if (P.hp >= FULL) P.down = false; } }
+  // (release 123) the enemy: hits from her
+  let enemy = null;
+  const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d); };
+  function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=1').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
+  function onHit(k, d) { if (k === 'enemy') { hurt(enemy.st, d); enemy.st.show = 4; } else if (k === 'target') { hurt(foe, d); foe.show = 4; } else if (net) net.hit(k, d); }
   function bar(k, u, at, e, dt) {
     u.show = Math.max(0, u.show - dt); let b = bars.get(k);
     if (!u.show || !at) { if (b) b.style.opacity = '0'; return; }
@@ -475,26 +496,30 @@
     const far = Math.hypot(e.x - P.x, e.y - P.y); b.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, 0) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
   }
   function stepHealth(dt) {
-    mend(P, dt); mend(foe, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
+    mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
     const t = view3d.target(); if (t) bar('target', foe, view3d.over(t), t, dt);
+    const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
     const D = ARMS && ARMS.WEAPONS[P.weapon]; opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (mode === 'power' || !!(D && ARMS.MOVES[D.move].fire));
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); }
+  }
+  // a name over somebody's head, unless they are too far off or out of sight
+  function tagOf(k, name, e, at, more) {
+    const far = Math.hypot(e.x - P.x, e.y - P.y); let t = tags.get(k); if (!at || far > 17) { if (t) { t.remove(); tags.delete(k); } return false; }
+    if (!t) { t = el('span', more ? `dg-name ${more}` : 'dg-name'); $('dgNames').append(t); tags.set(k, t); }
+    if (t.textContent !== name) t.textContent = name;
+    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
   }
   function stepOthers(dt) {
     if (!net || !view3d) return;
     net.update(dt); const list = net.others(); view3d.showOthers(list);
     for (const o of list) bar(o.k, o, o.shown && view3d.over(o.e), o.e, dt);
-    for (const [k, b] of bars) if (k !== 'target' && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
+    for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set();
     for (const o of list) {
-      const at = view3d.over(o.e), far = Math.hypot(o.e.x - P.x, o.e.y - P.y); if (!at || far > 17 || !o.shown) continue;
-      seen.add(o.k); let t = tags.get(o.k);
-      if (!t) { t = el('span', 'dg-name'); $('dgNames').append(t); tags.set(o.k, t); }
-      if (t.textContent !== o.name) t.textContent = o.name;
-      t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
+      if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e))) seen.add(o.k);
     }
-    for (const [k, t] of tags) if (!seen.has(k)) { t.remove(); tags.delete(k); }
+    for (const [k, t] of tags) if (k !== 'enemy' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
@@ -503,15 +528,15 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=55');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=56');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
     const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; worldLoading = true;
     hint.textContent = 'Loading';
     await view3d.worldReady;
-    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; startTogether();
+    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; startTogether(); startEnemy();
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
@@ -519,7 +544,7 @@
   let last = performance.now(), worldLoading = false;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if ($('dgMenu').hidden && !worldLoading) stepPlayer(dt); else jumpQueued = false;
+    if ($('dgMenu').hidden && !worldLoading) { stepPlayer(dt); if (enemy && view3d) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
     if (view3d) { stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
     requestAnimationFrame(loop);
   }
@@ -530,5 +555,5 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

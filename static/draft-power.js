@@ -58,9 +58,9 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
       else bit('spark', e.x + Math.cos(A) * rnd(0.35, 0.8), up + rnd(0, 0.3), e.y + Math.sin(A) * rnd(0.35, 0.8), 0, rnd(1.2, 2.6), 0, rnd(0.4, 0.75), rnd(0.07, 0.16)); }
   }
   function fire(p, c) {
-    const to = aim(p).clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
+    const at = aim(p), foot = at.foot && { ...at.foot }, to = at.clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
     const s = { x: c.hands.x, y: c.hands.y + drop(c.hands.x, c.hands.z), z: c.hands.z, dx: d.x, dz: d.z, t: 0, dots: 0, lotus: c.lotus, glow: c.glow, flash: sprite('spark', 13), hoop: ring(false), at: c.hands.clone() };
-    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = aim(p).foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s);
+    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s);
     for (let i = 0; i < 14; i++) { const A = rnd(0, 6.28), r = rnd(1, 3); bit('petal', s.x, s.y, s.z, d.x * rnd(1, 4) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(1, 4) + Math.cos(A) * r * d.x, rnd(0.5, 1), rnd(0.08, 0.14), { drag: 2.2, fall: 0.8 }); }
   }
   // (release 120, the owner's drawing) the hit in the middle, on whoever stands there; the blossom open above them; and round

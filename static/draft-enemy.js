@@ -1,0 +1,47 @@
+// The enemy (release 123, the owner: "Can you show a target/enemy attacking me? Power, meelee and ranged"): she stands by the
+// practice target. Come near, or hit her, and she fights: a shot, then her sword close up, then her super power, over and over.
+// Go far off and she walks back. Everything she does can be run or jumped away from, or hidden from behind a rock.
+const HOME = { x: 32.2, y: 23.4 }, SEE = 7.5, GIVE_UP = 13, STEP = 0.34;
+const FIGHT = [{ move: 'attack_long', weapon: 'rifle', near: 4, far: 9, times: 2 }, { move: 'attack_slash', weapon: 'katana', near: 0.7, far: 0.95, times: 2 }, { move: 'attack_power', weapon: 'katana', near: 3.6, far: 8, times: 1 }];
+
+export function createEnemy({ c, P, W, speedOf, stepCycle }) {
+  const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true, weapon: '' };
+  const st = { hp: 100, hurtT: 99, show: 0 };                         // her health, as every other's (static/draft-game.js)
+  let on = false, n = 0, left = 0, wait = 0, busy = 0, tired = 0, back = false, trying = 0;
+  const gap = (x, y) => Math.hypot(x - e.x, y - e.y), ground = () => W.heightAt(e.x, e.y);
+  function plan(k) { n = ((k % FIGHT.length) + FIGHT.length) % FIGHT.length; left = FIGHT[n].times; wait = 0.9; trying = 0; e.weapon = FIGHT[n].weapon; }
+  // a step towards (x, y), or away from it, round whatever is too tall to step up
+  function go(x, y, run, dt, off) {
+    const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * dt;
+    for (const s of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+      const a = a0 + s, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d;
+      if (W.heightAt(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > ground() + STEP || nx < W.x0 + 1 || nx > W.x1 - 1 || ny < W.y0 + 1 || ny > W.y1 - 1) continue;
+      e.x = nx; e.y = ny; e.face = a; e.move = run ? 'run' : 'walk'; stepCycle(e, d, run, dt); return true;
+    }
+    return false;
+  }
+  // each moment: where she goes, and the attack she begins now, if any
+  function step(dt, p) {
+    e.t += dt; e.move = 'stand'; let mv = '';
+    const d = gap(P.x, P.y), calm = P.hp <= 0 || P.down || st.hp <= 0 || tired > 0; busy -= dt; tired = Math.max(0, tired - dt);
+    if (st.hp <= 0) tired = 6; else if (P.down) tired = 3;                                         // beaten: a rest
+    if (on && (calm || Math.hypot(P.x - HOME.x, P.y - HOME.y) > GIVE_UP)) { on = false; back = true; }
+    if (!on && !calm && (d < SEE || st.hurtT < 0.5) && Math.hypot(P.x - HOME.x, P.y - HOME.y) < GIVE_UP) { on = true; back = false; plan(0); }
+    if (on && busy <= 0) {
+      const F = FIGHT[n]; trying += dt;
+      if (d > F.far) go(P.x, P.y, true, dt, false);
+      else if (d < F.near && trying < 2.2 && go(P.x, P.y, true, dt, true)) { /* a little room first */ }
+      else {
+        e.face = Math.atan2(P.y - e.y, P.x - e.x); wait -= dt;
+        if (wait <= 0 && p && p.done && p.acts && p.acts[F.move]) { mv = F.move; busy = mv === 'attack_power' ? 2.6 : mv === 'attack_long' ? 1.6 : 1.15; wait = 0.35; if (--left <= 0) { const k = n + 1, w = busy; plan(k); e.weapon = F.weapon; busy = w; wait = 1.3; } }
+      }
+      if (trying > 7) plan(n + 1);                                     // can't get there: something else
+    } else if (on) { if (d > 0.2) e.face = Math.atan2(P.y - e.y, P.x - e.x); } else if (back) {
+      if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, false, dt, false)) { back = false; e.face = Math.PI / 2; e.weapon = ''; }
+    } else e.weapon = '';
+    if (busy <= 0 && on) e.weapon = FIGHT[n].weapon;
+    e.z += (ground() - e.z) * (1 - Math.exp(-dt * 14));
+    return mv;
+  }
+  return { e, st, step, info: () => ({ on, n: FIGHT[n].move, busy, left, x: e.x, y: e.y, hp: st.hp, move: e.move }) };
+}

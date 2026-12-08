@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Draft Game · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=12">
+<link rel="stylesheet" href="/static/draft-game.css?v=13">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -32,6 +32,7 @@
   <div class="dg-stick" id="dgPad" aria-label="Joystick" role="group"><span class="dg-stick-knob" id="dgKnob" aria-hidden="true"></span></div>
   <div class="dg-greets" id="dgGreets" hidden><button type="button" class="dg-greet" id="dgEmo" aria-haspopup="dialog" aria-expanded="false" aria-controls="dgEmos" aria-label="Emotions"></button></div>
   <div class="dg-btns">
+    <button type="button" class="dg-b dg-heal" id="dgHeal" aria-label="Heal"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M12 20.500C6.200 16.300 3 13 3 9.300 3 6.500 5.100 4.500 7.700 4.500c1.700 0 3.300.9 4.300 2.400 1-1.500 2.600-2.400 4.300-2.400C18.900 4.500 21 6.500 21 9.300c0 3.700-3.200 7-9 11.200z"/><path class="c" d="M12 8.600v7M8.500 12.100h7"/></svg><span class="dg-wait" id="dgHealWait" hidden></span></button>
     <button type="button" class="dg-b dg-run" id="dgRun" aria-label="Run" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.3" cy="3.9" r="2.3"/><path d="M13.6 8.2 10.4 13l3.5 2.6-.6 5.2M10.6 12.8l-1.7 3.8-5 .3M13.4 8.300 9.300 8.100 6.900 11.300M13.600 8.500l2.600 3.200 3.600-.4"/></svg></button>
     <button type="button" class="dg-b dg-jump" id="dgJump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2.300"/><path d="M5.500 4.200 8.800 8.600h6.400l3.300-4.400M12 8.800v4.700M12 13.500l-3.700 1.600.9 3.800M12 13.500l3.700 1.600-.9 3.800"/><path d="M7.500 22.300h9"/></svg></button>
     <button type="button" class="dg-b dg-attack" id="dgAttack" aria-label="Attack" hidden><span class="dg-pic" id="dgAttackPic" aria-hidden="true"></span></button>
@@ -61,6 +62,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=59"></script>
+<script src="/static/draft-game.js?v=60"></script>
 </body>
 </html>
