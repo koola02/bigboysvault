@@ -5,7 +5,7 @@
 export const STATS = {
   kaede: { kind: ['Attacker'], health: 6, attack: 5, power: 8, defense: 5, speed: 5, art: 'Eternal Lotus Bloom', hurts: 1, does: '' },
   russguy: { kind: ['Tank', 'Attacker'], health: 7, attack: 6, power: 7, defense: 8, speed: 4, art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' },
-  felis: { kind: ['Support'], health: 8, attack: 5, power: 8, defense: 8, speed: 6, art: 'Nine Lives Blessing', hurts: 0, does: 'Felis And Nearby Teammates' },
+  felis: { kind: ['Support'], health: 8, attack: 5, power: 8, defense: 8, speed: 6, art: 'Nine Lives Blessing', hurts: 0, gives: '60% Healing For A Teammate', does: 'Slows An Enemy For 5 Seconds' },
   reaper: { kind: ['Assassin'], health: 5, attack: 8, power: 9, defense: 5, speed: 9, art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' },
   ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
 };

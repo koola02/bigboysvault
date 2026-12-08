@@ -226,6 +226,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-heal.off { filter: grayscale(.75) brightness(.8); }
 .dg-heal .dg-wait { background: conic-gradient(rgba(95,217,139,.55) calc(var(--p, 0) * 360deg), transparent 0), rgba(13,18,32,.55); }
 .dg-name.foe { background: rgba(150,28,34,.72); }
+.dg-name.mate { background: rgba(22,112,66,.75); }
 /* (release 119) the Mourning Reaper's power is her crows */
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
 .swords .dg-lotus { background-image: url(/static/draft-swords/icon.webp?v=1); }

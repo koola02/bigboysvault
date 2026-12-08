@@ -167,7 +167,7 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
     ("kaede", "Kaede Tachibana", 0, ["down", "none", "none", "none", "none"]),
     ("russguy", "Russ Guy1", 0, ["down", "none", "none", "none", "none"]),
-    ("felis", "Felis", 298, ["down", "down-left", "left", "up-left", "up"]),
+    ("felis", "Felis", 0, ["down", "none", "none", "none", "none"]),
     ("reaper", "Mourning Reaper", 0, ["down", "none", "none", "none", "none"]),
     ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
     ("heroine", "Chic Heroine", 294, ["down", "down-right", "left", "up", "right"]),
@@ -179,18 +179,21 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 17;
+const PEOPLE_V: u32 = 18;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 const KAEDE_STEPS: (f64, f64) = (0.7555, 1.6264);
 /// Russ Guy1's, a slower and longer stride (release 111; 3d/out/russguy/aura).
 const RUSS_STEPS: (f64, f64) = (0.786, 1.761);
 /// The Mourning Reaper's, short quiet steps under a long skirt (release 119; 3d/out/reaper2/anim).
 const REAPER_STEPS: (f64, f64) = (0.5066, 1.0818);
+/// Felis's, light quick steps (release 135; 3d/out/felis/anim).
+const FELIS_STEPS: (f64, f64) = (0.4696, 1.0175);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
         "russguy" => RUSS_STEPS,
         "reaper" => REAPER_STEPS,
+        "felis" => FELIS_STEPS,
         _ => KAEDE_STEPS,
     }
 }

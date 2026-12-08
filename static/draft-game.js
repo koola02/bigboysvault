@@ -219,7 +219,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=7').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=8').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgWeapon, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 115, the owner's drawing) Attack does what the two small buttons beside it say: the super power, which takes 20
   // seconds to come back, or the weapon in hand (with none, a push of the palm). The Weapon button shows the one in use,
@@ -280,7 +280,7 @@
   atkEl.addEventListener('click', (e) => { if (e.detail === 0) askFor = 0.8; });
   function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
   tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
-  import('/static/draft-weapons.js?v=7').then((m) => {
+  import('/static/draft-weapons.js?v=8').then((m) => {
     ARMS = m; wheel.append(track);
     for (const D of [null, ...Object.values(m.WEAPONS)]) { const b = el('button', 'dg-slot'), pic = el('span', 'dg-pic'); b.type = 'button'; b.dataset.arm = D ? D.id : ''; b.setAttribute('aria-label', D ? D.name : 'Disarm'); if (D) armPic(pic, D); else pic.classList.add('none'); b.append(pic); if (!D) b.append(el('small', null, 'Disarm')); b.addEventListener('click', (e) => { if (e.detail === 0 && !wheel.hidden) { closeArms(); setArm(b.dataset.arm); } }); b.addEventListener('focus', () => { const i = slots().indexOf(b); if (Math.abs(i - turn) > 1.5 && !hold) { turn = i; ends(); drawWheel(); } }); wheel.append(b); }
     if (P.weapon && !m.WEAPONS[P.weapon]) P.weapon = ''; if (!m.WEAPONS[ownArm]) ownArm = 'katana'; showArms();
@@ -326,7 +326,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=2').then((m) => { STATS = m; }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=3').then((m) => { STATS = m; }).catch((err) => console.error(err));
   const takes = (id) => (STATS ? STATS.taken(id) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
@@ -437,7 +437,7 @@
     if (s) {
       const list = el('div', 'dg-stats'), art = el('div', 'dg-art'), n = STATS.powerOf(c.id); info.append(el('p', 'dg-type', s.kind.join('/')), list, art);
       for (const [k, label] of STATS.SHOWN) { const r = el('div', 'dg-stat'), rail = el('span', 'dg-rail'), f = el('i'); r.style.setProperty('--c', STAT_HUE[k]); f.style.width = `${s[k] * 10}%`; rail.setAttribute('role', 'img'); rail.setAttribute('aria-label', `${s[k]} Of 10`); rail.append(f); r.append(el('span', null, label), rail); list.append(r); }
-      art.append(el('small', null, 'Super Power'), el('b', null, s.art), el('p', null, `${n} ${s.hurts ? 'Damage' : 'Healing'}${s.does ? ` · ${s.does}` : ''}`));
+      art.append(el('small', null, 'Super Power'), el('b', null, s.art), el('p', null, `${s.gives || `${n} ${s.hurts ? 'Damage' : 'Healing'}`}${s.does ? ` · ${s.does}` : ''}`));
     }
     const yes = el('button', 'dg-go', c === me ? 'Playing' : 'Play'); yes.type = 'button';
     no.addEventListener('click', () => showChars(c)); yes.addEventListener('click', () => { if (c !== me) pickChar(c); closeMenu(); });
@@ -538,7 +538,7 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=6').then((m) => {
+    import('/static/draft-net.js?v=7').then((m) => {
       net = m.startNet({ P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
@@ -556,6 +556,15 @@
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
   function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=3').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (net) net.hit(k, d, slow, away); }
+  // (release 135) Felis's cats: the white one gives back 60 % of a full bar over five seconds; the black one slows, and hurts a little
+  const pal = { hp: 30, show: 9, calm: 0, got: 0 }; let claw = 0;
+  function onCat(k, kind, dt) {
+    if (kind === 'white') { if (k === 'mate') { pal.hp = Math.min(FULL, pal.hp + (60 / 5) * dt); pal.calm = 4; } return; }
+    if (k === 'enemy' && enemy) enemy.st.slow = Math.max(enemy.st.slow, 0.2);
+    if ((claw += dt) >= 0.8) { claw = 0; onHit(k, 2); }
+  }
+  // the teammate stands there hurt, so there is something to heal: left alone, the hurt comes back
+  function stepPal(dt) { pal.show = 9; pal.calm = Math.max(0, pal.calm - dt); if (!pal.calm && pal.hp > 30) pal.hp = Math.max(30, pal.hp - 9 * dt); }
   // (release 134) the target, thrown back, comes back to its place by itself a little later
   function stepFoe(t, dt) {
     if (!foe.home) { foe.home = [t.x, t.y]; foe.wait = 0; }
@@ -573,6 +582,7 @@
   function stepHealth(dt) {
     mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
     const t = view3d.target(); if (t) stepFoe(t, dt); if (t) bar('target', foe, view3d.over(t), t, dt);
+    const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', 'Teammate', m, at, 'mate'); }
     const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
     const D = ARMS && ARMS.WEAPONS[P.weapon]; opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (mode === 'power' || !!(!cuts && D && ARMS.MOVES[D.move].fire));
@@ -589,12 +599,12 @@
     if (!net || !view3d) return;
     net.update(dt); const list = net.others(); view3d.showOthers(list);
     for (const o of list) bar(o.k, o, o.shown && view3d.over(o.e), o.e, dt);
-    for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
+    for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set();
     for (const o of list) {
       if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e))) seen.add(o.k);
     }
-    for (const [k, t] of tags) if (k !== 'enemy' && !seen.has(k)) { t.remove(); tags.delete(k); }
+    for (const [k, t] of tags) if (k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
   $('dgRetry').addEventListener('click', () => { $('dgFail').hidden = true; const im = me.img; if (im && im.complete && !im.naturalWidth) pics.delete(me.asset.url); if (view3d) view3d.retry(); });
@@ -603,8 +613,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=66');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=67');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onCaught: () => { P.slow = Math.max(P.slow || 0, 0.2); }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
@@ -630,5 +640,5 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { foe, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { foe, pal, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

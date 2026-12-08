@@ -54,6 +54,8 @@ pub struct Live {
     pub slow: Vec<u32>,
     /// Whom it has just thrown back (release 134), and how far, east and south.
     pub push: Vec<(u32, f64, f64)>,
+    /// Whom its character's spirit cat is tied to (release 135): another's number, 0 nobody, less than 0 somebody every game has.
+    pub ct: i64,
     /// The game is closing.
     pub bye: bool,
 }
@@ -73,6 +75,7 @@ impl Live {
         self.c = simple(&self.c, 16);
         self.w = simple(&self.w, 20);
         self.emo = simple(&self.emo, 24);
+        self.ct = self.ct.clamp(-3, i64::from(u32::MAX));
         self.h = Some(num(self.h.unwrap_or(100.0), 0.0, 100.0));
         self.hits.truncate(MOST);
         self.slow.truncate(MOST);
@@ -170,7 +173,7 @@ impl Stage {
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "t": ms(p.at) })).collect();
         Some(json!({ "id": id, "k": me, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
     }
 }
@@ -300,8 +303,8 @@ mod tests {
 
     #[test]
     fn nonsense_never_reaches_the_others() {
-        let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), w: "<b>katana</b> and a great deal more".into(), emo: "<script>wave".into(), ..Default::default() }.clean();
+        let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), w: "<b>katana</b> and a great deal more".into(), emo: "<script>wave".into(), ct: -99, ..Default::default() }.clean();
         assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE.1, 0.0, 0.0, "stand", "scriptwave"));
-        assert_eq!(l.w, "bkatanabandagreatdea");
+        assert_eq!((l.w.as_str(), l.ct), ("bkatanabandagreatdea", -3));
     }
 }
