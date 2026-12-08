@@ -47,6 +47,9 @@ pub struct Live {
     /// The last emotion shown, and how many have been: a new number is a new one.
     pub g: u32,
     pub emo: String,
+    /// Its health, 0 to 100 (release 121), and whom it has just hit: their numbers, and how hard.
+    pub h: Option<f64>,
+    pub hits: Vec<(u32, f64)>,
     /// The game is closing.
     pub bye: bool,
 }
@@ -66,6 +69,11 @@ impl Live {
         self.c = simple(&self.c, 16);
         self.w = simple(&self.w, 20);
         self.emo = simple(&self.emo, 24);
+        self.h = Some(num(self.h.unwrap_or(100.0), 0.0, 100.0));
+        self.hits.truncate(MOST);
+        for x in &mut self.hits {
+            x.1 = num(x.1, 0.0, 40.0);
+        }
         if !MOVES.contains(&self.m.as_str()) {
             self.m = MOVES[0].into();
         }
@@ -80,6 +88,8 @@ struct Player {
     name: String,
     at: Instant,
     checked: Instant,
+    /// How much it has been hit by the others, all told: its own game takes that off its health.
+    hurt: f64,
     s: Live,
 }
 
@@ -116,23 +126,29 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, s: Live::default() });
         true
     }
     /// Takes one game's news and gives it everybody else's.
-    fn tick(&mut self, id: &str, s: Live, now: Instant) -> Option<Value> {
+    fn tick(&mut self, id: &str, mut s: Live, now: Instant) -> Option<Value> {
         self.tidy(now);
         let ms = |t: Instant| t.saturating_duration_since(self.began).as_millis() as u64;
         let t = ms(now);
         let p = self.players.get_mut(id)?;
+        let hits = std::mem::take(&mut s.hits);
         p.at = now;
         p.s = s;
-        let me = p.k;
+        let (me, hurt) = (p.k, p.hurt);
+        for (k, d) in hits {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me) {
+                q.hurt += d;
+            }
+        }
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "t": ms(p.at) })).collect();
-        Some(json!({ "id": id, "k": me, "t": t, "people": people }))
+            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "t": ms(p.at) })).collect();
+        Some(json!({ "id": id, "k": me, "t": t, "hurt": hurt, "people": people }))
     }
 }
 
@@ -220,6 +236,20 @@ mod tests {
         assert!(!s.known("aaa", later));
         assert!(!s.recheck("aaa", Some(2), later) && !s.recheck("aaa", None, later), "somebody else's");
         assert!(s.recheck("aaa", Some(1), later) && s.known("aaa", later));
+    }
+
+    #[test]
+    fn a_hit_reaches_whoever_it_was_meant_for_and_nobody_hits_themselves() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.tick("bbb", at(20.0), t);
+        let a = s.tick("aaa", Live { hits: vec![(2, 12.0), (2, 9e9), (1, 30.0), (77, 5.0)], h: Some(80.0), ..at(10.0) }.clean(), t).unwrap();
+        assert_eq!(a["hurt"].as_f64(), Some(0.0));
+        let b = s.tick("bbb", at(20.0), t).unwrap();
+        assert_eq!((b["hurt"].as_f64(), b["people"][0]["h"].as_f64()), (Some(52.0), Some(80.0)), "12, and no more than 40");
+        assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["hurt"].as_f64(), Some(0.0));
+        assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["people"][0]["h"].as_f64(), Some(100.0), "not said: unhurt");
     }
 
     #[test]

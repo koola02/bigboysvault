@@ -12,7 +12,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-pill svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .dg-mode, .dg-who { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; font-size: .9375rem; backdrop-filter: blur(6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
 .dg-who { margin-left: auto; color: var(--gold); }
-.dg-hint { position: absolute; top: calc(62px + var(--sat)); left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--glass); font-size: .875rem; white-space: nowrap; pointer-events: none; }
+.dg-hint { position: absolute; top: calc(78px + var(--sat)); left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--glass); font-size: .875rem; white-space: nowrap; pointer-events: none; }
 
 /* (release 101) a character that didn't load */
 .dg-fail { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 86vw; padding: 18px 22px; border-radius: 18px; background: rgba(13, 18, 32, .9); font-weight: 700; text-align: center; }
@@ -126,9 +126,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 /* (release 108) the other players' names over their heads, and how many are here */
 .dg-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .dg-name { position: absolute; left: 0; top: 0; max-width: 180px; padding: 3px 10px; border-radius: 999px; background: rgba(13,18,32,.62); color: #fff; font: 700 .875rem/1.25 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform-origin: 50% 100%; will-change: transform; }
-.dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(64px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
+.dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(78px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
 .dg-online::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #4ade80; }
-.dg-hint:not([hidden]) ~ .dg-online { top: calc(106px + var(--sat)); }
+/* (release 121) health: small, this player's own under the top row, anybody else's over their head when hit; and the aiming mark */
+.dg-hp { position: absolute; left: 0; top: 0; width: 44px; height: 6px; padding: 1px; border-radius: 4px; background: rgba(13,18,32,.75); opacity: 0; pointer-events: none; transform-origin: 50% 0; will-change: transform; }
+.dg-hp i { display: block; width: 100%; height: 100%; border-radius: 3px; background: #4ade80; transform-origin: 0 50%; transition: transform .18s ease-out, background-color .18s; }
+.dg-hp[data-at="low"] i { background: var(--gold); }
+.dg-hp[data-at="bad"] i { background: #f87171; }
+.dg-mine { left: 50%; top: calc(61px + var(--sat)); width: 108px; height: 9px; padding: 1.5px; border-radius: 5px; margin-left: -54px; opacity: 1; }
+.dg-aim { position: absolute; left: 50%; top: 35%; width: 40px; height: 40px; margin: -20px 0 0 -20px; --c: rgba(255,255,255,.85); opacity: .75; pointer-events: none; filter: drop-shadow(0 0 1px rgba(13,18,32,.9)); background: linear-gradient(90deg, var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 100% 1.5px no-repeat, linear-gradient(var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 1.5px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.2px, transparent 1.8px) center / 8px 8px no-repeat; }
+.dg-aim.on { --c: #ff6b6b; opacity: 1; }
+.dg-aim[hidden] { display: none; }
+.dg-hint:not([hidden]) ~ .dg-online { top: calc(122px + var(--sat)); }
 .dg-online[hidden] { display: none; }
 /* (release 115, the owner: "Keep yours just improve specially the run and the emoji button. Show the character face") Run, Jump
    and Emotions show Kaede doing it (pictures of the model itself); anybody else has plain icons and their own face. Attack shows

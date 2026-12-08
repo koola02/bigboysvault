@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Draft Game · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=11">
+<link rel="stylesheet" href="/static/draft-game.css?v=12">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -22,7 +22,9 @@
     <span class="dg-who" id="dgWho"></span>
     <button type="button" class="dg-menu-btn" id="dgSelect" aria-haspopup="dialog">Menu</button>
   </div>
+  <div class="dg-aim" id="dgAim" aria-hidden="true" hidden></div>
   <div class="dg-names" id="dgNames"></div>
+  <div class="dg-hp dg-mine" id="dgHealth" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div>
   <p class="dg-hint" id="dgHint" hidden></p>
   <span class="dg-online" id="dgOnline" role="status" hidden></span>
   <div class="dg-fail" id="dgFail" role="alert" hidden><span id="dgFailT"></span><button type="button" id="dgRetry">Try Again</button></div>
@@ -59,6 +61,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=57"></script>
+<script src="/static/draft-game.js?v=58"></script>
 </body>
 </html>

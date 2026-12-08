@@ -21,7 +21,7 @@ export const PICS = { url: `${DIR}icons.webp?v=${V}`, cols: 5, rows: 5 };
 // how long a move keeps its character busy (seconds), and when something flies off (the move's own seconds)
 export const MOVES = { attack_slash: { busy: 0.98, air: [0.33, 0.55] }, attack_heavy: { busy: 1.3, air: [0.53, 0.74] }, attack_thrust: { busy: 0.95, air: [0.34, 0.47] }, attack_aim: { busy: 1.1, fire: 0.45 }, attack_long: { busy: 1.2, fire: 0.5 }, attack_bow: { busy: 1.55, fire: 1.2 }, attack_palm: { busy: 0.9 } };
 
-export function createWeapons({ THREE, scene, model, drop, aim }) {
+export function createWeapons({ THREE, scene, model, drop, aim, onShot, onTouch }) {
   const flats = new Map(), held = new Map(), streaks = [], v = new THREE.Vector3(), w = new THREE.Vector3(), M = new THREE.Matrix4();
   // painted, like the people: its picture, or its own colours, and no light on it
   function paint(o) {
@@ -57,7 +57,7 @@ export function createWeapons({ THREE, scene, model, drop, aim }) {
   }
   function flash(p, a, D) {                                // a line of light where it went: to the mark the view is on (release 120)
     const tip = v.set(D.held === 'bow' ? 0 : a.long, 0, 0).applyMatrix4(a.g.matrixWorld), d = w.copy(aim(p)).sub(tip), L = d.length(); d.normalize();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: D.colour, transparent: true, depthWrite: false })); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); streaks.push({ m, p: tip.clone(), d: d.clone(), t: 0, L, T: L / (/bow/.test(D.id) ? 32 : 73) });
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: D.colour, transparent: true, depthWrite: false })); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); streaks.push({ m, p: tip.clone(), d: d.clone(), t: 0, L, T: L / (/bow/.test(D.id) ? 32 : 73) }); if (onShot) onShot(p, L / (/bow/.test(D.id) ? 32 : 73));
   }
   // before a character's own move is worked out: its arms and fingers as that move last left them
   function before(p) { const a = held.get(p); if (a) { for (let i = a.mine.length - 1; i >= 0; i--) a.mine[i][0].quaternion.copy(a.mine[i][2]); a.mine.length = 0; } }
@@ -78,6 +78,7 @@ export function createWeapons({ THREE, scene, model, drop, aim }) {
       a.g.updateWorldMatrix(true, false); const tip = v.set(a.long * 0.99, 0, 0).applyMatrix4(a.g.matrixWorld).clone(), low = v.set(a.long * 0.35, 0, 0).applyMatrix4(a.g.matrixWorld).clone(); a.pts.push([tip, low, 0]); if (a.pts.length > AIR) a.pts.shift();
     }
     for (const q of a.pts) q[2] += dt; a.pts = a.pts.filter((q) => q[2] < 0.17);
+    if (!a.pts.length) a.touched = null; else if (onTouch) onTouch(p, a.pts, a.touched || (a.touched = new Set()), mv);      // (release 121) the blade, and the sweep it leaves
     if (a.pts.length > 2) {
       const P = g.attributes.position, kk = g.attributes.k; let n = 0; const at = (j, e) => a.pts[Math.max(0, Math.min(a.pts.length - 1, j))][e];
       for (let i = 0; i < a.pts.length - 1; i++) for (let s = 0; s < 4; s++) { const u = s / 4; for (let e = 0; e < 2; e++) { const p0 = at(i - 1, e), p1 = at(i, e), p2 = at(i + 1, e), p3 = at(i + 2, e), f = (c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * u + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * u * u + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * u ** 3); P.setXYZ(n * 2 + e, f('x'), f('y'), f('z')); kk.setXY(n * 2 + e, (i + u) / (a.pts.length - 1), e ? 0 : 1); } n++; }

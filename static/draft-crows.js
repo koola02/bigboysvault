@@ -62,11 +62,11 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, o
   }
   function send(p, c) {
     const e = p.e, to = aim(p).clone(), d = w.set(to.x - e.x, 0, to.z - e.y), far = d.length(); d.normalize(); away(c.ring, ...c.mist); calls.delete(p);
-    flocks.push({ to, far, fly: FLY * Math.min(1.7, Math.max(0.35, far / FAR)), x0: e.x, z0: e.y, y0: c.g + p.size * 0.72, dx: d.x, dz: d.z, t: 0, dots: 0, crows: c.crows.filter((b) => b.x !== undefined).map((b) => ({ ...b, fx: b.x, fy: b.y, fz: b.z, late: rnd(0, 0.22), o: rnd(0, 6.283), w: rnd(0.35, 1.25) })) });
+    flocks.push({ by: p, to, far, fly: FLY * Math.min(1.7, Math.max(0.35, far / FAR)), x0: e.x, z0: e.y, y0: c.g + p.size * 0.72, dx: d.x, dz: d.z, t: 0, dots: 0, crows: c.crows.filter((b) => b.x !== undefined).map((b) => ({ ...b, fx: b.x, fy: b.y, fz: b.z, late: rnd(0, 0.22), o: rnd(0, 6.283), w: rnd(0.35, 1.25) })) });
   }
   const DIRN = (s, k) => { const go = 0.3 * k + 0.7 * (k - (k * k) / 2) * 2; return [s.x0 + (s.to.x - s.x0) * go, s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go), s.z0 + (s.to.z - s.z0) * go]; };
   function burst(s, x, y, z) {
-    if (onBurst) onBurst(x, z); const g = land(x, z);
+    if (onBurst) onBurst(x, z, s.by, x, z, 1.75); const g = land(x, z);
     const size = Math.min(1, Math.max(0.45, Math.hypot(x - s.x0, z - s.z0) / FAR)), cx = x, cz = z, up = 2.7 * size;
     // (release 120, the owner's drawing) the hit in the middle, the dark moon above it, and under it the ring of feathers on the ground
     moons.push({ x, y, z, t: 0, moon: sprite('omen', 11), hit: sprite('mist', 13), ring: y - g < 3.4 ? cloth('circle') : null, ring2: y - g < 3.4 ? cloth('circle') : null, g, size, cx, cz, cg: land(cx, cz), up, r: 2.9 * size, dots: 0, crows: s.crows.map((b) => ({ ...b, u: rnd(-0.35, 0.9) })) });

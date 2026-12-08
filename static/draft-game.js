@@ -260,18 +260,18 @@
   addEventListener('resize', () => { if (!wheel.hidden) drawWheel(); });
   const onWeapon = () => { setMode('weapon'); if (wheel.hidden) openArms(); else closeArms(); };
   tap(atkEl, () => { askFor = 0.8; }); tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
-  import('/static/draft-weapons.js?v=3').then((m) => {
+  import('/static/draft-weapons.js?v=4').then((m) => {
     ARMS = m; wheel.append(track);
     for (const D of [null, ...Object.values(m.WEAPONS)]) { const b = el('button', 'dg-slot'), pic = el('span', 'dg-pic'); b.type = 'button'; b.dataset.arm = D ? D.id : ''; b.setAttribute('aria-label', D ? D.name : 'Disarm'); if (D) armPic(pic, D); else pic.classList.add('none'); b.append(pic); if (!D) b.append(el('small', null, 'Disarm')); b.addEventListener('click', (e) => { if (e.detail === 0 && !wheel.hidden) { closeArms(); setArm(b.dataset.arm); } }); b.addEventListener('focus', () => { const i = slots().indexOf(b); if (Math.abs(i - turn) > 1.5 && !hold) { turn = i; ends(); drawWheel(); } }); wheel.append(b); }
     if (P.weapon && !m.WEAPONS[P.weapon]) P.weapon = ''; showArms();
   }).catch((err) => console.error(err));
-  // each moment: an attack asked for in the air waits for the ground; whoever attacks can walk and run on at once (release 120)
+  // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
   function stepAttack(dt) {
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (askFor > 0) {
       askFor -= dt; const mv = mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
       if (!armed || !mv) askFor = 0;
-      else if (P.z <= 0 && P.vz <= 0 && !(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
+      else if (!(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
     }
     if (P.busy > 0) { P.busy -= dt; if (P.busy <= 0) atkEl.classList.remove('busy'); }
   }
@@ -301,7 +301,10 @@
     let [ix, iy] = inputVec();
     stepAttack(dt);
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
-    const moving = ix || iy, sp = speedOf(P.c, runOn());
+    // (release 121) a jump with the stick pushed is a leap: on that way until the ground, even with the stick let go
+    let sp = speedOf(P.c, runOn());
+    if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; }
+    const moving = ix || iy;
     if (moving) {
       const ox = P.x, oy = P.y; P.face = Math.atan2(iy, ix);
       // (release 82: the fix for passing through walls) the move in small steps, each one checked: a long step (running,
@@ -313,7 +316,7 @@
       stepCycle(P, Math.hypot(P.x - ox, P.y - oy), runOn(), dt);
     }
     if (!moving) settle(P.x, P.y);                                        // (the rocks may only just have loaded; a steep side is slid off)
-    if (jumpQueued && P.z <= 0) P.vz = JUMP;
+    if (jumpQueued && P.z <= 0) { P.vz = JUMP; P.jumped = true; }
     jumpQueued = false;
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
     P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag;
@@ -452,13 +455,37 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=3').then((m) => {
-      net = m.startNet({ P, CHARS, stepCycle, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=4').then((m) => {
+      net = m.startNet({ P, CHARS, stepCycle, onHurt: (d) => hurt(P, d), setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
+  }
+  // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. Left
+  // alone for five seconds, it comes back by itself
+  const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, bars = new Map(), myBar = $('dgHealth'), aimEl = $('dgAim');
+  P.hp = FULL; P.hurtT = 99;
+  function hurt(u, d) { u.hp = Math.max(0, u.hp - d); u.hurtT = 0; }
+  function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
+  function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
+  function onHit(k, d) { if (k === 'target') { hurt(foe, d); foe.show = 4; } else if (net) net.hit(k, d); }
+  function bar(k, u, at, e, dt) {
+    u.show = Math.max(0, u.show - dt); let b = bars.get(k);
+    if (!u.show || !at) { if (b) b.style.opacity = '0'; return; }
+    if (!b) { b = el('span', 'dg-hp'); b.append(el('i')); $('dgNames').append(b); bars.set(k, b); }
+    fill(b, u.hp); b.style.opacity = u.show < 0.4 ? (u.show / 0.4).toFixed(2) : '1';
+    const far = Math.hypot(e.x - P.x, e.y - P.y); b.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, 0) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
+  }
+  function stepHealth(dt) {
+    mend(P, dt); mend(foe, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
+    const t = view3d.target(); if (t) bar('target', foe, view3d.over(t), t, dt);
+    // the mark everything flies at, while something that flies is in hand
+    const D = ARMS && ARMS.WEAPONS[P.weapon]; opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (mode === 'power' || !!(D && ARMS.MOVES[D.move].fire));
+    aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); }
   }
   function stepOthers(dt) {
     if (!net || !view3d) return;
     net.update(dt); const list = net.others(); view3d.showOthers(list);
+    for (const o of list) bar(o.k, o, o.shown && view3d.over(o.e), o.e, dt);
+    for (const [k, b] of bars) if (k !== 'target' && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set();
     for (const o of list) {
       const at = view3d.over(o.e), far = Math.hypot(o.e.x - P.x, o.e.y - P.y); if (!at || far > 17 || !o.shown) continue;
@@ -476,8 +503,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=53');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=54');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
@@ -493,7 +520,7 @@
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if ($('dgMenu').hidden && !worldLoading) stepPlayer(dt); else jumpQueued = false;
-    if (view3d) { stepOthers(dt); view3d.frame(dt); }
+    if (view3d) { stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
     requestAnimationFrame(loop);
   }
   $('dgWho').textContent = me.name;

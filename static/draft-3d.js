@@ -10,9 +10,9 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=21';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=4';
-import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=3';
-import { createPower } from '/static/draft-power.js?v=3';
-import { createCrows } from '/static/draft-crows.js?v=2';
+import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=4';
+import { createPower } from '/static/draft-power.js?v=4';
+import { createCrows } from '/static/draft-crows.js?v=3';
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -53,10 +53,29 @@ export function start(ctx) {
   if (grass) grass.ready.then(() => { shMat.visible = false; }).catch((err) => console.error(err));
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
+  // (release 121) hits: how hard each attack is, and the ones on their way
+  const HARM = { attack_palm: 5, attack_thrust: 10, attack_slash: 12, attack_heavy: 18, attack_aim: 10, attack_long: 14, attack_bow: 14, attack_power: 35 }, blows = [];
+  const foes = () => [target, ...crowd.values()].filter((p) => p && p.done && p.root.parent);
+  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25) ctx.onHit(p.k, HARM.attack_power); };
+  // a blade hurts whoever it, or the sweep it leaves in the air, really touches, on any side
+  const inside = (q, at, r) => at.y > (q.e.z || 0) - 0.1 && at.y < (q.e.z || 0) + q.size + 0.1 && Math.hypot(at.x - q.e.x, at.z - q.e.y) < 0.24 + r;
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  function touch(p, pts, done, mv) {
+    if (p !== people[0]) return;
+    for (const q of foes()) if (!done.has(q.k)) look: for (let i = 0; i < pts.length; i++) for (let k = 0; k < 4; k++) {
+      const m = pts[i], n = pts[Math.min(i + 1, pts.length - 1)]; A.lerpVectors(m[1], n[1], k / 4); B.lerpVectors(m[0], n[0], k / 4);
+      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); ctx.onHit(q.k, HARM[mv]); break look; }
+    }
+  }
+  function stepBlows(dt) {
+    const p = people[0], h = p && p.hit;
+    if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16)) { h.done.add(q.k); ctx.onHit(q.k, HARM.attack_palm); } } } }
+    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { ctx.onHit(blows[i].k, blows[i].d); blows.splice(i, 1); }
+  }
   const mark = new THREE.Vector3(), other = new THREE.Vector3(), aim = (p) => (p === people[0] ? mark : other.set(p.e.x + Math.cos(p.e.face) * 13, W.heightAt(p.e.x + Math.cos(p.e.face) * 13, p.e.y + Math.sin(p.e.face) * 13), p.e.y + Math.sin(p.e.face) * 13));
-  const weapons = createWeapons({ THREE, scene, aim, model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
-  const power = createPower({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (x, y) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); } }); power.ready.catch((err) => console.error(err));
-  const crows = createCrows({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (x, y) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); } });      // (release 119) the Mourning Reaper's
+  const weapons = createWeapons({ THREE, scene, aim, onShot: (p, wait) => { if (p === people[0] && mark.who && p.hit) blows.push({ t: wait, k: mark.who.k, d: HARM[p.hit.mv] || 10 }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
+  const power = createPower({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
+  const crows = createCrows({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
   const gN = Math.round(W.x1 - W.x0), grid = new THREE.GridHelper(gN, gN, 0xffffff, 0xffffff); grid.material.opacity = 0.35; grid.material.transparent = true;
   grid.position.set((W.x0 + W.x1) / 2, 0.01, (W.y0 + W.y1) / 2); scene.add(grid);
@@ -330,7 +349,7 @@ export function start(ctx) {
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
   const aimAt = ctx.chars.find((c) => c.id === 'detective') || ctx.chars.find((c) => !c.model); let target = null;
-  function showTarget() { if (!aimAt || (target && target.done)) return; target = person({ c: aimAt, x: 28.5, y: 25.8, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); if (target.done) scene.add(target.root); }
+  function showTarget() { if (!aimAt || (target && target.done)) return; target = person({ c: aimAt, x: 28.5, y: 25.8, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); target.k = 'target'; if (target.done) scene.add(target.root); }
   // (release 108) the other players' characters (static/draft-net.js): the nearest few, the rest when they come closer
   const crowd = new Map(), NEAR = matchMedia('(pointer: coarse)').matches ? 5 : 9;
   function away(p) { drop(p); weapons.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
@@ -341,7 +360,7 @@ export function start(ctx) {
     for (const o of near) {
       let p = crowd.get(o.k);
       if (p && (p.c !== o.e.c || p.size !== o.e.c.size || p.e !== o.e || (!p.done && !p.c.model && ready(p.c.img)))) { away(p); p = null; }
-      if (!p) { p = person(o.e); crowd.set(o.k, p); }
+      if (!p) { p = person(o.e); p.k = o.k; crowd.set(o.k, p); }
       if (p.done && !p.root.parent) scene.add(p.root);
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
       o.shown = p.done;
@@ -422,7 +441,7 @@ export function start(ctx) {
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     weapons.step(dt);
     { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper'), dt); crows.update(all, dt); }
-    if (people[0] && people[0].hit) findMark();
+    if (people[0] && (people[0].hit || opt.aiming)) findMark(); stepBlows(dt);
     backdrop.update(camera);
     renderer.render(scene, camera);
   }
@@ -432,8 +451,8 @@ export function start(ctx) {
   function findMark() {
     camera.updateMatrixWorld(); const o = camera.position, d = ray.set(0, 0.3, 0.5).unproject(camera).sub(o).normalize();
     const flat = Math.hypot(d.x, d.z) || 1e-6, from = Math.hypot(o.x - P.x, o.z - P.y) + 0.6; let s = Math.min(6, from), who = null; for (; s < REACH; s += 0.1) if (o.y + d.y * s <= W.heightAt(o.x + d.x * s, o.z + d.z * s) + WAIST) break;
-    for (const p of [target, ...crowd.values()]) if (p && p.done) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + 2.5 && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < 0.34 && y > -0.05 && y < p.size + 0.05 && (!who || t < s)) { s = t; who = e; } }
-    mark.copy(o).addScaledVector(d, s); mark.foot = who ? { x: who.x, z: who.y } : { x: mark.x, z: mark.z }; return mark;
+    for (const p of [target, ...crowd.values()]) if (p && p.done) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + 2.5 && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < 0.34 && y > -0.05 && y < p.size + 0.05 && (!who || t < s)) { s = t; who = p; } }
+    mark.copy(o).addScaledVector(d, s); mark.who = who; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
   function toWorld(ix, iy) {
@@ -451,7 +470,7 @@ export function start(ctx) {
     pv.set(e.x, (e.z || 0) + e.c.size * 1.07 - (grass ? grass.drop(e.x, e.y) : 0), e.y).project(camera);
     return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
   }
-  return { showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
+  return { target: () => (target && target.done ? target.e : null), onMark: () => !!mark.who, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
     attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; return mv === 'attack_power' ? 2 : FIGHT[mv].busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
