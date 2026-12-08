@@ -226,6 +226,8 @@
   // (release 141, the owner: "a second skill ... needs to click to activate on the basic attack") tapped, it goes on the big button; that does it, and it takes 15 seconds to come back
   const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1' }, REAPS = ['attack_reap1', 'attack_reap2'];
   let skillIn = 0, reaps = false;
+  // (release 145, the owner: "1 second delay after 3 basic") a short rest after every third basic attack, and a moment ("miliseconds") after each; left alone a moment, they are counted afresh (the samurai's own, as they were)
+  const EACH_REST = 0.2, THREE_REST = 1; let basics = 0, rest = 0, idle = 0, long = false;
   let askFor = 0, powerIn = 0, mode = 'basic', armed = false, cuts = false, cutN = 0, cutT = 0;
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
   function showArms() { powerEl.setAttribute('aria-pressed', String(mode === 'power')); skillEl.setAttribute('aria-pressed', String(mode === 'skill')); skillEl.dataset.who = P.c.id; atkEl.dataset.does = mode === 'power' ? 'power' : mode === 'skill' || reaps ? `skill-${P.c.id}` : P.c.id; atkEl.setAttribute('aria-label', mode === 'power' ? 'Super Attack' : mode === 'skill' ? 'Skill' : 'Attack'); showWait(); showSkill(); }
@@ -257,11 +259,12 @@
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (skillIn > 0) { skillIn = Math.max(0, skillIn - dt); showSkill(); if (skillIn <= 0 && armed && SKILLS[P.c.id]) hear('power_ready', { vol: 0.6, rate: 1.15 }); }
     { const r = P.c.id === 'reaper' && !!view3d && view3d.reaping() > 0; if (r !== reaps) { reaps = r; showArms(); } }
+    rest = Math.max(0, rest - dt); if ((idle += dt) > 1.2) basics = 0; atkEl.classList.toggle('rest', long && rest > 0 && mode === 'basic' && !reaps);
     if (askFor > 0) {
       const sup = mode === 'power', two = mode === 'skill', list = reaps ? REAPS : BASIC[P.c.id] || ['attack_palm'];
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? (!cutN && view3d && !view3d.armed() ? 'attack_draw' : `attack_cut${cutN + 1}`) : list[cutN % list.length];
-      if (!armed || !mv) askFor = 0;
-      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false }; setMode('basic'); } else { if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; } else cutN = (cutN + 1) % list.length; cutT = 1.5; } if (net) net.emote(mv); } }
+      const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0) { /* resting */ }
+      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false }; setMode('basic'); } else { if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; } else cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; if ((long = ++basics >= 3)) { basics = 0; rest = s + THREE_REST; } } if (net) net.emote(mv); } }
     }
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -599,7 +602,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=76');
+      const mod = await import('/static/draft-3d.js?v=77');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.slow = Math.max(P.slow || 0, 0.2); }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

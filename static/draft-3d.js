@@ -119,16 +119,16 @@ export function start(ctx) {
   const basic = createBasic({ THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) * part }); }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   // (release 141) the second skills. Where somebody's laser goes, at this moment
   const look = (p) => { if (p === people[0]) return mark; const o = p.e.from; p.e.from = { x: p.e.x, y: p.e.y, f: p.e.face }; const a = aimNow(p); p.e.from = o; if (!a.foot) a.y += 0.7; return a; };
-  // it hurts whoever any part of it touches (release 143, the owner's): right on the mark, all of it at once; going by, crossed, or while it is moved
-  // about, a fifth of that, and again every second. Nobody takes more than all of it from one laser
+  // it hurts whoever any part of it touches (releases 143 and 145, the owner's): right on the mark, 30 at once, and then 6 every second; going by, crossed, or
+  // while it is moved about, the 6 every second
   function burn(p, a0, b, dt) {
-    if (p !== people[0]) return; const l = Math.max(0.01, a0.distanceTo(b)), a = A.copy(a0).addScaledVector(B.copy(b).sub(a0), -0.45 / l), d = B.copy(b).sub(a0).divideScalar(l), full = harm(p, 'attack_laser');
-    let r = p.ray; if (!r || r.hit !== p.hit) r = p.ray = { hit: p.hit, t: 0, still: 1, d: d.clone(), got: new Map(), next: new Map() };
+    if (p !== people[0]) return; const l = Math.max(0.01, a0.distanceTo(b)), a = A.copy(a0).addScaledVector(B.copy(b).sub(a0), -0.45 / l), d = B.copy(b).sub(a0).divideScalar(l), much = harm(p, 'attack_laser');
+    let r = p.ray; if (!r || r.hit !== p.hit) r = p.ray = { hit: p.hit, t: 0, still: 1, d: d.clone(), shot: new Set(), next: new Map() };
     r.still = d.angleTo(r.d) > 0.2 * dt + 0.0004 ? 0 : r.still + dt; r.d.copy(d); r.t += dt; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.ceil(Math.hypot(dx, dy, dz) / 0.15);
     for (const q of foes()) {
-      const had = r.got.get(q.k) || 0, wait = Math.max(0, (r.next.get(q.k) || 0) - dt); r.next.set(q.k, wait); const dead = mark.who === q && (r.t < 0.12 || r.still > 0.25); if (had >= full || (wait > 0 && !dead)) continue;
+      const wait = Math.max(0, (r.next.get(q.k) || 0) - dt); r.next.set(q.k, wait); const dead = mark.who === q && !r.shot.has(q.k) && (r.t < 0.12 || r.still > 0.25); if (wait > 0 && !dead) continue;
       let hit = false; for (let i = 0; i <= n && !hit; i++) hit = inside(q, C.set(a.x + (dx * i) / n, a.y + (dy * i) / n, a.z + (dz * i) / n), 0.16); if (!hit) continue;
-      const much = dead ? full - had : Math.min(full / 5, full - had); r.got.set(q.k, had + much); r.next.set(q.k, 1); ctx.onHit(q.k, much);
+      if (dead) r.shot.add(q.k); r.next.set(q.k, 1); ctx.onHit(q.k, dead ? much : much / 5);
     }
   }
   const skill = createSkill({ THREE, scene, camera, basic, look, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), puff: (p) => crows.puff(p.e.x, feet(p), p.e.y, p.size), onBurn: burn, onReap: (p) => swung(p, REAP.round, 'attack_reap1'), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
