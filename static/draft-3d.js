@@ -18,7 +18,7 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=1';      // (
 import { createSwords, CATCH } from '/static/draft-swords.js?v=1';      // (release 134) the samurai's
 import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=3';
 import { createHeal } from '/static/draft-heal.js?v=2';
-import { createCats } from '/static/draft-cats.js?v=1';      // (release 135) Felis's
+import { createCats } from '/static/draft-cats.js?v=2';      // (release 135) Felis's
 import { createBody } from '/static/draft-body.js?v=4';
 import { createHead } from '/static/draft-head.js?v=2';
 const CUTS = { attack_draw: { busy: 0.33 }, attack_cut1: { busy: 0.3 }, attack_cut2: { busy: 0.3 }, attack_cut3: { busy: 0.5 } };      // (release 125) how soon the next can follow
@@ -123,11 +123,11 @@ export function start(ctx) {
     if (p === people[0]) { const q = p.catWho && !p.catWho.gone && p.catWho.root.parent ? p.catWho : null; return { who: q, kind: kindOf(q), at: aim(p), own: true }; }
     const q = p.e.ct ? ctOf(p.e.ct) : null; return { who: q && q.root.parent ? q : null, kind: p.e.ct === -3 ? 'white' : 'black', at: aim(p), own: false };
   }
-  const cats = createCats({ THREE, scene, camera, maxAniso, choose, fingers: (p, to) => felis.fingers(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0),
+  const cats = createCats({ THREE, scene, camera, maxAniso, choose, warm: (list, pics) => { for (const o of list) renderer.compile(o, camera, scene); for (const x of pics) if (x) renderer.initTexture(x); }, fingers: (p, to) => felis.fingers(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0),
     onHold: (c) => { (c.kind === 'white' ? heal : heldBack).start(c.who, 5); if (ctx.sound()) { ctx.sound().at(c.kind === 'white' ? 'power_ready' : 'power_burst', c.who.e.x, c.who.e.y, c.kind === 'white' ? 1 : 0.8); } }, onEnd: (c) => { (c.kind === 'white' ? heal : heldBack).stop(c.who); } });
   function stepCats(all, dt) {
     cats.update(all, dt); for (const q of all) if (q.tied) q.still = 0; const p = people[0], own = p && cats.of(p), num = (q) => (q ? CT[q.k] || +q.k || 0 : 0);
-    for (const q of crowd.values()) if (cats.of(q) && !q.e.ct) cats.snap(q);
+    for (const q of crowd.values()) if (cats.of(q) && cats.of(q).who && !q.e.ct) cats.snap(q);
     for (const q of crowd.values()) { const c = cats.of(q); if (c && c.who === p && c.kind === 'black' && c.in >= 0 && c.out < 0) ctx.onCaught(); }
     P.ct = own ? (own.out < 0 ? num(own.who) : 0) : p && p.c.id === 'felis' && ((p.hit && p.hit.mv === 'attack_power') || p.greet === 'attack_power') ? num(p.catWho) : 0;
     if (own && own.who && own.in >= 0 && own.out < 0) ctx.onCat(own.who.k, own.kind, dt);
