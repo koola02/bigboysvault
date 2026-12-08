@@ -1,8 +1,8 @@
 // The enemy (release 123, the owner: "Can you show a target/enemy attacking me? Power, meelee and ranged"): she stands by the
-// practice target. Come near, or hit her, and she fights: her hands close up, then her super power, over and over (release 149, the owner: "Remove the pink bubble": no gun).
+// practice target. Come near, or hit her, and she fights: her gun, then her hands close up, then her super power, over and over.
 // Go far off and she runs back. Everything she does can be run or jumped away from, or hidden from behind a rock.
 const HOME = { x: 32.2, y: 23.4 }, SEE = 7.5, GIVE_UP = 13, STEP = 0.34;
-const FIGHT = [{ move: 'attack_palm', near: 0.6, far: 0.8, times: 2 }, { move: 'attack_power', near: 3.6, far: 8, times: 1 }];
+const FIGHT = [{ move: 'attack_aim', near: 4, far: 9, times: 4 }, { move: 'attack_palm', near: 0.6, far: 0.8, times: 2 }, { move: 'attack_power', near: 3.6, far: 8, times: 1 }];
 
 export function createEnemy({ c, P, W, speedOf, stepCycle }) {
   const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
