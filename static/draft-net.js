@@ -65,7 +65,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush,
       while (s.length > 2 && s[1].t <= t) s.shift();
       const a = s[0], b = s[1]; let x = a.x, y = a.y, z = a.z, f = a.f, m = a.m;
       if (b && t > a.t) {
-        const far = Math.hypot(b.x - a.x, b.y - a.y), span = b.t - a.t, k = far > 6 ? 1 : Math.min(1, (t - a.t) / span), over = t - b.t;
+        const far = Math.hypot(b.x - a.x, b.y - a.y), span = b.t - a.t, k = far > 6 || (far > 1.2 && e.c.id === 'reaper') ? 1 : Math.min(1, (t - a.t) / span), over = t - b.t;
         x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; z = a.z + (b.z - a.z) * k; f = turn(a.f, b.f, k); m = k < 1 ? (WALKY[a.m] && far < 0.004 ? b.m : a.m) : b.m;
         if (over > 0 && WALKY[b.m] && far <= 6) { const g = Math.min(over, 200) / span; x += (b.x - a.x) * g; y += (b.y - a.y) * g; if (over > 450) m = 'stand'; }   // no news for a moment: on the same way, then it waits
       }

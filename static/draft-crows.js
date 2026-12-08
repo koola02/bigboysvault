@@ -4,7 +4,7 @@
 // gathers into a dark moon that breaks into feathers. It only shows; nothing is hurt by it, and the camera is left alone.
 const DIR = '/static/draft-crows/', V = 1, WAKE = 0.28, SEND = 1.3, FLY = 1.25, FAR = 13, ARC = 0.08, FLOCK = 20, MOVE = 'attack_power';
 
-export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, mouth, onBurst }) {
+export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, mouth, onBurst, onWarp }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   let on = false, wings = [], plumes = [], asked = null;
   const start = () => asked || (asked = Promise.all(['crow_1', 'crow_2', 'crow_3', 'crow_4', 'feather_a', 'feather_b', 'circle', 'omen', 'mist'].map(load)).then(() => {
@@ -76,11 +76,24 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, m
   }
   const DIRN = (s, k) => { const go = 0.3 * k + 0.7 * (k - (k * k) / 2) * 2; return [s.x0 + (s.to.x - s.x0) * go, s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go), s.z0 + (s.to.z - s.z0) * go]; };
   function burst(s, x, y, z) {
-    if (onBurst) onBurst(x, z, s.by, x, z, 1.75); const g = land(x, z);
+    if (onBurst) onBurst(x, z, s.by, x, z, 1.75); if (onWarp) onWarp(s.by, x, z, s.dx, s.dz); const g = land(x, z);
     const size = Math.min(1, Math.max(0.45, Math.hypot(x - s.x0, z - s.z0) / FAR)), cx = x, cz = z, up = 2.7 * size;
     // (release 120, the owner's drawing) the hit in the middle, the dark moon above it, and under it the ring of feathers on the ground
     moons.push({ x, y, z, t: 0, moon: sprite('omen', 11), hit: sprite('mist', 13), ring: y - g < 3.4 ? cloth('circle') : null, ring2: y - g < 3.4 ? cloth('circle') : null, g, size, cx, cz, cg: land(cx, cz), up, r: 2.9 * size, dots: 0, crows: s.crows.map((b) => ({ ...b, u: rnd(-0.35, 0.9) })) });
     for (let i = 0; i < 64; i++) { const A = rnd(0, 6.28), u = rnd(-0.6, 1), r = Math.sqrt(1 - u * u), f = rnd(2, 7); feather(x, i % 4 ? y + up : y, z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(1.5, 3), rnd(0.16, 0.32)); }
+  }
+  // (release 139, the owner: "miss or hit she teleports to that location") she goes into her shadow in one place and comes out of it in another
+  const puffs = [];
+  function puff(x, y, z, size) {
+    if (!on) return; const r = cloth('circle'); puffs.push({ x, y, z, size, t: 0, r, m: Array.from({ length: 5 }, (_, i) => { const s = sprite('mist', 13); s.material.rotation = rnd(0, 6.28); return { s, a: i * 1.257 + rnd(-0.3, 0.3), h: 0.12 + 0.19 * i }; }) });
+    for (let i = 0; i < 30; i++) { const A = rnd(0, 6.28), f = rnd(0.6, 2.4); feather(x + Math.cos(A) * 0.2, y + rnd(0.1, 1) * size, z + Math.sin(A) * 0.2, Math.cos(A) * f, rnd(0.6, 3), Math.sin(A) * f, rnd(0.8, 1.7), rnd(0.1, 0.24)); }
+  }
+  function puffing(dt) {
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const b = puffs[i], k = (b.t += dt) / 0.75; if (k >= 1) { away(b.r, ...b.m.map((x) => x.s)); b.r.geometry.dispose(); puffs.splice(i, 1); continue; }
+      const o = Math.min(1, k * 14) * (1 - k * k); for (const x of b.m) { const r = (0.1 + 0.3 * ease(k)) * b.size; x.s.position.set(b.x + Math.cos(x.a + k * 2) * r, b.y + (x.h + 0.25 * k) * b.size - drop(b.x, b.z), b.z + Math.sin(x.a + k * 2) * r); x.s.scale.setScalar((0.85 + 0.5 * ease(k)) * b.size); x.s.material.rotation += dt * 1.5; x.s.material.opacity = o; }
+      spread(b.r, b.x, b.z, (0.6 + 1.5 * ease(k)) * b.size, -k * 3); b.r.material.opacity = o;
+    }
   }
   function update(people, dt) {
     const mine = people.filter((p) => p.c.id === 'reaper'); if (mine.length) start().catch(() => {}); if (!on) return;
@@ -107,7 +120,7 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, m
       }
       if (b.t > 1.4) { for (const o of [b.ring, b.ring2]) if (o) o.geometry.dispose(); away(b.moon, b.hit, b.ring, b.ring2); moons.splice(i, 1); }
     }
-    feathers(dt); fly();
+    puffing(dt); feathers(dt); fly();
   }
-  return { update, count: () => ({ calls: calls.size, flocks: flocks.length, moons: moons.length, feathers: plumes.reduce((n, f) => n + f.list.length, 0) }) };
+  return { update, puff, count: () => ({ calls: calls.size, flocks: flocks.length, moons: moons.length, feathers: plumes.reduce((n, f) => n + f.list.length, 0) }) };
 }

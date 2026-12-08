@@ -12,7 +12,7 @@ import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=1';      // (release 137)
 import { createPower } from '/static/draft-power.js?v=7';
-import { createCrows } from '/static/draft-crows.js?v=5';
+import { createCrows } from '/static/draft-crows.js?v=6';
 import { createReaper, FACES } from '/static/draft-reaper.js?v=4';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=1';      // (release 135) Felis: what moves on her
 import { createSwords, CATCH } from '/static/draft-swords.js?v=1';      // (release 134) the samurai's
@@ -118,7 +118,18 @@ export function start(ctx) {
   const basic = createBasic({ THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) * part }); }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   const power = createPower({ muzzle: (p, o) => basic.muzzle(p, o), THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
   const reaper = createReaper({ THREE }), felis = createFelis({ THREE });
-  const crows = createCrows({ THREE, scene, camera, maxAniso, aim, mouth: (p, to) => reaper.mouth(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
+  const crows = createCrows({ THREE, scene, camera, maxAniso, aim, mouth: (p, to) => reaper.mouth(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b), onWarp: (...b) => warp(...b) });      // (release 119) the Mourning Reaper's
+  // (release 139, the owner's) where her crows come down she comes too, a step short of whoever stands there
+  const feet = (p) => (p.e.other ? p.e.z || 0 : p.e.up || 0);
+  function warp(by, x, y, dx, dy) {
+    if (!by.model) return; crows.puff(by.e.x, feet(by), by.e.y, by.size); by.warp = { t: 0, x: by.e.x, y: by.e.y, px: by.e.x, py: by.e.y };
+    if (by !== people[0]) return; const q = foes().filter((f) => Math.hypot(f.e.x - x, f.e.y - y) < 0.8)[0]; if (q) { x = q.e.x - dx * 0.8; y = q.e.y - dy * 0.8; } ctx.onWarp(x, y, dx, dy);
+  }
+  function warping(p, dt) {
+    const w = p.warp, e = p.e, step = Math.hypot(e.x - w.px, e.y - w.py); w.t += dt; w.px = e.x; w.py = e.y;
+    if (p === people[0] ? P.warp : w.t < 0.7 && !(w.t > 0.15 && step < 0.05 && Math.hypot(e.x - w.x, e.y - w.y) > 0.4)) { p.model.visible = false; return; }
+    p.model.visible = true; p.warp = null; const s = reaper.state(p); if (s) s.fresh = true; crows.puff(e.x, feet(p), e.y, p.size);
+  }
   const swords = createSwords({ THREE, scene, camera, maxAniso, aim, clearTo, model: (url) => model(url), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b), warm: (list, pics) => { for (const o of list) renderer.compile(o, camera, scene); for (const x of pics) if (x) renderer.initTexture(x); } });      // (release 134) the samurai's
   const heal = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 123)
   const heldBack = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0), dark: true });
@@ -409,6 +420,7 @@ export function start(ctx) {
       }
     }
     if (p.model) {
+      if (p.warp) warping(p, dt);
       p.model.position.y = e.z || 0; // (release 104) it turns round, quickly, rather than flipping
       const to = Math.atan2(Math.cos(e.face), Math.sin(e.face));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
