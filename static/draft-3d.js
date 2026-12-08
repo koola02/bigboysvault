@@ -17,7 +17,7 @@ import { createReaper, FACES } from '/static/draft-reaper.js?v=3';      // (rele
 import { might, slowing, POWER } from '/static/draft-stats.js?v=1';
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createBody } from '/static/draft-body.js?v=3';
-import { createHead } from '/static/draft-head.js?v=1';
+import { createHead } from '/static/draft-head.js?v=2';
 const CUTS = { attack_draw: { busy: 0.33 }, attack_cut1: { busy: 0.3 }, attack_cut2: { busy: 0.3 }, attack_cut3: { busy: 0.5 } };      // (release 125) how soon the next can follow
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
