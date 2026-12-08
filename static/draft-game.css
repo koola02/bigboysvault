@@ -182,6 +182,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-mine { left: 50%; top: calc(61px + var(--sat)); width: 108px; height: 9px; padding: 1.5px; border-radius: 5px; margin-left: -54px; opacity: 1; }
 .dg-aim { position: absolute; left: 50%; top: 35%; width: 40px; height: 40px; margin: -20px 0 0 -20px; --c: rgba(255,255,255,.85); opacity: .75; pointer-events: none; filter: drop-shadow(0 0 1px rgba(13,18,32,.9)); background: linear-gradient(90deg, var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 100% 1.5px no-repeat, linear-gradient(var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 1.5px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.2px, transparent 1.8px) center / 8px 8px no-repeat; }
 .dg-aim.on { --c: #ff6b6b; opacity: 1; }
+.dg-aim.out { opacity: .28; }
 .dg-aim[hidden] { display: none; }
 .dg-hint:not([hidden]) ~ .dg-online { top: calc(122px + var(--sat)); }
 .dg-online[hidden] { display: none; }

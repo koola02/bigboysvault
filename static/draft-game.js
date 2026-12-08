@@ -572,7 +572,7 @@
     const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
     opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (mode === 'power' || !!FLIES[P.c.id]);
-    aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); }
+    aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
   // a name over somebody's head, unless they are too far off or out of sight
   function tagOf(k, name, e, at, more) {
@@ -599,7 +599,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=75');
+      const mod = await import('/static/draft-3d.js?v=76');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.slow = Math.max(P.slow || 0, 0.2); }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
