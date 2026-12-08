@@ -219,7 +219,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=5').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=6').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgWeapon, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 115, the owner's drawing) Attack does what the two small buttons beside it say: the super power, which takes 20
   // seconds to come back, or the weapon in hand (with none, a push of the palm). The Weapon button shows the one in use,
@@ -594,7 +594,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=60');
+      const mod = await import('/static/draft-3d.js?v=61');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

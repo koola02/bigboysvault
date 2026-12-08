@@ -15,8 +15,8 @@ import { createPower } from '/static/draft-power.js?v=6';
 import { createCrows } from '/static/draft-crows.js?v=4';
 import { might, slowing, POWER } from '/static/draft-stats.js?v=1';
 import { createHeal } from '/static/draft-heal.js?v=2';
-import { createBody } from '/static/draft-body.js?v=2';
-const CUTS = { attack_draw: { busy: 0.5 }, attack_cut1: { busy: 0.46 }, attack_cut2: { busy: 0.46 }, attack_cut3: { busy: 0.95 } };      // (release 125) how soon the next can follow
+import { createBody } from '/static/draft-body.js?v=3';
+const CUTS = { attack_draw: { busy: 0.33 }, attack_cut1: { busy: 0.3 }, attack_cut2: { busy: 0.3 }, attack_cut3: { busy: 0.5 } };      // (release 125) how soon the next can follow
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -321,7 +321,7 @@ export function start(ctx) {
     if (want && want !== p.cur) {
       const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? 0.1 : 0.22;
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? 0.06 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {

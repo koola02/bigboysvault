@@ -10,7 +10,7 @@ const MUSCLE = { bicep: [0.32, -0.12, 0.008, 1], tricep: [0.26, -0.08, 0.006, 1]
 const HANG = { gd: [13, 0.16, 0.34], ss: [17, 0.09, 0.3], pf: [15, 0.12, 0.22] };
 // (release 127, the owner) his sword: in its scabbard until he attacks, and back there when he runs, or has not used it for a while.
 // The seconds into the two moves at which it is in his hand, and home again
-const DRAWN = 0.195, HOME = 0.99, REST = 3.2;
+const DRAWN = 0.115, HOME = 0.675, REST = 3.2;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ease = (now, to, dt, t) => now + (to - now) * (1 - Math.exp(-dt / t));
 
 export function createBody({ THREE }) {
@@ -86,11 +86,11 @@ export function createBody({ THREE }) {
     t.rest += dt; const other = p.once && !/^(land|look|attack_)/.test(p.once);
     if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 0.12) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
   }
-  // the sword on its way between his hand and the scabbard; as it goes in (into), it keeps to the scabbard's own line
+  // the sword on its way between his hand and the scabbard; as it goes in (into), his hand holds it and its blade looks for the scabbard's mouth
   function carry(s, dt, into) {
     const t = s.steel; if (!t) return; t.k = ease(t.k, t.out ? 0 : 1, dt, t.out ? 0.01 : 0.03); if (t.k > 0.998) t.k = 1; else if (t.k < 0.002) t.k = 0; s.u.uIn.value = t.k > 0.5 || into > 0.5 ? 1 : 0; if (s.u.uIn.value && s.swordMesh) { const y = s.T.saya.b; y.updateWorldMatrix(true, false); s.swordMesh.updateWorldMatrix(true, false); M.copy(s.swordMesh.matrixWorld).invert().multiply(y.matrixWorld); s.u.uMouth.value.set(0, -0.115, 0).applyMatrix4(M); s.u.uDeep.value.set(0, 1, 0).transformDirection(M); } const g = !t.k && into > 0 ? into : t.k ? 1 : 0; if (!g) return;
     const b = s.T.sword.b, h = s.T.sheathed.b; h.updateWorldMatrix(true, false); b.parent.updateWorldMatrix(true, false); M.copy(b.parent.matrixWorld).invert().multiply(h.matrixWorld).decompose(t.p, t.q, w);
-    s.mine.push([b, b.quaternion.clone()]); s.swordAt = b.position.clone(); if (into > 0) { v.set(0, 1, 0).applyQuaternion(t.q); const d = Math.min(0, w.copy(b.position).sub(t.p).dot(v)) * (1 - t.k); w.copy(t.p).addScaledVector(v, d); q2.copy(t.q); b.position.lerp(w, into); b.quaternion.slerp(q2, into); } else { b.position.lerp(t.p, t.k); b.quaternion.slerp(t.q, t.k); }
+    s.mine.push([b, b.quaternion.clone()]); s.swordAt = b.position.clone(); if (into > 0) { v.set(0, 1, 0).applyQuaternion(t.q); w.copy(t.p).addScaledVector(v, 0.16).sub(b.position); if (w.lengthSq() > 4e-4) { q.setFromUnitVectors(v, w.normalize()); q2.copy(q).multiply(t.q); b.quaternion.slerp(q2, into); } } b.position.lerp(t.p, t.k); b.quaternion.slerp(t.q, t.k);
   }
 
   // something soft fixed to a bone: it stays behind when the bone is jerked, and swings back (metres of the model, in the bone's own directions)
@@ -109,10 +109,10 @@ export function createBody({ THREE }) {
     dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_(cut|draw)/.test(p.hit.mv) ? p.hit : null;
     // ---- what the work is: standing, going, or a cut (its wind-up, the cut, the held end)
     let load = en.move === 'run' ? 0.35 : en.move === 'jump' ? 0.5 : en.move === 'walk' ? 0.12 : 0.04, part = 1;
-    if (hit && p.acts[hit.mv]) { part = hit.t / p.acts[hit.mv].getClip().duration; load = Math.max(load, part < 0.18 ? 0.35 + 2 * part : part < 0.46 ? 1 : 1 - 1.7 * (part - 0.46)); }
+    if (hit && p.acts[hit.mv]) { part = hit.t / p.acts[hit.mv].getClip().duration; load = Math.max(load, part < 0.1 ? 0.2 + 2 * part : part < 0.4 ? 0.42 : 0.42 - 0.9 * (part - 0.4)); }      // (release 128) the sword is nothing to him: he works less than half as hard
     s.load = ease(s.load, clamp(load), dt, load > s.load ? 0.05 : 0.16);
     // ---- heart and breath: effort fills in seconds and drains in half a minute
-    const work = Math.max(en.move === 'run' ? 0.62 : en.move === 'walk' ? 0.16 : 0.03, hit && part < 0.6 ? 1 : 0); s.effort = ease(s.effort, work, dt, work > s.effort ? (hit ? 4 : 9) : 24);
+    const work = Math.max(en.move === 'run' ? 0.62 : en.move === 'walk' ? 0.16 : 0.03, hit && part < 0.6 ? 0.25 : 0); s.effort = ease(s.effort, work, dt, work > s.effort ? (hit ? 4 : 9) : 24);
     s.bpm = ease(s.bpm, 62 + 108 * s.effort, dt, 1.2); s.heart = (s.heart + (dt * s.bpm) / 60) % 1; const beat = Math.exp(-s.heart * 5.5) * (1 - Math.exp(-s.heart * 40)) * 1.25 + 0.3 * Math.exp(-(((s.heart - 0.36) / 0.07) ** 2));
     s.pace = 0.62 + 0.75 * s.effort; s.deep = ease(s.deep, 0.3 + 0.7 * s.effort, dt, 1.5); s.breath += dt * 2 * Math.PI * 0.5 * s.pace;
     if (p.cur && (p.cur === p.acts.stand || p.cur === p.acts.stand_s)) { const c = ((p.cur.time / p.cur.getClip().duration) * 2) % 1, d = ((c * 2 * Math.PI - s.breath) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; s.breath += d * Math.min(1, dt * 5); }      // in step with the way he stands
@@ -159,7 +159,7 @@ export function createBody({ THREE }) {
     for (const k of ['x', 'y', 'z', 'w']) tz[k] = ease(tz[k], clamp(tense[k]), dt, clamp(tense[k]) > tz[k] ? 0.05 : 0.14);
     s.pump[0] = ease(s.pump[0], clamp(0.5 * s.effort + 0.9 * s.load), dt, s.load > 0.5 ? 1.2 : 14); s.pump[1] = ease(s.pump[1], clamp(0.5 * s.effort + 0.7 * s.load), dt, s.load > 0.5 ? 1.6 : 14); s.u.uPump.value.set(s.pump[0], s.pump[1]);
     s.u.uFlush.value = ease(s.u.uFlush.value, clamp(0.08 + 0.95 * s.effort), dt, 1.5); s.u.uHeart.value = clamp(beat);
-    { const x = p.hit && p.hit.mv === 'attack_sheathe' ? clamp((p.hit.t - 0.6) / 0.07) : 0; carry(s, dt, x * x * (3 - 2 * x)); }
+    { const x = p.hit && p.hit.mv === 'attack_sheathe' ? clamp((p.hit.t - 0.36) / 0.06) : 0; carry(s, dt, x * x * (3 - 2 * x)); }
   }
   function q2v(now, was, dt) { return acc.set(clamp((now.x - was.x) / dt, -45, 45), clamp((now.y - was.y) / dt, -45, 45), clamp((now.z - was.z) / dt, -45, 45)); }
   const acc = new THREE.Vector3();
