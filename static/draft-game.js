@@ -219,7 +219,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=4').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=5').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgWeapon, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 115, the owner's drawing) Attack does what the two small buttons beside it say: the super power, which takes 20
   // seconds to come back, or the weapon in hand (with none, a push of the palm). The Weapon button shows the one in use,
@@ -287,9 +287,9 @@
     stepAim(dt);
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (askFor > 0) {
-      askFor -= dt; const mv = cuts ? `attack_cut${cutN + 1}` : mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
+      askFor -= dt; const mv = cuts ? (!cutN && view3d && !view3d.armed() ? 'attack_draw' : `attack_cut${cutN + 1}`) : mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
       if (!armed || !mv) askFor = 0;
-      else if (!(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (cuts) { cutN = (cutN + 1) % 3; cutT = 1.5; } else if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
+      else if (!(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; cutT = 1.5; } else if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
     }
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) { P.busy -= dt; if (P.busy <= 0) atkEl.classList.remove('busy'); }
@@ -594,7 +594,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=59');
+      const mod = await import('/static/draft-3d.js?v=60');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

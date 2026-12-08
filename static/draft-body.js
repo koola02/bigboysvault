@@ -8,6 +8,9 @@ const WHO = new Set(['russguy']);
 const MUSCLE = { bicep: [0.32, -0.12, 0.008, 1], tricep: [0.26, -0.08, 0.006, 1], delt: [0.18, -0.06, 0.004, 0.6], foreA: [0.3, -0.06, 0.003, 0.5], foreB: [0.3, -0.06, 0.003, 0.5], pec: [0.22, -0.04, 0.006, 1.2], lat: [0.2, -0.03, 0.005, 0.8], trap: [0.24, -0.06, 0.006, 0.5], scap: [0.18, 0, 0.006, 0.3], serr: [0.22, -0.03, 0.004, 0.4], abU: [0.16, -0.04, 0.003, 0.5], abM: [0.16, -0.04, 0.003, 0.6], obl: [0.18, -0.03, 0.004, 0.7], scm: [0.5, -0.04, 0.003, 0.2] };
 // cloth and plates that swing: [how quick, how long it hangs, how far it may go (radians)]
 const HANG = { gd: [13, 0.16, 0.34], ss: [17, 0.09, 0.3], pf: [15, 0.12, 0.22] };
+// (release 127, the owner) his sword: in its scabbard until he attacks, and back there when he runs, or has not used it for a while.
+// The seconds into the two moves at which it is in his hand, and home again
+const DRAWN = 0.195, HOME = 0.99, REST = 3.2;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ease = (now, to, dt, t) => now + (to - now) * (1 - Math.exp(-dt / t));
 
 export function createBody({ THREE }) {
@@ -22,7 +25,7 @@ export function createBody({ THREE }) {
       const i = at[b.name], k = b.parent && at[b.parent.name], L = k === undefined || k === null ? bind[i].clone() : M.copy(bind[k]).invert().multiply(bind[i]).clone(), t = { b, p: new THREE.Vector3(), q: new THREE.Quaternion(), up: new THREE.Quaternion() };
       L.decompose(t.p, t.q, w.set(1, 1, 1)); if (k !== undefined && k !== null) t.up.setFromRotationMatrix(bind[k]); t.inv = t.up.clone().invert(); t.qi = t.q.clone().invert(); T[b.name] = t;
     }
-    const s = { T, muscles: [], hangs: [], mine: [], heart: 0, bpm: 64, effort: 0, breath: 0, deep: 0.3, pace: 0.6, load: 0, pump: [0, 0], lean: 0, roll: 0, yawWas: null, nod: 0, nodV: 0, vel: new THREE.Vector3(), acc: new THREE.Vector3(), was: null, rates: {}, u: { uHeart: { value: 0 }, uFlush: { value: 0 }, uTense: { value: new THREE.Vector4() }, uPump: { value: new THREE.Vector2() } } };
+    const s = { T, muscles: [], hangs: [], mine: [], heart: 0, bpm: 64, effort: 0, breath: 0, deep: 0.3, pace: 0.6, load: 0, steel: T.sword && T.sheathed ? { out: false, rest: 0, k: 1, after: '', p: new THREE.Vector3(), q: new THREE.Quaternion() } : null, swordAt: null, pump: [0, 0], lean: 0, roll: 0, yawWas: null, nod: 0, nodV: 0, vel: new THREE.Vector3(), acc: new THREE.Vector3(), was: null, rates: {}, u: { uHeart: { value: 0 }, uFlush: { value: 0 }, uTense: { value: new THREE.Vector4() }, uPump: { value: new THREE.Vector2() }, uIn: { value: 0 }, uMouth: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Vector3() } } };
     for (const n of Object.keys(T)) {
       const m = /^m_(\w+?)_([LR])$/.exec(n), h = /^(gd|ss|pf)_([LR])$/.exec(n);
       if (m && MUSCLE[m[1]]) s.muscles.push({ t: T[n], kind: m[1], side: m[2], K: MUSCLE[m[1]], par: sk.bones[at[n]].parent, pull: 0, x: new THREE.Vector3(), xv: new THREE.Vector3(), was: new THREE.Vector3(), vel: new THREE.Vector3(), fresh: true });
@@ -37,6 +40,14 @@ export function createBody({ THREE }) {
   function skin(p, s) {
     const aniso = 4;
     p.body.traverse((o) => {
+      // going into the scabbard, whatever of the sword is past its mouth is hidden, so the bent blade never shows through
+      if (o.isMesh && /^(Russ[ _]sword|Outline[ _]sword)$/.test(o.name)) {
+        const m = o.material.clone(); m.onBeforeCompile = (x) => {
+          Object.assign(x.uniforms, { uIn: s.u.uIn, uMouth: s.u.uMouth, uDeep: s.u.uDeep });
+          x.vertexShader = x.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = transformed;');
+          x.fragmentShader = x.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform float uIn; uniform vec3 uMouth, uDeep;').replace('#include <map_fragment>', 'if (uIn > 0.5 && dot(vAt - uMouth, uDeep) > 0.0) discard;\n#include <map_fragment>');
+        }; m.customProgramCacheKey = () => 'sword' + m.name; o.material = m; s.swordMesh = o; return;
+      }
       if (o.isMesh && o.material.name === 'Ink Body clean') { const m = o.material.clone(); m.onBeforeCompile = (x) => { x.vertexShader = x.vertexShader.replace('#include <project_vertex>', BEHIND); }; m.customProgramCacheKey = () => 'bodyink'; o.material = m; return; }
       if (!o.isMesh || !/^r(body|head|side)$/.test(o.material.name)) return;
       const m = o.material.clone(), name = o.material.name, u = Object.assign({ uBody: { value: pic(p.c.model.replace('.glb', `-body-${name}.webp`), aniso) } }, s.u);
@@ -65,7 +76,22 @@ export function createBody({ THREE }) {
   }
   // how a bone is turned from how it stood, in the directions of the whole body
   const turned = (t, out) => out.copy(t.b.quaternion).multiply(t.qi).premultiply(t.up).multiply(t.inv);
-  function before(p) { const s = all.get(p); if (!s) return; for (let i = s.mine.length - 1; i >= 0; i--) s.mine[i][0].quaternion.copy(s.mine[i][1]); s.mine.length = 0; }
+  function before(p) { const s = all.get(p); if (!s) return; for (let i = s.mine.length - 1; i >= 0; i--) s.mine[i][0].quaternion.copy(s.mine[i][1]); s.mine.length = 0; if (s.swordAt) { s.T.sword.b.position.copy(s.swordAt); s.swordAt = null; } }
+  // whether the sword is out, and when it goes back
+  function steel(p, dt) {
+    const s = all.get(p), t = s && s.steel; if (!t) return;
+    const h = p.hit, e = p.e;
+    if (h && /^attack_/.test(h.mv)) { t.rest = 0; if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
+    if (!t.out) { if (t.after && e.move === 'stand') p.greet = t.after; t.after = ''; return; }
+    t.rest += dt; const other = p.once && !/^(land|look|attack_)/.test(p.once);
+    if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 0.12) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
+  }
+  // the sword on its way between his hand and the scabbard; as it goes in (into), it keeps to the scabbard's own line
+  function carry(s, dt, into) {
+    const t = s.steel; if (!t) return; t.k = ease(t.k, t.out ? 0 : 1, dt, t.out ? 0.01 : 0.03); if (t.k > 0.998) t.k = 1; else if (t.k < 0.002) t.k = 0; s.u.uIn.value = t.k > 0.5 || into > 0.5 ? 1 : 0; if (s.u.uIn.value && s.swordMesh) { const y = s.T.saya.b; y.updateWorldMatrix(true, false); s.swordMesh.updateWorldMatrix(true, false); M.copy(s.swordMesh.matrixWorld).invert().multiply(y.matrixWorld); s.u.uMouth.value.set(0, -0.115, 0).applyMatrix4(M); s.u.uDeep.value.set(0, 1, 0).transformDirection(M); } const g = !t.k && into > 0 ? into : t.k ? 1 : 0; if (!g) return;
+    const b = s.T.sword.b, h = s.T.sheathed.b; h.updateWorldMatrix(true, false); b.parent.updateWorldMatrix(true, false); M.copy(b.parent.matrixWorld).invert().multiply(h.matrixWorld).decompose(t.p, t.q, w);
+    s.mine.push([b, b.quaternion.clone()]); s.swordAt = b.position.clone(); if (into > 0) { v.set(0, 1, 0).applyQuaternion(t.q); const d = Math.min(0, w.copy(b.position).sub(t.p).dot(v)) * (1 - t.k); w.copy(t.p).addScaledVector(v, d); q2.copy(t.q); b.position.lerp(w, into); b.quaternion.slerp(q2, into); } else { b.position.lerp(t.p, t.k); b.quaternion.slerp(t.q, t.k); }
+  }
 
   // something soft fixed to a bone: it stays behind when the bone is jerked, and swings back (metres of the model, in the bone's own directions)
   function swing(o, scale, hz, damp, dt, most, jolt) {
@@ -80,7 +106,7 @@ export function createBody({ THREE }) {
   function update(p, dt) {
     if (!p.body || !p.acts || !WHO.has(p.c.id)) return;
     let s = all.get(p); if (s === undefined) { s = make(p); all.set(p, s); } if (!s) return;
-    dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_/.test(p.hit.mv) ? p.hit : null;
+    dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_(cut|draw)/.test(p.hit.mv) ? p.hit : null;
     // ---- what the work is: standing, going, or a cut (its wind-up, the cut, the held end)
     let load = en.move === 'run' ? 0.35 : en.move === 'jump' ? 0.5 : en.move === 'walk' ? 0.12 : 0.04, part = 1;
     if (hit && p.acts[hit.mv]) { part = hit.t / p.acts[hit.mv].getClip().duration; load = Math.max(load, part < 0.18 ? 0.35 + 2 * part : part < 0.46 ? 1 : 1 - 1.7 * (part - 0.46)); }
@@ -89,7 +115,7 @@ export function createBody({ THREE }) {
     const work = Math.max(en.move === 'run' ? 0.62 : en.move === 'walk' ? 0.16 : 0.03, hit && part < 0.6 ? 1 : 0); s.effort = ease(s.effort, work, dt, work > s.effort ? (hit ? 4 : 9) : 24);
     s.bpm = ease(s.bpm, 62 + 108 * s.effort, dt, 1.2); s.heart = (s.heart + (dt * s.bpm) / 60) % 1; const beat = Math.exp(-s.heart * 5.5) * (1 - Math.exp(-s.heart * 40)) * 1.25 + 0.3 * Math.exp(-(((s.heart - 0.36) / 0.07) ** 2));
     s.pace = 0.62 + 0.75 * s.effort; s.deep = ease(s.deep, 0.3 + 0.7 * s.effort, dt, 1.5); s.breath += dt * 2 * Math.PI * 0.5 * s.pace;
-    if (p.cur && p.cur === p.acts.stand) { const c = ((p.cur.time / p.cur.getClip().duration) * 2) % 1, d = ((c * 2 * Math.PI - s.breath) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; s.breath += d * Math.min(1, dt * 5); }      // in step with the way he stands
+    if (p.cur && (p.cur === p.acts.stand || p.cur === p.acts.stand_s)) { const c = ((p.cur.time / p.cur.getClip().duration) * 2) % 1, d = ((c * 2 * Math.PI - s.breath) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; s.breath += d * Math.min(1, dt * 5); }      // in step with the way he stands
     const brace = clamp(s.load * 1.2 - 0.3), air = Math.sin(s.breath) * s.deep * (1 - 0.8 * brace);           // a cut is made on a held breath
     // ---- how the whole of him goes: what it does to his back, neck and head
     p.root.getWorldPosition(w); const sc = p.size / 1.9 || 1;
@@ -133,8 +159,9 @@ export function createBody({ THREE }) {
     for (const k of ['x', 'y', 'z', 'w']) tz[k] = ease(tz[k], clamp(tense[k]), dt, clamp(tense[k]) > tz[k] ? 0.05 : 0.14);
     s.pump[0] = ease(s.pump[0], clamp(0.5 * s.effort + 0.9 * s.load), dt, s.load > 0.5 ? 1.2 : 14); s.pump[1] = ease(s.pump[1], clamp(0.5 * s.effort + 0.7 * s.load), dt, s.load > 0.5 ? 1.6 : 14); s.u.uPump.value.set(s.pump[0], s.pump[1]);
     s.u.uFlush.value = ease(s.u.uFlush.value, clamp(0.08 + 0.95 * s.effort), dt, 1.5); s.u.uHeart.value = clamp(beat);
+    { const x = p.hit && p.hit.mv === 'attack_sheathe' ? clamp((p.hit.t - 0.6) / 0.07) : 0; carry(s, dt, x * x * (3 - 2 * x)); }
   }
   function q2v(now, was, dt) { return acc.set(clamp((now.x - was.x) / dt, -45, 45), clamp((now.y - was.y) / dt, -45, 45), clamp((now.z - was.z) / dt, -45, 45)); }
   const acc = new THREE.Vector3();
-  return { before, update };
+  return { before, steel, update };
 }
