@@ -11,6 +11,7 @@ const USE = {
   greatsword: [[CHOP, 'swing_heavy_1']], scythe: [[CHOP, 'swing_heavy_2']], battle_axe: [[CHOP, 'swing_heavy_1'], [0.68, 'hit_ground']], war_hammer: [[CHOP, 'swing_heavy_2'], [0.68, 'hit_ground']], mace: [[SWORD, 'swing_club']], spiked_club: [[SWORD, 'swing_club']], flail: [[0.46, 'flail']],
   recurve_bow: [[0.95, 'bow_draw'], [1.2, 'bow_release']], magical_bow: [[0.95, 'bow_draw'], [1.2, 'bow_release']], light_crossbow: [[L, 'crossbow']], heavy_crossbow: [[L, 'crossbow']], repeating_crossbow: [[L, 'crossbow']],
   pistol: [[G, 'shot_pistol']], revolver: [[G, 'shot_revolver']], smg: [G, 0.617, 0.783, 0.95].map((t) => [t, 'shot_smg']), rifle: [L, 0.708, 0.917].map((t) => [t, 'shot_rifle']), shotgun: [[L, 'shot_shotgun'], [1.02, 'shotgun_pump']], sniper: [[L, 'shot_sniper']], flintlock: [[G, 'shot_flintlock']], blaster: [[0.33, 'blaster_charge'], [G, 'blaster_shot']],
+  attack_cut1: [[0.28, 'swing_light_1']], attack_cut2: [[0.24, 'swing_light_2']], attack_cut3: [[0.47, 'swing_heavy_1']],      // (release 121) Russ Guy1's own sword
   '': [[0.38, 'palm']], power: [[0, 'power_charge'], [1.3, 'power_throw'], [1.3, 'power_fly']],
 };
 
@@ -54,7 +55,7 @@ export function createSound({ on }) {
     const once = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1;
     if (once !== s.once || t < s.t - 0.2) { s.t = -1; s.once = once; if (s.hold) { if (once !== 'attack_power' && s.holdT < 1.2) s.hold.stop(); s.hold = null; } }
     if (once) {
-      for (const [at, n, vol] of USE[once === 'attack_power' ? 'power' : once === 'attack_palm' ? '' : e.weapon] || USE['']) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
+      for (const [at, n, vol] of USE[once === 'attack_power' ? 'power' : once === 'attack_palm' ? '' : USE[once] ? once : e.weapon] || USE['']) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
       s.t = t; s.holdT = t;
     }
   }

@@ -11,8 +11,10 @@ import { createCameraRig } from '/static/draft-camera.js?v=21';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=4';
 import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=3';
+const CUTS = { attack_cut1: { busy: 0.46 }, attack_cut2: { busy: 0.46 }, attack_cut3: { busy: 0.95 } };      // (release 121) how soon the next can follow
 import { createPower } from '/static/draft-power.js?v=3';
 import { createCrows } from '/static/draft-crows.js?v=2';
+import { createBody } from '/static/draft-body.js?v=1';
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -145,7 +147,7 @@ export function start(ctx) {
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
     reaper: { mesh: 'Head', at: [0.11111, 0.48462, 0.77778, 0.4], split: 0.567, cols: 5, rows: 6, calm: true, names: null },      // (release 119) quiet: hardly ever smiles
-    russguy: { mat: 'rhead', at: [0.09375, 0.50781, 0.43457, 0.13965], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks
+    russguy: { mat: 'eyes', at: [0.08008, 0.42969, 0.83984, 0.35938], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks; (release 121) on his new eyes
   MOODS.reaper.names = MOODS.kaede.names;
   // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
   // [from this far through, mouth, eyes]
@@ -268,7 +270,7 @@ export function start(ctx) {
     if (want && want !== p.cur) {
       const gait = going && (p.cur === a.walk || p.cur === a.run); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : 0.22;
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? 0.1 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
@@ -278,7 +280,7 @@ export function start(ctx) {
       sum += m.mix;
     }
     for (const k of Object.keys(a)) if (a[k] && a[k].mix) a[k].setEffectiveWeight(a[k].mix / sum);
-    if (p.cur) p.cur.timeScale = e.move === 'run' && !a.run ? 1.7 : 1;
+    if (p.cur) p.cur.timeScale = e.move === 'run' && !a.run ? 1.7 : p.vital && p.cur === a.stand ? p.vital.pace : 1;
     if (p.c.stride) for (const k of ['walk', 'run']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
     for (const k of Object.keys(p.over)) {
       const o = p.over[k], on = p.hit && p.hit.cut && p.hit.mv === k; o.k += ((on ? 1 : 0) - o.k) * (1 - Math.exp(-dt * 14)); if (on) o.act.time = p.hit.t;
@@ -324,9 +326,10 @@ export function start(ctx) {
       const to = Math.atan2(Math.cos(e.face), Math.sin(e.face));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      weapons.before(p); play(p, dt); faceNow(p, dt); weapons.update(p, dt);
+      body.before(p); weapons.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); weapons.update(p, dt);
     }
   }
+  const body = createBody({ THREE }), CUT = /^attack_cut\d/;      // (release 121) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
   const aimAt = ctx.chars.find((c) => c.id === 'detective') || ctx.chars.find((c) => !c.model); let target = null;
@@ -358,7 +361,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done) return;
-    people.forEach((p) => { drop(p); weapons.put(p); }); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), !!(people[0].acts && people[0].acts.attack_slash));
+    people.forEach((p) => { drop(p); weapons.put(p); }); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && people[0].acts.attack_slash));
   }
   makePeople();
 
@@ -453,6 +456,6 @@ export function start(ctx) {
   }
   return { showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
-    attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; return mv === 'attack_power' ? 2 : FIGHT[mv].busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
+    attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; return mv === 'attack_power' ? 2 : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

@@ -170,7 +170,7 @@
     if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets, #dgArms, .dg-btns')) return;
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !($('dgEmos').hidden && $('dgArms').hidden)) return; e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
-    if (armed && !e.repeat) { if (k === 'f') { askFor = 0.8; return; } if (k === 'g') { closeArms(); setMode(mode === 'power' ? 'weapon' : 'power'); return; } if (k === 'x') { if ($('dgArms').hidden) { setMode('weapon'); openArms(); } else closeArms(); return; } }
+    if (armed && !e.repeat) { if (k === 'f') { askFor = 0.8; return; } if (k === 'g' && !cuts) { closeArms(); setMode(mode === 'power' ? 'weapon' : 'power'); return; } if (k === 'x' && !cuts) { if ($('dgArms').hidden) { setMode('weapon'); openArms(); } else closeArms(); return; } }
     if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
@@ -218,21 +218,21 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=2').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=3').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgWeapon, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 115, the owner's drawing) Attack does what the two small buttons beside it say: the super power, which takes 20
   // seconds to come back, or the weapon in hand (with none, a push of the palm). The Weapon button shows the one in use,
   // and brings up a wheel of them all round itself, with Disarm first.
-  const atkEl = $('dgAttack'), powerEl = $('dgPower'), armEl = $('dgWeapon'), waitEl = $('dgWait'), RELOAD = 20; let askFor = 0, powerIn = 0, mode = SAVED.mode === 'power' ? 'power' : 'weapon', ARMS = null, armed = false;
+  const atkEl = $('dgAttack'), powerEl = $('dgPower'), armEl = $('dgWeapon'), waitEl = $('dgWait'), RELOAD = 20; let askFor = 0, powerIn = 0, mode = SAVED.mode === 'power' ? 'power' : 'weapon', ARMS = null, armed = false, cuts = false, cutN = 0, cutT = 0;
   P.weapon = typeof SAVED.weapon === 'string' ? SAVED.weapon : '';
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
   function showArms() {
     powerEl.setAttribute('aria-pressed', String(mode === 'power')); armEl.setAttribute('aria-pressed', String(mode === 'weapon'));
-    const D = ARMS && ARMS.WEAPONS[P.weapon], pic = $('dgWeaponPic'); pic.classList.toggle('none', !D); armPic(pic, D); atkEl.dataset.does = mode === 'power' ? 'power' : D ? 'weapon' : 'none'; armPic($('dgAttackPic'), mode === 'weapon' ? D : null); armEl.setAttribute('aria-label', D ? `Weapons, ${D.name}` : 'Weapons, None');
+    const D = ARMS && ARMS.WEAPONS[cuts ? 'katana' : P.weapon], pic = $('dgWeaponPic'); pic.classList.toggle('none', !D); armPic(pic, D); atkEl.dataset.does = mode === 'power' && !cuts ? 'power' : D ? 'weapon' : 'none'; armPic($('dgAttackPic'), mode === 'weapon' || cuts ? D : null); armEl.setAttribute('aria-label', D ? `Weapons, ${D.name}` : 'Weapons, None');
     for (const b of $('dgArms').querySelectorAll('.dg-slot')) b.setAttribute('aria-pressed', String(b.dataset.arm === (D ? D.id : ''))); showWait();
   }
   function armPic(pic, D) { pic.style.backgroundImage = D ? `url(${ARMS.PICS.url})` : ''; pic.style.backgroundPosition = D ? `${((D.pic % 5) * 25)}% ${Math.floor(D.pic / 5) * 25}%` : ''; }
-  function showWait() { const n = Math.ceil(powerIn); powerEl.classList.toggle('wait', n > 0); waitEl.hidden = n <= 0; if (n > 0) { waitEl.style.setProperty('--p', (1 - powerIn / RELOAD).toFixed(3)); if (waitEl.textContent !== String(n)) waitEl.textContent = n; } atkEl.classList.toggle('off', mode === 'power' && n > 0); }
+  function showWait() { const n = Math.ceil(powerIn); powerEl.classList.toggle('wait', n > 0); waitEl.hidden = n <= 0; if (n > 0) { waitEl.style.setProperty('--p', (1 - powerIn / RELOAD).toFixed(3)); if (waitEl.textContent !== String(n)) waitEl.textContent = n; } atkEl.classList.toggle('off', mode === 'power' && !cuts && n > 0); }
   function setMode(v) { mode = v; keep(); showArms(); }
   function setArm(id) { if (id !== P.weapon) hear(id ? 'weapon_take' : 'weapon_away'); P.weapon = id; setMode('weapon'); }
   const wheel = $('dgArms'), track = el('span', 'dg-track'), slots = () => [...wheel.querySelectorAll('.dg-slot')], STEP_A = 34, MID_A = 109, SPAN_A = 62; let turn = 0, spin = 0, hold = null, wheelK = 1;
@@ -269,10 +269,11 @@
   function stepAttack(dt) {
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (askFor > 0) {
-      askFor -= dt; const mv = mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
+      askFor -= dt; const mv = cuts ? `attack_cut${cutN + 1}` : mode === 'power' ? (powerIn > 0 ? '' : 'attack_power') : ARMS && ARMS.WEAPONS[P.weapon] ? ARMS.WEAPONS[P.weapon].move : 'attack_palm';
       if (!armed || !mv) askFor = 0;
-      else if (P.z <= 0 && P.vz <= 0 && !(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
+      else if (P.z <= 0 && P.vz <= 0 && !(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (cuts) { cutN = (cutN + 1) % 3; cutT = 1.5; } else if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
     }
+    if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) { P.busy -= dt; if (P.busy <= 0) atkEl.classList.remove('busy'); }
   }
   function setRun(v) { runToggle = v; runEl.setAttribute('aria-pressed', String(v)); }
@@ -431,7 +432,8 @@
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
   function onShow(c, greets, names, can, power) {
     document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
-    armed = !!power; atkEl.hidden = powerEl.hidden = armEl.hidden = !armed; askFor = 0; P.busy = 0; atkEl.classList.remove('busy'); closeArms();
+    // (release 121) Russ Guy1 has his own sword in his hand: one button, three cuts that follow on from one another
+    cuts = power === 'cuts'; armed = !!power; atkEl.hidden = !armed; powerEl.hidden = armEl.hidden = !armed || cuts; cutN = 0; showArms(); askFor = 0; P.busy = 0; atkEl.classList.remove('busy'); closeArms();
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
@@ -476,7 +478,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=53');
+      const mod = await import('/static/draft-3d.js?v=54');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
