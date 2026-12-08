@@ -7,12 +7,12 @@ const GUN = {"fingers":{"fi1_R":[-0.3804,0.082,-0.5633,0.7289],"fi2_R":[0.3312,-
 // where the gun hangs on Kaede's back: right, up, forward (the model's own), how it is turned, its size
 const BACK = { at: [-0.19, 0.55, -0.167], lean: -1.222, size: 0.95 };
 // how long each keeps its character busy (seconds): the next can begin then. And when something flies off, in the move's own seconds
-export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.42, hit: 0.23 }, attack_swing2: { busy: 0.42, hit: 0.23 }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.6 }, attack_pounce: { busy: 1.2 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
+export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.42, hit: 0.23 }, attack_swing2: { busy: 0.42, hit: 0.23 }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.6 }, attack_pounce: { busy: 1.2 }, attack_scratch: { busy: 0.85 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
 // how far round her the Reaper's bag cuts (the samurai's sword: 1.07)
 export const ROUND = 1.4;      // (release 140, the owner: "Tone down the animation on reapers basic attack and range")
 // Felis's hand: where the syringes are in it, on the standing model (along the fingers, towards the thumb, off the palm, the place)
-const PALM = { _R: [[-0.5822, -0.81, 0.0812], [0.2428, -0.0775, 0.9688], [-0.42327, 0.0035, -0.01013]], _L: [[0.5822, -0.81, 0.0812], [-0.2428, -0.0775, 0.9688], [0.42327, 0.0035, -0.01013]] };
-const SIZE = 0.82, FAST = 17;
+export const PALM = { _R: [[-0.5822, -0.81, 0.0812], [0.2428, -0.0775, 0.9688], [-0.42327, 0.0035, -0.01013]], _L: [[0.5822, -0.81, 0.0812], [-0.2428, -0.0775, 0.9688], [0.42327, 0.0035, -0.01013]] };
+const SIZE = 0.68, FAST = 17;
 
 export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, near, bag, onShot, onSwing, warm }) {
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), flats = new Map(), held = new Map(), streaks = [], darts = [], bits = [], cuts = [];

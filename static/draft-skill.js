@@ -1,10 +1,13 @@
 // The second skills (release 140, the owner: "a second skill ... weaker attack than the super and shorter cooldown 15 secs"). Kaede's gun
 // becomes a laser for five seconds; Felis goes down like a cat, her legs swell, and she springs three times as high and far; the Reaper's bag
 // turns into a scythe for five seconds. Each begins with its own move (attack_laser, attack_pounce, attack_reap1), so the other players see it.
+import { PALM } from '/static/draft-basic.js?v=4';
 const DIR = '/static/draft-skill/', V = 1;
 // the laser: from when to when (its move's own seconds), how often it burns
 export const LASER = { on: 0.42, off: 5.42 };
 // the scythe: how long, how far round her it cuts (the bag: 1.4), when in its swing
+// Felis's two scratches, in their move's own seconds
+const SCRATCH = [0.22, 0.5];
 export const REAP = { long: 5, round: 1.9, hit: 0.28 };
 const GRIP = {"seat":[0.09362,-0.29351,0.93403,0.0,0.48493,0.82902,0.2119,0.0,-0.85053,0.44036,0.22363,0.0,-0.41442,0.05982,0.02983,1.0],"fingers":{"fi1_R":[0.1206,-0.011,0.4804,0.8686],"fi2_R":[-0.0865,0.0079,-0.3443,0.9348],"fm1_R":[0.1261,-0.0115,0.5023,0.8554],"fm2_R":[-0.0805,0.0073,-0.3205,0.9438],"fr1_R":[0.1315,-0.012,0.5238,0.8415],"fr2_R":[-0.0744,0.0068,-0.2964,0.9521],"fp1_R":[0.1369,-0.0124,0.545,0.8271],"fp2_R":[-0.0683,0.0062,-0.2721,0.9598],"ft1_R":[0.186,0.1236,0.4641,0.8572],"ft2_R":[0.3648,0.0223,0.2944,0.883]},"fingers_L":{"fi1_L":[0.1262,0.0083,-0.4066,0.9048],"fi2_L":[0.1536,0.0101,-0.4946,0.8554],"fm1_L":[0.1309,0.0135,-0.4296,0.8934],"fm2_L":[0.1574,0.0162,-0.5165,0.8415],"fr1_L":[0.1341,0.0216,-0.4526,0.8813],"fr2_L":[0.1595,0.0257,-0.5384,0.8271],"fp1_L":[0.1345,0.035,-0.4756,0.8686],"fp2_L":[0.1584,0.0412,-0.5601,0.8121],"ft1_L":[0.2056,-0.1124,-0.4586,0.8572],"ft2_L":[0.3769,-0.0149,-0.2788,0.8832]},"up":{"clav_R":[0.0,0.0,-0.0017,1.0],"shalf_R":[0.0255,-0.0206,-0.098,0.9946],"uarm_R":[0.0508,-0.0409,-0.195,0.9786],"farm_R":[-0.4937,0.3663,0.2829,0.7362],"hand_R":[-0.4638,-0.1626,-0.0858,0.8667],"ehalf_R":[-0.1789,0.1327,0.1025,0.9695],"ehalg_R":[0.1789,-0.1327,-0.1025,0.9695]}};
 // Kaede's shot, held: up, five seconds, and down again
@@ -14,9 +17,9 @@ export function longAim(THREE, clips) {
   clips.push(new THREE.AnimationClip('attack_laser', at[at.length - 1], a.tracks.map((k) => { const n = k.getValueSize(), it = k.createInterpolant(new Float32Array(n)), out = new Float32Array(at.length * n); from.forEach((t, i) => out.set(it.evaluate(t), i * n)); return new k.constructor(k.name, Float32Array.from(at), out); })));
 }
 
-export function createSkill({ THREE, scene, camera, model, basic, look, land, drop, puff, onBurn, onReap, warm }) {
+export function createSkill({ THREE, scene, camera, model, basic, look, land, drop, puff, onBurn, onReap, onScratch, warm }) {
   const M3 = new THREE.Matrix4(), G = new THREE.Vector3(), Qt = new THREE.Quaternion(); const all = new Map(), v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), fx = basic.fx;
-  const mid = (x) => Math.min(1, Math.max(0, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const PAW = 1; const mid = (x) => Math.min(1, Math.max(0, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const of = (p) => { let s = all.get(p); if (!s) { s = { mine: [], k: 0, h: 0, left: 0, off: 0, was: -1 }; all.set(p, s); } return s; };
   const boneOf = (p, name) => { let r = null; p.body.traverse((o) => { if (!r && o.isSkinnedMesh) { const i = o.skeleton.bones.findIndex((b) => b.name === name); if (i >= 0) r = [o.skeleton.bones[i], o.skeleton.boneInverses[i]]; } }); return r; };
   const bend = (s, b, to, k) => { if (!b || k <= 0.01) return; const was = b.quaternion.clone(); s.mine.push([b, was]); b.quaternion.slerp(to, Math.min(1, k)); };
@@ -104,7 +107,40 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
       };
     });
   }
+  // (release 148, the owner: "Felis hand becomes cat paws") from the crouch to the last scratch; her fingers are drawn in meanwhile
+  let pawFile = null;
+  const needPaw = () => (pawFile = pawFile || model(`${DIR}paw.glb?v=${V}`).then(({ scene: m }) => { basic.paint(m); if (warm) warm([m]); return m; }).catch((err) => { pawFile = null; console.error(err); return null; }));
+  function takePaws(p, s) {
+    if (s.taking) return; s.taking = true; needPaw().then((m) => {
+      if (!m || all.get(p) !== s || !p.body) { s.taking = false; return; } s.paws = [];
+      for (const sf of ['_R', '_L']) { const b = boneOf(p, 'hand' + sf); if (!b) continue; const [X, Y0, at] = PALM[sf], x = new THREE.Vector3(...X).normalize(), y = new THREE.Vector3(...Y0).normalize(); if (sf === '_L') y.negate(); const z = new THREE.Vector3().crossVectors(x, y), seat = new THREE.Matrix4().multiplyMatrices(b[1], new THREE.Matrix4().makeBasis(x, y, z).setPosition(...at)), g = new THREE.Group(), o = m.clone(true); o.traverse((q) => { q.frustumCulled = false; }); g.add(o); g.matrixAutoUpdate = false; g.visible = false; b[0].add(g); s.paws.push({ g, seat, fingers: ['fi1', 'fm1', 'fr1', 'fp1', 'ft1'].map((n) => p.body.getObjectByName(n + sf)).filter(Boolean) }); }
+    });
+  }
+  function stepPaws(p, s, dt) {
+    takePaws(p, s); if (!s.paws) return; dt = Math.min(dt, 0.033); const h = p.hit, mv = h ? h.mv : '', on = (mv === 'attack_pounce' && h.t > 0.06) || (mv === 'attack_scratch' && h.t < 0.74); s.late = on ? 0.12 : Math.max(0, (s.late || 0) - dt); const up = on || s.late > 0, f = up ? 300 : 420; s.pv = (s.pv || 0) + ((up ? 1 : 0) - s.pk0) * f * dt - (s.pv || 0) * (up ? 17 : 40) * dt; s.pk0 = Math.max(0, s.pk0 + s.pv * dt); if (!up && s.pk0 < 0.04) { s.pk0 = 0; s.pv = 0; }
+    const k = s.pk0; if (k > 0.5 !== !!s.had) { s.had = k > 0.5; for (const w0 of s.paws) { w0.g.parent.getWorldPosition(v); for (let n = 0; n < 5; n++) fx.bit(fx.tex.puff, v.x, v.y, v.z, rnd(-0.6, 0.6), rnd(-0.2, 0.6), rnd(-0.6, 0.6), rnd(0.2, 0.35), rnd(0.12, 0.2)); } }
+    for (const w0 of s.paws) { w0.g.visible = k > 0.03; w0.g.matrix.copy(w0.seat).scale(v.setScalar(Math.max(0.01, k * PAW))); w0.g.matrixWorldNeedsUpdate = true; for (const b of w0.fingers) b.scale.setScalar(1 - 0.96 * mid(k * 1.4)); }
+  }
+  // the marks of her claws on whoever is scratched: three, torn across them
+  const slashGeo = new THREE.PlaneGeometry(1, 1), slashes = [];
+  function slash(q, dir, p) {
+    const m = new THREE.Mesh(slashGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uD: { value: dir } }, vertexShader: 'varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 q; uniform float uT, uD; void main() { vec2 p = vec2(q.x * uD, q.y); p = vec2(p.x * 0.80 + p.y * 0.60, -p.x * 0.60 + p.y * 0.80); float go = smoothstep(0.0, 0.10, uT), fade = 1.0 - smoothstep(0.20, 0.42, uT); vec4 o = vec4(0.0); for (int i = 0; i < 3; i++) { float n = float(i) - 1.0, len = 0.92 - 0.14 * abs(n), y = (p.y * 1.0 + 0.04 * n) / len, w = 1.0 - y * y; if (w <= 0.0) continue; float x = p.x - n * 0.27 - 0.16 * (1.0 - y * y) + 0.08, half_ = 0.085 * w * (0.55 + 0.45 * fade); float tip = 1.0 - smoothstep(go * 2.1 - 1.05, go * 2.1 - 0.95, -y); float d = abs(x) / max(half_, 0.001); float ink = (1.0 - smoothstep(0.92, 1.0, d)) * tip, red = (1.0 - smoothstep(0.66, 0.74, d)) * tip, wh = (1.0 - smoothstep(0.34, 0.42, d)) * tip; vec3 c = mix(vec3(0.30, 0.02, 0.10), vec3(0.98, 0.16, 0.32), red); c = mix(c, vec3(1.0, 0.97, 0.98), wh); o = mix(o, vec4(c, 1.0), ink); } gl_FragColor = vec4(o.rgb, o.a * fade); }' }));
+    m.renderOrder = 13; m.frustumCulled = false; scene.add(m); slashes.push({ m, q, t: 0, p, dir }); const y = q.root.position.y + (q.e.other ? q.e.z || 0 : 0) + q.size * 0.6; for (let n = 0; n < 7; n++) fx.bit(n % 2 ? fx.tex.spark : fx.tex.puff, q.e.x, y + rnd(-0.2, 0.2), q.e.y, rnd(-1.6, 1.6), rnd(-0.2, 1.4), rnd(-1.6, 1.6), rnd(0.2, 0.4), rnd(0.1, 0.22), 1);
+  }
+  function stepSlashes(dt) { for (let i = slashes.length - 1; i >= 0; i--) { const a = slashes[i], e = a.q.e; a.t += dt; if (a.t > 0.44 || !a.q.root.parent) { scene.remove(a.m); a.m.material.dispose(); slashes.splice(i, 1); continue; } a.m.position.set(e.x, (e.other ? e.z || 0 : e.up || 0) - drop(e.x, e.y) + a.q.size * 0.6, e.y); a.m.position.add(v.copy(camera.position).sub(a.m.position).setLength(0.4)); a.m.quaternion.copy(camera.quaternion); a.m.scale.setScalar(a.q.size * 0.74 * (1 + 0.12 * a.t)); a.m.material.uniforms.uT.value = a.t; } }
+  function stepScratch(p, s) { const h = p.hit && p.hit.mv === 'attack_scratch' ? p.hit : null, t = h ? h.t : -1; if (s.claw !== h) { s.claw = h; s.clawAt = -1; } if (h) SCRATCH.forEach((x, i) => { if (t >= x && s.clawAt < x) { const q = onScratch(p); if (q) slash(q, i ? -1 : 1, p); } }); s.clawAt = t; }
+  // (release 148) where she will come down: a ring on the ground with a paw in it
+  let ringMesh = null, ringO = 0, ringT = 0; const ringAt = new THREE.Vector3(1e9, 0, 0);
+  function spot(f, dt, going) {
+    stepSlashes(dt);
+    if (!f && ringO <= 0.01) { if (ringMesh) ringMesh.visible = false; return; }
+    if (!ringMesh) { ringMesh = fx.makeFloor(); ringMesh.material.dispose(); ringMesh.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, uniforms: { uO: { value: 0 }, uT: { value: 0 }, uA: { value: 0 } }, vertexShader: 'attribute vec2 k; varying vec2 q; void main() { q = k; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 q; uniform float uO, uT, uA; float el(vec2 p, vec2 c, vec2 r, float a) { p -= c; p = vec2(p.x * cos(a) + p.y * sin(a), -p.x * sin(a) + p.y * cos(a)); return length(p / r); } float on(float d, float w) { return 1.0 - smoothstep(1.0 - w, 1.0 + w, d); } void main() { float r = q.y, a = q.x * 6.2831853 - uA; vec2 p = vec2(sin(a), cos(a)) * r; float R = 0.86 + 0.02 * sin(uT * 5.0); float line = smoothstep(R - 0.09, R - 0.06, r) * (1.0 - smoothstep(R, R + 0.03, r)), glow = (1.0 - smoothstep(R, R + 0.1, r)) * (0.10 + 0.16 * smoothstep(0.3, R, r)); p /= 0.98 + 0.04 * sin(uT * 5.0); float paw = on(el(p, vec2(0.0, -0.17), vec2(0.27, 0.22), 0.0), 0.06); for (int s = -1; s <= 1; s += 2) { float f = float(s); paw = max(paw, on(el(p, vec2(0.14 * f, 0.25), vec2(0.105, 0.145), 0.0), 0.1)); paw = max(paw, on(el(p, vec2(0.36 * f, 0.06), vec2(0.095, 0.13), -0.35 * f), 0.1)); } float o = max(max(line, paw), glow); vec3 c = mix(vec3(1.0, 0.30, 0.50), vec3(1.0, 0.95, 0.97), max(line, paw)); float edge = smoothstep(R - 0.13, R - 0.10, r) * (1.0 - smoothstep(R + 0.02, R + 0.06, r)) * (1.0 - line); c = mix(c, vec3(0.93, 0.16, 0.36), edge); o = max(o, edge * 0.9); gl_FragColor = vec4(c, uO * o); }' }); ringMesh.renderOrder = 7; if (warm) warm([ringMesh]); }
+    ringO += ((f ? 1 : 0) - ringO) * (1 - Math.exp(-dt * 16)); ringT += dt; if (f && Math.hypot(f.x - ringAt.x, f.z - ringAt.z) > 0.004) { ringAt.set(f.x, 0, f.z); fx.layFloor(ringMesh, f.x, f.z, 0.85); } const U = ringMesh.material.uniforms; U.uO.value = ringO * 0.95; U.uT.value = ringT * (going ? 2 : 1); camera.getWorldDirection(v); U.uA.value = Math.atan2(v.x, v.z); ringMesh.visible = true;
+  }
   function stepPounce(p, s, dt) {
+    if (s.pk0 === undefined) s.pk0 = 0; stepPaws(p, s, dt); stepScratch(p, s);
     if (!s.legs) legs(p, s); const h = p.hit && p.hit.mv === 'attack_pounce' ? p.hit : null, t = h ? h.t : -1, to = h ? soft(0.08, 0.42, t) * (1 - soft(0.6, 0.85, t)) * (1 + 0.13 * Math.sin(t * 44) * soft(0.2, 0.3, t)) : 0; p.swell = p.swell > 0.002 || to > 0 ? (p.swell || 0) + (to - (p.swell || 0)) * (1 - Math.exp(-dt * 40)) : 0;
     const y = (p.e.other ? p.e.z || 0 : p.e.up || 0) - drop(p.e.x, p.e.y), air = p.e.move === 'jump';
     if (h && t > 0.2 && t < 0.58 && Math.random() < dt * 34) { const a = rnd(0, 6.28), r = rnd(0.25, 0.5); fx.bit(fx.tex.puff, p.e.x + Math.cos(a) * r, y + 0.04, p.e.y + Math.sin(a) * r, -Math.cos(a) * 0.5, rnd(0.2, 0.7), -Math.sin(a) * 0.5, rnd(0.25, 0.45), rnd(0.08, 0.16)); }
@@ -123,6 +159,6 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   }
   // after what is in her hand has been placed
   function after(p, dt) { if (p.c.id === 'kaede' && p.acts && p.acts.attack_laser) { const s = all.get(p); if (s) stepLaser(p, s, dt); } }
-  function put(p) { const s = all.get(p); if (!s) return; before(p); all.delete(p); if (s.beam) drop1(s.beam); if (s.g && s.g.parent) s.g.parent.remove(s.g); if (s.trail) for (const m of [s.trail.air, s.trail.floor]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
-  return { face, before, update, after, put, reaping: (p) => { const s = p && all.get(p); return s ? s.left : 0; }, scythe: (p) => { const s = all.get(p); return s ? s.k : 0; }, beam: (p) => { const s = all.get(p); return !!(s && s.beam && s.beam.w > 0.3); } };
+  function put(p) { const s = all.get(p); if (!s) return; before(p); all.delete(p); if (s.beam) drop1(s.beam); if (s.g && s.g.parent) s.g.parent.remove(s.g); if (s.paws) for (const w0 of s.paws) { for (const b of w0.fingers) b.scale.setScalar(1); if (w0.g.parent) w0.g.parent.remove(w0.g); } if (s.trail) for (const m of [s.trail.air, s.trail.floor]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+  return { face, before, update, after, put, spot, reaping: (p) => { const s = p && all.get(p); return s ? s.left : 0; }, scythe: (p) => { const s = all.get(p); return s ? s.k : 0; }, beam: (p) => { const s = all.get(p); return !!(s && s.beam && s.beam.w > 0.3); } };
 }

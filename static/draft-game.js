@@ -217,7 +217,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=11').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=12').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
@@ -263,7 +263,7 @@
       const sup = mode === 'power', two = mode === 'skill', list = reaps ? REAPS : BASIC[P.c.id] || ['attack_palm'];
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? (!cutN && view3d && !view3d.armed() ? 'attack_draw' : `attack_cut${cutN + 1}`) : list[cutN % list.length];
       const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0) { /* resting */ }
-      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false }; setMode('basic'); } else { if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; } else cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; if ((long = ++basics >= 3)) { basics = 0; rest = s + THREE_REST; } } if (net) net.emote(mv); } }
+      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else { if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; } else cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; if ((long = ++basics >= 3)) { basics = 0; rest = s + THREE_REST; } } if (net) net.emote(mv); } }
     }
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -288,7 +288,9 @@
   // ------------------------------------------------------------------ the player moves (map squares; 3D World turns the D-pad by its camera)
   const WALK = 3.2, RUN = 6.2, JUMP = 7.4, GRAV = 24;
   // (release 141, the owner: Felis "can jump higher and longer distance. 3x") three times as high as a jump, three times as far as a running leap; OFF: how long she crouches first
-  const SPRING = { off: 0.6, up: JUMP * Math.sqrt(3), far: 12.2 };
+  // (release 148, the owner: "targets first her landing area. Can target people") she comes down where the mark was; by somebody, at their side (so that they are seen past her), wherever they
+  // have gone meanwhile (never faster than FAST), and scratches them
+  const SPRING = { off: 0.6, up: JUMP * Math.sqrt(3), fast: 17, short: 0.72, side: 0.4 };
   // Release 66 (the owner: "Change the speed for walking that matches their actual steps - theyre currently looking
   // like gliding"): a character with known strides walks at 1.1 stride cycles a second and runs at 1.6, and its
   // animation goes by the ground it covers, so the feet never slide. Without strides, the old speeds and its own fps.
@@ -323,10 +325,12 @@
     let sp = speedOf(P.c, runOn());
     if (P.pounce && P.c.id !== 'felis') P.pounce = null;
     if (P.pounce) {
-      const s = P.pounce; s.t += dt; jumpQueued = false; if (ix || iy) s.way = [ix, iy];
-      if (!s.gone) { if (s.way) P.face = Math.atan2(s.way[1], s.way[0]); ix = iy = 0; if (s.t >= SPRING.off) { s.gone = true; P.vz = SPRING.up; P.jumped = true; P.leap = [Math.cos(P.face), Math.sin(P.face), SPRING.far]; } }
+      const s = P.pounce, q = s.to.who; s.t += dt; jumpQueued = false; ix = iy = 0; let x = q ? q.x : s.to.x, y = q ? q.y : s.to.y, dx = x - P.x, dy = y - P.y, l = Math.hypot(dx, dy); if (q) { if (s.a == null) s.a = Math.atan2(dy, dx); const c = Math.cos(s.a), n = Math.sin(s.a); dx += -c * SPRING.short - n * SPRING.side; dy += -n * SPRING.short + c * SPRING.side; l = Math.hypot(dx, dy); } if (l > 0.02) P.face = Math.atan2(dy, dx);
+      if (!s.gone) { if (s.t >= SPRING.off) { s.gone = true; P.vz = SPRING.up; P.jumped = true; } }
+      if (s.gone) { const up = P.floor + P.z - WORLD.heightAt(x, y), t = (P.vz + Math.sqrt(Math.max(0, P.vz * P.vz + 2 * GRAV * up))) / GRAV; P.leap = [Math.cos(P.face), Math.sin(P.face), l > 0.03 ? Math.min(SPRING.fast, l / Math.max(dt, t)) : 0]; }
     }
-    if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = P.pounce ? SPRING.far : runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; if (P.pounce && P.pounce.gone) P.pounce = null; }
+    if (P.claw) { const c = P.claw; c.t -= dt; jumpQueued = false; ix = iy = 0; P.face = Math.atan2(c.e.y - P.y, c.e.x - P.x); if (c.t <= 0 || P.c.id !== 'felis') P.claw = null; }
+    if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; if (P.pounce && P.pounce.gone) { P.pounce = null; const c = view3d && P.c.id === 'felis' && view3d.claw(); if (c) { P.claw = c; P.busy = c.t + 0.1; if (net) net.emote('attack_scratch'); } } }
     P.slow = Math.max(0, (P.slow || 0) - dt); if (P.slow > 0) sp *= STATS ? STATS.SLOWED : 1;                     // (release 126) held back
     if (P.push) { const k = 1 - Math.exp(-7 * dt), mx = P.push[0] * k, my = P.push[1] * k, n = Math.max(1, Math.ceil(Math.hypot(mx, my) / 0.08)); for (let i = 0; i < n; i++) settle(P.x + mx / n, P.y + my / n); P.push[0] -= mx; P.push[1] -= my; if (Math.hypot(...P.push) < 0.03) P.push = null; }      // (release 134) thrown back
     const moving = ix || iy;
@@ -571,6 +575,7 @@
     const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', 'Teammate', m, at, 'mate'); }
     const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
+    opt.leap = mode === 'skill' && P.c.id === 'felis';
     opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (mode === 'power' || !!FLIES[P.c.id]);
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
@@ -599,7 +604,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=79');
+      const mod = await import('/static/draft-3d.js?v=80');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.slow = Math.max(P.slow || 0, 0.2); }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
