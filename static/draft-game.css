@@ -36,8 +36,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-jump circle { fill: currentColor; stroke: none; }
 .dg-attack { --x: 54; --y: 54; --d: 80; background: #16181f; font-size: calc(var(--k) * 17); box-shadow: inset 0 0 0 2px rgba(255,255,255,.22), inset 0 -5px 0 rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35); }
 /* (release 126) dragged, it aims: the button leans after the finger inside a faint ring, and springs back */
-.dg-attack { transition: transform .16s cubic-bezier(.2,1.6,.4,1); }
-.dg-attack.aim { transition: none; }
+.dg-attack, .dg-power, .dg-skill { transition: transform .16s cubic-bezier(.2,1.6,.4,1); touch-action: none; }
+.dg-attack.aim, .dg-power.aim, .dg-skill.aim { transition: none; }
+.dg-power.aim, .dg-skill.aim { box-shadow: inset 0 0 0 3px var(--gold), 0 5px 14px rgba(0,0,0,.35); }
 .dg-attack::after { content: ''; position: absolute; inset: -14%; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); opacity: 0; transform: translate(calc(var(--ax, 0px) * -1), calc(var(--ay, 0px) * -1)); transition: opacity .15s; pointer-events: none; }
 .dg-attack.aim::after { opacity: 1; }
 .dg-mini { --d: 50; background: #16181f; box-shadow: inset 0 0 0 2px rgba(255,255,255,.22), 0 5px 14px rgba(0,0,0,.35); overflow: hidden; }
@@ -201,7 +202,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-attack[data-does="felis"] .dg-pic { background-image: url(/static/draft-basic/syringes.webp?v=1); }
 .dg-attack[data-does="reaper"] .dg-pic { background-image: url(/static/draft-basic/bag.webp?v=1); }
 .dg-attack[data-does="skill-kaede"] .dg-pic, .dg-skill[data-who="kaede"] .dg-spic { background-image: url(/static/draft-skill/laser.webp?v=1); }
-.dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/spring.webp?v=1); }
+.dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/spring.webp?v=2); }
 .dg-attack[data-does="skill-reaper"] .dg-pic, .dg-skill[data-who="reaper"] .dg-spic { background-image: url(/static/draft-skill/scythe.webp?v=1); }
 .dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/katana.webp?v=1); }
 .dg-power.wait { cursor: default; }
@@ -224,6 +225,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-name.foe { background: rgba(150,28,34,.72); }
 .dg-name.mate { background: rgba(22,112,66,.75); }
 /* (release 119) the Mourning Reaper's power is her crows */
+.felis .dg-lotus { background-image: url(/static/draft-cats/icon.webp?v=1); width: 100%; height: 100%; }
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
 .swords .dg-lotus { background-image: url(/static/draft-swords/icon.webp?v=1); }
 .swords .dg-attack[data-does="power"]::before { background-image: url(/static/draft-swords/attack.webp?v=1); }

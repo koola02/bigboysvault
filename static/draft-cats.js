@@ -3,7 +3,8 @@
 // Ten strings run from the tips of her fingers to it and follow her wherever she goes; out of range, they snap. (release 136, the owner: "cats ...
 // 3d view", "the small cat 3d", "slightly ghostly ... transparent effect to their edges") Both are real shapes with bones (GPTcode/3d/out/cats:
 // cats.bin holds one sitting and one running; the drawings lie on them), see-through towards their edges. Her move: 3d/out/felis/anim/power.py.
-export const CAT = { send: 0.74, secs: 5, miss: 0.8, range: 14, part: 60, hurt: 2.4 };
+// (release 149, the owner: "stuns enemy for 1 sec if they stayed inside the range for atleast 4 seconds") `stun`: held that long by the black one, in reach of her strings
+export const CAT = { send: 0.74, secs: 5, stun: 4, miss: 0.8, range: 14, part: 60, hurt: 2.4 };
 const DIR = '/static/draft-cats/', V = 2, MOVE = 'attack_power', TALL = 1.9, FOOT = 0.95, FRONT = 0.93;
 // where the strings are tied on it (its right side; mirrored for the left): the bone and the place, thumb to little finger
 const TIE = { sit: [['fore', [0.09, -0.86, 0.5]], ['head', [0.4, 0.2, 0.42]], ['ear', [0.4, 0.82, 0.4]], ['chest', [0.22, -0.2, 0.42]], ['body', [0.38, -0.62, 0.1]]], run: [['fl2', [0.48, -0.5, 0.11]], ['head', [0.6, 0.1, 0.16]], ['ear', [0.5, 0.5, 0.2]], ['root', [0, 0.05, 0.14]], ['t4', [-0.8, 0.34, 0.02]]] };
@@ -12,7 +13,7 @@ const LOOK = { white: { line: 0xffe3f0, rim: 0xff3f95, dot: 0x4dffd0 }, black: {
 // its fur, the folds of it, the light round its edges, the tip of its tail, the inside of its ears; how much of it can be seen: in the middle, at the edge
 const FUR = { white: { fur: 0xfff7fb, fold: 0xf3a6c6, glow: 0xffa6d0, tip: 0x8df0e4, ear: 0xff9db2, mid: 0.975, edge: 0.1 }, black: { fur: 0x1d1233, fold: 0x43218a, glow: 0x9a52ff, tip: 0xff2148, ear: 0x8a0f2e, mid: 0.95, edge: 0.1 } };
 
-export function createCats({ THREE, scene, camera, maxAniso, land, drop, fingers, choose, onHold, onEnd, sound, warm = () => {} }) {
+export function createCats({ THREE, scene, camera, maxAniso, land, drop, fingers, choose, onHold, onEnd, onStun = () => {}, sound, warm = () => {} }) {
   const tex = {}, load = (n, dir = DIR, v = V) => new Promise((ok, no) => new THREE.TextureLoader().load(`${dir}${n}.webp?v=${v}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, maxAniso); if (/^(sit|run)_/.test(n)) t.flipY = false; tex[n] = t; ok(); }, undefined, no));
   let on = false, asked = null, heart, paw, smoke;
   const start = () => asked || (asked = Promise.all([...['sit_white', 'sit_black', 'run_white', 'run_black', 'ring_white', 'ring_black', 'heart', 'paw', 'bloom'].map((n) => load(n)), shapes(), load('mist', '/static/draft-crows/', 1)]).then(() => { heart = many('heart', 60, 14); paw = many('paw', 40, 14); smoke = many('mist', 70, 11); on = true; const all = ['white', 'black'].flatMap((k) => ['sit', 'run'].map((w) => make(k, w))); warm(all.map((c) => c.g), ['white', 'black'].flatMap((k) => [tex['sit_' + k], tex['run_' + k]])); all.forEach(put); }).catch((err) => { asked = null; throw err; }));
@@ -158,7 +159,7 @@ gl_FragColor = vec4(c, al * uO);
       r.g.updateMatrixWorld(true); ties(r, leftIs(r));
       if (k >= 1) { c.run.g.visible = false; c.in = 0; cat.g.visible = true; if (!to) { c.told = true; c.face = Math.atan2(p.e.x - gx, p.e.y - gz); } else onHold(c); for (let i = 0; i < 18; i++) { const A = (i / 18) * 6.28; if (wh) bit(i % 2 ? heart : paw, gx, gy + size * 0.5, gz, Math.cos(A) * 2.4, rnd(0.2, 1.6), Math.sin(A) * 2.4, rnd(0.6, 1.1), rnd(0.12, 0.22), rnd(-2, 2)); else bit(smoke, gx, gy + size * 0.4, gz, Math.cos(A) * 2.2, rnd(0, 1.4), Math.sin(A) * 2.2, rnd(0.7, 1.3), rnd(0.6, 1.2), rnd(-2, 2)); } }
     } else {                  // round them, five seconds
-      c.in += dt; const k = mid(c.in / 0.42), gone = c.out >= 0 ? mid(c.out / 0.5) : 0, pop = k < 1 ? Math.max(0.05, back(k)) : 1, o = Math.min(1, c.in * 8) * (1 - gone), t = c.in, sx = (2 - pop) * (1 - 0.25 * gone), sy = pop * (1 + (wh ? 0.25 : -0.5) * gone);
+      c.in += dt; if (!wh && to && !c.stun && c.out < 0 && c.in >= CAT.stun) { c.stun = true; stars.push({ q: to, t: 0, s: [0, 1, 2, 3].map(star) }); onStun(c); } const k = mid(c.in / 0.42), gone = c.out >= 0 ? mid(c.out / 0.5) : 0, pop = k < 1 ? Math.max(0.05, back(k)) : 1, o = Math.min(1, c.in * 8) * (1 - gone), t = c.in, sx = (2 - pop) * (1 - 0.25 * gone), sy = pop * (1 + (wh ? 0.25 : -0.5) * gone);
       cat.g.rotation.set(0, c.face, 0); cat.g.scale.set(U * sx, U * sy * (wh ? 1 : 1.06), U * sx); cat.g.position.set(gx - Math.sin(c.face) * FRONT * U, gy - low + FOOT * cat.g.scale.y, gz - Math.cos(c.face) * FRONT * U); cat.U.uO.value = o; sits(cat, t, to ? soft(mid(t / 0.5)) : 0);
       const r = soft(mid(t / 0.5)); spread(c.ring, gx, gz, 2.9 * s * (0.2 + 0.8 * r), t * (wh ? 0.9 : -0.9)); c.ring.material.opacity = 0.95 * r * (1 - gone);
       const b = mid(t / 0.55); c.bloom.position.set(gx, gy + size * 0.75 - low, gz); c.bloom.scale.setScalar((1 + 2.6 * ease(b)) * s); c.bloom.material.rotation = t * 0.4; c.bloom.material.opacity = wh ? (1 - b) * 0.95 : 0;
@@ -170,7 +171,21 @@ gl_FragColor = vec4(c, al * uO);
     const cut = c.out < 0 ? 0 : mid(c.out / 0.3), shown = has && cut < 1; c.lines.visible = shown; c.lines.material.uniforms.uO.value = Math.min(1, c.t * 7) * (1 - cut); if (shown) draw(c, dt);
     if (c.out > 0.55) end(p);
   }
+  // whoever is stunned: stars going round over their head
+  const stars = []; let starTex = null;
+  function star() {
+    if (!starTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 12 : 26; x.lineTo(32 + Math.cos(a) * r, 33 + Math.sin(a) * r); } x.closePath(); x.lineJoin = 'round'; x.lineWidth = 8; x.strokeStyle = '#5a2c00'; x.stroke(); x.fillStyle = '#ffd83d'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#fff2b0'; x.stroke(); starTex = new THREE.CanvasTexture(c); starTex.colorSpace = THREE.SRGBColorSpace; }
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false })); s.renderOrder = 16; scene.add(s); return s;
+  }
+  function stepStars(dt) {
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const a = stars[i], e = a.q.e; a.t += dt; if (a.t > 1 || !a.q.root.parent) { for (const s of a.s) { scene.remove(s); s.material.dispose(); } stars.splice(i, 1); continue; }
+      const k = Math.min(1, a.t * 8) * Math.min(1, (1 - a.t) * 6), y = (e.other ? e.z || 0 : e.up || 0) - drop(e.x, e.y) + a.q.size * 1.04, r = a.q.size * 0.24;
+      a.s.forEach((s, n) => { const A = a.t * 6.5 + (n * Math.PI) / 2; s.position.set(e.x + Math.cos(A) * r, y + 0.03 * Math.sin(A * 2), e.y + Math.sin(A) * r); s.scale.setScalar(Math.max(0.001, a.q.size * 0.15 * k)); s.material.rotation = a.t * 4 + n; });
+    }
+  }
   function update(people, dt) {
+    stepStars(dt);
     const mine = people.filter((p) => p.c.id === 'felis'); if (mine.length) start().catch((err) => console.error(err)); if (!on) return;
     right.set(1, 0, 0).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion);
     for (const p of mine) {
