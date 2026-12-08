@@ -312,7 +312,7 @@ export function start(ctx) {
   function faceNow(p, dt) {
     const m = p.mood; if (!m) return;
     const id = (n) => Math.max(0, m.names.indexOf(n)), cut = p.hit && p.hit.cut, once = cut ? p.hit.mv : p.once, a = cut ? p.hit.t / p.acts[once].getClip().duration : p.cur && p.once && p.acts[p.once] === p.cur ? p.cur.time / p.cur.getClip().duration : -1, mv = p.e.move;
-    let want = mv === 'walk' ? 'smile' : mv === 'run' ? 'determined' : mv === 'jump' ? 'happy' : Math.floor(p.still / 3) % 2 ? 'smile' : 'neutral', shut = false, yawn = false;
+    let want = mv === 'walk' ? 'smile' : mv === 'run' ? (p.c.id === 'felis' ? 'happy' : 'determined') : mv === 'jump' ? 'happy' : Math.floor(p.still / 3) % 2 ? 'smile' : 'neutral', shut = false, yawn = false;
     if (m.calm) want = mv === 'run' ? 'determined' : 'neutral';
     if (mv !== 'stand') m.holdT = 0;
     if (a >= 0) {
