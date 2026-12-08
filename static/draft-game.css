@@ -204,7 +204,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-attack[data-does="skill-kaede"] .dg-pic, .dg-skill[data-who="kaede"] .dg-spic { background-image: url(/static/draft-skill/laser.webp?v=1); }
 .dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/spring.webp?v=2); }
 .dg-attack[data-does="skill-reaper"] .dg-pic, .dg-skill[data-who="reaper"] .dg-spic { background-image: url(/static/draft-skill/scythe.webp?v=1); }
-.dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/katana.webp?v=1); }
+.dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/dragon_katana.webp?v=1); }
 .dg-power.wait { cursor: default; }
 .dg-greets { right: calc(var(--sar) + clamp(.8px, .2545vmin, 1.25px) * 16); bottom: calc(var(--sab) + clamp(.8px, .2545vmin, 1.25px) * 162); }
 .dg-greet, .dg-greet:active { position: relative; width: calc(clamp(.8px, .2545vmin, 1.25px) * 52); height: calc(clamp(.8px, .2545vmin, 1.25px) * 52); min-height: 0; padding: 0; border-radius: 50%; background: #fff center / cover no-repeat; box-shadow: 0 0 0 2px #fff, 0 0 0 3.500px #1a1420, 0 5px 12px rgba(0,0,0,.35); }
