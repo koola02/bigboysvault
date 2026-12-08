@@ -1,10 +1,10 @@
 // The Mourning Reaper's power (release 119): a mysterious flock of crows. The pictures are Codex's (GPTcode/art/crow_fx), the move is
 // in her model (attack_power, GPTcode/3d/out/reaper2/anim/power.py). A ring of feathers turns on the ground while she bows over her
-// hands; crows rise out of it and circle her; she throws her arms wide, points, and the flock goes where she faces, climbing, and
+// hands; crows rise out of it and circle her; she throws her arms wide, points, and the flock goes to the mark the view is on (release 120) and
 // gathers into a dark moon that breaks into feathers. It only shows; nothing is hurt by it, and the camera is left alone.
-const DIR = '/static/draft-crows/', V = 1, WAKE = 0.4, SEND = 1.3, FLY = 1.25, FAR = 13, RISE = 3.6, FLOCK = 16, MOVE = 'attack_power';
+const DIR = '/static/draft-crows/', V = 1, WAKE = 0.4, SEND = 1.3, FLY = 1.25, FAR = 13, ARC = 0.08, FLOCK = 16, MOVE = 'attack_power';
 
-export function createCrows({ THREE, scene, camera, maxAniso, land, drop, onBurst }) {
+export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, onBurst }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   let on = false, wings = [], plumes = [], asked = null;
   const start = () => asked || (asked = Promise.all(['crow_1', 'crow_2', 'crow_3', 'crow_4', 'feather_a', 'feather_b', 'circle', 'omen', 'mist'].map(load)).then(() => {
@@ -19,6 +19,10 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, onBurs
   function sprite(n, order) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[n], transparent: true, depthWrite: false, opacity: 0 })); s.renderOrder = order; scene.add(s); return s; }
   const flat = new THREE.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2);
   function ring() { const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: tex.circle, transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); m.renderOrder = 8; scene.add(m); return m; }
+  // a picture spread over the ground, up and down its steps: how wide, how far turned
+  const CUT = 40;
+  function cloth(t) { const g = new THREE.PlaneGeometry(1, 1, CUT, CUT), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex[t], transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 })); m.renderOrder = 7; m.frustumCulled = false; scene.add(m); return m; }
+  function spread(m, x, z, wide, turn) { const P = m.geometry.attributes.position, c = Math.cos(turn) * wide, s = Math.sin(turn) * wide, n = CUT + 1, top = land(x, z) + 1; for (let i = 0; i < n * n; i++) { const a = (i % n) / CUT - 0.5, b = Math.floor(i / n) / CUT - 0.5, px = x + a * c - b * s, pz = z + a * s + b * c; P.setXYZ(i, px, Math.min(top, land(px, pz)) + 0.1 - drop(px, pz), pz); } P.needsUpdate = true; }
   const away = (...l) => { for (const o of l) if (o) { scene.remove(o); o.material.dispose(); } };
   const clearOf = (o) => mid((camera.position.distanceTo(o) - 0.9) / 2.2);      // thin air right in front of the camera
   function feather(x, y, z, vx, vy, vz, life, size) { const f = plumes[Math.random() < 0.6 ? 0 : 1]; if (f.list.length >= f.most) f.list.shift(); f.list.push({ x, y, z, vx, vy, vz, t: 0, life, size, a: rnd(0, 6.28), b: rnd(0, 6.28), s: rnd(1, 3) * (Math.random() < 0.5 ? -1 : 1) }); }
@@ -57,35 +61,41 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, onBurs
     c.dots += dt * 16; while (c.dots > 1) { c.dots--; const A = rnd(0, 6.28), r = rnd(0.5, 1.2); feather(e.x + Math.cos(A) * r, g + rnd(0.05, 0.5), e.y + Math.sin(A) * r, -Math.sin(A) * 0.9, rnd(0.8, 2), Math.cos(A) * 0.9, rnd(0.8, 1.6), rnd(0.1, 0.18)); }
   }
   function send(p, c) {
-    const d = w.set(0, 0, 1).transformDirection(p.body.matrixWorld); d.y = 0; d.normalize(); away(c.ring, ...c.mist); calls.delete(p);
-    const e = p.e; flocks.push({ x0: e.x, z0: e.y, y0: c.g + p.size * 0.72, dx: d.x, dz: d.z, t: 0, dots: 0, crows: c.crows.filter((b) => b.x !== undefined).map((b) => ({ ...b, fx: b.x, fy: b.y, fz: b.z, late: rnd(0, 0.22), o: rnd(0, 6.283), w: rnd(0.35, 1.25) })) });
+    const e = p.e, to = aim(p).clone(), d = w.set(to.x - e.x, 0, to.z - e.y), far = d.length(); d.normalize(); away(c.ring, ...c.mist); calls.delete(p);
+    flocks.push({ to, far, fly: FLY * Math.min(1.7, Math.max(0.35, far / FAR)), x0: e.x, z0: e.y, y0: c.g + p.size * 0.72, dx: d.x, dz: d.z, t: 0, dots: 0, crows: c.crows.filter((b) => b.x !== undefined).map((b) => ({ ...b, fx: b.x, fy: b.y, fz: b.z, late: rnd(0, 0.22), o: rnd(0, 6.283), w: rnd(0.35, 1.25) })) });
   }
-  const DIRN = (s, k) => { const far = FAR * (0.3 * k + 0.7 * (k - (k * k) / 2) * 2); return [s.x0 + s.dx * far, s.y0 + RISE * k ** 0.9, s.z0 + s.dz * far]; };
+  const DIRN = (s, k) => { const go = 0.3 * k + 0.7 * (k - (k * k) / 2) * 2; return [s.x0 + (s.to.x - s.x0) * go, s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go), s.z0 + (s.to.z - s.z0) * go]; };
   function burst(s, x, y, z) {
     if (onBurst) onBurst(x, z); const g = land(x, z);
-    moons.push({ x, y, z, t: 0, moon: sprite('omen', 11), ring: y - g < 3.4 ? ring() : null, g, size: Math.min(1, Math.max(0.45, Math.hypot(x - s.x0, z - s.z0) / FAR)), crows: s.crows.map((b) => ({ ...b, u: rnd(-0.35, 0.9) })) });
-    for (let i = 0; i < 64; i++) { const A = rnd(0, 6.28), u = rnd(-0.6, 1), r = Math.sqrt(1 - u * u), f = rnd(2.5, 9); feather(x, y, z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(1.5, 3), rnd(0.16, 0.32)); }
+    const size = Math.min(1, Math.max(0.45, Math.hypot(x - s.x0, z - s.z0) / FAR)), cx = x, cz = z, up = 2.7 * size;
+    // (release 120, the owner's drawing) the hit in the middle, the dark moon above it, and under it the ring of feathers on the ground
+    moons.push({ x, y, z, t: 0, moon: sprite('omen', 11), hit: sprite('mist', 13), ring: y - g < 3.4 ? cloth('circle') : null, ring2: y - g < 3.4 ? cloth('circle') : null, g, size, cx, cz, cg: land(cx, cz), up, r: 2.9 * size, dots: 0, crows: s.crows.map((b) => ({ ...b, u: rnd(-0.35, 0.9) })) });
+    for (let i = 0; i < 64; i++) { const A = rnd(0, 6.28), u = rnd(-0.6, 1), r = Math.sqrt(1 - u * u), f = rnd(2, 7); feather(x, i % 4 ? y + up : y, z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(1.5, 3), rnd(0.16, 0.32)); }
   }
   function update(people, dt) {
     const mine = people.filter((p) => p.c.id === 'reaper'); if (mine.length) start().catch(() => {}); if (!on) return;
     right.set(1, 0, 0).applyQuaternion(camera.quaternion); up.set(0, 1, 0).applyQuaternion(camera.quaternion);
     for (const p of mine) {
-      const act = p.body && p.acts && p.acts[MOVE], t = act && p.once === MOVE && p.cur === act ? act.time : -1, c = calls.get(p);
-      if (t >= 0 && t < SEND && !(p.shot && t > p.shot)) { p.shot = 0; call(p, t, dt); } else if (c && t >= SEND) { p.shot = t; send(p, c); }
+      const act = p.body && p.acts && p.acts[MOVE], t = act && p.hit && p.hit.mv === MOVE ? p.hit.t : -1, c = calls.get(p);
+      if (t >= 0 && t < SEND) call(p, t, dt); else if (c && t >= SEND) send(p, c);
     }
-    for (const [p, c] of calls) if (!(p.once === MOVE && people.includes(p) && p.cur === p.acts[MOVE])) { c.k -= dt * 4; for (const o of [c.ring, ...c.mist]) o.material.opacity *= Math.max(0, c.k); if (c.k <= 0) { away(c.ring, ...c.mist); calls.delete(p); } }
+    for (const [p, c] of calls) if (!(p.hit && p.hit.mv === MOVE && people.includes(p))) { c.k -= dt * 4; for (const o of [c.ring, ...c.mist]) o.material.opacity *= Math.max(0, c.k); if (c.k <= 0) { away(c.ring, ...c.mist); calls.delete(p); } }
     for (let i = flocks.length - 1; i >= 0; i--) {
-      const s = flocks[i]; s.t += dt; const lead = mid(s.t / FLY), [lx, ly, lz] = DIRN(s, lead);
-      for (const b of s.crows) { const k = mid((s.t - b.late) / FLY), [x, y, z] = DIRN(s, k), j = soft(mid(s.t / 0.4)), a = b.o + s.t * 4.2, r = b.w * (1 - 0.55 * k); crow(b, dt, b.fx + (x - s.dz * Math.cos(a) * r - b.fx) * j, b.fy + (y + Math.sin(a) * r * 0.8 - b.fy) * j, b.fz + (z + s.dx * Math.cos(a) * r - b.fz) * j, b.size * (1 + 0.5 * k)); }
+      const s = flocks[i]; s.t += dt; const lead = mid(s.t / s.fly), [lx, ly, lz] = DIRN(s, lead);
+      for (const b of s.crows) { const k = mid((s.t - b.late) / s.fly), [x, y, z] = DIRN(s, k), j = soft(mid(s.t / 0.4)), a = b.o + s.t * 4.2, r = b.w * (1 - 0.55 * k); crow(b, dt, b.fx + (x - s.dz * Math.cos(a) * r - b.fx) * j, b.fy + (y + Math.sin(a) * r * 0.8 - b.fy) * j, b.fz + (z + s.dx * Math.cos(a) * r - b.fz) * j, b.size * (1 + 0.5 * k)); }
       s.dots += dt * 26; while (s.dots > 1) { s.dots--; feather(lx + rnd(-0.6, 0.6), ly + rnd(-0.5, 0.5), lz + rnd(-0.6, 0.6), rnd(-0.6, 0.6), rnd(-0.2, 0.8), rnd(-0.6, 0.6), rnd(1, 2), rnd(0.12, 0.2)); }
-      if (s.t >= FLY + 0.12 || (s.t > 0.1 && land(lx + s.dx * 0.3, lz + s.dz * 0.3) > ly - 0.15)) { burst(s, lx, ly, lz); flocks.splice(i, 1); }
+      if (s.t >= s.fly + 0.12 || (s.t > 0.1 && land(lx + s.dx * 0.3, lz + s.dz * 0.3) > ly + 0.1)) { burst(s, lx, ly, lz); flocks.splice(i, 1); }
     }
     for (let i = moons.length - 1; i >= 0; i--) {
-      const b = moons[i]; b.t += dt; const k = ease(mid(b.t / 0.35)), out = mid((b.t - 0.75) / 0.6); v.set(b.x, b.y - drop(b.x, b.z), b.z);
-      b.moon.position.copy(v); b.moon.scale.setScalar((0.8 + 6.2 * k) * (1 + 0.08 * b.t) * b.size); b.moon.material.rotation = -b.t * 0.9; b.moon.material.opacity = (1 - out) * clearOf(v);
-      for (const c of b.crows) { const a = c.o + b.t * 2.2, r = (1 + 7 * ease(mid(b.t / 1.3))) * b.size; crow(c, dt, b.x + Math.cos(a) * r, b.y + c.u * r * 0.7 + b.t * 0.8, b.z + Math.sin(a) * r, c.size * 1.5 * (1 - out)); }
-      if (b.ring) { const r = mid(b.t / 0.9); b.ring.position.set(b.x, b.g + 0.05 - drop(b.x, b.z), b.z); b.ring.rotation.y = -b.t * 1.5; b.ring.scale.setScalar(1 + 5 * ease(r)); b.ring.material.opacity = 1 - r; }
-      if (b.t > 1.4) { away(b.moon, b.ring); moons.splice(i, 1); }
+      const b = moons[i]; b.t += dt; const k = ease(mid(b.t / 0.35)), out = mid((b.t - 0.75) / 0.6); const size = (0.6 + 3.7 * k) * (1 + 0.08 * b.t) * b.size; v.set(b.x, b.y + b.up * k - drop(b.x, b.z), b.z);
+      b.moon.position.copy(v); b.moon.scale.setScalar(size); b.moon.material.rotation = -b.t * 0.9; b.moon.material.opacity = (1 - out) * clearOf(v);
+      for (const c of b.crows) { const a = c.o + b.t * 2.2, r = (1 + 4 * ease(mid(b.t / 1.3))) * b.size; crow(c, dt, b.x + Math.cos(a) * r, b.y + b.up * k + c.u * r * 0.7 + b.t * 0.5, b.z + Math.sin(a) * r, c.size * 1.5 * (1 - out)); }
+      const h = mid(b.t / 0.4); b.hit.position.set(b.x, b.y + 0.2 - drop(b.x, b.z), b.z); b.hit.scale.setScalar((0.6 + 2 * ease(h)) * b.size); b.hit.material.opacity = (1 - h) * clearOf(b.hit.position);
+      if (b.ring) {
+        const r = ease(mid(b.t / 0.45)), f = mid(b.t * 10) * (1 - mid((b.t - 0.9) / 0.5)); const wide = 2 * b.r * (0.25 + 0.75 * r); spread(b.ring, b.cx, b.cz, wide, -b.t * 1.3); spread(b.ring2, b.cx, b.cz, wide * 0.62, 1 + b.t * 1.1); b.ring.material.opacity = f; b.ring2.material.opacity = 0.8 * f;
+        b.dots += dt * 34 * f; while (b.dots > 1) { b.dots--; const A = rnd(0, 6.28), R = b.r * Math.sqrt(Math.random()) * r; feather(b.cx + Math.cos(A) * R, b.cg + 0.1, b.cz + Math.sin(A) * R, -Math.sin(A) * 0.8, rnd(1.2, 3), Math.cos(A) * 0.8, rnd(0.8, 1.5), rnd(0.14, 0.24)); }
+      }
+      if (b.t > 1.4) { for (const o of [b.ring, b.ring2]) if (o) o.geometry.dispose(); away(b.moon, b.hit, b.ring, b.ring2); moons.splice(i, 1); }
     }
     feathers(dt); fly();
   }

@@ -21,7 +21,7 @@ export const PICS = { url: `${DIR}icons.webp?v=${V}`, cols: 5, rows: 5 };
 // how long a move keeps its character busy (seconds), and when something flies off (the move's own seconds)
 export const MOVES = { attack_slash: { busy: 0.98, air: [0.33, 0.55] }, attack_heavy: { busy: 1.3, air: [0.53, 0.74] }, attack_thrust: { busy: 0.95, air: [0.34, 0.47] }, attack_aim: { busy: 1.1, fire: 0.45 }, attack_long: { busy: 1.2, fire: 0.5 }, attack_bow: { busy: 1.55, fire: 1.2 }, attack_palm: { busy: 0.9 } };
 
-export function createWeapons({ THREE, scene, model, drop }) {
+export function createWeapons({ THREE, scene, model, drop, aim }) {
   const flats = new Map(), held = new Map(), streaks = [], v = new THREE.Vector3(), w = new THREE.Vector3(), M = new THREE.Matrix4();
   // painted, like the people: its picture, or its own colours, and no light on it
   function paint(o) {
@@ -55,9 +55,9 @@ export function createWeapons({ THREE, scene, model, drop }) {
       const c = clips[0] && new THREE.AnimationClip('use', 2, clips[0].tracks.filter((t) => !/_move\./.test(t.name))); a.mix = new THREE.AnimationMixer(s); if (c) { a.act = a.mix.clipAction(c); a.act.setLoop(THREE.LoopOnce, 1); a.act.clampWhenFinished = true; a.act.play(); a.act.paused = true; a.mix.update(0); }
     } catch (err) { console.error(err); }
   }
-  function flash(a, D) {                                   // a line of light where it went
-    const tip = v.set(D.held === 'bow' ? 0 : a.long, 0, 0).applyMatrix4(a.g.matrixWorld), d = w.set(D.held === 'bow' ? -1 : 1, 0, 0).transformDirection(a.g.matrixWorld), L = 11;
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: D.colour, transparent: true, depthWrite: false })); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); streaks.push({ m, p: tip.clone(), d: d.clone(), t: 0, L, slow: /bow/.test(D.id) });
+  function flash(p, a, D) {                                // a line of light where it went: to the mark the view is on (release 120)
+    const tip = v.set(D.held === 'bow' ? 0 : a.long, 0, 0).applyMatrix4(a.g.matrixWorld), d = w.copy(aim(p)).sub(tip), L = d.length(); d.normalize();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: D.colour, transparent: true, depthWrite: false })); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); streaks.push({ m, p: tip.clone(), d: d.clone(), t: 0, L, T: L / (/bow/.test(D.id) ? 32 : 73) });
   }
   // before a character's own move is worked out: its arms and fingers as that move last left them
   function before(p) { const a = held.get(p); if (a) { for (let i = a.mine.length - 1; i >= 0; i--) a.mine[i][0].quaternion.copy(a.mine[i][2]); a.mine.length = 0; } }
@@ -67,7 +67,7 @@ export function createWeapons({ THREE, scene, model, drop }) {
     if (a && a.id !== id) { put(p); a = null; }
     if (!a) { if (id) take(p, id); return; }
     if (!a.g) return;
-    const mv = a.D.move, t = p.once === mv && p.cur === p.acts[mv] ? p.cur.time : -1, away = p.once && p.once !== mv && p.once !== 'land' && p.once !== 'look';
+    const mv = a.D.move, t = p.hit && p.hit.mv === mv ? p.hit.t : -1, away = p.hit ? p.hit.mv !== mv : p.once && p.once !== mv && p.once !== 'land' && p.once !== 'look';
     // put away for a moment to wave, cry or throw the light; out again after
     a.k += ((away ? 0 : 1) - a.k) * (1 - Math.exp(-dt * 18)); a.g.visible = a.k > 0.03; a.g.matrix.copy(a.seat); if (a.k < 0.98) a.g.matrix.scale(v.setScalar(a.k)); a.g.matrixWorldNeedsUpdate = true;
     const bend = (l, k) => { if (k > 0.01) for (const x of l) { x[2].copy(x[0].quaternion); a.mine.push(x); x[0].quaternion.slerp(x[1], Math.min(1, k)); } };
@@ -83,11 +83,11 @@ export function createWeapons({ THREE, scene, model, drop }) {
       for (let i = 0; i < a.pts.length - 1; i++) for (let s = 0; s < 4; s++) { const u = s / 4; for (let e = 0; e < 2; e++) { const p0 = at(i - 1, e), p1 = at(i, e), p2 = at(i + 1, e), p3 = at(i + 2, e), f = (c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * u + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * u * u + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * u ** 3); P.setXYZ(n * 2 + e, f('x'), f('y'), f('z')); kk.setXY(n * 2 + e, (i + u) / (a.pts.length - 1), e ? 0 : 1); } n++; }
       P.needsUpdate = kk.needsUpdate = true; g.setDrawRange(0, Math.max(0, n - 1) * 6); a.air.visible = true;
     } else a.air.visible = false;
-    if (K.fire && t >= K.fire && a.was >= 0 && a.was < K.fire) { a.g.updateWorldMatrix(true, false); flash(a, a.D); }
+    if (K.fire && t >= K.fire && a.was >= 0 && a.was < K.fire) { a.g.updateWorldMatrix(true, false); flash(p, a, a.D); }
     a.was = t;
   }
   function step(dt) {
-    for (let i = streaks.length - 1; i >= 0; i--) { const s = streaks[i]; s.t += dt; const T = s.slow ? 0.34 : 0.15, k = s.t / T; if (k >= 1) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); streaks.splice(i, 1); continue; } const head = s.L * Math.min(1, k * 1.15), tail = s.L * Math.max(0, k * 1.3 - 0.3), l = Math.max(0.05, head - tail); s.m.scale.set(1, l, 1); s.m.position.copy(s.p).addScaledVector(s.d, (head + tail) / 2); s.m.position.y -= drop(s.m.position.x, s.m.position.z); s.m.material.opacity = 1 - k * k; }
+    for (let i = streaks.length - 1; i >= 0; i--) { const s = streaks[i]; s.t += dt; const k = s.t / s.T; if (k >= 1) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); streaks.splice(i, 1); continue; } const head = s.L * Math.min(1, k * 1.15), tail = s.L * Math.max(0, k * 1.3 - 0.3), l = Math.max(0.05, head - tail); s.m.scale.set(1, l, 1); s.m.position.copy(s.p).addScaledVector(s.d, (head + tail) / 2); s.m.position.y -= drop(s.m.position.x, s.m.position.z); s.m.material.opacity = 1 - k * k; }
   }
   return { update, before, step, put, held: (p) => { const a = held.get(p); return a ? { id: a.id, ready: !!a.g, long: a.long } : null; } };
 }

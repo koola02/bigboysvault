@@ -51,7 +51,7 @@ export function createSound({ on }) {
     const ground = bd(e.x, e.y) < -0.5 ? 'rock' : 'grass', hear = (n, o = {}) => w && play(n, { pan: w.pan, ...o, vol: w.vol * (o.vol || 1) });
     if (e.move === 'jump' && was !== 'jump' && (!own || e.vz > 0)) hear('jump', { rate: vary() });
     if (was === 'jump' && e.move !== 'jump') hear(`land_${ground}`, { rate: vary() });
-    const once = p.once && p.once.startsWith('attack_') && p.acts && p.cur === p.acts[p.once] ? p.once : '', t = once ? p.cur.time : -1;
+    const once = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1;
     if (once !== s.once || t < s.t - 0.2) { s.t = -1; s.once = once; if (s.hold) { if (once !== 'attack_power' && s.holdT < 1.2) s.hold.stop(); s.hold = null; } }
     if (once) {
       for (const [at, n, vol] of USE[once === 'attack_power' ? 'power' : once === 'attack_palm' ? '' : e.weapon] || USE['']) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }

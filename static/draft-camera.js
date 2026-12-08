@@ -20,7 +20,7 @@
 //   Going in, out, or from one room to the next, the view glides over half a second; nothing else ever moves it.
 // Units are the map's squares (1 square = 1.47 m), as the rest of the 3D view.
 export const CAMERA_PRESETS = {      // (release 82's room framing: data for the room tests and the tutorials only)
-  outdoor:    { dist: 2.4, pitch: 0.08, fov: 52, side: 0.0, lift: 0.68 },
+  outdoor:    { dist: 2.4, pitch: 0.36, fov: 52, side: 0.0, lift: 0.68 },
   bedroom:    { dist: 5.4, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 }, bathroom: { dist: 4.6, pitch: 0.98, fov: 48, side: 0.0, lift: 0.6 },
   kitchen:    { dist: 5.6, pitch: 0.88, fov: 50, side: 0.0, lift: 0.62 }, dining: { dist: 6.0, pitch: 0.86, fov: 50, side: 0.0, lift: 0.62 },
   living:     { dist: 6.6, pitch: 0.82, fov: 52, side: 0.0, lift: 0.64 }, office: { dist: 6.0, pitch: 0.84, fov: 50, side: 0.0, lift: 0.62 },
@@ -32,6 +32,7 @@ export const CAMERA_PRESETS = {      // (release 82's room framing: data for the
 // the character, 1.12 to 3.2 squares away (the owner's "2 to 7.5 units": a unit is about half a square), starting at 2.4.
 // FRAME: at each distance, where the top of the head sits (1 the top of the screen, 0 the middle, -1 the bottom); in
 // between, a smooth curve, so only the zoom ever moves it.
+// Release 120 (the owner's screenshot): it starts higher up, looking down on the ground ahead
 //   the nearest: from the knees to just over the head; the start: the head by the middle, the shoes at the bottom edge;
 //   the furthest: the whole character in the lower half
 const LIFT = 0.68, FOV_OUT = 52, LENS = Math.tan((FOV_OUT * Math.PI) / 360);

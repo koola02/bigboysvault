@@ -218,7 +218,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=1').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=2').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgWeapon, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 115, the owner's drawing) Attack does what the two small buttons beside it say: the super power, which takes 20
   // seconds to come back, or the weapon in hand (with none, a push of the palm). The Weapon button shows the one in use,
@@ -260,12 +260,12 @@
   addEventListener('resize', () => { if (!wheel.hidden) drawWheel(); });
   const onWeapon = () => { setMode('weapon'); if (wheel.hidden) openArms(); else closeArms(); };
   tap(atkEl, () => { askFor = 0.8; }); tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
-  import('/static/draft-weapons.js?v=2').then((m) => {
+  import('/static/draft-weapons.js?v=3').then((m) => {
     ARMS = m; wheel.append(track);
     for (const D of [null, ...Object.values(m.WEAPONS)]) { const b = el('button', 'dg-slot'), pic = el('span', 'dg-pic'); b.type = 'button'; b.dataset.arm = D ? D.id : ''; b.setAttribute('aria-label', D ? D.name : 'Disarm'); if (D) armPic(pic, D); else pic.classList.add('none'); b.append(pic); if (!D) b.append(el('small', null, 'Disarm')); b.addEventListener('click', (e) => { if (e.detail === 0 && !wheel.hidden) { closeArms(); setArm(b.dataset.arm); } }); b.addEventListener('focus', () => { const i = slots().indexOf(b); if (Math.abs(i - turn) > 1.5 && !hold) { turn = i; ends(); drawWheel(); } }); wheel.append(b); }
     if (P.weapon && !m.WEAPONS[P.weapon]) P.weapon = ''; showArms();
   }).catch((err) => console.error(err));
-  // each moment: an attack asked for in the air waits for the ground; whoever attacks stays where they are until it is done
+  // each moment: an attack asked for in the air waits for the ground; whoever attacks can walk and run on at once (release 120)
   function stepAttack(dt) {
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
     if (askFor > 0) {
@@ -273,8 +273,7 @@
       if (!armed || !mv) askFor = 0;
       else if (P.z <= 0 && P.vz <= 0 && !(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; atkEl.classList.add('busy'); if (mode === 'power') { powerIn = RELOAD; showWait(); } if (net) net.emote(mv); } }
     }
-    if (P.busy > 0) { P.busy -= dt; if (P.busy <= 0) atkEl.classList.remove('busy'); return true; }
-    return false;
+    if (P.busy > 0) { P.busy -= dt; if (P.busy <= 0) atkEl.classList.remove('busy'); }
   }
   function setRun(v) { runToggle = v; runEl.setAttribute('aria-pressed', String(v)); }
   runEl.addEventListener('click', () => setRun(!runToggle));
@@ -300,7 +299,7 @@
   let view3d = null;
   function stepPlayer(dt) {
     let [ix, iy] = inputVec();
-    if (stepAttack(dt)) { ix = iy = 0; jumpQueued = false; }
+    stepAttack(dt);
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     const moving = ix || iy, sp = speedOf(P.c, runOn());
     if (moving) {
@@ -477,7 +476,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=52');
+      const mod = await import('/static/draft-3d.js?v=53');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
