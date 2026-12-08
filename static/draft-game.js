@@ -274,8 +274,6 @@
   // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
   function stepAttack(dt) {
     stepAim(dt);
-    if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
-    if (skillIn > 0) { skillIn = Math.max(0, skillIn - dt); showSkill(); if (skillIn <= 0 && armed && SKILLS[P.c.id]) hear('power_ready', { vol: 0.6, rate: 1.15 }); }
     { const r = P.c.id === 'reaper' && !!view3d && view3d.reaping() > 0; if (r !== reaps) { reaps = r; showArms(); } }
     rest = Math.max(0, rest - dt); if ((idle += dt) > 1.2) basics = 0; atkEl.classList.toggle('rest', long && rest > 0 && !reaps);
     if (askFor > 0) {
@@ -298,10 +296,20 @@
   function stopHeal() { if (!P.healing) return; P.healing = null; if (view3d) view3d.heal(0); }
   function stepHeal(dt) {
     if (P.healing) { const h = P.healing, d = Math.min(h.left, h.rate * dt); P.hp = Math.min(FULL, P.hp + d); h.left -= d; if (h.left <= 1e-6 || P.hp >= FULL) P.healing = null; }
-    healIn = Math.max(0, healIn - dt); const n = Math.ceil(healIn); healWait.hidden = n <= 0; healEl.classList.toggle('off', n <= 0 && P.hp >= FULL);
+    const n = Math.ceil(healIn); healWait.hidden = n <= 0; healEl.classList.toggle('off', n <= 0 && P.hp >= FULL);
     if (n > 0) { healWait.style.setProperty('--p', (1 - healIn / HEAL_AGAIN).toFixed(3)); if (healWait.textContent !== String(n)) healWait.textContent = n; }
   }
   tap(healEl, startHeal);
+  // (release 153, the owner: "make the cool down continue even if were away from the page") the waits go by the clock on the wall: in the menu, in another app, and off the page
+  const COOL = 'draftCool'; let coolT = Date.now();
+  try { const c = JSON.parse(localStorage.getItem(COOL) || 'null'), gone = c && Math.max(0, (coolT - c.t) / 1000), left = (v, most) => Math.max(0, Math.min(most, (+v || 0) - gone)); if (c && gone >= 0) { powerIn = left(c.p, RELOAD); skillIn = left(c.s, AGAIN); healIn = left(c.h, HEAL_AGAIN); } } catch (_) { /* private browsing */ }
+  const keepCool = () => { try { cooling(); localStorage.setItem(COOL, JSON.stringify({ t: coolT, p: powerIn, s: skillIn, h: healIn })); } catch (_) { /* private browsing */ } };
+  function cooling() {
+    const now = Date.now(), d = Math.max(0, (now - coolT) / 1000), on = armed && $('dgMenu').hidden; coolT = now; healIn = Math.max(0, healIn - d);
+    if (powerIn > 0) { powerIn = Math.max(0, powerIn - d); showWait(); if (powerIn <= 0 && on) hear('power_ready'); }
+    if (skillIn > 0) { skillIn = Math.max(0, skillIn - d); showSkill(); if (skillIn <= 0 && on && SKILLS[P.c.id]) hear('power_ready', { vol: 0.6, rate: 1.15 }); }
+  }
+  addEventListener('pagehide', keepCool); document.addEventListener('visibilitychange', () => { if (document.hidden) keepCool(); });
   $('dgSelect').addEventListener('click', openMenu);
   for (const b of [jumpEl, healEl, atkEl, powerEl, skillEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -378,6 +386,21 @@
     P.move = P.z > 0 ? 'jump' : moving ? (runOn() ? 'run' : 'walk') : 'stand';
     P.t += dt;
   }
+
+  // (release 153) the page itself never zooms (an iPhone zooms it for two fingers or two quick taps whatever the page says); if it ever has, it is put back, and if
+  // that can't be done, two fingers can bring it back
+  const vp = document.querySelector('meta[name="viewport"]'), VP = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no', vv = window.visualViewport;
+  const zoomed = () => !!vv && vv.scale > 1.02;
+  let vpT = 0; function unzoom() {
+    if (!zoomed()) { document.documentElement.classList.remove('dg-zoomed'); return; }
+    clearTimeout(vpT); vpT = setTimeout(() => { if (!zoomed()) { unzoom(); return; } vp.content = VP.replace('maximum-scale=1', 'maximum-scale=1.01'); requestAnimationFrame(() => { vp.content = VP; scrollTo(0, 0); setTimeout(() => document.documentElement.classList.toggle('dg-zoomed', zoomed()), 500); }); }, 250);
+  }
+  if (vv) vv.addEventListener('resize', unzoom); addEventListener('pageshow', unzoom); addEventListener('orientationchange', unzoom);
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => { if (!zoomed()) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && !zoomed() && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', (e) => e.preventDefault());
+  // (what is tapped quickly goes by pointers, so its touch can be swallowed whole)
+  for (const q of [$('dg3d'), padEl, jumpEl, healEl, atkEl, powerEl, skillEl]) q.addEventListener('touchend', (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); }, { passive: false });
 
   // ------------------------------------------------------------------ the screen
   let VW = 0, VH = 0;
@@ -601,7 +624,7 @@
     const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', 'Teammate', m, at, 'mate'); }
     const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
-    const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
+    opt.hands = padId != null || atk.id != null; const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
     opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (holds === 'power' || !!FLIES[P.c.id]);
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
@@ -630,7 +653,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=82');
+      const mod = await import('/static/draft-3d.js?v=83');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -646,7 +669,7 @@
   let last = performance.now(), worldLoading = false;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if ($('dgMenu').hidden && !worldLoading) { stepPlayer(dt); if (enemy && view3d) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
+    cooling(); if ($('dgMenu').hidden && !worldLoading) { stepPlayer(dt); if (enemy && view3d) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
     if (view3d) { stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
     requestAnimationFrame(loop);
   }

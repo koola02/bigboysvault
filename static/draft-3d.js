@@ -529,28 +529,37 @@ export function start(ctx) {
   // (release 89) the input goes only to the controller in use: outdoors, the player's camera; indoors, nothing (the room
   // camera is fixed: no pinch, no swipe, no wheel, no Q/E). A touch that began indoors stays dead until every finger lifts.
   // one finger or the mouse turns the camera (after a few pixels, so a tap never jolts it); two fingers pinch to zoom
-  const onDown = (e) => { if (pts.size === 0) gIn = rig.indoor; el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; axis = null; sx = sy = 0; if (pts.size === 2) { pinched = true; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  // (release 153, the owner: the screen zoomed in by itself and would not go back) a pinch is two fingers put on the picture together, with neither thumb on the joystick or a
+  // button. Any other second finger only turns the camera, and a finger whose lifting the phone never told of is forgotten
+  let turner = null, downAt = 0; const lift = () => { pts.clear(); pinch0 = 0; pinched = false; turner = null; };
+  const onDown = (e) => {
+    if (e.isPrimary || e.pointerType === 'mouse') lift();
+    if (pts.size === 0) gIn = rig.indoor; pts.set(e.pointerId, [e.clientX, e.clientY]); try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ }
+    const now = performance.now(), two = pts.size === 2 && now - downAt < 350 && moved < 12 && !opt.hands; downAt = now; moved = 0; axis = null; sx = sy = 0;
+    if (two) { pinched = true; turner = null; const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } else if (!pinched) turner = e.pointerId;
+  };
   const onMove = (e) => {
     if (!pts.has(e.pointerId)) return;
     const [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (gIn || rig.indoor) { if (pts.size === 2) pinched = true; return; }
+    if (gIn || rig.indoor) return;
     // (release 83) one finger moves the camera (after a few pixels, so a tap never jolts it) - but not the finger left
     // down after a pinch, until every finger is lifted
     // (the owner, 3 Dec 2026: "making the swipe controls strictly directional") the swipe's main direction is found over
     // its first 10 pixels and kept until the finger lifts: within 35 degrees of level it only turns the camera left or
     // right, within 35 degrees of upright it only moves it up or down; only a clear diagonal (35-55 degrees) moves both
-    if (pts.size === 1 && !pinched) {
+    if (e.pointerId === turner && !pinched) {
       const dx = e.clientX - px, dy = e.clientY - py; sx += dx; sy += dy; moved = Math.hypot(sx, sy);
       if (!axis && moved > 10) { const a = Math.atan2(Math.abs(sy), Math.abs(sx)) * 180 / Math.PI; axis = a < 35 ? 'h' : a > 55 ? 'v' : 'd'; }
       if (axis) rig.rotate(axis === 'v' ? 0 : dx, axis === 'h' ? 0 : dy);
     }
     else if (pts.size === 2 && pinch0) { const [a, b] = [...pts.values()], d = Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); rig.zoom(pinch0 / d); pinch0 = d; }
   };
-  const onUp = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (pts.size === 0) pinched = false; };
+  const onUp = (e) => { pts.delete(e.pointerId); if (e.pointerId === turner) turner = null; if (pts.size < 2) pinch0 = 0; if (pts.size === 0) lift(); };
   const onWheel = (e) => { e.preventDefault(); if (!rig.indoor) rig.zoom(e.deltaY > 0 ? 1.1 : 0.9); };
+  const noTouch = (e) => { if (!e.touches.length) lift(); };
   const held = new Set();
   const onKey = (e) => { const k = (e.key || '').toLowerCase(); if (k === 'q' || k === 'e') { if (e.type === 'keydown' && !(e.target instanceof HTMLInputElement)) held.add(k); else held.delete(k); } };
-  el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp);
+  el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp); el.addEventListener('lostpointercapture', onUp); for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, noTouch, { passive: true }); addEventListener('blur', lift);
   el.addEventListener('wheel', onWheel, { passive: false }); addEventListener('keydown', onKey); addEventListener('keyup', onKey);
   el.style.touchAction = 'none';
 
@@ -625,7 +634,7 @@ export function start(ctx) {
     return [ix * c + iy * s, -ix * s + iy * c];
   }
   function destroy() {
-    removeEventListener('keydown', onKey); removeEventListener('keyup', onKey);
+    removeEventListener('keydown', onKey); removeEventListener('keyup', onKey); for (const ev of ['touchend', 'touchcancel']) removeEventListener(ev, noTouch); removeEventListener('blur', lift);
     renderer.dispose(); el.remove();
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
   }
