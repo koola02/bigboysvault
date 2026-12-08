@@ -16,6 +16,7 @@ import { createCrows } from '/static/draft-crows.js?v=4';
 import { might, slowing, POWER } from '/static/draft-stats.js?v=1';
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createBody } from '/static/draft-body.js?v=3';
+import { createHead } from '/static/draft-head.js?v=1';
 const CUTS = { attack_draw: { busy: 0.33 }, attack_cut1: { busy: 0.3 }, attack_cut2: { busy: 0.3 }, attack_cut3: { busy: 0.5 } };      // (release 125) how soon the next can follow
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
@@ -196,7 +197,7 @@ export function start(ctx) {
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
     reaper: { mesh: 'Head', at: [0.11111, 0.48462, 0.77778, 0.4], split: 0.567, cols: 5, rows: 6, calm: true, names: null },      // (release 119) quiet: hardly ever smiles
-    russguy: { mat: 'eyes', at: [0.08008, 0.42969, 0.83984, 0.35938], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks; (release 125) on his new eyes
+    russguy: { head: true, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks; (release 130) his head: static/draft-head.js
   MOODS.reaper.names = MOODS.kaede.names;
   // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
   // [from this far through, mouth, eyes]
@@ -204,6 +205,7 @@ export function start(ctx) {
   const NO_BLINK = new Set(['laugh', 'joytears', 'crying', 'hurt', 'wink', 'half', 'shut']);
   const moodPics = new Map();
   function moodOf(root, c) {
+    if (MOODS[c.id].head) { const h = head.ready(root); return h && { u: h.u, names: MOODS[c.id].names, calm: false, head: h, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 }; }
     const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null }, uAt: { value: new THREE.Vector4(...M.at) } };
     const url = c.model.replace('.glb', '-moods.webp');
     if (!moodPics.has(url)) moodPics.set(url, new Promise((ok) => { const t = new THREE.TextureLoader().load(url, () => ok(t), undefined, () => { moodPics.delete(url); ok(null); }); t.flipY = false; t.anisotropy = maxAniso; }));
@@ -377,9 +379,10 @@ export function start(ctx) {
       const to = Math.atan2(Math.cos(e.face), Math.sin(e.face));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      body.before(p); body.steel(p, dt); weapons.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); weapons.update(p, dt);
+      body.before(p); body.steel(p, dt); weapons.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); weapons.update(p, dt);
     }
   }
+  const head = createHead({ THREE, camera });
   const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
