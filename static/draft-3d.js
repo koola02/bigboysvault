@@ -9,10 +9,10 @@
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=21';
 import { createGrass } from '/static/draft-grass.js?v=4';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=4';
-import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=4';
-import { createPower } from '/static/draft-power.js?v=4';
-import { createCrows } from '/static/draft-crows.js?v=3';
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
+import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=5';
+import { createPower } from '/static/draft-power.js?v=5';
+import { createCrows } from '/static/draft-crows.js?v=4';
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -45,7 +45,7 @@ export function start(ctx) {
   // the meadow all round, and the rocks in the middle of it (a third of the map), blended into one another
   function createFloor() {
     const g = createGrass({ THREE, scene, ground, maxAniso, hole: { bd, BD } }), r = createRocky({ THREE, scene, ground, maxAniso });
-    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); }, drop: g.drop, clear: r.clear, height: r.height, get on() { return g.on; }, count: () => g.count() + r.count() };
+    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); }, drop: g.drop, height: r.height, get on() { return g.on; }, count: () => g.count() + r.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
   const grass = gr && !gr.builtin && gr.img ? null : createFloor();
@@ -55,25 +55,28 @@ export function start(ctx) {
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   // (release 121) hits: how hard each attack is, and the ones on their way
   const HARM = { attack_palm: 5, attack_thrust: 10, attack_slash: 12, attack_heavy: 18, attack_aim: 10, attack_long: 14, attack_bow: 14, attack_power: 35 }, blows = [];
+  // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
+  const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
+  const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + p.size * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
   const foes = () => [target, ...crowd.values()].filter((p) => p && p.done && p.root.parent);
-  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25) ctx.onHit(p.k, HARM.attack_power); };
+  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) ctx.onHit(p.k, HARM.attack_power); };
   // a blade hurts whoever it, or the sweep it leaves in the air, really touches, on any side
   const inside = (q, at, r) => at.y > (q.e.z || 0) - 0.1 && at.y < (q.e.z || 0) + q.size + 0.1 && Math.hypot(at.x - q.e.x, at.z - q.e.y) < 0.24 + r;
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
   function touch(p, pts, done, mv) {
     if (p !== people[0]) return;
-    for (const q of foes()) if (!done.has(q.k)) look: for (let i = 0; i < pts.length; i++) for (let k = 0; k < 4; k++) {
+    for (const q of foes()) if (!done.has(q.k) && sees(waist(p), q)) look: for (let i = 0; i < pts.length; i++) for (let k = 0; k < 4; k++) {
       const m = pts[i], n = pts[Math.min(i + 1, pts.length - 1)]; A.lerpVectors(m[1], n[1], k / 4); B.lerpVectors(m[0], n[0], k / 4);
       for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); ctx.onHit(q.k, HARM[mv]); break look; }
     }
   }
   function stepBlows(dt) {
     const p = people[0], h = p && p.hit;
-    if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16)) { h.done.add(q.k); ctx.onHit(q.k, HARM.attack_palm); } } } }
+    if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, HARM.attack_palm); } } } }
     for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { ctx.onHit(blows[i].k, blows[i].d); blows.splice(i, 1); }
   }
   const mark = new THREE.Vector3(), other = new THREE.Vector3(), aim = (p) => (p === people[0] ? mark : other.set(p.e.x + Math.cos(p.e.face) * 13, W.heightAt(p.e.x + Math.cos(p.e.face) * 13, p.e.y + Math.sin(p.e.face) * 13), p.e.y + Math.sin(p.e.face) * 13));
-  const weapons = createWeapons({ THREE, scene, aim, onShot: (p, wait) => { if (p === people[0] && mark.who && p.hit) blows.push({ t: wait, k: mark.who.k, d: HARM[p.hit.mv] || 10 }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
+  const weapons = createWeapons({ THREE, scene, aim, clearTo, onShot: (p, wait) => { if (p === people[0] && mark.who && p.hit) blows.push({ t: wait, k: mark.who.k, d: HARM[p.hit.mv] || 10 }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
   const power = createPower({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
   const crows = createCrows({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
@@ -437,7 +440,6 @@ export function start(ctx) {
     showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
     const shown = [...crowd.values(), target].filter((p) => p && p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
     if (grass) grass.update(people[0], view.yaw, shown);
-    if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, (people[0].e.up || 0) + people[0].size * 0.75);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     weapons.step(dt);
     { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper'), dt); crows.update(all, dt); }
@@ -451,7 +453,7 @@ export function start(ctx) {
   function findMark() {
     camera.updateMatrixWorld(); const o = camera.position, d = ray.set(0, 0.3, 0.5).unproject(camera).sub(o).normalize();
     const flat = Math.hypot(d.x, d.z) || 1e-6, from = Math.hypot(o.x - P.x, o.z - P.y) + 0.6; let s = Math.min(6, from), who = null; for (; s < REACH; s += 0.1) if (o.y + d.y * s <= W.heightAt(o.x + d.x * s, o.z + d.z * s) + WAIST) break;
-    for (const p of [target, ...crowd.values()]) if (p && p.done) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + 2.5 && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < 0.34 && y > -0.05 && y < p.size + 0.05 && (!who || t < s)) { s = t; who = p; } }
+    for (const p of [target, ...crowd.values()]) if (p && p.done) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + 2.5 && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < 0.34 && y > -0.05 && y < p.size + 0.05 && (!who || t < s) && people[0] && sees(waist(people[0]), p)) { s = t; who = p; } }
     mark.copy(o).addScaledVector(d, s); mark.who = who; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right

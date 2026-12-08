@@ -21,7 +21,7 @@ export const PICS = { url: `${DIR}icons.webp?v=${V}`, cols: 5, rows: 5 };
 // how long a move keeps its character busy (seconds), and when something flies off (the move's own seconds)
 export const MOVES = { attack_slash: { busy: 0.98, air: [0.33, 0.55] }, attack_heavy: { busy: 1.3, air: [0.53, 0.74] }, attack_thrust: { busy: 0.95, air: [0.34, 0.47] }, attack_aim: { busy: 1.1, fire: 0.45 }, attack_long: { busy: 1.2, fire: 0.5 }, attack_bow: { busy: 1.55, fire: 1.2 }, attack_palm: { busy: 0.9 } };
 
-export function createWeapons({ THREE, scene, model, drop, aim, onShot, onTouch }) {
+export function createWeapons({ THREE, scene, model, drop, aim, clearTo, onShot, onTouch }) {
   const flats = new Map(), held = new Map(), streaks = [], v = new THREE.Vector3(), w = new THREE.Vector3(), M = new THREE.Matrix4();
   // painted, like the people: its picture, or its own colours, and no light on it
   function paint(o) {
@@ -56,8 +56,8 @@ export function createWeapons({ THREE, scene, model, drop, aim, onShot, onTouch 
     } catch (err) { console.error(err); }
   }
   function flash(p, a, D) {                                // a line of light where it went: to the mark the view is on (release 120)
-    const tip = v.set(D.held === 'bow' ? 0 : a.long, 0, 0).applyMatrix4(a.g.matrixWorld), d = w.copy(aim(p)).sub(tip), L = d.length(); d.normalize();
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: D.colour, transparent: true, depthWrite: false })); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); streaks.push({ m, p: tip.clone(), d: d.clone(), t: 0, L, T: L / (/bow/.test(D.id) ? 32 : 73) }); if (onShot) onShot(p, L / (/bow/.test(D.id) ? 32 : 73));
+    const tip = v.set(D.held === 'bow' ? 0 : a.long, 0, 0).applyMatrix4(a.g.matrixWorld), d = w.copy(aim(p)), free = clearTo(tip, d), L = d.sub(tip).length() * free; d.normalize();      // (release 122) a rock in the way stops it
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.016, 1, 5, 1, true), new THREE.MeshBasicMaterial({ color: D.colour, transparent: true, depthWrite: false })); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); streaks.push({ m, p: tip.clone(), d: d.clone(), t: 0, L, T: L / (/bow/.test(D.id) ? 32 : 73) }); if (onShot && free >= 1) onShot(p, L / (/bow/.test(D.id) ? 32 : 73));
   }
   // before a character's own move is worked out: its arms and fingers as that move last left them
   function before(p) { const a = held.get(p); if (a) { for (let i = a.mine.length - 1; i >= 0; i--) a.mine[i][0].quaternion.copy(a.mine[i][2]); a.mine.length = 0; } }

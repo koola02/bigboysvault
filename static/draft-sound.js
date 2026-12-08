@@ -2,7 +2,7 @@
 // movement: a swing as the blade goes by, a shot as the gun flashes, a landing. Walking and running are silent (the owner's choice).
 // The other players are heard too, quieter the further off. Nothing sounds before the first touch (browsers forbid it), or with
 // Sound off in the menu's Options.
-import { bd } from '/static/draft-rocky.js?v=4';
+import { bd } from '/static/draft-rocky.js?v=5';
 const DIR = '/static/draft-sound/', V = 1;
 // what is heard in each weapon's attack: [seconds into the move, sound, loudness]; a sound's own hit lands on that moment
 const SWORD = 0.40, STAB = 0.42, CHOP = 0.62, G = 0.45, L = 0.5;

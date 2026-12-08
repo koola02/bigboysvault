@@ -19,7 +19,7 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   // a picture spread over the ground, up and down its steps: how wide, how far turned
   const CUT = 28;
   function cloth(t, order = 7) { const g = new THREE.PlaneGeometry(1, 1, CUT, CUT), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex[t], transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 })); m.renderOrder = order; m.frustumCulled = false; scene.add(m); return m; }
-  function spread(m, x, z, wide, turn) { const P = m.geometry.attributes.position, c = Math.cos(turn) * wide, s = Math.sin(turn) * wide, n = CUT + 1, top = land(x, z) + 1; for (let i = 0; i < n * n; i++) { const a = (i % n) / CUT - 0.5, b = Math.floor(i / n) / CUT - 0.5, px = x + a * c - b * s, pz = z + a * s + b * c; P.setXYZ(i, px, Math.min(top, land(px, pz)) + 0.1 - drop(px, pz), pz); } P.needsUpdate = true; }
+  function spread(m, x, z, wide, turn) { const P = m.geometry.attributes.position, c = Math.cos(turn) * wide, s = Math.sin(turn) * wide, n = CUT + 1, base = land(x, z); for (let i = 0; i < n * n; i++) { const a = (i % n) / CUT - 0.5, b = Math.floor(i / n) / CUT - 0.5, px = x + a * c - b * s, pz = z + a * s + b * c, l = land(px, pz); P.setXYZ(i, px, (l > base + 0.3 ? base : l) + 0.1 - drop(px, pz), pz); } P.needsUpdate = true; }
   const away = (...l) => { for (const o of l) if (o) { scene.remove(o); o.material.dispose(); } };
   // petals and twinkles: many of one picture, drawn at once
   function flock(t) {
