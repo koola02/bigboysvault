@@ -6,12 +6,14 @@ const DIR = '/static/draft-power/', V = 1, BURST = 1.3, FLY = 0.95, FAR = 12.5, 
 // where the lotus is between her hands, thirty a second (her model's own measure: x, y, z, half width, how bright)
 const HANDS = [[0.005,-0.025,0.105,0.067,0],[0.005,-0.032,0.098,0.067,0],[0.005,-0.062,0.073,0.067,0],[0.006,-0.098,0.042,0.067,0],[0.008,-0.122,0.035,0.067,0],[0.009,-0.157,0.044,0.067,0],[0.01,-0.194,0.047,0.067,0.044],[0.012,-0.208,0.053,0.067,0.137],[0.014,-0.219,0.063,0.067,0.22],[0.015,-0.23,0.086,0.068,0.281],[0.017,-0.234,0.122,0.072,0.343],[0.015,-0.222,0.166,0.078,0.406],[0.011,-0.197,0.208,0.085,0.469],[0.006,-0.154,0.247,0.094,0.531],[-0,-0.1,0.282,0.104,0.593],[-0.006,-0.041,0.306,0.114,0.652],[-0.009,0.014,0.319,0.126,0.709],[-0.01,0.054,0.325,0.137,0.763],[-0.011,0.085,0.328,0.148,0.813],[-0.012,0.119,0.329,0.159,0.859],[-0.013,0.154,0.33,0.169,0.899],[-0.013,0.188,0.33,0.178,0.934],[-0.014,0.218,0.331,0.185,0.962],[-0.014,0.242,0.332,0.191,0.983],[-0.015,0.259,0.337,0.194,0.996],[-0.015,0.265,0.344,0.196,1],[-0.015,0.256,0.358,0.196,0.999],[-0.015,0.233,0.38,0.196,0.995],[-0.015,0.201,0.408,0.196,0.989],[-0.015,0.163,0.44,0.196,0.982],[-0.015,0.125,0.475,0.196,0.974],[-0.015,0.09,0.512,0.196,0.966],[-0.015,0.064,0.55,0.196,0.958],[-0.014,0.042,0.595,0.196,0.951],[-0.011,0.02,0.652,0.196,0.945],[-0.007,0.004,0.717,0.196,0.941],[-0.001,0,0.785,0.196,0.94],[0.009,0.092,0.912,0.196,0.956],[0.009,0.23,1.087,0.196,0.984],[0.005,0.281,1.183,0.196,1]];
 
-export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, onBurst }) {
+export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, onBurst, muzzle }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   // a soft round glow
   { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,252,236,.95)'); g.addColorStop(0.25, 'rgba(255,226,150,.62)'); g.addColorStop(0.55, 'rgba(255,168,196,.26)'); g.addColorStop(1, 'rgba(255,168,196,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); tex.glow = new THREE.CanvasTexture(c); tex.glow.colorSpace = THREE.SRGBColorSpace; }
+  // a bubble, as her gun's shots are
+  { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 8, 32, 32, 29); g.addColorStop(0, 'rgba(255,214,228,.16)'); g.addColorStop(0.62, 'rgba(255,150,186,.34)'); g.addColorStop(0.86, 'rgba(255,96,146,.82)'); g.addColorStop(0.96, 'rgba(226,44,92,.95)'); g.addColorStop(1, 'rgba(226,44,92,0)'); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 29, 0, 7); x.fill(); x.lineCap = 'round'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(32, 32, 20, 3.5, 4.5); x.stroke(); tex.bubble = new THREE.CanvasTexture(c); tex.bubble.colorSpace = THREE.SRGBColorSpace; }
   let on = false, swarm = [];
-  const ready = Promise.all(['lotus', 'blossom', 'ring', 'petal_a', 'petal_b', 'spark'].map(load)).then(() => { swarm = ['petal_a', 'petal_b', 'spark'].map(flock); on = true; });
+  const ready = Promise.all(['lotus', 'blossom', 'ring', 'petal_a', 'petal_b', 'spark'].map(load)).then(() => { swarm = ['petal_a', 'petal_b', 'spark', 'bubble'].map(flock); on = true; });
   const rnd = (a, b) => a + Math.random() * (b - a), ease = (k) => 1 - (1 - k) ** 3, v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), M = new THREE.Matrix4(), E = new THREE.Euler(), one = new THREE.Vector3();
   function sprite(t, order) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[t], transparent: true, depthWrite: false, opacity: 0 })); s.renderOrder = order; scene.add(s); return s; }
   const flatGeo = new THREE.PlaneGeometry(1, 1); flatGeo.rotateX(-Math.PI / 2);
@@ -24,10 +26,10 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   // petals and twinkles: many of one picture, drawn at once
   function flock(t) {
     const n = 110, m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex[t], transparent: true, depthWrite: false, side: THREE.DoubleSide, alphaTest: 0.02 }), n);
-    m.count = 0; m.frustumCulled = false; m.renderOrder = 12; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return { m, n, list: [], flat: t === 'spark' };
+    m.count = 0; m.frustumCulled = false; m.renderOrder = 12; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return { m, n, list: [], flat: t === 'spark' || t === 'bubble' };
   }
   // one bit: where, which way, how long, how big; pull: the place it gathers to; fall: how it drops
-  function bit(kind, x, y, z, vx, vy, vz, life, size, more = {}) { const f = swarm[kind === 'spark' ? 2 : Math.random() < 0.5 ? 0 : 1]; if (f.list.length >= f.n) f.list.shift(); f.list.push({ x, y, z, vx, vy, vz, t: 0, life, size, a: rnd(0, 6.28), b: rnd(0, 6.28), s: rnd(2, 6) * (Math.random() < 0.5 ? -1 : 1), ...more }); }
+  function bit(kind, x, y, z, vx, vy, vz, life, size, more = {}) { const f = swarm[kind === 'spark' ? 2 : kind === 'bubble' ? 3 : Math.random() < 0.5 ? 0 : 1]; if (f.list.length >= f.n) f.list.shift(); f.list.push({ x, y, z, vx, vy, vz, t: 0, life, size, a: rnd(0, 6.28), b: rnd(0, 6.28), s: rnd(2, 6) * (Math.random() < 0.5 ? -1 : 1), ...more }); }
   function bits(dt) {
     for (const f of swarm) {
       f.list = f.list.filter((p) => (p.t += dt) < p.life);
@@ -46,21 +48,25 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   // between her hands, while she gathers it
   function charge(p, t, dt) {
     let c = charges.get(p); if (!c) { c = { lotus: sprite('lotus', 11), glow: sprite('glow', 10), ring: ring(true), dots: 0, hands: new THREE.Vector3(), k: 1 }; charges.set(p, c); }
-    const i = Math.min(HANDS.length - 1.001, t * 30), a = HANDS[Math.floor(i)], b = HANDS[Math.floor(i) + 1], k = i % 1, h = a.map((x, n) => x + (b[n] - x) * k);
+    c.gun = !!muzzle; const i = Math.min(HANDS.length - 1.001, t * 30), a = HANDS[Math.floor(i)], b = HANDS[Math.floor(i) + 1], k = i % 1, h = a.map((x, n) => x + (b[n] - x) * k);
     c.hands.set(h[0], h[1], h[2]); p.body.localToWorld(c.hands); c.unit = p.body.getWorldScale(v).x;
+    // (release 137, the owner: "Kaedes super attack should also come from that gun") it gathers at the gun's mouth, and grows there
+    if (muzzle) { const there = muzzle(p, w); if (there) { const g = Math.min(1, Math.max(0, (t - 0.5) / 0.62)), r = 0.03 + 0.15 * g * g; h[3] = r; h[4] = Math.min(1, g * 2.2); v.copy(aim(p)).sub(w).normalize(); c.hands.copy(w).addScaledVector(v, r * 0.75 * c.unit); } else { h[4] = 0; } }
     const e = p.e, up = e.other ? e.z || 0 : e.up || 0, sink = drop(e.x, e.y), full = Math.min(1, t / 0.75), beat = 1 + 0.07 * Math.sin(t * 26);
     c.lotus.position.copy(c.hands); c.lotus.scale.setScalar(((2 * h[3]) / 0.64) * c.unit * beat); c.lotus.material.opacity = h[4];
-    c.glow.position.copy(c.hands).addScaledVector(camera.getWorldDirection(w), 0.6); c.glow.scale.setScalar((0.6 + 2.0 * full) * beat); c.glow.material.opacity = 0.8 * full;
+    c.glow.position.copy(c.hands).addScaledVector(camera.getWorldDirection(w), 0.6); c.glow.scale.setScalar((c.gun ? 0.35 + 1.15 * h[4] * full : 0.6 + 2.0 * full) * beat); c.glow.material.opacity = 0.8 * (c.gun ? h[4] : full);
     c.ring.position.set(e.x, up + 0.035 - sink, e.y); c.ring.rotation.y = -t * 5; c.ring.scale.setScalar(0.5 + 1.7 * ease(full)); c.ring.material.opacity = Math.min(1, full * 1.3) * Math.min(1, (BURST - t) * 8);
-    c.dots += dt * 46;
+    c.dots += c.gun && t < 0.45 ? 0 : dt * 60;
     while (c.dots > 1) { c.dots--; const A = rnd(0, 6.28), to = { x: c.hands.x, y: c.hands.y + sink, z: c.hands.z };
-      if (Math.random() < 0.62) bit('petal', 0, 0, 0, 0, 0, 0, rnd(0.45, 0.8), rnd(0.07, 0.13), { to, r: rnd(0.9, 1.7), a0: A, turn: rnd(2.2, 3.6), y0: up + rnd(0.1, 1.7) });
+      if (Math.random() < 0.62) bit('petal', 0, 0, 0, 0, 0, 0, rnd(0.4, 0.7), rnd(0.07, 0.13), { to, r: rnd(0.7, 1.4), a0: A, turn: rnd(2.2, 3.6), y0: up + rnd(0.1, 1.7) });
+      else if (Math.random() < 0.5) bit('bubble', 0, 0, 0, 0, 0, 0, rnd(0.35, 0.6), rnd(0.08, 0.16), { to, r: rnd(0.5, 1.1), a0: A, turn: rnd(-3, -1.5), y0: up + rnd(0.2, 1.5) });
       else bit('spark', e.x + Math.cos(A) * rnd(0.35, 0.8), up + rnd(0, 0.3), e.y + Math.sin(A) * rnd(0.35, 0.8), 0, rnd(1.2, 2.6), 0, rnd(0.4, 0.75), rnd(0.07, 0.16)); }
   }
   function fire(p, c) {
     const at = aim(p), foot = at.foot && { ...at.foot }, to = at.clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
     const s = { x: c.hands.x, y: c.hands.y + drop(c.hands.x, c.hands.z), z: c.hands.z, dx: d.x, dz: d.z, t: 0, dots: 0, lotus: c.lotus, glow: c.glow, flash: sprite('spark', 13), hoop: ring(false), at: c.hands.clone() };
     s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s);
+    s.gun = c.gun; if (s.gun) for (let i = 0; i < 12; i++) { const A = rnd(0, 6.28), r = rnd(0.5, 2.2); bit('bubble', s.x, s.y, s.z, d.x * rnd(2, 6) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(2, 6) + Math.cos(A) * r * d.x, rnd(0.35, 0.8), rnd(0.1, 0.22), { drag: 2.6 }); }
     for (let i = 0; i < 14; i++) { const A = rnd(0, 6.28), r = rnd(1, 3); bit('petal', s.x, s.y, s.z, d.x * rnd(1, 4) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(1, 4) + Math.cos(A) * r * d.x, rnd(0.5, 1), rnd(0.08, 0.14), { drag: 2.2, fall: 0.8 }); }
   }
   // (release 120, the owner's drawing) the hit in the middle, on whoever stands there; the blossom open above them; and round
@@ -86,7 +92,7 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
       if (s.lotus) {
         const k = Math.min(1, s.t / s.fly), go = 0.25 * k + 0.75 * (k - (k * k) / 2) * 2, size = 0.6 + 0.7 * k; s.x = s.x0 + (s.to.x - s.x0) * go; s.z = s.z0 + (s.to.z - s.z0) * go; s.y = s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go);
         const y = s.y - drop(s.x, s.z); s.lotus.position.set(s.x, y, s.z); s.lotus.scale.setScalar(size / 0.64); s.lotus.material.opacity = clearOf(s.lotus.position); s.lotus.material.rotation = Math.sin(s.t * 14) * 0.12; s.glow.position.copy(s.lotus.position); s.glow.scale.setScalar(size * 2.6); s.glow.material.opacity = 0.85 * s.lotus.material.opacity;
-        s.dots += dt * 80; while (s.dots > 1) { s.dots--; const j = () => rnd(-0.25, 0.25) * size; if (Math.random() < 0.6) bit('petal', s.x + j(), s.y + j(), s.z + j(), rnd(-0.8, 0.8), rnd(-0.4, 1), rnd(-0.8, 0.8), rnd(0.7, 1.4), rnd(0.08, 0.16), { drag: 1, fall: 1.1 }); else bit('spark', s.x + j(), s.y + j(), s.z + j(), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(0.25, 0.55), rnd(0.1, 0.24), { drag: 2 }); }
+        s.dots += dt * 80; while (s.dots > 1) { s.dots--; const j = () => rnd(-0.25, 0.25) * size; if (s.gun && Math.random() < 0.28) { const A = s.t * 22 + rnd(0, 0.6), R = 0.42 * size; bit('bubble', s.x - s.dz * Math.cos(A) * R, s.y + Math.sin(A) * R, s.z + s.dx * Math.cos(A) * R, 0, rnd(0.1, 0.4), 0, rnd(0.4, 0.8), rnd(0.12, 0.26)); } else if (Math.random() < 0.6) bit('petal', s.x + j(), s.y + j(), s.z + j(), rnd(-0.8, 0.8), rnd(-0.4, 1), rnd(-0.8, 0.8), rnd(0.7, 1.4), rnd(0.08, 0.16), { drag: 1, fall: 1.1 }); else bit('spark', s.x + j(), s.y + j(), s.z + j(), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(0.25, 0.55), rnd(0.1, 0.24), { drag: 2 }); }
         if (k >= 1 || (s.t > 0.06 && land(s.x + s.dx * 0.3, s.z + s.dz * 0.3) > s.y + 0.1)) burst(s);
       }
       const f = s.t / 0.22, h = s.t / 0.4; s.flash.scale.setScalar(0.4 + 2.4 * ease(Math.min(1, f))); s.flash.material.opacity = Math.max(0, 1 - f) * clearOf(s.flash.position); s.hoop.scale.setScalar(0.3 + 2.1 * ease(Math.min(1, h))); s.hoop.material.opacity = Math.max(0, 1 - h) * clearOf(s.hoop.position);

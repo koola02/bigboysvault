@@ -1,15 +1,15 @@
 // The enemy (release 123, the owner: "Can you show a target/enemy attacking me? Power, meelee and ranged"): she stands by the
-// practice target. Come near, or hit her, and she fights: a shot, then her sword close up, then her super power, over and over.
+// practice target. Come near, or hit her, and she fights: her gun, then her hands close up, then her super power, over and over.
 // Go far off and she walks back. Everything she does can be run or jumped away from, or hidden from behind a rock.
 const HOME = { x: 32.2, y: 23.4 }, SEE = 7.5, GIVE_UP = 13, STEP = 0.34;
-const FIGHT = [{ move: 'attack_long', weapon: 'rifle', near: 4, far: 9, times: 2 }, { move: 'attack_slash', weapon: 'katana', near: 0.7, far: 0.95, times: 2 }, { move: 'attack_power', weapon: 'katana', near: 3.6, far: 8, times: 1 }];
+const FIGHT = [{ move: 'attack_aim', near: 4, far: 9, times: 4 }, { move: 'attack_palm', near: 0.6, far: 0.8, times: 2 }, { move: 'attack_power', near: 3.6, far: 8, times: 1 }];
 
 export function createEnemy({ c, P, W, speedOf, stepCycle }) {
-  const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true, weapon: '' };
+  const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
   const st = { hp: 100, hurtT: 99, show: 0, slow: 0, push: null };                         // her health, as every other's (static/draft-game.js)
   let on = false, n = 0, left = 0, wait = 0, busy = 0, tired = 0, back = false, trying = 0;
   const gap = (x, y) => Math.hypot(x - e.x, y - e.y), ground = () => W.heightAt(e.x, e.y);
-  function plan(k) { n = ((k % FIGHT.length) + FIGHT.length) % FIGHT.length; left = FIGHT[n].times; wait = 0.9; trying = 0; e.weapon = FIGHT[n].weapon; }
+  function plan(k) { n = ((k % FIGHT.length) + FIGHT.length) % FIGHT.length; left = FIGHT[n].times; wait = 0.9; trying = 0; }
   // a step towards (x, y), or away from it, round whatever is too tall to step up
   function go(x, y, run, dt, off) {
     const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * (st.slow > 0 ? 0.5 : 1) * dt;
@@ -33,13 +33,12 @@ export function createEnemy({ c, P, W, speedOf, stepCycle }) {
       else if (d < F.near && trying < 2.2 && go(P.x, P.y, true, dt, true)) { /* a little room first */ }
       else {
         e.face = Math.atan2(P.y - e.y, P.x - e.x); wait -= dt;
-        if (wait <= 0 && p && p.done && p.acts && p.acts[F.move]) { mv = F.move; busy = mv === 'attack_power' ? 2.6 : mv === 'attack_long' ? 1.6 : 1.15; wait = 0.35; if (--left <= 0) { const k = n + 1, w = busy; plan(k); e.weapon = F.weapon; busy = w; wait = 1.3; } }
+        if (wait <= 0 && p && p.done && p.acts && p.acts[F.move]) { mv = F.move; busy = mv === 'attack_power' ? 2.6 : mv === 'attack_aim' ? 0.55 : 1.15; wait = mv === 'attack_aim' ? 0 : 0.35; if (--left <= 0) { const k = n + 1, w = busy; plan(k); busy = w; wait = 1.3; } }
       }
       if (trying > 7) plan(n + 1);                                     // can't get there: something else
     } else if (on) { if (d > 0.2) e.face = Math.atan2(P.y - e.y, P.x - e.x); } else if (back) {
-      if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, false, dt, false)) { back = false; e.face = Math.PI / 2; e.weapon = ''; }
-    } else e.weapon = '';
-    if (busy <= 0 && on) e.weapon = FIGHT[n].weapon;
+      if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, false, dt, false)) { back = false; e.face = Math.PI / 2; }
+    }
     if (st.push) { const k = 1 - Math.exp(-7 * dt), mx = st.push[0] * k, my = st.push[1] * k; st.push[0] -= mx; st.push[1] -= my; busy = Math.max(busy, 0.2); if (W.heightAt(e.x + mx * 1.5, e.y + my * 1.5) <= ground() + STEP) { e.x = Math.max(W.x0 + 1, Math.min(W.x1 - 1, e.x + mx)); e.y = Math.max(W.y0 + 1, Math.min(W.y1 - 1, e.y + my)); } if (Math.hypot(...st.push) < 0.03) st.push = null; }      // (release 134) thrown back
     e.z += (ground() - e.z) * (1 - Math.exp(-dt * 14));
     return mv;

@@ -16,7 +16,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush,
     busy = true; const t0 = performance.now(), mine = hits, held = slows, thrown = pushes; hits = []; slows = []; pushes = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, w: P.weapon || '', h: Math.round(P.hp), ct: P.ct || 0, hits: mine, slow: held, push: thrown, g: sent.g, emo: sent.emo }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: Math.round(P.hp), ct: P.ct || 0, hits: mine, slow: held, push: thrown, g: sent.g, emo: sent.emo }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { take(await r.json(), performance.now()); wait = 0; }
@@ -37,7 +37,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush,
       here.add(q.k);
       let o = others.get(q.k);
       if (!o) { o = { k: q.k, name: q.n, s: [], g: q.g, sl: q.sl, slowed: false, greet: '', hp: q.h == null ? 100 : q.h, show: 0, sure: 0, e: { c: byId(q.c), x: q.x, y: q.y, z: q.z, face: q.f, move: q.m, t: 0, cyc: 0, floor: 0, other: true } }; others.set(q.k, o); }
-      o.name = q.n; o.e.weapon = q.w || ''; o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
+      o.name = q.n; o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
       if (q.sl !== o.sl) { o.sl = q.sl; o.slowed = !!q.sl; }

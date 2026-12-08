@@ -258,5 +258,6 @@ export function createReaper({ THREE }) {
   }
   // where the bag opens, in the world
   function mouth(p, to) { const s = all.get(p); if (!s) return null; const b = s.at.bag0a.b; b.updateWorldMatrix(true, false); return to.set(0, -0.13, 0).applyMatrix4(b.matrixWorld); }
-  return { update, mouth, has: (p) => all.has(p), state: (p) => all.get(p) };
+  const bag = (p) => { const s = all.get(p); return s ? s.at.bag0a.b : null; };
+  return { update, mouth, bag, has: (p) => all.has(p), state: (p) => all.get(p) };
 }

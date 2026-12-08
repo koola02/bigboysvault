@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Draft Game · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=18">
+<link rel="stylesheet" href="/static/draft-game.css?v=19">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -36,16 +36,13 @@
     <button type="button" class="dg-b dg-run" id="dgRun" aria-label="Run" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.3" cy="3.9" r="2.3"/><path d="M13.6 8.2 10.4 13l3.5 2.6-.6 5.2M10.6 12.8l-1.7 3.8-5 .3M13.4 8.300 9.300 8.100 6.900 11.300M13.600 8.500l2.600 3.200 3.600-.4"/></svg></button>
     <button type="button" class="dg-b dg-jump" id="dgJump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2.300"/><path d="M5.500 4.200 8.800 8.600h6.400l3.300-4.400M12 8.800v4.700M12 13.500l-3.700 1.600.9 3.800M12 13.500l3.700 1.600-.9 3.800"/><path d="M7.500 22.300h9"/></svg></button>
     <button type="button" class="dg-b dg-attack" id="dgAttack" aria-label="Attack" hidden><span class="dg-pic" id="dgAttackPic" aria-hidden="true"></span></button>
-    <button type="button" class="dg-b dg-mini dg-power" id="dgPower" aria-label="Power" aria-pressed="false" hidden><span class="dg-lotus" aria-hidden="true"></span><span class="dg-wait" id="dgWait" hidden></span></button>
-    <button type="button" class="dg-b dg-mini dg-weapon" id="dgWeapon" aria-label="Weapons" aria-haspopup="dialog" aria-pressed="false" hidden><span class="dg-pic" id="dgWeaponPic" aria-hidden="true"></span></button>
+    <button type="button" class="dg-b dg-mini dg-power" id="dgPower" aria-label="Super Attack" aria-pressed="false" hidden><span class="dg-lotus" aria-hidden="true"></span><span class="dg-wait" id="dgWait" hidden></span></button>
   </div>
 
   <div class="dg-emos" id="dgEmos" role="dialog" aria-labelledby="dgEmosT" hidden>
     <div class="dg-emos-top"><h2 id="dgEmosT">Emotions</h2><button type="button" class="dg-done" id="dgEmoDone">Done</button></div>
     <div class="dg-emo-grid" id="dgEmoGrid"></div>
   </div>
-
-  <div class="dg-wheel" id="dgArms" role="group" aria-label="Weapons" hidden></div>
 
   <div class="dg-menu" id="dgMenu" hidden role="dialog" aria-modal="true" aria-labelledby="dgMenuT">
     <div class="dg-menu-in">
@@ -64,6 +61,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=71"></script>
+<script src="/static/draft-game.js?v=72"></script>
 </body>
 </html>
