@@ -170,7 +170,7 @@
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'r') { setRun(!runToggle); return; }
     if (k === 'h' && !e.repeat) { startHeal(); return; }
-    if (armed && !e.repeat) { if (k === 'f') { askFor = 0.8; return; } if (k === 'g') { onPower(); return; } }
+    if (armed && !e.repeat) { if (k === 'f') { askFor = 0.8; return; } if (k === 'g') { onPower(); return; } if (k === 'v') { onSkill(); return; } }
     if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
@@ -218,14 +218,19 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=10').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
-  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
+  import('/static/draft-sound.js?v=11').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgRun, #dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
   const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = 20, BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], reaper: ['attack_swing1', 'attack_swing2'] }, FLIES = { kaede: 1, felis: 1 };
+  // (release 141, the owner: "a second skill ... needs to click to activate on the basic attack") tapped, it goes on the big button; that does it, and it takes 15 seconds to come back
+  const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1' }, REAPS = ['attack_reap1', 'attack_reap2'];
+  let skillIn = 0, reaps = false;
   let askFor = 0, powerIn = 0, mode = 'basic', armed = false, cuts = false, cutN = 0, cutT = 0;
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
-  function showArms() { powerEl.setAttribute('aria-pressed', String(mode === 'power')); atkEl.dataset.does = mode === 'power' ? 'power' : P.c.id; atkEl.setAttribute('aria-label', mode === 'power' ? 'Super Attack' : 'Attack'); showWait(); }
+  function showArms() { powerEl.setAttribute('aria-pressed', String(mode === 'power')); skillEl.setAttribute('aria-pressed', String(mode === 'skill')); skillEl.dataset.who = P.c.id; atkEl.dataset.does = mode === 'power' ? 'power' : mode === 'skill' || reaps ? `skill-${P.c.id}` : P.c.id; atkEl.setAttribute('aria-label', mode === 'power' ? 'Super Attack' : mode === 'skill' ? 'Skill' : 'Attack'); showWait(); showSkill(); }
+  function showSkill() { const n = Math.ceil(skillIn); skillEl.classList.toggle('wait', n > 0); skillWait.hidden = n <= 0; if (n > 0) { skillWait.style.setProperty('--p', (1 - skillIn / AGAIN).toFixed(3)); if (skillWait.textContent !== String(n)) skillWait.textContent = n; } skillEl.setAttribute('aria-disabled', String(n > 0)); }
+  function onSkill() { if (!SKILLS[P.c.id]) return; if (mode === 'skill') setMode('basic'); else if (skillIn <= 0) setMode('skill'); }
   function showWait() { const n = Math.ceil(powerIn); powerEl.classList.toggle('wait', n > 0); waitEl.hidden = n <= 0; if (n > 0) { waitEl.style.setProperty('--p', (1 - powerIn / RELOAD).toFixed(3)); if (waitEl.textContent !== String(n)) waitEl.textContent = n; } powerEl.setAttribute('aria-disabled', String(n > 0)); }
   function setMode(v) { mode = v; showArms(); }
   function onPower() { if (mode === 'power') setMode('basic'); else if (powerIn <= 0) setMode('power'); }
@@ -245,16 +250,18 @@
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) atkEl.addEventListener(ev, atkUp);
   atkEl.addEventListener('click', (e) => { if (e.detail === 0) askFor = 0.8; });
   function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
-  tap(powerEl, onPower);
+  tap(powerEl, onPower); tap(skillEl, onSkill);
   // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
   function stepAttack(dt) {
     stepAim(dt);
     if (powerIn > 0) { powerIn = Math.max(0, powerIn - dt); showWait(); if (powerIn <= 0 && armed) hear('power_ready'); }
+    if (skillIn > 0) { skillIn = Math.max(0, skillIn - dt); showSkill(); if (skillIn <= 0 && armed && SKILLS[P.c.id]) hear('power_ready', { vol: 0.6, rate: 1.15 }); }
+    { const r = P.c.id === 'reaper' && !!view3d && view3d.reaping() > 0; if (r !== reaps) { reaps = r; showArms(); } }
     if (askFor > 0) {
-      const sup = mode === 'power', list = BASIC[P.c.id] || ['attack_palm'];
-      askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : cuts ? (!cutN && view3d && !view3d.armed() ? 'attack_draw' : `attack_cut${cutN + 1}`) : list[cutN % list.length];
+      const sup = mode === 'power', two = mode === 'skill', list = reaps ? REAPS : BASIC[P.c.id] || ['attack_palm'];
+      askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? (!cutN && view3d && !view3d.armed() ? 'attack_draw' : `attack_cut${cutN + 1}`) : list[cutN % list.length];
       if (!armed || !mv) askFor = 0;
-      else if (!(P.busy > 0) && view3d) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); } else { if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; } else cutN = (cutN + 1) % list.length; cutT = 1.5; } if (net) net.emote(mv); } }
+      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { const s = view3d.attack(mv); if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false }; setMode('basic'); } else { if (cuts) { if (mv !== 'attack_draw') cutN = (cutN + 1) % 3; } else cutN = (cutN + 1) % list.length; cutT = 1.5; } if (net) net.emote(mv); } }
     }
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -276,10 +283,12 @@
   function setRun(v) { runToggle = v; runEl.setAttribute('aria-pressed', String(v)); }
   runEl.addEventListener('click', () => setRun(!runToggle));
   $('dgSelect').addEventListener('click', openMenu);
-  for (const b of [jumpEl, runEl, healEl, atkEl, powerEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
+  for (const b of [jumpEl, runEl, healEl, atkEl, powerEl, skillEl, $('dgSelect')]) b.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ------------------------------------------------------------------ the player moves (map squares; 3D World turns the D-pad by its camera)
   const WALK = 3.2, RUN = 6.2, JUMP = 7.4, GRAV = 24;
+  // (release 141, the owner: Felis "can jump higher and longer distance. 3x") three times as high as a jump, three times as far as a running leap; OFF: how long she crouches first
+  const SPRING = { off: 0.6, up: JUMP * Math.sqrt(3), far: 12.2 };
   // Release 66 (the owner: "Change the speed for walking that matches their actual steps - theyre currently looking
   // like gliding"): a character with known strides walks at 1.1 stride cycles a second and runs at 1.6, and its
   // animation goes by the ground it covers, so the feet never slide. Without strides, the old speeds and its own fps.
@@ -312,7 +321,12 @@
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     // (release 121) a jump with the stick pushed is a leap: on that way until the ground, even with the stick let go
     let sp = speedOf(P.c, runOn());
-    if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; }
+    if (P.pounce && P.c.id !== 'felis') P.pounce = null;
+    if (P.pounce) {
+      const s = P.pounce; s.t += dt; jumpQueued = false; if (ix || iy) s.way = [ix, iy];
+      if (!s.gone) { if (s.way) P.face = Math.atan2(s.way[1], s.way[0]); ix = iy = 0; if (s.t >= SPRING.off) { s.gone = true; P.vz = SPRING.up; P.jumped = true; P.leap = [Math.cos(P.face), Math.sin(P.face), SPRING.far]; } }
+    }
+    if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = P.pounce ? SPRING.far : runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; if (P.pounce && P.pounce.gone) P.pounce = null; }
     P.slow = Math.max(0, (P.slow || 0) - dt); if (P.slow > 0) sp *= STATS ? STATS.SLOWED : 1;                     // (release 126) held back
     if (P.push) { const k = 1 - Math.exp(-7 * dt), mx = P.push[0] * k, my = P.push[1] * k, n = Math.max(1, Math.ceil(Math.hypot(mx, my) / 0.08)); for (let i = 0; i < n; i++) settle(P.x + mx / n, P.y + my / n); P.push[0] -= mx; P.push[1] -= my; if (Math.hypot(...P.push) < 0.03) P.push = null; }      // (release 134) thrown back
     const moving = ix || iy;
@@ -487,7 +501,7 @@
   const FEELS = { neutral: 'Calm', smile: 'Smile', happy: 'Happy', laugh: 'Laugh', joytears: 'Happy Tears', proud: 'Proud', sad: 'Sad', crying: 'Crying', worried: 'Worried', scared: 'Scared', hurt: 'Ouch', lonely: 'Lonely', annoyed: 'Annoyed', angry: 'Angry', furious: 'Furious', determined: 'Determined', disgusted: 'Disgusted', jealous: 'Jealous', surprised: 'Surprised', shocked: 'Shocked', embarrassed: 'Embarrassed', thinking: 'Thinking', sleepy: 'Sleepy', wink: 'Wink' };
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
   function onShow(c, greets, names, can, power) {
-    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
+    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); skillEl.hidden = !power || !SKILLS[c.id]; P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
     // (release 125) the samurai has his own sword in his hand: three cuts that follow on from one another; (release 134) and his power
     cuts = power === 'cuts'; armed = !!power; atkEl.hidden = !armed; powerEl.hidden = !armed; cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
@@ -585,7 +599,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=72');
+      const mod = await import('/static/draft-3d.js?v=73');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.slow = Math.max(P.slow || 0, 0.2); }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

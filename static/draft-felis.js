@@ -128,7 +128,7 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
   function push(x, l, o) {
     const c0 = ((x[0] - l.a[0]) * l.d[0] + (x[1] - l.a[1]) * l.d[1] + (x[2] - l.a[2]) * l.d[2]) / l.L; if (c0 < -0.1 || c0 > 1.04) return false;
     const c = mid(c0, 0, 1), r = l.ra + (l.rb - l.ra) * c, vx = x[0] - l.a[0] - l.d[0] * c * l.L, vy = x[1] - l.a[1] - l.d[1] * c * l.L, vz = x[2] - l.a[2] - l.d[2] * c * l.L;
-    let ox = o[0], oy = 0.25, oz = o[2]; const k = ox * l.d[0] + oy * l.d[1] + oz * l.d[2]; ox -= k * l.d[0]; oy -= k * l.d[1]; oz -= k * l.d[2]; const n = Math.hypot(ox, oy, oz); if (n < 0.15) return false; ox /= n; oy /= n; oz /= n;
+    let ox = o[0], oy = 0.25 + o[1], oz = o[2]; const k = ox * l.d[0] + oy * l.d[1] + oz * l.d[2]; ox -= k * l.d[0]; oy -= k * l.d[1]; oz -= k * l.d[2]; const n = Math.hypot(ox, oy, oz); if (n < 0.15) return false; ox /= n; oy /= n; oz /= n;
     const w = vx * ox + vy * oy + vz * oz; if (w > r || w < -0.9 * r - 0.14) return false; const e = vx * l.d[0] + vy * l.d[1] + vz * l.d[2], lat = vx * vx + vy * vy + vz * vz - w * w - e * e; if (lat >= r * r) return false;
     const g = Math.sqrt(r * r - Math.max(0, lat)) - w; if (g <= 0) return false; N[0] = ox * g; N[1] = oy * g; N[2] = oz * g; return true;
   }
@@ -136,12 +136,21 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
     const la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]), d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb || 1); if (d < -0.9995) return Q;
     q2.set((a[1] * b[2] - a[2] * b[1]) / (la * lb), (a[2] * b[0] - a[0] * b[2]) / (la * lb), (a[0] * b[1] - a[1] * b[0]) / (la * lb), 1 + d).normalize(); return Q.premultiply(q2);
   };
+  // (release 141, the owner: "the legs are not coming out of the skirt") folded up deep, her thighs take the front and the sides of the skirt
+  // with them, so that it lies on them and they come out of it at its edge
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qi = new THREE.Quaternion(), hang = new THREE.Quaternion(), va = new THREE.Vector3(), vb = new THREE.Vector3();
+  function drape(p, s, hips, legs) {
+    const Q = [qa, qb]; let fold = 0; ['_L', '_R'].forEach((sd, i) => { va.copy(s.at['shin' + sd].p).sub(s.at['thigh' + sd].p).normalize(); rot(A, hips.i, legs[i].d); vb.set(A[0], A[1], A[2]).normalize(); Q[i].setFromUnitVectors(va, vb); fold += Math.max(0, Math.acos(mid(va.dot(vb), -1, 1))) / 2; });
+    s.squat = sm(1.1, 1.5, fold); if (s.squat <= 0) return; p.body.getWorldQuaternion(hang).premultiply(hips.i).slerp(qi.identity(), 0.45);           // behind, it hangs down over her
+    for (const col of s.layers.sk.cols) { col.f = sm(-0.75, 0.35, col.out[2]); (col.Q || (col.Q = new THREE.Quaternion())).copy(qb).slerp(qa, sm(-0.45, 0.45, col.out[0])); col.Q.slerp(qi.copy(hang), 1 - col.f * 0.94); }
+  }
   // ------------------------------------------------------------------ one moment
   function swing(p, s, dt) {
     const k = p.body.getWorldScale(s3).y || 1, pose = (n) => { const t = s.body[n] || (s.body[n] = { q: new THREE.Quaternion(), p: [0, 0, 0], i: new THREE.Quaternion() }); const b = s.at[n].b; b.updateWorldMatrix(true, false); b.matrixWorld.decompose(v, t.q, s3); t.p[0] = v.x / k; t.p[1] = v.y / k; t.p[2] = v.z / k; t.i.copy(t.q).invert(); return t; };
     const hips = pose('hips'); pose('spine'); pose('head'); s.hands = s.hands || [[0, 0, 0], [0, 0, 0]]; ['_L', '_R'].forEach((sd, i) => { const w = pose('hand' + sd).p, f = pose('fm1' + sd).p; for (let k = 0; k < 3; k++) s.hands[i][k] = w[k] * 0.3 + f[k] * 0.7; });
     const legs = s.legs || (s.legs = []); let li = 0;
-    for (const sd of ['_L', '_R']) for (const [a, b, ra, rb] of LEGS) { const l = legs[li] || (legs[li] = { a: [0, 0, 0], d: [0, 0, 0] }); li++; const f = pose(a + sd).p, t = pose(b + sd).p; for (let i = 0; i < 3; i++) { l.a[i] = f[i]; l.d[i] = t[i] - f[i]; } l.L = Math.hypot(l.d[0], l.d[1], l.d[2]); for (let i = 0; i < 3; i++) l.d[i] /= l.L; l.ra = ra; l.rb = rb; }
+    for (const sd of ['_L', '_R']) for (const [a, b, ra, rb] of LEGS) { const l = legs[li] || (legs[li] = { a: [0, 0, 0], d: [0, 0, 0] }); li++; const f = pose(a + sd).p, t = pose(b + sd).p; for (let i = 0; i < 3; i++) { l.a[i] = f[i]; l.d[i] = t[i] - f[i]; } l.L = Math.hypot(l.d[0], l.d[1], l.d[2]); for (let i = 0; i < 3; i++) l.d[i] /= l.L; l.ra = ra * (1 + 0.3 * (p.swell || 0)); l.rb = rb * (1 + 0.3 * (p.swell || 0)); }
+    drape(p, s, hips, legs);
     p.body.getWorldQuaternion(q); const up = s.up || (s.up = new THREE.Quaternion()); up.copy(q);             // upright, the way she faces
     const root = [hips.p[0], hips.p[1], hips.p[2]]; if (s.was && Math.hypot(root[0] - s.was[0], root[1] - s.was[1], root[2] - s.was[2]) > 1.2) s.fresh = true;
     const fresh = s.fresh || !s.was; if (fresh) s.was = root.slice();
@@ -159,13 +168,14 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
       for (const name in s.layers) {
         const L = s.layers[name], C = L.C, par = s.body[C.par], pr = L.par.p, tail = name === 'tl', [wa, wq, wd, wr] = C.wind, cn = L.cols.length;
         for (let c = 0; c < cn; c++) {
-          const col = L.cols[c]; A[0] = col[0].head[0] - pr.x; A[1] = col[0].head[1] - pr.y; A[2] = col[0].head[2] - pr.z; rot(H, par.q, A); H[0] += par.p[0]; H[1] += par.p[1]; H[2] += par.p[2]; col.h[0] = H[0]; col.h[1] = H[1]; col.h[2] = H[2]; rot(col.w, up, col.out); rot(N, up, col.side);
+          const col = L.cols[c]; A[0] = col[0].head[0] - pr.x; A[1] = col[0].head[1] - pr.y; A[2] = col[0].head[2] - pr.z; rot(H, par.q, A); H[0] += par.p[0]; H[1] += par.p[1]; H[2] += par.p[2]; col.h[0] = H[0]; col.h[1] = H[1]; col.h[2] = H[2]; rot(col.w, up, col.out); rot(N, up, col.side); if (name === 'sk' && s.squat > 0) { rot(B, par.q, rot(A, col.Q, col.out)); for (let i = 0; i < 3; i++) col.w[i] += (B[i] - col.w[i]) * s.squat * col.f; }
           for (let j = 0; j < col.length; j++) {
             const J = col[j]; let d = J.d;
             if (tail) {           // alive: raised as she feels, a slow wave running down it to a curling tip
               const u = j / 6, a = f.sway * (1 + 0.5 * fast) * (0.15 + 0.95 * u) * Math.sin(s.sway - u * 2.1), b = (f.up + 0.5 * fast) * sm(0, 0.35, u) * (1 - 0.35 * u) + 0.22 * u * u * Math.sin(s.sway * 0.63 + 1 - u * 1.6), ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), y = d[1] * cb - d[2] * sb, z = d[1] * sb + d[2] * cb; E[0] = d[0] * ca + z * sa; E[1] = y; E[2] = z * ca - d[0] * sa; d = E;
             }
             rot(A, par.q, d); rot(B, up, d); T[0] = A[0] + (B[0] - A[0]) * C.hang; T[1] = A[1] + (B[1] - A[1]) * C.hang; T[2] = A[2] + (B[2] - A[2]) * C.hang;
+            if (name === 'sk' && s.squat > 0) { rot(B, par.q, rot(A, col.Q, d)); for (let i = 0; i < 3; i++) T[i] += (B[i] - T[i]) * s.squat; }
             const ph = s.t * wq * col.qq * 2.2 + c * wr + col.ph - j * wd, g = wa * (0.5 + 0.5 * j) * (Math.sin(ph) + 0.45 * Math.sin(ph * 1.73 + c)) * J.L, g2 = wa * 0.6 * (0.5 + 0.5 * j) * Math.sin(ph * 0.83 + 1.3 + c * 0.7) * J.L;
             T[0] += N[0] * g + col.w[0] * g2; T[1] += N[1] * g; T[2] += N[2] * g + col.w[2] * g2;
             if (wl > 0.01 && !tail) { const y = wl * J.L * (C.hair ? 0.34 : name === 'sk' ? 0.16 : 0.4) * (1 + 0.45 * Math.sin(s.t * 9 + c * 1.9 - j)); T[0] += col.w[0] * y; T[1] += (C.hair ? 0.5 : name === 'sk' ? 0 : 0.5) * y; T[2] += col.w[2] * y; }
@@ -189,7 +199,7 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
         if (name === 'sk') for (let it = 0; it < 2; it++) for (let c = 0; c < cn; c++) {           // the legs
           const col = L.cols[c], nx = L.cols[(c + 1) % cn];
           for (let j = 0; j < 2; j++) {
-            const J = col[j], Jn = nx[j], U = j ? col[0].x : col.h; O2[0] = col.w[0] + nx.w[0]; O2[2] = col.w[2] + nx.w[2];
+            const J = col[j], Jn = nx[j], U = j ? col[0].x : col.h; O2[0] = col.w[0] + nx.w[0]; O2[1] = col.w[1] + nx.w[1]; O2[2] = col.w[2] + nx.w[2];
             for (const g of legs) {
               if (push(J.x, g, col.w)) for (let i = 0; i < 3; i++) J.x[i] += N[i];
               if (j) { for (let i = 0; i < 3; i++) M[i] = (U[i] + J.x[i]) / 2; if (push(M, g, col.w)) for (let i = 0; i < 3; i++) { J.x[i] += N[i]; U[i] += 0.5 * N[i]; } }
