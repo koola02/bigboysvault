@@ -4,8 +4,8 @@
 // The others are shown a quarter of a second late, moving smoothly between the places they were really at.
 const URL = '/arcade/draft-game/live', LATE = 260, WALKY = { walk: 1, run: 1 };
 
-export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, taken, setPlace }) {
-  let hits = [], hurt = 0, slow = 0, slows = [];                                            // (release 121) whom this game's player has hit, and how much the others have hit them
+export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
+  let hits = [], hurt = 0, slow = 0, slows = [], push = 0, pushes = [];                                            // (release 121) whom this game's player has hit, and how much the others have hit them
   let id = '', off = null, busy = false, stopped = false, fresh = true, sent = { g: 0, emo: '' }, timer = 0, wait = 0, count = -1;
   const others = new Map();                                            // the server's number for it -> { k, name, e, s: places, g }
   const byId = (c) => CHARS.find((x) => x.id === c) || CHARS[0];
@@ -13,10 +13,10 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, taken, 
   async function ask() {
     clearTimeout(timer);
     if (busy || stopped || document.hidden) return;
-    busy = true; const t0 = performance.now(), mine = hits, held = slows; hits = []; slows = [];
+    busy = true; const t0 = performance.now(), mine = hits, held = slows, thrown = pushes; hits = []; slows = []; pushes = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, w: P.weapon || '', h: Math.round(P.hp), hits: mine, slow: held, g: sent.g, emo: sent.emo }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, w: P.weapon || '', h: Math.round(P.hp), hits: mine, slow: held, push: thrown, g: sent.g, emo: sent.emo }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { take(await r.json(), performance.now()); wait = 0; }
@@ -27,9 +27,10 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, taken, 
   }
   function clear() { others.clear(); tell(); }
   function take(j, now) {
-    if (j.id !== id) { id = j.id; off = null; hurt = 0; slow = 0; }
+    if (j.id !== id) { id = j.id; off = null; hurt = 0; slow = 0; push = 0; }
     if (j.hurt > hurt) { onHurt(j.hurt - hurt); hurt = j.hurt; }
     if (j.slow !== slow) { slow = j.slow; if (slow) onSlow(); }                // (release 126) held back
+    if (j.push && j.push[0] !== push) { push = j.push[0]; if (push) onPush(j.push[1], j.push[2]); }      // (release 134) thrown back
     const d = now - j.t; off = off == null ? d : Math.min(d, off + 2);   // the server's clock, as near as the quickest answers show
     const here = new Set();
     for (const q of j.people) {
@@ -40,7 +41,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, taken, 
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
       if (q.sl !== o.sl) { o.sl = q.sl; o.slowed = !!q.sl; }
-      if (q.g !== o.g) { o.g = q.g; if (q.g) o.greet = q.emo; }
+      if (q.g !== o.g) { o.g = q.g; if (q.g) { o.greet = q.emo; o.e.from = { x: q.x, y: q.y, f: q.f }; } }
       const s = o.s, b = s[s.length - 1];
       if (!b || q.t > b.t) { s.push({ t: q.t, x: q.x, y: q.y, z: q.z, f: q.f, m: q.m }); if (s.length > 24) s.shift(); }
     }
@@ -76,5 +77,5 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, taken, 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); bye(); } else { wait = 0; clear(); ask(); } });
   addEventListener('pagehide', bye); addEventListener('pageshow', (e) => { if (e.persisted) ask(); });
   ask();
-  return { update, others: () => [...others.values()], emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, hit(k, d, held) { const o = others.get(k); if (!o) return; o.hp = Math.max(0, o.hp - d * taken(o.e.c.id)); o.show = 4; o.sure = performance.now() + 1500; hits.push([k, d]); if (held) slows.push(k); ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
+  return { update, others: () => [...others.values()], emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, hit(k, d, held, away) { const o = others.get(k); if (!o) return; o.hp = Math.max(0, o.hp - d * taken(o.e.c.id)); o.show = 4; o.sure = performance.now() + 1500; hits.push([k, d]); if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
 }

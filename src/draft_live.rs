@@ -52,6 +52,8 @@ pub struct Live {
     pub hits: Vec<(u32, f64)>,
     /// Whom it has just slowed (release 126).
     pub slow: Vec<u32>,
+    /// Whom it has just thrown back (release 134), and how far, east and south.
+    pub push: Vec<(u32, f64, f64)>,
     /// The game is closing.
     pub bye: bool,
 }
@@ -74,6 +76,10 @@ impl Live {
         self.h = Some(num(self.h.unwrap_or(100.0), 0.0, 100.0));
         self.hits.truncate(MOST);
         self.slow.truncate(MOST);
+        self.push.truncate(MOST);
+        for x in &mut self.push {
+            (x.1, x.2) = (num(x.1, -3.0, 3.0), num(x.2, -3.0, 3.0));
+        }
         for x in &mut self.hits {
             x.1 = num(x.1, 0.0, 60.0);
         }
@@ -95,6 +101,8 @@ struct Player {
     hurt: f64,
     /// How many times it has been slowed.
     slow: u32,
+    /// How many times it has been thrown back, and how far the last time.
+    push: (u32, f64, f64),
     s: Live,
 }
 
@@ -131,7 +139,7 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, slow: 0, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, slow: 0, push: (0, 0.0, 0.0), s: Live::default() });
         true
     }
     /// Takes one game's news and gives it everybody else's.
@@ -140,10 +148,10 @@ impl Stage {
         let ms = |t: Instant| t.saturating_duration_since(self.began).as_millis() as u64;
         let t = ms(now);
         let p = self.players.get_mut(id)?;
-        let (hits, slowed) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow));
+        let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         p.at = now;
         p.s = s;
-        let (me, hurt, slow) = (p.k, p.hurt, p.slow);
+        let (me, hurt, slow, push) = (p.k, p.hurt, p.slow, p.push);
         for (k, d) in hits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me) {
                 q.hurt += d;
@@ -154,11 +162,16 @@ impl Stage {
                 q.slow = q.slow.wrapping_add(1);
             }
         }
+        for (k, x, y) in thrown {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me) {
+                q.push = (q.push.0.wrapping_add(1), x, y);
+            }
+        }
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
             others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "t": ms(p.at) })).collect();
-        Some(json!({ "id": id, "k": me, "t": t, "hurt": hurt, "slow": slow, "people": people }))
+        Some(json!({ "id": id, "k": me, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
     }
 }
 
@@ -272,6 +285,17 @@ mod tests {
         assert_eq!((a["slow"].as_u64(), a["people"][0]["sl"].as_u64()), (Some(0), Some(1)), "nobody slows themselves");
         let b = s.tick("bbb", at(20.0), t).unwrap();
         assert_eq!((b["slow"].as_u64(), b["people"][0]["sl"].as_u64()), (Some(1), Some(0)));
+    }
+
+    #[test]
+    fn whoever_is_thrown_back_hears_how_far() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.tick("bbb", at(20.0), t);
+        let a = s.tick("aaa", Live { push: vec![(2, 99.0, f64::NAN), (1, 1.0, 1.0), (77, 1.0, 1.0)], ..at(10.0) }.clean(), t).unwrap();
+        assert_eq!(a["push"], json!([0, 0.0, 0.0]), "nobody throws themselves");
+        assert_eq!(s.tick("bbb", at(20.0), t).unwrap()["push"], json!([1, 3.0, 0.0]), "never further than 3");
     }
 
     #[test]

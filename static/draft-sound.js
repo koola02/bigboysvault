@@ -14,6 +14,7 @@ const USE = {
   attack_draw: [[0.15, 'swing_light_3']], attack_sheathe: [],
   attack_cut1: [[0.12, 'swing_light_1']], attack_cut2: [[0.1, 'swing_light_2']], attack_cut3: [[0.26, 'swing_light_4']],      // (release 125) Russ Guy1's own sword
   '': [[0.38, 'palm']], power: [[0, 'power_charge'], [1.3, 'power_throw'], [1.3, 'power_fly']],
+  swords: [[0, 'power_charge'], [0.68, 'swing_heavy_1'], [0.72, 'power_throw'], [1.96, 'hit_ground'], [2.3, 'power_fly', 0.7], [2.9, 'swing_light_3']],      // (release 134) the samurai's: thrown, down, called, caught
 };
 
 export function createSound({ on }) {
@@ -56,8 +57,8 @@ export function createSound({ on }) {
     const once = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1;
     if (once !== s.once || t < s.t - 0.2) { s.t = -1; s.once = once; if (s.hold) { if (once !== 'attack_power' && s.holdT < 1.2) s.hold.stop(); s.hold = null; } }
     if (once) {
-      for (const [at, n, vol] of USE[once === 'attack_power' ? 'power' : once === 'attack_palm' ? '' : USE[once] ? once : e.weapon] || USE['']) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
-      s.t = t; s.holdT = t;
+      for (const [at, n, vol] of USE[once === 'attack_power' ? (p.c.id === 'russguy' ? 'swords' : 'power') : once === 'attack_palm' ? '' : USE[once] ? once : e.weapon] || USE['']) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
+      s.t = t; s.holdT = t; if (s.hold && p.c.id === 'russguy' && t > 0.66) { s.hold.stop(); s.hold = null; }
     }
   }
   return { play, person, from, listen(x, y, yaw) { ear = { x, y, yaw }; }, at(n, x, y, vol = 1) { const w = from(x, y); if (w) play(n, { vol: vol * Math.min(1, w.vol * 1.8), pan: w.pan }); }, changed() { if (!on()) { if (ctx) ctx.suspend().catch(() => {}); } else wake(); }, state: () => ({ ctx: ctx && ctx.state, loaded: !!buf }) };

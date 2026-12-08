@@ -81,14 +81,14 @@ export function createBody({ THREE }) {
   function steel(p, dt) {
     const s = all.get(p), t = s && s.steel; if (!t) return;
     const h = p.hit, e = p.e;
-    if (h && /^attack_/.test(h.mv)) { t.rest = 0; if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
+    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = h.mv === 'attack_power'; if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
     if (!t.out) { if (t.after && e.move === 'stand') p.greet = t.after; t.after = ''; return; }
     t.rest += dt; const other = p.once && !/^(land|look|attack_)/.test(p.once);
     if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 0.12) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
   }
   // the sword on its way between his hand and the scabbard; as it goes in (into), his hand holds it and its blade looks for the scabbard's mouth
   function carry(s, dt, into) {
-    const t = s.steel; if (!t) return; t.k = ease(t.k, t.out ? 0 : 1, dt, t.out ? 0.01 : 0.03); if (t.k > 0.998) t.k = 1; else if (t.k < 0.002) t.k = 0; s.u.uIn.value = t.k > 0.5 || into > 0.5 ? 1 : 0; if (s.u.uIn.value && s.swordMesh) { const y = s.T.saya.b; y.updateWorldMatrix(true, false); s.swordMesh.updateWorldMatrix(true, false); M.copy(s.swordMesh.matrixWorld).invert().multiply(y.matrixWorld); s.u.uMouth.value.set(0, -0.115, 0).applyMatrix4(M); s.u.uDeep.value.set(0, 1, 0).transformDirection(M); } const g = !t.k && into > 0 ? into : t.k ? 1 : 0; if (!g) return;
+    const t = s.steel; if (!t) return; t.k = ease(t.k, t.out ? 0 : 1, dt, t.out ? (t.call ? 0.055 : 0.01) : 0.03); if (t.k > 0.998) t.k = 1; else if (t.k < 0.002) t.k = 0; s.u.uIn.value = t.k > 0.5 || into > 0.5 ? 1 : 0; if (s.u.uIn.value && s.swordMesh) { const y = s.T.saya.b; y.updateWorldMatrix(true, false); s.swordMesh.updateWorldMatrix(true, false); M.copy(s.swordMesh.matrixWorld).invert().multiply(y.matrixWorld); s.u.uMouth.value.set(0, -0.115, 0).applyMatrix4(M); s.u.uDeep.value.set(0, 1, 0).transformDirection(M); } const g = !t.k && into > 0 ? into : t.k ? 1 : 0; if (!g) return;
     const b = s.T.sword.b, h = s.T.sheathed.b; h.updateWorldMatrix(true, false); b.parent.updateWorldMatrix(true, false); M.copy(b.parent.matrixWorld).invert().multiply(h.matrixWorld).decompose(t.p, t.q, w);
     s.mine.push([b, b.quaternion.clone()]); s.swordAt = b.position.clone(); if (into > 0) { v.set(0, 1, 0).applyQuaternion(t.q); w.copy(t.p).addScaledVector(v, 0.16).sub(b.position); if (w.lengthSq() > 4e-4) { q.setFromUnitVectors(v, w.normalize()); q2.copy(q).multiply(t.q); b.quaternion.slerp(q2, into); } } b.position.lerp(t.p, t.k); b.quaternion.slerp(t.q, t.k);
   }

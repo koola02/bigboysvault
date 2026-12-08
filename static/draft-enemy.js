@@ -6,7 +6,7 @@ const FIGHT = [{ move: 'attack_long', weapon: 'rifle', near: 4, far: 9, times: 2
 
 export function createEnemy({ c, P, W, speedOf, stepCycle }) {
   const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true, weapon: '' };
-  const st = { hp: 100, hurtT: 99, show: 0, slow: 0 };                         // her health, as every other's (static/draft-game.js)
+  const st = { hp: 100, hurtT: 99, show: 0, slow: 0, push: null };                         // her health, as every other's (static/draft-game.js)
   let on = false, n = 0, left = 0, wait = 0, busy = 0, tired = 0, back = false, trying = 0;
   const gap = (x, y) => Math.hypot(x - e.x, y - e.y), ground = () => W.heightAt(e.x, e.y);
   function plan(k) { n = ((k % FIGHT.length) + FIGHT.length) % FIGHT.length; left = FIGHT[n].times; wait = 0.9; trying = 0; e.weapon = FIGHT[n].weapon; }
@@ -40,6 +40,7 @@ export function createEnemy({ c, P, W, speedOf, stepCycle }) {
       if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, false, dt, false)) { back = false; e.face = Math.PI / 2; e.weapon = ''; }
     } else e.weapon = '';
     if (busy <= 0 && on) e.weapon = FIGHT[n].weapon;
+    if (st.push) { const k = 1 - Math.exp(-7 * dt), mx = st.push[0] * k, my = st.push[1] * k; st.push[0] -= mx; st.push[1] -= my; busy = Math.max(busy, 0.2); if (W.heightAt(e.x + mx * 1.5, e.y + my * 1.5) <= ground() + STEP) { e.x = Math.max(W.x0 + 1, Math.min(W.x1 - 1, e.x + mx)); e.y = Math.max(W.y0 + 1, Math.min(W.y1 - 1, e.y + my)); } if (Math.hypot(...st.push) < 0.03) st.push = null; }      // (release 134) thrown back
     e.z += (ground() - e.z) * (1 - Math.exp(-dt * 14));
     return mv;
   }

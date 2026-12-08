@@ -228,4 +228,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-name.foe { background: rgba(150,28,34,.72); }
 /* (release 119) the Mourning Reaper's power is her crows */
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
+.swords .dg-lotus { background-image: url(/static/draft-swords/icon.webp?v=1); }
+.swords .dg-attack[data-does="power"]::before { background-image: url(/static/draft-swords/attack.webp?v=1); }
 .reaper .dg-attack[data-does="power"]::before { background-image: url(/static/draft-crows/attack.webp?v=1); }

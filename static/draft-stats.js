@@ -4,8 +4,8 @@
 // Whoever isn't listed yet has no stats to show and plays as before.
 export const STATS = {
   kaede: { kind: ['Attacker'], health: 6, attack: 5, power: 8, defense: 5, speed: 5, art: 'Eternal Lotus Bloom', hurts: 1, does: '' },
-  russguy: { kind: ['Tank', 'Attacker'], health: 8, attack: 6, power: 6, defense: 9, speed: 4, art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' },
-  felis: { kind: ['Support'], health: 8, attack: 5, power: 8, defense: 8, speed: 5, art: 'Nine Lives Blessing', hurts: 0, does: 'Felis And Nearby Teammates' },
+  russguy: { kind: ['Tank', 'Attacker'], health: 7, attack: 6, power: 7, defense: 8, speed: 4, art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' },
+  felis: { kind: ['Support'], health: 8, attack: 5, power: 8, defense: 8, speed: 6, art: 'Nine Lives Blessing', hurts: 0, does: 'Felis And Nearby Teammates' },
   reaper: { kind: ['Assassin'], health: 5, attack: 8, power: 9, defense: 5, speed: 9, art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' },
   ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
 };
@@ -17,5 +17,7 @@ export const POWER = 35, powerOf = (id) => Math.round(POWER * might(id, true));
 export const taken = (id) => { const s = STATS[id]; return s ? ((1.2 - 0.04 * s.defense) * 100) / (70 + 6 * s.health) : 1; };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left
 export const slowing = (id) => (id === 'reaper' ? 3 : 0), SLOWED = 0.5;
+// the samurai's swords throw back whoever they strike (release 134): how far, in map squares
+export const pushing = (id) => (id === 'russguy' ? 2.6 : 0);
 // how fast somebody is, beside a 5
 export const pace = (id) => { const s = STATS[id]; return s ? 1 + 0.06 * (s.speed - 5) : 1; };
