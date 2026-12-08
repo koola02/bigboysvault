@@ -2,7 +2,7 @@
 // rocky_floor.blend shows it). Half the ground is Claude's drawing, in its own colour, with its cracks; half is Codex's, toned
 // down, on plates a small step higher. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
-// (heights.py made it). The camera stays in front of them. Nothing moves. The land is flat (release 117).
+// (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
 const DIR = '/static/draft-rocky/', V = 1, LO = -70.5, SP = 200;
 // where the rocks are: a third of the map, the middle and a little to the south-east. Under 0 among the rocks, over 0 out on the grass
 export const bd = (x, y) => { x -= 38; y -= 38; const a = Math.atan2(y, x); return Math.hypot(x, y) - 45.2 * (1 + 0.09 * Math.sin(2 * a + 1) + 0.07 * Math.sin(3 * a + 2.3) + 0.045 * Math.sin(5 * a + 0.7)); };
@@ -84,12 +84,6 @@ export function createRocky({ THREE, scene, ground, maxAniso }) {
     const fx = (x - G.r0) * G.q, fy = (y - G.r0) * G.q, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= G.n - 1 || j >= G.n - 1) return 0;
     const u = fx - i, v = fy - j, k = j * G.n + i; return ((land[k] * (1 - u) + land[k + 1] * u) * (1 - v) + (land[k + G.n] * (1 - u) + land[k + G.n + 1] * u) * v) * G.unit;
   }
-  // the camera never goes into a boulder: it stops just in front, on the line from the player to where it would be
-  function clear(camera, e, head) {
-    if (!on || !e) return;
-    const c = camera.position, dx = c.x - e.x, dy = c.y - head, dz = c.z - e.y, n = 40;
-    for (let i = 3; i <= n; i++) { const k = i / n, x = e.x + dx * k, y = head + dy * k, z = e.y + dz * k; if (y < Math.max(height(x, z), height(x + 0.15, z), height(x - 0.15, z), height(x, z + 0.15), height(x, z - 0.15)) + 0.12) { const q = (i - 1) / n; c.set(e.x + dx * q, head + dy * q, e.y + dz * q); return; } }
-  }
   function update(p, yaw, more = []) {
     const e = p && p.e; if (!on || !e) return;
     [p, ...more].slice(0, SH).forEach((q, i) => { const g = height(q.e.x, q.e.y), up = Math.max(0, q.e.other ? (q.e.z || 0) - g : q.e.z || 0); u.uFt.value[i] = g; u.uSh.value[i].set(q.e.x, q.e.y, q.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
@@ -97,5 +91,5 @@ export function createRocky({ THREE, scene, ground, maxAniso }) {
     u.uEye.value.set(e.x, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
   }
   const drop = () => 0;
-  return { ready, update, drop, clear, height, get on() { return on; }, count: () => tris };
+  return { ready, update, drop, height, get on() { return on; }, count: () => tris };
 }

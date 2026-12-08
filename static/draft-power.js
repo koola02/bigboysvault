@@ -19,7 +19,7 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   // a picture spread over the ground, up and down its steps: how wide, how far turned
   const CUT = 28;
   function cloth(t, order = 7) { const g = new THREE.PlaneGeometry(1, 1, CUT, CUT), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex[t], transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 })); m.renderOrder = order; m.frustumCulled = false; scene.add(m); return m; }
-  function spread(m, x, z, wide, turn) { const P = m.geometry.attributes.position, c = Math.cos(turn) * wide, s = Math.sin(turn) * wide, n = CUT + 1, top = land(x, z) + 1; for (let i = 0; i < n * n; i++) { const a = (i % n) / CUT - 0.5, b = Math.floor(i / n) / CUT - 0.5, px = x + a * c - b * s, pz = z + a * s + b * c; P.setXYZ(i, px, Math.min(top, land(px, pz)) + 0.1 - drop(px, pz), pz); } P.needsUpdate = true; }
+  function spread(m, x, z, wide, turn) { const P = m.geometry.attributes.position, c = Math.cos(turn) * wide, s = Math.sin(turn) * wide, n = CUT + 1, base = land(x, z); for (let i = 0; i < n * n; i++) { const a = (i % n) / CUT - 0.5, b = Math.floor(i / n) / CUT - 0.5, px = x + a * c - b * s, pz = z + a * s + b * c, l = land(px, pz); P.setXYZ(i, px, (l > base + 0.3 ? base : l) + 0.1 - drop(px, pz), pz); } P.needsUpdate = true; }
   const away = (...l) => { for (const o of l) if (o) { scene.remove(o); o.material.dispose(); } };
   // petals and twinkles: many of one picture, drawn at once
   function flock(t) {
@@ -58,18 +58,17 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
       else bit('spark', e.x + Math.cos(A) * rnd(0.35, 0.8), up + rnd(0, 0.3), e.y + Math.sin(A) * rnd(0.35, 0.8), 0, rnd(1.2, 2.6), 0, rnd(0.4, 0.75), rnd(0.07, 0.16)); }
   }
   function fire(p, c) {
-    const to = aim(p).clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
+    const at = aim(p), foot = at.foot && { ...at.foot }, to = at.clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
     const s = { x: c.hands.x, y: c.hands.y + drop(c.hands.x, c.hands.z), z: c.hands.z, dx: d.x, dz: d.z, t: 0, dots: 0, lotus: c.lotus, glow: c.glow, flash: sprite('spark', 13), hoop: ring(false), at: c.hands.clone() };
-    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.to = to; s.foot = aim(p).foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s);
+    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s);
     for (let i = 0; i < 14; i++) { const A = rnd(0, 6.28), r = rnd(1, 3); bit('petal', s.x, s.y, s.z, d.x * rnd(1, 4) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(1, 4) + Math.cos(A) * r * d.x, rnd(0.5, 1), rnd(0.08, 0.14), { drag: 2.2, fall: 0.8 }); }
   }
   // (release 120, the owner's drawing) the hit in the middle, on whoever stands there; the blossom open above them; and round
   // their feet the area of damage, alive: its edge turning, waves running out through it, petals and light spiralling up from it
   const LAST = 1.9, clip = (x) => Math.min(1, Math.max(0, x));
   function burst(s) {
-    away(s.lotus, s.glow); s.lotus = s.glow = null; if (onBurst) onBurst(s.x, s.z);
-    const there = s.t >= s.fly, x = there ? s.foot.x : s.x, z = there ? s.foot.z : s.z, g = land(x, z), size = Math.min(1.7, Math.max(0.75, Math.hypot(s.x - s.x0, s.z - s.z0) / 6.5));
-    const b = { x: s.x, y: s.y, z: s.z, t: 0, size, up: 1.55 * size, flower: sprite('blossom', 11), glow: sprite('glow', 10), hit: sprite('spark', 13), turn: rnd(-0.3, 0.3), dots: 0, cx: x, cz: z, g, r: 1.75 * size, cloths: null }; blooms.push(b);
+    away(s.lotus, s.glow); s.lotus = s.glow = null;     const there = s.t >= s.fly, x = there ? s.foot.x : s.x, z = there ? s.foot.z : s.z, g = land(x, z), size = Math.min(1.7, Math.max(0.75, Math.hypot(s.x - s.x0, s.z - s.z0) / 6.5));
+    const b = { x: s.x, y: s.y, z: s.z, t: 0, size, up: 1.55 * size, flower: sprite('blossom', 11), glow: sprite('glow', 10), hit: sprite('spark', 13), turn: rnd(-0.3, 0.3), dots: 0, cx: x, cz: z, g, r: 1.75 * size, cloths: null }; blooms.push(b); if (onBurst) onBurst(s.x, s.z, s.by, x, z, b.r);
     if (b.y - g < 3.2) { const c = { shine: cloth('glow', 6), bed: cloth('blossom', 7), edge: cloth('ring', 8), w1: cloth('ring', 8), w2: cloth('ring', 8), w3: cloth('ring', 8) }; c.shine.material.color.set(0xff86c4); b.cloths = c; }
     for (let i = 0; i < 46; i++) { const A = rnd(0, 6.28), u = rnd(-0.6, 1), r = Math.sqrt(1 - u * u), f = rnd(1.5, 6) * size; bit('petal', b.x, b.y + b.up, b.z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(1.3, 2.4), rnd(0.1, 0.22), { drag: 2.2, fall: 1.5 }); }
     for (let i = 0; i < 30; i++) { const A = rnd(0, 6.28), u = rnd(-0.7, 1), r = Math.sqrt(1 - u * u), f = rnd(2, 6) * size; bit('spark', b.x, b.y, b.z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(0.35, 0.8), rnd(0.15, 0.4), { drag: 2.8 }); }

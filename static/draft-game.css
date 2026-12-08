@@ -12,7 +12,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-pill svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .dg-mode, .dg-who { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; font-size: .9375rem; backdrop-filter: blur(6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
 .dg-who { margin-left: auto; color: var(--gold); }
-.dg-hint { position: absolute; top: calc(62px + var(--sat)); left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--glass); font-size: .875rem; white-space: nowrap; pointer-events: none; }
+.dg-hint { position: absolute; top: calc(78px + var(--sat)); left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--glass); font-size: .875rem; white-space: nowrap; pointer-events: none; }
 
 /* (release 101) a character that didn't load */
 .dg-fail { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 86vw; padding: 18px 22px; border-radius: 18px; background: rgba(13, 18, 32, .9); font-weight: 700; text-align: center; }
@@ -21,7 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 
 /* the D-pad: one round pad, eight ways by where the thumb is */
 /* (release 84) the virtual joystick: a round base, a thumbstick that follows the finger and springs back; see-through */
-.dg-stick { --s: clamp(136px, 36vmin, 176px); position: absolute; left: calc(20px + var(--sal)); bottom: calc(20px + var(--sab)); width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle, rgba(13,18,32,.18) 0 38%, rgba(13,18,32,.34) 72%); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28), 0 6px 20px rgba(0,0,0,.18); backdrop-filter: blur(3px); touch-action: none; user-select: none; -webkit-user-select: none; opacity: .78; transition: opacity .15s; }
+.dg-stick { --s: clamp(116px, 36vmin, 176px); position: absolute; left: calc(14px + var(--sal)); bottom: calc(20px + var(--sab)); width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle, rgba(13,18,32,.18) 0 38%, rgba(13,18,32,.34) 72%); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.28), 0 6px 20px rgba(0,0,0,.18); backdrop-filter: blur(3px); touch-action: none; user-select: none; -webkit-user-select: none; opacity: .78; transition: opacity .15s; }
 .dg-stick.on { opacity: .95; }
 .dg-stick-knob { --k: calc(var(--s) * .42); position: absolute; left: 50%; top: 50%; width: var(--k); height: var(--k); margin: calc(var(--k) / -2) 0 0 calc(var(--k) / -2); border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.75), rgba(255,255,255,.38) 60%, rgba(242,196,90,.45)); box-shadow: 0 3px 10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,255,255,.55); transition: transform .12s ease-out; pointer-events: none; }
 .dg-stick.on .dg-stick-knob { transition: none; }
@@ -31,9 +31,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-btns { --k: clamp(.8px, .2545vmin, 1.25px); position: absolute; right: var(--sar); bottom: var(--sab); width: 0; height: 0; }
 .dg-b { position: absolute; right: calc(var(--k) * (var(--x) - var(--d) / 2)); bottom: calc(var(--k) * (var(--y) - var(--d) / 2)); width: calc(var(--k) * var(--d)); height: calc(var(--k) * var(--d)); padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; font: 800 calc(var(--k) * 15)/1 system-ui, sans-serif; box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.3); cursor: pointer; touch-action: none; }
 .dg-b[hidden] { display: none; }
-.dg-run { --x: 198; --y: 40; --d: 44; background: #d8392f; }
+.dg-run { --x: 177; --y: 38; --d: 40; background: #d8392f; }
 .dg-run[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #fff, 0 6px 18px rgba(0,0,0,.3); background: #ff5147; }
-.dg-jump { --x: 142; --y: 40; --d: 44; background: var(--gold); color: var(--ink); }
+.dg-jump { --x: 126; --y: 38; --d: 40; background: var(--gold); color: var(--ink); }
 .dg-run svg, .dg-jump svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .dg-run circle, .dg-jump circle { fill: currentColor; stroke: none; }
 .dg-attack { --x: 54; --y: 54; --d: 80; background: #16181f; font-size: calc(var(--k) * 17); box-shadow: inset 0 0 0 2px rgba(255,255,255,.22), inset 0 -5px 0 rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35); }
@@ -129,9 +129,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 /* (release 108) the other players' names over their heads, and how many are here */
 .dg-names { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .dg-name { position: absolute; left: 0; top: 0; max-width: 180px; padding: 3px 10px; border-radius: 999px; background: rgba(13,18,32,.62); color: #fff; font: 700 .875rem/1.25 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform-origin: 50% 100%; will-change: transform; }
-.dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(64px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
+.dg-online { position: absolute; left: calc(12px + var(--sal)); top: calc(78px + var(--sat)); padding: 6px 14px; border-radius: 999px; background: rgba(13,18,32,.72); color: #fff; font: 700 .9375rem/1.2 system-ui, sans-serif; pointer-events: none; }
 .dg-online::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #4ade80; }
-.dg-hint:not([hidden]) ~ .dg-online { top: calc(106px + var(--sat)); }
+/* (release 121) health: small, this player's own under the top row, anybody else's over their head when hit; and the aiming mark */
+.dg-hp { position: absolute; left: 0; top: 0; width: 44px; height: 6px; padding: 1px; border-radius: 4px; background: rgba(13,18,32,.75); opacity: 0; pointer-events: none; transform-origin: 50% 0; will-change: transform; }
+.dg-hp i { display: block; width: 100%; height: 100%; border-radius: 3px; background: #4ade80; transform-origin: 0 50%; transition: transform .18s ease-out, background-color .18s; }
+.dg-hp[data-at="low"] i { background: var(--gold); }
+.dg-hp[data-at="bad"] i { background: #f87171; }
+.dg-mine { left: 50%; top: calc(61px + var(--sat)); width: 108px; height: 9px; padding: 1.5px; border-radius: 5px; margin-left: -54px; opacity: 1; }
+.dg-aim { position: absolute; left: 50%; top: 35%; width: 40px; height: 40px; margin: -20px 0 0 -20px; --c: rgba(255,255,255,.85); opacity: .75; pointer-events: none; filter: drop-shadow(0 0 1px rgba(13,18,32,.9)); background: linear-gradient(90deg, var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 100% 1.5px no-repeat, linear-gradient(var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 1.5px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.2px, transparent 1.8px) center / 8px 8px no-repeat; }
+.dg-aim.on { --c: #ff6b6b; opacity: 1; }
+.dg-aim[hidden] { display: none; }
+.dg-hint:not([hidden]) ~ .dg-online { top: calc(122px + var(--sat)); }
 .dg-online[hidden] { display: none; }
 /* (release 115, the owner: "Keep yours just improve specially the run and the emoji button. Show the character face") Run, Jump
    and Emotions show Kaede doing it (pictures of the model itself); anybody else has plain icons and their own face. Attack shows
@@ -155,6 +164,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-stick { background: radial-gradient(circle, rgba(255,255,255,.02) 0 60%, rgba(13,18,32,.10) 100%); box-shadow: inset 0 0 0 1.500px rgba(255,255,255,.38); backdrop-filter: none; opacity: .7; }
 .dg-stick-knob { background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.42), rgba(255,255,255,.12) 65%); box-shadow: inset 0 0 0 1.500px rgba(255,255,255,.55); }
 @media (max-height: 460px) { .dg-emos { max-height: 84%; } }
+/* (release 123) Heal, left of Run: grey while there is nothing to heal, and while it waits to be ready again */
+.dg-heal { --x: 228; --y: 38; --d: 40; background: radial-gradient(circle at 38% 30%, #5fd98b, #24935a); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), 0 0 0 1.5px #1a1420, 0 5px 12px rgba(0,0,0,.35); overflow: hidden; }
+.dg-run::after, .dg-jump::after { content: ""; position: absolute; inset: calc(var(--k) * -5); border-radius: 50%; }
+.dg-heal svg { width: 66%; height: 66%; pointer-events: none; }
+.dg-heal .h { fill: #fff; }
+.dg-heal .c { fill: none; stroke: #24935a; stroke-width: 2.6; stroke-linecap: round; }
+.dg-heal.off { filter: grayscale(.75) brightness(.8); }
+.dg-heal .dg-wait { background: conic-gradient(rgba(95,217,139,.55) calc(var(--p, 0) * 360deg), transparent 0), rgba(13,18,32,.55); }
+.dg-name.foe { background: rgba(150,28,34,.72); }
 /* (release 119) the Mourning Reaper's power is her crows */
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
 .reaper .dg-attack[data-does="power"]::before { background-image: url(/static/draft-crows/attack.webp?v=1); }

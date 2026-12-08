@@ -1,4 +1,4 @@
-// A working body (release 121), for Russ Guy1 only: under his moves, his muscles, tendons, breath and blood do what the move asks of them.
+// A working body (release 124), for Russ Guy1 only: under his moves, his muscles, tendons, breath and blood do what the move asks of them.
 // His model carries a small bone in each muscle (GPTcode/3d/out/russguy/samurai). Each moment the engine reads what his joints do (how far,
 // how fast, against what), works out how hard each muscle pulls, and the muscle thickens and shortens, or hangs loose and swings. Effort
 // drives the heart and the breath; the heart drives what shows in the skin (the pictures russguy-body-*: red veins, green the edge a tight
