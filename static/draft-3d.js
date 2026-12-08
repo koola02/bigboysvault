@@ -20,9 +20,10 @@ import { createSwords, CATCH } from '/static/draft-swords.js?v=1';      // (rele
 import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=5';
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats } from '/static/draft-cats.js?v=4';      // (release 135) Felis's
-import { createBody } from '/static/draft-body.js?v=4';
+import { createBody } from '/static/draft-body.js?v=5';
 import { createHead } from '/static/draft-head.js?v=2';
-const CUTS = { attack_draw: { busy: 0.33 }, attack_cut1: { busy: 0.3 }, attack_cut2: { busy: 0.3 }, attack_cut3: { busy: 0.5 } };      // (release 125) how soon the next can follow
+// (release 125) the samurai's own sword: how soon the next cut can follow; `stop`: how long the blade bites when it meets somebody (release 151)
+const cutOf = (busy, stop = 0.045) => ({ busy, stop }), CUTS = { attack_draw: cutOf(0.34), attack_cut1: cutOf(0.26), attack_cut2: cutOf(0.23), attack_cut3: cutOf(0.28), attack_cut4: cutOf(0.36, 0.05), attack_cut5: cutOf(0.5, 0.09), attack_step1: cutOf(0.3), attack_step2: cutOf(0.28), attack_step3: cutOf(0.36, 0.05), attack_dash1: cutOf(0.33), attack_dash2: cutOf(0.29), attack_dash3: cutOf(0.38, 0.06), attack_leap1: cutOf(0.48, 0.09), attack_leap2: cutOf(0.48, 0.09), attack_rise: cutOf(0.36, 0.05) }, AIRCUT = /^attack_leap/;
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -64,7 +65,7 @@ export function start(ctx) {
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   // (release 121) hits: how hard each attack is, and the ones on their way
-  const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_swing1: 6, attack_swing2: 6, attack_draw: 7, attack_cut1: 6, attack_cut2: 6, attack_cut3: 9, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_scratch: 10, attack_power: POWER }, blows = [], harm = (p, mv) => (HARM[mv] || 10) * might(p.c.id, mv === 'attack_power');      // (release 126) by whose it is
+  const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_swing1: 6, attack_swing2: 6, attack_draw: 7, attack_cut1: 7, attack_cut2: 7, attack_cut3: 8, attack_cut4: 11, attack_cut5: 14, attack_step1: 7, attack_step2: 7, attack_step3: 9, attack_dash1: 8, attack_dash2: 7, attack_dash3: 11, attack_leap1: 20, attack_leap2: 20, attack_rise: 10, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_scratch: 10, attack_power: POWER }, blows = [], harm = (p, mv) => (HARM[mv] || 10) * might(p.c.id, mv === 'attack_power');      // (release 126) by whose it is
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
   const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
   const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + p.size * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
@@ -77,7 +78,7 @@ export function start(ctx) {
     if (p !== people[0] && p !== enemy) return;
     for (const q of p === enemy ? people : foes()) if (!done.has(q.k) && sees(waist(p), q)) look: for (let i = 0; i < pts.length; i++) for (let k = 0; k < 4; k++) {
       const m = pts[i], n = pts[Math.min(i + 1, pts.length - 1)]; A.lerpVectors(m[1], n[1], k / 4); B.lerpVectors(m[0], n[0], k / 4);
-      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (p === enemy) ctx.onMine(harm(p, mv)); else ctx.onHit(q.k, harm(p, mv)); break look; }
+      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (CUTS[mv]) p.stop = CUTS[mv].stop; if (p === enemy) ctx.onMine(harm(p, mv)); else ctx.onHit(q.k, harm(p, mv)); break look; }
     }
   }
   // (release 125) Russ Guy1's own sword is part of him: from its guard to its tip, as his hand carries it, while it is really swinging
@@ -92,7 +93,7 @@ export function start(ctx) {
     const b = p.blade; b.hand.updateWorldMatrix(true, false);
     const now = [b.tip.clone().applyMatrix4(b.hand.matrixWorld), b.base.clone().applyMatrix4(b.hand.matrixWorld)];
     if (!p.swing || p.swing.h !== h) p.swing = { h, was: now, done: new Set() };
-    const w = p.swing; if (h.t > 0.05 && dt > 0 && now[0].distanceTo(w.was[0]) > p.size * 1.6 * dt) touch(p, [w.was, now], w.done, h.mv);
+    const w = p.swing; if (h.t > 0.05 && dt > 0 && now[0].distanceTo(w.was[0]) > p.size * 4 * dt) touch(p, [w.was, now], w.done, h.mv);
     w.was = now;
   }
   function stepBlows(dt) {
@@ -227,10 +228,10 @@ export function start(ctx) {
         const m = fitModel(s, c.size); p.model = m; p.body = s; p.root.add(m);
         if (c.id === 'kaede') longAim(THREE, clips);
         p.mixer = new THREE.AnimationMixer(s);
-        const find = (re) => clips.find((a) => re.test(a.name) && !/^(idle|walk|jump|land)_s$/.test(a.name));
+        const find = (re) => clips.find((a) => re.test(a.name) && !/^(idle|walk|run|jump|land)_s$/.test(a.name));
         p.acts = { stand: find(/idle|stand|breath/i), walk: find(/walk/i), run: find(/run|sprint|jog/i), jump: find(/jump|fall|air/i) };
         for (const k of ['look', 'land', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
-        for (const [k, n] of [['stand_s', 'idle_s'], ['walk_s', 'walk_s'], ['jump_s', 'jump_s'], ['land_s', 'land_s']]) { const q = clips.find((a) => a.name === n); if (q) p.acts[k] = q; }       // (release 127) the same with his sword in his hand
+        for (const [k, n] of [['stand_s', 'idle_s'], ['walk_s', 'walk_s'], ['run_s', 'run_s'], ['jump_s', 'jump_s'], ['land_s', 'land_s']]) { const q = clips.find((a) => a.name === n); if (q) p.acts[k] = q; }       // (release 127) the same with his sword in his hand
         for (const k of Object.keys(p.acts)) {
           p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
           if (p.acts[k] && (once(k) || k === 'land_s' || (/^jump(_s)?$/.test(k) && p.acts.land))) { p.acts[k].setLoop(THREE.LoopOnce, 1); p.acts[k].clampWhenFinished = true; }
@@ -357,23 +358,36 @@ export function start(ctx) {
         if (t.name !== 'spine.quaternion' || !at) return t;
         const k = t.clone(); for (let i = 0; i < k.times.length; i++) { h.fromArray(at.evaluate(k.times[i])); q.fromArray(k.values, i * 4).premultiply(h).premultiply(rest).toArray(k.values, i * 4); } return k;
       });
-      const act = mixer.clipAction(new THREE.AnimationClip('upper_' + c.name, c.duration, tracks)); act.timeScale = 0; out[c.name] = { act, k: 0 };
+      const act = mixer.clipAction(new THREE.AnimationClip('upper_' + c.name, c.duration, tracks)); act.timeScale = 0; out[c.name] = { act, k: 0, hips: at && CUTS[c.name] ? { at, rest } : null };
     }
     return out;
   }
+  // (release 151) cutting as he walks or runs, part of the turn is made by his hips, under legs that go on their way; what the hips take, his waist need not
+  const hq = new THREE.Quaternion(), hr = new THREE.Quaternion(), none = new THREE.Quaternion();
+  function hipsToo(p) {
+    if (!p.over) return; hq.identity(); let any = false;
+    for (const k of Object.keys(p.over)) { const o = p.over[k]; if (o.k > 0.02 && o.hips) { hr.fromArray(o.hips.at.evaluate(Math.min(o.act.time, o.act.getClip().duration))).premultiply(o.hips.rest); hr.slerp(none, 1 - 0.6 * o.k); hq.multiply(hr); any = true; } }
+    if (!any) return; const B = p.hipB || (p.hipB = ['hips', 'spine', 'thigh_L', 'thigh_R'].map((n) => p.body.getObjectByName(n))); if (B.some((b) => !b)) return;
+    p.hipWas = B.map((b) => [b, b.quaternion.clone()]); B[0].quaternion.multiply(hq); hq.invert(); for (let i = 1; i < 4; i++) B[i].quaternion.premultiply(hq);
+  }
   function play(p, dt) {
+    if (p.hipWas) { for (const [b, t] of p.hipWas) b.quaternion.copy(t); p.hipWas = null; }
+    if (p.stop > 0) { p.stop -= dt; dt *= 0.06; }      // (release 151) the blade bites: for a moment he hardly moves
     const armed = p.vital && p.vital.steel && p.vital.steel.out, as = (k) => (armed && a0[k + '_s']) || a0[k], a0 = p.acts;
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
     // (release 120) an attack goes by its own clock, so whatever flies off does, even when the body has walked on meanwhile
     if (p.hit) { const quick = p.hit.mv === 'attack_aim' && p.hit.t < 0.47; p.hit.t += quick ? dt * 1.7 : dt; if (quick && p.cur === a.attack_aim && !p.hit.cut) p.cur.time = p.hit.t; if (p.hit.t > a[p.hit.mv].getClip().duration - 0.16) { if (p.hit.mv === 'attack_pounce' && e.move === 'jump') p.hit.t = a.attack_pounce.getClip().duration - 0.16; else p.hit = null; } }
     if (p.hit && p.hit.mv === 'attack_pounce' && p.last === 'jump' && e.move !== 'jump') { p.hit = null; p.once = ''; }
-    if (/^attack_/.test(p.greet) && a[p.greet]) { const again = p.greet === 'attack_aim' && p.hit && p.hit.mv === 'attack_aim' && p.hit.t > 0.46 && p.hit.t < 1; p.hit = { mv: p.greet, t: again ? 0.37 : 0, cut: again && p.hit.cut }; if (again && p.cur === a.attack_aim) p.cur.time = 0.37; p.aim = aimNow(p); }      // (release 137) the gun, already up, fires again at once
+    if (/^attack_/.test(p.greet) && a[p.greet]) { const again = p.greet === 'attack_aim' && p.hit && p.hit.mv === 'attack_aim' && p.hit.t > 0.46 && p.hit.t < 1; p.hit = { mv: p.greet, t: again ? 0.37 : 0, cut: again && p.hit.cut, since: CUTS[p.greet] ? p.since : 9 }; if (again && p.cur === a.attack_aim) p.cur.time = 0.37; p.aim = aimNow(p); }      // (release 137) the gun, already up, fires again at once
     const springs = p.hit && p.hit.mv === 'attack_pounce' && !p.hit.cut && e.move === 'jump'; if (springs) p.once = 'attack_pounce';
-    if (p.hit && !springs && (e.move !== 'stand' || (p.once !== p.hit.mv && p.greet !== p.hit.mv))) p.hit.cut = true;
-    if (springs) p.still = 0; else if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greet = ''; } else p.still += dt;
+    // (release 151) an attack out of a jump is made with the whole of him, through the landing
+    const leap = !!(p.hit && !p.hit.cut && AIRCUT.test(p.hit.mv) && (p.greet === p.hit.mv || p.once === p.hit.mv) && (e.move === 'jump' || e.move === 'stand' || p.hit.t < 0.62));
+    if (leap && p.greet === p.hit.mv) { p.once = p.hit.mv; p.greet = ''; if (p.cur === a[p.once]) p.cur = null; }
+    if (p.hit && !springs && !leap && (e.move !== 'stand' || (p.once !== p.hit.mv && p.greet !== p.hit.mv))) p.hit.cut = true;
+    if (springs || leap) p.still = 0; else if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greet = ''; } else p.still += dt;
     if (!e.other && e.hurtT < 6) { p.still = 0; if (/^happy_/.test(p.once)) p.once = ''; }      // (release 123) no humming while somebody attacks
     if (e.move === 'stand') {
-      if (p.last === 'jump' && a.land) { p.once = 'land'; p.dip = 0; }
+      if (p.last === 'jump' && a.land && !leap) { p.once = 'land'; p.dip = 0; }
       if (p.once && (!a[p.once] || ((p.cur === a[p.once] || p.cur === as(p.once)) && p.cur.time >= p.cur.getClip().duration - 0.16))) { p.once = ''; p.still = 0; }
       if (p.greet && (p.once !== 'land' || /^attack_/.test(p.greet))) { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
       if (p.once && basic.held(p) && p.once.startsWith('happy_')) { p.once = ''; p.still = 0; p.bag = []; }      // (release 115) whoever holds a weapon keeps hold of it
@@ -384,15 +398,15 @@ export function start(ctx) {
         if (p.once && !e.other) e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw));
       }
     }
-    if (p.last === 'jump' && going && a.land) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
+    if (p.last === 'jump' && going && a.land && !leap) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
     if (p.dip > 0) p.dip -= dt;
     p.last = e.move;
     const key = p.once || e.move, want = as(key) || a.walk || a.stand;
     // one move melts into the next from wherever the last change had got to, so a change cut short never jumps
     if (want && want !== p.cur) {
-      const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
+      const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? 0.06 : /^attack_(throw|swing|aim|reap|pounce|laser|scratch)/.test(key) ? 0.1 : 0.22;
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch)/.test(key) ? 0.1 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
@@ -403,12 +417,15 @@ export function start(ctx) {
     }
     for (const k of Object.keys(a)) if (a[k] && a[k].mix) a[k].setEffectiveWeight(a[k].mix / sum);
     if (p.cur) p.cur.timeScale = e.move === 'run' && !a.run ? 1.7 : p.vital && p.cur && (p.cur === a.stand || p.cur === a.stand_s) ? p.vital.pace : 1;
-    if (p.c.stride) for (const k of ['walk', 'run', 'walk_s']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((p.back ? -(e.cyc || 0) : e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
-    for (const k of Object.keys(p.over)) {
-      const o = p.over[k], on = p.hit && p.hit.cut && p.hit.mv === k; o.k += ((on ? 1 : 0) - o.k) * (1 - Math.exp(-dt * 14)); if (on) o.act.time = p.hit.t;
-      if (o.k > 0.01) { o.act.play(); o.act.setEffectiveWeight((0.985 * o.k) / (1 - 0.985 * o.k)); } else if (o.k) { o.k = 0; o.act.stop(); }
+    if (p.c.stride) for (const k of ['walk', 'run', 'walk_s', 'run_s']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((p.back ? -(e.cyc || 0) : e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
+    let all = 0; for (const k of Object.keys(p.over)) {
+      const o = p.over[k], on = p.hit && p.hit.cut && p.hit.mv === k; o.k += ((on ? 1 : 0) - o.k) * (1 - Math.exp(-dt * (p.hit && p.hit.since < 0.6 ? 34 : 14))); if (on) o.act.time = p.hit.t; all += o.k;
+    }
+    for (const k of Object.keys(p.over)) {      // (release 151) from one cut to the next, walking or running never shows through between them
+      const o = p.over[k], w = 0.985 * Math.min(1, all); if (o.k > 0.01) { o.act.play(); o.act.setEffectiveWeight((o.k / all) * (w / (1 - w))); } else if (o.k) { o.k = 0; o.act.stop(); }
     }
     p.mixer.update(dt);
+    hipsToo(p); p.since = p.hit && CUTS[p.hit.mv] ? p.hit.t : 9;
   }
   const flats = new Map();
   function flat(root) {
@@ -454,7 +471,7 @@ export function start(ctx) {
     }
   }
   const head = createHead({ THREE, camera });
-  const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
+  const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw|step\d|dash\d|leap\d|rise)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
   const aimAt = ctx.chars.find((c) => c.id === 'detective') || ctx.chars.find((c) => !c.model); let target = null;
@@ -618,7 +635,9 @@ export function start(ctx) {
     pv.set(e.x, (e.z || 0) + e.c.size * 1.07 - (grass ? grass.drop(e.x, e.y) : 0), e.y).project(camera);
     return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
   }
-  return { reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => enemy, strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (target && target.done ? target.e : null), mate: () => (mate && mate.done ? mate.e : null), catsInfo: () => cats.count(), onMark: () => !!mark.who, outOfReach: () => !!mark.out || (!!opt.leap && !landing()), leapTo: () => people[0].leapTo, claw: () => { const p = people[0], q = p && p.acts && p.acts.attack_scratch ? prey(p) : null; if (!q) return null; p.prey = q; p.greet = 'attack_scratch'; return { t: 0.8, e: q.e }; }, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
+  // (release 151) how far on there is before whoever stands in the way
+  const room = (dx, dy) => { let m = 9; for (const q of foes()) { const x = q.e.x - P.x, y = q.e.y - P.y, d = x * dx + y * dy; if (d > 0 && Math.abs(x * dy - y * dx) < 0.5) m = Math.min(m, d - 0.62); } return Math.max(0, m); };
+  return { room, reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => enemy, strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (target && target.done ? target.e : null), mate: () => (mate && mate.done ? mate.e : null), catsInfo: () => cats.count(), onMark: () => !!mark.who, outOfReach: () => !!mark.out || (!!opt.leap && !landing()), leapTo: () => people[0].leapTo, claw: () => { const p = people[0], q = p && p.acts && p.acts.attack_scratch ? prey(p) : null; if (!q) return null; p.prey = q; p.greet = 'attack_scratch'; return { t: 0.8, e: q.e }; }, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
     attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; findMark(); if (mv === 'attack_power' && mark.out) return 0; if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, mv.startsWith('attack_reap') ? REAP.round : ROUND)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') p.catWho = mark.who || [...foes(), ...friends()].map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; return mv === 'attack_power' ? (p.c.id === 'russguy' ? CATCH + 0.1 : 2) : again ? FIGHT[mv].again : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };

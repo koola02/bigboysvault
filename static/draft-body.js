@@ -81,10 +81,10 @@ export function createBody({ THREE }) {
   function steel(p, dt) {
     const s = all.get(p), t = s && s.steel; if (!t) return;
     const h = p.hit, e = p.e;
-    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = h.mv === 'attack_power'; if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
+    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = /^attack_(power|leap)/.test(h.mv); if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
     if (!t.out) { if (t.after && e.move === 'stand') p.greet = t.after; t.after = ''; return; }
     t.rest += dt; const other = p.once && !/^(land|look|attack_)/.test(p.once);
-    if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 0.12) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
+    if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 1.4) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
   }
   // the sword on its way between his hand and the scabbard; as it goes in (into), his hand holds it and its blade looks for the scabbard's mouth
   function carry(s, dt, into) {
@@ -106,10 +106,10 @@ export function createBody({ THREE }) {
   function update(p, dt) {
     if (!p.body || !p.acts || !WHO.has(p.c.id)) return;
     let s = all.get(p); if (s === undefined) { s = make(p); all.set(p, s); } if (!s) return;
-    dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_(cut|draw)/.test(p.hit.mv) ? p.hit : null;
+    dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_(cut|draw|step|dash|leap|rise)/.test(p.hit.mv) ? p.hit : null;
     // ---- what the work is: standing, going, or a cut (its wind-up, the cut, the held end)
     let load = en.move === 'run' ? 0.35 : en.move === 'jump' ? 0.5 : en.move === 'walk' ? 0.12 : 0.04, part = 1;
-    if (hit && p.acts[hit.mv]) { part = hit.t / p.acts[hit.mv].getClip().duration; load = Math.max(load, part < 0.1 ? 0.2 + 2 * part : part < 0.4 ? 0.42 : 0.42 - 0.9 * (part - 0.4)); }      // (release 128) the sword is nothing to him: he works less than half as hard
+    if (hit && p.acts[hit.mv]) { part = hit.t / p.acts[hit.mv].getClip().duration; load = Math.max(load, part < 0.1 ? 0.2 + 4 * part : part < 0.45 ? 0.6 : 0.6 - 1.2 * (part - 0.45)); }      // (release 151) with both hands and the whole body
     s.load = ease(s.load, clamp(load), dt, load > s.load ? 0.05 : 0.16);
     // ---- heart and breath: effort fills in seconds and drains in half a minute
     const work = Math.max(en.move === 'run' ? 0.62 : en.move === 'walk' ? 0.16 : 0.03, hit && part < 0.6 ? 0.25 : 0); s.effort = ease(s.effort, work, dt, work > s.effort ? (hit ? 4 : 9) : 24);
@@ -134,7 +134,7 @@ export function createBody({ THREE }) {
       v.copy(H.p).applyQuaternion(F.b.quaternion); const flex = v.angleTo(F.p);
       v.copy(F.p).applyQuaternion(U.b.quaternion).applyQuaternion(T['clav_' + sd].b.quaternion).applyQuaternion(T['clav_' + sd].up).normalize();       // where the upper arm points, off the chest
       const up = Math.acos(clamp(-v.y, -1, 1)), out = g * v.x, f = v.z, fV = rate('f' + sd, flex), uV = rate('u' + sd, up), aV = rate('a' + sd, f), oV = rate('o' + sd, out), wr = 2 * Math.acos(clamp(Math.abs(q.copy(H.qi).multiply(H.b.quaternion).w))), wV = rate('w' + sd, wr);
-      const hold = sd === 'R' ? 0.3 : 0.05, L = s.load * (sd === 'R' || (hit && /cut[13]/.test(hit.mv)) ? 1 : 0.5), bentK = clamp((flex - 0.3) / 1.9), fast = Math.hypot(uV, aV, oV);
+      const hold = sd === 'R' || (s.steel && s.steel.out) ? 0.3 : 0.05, L = s.load * (sd === 'R' || (hit && hit.mv !== 'attack_draw') ? 1 : 0.5), bentK = clamp((flex - 0.3) / 1.9), fast = Math.hypot(uV, aV, oV);
       const Z = { bicep: 0.5 * bentK + clamp(fV * 0.05) + 0.5 * L + 0.12 * hold, tricep: clamp(-fV * 0.06) + 0.75 * L * (1 - 0.6 * bentK) + clamp(aV * 0.03), delt: 0.75 * clamp((up - 0.45) / 1.5) + clamp(fast * 0.035) + 0.2 * L, foreA: hold + 0.65 * L + clamp(Math.abs(wV) * 0.03), foreB: hold * 0.8 + 0.55 * L + clamp(Math.abs(wV) * 0.04),
         pec: 0.6 * clamp(0.3 - out) + clamp(aV * 0.05) + clamp(-oV * 0.05) + 0.4 * L, lat: clamp(-uV * 0.06) + 0.35 * L + 0.2 * clamp(-f), trap: 0.8 * clamp((up - 1.1) / 1.1) + 0.3 * L + 0.25 * s.effort * clamp(air), scap: clamp(-f + 0.2) * 0.8 + 0.3 * L, serr: 0.5 * clamp(f) * clamp(up) + 0.45 * L,
         abU: clamp(bend * 1.3) + clamp(bendV * 0.08) + 0.65 * s.load + 0.3 * s.effort * clamp(-air), abM: clamp(bend * 1.1) + clamp(bendV * 0.07) + 0.55 * s.load + 0.3 * s.effort * clamp(-air), obl: clamp(-g * twist * 0.7) + clamp(-g * twistV * 0.07) + 0.4 * s.load, scm: clamp(-g * look * 1.3 - 0.12) + 0.55 * s.load + 0.3 * s.effort * clamp(air) };
