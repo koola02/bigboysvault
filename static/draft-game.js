@@ -260,7 +260,7 @@
   addEventListener('resize', () => { if (!wheel.hidden) drawWheel(); });
   const onWeapon = () => { setMode('weapon'); if (wheel.hidden) openArms(); else closeArms(); };
   tap(atkEl, () => { askFor = 0.8; }); tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
-  import('/static/draft-weapons.js?v=1').then((m) => {
+  import('/static/draft-weapons.js?v=2').then((m) => {
     ARMS = m; wheel.append(track);
     for (const D of [null, ...Object.values(m.WEAPONS)]) { const b = el('button', 'dg-slot'), pic = el('span', 'dg-pic'); b.type = 'button'; b.dataset.arm = D ? D.id : ''; b.setAttribute('aria-label', D ? D.name : 'Disarm'); if (D) armPic(pic, D); else pic.classList.add('none'); b.append(pic); if (!D) b.append(el('small', null, 'Disarm')); b.addEventListener('click', (e) => { if (e.detail === 0 && !wheel.hidden) { closeArms(); setArm(b.dataset.arm); } }); b.addEventListener('focus', () => { const i = slots().indexOf(b); if (Math.abs(i - turn) > 1.5 && !hold) { turn = i; ends(); drawWheel(); } }); wheel.append(b); }
     if (P.weapon && !m.WEAPONS[P.weapon]) P.weapon = ''; showArms();
@@ -431,7 +431,7 @@
   const FEELS = { neutral: 'Calm', smile: 'Smile', happy: 'Happy', laugh: 'Laugh', joytears: 'Happy Tears', proud: 'Proud', sad: 'Sad', crying: 'Crying', worried: 'Worried', scared: 'Scared', hurt: 'Ouch', lonely: 'Lonely', annoyed: 'Annoyed', angry: 'Angry', furious: 'Furious', determined: 'Determined', disgusted: 'Disgusted', jealous: 'Jealous', surprised: 'Surprised', shocked: 'Shocked', embarrassed: 'Embarrassed', thinking: 'Thinking', sleepy: 'Sleepy', wink: 'Wink' };
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
   function onShow(c, greets, names, can, power) {
-    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
+    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
     armed = !!power; atkEl.hidden = powerEl.hidden = armEl.hidden = !armed; askFor = 0; P.busy = 0; atkEl.classList.remove('busy'); closeArms();
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
@@ -477,7 +477,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=51');
+      const mod = await import('/static/draft-3d.js?v=52');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

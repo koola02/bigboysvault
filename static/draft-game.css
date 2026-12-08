@@ -152,3 +152,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-stick { background: radial-gradient(circle, rgba(255,255,255,.02) 0 60%, rgba(13,18,32,.10) 100%); box-shadow: inset 0 0 0 1.500px rgba(255,255,255,.38); backdrop-filter: none; opacity: .7; }
 .dg-stick-knob { background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.42), rgba(255,255,255,.12) 65%); box-shadow: inset 0 0 0 1.500px rgba(255,255,255,.55); }
 @media (max-height: 460px) { .dg-emos { max-height: 84%; } }
+/* (release 119) the Mourning Reaper's power is her crows */
+.reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
+.reaper .dg-attack[data-does="power"]::before { background-image: url(/static/draft-crows/attack.webp?v=1); }

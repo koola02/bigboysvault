@@ -10,8 +10,9 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=20';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=4';
-import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=1';
+import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=2';
 import { createPower } from '/static/draft-power.js?v=2';
+import { createCrows } from '/static/draft-crows.js?v=1';
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -54,6 +55,7 @@ export function start(ctx) {
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   const weapons = createWeapons({ THREE, scene, model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
   const power = createPower({ THREE, scene, camera, maxAniso, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (x, y) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); } }); power.ready.catch((err) => console.error(err));
+  const crows = createCrows({ THREE, scene, camera, maxAniso, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (x, y) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); } });      // (release 119) the Mourning Reaper's
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
   const gN = Math.round(W.x1 - W.x0), grid = new THREE.GridHelper(gN, gN, 0xffffff, 0xffffff); grid.material.opacity = 0.35; grid.material.transparent = true;
   grid.position.set((W.x0 + W.x1) / 2, 0.01, (W.y0 + W.y1) / 2); scene.add(grid);
@@ -140,7 +142,9 @@ export function start(ctx) {
   const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy|attack)_/.test(k);
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
+    reaper: { mesh: 'Head', at: [0.11111, 0.48462, 0.77778, 0.4], split: 0.567, cols: 5, rows: 6, calm: true, names: null },      // (release 119) quiet: hardly ever smiles
     russguy: { mat: 'rhead', at: [0.09375, 0.50781, 0.43457, 0.13965], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks
+  MOODS.reaper.names = MOODS.kaede.names;
   // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
   // [from this far through, mouth, eyes]
   const HAPPY = { hum: [[0.08, 'laugh'], [0.45, 'smile', 'shut'], [0.86, 'smile']], tiptoe: [[0.08, 'smile', 'shut'], [0.6, 'smile']], hair: [[0.08, 'smile'], [0.6, 'embarrassed']], stretch: [[0.1, 'laugh'], [0.62, 'happy'], [0.85, 'smile']], giggle: [[0.08, 'laugh'], [0.8, 'smile']], peek: [[0.06, 'happy'], [0.45, 'smile'], [0.8, 'wink']], swish: [[0.08, 'smile'], [0.5, 'happy'], [0.85, 'smile']] };
@@ -167,7 +171,7 @@ export function start(ctx) {
             diffuseColor.rgb = mix(diffuseColor.rgb, moodLin(f.rgb), f.a); } }`);
     };
     m.customProgramCacheKey = () => `mood-${c.id}`; hit.material = m;
-    return { u, names: M.names, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 };
+    return { u, names: M.names, calm: !!M.calm, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 };
   }
   // (release 104) thighs under a skirt: drawn as if a hand's breadth further away, so a lifted knee never shows through the
   // cloth. Which parts (by name), and between which heights of the standing model it comes in.
@@ -193,17 +197,20 @@ export function start(ctx) {
     const m = p.mood; if (!m) return;
     const id = (n) => Math.max(0, m.names.indexOf(n)), a = p.cur && p.once && p.acts[p.once] === p.cur ? p.cur.time / p.cur.getClip().duration : -1, mv = p.e.move;
     let want = mv === 'walk' ? 'smile' : mv === 'run' ? 'determined' : mv === 'jump' ? 'happy' : Math.floor(p.still / 3) % 2 ? 'smile' : 'neutral', shut = false, yawn = false;
+    if (m.calm) want = mv === 'run' ? 'determined' : 'neutral';
     if (mv !== 'stand') m.holdT = 0;
     if (a >= 0) {
       if (p.once.startsWith('feel_')) { if (a > 0.05 && a < 0.97) { want = p.once.slice(5); m.hold = want; m.holdT = 2.5; if (want === 'smile') shut = a > 0.35 && a < 0.6; if (want === 'sleepy' && a > 0.25 && a < 0.6) yawn = true; } }
+      else if (m.calm && (p.once === 'look' || p.once === 'wave' || p.once === 'cheer')) want = p.once !== 'look' && a > 0.15 && a < 0.9 ? 'smile' : want;
       else if (p.once === 'wave') want = a > 0.08 && a < 0.3 ? 'smile' : a >= 0.3 && a < 0.9 ? 'happy' : want;
       else if (p.once === 'cheer') want = a > 0.2 && a < 0.92 ? 'laugh' : want;
       else if (p.once === 'look') want = a > 0.1 && a < 0.9 ? 'smile' : want;
+      else if (m.calm && p.once === 'attack_power') { want = a > 0.1 && a < 0.8 ? 'determined' : want; shut = a > 0.06 && a < 0.3; }      // (release 119)
       else if (p.once === 'attack_power') { want = a > 0.07 && a < 0.74 ? 'determined' : a >= 0.74 && a < 0.97 ? 'smile' : want; shut = a > 0.745 && a < 0.785; }      // (release 114)
       else if (p.once.startsWith('attack_')) want = a > 0.06 && a < 0.82 ? 'determined' : want;      // (release 115)
       else if (p.once === 'bow') shut = a > 0.3 && a < 0.78;
     }
-    if (a >= 0 && p.once.startsWith('happy_') && a < 0.97) for (const [from, mouth, eyes] of HAPPY[p.once.slice(6)] || []) if (a >= from) { want = mouth; shut = eyes === 'shut'; }
+    if (a >= 0 && p.once.startsWith('happy_') && a < 0.97) for (const [from, mouth, eyes] of HAPPY[p.once.slice(6)] || []) if (a >= from) { want = m.calm && mouth !== 'smile' ? 'neutral' : mouth; shut = eyes === 'shut'; }
     if (a < 0 && m.holdT > 0) { m.holdT -= dt; want = m.hold; }
     if (want !== m.to) { m.to = want; m.sw = 0.1; }
     if (m.sw > 0) { m.sw -= dt; if (m.sw <= 0.05) m.now = m.to; } else m.now = m.to;
@@ -384,7 +391,7 @@ export function start(ctx) {
     if (grass && grass.clear && people[0]) grass.clear(camera, people[0].e, (people[0].e.up || 0) + people[0].size * 0.75);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     weapons.step(dt);
-    power.update([people[0], ...shown].filter(Boolean), dt);
+    { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper'), dt); crows.update(all, dt); }
     backdrop.update(camera);
     renderer.render(scene, camera);
   }
