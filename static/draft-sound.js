@@ -7,7 +7,7 @@ const DIR = '/static/draft-sound/', V = 1;
 // what is heard in each attack: [seconds into the move, sound, loudness]; a sound's own hit lands on that moment
 const G = 0.45;
 const USE = {
-  attack_aim: [[0.33, 'blaster_charge'], [G, 'blaster_shot']], attack_throw1: [[0.31, 'thrust', 0.8]], attack_throw2: [[0.31, 'thrust', 0.8]], attack_swing1: [[0.22, 'swing_heavy_1', 0.8]], attack_swing2: [[0.22, 'swing_heavy_2', 0.8]],      // (release 137)
+  attack_aim: [[0.33, 'blaster_charge'], [G, 'blaster_shot']], attack_throw1: [[0.31, 'thrust', 0.8]], attack_throw2: [[0.31, 'thrust', 0.8]], attack_swing1: [[0.22, 'swing_heavy_1', 0.5]], attack_swing2: [[0.22, 'swing_heavy_2', 0.5]],      // (release 137)
   attack_draw: [[0.15, 'swing_light_3']], attack_sheathe: [],
   attack_cut1: [[0.12, 'swing_light_1']], attack_cut2: [[0.1, 'swing_light_2']], attack_cut3: [[0.26, 'swing_light_4']],      // (release 125) Russ Guy1's own sword
   '': [[0.38, 'palm']], power: [[0, 'power_charge'], [1.3, 'power_throw'], [1.3, 'power_fly']],

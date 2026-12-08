@@ -7,9 +7,9 @@ const GUN = {"fingers":{"fi1_R":[-0.3804,0.082,-0.5633,0.7289],"fi2_R":[0.3312,-
 // where the gun hangs on Kaede's back: right, up, forward (the model's own), how it is turned, its size
 const BACK = { at: [-0.19, 0.55, -0.167], lean: -1.222, size: 0.95 };
 // how long each keeps its character busy (seconds): the next can begin then. And when something flies off, in the move's own seconds
-export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.42, hit: 0.23 }, attack_swing2: { busy: 0.42, hit: 0.23 }, attack_palm: { busy: 0.9 } };
+export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.42, hit: 0.23 }, attack_swing2: { busy: 0.42, hit: 0.23 }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.6 }, attack_pounce: { busy: 1.2 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
 // how far round her the Reaper's bag cuts (the samurai's sword: 1.07)
-export const ROUND = 1.9;
+export const ROUND = 1.4;      // (release 140, the owner: "Tone down the animation on reapers basic attack and range")
 // Felis's hand: where the syringes are in it, on the standing model (along the fingers, towards the thumb, off the palm, the place)
 const PALM = { _R: [[-0.5822, -0.81, 0.0812], [0.2428, -0.0775, 0.9688], [-0.42327, 0.0035, -0.01013]], _L: [[0.5822, -0.81, 0.0812], [-0.2428, -0.0775, 0.9688], [0.42327, 0.0035, -0.01013]] };
 const SIZE = 0.82, FAST = 17;
@@ -47,6 +47,8 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   const bubble = dot((x) => { const g = x.createRadialGradient(32, 32, 8, 32, 32, 29); g.addColorStop(0, 'rgba(255,214,228,.16)'); g.addColorStop(0.62, 'rgba(255,150,186,.34)'); g.addColorStop(0.86, 'rgba(255,96,146,.82)'); g.addColorStop(0.96, 'rgba(226,44,92,.95)'); g.addColorStop(1, 'rgba(226,44,92,0)'); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 29, 0, 7); x.fill(); x.lineCap = 'round'; x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(32, 32, 20, 3.5, 4.5); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(26, 13.5, 0, 0, 7); x.arc(41, 15, 2.6, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,244,196,.8)'; x.lineWidth = 3; x.beginPath(); x.arc(32, 32, 21, 0.5, 1.25); x.stroke(); });
   const hoop = dot((x) => { x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(32, 32, 27, 0, 7); x.stroke(); x.strokeStyle = '#ff6c98'; x.lineWidth = 2.5; x.beginPath(); x.arc(32, 32, 29, 0, 7); x.stroke(); });
   const love = dot((x) => { const P = () => { x.beginPath(); x.moveTo(32, 54); x.bezierCurveTo(4, 34, 8, 10, 24, 11); x.bezierCurveTo(29, 11, 32, 16, 32, 19); x.bezierCurveTo(32, 16, 35, 11, 40, 11); x.bezierCurveTo(56, 10, 60, 34, 32, 54); }; x.strokeStyle = '#fff'; x.lineWidth = 7; x.lineJoin = 'round'; P(); x.stroke(); x.fillStyle = '#ef3f68'; P(); x.fill(); });
+  const puffy = dot((x) => { const g = x.createRadialGradient(32, 32, 3, 32, 32, 30); g.addColorStop(0, 'rgba(255,252,246,.95)'); g.addColorStop(0.6, 'rgba(240,232,222,.7)'); g.addColorStop(1, 'rgba(226,214,204,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
+  const ring = dot((x) => { x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 4; x.beginPath(); x.ellipse(32, 32, 28, 9, 0, 0, 7); x.stroke(); });
   const FLY = 24, BIG = 0.44, sprite = (t, order) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.renderOrder = order; scene.add(s); return s; };
   function grow(t, x, y, z, from, to, T) { const s = sprite(t, 12); s.position.set(x, y, z); s.scale.setScalar(from); bits.push({ s, v: [0, 0, 0], t: 0, T, size: from, pull: 0, to }); }
   function flash(p, a) {
@@ -59,12 +61,12 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   }
   function stepGun(p, dt) {
     let a = held.get(p); if (!a) { takeGun(p); return; } if (!a.g) return;
-    const mv = p.hit ? p.hit.mv : '', sup = mv === 'attack_power', t = sup || mv === 'attack_aim' ? p.hit.t : -1, on = sup ? t >= 0.23 && t < 1.93 : t >= 0.05 && t < 1.02, shot = sup ? 1.3 : 0.45;
+    const mv = p.hit ? p.hit.mv : '', sup = mv === 'attack_power', las = mv === 'attack_laser', t = sup || las || mv === 'attack_aim' ? p.hit.t : -1, on = las ? t >= 0.05 && t < 5.72 : sup ? t >= 0.23 && t < 1.93 : t >= 0.05 && t < 1.02, shot = las ? -9 : sup ? 1.3 : 0.45;
     a.k += ((on ? 1 : 0) - a.k) * (1 - Math.exp(-dt * 24)); const k = a.k < 0.02 ? 0 : a.k > 0.98 ? 1 : a.k;
     a.g.visible = k > 0.03; a.g.matrix.copy(a.seat); if (k < 1) a.g.matrix.scale(v.setScalar(Math.max(0.01, k))); a.g.matrixWorldNeedsUpdate = true; a.back.visible = k < 0.97; a.back.matrix.copy(a.hung); if (k > 0) a.back.matrix.scale(v.setScalar(Math.max(0.01, 1 - k))); a.back.matrixWorldNeedsUpdate = true;
     if (k > 0.2) for (const x of a.fingers) { x[2].copy(x[0].quaternion); a.mine.push(x); x[0].quaternion.slerp(x[1], Math.min(1, k * 1.3)); }
     if (a.act) { a.act.time = t >= shot - 0.33 && t <= shot + 0.27 ? Math.max(0, t - shot + 0.333) : 0; a.mix.update(0); }
-    if (!sup && t >= 0.45 && a.was >= 0 && a.was < 0.45) { a.g.updateWorldMatrix(true, false); flash(p, a); } a.was = t;
+    if (!sup && !las && t >= 0.45 && a.was >= 0 && a.was < 0.45) { a.g.updateWorldMatrix(true, false); flash(p, a); } a.was = t;
   }
   // ------------------------------------------------------------------ Felis: three syringes
   let dart = null, asked = false;
@@ -105,19 +107,27 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   // ------------------------------------------------------------------ the Reaper: her bag and its shadow
   const vertex = 'attribute vec2 k; varying vec2 q; varying vec3 w; void main() { q = k; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
   // the shadow it leaves in the air: nearly black, violet along its outer edge, torn at the end of it
-  const airFrag = 'varying vec2 q; varying vec3 w; float n(vec2 p) { return sin(p.x * 3.1 + sin(p.y * 2.3)) * 0.5 + sin(p.x * 7.3 - p.y * 5.1) * 0.5; } void main() { float tear = 0.5 + 0.5 * n(vec2(q.y * 9.0, q.x * 5.0)); float a = smoothstep(0.0, 0.5, q.x * 1.25 - 0.42 * tear) * smoothstep(0.0, 0.22, q.y); float edge = smoothstep(0.70, 0.96, q.y); vec3 c = mix(vec3(0.030, 0.006, 0.062), vec3(0.34, 0.075, 0.70), edge); c = mix(c, vec3(0.80, 0.60, 1.0), smoothstep(0.945, 0.985, q.y) * q.x); gl_FragColor = vec4(c, a * (0.60 + 0.34 * edge)); }';
+  const airFrag = 'uniform float uO; varying vec2 q; varying vec3 w; float n(vec2 p) { return sin(p.x * 3.1 + sin(p.y * 2.3)) * 0.5 + sin(p.x * 7.3 - p.y * 5.1) * 0.5; } void main() { float tear = 0.5 + 0.5 * n(vec2(q.y * 9.0, q.x * 5.0)); float a = smoothstep(0.0, 0.5, q.x * 1.25 - 0.42 * tear) * smoothstep(0.0, 0.22, q.y); float edge = smoothstep(0.70, 0.96, q.y); vec3 c = mix(vec3(0.030, 0.006, 0.062), vec3(0.34, 0.075, 0.70), edge); c = mix(c, vec3(0.80, 0.60, 1.0), smoothstep(0.945, 0.985, q.y) * q.x); gl_FragColor = vec4(c, uO * a * (0.60 + 0.34 * edge)); }';
   const N = 34, SUB = 3;
-  function makeAir() { const g = new THREE.BufferGeometry(), n = N * SUB; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 4), 2)); const ix = []; for (let i = 0; i < n - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); g.setDrawRange(0, 0); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: vertex, fragmentShader: airFrag })); m.frustumCulled = false; m.renderOrder = 9; m.visible = false; scene.add(m); return m; }
+  function makeAir(o = 1) { const g = new THREE.BufferGeometry(), n = N * SUB; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 4), 2)); const ix = []; for (let i = 0; i < n - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); g.setDrawRange(0, 0); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uO: { value: o } }, vertexShader: vertex, fragmentShader: airFrag })); m.frustumCulled = false; m.renderOrder = 9; m.visible = false; scene.add(m); return m; }
   // the shadow on the ground, as far round her as the bag reaches
   const RA = 56, RR = 7;
   function makeFloor() { const g = new THREE.BufferGeometry(), n = (RA + 1) * (RR + 1), k = new Float32Array(n * 2), ix = []; for (let r = 0; r <= RR; r++) for (let a = 0; a <= RA; a++) { const i = r * (RA + 1) + a; k[i * 2] = a / RA; k[i * 2 + 1] = r / RR; if (r < RR && a < RA) ix.push(i, i + 1, i + RA + 2, i, i + RA + 2, i + RA + 1); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(k, 2)); g.setIndex(ix);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, uniforms: { uO: { value: 0 }, uA: { value: 0 }, uT: { value: 0 } }, vertexShader: vertex, fragmentShader: 'varying vec2 q; uniform float uO, uA, uT; float h(float x) { return sin(x * 6.2831853 * 5.0 + uT * 6.0) * 0.5 + sin(x * 6.2831853 * 11.0 - uT * 9.0) * 0.5; } void main() { float lap = fract(q.x - uA), sweep = 0.45 + 0.55 * lap; float rim = 0.93 + 0.035 * h(q.x); float body = smoothstep(0.12, 0.8, q.y) * (1.0 - smoothstep(rim - 0.05, rim + 0.02, q.y)); float line = smoothstep(rim - 0.10, rim - 0.035, q.y) * (1.0 - smoothstep(rim - 0.02, rim + 0.03, q.y)); vec3 c = mix(vec3(0.018, 0.004, 0.04), vec3(0.30, 0.07, 0.62), line); gl_FragColor = vec4(c, uO * (body * 0.50 * sweep + line * 0.55)); }' })); m.frustumCulled = false; m.renderOrder = 6; m.visible = false; scene.add(m); return m; }
-  function layFloor(m, x, z) { const P = m.geometry.attributes.position; for (let r = 0; r <= RR; r++) for (let a = 0; a <= RA; a++) { const A = (a / RA) * 6.2831853, R = ((r / RR) * ROUND) / 0.93, X = x + Math.sin(A) * R, Z = z + Math.cos(A) * R; P.setXYZ(r * (RA + 1) + a, X, land(X, Z) + 0.03 - drop(X, Z), Z); } P.needsUpdate = true; }
+  function layFloor(m, x, z, far = ROUND) { const P = m.geometry.attributes.position; for (let r = 0; r <= RR; r++) for (let a = 0; a <= RA; a++) { const A = (a / RA) * 6.2831853, R = ((r / RR) * far) / 0.93, X = x + Math.sin(A) * R, Z = z + Math.cos(A) * R; P.setXYZ(r * (RA + 1) + a, X, land(X, Z) + 0.03 - drop(X, Z), Z); } P.needsUpdate = true; }
   // the two straps of shadow from her hand to the bag
   function makeStrap() { const g = new THREE.BufferGeometry(), n = 12; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 4), 2)); const ix = []; for (let i = 0; i < n - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); for (let i = 0; i < n; i++) { g.attributes.k.setXY(i * 2, i / (n - 1), 0); g.attributes.k.setXY(i * 2 + 1, i / (n - 1), 1); } const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: vertex, fragmentShader: 'varying vec2 q; void main() { float e = abs(q.y - 0.5) * 2.0; gl_FragColor = vec4(mix(vec3(0.02, 0.004, 0.05), vec3(0.34, 0.08, 0.68), smoothstep(0.5, 0.9, e)), 0.92 * (1.0 - smoothstep(0.86, 1.0, e))); }' })); m.frustumCulled = false; m.renderOrder = 8; m.visible = false; scene.add(m); return m; }
+  function drawAir(a, dt) {
+    for (const z of a.pts) z[2] += dt; a.pts = a.pts.filter((z) => z[2] < 0.26); const g = a.air.geometry, P = g.attributes.position, kk = g.attributes.k;
+    if (a.pts.length > 2) {
+      const at = (j, e) => a.pts[Math.max(0, Math.min(a.pts.length - 1, j))][e]; let n = 0;
+      for (let i = 0; i < a.pts.length - 1; i++) for (let s = 0; s < SUB; s++) { const x = s / SUB; for (let e = 0; e < 2; e++) { const p0 = at(i - 1, e), p1 = at(i, e), p2 = at(i + 1, e), p3 = at(i + 2, e), f = (c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * x + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * x * x + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * x ** 3); P.setXYZ(n * 2 + e, f('x'), f('y'), f('z')); kk.setXY(n * 2 + e, (i + x) / (a.pts.length - 1), e ? 0 : 1); } n++; }
+      P.needsUpdate = kk.needsUpdate = true; g.setDrawRange(0, Math.max(0, n - 1) * 6); a.air.visible = true;
+    } else a.air.visible = false;
+  }
   const O = new THREE.Vector3(), D = new THREE.Vector3(), Hn = new THREE.Vector3(), Bg = new THREE.Vector3(), Tp = new THREE.Vector3();
   function stepReaper(p, dt, camera) {
-    let a = held.get(p); if (!a) { a = { air: makeAir(), floor: makeFloor(), strap: makeStrap(), pts: [], was: -1, o: 0, h: null }; held.set(p, a); if (warm) warm([a.air, a.floor, a.strap]); }
+    let a = held.get(p); if (!a) { a = { air: makeAir(0.6), floor: makeFloor(), strap: makeStrap(), pts: [], was: -1, o: 0, h: null }; held.set(p, a); if (warm) warm([a.air, a.floor, a.strap]); }
     const b = bag(p), mv = p.hit ? p.hit.mv : '', K = /^attack_swing/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1; if (!b) return; if (!a.rest) a.rest = b.position.clone(); b.position.copy(a.rest);
     if (a.h !== p.hit) { a.h = p.hit; a.was = -1; if (K) { a.o = 1; a.spin = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)) / 6.2831853; a.dir = mv === 'attack_swing1' ? 1 : -1; layFloor(a.floor, p.e.x, p.e.y); a.fx = p.e.x; a.fz = p.e.y; } }
     const k = K ? soft(0.08, 0.19, t) * (1 - soft(0.33, 0.45, t)) : 0;
@@ -125,22 +135,17 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
       b.parent.updateWorldMatrix(true, false); Hn.setFromMatrixPosition(b.parent.matrixWorld); p.root.getWorldPosition(O); D.set(Hn.x - O.x, 0, Hn.z - O.z); const r = D.length() || 1e-3; D.multiplyScalar(1 / r);
       const out = k * Math.max(0, ROUND - 0.36 - r); Bg.copy(Hn).addScaledVector(D, out); Bg.y += 0.04 * k;
       // the bag hangs outwards now, on its flat side
-      w.copy(D).negate(); u.set(0, 1, 0); v.crossVectors(w, u).normalize(); u.crossVectors(v, w); M.makeBasis(v, w, u); q.setFromRotationMatrix(M); b.parent.getWorldQuaternion(q2); b.quaternion.slerp(q2.invert().multiply(q), soft(0.2, 0.8, k)); Tp.copy(Bg); b.parent.worldToLocal(Tp); b.position.lerp(Tp, 1); b.scale.multiplyScalar(1 + 0.55 * k); b.updateMatrixWorld(true);
-      Tp.copy(Hn).addScaledVector(D, out + 0.34 * k); O.y = Hn.y; const inner = u.copy(O).lerp(Tp, 0.34).clone(); a.pts.push([Tp.clone(), inner, 0]); if (a.pts.length > N) a.pts.shift();
-      if (Math.random() < dt * 40) bit(wisp, Tp.x, Tp.y + rnd(-0.1, 0.1), Tp.z, rnd(-0.3, 0.3), rnd(0, 0.4), rnd(-0.3, 0.3), rnd(0.3, 0.55), rnd(0.16, 0.34));
-      const S = a.strap.geometry.attributes.position, n = 12; v.copy(camera.position).sub(Hn); w.crossVectors(v, D).normalize(); for (let i = 0; i < n; i++) { const x = i / (n - 1), wd = 0.012 + 0.03 * Math.sin(x * 3.14) * (0.7 + 0.3 * Math.sin(x * 14 + t * 40)); u.copy(Hn).lerp(Bg, x); u.y += Math.sin(x * 9 - t * 30) * 0.02 * Math.sin(x * 3.14); S.setXYZ(i * 2, u.x - w.x * wd, u.y - w.y * wd, u.z - w.z * wd); S.setXYZ(i * 2 + 1, u.x + w.x * wd, u.y + w.y * wd, u.z + w.z * wd); } S.needsUpdate = true; a.strap.visible = out > 0.06;
+      w.copy(D).negate(); u.set(0, 1, 0); v.crossVectors(w, u).normalize(); u.crossVectors(v, w); M.makeBasis(v, w, u); q.setFromRotationMatrix(M); b.parent.getWorldQuaternion(q2); b.quaternion.slerp(q2.invert().multiply(q), soft(0.2, 0.8, k)); Tp.copy(Bg); b.parent.worldToLocal(Tp); b.position.lerp(Tp, 1); b.scale.multiplyScalar(1 + 0.15 * k); b.updateMatrixWorld(true);
+      Tp.copy(Hn).addScaledVector(D, out + 0.24 * k); O.y = Hn.y; const inner = u.copy(O).lerp(Tp, 0.68).clone(); a.pts.push([Tp.clone(), inner, 0]); if (a.pts.length > N) a.pts.shift();
+      if (Math.random() < dt * 14) bit(wisp, Tp.x, Tp.y + rnd(-0.06, 0.06), Tp.z, rnd(-0.2, 0.2), rnd(0, 0.3), rnd(-0.2, 0.2), rnd(0.25, 0.4), rnd(0.1, 0.2));
+      const S = a.strap.geometry.attributes.position, n = 12; v.copy(camera.position).sub(Hn); w.crossVectors(v, D).normalize(); for (let i = 0; i < n; i++) { const x = i / (n - 1), wd = 0.008 + 0.016 * Math.sin(x * 3.14) * (0.7 + 0.3 * Math.sin(x * 14 + t * 40)); u.copy(Hn).lerp(Bg, x); u.y += Math.sin(x * 9 - t * 30) * 0.02 * Math.sin(x * 3.14); S.setXYZ(i * 2, u.x - w.x * wd, u.y - w.y * wd, u.z - w.z * wd); S.setXYZ(i * 2 + 1, u.x + w.x * wd, u.y + w.y * wd, u.z + w.z * wd); } S.needsUpdate = true; a.strap.visible = out > 0.06;
     } else a.strap.visible = false;
     if (K && t >= K.hit && a.was < K.hit) onSwing(p); a.was = t;
-    for (const z of a.pts) z[2] += dt; a.pts = a.pts.filter((z) => z[2] < 0.26); const g = a.air.geometry, P = g.attributes.position, kk = g.attributes.k;
-    if (a.pts.length > 2) {
-      const at = (j, e) => a.pts[Math.max(0, Math.min(a.pts.length - 1, j))][e]; let n = 0;
-      for (let i = 0; i < a.pts.length - 1; i++) for (let s = 0; s < SUB; s++) { const x = s / SUB; for (let e = 0; e < 2; e++) { const p0 = at(i - 1, e), p1 = at(i, e), p2 = at(i + 1, e), p3 = at(i + 2, e), f = (c) => 0.5 * (2 * p1[c] + (p2[c] - p0[c]) * x + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * x * x + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * x ** 3); P.setXYZ(n * 2 + e, f('x'), f('y'), f('z')); kk.setXY(n * 2 + e, (i + x) / (a.pts.length - 1), e ? 0 : 1); } n++; }
-      P.needsUpdate = kk.needsUpdate = true; g.setDrawRange(0, Math.max(0, n - 1) * 6); a.air.visible = true;
-    } else a.air.visible = false;
-    a.o = K && t < 0.3 ? 1 : Math.max(0, a.o - dt / 0.34); if (a.o > 0 && Math.hypot(p.e.x - a.fx, p.e.y - a.fz) > 0.05) { a.fx = p.e.x; a.fz = p.e.y; layFloor(a.floor, a.fx, a.fz); } const U = a.floor.material.uniforms; U.uO.value = a.o * (K ? soft(0.02, 0.14, t) : 1); U.uA.value = a.spin + a.dir * Math.max(0, t) * 1.6; U.uT.value += dt; a.floor.visible = U.uO.value > 0.01;
+    drawAir(a, dt);
+    a.o = K && t < 0.3 ? 1 : Math.max(0, a.o - dt / 0.34); if (a.o > 0 && Math.hypot(p.e.x - a.fx, p.e.y - a.fz) > 0.05) { a.fx = p.e.x; a.fz = p.e.y; layFloor(a.floor, a.fx, a.fz); } const U = a.floor.material.uniforms; U.uO.value = 0.4 * a.o * (K ? soft(0.02, 0.14, t) : 1); U.uA.value = a.spin + a.dir * Math.max(0, t) * 1.6; U.uT.value += dt; a.floor.visible = U.uO.value > 0.01;
   }
   // whoever the bag hits: a burst of its shadow
-  function struck(r) { const x = r.position.x, y = r.position.y + 0.7, z = r.position.z; for (let i = 0; i < 9; i++) bit(wisp, x + rnd(-0.15, 0.15), y + rnd(-0.3, 0.3), z + rnd(-0.15, 0.15), rnd(-1.2, 1.2), rnd(-0.2, 1), rnd(-1.2, 1.2), rnd(0.3, 0.55), rnd(0.16, 0.36)); }
+  function struck(r) { const x = r.position.x, y = r.position.y + 0.7, z = r.position.z; for (let i = 0; i < 5; i++) bit(wisp, x + rnd(-0.15, 0.15), y + rnd(-0.3, 0.3), z + rnd(-0.15, 0.15), rnd(-1.2, 1.2), rnd(-0.2, 1), rnd(-1.2, 1.2), rnd(0.3, 0.55), rnd(0.16, 0.36)); }
   // ------------------------------------------------------------------
   function put(p) {
     const a = held.get(p); if (!a) return; if (a.g || a.back || p.c.id === 'kaede') { putGun(p); return; }
@@ -167,5 +172,5 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   // where the gun's mouth is, when it is in her hand (her super power comes out of it)
   function muzzle(p, out) { const a = held.get(p); if (!a || !a.g || a.k < 0.5) return false; a.g.updateWorldMatrix(true, false); out.set(a.long, 0.106, 0).applyMatrix4(a.g.matrixWorld); return true; }
   // how much of the gun is in her hand just now
-  return { update, before, step, put, struck, muzzle, bag: (p, dt, camera) => { if (p.acts && p.acts.attack_swing1) stepReaper(p, dt, camera); }, held: (p) => { const a = held.get(p); return a && a.g && a.k > 0.05 ? { k: a.k } : null; }, count: () => ({ darts: darts.length, streaks: streaks.length, bits: bits.length }) };
+  return { paint, fx: { bit, grow, makeAir, makeFloor, layFloor, drawAir, N, tex: { bubble, hoop, love, spark, wisp, puff: puffy, ring } }, update, before, step, put, struck, muzzle, bag: (p, dt, camera) => { if (p.acts && p.acts.attack_swing1) stepReaper(p, dt, camera); }, held: (p) => { const a = held.get(p); return a && a.g && a.k > 0.05 ? { k: a.k } : null; }, count: () => ({ darts: darts.length, streaks: streaks.length, bits: bits.length }) };
 }
