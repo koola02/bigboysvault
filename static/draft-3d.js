@@ -15,7 +15,7 @@ import { createPower } from '/static/draft-power.js?v=6';
 import { createCrows } from '/static/draft-crows.js?v=4';
 import { createHeal } from '/static/draft-heal.js?v=1';
 import { createBody } from '/static/draft-body.js?v=1';
-const CUTS = { attack_cut1: { busy: 0.46 }, attack_cut2: { busy: 0.46 }, attack_cut3: { busy: 0.95 } };      // (release 124) how soon the next can follow
+const CUTS = { attack_cut1: { busy: 0.46 }, attack_cut2: { busy: 0.46 }, attack_cut3: { busy: 0.95 } };      // (release 125) how soon the next can follow
 import { createBackdrop } from '/static/draft-backdrop.js?v=3';
 
 export function start(ctx) {
@@ -73,7 +73,7 @@ export function start(ctx) {
       for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (p === enemy) ctx.onMine(HARM[mv]); else ctx.onHit(q.k, HARM[mv]); break look; }
     }
   }
-  // (release 124) Russ Guy1's own sword is part of him: from its guard to its tip, as his hand carries it, while it is really swinging
+  // (release 125) Russ Guy1's own sword is part of him: from its guard to its tip, as his hand carries it, while it is really swinging
   function ownBlade(p, h, dt) {
     if (!h || !CUTS[h.mv] || !p.body) { p.swing = null; return; }
     if (!p.blade) {
@@ -91,10 +91,17 @@ export function start(ctx) {
   function stepBlows(dt) {
     const p = people[0], h = p && p.hit; if (p) ownBlade(p, h, dt);
     if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, HARM.attack_palm); } } } }
-    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (!b.at) ctx.onHit(b.k, b.d); else if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); }
+    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of foes()) if (inside(q, b.at, 0.14)) { ctx.onHit(q.k, b.d); break; } }
   }
-  const mark = new THREE.Vector3(), other = new THREE.Vector3(), aim = (p) => (p === people[0] ? mark : p === enemy && people[0] ? Object.assign(other.copy(waist(people[0])), { foot: { x: P.x, z: P.y } }) : Object.assign(other, { foot: null }).set(p.e.x + Math.cos(p.e.face) * 13, W.heightAt(p.e.x + Math.cos(p.e.face) * 13, p.e.y + Math.sin(p.e.face) * 13), p.e.y + Math.sin(p.e.face) * 13));
-  const weapons = createWeapons({ THREE, scene, aim, clearTo, onShot: (p, wait) => { if (p === enemy && p.hit) blows.push({ t: wait, at: aim(p).clone(), d: HARM[p.hit.mv] || 10 }); if (p === people[0] && mark.who && p.hit) blows.push({ t: wait, k: mark.who.k, d: HARM[p.hit.mv] || 10 }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
+  // (release 124, the owner: once an attack is released its aim stays where it was, wherever the character goes) the place is fixed as
+  // the attack begins; `foot` is the ground there
+  const mark = new THREE.Vector3(), aim = (p) => p.aim || (p.aim = aimNow(p));
+  function aimNow(p) {
+    if (p === people[0]) return Object.assign(mark.clone(), { foot: mark.foot ? { ...mark.foot } : null });
+    if (p === enemy && people[0]) return Object.assign(new THREE.Vector3().copy(waist(people[0])), { foot: { x: P.x, z: P.y } });
+    const x = p.e.x + Math.cos(p.e.face) * 13, z = p.e.y + Math.sin(p.e.face) * 13; return Object.assign(new THREE.Vector3(x, W.heightAt(x, z), z), { foot: null });
+  }
+  const weapons = createWeapons({ THREE, scene, aim, clearTo, onShot: (p, wait) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: HARM[p.hit.mv] || 10 }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
   const power = createPower({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
   const crows = createCrows({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
   const heal = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 123)
@@ -186,7 +193,7 @@ export function start(ctx) {
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
     reaper: { mesh: 'Head', at: [0.11111, 0.48462, 0.77778, 0.4], split: 0.567, cols: 5, rows: 6, calm: true, names: null },      // (release 119) quiet: hardly ever smiles
-    russguy: { mat: 'eyes', at: [0.08008, 0.42969, 0.83984, 0.35938], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks; (release 124) on his new eyes
+    russguy: { mat: 'eyes', at: [0.08008, 0.42969, 0.83984, 0.35938], split: 1.1, cols: 1, rows: 3, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks; (release 125) on his new eyes
   MOODS.reaper.names = MOODS.kaede.names;
   // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
   // [from this far through, mouth, eyes]
@@ -286,7 +293,7 @@ export function start(ctx) {
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
     // (release 120) an attack goes by its own clock, so whatever flies off does, even when the body has walked on meanwhile
     if (p.hit) { p.hit.t += dt; if (p.hit.t > a[p.hit.mv].getClip().duration - 0.16) p.hit = null; }
-    if (/^attack_/.test(p.greet) && a[p.greet]) p.hit = { mv: p.greet, t: 0, cut: false };
+    if (/^attack_/.test(p.greet) && a[p.greet]) { p.hit = { mv: p.greet, t: 0, cut: false }; p.aim = aimNow(p); }
     if (p.hit && (e.move !== 'stand' || (p.once !== p.hit.mv && p.greet !== p.hit.mv))) p.hit.cut = true;
     if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greet = ''; } else p.still += dt;
     if (!e.other && e.hurtT < 6) { p.still = 0; if (/^happy_/.test(p.once)) p.once = ''; }      // (release 123) no humming while somebody attacks
@@ -369,7 +376,7 @@ export function start(ctx) {
       body.before(p); weapons.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); weapons.update(p, dt);
     }
   }
-  const body = createBody({ THREE }), CUT = /^attack_cut\d/;      // (release 124) Russ Guy1's: static/draft-body.js, and his sword's moves
+  const body = createBody({ THREE }), CUT = /^attack_cut\d/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
   const aimAt = ctx.chars.find((c) => c.id === 'detective') || ctx.chars.find((c) => !c.model); let target = null;
@@ -469,7 +476,7 @@ export function start(ctx) {
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     weapons.step(dt); heal.update(dt);
     { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper'), dt); crows.update(all, dt); }
-    if (people[0] && (people[0].hit || opt.aiming)) findMark(); stepBlows(dt);
+    if (people[0] && opt.aiming) findMark(); stepBlows(dt);
     backdrop.update(camera);
     renderer.render(scene, camera);
   }
@@ -500,6 +507,6 @@ export function start(ctx) {
   }
   return { enemy: () => enemy, strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), target: () => (target && target.done ? target.e : null), onMark: () => !!mark.who, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
-    attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; return mv === 'attack_power' ? 2 : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
+    attack: (mv) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; findMark(); P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); p.greet = mv; return mv === 'attack_power' ? 2 : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, weaponInfo: () => people[0] && weapons.held(people[0]), person: () => people[0], powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

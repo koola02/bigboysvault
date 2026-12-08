@@ -165,7 +165,7 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 /// option for me to edit their name and height". Kaede and Russ Guy1 (release 107) are 3D models; the others are still pictures from five sides
 /// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
 const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
-    ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
+    ("kaede", "Kaede Tachibana", 0, ["down", "none", "none", "none", "none"]),
     ("russguy", "Russ Guy1", 0, ["down", "none", "none", "none", "none"]),
     ("felis", "Felis", 298, ["down", "down-left", "left", "up-left", "up"]),
     ("reaper", "Mourning Reaper", 0, ["down", "none", "none", "none", "none"]),
@@ -224,6 +224,8 @@ fn people(edits: &Edits) -> Vec<Asset> {
         .iter()
         .map(|&(id, name, w, dirs)| {
             let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: if id == "russguy" { 1.324 } else { 1.25 } });
+            // (release 125) her full name, also where the menu had kept the old one along with a height
+            let p = if id == "kaede" && p.name == "Kaede" { Person { name: name.into(), ..p } } else { p };
             let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");
             Asset {
                 id: id.into(),
@@ -496,7 +498,7 @@ mod tests {
         marcuru_rs::blocks::set_setting(&c, KEY, r#"{"assets":[{"id":"kai1","kind":"character","name":"Kai","url":"/uploads/dg-k.png","size":1.3,"face":"https://elsewhere/x.png"},{"id":"t","kind":"tree","url":"/uploads/dg-t.png"}]}"#).unwrap();
         let all = roster(&c).unwrap().assets;
         assert_eq!(all.len(), PEOPLE.len() + 2);
-        assert_eq!((all[0].name.as_str(), all[0].size, all[0].url.as_str()), ("Kaede", 1.25, ""));
+        assert_eq!((all[0].name.as_str(), all[0].size, all[0].url.as_str()), ("Kaede Tachibana", 1.25, ""));
         assert!(all[0].model.starts_with("/static/draft-people/kaede.glb?v="));
         assert!(all[PEOPLE.len()].face.is_empty(), "an uploaded character has no close-up of its own");
         assert!(FACES.iter().all(|f| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("static/draft-people/{f}-face.webp")).exists()));
