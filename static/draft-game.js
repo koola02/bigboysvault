@@ -277,7 +277,7 @@
   atkEl.addEventListener('click', (e) => { if (e.detail === 0) askFor = 0.8; });
   function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
   tap(powerEl, () => setMode('power')); armEl.addEventListener('click', () => { armEl.blur(); onWeapon(); });      // (on lifting the finger: the wheel comes up round it)
-  import('/static/draft-weapons.js?v=6').then((m) => {
+  import('/static/draft-weapons.js?v=7').then((m) => {
     ARMS = m; wheel.append(track);
     for (const D of [null, ...Object.values(m.WEAPONS)]) { const b = el('button', 'dg-slot'), pic = el('span', 'dg-pic'); b.type = 'button'; b.dataset.arm = D ? D.id : ''; b.setAttribute('aria-label', D ? D.name : 'Disarm'); if (D) armPic(pic, D); else pic.classList.add('none'); b.append(pic); if (!D) b.append(el('small', null, 'Disarm')); b.addEventListener('click', (e) => { if (e.detail === 0 && !wheel.hidden) { closeArms(); setArm(b.dataset.arm); } }); b.addEventListener('focus', () => { const i = slots().indexOf(b); if (Math.abs(i - turn) > 1.5 && !hold) { turn = i; ends(); drawWheel(); } }); wheel.append(b); }
     if (P.weapon && !m.WEAPONS[P.weapon]) P.weapon = ''; showArms();
@@ -594,7 +594,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=63');
+      const mod = await import('/static/draft-3d.js?v=64');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

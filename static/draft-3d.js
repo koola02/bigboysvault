@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=21';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
-import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=6';
+import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=7';
 import { createPower } from '/static/draft-power.js?v=6';
 import { createCrows } from '/static/draft-crows.js?v=5';
 import { createReaper, FACES } from '/static/draft-reaper.js?v=3';      // (release 131) the Mourning Reaper: what moves on her
