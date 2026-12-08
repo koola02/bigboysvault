@@ -10,9 +10,10 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=21';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
-import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=5';
+import { createWeapons, MOVES as FIGHT } from '/static/draft-weapons.js?v=6';
 import { createPower } from '/static/draft-power.js?v=6';
-import { createCrows } from '/static/draft-crows.js?v=4';
+import { createCrows } from '/static/draft-crows.js?v=5';
+import { createReaper, FACES } from '/static/draft-reaper.js?v=3';      // (release 131) the Mourning Reaper: what moves on her
 import { might, slowing, POWER } from '/static/draft-stats.js?v=1';
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createBody } from '/static/draft-body.js?v=3';
@@ -105,7 +106,8 @@ export function start(ctx) {
   }
   const weapons = createWeapons({ THREE, scene, aim, clearTo, onShot: (p, wait) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) }); }, onTouch: (...t) => touch(...t), model: (u) => model(u), drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 115)
   const power = createPower({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
-  const crows = createCrows({ THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
+  const reaper = createReaper({ THREE });
+  const crows = createCrows({ THREE, scene, camera, maxAniso, aim, mouth: (p, to) => reaper.mouth(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) });      // (release 119) the Mourning Reaper's
   const heal = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 123)
   const heldBack = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0), dark: true });
   const backdrop = createBackdrop({ THREE, scene, maxAniso }); backdrop.ready.catch((err) => console.error(err));
@@ -196,7 +198,7 @@ export function start(ctx) {
   const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy|attack)_/.test(k);
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
-    reaper: { mesh: 'Head', at: [0.11111, 0.48462, 0.77778, 0.4], split: 0.567, cols: 5, rows: 6, calm: true, names: null },      // (release 119) quiet: hardly ever smiles
+    reaper: { sides: FACES, calm: true, names: null },      // (release 119) quiet: hardly ever smiles; her new head's face: static/draft-reaper.js
     russguy: { head: true, names: ['neutral', 'half', 'shut'] } };   // (release 107) he only blinks; (release 130) his head: static/draft-head.js
   MOODS.reaper.names = MOODS.kaede.names;
   // standing still, every few seconds one of these happy little moments (moves called happy_*), and the face for each:
@@ -206,10 +208,11 @@ export function start(ctx) {
   const moodPics = new Map();
   function moodOf(root, c) {
     if (MOODS[c.id].head) { const h = head.ready(root); return h && { u: h.u, names: MOODS[c.id].names, calm: false, head: h, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 }; }
-    const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null }, uAt: { value: new THREE.Vector4(...M.at) } };
+    const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null } }; if (M.sides) u.uFace = { value: new THREE.Vector4() }; else u.uAt = { value: new THREE.Vector4(...M.at) };
     const url = c.model.replace('.glb', '-moods.webp');
     if (!moodPics.has(url)) moodPics.set(url, new Promise((ok) => { const t = new THREE.TextureLoader().load(url, () => ok(t), undefined, () => { moodPics.delete(url); ok(null); }); t.flipY = false; t.anisotropy = maxAniso; }));
     moodPics.get(url).then((t) => { u.uMoods.value = t; });
+    if (M.sides) return { u, sides: M.sides, names: M.names, calm: !!M.calm, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 };
     let hit = null;
     root.traverse((o) => { if (o.isMesh && (M.mat ? o.material.name === M.mat : o.name === M.mesh || o.name === M.mesh.replace(/ /g, '_') || (o.userData && o.userData.name === M.mesh))) hit = o; });
     if (!hit) return null;
@@ -380,6 +383,7 @@ export function start(ctx) {
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
       body.before(p); body.steel(p, dt); weapons.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); weapons.update(p, dt);
+      if (p.c.id === 'reaper') { const h = weapons.held(p); reaper.update(p, dt, stage && stage.p === p ? sCam : camera, h && h.ready ? h.k : 0); }
     }
   }
   const head = createHead({ THREE, camera });

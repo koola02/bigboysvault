@@ -1,10 +1,10 @@
 // The Mourning Reaper's power (release 119): a mysterious flock of crows. The pictures are Codex's (GPTcode/art/crow_fx), the move is
-// in her model (attack_power, GPTcode/3d/out/reaper2/anim/power.py). A ring of feathers turns on the ground while she bows over her
-// hands; crows rise out of it and circle her; she throws her arms wide, points, and the flock goes to the mark the view is on (release 120) and
+// in her model (attack_power, GPTcode/3d/out/reaper2/anim/power.py). One hand out, the other holding her bag:
+// crows come up out of the bag and circle her; she points, and the flock goes to the mark the view is on (release 120) and
 // gathers into a dark moon that breaks into feathers. It only shows; nothing is hurt by it, and the camera is left alone.
-const DIR = '/static/draft-crows/', V = 1, WAKE = 0.4, SEND = 1.3, FLY = 1.25, FAR = 13, ARC = 0.08, FLOCK = 16, MOVE = 'attack_power';
+const DIR = '/static/draft-crows/', V = 1, WAKE = 0.28, SEND = 1.3, FLY = 1.25, FAR = 13, ARC = 0.08, FLOCK = 20, MOVE = 'attack_power';
 
-export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, onBurst }) {
+export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, mouth, onBurst }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   let on = false, wings = [], plumes = [], asked = null;
   const start = () => asked || (asked = Promise.all(['crow_1', 'crow_2', 'crow_3', 'crow_4', 'feather_a', 'feather_b', 'circle', 'omen', 'mist'].map(load)).then(() => {
@@ -52,13 +52,23 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, o
     });
   }
   const calls = new Map(), flocks = [], moons = [];
+  // (release 131, the owner: "The crow power effect should come from inside the bag she's carrying") the bag's mouth opens dark, smoke wells
+  // up out of it, and one crow after another comes out of it, rises over it and goes round her
+  const mp = new THREE.Vector3();
   function call(p, t, dt) {
-    let c = calls.get(p); if (!c) { c = { ring: ring(), mist: [sprite('mist', 10), sprite('mist', 10)], crows: Array.from({ length: FLOCK }, (_, i) => ({ i, a: (i / FLOCK) * 6.283 * 2.618, r: rnd(0.75, 1.5), h: rnd(0.45, 1.75), at: WAKE + (i / FLOCK) * 0.55, beat: rnd(13, 18), flap: rnd(0, 4), size: rnd(0.34, 0.56), sx: 1, sy: 0 })), dots: 0, k: 1 }; calls.set(p, c); }
-    const e = p.e, g = e.other ? e.z || 0 : e.up || 0, sink = drop(e.x, e.y), full = mid(t / 0.8), fx = Math.cos(e.face), fz = Math.sin(e.face); c.g = g;
-    c.ring.position.set(e.x, g + 0.035 - sink, e.y); c.ring.rotation.y = -t * 1.8; c.ring.scale.setScalar(0.6 + 2.0 * ease(full)); c.ring.material.opacity = mid(full * 1.4) * mid((SEND + 0.25 - t) * 4);
-    c.mist.forEach((m, i) => { const a = t * 2.4 + i * 3.14; m.position.set(e.x + fx * 0.3 + Math.cos(a) * 0.22, g + p.size * (0.62 + 0.08 * Math.sin(t * 3 + i)) - sink, e.y + fz * 0.3 + Math.sin(a) * 0.22); m.scale.setScalar(0.5 + 0.5 * full); m.material.rotation = i ? 0.5 : -0.4; m.material.opacity = 0.75 * mid((t - 0.15) * 3) * mid((SEND - t) * 4); });
-    for (const b of c.crows) { if (t < b.at) continue; const k = t - b.at, a = b.a + k * 4.4, s = soft(mid(k / 0.45)), r = b.r * (0.35 + 0.65 * s); crow(b, dt, e.x + Math.cos(a) * r, g + 0.1 + b.h * s * 1.1 + 0.07 * Math.sin(k * 7 + b.i), e.y + Math.sin(a) * r, b.size * s); }
-    c.dots += dt * 16; while (c.dots > 1) { c.dots--; const A = rnd(0, 6.28), r = rnd(0.5, 1.2); feather(e.x + Math.cos(A) * r, g + rnd(0.05, 0.5), e.y + Math.sin(A) * r, -Math.sin(A) * 0.9, rnd(0.8, 2), Math.cos(A) * 0.9, rnd(0.8, 1.6), rnd(0.1, 0.18)); }
+    let c = calls.get(p); if (!c) { c = { ring: ring(), mist: [sprite('mist', 10), sprite('mist', 10), sprite('mist', 10)], crows: Array.from({ length: FLOCK }, (_, i) => ({ i, a: rnd(-0.5, 0.5), r: rnd(0.7, 1.45), h: rnd(0.75, 1.75), up: rnd(0.35, 0.75), at: WAKE + (i / FLOCK) * (SEND - 0.15 - WAKE), beat: rnd(13, 18), flap: rnd(0, 4), size: rnd(0.34, 0.56), sx: 1, sy: 0 })), dots: 0, k: 1 }; c.ring.renderOrder = 12; c.ring.material.polygonOffset = false; calls.set(p, c); }
+    const e = p.e, g = e.other ? e.z || 0 : e.up || 0, S = p.size / 1.25; c.g = g;
+    if (mouth && mouth(p, mp)) mp.y += drop(mp.x, mp.z); else mp.set(e.x, g + p.size * 0.4, e.y);
+    const open = ease(mid((t - 0.08) / 0.4)), shut = mid((SEND + 0.1 - t) * 5), low = drop(mp.x, mp.z), from = Math.atan2(mp.z - e.y, mp.x - e.x);
+    c.ring.position.set(mp.x, mp.y - low, mp.z); c.ring.rotation.y = -t * 5; c.ring.scale.setScalar((0.08 + 0.32 * open + 0.02 * Math.sin(t * 17)) * S); c.ring.material.opacity = open * shut;
+    c.mist.forEach((m, i) => { const k = (t * 1.5 + i / 3) % 1; m.position.set(mp.x + 0.07 * Math.sin(t * 5 + i * 2.1), mp.y + (0.02 + 0.5 * k) * S - low, mp.z + 0.07 * Math.cos(t * 4 + i * 2.1)); m.scale.setScalar((0.22 + 0.5 * k) * S); m.material.rotation = i * 2.1 + t * 0.8; m.material.opacity = 0.85 * open * shut * Math.min(1, k * 6) * (1 - k); });
+    for (const b of c.crows) {
+      if (t < b.at) continue; const k = t - b.at; if (b.mx === undefined) { b.mx = mp.x; b.my = mp.y; b.mz = mp.z; }
+      // out of the bag, up over it, and into its round
+      const s = soft(mid(k / 0.62)), n = 1 - s, a = from + b.a + s * (0.9 + k * 4.6), ox = e.x + Math.cos(a) * b.r, oz = e.y + Math.sin(a) * b.r, oy = g + b.h * 1.1 * S + 0.07 * Math.sin(k * 7 + b.i), tx = b.mx + Math.cos(from + b.a) * 0.22, ty = b.my + b.up * 1.3 * S, tz = b.mz + Math.sin(from + b.a) * 0.22;
+      crow(b, dt, n * n * b.mx + 2 * n * s * tx + s * s * ox, n * n * b.my + 2 * n * s * ty + s * s * oy, n * n * b.mz + 2 * n * s * tz + s * s * oz, b.size * (0.16 + 0.84 * ease(mid(k / 0.4))));
+    }
+    c.dots += dt * 34 * open; while (c.dots > 1) { c.dots--; const A = rnd(0, 6.28), r = rnd(0, 0.08), f = rnd(0.2, 0.9); feather(mp.x + Math.cos(A) * r, mp.y, mp.z + Math.sin(A) * r, Math.cos(A) * f, rnd(1.2, 2.8), Math.sin(A) * f, rnd(0.8, 1.6), rnd(0.08, 0.16)); }
   }
   function send(p, c) {
     const e = p.e, to = aim(p).clone(), d = w.set(to.x - e.x, 0, to.z - e.y), far = d.length(); d.normalize(); away(c.ring, ...c.mist); calls.delete(p);
