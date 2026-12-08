@@ -26,16 +26,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-stick-knob { --k: calc(var(--s) * .42); position: absolute; left: 50%; top: 50%; width: var(--k); height: var(--k); margin: calc(var(--k) / -2) 0 0 calc(var(--k) / -2); border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.75), rgba(255,255,255,.38) 60%, rgba(242,196,90,.45)); box-shadow: 0 3px 10px rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,255,255,.55); transition: transform .12s ease-out; pointer-events: none; }
 .dg-stick.on .dg-stick-knob { transition: none; }
 
-/* (release 115, the owner's own drawing) the buttons: Run and Jump along the bottom, Attack big in the corner, Power and Weapon round it.
+/* (release 115, the owner's own drawing) the buttons: Jump along the bottom, Attack big in the corner, Power and Weapon round it.
    Every place is measured from the bottom right corner to a button's middle, in --k (one point of a 393-point phone). */
 .dg-btns { --k: clamp(.8px, .2545vmin, 1.25px); position: absolute; right: var(--sar); bottom: var(--sab); width: 0; height: 0; }
 .dg-b { position: absolute; right: calc(var(--k) * (var(--x) - var(--d) / 2)); bottom: calc(var(--k) * (var(--y) - var(--d) / 2)); width: calc(var(--k) * var(--d)); height: calc(var(--k) * var(--d)); padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; font: 800 calc(var(--k) * 15)/1 system-ui, sans-serif; box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.3); cursor: pointer; touch-action: none; }
 .dg-b[hidden] { display: none; }
-.dg-run { --x: 177; --y: 38; --d: 40; background: #d8392f; }
-.dg-run[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #fff, 0 6px 18px rgba(0,0,0,.3); background: #ff5147; }
 .dg-jump { --x: 126; --y: 38; --d: 40; background: var(--gold); color: var(--ink); }
-.dg-run svg, .dg-jump svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.dg-run circle, .dg-jump circle { fill: currentColor; stroke: none; }
+.dg-jump svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.dg-jump circle { fill: currentColor; stroke: none; }
 .dg-attack { --x: 54; --y: 54; --d: 80; background: #16181f; font-size: calc(var(--k) * 17); box-shadow: inset 0 0 0 2px rgba(255,255,255,.22), inset 0 -5px 0 rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35); }
 /* (release 126) dragged, it aims: the button leans after the finger inside a faint ring, and springs back */
 .dg-attack { transition: transform .16s cubic-bezier(.2,1.6,.4,1); }
@@ -190,10 +188,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 /* (release 115, the owner: "Keep yours just improve specially the run and the emoji button. Show the character face") Run, Jump
    and Emotions show Kaede doing it (pictures of the model itself); anybody else has plain icons and their own face. Attack shows
    what it will do: Codex's slash, the lotus of the super power, or the weapon in hand */
-.dg-attack, .kaede .dg-run, .kaede .dg-jump, .kaede .dg-run[aria-pressed="true"] { background: none; box-shadow: none; overflow: visible; }
-.kaede .dg-run svg, .kaede .dg-jump svg { display: none; }
-.kaede .dg-run::before, .kaede .dg-jump::before, .dg-attack::before { content: ""; position: absolute; left: -12.5%; right: -12.5%; top: -17.2%; bottom: -7.800%; background: center / 100% 100% no-repeat; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); pointer-events: none; }
-.kaede .dg-run::before { background-image: url(/static/draft-buttons/run.webp?v=1); }
+.dg-attack, .kaede .dg-jump { background: none; box-shadow: none; overflow: visible; }
+.kaede .dg-jump svg { display: none; }
+.kaede .dg-jump::before, .dg-attack::before { content: ""; position: absolute; left: -12.5%; right: -12.5%; top: -17.2%; bottom: -7.800%; background: center / 100% 100% no-repeat; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); pointer-events: none; }
 .kaede .dg-jump::before { background-image: url(/static/draft-buttons/jump.webp?v=1); }
 .dg-attack::before { inset: 0; background-image: url(/static/draft-buttons/attack.webp?v=1); }
 .dg-attack[data-does="power"]::before { background-image: url(/static/draft-buttons/attack_power.webp?v=1); }
@@ -207,7 +204,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/spring.webp?v=1); }
 .dg-attack[data-does="skill-reaper"] .dg-pic, .dg-skill[data-who="reaper"] .dg-spic { background-image: url(/static/draft-skill/scythe.webp?v=1); }
 .dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/katana.webp?v=1); }
-.kaede .dg-run[aria-pressed="true"]::before { filter: drop-shadow(0 0 5px #ffd23f) drop-shadow(0 0 2px #ffd23f) saturate(1.25); }
 .dg-power.wait { cursor: default; }
 .dg-greets { right: calc(var(--sar) + clamp(.8px, .2545vmin, 1.25px) * 16); bottom: calc(var(--sab) + clamp(.8px, .2545vmin, 1.25px) * 162); }
 .dg-greet, .dg-greet:active { position: relative; width: calc(clamp(.8px, .2545vmin, 1.25px) * 52); height: calc(clamp(.8px, .2545vmin, 1.25px) * 52); min-height: 0; padding: 0; border-radius: 50%; background: #fff center / cover no-repeat; box-shadow: 0 0 0 2px #fff, 0 0 0 3.500px #1a1420, 0 5px 12px rgba(0,0,0,.35); }
@@ -217,9 +213,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); 
 .dg-stick { background: radial-gradient(circle, rgba(255,255,255,.02) 0 60%, rgba(13,18,32,.10) 100%); box-shadow: inset 0 0 0 1.500px rgba(255,255,255,.38); backdrop-filter: none; opacity: .7; }
 .dg-stick-knob { background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.42), rgba(255,255,255,.12) 65%); box-shadow: inset 0 0 0 1.500px rgba(255,255,255,.55); }
 @media (max-height: 460px) { .dg-emos { max-height: 84%; } }
-/* (release 123) Heal, left of Run: grey while there is nothing to heal, and while it waits to be ready again */
-.dg-heal { --x: 228; --y: 38; --d: 40; background: radial-gradient(circle at 38% 30%, #5fd98b, #24935a); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), 0 0 0 1.5px #1a1420, 0 5px 12px rgba(0,0,0,.35); overflow: hidden; }
-.dg-run::after, .dg-jump::after { content: ""; position: absolute; inset: calc(var(--k) * -5); border-radius: 50%; }
+/* (release 123) Heal, left of Jump: grey while there is nothing to heal, and while it waits to be ready again */
+.dg-heal { --x: 177; --y: 38; --d: 40; background: radial-gradient(circle at 38% 30%, #5fd98b, #24935a); box-shadow: inset 0 0 0 2px rgba(255,255,255,.85), 0 0 0 1.5px #1a1420, 0 5px 12px rgba(0,0,0,.35); overflow: hidden; }
+.dg-jump::after { content: ""; position: absolute; inset: calc(var(--k) * -5); border-radius: 50%; }
 .dg-heal svg { width: 66%; height: 66%; pointer-events: none; }
 .dg-heal .h { fill: #fff; }
 .dg-heal .c { fill: none; stroke: #24935a; stroke-width: 2.6; stroke-linecap: round; }

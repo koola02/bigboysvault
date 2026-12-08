@@ -1,6 +1,6 @@
 // The enemy (release 123, the owner: "Can you show a target/enemy attacking me? Power, meelee and ranged"): she stands by the
 // practice target. Come near, or hit her, and she fights: her gun, then her hands close up, then her super power, over and over.
-// Go far off and she walks back. Everything she does can be run or jumped away from, or hidden from behind a rock.
+// Go far off and she runs back. Everything she does can be run or jumped away from, or hidden from behind a rock.
 const HOME = { x: 32.2, y: 23.4 }, SEE = 7.5, GIVE_UP = 13, STEP = 0.34;
 const FIGHT = [{ move: 'attack_aim', near: 4, far: 9, times: 4 }, { move: 'attack_palm', near: 0.6, far: 0.8, times: 2 }, { move: 'attack_power', near: 3.6, far: 8, times: 1 }];
 
@@ -37,7 +37,7 @@ export function createEnemy({ c, P, W, speedOf, stepCycle }) {
       }
       if (trying > 7) plan(n + 1);                                     // can't get there: something else
     } else if (on) { if (d > 0.2) e.face = Math.atan2(P.y - e.y, P.x - e.x); } else if (back) {
-      if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, false, dt, false)) { back = false; e.face = Math.PI / 2; }
+      if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, true, dt, false)) { back = false; e.face = Math.PI / 2; }
     }
     if (st.push) { const k = 1 - Math.exp(-7 * dt), mx = st.push[0] * k, my = st.push[1] * k; st.push[0] -= mx; st.push[1] -= my; busy = Math.max(busy, 0.2); if (W.heightAt(e.x + mx * 1.5, e.y + my * 1.5) <= ground() + STEP) { e.x = Math.max(W.x0 + 1, Math.min(W.x1 - 1, e.x + mx)); e.y = Math.max(W.y0 + 1, Math.min(W.y1 - 1, e.y + my)); } if (Math.hypot(...st.push) < 0.03) st.push = null; }      // (release 134) thrown back
     e.z += (ground() - e.z) * (1 - Math.exp(-dt * 14));

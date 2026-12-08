@@ -43,7 +43,7 @@ export function startNet({ P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush,
       if (q.sl !== o.sl) { o.sl = q.sl; o.slowed = !!q.sl; }
       if (q.g !== o.g) { o.g = q.g; if (q.g) { o.greet = q.emo; o.e.from = { x: q.x, y: q.y, f: q.f }; } }
       const s = o.s, b = s[s.length - 1];
-      if (!b || q.t > b.t) { s.push({ t: q.t, x: q.x, y: q.y, z: q.z, f: q.f, m: q.m }); if (s.length > 24) s.shift(); }
+      if (!b || q.t > b.t) { s.push({ t: q.t, x: q.x, y: q.y, z: q.z, f: q.f, m: q.m === 'walk' ? 'run' : q.m }); if (s.length > 24) s.shift(); }
     }
     for (const k of others.keys()) if (!here.has(k)) others.delete(k);
     if (fresh) { fresh = false; elbowRoom(j.people); }

@@ -19,5 +19,5 @@ export const taken = (id) => { const s = STATS[id]; return s ? ((1.2 - 0.04 * s.
 export const slowing = (id) => (id === 'reaper' ? 3 : 0), SLOWED = 0.5;
 // the samurai's swords throw back whoever they strike (release 134): how far, in map squares
 export const pushing = (id) => (id === 'russguy' ? 2.6 : 0);
-// how fast somebody is, beside a 5
-export const pace = (id) => { const s = STATS[id]; return s ? 1 + 0.06 * (s.speed - 5) : 1; };
+// how fast somebody runs, beside what a 5 was (release 147, the owner's: a 10 runs as an 8 did, a 9 as a 7.5, ... a 5 as a 5.5, a 4 as a 5, and so on down)
+export const pace = (id) => { const s = STATS[id]; return s ? 1 + 0.06 * (3 + s.speed / 2 - 5) : 1; };
