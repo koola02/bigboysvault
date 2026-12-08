@@ -33,11 +33,11 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   function reach(a, d, far) { for (let s = 0.6; s < far; s += 0.16) { const x = a.x + d.x * s, z = a.z + d.z * s; if (land(x, z) > a.y + d.y * s) return s; } return far; }
   function stepLaser(p, s, dt) {
     const h = p.hit && p.hit.mv === 'attack_laser' ? p.hit : null, on = !!h && h.t >= LASER.on && h.t < LASER.off; if (!on && !s.beam) return;
-    if (!s.beam) { s.beam = { m: beam(), a: shine(), b: shine(), w: 0, t: 0, hot: 0, spit: 0 }; if (warm) warm([s.beam.m]); }
+    if (!s.beam) { s.beam = { m: beam(), a: shine(), b: shine(), w: 0, t: 0, spit: 0 }; if (warm) warm([s.beam.m]); }
     const B = s.beam, U = B.m.material.uniforms, ok = on && basic.muzzle(p, v); B.w += ((ok ? 1 : 0) - B.w) * (1 - Math.exp(-dt * (ok ? 16 : 20))); if (B.w < 0.03) { B.m.visible = B.a.visible = B.b.visible = false; if (!on) { drop1(B); s.beam = null; } return; }
     if (ok) {
       const tip = U.uA.value.copy(v), to = look(p), d = w.copy(to).sub(tip); if (d.lengthSq() < 0.5) d.set(Math.cos(p.e.face), 0, Math.sin(p.e.face)); d.normalize(); const L = reach(tip, d, 24); U.uB.value.copy(tip).addScaledVector(d, L); B.end = U.uB.value.clone(); U.uB.value.y -= drop(U.uB.value.x, U.uB.value.z);
-      B.hot -= dt; if (B.hot <= 0) { B.hot += LASER.every; onBurn(p, tip, B.end); }
+      onBurn(p, tip, B.end, dt);           // every moment: whoever is in it is hurt for as long as they are
       B.spit -= dt; if (B.spit <= 0) { B.spit += 0.07; const e = U.uB.value, far = L > 23.5; if (!far) { fx.grow(fx.tex.hoop, e.x, e.y, e.z, 0.12, rnd(0.5, 0.8), 0.2); for (let n = 0; n < 2; n++) fx.bit(fx.tex.bubble, e.x, e.y, e.z, rnd(-1.8, 1.8), rnd(0.3, 2.2), rnd(-1.8, 1.8), rnd(0.25, 0.45), rnd(0.06, 0.13), 2); if (Math.random() < 0.3) fx.bit(fx.tex.love, e.x, e.y + 0.1, e.z, rnd(-0.5, 0.5), rnd(0.8, 1.4), rnd(-0.5, 0.5), 0.55, rnd(0.13, 0.2)); } const g = rnd(0.3, Math.min(6, L)); fx.bit(fx.tex.bubble, tip.x + d.x * g, tip.y + d.y * g, tip.z + d.z * g, d.x * 3 + rnd(-0.9, 0.9), rnd(-0.3, 0.8), d.z * 3 + rnd(-0.9, 0.9), rnd(0.2, 0.4), rnd(0.04, 0.09)); }
     }
     B.t += dt; U.uT.value = B.t; U.uW.value = 0.17 * B.w; B.m.visible = B.a.visible = B.b.visible = true; B.a.position.copy(U.uA.value); B.a.scale.setScalar(B.w * rnd(0.36, 0.48)); B.b.position.copy(U.uB.value).add(w.copy(camera.position).sub(U.uB.value).setLength(0.35)); B.b.scale.setScalar(B.w * rnd(0.7, 0.95));

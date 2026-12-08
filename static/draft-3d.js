@@ -11,7 +11,7 @@ import { createCameraRig } from '/static/draft-camera.js?v=22';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=3';      // (release 137)
-import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=1';      // (release 141)
+import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=2';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=7';
 import { createCrows } from '/static/draft-crows.js?v=6';
 import { createReaper, FACES } from '/static/draft-reaper.js?v=4';      // (release 131) the Mourning Reaper: what moves on her
@@ -119,8 +119,8 @@ export function start(ctx) {
   const basic = createBasic({ THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) * part }); }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   // (release 141) the second skills. Where somebody's laser goes, at this moment
   const look = (p) => { if (p === people[0]) return mark; const o = p.e.from; p.e.from = { x: p.e.x, y: p.e.y, f: p.e.face }; const a = aimNow(p); p.e.from = o; if (!a.foot) a.y += 0.7; return a; };
-  // it burns whoever it goes through
-  function burn(p, a, b) { if (p !== people[0]) return; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.ceil(Math.hypot(dx, dy, dz) / 0.15); for (const q of foes()) { let hit = false; for (let i = 0; i <= n && !hit; i++) hit = inside(q, C.set(a.x + (dx * i) / n, a.y + (dy * i) / n, a.z + (dz * i) / n), 0.12); if (hit) ctx.onHit(q.k, harm(p, 'attack_laser')); } }
+  // it burns whoever it goes through, any part of it, from her body to its end (release 142, the owner's): at once, and again every quarter of a second while they touch it
+  function burn(p, a0, b, dt) { if (p !== people[0]) return; const a = A.copy(a0), l = Math.max(0.01, a0.distanceTo(b)); a.addScaledVector(B.copy(b).sub(a0), -0.45 / l); const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.ceil(Math.hypot(dx, dy, dz) / 0.15); for (const q of foes()) { q.burnt = Math.max(0, (q.burnt || 0) - dt); if (q.burnt > 0) continue; let hit = false; for (let i = 0; i <= n && !hit; i++) hit = inside(q, C.set(a.x + (dx * i) / n, a.y + (dy * i) / n, a.z + (dz * i) / n), 0.16); if (hit) { q.burnt = LASER.every; ctx.onHit(q.k, harm(p, 'attack_laser')); } } }
   const skill = createSkill({ THREE, scene, camera, basic, look, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), puff: (p) => crows.puff(p.e.x, feet(p), p.e.y, p.size), onBurn: burn, onReap: (p) => swung(p, REAP.round, 'attack_reap1'), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   const power = createPower({ muzzle: (p, o) => basic.muzzle(p, o), THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
   const reaper = createReaper({ THREE }), felis = createFelis({ THREE });
