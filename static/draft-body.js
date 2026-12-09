@@ -81,7 +81,7 @@ export function createBody({ THREE }) {
   function steel(p, dt) {
     const s = all.get(p), t = s && s.steel; if (!t) return;
     const h = p.hit, e = p.e;
-    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = /^attack_(power|leap)/.test(h.mv); if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
+    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = /^attack_(power|leap|hop)/.test(h.mv); if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_heavy') { t.out = h.t >= 0.4; if (t.out) t.after = ''; } else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
     if (!t.out) { if (t.after && e.move === 'stand') p.greet = t.after; t.after = ''; return; }
     t.rest += dt; const other = p.once && !/^(land|look|attack_)/.test(p.once);
     if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 1.4) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
@@ -106,7 +106,7 @@ export function createBody({ THREE }) {
   function update(p, dt) {
     if (!p.body || !p.acts || !WHO.has(p.c.id)) return;
     let s = all.get(p); if (s === undefined) { s = make(p); all.set(p, s); } if (!s) return;
-    dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_(cut|draw|step|dash|leap|rise)/.test(p.hit.mv) ? p.hit : null;
+    dt = clamp(dt, 0.004, 0.05); const T = s.T, en = p.e, hit = p.hit && /^attack_(cut|draw|dash|leap|heavy)/.test(p.hit.mv) ? p.hit : null;
     // ---- what the work is: standing, going, or a cut (its wind-up, the cut, the held end)
     let load = en.move === 'run' ? 0.35 : en.move === 'jump' ? 0.5 : en.move === 'walk' ? 0.12 : 0.04, part = 1;
     if (hit && p.acts[hit.mv]) { part = hit.t / p.acts[hit.mv].getClip().duration; load = Math.max(load, part < 0.1 ? 0.2 + 4 * part : part < 0.45 ? 0.6 : 0.6 - 1.2 * (part - 0.45)); }      // (release 151) with both hands and the whole body
