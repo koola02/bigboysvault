@@ -14,10 +14,10 @@ export const SEND = 0.66, CATCH = 143 / 60, WAIT = [0.9, 70 / 60];
 const ROUND = 0.2, GO = 0.36, NEXT = 0.034, BURST = 0.86, BACK = 1.46, SEEN = 2.65, RING = 1.5, AREA = 2.05;
 // how long the swords fly, by how far
 export const flight = (far) => 0.3 + Math.min(0.62, Math.max(0, far) * 0.026), lasts = (far) => SEND + flight(far) + BACK;
-// the heavy attack, seconds into it: he goes, he is through, and then it is seen what he did
-export const HEAVY = { go: 0.385, stop: 0.5, burst: 0.78, end: 1.02 };
+// the heavy attack, seconds after the button is let go: he goes, the cut is made, he is his own again (release 155); READY: how long into the waiting before it the handle glints
+export const HEAVY = { go: 0.02, stop: 0.125, end: 0.36 }, READY = 0.2;
 // seconds into each cut that the blade leaves its arc in the air; the last: how big it is
-const ARC = { attack_draw: [0.15, 0.27, 0.4], attack_cut1: [0.15, 0.25, 0.2], attack_cut2: [0.14, 0.25, 0.2], attack_cut3: [0.14, 0.27, 0.4], attack_cut5: [0.215, 0.32, 1], attack_dash1: [0.12, 0.25, 0.3], attack_dash2: [0.11, 0.22, 0.3], attack_dash3: [0.238, 0.34, 0.8], attack_leap1: [0.3, 0.42, 1], attack_leap2: [0.2, 0.72, 0.1, 1], attack_heavy: [0.4, 0.5, 1] };
+const ARC = { attack_draw: [0.15, 0.27, 0.4], attack_cut1: [0.15, 0.25, 0.2], attack_cut2: [0.14, 0.25, 0.2], attack_cut3: [0.14, 0.27, 0.4], attack_cut5: [0.215, 0.32, 1], attack_dash1: [0.12, 0.25, 0.3], attack_dash2: [0.11, 0.22, 0.3], attack_dash3: [0.238, 0.34, 0.8], attack_leap1: [0.3, 0.42, 1], attack_leap2: [0.07, 0.52, 0.1, 1, 0.31, 0.383], attack_heavy: [0.02, 0.13, 1] };
 
 export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, clearTo, model, onBurst, onPass = () => {}, onCut = () => {}, onSlam = () => {}, onPin = () => {}, onThrough = () => {}, onRift = () => {}, warm = () => {} }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
@@ -302,7 +302,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   }
   const sweeps = new Map(), wq = new THREE.Quaternion(), wp = new THREE.Vector3();
   function swing(p, dt) {
-    const hit = p.hit, win = hit && ARC[hit.mv], on = !!win && hit.t >= win[0] && hit.t <= win[1]; let x = sweeps.get(p); if (!x) { if (!on) return; x = { m: sweep(), h: [], was: null, id: null }; sweeps.set(p, x); }
+    const hit = p.hit, win = hit && ARC[hit.mv], on = !!win && hit.t >= win[0] && hit.t <= win[1] && !(hit.t > win[4] && hit.t < win[5]); let x = sweeps.get(p); if (!x) { if (!on) return; x = { m: sweep(), h: [], was: null, id: null }; sweeps.set(p, x); }
     const d = p.stop > 0 ? dt * 0.12 : dt; for (const o of x.h) o.t += d; while (x.h.length && x.h[0].t > STAY) x.h.shift();
     let h = on ? hand(p) : null;
     if (h && x.id === hit && x.over) h = null;
@@ -373,24 +373,19 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
       onRift(s.p, x, z, s);
     }
   }
-  const CROSS = [[0, 1.35, 0.17, 0.075], [0.05, 0.85, -0.62, 0.05], [0.1, 0.95, 0.58, 0.06]];      // the cuts it opens in: when, half how wide, how steep, how thick
-  // the heavy attack: his hand on the handle and a glint there; then one stroke the whole length he went; a breath later it opens
-  function heavy(p, dt) {
-    const hit = p.hit, t = hit.t, e = p.e, g = land(e.x, e.y); let x = iai.get(p); if (!x || x.hit !== hit) { x = { hit, n: 0, dots: 0 }; iai.set(p, x); }
-    const y = (e.other ? e.z || 0 : e.up || 0), h = hand(p), at = () => new THREE.Vector3(e.x, y + p.size * 0.5, e.y);
-    if (!x.glint && h && t >= HEAVY.go - 0.07) { x.glint = true; at3(h, 0.12, v); R3.set(1, 0, 0).applyQuaternion(camera.quaternion); line(v.clone().addScaledVector(R3, -0.22), v.clone().addScaledVector(R3, 0.22), 0.03, 0.14, 0); line(v.clone().addScaledVector(Y, -0.16), v.clone().addScaledVector(Y, 0.16), 0.025, 0.14, 0); }      // a glint at the handle
-    if (t < HEAVY.go) { x.dots += dt * 70; while (x.dots > 1) { x.dots--; const A = rnd(0, TAU), far = rnd(0.4, 0.8); if (Math.random() < 0.5) puff(e.x + Math.cos(A) * 0.3, g + 0.1, e.y + Math.sin(A) * 0.3, Math.cos(A) * rnd(0.5, 1.6), rnd(0, 0.4), Math.sin(A) * rnd(0.5, 1.6), rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
-    if (!x.n && t >= HEAVY.go) { x.n = 1; x.from = at(); slam(e.x, e.y, 0.6); }
-    if (x.n === 1) puff(e.x + rnd(-0.2, 0.2), g + 0.1, e.y + rnd(-0.2, 0.2), rnd(-1.4, 1.4), rnd(0.2, 0.8), rnd(-1.4, 1.4), rnd(0.35, 0.6), rnd(0.16, 0.32));
-    if (x.n === 1 && t >= HEAVY.stop) { x.n = 2; x.to = at(); u.copy(x.to).sub(x.from); if (u.lengthSq() < 0.5) u.set(Math.cos(e.face), 0, Math.sin(e.face)); u.normalize(); x.from.addScaledVector(u, -0.2); x.to.addScaledVector(u, 1.1); line(x.from, x.to, 0.16, HEAVY.burst - HEAVY.stop + 0.1, 0); onPass(p, x.from, x.to); }
-    if (x.n === 2 && t >= HEAVY.burst) { x.n = 3; x.cuts = 0;
-      sd.crossVectors(u.copy(x.to).sub(x.from).normalize(), Y).normalize(); x.mid = x.to.clone().addScaledVector(u, -0.35); x.side = sd.clone(); for (let i = 0; i < 14; i++) { v.copy(x.mid).addScaledVector(x.side, rnd(-0.9, 0.9)); spark(v.x, v.y, v.z, rnd(-3, 3), rnd(-0.5, 3), rnd(-3, 3), rnd(0.2, 0.36), rnd(0.06, 0.12)); } onCut(p, x.from, x.to); }
-    if (x.n === 3) while (x.cuts < CROSS.length && t >= HEAVY.burst + CROSS[x.cuts][0]) { const [, wide, rise, fat] = CROSS[x.cuts++]; v.copy(x.mid).addScaledVector(x.side, -wide); v.y -= rise; w.copy(x.mid).addScaledVector(x.side, wide); w.y += rise; line(v, w, fat, 0.26, 0); }
+  // waiting, his hand on the handle: one small glint there, when it is ready
+  function poise(p) { const hit = p.hit; if (hit.glint || hit.t < READY) return; const h = hand(p); if (!h) return; hit.glint = true; at3(h, 0.12, v); R3.set(1, 0, 0).applyQuaternion(camera.quaternion); line(v.clone().addScaledVector(R3, -0.16), v.clone().addScaledVector(R3, 0.16), 0.022, 0.16, 0); line(v.clone().addScaledVector(Y, -0.12), v.clone().addScaledVector(Y, 0.12), 0.018, 0.16, 0); }
+  // let go: a step in, one cut, done
+  function heavy(p) {
+    const hit = p.hit, t = hit.t, e = p.e, g = land(e.x, e.y); let x = iai.get(p); if (!x || x.hit !== hit) { x = { hit, n: 0 }; iai.set(p, x); }
+    const y = (e.other ? e.z || 0 : e.up || 0), at = () => new THREE.Vector3(e.x, y + p.size * 0.5, e.y);
+    if (!x.n && t >= HEAVY.go) { x.n = 1; x.from = at(); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 7; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2.2) + rnd(-0.5, 0.5), rnd(0.1, 0.5), -s * rnd(0.6, 2.2) + rnd(-0.5, 0.5), rnd(0.3, 0.5), rnd(0.14, 0.26)); }
+    if (x.n === 1 && t >= HEAVY.stop) { x.n = 2; x.to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (x.to.distanceTo(x.from) > 5) x.from.copy(x.to); x.from.addScaledVector(u, -0.2); x.to.addScaledVector(u, 1.1); onPass(p, x.from, x.to); onCut(p, x.from, x.to); }
   }
   function weigh(mine, dt) {
     for (const p of mine) {
       const hit = p.body && p.hit; if (p.body) swing(p, dt); if (!hit) continue;
-      if (hit.mv === 'attack_heavy') heavy(p, dt);
+      if (hit.mv === 'attack_heavy') heavy(p); else if (hit.mv === 'attack_poise') poise(p);
       if (hit.mv === 'attack_cut4' && !hit.lance && hit.t >= 0.2) { const h = hand(p); hit.lance = true; if (h) { at3(h, 0.1, v); at3(h, 2.1, w); line(pa.copy(v), pb.copy(w), 0.12, 0.16, 0.01); } }
       if (hit.mv === 'attack_cut5' && !hit.slam && hit.t >= 0.29) { hit.slam = true; const h = hand(p); if (h) { at3(h, 0.9, v); slam(v.x, v.z, 0.55); } }
       if (hit.mv === 'attack_leap2' && !hit.slam && hit.t > 0.3 && p.e.move !== 'jump') { hit.slam = true; const c = Math.cos(p.e.face), n = Math.sin(p.e.face), x = p.e.x + c * 0.8, z = p.e.y + n * 0.8; slam(x, z, 1.25); rift(p, x + c * 0.3, z + n * 0.3, c, n, 4); onSlam(p, x, z, hit.mv); }

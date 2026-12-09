@@ -11,7 +11,7 @@ const USE = {
   attack_reap1: [[0.27, 'swing_heavy_1', 0.9]], attack_reap2: [[0.27, 'swing_heavy_2', 0.9]], attack_pounce: [[0.58, 'power_throw', 0.6]], attack_scratch: [[0.22, 'swing_light_1', 0.9], [0.5, 'swing_light_2', 0.9]], attack_laser: [[0.36, 'blaster_charge'], [0.44, 'blaster_shot']],      // (release 141)
   attack_draw: [[0.17, 'steel']], attack_sheathe: [],
   attack_cut1: [[0.185, 'steel']], attack_cut2: [[0.18, 'steel']], attack_cut3: [[0.19, 'steel']], attack_cut4: [[0.205, 'steel_heavy', 0.8]], attack_cut5: [[0.25, 'steel_heavy'], [0.29, 'hit_ground', 0.8]], attack_dash1: [[0.17, 'steel']], attack_dash2: [[0.15, 'steel']], attack_dash3: [[0.27, 'steel_heavy', 0.9]],      // (release 154) the samurai's own sword: standing, running,
-  attack_leap1: [[0.34, 'steel_heavy']], attack_leap2: [[0.26, 'swing_heavy_1', 0.8], [0.64, 'steel_heavy']], attack_hop: [[0.1, 'swing_light_1', 0.4]], attack_heavy: [[0.09, 'sheath'], [0.41, 'steel_heavy'], [0.79, 'opens']],      // jumping, held
+  attack_leap1: [[0.34, 'steel_heavy']], attack_leap2: [[0.14, 'swing_heavy_1', 0.8], [0.46, 'steel_heavy']], attack_hop: [[0.1, 'swing_light_1', 0.4]], attack_poise: [[0.08, 'sheath']], attack_heavy: [[0.04, 'steel_heavy']],      // jumping, held
   '': [[0.38, 'palm']], power: [[0, 'power_charge'], [1.3, 'power_throw'], [1.3, 'power_fly']],
   cats: [[0, 'power_charge', 0.8], [0.74, 'power_throw'], [0.78, 'power_fly']],      // (release 135) Felis's
   swords: [[0, 'power_charge'], [0.66, 'steel_heavy'], [0.7, 'power_throw'], [1.78, 'slam'], [1.86, 'power_fly', 0.7], [2.383, 'steel']],      // (release 134) the samurai's: thrown, down, called, caught

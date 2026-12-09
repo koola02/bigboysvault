@@ -217,7 +217,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=14').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=15').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
@@ -231,7 +231,7 @@
   // (releases 151 and 154) the samurai's combos: one standing, one running, one leap out of a jump; held, the button makes the heavy attack by itself.
   // STEPS: the step each standing cut takes: from and to (seconds), and how far (of his own measure). LUNGE: how long the whole of him is in a running cut
   const COMBO = { stand: ['cut1', 'cut2', 'cut3', 'cut4', 'cut5'], run: ['dash1', 'dash2', 'dash3'] }, STEPS = { attack_cut1: [0.117, 0.2, 0.55], attack_cut2: [0.108, 0.2, 0.62], attack_cut3: [0.108, 0.207, 0.55], attack_cut4: [0.143, 0.223, 0.8], attack_cut5: [0.19, 0.273, 0.9] };
-  const LUNGE = { attack_dash1: 0.36, attack_dash2: 0.34, attack_dash3: 0.46 }, HOLD = 0.3, STILL = 16, HANG = 0.3, HIGH = 0.56, HELD = 0.2, HOP = { go: 0.09, stop: 0.37, long: 0.44, far: 2.5, near: 3 }, IAI = { go: 0.385, stop: 0.5, free: 0.84, far: 4.4 };
+  const LUNGE = { attack_dash1: 0.36, attack_dash2: 0.34, attack_dash3: 0.46 }, HOLD = 0.22, STILL = 16, HANG = 0.3, HIGH = 0.378, HELD = 0.2, HOP = { go: 0.09, stop: 0.37, long: 0.44, far: 2.5, near: 3 }, IAI = { go: 0.02, stop: 0.125, free: 0.3, far: 2 }; let letGo = 0;
   function nextCut() {
     if (P.move === 'jump' || P.vz > 0) return 'attack_leap1';
     if (view3d && !view3d.armed()) return 'attack_draw';
@@ -239,7 +239,7 @@
   }
   function didCut(mv) {
     const x = Math.cos(P.face), y = Math.sin(P.face); cutT = 1.5; P.step = P.lunge = P.iai = null; P.commit = 0;
-    if (/leap/.test(mv)) { const big = mv === 'attack_leap2'; P.slam = { t: 0, big }; P.vz = big ? (Math.max(2.5, P.z + 0.5) - P.z) / HIGH + 2 : (Math.max(1.7, P.z) - P.z) / HANG + 1.08; P.jumped = true; }
+    if (/leap/.test(mv)) { const big = mv === 'attack_leap2'; P.slam = { t: 0, big }; P.vz = big ? (Math.max(2.1, P.z + 0.4) - P.z) / HIGH + 1.3 : (Math.max(1.7, P.z) - P.z) / HANG + 1.08; P.jumped = true; }
     else if (mv === 'attack_heavy') { P.iai = { t: 0, x, y, gone: 0, f: P.face }; cutN = 0; }
     else if (mv !== 'attack_draw') cutN++;
     if (LUNGE[mv]) P.lunge = { t: 0, long: LUNGE[mv], x, y }; else if (/cut|draw/.test(mv)) P.commit = 0.27;
@@ -267,7 +267,7 @@
       el.classList.remove('on'); el.classList.add('aim'); if (view3d) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
     });
-    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent) { ask(what); stepAttack(0); } };
+    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent) { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else ask(what); stepAttack(0); } };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
     el.addEventListener('click', (e) => { if (e.detail === 0) ask(what); });
   }
@@ -277,10 +277,15 @@
   function stepAttack(dt) {
     stepAim(dt);
     { const r = P.c.id === 'reaper' && !!view3d && view3d.reaping() > 0; if (r !== reaps) { reaps = r; showArms(); } }
-    // (release 154, the owner: "1 heavy attack ... used when I hold the attack button ... even when i'm moving the joystick") held still a moment, it comes by itself, once a hold
-    if (cuts && atk.id != null && atk.what === 'basic' && !atk.spent && atk.far < STILL && (atk.held += dt) >= HOLD && !(P.busy > 0) && !P.slam && !(P.z > 0) && !(P.vz > 0) && !(P.stun > 0) && view3d) { const s = view3d.attack('attack_heavy'); if (s) { atk.spent = true; askFor = 0; P.busy = s; didCut('attack_heavy'); if (net) net.emote('attack_heavy'); } }
+    // (releases 154 and 155, the owner: "1 heavy attack ... used when I hold the attack button ... even when i'm moving the joystick"; "hold it indefinitely and will happen only when i release it")
+    // held still a moment he waits with his hand on the handle, for as long as it is held (he can walk and run, and turn the view); let go, he strikes
+    { const held = cuts && atk.id != null && atk.what === 'basic' && !atk.spent && view3d, down = !(P.z > 0) && !(P.vz > 0) && !P.slam, able = !(P.busy > 0) && !(P.stun > 0) && down; letGo = Math.max(0, letGo - dt);
+      if (held && atk.far < STILL) atk.held += dt;
+      if (held && !P.poise && atk.held >= HOLD && atk.far < STILL && able && view3d.attack('attack_poise')) { P.poise = true; askFor = 0; P.step = P.lunge = null; P.commit = 0; if (net) net.emote('attack_poise'); }
+      if (letGo > 0 && able && cuts && view3d) { const s = view3d.attack('attack_heavy'); if (s) { letGo = 0; P.poise = false; askFor = 0; P.busy = s; didCut('attack_heavy'); if (net) net.emote('attack_heavy'); } }
+      if (P.poise && !(letGo > 0) && (!held || P.stun > 0)) { P.poise = false; if (P.stun > 0) atk.spent = true; if (view3d) view3d.calm(); if (net) net.emote('neutral'); } }
     // and in the air, held, the heavy one out of a jump
-    if (cuts && atk.id != null && atk.what === 'basic' && !atk.spent && atk.far < STILL && (P.z > 0 || P.vz > 0) && atk.held >= HELD && !(P.busy > 0) && !P.slam && !(P.stun > 0) && view3d) { const s = view3d.attack('attack_leap2'); if (s) { atk.spent = true; askFor = 0; P.busy = s; didCut('attack_leap2'); if (net) net.emote('attack_leap2'); } }
+    if (cuts && atk.id != null && atk.what === 'basic' && !atk.spent && atk.far < STILL && (P.z > 0 || P.vz > 0) && atk.held >= HELD && !(P.busy > 0) && !P.slam && !(P.stun > 0) && view3d) { const s = view3d.attack('attack_leap2'); if (s) { atk.spent = true; P.poise = false; askFor = 0; P.busy = s; didCut('attack_leap2'); if (net) net.emote('attack_leap2'); } }
     rest = Math.max(0, rest - dt); if ((idle += dt) > 1.2) basics = 0; atkEl.classList.toggle('rest', long && rest > 0 && !reaps);
     if (askFor > 0) {
       const sup = mode === 'power', two = mode === 'skill', list = reaps ? REAPS : BASIC[P.c.id] || ['attack_palm'];
@@ -296,7 +301,7 @@
   const healEl = $('dgHeal'), healWait = $('dgHealWait'), HEAL_AGAIN = 30, HEAL_LONG = 5, HEAL_PART = 0.3; let healIn = 0;
   P.healing = null;
   function startHeal() {
-    if (healIn > 0 || P.down || P.hp <= 0 || P.hp >= FULL || !view3d || worldLoading) return;
+    if (P.poise || healIn > 0 || P.down || P.hp <= 0 || P.hp >= FULL || !view3d || worldLoading) return;
     const part = (FULL - P.hp) * HEAL_PART; P.healing = { left: part, rate: part / HEAL_LONG }; healIn = HEAL_AGAIN; view3d.heal(HEAL_LONG); hear('power_ready', { vol: 0.7, rate: 0.8 }); if (net) net.emote('heal');
   }
   function stopHeal() { if (!P.healing) return; P.healing = null; if (view3d) view3d.heal(0); }
@@ -367,6 +372,7 @@
     // the heavy attack goes where he aimed; neither goes through whoever is in front of him
     const pace = (x, y, d) => { const n = Math.max(1, Math.ceil(d / 0.08)); for (let i = 0; i < n; i++) settle(P.x + (x * d) / n, P.y + (y * d) / n); };
     if (P.c.id !== 'russguy' || P.stun > 0) { P.lunge = P.iai = null; P.commit = 0; }
+    if (P.poise && view3d && !ix && !iy && !(P.z > 0)) P.face = view3d.ahead();
     if (P.hop) { const s = P.hop; s.t += dt; jumpQueued = false; ix = iy = 0; P.face = s.f; const k = Math.max(0, Math.min(1, (s.t - HOP.go) / (HOP.stop - HOP.go))), far = HOP.far * (1 - (1 - k) ** 1.6); if (far > s.gone) { pace(-Math.cos(s.f), -Math.sin(s.f), far - s.gone); s.gone = far; } if (s.t >= HOP.long || P.stun > 0 || P.c.id !== 'russguy') P.hop = null; }
     if (P.iai) {
       const s = P.iai; s.t += dt; jumpQueued = false; if (s.t < IAI.go) { if (ix || iy) pace(ix, iy, sp * 0.22 * dt); ix = iy = 0; P.face = s.f; }
@@ -397,7 +403,7 @@
     jumpQueued = false;
     if (P.slam) {      // (release 151) a leap: he hangs while the sword goes back, then comes down with the blade
       const s = P.slam; s.t += dt; if (s.t < (s.big ? HIGH : HANG)) P.vz += GRAV * 0.7 * dt; else if (!s.fall) { s.fall = Math.max(10, Math.min(34, P.z / 0.085)); } if (s.fall) P.vz = -s.fall + GRAV * dt;
-      if (P.z <= 0 && s.t > 0.05) { P.heavy = s.big ? 0.62 : 0.42; P.slam = null; P.vz = 0; }
+      if (P.z <= 0 && s.t > 0.05) { P.heavy = s.big ? 0.46 : 0.42; P.slam = null; P.vz = 0; }
     }
     if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
     P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag;
@@ -574,7 +580,7 @@
   function onShow(c, greets, names, can, power) {
     document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); skillEl.hidden = !power || !SKILLS[c.id]; P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
     // (release 125) the samurai has his own sword in his hand: three cuts that follow on from one another; (release 134) and his power
-    cuts = power === 'cuts'; P.slam = P.hop = P.step = P.lunge = P.iai = null; P.commit = 0; armed = !!power; atkEl.hidden = !armed; powerEl.hidden = !armed; cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
+    cuts = power === 'cuts'; P.slam = P.hop = P.step = P.lunge = P.iai = null; P.commit = 0; P.poise = false; letGo = 0; armed = !!power; atkEl.hidden = !armed; powerEl.hidden = !armed; cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
@@ -671,7 +677,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=84');
+      const mod = await import('/static/draft-3d.js?v=85');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
