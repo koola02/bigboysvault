@@ -18,7 +18,8 @@ import { createTrail } from '/static/draft-trail.js?v=2';      // (release 159) 
 import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=2';      // (release 135) Felis: what moves on her
 import { createSwords, lasts, HEAVY } from '/static/draft-swords.js?v=4';      // (release 134) the samurai's
-import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=6';
+import { createSun } from '/static/draft-sun.js?v=1';      // (release 166) Taurion's
+import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=7';
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats } from '/static/draft-cats.js?v=4';      // (release 135) Felis's
 import { createBody } from '/static/draft-body.js?v=8';
@@ -104,11 +105,11 @@ export function start(ctx) {
   // the super power's first sword holds whoever it reaches for a second; the others are heard going through
   function pinned(p, x, z) { if (ctx.sound()) ctx.sound().at('bite_heavy', x, z); const at = (q) => q && Math.hypot(q.e.x - x, q.e.y - z) < 0.95 && sees({ x, y: W.heightAt(x, z) + 0.75, z }, q); if (p !== people[0]) { if (people[0] && p.e.ct && ctOf(p.e.ct) === people[0] && at(people[0])) ctx.onStun('me');      // (only whom he aimed at: his own game says)
     } else if (enemy && at(enemy)) ctx.onStun('enemy'); }
-  // (release 125) Russ Guy1's own sword is part of him: from its guard to its tip, as his hand carries it, while it is really swinging
+  // (release 125) Russ Guy1's own sword is part of him: from its guard to its tip, as his hand carries it, while it is really swinging (release 166: and Taurion's axe)
   function ownBlade(p, h, dt) {
     if (!h || !CUTS[h.mv] || !p.body) { p.swing = null; return; }
     if (!p.blade) {
-      let sw = null; p.body.traverse((o) => { if (o.isSkinnedMesh && /Russ[ _]sword/.test(o.name)) sw = o; }); const i = sw ? sw.skeleton.bones.findIndex((b) => b.name === 'sword') : -1; if (i < 0) return;
+      let sw = null; p.body.traverse((o) => { if (o.isSkinnedMesh && /Russ[ _]sword|Taurion[ _]axe/.test(o.name)) sw = o; }); const i = sw ? sw.skeleton.bones.findIndex((b) => b.name === 'sword') : -1; if (i < 0) return;
       const at = sw.geometry.attributes.position, tip = new THREE.Vector3(), v = new THREE.Vector3(); let far = -1;
       for (let k = 0; k < at.count; k++) { v.fromBufferAttribute(at, k).applyMatrix4(sw.bindMatrix).applyMatrix4(sw.skeleton.boneInverses[i]); if (v.lengthSq() > far) { far = v.lengthSq(); tip.copy(v); } }
       p.blade = { hand: sw.skeleton.bones[i], tip, base: tip.clone().multiplyScalar(0.25) };
@@ -133,7 +134,7 @@ export function start(ctx) {
     if (p === people[0]) return Object.assign(mark.clone(), { foot: mark.foot ? { ...mark.foot } : null });
     if (p === enemy && people[0]) return Object.assign(new THREE.Vector3().copy(waist(people[0])), { foot: { x: P.x, z: P.y } });
     // (release 134) another player's samurai: at whoever stands where he looked as he began
-    if (p.e.from && (p.c.id === 'russguy' || (p.hit && p.hit.mv !== 'attack_power'))) { const o = p.e.from, c = Math.cos(o.f), s = Math.sin(o.f); let who = null, far = REACH; for (const q of [people[0], ...foes()]) { if (!q || q === p || !q.done) continue; const dx = q.e.x - o.x, dy = q.e.y - o.y, d = dx * c + dy * s; if (d > 0.4 && d < far && Math.abs(dy * c - dx * s) < 0.6 + d * 0.03) { who = q; far = d; } } if (who) return Object.assign(new THREE.Vector3().copy(waist(who)), { foot: { x: who.e.x, z: who.e.y } }); }
+    if (p.e.from && (p.c.id === 'russguy' || p.c.id === 'taurion' || (p.hit && p.hit.mv !== 'attack_power'))) { const o = p.e.from, c = Math.cos(o.f), s = Math.sin(o.f); let who = null, far = REACH; for (const q of [people[0], ...foes()]) { if (!q || q === p || !q.done) continue; const dx = q.e.x - o.x, dy = q.e.y - o.y, d = dx * c + dy * s; if (d > 0.4 && d < far && Math.abs(dy * c - dx * s) < 0.6 + d * 0.03) { who = q; far = d; } } if (who) return Object.assign(new THREE.Vector3().copy(waist(who)), { foot: { x: who.e.x, z: who.e.y } }); }
     const x = p.e.x + Math.cos(p.e.face) * 13, z = p.e.y + Math.sin(p.e.face) * 13; return Object.assign(new THREE.Vector3(x, W.heightAt(x, z), z), { foot: null });
   }
   // (release 137) the basic attacks. Whoever stands near a place: what is thrown sticks in them
@@ -182,6 +183,8 @@ export function start(ctx) {
     p.model.visible = true; p.warp = null; const s = reaper.state(p); if (s) s.fresh = true; crows.puff(e.x, feet(p), e.y, p.size);
   }
   const swords = createSwords({ THREE, scene, camera, maxAniso, aim, clearTo, model: (url) => model(url), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b), onPass: passed, onCut: opened, onSlam: landed, onRift: split, onPin: pinned, onThrough: (p, at) => { if (ctx.sound()) ctx.sound().at('steel', at.x, at.z, 0.5); }, warm: (list, pics) => { for (const o of list) renderer.compile(o, camera, scene); for (const x of pics) if (x) renderer.initTexture(x); } });      // (release 134) the samurai's
+  // (release 166) Taurion's sun, born in his left hand; his jump attacks landing
+  const sun = createSun({ THREE, scene, camera, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b), onSlam: landed, onPass: passed, onCut: opened, hand: (p, to) => { const b = p.body && p.body.getObjectByName('hand_L'); if (!b) return false; b.getWorldPosition(to); return true; }, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   const heal = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0) });      // (release 123)
   const heldBack = createHeal({ THREE, scene, drop: (x, y) => (grass ? grass.drop(x, y) : 0), dark: true });
   // (release 135) Felis's power: whom her cat goes to, and which cat; held from the moment she begins
@@ -242,8 +245,10 @@ export function start(ctx) {
     }
   }
   function fitModel(obj, h) {
-    const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), k = size.y > 0 ? h / size.y : 1;
-    obj.scale.multiplyScalar(k); const b2 = new THREE.Box3().setFromObject(obj); obj.position.y -= b2.min.y;
+    // (release 166) Taurion's axe lies past his feet in his resting pose: his body alone gives his height
+    let only = null; obj.traverse((o) => { if (!only && /^Taurion[ _]body$/.test(o.name)) only = o; }); const by = only || obj; obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(by), size = box.getSize(new THREE.Vector3()), k = size.y > 0 ? h / size.y : 1;
+    obj.scale.multiplyScalar(k); obj.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(by); obj.position.y -= b2.min.y;
     const wrap = new THREE.Group(); wrap.add(obj); return wrap;
   }
 
@@ -630,7 +635,7 @@ export function start(ctx) {
     if (grass) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     basic.step(dt); heal.update(dt); heldBack.update(dt);
-    { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis'), dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); }
+    { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
     backdrop.update(camera); drawStage(dt);
     renderer.render(scene, camera);
@@ -669,7 +674,7 @@ export function start(ctx) {
     const flat = Math.hypot(d.x, d.z) || 1e-6, from = Math.hypot(o.x - P.x, o.z - P.y) + 0.6, first = Math.min(6, from); let s = first, who = null;
     // (release 144, the owner: "The hit mark should actually go to the ground its pointing ... If pointing the sky or far from range it wont work") the very spot
     // of ground that is seen there; the sky, or ground further off than RANGE, is out of reach (the samurai's own, as it was)
-    const own = people[0] && people[0].c.id === 'russguy', over = (k) => { const x = o.x + d.x * k, z = o.z + d.z * k; return o.y + d.y * k - (own ? W.heightAt(x, z) + WAIST : W.heightAt(x, z)); }, off = (k) => Math.hypot(o.x + d.x * k - P.x, o.z + d.z * k - P.y);
+    const own = people[0] && /^(russguy|taurion)$/.test(people[0].c.id), over = (k) => { const x = o.x + d.x * k, z = o.z + d.z * k; return o.y + d.y * k - (own ? W.heightAt(x, z) + WAIST : W.heightAt(x, z)); }, off = (k) => Math.hypot(o.x + d.x * k - P.x, o.z + d.z * k - P.y);
     let land = false; for (; own ? s < REACH : s < 60 && (off(s) <= RANGE || s < from); s += 0.1) if (over(s) <= 0) { land = true; break; }
     if (!own && land && s > first) { let a = s - 0.1, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (over(m) <= 0) b = m; else a = m; } s = b; }
     for (const p of people[0] && people[0].c.id === 'felis' ? [...foes(), ...friends()] : foes()) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + (own ? 2.5 : 0.6) && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < 0.34 && y > -0.05 && y < p.size + 0.05 && (!who || t < s) && people[0] && sees(waist(people[0]), p)) { s = t; who = p; } }
@@ -701,6 +706,6 @@ export function start(ctx) {
     attack: (mv, own) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; findMark(); if (mv === 'attack_power' && mark.out) return 0;
       // (release 154) the samurai hops back before his super power: it still goes where he aimed before that
       { const k = mv === 'attack_power' && p.was === 'attack_hop' && p.kept; p.kept = null; p.was = mv; if (mv === 'attack_hop') p.kept = { at: mark.clone(), foot: { ...mark.foot }, who: nearOne(4) || mark.who }; else if (k) { if (k.who && k.who.done && k.who.root.parent) { k.at.copy(waist(k.who)); k.foot = { x: k.who.e.x, z: k.who.e.y }; } else k.who = null; p.kept = k; mark.copy(k.at); mark.foot = { ...k.foot }; mark.who = k.who; } }
-       if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, mv.startsWith('attack_reap') ? REAP.round : ROUND)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') p.catWho = mark.who || [...foes(), ...friends()].map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
+       if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, mv.startsWith('attack_reap') ? REAP.round : ROUND)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') p.catWho = mark.who || [...foes(), ...friends()].map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (CUTS[mv] || FIGHT[mv]).busy; }, mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), sunInfo: () => sun.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, worldReady: Promise.race([Promise.all([firstReady, grass ? grass.ready.catch(() => {}) : null, backdrop.ready.catch(() => {})]), new Promise((ok) => setTimeout(ok, 15000))]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

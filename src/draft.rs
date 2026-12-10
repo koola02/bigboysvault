@@ -164,11 +164,13 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 /// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
 /// option for me to edit their name and height". Kaede and Russ Guy1 (release 107) are 3D models; the others are still pictures from five sides
 /// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
-const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
+const PEOPLE: [(&str, &str, u32, [&str; 5]); 11] = [
     ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
     ("russguy", "Uzuke", 0, ["down", "none", "none", "none", "none"]),
     ("felis", "Sora", 0, ["down", "none", "none", "none", "none"]),
     ("reaper", "Kurohime", 0, ["down", "none", "none", "none", "none"]),
+    // (release 166, the owner, 11 Dec 2026) Taurion, the sun god knight: 2.4 m, his model made from his approved turnaround (GPTcode/3d/out/taurion)
+    ("taurion", "Taurion", 0, ["down", "none", "none", "none", "none"]),
     ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
     ("heroine", "Chic Heroine", 294, ["down", "down-right", "left", "up", "right"]),
     ("fogland", "Fogland Schoolboy", 264, ["down", "down-left", "left", "up", "right"]),
@@ -179,7 +181,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 28;
+const PEOPLE_V: u32 = 29;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 const KAEDE_STEPS: (f64, f64) = (0.7555, 1.6264);
 /// Russ Guy1's, a slower and longer stride (release 111; 3d/out/russguy/aura).
@@ -191,7 +193,8 @@ const FELIS_STEPS: (f64, f64) = (0.4696, 1.0175);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
-        "russguy" => RUSS_STEPS,
+        // (release 166) Taurion starts with the samurai's moves, so his stride is the samurai's
+        "russguy" | "taurion" => RUSS_STEPS,
         "reaper" => REAPER_STEPS,
         "felis" => FELIS_STEPS,
         _ => KAEDE_STEPS,
@@ -228,7 +231,7 @@ fn people(edits: &Edits) -> Vec<Asset> {
     PEOPLE
         .iter()
         .map(|&(id, name, w, dirs)| {
-            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: if id == "russguy" { 1.324 } else { 1.25 } });
+            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: match id { "russguy" => 1.324, "taurion" => 1.765, _ => 1.25 } });
             // (release 157, the owner's table, 10 Dec 2026: Kaede, Uzuke, Sora, Kurohime) a name the menu kept from before is the new one now
             let p = if RETIRED.iter().any(|&(i, old)| i == id && p.name.eq_ignore_ascii_case(old)) { Person { name: name.into(), ..p } } else { p };
             let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");

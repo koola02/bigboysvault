@@ -16,6 +16,8 @@ const as = (role, o) => ({ kind: [role], ...ROLES[role], ...o });
 export const STATS = {
   kaede: as('Marksman', { art: 'Eternal Lotus Bloom', hurts: 1, does: '' }),
   russguy: as('Fighter', { art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' }),
+  // (release 166, the owner, 11 Dec 2026: "super abrupt and heavy hitting attacks"; the sun with "high aoe, about 10x of usuke's super attack")
+  taurion: as('Fighter', { attack: 6, art: 'Solar Incarnation', hurts: 1, does: 'Burns Everyone In A Huge Ring, Pushes Enemies Back' }),
   felis: as('Assassin', { art: 'Nine Lives Blessing', hurts: 0, gives: '60% Healing For A Teammate', does: 'Nearly Stops An Enemy, Then Stuns For 1 Second' }),
   reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
   ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
@@ -31,6 +33,6 @@ export const slowing = (id) => (id === 'reaper' ? 3 : 0), SLOWED = 0.5;
 // (release 149, the owner: "super slow down") and whoever Felis's black cat holds
 export const CAUGHT = 0.2;
 // the samurai's swords throw back whoever they strike (release 134): how far, in map squares
-export const pushing = (id) => (id === 'russguy' ? 2.6 : 0);
+export const pushing = (id) => (id === 'russguy' ? 2.6 : id === 'taurion' ? 3.2 : 0);
 // how fast somebody runs, beside what a 5 was (release 147, the owner's: a 10 runs as an 8 did, a 9 as a 7.5, ... a 5 as a 5.5, a 4 as a 5, and so on down)
 export const pace = (id) => { const s = STATS[id]; return s ? 1 + 0.06 * (3 + s.speed / 2 - 5) : 1; };
