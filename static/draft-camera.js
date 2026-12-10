@@ -37,7 +37,9 @@ export const CAMERA_PRESETS = {      // (release 82's room framing: data for the
 //   the furthest: the whole character in the lower half
 const LIFT = 0.68, FOV_OUT = 52, LENS = Math.tan((FOV_OUT * Math.PI) / 360);
 const FRAME = [{ d: 1.12, head: 0.79 }, { d: 2.4, head: 0.1 }, { d: 3.2, head: 0 }];
-const LIM = { dist: [FRAME[0].d, FRAME[2].d], pitch: [0.08, 1.35] };
+// (release 156, the owner: "Reduce the maximum up and down camera angle to prevent overshooting targets or swiping too far vertically (more on down)") up only as far as the
+// mark still finds ground in range (0.32: 21 m off), down only to 1.5 m in front of the feet (0.9; it was 1.35, straight down)
+const LIM = { dist: [FRAME[0].d, FRAME[2].d], pitch: [0.32, 0.9] };
 function headAt(dist) {
   const [a, b, c] = FRAME, x = Math.log(clampR(dist, LIM.dist)), xa = Math.log(a.d), xb = Math.log(b.d), xc = Math.log(c.d);
   const m1 = (b.head - a.head) / (xb - xa), m2 = (c.head - b.head) / (xc - xb);

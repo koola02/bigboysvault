@@ -7,7 +7,7 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=22';
+import { createCameraRig } from '/static/draft-camera.js?v=23';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=4';      // (release 137)
@@ -572,8 +572,10 @@ export function start(ctx) {
     // (the owner, 3 Dec 2026: "making the swipe controls strictly directional") the swipe's main direction is found over
     // its first 10 pixels and kept until the finger lifts: within 35 degrees of level it only turns the camera left or
     // right, within 35 degrees of upright it only moves it up or down; only a clear diagonal (35-55 degrees) moves both
+    // (release 156, the owner: "The Attacks buttons are now the only control used to adjust both vertical and horizontal camera angles. Keep zooming in and zooming out
+    // available on screen") a finger on the picture no longer turns it (only the mouse does, on a computer); two fingers still zoom
     if (e.pointerId === turner && !pinched) {
-      const dx = e.clientX - px, dy = e.clientY - py; sx += dx; sy += dy; moved = Math.hypot(sx, sy);
+      const dx = e.clientX - px, dy = e.clientY - py; sx += dx; sy += dy; moved = Math.hypot(sx, sy); if (e.pointerType !== 'mouse') return;
       if (!axis && moved > 10) { const a = Math.atan2(Math.abs(sy), Math.abs(sx)) * 180 / Math.PI; axis = a < 35 ? 'h' : a > 55 ? 'v' : 'd'; }
       if (axis) rig.rotate(axis === 'v' ? 0 : dx, axis === 'h' ? 0 : dy);
     }

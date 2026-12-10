@@ -180,9 +180,13 @@ html.dg-zoomed .dg, html.dg-zoomed .dg *, html.dg-zoomed .dg-3d canvas { touch-a
 .dg-hp[data-at="low"] i { background: var(--gold); }
 .dg-hp[data-at="bad"] i { background: #f87171; }
 .dg-mine { left: 50%; top: calc(61px + var(--sat)); width: 108px; height: 9px; padding: 1.5px; border-radius: 5px; margin-left: -54px; opacity: 1; }
-.dg-aim { position: absolute; left: 50%; top: 35%; width: 40px; height: 40px; margin: -20px 0 0 -20px; --c: rgba(255,255,255,.85); opacity: .75; pointer-events: none; filter: drop-shadow(0 0 1px rgba(13,18,32,.9)); background: linear-gradient(90deg, var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 100% 1.5px no-repeat, linear-gradient(var(--c) 0 13px, transparent 13px 27px, var(--c) 27px) center / 1.5px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.2px, transparent 1.8px) center / 8px 8px no-repeat; }
-.dg-aim.on { --c: #ff6b6b; opacity: 1; }
-.dg-aim.out { opacity: .28; }
+/* (release 156, the owner: "pure white with thin borders, slightly extend each line, and intensify the red state") the same cross: white, a thin dark edge, longer arms */
+.dg-aim { position: absolute; left: 50%; top: 35%; width: 48px; height: 48px; margin: -24px 0 0 -24px; --c: #fff; opacity: 1; pointer-events: none; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)); background: linear-gradient(90deg, var(--c) 0 17px, transparent 17px 31px, var(--c) 31px) center / 100% 2px no-repeat, linear-gradient(var(--c) 0 17px, transparent 17px 31px, var(--c) 31px) center / 2px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.4px, transparent 2px) center / 8px 8px no-repeat; }
+.dg-aim.on { --c: #ff1a1a; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(255,20,20,.85)); }
+.dg-aim.out { opacity: .35; }
+/* (release 156) the game turned a quarter round: the phone's own edges (and its notch) are where the game's sides now are */
+html.dg-cw { --sat: env(safe-area-inset-right, 0px); --sar: env(safe-area-inset-bottom, 0px); --sab: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-top, 0px); }
+html.dg-ccw { --sat: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-bottom, 0px); --sab: env(safe-area-inset-right, 0px); --sar: env(safe-area-inset-top, 0px); }
 .dg-attack.rest .dg-pic { opacity: .45; }
 .dg-aim[hidden] { display: none; }
 .dg-hint:not([hidden]) ~ .dg-online { top: calc(122px + var(--sat)); }

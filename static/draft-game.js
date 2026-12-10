@@ -141,10 +141,10 @@
   // ------------------------------------------------------------------ what is kept between visits
   const SAVED = (() => { try { return JSON.parse(localStorage.getItem('draftGame') || '{}'); } catch (_) { return {}; } })();
   const opt = { sound: SAVED.sound !== false, grid: !!SAVED.grid, view: ['level', 'raised', 'high'].includes(SAVED.view) ? SAVED.view : 'raised', zoom: 1, camSens: [0.6, 1, 1.5].includes(SAVED.camSens) ? SAVED.camSens : (matchMedia('(pointer: coarse)').matches ? 1.15 : 1),   // (release 82) camera speed
-    indoorView: 'room' };   // (release 83) inside: the room camera under the ceiling, or the cut-away view
+    indoorView: 'room', screen: SAVED.screen === 'portrait' ? 'portrait' : 'landscape' };   // (release 156) landscape unless chosen otherwise   // (release 83) inside: the room camera under the ceiling, or the cut-away view
   const CAST = 101;   // (release 101) new people: the first visit after them starts as the first one (Kaede)
   let me = (SAVED.cast === CAST && CHARS.find((c) => c.id === SAVED.char)) || CHARS[0];
-  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView, sound: opt.sound })); } catch (_) { /* private browsing */ } };
+  const keep = () => { try { localStorage.setItem('draftGame', JSON.stringify({ grid: opt.grid, cast: CAST, char: me.id, camSens: opt.camSens, indoorView: opt.indoorView, sound: opt.sound, screen: opt.screen })); } catch (_) { /* private browsing */ } };
 
   // ------------------------------------------------------------------ people: the player (release 97: no walkers)
   const P = { c: me, x: 28.5, y: 33, z: 0, vz: 0, floor: 0, lag: 0, up: 0, face: -Math.PI / 2, move: 'stand', t: 0 };   // (release 103) the game starts behind the character
@@ -195,9 +195,9 @@
   const knobEl = $('dgKnob');
   let knob = [0, 0];
   function padAt(e) {
-    const r = padEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
+    const r = padEl.getBoundingClientRect(), [cx, cy] = onDg(r.left + r.width / 2, r.top + r.height / 2), R = padEl.offsetWidth / 2, [ex, ey] = onDg(e.clientX, e.clientY);
     const reach = R * 0.62;                                                  // how far the thumbstick travels
-    let kx = e.clientX - cx, ky = e.clientY - cy; const km = Math.hypot(kx, ky);
+    let kx = ex - cx, ky = ey - cy; const km = Math.hypot(kx, ky);
     if (km > reach) { kx *= reach / km; ky *= reach / km; }
     knob = [kx, ky];
     const m = km / reach;
@@ -226,7 +226,8 @@
   const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1' }, REAPS = ['attack_reap1', 'attack_reap2'];
   let skillIn = 0, reaps = false;
   // (release 145, the owner: "1 second delay after 3 basic") a short rest after every third basic attack, and a moment ("miliseconds") after each; left alone a moment, they are counted afresh (the samurai's own, as they were)
-  const EACH_REST = 0.2, THREE_REST = 1; let basics = 0, rest = 0, idle = 0, long = false;
+  // (release 156, the owner: "removed 1 second delay after 3 attacks. Instead raise the delay on each basic attack a bit"; not the samurai's) 0.2 s became 0.35 s, and no long rest
+  const EACH_REST = 0.35, THREE_REST = EACH_REST; let basics = 0, rest = 0, idle = 0, long = false;
   let hopped = false, askFor = 0, powerIn = 0, mode = 'basic', armed = false, cuts = false, cutN = 0, cutT = 0, cutS = '';
   // (releases 151 and 154) the samurai's combos: one standing, one running, one leap out of a jump; held, the button makes the heavy attack by itself.
   // STEPS: the step each standing cut takes: from and to (seconds), and how far (of his own measure). LUNGE: how long the whole of him is in a running cut
@@ -259,10 +260,10 @@
   function ask(what) { if (!ready1(what) || (hopped && askFor > 0)) return; mode = what; askFor = 0.8; }
   function aims(el, what) {
     const leans = (x, y) => { el.style.setProperty('--ax', `${x.toFixed(1)}px`); el.style.setProperty('--ay', `${y.toFixed(1)}px`); el.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ''; };
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } Object.assign(atk, { held: 0, spent: false, id: e.pointerId, el, what, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, far: 0, dx: 0, dy: 0 }); el.classList.add('on'); });
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); Object.assign(atk, { held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0 }); el.classList.add('on'); });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== atk.id || atk.el !== el) return;
-      const dx = e.clientX - atk.px, dy = e.clientY - atk.py; atk.px = e.clientX; atk.py = e.clientY; atk.dx = e.clientX - atk.x; atk.dy = e.clientY - atk.y; atk.far = Math.max(atk.far, Math.hypot(atk.dx, atk.dy));
+      const [qx, qy] = onDg(e.clientX, e.clientY), dx = qx - atk.px, dy = qy - atk.py; atk.px = qx; atk.py = qy; atk.dx = qx - atk.x; atk.dy = qy - atk.y; atk.far = Math.max(atk.far, Math.hypot(atk.dx, atk.dy));
       if (atk.far < SLACK) return;
       el.classList.remove('on'); el.classList.add('aim'); if (view3d) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
@@ -292,7 +293,7 @@
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? nextCut() : list[cutN % list.length];
       const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0) { /* resting */ }
       else if (P.slam && !sup) { /* (release 151) on his way down already: after the landing */ }
-      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; if ((long = ++basics >= 3)) { basics = 0; rest = s + THREE_REST; } } if (net) net.emote(mv); } } }
+      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; long = false; } if (net) net.emote(mv); } } }
     } else hopped = false;
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -427,9 +428,18 @@
   for (const q of [$('dg3d'), padEl, jumpEl, healEl, atkEl, powerEl, skillEl]) q.addEventListener('touchend', (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); }, { passive: false });
 
   // ------------------------------------------------------------------ the screen
-  let VW = 0, VH = 0;
-  function resize() { VW = innerWidth; VH = innerHeight; if (view3d) view3d.resize(VW, VH); }
-  addEventListener('resize', resize); resize();
+  // (release 156, the owner: "The game should default to landscape mode, with an option in Settings to switch to portrait mode") on a phone held the other way round
+  // the whole game is turned a quarter round, to be played with the phone turned (a web page can't turn the phone's own screen); `onDg` puts a finger's place on
+  // the screen into the game's own: up the game is the phone's right side (landscape) or left side (portrait)
+  let VW = 0, VH = 0, turn = 0; const dgEl = $('dg'), phone = matchMedia('(pointer: coarse)');
+  function onDg(x, y) { return turn > 0 ? [y, innerWidth - x] : turn < 0 ? [innerHeight - y, x] : [x, y]; }
+  function resize() {
+    const w = innerWidth, h = innerHeight, tall = h > w; turn = !phone.matches || w === h ? 0 : opt.screen === 'landscape' ? (tall ? 1 : 0) : (tall ? 0 : -1);
+    const de = document.documentElement; de.classList.toggle('dg-cw', turn > 0); de.classList.toggle('dg-ccw', turn < 0);
+    Object.assign(dgEl.style, turn ? { inset: 'auto', width: `${h}px`, height: `${w}px`, left: turn > 0 ? `${w}px` : '0px', top: turn > 0 ? '0px' : `${h}px`, transformOrigin: '0 0', transform: `rotate(${turn * 90}deg)` } : { inset: '', width: '', height: '', left: '', top: '', transformOrigin: '', transform: '' });
+    VW = turn ? h : w; VH = turn ? w : h; if (view3d) view3d.resize(VW, VH);
+  }
+  addEventListener('resize', resize); if (phone.addEventListener) phone.addEventListener('change', resize); resize();
 
   // ------------------------------------------------------------------ the selection menu
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -557,6 +567,7 @@
     row('Sound', seg([[true, 'On'], [false, 'Off']], () => opt.sound, (v) => { opt.sound = v; if (sound) sound.changed(); }));      // (release 118)
     row('Grid', seg([[true, 'On'], [false, 'Off']], () => opt.grid, (v) => { opt.grid = v; if (view3d) view3d.refresh(); }));
     // (release 89) no "Indoor View" choice any more: indoors there is one fixed room camera (the cut-away showed the outside)
+    row('Screen', seg([['landscape', 'Landscape'], ['portrait', 'Portrait']], () => opt.screen, (v) => { opt.screen = v; resize(); }));      // (release 156)
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
@@ -677,7 +688,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=85');
+      const mod = await import('/static/draft-3d.js?v=86');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
