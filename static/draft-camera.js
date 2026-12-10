@@ -41,6 +41,10 @@ const FRAME = [{ d: 1.12, head: 0.79 }, { d: 2.4, head: 0.1 }, { d: 3.2, head: 0
 // mark still finds ground in range (0.32: 21 m off), down only to 1.5 m in front of the feet (0.9; it was 1.35, straight down)
 // (release 161, the owner: "Increase the camera maximum up a bit. Decrease the maximum down some more") up to 0.24, down only to 0.78
 const LIM = { dist: [FRAME[0].d, FRAME[2].d], pitch: [0.24, 0.78] };
+// (release 162, the owner: "Only allow original max up when a enemy/teammate/npc is flying or hovering - attack requires higher camera up.
+// Max down when the character itself is flying or hovering so he can look down on the map and other characters") the first limits
+// (release 103: 0.08 up, 1.35 straight down) open only while somebody is higher off the ground than any plain jump goes; they ease shut after
+const OPEN = { up: 0.08, down: 1.35, ease: 0.45 };
 function headAt(dist) {
   const [a, b, c] = FRAME, x = Math.log(clampR(dist, LIM.dist)), xa = Math.log(a.d), xb = Math.log(b.d), xc = Math.log(c.d);
   const m1 = (b.head - a.head) / (xb - xa), m2 = (c.head - b.head) / (xc - xb);
@@ -57,20 +61,24 @@ const IN = {
 const clampR = (v, [a, b]) => Math.max(a, Math.min(b, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 
-export function createCameraRig({ W, P, M, camera, opt }) {
+export function createCameraRig({ W, P, M, camera, opt, aloft }) {
   const THREE_V = camera.position.constructor, THREE_Q = camera.quaternion.constructor;
   const probe = camera.clone(), pv = new THREE_V();      // (the indoor camera's own measuring copy: it never touches the real camera)
   // ================================================================== OUTDOOR: the player's own view (gestures only)
   const user = { yaw: 0.0, pitch: CAMERA_PRESETS.outdoor.pitch, dist: CAMERA_PRESETS.outdoor.dist };
   const cur = { dist: user.dist, pitch: user.pitch, yaw: 0 };
+  const tilt = [LIM.pitch[0], LIM.pitch[1]];      // (release 162) the tilt allowed right now
   let camY = null;
   const sens = () => (opt && opt.camSens) || 1;
   const outdoor = {
     // (the owner, 3 Dec 2026: swipe down: camera up; swipe up: down; swipe left: right; swipe right: left)
-    rotate(dx, dy) { user.yaw -= dx * 0.008 * sens(); user.pitch = clampR(user.pitch + dy * 0.006 * sens(), LIM.pitch); },
+    rotate(dx, dy) { user.yaw -= dx * 0.008 * sens(); user.pitch = clampR(user.pitch + dy * 0.006 * sens(), tilt); },
     zoom(f) { user.dist = clampR(user.dist * f, LIM.dist); },        // pinch in (f > 1): zoom out; out: in
     turn(a) { user.yaw += a; },
     pose(dt, out) {                                                   // where the outdoor camera is this frame
+      const air = aloft ? aloft() : null, e = 1 - Math.exp(-dt / OPEN.ease);
+      tilt[0] += ((air && air.them ? OPEN.up : LIM.pitch[0]) - tilt[0]) * e; tilt[1] += ((air && air.me ? OPEN.down : LIM.pitch[1]) - tilt[1]) * e;
+      user.pitch = clampR(user.pitch, tilt);      // once nobody is up there, the view glides back inside the usual limits
       cur.dist = user.dist; cur.pitch = user.pitch; cur.yaw = user.yaw;
       const floor = P.floor != null ? P.floor : W.heightAt(P.x, P.y);
       camY = camY == null ? floor : camY + (floor - camY) * (1 - Math.exp(-dt / 0.12));

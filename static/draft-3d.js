@@ -7,7 +7,7 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=24';
+import { createCameraRig } from '/static/draft-camera.js?v=25';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=6';      // (release 137)
@@ -170,6 +170,8 @@ export function start(ctx) {
   const trail = createTrail({ THREE, scene, camera });
   // (release 139, the owner's) where her crows come down she comes too, a step short of whoever stands there
   const feet = (p) => (p.e.other ? p.e.z || 0 : p.e.up || 0);
+  // (release 162) who is flying or hovering: higher off the ground under them than any plain jump goes (1.14 m); the camera opens its limits for it
+  const ALOFT = 1.3, aloft = () => ({ me: (P.z || 0) > ALOFT, them: [...crowd.values(), target, mate, enemy].some((q) => q && q.done && q.root.parent && feet(q) - W.heightAt(q.e.x, q.e.y) > ALOFT) });
   function warp(by, x, y, dx, dy) {
     if (!by.model) return; crows.puff(by.e.x, feet(by), by.e.y, by.size); by.warp = { t: 0, x: by.e.x, y: by.e.y, px: by.e.x, py: by.e.y };
     if (by !== people[0]) return; const q = foes().filter((f) => Math.hypot(f.e.x - x, f.e.y - y) < 0.8)[0]; if (q) { x = q.e.x - dx * 0.8; y = q.e.y - dy * 0.8; } ctx.onWarp(x, y, dx, dy);
@@ -560,7 +562,7 @@ export function start(ctx) {
   // ------------------------------------------------------------------ the camera: turned by dragging, Q and E; zoomed by pinching or the wheel
   // (release 82) the camera rig (draft-camera.js, Indoor Camera Tutorials IC01-IC10): presets by room, smooth moves,
   // collision; `cam` stays as the old handle (yaw, pitch, dist: the player's outdoor view; setting them moves at once)
-  const rig = createCameraRig({ W, P, M: 0.68, camera, opt });
+  const rig = createCameraRig({ W, P, M: 0.68, camera, opt, aloft });
   const cam = {
     get yaw() { return rig.yaw; }, set yaw(v) { rig.snap({ yaw: v }); },
     get pitch() { return rig.user.pitch; }, set pitch(v) { rig.snap({ pitch: v }); },
