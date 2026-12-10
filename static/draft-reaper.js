@@ -127,7 +127,7 @@ export function createReaper({ THREE }) {
     rot(C1, up, FWD); const yaw = Math.atan2(C1[0], C1[2]), dy = fresh || s.yaw === null ? 0 : Math.atan2(Math.sin(yaw - s.yaw), Math.cos(yaw - s.yaw)); s.yaw = yaw; if (dt > 0) s.spin = (s.spin || 0) + (mid(Math.abs(dy) / dt / 11, 0, 1) - (s.spin || 0)) * (1 - Math.exp(-dt * (Math.abs(dy) / dt > 3 ? 16 : 5)));
     if (Math.abs(dy) > 0.0005) for (const name in s.layers) { const a = dy * (name === 'bag' ? 0.9 : s.layers[name].C.hair ? 0.6 : 0.9), co = Math.cos(a), si = Math.sin(a); for (const col of s.layers[name].cols) for (const J of col) { const x = J.x[0] - hips.p[0], z = J.x[2] - hips.p[2], a0 = J.v[0], a2 = J.v[2]; J.x[0] = hips.p[0] + x * co + z * si; J.x[2] = hips.p[2] - x * si + z * co; J.v[0] = a0 * co + a2 * si; J.v[2] = a2 * co - a0 * si; } }
     const spin = s.spin || 0;
-    s.t += dt; const hit = p.hit && p.hit.mv === 'attack_power' ? p.hit.t : -1, wild = hit >= 0 ? sm(0.12, 0.6, hit) * (1 - sm(1.3, 1.95, hit)) : 0; s.wild += (wild - s.wild) * (1 - Math.exp(-dt * 9)); const wl = s.wild, rush = mid(-s.vel[1], 0, 4);
+    s.t += dt; const hit = p.hit && p.hit.mv === 'attack_power' ? p.hit.t : -1, wild = hit >= 0 ? sm(0.12, 0.6, hit) * (1 - sm(1.3, 1.95, hit)) : 0; s.wild += (wild - s.wild) * (1 - Math.exp(-dt * 9)); const wl = s.wild, rush = mid(-s.vel[1], 0, 4), sp = Math.hypot(s.vel[0], s.vel[2]), fly = mid((sp - 3) / 4, 0, 1) * (1 - mid(wl * 3, 0, 1));      // fly (release 159): how fast she runs; her hair, ribbons and skirts stream back
     // the bag at her side presses the skirt in a little
     const hb = s.body.hand_R.p, hc = s.at.hips.p; C1[0] = hb[0] - hips.p[0]; C1[1] = hb[1] - hips.p[1]; C1[2] = hb[2] - hips.p[2]; Qi.copy(up).invert(); rot(C2, Qi, C1); const bx = C2[0] + hc.x, by = C2[1] + hc.y - 0.3, bz = C2[2] + hc.z - 0.03, bw = lerp(by, SKY, SKW) + 0.035, br = Math.hypot(bx, bz * (bw / (bw + 0.1)));
     const pr = wl > 0.1 || weapon > 0.5 || by > 0.1 ? 0 : mid(bw - br, 0, 0.06); s.press = s.press === undefined || fresh ? pr : s.press + (pr - s.press) * (1 - Math.exp(-dt * 14)); const ba = Math.atan2(bx, bz);
@@ -154,6 +154,7 @@ export function createReaper({ THREE }) {
               else if (name !== 'bag') { const y = (name === 'st' ? 0.22 : name === 'sm' ? 0.17 : name === 'su' ? 0.11 : 0.13) * a * (1 + 0.4 * Math.sin(f * 0.7)); T[0] += col.w[0] * y; T[1] += 0.4 * y; T[2] += col.w[2] * y; }
             }
             if (spin > 0.01 && (skirt || name === 'sm' || name === 'st' || name === 'sp')) { const y = spin * (name === 'st' ? 0.09 : name === 'sm' ? 0.12 : 0.18) * J.L; T[0] += col.w[0] * y; T[1] += 0.3 * y; T[2] += col.w[2] * y; }
+            if (fly > 0.01 && name !== 'bag' && name !== 'jb') { const y = fly * (FLY[name] || 0.2) * J.L * (0.55 + 0.45 * j) * (1 + 0.22 * Math.sin(s.t * 8.2 + c * 1.3 - j * 1.2)); T[0] -= (s.vel[0] / sp) * y; T[2] -= (s.vel[2] / sp) * y; T[1] += (hair ? 0.3 : 0.12) * y; }
             if (rush > 0 && !hair && name !== 'bag') { const y = rush * 0.045 * J.L * (1 + j); T[0] += col.w[0] * y; T[2] += col.w[2] * y; }
             if (s.press > 0.001 && (name === 'su' || name === 'sm' || name === 'st')) { const da = Math.abs(Math.atan2(Math.sin(col.ang - ba), Math.cos(col.ang - ba))), y = J.rest[1], f = s.press * (1 - sm(0.25, 0.95, da)) * sm(by - 0.42, by - 0.12, y) * (1 - sm(by + 0.12, by + 0.26, y)), f0 = j ? col[j - 1].pr : 0; J.pr = f; T[0] -= col.w[0] * (f - f0); T[2] -= col.w[2] * (f - f0); } else J.pr = 0;
             const tl = J.L / Math.hypot(T[0], T[1], T[2]); J.g[0] = H[0] + T[0] * tl; J.g[1] = H[1] + T[1] * tl; J.g[2] = H[2] + T[2] * tl;
@@ -231,6 +232,7 @@ export function createReaper({ THREE }) {
     // and between its own joints, wherever the inner one bends
     const Y = I.cols[I0].y; for (let m = 1; m < Y.length; m++) for (let j = 0; j < col.length; j++) if (Y[m] < col.y[j] - 0.01 && Y[m] > col.y[j + 1] + 0.01) { const t = (col.y[j] - Y[m]) / (col.y[j] - col.y[j + 1]), a = (j ? e(col[j - 1]) : 0) * (1 - t) + e(col[j]) * t; under(DV, I, Y[m]); const g = DV[0] * w[0] + DV[2] * w[2] - inn - a; if (g > 0 && inn < 0.5) { if (j) { out(col[j - 1], g); out(col[j], g); } else out(col[j], g / Math.max(t, 0.5)); } }
   }
+  const FLY = { hb: 0.85, hs: 0.7, hl: 0.35, bw: 0.6, rt: 0.4, rl: 0.25, pe: 0.3, st: 0.42, sm: 0.34, sp: 0.36, su: 0.2 };      // how far each part streams back when she runs
   const FWD = [0, 0, 1], V1 = [0, 0, 0], Y1 = new THREE.Vector3(0, 1, 0), O2 = [0, 0, 0], M1 = [0, 0, 0], Qp = new THREE.Quaternion(), Qn = new THREE.Quaternion(), Qi = new THREE.Quaternion(), C1 = [0, 0, 0], C2 = [0, 0, 0];
   const lerp = (x, X, F) => { if (x <= X[0]) return F[0]; for (let i = 1; i < X.length; i++) if (x <= X[i]) return F[i - 1] + ((F[i] - F[i - 1]) * (x - X[i - 1])) / (X[i] - X[i - 1]); return F[F.length - 1]; };
   // hair never into her back, shoulders or chest (the model's own numbers: up, and how far back or forward she is there)

@@ -623,7 +623,9 @@
   // of it is gone (until the next patch, when that is the end of them)
   const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, bars = new Map(), myBar = $('dgHealth'), aimEl = $('dgAim');
   P.hp = FULL; P.hurtT = 99; P.down = false;
-  function hurt(u, d, id) { if (u === P) { if (P.down) return; stopHeal(); } u.hp = Math.max(0, u.hp - d * takes(id)); u.hurtT = 0; }
+  // (release 159, the owner) while Kurohime's scythe is out her defense is 30% higher: what reaches her is divided by 1.3
+  const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / 1.3 : 1);
+  function hurt(u, d, id) { if (u === P) { if (P.down) return; stopHeal(); } u.hp = Math.max(0, u.hp - d * takes(id) * guard(u)); u.hurtT = 0; }
   function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
   function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
   function mendMine(dt) { P.hurtT += dt; if (P.hp <= 0) P.down = true; if (P.down && P.hurtT > 2) { P.hp = Math.min(FULL, P.hp + 45 * dt); if (P.hp >= FULL) P.down = false; } }
@@ -690,8 +692,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=87');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=90');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit

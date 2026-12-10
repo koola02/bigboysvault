@@ -52,6 +52,16 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, m
     });
   }
   const calls = new Map(), flocks = [], moons = [];
+  // (release 159, the owner: "add more dark aura") while her power is on, black-violet smoke climbs round her from her feet and a dark
+  // ring turns on the ground under her; it goes with her when she comes out of her shadow, and thins away a second after
+  const auras = new Map(), AURA = 18;
+  function aura(p, dt, onNow) {
+    let a = auras.get(p); if (!a && !onNow) return; if (!a) { a = { k: 0, t: 0, ring: cloth('circle'), ring2: cloth('circle'), wisps: Array.from({ length: AURA }, (_, i) => { const m = sprite('mist', 9); m.material.color.set(i % 3 ? 0x1b0d26 : 0x3a1c52); return { m, a: (i / AURA) * 6.283 + rnd(-0.2, 0.2), r: rnd(0.24, 0.42), ph: i / AURA + rnd(0, 0.05), sp: rnd(0.45, 0.7), s: rnd(0.8, 1.2) }; }) }; a.ring.material.color.set(0x2a1240); a.ring2.material.color.set(0x120818); auras.set(p, a); }
+    a.k += ((onNow ? 1 : 0) - a.k) * (1 - Math.exp(-dt * (onNow ? 5 : 1.6))); a.t += dt; const e = p.e, g = e.other ? e.z || 0 : e.up || 0, S = p.size / 1.25, k = a.k;
+    for (const w of a.wisps) { const h = (a.t * w.sp + w.ph) % 1, an = w.a + a.t * 0.9 + h * 1.6, r = w.r * S * (1.1 - 0.45 * h) * (0.8 + 0.2 * k), x = e.x + Math.cos(an) * r, z = e.y + Math.sin(an) * r; w.m.position.set(x, g + (0.05 + 1.25 * h) * p.size - drop(x, z), z); w.m.scale.setScalar((0.5 + 0.55 * Math.sin(Math.PI * h)) * w.s * S); w.m.material.rotation = w.a + a.t * 0.7; w.m.material.opacity = 0.8 * k * Math.sin(Math.PI * h) ** 0.8 * clearOf(w.m.position); }
+    spread(a.ring, e.x, e.y, 1.9 * S * (0.7 + 0.3 * k), a.t * 1.1); spread(a.ring2, e.x, e.y, 1.25 * S, -a.t * 1.6); a.ring.material.opacity = 0.75 * k; a.ring2.material.opacity = 0.6 * k;
+    if (k < 0.01 && !onNow) { for (const o of [a.ring, a.ring2]) o.geometry.dispose(); away(a.ring, a.ring2, ...a.wisps.map((w) => w.m)); auras.delete(p); }
+  }
   // (release 131, the owner: "The crow power effect should come from inside the bag she's carrying") the bag's mouth opens dark, smoke wells
   // up out of it, and one crow after another comes out of it, rises over it and goes round her
   const mp = new THREE.Vector3();
@@ -102,6 +112,8 @@ export function createCrows({ THREE, scene, camera, maxAniso, land, drop, aim, m
       const act = p.body && p.acts && p.acts[MOVE], t = act && p.hit && p.hit.mv === MOVE ? p.hit.t : -1, c = calls.get(p);
       if (t >= 0 && t < SEND) call(p, t, dt); else if (c && t >= SEND) send(p, c);
     }
+    for (const p of mine) aura(p, dt, !!(p.hit && p.hit.mv === MOVE && p.model && p.model.visible !== false && !p.warp));
+    for (const [p] of auras) if (!mine.includes(p)) aura(p, people.includes(p) ? dt : 10, false);
     for (const [p, c] of calls) if (!(p.hit && p.hit.mv === MOVE && people.includes(p))) { c.k -= dt * 4; for (const o of [c.ring, ...c.mist]) o.material.opacity *= Math.max(0, c.k); if (c.k <= 0) { away(c.ring, ...c.mist); calls.delete(p); } }
     for (let i = flocks.length - 1; i >= 0; i--) {
       const s = flocks[i]; s.t += dt; const lead = mid(s.t / s.fly), [lx, ly, lz] = DIRN(s, lead);

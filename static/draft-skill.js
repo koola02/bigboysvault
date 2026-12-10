@@ -1,7 +1,7 @@
 // The second skills (release 140, the owner: "a second skill ... weaker attack than the super and shorter cooldown 15 secs"). Kaede's gun
 // becomes a laser for five seconds; Felis goes down like a cat, her legs swell, and she springs three times as high and far; the Reaper's bag
 // turns into a scythe for five seconds. Each begins with its own move (attack_laser, attack_pounce, attack_reap1), so the other players see it.
-import { PALM } from '/static/draft-basic.js?v=4';
+import { PALM } from '/static/draft-basic.js?v=5';
 const DIR = '/static/draft-skill/', V = 1;
 // the laser: from when to when (its move's own seconds), how often it burns
 export const LASER = { on: 0.42, off: 5.42 };
@@ -68,7 +68,7 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   const O = new THREE.Vector3(), D = new THREE.Vector3(), Tp = new THREE.Vector3(), X = new THREE.Vector3();
   function stepScythe(p, s, dt) {
     if (!s.g) { takeScythe(p, s); }
-    if (!s.trail) { s.trail = { air: basic.fx.makeAir(0.75), floor: basic.fx.makeFloor(), pts: [], o: 0, spin: 0, dir: 1 }; if (warm) warm([s.trail.air, s.trail.floor]); }
+    if (!s.trail) { s.trail = { air: basic.fx.makeAir(1), floor: basic.fx.makeFloor(), pts: [], o: 0, spin: 0, dir: 1 }; if (warm) warm([s.trail.air, s.trail.floor]); }
     const K = p.hit && /^attack_reap/.test(p.hit.mv), t = K ? p.hit.t : -1, dir = K && p.hit.mv === 'attack_reap2' ? -1 : 1, T = s.trail;
     if (s.hit !== p.hit) { s.hit = p.hit; s.was = -1; if (K) { if (s.left <= 0 && s.k < 0.5) { s.left = REAP.long; puff(p); } T.o = 1; T.dir = dir; T.spin = wrap(p.yaw) / 6.2831853; T.fx = p.e.x; T.fz = p.e.y; fx.layFloor(T.floor, T.fx, T.fz, REAP.round); } }
     const was = s.left > 0; s.left = Math.max(0, s.left - dt); const held = s.left > 0 || K; if (was && !held) puff(p); if (s.held && !held && !was) puff(p); s.held = held;
@@ -87,12 +87,12 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
         s.roll = (s.roll || 0); s.roll += wrap(1.35 + wrap(roll - 1.35) * big - s.roll) * (1 - Math.exp(-dt * 30)); const z = Math.max(0.01, k) * (1 + 0.16 * big); s.g.matrix.copy(s.seat2).multiply(M2.makeRotationX(s.roll)).scale(v.setScalar(z)); s.g.matrixWorldNeedsUpdate = true;
         if (big > 0.2 && t < 0.52) {
           s.g.updateWorldMatrix(true, true); Tp.set(1.35, 0, 0).applyMatrix4(s.g.matrixWorld); p.root.getWorldPosition(O); O.y = Tp.y; D.copy(Tp).sub(O); D.y = 0; D.normalize(); const far = new THREE.Vector3().copy(O).addScaledVector(D, REAP.round - 0.08), near = new THREE.Vector3().copy(O).lerp(far, 0.6); for (const z of [far, near]) z.y = Math.max(z.y, land(z.x, z.z) + 0.2); T.pts.push([far, near, 0]); if (T.pts.length > fx.N) T.pts.shift();
-          if (Math.random() < dt * 60) fx.bit(fx.tex.wisp, far.x, far.y + rnd(-0.15, 0.15), far.z, rnd(-0.4, 0.4), rnd(0, 0.5), rnd(-0.4, 0.4), rnd(0.3, 0.6), rnd(0.2, 0.42));
+          for (let n = 0, m = Math.floor(dt * 130 + Math.random()); n < m; n++) { const f = rnd(0.55, 1); fx.bit(fx.tex.wisp, near.x + (far.x - near.x) * f, far.y + rnd(-0.2, 0.2), near.z + (far.z - near.z) * f, rnd(-0.4, 0.4), rnd(0, 0.6), rnd(-0.4, 0.4), rnd(0.35, 0.75), rnd(0.22, 0.5)); }      // (release 159) more dark smoke off the blade
         }
         if (!K && Math.random() < dt * 14) { v.set(rnd(0.3, 1.3), rnd(-1.2, 0.1), 0).applyMatrix4(s.g.matrixWorld); fx.bit(fx.tex.wisp, v.x, v.y, v.z, rnd(-0.15, 0.15), rnd(0.1, 0.4), rnd(-0.15, 0.15), rnd(0.4, 0.7), rnd(0.1, 0.24)); }
       }
     }
-    if (K && t >= REAP.hit && s.was < REAP.hit) onReap(p); s.was = t; fx.drawAir(T, dt);
+    if (K && t >= REAP.hit && s.was < REAP.hit) onReap(p); s.was = t; fx.drawAir(T, dt, 0.42);      // (release 159) its shadow in the air stays longer
     T.o = K && t < 0.36 ? 1 : Math.max(0, T.o - dt / 0.36); if (T.o > 0 && Math.hypot(p.e.x - T.fx, p.e.y - T.fz) > 0.05) { T.fx = p.e.x; T.fz = p.e.y; fx.layFloor(T.floor, T.fx, T.fz, REAP.round); } const U = T.floor.material.uniforms; U.uO.value = 0.55 * T.o * (K ? soft(0.02, 0.16, t) : 1); U.uA.value = T.spin + T.dir * Math.max(0, t) * 1.4; U.uT.value += dt; T.floor.visible = U.uO.value > 0.01;
   }
   // ------------------------------------------------------------------ Felis: her legs
