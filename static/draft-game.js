@@ -436,6 +436,7 @@
   function resize() {
     const w = innerWidth, h = innerHeight, tall = h > w; turn = !phone.matches || w === h ? 0 : opt.screen === 'landscape' ? (tall ? 1 : 0) : (tall ? 0 : -1);
     const de = document.documentElement; de.classList.toggle('dg-cw', turn > 0); de.classList.toggle('dg-ccw', turn < 0);
+    { const gw = turn ? h : w, gh = turn ? w : h; de.classList.toggle('dg-wide', gw >= gh); de.classList.toggle('dg-short', gh <= 480); }   // (release 158) the game's own shape, for its looks
     Object.assign(dgEl.style, turn ? { inset: 'auto', width: `${h}px`, height: `${w}px`, left: turn > 0 ? `${w}px` : '0px', top: turn > 0 ? '0px' : `${h}px`, transformOrigin: '0 0', transform: `rotate(${turn * 90}deg)` } : { inset: '', width: '', height: '', left: '', top: '', transformOrigin: '', transform: '' });
     VW = turn ? h : w; VH = turn ? w : h; if (view3d) view3d.resize(VW, VH);
   }
@@ -596,7 +597,7 @@
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
-    $('dgGreets').hidden = !list.length;
+    $('dgGreets').hidden = true;   // (release 158, the owner: "Remove the emoji button")
     for (const [id, label, face] of list) {
       const b = el('button', 'dg-emo-b'), pic = el('span', 'dg-emo-pic'), k = names.indexOf(face); b.type = 'button'; b.dataset.emo = id;
       if (!names.includes('happy')) { if (c.face) { pic.style.backgroundImage = `url(${c.face})`; pic.style.backgroundSize = 'cover'; } }   // (release 107) no drawn feelings: the close-up
