@@ -165,10 +165,10 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 /// option for me to edit their name and height". Kaede and Russ Guy1 (release 107) are 3D models; the others are still pictures from five sides
 /// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
 const PEOPLE: [(&str, &str, u32, [&str; 5]); 10] = [
-    ("kaede", "Kaede Tachibana", 0, ["down", "none", "none", "none", "none"]),
-    ("russguy", "Russ Guy1", 0, ["down", "none", "none", "none", "none"]),
-    ("felis", "Felis", 0, ["down", "none", "none", "none", "none"]),
-    ("reaper", "Mourning Reaper", 0, ["down", "none", "none", "none", "none"]),
+    ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
+    ("russguy", "Uzuke", 0, ["down", "none", "none", "none", "none"]),
+    ("felis", "Sora", 0, ["down", "none", "none", "none", "none"]),
+    ("reaper", "Kurohime", 0, ["down", "none", "none", "none", "none"]),
     ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
     ("heroine", "Chic Heroine", 294, ["down", "down-right", "left", "up", "right"]),
     ("fogland", "Fogland Schoolboy", 264, ["down", "down-left", "left", "up", "right"]),
@@ -197,6 +197,8 @@ fn steps(id: &str) -> (f64, f64) {
         _ => KAEDE_STEPS,
     }
 }
+/// Names the game's own people had before release 157; one still kept in the menu shows as the new name.
+const RETIRED: [(&str, &str); 6] = [("kaede", "Kaede Tachibana"), ("russguy", "Russ Guy1"), ("felis", "Felis"), ("reaper", "Mourning Reaper"), ("reaper", "Reaper"), ("felis", "Miss Felis")];
 /// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
 const PEOPLE_KEY: &str = "draft_people";
 
@@ -227,8 +229,8 @@ fn people(edits: &Edits) -> Vec<Asset> {
         .iter()
         .map(|&(id, name, w, dirs)| {
             let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: if id == "russguy" { 1.324 } else { 1.25 } });
-            // (release 125) her full name, also where the menu had kept the old one along with a height
-            let p = if id == "kaede" && p.name == "Kaede" { Person { name: name.into(), ..p } } else { p };
+            // (release 157, the owner's table, 10 Dec 2026: Kaede, Uzuke, Sora, Kurohime) a name the menu kept from before is the new one now
+            let p = if RETIRED.iter().any(|&(i, old)| i == id && p.name.eq_ignore_ascii_case(old)) { Person { name: name.into(), ..p } } else { p };
             let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");
             Asset {
                 id: id.into(),
@@ -501,7 +503,7 @@ mod tests {
         marcuru_rs::blocks::set_setting(&c, KEY, r#"{"assets":[{"id":"kai1","kind":"character","name":"Kai","url":"/uploads/dg-k.png","size":1.3,"face":"https://elsewhere/x.png"},{"id":"t","kind":"tree","url":"/uploads/dg-t.png"}]}"#).unwrap();
         let all = roster(&c).unwrap().assets;
         assert_eq!(all.len(), PEOPLE.len() + 2);
-        assert_eq!((all[0].name.as_str(), all[0].size, all[0].url.as_str()), ("Kaede Tachibana", 1.25, ""));
+        assert_eq!((all[0].name.as_str(), all[0].size, all[0].url.as_str()), ("Kaede", 1.25, ""));
         assert!(all[0].model.starts_with("/static/draft-people/kaede.glb?v="));
         assert!(all[PEOPLE.len()].face.is_empty(), "an uploaded character has no close-up of its own");
         assert!(FACES.iter().all(|f| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("static/draft-people/{f}-face.webp")).exists()));
@@ -520,7 +522,9 @@ mod tests {
         assert!(!set_person(&c, "nobody", &new("No", 1.0).unwrap()).unwrap());
         let all = roster(&c).unwrap().assets;
         let of = |id: &str| all.iter().find(|a| a.id == id).map(|a| (a.name.clone(), a.size)).unwrap();
-        assert_eq!(of("felis"), ("Miss Felis".into(), 1.213));
+        assert_eq!(of("felis"), ("Sora".into(), 1.213), "an old name gives way to the new");
+        assert!(set_person(&c, "felis", &new("Sora Two", 1.2132).unwrap()).unwrap());
+        assert_eq!(roster(&c).unwrap().assets.iter().find(|a| a.id == "felis").unwrap().name, "Sora Two");
         assert_eq!(of("kai1"), ("Kai Arden".into(), 1.206));
         assert_eq!(load(&c).unwrap().assets.len(), 2, "the game's own people never end up in the library");
     }

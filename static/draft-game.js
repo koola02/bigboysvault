@@ -339,7 +339,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=5').then((m) => { STATS = m; }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=6').then((m) => { STATS = m; }).catch((err) => console.error(err));
   const takes = (id) => (STATS ? STATS.taken(id) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
@@ -496,7 +496,8 @@
   function stopTurn() { if (turning && view3d) view3d.show(null); turning = null; $('dgMenu').classList.remove('one'); }
   const svg = (box, d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="${box}" aria-hidden="true"><path d="${d}"/></svg>`; return t.content.firstChild; };
   const STAT_HUE = { health: '#4ade80', attack: '#f87171', power: '#f59ac8', defense: '#7fb2ff', speed: '#f2c45a' }, HUE = { kaede: '#ff9ccf', reaper: '#7a5cff', russguy: '#ff8a4c', felis: '#7dffb0', ray: '#ffffff' };
-  const KIND_PIC = { Assassin: 'M20 4l-2 7-7 7-3-3 7-7zM6 13l5 5M8 16l-4 4', Attacker: 'M20 4l-9.500 9.500M20 4h-4l-8 8M20 4v4l-8 8M6 11l7 7M8.500 15.500L4 20', Support: 'M12 20C6 15.800 3 12.600 3 9c0-2.700 2-4.700 4.600-4.700C9.400 4.300 11 5.200 12 6.700c1-1.500 2.600-2.400 4.400-2.400C19 4.300 21 6.300 21 9c0 3.600-3 6.800-9 11z', Tank: 'M12 3l7.500 2.600v5.800c0 4.600-3.100 8-7.500 9.600-4.400-1.600-7.500-5-7.500-9.600V5.600z' };
+  const KIND_PIC = { Assassin: 'M20 4l-2 7-7 7-3-3 7-7zM6 13l5 5M8 16l-4 4', Attacker: 'M20 4l-9.500 9.500M20 4h-4l-8 8M20 4v4l-8 8M6 11l7 7M8.500 15.500L4 20', Support: 'M12 20C6 15.800 3 12.600 3 9c0-2.700 2-4.700 4.600-4.700C9.400 4.300 11 5.200 12 6.700c1-1.500 2.600-2.400 4.400-2.400C19 4.300 21 6.300 21 9c0 3.600-3 6.800-9 11z', Tank: 'M12 3l7.500 2.600v5.800c0 4.600-3.100 8-7.500 9.600-4.400-1.600-7.500-5-7.500-9.600V5.600z',
+    Marksman: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 6.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 1 0 0-11zM12 11v2', Fighter: 'M4 20l9-9M13 11l2-5 5-2-2 5-5 2zM6 14l4 4M3 21l2-2', Mage: 'M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM18 15l.8 2.200L21 18l-2.200.8L18 21l-.8-2.200L15 18l2.200-.8z' };   // (release 157) the owner's roles
   // (the owner's order: the back arrow at the left, the picture, the name, the type, the stats, the super power)
   function showOne(c) {
     showChars(); editing = c; $('dgMenu').classList.add('one');
@@ -688,7 +689,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=86');
+      const mod = await import('/static/draft-3d.js?v=87');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

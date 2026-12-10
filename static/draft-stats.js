@@ -2,14 +2,25 @@
 // speed is what everybody had before. `art` is the super power's name, `does` what it
 // does besides the damage (or, where it doesn't hurt, the healing) that goes by the Power stat.
 // Whoever isn't listed yet has no stats to show and plays as before.
+// (release 157, the owner's table, 10 Dec 2026) each role has its own base stats, and each character takes their role's: attack is Basic Attack, power is Skills
+// Damage (the super and the second skill)
+export const ROLES = {
+  Marksman: { health: 5, defense: 5, speed: 5, attack: 6, power: 6 },
+  Mage: { health: 5, defense: 5, speed: 5, attack: 4, power: 7 },
+  Support: { health: 7, defense: 6, speed: 4, attack: 3, power: 5 },
+  Assassin: { health: 4, defense: 4, speed: 7, attack: 5, power: 7 },
+  Fighter: { health: 6, defense: 6, speed: 5, attack: 5, power: 6 },
+  Tank: { health: 8, defense: 8, speed: 4, attack: 3, power: 4 },
+};
+const as = (role, o) => ({ kind: [role], ...ROLES[role], ...o });
 export const STATS = {
-  kaede: { kind: ['Attacker'], health: 6, attack: 5, power: 8, defense: 5, speed: 5, art: 'Eternal Lotus Bloom', hurts: 1, does: '' },
-  russguy: { kind: ['Tank', 'Attacker'], health: 7, attack: 6, power: 7, defense: 8, speed: 4, art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' },
-  felis: { kind: ['Support'], health: 8, attack: 5, power: 8, defense: 8, speed: 6, art: 'Nine Lives Blessing', hurts: 0, gives: '60% Healing For A Teammate', does: 'Nearly Stops An Enemy, Then Stuns For 1 Second' },
-  reaper: { kind: ['Assassin'], health: 5, attack: 8, power: 9, defense: 5, speed: 9, art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' },
+  kaede: as('Marksman', { art: 'Eternal Lotus Bloom', hurts: 1, does: '' }),
+  russguy: as('Fighter', { art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' }),
+  felis: as('Assassin', { art: 'Nine Lives Blessing', hurts: 0, gives: '60% Healing For A Teammate', does: 'Nearly Stops An Enemy, Then Stuns For 1 Second' }),
+  reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
   ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
 };
-export const SHOWN = [['health', 'Health'], ['attack', 'Attack'], ['power', 'Power'], ['defense', 'Defense'], ['speed', 'Speed']];
+export const SHOWN = [['health', 'Health'], ['defense', 'Defense'], ['speed', 'Speed'], ['attack', 'Basic Attack'], ['power', 'Skills Damage']];
 // how hard somebody hits, by weapon or by super power
 export const might = (id, power) => { const s = STATS[id]; return s ? 0.75 + 0.05 * (power ? s.power : s.attack) : 1; };
 export const POWER = 35, powerOf = (id) => Math.round(POWER * might(id, true));
