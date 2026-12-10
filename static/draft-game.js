@@ -228,7 +228,7 @@
   // (release 145, the owner: "1 second delay after 3 basic") a short rest after every third basic attack, and a moment ("miliseconds") after each; left alone a moment, they are counted afresh (the samurai's own, as they were)
   // (release 156, the owner: "removed 1 second delay after 3 attacks. Instead raise the delay on each basic attack a bit"; not the samurai's) 0.2 s became 0.35 s, and no long rest
   const EACH_REST = 0.35, THREE_REST = EACH_REST; let basics = 0, rest = 0, idle = 0, long = false;
-  let aimed = false, hopped = false, askFor = 0, powerIn = 0, mode = 'basic', armed = false, cuts = false, cutN = 0, cutT = 0, cutS = '';
+  let hopped = false, askFor = 0, powerIn = 0, mode = 'basic', armed = false, cuts = false, cutN = 0, cutT = 0, cutS = '';
   // (releases 151 and 154) the samurai's combos: one standing, one running, one leap out of a jump; held, the button makes the heavy attack by itself.
   // STEPS: the step each standing cut takes: from and to (seconds), and how far (of his own measure). LUNGE: how long the whole of him is in a running cut
   const COMBO = { stand: ['cut1', 'cut2', 'cut3', 'cut4', 'cut5'], run: ['dash1', 'dash2', 'dash3'] }, STEPS = { attack_cut1: [0.117, 0.2, 0.55], attack_cut2: [0.108, 0.2, 0.62], attack_cut3: [0.108, 0.207, 0.55], attack_cut4: [0.143, 0.223, 0.8], attack_cut5: [0.19, 0.273, 0.9] };
@@ -258,8 +258,9 @@
   const atk = { id: null, el: null, what: '', x: 0, y: 0, far: 0, px: 0, py: 0, dx: 0, dy: 0 }, SLACK = 6;
   const ready1 = (what) => (what === 'power' ? powerIn <= 0 : what === 'skill' ? skillIn <= 0 && !!SKILLS[P.c.id] : true);
   // (release 164, the owner: "it shouldn't hit the front screen but whatever he's facing, apply the same logic for the rest of his moves") the samurai's
-  // cuts go the way he faces; only a button dragged first (which turns the view, so the aim) sends them where the view looks
-  function ask(what, aim) { if (!ready1(what) || (hopped && askFor > 0)) return; mode = what; askFor = 0.8; aimed = !!aim; }
+  // cuts go the way he faces (release 165, the owner: "still attacking the front of the screen when i'm rotating the camera using the attack joystick ... it releases
+  // on character or movement stick front"): turning the view with the button doesn't turn him; only his super goes to the mark
+  function ask(what) { if (!ready1(what) || (hopped && askFor > 0)) return; mode = what; askFor = 0.8; }
   function aims(el, what) {
     const leans = (x, y) => { el.style.setProperty('--ax', `${x.toFixed(1)}px`); el.style.setProperty('--ay', `${y.toFixed(1)}px`); el.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ''; };
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); Object.assign(atk, { held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0 }); el.classList.add('on'); });
@@ -270,7 +271,7 @@
       el.classList.remove('on'); el.classList.add('aim'); if (view3d) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
     });
-    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent) { aimed = atk.far >= SLACK; if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else ask(what, aimed); stepAttack(0); } };
+    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent) { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else ask(what); stepAttack(0); } };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
     el.addEventListener('click', (e) => { if (e.detail === 0) ask(what); });
   }
@@ -285,7 +286,7 @@
     { const held = cuts && atk.id != null && atk.what === 'basic' && !atk.spent && view3d, down = !(P.z > 0) && !(P.vz > 0) && !P.slam, able = !(P.busy > 0) && !(P.stun > 0) && down; letGo = Math.max(0, letGo - dt);
       if (held && atk.far < STILL) atk.held += dt;
       if (held && !P.poise && atk.held >= HOLD && atk.far < STILL && able && view3d.attack('attack_poise', true)) { P.poise = true; askFor = 0; P.step = P.lunge = null; P.commit = 0; if (net) net.emote('attack_poise'); }
-      if (letGo > 0 && able && cuts && view3d) { const s = view3d.attack('attack_heavy', !aimed); if (s) { letGo = 0; P.poise = false; askFor = 0; P.busy = s; didCut('attack_heavy'); if (net) net.emote('attack_heavy'); } }
+      if (letGo > 0 && able && cuts && view3d) { const s = view3d.attack('attack_heavy', true); if (s) { letGo = 0; P.poise = false; askFor = 0; P.busy = s; didCut('attack_heavy'); if (net) net.emote('attack_heavy'); } }
       if (P.poise && !(letGo > 0) && (!held || P.stun > 0)) { P.poise = false; if (P.stun > 0) atk.spent = true; if (view3d) view3d.calm(); if (net) net.emote('neutral'); } }
     // and in the air, held, the heavy one out of a jump
     if (cuts && atk.id != null && atk.what === 'basic' && !atk.spent && atk.far < STILL && (P.z > 0 || P.vz > 0) && atk.held >= HELD && !(P.busy > 0) && !P.slam && !(P.stun > 0) && view3d) { const s = view3d.attack('attack_leap2', true); if (s) { atk.spent = true; P.poise = false; askFor = 0; P.busy = s; didCut('attack_leap2'); if (net) net.emote('attack_leap2'); } }
@@ -295,7 +296,7 @@
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? nextCut() : list[cutN % list.length];
       const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0) { /* resting */ }
       else if (P.slam && !sup) { /* (release 151) on his way down already: after the landing */ }
-      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !aimed); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; long = false; } if (net) net.emote(mv); } } }
+      else if (!(P.busy > 0) && view3d && !(mv === 'attack_pounce' && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (two) { skillIn = AGAIN; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST; long = false; } if (net) net.emote(mv); } } }
     } else hopped = false;
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -375,7 +376,6 @@
     // the heavy attack goes where he aimed; neither goes through whoever is in front of him
     const pace = (x, y, d) => { const n = Math.max(1, Math.ceil(d / 0.08)); for (let i = 0; i < n; i++) settle(P.x + (x * d) / n, P.y + (y * d) / n); };
     if (P.c.id !== 'russguy' || P.stun > 0) { P.lunge = P.iai = null; P.commit = 0; }
-    if (P.poise && view3d && !ix && !iy && !(P.z > 0) && atk.far >= SLACK) P.face = view3d.ahead();
     if (P.hop) { const s = P.hop; s.t += dt; jumpQueued = false; ix = iy = 0; P.face = s.f; const k = Math.max(0, Math.min(1, (s.t - HOP.go) / (HOP.stop - HOP.go))), far = HOP.far * (1 - (1 - k) ** 1.6); if (far > s.gone) { pace(-Math.cos(s.f), -Math.sin(s.f), far - s.gone); s.gone = far; } if (s.t >= HOP.long || P.stun > 0 || P.c.id !== 'russguy') P.hop = null; }
     if (P.iai) {
       const s = P.iai; s.t += dt; jumpQueued = false; if (s.t < IAI.go) { if (ix || iy) pace(ix, iy, sp * 0.22 * dt); ix = iy = 0; P.face = s.f; }
