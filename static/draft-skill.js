@@ -1,7 +1,7 @@
 // The second skills (release 140, the owner: "a second skill ... weaker attack than the super and shorter cooldown 15 secs"). Kaede's gun
 // becomes a laser for five seconds; Felis goes down like a cat, her legs swell, and she springs three times as high and far; the Reaper's bag
 // turns into a scythe for five seconds. Each begins with its own move (attack_laser, attack_pounce, attack_reap1), so the other players see it.
-import { PALM } from '/static/draft-basic.js?v=5';
+import { PALM } from '/static/draft-basic.js?v=6';
 const DIR = '/static/draft-skill/', V = 1;
 // the laser: from when to when (its move's own seconds), how often it burns
 export const LASER = { on: 0.42, off: 5.42 };

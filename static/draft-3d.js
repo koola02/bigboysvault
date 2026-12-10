@@ -10,12 +10,12 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=23';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
-import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=5';      // (release 137)
-import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=5';      // (release 141)
+import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=6';      // (release 137)
+import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=6';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=7';
 import { createCrows } from '/static/draft-crows.js?v=7';
 import { createTrail } from '/static/draft-trail.js?v=2';      // (release 159) speed lines behind a runner
-import { createReaper, FACES } from '/static/draft-reaper.js?v=6';      // (release 131) the Mourning Reaper: what moves on her
+import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=2';      // (release 135) Felis: what moves on her
 import { createSwords, lasts, HEAVY } from '/static/draft-swords.js?v=4';      // (release 134) the samurai's
 import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=6';
@@ -67,7 +67,7 @@ export function start(ctx) {
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   // (release 121) hits: how hard each attack is, and the ones on their way
-  const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_swing1: 6, attack_swing2: 6, attack_draw: 7, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_scratch: 10, attack_power: POWER }, blows = [], harm = (p, mv) => (HARM[mv] || 10) * might(p.c.id, SKILLED.has(mv));      // (release 126) by whose it is
+  const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_swing1: 4, attack_swing2: 4, attack_draw: 7, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_scratch: 10, attack_power: POWER }, blows = [], harm = (p, mv) => (HARM[mv] || 10) * might(p.c.id, SKILLED.has(mv));      // (release 126) by whose it is
   // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
   const SKILLED = new Set(['attack_power', 'attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch']);
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)

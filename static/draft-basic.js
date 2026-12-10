@@ -7,7 +7,9 @@ const GUN = {"fingers":{"fi1_R":[-0.3804,0.082,-0.5633,0.7289],"fi2_R":[0.3312,-
 // where the gun hangs on Kaede's back: right, up, forward (the model's own), how it is turned, its size
 const BACK = { at: [-0.19, 0.55, -0.167], lean: -1.222, size: 0.95 };
 // how long each keeps its character busy (seconds): the next can begin then. And when something flies off, in the move's own seconds
-export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.42, hit: 0.23 }, attack_swing2: { busy: 0.42, hit: 0.23 }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.6 }, attack_pounce: { busy: 1.2 }, attack_scratch: { busy: 0.85 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
+export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.62, hits: [0.2, 0.38] }, attack_swing2: { busy: 0.62, hits: [0.2, 0.42] }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.6 }, attack_pounce: { busy: 1.2 }, attack_scratch: { busy: 0.85 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
+// (release 159) where Kurohime's knife sits in her fist: the scythe's seat (static/draft-skill.js GRIP), the blade along x, its edge down
+const KNIFE = { seat: [0.09362,-0.29351,0.93403,0.0,0.48493,0.82902,0.2119,0.0,-0.85053,0.44036,0.22363,0.0,-0.41442,0.05982,0.02983,1.0] };
 // how far round her the Reaper's bag cuts (the samurai's sword: 1.07)
 export const ROUND = 1.4;      // (release 140, the owner: "Tone down the animation on reapers basic attack and range")
 // Felis's hand: where the syringes are in it, on the standing model (along the fingers, towards the thumb, off the palm, the place)
@@ -125,24 +127,39 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
       P.needsUpdate = kk.needsUpdate = true; g.setDrawRange(0, Math.max(0, n - 1) * 6); a.air.visible = true;
     } else a.air.visible = false;
   }
-  const O = new THREE.Vector3(), D = new THREE.Vector3(), Hn = new THREE.Vector3(), Bg = new THREE.Vector3(), Tp = new THREE.Vector3();
+  // (release 159, the owner: "Rather than her bag swinging around - it transforms into a heavy industrial black butcher knife when casting
+  // the basic attack. 2 swings per basic attack cast") the bag sinks into its shadow and the knife comes out of it in her hand; two cuts,
+  // each one hitting whoever is round her, its edge always leading, a dark shadow left in the air behind it
+  let knifeFile = null;
+  const needKnife = () => (knifeFile = knifeFile || model(`${DIR}knife.glb?v=${V}`).then(({ scene: s }) => { paint(s); if (warm) warm([s]); return s; }).catch((err) => { knifeFile = null; console.error(err); return null; }));
+  function takeKnife(p, a) {
+    if (a.taking) return; a.taking = true;
+    needKnife().then((m) => { if (!m || held.get(p) !== a || !p.body) { a.taking = false; return; } const b = boneOf(p, 'hand_R'); if (!b) return; const o = m.clone(true); o.traverse((x) => { x.frustumCulled = false; }); a.seat = new THREE.Matrix4().multiplyMatrices(b[1], new THREE.Matrix4().fromArray(KNIFE.seat)); a.knife = fixed(b[0], a.seat, o); a.knife.visible = false; a.roll = 0; });
+  }
+  const O = new THREE.Vector3(), Tp = new THREE.Vector3(), Tw = new THREE.Vector3(), Xk = new THREE.Vector3(), Vk = new THREE.Vector3(), Mk = new THREE.Matrix4(), Mr = new THREE.Matrix4();
   function stepReaper(p, dt, camera) {
-    let a = held.get(p); if (!a) { a = { air: makeAir(0.6), floor: makeFloor(), strap: makeStrap(), pts: [], was: -1, o: 0, h: null }; held.set(p, a); if (warm) warm([a.air, a.floor, a.strap]); }
-    const b = bag(p), mv = p.hit ? p.hit.mv : '', K = /^attack_swing/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1; if (!b) return; if (!a.rest) a.rest = b.position.clone(); b.position.copy(a.rest);
-    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; if (K) { a.o = 1; a.spin = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)) / 6.2831853; a.dir = mv === 'attack_swing1' ? 1 : -1; layFloor(a.floor, p.e.x, p.e.y); a.fx = p.e.x; a.fz = p.e.y; } }
-    const k = K ? soft(0.08, 0.19, t) * (1 - soft(0.33, 0.45, t)) : 0;
-    if (k > 0.001 && b.parent) {
-      b.parent.updateWorldMatrix(true, false); Hn.setFromMatrixPosition(b.parent.matrixWorld); p.root.getWorldPosition(O); D.set(Hn.x - O.x, 0, Hn.z - O.z); const r = D.length() || 1e-3; D.multiplyScalar(1 / r);
-      const out = k * Math.max(0, ROUND - 0.36 - r); Bg.copy(Hn).addScaledVector(D, out); Bg.y += 0.04 * k;
-      // the bag hangs outwards now, on its flat side
-      w.copy(D).negate(); u.set(0, 1, 0); v.crossVectors(w, u).normalize(); u.crossVectors(v, w); M.makeBasis(v, w, u); q.setFromRotationMatrix(M); b.parent.getWorldQuaternion(q2); b.quaternion.slerp(q2.invert().multiply(q), soft(0.2, 0.8, k)); Tp.copy(Bg); b.parent.worldToLocal(Tp); b.position.lerp(Tp, 1); b.scale.multiplyScalar(1 + 0.15 * k); b.updateMatrixWorld(true);
-      Tp.copy(Hn).addScaledVector(D, out + 0.24 * k); O.y = Hn.y; const inner = u.copy(O).lerp(Tp, 0.68).clone(); a.pts.push([Tp.clone(), inner, 0]); if (a.pts.length > N) a.pts.shift();
-      if (Math.random() < dt * 14) bit(wisp, Tp.x, Tp.y + rnd(-0.06, 0.06), Tp.z, rnd(-0.2, 0.2), rnd(0, 0.3), rnd(-0.2, 0.2), rnd(0.25, 0.4), rnd(0.1, 0.2));
-      const S = a.strap.geometry.attributes.position, n = 12; v.copy(camera.position).sub(Hn); w.crossVectors(v, D).normalize(); for (let i = 0; i < n; i++) { const x = i / (n - 1), wd = 0.008 + 0.016 * Math.sin(x * 3.14) * (0.7 + 0.3 * Math.sin(x * 14 + t * 40)); u.copy(Hn).lerp(Bg, x); u.y += Math.sin(x * 9 - t * 30) * 0.02 * Math.sin(x * 3.14); S.setXYZ(i * 2, u.x - w.x * wd, u.y - w.y * wd, u.z - w.z * wd); S.setXYZ(i * 2 + 1, u.x + w.x * wd, u.y + w.y * wd, u.z + w.z * wd); } S.needsUpdate = true; a.strap.visible = out > 0.06;
-    } else a.strap.visible = false;
-    if (K && t >= K.hit && a.was < K.hit) onSwing(p); a.was = t;
-    drawAir(a, dt);
-    a.o = K && t < 0.3 ? 1 : Math.max(0, a.o - dt / 0.34); if (a.o > 0 && Math.hypot(p.e.x - a.fx, p.e.y - a.fz) > 0.05) { a.fx = p.e.x; a.fz = p.e.y; layFloor(a.floor, a.fx, a.fz); } const U = a.floor.material.uniforms; U.uO.value = 0.4 * a.o * (K ? soft(0.02, 0.14, t) : 1); U.uA.value = a.spin + a.dir * Math.max(0, t) * 1.6; U.uT.value += dt; a.floor.visible = U.uO.value > 0.01;
+    let a = held.get(p); if (!a) { a = { air: makeAir(1), floor: makeFloor(), pts: [], was: -1, o: 0, h: null }; held.set(p, a); if (warm) warm([a.air, a.floor]); }
+    if (!a.knife) takeKnife(p, a);
+    const b = bag(p), mv = p.hit ? p.hit.mv : '', K = /^attack_swing/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1; if (!b) return;
+    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; a.tip = null; if (K) { a.o = 1; a.spin = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)) / 6.2831853; a.dir = mv === 'attack_swing1' ? 1 : -1; layFloor(a.floor, p.e.x, p.e.y); a.fx = p.e.x; a.fz = p.e.y; } }
+    const k = K ? soft(0.03, 0.1, t) * (1 - soft(0.7, 0.82, t)) : 0, was = a.k || 0; a.k = k;
+    if (k > 0.001) { b.scale.multiplyScalar(Math.max(0.001, 1 - soft(0, 0.5, k))); b.updateMatrixWorld(true); }
+    if ((was < 0.5) !== (k < 0.5) && b.parent) { b.updateWorldMatrix(true, false); Tp.setFromMatrixPosition(b.matrixWorld); for (let n = 0; n < 9; n++) bit(wisp, Tp.x + rnd(-0.06, 0.06), Tp.y + rnd(-0.1, 0.05), Tp.z + rnd(-0.06, 0.06), rnd(-0.4, 0.4), rnd(0.1, 0.7), rnd(-0.4, 0.4), rnd(0.3, 0.55), rnd(0.12, 0.26)); }      // it changes in a puff of its shadow
+    if (a.knife) {
+      a.knife.visible = k > 0.02;
+      if (a.knife.visible) {
+        // turned in her hand so that its edge (-y) goes first, the way the tip is moving
+        const hand = a.knife.parent; hand.updateWorldMatrix(true, false); Mk.multiplyMatrices(hand.matrixWorld, a.seat); Xk.setFromMatrixColumn(Mk, 0).normalize(); Tw.set(0.75, 0, 0).applyMatrix4(Mk);
+        if (a.tip && dt > 0) { Vk.copy(Tw).sub(a.tip).multiplyScalar(1 / dt); Vk.addScaledVector(Xk, -Vk.dot(Xk)); const sp = Vk.length(); if (sp > 1.2) { Vk.multiplyScalar(1 / sp); v.setFromMatrixColumn(Mk, 1).normalize().negate(); w.setFromMatrixColumn(Mk, 2).normalize(); const want = Math.atan2(-Vk.dot(w), Vk.dot(v)); a.roll += Math.atan2(Math.sin(want - a.roll), Math.cos(want - a.roll)) * (1 - Math.exp(-dt * 26)); } }
+        a.tip = (a.tip || new THREE.Vector3()).copy(Tw);
+        const z = Math.max(0.01, soft(0, 0.7, k)); a.knife.matrix.copy(a.seat).multiply(Mr.makeRotationX(a.roll)).scale(v.setScalar(z)); a.knife.matrixWorldNeedsUpdate = true;
+        // the shadow it leaves in the air, from its tip back along the blade
+        if (K && t > 0.1 && t < 0.52) { a.knife.updateWorldMatrix(true, false); const far = new THREE.Vector3(0.82, -0.1, 0).applyMatrix4(a.knife.matrixWorld), near = new THREE.Vector3(0.2, -0.1, 0).applyMatrix4(a.knife.matrixWorld); p.root.getWorldPosition(O); const out = far.clone().sub(O); out.y = 0; const l = out.length(); if (l > 1e-3) far.addScaledVector(out, Math.max(0, ROUND - 0.25 - l) * 0.55 / l); a.pts.push([far, near, 0]); if (a.pts.length > N) a.pts.shift(); if (Math.random() < dt * 40) bit(wisp, far.x, far.y + rnd(-0.06, 0.06), far.z, rnd(-0.2, 0.2), rnd(0, 0.3), rnd(-0.2, 0.2), rnd(0.25, 0.45), rnd(0.12, 0.24)); }
+      }
+    }
+    if (K) for (const h of K.hits || [K.hit]) if (t >= h && a.was < h) onSwing(p);
+    a.was = t; drawAir(a, dt, 0.3);
+    a.o = K && t < 0.55 ? 1 : Math.max(0, a.o - dt / 0.34); if (a.o > 0 && Math.hypot(p.e.x - a.fx, p.e.y - a.fz) > 0.05) { a.fx = p.e.x; a.fz = p.e.y; layFloor(a.floor, a.fx, a.fz); } const U = a.floor.material.uniforms; U.uO.value = 0.4 * a.o * (K ? soft(0.02, 0.14, t) : 1); U.uA.value = a.spin + a.dir * Math.max(0, t) * 1.6; U.uT.value += dt; a.floor.visible = U.uO.value > 0.01;
   }
   // whoever the bag hits: a burst of its shadow
   function struck(r) { const x = r.position.x, y = r.position.y + 0.7, z = r.position.z; for (let i = 0; i < 5; i++) bit(wisp, x + rnd(-0.15, 0.15), y + rnd(-0.3, 0.3), z + rnd(-0.15, 0.15), rnd(-1.2, 1.2), rnd(-0.2, 1), rnd(-1.2, 1.2), rnd(0.3, 0.55), rnd(0.16, 0.36)); }
@@ -150,6 +167,7 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   function put(p) {
     const a = held.get(p); if (!a) return; if (a.g || a.back || p.c.id === 'kaede') { putGun(p); return; }
     held.delete(p); for (const m of [a.air, a.floor, a.strap]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    if (a.knife && a.knife.parent) a.knife.parent.remove(a.knife);
     if (a.sf) for (const h of Object.values(a.sf)) if (h && h.g.parent) h.g.parent.remove(h.g);
   }
   // before a character's own move is worked out: its fingers as that move last left them
