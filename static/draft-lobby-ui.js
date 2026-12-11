@@ -14,7 +14,9 @@ const SIGN = {
   casual: '<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 18h24c10 0 16 10 17 24 0 6-8 8-12 2l-4-6H19l-4 6c-4 6-12 4-12-2 1-14 7-24 17-24zm-2 7v4h-4v4h4v4h4v-4h4v-4h-4v-4zm27 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm-6 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill-rule="evenodd"/></svg>',
   custom: '<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(64 0) scale(-1 1)"><path d="M8 6l10 2 28 29 4-4 4 4-6 6 8 8-5 5-8-8-6 6-4-4 4-4L8 17z"/></g><path class="top" d="M8 6l10 2 28 29 4-4 4 4-6 6 8 8-5 5-8-8-6 6-4-4 4-4L8 17z"/></svg>',
 };
-const ST = { health: ['HEALTH', P_('M12 20C6 16 3 13 3 9c0-3 2-5 4.600-5C9.400 4 11 5 12 7c1-2 2.600-3 4.400-3C19 4 21 6 21 9c0 4-3 7-9 11z')], attack: ['ATTACK', P_('M20 3 9 14l-3-1-1 2 4 4 2-1-1-3L21 4z')], defense: ['DEFENSE', P_('M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z')], speed: ['SPEED', P_('M13 2 5 13h6l-2 9 9-13h-6z')], power: ['SKILLS', P_('M12 2l2.500 7.500L22 12l-7.500 2.500L12 22l-2.500-7.500L2 12l7.500-2.500z')] };
+const ST = { health: ['HEALTH', P_('M12 20C6 16 3 13 3 9c0-3 2-5 4.600-5C9.400 4 11 5 12 7c1-2 2.600-3 4.400-3C19 4 21 6 21 9c0 4-3 7-9 11z')], defense: ['DEFENSE', P_('M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z')], speed: ['SPEED', P_('M13 2 5 13h6l-2 9 9-13h-6z')] };
+// (release 176; the owner, 11 Dec 2026: "add basic attack second attack super attack info in the lobby character menu")
+const AT = { basic: ['BASIC ATTACK', P_('M20 3 9 14l-3-1-1 2 4 4 2-1-1-3L21 4z')], second: ['SECOND ATTACK', P_('M13 2 5 13h6l-2 9 9-13h-6z')], power: ['SUPER ATTACK', P_('M12 2l2.500 7.500L22 12l-7.500 2.500L12 22l-2.500-7.500L2 12l7.500-2.500z')] };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, show, say, act, settings, hideMe }) {
@@ -26,7 +28,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   root.append(win, chat, toast, asked, cover);
   let screen = '', open6 = false, news = { name: '', on: 1, k: 0, game: null, asks: [], all: [] }, turning = null, dims = [0, 0], tT = 0, making = '', saw = '', look = null, ends = 0;
   const done = new Set();      // matches left behind: never gone back into
-  const FIGHT = () => CHARS.filter((c) => c.model), stat = (c) => stats() && stats().STATS[c.id], role = (c) => (stat(c) ? stat(c).kind[0] : 'Fighter'), byId = (id) => CHARS.find((c) => c.id === id) || CHARS[0];
+  const FIGHT = () => CHARS.filter((c) => c.model), stat = (c) => stats() && stats().STATS[c.id], role = (c) => (stat(c) ? stat(c).kind.join(' / ') : 'Fighter'), byId = (id) => CHARS.find((c) => c.id === id) || CHARS[0];
   const face = (c) => (c && c.face ? `<img src="${c.face}" alt="" draggable="false">` : '');
   function tell(t) { toast.textContent = t; toast.hidden = false; clearTimeout(tT); tT = setTimeout(() => { toast.hidden = true; }, 2200); }
   const game = () => (news.game && !done.has(news.game.n) ? news.game : null);
@@ -56,8 +58,9 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
       <aside class="dl-online"><h2>PLAYERS ONLINE</h2><div class="dl-list">${list || '<p>Nobody Else Is Online Right Now.</p>'}</div></aside></main>`;
   }
   // ---------------------------------------------------------------- choosing a character: its own tab; and once a match is started, everybody in it, with a clock
+  const attacks = (c) => { const m = stats(), l = m && m.ATTACKS[c.id]; return l ? `<div class="dl-atks">${Object.keys(AT).map((k) => `<div class="dl-atk ${k}">${I(AT[k][1])}<div><small>${AT[k][0]}</small><b>${esc(l[k][0].toUpperCase())}</b><p>${esc(l[k][2])}</p></div><span><b>${m.damageOf(c.id, k)}</b><small>DAMAGE${l[k][3] ? ` ${esc(l[k][3].toUpperCase())}` : ''}</small></span></div>`).join('')}</div>` : ''; };
   const body = (button, under = '') => { const c = look || me(), s = stat(c); return `<main class="dl-chars">${panel('', '', `<div class="dl-left"><div class="dl-name"><b>${esc(c.name.toUpperCase())}</b><small>${esc(role(c).toUpperCase())}</small></div><div class="dl-stand"></div><div class="dl-fig"><canvas></canvas>${face(c)}</div></div>
-      <div class="dl-right"><div class="dl-cells">${FIGHT().map((x) => `<button type="button" class="${x === c ? 'on' : ''}" data-look="${esc(x.id)}">${face(x)}<span>${esc(x.name.toUpperCase())}</span></button>`).join('')}</div><div class="dl-stats">${s ? Object.keys(ST).map((k) => `<div class="dl-st">${I(ST[k][1])}<span>${ST[k][0]}</span><i role="img" aria-label="${s[k]} Of 10">${Array.from({ length: 10 }, (_, j) => `<u class="${j < s[k] ? 'on' : ''}"></u>`).join('')}</i></div>`).join('') : ''}${s ? `<p>${I(ST.power[1])}${esc(s.art.toUpperCase())}</p>` : ''}</div>${under}${button}</div>`)}</main>`; };
+      <div class="dl-right"><div class="dl-cells">${FIGHT().map((x) => `<button type="button" class="${x === c ? 'on' : ''}" data-look="${esc(x.id)}">${face(x)}<span>${esc(x.name.toUpperCase())}</span></button>`).join('')}</div><div class="dl-stats">${s ? Object.keys(ST).map((k) => `<div class="dl-st">${I(ST[k][1])}<span>${ST[k][0]}</span><i role="img" aria-label="${s[k]} Of 10">${Array.from({ length: 10 }, (_, j) => `<u class="${j < s[k] ? 'on' : ''}"></u>`).join('')}</i></div>`).join('') : ''}</div>${attacks(c)}${under}${button}</div>`)}</main>`; };
   const chars = () => tabs('chars') + body(`<button type="button" class="dl-gold" data-confirm>${(look || me()) === me() ? 'SELECTED' : 'SELECT CHARACTER'}</button>`);
   function pick() {
     const g = game(); if (!g) return ''; const M = MODES[g.mode], set = new Set(g.set), sure = set.has(news.k);

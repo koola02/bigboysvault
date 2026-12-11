@@ -219,7 +219,7 @@
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
   import('/static/draft-sound.js?v=17').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
-  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-edit, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
+  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
   const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = 20, BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], reaper: ['attack_swing1', 'attack_swing2'] }, FLIES = { kaede: 1, felis: 1 };
@@ -345,7 +345,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=8').then((m) => { STATS = m; }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=9').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   const takes = (id) => (STATS ? STATS.taken(id) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
@@ -485,95 +485,63 @@
     paint(0);
     return cvs;
   }
+  // (release 176; the owner, 11 Dec 2026: "Remove the name height edit on the first window of ingame menu", "adjust the characters specifics once we click
+  // their photo") only their photos; one tapped opens what can be changed about them
   function charCard(c) {
-    const box = el('div', 'dg-person'), b = el('button', 'dg-card'); b.type = 'button'; b.setAttribute('aria-pressed', String(c === me));
-    b.append(portrait(c), el('span', null, c.name), el('small', null, `${cmOf(c)} cm`));
-    b.addEventListener('click', () => showOne(c));
-    box.append(b);
-    if (!c.asset.builtin && root.dataset.admin != null) { const ed = el('button', 'dg-edit', 'Edit'); ed.type = 'button'; ed.dataset.id = c.id; ed.setAttribute('aria-label', `Edit ${c.name}`); ed.addEventListener('click', () => editChar(c)); box.append(ed); }
-    return box;
+    const b = el('button', 'dg-card'); b.type = 'button'; b.dataset.id = c.id; b.setAttribute('aria-label', `Edit ${c.name}`); b.append(portrait(c)); b.addEventListener('click', () => editChar(c)); return b;
   }
   let editing = null;
   // the list of characters; `back`: the one just edited, so the list comes back where it was
   function showChars(back) {
-    editing = null; stopTurn(); $('dgMenu').classList.remove('editing');
+    editing = null; $('dgMenu').classList.remove('editing');
     const ch = $('dgChars'); ch.textContent = '';
     const grid = el('div', 'dg-grid'); CHARS.forEach((c) => grid.append(charCard(c))); ch.append(grid);
-    const b = back && [...ch.querySelectorAll('.dg-edit')].find((x) => x.dataset.id === back.id);
+    const b = back && [...ch.querySelectorAll('.dg-card')].find((x) => x.dataset.id === back.id);
     if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); }
   }
-  // (release 126, the owner: "When clicked show their half body picture, rotatable / Then below is their neat organized stats")
-  let turning = null;
-  function stopTurn() { if (turning && view3d) view3d.show(null); turning = null; $('dgMenu').classList.remove('one'); }
-  const svg = (box, d) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="${box}" aria-hidden="true"><path d="${d}"/></svg>`; return t.content.firstChild; };
-  const STAT_HUE = { health: '#4ade80', attack: '#f87171', power: '#f59ac8', defense: '#7fb2ff', speed: '#f2c45a' }, HUE = { kaede: '#ff9ccf', reaper: '#7a5cff', russguy: '#ff8a4c', felis: '#ff3355', ray: '#ffffff', taurion: '#f5c04a' };
-  const KIND_PIC = { Assassin: 'M20 4l-2 7-7 7-3-3 7-7zM6 13l5 5M8 16l-4 4', Attacker: 'M20 4l-9.500 9.500M20 4h-4l-8 8M20 4v4l-8 8M6 11l7 7M8.500 15.500L4 20', Support: 'M12 20C6 15.800 3 12.600 3 9c0-2.700 2-4.700 4.600-4.700C9.400 4.300 11 5.200 12 6.700c1-1.500 2.600-2.400 4.400-2.400C19 4.300 21 6.300 21 9c0 3.600-3 6.800-9 11z', Tank: 'M12 3l7.500 2.600v5.800c0 4.600-3.100 8-7.500 9.600-4.400-1.600-7.500-5-7.500-9.600V5.600z',
-    Marksman: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 6.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 1 0 0-11zM12 11v2', Fighter: 'M4 20l9-9M13 11l2-5 5-2-2 5-5 2zM6 14l4 4M3 21l2-2', Mage: 'M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM18 15l.8 2.200L21 18l-2.200.8L18 21l-.8-2.200L15 18l2.200-.8z' };   // (release 157) the owner's roles
-  // (the owner's order: the back arrow at the left, the picture, the name, the type, the stats, the super power)
-  function showOne(c) {
-    showChars(); editing = c; $('dgMenu').classList.add('one');
-    const ch = $('dgChars'), box = el('div', 'dg-one'), view = el('div', 'dg-turn'), cv = el('canvas'), info = el('div', 'dg-info'), name = el('div', 'dg-title'); ch.textContent = ''; ch.scrollTop = 0;
-    const no = el('button', 'dg-return'); no.type = 'button'; no.setAttribute('aria-label', 'Back'); no.innerHTML = '<svg viewBox="0 0 64 40" aria-hidden="true"><defs><linearGradient id="dgRet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6ff"/><stop offset=".55" stop-color="#b9c2ff"/><stop offset="1" stop-color="#7c86f0"/></linearGradient></defs><path fill="url(#dgRet)" d="M2 15 27 2l-5 9.500h24.500C55 11.500 61 17.300 61 25s-6 13-14.500 13H25l5.500-6.500H46c4.600 0 7.600-2.700 7.600-6.500s-3-6.500-7.600-6.500H22l5 9z"/></svg>';
-    view.tabIndex = 0; view.setAttribute('role', 'img'); view.setAttribute('aria-label', `${c.name}, Drag To Turn`); view.append(cv); view.style.setProperty('--m', HUE[c.id] || '#ffffff');
-    const wait = c.model && c.face ? el('img') : null; if (wait) { wait.alt = ''; wait.src = c.face; view.append(wait); }
-    const motes = el('div', 'dg-motes'); for (let i = 0; i < 12; i++) { const m = el('i'); m.style.cssText = `left:${(i * 37 + 11) % 100}%;width:${4 + (i * 5) % 7}px;animation-duration:${6 + (i * 3) % 6}s;animation-delay:${-((i * 17) % 60) / 6}s`; motes.append(m); } view.append(motes);
-    const s = STATS && STATS.STATS[c.id];
-    if (s) name.append(svg('0 0 24 24', KIND_PIC[s.kind[0]])); name.append(el('h2', null, c.name)); info.append(name);
-    if (s) {
-      const list = el('div', 'dg-stats'), art = el('div', 'dg-art'), n = STATS.powerOf(c.id); info.append(el('p', 'dg-type', s.kind.join('/')), list, art);
-      for (const [k, label] of STATS.SHOWN) { const r = el('div', 'dg-stat'), rail = el('span', 'dg-rail'), f = el('i'); r.style.setProperty('--c', STAT_HUE[k]); f.style.width = `${s[k] * 10}%`; rail.setAttribute('role', 'img'); rail.setAttribute('aria-label', `${s[k]} Of 10`); rail.append(f); r.append(el('span', null, label), rail); list.append(r); }
-      art.append(el('small', null, 'Super Power'), el('b', null, s.art), el('p', null, `${s.gives || `${n} ${s.hurts ? 'Damage' : 'Healing'}`}${s.does ? ` · ${s.does}` : ''}`));
-    }
-    const yes = el('button', 'dg-go', c === me ? 'Playing' : 'Play'); yes.type = 'button';
-    no.addEventListener('click', () => showChars(c)); yes.addEventListener('click', () => { if (c !== me) pickChar(c); closeMenu(); });
-    box.append(view, no, info, yes); ch.append(box); yes.focus({ preventScroll: true });
-    const t = turning = { c, canvas: cv, yaw: 0, ready: () => { if (wait) wait.remove(); } };
-    if (c.model) { if (view3d) view3d.show(t); } else requestAnimationFrame(function live() { if (t !== turning) return; drawTurn(t); requestAnimationFrame(live); });
-    const turn = (a) => { t.yaw += a; }; let held = null;
-    view.addEventListener('pointerdown', (e) => { held = { id: e.pointerId, x: e.clientX }; view.setPointerCapture(e.pointerId); });
-    view.addEventListener('pointermove', (e) => { if (held && e.pointerId === held.id) { turn((e.clientX - held.x) * 0.012); held.x = e.clientX; } });
-    for (const ev of ['pointerup', 'pointercancel']) view.addEventListener(ev, () => { held = null; });
-    view.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); turn(e.key === 'ArrowLeft' ? -0.3 : 0.3); } });
-  }
-  // a character that is still pictures: the one nearest to how far it is turned, breathing
-  function drawTurn(t) {
-    const { c, canvas: cv } = t; if (!ready(c.img)) return;
-    const k = Math.min(devicePixelRatio || 1, 2), W = Math.round(cv.clientWidth * k), H = Math.round(cv.clientHeight * k); if (!W || !H) return;
-    if (!t.ends) {
-      const f = frameOf(c, 'down', 'stand', 0), th = 200, tw = Math.max(1, Math.round((th * f.sw) / f.sh)), a = canvas(tw, th), g = a.getContext('2d', { willReadFrequently: true }); g.drawImage(c.img, f.sx, f.sy, f.sw, f.sh, 0, 0, tw, th);
-      const d = g.getImageData(0, 0, tw, th).data; let hi = th, lo = 0; for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (d[(y * tw + x) * 4 + 3] > 100) { hi = Math.min(hi, y); lo = y; } t.ends = [hi / th, lo / th];
-    }
-    const f = frameOf(c, dirOfAngle(Math.PI / 2 - t.yaw), 'stand', 0), tall = t.ends[1] - t.ends[0], sc = H / (tall * 0.58 * f.sh), w = f.sw * sc, h = f.sh * sc; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.imageSmoothingQuality = 'high';
-    const in_ = Math.sin(performance.now() / 620); x.translate(W / 2, H); x.scale(1 + 0.004 * in_, 1 + 0.008 * in_); x.translate(0, (-t.ends[0] + tall * 0.03) * h - H); if (f.flip) x.scale(-1, 1); x.drawImage(c.img, f.sx, f.sy, f.sw, f.sh, -w / 2, 0, w, h);
-  }
+  // what the owner can change about a character (release 176): "Name, Height, Role/s [up to two], Basic attack damage, 2nd attack damage, Super attack, Health, Defense etc"
+  const ROLE_NAMES = ['Marksman', 'Mage', 'Support', 'Assassin', 'Fighter', 'Tank'];
   function editChar(c) {
     editing = c; $('dgMenu').classList.add('editing');
-    const ch = $('dgChars'), f = el('form', 'dg-form'); ch.textContent = ''; ch.scrollTop = 0;
+    const ch = $('dgChars'), f = el('form', 'dg-form'), s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
     const field = (label, type, value, more) => { const l = el('label'), i = el('input'); i.type = type; i.value = value; i.required = true; Object.assign(i, more); l.append(el('b', null, label), i); f.append(l); return i; };
-    f.append(portrait(c));
+    const number = (label, value, min, max) => field(label, 'number', value, { min, max, step: 'any', inputMode: 'decimal', enterKeyHint: 'done' });
     const name = field('Name', 'text', c.name, { maxLength: 40, autocomplete: 'off', enterKeyHint: 'done' });
     const height = field('Height (cm)', 'number', cmOf(c), { min: MIN_CM, max: MAX_CM, step: 1, inputMode: 'numeric', enterKeyHint: 'done' });
+    let roles = s ? s.kind.filter((r) => ROLE_NAMES.includes(r)) : [];
+    if (s) {
+      const box = el('fieldset', 'dg-roles'), all = ROLE_NAMES.map((r) => { const b = el('button', null, r); b.type = 'button'; b.addEventListener('click', () => { roles = roles.includes(r) ? roles.filter((x) => x !== r) : roles.length < 2 ? [...roles, r] : roles; mark(); }); return b; });
+      const mark = () => all.forEach((b, i) => { const on = roles.includes(ROLE_NAMES[i]); b.setAttribute('aria-pressed', String(on)); b.disabled = !on && roles.length >= 2; });
+      box.append(el('legend', null, 'Role (Up To Two)'), ...all); f.append(box); mark();
+    }
+    // [what it is called to the server, its box, what it says now, the game's own]
+    const nums = [];
+    if (atk) for (const [k, label] of [['basic', 'Basic Attack Damage'], ['second', 'Second Attack Damage'], ['power', 'Super Attack Damage']]) { const now = STATS.damageOf(c.id, k); nums.push([k, number(atk[k][3] ? `${label} (${atk[k][3]})` : label, now, 0, 999), now, STATS.ownOf(c.id, k)]); }
+    if (s) for (const [k, label] of [['health', 'Health (1 To 10)'], ['defense', 'Defense (1 To 10)'], ['speed', 'Speed (1 To 10)']]) nums.push([k, number(label, s[k], 1, 10), s[k], STATS.gameOwn(c.id)[k]]);
     const err = el('p', 'dg-err'); err.hidden = true; err.setAttribute('role', 'alert');
     const no = el('button', 'dg-no', 'Cancel'), yes = el('button', 'dg-yes', 'Save'), row = el('div', 'dg-acts'); no.type = 'button'; yes.type = 'submit'; row.append(no, yes); f.append(err, row); ch.append(f);
     no.addEventListener('click', () => showChars(c));
     f.addEventListener('submit', async (e) => {
-      e.preventDefault(); yes.disabled = true; err.hidden = true;
-      const cm = Math.round(Number(height.value)), size = cm === cmOf(c) ? c.size : cm / CM;
+      e.preventDefault(); err.hidden = true; if (s && !roles.length) { err.textContent = 'Pick A Role.'; err.hidden = false; return; } yes.disabled = true;
+      const cm = Math.round(Number(height.value)), size = cm === cmOf(c) ? c.size : cm / CM, stats = {}, had = (c.asset && c.asset.stats) || {};
+      // only what isn't the game's own is kept
+      for (const [k, i, now, own] of nums) { const v = Number(i.value); if (v !== own) stats[k] = v; else if (v === now && had[k] != null) stats[k] = had[k]; }
+      if (s && roles.join() !== STATS.gameOwn(c.id).kind.join()) stats.roles = roles;
       try {
-        const r = await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, name: name.value, size }) });
+        const r = await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, name: name.value, size, stats }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error(j.error || 'That could not be saved. Please try again.');
         const k = j.size / c.size; c.name = j.name; c.size = j.size; if (c.model) { c.stride *= k; c.runStride *= k; }
+        c.asset.stats = j.stats || {}; if (STATS) STATS.apply(c.id, c.asset.stats);
         if (c === me) $('dgWho').textContent = c.name;
         if (view3d) view3d.refresh();
         if (editing === c) showChars(c);
       } catch (x) { err.textContent = x instanceof TypeError ? 'No connection. Please try again.' : x.message; err.hidden = false; yes.disabled = false; }
     });
-    if (matchMedia('(pointer: fine)').matches) name.focus(); else no.focus();
+    no.focus({ preventScroll: true });
   }
   function buildMenu() {
-    showChars();
-    if (!LIB.some((a) => a.kind === 'character')) $('dgChars').append(el('p', 'dg-empty', 'Upload characters on Game Access to play as them.'));
+    if ($('dgChars')) showChars();      // (release 176) the characters are only there for the admins
     const op = $('dgOpts'); op.textContent = '';
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
     row('Sound', seg([[true, 'On'], [false, 'Off']], () => opt.sound, (v) => { opt.sound = v; if (sound) sound.changed(); }));      // (release 118)
@@ -587,7 +555,7 @@
   }
   function openMenu() { if (inLobby() && ui) { ui.open(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
-  function closeMenu() { $('dgMenu').hidden = true; editing = null; stopTurn(); $('dgMenu').classList.remove('editing'); }
+  function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
   document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => {
@@ -660,10 +628,10 @@
   function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=8').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
-  const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { off: 10, back: 5, each: 0.5 }; let drain = 0;
+  const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
   function onCat(k, left, dt) {
     if (k === 'enemy' && enemy) { enemy.st.caught = 0.2; enemy.st.left = left; }
-    if ((drain += dt) >= DRAIN.each) { drain -= DRAIN.each; onHit(k, DRAIN.off * DRAIN.each); if (!P.down) P.hp = Math.min(FULL, P.hp + DRAIN.back * DRAIN.each); }
+    if ((drain += dt) >= DRAIN.each) { drain -= DRAIN.each; onHit(k, (STATS ? STATS.dealt('felis', 'attack_power') : 10) * DRAIN.each); if (!P.down) P.hp = Math.min(FULL, P.hp + DRAIN.back * DRAIN.each); }
   }
   // the teammate stands there hurt, so there is something to heal: left alone, the hurt comes back
   function stepPal(dt) { pal.show = 9; pal.calm = Math.max(0, pal.calm - dt); if (!pal.calm && pal.hp > 30) pal.hp = Math.max(30, pal.hp - 9 * dt); }
@@ -719,7 +687,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=102');
+      const mod = await import('/static/draft-3d.js?v=103');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -747,7 +715,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); if (inMatch() && ui) ui.leave(); go('lobby'); } });
-  import('/static/draft-lobby-ui.js?v=2').then((m) => {
+  import('/static/draft-lobby-ui.js?v=3').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
   window.__dg = { go, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };

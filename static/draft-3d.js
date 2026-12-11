@@ -19,7 +19,7 @@ import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (rele
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (release 135) Felis: what moves on her
 import { createSwords, lasts, HEAVY } from '/static/draft-swords.js?v=4';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=1';      // (release 166) Taurion's
-import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=8';
+import { dealt, slowing, pushing } from '/static/draft-stats.js?v=9';
 import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats, CAT } from '/static/draft-cats.js?v=7';      // (release 135) Sora's (felis)
@@ -89,9 +89,7 @@ export function start(ctx) {
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
   // (release 121) hits: how hard each attack is, and the ones on their way
-  const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_swing1: 4, attack_swing2: 4, attack_draw: 7, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_scratch: 10, attack_power: POWER }, blows = [], harm = (p, mv) => (HARM[mv] || 10) * might(p.c.id, SKILLED.has(mv)) * (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1);      // (release 126) by whose it is
-  // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
-  const SKILLED = new Set(['attack_power', 'attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch']);
+  const blows = [], harm = (p, mv) => dealt(p.c.id, mv) * (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1);      // (release 126) by whose it is
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
   const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
   const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + p.size * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
@@ -182,8 +180,7 @@ export function start(ctx) {
   }
   // (release 148) Sora's second skill: whom she claws, come down by them (release 169, the owner: twice as far; three claws, 10 each, a fifth more on whoever her cat holds)
   const LEAP = 27, clawable = (p, q, far) => q && q !== p && q.done && q.root.parent && Math.hypot(q.e.x - p.e.x, q.e.y - p.e.y) < far && Math.abs(low(q) - low(p)) < 1.2, prey = (p) => { const l = p === people[0] ? foes() : [people[0], ...foes(), ...friends()]; if (p === people[0]) return l.includes(p.prey) && clawable(p, p.prey, 2) ? p.prey : null; return p.prey && l.includes(p.prey) && clawable(p, p.prey, 2) ? p.prey : l.filter((q) => clawable(p, q, 1.7)).sort((a, b) => Math.hypot(a.e.x - p.e.x, a.e.y - p.e.y) - Math.hypot(b.e.x - p.e.x, b.e.y - p.e.y))[0] || null; };
-  function scratched(p) { const q = prey(p); if (q && p === people[0]) { const c = cats.of(p); ctx.onHit(q.k, CLAW * (c && c.who === q && c.in >= 0 && c.out < 0 ? FURY.more : 1)); } return q; }
-  const CLAW = 10;
+  function scratched(p) { const q = prey(p); if (q && p === people[0]) { const c = cats.of(p); ctx.onHit(q.k, dealt('felis', 'attack_scratch') * (c && c.who === q && c.in >= 0 && c.out < 0 ? FURY.more : 1)); } return q; }
   // where she would come down now: nothing if it is out of reach
   function landing() { const f = mark.foot; return mark.out || !f || Math.hypot(f.x - P.x, f.z - P.y) > LEAP ? null : f; }
   const skill = createSkill({ THREE, scene, camera, basic, look, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), puff: (p) => crows.puff(p.e.x, feet(p), p.e.y, p.size), onBurn: burn, onReap: (p) => swung(p, REAP.round, 'attack_reap1'), onScratch: scratched, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
@@ -726,7 +723,9 @@ export function start(ctx) {
     if (!st.list) { st.list = (LIVELY[st.c.id] || LIVELY.any).filter((k) => p.acts && p.acts[k]); st.n = 0; st.gap = 0.5; }
     if (!p.once && st.list.length && (st.gap -= dt) <= 0) { p.once = st.list[st.n++ % st.list.length]; st.gap = 1.6; if (p.mood) p.mood.holdT = 0; }
     p.still = 0; update(p, 0, 0, dt); p.root.position.set(0, 0, 0); p.root.rotation.y = st.yaw;
-    const k = renderer.getPixelRatio(), pw = Math.round(w * k), ph = Math.round(h * k), tall = p.size * (st.full ? 1.16 : 0.58), mid = p.size * (st.full ? 0.5 : 0.75), bg = sScene.background; if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    // (release 176) from where their feet really are to the top of them, measured once: Taurion stood above the plate, his head cut off
+    if (st.full && !st.ends) { const box = new THREE.Box3(), v = new THREE.Vector3(); p.root.updateMatrixWorld(true); p.root.traverseVisible((o) => { if (!o.isSkinnedMesh) return; const n = o.geometry.attributes.position.count; for (let i = 0; i < n; i += 5) box.expandByPoint(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld)); }); st.ends = box.isEmpty() ? [0, p.size] : [box.min.y, box.max.y]; }
+    const k = renderer.getPixelRatio(), pw = Math.round(w * k), ph = Math.round(h * k), full = st.full && st.ends[1] - st.ends[0], tall = st.full ? Math.max(full * 1.16, p.size * 1.08) : p.size * 0.58, mid = st.full ? (st.ends[0] + st.ends[1]) / 2 : p.size * 0.75, bg = sScene.background; if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     coverBack(w / h); sCam.aspect = w / h; sCam.position.set(0, mid, tall / 2 / Math.tan((12 * Math.PI) / 180)); sCam.lookAt(0, mid, 0); sCam.updateProjectionMatrix();
     renderer.getSize(sSize); renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h); renderer.setScissorTest(true); if (st.clear) { sScene.background = null; renderer.setClearColor(0, 0); } renderer.render(sScene, sCam); if (st.clear) { sScene.background = bg; renderer.setClearColor(0, 1); cv.getContext('2d').clearRect(0, 0, pw, ph); }
     cv.getContext('2d').drawImage(renderer.domElement, 0, renderer.domElement.height - ph, pw, ph, 0, 0, pw, ph);

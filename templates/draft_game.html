@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Vault War · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=33">
-<link rel="stylesheet" href="/static/draft-lobby.css?v=3">
+<link rel="stylesheet" href="/static/draft-game.css?v=34">
+<link rel="stylesheet" href="/static/draft-lobby.css?v=4">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -52,17 +52,20 @@
         <h1 id="dgMenuT">Menu</h1>
         <button type="button" class="dg-done" id="dgDone">Done</button>
       </div>
+      {#- (release 176) the characters' names, heights, roles and numbers: for the admins -#}
+      {% if admin %}
       <div class="dg-tabs" role="tablist">
         <button type="button" role="tab" data-tab="chars" aria-selected="true">Characters</button>
         <button type="button" role="tab" data-tab="opts" aria-selected="false">Options</button>
       </div>
       <div class="dg-panel" id="dgChars" data-panel="chars"></div>
-      <div class="dg-panel" id="dgOpts" data-panel="opts" hidden></div>
+      {% endif %}
+      <div class="dg-panel" id="dgOpts" data-panel="opts"{% if admin %} hidden{% endif %}></div>
       {#- (release 125) Russ Guy1's clothes and sword: their makers must be named -#}
       <p class="dg-credit">Samurai Clothes: <a href="https://sketchfab.com/3d-models/ronin-fb965c1ce0524ab4bd0a6279ab3af24e" target="_blank" rel="noopener">Ronin</a> By wowoff93 · Katana: <a href="https://sketchfab.com/3d-models/dragon-katana-oni-koroshi-778d3dfe4cc549dd93c9bdc5ad78a420" target="_blank" rel="noopener">Dragon Katana &quot;Oni Koroshi&quot;</a> By Sky_Hunter · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, Changed</p>
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=107"></script>
+<script src="/static/draft-game.js?v=108"></script>
 </body>
 </html>

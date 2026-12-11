@@ -59,6 +59,62 @@ pub struct Asset {
     /// A close-up for the game's menu (the game's own people only, release 101).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub face: String,
+    /// What the owner set for this character (release 176).
+    #[serde(skip_serializing_if = "Stats::none")]
+    pub stats: Stats,
+}
+
+/// What the owner set for a character (release 176; the owner, 11 Dec 2026: "the adjustment menu wherein we can adjust the characters specifics
+/// ... Name, Height, Role/s, Basic attack damage, 2nd attack damage, Super attack, Health, Defense etc"). Whatever isn't set is the game's own
+/// (static/draft-stats.js).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Stats {
+    /// One role, or two.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
+    /// What a hit of each attack takes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basic: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power: Option<f64>,
+    /// Out of ten.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub health: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub defense: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+}
+
+/// The roles a character can have.
+const ROLES: [&str; 6] = ["Marksman", "Mage", "Support", "Assassin", "Fighter", "Tank"];
+
+impl Stats {
+    fn none(&self) -> bool {
+        *self == Stats::default()
+    }
+    /// Only roles the game has, two at most, and numbers it can play with.
+    fn clean(&self) -> Stats {
+        let mut roles: Vec<String> = vec![];
+        for r in &self.roles {
+            if ROLES.contains(&r.as_str()) && !roles.contains(r) && roles.len() < 2 {
+                roles.push(r.clone());
+            }
+        }
+        let to = |v: Option<f64>, lo: f64, hi: f64| v.filter(|n| n.is_finite()).map(|n| (n.clamp(lo, hi) * 10.0).round() / 10.0);
+        Stats {
+            roles,
+            basic: to(self.basic, 0.0, 999.0),
+            second: to(self.second, 0.0, 999.0),
+            power: to(self.power, 0.0, 999.0),
+            health: to(self.health, 1.0, 10.0),
+            defense: to(self.defense, 1.0, 10.0),
+            speed: to(self.speed, 1.0, 10.0),
+        }
+    }
 }
 
 /// A row's direction: one of `DIRS`, with a camera height (1 to 89 degrees) after an @ if it is seen from above.
@@ -214,6 +270,8 @@ pub struct Person {
     pub id: String,
     pub name: String,
     pub size: f64,
+    #[serde(skip_serializing_if = "Stats::none")]
+    pub stats: Stats,
 }
 type Edits = std::collections::BTreeMap<String, Person>;
 
@@ -223,7 +281,7 @@ impl Person {
         if name.is_empty() || !self.size.is_finite() || self.size <= 0.0 {
             return None;
         }
-        Some(Person { id: String::new(), name, size: (self.size.clamp(0.5, 6.0) * 1000.0).round() / 1000.0 })
+        Some(Person { id: String::new(), name, size: (self.size.clamp(0.5, 6.0) * 1000.0).round() / 1000.0, stats: self.stats.clean() })
     }
 }
 
@@ -232,7 +290,7 @@ fn people(edits: &Edits) -> Vec<Asset> {
     PEOPLE
         .iter()
         .map(|&(id, name, w, dirs)| {
-            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: match id { "russguy" => 1.324, "taurion" => 1.765, _ => 1.25 } });
+            let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: match id { "russguy" => 1.324, "taurion" => 1.765, _ => 1.25 }, stats: Stats::default() });
             // (release 157, the owner's table, 10 Dec 2026: Kaede, Uzuke, Sora, Kurohime) a name the menu kept from before is the new one now
             let p = if RETIRED.iter().any(|&(i, old)| i == id && p.name.eq_ignore_ascii_case(old)) { Person { name: name.into(), ..p } } else { p };
             let file = |tail: &str| format!("/static/draft-people/{id}{tail}?v={PEOPLE_V}");
@@ -241,6 +299,7 @@ fn people(edits: &Edits) -> Vec<Asset> {
                 kind: "character".into(),
                 name: p.name,
                 size: p.size,
+                stats: p.stats,
                 url: if w > 0 { file(".webp") } else { String::new() },
                 model: if w > 0 { String::new() } else { file(".glb") },
                 face: file("-face.webp"),
@@ -291,12 +350,12 @@ fn put_person(c: &rusqlite::Connection, id: &str, p: &Person) -> rusqlite::Resul
     }
     let mut lib = load(c)?;
     let Some(a) = lib.assets.iter_mut().find(|a| a.id == id && a.kind == "character") else { return Ok(false) };
-    (a.name, a.size) = (p.name.clone(), p.size);
+    (a.name, a.size, a.stats) = (p.name.clone(), p.size, p.stats.clone());
     marcuru_rs::blocks::set_setting(c, KEY, &data_attr(&lib))?;
     Ok(true)
 }
 
-/// `POST /arcade/draft-game/person`: a character's name and height, from the game's menu.
+/// `POST /arcade/draft-game/person`: a character's name, height and stats, from the game's menu (admins only).
 pub async fn person(State(app): State<App>, h: HeaderMap, Json(body): Json<Person>) -> Res {
     if let Some(r) = may_change(&app, &h) {
         return Ok(r);
@@ -306,7 +365,7 @@ pub async fn person(State(app): State<App>, h: HeaderMap, Json(body): Json<Perso
     if !with_db(&app, move |c| Ok(set_person(c, &body.id, &q)?)).await? {
         return Ok(fail(StatusCode::NOT_FOUND, "That character isn't in the game any more."));
     }
-    Ok(ok(json!({ "ok": true, "name": p.name, "size": p.size })))
+    Ok(ok(json!({ "ok": true, "name": p.name, "size": p.size, "stats": p.stats })))
 }
 
 fn data_attr(lib: &Library) -> String {
@@ -534,7 +593,7 @@ mod tests {
                 assert!(f.is_empty() || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f[1..].split('?').next().unwrap()).exists(), "{f}");
             }
         }
-        let new = |name: &str, size: f64| Person { id: "x".into(), name: name.into(), size }.clean();
+        let new = |name: &str, size: f64| Person { id: "x".into(), name: name.into(), size, ..Default::default() }.clean();
         assert!(new("  ", 1.2).is_none() && new("A", 0.0).is_none() && new("A", f64::NAN).is_none());
         assert_eq!(new("Tall", 99.0).unwrap().size, 6.0);
         assert!(set_person(&c, "felis", &new(" Miss   Felis ", 1.2132).unwrap()).unwrap());
@@ -547,6 +606,13 @@ mod tests {
         assert!(set_person(&c, "felis", &new("Sora Two", 1.2132).unwrap()).unwrap());
         assert_eq!(roster(&c).unwrap().assets.iter().find(|a| a.id == "felis").unwrap().name, "Sora Two");
         assert_eq!(of("kai1"), ("Kai Arden".into(), 1.206));
+        // (release 176) what the owner sets besides: two roles at most, only the game's own, and numbers it can play with
+        let set: Person = serde_json::from_str(r#"{"id":"kaede","name":"Kaede","size":1.2,"stats":{"roles":["Mage","Mage","Wizard","Tank","Fighter"],"basic":12.34,"second":-5,"power":5000,"health":40,"speed":7}}"#).unwrap();
+        assert!(set_person(&c, "kaede", &set.clean().unwrap()).unwrap());
+        let s = roster(&c).unwrap().assets[0].stats.clone();
+        assert_eq!(s.roles, ["Mage", "Tank"]);
+        assert_eq!((s.basic, s.second, s.power, s.health, s.defense, s.speed), (Some(12.3), Some(0.0), Some(999.0), Some(10.0), None, Some(7.0)));
+        assert!(!serde_json::to_string(&new("Plain", 1.2).unwrap()).unwrap().contains("stats"), "nothing set, nothing kept");
         assert_eq!(load(&c).unwrap().assets.len(), 2, "the game's own people never end up in the library");
     }
 
