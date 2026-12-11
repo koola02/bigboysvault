@@ -237,7 +237,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 11] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 35;
+const PEOPLE_V: u32 = 36;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
@@ -247,11 +247,13 @@ const RUSS_STEPS: (f64, f64) = (0.786, 1.761);
 const REAPER_STEPS: (f64, f64) = (0.5066, 2.45);
 /// Sora's (id felis): the old light walk; (release 169) the assassin's low, long prowling run (3d/out/felis/body_assassin/anim/sorarun.py).
 const FELIS_STEPS: (f64, f64) = (0.4717, 2.35);
+/// Taurion's (release 180): a sprint of huge strides (3d/out/taurion/anim3/moves.py: RUN_STRIDE); he never walks.
+const TAURION_STEPS: (f64, f64) = (0.786, 2.2);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
-        // (release 166) Taurion starts with the samurai's moves, so his stride is the samurai's
-        "russguy" | "taurion" => RUSS_STEPS,
+        "russguy" => RUSS_STEPS,
+        "taurion" => TAURION_STEPS,
         "reaper" => REAPER_STEPS,
         "felis" => FELIS_STEPS,
         _ => KAEDE_STEPS,
