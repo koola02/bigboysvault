@@ -4,7 +4,7 @@
 // of light ten times the samurai's ring (AREA: Uzuke's burst is 2.05 squares across the middle, so this is 2.05 x the square root of 10).
 // Also here: his jump attacks landing (the samurai's own are found in draft-swords.js), without anything drawn.
 // The move is in his model (GeminiCode/Taurion and GPTcode/3d/out/taurion).
-import { HEAVY } from '/static/draft-swords.js?v=4';
+import { HEAVY } from '/static/draft-swords.js?v=5';
 const WHO = 'taurion', MOVE = 'attack_power';
 // seconds into the move: the sun is first seen, it is full, it leaves his hand
 export const BORN = 0.22, FULL = 1.05, SEND = 1.3;

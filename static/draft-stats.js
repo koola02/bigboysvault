@@ -26,18 +26,18 @@ export const STATS = {
 const might = (id, power) => { const s = STATS[id]; return s ? 0.75 + 0.05 * (power ? s.power : s.attack) : 1; };
 // what each move takes from whoever it hits, before whose it is
 const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_swing1: 4, attack_swing2: 4, attack_draw: 7, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
-// Sora's claws, and what her cat drains in a second, are what they are
-const PLAIN = { attack_scratch: 10 }, OWN = { felis: { attack_power: 10 } };
+// Sora's claws, each of the samurai's six slashes (the owner, 11 Dec 2026) and what Sora's cat drains in a second, are what they are
+const PLAIN = { attack_scratch: 10, attack_omni: 20 }, OWN = { felis: { attack_power: 10 } };
 // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
 const SKILLED = new Set(['attack_power', 'attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch']);
-// which of a character's three attacks a move is (the samurai's and Taurion's second is the one the button makes when it is held)
-const SECOND = new Set(['attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch', 'attack_heavy', 'attack_leap2']);
-const partOf = (mv) => (mv === 'attack_power' ? 'power' : SECOND.has(mv) ? 'second' : 'basic');
+// which of a character's three attacks a move is (release 178: the samurai's second is his six slashes; what the button makes when it is held is Taurion's second, and the samurai's basic)
+const SECOND = new Set(['attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch', 'attack_heavy', 'attack_leap2', 'attack_omni']);
+const partOf = (id, mv) => (mv === 'attack_power' ? 'power' : SECOND.has(mv) && !(id === 'russguy' && mv !== 'attack_omni') ? 'second' : 'basic');
 // (release 176; the owner, 11 Dec 2026: "add basic attack second attack super attack info in the lobby character menu") each character's three: its
 // name, the move its number is, what it does, and what its number is
 export const ATTACKS = {
   kaede: { basic: ['Bubble Shot', 'attack_aim', 'Fast Shots From Far Away'], second: ['Lotus Laser', 'attack_laser', 'A 5 Second Beam, Strongest Right On Target'], power: ['Eternal Lotus Bloom', 'attack_power', 'Bursts On Everyone Near The Mark'] },
-  russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, The Last Hits Twice As Hard'], second: ['Heavy Cut', 'attack_heavy', 'Hold The Attack Button'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
+  russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, Hold For One Heavy Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, 50% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
   taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, The Last Hits Twice As Hard'], second: ['Heavy Blow', 'attack_heavy', 'Hold The Attack Button'], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
   felis: { basic: ['Dark Matter', 'attack_throw1', 'Thrown From Far Away'], second: ['Pounce', 'attack_scratch', 'Leaps At An Enemy And Claws 3 Times', 'A Claw'], power: ['Nine Lives Reaping', 'attack_power', 'Drains 5 Seconds, Stuns, Heals Sora', 'A Second'] },
   reaper: { basic: ['Butcher Knife', 'attack_swing1', 'Two Quick Swings'], second: ['Shadow Scythe', 'attack_reap1', '5 Seconds: Steals Health, Better Defense', 'A Swing'], power: ['Thousand Crow Requiem', 'attack_power', 'Slows Enemies For 3 Seconds'] },
@@ -54,7 +54,7 @@ export function apply(id, e) {
 export const gameOwn = (id) => FIRST[id];
 // what one of a character's attacks is said to take, and what a move of theirs really takes: where the owner set a number, every hit of that attack goes with it
 export const damageOf = (id, part) => (EDIT[id] && EDIT[id][part] != null ? EDIT[id][part] : ownOf(id, part));
-export function dealt(id, mv) { const part = partOf(mv), n = own(id, mv); return EDIT[id] && EDIT[id][part] != null && ATTACKS[id] ? (n * EDIT[id][part]) / own(id, ATTACKS[id][part][1]) : n; }
+export function dealt(id, mv) { const part = partOf(id, mv), n = own(id, mv); return EDIT[id] && EDIT[id][part] != null && ATTACKS[id] ? (n * EDIT[id][part]) / own(id, ATTACKS[id][part][1]) : n; }
 // how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
 export const taken = (id) => { const s = STATS[id]; return s ? ((1.2 - 0.04 * s.defense) * 100) / (70 + 6 * s.health) : 1; };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left

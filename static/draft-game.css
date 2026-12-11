@@ -170,6 +170,9 @@ html.dg-ccw { --sat: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-
 .dg-attack[data-does="skill-kaede"] .dg-pic, .dg-skill[data-who="kaede"] .dg-spic { background-image: url(/static/draft-skill/laser.webp?v=1); }
 .dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/claws.webp?v=1); }
 .dg-attack[data-does="skill-reaper"] .dg-pic, .dg-skill[data-who="reaper"] .dg-spic { background-image: url(/static/draft-skill/scythe.webp?v=1); }
+/* (release 178) the samurai's; while it goes on, a tap stops it */
+.dg-skill[data-who="russguy"] .dg-spic { background-image: url(/static/draft-skill/cross.webp?v=1); }
+.dg-skill.going .dg-spic { width: 34%; height: 34%; border-radius: 18%; background: #fff; }
 .dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/dragon_katana.webp?v=1); }
 .dg-attack[data-does="taurion"] .dg-pic { background-image: url(/static/draft-basic/sun_axe.webp?v=1); }
 .dg-power.wait { cursor: default; }

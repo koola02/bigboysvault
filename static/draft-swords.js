@@ -16,17 +16,19 @@ const ROUND = 0.2, GO = 0.36, NEXT = 0.034, BURST = 0.86, BACK = 1.46, SEEN = 2.
 export const flight = (far) => 0.3 + Math.min(0.62, Math.max(0, far) * 0.026), lasts = (far) => SEND + flight(far) + BACK;
 // the heavy attack, seconds after the button is let go: he goes, the cut is made, he is his own again (release 155); READY: how long into the waiting before it the handle glints
 export const HEAVY = { go: 0.02, stop: 0.125, end: 0.36 }, READY = 0.2;
+// his second skill (release 178): seconds into it that each of the six dashes begins, its cut is made, and the blade leaves its arc (from, to); what a cut takes, and how wide its way is
+export const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], cut: [0.47, 1.05, 1.58, 2.22, 2.7, 3.3], arc: [[0.425, 0.54], [0.985, 1.12], [1.525, 1.65], [2.185, 2.29], [2.63, 2.78], [3.255, 3.37]], wide: 0.95, dash: 0.17, far: 4.16 };
 // seconds into each cut that the blade leaves its arc in the air; the last: how big it is
 const ARC = { attack_draw: [0.15, 0.27, 0.4], attack_cut1: [0.15, 0.25, 0.2], attack_cut2: [0.14, 0.25, 0.2], attack_cut3: [0.14, 0.27, 0.4], attack_cut5: [0.215, 0.32, 1], attack_dash1: [0.12, 0.25, 0.3], attack_dash2: [0.11, 0.22, 0.3], attack_dash3: [0.238, 0.34, 0.8], attack_leap1: [0.3, 0.42, 1], attack_leap2: [0.07, 0.52, 0.1, 1, 0.31, 0.383], attack_heavy: [0.02, 0.13, 1] };
 
-export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, clearTo, model, onBurst, onPass = () => {}, onCut = () => {}, onSlam = () => {}, onPin = () => {}, onThrough = () => {}, onRift = () => {}, warm = () => {} }) {
+export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, clearTo, model, onBurst, onPass = () => {}, onCut = () => {}, onSlam = () => {}, onPin = () => {}, onThrough = () => {}, onCross = () => {}, onRift = () => {}, warm = () => {} }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   let on = false, asked = null, blade = null, ink = null, embers = null, sparks = null, dusts = null, stones = null, kept = [];
   const start = () => asked || (asked = Promise.all([model(`${DIR}blade.glb?v=${V}`), ...['enso', 'cracks', 'slash', 'star'].map(load)]).then(([m]) => {
     m.scene.traverse((o) => { if (!o.isMesh) return; if (/ink/.test(o.name)) ink = o.geometry; else { blade = o.geometry; if (o.material.map) { o.material.map.anisotropy = maxAniso; tex.blade = o.material.map; } } });
     tex.dust = haze(); tex.ember = mote(); grey('cracks', 1); for (const n of ['enso', 'slash', 'star']) grey(n); embers = many('ember', 220, 13); sparks = glints(90); dusts = many('dust', 60, 9); dusts.m.material.opacity = 0.5; stones = rocks(46);
     // one of each kept by, out of sight, so that the first throw (and every one after) has nothing to make ready
-    const s = arms(), spare = [s.steel, s.ink, ribbons().m, sprite('star', 13), stroke('enso', sheet(), 7, true), cloth('cracks', 6), cloth('slash', 6), sweep(), streak(), fissure(4)]; kept = spare; warm([...spare, embers.m, sparks.m, dusts.m, stones.m, stones.o], Object.values(tex)); for (const o of spare) scene.remove(o); on = true;
+    const s = arms(), spare = [s.steel, s.ink, ribbons().m, sprite('star', 13), stroke('enso', sheet(), 7, true), cloth('cracks', 6), cloth('slash', 6), sweep(), streak(), fissure(4), paths(), smear()]; kept = spare; warm([...spare, embers.m, sparks.m, dusts.m, stones.m, stones.o], Object.values(tex)); for (const o of spare) scene.remove(o); on = true;
   }).catch((err) => { setTimeout(() => { asked = null; }, 8000); console.error(err); }));
   const rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x)), out3 = (k) => 1 - (1 - k) ** 3, soft = (k) => k * k * (3 - 2 * k), TAU = Math.PI * 2;
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), M = new THREE.Matrix4(), one = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), E = new THREE.Euler();
@@ -302,23 +304,29 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   }
   const sweeps = new Map(), wq = new THREE.Quaternion(), wp = new THREE.Vector3();
   function swing(p, dt) {
-    const hit = p.hit, win = hit && ARC[hit.mv], on = !!win && hit.t >= win[0] && hit.t <= win[1] && !(hit.t > win[4] && hit.t < win[5]); let x = sweeps.get(p); if (!x) { if (!on) return; x = { m: sweep(), h: [], was: null, id: null }; sweeps.set(p, x); }
-    const d = p.stop > 0 ? dt * 0.12 : dt; for (const o of x.h) o.t += d; while (x.h.length && x.h[0].t > STAY) x.h.shift();
+    let hit = p.hit, win = hit && ARC[hit.mv]; if (hit && hit.mv === 'attack_omni') { const n = OMNI.arc.findIndex((a) => hit.t >= a[0] && hit.t <= a[1]); if (n >= 0) { const t = hit.t; win = [...OMNI.arc[n], n === 5 ? 0.8 : 0.4]; hit = (hit.cuts || (hit.cuts = {}))[n] || (hit.cuts[n] = { mv: hit.mv, stay: 0.27 }); hit.t = t; } }
+    const on = !!win && hit.t >= win[0] && hit.t <= win[1] && !(hit.t > win[4] && hit.t < win[5]); let x = sweeps.get(p); if (!x) { if (!on) return; x = { m: sweep(), m2: null, h: [], was: null, id: null }; sweeps.set(p, x); }
+    const d = p.stop > 0 ? dt * 0.12 : dt; for (const o of x.h) o.t += d; while (x.h.length && x.h[0].t > x.h[0].stay) x.h.shift();
     let h = on ? hand(p) : null;
     if (h && x.id === hit && x.over) h = null;
     // only the cut itself: not the blade drawing back before it, nor settling after it
-    if (h && !win[3] && x.id === hit && x.was && dt > 0) { w.set(0, LEN, 0).applyQuaternion(h.q).multiplyScalar(h.s).add(h.p); v.set(0, LEN, 0).applyQuaternion(x.was.q).multiplyScalar(x.was.s).add(x.was.p); w.sub(v); const fast = w.length() / dt; if (x.way && x.way.dot(w) < 0) { if (x.top < 14) { for (const o of x.h) if (o.id === hit) o.t = STAY + 1; } else { x.over = true; h = null; } } if (x.top > 14 && !(p.stop > 0) && fast < x.top * 0.2) { x.over = true; h = null; } x.top = Math.max(x.top, fast); x.way = (x.way || new THREE.Vector3()).copy(w); }
+    if (h && !win[3] && x.id === hit && x.was && dt > 0) { w.set(0, LEN, 0).applyQuaternion(h.q).multiplyScalar(h.s).add(h.p); v.set(0, LEN, 0).applyQuaternion(x.was.q).multiplyScalar(x.was.s).add(x.was.p); w.sub(v); const fast = w.length() / dt; if (x.way && x.way.dot(w) < 0) { if (x.top < 14) { for (const o of x.h) if (o.id === hit) o.t = o.stay + 1; } else { x.over = true; h = null; } } if (x.top > 14 && !(p.stop > 0) && fast < x.top * 0.2) { x.over = true; h = null; } x.top = Math.max(x.top, fast); x.way = (x.way || new THREE.Vector3()).copy(w); }
     if (h) {
       const fresh = x.id !== hit || !x.was, was = fresh ? h : x.was, n = fresh ? 1 : 9, far = 1.1 + 0.25 * win[2]; if (x.id !== hit) { x.over = false; x.top = 0; x.way = null; } x.id = hit;
-      for (let j = 1; j <= n; j++) { const k = j / n; wq.copy(was.q).slerp(h.q, k); wp.lerpVectors(was.p, h.p, k); x.h.push({ t: d * (1 - k), id: hit, gap: fresh, a: new THREE.Vector3(0, LEN * far, 0).applyQuaternion(wq).multiplyScalar(h.s).add(wp), b: new THREE.Vector3(0, LEN * 0.3, 0).applyQuaternion(wq).multiplyScalar(h.s).add(wp) }); }
+      for (let j = 1; j <= n; j++) { const k = j / n; wq.copy(was.q).slerp(h.q, k); wp.lerpVectors(was.p, h.p, k); x.h.push({ t: d * (1 - k), stay: hit.stay || STAY, id: hit, gap: fresh, a: new THREE.Vector3(0, LEN * far, 0).applyQuaternion(wq).multiplyScalar(h.s).add(wp), b: new THREE.Vector3(0, LEN * 0.3, 0).applyQuaternion(wq).multiplyScalar(h.s).add(wp) }); }
       while (x.h.length > MOST) x.h.shift(); x.was = h;
     } else x.was = null;
     x.free = h ? 0 : (x.free || 0) + d;
     // how far along its own cut each piece is: it starts from a point, and closes to one when the blade has left it
     for (let i = 0; i < x.h.length;) { let e = i + 1, l = 0; x.h[i].l = 0; while (e < x.h.length && !x.h[e].gap) { l += x.h[e].a.distanceTo(x.h[e - 1].a); x.h[e].l = l; e++; } const shut = e === x.h.length ? mid(x.free / 0.07) : 1; for (; i < e; i++) { const f = l > 0.3 ? x.h[i].l / l : 0; x.h[i].thin = soft(mid(f / 0.75)) * mid((l - 0.25) / 1.5) * (1 - shut * (1 - soft(mid((1 - f) / 0.4)))); } }
-    const g = x.m.geometry, P = g.attributes.position, K = g.attributes.k, I = g.index; let c = 0;
-    x.h.forEach((o, j) => { P.setXYZ(j * 2, o.a.x, o.a.y - drop(o.a.x, o.a.z), o.a.z); P.setXYZ(j * 2 + 1, o.b.x, o.b.y - drop(o.b.x, o.b.z), o.b.z); const k = mid(o.t / STAY); K.setXYZ(j * 2, k, 0, o.thin); K.setXYZ(j * 2 + 1, k, 1, o.thin); if (j && !o.gap) { const i = j * 2; for (const y of [i - 2, i - 1, i, i - 1, i + 1, i]) I.array[c++] = y; } });
-    g.setDrawRange(0, c); x.m.visible = c > 0; if (c) { P.needsUpdate = K.needsUpdate = I.needsUpdate = true; }
+    if (!x.m2 && x.h.some((o) => o.stay > STAY)) { x.m2 = sweep(); x.m2.renderOrder = 11; }
+    for (const m of x.m2 ? [x.m, x.m2] : [x.m]) arc(x, m, m === x.m2);
+  }
+  // the arc itself; echo: the second, thin one outside it, of his second skill
+  function arc(x, mesh, echo) {
+    const g = mesh.geometry, P = g.attributes.position, K = g.attributes.k, I = g.index; let c = 0;
+    x.h.forEach((o, j) => { P.setXYZ(j * 2, o.a.x, o.a.y - drop(o.a.x, o.a.z), o.a.z); P.setXYZ(j * 2 + 1, o.b.x, o.b.y - drop(o.b.x, o.b.z), o.b.z); const k = mid(o.t / o.stay), th = echo ? 0.36 * o.thin : o.thin; if (echo) { v.copy(o.a).sub(o.b); w.copy(o.b).addScaledVector(v, 1.34); P.setXYZ(j * 2, w.x, w.y - drop(w.x, w.z), w.z); w.addScaledVector(v, -0.34); P.setXYZ(j * 2 + 1, w.x, w.y - drop(w.x, w.z), w.z); } K.setXYZ(j * 2, k, 0, th); K.setXYZ(j * 2 + 1, k, 1, th); if (j && !o.gap && !(echo && o.stay <= STAY)) { const i = j * 2; for (const y of [i - 2, i - 1, i, i - 1, i + 1, i]) I.array[c++] = y; } });
+    g.setDrawRange(0, c); mesh.visible = c > 0; if (c) { P.needsUpdate = K.needsUpdate = I.needsUpdate = true; }
   }
   // one straight stroke through the air, from a to b, always turned to whoever looks
   function streak() { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOp: { value: 0 }, uBig: { value: 0 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform float uOp, uBig; void main() { float l = sin(3.14159 * vUv.x), y = abs(vUv.y - 0.5) * 2.0 / max(0.02, pow(l, 0.7)), o = 1.0 - smoothstep(0.75, 1.0, y); if (o * uOp < 0.01) discard; vec3 c = mix(vec3(1.0), mix(vec3(0.06, 0.07, 0.11), vec3(0.34, 0.40, 0.50), uBig), smoothstep(0.3, 0.62, y)); gl_FragColor = vec4(c, o * uOp);
@@ -382,16 +390,77 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
     if (!x.n && t >= HEAVY.go) { x.n = 1; x.from = at(); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 7; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2.2) + rnd(-0.5, 0.5), rnd(0.1, 0.5), -s * rnd(0.6, 2.2) + rnd(-0.5, 0.5), rnd(0.3, 0.5), rnd(0.14, 0.26)); }
     if (x.n === 1 && t >= HEAVY.stop) { x.n = 2; x.to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (x.to.distanceTo(x.from) > 5) x.from.copy(x.to); x.from.addScaledVector(u, -0.2); x.to.addScaledVector(u, 1.1); onPass(p, x.from, x.to); onCut(p, x.from, x.to); }
   }
+  // his second skill. Where he is going to go, faint on the ground for everybody to see, from the moment he begins: a ring where he stands, and a way to the front, the right and the left, with
+  // small points running along each the way he goes next; the one he is on is a little brighter, and those he is done with are gone
+  const WAYS = [[1, 0], [0, 1], [0, -1]], LONG = 26, WIDE = 0.72;
+  function paths() {
+    const n = (LONG + 1) * 5 * 3 + 169, g = new THREE.BufferGeometry(), I = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const K = g.attributes.k, far = OMNI.far + 0.9;
+    for (let a = 0; a < 3; a++) for (let i = 0; i <= LONG; i++) for (let j = 0; j < 5; j++) { const o = (a * (LONG + 1) + i) * 5 + j; K.setXYZ(o, 0.62 + (far - 0.62) * (i / LONG), j / 2 - 1, a); if (i < LONG && j < 4) I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); }
+    const at = (LONG + 1) * 15; for (let i = 0; i < 169; i++) { const x = i % 13, y = Math.floor(i / 13), o = at + i; K.setXYZ(o, (x / 12 - 0.5) * 1.3, (y / 12 - 0.5) * 1.3, 3); if (x < 12 && y < 12) I.push(o, o + 1, o + 13, o + 1, o + 14, o + 13); }
+    g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20, uniforms: { uT: { value: 0 }, uShow: { value: 0 }, uOp: { value: 0 }, uArm: { value: new THREE.Vector3() }, uWay: { value: new THREE.Vector3(1, 1, 1) }, uFar: { value: far } }, vertexShader: 'attribute vec3 k; varying vec3 vK; void main() { vK = k; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vK; uniform float uT, uShow, uOp, uFar; uniform vec3 uArm, uWay;
+        void main() {
+          float o;
+          if (vK.z > 2.5) { float r = length(vK.xy); o = 0.55 * smoothstep(0.035, 0.012, abs(r - 0.5)) + 0.10 * smoothstep(0.5, 0.0, r); o *= smoothstep(0.0, 0.3, uShow); }
+          else {
+            float on = vK.z < 0.5 ? uArm.x : vK.z < 1.5 ? uArm.y : uArm.z, way = vK.z < 0.5 ? uWay.x : vK.z < 1.5 ? uWay.y : uWay.z, e = abs(vK.y), l = vK.x, tip = clamp((uFar - l) / 0.55, 0.0, 1.0), lim = min(0.9, tip);
+            float edge = smoothstep(0.055, 0.015, abs(e - lim)), wash = 0.13 * step(e, lim), c = fract((l + e * 0.42 * way) * 1.05 - uT * 1.5 * way), chev = smoothstep(0.0, 0.05, c) * (1.0 - smoothstep(0.12, 0.17, c)) * step(e, 0.5) * step(e, lim - 0.2);
+            o = (0.5 * edge + wash + 0.55 * chev) * on * smoothstep(0.62, 1.0, l) * smoothstep(0.0, 0.12, uShow - (l - 0.5) / uFar);
+          }
+          o *= uOp; if (o < 0.01) discard; gl_FragColor = vec4(vec3(0.97, 0.985, 1.0), o);
+          #include <colorspace_fragment>
+        }` })); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; scene.add(m); return m;
+  }
+  const crosses = [];
+  function marked(p) {
+    const m = paths(), e = p.e, c = Math.cos(e.face), s = Math.sin(e.face), P = m.geometry.attributes.position, K = m.geometry.attributes.k, base = land(e.x, e.y);
+    for (let i = 0; i < P.count; i++) { const k = K.getZ(i), l = K.getX(i), d = K.getY(i); let f = l, r = d; if (k < 2.5) { const w2 = WAYS[k]; f = w2[0] * l - w2[1] * d * WIDE; r = w2[1] * l + w2[0] * d * WIDE; } const x = e.x + f * c - r * s, z = e.y + f * s + r * c, h = land(x, z); P.setXYZ(i, x, (h > base + 0.4 ? base : h) + 0.07 - drop(x, z), z); }
+    P.needsUpdate = true; m.visible = true; crosses.push({ m, p, hit: p.hit, t: 0, out: 0 });
+  }
+  function drawMarked(o, dt) {
+    const on = o.p.hit === o.hit, u2 = o.m.material.uniforms; if (on) o.t = o.hit.t; else { o.t += dt; } if (!on || o.t > OMNI.cut[5]) o.out += dt; const t = o.t; u2.uT.value = t; u2.uShow.value = 1.25 * out3(mid(t / 0.3)); u2.uOp.value = 1 - soft(mid(o.out / 0.4));
+    for (let a = 0; a < 3; a++) { const go = OMNI.go[a * 2] - 0.3, there = OMNI.cut[a * 2] + 0.14, back = OMNI.cut[a * 2 + 1]; u2.uArm.value.setComponent(a, t > back ? 0.55 * (1 - mid((t - back) / 0.3)) : 0.55 + 0.4 * soft(mid((t - go) / 0.2))); u2.uWay.value.setComponent(a, t > there ? -1 : 1); }
+    return o.out < 0.4;
+  }
+  // what he leaves in the air as he goes: thin pale lines of speed behind him, and a faint smear of light, gone in a moment
+  function smear() { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uOp: { value: 0 }, uSeed: { value: 0 } }, vertexShader: VERT, fragmentShader: `varying vec2 vUv; uniform float uOp, uSeed; float h(float n) { return fract(sin(n * 91.7 + uSeed) * 4375.5); }
+      void main() { float row = vUv.y * 22.0, i = floor(row), f = fract(row), n = mix(h(i), h(i + 1.0), f * f * (3.0 - 2.0 * f)), o = pow(vUv.x, 1.7) * smoothstep(1.0, 0.93, vUv.x) * pow(sin(3.14159 * vUv.y), 0.8) * (0.25 + 0.75 * n) * smoothstep(n * 0.55, n * 0.55 + 0.4, vUv.x) * uOp; if (o < 0.01) discard; gl_FragColor = vec4(mix(vec3(0.80, 0.88, 0.98), vec3(1.0), n), o);
+      #include <colorspace_fragment>
+      }` })); m.frustumCulled = false; m.renderOrder = 11; m.visible = false; scene.add(m); return m; }
+  const trails = [];
+  function trail(p) {
+    const e = p.e, l = []; for (let i = 0; i < 6; i++) l.push({ m: streak(), y: p.size * (0.16 + 0.135 * i + rnd(-0.03, 0.03)), s: (i % 2 ? 1 : -1) * rnd(0.1, 0.3), slow: rnd(0, 0.4), wide: rnd(0.014, 0.03) });
+    const m = smear(); m.material.uniforms.uSeed.value = rnd(0, 40); trails.push({ p, l, m, t: 0, x: e.x, z: e.y, y: e.other ? e.z || 0 : e.up || 0, hx: e.x, hz: e.y, hy: 0 });
+  }
+  const tA = new THREE.Vector3(), tB = new THREE.Vector3();
+  function between(m, a, b, wide) { u.copy(b).sub(a); const l = u.length(); if (l < 0.05) { m.visible = false; return 0; } u.divideScalar(l); v.copy(a).add(b).multiplyScalar(0.5); w.copy(camera.position).sub(v); sd.crossVectors(w, u).normalize(); w.crossVectors(u, sd).normalize(); M.makeBasis(u, sd, w); m.quaternion.setFromRotationMatrix(M); m.position.copy(v); m.scale.set(l, wide, 1); m.visible = true; return mid((0.97 - Math.abs(w.copy(v).sub(camera.position).normalize().dot(u))) * 4) * (0.25 + 0.75 * clearOf(v)); }
+  function drawTrail(o, dt) {
+    o.t += dt; const e = o.p.e, run = o.t < OMNI.dash + 0.02; if (run && o.p.body) { o.hx = e.x; o.hz = e.y; o.hy = e.other ? e.z || 0 : e.up || 0; }
+    const dx = o.hx - o.x, dz = o.hz - o.z, far = Math.hypot(dx, dz); if (far > 6) return false; const ux = far ? dx / far : 0, uz = far ? dz / far : 0, gone = mid((o.t - OMNI.dash) / 0.26); if (gone >= 1) return false;
+    const put2 = (to, k, y, s, back) => { const x = o.x + dx * k - uz * s - ux * back * k, z = o.z + dz * k + ux * s - uz * back * k; return to.set(x, o.y + (o.hy - o.y) * k + y - drop(x, z), z); };
+    for (const q of o.l) { const tail = mid(q.slow * (far > 0.1 ? 1 : 0) + (1 - q.slow) * out3(gone)); const a = between(q.m, put2(tA, tail, q.y, q.s, 0.12), put2(tB, 1, q.y, q.s, 0.12), q.wide); q.m.material.uniforms.uBig.value = 1; q.m.material.uniforms.uOp.value = a * 0.7 * (1 - gone); }
+    { const a = between(o.m, put2(tA, 0.7 * gone, o.p.size * 0.52, 0, 0), put2(tB, 1, o.p.size * 0.52, 0, 0), o.p.size * 0.86); o.m.material.uniforms.uOp.value = a * 0.42 * (1 - gone); }
+    return true;
+  }
+  // six dashes, a cut at the end of each
+  function omni(p) {
+    const hit = p.hit, t = hit.t, e = p.e, g = land(e.x, e.y); let x = iai.get(p); if (!x || x.hit !== hit) { x = { hit, n: 0, c: 0 }; iai.set(p, x); if (t < 0.3) marked(p); }
+    const y = (e.other ? e.z || 0 : e.up || 0), at = () => new THREE.Vector3(e.x, y + p.size * 0.5, e.y);
+    if (x.n < 6 && t >= OMNI.go[x.n]) { x.n++; x.from = at(); trail(p); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 6; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.1, 0.45), -s * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.28, 0.46), rnd(0.13, 0.24)); }
+    if (x.c < x.n && t >= OMNI.cut[x.c]) { const to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > 6) x.from.copy(to); to.addScaledVector(u, 1.1); onCross(p, x.from, to, x.c); x.c++; if (x.c === 6) for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, f = rnd(1.4, 2.6); puff(e.x + u.x * 0.7 + Math.cos(a) * 0.2, g + 0.08, e.y + u.z * 0.7 + Math.sin(a) * 0.2, Math.cos(a) * f, rnd(0.15, 0.5), Math.sin(a) * f, rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
+  }
   function weigh(mine, dt) {
     for (const p of mine) {
       const hit = p.body && p.hit; if (p.body) swing(p, dt); if (!hit) continue;
-      if (hit.mv === 'attack_heavy') heavy(p); else if (hit.mv === 'attack_poise') poise(p);
+      if (hit.mv === 'attack_heavy') heavy(p); else if (hit.mv === 'attack_omni') omni(p); else if (hit.mv === 'attack_poise') poise(p);
       if (hit.mv === 'attack_cut4' && !hit.lance && hit.t >= 0.2) { const h = hand(p); hit.lance = true; if (h) { at3(h, 0.1, v); at3(h, 2.1, w); line(pa.copy(v), pb.copy(w), 0.12, 0.16, 0.01); } }
       if (hit.mv === 'attack_cut5' && !hit.slam && hit.t >= 0.29) { hit.slam = true; const h = hand(p); if (h) { at3(h, 0.9, v); slam(v.x, v.z, 0.55); } }
       if (hit.mv === 'attack_leap2' && !hit.slam && hit.t > 0.3 && p.e.move !== 'jump') { hit.slam = true; const c = Math.cos(p.e.face), n = Math.sin(p.e.face), x = p.e.x + c * 0.8, z = p.e.y + n * 0.8; slam(x, z, 1.25); rift(p, x + c * 0.3, z + n * 0.3, c, n, 4); onSlam(p, x, z, hit.mv); }
       if (hit.mv === 'attack_leap1' && !hit.slam && hit.t > 0.2 && p.e.move !== 'jump') { hit.slam = true; const x = p.e.x + Math.cos(p.e.face) * 0.75, z = p.e.y + Math.sin(p.e.face) * 0.75; slam(x, z, 1); onSlam(p, x, z, hit.mv); }
     }
-    for (const [p, x] of sweeps) if (!mine.includes(p)) { away(x.m); sweeps.delete(p); }
+    for (const [p, x] of sweeps) if (!mine.includes(p)) { away(x.m, x.m2); sweeps.delete(p); }
+    for (let i = crosses.length - 1; i >= 0; i--) if (!drawMarked(crosses[i], dt)) { away(crosses[i].m); crosses.splice(i, 1); }
+    for (let i = trails.length - 1; i >= 0; i--) if (!drawTrail(trails[i], dt)) { away(trails[i].m, ...trails[i].l.map((q) => q.m)); trails.splice(i, 1); }
     for (const [p, x] of iai) if (!mine.includes(p) || p.hit !== x.hit) iai.delete(p);
     for (const [list, draw, life, end] of [[lines, drawLine, (o) => o.life, (o) => away(o.m)], [grounds, drawGround, () => 1.45, (o) => away(o.cracks)], [rifts, drawRift, () => 1.45, (o) => away(o.m)]]) for (let i = list.length - 1; i >= 0; i--) { const o = list[i]; o.t += dt; if (o.t >= life(o)) { end(o); list.splice(i, 1); } else draw(o); }
   }

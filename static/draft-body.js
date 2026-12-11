@@ -81,7 +81,7 @@ export function createBody({ THREE }) {
   function steel(p, dt) {
     const s = all.get(p), t = s && s.steel; if (!t) return;
     const h = p.hit, e = p.e;
-    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = /^attack_(power|leap|hop)/.test(h.mv); if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_heavy') { t.out = h.t >= 0.03; t.after = ''; } else if (h.mv === 'attack_poise') { if (h.t >= 0.07) t.out = false; t.after = ''; } else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
+    if (h && /^attack_/.test(h.mv)) { t.rest = 0; t.call = /^attack_(power|leap|hop)/.test(h.mv); if (h.mv === 'attack_draw') t.out = h.t >= DRAWN; else if (h.mv === 'attack_heavy') { t.out = h.t >= 0.03; t.after = ''; } else if (h.mv === 'attack_omni') { if (h.t >= 0.43) t.out = true; else if (h.t >= 0.07) t.out = false; t.after = ''; } else if (h.mv === 'attack_poise') { if (h.t >= 0.07) t.out = false; t.after = ''; } else if (h.mv === 'attack_sheathe') t.out = h.t < HOME; else { t.out = true; t.after = ''; } return; }
     if (!t.out) { if (t.after && e.move === 'stand') p.greet = t.after; t.after = ''; return; }
     t.rest += dt; const other = p.once && !/^(land|look|attack_)/.test(p.once);
     if (!p.greet && p.acts.attack_sheathe && (t.rest > REST || (e.move === 'run' && t.rest > 1.4) || other)) { if (other) t.after = p.once; p.greet = 'attack_sheathe'; }
