@@ -3,7 +3,7 @@
 .va-tile { display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2, rgba(255,255,255,.1)); color: var(--text); text-decoration: none; }
 .va-tile:hover { text-decoration: none; box-shadow: inset 0 0 0 2px var(--gold); }
 .va-pic { display: grid; place-items: center; aspect-ratio: 16 / 10; background: radial-gradient(circle at 50% 40%, #2c3a63, #121726); }
-.va-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.va-pic { position: relative; overflow: hidden; } .va-pic img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .va-pic svg { width: 42%; fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .va-t { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 14px; }
 .va-t b { font-size: 1.0625rem; }
