@@ -4,9 +4,9 @@
 // Each client does this for every Taurion it sees, off his bones and his move, so the others see it too. Everything is made once and used again; what nobody needs is not drawn.
 const WHO = 'taurion';
 // when the axe is really going by, seconds into each move (the moves: GPTcode/3d/out/taurion/anim3/moves.py); `butt`: it is the other end that strikes
-const SWEEP = { attack_cut1: [[0.14, 0.24]], attack_cut2: [[0.09, 0.18]], attack_cut3: [[0.1, 0.23]], attack_cut4: [[0.08, 0.38]], attack_cut5: [[0.235, 0.315]], attack_dash1: [[0.055, 0.2]], attack_dash2: [[0.055, 0.2]], attack_dash3: [[0.14, 0.26]], attack_leap1: [[0.265, 0.37]], attack_leap2: [[0.04, 0.26], [0.35, 0.47]], attack_heavy: [[0.175, 0.3]] }, BUTT = { attack_cut2: 1 };
+const SWEEP = { attack_cut1: [[0.42, 0.62]], attack_cut2: [[0.3, 0.44]], attack_cut3: [[0.33, 0.54]], attack_cut4: [[0.33, 0.66]], attack_cut5: [[0.5, 0.63]], attack_dash1: [[0.23, 0.42]], attack_dash2: [[0.23, 0.42]], attack_dash3: [[0.35, 0.47]], attack_leap1: [[0.44, 0.555]], attack_leap2: [[0.08, 0.36], [0.54, 0.655]], attack_heavy: [[0.35, 0.49]] }, BUTT = { attack_cut2: 1 };
 // when it hits the ground, and how hard (1: the hardest; 0: only a little dust); `air`: not before he is down himself
-const SLAM = { attack_cut5: { at: 0.29, big: 0.85 }, attack_heavy: { at: 0.252, big: 1 }, attack_leap1: { at: 0.33, big: 0.95, air: 1 }, attack_leap2: { at: 0.43, big: 1.15, air: 1 }, attack_cut1: { at: 0.185, big: 0 }, attack_dash3: { at: 0.205, big: 0 } };
+const SLAM = { attack_cut5: { at: 0.61, big: 0.95 }, attack_heavy: { at: 0.46, big: 1.1 }, attack_leap1: { at: 0.525, big: 1.05, air: 1 }, attack_leap2: { at: 0.625, big: 1.25, air: 1 }, attack_cut1: { at: 0.55, big: 0 }, attack_dash3: { at: 0.445, big: 0.6 } };
 
 export function createTaurion({ THREE, scene, camera, land, drop, warm = () => {} }) {
   const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x)), soft = (k) => k * k * (3 - 2 * k), out3 = (k) => 1 - (1 - k) ** 3;
@@ -195,6 +195,13 @@ export function createTaurion({ THREE, scene, camera, land, drop, warm = () => {
     const x = p.e.x + Math.sin(yaw) * 0.22 + w.x * 0.25, z = p.e.y + Math.cos(yaw) * 0.22 + w.z * 0.25; star(x, y + w.y * 0.2, z, 0.75, 0.14);
     for (let i = 0; i < 7; i++) { const a = rnd(0, TAU), f = rnd(1.4, 3); chip(x, y, z, Math.cos(a) * f, rnd(0.8, 2.8), Math.sin(a) * f, rnd(0.2, 0.34), rnd(0.06, 0.1), i % 2 ? GOLD : HOT); }
   }
+  // he swells up: the ground gives under him, gold bursts out of him; or he sinks back to himself in a puff of it
+  function swell(p, up) {
+    const gx = p.e.x, gz = p.e.y, y = floor(gx, gz), n = up ? 26 : 12;
+    if (up) { slam(gx, gz, true, 0); ring(gx, gz, 16, 0.5, 4.4, 0.6, 0.6); } else ring(gx, gz, 9, 0.35, 3, 0.4, 0.42);
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + rnd(-0.1, 0.1), f = up ? rnd(2, 4.6) : rnd(1, 2.2); chip(gx + Math.cos(a) * 0.4, y + p.size * rnd(0.2, up ? 1.2 : 1.6), gz + Math.sin(a) * 0.4, Math.cos(a) * f, rnd(1.2, up ? 4.5 : 2), Math.sin(a) * f, rnd(0.35, 0.6), p.size * rnd(0.05, 0.09), i % 2 ? GOLD : HOT); }
+    if (up) star(gx, y + p.size * 0.9, gz, 2.6, 0.2);
+  }
   // each moment, every Taurion there is
   function one(p, people, dt) {
     const s = of(p), e = p.e, gx = e.x, gz = e.y, sz = p.size, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); sweep(p, dt);
@@ -222,5 +229,5 @@ export function createTaurion({ THREE, scene, camera, land, drop, warm = () => {
   }
   // everything once, out of sight, so that the first blow has nothing to make ready
   warm([puffs.m, stars.m, chips.m, bands[0], cracks[0], rings[0], rays]);
-  return { update, before, after, hit, struck, gather, fly, sunburst, count: () => ({ puffs: puffs.list.length, stars: stars.list.length, chips: chips.list.length, bands: bands.filter((b) => b.visible).length, cracks: cracks.filter((c) => c.visible).length, rings: rings.filter((r) => r.visible).length }) };
+  return { update, before, after, hit, struck, swell, gather, fly, sunburst, count: () => ({ puffs: puffs.list.length, stars: stars.list.length, chips: chips.list.length, bands: bands.filter((b) => b.visible).length, cracks: cracks.filter((c) => c.visible).length, rings: rings.filter((r) => r.visible).length }) };
 }

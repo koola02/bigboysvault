@@ -224,11 +224,11 @@
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
   const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = 20, BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], yuna: ['attack_shear1', 'attack_shear2'], reaper: ['attack_swing1', 'attack_swing2'] }, FLIES = { kaede: 1, felis: 1, yuna: 1 };
   // (release 141, the owner: "a second skill ... needs to click to activate on the basic attack") tapped, it goes on the big button; that does it, and it takes 15 seconds to come back
-  const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1', russguy: 'attack_omni', yuna: 'attack_wings' }, REAPS = ['attack_reap1', 'attack_reap2'];
+  const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1', russguy: 'attack_omni', yuna: 'attack_wings', taurion: 'attack_grow' }, REAPS = ['attack_reap1', 'attack_reap2'];
   let skillIn = 0, reaps = false;
   // (the owner, 12 Dec 2026: "cooldown timer will only start once the effect is completed - applicable to others") how long each one's super and second skill go on, from the button
   // (seconds; the samurai's super says for itself, and whoever leaps or flies is done when they are down again): meanwhile the button glows, and only then do its seconds run
-  const GOES = { power: { kaede: 4.2, taurion: 4.4, felis: 6.4, reaper: 4.2, yuna: 6.2 }, skill: { kaede: 5.8, reaper: 5.4 } }; let powerGo = 0, skillGo = 0;
+  const GOES = { power: { kaede: 4.2, taurion: 4.4, felis: 6.4, reaper: 4.2, yuna: 6.2 }, skill: { kaede: 5.8, reaper: 5.4, taurion: 10.8 } }; let powerGo = 0, skillGo = 0;
   // (the owner, 12 Dec 2026) Yuna's wings: up to about 6 m, 8 seconds in the air (the stick steers, and she can attack), and down again. Seconds: `off` the ground, `up` there, `long` from then
   // until she comes down, `down` how long that takes; `high` in map squares (1.36 m)
   const FLY = { off: 0.36, up: 1.2, high: 4.4, long: 8, down: 1.2 };
@@ -252,7 +252,10 @@
   const COMBO = { stand: ['cut1', 'cut2', 'cut3', 'cut4', 'cut5'], run: ['dash1', 'dash2', 'dash3'] }, STEPS = { attack_cut1: [0.117, 0.2, 0.55], attack_cut2: [0.108, 0.2, 0.62], attack_cut3: [0.108, 0.207, 0.55], attack_cut4: [0.143, 0.223, 0.8], attack_cut5: [0.19, 0.273, 0.9] };
   const LUNGE = { attack_dash1: 0.36, attack_dash2: 0.34, attack_dash3: 0.46 }, HOLD = 0.22, STILL = 16, HANG = 0.3, HIGH = 0.378, HELD = 0.2, HOP = { go: 0.09, stop: 0.37, long: 0.44, far: 2.5, near: 3 }, IAI = { go: 0.02, stop: 0.125, free: 0.3, far: 2 }; let letGo = 0;
   // (release 180) Taurion's own: the step into each blow, and his heavy one (a stride and the axe coming down; GPTcode/3d/out/taurion/anim3/moves.py)
-  const OWNSTEPS = { taurion: { attack_cut1: [0.1, 0.185, 0.452], attack_cut2: [0.05, 0.14, 0.495], attack_cut3: [0.06, 0.16, 0.366], attack_cut4: [0.1, 0.26, 0.431], attack_cut5: [0.2, 0.285, 0.485] } }, IAIS = { taurion: { go: 0.06, stop: 0.25, free: 0.46, far: 1.7 } };
+  const OWNSTEPS = { taurion: { attack_cut1: [0.317, 0.467, 0.474], attack_cut2: [0.2, 0.35, 0.495], attack_cut3: [0.217, 0.383, 0.366], attack_cut4: [0.033, 0.217, 0.431], attack_cut5: [0.4, 0.567, 0.495] } }, IAIS = { taurion: { go: 0.233, stop: 0.45, free: 0.85, far: 1.1 } };
+  // his blows are slow and heavy (the owner, 12 Dec 2026): how long he is in each of them with his feet where they are, how his running ones carry him (seconds: all of it, and when the axe lands: there he
+  // stops), and how long he hangs in the air before he comes down
+  const ROOTED = { attack_cut1: 0.68, attack_cut2: 0.54, attack_cut3: 0.6, attack_cut4: 0.72, attack_cut5: 1.05 }, CHARGE = { attack_dash1: [0.66, 0.333], attack_dash2: [0.64, 0.317], attack_dash3: [1.02, 0.45] }, HANGS = [0.45, 0.55], his = () => P.c.id === 'taurion';
   // (release 178, the owner: the samurai's second skill, "omni slash") from where he stands: a dash and a cut to the front, back, to the right, back, to the left, and back home; 4 seconds in all.
   // He can do nothing else meanwhile, but the same button stops him where he is. Its 15 seconds start when it is over or stopped. `go`: when each dash begins (seconds; static/draft-swords.js OMNI
   // has the cuts, 3d/out/russguy/strike/extra5.py the moves)
@@ -275,10 +278,10 @@
   }
   function didCut(mv) {
     const x = Math.cos(P.face), y = Math.sin(P.face); cutT = 1.5; P.step = P.lunge = P.iai = null; P.commit = 0;
-    if (/leap/.test(mv)) { const big = mv === 'attack_leap2'; P.slam = { t: 0, big }; P.vz = big ? (Math.max(2.1, P.z + 0.4) - P.z) / HIGH + 1.3 : (Math.max(1.7, P.z) - P.z) / HANG + 1.08; P.jumped = true; }
+    if (/leap/.test(mv)) { const big = mv === 'attack_leap2'; P.slam = { t: 0, big }; P.vz = big ? (Math.max(2.1, P.z + 0.4) - P.z) / (his() ? HANGS[1] : HIGH) + (his() ? 1.98 : 1.3) : (Math.max(1.7, P.z) - P.z) / (his() ? HANGS[0] : HANG) + (his() ? 1.62 : 1.08); P.jumped = true; }
     else if (mv === 'attack_heavy') { P.iai = { t: 0, x, y, gone: 0, f: P.face }; cutN = 0; }
     else if (mv !== 'attack_draw') cutN++;
-    if (LUNGE[mv]) P.lunge = { t: 0, long: LUNGE[mv] + (P.c.id === 'taurion' ? 0.06 : 0), x, y }; else if (/cut|draw/.test(mv)) P.commit = 0.27;
+    if (LUNGE[mv]) P.lunge = { t: 0, long: his() ? CHARGE[mv][0] : LUNGE[mv], lands: his() ? CHARGE[mv][1] : 0, x, y }; else if (/cut|draw/.test(mv)) P.commit = (his() && ROOTED[mv]) || 0.27;
     const s = (OWNSTEPS[P.c.id] || STEPS)[mv]; if (s && view3d) { P.step = { t: 0, a: s[0], b: s[1], x, y, gone: 0, far: Math.min((s[2] * P.c.size) / 1.9, view3d.room(x, y)) }; }
   }
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
@@ -333,7 +336,7 @@
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? nextCut() : list[cutN % list.length];
       const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0) { /* resting */ }
       else if (P.slam && !sup) { /* (release 151) on his way down already: after the landing */ }
-      else if (!(P.busy > 0) && view3d && !(/^attack_(pounce|omni)$/.test(mv) && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !(mv === 'attack_omni' && dragged), dragged); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; powerGo = GOES.power[P.c.id] || s; coolT = Date.now(); cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (mv === 'attack_omni') { startOmni(); setMode('basic'); } else if (two) { skillIn = AGAIN; skillGo = mv === 'attack_pounce' || mv === 'attack_wings' ? Infinity : GOES.skill[P.c.id] || s; coolT = Date.now(); if (mv === 'attack_wings') P.fly = { t: 0, off: P.z > 0 ? 0.12 : FLY.off, vx: 0, vy: 0 }; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST / view3d.fury(); long = false; } if (net) { const at = mv === 'attack_power' && view3d.spot(), c = (v) => Math.max(0, Math.min(46655, Math.round((v + 500) * 10))).toString(36).padStart(3, '0'); net.emote(at ? `${mv}_${c(at.x)}_${c(at.y)}` : mv); } } } }
+      else if (!(P.busy > 0) && view3d && !(/^attack_(pounce|omni|grow)$/.test(mv) && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !(mv === 'attack_omni' && dragged), dragged); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; powerGo = GOES.power[P.c.id] || s; coolT = Date.now(); cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (mv === 'attack_omni') { startOmni(); setMode('basic'); } else if (two) { skillIn = AGAIN; skillGo = mv === 'attack_pounce' || mv === 'attack_wings' ? Infinity : GOES.skill[P.c.id] || s; coolT = Date.now(); if (mv === 'attack_wings') P.fly = { t: 0, off: P.z > 0 ? 0.12 : FLY.off, vx: 0, vy: 0 }; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST / view3d.fury(); long = false; } if (net) { const at = mv === 'attack_power' && view3d.spot(), c = (v) => Math.max(0, Math.min(46655, Math.round((v + 500) * 10))).toString(36).padStart(3, '0'); net.emote(at ? `${mv}_${c(at.x)}_${c(at.y)}` : mv); } } } }
     } else hopped = false;
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -380,11 +383,12 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=11').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
-  const takes = (id) => (STATS ? STATS.taken(id) : 1);
+  let STATS = null; import('/static/draft-stats.js?v=12').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
+  const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
-    const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
+    const c = e.c, st = (run ? c.runStride || c.stride : c.stride) * (e.grow || 1), list = (run ? c.run || c.walk : c.walk) || [0];
     e.cyc = (e.cyc || 0) + (st ? Math.min(dist / st, dt * (run ? 3.3 : 2.5)) : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
   }
   let view3d = null;
@@ -406,7 +410,7 @@
     stepAttack(dt);
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     // (release 121) a jump with the stick pushed is a leap: on that way until the ground, even with the stick let go
-    let sp = speedOf(P.c, runOn()); if (P.stun > 0 || P.pounce || P.c.id !== 'felis') P.coil = 0; if (P.coil > 0) sp *= 0.6;
+    let sp = speedOf(P.c, runOn()); if (STATS && plus()) sp *= STATS.pace(P.c.id, 1) / STATS.pace(P.c.id); if (P.stun > 0 || P.pounce || P.c.id !== 'felis') P.coil = 0; if (P.coil > 0) sp *= 0.6;
     if (P.pounce && P.c.id !== 'felis') P.pounce = null;
     if (P.pounce) {
       const s = P.pounce, q = s.to.who; s.t += dt; jumpQueued = false; ix = iy = 0; let x = q ? q.x : s.to.x, y = q ? q.y : s.to.y, dx = x - P.x, dy = y - P.y, l = Math.hypot(dx, dy); if (q) { if (s.a == null || l > 1.1) s.a = Math.atan2(dy, dx); dx -= Math.cos(s.a) * SPRING.short; dy -= Math.sin(s.a) * SPRING.short; l = Math.hypot(dx, dy); } else if (l > 0.4) s.a = Math.atan2(dy, dx); if (s.a != null) P.face = s.a;      // straight at them, and facing them all the way
@@ -421,12 +425,12 @@
     if (P.ox || P.oy) { const k = Math.exp(-dt / 0.07); const l = Math.hypot(P.ox, P.oy) * k, most = Math.min(0.8, 0.14 + 0.5 * dgEl.clientWidth / Math.max(1, dgEl.clientHeight)), m = l < 0.004 ? 0 : k * Math.min(1, most / l); P.ox *= m; P.oy *= m; }      // (the view comes after him over a moment, rather than with a jerk)
     if (P.hop) { const s = P.hop; s.t += dt; jumpQueued = false; ix = iy = 0; P.face = s.f; const k = Math.max(0, Math.min(1, (s.t - HOP.go) / (HOP.stop - HOP.go))), far = HOP.far * (1 - (1 - k) ** 1.6); if (far > s.gone) { pace(-Math.cos(s.f), -Math.sin(s.f), far - s.gone); s.gone = far; } if (s.t >= HOP.long || P.stun > 0 || P.c.id !== 'russguy') P.hop = null; }
     if (P.iai) {
-      const s = P.iai, I = IAIS[P.c.id] || IAI; s.t += dt; jumpQueued = false; if (s.t < I.go) { if (ix || iy) pace(ix, iy, sp * 0.22 * dt); ix = iy = 0; P.face = s.f; }
+      const s = P.iai, I = IAIS[P.c.id] || IAI; s.t += dt; jumpQueued = false; if (s.t < I.go) { if (ix || iy) pace(ix, iy, sp * (his() ? 0 : 0.22) * dt); ix = iy = 0; P.face = s.f; }
       else if (s.t < I.free) { if (s.far == null) s.far = Math.min(I.far, Math.max(0, (view3d ? view3d.room(s.x, s.y) : 9) - 0.1)); const k = Math.min(1, (s.t - I.go) / (I.stop - I.go)), far = s.far * (1 - (1 - k) ** 2); if (far > s.gone) pace(s.x, s.y, far - s.gone); s.gone = Math.max(s.gone, far); ix = iy = 0; P.face = s.f; } else P.iai = null;
     } else if (P.lunge) {
       const s = P.lunge; s.t += dt; if (jumpQueued || s.t >= s.long || P.z > 0) P.lunge = null;
-      else { if (ix || iy) { const m = Math.hypot(ix, iy); s.x = ix / m; s.y = iy / m; } P.face = Math.atan2(s.y, s.x); pace(s.x, s.y, Math.min(sp * (s.t < 0.1 ? 0.85 : s.t < 0.25 ? 1.8 : 0.6) * dt, view3d ? view3d.room(s.x, s.y) : 9)); ix = iy = 0; }
-    } else if (P.commit > 0) { P.commit -= dt; if (jumpQueued || P.z > 0) P.commit = 0; else { if ((ix || iy) && !P.step) pace(ix, iy, sp * 0.25 * dt); ix = iy = 0; } }
+      else { if (ix || iy) { const m = Math.hypot(ix, iy); s.x = ix / m; s.y = iy / m; } P.face = Math.atan2(s.y, s.x); pace(s.x, s.y, Math.min(sp * (s.lands ? (s.t < 0.1 ? 0.55 : s.t < s.lands ? 1.35 : 0) : s.t < 0.1 ? 0.85 : s.t < 0.25 ? 1.8 : 0.6) * dt, view3d ? view3d.room(s.x, s.y) : 9)); ix = iy = 0; }
+    } else if (P.commit > 0) { P.commit -= dt; if (jumpQueued || P.z > 0) P.commit = 0; else { if ((ix || iy) && !P.step) pace(ix, iy, sp * (his() ? 0 : 0.25) * dt); ix = iy = 0; } }
     if (P.claw) { const c = P.claw; c.t -= dt; jumpQueued = false; ix = iy = 0; P.face = Math.atan2(c.e.y - P.y, c.e.x - P.x); if (c.t <= 0 || P.c.id !== 'felis') P.claw = null; }
     if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; if (P.pounce && P.pounce.gone) { P.pounce = null; const c = view3d && P.c.id === 'felis' && view3d.claw(); if (c) { P.claw = c; P.busy = c.t + 0.1; if (net) net.emote('attack_scratch'); } } }
     if (P.fly) { if (P.c.id !== 'yuna' || P.down || P.hp <= 0 || inLobby()) endFly(); else [ix, iy, sp] = stepFly(dt, ix, iy, sp); }
@@ -451,7 +455,7 @@
     else if (jumpQueued && P.z <= 0) { if (P.c.id === 'felis') P.coil = COIL; else { P.vz = JUMP; P.jumped = true; } }
     jumpQueued = false;
     if (P.slam) {      // (release 151) a leap: he hangs while the sword goes back, then comes down with the blade
-      const s = P.slam; s.t += dt; if (s.t < (s.big ? HIGH : HANG)) P.vz += GRAV * 0.7 * dt; else if (!s.fall) { s.fall = Math.max(10, Math.min(34, P.z / 0.085)); } if (s.fall) P.vz = -s.fall + GRAV * dt;
+      const s = P.slam; s.t += dt; if (s.t < (his() ? HANGS[s.big ? 1 : 0] : s.big ? HIGH : HANG)) P.vz += GRAV * 0.7 * dt; else if (!s.fall) { s.fall = Math.max(10, Math.min(34, P.z / 0.085)); } if (s.fall) P.vz = -s.fall + GRAV * dt;
       if (P.z <= 0 && s.t > 0.05) { P.heavy = s.big ? 0.46 : 0.42; P.slam = null; P.vz = 0; }
     }
     if ((P.z > 0 || P.vz > 0) && !P.fly) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
@@ -656,7 +660,7 @@
   P.hp = FULL; P.hurtT = 99; P.down = false;
   // (release 159, the owner) while Kurohime's scythe is out her defense is 30% higher: what reaches her is divided by 1.3
   const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / 1.3 : u === P && P.omni ? 1 / OMNI.guard : 1) * (u.shield > 0 ? 0.7 : 1);      // (release 178, the owner) and the samurai's half as much again, as long as his second skill goes on
-  function hurt(u, d, id) { if (u === P) { if (P.down) return; stopHeal(); if (view3d) view3d.flinch(); } u.hp = Math.max(0, u.hp - d * takes(id) * guard(u)); u.hurtT = 0; }
+  function hurt(u, d, id) { if (u === P) { if (P.down) return; stopHeal(); if (view3d) view3d.flinch(); } u.hp = Math.max(0, u.hp - d * takes(id, u) * guard(u)); u.hurtT = 0; }
   // (the owner, 12 Dec 2026) in Yuna's circle: 12 health a second for her and her own, and 30% less damage, for as long as they stand in it
   function onMend(k, dt) { const u = k === 'me' ? P : pal; u.shield = 0.25; if (u === pal) pal.calm = 6; if (!u.down && u.hp > 0) u.hp = Math.min(FULL, u.hp + 12 * dt); }
   function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
@@ -727,7 +731,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=107');
+      const mod = await import('/static/draft-3d.js?v=108');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
