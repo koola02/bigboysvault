@@ -19,6 +19,7 @@ import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (rele
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (release 135) Felis: what moves on her
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=5';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=3';      // (release 166) Taurion's
+import { createTaurion } from '/static/draft-taurion.js?v=1';      // (release 180) what Taurion's moves leave in the world, and his body on top of them
 import { dealt, slowing, pushing } from '/static/draft-stats.js?v=10';
 import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
 import { createHeal } from '/static/draft-heal.js?v=2';
@@ -111,7 +112,7 @@ export function start(ctx) {
   // (release 154) where the samurai's blade meets somebody: seen, heard, and they are knocked back
   const thrown = (p, q, far) => { const x = q.e.x - p.e.x, y = q.e.y - p.e.y, l = Math.hypot(x, y) || 1; return [(x / l) * far, (y / l) * far]; }, BIG = /^attack_(cut5|leap|heavy|dash3)/;
   function struck(p, q, mv, at, along) {
-    const big = BIG.test(mv) ? 1 : mv === 'attack_cut4' ? 0.5 : 0.15; along.transformDirection(camera.matrixWorldInverse); swords.strike(at.x, Math.max(low(q) + 0.3, Math.min(low(q) + q.size * 0.85, at.y)), at.z, Math.atan2(along.y, along.x) + Math.PI / 2, big); if (ctx.sound()) ctx.sound().at(big > 0.4 ? 'bite_heavy' : 'bite', q.e.x, q.e.y); const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: (0.2 + 0.2 * big) * (q.c.id === 'taurion' ? 0.3 : 1) };
+    const big = BIG.test(mv) ? 1 : mv === 'attack_cut4' ? 0.5 : 0.15; along.transformDirection(camera.matrixWorldInverse); if (p.c.id === 'taurion') { const x = p.e.x - q.e.x, z = p.e.y - q.e.y, l = (Math.hypot(x, z) || 1) / 0.22; taurion.hit({ x: q.e.x + x / l, y: low(q) + q.size * (mv === 'attack_cut2' || mv === 'attack_cut4' ? 0.82 : 0.62) - sunk(q.e.x, q.e.y), z: q.e.y + z / l }, big); } else swords.strike(at.x, Math.max(low(q) + 0.3, Math.min(low(q) + q.size * 0.85, at.y)), at.z, Math.atan2(along.y, along.x) + Math.PI / 2, big); if (ctx.sound()) ctx.sound().at(big > 0.4 ? 'bite_heavy' : 'bite', q.e.x, q.e.y); const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: (0.2 + 0.2 * big) * (q.c.id === 'taurion' ? 0.3 : 1) };
   }
   // the heavy attack: whoever stands in its way
   function passed(p, a, b) { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1; p.cutDown = (p === people[0] ? foes() : []).filter((q) => { const k = Math.max(0, Math.min(1, ((q.e.x - a.x) * dx + (q.e.y - a.z) * dz) / l2)); return Math.hypot(q.e.x - a.x - dx * k, q.e.y - a.z - dz * k) < 0.95 && Math.abs(low(q) - low(p)) < 1.3 && sees({ x: a.x + dx * k, y: a.y + 0.2, z: a.z + dz * k }, q); }); }
@@ -215,7 +216,8 @@ export function start(ctx) {
   }
   const swords = createSwords({ THREE, scene, camera, maxAniso, aim, clearTo, model: (url) => model(url), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), onBurst: (...b) => burst(...b), onPass: passed, onCut: opened, onCross: crossed, onSlam: landed, onRift: split, onPin: pinned, onThrough: (p, at) => { if (ctx.sound()) ctx.sound().at('steel', at.x, at.z, 0.5); }, warm: (list, pics) => { for (const o of list) renderer.compile(o, camera, scene); for (const x of pics) if (x) renderer.initTexture(x); } });      // (release 134) the samurai's
   // (release 166) Taurion's sun, born in his left hand; his jump attacks landing
-  const sun = createSun({ THREE, scene, camera, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), onBurst: (...b) => burst(...b), onSlam: landed, onPass: passed, onCut: opened, hand: (p, to) => { const b = p.body && p.body.getObjectByName('hand_L'); if (!b) return false; b.getWorldPosition(to); return true; }, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
+  const taurion = createTaurion({ THREE, scene, camera, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });      // (release 180)
+  const sun = createSun({ fx: taurion, THREE, scene, camera, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), onBurst: (...b) => burst(...b), onSlam: landed, onPass: passed, onCut: opened, hand: (p, to) => { const b = p.body && p.body.getObjectByName('hand_L'); if (!b) return false; b.getWorldPosition(to); return true; }, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   const heal = createHeal({ THREE, scene, drop: (x, y) => sunk(x, y) });      // (release 123)
   const heldBack = createHeal({ THREE, scene, drop: (x, y) => sunk(x, y), dark: true });
   // (release 135) Felis's power: whom her cat goes to, and which cat; held from the moment she begins
@@ -308,7 +310,7 @@ export function start(ctx) {
         // (release 163) a clip with the very name first: the loose search found "happy_hair" for the jump ("air") once Kurohime's new jump came later in her file
         const named = (n) => clips.find((a) => a.name === n);
         p.acts = { stand: named('idle') || find(/idle|stand|breath/i), walk: named('walk') || find(/walk/i), run: named('run') || find(/run|sprint|jog/i), jump: named('jump') || find(/jump|fall|air/i) };
-        for (const k of ['look', 'land', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
+        for (const k of ['look', 'land', 'stop', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
         for (const [k, n] of [['stand_s', 'idle_s'], ['walk_s', 'walk_s'], ['run_s', 'run_s'], ['jump_s', 'jump_s'], ['land_s', 'land_s']]) { const q = clips.find((a) => a.name === n); if (q) p.acts[k] = q; }       // (release 127) the same with his sword in his hand
         for (const k of Object.keys(p.acts)) {
           p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
@@ -337,7 +339,7 @@ export function start(ctx) {
   // (release 104) a face that blinks and feels: pictures of the eyes and mouth (drawn by Codex), laid over the painted face.
   // Where on the face's picture (x, y, width, height); how the pictures lie (across, down); below `split` is the mouth, so
   // the eyes can blink while the mouth keeps its feeling. The first, neutral, is the painted face itself.
-  const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy|attack)_/.test(k);
+  const GREETS = ['wave', 'bow', 'cheer'], ONCE = new Set(['look', 'land', 'stop', ...GREETS]), once = (k) => ONCE.has(k) || /^(feel|happy|attack)_/.test(k);
   const MOODS = { kaede: { mesh: 'Smooth head', at: [0.3, 0.34375, 0.4, 0.38194], split: 0.6, cols: 5, rows: 6,
     names: ['neutral', 'smile', 'happy', 'laugh', 'joytears', 'proud', 'sad', 'crying', 'worried', 'scared', 'hurt', 'lonely', 'annoyed', 'angry', 'furious', 'determined', 'disgusted', 'jealous', 'surprised', 'shocked', 'embarrassed', 'thinking', 'sleepy', 'wink', 'half', 'shut', 'a', 'i', 'u', 'o'] },
     reaper: { sides: FACES, calm: true, blank: true, names: null },      // (release 119) quiet: hardly ever smiles; her new head's face: static/draft-reaper.js; (release 159) blank, dreamy, unbothered
@@ -483,7 +485,7 @@ export function start(ctx) {
     if (springs || leap) p.still = 0; else if (e.move !== 'stand') { p.once = ''; p.still = 0; p.greet = ''; } else p.still += dt;
     if (!e.other && e.hurtT < 6) { p.still = 0; if (/^happy_/.test(p.once)) p.once = ''; }      // (release 123) no humming while somebody attacks
     if (e.move === 'stand') {
-      if (p.last === 'jump' && a.land && !leap) { p.once = 'land'; p.dip = 0; }
+      if (p.last === 'jump' && a.land && !leap) { p.once = 'land'; p.dip = 0; } else if (p.last === 'run' && a.stop && !p.hit && !p.once && !p.greet) p.once = 'stop';      // (release 180) Taurion pulls up
       if (p.once && (!a[p.once] || ((p.cur === a[p.once] || p.cur === as(p.once)) && p.cur.time >= p.cur.getClip().duration - 0.16))) { p.once = ''; p.still = 0; }
       if (p.greet && (p.once !== 'land' || /^attack_/.test(p.greet))) { const g = p.greet === 'neutral' ? '' : a[p.greet] ? p.greet : a['feel_' + p.greet] ? 'feel_' + p.greet : p.once; if (p.mood && g !== p.once) p.mood.holdT = 0; p.once = g; p.still = 0; p.lookAt = Math.max(p.lookAt, 4); p.greet = ''; }
       if (p.once && basic.held(p) && p.once.startsWith('happy_')) { p.once = ''; p.still = 0; p.bag = []; }      // (release 115) whoever holds a weapon keeps hold of it
@@ -502,7 +504,7 @@ export function start(ctx) {
     if (want && want !== p.cur) {
       const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch)/.test(key) ? 0.1 : 0.22;
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'stop' ? 0.11 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch)/.test(key) ? 0.1 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
@@ -562,7 +564,7 @@ export function start(ctx) {
       const turned = skill.face(p, dt, p === people[0]), to = Math.atan2(Math.cos(e.face + turned), Math.sin(e.face + turned));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt);
+      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); taurion.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt); if (p.c.id === 'taurion') taurion.after(p, dt);
       if (p.c.id === 'reaper') { reaper.update(p, dt, stage && stage.p === p ? sCam : camera, skill.scythe(p)); if (!(stage && stage.p === p)) basic.bag(p, dt, camera); } else if (p.c.id === 'felis') felis.update(p, dt, stage && stage.p === p ? sCam : camera);
     }
   }
@@ -614,7 +616,7 @@ export function start(ctx) {
       if (p.done && !p.root.parent && (!inLobby || ready1(p))) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
-      if (o.hp < p.hpWas) heal.stop(p); p.hpWas = o.hp;
+      if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp;
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
       o.shown = p.done && !!p.root.parent;
     }
@@ -709,7 +711,7 @@ export function start(ctx) {
     if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     basic.step(dt); heal.update(dt); heldBack.update(dt);
-    { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
+    { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); taurion.update(all, dt, inLobby); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
     if (inLobby) { if (lobby) lobby.update(dt, camera, renderer.domElement.height, P); } else if (backdrop) backdrop.update(camera); drawStage(dt);
     renderer.render(scene, camera);
@@ -779,7 +781,7 @@ export function start(ctx) {
   const nearOne = (far) => { findMark(); const d = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y); if (mark.who) return d(mark.who) < far ? mark.who : null; return foes().filter((q) => d(q) < far && (q.e.x - P.x) * -Math.sin(rig.yaw) + (q.e.y - P.y) * -Math.cos(rig.yaw) > d(q) * 0.8).sort((a, b) => d(a) - d(b))[0] || null; }, beside = (far) => !!nearOne(far);
   const away2 = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y), within = (q) => (q && away2(q) < CAT.range ? q : null);
   return { faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
-    flinch: () => { const p = people[0]; if (p && p.acts && p.acts.feel_hurt && p.e.move === 'stand' && !p.hit && !p.once) p.greet = 'feel_hurt'; },      // (release 180) struck, Taurion takes it on the chest
+    flinch: () => { const p = people[0]; if (!p || !p.done || p.c.id !== 'taurion') return; taurion.struck(p); if (p.acts && p.acts.feel_hurt && p.e.move === 'stand' && !p.hit && !p.once) p.greet = 'feel_hurt'; }, taurionInfo: () => taurion.count(),      // (release 180) struck, Taurion takes it on the chest
     near: beside, ahead: () => Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)), calm: () => { const p = people[0]; if (p && p.hit && /^attack_(poise|omni)$/.test(p.hit.mv)) p.greet = 'neutral'; }, room, reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => (inLobby || opt.match ? null : enemy), strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (!inLobby && !opt.match && target && target.done ? target.e : null), mate: () => (!inLobby && !opt.match && mate && mate.done ? mate.e : null), catsInfo: () => cats.count(), onMark: () => !!mark.who, outOfReach: () => !!mark.out || (!!opt.leap && !landing()), leapTo: () => people[0].leapTo, claw: () => { const p = people[0], q = p && p.acts && p.acts.attack_scratch ? prey(p) : null; if (!q) return null; p.prey = q; p.greet = 'attack_scratch'; return { t: 1.0, e: q.e }; }, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
     attack: (mv, own) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; springing = mv === 'attack_pounce'; findMark(); springing = false;

@@ -46,7 +46,7 @@ const RING_F = `uniform float uT;uniform float uK;uniform float uF;varying vec2 
 void main(){float r=length(vU);if(r>1.)discard;float front=smoothstep(uF-.16,uF,r)*(1.-smoothstep(uF,uF+.03,r));float fill=(1.-smoothstep(0.,uF,r))*.55;float n=.75+.4*sn(vec3(vU*6.,uT*.8));
 vec3 col=mix(vec3(1.,.55,.12),vec3(1.,.93,.75),front);float a=clamp((front*1.3+fill*n)*uK,0.,1.);gl_FragColor=vec4(col*a,a);}`;
 
-export function createSun({ THREE, scene, camera, aim, land, drop, hand, onBurst, onSlam = () => {}, onPass = () => {}, onCut = () => {}, warm = () => {} }) {
+export function createSun({ fx = null, THREE, scene, camera, aim, land, drop, hand, onBurst, onSlam = () => {}, onPass = () => {}, onCut = () => {}, warm = () => {} }) {
   const mid = (x) => Math.min(1, Math.max(0, x)), soft = (k) => k * k * (3 - 2 * k), out3 = (k) => 1 - (1 - k) ** 3;
   const ball = new THREE.SphereGeometry(1, 56, 40), half = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), disc = new THREE.CircleGeometry(1, 72); disc.rotateX(-Math.PI / 2);
   const mat = (f, o) => new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uK: { value: 1 }, uF: { value: o.f || 0 } }, vertexShader: o.v || FACE_V, fragmentShader: f, transparent: !!o.add, depthWrite: !o.add, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, side: o.side || THREE.FrontSide, ...(o.flat ? { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20 } : {}) });
@@ -67,7 +67,7 @@ export function createSun({ THREE, scene, camera, aim, land, drop, hand, onBurst
   function grow(p, t, T) {
     let s = held.get(p); if (!s) { s = { g: sun(), t: 0 }; held.set(p, s); } s.t = t;
     const k = soft(mid((t - BORN) / (FULL - BORN))), size = p.size * (0.06 + 0.3 * k + 0.012 * Math.sin(T * 9));
-    palm(p, v); s.g.position.set(v.x, v.y + size * 1.05, v.z); s.g.scale.setScalar(size); s.g.rotation.y = T * 0.4; s.g.visible = t >= BORN; tint(s.g, 0.6 + 0.4 * k, T); s.size = size;
+    palm(p, v); s.g.position.set(v.x, v.y + size * 1.05, v.z); s.g.scale.setScalar(size); s.g.rotation.y = T * 0.4; s.g.visible = t >= BORN; tint(s.g, 0.6 + 0.4 * k, T); s.size = size; if (fx && t >= BORN * 0.5) fx.gather(p, s.g.position, k, dtNow);
   }
   function send(p, s, T) {
     held.delete(p); const e = p.e, to = aim(p).clone(), far = Math.hypot(to.x - e.x, to.z - e.y);
@@ -75,7 +75,7 @@ export function createSun({ THREE, scene, camera, aim, land, drop, hand, onBurst
   }
   function hit(s) {
     const x = s.to.x, z = s.to.z, g = land(x, z), b = blast(); b.t = 0; b.x = x; b.z = z; b.g = g; b.by = s.by; bursts.push(b); away(s.g);
-    if (onBurst) onBurst(x, z, s.by, x, z, AREA);
+    if (fx) fx.sunburst(x, z, AREA); if (onBurst) onBurst(x, z, s.by, x, z, AREA);
   }
   // his jump attacks: a blade that comes down out of the air hurts whoever is where it lands
   function slams(p) {
@@ -91,9 +91,9 @@ export function createSun({ THREE, scene, camera, aim, land, drop, hand, onBurst
     if (!x.n && hit.t >= HEAVY.go) { x.n = 1; x.from = at(); }
     if (x.n === 1 && hit.t >= HEAVY.stop) { x.n = 2; const to = at(), u = new THREE.Vector3(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > 5) x.from.copy(to); x.from.addScaledVector(u, -0.2); to.addScaledVector(u, 1.5); onPass(p, x.from, to); onCut(p, x.from, to); }
   }
-  let T = 0;
+  let T = 0, dtNow = 0;
   function update(people, dt) {
-    T += dt;
+    T += dt; dtNow = dt;
     const mine = people.filter((p) => p.c.id === WHO && p.body);
     for (const p of mine) {
       slams(p); heavy(p);
@@ -104,7 +104,7 @@ export function createSun({ THREE, scene, camera, aim, land, drop, hand, onBurst
     for (let i = thrown.length - 1; i >= 0; i--) {
       const s = thrown[i]; s.t += dt; const k = mid(s.t / s.fly), e = out3(k) * 0.35 + k * 0.65, gy = land(s.to.x, s.to.z) - drop(s.to.x, s.to.z);
       v.lerpVectors(s.from, w.set(s.to.x, gy + s.size, s.to.z), e); v.y += s.peak * Math.sin(Math.PI * e);
-      s.g.position.copy(v); s.g.scale.setScalar(s.size * (1 + 1.6 * e)); s.g.rotation.y = T * 0.6; tint(s.g, 1, T);
+      s.g.position.copy(v); s.g.scale.setScalar(s.size * (1 + 1.6 * e)); s.g.rotation.y = T * 0.6; tint(s.g, 1, T); if (fx) fx.fly(s, v, s.size * (1 + 1.6 * e), dt);
       if (k >= 1) { hit(s); thrown.splice(i, 1); }
     }
     for (let i = bursts.length - 1; i >= 0; i--) {
