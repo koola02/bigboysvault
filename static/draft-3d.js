@@ -52,7 +52,7 @@ export function start(ctx) {
   // ------------------------------------------------------------------ the floor: plain, or a ground picture uploaded on Game Access
   // (release 169) two places: the game lobby (static/draft-lobby.js), where the game opens, and the battle map (the meadow), loaded the first time it is gone to
   const meadow = new THREE.Group(); meadow.visible = false; scene.add(meadow);
-  let grass = null, backdrop = null, lobby = null, inLobby = false, opening = {}; const sunk = (x, y) => (grass && !inLobby ? grass.drop(x, y) : 0);
+  let grass = null, backdrop = null, lobby = null, inLobby = ctx.place === 'lobby', opening = {}; const sunk = (x, y) => (grass && !inLobby ? grass.drop(x, y) : 0);
   const span = Math.max(W.x1 - W.x0, W.y1 - W.y0) + 40, gr = things.GROUNDS[0];
   let gmat;
   if (gr && !gr.builtin && gr.img) {
@@ -703,7 +703,7 @@ export function start(ctx) {
     basic.step(dt); heal.update(dt); heldBack.update(dt);
     { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
-    if (inLobby) lobby.update(dt, camera, renderer.domElement.height, P); else if (backdrop) backdrop.update(camera); drawStage(dt);
+    if (inLobby) { if (lobby) lobby.update(dt, camera, renderer.domElement.height, P); } else if (backdrop) backdrop.update(camera); drawStage(dt);
     renderer.render(scene, camera);
     if (stage && stage.clear) { const g = renderer.getContext(); g.colorMask(false, false, false, true); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.colorMask(true, true, true, true); renderer.resetState(); }
   }
