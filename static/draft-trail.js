@@ -1,7 +1,7 @@
 // (release 159) Speed lines: thin streaks of wind round a runner. They drift on with her, slower, so they slide back past her and fade.
 // Kurohime first (the owner, 10 Dec 2026: "clear directional arcs and speed lines"); the others get theirs with their own runs.
 export function createTrail({ THREE, scene, camera }) {
-  const WHO = { reaper: { tint: 0xf2f0ff, rate: 22, op: 0.7 } };
+  const WHO = { kaede: { tint: 0xfff4ee, rate: 14, op: 0.5 }, reaper: { tint: 0xf2f0ff, rate: 22, op: 0.7 } };
   const tex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 8; const g = c.getContext('2d'), l = g.createLinearGradient(0, 0, 128, 0); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(0.7, 'rgba(255,255,255,1)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(0, 2, 128, 4); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const geo = new THREE.PlaneGeometry(1, 1), lines = [], free = [], seen = new Map(), m4 = new THREE.Matrix4(), D = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), P = new THREE.Vector3();
   const take = (tint) => { const m = free.pop() || new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.material.color.set(tint); m.renderOrder = 3; m.visible = true; if (!m.parent) scene.add(m); return m; };

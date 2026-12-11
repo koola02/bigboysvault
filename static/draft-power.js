@@ -2,11 +2,14 @@
 // the pictures too, GPTcode/art/power_fx). A lotus of light grows between her hands while petals gather, then it flies off to
 // the mark the view is on (release 120) and bursts into a great blossom there, or on the first rock in its way; she may walk on meanwhile. It only
 // shows; nothing is hurt by it. Whoever is near sees it, and the camera is left alone.
-const DIR = '/static/draft-power/', V = 1, BURST = 1.3, FLY = 0.95, FAR = 12.5, ARC = 0.07, MOVE = 'attack_power';
+const DIR = '/static/draft-power/', V = 1, BURST = 1.3, FLY = 0.95, FAR = 12.5, ARC = 0.03, MOVE = 'attack_power';
+// (release 168, the owner: "Increase the Super Attack width/area ... any target blocking its path or passing through it intercepts the attack") half the width
+// of the way it goes along, and how far round the place it bursts (it was 1.75)
+const LANE = 0.95, WIDE = 2.35;
 // where the lotus is between her hands, thirty a second (her model's own measure: x, y, z, half width, how bright)
 const HANDS = [[0.005,-0.025,0.105,0.067,0],[0.005,-0.032,0.098,0.067,0],[0.005,-0.062,0.073,0.067,0],[0.006,-0.098,0.042,0.067,0],[0.008,-0.122,0.035,0.067,0],[0.009,-0.157,0.044,0.067,0],[0.01,-0.194,0.047,0.067,0.044],[0.012,-0.208,0.053,0.067,0.137],[0.014,-0.219,0.063,0.067,0.22],[0.015,-0.23,0.086,0.068,0.281],[0.017,-0.234,0.122,0.072,0.343],[0.015,-0.222,0.166,0.078,0.406],[0.011,-0.197,0.208,0.085,0.469],[0.006,-0.154,0.247,0.094,0.531],[-0,-0.1,0.282,0.104,0.593],[-0.006,-0.041,0.306,0.114,0.652],[-0.009,0.014,0.319,0.126,0.709],[-0.01,0.054,0.325,0.137,0.763],[-0.011,0.085,0.328,0.148,0.813],[-0.012,0.119,0.329,0.159,0.859],[-0.013,0.154,0.33,0.169,0.899],[-0.013,0.188,0.33,0.178,0.934],[-0.014,0.218,0.331,0.185,0.962],[-0.014,0.242,0.332,0.191,0.983],[-0.015,0.259,0.337,0.194,0.996],[-0.015,0.265,0.344,0.196,1],[-0.015,0.256,0.358,0.196,0.999],[-0.015,0.233,0.38,0.196,0.995],[-0.015,0.201,0.408,0.196,0.989],[-0.015,0.163,0.44,0.196,0.982],[-0.015,0.125,0.475,0.196,0.974],[-0.015,0.09,0.512,0.196,0.966],[-0.015,0.064,0.55,0.196,0.958],[-0.014,0.042,0.595,0.196,0.951],[-0.011,0.02,0.652,0.196,0.945],[-0.007,0.004,0.717,0.196,0.941],[-0.001,0,0.785,0.196,0.94],[0.009,0.092,0.912,0.196,0.956],[0.009,0.23,1.087,0.196,0.984],[0.005,0.281,1.183,0.196,1]];
 
-export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, onBurst, muzzle }) {
+export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, onBurst, muzzle, inWay }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   // a soft round glow
   { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,252,236,.95)'); g.addColorStop(0.25, 'rgba(255,226,150,.62)'); g.addColorStop(0.55, 'rgba(255,168,196,.26)'); g.addColorStop(1, 'rgba(255,168,196,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); tex.glow = new THREE.CanvasTexture(c); tex.glow.colorSpace = THREE.SRGBColorSpace; }
@@ -44,7 +47,43 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
     }
   }
   const clearOf = (o) => { const d = camera.position.distanceTo(o); return Math.min(1, Math.max(0, (d - 0.9) / 2.2)); };      // thin air right in front of the camera
-  const charges = new Map(), shots = [], blooms = [];
+  const charges = new Map(), shots = [], blooms = [], lanes = [];
+  // (release 168, the owner: "a trailing animation along the path ... so its travel lane, width, and forward momentum stay clearly readable") the lane on the
+  // ground, as wide as what it catches: its two edges bright, arrows of light running forward in it, brightest by the lotus; ahead of the lotus only
+  // the thin edges, where it will go. And in the air behind it: a comet's tail, two ribbons wound round it, rings as wide as the lane.
+  const LN = 72, LM = 6;
+  const laneGeo = () => { const g = new THREE.BufferGeometry(), n = (LN + 1) * (LM + 1), ix = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); for (let i = 0; i < LN; i++) for (let j = 0; j < LM; j++) { const a = i * (LM + 1) + j; ix.push(a, a + 1, a + LM + 2, a, a + LM + 2, a + LM + 1); } g.setIndex(ix); return g; };
+  function layLane(s) {
+    const L = s.far + 0.4, g = laneGeo(), P = g.attributes.position, K = g.attributes.k, base = land(s.x0, s.z0); let was = base;
+    for (let i = 0; i <= LN; i++) { const d = (i / LN) * L, cx = s.x0 + s.dx * d, cz = s.z0 + s.dz * d; for (let j = 0; j <= LM; j++) { const a = (j / LM) * 2 - 1, x = cx - s.dz * a * LANE, z = cz + s.dx * a * LANE, h = land(x, z), n = i * (LM + 1) + j; P.setXYZ(n, x, (h > was + 1.2 ? was : h) + 0.07 - drop(x, z), z); K.setXY(n, d, a); } was = land(cx, cz); }
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -14, uniforms: { uH: { value: 0 }, uT: { value: 0 }, uO: { value: 0 }, uL: { value: L }, uA: { value: 1 } }, vertexShader: 'attribute vec2 k; varying vec2 q; void main() { q = k; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 q; uniform float uH, uT, uO, uL, uA; void main() { float a = abs(q.y), back = uH - q.x, on = smoothstep(-0.25, 0.15, back); float edge = smoothstep(0.80, 0.88, a) * (1.0 - smoothstep(0.95, 1.0, a)), glow = 0.16 + 0.34 * a * a; float c = fract((q.x + a * 0.75) * 0.62 - uT * 3.4), arrow = smoothstep(0.0, 0.10, c) * (1.0 - smoothstep(0.16, 0.46, c)) * (1.0 - smoothstep(0.70, 0.84, a)); float near_ = exp(-max(back, 0.0) * 0.20), hot = exp(-abs(back) * 1.1); float begin = smoothstep(0.0, 0.9, q.x); vec3 col = mix(vec3(1.0, 0.36, 0.64), vec3(1.0, 0.94, 0.86), max(edge * 0.75, arrow * 0.9)); col = mix(col, vec3(1.0, 0.98, 0.92), hot * 0.5); float lit = (max(max(edge * 1.0, arrow * 1.0), glow) * (0.42 + 0.58 * near_) + hot * 0.35) * on; float dash = step(0.45, fract(q.x * 1.6 - uT * 1.2)), ahead = edge * 0.42 * dash * (1.0 - on) * uA; gl_FragColor = vec4(col, clamp((lit * begin + ahead * begin) * uO * (1.0 - smoothstep(uL - 0.5, uL, q.x)), 0.0, 1.0)); }' }));
+    m.renderOrder = 6; m.frustumCulled = false; scene.add(m); return m;
+  }
+  // ribbons in the air, turned to whoever looks: pts are [x, y, z, age]
+  const RN = 30;
+  function ribbon(wide, tint, life) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RN * 6), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(RN * 4), 2)); const ix = []; for (let i = 0; i < RN - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); g.setDrawRange(0, 0);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color(tint) }, uO: { value: 1 } }, vertexShader: 'attribute vec2 k; varying vec2 q; void main() { q = k; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 q; uniform vec3 uC; uniform float uO; void main() { float a = 1.0 - abs(q.y), core = smoothstep(0.55, 0.95, a); gl_FragColor = vec4(mix(uC, vec3(1.0, 0.98, 0.94), core), uO * q.x * (0.75 * core + 0.55 * smoothstep(0.0, 0.6, a))); }' })); m.renderOrder = 9; m.frustumCulled = false; scene.add(m); return { m, wide, life, pts: [] }; }
+  const R1 = new THREE.Vector3(), R2 = new THREE.Vector3(), R3 = new THREE.Vector3();
+  function drawRibbon(r, dt) {
+    for (const p of r.pts) p[3] += dt; while (r.pts.length && r.pts[0][3] > r.life) r.pts.shift(); while (r.pts.length > RN) r.pts.shift();
+    const n = r.pts.length, P = r.m.geometry.attributes.position, K = r.m.geometry.attributes.k; if (n < 2) { r.m.geometry.setDrawRange(0, 0); return; }
+    for (let i = 0; i < n; i++) { const p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(n - 1, i + 1)]; R1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); R2.set(p[0], p[1], p[2]).sub(camera.position); R3.crossVectors(R1, R2).normalize(); const k = (1 - p[3] / r.life), w2 = r.wide * (0.25 + 0.75 * k); P.setXYZ(i * 2, p[0] + R3.x * w2, p[1] + R3.y * w2, p[2] + R3.z * w2); P.setXYZ(i * 2 + 1, p[0] - R3.x * w2, p[1] - R3.y * w2, p[2] - R3.z * w2); K.setXY(i * 2, k, -1); K.setXY(i * 2 + 1, k, 1); }
+    P.needsUpdate = K.needsUpdate = true; r.m.geometry.setDrawRange(0, (n - 1) * 6);
+  }
+  function trailOf(s) { s.trail = { lane: layLane(s), tail: ribbon(LANE * 0.62, 0xff7fb6, 0.42), coil: [ribbon(0.11, 0xff5f9e, 0.5), ribbon(0.11, 0xffc46b, 0.5)], hoops: [], next: 1.2, t: 0, gone: 0 }; lanes.push(s.trail); }
+  function stepTrail(s) {      // while it flies
+    const r = s.trail, go = Math.hypot(s.x - s.x0, s.z - s.z0), y = s.y - drop(s.x, s.z); r.lane.material.uniforms.uH.value = go; r.tail.pts.push([s.x, y, s.z, 0]);
+    r.coil.forEach((c, i) => { const A = s.t * 15 + i * Math.PI, R = LANE * 0.78; c.pts.push([s.x - s.dz * Math.cos(A) * R, y + Math.sin(A) * R * 0.8, s.z + s.dx * Math.cos(A) * R, 0]); });
+    if (go > r.next) { r.next = go + 1.7; const o = ring(false); o.position.set(s.x, y, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); r.hoops.push({ o, t: 0 }); }
+  }
+  function stepLanes(dt) {
+    for (let i = lanes.length - 1; i >= 0; i--) {
+      const r = lanes[i]; r.t += dt; const U = r.lane.material.uniforms; U.uT.value = r.t; if (r.over) r.gone += dt; U.uO.value = Math.min(1, r.t * 9) * Math.max(0, 1 - r.gone / 0.85); U.uA.value = r.over ? 0 : 1;
+      for (const b of [r.tail, ...r.coil]) drawRibbon(b, dt); for (const h of r.hoops) { h.t += dt; const k = Math.min(1, h.t / 0.5); h.o.scale.setScalar(LANE * (0.9 + 1.5 * ease(k))); h.o.material.opacity = (1 - k) * 0.9 * clearOf(h.o.position); if (k >= 1 && h.o.parent) { away(h.o); h.o.geometry.dispose(); } }
+      if (r.over && r.gone > 0.9) { for (const o of [r.lane, r.tail.m, ...r.coil.map((c) => c.m)]) { away(o); o.geometry.dispose(); } for (const h of r.hoops) if (h.o.parent) { away(h.o); h.o.geometry.dispose(); } lanes.splice(i, 1); }
+    }
+  }
   // between her hands, while she gathers it
   function charge(p, t, dt) {
     let c = charges.get(p); if (!c) { c = { lotus: sprite('lotus', 11), glow: sprite('glow', 10), ring: ring(true), dots: 0, hands: new THREE.Vector3(), k: 1 }; charges.set(p, c); }
@@ -65,7 +104,7 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   function fire(p, c) {
     const at = aim(p), foot = at.foot && { ...at.foot }, to = at.clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
     const s = { x: c.hands.x, y: c.hands.y + drop(c.hands.x, c.hands.z), z: c.hands.z, dx: d.x, dz: d.z, t: 0, dots: 0, lotus: c.lotus, glow: c.glow, flash: sprite('spark', 13), hoop: ring(false), at: c.hands.clone() };
-    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s);
+    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s); trailOf(s);
     s.gun = c.gun; if (s.gun) for (let i = 0; i < 12; i++) { const A = rnd(0, 6.28), r = rnd(0.5, 2.2); bit('bubble', s.x, s.y, s.z, d.x * rnd(2, 6) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(2, 6) + Math.cos(A) * r * d.x, rnd(0.35, 0.8), rnd(0.1, 0.22), { drag: 2.6 }); }
     for (let i = 0; i < 14; i++) { const A = rnd(0, 6.28), r = rnd(1, 3); bit('petal', s.x, s.y, s.z, d.x * rnd(1, 4) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(1, 4) + Math.cos(A) * r * d.x, rnd(0.5, 1), rnd(0.08, 0.14), { drag: 2.2, fall: 0.8 }); }
   }
@@ -73,8 +112,8 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   // their feet the area of damage, alive: its edge turning, waves running out through it, petals and light spiralling up from it
   const LAST = 1.9, clip = (x) => Math.min(1, Math.max(0, x));
   function burst(s) {
-    away(s.lotus, s.glow); s.lotus = s.glow = null;     const there = s.t >= s.fly, x = there ? s.foot.x : s.x, z = there ? s.foot.z : s.z, g = land(x, z), size = Math.min(1.7, Math.max(0.75, Math.hypot(s.x - s.x0, s.z - s.z0) / 6.5));
-    const b = { x: s.x, y: s.y, z: s.z, t: 0, size, up: 1.55 * size, flower: sprite('blossom', 11), glow: sprite('glow', 10), hit: sprite('spark', 13), turn: rnd(-0.3, 0.3), dots: 0, cx: x, cz: z, g, r: 1.75 * size, cloths: null }; blooms.push(b); if (onBurst) onBurst(s.x, s.z, s.by, x, z, b.r);
+    away(s.lotus, s.glow); s.lotus = s.glow = null;     const there = s.t >= s.fly, x = there ? s.foot.x : s.x, z = there ? s.foot.z : s.z, g = land(x, z), size = Math.min(1.6, Math.max(1.15, Math.hypot(s.x - s.x0, s.z - s.z0) / 6.5)); if (s.trail) s.trail.over = true;
+    const b = { x: s.x, y: s.y, z: s.z, t: 0, size, up: 1.55 * size, flower: sprite('blossom', 11), glow: sprite('glow', 10), hit: sprite('spark', 13), turn: rnd(-0.3, 0.3), dots: 0, cx: x, cz: z, g, r: WIDE * size, cloths: null }; blooms.push(b); if (onBurst) onBurst(s.x, s.z, s.by, x, z, b.r);
     if (b.y - g < 3.2) { const c = { shine: cloth('glow', 6), bed: cloth('blossom', 7), edge: cloth('ring', 8), w1: cloth('ring', 8), w2: cloth('ring', 8), w3: cloth('ring', 8) }; c.shine.material.color.set(0xff86c4); b.cloths = c; }
     for (let i = 0; i < 46; i++) { const A = rnd(0, 6.28), u = rnd(-0.6, 1), r = Math.sqrt(1 - u * u), f = rnd(1.5, 6) * size; bit('petal', b.x, b.y + b.up, b.z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(1.3, 2.4), rnd(0.1, 0.22), { drag: 2.2, fall: 1.5 }); }
     for (let i = 0; i < 30; i++) { const A = rnd(0, 6.28), u = rnd(-0.7, 1), r = Math.sqrt(1 - u * u), f = rnd(2, 6) * size; bit('spark', b.x, b.y, b.z, Math.cos(A) * r * f, u * f, Math.sin(A) * r * f, rnd(0.35, 0.8), rnd(0.15, 0.4), { drag: 2.8 }); }
@@ -90,10 +129,14 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]; s.t += dt;
       if (s.lotus) {
-        const k = Math.min(1, s.t / s.fly), go = 0.25 * k + 0.75 * (k - (k * k) / 2) * 2, size = 0.6 + 0.7 * k; s.x = s.x0 + (s.to.x - s.x0) * go; s.z = s.z0 + (s.to.z - s.z0) * go; s.y = s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go);
+        const k = Math.min(1, s.t / s.fly), go = 0.25 * k + 0.75 * (k - (k * k) / 2) * 2, size = 1.15 + 0.75 * k, px = s.x, py = s.y, pz = s.z; s.x = s.x0 + (s.to.x - s.x0) * go; s.z = s.z0 + (s.to.z - s.z0) * go; s.y = s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go);
         const y = s.y - drop(s.x, s.z); s.lotus.position.set(s.x, y, s.z); s.lotus.scale.setScalar(size / 0.64); s.lotus.material.opacity = clearOf(s.lotus.position); s.lotus.material.rotation = Math.sin(s.t * 14) * 0.12; s.glow.position.copy(s.lotus.position); s.glow.scale.setScalar(size * 2.6); s.glow.material.opacity = 0.85 * s.lotus.material.opacity;
         s.dots += dt * 80; while (s.dots > 1) { s.dots--; const j = () => rnd(-0.25, 0.25) * size; if (s.gun && Math.random() < 0.28) { const A = s.t * 22 + rnd(0, 0.6), R = 0.42 * size; bit('bubble', s.x - s.dz * Math.cos(A) * R, s.y + Math.sin(A) * R, s.z + s.dx * Math.cos(A) * R, 0, rnd(0.1, 0.4), 0, rnd(0.4, 0.8), rnd(0.12, 0.26)); } else if (Math.random() < 0.6) bit('petal', s.x + j(), s.y + j(), s.z + j(), rnd(-0.8, 0.8), rnd(-0.4, 1), rnd(-0.8, 0.8), rnd(0.7, 1.4), rnd(0.08, 0.16), { drag: 1, fall: 1.1 }); else bit('spark', s.x + j(), s.y + j(), s.z + j(), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(0.25, 0.55), rnd(0.1, 0.24), { drag: 2 }); }
-        if (k >= 1 || (s.t > 0.06 && land(s.x + s.dx * 0.3, s.z + s.dz * 0.3) > s.y + 0.1)) burst(s);
+        stepTrail(s);
+        // whoever stands in the way, or crosses it: it stops on them, and bursts there
+        let hit = null; if (inWay) for (let n = Math.max(1, Math.ceil(Math.hypot(s.x - px, s.z - pz) / 0.15)), j = 1; j <= n && !hit; j++) { const f = j / n; hit = inWay(s.by, px + (s.x - px) * f, py + (s.y - py) * f, pz + (s.z - pz) * f, LANE); }
+        if (hit) { s.x = hit.x; s.y = hit.y; s.z = hit.z; s.t = Math.min(s.t, s.fly - 1e-6); s.lotus.position.set(s.x, s.y - drop(s.x, s.z), s.z); s.trail.lane.material.uniforms.uH.value = Math.hypot(s.x - s.x0, s.z - s.z0); burst(s); }
+        else if (k >= 1 || (s.t > 0.06 && land(s.x + s.dx * 0.3, s.z + s.dz * 0.3) > s.y + 0.1)) burst(s);
       }
       const f = s.t / 0.22, h = s.t / 0.4; s.flash.scale.setScalar(0.4 + 2.4 * ease(Math.min(1, f))); s.flash.material.opacity = Math.max(0, 1 - f) * clearOf(s.flash.position); s.hoop.scale.setScalar(0.3 + 2.1 * ease(Math.min(1, h))); s.hoop.material.opacity = Math.max(0, 1 - h) * clearOf(s.hoop.position);
       if (!s.lotus && h > 1) { away(s.flash, s.hoop); s.hoop.geometry.dispose(); shots.splice(i, 1); }
@@ -113,7 +156,7 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
       }
       if (b.t > LAST) { const c = b.cloths ? Object.values(b.cloths) : []; for (const o of c) o.geometry.dispose(); away(b.flower, b.glow, b.hit, ...c); blooms.splice(i, 1); }
     }
-    bits(dt);
+    stepLanes(dt); bits(dt);
   }
   return { ready, update, count: () => ({ charges: charges.size, shots: shots.length, blooms: blooms.length, bits: swarm.reduce((n, f) => n + f.list.length, 0) }) };
 }

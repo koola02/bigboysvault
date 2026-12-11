@@ -1,10 +1,11 @@
 // The second skills (release 140, the owner: "a second skill ... weaker attack than the super and shorter cooldown 15 secs"). Kaede's gun
 // becomes a laser for five seconds; Felis goes down like a cat, her legs swell, and she springs three times as high and far; the Reaper's bag
 // turns into a scythe for five seconds. Each begins with its own move (attack_laser, attack_pounce, attack_reap1), so the other players see it.
-import { PALM } from '/static/draft-basic.js?v=6';
+import { PALM } from '/static/draft-basic.js?v=7';
 const DIR = '/static/draft-skill/', V = 1;
 // the laser: from when to when (its move's own seconds), how often it burns
-export const LASER = { on: 0.42, off: 5.42 };
+// (release 168: 0.2 s more for it to gather)
+export const LASER = { on: 0.62, off: 5.62 };
 // the scythe: how long, how far round her it cuts (the bag: 1.4), when in its swing
 // Felis's two scratches, in their move's own seconds
 const SCRATCH = [0.22, 0.5];
@@ -27,8 +28,8 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   const strip = new THREE.BufferGeometry(); { const n = 40, k = new Float32Array(n * 4), ix = []; for (let i = 0; i < n; i++) { k.set([i / (n - 1), -1, i / (n - 1), 1], i * 4); if (i < n - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } strip.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); strip.setAttribute('k', new THREE.BufferAttribute(k, 2)); strip.setIndex(ix); }
   function beam() {
     const m = new THREE.Mesh(strip, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uA: { value: new THREE.Vector3() }, uB: { value: new THREE.Vector3() }, uW: { value: 0 }, uT: { value: 0 } },
-      vertexShader: 'attribute vec2 k; uniform vec3 uA, uB; uniform float uW, uT; varying vec2 q; void main() { vec3 d = uB - uA; float L = max(length(d), 0.001); d /= L; float x = k.x * L; vec3 P = uA + d * x; float w = uW * (0.45 + 0.55 * smoothstep(0.0, 0.8, x)) * (1.0 + 0.05 * sin(x * 0.9 - uT * 30.0) + 0.03 * sin(uT * 70.0)); P += normalize(cross(d, cameraPosition - P)) * k.y * w; q = vec2(x, k.y); gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }',
-      fragmentShader: 'varying vec2 q; uniform float uT; void main() { float a = abs(q.y), n = 0.5 * sin(q.x * 1.3 - uT * 40.0); float core = 1.0 - smoothstep(0.26, 0.34, a + 0.05 * n), mid = 1.0 - smoothstep(0.46, 0.53, a - 0.04 * n), edge = 1.0 - smoothstep(0.64, 0.71, a + 0.04 * n); vec3 c = mix(vec3(0.91, 0.07, 0.30), vec3(1.0, 0.40, 0.60), mid); c = mix(c, vec3(1.0, 0.97, 0.98), core); gl_FragColor = vec4(c, max(0.96 * edge, 0.34 * (1.0 - smoothstep(0.55, 1.0, a)))); }' }));
+      vertexShader: 'attribute vec2 k; uniform vec3 uA, uB; uniform float uW, uT; varying vec2 q; void main() { vec3 d = uB - uA; float L = max(length(d), 0.001); d /= L; float x = k.x * L; vec3 P = uA + d * x; float beat = fract(x * 0.16 - uT * 2.6) - 0.5; float w = uW * (0.35 + 0.65 * smoothstep(0.0, 0.9, x)) * (1.0 + 0.05 * sin(x * 0.9 - uT * 30.0) + 0.03 * sin(uT * 70.0) + 0.30 * exp(-beat * beat * 60.0)); P += normalize(cross(d, cameraPosition - P)) * k.y * w; q = vec2(x, k.y); gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }',
+      fragmentShader: 'varying vec2 q; uniform float uT; void main() { float a = abs(q.y), n = 0.5 * sin(q.x * 1.3 - uT * 40.0) + 0.5 * sin(q.x * 4.7 - uT * 66.0); float core = 1.0 - smoothstep(0.15, 0.20, a + 0.03 * n), mid = 1.0 - smoothstep(0.27, 0.32, a - 0.03 * n), edge = 1.0 - smoothstep(0.38, 0.43, a + 0.03 * n); float th = q.x * 1.7 - uT * 21.0, s1 = 1.0 - smoothstep(0.035, 0.075, abs(q.y - 0.66 * sin(th))), s2 = 1.0 - smoothstep(0.035, 0.075, abs(q.y + 0.66 * sin(th))); float grown = smoothstep(0.2, 1.4, q.x); float wind_ = max(s1 * (0.55 + 0.45 * cos(th)), s2 * (0.55 - 0.45 * cos(th))) * grown * (1.0 - edge); vec3 c = mix(vec3(0.91, 0.07, 0.30), vec3(1.0, 0.40, 0.60), mid); c = mix(c, vec3(1.0, 0.97, 0.98), core); c = mix(c, vec3(1.0, 0.80, 0.58), wind_); float glow = 0.46 * pow(1.0 - a, 2.0); gl_FragColor = vec4(c, max(max(0.97 * edge, 0.92 * wind_), glow)); }' }));
     m.frustumCulled = false; m.renderOrder = 10; m.visible = false; scene.add(m); return m;
   }
   const shine = () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fx.tex.spark, transparent: true, depthWrite: false })); s.renderOrder = 12; s.visible = false; scene.add(s); return s; };
@@ -36,14 +37,29 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   function reach(a, d, far) { for (let s = 0.6; s < far; s += 0.16) { const x = a.x + d.x * s, z = a.z + d.z * s; if (land(x, z) > a.y + d.y * s) return s; } return far; }
   function stepLaser(p, s, dt) {
     const h = p.hit && p.hit.mv === 'attack_laser' ? p.hit : null, on = !!h && h.t >= LASER.on && h.t < LASER.off; if (!on && !s.beam) return;
-    if (!s.beam) { s.beam = { m: beam(), a: shine(), b: shine(), w: 0, t: 0, spit: 0 }; if (warm) warm([s.beam.m]); }
-    const B = s.beam, U = B.m.material.uniforms, ok = on && basic.muzzle(p, v); B.w += ((ok ? 1 : 0) - B.w) * (1 - Math.exp(-dt * (ok ? 16 : 20))); if (B.w < 0.03) { B.m.visible = B.a.visible = B.b.visible = false; if (!on) { drop1(B); s.beam = null; } return; }
+    if (!s.beam) { s.beam = { m: beam(), a: shine(), b: shine(), w: 0, t: 0, spit: 0, since: 0, went: false, ring: 0 }; if (warm) warm([s.beam.m]); }
+    const B = s.beam; if (on) B.since += dt; const U = B.m.material.uniforms, ok = on && basic.muzzle(p, v); B.w += ((ok ? 1 : 0) - B.w) * (1 - Math.exp(-dt * (ok ? 16 : 20))); if (!on && B.went && !B.over && B.end) { B.over = true; const A0 = U.uA.value, Z = U.uB.value; for (let n = 0; n < 26; n++) { const k = Math.random(); fx.bit(n % 3 ? fx.tex.bubble : fx.tex.spark, A0.x + (Z.x - A0.x) * k, A0.y + (Z.y - A0.y) * k, A0.z + (Z.z - A0.z) * k, rnd(-0.5, 0.5), rnd(0.1, 0.9), rnd(-0.5, 0.5), rnd(0.35, 0.7), rnd(0.06, 0.14)); } }
+    if (B.w < 0.03) { B.m.visible = B.a.visible = B.b.visible = false; if (!on) { drop1(B); s.beam = null; } return; }
     if (ok) {
-      const tip = U.uA.value.copy(v), to = look(p), d = w.copy(to).sub(tip); if (d.lengthSq() < 0.5) d.set(Math.cos(p.e.face), 0, Math.sin(p.e.face)); d.normalize(); const L = reach(tip, d, 24); U.uB.value.copy(tip).addScaledVector(d, L); B.end = U.uB.value.clone(); U.uB.value.y -= drop(U.uB.value.x, U.uB.value.z);
+      const tip = U.uA.value.copy(v); B.tip = B.tip || new THREE.Vector3(); B.tip.copy(tip); const to = look(p), d = w.copy(to).sub(tip); if (d.lengthSq() < 0.5) d.set(Math.cos(p.e.face), 0, Math.sin(p.e.face)); d.normalize(); const L = reach(tip, d, 24); U.uB.value.copy(tip).addScaledVector(d, L); B.end = U.uB.value.clone(); U.uB.value.y -= drop(U.uB.value.x, U.uB.value.z);
+      // it goes off: rings thrown out of the gun's mouth, light and bubbles thrown forward
+      if (!B.went) { B.went = true; for (const [z, T] of [[1.5, 0.3], [0.9, 0.2]]) fx.grow(fx.tex.hoop, tip.x, tip.y, tip.z, 0.12, z, T); fx.grow(fx.tex.spark, tip.x, tip.y, tip.z, 0.5, 1.7, 0.16); for (let n = 0; n < 18; n++) { const f = rnd(2, 7); fx.bit(n % 3 ? fx.tex.bubble : fx.tex.spark, tip.x, tip.y, tip.z, d.x * f + rnd(-1.6, 1.6), d.y * f + rnd(-0.8, 1.8), d.z * f + rnd(-1.6, 1.6), rnd(0.25, 0.5), rnd(0.06, 0.16), 1); } }
+      if ((B.ring -= dt) <= 0) { B.ring = 0.16; fx.grow(fx.tex.hoop, tip.x + d.x * 0.25, tip.y + d.y * 0.25, tip.z + d.z * 0.25, 0.1, rnd(0.42, 0.56), 0.18); const e = U.uB.value; if (L < 23.5) fx.grow(fx.tex.ring, e.x, e.y + 0.05, e.z, 0.3, rnd(1.5, 1.9), 0.34); }
+      // the wind of it, streaming back past her, and over the ground round her feet
+      B.gust = (B.gust || 0) + dt * 34; while (B.gust > 1) { B.gust--; const A = rnd(0, 6.283), r = rnd(0.25, 0.85), f = rnd(4, 7), sx = -d.z, sz = d.x; fx.bit(Math.random() < 0.5 ? fx.tex.spark : fx.tex.bubble, tip.x + sx * Math.cos(A) * r, tip.y + Math.sin(A) * r * 0.8, tip.z + sz * Math.cos(A) * r, -d.x * f, rnd(-0.3, 0.6), -d.z * f, rnd(0.22, 0.36), rnd(0.05, 0.12)); }
+      if ((B.dust = (B.dust || 0) - dt) <= 0) { B.dust = 0.3; const gy = (p.e.other ? p.e.z || 0 : p.e.up || 0) - drop(p.e.x, p.e.y); fx.grow(fx.tex.ring, p.e.x, gy + 0.08, p.e.y, 0.4, 1.35, 0.36); for (let n = 0; n < 5; n++) { const A = rnd(0, 6.283); fx.bit(fx.tex.puff, p.e.x + Math.cos(A) * 0.3, gy + 0.06, p.e.y + Math.sin(A) * 0.3, Math.cos(A) * 0.9 - d.x * 1.4, rnd(0.2, 0.6), Math.sin(A) * 0.9 - d.z * 1.4, rnd(0.3, 0.5), rnd(0.12, 0.24)); } }
       onBurn(p, tip, B.end, dt);           // every moment: whoever is in it is hurt for as long as they are
       B.spit -= dt; if (B.spit <= 0) { B.spit += 0.07; const e = U.uB.value, far = L > 23.5; if (!far) { fx.grow(fx.tex.hoop, e.x, e.y, e.z, 0.12, rnd(0.5, 0.8), 0.2); for (let n = 0; n < 2; n++) fx.bit(fx.tex.bubble, e.x, e.y, e.z, rnd(-1.8, 1.8), rnd(0.3, 2.2), rnd(-1.8, 1.8), rnd(0.25, 0.45), rnd(0.06, 0.13), 2); if (Math.random() < 0.3) fx.bit(fx.tex.love, e.x, e.y + 0.1, e.z, rnd(-0.5, 0.5), rnd(0.8, 1.4), rnd(-0.5, 0.5), 0.55, rnd(0.13, 0.2)); } const g = rnd(0.3, Math.min(6, L)); fx.bit(fx.tex.bubble, tip.x + d.x * g, tip.y + d.y * g, tip.z + d.z * g, d.x * 3 + rnd(-0.9, 0.9), rnd(-0.3, 0.8), d.z * 3 + rnd(-0.9, 0.9), rnd(0.2, 0.4), rnd(0.04, 0.09)); }
     }
-    B.t += dt; U.uT.value = B.t; U.uW.value = 0.17 * B.w; B.m.visible = B.a.visible = B.b.visible = true; B.a.position.copy(U.uA.value); B.a.scale.setScalar(B.w * rnd(0.36, 0.48)); B.b.position.copy(U.uB.value).add(w.copy(camera.position).sub(U.uB.value).setLength(0.35)); B.b.scale.setScalar(B.w * rnd(0.7, 0.95));
+    B.t += dt; U.uT.value = B.t; U.uW.value = 0.30 * B.w * (1 + 0.55 * Math.exp(-B.since * 9)); B.m.visible = B.a.visible = B.b.visible = true; B.a.position.copy(U.uA.value); B.a.scale.setScalar(B.w * rnd(0.6, 0.78) * (1 + 1.2 * Math.exp(-B.since * 9))); B.a.material.rotation = B.t * 7; B.b.position.copy(U.uB.value).add(w.copy(camera.position).sub(U.uB.value).setLength(0.35)); B.b.scale.setScalar(B.w * rnd(1.15, 1.5)); B.b.material.rotation = -B.t * 5;
+  }
+  // (release 168) it gathers at the gun's mouth: light and bubbles drawn in from all round, rings closing on it, a ball of light growing
+  const gather = () => { const s = shine(); s.material.map = fx.tex.spark; return s; };
+  function stepGather(p, s, dt) {
+    const h = p.hit && p.hit.mv === 'attack_laser' ? p.hit : null, t = h ? h.t : -1, on = h && t > 0.16 && t < LASER.on; if (!on) { if (s.ball) { scene.remove(s.ball); s.ball.material.dispose(); s.ball = null; } return; }
+    if (!basic.muzzle(p, v)) return; if (!s.ball) { s.ball = gather(); s.pull = 0; s.close = 0; } const k = soft(0.16, LASER.on, t); s.ball.visible = true; s.ball.position.copy(v); s.ball.scale.setScalar((0.15 + 0.75 * k) * rnd(0.88, 1.12)); s.ball.material.rotation = t * 14;
+    s.pull += dt * (50 + 70 * k); while (s.pull > 1) { s.pull--; const A = rnd(0, 6.283), E = rnd(-0.7, 1.2), r = rnd(0.7, 1.25), T = rnd(0.16, 0.28), c = Math.cos(E); u.set(Math.cos(A) * c, Math.sin(E), Math.sin(A) * c).multiplyScalar(r); fx.bit(Math.random() < 0.6 ? fx.tex.bubble : fx.tex.spark, v.x + u.x, v.y + u.y, v.z + u.z, -u.x / T, -u.y / T, -u.z / T, T, rnd(0.07, 0.15)); }
+    if ((s.close -= dt) <= 0) { s.close = 0.13; fx.grow(fx.tex.hoop, v.x, v.y, v.z, 0.9 + 0.3 * k, 0.12, 0.2); }
   }
   function drop1(B) { scene.remove(B.m); B.m.material.dispose(); for (const o of [B.a, B.b]) { scene.remove(o); o.material.dispose(); } }
   const lasing = (p) => !!(p.hit && p.hit.mv === 'attack_laser' && p.hit.t < LASER.off);
@@ -158,7 +174,7 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
     else if (id === 'felis' && p.acts.attack_pounce) stepPounce(p, of(p), dt);
   }
   // after what is in her hand has been placed
-  function after(p, dt) { if (p.c.id === 'kaede' && p.acts && p.acts.attack_laser) { const s = all.get(p); if (s) stepLaser(p, s, dt); } }
-  function put(p) { const s = all.get(p); if (!s) return; before(p); all.delete(p); if (s.beam) drop1(s.beam); if (s.g && s.g.parent) s.g.parent.remove(s.g); if (s.paws) for (const w0 of s.paws) { for (const b of w0.fingers) b.scale.setScalar(1); if (w0.g.parent) w0.g.parent.remove(w0.g); } if (s.trail) for (const m of [s.trail.air, s.trail.floor]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+  function after(p, dt) { if (p.c.id === 'kaede' && p.acts && p.acts.attack_laser) { const s = all.get(p); if (s) { stepGather(p, s, dt); stepLaser(p, s, dt); } } }
+  function put(p) { const s = all.get(p); if (!s) return; before(p); all.delete(p); if (s.beam) drop1(s.beam); if (s.ball) { scene.remove(s.ball); s.ball.material.dispose(); } if (s.g && s.g.parent) s.g.parent.remove(s.g); if (s.paws) for (const w0 of s.paws) { for (const b of w0.fingers) b.scale.setScalar(1); if (w0.g.parent) w0.g.parent.remove(w0.g); } if (s.trail) for (const m of [s.trail.air, s.trail.floor]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }
   return { face, before, update, after, put, spot, reaping: (p) => { const s = p && all.get(p); return s ? s.left : 0; }, scythe: (p) => { const s = all.get(p); return s ? s.k : 0; }, beam: (p) => { const s = all.get(p); return !!(s && s.beam && s.beam.w > 0.3); } };
 }

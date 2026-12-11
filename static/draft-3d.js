@@ -10,16 +10,17 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=25';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
-import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=6';      // (release 137)
-import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=6';      // (release 141)
-import { createPower } from '/static/draft-power.js?v=7';
+import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=7';      // (release 137)
+import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=7';      // (release 141)
+import { createPower } from '/static/draft-power.js?v=8';
 import { createCrows } from '/static/draft-crows.js?v=7';
-import { createTrail } from '/static/draft-trail.js?v=2';      // (release 159) speed lines behind a runner
+import { createTrail } from '/static/draft-trail.js?v=3';      // (release 159) speed lines behind a runner
 import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=2';      // (release 135) Felis: what moves on her
 import { createSwords, lasts, HEAVY } from '/static/draft-swords.js?v=4';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=1';      // (release 166) Taurion's
 import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=7';
+import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats } from '/static/draft-cats.js?v=4';      // (release 135) Felis's
 import { createBody } from '/static/draft-body.js?v=8';
@@ -144,7 +145,7 @@ export function start(ctx) {
   // (release 159, the owner) each swing of her scythe that hits gives her 2 health back
   function swung(p, far = ROUND, mv = 'attack_swing1') { let hits = 0; for (const q of p === people[0] ? foes() : [people[0], ...foes()]) if (q && q !== p && q.done && (inRound(q, p, 0, far) || (q === p.lock && inRound(q, p, 0.5, far)))) { basic.struck(q.root); hits++; if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); } if (hits && p === people[0] && /^attack_reap/.test(mv) && ctx.onSteal) ctx.onSteal(STEAL); }
   const STEAL = 2;
-  const basic = createBasic({ THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) * part }); }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
+  const basic = createBasic({ onPop: (q) => { if (q && q !== people[0] && !q.reel && q.model) { const x = q.e.x - P.x, z = q.e.y - P.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.09 }; } }, THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) * part }); }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   // (release 141) the second skills. Where somebody's laser goes, at this moment
   const look = (p) => { if (p === people[0]) return mark; const o = p.e.from; p.e.from = { x: p.e.x, y: p.e.y, f: p.e.face }; const a = aimNow(p); p.e.from = o; if (!a.foot) a.y += 0.7; return a; };
   // it hurts whoever any part of it touches (releases 143 and 145, the owner's): right on the mark, 30 at once, and then 6 every second; going by, crossed, or
@@ -165,8 +166,10 @@ export function start(ctx) {
   // where she would come down now: nothing if it is out of reach
   function landing() { const f = mark.foot; return mark.out || !f || Math.hypot(f.x - P.x, f.z - P.y) > LEAP ? null : f; }
   const skill = createSkill({ THREE, scene, camera, basic, look, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), puff: (p) => crows.puff(p.e.x, feet(p), p.e.y, p.size), onBurn: burn, onReap: (p) => swung(p, REAP.round, 'attack_reap1'), onScratch: scratched, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
-  const power = createPower({ muzzle: (p, o) => basic.muzzle(p, o), THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
-  const reaper = createReaper({ THREE }), felis = createFelis({ THREE });
+  // (release 168) whoever stands in the way of her super power, or crosses it: where they are, and their middle
+  const inWay = (by, x, y, z, r) => { let who = null, far = 1e9; for (const q of by === people[0] ? foes() : by === enemy ? [people[0]] : [people[0], ...foes()]) { if (!q || q === by || !q.done || !q.root.parent) continue; const d = Math.hypot(q.e.x - x, q.e.y - z); if (d < r + 0.2 && d < far && y + r > low(q) && y - r < low(q) + q.size) { far = d; who = q; } } return who ? { x: who.e.x, y: low(who) + who.size * 0.6, z: who.e.y } : null; };
+  const power = createPower({ inWay, muzzle: (p, o) => basic.muzzle(p, o), THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
+  const reaper = createReaper({ THREE }), felis = createFelis({ THREE }), kaede = createKaede({ THREE });
   const crows = createCrows({ THREE, scene, camera, maxAniso, aim, mouth: (p, to) => reaper.mouth(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => (grass ? grass.drop(x, y) : 0), onBurst: (...b) => burst(...b), onWarp: (...b) => warp(...b) });      // (release 119) the Mourning Reaper's
   const trail = createTrail({ THREE, scene, camera });
   // (release 139, the owner's) where her crows come down she comes too, a step short of whoever stands there
@@ -422,12 +425,12 @@ export function start(ctx) {
     const armed = p.vital && p.vital.steel && p.vital.steel.out, as = (k) => (armed && a0[k + '_s']) || a0[k], a0 = p.acts;
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
     // (release 120) an attack goes by its own clock, so whatever flies off does, even when the body has walked on meanwhile
-    if (p.hit) { const quick = p.hit.mv === 'attack_aim' && p.hit.t < 0.47; p.rate = p.hit.mv === 'attack_power' && p.c.id === 'russguy' ? swords.pace(p, p.hit.t) : 1; p.hit.t += quick ? dt * 1.7 : dt * p.rate; if (quick && p.cur === a.attack_aim && !p.hit.cut) p.cur.time = p.hit.t; if (p.hit.t > a[p.hit.mv].getClip().duration - 0.16) { if (p.hit.mv === 'attack_pounce' && e.move === 'jump') p.hit.t = a.attack_pounce.getClip().duration - 0.16; else p.hit = null; } }
+    if (p.hit) { const quick = p.hit.mv === 'attack_aim' && p.hit.t < 0.47; p.rate = p.hit.mv === 'attack_power' && p.c.id === 'russguy' ? swords.pace(p, p.hit.t) : 1; p.hit.t += quick ? dt * 2.4 : dt * p.rate; if (quick && p.cur === a.attack_aim && !p.hit.cut) p.cur.time = p.hit.t; if (p.hit.t > a[p.hit.mv].getClip().duration - 0.16) { if (p.hit.mv === 'attack_pounce' && e.move === 'jump') p.hit.t = a.attack_pounce.getClip().duration - 0.16; else p.hit = null; } }
     if (p.hit && AIRCUT.test(p.hit.mv) && e.move === 'jump' && p.hit.t > FALLS[p.hit.mv]) { p.hit.t = FALLS[p.hit.mv]; if (p.cur === a[p.hit.mv]) p.cur.time = p.hit.t; }      // (release 154) a long way down: the blade waits for the ground
     // (release 155, the owner: "i should be able to hold it indefinitely and will happen only when i release it") the samurai waits, one breath after another, until he is let go or called off
     if (p.hit && p.hit.mv === 'attack_poise') { if (p.greet === 'neutral') { p.hit = null; p.once = ''; p.greet = ''; } else { if (p.hit.t > WAITS.from + WAITS.long) p.hit.t -= WAITS.long; if (p.cur === a.attack_poise) p.cur.time = p.hit.t; } }
     if (p.hit && p.hit.mv === 'attack_pounce' && p.last === 'jump' && e.move !== 'jump') { p.hit = null; p.once = ''; }
-    if (/^attack_/.test(p.greet) && a[p.greet]) { const again = p.greet === 'attack_aim' && p.hit && p.hit.mv === 'attack_aim' && p.hit.t > 0.46 && p.hit.t < 1; p.hit = { mv: p.greet, t: again ? 0.37 : 0, cut: again && p.hit.cut, since: CUTS[p.greet] ? p.since : 9 }; if (again && p.cur === a.attack_aim) p.cur.time = 0.37; p.aim = aimNow(p); }      // (release 137) the gun, already up, fires again at once
+    if (/^attack_/.test(p.greet) && a[p.greet]) { const again = p.greet === 'attack_aim' && p.hit && p.hit.mv === 'attack_aim' && p.hit.t > 0.46 && p.hit.t < 1; p.hit = { mv: p.greet, t: again ? 0.39 : 0, cut: again && p.hit.cut, since: CUTS[p.greet] ? p.since : 9 }; if (again && p.cur === a.attack_aim) p.cur.time = 0.39; p.aim = aimNow(p); }      // (release 137) the gun, already up, fires again at once
     const springs = p.hit && p.hit.mv === 'attack_pounce' && !p.hit.cut && e.move === 'jump'; if (springs) p.once = 'attack_pounce';
     // (release 151) an attack out of a jump is made with the whole of him, through the landing
     const leap = !!(p.hit && !p.hit.cut && AIRCUT.test(p.hit.mv) && (p.greet === p.hit.mv || p.once === p.hit.mv) && (e.move === 'jump' || e.move === 'stand' || p.hit.t < FALLS[p.hit.mv] + 0.27));
@@ -456,7 +459,7 @@ export function start(ctx) {
     if (want && want !== p.cur) {
       const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? 0.17 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch)/.test(key) ? 0.1 : 0.22;
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : 0.17) : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch)/.test(key) ? 0.1 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
@@ -516,7 +519,7 @@ export function start(ctx) {
       const turned = skill.face(p, dt, p === people[0]), to = Math.atan2(Math.cos(e.face + turned), Math.sin(e.face + turned));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      body.before(p); body.steel(p, dt); felis.before(p); skill.before(p); basic.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (game) skill.after(p, dt);
+      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt);
       if (p.c.id === 'reaper') { reaper.update(p, dt, stage && stage.p === p ? sCam : camera, skill.scythe(p)); if (!(stage && stage.p === p)) basic.bag(p, dt, camera); } else if (p.c.id === 'felis') felis.update(p, dt, stage && stage.p === p ? sCam : camera);
     }
   }
@@ -534,7 +537,7 @@ export function start(ctx) {
   function showEnemy() { const E = ctx.enemy(); if (!E) return; if (!enemy) { enemy = person(E.e); enemy.k = 'enemy'; } if (enemy.done && !enemy.root.parent) scene.add(enemy.root); }
   // (release 108) the other players' characters (static/draft-net.js): the nearest few, the rest when they come closer
   const crowd = new Map(), NEAR = matchMedia('(pointer: coarse)').matches ? 5 : 9;
-  function away(p) { drop(p); skill.put(p); basic.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
+  function away(p) { drop(p); kaede.put(p); skill.put(p); basic.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   function showOthers(list) {
     const d = (o) => Math.hypot(o.e.x - P.x, o.e.y - P.y), near = [...list].sort((a, b) => d(a) - d(b)).slice(0, NEAR), here = new Set(near.map((o) => o.k));
     for (const o of list) o.shown = false;
@@ -562,7 +565,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done) return;
-    people.forEach((p) => { drop(p); skill.put(p); basic.put(p); }); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && people[0].acts.attack_slash));
+    people.forEach((p) => { drop(p); kaede.put(p); skill.put(p); basic.put(p); }); people = [next]; scene.add(next.root); next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && people[0].acts.attack_slash));
   }
   makePeople();
 
