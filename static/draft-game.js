@@ -235,7 +235,7 @@
   const COMBO = { stand: ['cut1', 'cut2', 'cut3', 'cut4', 'cut5'], run: ['dash1', 'dash2', 'dash3'] }, STEPS = { attack_cut1: [0.117, 0.2, 0.55], attack_cut2: [0.108, 0.2, 0.62], attack_cut3: [0.108, 0.207, 0.55], attack_cut4: [0.143, 0.223, 0.8], attack_cut5: [0.19, 0.273, 0.9] };
   const LUNGE = { attack_dash1: 0.36, attack_dash2: 0.34, attack_dash3: 0.46 }, HOLD = 0.22, STILL = 16, HANG = 0.3, HIGH = 0.378, HELD = 0.2, HOP = { go: 0.09, stop: 0.37, long: 0.44, far: 2.5, near: 3 }, IAI = { go: 0.02, stop: 0.125, free: 0.3, far: 2 }; let letGo = 0;
   // (release 180) Taurion's own: the step into each blow, and his heavy one (a stride and the axe coming down; GPTcode/3d/out/taurion/anim3/moves.py)
-  const OWNSTEPS = { taurion: { attack_cut1: [0.1, 0.185, 0.452], attack_cut2: [0.05, 0.14, 0.495], attack_cut3: [0.06, 0.16, 0.366], attack_cut4: [0.1, 0.26, 0.431], attack_cut5: [0.2, 0.285, 0.754] } }, IAIS = { taurion: { go: 0.06, stop: 0.25, free: 0.46, far: 1.7 } };
+  const OWNSTEPS = { taurion: { attack_cut1: [0.1, 0.185, 0.452], attack_cut2: [0.05, 0.14, 0.495], attack_cut3: [0.06, 0.16, 0.366], attack_cut4: [0.1, 0.26, 0.431], attack_cut5: [0.2, 0.285, 0.485] } }, IAIS = { taurion: { go: 0.06, stop: 0.25, free: 0.46, far: 1.7 } };
   // (release 178, the owner: the samurai's second skill, "omni slash") from where he stands: a dash and a cut to the front, back, to the right, back, to the left, and back home; 4 seconds in all.
   // He can do nothing else meanwhile, but the same button stops him where he is. Its 15 seconds start when it is over or stopped. `go`: when each dash begins (seconds; static/draft-swords.js OMNI
   // has the cuts, 3d/out/russguy/strike/extra5.py the moves)

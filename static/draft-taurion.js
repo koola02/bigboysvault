@@ -4,7 +4,7 @@
 // Each client does this for every Taurion it sees, off his bones and his move, so the others see it too. Everything is made once and used again; what nobody needs is not drawn.
 const WHO = 'taurion';
 // when the axe is really going by, seconds into each move (the moves: GPTcode/3d/out/taurion/anim3/moves.py); `butt`: it is the other end that strikes
-const SWEEP = { attack_cut1: [[0.13, 0.2]], attack_cut2: [[0.045, 0.145]], attack_cut3: [[0.075, 0.185]], attack_cut4: [[0.085, 0.3]], attack_cut5: [[0.23, 0.31]], attack_dash1: [[0.03, 0.15]], attack_dash2: [[0.045, 0.15]], attack_dash3: [[0.14, 0.22]], attack_leap1: [[0.265, 0.37]], attack_leap2: [[0.04, 0.26], [0.35, 0.47]], attack_heavy: [[0.185, 0.275]] }, BUTT = { attack_cut2: 1 };
+const SWEEP = { attack_cut1: [[0.13, 0.2]], attack_cut2: [[0.045, 0.145]], attack_cut3: [[0.075, 0.185]], attack_cut4: [[0.06, 0.33]], attack_cut5: [[0.23, 0.31]], attack_dash1: [[0.03, 0.15]], attack_dash2: [[0.045, 0.15]], attack_dash3: [[0.14, 0.22]], attack_leap1: [[0.265, 0.37]], attack_leap2: [[0.04, 0.26], [0.35, 0.47]], attack_heavy: [[0.185, 0.275]] }, BUTT = { attack_cut2: 1 };
 // when it hits the ground, and how hard (1: the hardest; 0: only a little dust); `air`: not before he is down himself
 const SLAM = { attack_cut5: { at: 0.288, big: 0.85 }, attack_heavy: { at: 0.235, big: 1 }, attack_leap1: { at: 0.33, big: 0.95, air: 1 }, attack_leap2: { at: 0.43, big: 1.15, air: 1 }, attack_cut1: { at: 0.185, big: 0 }, attack_dash3: { at: 0.205, big: 0 } };
 
@@ -80,7 +80,9 @@ export function createTaurion({ THREE, scene, camera, land, drop, warm = () => {
     if (n < 0) { x.fresh = false; return; }
     x.bone.updateWorldMatrix(true, false); x.bone.matrixWorld.decompose(pp, pq, ps);
     let m = bands.find((b) => b.userData.who === p && b.userData.hit === h && b.userData.span === n);
-    if (!m) { m = bands.find((b) => !b.userData.list.length) || bands.reduce((a, b) => (b.userData.list.length < a.userData.list.length ? b : a)); m.userData.list = []; m.userData.who = p; m.userData.hit = h; m.userData.span = n; }
+    if (!m) { m = bands.find((b) => !b.userData.list.length) || bands.reduce((a, b) => (b.userData.list.length < a.userData.list.length ? b : a)); m.userData.list = []; m.userData.ex = null; m.userData.who = p; m.userData.hit = h; m.userData.span = n; }
+    // it goes along with him, so that a blow made running doesn't leave it hanging behind his back
+    { const u = m.userData, e = p.e; if (u.ex != null && u.list.length) { const ax = (e.x - u.ex) * 0.8, az = (e.y - u.ey) * 0.8; if (Math.abs(ax) + Math.abs(az) < 2) for (const s of u.list) { s.o.x += ax; s.o.z += az; s.i.x += ax; s.i.z += az; } } u.ex = e.x; u.ey = e.y; }
     if (!x.fresh || x.p.distanceTo(pp) > 4) { x.p.copy(pp); x.q.copy(pq); x.fresh = true; return; }
     // between one picture and the next the axe turns as one piece: the places in between too, so that the band is round however few pictures there are
     const turn = x.q.angleTo(pq);
