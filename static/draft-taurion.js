@@ -6,7 +6,7 @@ const WHO = 'taurion';
 // when the axe is really going by, seconds into each move (the moves: GPTcode/3d/out/taurion/anim3/moves.py); `butt`: it is the other end that strikes
 const SWEEP = { attack_cut1: [[0.13, 0.2]], attack_cut2: [[0.045, 0.145]], attack_cut3: [[0.075, 0.185]], attack_cut4: [[0.06, 0.33]], attack_cut5: [[0.23, 0.31]], attack_dash1: [[0.03, 0.15]], attack_dash2: [[0.045, 0.15]], attack_dash3: [[0.14, 0.22]], attack_leap1: [[0.265, 0.37]], attack_leap2: [[0.04, 0.26], [0.35, 0.47]], attack_heavy: [[0.185, 0.275]] }, BUTT = { attack_cut2: 1 };
 // when it hits the ground, and how hard (1: the hardest; 0: only a little dust); `air`: not before he is down himself
-const SLAM = { attack_cut5: { at: 0.288, big: 0.85 }, attack_heavy: { at: 0.235, big: 1 }, attack_leap1: { at: 0.33, big: 0.95, air: 1 }, attack_leap2: { at: 0.43, big: 1.15, air: 1 }, attack_cut1: { at: 0.185, big: 0 }, attack_dash3: { at: 0.205, big: 0 } };
+const SLAM = { attack_cut5: { at: 0.262, big: 0.85 }, attack_heavy: { at: 0.235, big: 1 }, attack_leap1: { at: 0.33, big: 0.95, air: 1 }, attack_leap2: { at: 0.43, big: 1.15, air: 1 }, attack_cut1: { at: 0.185, big: 0 }, attack_dash3: { at: 0.205, big: 0 } };
 
 export function createTaurion({ THREE, scene, camera, land, drop, warm = () => {} }) {
   const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x)), soft = (k) => k * k * (3 - 2 * k), out3 = (k) => 1 - (1 - k) ** 3;
