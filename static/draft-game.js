@@ -261,7 +261,7 @@
     if (/leap/.test(mv)) { const big = mv === 'attack_leap2'; P.slam = { t: 0, big }; P.vz = big ? (Math.max(2.1, P.z + 0.4) - P.z) / HIGH + 1.3 : (Math.max(1.7, P.z) - P.z) / HANG + 1.08; P.jumped = true; }
     else if (mv === 'attack_heavy') { P.iai = { t: 0, x, y, gone: 0, f: P.face }; cutN = 0; }
     else if (mv !== 'attack_draw') cutN++;
-    if (LUNGE[mv]) P.lunge = { t: 0, long: LUNGE[mv], x, y }; else if (/cut|draw/.test(mv)) P.commit = 0.27;
+    if (LUNGE[mv]) P.lunge = { t: 0, long: LUNGE[mv] + (P.c.id === 'taurion' ? 0.06 : 0), x, y }; else if (/cut|draw/.test(mv)) P.commit = 0.27;
     const s = (OWNSTEPS[P.c.id] || STEPS)[mv]; if (s && view3d) { P.step = { t: 0, a: s[0], b: s[1], x, y, gone: 0, far: Math.min((s[2] * P.c.size) / 1.9, view3d.room(x, y)) }; }
   }
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
