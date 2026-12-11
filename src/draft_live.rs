@@ -169,7 +169,7 @@ impl Live {
         let num = |v: f64, lo: f64, hi: f64| if v.is_finite() { (v.clamp(lo, hi) * 1000.0).round() / 1000.0 } else { 0.0_f64.clamp(lo, hi) };
         self.x = num(self.x, EDGE.0, EDGE.1);
         self.y = num(self.y, EDGE.0, EDGE.1);
-        self.z = num(self.z, 0.0, 10.0);
+        self.z = num(self.z, 0.0, 20.0);
         self.f = num(self.f, -10.0, 10.0);
         self.c = simple(&self.c, 16);
         self.w = simple(&self.w, 20);

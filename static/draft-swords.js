@@ -428,7 +428,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
       #include <colorspace_fragment>
       }` })); m.frustumCulled = false; m.renderOrder = 11; m.visible = false; scene.add(m); return m; }
   const trails = [];
-  function trail(p) {
+  function dashTrail(p) {
     const e = p.e, l = []; for (let i = 0; i < 6; i++) l.push({ m: streak(), y: p.size * (0.16 + 0.135 * i + rnd(-0.03, 0.03)), s: (i % 2 ? 1 : -1) * rnd(0.1, 0.3), slow: rnd(0, 0.4), wide: rnd(0.014, 0.03) });
     const m = smear(); m.material.uniforms.uSeed.value = rnd(0, 40); trails.push({ p, l, m, t: 0, x: e.x, z: e.y, y: e.other ? e.z || 0 : e.up || 0, hx: e.x, hz: e.y, hy: 0 });
   }
@@ -446,7 +446,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   function omni(p) {
     const hit = p.hit, t = hit.t, e = p.e, g = land(e.x, e.y); let x = iai.get(p); if (!x || x.hit !== hit) { x = { hit, n: 0, c: 0 }; iai.set(p, x); if (t < 0.3) marked(p); }
     const y = (e.other ? e.z || 0 : e.up || 0), at = () => new THREE.Vector3(e.x, y + p.size * 0.5, e.y);
-    if (x.n < 6 && t >= OMNI.go[x.n]) { x.n++; x.from = at(); trail(p); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 6; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.1, 0.45), -s * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.28, 0.46), rnd(0.13, 0.24)); }
+    if (x.n < 6 && t >= OMNI.go[x.n]) { x.n++; x.from = at(); dashTrail(p); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 6; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.1, 0.45), -s * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.28, 0.46), rnd(0.13, 0.24)); }
     if (x.c < x.n && t >= OMNI.cut[x.c]) { const to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > 6) x.from.copy(to); to.addScaledVector(u, 1.1); onCross(p, x.from, to, x.c); x.c++; if (x.c === 6) for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, f = rnd(1.4, 2.6); puff(e.x + u.x * 0.7 + Math.cos(a) * 0.2, g + 0.08, e.y + u.z * 0.7 + Math.sin(a) * 0.2, Math.cos(a) * f, rnd(0.15, 0.5), Math.sin(a) * f, rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
   }
   function weigh(mine, dt) {
