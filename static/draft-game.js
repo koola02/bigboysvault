@@ -171,7 +171,7 @@
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'h' && !e.repeat) { startHeal(); return; }
     if (armed && !e.repeat) { if (k === 'f') { ask('basic'); return; } if (k === 'g') { ask('power'); return; } if (k === 'v') { ask('skill'); return; } }
-    if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d) { emote(greetKeys[k - 1]); return; }
+    if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d && !inLobby()) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
     if (k.startsWith('Arrow')) e.preventDefault();
@@ -272,10 +272,12 @@
       el.classList.remove('on'); el.classList.add('aim'); if (view3d) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
     });
-    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent) { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else ask(what); stepAttack(0); } };
+    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent && what !== 'look') { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else ask(what); stepAttack(0); } };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
-    el.addEventListener('click', (e) => { if (e.detail === 0) ask(what); });
+    el.addEventListener('click', (e) => { if (e.detail === 0 && what !== 'look') ask(what); });
   }
+  // (release 170, the owner: "add a button where basic attack is sitting and it will serve as the controller for the camera") the lobby's: held and dragged, it turns the view
+  const lookEl = $('dgLook'); aims(lookEl, 'look'); lookEl.addEventListener('contextmenu', (e) => e.preventDefault()); lookEl.addEventListener('touchend', (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); }, { passive: false });
   aims(atkEl, 'basic'); aims(powerEl, 'power'); aims(skillEl, 'skill');
   function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
   // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
@@ -352,7 +354,7 @@
   }
   let view3d = null;
   // (release 169, the owner: "Propose a game lobby first - players alnding page where they can select a character and choose a game") where the player is: the lobby (no
-  // attacks there: "Jump run and emoticon only"), the battle map, or the same by themselves (training)
+  // attacks there: only run and jump), the battle map, or the same by themselves (training)
   let place = /[?&]field\b/.test(location.search) ? 'field' : 'lobby', ui = null; opt.lobby = place === 'lobby'; const inLobby = () => place === 'lobby', uiOpen = () => !!ui && ui.isOpen();
   // (release 139) the Reaper's super power carries her off to where it comes down: to the nearest place there that can be stood on
   function onWarp(x, y, dx, dy) {
@@ -598,9 +600,9 @@
   // (release 104) a character that can move and feel gets the Emotions button: a picture for each, tapped to see it
   const FEELS = { neutral: 'Calm', smile: 'Smile', happy: 'Happy', laugh: 'Laugh', joytears: 'Happy Tears', proud: 'Proud', sad: 'Sad', crying: 'Crying', worried: 'Worried', scared: 'Scared', hurt: 'Ouch', lonely: 'Lonely', annoyed: 'Annoyed', angry: 'Angry', furious: 'Furious', determined: 'Determined', disgusted: 'Disgusted', jealous: 'Jealous', surprised: 'Surprised', shocked: 'Shocked', embarrassed: 'Embarrassed', thinking: 'Thinking', sleepy: 'Sleepy', wink: 'Wink' };
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
-  // which buttons there are: in the lobby only Jump and the emotions
-  let canFight = false, hasFeels = false; const LOBBY_FAR = 4, LOBBY_AT = [28.6, 30.7];
-  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); myBar.hidden = inLobby(); $('dgGreets').hidden = !(inLobby() && hasFeels); dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : place === 'training' ? 'Training' : 'Casual Match'; }
+  // which buttons there are: in the lobby only Jump and the one that turns the camera
+  let canFight = false; const LOBBY_FAR = 4, LOBBY_AT = [28.6, 30.7];
+  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); lookEl.hidden = !inLobby(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : place === 'training' ? 'Training' : 'Casual Match'; }
   // to another place: the lobby or a game
   async function go(where) {
     if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui) { ui.close(); ui.wait(true); } closeMenu(); closeEmos(); stopHeal();
@@ -616,7 +618,7 @@
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
-    hasFeels = list.length > 0; arms();      // (release 158, the owner: "Remove the emoji button"; release 169: in the lobby there is one)
+    arms();      // (release 158, the owner: "Remove the emoji button"; release 170, the lobby's too: "remove the emotion")
     for (const [id, label, face] of list) {
       const b = el('button', 'dg-emo-b'), pic = el('span', 'dg-emo-pic'), k = names.indexOf(face); b.type = 'button'; b.dataset.emo = id;
       if (!names.includes('happy')) { if (c.face) { pic.style.backgroundImage = `url(${c.face})`; pic.style.backgroundSize = 'cover'; } }   // (release 107) no drawn feelings: the close-up
@@ -709,9 +711,9 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   async function start3d() {
     const hint = $('dgHint');
-    hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
+    hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=98');
+      const mod = await import('/static/draft-3d.js?v=99');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

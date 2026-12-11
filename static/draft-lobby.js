@@ -1,7 +1,7 @@
 // The game lobby (the owner, 11 Dec 2026: "like they are inside a establishment ... exactly like this"): an anime game cafe, made in GPTcode/3d/out/lobby
 // (room.py is the room, color.py bakes its light) from the owner's pictures (GPTcode/art/lobby/ref). Here it is drawn: painted surfaces under baked light, ink
 // on every edge, the neon, the screens, the hologram. Metres, the stage to the north (-z); the game squares it down.
-const DIR = '/static/draft-lobby/', V = 1;
+const DIR = '/static/draft-lobby/', V = 2;
 export function createLobby({ THREE, GLTFLoader, DRACOLoader, aniso = 4 }) {
   const group = new THREE.Group(), U = { uT: { value: 0 } }, tl = new THREE.TextureLoader(), url = (n) => `${DIR}${n}?v=${V}`, loads = [], MET = 1.36, HOME = [28, 28];      // (136 cm are one map square; the room's middle is where the meadow's is)
   group.scale.setScalar(1 / MET); group.position.set(HOME[0], 0, HOME[1]);
@@ -12,12 +12,27 @@ export function createLobby({ THREE, GLTFLoader, DRACOLoader, aniso = 4 }) {
   // what a shiny thing at w shows in direction r: one picture of the room, taken once from its middle, laid on the room's own walls
   const SEEN = 'uniform samplerCube uC; uniform float uK; vec3 seen(vec3 w, vec3 r, float soft) { vec3 lo = vec3(-7.8, 0.0, -9.0), hi = vec3(7.8, 7.4, 9.0), p = clamp(w, lo + 0.02, hi - 0.02), k = (mix(lo, hi, step(0.0, r)) - p) / (r + sign(r) * 1e-5 + 1e-6); float t = min(k.x, min(k.y, k.z)); return textureCube(uC, p + r * t - vec3(0.0, 2.6, 0.4), soft).rgb; }';
   const cube = { value: null }, shown = { value: 0 };
+  // (release 170, the owner: "walls or solid object blocking the player should not move the camera at all. Limit the camera view inside the lobby") the camera never
+  // moves for a wall. With it standing outside one, that wall and what is on it isn't drawn (nor the balcony's floor, with it up among that), nor is the street on that side,
+  // so there is only ever the lobby to be seen: zC says how far in, from 0 as the camera goes through to 1.1 m
+  const zC = { value: new THREE.Vector4(-1e3, 1e3, -1e3, 1e3) }, GONE = 'if (zR > 0.01 && zW.y > 0.9) { vec3 zd = zP - zE; float zl = length(zd), zt = dot(zW - zE, zd) / zl; if (zt < zl - 0.8 && length(zW - zE - zd / zl * zt) < zR * (0.8 + 0.2 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))))) discard; } if (zW.y > 3.2 && zE.y > 2.9 && ((zW.x < -3.7 && zE.x < -3.7 && zW.x > zE.x - 0.5) || (zW.x > 5.9 && zE.x > 5.9 && zW.x < zE.x + 0.5))) discard; if (zW.y > 0.02 && (zW.x < zC.x || zW.x > zC.y || zW.z < zC.z || zW.z > zC.w)) discard; ', STREET = 'if (abs(zE.x) > 7.8 || abs(zE.z) > 9.0) { vec3 zd = normalize(zW - zE) + 1e-5, za = (vec3(max(-7.8, zC.x), 0.0, max(-9.0, zC.z)) - zE) / zd, zb = (vec3(min(7.8, zC.y), 7.4, min(9.0, zC.w)) - zE) / zd, zl = min(za, zb), zh = max(za, zb); float zn = max(zl.x, max(zl.y, zl.z)), zf = min(zh.x, min(zh.y, zh.z)); if (zn > zf || zf < 0.0 || length(zW - zE) < zn) discard; } ';
+  // What hangs or stands between the camera and the player (BLOCKS: the stage's screens, the pillars, the balconies, the boards) opens round the line between them (zR), so
+  // the player is always seen. Each thing has two looks, whole and cut; the whole one is used whenever nothing need be cut (it is quicker to draw)
+  const zP = { value: new THREE.Vector3() }, zR = { value: 0 }, both = [], BLOCKS = [[-5.2, 5.2, 2.5, 6.1, -6.1, -5], [-5.8, -5, 0, 7.4, 1.2, 1.9], [-5.8, -5, 0, 7.4, -4.3, -3.6], [-7.8, -3.9, 3.3, 4.9, 1.2, 6.6], [-7.8, -5.1, 3.4, 4.9, -9, 1.2], [6.1, 7.8, 3.4, 4.9, 1.8, 6.4], [-7.8, -5.3, 0, 3.4, 6.45, 6.65], [-7.2, -3.5, 2.2, 3.4, 7.3, 7.6]];
+  function cutAway(m, out) {
+    const mat = m.material, cut = mat.clone(), U2 = { zC, zE: eye, zP, zR, zU: { value: m.position.y } }, V1 = 'varying vec3 zW; uniform float zU;\n', F1 = 'varying vec3 zW; uniform vec4 zC; uniform vec3 zE, zP; uniform float zR;\n', put = (sh) => { sh.vertexShader = V1 + sh.vertexShader.replace('void main() {', 'void main() { zW = position + vec3(0.0, zU, 0.0); '); sh.fragmentShader = F1 + sh.fragmentShader.replace('void main() {', `void main() { ${out ? STREET : GONE}`); };
+    if (mat.isShaderMaterial) { cut.uniforms = { ...mat.uniforms, ...U2 }; put(cut); } else { cut.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U2); put(sh); }; cut.customProgramCacheKey = () => `lobby${out}`; }
+    both.push([m, mat, cut]);
+  }
+  let isCut = false; const swap = (v) => { if (v === isCut) return; isCut = v; for (const [m, a, c] of both) m.material = v ? c : a; };
+  // does the line from a to b go through a block?
+  const through = (a, b, [x0, x1, y0, y1, z0, z1]) => { let n = 0, f = 1; for (const [p, q, lo, hi] of [[a.x, b.x, x0, x1], [a.y, b.y, y0, y1], [a.z, b.z, z0, z1]]) { const d = q - p; if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return false; } else { const t = (lo - p) / d, u = (hi - p) / d; n = Math.max(n, Math.min(t, u)); f = Math.min(f, Math.max(t, u)); } } return n < f; };
   async function build() {
     const g = new GLTFLoader(); const d = new DRACOLoader(); d.setDecoderPath('/static/vendor/three/draco/'); g.setDRACOLoader(d);
     const [glb, out, inkOut, info, ink] = await Promise.all([g.loadAsync(url('lobby.glb')), g.loadAsync(url('outside.glb')), fetch(url('outlines.bin')).then((r) => r.arrayBuffer()), fetch(url('lobby.json')).then((r) => r.json()), fetch(url('lines.bin')).then((r) => r.arrayBuffer())]); d.dispose();
     const light = tex('light.webp', { data: true, flip: true }); light.flipY = false; light.anisotropy = 1;
     const SCALE = { floor: 1 / 3.6, wood: 1 / 2.4, woodslat: 1 / 2.1, wooddeck: 1 / 2.4, concrete: 1 / 3 };
-    const add = (m, order = 0) => { m.renderOrder = order; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m); return m; };
+    const add = (m, order = 0, out = order < 0) => { if (m.name !== 'floor') cutAway(m, out); m.renderOrder = order; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m); return m; };
     for (const o of [...glb.scene.children]) {
       const n = o.name, geo = o.geometry; if (!geo) continue; let mat;
       if (SCALE[n]) mat = new THREE.ShaderMaterial({ uniforms: { uM: { value: tex(`${n}.webp`, { rep: true }) }, uL: { value: light }, uS: { value: SCALE[n] }, ...(n === 'floor' ? { uC: cube, uK: shown } : {}) },
@@ -41,8 +56,8 @@ export function createLobby({ THREE, GLTFLoader, DRACOLoader, aniso = 4 }) {
       if (n === 'pane') add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 40), new THREE.LineBasicMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.4, depthWrite: false })), 5);
     }
     // ink on the edges
-    const inkOf = (buf, most) => { const s = new Int16Array(buf), p = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { p[i] = s[i] / 1000; p[i + 1] = s[i + 2] / 1000; p[i + 2] = -s[i + 1] / 1000; } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(p, 3));
-      return add(new THREE.LineSegments(ge, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uA: { value: most } }, vertexShader: 'varying float k; uniform float uA; void main() { vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.xyz); k = uA * clamp(6.0 / d, 0.16, 1.0); e.xyz *= 1.0 - 0.0035 - 0.006 / max(d, 0.5); gl_Position = projectionMatrix * e; }', fragmentShader: 'varying float k; void main() { gl_FragColor = vec4(0.012, 0.008, 0.014, k); }' })), 2); };
+    const inkOf = (buf, most, out = false) => { const s = new Int16Array(buf), p = new Float32Array(s.length); for (let i = 0; i < s.length; i += 3) { p[i] = s[i] / 1000; p[i + 1] = s[i + 2] / 1000; p[i + 2] = -s[i + 1] / 1000; } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      return add(new THREE.LineSegments(ge, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uA: { value: most } }, vertexShader: 'varying float k; uniform float uA; void main() { vec4 e = modelViewMatrix * vec4(position, 1.0); float d = length(e.xyz); k = uA * clamp(6.0 / d, 0.16, 1.0); e.xyz *= 1.0 - 0.0035 - 0.006 / max(d, 0.5); gl_Position = projectionMatrix * e; }', fragmentShader: 'varying float k; void main() { gl_FragColor = vec4(0.012, 0.008, 0.014, k); }' })), 2, out); };
     inkOf(ink, 0.66);
     // flat pictures: neon, screens, posters
     const ATLAS = { screen: [4, 2], sign: [4, 1], picture: [4, 1] };
@@ -56,7 +71,7 @@ export function createLobby({ THREE, GLTFLoader, DRACOLoader, aniso = 4 }) {
       const m = new THREE.Mesh(ge, mat); m.name = n; add(m, holo ? 7 : neon ? 5 : 1);
     }
     // the city outside, modelled (outside.py), under the evening sky
-    { const o = out.scene.children.find((x) => x.geometry); add(new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), -2); inkOf(inkOut, 0.55);
+    { const o = out.scene.children.find((x) => x.geometry); add(new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), -2); inkOf(inkOut, 0.55, true);
       const t = tex('sky.webp'); t.wrapS = THREE.MirroredRepeatWrapping; t.repeat.set(2, 1); const sky = new THREE.Mesh(new THREE.CylinderGeometry(190, 190, 150, 48, 1, true), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uM: { value: t } }, vertexShader: 'varying vec2 a; varying float k; void main() { a = vec2(uv.x * 2.0, uv.y); k = -normalize(position.xz).y * 0.5 + 0.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 a; varying float k; uniform sampler2D uM; void main() { vec3 c = texture2D(uM, a).rgb, n = c * vec3(0.42, 0.46, 0.80); gl_FragColor = vec4(mix(c, n, smoothstep(0.25, 0.85, k)), 1.0); \n#include <colorspace_fragment>\n }' })); sky.position.y = 62; sky.frustumCulled = false; add(sky, -3); }
     // lamps' haze of light
     { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, 'rgba(255,255,255,.42)'); gr.addColorStop(0.5, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c);
@@ -71,15 +86,15 @@ export function createLobby({ THREE, GLTFLoader, DRACOLoader, aniso = 4 }) {
   // how high its floor stands at a place on the map (made by walk.py: every 10 cm); what can't be crossed is as high as a wall
   let floor = null; const NX = 156, NY = 180, WALL = 20;
   function height(x, y) { const i = Math.floor(((x - HOME[0]) * MET + 7.8) / 0.1), j = Math.floor(((y - HOME[1]) * MET + 9) / 0.1); if (!floor || i < 0 || j < 0 || i >= NX || j >= NY) return WALL; const v = floor[j * NX + i]; return v === 255 ? WALL : v / 100 / MET; }
-  const room = { x0: HOME[0] - 7.65 / MET, x1: HOME[0] + 7.65 / MET, z0: HOME[1] - 8.85 / MET, z1: HOME[1] + 8.85 / MET, top: 7.1 / MET };
   const eye = { value: new THREE.Vector3() }, size = { value: 800 }, inv = new THREE.Matrix4();
   // once, when everything is there: the picture of the room that the glass and the floor show
   const clear = [];
   function mirror(renderer, scene) {
     let own = null; if (!scene) { own = scene = new THREE.Scene(); scene.add(group); }
-    const t = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), c = new THREE.CubeCamera(0.1, 400, t); c.position.set(0, 2.6, 0.4); group.add(c); group.updateWorldMatrix(true, true); for (const m of clear) m.visible = false; eye.value.copy(c.position); c.update(renderer, scene); for (const m of clear) m.visible = true; group.remove(c); if (own) own.remove(group); cube.value = t.texture; shown.value = 1;
+    const t = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), c = new THREE.CubeCamera(0.1, 400, t); c.position.set(0, 2.6, 0.4); group.add(c); group.updateWorldMatrix(true, true); for (const m of clear) m.visible = false; eye.value.copy(c.position); c.update(renderer, scene); for (const m of clear) m.visible = true; swap(true); renderer.compile(scene, c.children[0]); swap(false); group.remove(c); if (own) own.remove(group); cube.value = t.texture; shown.value = 1;
   }
   // eachframe: the camera in the room's own measure, and how many pixels high the picture is
-  function update(dt, camera, high) { U.uT.value += dt; size.value = high; group.updateWorldMatrix(true, false); inv.copy(group.matrixWorld).invert(); camera.getWorldPosition(eye.value).applyMatrix4(inv); }
-  return { group, ready: build(), update, mirror, height, room };
+  function update(dt, camera, high, P) { U.uT.value += dt; size.value = high; group.updateWorldMatrix(true, false); inv.copy(group.matrixWorld).invert(); camera.getWorldPosition(eye.value).applyMatrix4(inv); const e = eye.value, s = (o) => { const k = Math.min(1, o / 0.6); return 1.1 * k * k * (3 - 2 * k); }; zC.value.set(e.x < -7.8 ? -7.8 + s(-7.8 - e.x) : -1e3, e.x > 7.8 ? 7.8 - s(e.x - 7.8) : 1e3, e.z < -9 ? -9 + s(-9 - e.z) : -1e3, e.z > 9 ? 9 - s(e.z - 9) : 1e3);
+    let hid = false; if (P) { zP.value.set((P.x - HOME[0]) * MET, ((P.up || 0) + P.c.size * 0.6) * MET, (P.y - HOME[1]) * MET); hid = BLOCKS.some((k) => through(e, zP.value, k)); } zR.value += ((hid ? 1.25 : 0) - zR.value) * (1 - Math.exp(-dt * 12)); swap(zR.value > 0.01 || Math.abs(e.x) > 7.8 || Math.abs(e.z) > 9 || (e.y > 2.9 && (e.x < -3.7 || e.x > 5.9))); }
+  return { group, ready: build(), update, mirror, height };
 }

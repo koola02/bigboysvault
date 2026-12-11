@@ -163,5 +163,5 @@ export function createBody({ THREE }) {
   }
   function q2v(now, was, dt) { return acc.set(clamp((now.x - was.x) / dt, -45, 45), clamp((now.y - was.y) / dt, -45, 45), clamp((now.z - was.z) / dt, -45, 45)); }
   const acc = new THREE.Vector3();
-  return { before, steel, update };
+  return { before, steel, update, pics };
 }

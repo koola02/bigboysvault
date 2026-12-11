@@ -7,7 +7,7 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=26';
+import { createCameraRig } from '/static/draft-camera.js?v=27';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=7';      // (release 137)
@@ -23,7 +23,7 @@ import { might, slowing, pushing, POWER } from '/static/draft-stats.js?v=7';
 import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats } from '/static/draft-cats.js?v=4';      // (release 135) Felis's
-import { createBody } from '/static/draft-body.js?v=8';
+import { createBody } from '/static/draft-body.js?v=9';
 import { createHead } from '/static/draft-head.js?v=2';
 // (release 125) the samurai's own sword: how soon the next cut can follow; `stop`: how long the blade bites when it meets somebody (release 151)
 // (release 154, the owner: "they feel light and not masterful enough") longer, so that each cut lands before the next; `push`: how far it throws whoever it meets (map squares)
@@ -74,27 +74,16 @@ export function start(ctx) {
   }
   function openLobby() {
     return opening.lobby || (opening.lobby = (async () => {
-      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=1'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
+      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=2'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
     })());
   }
   // to the lobby, or to the battle map
   async function enter(where) {
-    const to = where === 'lobby'; await (to ? openLobby() : openField()); inLobby = to; meadow.visible = !to; if (lobby) lobby.group.visible = to;
+    const to = where === 'lobby'; await (to ? openLobby() : openField()); if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = !to; inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
     if (!to && target && target.done) scene.add(target.root);
-  }
-  // the lobby's camera stays in its room. With a wall behind, it goes up it instead of coming closer, so that a character is always seen as big as they
-  // really are beside the furniture (the owner: "Make the character realistic height compared to the lobby furniture")
-  const eyeIn = new THREE.Vector3();
-  function keepInside() {
-    const r = lobby.room, t = eyeIn.set(P.x, (P.up || 0) + P.c.size * 0.68, P.y), c = camera.position, d = c.distanceTo(t); let k = 1;
-    for (const [a, b, lo, hi] of [[t.x, c.x, r.x0, r.x1], [t.z, c.z, r.z0, r.z1]]) { if (b > hi) k = Math.min(k, (hi - a) / (b - a)); else if (b < lo) k = Math.min(k, (lo - a) / (b - a)); }
-    const low = (x, z) => (x < 25.25 && z > 22.3 && z < 33 ? 2.3 : r.top);      // (the balcony's underside, over the bar side)
-    let x = t.x + (c.x - t.x) * Math.max(0.06, k), z = t.z + (c.z - t.z) * Math.max(0.06, k); const h = Math.hypot(x - t.x, z - t.z), y = k < 1 ? t.y + Math.max(c.y - t.y, Math.min(Math.sqrt(Math.max(0, 8 - h * h)), h * 1.3 + 0.7)) : c.y;
-    if (k >= 1 && y <= low(x, z)) return;
-    c.set(x, Math.min(y, low(x, z)), z); camera.lookAt(t); camera.updateMatrixWorld();
   }
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
@@ -250,7 +239,7 @@ export function start(ctx) {
   // ------------------------------------------------------------------ 3D models (a character's), loaded only when the library has one
   let gltf = null, cloneSkinned = null;
   const models = new Map();
-  async function model(url) {
+  async function model(url, light = false) {
     if (!gltf) {
       const [{ GLTFLoader }, SU, { DRACOLoader }] = await Promise.all([import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/utils/SkeletonUtils.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       gltf = new GLTFLoader(); cloneSkinned = SU.clone;
@@ -259,8 +248,14 @@ export function start(ctx) {
     }
     if (!models.has(url)) models.set(url, gltf.loadAsync(url));
     const src = await models.get(url);
-    const sc0 = cloneSkinned(src.scene); lodify(sc0);
+    const sc0 = cloneSkinned(src.scene); if (light) oneSkeleton(src.scene, sc0); lodify(sc0);
     return { scene: sc0, clips: src.animations || [] };
+  }
+  // (release 170, the owner: "if not smooth out why and fix", "Speed changes on the lobby only") for the other players in the lobby: a copy of a model gets a skeleton of its
+  // own for every piece of it (Kaede has 35); the pieces that had one between them in the model have one between them here too, so its bones are worked out once
+  function oneSkeleton(from, to) {
+    const a = [], b = [], had = new Map(); from.traverse((o) => { if (o.isSkinnedMesh) a.push(o); }); to.traverse((o) => { if (o.isSkinnedMesh) b.push(o); }); if (a.length !== b.length) return;
+    a.forEach((o, i) => { const s = had.get(o.skeleton); if (s) b[i].bind(s, b[i].bindMatrix); else had.set(o.skeleton, b[i].skeleton); });
   }
   // (release 67) a model made with two qualities (Soft Civic assets: LOD0 near, LOD1 lighter for far off) shows the
   // near one close to the camera and the far one past LOD_FAR squares, so it is sharp up close and light at a distance
@@ -276,22 +271,25 @@ export function start(ctx) {
       lod.addLevel(a, 0); lod.addLevel(b, LOD_FAR); parent.add(lod);
     }
   }
-  function fitModel(obj, h) {
+  const fits = new Map();      // (release 170) how a model is fitted to a height: measured once (it goes over every point of it), then kept
+  function fitModel(obj, h, of = '') {
+    const key = `${of}|${h}`, had = of && fits.get(key); if (had) { obj.scale.multiplyScalar(had.k); obj.position.y -= had.y; const w = new THREE.Group(); w.add(obj); return w; }
     // (release 166) Taurion's axe lies past his feet in his resting pose: his body alone gives his height
     let only = null; obj.traverse((o) => { if (!only && /^Taurion[ _]body$/.test(o.name)) only = o; }); const by = only || obj; obj.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(by), size = box.getSize(new THREE.Vector3()), k = size.y > 0 ? h / size.y : 1;
-    obj.scale.multiplyScalar(k); obj.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(by); obj.position.y -= b2.min.y;
+    obj.scale.multiplyScalar(k); obj.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(by); obj.position.y -= b2.min.y; if (of) fits.set(key, { k, y: b2.min.y });
     const wrap = new THREE.Group(); wrap.add(obj); return wrap;
   }
 
   // ------------------------------------------------------------------ people: the sheet's frame for the camera's side, or their model
-  function person(e) {
+  let turnOf = Promise.resolve(); const inTurn = (f) => { const r = turnOf.then(f, f); turnOf = r.then(() => new Promise((ok) => setTimeout(ok, 60)), () => {}); return r; };
+  function person(e, light = false) {      // (light: another player in the lobby)
     const c = e.c, p = { e, c, size: c.size, root: new THREE.Group(), key: '', done: false };
     p.root.add(shadow(c.size * 0.45, c.size * 0.3));
     if (c.model) {
-      model(c.model).then(({ scene: s, clips }) => {
+      (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(({ scene: s, clips }) => {
         if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
-        const m = fitModel(s, c.size); p.model = m; p.body = s; p.root.add(m);
+        const m = fitModel(s, c.size, light ? c.model : ''); if (light) s.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere.clone(); } }); p.model = m; p.body = s; p.root.add(m);
         if (c.id === 'kaede') longAim(THREE, clips);
         p.mixer = new THREE.AnimationMixer(s);
         const find = (re) => clips.find((a) => re.test(a.name) && !/^(idle|walk|run|jump|land)_s$/.test(a.name));
@@ -305,7 +303,8 @@ export function start(ctx) {
           if (p.acts[k] && (once(k) || k === 'land_s' || (/^jump(_s)?$/.test(k) && p.acts.land))) { p.acts[k].setLoop(THREE.LoopOnce, 1); p.acts[k].clampWhenFinished = true; }
         }
         p.over = uppers(s, clips, p.mixer);
-        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] ? moodOf(s, c) : null; under(s, c);
+        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] && !light ? moodOf(s, c) : null;      // (release 170: no feelings in the lobby, so the others there don't bring their big sheets of them)
+         under(s, c);
         p.cur = null; p.done = true;
       }).catch((err) => { models.delete(c.model); console.error(err); p.failed = true; });
     } else if (ready(c.img)) {
@@ -567,20 +566,42 @@ export function start(ctx) {
   // (release 108) the other players' characters (static/draft-net.js): the nearest few, the rest when they come closer
   const crowd = new Map(), NEAR = matchMedia('(pointer: coarse)').matches ? 5 : 9;
   function away(p) { drop(p); kaede.put(p); skill.put(p); basic.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
+  // (release 170) in the lobby somebody new is made ready before they are seen, one picture at a time and their drawing programs beside, so that nothing stops as they come in
+  const loaded = new WeakSet(), APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent)); let busyPic = false;
+  function ready1(p) {
+    if (p.sprite || p.fit === 2) return true; if (p.fit === 1) return false;
+    if (!p.pics) {
+      if (!p.since) {
+        p.since = performance.now(); try { update(p, view.yaw, view.pitch, 1 / 60); } catch (err) { console.error(err); }      // (the hair and faces some have are made the first time they move)
+      }
+      const l = new Set(p.c.id === 'russguy' ? body.pics.values() : []); p.root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k of ['map', 'alphaMap']) if (m[k]) l.add(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture) l.add(u.value); } }); if (p.mood && p.mood.u) for (const u of Object.values(p.mood.u)) if (u && u.value && u.value.isTexture) l.add(u.value);
+      p.pics = [...l].filter((t) => !loaded.has(t));
+    }
+    if (busyPic) return false;      // (one a picture, whoever it is for)
+    const late = performance.now() - p.since > 6000, i = p.pics.findIndex((t) => t.image || late);
+    if (i >= 0) {
+      busyPic = true; const t = p.pics.splice(i, 1)[0], im = t.image; if (!im) return false; loaded.add(t);
+      if (im.decode && im.complete !== undefined) { p.fit = 1; const put = (bmp) => { if (bmp) t.image = bmp; renderer.initTexture(t); if (bmp) { t.image = im; bmp.close(); } p.fit = 0; }; (APPLE || t.flipY ? im.decode().then(() => null) : createImageBitmap(im, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(put, () => put(null)); } else renderer.initTexture(t);      // (a picture is opened beside the game before it is handed over)
+      return false;
+    }
+    if (p.pics.length) return false;
+    p.fit = 1; const done = () => { p.fit = 2; }; renderer.compileAsync(p.root, camera, scene).then(done, done); return false;
+  }
   function showOthers(list) {
+    busyPic = false;
     const d = (o) => Math.hypot(o.e.x - P.x, o.e.y - P.y), near = [...list].sort((a, b) => d(a) - d(b)).slice(0, NEAR), here = new Set(near.map((o) => o.k));
     for (const o of list) o.shown = false;
     for (const [k, p] of crowd) if (!here.has(k)) { away(p); crowd.delete(k); }
     for (const o of near) {
       let p = crowd.get(o.k);
       if (p && (p.c !== o.e.c || p.size !== o.e.c.size || p.e !== o.e || (!p.done && !p.c.model && ready(p.c.img)))) { away(p); p = null; }
-      if (!p) { p = person(o.e); p.k = o.k; crowd.set(o.k, p); }
-      if (p.done && !p.root.parent) scene.add(p.root);
+      if (!p) { p = person(o.e, inLobby); p.k = o.k; crowd.set(o.k, p); }
+      if (p.done && !p.root.parent && (!inLobby || ready1(p))) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
       if (o.hp < p.hpWas) heal.stop(p); p.hpWas = o.hp;
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
-      o.shown = p.done;
+      o.shown = p.done && !!p.root.parent;
     }
   }
   // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays
@@ -632,7 +653,7 @@ export function start(ctx) {
     // (release 156, the owner: "The Attacks buttons are now the only control used to adjust both vertical and horizontal camera angles. Keep zooming in and zooming out
     // available on screen") a finger on the picture no longer turns it (only the mouse does, on a computer); two fingers still zoom
     if (e.pointerId === turner && !pinched) {
-      const dx = e.clientX - px, dy = e.clientY - py; sx += dx; sy += dy; moved = Math.hypot(sx, sy); if (e.pointerType !== 'mouse' && !inLobby) return;      // (release 169: in the lobby there are no attack buttons, so a finger turns it)
+      const dx = e.clientX - px, dy = e.clientY - py; sx += dx; sy += dy; moved = Math.hypot(sx, sy); if (e.pointerType !== 'mouse') return;
       if (!axis && moved > 10) { const a = Math.atan2(Math.abs(sy), Math.abs(sx)) * 180 / Math.PI; axis = a < 35 ? 'h' : a > 55 ? 'v' : 'd'; }
       if (axis) rig.rotate(axis === 'v' ? 0 : dx, axis === 'h' ? 0 : dy);
     }
@@ -653,23 +674,29 @@ export function start(ctx) {
     makePeople();
   }
   refresh();
-  let view = { yaw: 0, pitch: 0.42 };
+  let view = { yaw: 0, pitch: 0.42 }, calm = 99;      // (calm: how long in the lobby; what was in the air when the battle was left is let finish)
+  // (release 170) in the lobby: whoever isn't in view isn't animated, and those far off a little less often
+  const cone = new THREE.Frustum(), coneM = new THREE.Matrix4(), ball = new THREE.Sphere();
+  function inView(p, dt) {
+    p.owed = Math.min(0.25, (p.owed || 0) + dt); const e = p.e; p.root.position.set(e.x, 0, e.y); ball.center.set(e.x, (e.z || 0) + p.size * 0.6, e.y); ball.radius = p.size * 1.1;
+    const v = p.root.visible = cone.intersectsSphere(ball); if (!v) return false; const d = camera.position.distanceTo(ball.center); return p.owed >= (d > 9 ? 1 / 20 : d > 5 ? 1 / 30 : 0) - 0.004;
+  }
 
   function resize(w, h) { renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
     if (held.has('q') && !rig.indoor) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e') && !rig.indoor) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
-    view = rig.update(dt, null); if (inLobby) keepInside();
+    view = rig.update(dt, null); if (inLobby) { camera.updateMatrixWorld(); cone.setFromProjectionMatrix(coneM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
     makePeople();
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (!inLobby) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
-    reels(dt); if (!inLobby) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) update(p, view.yaw, view.pitch, dt);
+    reels(dt); if (!inLobby) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (!inLobby || inView(p, dt)) { update(p, view.yaw, view.pitch, inLobby ? p.owed : dt); p.owed = 0; }
     if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     basic.step(dt); heal.update(dt); heldBack.update(dt);
-    { const all = [people[0], ...shown].filter(Boolean); power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); }
+    { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
-    if (inLobby) lobby.update(dt, camera, renderer.domElement.height); else if (backdrop) backdrop.update(camera); drawStage(dt);
+    if (inLobby) lobby.update(dt, camera, renderer.domElement.height, P); else if (backdrop) backdrop.update(camera); drawStage(dt);
     renderer.render(scene, camera);
     if (stage && stage.clear) { const g = renderer.getContext(); g.colorMask(false, false, false, true); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.colorMask(true, true, true, true); renderer.resetState(); }
   }

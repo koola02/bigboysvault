@@ -69,7 +69,7 @@ export function createCameraRig({ W, P, M, camera, opt, aloft }) {
   const cur = { dist: user.dist, pitch: user.pitch, yaw: 0 };
   const tilt = [LIM.pitch[0], LIM.pitch[1]];      // (release 162) the tilt allowed right now
   let camY = null;
-  const far = () => (opt && opt.lobby ? [LIM.dist[0], 5] : LIM.dist);      // (release 169, the owner: "Why does the character looks so big") in the lobby the view may stand further off
+  const far = () => (opt && opt.lobby ? [LIM.dist[0], 4] : LIM.dist);      // (release 169, the owner: "Why does the character looks so big") in the lobby the view may stand further off
   const sens = () => (opt && opt.camSens) || 1;
   const outdoor = {
     // (the owner, 3 Dec 2026: swipe down: camera up; swipe up: down; swipe left: right; swipe right: left)
