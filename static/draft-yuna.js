@@ -177,7 +177,9 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
     if (Math.abs(dy) > 0.0005) for (const name in s.layers) { const a = dy * (name === 'tl' || s.layers[name].C.hair ? 0.6 : 0.9), co = Math.cos(a), si = Math.sin(a); for (const col of s.layers[name].cols) for (const J of col) { const x = J.x[0] - hips.p[0], z = J.x[2] - hips.p[2], a0 = J.v[0], a2 = J.v[2]; J.x[0] = hips.p[0] + x * co + z * si; J.x[2] = hips.p[2] - x * si + z * co; J.v[0] = a0 * co + a2 * si; J.v[2] = a2 * co - a0 * si; } }
     const spin = s.spin || 0, rush = mid(-s.vel[1], 0, 4), fast = mid(Math.hypot(s.vel[0], s.vel[2]) / 2.6, 0, 1); s.t += dt;
     const wild = p.glory ? 1 : 0;      // (the owner, 12 Dec 2026: "do crazy hair") as long as any of her powers goes on (static/draft-angel.js)
-    s.wild += (wild - s.wild) * (1 - Math.exp(-dt * 9)); const wl = s.wild;
+    // (12 Dec 2026, the owner: "yunas hair is like paper when spreading. Lack realistic moves and volume") it rises in about half a second as the wings' air takes it,
+    // and sinks back over about two when it goes (heavy hair: Ward et al. 2007, hair falls back under its weight against the air's drag, never at once)
+    s.wild += (wild - s.wild) * (1 - Math.exp(-dt * (wild > s.wild ? 4 : 1.5))); const wl = s.wild;
     // how she feels, in her tail and her ears
     const f = s.feel, want = wl > 0.3 ? { ...START, sway: 0.5, quick: 5 } : (p.mood && FEEL[p.mood.to]) || CALM, ek = 1 - Math.exp(-dt * 5); for (const n in f) f[n] += (want[n] - f[n]) * ek; s.sway += dt * f.quick * (1 + 0.5 * fast);
     // (release 169, the owner: "why is there no hair movement on the jump, the run and the attacks?") her head goes one way, her hair streams the other:
@@ -199,10 +201,15 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
             const ph = s.t * wq * col.qq * 2.2 + c * wr + col.ph - j * wd, g = wa * (0.5 + 0.5 * j) * (Math.sin(ph) + 0.45 * Math.sin(ph * 1.73 + c)) * J.L, g2 = wa * 0.6 * (0.5 + 0.5 * j) * Math.sin(ph * 0.83 + 1.3 + c * 0.7) * J.L;
             T[0] += N[0] * g + col.w[0] * g2; T[1] += N[1] * g; T[2] += N[2] * g + col.w[2] * g2;
             if (wl > 0.01 && name === 'hb') {      // her hair floats wide, as if under water: out from her head, its ends curling up, wave after wave running down it
-              const a = s.t * 4.6 + c * 0.75 - j * 1.15, a2 = s.t * 3.1 + c * 1.9 - j * 0.8, front = mid(Math.cos(col.ang) * 1.6, 0, 1);
-              const el = (RISE[j] + (9 + 10 * j) * Math.sin(c * 2.4 + 0.6) + (8 + 8 * j) * Math.sin(a)) * (1 - 0.35 * front) - 24 * front, er = el * Math.PI / 180, ce = Math.cos(er) * J.L, az = (0.1 + 0.1 * j) * Math.sin(a2), m = wl * 0.92;
+              // every lock at its own slow pace and moment (col.qq, col.ph): the clumps never move together (Plante et al. 2001: hair moves as separate wisps),
+              // and each joint further down rises a little later than the one above, so the ends lag and curl (a wave running down it)
+              const q = col.qq, a = s.t * 2.7 * q + col.ph - j * 1.05, a2 = s.t * 1.8 * (2 - q) + col.ph * 1.7 + c * 0.45 - j * 0.7, front = mid(Math.cos(col.ang) * 1.6, 0, 1);
+              const el = (RISE[j] + (9 + 10 * j) * Math.sin(c * 2.4 + 0.6) + (6 + 9 * j) * Math.sin(a)) * (1 - 0.35 * front) - 24 * front, er = el * Math.PI / 180, ce = Math.cos(er) * J.L, az = (0.04 + 0.05 * j) * Math.sin(a2), m = wl * 0.8;
               rot(E, up, BACK); let wx = col.w[0] + E[0] * 0.35, wz = col.w[2] + E[2] * 0.35; const r = Math.hypot(wx, wz) || 1; wx /= r; wz /= r; const ca = Math.cos(az), sa = Math.sin(az);
               T[0] += ((wx * ca + wz * sa) * ce - T[0]) * m; T[1] += (Math.sin(er) * J.L - T[1]) * m; T[2] += ((wz * ca - wx * sa) * ce - T[2]) * m;
+              // each downstroke of the wings pushes air down past her (static/draft-angel.js, p.wingBeat): it presses the hair down and out a little, the ends later,
+              // the locks nearest her back first; in the upstroke it springs back up
+              const wb = p.wingBeat; if (wb && wb.amp > 0.05) { let u = (wb.ph - 0.06 * j - 0.025 * Math.abs(c - (cn - 1) / 2)) % 1; if (u < 0) u += 1; const y = (u < wb.D ? Math.sin(Math.PI * u / wb.D) : 0) * wb.amp * wl * (0.1 + 0.1 * j) * J.L; T[1] -= y; T[0] += col.w[0] * y * 0.6; T[2] += col.w[2] * y * 0.6; }
             } else if (wl > 0.01 && C.hair) {      // and her fringe and locks with it, a little
               const g0 = wl * J.L, a = s.t * 5.2 + c * 1.3; T[1] += g0 * 0.16; T[0] += col.w[0] * g0 * 0.1 + N[0] * g0 * 0.12 * Math.sin(a); T[2] += col.w[2] * g0 * 0.1 + N[2] * g0 * 0.12 * Math.sin(a);
             } else if (wl > 0.01 && !isTail) { const y = wl * J.L * (C.hair ? 0.34 : name === 'sk' ? 0.16 : 0.4) * (1 + 0.45 * Math.sin(s.t * 9 + c * 1.9 - j)); T[0] += col.w[0] * y; T[1] += (C.hair ? 0.5 : name === 'sk' ? 0 : 0.5) * y; T[2] += col.w[2] * y; }
@@ -217,14 +224,15 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
             const tl = J.L / Math.hypot(T[0], T[1], T[2]); J.g[0] = H[0] + T[0] * tl; J.g[1] = H[1] + T[1] * tl; J.g[2] = H[2] + T[2] * tl;
             if (fresh && st === 0) { J.x[0] = J.g[0]; J.x[1] = J.g[1]; J.x[2] = J.g[2]; J.v[0] = J.v[1] = J.v[2] = 0; }
             J.o[0] = J.x[0]; J.o[1] = J.x[1]; J.o[2] = J.x[2];
-            const kk = C.K * col.kk / (name === 'sk' || isTail ? 1 + 0.25 * j : 1), D = C.D * col.dd, dn = 1 / (1 + h * (D + C.W * (C.drag ? C.drag[j] : 1)) + kk * h * h);
+            // floating, the hair is held more loosely: it moves slower, and with weight
+            const kk = C.K * col.kk / (name === 'sk' || isTail ? 1 + 0.25 * j : 1) * (name === 'hb' ? 1 - 0.4 * wl : 1), D = C.D * col.dd * (name === 'hb' ? 1 - 0.25 * wl : 1), dn = 1 / (1 + h * (D + C.W * (C.drag ? C.drag[j] : 1)) + kk * h * h);
             for (let i = 0; i < 3; i++) { J.v[i] = (J.v[i] + h * (kk * (J.g[i] - J.x[i]) + D * (i === 1 ? 0.5 * s.vel[1] : s.vel[i]))) * dn; J.x[i] += J.v[i] * h; }
             H[0] = J.g[0]; H[1] = J.g[1]; H[2] = J.g[2];
           }
         }
         if (C.near && cn > 2) for (let j = 0; j < L.cols[0].length; j++) {           // neighbours share what moves them
           for (let c = 0; c < cn; c++) { const J = L.cols[c][j], a = C.ring ? L.cols[(c + cn - 1) % cn][j] : L.cols[Math.max(0, c - 1)][j], b = C.ring ? L.cols[(c + 1) % cn][j] : L.cols[Math.min(cn - 1, c + 1)][j]; for (let i = 0; i < 3; i++) J.s[i] = (a.x[i] - a.g[i] + b.x[i] - b.g[i]) / 2 - (J.x[i] - J.g[i]); }
-          for (let c = 0; c < cn; c++) { const J = L.cols[c][j]; for (let i = 0; i < 3; i++) J.x[i] += J.s[i] * C.near; }
+          const nr = C.near * (name === 'hb' ? 1 - 0.6 * wl : 1); for (let c = 0; c < cn; c++) { const J = L.cols[c][j]; for (let i = 0; i < 3; i++) J.x[i] += J.s[i] * nr; }           // (less, floating: its locks part)
         }
         if (name === 'sk') for (const col of L.cols) for (let j = 0; j < col.length; j++) {           // it never flies up: so far, and no further (but for a leg inside)
           const J = col[j], lim = C.far[j], d = Math.hypot(J.x[0] - J.g[0], J.x[1] - J.g[1], J.x[2] - J.g[2]), m = d > lim ? lim / d : 1; for (let i = 0; i < 3; i++) J.x[i] = J.g[i] + (J.x[i] - J.g[i]) * m; J.x[1] = Math.min(J.x[1], J.g[1] + lim * 0.35);
