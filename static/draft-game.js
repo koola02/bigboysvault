@@ -355,7 +355,7 @@
   let view3d = null;
   // (release 169, the owner: "Propose a game lobby first - players alnding page where they can select a character and choose a game") where the player is: the lobby (no
   // attacks there: only run and jump), the battle map, or the same by themselves (training)
-  let place = /[?&]field\b/.test(location.search) ? 'field' : 'lobby', ui = null; opt.lobby = place === 'lobby'; const inLobby = () => place === 'lobby', uiOpen = () => !!ui && ui.isOpen();
+  let place = /[?&]field\b/.test(location.search) ? 'field' : 'lobby', ui = null; opt.lobby = place === 'lobby'; const inLobby = () => place === 'lobby', inMatch = () => /^m/.test(place), uiOpen = () => !!ui && ui.isOpen();
   // (release 139) the Reaper's super power carries her off to where it comes down: to the nearest place there that can be stood on
   function onWarp(x, y, dx, dy) {
     if (P.c.id !== 'reaper') return; let spot = null;
@@ -581,10 +581,10 @@
     // (release 89) no "Indoor View" choice any more: indoors there is one fixed room camera (the cut-away showed the outside)
     row('Screen', seg([['landscape', 'Landscape'], ['portrait', 'Portrait']], () => opt.screen, (v) => { opt.screen = v; resize(); }));      // (release 156)
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
-    if (!inLobby()) { const b = el('button', 'dg-back', 'Back To Lobby'); b.type = 'button'; b.style.marginRight = '10px'; b.style.border = '0'; b.addEventListener('click', () => { closeMenu(); go('lobby'); }); op.append(b); }
+    if (!inLobby()) { const b = el('button', 'dg-back', 'Back To Lobby'); b.type = 'button'; b.style.marginRight = '10px'; b.style.border = '0'; b.addEventListener('click', () => { closeMenu(); if (inMatch() && ui) ui.leave(); go('lobby'); }); op.append(b); }
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
-  function openMenu() { if (inLobby() && ui) { ui.open('home'); return; } openOld(); }
+  function openMenu() { if (inLobby() && ui) { ui.open(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
   function closeMenu() { $('dgMenu').hidden = true; editing = null; stopTurn(); $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
@@ -604,14 +604,15 @@
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
   // which buttons there are: in the lobby only Jump and the one that turns the camera
   let canFight = false; const LOBBY_FAR = 4, LOBBY_AT = [28.6, 30.7];
-  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); lookEl.hidden = !inLobby(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : place === 'training' ? 'Training' : 'Casual Match'; }
+  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); lookEl.hidden = !inLobby(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : inMatch() ? (ui ? ui.label() : 'Match') : 'Casual Match'; }
   // to another place: the lobby or a game
   async function go(where) {
-    if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui) { ui.close(); ui.wait(true); } closeMenu(); closeEmos(); stopHeal();
-    await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; if (ui) ui.wait(false); return; }
-    place = where; opt.lobby = inLobby(); const a = where === 'lobby' ? LOBBY_AT : [28.5, 33]; Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: -Math.PI / 2, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, jumped: false });
+    if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui) { ui.shut(); ui.wait(true); } closeMenu(); opt.match = /^m/.test(where); closeEmos(); stopHeal();
+    await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (ui) ui.wait(false); return; }
+    place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
+    const a = where === 'lobby' ? LOBBY_AT : !sp ? [28.5, 33] : sp.sides ? [28.5 + ((sp.i + 1) >> 1) * (sp.i % 2 ? 1.6 : -1.6), sp.t ? 23.5 : 36.5] : [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = !sp ? -Math.PI / 2 : sp.sides ? (sp.t ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, jumped: false });
     for (const m of [tags, bars]) { for (const x of m.values()) x.remove(); m.clear(); }
-    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = 0; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !enemy) startEnemy(); if (ui) { ui.place(where); ui.wait(false); } if (net) net.moved(); worldLoading = false;
+    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); if (ui) { ui.place(where); ui.wait(false); } if (net) net.moved(); worldLoading = false;
   }
   function onShow(c, greets, names, can, power) {
     document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
@@ -637,8 +638,8 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=11').then((m) => {
-      net = m.startNet({ room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (ui) ui.news(n); }, P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=12').then((m) => {
+      net = m.startNet({ room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -656,7 +657,7 @@
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
   function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=8').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
-  function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (net) net.hit(k, d, slow, away); }
+  function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { off: 10, back: 5, each: 0.5 }; let drain = 0;
   function onCat(k, left, dt) {
@@ -703,7 +704,7 @@
     for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set();
     for (const o of list) {
-      if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e))) seen.add(o.k);
+      if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '')) seen.add(o.k);
     }
     for (const [k, t] of tags) if (k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
@@ -714,7 +715,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=100');
+      const mod = await import('/static/draft-3d.js?v=101');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -730,7 +731,7 @@
   let last = performance.now(), worldLoading = false;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { stepPlayer(dt); if (enemy && view3d && !inLobby()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
+    cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { stepPlayer(dt); if (enemy && view3d && !inLobby() && !inMatch()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
     if (view3d) { stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
     requestAnimationFrame(loop);
   }
@@ -741,9 +742,9 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); go('lobby'); } });
-  import('/static/draft-lobby-ui.js?v=1').then((m) => {
-    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, ping: () => (net ? net.ping() : 0), settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
+  document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); if (inMatch() && ui) ui.leave(); go('lobby'); } });
+  import('/static/draft-lobby-ui.js?v=2').then((m) => {
+    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
   window.__dg = { go, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

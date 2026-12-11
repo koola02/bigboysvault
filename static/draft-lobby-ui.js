@@ -1,93 +1,116 @@
-// The lobby's windows (release 169; the owner, 11 Dec 2026: "exactly like this ... menu screens and selection menu windows. The only difference is the characters
-// showing in the character menu"): the menu (game modes and the character side by side), Game Modes, Character Selection, after the owner's own pictures
-// (GPTcode/art/lobby/ref); and the public chat at the side ("Add a public chat option on side of the screen as well"). Only real numbers are shown; what isn't
-// made yet says Coming Soon. Everything is measured in --u, set from the game's own shape.
-const PIC = '/static/draft-lobby/', V = 1;
-const GAMES = { casual: { go: 'field', name: 'CASUAL MATCH' }, training: { go: 'training', name: 'TRAINING' }, ranked: { name: 'RANKED ARENA' }, cup: { name: 'TOURNAMENT' }, arcade: { name: 'ARCADE CLASH' } };
-const LATER = ['Yuna', 'Kairi', 'Emissary', 'Spearman', 'Greatsword', 'Warlock', 'Monk'];
+// The lobby's windows, one at a time (release 172; the owner, 11 Dec 2026: "this should be 1 window at a time. Main first window option to select what game. Ranked locked,
+// Casual, Custom > after clicking this 1v1 to 5v5 and battle royale choices will expand. Then next is a whole window for match lobby like in the picture. The players online
+// will be displayed in the right and the person who create the lobby can invite them"; "Characters stay at the character tab ... characters picking is once the
+// start button is clicked"; the match lobby's places after their picture 6: two sides and a VS), in the look of the owner's pictures (GPTcode/art/lobby/ref); and the public chat at
+// the side of the screen. The matches themselves are kept by the server (src/draft_live.rs). Everything is measured in --u, set from the game's own shape.
+// each kind of match: its name, how many a side (0: no sides), how many in all
+export const MODES = { casual: ['CASUAL MATCH', 0, 10], '1v1': ['1V1', 1, 2], '2v2': ['2V2', 2, 4], '3v3': ['3V3', 3, 6], '4v4': ['4V4', 4, 8], '5v5': ['5V5', 5, 10], royale: ['BATTLE ROYALE', 0, 20] };
 const I = (d, more = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${more}>${d}</svg>`, P_ = (d) => `<path d="${d}"/>`;
-const PAD = I('<rect x="2" y="7" width="20" height="11" rx="5.500"/><path class="k" d="M7 10.500v4M5 12.500h4M15.500 11.500h.01M18 13.500h.01"/>'), HELM = I(P_('M12 2 5 6v8l3 3v-5l4-2 4 2v5l3-3V6z')), GEAR = I('<circle cx="12" cy="12" r="3.400"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', 'class="line"'), OUT = I(P_('M10 4H4v16h6M9 12h12M17 8l4 4-4 4'), 'class="line"'), WIFI = I(P_('M2 9a15 15 0 0 1 20 0M5.500 13a10 10 0 0 1 13 0M9 16.800a5 5 0 0 1 6 0M12 20h.01'), 'class="line"'), BARS = I(P_('M3 20v-4M9 20v-8M15 20V8M21 20V4'), 'class="line"'), PEOPLE = I('<circle cx="9" cy="8" r="3.500"/><circle cx="17" cy="9" r="2.600"/><path d="M2 20c0-4 3-6.500 7-6.500s7 2.500 7 6.500zM17 13c3 0 5 2 5 5h-4"/>'), LOCK = I('<rect x="5" y="11" width="14" height="10" rx="2"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3"/>'), TALK = I(P_('M3 4h18v12H10l-5 4v-4H3z')), COIN = I('<circle cx="12" cy="12" r="9"/><circle class="o" cx="12" cy="12" r="5.500"/>'), GEM = I(P_('M12 2l7 6-7 14L5 8z')), SHIELD = I(P_('M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z')), CROWN = I(P_('M3 18h18l1-11-6 4-4-7-4 7-6-4z'));
+const LOCK = I('<rect x="5" y="11" width="14" height="10" rx="2"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3"/>'), TALK = I(P_('M3 4h18v12H10l-5 4v-4H3z')), CROWN = I(P_('M3 18h18l1-11-6 4-4-7-4 7-6-4z')), GEAR = I('<circle cx="12" cy="12" r="3.400"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', 'class="line"'), BACK = I(P_('M15 4l-8 8 8 8'), 'class="line"');
+const SWAP = I(P_('M4 8h14l-4-4M20 16H6l4 4'), 'class="line"'), PAD = I('<path fill-rule="evenodd" d="M7.500 7h9A5.500 5.500 0 0 1 16.500 18c-1.500 0-2-2-3-2h-3c-1 0-1.500 2-3 2a5.500 5.500 0 0 1 0-11zM6 11v1H5v1.500h1v1h1.500v-1h1V12h-1v-1zM15.500 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17.500 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>'), HELM = I(P_('M12 2 5 6v8l3 3v-5l4-2 4 2v5l3-3V6z'));
+// (the owner: "The pics inside the ranked casual custom boxes replace them with just symbols")
+const SIGN = {
+  ranked: '<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><path d="M18 8h28v6h10v6c0 8-5 13-12 14-2 5-5 8-9 9v7h8v6H21v-6h8v-7c-4-1-7-4-9-9-7-1-12-6-12-14v-6h10zm0 12h-4c0 4 2 7 4 8zm28 0v8c2-1 4-4 4-8z" fill-rule="evenodd"/></svg>',
+  casual: '<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 18h24c10 0 16 10 17 24 0 6-8 8-12 2l-4-6H19l-4 6c-4 6-12 4-12-2 1-14 7-24 17-24zm-2 7v4h-4v4h4v4h4v-4h4v-4h-4v-4zm27 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm-6 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill-rule="evenodd"/></svg>',
+  custom: '<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(64 0) scale(-1 1)"><path d="M8 6l10 2 28 29 4-4 4 4-6 6 8 8-5 5-8-8-6 6-4-4 4-4L8 17z"/></g><path class="top" d="M8 6l10 2 28 29 4-4 4 4-6 6 8 8-5 5-8-8-6 6-4-4 4-4L8 17z"/></svg>',
+};
 const ST = { health: ['HEALTH', P_('M12 20C6 16 3 13 3 9c0-3 2-5 4.600-5C9.400 4 11 5 12 7c1-2 2.600-3 4.400-3C19 4 21 6 21 9c0 4-3 7-9 11z')], attack: ['ATTACK', P_('M20 3 9 14l-3-1-1 2 4 4 2-1-1-3L21 4z')], defense: ['DEFENSE', P_('M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6z')], speed: ['SPEED', P_('M13 2 5 13h6l-2 9 9-13h-6z')], power: ['SKILLS', P_('M12 2l2.500 7.500L22 12l-7.500 2.500L12 22l-2.500-7.500L2 12l7.500-2.500z')] };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, show, say, ping, settings, hideMe }) {
+export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, show, say, act, settings, hideMe }) {
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
   const win = el('<div class="dl" role="dialog" aria-modal="true" aria-label="Game Lobby" tabindex="-1" hidden></div>'), cover = el('<div class="dl-wait" hidden><b>LOADING</b><i></i></div>'), chat = el(`<div class="dl-chat" hidden>
     <button type="button" class="dl-chat-b" aria-expanded="false" aria-label="Public Chat">${TALK}<span>CHAT</span><em hidden></em></button>
     <div class="dl-chat-in" hidden><div class="dl-chat-top"><b>PUBLIC CHAT</b><span></span><button type="button" class="dl-x" aria-label="Close Chat">✕</button></div><div class="dl-chat-list" role="log" aria-live="polite"><p>No Messages Yet. Say Hi!</p></div>
-    <form><input type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Say Something" aria-label="Your Message"><button type="submit">SEND</button></form></div></div>`), toast = el('<div class="dl-toast" role="status" hidden></div>');
-  root.append(win, chat, toast, cover);
-  let screen = '', mode = 'casual', pick = null, news = { name: '', on: 1 }, turning = null, dims = [0, 0], tT = 0;
-  const FIGHT = () => CHARS.filter((c) => c.model), role = (c) => { const s = stats() && stats().STATS[c.id]; return s ? s.kind[0] : 'Fighter'; };
-  const face = (c) => (c.face ? `<img src="${c.face}" alt="" draggable="false">` : '');
-  function tell(t) { toast.textContent = t; toast.hidden = false; clearTimeout(tT); tT = setTimeout(() => { toast.hidden = true; }, 1800); }
-  const soon = (n) => tell(`${n}: Coming Soon`);
-  // ---------------------------------------------------------------- pieces
-  const frame = (cls, inner) => `<section class="dl-panel ${cls}"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>${inner}</section>`;
-  const who = () => esc(news.name || 'Player');
-  const slots = (n) => `<span class="dl-slot on">${face(me())}</span>` + Array.from({ length: n }, () => '<button type="button" class="dl-slot" data-soon="Party" aria-label="Invite">+</button>').join('');
-  const money = () => `<span class="dl-coin">${COIN}0</span><span class="dl-gem">${GEM}0</span>`;
-  const statRows = (c, n) => { const s = stats() && stats().STATS[c.id]; if (!s) return ''; return Object.keys(ST).map((k) => `<div class="dl-st">${I(ST[k][1])}<span>${ST[k][0]}</span><i role="img" aria-label="${s[k]} Of 10">${Array.from({ length: n }, (_, j) => `<u class="${j < Math.round((s[k] * n) / 10) ? 'on' : ''}"></u>`).join('')}</i></div>`).join(''); };
-  const art = (c) => { const s = stats() && stats().STATS[c.id]; return s ? esc(s.art) : ''; };
-  // ---------------------------------------------------------------- the menu (picture 5)
-  function home() {
-    const c = pick;
-    return `<header class="dl-top"><div class="dl-me"><span class="dl-av">${face(me())}</span><div><b>${who()}</b><span class="dl-lvl">LVL 1<i></i></span><span class="dl-rank">${CROWN}UNRANKED</span></div></div><div class="dl-money">${money()}<button type="button" class="dl-plus" data-soon="Shop" aria-label="Get More">+</button></div>
-      <nav class="dl-tabs"><button type="button" class="on" data-open="games">${PAD}GAMES</button><button type="button" data-open="chars">${HELM}CHARACTERS</button><div class="dl-sub"><button type="button" class="on" data-close>LOBBY</button><button type="button" data-soon="Tournament">TOURNAMENT</button><button type="button" data-soon="Shop">SHOP</button></div></nav>
-      <div class="dl-sys"><span class="dl-ping">${BARS}<em>${ping()}ms</em></span><span class="dl-wifi">${WIFI}</span><button type="button" class="dl-gear" data-settings aria-label="Settings">${GEAR}</button><a class="dl-exit" href="/arcade">${OUT}EXIT</a></div></header>
-    <main class="dl-two"><div><h3>GAME MODES</h3>${frame('', `<h2>SELECT GAME MODE</h2><div class="dl-modes">
-        ${bar('ranked', 'RANKED MATCH', '5v5', 'QUEUE', 'gold')}${bar('casual', 'CASUAL MATCH', 'Battle Map · Everyone Online', 'FIND MATCH', 'blue')}
-        ${trio()}<div class="dl-pair">${bar('arcade', 'ARCADE / CUSTOM', '1v1 / 3v3 Mini-Modes')}${bar('training', 'TRAINING / PRACTICE', 'You And A Practice Enemy')}</div></div>`)}</div>
-      <div><h3>CHARACTER SELECTION</h3>${frame('', `<h2>SELECT CHARACTER</h2><button type="button" class="dl-x" data-close aria-label="Close">✕</button>
-        <div class="dl-hero"><div class="dl-ring">${fig(c)}</div><div class="dl-about"><p><b>${esc(c.name.toUpperCase())}</b> - ${esc(role(c).toUpperCase())}</p>${statRows(c, 6)}<p class="dl-role">${SHIELD}${art(c).toUpperCase()}</p></div></div>
-        <div class="dl-row"><button type="button" class="dl-arrow" data-slide="-1" aria-label="Back">‹</button><div class="dl-slide">${FIGHT().map((x) => `<button type="button" class="dl-mini ${x === c ? 'on' : ''}" data-pick="${esc(x.id)}">${face(x)}<span>${x === c ? 'SELECTED' : esc(x.name.toUpperCase())}</span></button>`).join('')}${LATER.map((n) => `<button type="button" class="dl-mini no" data-soon="${n}">${LOCK}<span>${n.toUpperCase()}</span></button>`).join('')}</div><button type="button" class="dl-arrow" data-slide="1" aria-label="More">›</button></div>`)}</div></main>
-    <footer class="dl-foot"><div class="dl-party">${PEOPLE}<b>PARTY: 1 / 5</b>${slots(4)}</div><div class="dl-find"><button type="button" class="dl-gold" data-play>FIND MATCH</button><small>${GAMES[mode].name} · ${news.on} ONLINE</small></div><div class="dl-right"><button type="button" class="dl-chatb" data-talk>${TALK}CHAT</button><button type="button" class="dl-quick" data-soon="Quick Team">${PEOPLE}QUICK TEAM</button></div></footer>`;
-  }
-  // (the owner, 11 Dec 2026: "1v1 to 5v5 and battle royal rather") the team games and the last one standing
-  const trio = () => `<div class="dl-trio">${['1v1', '2v2', '3v3', '4v4', '5v5', 'Battle Royale'].map((n) => `<button type="button" data-soon="${n}"><b>${n.toUpperCase()}</b><small>COMING SOON</small></button>`).join('')}</div>`;
-  const bar = (id, t, s, b, k) => `<div class="dl-bar ${mode === id ? 'on' : ''}" data-mode="${id}" role="button" tabindex="0" style="background-image:url(${PIC}ui_bar_${id}.webp?v=${V})"><div><b>${t}</b><small>${s}</small></div>${b ? `<span class="dl-go ${k}">${b}</span>` : ''}${GAMES[id].go ? '' : '<em class="dl-soon">COMING SOON</em>'}</div>`;
-  // the character, really there and moving: until it has loaded, its picture
-  const fig = (c) => `<div class="dl-fig" data-c="${esc(c.id)}"><canvas></canvas>${face(c)}</div>`;
-  // ---------------------------------------------------------------- Game Modes (picture 3)
-  const card = (id, hue, t, s, tag, b) => `<article class="dl-card ${hue} ${mode === id ? 'on' : ''}" data-mode="${id}" role="button" tabindex="0"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><div class="pic" style="background-image:url(${PIC}ui_${id}.webp?v=${V})"></div><div class="tx"><h2>${t}</h2><p>${s}</p>${tag}<button type="button" class="dl-cut" data-start="${id}">${b}</button></div></article>`;
+    <form><input type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Say Something" aria-label="Your Message"><button type="submit">SEND</button></form></div></div>`), toast = el('<div class="dl-toast" role="status" hidden></div>'), asked = el('<div class="dl-ask" role="alertdialog" aria-label="Invitation" hidden></div>');
+  root.append(win, chat, toast, asked, cover);
+  let screen = '', open6 = false, news = { name: '', on: 1, k: 0, game: null, asks: [], all: [] }, turning = null, dims = [0, 0], tT = 0, making = '', saw = '', look = null, ends = 0;
+  const done = new Set();      // matches left behind: never gone back into
+  const FIGHT = () => CHARS.filter((c) => c.model), stat = (c) => stats() && stats().STATS[c.id], role = (c) => (stat(c) ? stat(c).kind[0] : 'Fighter'), byId = (id) => CHARS.find((c) => c.id === id) || CHARS[0];
+  const face = (c) => (c && c.face ? `<img src="${c.face}" alt="" draggable="false">` : '');
+  function tell(t) { toast.textContent = t; toast.hidden = false; clearTimeout(tT); tT = setTimeout(() => { toast.hidden = true; }, 2200); }
+  const game = () => (news.game && !done.has(news.game.n) ? news.game : null);
+  const corners = '<i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>', panel = (cls, title, inner) => `<section class="dl-p ${cls}">${corners}<h2>${title}</h2>${inner}</section>`;
+
+  const tabs = (on) => `<header class="dl-h"><nav class="dl-tabs" role="tablist"><button type="button" role="tab" aria-selected="${on === 'games'}" data-tab="games">${PAD}GAMES</button><button type="button" role="tab" aria-selected="${on === 'chars'}" data-tab="chars">${HELM}CHARACTERS</button></nav><span class="sp"></span><span class="dl-live">${news.on} ONLINE</span><button type="button" class="dl-i" data-settings aria-label="Settings">${GEAR}</button><button type="button" class="dl-i" data-close aria-label="Close">✕</button></header>`;
+  // ---------------------------------------------------------------- the first window: which game
   function games() {
-    const on = `<span class="tag">${PEOPLE}Players: ${news.on} Online</span>`, later = '<span class="tag">COMING SOON</span>';
-    return `<header class="dl-top g"><div class="dl-title"><b>GAME LOBBY</b><span class="dl-pre">PRE-MATCH</span><small>${who()} [LV.1]</small></div><nav class="dl-nav"><button type="button" class="on">GAME MODES</button><button type="button" data-open="chars">CHARACTERS</button><button type="button" data-talk>LOBBY CHAT</button><button type="button" data-soon="Store">STORE</button><button type="button" data-settings>SETTINGS</button></nav><div class="dl-sys"><span class="dl-on-n">ONLINE: ${news.on}</span><span class="dl-slots">${slots(3)}</span><div class="dl-money">${money()}</div></div></header>
-    <main class="dl-gm"><div class="dl-cards">${card('ranked', 'blue', 'RANKED ARENA', '5v5 Competitive Mode • Matchmaking', later, 'READY')}${card('casual', 'teal', 'CASUAL LOUNGE', 'Unranked Fun • Quick Match', on, 'JOIN QUICK PLAY')}${card('cup', 'violet', 'TOURNAMENT BRACKET', 'Championship Series • Live Bracket', later, 'REGISTER NOW')}${card('arcade', 'orange', 'ARCADE CLASH', 'Special Event • Mini-Games & Brawl', later, 'ENTER ARCADE')}</div>${trio()}</main>
-    <footer class="dl-foot g"><div class="dl-party box"><span>${PEOPLE}PARTY (1/4) • <em>[LOBBY_READY]</em></span><div>${slots(3)}</div></div><div class="dl-right"><button type="button" class="dl-cut" data-start="training">TRAINING</button><button type="button" class="dl-big" data-play><b>FIND MATCH</b><small>${GAMES[mode].name}</small></button><div class="dl-quit"><small>${ping()}ms</small><button type="button" data-close>QUIT TO LOBBY</button></div></div></footer>`;
+    const six = Object.keys(MODES).filter((m) => m !== 'casual').map((m) => `<button type="button" data-make="${m}">${MODES[m][0]}</button>`).join('');
+    return `${tabs('games')}
+    <main class="dl-games ${open6 ? 'six' : ''}">
+      <button type="button" class="dl-g blue locked" data-locked>${corners}${SIGN.ranked}<span class="lk">${LOCK}</span><span class="tx"><b>RANKED</b><small>LOCKED</small></span></button>
+      <button type="button" class="dl-g teal" data-make="casual">${corners}${SIGN.casual}<span class="tx"><b>CASUAL</b><small>Battle Map With Everyone</small></span></button>
+      <div class="dl-g orange">${corners}${open6 ? '' : SIGN.custom}<button type="button" class="tx" data-six aria-expanded="${open6}"><b>CUSTOM</b><small>${open6 ? 'Pick One' : '1v1 To 5v5 · Battle Royale'}</small></button>${open6 ? `<div class="dl-six">${six}</div>` : ''}</div>
+    </main>`;
   }
-  // ---------------------------------------------------------------- Character Selection (picture 4)
-  function chars() {
-    const c = pick, cell = (x) => `<button type="button" class="dl-cell ${x === c ? 'on' : ''}" data-pick="${esc(x.id)}">${face(x)}<span>${SHIELD}${esc(x.name.toUpperCase())}</span></button>`, no = (n) => `<button type="button" class="dl-cell no" ${n ? `data-soon="${n}"` : 'disabled'}>${LOCK}${n ? `<span>${n.toUpperCase()}</span>` : ''}</button>`, f = FIGHT();
-    return `<header class="dl-head"><div class="dl-wing l"><span class="dl-av">${face(me())}</span><b>${who()}</b></div><div class="dl-plate"><b>CHARACTER SELECTION</b><small>LOBBY: PRE-MATCH</small></div><div class="dl-wing r"><b>TEAM 1/4 READY</b>${slots(3)}</div></header><div class="dl-clock">${news.on} ONLINE</div>
-    <main>${frame('dl-select', `<div class="dl-left"><div class="dl-name"><b>${esc(c.name.toUpperCase())}</b> / ${esc(role(c).toUpperCase())}<small>${SHIELD}${c === me() ? 'YOUR FIGHTER' : 'TAP CONFIRM TO PLAY'}</small></div><div class="dl-stand"></div>${fig(c)}</div>
-      <div class="dl-rightside"><div class="dl-grid">${f.map(cell).join('')}${LATER.map(no).join('')}${Array.from({ length: Math.max(0, 18 - f.length - LATER.length) }, () => no('')).join('')}</div><div class="dl-stats">${statRows(c, 10)}<p>${I(ST.power[1])}SKILL: ${art(c).toUpperCase()}</p></div>
-      <div class="dl-acts"><button type="button" class="dl-back" data-open="home">BACK</button><button type="button" class="dl-gold two" data-confirm>CONFIRM CHARACTER<br>READY UP</button><button type="button" class="dl-back" data-soon="Skins">CUSTOMIZE / SKINS</button></div></div>`)}</main><div class="dl-strip"><em>LOBBY</em> SELECT YOUR FIGHTER</div>`;
+  // ---------------------------------------------------------------- the next: the match's own lobby, two sides and a VS, whoever is online at the right
+  function match() {
+    const g = game(), mode = g ? g.mode : making, M = MODES[mode] || MODES.casual, mine = !g || g.host === news.k, mem = g ? g.mem : [{ k: news.k, n: news.name || 'You', c: me().id, t: 0 }], my = mem.find((x) => x.k === news.k) || mem[0];
+    const seat = (x, t) => (x ? `<div class="dl-sq on ${x.k === news.k ? 'me' : ''}"><span>${face(x.k === news.k ? me() : byId(x.c))}${g && g.host === x.k ? `<em>${CROWN}</em>` : ''}</span><b>${esc(x.n || 'Player')}</b></div>` : M[1] && g && my && my.t !== t ? `<button type="button" class="dl-sq" data-team="${t}" aria-label="Move To This Side"><span>?<em>${SWAP}</em></span><b></b></button>` : '<div class="dl-sq"><span>?</span><b></b></div>');
+    // the places of a side: two rows, as in the picture, the outer one first
+    const side = (t) => { const l = mem.filter((x) => x.t === t), n = M[1], out = n < 3 ? [] : Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === 0), inn = Array.from({ length: n }, (_, i) => i).filter((i) => !out.includes(i)), col = (is) => (is.length ? `<div>${is.map((i) => seat(l[i], t)).join('')}</div>` : ''); return `<div class="dl-side ${t ? 'red' : 'blu'}">${t ? col(inn) + col(out) : col(out) + col(inn)}</div>`; };
+    const seats = M[1] ? `<div class="dl-vs">${side(0)}<i>VS</i>${side(1)}</div>` : `<div class="dl-all ${M[2] > 10 ? 'many' : ''}">${Array.from({ length: M[2] }, (_, i) => seat(mem[i], 0)).join('')}</div>`;
+    const inIt = new Set(mem.map((x) => x.k)), inv = new Set(g ? g.inv : []), list = news.all.map((x) => { const st = inIt.has(x.k) ? 'JOINED' : inv.has(x.k) ? 'INVITED' : ''; return `<div class="dl-who"><span>${face(byId(x.c))}</span><div><b>${esc(x.n || 'Player')}</b><small class="${x.r}">${x.r === 'lobby' ? 'In The Lobby' : 'In A Battle'}</small></div>${st ? `<em>${st}</em>` : mine && g ? `<button type="button" data-invite="${x.k}">INVITE</button>` : ''}</div>`; }).join('');
+    return `<header class="dl-h"><button type="button" class="dl-i" data-leave aria-label="Back">${BACK}</button><h1>${M[0]}</h1><span class="sp"></span><span class="dl-live">${mem.length} / ${M[2]} PLAYERS</span></header>
+    <main class="dl-match"><div class="dl-field">${seats}<div class="dl-f">${mine ? `<button type="button" class="dl-gold ${g && g.ready ? '' : 'off'}" data-start>START GAME</button>` : '<p>WAITING FOR THE HOST TO START</p>'}</div></div>
+      <aside class="dl-online"><h2>PLAYERS ONLINE</h2><div class="dl-list">${list || '<p>Nobody Else Is Online Right Now.</p>'}</div></aside></main>`;
   }
-  // ----------------------------------------------------------------
-  const SCREENS = { home, games, chars };
+  // ---------------------------------------------------------------- choosing a character: its own tab; and once a match is started, everybody in it, with a clock
+  const body = (button, under = '') => { const c = look || me(), s = stat(c); return `<main class="dl-chars">${panel('', '', `<div class="dl-left"><div class="dl-name"><b>${esc(c.name.toUpperCase())}</b><small>${esc(role(c).toUpperCase())}</small></div><div class="dl-stand"></div><div class="dl-fig"><canvas></canvas>${face(c)}</div></div>
+      <div class="dl-right"><div class="dl-cells">${FIGHT().map((x) => `<button type="button" class="${x === c ? 'on' : ''}" data-look="${esc(x.id)}">${face(x)}<span>${esc(x.name.toUpperCase())}</span></button>`).join('')}</div><div class="dl-stats">${s ? Object.keys(ST).map((k) => `<div class="dl-st">${I(ST[k][1])}<span>${ST[k][0]}</span><i role="img" aria-label="${s[k]} Of 10">${Array.from({ length: 10 }, (_, j) => `<u class="${j < s[k] ? 'on' : ''}"></u>`).join('')}</i></div>`).join('') : ''}${s ? `<p>${I(ST.power[1])}${esc(s.art.toUpperCase())}</p>` : ''}</div>${under}${button}</div>`)}</main>`; };
+  const chars = () => tabs('chars') + body(`<button type="button" class="dl-gold" data-confirm>${(look || me()) === me() ? 'SELECTED' : 'SELECT CHARACTER'}</button>`);
+  function pick() {
+    const g = game(); if (!g) return ''; const M = MODES[g.mode], set = new Set(g.set), sure = set.has(news.k);
+    return `<header class="dl-h"><h1>CHARACTER SELECTION</h1><small>${M[0]}</small><span class="sp"></span><b class="dl-clock">0:45</b><span class="sp"></span><span class="dl-live">${set.size} / ${g.mem.length} READY</span></header>${body(`<button type="button" class="dl-gold ${sure ? 'off' : ''}" data-set>${sure ? 'READY' : 'CONFIRM CHARACTER'}</button>`, `<div class="dl-crew">${g.mem.map((x) => `<span class="${set.has(x.k) ? 'ok' : ''} ${M[1] ? (x.t ? 'red' : 'blu') : ''}" title="${esc(x.n)}">${face(x.k === news.k ? me() : byId(x.c))}</span>`).join('')}</div>`)}`;
+  }
+  const clock = () => Math.max(0, Math.ceil((ends - performance.now()) / 1000));
+  setInterval(() => { const c = screen === 'pick' && win.querySelector('.dl-clock'); if (c) { const n = clock(); c.textContent = `0:${String(n).padStart(2, '0')}`; c.classList.toggle('hot', n <= 10); } }, 250);
+  const SCREENS = { games, chars, match, pick };
   function draw() {
-    const keep = win.querySelector('.dl-slide'), x = keep ? keep.scrollLeft : 0; win.className = `dl s-${screen} ${shape()}`; win.innerHTML = SCREENS[screen]();
-    const row = win.querySelector('.dl-slide'); if (row) { row.scrollLeft = x; const on = row.querySelector('.on'); if (!keep && on) row.scrollLeft = Math.max(0, on.offsetLeft - 60); }
-    live();
+    const was = win.querySelector('.dl-list'), top = was ? was.scrollTop : 0; win.className = `dl s-${screen} ${dims[1] > dims[0] ? 'tall' : ''}`; win.innerHTML = SCREENS[screen](); const l = win.querySelector('.dl-list'); if (l) l.scrollTop = top; live();
   }
+  // the character in the window, really there and moving: until it has loaded, its picture
   function live() {
     const f = win.querySelector('.dl-fig'); if (!f) { if (turning) show(null); turning = null; return; }
-    const c = pick, cv = f.querySelector('canvas'), im = f.querySelector('img');
-    const t = { c, canvas: cv, yaw: turning && turning.c === c ? turning.yaw : 0.18, full: screen === 'chars', clear: true, ready: () => { if (im) im.remove(); f.classList.add('on'); } };
-    if (turning && turning.c === c && turning.p) { t.p = turning.p; t.list = turning.list; t.n = turning.n; t.gap = turning.gap; Object.assign(turning, t); turning.on = false; } else { turning = t; show(t); }
+    const c = look || me(), cv = f.querySelector('canvas'), im = f.querySelector('img'), t = { c, canvas: cv, yaw: turning && turning.c === c ? turning.yaw : 0.18, full: true, clear: true, ready: () => { if (im) im.remove(); } };
+    if (turning && turning.c === c && turning.p) { Object.assign(turning, t); turning.on = false; } else { turning = t; show(t); }
     let held = null; f.addEventListener('pointerdown', (e) => { held = e.clientX; try { f.setPointerCapture(e.pointerId); } catch (_) { /* gone */ } }); f.addEventListener('pointermove', (e) => { if (held == null || !turning) return; turning.yaw += (e.clientX - held) * 0.012; held = e.clientX; }); for (const ev of ['pointerup', 'pointercancel']) f.addEventListener(ev, () => { held = null; });
   }
-  function open(name) { pick = pick || me(); if (screen === '') pick = FIGHT().includes(me()) ? me() : FIGHT()[0] || me(); screen = name; win.hidden = false; root.classList.add('dl-on'); setChat(false); draw(); win.focus({ preventScroll: true }); if (hideMe) hideMe(true); }
-  function close() { if (!screen) return; screen = ''; win.hidden = true; win.textContent = ''; root.classList.remove('dl-on'); if (turning) { turning = null; show(null); } if (hideMe) hideMe(false); }
-  function start(id) { const g = GAMES[id]; if (!g.go) { soon(g.name); return; } mode = id; if (pick && pick !== me()) pickChar(pick); go(g.go); }
-  function choose(id) { if (!GAMES[id].go) { soon(GAMES[id].name); return; } mode = id; draw(); }
+  function open(name) { const g = game(), w = name || (g && !g.began ? (g.pick != null ? 'pick' : 'match') : 'games'); if (!screen) open6 = false; if (w !== screen) look = null; screen = w; win.hidden = false; root.classList.add('dl-on'); setChat(false); draw(); win.focus({ preventScroll: true }); hideMe(true); }
+  function shut() { if (!screen) return; screen = ''; making = ''; look = null; win.hidden = true; win.textContent = ''; root.classList.remove('dl-on'); if (turning) { turning = null; show(null); } hideMe(false); }
+  function leave() { const g = news.game; if (g) done.add(g.n); making = ''; act({ do: 'leave' }); }
+  function make(mode) { making = mode; act({ do: 'make', mode }); open('match'); }
   win.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-open],[data-close],[data-soon],[data-pick],[data-mode],[data-start],[data-play],[data-confirm],[data-talk],[data-settings],[data-slide]'); if (!b || !win.contains(b)) return; const d = b.dataset;
-    if ('start' in d) start(d.start); else if ('mode' in d) { if (e.target.closest('.dl-go')) start(d.mode); else choose(d.mode); } else if ('open' in d) open(d.open); else if ('close' in d) close(); else if ('soon' in d) soon(d.soon);
-    else if ('pick' in d) { pick = CHARS.find((c) => c.id === d.pick) || pick; if (screen === 'home' && pick !== me()) pickChar(pick); draw(); } else if ('play' in d) start(mode); else if ('confirm' in d) { if (pick !== me()) pickChar(pick); close(); } else if ('talk' in d) { close(); talk(); } else if ('settings' in d) { close(); settings(); } else if ('slide' in d) { const r = win.querySelector('.dl-slide'); r.scrollBy({ left: +d.slide * r.clientWidth * 0.7, behavior: 'smooth' }); }
+    const b = e.target.closest('[data-make],[data-six],[data-locked],[data-close],[data-leave],[data-tab],[data-look],[data-confirm],[data-set],[data-team],[data-invite],[data-start],[data-settings]'); if (!b) { return; } const d = b.dataset;
+    if ('make' in d) make(d.make); else if ('six' in d) { open6 = !open6; draw(); } else if ('locked' in d) tell('Ranked Is Locked'); else if ('close' in d) shut(); else if ('settings' in d) { shut(); settings(); }
+    else if ('leave' in d) { leave(); open6 = false; open('games'); }
+    else if ('tab' in d) { if (d.tab !== screen) { open6 = false; open(d.tab); } }
+    else if ('look' in d) { const g = game(); if (screen === 'pick' && g && g.set.includes(news.k)) return; look = byId(d.look); draw(); }
+    else if ('confirm' in d) { if (look && look !== me()) { pickChar(look); tell(`${look.name} Selected`); } look = null; draw(); }
+    else if ('set' in d) { if (look && look !== me()) pickChar(look); look = null; act({ do: 'set' }); draw(); }
+    else if ('team' in d) act({ do: 'team', t: +d.team });
+    else if ('invite' in d) { act({ do: 'invite', k: +d.invite }); b.disabled = true; b.textContent = '...'; }
+    else if ('start' in d) { const g = game(); if (!g) return; if (g.ready) act({ do: 'start' }); else tell(g.mem.length < 2 ? 'Invite Someone First' : 'Each Team Needs A Player'); }
   });
-  win.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
+  // ---------------------------------------------------------------- invitations, and a match beginning
+  asked.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return; const n = +asked.dataset.n; asked.hidden = true;
+    if (b.dataset.yes == null) { act({ do: 'no', n }); done.add(n); return; }
+    const a = news.asks.find((x) => x.n === n); if (news.game) done.add(news.game.n); making = a ? a.mode : 'casual'; act({ do: 'join', n }); if (place() !== 'lobby') await go('lobby'); making = making || (a ? a.mode : 'casual'); open('match');
+  });
+  let quiet = 0, lost = 0;
+  function heard(n) {
+    const old = news; news = { ...news, ...n, asks: n.asks || [], all: n.all || [] }; const g = game(); if (g) making = '';
+    const a = news.asks.find((x) => !done.has(x.n)); if (a) { asked.dataset.n = a.n; const t = `<p><b>${esc(a.by || 'A Player')}</b> Invites You To ${MODES[a.mode] ? MODES[a.mode][0] : 'A Match'}</p><button type="button" data-yes>JOIN</button><button type="button">NO</button>`; if (asked.dataset.t !== t) { asked.dataset.t = t; asked.innerHTML = t; } } asked.hidden = !a;
+    chat.querySelector('.dl-chat-top span').textContent = `${news.on} Online`;
+    if (g && g.pick != null && !g.began) ends = Math.abs(ends - performance.now() - g.pick * 1000) > 1500 ? performance.now() + g.pick * 1000 : ends;
+    if (g && g.began) { if (screen === 'pick' && look && look !== me()) pickChar(look);      // (the time ran out: whoever they were looking at)
+      const to = g.mode === 'casual' ? 'field' : `m${g.n}`; if (place() !== to) { shut(); go(to); } else if (g.mode === 'casual') { done.add(g.n); act({ do: 'leave' }); } return; }
+    if (/^m/.test(place()) && !g) { if (++lost > 4) { lost = 0; go('lobby'); tell('The Match Is Over'); } } else lost = 0;      // (the phone was put away a while: the match went on without them)
+    if (g && g.pick != null && screen !== 'pick') open('pick'); else if (g && g.pick == null && screen === 'pick') { open('match'); tell('Not Enough Players'); }
+    if ((screen === 'match' || screen === 'pick') && !g) { if (!making) { open6 = false; open('games'); if (old.game) tell('The Match Lobby Closed'); } else if (++quiet > 12) { quiet = 0; making = ''; } } else quiet = 0;
+    const now = JSON.stringify([news.on, news.k, news.game && { ...news.game, pick: 0 }, news.all, news.name]); if (screen && now !== saw && !win.querySelector('button:active')) draw(); saw = now;
+  }
   // ---------------------------------------------------------------- the public chat
   const cb = chat.querySelector('.dl-chat-b'), cin = chat.querySelector('.dl-chat-in'), list = chat.querySelector('.dl-chat-list'), form = chat.querySelector('form'), input = chat.querySelector('input'), badge = cb.querySelector('em'); let unread = 0, openChat = false, first = true;
   function setChat(v) { openChat = v; cin.hidden = !v; cb.hidden = v; cb.setAttribute('aria-expanded', String(v)); if (v) { unread = 0; badge.hidden = true; list.scrollTop = list.scrollHeight; } else if (document.activeElement === input) input.blur(); }
@@ -101,17 +124,14 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     for (const l of lines) { const hint = list.querySelector('p:not([data-k])'); if (hint) hint.remove(); const p = document.createElement('p'); p.dataset.k = l.k; const b = document.createElement('b'); b.textContent = `${l.n || 'Player'}: `; b.style.color = l.mine ? '#ffd67a' : `hsl(${(l.k * 67) % 360} 85% 76%)`; p.append(b, l.t); list.append(p); if (!l.mine && !openChat && !first) unread++; }
     while (list.children.length > 80) list.firstChild.remove(); first = false; if (low || lines.some((l) => l.mine)) list.scrollTop = list.scrollHeight; badge.textContent = unread > 9 ? '9+' : unread; badge.hidden = !unread;
   }
-  // ----------------------------------------------------------------
-  // a phone on its side, or a tablet (`roomy`), has the bigger words; upright, one thing goes under another
-  const tall = () => dims[1] > dims[0], small = () => !tall() && (dims[1] <= 480 || dims[0] < 1250), shape = () => `${small() ? 'short' : ''} ${small() && dims[1] > 560 ? 'roomy' : ''} ${tall() ? 'tall' : ''}`;
   let touch = false;
-  function resize(w, h, coarse) {
-    dims = [w, h]; touch = coarse; const u = tall() ? w / 800 : small() ? Math.min(h / 640, w / 1380) : Math.min(h / 1125, w / 2000); root.style.setProperty('--u', `${u.toFixed(4)}px`);
-    if (screen) { win.className = `dl s-${screen} ${shape()}`; } chat.classList.toggle('short', h <= 480);
-  }
+  function resize(w, h, coarse) { dims = [w, h]; touch = coarse; root.style.setProperty('--u', `${(h > w ? w / 800 : Math.min(h / 640, w / 1380)).toFixed(4)}px`); if (screen) win.classList.toggle('tall', h > w); chat.classList.toggle('short', h <= 480); }
   return {
-    open, close, isOpen: () => !!screen, resize, talk, chat: hear, refresh: () => screen && draw(),
-    news(n) { const was = news.on; news = n; if (screen && was !== n.on) draw(); chat.querySelector('.dl-chat-top span').textContent = `${n.on} Online`; },
+    open, close: () => { if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
+    // on the same side in a match's battle: 'mate', 'foe', or neither
+    side(k) { const g = news.game; if (!g || !g.began || !/^m/.test(place())) return ''; const a = g.mem.find((x) => x.k === news.k), b = g.mem.find((x) => x.k === k); return !a || !b ? '' : MODES[g.mode][1] && a.t === b.t ? 'mate' : 'foe'; },
+    spot() { const g = news.game, i = g ? g.mem.findIndex((x) => x.k === news.k) : 0; return g && i >= 0 ? { t: g.mem[i].t, i: MODES[g.mode][1] ? g.mem.filter((x) => x.t === g.mem[i].t).findIndex((x) => x.k === news.k) : i, of: g.mem.length, sides: MODES[g.mode][1] } : null; },
+    label() { const g = news.game; return g && MODES[g.mode] ? MODES[g.mode][0] : 'MATCH'; },
     place(p) { chat.hidden = p !== 'lobby'; if (p === 'lobby') setChat(!touch && dims[0] >= 1000); else setChat(false); },
     wait(v) { cover.hidden = !v; },
   };

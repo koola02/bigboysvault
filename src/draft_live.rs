@@ -61,6 +61,10 @@ pub struct Live {
     /// Something to say in the lobby's public chat, and the last line already heard.
     pub say: String,
     pub seen: u64,
+    /// Something done about a match (release 172): made, invited to, joined, left, begun.
+    pub act: Option<Act>,
+    /// The match lobby is open, so it wants to know who is online.
+    pub want: bool,
     /// The game is closing.
     pub bye: bool,
 }
@@ -76,6 +80,81 @@ const SPEAK: Duration = Duration::from_millis(900);
 fn line(s: &str) -> String {
     let plain: String = s.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !c.is_control() && !matches!(*c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF)).collect();
     plain.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ").chars().take(LINE).collect()
+}
+
+/// What somebody does about a match: `what` is make, invite, join, no, leave, team, start or set (my character is chosen).
+#[derive(Deserialize, Debug, Default, Clone)]
+#[serde(default)]
+pub struct Act {
+    #[serde(rename = "do")]
+    pub what: String,
+    pub mode: String,
+    /// Whom (invite), which match (join, no), which side (team).
+    pub k: u32,
+    pub n: u32,
+    pub t: u8,
+}
+
+/// The kinds of match: how many a side (0: no sides), and how many in all.
+fn kind(mode: &str) -> Option<(usize, usize)> {
+    Some(match mode {
+        "casual" => (0, 10),
+        "1v1" => (1, 2),
+        "2v2" => (2, 4),
+        "3v3" => (3, 6),
+        "4v4" => (4, 8),
+        "5v5" => (5, 10),
+        "royale" => (0, 20),
+        _ => return None,
+    })
+}
+
+/// A match being got together in the lobby, or under way (release 172). Whoever made it invites the others; kept only while somebody is in it.
+struct Match {
+    mode: String,
+    host: u32,
+    /// Who is in it, and on which side.
+    mem: Vec<(u32, u8)>,
+    inv: Vec<u32>,
+    /// Started: everybody is choosing a character, since then; and who has chosen.
+    pick: Option<Instant>,
+    set: Vec<u32>,
+    began: bool,
+}
+
+impl Match {
+    fn side(&self, t: u8) -> usize {
+        self.mem.iter().filter(|m| m.1 == t).count()
+    }
+    fn has(&self, k: u32) -> bool {
+        self.mem.iter().any(|m| m.0 == k)
+    }
+    /// Choosing is over when everybody has, or the time is up; with too few left, it is back to its lobby.
+    fn check(&mut self, now: Instant) {
+        let Some(t) = self.pick.filter(|_| !self.began) else { return };
+        if !self.ready() {
+            self.pick = None;
+            self.set.clear();
+        } else if now.saturating_duration_since(t) >= PICK || self.mem.iter().all(|m| self.set.contains(&m.0)) {
+            self.began = true;
+        }
+    }
+    /// Enough of them to begin? The casual one is the battle map everybody plays on, so one is enough.
+    fn ready(&self) -> bool {
+        match kind(&self.mode) {
+            Some((0, _)) => self.mode == "casual" || self.mem.len() >= 2,
+            Some(_) => self.side(0) > 0 && self.side(1) > 0,
+            None => false,
+        }
+    }
+}
+
+/// How long everybody has to choose a character once a match is started.
+const PICK: Duration = Duration::from_secs(45);
+
+/// A match's own battle: `m12` is match 12's.
+fn match_room(r: &str) -> Option<u32> {
+    r.strip_prefix('m').filter(|n| !n.is_empty() && n.len() < 10 && n.bytes().all(|b| b.is_ascii_digit())).and_then(|n| n.parse().ok())
 }
 
 fn simple(s: &str, max: usize) -> String {
@@ -94,7 +173,7 @@ impl Live {
         self.w = simple(&self.w, 20);
         self.emo = simple(&self.emo, 24);
         self.say = line(&self.say);
-        if !ROOMS.contains(&self.r.as_str()) {
+        if !ROOMS.contains(&self.r.as_str()) && match_room(&self.r).is_none() {
             self.r = ROOMS[0].into();
         }
         self.ct = self.ct.clamp(-3, i64::from(u32::MAX));
@@ -140,14 +219,99 @@ struct Stage {
     /// The public chat: each line's number, who said it (what the others know them by, and their name), and what.
     chat: std::collections::VecDeque<(u64, u32, String, String)>,
     lines: u64,
+    matches: HashMap<u32, Match>,
+    last_match: u32,
 }
 
 impl Stage {
     fn new() -> Stage {
-        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0 }
+        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0 }
     }
     fn tidy(&mut self, now: Instant) {
         self.players.retain(|_, p| now.saturating_duration_since(p.at) < GONE);
+        // whoever has gone is out of their match; the next one in it looks after it; an empty one is over
+        let here: std::collections::HashSet<u32> = self.players.values().map(|p| p.k).collect();
+        for m in self.matches.values_mut() {
+            m.mem.retain(|x| here.contains(&x.0));
+            m.inv.retain(|x| here.contains(x));
+            if let Some(first) = m.mem.first().copied().filter(|_| !m.has(m.host)) {
+                m.host = first.0;
+            }
+        }
+        self.matches.retain(|_, m| !m.mem.is_empty());
+        for m in self.matches.values_mut() {
+            m.check(now);
+        }
+    }
+    fn match_of(&self, k: u32) -> Option<u32> {
+        self.matches.iter().find(|(_, m)| m.has(k)).map(|(n, _)| *n)
+    }
+    fn leave(&mut self, k: u32) {
+        for m in self.matches.values_mut() {
+            m.mem.retain(|x| x.0 != k);
+            if let Some(first) = m.mem.first().copied().filter(|_| m.host == k) {
+                m.host = first.0;
+            }
+        }
+        self.matches.retain(|_, m| !m.mem.is_empty());
+    }
+    /// Does what `me` asks about a match, if they may.
+    fn act(&mut self, me: u32, a: &Act, now: Instant) {
+        match a.what.as_str() {
+            "make" if kind(&a.mode).is_some() => {
+                self.leave(me);
+                self.last_match = self.last_match.wrapping_add(1);
+                self.matches.insert(self.last_match, Match { mode: a.mode.clone(), host: me, mem: vec![(me, 0)], inv: Vec::new(), pick: None, set: Vec::new(), began: false });
+            }
+            "join" => {
+                let Some(m) = self.matches.get(&a.n) else { return };
+                let (_, most) = kind(&m.mode).unwrap_or((0, 0));
+                if m.began || m.pick.is_some() || m.has(me) || !m.inv.contains(&me) || m.mem.len() >= most {
+                    return;
+                }
+                self.leave(me);
+                if let Some(m) = self.matches.get_mut(&a.n) {
+                    m.inv.retain(|x| *x != me);
+                    let t = u8::from(kind(&m.mode).is_some_and(|k| k.0 > 0) && m.side(1) < m.side(0));
+                    m.mem.push((me, t));
+                }
+            }
+            "no" => {
+                if let Some(m) = self.matches.get_mut(&a.n) {
+                    m.inv.retain(|x| *x != me);
+                }
+            }
+            "leave" => self.leave(me),
+            "invite" | "team" | "start" | "set" => {
+                let known = self.players.values().any(|p| p.k == a.k);
+                let Some(m) = self.match_of(me).and_then(|n| self.matches.get_mut(&n)).filter(|m| !m.began) else { return };
+                let (side, _) = kind(&m.mode).unwrap_or((0, 0));
+                match a.what.as_str() {
+                    "set" if m.pick.is_some() => {
+                        if !m.set.contains(&me) {
+                            m.set.push(me);
+                        }
+                        m.check(now);
+                    }
+                    _ if m.pick.is_some() => {}
+                    "invite" if m.host == me && known && a.k != me && !m.has(a.k) && !m.inv.contains(&a.k) => m.inv.push(a.k),
+                    "team" if a.t < 2 && side > 0 && m.side(a.t) < side => {
+                        for x in m.mem.iter_mut().filter(|x| x.0 == me) {
+                            x.1 = a.t;
+                        }
+                    }
+                    "start" if m.host == me && m.ready() => m.pick = Some(now),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    /// Those on the same side as `k` in their match, themselves too (nobody, where there are no sides).
+    fn side_of(&self, k: u32) -> Vec<u32> {
+        let Some(m) = self.match_of(k).and_then(|n| self.matches.get(&n)).filter(|m| m.began && kind(&m.mode).is_some_and(|x| x.0 > 0)) else { return Vec::new() };
+        let t = m.mem.iter().find(|x| x.0 == k).map_or(0, |x| x.1);
+        m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect()
     }
     /// Here already, and looked up lately?
     fn known(&self, id: &str, now: Instant) -> bool {
@@ -175,11 +339,21 @@ impl Stage {
     /// Takes one game's news and gives it everybody else's.
     fn tick(&mut self, id: &str, mut s: Live, now: Instant) -> Option<Value> {
         self.tidy(now);
-        let ms = |t: Instant| t.saturating_duration_since(self.began).as_millis() as u64;
+        let began = self.began;
+        let ms = |t: Instant| t.saturating_duration_since(began).as_millis() as u64;
         let t = ms(now);
+        let k = self.players.get(id)?.k;
+        // a match's battle is for those in it, once it has begun
+        if match_room(&s.r).is_some_and(|n| !self.matches.get(&n).is_some_and(|m| m.began && m.has(k))) {
+            s.r = "lobby".into();
+        }
+        if let Some(a) = s.act.take() {
+            self.act(k, &a, now);
+        }
+        let safe = if match_room(&s.r).is_some() { self.side_of(k) } else { Vec::new() };
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
-        let (said, seen) = (std::mem::take(&mut s.say), s.seen);
+        let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         p.s = s;
         let (me, hurt, slow, push, room, name) = (p.k, p.hurt, p.slow, p.push, p.s.r.clone(), p.name.clone());
@@ -197,17 +371,17 @@ impl Stage {
             }
         }
         for (k, d) in hits {
-            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room) {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.hurt += d;
             }
         }
         for k in slowed {
-            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room) {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.slow = q.slow.wrapping_add(1);
             }
         }
         for (k, x, y) in thrown {
-            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room) {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.push = (q.push.0.wrapping_add(1), x, y);
             }
         }
@@ -216,7 +390,20 @@ impl Stage {
         let people: Vec<Value> =
             others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "t": ms(p.at) })).collect();
         let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
-        Some(json!({ "id": id, "k": me, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
+        let of = |k: u32| self.players.values().find(|p| p.k == k);
+        let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
+            let mem: Vec<Value> = m.mem.iter().filter_map(|x| of(x.0).map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "t": x.1 }))).collect();
+            json!({ "n": n, "mode": m.mode, "host": m.host, "began": m.began, "ready": m.ready(), "mem": mem, "inv": m.inv, "pick": m.pick.map(|t| PICK.saturating_sub(now.saturating_duration_since(t)).as_secs()), "set": m.set })
+        });
+        let asks: Vec<Value> = self.matches.iter().filter(|(_, m)| !m.began && m.pick.is_none() && m.inv.contains(&me)).map(|(n, m)| json!({ "n": n, "mode": m.mode, "by": of(m.host).map(|p| p.name.clone()).unwrap_or_default() })).collect();
+        let all: Vec<Value> = if p_want {
+            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
+            l.sort_by_key(|p| p.k);
+            l.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "r": if p.s.r == "lobby" { "lobby" } else { "battle" }, "m": self.match_of(p.k) })).collect()
+        } else {
+            Vec::new()
+        };
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
     }
 }
 
@@ -359,6 +546,73 @@ mod tests {
         assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["people"][0]["k"].as_u64(), Some(3));
         s.tick("bbb", on("training"), t);
         assert_eq!(s.tick("aaa", on("training"), t).unwrap()["people"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_match_is_made_invited_to_and_begun() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
+            s.join(id.into(), Some(who), id.into(), t);
+            s.tick(id, at(1.0), t);
+        }
+        let does = |what: &str, k: u32, n: u32| Live { r: "lobby".into(), want: true, act: Some(Act { what: what.into(), mode: "1v1".into(), k, n, t: 1 }), ..at(1.0) }.clean();
+        let a = s.tick("aaa", does("make", 0, 0), t).unwrap();
+        assert_eq!((a["game"]["mode"].as_str(), a["game"]["host"].as_u64(), a["game"]["ready"].as_bool(), a["all"].as_array().unwrap().len()), (Some("1v1"), Some(1), Some(false), 2));
+        // nobody gets in without being asked, only its maker asks, and it can't begin alone
+        s.tick("bbb", does("join", 0, 1), t);
+        s.tick("aaa", does("start", 0, 0), t);
+        assert_eq!((s.matches[&1].mem.len(), s.matches[&1].began), (1, false));
+        s.tick("aaa", does("invite", 2, 0), t);
+        assert_eq!(s.tick("bbb", at(1.0), t).unwrap()["asks"][0]["by"].as_str(), Some("aaa"));
+        s.tick("bbb", does("join", 0, 1), t);
+        s.tick("bbb", does("invite", 3, 0), t);
+        s.tick("bbb", does("start", 0, 0), t);
+        assert!(s.matches[&1].mem == vec![(1, 0), (2, 1)] && s.matches[&1].inv.is_empty() && !s.matches[&1].began, "a guest asks nobody in and begins nothing");
+        s.tick("aaa", does("invite", 3, 0), t);
+        s.tick("ccc", does("join", 0, 1), t);
+        assert_eq!(s.matches[&1].mem.len(), 2, "full");
+        // started, everybody chooses a character first
+        let a = s.tick("aaa", does("start", 0, 0), t).unwrap();
+        assert_eq!((a["game"]["began"].as_bool(), a["game"]["pick"].as_u64()), (Some(false), Some(45)));
+        s.tick("bbb", does("set", 0, 0), t);
+        assert!(!s.matches[&1].began, "one of them is still choosing");
+        assert!(s.tick("aaa", does("set", 0, 0), t).unwrap()["game"]["began"].as_bool().unwrap());
+        // its battle is theirs alone
+        let room = |id: &str, s: &mut Stage| s.tick(id, Live { r: "m1".into(), hits: vec![(3, 9.0), (2, 9.0)], ..at(1.0) }.clean(), t).unwrap();
+        room("bbb", &mut s);
+        assert_eq!(room("aaa", &mut s)["people"].as_array().unwrap().len(), 1);
+        assert_eq!(room("ccc", &mut s)["people"].as_array().unwrap().len(), 0, "not in it: the lobby");
+        assert_eq!(room("bbb", &mut s)["hurt"].as_f64(), Some(9.0));
+        // left by both, it is over
+        s.tick("aaa", does("leave", 0, 0), t);
+        assert_eq!(s.matches[&1].host, 2);
+        s.tick("bbb", does("leave", 0, 0), t);
+        assert!(s.matches.is_empty());
+    }
+
+    #[test]
+    fn a_side_never_hurts_its_own() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
+            s.join(id.into(), Some(who), id.into(), t);
+        }
+        s.matches.insert(7, Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], began: true });
+        let on = |hits: Vec<(u32, f64)>| Live { r: "m7".into(), hits, ..at(1.0) }.clean();
+        for id in ["bbb", "ccc", "aaa"] {
+            s.tick(id, on(if id == "aaa" { vec![(2, 9.0), (3, 9.0)] } else { vec![] }), t);
+        }
+        assert_eq!((s.tick("bbb", on(vec![]), t).unwrap()["hurt"].as_f64(), s.tick("ccc", on(vec![]), t).unwrap()["hurt"].as_f64()), (Some(0.0), Some(9.0)));
+        // the time to choose runs out: it begins anyway; but not with a side empty
+        for (mem, begins) in [(vec![(1, 0), (2, 1)], true), (vec![(1, 0), (2, 0)], false)] {
+            let mut m = Match { mode: "2v2".into(), host: 1, mem, inv: vec![], pick: Some(t), set: vec![], began: false };
+            m.check(t + PICK);
+            assert_eq!((m.began, m.pick.is_some()), (begins, begins));
+        }
+        // two of them gone quiet: the one left has it
+        let later = t + GONE + Duration::from_millis(1);
+        s.players.get_mut("ccc").unwrap().at = later;
+        s.tidy(later);
+        assert_eq!((s.matches[&7].host, s.matches[&7].mem.len()), (3, 1));
     }
 
     #[test]
