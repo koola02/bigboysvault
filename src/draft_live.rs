@@ -56,8 +56,26 @@ pub struct Live {
     pub push: Vec<(u32, f64, f64)>,
     /// Whom its character's spirit cat is tied to (release 135): another's number, 0 nobody, less than 0 somebody every game has.
     pub ct: i64,
+    /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
+    pub r: String,
+    /// Something to say in the lobby's public chat, and the last line already heard.
+    pub say: String,
+    pub seen: u64,
     /// The game is closing.
     pub bye: bool,
+}
+
+/// Where a game can be; one that doesn't say (an older page) is on the battle map.
+const ROOMS: [&str; 3] = ["field", "lobby", "training"];
+/// The public chat: the last lines, kept only while the site runs. How long a line may be, how many are kept, how often one person may speak.
+const LINE: usize = 160;
+const LINES: usize = 60;
+const SPEAK: Duration = Duration::from_millis(900);
+
+/// One line of what somebody typed: no line breaks or hidden characters, one space at a time.
+fn line(s: &str) -> String {
+    let plain: String = s.chars().map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !c.is_control() && !matches!(*c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF)).collect();
+    plain.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ").chars().take(LINE).collect()
 }
 
 fn simple(s: &str, max: usize) -> String {
@@ -75,6 +93,10 @@ impl Live {
         self.c = simple(&self.c, 16);
         self.w = simple(&self.w, 20);
         self.emo = simple(&self.emo, 24);
+        self.say = line(&self.say);
+        if !ROOMS.contains(&self.r.as_str()) {
+            self.r = ROOMS[0].into();
+        }
         self.ct = self.ct.clamp(-3, i64::from(u32::MAX));
         self.h = Some(num(self.h.unwrap_or(100.0), 0.0, 100.0));
         self.hits.truncate(MOST);
@@ -106,6 +128,8 @@ struct Player {
     slow: u32,
     /// How many times it has been thrown back, and how far the last time.
     push: (u32, f64, f64),
+    /// When it last spoke.
+    spoke: Option<Instant>,
     s: Live,
 }
 
@@ -113,11 +137,14 @@ struct Stage {
     began: Instant,
     last: u32,
     players: HashMap<String, Player>,
+    /// The public chat: each line's number, who said it (what the others know them by, and their name), and what.
+    chat: std::collections::VecDeque<(u64, u32, String, String)>,
+    lines: u64,
 }
 
 impl Stage {
     fn new() -> Stage {
-        Stage { began: Instant::now(), last: 0, players: HashMap::new() }
+        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0 }
     }
     fn tidy(&mut self, now: Instant) {
         self.players.retain(|_, p| now.saturating_duration_since(p.at) < GONE);
@@ -142,7 +169,7 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, slow: 0, push: (0, 0.0, 0.0), s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, slow: 0, push: (0, 0.0, 0.0), spoke: None, s: Live::default() });
         true
     }
     /// Takes one game's news and gives it everybody else's.
@@ -152,29 +179,44 @@ impl Stage {
         let t = ms(now);
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
+        let (said, seen) = (std::mem::take(&mut s.say), s.seen);
         p.at = now;
         p.s = s;
-        let (me, hurt, slow, push) = (p.k, p.hurt, p.slow, p.push);
+        let (me, hurt, slow, push, room, name) = (p.k, p.hurt, p.slow, p.push, p.s.r.clone(), p.name.clone());
+        // (too soon after their last line: the page is told, and sends it again)
+        let mut kept = true;
+        if !said.is_empty() {
+            kept = p.spoke.is_none_or(|t| now.saturating_duration_since(t) >= SPEAK);
+            if kept {
+                p.spoke = Some(now);
+                self.lines += 1;
+                self.chat.push_back((self.lines, me, name.clone(), said));
+                while self.chat.len() > LINES {
+                    self.chat.pop_front();
+                }
+            }
+        }
         for (k, d) in hits {
-            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me) {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room) {
                 q.hurt += d;
             }
         }
         for k in slowed {
-            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me) {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room) {
                 q.slow = q.slow.wrapping_add(1);
             }
         }
         for (k, x, y) in thrown {
-            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me) {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room) {
                 q.push = (q.push.0.wrapping_add(1), x, y);
             }
         }
-        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
+        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training").collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
             others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "t": ms(p.at) })).collect();
-        Some(json!({ "id": id, "k": me, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
+        let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
+        Some(json!({ "id": id, "k": me, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
     }
 }
 
@@ -299,6 +341,43 @@ mod tests {
         let a = s.tick("aaa", Live { push: vec![(2, 99.0, f64::NAN), (1, 1.0, 1.0), (77, 1.0, 1.0)], ..at(10.0) }.clean(), t).unwrap();
         assert_eq!(a["push"], json!([0, 0.0, 0.0]), "nobody throws themselves");
         assert_eq!(s.tick("bbb", at(20.0), t).unwrap()["push"], json!([1, 3.0, 0.0]), "never further than 3");
+    }
+
+    #[test]
+    fn only_those_in_the_same_place_meet() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for (id, k) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
+            s.join(id.into(), Some(k), id.into(), t);
+        }
+        let on = |r: &str| Live { r: r.into(), ..at(10.0) }.clean();
+        s.tick("bbb", on("lobby"), t);
+        s.tick("ccc", on("field"), t);
+        let a = s.tick("aaa", Live { hits: vec![(3, 10.0), (2, 10.0)], ..on("lobby") }, t).unwrap();
+        assert_eq!((a["people"].as_array().unwrap().len(), a["people"][0]["k"].as_u64(), a["on"].as_u64()), (1, Some(2), Some(3)));
+        assert_eq!(s.tick("ccc", on("field"), t).unwrap()["hurt"].as_f64(), Some(0.0), "a hit doesn't reach another place");
+        // an older page doesn't say where it is: the battle map; and training is always alone
+        assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["people"][0]["k"].as_u64(), Some(3));
+        s.tick("bbb", on("training"), t);
+        assert_eq!(s.tick("aaa", on("training"), t).unwrap()["people"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn the_public_chat_reaches_everybody_once() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        let say = |x: &str, seen: u64| Live { say: x.into(), seen, ..at(1.0) }.clean();
+        let a = s.tick("aaa", say("  hi \n\u{202e}there  ", 0), t).unwrap();
+        assert_eq!((a["kept"].as_bool(), a["chat"][0]["t"].as_str(), a["chat"][0]["n"].as_str()), (Some(true), Some("hi there"), Some("Ana")));
+        assert_eq!(s.tick("aaa", say("again", 1), t).unwrap()["kept"].as_bool(), Some(false), "too soon");
+        let b = s.tick("bbb", say("", 0), t).unwrap();
+        assert_eq!((b["chat"].as_array().unwrap().len(), b["chat"][0]["k"].as_u64()), (1, Some(1)));
+        assert_eq!(s.tick("bbb", say("", 1), t).unwrap()["chat"].as_array().unwrap().len(), 0, "heard already");
+        for i in 0..200 {
+            let u = t + SPEAK * (i + 1);
+            s.tick("bbb", say(&"x".repeat(900), 1), u);
+        }
+        assert!(s.chat.len() <= LINES && s.chat.iter().all(|c| c.3.chars().count() <= LINE));
     }
 
     #[test]

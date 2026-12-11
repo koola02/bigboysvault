@@ -155,6 +155,7 @@
   let jumpQueued = false;
   const runOn = () => true;           // (release 147, the owner: "All characters are just running now")
   addEventListener('keydown', (e) => {
+    if (uiOpen()) { if (e.key === 'Escape') { e.preventDefault(); ui.close(); } return; }
     if ($('dgMenu').hidden === false) {
       if (e.key === 'Escape') { e.preventDefault(); if (editing) showChars(editing); else closeMenu(); }
       if (e.key === 'Tab') {                                                // (release 101) Tab goes round inside the menu
@@ -166,7 +167,7 @@
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === ' ' || k === 'Spacebar') { e.preventDefault(); if (!keys.has(' ')) jumpQueued = true; keys.add(' '); return; }
     if (k === 'Escape' && !$('dgEmos').hidden) { e.preventDefault(); closeEmos(); return; }
-    if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets, .dg-btns')) return;
+    if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets, .dg-btns, .dl-chat')) return; if (k === 'Enter' && inLobby() && ui) { e.preventDefault(); ui.talk(); return; } if (k === 'Tab' && inLobby()) return;
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'h' && !e.repeat) { startHeal(); return; }
     if (armed && !e.repeat) { if (k === 'f') { ask('basic'); return; } if (k === 'g') { ask('power'); return; } if (k === 'v') { ask('skill'); return; } }
@@ -305,7 +306,7 @@
   const healEl = $('dgHeal'), healWait = $('dgHealWait'), HEAL_AGAIN = 30, HEAL_LONG = 5, HEAL_PART = 0.3; let healIn = 0;
   P.healing = null;
   function startHeal() {
-    if (P.poise || healIn > 0 || P.down || P.hp <= 0 || P.hp >= FULL || !view3d || worldLoading) return;
+    if (inLobby() || P.poise || healIn > 0 || P.down || P.hp <= 0 || P.hp >= FULL || !view3d || worldLoading) return;
     const part = (FULL - P.hp) * HEAL_PART; P.healing = { left: part, rate: part / HEAL_LONG }; healIn = HEAL_AGAIN; view3d.heal(HEAL_LONG); hear('power_ready', { vol: 0.7, rate: 0.8 }); if (net) net.emote('heal');
   }
   function stopHeal() { if (!P.healing) return; P.healing = null; if (view3d) view3d.heal(0); }
@@ -350,6 +351,9 @@
     e.cyc = (e.cyc || 0) + (st ? Math.min(dist / st, dt * (run ? 3.3 : 2.5)) : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
   }
   let view3d = null;
+  // (release 169, the owner: "Propose a game lobby first - players alnding page where they can select a character and choose a game") where the player is: the lobby (no
+  // attacks there: "Jump run and emoticon only"), the battle map, or the same by themselves (training)
+  let place = /[?&]field\b/.test(location.search) ? 'field' : 'lobby', ui = null; opt.lobby = place === 'lobby'; const inLobby = () => place === 'lobby', uiOpen = () => !!ui && ui.isOpen();
   // (release 139) the Reaper's super power carries her off to where it comes down: to the nearest place there that can be stood on
   function onWarp(x, y, dx, dy) {
     if (P.c.id !== 'reaper') return; let spot = null;
@@ -440,7 +444,7 @@
     const de = document.documentElement; de.classList.toggle('dg-cw', turn > 0); de.classList.toggle('dg-ccw', turn < 0);
     { const gw = turn ? h : w, gh = turn ? w : h; de.classList.toggle('dg-wide', gw >= gh); de.classList.toggle('dg-short', gh <= 480); }   // (release 158) the game's own shape, for its looks
     Object.assign(dgEl.style, turn ? { inset: 'auto', width: `${h}px`, height: `${w}px`, left: turn > 0 ? `${w}px` : '0px', top: turn > 0 ? '0px' : `${h}px`, transformOrigin: '0 0', transform: `rotate(${turn * 90}deg)` } : { inset: '', width: '', height: '', left: '', top: '', transformOrigin: '', transform: '' });
-    VW = turn ? h : w; VH = turn ? w : h; if (view3d) view3d.resize(VW, VH);
+    VW = turn ? h : w; VH = turn ? w : h; if (view3d) view3d.resize(VW, VH); if (ui) ui.resize(VW, VH, phone.matches);
   }
   addEventListener('resize', resize); if (phone.addEventListener) phone.addEventListener('change', resize); resize();
 
@@ -573,9 +577,11 @@
     // (release 89) no "Indoor View" choice any more: indoors there is one fixed room camera (the cut-away showed the outside)
     row('Screen', seg([['landscape', 'Landscape'], ['portrait', 'Portrait']], () => opt.screen, (v) => { opt.screen = v; resize(); }));      // (release 156)
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
+    if (!inLobby()) { const b = el('button', 'dg-back', 'Back To Lobby'); b.type = 'button'; b.style.marginRight = '10px'; b.style.border = '0'; b.addEventListener('click', () => { closeMenu(); go('lobby'); }); op.append(b); }
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
   }
-  function openMenu() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
+  function openMenu() { if (inLobby() && ui) { ui.open('home'); return; } openOld(); }
+  function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
   function closeMenu() { $('dgMenu').hidden = true; editing = null; stopTurn(); $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
@@ -592,14 +598,25 @@
   // (release 104) a character that can move and feel gets the Emotions button: a picture for each, tapped to see it
   const FEELS = { neutral: 'Calm', smile: 'Smile', happy: 'Happy', laugh: 'Laugh', joytears: 'Happy Tears', proud: 'Proud', sad: 'Sad', crying: 'Crying', worried: 'Worried', scared: 'Scared', hurt: 'Ouch', lonely: 'Lonely', annoyed: 'Annoyed', angry: 'Angry', furious: 'Furious', determined: 'Determined', disgusted: 'Disgusted', jealous: 'Jealous', surprised: 'Surprised', shocked: 'Shocked', embarrassed: 'Embarrassed', thinking: 'Thinking', sleepy: 'Sleepy', wink: 'Wink' };
   const GREET_FACE = { wave: 'happy', bow: 'shut', cheer: 'laugh' };
+  // which buttons there are: in the lobby only Jump and the emotions
+  let canFight = false, hasFeels = false; const LOBBY_FAR = 4, LOBBY_AT = [28.6, 30.7];
+  function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); myBar.hidden = inLobby(); $('dgGreets').hidden = !(inLobby() && hasFeels); dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : place === 'training' ? 'Training' : 'Casual Match'; }
+  // to another place: the lobby or a game
+  async function go(where) {
+    if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui) { ui.close(); ui.wait(true); } closeMenu(); closeEmos(); stopHeal();
+    await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; if (ui) ui.wait(false); return; }
+    place = where; opt.lobby = inLobby(); const a = where === 'lobby' ? LOBBY_AT : [28.5, 33]; Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: -Math.PI / 2, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, jumped: false });
+    for (const m of [tags, bars]) { for (const x of m.values()) x.remove(); m.clear(); }
+    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = 0; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !enemy) startEnemy(); if (ui) { ui.place(where); ui.wait(false); } if (net) net.moved(); worldLoading = false;
+  }
   function onShow(c, greets, names, can, power) {
-    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); skillEl.hidden = !power || !SKILLS[c.id]; P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
+    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
     // (release 125) the samurai has his own sword in his hand: three cuts that follow on from one another; (release 134) and his power
-    cuts = power === 'cuts'; P.slam = P.hop = P.step = P.lunge = P.iai = null; P.commit = 0; P.poise = false; letGo = 0; armed = !!power; atkEl.hidden = !armed; powerEl.hidden = !armed; cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
+    cuts = power === 'cuts'; P.slam = P.hop = P.step = P.lunge = P.iai = null; P.commit = 0; P.poise = false; letGo = 0; canFight = !!power; arms(); cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
-    $('dgGreets').hidden = true;   // (release 158, the owner: "Remove the emoji button")
+    hasFeels = list.length > 0; arms();      // (release 158, the owner: "Remove the emoji button"; release 169: in the lobby there is one)
     for (const [id, label, face] of list) {
       const b = el('button', 'dg-emo-b'), pic = el('span', 'dg-emo-pic'), k = names.indexOf(face); b.type = 'button'; b.dataset.emo = id;
       if (!names.includes('happy')) { if (c.face) { pic.style.backgroundImage = `url(${c.face})`; pic.style.backgroundSize = 'cover'; } }   // (release 107) no drawn feelings: the close-up
@@ -616,8 +633,8 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=10').then((m) => {
-      net = m.startNet({ P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=11').then((m) => {
+      net = m.startNet({ room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (ui) ui.news(n); }, P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -694,15 +711,15 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? 'Drag To Turn The Camera · Pinch To Zoom' : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=97');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS } });
+      const mod = await import('/static/draft-3d.js?v=98');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onWarp, onCaught: () => { P.caught = 0.2; }, onStun: (k) => { if (k === 'me') { P.stun = 1; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = 1; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
     const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; worldLoading = true;
     hint.textContent = 'Loading';
     await view3d.worldReady;
-    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; startTogether(); startEnemy();
+    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } startTogether(); if (!inLobby()) startEnemy(); if (ui) { ui.place(place); ui.wait(false); }
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
@@ -710,7 +727,7 @@
   let last = performance.now(), worldLoading = false;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    cooling(); if ($('dgMenu').hidden && !worldLoading) { stepPlayer(dt); if (enemy && view3d) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
+    cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { stepPlayer(dt); if (enemy && view3d && !inLobby()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
     if (view3d) { stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
     requestAnimationFrame(loop);
   }
@@ -721,5 +738,9 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  window.__dg = { foe, pal, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); go('lobby'); } });
+  import('/static/draft-lobby-ui.js?v=1').then((m) => {
+    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, ping: () => (net ? net.ping() : 0), settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
+  }).catch((err) => console.error(err));
+  window.__dg = { go, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

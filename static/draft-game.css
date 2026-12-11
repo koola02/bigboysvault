@@ -18,6 +18,10 @@ html.dg-zoomed .dg, html.dg-zoomed .dg *, html.dg-zoomed .dg-3d canvas { touch-a
 /* (release 101) a character that didn't load */
 .dg-fail { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 86vw; padding: 18px 22px; border-radius: 18px; background: rgba(13, 18, 32, .9); font-weight: 700; text-align: center; }
 .dg-fail[hidden] { display: none; }
+.dg-hp[hidden] { display: none; }
+/* (release 169) the lobby: Jump where Attack would be, and the emotions beside it */
+.lobby .dg-jump { --x: 52; --y: 52; --d: 66; }
+.lobby .dg-greets { right: calc(var(--sar) + clamp(.91px, .29vmin, 1.42px) * 98); bottom: calc(var(--sab) + clamp(.91px, .29vmin, 1.42px) * 26); }
 .dg-fail button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--gold); color: var(--ink); font: 800 1rem/1 system-ui, sans-serif; cursor: pointer; }
 
 /* the D-pad: one round pad, eight ways by where the thumb is */

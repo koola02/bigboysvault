@@ -69,11 +69,12 @@ export function createCameraRig({ W, P, M, camera, opt, aloft }) {
   const cur = { dist: user.dist, pitch: user.pitch, yaw: 0 };
   const tilt = [LIM.pitch[0], LIM.pitch[1]];      // (release 162) the tilt allowed right now
   let camY = null;
+  const far = () => (opt && opt.lobby ? [LIM.dist[0], 5] : LIM.dist);      // (release 169, the owner: "Why does the character looks so big") in the lobby the view may stand further off
   const sens = () => (opt && opt.camSens) || 1;
   const outdoor = {
     // (the owner, 3 Dec 2026: swipe down: camera up; swipe up: down; swipe left: right; swipe right: left)
     rotate(dx, dy) { user.yaw -= dx * 0.008 * sens(); user.pitch = clampR(user.pitch + dy * 0.006 * sens(), tilt); },
-    zoom(f) { user.dist = clampR(user.dist * f, LIM.dist); },        // pinch in (f > 1): zoom out; out: in
+    zoom(f) { user.dist = clampR(user.dist * f, far()); },        // pinch in (f > 1): zoom out; out: in
     turn(a) { user.yaw += a; },
     pose(dt, out) {                                                   // where the outdoor camera is this frame
       const air = aloft ? aloft() : null, e = 1 - Math.exp(-dt / OPEN.ease);
@@ -365,7 +366,7 @@ export function createCameraRig({ W, P, M, camera, opt, aloft }) {
   function snap(o) {
     if (o.yaw != null) user.yaw = o.yaw;
     if (o.pitch != null) user.pitch = o.pitch;
-    if (o.dist != null) user.dist = clampR(o.dist, LIM.dist);
+    if (o.dist != null) user.dist = clampR(o.dist, far());
   }
   return {
     update, rotate: gate(outdoor.rotate), zoom: gate(outdoor.zoom), turn: gate(outdoor.turn), snap, user, cur, env, clip: () => env.clip,
