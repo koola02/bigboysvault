@@ -40,7 +40,7 @@
 
 /* the symbols */
 .dl-g .sign .top { stroke: #0d1628; stroke-width: 3; paint-order: stroke; }
-.dl .dl-g .sign { flex: 1; min-height: 0; width: 100%; height: auto; padding: calc(var(--u) * 46) calc(var(--u) * 30) 0; fill: color-mix(in srgb, var(--h) 72%, #fff); filter: drop-shadow(0 0 calc(var(--u) * 18) var(--h)); } .dl .dl-g.locked .sign { opacity: .55; } .dl-g .lk { top: 42%; } .dl-g .lk svg { width: calc(var(--u) * 78); height: calc(var(--u) * 78); }
+.dl .dl-g .sign { flex: 1; min-height: 0; width: calc(var(--u) * 130); height: auto; margin: calc(var(--u) * 40) auto 0; padding: 0; fill: color-mix(in srgb, var(--h) 72%, #fff); filter: drop-shadow(0 0 calc(var(--u) * 18) var(--h)); } .dl .dl-g.locked .sign { opacity: .55; } .dl-g .lk { top: calc(50% - var(--u) * 35); } .dl-g .lk svg { width: calc(var(--u) * 50); height: calc(var(--u) * 50); }
 
 /* the match's lobby: the places, a VS, and who is online */
 .dl-match { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--u) * 400); }
