@@ -248,7 +248,7 @@ const REAPER_STEPS: (f64, f64) = (0.5066, 2.45);
 /// Sora's (id felis): the old light walk; (release 169) the assassin's low, long prowling run (3d/out/felis/body_assassin/anim/sorarun.py).
 const FELIS_STEPS: (f64, f64) = (0.4717, 2.35);
 /// Taurion's (release 180): a sprint of huge strides (3d/out/taurion/anim3/moves.py: RUN_STRIDE); he never walks.
-const TAURION_STEPS: (f64, f64) = (0.786, 2.2);
+const TAURION_STEPS: (f64, f64) = (0.786, 1.95);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
