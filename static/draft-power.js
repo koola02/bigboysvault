@@ -48,17 +48,54 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   }
   const clearOf = (o) => { const d = camera.position.distanceTo(o); return Math.min(1, Math.max(0, (d - 0.9) / 2.2)); };      // thin air right in front of the camera
   const charges = new Map(), shots = [], blooms = [], lanes = [];
-  // (release 168, the owner: "a trailing animation along the path ... so its travel lane, width, and forward momentum stay clearly readable") the lane on the
-  // ground, as wide as what it catches: its two edges bright, arrows of light running forward in it, brightest by the lotus; ahead of the lotus only
-  // the thin edges, where it will go. And in the air behind it: a comet's tail, two ribbons wound round it, rings as wide as the lane.
-  const LN = 72, LM = 6;
-  const laneGeo = () => { const g = new THREE.BufferGeometry(), n = (LN + 1) * (LM + 1), ix = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); for (let i = 0; i < LN; i++) for (let j = 0; j < LM; j++) { const a = i * (LM + 1) + j; ix.push(a, a + 1, a + LM + 2, a, a + LM + 2, a + LM + 1); } g.setIndex(ix); return g; };
-  function layLane(s) {
-    const L = s.far + 0.4, g = laneGeo(), P = g.attributes.position, K = g.attributes.k, base = land(s.x0, s.z0); let was = base;
-    for (let i = 0; i <= LN; i++) { const d = (i / LN) * L, cx = s.x0 + s.dx * d, cz = s.z0 + s.dz * d; for (let j = 0; j <= LM; j++) { const a = (j / LM) * 2 - 1, x = cx - s.dz * a * LANE, z = cz + s.dx * a * LANE, h = land(x, z), n = i * (LM + 1) + j; P.setXYZ(n, x, (h > was + 1.2 ? was : h) + 0.07 - drop(x, z), z); K.setXY(n, d, a); } was = land(cx, cz); }
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -14, uniforms: { uH: { value: 0 }, uT: { value: 0 }, uO: { value: 0 }, uL: { value: L }, uA: { value: 1 } }, vertexShader: 'attribute vec2 k; varying vec2 q; void main() { q = k; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec2 q; uniform float uH, uT, uO, uL, uA; void main() { float a = abs(q.y), back = uH - q.x, on = smoothstep(-0.25, 0.15, back); float edge = smoothstep(0.80, 0.88, a) * (1.0 - smoothstep(0.95, 1.0, a)), glow = 0.16 + 0.34 * a * a; float c = fract((q.x + a * 0.75) * 0.62 - uT * 3.4), arrow = smoothstep(0.0, 0.10, c) * (1.0 - smoothstep(0.16, 0.46, c)) * (1.0 - smoothstep(0.70, 0.84, a)); float near_ = exp(-max(back, 0.0) * 0.20), hot = exp(-abs(back) * 1.1); float begin = smoothstep(0.0, 0.9, q.x); vec3 col = mix(vec3(1.0, 0.36, 0.64), vec3(1.0, 0.94, 0.86), max(edge * 0.75, arrow * 0.9)); col = mix(col, vec3(1.0, 0.98, 0.92), hot * 0.5); float lit = (max(max(edge * 1.0, arrow * 1.0), glow) * (0.42 + 0.58 * near_) + hot * 0.35) * on; float dash = step(0.45, fract(q.x * 1.6 - uT * 1.2)), ahead = edge * 0.42 * dash * (1.0 - on) * uA; gl_FragColor = vec4(col, clamp((lit * begin + ahead * begin) * uO * (1.0 - smoothstep(uL - 0.5, uL, q.x)), 0.0, 1.0)); }' }));
-    m.renderOrder = 6; m.frustumCulled = false; scene.add(m); return m;
+  // (release 168, the owner: "a trailing animation along the path ... so its travel lane, width, and forward momentum stay clearly readable"; and then
+  // "on the ground is the subtle shadow of the super while it is traveling") behind the lotus a stream through the air, from the gun's mouth to the lotus
+  // and as wide as what it catches: strands of pink silk, gold at the two sides, light rushing forward in them. On the ground under the lotus, only its soft shadow.
+  const LN = 64, LM = 30, SN = 18;
+  const gridGeo = (n, m) => { const g = new THREE.BufferGeometry(), c = (n + 1) * (m + 1), ix = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(c * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(c * 2), 2)); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j; ix.push(a, a + 1, a + m + 2, a, a + m + 2, a + m + 1); } g.setIndex(ix); return g; };
+  const VERT = 'attribute vec2 k; varying vec2 q; varying float near_; void main() { q = k; vec4 e = viewMatrix * vec4(position, 1.0); near_ = clamp((length(e.xyz) - 1.0) / 2.4, 0.0, 1.0); gl_Position = projectionMatrix * e; }';
+  function makeStream() {
+    const m = new THREE.Mesh(gridGeo(LN, LM), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uH: { value: 0 }, uT: { value: 0 }, uG: { value: -1 }, uO: { value: 1 }, uF: { value: 0.35 } }, vertexShader: VERT, fragmentShader: `
+      varying vec2 q; varying float near_; uniform float uH, uT, uG, uO, uF;
+      float hash(float n) { return fract(sin(n * 91.7) * 4375.5); }
+      void main() {
+        float d = q.x, back = max(uH - d, 0.0), run = d - uT * 11.0, u = abs(q.y), far_ = clamp(back / max(uH, 0.01), 0.0, 1.0);
+        float a = q.y + (0.07 * sin(run * 0.8) + 0.03 * sin(run * 1.7 + q.y * 5.0)) * (1.0 - u * u);
+        float s0 = (a * 0.5 + 0.5) * 9.0, id = floor(s0), m = abs(fract(s0) - 0.5) * 2.0, h = hash(id + 1.0);
+        float thick = (0.55 + 0.45 * h) * (1.0 - 0.35 * far_) * (0.85 + 0.15 * sin(run * 0.9 + id * 2.4)), silk = (1.0 - smoothstep(0.0, thick + 0.15, m)) * (0.45 + 0.55 * hash(id + 7.0)), vein = 1.0 - smoothstep(0.0, thick * 0.34, m);
+        float c = fract((d - uT * (13.0 + h * 6.0)) * 0.20 + h * 5.0), dart = smoothstep(0.55, 0.96, c) * smoothstep(0.0, 0.06, 1.0 - c) * (1.0 - smoothstep(0.10, 0.45, m));
+        float edge = smoothstep(0.80, 0.93, u) * (1.0 - smoothstep(0.93, 1.0, u)), hot = exp(-back * 0.8);
+        vec3 col = mix(vec3(0.98, 0.30, 0.58), vec3(1.0, 0.55, 0.74), h); col = mix(col, vec3(1.0, 0.97, 0.97), clamp(vein * silk * 0.45 + dart + hot * 0.25, 0.0, 1.0)); col = mix(col, vec3(1.0, 0.80, 0.40), clamp(edge * 0.75 + step(0.8, h) * silk * 0.55, 0.0, 1.0));
+        float on = smoothstep(0.1 + 0.9 * h, 1.2 + 1.6 * h, d + 0.5) * smoothstep(0.0, uF, back) * smoothstep(uG, uG + 2.2, d) * (1.0 - smoothstep(0.86, 1.0, u));
+        gl_FragColor = vec4(col, clamp((0.24 + 0.56 * silk + 0.10 * vein * silk + 0.42 * dart + 0.22 * edge) * (0.62 + 0.38 * exp(-back * 0.30)) * on * near_ * uO, 0.0, 0.92));
+      }` }));
+    m.renderOrder = 7; m.frustumCulled = false; scene.add(m); return m;
+  }
+  // how high it is seen to go, d squares along its way: the way it is aimed, but never so low that the ground cuts the lotus (measured once, smoothly)
+  const WN = 48;
+  function wayOf(s) {
+    let w = []; for (let i = 0; i <= WN; i++) { const f = i / WN, d = s.far * f; w.push(Math.max(s.y0 + (s.to.y - s.y0) * f + s.far * ARC * Math.sin(Math.PI * f), land(s.x0 + s.dx * d, s.z0 + s.dz * d) + 0.66 * (1.15 + 0.75 * f) * Math.min(1, f * 5 + 0.4))); }
+    for (let n = 0; n < 3; n++) w = w.map((y, i) => (i === 0 ? y : (w[Math.max(0, i - 2)] + w[Math.max(0, i - 1)] + y + w[Math.min(WN, i + 1)] + w[Math.min(WN, i + 2)]) / 5)); return w;
+  }
+  const wayY = (s, d) => { const k = Math.max(0, Math.min(WN - 1e-4, (d / Math.max(0.01, s.far)) * WN)), i = Math.floor(k); return s.way[i] + (s.way[i + 1] - s.way[i]) * (k - i); };
+  // the stream, laid along the way from the gun to H squares out: a band of silk at the lotus's own height, its sides turned up, rippling
+  function layStream(s, m, H, t) {
+    const P = m.geometry.attributes.position, K = m.geometry.attributes.k;
+    for (let i = 0; i <= LN; i++) {
+      const d = (H * i) / LN, o = Math.min(1, d / 3.0), e = Math.min(1, (H - d) / 1.3), W = (0.12 + (LANE - 0.12) * o * o * (3 - 2 * o)) * (0.45 + 0.55 * Math.sqrt(Math.max(0, 1 - (1 - e) ** 2))), x = s.x0 + s.dx * d, z = s.z0 + s.dz * d, u = d / H, hang = Math.min(0.2, H * 0.04) * 4 * u * (1 - u), y = wayY(s, d) - hang - drop(x, z), amp = 0.045 * o;
+      for (let j = 0; j <= LM; j++) { const a = (j / LM) * 2 - 1, n = i * (LM + 1) + j; P.setXYZ(n, x - s.dz * a * W, y - 0.15 * o + 0.42 * o * a * a + amp * Math.sin(d * 1.1 - t * 12 + a * 1.6), z + s.dx * a * W); K.setXY(n, d, a); }
+    }
+    P.needsUpdate = K.needsUpdate = true;
+  }
+  function makeShade() {
+    const m = new THREE.Mesh(gridGeo(SN, SN), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12, uniforms: { uO: { value: 0 } }, vertexShader: VERT, fragmentShader: 'varying vec2 q; uniform float uO; void main() { float r = length(vec2(q.x, q.y > 0.35 ? (q.y - 0.35) / 0.65 : (q.y - 0.35) / 1.35)); gl_FragColor = vec4(0.23, 0.12, 0.20, uO * pow(1.0 - smoothstep(0.0, 1.0, r), 1.15)); }' }));
+    m.renderOrder = 5; m.frustumCulled = false; scene.add(m); return m;
+  }
+  // its shadow: rounder in front, drawn out behind
+  function layShade(s, m, wide) {
+    const P = m.geometry.attributes.position, K = m.geometry.attributes.k, base = land(s.x, s.z);
+    for (let i = 0; i <= SN; i++) for (let j = 0; j <= SN; j++) { const a = (i / SN) * 2 - 1, b = (j / SN) * 2 - 1, al = (b - 0.35) * wide * 1.5, x = s.x + s.dx * al - s.dz * a * wide, z = s.z + s.dz * al + s.dx * a * wide, h = land(x, z), n = i * (SN + 1) + j; P.setXYZ(n, x, (h > base + 0.3 ? base : h) + 0.06 - drop(x, z), z); K.setXY(n, a, b); }
+    P.needsUpdate = K.needsUpdate = true; return base;
   }
   // ribbons in the air, turned to whoever looks: pts are [x, y, z, age]
   const RN = 30;
@@ -71,17 +108,19 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
     for (let i = 0; i < n; i++) { const p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(n - 1, i + 1)]; R1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); R2.set(p[0], p[1], p[2]).sub(camera.position); R3.crossVectors(R1, R2).normalize(); const k = (1 - p[3] / r.life), w2 = r.wide * (0.25 + 0.75 * k); P.setXYZ(i * 2, p[0] + R3.x * w2, p[1] + R3.y * w2, p[2] + R3.z * w2); P.setXYZ(i * 2 + 1, p[0] - R3.x * w2, p[1] - R3.y * w2, p[2] - R3.z * w2); K.setXY(i * 2, k, -1); K.setXY(i * 2 + 1, k, 1); }
     P.needsUpdate = K.needsUpdate = true; r.m.geometry.setDrawRange(0, (n - 1) * 6);
   }
-  function trailOf(s) { s.trail = { lane: layLane(s), tail: ribbon(LANE * 0.62, 0xff7fb6, 0.42), coil: [ribbon(0.11, 0xff5f9e, 0.5), ribbon(0.11, 0xffc46b, 0.5)], hoops: [], next: 1.2, t: 0, gone: 0 }; lanes.push(s.trail); }
-  function stepTrail(s) {      // while it flies
-    const r = s.trail, go = Math.hypot(s.x - s.x0, s.z - s.z0), y = s.y - drop(s.x, s.z); r.lane.material.uniforms.uH.value = go; r.tail.pts.push([s.x, y, s.z, 0]);
-    r.coil.forEach((c, i) => { const A = s.t * 15 + i * Math.PI, R = LANE * 0.78; c.pts.push([s.x - s.dz * Math.cos(A) * R, y + Math.sin(A) * R * 0.8, s.z + s.dx * Math.cos(A) * R, 0]); });
-    if (go > r.next) { r.next = go + 1.7; const o = ring(false); o.position.set(s.x, y, s.z); o.rotation.y = Math.atan2(s.dx, s.dz); r.hoops.push({ o, t: 0 }); }
+  function trailOf(s) { s.trail = { s, stream: makeStream(), shade: makeShade(), tail: ribbon(LANE * 0.5, 0xff8fc0, 0.42), H: 0, t: 0, gone: 0, dots: 0 }; lanes.push(s.trail); }
+  function stepTrail(s, dt) {      // while it flies
+    const r = s.trail; r.H = Math.hypot(s.x - s.x0, s.z - s.z0); const up = wayY(s, r.H), y = up - drop(s.x, s.z); r.tail.pts.push([s.x, y, s.z, 0]);
+    const g = layShade(s, r.shade, LANE * 1.3); r.shade.material.uniforms.uO.value = 0.62 * Math.min(1, s.t * 8) * Math.max(0.25, 1 - Math.max(0, up - g - 1) / 7);
+    // petals and bubbles carried round in it
+    r.dots += dt * 60; while (r.dots > 1) { r.dots--; const A = rnd(0, 6.28), R = LANE * rnd(0.55, 1), c = Math.cos(A), n = Math.sin(A), bk = rnd(0, 1.4), x = s.x - s.dx * bk - s.dz * c * R, z = s.z - s.dz * bk + s.dx * c * R, W = rnd(2, 3.5), F = rnd(2, 5); if (r.H < bk + 0.8) continue; bit(Math.random() < 0.8 ? 'petal' : 'bubble', x, up + n * R, z, s.dx * F + s.dz * n * W, c * W, s.dz * F - s.dx * n * W, rnd(0.45, 0.9), rnd(0.1, 0.2), { drag: 1.6, fall: 0.5 }); }
   }
   function stepLanes(dt) {
     for (let i = lanes.length - 1; i >= 0; i--) {
-      const r = lanes[i]; r.t += dt; const U = r.lane.material.uniforms; U.uT.value = r.t; if (r.over) r.gone += dt; U.uO.value = Math.min(1, r.t * 9) * Math.max(0, 1 - r.gone / 0.85); U.uA.value = r.over ? 0 : 1;
-      for (const b of [r.tail, ...r.coil]) drawRibbon(b, dt); for (const h of r.hoops) { h.t += dt; const k = Math.min(1, h.t / 0.5); h.o.scale.setScalar(LANE * (0.9 + 1.5 * ease(k))); h.o.material.opacity = (1 - k) * 0.9 * clearOf(h.o.position); if (k >= 1 && h.o.parent) { away(h.o); h.o.geometry.dispose(); } }
-      if (r.over && r.gone > 0.9) { for (const o of [r.lane, r.tail.m, ...r.coil.map((c) => c.m)]) { away(o); o.geometry.dispose(); } for (const h of r.hoops) if (h.o.parent) { away(h.o); h.o.geometry.dispose(); } lanes.splice(i, 1); }
+      const r = lanes[i], U = r.stream.material.uniforms; r.t += dt; U.uT.value = r.t; if (r.over) { r.gone += dt; r.shade.material.uniforms.uO.value *= Math.exp(-dt * 14); }
+      const k = Math.min(1, r.gone / 0.42); U.uF.value = 0.35 + r.gone * 8; if (r.H > 0.3) layStream(r.s, r.stream, r.H, r.t); U.uH.value = r.H; U.uG.value = -2.2 + (r.H + 2.4) * k * k; U.uO.value = Math.min(1, r.t * 12) * (1 - Math.max(0, k - 0.6) / 0.4);
+      drawRibbon(r.tail, dt);
+      if (k >= 1) { for (const o of [r.stream, r.shade, r.tail.m]) { away(o); o.geometry.dispose(); } lanes.splice(i, 1); }
     }
   }
   // between her hands, while she gathers it
@@ -104,7 +143,7 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
   function fire(p, c) {
     const at = aim(p), foot = at.foot && { ...at.foot }, to = at.clone(), d = w.set(to.x - c.hands.x, 0, to.z - c.hands.z); d.normalize();
     const s = { x: c.hands.x, y: c.hands.y + drop(c.hands.x, c.hands.z), z: c.hands.z, dx: d.x, dz: d.z, t: 0, dots: 0, lotus: c.lotus, glow: c.glow, flash: sprite('spark', 13), hoop: ring(false), at: c.hands.clone() };
-    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); away(c.ring); charges.delete(p); shots.push(s); trailOf(s);
+    s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.by = p; s.to = to; s.foot = foot || s.to; s.far = Math.hypot(to.x - s.x, to.z - s.z); s.fly = FLY * Math.min(1.7, Math.max(0.5, s.far / FAR)); s.hoop.position.copy(s.at); s.hoop.rotation.y = Math.atan2(d.x, d.z); s.flash.position.copy(s.at); s.way = wayOf(s); away(c.ring); charges.delete(p); shots.push(s); trailOf(s);
     s.gun = c.gun; if (s.gun) for (let i = 0; i < 12; i++) { const A = rnd(0, 6.28), r = rnd(0.5, 2.2); bit('bubble', s.x, s.y, s.z, d.x * rnd(2, 6) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(2, 6) + Math.cos(A) * r * d.x, rnd(0.35, 0.8), rnd(0.1, 0.22), { drag: 2.6 }); }
     for (let i = 0; i < 14; i++) { const A = rnd(0, 6.28), r = rnd(1, 3); bit('petal', s.x, s.y, s.z, d.x * rnd(1, 4) + Math.cos(A) * r * -d.z, Math.sin(A) * r, d.z * rnd(1, 4) + Math.cos(A) * r * d.x, rnd(0.5, 1), rnd(0.08, 0.14), { drag: 2.2, fall: 0.8 }); }
   }
@@ -130,12 +169,12 @@ export function createPower({ THREE, scene, camera, maxAniso, land, drop, aim, o
       const s = shots[i]; s.t += dt;
       if (s.lotus) {
         const k = Math.min(1, s.t / s.fly), go = 0.25 * k + 0.75 * (k - (k * k) / 2) * 2, size = 1.15 + 0.75 * k, px = s.x, py = s.y, pz = s.z; s.x = s.x0 + (s.to.x - s.x0) * go; s.z = s.z0 + (s.to.z - s.z0) * go; s.y = s.y0 + (s.to.y - s.y0) * go + s.far * ARC * Math.sin(Math.PI * go);
-        const y = s.y - drop(s.x, s.z); s.lotus.position.set(s.x, y, s.z); s.lotus.scale.setScalar(size / 0.64); s.lotus.material.opacity = clearOf(s.lotus.position); s.lotus.material.rotation = Math.sin(s.t * 14) * 0.12; s.glow.position.copy(s.lotus.position); s.glow.scale.setScalar(size * 2.6); s.glow.material.opacity = 0.85 * s.lotus.material.opacity;
+        const y = wayY(s, Math.hypot(s.x - s.x0, s.z - s.z0)) - drop(s.x, s.z); s.lotus.position.set(s.x, y, s.z); s.lotus.scale.setScalar(size / 0.64); s.lotus.material.opacity = clearOf(s.lotus.position); s.lotus.material.rotation = Math.sin(s.t * 14) * 0.12; s.glow.position.copy(s.lotus.position); { const D = camera.position.distanceTo(s.lotus.position), n = Math.min(0.6, D * 0.2); s.lotus.position.lerp(camera.position, n / D); s.lotus.scale.multiplyScalar(1 - n / D); } s.glow.scale.setScalar(size * 2.6); s.glow.material.opacity = 0.85 * s.lotus.material.opacity;
         s.dots += dt * 80; while (s.dots > 1) { s.dots--; const j = () => rnd(-0.25, 0.25) * size; if (s.gun && Math.random() < 0.28) { const A = s.t * 22 + rnd(0, 0.6), R = 0.42 * size; bit('bubble', s.x - s.dz * Math.cos(A) * R, s.y + Math.sin(A) * R, s.z + s.dx * Math.cos(A) * R, 0, rnd(0.1, 0.4), 0, rnd(0.4, 0.8), rnd(0.12, 0.26)); } else if (Math.random() < 0.6) bit('petal', s.x + j(), s.y + j(), s.z + j(), rnd(-0.8, 0.8), rnd(-0.4, 1), rnd(-0.8, 0.8), rnd(0.7, 1.4), rnd(0.08, 0.16), { drag: 1, fall: 1.1 }); else bit('spark', s.x + j(), s.y + j(), s.z + j(), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(0.25, 0.55), rnd(0.1, 0.24), { drag: 2 }); }
-        stepTrail(s);
+        stepTrail(s, dt);
         // whoever stands in the way, or crosses it: it stops on them, and bursts there
         let hit = null; if (inWay) for (let n = Math.max(1, Math.ceil(Math.hypot(s.x - px, s.z - pz) / 0.15)), j = 1; j <= n && !hit; j++) { const f = j / n; hit = inWay(s.by, px + (s.x - px) * f, py + (s.y - py) * f, pz + (s.z - pz) * f, LANE); }
-        if (hit) { s.x = hit.x; s.y = hit.y; s.z = hit.z; s.t = Math.min(s.t, s.fly - 1e-6); s.lotus.position.set(s.x, s.y - drop(s.x, s.z), s.z); s.trail.lane.material.uniforms.uH.value = Math.hypot(s.x - s.x0, s.z - s.z0); burst(s); }
+        if (hit) { s.x = hit.x; s.y = hit.y; s.z = hit.z; s.t = Math.min(s.t, s.fly - 1e-6); s.lotus.position.set(s.x, s.y - drop(s.x, s.z), s.z); s.trail.H = Math.hypot(s.x - s.x0, s.z - s.z0); burst(s); }
         else if (k >= 1 || (s.t > 0.06 && land(s.x + s.dx * 0.3, s.z + s.dz * 0.3) > s.y + 0.1)) burst(s);
       }
       const f = s.t / 0.22, h = s.t / 0.4; s.flash.scale.setScalar(0.4 + 2.4 * ease(Math.min(1, f))); s.flash.material.opacity = Math.max(0, 1 - f) * clearOf(s.flash.position); s.hoop.scale.setScalar(0.3 + 2.1 * ease(Math.min(1, h))); s.hoop.material.opacity = Math.max(0, 1 - h) * clearOf(s.hoop.position);
