@@ -1,0 +1,29 @@
+/* Vault War's front door (release 174): signing in or up, over the game's picture. */
+:root { --cy: #35e3f7; --gold: #f2c45a; --f: "Bahnschrift SemiCondensed", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; background: #170a30; color: #eaf7fc; font: 500 1rem/1.4 var(--f); -webkit-tap-highlight-color: transparent; }
+.vw { position: relative; overflow-x: clip; min-height: 100vh; min-height: 100dvh; display: grid; justify-items: center; align-content: center; gap: 14px; padding: calc(20px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); background: linear-gradient(rgba(16, 6, 34, .35), rgba(16, 6, 34, .82)), url(/static/vault-war/wide.webp?v=1) 50% 20% / cover no-repeat; }
+.vw-back { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(13, 8, 32, .7); }
+.vw-back svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.vw-t { margin: 0; width: min(560px, 100%); } .vw-t img { display: block; width: 100%; height: auto; }
+.vw-card { width: min(400px, 100%); padding: 16px; border: 1.5px solid rgba(53, 227, 247, .6); border-radius: 16px; background: linear-gradient(160deg, rgba(10, 44, 62, .93), rgba(9, 18, 38, .95)); box-shadow: 0 0 30px rgba(40, 200, 235, .3); }
+.vw-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.vw-tabs button { min-height: 48px; border: 0; border-radius: 10px; background: rgba(40, 90, 115, .4); color: #b9d6e2; font: 700 1.1875rem/1 var(--f); cursor: pointer; }
+.vw-tabs [aria-selected="true"] { background: linear-gradient(rgba(53, 227, 247, .15), rgba(53, 227, 247, .45)); color: #fff; box-shadow: inset 0 -4px 0 var(--cy); }
+.vw form { display: grid; gap: 12px; }
+.vw label { display: grid; gap: 4px; font-weight: 700; } .vw label small { font-weight: 500; color: #a9c9d6; }
+.vw input[type="text"], .vw input[type="password"] { width: 100%; min-height: 50px; padding: 0 14px; border: 1.5px solid rgba(110, 195, 220, .6); border-radius: 10px; background: rgba(4, 12, 26, .9); color: #fff; font: 500 1.0625rem/1 system-ui, sans-serif; }
+.vw input:focus-visible, .vw button:focus-visible, .vw a:focus-visible, dialog button:focus-visible { outline: 2.5px solid #ffe08a; outline-offset: 2px; }
+.vw .vw-agree { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; } .vw-agree input { flex: none; width: 24px; height: 24px; accent-color: var(--gold); } .vw-agree button { padding: 10px 0; border: 0; background: none; color: #7fe8f7; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.vw .vw-trap { position: absolute; left: -9999px; }
+.vw-go { min-height: 54px; border: 0; border-radius: 12px; background: linear-gradient(#f2b13c, #c5760f 60%, #e09a2a); color: #fff6dc; font: 700 1.375rem/1 var(--f); text-shadow: 0 2px 4px rgba(90, 40, 0, .7); cursor: pointer; } .vw-go:active { filter: brightness(1.15); } .vw-go:disabled { opacity: .7; }
+.vw-err { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(150, 30, 50, .85); color: #fff; font-weight: 700; }
+.vw-note { margin: 0; text-align: center; text-shadow: 0 1px 4px #000; }
+dialog { width: min(640px, 92vw); max-height: 86vh; padding: 18px; border: 1.5px solid var(--cy); border-radius: 16px; background: #0b1a2c; color: #eaf7fc; } dialog[open] { display: flex; flex-direction: column; gap: 12px; } dialog::backdrop { background: rgba(6, 2, 16, .75); } .vw-terms { overflow-y: auto; font: 400 1rem/1.5 system-ui, sans-serif; } .vw-terms h2 { font-size: 1.125rem; margin: 14px 0 4px; } .vw-terms p { margin: 0 0 8px; } .vw-terms a { color: #7fe8f7; } dialog .vw-go { flex: none; }
+/* upright: the two of them above, the box below */
+@media (orientation: portrait) { .vw { align-content: end; background: linear-gradient(rgba(16, 6, 34, 0) 22%, #12051f 56vh), url(/static/vault-war/wide.webp?v=1) 52% 0 / auto 58vh no-repeat, #12051f; } }
+/* wide: the two of them at the left, the box at the right */
+@media (min-width: 860px) and (orientation: landscape) and (min-height: 521px) { .vw { grid-template-columns: 1fr min(430px, 36vw); } .vw > * { grid-column: 2; } .vw-back { grid-column: 1; } .vw-card { width: 100%; } .vw-t { width: 118%; margin-left: -9%; } .vw { background-position: 0 0, 30% 30%; background-size: cover, 108% auto; } }
+/* a phone on its side */
+@media (max-height: 520px) and (orientation: landscape) { .vw { grid-template-columns: minmax(0, 1fr) minmax(0, 390px); align-content: stretch; column-gap: 18px; background: linear-gradient(90deg, rgba(16, 6, 34, .1), rgba(16, 6, 34, .75) 60%), url(/static/vault-war/wide.webp?v=1) 92% 10% / 132% auto no-repeat, #12051f; } .vw-t { grid-column: 1; grid-row: 2; align-self: end; width: min(300px, 80%); } .vw-card { grid-column: 2; grid-row: 1 / 3; align-self: center; padding: 12px; } .vw-note { display: none; } .vw-tabs button { min-height: 42px; } .vw-tabs { margin-bottom: 8px; } .vw form { gap: 6px; } .vw input[type="text"], .vw input[type="password"] { min-height: 42px; } .vw .vw-agree { min-height: 36px; } .vw-go { min-height: 44px; } }

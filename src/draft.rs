@@ -338,18 +338,14 @@ struct ArcadePage {
     nav: crate::Chrome,
 }
 
-/// Nobody but the vault's admins sees the Arcade or its games: to anyone else they aren't there.
-fn hidden() -> axum::response::Response {
-    fail(StatusCode::NOT_FOUND, "Not found.")
-}
+/// Where the game is (release 174: its name is Vault War, and it is open to everybody; the owner, 11 Dec 2026: "Unlock the game arcade in bigboys
+/// vault (can be accessed by anyone)"). The old address, /arcade/draft-game, still works.
+pub const PAGE: &str = "/arcade/vault-war";
 
-/// `GET /arcade`: the games (admins only).
-pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
-    if !crate::admin::authed(&app, &h) {
-        return Ok(hidden());
-    }
+/// `GET /arcade`: the games, for everybody.
+pub async fn arcade(State(app): State<App>) -> Res {
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
-    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), ..Default::default() };
+    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, 1v1 to 5v5 and Battle Royale, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
     Ok(html(render(ArcadePage { nav })?))
 }
 
@@ -357,15 +353,36 @@ pub async fn arcade(State(app): State<App>, h: HeaderMap) -> Res {
 #[template(path = "draft_game.html")]
 struct DraftPage {
     data: String,
+    /// May change the characters' names and heights.
+    admin: bool,
 }
 
-/// `GET /arcade/draft-game`: the Draft Game (admins only).
+#[derive(askama::Template)]
+#[template(path = "vault_war.html")]
+struct GatePage {
+    /// "signin" or "join": which of the two is open; what went wrong; the name typed.
+    mode: &'static str,
+    error: String,
+    name: String,
+    brand: String,
+}
+
+/// The game's front door: sign in, or sign up (with the site's own forms).
+pub async fn gate(app: &App, mode: &'static str, name: String, error: &str) -> Res {
+    let brand = with_db(app, |c| crate::chrome(c)).await?.brand;
+    let mut res = html(render(GatePage { mode, error: error.to_string(), name, brand })?);
+    res.headers_mut().insert(axum::http::header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
+    Ok(res)
+}
+
+/// `GET /arcade/vault-war`: the game, for whoever is signed in; anyone else signs in or up first.
 pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
-    if !crate::admin::authed(&app, &h) {
-        return Ok(hidden());
+    let admin = crate::admin::authed(&app, &h);
+    if !admin && crate::community::current(&app, &h).await?.is_none() {
+        return gate(&app, "signin", String::new(), "").await;
     }
     let data = with_db(&app, |c| Ok(data_attr(&roster(c)?))).await?;
-    let mut res = html(render(DraftPage { data })?);
+    let mut res = html(render(DraftPage { data, admin })?);
     res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
     Ok(res)
 }

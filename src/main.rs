@@ -1245,8 +1245,9 @@ async fn main() {
         .route("/comments/{id}/delete", post(feed::comment_remove))
         .route("/admin/feed/auto", post(feed::auto))
         .route("/admin/look", get(look::guide))
-        // Release 65: the Vault Arcade (admins only) and its Draft Game; Game Access keeps the game's library.
+        // Release 65: the Vault Arcade and its game (open to everybody since release 174: Vault War); Game Access keeps the game's library.
         .route("/arcade", get(draft::arcade))
+        .route("/arcade/vault-war", get(draft::game))
         .route("/arcade/draft-game", get(draft::game))
         .route("/arcade/draft-game/person", post(draft::person))
         .route("/arcade/draft-game/live", post(draft_live::live))

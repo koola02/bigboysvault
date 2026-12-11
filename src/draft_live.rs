@@ -4,7 +4,7 @@
 //! Each open game sends its own character's place several times a second (`POST /arcade/draft-game/live`) and gets
 //! everybody else's back: one short question and answer, nothing held open, so a new release never cuts anyone off for
 //! more than a moment. Nothing is written down: it is all forgotten when a game closes (or falls silent for 8 seconds).
-//! Only the vault's admins may play, as with the game's page. The page's side is static/draft-net.js.
+//! Anybody signed in may play (release 174), as with the game's page. The page's side is static/draft-net.js.
 
 use crate::admin::{power, Power};
 use crate::community::{fail, ok};
@@ -25,6 +25,8 @@ const GONE: Duration = Duration::from_secs(8);
 /// An admin's right to be here is looked up again this often.
 const CHECK: Duration = Duration::from_secs(15);
 const MOST: usize = 40;
+/// How many games one person may have open.
+const SCREENS: usize = 3;
 const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
 /// The floor's edges, in map squares (as in static/draft-game.js).
 const EDGE: (f64, f64) = (-42.0, 98.0);
@@ -329,6 +331,11 @@ impl Stage {
     }
     fn join(&mut self, id: String, who: Option<i64>, name: String, now: Instant) -> bool {
         self.tidy(now);
+        // one person on a few screens at most: the one heard from longest ago makes room
+        while who.is_some() && self.players.values().filter(|p| p.who == who).count() >= SCREENS {
+            let Some(old) = self.players.iter().filter(|(_, p)| p.who == who).min_by_key(|(_, p)| p.at).map(|(id, _)| id.clone()) else { break };
+            self.players.remove(&old);
+        }
         if self.players.len() >= MOST {
             return false;
         }
@@ -412,7 +419,7 @@ fn stage() -> std::sync::MutexGuard<'static, Stage> {
     STAGE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// `POST /arcade/draft-game/live`: my character's place in, everybody else's out (admins only).
+/// `POST /arcade/draft-game/live`: my character's place in, everybody else's out.
 pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) -> Res {
     if !crate::community::same_site(&h) {
         return Ok(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
@@ -423,7 +430,11 @@ pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) 
         return Ok(ok(json!({ "ok": true })));
     }
     if !stage().known(&id, Instant::now()) {
-        let Power::Admin(who) = power(&app, &h) else {
+        let who = match power(&app, &h) {
+            Power::Admin(who) => Some(who),
+            _ => crate::community::current(&app, &h).await?.map(|m| Some(m.id)),
+        };
+        let Some(who) = who else {
             stage().players.remove(&id);
             return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
         };
@@ -480,6 +491,16 @@ mod tests {
             assert!(s.join(format!("p{i}"), None, "Vault".into(), later));
         }
         assert!(!s.join("one too many".into(), None, "Vault".into(), later));
+    }
+
+    #[test]
+    fn one_person_has_only_so_many_games_open() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for i in 0..6u64 {
+            assert!(s.join(format!("p{i}"), Some(1), "Ana".into(), t + Duration::from_millis(i)));
+        }
+        s.join("b".into(), Some(2), "Ben".into(), t);
+        assert!(s.players.len() == SCREENS + 1 && s.players.contains_key("p5") && !s.players.contains_key("p0"));
     }
 
     #[test]

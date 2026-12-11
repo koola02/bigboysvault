@@ -490,7 +490,7 @@
     b.append(portrait(c), el('span', null, c.name), el('small', null, `${cmOf(c)} cm`));
     b.addEventListener('click', () => showOne(c));
     box.append(b);
-    if (!c.asset.builtin) { const ed = el('button', 'dg-edit', 'Edit'); ed.type = 'button'; ed.dataset.id = c.id; ed.setAttribute('aria-label', `Edit ${c.name}`); ed.addEventListener('click', () => editChar(c)); box.append(ed); }
+    if (!c.asset.builtin && root.dataset.admin != null) { const ed = el('button', 'dg-edit', 'Edit'); ed.type = 'button'; ed.dataset.id = c.id; ed.setAttribute('aria-label', `Edit ${c.name}`); ed.addEventListener('click', () => editChar(c)); box.append(ed); }
     return box;
   }
   let editing = null;
@@ -583,6 +583,7 @@
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
     if (!inLobby()) { const b = el('button', 'dg-back', 'Back To Lobby'); b.type = 'button'; b.style.marginRight = '10px'; b.style.border = '0'; b.addEventListener('click', () => { closeMenu(); if (inMatch() && ui) ui.leave(); go('lobby'); }); op.append(b); }
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
+    const out = el('form'); out.method = 'post'; out.action = '/signout'; const ob = el('button', 'dg-back', 'Sign Out'); ob.type = 'submit'; ob.style.border = '0'; out.append(ob); op.append(out);      // (release 174)
   }
   function openMenu() { if (inLobby() && ui) { ui.open(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
