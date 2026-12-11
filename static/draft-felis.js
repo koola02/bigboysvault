@@ -1,53 +1,53 @@
-// Felis (release 135): what makes her more than a model that plays its moves, as the Mourning Reaper's static/draft-reaper.js.
-// 1. Her head is drawn from eight sides and has the shape to go with each; two at a time, by the side of her head the camera sees
-//    (when one takes over from the next: GPTcode/3d/out/felis/anim/hp.py, as the owner accepted her head). Her model carries them.
-// 2. Her tail, ears, hair, skirt, bow and bags move by themselves: what she does moves them, nothing is played. The legs push the
-//    skirt, and what hangs on the skirt lies on it. Her tail and ears also show how she feels.
+// Sora the assassin (release 169; till then Felis the nurse, release 135): what makes her more than a model that plays its moves.
+// 1. Her head is drawn from the owner's sheet, eight drawings and the shape to go with each (nine); two at a time, by the side of her head
+//    the camera sees (3d/out/felis/body_assassin/anim/hp.py). Her model carries them.
+// 2. Her tail, ears, hair and coat move by themselves: what she does moves them, nothing is played. Her legs push the coat.
 const WHO = 'felis';
 const mid = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { const t = mid((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // what swings: from which bone, how hard it comes back, how soon it rests, how the air holds it (at each joint), how much it hangs
 // straight down, how far it may go, its breath of wind (size, how quick, how it runs down, round), what neighbours share
 const SWING = {
-  sk: { par: 'hips', K: 72, D: 7.5, W: 1.5, drag: [0.5, 1], hang: 0.45, far: [0.03, 0.075], wind: [0.014, 1.1, 0.6, 2], near: 0.2, ring: true },
-  hb: { par: 'head', K: 92, D: 6.2, W: 1.2, drag: [0.45, 1], hang: 0.6, far: [0.02, 0.052], wind: [0.05, 1.5, 0.8, 2.3], near: 0.14, odd: 0.2, hair: true },
-  fr: { par: 'head', K: 165, D: 8.5, W: 0.9, hang: 0.45, far: [0.014], wind: [0.028, 1.9, 0, 1.6], near: 0.12, hair: true },
-  bl: { par: 'spine', K: 130, D: 7, W: 0.6, hang: 0.2, far: [0.022], wind: [0.04, 1.8, 0, 2.4], near: 0, odd: 0.2 },
-  bt: { par: 'spine', K: 46, D: 4.2, W: 0.9, drag: [0.5, 1], hang: 0.7, far: [0.06, 0.11], wind: [0.06, 2, 0.9, 1.7], near: 0, odd: 0.25 },
-  bg: { par: 'hips', K: 60, D: 4.6, W: 0.3, hang: 0.9, far: [0.05], wind: [0.008, 1, 0, 1.3], near: 0 },
-  tl: { par: 'hips', K: 80, D: 7.5, W: 0.8, drag: [0.1, 0.25, 0.4, 0.6, 0.8, 0.9, 1], hang: 0.35, far: [0.02, 0.05, 0.09, 0.13, 0.18, 0.23, 0.28], wind: [0, 1, 0, 0], near: 0 } };
-const LEGS = [['thigh', 'shin', 0.106, 0.08]], ON = { bt: 'sk', bg: 'sk' };
-// her face in each drawing (front, turned, three-quarter, side): where in the picture of the head, where in the picture of the feelings
-// (six across, six down), and where the mouth is. MIRROR: those that look otherwise from her other side
-export const FELIS_FACES = [{ at: [0.003906, 0.039062, 0.28125, 0.158203], to: [0, 0, 0.098765, 0.083333], mouth: [0.633745, 0.503472, 0.217014] },
-  { at: [0.303711, 0.039062, 0.240234, 0.158203], to: [0, 0.5, 0.084362, 0.083333], mouth: [0.633745, 0.589431, 0.211382] },
-  { at: [0.566406, 0.039062, 0.193359, 0.158203], to: [0.592593, 0, 0.067901, 0.083333], mouth: [0.633745, 0.707071, 0.181818] },
-  { at: [0.791016, 0.039062, 0.142578, 0.158203], to: [0.506173, 0.5, 0.050069, 0.083333], mouth: [0.633745, 0.808219, 0.205479] }];
-const MIRROR = { 23: 30, 5: 31, 10: 32, 17: 33, 20: 34, 21: 35 };
-// when one side takes over from the next (degrees round her): front, turned, three-quarter, side, behind and to the side, behind
-const W = (...a) => a.map((x) => [x, x + 1.5]), SH = [[19.5, 26.5], [48, 54], [65, 73], [97, 109], [146, 160]], TX = W(22.5, 50.5, 68.5, 101, 152);
-const EAR = [[19.5, 26.5], [48, 54], [65, 73], [109, 111.5], [126, 158]];
-const NEAR_EAR = { sh: EAR, tx: [...W(22.5, 50.5, 68.5), [109, 109.5], [109.5, 111]] }, FAR_EAR = { tx: W(22.5, 50.5, 68.5, 94, 95) };
-const PARTS = [{}, { tx: W(22.5, 50.5, 68.5, 171, 172) }, { tx: W(22.5, 50.5, 68.5, 106, 152) }, { tx: [[8, 11], [32, 35], [61, 64], [93, 97], [121, 122.5]] }, null, null, { tx: W(22.5, 50.5, 68.5, 134, 135) }, {}, {}, {}, {}];
-NEAR_EAR.tx = W(22.5, 50.5, 68.5).concat([[109, 110.5], [109.5, 111]]);
+  sk: { par: 'hips', K: 60, D: 6, W: 2.2, drag: [0.45, 0.8, 1], hang: 0.5, far: [0.035, 0.1, 0.19], wind: [0.016, 1.1, 0.6, 2], near: 0.2, ring: true },
+  hb: { par: 'head', K: 92, D: 6.2, W: 1.2, drag: [0.45, 1], hang: 0.6, far: [0.025, 0.06], wind: [0.05, 1.5, 0.8, 2.3], near: 0.14, odd: 0.2, hair: true },
+  fr: { par: 'head', K: 165, D: 8.5, W: 0.9, hang: 0.45, far: [0.026], wind: [0.028, 1.9, 0, 1.6], near: 0.12, hair: true },
+  tl: { par: 'hips', K: 120, D: 9, W: 0.8, drag: [0.1, 0.25, 0.4, 0.6, 0.8, 0.9, 1], hang: 0.8, far: [0.02, 0.05, 0.09, 0.13, 0.18, 0.23, 0.28], wind: [0, 1, 0, 0], near: 0 } };
+const LEGS = [['thigh', 'shin', 0.092, 0.07]];
+// her face in each of her head's drawings (front, turned left, three-quarter right, left, side): where in the picture of the head; where in the picture of her
+// faces (felis-moods.webp: across half shut, shut, killer instinct; a row for each drawing. 3d/out/felis/body_assassin/anim/faces.py); how far down the mouth begins
+export const FELIS_FACES = [0, 1, 2, 3, 4].map((c) => ({ at: [((c % 2) * 1536 + 82) / 3072, (Math.floor(c / 2) * 768 + 461) / 3840, 676 / 3072, 256 / 3840], to: [0, c / 5, 0.25, 0.2], mouth: [0.62, 0.5, 0.6] }));
+// when one side takes over from the next (degrees round her): front, turned, three-quarter, side, behind and to the side, behind. SIDE: the
+// side hands over to behind later for what is seen there longest: her face, then the hair at the front
+const SIDE = [[94, 104, 99]];
+const wins = (g, R) => { const [a, b, c] = SIDE[g] || SIDE[0], t = (x) => [x - 0.4, x + 0.4]; return { sh: [R ? [20, 24] : [11, 15], R ? [20, 24] : [26, 30], [62, 73], [a, b], [154, 163]], tx: [t(R ? 22 : 13), t(R ? 22 : 28), t(67), t(c), t(158)] }; };
+const GROUPS = 7, WINS = Array.from({ length: GROUPS }, (_, g) => [wins(g, false), wins(g, true)]);
 // how her tail and ears show a feeling. Tail: how high (radians), how wide it sways, how quick. Ears: forward (-) or back (+), outward, quiver
 const CALM = { up: 0.05, sway: 0.34, quick: 1.5, ear: 0, out: 0, q: 0 }, GLAD = { up: 0.55, sway: 0.5, quick: 2.7, ear: -0.08, out: -0.04, q: 0 }, LOW = { up: -0.12, sway: 0.12, quick: 0.9, ear: 0.3, out: 0.42, q: 0 }, CROSS = { up: 0.2, sway: 0.75, quick: 5.4, ear: 0.45, out: 0.28, q: 0 }, FRIGHT = { up: 0.8, sway: 0.1, quick: 13, ear: 0.4, out: 0.35, q: 0.03 }, START = { up: 0.95, sway: 0.12, quick: 2, ear: -0.14, out: -0.1, q: 0 };
 const FEEL = { smile: { ...CALM, up: 0.25, sway: 0.42, quick: 2 }, happy: GLAD, laugh: { ...GLAD, quick: 3.6 }, joytears: GLAD, proud: { ...GLAD, sway: 0.3, quick: 1.8 }, wink: GLAD, sad: LOW, crying: LOW, worried: { ...LOW, sway: 0.2, quick: 1.6, out: 0.25 }, scared: FRIGHT, hurt: { ...LOW, quick: 2, ear: 0.4 }, lonely: LOW, annoyed: { ...CROSS, quick: 4, sway: 0.55, ear: 0.3 }, angry: CROSS, furious: { ...CROSS, quick: 7, q: 0.015 }, determined: { ...CALM, up: 0.3, sway: 0.25, quick: 2.4, ear: -0.1, out: -0.05 }, disgusted: { ...CROSS, quick: 2.6, sway: 0.4 }, jealous: { ...CROSS, quick: 3, sway: 0.45, ear: 0.3 }, surprised: START, shocked: { ...START, q: 0.02 }, embarrassed: { ...LOW, sway: 0.3, quick: 2.4, up: 0.1 }, thinking: { ...CALM, sway: 0.5, quick: 1.2, out: 0.12 }, sleepy: { ...LOW, sway: 0.15, quick: 0.7, out: 0.3, ear: 0.15 } };
 
 // her arms and fingers while she works her cat's strings (3d/out/felis/anim/power.py)
 const PUP = {"puppet":{"clav_L":[0.0,0.0,0.0035,1.0],"shalf_L":[-0.1304,-0.1016,0.0167,0.9861],"uarm_L":[-0.2571,-0.2004,0.0329,0.9448],"farm_L":[-0.4691,-0.3754,-0.1178,0.7907],"hand_L":[0.3568,-0.0929,0.138,0.9192],"ehalf_L":[-0.1669,-0.1336,-0.0419,0.976],"ehalg_L":[0.1669,0.1336,0.0419,0.976],"clav_R":[0.0,0.0,-0.0035,1.0],"shalf_R":[-0.1304,0.1016,-0.0167,0.9861],"uarm_R":[-0.2571,0.2004,-0.0329,0.9448],"farm_R":[-0.4691,0.3754,0.1178,0.7907],"hand_R":[0.3568,0.0929,-0.138,0.9192],"ehalf_R":[-0.1669,0.1336,0.0419,0.976],"ehalg_R":[0.1669,-0.1336,-0.0419,0.976]},"pupA":{"fi1_L":[-0.0501,-0.0608,-0.0883,0.993],"fi2_L":[0.0409,0.0006,-0.133,0.9903],"fi3_L":[0.0205,0.0003,-0.0667,0.9976],"fm1_L":[0.0079,-0.011,-0.1069,0.9942],"fm2_L":[0.0441,0.0106,-0.1676,0.9848],"fm3_L":[0.0221,0.0053,-0.0841,0.9962],"fr1_L":[0.0564,0.0438,-0.1078,0.9916],"fr2_L":[0.0406,0.0224,-0.1851,0.9816],"fr3_L":[0.0186,0.0103,-0.0845,0.9962],"fp1_L":[0.1035,0.0994,-0.0708,0.9871],"fp2_L":[0.0259,0.0283,-0.1517,0.9877],"fp3_L":[0.0115,0.0126,-0.0676,0.9976],"fi1_R":[-0.0501,0.0608,0.0883,0.993],"fi2_R":[0.0409,-0.0006,0.133,0.9903],"fi3_R":[0.0205,-0.0003,0.0667,0.9976],"fm1_R":[0.0079,0.011,0.1069,0.9942],"fm2_R":[0.0441,-0.0106,0.1676,0.9848],"fm3_R":[0.0221,-0.0053,0.0841,0.9962],"fr1_R":[0.0564,-0.0438,0.1078,0.9916],"fr2_R":[0.0406,-0.0224,0.1851,0.9816],"fr3_R":[0.0186,-0.0103,0.0845,0.9962],"fp1_R":[0.1035,-0.0994,0.0708,0.9871],"fp2_R":[0.0259,-0.0283,0.1517,0.9877],"fp3_R":[0.0115,-0.0126,0.0676,0.9976],"ft1_L":[-0.1081,-0.081,-0.0336,0.9903],"ft2_L":[0.0,0.0,-0.0,1.0],"ft1_R":[-0.1081,0.081,0.0336,0.9903],"ft2_R":[0.0,0.0,-0.0,1.0]},"pupB":{"fi1_L":[0.0299,-0.0749,-0.2956,0.9519],"fi2_L":[0.1004,0.0015,-0.3269,0.9397],"fi3_L":[0.0459,0.0007,-0.1495,0.9877],"fm1_L":[0.0638,-0.0022,-0.3034,0.9507],"fm2_L":[0.091,0.0219,-0.3459,0.9336],"fm3_L":[0.0397,0.0096,-0.151,0.9877],"fr1_L":[0.0929,0.0737,-0.306,0.9446],"fr2_L":[0.0763,0.0422,-0.3476,0.9336],"fr3_L":[0.0333,0.0184,-0.1517,0.9877],"fp1_L":[0.1178,0.1528,-0.2677,0.944],"fp2_L":[0.0538,0.0589,-0.3156,0.9455],"fp3_L":[0.023,0.0252,-0.1349,0.9903],"fi1_R":[0.0299,0.0749,0.2956,0.9519],"fi2_R":[0.1004,-0.0015,0.3269,0.9397],"fi3_R":[0.0459,-0.0007,0.1495,0.9877],"fm1_R":[0.0638,0.0022,0.3034,0.9507],"fm2_R":[0.091,-0.0219,0.3459,0.9336],"fm3_R":[0.0397,-0.0096,0.151,0.9877],"fr1_R":[0.0929,-0.0737,0.306,0.9446],"fr2_R":[0.0763,-0.0422,0.3476,0.9336],"fr3_R":[0.0333,-0.0184,0.1517,0.9877],"fp1_R":[0.1178,-0.1528,0.2677,0.944],"fp2_R":[0.0538,-0.0589,0.3156,0.9455],"fp3_R":[0.023,-0.0252,0.1349,0.9903],"ft1_L":[-0.1081,-0.081,-0.0336,0.9903],"ft2_L":[0.0,0.0,-0.0,1.0],"ft1_R":[-0.1081,0.081,0.0336,0.9903],"ft2_R":[0.0,0.0,-0.0,1.0]}};
+// (release 169, the owner: "a variation of tail movement: going up and down and realistic waving") her tail, as a cat's: its shapes, from where it
+// leaves her to the tip (degrees: 0 straight back, 90 up, -90 down), and what she does with it. side, lift: how far it waves across and up and
+// down (radians), quick: how fast, lag: how much later the tip is than the root (what makes a wave run down it), tip: a hook wagging by itself
+const TSHAPE = { hang: [-38, -58, -70, -66, -48, -18, 22], level: [-12, -24, -26, -14, 8, 32, 52], high: [-20, 26, 58, 78, 84, 50, -2], hook: [-24, 16, 50, 68, 100, 145, 188], low: [-52, -74, -84, -84, -72, -46, -12], run: [2, -4, -10, -8, 2, 16, 30], rise: [-28, -52, -66, -70, -66, -56, -44], fall: [-22, 6, 32, 48, 52, 42, 26] };
+const TAILS = {
+  sway: { at: 'hang', side: 0.62, off: 0.35, lift: 0.1, quick: 1.9, lag: 2.3 }, upDown: { at: 'hang', to: 'high', side: 0.22, off: 0.75, lift: 0.06, quick: 1.5, lag: 1.6, round: 3.4 }, swish: { at: 'level', side: 1.15, lift: 0.1, quick: 3.3, lag: 2.6 },
+  ripple: { at: 'level', side: 0.25, off: 0.8, lift: 0.5, quick: 3.2, lag: 3.1 }, high: { at: 'high', side: 0.2, off: 0.8, lift: 0.08, quick: 2.1, lag: 1.8, tip: 0.5 }, hook: { at: 'hook', side: 0.3, off: 0.7, lift: 0.1, quick: 1.7, lag: 1.9, tip: 0.35 },
+  flick: { at: 'hang', side: 0.18, off: 0.5, lift: 0.06, quick: 1.4, lag: 2, flick: 1 }, stir: { at: 'level', to: 'hook', side: 0.5, off: 0.6, lift: 0.1, quick: 2.2, lag: 2.4, round: 4.4 } };
+const IDLE = ['sway', 'upDown', 'swish', 'ripple', 'high', 'stir', 'hook', 'flick', 'upDown'];
 export function createFelis({ THREE }) {
   const all = new WeakMap(), v = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s3 = new THREE.Vector3(), eu = new THREE.Euler();
   // ------------------------------------------------------------------ the look
   const V4 = (a) => `vec${a.length}(${a.map((x) => x.toFixed(6)).join(',')})`;
   function look(p, s) {
     const F = p.mood && p.mood.sides ? p.mood : null, three = (n) => Array.from({ length: n }, () => new THREE.Vector3());
-    const U = { uShp: { value: three(11) }, uTx: { value: three(11) }, uDs: { value: s.ds }, uBack: { value: 0.01 } };
+    const U = { uShp: { value: three(GROUPS) }, uTx: { value: three(GROUPS) }, uDs: { value: s.ds }, uBack: { value: 0.01 } };
     p.body.traverse((o) => {
       if (o.isSkinnedMesh && !o.geometry.attributes._d0) {           // thighs: drawn as if a little further away, so that a lifted knee never shows through her skirt
         const m = o.material.clone(), id = ['thigh_L', 'thigh_R'].map((n) => o.skeleton.bones.findIndex((b) => b.name === n));
         m.onBeforeCompile = (x) => { x.uniforms.uBack = U.uBack; x.vertexShader = x.vertexShader.replace('#include <common>', `#include <common>
 uniform float uBack;`).replace('#include <project_vertex>', `#include <project_vertex>
-          { float th = 0.0; for (int i = 0; i < 4; i++) { float n = skinIndex[i]; if (abs(n - ${id[0]}.0) < 0.5 || abs(n - ${id[1]}.0) < 0.5) th += skinWeight[i]; } th *= smoothstep(-0.3, -0.16, position.y);
+          { float th = 0.0; for (int i = 0; i < 4; i++) { float n = skinIndex[i]; if (abs(n - ${id[0]}.0) < 0.5 || abs(n - ${id[1]}.0) < 0.5) th += skinWeight[i]; } th *= smoothstep(-0.36, -0.2, position.y);
             vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1.0 + uBack * 5.0 * th / length(mvPosition.xyz)), 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`); };
         m.customProgramCacheKey = () => 'felis-thigh'; o.material = m; o.frustumCulled = false; return;
       }
@@ -56,11 +56,11 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
       m.onBeforeCompile = (x) => {
         Object.assign(x.uniforms, U);
         x.vertexShader = x.vertexShader.replace('#include <common>', `#include <common>
-          attribute vec4 _d0, _d1, _d2, _d3, _d4, _d5, _d6, _d7; uniform vec3 uShp[11]; uniform float uDs, uBack; float gone = 0.0;
+          attribute vec4 _d0, _d1, _d2, _d3, _d4, _d5, _d6, _d7; uniform vec3 uShp[${GROUPS}]; uniform float uDs, uBack; float gone = 0.0;
           vec3 dOf(int i) { return i == 0 ? vec3(0.0) : i == 1 ? _d0.xyz : i == 2 ? _d1.xyz : i == 3 ? _d2.xyz : i == 4 ? _d3.xyz : i == 5 ? _d4.xyz : i == 6 ? _d5.xyz : i == 7 ? _d6.xyz : _d7.xyz; }
-          ${drawn ? `attribute vec4 _ua, _ub, _uc; uniform vec3 uTx[11]; varying vec2 vA, vB; varying vec4 vDraw;
+          ${drawn ? `attribute vec4 _ua, _ub, _uc; uniform vec3 uTx[${GROUPS}]; varying vec2 vA, vB; varying vec4 vDraw;
           vec2 uOf(int i) { return i == 0 ? uv : i == 1 ? _ua.xy : i == 2 ? _ua.zw : i == 3 ? _ub.xy : i == 4 ? _ub.zw : i == 5 ? _uc.xy : i == 6 ? _uc.zw : vec2(_d1.w, _d2.w); }
-          float viewOf(int i) { return i == 0 ? 0.0 : i < 3 ? 1.0 : i < 5 ? 2.0 : i == 5 ? 3.0 : -1.0; }` : ''}`)
+          float viewOf(int i) { return i < 5 ? float(i) : -1.0; }` : ''}`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
           { int g = int(_d0.w * 32767.0 / 2048.0 + 0.5); vec3 c = uShp[g]; gone = c.z < -0.5 ? 1.0 : 0.0; transformed += mix(dOf(int(c.x + 0.5)), dOf(int(c.y + 0.5)), max(c.z, 0.0)) * uDs;
           ${drawn ? 'vec3 t = uTx[g]; int a = int(t.x + 0.5), b = int(t.y + 0.5); vA = uOf(a); vB = uOf(b); vDraw = vec4(t.z, g == 1 ? viewOf(a) : -1.0, g == 1 ? viewOf(b) : -1.0, 0.0);' : ''} }`)
@@ -73,9 +73,9 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
         x.fragmentShader = x.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
           varying vec2 vA, vB; varying vec4 vDraw;
           ${F ? `uniform sampler2D uMoods; uniform vec4 uFace;
-          const vec4 AT[4] = vec4[4](${F.sides.map((d) => V4(d.at)).join(',')}), TO[4] = vec4[4](${F.sides.map((d) => V4(d.to)).join(',')}); const vec3 MO[4] = vec3[4](${F.sides.map((d) => V4(d.mouth)).join(',')});` : ''}
+          const vec4 AT[5] = vec4[5](${F.sides.map((d) => V4(d.at)).join(',')}), TO[5] = vec4[5](${F.sides.map((d) => V4(d.to)).join(',')}); const vec3 MO[5] = vec3[5](${F.sides.map((d) => V4(d.mouth)).join(',')});` : ''}
           vec4 drawn(vec2 at, float view) { vec2 gx = dFdx(at), gy = dFdy(at); vec4 c = textureGrad(map, at, gx, gy);
-            ${F ? `int i = int(view + 0.5); if (view > -0.5) { vec2 e = (at - AT[i].xy) / AT[i].zw, fc = i == 0 ? uFace.xy : uFace.zw;
+            ${F ? `int i = int(view + 0.5); if (view > -0.5) { vec2 e = (at - AT[i].xy) / AT[i].zw, fc = uFace.xy;
               if (e.x > 0.003 && e.x < 0.997 && e.y > 0.003 && e.y < 0.997) { float k = e.y > MO[i].x && abs(e.x - MO[i].y) < MO[i].z ? fc.y : fc.x;
                 if (k > 0.5) { vec4 f = textureGrad(uMoods, TO[i].xy + (vec2(mod(k, 6.0), floor(k / 6.0 + 0.001)) + e) * TO[i].zw, gx / AT[i].zw * TO[i].zw, gy / AT[i].zw * TO[i].zw);
                   vec3 l = mix(f.rgb / 12.92, pow((f.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, f.rgb)); c.rgb = mix(c.rgb, l, f.a); } } }` : ''}
@@ -86,20 +86,17 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
     });
     s.U = U;
   }
-  // which two of the sides, and how much of the second: front 0, turned R 1 L 2, three-quarter R 3 L 4, side 5, behind 6, and to the
-  // side 7 8 (a drawing: 7)
-  function pick(o, win, az, tex) {
-    const b = Math.abs(az), R = az > 0, id = [0, R ? 1 : 2, R ? 3 : 4, 5, tex ? 7 : R ? 7 : 8, 6]; let i = 0; while (i < 5 && b >= win[i][1]) i++;
+  // which two of the sides, and how much of the second. Shapes: front 0, turned L 1 (R: the three-quarter one), three-quarter R 2 L 3, side R 4 L 5,
+  // behind to the side R 6 L 7, behind 8. Drawings: front 0, turned L 1, three-quarter R 2 L 3, side 4, behind to the side R 5 L 6, behind 7
+  function pick(o, win, az, tex, far) {
+    const b = Math.abs(az), R = az > 0, id = tex ? [0, R ? 2 : 1, R ? 2 : 3, far ? 7 : 4, R ? 5 : 6, 7] : [0, R ? 2 : 1, R ? 2 : 3, R ? 4 : 5, R ? 6 : 7, 8]; let i = 0; while (i < 5 && b >= win[i][1]) i++;
     if (i < 5 && b > win[i][0]) return o.set(id[i], id[i + 1], sm(win[i][0], win[i][1], b)); return o.set(id[i], id[i], 0);
   }
   function turn(p, s, camera) {
     const head = s.at.head.b; head.updateWorldMatrix(true, false); head.matrixWorld.decompose(v, q, s3); const k = s3.y; v.sub(camera.position).negate().applyQuaternion(q.invert());
-    const az = (Math.atan2(v.x, v.z) * 180) / Math.PI, b = Math.abs(az); s.az = az; s.U.uBack.value = 0.01 * k;
-    for (let g = 0; g < 11; g++) {
-      const H = PARTS[g] || ((g === 4) === az < 0 ? FAR_EAR : NEAR_EAR); pick(s.U.uShp.value[g], H.sh || SH, az, false); pick(s.U.uTx.value[g], H.tx || TX, az, true);
-      if (g > 6 && (g % 2 === 1) === az < 0 && b > (g < 9 ? 92 : 103) && b < 112) s.U.uShp.value[g].z = -1;
-    }
-    if (p.mood && p.mood.sides) { const u = p.mood.u, e = u.uEyes.value, m = u.uMouth.value, w = az > 0; u.uFace.value.set(e, m, (w && MIRROR[e]) || e, (w && MIRROR[m]) || m); }
+    const az = (Math.atan2(v.x, v.z) * 180) / Math.PI; s.az = az; s.U.uBack.value = 0.01 * k;
+    for (let g = 0; g < GROUPS; g++) { const w = WINS[g][az > 0 ? 1 : 0]; pick(s.U.uShp.value[g], w.sh, az, false); pick(s.U.uTx.value[g], w.tx, az, true, (g === 4 && az < 0) || (g === 5 && az > 0)); }
+    if (p.mood && p.mood.sides) { const u = p.mood.u, e = u.uEyes.value, m = u.uMouth.value; u.uFace.value.set(e, m, e, m); }
   }
   function make(p) {
     let sk = null, tips = null, ds = 0.25; p.body.traverse((o) => { if (o.isSkinnedMesh && !sk) sk = o.skeleton; if (o.userData && o.userData.tips) { tips = o.userData.tips; ds = o.userData.ds; } });
@@ -114,7 +111,7 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
       }
       const rnd = (a) => { const z = Math.sin(a * 78.233 + n.length * 3.7 + n.charCodeAt(0)) * 43758.5453; return z - Math.floor(z); };
       L.cols.forEach((c, i) => {
-        const e = c[c.length - 1].rest, oz = C.hair ? -0.03 : 0.02, r = Math.hypot(e[0], e[2] - oz) || 1; c.out = n === 'tl' || n === 'bt' || n === 'bl' ? [0, 0, -1] : n === 'bg' ? [0, 0, 1] : [e[0] / r, 0, (e[2] - oz) / r]; c.ang = Math.atan2(e[0], e[2] - oz); c.w = [0, 0, 0]; c.h = [0, 0, 0]; c.side = C.hair ? [1, 0, 0] : [c.out[2], 0, -c.out[0]];
+        const e = c[c.length - 1].rest, oz = C.hair ? -0.03 : 0.02, r = Math.hypot(e[0], e[2] - oz) || 1; c.out = n === 'tl' ? [0, 0, -1] : [e[0] / r, 0, (e[2] - oz) / r]; c.ang = Math.atan2(e[0], e[2] - oz); c.w = [0, 0, 0]; c.h = [0, 0, 0]; c.side = C.hair ? [1, 0, 0] : [c.out[2], 0, -c.out[0]];
         const u = C.odd || 0; c.kk = 1 + u * 0.4 * (2 * rnd(i + 1) - 1); c.dd = 1 + u * (2 * rnd(i + 31) - 1); c.qq = 1 + u * 0.7 * (2 * rnd(i + 57) - 1); c.ph = u ? 6.283 * rnd(i + 91) : 0; c.y = [c[0].head[1], ...c.map((J) => J.rest[1])];
       });
       s.layers[n] = L;
@@ -145,6 +142,29 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
     for (const col of s.layers.sk.cols) { col.f = sm(-0.75, 0.35, col.out[2]); (col.Q || (col.Q = new THREE.Quaternion())).copy(qb).slerp(qa, sm(-0.45, 0.45, col.out[0])); col.Q.slerp(qi.copy(hang), 1 - col.f * 0.94); }
   }
   // ------------------------------------------------------------------ one moment
+  // what her tail would do, this moment: an angle up (el) and across (ya) for each joint of it
+  function tail(p, s, dt) {
+    const T = s.tail || (s.tail = { el: TSHAPE.hang.map((x) => x / 57.3), ya: new Array(7).fill(0), now: 'sway', left: 2, t: Math.random() * 9, in: 0, sw: 0, li: 0, ph: 0, ph2: 0, side: 0.4, lift: 0.1, quick: 1.8, lag: 2.3, turn: 0, fl: 0, fw: 1 });
+    const sp = Math.hypot(s.vel[0], s.vel[2]), up = s.vel[1], mv = p.hit ? p.hit.mv : '', f = s.feel, air = p.e && ((p.e.other ? false : p.e.z > 0.05));
+    if ((T.left -= dt) <= 0) { let n; do n = IDLE[Math.floor(Math.random() * IDLE.length)]; while (n === T.now); T.now = n; T.sd = Math.random() < 0.5 ? -1 : 1; T.left = n === 'upDown' || n === 'stir' ? 7 : 3.6 + Math.random() * 3; T.in = 0; }
+    T.in += dt; let g = TAILS[p.tailTry || T.now], run = sm(1.3, 2.4, sp);
+    const md = p.mood && FEEL[p.mood.to];
+    if (mv === 'attack_power') g = { at: 'high', side: 0.7, lift: 0.2, quick: 6, lag: 2.4 }; else if (p.fury > 0) g = { at: 'level', side: 1, lift: 0.25, quick: 5.6, lag: 2.6 };
+    else if (md) g = f.up > 0.45 ? { at: 'high', side: f.sway, lift: 0.1, quick: f.quick, lag: 2.2, tip: 0.3 } : f.up < -0.02 ? { at: 'low', side: f.sway, lift: 0.05, quick: f.quick, lag: 2 } : { at: 'level', side: f.sway * 1.3, lift: 0.12, quick: f.quick, lag: 2.4 };
+    else if (air || Math.abs(up) > 1.1) g = up > 0.3 ? { at: 'rise', side: 0.1, lift: 0.1, quick: 5, lag: 2 } : { at: 'fall', side: 0.3, lift: 0.18, quick: 7, lag: 2.2 };
+    else if (run > 0.02) g = { at: 'run', side: 0.34, lift: 0.24, quick: 8.6, lag: 2.5 };
+    else if (sp > 0.35) g = { at: 'level', side: 0.4, lift: 0.14, quick: 4.2, lag: 2.3 };
+    else if (mv) g = { at: 'level', side: 0.8, lift: 0.2, quick: 5, lag: 2.5 };
+    T.off = (T.off || 0) + ((g.off || 0) * (T.sd || 1) - (T.off || 0)) * (1 - Math.exp(-dt * 1.8)); const ek = 1 - Math.exp(-dt * 3); for (const n of ['side', 'lift', 'quick', 'lag']) T[n] += (g[n] - T[n]) * ek; T.ph += dt * T.quick; T.ph2 += dt * T.quick * 0.83; T.turn += (mid(s.turn || 0, -6, 6) - T.turn) * (1 - Math.exp(-dt * 7));
+    if (g.flick) { if ((T.fw -= dt) <= 0) { T.fw = 0.7 + Math.random() * 1.6; T.fl = 0.5; T.fd = Math.random() < 0.5 ? -1 : 1; } } T.fl = Math.max(0, T.fl - dt); const fl = T.fl > 0 ? T.fd * Math.sin((1 - T.fl / 0.5) * Math.PI * 2) * 0.9 : 0;
+    for (let j = 0; j < 7; j++) {
+      const u = j / 6; let e = TSHAPE[g.at][j]; if (g.to) { const k = 0.5 - 0.5 * Math.cos(Math.max(0, T.in * 6.2832 / g.round - u * 1.1)); e += (TSHAPE[g.to][j] - e) * k * k * (3 - 2 * k); }
+      T.el[j] += (e / 57.3 - T.el[j]) * (1 - Math.exp(-dt * ((air ? 11 : 6) - 2.6 * u))); const gr = 0.12 + 0.88 * u;
+      T.E = T.E || []; T.A = T.A || []; T.E[j] = T.el[j] + T.lift * gr * Math.sin(T.ph2 - u * T.lag * 1.15) + fl * 0.4 * sm(0.5, 1, u);
+      T.A[j] = T.side * gr * (Math.sin(T.ph - u * T.lag) + 0.22 * Math.sin(T.ph * 0.47 + 1.3 - u)) + (g.tip ? g.tip * sm(0.55, 1, u) * Math.sin(T.ph * 1.7 - u) : 0) + fl * sm(0.5, 1, u) - T.turn * 0.11 * u + T.off * sm(-0.1, 0.5, u) * (j > 4 ? 0.6 : 1);
+    }
+    return T;
+  }
   function swing(p, s, dt) {
     const k = p.body.getWorldScale(s3).y || 1, pose = (n) => { const t = s.body[n] || (s.body[n] = { q: new THREE.Quaternion(), p: [0, 0, 0], i: new THREE.Quaternion() }); const b = s.at[n].b; b.updateWorldMatrix(true, false); b.matrixWorld.decompose(v, t.q, s3); t.p[0] = v.x / k; t.p[1] = v.y / k; t.p[2] = v.z / k; t.i.copy(t.q).invert(); return t; };
     const hips = pose('hips'); pose('spine'); pose('head'); s.hands = s.hands || [[0, 0, 0], [0, 0, 0]]; ['_L', '_R'].forEach((sd, i) => { const w = pose('hand' + sd).p, f = pose('fm1' + sd).p; for (let k = 0; k < 3; k++) s.hands[i][k] = w[k] * 0.3 + f[k] * 0.7; });
@@ -162,29 +182,37 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
     const hit = p.hit && p.hit.mv === 'attack_power' ? p.hit.t : -1, wild = hit >= 0 ? sm(0.15, 0.6, hit) * (1 - sm(1.35, 1.95, hit)) : 0; s.wild += (wild - s.wild) * (1 - Math.exp(-dt * 9)); const wl = s.wild;
     // how she feels, in her tail and her ears
     const f = s.feel, want = wl > 0.3 ? { ...START, sway: 0.5, quick: 5 } : (p.mood && FEEL[p.mood.to]) || CALM, ek = 1 - Math.exp(-dt * 5); for (const n in f) f[n] += (want[n] - f[n]) * ek; s.sway += dt * f.quick * (1 + 0.5 * fast);
+    // (release 169, the owner: "why is there no hair movement on the jump, the run and the attacks?") her head goes one way, her hair streams the other:
+    // `fl`, the wind of it (how fast her head moves, in heads a second, and how fast it turns); what her hair does of it: `gust`, below
+    { const hd = s.body.head, P0 = s.hdWas, fl = s.flow || (s.flow = [0, 0, 0, 0]); rot(A, hd.q, FWD); const hy = Math.atan2(A[0], A[2]), dh = P0 ? Math.atan2(Math.sin(hy - P0[3]), Math.cos(hy - P0[3])) : 0, ok = P0 && dt > 0 && !fresh, kq = 1 - Math.exp(-dt * 14); for (let i = 0; i < 3; i++) fl[i] += ((ok ? mid((hd.p[i] - P0[i]) / dt, -6, 6) : 0) - fl[i]) * kq; fl[3] += ((ok ? mid(dh / dt, -12, 12) : 0) - fl[3]) * kq; s.hdWas = [hd.p[0], hd.p[1], hd.p[2], hy]; if (p.hairTry) for (let i = 0; i < 4; i++) fl[i] = p.hairTry[i]; }
+    s.turn = dt > 0 ? dy / dt : 0; const TL = tail(p, s, dt);
     if (dt <= 0 && !fresh) return;
     const n = fresh ? 40 : Math.max(1, Math.min(4, Math.ceil(dt / 0.0125))), h = fresh ? 1 / 60 : dt / n;
     for (let st = 0; st < n; st++) {
       for (const name in s.layers) {
-        const L = s.layers[name], C = L.C, par = s.body[C.par], pr = L.par.p, tail = name === 'tl', [wa, wq, wd, wr] = C.wind, cn = L.cols.length;
+        const L = s.layers[name], C = L.C, par = s.body[C.par], pr = L.par.p, isTail = name === 'tl', [wa, wq, wd, wr] = C.wind, cn = L.cols.length;
         for (let c = 0; c < cn; c++) {
           const col = L.cols[c]; A[0] = col[0].head[0] - pr.x; A[1] = col[0].head[1] - pr.y; A[2] = col[0].head[2] - pr.z; rot(H, par.q, A); H[0] += par.p[0]; H[1] += par.p[1]; H[2] += par.p[2]; col.h[0] = H[0]; col.h[1] = H[1]; col.h[2] = H[2]; rot(col.w, up, col.out); rot(N, up, col.side); if (name === 'sk' && s.squat > 0) { rot(B, par.q, rot(A, col.Q, col.out)); for (let i = 0; i < 3; i++) col.w[i] += (B[i] - col.w[i]) * s.squat * col.f; }
           for (let j = 0; j < col.length; j++) {
             const J = col[j]; let d = J.d;
-            if (tail) {           // alive: raised as she feels, a slow wave running down it to a curling tip
-              const u = j / 6, a = f.sway * (1 + 0.5 * fast) * (0.15 + 0.95 * u) * Math.sin(s.sway - u * 2.1), b = (f.up + 0.5 * fast) * sm(0, 0.35, u) * (1 - 0.35 * u) + 0.22 * u * u * Math.sin(s.sway * 0.63 + 1 - u * 1.6), ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), y = d[1] * cb - d[2] * sb, z = d[1] * sb + d[2] * cb; E[0] = d[0] * ca + z * sa; E[1] = y; E[2] = z * ca - d[0] * sa; d = E;
-            }
+            if (isTail) { const el = TL.E[j], a = TL.A[j], k = j ? j === 1 ? 0.75 : 1 : 0.3, ce = Math.cos(el); E[0] = d[0] * (1 - k) + Math.sin(a) * ce * k * J.L; E[1] = d[1] * (1 - k) + Math.sin(el) * k * J.L; E[2] = d[2] * (1 - k) - Math.cos(a) * ce * k * J.L; d = E; }
             rot(A, par.q, d); rot(B, up, d); T[0] = A[0] + (B[0] - A[0]) * C.hang; T[1] = A[1] + (B[1] - A[1]) * C.hang; T[2] = A[2] + (B[2] - A[2]) * C.hang;
             if (name === 'sk' && s.squat > 0) { rot(B, par.q, rot(A, col.Q, d)); for (let i = 0; i < 3; i++) T[i] += (B[i] - T[i]) * s.squat; }
             const ph = s.t * wq * col.qq * 2.2 + c * wr + col.ph - j * wd, g = wa * (0.5 + 0.5 * j) * (Math.sin(ph) + 0.45 * Math.sin(ph * 1.73 + c)) * J.L, g2 = wa * 0.6 * (0.5 + 0.5 * j) * Math.sin(ph * 0.83 + 1.3 + c * 0.7) * J.L;
             T[0] += N[0] * g + col.w[0] * g2; T[1] += N[1] * g; T[2] += N[2] * g + col.w[2] * g2;
-            if (wl > 0.01 && !tail) { const y = wl * J.L * (C.hair ? 0.34 : name === 'sk' ? 0.16 : 0.4) * (1 + 0.45 * Math.sin(s.t * 9 + c * 1.9 - j)); T[0] += col.w[0] * y; T[1] += (C.hair ? 0.5 : name === 'sk' ? 0 : 0.5) * y; T[2] += col.w[2] * y; }
+            if (wl > 0.01 && !isTail) { const y = wl * J.L * (C.hair ? 0.34 : name === 'sk' ? 0.16 : 0.4) * (1 + 0.45 * Math.sin(s.t * 9 + c * 1.9 - j)); T[0] += col.w[0] * y; T[1] += (C.hair ? 0.5 : name === 'sk' ? 0 : 0.5) * y; T[2] += col.w[2] * y; }
+            if (C.hair) {
+              const fl = s.flow, sp = Math.hypot(fl[0], fl[2]), m = (name === 'fr' ? 0.2 : 0.34 + 0.3 * j) * J.L, hb = mid(sp, 0, 4) / (sp || 1), flut = mid(sp / 3 + Math.abs(fl[1]) / 4, 0, 1) * (0.5 + 0.5 * j) * (Math.sin(s.t * 13 + c * 1.7 - j * 1.1) + 0.5 * Math.sin(s.t * 21 + c * 2.9)) * 0.16 * J.L, f3 = mid(fl[3], -9, 9) * 0.085 * m / J.L;
+              let gx = -fl[0] * hb * 0.42 * m - col.w[2] * f3 * -1 * J.L * 2, gz = -fl[2] * hb * 0.42 * m - col.w[0] * f3 * J.L * 2; const inn = gx * col.w[0] + gz * col.w[2]; if (inn < 0) { gx -= col.w[0] * inn * 0.75; gz -= col.w[2] * inn * 0.75; }           // into her head it can't go: along it
+              const lift = mid(sp / 4, 0, 1) * 0.3 * m + mid(-fl[1], -2, 4.5) * 0.24 * m, out = mid(-fl[1], 0, 4.5) * 0.12 * m;
+              gx += col.w[0] * (out + flut * 0.5) + N[0] * flut; gz += col.w[2] * (out + flut * 0.5) + N[2] * flut; const most = (name === 'fr' ? 0.14 : 0.3 + 0.2 * j) * J.L, gl = Math.hypot(gx, lift, gz), gk = gl > 1e-6 ? most * Math.tanh(gl / most) / gl : 0; T[0] += gx * gk; T[1] += lift * gk; T[2] += gz * gk;
+            }
             if (spin > 0.01 && name === 'sk') { const y = spin * 0.16 * J.L; T[0] += col.w[0] * y; T[2] += col.w[2] * y; }
-            if (rush > 0 && (name === 'sk' || name === 'bt')) { const y = rush * 0.045 * J.L * (1 + j); T[0] += col.w[0] * y; T[2] += col.w[2] * y; }
+            if (rush > 0 && name === 'sk') { const y = rush * 0.045 * J.L * (1 + j); T[0] += col.w[0] * y; T[2] += col.w[2] * y; }
             const tl = J.L / Math.hypot(T[0], T[1], T[2]); J.g[0] = H[0] + T[0] * tl; J.g[1] = H[1] + T[1] * tl; J.g[2] = H[2] + T[2] * tl;
             if (fresh && st === 0) { J.x[0] = J.g[0]; J.x[1] = J.g[1]; J.x[2] = J.g[2]; J.v[0] = J.v[1] = J.v[2] = 0; }
             J.o[0] = J.x[0]; J.o[1] = J.x[1]; J.o[2] = J.x[2];
-            const kk = C.K * col.kk / (name === 'sk' || tail ? 1 + 0.25 * j : 1), D = C.D * col.dd, dn = 1 / (1 + h * (D + C.W * (C.drag ? C.drag[j] : 1)) + kk * h * h);
+            const kk = C.K * col.kk / (name === 'sk' || isTail ? 1 + 0.25 * j : 1), D = C.D * col.dd, dn = 1 / (1 + h * (D + C.W * (C.drag ? C.drag[j] : 1)) + kk * h * h);
             for (let i = 0; i < 3; i++) { J.v[i] = (J.v[i] + h * (kk * (J.g[i] - J.x[i]) + D * (i === 1 ? 0.5 * s.vel[1] : s.vel[i]))) * dn; J.x[i] += J.v[i] * h; }
             H[0] = J.g[0]; H[1] = J.g[1]; H[2] = J.g[2];
           }
@@ -193,13 +221,13 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
           for (let c = 0; c < cn; c++) { const J = L.cols[c][j], a = C.ring ? L.cols[(c + cn - 1) % cn][j] : L.cols[Math.max(0, c - 1)][j], b = C.ring ? L.cols[(c + 1) % cn][j] : L.cols[Math.min(cn - 1, c + 1)][j]; for (let i = 0; i < 3; i++) J.s[i] = (a.x[i] - a.g[i] + b.x[i] - b.g[i]) / 2 - (J.x[i] - J.g[i]); }
           for (let c = 0; c < cn; c++) { const J = L.cols[c][j]; for (let i = 0; i < 3; i++) J.x[i] += J.s[i] * C.near; }
         }
-        if (name === 'sk') for (const col of L.cols) for (let j = 0; j < 2; j++) {           // it never flies up: so far, and no further (but for a leg inside)
+        if (name === 'sk') for (const col of L.cols) for (let j = 0; j < col.length; j++) {           // it never flies up: so far, and no further (but for a leg inside)
           const J = col[j], lim = C.far[j], d = Math.hypot(J.x[0] - J.g[0], J.x[1] - J.g[1], J.x[2] - J.g[2]), m = d > lim ? lim / d : 1; for (let i = 0; i < 3; i++) J.x[i] = J.g[i] + (J.x[i] - J.g[i]) * m; J.x[1] = Math.min(J.x[1], J.g[1] + lim * 0.35);
         }
         if (name === 'sk') for (let it = 0; it < 2; it++) for (let c = 0; c < cn; c++) {           // the legs
           const col = L.cols[c], nx = L.cols[(c + 1) % cn];
-          for (let j = 0; j < 2; j++) {
-            const J = col[j], Jn = nx[j], U = j ? col[0].x : col.h; O2[0] = col.w[0] + nx.w[0]; O2[1] = col.w[1] + nx.w[1]; O2[2] = col.w[2] + nx.w[2];
+          for (let j = 0; j < col.length; j++) {
+            const J = col[j], Jn = nx[j], U = j ? col[j - 1].x : col.h; O2[0] = col.w[0] + nx.w[0]; O2[1] = col.w[1] + nx.w[1]; O2[2] = col.w[2] + nx.w[2];
             for (const g of legs) {
               if (push(J.x, g, col.w)) for (let i = 0; i < 3; i++) J.x[i] += N[i];
               if (j) { for (let i = 0; i < 3; i++) M[i] = (U[i] + J.x[i]) / 2; if (push(M, g, col.w)) for (let i = 0; i < 3; i++) { J.x[i] += N[i]; U[i] += 0.5 * N[i]; } }
@@ -211,16 +239,11 @@ uniform float uBack;`).replace('#include <project_vertex>', `#include <project_v
           const dx = J.x[0] - hd[0], dy = J.x[1] - hd[1], dz = J.x[2] - hd[2], d = Math.hypot(dx, dy * 0.6, dz); if (d < 0.07) { const g = 0.07 - d, o = (hd[0] - hips.p[0]) * col.w[0] + (hd[2] - hips.p[2]) * col.w[2]; if (o > 0) { J.x[0] -= col.w[0] * g; J.x[2] -= col.w[2] * g; } }
         }
         // no further than it may go; not into what it lies on; as long as it is
-        const I = ON[name] && s.layers[ON[name]];
         for (let c = 0; c < cn; c++) {
           const col = L.cols[c]; let U = col.h;
           for (let j = 0; j < col.length; j++) {
             const J = col[j], lim = C.far[j] * (1 + (C.hair ? 1.2 : 0.4) * wl); let dx = J.x[0] - J.g[0], dy = J.x[1] - J.g[1], dz = J.x[2] - J.g[2]; const d = Math.hypot(dx, dy, dz), cloth = name === 'sk'; if (d > lim && !cloth) { const m = lim / d; J.x[0] = J.g[0] + dx * m; J.x[1] = J.g[1] + dy * m; J.x[2] = J.g[2] + dz * m; }
-            if (I) {
-              const z = ((col.ang / 6.2832) * 16 + 16) % 16, i0 = Math.floor(z) % 16, m = z - Math.floor(z), w = mid((I.cols[0].y[0] - col.y[j + 1]) / (I.cols[0].y[0] - I.cols[0].y[2]), 0, 1) * 2, seg = Math.min(1, Math.floor(w)), wf = w - seg, dev = (cc, jj) => (jj < 0 ? 0 : (cc[jj].x[0] - cc[jj].g[0]) * col.w[0] + (cc[jj].x[2] - cc[jj].g[2]) * col.w[2]), at = (cc) => dev(cc, seg - 1) * (1 - wf) + dev(cc, seg) * wf;
-              const inn = Math.max(0, at(I.cols[i0]) * (1 - m) + at(I.cols[(i0 + 1) % 16]) * m, at(I.cols[i0]) * 0.8), own = (J.x[0] - J.g[0]) * col.w[0] + (J.x[2] - J.g[2]) * col.w[2]; if (own < inn - 0.002) { J.x[0] += col.w[0] * (inn - own); J.x[2] += col.w[2] * (inn - own); }
-            }
-            if (tail && j > 1) { const ox = (J.x[0] - hips.p[0]) * col.w[0] + (J.x[2] - hips.p[2]) * col.w[2]; if (ox < 0.17) { J.x[0] += col.w[0] * (0.17 - ox); J.x[2] += col.w[2] * (0.17 - ox); } }           // the tail stays behind her
+            if (isTail && j > 1) { const ox = (J.x[0] - hips.p[0]) * col.w[0] + (J.x[2] - hips.p[2]) * col.w[2]; if (ox < 0.17) { J.x[0] += col.w[0] * (0.17 - ox); J.x[2] += col.w[2] * (0.17 - ox); } }           // the tail stays behind her
             dx = J.x[0] - U[0]; dy = J.x[1] - U[1]; dz = J.x[2] - U[2]; const m = J.L / (Math.hypot(dx, dy, dz) || 1); J.x[0] = U[0] + dx * m; J.x[1] = U[1] + dy * m; J.x[2] = U[2] + dz * m; U = J.x;
           }
           for (const J of col) for (let i = 0; i < 3; i++) { const nv = (J.x[i] - J.o[i]) / h; J.v[i] += mid(nv - J.v[i], -6, 6); }

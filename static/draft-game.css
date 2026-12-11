@@ -213,12 +213,12 @@ html.dg-ccw { --sat: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-
 .dg-attack[data-does="power"]::before { background-image: url(/static/draft-buttons/attack_power.webp?v=1); }
 .dg-attack:is([data-does="kaede"], [data-does="felis"], [data-does="reaper"], [data-does="russguy"], [data-does="taurion"], [data-does^="skill-"])::before { background-image: url(/static/draft-buttons/attack_weapon.webp?v=1); }
 .dg-attack .dg-pic { position: relative; width: 78%; height: 78%; background: center / contain no-repeat; pointer-events: none; }
-/* (release 137) the basic attack: the gun, the syringes, the bag, the sword */
+/* (release 137) the basic attack: the gun, the dark matter, the bag, the sword */
 .dg-attack[data-does="kaede"] .dg-pic { background-image: url(/static/draft-basic/gun.webp?v=1); }
-.dg-attack[data-does="felis"] .dg-pic { background-image: url(/static/draft-basic/syringes.webp?v=1); }
+.dg-attack[data-does="felis"] .dg-pic { background-image: url(/static/draft-basic/blob.webp?v=1); }
 .dg-attack[data-does="reaper"] .dg-pic { background-image: url(/static/draft-basic/bag.webp?v=1); }
 .dg-attack[data-does="skill-kaede"] .dg-pic, .dg-skill[data-who="kaede"] .dg-spic { background-image: url(/static/draft-skill/laser.webp?v=1); }
-.dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/spring.webp?v=2); }
+.dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/claws.webp?v=1); }
 .dg-attack[data-does="skill-reaper"] .dg-pic, .dg-skill[data-who="reaper"] .dg-spic { background-image: url(/static/draft-skill/scythe.webp?v=1); }
 .dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/dragon_katana.webp?v=1); }
 .dg-attack[data-does="taurion"] .dg-pic { background-image: url(/static/draft-basic/sun_axe.webp?v=1); }
@@ -242,7 +242,7 @@ html.dg-short .dg-emos { max-height: 84%; }
 .dg-name.foe { background: rgba(150,28,34,.72); }
 .dg-name.mate { background: rgba(22,112,66,.75); }
 /* (release 119) the Mourning Reaper's power is her crows */
-.felis .dg-lotus { background-image: url(/static/draft-cats/icon.webp?v=1); width: 100%; height: 100%; }
+.felis .dg-lotus { background-image: url(/static/draft-cats/icon.webp?v=2); width: 100%; height: 100%; }
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
 .swords .dg-lotus { background-image: url(/static/draft-swords/icon.webp?v=1); }
 .sun .dg-lotus { background-image: url(/static/draft-sun/icon.webp?v=1); }

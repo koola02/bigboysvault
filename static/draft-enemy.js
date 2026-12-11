@@ -12,7 +12,7 @@ export function createEnemy({ c, P, W, speedOf, stepCycle }) {
   function plan(k) { n = ((k % FIGHT.length) + FIGHT.length) % FIGHT.length; left = FIGHT[n].times; wait = 0.9; trying = 0; }
   // a step towards (x, y), or away from it, round whatever is too tall to step up
   function go(x, y, run, dt, off) {
-    const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * (st.caught > 0 ? 0.2 : st.slow > 0 ? 0.5 : 1) * dt;
+    const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * (st.caught > 0 ? st.left || 0.5 : st.slow > 0 ? 0.5 : 1) * dt;
     for (const s of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
       const a = a0 + s, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d;
       if (W.heightAt(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > ground() + STEP || nx < W.x0 + 1 || nx > W.x1 - 1 || ny < W.y0 + 1 || ny > W.y1 - 1) continue;

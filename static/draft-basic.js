@@ -1,23 +1,20 @@
 // Basic attacks (release 137, the owner: "a basic attack that they can spam without cooldown ... located in the big button. will be
-// replaced by super attack if super attack is active"). Kaede's gun hangs on her back and comes into her hand to shoot; Felis draws three
-// syringes out of her bag and throws them; the Reaper's bag flies out on its shadow and cuts round her. The samurai's is his own sword
+// replaced by super attack if super attack is active"). Kaede's gun hangs on her back and comes into her hand to shoot; Sora (felis)
+// throws a blob of dark matter (release 169); the Reaper's bag flies out on its shadow and cuts round her. The samurai's is his own sword
 // (static/draft-body.js, draft-swords.js). The 25 weapons are put by in GPTcode/art/weapons_saved_r136.
 const DIR = '/static/draft-basic/', V = 1;
 const GUN = {"fingers":{"fi1_R":[-0.3804,0.082,-0.5633,0.7289],"fi2_R":[0.3312,-0.1608,0.7588,-0.5373],"fm1_R":[-0.4477,0.0245,-0.5789,0.6811],"fm2_R":[0.4547,-0.033,0.7541,-0.4728],"fr1_R":[-0.4962,-0.0021,-0.6047,0.623],"fr2_R":[0.5218,0.0842,0.7449,-0.4072],"fp1_R":[0.5517,0.0354,0.6125,-0.5649],"fp2_R":[0.6053,0.2244,0.6876,-0.3323],"ft1_R":[-0.3622,0.3525,-0.2441,0.8276],"ft2_R":[0.622,-0.0297,0.2916,0.7261]},"seat":[-0.76546,-0.81312,-0.04516,0.0,0.47613,-0.49713,0.88051,0.0,-0.66068,0.58381,0.68688,0.0,-0.45049,0.02558,-0.00809,1.0]};
 // where the gun hangs on Kaede's back: right, up, forward (the model's own), how it is turned, its size
 const BACK = { at: [-0.19, 0.55, -0.167], lean: -1.222, size: 0.95 };
 // how long each keeps its character busy (seconds): the next can begin then. And when something flies off, in the move's own seconds
-export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.62, hits: [0.2, 0.38] }, attack_swing2: { busy: 0.62, hits: [0.2, 0.42] }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.8 }, attack_pounce: { busy: 1.2 }, attack_scratch: { busy: 0.85 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
+export const MOVES = { attack_aim: { busy: 0.32, again: 0.2, fire: 0.45 }, attack_throw1: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_throw2: { busy: 0.45, take: 0.12, fire: 0.315 }, attack_swing1: { busy: 0.62, hits: [0.2, 0.38] }, attack_swing2: { busy: 0.62, hits: [0.2, 0.42] }, attack_palm: { busy: 0.9 }, attack_laser: { busy: 5.8 }, attack_pounce: { busy: 1.2 }, attack_scratch: { busy: 1.05 }, attack_reap1: { busy: 0.5 }, attack_reap2: { busy: 0.5 } };
 // (release 159) where Kurohime's knife sits in her fist: the scythe's seat (static/draft-skill.js GRIP), the blade along x, its edge down
 const KNIFE = { seat: [0.09362,-0.29351,0.93403,0.0,0.48493,0.82902,0.2119,0.0,-0.85053,0.44036,0.22363,0.0,-0.41442,0.05982,0.02983,1.0] };
 // how far round her the Reaper's bag cuts (the samurai's sword: 1.07)
 export const ROUND = 1.4;      // (release 140, the owner: "Tone down the animation on reapers basic attack and range")
-// Felis's hand: where the syringes are in it, on the standing model (along the fingers, towards the thumb, off the palm, the place)
-export const PALM = { _R: [[-0.5822, -0.81, 0.0812], [0.2428, -0.0775, 0.9688], [-0.42327, 0.0035, -0.01013]], _L: [[0.5822, -0.81, 0.0812], [-0.2428, -0.0775, 0.9688], [0.42327, 0.0035, -0.01013]] };
-const SIZE = 0.68, FAST = 17;
 
 export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, near, bag, onShot, onSwing, onPop, warm }) {
-  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), flats = new Map(), held = new Map(), streaks = [], darts = [], bits = [], cuts = [];
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), flats = new Map(), held = new Map(), streaks = [], bits = [], cuts = [];
   const mid = (x) => Math.min(1, Math.max(0, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a);
   // painted, like the people: its picture, or its own colours, and no light on it
   function paint(s) { s.traverse((o) => { if (!o.isMesh) return; const m = o.material, key = m.uuid + (o.geometry.attributes.color ? 'c' : ''); if (!flats.has(key)) { const t = m.emissiveMap, fx = /^FX/.test(m.name); flats.set(key, new THREE.MeshBasicMaterial({ map: t || null, color: t || fx ? 0xffffff : m.emissive, vertexColors: !!o.geometry.attributes.color, side: fx ? THREE.DoubleSide : THREE.FrontSide })); } o.material = flats.get(key); o.frustumCulled = false; if (/_fx_trail/.test(o.name)) o.visible = false; }); return s; }
@@ -26,7 +23,6 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   const fixed = (bone, matrix, what) => { const g = new THREE.Group(); g.add(what); g.matrixAutoUpdate = false; g.matrix.copy(matrix); g.matrixWorldNeedsUpdate = true; bone.add(g); return g; };
   // ------------------------------------------------------------------ bits of light and shadow
   const dot = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const cross = dot((x) => { x.lineJoin = 'round'; const P = () => { x.beginPath(); x.rect(25, 10, 14, 44); x.rect(10, 25, 44, 14); }; x.strokeStyle = '#fff'; x.lineWidth = 9; P(); x.stroke(); x.fillStyle = '#f0324a'; P(); x.fill(); });
   const spark = dot((x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 30); g.addColorStop(0, '#fff'); g.addColorStop(0.35, 'rgba(255,190,205,.95)'); g.addColorStop(1, 'rgba(255,60,90,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   const wisp = dot((x) => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(18,4,34,.95)'); g.addColorStop(0.55, 'rgba(52,14,92,.6)'); g.addColorStop(1, 'rgba(110,40,190,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   function bit(t, x, y, z, vx, vy, vz, T, size, pull = 0) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.renderOrder = 11; s.position.set(x, y, z); s.scale.setScalar(size); scene.add(s); bits.push({ s, v: [vx, vy, vz], t: 0, T, size, pull }); }
@@ -74,42 +70,55 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
     if (a.act) { a.act.time = t >= shot - 0.33 && t <= shot + 0.27 ? Math.max(0, t - shot + 0.333) : 0; a.mix.update(0); }
     if (!sup && !las && t >= 0.45 && a.was >= 0 && a.was < 0.45) { a.g.updateWorldMatrix(true, false); flash(p, a); } a.was = t;
   }
-  // ------------------------------------------------------------------ Felis: three syringes
-  let dart = null, asked = false;
-  function needDarts() { if (asked) return; asked = true; model(`${DIR}syringe.glb?v=${V}`).then(({ scene: s }) => { dart = paint(s); if (warm) warm([dart]); }).catch((err) => { asked = false; console.error(err); }); }
-  const FAN = [-0.36, 0, 0.36];
-  function hold(p, sf) {
-    const b = boneOf(p, 'hand' + sf); if (!b || !dart) return null; const [X, Y, at] = PALM[sf], x = u.set(...X).normalize().clone(), y = new THREE.Vector3(...Y).normalize(), z = new THREE.Vector3().crossVectors(x, y), B = new THREE.Matrix4().makeBasis(x, y, z).setPosition(...at), three = new THREE.Group();
-    for (const f of FAN) { const s = dart.clone(true); s.scale.setScalar(SIZE); s.rotation.z = f; s.position.set(0.05 + Math.cos(f) * 0.06, Math.sin(f) * 0.06, 0.012); three.add(s); }
-    return { three, g: fixed(b[0], new THREE.Matrix4().multiplyMatrices(b[1], B), three), sf };
-  }
-  function stepFelis(p) {
-    needDarts(); let a = held.get(p); if (!a) { a = { was: -1, sf: {} }; held.set(p, a); } const mv = p.hit ? p.hit.mv : '', K = /^attack_throw/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1, sf = mv === 'attack_throw2' ? '_L' : '_R';
-    for (const f of ['_R', '_L']) { const h = a.sf[f], on = K && f === sf && t >= K.take && t < K.fire; if (on && !h && dart) a.sf[f] = hold(p, f); const H = a.sf[f]; if (H) { H.g.visible = !!on; if (on) H.three.scale.setScalar(0.25 + 0.75 * soft(K.take, K.take + 0.07, t)); } }
+  // ------------------------------------------------------------------ Sora: dark matter (release 169, the owner: "like Kaede's pink bubbles but a black blob with a dark matter look"):
+  // it gathers in her hand out of nothing, flies to the mark, wobbling, a dark wake behind it, and falls in upon itself where it lands before it bursts
+  const orb = new THREE.IcosahedronGeometry(1, 4), DARK = 25, WIDE = 0.3;
+  const darkV = 'uniform float uT, uW; varying vec3 vN, vV, vP; void main() { vec3 n = normalize(position); float d = 0.5 * sin(n.x * 5.0 + uT * 7.0) * sin(n.y * 6.0 - uT * 5.3) + 0.5 * sin(n.z * 6.0 + uT * 6.1 + n.x * 3.0); vP = n; vec4 mv = modelViewMatrix * vec4(n * (1.0 + uW * d), 1.0); vN = normalMatrix * n; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }';
+  const darkF = 'uniform float uT, uO; varying vec3 vN, vV, vP; float h(vec3 p) { return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); } void main() { float e = 1.0 - clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0); float sw = 0.5 + 0.5 * sin(vP.y * 7.0 + 3.0 * sin(vP.x * 5.0 + uT * 3.0) - uT * 8.0); vec3 c = mix(vec3(0.012, 0.004, 0.022), vec3(0.17, 0.03, 0.30), sw * sw * 0.6); vec3 k = vP * 9.0 + vec3(uT * 0.8, -uT * 1.3, 0.0), g = fract(k) - 0.5; float s = h(floor(k)); c += vec3(0.95, 0.75, 1.0) * step(0.86, s) * (1.0 - smoothstep(0.05, 0.22, length(g))) * (0.4 + 0.6 * sin(uT * 9.0 + s * 60.0)); c = mix(c, vec3(0.46, 0.05, 0.62), smoothstep(0.42, 0.7, e)); c = mix(c, vec3(0.92, 0.22, 0.48), smoothstep(0.68, 0.86, e)); c = mix(c, vec3(1.0, 0.80, 0.90), smoothstep(0.88, 0.99, e)); gl_FragColor = vec4(c, uO); }';
+  const ink = (w = 0.12) => { const m = new THREE.Mesh(orb, new THREE.ShaderMaterial({ transparent: true, uniforms: { uT: { value: rnd(0, 9) }, uW: { value: w }, uO: { value: 1 } }, vertexShader: darkV, fragmentShader: darkF })); m.renderOrder = 10; m.frustumCulled = false; scene.add(m); return m; };
+  const unink = (m) => { scene.remove(m); m.material.dispose(); };
+  const halo = dot((x) => { const g = x.createRadialGradient(32, 32, 4, 32, 32, 31); g.addColorStop(0, 'rgba(30,4,52,.95)'); g.addColorStop(0.5, 'rgba(64,10,96,.62)'); g.addColorStop(0.78, 'rgba(168,30,96,.28)'); g.addColorStop(1, 'rgba(200,40,110,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
+  const loop = dot((x) => { x.strokeStyle = 'rgba(20,2,34,.95)'; x.lineWidth = 6; x.beginPath(); x.arc(32, 32, 25, 0, 7); x.stroke(); x.strokeStyle = '#d4356f'; x.lineWidth = 2; x.beginPath(); x.arc(32, 32, 28.5, 0, 7); x.stroke(); });
+  const blobs = [], bursts = []; let shown = false;
+  // where in her hand it gathers: off the palm, between her fingers
+  function palmOf(p, sf, out) { const b = p.hands || (p.hands = { _R: [p.body.getObjectByName('fm1_R'), p.body.getObjectByName('hand_R')], _L: [p.body.getObjectByName('fm1_L'), p.body.getObjectByName('hand_L')] }), [f, h] = b[sf]; if (!f || !h) return false; f.updateWorldMatrix(true, false); f.getWorldPosition(out); h.getWorldPosition(u); out.lerp(u, 0.25); return true; }
+  function stepFelis(p, dt) {
+    if (!shown) { shown = true; if (warm) { const m = ink(); warm([m]); unink(m); } }
+    let a = held.get(p); if (!a) { a = { was: -1, ball: null }; held.set(p, a); } const mv = p.hit ? p.hit.mv : '', K = /^attack_throw/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1, sf = mv === 'attack_throw2' ? '_L' : '_R';
     if (a.h !== p.hit) { a.h = p.hit; a.was = -1; }
-    if (K && t >= K.fire && a.was < K.fire && a.sf[sf]) { const H = a.sf[sf]; H.g.updateWorldMatrix(true, true); throwThem(p, H); } a.was = t;
+    const on = K && t >= K.take && t < K.fire;
+    if (on && palmOf(p, sf, v)) {
+      if (!a.ball) { a.ball = ink(0.16); a.pull = 0; } const k = soft(K.take, K.fire, t); a.ball.position.copy(v); a.ball.scale.setScalar(p.size * (0.015 + 0.085 * k)); a.ball.material.uniforms.uT.value += dt;
+      a.pull += dt * 70; while (a.pull > 1) { a.pull--; const A = rnd(0, 6.283), B = rnd(-1, 1), r = rnd(0.28, 0.5), c = Math.sqrt(1 - B * B), x = Math.cos(A) * c * r, y = B * r, z = Math.sin(A) * c * r; bit(wisp, v.x + x, v.y + y, v.z + z, -x * 5, -y * 5, -z * 5, 0.18, rnd(0.06, 0.13)); }
+    } else if (a.ball) { unink(a.ball); a.ball = null; }
+    if (K && t >= K.fire && a.was < K.fire && palmOf(p, sf, v)) fling(p, v.clone()); a.was = t;
   }
-  function throwThem(p, H) {
-    const to = aim(p).clone(), B = [...H.three.children]; B.forEach((c, i) => {
-      const s = c.clone(true), from = c.getWorldPosition(new THREE.Vector3()); c.getWorldScale(u); s.scale.setScalar(u.x); s.traverse((o) => { o.frustumCulled = false; }); scene.add(s);
-      const d = to.clone().sub(from), side = new THREE.Vector3(-d.z, 0, d.x).normalize(), far = d.length(), n = i - 1, end = to.clone().addScaledVector(side, n * 0.085); end.y += (i === 1 ? 0.1 : -0.05); const free = clearTo(from, end); if (free < 1) end.lerpVectors(from, end, free);
-      const bend = from.clone().lerp(end, 0.45).addScaledVector(side, n * Math.min(0.7, 0.14 * far)); bend.y += Math.min(0.25, far * 0.03) + (i === 1 ? 0.08 : 0);
-      const T = Math.max(0.1, (far * free) / FAST) + i * 0.012, tail = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.026, 1, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0xff5470, transparent: true, opacity: 0.55, depthWrite: false })); tail.renderOrder = 9; tail.frustumCulled = false; scene.add(tail);
-      darts.push({ s, tail, from, bend, end, t: 0, T, size: u.x, stuck: 0, who: null }); if (onShot && free >= 1) onShot(p, T, 1 / 3);
-    });
+  function fling(p, from) {
+    const to = aim(p).clone(), free = clearTo(from, to); if (free < 1) to.lerpVectors(from, to, free); const d = to.clone().sub(from), L = Math.max(0.01, d.length()); d.multiplyScalar(1 / L); const T = Math.max(0.07, L / DARK), side = new THREE.Vector3(-d.z, 0, d.x).normalize(), up = new THREE.Vector3().crossVectors(side, d);
+    const tail = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ color: 0x1a0430, transparent: true, opacity: 0.62, depthWrite: false })); tail.renderOrder = 8; tail.frustumCulled = false; tail.visible = false; tail.quaternion.setFromUnitVectors(UP1, d); scene.add(tail);
+    blobs.push({ m: ink(0.13), glow: sprite(halo, 9), little: [0, 1, 2, 3].map((n) => ({ m: ink(0.2), a: n * 1.571 + rnd(-0.4, 0.4), r: rnd(0.2, 0.32), s: rnd(0.035, 0.075), lag: 0.12 + n * 0.11 })), tail, from, to, d, side, up, L, T, t: 0, spit: 0, turn: Math.random() < 0.5 ? 10 : -10 }); if (onShot && free >= 1) onShot(p, T, 1);
+    grow(loop, from.x, from.y, from.z, 0.1, 0.62, 0.15); for (let n = 0; n < 7; n++) bit(wisp, from.x, from.y, from.z, d.x * rnd(0.5, 2.4) + rnd(-0.8, 0.8), rnd(-0.3, 0.9), d.z * rnd(0.5, 2.4) + rnd(-0.8, 0.8), rnd(0.2, 0.36), rnd(0.12, 0.24));
   }
-  const X1 = new THREE.Vector3(1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0);
-  function stepDarts(dt) {
-    for (let i = darts.length - 1; i >= 0; i--) {
-      const a = darts[i]; a.t += dt; const k = Math.min(1, a.t / a.T);
-      if (!a.stuck) {
-        const at = (x, o) => o.copy(a.from).multiplyScalar((1 - x) ** 2).addScaledVector(a.bend, 2 * x * (1 - x)).addScaledVector(a.end, x * x); at(k, v); at(Math.min(1, k + 0.02), w); if (k > 0.97) { at(0.97, u); w.copy(v).multiplyScalar(2).sub(u); } w.sub(v); const L = w.length(); if (L > 1e-5) { w.multiplyScalar(1 / L); a.s.quaternion.setFromUnitVectors(X1, w).multiply(q2.setFromAxisAngle(X1, a.t * 16)); }
-        const down = drop(v.x, v.z); a.s.position.copy(v).addScaledVector(w, -0.2 * a.size); a.s.position.y -= down;
-        const l = Math.min(0.75, a.from.distanceTo(v)); a.tail.visible = l > 0.05; a.tail.scale.set(1, l, 1); a.tail.quaternion.setFromUnitVectors(Y1, w); a.tail.position.copy(v).addScaledVector(w, -l / 2 - 0.1); a.tail.position.y -= down;
-        if (k >= 1) { a.stuck = 1e-6; scene.remove(a.tail); a.tail.geometry.dispose(); a.tail.material.dispose(); a.who = near(v); if (a.who) a.off = a.s.position.clone().sub(a.who.root.position); a.y = a.s.position.y; for (let n = 0; n < (a.who ? 5 : 2); n++) bit(n % 2 ? spark : cross, v.x, v.y - down, v.z, rnd(-0.9, 0.9), rnd(0.2, 1.3), rnd(-0.9, 0.9), rnd(0.35, 0.6), n % 2 ? rnd(0.1, 0.2) : rnd(0.07, 0.12), 1.6); }
-      } else { a.stuck += dt; if (a.who && a.who.root.parent) a.s.position.copy(a.who.root.position).add(a.off); const z = 1 - soft(0.35, 0.6, a.stuck); a.s.scale.setScalar(Math.max(0.001, a.size * z)); if (z <= 0) { scene.remove(a.s); darts.splice(i, 1); } }
+  function stepBlobs(dt) {
+    for (let i = blobs.length - 1; i >= 0; i--) {
+      const a = blobs[i]; a.t += dt; const far = Math.min(a.L, a.t * a.L / a.T), k = mid(far / 1.1), down = (o) => drop(o.x, o.z) * k; a.m.material.uniforms.uT.value += dt;
+      if (a.t >= a.T) {
+        const x = a.to.x, z = a.to.z, y = a.to.y - drop(x, z), who = near(a.to); bursts.push({ m: a.m, x, y, z, t: 0, who }); unink2(a); blobs.splice(i, 1); if (who && onPop) onPop(who);
+        for (let n = 0; n < 12; n++) { const A = (n / 12) * 6.283, r = who ? 0.7 : 0.5; bit(wisp, x + a.side.x * Math.cos(A) * r, y + Math.sin(A) * r, z + a.side.z * Math.cos(A) * r, -a.side.x * Math.cos(A) * r * 7, -Math.sin(A) * r * 7, -a.side.z * Math.cos(A) * r * 7, 0.13, rnd(0.16, 0.28)); } grow(loop, x, y, z, 1.1, 0.1, 0.13); continue;
+      }
+      const o = a.m.position.copy(a.from).addScaledVector(a.d, far); o.y -= down(o); const beat = 1 + 0.08 * Math.sin(a.t * 40), w = WIDE * 0.5 * (0.45 + 0.55 * k); a.m.scale.set(w / beat, w / beat, w * beat); a.glow.position.copy(o); a.glow.scale.setScalar(w * 4.4); a.glow.material.rotation = a.t * 5;
+      for (const b of a.little) { const g = Math.max(0, far - b.lag * 3), A = b.a + a.t * a.turn, r = b.r * (0.2 + 0.8 * k); b.m.position.copy(a.from).addScaledVector(a.d, g).addScaledVector(a.side, Math.cos(A) * r).addScaledVector(a.up, Math.sin(A) * r); b.m.position.y -= down(b.m.position); b.m.scale.setScalar(b.s * (0.4 + 0.6 * k)); b.m.material.uniforms.uT.value += dt; }
+      const l = Math.min(1.35, far); a.tail.visible = l > 0.15; a.tail.scale.set(1.15, l, 1.15); a.tail.position.copy(a.from).addScaledVector(a.d, far - l / 2); a.tail.position.y -= down(a.tail.position);
+      a.spit += dt * 60; while (a.spit > 1) { a.spit--; const r = rnd(0.02, 0.12), A = rnd(0, 6.283); bit(Math.random() < 0.8 ? wisp : halo, o.x + a.side.x * Math.cos(A) * r, o.y + Math.sin(A) * r, o.z + a.side.z * Math.cos(A) * r, -a.d.x * rnd(0.4, 1.6), rnd(-0.2, 0.35), -a.d.z * rnd(0.4, 1.6), rnd(0.25, 0.45), rnd(0.12, 0.26)); }
+    }
+    // it falls in upon itself, and bursts
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const a = bursts[i]; a.t += dt; const k = a.t / 0.11; a.m.position.set(a.x, a.y, a.z); a.m.material.uniforms.uT.value += dt * 3; a.m.material.uniforms.uW.value = 0.3; a.m.scale.setScalar(Math.max(0.005, WIDE * (k < 0.45 ? 0.5 + 0.75 * k : 0.84 * (1 - (k - 0.45) / 0.55) ** 2)));
+      if (k < 1) continue; unink(a.m); bursts.splice(i, 1); grow(loop, a.x, a.y, a.z, 0.1, a.who ? 1.5 : 0.95, 0.26); grow(halo, a.x, a.y, a.z, 0.3, a.who ? 1.7 : 1.1, 0.24); if (a.who) grow(star, a.x, a.y, a.z, 0.3, 0.9, 0.1);
+      for (let n = 0, N0 = a.who ? 14 : 9; n < N0; n++) { const A = (n / N0) * 6.283 + rnd(-0.2, 0.2), f = rnd(1.2, 3.2); bit(n % 4 ? wisp : halo, a.x, a.y, a.z, Math.cos(A) * f, rnd(-0.4, 1.7), Math.sin(A) * f, rnd(0.3, 0.55), rnd(0.16, 0.34), 1.2); }
     }
   }
+  function unink2(a) { for (const b of a.little) unink(b.m); scene.remove(a.tail); a.tail.material.dispose(); scene.remove(a.glow); a.glow.material.dispose(); }
   // ------------------------------------------------------------------ the Reaper: her bag and its shadow
   const vertex = 'attribute vec2 k; varying vec2 q; varying vec3 w; void main() { q = k; w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
   // the shadow it leaves in the air: nearly black, violet along its outer edge, torn at the end of it
@@ -172,14 +181,14 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
     const a = held.get(p); if (!a) return; if (a.g || a.back || p.c.id === 'kaede') { putGun(p); return; }
     held.delete(p); for (const m of [a.air, a.floor, a.strap]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
     if (a.knife && a.knife.parent) a.knife.parent.remove(a.knife);
-    if (a.sf) for (const h of Object.values(a.sf)) if (h && h.g.parent) h.g.parent.remove(h.g);
+    if (a.ball) { unink(a.ball); a.ball = null; }
   }
   // before a character's own move is worked out: its fingers as that move last left them
   function before(p) { const a = held.get(p); if (a && a.mine) { for (let i = a.mine.length - 1; i >= 0; i--) a.mine[i][0].quaternion.copy(a.mine[i][2]); a.mine.length = 0; } }
   // after it: what is in its hand
-  function update(p, dt) { if (!p.body || !p.acts) return; if (p.c.id === 'kaede' && p.acts.attack_aim) stepGun(p, dt); else if (p.c.id === 'felis' && p.acts.attack_throw1) stepFelis(p); }
+  function update(p, dt) { if (!p.body || !p.acts) return; if (p.c.id === 'kaede' && p.acts.attack_aim) stepGun(p, dt); else if (p.c.id === 'felis' && p.acts.attack_throw1) stepFelis(p, dt); }
   function step(dt) {
-    stepDarts(dt); stepBits(dt);
+    stepBlobs(dt); stepBits(dt);
     for (let i = streaks.length - 1; i >= 0; i--) {
       const s = streaks[i]; s.t += dt;
       if (s.t >= s.T) {                                  // it pops
@@ -197,5 +206,5 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   // where the gun's mouth is, when it is in her hand (her super power comes out of it)
   function muzzle(p, out) { const a = held.get(p); if (!a || !a.g || a.k < 0.5) return false; a.g.updateWorldMatrix(true, false); out.set(a.long, 0.106, 0).applyMatrix4(a.g.matrixWorld); return true; }
   // how much of the gun is in her hand just now
-  return { paint, fx: { bit, grow, makeAir, makeFloor, layFloor, drawAir, N, tex: { bubble, hoop, love, spark, wisp, puff: puffy, ring } }, update, before, step, put, struck, muzzle, bag: (p, dt, camera) => { if (p.acts && p.acts.attack_swing1) stepReaper(p, dt, camera); }, held: (p) => { const a = held.get(p); return a && a.g && a.k > 0.05 ? { k: a.k } : null; }, count: () => ({ darts: darts.length, streaks: streaks.length, bits: bits.length }) };
+  return { paint, fx: { bit, grow, makeAir, makeFloor, layFloor, drawAir, N, tex: { bubble, hoop, love, spark, wisp, puff: puffy, ring } }, update, before, step, put, struck, muzzle, bag: (p, dt, camera) => { if (p.acts && p.acts.attack_swing1) stepReaper(p, dt, camera); }, held: (p) => { const a = held.get(p); return a && a.g && a.k > 0.05 ? { k: a.k } : null; }, count: () => ({ blobs: blobs.length, streaks: streaks.length, bits: bits.length }) };
 }
