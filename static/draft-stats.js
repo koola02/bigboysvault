@@ -59,6 +59,22 @@ export function apply(id, e) {
   if (e && e.roles && e.roles.length) STATS[id].kind = e.roles; for (const k of ['health', 'defense', 'speed']) if (e && e[k] != null) STATS[id][k] = e[k];
 }
 export const gameOwn = (id) => FIRST[id];
+// (the owner, 13 Dec 2026: "Under basic 2nd and super is option to adjust their damage and distance") how far each attack reaches, in map squares (METRE: how many metres one is): where what is thrown can
+// go, how far she leaps, how far his dash goes, how far a blade reaches from the middle of whoever holds it. One that goes nowhere (Taurion grown, all four shadows) isn't here. `LEAST`, `MOST`: what it can be set to, in metres
+export const METRE = 1.36, LEAST = 1, MOST = 60, MOST_NEAR = 20;
+const FARS = {
+  kaede: { basic: 22, second: 24, power: 22 }, russguy: { basic: 1, second: 5.41, power: 21 }, taurion: { basic: 1.6, power: 21 }, yuna: { basic: 22, second: 14, power: 22 }, emissary: { basic: 22, second: 22 },
+  ray: { basic: 22, second: 22, power: 24 }, felis: { basic: 22, second: 27, power: 14 }, reaper: { basic: 1.4, second: 1.9, power: 22 },
+};
+const metres = (n) => Math.round(n * METRE * 10) / 10, setFar = (id, part) => { const v = EDIT[id] && EDIT[id][`${part}Far`]; return v == null ? null : v; };
+export const farOwn = (id, part) => (FARS[id] && FARS[id][part] ? metres(FARS[id][part]) : null);
+export const farOf = (id, part) => (farOwn(id, part) == null ? null : setFar(id, part) ?? farOwn(id, part));
+export const mostFar = (id, part) => (FARS[id][part] < 6 ? MOST_NEAR : MOST);
+// the same in map squares, for the game; `farther`: how much more than the game's own (0: as it always was)
+export const reachOf = (id, part) => { const own = (FARS[id] && FARS[id][part]) || 22, v = farOwn(id, part) == null ? null : setFar(id, part); return v == null ? own : v / METRE; };
+export const farther = (id, part) => reachOf(id, part) - ((FARS[id] && FARS[id][part]) || 22);
+// whose distance a move goes by: the super's, the second attack's or the basic one's
+export const farPart = (mv) => (/^attack_(power|beam|zap)$/.test(mv) ? 'power' : /^attack_(laser|pounce|scratch|reap\d|omni|string|call|orbs|orb\d|grow)$/.test(mv) ? 'second' : 'basic');
 // what one of a character's attacks is said to take, and what a move of theirs really takes: where the owner set a number, every hit of that attack goes with it
 export const damageOf = (id, part) => (EDIT[id] && EDIT[id][part] != null ? EDIT[id][part] : ownOf(id, part));
 export function dealt(id, mv, plus = 0) { if (plus) return dealt(id, mv) * (might(id, SKILLED.has(mv), plus) / might(id, SKILLED.has(mv))); const part = partOf(id, mv), n = own(id, mv); return EDIT[id] && EDIT[id][part] != null && ATTACKS[id] ? (n * EDIT[id][part]) / own(id, ATTACKS[id][part][1]) : n; }

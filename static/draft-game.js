@@ -267,7 +267,7 @@
   function stepOmni(dt, pace) {
     const s = P.omni; s.t += dt; if (s.t >= OMNI.long) { P.face = s.f; endOmni(); return; }
     let n = -1; while (n < OMNI.go.length - 1 && s.t >= OMNI.go[n + 1]) n++;
-    if (n !== s.n) { s.n = n; const w = OMNI.way[n], c = Math.cos(s.f), q = Math.sin(s.f), x = s.x + (w ? (w[0] * c - w[1] * q) * OMNI.far : 0) - P.x, y = s.y + (w ? (w[0] * q + w[1] * c) * OMNI.far : 0) - P.y; s.l = Math.hypot(x, y); s.gone = 0; if (s.l > 0.05) { s.dx = x / s.l; s.dy = y / s.l; P.face = Math.atan2(y, x); } else s.l = 0; }
+    if (n !== s.n) { s.n = n; const w = OMNI.way[n], run = STATS ? STATS.reachOf('russguy', 'second') : OMNI.far, c = Math.cos(s.f), q = Math.sin(s.f), x = s.x + (w ? (w[0] * c - w[1] * q) * run : 0) - P.x, y = s.y + (w ? (w[0] * q + w[1] * c) * run : 0) - P.y; s.l = Math.hypot(x, y); s.gone = 0; if (s.l > 0.05) { s.dx = x / s.l; s.dy = y / s.l; P.face = Math.atan2(y, x); } else s.l = 0; }
     if (n < 0) { P.face = s.f; return; }
     const t = s.t - OMNI.go[n], k = Math.min(1, t / OMNI.dash), far = s.l * (1 - (1 - k) ** 2); if (far > s.gone) { const x = P.x, y = P.y; pace(s.dx, s.dy, far - s.gone); s.gone = far; P.ox = (P.ox || 0) + x - P.x; P.oy = (P.oy || 0) + y - P.y; }
     if (n === 5 && t >= OMNI.turn) P.face = s.f;      // home: round to the way he began
@@ -290,7 +290,7 @@
   const shadesEl = $('dgShades'); let shadesT = null; opt.shade = 0;
   function showShades() {
     const on = armed && P.c.id === 'emissary'; shadesEl.hidden = !on; if (shadesT) shadesT.hidden = !on; skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=2').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=3').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('button', 'dg-shade'); b.type = 'button'; b.setAttribute('aria-label', `${s.name}: ${s.does}`); b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; b.addEventListener('click', () => { opt.shade = i; hear('ui_tap'); showShades(); b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }); shadesEl.append(b); });
@@ -399,7 +399,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=17').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=18').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
@@ -431,7 +431,7 @@
     if (P.pounce) {
       const s = P.pounce, q = s.to.who; s.t += dt; jumpQueued = false; ix = iy = 0; let x = q ? q.x : s.to.x, y = q ? q.y : s.to.y, dx = x - P.x, dy = y - P.y, l = Math.hypot(dx, dy); if (q) { if (s.a == null || l > 1.1) s.a = Math.atan2(dy, dx); dx -= Math.cos(s.a) * SPRING.short; dy -= Math.sin(s.a) * SPRING.short; l = Math.hypot(dx, dy); } else if (l > 0.4) s.a = Math.atan2(dy, dx); if (s.a != null) P.face = s.a;      // straight at them, and facing them all the way
       if (!s.gone) { if (s.t >= SPRING.off) { s.gone = true; P.vz = SPRING.up; P.jumped = true; } }
-      if (s.gone) { const up = P.floor + P.z - WORLD.heightAt(x, y), t = (P.vz + Math.sqrt(Math.max(0, P.vz * P.vz + 2 * GRAV * up))) / GRAV; P.leap = [l > 0.03 ? dx / l : 0, l > 0.03 ? dy / l : 0, l > 0.03 ? Math.min(SPRING.fast, l / Math.max(dt, t)) : 0]; }
+      if (s.gone) { const up = P.floor + P.z - WORLD.heightAt(x, y), t = (P.vz + Math.sqrt(Math.max(0, P.vz * P.vz + 2 * GRAV * up))) / GRAV; P.leap = [l > 0.03 ? dx / l : 0, l > 0.03 ? dy / l : 0, l > 0.03 ? Math.min(Math.max(SPRING.fast, STATS ? STATS.reachOf('felis', 'second') * 1.1 : 0), l / Math.max(dt, t)) : 0]; }
     }
     // (release 154) the samurai: a cut is made with the whole of him. Standing, his feet are in it until the blade has gone by; running, it is a lunge that carries on the way he was going;
     // the heavy attack goes where he aimed; neither goes through whoever is in front of him
@@ -563,10 +563,16 @@
   }
   // what the owner can change about a character (release 176): "Name, Height, Role/s [up to two], Basic attack damage, 2nd attack damage, Super attack, Health, Defense etc"
   const ROLE_NAMES = ['Marksman', 'Mage', 'Support', 'Assassin', 'Fighter', 'Tank'];
+  // (the owner, 13 Dec 2026) the attacks apart from everything else: each of the three with its damage and how far it goes
   function editChar(c) {
     editing = c; $('dgMenu').classList.add('editing');
-    const ch = $('dgChars'), f = el('form', 'dg-form'), s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
-    const field = (label, type, value, more) => { const l = el('label'), i = el('input'); i.type = type; i.value = value; i.required = true; Object.assign(i, more); l.append(el('b', null, label), i); f.append(l); return i; };
+    const ch = $('dgChars'), f = el('form', 'dg-edit'), parts = { stats: el('div', 'dg-form'), attacks: el('div', 'dg-form dg-hits') }, s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
+    let into = parts.stats; const turns = el('div', 'dg-turns'), turn = (k) => { for (const b of turns.children) b.setAttribute('aria-selected', String(b.dataset.part === k)); for (const x in parts) parts[x].hidden = x !== k; ch.scrollTop = 0; }; turns.setAttribute('role', 'tablist');
+    if (atk) for (const [k, label] of [['stats', 'Stats'], ['attacks', 'Attacks']]) { const b = el('button', null, label); b.type = 'button'; b.dataset.part = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => turn(k)); turns.append(b); }
+    f.append(el('h2', null, c.name)); if (atk) f.append(turns); f.append(parts.stats, parts.attacks); turn('stats');
+    // what is filled in wrong, in the part that isn't open: that part opens
+    f.addEventListener('invalid', (e) => { const k = parts.attacks.contains(e.target) ? 'attacks' : 'stats'; if (parts[k].hidden) { turn(k); setTimeout(() => e.target.reportValidity(), 0); } }, true);
+    const field = (label, type, value, more) => { const l = el('label'), i = el('input'); i.type = type; i.value = value; i.required = true; Object.assign(i, more); l.append(el('b', null, label), i); into.append(l); return i; };
     const number = (label, value, min, max) => field(label, 'number', value, { min, max, step: 'any', inputMode: 'decimal', enterKeyHint: 'done' });
     const name = field('Name', 'text', c.name, { maxLength: 40, autocomplete: 'off', enterKeyHint: 'done' });
     const height = field('Height (cm)', 'number', cmOf(c), { min: MIN_CM, max: MAX_CM, step: 1, inputMode: 'numeric', enterKeyHint: 'done' });
@@ -574,17 +580,23 @@
     if (s) {
       const box = el('fieldset', 'dg-roles'), all = ROLE_NAMES.map((r) => { const b = el('button', null, r); b.type = 'button'; b.addEventListener('click', () => { roles = roles.includes(r) ? roles.filter((x) => x !== r) : roles.length < 2 ? [...roles, r] : roles; mark(); }); return b; });
       const mark = () => all.forEach((b, i) => { const on = roles.includes(ROLE_NAMES[i]); b.setAttribute('aria-pressed', String(on)); b.disabled = !on && roles.length >= 2; });
-      box.append(el('legend', null, 'Role (Up To Two)'), ...all); f.append(box); mark();
+      box.append(el('legend', null, 'Role (Up To Two)'), ...all); parts.stats.append(box); mark();
     }
     // [what it is called to the server, its box, what it says now, the game's own]
     const nums = [];
-    if (atk) for (const [k, label] of [['basic', 'Basic Attack Damage'], ['second', 'Second Attack Damage'], ['power', 'Super Attack Damage']]) { if (atk[k][4]) continue; /* nothing it hurts */ const now = STATS.damageOf(c.id, k); nums.push([k, number(atk[k][3] ? `${label} (${atk[k][3]})` : label, now, 0, 999), now, STATS.ownOf(c.id, k)]); }
+    if (atk) for (const [k, label] of [['basic', 'Basic Attack'], ['second', 'Second Attack'], ['power', 'Super Attack']]) {
+      const box = el('fieldset', 'dg-hit'), far = STATS.farOf(c.id, k), top = el('legend', null, label); top.append(el('small', null, atk[k][0])); box.append(top); into = box; parts.attacks.append(box);
+      if (!atk[k][4]) { const now = STATS.damageOf(c.id, k); nums.push([k, number(atk[k][3] ? `Damage (${atk[k][3]})` : 'Damage', now, 0, 999), now, STATS.ownOf(c.id, k)]); }      // (some hurt nobody)
+      if (far != null) nums.push([`${k}Far`, number('Distance (Metres)', far, STATS.LEAST, STATS.mostFar(c.id, k)), far, STATS.farOwn(c.id, k)]);
+      if (atk[k][4] && far == null) box.append(el('p', 'dg-none', 'No Damage Or Distance'));
+    }
+    into = parts.stats;
     if (s) for (const [k, label] of [['health', 'Health (1 To 10)'], ['defense', 'Defense (1 To 10)'], ['speed', 'Speed (1 To 10)']]) nums.push([k, number(label, s[k], 1, 10), s[k], STATS.gameOwn(c.id)[k]]);
     const err = el('p', 'dg-err'); err.hidden = true; err.setAttribute('role', 'alert');
     const no = el('button', 'dg-no', 'Cancel'), yes = el('button', 'dg-yes', 'Save'), row = el('div', 'dg-acts'); no.type = 'button'; yes.type = 'submit'; row.append(no, yes); f.append(err, row); ch.append(f);
     no.addEventListener('click', () => showChars(c));
     f.addEventListener('submit', async (e) => {
-      e.preventDefault(); err.hidden = true; if (s && !roles.length) { err.textContent = 'Pick A Role.'; err.hidden = false; return; } yes.disabled = true;
+      e.preventDefault(); err.hidden = true; if (s && !roles.length) { turn('stats'); err.textContent = 'Pick A Role.'; err.hidden = false; return; } yes.disabled = true;
       const cm = Math.round(Number(height.value)), size = cm === cmOf(c) ? c.size : cm / CM, stats = {}, had = (c.asset && c.asset.stats) || {};
       // only what isn't the game's own is kept
       for (const [k, i, now, own] of nums) { const v = Number(i.value); if (v !== own) stats[k] = v; else if (v === now && had[k] != null) stats[k] = had[k]; }
@@ -602,8 +614,21 @@
     });
     no.focus({ preventScroll: true });
   }
+  // (the owner, 13 Dec 2026: "add an option for admin to switch to a different player while in the game") a photo tapped, and one plays on as them, where one stands
+  function swap(c) {
+    closeMenu(); if (c === me || !adjusts()) return; endOmni(); endVolt(); stopHeal(); closeEmos(); if (view3d) view3d.calm();
+    Object.assign(P, { busy: 0, heavy: 0, poise: false, pounce: null, leap: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, commit: 0, jumped: false, coil: 0 });
+    skillGo = powerGo = skillIn = powerIn = 0; askFor = 0; hopped = false; mode = 'basic'; showArms(); if (net) net.emote('neutral'); pickChar(c);
+  }
+  function showPlay() {
+    const box = $('dgPlay'), grid = el('div', 'dg-grid'); box.textContent = '';
+    CHARS.forEach((c) => { const b = el('button', 'dg-card'); b.type = 'button'; b.dataset.id = c.id; b.setAttribute('aria-pressed', String(c === me)); b.append(portrait(c), el('span', null, c.name)); b.addEventListener('click', () => swap(c)); grid.append(b); }); box.append(grid);
+  }
+  // (the owner, 13 Dec 2026: "This admin menu should only be accessible by the admin and only available in casual game not in the custom games") release 176's characters too
+  const adjusts = () => !!$('dgChars') && place === 'field';
+  const tabTo = (k) => { document.querySelectorAll('.dg-tabs [role="tab"]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === k))); document.querySelectorAll('.dg-panel').forEach((p) => { p.hidden = p.dataset.panel !== k; }); };
   function buildMenu() {
-    if ($('dgChars')) showChars();      // (release 176) the characters are only there for the admins
+    if ($('dgChars')) { const on = adjusts(), tabs = document.querySelector('.dg-tabs'), now = document.querySelector('.dg-tabs [aria-selected="true"]'); tabs.hidden = !on; if (on) { showChars(); showPlay(); } else { $('dgChars').textContent = $('dgPlay').textContent = ''; } tabTo(on ? (now && !tabs.dataset.off ? now.dataset.tab : 'chars') : 'opts'); if (on) delete tabs.dataset.off; else tabs.dataset.off = '1'; }
     const op = $('dgOpts'); op.textContent = '';
     const row = (label, s) => { const r = el('div', 'dg-opt'); r.append(el('b', null, label), s); op.append(r); };
     row('Sound', seg([[true, 'On'], [false, 'Off']], () => opt.sound, (v) => { opt.sound = v; if (sound) sound.changed(); }));      // (release 118)
@@ -620,10 +645,7 @@
   function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
-  document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => {
-    document.querySelectorAll('.dg-tabs [role="tab"]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
-    document.querySelectorAll('.dg-panel').forEach((p) => { p.hidden = p.dataset.panel !== t.dataset.tab; });
-  }));
+  document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => tabTo(t.dataset.tab)));
 
   function pickChar(c) {
     me = c; P.c = c; keep(); $('dgFail').hidden = true;
@@ -724,6 +746,7 @@
     const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
     opt.hands = padId != null || atk.id != null; const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
+    opt.part = holds === 'power' || (mode === 'power' && askFor > 0) || (P.c.id === 'ray' && hot()) ? 'power' : holds === 'skill' || (mode === 'skill' && askFor > 0) || P.orbs || (view3d && view3d.lasing()) ? 'second' : 'basic';      // whose distance the mark goes by
     opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (holds === 'power' || !!FLIES[P.c.id]);
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('pal', view3d.onPal()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
@@ -754,7 +777,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=122'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=124'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

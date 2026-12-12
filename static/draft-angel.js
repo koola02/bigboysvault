@@ -17,7 +17,7 @@ export const STRING = { fire: 0.3, catch: 0.6, tight: 0.95, pull: 1, end: 1.85, 
 export const SEND = { at: 0.72, busy: 1.35, secs: 5, heal: 12, left: 0.2, range: 22 };
 
 // figure: another of her, for the angel; move: plays its one move and lets its hair fly; prey: whom the string goes for; goal: whom the angel goes to; me: this game's own player
-export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, feet, inside, figure, move, prey = () => null, goal = () => null, me = () => null, foes = () => [], warm = () => {}, onTouch = () => {}, onCatch = () => {}, onMend = () => {}, onSlow = () => {}, onNoise = () => {} }) {
+export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, feet, inside, figure, move, prey = () => null, goal = () => null, me = () => null, foes = () => [], warm = () => {}, onTouch = () => {}, onCatch = () => {}, onMend = () => {}, onSlow = () => {}, onNoise = () => {}, reach = () => STRING.range }) {
   const V = () => new THREE.Vector3(), v = V(), u = V(), w = V(), q = new THREE.Quaternion(), M = new THREE.Matrix4();
   const mid = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
   // ------------------------------------------------------------------ the pictures
@@ -178,7 +178,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
       for (let i = 1; i <= 14; i++) { const y = i / 14; put1(c, gR.x - dx * 0.05 * y + dz * (0.018 + 0.02 * Math.sin(y * 5 + t * 14) * y), gR.y - 0.3 * size * y * k, gR.z - dz * 0.05 * y - dx * 0.018, HAND * (1 - 0.9 * y)); }
       layCord(c, 0.9); if (Math.random() < dt * 26) bit(STAR, gR.x + rnd(-0.1, 0.1), gR.y + rnd(-0.18, 0.04), gR.z + rnd(-0.1, 0.1), 0, 0.15, 0, rnd(0.25, 0.45), rnd(0.05, 0.1), { spin: 3 }); return;
     }
-    if (!s.to) { s.to = V(); if (!q1) { sD.copy(aim(p)).sub(gR); const l = sD.length() || 1; s.to.copy(gR).addScaledVector(sD, Math.min(l, T.range) / l); } bit(GLOW, gR.x, gR.y, gR.z, 0, 0, 0, 0.16, 0.2, { to: 0.6 }); bit(STAR, gR.x, gR.y, gR.z, 0, 0, 0, 0.24, 0.15, { to: 0.5, spin: 4 }); }
+    if (!s.to) { s.to = V(); if (!q1) { sD.copy(aim(p)).sub(gR); const l = sD.length() || 1; s.to.copy(gR).addScaledVector(sD, Math.min(l, reach(p)) / l); } bit(GLOW, gR.x, gR.y, gR.z, 0, 0, 0, 0.16, 0.2, { to: 0.6 }); bit(STAR, gR.x, gR.y, gR.z, 0, 0, 0, 0.24, 0.15, { to: 0.5, spin: 4 }); }
     const k = mid((t - T.fire) / (T.catch - T.fire)), held = soft(0.5, 0.68, t) * (1 - soft(T.end, T.end + 0.08, t)), tight = soft(T.catch, T.tight, t), round = mid((t - T.catch) / (T.tight - 0.08 - T.catch));
     // where it meets them: the side of them it goes past, then round and round, up from their hips to their ribs, over their arms
     let R = 0.3, th0 = 0; if (q1) {

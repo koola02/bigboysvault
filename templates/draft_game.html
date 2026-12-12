@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Vault War · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=40">
+<link rel="stylesheet" href="/static/draft-game.css?v=41">
 <link rel="stylesheet" href="/static/draft-lobby.css?v=7">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
@@ -53,13 +53,15 @@
         <h1 id="dgMenuT">Menu</h1>
         <button type="button" class="dg-done" id="dgDone">Done</button>
       </div>
-      {#- (release 176) the characters' names, heights, roles and numbers: for the admins -#}
+      {#- (release 176) the characters' names, heights, roles and numbers: for the admins, in the casual game only (static/draft-game.js) -#}
       {% if admin %}
       <div class="dg-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="chars" aria-selected="true">Characters</button>
+        <button type="button" role="tab" data-tab="chars" aria-selected="true">Adjust Characters</button>
+        <button type="button" role="tab" data-tab="play" aria-selected="false">Switch Character</button>
         <button type="button" role="tab" data-tab="opts" aria-selected="false">Options</button>
       </div>
       <div class="dg-panel" id="dgChars" data-panel="chars"></div>
+      <div class="dg-panel" id="dgPlay" data-panel="play" hidden></div>
       {% endif %}
       <div class="dg-panel" id="dgOpts" data-panel="opts"{% if admin %} hidden{% endif %}></div>
       {#- (release 125) Russ Guy1's clothes and sword: their makers must be named -#}
@@ -67,6 +69,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=128"></script>
+<script src="/static/draft-game.js?v=130"></script>
 </body>
 </html>

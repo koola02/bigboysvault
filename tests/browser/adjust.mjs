@@ -1,0 +1,53 @@
+// The admins' own part of the game's menu: there in the casual game only, not in the lobby or in a custom match, and never for anybody else;
+// a character's stats and their three attacks apart, each attack with its damage and how far it goes, kept, and played by at once; and playing on as somebody else.
+//
+//   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/adjust.mjs http://127.0.0.1:3000 [a folder for pictures]
+//
+// Needs what smoke.mjs needs. Puts back what it changes. Ends with code 1 when any check fails.
+import puppeteer from 'puppeteer-core';
+
+const BASE = (process.argv[2] || 'http://localhost:3000').replace(/\/+$/, ''), host = new URL(BASE).hostname, OUT = process.argv[3];
+if (!/^(localhost|127\.0\.0\.1)$/.test(host)) { console.error('Only for a local copy.'); process.exit(2); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), errs = []; let bad = 0;
+const say = (ok, what, got = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${got}`); };
+const b = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new',
+  args: ['--ignore-gpu-blocklist', '--enable-gpu', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
+try {
+  const p = await b.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' });
+  const E = (f, x) => p.evaluate(f, x), up = async () => { await p.waitForFunction(() => window.__dg && window.__dg.view3d && window.__dg.ui && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 }); await sleep(1500); };
+  const view = (w, h, m) => p.setViewport({ width: w, height: h, isMobile: !!m, hasTouch: !!m, deviceScaleFactor: m ? 2 : 1 }), shot = async (n) => { if (OUT) { await sleep(400); await p.screenshot({ path: `${OUT}/${n}.png` }); } };
+  const load = async (q) => { await p.goto(`${BASE}/arcade/draft-game?${q}`); await up(); }, menu = async () => { await E(() => document.getElementById('dgSelect').click()); await sleep(300); }, done = () => E(() => document.getElementById('dgDone').click());
+  const tabs = () => E(() => { const t = document.querySelector('.dg-tabs'); return t && t.getClientRects().length ? [...t.children].map((x) => x.textContent).join() : 'none'; }), open = () => E(() => [...document.querySelectorAll('.dg-panel')].filter((x) => x.getClientRects().length).map((x) => x.id).join());
+  await view(1280, 720); await load('field'); await E(() => { window.__dg.enemy.step = () => null; });
+  await menu(); say(await tabs() === 'Adjust Characters,Switch Character,Options', 'the casual game: the admin tabs', await tabs()); say(await open() === 'dgChars', 'and the characters open', await open()); await shot('pc_list');
+  const card = (box, id) => E(([box, id]) => document.querySelector(`#${box} .dg-card[data-id="${id}"]`).click(), [box, id]), part = (k) => E((k) => document.querySelector(`.dg-turns [data-part="${k}"]`).click(), k);
+  const form = () => E(() => [...document.querySelectorAll('.dg-form')].filter((x) => x.getClientRects().length).map((f) => [...f.querySelectorAll('fieldset')].map((s) => s.querySelector('legend').firstChild.textContent + ': ' + ([...s.querySelectorAll('label')].map((l) => l.querySelector('b').textContent + ' ' + l.querySelector('input').value).join(', ') || [...s.querySelectorAll('p, button')].map((x) => x.textContent).join(', '))).concat([...f.querySelectorAll(':scope > label')].map((l) => l.querySelector('b').textContent + ' ' + l.querySelector('input').value)).join(' | ')).join(' || '));
+  for (const id of await E(() => window.__dg.CHARS.map((c) => c.id))) { await card('dgChars', id); await part('attacks'); console.log('    ', id, await form()); await E(() => document.querySelector('.dg-no').click()); }
+  await card('dgChars', 'kaede'); const stats = await form(); await shot('pc_stats'); say(/Health/.test(stats) && !/Damage|Distance/.test(stats), 'the stats have no attacks among them', stats); await part('attacks'); const hits = await form(); await shot('pc_attacks');
+  say(/^Basic Attack: Damage [\d.]+, Distance \(Metres\) 29.9 \| Second Attack: Damage [\d.]+, Distance \(Metres\) 32.6 \| Super Attack: Damage [\d.]+, Distance \(Metres\) 29.9$/.test(hits), 'each attack: its damage and how far', hits);
+  for (const [n, w, h] of [['land', 844, 390], ['tall', 390, 844], ['small', 667, 375]]) { await view(w, h, 1); await sleep(500); await load('field'); await E(() => { window.__dg.opt.screen = innerWidth > innerHeight ? 'landscape' : 'portrait'; dispatchEvent(new Event('resize')); }); await menu(); await shot(`${n}_list`); await card('dgChars', 'kaede'); await part('attacks'); await shot(`${n}_attacks`); const over = await E(() => { const c = document.getElementById('dgChars'); return [c.scrollWidth - c.clientWidth, c.scrollHeight - c.clientHeight]; }); say(over[0] <= 0, `${n}: nothing wider than the screen`, over.join()); await part('stats'); await shot(`${n}_stats`); await E(() => document.querySelector('.dg-no').click()); await E(() => document.querySelector('[data-tab="play"]').click()); await shot(`${n}_switch`); }
+  await view(1280, 720); await sleep(500); await load('field'); await menu(); await card('dgChars', 'kaede'); await part('attacks'); const type = (k, i, v) => E(([k, i, v]) => { const x = document.querySelectorAll('.dg-hit')[k].querySelectorAll('input')[i]; x.value = v; }, [k, i, v]), save = async () => { await E(() => document.querySelector('.dg-yes').click()); await sleep(1200); };
+  // a number it can't play with: the part it is in opens, and nothing is kept
+  await type(0, 1, 500); await part('stats'); await save(); say(/Basic Attack/.test(await form()), 'too far: says so, where it is'); await type(0, 1, 12); await type(0, 0, 7); await type(2, 1, 40); await save();
+  say(await E(() => !!document.querySelector('#dgChars .dg-grid')), 'kept', await E(() => (document.querySelector('.dg-err') || {}).textContent || ''));
+  const now = () => E(async () => { const src = document.querySelector('script[src*="draft-game.js"]').src, v = /draft-stats\.js\?v=(\d+)/.exec(await (await fetch(src)).text())[1], m = await import(`/static/draft-stats.js?v=${v}`); return [m.damageOf('kaede', 'basic'), m.farOf('kaede', 'basic'), m.farOf('kaede', 'second'), m.farOf('kaede', 'power')].join(); });
+  say(await now() === '7,12,32.6,40', 'the game goes by it at once', await now()); await load('field'); say(await now() === '7,12,32.6,40', 'and after loading again', await now());
+  // playing on as somebody else, where one stands
+  await E(() => { window.__dg.enemy.step = () => null; Object.assign(window.__dg.P, { x: 20, y: 40 }); });
+  for (const id of ['emissary', 'ray', 'russguy', 'taurion', 'felis', 'yuna', 'reaper', 'kaede']) {
+    await menu(); await E(() => document.querySelector('[data-tab="play"]').click()); if (id === 'emissary') await shot('pc_switch'); await card('dgPlay', id); await p.waitForFunction((id) => { const q = window.__dg.view3d.person(); return q && q.c.id === id && q.model; }, { timeout: 60000 }, id).catch(() => {}); await sleep(500);
+    const at = await E(() => { const g = window.__dg, q = g.view3d.person(); return [q.c.id, g.P.x.toFixed(1), g.P.y.toFixed(1), document.getElementById('dgMenu').hidden, document.getElementById('dgAttack').hidden, document.getElementById('dgSkill').hidden, g.place]; }); say(at.join() === `${id},20.0,40.0,true,false,false,field`, `now ${id}, in the same place`, at.join());
+    for (const k of ['dgSkill', 'dgAttack', 'dgPower']) { await E((k) => { const e = document.getElementById(k), o = { bubbles: true, cancelable: true, pointerId: 7, clientX: 5, clientY: 5 }; e.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => e.dispatchEvent(new PointerEvent('pointerup', o)), 60); }, k); await sleep(k === 'dgPower' ? 500 : 1300); }      // (in the middle of an attack, on to the next)
+    await E(() => Object.assign(window.__dg.P, { x: 20, y: 40 }));
+  }
+  // back as it was
+  await sleep(1500); await menu(); await E(() => document.querySelector('[data-tab="chars"]').click()); await card('dgChars', 'kaede'); await part('attacks'); const was = await E(async () => { const t = await (await fetch(document.querySelector('script[src*="draft-game.js"]').src)).text(), m = await import(`/static/draft-stats.js?v=${/draft-stats\.js\?v=(\d+)/.exec(t)[1]}`); return [m.ownOf('kaede', 'basic'), m.farOwn('kaede', 'basic'), m.farOwn('kaede', 'power')]; }); await type(0, 0, was[0]); await type(0, 1, was[1]); await type(2, 1, was[2]); await save(); say(await E(() => JSON.stringify(window.__dg.CHARS.find((c) => c.id === 'kaede').asset.stats)) === '{}', 'put back, nothing kept'); await done();
+  // not in the lobby, not in a custom match
+  await E(() => window.__dg.go('lobby')); await p.waitForFunction(() => window.__dg.place === 'lobby', { timeout: 60000 }); await sleep(1500); await E(() => window.__dg.ui.open('chars')); await sleep(500); await E(() => document.querySelector('[data-settings]').click()); await sleep(400); say(await tabs() === 'none' && await open() === 'dgOpts', 'the lobby: only the options', `${await tabs()} ${await open()}`); await done();
+  await E(() => window.__dg.go('m77')); await p.waitForFunction(() => window.__dg.place === 'm77', { timeout: 60000 }); await sleep(1500); await menu(); say(await tabs() === 'none' && await open() === 'dgOpts', 'a custom match: only the options', `${await tabs()} ${await open()}`); await shot('pc_custom'); await done();
+  await E(() => window.__dg.go('field')); await p.waitForFunction(() => window.__dg.place === 'field', { timeout: 60000 }); await sleep(1000); await menu(); say(await open() === 'dgChars', 'back in the casual game they are there again', await open());
+  // nobody else
+  const q = await (await b.createBrowserContext()).newPage(); await q.goto(`${BASE}/arcade/draft-game?field`); say(await q.evaluate(() => !document.getElementById('dgChars') && !document.getElementById('dgPlay')), 'somebody who is no admin gets none of it'); say(await q.evaluate(async () => (await fetch('/arcade/draft-game/person', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"id":"kaede","name":"X","size":1.2}' })).status) === 403, 'and the server refuses them');
+  say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
+} catch (e) { bad++; console.log('STOPPED', e.message, errs); } finally { await b.close(); }
+process.exit(bad ? 1 : 0);

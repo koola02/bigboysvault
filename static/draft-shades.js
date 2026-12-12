@@ -5,7 +5,7 @@
 //   her super: all four at once, 90 health each, hitting a little harder, on their own for 10 seconds; meanwhile her fan is bigger, darker and hits harder.
 // Each player's game moves its own shadows and says where they are (static/draft-net.js); the others' games show them, and say when they hit one.
 const WHO = 'emissary', TAU = Math.PI * 2;
-const FAR = 22;      // the furthest her fan goes
+const FAR = 22;      // the furthest her fan goes, unless the admins set it (draft-stats.js FARS)
 export const THROW = { attack_fan: { fire: 0.38, busy: 0.9, hits: 5, mark: 10 } };
 export const CALL = { at: 0.5, busy: 0.85, secs: 7, hp: 80 }, ALL = { at: 0.75, busy: 1.35, secs: 10, hp: 90, more: 1.2, fan: 1.6 };
 // her four shadows. run: map squares a second; reach: how near it must come; hits: [seconds into the move, damage, how far it reaches, how wide (radians, 7: all round)]; rest: between attacks.
@@ -19,7 +19,7 @@ export const SHADES = [
   { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 3.06, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
   { id: 'shade_monk', code: 'm', name: 'Dark Monk', does: 'Fast Blows, Stays Close', size: 1.42, stride: 1.47, walk: 0.7, run: 4.8, reach: 0.95, rest: 0.05, acts: [{ mv: 'attack_palm', hits: [[0.27, 5, 1.3, 1.2], [0.5, 8, 1.3, 1.2]], fx: [[0.26, 'palm_ring', 0.55, 0.85], [0.49, 'streak', 0.6, 0.9]] }] } ];
 
-export function createShades({ THREE, scene, renderer, aim, land, drop, feet, inside, low, sees, foes, person, away, draw, stepCycle, bounds, onTouch = () => {}, onNoise = () => {}, version = 1 }) {
+export function createShades({ THREE, scene, renderer, aim, land, drop, feet, inside, low, sees, foes, person, away, draw, stepCycle, bounds, onTouch = () => {}, onNoise = () => {}, version = 1, reach = () => FAR }) {
   const V = () => new THREE.Vector3(), v = V(), u = V(), mid = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
   const pic = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   // ------------------------------------------------------------------ smoke: all of it one drawing, however many puffs there are
@@ -84,7 +84,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   function palm(p, out) { const b = p.fanM || p.body.getObjectByName('hand_R'); if (!b) return waist(p, out); b.updateWorldMatrix(true, false); return b.getWorldPosition(out); }
   function toss(p) {
     const K = THROW[p.hit.mv], from = V(), m = aim(p), to = V().copy(m), f = m.foot, dark = strong(p); palm(p, from); to.y = Math.max(to.y, (f ? land(f.x, f.z) : -1e9) + 0.6);
-    const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = mid(L, 2.4, FAR); if (L !== l) { if (L > l) to.y = from.y; to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
+    const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = mid(L, 2.4, Math.max(2.4, reach(p))); if (L !== l) { if (L > l) to.y = from.y; to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
     const wide = mid(l * 0.2, 0.7, 1.7), T = mid((l * 2 + wide * 2.6) / 18, 0.7, 2.2); of(p).out++;
     flying.push({ p, g: bigFan(p, dark), r: ribbon(dark ? GLARE : new THREE.Color(0xf4f6ff), dark ? INK : new THREE.Color(0x8d93a8), dark ? 0.9 : 0.6), dark, size: p.size * (dark ? 1.35 : 0.85), from, to, dx: dx / L, dz: dz / L, wide, T, t: 0, pos: from.clone(), was: from.clone(), hits: new Map(), marked: new Set(), back: null, a: 0, lift: 0, K }); onNoise(dark ? 'swing_heavy_1' : 'swing_light_2', from.x, from.z, 0.9);
   }

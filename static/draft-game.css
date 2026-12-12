@@ -76,7 +76,7 @@ html.dg-zoomed .dg, html.dg-zoomed .dg *, html.dg-zoomed .dg-3d canvas { touch-a
 .dg-tabs { display: flex; gap: 6px; padding: 6px 16px 10px; overflow-x: auto; scrollbar-width: none; }
 .dg-tabs button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: #1f2740; color: #c9cfdd; font: 700 .9375rem/1 system-ui, sans-serif; cursor: pointer; }
 .dg-tabs button[aria-selected="true"] { background: #3a63c9; color: #fff; }
-.dg-menu-top, .dg-tabs { flex: none; }
+.dg-menu-top, .dg-tabs { flex: none; } .dg-tabs[hidden] { display: none; }
 .dg-panel { flex: 0 1 auto; min-height: 0; padding: 0 16px 16px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 .dg-panel[hidden] { display: none; }
 .dg-credit { flex: none; margin: 0; padding: 8px 16px 12px; border-top: 1px solid var(--line); color: #9aa3b8; font: 500 .75rem/1.4 system-ui, sans-serif; }
@@ -88,8 +88,13 @@ html.dg-zoomed .dg, html.dg-zoomed .dg *, html.dg-zoomed .dg-3d canvas { touch-a
 .dg-person .dg-card { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dg-face { display: block; width: 100%; max-width: 150px; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #dfe6ea; }
 .dg-menu.editing { place-items: start center; }
-.dg-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; width: min(640px, 100%); margin: 0 auto; }
-.dg-roles, .dg-form .dg-err, .dg-form .dg-acts { grid-column: 1 / -1; }
+/* (the owner, 13 Dec 2026) the stats and the attacks, each on its own; the three attacks side by side where there is room */
+.dg-edit { width: min(760px, 100%); margin: 0 auto; } .dg-edit h2 { margin: 0 0 8px; font: 800 1.125rem/1.2 system-ui, sans-serif; }
+.dg-turns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; padding: 4px; border-radius: 999px; background: #0d1220; } .dg-turns button { min-height: 44px; border: 0; border-radius: 999px; background: none; color: #c9cfdd; font: 800 1rem/1 system-ui, sans-serif; cursor: pointer; } .dg-turns button[aria-selected="true"] { background: #3a63c9; color: #fff; }
+.dg-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; } .dg-form[hidden] { display: none; } .dg-edit > .dg-err, .dg-edit > .dg-acts { margin-top: 14px; }
+.dg-form.dg-hits { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: stretch; } .dg-hit { display: grid; align-content: start; gap: 10px; min-width: 0; margin: 0; padding: 10px 14px 14px; border: 1px solid var(--line); border-radius: 16px; background: #1c2338; }
+.dg-hit legend { padding: 0 6px; font-weight: 800; color: var(--gold); } .dg-hit legend small { display: block; margin-top: 2px; color: #c9cfdd; font-weight: 600; font-size: .8125rem; } .dg-none { margin: 0; color: #9aa3b6; font-weight: 600; }
+.dg-roles { grid-column: 1 / -1; }
 .dg-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; } .dg-roles legend { padding: 0 0 6px; font-weight: 700; }
 .dg-roles button { min-height: 44px; border: 0; border-radius: 999px; background: #1f2740; color: #c9cfdd; font: 700 .9375rem/1 system-ui, sans-serif; cursor: pointer; } .dg-roles button[aria-pressed="true"] { background: var(--gold); color: var(--ink); } .dg-roles button:disabled { opacity: .4; }
 .dg-form label { display: grid; gap: 4px; }
@@ -103,7 +108,7 @@ html.dg-zoomed .dg, html.dg-zoomed .dg *, html.dg-zoomed .dg-3d canvas { touch-a
 .dg-err { margin: 0; color: #ffb4a8; font-weight: 700; }
 .dg-err[hidden] { display: none; }
 html.dg-short .dg-menu.editing .dg-menu-top { padding: 4px 16px 2px; }
-html.dg-short .dg-form { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 12px; width: 100%; } html.dg-short .dg-form label { grid-column: span 2; gap: 2px; font-size: .875rem; } html.dg-short .dg-form label:nth-of-type(-n+2) { grid-column: span 3; } html.dg-short .dg-form input, html.dg-short .dg-acts button { min-height: 44px; } html.dg-short .dg-roles { grid-template-columns: repeat(6, 1fr); } html.dg-short .dg-roles legend { padding: 0 0 2px; font-size: .875rem; }
+html.dg-short .dg-form { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 12px; } html.dg-short .dg-edit { width: 100%; } html.dg-short .dg-edit h2 { display: none; } html.dg-short .dg-turns { margin-bottom: 8px; padding: 2px; } html.dg-short .dg-turns button { min-height: 40px; } html.dg-short .dg-edit > .dg-acts { margin-top: 10px; } html.dg-short .dg-form.dg-hits { grid-template-columns: repeat(3, minmax(0, 1fr)); } html.dg-short .dg-hit { padding: 4px 10px 10px; gap: 6px; } html.dg-short .dg-form.dg-hits .dg-hit label { grid-column: auto; } html.dg-short .dg-form label { grid-column: span 2; gap: 2px; font-size: .875rem; } html.dg-short .dg-form > label:nth-of-type(-n+2) { grid-column: span 3; } html.dg-short .dg-form input, html.dg-short .dg-acts button { min-height: 44px; } html.dg-short .dg-roles { grid-template-columns: repeat(6, 1fr); } html.dg-short .dg-roles legend { padding: 0 0 2px; font-size: .875rem; }
 .dg-card[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--gold); background: #242c45; }
 .dg-card small { color: #9aa3b6; font-weight: 600; }
 .dg-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
