@@ -53,7 +53,10 @@ export function createEmissary({ THREE }) {
     if (!p.body) return; let s = all.get(p); if (!s || s.of !== p.body) { s = build(p); s.of = p.body; all.set(p, s); }
     if (camera) sides(s, p, camera);
     dt = Math.min(dt, 0.1); s.t += dt; p.body.updateMatrixWorld(true); p.body.getWorldScale(sc); const k = s.k = sc.x;
-    const at = v.setFromMatrixPosition(s.by.hips.matrixWorld), jumped = s.first || at.distanceTo(s.last) > 1.4 * Math.max(1, dt * 20); s.last.copy(at); s.first = false;
+    const at = v.setFromMatrixPosition(s.by.hips.matrixWorld), jumped = s.first || at.distanceTo(s.last) > 1.4 * Math.max(1, dt * 20), dy = s.first ? 0 : at.y - s.last.y, top = 2.6 * k * dt, hop = dy - Math.max(-top, Math.min(top, dy)); s.last.copy(at); s.first = false;
+    // up or down a step in one go: the cloth goes with her, it isn't left behind at the old height (her legs never show through the skirt on stairs and stones)
+    if (hop && !jumped) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) { c.x[j].y += hop; c.t[j].y += hop; }
+    u.setFromMatrixColumn(p.body.matrixWorld, 2); const fl = Math.hypot(u.x, u.z) || 1, fx = u.x / fl, fz = u.z / fl;      // the way she faces
     // where her body carries each joint now
     for (const c of s.chains) { c.root.setFromMatrixPosition(c.bones[0].matrixWorld); c.bones.forEach((b, j) => { c.q0[j].copy(b.quaternion); c.was[j].copy(c.t[j]); c.t[j].copy(c.end[j]).applyMatrix4(b.matrixWorld); if (jumped) { c.was[j].copy(c.t[j]); c.x[j].copy(c.t[j]); c.v[j].set(0, 0, 0); } c.tv[j].subVectors(c.t[j], c.was[j]).multiplyScalar(dt > 1e-4 ? 1 / dt : 0); }); }
     for (const l of [...s.legs, ...s.arms]) { l.p.setFromMatrixPosition(l.a.matrixWorld); l.q.setFromMatrixPosition(l.b.matrixWorld); }
@@ -71,6 +74,8 @@ export function createEmissary({ THREE }) {
       for (const c of s.chains) if (c.o.near && (c.l || c.r)) for (let j = 0; j < c.bones.length; j++) { u.set(0, 0, 0); let m = 0; for (const b of [c.l, c.r]) if (b && b.x[j]) { u.add(b.x[j]).sub(b.t[j]); m++; } if (!m) continue; u.multiplyScalar(1 / m).sub(c.x[j]).add(c.t[j]); c.x[j].addScaledVector(u, c.o.near * 0.12); }
       for (const c of s.chains) { const o = c.o; let a = c.root; for (let j = 0; j < c.bones.length; j++) { const X = c.x[j];
         if (o.legs || o.arms) for (const l of o.arms ? s.arms : s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
+        // she stops dead and her skirt swings on, but not out past her own legs: ahead of its place it goes a hand's breadth at most (behind her it trails as it likes)
+        if (o.legs) { const T = c.t[j], a1 = (X.x - T.x) * fx + (X.z - T.z) * fz, m = 0.06 * k; if (a1 > m) { X.x -= (a1 - m) * fx; X.z -= (a1 - m) * fz; const b = (c.v[j].x - c.tv[j].x) * fx + (c.v[j].z - c.tv[j].z) * fz; if (b > 0) { c.v[j].x -= b * fx; c.v[j].z -= b * fz; } } }
         // as long as it is
         d0.subVectors(X, a); const L = d0.length() || 1e-6; X.copy(a).addScaledVector(d0, (c.len[j] * k) / L); a = X; } }
     }
