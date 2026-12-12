@@ -1,5 +1,5 @@
 // Yuna's second attack and her super, with two players in two browsers on a local copy of the site:
-//   her string leaves the other player exactly halfway, and both games agree on where;
+//   her string brings the other player all the way, to a step in front of her, from near and from far, and both games agree on where;
 //   her angel takes 80% of an enemy's speed for 5 seconds, and gives a team mate 60 health over 5 seconds.
 //
 //   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/yuna.mjs http://127.0.0.1:3000
@@ -30,8 +30,13 @@ try {
   const [X, Y] = await A.evaluate((D) => { const W = window.__dg.WORLD; let best = null; for (let y = 34; y < 70; y++) for (let x = 8; x < 60; x++) { if (Math.hypot(x - 32.2, y - D - 23.4) < 12) continue; let lo = 9, hi = -9; for (let i = -1; i <= 13; i++) for (let j = -2; j <= 2; j++) { const v = W.heightAt(x + j * 0.9, y - i * 0.5); lo = Math.min(lo, v); hi = Math.max(hi, v); } if (hi - lo < 0.25 && (!best || hi - lo < best[2])) best = [x, y, hi - lo]; } return best; }, D);
   const ready = async (side) => { await put(A, X, Y, 0, side); await put(B, X, Y - D, Math.PI, side); await sleep(1800); };
 
-  await ready(''); say(/\bon\b/.test(await aim()), 'the mark on an enemy', await aim()); let t0 = Date.now(); await tap(A, 'dgSkill'); await sleep(4500);
-  { const a = (await since(A, t0)).pop(), c = (await since(B, t0)).pop(), mine = Math.hypot(a.x - c.x, a.y - c.y), hers = Math.hypot(a.x - a.o[0], a.y - a.o[1]); say(Math.abs(mine - D / 2) < 0.01, `pulled from ${D} to half of it, in their own game`, mine.toFixed(3)); say(Math.abs(hers - D / 2) < 0.03, 'and as Yuna sees it', hers.toFixed(3)); }
+  const STEP = 0.75;
+  for (const far of [D, 12]) {
+    if (far !== D) await sleep(12500);      // (the string is ready again after 15 seconds)
+    await put(A, X, Y, 0, ''); await put(B, X, Y - far, Math.PI, ''); await sleep(1800); say(/\bon\b/.test(await aim()), `the mark on an enemy ${far} away`, await aim()); const t0 = Date.now(); await tap(A, 'dgSkill'); await sleep(4500);
+    const a = (await since(A, t0)).pop(), c = (await since(B, t0)).pop(), mine = Math.hypot(a.x - c.x, a.y - c.y), hers = Math.hypot(a.x - a.o[0], a.y - a.o[1]); say(Math.abs(mine - STEP) < 0.02, `pulled from ${far} all the way to a step in front of her, in their own game`, mine.toFixed(3)); say(Math.abs(hers - STEP) < 0.04, 'and as Yuna sees it', hers.toFixed(3));
+  }
+  let t0;
 
   await ready(''); await B.keyboard.down('a'); t0 = Date.now(); await tap(A, 'dgPower'); await sleep(2500); await B.keyboard.up('a'); await B.keyboard.down('d'); await sleep(6500); await B.keyboard.up('d');
   { const r = await since(B, t0), on = r.filter((q) => q.drag > 0), v = r.slice(6).map((q, i) => [q.drag, (Math.hypot(q.x - r[i].x, q.y - r[i].y) * 1000) / (q.t - r[i].t)]), med = (l) => l.sort((x, y) => x - y)[l.length >> 1], free = med(v.filter((q) => !q[0] && q[1] > 0.5).map((q) => q[1])), held = med(v.filter((q) => q[0] > 0.3 && q[0] < 4.6).map((q) => q[1])), secs = on.length ? (on[on.length - 1].t - on[0].t) / 1000 : 0;

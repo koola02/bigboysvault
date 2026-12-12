@@ -399,7 +399,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=16').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=17').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
@@ -457,7 +457,7 @@
     P.drag = Math.max(0, (P.drag || 0) - dt); if (P.drag > 0) sp *= Math.min(1, P.dragTo / (P.caught > 0 ? P.left || 0.5 : P.slow > 0 && STATS ? STATS.SLOWED : 1));      // by Yuna's angel: a fifth of it left, whatever else holds them
     if (P.push) { const k = 1 - Math.exp(-7 * dt), mx = P.push[0] * k, my = P.push[1] * k, n = Math.max(1, Math.ceil(Math.hypot(mx, my) / 0.08)); for (let i = 0; i < n; i++) settle(P.x + mx / n, P.y + my / n); P.push[0] -= mx; P.push[1] -= my; if (Math.hypot(...P.push) < 0.03) P.push = null; }      // (release 134) thrown back
     // on Yuna's string (static/draft-3d.js hauls): along the way worked out there, stumbling after it, facing her
-    const hauled = !!P.haul && P.haul.t < P.haul.go; if (P.haul) { const s = P.haul, ox = P.x, oy = P.y; s.t += dt; const k = Math.min(1, s.t / s.go), e = k * k * (3 - 2 * k), w = s.way; pace(w.x0 + (w.x1 - w.x0) * e - P.x, w.y0 + (w.y1 - w.y0) * e - P.y, 1); if (Math.hypot(w.x1 - w.x0, w.y1 - w.y0) > 0.05) P.face = Math.atan2(w.y1 - w.y0, w.x1 - w.x0); s.v = Math.hypot(P.x - ox, P.y - oy); stepCycle(P, s.v, true, dt); s.v /= Math.max(dt, 1e-3); ix = iy = 0; if (k >= 1) P.haul = null; }
+    const hauled = !!P.haul && P.haul.t < P.haul.go; if (P.haul) { const s = P.haul, ox = P.x, oy = P.y; s.t += dt; const k = Math.min(1, s.t / s.go), e = k * k * (3 - 2 * k), w = s.way; pace(w.x0 + (w.x1 - w.x0) * e - P.x, w.y0 + (w.y1 - w.y0) * e - P.y, 1); if (Math.hypot(w.x1 - w.x0, w.y1 - w.y0) > 0.05) P.face = Math.atan2(w.y1 - w.y0, w.x1 - w.x0); s.v = Math.hypot(P.x - ox, P.y - oy); stepCycle(P, Math.min(s.v, 9 * dt), true, dt); s.v /= Math.max(dt, 1e-3); ix = iy = 0; if (k >= 1) P.haul = null; }
     const moving = ix || iy;
     if (moving) {
       const ox = P.x, oy = P.y; P.face = Math.atan2(iy, ix);
@@ -754,7 +754,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=121'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=122'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

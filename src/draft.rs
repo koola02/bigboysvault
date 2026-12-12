@@ -239,6 +239,8 @@ const PEOPLE: [(&str, &str); 8] = [
 const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
 const PEOPLE_V: u32 = 52;
+/// The menu pictures go by their own number, so a new picture does not send everybody every model again.
+const FACE_V: u32 = 52;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
@@ -314,7 +316,7 @@ fn people(edits: &Edits) -> Vec<Asset> {
                 stats: p.stats,
                 url: String::new(),
                 model: file(".glb"),
-                face: file("-face.webp"),
+                face: format!("/static/draft-people/{id}-face.webp?v={FACE_V}"),
                 cols: 1,
                 rows: 5,
                 dirs: ["down", "none", "none", "none", "none"].map(String::from).to_vec(),

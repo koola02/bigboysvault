@@ -20,11 +20,11 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=7';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing } from '/static/draft-stats.js?v=16';
+import { dealt, slowing, pushing } from '/static/draft-stats.js?v=17';
 import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=2';      // and her powers
-import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=4';      // and her powers
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=5';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=2';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=3';      // and his black and white lightning
 import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
@@ -251,11 +251,11 @@ export function start(ctx) {
   const friends = () => [mate].filter((p) => p && p.done && p.root.parent);
   // (the owner, 12 Dec 2026) Yuna's scissors, her string of light and her angel. Each player's game heals, slows and moves its own player, and shows the same of everybody else
   const sideOf = (p) => (p === people[0] || p === mate ? 'mate' : ctx.side && p.k ? ctx.side(p.k) : '');
-  // her string pulls whoever it holds towards her, to half as far from her as they were (static/draft-angel.js STRING). From the moment it is round them they are held still (`wait`), so
+  // her string pulls whoever it holds towards her, all the way, to a step in front of her (the owner, 13 Dec 2026: "Pull all the way rather"; static/draft-angel.js STRING). From the moment it is round them they are held still (`wait`), so
   // that every game has them in the same place as they begin to go; and how they go is worked out there once: stopped by rocks and walls, and never nearer her than a step
-  const hauls = new Map(), HAUL = { wait: STRING.pull - STRING.catch, go: STRING.end - STRING.pull, near: 0.7, step: 0.34, body: 0.22 };
+  const hauls = new Map(), HAUL = { wait: STRING.pull - STRING.catch, go: STRING.end - STRING.pull, near: 0.75, step: 0.34, body: 0.22 };
   function wayTo(q, by) {
-    const x0 = q.e.x, y0 = q.e.y, dx = by.e.x - x0, dy = by.e.y - y0, d = Math.hypot(dx, dy) || 1e-6, ux = dx / d, uy = dy / d, far = Math.max(0, Math.min(d / 2, d - HAUL.near)); let at = 0, g = W.heightAt(x0, y0);
+    const x0 = q.e.x, y0 = q.e.y, dx = by.e.x - x0, dy = by.e.y - y0, d = Math.hypot(dx, dy) || 1e-6, ux = dx / d, uy = dy / d, far = Math.max(0, d - HAUL.near); let at = 0, g = W.heightAt(x0, y0);
     while (at < far - 1e-9) { const s = Math.min(far, at + 0.08), x = x0 + ux * s, y = y0 + uy * s; let hit = false; for (let a = -1; a <= 1; a += 0.5) { const c = Math.cos(a), n = Math.sin(a); if (W.heightAt(x + (ux * c - uy * n) * HAUL.body, y + (uy * c + ux * n) * HAUL.body) > g + HAUL.step) hit = true; } if (hit) break; g = W.heightAt(x, y); at = s; }
     return { x0, y0, x1: x0 + ux * at, y1: y0 + uy * at };
   }
@@ -280,7 +280,7 @@ export function start(ctx) {
       const a = -0.13 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t + 0.12) / 0.3))) + 0.2 * soft((t - 0.12) / 0.25) * (1 - soft((t - HAUL.go * 0.8) / 0.45)) * (Math.hypot((h.way || e).x1 - (h.way || e).x0, (h.way || e).y1 - (h.way || e).y0) > 0.3 ? 1 : 0.3) || 0; q.root.rotation.set((a * dy) / l, 0, (-a * dx) / l);
     }
   }
-  const run = (e, m, dt) => { if (m / Math.max(dt, 1e-3) > 0.6 && e.move !== 'jump') { e.move = 'run'; ctx.stepCycle(e, m, true, dt); } };
+  const run = (e, m, dt) => { if (m / Math.max(dt, 1e-3) > 0.6 && e.move !== 'jump') { e.move = 'run'; ctx.stepCycle(e, Math.min(m, 9 * dt), true, dt); } };      // (hauled a long way in under a second: their feet go no faster than a sprint)
   // whom her angel goes to, and what for: in this game as the button was let go (attack, below), in another's as their game says
   function goalOf(p) { if (p === people[0]) return p.send || null; const o = p.e.to, q = o && ctOf(o.n); return q && q.done && q.root.parent ? { q, heal: o.heal } : null; }
   const angel = createAngel({ THREE, scene, camera, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, me: () => people[0],
