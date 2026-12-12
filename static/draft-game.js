@@ -218,7 +218,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=20').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=21').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back

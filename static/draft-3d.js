@@ -850,7 +850,7 @@ export function start(ctx) {
       const prize = mv === 'attack_power' && p.c.id === 'felis' ? within(mark.who) || (mark.out ? null : foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2 && within(q[1])).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0]) || foes().filter((q) => within(q) && sees(waist(p), q)).sort((a, b) => away2(a) - away2(b))[0] || null : null;
       // Yuna's string goes for the enemy the mark is on, her angel to whoever it is on: her own side or an enemy; on nobody, the string misses and the angel stays by her
       if (p.c.id === 'yuna' && /^attack_(string|power)$/.test(mv)) {
-        const on = (q, far) => (q && away2(q) < far ? q : null); if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); let q = null;
+        const on = (q, far) => (q && !/^s\d/.test(q.k) && away2(q) < far ? q : null); /* (people only, never the Emissary's shadows) */ if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); let q = null;
         if (mv === 'attack_string') q = p.prey = on(mark.who, STRING.range); else { q = on(mark.pal || mark.who, SEND.range); p.send = { q: q || p, heal: !q || !!mark.pal }; }
         if (q) P.face = Math.atan2(q.e.y - P.y, q.e.x - P.x); p.greet = mv; p.was = mv; return mv === 'attack_power' ? SEND.busy : q ? STRING.busy : STRING.miss;
       }
