@@ -80,16 +80,19 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const K = THROW[p.hit.mv], from = V(), m = aim(p), to = V().copy(m), f = m.foot, dark = strong(p); palm(p, from); to.y = Math.max(to.y, (f ? land(f.x, f.z) : -1e9) + 0.6);
     const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = mid(L, 2.4, FAR); if (L !== l) { if (L > l) to.y = from.y; to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
     const wide = mid(l * 0.2, 0.7, 1.7), T = mid((l * 2 + wide * 2.6) / 18, 0.7, 2.2); of(p).out++;
-    flying.push({ p, g: bigFan(p, dark), r: ribbon(dark ? GLARE : new THREE.Color(0xf4f6ff), dark ? INK : new THREE.Color(0x8d93a8), dark ? 0.9 : 0.6), dark, size: p.size * (dark ? 1.35 : 0.85), from, to, dx: dx / L, dz: dz / L, wide, T, t: 0, pos: from.clone(), was: from.clone(), hits: new Map(), marked: new Set(), back: null, a: 0, K }); onNoise(dark ? 'swing_heavy_1' : 'swing_light_2', from.x, from.z, 0.9);
+    flying.push({ p, g: bigFan(p, dark), r: ribbon(dark ? GLARE : new THREE.Color(0xf4f6ff), dark ? INK : new THREE.Color(0x8d93a8), dark ? 0.9 : 0.6), dark, size: p.size * (dark ? 1.35 : 0.85), from, to, dx: dx / L, dz: dz / L, wide, T, t: 0, pos: from.clone(), was: from.clone(), hits: new Map(), marked: new Set(), back: null, a: 0, lift: 0, K }); onNoise(dark ? 'swing_heavy_1' : 'swing_light_2', from.x, from.z, 0.9);
   }
   const home = V(), side = V(), e1 = V(), e2 = V();
+  const onRing = (a, k, out) => { const e = k + 0.04 * Math.sin(k * TAU), th = e * TAU, s = Math.sin(th) * a.wide, n = (1 - Math.cos(th)) / 2; v.copy(a.from).lerp(home, soft(0.5, 1, e)); return out.set(mix(v.x, a.to.x, n) - a.dz * s, mix(v.y, a.to.y, n), mix(v.z, a.to.z, n) + a.dx * s); };
   function stepFans(dt) {
     for (let i = flying.length - 1; i >= 0; i--) {
       const a = flying[i]; a.t += dt; if (!a.p.gone && a.p.body && a.p.root.parent) palm(a.p, home); else home.copy(a.from); a.was.copy(a.pos); let done = false;
       if (a.back) { v.copy(home).sub(a.pos); const l = v.length(), m = 17 * dt; if (l <= m + 0.2) done = true; else a.pos.addScaledVector(v, m / l); }
       else {
         // round a long ring: out on one side of her, through the mark, and home on the other, to wherever she is by then
-        const k = mid(a.t / a.T), e = k + 0.04 * Math.sin(k * TAU), th = e * TAU, s = Math.sin(th) * a.wide, n = (1 - Math.cos(th)) / 2; v.copy(a.from).lerp(home, soft(0.5, 1, e)); a.pos.set(mix(v.x, a.to.x, n) - a.dz * s, mix(v.y, a.to.y, n), mix(v.z, a.to.z, n) + a.dx * s); if (k >= 1) done = true;
+        const k = mid(a.t / a.T); onRing(a, k, a.pos); if (k >= 1) done = true;
+        // low stones on its way (up to 1.7 over it): it rises over them in good time, and comes down again behind them
+        let need = 0; if (k < 0.9) for (let j = 0; j < 5; j++) { const b = onRing(a, Math.min(0.92, k + (j * 0.07) / a.T), e2); need = Math.max(need, land(b.x, b.z) + 0.35 - b.y); } if (need > 1.7) need = 0; a.lift += (need - a.lift) * (1 - Math.exp(-dt * 16)); a.pos.y += a.lift;
         const g = land(a.pos.x, a.pos.z); if (a.t > 0.1 && k < 0.9) { if (g > a.pos.y + 0.25) { a.back = true; a.pos.copy(a.was); onNoise('steel', a.pos.x, a.pos.z, 0.3); } else a.pos.y = Math.max(a.pos.y, g + 0.35); }      // a rock in the way: back to her
       }
       // nearly home: her hand goes out for it
