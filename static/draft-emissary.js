@@ -8,14 +8,14 @@ const RAD = Math.PI / 180, STEP = 1 / 90;
 // K: how hard it comes back to where she carries it, In: how soon it rests, air: how the air holds it, soft: how much looser each next joint is,
 // far: how far it may swing from its place (radians), wind: its breath (how far, how quick), near: what neighbours share, ring: the last is beside the first
 const SWING = {
-  hb: { K: 74, In: 6.5, air: 2.6, soft: 0.3, far: 0.7, wind: [0.5, 1.1], near: 0.18 },
+  hb: { K: 74, In: 6.5, air: 2.6, soft: 0.3, far: 0.7, wind: [0.5, 1.1], near: 0.18, back: 0.04 },
   lk: { K: 84, In: 7, air: 2.2, soft: 0.28, far: 0.42, wind: [0.45, 1.3], near: 0 },
   vl: { K: 70, In: 6, air: 2.6, soft: 0.28, far: 0.48, wind: [0.7, 1.0], near: 0.22, ring: true },
   sk: { K: 74, In: 7.0, air: 2.1, soft: 0.26, far: 0.5, wind: [0.45, 0.9], near: 0.25, ring: true, legs: true },
   sl: { K: 60, In: 6.0, air: 2.9, soft: 0.2, far: 0.9, wind: [0.4, 1.0], near: 0.25 },
   cp: { K: 90, In: 7.5, air: 2.2, soft: 0.2, far: 0.7, wind: [0.35, 1.1], near: 0.25, arms: true },
   cd: { K: 66, In: 5.0, air: 2.6, soft: 0.2, far: 0.8, wind: [0.4, 1.2], near: 0.1, legs: true },
-  bt: { K: 62, In: 5.0, air: 2.8, soft: 0.2, far: 0.8, wind: [0.5, 1.2], near: 0.1 } };
+  bt: { K: 62, In: 5.0, air: 2.8, soft: 0.2, far: 0.8, wind: [0.5, 1.2], near: 0.1, back: 0.02 } };      // back: it hangs behind her, and swings forward of its place no further than this, or it would go into her back
 // (a shadow's cloth is worked out in its moves already, legs and all: the swing only adds a little when it turns or stops)
 // cloth of a kind not named above goes as a skirt does when it is closed all round, as a cape when it isn't; a file can say its own numbers (spring_layers: swing)
 const swingOf = (n, l) => { const b = SWING[n] || SWING[n.slice(0, 2)] || (l && l.ring ? SWING.sk : SWING.cp); return l ? { ...b, K: b.K * 2.4, In: b.In * 1.8, far: b.far * 0.35, wind: [b.wind[0] * 0.5, b.wind[1]], ring: l.ring === undefined ? b.ring : !!l.ring, legs: l.legs === undefined ? b.legs || !!l.ring : !!l.legs, ...(l.swing || {}) } : b; };
@@ -37,6 +37,8 @@ export function createEmissary({ THREE }) {
     for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); }
     p.body.traverse((o) => { if (o.morphTargetDictionary && o.morphTargetInfluences) s.morphs.push(o); });
     p.body.traverse((o) => { if (/^HandOpen/.test(o.name)) o.visible = false; });      // (the hand without her fan: draft-shades.js shows it while the fan is away)
+    // what is under her clothes is drawn as if it lay a little deeper than it does: no knee or elbow ever shows as a patch on the cloth over it
+    if (!L) p.body.traverse((o) => { const m = o.isMesh && o.material; if (m && m.name === 'Body' && !m.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = 9000; m.needsUpdate = true; } });
     s.legs = [['thigh_L', 'shin_L', 0.085], ['thigh_R', 'shin_R', 0.085], ['shin_L', 'foot_L', 0.09], ['shin_R', 'foot_R', 0.09]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));
     s.thighs = s.chains.some((c) => c.o.legs && c.group === 'sk') && !L ? ['thigh_L', 'thigh_R'].filter((n) => by[n]).map((n) => ({ b: by[n], q0: by[n].quaternion.clone(), h: V(), shin: by[n.replace('thigh', 'shin')], foot: by[n.replace('thigh', 'foot')] })) : []; s.trail = 0;
     s.arms = [['uarm_L', 'farm_L', 0.066], ['uarm_R', 'farm_R', 0.066]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));      // what lifts the capes
@@ -76,7 +78,7 @@ export function createEmissary({ THREE }) {
       for (const c of s.chains) { const o = c.o; let a = c.root; for (let j = 0; j < c.bones.length; j++) { const X = c.x[j];
         if (o.legs || o.arms) for (const l of o.arms ? s.arms : s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
         // she stops dead and her skirt swings on, but not out past her own legs: ahead of its place it goes a hand's breadth at most (behind her it trails as it likes)
-        if (o.legs) { const T = c.t[j], a1 = (X.x - T.x) * fx + (X.z - T.z) * fz, m = 0.06 * k; if (a1 > m) { X.x -= (a1 - m) * fx; X.z -= (a1 - m) * fz; const b = (c.v[j].x - c.tv[j].x) * fx + (c.v[j].z - c.tv[j].z) * fz; if (b > 0) { c.v[j].x -= b * fx; c.v[j].z -= b * fz; } } }
+        if (o.legs || o.back) { const T = c.t[j], a1 = (X.x - T.x) * fx + (X.z - T.z) * fz, m = (o.back || 0.06) * k; if (a1 > m) { X.x -= (a1 - m) * fx; X.z -= (a1 - m) * fz; const b = (c.v[j].x - c.tv[j].x) * fx + (c.v[j].z - c.tv[j].z) * fz; if (b > 0) { c.v[j].x -= b * fx; c.v[j].z -= b * fz; } } }
         // as long as it is
         d0.subVectors(X, a); const L = d0.length() || 1e-6; X.copy(a).addScaledVector(d0, (c.len[j] * k) / L); a = X; } }
     }
@@ -90,7 +92,7 @@ export function createEmissary({ THREE }) {
       s.trail = 1; for (const t of s.thighs) {
         t.b.updateWorldMatrix(false, false); const H = t.h.setFromMatrixPosition(t.b.matrixWorld), lean = (P) => Math.atan2((P.x - H.x) * fx + (P.z - H.z) * fz, Math.max(0.02, H.y - P.y)); let turn = 0;
         // at the knee and at the ankle: how far forward the front of the skirt lets it be there, and how far back the back
-        for (const [g, j, pad, rear] of [[t.shin, 1, 0.16, 0.24], [t.foot, 9, 0.1, 0.24]]) { let a = 0, n = 0, b = 0, m = 0; for (const c of s.chains) if (c.group === 'sk') { const e = c.p[Math.min(j, c.p.length - 1)], l = lean(e), side = (c.root.x - at.x) * fx + (c.root.z - at.z) * fz; if (side > 0.03 * k) { a += l; n++; } else if (side < -0.03 * k) { b += l; m++; } }
+        for (const [g, j, pad, rear] of [[t.shin, 1, 0.3, 0.34], [t.foot, 9, 0.16, 0.34]]) { let a = 0, n = 0, b = 0, m = 0; for (const c of s.chains) if (c.group === 'sk') { const e = c.p[Math.min(j, c.p.length - 1)], l = lean(e), side = (c.root.x - at.x) * fx + (c.root.z - at.z) * fz; if (side > 0.03 * k) { a += l; n++; } else if (side < -0.03 * k) { b += l; m++; } }
           if (!n || !m) continue; a = a / n - pad; b = b / m + rear; if (a < b) a = b = (a + b) / 2; const l = lean(v1.setFromMatrixPosition(g.matrixWorld)); if (l > a) turn = Math.max(turn, l - a); else if (l < b && turn <= 0) turn = Math.min(turn, l - b); }
         t.q0.copy(t.b.quaternion); q.setFromAxisAngle(u.set(fz, 0, -fx), Math.max(-0.7, Math.min(0.9, turn))); t.b.parent.getWorldQuaternion(qp); q2.copy(qp).invert().multiply(q).multiply(qp); t.b.quaternion.premultiply(q2); }
     }

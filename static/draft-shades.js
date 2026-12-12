@@ -100,12 +100,12 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
       // whoever it passes: 5, going and coming; whoever stands at the mark: 10, as it turns there
       { const m = Math.max(1, Math.ceil(a.pos.distanceTo(a.was) / 0.25)), r = a.size * 0.42, more = a.dark ? ALL.fan : 1; for (let j = 1; j <= m; j++) { e1.lerpVectors(a.was, a.pos, j / m); for (const q of foes(a.p)) {
         if (a.hits.get(q) > a.t - 0.35 || !inside(q, e1, r)) continue; const ten = Math.hypot(q.e.x - a.to.x, q.e.y - a.to.z) < 0.9 && !a.marked.has(q); if (ten && !a.back && a.t < a.T * 0.5 && Math.hypot(e1.x - a.to.x, e1.z - a.to.z) > 0.8) continue;
-        a.hits.set(q, a.t); if (ten) a.marked.add(q); const y = e1.y - drop(e1.x, e1.z); for (let c = 0; c < (ten ? 9 : 5); c++) puff(e1.x, y, e1.z, rnd(-2, 2), rnd(-0.5, 2), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.16, 0.3), { c: a.dark ? PLUM : ASH, a: 0.8, drag: 3 }); onTouch(a.p, q, (ten ? a.K.mark : a.K.hits) * more, null); } } }
+        a.hits.set(q, a.t); if (ten) a.marked.add(q); const y = e1.y - drop(e1.x, e1.z); if (a.dark) for (let c = 0; c < (ten ? 9 : 5); c++) puff(e1.x, y, e1.z, rnd(-2, 2), rnd(-0.5, 2), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.16, 0.3), { c: a.dark ? PLUM : ASH, a: 0.8, drag: 3 }); onTouch(a.p, q, (ten ? a.K.mark : a.K.hits) * more, null); } } }
       if (done || a.t > 7) { scene.remove(a.g); unlay(a.r); flying.splice(i, 1); const s = state.get(a.p); if (s) { s.out--; s.grow = 1.9; } continue; }
       // it lies nearly flat and spins; small as it leaves her hand and as it comes back to it
       const o = a.g.position.copy(a.pos), near = a.back ? mid(a.pos.distanceTo(home) / 1.5) : 1 - soft(a.T - 0.16, a.T, a.t); o.y -= drop(o.x, o.z) * mid(a.t * 4); const big = a.size * mix(0.4, 1, Math.min(soft(0, 0.16, a.t), near)); a.a += dt * (a.dark ? 21 : 17); a.g.scale.setScalar(big); a.g.rotation.set(-Math.PI / 2 + 0.32, 0, 0); a.g.rotateZ(-a.a);
       side.set(0, 0.92 * big, 0).applyQuaternion(a.g.quaternion); e1.copy(o).addScaledVector(side, 0.45); e2.copy(o).add(side); lay(a.r, e1, e2);
-      if (Math.random() < dt * (a.dark ? 46 : 16)) puff(o.x + rnd(-0.3, 0.3), o.y + rnd(-0.1, 0.1), o.z + rnd(-0.3, 0.3), 0, rnd(0, 0.4), 0, rnd(0.5, 0.9), rnd(0.2, 0.34), { c: a.dark ? (Math.random() < 0.25 ? GLARE : INK) : ASH, a: a.dark ? 0.8 : 0.4 });
+      if (a.dark && Math.random() < dt * 46) puff(o.x + rnd(-0.3, 0.3), o.y + rnd(-0.1, 0.1), o.z + rnd(-0.3, 0.3), 0, rnd(0, 0.4), 0, rnd(0.5, 0.9), rnd(0.2, 0.34), { c: a.dark ? (Math.random() < 0.25 ? GLARE : INK) : ASH, a: a.dark ? 0.8 : 0.4 });
     }
   }
   // ------------------------------------------------------------------ the shadows
@@ -202,7 +202,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     if ((mv === 'attack_call' || mv === 'attack_power') && t < 0.9 && Math.random() < dt * 40) { const A = rnd(0, TAU), r = rnd(0.3, 0.9) * p.size; puff(p.e.x + Math.cos(A) * r, floor(p.e.x, p.e.y) + 0.05, p.e.y + Math.sin(A) * r, -Math.cos(A) * 0.4, rnd(0.5, 1.4), -Math.sin(A) * 0.4, rnd(0.7, 1.2), rnd(0.3, 0.5), { c: Math.random() < 0.3 ? PLUM : INK }); }
     // her own game calls them, as her hand makes the sign; the others' games are told of them (follow)
     if (p.want && p.hit) { const w = p.want, at = mv === 'attack_call' ? CALL.at : mv === 'attack_power' ? ALL.at : -1; if (at > 0 && t >= at) { p.want = null; if (mv === 'attack_call') api.call(p, w.kind, w.spot); else api.callAll(p); } }
-    wear(p, dt, dark ? 6 : 4); a.was = t;
+    if (dark) wear(p, dt, 6); a.was = t;      // (the owner, 12 Dec 2026: no dark smoke on her or her fan but while she calls a shadow, and in her super)
   }
   const clear = (p, x, y) => (Math.abs(land(x, y) - land(p.e.x, p.e.y)) < 0.8 ? [x, y] : [p.e.x + (x - p.e.x) * 0.35, p.e.y + (y - p.e.y) * 0.35]);
   // called onto an enemy, it comes out in front of them, on her side, never inside them
