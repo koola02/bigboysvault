@@ -33,7 +33,7 @@ import { createHead } from '/static/draft-head.js?v=2';
 // (release 154, the owner: "they feel light and not masterful enough") longer, so that each cut lands before the next; `push`: how far it throws whoever it meets (map squares)
 const cutOf = (busy, stop = 0.09, push = 0.3) => ({ busy, stop, push }), CUTS = { attack_draw: cutOf(0.42), attack_cut1: cutOf(0.42), attack_cut2: cutOf(0.42), attack_cut3: cutOf(0.44), attack_cut4: cutOf(0.46, 0.12, 0.6), attack_cut5: cutOf(0.8, 0.17, 1.8), attack_dash1: cutOf(0.4, 0.08), attack_dash2: cutOf(0.38, 0.08), attack_dash3: cutOf(0.56, 0.14, 1.3), attack_leap1: cutOf(0.86, 0.14, 2.2), attack_leap2: cutOf(0.9, 0.11, 3), attack_poise: cutOf(0.01, 0), attack_heavy: cutOf(HEAVY.end, 0.05, 2.6), attack_omni: cutOf(4, 0) }, WAITS = { from: 0.2, long: 2.4 }, FALLS = { attack_leap1: 0.355, attack_leap2: 0.462, 'taurion attack_leap1': 0.505, 'taurion attack_leap2': 0.605 }, AIRCUT = /^attack_leap/;
 // (release 180) Taurion's own blows: how long each keeps him, how long the axe bites, how far it throws whoever it hits, and from when it can hit (not while it is only being raised)
-const HIS = { taurion: { attack_cut1: [0.8, 0.1, 0.9, 0.46], attack_cut2: [0.6, 0.1, 1.4, 0.32], attack_cut3: [0.66, 0.1, 1, 0.38], attack_cut4: [0.78, 0.1, 1.4, 0.45], attack_cut5: [1.2, 0.12, 3, 0.56], attack_dash1: [0.62, 0.1, 0.9, 0.32], attack_dash2: [0.6, 0.1, 0.9, 0.305], attack_dash3: [1, 0.12, 2.4, 0.435], attack_leap1: [1.3, 0.12, 3.2, 0.515], attack_leap2: [1.45, 0.12, 4, 0.615], attack_heavy: [1.05, 0.12, 3.8, 0] } }; for (const l of Object.values(HIS)) for (const k of Object.keys(l)) l[k] = { ...cutOf(...l[k]), from: l[k][3] };
+const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.783, 0.1, 0.45, 0.475], attack_cut3: [0.817, 0.1, 0.45, 0.475], attack_cut4: [0.883, 0.1, 0.5, 0.592], attack_cut5: [1.2, 0.12, 3, 0.625], attack_dash1: [0.683, 0.1, 0.9, 0.375], attack_dash2: [0.683, 0.1, 0.9, 0.375], attack_dash3: [1.05, 0.12, 2.4, 0.492], attack_leap1: [1.3, 0.12, 3.2, 0.508], attack_leap2: [1.45, 0.12, 4, 0.608], attack_heavy: [1.05, 0.12, 3.8, 0.442] } }; for (const l of Object.values(HIS)) for (const k of Object.keys(l)) l[k] = { ...cutOf(...l[k]), from: l[k][3] };
 // Taurion's second attack (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"). Seconds: `busy` he can do nothing else, `at` he
 // begins to grow, `up` that takes, `long` he stays so, `down` back again; `size` how many times as big
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, long: 10, down: 0.6, size: 1.8 };
@@ -162,7 +162,7 @@ export function start(ctx) {
       p.blade = { hand: sw.skeleton.bones[i], tip, base: tip.clone().multiplyScalar(0.25), butt, neck: butt.clone().lerp(tip, 0.5) };
     }
     const b = p.blade; b.hand.updateWorldMatrix(true, false);
-    const queue = h.mv === 'attack_cut2' && p.c.id === 'taurion', now = [(queue ? b.butt : b.tip).clone().applyMatrix4(b.hand.matrixWorld), (queue ? b.neck : b.base).clone().applyMatrix4(b.hand.matrixWorld)];
+    const queue = false, now = [(queue ? b.butt : b.tip).clone().applyMatrix4(b.hand.matrixWorld), (queue ? b.neck : b.base).clone().applyMatrix4(b.hand.matrixWorld)];
     if (!p.swing || p.swing.h !== h) p.swing = { h, was: now, done: new Set() };
     const w = p.swing; if (h.t > (cutBy(p, h.mv).from || 0.05) && dt > 0 && now[0].distanceTo(w.was[0]) > p.size * 4 * dt) touch(p, [w.was, now], w.done, h.mv);
     w.was = now;
@@ -803,7 +803,7 @@ export function start(ctx) {
     return pv.z < 1 && Math.abs(pv.x) < 1.15 && Math.abs(pv.y) < 1.1 ? [(pv.x + 1) / 2, (1 - pv.y) / 2] : null;
   }
   // (release 151) how far on there is before whoever stands in the way
-  const room = (dx, dy) => { let m = 9; for (const q of foes()) { const x = q.e.x - P.x, y = q.e.y - P.y, d = x * dx + y * dy; if (d > 0 && Math.abs(x * dy - y * dx) < 0.5) m = Math.min(m, d - 0.62); } return Math.max(0, m); };
+  const room = (dx, dy, keep = 0.62) => { let m = 9; for (const q of foes()) { const x = q.e.x - P.x, y = q.e.y - P.y, d = x * dx + y * dy; if (d > 0 && Math.abs(x * dy - y * dx) < 0.5) m = Math.min(m, d - keep); } return Math.max(0, m); };      // (keep: how near he comes; Taurion's own is where the head of his axe passes: NEAR in draft-game.js)
   // whom the mark is on, if they are this near; with it on nobody, whoever is right in front of him
   const nearOne = (far) => { findMark(); const d = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y); if (mark.who) return d(mark.who) < far ? mark.who : null; return foes().filter((q) => d(q) < far && (q.e.x - P.x) * -Math.sin(rig.yaw) + (q.e.y - P.y) * -Math.cos(rig.yaw) > d(q) * 0.8).sort((a, b) => d(a) - d(b))[0] || null; }, beside = (far) => !!nearOne(far);
   const away2 = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y), within = (q) => (q && away2(q) < CAT.range ? q : null);

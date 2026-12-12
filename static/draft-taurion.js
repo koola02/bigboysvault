@@ -4,9 +4,9 @@
 // Each client does this for every Taurion it sees, off his bones and his move, so the others see it too. Everything is made once and used again; what nobody needs is not drawn.
 const WHO = 'taurion';
 // when the axe is really going by, seconds into each move (the moves: GPTcode/3d/out/taurion/anim3/moves.py); `butt`: it is the other end that strikes
-const SWEEP = { attack_cut1: [[0.42, 0.62]], attack_cut2: [[0.3, 0.44]], attack_cut3: [[0.33, 0.54]], attack_cut4: [[0.33, 0.66]], attack_cut5: [[0.5, 0.63]], attack_dash1: [[0.23, 0.42]], attack_dash2: [[0.23, 0.42]], attack_dash3: [[0.35, 0.47]], attack_leap1: [[0.44, 0.555]], attack_leap2: [[0.08, 0.36], [0.54, 0.655]], attack_heavy: [[0.35, 0.49]] }, BUTT = { attack_cut2: 1 };
+const SWEEP = { attack_cut1: [[0.433, 0.7]], attack_cut2: [[0.383, 0.65]], attack_cut3: [[0.383, 0.65]], attack_cut4: [[0.383, 0.767]], attack_cut5: [[0.533, 0.667]], attack_dash1: [[0.283, 0.55]], attack_dash2: [[0.283, 0.55]], attack_dash3: [[0.4, 0.533]], attack_leap1: [[0.417, 0.55]], attack_leap2: [[0.07, 0.35], [0.517, 0.65]], attack_heavy: [[0.35, 0.483]] }, BUTT = {};
 // when it hits the ground, and how hard (1: the hardest; 0: only a little dust); `air`: not before he is down himself
-const SLAM = { attack_cut5: { at: 0.61, big: 0.95 }, attack_heavy: { at: 0.46, big: 1.1 }, attack_leap1: { at: 0.525, big: 1.05, air: 1 }, attack_leap2: { at: 0.625, big: 1.25, air: 1 }, attack_cut1: { at: 0.55, big: 0 }, attack_dash3: { at: 0.445, big: 0.6 } };
+const SLAM = { attack_cut5: { at: 0.65, big: 0.95 }, attack_heavy: { at: 0.467, big: 1.1 }, attack_leap1: { at: 0.533, big: 1.05, air: 1 }, attack_leap2: { at: 0.633, big: 1.25, air: 1 }, attack_dash3: { at: 0.517, big: 0.6 } };
 
 export function createTaurion({ THREE, scene, camera, land, drop, warm = () => {} }) {
   const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x)), soft = (k) => k * k * (3 - 2 * k), out3 = (k) => 1 - (1 - k) ** 3;

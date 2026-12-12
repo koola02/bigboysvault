@@ -252,10 +252,10 @@
   const COMBO = { stand: ['cut1', 'cut2', 'cut3', 'cut4', 'cut5'], run: ['dash1', 'dash2', 'dash3'] }, STEPS = { attack_cut1: [0.117, 0.2, 0.55], attack_cut2: [0.108, 0.2, 0.62], attack_cut3: [0.108, 0.207, 0.55], attack_cut4: [0.143, 0.223, 0.8], attack_cut5: [0.19, 0.273, 0.9] };
   const LUNGE = { attack_dash1: 0.36, attack_dash2: 0.34, attack_dash3: 0.46 }, HOLD = 0.22, STILL = 16, HANG = 0.3, HIGH = 0.378, HELD = 0.2, HOP = { go: 0.09, stop: 0.37, long: 0.44, far: 2.5, near: 3 }, IAI = { go: 0.02, stop: 0.125, free: 0.3, far: 2 }; let letGo = 0;
   // (release 180) Taurion's own: the step into each blow, and his heavy one (a stride and the axe coming down; GPTcode/3d/out/taurion/anim3/moves.py)
-  const OWNSTEPS = { taurion: { attack_cut1: [0.317, 0.467, 0.474], attack_cut2: [0.2, 0.35, 0.495], attack_cut3: [0.217, 0.383, 0.366], attack_cut4: [0.033, 0.217, 0.431], attack_cut5: [0.4, 0.567, 0.495] } }, IAIS = { taurion: { go: 0.233, stop: 0.45, free: 0.85, far: 1.1 } };
+  const OWNSTEPS = { taurion: { attack_cut1: [0.317, 0.483, 0.474], attack_cut2: [0.267, 0.45, 0.495], attack_cut3: [0.25, 0.433, 0.431], attack_cut4: [0.267, 0.6, 0.431], attack_cut5: [0.417, 0.6, 0.495] } }, IAIS = { taurion: { go: 0.233, stop: 0.45, free: 0.95, far: 1.1 } };
   // his blows are slow and heavy (the owner, 12 Dec 2026): how long he is in each of them with his feet where they are, how his running ones carry him (seconds: all of it, and when the axe lands: there he
   // stops), and how long he hangs in the air before he comes down
-  const ROOTED = { attack_cut1: 0.68, attack_cut2: 0.54, attack_cut3: 0.6, attack_cut4: 0.72, attack_cut5: 1.05 }, CHARGE = { attack_dash1: [0.66, 0.333], attack_dash2: [0.64, 0.317], attack_dash3: [1.02, 0.45] }, HANGS = [0.45, 0.55], his = () => P.c.id === 'taurion';
+  const ROOTED = { attack_cut1: 0.833, attack_cut2: 0.767, attack_cut3: 0.8, attack_cut4: 0.867, attack_cut5: 1.05 }, CHARGE = { attack_dash1: [0.723, 0.35], attack_dash2: [0.723, 0.35], attack_dash3: [1.09, 0.467] }, HANGS = [0.45, 0.55], NEAR = { cut: 0.95, dash: 1.15, heavy: 1.1 }, his = () => P.c.id === 'taurion';      // (NEAR: how near his step, his charge and his spring bring him to whoever is in front, in squares: where the HEAD of the axe passes, not its shaft)
   // (release 178, the owner: the samurai's second skill, "omni slash") from where he stands: a dash and a cut to the front, back, to the right, back, to the left, and back home; 4 seconds in all.
   // He can do nothing else meanwhile, but the same button stops him where he is. Its 15 seconds start when it is over or stopped. `go`: when each dash begins (seconds; static/draft-swords.js OMNI
   // has the cuts, 3d/out/russguy/strike/extra5.py the moves)
@@ -282,7 +282,7 @@
     else if (mv === 'attack_heavy') { P.iai = { t: 0, x, y, gone: 0, f: P.face }; cutN = 0; }
     else if (mv !== 'attack_draw') cutN++;
     if (LUNGE[mv]) P.lunge = { t: 0, long: his() ? CHARGE[mv][0] : LUNGE[mv], lands: his() ? CHARGE[mv][1] : 0, x, y }; else if (/cut|draw/.test(mv)) P.commit = (his() && ROOTED[mv]) || 0.27;
-    const s = (OWNSTEPS[P.c.id] || STEPS)[mv]; if (s && view3d) { P.step = { t: 0, a: s[0], b: s[1], x, y, gone: 0, far: Math.min((s[2] * P.c.size) / 1.9, view3d.room(x, y)) }; }
+    const s = (OWNSTEPS[P.c.id] || STEPS)[mv]; if (s && view3d) { P.step = { t: 0, a: s[0], b: s[1], x, y, gone: 0, far: Math.min((s[2] * P.c.size) / 1.9, view3d.room(x, y, his() ? NEAR.cut : undefined)) }; }
   }
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
   function showArms() { skillEl.dataset.who = P.c.id; atkEl.dataset.does = reaps ? `skill-${P.c.id}` : P.c.id; showWait(); showSkill(); }
@@ -426,10 +426,10 @@
     if (P.hop) { const s = P.hop; s.t += dt; jumpQueued = false; ix = iy = 0; P.face = s.f; const k = Math.max(0, Math.min(1, (s.t - HOP.go) / (HOP.stop - HOP.go))), far = HOP.far * (1 - (1 - k) ** 1.6); if (far > s.gone) { pace(-Math.cos(s.f), -Math.sin(s.f), far - s.gone); s.gone = far; } if (s.t >= HOP.long || P.stun > 0 || P.c.id !== 'russguy') P.hop = null; }
     if (P.iai) {
       const s = P.iai, I = IAIS[P.c.id] || IAI; s.t += dt; jumpQueued = false; if (s.t < I.go) { if (ix || iy) pace(ix, iy, sp * (his() ? 0 : 0.22) * dt); ix = iy = 0; P.face = s.f; }
-      else if (s.t < I.free) { if (s.far == null) s.far = Math.min(I.far, Math.max(0, (view3d ? view3d.room(s.x, s.y) : 9) - 0.1)); const k = Math.min(1, (s.t - I.go) / (I.stop - I.go)), far = s.far * (1 - (1 - k) ** 2); if (far > s.gone) pace(s.x, s.y, far - s.gone); s.gone = Math.max(s.gone, far); ix = iy = 0; P.face = s.f; } else P.iai = null;
+      else if (s.t < I.free) { if (s.far == null) s.far = Math.min(I.far, Math.max(0, (view3d ? view3d.room(s.x, s.y, his() ? NEAR.heavy : undefined) : 9) - 0.1)); const k = Math.min(1, (s.t - I.go) / (I.stop - I.go)), far = s.far * (1 - (1 - k) ** 2); if (far > s.gone) pace(s.x, s.y, far - s.gone); s.gone = Math.max(s.gone, far); ix = iy = 0; P.face = s.f; } else P.iai = null;
     } else if (P.lunge) {
       const s = P.lunge; s.t += dt; if (jumpQueued || s.t >= s.long || P.z > 0) P.lunge = null;
-      else { if (ix || iy) { const m = Math.hypot(ix, iy); s.x = ix / m; s.y = iy / m; } P.face = Math.atan2(s.y, s.x); pace(s.x, s.y, Math.min(sp * (s.lands ? (s.t < 0.1 ? 0.55 : s.t < s.lands ? 1.35 : 0) : s.t < 0.1 ? 0.85 : s.t < 0.25 ? 1.8 : 0.6) * dt, view3d ? view3d.room(s.x, s.y) : 9)); ix = iy = 0; }
+      else { if (ix || iy) { const m = Math.hypot(ix, iy); s.x = ix / m; s.y = iy / m; } P.face = Math.atan2(s.y, s.x); pace(s.x, s.y, Math.min(sp * (s.lands ? (s.t < 0.1 ? 0.55 : s.t < s.lands ? 1.35 : 0) : s.t < 0.1 ? 0.85 : s.t < 0.25 ? 1.8 : 0.6) * dt, view3d ? view3d.room(s.x, s.y, his() ? NEAR.dash : undefined) : 9)); ix = iy = 0; }
     } else if (P.commit > 0) { P.commit -= dt; if (jumpQueued || P.z > 0) P.commit = 0; else { if ((ix || iy) && !P.step) pace(ix, iy, sp * (his() ? 0 : 0.25) * dt); ix = iy = 0; } }
     if (P.claw) { const c = P.claw; c.t -= dt; jumpQueued = false; ix = iy = 0; P.face = Math.atan2(c.e.y - P.y, c.e.x - P.x); if (c.t <= 0 || P.c.id !== 'felis') P.claw = null; }
     if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; if (P.pounce && P.pounce.gone) { P.pounce = null; const c = view3d && P.c.id === 'felis' && view3d.claw(); if (c) { P.claw = c; P.busy = c.t + 0.1; if (net) net.emote('attack_scratch'); } } }

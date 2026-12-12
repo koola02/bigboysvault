@@ -5,7 +5,7 @@
 // Also here: his jump attacks landing (the samurai's own are found in draft-swords.js), without anything drawn.
 // The move is in his model (GeminiCode/Taurion and GPTcode/3d/out/taurion).
 // (release 180) his heavy blow, let go: when he springs and when the axe is down (the move: GPTcode/3d/out/taurion/anim3/moves.py, with IAIS in draft-game.js)
-const HEAVY = { go: 0.233, stop: 0.46 };
+const HEAVY = { go: 0.233, stop: 0.467 };
 const WHO = 'taurion', MOVE = 'attack_power';
 // seconds into the move: the sun is first seen, it is full, it leaves his hand
 export const BORN = 0.22, FULL = 1.05, SEND = 1.3;
