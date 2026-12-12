@@ -81,8 +81,17 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
         q = vec4(k.w, hot / max(wide, 1e-6), c.w, 0.0); gl_Position = arm < 0.5 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(P + S * k.w * wide, 1.0); }`,
     fragmentShader: `varying vec4 q; varying float vB; void main() { float l = abs(q.x), core = 1.0 - smoothstep(q.y * 0.55, min(1.0, q.y * 1.45), l), e = max(0.0, 1.0 - l), glow = 0.55 * pow(e, 3.6) + 0.20 * e * e, dim = 0.16 * e;
       if (q.z > 0.5) { float w = glow * 0.5 * vB * (1.0 - core), d = core * min(1.0, vB * 1.5); gl_FragColor = vec4(vec3(w * (1.0 - d)), d + (1.0 - d) * w); } else { float w = min(1.0, 1.0 - (1.0 - core) * (1.0 - glow)) * min(1.0, vB); gl_FragColor = vec4(vec3(w), w + (1.0 - w) * dim * vB); } }` })); ribbon.frustumCulled = false; ribbon.renderOrder = 14; ribbon.visible = false; scene.add(ribbon);
+  // his face stays clear to see: a channel that would cross it, seen from here, is left out (faces: where they are this moment, x y z and how big)
+  const faces = [];
+  function clears(ax, ay, az, bx, by, bz) {
+    let k = 1; for (const f of faces) {
+      let rx = f.x - camera.position.x, ry = f.y - camera.position.y, rz = f.z - camera.position.z; const l = Math.hypot(rx, ry, rz) || 1; rx /= l; ry /= l; rz /= l;
+      const px = ax - f.x, py = ay - f.y, pz = az - f.z, dx = bx - ax, dy = by - ay, dz = bz - az, pr = px * rx + py * ry + pz * rz, dr = dx * rx + dy * ry + dz * rz, ux = px - pr * rx, uy = py - pr * ry, uz = pz - pr * rz, vx = dx - dr * rx, vy = dy - dr * ry, vz = dz - dr * rz;
+      const t = mid(-(ux * vx + uy * vy + uz * vz) / (vx * vx + vy * vy + vz * vz || 1)); if (pr + t * dr > 0.04) continue; k = Math.min(k, soft(0.075, 0.12, Math.hypot(ux + t * vx, uy + t * vy, uz + t * vz) / f.s));
+    } return k;
+  }
   // one channel for this moment. hot: how thick its white part is; crook: how far it strays (a part of its length); fork: how much of it branches
-  function arc(ax, ay, az, bx, by, bz, hot, crook, shape, roll, bright, dark, fork, dx = 0, dy = 0, dz = 0) { if (arcs >= CAP || bright < 0.02) return; const i = arcs++ * 4; let A = iA.array; A[i] = ax; A[i + 1] = ay; A[i + 2] = az; A[i + 3] = hot; A = iB.array; A[i] = bx; A[i + 1] = by; A[i + 2] = bz; A[i + 3] = crook; A = iC.array; A[i] = shape; A[i + 1] = roll; A[i + 2] = bright; A[i + 3] = dark; A = iD.array; A[i] = dx; A[i + 1] = dy; A[i + 2] = dz; A[i + 3] = fork; }
+  function arc(ax, ay, az, bx, by, bz, hot, crook, shape, roll, bright, dark, fork, dx = 0, dy = 0, dz = 0) { if (arcs >= CAP) return; if (faces.length) bright *= clears(ax, ay, az, bx, by, bz); if (bright < 0.02) return; const i = arcs++ * 4; let A = iA.array; A[i] = ax; A[i + 1] = ay; A[i + 2] = az; A[i + 3] = hot; A = iB.array; A[i] = bx; A[i + 1] = by; A[i + 2] = bz; A[i + 3] = crook; A = iC.array; A[i] = shape; A[i + 1] = roll; A[i + 2] = bright; A[i + 3] = dark; A = iD.array; A[i] = dx; A[i + 1] = dy; A[i + 2] = dz; A[i + 3] = fork; }
   const bolts = [], MANY = 300, kind = () => Math.floor(Math.random() * SHAPES), H = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
   // a strike from a to b. `by`: it goes along with him. wide: how thick; crook: how crooked; life: how long; dark: a black one; bend: how far it is bent out (a vector); fork: how much of it branches;
   // thick: so many strands side by side; lie: along the ground; land: a light where it ends
@@ -234,6 +243,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
       s.up += dt; const over = s.up > SUPER.long; s.hot += ((over ? 0 : 1) - s.hot) * (1 - Math.exp(-dt * (over ? 7 : 22))); if (over && s.hot < 0.02) { s.up = -1; s.hot = 0; }
       // it comes in gusts: a crowd of strikes, then nearly none, then a big one down to the ground (about to be over, it stutters)
       const low1 = s.up > SUPER.long - 1.4 && Math.sin(T * 26) > 0.2 ? 0.35 : 1, g = 0.35 + 0.65 * soft(0.25, 0.75, H(Math.floor(T * 5)) * (1 - (T * 5) % 1) + H(Math.floor(T * 5) + 1) * ((T * 5) % 1)), lit = s.hot * low1; s.gust = g; s.big = Math.max(0, s.big - dt * 6);
+      { const c = bone(p, s, 'head'); if (c) { c.updateWorldMatrix(true, false); v.set(0, 0.09, 0.07).applyMatrix4(c.matrixWorld); faces.push({ x: v.x, y: v.y, z: v.z, s: p.size }); } }
       auras.put(X, y, Z, p.size, 0.85 * s.hot, lit * (0.35 + 0.35 * g * jitter(1) + 0.5 * s.big)); glows.put(X, y + 0.05, Z, 1.5 * p.size, lit * (0.30 + 0.35 * g * jitter(2) + 0.6 * s.big), 0, 1);
       for (let i = 0; i < 3; i++) if (spot(p, s, LIMBS[Math.floor(H(Math.floor(T * 11) + i * 13.7) * LIMBS.length)], a0)) shine(s, a0.x, a0.y, a0.z, lit * (0.35 + 0.75 * g * H(Math.floor(T * 25) + i) + s.big * 0.8));
       for (let i = 0; i < 20 * MORE; i++) {      // a brush of them, thin as hair, always there: off his hands, shoulders, head and feet
@@ -262,7 +272,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
     T += dt; stepFlying(dt);
     for (const [o, left] of shaken) { if (left <= 0 || !o.root.parent || o.gone) { shaken.delete(o); continue; } shaken.set(o, left - dt); if (Math.random() < dt * 45 * MORE) { const y = floorOf(o), A = rnd(0, TAU), r = 0.24 * o.size; a0.set(o.e.x + Math.cos(A) * r, y + rnd(0.05, 0.95) * o.size, o.e.y + Math.sin(A) * r); b0.set(o.e.x + Math.cos(A + 2) * r, y + rnd(0.05, 0.95) * o.size, o.e.y + Math.sin(A + 2) * r); u.set((a0.x + b0.x) / 2 - o.e.x, 0, (a0.z + b0.z) / 2 - o.e.y).multiplyScalar(0.8); bolt(a0, b0, { wide: 0.005, life: 0.12, by: o, bend: u, fork: 0.7 }); } }
     for (let i = pops.length - 1; i >= 0; i--) { const b = pops[i]; b.t += dt; if (b.t >= b.T) { pops.splice(i, 1); continue; } if (b.who) { b.x += b.who.e.x - b.wx; b.z += b.who.e.y - b.wz; b.wx = b.who.e.x; b.wz = b.who.e.y; } const k = b.t / b.T; glows.put(b.x, b.y, b.z, b.r * (0.75 + 0.25 * k), strike(k, 0.3) * 1.2, b.dim * (1 - k), b.flat); }
-    stepBolts(dt); for (const l of [balls, glows, auras]) l.done();
+    stepBolts(dt); faces.length = 0; for (const l of [balls, glows, auras]) l.done();
   }
   // `all1`: everything stops (he is beaten, or goes somewhere else); otherwise only the big balls go out
   function calm(p, all1 = true) { const s = p && all.get(p); if (!s) return; s.orbs = null; if (all1 && s.up >= 0) s.up = Math.max(s.up, SUPER.long); }
