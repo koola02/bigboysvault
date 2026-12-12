@@ -290,7 +290,7 @@
   const shadesEl = $('dgShades'); let shadesT = null; opt.shade = 0;
   function showShades() {
     const on = armed && P.c.id === 'emissary'; shadesEl.hidden = !on; if (shadesT) shadesT.hidden = !on; skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=1').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=2').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('button', 'dg-shade'); b.type = 'button'; b.setAttribute('aria-label', `${s.name}: ${s.does}`); b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; b.addEventListener('click', () => { opt.shade = i; hear('ui_tap'); showShades(); b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }); shadesEl.append(b); });
@@ -754,7 +754,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=120'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=121'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

@@ -88,7 +88,7 @@ export function createEmissary({ THREE }) {
       // open: it stands out from the middle of its ring and breathes; coming down the air is caught under it
       if (c.n > 2) { const O = c.out, l = O.x * dx + O.y * dy + O.z * dz, rx = O.x - l * dx, ry = O.y - l * dy, rz = O.z - l * dz, R = Math.hypot(rx, ry, rz) || 1, b = (a.open + a.puff * Math.sin(T * a.f * 0.5 + c.i * 0.35 - e * 1.2)) * much * s.soft * keep * (1 - 0.35 * e) + (s.down * a.fall * 0.55 + s.lifts * 0.3) * (0.5 + 0.5 * e); ex += (rx / R) * b; ey += (ry / R) * b; ez += (rz / R) * b; }
       ey += (s.down * a.fall + s.lifts * a.fall * 0.7) * (0.45 + 0.55 * e) * s.soft * keep - s.rise * 0.12 * e * s.go;
-      dx += ex; dy += ey; dz += ez; const M = Math.hypot(dx, dy, dz) || 1; dx /= M; dy /= M; dz /= M; c.td[j].set(dx, dy, dz); px += dx * L; py += dy * L; pz += dz * L; X.set(px, py, pz); }
+      dx += ex; dy += ey; dz += ez; const M = Math.hypot(dx, dy, dz) || 1; dx /= M; dy /= M; dz /= M; c.td[j].set(dx, dy, dz); px += dx * L; py += dy * L; pz += dz * L; if (c.o.legs && s.turn > 0.01) X.set(px + (tx - px) * s.turn, py + (ty - py) * s.turn, pz + (tz - pz) * s.turn); else X.set(px, py, pz); }
   }
   // the swing is laid over what her moves do with those bones; before the next moment of the move it is taken off again
   function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); if (s && s.trail) for (const t of s.thighs) { t.b.quaternion.copy(t.q0); t.shin.quaternion.copy(t.q1); } }
@@ -102,10 +102,14 @@ export function createEmissary({ THREE }) {
     if (!p.body) return; let s = all.get(p); if (!s || s.of !== p.body) { s = build(p); s.of = p.body; all.set(p, s); }
     if (camera) sides(s, p, camera);
     dt = Math.min(dt, 0.1); s.t += dt; p.body.updateMatrixWorld(true); p.body.getWorldScale(sc); const k = s.k = sc.x;
+    // her left sleeve has two shapes: drawn on a bent arm, and hanging from an arm that hangs (HL); how far the forearm points down her body says which
+    const by = s.by; if (s.hang === undefined) { s.hang = s.morphs.filter((o) => o.morphTargetDictionary.HL !== undefined); if (!(by.farm_L && by.hand_L && by.chest && by.neck)) s.hang = []; }
+    if (s.hang.length) { const at = (b, o) => o.setFromMatrixPosition(b.matrixWorld); at(by.hand_L, d0).sub(at(by.farm_L, v)).normalize(); at(by.chest, d1).sub(at(by.neck, v)).normalize(); let h = Math.min(1, Math.max(0, (d0.dot(d1) - 0.45) / 0.33)); h = h * h * (3 - 2 * h); for (const o of s.hang) o.morphTargetInfluences[o.morphTargetDictionary.HL] = h; }
     const at = v.setFromMatrixPosition(s.by.hips.matrixWorld), jumped = s.first || at.distanceTo(s.last) > 1.4 * Math.max(1, dt * 20), dy = s.first ? 0 : at.y - s.last.y, top = 2.6 * k * dt, hop = dy - Math.max(-top, Math.min(top, dy)); s.last.copy(at); s.first = false;
     // up or down a step in one go: the cloth goes with her, it isn't left behind at the old height (her legs never show through the skirt on stairs and stones)
     wind(s, p, dt, jumped); if (hop && !jumped) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) { c.x[j].y += hop; c.t[j].y += hop; }
     u.setFromMatrixColumn(p.body.matrixWorld, 2); const fl = Math.hypot(u.x, u.z) || 1, fx = u.x / fl, fz = u.z / fl;      // the way she faces
+    { const w = Math.atan2(fx, fz), r = s.yaw === undefined || jumped || dt < 1e-4 ? 0 : Math.abs(Math.atan2(Math.sin(w - s.yaw), Math.cos(w - s.yaw))) / dt; s.yaw = w; const g = Math.min(1, Math.max(0, (r - 1.5) / 4)); s.turn = g > (s.turn || 0) ? g : (s.turn || 0) + (g - (s.turn || 0)) * (1 - Math.exp(-dt * 4)); }
     // where her body carries each joint now
     for (const c of s.chains) { c.root.setFromMatrixPosition(c.bones[0].matrixWorld); c.bones.forEach((b, j) => { c.q0[j].copy(b.quaternion); c.was[j].copy(c.t[j]); c.t[j].copy(c.end[j]).applyMatrix4(b.matrixWorld); }); blow(s, c, fx, fz); c.bones.forEach((b, j) => { if (jumped) { c.was[j].copy(c.t[j]); c.x[j].copy(c.t[j]); c.v[j].set(0, 0, 0); } c.tv[j].subVectors(c.t[j], c.was[j]).multiplyScalar(dt > 1e-4 ? 1 / dt : 0); }); }
     for (const l of [...s.legs, ...s.arms]) { l.p.setFromMatrixPosition(l.a.matrixWorld); l.q.setFromMatrixPosition(l.b.matrixWorld); }
