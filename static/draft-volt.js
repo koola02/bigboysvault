@@ -7,13 +7,13 @@
 // How the lightning looks is taken from photographs of the real thing (a Tesla coil, a plasma globe, a storm, a Lichtenberg figure): a thin crooked channel with bends of
 // every size, side branches that leave it, taper and die first, a white-hot core in a soft light, a strike, a second one down the same path and then gone, always
 // somewhere else; a strong arc is several strands side by side, and it lights up what it touches. No outlines, no stars.
-// His moves and their times are made by GPTcode/3d/out/kairi/anim/katk.py; where a ball lies in his hand by consts.py and holdfit.py there (never in the skin).
+// His throws and kicks are recorded people's (a pitcher, a footballer: GPTcode/3d/out/kairi/anim/kcast.py), the rest of his moves and their times by katk.py; where a ball lies in his hand by consts.py and holdfit.py there (never in the skin).
 const TAU = Math.PI * 2, RAD = Math.PI / 180, K = 1.85;      // (K: how tall his model is; its measures are metres)
-export const VOLT = { attack_volt: { go: [0.3, 0.45], busy: 0.62 }, attack_orbs: { grow: [0.2, 0.8], busy: 1 }, attack_orb1: { go: 0.24, busy: 0.46 }, attack_orb2: { go: 0.24, busy: 0.46 }, attack_orb3: { go: 0.25, busy: 0.5 }, attack_orb4: { go: 0.25, busy: 0.5 }, attack_power: { busy: 1.5 }, attack_beam: { busy: 0.4 }, attack_zap: { busy: 0.4 } };
+export const VOLT = { attack_volt: { go: [0.257, 0.549], busy: 0.7 }, attack_orbs: { grow: [0.2, 0.8], busy: 1 }, attack_orb1: { go: 0.411, busy: 0.62 }, attack_orb2: { go: 0.411, busy: 0.62 }, attack_orb3: { go: 0.309, busy: 0.6 }, attack_orb4: { go: 0.309, busy: 0.6 }, attack_power: { busy: 1.5 }, attack_beam: { busy: 0.4 }, attack_zap: { busy: 0.4 } };
 // the super: when the change comes, how long it lasts from then; the beam: on from, a burst over by, how often it burns; the big balls: how long he can hold them, how long they stun
 export const SUPER = { at: 0.78, long: 8 }, BEAM = { on: 0.16, off: 0.46, tick: 0.25, far: 24 }, ORBS = { wait: 12, stun: 0.5 };
 const HOLD = { hand_L: { at: [0.03956, -0.08385, 0.01221], n: [-0.65091, -0.54513, -0.64128], palm: [0.02233, -0.06551, 0.00274] }, hand_R: { at: [-0.03956, -0.08385, 0.01221], n: [0.65091, -0.54513, -0.64128], palm: [-0.02233, -0.06551, 0.00274] }, toe_L: [0.0443, -0.025, 0.08016], toe_R: [-0.0443, -0.025, 0.08016] };
-const SMALL = 0.05, LARGE = 0.095, SPOTS = ['hand_R', 'hand_L', 'toe_R', 'toe_L'], NUM = { attack_orb1: 0, attack_orb2: 1, attack_orb3: 2, attack_orb4: 3 };
+const SMALL = 0.05, LARGE = 0.16, SPOTS = ['hand_R', 'hand_L', 'toe_R', 'toe_L'], NUM = { attack_orb1: 0, attack_orb2: 1, attack_orb3: 2, attack_orb4: 3 };
 const LIMBS = ['hand_L', 'hand_R', 'farm_L', 'farm_R', 'uarm_L', 'uarm_R', 'foot_L', 'foot_R', 'shin_L', 'shin_R', 'chest', 'hips', 'chest', 'hips', 'head'];      // (the last ones seldom: his face stays clear)
 const TIPS = ['t2_tip', 'i2_tip', 'm2_tip', 'r2_tip', 'p2_tip'].map((n) => `f${n}`);
 const NOISE = `float h1(float x) { return fract(sin(x * 91.345) * 47453.5453); } float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -156,7 +156,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
     const b = bone(p, s, n), k = p.size / K; if (!b) return false; b.updateWorldMatrix(true, false);
     if (n.startsWith('hand')) { const h = HOLD[n]; out.set(h.at[0] + h.n[0] * r, h.at[1] + h.n[1] * r, h.at[2] + h.n[2] * r).applyMatrix4(b.matrixWorld); return true; }
     const g = feet(p) - drop(p.e.x, p.e.y); out.fromArray(HOLD[n]).applyMatrix4(b.matrixWorld);
-    if (out.y > g + 0.14 * p.size) { w.set(0, 0, 1).transformDirection(b.matrixWorld); out.addScaledVector(w, r * k); } else { out.x += Math.cos(p.e.face) * r * k * 0.9; out.z += Math.sin(p.e.face) * r * k * 0.9; out.y = Math.max(out.y, g + r * k); } return true;
+    if (out.y > g + 0.14 * p.size) { w.set(0, 0, 1).transformDirection(b.matrixWorld); out.addScaledVector(w, r * k); } else { const c = Math.cos(p.e.face) * r * k, z = Math.sin(p.e.face) * r * k, sd = n === 'toe_R' ? 0.55 : -0.55; out.x += c * 0.9 - z * sd; out.z += z * 0.9 + c * sd; out.y = Math.max(out.y, g + r * k); } return true;
   }
   // a ball that lies in his hand or by his foot: its threads, its light on him and on the ground (its place is in v)
   function held(p, s, n, r, id, lit) { const x = v.x, y = v.y, z = v.z; ball(x, y, z, r, id, lit, tips(p, s, n)); glows.put(x, y, z, r * 4.2, 0.28 * lit * jitter(id), 0.10, 0); shine(s, x, y, z, (r / 0.064) * lit * jitter(id)); if (n[0] === 't') glows.put(x, floorOf(p) + 0.04, z, 0.55, 0.75 * lit * jitter(id + 1), 0, 1); }
@@ -174,7 +174,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
   }
   function throwBall(p, s, n, big, side) {
     if (!seat(p, s, n, big ? LARGE : SMALL, v)) return; const to = aim(p).clone(), f = aim(p).foot; if (f) to.y = Math.max(to.y, land(f.x, f.z) + 0.1); const d = V().copy(to).sub(v), L = mid(d.length(), 0.6, 24); d.normalize(); to.copy(v).addScaledVector(d, L);
-    flying.push({ p, mv: p.hit.mv, big, n: rnd(0, 50), from: v.clone(), to, d, L, t: 0, T: L / (big ? 15 : 18), pos: v.clone(), was: v.clone(), side, r0: ((big ? LARGE : SMALL) * p.size) / K, r: big ? 0.16 : 0.085, spit: 0 });
+    flying.push({ p, mv: p.hit.mv, big, n: rnd(0, 50), from: v.clone(), to, d, L, t: 0, T: L / (big ? 15 : 18), pos: v.clone(), was: v.clone(), side, r0: ((big ? LARGE : SMALL) * p.size) / K, r: big ? 0.27 : 0.085, spit: 0 });
     boom(v.x, v.y, v.z, big ? 0.62 : 0.36, 0.14, 0, p, 0.1); s.flash = Math.max(s.flash, big ? 1 : 0.6); for (let i = 0; i < (big ? 9 : 5) * MORE; i++) { b0.copy(v).addScaledVector(d, -rnd(0.05, 0.5)); b0.x += rnd(-0.3, 0.3); b0.y += rnd(-0.3, 0.3); b0.z += rnd(-0.3, 0.3); bolt(v, b0, { wide: big ? 0.006 : 0.0045, fork: 0.7 }); } onNoise(big ? 'power_throw' : 'power_fly', v.x, v.z, big ? 0.55 : 0.3);
   }
   function burst(x, y, z, big) {
@@ -187,7 +187,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
       // the two of them wind round one another and come together on the mark; a big one goes nearly straight
       const th = k * TAU * (a.big ? 0.5 : 1) * a.side, out = Math.sin(Math.PI * k) * Math.min(a.L * 0.07, a.big ? 0.22 : 0.42); u.set(-a.d.z, 0, a.d.x).normalize(); w.crossVectors(u, a.d); a.pos.lerpVectors(a.from, a.to, k).addScaledVector(u, Math.cos(th) * a.side * out).addScaledVector(w, Math.sin(th) * a.side * out);
       const m = Math.max(1, Math.ceil(a.pos.distanceTo(a.was) / 0.14)), at = V(); let hit = null;
-      for (let j = 1; j <= m && !hit; j++) { at.lerpVectors(a.was, a.pos, j / m); for (const f of foes(a.p)) if (inside(f, at, a.big ? 0.26 : 0.18)) { hit = f; break; } if (!hit && a.t > 0.05 && land(at.x, at.z) > at.y) { end = true; a.pos.copy(at); break; } }
+      for (let j = 1; j <= m && !hit; j++) { at.lerpVectors(a.was, a.pos, j / m); for (const f of foes(a.p)) if (inside(f, at, a.big ? 0.34 : 0.18)) { hit = f; break; } if (!hit && a.t > 0.05 && land(at.x, at.z) > at.y) { end = true; a.pos.copy(at); break; } }
       if (hit) { a.pos.copy(at); end = true; } const X = a.pos.x, Y = a.pos.y - drop(a.pos.x, a.pos.z) * mid(a.t * 4), Z = a.pos.z;
       if (end) { burst(X, Y, Z, a.big); if (hit) onTouch(a.p, hit, a.mv, a.big); onNoise('power_burst', X, Z, a.big ? 0.5 : 0.22); flying.splice(i, 1); continue; }
       const r = a.r0 + (a.r - a.r0) * soft(0, 0.12, a.t); ball(X, Y, Z, r, a.n); glows.put(X, Y, Z, r * 5, 0.30 * jitter(a.n), 0.16, 0);
