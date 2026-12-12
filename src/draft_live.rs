@@ -31,6 +31,12 @@ const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
 /// The floor's edges, in map squares (as in static/draft-game.js).
 const EDGE: (f64, f64) = (-42.0, 98.0);
 
+/// One of the White Emissary's shadows (12 Dec 2026), as its own player's game moves it: which one (0 to 3), where (x, y, z), which way it faces,
+/// what it does (0 stands, 1 runs), its health, how many attacks it has made, and which one the last was.
+pub type Shade = (u8, f64, f64, f64, f64, u8, f64, u32, u8);
+/// How many shadows there are to call.
+const SHADES: usize = 4;
+
 /// What an open game says about its own character.
 #[derive(Deserialize, Debug, Default, Clone)]
 #[serde(default)]
@@ -58,6 +64,9 @@ pub struct Live {
     pub push: Vec<(u32, f64, f64)>,
     /// Whom its character's spirit cat is tied to (release 135): another's number, 0 nobody, less than 0 somebody every game has.
     pub ct: i64,
+    /// The shadows it has called, and whose shadows it has just hit: whose, which one, how hard.
+    pub sh: Vec<Shade>,
+    pub shits: Vec<(u32, u8, f64)>,
     /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
     pub r: String,
     /// Something to say in the lobby's public chat, and the last line already heard.
@@ -186,6 +195,15 @@ impl Live {
         for x in &mut self.push {
             (x.1, x.2) = (num(x.1, -3.0, 3.0), num(x.2, -3.0, 3.0));
         }
+        self.sh.truncate(SHADES);
+        for x in &mut self.sh {
+            *x = (x.0.min(3), num(x.1, EDGE.0, EDGE.1), num(x.2, EDGE.0, EDGE.1), num(x.3, 0.0, 20.0), num(x.4, -10.0, 10.0), x.5.min(1), num(x.6, 0.0, 100.0), x.7, x.8.min(9));
+        }
+        self.shits.truncate(MOST);
+        self.shits.retain(|x| usize::from(x.1) < SHADES);
+        for x in &mut self.shits {
+            x.2 = num(x.2, 0.0, 60.0);
+        }
         for x in &mut self.hits {
             x.1 = num(x.1, 0.0, 60.0);
         }
@@ -205,6 +223,8 @@ struct Player {
     checked: Instant,
     /// How much it has been hit by the others, all told: its own game takes that off its health.
     hurt: f64,
+    /// How much each of its shadows has been hit by the others, all told.
+    shurt: [f64; SHADES],
     /// How many times it has been slowed.
     slow: u32,
     /// How many times it has been thrown back, and how far the last time.
@@ -340,7 +360,7 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, slow: 0, push: (0, 0.0, 0.0), spoke: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, s: Live::default() });
         true
     }
     /// Takes one game's news and gives it everybody else's.
@@ -360,10 +380,12 @@ impl Stage {
         let safe = if match_room(&s.r).is_some() { self.side_of(k) } else { Vec::new() };
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
+        let shits = std::mem::take(&mut s.shits);
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         p.s = s;
         let (me, hurt, slow, push, room, name) = (p.k, p.hurt, p.slow, p.push, p.s.r.clone(), p.name.clone());
+        let shurt = p.shurt;
         // (too soon after their last line: the page is told, and sends it again)
         let mut kept = true;
         if !said.is_empty() {
@@ -382,6 +404,11 @@ impl Stage {
                 q.hurt += d;
             }
         }
+        for (k, i, d) in shits {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
+                q.shurt[usize::from(i)] += d;
+            }
+        }
         for k in slowed {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.slow = q.slow.wrapping_add(1);
@@ -395,7 +422,7 @@ impl Stage {
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training").collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
         let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
         let of = |k: u32| self.players.values().find(|p| p.k == k);
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
@@ -410,7 +437,7 @@ impl Stage {
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
     }
 }
 
@@ -528,6 +555,17 @@ mod tests {
         assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["people"][0]["h"].as_f64(), Some(100.0), "not said: unhurt");
     }
 
+    #[test]
+    fn a_shadow_is_seen_by_the_others_and_its_own_game_hears_how_hard_it_was_hit() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "A".into(), t);
+        s.join("bbb".into(), Some(2), "B".into(), t);
+        s.tick("aaa", Live { sh: vec![(2, 5.0, 1e9, 0.0, 1.0, 7, 80.0, 3, 1)], ..at(1.0) }.clean(), t).unwrap();
+        let b = s.tick("bbb", Live { shits: vec![(1, 2, 9.0), (1, 2, 1e9), (1, 9, 5.0), (2, 2, 5.0)], ..at(2.0) }.clean(), t).unwrap();
+        assert_eq!(b["people"][0]["sh"], json!([[2, 5.0, EDGE.1, 0.0, 1.0, 1, 80.0, 3, 1]]));
+        assert_eq!(s.tick("aaa", at(1.0), t).unwrap()["shurt"], json!([0.0, 0.0, 69.0, 0.0]));
+        assert_eq!(s.tick("bbb", at(2.0), t).unwrap()["shurt"], json!([0.0, 0.0, 0.0, 0.0]));
+    }
     #[test]
     fn whoever_is_slowed_hears_of_it_and_so_do_the_others() {
         let (mut s, t) = (Stage::new(), Instant::now());

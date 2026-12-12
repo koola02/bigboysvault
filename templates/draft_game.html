@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0d1220">
 <title>Vault War · Vault Arcade</title>
-<link rel="stylesheet" href="/static/draft-game.css?v=39">
-<link rel="stylesheet" href="/static/draft-lobby.css?v=5">
+<link rel="stylesheet" href="/static/draft-game.css?v=40">
+<link rel="stylesheet" href="/static/draft-lobby.css?v=6">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -39,6 +39,7 @@
     <button type="button" class="dg-b dg-look" id="dgLook" aria-label="Turn The Camera" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path class="l" d="M15.500 18.500h3.200l2-3h6.600l2 3h3.200a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-17a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2z"/><circle class="l" cx="24" cy="25" r="4.200"/><path d="M24 3l5 6H19zM24 45l-5-6h10zM3 24l6-5v10zM45 24l-6 5V19z"/></svg></button>
     <button type="button" class="dg-b dg-mini dg-power" id="dgPower" aria-label="Super Attack" aria-pressed="false" hidden><span class="dg-lotus" aria-hidden="true"></span><span class="dg-wait" id="dgWait" hidden></span></button>
     <button type="button" class="dg-b dg-mini dg-skill" id="dgSkill" aria-label="Skill" aria-pressed="false" hidden><span class="dg-spic" aria-hidden="true"></span><span class="dg-wait" id="dgSkillWait" hidden></span></button>
+    <div class="dg-shades" id="dgShades" role="group" aria-label="Choose A Shadow" hidden></div>
   </div>
 
   <div class="dg-emos" id="dgEmos" role="dialog" aria-labelledby="dgEmosT" hidden>
@@ -66,6 +67,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=122"></script>
+<script src="/static/draft-game.js?v=123"></script>
 </body>
 </html>

@@ -1,0 +1,223 @@
+// The White Emissary's powers (the owner, 12 Dec 2026).
+//   her basic attack: "her fan becomes big, and she throws it in a circular motion. Going to the aimed target and back to her. Enemy on each path receives 5 damage and 10 if on mark";
+//   her second: one of her shadows, whichever is picked, called to where she aims: 80 health, 7 seconds, and only then do the 15 seconds run. It goes for the nearest enemy; the button once
+//   more sends it somewhere else, where it goes for the nearest enemy there;
+//   her super: all four at once, 90 health each, hitting a little harder, on their own for 10 seconds; meanwhile her fan is bigger, darker and hits harder.
+// Each player's game moves its own shadows and says where they are (static/draft-net.js); the others' games show them, and say when they hit one.
+const WHO = 'emissary', TAU = Math.PI * 2;
+const FAR = 22;      // the furthest her fan goes
+export const THROW = { attack_fan: { fire: 0.38, busy: 0.9, hits: 5, mark: 10 } };
+export const CALL = { at: 0.5, busy: 0.85, secs: 7, hp: 80 }, ALL = { at: 0.75, busy: 1.35, secs: 10, hp: 90, more: 1.2, fan: 1.6 };
+// her four shadows. run: map squares a second; reach: how near it must come; hits: [seconds into the move, damage, how far it reaches, how wide (radians, 7: all round)]; rest: between attacks.
+// edge: the bone its weapon is on, and where on it the edge begins and ends (the model's own measure), for the trail
+// size: how tall in the game; stride, walk: how far one run or walk cycle takes it, in its own heights (so its feet never slide); hits: when, how much, how far, how wide; fx: when, which picture, from where
+export const SHADES = [
+  { id: 'shade_spearman', code: 's', name: 'Black-Clad Spearman', does: 'Long Reach, Quick Thrusts', size: 1.4, stride: 2.2, walk: 0.76, run: 5.8, reach: 1.9, rest: 0.35, edge: ['spear', [0, 0.682, 0], [0, 1.132, 0]],
+    acts: [{ mv: 'attack_thrust', hits: [[0.34, 5, 2.3, 0.6], [0.585, 5, 2.4, 0.6]], fx: [[0.33, 'streak', 1.25, 1.1], [0.575, 'streak', 1.35, 1.3]] }, { mv: 'attack_sweep', hits: [[0.46, 11, 2.1, 2.4]] }] },
+  { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 1.5, walk: 0.69, run: 4, reach: 1.4, rest: 0.05, edge: ['sword', [-0.264, -0.061, -0.403], [-0.67, -0.155, -1.023]],
+    acts: [{ mv: 'attack_greatsword', hits: [[0.83, 16, 1.75, 1.9]], fx: [[0.9, 'blow', 1.3, 1.3]] }] },
+  { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 3.06, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
+  { id: 'shade_monk', code: 'm', name: 'Dark Monk', does: 'Fast Blows, Stays Close', size: 1.42, stride: 1.47, walk: 0.7, run: 4.8, reach: 0.95, rest: 0.05, acts: [{ mv: 'attack_palm', hits: [[0.27, 5, 1.3, 1.2], [0.5, 8, 1.3, 1.2]], fx: [[0.26, 'palm_ring', 0.55, 0.85], [0.49, 'streak', 0.6, 0.9]] }] } ];
+
+export function createShades({ THREE, scene, renderer, aim, land, drop, feet, inside, low, sees, foes, person, away, draw, stepCycle, bounds, onTouch = () => {}, onNoise = () => {}, version = 1 }) {
+  const V = () => new THREE.Vector3(), v = V(), u = V(), mid = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
+  const pic = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  // ------------------------------------------------------------------ smoke: all of it one drawing, however many puffs there are
+  // four wisps in one picture: strands that curl round one another and thin out at both ends, over a faint haze
+  const PUFF = pic(512, (x) => {
+    let sd = 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, dot = (X, Y, r, al) => { const g = x.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, `rgba(255,255,255,${al})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); };
+    for (let q = 0; q < 4; q++) {
+      x.save(); x.beginPath(); x.rect((q % 2) * 256, (q >> 1) * 256, 256, 256); x.clip(); x.translate((q % 2) * 256 + 128, (q >> 1) * 256 + 128); const way = q % 2 ? 1 : -1; for (let i = 0; i < 9; i++) dot((R() - 0.5) * 90, (R() - 0.5) * 70, 50 + R() * 24, 0.10);
+      for (let n = 0; n < 18; n++) { const h0 = q * 1.5, o = (R() - 0.5) * 92, b0 = 46 + R() * 34; let h = h0 - way * (0.35 + R() * 0.5), X = -Math.cos(h0) * b0 - Math.sin(h0) * o, Y = -Math.sin(h0) * b0 + Math.cos(h0) * o, bend = way * (0.006 + R() * 0.016), len = 60 + R() * 60, w = 4 + R() * 13, al = 0.035 + R() * 0.07; for (let i = 0; i < len; i++) { const k = i / len, f = Math.sin(k * Math.PI) ** 0.8; h += bend * (1 + k * 2.4) + Math.sin(i * 0.13 + n) * 0.012; X += Math.cos(h) * 1.9; Y += Math.sin(h) * 1.9; if (X * X + Y * Y > 13200) break; dot(X, Y, 1.5 + w * f, al * f); } }
+      x.restore();
+    }
+  });
+  const MAX = 420, puffs = [], cloud = (() => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('a', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('c', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); g.setDrawRange(0, 0);
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { tx: { value: PUFF }, uH: { value: 800 } },
+      vertexShader: 'attribute vec3 a, c; uniform float uH; varying vec3 vC; varying vec2 vA; void main() { vC = c; vA = a.yz; vec4 q = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * q; vec4 w = q; w.z += a.x * 0.22; w = projectionMatrix * w; gl_Position.z = w.z / w.w * gl_Position.w; gl_PointSize = min(512.0, a.x * uH * projectionMatrix[1][1] * 0.5 / max(0.2, -q.z)); vA.x *= smoothstep(0.5, 1.6, -q.z); }',
+      fragmentShader: 'uniform sampler2D tx; varying vec3 vC; varying vec2 vA; void main() { vec2 p = gl_PointCoord - 0.5; float q = floor(vA.y / 8.0 + 0.5), t = vA.y - q * 8.0, s = sin(t), k = cos(t); p = mat2(k, -s, s, k) * p; if (dot(p, p) > 0.24) discard; gl_FragColor = vec4(vC, texture2D(tx, (p + 0.5 + vec2(mod(q, 2.0), floor(q / 2.0))) * 0.5).a * vA.x);\n#include <colorspace_fragment>\n }' })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; })();
+  const INK = new THREE.Color(0x0d0a14), PLUM = new THREE.Color(0x2a1640), ASH = new THREE.Color(0x3a3746), GLARE = new THREE.Color(0x9a5cff), tint = new THREE.Color();
+  function puff(x, y, z, vx, vy, vz, T, size, o = {}) { if (puffs.length >= MAX) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, T, t: 0, size, to: size * 2.2, a: 0.75, c: INK, drag: 1.6, turn: rnd(-1, 1), r: rnd(0, 6.28), q: Math.floor(Math.random() * 4), ...o }); }
+  function stepPuffs(dt) {
+    const g = cloud.geometry, P = g.attributes.position.array, A = g.attributes.a.array, C = g.attributes.c.array; let n = 0;
+    for (let i = puffs.length - 1; i >= 0; i--) if ((puffs[i].t += dt) >= puffs[i].T) puffs.splice(i, 1);
+    for (const b of puffs) { const d = Math.exp(-b.drag * dt), k = b.t / b.T, i = n++ * 3; b.vx *= d; b.vy *= d; b.vz *= d; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r += b.turn * dt; P[i] = b.x; P[i + 1] = b.y; P[i + 2] = b.z; A[i] = mix(b.size, b.to, 1 - (1 - k) ** 2); A[i + 1] = b.a * mid(k * 7) * (1 - k) ** 1.3; A[i + 2] = b.q * 8 + Math.atan2(Math.sin(b.r), Math.cos(b.r)); C[i] = b.c.r; C[i + 1] = b.c.g; C[i + 2] = b.c.b; }
+    g.setDrawRange(0, n); for (const q of ['position', 'a', 'c']) g.attributes[q].needsUpdate = true; cloud.material.uniforms.uH.value = renderer.domElement.height; cloud.visible = n > 0;
+  }
+  const ring = (x, y, z, n, out, up, size, o) => { for (let i = 0; i < n; i++) { const A = (i / n) * TAU + rnd(-0.2, 0.2), f = out * rnd(0.6, 1); puff(x + Math.cos(A) * 0.15, y + rnd(0, 0.2), z + Math.sin(A) * 0.15, Math.cos(A) * f, rnd(0.2, 1) * up, Math.sin(A) * f, rnd(0.7, 1.4), size * rnd(0.7, 1.2), o); } };
+  const floor = (x, y) => land(x, y) - drop(x, y);
+  // a dark pool on the ground that turns slowly, where a shadow stands
+  const POOL = pic(256, (x, n) => { x.translate(n / 2, n / 2); const g = x.createRadialGradient(0, 0, 0, 0, 0, n / 2); g.addColorStop(0, 'rgba(10,6,18,.85)'); g.addColorStop(0.55, 'rgba(18,10,32,.6)'); g.addColorStop(1, 'rgba(24,12,44,0)'); x.fillStyle = g; x.fillRect(-n / 2, -n / 2, n, n); x.strokeStyle = 'rgba(150,96,255,.5)'; x.lineCap = 'round'; x.lineWidth = 5; for (let i = 0; i < 5; i++) { x.rotate(TAU / 5); x.beginPath(); for (let j = 0; j < 22; j++) { const a = j * 0.16, r = 18 + j * 4; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.stroke(); } });
+  const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  function pool() { const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: POOL, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -10 })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; }
+  // ------------------------------------------------------------------ ribbons: what a blade, or the fan, leaves in the air
+  const TN = 18;
+  function ribbon(c0, c1, a = 0.8) {
+    const g = new THREE.BufferGeometry(), c = new Float32Array(TN * 8), ix = []; for (let i = 0; i < TN; i++) { const k = 1 - i / (TN - 1); tint.copy(c1).lerp(c0, k); for (let j = 0; j < 2; j++) c.set([tint.r, tint.g, tint.b, a * k * k * (j ? 1 : 0.25)], (i * 2 + j) * 4); if (i < TN - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 6; scene.add(m); return { m, at: [] };
+  }
+  function lay(r, a, b) { r.at.unshift([a.clone(), b.clone()]); if (r.at.length > TN) r.at.pop(); const P = r.m.geometry.attributes.position, n = r.at.length - 1; for (let i = 0; i < TN; i++) { const [x, y] = r.at[Math.min(i, n)]; P.setXYZ(i * 2, x.x, x.y, x.z); P.setXYZ(i * 2 + 1, y.x, y.y, y.z); } P.needsUpdate = true; }
+  const unlay = (r) => { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); };
+  // ------------------------------------------------------------------ her fan
+  // the one in her hand is part of her model; thrown, a copy of it flies, big. In her super it is a dark one with blades for points
+  const DARK = pic(512, (x, n) => {
+    const A = (i) => -Math.PI + ((11 + i * 5) * Math.PI) / 180, at = (a, r) => [Math.cos(a) * n * r, Math.sin(a) * n * r]; x.translate(n / 2, n * 0.94);
+    for (let i = 0; i < 30; i++) { const g = x.createRadialGradient(0, 0, n * 0.2, 0, 0, n * 0.5); g.addColorStop(0, i % 2 ? '#1a0f2b' : '#2c1746'); g.addColorStop(0.8, i % 2 ? '#0b0712' : '#1d0f30'); g.addColorStop(1, '#7b3fe0'); x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.lineTo(...at(A(i), 0.46)); x.lineTo(...at(A(i + 0.5), 0.5)); x.lineTo(...at(A(i + 1), 0.46)); x.closePath(); x.fill(); }
+    x.strokeStyle = '#c9a2ff'; x.lineWidth = 3; for (let i = 0; i <= 30; i += 2) { x.beginPath(); x.moveTo(0, 0); x.lineTo(...at(A(i), 0.46)); x.stroke(); } });
+  const darkM = new THREE.MeshBasicMaterial({ map: DARK, alphaTest: 0.4, side: THREE.DoubleSide }), darkG = new THREE.PlaneGeometry(1, 1).translate(0, 0.44, 0), spike = new THREE.ConeGeometry(0.02, 0.17, 4).translate(0, 0.53, 0), spikeM = new THREE.MeshBasicMaterial({ color: 0xb48cff });
+  function bigFan(p, dark) {      // (one map square across; scaled by whoever throws it)
+    const g = new THREE.Group(), put = (o) => { o.frustumCulled = false; g.add(o); }; if (dark) { put(new THREE.Mesh(darkG, darkM)); for (let i = 0; i <= 10; i++) { const s = new THREE.Mesh(spike, spikeM); s.rotation.z = ((-75 + i * 15) * Math.PI) / 180; put(s); } }
+    else if (p.fanM) { const c = p.fanM.clone(); c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.setScalar(1 / 0.452); c.traverse((o) => { o.visible = true; o.frustumCulled = false; const j = o.morphTargetDictionary && o.morphTargetDictionary.big; if (j !== undefined) o.morphTargetInfluences[j] = 0; }); g.add(c); }
+    scene.add(g); return g;
+  }
+  const state = new Map(), flying = [], troops = new Map();      // troops: whose (the player's person) -> [shadow or nothing, four]
+  const of = (p) => { let a = state.get(p); if (!a) { a = { h: null, was: -1, out: 0, grow: 1 }; state.set(p, a); } return a; }, squad = (p) => { let l = troops.get(p); if (!l) { l = [null, null, null, null]; troops.set(p, l); } return l; };
+  const strong = (p) => { const l = troops.get(p); return !!l && l.some((s) => s && s.more > 1); };
+  const waist = (p, out) => out.set(p.e.x, low(p) + p.size * 0.6, p.e.y);
+  function palm(p, out) { const b = p.fanM || p.body.getObjectByName('hand_R'); if (!b) return waist(p, out); b.updateWorldMatrix(true, false); return b.getWorldPosition(out); }
+  function toss(p) {
+    const K = THROW[p.hit.mv], from = V(), m = aim(p), to = V().copy(m), f = m.foot, dark = strong(p); palm(p, from); to.y = Math.max(to.y, (f ? land(f.x, f.z) : -1e9) + 0.6);
+    const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = mid(L, 2.4, FAR); if (L !== l) { if (L > l) to.y = from.y; to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
+    const wide = mid(l * 0.2, 0.7, 1.7), T = mid((l * 2 + wide * 2.6) / 18, 0.7, 2.2); of(p).out++;
+    flying.push({ p, g: bigFan(p, dark), r: ribbon(dark ? GLARE : new THREE.Color(0xf4f6ff), dark ? INK : new THREE.Color(0x8d93a8), dark ? 0.9 : 0.6), dark, size: p.size * (dark ? 1.35 : 0.85), from, to, dx: dx / L, dz: dz / L, wide, T, t: 0, pos: from.clone(), was: from.clone(), hits: new Map(), marked: new Set(), back: null, a: 0, lift: 0, K }); onNoise(dark ? 'swing_heavy_1' : 'swing_light_2', from.x, from.z, 0.9);
+  }
+  const home = V(), side = V(), e1 = V(), e2 = V();
+  const onRing = (a, k, out) => { const e = k + 0.04 * Math.sin(k * TAU), th = e * TAU, s = Math.sin(th) * a.wide, n = (1 - Math.cos(th)) / 2; v.copy(a.from).lerp(home, soft(0.5, 1, e)); return out.set(mix(v.x, a.to.x, n) - a.dz * s, mix(v.y, a.to.y, n), mix(v.z, a.to.z, n) + a.dx * s); };
+  function stepFans(dt) {
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const a = flying[i]; a.t += dt; if (!a.p.gone && a.p.body && a.p.root.parent) palm(a.p, home); else home.copy(a.from); a.was.copy(a.pos); let done = false;
+      if (a.back) { v.copy(home).sub(a.pos); const l = v.length(), m = 17 * dt; if (l <= m + 0.2) done = true; else a.pos.addScaledVector(v, m / l); }
+      else {
+        // round a long ring: out on one side of her, through the mark, and home on the other, to wherever she is by then
+        const k = mid(a.t / a.T); onRing(a, k, a.pos); if (k >= 1) done = true;
+        // low stones on its way (up to 1.7 over it): it rises over them in good time, and comes down again behind them
+        let need = 0; if (k < 0.9) for (let j = 0; j < 5; j++) { const b = onRing(a, Math.min(0.92, k + (j * 0.07) / a.T), e2); need = Math.max(need, land(b.x, b.z) + 0.35 - b.y); } if (need > 1.7) need = 0; a.lift += (need - a.lift) * (1 - Math.exp(-dt * 16)); a.pos.y += a.lift;
+        const g = land(a.pos.x, a.pos.z); if (a.t > 0.1 && k < 0.9) { if (g > a.pos.y + 0.25) { a.back = true; a.pos.copy(a.was); onNoise('steel', a.pos.x, a.pos.z, 0.3); } else a.pos.y = Math.max(a.pos.y, g + 0.35); }      // a rock in the way: back to her
+      }
+      // nearly home: her hand goes out for it
+      if (!a.due && !done && (a.back ? a.pos.distanceTo(home) < 17 * 0.2 : a.T - a.t < 0.2)) { a.due = true; if (!a.p.hit && a.p.acts && a.p.acts.attack_catch) a.p.greet = 'attack_catch'; }
+      // whoever it passes: 5, going and coming; whoever stands at the mark: 10, as it turns there
+      { const m = Math.max(1, Math.ceil(a.pos.distanceTo(a.was) / 0.25)), r = a.size * 0.42, more = a.dark ? ALL.fan : 1; for (let j = 1; j <= m; j++) { e1.lerpVectors(a.was, a.pos, j / m); for (const q of foes(a.p)) {
+        if (a.hits.get(q) > a.t - 0.35 || !inside(q, e1, r)) continue; const ten = Math.hypot(q.e.x - a.to.x, q.e.y - a.to.z) < 0.9 && !a.marked.has(q); if (ten && !a.back && a.t < a.T * 0.5 && Math.hypot(e1.x - a.to.x, e1.z - a.to.z) > 0.8) continue;
+        a.hits.set(q, a.t); if (ten) a.marked.add(q); const y = e1.y - drop(e1.x, e1.z); if (a.dark) for (let c = 0; c < (ten ? 9 : 5); c++) puff(e1.x, y, e1.z, rnd(-2, 2), rnd(-0.5, 2), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.16, 0.3), { c: a.dark ? PLUM : ASH, a: 0.8, drag: 3 }); onTouch(a.p, q, (ten ? a.K.mark : a.K.hits) * more, null); } } }
+      if (done || a.t > 7) { scene.remove(a.g); unlay(a.r); flying.splice(i, 1); const s = state.get(a.p); if (s) { s.out--; s.grow = 1.9; } continue; }
+      // it lies nearly flat and spins; small as it leaves her hand and as it comes back to it
+      const o = a.g.position.copy(a.pos), near = a.back ? mid(a.pos.distanceTo(home) / 1.5) : 1 - soft(a.T - 0.16, a.T, a.t); o.y -= drop(o.x, o.z) * mid(a.t * 4); const big = a.size * mix(0.4, 1, Math.min(soft(0, 0.16, a.t), near)); a.a += dt * (a.dark ? 21 : 17); a.g.scale.setScalar(big); a.g.rotation.set(-Math.PI / 2 + 0.32, 0, 0); a.g.rotateZ(-a.a);
+      side.set(0, 0.92 * big, 0).applyQuaternion(a.g.quaternion); e1.copy(o).addScaledVector(side, 0.45); e2.copy(o).add(side); lay(a.r, e1, e2);
+      if (a.dark && Math.random() < dt * 46) puff(o.x + rnd(-0.3, 0.3), o.y + rnd(-0.1, 0.1), o.z + rnd(-0.3, 0.3), 0, rnd(0, 0.4), 0, rnd(0.5, 0.9), rnd(0.2, 0.34), { c: a.dark ? (Math.random() < 0.25 ? GLARE : INK) : ASH, a: a.dark ? 0.8 : 0.4 });
+    }
+  }
+  // ------------------------------------------------------------------ the shadows
+  const chars = SHADES.map((s) => ({ id: s.id, name: s.name, size: s.size, model: `/static/draft-people/${s.id}.glb?v=${version}`, stride: s.walk * s.size, runStride: s.stride * s.size, asset: { face: '1' } }));
+  function rise(by, kind, x, y, o) {
+    const l = squad(by), S = SHADES[kind]; if (l[kind]) vanish(l[kind]); const e = { c: chars[kind], x, y, z: land(x, y), face: o.face || 0, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }, p = person(e);
+    const s = { S, kind, by, p, e, hp: o.hp, left: o.secs, more: o.more || 1, t: 0, rest: 0.1, n: 0, act: 0, last: 0, go: null, mine: !!o.mine, pool: pool(), show: 9 }, g = floor(x, y); p.k = s.k = `s${o.k || 0}_${kind}`; p.ally = s; l[kind] = s;
+    ring(x, g, y, 16, 2.2, 1.6, 0.5, { a: 0.95 }); for (let i = 0; i < 10; i++) puff(x + rnd(-0.3, 0.3), g + rnd(0, 1.4), y + rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(0.8, 2), rnd(-0.3, 0.3), rnd(0.6, 1.1), rnd(0.35, 0.6), { c: i % 3 ? INK : PLUM, a: 0.95 }); onNoise('power_ready', x, y, 0.5); return s;
+  }
+  function vanish(s) {
+    if (s.over) return; s.over = true; const e = s.e, g = floor(e.x, e.y); ring(e.x, g, e.y, 12, 1.4, 1.8, 0.45, { a: 0.9 }); for (let i = 0; i < 14; i++) puff(e.x + rnd(-0.25, 0.25), g + rnd(0.1, s.p.size), e.y + rnd(-0.25, 0.25), rnd(-0.6, 0.6), rnd(0.3, 1.4), rnd(-0.6, 0.6), rnd(0.6, 1.2), rnd(0.3, 0.55), { c: i % 4 ? INK : PLUM, a: 0.95 });
+    scene.remove(s.pool); s.pool.material.dispose(); if (s.r) unlay(s.r); away(s.p); const l = troops.get(s.by); if (l && l[s.kind] === s) l[s.kind] = null; if (s.onGone) s.onGone();
+  }
+  // a step towards (x, y), round whatever is too tall
+  function walk(s, x, y, dt) {
+    const e = s.e, a0 = Math.atan2(y - e.y, x - e.x), d = s.S.run * dt * mid((s.t - 0.45) * 4, 0.2, 1), B = bounds;
+    for (const t of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { const a = a0 + t, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d; if (land(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > land(e.x, e.y) + (s.S.hover ? 0.7 : 0.36) || nx < B.x0 + 1 || nx > B.x1 - 1 || ny < B.y0 + 1 || ny > B.y1 - 1) continue; e.x = nx; e.y = ny; e.face = a; e.move = 'run'; stepCycle(e, d, true, dt); return true; } return false;
+  }
+  const gap = (s, q) => Math.hypot(q.e.x - s.e.x, q.e.y - s.e.y), turnTo = (s, q) => { s.e.face = Math.atan2(q.e.y - s.e.y, q.e.x - s.e.x); };
+  // my own shadow: whom it goes for, and how it strikes
+  function think(s, dt) {
+    const e = s.e, S = s.S; e.move = 'stand'; if (s.t < 0.45 || !s.p.done) return; s.rest -= dt;
+    if (s.hit) {
+      const h = s.hit; h.t += dt; if (h.t < h.a.hits[0][0]) turnTo(s, h.q);
+      h.a.hits.forEach(([at, d, far, wide], i) => { if (h.t < at || h.did[i]) return; h.did[i] = true; if (h.a.bolt) { shoot(s, h.q, d * s.more); return; } for (const q of foes(s.by)) { const g = gap(s, q), a = Math.atan2(q.e.y - e.y, q.e.x - e.x) - e.face; if (g < far + 0.25 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < Math.max(wide / 2, 0.35 / Math.max(g, 0.3)) && Math.abs(low(q) - e.z) < 1.4) strike(s, q, d * s.more); } });
+      if (h.t > h.long) { s.hit = null; s.rest = S.rest; } return;
+    }
+    const all = foes(s.by); let q = null;
+    if (s.go) { const d = (f) => Math.hypot(f.e.x - s.go.x, f.e.y - s.go.y), far = Math.hypot(s.go.x - e.x, s.go.y - e.y); q = all.filter((f) => d(f) < 4.5).sort((a, b) => d(a) - d(b))[0] || null; if (!q) { if (far > 0.7 && walk(s, s.go.x, s.go.y, dt)) return; s.go = null; } }
+    if (!q) q = all.sort((a, b) => gap(s, a) - gap(s, b))[0]; if (!q) return; const act = S.acts[s.act];
+    // each comes at whoever it is from its own side, so the four stand round them and not in one another
+    const pals = list(s.by).filter((o) => o !== s && !o.over), away2 = Math.atan2(e.y - q.e.y, e.x - q.e.x); let side = 0; for (const o of pals) { const b = Math.atan2(o.e.y - q.e.y, o.e.x - q.e.x), g = Math.atan2(Math.sin(away2 - b), Math.cos(away2 - b)); if (gap(o, q) < 3.4 && Math.abs(g) < 1.15) side += (g || (s.kind - o.kind) * 0.2) > 0 ? 1 : -1; }
+    if (gap(s, q) > S.reach + 0.1 || (act.bolt && !sees(s.p, q))) { const far = gap(s, q), A = away2 + mid(side, -1, 1) * 0.9, r = act.bolt ? 0 : S.reach * 0.9, near = far < 5 && r; if (!walk(s, q.e.x + (near ? Math.cos(A) * r : 0), q.e.y + (near ? Math.sin(A) * r : 0), dt) && !walk(s, q.e.x, q.e.y, dt)) turnTo(s, q); return; }
+    if (!act.bolt && pals.some((o) => Math.hypot(o.e.x - e.x, o.e.y - e.y) < 0.8 && (o.kind < s.kind || o.hit)) && side && s.n < 40 && !(s.round > 1.2)) { s.round = (s.round || 0) + dt; const A = away2 + mid(side, -1, 1) * 0.55, r = Math.max(0.8, gap(s, q)); if (walk(s, q.e.x + Math.cos(A) * r, q.e.y + Math.sin(A) * r, dt)) return; } else if (s.round) s.round = Math.max(0, s.round - dt * 0.5);
+    turnTo(s, q); if (s.rest > 0) return; const c = s.p.acts && s.p.acts[act.mv]; s.hit = { a: act, q, t: 0, did: [], long: c ? c.getClip().duration - 0.1 : 1 }; s.last = s.act; s.act = (s.act + 1) % S.acts.length; s.n++; s.p.greet = act.mv; onNoise(s.kind === 1 ? 'swing_heavy_1' : 'swing_light_1', e.x, e.y, 0.5);
+  }
+  function strike(s, q, d) { const g = low(q) - drop(q.e.x, q.e.y) + q.size * 0.55; for (let i = 0; i < 7; i++) puff(q.e.x, g, q.e.y, rnd(-2, 2), rnd(-0.4, 1.8), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.18, 0.32), { c: i % 3 ? INK : GLARE, a: 0.85, drag: 3 }); onTouch(s.by, q, d, s); }
+  // a blow's own picture: drawn once, where it lands, gone in a moment
+  const shots = {}, flashes = [], shot = (n) => shots[n] || (shots[n] = (() => { const t = new THREE.TextureLoader().load(`/static/draft-shades/${n}.webp?v=${version}`); t.colorSpace = THREE.SRGBColorSpace; return t; })()), SQ = new THREE.PlaneGeometry(1, 1);
+  function flash(n, x, y, z, face, wide, secs) {
+    const burst = n === 'burst', t = burst ? shot(n).clone() : shot(n), m = new THREE.Mesh(SQ, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.95 })); if (burst) { t.repeat.set(0.25, 1); t.needsUpdate = true; }
+    const g = new THREE.Group(); g.add(m); g.position.set(x, y, z); g.rotation.y = -face; m.renderOrder = 11; scene.add(g);      // along x of the group: the way he faces
+    if (n === 'blow') m.rotation.x = -Math.PI / 2; else if (n === 'streak') { m.rotation.x = -Math.PI / 3; } else if (n === 'palm_ring') m.rotation.y = Math.PI / 2; flashes.push({ g, m, n, wide, secs, t: 0 });
+  }
+  function stepFlashes(dt, eye) {
+    for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / f.secs; if (k >= 1) { scene.remove(f.g); if (f.n === 'burst') f.m.material.map.dispose(); f.m.material.dispose(); flashes.splice(i, 1); continue; }
+      const w = f.wide * (f.n === 'palm_ring' ? mix(0.3, 1, soft(0, 0.7, k)) : f.n === 'blow' ? mix(0.8, 1.05, soft(0, 0.5, k)) : 1); f.m.scale.set(w, f.n === 'streak' ? w * 0.28 : w, 1); f.m.material.opacity = 0.95 * (1 - soft(0.45, 1, k)); if (f.n === 'burst') { f.m.material.map.offset.x = Math.min(3, Math.floor(k * 4)) * 0.25; if (eye) f.m.lookAt(eye); } }
+  }
+  function blows(s) {      // what its move shows at this moment
+    const p = s.p, h = p.hit; if (!h) { s.fxOf = null; return; } if (s.fxOf !== h) { s.fxOf = h; s.fxN = 0; } const a = s.S.acts.find((x) => x.mv === h.mv), l = a && a.fx; if (!l) return;
+    while (s.fxN < l.length && h.t >= l[s.fxN][0]) { const [, n, ahead, wide] = l[s.fxN++], f = s.e.face, x = s.e.x + Math.cos(f) * ahead, z = s.e.y + Math.sin(f) * ahead; flash(n, x, n === 'blow' ? floor(x, z) + 0.05 : floor(s.e.x, s.e.y) + p.size * (n === 'palm_ring' ? 0.68 : 0.62), z, f, wide, n === 'blow' ? 0.5 : n === 'palm_ring' ? 0.3 : 0.2); }
+  }
+  // the Warlock's: a crescent of shadow that follows whoever it is for
+  const bolts = [], ORB = pic(64, (x) => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, '#f0e2ff'); g.addColorStop(0.22, '#a45cff'); g.addColorStop(0.5, 'rgba(38,14,70,.95)'); g.addColorStop(1, 'rgba(10,4,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
+  function shoot(s, q, d) { if (!q) return; const m = new THREE.Group(), c = new THREE.Mesh(SQ, new THREE.MeshBasicMaterial({ map: shot('crescent'), transparent: true, depthWrite: false, side: THREE.DoubleSide })), o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ORB, transparent: true, depthWrite: false, opacity: 0.75 })); c.rotation.set(-Math.PI / 2 + 0.35, 0, 0); c.scale.setScalar(1.9); c.position.z = 0.35; o.scale.setScalar(0.5); m.add(c, o); m.renderOrder = c.renderOrder = 10; m.bits = [c, o]; const h = s.p.body && (s.p.body.getObjectByName(s.S.from || 'hand_R') || s.p.body.getObjectByName('hand_L')); if (h) { h.updateWorldMatrix(true, false); h.getWorldPosition(m.position); } else waist(s.p, m.position); scene.add(m); bolts.push({ m, s, q, d, t: 0 }); onNoise('power_fly', s.e.x, s.e.y, 0.4); }
+  function stepBolts(dt) {
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i], o = b.m.position; b.t += dt; waist(b.q, v); v.y -= drop(v.x, v.z); v.sub(o); const l = v.length(), m = 11 * dt, there = l < m + 0.2;
+      if (there || b.t > 2 || b.q.gone || floor(o.x, o.z) > o.y + 0.1) { if (there) { if (b.d) strike(b.s, b.q, b.d); flash('burst', o.x, o.y, o.z, 0, 1.5, 0.32); } for (let c = 0; c < 6; c++) puff(o.x, o.y, o.z, rnd(-1.5, 1.5), rnd(-1, 1.5), rnd(-1.5, 1.5), 0.5, 0.25, { c: c % 2 ? INK : GLARE, drag: 3 }); scene.remove(b.m); for (const c of b.m.bits) c.material.dispose(); bolts.splice(i, 1); continue; }
+      o.addScaledVector(v, m / l); b.m.rotation.y = Math.atan2(-v.x, -v.z); b.m.bits[0].scale.setScalar(1.9 * soft(0, 0.15, b.t)); b.m.bits[1].material.rotation += dt * 5; if (Math.random() < dt * 40) puff(o.x, o.y, o.z, 0, 0.2, 0, rnd(0.4, 0.7), 0.22, { c: Math.random() < 0.3 ? PLUM : INK });
+    }
+  }
+  // the smoke each one wears: from its feet, its back and its hands, more when it moves
+  const BONES = ['chest', 'spine', 'hips', 'hand_L', 'hand_R', 'foot_L', 'foot_R'];
+  function wear(p, dt, much) {
+    const b = p.smokeB || (p.smokeB = BONES.map((n) => p.body.getObjectByName(n)).filter(Boolean)); if (!b.length) return; const a = p.smokeAt || (p.smokeAt = { x: p.e.x, y: p.e.y, owe: 0 }), vx = mid((p.e.x - a.x) / Math.max(dt, 1e-3), -9, 9), vz = mid((p.e.y - a.y) / Math.max(dt, 1e-3), -9, 9); a.x = p.e.x; a.y = p.e.y; a.owe = Math.min(6, a.owe + dt * much * (1 + Math.hypot(vx, vz) * 0.2));
+    while (a.owe > 1) { a.owe--; b[Math.floor(Math.random() * b.length)].getWorldPosition(v); puff(v.x + rnd(-0.12, 0.12), v.y + rnd(-0.06, 0.1), v.z + rnd(-0.12, 0.12), vx * 0.16 + rnd(-0.15, 0.15), rnd(0.05, 0.4), vz * 0.16 + rnd(-0.15, 0.15), rnd(0.8, 1.5), rnd(0.16, 0.3) * p.size, { c: Math.random() < 0.22 ? PLUM : INK, a: 0.6 }); }
+  }
+  function edge(s) { const x = s.S.edge; if (!x) return false; const b = s.p.edgeB || (s.p.edgeB = s.p.body.getObjectByName(x[0])); if (!b) return false; b.updateWorldMatrix(true, false); e1.fromArray(x[1]).applyMatrix4(b.matrixWorld); e2.fromArray(x[2]).applyMatrix4(b.matrixWorld); return true; }
+  function stepShade(s, dt) {
+    const p = s.p, e = s.e; s.t += dt; if (p.failed) { vanish(s); return; } if (p.done && !p.root.parent) scene.add(p.root);
+    if (s.mine) { s.left -= dt; if (s.left <= 0 || s.hp <= 0) { vanish(s); return; } think(s, dt); e.z += (land(e.x, e.y) - e.z) * (1 - Math.exp(-dt * 14)); } else follow1(s, dt);
+    s.pool.position.set(e.x, floor(e.x, e.y) + 0.03, e.y); s.pool.rotation.y += dt * 0.9; s.pool.scale.setScalar(p.size * 1.15 * soft(0, 0.4, s.t)); if (!p.done) return;
+    e.t += dt; draw(p, dt); const k = soft(0.05, 0.42, s.t); p.model.scale.set(mix(0.75, 1, k), mix(0.05, 1, k), mix(0.75, 1, k)); wear(p, dt, 9); blows(s);      // up out of the ground
+    if (p.hit) { if (edge(s)) { if (!s.r) s.r = ribbon(GLARE, INK, 0.85); s.fade = 0; s.r.m.material.opacity = 1; lay(s.r, e1, e2); } } else if (s.r) { s.fade += dt; s.r.m.material.opacity = Math.max(0, 1 - s.fade * 5); if (s.fade > 0.2) { unlay(s.r); s.r = null; } else if (edge(s)) lay(s.r, e1, e2); }
+  }
+  // another player's, as their game says it is
+  function follow1(s, dt) { const e = s.e, [x, y, z, f] = s.net, d = Math.hypot(x - e.x, y - e.y), k = 1 - Math.exp(-dt * 9), far = d > 4 ? 1 : k, mx = (x - e.x) * far, my = (y - e.y) * far; e.x += mx; e.y += my; e.z += (z - e.z) * k; e.face += Math.atan2(Math.sin(f - e.face), Math.cos(f - e.face)) * k; e.move = s.mv || d > 0.12 ? 'run' : 'stand'; if (e.move === 'run') stepCycle(e, Math.hypot(mx, my), true, dt); }
+  function follow(by, k, sh) {
+    if (!sh.length && !troops.has(by)) return; const l = squad(by), here = new Set();
+    for (const [kind, x, y, z, f, m, hp, n, act] of sh) {
+      here.add(kind); let s = l[kind]; if (!s) { s = rise(by, kind, x, y, { hp, secs: 99, face: f, k, more: sh.length > 1 ? ALL.more : 1 }); s.n = n; } if (hp < s.hp - 0.5) s.show = 4; s.hp = hp; s.net = [x, y, z, f]; s.mv = m;
+      if (n !== s.n) { s.n = n; const a = s.S.acts[act] || s.S.acts[0]; s.p.greet = a.mv; if (a.bolt) { const q = foes(by).sort((p1, p2) => gap(s, p1) - gap(s, p2))[0]; setTimeout(() => { if (!s.over) shoot(s, q, 0); }, a.hits[0][0] * 1000); } }
+    }
+    for (const s of l) if (s && !here.has(s.kind)) vanish(s);
+  }
+  // ------------------------------------------------------------------ every picture
+  function update(p, dt) {
+    if (p.c.id !== WHO || !p.body || !p.acts) return; const a = of(p); if (p.fanM === undefined) { p.fanM = p.body.getObjectByName('Fan') || null; p.fanBig = []; p.hold = []; p.open = []; p.body.traverse((o) => { if (/^HandHold/.test(o.name)) p.hold.push(o); if (/^HandOpen/.test(o.name)) p.open.push(o); }); if (p.fanM) p.fanM.traverse((o) => { const j = o.morphTargetDictionary && o.morphTargetDictionary.big; if (j !== undefined) p.fanBig.push([o, j]); }); }
+    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; } const mv = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1, K = THROW[mv], dark = strong(p);
+    if (K && t >= K.fire && a.was < K.fire) toss(p);
+    if (p.fanM) { a.grow += ((dark ? 1.75 : 1) - a.grow) * (1 - Math.exp(-dt * 9)); const here = a.out <= 0, big = K && t < K.fire ? mix(a.grow, 2.2, soft(0.08, 0.34, t)) : a.grow;      // (the part she holds never changes size: only what is above her hand grows)
+      p.fanM.visible = here; for (const o of p.hold) o.visible = here; for (const o of p.open) o.visible = !here; for (const [o, j] of p.fanBig) o.morphTargetInfluences[j] = big - 1; if (dark && Math.random() < dt * 13) { palm(p, v); puff(v.x + rnd(-0.25, 0.25), v.y + rnd(0, 0.35), v.z + rnd(-0.25, 0.25), 0, rnd(0.2, 0.6), 0, rnd(0.5, 0.9), 0.28, { c: Math.random() < 0.3 ? GLARE : INK, a: 0.75 }); } }
+    if ((mv === 'attack_call' || mv === 'attack_power') && t < 0.9 && Math.random() < dt * 40) { const A = rnd(0, TAU), r = rnd(0.3, 0.9) * p.size; puff(p.e.x + Math.cos(A) * r, floor(p.e.x, p.e.y) + 0.05, p.e.y + Math.sin(A) * r, -Math.cos(A) * 0.4, rnd(0.5, 1.4), -Math.sin(A) * 0.4, rnd(0.7, 1.2), rnd(0.3, 0.5), { c: Math.random() < 0.3 ? PLUM : INK }); }
+    // her own game calls them, as her hand makes the sign; the others' games are told of them (follow)
+    if (p.want && p.hit) { const w = p.want, at = mv === 'attack_call' ? CALL.at : mv === 'attack_power' ? ALL.at : -1; if (at > 0 && t >= at) { p.want = null; if (mv === 'attack_call') api.call(p, w.kind, w.spot); else api.callAll(p); } }
+    if (dark) wear(p, dt, 6); a.was = t;      // (the owner, 12 Dec 2026: no dark smoke on her or her fan but while she calls a shadow, and in her super)
+  }
+  const clear = (p, x, y) => (Math.abs(land(x, y) - land(p.e.x, p.e.y)) < 0.8 ? [x, y] : [p.e.x + (x - p.e.x) * 0.35, p.e.y + (y - p.e.y) * 0.35]);
+  // called onto an enemy, it comes out in front of them, on her side, never inside them
+  const beside = (p, spot) => { let { x, y } = spot; for (let n = 0; n < 4; n++) { const q = foes(p).find((f) => Math.hypot(f.e.x - x, f.e.y - y) < 1); if (!q) break; const A = Math.atan2(p.e.y - q.e.y, p.e.x - q.e.x) + (n ? (n % 2 ? 0.8 : -0.8) * n : 0); x = q.e.x + Math.cos(A) * 1.15; y = q.e.y + Math.sin(A) * 1.15; } return clear(p, x, y); };
+  const list = (p) => (troops.get(p) || []).filter(Boolean), all = () => [...troops.values()].flat().filter(Boolean);
+  const api = { update, list, all, follow,
+    chars, called: (p) => list(p).some((s) => s.mine && s.more === 1), strong, out: (p) => of(p).out > 0,
+    step: (dt, eye) => { for (const s of all()) if (s.by.gone) vanish(s); else stepShade(s, dt); stepFans(dt); stepBolts(dt); stepFlashes(dt, eye); stepPuffs(dt); },
+    put: (p) => { for (const s of list(p)) { s.onGone = null; vanish(s); } troops.delete(p); state.delete(p); },
+    call: (p, kind, spot, done) => { const s = rise(p, kind, ...beside(p, spot), { hp: CALL.hp, secs: CALL.secs, mine: true, face: p.e.face }); s.onGone = done; },
+    // sent somewhere else
+    send: (p, spot) => { const s = list(p)[0]; if (!s) return false; s.go = { ...spot }; s.hit = null; ring(spot.x, floor(spot.x, spot.y), spot.y, 8, 1, 0.8, 0.3, {}); return true; },
+    callAll: (p, done) => { let n = SHADES.length; SHADES.forEach((S, i) => { const A = p.e.face + (i - 1.5) * 0.75, s = rise(p, i, ...clear(p, p.e.x + Math.cos(A) * 1.7, p.e.y + Math.sin(A) * 1.7), { hp: ALL.hp, secs: ALL.secs, more: ALL.more, mine: true, face: p.e.face }); s.onGone = () => { if (--n <= 0 && done) done(); }; }); },
+    hurt: (p, kind, d) => { const s = squad(p)[kind]; if (s) { s.hp = Math.max(0, s.hp - d); s.show = 4; } },
+    wire: (p) => list(p).filter((s) => s.mine).map((s) => [s.kind, +s.e.x.toFixed(2), +s.e.y.toFixed(2), +Math.max(0, s.e.z).toFixed(2), +Math.atan2(Math.sin(s.e.face), Math.cos(s.e.face)).toFixed(2), s.e.move === 'stand' ? 0 : 1, Math.round(s.hp), s.n, s.last]),
+    count: () => ({ puffs: puffs.length, flying: flying.length, shades: all().length, bolts: bolts.length }) };
+  return api;
+}

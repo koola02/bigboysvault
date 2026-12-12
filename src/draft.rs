@@ -221,7 +221,7 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 /// The owner, 7 Dec 2026: "Deploy kaede in the game draft first so i can check there. Deploy the rest of the 2d characters
 /// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
 /// option for me to edit their name and height". All are 3D models now (static/draft-people). Each: id, name.
-const PEOPLE: [(&str, &str); 7] = [
+const PEOPLE: [(&str, &str); 8] = [
     ("kaede", "Kaede"),
     ("russguy", "Uzuke"),
     ("felis", "Sora"),
@@ -232,6 +232,8 @@ const PEOPLE: [(&str, &str); 7] = [
     ("yuna", "Yuna"),
     // (the owner, 12 Dec 2026) Kairi, the mage: he was Ray, a picture; his model made from the owner's streetwear sheet (GPTcode/3d/out/kairi)
     ("ray", "Kairi"),
+    // (the owner, 12 Dec 2026) the White Emissary, a mage who hovers and calls four shadows (GPTcode/3d/out/white_emissary; the shadows are static/draft-people/shade_*.glb)
+    ("emissary", "Emisari"),
 ];
 /// The old picture characters (the owner, 12 Dec 2026: "delete the old characters from the menu"): the uploaded trainers leave the library too.
 const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
@@ -252,6 +254,8 @@ const TAURION_STEPS: (f64, f64) = (0.786, 1.95);
 const YUNA_STEPS: (f64, f64) = (0.4831, 2.2162);
 /// Kairi's (id ray): a loose, quiet walk; a real runner's stride, after measured sprinters (3d/out/kairi/anim/kmotion.py; his super's sprint covers 3.7, draft-game.js stepCycle).
 const KAIRI_STEPS: (f64, f64) = (0.4865, 2.4);
+/// The White Emissary hovers: how far she goes in one round of her hovering moves (3d/out/white_emissary/game/em_moves.py).
+const EMISSARY_STEPS: (f64, f64) = (2.8, 7.9);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
@@ -260,6 +264,7 @@ fn steps(id: &str) -> (f64, f64) {
         "reaper" => REAPER_STEPS,
         "felis" => FELIS_STEPS,
         "yuna" => YUNA_STEPS,
+        "emissary" => EMISSARY_STEPS,
         "ray" => KAIRI_STEPS,
         _ => KAEDE_STEPS,
     }
