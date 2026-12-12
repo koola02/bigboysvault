@@ -16,16 +16,17 @@ const SWING = {
   cp: { K: 90, In: 7.5, air: 2.2, soft: 0.2, far: 0.7, wind: [0.35, 1.1], near: 0.25, arms: true },
   cd: { K: 66, In: 5.0, air: 2.6, soft: 0.2, far: 0.8, wind: [0.4, 1.2], near: 0.1, legs: true },
   bt: { K: 62, In: 5.0, air: 2.8, soft: 0.2, far: 0.8, wind: [0.5, 1.2], near: 0.1 } };
+// (a shadow's cloth is worked out in its moves already, legs and all: the swing only adds a little when it turns or stops)
 // cloth of a kind not named above goes as a skirt does when it is closed all round, as a cape when it isn't; a file can say its own numbers (spring_layers: swing)
-const swingOf = (n, l) => { const b = SWING[n] || SWING[n.slice(0, 2)] || (l && l.ring ? SWING.sk : SWING.cp); return l ? { ...b, ring: l.ring === undefined ? b.ring : !!l.ring, legs: l.legs === undefined ? b.legs || !!l.ring : !!l.legs, ...(l.swing || {}) } : b; };
+const swingOf = (n, l) => { const b = SWING[n] || SWING[n.slice(0, 2)] || (l && l.ring ? SWING.sk : SWING.cp); return l ? { ...b, K: b.K * 2.4, In: b.In * 1.8, far: b.far * 0.35, wind: [b.wind[0] * 0.5, b.wind[1]], ring: l.ring === undefined ? b.ring : !!l.ring, legs: l.legs === undefined ? b.legs || !!l.ring : !!l.legs, ...(l.swing || {}) } : b; };
 // the sides she is drawn from (degrees round her, 0 in front), in order
 const SIDES = [[-180, 'B'], [-130, 'K'], [-90, 'S'], [-20, 'Tm'], [0, ''], [20, 'T'], [90, 'Sm'], [130, 'Km'], [180, 'B']];
 
 export function createEmissary({ THREE }) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), all = new WeakMap(), v = V(), w = V(), u = V(), d0 = V(), d1 = V(), q = Q(), q2 = Q(), qp = Q(), sc = V();
   function build(p) {
-    const by = {}; let ex = {}; p.body.traverse((o) => { if (o.isBone) by[o.name] = o; if (o.userData && (o.userData.VIEW_ANGLES || o.userData.tips)) ex = o.userData; });
-    let sides = SIDES; if (ex.VIEW_ANGLES) { const l = Object.entries(ex.VIEW_ANGLES).map(([k, a]) => [a, k]); if (!l.some(([a]) => Math.abs(a) < 3)) l.push([0, '']); l.sort((a, b) => a[0] - b[0]); const A = l[0], Z = l[l.length - 1]; if (Z[0] - 360 < A[0] - 1) l.unshift([Z[0] - 360, Z[1]]); if (A[0] + 360 > Z[0] + 1) l.push([A[0] + 360, A[1]]); sides = l; }
+    const by = {}; let ex = {}; p.body.traverse((o) => { if (o.isBone) by[o.name] = o; if (o.userData && (o.userData.VIEW_ANGLES || o.userData.head_views || o.userData.tips)) ex = o.userData; });
+    if (!ex.VIEW_ANGLES && ex.head_views) ex = { ...ex, VIEW_ANGLES: ex.head_views }; let sides = SIDES; if (ex.VIEW_ANGLES) { const l = Object.entries(ex.VIEW_ANGLES).map(([k, a]) => [a, k]); if (!l.some(([a]) => Math.abs(a) < 3)) l.push([0, '']); l.sort((a, b) => a[0] - b[0]); const A = l[0], Z = l[l.length - 1]; if (Z[0] - 360 < A[0] - 1) l.unshift([Z[0] - 360, Z[1]]); if (A[0] + 360 > Z[0] + 1) l.push([A[0] + 360, A[1]]); sides = l; }
     const L = ex.spring_layers || null, names = L ? Object.keys(L).sort((a, b) => b.length - a.length) : ['hb', 'lk', 'vl', 'sk', 'slL', 'slR', 'cpL', 'cpR', 'cd', 'bt'], first = new RegExp(`^(${names.join('|')})_?(\\d+)_?(a|0)$`), tips = ex.tips || {};
     const s = { by, sides, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1 };
     for (const n of Object.keys(by)) { const m = first.exec(n); if (!m) continue;
@@ -45,7 +46,7 @@ export function createEmissary({ THREE }) {
   function sides(s, p, camera) {
     v.copy(camera.position); p.body.worldToLocal(v); const a = Math.atan2(v.x, v.z) / RAD; let i = 0; const S = s.sides; while (i < S.length - 2 && a > S[i + 1][0]) i++;
     const [a0, k0] = S[i], [a1, k1] = S[i + 1]; let t = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); t = t * t * (3 - 2 * t);
-    for (const o of s.morphs) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; for (const n in D) if (n !== 'big') I[D[n]] = 0; if (D[k0] !== undefined) I[D[k0]] += 1 - t; if (D[k1] !== undefined) I[D[k1]] += t; }
+    for (const o of s.morphs) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; for (const [, n] of S) if (D[n] !== undefined) I[D[n]] = 0; if (D[k0] !== undefined) I[D[k0]] += 1 - t; if (D[k1] !== undefined) I[D[k1]] += t; }
   }
   const seg = (P, a, b, out) => { out.subVectors(b, a); const L = out.lengthSq(), t = L > 1e-9 ? Math.min(1, Math.max(0, ((P.x - a.x) * out.x + (P.y - a.y) * out.y + (P.z - a.z) * out.z) / L)) : 0; return out.multiplyScalar(t).add(a); };
   function update(p, dt, camera) {

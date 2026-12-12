@@ -10,11 +10,14 @@ export const THROW = { attack_fan: { fire: 0.38, busy: 0.9, hits: 5, mark: 10 } 
 export const CALL = { at: 0.5, busy: 0.85, secs: 7, hp: 80 }, ALL = { at: 0.75, busy: 1.35, secs: 10, hp: 90, more: 1.2, fan: 1.6 };
 // her four shadows. run: map squares a second; reach: how near it must come; hits: [seconds into the move, damage, how far it reaches, how wide (radians, 7: all round)]; rest: between attacks.
 // edge: the bone its weapon is on, and where on it the edge begins and ends (the model's own measure), for the trail
+// size: how tall in the game; stride, walk: how far one run or walk cycle takes it, in its own heights (so its feet never slide); hits: when, how much, how far, how wide; fx: when, which picture, from where
 export const SHADES = [
-  { id: 'shade_spearman', code: 's', name: 'Black-Clad Spearman', does: 'Long Reach, Quick Thrusts', size: 1.4, stride: 2.2, walk: 0.9, run: 5.8, reach: 1.9, rest: 0.35, acts: [{ mv: 'attack_thrust', hits: [[0.34, 9, 2.3, 0.6]] }, { mv: 'attack_sweep', hits: [[0.42, 11, 2.1, 2.4]] }] },
-  { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 2.9, walk: 1.48, run: 4.6, reach: 1.7, rest: 0.6, acts: [{ mv: 'attack_cleave', hits: [[0.6, 18, 2.2, 2.6]] }] },
-  { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 2.4, walk: 1, run: 6.4, reach: 6, rest: 0.5, acts: [{ mv: 'attack_orb', hits: [[0.45, 8, 0, 0]], bolt: true }] },
-  { id: 'shade_monk', code: 'm', name: 'Dark Monk', does: 'Fast Blows, Stays Close', size: 1.42, stride: 2.4, walk: 1.1, run: 6, reach: 0.95, rest: 0.2, acts: [{ mv: 'attack_fists', hits: [[0.22, 6, 1.3, 1.4], [0.5, 6, 1.3, 1.4]] }] } ];
+  { id: 'shade_spearman', code: 's', name: 'Black-Clad Spearman', does: 'Long Reach, Quick Thrusts', size: 1.4, stride: 2.2, walk: 0.76, run: 5.8, reach: 1.9, rest: 0.35, edge: ['spear', [0, 0.682, 0], [0, 1.132, 0]],
+    acts: [{ mv: 'attack_thrust', hits: [[0.34, 5, 2.3, 0.6], [0.585, 5, 2.4, 0.6]], fx: [[0.33, 'streak', 1.25, 1.1], [0.575, 'streak', 1.35, 1.3]] }, { mv: 'attack_sweep', hits: [[0.46, 11, 2.1, 2.4]] }] },
+  { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 1.5, walk: 0.69, run: 4, reach: 1.4, rest: 0.05, edge: ['sword', [-0.264, -0.061, -0.403], [-0.67, -0.155, -1.023]],
+    acts: [{ mv: 'attack_greatsword', hits: [[0.83, 16, 1.75, 1.9]], fx: [[0.9, 'blow', 1.3, 1.3]] }] },
+  { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 3.06, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
+  { id: 'shade_monk', code: 'm', name: 'Dark Monk', does: 'Fast Blows, Stays Close', size: 1.42, stride: 1.47, walk: 0.7, run: 4.8, reach: 0.95, rest: 0.05, acts: [{ mv: 'attack_palm', hits: [[0.27, 5, 1.3, 1.2], [0.5, 8, 1.3, 1.2]], fx: [[0.26, 'palm_ring', 0.55, 0.85], [0.49, 'streak', 0.6, 0.9]] }] } ];
 
 export function createShades({ THREE, scene, renderer, aim, land, drop, feet, inside, low, sees, foes, person, away, draw, stepCycle, bounds, onTouch = () => {}, onNoise = () => {}, version = 1 }) {
   const V = () => new THREE.Vector3(), v = V(), u = V(), mid = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
@@ -130,18 +133,36 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const all = foes(s.by); let q = null;
     if (s.go) { const d = (f) => Math.hypot(f.e.x - s.go.x, f.e.y - s.go.y), far = Math.hypot(s.go.x - e.x, s.go.y - e.y); q = all.filter((f) => d(f) < 4.5).sort((a, b) => d(a) - d(b))[0] || null; if (!q) { if (far > 0.7 && walk(s, s.go.x, s.go.y, dt)) return; s.go = null; } }
     if (!q) q = all.sort((a, b) => gap(s, a) - gap(s, b))[0]; if (!q) return; const act = S.acts[s.act];
-    if (gap(s, q) > S.reach + 0.1 || (act.bolt && !sees(s.p, q))) { if (!walk(s, q.e.x, q.e.y, dt)) turnTo(s, q); return; }
+    // each comes at whoever it is from its own side, so the four stand round them and not in one another
+    const pals = list(s.by).filter((o) => o !== s && !o.over), away2 = Math.atan2(e.y - q.e.y, e.x - q.e.x); let side = 0; for (const o of pals) { const b = Math.atan2(o.e.y - q.e.y, o.e.x - q.e.x), g = Math.atan2(Math.sin(away2 - b), Math.cos(away2 - b)); if (gap(o, q) < 3.4 && Math.abs(g) < 1.15) side += (g || (s.kind - o.kind) * 0.2) > 0 ? 1 : -1; }
+    if (gap(s, q) > S.reach + 0.1 || (act.bolt && !sees(s.p, q))) { const far = gap(s, q), A = away2 + mid(side, -1, 1) * 0.9, r = act.bolt ? 0 : S.reach * 0.9, near = far < 5 && r; if (!walk(s, q.e.x + (near ? Math.cos(A) * r : 0), q.e.y + (near ? Math.sin(A) * r : 0), dt) && !walk(s, q.e.x, q.e.y, dt)) turnTo(s, q); return; }
+    if (!act.bolt && pals.some((o) => Math.hypot(o.e.x - e.x, o.e.y - e.y) < 0.8 && (o.kind < s.kind || o.hit)) && side && s.n < 40 && !(s.round > 1.2)) { s.round = (s.round || 0) + dt; const A = away2 + mid(side, -1, 1) * 0.55, r = Math.max(0.8, gap(s, q)); if (walk(s, q.e.x + Math.cos(A) * r, q.e.y + Math.sin(A) * r, dt)) return; } else if (s.round) s.round = Math.max(0, s.round - dt * 0.5);
     turnTo(s, q); if (s.rest > 0) return; const c = s.p.acts && s.p.acts[act.mv]; s.hit = { a: act, q, t: 0, did: [], long: c ? c.getClip().duration - 0.1 : 1 }; s.last = s.act; s.act = (s.act + 1) % S.acts.length; s.n++; s.p.greet = act.mv; onNoise(s.kind === 1 ? 'swing_heavy_1' : 'swing_light_1', e.x, e.y, 0.5);
   }
   function strike(s, q, d) { const g = low(q) - drop(q.e.x, q.e.y) + q.size * 0.55; for (let i = 0; i < 7; i++) puff(q.e.x, g, q.e.y, rnd(-2, 2), rnd(-0.4, 1.8), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.18, 0.32), { c: i % 3 ? INK : GLARE, a: 0.85, drag: 3 }); onTouch(s.by, q, d, s); }
-  // the Warlock's: a ball of shadow that follows whoever it is for
+  // a blow's own picture: drawn once, where it lands, gone in a moment
+  const shots = {}, flashes = [], shot = (n) => shots[n] || (shots[n] = (() => { const t = new THREE.TextureLoader().load(`/static/draft-shades/${n}.webp?v=${version}`); t.colorSpace = THREE.SRGBColorSpace; return t; })()), SQ = new THREE.PlaneGeometry(1, 1);
+  function flash(n, x, y, z, face, wide, secs) {
+    const burst = n === 'burst', t = burst ? shot(n).clone() : shot(n), m = new THREE.Mesh(SQ, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.95 })); if (burst) { t.repeat.set(0.25, 1); t.needsUpdate = true; }
+    const g = new THREE.Group(); g.add(m); g.position.set(x, y, z); g.rotation.y = -face; m.renderOrder = 11; scene.add(g);      // along x of the group: the way he faces
+    if (n === 'blow') m.rotation.x = -Math.PI / 2; else if (n === 'streak') { m.rotation.x = -Math.PI / 3; } else if (n === 'palm_ring') m.rotation.y = Math.PI / 2; flashes.push({ g, m, n, wide, secs, t: 0 });
+  }
+  function stepFlashes(dt, eye) {
+    for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / f.secs; if (k >= 1) { scene.remove(f.g); if (f.n === 'burst') f.m.material.map.dispose(); f.m.material.dispose(); flashes.splice(i, 1); continue; }
+      const w = f.wide * (f.n === 'palm_ring' ? mix(0.3, 1, soft(0, 0.7, k)) : f.n === 'blow' ? mix(0.8, 1.05, soft(0, 0.5, k)) : 1); f.m.scale.set(w, f.n === 'streak' ? w * 0.28 : w, 1); f.m.material.opacity = 0.95 * (1 - soft(0.45, 1, k)); if (f.n === 'burst') { f.m.material.map.offset.x = Math.min(3, Math.floor(k * 4)) * 0.25; if (eye) f.m.lookAt(eye); } }
+  }
+  function blows(s) {      // what its move shows at this moment
+    const p = s.p, h = p.hit; if (!h) { s.fxOf = null; return; } if (s.fxOf !== h) { s.fxOf = h; s.fxN = 0; } const a = s.S.acts.find((x) => x.mv === h.mv), l = a && a.fx; if (!l) return;
+    while (s.fxN < l.length && h.t >= l[s.fxN][0]) { const [, n, ahead, wide] = l[s.fxN++], f = s.e.face, x = s.e.x + Math.cos(f) * ahead, z = s.e.y + Math.sin(f) * ahead; flash(n, x, n === 'blow' ? floor(x, z) + 0.05 : floor(s.e.x, s.e.y) + p.size * (n === 'palm_ring' ? 0.68 : 0.62), z, f, wide, n === 'blow' ? 0.5 : n === 'palm_ring' ? 0.3 : 0.2); }
+  }
+  // the Warlock's: a crescent of shadow that follows whoever it is for
   const bolts = [], ORB = pic(64, (x) => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, '#f0e2ff'); g.addColorStop(0.22, '#a45cff'); g.addColorStop(0.5, 'rgba(38,14,70,.95)'); g.addColorStop(1, 'rgba(10,4,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
-  function shoot(s, q, d) { if (!q) return; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: ORB, transparent: true, depthWrite: false })); m.renderOrder = 10; const h = s.p.body && (s.p.body.getObjectByName(s.S.from || 'hand_R') || s.p.body.getObjectByName('hand_L')); if (h) { h.updateWorldMatrix(true, false); h.getWorldPosition(m.position); } else waist(s.p, m.position); m.scale.setScalar(0.5); scene.add(m); bolts.push({ m, s, q, d, t: 0 }); onNoise('power_fly', s.e.x, s.e.y, 0.4); }
+  function shoot(s, q, d) { if (!q) return; const m = new THREE.Group(), c = new THREE.Mesh(SQ, new THREE.MeshBasicMaterial({ map: shot('crescent'), transparent: true, depthWrite: false, side: THREE.DoubleSide })), o = new THREE.Sprite(new THREE.SpriteMaterial({ map: ORB, transparent: true, depthWrite: false, opacity: 0.75 })); c.rotation.set(-Math.PI / 2 + 0.35, 0, 0); c.scale.setScalar(1.9); c.position.z = 0.35; o.scale.setScalar(0.5); m.add(c, o); m.renderOrder = c.renderOrder = 10; m.bits = [c, o]; const h = s.p.body && (s.p.body.getObjectByName(s.S.from || 'hand_R') || s.p.body.getObjectByName('hand_L')); if (h) { h.updateWorldMatrix(true, false); h.getWorldPosition(m.position); } else waist(s.p, m.position); scene.add(m); bolts.push({ m, s, q, d, t: 0 }); onNoise('power_fly', s.e.x, s.e.y, 0.4); }
   function stepBolts(dt) {
     for (let i = bolts.length - 1; i >= 0; i--) {
       const b = bolts[i], o = b.m.position; b.t += dt; waist(b.q, v); v.y -= drop(v.x, v.z); v.sub(o); const l = v.length(), m = 11 * dt, there = l < m + 0.2;
-      if (there || b.t > 2 || b.q.gone || floor(o.x, o.z) > o.y + 0.1) { if (there && b.d) strike(b.s, b.q, b.d); for (let c = 0; c < 6; c++) puff(o.x, o.y, o.z, rnd(-1.5, 1.5), rnd(-1, 1.5), rnd(-1.5, 1.5), 0.5, 0.25, { c: c % 2 ? INK : GLARE, drag: 3 }); scene.remove(b.m); b.m.material.dispose(); bolts.splice(i, 1); continue; }
-      o.addScaledVector(v, m / l); b.m.material.rotation += dt * 5; if (Math.random() < dt * 40) puff(o.x, o.y, o.z, 0, 0.2, 0, rnd(0.4, 0.7), 0.22, { c: Math.random() < 0.3 ? PLUM : INK });
+      if (there || b.t > 2 || b.q.gone || floor(o.x, o.z) > o.y + 0.1) { if (there) { if (b.d) strike(b.s, b.q, b.d); flash('burst', o.x, o.y, o.z, 0, 1.5, 0.32); } for (let c = 0; c < 6; c++) puff(o.x, o.y, o.z, rnd(-1.5, 1.5), rnd(-1, 1.5), rnd(-1.5, 1.5), 0.5, 0.25, { c: c % 2 ? INK : GLARE, drag: 3 }); scene.remove(b.m); for (const c of b.m.bits) c.material.dispose(); bolts.splice(i, 1); continue; }
+      o.addScaledVector(v, m / l); b.m.rotation.y = Math.atan2(-v.x, -v.z); b.m.bits[0].scale.setScalar(1.9 * soft(0, 0.15, b.t)); b.m.bits[1].material.rotation += dt * 5; if (Math.random() < dt * 40) puff(o.x, o.y, o.z, 0, 0.2, 0, rnd(0.4, 0.7), 0.22, { c: Math.random() < 0.3 ? PLUM : INK });
     }
   }
   // the smoke each one wears: from its feet, its back and its hands, more when it moves
@@ -155,7 +176,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const p = s.p, e = s.e; s.t += dt; if (p.failed) { vanish(s); return; } if (p.done && !p.root.parent) scene.add(p.root);
     if (s.mine) { s.left -= dt; if (s.left <= 0 || s.hp <= 0) { vanish(s); return; } think(s, dt); e.z += (land(e.x, e.y) - e.z) * (1 - Math.exp(-dt * 14)); } else follow1(s, dt);
     s.pool.position.set(e.x, floor(e.x, e.y) + 0.03, e.y); s.pool.rotation.y += dt * 0.9; s.pool.scale.setScalar(p.size * 1.15 * soft(0, 0.4, s.t)); if (!p.done) return;
-    e.t += dt; draw(p, dt); const k = soft(0.05, 0.42, s.t); p.model.scale.set(mix(0.75, 1, k), mix(0.05, 1, k), mix(0.75, 1, k)); wear(p, dt, 9);      // up out of the ground
+    e.t += dt; draw(p, dt); const k = soft(0.05, 0.42, s.t); p.model.scale.set(mix(0.75, 1, k), mix(0.05, 1, k), mix(0.75, 1, k)); wear(p, dt, 9); blows(s);      // up out of the ground
     if (p.hit) { if (edge(s)) { if (!s.r) s.r = ribbon(GLARE, INK, 0.85); s.fade = 0; s.r.m.material.opacity = 1; lay(s.r, e1, e2); } } else if (s.r) { s.fade += dt; s.r.m.material.opacity = Math.max(0, 1 - s.fade * 5); if (s.fade > 0.2) { unlay(s.r); s.r = null; } else if (edge(s)) lay(s.r, e1, e2); }
   }
   // another player's, as their game says it is
@@ -174,17 +195,17 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     if (a.h !== p.hit) { a.h = p.hit; a.was = -1; } const mv = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1, K = THROW[mv], dark = strong(p);
     if (K && t >= K.fire && a.was < K.fire) toss(p);
     if (p.fanM) { a.grow += ((dark ? 1.75 : 1) - a.grow) * (1 - Math.exp(-dt * 9)); const here = a.out <= 0, big = K && t < K.fire ? mix(a.grow, 2.2, soft(0.08, 0.34, t)) : a.grow;      // (the part she holds never changes size: only what is above her hand grows)
-      p.fanM.visible = here; for (const o of p.hold) o.visible = here; for (const o of p.open) o.visible = !here; for (const [o, j] of p.fanBig) o.morphTargetInfluences[j] = big - 1; if (dark && Math.random() < dt * 26) { palm(p, v); puff(v.x + rnd(-0.25, 0.25), v.y + rnd(0, 0.35), v.z + rnd(-0.25, 0.25), 0, rnd(0.2, 0.6), 0, rnd(0.5, 0.9), 0.28, { c: Math.random() < 0.3 ? GLARE : INK, a: 0.75 }); } }
+      p.fanM.visible = here; for (const o of p.hold) o.visible = here; for (const o of p.open) o.visible = !here; for (const [o, j] of p.fanBig) o.morphTargetInfluences[j] = big - 1; if (dark && Math.random() < dt * 13) { palm(p, v); puff(v.x + rnd(-0.25, 0.25), v.y + rnd(0, 0.35), v.z + rnd(-0.25, 0.25), 0, rnd(0.2, 0.6), 0, rnd(0.5, 0.9), 0.28, { c: Math.random() < 0.3 ? GLARE : INK, a: 0.75 }); } }
     if ((mv === 'attack_call' || mv === 'attack_power') && t < 0.9 && Math.random() < dt * 40) { const A = rnd(0, TAU), r = rnd(0.3, 0.9) * p.size; puff(p.e.x + Math.cos(A) * r, floor(p.e.x, p.e.y) + 0.05, p.e.y + Math.sin(A) * r, -Math.cos(A) * 0.4, rnd(0.5, 1.4), -Math.sin(A) * 0.4, rnd(0.7, 1.2), rnd(0.3, 0.5), { c: Math.random() < 0.3 ? PLUM : INK }); }
     // her own game calls them, as her hand makes the sign; the others' games are told of them (follow)
     if (p.want && p.hit) { const w = p.want, at = mv === 'attack_call' ? CALL.at : mv === 'attack_power' ? ALL.at : -1; if (at > 0 && t >= at) { p.want = null; if (mv === 'attack_call') api.call(p, w.kind, w.spot); else api.callAll(p); } }
-    wear(p, dt, dark ? 9 : 4); a.was = t;
+    wear(p, dt, dark ? 6 : 4); a.was = t;
   }
   const clear = (p, x, y) => (Math.abs(land(x, y) - land(p.e.x, p.e.y)) < 0.8 ? [x, y] : [p.e.x + (x - p.e.x) * 0.35, p.e.y + (y - p.e.y) * 0.35]);
   const list = (p) => (troops.get(p) || []).filter(Boolean), all = () => [...troops.values()].flat().filter(Boolean);
   const api = { update, list, all, follow,
     chars, called: (p) => list(p).some((s) => s.mine && s.more === 1), strong, out: (p) => of(p).out > 0,
-    step: (dt) => { for (const s of all()) if (s.by.gone) vanish(s); else stepShade(s, dt); stepFans(dt); stepBolts(dt); stepPuffs(dt); },
+    step: (dt, eye) => { for (const s of all()) if (s.by.gone) vanish(s); else stepShade(s, dt); stepFans(dt); stepBolts(dt); stepFlashes(dt, eye); stepPuffs(dt); },
     put: (p) => { for (const s of list(p)) { s.onGone = null; vanish(s); } troops.delete(p); state.delete(p); },
     call: (p, kind, spot, done) => { const s = rise(p, kind, spot.x, spot.y, { hp: CALL.hp, secs: CALL.secs, mine: true, face: p.e.face }); s.onGone = done; },
     // sent somewhere else

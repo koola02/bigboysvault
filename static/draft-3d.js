@@ -306,8 +306,10 @@ export function start(ctx) {
     const key = `${of}|${h}`, had = of && fits.get(key); if (had) { obj.scale.multiplyScalar(had.k); obj.position.y -= had.y; const w = new THREE.Group(); w.add(obj); return w; }
     // (release 166) Taurion's axe lies past his feet in his resting pose: his body alone gives his height
     let only = null; obj.traverse((o) => { if (!only && /^Taurion[ _]body$/.test(o.name)) only = o; }); const by = only || obj; obj.updateMatrixWorld(true);
+    // a shadow stands as tall as it is itself, whatever it holds
+    const held = /shade_/.test(of) ? [] : null; if (held) obj.traverse((o) => { if (o.isMesh && /^(Spear|Sword)$/.test(o.name)) held.push([o, o.parent]); }); if (held) for (const [o] of held) o.parent.remove(o);
     const box = new THREE.Box3().setFromObject(by), size = box.getSize(new THREE.Vector3()), k = size.y > 0 ? h / size.y : 1;
-    obj.scale.multiplyScalar(k); obj.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(by); obj.position.y -= b2.min.y; if (of) fits.set(key, { k, y: b2.min.y });
+    obj.scale.multiplyScalar(k); obj.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(by); if (held) for (const [o, q] of held) q.add(o); obj.position.y -= b2.min.y; if (of) fits.set(key, { k, y: b2.min.y });
     const wrap = new THREE.Group(); wrap.add(obj); return wrap;
   }
 
@@ -655,7 +657,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done) return;
-    people.forEach((p) => { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); shades.put(p); }); if (next.c.id === 'emissary') fetchShades(); people = [next]; scene.add(next.root); next.root.visible = !hidden; next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && (people[0].acts.attack_slash || people[0].acts.attack_shear1)));
+    people.forEach((p) => { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); shades.put(p); }); if (next.c.id === 'emissary') fetchShades(); people = [next]; scene.add(next.root); next.root.visible = !hidden; next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && (people[0].acts.attack_slash || people[0].acts.attack_shear1 || people[0].acts.attack_fan)));
   }
   makePeople();
 
@@ -733,7 +735,7 @@ export function start(ctx) {
     reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (!inLobby || inView(p, dt)) { update(p, view.yaw, view.pitch, inLobby ? p.owed : dt); p.owed = 0; }
     if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
-    basic.step(dt); angel.step(dt); shades.step(dt); heal.update(dt); heldBack.update(dt);
+    basic.step(dt); angel.step(dt); shades.step(dt, camera.position); heal.update(dt); heldBack.update(dt);
     { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion' && p.c.id !== 'yuna' && p.c.id !== 'emissary'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
     if (inLobby) { if (lobby) lobby.update(dt, camera, renderer.domElement.height, P); } else if (backdrop) backdrop.update(camera); drawStage(dt);
