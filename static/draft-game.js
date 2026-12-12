@@ -395,7 +395,7 @@
   const takes = (id) => (STATS ? STATS.taken(id) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
-    const c = e.c, st = run ? c.runStride || c.stride : c.stride, list = (run ? c.run || c.walk : c.walk) || [0];
+    const c = e.c, st = (run ? c.runStride || c.stride : c.stride) * (run && c.id === 'ray' && e.fast ? 1 + (3.7 / 2.4 - 1) * e.fast : 1), list = (run ? c.run || c.walk : c.walk) || [0];
     e.cyc = (e.cyc || 0) + (st ? Math.min(dist / st, dt * (run ? (c.id === 'ray' ? 4.4 : 3.3) : 2.5)) : (dt * c.fps * (run ? 1.6 : 1)) / list.length);
   }
   let view3d = null;

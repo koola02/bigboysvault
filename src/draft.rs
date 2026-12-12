@@ -240,7 +240,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 12] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 38;
+const PEOPLE_V: u32 = 39;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
@@ -252,8 +252,8 @@ const REAPER_STEPS: (f64, f64) = (0.5066, 2.45);
 const FELIS_STEPS: (f64, f64) = (0.4717, 2.35);
 /// Yuna's: a light walk, and a brisk, upright run of her own (3d/out/yuna/anim2/yuna_run.py).
 const YUNA_STEPS: (f64, f64) = (0.4831, 2.2162);
-/// Kairi's (id ray): a loose, quiet walk; a low, fast run, bent forward with his arms trailing (3d/out/kairi/anim/kmotion.py).
-const KAIRI_STEPS: (f64, f64) = (0.4865, 2.1);
+/// Kairi's (id ray): a loose, quiet walk; a real runner's stride, after measured sprinters (3d/out/kairi/anim/kmotion.py; his super's sprint covers 3.7, draft-game.js stepCycle).
+const KAIRI_STEPS: (f64, f64) = (0.4865, 2.4);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {

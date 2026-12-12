@@ -252,6 +252,9 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
     // the beam: his chest tips to where it goes (both arms with it, so his grip stays), and he shakes against it
     const beams = mv === 'attack_beam' || (mv === 'attack_zap' && t < 0.5); let tip = 0; if (beams) { const to = look(p); tip = mid(Math.atan2(to.y - feet(p) - p.size * 0.72, Math.hypot(to.x - X, to.z - Z)), -0.75, 0.6); } s.tilt += (tip - s.tilt) * (1 - Math.exp(-dt * 20));
     if (Math.abs(s.tilt) > 0.003 || beams) { const c = bone(p, s, 'chest'), f = p.e.face, shake = beams && t > BEAM.on ? RAD * (0.5 * Math.sin(T * 61) + 0.4 * Math.sin(T * 47 + 1)) : 0; if (c) { s.mine.push([c, c.quaternion.clone()]); c.parent.updateWorldMatrix(true, false); c.parent.getWorldQuaternion(q); q2.setFromAxisAngle(u.set(-Math.sin(f), 0, Math.cos(f)), s.tilt + shake); c.quaternion.premultiply(q.clone().invert().multiply(q2).multiply(q)); } }
+    // he looks where the beam goes, also when his sprint leans him forward under it
+    s.gaze = (s.gaze || 0) + ((beams ? 1 : 0) - (s.gaze || 0)) * (1 - Math.exp(-dt * 14));
+    if (s.gaze > 0.01) { const c = bone(p, s, 'head'), f = p.e.face; if (c) { c.updateWorldMatrix(true, false); c.getWorldQuaternion(q); v.set(0, 0, 1).applyQuaternion(q); const up = mid(s.tilt * 0.7 - Math.asin(mid(v.y, -1, 1)), 0, 0.6) * s.gaze; if (up > 0.002) { s.mine.push([c, c.quaternion.clone()]); c.parent.getWorldQuaternion(q); q2.setFromAxisAngle(u.set(-Math.sin(f), 0, Math.cos(f)), up); c.quaternion.premultiply(q.clone().invert().multiply(q2).multiply(q)); } } }
     stepBeam(p, s, dt);
   }
   // once a moment, after everybody has been moved

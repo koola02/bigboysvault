@@ -325,7 +325,7 @@ export function start(ctx) {
         // (release 163) a clip with the very name first: the loose search found "happy_hair" for the jump ("air") once Kurohime's new jump came later in her file
         const named = (n) => clips.find((a) => a.name === n);
         p.acts = { stand: named('idle') || find(/idle|stand|breath/i), walk: named('walk') || find(/walk/i), run: named('run') || find(/run|sprint|jog/i), jump: named('jump') || find(/jump|fall|air/i) };
-        for (const k of ['look', 'land', 'fly', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
+        for (const k of ['look', 'land', 'fly', 'sprint', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
         for (const [k, n] of [['stand_s', 'idle_s'], ['walk_s', 'walk_s'], ['run_s', 'run_s'], ['jump_s', 'jump_s'], ['land_s', 'land_s']]) { const q = clips.find((a) => a.name === n); if (q) p.acts[k] = q; }       // (release 127) the same with his sword in his hand
         for (const k of Object.keys(p.acts)) {
           p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
@@ -515,10 +515,10 @@ export function start(ctx) {
     if (p.last === 'jump' && going && a.land && !leap) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
     if (p.dip > 0) p.dip -= dt;
     p.last = e.move;
-    const key = p.once || (p.sky && a.fly && e.move === 'jump' ? 'fly' : e.move), want = as(key) || a.walk || a.stand;
+    const key = p.once || (p.sky && a.fly && e.move === 'jump' ? 'fly' : e.move), want = (key === 'run' && a.sprint && volt.hot(p) > 0.4 && a.sprint) || as(key) || a.walk || a.stand;      // (Kairi's super: a sprint of its own, not his run played faster)
     // one move melts into the next from wherever the last change had got to, so a change cut short never jumps
     if (want && want !== p.cur) {
-      const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
+      const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s || (a.sprint && p.cur === a.sprint)); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
       want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch|shear|wings|volt|orb|beam|zap)/.test(key) ? 0.1 : 0.22;
     }
@@ -530,8 +530,9 @@ export function start(ctx) {
       sum += m.mix;
     }
     for (const k of Object.keys(a)) if (a[k] && a[k].mix) a[k].setEffectiveWeight(a[k].mix / sum);
+    if (a.sprint) e.fast = (a.sprint.mix || 0) / ((a.sprint.mix || 0) + (a.run.mix || 0) || 1);      // how much of the sprint is in his run now: his stride grows with it, so the planted foot stays put
     if (p.cur) p.cur.timeScale = p.hit && p.cur === a.attack_power && p.hit.mv === 'attack_power' && p.rate < 1 ? p.rate : p.hit && p.rate > 1 && p.cur === a[p.hit.mv] ? p.rate : e.move === 'run' && !a.run ? 1.7 : p.vital && p.cur && (p.cur === a.stand || p.cur === a.stand_s) ? p.vital.pace : 1;
-    if (p.c.stride) for (const k of ['walk', 'run', 'walk_s', 'run_s']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((p.back ? -(e.cyc || 0) : e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
+    if (p.c.stride) for (const k of ['walk', 'run', 'walk_s', 'run_s', 'sprint']) if (a[k]) { a[k].timeScale = 0; if (going) a[k].time = ((((p.back ? -(e.cyc || 0) : e.cyc || 0) % 1) + 1) % 1) * a[k].getClip().duration; }
     let all = 0; for (const k of Object.keys(p.over)) {
       const o = p.over[k], on = (p.hit && p.hit.cut && p.hit.mv === k) || !!(p.holds && p.holds[k]); o.k += ((on ? 1 : 0) - o.k) * (1 - Math.exp(-dt * (p.hit && p.hit.since < 0.6 ? 34 : 14))); if (on) o.act.time = p.hit && p.hit.mv === k ? p.hit.t : 0; all += o.k;
     }
