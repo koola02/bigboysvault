@@ -8,12 +8,14 @@ const DIR = '/static/draft-sound/', V = 2;
 const G = 0.45;
 const USE = {
   attack_aim: [[0.33, 'blaster_charge'], [G, 'blaster_shot']], attack_throw1: [[0.31, 'power_fly', 0.45]], attack_throw2: [[0.31, 'power_fly', 0.45]], attack_shear1: [[0.16, 'steel', 0.3], [0.3, 'swing_light_1', 0.8]], attack_shear2: [[0.16, 'steel', 0.3], [0.3, 'swing_light_2', 0.8]], attack_wings: [[0.14, 'swing_heavy_1', 0.7], [0.36, 'power_throw', 0.5]], attack_swing1: [[0.22, 'swing_heavy_1', 0.5]], attack_swing2: [[0.22, 'swing_heavy_2', 0.5]],      // (release 137)
+  attack_fan: [[0.12, 'steel', 0.25], [0.34, 'swing_heavy_2', 0.6]], attack_call: [[0.06, 'power_charge', 0.35], [0.46, 'power_throw', 0.5]],      // (12 Dec 2026) the White Emissary's
   attack_reap1: [[0.27, 'swing_heavy_1', 0.9]], attack_reap2: [[0.27, 'swing_heavy_2', 0.9]], attack_pounce: [[0.36, 'power_throw', 0.6]], attack_scratch: [[0.2, 'swing_light_1', 0.9], [0.46, 'swing_light_2', 0.9], [0.76, 'swing_heavy_1', 0.7]], attack_laser: [[0.36, 'blaster_charge'], [0.44, 'blaster_shot']],      // (release 141)
   attack_draw: [[0.17, 'steel']], attack_sheathe: [],
   attack_cut1: [[0.185, 'steel']], attack_cut2: [[0.18, 'steel']], attack_cut3: [[0.19, 'steel']], attack_cut4: [[0.205, 'steel_heavy', 0.8]], attack_cut5: [[0.25, 'steel_heavy'], [0.29, 'hit_ground', 0.8]], attack_dash1: [[0.17, 'steel']], attack_dash2: [[0.15, 'steel']], attack_dash3: [[0.27, 'steel_heavy', 0.9]],      // (release 154) the samurai's own sword: standing, running,
   attack_leap1: [[0.34, 'steel_heavy']], attack_leap2: [[0.14, 'swing_heavy_1', 0.8], [0.46, 'steel_heavy']], attack_hop: [[0.1, 'swing_light_1', 0.4]], attack_poise: [[0.08, 'sheath']], attack_heavy: [[0.04, 'steel_heavy']], attack_omni: [[0.08, 'sheath'], [0.44, 'steel'], [1.03, 'steel'], [1.57, 'steel'], [2.21, 'steel'], [2.69, 'steel'], [3.29, 'steel_heavy', 0.9]],      // jumping, held
   '': [[0.38, 'palm']], power: [[0, 'power_charge'], [1.3, 'power_throw'], [1.3, 'power_fly']],
   cats: [[0, 'power_charge', 0.8], [0.74, 'power_throw'], [0.78, 'power_fly']],      // (release 135) Felis's
+  court: [[0, 'power_charge', 0.8], [0.72, 'slam', 0.7], [0.75, 'power_throw', 0.7]],
   bloom: [[0, 'power_charge', 0.7]],      // (release 170) Yuna's
   swords: [[0, 'power_charge'], [0.66, 'steel_heavy'], [0.7, 'power_throw'], [1.78, 'slam'], [1.86, 'power_fly', 0.7], [2.383, 'steel']],      // (release 134) the samurai's: thrown, down, called, caught
 };
@@ -67,8 +69,8 @@ export function createSound({ on }) {
     { const beam = once === 'attack_laser' && t > 0.62 && t < 5.62 && on(); if (beam && !s.hum && w) s.hum = hum(w.vol, w.pan); else if (!beam && s.hum) { s.hum.stop(); s.hum = null; } }
     if (once !== s.once || t < s.t - 0.06) { s.t = -1; s.once = once; if (s.hold) { if (once !== 'attack_power' && s.holdT < 1.2) s.hold.stop(); s.hold = null; } }
     if (once) {
-      for (const [at, n, vol] of USE[once === 'attack_power' ? (p.c.id === 'russguy' ? 'swords' : p.c.id === 'felis' ? 'cats' : p.c.id === 'yuna' ? 'bloom' : 'power') : once === 'attack_palm' ? '' : once] || []) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
-      s.t = t; s.holdT = t; if (s.hold && (p.c.id === 'russguy' || p.c.id === 'felis' || p.c.id === 'yuna') && t > (p.c.id === 'yuna' ? 1.12 : 0.66)) { s.hold.stop(); s.hold = null; }
+      for (const [at, n, vol] of USE[once === 'attack_power' ? (p.c.id === 'russguy' ? 'swords' : p.c.id === 'felis' ? 'cats' : p.c.id === 'yuna' ? 'bloom' : p.c.id === 'emissary' ? 'court' : 'power') : once === 'attack_palm' ? '' : once] || []) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
+      s.t = t; s.holdT = t; if (s.hold && (p.c.id === 'russguy' || p.c.id === 'felis' || p.c.id === 'yuna' || p.c.id === 'emissary') && t > (p.c.id === 'yuna' ? 1.12 : 0.66)) { s.hold.stop(); s.hold = null; }
     }
   }
   return { play, person, from, listen(x, y, yaw) { ear = { x, y, yaw }; }, at(n, x, y, vol = 1) { const w = from(x, y); if (w) play(n, { vol: vol * Math.min(1, w.vol * 1.8), pan: w.pan }); }, changed() { if (!on()) { if (ctx) ctx.suspend().catch(() => {}); } else wake(); }, state: () => ({ ctx: ctx && ctx.state, loaded: !!buf }) };

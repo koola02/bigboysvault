@@ -220,7 +220,7 @@ pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
 /// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
 /// option for me to edit their name and height". Kaede and Russ Guy1 (release 107) are 3D models; the others are still pictures from five sides
 /// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
-const PEOPLE: [(&str, &str, u32, [&str; 5]); 12] = [
+const PEOPLE: [(&str, &str, u32, [&str; 5]); 13] = [
     ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
     ("russguy", "Uzuke", 0, ["down", "none", "none", "none", "none"]),
     ("felis", "Sora", 0, ["down", "none", "none", "none", "none"]),
@@ -229,6 +229,8 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 12] = [
     ("taurion", "Taurion", 0, ["down", "none", "none", "none", "none"]),
     // (the owner, 10 to 12 Dec 2026) Yuna, the support: her model made from the owner's turnaround (GPTcode/3d/out/yuna)
     ("yuna", "Yuna", 0, ["down", "none", "none", "none", "none"]),
+    // (the owner, 12 Dec 2026) the White Emissary, a mage who hovers and calls four shadows (GPTcode/3d/out/white_emissary; the shadows are static/draft-people/shade_*.glb)
+    ("emissary", "White Emissary", 0, ["down", "none", "none", "none", "none"]),
     ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
     ("heroine", "Chic Heroine", 294, ["down", "down-right", "left", "up", "right"]),
     ("fogland", "Fogland Schoolboy", 264, ["down", "down-left", "left", "up", "right"]),
@@ -239,7 +241,7 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 12] = [
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 36;
+const PEOPLE_V: u32 = 37;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
@@ -251,6 +253,8 @@ const REAPER_STEPS: (f64, f64) = (0.5066, 2.45);
 const FELIS_STEPS: (f64, f64) = (0.4717, 2.35);
 /// Yuna's: a light walk, and a brisk, upright run of her own (3d/out/yuna/anim2/yuna_run.py).
 const YUNA_STEPS: (f64, f64) = (0.4831, 2.2162);
+/// The White Emissary hovers: how far she goes in one round of her hovering moves (3d/out/white_emissary/game/em_moves.py).
+const EMISSARY_STEPS: (f64, f64) = (2.8, 7.9);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
@@ -259,6 +263,7 @@ fn steps(id: &str) -> (f64, f64) {
         "reaper" => REAPER_STEPS,
         "felis" => FELIS_STEPS,
         "yuna" => YUNA_STEPS,
+        "emissary" => EMISSARY_STEPS,
         _ => KAEDE_STEPS,
     }
 }

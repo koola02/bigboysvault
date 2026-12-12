@@ -1,0 +1,82 @@
+// The White Emissary (the owner, 12 Dec 2026): what makes her more than a model that plays its moves.
+// 1. She was drawn from eight sides and has a shape to go with each (3d/out/white_emissary); the side the camera is on says which, two at a time.
+// 2. Her hair, veil, capes, long sleeves, skirt, cords and bow hang on chains of bones that nothing plays: what she does moves them, with weight and air.
+//    Her legs push the skirt, and neighbouring folds go together. (GPTcode reports "Robed character cloth and hover animation": the body first, the cloth after it;
+//    it goes on for a moment when she stops; a fixed step, so it moves the same on a slow phone.)
+// 3. Her four shadows are made the same way: each file says which sides it was drawn from (VIEW_ANGLES), which bones are cloth (spring_layers) and where the last ones end (tips).
+const RAD = Math.PI / 180, STEP = 1 / 90;
+// K: how hard it comes back to where she carries it, In: how soon it rests, air: how the air holds it, soft: how much looser each next joint is,
+// far: how far it may swing from its place (radians), wind: its breath (how far, how quick), near: what neighbours share, ring: the last is beside the first
+const SWING = {
+  hb: { K: 70, In: 6.5, air: 3.0, soft: 0.3, far: 0.75, wind: [0.5, 1.1], near: 0.18 },
+  lk: { K: 80, In: 6.5, air: 2.8, soft: 0.28, far: 0.6, wind: [0.45, 1.3], near: 0 },
+  vl: { K: 62, In: 5.5, air: 3.4, soft: 0.28, far: 0.7, wind: [0.7, 1.0], near: 0.22, ring: true },
+  sk: { K: 58, In: 7.0, air: 3.0, soft: 0.28, far: 0.7, wind: [0.45, 0.9], near: 0.25, ring: true, legs: true },
+  sl: { K: 60, In: 6.0, air: 2.9, soft: 0.2, far: 0.9, wind: [0.4, 1.0], near: 0.25 },
+  cp: { K: 90, In: 7.5, air: 2.4, soft: 0.2, far: 0.6, wind: [0.35, 1.1], near: 0.25 },
+  cd: { K: 66, In: 5.0, air: 2.6, soft: 0.2, far: 0.8, wind: [0.4, 1.2], near: 0.1, legs: true },
+  bt: { K: 62, In: 5.0, air: 2.8, soft: 0.2, far: 0.8, wind: [0.5, 1.2], near: 0.1 } };
+// cloth of a kind not named above goes as a skirt does when it is closed all round, as a cape when it isn't; a file can say its own numbers (spring_layers: swing)
+const swingOf = (n, l) => { const b = SWING[n] || SWING[n.slice(0, 2)] || (l && l.ring ? SWING.sk : SWING.cp); return l ? { ...b, ring: l.ring === undefined ? b.ring : !!l.ring, legs: l.legs === undefined ? b.legs || !!l.ring : !!l.legs, ...(l.swing || {}) } : b; };
+// the sides she is drawn from (degrees round her, 0 in front), in order
+const SIDES = [[-180, 'B'], [-130, 'K'], [-90, 'S'], [-20, 'Tm'], [0, ''], [20, 'T'], [90, 'Sm'], [130, 'Km'], [180, 'B']];
+
+export function createEmissary({ THREE }) {
+  const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), all = new WeakMap(), v = V(), w = V(), u = V(), d0 = V(), d1 = V(), q = Q(), q2 = Q(), qp = Q(), sc = V();
+  function build(p) {
+    const by = {}; let ex = {}; p.body.traverse((o) => { if (o.isBone) by[o.name] = o; if (o.userData && (o.userData.VIEW_ANGLES || o.userData.tips)) ex = o.userData; });
+    let sides = SIDES; if (ex.VIEW_ANGLES) { const l = Object.entries(ex.VIEW_ANGLES).map(([k, a]) => [a, k]); if (!l.some(([a]) => Math.abs(a) < 3)) l.push([0, '']); l.sort((a, b) => a[0] - b[0]); const A = l[0], Z = l[l.length - 1]; if (Z[0] - 360 < A[0] - 1) l.unshift([Z[0] - 360, Z[1]]); if (A[0] + 360 > Z[0] + 1) l.push([A[0] + 360, A[1]]); sides = l; }
+    const L = ex.spring_layers || null, names = L ? Object.keys(L).sort((a, b) => b.length - a.length) : ['hb', 'lk', 'vl', 'sk', 'slL', 'slR', 'cpL', 'cpR', 'cd', 'bt'], first = new RegExp(`^(${names.join('|')})_?(\\d+)_?(a|0)$`), tips = ex.tips || {};
+    const s = { by, sides, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1 };
+    for (const n of Object.keys(by)) { const m = first.exec(n); if (!m) continue;
+      const bones = []; for (let b = by[n]; b; b = b.children.find((o) => o.isBone && o.name.startsWith(m[1]))) bones.push(b);
+      s.chains.push({ group: m[1], i: +m[2], o: swingOf(m[1], L && L[m[1]]), bones, q0: bones.map((b) => b.quaternion.clone()), end: bones.map((b, j) => (bones[j + 1] ? bones[j + 1].position.clone() : tips[b.name] ? new THREE.Vector3().fromArray(tips[b.name]) : b.position.clone())), x: bones.map(V), v: bones.map(V), t: bones.map(V), was: bones.map(V), tv: bones.map(V), root: V() }); }
+    for (const c of s.chains) { c.len = c.end.map((e) => e.length()); c.dir = c.end.map((e) => e.clone().normalize()); }
+    s.chains.sort((a, b) => (a.group === b.group ? a.i - b.i : a.group < b.group ? -1 : 1));
+    for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); }
+    p.body.traverse((o) => { if (o.morphTargetDictionary && o.morphTargetInfluences) s.morphs.push(o); });
+    s.legs = [['thigh_L', 'shin_L', 0.085], ['thigh_R', 'shin_R', 0.085], ['shin_L', 'foot_L', 0.07], ['shin_R', 'foot_R', 0.07]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));
+    return s;
+  }
+  // the swing is laid over what her moves do with those bones; before the next moment of the move it is taken off again
+  function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); }
+  function sides(s, p, camera) {
+    v.copy(camera.position); p.body.worldToLocal(v); const a = Math.atan2(v.x, v.z) / RAD; let i = 0; const S = s.sides; while (i < S.length - 2 && a > S[i + 1][0]) i++;
+    const [a0, k0] = S[i], [a1, k1] = S[i + 1]; let t = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); t = t * t * (3 - 2 * t);
+    for (const o of s.morphs) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; I.fill(0); if (D[k0] !== undefined) I[D[k0]] += 1 - t; if (D[k1] !== undefined) I[D[k1]] += t; }
+  }
+  const seg = (P, a, b, out) => { out.subVectors(b, a); const L = out.lengthSq(), t = L > 1e-9 ? Math.min(1, Math.max(0, ((P.x - a.x) * out.x + (P.y - a.y) * out.y + (P.z - a.z) * out.z) / L)) : 0; return out.multiplyScalar(t).add(a); };
+  function update(p, dt, camera) {
+    if (!p.body) return; let s = all.get(p); if (!s || s.of !== p.body) { s = build(p); s.of = p.body; all.set(p, s); }
+    if (camera) sides(s, p, camera);
+    dt = Math.min(dt, 0.1); s.t += dt; p.body.updateMatrixWorld(true); p.body.getWorldScale(sc); const k = s.k = sc.x;
+    const at = v.setFromMatrixPosition(s.by.hips.matrixWorld), jumped = s.first || at.distanceTo(s.last) > 1.4 * Math.max(1, dt * 20); s.last.copy(at); s.first = false;
+    // where her body carries each joint now
+    for (const c of s.chains) { c.root.setFromMatrixPosition(c.bones[0].matrixWorld); c.bones.forEach((b, j) => { c.q0[j].copy(b.quaternion); c.was[j].copy(c.t[j]); c.t[j].copy(c.end[j]).applyMatrix4(b.matrixWorld); if (jumped) { c.was[j].copy(c.t[j]); c.x[j].copy(c.t[j]); c.v[j].set(0, 0, 0); } c.tv[j].subVectors(c.t[j], c.was[j]).multiplyScalar(dt > 1e-4 ? 1 / dt : 0); }); }
+    for (const l of s.legs) { l.p.setFromMatrixPosition(l.a.matrixWorld); l.q.setFromMatrixPosition(l.b.matrixWorld); }
+    s.left = Math.min(s.left + dt, 0.1); const n = Math.floor(s.left / STEP); s.left -= n * STEP;
+    for (let i = 0; i < n; i++) {
+      const tt = s.t - (n - i) * STEP, f = (i + 1) / n;
+      for (const c of s.chains) { const o = c.o, N = c.bones.length;
+        for (let j = 0; j < N; j++) {
+          const K = o.K * (1 - o.soft * j), X = c.x[j], U = c.v[j], T = w.lerpVectors(c.was[j], c.t[j], f), e = (j + 1) / N, A = tt * o.wind[1] * 2.1 + c.i * 1.7 + j * 0.6, g = o.wind[0] * k * e * (0.6 + 0.4 * Math.sin(tt * 0.7 + c.i));
+          // back to its place; resting with her; held by the air; a breath of wind
+          U.x += STEP * (K * (T.x - X.x) + o.In * (c.tv[j].x - U.x) + o.air * (g * Math.sin(A) - U.x)); U.y += STEP * (K * (T.y - X.y) + o.In * (c.tv[j].y - U.y) + o.air * (g * 0.3 * Math.sin(A * 1.3) - U.y)); U.z += STEP * (K * (T.z - X.z) + o.In * (c.tv[j].z - U.z) + o.air * (g * Math.cos(A * 0.8) - U.z));
+          X.addScaledVector(U, STEP);
+        } }
+      // neighbours go together: what one is off its place, the next is a little too
+      for (const c of s.chains) if (c.o.near && (c.l || c.r)) for (let j = 0; j < c.bones.length; j++) { u.set(0, 0, 0); let m = 0; for (const b of [c.l, c.r]) if (b && b.x[j]) { u.add(b.x[j]).sub(b.t[j]); m++; } if (!m) continue; u.multiplyScalar(1 / m).sub(c.x[j]).add(c.t[j]); c.x[j].addScaledVector(u, c.o.near * 0.12); }
+      for (const c of s.chains) { const o = c.o; let a = c.root; for (let j = 0; j < c.bones.length; j++) { const X = c.x[j];
+        if (o.legs) for (const l of s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
+        // as long as it is
+        d0.subVectors(X, a); const L = d0.length() || 1e-6; X.copy(a).addScaledVector(d0, (c.len[j] * k) / L); a = X; } }
+    }
+    // the bones follow
+    for (const c of s.chains) { let a = c.root; const par = c.bones[0].parent; par.getWorldQuaternion(qp);
+      for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; q.copy(qp).multiply(b.quaternion); d0.copy(c.dir[j]).applyQuaternion(q); d1.subVectors(c.x[j], a).normalize(); const ang = d0.angleTo(d1), far = c.o.far * (j ? 0.8 : 1);
+        q2.setFromUnitVectors(d0, d1); if (ang > far) { q2.slerp(qI, 1 - far / ang); } q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); }
+    }
+  }
+  const qI = new THREE.Quaternion(), v1 = V();
+  return { before, update, calm: (p) => { const s = all.get(p); if (s) s.first = true; } };
+}

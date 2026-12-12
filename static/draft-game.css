@@ -179,6 +179,19 @@ html.dg-ccw { --sat: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-
 .dg-skill.going .dg-spic { width: 34%; height: 34%; border-radius: 18%; background: #fff; }
 .dg-attack[data-does="russguy"] .dg-pic { background-image: url(/static/draft-basic/dragon_katana.webp?v=1); }
 .dg-attack[data-does="taurion"] .dg-pic { background-image: url(/static/draft-basic/sun_axe.webp?v=1); }
+.dg-attack[data-does="emissary"] .dg-pic { background-image: url(/static/draft-shades/fan.webp?v=1); }
+.emissary .dg-lotus { background-image: url(/static/draft-shades/court.webp?v=1); width: 100%; height: 100%; }
+/* (the owner, 12 Dec 2026: "scrollable options would show where she can pick one of her shadow allies") the White Emissary's four shadows: slide, tap one, and the second button calls it;
+   while it is out, the same button (now an arrow) sends it somewhere else */
+.dg-shades { position: absolute; right: calc(var(--k) * 10); bottom: calc(var(--k) * 160); display: flex; gap: calc(var(--k) * 8); width: calc(var(--k) * 154); padding: calc(var(--k) * 4); overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x proximity; scrollbar-width: none; touch-action: pan-x; border-radius: 999px; background: rgba(13,18,32,.45); transition: opacity .2s; }
+.dg-shades[hidden] { display: none; }
+.dg-shades::-webkit-scrollbar { display: none; }
+.dg-shades.busy { opacity: .45; }
+.dg-shade { flex: none; width: calc(var(--k) * 44); height: calc(var(--k) * 44); padding: 0; border: 0; border-radius: 50%; background: #16181f center / cover no-repeat; box-shadow: inset 0 0 0 2px rgba(255,255,255,.28); scroll-snap-align: center; cursor: pointer; touch-action: pan-x; }
+.dg-shade[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--gold); }
+.dg-shade:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.dg-shades-t { position: absolute; right: calc(var(--k) * 12); bottom: calc(var(--k) * 216); color: #fff; font: 800 max(12px, calc(var(--k) * 12))/1.2 system-ui, sans-serif; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,.7); pointer-events: none; }
+.dg-skill.send::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(13,18,32,.45) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20V5M5.500 11.500 12 5l6.500 6.500'/%3E%3C/svg%3E") center / 62% no-repeat; }
 .dg-power.wait { cursor: default; }
 .dg-greets { right: calc(var(--sar) + clamp(.8px, .2545vmin, 1.25px) * 16); bottom: calc(var(--sab) + clamp(.8px, .2545vmin, 1.25px) * 162); }
 .dg-greet, .dg-greet:active { position: relative; width: calc(clamp(.8px, .2545vmin, 1.25px) * 52); height: calc(clamp(.8px, .2545vmin, 1.25px) * 52); min-height: 0; padding: 0; border-radius: 50%; background: #fff center / cover no-repeat; box-shadow: 0 0 0 2px #fff, 0 0 0 3.500px #1a1420, 0 5px 12px rgba(0,0,0,.35); }
