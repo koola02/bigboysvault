@@ -7,7 +7,7 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=29';
+import { createCameraRig } from '/static/draft-camera.js?v=30';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=9';      // (release 137)
@@ -90,7 +90,7 @@ export function start(ctx) {
   }
   function openLobby() {
     return opening.lobby || (opening.lobby = (async () => {
-      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=3'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
+      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=4'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
     })());
   }

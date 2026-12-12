@@ -345,7 +345,7 @@ export function createCameraRig({ W, P, M, camera, opt, aloft }) {
     } else camera.fov = view.fov;
     // indoors nothing right at the lens (a ceiling lamp hanging by the camera): the near cut a little further out
     // (0.28 squares: still nearer than the walls, 0.32 away, and the ceiling over it)
-    camera.near = indoorOn ? 0.28 : 0.1;
+    camera.near = indoorOn ? 0.28 : opt && opt.lobby && view.dist > 2.2 ? 0.4 : 0.1;      // (13 Dec 2026) the game lobby too: no lamp, leaf or rail right against the view
     if (indoorOn) camera.clearViewOffset(); else camera.setViewOffset(camera.aspect, 1, 0, view.shift / 2, camera.aspect, 1);      // (in screen heights: it resets the aspect; also updates the lens)
     // the room's clip box: the room with its walls (a little past their faces), from just under its floor to its ceiling
     if (indoorOn) {
