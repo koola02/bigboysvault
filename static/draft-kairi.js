@@ -27,8 +27,8 @@ const MOVE = `
     p += vec3(0.020 * sin(T * 8.1 + 16.0 * o.x) + 0.008 * own * sin(T * 15.0 + id), 0.012 + 0.011 * sin(T * 6.7 + 12.0 * o.x), 0.014 + 0.008 * sin(T * 9.0 - 10.0 * o.x)) * front * (1.0 - out_) * uWild;
     // the long hair streams out behind and up, waves running down it to the ends, where it cracks
     float l = low * uWild, b1 = T * 8.5 - 4.2 * low + 1.6 * sin(az * 2.0 + 0.7) + 1.3 * r1, b2 = T * 11.0 - 5.0 * low + 2.1 * sin(az * 3.0 + T * 0.9) + 1.6 * r2; vec3 pin = vec3(p.x * 0.75, 0.715, min(p.z, -0.02) * 0.8 - 0.012);
-    float lift = (0.75 + 0.55 * gust * (0.5 + 0.5 * sin(b1)) + 0.40 * r1), sway = 0.55 * sin(b2) + 0.22 * sin(T * 4.1) + 0.45 * sin(az) + 0.5 * r2 * low;
-    return pin + turn(turn(p - pin, vec3(lift, 0.0, 0.0) * l), vec3(0.0, sway * 0.8, sway * 0.6) * l) + up * 0.02 * l;
+    float lift = (0.88 + 0.62 * gust * (0.5 + 0.5 * sin(b1)) + 0.45 * r1), sway = 0.70 * sin(b2) + 0.28 * sin(T * 4.1) + 0.45 * sin(az) + 0.5 * r2 * low;
+    return pin + turn(turn((p - pin) * (1.0 + 0.18 * l), vec3(lift, 0.0, 0.0) * l), vec3(0.0, sway * 0.8, sway * 0.6) * l * (1.0 - 0.75 * smoothstep(-0.05, 0.0, o.z))) + up * 0.02 * l + vec3(sign(p.x) * 0.030 * smoothstep(0.01, 0.04, abs(p.x)) * smoothstep(-0.06, 0.0, o.z) * l, 0.0, 0.0);      // (the locks at the side of his neck keep off his throat)
   }`;
 // light with no direction to it (the model has no such numbers): near one of the four places it is bright, and it falls off within a hand's breadth or two
 const LIGHT = `uniform vec4 uL[4]; varying vec3 vAt; float lit() { float s = 0.0; for (int i = 0; i < 4; i++) { vec3 d = vAt - uL[i].xyz; s += uL[i].w / (1.0 + dot(d, d) * 60.0); } return min(s, 1.1); }`;
@@ -88,7 +88,7 @@ export function createKairi({ THREE }) {
           ${head && u ? 'diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.23, 0.24, 0.34)), uWild * vHair);' : ''}      // (the drawn lines on a lock turn up where it lifts: not black)
           { float l = lit(); diffuseColor.rgb = min(vec3(1.0), diffuseColor.rgb * (1.0 + 0.16 * l) + 0.10 * l * (1.0 - diffuseColor.rgb)); }`);
       };
-      m.customProgramCacheKey = () => `kairih-${long ? own === s ? 's' : 'l' : ''}${cut ? 'c' : ''}${head ? 'h' : ''}${u ? 'u' : ''}${ink ? 'i' : ''}`; if (cut && !ink) { m.alphaToCoverage = true; m.side = THREE.DoubleSide; /* (where the cut opens a lock its inside shows as hair, not as outline) */ m.map.colorSpace = THREE.SRGBColorSpace; } o.material = m;
+      m.customProgramCacheKey = () => `kairij-${long ? own === s ? 's' : 'l' : ''}${cut ? 'c' : ''}${head ? 'h' : ''}${u ? 'u' : ''}${ink ? 'i' : ''}`; if (cut && !ink) { m.alphaToCoverage = true; m.side = THREE.DoubleSide; /* (where the cut opens a lock its inside shows as hair, not as outline) */ m.map.colorSpace = THREE.SRGBColorSpace; } o.material = m;
     });
     return s;
   }
