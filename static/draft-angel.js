@@ -340,8 +340,16 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     s.tilt.add(f.model); f.model.position.y = -0.55 * f.size; f.glory = 1; f.acts.angel.play(); move(f, 1 / 60); s.light = lighten(f); s.wings = makeWings(s.light.U); scene.add(s.wings); s.wings.visible = false; s.K = { fold: 1, ph: 0, amp: 20, mean: 10, flex: 0.45, sweep: 0, swing: 0.2, grow: 1, scale: 1, per: 1 };
     const hair = []; f.body.traverse((o) => { if (/^hb\d+d$/.test(o.name)) hair.push(o); }); s.ends = [hair[Math.floor(hair.length * 0.2)], hair[Math.floor(hair.length * 0.5)], hair[Math.floor(hair.length * 0.8)], f.body.getObjectByName('foot_L'), f.body.getObjectByName('foot_R')].filter(Boolean); s.ready = true; s.tilt.updateMatrixWorld(true); layWings(f, s, s.K); warm([s.tilt, s.wings]); return true;
   }
+  // the first one is got ready as soon as Yuna is there, long before it is wanted: its drawing programs are made, and a little later each of its parts is drawn once, one a picture,
+  // still unseen (`uGo` 1), so that nothing stops when she first sends it
+  function rehearse(dt) {
+    const s = spare[0]; if (!s || s.shown) return; if (!s.ready) { if (readySpirit(s)) { s.soon = 2; s.parts = [s.wings]; s.tilt.traverse((o) => { if (o.isMesh) s.parts.push(o); }); s.was = s.parts.map((o) => o.visible); } return; } if ((s.soon -= dt) > 0) return;
+    const n = (s.part = (s.part ?? -1) + 1); s.parts.forEach((o, i) => { o.visible = i === n; }); s.light.U.uGo.value = 1; s.light.U.uBase.value = 99; s.tilt.visible = true; s.tilt.position.copy(camera.position).y -= 6; s.tilt.updateMatrixWorld(true); if (!n) layWings(s.f, s, s.K);
+    if (n >= s.parts.length) rehearsed(s);
+  }
+  const rehearsed = (s) => { if (s.shown || !s.parts) return; s.parts.forEach((o, i) => { o.visible = s.was[i]; }); s.tilt.visible = s.wings.visible = false; s.shown = true; s.parts = s.was = null; };
   function send(p) {
-    const to = goal(p) || { q: p, heal: true }, s = spare.pop() || makeSpirit(); waistOf(p, sC, 0.66); const x = sC.x, y = sC.y, z = sC.z, dx = to.q.e.x - p.e.x, dz = to.q.e.y - p.e.y, L = Math.hypot(dx, dz), self = to.q === p || L < 0.3;
+    const to = goal(p) || { q: p, heal: true }, s = spare.pop() || makeSpirit(); rehearsed(s); waistOf(p, sC, 0.66); const x = sC.x, y = sC.y, z = sC.z, dx = to.q.e.x - p.e.x, dz = to.q.e.y - p.e.y, L = Math.hypot(dx, dz), self = to.q === p || L < 0.3;
     Object.assign(s, { t: 0, hold: 0, go: 0, by: p, q: to.q, heal: to.heal, from: sC.clone(), dir: self ? [-Math.cos(p.e.face), -Math.sin(p.e.face)] : [dx / L, dz / L], fly: 0.8 + 0.025 * L, streams: [], round: null, bands: null, spit: 0, last: null, at: sC.clone(), yaw0: p.e.face, over: false, fresh: true, own: false }); spirits.push(s);
     bit(GLOW, x, y, z, 0, 0, 0, 0.4, 0.7, { to: 2.4 }); hoop(x, feet(p) - drop(x, z) + 0.1, z, 0.4, 2.6, 0.5); for (let n = 0; n < 16; n++) { const A = rnd(0, TAU), f = rnd(1, 2.8); bit(n % 3 ? FEATHER : STAR, x, y + rnd(-0.3, 0.3), z, Math.cos(A) * f, rnd(0.2, 1.8), Math.sin(A) * f, rnd(0.8, 1.6), rnd(0.12, 0.2), { pull: 1, drag: 1.6, spin: rnd(-3, 3), hold: 0.5, sway: 0.4 }); } onNoise('power_ready', x, z, 0.8);
   }
@@ -398,6 +406,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   function update(p, dt) {
     if (p.c.id !== WHO || !p.body || !p.acts || !p.acts.attack_shear1) return; const a = of(p); dt = Math.min(dt, 0.08);
     if (!shown) { shown = true; const g = scissors(), t = trail(), c = cord(8), k = stream(1, 0.1); c.at.forEach((x, i) => x.set(i, 0, 0)); c.m = 8; layCord(c); warm([g, t.m, c.core, c.rim, c.glow, k.m]); scene.remove(g, t.m); dropCord(c); dropStream(k); spare.push(makeSpirit()); }
+    rehearse(dt);
     if (a.h !== p.hit) { a.h = p.hit; a.was = -1; a.done = false; } const mv = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1;
     stepShears(p, a); stepString(p, a, dt);
     if (mv === 'attack_power') {      // the light gathers to her heart, and goes from her hands
