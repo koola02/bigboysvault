@@ -18,17 +18,17 @@ import { createTrail } from '/static/draft-trail.js?v=3';      // (release 159) 
 import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (release 135) Felis: what moves on her
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=6';      // (release 134) the samurai's
-import { createSun } from '/static/draft-sun.js?v=3';      // (release 166) Taurion's
+import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing } from '/static/draft-stats.js?v=12';
-import { createYuna } from '/static/draft-yuna.js?v=1';      // Yuna: what moves on her
-import { createAngel, SHEAR, WINGS, ZONE } from '/static/draft-angel.js?v=1';      // and her powers
+import { dealt, slowing, pushing } from '/static/draft-stats.js?v=14';
+import { createYuna } from '/static/draft-yuna.js?v=3';      // Yuna: what moves on her
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=4';      // and her powers
 import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
 import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats, CAT } from '/static/draft-cats.js?v=7';      // (release 135) Sora's (felis)
 import { createFury, FURY } from '/static/draft-fury.js?v=1';      // (release 169) her killer instinct
 import { createBody } from '/static/draft-body.js?v=10';
-import { createHead } from '/static/draft-head.js?v=2';
+import { createHead } from '/static/draft-head.js?v=3';
 // (release 125) the samurai's own sword: how soon the next cut can follow; `stop`: how long the blade bites when it meets somebody (release 151)
 // (release 154, the owner: "they feel light and not masterful enough") longer, so that each cut lands before the next; `push`: how far it throws whoever it meets (map squares)
 const cutOf = (busy, stop = 0.09, push = 0.3) => ({ busy, stop, push }), CUTS = { attack_draw: cutOf(0.42), attack_cut1: cutOf(0.42), attack_cut2: cutOf(0.42), attack_cut3: cutOf(0.44), attack_cut4: cutOf(0.46, 0.12, 0.6), attack_cut5: cutOf(0.8, 0.17, 1.8), attack_dash1: cutOf(0.4, 0.08), attack_dash2: cutOf(0.38, 0.08), attack_dash3: cutOf(0.56, 0.14, 1.3), attack_leap1: cutOf(0.86, 0.14, 2.2), attack_leap2: cutOf(0.9, 0.11, 3), attack_poise: cutOf(0.01, 0), attack_heavy: cutOf(HEAVY.end, 0.05, 2.6), attack_omni: cutOf(4, 0) }, WAITS = { from: 0.2, long: 2.4 }, FALLS = { attack_leap1: 0.355, attack_leap2: 0.462, 'taurion attack_leap1': 0.505, 'taurion attack_leap2': 0.605 }, AIRCUT = /^attack_leap/;
@@ -240,15 +240,48 @@ export function start(ctx) {
   // (release 135) Felis's power: whom her cat goes to, and which cat; held from the moment she begins
   const CT = { target: -1, enemy: -2, mate: -3 }, ctOf = (n) => (n === ctx.me() ? people[0] : n === -1 ? target : n === -2 ? enemy : n === -3 ? mate : crowd.get(n));
   const friends = () => [mate].filter((p) => p && p.done && p.root.parent);
-  // (the owner, 12 Dec 2026) Yuna's scissors, wings and circle of light. Each player's game heals and slows its own player: whoever is on her side gets the health and the shield
+  // (the owner, 12 Dec 2026) Yuna's scissors, her string of light and her angel. Each player's game heals, slows and moves its own player, and shows the same of everybody else
   const sideOf = (p) => (p === people[0] || p === mate ? 'mate' : ctx.side && p.k ? ctx.side(p.k) : '');
-  const angel = createAngel({ THREE, scene, camera, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
+  // her string pulls whoever it holds towards her, to half as far from her as they were (static/draft-angel.js STRING). From the moment it is round them they are held still (`wait`), so
+  // that every game has them in the same place as they begin to go; and how they go is worked out there once: stopped by rocks and walls, and never nearer her than a step
+  const hauls = new Map(), HAUL = { wait: STRING.pull - STRING.catch, go: STRING.end - STRING.pull, near: 0.7, step: 0.34, body: 0.22 };
+  function wayTo(q, by) {
+    const x0 = q.e.x, y0 = q.e.y, dx = by.e.x - x0, dy = by.e.y - y0, d = Math.hypot(dx, dy) || 1e-6, ux = dx / d, uy = dy / d, far = Math.max(0, Math.min(d / 2, d - HAUL.near)); let at = 0, g = W.heightAt(x0, y0);
+    while (at < far - 1e-9) { const s = Math.min(far, at + 0.08), x = x0 + ux * s, y = y0 + uy * s; let hit = false; for (let a = -1; a <= 1; a += 0.5) { const c = Math.cos(a), n = Math.sin(a); if (W.heightAt(x + (ux * c - uy * n) * HAUL.body, y + (uy * c + ux * n) * HAUL.body) > g + HAUL.step) hit = true; } if (hit) break; g = W.heightAt(x, y); at = s; }
+    return { x0, y0, x1: x0 + ux * at, y1: y0 + uy * at };
+  }
+  function caught(by, q, late) {
+    if (q === by || (q === people[0] && sideOf(by) === 'mate')) return; hauls.set(q, { by, t: late, way: null, back: 0, sp: 0 }); q.reel = null;
+    if (q === people[0]) { if (q.hit && q.hit.mv === 'attack_laser') q.hit.t = Math.max(q.hit.t, LASER.off); ctx.onStun('me', HAUL.wait + HAUL.go + 0.05 - late); } else if (q === enemy && by === people[0]) ctx.onStun('enemy', HAUL.wait + HAUL.go + 0.05 - late);
+  }
+  function stepHauls(dt) {
+    const soft = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    for (const [q, h] of hauls) {
+      const e = q.e, own = q === people[0], there = own || crowd.has(q.k) ? !q.gone && (own || crowd.get(q.k) === q) : !!q.root.parent; h.t += dt; const t = h.t - HAUL.wait, k = soft(t / HAUL.go);
+      if (!there || h.back >= 1 || h.by.gone) { q.root.rotation.set(0, 0, 0); hauls.delete(q); continue; }
+      const dx = h.by.e.x - e.x, dy = h.by.e.y - e.y, l = Math.hypot(dx, dy) || 1;
+      if (t >= 0) {
+        if (!h.way) { h.way = wayTo(q, h.by); if (own) ctx.onHaul(h.way, HAUL.go, t); } const w = h.way, x = w.x0 + (w.x1 - w.x0) * k, y = w.y0 + (w.y1 - w.y0) * k, done = t > HAUL.go;
+        if (own) { if (done) h.back += dt / 0.5; }
+        else if (crowd.has(q.k)) {      // another player: their own game moves them; it is seen here at once, and given back to it as soon as its word of it has come
+          const nx = e.x, ny = e.y, b = soft(h.back), was = h.last || [w.x0, w.y0]; if (done && t > HAUL.go + 0.25 && (Math.hypot(nx - w.x1, ny - w.y1) < 0.4 || t > HAUL.go + 1)) h.back += dt / 0.25; e.x = x + (nx - x) * b; e.y = y + (ny - y) * b; if (!done) { e.face = Math.atan2(dy, dx); run(e, Math.hypot(e.x - was[0], e.y - was[1]), dt); } h.last = [e.x, e.y];
+        } else { if (h.by === people[0] && !h.fin) { h.fin = done; const m = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.face = Math.atan2(dy, dx); run(e, m, dt); ctx.onHauled(q.k); } if (done) h.back += dt / 0.5; }
+      }
+      // thrown off their balance: held back against it a moment, then after it, and a stumble as it lets go
+      const a = -0.13 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t + 0.12) / 0.3))) + 0.2 * soft((t - 0.12) / 0.25) * (1 - soft((t - HAUL.go * 0.8) / 0.45)) * (Math.hypot((h.way || e).x1 - (h.way || e).x0, (h.way || e).y1 - (h.way || e).y0) > 0.3 ? 1 : 0.3) || 0; q.root.rotation.set((a * dy) / l, 0, (-a * dx) / l);
+    }
+  }
+  const run = (e, m, dt) => { if (m / Math.max(dt, 1e-3) > 0.6 && e.move !== 'jump') { e.move = 'run'; ctx.stepCycle(e, m, true, dt); } };
+  // whom her angel goes to, and what for: in this game as the button was let go (attack, below), in another's as their game says
+  function goalOf(p) { if (p === people[0]) return p.send || null; const o = p.e.to, q = o && ctOf(o.n); return q && q.done && q.root.parent ? { q, heal: o.heal } : null; }
+  const angel = createAngel({ THREE, scene, camera, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, me: () => people[0],
+    figure: () => person({ c: ctx.chars.find((c) => c.id === 'yuna'), x: 0, y: 0, z: 0, up: 0, face: Math.PI / 2, move: 'jump', t: 0, cyc: 0, floor: 0, other: true }), move: (f, dt) => { yuna.before(f); f.mixer.update(dt); yuna.update(f, dt, camera); },
+    prey: (p) => { if (p === people[0]) return p.prey && p.prey.root.parent ? p.prey : null; const q = p.e.to && !p.e.to.heal ? ctOf(p.e.to.n) : null; return q && q.done && q.root.parent ? q : null; }, goal: goalOf, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
     foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p)),
     onTouch: (p, q, mv) => { if (q !== people[0] && !q.reel && q.model) { const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.07 }; } if (ctx.sound()) ctx.sound().at('steel', q.e.x, q.e.y, 0.35); if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); },
-    // whoever stands in the circle, each moment: `by` whose it is
-    hers: (by) => [by, ...(by === people[0] ? friends() : []), ...(by !== people[0] && people[0] && sideOf(by) === 'mate' ? [people[0]] : []), ...[...crowd.values()].filter((q) => q !== by && q.done && q.root.parent && (by === people[0] ? sideOf(q) === 'mate' : sideOf(q) === 'mate' && sideOf(by) === 'mate'))],
-    onMend: (by, q, dt) => { if (!ctx.onMend) return; if (q === people[0]) ctx.onMend('me', dt); else if (q === mate && by === people[0]) ctx.onMend('mate', dt); },
-    onHold: (by, q, secs) => { if (secs) heldBack.start(q, secs); if (q === people[0]) { if (by !== people[0] && sideOf(by) !== 'mate') ctx.onCaught(ZONE.slow); } else if (q === enemy && by === people[0] && ctx.enemy()) { ctx.enemy().st.caught = 0.2; ctx.enemy().st.left = ZONE.slow; } },
+    onCatch: caught,
+    onMend: (by, q, dt) => { if (q === people[0]) { if (by === q || sideOf(by) === 'mate') ctx.onMend('me', SEND.heal * dt); } else if (q === mate && by === people[0]) ctx.onMend('mate', SEND.heal * dt); },
+    onSlow: (by, q, secs) => { if (q === people[0]) { if (by !== q && sideOf(by) !== 'mate') ctx.onDrag('me', secs, SEND.left); } else if (q === enemy && by === people[0]) ctx.onDrag('enemy', secs, SEND.left); },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   function choose(p) {
     if (p === people[0]) { const q = p.catWho && !p.catWho.gone && p.catWho.root.parent ? p.catWho : null; return { who: q, kind: 'black', at: aim(p), own: true }; }
@@ -328,8 +361,9 @@ export function start(ctx) {
     const c = e.c, p = { e, c, size: c.size, root: new THREE.Group(), key: '', done: false };
     p.shade = shadow(c.size * 0.45, c.size * 0.3); p.root.add(p.shade);
     if (c.model) {
-      (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(({ scene: s, clips }) => {
+      (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(async ({ scene: s, clips }) => {
         if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
+        if (MOODS[c.id] && MOODS[c.id].head) p.head = head.attach(s, await head.load());      // (release 182) the samurai's head is a piece of its own: static/draft-head.js
         const m = fitModel(s, c.size, light ? c.model : ''); if (light) s.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere.clone(); } }); p.model = m; p.body = s; p.root.add(m);
         if (c.id === 'kaede') longAim(THREE, clips);
         p.mixer = new THREE.AnimationMixer(s);
@@ -337,14 +371,14 @@ export function start(ctx) {
         // (release 163) a clip with the very name first: the loose search found "happy_hair" for the jump ("air") once Kurohime's new jump came later in her file
         const named = (n) => clips.find((a) => a.name === n);
         p.acts = { stand: named('idle') || find(/idle|stand|breath/i), walk: named('walk') || find(/walk/i), run: named('run') || find(/run|sprint|jog/i), jump: named('jump') || find(/jump|fall|air/i) };
-        for (const k of ['look', 'land', 'stop', 'fly', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
+        for (const k of ['look', 'land', 'stop', 'angel', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
         for (const [k, n] of [['stand_s', 'idle_s'], ['walk_s', 'walk_s'], ['run_s', 'run_s'], ['jump_s', 'jump_s'], ['land_s', 'land_s']]) { const q = clips.find((a) => a.name === n); if (q) p.acts[k] = q; }       // (release 127) the same with his sword in his hand
         for (const k of Object.keys(p.acts)) {
           p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
           if (p.acts[k] && (once(k) || k === 'land_s' || (/^jump(_s)?$/.test(k) && p.acts.land))) { p.acts[k].setLoop(THREE.LoopOnce, 1); p.acts[k].clampWhenFinished = true; }
         }
         p.over = uppers(s, clips, p.mixer);
-        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] && !light ? moodOf(s, c) : null;      // (release 170: no feelings in the lobby, so the others there don't bring their big sheets of them)
+        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] && !light ? moodOf(s, c, p) : null;      // (release 170: no feelings in the lobby, so the others there don't bring their big sheets of them)
          under(s, c);
         p.cur = null; p.done = true;
       }).catch((err) => { models.delete(c.model); console.error(err); p.failed = true; });
@@ -382,8 +416,8 @@ export function start(ctx) {
   const DRIFT = [['thinking', 'half', 3.2], ['half', 'half', 2.6], ['surprised', 'u', 1.2], ['thinking', 'u', 2.2]];
   const NO_BLINK = new Set(['laugh', 'joytears', 'crying', 'hurt', 'wink', 'half', 'shut']);
   const moodPics = new Map();
-  function moodOf(root, c) {
-    if (MOODS[c.id].head) { const h = head.ready(root); return h && { u: h.u, names: MOODS[c.id].names, calm: false, head: h, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 }; }
+  function moodOf(root, c, p) {
+    if (MOODS[c.id].head) { const h = p.head; return h && { u: h.u, names: MOODS[c.id].names, calm: false, head: h, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 }; }
     const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null } }; if (M.sides) u.uFace = { value: new THREE.Vector4() }; else u.uAt = { value: new THREE.Vector4(...M.at) };
     const url = c.model.replace('.glb', '-moods.webp');
     if (!moodPics.has(url)) moodPics.set(url, new Promise((ok) => { const t = new THREE.TextureLoader().load(url, () => ok(t), undefined, () => { moodPics.delete(url); ok(null); }); t.flipY = false; t.anisotropy = maxAniso; }));
@@ -526,12 +560,12 @@ export function start(ctx) {
     if (p.last === 'jump' && going && a.land && !leap) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
     if (p.dip > 0) p.dip -= dt;
     p.last = e.move;
-    const key = p.once || (p.sky && a.fly && e.move === 'jump' ? 'fly' : e.move), want = as(key) || a.walk || a.stand;
+    const key = p.once || e.move, want = as(key) || a.walk || a.stand;
     // one move melts into the next from wherever the last change had got to, so a change cut short never jumps
     if (want && want !== p.cur) {
       const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s); if (!want.mix) want.mix = p.cur ? 0 : 1;
       if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'stop' ? 0.11 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch|shear|wings)/.test(key) ? 0.1 : 0.22;
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'stop' ? 0.11 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch|shear|string)/.test(key) ? 0.1 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
@@ -591,11 +625,11 @@ export function start(ctx) {
       const turned = skill.face(p, dt, p === people[0]), to = Math.atan2(Math.cos(e.face + turned), Math.sin(e.face + turned));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'yuna') yuna.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); taurion.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt); if (p.c.id === 'taurion') { taurion.after(p, dt); growing(p, dt); }
+      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'yuna') yuna.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); taurion.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.head) head.update(p.head, stage && stage.p === p ? sCam : camera); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt); if (p.c.id === 'taurion') { taurion.after(p, dt); growing(p, dt); }
       if (p.c.id === 'reaper') { reaper.update(p, dt, stage && stage.p === p ? sCam : camera, skill.scythe(p)); if (!(stage && stage.p === p)) basic.bag(p, dt, camera); } else if (p.c.id === 'felis') felis.update(p, dt, stage && stage.p === p ? sCam : camera); else if (p.c.id === 'yuna') { yuna.update(p, dt, stage && stage.p === p ? sCam : camera); if (game) angel.update(p, dt); }
     }
   }
-  const head = createHead({ THREE, camera });
+  const head = createHead({ THREE });
   const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw|dash\d|leap\d|heavy|poise|omni)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
@@ -731,7 +765,7 @@ export function start(ctx) {
     if (held.has('q') && !rig.indoor) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e') && !rig.indoor) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     view = rig.update(dt, null); if (inLobby) { camera.updateMatrixWorld(); cone.setFromProjectionMatrix(coneM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
-    makePeople();
+    makePeople(); stepHauls(dt);
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (!inLobby && !opt.match) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
     reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (!inLobby || inView(p, dt)) { update(p, view.yaw, view.pitch, inLobby ? p.owed : dt); p.owed = 0; }
@@ -783,8 +817,10 @@ export function start(ctx) {
     const own = people[0] && /^(russguy|taurion)$/.test(people[0].c.id), over = (k) => { const x = o.x + d.x * k, z = o.z + d.z * k; return o.y + d.y * k - (own ? W.heightAt(x, z) + WAIST : W.heightAt(x, z)); }, off = (k) => Math.hypot(o.x + d.x * k - P.x, o.z + d.z * k - P.y);
     const most = springing || (opt.leap && people[0] && people[0].c.id === 'felis') ? LEAP : RANGE; let land = false; for (; own ? s < REACH + Math.max(0, from - 3.8) : s < 60 && (off(s) <= most || s < from); s += 0.1) if (over(s) <= 0) { land = true; break; }
     if (!own && land && s > first) { let a = s - 0.1, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (over(m) <= 0) b = m; else a = m; } s = b; }
-    for (const p of foes()) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + (own ? 2.5 : 0.6) && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < 0.34 + fat(p) && y > -0.05 && y < tall(p) + 0.05 && (!who || t < s) && people[0] && sees(waist(people[0]), p)) { s = t; who = p; } }
-    mark.copy(o).addScaledVector(d, s); if (!own) mark.y = land && !who ? W.heightAt(mark.x, mark.z) + 0.04 : mark.y; mark.who = who; mark.out = !own && !who && !land; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
+    // (the owner, 12 Dec 2026) Yuna's finds her own side too (`mark.pal`: her angel goes to them), and takes a little less care
+    const nurse = people[0] && people[0].c.id === 'yuna', wide = nurse ? 0.44 : 0.34; for (const p of nurse ? [...foes(), ...friends()] : foes()) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + (own ? 2.5 : 0.6) && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < wide + fat(p) && y > -0.05 && y < tall(p) + 0.05 && (!who || t < s) && people[0] && sees(waist(people[0]), p)) { s = t; who = p; } }
+    if (nurse && !who) { let c = 0.93; for (const p of [...foes(), ...friends()]) { const x = p.e.x - P.x, y = p.e.y - P.y, l = Math.hypot(x, y), k = l > 0.05 && l < 2.6 ? (x * d.x + y * d.z) / (l * flat) : 0; if (k > c && sees(waist(people[0]), p)) { c = k; who = p; } } }      // right in front of her, nearer than the mark can show
+    mark.copy(o).addScaledVector(d, s); if (!own) mark.y = land && !who ? W.heightAt(mark.x, mark.z) + 0.04 : mark.y; mark.pal = nurse && who && sideOf(who) === 'mate' ? who : null; mark.who = mark.pal ? null : who; mark.out = !own && !who && !land; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
   function toWorld(ix, iy) {
@@ -807,16 +843,24 @@ export function start(ctx) {
   // whom the mark is on, if they are this near; with it on nobody, whoever is right in front of him
   const nearOne = (far) => { findMark(); const d = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y); if (mark.who) return d(mark.who) < far ? mark.who : null; return foes().filter((q) => d(q) < far && (q.e.x - P.x) * -Math.sin(rig.yaw) + (q.e.y - P.y) * -Math.cos(rig.yaw) > d(q) * 0.8).sort((a, b) => d(a) - d(b))[0] || null; }, beside = (far) => !!nearOne(far);
   const away2 = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y), within = (q) => (q && away2(q) < CAT.range ? q : null);
-  return { faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
+  return { angel, yuna, faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
     flinch: () => { const p = people[0]; if (!p || !p.done || p.c.id !== 'taurion') return; taurion.struck(p); if (p.acts && p.acts.feel_hurt && p.e.move === 'stand' && !p.hit && !p.once) p.greet = 'feel_hurt'; }, taurionInfo: () => taurion.count(),      // (release 180) struck, Taurion takes it on the chest
-    big: () => big(people[0]), near: beside, ahead: () => Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)), calm: () => { const p = people[0]; if (p && p.hit && /^attack_(poise|omni)$/.test(p.hit.mv)) p.greet = 'neutral'; }, room, reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => (inLobby || opt.match ? null : enemy), strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (!inLobby && !opt.match && target && target.done ? target.e : null), mate: () => (!inLobby && !opt.match && mate && mate.done ? mate.e : null), catsInfo: () => cats.count(), onMark: () => !!mark.who, spot: () => (people[0] && people[0].spot) || null, outOfReach: () => !!mark.out || (!!opt.leap && !landing()), leapTo: () => people[0].leapTo, claw: () => { const p = people[0], q = p && p.acts && p.acts.attack_scratch ? prey(p) : null; if (!q) return null; p.prey = q; p.greet = 'attack_scratch'; return { t: 1.0, e: q.e }; }, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
+    big: () => big(people[0]), near: beside, ahead: () => Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)), calm: () => { const p = people[0]; if (p && p.hit && /^attack_(poise|omni)$/.test(p.hit.mv)) p.greet = 'neutral'; }, room, reaping: () => skill.reaping(people[0]), lasing: () => !!(people[0] && people[0].hit && people[0].hit.mv === 'attack_laser' && people[0].hit.t < LASER.off), armed: () => { const p = people[0]; return !!(p && p.vital && p.vital.steel && p.vital.steel.out) || !(p && p.acts && p.acts.attack_draw); }, show, look: (dx, dy) => { if (!rig.indoor) rig.rotate(dx, dy); }, enemy: () => (inLobby || opt.match ? null : enemy), strike: (mv) => { if (enemy && enemy.done) enemy.greet = mv; }, heal: (secs) => { if (people[0]) { if (secs) heal.start(people[0], secs); else heal.stop(people[0]); } }, healing: () => heal.count(), slowed: (secs) => { if (secs && people[0]) heldBack.start(people[0], secs); return heldBack.count(); }, target: () => (!inLobby && !opt.match && target && target.done ? target.e : null), mate: () => (!inLobby && !opt.match && mate && mate.done ? mate.e : null), catsInfo: () => cats.count(), onMark: () => !!mark.who, onPal: () => !!mark.pal, hauls: () => [...hauls].map(([q, h]) => ({ k: q.k || 'me', t: h.t, way: h.way })),
+    // whom one of Yuna's goes for, for the others' games (static/draft-net.js): _h_ to heal, _s_ against, and who
+    tag: (mv) => { const p = people[0]; if (!p || p.c.id !== 'yuna') return ''; const o = mv === 'attack_string' ? p.prey && { q: p.prey } : mv === 'attack_power' ? p.send : null; if (!o) return ''; const n = o.q === p ? ctx.me() : CT[o.q.k] || +o.q.k || 0; return `_${o.heal ? 'h' : 's'}_${n < 0 ? 'n' : ''}${Math.abs(n).toString(36)}`; }, outOfReach: () => !!mark.out || (!!opt.leap && !landing()), leapTo: () => people[0].leapTo, claw: () => { const p = people[0], q = p && p.acts && p.acts.attack_scratch ? prey(p) : null; if (!q) return null; p.prey = q; p.greet = 'attack_scratch'; return { t: 1.0, e: q.e }; }, showOthers, over, crowd: () => [...crowd].map(([k, p]) => ({ k, id: p.c.id, shown: !!p.root.parent, move: p.e.move, once: p.once || '', x: p.e.x, y: p.e.y, mouth: p.mood ? p.mood.now : '' })), scene, cam, rig, camPos: () => [camera.position.x, camera.position.y, camera.position.z], camState: () => ({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), fov: camera.fov }), project: (x, y, z) => { pv.set(x, y, z).project(camera); return [+((pv.x + 1) / 2).toFixed(3), +((1 - pv.y) / 2).toFixed(3)]; }, frame, toWorld, resize, refresh, destroy, bones: (names) => { const P = people[0], o = { yaw: P ? P.yaw : 0 }; if (P && P.model) for (const n of names) { const b = P.model.getObjectByName(n); if (b) o[n] = b.getWorldPosition(new THREE.Vector3()).toArray(); } return o; }, greet: (g) => { const p = people[0]; if (!p) return; p.greet = g; if (p.e.move === 'stand') p.e.face = Math.atan2(Math.cos(rig.yaw), Math.sin(rig.yaw)); },
     // (release 114) an attack, the super power's or a weapon's (release 115), off the way the view looks; how long it takes
-    attack: (mv, own, dragged) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; springing = mv === 'attack_pounce'; findMark(); springing = false;
+    attack: (mv, own) => { const p = people[0]; if (!p || p.c !== P.c || !p.acts || !p.acts[mv]) return 0; springing = mv === 'attack_pounce'; findMark(); springing = false;
       // (release 169, the owner: "the Super button targets the nearest enemy in range without a manual hit first") Sora's goes to whoever the mark is on or by, or else the nearest
       const prize = mv === 'attack_power' && p.c.id === 'felis' ? within(mark.who) || (mark.out ? null : foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2 && within(q[1])).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0]) || foes().filter((q) => within(q) && sees(waist(p), q)).sort((a, b) => away2(a) - away2(b))[0] || null : null;
-      if (p.c.id === 'yuna' && mv === 'attack_power') p.spot = dragged && !mark.out ? { x: mark.foot.x, y: mark.foot.z } : null; else if (mv === 'attack_power' && mark.out && !prize) return 0;      // Yuna's circle: round herself, or where she aimed
+      // Yuna's string goes for the enemy the mark is on, her angel to whoever it is on: her own side or an enemy; on nobody, the string misses and the angel stays by her
+      if (p.c.id === 'yuna' && /^attack_(string|power)$/.test(mv)) {
+        const on = (q, far) => (q && away2(q) < far ? q : null); if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); let q = null;
+        if (mv === 'attack_string') q = p.prey = on(mark.who, STRING.range); else { q = on(mark.pal || mark.who, SEND.range); p.send = { q: q || p, heal: !q || !!mark.pal }; }
+        if (q) P.face = Math.atan2(q.e.y - P.y, q.e.x - P.x); p.greet = mv; p.was = mv; return mv === 'attack_power' ? SEND.busy : q ? STRING.busy : STRING.miss;
+      }
+      if (mv === 'attack_power' && mark.out && !prize) return 0;
       // (release 154) the samurai hops back before his super power: it still goes where he aimed before that
       { const k = mv === 'attack_power' && p.was === 'attack_hop' && p.kept; p.kept = null; p.was = mv; if (mv === 'attack_hop') p.kept = { at: mark.clone(), foot: { ...mark.foot }, who: nearOne(4) || mark.who }; else if (k) { if (k.who && k.who.done && k.who.root.parent) { k.at.copy(waist(k.who)); k.foot = { x: k.who.e.x, z: k.who.e.y }; } else k.who = null; p.kept = k; mark.copy(k.at); mark.foot = { ...k.foot }; mark.who = k.who; } }
-       if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, mv.startsWith('attack_reap') ? REAP.round : ROUND)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') { p.catWho = p.c.id === 'felis' ? prize : mark.who || foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; if (prize) P.face = Math.atan2(prize.e.y - P.y, prize.e.x - P.x); } return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (cutBy(p, mv) || FIGHT[mv] || SHEAR[mv] || (mv === 'attack_wings' && WINGS) || (mv === 'attack_grow' && GROW)).busy / (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1); }, fury: () => (people[0] && people[0].fury > 0 ? FURY.more : 1), mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), sunInfo: () => sun.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
+       if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, mv.startsWith('attack_reap') ? REAP.round : ROUND)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') { p.catWho = p.c.id === 'felis' ? prize : mark.who || foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; if (prize) P.face = Math.atan2(prize.e.y - P.y, prize.e.x - P.x); } return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (cutBy(p, mv) || FIGHT[mv] || SHEAR[mv] || (mv === 'attack_grow' && GROW)).busy / (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1); }, fury: () => (people[0] && people[0].fury > 0 ? FURY.more : 1), mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), sunInfo: () => sun.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     retry: () => { if (next) { drop(next); next = null; } }, enter, lobbyOn: () => inLobby, hideMe: (v) => { hidden = !!v; if (people[0]) people[0].root.visible = !hidden; }, worldReady: Promise.all([Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), enter(ctx.place)]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
