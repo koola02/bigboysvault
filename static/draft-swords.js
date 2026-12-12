@@ -17,7 +17,7 @@ export const flight = (far) => 0.3 + Math.min(0.62, Math.max(0, far) * 0.026), l
 // the heavy attack, seconds after the button is let go: he goes, the cut is made, he is his own again (release 155); READY: how long into the waiting before it the handle glints
 export const HEAVY = { go: 0.02, stop: 0.125, end: 0.36 }, READY = 0.2;
 // his second skill (release 178): seconds into it that each of the six dashes begins, its cut is made, and the blade leaves its arc (from, to); what a cut takes, and how wide its way is
-export const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], cut: [0.47, 1.05, 1.58, 2.22, 2.7, 3.3], arc: [[0.425, 0.54], [0.985, 1.12], [1.525, 1.65], [2.185, 2.29], [2.63, 2.78], [3.255, 3.37]], wide: 0.95, dash: 0.17, far: 4.16 };
+export const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], cut: [0.47, 1.05, 1.58, 2.22, 2.7, 3.3], arc: [[0.425, 0.54], [0.985, 1.12], [1.525, 1.65], [2.185, 2.29], [2.63, 2.78], [3.255, 3.37]], wide: 0.95, dash: 0.17, far: 5.41 };
 // seconds into each cut that the blade leaves its arc in the air; the last: how big it is
 const ARC = { attack_draw: [0.15, 0.27, 0.4], attack_cut1: [0.15, 0.25, 0.2], attack_cut2: [0.14, 0.25, 0.2], attack_cut3: [0.14, 0.27, 0.4], attack_cut5: [0.215, 0.32, 1], attack_dash1: [0.12, 0.25, 0.3], attack_dash2: [0.11, 0.22, 0.3], attack_dash3: [0.238, 0.34, 0.8], attack_leap1: [0.3, 0.42, 1], attack_leap2: [0.07, 0.52, 0.1, 1, 0.31, 0.383], attack_heavy: [0.02, 0.13, 1] };
 
@@ -436,7 +436,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   function between(m, a, b, wide) { u.copy(b).sub(a); const l = u.length(); if (l < 0.05) { m.visible = false; return 0; } u.divideScalar(l); v.copy(a).add(b).multiplyScalar(0.5); w.copy(camera.position).sub(v); sd.crossVectors(w, u).normalize(); w.crossVectors(u, sd).normalize(); M.makeBasis(u, sd, w); m.quaternion.setFromRotationMatrix(M); m.position.copy(v); m.scale.set(l, wide, 1); m.visible = true; return mid((0.97 - Math.abs(w.copy(v).sub(camera.position).normalize().dot(u))) * 4) * (0.25 + 0.75 * clearOf(v)); }
   function drawTrail(o, dt) {
     o.t += dt; const e = o.p.e, run = o.t < OMNI.dash + 0.02; if (run && o.p.body) { o.hx = e.x; o.hz = e.y; o.hy = e.other ? e.z || 0 : e.up || 0; }
-    const dx = o.hx - o.x, dz = o.hz - o.z, far = Math.hypot(dx, dz); if (far > 6) return false; const ux = far ? dx / far : 0, uz = far ? dz / far : 0, gone = mid((o.t - OMNI.dash) / 0.26); if (gone >= 1) return false;
+    const dx = o.hx - o.x, dz = o.hz - o.z, far = Math.hypot(dx, dz); if (far > 7.5) return false; const ux = far ? dx / far : 0, uz = far ? dz / far : 0, gone = mid((o.t - OMNI.dash) / 0.26); if (gone >= 1) return false;
     const put2 = (to, k, y, s, back) => { const x = o.x + dx * k - uz * s - ux * back * k, z = o.z + dz * k + ux * s - uz * back * k; return to.set(x, o.y + (o.hy - o.y) * k + y - drop(x, z), z); };
     for (const q of o.l) { const tail = mid(q.slow * (far > 0.1 ? 1 : 0) + (1 - q.slow) * out3(gone)); const a = between(q.m, put2(tA, tail, q.y, q.s, 0.12), put2(tB, 1, q.y, q.s, 0.12), q.wide); q.m.material.uniforms.uBig.value = 1; q.m.material.uniforms.uOp.value = a * 0.7 * (1 - gone); }
     { const a = between(o.m, put2(tA, 0.7 * gone, o.p.size * 0.52, 0, 0), put2(tB, 1, o.p.size * 0.52, 0, 0), o.p.size * 0.86); o.m.material.uniforms.uOp.value = a * 0.42 * (1 - gone); }
@@ -447,7 +447,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
     const hit = p.hit, t = hit.t, e = p.e, g = land(e.x, e.y); let x = iai.get(p); if (!x || x.hit !== hit) { x = { hit, n: 0, c: 0 }; iai.set(p, x); if (t < 0.3) marked(p); }
     const y = (e.other ? e.z || 0 : e.up || 0), at = () => new THREE.Vector3(e.x, y + p.size * 0.5, e.y);
     if (x.n < 6 && t >= OMNI.go[x.n]) { x.n++; x.from = at(); dashTrail(p); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 6; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.1, 0.45), -s * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.28, 0.46), rnd(0.13, 0.24)); }
-    if (x.c < x.n && t >= OMNI.cut[x.c]) { const to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > 6) x.from.copy(to); to.addScaledVector(u, 1.1); onCross(p, x.from, to, x.c); x.c++; if (x.c === 6) for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, f = rnd(1.4, 2.6); puff(e.x + u.x * 0.7 + Math.cos(a) * 0.2, g + 0.08, e.y + u.z * 0.7 + Math.sin(a) * 0.2, Math.cos(a) * f, rnd(0.15, 0.5), Math.sin(a) * f, rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
+    if (x.c < x.n && t >= OMNI.cut[x.c]) { const to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > 7.5) x.from.copy(to); to.addScaledVector(u, 1.1); onCross(p, x.from, to, x.c); x.c++; if (x.c === 6) for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, f = rnd(1.4, 2.6); puff(e.x + u.x * 0.7 + Math.cos(a) * 0.2, g + 0.08, e.y + u.z * 0.7 + Math.sin(a) * 0.2, Math.cos(a) * f, rnd(0.15, 0.5), Math.sin(a) * f, rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
   }
   function weigh(mine, dt) {
     for (const p of mine) {

@@ -1,7 +1,7 @@
 // The game lobby (the owner, 11 Dec 2026: "like they are inside a establishment ... exactly like this"): an anime game cafe, made in GPTcode/3d/out/lobby
 // (room.py is the room, color.py bakes its light) from the owner's pictures (GPTcode/art/lobby/ref). Here it is drawn: painted surfaces under baked light, ink
 // on every edge, the neon, the screens, the hologram. Metres, the stage to the north (-z); the game squares it down.
-const DIR = '/static/draft-lobby/', V = 2;
+const DIR = '/static/draft-lobby/', V = 3;
 export function createLobby({ THREE, GLTFLoader, DRACOLoader, aniso = 4 }) {
   const group = new THREE.Group(), U = { uT: { value: 0 } }, tl = new THREE.TextureLoader(), url = (n) => `${DIR}${n}?v=${V}`, loads = [], MET = 1.36, HOME = [28, 28];      // (136 cm are one map square; the room's middle is where the meadow's is)
   group.scale.setScalar(1 / MET); group.position.set(HOME[0], 0, HOME[1]);

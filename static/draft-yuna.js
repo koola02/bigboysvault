@@ -90,7 +90,7 @@ uniform float uBack, uInk, uSeam;${line ? ' attribute vec4 _nr;' : ''}${full ? '
   function turn(p, s, camera) {
     const head = s.at.head.b; head.updateWorldMatrix(true, false); head.matrixWorld.decompose(v, q, s3); const k = s3.y; v.sub(camera.position); const far = v.length(); v.negate().applyQuaternion(q.invert());
     const az = (Math.atan2(v.x, v.z) * 180) / Math.PI; s.az = az; s.U.uBack.value = 0.01 * k;
-    { const dpr = Math.min(devicePixelRatio || 1, 2), dot = (2 * far * Math.tan(((camera.fov || 50) * Math.PI) / 360)) / Math.max(1, innerHeight * dpr) / k; s.U.uInk.value = mid(dot * (dpr > 1.4 ? 2.5 : 1.85), 0.001, 0.0055); }   // her outline: about a drawn line's width on the screen, near or far
+    { const dpr = Math.min(devicePixelRatio || 1, 2), dot = (2 * far * Math.tan(((camera.fov || 50) * Math.PI) / 360)) / Math.max(1, (camera.aspect > 1 ? Math.min(innerWidth, innerHeight) : innerHeight) * dpr) / k; s.U.uInk.value = mid(dot * (dpr > 1.4 ? 2.5 : 1.85), 0.001, 0.0055); }   // her outline: about a drawn line's width on the screen, near or far
     if (s.seam) { const w = sm(0.04, 0.4, s.wild); s.U.uSeam.value = w; s.seam.visible = w > 0.01; if (s.edge) s.edge.visible = w < 0.98; }
     for (let g = 0; g < GROUPS; g++) { const w = WINS[g][az > 0 ? 1 : 0]; pick(s.U.uShp.value[g], w.sh, az, false); pick(s.U.uTx.value[g], w.tx, az, true); }
     if (p.mood && p.mood.sides) { const u = p.mood.u, e = u.uEyes.value, m = u.uMouth.value; u.uFace.value.set(e, m, e, m); }
