@@ -258,7 +258,7 @@
   // (release 178, the owner: the samurai's second skill, "omni slash") from where he stands: a dash and a cut to the front, back, to the right, back, to the left, and back home; 4 seconds in all.
   // He can do nothing else meanwhile, but the same button stops him where he is. Its 15 seconds start when it is over or stopped. `go`: when each dash begins (seconds; static/draft-swords.js OMNI
   // has the cuts, 3d/out/russguy/strike/extra5.py the moves)
-  const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], dash: 0.17, long: 4, far: 4.16, way: [[1, 0], null, [0, 1], null, [0, -1], null], turn: 0.1, soon: 0.2, guard: 1.5 }; let dragged = false;
+  const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], dash: 0.17, long: 4, far: 5.41, way: [[1, 0], null, [0, 1], null, [0, -1], null], turn: 0.1, soon: 0.2, guard: 1.5 }; let dragged = false;
   function endOmni(called) { if (!P.omni) return; P.omni = null; P.busy = 0.1; askFor = 0; skillIn = AGAIN; coolT = Date.now(); showSkill(); skillEl.classList.remove('going'); if (called) { if (view3d) view3d.calm(); if (net) net.emote('neutral'); } }
   function stopOmni() { if (P.omni && P.omni.t >= OMNI.soon) endOmni(true); }
   function startOmni() { P.omni = { t: 0, n: -1, x: P.x, y: P.y, f: P.face, gone: 0, l: 0 }; P.step = P.lunge = P.iai = P.hop = null; P.commit = 0; if (P.poise) { P.poise = false; atk.spent = true; } cutN = 0; skillEl.classList.add('going'); }
@@ -735,7 +735,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=114');
+      const mod = await import('/static/draft-3d.js?v=115');
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
