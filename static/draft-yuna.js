@@ -179,7 +179,7 @@ uniform float uBack, uInk, uSeam;${line ? ' attribute vec4 _nr;' : ''}${full ? '
     rot(A, up, FWD); const yaw = Math.atan2(A[0], A[2]), dy = fresh || s.yaw === null ? 0 : Math.atan2(Math.sin(yaw - s.yaw), Math.cos(yaw - s.yaw)); s.yaw = yaw; if (dt > 0) s.spin = (s.spin || 0) + (mid(Math.abs(dy) / dt / 11, 0, 1) - (s.spin || 0)) * (1 - Math.exp(-dt * (Math.abs(dy) / dt > 3 ? 16 : 5)));
     if (Math.abs(dy) > 0.0005) for (const name in s.layers) { const a = dy * (name === 'tl' || s.layers[name].C.hair ? 0.6 : 0.9), co = Math.cos(a), si = Math.sin(a); for (const col of s.layers[name].cols) for (const J of col) { const x = J.x[0] - hips.p[0], z = J.x[2] - hips.p[2], a0 = J.v[0], a2 = J.v[2]; J.x[0] = hips.p[0] + x * co + z * si; J.x[2] = hips.p[2] - x * si + z * co; J.v[0] = a0 * co + a2 * si; J.v[2] = a2 * co - a0 * si; } }
     const spin = s.spin || 0, rush = mid(-s.vel[1], 0, 4), fast = mid(Math.hypot(s.vel[0], s.vel[2]) / 2.6, 0, 1); s.t += dt;
-    const wild = p.glory ? 1 : 0;      // (the owner, 12 Dec 2026: "do crazy hair") as long as any of her powers goes on (static/draft-angel.js)
+    const wild = p.glory ? 1 : 0;      // only her angel's floats (static/draft-angel.js); her own hangs as it does when she stands
     // (12 Dec 2026, the owner: "yunas hair is like paper when spreading. Lack realistic moves and volume") it rises in about half a second as the wings' air takes it,
     // and sinks back over about two when it goes (heavy hair: Ward et al. 2007, hair falls back under its weight against the air's drag, never at once)
     s.wild += (wild - s.wild) * (1 - Math.exp(-dt * (wild > s.wild ? 4 : 1.5))); const wl = s.wild;
