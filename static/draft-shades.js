@@ -130,23 +130,31 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const e = s.e, a0 = Math.atan2(y - e.y, x - e.x), d = s.S.run * dt * mid((s.t - 0.45) * 4, 0.2, 1), B = bounds;
     for (const t of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { const a = a0 + t, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d; if (land(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > land(e.x, e.y) + (s.S.hover ? 0.7 : 0.36) || nx < B.x0 + 1 || nx > B.x1 - 1 || ny < B.y0 + 1 || ny > B.y1 - 1) continue; e.x = nx; e.y = ny; e.face = a; e.move = 'run'; stepCycle(e, d, true, dt); return true; } return false;
   }
+  // which blow is next: its chain in order, from the first again after a pause; from a few steps off a running or a leaping one (`far`: [from, till] squares), not twice within `SPARE` seconds
+  const SPARE = 4.5, has = (s, a) => !s.p.acts || !!s.p.acts[a.mv];
+  function next(s, d) {
+    const A = s.S.acts; if (s.calm > 1.6 && !s.hit) s.act = 0; if (A[s.act].far) s.act = 0;
+    if (s.t > (s.spare || 0)) { const l = A.filter((a) => a.far && d >= a.far[0] && d <= a.far[1] && has(s, a)); if (l.length) return A.indexOf(l[s.n % l.length]); } return s.act;
+  }
+  // in a blow with a step in it (`step`: from, till, how near it ends) it goes there itself, over the ground it could walk on
+  function stride(s, dt) { const h = s.hit, st = h.a.step, e = s.e; if (!st || h.t < st[0] || h.t > st[1]) return; const g = gap(s, h.q) - st[2]; if (g < 0.03) return; const d = Math.min(g, (g * dt) / Math.max(dt, st[1] - h.t), 11 * dt), x = e.x + Math.cos(e.face) * d, y = e.y + Math.sin(e.face) * d, B = bounds; if (land(x, y) > land(e.x, e.y) + (h.a.air ? 0.9 : 0.36) || x < B.x0 + 1 || x > B.x1 - 1 || y < B.y0 + 1 || y > B.y1 - 1) return; e.x = x; e.y = y; }
   const gap = (s, q) => Math.hypot(q.e.x - s.e.x, q.e.y - s.e.y), turnTo = (s, q) => { s.e.face = Math.atan2(q.e.y - s.e.y, q.e.x - s.e.x); };
   // my own shadow: whom it goes for, and how it strikes
   function think(s, dt) {
     const e = s.e, S = s.S; e.move = 'stand'; s.near = false; if (s.t < 0.45 || !s.p.done) return; s.rest -= dt;
     if (s.hit) {
-      const h = s.hit; h.t += dt; if (h.t < h.a.hits[0][0]) turnTo(s, h.q);
+      const h = s.hit; h.t += dt; if (h.t < h.a.hits[0][0]) turnTo(s, h.q); stride(s, dt);
       h.a.hits.forEach(([at, d, far, wide], i) => { if (h.t < at || h.did[i]) return; h.did[i] = true; if (h.a.bolt) { shoot(s, h.q, d * s.more); return; } for (const q of foes(s.by)) { const g = gap(s, q), a = Math.atan2(q.e.y - e.y, q.e.x - e.x) - e.face; if (g < far + 0.25 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < Math.max(wide / 2, 0.35 / Math.max(g, 0.3)) && Math.abs(low(q) - e.z) < 1.4) strike(s, q, d * s.more); } });
       if (h.t > h.long) { s.hit = null; s.rest = S.rest; } return;
     }
     const all = foes(s.by); let q = null;
     if (s.go) { const d = (f) => Math.hypot(f.e.x - s.go.x, f.e.y - s.go.y), far = Math.hypot(s.go.x - e.x, s.go.y - e.y); q = all.filter((f) => d(f) < 4.5).sort((a, b) => d(a) - d(b))[0] || null; if (!q) { if (far > 0.7 && walk(s, s.go.x, s.go.y, dt)) return; s.go = null; } }
-    if (!q) q = all.sort((a, b) => gap(s, a) - gap(s, b))[0]; if (!q) return; const act = S.acts[s.act]; s.near = gap(s, q) < S.reach + 2;
+    if (!q) q = all.sort((a, b) => gap(s, a) - gap(s, b))[0]; if (!q) return; const which = next(s, gap(s, q)), act = S.acts[which]; s.near = gap(s, q) < S.reach + 2;
     // each comes at whoever it is from its own side, so the four stand round them and not in one another
     const pals = list(s.by).filter((o) => o !== s && !o.over), away2 = Math.atan2(e.y - q.e.y, e.x - q.e.x); let side = 0; for (const o of pals) { const b = Math.atan2(o.e.y - q.e.y, o.e.x - q.e.x), g = Math.atan2(Math.sin(away2 - b), Math.cos(away2 - b)); if (gap(o, q) < 3.4 && Math.abs(g) < 1.15) side += (g || (s.kind - o.kind) * 0.2) > 0 ? 1 : -1; }
-    if (gap(s, q) > S.reach + 0.1 || (act.bolt && !sees(s.p, q))) { const far = gap(s, q), A = away2 + mid(side, -1, 1) * 0.9, r = act.bolt ? 0 : S.reach * 0.9, near = far < 5 && r; if (!walk(s, q.e.x + (near ? Math.cos(A) * r : 0), q.e.y + (near ? Math.sin(A) * r : 0), dt) && !walk(s, q.e.x, q.e.y, dt)) turnTo(s, q); return; }
+    if ((gap(s, q) > S.reach + 0.1 && !(act.far && sees(s.p, q))) || (act.bolt && !sees(s.p, q))) { const far = gap(s, q), A = away2 + mid(side, -1, 1) * 0.9, r = act.bolt ? 0 : S.reach * 0.9, near = far < 5 && r; if (!walk(s, q.e.x + (near ? Math.cos(A) * r : 0), q.e.y + (near ? Math.sin(A) * r : 0), dt) && !walk(s, q.e.x, q.e.y, dt)) turnTo(s, q); return; }
     if (!act.bolt && pals.some((o) => Math.hypot(o.e.x - e.x, o.e.y - e.y) < 0.8 && (o.kind < s.kind || o.hit)) && side && s.n < 40 && !(s.round > 1.2)) { s.round = (s.round || 0) + dt; const A = away2 + mid(side, -1, 1) * 0.55, r = Math.max(0.8, gap(s, q)); if (walk(s, q.e.x + Math.cos(A) * r, q.e.y + Math.sin(A) * r, dt)) return; } else if (s.round) s.round = Math.max(0, s.round - dt * 0.5);
-    turnTo(s, q); if (s.rest > 0) return; const c = s.p.acts && s.p.acts[act.mv]; s.hit = { a: act, q, t: 0, did: [], long: act.end || (c ? c.getClip().duration - 0.1 : 1) }; s.last = s.act; s.act = (s.act + 1) % S.acts.length; s.n++; s.p.greet = act.mv; onNoise(s.kind === 1 ? 'swing_heavy_1' : 'swing_light_1', e.x, e.y, 0.5);
+    turnTo(s, q); if (s.rest > 0) return; const c = s.p.acts && s.p.acts[act.mv]; s.hit = { a: act, q, t: 0, did: [], long: act.end || (c ? c.getClip().duration - 0.1 : 1) }; s.last = which; if (act.far) { s.spare = s.t + SPARE; s.act = 0; } else s.act = (which + 1) % S.acts.length; s.n++; s.p.greet = act.mv; onNoise(s.kind === 1 ? 'swing_heavy_1' : 'swing_light_1', e.x, e.y, 0.5);
   }
   function strike(s, q, d) { const g = low(q) - drop(q.e.x, q.e.y) + q.size * 0.55; for (let i = 0; i < 7; i++) puff(q.e.x, g, q.e.y, rnd(-2, 2), rnd(-0.4, 1.8), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.18, 0.32), { c: i % 3 ? INK : GLARE, a: 0.85, drag: 3 }); onTouch(s.by, q, d, s); }
   // a blow's own picture: drawn once, where it lands, gone in a moment
