@@ -36,16 +36,16 @@ export function createYuna({ THREE }) {
   const V4 = (a) => `vec${a.length}(${a.map((x) => x.toFixed(6)).join(',')})`;
   function look(p, s) {
     const F = p.mood && p.mood.sides ? p.mood : null, three = (n) => Array.from({ length: n }, () => new THREE.Vector3());
-    const U = { uShp: { value: three(GROUPS) }, uTx: { value: three(GROUPS) }, uDs: { value: s.ds }, uBack: { value: 0.01 }, uInk: { value: 0 } };
+    const U = { uShp: { value: three(GROUPS) }, uTx: { value: three(GROUPS) }, uDs: { value: s.ds }, uBack: { value: 0.01 }, uInk: { value: 0 }, uSeam: { value: 0 } };
     p.body.traverse((o) => {
       if (o.isSkinnedMesh && !o.geometry.attributes._d0) {           // thighs: drawn as if a little further away, so that a lifted knee never shows through her skirt
         const m = o.material.clone(), id = ['thigh_L', 'thigh_R'].map((n) => o.skeleton.bones.findIndex((b) => b.name === n));
-        const line = !!o.geometry.attributes._nr;
-        m.onBeforeCompile = (x) => { x.uniforms.uBack = U.uBack; x.uniforms.uInk = U.uInk; x.vertexShader = x.vertexShader.replace('#include <common>', `#include <common>
-uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>${line ? '\n transformed += _nr.xyz * max(0.0, uInk - 0.0013);' : ''}`).replace('#include <project_vertex>', `#include <project_vertex>
+        const line = !!o.geometry.attributes._nr, seam = /seam/i.test(o.name), full = !!o.geometry.attributes._fl; if (seam) { s.seam = o; o.visible = false; } else if (line && full) s.edge = o;           // the lines down the sides of her locks: only while the hair floats apart. _fl: the inside of each lock, which fills out to half as deep as the lock is wide while it floats (at rest the hair is the approved one)
+        m.onBeforeCompile = (x) => { x.uniforms.uBack = U.uBack; x.uniforms.uInk = U.uInk; x.uniforms.uSeam = U.uSeam; x.vertexShader = x.vertexShader.replace('#include <common>', `#include <common>
+uniform float uBack, uInk, uSeam;${line ? ' attribute vec4 _nr;' : ''}${full ? ' attribute vec4 _fl;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>${full ? '\n transformed += _fl.xyz * 0.08 * uSeam;' : ''}${seam ? '\n transformed += _nr.xyz * uInk * uSeam;' : line ? '\n transformed += _nr.xyz * max(0.0, uInk - 0.0013);' : ''}`).replace('#include <project_vertex>', `#include <project_vertex>
           { float th = 0.0; for (int i = 0; i < 4; i++) { float n = skinIndex[i]; if (abs(n - ${id[0]}.0) < 0.5 || abs(n - ${id[1]}.0) < 0.5) th += skinWeight[i]; } th *= smoothstep(-0.26, -0.14, position.y);
             vec4 q = projectionMatrix * vec4(mvPosition.xyz * (1.0 + uBack * 5.0 * th / length(mvPosition.xyz)), 1.0); gl_Position.z = q.z / q.w * gl_Position.w; }`); };
-        m.customProgramCacheKey = () => `yuna-thigh${line ? 'l' : ''}`; o.material = m; o.frustumCulled = false; return;
+        m.customProgramCacheKey = () => `yuna-thigh${seam ? 's' : line ? 'l' : ''}${full ? 'f' : ''}`; o.material = m; o.frustumCulled = false; return;
       }
       if (!o.isMesh || !o.geometry.attributes._d0) return;
       const drawn = !!o.geometry.attributes._ua, lineH = !!o.geometry.attributes._nr, m = o.material.clone();
@@ -91,6 +91,7 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
     const head = s.at.head.b; head.updateWorldMatrix(true, false); head.matrixWorld.decompose(v, q, s3); const k = s3.y; v.sub(camera.position); const far = v.length(); v.negate().applyQuaternion(q.invert());
     const az = (Math.atan2(v.x, v.z) * 180) / Math.PI; s.az = az; s.U.uBack.value = 0.01 * k;
     { const dpr = Math.min(devicePixelRatio || 1, 2), dot = (2 * far * Math.tan(((camera.fov || 50) * Math.PI) / 360)) / Math.max(1, innerHeight * dpr) / k; s.U.uInk.value = mid(dot * (dpr > 1.4 ? 2.5 : 1.85), 0.001, 0.0055); }   // her outline: about a drawn line's width on the screen, near or far
+    if (s.seam) { const w = sm(0.04, 0.4, s.wild); s.U.uSeam.value = w; s.seam.visible = w > 0.01; if (s.edge) s.edge.visible = w < 0.98; }
     for (let g = 0; g < GROUPS; g++) { const w = WINS[g][az > 0 ? 1 : 0]; pick(s.U.uShp.value[g], w.sh, az, false); pick(s.U.uTx.value[g], w.tx, az, true); }
     if (p.mood && p.mood.sides) { const u = p.mood.u, e = u.uEyes.value, m = u.uMouth.value; u.uFace.value.set(e, m, e, m); }
   }
@@ -116,7 +117,9 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
   }
   // ------------------------------------------------------------------ small sums on triples
   const rot = (o, Q, a) => { const x = a[0], y = a[1], z = a[2], qx = Q.x, qy = Q.y, qz = Q.z, qw = Q.w, tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x); o[0] = x + qw * tx + qy * tz - qz * ty; o[1] = y + qw * ty + qz * tx - qx * tz; o[2] = z + qw * tz + qx * ty - qy * tx; return o; };
-  const RISE = [-36, -6, 20, 40], BACK = [0, 0, -1];      // how high each piece of her hair floats, in degrees, while her powers go on
+  // how high each joint of her hair floats, in degrees from level, while her powers go on: lifted out round her as one full mass (a bell), never straight up
+  // (the coordinator, 12 Dec 2026: "keep the locks bunched as one thick mass ... lag and curl at the ends only")
+  const RISE = [-74, -60, -46, -32], WAVE = [1.5, 4, 9, 14], SWAY = [0, 0.02, 0.05, 0.08], CEIL = [-58, -42, -26, -10], BACK = [0, 0, -1];
   const A = [0, 0, 0], B = [0, 0, 0], N = [0, 0, 0], H = [0, 0, 0], T = [0, 0, 0], M = [0, 0, 0], O2 = [0, 0.25, 0], E = [0, 0, 0], FWD = [0, 0, 1], Qp = new THREE.Quaternion(), Qn = new THREE.Quaternion(), Qi = new THREE.Quaternion();
   // a place pushed out of a leg, the way that is out for it
   function push(x, l, o) {
@@ -177,7 +180,9 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
     if (Math.abs(dy) > 0.0005) for (const name in s.layers) { const a = dy * (name === 'tl' || s.layers[name].C.hair ? 0.6 : 0.9), co = Math.cos(a), si = Math.sin(a); for (const col of s.layers[name].cols) for (const J of col) { const x = J.x[0] - hips.p[0], z = J.x[2] - hips.p[2], a0 = J.v[0], a2 = J.v[2]; J.x[0] = hips.p[0] + x * co + z * si; J.x[2] = hips.p[2] - x * si + z * co; J.v[0] = a0 * co + a2 * si; J.v[2] = a2 * co - a0 * si; } }
     const spin = s.spin || 0, rush = mid(-s.vel[1], 0, 4), fast = mid(Math.hypot(s.vel[0], s.vel[2]) / 2.6, 0, 1); s.t += dt;
     const wild = p.glory ? 1 : 0;      // (the owner, 12 Dec 2026: "do crazy hair") as long as any of her powers goes on (static/draft-angel.js)
-    s.wild += (wild - s.wild) * (1 - Math.exp(-dt * 9)); const wl = s.wild;
+    // (12 Dec 2026, the owner: "yunas hair is like paper when spreading. Lack realistic moves and volume") it rises in about half a second as the wings' air takes it,
+    // and sinks back over about two when it goes (heavy hair: Ward et al. 2007, hair falls back under its weight against the air's drag, never at once)
+    s.wild += (wild - s.wild) * (1 - Math.exp(-dt * (wild > s.wild ? 4 : 1.5))); const wl = s.wild;
     // how she feels, in her tail and her ears
     const f = s.feel, want = wl > 0.3 ? { ...START, sway: 0.5, quick: 5 } : (p.mood && FEEL[p.mood.to]) || CALM, ek = 1 - Math.exp(-dt * 5); for (const n in f) f[n] += (want[n] - f[n]) * ek; s.sway += dt * f.quick * (1 + 0.5 * fast);
     // (release 169, the owner: "why is there no hair movement on the jump, the run and the attacks?") her head goes one way, her hair streams the other:
@@ -199,17 +204,22 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
             const ph = s.t * wq * col.qq * 2.2 + c * wr + col.ph - j * wd, g = wa * (0.5 + 0.5 * j) * (Math.sin(ph) + 0.45 * Math.sin(ph * 1.73 + c)) * J.L, g2 = wa * 0.6 * (0.5 + 0.5 * j) * Math.sin(ph * 0.83 + 1.3 + c * 0.7) * J.L;
             T[0] += N[0] * g + col.w[0] * g2; T[1] += N[1] * g; T[2] += N[2] * g + col.w[2] * g2;
             if (wl > 0.01 && name === 'hb') {      // her hair floats wide, as if under water: out from her head, its ends curling up, wave after wave running down it
-              const a = s.t * 4.6 + c * 0.75 - j * 1.15, a2 = s.t * 3.1 + c * 1.9 - j * 0.8, front = mid(Math.cos(col.ang) * 1.6, 0, 1);
-              const el = (RISE[j] + (9 + 10 * j) * Math.sin(c * 2.4 + 0.6) + (8 + 8 * j) * Math.sin(a)) * (1 - 0.35 * front) - 24 * front, er = el * Math.PI / 180, ce = Math.cos(er) * J.L, az = (0.1 + 0.1 * j) * Math.sin(a2), m = wl * 0.92;
+              // every lock at its own slow pace and moment (col.qq, col.ph): the clumps never move together (Plante et al. 2001: hair moves as separate wisps),
+              // and each joint further down rises a little later than the one above, so the ends lag and curl (a wave running down it)
+              const q = col.qq, a = s.t * 2.2 * (0.85 + 0.15 * q) + c * 0.35 + col.ph * 0.25 - j * 1.1, a2 = s.t * 1.6 + c * 0.3 + col.ph * 0.2 - j * 0.7, front = mid(Math.cos(col.ang) * 1.6, 0, 1);
+              const el = (RISE[j] + (1 + 1.5 * j) * Math.sin(c * 2.4 + 0.6) + WAVE[j] * Math.sin(a)) * (1 - 0.35 * front) - 18 * front, er = el * Math.PI / 180, ce = Math.cos(er) * J.L, az = SWAY[j] * Math.sin(a2), m = wl * 0.8;
               rot(E, up, BACK); let wx = col.w[0] + E[0] * 0.35, wz = col.w[2] + E[2] * 0.35; const r = Math.hypot(wx, wz) || 1; wx /= r; wz /= r; const ca = Math.cos(az), sa = Math.sin(az);
               T[0] += ((wx * ca + wz * sa) * ce - T[0]) * m; T[1] += (Math.sin(er) * J.L - T[1]) * m; T[2] += ((wz * ca - wx * sa) * ce - T[2]) * m;
+              // each downstroke of the wings pushes air down past her (static/draft-angel.js, p.wingBeat): it presses the hair down and out a little, the ends later,
+              // the locks nearest her back first; in the upstroke it springs back up
+              const wb = p.wingBeat; if (wb && wb.amp > 0.05) { let u = (wb.ph - 0.06 * j - 0.025 * Math.abs(c - (cn - 1) / 2)) % 1; if (u < 0) u += 1; const y = (u < wb.D ? Math.sin(Math.PI * u / wb.D) : 0) * wb.amp * wl * (0.1 + 0.1 * j) * J.L; T[1] -= y; T[0] += col.w[0] * y * 0.6; T[2] += col.w[2] * y * 0.6; }
             } else if (wl > 0.01 && C.hair) {      // and her fringe and locks with it, a little
               const g0 = wl * J.L, a = s.t * 5.2 + c * 1.3; T[1] += g0 * 0.16; T[0] += col.w[0] * g0 * 0.1 + N[0] * g0 * 0.12 * Math.sin(a); T[2] += col.w[2] * g0 * 0.1 + N[2] * g0 * 0.12 * Math.sin(a);
             } else if (wl > 0.01 && !isTail) { const y = wl * J.L * (C.hair ? 0.34 : name === 'sk' ? 0.16 : 0.4) * (1 + 0.45 * Math.sin(s.t * 9 + c * 1.9 - j)); T[0] += col.w[0] * y; T[1] += (C.hair ? 0.5 : name === 'sk' ? 0 : 0.5) * y; T[2] += col.w[2] * y; }
             if (C.hair) {
               const fl = s.flow, sp = Math.hypot(fl[0], fl[2]), m = (name === 'fr' ? 0.2 : 0.34 + 0.3 * j) * J.L, hb = mid(sp, 0, 4) / (sp || 1), flut = mid(sp / 3 + Math.abs(fl[1]) / 4, 0, 1) * (0.5 + 0.5 * j) * (Math.sin(s.t * 13 + c * 1.7 - j * 1.1) + 0.5 * Math.sin(s.t * 21 + c * 2.9)) * 0.16 * J.L, f3 = mid(fl[3], -9, 9) * 0.085 * m / J.L;
               let gx = -fl[0] * hb * 0.42 * m - col.w[2] * f3 * -1 * J.L * 2, gz = -fl[2] * hb * 0.42 * m - col.w[0] * f3 * J.L * 2; const inn = gx * col.w[0] + gz * col.w[2]; if (inn < 0) { gx -= col.w[0] * inn * 0.75; gz -= col.w[2] * inn * 0.75; }           // into her head it can't go: along it
-              const lift = mid(sp / 4, 0, 1) * 0.3 * m + mid(-fl[1], -2, 4.5) * 0.24 * m, out = mid(-fl[1], 0, 4.5) * 0.12 * m;
+              const lift = mid(sp / 4, 0, 1) * 0.3 * m + mid(-fl[1], -2, 4.5) * 0.24 * m * (name === 'hb' ? 1 - 0.85 * wl : 1), out = mid(-fl[1], 0, 4.5) * 0.12 * m;      // (floating down to land, the wings hold her: her hair does not fly up)
               gx += col.w[0] * (out + flut * 0.5) + N[0] * flut; gz += col.w[2] * (out + flut * 0.5) + N[2] * flut; const most = (name === 'fr' ? 0.14 : 0.3 + 0.2 * j) * J.L, gl = Math.hypot(gx, lift, gz), gk = gl > 1e-6 ? most * Math.tanh(gl / most) / gl : 0; T[0] += gx * gk; T[1] += lift * gk; T[2] += gz * gk;
             }
             if (spin > 0.01 && name === 'sk') { const y = spin * 0.16 * J.L; T[0] += col.w[0] * y; T[2] += col.w[2] * y; }
@@ -217,14 +227,15 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
             const tl = J.L / Math.hypot(T[0], T[1], T[2]); J.g[0] = H[0] + T[0] * tl; J.g[1] = H[1] + T[1] * tl; J.g[2] = H[2] + T[2] * tl;
             if (fresh && st === 0) { J.x[0] = J.g[0]; J.x[1] = J.g[1]; J.x[2] = J.g[2]; J.v[0] = J.v[1] = J.v[2] = 0; }
             J.o[0] = J.x[0]; J.o[1] = J.x[1]; J.o[2] = J.x[2];
-            const kk = C.K * col.kk / (name === 'sk' || isTail ? 1 + 0.25 * j : 1), D = C.D * col.dd, dn = 1 / (1 + h * (D + C.W * (C.drag ? C.drag[j] : 1)) + kk * h * h);
+            // floating, the hair is held more loosely: it moves slower, and with weight
+            const kk = C.K * col.kk / (name === 'sk' || isTail ? 1 + 0.25 * j : 1) * (name === 'hb' ? 1 - 0.4 * wl : 1), D = C.D * col.dd * (name === 'hb' ? 1 - 0.25 * wl : 1), dn = 1 / (1 + h * (D + C.W * (C.drag ? C.drag[j] : 1)) + kk * h * h);
             for (let i = 0; i < 3; i++) { J.v[i] = (J.v[i] + h * (kk * (J.g[i] - J.x[i]) + D * (i === 1 ? 0.5 * s.vel[1] : s.vel[i]))) * dn; J.x[i] += J.v[i] * h; }
             H[0] = J.g[0]; H[1] = J.g[1]; H[2] = J.g[2];
           }
         }
         if (C.near && cn > 2) for (let j = 0; j < L.cols[0].length; j++) {           // neighbours share what moves them
           for (let c = 0; c < cn; c++) { const J = L.cols[c][j], a = C.ring ? L.cols[(c + cn - 1) % cn][j] : L.cols[Math.max(0, c - 1)][j], b = C.ring ? L.cols[(c + 1) % cn][j] : L.cols[Math.min(cn - 1, c + 1)][j]; for (let i = 0; i < 3; i++) J.s[i] = (a.x[i] - a.g[i] + b.x[i] - b.g[i]) / 2 - (J.x[i] - J.g[i]); }
-          for (let c = 0; c < cn; c++) { const J = L.cols[c][j]; for (let i = 0; i < 3; i++) J.x[i] += J.s[i] * C.near; }
+          const nr = C.near * (name === 'hb' ? 1 + 0.9 * wl : 1); for (let c = 0; c < cn; c++) { const J = L.cols[c][j]; for (let i = 0; i < 3; i++) J.x[i] += J.s[i] * nr; }           // (more, floating: its locks keep together, one mass)
         }
         if (name === 'sk') for (const col of L.cols) for (let j = 0; j < col.length; j++) {           // it never flies up: so far, and no further (but for a leg inside)
           const J = col[j], lim = C.far[j], d = Math.hypot(J.x[0] - J.g[0], J.x[1] - J.g[1], J.x[2] - J.g[2]), m = d > lim ? lim / d : 1; for (let i = 0; i < 3; i++) J.x[i] = J.g[i] + (J.x[i] - J.g[i]) * m; J.x[1] = Math.min(J.x[1], J.g[1] + lim * 0.35);
@@ -247,9 +258,13 @@ uniform float uBack, uInk;${line ? ' attribute vec4 _nr;' : ''}`).replace('#incl
         for (let c = 0; c < cn; c++) {
           const col = L.cols[c]; let U = col.h;
           for (let j = 0; j < col.length; j++) {
-            const J = col[j], lim = C.far[j] * (1 + (C.hair ? 2 : 0.4) * wl); let dx = J.x[0] - J.g[0], dy = J.x[1] - J.g[1], dz = J.x[2] - J.g[2]; const d = Math.hypot(dx, dy, dz), cloth = name === 'sk'; if (d > lim && !cloth) { const m = lim / d; J.x[0] = J.g[0] + dx * m; J.x[1] = J.g[1] + dy * m; J.x[2] = J.g[2] + dz * m; }
+            const J = col[j], lim = C.far[j] * (1 + (C.hair ? 1.4 : 0.4) * wl); let dx = J.x[0] - J.g[0], dy = J.x[1] - J.g[1], dz = J.x[2] - J.g[2]; const d = Math.hypot(dx, dy, dz), cloth = name === 'sk'; if (d > lim && !cloth) { const m = lim / d; J.x[0] = J.g[0] + dx * m; J.x[1] = J.g[1] + dy * m; J.x[2] = J.g[2] + dz * m; }
             if (isTail && j > 1) { const ox = (J.x[0] - hips.p[0]) * col.w[0] + (J.x[2] - hips.p[2]) * col.w[2]; if (ox < 0.17) { J.x[0] += col.w[0] * (0.17 - ox); J.x[2] += col.w[2] * (0.17 - ox); } }           // the tail stays behind her
-            dx = J.x[0] - U[0]; dy = J.x[1] - U[1]; dz = J.x[2] - U[2]; const m = J.L / (Math.hypot(dx, dy, dz) || 1); J.x[0] = U[0] + dx * m; J.x[1] = U[1] + dy * m; J.x[2] = U[2] + dz * m; U = J.x;
+            dx = J.x[0] - U[0]; dy = J.x[1] - U[1]; dz = J.x[2] - U[2];
+            if (name === 'hb' && wl > 0.02) {      // floating, however fast she climbs, stops or sinks, it never swings up over level and shows its underside: the nearer to its ceiling, the less it gives
+              const r = Math.hypot(dx, dz), e = Math.atan2(dy, r) * 57.2958, top = 60 + (CEIL[j] - 60) * mid(wl * 3, 0, 1), soft = top - 12; if (e > soft) { const t = (soft + 12 * Math.tanh((e - soft) / 12)) / 57.2958, l = Math.hypot(dx, dy, dz), cx = r > 1e-4 ? dx / r : col.w[0], cz = r > 1e-4 ? dz / r : col.w[2]; dx = cx * Math.cos(t) * l; dz = cz * Math.cos(t) * l; dy = Math.sin(t) * l; }
+            }
+            const m = J.L / (Math.hypot(dx, dy, dz) || 1); J.x[0] = U[0] + dx * m; J.x[1] = U[1] + dy * m; J.x[2] = U[2] + dz * m; U = J.x;
           }
           for (const J of col) for (let i = 0; i < 3; i++) { const nv = (J.x[i] - J.o[i]) / h; J.v[i] += mid(nv - J.v[i], -6, 6); }
         }
