@@ -15,10 +15,10 @@ export const SHADES = [
   { id: 'shade_spearman', code: 's', name: 'Black-Clad Spearman', does: 'Long Reach, Quick Thrusts', size: 1.4, stride: 2.2, walk: 0.76, run: 5.8, reach: 1.9, rest: 0.35, edge: ['spear', [0, 0.682, 0], [0, 1.132, 0]],
     // (the owner, 13 Dec 2026: "could you add variations on their attack movement") five blows in a row: a thrust, a flat sweep, the butt up under the chin, a low spin, a leap and the spear slapped down; from further off a
     // running lunge or a leaping stab. `end`: when the next blow of the chain begins; `step`: from when till when he closes in, and how near
-    acts: [{ mv: 'attack_1', end: 0.417, step: [0.02, 0.19, 1.6], hits: [[0.2, 3, 2.1, 0.6]], fx: [[0.19, 'streak', 1.25, 1.1]] }, { mv: 'attack_2', end: 0.567, step: [0.05, 0.28, 1.5], hits: [[0.3, 5, 2, 2.2]] }, { mv: 'attack_3', end: 0.5, step: [0.1, 0.24, 0.95], hits: [[0.25, 4, 1.4, 0.7]] },
+    acts: [{ mv: 'attack_1', end: 0.417, step: [0.02, 0.19, 1.6], hits: [[0.2, 3, 2.1, 0.6]], fx: [[0.18, 'streak', 1.5, 2.1]] }, { mv: 'attack_2', end: 0.567, step: [0.05, 0.28, 1.5], hits: [[0.3, 5, 2, 2.2]] }, { mv: 'attack_3', end: 0.5, edge: ['spear', [0, -0.5, 0], [0, -0.94, 0]], step: [0.1, 0.24, 0.95], hits: [[0.25, 4, 1.4, 0.7]] },
       { mv: 'attack_4', end: 0.583, step: [0.02, 0.4, 1.45, true], hits: [[0.25, 5, 2, 2.3]] }, { mv: 'attack_5', step: [0.08, 0.38, 1.6, true], hits: [[0.43, 7, 2.2, 0.9]], fx: [[0.44, 'blow', 1.5, 1.1]] },
-      { mv: 'attack_dash', far: [2.6, 4.8], end: 0.62, step: [0, 0.415, 1.6], hits: [[0.41, 6, 2.4, 0.7]], fx: [[0.4, 'streak', 1.35, 1.3]] }, { mv: 'attack_leap', far: [2.2, 3.8], air: true, step: [0.235, 0.64, 1.3], hits: [[0.65, 10, 2, 0.9]], fx: [[0.66, 'blow', 1.2, 1]] }] },
-  { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 1.5, walk: 0.69, run: 4, reach: 1.4, rest: 0.05, edge: ['sword', [-0.264, -0.061, -0.403], [-0.67, -0.155, -1.023]],
+      { mv: 'attack_dash', far: [2.6, 4.8], end: 0.62, step: [0, 0.415, 1.6], hits: [[0.41, 6, 2.4, 0.7]], fx: [[0.39, 'streak', 1.6, 2.5]] }, { mv: 'attack_leap', far: [2.2, 3.8], air: true, step: [0.235, 0.64, 1.3], hits: [[0.65, 10, 2, 0.9]], fx: [[0.66, 'blow', 1.2, 1]] }] },
+  { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 1.5, walk: 0.69, run: 4, reach: 1.4, rest: 0.05, edge: ['sword', [-0.264, -0.061, -0.403], [-0.67, -0.155, -1.023], 0.3],
     acts: [{ mv: 'attack_greatsword', hits: [[0.83, 16, 1.75, 1.9]], fx: [[0.9, 'blow', 1.3, 1.3]] }] },
   { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 9.7, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
   { id: 'shade_monk', code: 'm', name: 'Dark Monk', does: 'Fast Blows, Stays Close', size: 1.42, stride: 1.47, walk: 0.7, run: 4.8, reach: 0.95, rest: 0.05, acts: [{ mv: 'attack_palm', hits: [[0.27, 5, 1.3, 1.2], [0.5, 8, 1.3, 1.2]], fx: [[0.26, 'palm_ring', 0.55, 0.85], [0.49, 'streak', 0.6, 0.9]] }] } ];
@@ -67,6 +67,21 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const now = performance.now(), L = r.at; L.unshift([a.clone(), b.clone(), now]); while (L.length > 2 && now - L[L.length - 2][2] > LIFE) L.pop(); const P = r.m.geometry.attributes.position, n = L.length - 1, long = Math.min(LIFE, now - L[n][2]); let j = 0;
     for (let i = 0; i < TN; i++) { const t = now - (long * i) / (TN - 1); while (j < n - 1 && L[j + 1][2] > t) j++; if (!n) { l1.copy(a); l2.copy(b); } else { const A = L[j], B = L[j + 1], f = Math.min(1, Math.max(0, (A[2] - t) / Math.max(1e-3, A[2] - B[2]))), O = L[Math.max(0, j - 1)], E = L[Math.min(n, j + 2)]; bend(O[0], A[0], B[0], E[0], f, l1); bend(O[1], A[1], B[1], E[1], f, l2); }
       P.setXYZ(i * 2, l1.x, l1.y, l1.z); P.setXYZ(i * 2 + 1, l2.x, l2.y, l2.z); } P.needsUpdate = true;
+  }
+  // (the owner, 13 Dec 2026: "add slashes effect on swords spears attack etc") what a blade, a fist or a foot leaves in the air: a crescent, white hot at its outer edge behind a thin line of ink, violet and streaked with ink
+  // inside, thinner towards its end; the blow over, it hangs there a moment and breaks up. `k`: how far it has broken up (0 to 1)
+  const SLASH = 0.24; function slash() {
+    const g = new THREE.BufferGeometry(), uv = new Float32Array(TN * 4), ix = []; for (let i = 0; i < TN; i++) { const u = i / (TN - 1); uv.set([u, 0, u, 1], i * 4); if (i < TN - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { k: { value: 0 }, on: { value: 0 }, seed: { value: Math.random() * 40 } },
+      vertexShader: 'varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 q; uniform float k, on, seed; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        void main(){ float w = mix(1.0, 0.16, pow(q.x, 0.75)) * mix(1.0, smoothstep(-0.02, 0.28, q.x), min(1.0, k * 3.0)), d = (1.0 - q.y) / w; if (d > 1.0) discard;
+          float s = n(vec2(d * 11.0 + seed, q.x * 2.2 + seed)), core = smoothstep(0.035, 0.07, d) * (1.0 - smoothstep(0.12, 0.34, d)), rim = 1.0 - smoothstep(0.03, 0.06, d);
+          vec3 c = mix(vec3(0.52, 0.24, 0.98), vec3(0.16, 0.06, 0.32), smoothstep(0.3, 0.95, d + (s - 0.5) * 0.7)); c = mix(c, vec3(0.97, 0.93, 1.0), core); c = mix(c, vec3(0.05, 0.02, 0.10), rim * 0.85);
+          float a = max(max(core, rim * 0.8), (1.0 - smoothstep(0.35, 1.0, d)) * 0.82 * (0.45 + 0.75 * s)) * pow(1.0 - q.x, 0.55) * on;
+          a *= smoothstep(k * 1.3 - 0.3, k * 1.3, n(vec2(q.x * 9.0, d * 5.0) + seed) * 0.75 + (1.0 - q.x) * 0.25); if (a < 0.01) discard; gl_FragColor = vec4(c, min(a, 1.0)); }` }));
+    m.frustumCulled = false; m.renderOrder = 10; scene.add(m); return { m, at: [] };
   }
   const unlay = (r) => { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); };
   // ------------------------------------------------------------------ her fan
@@ -127,7 +142,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   }
   function vanish(s) {
     if (s.over) return; s.over = true; const e = s.e, g = floor(e.x, e.y); ring(e.x, g, e.y, 12, 1.4, 1.8, 0.45, { a: 0.9 }); for (let i = 0; i < 14; i++) puff(e.x + rnd(-0.25, 0.25), g + rnd(0.1, s.p.size), e.y + rnd(-0.25, 0.25), rnd(-0.6, 0.6), rnd(0.3, 1.4), rnd(-0.6, 0.6), rnd(0.6, 1.2), rnd(0.3, 0.55), { c: i % 4 ? INK : PLUM, a: 0.95 });
-    scene.remove(s.pool); s.pool.material.dispose(); if (s.r) unlay(s.r); away(s.p); const l = troops.get(s.by); if (l && l[s.kind] === s) l[s.kind] = null; if (s.onGone) s.onGone();
+    scene.remove(s.pool); s.pool.material.dispose(); if (s.r) unlay(s.r); for (const r of s.old || []) unlay(r); away(s.p); const l = troops.get(s.by); if (l && l[s.kind] === s) l[s.kind] = null; if (s.onGone) s.onGone();
   }
   // a step towards (x, y), round whatever is too tall
   function walk(s, x, y, dt) {
@@ -170,7 +185,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   }
   function stepFlashes(dt, eye) {
     for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i], k = (f.t += dt) / f.secs; if (k >= 1) { scene.remove(f.g); if (f.n === 'burst') f.m.material.map.dispose(); f.m.material.dispose(); flashes.splice(i, 1); continue; }
-      const w = f.wide * (f.n === 'palm_ring' ? mix(0.3, 1, soft(0, 0.7, k)) : f.n === 'blow' ? mix(0.8, 1.05, soft(0, 0.5, k)) : 1); f.m.scale.set(w, f.n === 'streak' ? w * 0.28 : w, 1); f.m.material.opacity = 0.95 * (1 - soft(0.45, 1, k)); if (f.n === 'burst') { f.m.material.map.offset.x = Math.min(3, Math.floor(k * 4)) * 0.25; if (eye) f.m.lookAt(eye); } }
+      const w = f.wide * (f.n === 'palm_ring' ? mix(0.3, 1, soft(0, 0.7, k)) : f.n === 'blow' ? mix(0.8, 1.05, soft(0, 0.5, k)) : 1); f.m.scale.set(w, f.n === 'streak' ? w * 0.34 : w, 1); f.m.material.opacity = 0.95 * (1 - soft(0.45, 1, k)); if (f.n === 'burst') { f.m.material.map.offset.x = Math.min(3, Math.floor(k * 4)) * 0.25; if (eye) f.m.lookAt(eye); } }
   }
   function blows(s) {      // what its move shows at this moment
     const p = s.p, h = p.hit; if (!h) { s.fxOf = null; return; } if (s.fxOf !== h) { s.fxOf = h; s.fxN = 0; } const a = s.S.acts.find((x) => x.mv === h.mv), l = a && a.fx; if (!l) return;
@@ -192,7 +207,8 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const b = p.smokeB || (p.smokeB = BONES.map((n) => p.body.getObjectByName(n)).filter(Boolean)); if (!b.length) return; const a = p.smokeAt || (p.smokeAt = { x: p.e.x, y: p.e.y, owe: 0 }), vx = mid((p.e.x - a.x) / Math.max(dt, 1e-3), -9, 9), vz = mid((p.e.y - a.y) / Math.max(dt, 1e-3), -9, 9); a.x = p.e.x; a.y = p.e.y; a.owe = Math.min(6, a.owe + dt * much * (1 + Math.hypot(vx, vz) * 0.2));
     while (a.owe > 1) { a.owe--; b[Math.floor(Math.random() * b.length)].getWorldPosition(v); puff(v.x + rnd(-0.12, 0.12), v.y + rnd(-0.06, 0.1), v.z + rnd(-0.12, 0.12), vx * 0.16 + rnd(-0.15, 0.15), rnd(0.05, 0.4), vz * 0.16 + rnd(-0.15, 0.15), rnd(0.8, 1.5), rnd(0.16, 0.3) * p.size, { c: Math.random() < 0.22 ? PLUM : INK, a: 0.6 }); }
   }
-  function edge(s) { const x = s.S.edge; if (!x) return false; const b = s.p.edgeB || (s.p.edgeB = s.p.body.getObjectByName(x[0])); if (!b) return false; b.updateWorldMatrix(true, false); e1.fromArray(x[1]).applyMatrix4(b.matrixWorld); e2.fromArray(x[2]).applyMatrix4(b.matrixWorld); return true; }
+  // where its edge is now (a blow may have one of its own: the butt of the spear, a fist, a foot), the trail as wide again as that
+  function edge(s, A) { const x = (A && A.edge) || s.S.edge; if (!x) return false; const l = s.p.edgeB || (s.p.edgeB = {}), b = l[x[0]] || (l[x[0]] = s.p.body.getObjectByName(x[0])); if (!b) return false; b.updateWorldMatrix(true, false); e1.fromArray(x[1]).applyMatrix4(b.matrixWorld); e2.fromArray(x[2]).applyMatrix4(b.matrixWorld); side.subVectors(e2, e1); e1.addScaledVector(side, -(x[3] === undefined ? 1.5 : x[3])); e2.addScaledVector(side, 0.14); const l2 = e1.distanceTo(e2); e1.y -= l2 * 0.3; e2.y += l2 * 0.06; return true; }      // (leaning a little: a flat sweep seen from the side would be a thin line)
   function stepShade(s, dt) {
     const p = s.p, e = s.e; s.t += dt; if (p.failed) { vanish(s); return; } if (p.done && !p.root.parent) scene.add(p.root);
     if (s.mine) { s.left -= dt; if (s.left <= 0 || s.hp <= 0) { vanish(s); return; } think(s, dt); e.z += (land(e.x, e.y) - e.z) * (1 - Math.exp(-dt * 14)); } else follow1(s, dt);
@@ -201,7 +217,9 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     s.calm = p.hit ? 0 : (s.calm === undefined ? 9 : s.calm + dt);
     // the blade leaves its mark in the air only while it cuts, not while it is lifted or brought back
     const A = p.hit && s.S.acts.find((x) => x.mv === p.hit.mv), cuts = A && A.hits.some(([at]) => p.hit.t > at - 0.2 && p.hit.t < at + 0.12);
-    if (cuts && edge(s)) { if (!s.r) { s.r = ribbon(GLARE, INK, 0.85); s.r.m.material.opacity = 0; } s.fade = 0; s.r.m.material.opacity = Math.min(1, s.r.m.material.opacity + dt * 14); lay(s.r, e1, e2); } else if (s.r) { s.fade += dt; s.r.m.material.opacity = Math.max(0, 1 - s.fade * 5); if (s.fade > 0.2) { unlay(s.r); s.r = null; } else if (edge(s)) lay(s.r, e1, e2); }
+    if (cuts && s.cutOf !== p.hit) { s.cutOf = p.hit; if (s.r) { (s.old || (s.old = [])).push(s.r); s.r = null; } }
+    if (cuts && edge(s, A)) { if (!s.r) s.r = slash(); s.r.k = 0; const U = s.r.m.material.uniforms; U.on.value = Math.min(1, U.on.value + dt * 16); lay(s.r, e1, e2); } else if (s.r) { (s.old || (s.old = [])).push(s.r); s.r = null; }
+    if (s.old) for (let i = s.old.length - 1; i >= 0; i--) { const r = s.old[i]; r.k = (r.k || 0) + dt / SLASH; if (r.k >= 1) { unlay(r); s.old.splice(i, 1); } else r.m.material.uniforms.k.value = r.k; }
   }
   // another player's, as their game says it is
   function follow1(s, dt) { const e = s.e, [x, y, z, f] = s.net, d = Math.hypot(x - e.x, y - e.y), k = 1 - Math.exp(-dt * 9), far = d > 4 ? 1 : k, mx = (x - e.x) * far, my = (y - e.y) * far; e.x += mx; e.y += my; e.z += (z - e.z) * k; e.face += Math.atan2(Math.sin(f - e.face), Math.cos(f - e.face)) * k; e.move = s.mv || d > 0.12 ? 'run' : 'stand'; if (e.move === 'run') stepCycle(e, Math.hypot(mx, my), true, dt); }
