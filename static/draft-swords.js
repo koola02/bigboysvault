@@ -21,7 +21,7 @@ export const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], cut: [0.47, 1.05, 1.
 // seconds into each cut that the blade leaves its arc in the air; the last: how big it is
 const ARC = { attack_draw: [0.15, 0.27, 0.4], attack_cut1: [0.15, 0.25, 0.2], attack_cut2: [0.14, 0.25, 0.2], attack_cut3: [0.14, 0.27, 0.4], attack_cut5: [0.215, 0.32, 1], attack_dash1: [0.12, 0.25, 0.3], attack_dash2: [0.11, 0.22, 0.3], attack_dash3: [0.238, 0.34, 0.8], attack_leap1: [0.3, 0.42, 1], attack_leap2: [0.07, 0.52, 0.1, 1, 0.31, 0.383], attack_heavy: [0.02, 0.13, 1] };
 
-export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, clearTo, model, onBurst, onPass = () => {}, onCut = () => {}, onSlam = () => {}, onPin = () => {}, onThrough = () => {}, onCross = () => {}, onRift = () => {}, warm = () => {} }) {
+export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, clearTo, model, onBurst, onPass = () => {}, onCut = () => {}, onSlam = () => {}, onPin = () => {}, onThrough = () => {}, onCross = () => {}, onRift = () => {}, warm = () => {}, dash = () => OMNI.far }) {
   const tex = {}, load = (n) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${n}.webp?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; tex[n] = t; ok(); }, undefined, no));
   let on = false, asked = null, blade = null, ink = null, embers = null, sparks = null, dusts = null, stones = null, kept = [];
   const start = () => asked || (asked = Promise.all([model(`${DIR}blade.glb?v=${V}`), ...['enso', 'cracks', 'slash', 'star'].map(load)]).then(([m]) => {
@@ -393,8 +393,8 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   // his second skill. Where he is going to go, faint on the ground for everybody to see, from the moment he begins: a ring where he stands, and a way to the front, the right and the left, with
   // small points running along each the way he goes next; the one he is on is a little brighter, and those he is done with are gone
   const WAYS = [[1, 0], [0, 1], [0, -1]], LONG = 26, WIDE = 0.72;
-  function paths() {
-    const n = (LONG + 1) * 5 * 3 + 169, g = new THREE.BufferGeometry(), I = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const K = g.attributes.k, far = OMNI.far + 0.9;
+  function paths(p) {
+    const n = (LONG + 1) * 5 * 3 + 169, g = new THREE.BufferGeometry(), I = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const K = g.attributes.k, far = (p ? dash(p) : OMNI.far) + 0.9;
     for (let a = 0; a < 3; a++) for (let i = 0; i <= LONG; i++) for (let j = 0; j < 5; j++) { const o = (a * (LONG + 1) + i) * 5 + j; K.setXYZ(o, 0.62 + (far - 0.62) * (i / LONG), j / 2 - 1, a); if (i < LONG && j < 4) I.push(o, o + 1, o + 5, o + 1, o + 6, o + 5); }
     const at = (LONG + 1) * 15; for (let i = 0; i < 169; i++) { const x = i % 13, y = Math.floor(i / 13), o = at + i; K.setXYZ(o, (x / 12 - 0.5) * 1.3, (y / 12 - 0.5) * 1.3, 3); if (x < 12 && y < 12) I.push(o, o + 1, o + 13, o + 1, o + 14, o + 13); }
     g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -20, uniforms: { uT: { value: 0 }, uShow: { value: 0 }, uOp: { value: 0 }, uArm: { value: new THREE.Vector3() }, uWay: { value: new THREE.Vector3(1, 1, 1) }, uFar: { value: far } }, vertexShader: 'attribute vec3 k; varying vec3 vK; void main() { vK = k; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
@@ -413,7 +413,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   }
   const crosses = [];
   function marked(p) {
-    const m = paths(), e = p.e, c = Math.cos(e.face), s = Math.sin(e.face), P = m.geometry.attributes.position, K = m.geometry.attributes.k, base = land(e.x, e.y);
+    const m = paths(p), e = p.e, c = Math.cos(e.face), s = Math.sin(e.face), P = m.geometry.attributes.position, K = m.geometry.attributes.k, base = land(e.x, e.y);
     for (let i = 0; i < P.count; i++) { const k = K.getZ(i), l = K.getX(i), d = K.getY(i); let f = l, r = d; if (k < 2.5) { const w2 = WAYS[k]; f = w2[0] * l - w2[1] * d * WIDE; r = w2[1] * l + w2[0] * d * WIDE; } const x = e.x + f * c - r * s, z = e.y + f * s + r * c, h = land(x, z); P.setXYZ(i, x, (h > base + 0.4 ? base : h) + 0.07 - drop(x, z), z); }
     P.needsUpdate = true; m.visible = true; crosses.push({ m, p, hit: p.hit, t: 0, out: 0 });
   }
@@ -436,7 +436,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   function between(m, a, b, wide) { u.copy(b).sub(a); const l = u.length(); if (l < 0.05) { m.visible = false; return 0; } u.divideScalar(l); v.copy(a).add(b).multiplyScalar(0.5); w.copy(camera.position).sub(v); sd.crossVectors(w, u).normalize(); w.crossVectors(u, sd).normalize(); M.makeBasis(u, sd, w); m.quaternion.setFromRotationMatrix(M); m.position.copy(v); m.scale.set(l, wide, 1); m.visible = true; return mid((0.97 - Math.abs(w.copy(v).sub(camera.position).normalize().dot(u))) * 4) * (0.25 + 0.75 * clearOf(v)); }
   function drawTrail(o, dt) {
     o.t += dt; const e = o.p.e, run = o.t < OMNI.dash + 0.02; if (run && o.p.body) { o.hx = e.x; o.hz = e.y; o.hy = e.other ? e.z || 0 : e.up || 0; }
-    const dx = o.hx - o.x, dz = o.hz - o.z, far = Math.hypot(dx, dz); if (far > 7.5) return false; const ux = far ? dx / far : 0, uz = far ? dz / far : 0, gone = mid((o.t - OMNI.dash) / 0.26); if (gone >= 1) return false;
+    const dx = o.hx - o.x, dz = o.hz - o.z, far = Math.hypot(dx, dz); if (far > dash(o.p) + 2.1) return false; const ux = far ? dx / far : 0, uz = far ? dz / far : 0, gone = mid((o.t - OMNI.dash) / 0.26); if (gone >= 1) return false;
     const put2 = (to, k, y, s, back) => { const x = o.x + dx * k - uz * s - ux * back * k, z = o.z + dz * k + ux * s - uz * back * k; return to.set(x, o.y + (o.hy - o.y) * k + y - drop(x, z), z); };
     for (const q of o.l) { const tail = mid(q.slow * (far > 0.1 ? 1 : 0) + (1 - q.slow) * out3(gone)); const a = between(q.m, put2(tA, tail, q.y, q.s, 0.12), put2(tB, 1, q.y, q.s, 0.12), q.wide); q.m.material.uniforms.uBig.value = 1; q.m.material.uniforms.uOp.value = a * 0.7 * (1 - gone); }
     { const a = between(o.m, put2(tA, 0.7 * gone, o.p.size * 0.52, 0, 0), put2(tB, 1, o.p.size * 0.52, 0, 0), o.p.size * 0.86); o.m.material.uniforms.uOp.value = a * 0.42 * (1 - gone); }
@@ -447,7 +447,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
     const hit = p.hit, t = hit.t, e = p.e, g = land(e.x, e.y); let x = iai.get(p); if (!x || x.hit !== hit) { x = { hit, n: 0, c: 0 }; iai.set(p, x); if (t < 0.3) marked(p); }
     const y = (e.other ? e.z || 0 : e.up || 0), at = () => new THREE.Vector3(e.x, y + p.size * 0.5, e.y);
     if (x.n < 6 && t >= OMNI.go[x.n]) { x.n++; x.from = at(); dashTrail(p); const c = Math.cos(e.face), s = Math.sin(e.face); for (let i = 0; i < 6; i++) puff(e.x + rnd(-0.15, 0.15), g + 0.08, e.y + rnd(-0.15, 0.15), -c * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.1, 0.45), -s * rnd(0.6, 2) + rnd(-0.5, 0.5), rnd(0.28, 0.46), rnd(0.13, 0.24)); }
-    if (x.c < x.n && t >= OMNI.cut[x.c]) { const to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > 7.5) x.from.copy(to); to.addScaledVector(u, 1.1); onCross(p, x.from, to, x.c); x.c++; if (x.c === 6) for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, f = rnd(1.4, 2.6); puff(e.x + u.x * 0.7 + Math.cos(a) * 0.2, g + 0.08, e.y + u.z * 0.7 + Math.sin(a) * 0.2, Math.cos(a) * f, rnd(0.15, 0.5), Math.sin(a) * f, rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
+    if (x.c < x.n && t >= OMNI.cut[x.c]) { const to = at(); u.set(Math.cos(e.face), 0, Math.sin(e.face)); if (to.distanceTo(x.from) > dash(p) + 2.1) x.from.copy(to); to.addScaledVector(u, 1.1); onCross(p, x.from, to, x.c); x.c++; if (x.c === 6) for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, f = rnd(1.4, 2.6); puff(e.x + u.x * 0.7 + Math.cos(a) * 0.2, g + 0.08, e.y + u.z * 0.7 + Math.sin(a) * 0.2, Math.cos(a) * f, rnd(0.15, 0.5), Math.sin(a) * f, rnd(0.3, 0.5), rnd(0.14, 0.28)); } }
   }
   function weigh(mine, dt) {
     for (const p of mine) {

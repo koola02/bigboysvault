@@ -13,7 +13,7 @@ const KNIFE = { seat: [0.09362,-0.29351,0.93403,0.0,0.48493,0.82902,0.2119,0.0,-
 // how far round her the Reaper's bag cuts (the samurai's sword: 1.07)
 export const ROUND = 1.4;      // (release 140, the owner: "Tone down the animation on reapers basic attack and range")
 
-export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, near, bag, onShot, onSwing, onPop, warm, whom = () => null }) {
+export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, near, bag, round = () => ROUND, onShot, onSwing, onPop, warm, whom = () => null }) {
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), flats = new Map(), held = new Map(), streaks = [], bits = [], cuts = [];
   const mid = (x) => Math.min(1, Math.max(0, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a);
   // painted, like the people: its picture, or its own colours, and no light on it
@@ -159,7 +159,7 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
     let a = held.get(p); if (!a) { a = { air: makeAir(1), floor: makeFloor(), pts: [], was: -1, o: 0, h: null }; held.set(p, a); if (warm) warm([a.air, a.floor]); }
     if (!a.knife) takeKnife(p, a);
     const b = bag(p), mv = p.hit ? p.hit.mv : '', K = /^attack_swing/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1; if (!b) return;
-    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; a.tip = null; if (K) { a.o = 1; a.spin = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)) / 6.2831853; a.dir = mv === 'attack_swing1' ? 1 : -1; layFloor(a.floor, p.e.x, p.e.y); a.fx = p.e.x; a.fz = p.e.y; } }
+    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; a.tip = null; if (K) { a.o = 1; a.spin = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)) / 6.2831853; a.dir = mv === 'attack_swing1' ? 1 : -1; layFloor(a.floor, p.e.x, p.e.y, round(p)); a.fx = p.e.x; a.fz = p.e.y; } }
     const k = K ? soft(0.03, 0.1, t) * (1 - soft(0.7, 0.82, t)) : 0, was = a.k || 0; a.k = k;
     if (k > 0.001) { b.scale.multiplyScalar(Math.max(0.001, 1 - soft(0, 0.5, k))); b.updateMatrixWorld(true); }
     if ((was < 0.5) !== (k < 0.5) && b.parent) { b.updateWorldMatrix(true, false); Tp.setFromMatrixPosition(b.matrixWorld); for (let n = 0; n < 9; n++) bit(wisp, Tp.x + rnd(-0.06, 0.06), Tp.y + rnd(-0.1, 0.05), Tp.z + rnd(-0.06, 0.06), rnd(-0.4, 0.4), rnd(0.1, 0.7), rnd(-0.4, 0.4), rnd(0.3, 0.55), rnd(0.12, 0.26)); }      // it changes in a puff of its shadow
@@ -172,12 +172,12 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
         a.tip = (a.tip || new THREE.Vector3()).copy(Tw);
         const z = Math.max(0.01, soft(0, 0.7, k)); a.knife.matrix.copy(a.seat).multiply(Mr.makeRotationX(a.roll)).scale(v.setScalar(z)); a.knife.matrixWorldNeedsUpdate = true;
         // the shadow it leaves in the air, from its tip back along the blade
-        if (K && t > 0.1 && t < 0.52) { a.knife.updateWorldMatrix(true, false); const far = new THREE.Vector3(0.82, -0.1, 0).applyMatrix4(a.knife.matrixWorld), near = new THREE.Vector3(0.2, -0.1, 0).applyMatrix4(a.knife.matrixWorld); p.root.getWorldPosition(O); const out = far.clone().sub(O); out.y = 0; const l = out.length(); if (l > 1e-3) far.addScaledVector(out, Math.max(0, ROUND - 0.25 - l) * 0.55 / l); a.pts.push([far, near, 0]); if (a.pts.length > N) a.pts.shift(); if (Math.random() < dt * 40) bit(wisp, far.x, far.y + rnd(-0.06, 0.06), far.z, rnd(-0.2, 0.2), rnd(0, 0.3), rnd(-0.2, 0.2), rnd(0.25, 0.45), rnd(0.12, 0.24)); }
+        if (K && t > 0.1 && t < 0.52) { a.knife.updateWorldMatrix(true, false); const far = new THREE.Vector3(0.82, -0.1, 0).applyMatrix4(a.knife.matrixWorld), near = new THREE.Vector3(0.2, -0.1, 0).applyMatrix4(a.knife.matrixWorld); p.root.getWorldPosition(O); const out = far.clone().sub(O); out.y = 0; const l = out.length(); if (l > 1e-3) far.addScaledVector(out, Math.max(0, round(p) - 0.25 - l) * 0.55 / l); a.pts.push([far, near, 0]); if (a.pts.length > N) a.pts.shift(); if (Math.random() < dt * 40) bit(wisp, far.x, far.y + rnd(-0.06, 0.06), far.z, rnd(-0.2, 0.2), rnd(0, 0.3), rnd(-0.2, 0.2), rnd(0.25, 0.45), rnd(0.12, 0.24)); }
       }
     }
     if (K) for (const h of K.hits || [K.hit]) if (t >= h && a.was < h) onSwing(p);
     a.was = t; drawAir(a, dt, 0.3);
-    a.o = K && t < 0.55 ? 1 : Math.max(0, a.o - dt / 0.34); if (a.o > 0 && Math.hypot(p.e.x - a.fx, p.e.y - a.fz) > 0.05) { a.fx = p.e.x; a.fz = p.e.y; layFloor(a.floor, a.fx, a.fz); } const U = a.floor.material.uniforms; U.uO.value = 0.4 * a.o * (K ? soft(0.02, 0.14, t) : 1); U.uA.value = a.spin + a.dir * Math.max(0, t) * 1.6; U.uT.value += dt; a.floor.visible = U.uO.value > 0.01;
+    a.o = K && t < 0.55 ? 1 : Math.max(0, a.o - dt / 0.34); if (a.o > 0 && Math.hypot(p.e.x - a.fx, p.e.y - a.fz) > 0.05) { a.fx = p.e.x; a.fz = p.e.y; layFloor(a.floor, a.fx, a.fz, round(p)); } const U = a.floor.material.uniforms; U.uO.value = 0.4 * a.o * (K ? soft(0.02, 0.14, t) : 1); U.uA.value = a.spin + a.dir * Math.max(0, t) * 1.6; U.uT.value += dt; a.floor.visible = U.uO.value > 0.01;
   }
   // whoever the bag hits: a burst of its shadow
   function struck(r) { const x = r.position.x, y = r.position.y + 0.7, z = r.position.z; for (let i = 0; i < 5; i++) bit(wisp, x + rnd(-0.15, 0.15), y + rnd(-0.3, 0.3), z + rnd(-0.15, 0.15), rnd(-1.2, 1.2), rnd(-0.2, 1), rnd(-1.2, 1.2), rnd(0.3, 0.55), rnd(0.16, 0.36)); }

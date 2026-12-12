@@ -37,7 +37,7 @@ function shapes() {
   return out;
 }
 
-export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, inside, foes = () => [], onTouch = () => {}, onBeam = () => {}, onNoise = () => {}, warm = () => {} }) {
+export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, inside, foes = () => [], onTouch = () => {}, onBeam = () => {}, onNoise = () => {}, warm = () => {}, reach = () => 22 }) {
   const V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), a0 = V(), b0 = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
   const mid = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a), MORE = matchMedia('(pointer: coarse)').matches ? 0.65 : 1;
   let T = 0;
@@ -173,7 +173,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
     const o = s && s.orbs, t = p.hit && p.hit.mv === 'attack_orbs' ? p.hit.t : 9; p.holds = o && t > 0.84 ? { hold_R: !!o[0], hold_L: !!o[1] } : null;
   }
   function throwBall(p, s, n, big, side) {
-    if (!seat(p, s, n, big ? LARGE : SMALL, v)) return; const to = aim(p).clone(), f = aim(p).foot; if (f) to.y = Math.max(to.y, land(f.x, f.z) + 0.1); const d = V().copy(to).sub(v), L = mid(d.length(), 0.6, 24); d.normalize(); to.copy(v).addScaledVector(d, L);
+    if (!seat(p, s, n, big ? LARGE : SMALL, v)) return; const to = aim(p).clone(), f = aim(p).foot; if (f) to.y = Math.max(to.y, land(f.x, f.z) + 0.1); const d = V().copy(to).sub(v), L = mid(d.length(), 0.6, Math.max(24, reach(p, big ? 'second' : 'basic') + 2)); d.normalize(); to.copy(v).addScaledVector(d, L);
     flying.push({ p, mv: p.hit.mv, big, n: rnd(0, 50), from: v.clone(), to, d, L, t: 0, T: L / (big ? 15 : 18), pos: v.clone(), was: v.clone(), side, r0: ((big ? LARGE : SMALL) * p.size) / K, r: big ? 0.27 : 0.085, spit: 0 });
     boom(v.x, v.y, v.z, big ? 0.62 : 0.36, 0.14, 0, p, 0.1); s.flash = Math.max(s.flash, big ? 1 : 0.6); for (let i = 0; i < (big ? 9 : 5) * MORE; i++) { b0.copy(v).addScaledVector(d, -rnd(0.05, 0.5)); b0.x += rnd(-0.3, 0.3); b0.y += rnd(-0.3, 0.3); b0.z += rnd(-0.3, 0.3); bolt(v, b0, { wide: big ? 0.006 : 0.0045, fork: 0.7 }); } onNoise(big ? 'power_throw' : 'power_fly', v.x, v.z, big ? 0.55 : 0.3);
   }
@@ -203,8 +203,8 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
     const B = s.beam, U = B.m.material.uniforms, b = bone(p, s, 'hand_R'); B.w += ((on ? 1 : 0) - B.w) * (1 - Math.exp(-dt * (on ? 26 : 22))); if (!b || (!on && B.w < 0.04)) { scene.remove(B.m); B.m.material.dispose(); s.beam = null; return; }
     b.updateWorldMatrix(true, false); const A = U.uA.value.fromArray(HOLD.hand_R.palm).applyMatrix4(b.matrixWorld);
     if (on) { const to = look(p); B.d.copy(to).sub(A); if (B.d.lengthSq() < 0.5) B.d.set(Math.cos(p.e.face), 0, Math.sin(p.e.face)); B.d.normalize(); }
-    A.addScaledVector(B.d, (0.045 * p.size) / K); let L = BEAM.far; for (let x = 0.6; x < BEAM.far; x += 0.16) if (land(A.x + B.d.x * x, A.z + B.d.z * x) > A.y + B.d.y * x) { L = x; break; }
-    const E = U.uB.value.copy(A).addScaledVector(B.d, L), far = L > BEAM.far - 0.3; B.end.copy(E); E.y -= drop(E.x, E.z);
+    A.addScaledVector(B.d, (0.045 * p.size) / K); const most = reach(p, 'power'); let L = most; for (let x = 0.6; x < most; x += 0.16) if (land(A.x + B.d.x * x, A.z + B.d.z * x) > A.y + B.d.y * x) { L = x; break; }
+    const E = U.uB.value.copy(A).addScaledVector(B.d, L), far = L > most - 0.3; B.end.copy(E); E.y -= drop(E.x, E.z);
     if (on) {
       if (!B.since) { boom(A.x, A.y, A.z, 1.1, 0.2, 0, p, 0.2); B.tick = 0; for (let i = 0; i < 14 * MORE; i++) { b0.copy(A).addScaledVector(B.d, rnd(0.1, 1)); b0.x += rnd(-0.55, 0.55); b0.y += rnd(-0.45, 0.55); b0.z += rnd(-0.55, 0.55); bolt(A, b0, { wide: i < 3 ? 0.009 : 0.004, fork: 0.8 }); } } B.since += dt;
       B.tick -= dt; const bite = B.tick <= 0; if (bite) { B.tick += BEAM.tick; onBeam(p, A, B.end, mv); }

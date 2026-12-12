@@ -28,7 +28,7 @@ const GAIT = { rate: 2.35, down: { hl: 0, hr: 0.09, fr: 0.43, fl: 0.53 }, at: { 
 const round = (xs, ys) => { const n = xs.length, X = (i) => xs[(i + n) % n] + Math.floor(i / n), Y = (i) => ys[(i + n) % n], S = (i) => (Y(i + 1) - Y(i - 1)) / (X(i + 1) - X(i - 1)); return (p) => { p -= Math.floor(p); let i = n - 1; while (xs[i] > p) i--; const d = X(i + 1) - X(i), k = (p - X(i)) / d, k2 = k * k, k3 = k2 * k; return (2 * k3 - 3 * k2 + 1) * Y(i) + (k3 - 2 * k2 + k) * d * S(i) + (3 * k2 - 2 * k3) * Y(i + 1) + (k3 - k2) * d * S(i + 1); }; };
 for (const l of ['f', 'h']) GAIT[l] = GAIT[l].map((y) => round(GAIT.at[l], y));
 
-export function createCats({ THREE, scene, camera, maxAniso, land, drop, fingers, choose, onHold, onEnd, onStun = () => {}, sound, warm = () => {} }) {
+export function createCats({ THREE, scene, camera, maxAniso, land, drop, fingers, choose, onHold, onEnd, onStun = () => {}, sound, warm = () => {}, reach = () => CAT.range }) {
   const tex = {}, load = (n, dir = DIR, v = V) => new Promise((ok, no) => new THREE.TextureLoader().load(`${dir}${n}.webp?v=${v}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, maxAniso); if (/^(sit|run)_/.test(n)) t.flipY = false; tex[n] = t; ok(); }, undefined, no));
   let on = false, asked = null, heart, paw, smoke;
   const start = () => asked || (asked = Promise.all([...['sit_black', 'run_black', 'ring_black', 'heart', 'paw', 'bloom', 'fur_black', 'smoke_black'].map((n) => load(n)), shapes()]).then(() => { heart = many('heart', 60, 14); paw = many('paw', 40, 14); smoke = many('smoke_black', 110, 11); tex.fur_black.wrapS = tex.fur_black.wrapT = THREE.RepeatWrapping; tex.fur_black.needsUpdate = true; on = true; const all = ['black'].flatMap((k) => ['sit', 'run'].map((w) => make(k, w))); warm(all.map((c) => c.g), ['black'].flatMap((k) => [tex['sit_' + k], tex['run_' + k]])); all.forEach(put); }).catch((err) => { asked = null; throw err; }));
@@ -202,7 +202,7 @@ gl_FragColor = vec4(c, al * uO);
   const uncall = (p) => { const c = calls.get(p); if (c) { c.cat.B.tail0.scale.setScalar(1); c.cat.U.uSit.value = 1; put(c.cat); scene.remove(c.ring); c.ring.material.dispose(); calls.delete(p); } };
   function send(p, got) {
     if (!got || !hands(p)) return; if (cats.has(p)) end(p); const kind = got.kind, to = got.who, x = to ? to.e.x : got.at.x, z = to ? to.e.y : got.at.z, far = Math.hypot(x - p.e.x, z - p.e.y);
-    cats.set(p, { by: p, who: to, at: got.at, kind, t: 0, fly: 0.35 + Math.min(0.75, far * 0.05), x0: w.x, y0: w.y, z0: w.z, far, limit: CAT.far, run: make(kind, 'run'), cat: make(kind, 'sit'), face: Math.atan2(p.e.x - x, p.e.y - z), ring: cloth('ring_' + kind), bloom: sprite('bloom', 12), lines: strings(kind), in: -1, out: -1, dots: 0, own: got.own });
+    cats.set(p, { by: p, who: to, at: got.at, kind, t: 0, fly: 0.35 + Math.min(0.75, far * 0.05), x0: w.x, y0: w.y, z0: w.z, far, limit: CAT.far + Math.max(0, reach() - CAT.range), run: make(kind, 'run'), cat: make(kind, 'sit'), face: Math.atan2(p.e.x - x, p.e.y - z), ring: cloth('ring_' + kind), bloom: sprite('bloom', 12), lines: strings(kind), in: -1, out: -1, dots: 0, own: got.own });
     p.tied = kind; if (sound) sound('cat_go', p.e.x, p.e.y);
   }
   function end(p) { const c = cats.get(p); if (!c) return; if (c.in >= 0 && !c.told) { c.told = true; onEnd(c); } cats.delete(p); p.tied = ''; put(c.run); put(c.cat); away(c.ring, c.lines); scene.remove(c.bloom); c.bloom.material.dispose(); }
