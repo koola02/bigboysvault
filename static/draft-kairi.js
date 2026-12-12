@@ -40,13 +40,15 @@ const CUTV = `varying vec3 vP; varying vec4 vKind;`, CUTF = `uniform sampler2D u
   vec4 worn(int i, vec3 p, vec3 n, float way) {
     bool hair = vKind.z > 0.5, far = vKind.w > 0.9; vec4 mid = i == 0 ? uMid[0] : uMid[1], b = hair ? (i == 0 ? uBox[0] : uBox[2]) : (i == 0 ? uBox[1] : uBox[3]); vec2 put = hair ? (i == 0 ? uPut[0] : uPut[2]) : (i == 0 ? uPut[1] : uPut[3]);
     float c = cos(mid.x), s = sin(mid.x); vec2 q = vec2(mid.z + mid.y * (p.x * c - p.z * s) * uCut.x, mid.w - (p.y - uCut.y) * uCut.x), e = clamp(q, b.xy + 1.5, b.zw - 1.5), f = clamp(q, b.xy + 12.0, b.zw - 12.0);
-    float a = dot(n, vec3(s, 0.0, c)) / max(way, 0.2), w = far ? 0.0 : mix(uWild > 0.01 ? smoothstep(0.22, 0.45, dot(n, vec3(s, 0.0, c))) : 1.0, smoothstep(0.4, 0.7, a), uOff), cut = far ? 1.0 : texture2D(uPic, (e - b.xy + put) / uSize).a; vec3 t = texture2D(uPic, (e - b.xy + put) / uSize).rgb, l = textureLod(uPic, (f - b.xy + put) / uSize, 4.5).rgb;
+    float a = dot(n, vec3(s, 0.0, c)) / max(way, 0.2), w = far ? 0.0 : mix(uWild > 0.01 ? smoothstep(0.22, 0.45, dot(n, vec3(s, 0.0, c))) : 1.0, smoothstep(0.4, 0.7, a), uOff), cut = far ? 1.0 : texture2D(uPic, (e - b.xy + put) / uSize).a; vec3 t = texture2D(uPic, (e - b.xy + put) / uSize, -0.8).rgb, l = textureLod(uPic, (f - b.xy + put) / uSize, 4.5).rgb;
     // (under his hair his skin wears the sheet's hair too; in the super, when the locks lift, it is bare)
     l = hair ? max(l, vec3(0.53, 0.52, 0.61)) : vec3(0.955, 0.76, 0.63);
     if (!hair) { vec4 h = i == 0 ? uBox[0] : uBox[2]; vec2 k = i == 0 ? uPut[0] : uPut[2]; if (all(greaterThan(q, h.xy)) && all(lessThan(q, h.zw)) && textureLod(uPic, (q - h.xy + k) / uSize, 0.0).a > (uWild > 0.01 ? 0.06 : 0.5)) { if (uWild > 0.01) { vec4 k = textureLod(uPic, ((e - b.xy) / 3.0 + (i == 0 ? uBare[0] : uBare[1])) / uSize, 0.0); cut = k.a; l = mix(k.rgb, vec3(0.06, 0.028, 0.02), 1.0 - smoothstep(0.62, 0.68, cut)); return vec4(l, cut); } else l = vec3(0.60, 0.59, 0.68); } }
     // along the cut the line, as wide as it is drawn, also where the surface slants
     float wide = 1.9 / max(length(dFdx(q)), length(dFdy(q))), on = far || a < 0.35 ? 0.0 : 1.0 - smoothstep(wide, wide + 1.0, (cut - 0.5) / max(fwidth(cut), 1e-4)); l = mix(l, hair ? vec3(0.055, 0.045, 0.06) : vec3(0.06, 0.028, 0.02), on * step(0.5, vKind.z + step(q.y, b.w - 14.0) * 0.6));
-    return vec4(mix(l, t, w), cut); }`;
+    vec3 o = mix(l, t, w); if (vKind.z > 0.5 || q.y < b.w - 14.0) {      // the line at the edge is never thinner than a point and a half of the screen, and full dark: crisp from far off too
+      float k = (cut - 0.5) / max(fwidth(cut), 1e-4), thin = smoothstep(0.35, 1.1, max(length(dFdx(q)), length(dFdy(q)))); o = mix(o, hair ? vec3(0.030, 0.028, 0.045) : vec3(0.05, 0.022, 0.016), (1.0 - smoothstep(0.75, 1.6, k)) * thin * (far ? 0.0 : 1.0)); }
+    return vec4(o, cut); }`;
 // one head of hair and its drawings: the two places for them, the pictures' places
 const cutU = (THREE, c) => ({ uK: { value: 0 }, uPic: { value: null }, uBox: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uPut: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) }, uBare: { value: [new THREE.Vector2(), new THREE.Vector2()] }, uMid: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSize: { value: new THREE.Vector2(...c.size) }, uOff: { value: 0 }, uCut: { value: new THREE.Vector3(c.ts * 1000 / c.mm, c.up, 0) } });
 export function createKairi({ THREE }) {
@@ -79,16 +81,16 @@ export function createKairi({ THREE }) {
         if (cut && ink) {      // his own outline: not where the drawing's is seen (nearly straight on), and cut where the hair is
           h.fragmentShader = h.fragmentShader.replace('#include <common>', `#include <common>
             uniform float uK; ${CUTF}`).replace('#include <map_fragment>', `#include <map_fragment>
-            { vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); if (vKind.z > 0.5 || vKind.y > 0.5) { if (uCut.z < (vKind.z > 0.5 ? 0.75 : 0.5) && uWild < 0.01) discard; float a = worn(0, vP, n, 1.0).a; if (uK > 0.0) a = mix(a, worn(1, vP, n, 1.0).a, uK); if (a < 0.5) discard; } }`); return;
+            { vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); if (vKind.z > 0.5 || vKind.y > 0.5) { if (uCut.z < (vKind.z > 0.5 ? 0.75 : 0.5) && uWild < 0.01) discard; float a = worn(0, vP, n, 1.0).a; if (uK > 0.0) a = mix(a, worn(1, vP, n, 1.0).a, uK); float e = clamp((a - 0.5) / max(fwidth(a), 1e-3) + 0.5, 0.0, 1.0); if (e < 0.02) discard; diffuseColor.a = e; } }`); return;
         }
         if (ink) return; h.fragmentShader = h.fragmentShader.replace('#include <common>', `#include <common>
           uniform float uK; ${cut ? '' : 'uniform float uWild;'} ${LIGHT} ${head ? 'varying float vHair;' : ''} ${u ? 'varying vec2 vUa, vUb;' : ''} ${cut ? CUTF : ''}`)
           .replace('#include <map_fragment>', `${cut ? `if (vKind.z > 0.5 || vKind.y > 0.5) { vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); float way = dot(n, uEye); if (way < 0.0) { n = -n; way = -way; } if (!gl_FrontFacing) n = -n; vec4 c = worn(0, vP, n, way); if (uK > 0.0) c = mix(c, worn(1, vP, n, way), uK);
-            float e = clamp((c.a - 0.5) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0); if (e < 0.02) discard; diffuseColor = vec4(c.rgb, e); } else diffuseColor *= texture2D(map, vMapUv);` : u ? 'diffuseColor *= mix(texture2D(map, vUa), texture2D(map, vUb), uK);' : '#include <map_fragment>'}
+            float e = clamp((c.a - 0.5) / max(fwidth(c.a), 1e-3) + 0.5, 0.0, 1.0); if (e < 0.02) discard; diffuseColor = vec4(c.rgb, e); } else diffuseColor *= texture2D(map, vMapUv);` : u ? 'diffuseColor *= mix(texture2D(map, vUa), texture2D(map, vUb), uK);' : 'diffuseColor *= texture2D(map, vMapUv, -0.7);'}
           ${head && u ? 'diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.23, 0.24, 0.34)), uWild * vHair);' : ''}      // (the drawn lines on a lock turn up where it lifts: not black)
           { float l = lit(); diffuseColor.rgb = min(vec3(1.0), diffuseColor.rgb * (1.0 + 0.16 * l) + 0.10 * l * (1.0 - diffuseColor.rgb)); }`);
       };
-      m.customProgramCacheKey = () => `kairij-${long ? own === s ? 's' : 'l' : ''}${cut ? 'c' : ''}${head ? 'h' : ''}${u ? 'u' : ''}${ink ? 'i' : ''}`; if (cut && !ink) { m.alphaToCoverage = true; m.side = THREE.DoubleSide; /* (where the cut opens a lock its inside shows as hair, not as outline) */ m.map.colorSpace = THREE.SRGBColorSpace; } o.material = m;
+      m.customProgramCacheKey = () => `kairim-${long ? own === s ? 's' : 'l' : ''}${cut ? 'c' : ''}${head ? 'h' : ''}${u ? 'u' : ''}${ink ? 'i' : ''}`; if (m.map) m.map.anisotropy = 8; if (cut && ink) m.alphaToCoverage = true; if (cut && !ink) { m.alphaToCoverage = true; m.side = THREE.DoubleSide; /* (where the cut opens a lock its inside shows as hair, not as outline) */ m.map.colorSpace = THREE.SRGBColorSpace; } o.material = m;
     });
     return s;
   }
