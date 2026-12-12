@@ -23,7 +23,6 @@ export const STATS = {
   felis: as('Assassin', { art: 'Nine Lives Reaping', hurts: 1, gives: 'Drains 10 Health A Second For 5 Seconds', does: 'Slows One Enemy, Then Stuns Them For 2 Seconds · Gives Sora 5 Health A Second And 20% Stronger, Faster Basic Attacks' }),
   yuna: as('Support', { art: 'Halo Sanctuary', gives: 'Heals 12 Health A Second For 5 Seconds', does: 'She And Teammates In The Light Take 30% Less Damage · Enemies In It Move At Half Speed' }),
   reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
-  ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
 };
 // how hard somebody hits, by weapon or by super power
 const might = (id, power) => { const s = STATS[id]; return s ? 0.75 + 0.05 * (power ? s.power : s.attack) : 1; };
