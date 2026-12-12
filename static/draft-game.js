@@ -170,14 +170,14 @@
     if (k === 'Enter' && e.target.closest && e.target.closest('#dgEmos, #dgGreets, .dg-btns, .dl-chat')) return; if (k === 'Enter' && inLobby() && ui) { e.preventDefault(); ui.talk(); return; } if (k === 'Tab' && inLobby()) return;
     if (k === 'Enter' || k === 'Tab' || k === 'Escape') { if (k === 'Tab' && !$('dgEmos').hidden) return; e.preventDefault(); openMenu(); return; }
     if (k === 'h' && !e.repeat) { startHeal(); return; }
-    if (armed && !e.repeat) { if (k === 'f') { ask('basic'); return; } if (k === 'g') { ask('power'); return; } if (k === 'v') { dragged = false; ask('skill'); return; } }
+    if (armed && !e.repeat) { if (k === 'f') { ask('basic'); return; } if (k === 'g') { ask('power'); return; } if (k === 'v') { dragged = false; if (picks()) { clearTimeout(pickT); pickT = setTimeout(openPick, PICK.hold); pickKey = true; return; } ask('skill'); return; } if (picked && /^[1-4]$/.test(k)) { choose(+k - 1); hear('ui_tap'); return; } }
     if (/^[1-3]$/.test(k) && greetKeys[k - 1] && view3d && !inLobby()) { emote(greetKeys[k - 1]); return; }
     if (k === '+' || k === '=') { opt.zoom = Math.min(2.5, opt.zoom * 1.15); if (view3d && view3d.rig) view3d.rig.zoom(0.87); }     // (release 82) the camera comes closer
     if (k === '-' || k === '_') { opt.zoom = Math.max(0.5, opt.zoom / 1.15); if (view3d && view3d.rig) view3d.rig.zoom(1.15); }
     if (k.startsWith('Arrow')) e.preventDefault();
     keys.add(k);
   });
-  addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === ' ') keys.delete(' '); });
+  addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === ' ') keys.delete(' '); if (k === 'v' && pickKey) { pickKey = false; shutPick(); ask('skill'); } });
   addEventListener('blur', () => { keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); });
   function inputVec() {
     let x = pad.x, y = pad.y;
@@ -286,19 +286,30 @@
     const s = (OWNSTEPS[P.c.id] || STEPS)[mv]; if (s && view3d) { P.step = { t: 0, a: s[0], b: s[1], x, y, gone: 0, far: Math.min((s[2] * P.c.size) / 1.9, view3d.room(x, y, his() ? NEAR.cut : undefined)) }; }
   }
   const tap = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('on'); fn(); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on')); };
-  // (the owner, 12 Dec 2026) the White Emissary's four shadows to choose from
-  const shadesEl = $('dgShades'); let shadesT = null; opt.shade = 0;
+  // (the owner, 12 Dec 2026) the White Emissary's four shadows to choose from. (13 Dec 2026: "should appear around the 2nd attack button and smaller ... only appear if 2nd attack button is pressed and hold")
+  // Held a moment, the four open in a curve round the button: the finger slides onto one and lets go, and that one is called; slid on past them, it aims, as it does from every button. A tap calls the last one
+  // picked. `PICK`: how long it is held first (ms), how far the finger may stray meanwhile, where the four lie round the button (degrees, up from the right), and how far out they reach (points of the buttons' own measure)
+  const shadesEl = $('dgShades'), PICK = { hold: 150, stray: 14, at: [76, 119, 162, 205], near: 22, far: 80, wide: 30 }; let shadesT = null, picked = null, pickT = 0, pickKey = false; opt.shade = 0;
+  const calls = () => armed && P.c.id === 'emissary', picks = () => calls() && !!shadesT && !!view3d && !view3d.shadeOut() && !view3d.allOut();
   function showShades() {
-    const on = armed && P.c.id === 'emissary'; shadesEl.hidden = !on; if (shadesT) shadesT.hidden = !on; skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=4').then(({ SHADES }) => {
+    const on = calls(); if (!on) shutPick(); skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
+    import('/static/draft-shades.js?v=5').then(({ SHADES }) => {
       if (!shadesT) {
-        shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesEl.after(shadesT);
-        SHADES.forEach((s, i) => { const b = el('button', 'dg-shade'); b.type = 'button'; b.setAttribute('aria-label', `${s.name}: ${s.does}`); b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; b.addEventListener('click', () => { opt.shade = i; hear('ui_tap'); showShades(); b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }); shadesEl.append(b); });
+        shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesT.hidden = true; shadesEl.after(shadesT);
+        SHADES.forEach((s, i) => { const b = el('span', 'dg-shade'), a = (PICK.at[i] * Math.PI) / 180; b.style.setProperty('--cx', (-Math.cos(a)).toFixed(3)); b.style.setProperty('--cy', Math.sin(a).toFixed(3)); b.dataset.name = s.name; b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; shadesEl.append(b); });
       }
-      const still = armed && P.c.id === 'emissary'; shadesT.hidden = !still; if (!still) return; shadesT.textContent = SHADES[opt.shade].name; [...shadesEl.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === opt.shade))); skillEl.querySelector('.dg-spic').style.backgroundImage = `url(/static/draft-shades/${SHADES[opt.shade].id}.webp?v=1)`;
+      if (calls()) choose(opt.shade);
     }).catch((err) => console.error(err));
   }
-  let sending = null; function stepShades() { if (shadesEl.hidden || !view3d) { if (sending) { sending = null; skillEl.classList.remove('send'); } return; } const s = view3d.shadeOut() ? 'one' : view3d.allOut() ? 'all' : ''; if (s === sending) return; sending = s; skillEl.classList.toggle('send', s === 'one'); shadesEl.classList.toggle('busy', !!s); }
+  function choose(i) { const l = [...shadesEl.children]; opt.shade = i; shadesT.textContent = l[i].dataset.name; l.forEach((b, n) => b.classList.toggle('on', n === i)); skillEl.querySelector('.dg-spic').style.backgroundImage = l[i].style.backgroundImage; }
+  function openPick() { pickT = 0; if (!picks()) return; picked = { past: false }; shadesEl.hidden = shadesT.hidden = false; hear('ui_tap', { vol: 0.5 }); }
+  function shutPick() { clearTimeout(pickT); pickT = 0; picked = null; shadesEl.hidden = true; if (shadesT) shadesT.hidden = true; }
+  // the finger at (x, y) from the button's middle: on one of the four, on the button still (false: it waits), or past them (true: it aims)
+  function pickAt(x, y) {
+    const k = parseFloat(getComputedStyle(skillEl).width) / 50, d = Math.hypot(x, y) / k; if (d < PICK.near) return false; const a = (Math.atan2(-y, x) * 180) / Math.PI, off = PICK.at.map((b) => Math.abs(((a - b + 540) % 360) - 180)), i = off.indexOf(Math.min(...off));
+    if (d > PICK.far || (off[i] > PICK.wide && d > 42)) { shutPick(); return true; } if (off[i] <= PICK.wide && i !== opt.shade) { choose(i); hear('ui_tap'); } return false;
+  }
+  let sending = null; function stepShades() { if (!calls() || !view3d) { if (sending) { sending = null; skillEl.classList.remove('send'); } return; } const s = view3d.shadeOut() ? 'one' : view3d.allOut() ? 'all' : ''; if (s === sending) return; sending = s; skillEl.classList.toggle('send', s === 'one'); if (s) shutPick(); }
   function showArms() { skillEl.dataset.who = P.c.id; atkEl.dataset.does = reaps || P.orbs ? `skill-${P.c.id}` : hot() ? `beam-${P.c.id}` : P.c.id; showWait(); showSkill(); }
   function showSkill() { skillEl.classList.toggle('lit', skillGo > 0); const n = skillGo > 0 ? 0 : Math.ceil(skillIn); skillEl.classList.toggle('wait', n > 0); skillWait.hidden = n <= 0; if (n > 0) { skillWait.style.setProperty('--p', (1 - skillIn / AGAIN).toFixed(3)); if (skillWait.textContent !== String(n)) skillWait.textContent = n; } skillEl.setAttribute('aria-disabled', String(skillIn > 0)); }
   function showWait() { powerEl.classList.toggle('lit', powerGo > 0); const n = powerGo > 0 ? 0 : Math.ceil(powerIn); powerEl.classList.toggle('wait', n > 0); waitEl.hidden = n <= 0; if (n > 0) { waitEl.style.setProperty('--p', (1 - powerIn / RELOAD).toFixed(3)); if (waitEl.textContent !== String(n)) waitEl.textContent = n; } powerEl.setAttribute('aria-disabled', String(powerIn > 0)); }
@@ -315,22 +326,24 @@
   function ask(what) { if (P.omni) { if (what === 'skill') stopOmni(); return; } if (what === 'skill' && P.c.id === 'emissary' && view3d) { if (view3d.shadeOut()) { if (view3d.sendShade()) hear('ui_tap'); return; } if (view3d.allOut()) return; } if (!ready1(what) || (hopped && askFor > 0)) return; mode = what; askFor = 0.8; }
   function aims(el, what) {
     const leans = (x, y) => { el.style.setProperty('--ax', `${x.toFixed(1)}px`); el.style.setProperty('--ay', `${y.toFixed(1)}px`); el.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ''; };
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (what === 'skill' && P.omni) { stopOmni(); return; } if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); Object.assign(atk, { held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0 }); el.classList.add('on'); });
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (what === 'skill' && P.omni) { stopOmni(); return; } if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); Object.assign(atk, { held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0 }); el.classList.add('on'); if (what === 'skill') { clearTimeout(pickT); pickT = picks() ? setTimeout(openPick, PICK.hold) : 0; } });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== atk.id || atk.el !== el) return;
       const [qx, qy] = onDg(e.clientX, e.clientY), dx = qx - atk.px, dy = qy - atk.py; atk.px = qx; atk.py = qy; atk.dx = qx - atk.x; atk.dy = qy - atk.y; atk.far = Math.max(atk.far, Math.hypot(atk.dx, atk.dy));
+      if (what === 'skill' && pickT) { if (atk.far < PICK.stray) return; clearTimeout(pickT); pickT = 0; }      // (moved off at once: it aims)
+      if (what === 'skill' && picked) { const r = el.getBoundingClientRect(), [mx, my] = onDg(r.left + r.width / 2, r.top + r.height / 2); if (!pickAt(qx - mx, qy - my)) return; atk.x = qx; atk.y = qy; atk.dx = atk.dy = 0; return; }
       if (atk.far < SLACK) return;
       el.classList.remove('on'); el.classList.add('aim'); if (view3d) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
     });
-    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (e.type === 'pointerup' && !atk.spent && what !== 'look') { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else { if (what !== 'basic') dragged = atk.far >= SLACK; ask(what); } stepAttack(0); } };
+    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); const chose = what === 'skill' && !!picked; if (what === 'skill') shutPick(); if (e.type === 'pointerup' && !atk.spent && what !== 'look') { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else { if (what !== 'basic') dragged = !chose && atk.far >= SLACK; ask(what); } stepAttack(0); } };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
     el.addEventListener('click', (e) => { if (e.detail === 0 && what !== 'look') { dragged = false; ask(what); } });
   }
   // (release 170, the owner: "add a button where basic attack is sitting and it will serve as the controller for the camera") the lobby's: held and dragged, it turns the view
   const lookEl = $('dgLook'); aims(lookEl, 'look'); lookEl.addEventListener('contextmenu', (e) => e.preventDefault()); lookEl.addEventListener('touchend', (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); }, { passive: false });
   aims(atkEl, 'basic'); aims(powerEl, 'power'); aims(skillEl, 'skill');
-  function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
+  function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK || (atk.what === 'skill' && (picked || pickT))) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
   // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
   function stepAttack(dt) {
     stepAim(dt); stepVolt(dt);
@@ -399,7 +412,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=18').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=19').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
@@ -777,7 +790,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=125'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=126'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

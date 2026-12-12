@@ -22,7 +22,7 @@ try {
     await p.waitForFunction((id) => { const q = window.__dg.view3d.person(); return q && q.c.id === id && q.acts; }, { timeout: 60000 }, id); await sleep(5000); return p;
   };
   const A = await open('emissary'), B = await open('kaede'), D = 6;
-  const put = (p, x, y, yaw) => p.evaluate(({ x, y, yaw }) => { const g = window.__dg; if (g.enemy) g.enemy.step = () => ''; Object.assign(g.P, { x, y, z: 0, hp: 100, down: false }); g.view3d.cam.yaw = yaw; g.ui.side = () => ''; }, { x, y, yaw });
+  const put = (p, x, y, yaw) => p.evaluate(({ x, y, yaw }) => { const g = window.__dg; if (g.enemy) { g.enemy.step = () => ''; for (let i = 0; i < 4; i++) g.view3d.hersHurt(99999999, i, 999); } Object.assign(g.P, { x, y, z: 0, hp: 100, down: false }); g.view3d.cam.yaw = yaw; g.ui.side = () => ''; }, { x, y, yaw });
   const tap = (p, id) => p.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), o = { bubbles: true, pointerId: 5, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, isPrimary: true, button: 0, buttons: 1 }; e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 })); e.click(); }, id);
   const list = (p) => p.evaluate(() => window.__dg.view3d.shadeList().map((s) => ({ k: s.k, name: s.name, hp: Math.round(s.u.hp), x: s.e.x, y: s.e.y, side: s.side }))), hp = (p) => p.evaluate(() => window.__dg.P.hp);
   // until n of them are there (or none), in real seconds; a busy computer plays a little slower than the clock, so how long it took is shown
