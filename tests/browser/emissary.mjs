@@ -1,6 +1,6 @@
 // The White Emissary with two players in two browsers on a local copy of the site:
 //   both see the shadow she calls and it has 80 health; it hits the other player; the other player can hit it and her own game hears of it; it is gone after 7 seconds;
-//   her super brings all four, 90 health each, in both games; her fan hits the other player 10 on the mark.
+//   her super brings all four, each with its own health, in both games; her fan hits the other player 10 on the mark.
 //
 //   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/emissary.mjs http://127.0.0.1:3000
 //
@@ -41,7 +41,10 @@ try {
   { const a = await until(A, 0, 8), ta = (Date.now() - t1) / 1000, c = await until(B, 0, 3); say(a !== null && ta > 6.5 && ta < 9, 'gone after 7 seconds in her game', a === null ? 'still there' : ta.toFixed(1)); say(c !== null, 'and in the other one, seconds later', c === null ? 'still there' : c.toFixed(1)); }
 
   await ready(); await tap(A, 'dgPower'); await until(A, 4, 6); const t4 = Date.now(), a4 = await list(A); await until(B, 4, 3); const b4 = await list(B);
-  say(a4.length === 4 && a4.every((s) => s.hp === 90), 'all four in her game, 90 each', a4.map((s) => s.hp).join(' ')); say(b4.length === 4, 'all four in the other one', b4.length);
+  say(a4.length === 4 && a4.map((s) => Math.round(s.hp)).sort((a, b) => a - b).join() === '59,90,90,100', 'all four in her game, each its own health', a4.map((s) => s.hp).join(' ')); say(b4.length === 4, 'all four in the other one', b4.length);
+  // the super's button once more: she and the Warlock change places, in both games
+  { const at = (p) => p.evaluate(() => [window.__dg.P.x, window.__dg.P.y]); await sleep(900); const was = await at(A), w = (await A.evaluate(() => window.__dg.view3d.shadeList().map((s) => [s.u.kind, s.e.x, s.e.y]))).find((q) => q[0] === 2); await tap(A, 'dgPower'); await sleep(1200); const now = await at(A), seen = await B.evaluate(() => { const e = window.__dg.net.others()[0].e; return [e.x, e.y]; }).catch((e) => String(e).slice(0, 80));
+    say(Math.hypot(now[0] - w[1], now[1] - w[2]) < 2 && Math.hypot(now[0] - was[0], now[1] - was[1]) > 1, 'she and the Warlock change places', `${was.map((v) => v.toFixed(1))} -> ${now.map((v) => v.toFixed(1))}`); say(Array.isArray(seen) && Math.hypot(now[0] - seen[0], now[1] - seen[1]) < 0.5, 'and the other one sees her there', String(seen)); }
   await B.evaluate(() => { window.__dg.P.hp = 1000; }); { const a = await until(A, 0, 14), ta = (Date.now() - t4) / 1000, c = await until(B, 0, 3); say(a !== null && ta > 9.5 && ta < 13, 'gone after 10 seconds in her game', a === null ? 'still there' : ta.toFixed(1)); say(c !== null, 'and in the other one, seconds later', c === null ? 'still there' : c.toFixed(1)); }
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
 } finally { await b.close(); }
