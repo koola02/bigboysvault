@@ -31,7 +31,7 @@ export function createEmissary({ THREE }) {
     const s = { by, sides, robe, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1 };
     for (const n of Object.keys(by)) { const m = first.exec(n); if (!m) continue;
       const bones = []; for (let b = by[n]; b; b = b.children.find((o) => o.isBone && o.name.startsWith(m[1]))) bones.push(b);
-      s.chains.push({ group: m[1], i: +m[2], o: swingOf(m[1], L && L[m[1]]), bones, q0: bones.map((b) => b.quaternion.clone()), end: bones.map((b, j) => (bones[j + 1] ? bones[j + 1].position.clone() : tips[b.name] ? new THREE.Vector3().fromArray(tips[b.name]) : b.position.clone())), x: bones.map(V), v: bones.map(V), t: bones.map(V), was: bones.map(V), tv: bones.map(V), root: V() }); }
+      s.chains.push({ group: m[1], i: +m[2], o: swingOf(m[1], L && L[m[1]]), bones, q0: bones.map((b) => b.quaternion.clone()), end: bones.map((b, j) => (bones[j + 1] ? bones[j + 1].position.clone() : tips[b.name] ? new THREE.Vector3().fromArray(tips[b.name]) : b.position.clone())), x: bones.map(V), v: bones.map(V), t: bones.map(V), was: bones.map(V), tv: bones.map(V), o0: bones.map(V), root: V() }); }
     for (const c of s.chains) { c.p = []; c.len = c.end.map((e) => e.length()); c.dir = c.end.map((e) => e.clone().normalize()); }
     s.chains.sort((a, b) => (a.group === b.group ? a.i - b.i : a.group < b.group ? -1 : 1));
     for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); }
@@ -40,12 +40,16 @@ export function createEmissary({ THREE }) {
     // what is under her clothes is drawn as if it lay a little deeper than it does: no knee or elbow ever shows as a patch on the cloth over it
     if (!L) p.body.traverse((o) => { const m = o.isMesh && o.material; if (m && m.name === 'Body' && !m.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = 9000; m.needsUpdate = true; } });
     s.legs = [['thigh_L', 'shin_L', 0.085], ['thigh_R', 'shin_R', 0.085], ['shin_L', 'foot_L', 0.09], ['shin_R', 'foot_R', 0.09]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));
-    s.thighs = s.chains.some((c) => c.o.legs && c.group === 'sk') && !L ? ['thigh_L', 'thigh_R'].filter((n) => by[n]).map((n) => ({ b: by[n], q0: by[n].quaternion.clone(), h: V(), shin: by[n.replace('thigh', 'shin')], foot: by[n.replace('thigh', 'foot')] })) : []; s.trail = 0;
+    s.thighs = s.chains.some((c) => c.o.legs && c.group === 'sk') && !L ? ['thigh_L', 'thigh_R'].filter((n) => by[n]).map((n) => ({ b: by[n], q0: by[n].quaternion.clone(), q1: by[n.replace('thigh', 'shin')].quaternion.clone(), h: V(), kn: V(), an: V(), a: 0, c: 0, F: [0, 1, 2, 3].map(() => [0, 0]), B: [0, 1, 2, 3].map(() => [0, 0]), shin: by[n.replace('thigh', 'shin')], foot: by[n.replace('thigh', 'foot')] })) : []; s.trail = 0;
+    // where the hem really is below the last joint of each fold: read off the skirt itself
+    if (s.thighs.length) { const low = new Map(s.chains.filter((c) => c.group === 'sk').map((c) => [c.bones[c.bones.length - 1], { c, y: Infinity, l: [] }])), B = new THREE.Matrix4();
+      p.body.traverse((o) => { if (!o.isSkinnedMesh || !o.geometry.attributes.skinIndex || (o.material && o.material.name !== 'LowNew')) return; const G = o.geometry.attributes, N = o.skeleton.bones.map((b) => low.get(b)); for (let i = 0; i < G.position.count; i++) for (let j = 0; j < 4; j++) { const e = N[G.skinIndex.getComponent(i, j)]; if (!e || G.skinWeight.getComponent(i, j) < 0.4) continue; const P = new THREE.Vector3().fromBufferAttribute(G.position, i).applyMatrix4(o.bindMatrix), y = P.y; B.copy(o.skeleton.boneInverses[o.skeleton.bones.indexOf(e.c.bones[e.c.bones.length - 1])]); P.applyMatrix4(B); e.l.push([y, P]); e.y = Math.min(e.y, y); } });
+      for (const e of low.values()) { const l = e.l.filter(([y]) => y < e.y + 0.04); if (l.length) { e.c.hem = V(); for (const [, P] of l) e.c.hem.add(P); e.c.hem.multiplyScalar(1 / l.length); e.c.hp = V(); } } }
     s.arms = [['uarm_L', 'farm_L', 0.066], ['uarm_R', 'farm_R', 0.066]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));      // what lifts the capes
     return s;
   }
   // the swing is laid over what her moves do with those bones; before the next moment of the move it is taken off again
-  function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); if (s && s.trail) for (const t of s.thighs) t.b.quaternion.copy(t.q0); }
+  function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); if (s && s.trail) for (const t of s.thighs) { t.b.quaternion.copy(t.q0); t.shin.quaternion.copy(t.q1); } }
   function sides(s, p, camera) {
     v.copy(camera.position); p.body.worldToLocal(v); const a = Math.atan2(v.x, v.z) / RAD; for (const S of s.robe ? [s.sides, s.robe] : [s.sides]) { let i = 0; while (i < S.length - 2 && a > S[i + 1][0]) i++;
     const [a0, k0] = S[i], [a1, k1] = S[i + 1]; let t = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); t = t * t * (3 - 2 * t);
@@ -79,6 +83,8 @@ export function createEmissary({ THREE }) {
         if (o.legs || o.arms) for (const l of o.arms ? s.arms : s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
         // she stops dead and her skirt swings on, but not out past her own legs: ahead of its place it goes a hand's breadth at most (behind her it trails as it likes)
         if (o.legs || o.back) { const T = c.t[j], a1 = (X.x - T.x) * fx + (X.z - T.z) * fz, m = (o.back || 0.06) * k; if (a1 > m) { X.x -= (a1 - m) * fx; X.z -= (a1 - m) * fz; const b = (c.v[j].x - c.tv[j].x) * fx + (c.v[j].z - c.tv[j].z) * fz; if (b > 0) { c.v[j].x -= b * fx; c.v[j].z -= b * fz; } } }
+        // she turns on the spot: the skirt swings round after her, sideways no further than her legs leave it room
+        if (o.legs && s.thighs.length) { const T = c.t[j], b1 = (X.x - T.x) * fz - (X.z - T.z) * fx, m = 0.035 * (j + 1) * k; if (Math.abs(b1) > m) { const g = b1 - Math.sign(b1) * m; X.x -= g * fz; X.z += g * fx; const b = (c.v[j].x - c.tv[j].x) * fz - (c.v[j].z - c.tv[j].z) * fx; if (b * b1 > 0) { c.v[j].x -= b * fz; c.v[j].z += b * fx; } } }
         // as long as it is
         d0.subVectors(X, a); const L = d0.length() || 1e-6; X.copy(a).addScaledVector(d0, (c.len[j] * k) / L); a = X; } }
     }
@@ -87,16 +93,30 @@ export function createEmissary({ THREE }) {
       for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; q.copy(qp).multiply(b.quaternion); d0.copy(c.dir[j]).applyQuaternion(q); d1.subVectors(c.x[j], a).normalize(); const ang = d0.angleTo(d1), far = c.o.far * (j ? 0.8 : 1);
         q2.setFromUnitVectors(d0, d1); if (ang > 1e-4) q2.slerp(qI, 1 - far * Math.tanh(ang / far) / ang);   /* the further it swings the harder it is held: never a hard stop */ q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); (c.p[j] = c.p[j] || V()).copy(a); }
     }
-    // her legs stay inside her skirt: wherever it trails or swings on, a leg that would come out through the front or the back of it goes with it instead
+    // her legs stay inside her skirt. Seen from her side, the front and the back of the skirt are two lines where each leg is; the smallest turn of thigh and knee is looked for
+    // that keeps knee, calf and boot between them, starting from the turn it had the moment before: nothing jumps, and a knee never bends the wrong way
     if (s.thighs.length) {
-      s.trail = 1; for (const t of s.thighs) {
-        t.b.updateWorldMatrix(false, false); const H = t.h.setFromMatrixPosition(t.b.matrixWorld), lean = (P) => Math.atan2((P.x - H.x) * fx + (P.z - H.z) * fz, Math.max(0.02, H.y - P.y)); let turn = 0;
-        // at the knee and at the ankle: how far forward the front of the skirt lets it be there, and how far back the back
-        for (const [g, j, pad, rear] of [[t.shin, 1, 0.3, 0.34], [t.foot, 9, 0.16, 0.34]]) { let a = 0, n = 0, b = 0, m = 0; for (const c of s.chains) if (c.group === 'sk') { const e = c.p[Math.min(j, c.p.length - 1)], l = lean(e), side = (c.root.x - at.x) * fx + (c.root.z - at.z) * fz; if (side > 0.03 * k) { a += l; n++; } else if (side < -0.03 * k) { b += l; m++; } }
-          if (!n || !m) continue; a = a / n - pad; b = b / m + rear; if (a < b) a = b = (a + b) / 2; const l = lean(v1.setFromMatrixPosition(g.matrixWorld)); if (l > a) turn = Math.max(turn, l - a); else if (l < b && turn <= 0) turn = Math.min(turn, l - b); }
-        t.q0.copy(t.b.quaternion); q.setFromAxisAngle(u.set(fz, 0, -fx), Math.max(-0.7, Math.min(0.9, turn))); t.b.parent.getWorldQuaternion(qp); q2.copy(qp).invert().multiply(q).multiply(qp); t.b.quaternion.premultiply(q2); }
+      s.trail = 1; const sk = s.sk || (s.sk = s.chains.filter((c) => c.group === 'sk')), M = sk.length, ex = fz, ez = -fx, FR = [9, 10, 11, 0, 1, 2, 3], BK = [9, 8, 7, 6, 5, 4, 3];
+      for (const c of sk) if (c.hem) { const b = c.bones[c.bones.length - 1]; b.updateWorldMatrix(true, false); c.hp.copy(c.hem).applyMatrix4(b.matrixWorld); }
+      const pt = (c, j) => (j ? (j === 3 && c.hp ? c.hp : c.p[j - 1]) : c.root), O = s.last, side = (P) => (P.x - O.x) * ex + (P.z - O.z) * ez, fwd = (P) => (P.x - O.x) * fx + (P.z - O.z) * fz;
+      const line = (L, j, X, out) => { let A = null, sa = 0; for (let i = 0; i < L.length; i++) { const B = pt(sk[L[i]], j), sb = side(B); if (A && (X <= sb || i === L.length - 1)) { const t = Math.min(1, Math.max(0, (X - sa) / Math.max(1e-5, sb - sa))); out[0] = fwd(A) + (fwd(B) - fwd(A)) * t; out[1] = A.y + (B.y - A.y) * t; return; } A = B; sa = sb; } };
+      // how far inside a line (F: 1 the front, -1 the back) a point is; past the hem it is free
+      const inside = (L, x, y, F) => { let best = 1e9, r = 1; for (let j = 0; j < 3; j++) { const A = L[j], B = L[j + 1], ux = B[0] - A[0], uy = B[1] - A[1], l = ux * ux + uy * uy || 1e-9; let t = ((x - A[0]) * ux + (y - A[1]) * uy) / l; if (j === 2 && t > 1.12) { if (best > 1e8) return 1; t = 1.12; } else t = Math.min(j === 2 ? 1.12 : 1, Math.max(0, t)); const dx = x - A[0] - ux * t, dy = y - A[1] - uy * t, d = dx * dx + dy * dy; if (d < best) { best = d; r = Math.sign(F * (uy * dx - ux * dy)) || 1; r *= Math.sqrt(d); } } return r; };
+      for (const t of s.thighs) { t.q0.copy(t.b.quaternion); t.q1.copy(t.shin.quaternion); t.b.updateWorldMatrix(false, true); const H = t.h.setFromMatrixPosition(t.b.matrixWorld), K = t.kn.setFromMatrixPosition(t.shin.matrixWorld), A = t.an.setFromMatrixPosition(t.foot.matrixWorld), X0 = side(H), X1 = side(A); if (M === 12) for (let j = 0; j < 4; j++) { const X = X0 + ((X1 - X0) * j) / 3; line(FR, j, X, t.F[j]); line(BK, j, X, t.B[j]); }
+        const hx = fwd(H), hy = H.y, kx = fwd(K) - hx, ky = K.y - hy, ax = fwd(A) - hx - kx, ay = A.y - hy - ky, flex = Math.atan2(kx * ay - ky * ax, kx * ax + ky * ay);
+        const cost = (a, b) => { const c = Math.cos(a), n = Math.sin(a), c2 = Math.cos(a + b), n2 = Math.sin(a + b), x1 = hx + kx * c - ky * n, y1 = hy + kx * n + ky * c, x2 = ax * c2 - ay * n2, y2 = ax * n2 + ay * c2; let v = 0.0022 * a * a + 0.0011 * b * b; const w = flex + b; if (w > 0.04) v += 0.2 * (w - 0.04) ** 2; if (w < -2) v += 0.2 * (w + 2) ** 2;
+          for (const e of LEG) { const x = e[0] ? x1 + x2 * e[0] : hx + (x1 - hx) * e[1], y = e[0] ? y1 + y2 * e[0] : hy + (y1 - hy) * e[1], R = e[2] * k; let d = R - inside(t.F, x, y, 1); if (d > 0) v += d * d * 0.12; d = R - inside(t.B, x, y, -1); if (d > 0) v += d * d; } return v; };
+        if (jumped) t.a = t.c = 0; let a = t.a, b = t.c, best = cost(a, b); for (let st = 0.2; st > 0.006; st *= 0.55) for (let n = 0; n < 2; n++) { let A0 = a, B0 = b; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (i || j) { const v = cost(a + i * st, b + j * st); if (v < best) { best = v; A0 = a + i * st; B0 = b + j * st; } } if (A0 === a && B0 === b) break; a = A0; b = B0; }
+        const m = 1 - Math.exp(-dt * 40); t.a += (a - t.a) * m; t.c += (b - t.c) * m;
+        for (const [o, g] of [[t.b, -t.a], [t.shin, -t.c]]) { q.setFromAxisAngle(u.set(ex, 0, ez), g); o.parent.getWorldQuaternion(qp); q2.copy(qp).invert().multiply(q).multiply(qp); o.quaternion.premultiply(q2); o.updateWorldMatrix(false, false); }
+        t.foot.updateWorldMatrix(false, false); t.kn.setFromMatrixPosition(t.shin.matrixWorld); t.an.setFromMatrixPosition(t.foot.matrixWorld); t.L = [[fwd(t.h), t.h.y, side(t.h)], [fwd(t.kn), t.kn.y, side(t.kn)], [fwd(t.an), t.an.y, side(t.an)]]; }
+      // and the wind lays the front of the skirt against her legs, not through them: where a leg is, the cloth goes over it
+      if (M === 12) for (const i of [9, 10, 11, 0, 1, 2, 3]) { const c = sk[i], wide = i === 9 || i === 3 ? 0.5 : 1; let moved = false; c.bones.forEach((b, j) => { c.o0[j].copy(j === c.bones.length - 1 && c.hem ? c.hem : c.end[j]).applyMatrix4(b.matrixWorld); });
+        for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; b.updateWorldMatrix(false, false); const a = v1.setFromMatrixPosition(b.matrixWorld), last = j === c.bones.length - 1, P = v.copy(c.o0[j]), X = fwd(P), S = side(P); let go = 0, gx = 0, gy = 0;
+          for (const t of s.thighs) for (let m = 0; m < 2; m++) { const A = t.L[m], B = t.L[m + 1], ux = B[0] - A[0], uy = B[1] - A[1], l = ux * ux + uy * uy || 1e-9, f = Math.min(m ? 1.15 : 1, Math.max(0, ((X - A[0]) * ux + (P.y - A[1]) * uy) / l)), L = Math.sqrt(l), nx = -uy / L, ny = ux / L, dx = Math.abs(S - A[2] - (B[2] - A[2]) * f), R = k * wide * (0.07 + 0.012 * m) * Math.min(1, Math.max(0, (0.2 - dx / k) / 0.1)), gap = (X - A[0] - ux * f) * nx + (P.y - A[1] - uy * f) * ny; if (R > 0 && R - gap > go && gap > -0.3 * k) { go = R - gap; gx = nx; gy = ny; } }
+          if (go > 5e-4 || moved) { moved = true; d0.copy(last && c.hem ? c.hem : c.end[j]).applyMatrix4(b.matrixWorld).sub(a).normalize(); P.x += fx * gx * go; P.z += fz * gx * go; P.y += gy * go; d1.subVectors(P, a).normalize(); q.setFromUnitVectors(d0, d1); b.parent.getWorldQuaternion(qp); q2.copy(qp).invert().multiply(q).multiply(qp); b.quaternion.premultiply(q2); b.updateWorldMatrix(false, false); } } }
     }
   }
-  const qI = new THREE.Quaternion(), v1 = V();
+  const qI = new THREE.Quaternion(), v1 = V(), LEG = [[0, 0.7, 0.05], [0, 1, 0.065], [0.15, 0, 0.07], [0.3, 0, 0.075], [0.45, 0, 0.075], [0.6, 0, 0.075], [0.75, 0, 0.075], [0.9, 0, 0.08], [1.05, 0, 0.085]];
   return { before, update, calm: (p) => { const s = all.get(p); if (s) s.first = true; } };
 }
