@@ -632,7 +632,7 @@ export function start(ctx) {
       if (p.done && !p.root.parent && (!inLobby || ready1(p))) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
-      if (o.hp < p.hpWas) heal.stop(p); p.hpWas = o.hp;
+      if (o.hp < p.hpWas) heal.stop(p); p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p);
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
       o.shown = p.done && !!p.root.parent;
     }
