@@ -350,7 +350,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   // side and higher, so that the way ahead and the mark are clear
   function perch(s, out) {
     const q1 = s.q, e = q1.e, y = feet(q1) - drop(e.x, e.y); s.own = q1 === me(); out.set(e.x + s.dir[0] * 0.44, y + q1.size * 0.5 + 0.56, e.y + s.dir[1] * 0.44); s.face = Math.atan2(-s.dir[1], -s.dir[0]);
-    if (s.own) { camera.getWorldDirection(w); w.y = 0; w.normalize(); sR.set(-w.z, 0, w.x); out.set(e.x - sR.x * 1.15 - w.x * 0.1, y + q1.size * 0.78 + 0.62, e.y - sR.z * 1.15 - w.z * 0.1); s.face = Math.atan2(e.y + w.z * 0.9 - out.z, e.x + w.x * 0.9 - out.x); }
+    if (s.own) { camera.getWorldDirection(w); w.y = 0; w.normalize(); sR.set(-w.z, 0, w.x); const L = camera.aspect < 1 ? 0.85 : 1.6; out.set(e.x - sR.x * L + w.x * 1.3, y + q1.size * 0.78 + (L < 1 ? 0.5 : 0.2), e.y - sR.z * L + w.z * 1.3); s.face = Math.atan2(e.y + w.z * 0.2 - out.z, e.x + w.x * 0.2 - out.x); }
   }
   function endSpirit(s) { for (const x of s.streams) dropStream(x); dropRing(s.round); if (s.bands) s.bands.forEach(dropCord); for (const x of [s.ring, s.back, s.tilt, s.wings]) if (x) x.visible = false; s.streams = []; s.round = s.bands = null; if (spare.length < 3) spare.push(s); }
   const FLYING = { amp: 30, mean: 8, per: 0.6, sweep: -0.12, swing: 0.24, flex: 0.45 }, HOLDING = { amp: 12, mean: 4, per: 2.1, sweep: 0.34, swing: 0.1, flex: 0.22 }, WEIGHING = { amp: 9, mean: -9, per: 2.7, sweep: 0.46, swing: 0.08, flex: 0.2 }, LEAVING = { amp: 24, mean: 20, per: 1.1, sweep: 0.05, swing: 0.16, flex: 0.35 };

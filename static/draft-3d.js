@@ -243,7 +243,7 @@ export function start(ctx) {
         if (own) { if (done) h.back += dt / 0.5; }
         else if (crowd.has(q.k)) {      // another player: their own game moves them; it is seen here at once, and given back to it as soon as its word of it has come
           const nx = e.x, ny = e.y, b = soft(h.back), was = h.last || [w.x0, w.y0]; if (done && t > HAUL.go + 0.25 && (Math.hypot(nx - w.x1, ny - w.y1) < 0.4 || t > HAUL.go + 1)) h.back += dt / 0.25; e.x = x + (nx - x) * b; e.y = y + (ny - y) * b; if (!done) { e.face = Math.atan2(dy, dx); run(e, Math.hypot(e.x - was[0], e.y - was[1]), dt); } h.last = [e.x, e.y];
-        } else { if (h.by === people[0] && !done) { const m = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.face = Math.atan2(dy, dx); run(e, m, dt); ctx.onHauled(q.k); } if (done) h.back += dt / 0.5; }
+        } else { if (h.by === people[0] && !h.fin) { h.fin = done; const m = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.face = Math.atan2(dy, dx); run(e, m, dt); ctx.onHauled(q.k); } if (done) h.back += dt / 0.5; }
       }
       // thrown off their balance: held back against it a moment, then after it, and a stumble as it lets go
       const a = -0.13 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t + 0.12) / 0.3))) + 0.2 * soft((t - 0.12) / 0.25) * (1 - soft((t - HAUL.go * 0.8) / 0.45)) * (Math.hypot((h.way || e).x1 - (h.way || e).x0, (h.way || e).y1 - (h.way || e).y0) > 0.3 ? 1 : 0.3) || 0; q.root.rotation.set((a * dy) / l, 0, (-a * dx) / l);
@@ -796,6 +796,7 @@ export function start(ctx) {
     if (!own && land && s > first) { let a = s - 0.1, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (over(m) <= 0) b = m; else a = m; } s = b; }
     // (the owner, 12 Dec 2026) Yuna's finds her own side too (`mark.pal`: her angel goes to them), and takes a little less care
     const nurse = people[0] && people[0].c.id === 'yuna', wide = nurse ? 0.44 : 0.34; for (const p of nurse ? [...foes(), ...friends()] : foes()) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + (own ? 2.5 : 0.6) && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < wide && y > -0.05 && y < p.size + 0.05 && (!who || t < s) && people[0] && sees(waist(people[0]), p)) { s = t; who = p; } }
+    if (nurse && !who) { let c = 0.93; for (const p of [...foes(), ...friends()]) { const x = p.e.x - P.x, y = p.e.y - P.y, l = Math.hypot(x, y), k = l > 0.05 && l < 2.6 ? (x * d.x + y * d.z) / (l * flat) : 0; if (k > c && sees(waist(people[0]), p)) { c = k; who = p; } } }      // right in front of her, nearer than the mark can show
     mark.copy(o).addScaledVector(d, s); if (!own) mark.y = land && !who ? W.heightAt(mark.x, mark.z) + 0.04 : mark.y; mark.pal = nurse && who && sideOf(who) === 'mate' ? who : null; mark.who = mark.pal ? null : who; mark.out = !own && !who && !land; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
