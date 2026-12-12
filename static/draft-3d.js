@@ -17,7 +17,7 @@ import { createCrows } from '/static/draft-crows.js?v=7';
 import { createTrail } from '/static/draft-trail.js?v=4';      // (release 159) speed lines behind a runner
 import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (release 135) Felis: what moves on her
-import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=6';      // (release 134) the samurai's
+import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=7';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
 import { dealt, slowing, pushing } from '/static/draft-stats.js?v=15';
@@ -88,7 +88,7 @@ export function start(ctx) {
   }
   function openLobby() {
     return opening.lobby || (opening.lobby = (async () => {
-      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=2'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
+      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=3'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
     })());
   }
