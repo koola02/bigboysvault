@@ -56,7 +56,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   const darkM = new THREE.MeshBasicMaterial({ map: DARK, alphaTest: 0.4, side: THREE.DoubleSide }), darkG = new THREE.PlaneGeometry(1, 1).translate(0, 0.44, 0), spike = new THREE.ConeGeometry(0.02, 0.17, 4).translate(0, 0.53, 0), spikeM = new THREE.MeshBasicMaterial({ color: 0xb48cff });
   function bigFan(p, dark) {      // (one map square across; scaled by whoever throws it)
     const g = new THREE.Group(), put = (o) => { o.frustumCulled = false; g.add(o); }; if (dark) { put(new THREE.Mesh(darkG, darkM)); for (let i = 0; i <= 10; i++) { const s = new THREE.Mesh(spike, spikeM); s.rotation.z = ((-75 + i * 15) * Math.PI) / 180; put(s); } }
-    else if (p.fanM) { const c = p.fanM.clone(); c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.setScalar(1 / 0.452); c.traverse((o) => { o.visible = true; o.frustumCulled = false; }); g.add(c); }
+    else if (p.fanM) { const c = p.fanM.clone(); c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.setScalar(1 / 0.452); c.traverse((o) => { o.visible = true; o.frustumCulled = false; const j = o.morphTargetDictionary && o.morphTargetDictionary.big; if (j !== undefined) o.morphTargetInfluences[j] = 0; }); g.add(c); }
     scene.add(g); return g;
   }
   const state = new Map(), flying = [], troops = new Map();      // troops: whose (the player's person) -> [shadow or nothing, four]
@@ -161,10 +161,11 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   }
   // ------------------------------------------------------------------ every picture
   function update(p, dt) {
-    if (p.c.id !== WHO || !p.body || !p.acts) return; const a = of(p); if (p.fanM === undefined) { p.fanM = p.body.getObjectByName('Fan') || null; if (p.fanM) p.fanS = p.fanM.scale.x; }
+    if (p.c.id !== WHO || !p.body || !p.acts) return; const a = of(p); if (p.fanM === undefined) { p.fanM = p.body.getObjectByName('Fan') || null; p.fanBig = []; p.hold = []; p.open = []; p.body.traverse((o) => { if (/^HandHold/.test(o.name)) p.hold.push(o); if (/^HandOpen/.test(o.name)) p.open.push(o); }); if (p.fanM) p.fanM.traverse((o) => { const j = o.morphTargetDictionary && o.morphTargetDictionary.big; if (j !== undefined) p.fanBig.push([o, j]); }); }
     if (a.h !== p.hit) { a.h = p.hit; a.was = -1; } const mv = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1, K = THROW[mv], dark = strong(p);
     if (K && t >= K.fire && a.was < K.fire) toss(p);
-    if (p.fanM) { a.grow += ((dark ? 1.75 : 1) - a.grow) * (1 - Math.exp(-dt * 9)); p.fanM.visible = a.out <= 0; p.fanM.scale.setScalar(p.fanS * (K && t < K.fire ? mix(a.grow, 2.2, soft(0.08, 0.34, t)) : a.grow)); if (dark && Math.random() < dt * 26) { palm(p, v); puff(v.x + rnd(-0.25, 0.25), v.y + rnd(0, 0.35), v.z + rnd(-0.25, 0.25), 0, rnd(0.2, 0.6), 0, rnd(0.5, 0.9), 0.28, { c: Math.random() < 0.3 ? GLARE : INK, a: 0.75 }); } }
+    if (p.fanM) { a.grow += ((dark ? 1.75 : 1) - a.grow) * (1 - Math.exp(-dt * 9)); const here = a.out <= 0, big = K && t < K.fire ? mix(a.grow, 2.2, soft(0.08, 0.34, t)) : a.grow;      // (the part she holds never changes size: only what is above her hand grows)
+      p.fanM.visible = here; for (const o of p.hold) o.visible = here; for (const o of p.open) o.visible = !here; for (const [o, j] of p.fanBig) o.morphTargetInfluences[j] = big - 1; if (dark && Math.random() < dt * 26) { palm(p, v); puff(v.x + rnd(-0.25, 0.25), v.y + rnd(0, 0.35), v.z + rnd(-0.25, 0.25), 0, rnd(0.2, 0.6), 0, rnd(0.5, 0.9), 0.28, { c: Math.random() < 0.3 ? GLARE : INK, a: 0.75 }); } }
     if ((mv === 'attack_call' || mv === 'attack_power') && t < 0.9 && Math.random() < dt * 40) { const A = rnd(0, TAU), r = rnd(0.3, 0.9) * p.size; puff(p.e.x + Math.cos(A) * r, floor(p.e.x, p.e.y) + 0.05, p.e.y + Math.sin(A) * r, -Math.cos(A) * 0.4, rnd(0.5, 1.4), -Math.sin(A) * 0.4, rnd(0.7, 1.2), rnd(0.3, 0.5), { c: Math.random() < 0.3 ? PLUM : INK }); }
     // her own game calls them, as her hand makes the sign; the others' games are told of them (follow)
     if (p.want && p.hit) { const w = p.want, at = mv === 'attack_call' ? CALL.at : mv === 'attack_power' ? ALL.at : -1; if (at > 0 && t >= at) { p.want = null; if (mv === 'attack_call') api.call(p, w.kind, w.spot); else api.callAll(p); } }
