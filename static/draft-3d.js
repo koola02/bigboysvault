@@ -398,7 +398,7 @@ export function start(ctx) {
         // (release 163) a clip with the very name first: the loose search found "happy_hair" for the jump ("air") once Kurohime's new jump came later in her file
         const named = (n) => clips.find((a) => a.name === n);
         p.acts = { stand: named('idle') || find(/idle|stand|breath/i), walk: named('walk') || find(/walk/i), run: named('run') || find(/run|sprint|jog/i), jump: named('jump') || find(/jump|fall|air/i) };
-        for (const k of ['look', 'land', 'stop', 'angel', 'sprint', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
+        for (const k of ['look', 'land', 'stop', 'angel', 'sprint', 'guard', ...GREETS, ...clips.map((q) => q.name).filter((q) => /^(feel|happy|attack)_/.test(q))]) p.acts[k] = find(new RegExp(`^${k}$`, 'i'));       // (release 104) moves played once
         for (const [k, n] of [['stand_s', 'idle_s'], ['walk_s', 'walk_s'], ['run_s', 'run_s'], ['jump_s', 'jump_s'], ['land_s', 'land_s']]) { const q = clips.find((a) => a.name === n); if (q) p.acts[k] = q; }       // (release 127) the same with his sword in his hand
         for (const k of Object.keys(p.acts)) {
           p.acts[k] = p.acts[k] ? p.mixer.clipAction(p.acts[k]) : null;
@@ -588,7 +588,7 @@ export function start(ctx) {
     if (p.last === 'jump' && going && a.land && !leap) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
     if (p.dip > 0) p.dip -= dt;
     p.last = e.move;
-    const key = p.once || e.move, want = (key === 'run' && a.sprint && volt.hot(p) > 0.4 && a.sprint) || as(key) || a.walk || a.stand;      // (Kairi's super: a sprint of its own, not his run played faster)
+    const key = p.once || e.move, want = (key === 'run' && a.sprint && volt.hot(p) > 0.4 && a.sprint) || (key === 'stand' && p.ally && a.guard && (p.ally.near || p.ally.calm < 1.6) && a.guard) || as(key) || a.walk || a.stand;      // (Kairi's super: a sprint of its own, not his run played faster)
     // one move melts into the next from wherever the last change had got to, so a change cut short never jumps
     if (want && want !== p.cur) {
       const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s || (a.sprint && p.cur === a.sprint)); if (!want.mix) want.mix = p.cur ? 0 : 1;
