@@ -23,7 +23,7 @@ try {
     await p.evaluate(() => { const R = (window.__rec = []), f = () => { const { P, view3d } = window.__dg, o = view3d.crowd()[0]; R.push({ t: Date.now(), x: P.x, y: P.y, hp: P.hp, drag: P.drag || 0, o: o ? [o.x, o.y] : null }); requestAnimationFrame(f); }; f(); }); return p;
   };
   const A = await open('yuna'), B = await open('kaede'), D = 6;
-  const put = (p, x, y, yaw, side) => p.evaluate(({ x, y, yaw, side }) => { const g = window.__dg; Object.assign(g.P, { x, y, z: 0 }); g.view3d.cam.yaw = yaw; g.ui.side = () => side; if (side) g.P.hp = 20; }, { x, y, yaw, side });
+  const put = (p, x, y, yaw, side) => p.evaluate(({ x, y, yaw, side }) => { const g = window.__dg; if (g.enemy) g.enemy.step = () => ''; Object.assign(g.P, { x, y, z: 0 }); g.view3d.cam.yaw = yaw; g.ui.side = () => side; if (side) g.P.hp = 20; }, { x, y, yaw, side });
   const tap = (p, id) => p.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), o = { bubbles: true, pointerId: 5, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, isPrimary: true, button: 0, buttons: 1 }; e.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => e.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 })), 40); }, id);
   const since = (p, t0) => p.evaluate((t0) => window.__rec.filter((r) => r.t >= t0), t0), aim = () => A.evaluate(() => document.getElementById('dgAim').className);
   // flat, open ground, far from the practice enemy

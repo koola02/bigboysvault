@@ -290,7 +290,7 @@
   const shadesEl = $('dgShades'); let shadesT = null; opt.shade = 0;
   function showShades() {
     const on = armed && P.c.id === 'emissary'; shadesEl.hidden = !on; if (shadesT) shadesT.hidden = !on; skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=3').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=4').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('button', 'dg-shade'); b.type = 'button'; b.setAttribute('aria-label', `${s.name}: ${s.does}`); b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; b.addEventListener('click', () => { opt.shade = i; hear('ui_tap'); showShades(); b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }); shadesEl.append(b); });
@@ -712,8 +712,8 @@
   // (release 123) the enemy: hits from her
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
-  function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=9').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
-  function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
+  function startEnemy() { const c = CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=10').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
+  function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
   function onCat(k, left, dt) {
@@ -777,7 +777,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=124'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=125'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

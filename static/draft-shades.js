@@ -118,7 +118,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   const chars = SHADES.map((s) => ({ id: s.id, name: s.name, size: s.size, model: `/static/draft-people/${s.id}.glb?v=${version}`, stride: s.walk * s.size, runStride: s.stride * s.size, asset: { face: '1' } }));
   function rise(by, kind, x, y, o) {
     const l = squad(by), S = SHADES[kind]; if (l[kind]) vanish(l[kind]); const e = { c: chars[kind], x, y, z: land(x, y), face: o.face || 0, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }, p = person(e);
-    const s = { S, kind, by, p, e, hp: o.hp, left: o.secs, more: o.more || 1, t: 0, rest: 0.1, n: 0, act: 0, last: 0, go: null, mine: !!o.mine, pool: pool(), show: 9 }, g = floor(x, y); p.k = s.k = `s${o.k || 0}_${kind}`; p.ally = s; l[kind] = s;
+    const s = { S, kind, by, p, e, hp: o.hp, left: o.secs, more: o.more || 1, t: 0, rest: 0.1, n: 0, act: 0, last: 0, go: null, mine: !!o.mine, pool: pool(), show: 9 }, g = floor(x, y); p.k = s.k = `s${o.k || by.no || 0}_${kind}`; p.ally = s; l[kind] = s;
     ring(x, g, y, 16, 2.2, 1.6, 0.5, { a: 0.95 }); for (let i = 0; i < 10; i++) puff(x + rnd(-0.3, 0.3), g + rnd(0, 1.4), y + rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(0.8, 2), rnd(-0.3, 0.3), rnd(0.6, 1.1), rnd(0.35, 0.6), { c: i % 3 ? INK : PLUM, a: 0.95 }); onNoise('power_ready', x, y, 0.5); return s;
   }
   function vanish(s) {
