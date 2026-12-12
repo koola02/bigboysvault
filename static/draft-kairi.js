@@ -4,7 +4,7 @@
 // and the drawn lines of him flicker white; static/draft-volt.js says how far.
 const RAD = 180 / Math.PI;
 export function createKairi({ THREE }) {
-  const all = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4(), WHITE = new THREE.Color(0xffffff);
+  const all = new Map(), v = new THREE.Vector3(), M = new THREE.Matrix4(), WHITE = new THREE.Color(0xffffff), DARK = new THREE.Color(0x2a2e3c);
   const smooth = (x) => x * x * (3 - 2 * x);
   function build(p) {
     let D = null; p.body.traverse((o) => { if (!D && o.userData && o.userData.azs) D = o.userData; });
@@ -17,14 +17,14 @@ export function createKairi({ THREE }) {
       for (const k of ['position', 'uv', 'skinIndex', 'skinWeight']) if (A[k]) g.setAttribute(k, A[k]);
       const d = [none], u = A._u1 ? [A.uv] : null; for (let i = 1; i < s.azs.length; i++) { d.push(A[`_d${i}`] || none); if (u) u.push(A[`_u${i}`] || A.uv); }
       g.setAttribute('da', d[0]); g.setAttribute('db', d[1] || d[0]); g.setAttribute('rise', A._rise); if (u) { g.setAttribute('ua', u[0]); g.setAttribute('ub', u[1] || u[0]); }
-      const m = o.material.clone(), ink = /^Ink/.test(m.name); if (ink) s.inks.push({ m, c: m.color.clone() });
+      const m = o.material.clone(), ink = /^Ink/.test(m.name); if (ink) s.inks.push({ m, c: m.color.clone(), hair: /hair/i.test(m.name) });
       m.onBeforeCompile = (h) => {
         Object.assign(h.uniforms, s.u);
         h.vertexShader = h.vertexShader.replace('#include <common>', `#include <common>
           attribute vec4 da, db, rise; uniform float uK, uDs, uRise, uT; varying float vHair; ${u ? 'attribute vec2 ua, ub; varying vec2 vUa, vUb;' : ''}`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
           { float far = length(rise.xyz), w = 1.0 + 0.10 * sin(uT * 23.0 + position.y * 21.0 + position.x * 17.0) + 0.07 * sin(uT * 37.0 + position.x * 31.0);
-            transformed += (mix(da.xyz, db.xyz, uK) + rise.xyz * uRise * w) * uDs; transformed.x += far * uRise * 0.035 * sin(uT * 19.0 + position.y * 26.0); vHair = smoothstep(0.0, 0.04, far); ${u ? 'vUa = ua; vUb = ub;' : ''} }`);
+            transformed += (mix(da.xyz, db.xyz, uK) + rise.xyz * uRise * w) * uDs; transformed.x += far * uRise * 0.035 * sin(uT * 19.0 + position.y * 26.0); vHair = rise.w; ${u ? 'vUa = ua; vUb = ub;' : ''} }`);
         h.fragmentShader = h.fragmentShader.replace('#include <common>', `#include <common>
           uniform float uK, uHot; varying float vHair; ${u ? 'varying vec2 vUa, vUb;' : ''}`)
           .replace('#include <map_fragment>', u ? 'diffuseColor *= mix(texture2D(map, vUa), texture2D(map, vUb), uK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), uHot * vHair);' : `#include <map_fragment>
@@ -44,7 +44,7 @@ export function createKairi({ THREE }) {
     // the hair goes up like a spring: past where it will stand, and back to it
     const k = Math.min(dt, 1 / 30), w = hot > s.rise ? 17 : 8; for (let m = 0; m < 2; m++) { s.vel += ((hot - s.rise) * w * w - s.vel * 2 * w * (hot > 0.5 ? 0.42 : 0.9)) * k * 0.5; s.rise += s.vel * k * 0.5; }
     s.t += dt; s.u.uRise.value = Math.max(0, s.rise); s.u.uT.value = s.t; s.u.uHot.value = 0.65 * Math.min(1, Math.max(0, s.rise));
-    const lit = hot > 0.02 ? hot * (Math.sin(Math.floor(s.t * 18) * 12.9898) * 43758.5 % 1 > 0.35 ? 0.85 : 0.1) : 0; if (lit || s.lit) for (const q of s.inks) q.m.color.copy(q.c).lerp(WHITE, lit); s.lit = lit;
+    const lit = hot > 0.02 ? hot * (Math.sin(Math.floor(s.t * 18) * 12.9898) * 43758.5 % 1 > 0.35 ? 0.85 : 0.1) : 0; if (hot > 0.02 || s.lit) for (const q of s.inks) q.m.color.copy(q.c).lerp(q.hair ? DARK : WHITE, q.hair ? Math.min(1, hot) : lit); // (his hair: its lines go dark, or the white hair would be one blank shape) s.lit = lit || hot > 0.02;
   }
   return { update, put: (p) => { const s = all.get(p); if (!s) return; all.delete(p); for (const q of s.parts) { for (const k of Object.keys(q.g.attributes)) q.g.deleteAttribute(k); q.g.setIndex(null); q.g.dispose(); } /* (the numbers themselves are the model's: the next Kairi uses them) */ for (const q of s.inks) q.m.dispose(); }, info: (p) => { const s = all.get(p); return s && { at: s.at, k: s.u.uK.value, rise: s.rise, keys: s.azs.length }; } };
 }
