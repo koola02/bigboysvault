@@ -13,7 +13,11 @@ export const CALL = { at: 0.5, busy: 0.85, secs: 7, hp: 80 }, ALL = { at: 0.75, 
 // size: how tall in the game; stride, walk: how far one run or walk cycle takes it, in its own heights (so its feet never slide); hits: when, how much, how far, how wide; fx: when, which picture, from where
 export const SHADES = [
   { id: 'shade_spearman', code: 's', name: 'Black-Clad Spearman', does: 'Long Reach, Quick Thrusts', size: 1.4, stride: 2.2, walk: 0.76, run: 5.8, reach: 1.9, rest: 0.35, edge: ['spear', [0, 0.682, 0], [0, 1.132, 0]],
-    acts: [{ mv: 'attack_thrust', hits: [[0.34, 5, 2.3, 0.6], [0.585, 5, 2.4, 0.6]], fx: [[0.33, 'streak', 1.25, 1.1], [0.575, 'streak', 1.35, 1.3]] }, { mv: 'attack_sweep', hits: [[0.46, 11, 2.1, 2.4]] }] },
+    // (the owner, 13 Dec 2026: "could you add variations on their attack movement") five blows in a row: a thrust, a flat sweep, the butt up under the chin, a low spin, a leap and the spear slapped down; from further off a
+    // running lunge or a leaping stab. `end`: when the next blow of the chain begins; `step`: from when till when he closes in, and how near
+    acts: [{ mv: 'attack_1', end: 0.417, step: [0.02, 0.19, 1.6], hits: [[0.2, 3, 2.1, 0.6]], fx: [[0.19, 'streak', 1.25, 1.1]] }, { mv: 'attack_2', end: 0.567, step: [0.05, 0.28, 1.5], hits: [[0.3, 5, 2, 2.2]] }, { mv: 'attack_3', end: 0.5, step: [0.1, 0.24, 0.95], hits: [[0.25, 4, 1.4, 0.7]] },
+      { mv: 'attack_4', end: 0.583, step: [0.02, 0.4, 1.45, true], hits: [[0.25, 5, 2, 2.3]] }, { mv: 'attack_5', step: [0.08, 0.38, 1.6, true], hits: [[0.43, 7, 2.2, 0.9]], fx: [[0.44, 'blow', 1.5, 1.1]] },
+      { mv: 'attack_dash', far: [2.6, 4.8], end: 0.62, step: [0, 0.415, 1.6], hits: [[0.41, 6, 2.4, 0.7]], fx: [[0.4, 'streak', 1.35, 1.3]] }, { mv: 'attack_leap', far: [2.2, 3.8], air: true, step: [0.235, 0.64, 1.3], hits: [[0.65, 10, 2, 0.9]], fx: [[0.66, 'blow', 1.2, 1]] }] },
   { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 1.5, walk: 0.69, run: 4, reach: 1.4, rest: 0.05, edge: ['sword', [-0.264, -0.061, -0.403], [-0.67, -0.155, -1.023]],
     acts: [{ mv: 'attack_greatsword', hits: [[0.83, 16, 1.75, 1.9]], fx: [[0.9, 'blow', 1.3, 1.3]] }] },
   { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 9.7, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
@@ -136,8 +140,8 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     const A = s.S.acts; if (s.calm > 1.6 && !s.hit) s.act = 0; if (A[s.act].far) s.act = 0;
     if (s.t > (s.spare || 0)) { const l = A.filter((a) => a.far && d >= a.far[0] && d <= a.far[1] && has(s, a)); if (l.length) return A.indexOf(l[s.n % l.length]); } return s.act;
   }
-  // in a blow with a step in it (`step`: from, till, how near it ends) it goes there itself, over the ground it could walk on
-  function stride(s, dt) { const h = s.hit, st = h.a.step, e = s.e; if (!st || h.t < st[0] || h.t > st[1]) return; const g = gap(s, h.q) - st[2]; if (g < 0.03) return; const d = Math.min(g, (g * dt) / Math.max(dt, st[1] - h.t), 11 * dt), x = e.x + Math.cos(e.face) * d, y = e.y + Math.sin(e.face) * d, B = bounds; if (land(x, y) > land(e.x, e.y) + (h.a.air ? 0.9 : 0.36) || x < B.x0 + 1 || x > B.x1 - 1 || y < B.y0 + 1 || y > B.y1 - 1) return; e.x = x; e.y = y; }
+  // in a blow with a step in it (`step`: from, till, how near it ends, and whether he also backs off when he stands nearer than that) it goes there itself, over the ground it could walk on
+  function stride(s, dt) { const h = s.hit, st = h.a.step, e = s.e; if (!st || h.t < st[0] || h.t > st[1]) return; const g = gap(s, h.q) - st[2]; if (st[3] ? Math.abs(g) < 0.03 : g < 0.03) return; const d = Math.max(-5 * dt, Math.min(g, (g * dt) / Math.max(dt, st[1] - h.t), 11 * dt)), x = e.x + Math.cos(e.face) * d, y = e.y + Math.sin(e.face) * d, B = bounds; if (land(x, y) > land(e.x, e.y) + (h.a.air ? 0.9 : 0.36) || x < B.x0 + 1 || x > B.x1 - 1 || y < B.y0 + 1 || y > B.y1 - 1) return; e.x = x; e.y = y; }
   const gap = (s, q) => Math.hypot(q.e.x - s.e.x, q.e.y - s.e.y), turnTo = (s, q) => { s.e.face = Math.atan2(q.e.y - s.e.y, q.e.x - s.e.x); };
   // my own shadow: whom it goes for, and how it strikes
   function think(s, dt) {
@@ -145,7 +149,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     if (s.hit) {
       const h = s.hit; h.t += dt; if (h.t < h.a.hits[0][0]) turnTo(s, h.q); stride(s, dt);
       h.a.hits.forEach(([at, d, far, wide], i) => { if (h.t < at || h.did[i]) return; h.did[i] = true; if (h.a.bolt) { shoot(s, h.q, d * s.more); return; } for (const q of foes(s.by)) { const g = gap(s, q), a = Math.atan2(q.e.y - e.y, q.e.x - e.x) - e.face; if (g < far + 0.25 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < Math.max(wide / 2, 0.35 / Math.max(g, 0.3)) && Math.abs(low(q) - e.z) < 1.4) strike(s, q, d * s.more); } });
-      if (h.t > h.long) { s.hit = null; s.rest = S.rest; } return;
+      if (h.t > h.long) { s.hit = null; s.rest = h.a.end ? 0 : S.rest; } return;
     }
     const all = foes(s.by); let q = null;
     if (s.go) { const d = (f) => Math.hypot(f.e.x - s.go.x, f.e.y - s.go.y), far = Math.hypot(s.go.x - e.x, s.go.y - e.y); q = all.filter((f) => d(f) < 4.5).sort((a, b) => d(a) - d(b))[0] || null; if (!q) { if (far > 0.7 && walk(s, s.go.x, s.go.y, dt)) return; s.go = null; } }
