@@ -146,6 +146,9 @@ html.dg-short .dg-emos { max-height: 84%; }
 /* (release 156, the owner: "pure white with thin borders, slightly extend each line, and intensify the red state") the same cross: white, a thin dark edge, longer arms */
 .dg-aim { position: absolute; left: 50%; top: 35%; width: 48px; height: 48px; margin: -24px 0 0 -24px; --c: #fff; opacity: 1; pointer-events: none; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)); background: linear-gradient(90deg, var(--c) 0 17px, transparent 17px 31px, var(--c) 31px) center / 100% 2px no-repeat, linear-gradient(var(--c) 0 17px, transparent 17px 31px, var(--c) 31px) center / 2px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.4px, transparent 2px) center / 8px 8px no-repeat; }
 .dg-aim.on { --c: #ff1a1a; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(255,20,20,.85)); }
+/* (12 Dec 2026) Yuna's super goes to either side: on one of her own the cross turns green, with a ring round it */
+.dg-aim.pal { --c: #35e06a; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(40,230,110,.85)); }
+.dg-aim.pal::after { content: ''; position: absolute; inset: 7px; border: 2px solid var(--c); border-radius: 50%; }
 .dg-aim.out { opacity: .35; }
 /* (release 156) the game turned a quarter round: the phone's own edges (and its notch) are where the game's sides now are */
 html.dg-cw { --sat: env(safe-area-inset-right, 0px); --sar: env(safe-area-inset-bottom, 0px); --sab: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-top, 0px); }
@@ -172,7 +175,7 @@ html.dg-ccw { --sat: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-
 .dg-attack[data-does="reaper"] .dg-pic { background-image: url(/static/draft-basic/bag.webp?v=1); }
 .dg-attack[data-does="skill-kaede"] .dg-pic, .dg-skill[data-who="kaede"] .dg-spic { background-image: url(/static/draft-skill/laser.webp?v=1); }
 .dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/claws.webp?v=1); }
-.dg-attack[data-does="skill-yuna"] .dg-pic, .dg-skill[data-who="yuna"] .dg-spic { background-image: url(/static/draft-angel/wings.webp?v=1); }
+.dg-attack[data-does="skill-yuna"] .dg-pic, .dg-skill[data-who="yuna"] .dg-spic { background-image: url(/static/draft-angel/string.webp?v=1); }
 .dg-attack[data-does="skill-reaper"] .dg-pic, .dg-skill[data-who="reaper"] .dg-spic { background-image: url(/static/draft-skill/scythe.webp?v=1); }
 /* (release 178) the samurai's; while it goes on, a tap stops it */
 .dg-skill[data-who="russguy"] .dg-spic { background-image: url(/static/draft-skill/cross.webp?v=1); }
@@ -200,7 +203,7 @@ html.dg-short .dg-emos { max-height: 84%; }
 .dg-name.mate { background: rgba(22,112,66,.75); }
 /* (release 119) the Mourning Reaper's power is her crows */
 .felis .dg-lotus { background-image: url(/static/draft-cats/icon.webp?v=2); width: 100%; height: 100%; }
-.yuna .dg-lotus { background-image: url(/static/draft-angel/halo.webp?v=1); width: 100%; height: 100%; }
+.yuna .dg-lotus { background-image: url(/static/draft-angel/angel.webp?v=1); width: 100%; height: 100%; }
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
 .swords .dg-lotus { background-image: url(/static/draft-swords/icon.webp?v=1); }
 .sun .dg-lotus { background-image: url(/static/draft-sun/icon.webp?v=1); }

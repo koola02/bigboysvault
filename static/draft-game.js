@@ -218,31 +218,17 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=19').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=20').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
   const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = 20, BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], yuna: ['attack_shear1', 'attack_shear2'], reaper: ['attack_swing1', 'attack_swing2'] }, FLIES = { kaede: 1, felis: 1, yuna: 1 };
   // (release 141, the owner: "a second skill ... needs to click to activate on the basic attack") tapped, it goes on the big button; that does it, and it takes 15 seconds to come back
-  const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1', russguy: 'attack_omni', yuna: 'attack_wings' }, REAPS = ['attack_reap1', 'attack_reap2'];
+  const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = 15, SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1', russguy: 'attack_omni', yuna: 'attack_string' }, REAPS = ['attack_reap1', 'attack_reap2'];
   let skillIn = 0, reaps = false;
   // (the owner, 12 Dec 2026: "cooldown timer will only start once the effect is completed - applicable to others") how long each one's super and second skill go on, from the button
-  // (seconds; the samurai's super says for itself, and whoever leaps or flies is done when they are down again): meanwhile the button glows, and only then do its seconds run
-  const GOES = { power: { kaede: 4.2, taurion: 4.4, felis: 6.4, reaper: 4.2, yuna: 6.2 }, skill: { kaede: 5.8, reaper: 5.4 } }; let powerGo = 0, skillGo = 0;
-  // (the owner, 12 Dec 2026) Yuna's wings: up to about 6 m, 8 seconds in the air (the stick steers, and she can attack), and down again. Seconds: `off` the ground, `up` there, `long` from then
-  // until she comes down, `down` how long that takes; `high` in map squares (1.36 m)
-  const FLY = { off: 0.36, up: 1.2, high: 4.4, long: 8, down: 1.2 };
-  function endFly() { if (!P.fly) return; P.fly = null; P.vz = 0; skillGo = 0; coolT = Date.now(); showSkill(); }
-  function stepFly(dt, ix, iy, sp) {
-    const f = P.fly; f.t += dt; jumpQueued = false; P.jumped = false; P.leap = null; P.vz = 0;
-    if (f.t < f.off) return [0, 0, sp];
-    const t = f.t - f.off, soft = (x) => x * x * (3 - 2 * x), rise = Math.min(1, t / FLY.up), fall = Math.max(0, Math.min(1, (t - FLY.long) / FLY.down));
-    if (f.base == null) { f.base = P.floor; f.from = P.z; } f.base += (P.floor - f.base) * (1 - Math.exp(-dt * 2.2));
-    const h = fall > 0 ? FLY.high * (1 - soft(fall)) : f.from + (FLY.high - f.from) * (1 - (1 - rise) ** 3) + 0.1 * Math.sin(t * 2.3) * rise; P.z = Math.max(fall > 0.35 ? 0 : 0.03, f.base + h - P.floor); P.z = fall >= 1 ? 0 : P.z;
-    if (P.z <= 0) { P.heavy = 0.14; endFly(); return [ix, iy, sp]; }
-    // she drifts: on her way a moment after the stick, and on a little after it is let go
-    const k = 1 - Math.exp(-dt * (ix || iy ? 5 : 2.6)); f.vx += (ix * sp - f.vx) * k; f.vy += (iy * sp - f.vy) * k; const v = Math.hypot(f.vx, f.vy); return v < 0.15 ? [0, 0, sp] : [f.vx / v, f.vy / v, v];
-  }
+  // (seconds; the samurai's super says for itself, and whoever leaps is done when they are down again): meanwhile the button glows, and only then do its seconds run
+  const GOES = { power: { kaede: 4.2, taurion: 4.4, felis: 6.4, reaper: 4.2, yuna: 6.5 }, skill: { kaede: 5.8, reaper: 5.4 } }; let powerGo = 0, skillGo = 0;
   // (release 145, the owner: "1 second delay after 3 basic") a short rest after every third basic attack, and a moment ("miliseconds") after each; left alone a moment, they are counted afresh (the samurai's own, as they were)
   // (release 156, the owner: "removed 1 second delay after 3 attacks. Instead raise the delay on each basic attack a bit"; not the samurai's) 0.2 s became 0.35 s, and no long rest
   const EACH_REST = 0.35, THREE_REST = EACH_REST; let basics = 0, rest = 0, idle = 0, long = false;
@@ -331,11 +317,11 @@
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? nextCut() : list[cutN % list.length];
       const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0) { /* resting */ }
       else if (P.slam && !sup) { /* (release 151) on his way down already: after the landing */ }
-      else if (!(P.busy > 0) && view3d && !(/^attack_(pounce|omni)$/.test(mv) && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !(mv === 'attack_omni' && dragged), dragged); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; powerGo = GOES.power[P.c.id] || s; coolT = Date.now(); cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (mv === 'attack_omni') { startOmni(); setMode('basic'); } else if (two) { skillIn = AGAIN; skillGo = mv === 'attack_pounce' || mv === 'attack_wings' ? Infinity : GOES.skill[P.c.id] || s; coolT = Date.now(); if (mv === 'attack_wings') P.fly = { t: 0, off: P.z > 0 ? 0.12 : FLY.off, vx: 0, vy: 0 }; cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST / view3d.fury(); long = false; } if (net) { const at = mv === 'attack_power' && view3d.spot(), c = (v) => Math.max(0, Math.min(46655, Math.round((v + 500) * 10))).toString(36).padStart(3, '0'); net.emote(at ? `${mv}_${c(at.x)}_${c(at.y)}` : mv); } } } }
+      else if (!(P.busy > 0) && view3d && !(/^attack_(pounce|omni|string)$/.test(mv) && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !(mv === 'attack_omni' && dragged)); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD; powerGo = GOES.power[P.c.id] || s; coolT = Date.now(); cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (mv === 'attack_omni') { startOmni(); setMode('basic'); } else if (two) { skillIn = AGAIN; skillGo = mv === 'attack_pounce' ? Infinity : GOES.skill[P.c.id] || s; coolT = Date.now(); if (mv === 'attack_string') { const q = view3d.person().prey; P.cast = { t: s - 0.1, at: q ? q.e : null }; } cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (plain) { idle = 0; rest = s + EACH_REST / view3d.fury(); long = false; } if (net) net.emote(mv + view3d.tag(mv)); } } }
     } else hopped = false;
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
-    if (skillGo === Infinity && !P.fly && !P.pounce && !P.claw && !(P.busy > 0)) { skillGo = 0; coolT = Date.now(); showSkill(); }      // down again
+    if (skillGo === Infinity && !P.pounce && !P.claw && !(P.busy > 0)) { skillGo = 0; coolT = Date.now(); showSkill(); }      // down again
   }
   // (release 123, the owner) Heal: over five seconds, back comes 30 % of the health that is gone; a hit stops it. Ready again after 30 seconds
   const healEl = $('dgHeal'), healWait = $('dgHealWait'), HEAL_AGAIN = 30, HEAL_LONG = 5, HEAL_PART = 0.3; let healIn = 0;
@@ -378,7 +364,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=11').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=12').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   const takes = (id) => (STATS ? STATS.taken(id) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
@@ -427,11 +413,15 @@
     } else if (P.commit > 0) { P.commit -= dt; if (jumpQueued || P.z > 0) P.commit = 0; else { if ((ix || iy) && !P.step) pace(ix, iy, sp * 0.25 * dt); ix = iy = 0; } }
     if (P.claw) { const c = P.claw; c.t -= dt; jumpQueued = false; ix = iy = 0; P.face = Math.atan2(c.e.y - P.y, c.e.x - P.x); if (c.t <= 0 || P.c.id !== 'felis') P.claw = null; }
     if (P.jumped && (P.z > 0 || P.vz > 0)) { const v = runOn() ? Math.max(sp * 1.15, 7) : Math.max(sp, 4.4); if (ix || iy) { const m = Math.hypot(ix, iy); P.leap = [ix / m, iy / m, v]; } if (P.leap) { ix = P.leap[0]; iy = P.leap[1]; sp = P.leap[2]; } } else { P.jumped = false; P.leap = null; if (P.pounce && P.pounce.gone) { P.pounce = null; const c = view3d && P.c.id === 'felis' && view3d.claw(); if (c) { P.claw = c; P.busy = c.t + 0.1; if (net) net.emote('attack_scratch'); } } }
-    if (P.fly) { if (P.c.id !== 'yuna' || P.down || P.hp <= 0 || inLobby()) endFly(); else [ix, iy, sp] = stepFly(dt, ix, iy, sp); }
+    // (the owner, 12 Dec 2026) Yuna's string: she stands fast while it is in her hands, facing whoever is on it
+    if (P.cast) { const s = P.cast; s.t -= dt; if (s.t <= 0 || P.c.id !== 'yuna' || P.stun > 0 || P.down) P.cast = null; else { jumpQueued = false; ix = iy = 0; if (s.at) P.face = Math.atan2(s.at.y - P.y, s.at.x - P.x); } }
     P.heavy = Math.max(0, (P.heavy || 0) - dt); if (P.heavy > 0) sp *= 0.12;      // (release 151) how hard he has come down
     if (P.step) { const s = P.step; if (ix || iy || P.z > 0 || P.stun > 0) P.step = null; else { s.t += dt; const k = Math.max(0, Math.min(1, (s.t - s.a) / (s.b - s.a))), far = s.far * k * k * (3 - 2 * k), d = far - s.gone; s.gone = far; if (d > 0) settle(P.x + s.x * d, P.y + s.y * d); if (k >= 1) P.step = null; } }      // (release 151) the step into a cut
     P.slow = Math.max(0, (P.slow || 0) - dt); P.caught = Math.max(0, (P.caught || 0) - dt); if (P.caught > 0) sp *= P.left || 0.5; else if (P.slow > 0) sp *= STATS ? STATS.SLOWED : 1;                     // (release 126) held back
+    P.drag = Math.max(0, (P.drag || 0) - dt); if (P.drag > 0) sp *= Math.min(1, P.dragTo / (P.caught > 0 ? P.left || 0.5 : P.slow > 0 && STATS ? STATS.SLOWED : 1));      // by Yuna's angel: a fifth of it left, whatever else holds them
     if (P.push) { const k = 1 - Math.exp(-7 * dt), mx = P.push[0] * k, my = P.push[1] * k, n = Math.max(1, Math.ceil(Math.hypot(mx, my) / 0.08)); for (let i = 0; i < n; i++) settle(P.x + mx / n, P.y + my / n); P.push[0] -= mx; P.push[1] -= my; if (Math.hypot(...P.push) < 0.03) P.push = null; }      // (release 134) thrown back
+    // on Yuna's string (static/draft-3d.js hauls): along the way worked out there, stumbling after it, facing her
+    const hauled = !!P.haul && P.haul.t < P.haul.go; if (P.haul) { const s = P.haul, ox = P.x, oy = P.y; s.t += dt; const k = Math.min(1, s.t / s.go), e = k * k * (3 - 2 * k), w = s.way; pace(w.x0 + (w.x1 - w.x0) * e - P.x, w.y0 + (w.y1 - w.y0) * e - P.y, 1); if (Math.hypot(w.x1 - w.x0, w.y1 - w.y0) > 0.05) P.face = Math.atan2(w.y1 - w.y0, w.x1 - w.x0); s.v = Math.hypot(P.x - ox, P.y - oy); stepCycle(P, s.v, true, dt); s.v /= Math.max(dt, 1e-3); ix = iy = 0; if (k >= 1) P.haul = null; }
     const moving = ix || iy;
     if (moving) {
       const ox = P.x, oy = P.y; P.face = Math.atan2(iy, ix);
@@ -452,9 +442,9 @@
       const s = P.slam; s.t += dt; if (s.t < (s.big ? HIGH : HANG)) P.vz += GRAV * 0.7 * dt; else if (!s.fall) { s.fall = Math.max(10, Math.min(34, P.z / 0.085)); } if (s.fall) P.vz = -s.fall + GRAV * dt;
       if (P.z <= 0 && s.t > 0.05) { P.heavy = s.big ? 0.46 : 0.42; P.slam = null; P.vz = 0; }
     }
-    if ((P.z > 0 || P.vz > 0) && !P.fly) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
+    if (P.z > 0 || P.vz > 0) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
     P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag;
-    P.move = P.z > 0 || P.coil > 0 ? 'jump' : moving ? (runOn() ? 'run' : 'walk') : 'stand';
+    P.move = P.z > 0 || P.coil > 0 ? 'jump' : hauled && P.haul && P.haul.v > 0.6 ? 'run' : moving ? (runOn() ? 'run' : 'walk') : 'stand';
     P.t += dt;
   }
 
@@ -615,12 +605,12 @@
     if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui) { ui.shut(); ui.wait(true); } closeMenu(); opt.match = /^m/.test(where); closeEmos(); stopHeal();
     await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (ui) ui.wait(false); return; }
     endOmni(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
-    const a = where === 'lobby' ? LOBBY_AT : !sp ? [28.5, 33] : sp.sides ? [28.5 + ((sp.i + 1) >> 1) * (sp.i % 2 ? 1.6 : -1.6), sp.t ? 23.5 : 36.5] : [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = !sp ? -Math.PI / 2 : sp.sides ? (sp.t ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, jumped: false });
+    const a = where === 'lobby' ? LOBBY_AT : !sp ? [28.5, 33] : sp.sides ? [28.5 + ((sp.i + 1) >> 1) * (sp.i % 2 ? 1.6 : -1.6), sp.t ? 23.5 : 36.5] : [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = !sp ? -Math.PI / 2 : sp.sides ? (sp.t ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false });
     for (const m of [tags, bars]) { for (const x of m.values()) x.remove(); m.clear(); }
     askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); if (ui) { ui.place(where); ui.wait(false); } if (net) net.moved(); worldLoading = false;
   }
   function onShow(c, greets, names, can, power) {
-    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); document.querySelector('.dg-btns').classList.toggle('yuna', c.id === 'yuna'); if (P.fly) endFly(); powerGo = 0; if (skillGo) { skillGo = 0; showSkill(); } showWait(); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
+    document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); document.querySelector('.dg-btns').classList.toggle('yuna', c.id === 'yuna'); P.cast = null; powerGo = 0; if (skillGo) { skillGo = 0; showSkill(); } showWait(); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
     // (release 125) the samurai has his own sword in his hand: three cuts that follow on from one another; (release 134) and his power
     cuts = power === 'cuts'; P.slam = P.hop = P.step = P.lunge = P.iai = null; P.commit = 0; P.poise = false; letGo = 0; canFight = !!power; arms(); cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
     $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
@@ -643,7 +633,7 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=13').then((m) => {
+    import('/static/draft-net.js?v=14').then((m) => {
       net = m.startNet({ room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
@@ -653,17 +643,18 @@
   const FULL = 100, foe = { hp: FULL, hurtT: 99, show: 0 }, bars = new Map(), myBar = $('dgHealth'), aimEl = $('dgAim');
   P.hp = FULL; P.hurtT = 99; P.down = false;
   // (release 159, the owner) while Kurohime's scythe is out her defense is 30% higher: what reaches her is divided by 1.3
-  const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / 1.3 : u === P && P.omni ? 1 / OMNI.guard : 1) * (u.shield > 0 ? 0.7 : 1);      // (release 178, the owner) and the samurai's half as much again, as long as his second skill goes on
+  const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / 1.3 : u === P && P.omni ? 1 / OMNI.guard : 1);      // (release 178, the owner) and the samurai's half as much again, as long as his second skill goes on
   function hurt(u, d, id) { if (u === P) { if (P.down) return; stopHeal(); } u.hp = Math.max(0, u.hp - d * takes(id) * guard(u)); u.hurtT = 0; }
-  // (the owner, 12 Dec 2026) in Yuna's circle: 12 health a second for her and her own, and 30% less damage, for as long as they stand in it
-  function onMend(k, dt) { const u = k === 'me' ? P : pal; u.shield = 0.25; if (u === pal) pal.calm = 6; if (!u.down && u.hp > 0) u.hp = Math.min(FULL, u.hp + 12 * dt); }
+  // (the owner, 12 Dec 2026) Yuna's angel: `n` health more this moment for whoever she stays by; or, by an enemy, how long and how much of their speed is left
+  function onMend(k, n) { const u = k === 'me' ? P : pal; if (u === pal) pal.calm = 6; if (!u.down && u.hp > 0) u.hp = Math.min(FULL, u.hp + n); }
+  function onDrag(k, secs, left) { const u = k === 'me' ? P : enemy && enemy.st; if (u) { u.drag = secs; u.dragTo = left; } }
   function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
   function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
   function mendMine(dt) { P.hurtT += dt; if (P.hp <= 0) P.down = true; if (P.down && P.hurtT > 2) { P.hp = Math.min(FULL, P.hp + 45 * dt); if (P.hp >= FULL) P.down = false; } }
   // (release 123) the enemy: hits from her
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
-  function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=8').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
+  function startEnemy() { const c = CHARS.find((x) => x.id === 'kaede'); if (c) import('/static/draft-enemy.js?v=9').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
@@ -691,14 +682,14 @@
   function gone(k) { for (const l of [tags, bars]) { const x = l.get(k); if (x) { x.remove(); l.delete(k); } } }
   function stepHealth(dt) {
     if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
-    P.shield = Math.max(0, (P.shield || 0) - dt); pal.shield = Math.max(0, (pal.shield || 0) - dt); mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
+    mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
     const t = view3d.target(); if (t) stepFoe(t, dt); if (t) bar('target', foe, view3d.over(t), t, dt);
     const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', 'Teammate', m, at, 'mate'); }
     const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
     opt.hands = padId != null || atk.id != null; const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
     opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (holds === 'power' || !!FLIES[P.c.id]);
-    aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('out', view3d.outOfReach()); }
+    aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('pal', view3d.onPal()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
   // a name over somebody's head, unless they are too far off or out of sight
   function tagOf(k, name, e, at, more) {
@@ -725,8 +716,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=107');
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
+      const mod = await import('/static/draft-3d.js?v=108');
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit

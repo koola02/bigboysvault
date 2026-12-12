@@ -42,7 +42,7 @@ export function startNet({ room = () => 'field', onChat = () => {}, onNews = () 
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
       if (q.sl !== o.sl) { o.sl = q.sl; o.slowed = !!q.sl; }
-      if (q.g !== o.g) { o.g = q.g; if (q.g) { const sp = /^(attack_power)_([0-9a-z]{3})_([0-9a-z]{3})$/.exec(q.emo), n = (t) => parseInt(t, 36) / 10 - 500; o.greet = sp ? sp[1] : q.emo; o.e.spot = sp ? { x: n(sp[2]), y: n(sp[3]) } : null; /* (Yuna's circle: where she aimed it) */ o.e.from = { x: q.x, y: q.y, f: q.f }; } }
+      if (q.g !== o.g) { o.g = q.g; if (q.g) { const to = /^(attack_power|attack_string)_([hs])_(n?)([0-9a-z]+)$/.exec(q.emo); o.greet = to ? to[1] : q.emo; o.e.to = to ? { heal: to[2] === 'h', n: parseInt(to[4], 36) * (to[3] ? -1 : 1) } : null; /* (Yuna's: whom she sends her string or her angel to, and whether to heal) */ o.e.from = { x: q.x, y: q.y, f: q.f }; } }
       const s = o.s, b = s[s.length - 1];
       if (!b || q.t > b.t) { s.push({ t: q.t, x: q.x, y: q.y, z: q.z, f: q.f, m: q.m === 'walk' ? 'run' : q.m }); if (s.length > 24) s.shift(); }
     }

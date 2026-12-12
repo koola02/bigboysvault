@@ -19,7 +19,7 @@ export const STATS = {
   // (release 166, the owner, 11 Dec 2026: "super abrupt and heavy hitting attacks"; the sun with "high aoe, about 10x of usuke's super attack")
   taurion: as('Fighter', { attack: 6, art: 'Solar Incarnation', hurts: 1, does: 'Burns Everyone In A Huge Ring, Pushes Enemies Back' }),
   felis: as('Assassin', { art: 'Nine Lives Reaping', hurts: 1, gives: 'Drains 10 Health A Second For 5 Seconds', does: 'Slows One Enemy, Then Stuns Them For 2 Seconds · Gives Sora 5 Health A Second And 20% Stronger, Faster Basic Attacks' }),
-  yuna: as('Support', { art: 'Halo Sanctuary', gives: 'Heals 12 Health A Second For 5 Seconds', does: 'She And Teammates In The Light Take 30% Less Damage · Enemies In It Move At Half Speed' }),
+  yuna: as('Support', { art: 'Guardian Angel', gives: 'Heals A Teammate 12 Health A Second For 5 Seconds', does: 'Or Slows An Enemy By 80% For 5 Seconds · Aimed At Nobody, Her Angel Heals Yuna' }),
   reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
   ray: { kind: ['Assassin', 'Attacker'], health: 5, attack: 8, power: 8, defense: 5, speed: 8, art: 'White Thunder Judgment', hurts: 1, does: 'Freezes Enemies For 1 Second' },
 };
@@ -32,7 +32,7 @@ const PLAIN = { attack_scratch: 10, attack_omni: 20 }, OWN = { felis: { attack_p
 // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
 const SKILLED = new Set(['attack_power', 'attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch']);
 // which of a character's three attacks a move is (release 178: the samurai's second is his six slashes; what the button makes when it is held is Taurion's second, and the samurai's basic)
-const SECOND = new Set(['attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch', 'attack_heavy', 'attack_leap2', 'attack_omni', 'attack_wings']);
+const SECOND = new Set(['attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch', 'attack_heavy', 'attack_leap2', 'attack_omni', 'attack_string']);
 const partOf = (id, mv) => (mv === 'attack_power' ? 'power' : SECOND.has(mv) && !(id === 'russguy' && mv !== 'attack_omni') ? 'second' : 'basic');
 // (release 176; the owner, 11 Dec 2026: "add basic attack second attack super attack info in the lobby character menu") each character's three: its
 // name, the move its number is, what it does, and what its number is
@@ -40,7 +40,7 @@ export const ATTACKS = {
   kaede: { basic: ['Bubble Shot', 'attack_aim', 'Fast Shots From Far Away'], second: ['Lotus Laser', 'attack_laser', 'A 5 Second Beam, Strongest Right On Target'], power: ['Eternal Lotus Bloom', 'attack_power', 'Bursts On Everyone Near The Mark'] },
   russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, Hold For One Heavy Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, 50% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
   taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, The Last Hits Twice As Hard'], second: ['Heavy Blow', 'attack_heavy', 'Hold The Attack Button'], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
-  yuna: { basic: ['Twin Shears', 'attack_shear1', 'Two Scissors Fly Out, Cross And Come Back', 'A Touch'], second: ['Angel Wings', 'attack_wings', 'Flies, Steers And Attacks From The Air', '', ['8', 'SECONDS']], power: ['Halo Sanctuary', 'attack_power', 'Heals And Shields Her Side, Slows Enemies', '', ['12', 'HEALTH A SECOND']] },
+  yuna: { basic: ['Twin Shears', 'attack_shear1', 'Two Scissors Fly Out, Cross And Come Back', 'A Touch'], second: ["Angel's Thread", 'attack_string', 'Wraps Around An Enemy, Pulls Them Halfway To Her', '', ['50%', 'CLOSER']], power: ['Guardian Angel', 'attack_power', 'Her Angel Heals A Teammate, Or Slows An Enemy 80%', '', ['12', 'HEALTH A SECOND']] },
   felis: { basic: ['Dark Matter', 'attack_throw1', 'Thrown From Far Away'], second: ['Pounce', 'attack_scratch', 'Leaps At An Enemy And Claws 3 Times', 'A Claw'], power: ['Nine Lives Reaping', 'attack_power', 'Drains 5 Seconds, Stuns, Heals Sora', 'A Second'] },
   reaper: { basic: ['Butcher Knife', 'attack_swing1', 'Two Quick Swings'], second: ['Shadow Scythe', 'attack_reap1', '5 Seconds: Steals Health, Better Defense', 'A Swing'], power: ['Thousand Crow Requiem', 'attack_power', 'Slows Enemies For 3 Seconds'] },
 };
