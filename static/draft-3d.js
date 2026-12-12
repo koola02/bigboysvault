@@ -393,7 +393,7 @@ export function start(ctx) {
     p.shade = shadow(c.size * 0.45, c.size * 0.3); p.root.add(p.shade);
     if (c.model) {
       (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(async ({ scene: s, clips }) => {
-        if (/^(emissary|shade_)/.test(c.id)) s.userData.deepInk = true; if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
+        if (/^(emissary|shade_)/.test(c.id)) s.userData.deepInk = true; if (c.id === 'emissary') s.userData.turning = true; if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
         if (MOODS[c.id] && MOODS[c.id].head) p.head = head.attach(s, await head.load());      // (release 182) the samurai's head is a piece of its own: static/draft-head.js
         const m = fitModel(s, c.size, light ? c.model : ''); if (light) s.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere.clone(); } }); p.model = m; p.body = s; p.root.add(m);
         if (c.id === 'kaede') longAim(THREE, clips);
@@ -620,17 +620,21 @@ export function start(ctx) {
     hipsToo(p); p.since = p.hit && CUTS[p.hit.mv] ? (p.hit.mv === 'attack_poise' ? 0 : p.hit.t) : 9;
   }
   // an ink line that stays behind thin cloth as it moves: drawn in the same place, only a little further from the eye
-  const deep = (f) => { f.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 + 0.022 / max(0.2, length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition;'); }; };
+  const deep = (f, by = 0.022) => { f.customProgramCacheKey = () => 'deep' + by; f.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 + ' + by.toFixed(3) + ' / max(0.2, length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition;'); }; };
   // see-through cloth (the White Emissary's veil): thicker and with a fine line where it turns away from the eye, as it is drawn
   const sheer = (f) => { f.transparent = true; f.depthWrite = false; f.side = THREE.DoubleSide; f.onBeforeCompile = (h) => {
     h.vertexShader = h.vertexShader.replace('void main() {', 'varying vec3 vSheer;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\nvSheer = mvPosition.xyz;');
     h.fragmentShader = h.fragmentShader.replace('void main() {', 'varying vec3 vSheer;\nvoid main() {').replace('#include <opaque_fragment>', 'float tn = 1.0 - abs(dot(normalize(cross(dFdx(vSheer), dFdy(vSheer))), normalize(vSheer))); diffuseColor.a = min(1.0, diffuseColor.a + 0.5 * smoothstep(0.55, 0.98, tn)); outgoingLight = mix(outgoingLight, vec3(0.42, 0.39, 0.47), 0.8 * smoothstep(0.86, 0.98, tn));\n#include <opaque_fragment>'); }; };
+  // (the White Emissary) her drawing turns into a cool shadow towards every edge, which is what makes the cloth round: the same here, by how far it turns from the eye
+  const turning = (f) => { f.onBeforeCompile = (h) => {
+    h.vertexShader = h.vertexShader.replace('void main() {', 'varying vec3 vTurnN, vTurnV;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\nvTurnN = transformedNormal; vTurnV = -mvPosition.xyz;');
+    h.fragmentShader = h.fragmentShader.replace('void main() {', 'varying vec3 vTurnN, vTurnV;\nvoid main() {').replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(1.0), vec3(0.62, 0.66, 0.80), smoothstep(0.5, 0.95, 1.0 - abs(dot(normalize(vTurnN), normalize(vTurnV)))));\n#include <opaque_fragment>'); }; };
   const flats = new Map();
   function flat(root) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (!flats.has(m)) { const f = new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, side: m.side }); if (m.transparent) sheer(f); else if (/Ink/.test(m.name) && root.userData.deepInk) deep(f); flats.set(m, f); }
+      if (!flats.has(m)) { const f = new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, side: m.side }); if (m.transparent) sheer(f); else if (/Ink/.test(m.name) && root.userData.deepInk) deep(f, root.userData.turning ? 0.01 : 0.022); else if (root.userData.turning && o.isSkinnedMesh && m.map && !/^Hands/.test(m.name)) turning(f); flats.set(m, f); }
       o.material = flats.get(m); if (o.material.map) o.material.map.anisotropy = maxAniso;
     });
   }

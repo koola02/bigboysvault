@@ -248,7 +248,7 @@ const PEOPLE: [(&str, &str); 8] = [
 /// The old picture characters (the owner, 12 Dec 2026: "delete the old characters from the menu"): the uploaded trainers leave the library too.
 const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 52;
+const PEOPLE_V: u32 = 53;
 /// The menu pictures go by their own number, so a new picture does not send everybody every model again.
 const FACE_V: u32 = 52;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
