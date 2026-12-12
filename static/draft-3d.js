@@ -27,7 +27,7 @@ import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats, CAT } from '/static/draft-cats.js?v=7';      // (release 135) Sora's (felis)
 import { createFury, FURY } from '/static/draft-fury.js?v=1';      // (release 169) her killer instinct
 import { createBody } from '/static/draft-body.js?v=10';
-import { createHead } from '/static/draft-head.js?v=2';
+import { createHead } from '/static/draft-head.js?v=3';
 // (release 125) the samurai's own sword: how soon the next cut can follow; `stop`: how long the blade bites when it meets somebody (release 151)
 // (release 154, the owner: "they feel light and not masterful enough") longer, so that each cut lands before the next; `push`: how far it throws whoever it meets (map squares)
 const cutOf = (busy, stop = 0.09, push = 0.3) => ({ busy, stop, push }), CUTS = { attack_draw: cutOf(0.42), attack_cut1: cutOf(0.42), attack_cut2: cutOf(0.42), attack_cut3: cutOf(0.44), attack_cut4: cutOf(0.46, 0.12, 0.6), attack_cut5: cutOf(0.8, 0.17, 1.8), attack_dash1: cutOf(0.4, 0.08), attack_dash2: cutOf(0.38, 0.08), attack_dash3: cutOf(0.56, 0.14, 1.3), attack_leap1: cutOf(0.86, 0.14, 2.2), attack_leap2: cutOf(0.9, 0.11, 3), attack_poise: cutOf(0.01, 0), attack_heavy: cutOf(HEAVY.end, 0.05, 2.6), attack_omni: cutOf(4, 0) }, WAITS = { from: 0.2, long: 2.4 }, FALLS = { attack_leap1: 0.355, attack_leap2: 0.462 }, AIRCUT = /^attack_leap/;
@@ -339,8 +339,9 @@ export function start(ctx) {
     const c = e.c, p = { e, c, size: c.size, root: new THREE.Group(), key: '', done: false };
     p.root.add(shadow(c.size * 0.45, c.size * 0.3));
     if (c.model) {
-      (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(({ scene: s, clips }) => {
+      (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(async ({ scene: s, clips }) => {
         if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
+        if (MOODS[c.id] && MOODS[c.id].head) p.head = head.attach(s, await head.load());      // (release 182) the samurai's head is a piece of its own: static/draft-head.js
         const m = fitModel(s, c.size, light ? c.model : ''); if (light) s.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere.clone(); } }); p.model = m; p.body = s; p.root.add(m);
         if (c.id === 'kaede') longAim(THREE, clips);
         p.mixer = new THREE.AnimationMixer(s);
@@ -355,7 +356,7 @@ export function start(ctx) {
           if (p.acts[k] && (once(k) || k === 'land_s' || (/^jump(_s)?$/.test(k) && p.acts.land))) { p.acts[k].setLoop(THREE.LoopOnce, 1); p.acts[k].clampWhenFinished = true; }
         }
         p.over = uppers(s, clips, p.mixer);
-        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] && !light ? moodOf(s, c) : null;      // (release 170: no feelings in the lobby, so the others there don't bring their big sheets of them)
+        p.still = 0; p.lookAt = 3.5; p.bag = []; p.yaw = null; p.mood = MOODS[c.id] && !light ? moodOf(s, c, p) : null;      // (release 170: no feelings in the lobby, so the others there don't bring their big sheets of them)
          under(s, c);
         p.cur = null; p.done = true;
       }).catch((err) => { models.delete(c.model); console.error(err); p.failed = true; });
@@ -393,8 +394,8 @@ export function start(ctx) {
   const DRIFT = [['thinking', 'half', 3.2], ['half', 'half', 2.6], ['surprised', 'u', 1.2], ['thinking', 'u', 2.2]];
   const NO_BLINK = new Set(['laugh', 'joytears', 'crying', 'hurt', 'wink', 'half', 'shut']);
   const moodPics = new Map();
-  function moodOf(root, c) {
-    if (MOODS[c.id].head) { const h = head.ready(root); return h && { u: h.u, names: MOODS[c.id].names, calm: false, head: h, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 }; }
+  function moodOf(root, c, p) {
+    if (MOODS[c.id].head) { const h = p.head; return h && { u: h.u, names: MOODS[c.id].names, calm: false, head: h, now: 'neutral', to: 'neutral', sw: 0, next: 2, t: 0, hold: '', holdT: 0 }; }
     const M = MOODS[c.id], u = { uEyes: { value: 0 }, uMouth: { value: 0 }, uMoods: { value: null } }; if (M.sides) u.uFace = { value: new THREE.Vector4() }; else u.uAt = { value: new THREE.Vector4(...M.at) };
     const url = c.model.replace('.glb', '-moods.webp');
     if (!moodPics.has(url)) moodPics.set(url, new Promise((ok) => { const t = new THREE.TextureLoader().load(url, () => ok(t), undefined, () => { moodPics.delete(url); ok(null); }); t.flipY = false; t.anisotropy = maxAniso; }));
@@ -602,11 +603,11 @@ export function start(ctx) {
       const turned = skill.face(p, dt, p === people[0]), to = Math.atan2(Math.cos(e.face + turned), Math.sin(e.face + turned));
       if (p.yaw == null) p.yaw = to; else { const w = 22, d = -Math.atan2(Math.sin(to - p.yaw), Math.cos(to - p.yaw)), ex = Math.exp(-w * dt), q = ((p.yawV || 0) + w * d) * dt; p.yawV = ((p.yawV || 0) - w * q) * ex; p.yaw += (d + q) * ex - d; }
       p.model.rotation.y = p.yaw;
-      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'yuna') yuna.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.mood && p.mood.head) head.update(p.mood.head); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt);
+      body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'yuna') yuna.before(p); if (p.c.id === 'kaede') kaede.before(p); skill.before(p); basic.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.head) head.update(p.head, stage && stage.p === p ? sCam : camera); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt);
       if (p.c.id === 'reaper') { reaper.update(p, dt, stage && stage.p === p ? sCam : camera, skill.scythe(p)); if (!(stage && stage.p === p)) basic.bag(p, dt, camera); } else if (p.c.id === 'felis') felis.update(p, dt, stage && stage.p === p ? sCam : camera); else if (p.c.id === 'yuna') { yuna.update(p, dt, stage && stage.p === p ? sCam : camera); if (game) angel.update(p, dt); }
     }
   }
-  const head = createHead({ THREE, camera });
+  const head = createHead({ THREE });
   const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw|dash\d|leap\d|heavy|poise|omni)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
   // (release 120) somebody to aim at: stands still, ahead of where the game starts
