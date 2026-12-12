@@ -234,12 +234,13 @@ const PEOPLE: [(&str, &str, u32, [&str; 5]); 12] = [
     ("fogland", "Fogland Schoolboy", 264, ["down", "down-left", "left", "up", "right"]),
     ("celestial", "Celestial Reverie", 274, ["down", "down-left", "left", "up", "right"]),
     ("techwear", "Techwear Heartthrob", 262, ["down", "down-left", "left", "up", "right"]),
-    ("ray", "Ray", 248, ["down", "down-left", "left", "up", "right"]),
+    // (the owner, 12 Dec 2026) Kairi, the mage: he was Ray, a picture; his model made from the owner's streetwear sheet (GPTcode/3d/out/kairi)
+    ("ray", "Kairi", 0, ["down", "none", "none", "none", "none"]),
 ];
 /// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
 const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 36;
+const PEOPLE_V: u32 = 37;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
@@ -251,6 +252,8 @@ const REAPER_STEPS: (f64, f64) = (0.5066, 2.45);
 const FELIS_STEPS: (f64, f64) = (0.4717, 2.35);
 /// Yuna's: a light walk, and a brisk, upright run of her own (3d/out/yuna/anim2/yuna_run.py).
 const YUNA_STEPS: (f64, f64) = (0.4831, 2.2162);
+/// Kairi's (id ray): a loose, quiet walk; a low, fast run, bent forward with his arms trailing (3d/out/kairi/anim/kmotion.py).
+const KAIRI_STEPS: (f64, f64) = (0.4865, 2.1);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
@@ -259,11 +262,12 @@ fn steps(id: &str) -> (f64, f64) {
         "reaper" => REAPER_STEPS,
         "felis" => FELIS_STEPS,
         "yuna" => YUNA_STEPS,
+        "ray" => KAIRI_STEPS,
         _ => KAEDE_STEPS,
     }
 }
 /// Names the game's own people had before release 157; one still kept in the menu shows as the new name.
-const RETIRED: [(&str, &str); 6] = [("kaede", "Kaede Tachibana"), ("russguy", "Russ Guy1"), ("felis", "Felis"), ("reaper", "Mourning Reaper"), ("reaper", "Reaper"), ("felis", "Miss Felis")];
+const RETIRED: [(&str, &str); 7] = [("ray", "Ray"), ("kaede", "Kaede Tachibana"), ("russguy", "Russ Guy1"), ("felis", "Felis"), ("reaper", "Mourning Reaper"), ("reaper", "Reaper"), ("felis", "Miss Felis")];
 /// The names and heights the owner gave the game's own people: `{"kaede":{"name":"Kaede","size":1.25}}`.
 const PEOPLE_KEY: &str = "draft_people";
 
