@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=29';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
-import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=8';      // (release 137)
+import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=9';      // (release 137)
 import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=9';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=8';
 import { createCrows } from '/static/draft-crows.js?v=7';
@@ -175,17 +175,17 @@ export function start(ctx) {
     const p = people[0], h = p && p.hit; if (p) ownBlade(p, h, dt);
     { const m = enemy && enemy.hit; if (m && m.mv === 'attack_palm' && m.t > 0.28 && m.t < 0.6 && !m.did && p) for (const n of ['hand_L', 'hand_R']) { const b = enemy.body.getObjectByName(n); if (b && !m.did && inside(p, b.getWorldPosition(pv), 0.22)) { m.did = true; ctx.onMine(harm(enemy, 'attack_palm')); } } }
     if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, harm(p, 'attack_palm')); } } } }
-    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of foes()) if (inside(q, b.at, 0.14)) { ctx.onHit(q.k, b.d); break; } }
+    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of b.who ? [b.who, ...foes()] : foes()) if (q.done && q.root.parent && inside(q, b.at, q === b.who ? 0.26 : 0.14)) { ctx.onHit(q.k, b.d); break; } }
   }
   // (release 124, the owner: once an attack is released its aim stays where it was, wherever the character goes) the place is fixed as
   // the attack begins; `foot` is the ground there
   const mark = new THREE.Vector3(), aim = (p) => p.aim || (p.aim = aimNow(p));
   function aimNow(p) {
     if (p === people[0] && p.kept) return Object.assign(p.kept.at.clone(), { foot: { ...p.kept.foot } });
-    if (p === people[0]) return Object.assign(mark.clone(), { foot: mark.foot ? { ...mark.foot } : null });
+    if (p === people[0]) return Object.assign(mark.clone(), { foot: mark.foot ? { ...mark.foot } : null, who: mark.who });
     if (p === enemy && people[0]) return Object.assign(new THREE.Vector3().copy(waist(people[0])), { foot: { x: P.x, z: P.y } });
     // (release 134) another player's samurai: at whoever stands where he looked as he began
-    if (p.e.from && (p.c.id === 'russguy' || p.c.id === 'taurion' || (p.hit && p.hit.mv !== 'attack_power'))) { const o = p.e.from, c = Math.cos(o.f), s = Math.sin(o.f); let who = null, far = REACH; for (const q of [people[0], ...foes()]) { if (!q || q === p || !q.done) continue; const dx = q.e.x - o.x, dy = q.e.y - o.y, d = dx * c + dy * s; if (d > 0.4 && d < far && Math.abs(dy * c - dx * s) < 0.6 + d * 0.03) { who = q; far = d; } } if (who) return Object.assign(new THREE.Vector3().copy(waist(who)), { foot: { x: who.e.x, z: who.e.y } }); }
+    if (p.e.from && (p.c.id === 'russguy' || p.c.id === 'taurion' || (p.hit && p.hit.mv !== 'attack_power'))) { const o = p.e.from, c = Math.cos(o.f), s = Math.sin(o.f); let who = null, far = REACH; for (const q of [people[0], ...foes()]) { if (!q || q === p || !q.done) continue; const dx = q.e.x - o.x, dy = q.e.y - o.y, d = dx * c + dy * s; if (d > 0.4 && d < far && Math.abs(dy * c - dx * s) < 0.6 + d * 0.03) { who = q; far = d; } } if (who) return Object.assign(new THREE.Vector3().copy(waist(who)), { foot: { x: who.e.x, z: who.e.y }, who }); }
     const x = p.e.x + Math.cos(p.e.face) * 13, z = p.e.y + Math.sin(p.e.face) * 13; return Object.assign(new THREE.Vector3(x, W.heightAt(x, z), z), { foot: null });
   }
   // (release 137) the basic attacks. Whoever stands near a place: what is thrown sticks in them
@@ -195,7 +195,9 @@ export function start(ctx) {
   // (release 159, the owner) each swing of her scythe that hits gives her 2 health back
   function swung(p, far = ROUND, mv = 'attack_swing1') { let hits = 0; for (const q of p === people[0] ? foes() : [people[0], ...foes()]) if (q && q !== p && q.done && (inRound(q, p, 0, far) || (q === p.lock && inRound(q, p, 0.5, far)))) { basic.struck(q.root); hits++; if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); } if (hits && p === people[0] && /^attack_reap/.test(mv) && ctx.onSteal) ctx.onSteal(STEAL); }
   const STEAL = 2;
-  const basic = createBasic({ onPop: (q) => { if (q && q !== people[0] && !q.reel && q.model) { const x = q.e.x - P.x, z = q.e.y - P.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.09 }; } }, THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: aim(p).clone(), d: harm(p, p.hit.mv) * part }); }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
+  const basic = createBasic({ onPop: (q) => { if (q && q !== people[0] && !q.reel && q.model) { const x = q.e.x - P.x, z = q.e.y - P.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.09 }; } }, THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), onSwing: swung, onShot: (p, wait, part, at, who) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: at || aim(p).clone(), who, d: harm(p, p.hit.mv) * part }); },
+    // whom she throws at: whoever the mark is on, or somebody right in front of her, nearer than the mark can show
+    whom: (p) => { if (p !== people[0]) return aim(p).who || null; if (aim(p).who) return aim(p).who; const x0 = -Math.sin(rig.yaw), z0 = -Math.cos(rig.yaw); let who = null, c = 0.6; for (const q of foes()) { const x = q.e.x - P.x, y = q.e.y - P.y, on = x * x0 + y * z0, off = Math.abs(x * z0 - y * x0) - fat(q); if (on > 0.1 && on < 3.4 && off < c && sees(waist(p), q)) { c = off; who = q; } } return who; }, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   // (release 141) the second skills. Where somebody's laser goes, at this moment
   const look = (p) => { if (p === people[0]) return mark; const o = p.e.from; p.e.from = { x: p.e.x, y: p.e.y, f: p.e.face }; const a = aimNow(p); p.e.from = o; if (!a.foot) a.y += 0.7; return a; };
   // it hurts whoever any part of it touches (releases 143 and 145, the owner's): right on the mark, 30 at once, and then 6 every second; going by, crossed, or

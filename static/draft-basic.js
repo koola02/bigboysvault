@@ -13,7 +13,7 @@ const KNIFE = { seat: [0.09362,-0.29351,0.93403,0.0,0.48493,0.82902,0.2119,0.0,-
 // how far round her the Reaper's bag cuts (the samurai's sword: 1.07)
 export const ROUND = 1.4;      // (release 140, the owner: "Tone down the animation on reapers basic attack and range")
 
-export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, near, bag, onShot, onSwing, onPop, warm }) {
+export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, near, bag, onShot, onSwing, onPop, warm, whom = () => null }) {
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), flats = new Map(), held = new Map(), streaks = [], bits = [], cuts = [];
   const mid = (x) => Math.min(1, Math.max(0, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, rnd = (a, b) => a + Math.random() * (b - a);
   // painted, like the people: its picture, or its own colours, and no light on it
@@ -85,23 +85,28 @@ export function createBasic({ THREE, scene, model, aim, clearTo, drop, land, nea
   function stepFelis(p, dt) {
     if (!shown) { shown = true; if (warm) { const m = ink(); warm([m]); unink(m); } }
     let a = held.get(p); if (!a) { a = { was: -1, ball: null }; held.set(p, a); } const mv = p.hit ? p.hit.mv : '', K = /^attack_throw/.test(mv) ? MOVES[mv] : null, t = K ? p.hit.t : -1, sf = mv === 'attack_throw2' ? '_L' : '_R';
-    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; }
+    if (a.h !== p.hit) { a.h = p.hit; a.was = -1; a.who = K ? whom(p) : null; }
     const on = K && t >= K.take && t < K.fire;
     if (on && palmOf(p, sf, v)) {
       if (!a.ball) { a.ball = ink(0.16); a.pull = 0; } const k = soft(K.take, K.fire, t); a.ball.position.copy(v); a.ball.scale.setScalar(p.size * (0.015 + 0.085 * k)); a.ball.material.uniforms.uT.value += dt;
       a.pull += dt * 70; while (a.pull > 1) { a.pull--; const A = rnd(0, 6.283), B = rnd(-1, 1), r = rnd(0.28, 0.5), c = Math.sqrt(1 - B * B), x = Math.cos(A) * c * r, y = B * r, z = Math.sin(A) * c * r; bit(wisp, v.x + x, v.y + y, v.z + z, -x * 5, -y * 5, -z * 5, 0.18, rnd(0.06, 0.13)); }
     } else if (a.ball) { unink(a.ball); a.ball = null; }
-    if (K && t >= K.fire && a.was < K.fire && palmOf(p, sf, v)) fling(p, v.clone()); a.was = t;
+    if (K && t >= K.fire && a.was < K.fire && palmOf(p, sf, v)) fling(p, v.clone(), a.who); a.was = t;
   }
-  function fling(p, from) {
-    const to = aim(p).clone(), free = clearTo(from, to); if (free < 1) to.lerpVectors(from, to, free); const d = to.clone().sub(from), L = Math.max(0.01, d.length()); d.multiplyScalar(1 / L); const T = Math.max(0.07, L / DARK), side = new THREE.Vector3(-d.z, 0, d.x).normalize(), up = new THREE.Vector3().crossVectors(side, d);
+  // (12 Dec 2026) it goes for whoever the mark was on as she began, where they are now, and bends after them on its way as fast as somebody runs (CHASE, metres a second): it went
+  // to the spot where they had stood, and missed everybody who was walking. A leap or a dash still gets away from it
+  const CHASE = 5.5, AWAY = 2.2, up1 = (who, y) => { const l = who.e.other ? who.e.z || 0 : who.e.up || 0, h = who.size * (who.e.grow || 1); return Math.max(l + h * 0.35, Math.min(l + h * 0.8, y)); }, there = (who) => !!(who && who.done && who.root.parent);
+  function fling(p, from, who = null) {
+    const to = aim(p).clone(); if (there(who) && (aim(p).who !== who || Math.hypot(who.e.x - to.x, who.e.y - to.z) < AWAY)) to.set(who.e.x, up1(who, to.y), who.e.y); else who = null; const free = clearTo(from, to); if (free < 1) { to.lerpVectors(from, to, free); who = null; } const d = to.clone().sub(from), L = Math.max(0.01, d.length()); d.multiplyScalar(1 / L); const T = Math.max(0.07, L / DARK), side = new THREE.Vector3(-d.z, 0, d.x).normalize(), up = new THREE.Vector3().crossVectors(side, d);
     const tail = new THREE.Mesh(tailGeo, new THREE.MeshBasicMaterial({ color: 0x1a0430, transparent: true, opacity: 0.62, depthWrite: false })); tail.renderOrder = 8; tail.frustumCulled = false; tail.visible = false; tail.quaternion.setFromUnitVectors(UP1, d); scene.add(tail);
-    blobs.push({ m: ink(0.13), glow: sprite(halo, 9), little: [0, 1, 2, 3].map((n) => ({ m: ink(0.2), a: n * 1.571 + rnd(-0.4, 0.4), r: rnd(0.2, 0.32), s: rnd(0.035, 0.075), lag: 0.12 + n * 0.11 })), tail, from, to, d, side, up, L, T, t: 0, spit: 0, turn: Math.random() < 0.5 ? 10 : -10 }); if (onShot && free >= 1) onShot(p, T, 1);
+    blobs.push({ m: ink(0.13), glow: sprite(halo, 9), little: [0, 1, 2, 3].map((n) => ({ m: ink(0.2), a: n * 1.571 + rnd(-0.4, 0.4), r: rnd(0.2, 0.32), s: rnd(0.035, 0.075), lag: 0.12 + n * 0.11 })), tail, from, to, who, d, side, up, L, T, t: 0, spit: 0, turn: Math.random() < 0.5 ? 10 : -10 }); if (onShot && free >= 1) onShot(p, T, 1, to, who);
     grow(loop, from.x, from.y, from.z, 0.1, 0.62, 0.15); for (let n = 0; n < 7; n++) bit(wisp, from.x, from.y, from.z, d.x * rnd(0.5, 2.4) + rnd(-0.8, 0.8), rnd(-0.3, 0.9), d.z * rnd(0.5, 2.4) + rnd(-0.8, 0.8), rnd(0.2, 0.36), rnd(0.12, 0.24));
   }
   function stepBlobs(dt) {
     for (let i = blobs.length - 1; i >= 0; i--) {
-      const a = blobs[i]; a.t += dt; const far = Math.min(a.L, a.t * a.L / a.T), k = mid(far / 1.1), down = (o) => drop(o.x, o.z) * k; a.m.material.uniforms.uT.value += dt;
+      const a = blobs[i]; a.t += dt;
+      if (a.who && there(a.who)) { const e = a.who.e, x = e.x - a.to.x, z = e.y - a.to.z, l = Math.hypot(x, z), k = l > 1e-4 ? Math.min(1, (CHASE * dt) / l) : 0; a.to.x += x * k; a.to.z += z * k; a.to.y += (up1(a.who, a.to.y) - a.to.y) * Math.min(1, dt * 12); a.d.copy(a.to).sub(a.from); a.L = Math.max(0.01, a.d.length()); a.d.multiplyScalar(1 / a.L); a.tail.quaternion.setFromUnitVectors(UP1, a.d); }
+      const far = Math.min(a.L, a.t * a.L / a.T), k = mid(far / 1.1), down = (o) => drop(o.x, o.z) * k; a.m.material.uniforms.uT.value += dt;
       if (a.t >= a.T) {
         const x = a.to.x, z = a.to.z, y = a.to.y - drop(x, z), who = near(a.to); bursts.push({ m: a.m, x, y, z, t: 0, who }); unink2(a); blobs.splice(i, 1); if (who && onPop) onPop(who);
         for (let n = 0; n < 12; n++) { const A = (n / 12) * 6.283, r = who ? 0.7 : 0.5; bit(wisp, x + a.side.x * Math.cos(A) * r, y + Math.sin(A) * r, z + a.side.z * Math.cos(A) * r, -a.side.x * Math.cos(A) * r * 7, -Math.sin(A) * r * 7, -a.side.z * Math.cos(A) * r * 7, 0.13, rnd(0.16, 0.28)); } grow(loop, x, y, z, 1.1, 0.1, 0.13); continue;
