@@ -7,14 +7,14 @@
 <meta name="theme-color" content="#0d1220">
 <title>Vault War · Vault Arcade</title>
 <link rel="stylesheet" href="/static/draft-game.css?v=40">
-<link rel="stylesheet" href="/static/draft-lobby.css?v=6">
+<link rel="stylesheet" href="/static/draft-lobby.css?v=7">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
 {#- The Draft Game (release 65, src/draft.rs): admins only. A test bed for everything in the library on Game Access:
     the characters' looks and animations, buildings, trees, props and grounds, in 3D (only, since
     release 67): static/draft-game.js (controls, world, people) and static/draft-3d.js (the 3D World)). -#}
-<div class="dg" id="dg" data-lib="{{ data }}"{% if admin %} data-admin{% endif %}>
+<div class="dg" id="dg" data-lib="{{ data }}" data-files="{{ files }}"{% if admin %} data-admin{% endif %}>
   <div class="dg-3d" id="dg3d"></div>
 
   <div class="dg-top">
@@ -67,6 +67,6 @@
     </div>
   </div>
 </div>
-<script src="/static/draft-game.js?v=124"></script>
+<script src="/static/draft-game.js?v=125"></script>
 </body>
 </html>

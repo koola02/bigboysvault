@@ -643,7 +643,7 @@
     endOmni(); endVolt(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
     const a = where === 'lobby' ? LOBBY_AT : !sp ? [28.5, 33] : sp.sides ? [28.5 + ((sp.i + 1) >> 1) * (sp.i % 2 ? 1.6 : -1.6), sp.t ? 23.5 : 36.5] : [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = !sp ? -Math.PI / 2 : sp.sides ? (sp.t ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false });
     for (const m of [tags, bars]) { for (const x of m.values()) x.remove(); m.clear(); }
-    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); if (ui) { ui.place(where); ui.wait(false); } if (net) net.moved(); worldLoading = false;
+    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); if (ui) { ui.place(where); ui.wait(false); } if (net) net.moved(); worldLoading = false; if (more) more.where();
   }
   function onShow(c, greets, names, can, power) {
     document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); document.querySelector('.dg-btns').classList.toggle('yuna', c.id === 'yuna'); document.querySelector('.dg-btns').classList.toggle('emissary', c.id === 'emissary'); document.querySelector('.dg-btns').classList.toggle('volt', c.id === 'ray'); P.orbs = 0; P.charge = P.beam = null; P.cast = null; powerGo = 0; if (skillGo) { skillGo = 0; showSkill(); } showWait(); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
@@ -754,7 +754,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const mod = await import('/static/draft-3d.js?v=119');
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=119'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
@@ -762,9 +762,13 @@
     const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; worldLoading = true;
     hint.textContent = 'Loading';
     await view3d.worldReady;
-    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } startTogether(); if (!inLobby()) startEnemy(); if (ui) { ui.place(place); ui.wait(false); }
+    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } startTogether(); if (!inLobby()) startEnemy(); if (ui) { ui.place(place); ui.wait(false); } getMore();
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
+
+  // (12 Dec 2026) everything else the game may need, fetched quietly while they are in the lobby, with a bar that says how far it is: static/draft-fetch.js
+  let more = null, fetcher = null;
+  function getMore() { if (fetcher) fetcher.createFetch({ root: dgEl, CHARS, me: () => me, place: () => place }).then((m) => { more = m; if (m) m.where(); }).catch((err) => console.error(err)); }
 
   // ------------------------------------------------------------------ the loop
   let last = performance.now(), worldLoading = false;
@@ -785,5 +789,5 @@
   import('/static/draft-lobby-ui.js?v=4').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
-  window.__dg = { go, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { go, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

@@ -1,0 +1,74 @@
+// The lobby's download bar (12 Dec 2026; the owner: "for the game add a progress bar indicator in the lobby to show the game is still downloading the resources percentage bar. it
+// shouldnt stop the game but just appear in the lobby in real time"; "does that include resource per character?"). Once the lobby is up, everything else the game may need (the battle
+// map, every character, the Emissary's shadows) is fetched quietly by static/draft-fetch-worker.js, and the bar says how much of it all has come, and what is coming now. The sizes are
+// the server's (src/draft.rs, file_sizes), true at every release. It is all kept in a store of the game's own on this device (a browser's ordinary one refuses files as big as Kairi's, and would fetch them again every time), and the game
+// takes its models from there, each under a fingerprint of what is in it (the server's too): after a release only what has really changed is fetched again, whatever its number (?v=).
+//
+// What isn't a character's own file: [whose it is, the folder's files, the folder's V in its own module]. src/draft.rs has a test that these numbers are the modules' own.
+export const EXTRA = [
+  ['map', '/static/draft-rocky/', 1, ['rocky.bin', 'heights.bin', 'map.webp', 'codex.webp', 'cracks.webp', 'mine.webp']],
+  ['map', '/static/draft-grass/', 1, ['ground.webp', 'pieces.bin', 'pieces.webp']],
+  ['map', '/static/draft-backdrop/', 2, ['alps1.webp', 'alps2.webp']],
+  ['reaper', '/static/draft-skill/', 1, ['scythe.glb']],
+  ['reaper', '/static/draft-crows/', 1, ['omen.webp', 'circle.webp']],
+  ['russguy', '/static/draft-swords/', 1, ['enso.webp', 'cracks.webp', 'blade.glb']],
+  ['felis', '/static/draft-cats/', 3, ['cats_black.bin', 'bloom.webp', 'fur_black.webp', 'ring_black.webp']],
+];
+const HEAD = { who: 'russguy', v: 3, files: ['russguy-head.bin.gz', 'russguy-head1.webp', 'russguy-head2.webp'] };      // (static/draft-head.js)
+const STORE = 'vault-war', PEOPLE = '/static/draft-people/', BIG = /\.(glb|bin|gz)$/;      // (BIG: what the game fetches by itself; its pictures go the browser's own way)
+let FILES = {}; try { FILES = JSON.parse(document.getElementById('dg').dataset.files || '{}'); } catch (_) { /* none: everything as before */ }
+const pathOf = (u) => u.replace(location.origin, '').split('?')[0], keyOf = (path) => `${path}?is=${FILES[path][1]}`;
+
+// ------------------------------------------------------------------ the game's own files, from the store when they are there: in place before the game asks for anything
+const real = window.fetch.bind(window), store = window.caches && !(navigator.connection && navigator.connection.saveData) ? caches.open(STORE).catch(() => null) : null, putting = new Set();
+let coming = null;      // (url) => a promise, while the downloads are running: true once that file is in the store
+const inStore = async (u) => { const b = await store; return (b && await b.match(keyOf(pathOf(u))).catch(() => null)) || null; };
+if (store) window.fetch = async (what, how) => {
+  const u = String((what && what.url) || what).replace(location.origin, ''), path = pathOf(u); if (!BIG.test(path) || !FILES[path] || (how && how.method && how.method !== 'GET')) return real(what, how);
+  let r = await inStore(u); if (r) return r;
+  if (coming) { const c = coming(u); if (c && await c) { r = await inStore(u); if (r) return r; } return real(what, how); }
+  r = await real(what, how); if (r.ok) { const b = await store; if (b) { const p = b.put(keyOf(path), r.clone()).catch(() => null).finally(() => putting.delete(p)); putting.add(p); } } return r;      // (before the lobby is up: kept as it comes)
+};
+
+export async function createFetch({ root, CHARS, me, place }) {
+  const box = await store; if (!box || !window.Worker) return null;      // (no store, or somebody saving their data: each thing comes when it is needed, as before)
+  await Promise.race([Promise.allSettled([...putting]), new Promise((ok) => setTimeout(ok, 5000))]);
+  // ---------------------------------------------------------------- everything there is, in the order it comes: the map, whoever is being played, the others, the shadows
+  const all = [], had = new Set(), add = (who, u) => { const path = pathOf(u); if (FILES[path] && !had.has(u)) { had.add(u); all.push({ who, u, key: keyOf(path), size: FILES[path][0], got: 0, done: false }); } };
+  const extra = (who) => { for (const [w, dir, v, files] of EXTRA) if (w === who) for (const f of files) add(who, `${dir}${f}?v=${v}`); if (who === HEAD.who) for (const f of HEAD.files) add(who, `${PEOPLE}${f}?v=${HEAD.v}`); };
+  extra('map'); const mine = me(); let v = '';
+  for (const c of [mine, ...CHARS.filter((c) => c !== mine)]) { if (!c.model) continue; add(c.id, c.model); const m = /\?v=\w+$/.exec(c.model); if (c.model.startsWith(PEOPLE) && m) { v = m[0]; add(c.id, c.model.replace('.glb', '-moods.webp')); } extra(c.id); }
+  if (v) for (const f of Object.keys(FILES)) if (f.startsWith(`${PEOPLE}shade_`) && f.endsWith('.glb')) add('emissary', f + v);
+  const total = all.reduce((a, x) => a + x.size, 0), by = new Map(all.map((x) => [x.u, x])); if (!total) return null;
+  // ---------------------------------------------------------------- what is in the store already; what an older release left there goes
+  const got = (x) => { x.done = true; x.got = x.size; };
+  const keys = new Map(all.map((x) => [x.key, x])); for (const q of await box.keys()) { const k = q.url.replace(location.origin, ''), path = pathOf(k); if (keys.has(k)) got(keys.get(k)); else if (!FILES[path] || keyOf(path) !== k) box.delete(q); }
+  const left = all.filter((x) => !x.done); if (!left.length) return null;
+  const here = new Set(performance.getEntriesByType('resource').map((e) => e.name.replace(location.origin, '')));
+  // ---------------------------------------------------------------- the bar
+  const bar = document.createElement('div'); bar.className = 'dl-load'; bar.hidden = true; bar.innerHTML = '<span></span><b></b><i role="progressbar" aria-label="Game Download" aria-valuemin="0" aria-valuemax="100"><u></u></i>'; root.append(bar);
+  const [what, num, track] = bar.children, fill = track.firstChild; let pct = 0, over = false, lost = false, shown = '', now = left[0]; const asked = new Map();      // (asked: the files the game is waiting for)
+  const nameOf = (who) => { if (who === 'map') return 'Battle Map'; const c = CHARS.find((x) => x.id === who); return c ? c.name : ''; };
+  function draw() {
+    const sum = all.reduce((a, x) => a + (x.done ? x.size : Math.min(x.got, x.size)), 0); pct = over ? 100 : Math.max(pct, Math.min(99, Math.floor((sum / total) * 100)));
+    const t = over ? 'All Downloaded' : lost ? 'Waiting For Internet' : `Downloading ${nameOf(now.who)}`, k = `${pct}|${t}`; if (k === shown) return; shown = k;
+    what.textContent = t; num.textContent = `${pct}%`; fill.style.transform = `scaleX(${pct / 100})`; track.setAttribute('aria-valuenow', pct);
+  }
+  const look = () => { bar.hidden = place() !== 'lobby'; }, answer = (u, ok) => { const a = asked.get(u); if (a) { asked.delete(u); a.ok(ok); } };
+  const work = new Worker('/static/draft-fetch-worker.js?v=1');
+  function stop() { over = true; coming = null; work.terminate(); for (const u of [...asked.keys()]) answer(u, false); }
+  function finish() { stop(); draw(); setTimeout(() => { bar.classList.add('bye'); setTimeout(() => bar.remove(), 500); }, 2500); }
+  work.onerror = () => { stop(); bar.remove(); };
+  work.onmessage = ({ data: { u, got: n, state } }) => {
+    const x = by.get(u); if (!x || over) return; if (state === 'full') { stop(); bar.remove(); return; }
+    if (state === 'lost') { lost = true; x.got = 0; answer(u, false); } else { if (n || state === 'done' || state === 'gone') lost = false; x.got = n; }
+    if (state === 'done' || state === 'gone') { got(x); answer(u, state === 'done'); } const open = all.filter((y) => !y.done); if (!open.length) { finish(); return; }
+    if (asked.has(u)) now = x; else if (now.done || (state === 'begun' && !now.got)) now = open.find((y) => y.got) || open.find((y) => y.u === u) || open[0]; draw();
+  };
+  // the game asks for a file that is still to come: it is fetched at once, once, and handed over
+  coming = (u) => { const x = by.get(u); if (!x || x.done || over) return null; let a = asked.get(u); if (!a) { a = {}; a.p = new Promise((ok) => { a.ok = ok; }); asked.set(u, a); work.postMessage({ now: u }); } return a.p; };
+  // where the player is: nothing new is begun in a battle
+  const where = () => { if (!over) work.postMessage({ going: place() === 'lobby' }); look(); };
+  draw(); work.postMessage({ list: left.map((x) => x.u), keys: Object.fromEntries(left.map((x) => [x.u, x.key])), here: left.filter((x) => here.has(x.u) || !BIG.test(pathOf(x.u))).map((x) => x.u) }); where();
+  return { where, state: () => ({ pct, over, lost, all: all.map((x) => [x.u, x.size, x.got, x.done]) }) };
+}

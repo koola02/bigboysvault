@@ -1373,6 +1373,7 @@ async fn main() {
     ops::mark_started();
 
     let addr = format!("{host}:{port}");
+    std::thread::spawn(draft::file_sizes);      // the game's files are read once, before anybody asks for them
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("bind");
     println!("Big Boys Vault listening on http://{addr}");
     axum::serve(listener, router)

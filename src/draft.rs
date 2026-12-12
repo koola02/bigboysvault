@@ -375,6 +375,47 @@ pub async fn person(State(app): State<App>, h: HeaderMap, Json(body): Json<Perso
     Ok(ok(json!({ "ok": true, "name": p.name, "size": p.size, "stats": p.stats })))
 }
 
+/// The game's files over 20 KB (`static/draft-*/`): how big each is and a fingerprint of what is in it, as
+/// `{"/static/draft-people/kaede.glb": [5386060, "1f3a..."], ...}`. Read once, from the files themselves, so the download bar is
+/// right at every release, and a player fetches again only what has really changed (static/draft-fetch.js).
+pub fn file_sizes() -> String {
+    static SIZES: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SIZES.get_or_init(|| serde_json::to_string(&sizes_in("static")).unwrap_or_else(|_| "{}".into())).clone()
+}
+
+fn sizes_in(root: &str) -> std::collections::BTreeMap<String, (u64, String)> {
+    let mut out = std::collections::BTreeMap::new();
+    for d in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let dir = d.file_name().to_string_lossy().into_owned();
+        if !dir.starts_with("draft-") || !d.path().is_dir() {
+            continue;
+        }
+        for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
+            let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+            if len >= 20_000 {
+                if let Ok(print) = fingerprint(&f.path()) {
+                    out.insert(format!("/static/{dir}/{}", f.file_name().to_string_lossy()), (len, print));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn fingerprint(path: &std::path::Path) -> std::io::Result<String> {
+    use sha2::Digest;
+    use std::io::Read;
+    let (mut f, mut h, mut buf) = (std::fs::File::open(path)?, sha2::Sha256::new(), vec![0u8; 65_536]);
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect())
+}
+
 fn data_attr(lib: &Library) -> String {
     serde_json::to_string(lib).unwrap_or_else(|_| "{}".into())
 }
@@ -419,6 +460,8 @@ pub async fn arcade(State(app): State<App>) -> Res {
 #[template(path = "draft_game.html")]
 struct DraftPage {
     data: String,
+    /// How many bytes each of the game's bigger files is, for the lobby's download bar (static/draft-fetch.js).
+    files: String,
     /// May change the characters' names and heights.
     admin: bool,
 }
@@ -448,7 +491,7 @@ pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
         return gate(&app, "signin", String::new(), "").await;
     }
     let data = with_db(&app, |c| Ok(data_attr(&roster(c)?))).await?;
-    let mut res = html(render(DraftPage { data, admin })?);
+    let mut res = html(render(DraftPage { data, files: file_sizes(), admin })?);
     res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
     Ok(res)
 }
@@ -583,6 +626,38 @@ mod tests {
     }
 
     /// Release 101: the game's own people, and the names and heights given in the game's menu.
+    /// The lobby's download bar fetches files ahead of the game (static/draft-fetch.js): they must be there, and under the very
+    /// version number the game's own module asks for, or they would be downloaded twice. If this fails after you raised a module's
+    /// `V`, raise the same number in static/draft-fetch.js (and its `?v=` in static/draft-game.js).
+    #[test]
+    fn the_download_bar_fetches_what_the_game_asks_for() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |f: &str| std::fs::read_to_string(root.join("static").join(f)).unwrap();
+        let sizes = sizes_in(root.join("static").to_str().unwrap());
+        let version = |module: &str| -> u32 {
+            let js = read(&format!("{module}.js"));
+            let line = js.lines().find(|l| l.starts_with("const ") && l.contains(" V = ")).unwrap_or_else(|| panic!("{module} has no V"));
+            line.split(" V = ").nth(1).unwrap().chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap()
+        };
+        let list = read("draft-fetch.js");
+        let mut seen = 0;
+        for line in list.lines().filter(|l| l.contains("'/static/draft-") && l.trim_start().starts_with("['")) {
+            let dir = line.split("'/static/").nth(1).unwrap().split("/'").next().unwrap();
+            let rest = line.split("/', ").nth(1).unwrap();
+            let v: u32 = rest.split(',').next().unwrap().trim().parse().unwrap();
+            assert_eq!(v, version(dir), "{dir}: its V and the one in draft-fetch.js differ");
+            for f in rest.split('[').nth(1).unwrap().split(']').next().unwrap().split(", ") {
+                let path = format!("/static/{dir}/{}", f.trim_matches('\''));
+                assert!(sizes.contains_key(&path), "{path}");
+                seen += 1;
+            }
+        }
+        assert!(seen > 15, "{seen}");
+        let head = list.lines().find(|l| l.starts_with("const HEAD")).unwrap();
+        assert!(head.contains(&format!("v: {},", version("draft-head"))), "the samurai's head: its V and the one in draft-fetch.js differ");
+        assert!(sizes.contains_key("/static/draft-people/russguy-head.bin.gz") && sizes["/static/draft-people/kaede.glb"].0 > 1_000_000);
+    }
+
     #[test]
     fn people_and_their_names_and_heights() {
         let c = rusqlite::Connection::open_in_memory().unwrap();
