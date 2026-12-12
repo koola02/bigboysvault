@@ -238,7 +238,7 @@ const PEOPLE: [(&str, &str); 8] = [
 /// The old picture characters (the owner, 12 Dec 2026: "delete the old characters from the menu"): the uploaded trainers leave the library too.
 const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 50;
+const PEOPLE_V: u32 = 51;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
