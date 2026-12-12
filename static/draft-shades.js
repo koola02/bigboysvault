@@ -5,6 +5,7 @@
 //   her super: all four at once, 90 health each, hitting a little harder, on their own for 10 seconds; meanwhile her fan is bigger, darker and hits harder.
 // Each player's game moves its own shadows and says where they are (static/draft-net.js); the others' games show them, and say when they hit one.
 const WHO = 'emissary', TAU = Math.PI * 2;
+const FAR = 22;      // the furthest her fan goes
 export const THROW = { attack_fan: { fire: 0.38, busy: 0.9, hits: 5, mark: 10 } };
 export const CALL = { at: 0.5, busy: 0.85, secs: 7, hp: 80 }, ALL = { at: 0.75, busy: 1.35, secs: 10, hp: 90, more: 1.2, fan: 1.6 };
 // her four shadows. run: map squares a second; reach: how near it must come; hits: [seconds into the move, damage, how far it reaches, how wide (radians, 7: all round)]; rest: between attacks.
@@ -19,18 +20,26 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   const V = () => new THREE.Vector3(), v = V(), u = V(), mid = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), soft = (a, b, x) => { x = mid((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a);
   const pic = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   // ------------------------------------------------------------------ smoke: all of it one drawing, however many puffs there are
-  const PUFF = pic(128, (x, n) => { x.translate(n / 2, n / 2); for (let i = 0; i < 26; i++) { const a = (i * 2.399) % TAU, r = Math.sqrt(i / 26) * 34, s = 26 - r * 0.28, X = Math.cos(a) * r, Y = Math.sin(a) * r, g = x.createRadialGradient(X, Y, 0, X, Y, s); g.addColorStop(0, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(X, Y, s, 0, 7); x.fill(); } });
+  // four wisps in one picture: strands that curl round one another and thin out at both ends, over a faint haze
+  const PUFF = pic(512, (x) => {
+    let sd = 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, dot = (X, Y, r, al) => { const g = x.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, `rgba(255,255,255,${al})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); };
+    for (let q = 0; q < 4; q++) {
+      x.save(); x.beginPath(); x.rect((q % 2) * 256, (q >> 1) * 256, 256, 256); x.clip(); x.translate((q % 2) * 256 + 128, (q >> 1) * 256 + 128); const way = q % 2 ? 1 : -1; for (let i = 0; i < 9; i++) dot((R() - 0.5) * 90, (R() - 0.5) * 70, 50 + R() * 24, 0.10);
+      for (let n = 0; n < 18; n++) { const h0 = q * 1.5, o = (R() - 0.5) * 92, b0 = 46 + R() * 34; let h = h0 - way * (0.35 + R() * 0.5), X = -Math.cos(h0) * b0 - Math.sin(h0) * o, Y = -Math.sin(h0) * b0 + Math.cos(h0) * o, bend = way * (0.006 + R() * 0.016), len = 60 + R() * 60, w = 4 + R() * 13, al = 0.035 + R() * 0.07; for (let i = 0; i < len; i++) { const k = i / len, f = Math.sin(k * Math.PI) ** 0.8; h += bend * (1 + k * 2.4) + Math.sin(i * 0.13 + n) * 0.012; X += Math.cos(h) * 1.9; Y += Math.sin(h) * 1.9; if (X * X + Y * Y > 13200) break; dot(X, Y, 1.5 + w * f, al * f); } }
+      x.restore();
+    }
+  });
   const MAX = 420, puffs = [], cloud = (() => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('a', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); g.setAttribute('c', new THREE.BufferAttribute(new Float32Array(MAX * 3), 3)); g.setDrawRange(0, 0);
     const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { tx: { value: PUFF }, uH: { value: 800 } },
-      vertexShader: 'attribute vec3 a, c; uniform float uH; varying vec3 vC; varying vec2 vA; void main() { vC = c; vA = a.yz; vec4 q = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * q; gl_PointSize = min(512.0, a.x * uH * projectionMatrix[1][1] * 0.5 / max(0.2, -q.z)); vA.x *= smoothstep(0.5, 1.6, -q.z); }',
-      fragmentShader: 'uniform sampler2D tx; varying vec3 vC; varying vec2 vA; void main() { vec2 p = gl_PointCoord - 0.5; float s = sin(vA.y), k = cos(vA.y); p = mat2(k, -s, s, k) * p; if (dot(p, p) > 0.25) discard; gl_FragColor = vec4(vC, texture2D(tx, p + 0.5).a * vA.x);\n#include <colorspace_fragment>\n }' })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; })();
+      vertexShader: 'attribute vec3 a, c; uniform float uH; varying vec3 vC; varying vec2 vA; void main() { vC = c; vA = a.yz; vec4 q = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * q; vec4 w = q; w.z += a.x * 0.22; w = projectionMatrix * w; gl_Position.z = w.z / w.w * gl_Position.w; gl_PointSize = min(512.0, a.x * uH * projectionMatrix[1][1] * 0.5 / max(0.2, -q.z)); vA.x *= smoothstep(0.5, 1.6, -q.z); }',
+      fragmentShader: 'uniform sampler2D tx; varying vec3 vC; varying vec2 vA; void main() { vec2 p = gl_PointCoord - 0.5; float q = floor(vA.y / 8.0 + 0.5), t = vA.y - q * 8.0, s = sin(t), k = cos(t); p = mat2(k, -s, s, k) * p; if (dot(p, p) > 0.24) discard; gl_FragColor = vec4(vC, texture2D(tx, (p + 0.5 + vec2(mod(q, 2.0), floor(q / 2.0))) * 0.5).a * vA.x);\n#include <colorspace_fragment>\n }' })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); return m; })();
   const INK = new THREE.Color(0x0d0a14), PLUM = new THREE.Color(0x2a1640), ASH = new THREE.Color(0x3a3746), GLARE = new THREE.Color(0x9a5cff), tint = new THREE.Color();
-  function puff(x, y, z, vx, vy, vz, T, size, o = {}) { if (puffs.length >= MAX) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, T, t: 0, size, to: size * 2.2, a: 0.75, c: INK, drag: 1.6, turn: rnd(-1, 1), r: rnd(0, 6.28), ...o }); }
+  function puff(x, y, z, vx, vy, vz, T, size, o = {}) { if (puffs.length >= MAX) puffs.shift(); puffs.push({ x, y, z, vx, vy, vz, T, t: 0, size, to: size * 2.2, a: 0.75, c: INK, drag: 1.6, turn: rnd(-1, 1), r: rnd(0, 6.28), q: Math.floor(Math.random() * 4), ...o }); }
   function stepPuffs(dt) {
     const g = cloud.geometry, P = g.attributes.position.array, A = g.attributes.a.array, C = g.attributes.c.array; let n = 0;
     for (let i = puffs.length - 1; i >= 0; i--) if ((puffs[i].t += dt) >= puffs[i].T) puffs.splice(i, 1);
-    for (const b of puffs) { const d = Math.exp(-b.drag * dt), k = b.t / b.T, i = n++ * 3; b.vx *= d; b.vy *= d; b.vz *= d; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r += b.turn * dt; P[i] = b.x; P[i + 1] = b.y; P[i + 2] = b.z; A[i] = mix(b.size, b.to, 1 - (1 - k) ** 2); A[i + 1] = b.a * mid(k * 7) * (1 - k) ** 1.3; A[i + 2] = b.r; C[i] = b.c.r; C[i + 1] = b.c.g; C[i + 2] = b.c.b; }
+    for (const b of puffs) { const d = Math.exp(-b.drag * dt), k = b.t / b.T, i = n++ * 3; b.vx *= d; b.vy *= d; b.vz *= d; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r += b.turn * dt; P[i] = b.x; P[i + 1] = b.y; P[i + 2] = b.z; A[i] = mix(b.size, b.to, 1 - (1 - k) ** 2); A[i + 1] = b.a * mid(k * 7) * (1 - k) ** 1.3; A[i + 2] = b.q * 8 + Math.atan2(Math.sin(b.r), Math.cos(b.r)); C[i] = b.c.r; C[i + 1] = b.c.g; C[i + 2] = b.c.b; }
     g.setDrawRange(0, n); for (const q of ['position', 'a', 'c']) g.attributes[q].needsUpdate = true; cloud.material.uniforms.uH.value = renderer.domElement.height; cloud.visible = n > 0;
   }
   const ring = (x, y, z, n, out, up, size, o) => { for (let i = 0; i < n; i++) { const A = (i / n) * TAU + rnd(-0.2, 0.2), f = out * rnd(0.6, 1); puff(x + Math.cos(A) * 0.15, y + rnd(0, 0.2), z + Math.sin(A) * 0.15, Math.cos(A) * f, rnd(0.2, 1) * up, Math.sin(A) * f, rnd(0.7, 1.4), size * rnd(0.7, 1.2), o); } };
@@ -66,8 +75,8 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   function palm(p, out) { const b = p.fanM || p.body.getObjectByName('hand_R'); if (!b) return waist(p, out); b.updateWorldMatrix(true, false); return b.getWorldPosition(out); }
   function toss(p) {
     const K = THROW[p.hit.mv], from = V(), m = aim(p), to = V().copy(m), f = m.foot, dark = strong(p); palm(p, from); to.y = Math.max(to.y, (f ? land(f.x, f.z) : -1e9) + 0.6);
-    const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = Math.max(L, 2.4); if (L < l) { to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
-    const wide = mid(l * 0.24, 0.8, 2.4), T = mid((l * 2 + wide * 2.6) / 18, 0.7, 2.2); of(p).out++;
+    const dx = to.x - from.x, dz = to.z - from.z, L = Math.hypot(dx, dz) || 0.01, l = mid(L, 2.4, FAR); if (L !== l) { if (L > l) to.y = from.y; to.x = from.x + (dx / L) * l; to.z = from.z + (dz / L) * l; }
+    const wide = mid(l * 0.2, 0.7, 1.7), T = mid((l * 2 + wide * 2.6) / 18, 0.7, 2.2); of(p).out++;
     flying.push({ p, g: bigFan(p, dark), r: ribbon(dark ? GLARE : new THREE.Color(0xf4f6ff), dark ? INK : new THREE.Color(0x8d93a8), dark ? 0.9 : 0.6), dark, size: p.size * (dark ? 1.35 : 0.85), from, to, dx: dx / L, dz: dz / L, wide, T, t: 0, pos: from.clone(), was: from.clone(), hits: new Map(), marked: new Set(), back: null, a: 0, K }); onNoise(dark ? 'swing_heavy_1' : 'swing_light_2', from.x, from.z, 0.9);
   }
   const home = V(), side = V(), e1 = V(), e2 = V();
