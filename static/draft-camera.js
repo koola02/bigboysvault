@@ -68,7 +68,7 @@ export function createCameraRig({ W, P, M, camera, opt, aloft }) {
   const user = { yaw: 0.0, pitch: CAMERA_PRESETS.outdoor.pitch, dist: CAMERA_PRESETS.outdoor.dist };
   const cur = { dist: user.dist, pitch: user.pitch, yaw: 0 };
   const tilt = [LIM.pitch[0], LIM.pitch[1]];      // (release 162) the tilt allowed right now
-  let camY = null;
+  let camY = null, big = 1;
   const far = () => (opt && opt.lobby ? [LIM.dist[0], 4] : LIM.dist);      // (release 169, the owner: "Why does the character looks so big") in the lobby the view may stand further off
   const sens = () => (opt && opt.camSens) || 1;
   const outdoor = {
@@ -83,17 +83,19 @@ export function createCameraRig({ W, P, M, camera, opt, aloft }) {
       cur.dist = user.dist; cur.pitch = user.pitch; cur.yaw = user.yaw;
       const floor = P.floor != null ? P.floor : W.heightAt(P.x, P.y);
       camY = camY == null ? floor : camY + (floor - camY) * (1 - Math.exp(-dt / 0.12));
-      const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw), cp = Math.cos(cur.pitch), d = cur.dist;
+      // (the owner, 12 Dec 2026: "Yes move the camera back for him") Taurion stands as tall in the picture as anybody else: the view is as much further off as he is taller, and further again while he is grown (less than he grows, so he does look bigger; his head then stands a little higher in the picture, and his feet stay in it)
+      const want = P.c.id === 'taurion' && !(opt && opt.lobby) ? (P.c.size * (P.grow || 1) ** 0.7) / 1.25 : 1, up2 = 0.17 * clampR(((P.grow || 1) - 1) / 0.8, [0, 1.2]); big += (Math.max(1, want) - big) * (1 - Math.exp(-dt / 0.12));
+      const s = Math.sin(cur.yaw), c = Math.cos(cur.yaw), cp = Math.cos(cur.pitch), d = cur.dist * big;
       // in the air the view rises half as far as the character; right up close, all the way, so the head stays in it
-      const up = 1 - 0.5 * clampR((d - LIM.dist[0]) / (CAMERA_PRESETS.outdoor.dist - LIM.dist[0]), [0, 1]);
-      const feet = P.up != null ? P.up : floor + (P.z || 0), tx = P.x + (P.ox || 0), rise = feet - camY, ty = camY + Math.min(rise, 1.15) * up + Math.max(0, rise - 1.15) + P.c.size * LIFT, tz = P.y + (P.oy || 0);   // (release 113) smooth on and off the rocks; (release 141) in a jump higher than anybody's own, all the way
+      const up = 1 - 0.5 * clampR((cur.dist - LIM.dist[0]) / (CAMERA_PRESETS.outdoor.dist - LIM.dist[0]), [0, 1]);
+      const feet = P.up != null ? P.up : floor + (P.z || 0), tx = P.x + (P.ox || 0), rise = feet - camY, ty = camY + Math.min(rise, 1.15) * up + Math.max(0, rise - 1.15) + P.c.size * (P.grow || 1) * LIFT, tz = P.y + (P.oy || 0);   // (release 113) smooth on and off the rocks; (release 141) in a jump higher than anybody's own, all the way
       out.pos.set(tx + s * cp * d, ty + Math.sin(cur.pitch) * d, tz + c * cp * d);
       const gnd = W.terrainAt(out.pos.x, out.pos.z) + 0.6; if (out.pos.y < gnd) out.pos.y = gnd;       // never in a hill
       if (W.waterAt) { const wl = W.waterAt(out.pos.x, out.pos.z); if (wl != null && out.pos.y < wl + 0.35) out.pos.y = wl + 0.35; }
       // the picture slides up or down (a shift of the lens, never a tilt), so the head sits where FRAME says
-      const over = P.c.size * (1 - LIFT); out.fov = FOV_OUT;
+      const over = P.c.size * (P.grow || 1) * (1 - LIFT); out.fov = FOV_OUT;
       // turned to look down from high up, the character comes to the middle instead
-      out.shift = (headAt(d) - (over * cp) / ((d - over * Math.sin(cur.pitch)) * LENS)) * (1 - smooth(clampR((cur.pitch - 0.5) / 0.6, [0, 1])));
+      out.shift = (headAt(cur.dist) + up2 - (over * cp) / ((d - over * Math.sin(cur.pitch)) * LENS)) * (1 - smooth(clampR((cur.pitch - 0.5) / 0.6, [0, 1])));
       out.look.set(tx, ty, tz); out.yaw = cur.yaw; out.pitch = cur.pitch; out.dist = d;
     },
   };

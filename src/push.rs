@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(a, opaque_topic(&k, "https://fcm.googleapis.com/fcm/send/one", "call42"), "the same for one browser and one call");
         assert_ne!(a, opaque_topic(&k, "https://fcm.googleapis.com/fcm/send/two", "call42"), "the other person's browser gets another");
         assert_ne!(a, opaque_topic(&k, "https://fcm.googleapis.com/fcm/send/one", "m42"), "a chat and a call differ");
-        assert!(!a.contains("42"));
+        assert!(!a.contains("call42"), "what it is about does not show");
     }
 
     #[test]

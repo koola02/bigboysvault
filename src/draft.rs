@@ -211,36 +211,32 @@ impl Library {
 }
 
 pub fn load(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
-    Ok(marcuru_rs::blocks::setting(c, KEY)?.and_then(|s| serde_json::from_str::<Library>(&s).ok()).unwrap_or_default().clean())
+    let mut lib = marcuru_rs::blocks::setting(c, KEY)?.and_then(|s| serde_json::from_str::<Library>(&s).ok()).unwrap_or_default().clean();
+    lib.assets.retain(|a| !GONE.contains(&a.id.as_str()));
+    Ok(lib)
 }
 
 // ---------------------------------------------------------------- the game's own people (release 101)
 
 /// The owner, 7 Dec 2026: "Deploy kaede in the game draft first so i can check there. Deploy the rest of the 2d characters
 /// as well there so i can decide. In the game menu, list all of them there as well with their image and name, and an
-/// option for me to edit their name and height". Kaede and Russ Guy1 (release 107) are 3D models; the others are still pictures from five sides
-/// (static/draft-people, 800 pixels a row). Each: id, name, its sheet's width (0: a model), its rows' directions.
-const PEOPLE: [(&str, &str, u32, [&str; 5]); 12] = [
-    ("kaede", "Kaede", 0, ["down", "none", "none", "none", "none"]),
-    ("russguy", "Uzuke", 0, ["down", "none", "none", "none", "none"]),
-    ("felis", "Sora", 0, ["down", "none", "none", "none", "none"]),
-    ("reaper", "Kurohime", 0, ["down", "none", "none", "none", "none"]),
+/// option for me to edit their name and height". All are 3D models now (static/draft-people). Each: id, name.
+const PEOPLE: [(&str, &str); 7] = [
+    ("kaede", "Kaede"),
+    ("russguy", "Uzuke"),
+    ("felis", "Sora"),
+    ("reaper", "Kurohime"),
     // (release 166, the owner, 11 Dec 2026) Taurion, the sun god knight: 2.4 m, his model made from his approved turnaround (GPTcode/3d/out/taurion)
-    ("taurion", "Taurion", 0, ["down", "none", "none", "none", "none"]),
+    ("taurion", "Taurion"),
     // (the owner, 10 to 12 Dec 2026) Yuna, the support: her model made from the owner's turnaround (GPTcode/3d/out/yuna)
-    ("yuna", "Yuna", 0, ["down", "none", "none", "none", "none"]),
-    ("detective", "Undercover Detective", 242, ["down", "down-left", "left", "up-right", "up"]),
-    ("heroine", "Chic Heroine", 294, ["down", "down-right", "left", "up", "right"]),
-    ("fogland", "Fogland Schoolboy", 264, ["down", "down-left", "left", "up", "right"]),
-    ("celestial", "Celestial Reverie", 274, ["down", "down-left", "left", "up", "right"]),
-    ("techwear", "Techwear Heartthrob", 262, ["down", "down-left", "left", "up", "right"]),
+    ("yuna", "Yuna"),
     // (the owner, 12 Dec 2026) Kairi, the mage: he was Ray, a picture; his model made from the owner's streetwear sheet (GPTcode/3d/out/kairi)
-    ("ray", "Kairi", 0, ["down", "none", "none", "none", "none"]),
+    ("ray", "Kairi"),
 ];
-/// The uploaded characters that have a close-up too (static/draft-people/<id>-face.webp).
-const FACES: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
+/// The old picture characters (the owner, 12 Dec 2026: "delete the old characters from the menu"): the uploaded trainers leave the library too.
+const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
-const PEOPLE_V: u32 = 42;
+const PEOPLE_V: u32 = 44;
 /// How much ground a model's (Kaede's, Russ Guy1's) walk and run cover in two steps, in heights (made with the moves: 3d/out/kaede_claude/anim/motion.py).
 /// (release 168) her run's strides are longer (2.25 of her heights; 3d/out/kaede_claude/anim/kaede_run12.py), so her legs turn twice a second, not nearly three times.
 const KAEDE_STEPS: (f64, f64) = (0.7555, 2.25);
@@ -250,6 +246,8 @@ const RUSS_STEPS: (f64, f64) = (0.786, 1.761);
 const REAPER_STEPS: (f64, f64) = (0.5066, 2.45);
 /// Sora's (id felis): the old light walk; (release 169) the assassin's low, long prowling run (3d/out/felis/body_assassin/anim/sorarun.py).
 const FELIS_STEPS: (f64, f64) = (0.4717, 2.35);
+/// Taurion's (release 180): a sprint of huge strides (3d/out/taurion/anim3/moves.py: RUN_STRIDE); he never walks.
+const TAURION_STEPS: (f64, f64) = (0.786, 1.95);
 /// Yuna's: a light walk, and a brisk, upright run of her own (3d/out/yuna/anim2/yuna_run.py).
 const YUNA_STEPS: (f64, f64) = (0.4831, 2.2162);
 /// Kairi's (id ray): a loose, quiet walk; a real runner's stride, after measured sprinters (3d/out/kairi/anim/kmotion.py; his super's sprint covers 3.7, draft-game.js stepCycle).
@@ -257,8 +255,8 @@ const KAIRI_STEPS: (f64, f64) = (0.4865, 2.4);
 
 fn steps(id: &str) -> (f64, f64) {
     match id {
-        // (release 166) Taurion starts with the samurai's moves, so his stride is the samurai's
-        "russguy" | "taurion" => RUSS_STEPS,
+        "russguy" => RUSS_STEPS,
+        "taurion" => TAURION_STEPS,
         "reaper" => REAPER_STEPS,
         "felis" => FELIS_STEPS,
         "yuna" => YUNA_STEPS,
@@ -298,7 +296,7 @@ impl Person {
 fn people(edits: &Edits) -> Vec<Asset> {
     PEOPLE
         .iter()
-        .map(|&(id, name, w, dirs)| {
+        .map(|&(id, name)| {
             let p = edits.get(id).and_then(Person::clean).unwrap_or(Person { id: String::new(), name: name.into(), size: match id { "russguy" => 1.324, "taurion" => 1.765, _ => 1.25 }, stats: Stats::default() });
             // (release 157, the owner's table, 10 Dec 2026: Kaede, Uzuke, Sora, Kurohime) a name the menu kept from before is the new one now
             let p = if RETIRED.iter().any(|&(i, old)| i == id && p.name.eq_ignore_ascii_case(old)) { Person { name: name.into(), ..p } } else { p };
@@ -309,18 +307,16 @@ fn people(edits: &Edits) -> Vec<Asset> {
                 name: p.name,
                 size: p.size,
                 stats: p.stats,
-                url: if w > 0 { file(".webp") } else { String::new() },
-                model: if w > 0 { String::new() } else { file(".glb") },
+                url: String::new(),
+                model: file(".glb"),
                 face: file("-face.webp"),
-                w,
-                h: if w > 0 { 4000 } else { 0 },
                 cols: 1,
                 rows: 5,
-                dirs: dirs.iter().map(|d| d.to_string()).collect(),
+                dirs: ["down", "none", "none", "none", "none"].map(String::from).to_vec(),
                 fps: 8,
                 // (release 104) a model's walk and run cover this much ground in two steps, so its feet never slide
-                stride: if w > 0 { 0.0 } else { p.size * steps(id).0 },
-                run_stride: if w > 0 { 0.0 } else { p.size * steps(id).1 },
+                stride: p.size * steps(id).0,
+                run_stride: p.size * steps(id).1,
                 ..Default::default()
             }
         })
@@ -335,9 +331,6 @@ fn edits(c: &rusqlite::Connection) -> rusqlite::Result<Edits> {
 fn roster(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
     let mut assets = people(&edits(c)?);
     assets.extend(load(c)?.assets.into_iter().filter(|a| PEOPLE.iter().all(|p| p.0 != a.id)));
-    for a in assets.iter_mut().filter(|a| FACES.contains(&a.id.as_str())) {
-        a.face = format!("/static/draft-people/{}-face.webp?v={PEOPLE_V}", a.id);
-    }
     Ok(Library { assets })
 }
 
@@ -589,15 +582,15 @@ mod tests {
     fn people_and_their_names_and_heights() {
         let c = rusqlite::Connection::open_in_memory().unwrap();
         c.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)").unwrap();
-        marcuru_rs::blocks::set_setting(&c, KEY, r#"{"assets":[{"id":"kai1","kind":"character","name":"Kai","url":"/uploads/dg-k.png","size":1.3,"face":"https://elsewhere/x.png"},{"id":"t","kind":"tree","url":"/uploads/dg-t.png"}]}"#).unwrap();
+        marcuru_rs::blocks::set_setting(&c, KEY, r#"{"assets":[{"id":"kai1","kind":"character","name":"Kai","url":"/uploads/dg-k.png","size":1.3,"face":"https://elsewhere/x.png"},{"id":"origkai","kind":"character","name":"Kai","url":"/uploads/dg-o.png","size":1.3},{"id":"t","kind":"tree","url":"/uploads/dg-t.png"}]}"#).unwrap();
         let all = roster(&c).unwrap().assets;
         assert_eq!(all.len(), PEOPLE.len() + 2);
         assert_eq!((all[0].name.as_str(), all[0].size, all[0].url.as_str()), ("Kaede", 1.25, ""));
         assert!(all[0].model.starts_with("/static/draft-people/kaede.glb?v="));
         assert!(all[PEOPLE.len()].face.is_empty(), "an uploaded character has no close-up of its own");
-        assert!(FACES.iter().all(|f| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("static/draft-people/{f}-face.webp")).exists()));
+        assert!(all.iter().all(|a| a.id != "origkai"), "the old trainers are gone");
         for (a, p) in all.iter().zip(PEOPLE) {
-            assert!(p.3.iter().all(|d| dir_ok(d)), "{}", p.0);
+            assert!(a.dirs.iter().all(|d| dir_ok(d)), "{}", p.0);
             for f in [&a.url, &a.model, &a.face] {
                 assert!(f.is_empty() || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f[1..].split('?').next().unwrap()).exists(), "{f}");
             }
