@@ -258,7 +258,7 @@
   // (release 178, the owner: the samurai's second skill, "omni slash") from where he stands: a dash and a cut to the front, back, to the right, back, to the left, and back home; 4 seconds in all.
   // He can do nothing else meanwhile, but the same button stops him where he is. Its 15 seconds start when it is over or stopped. `go`: when each dash begins (seconds; static/draft-swords.js OMNI
   // has the cuts, 3d/out/russguy/strike/extra5.py the moves)
-  const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], dash: 0.17, long: 4, far: 4.16, way: [[1, 0], null, [0, 1], null, [0, -1], null], turn: 0.1, soon: 0.2, guard: 1.5 }; let dragged = false;
+  const OMNI = { go: [0.33, 0.9, 1.45, 2, 2.56, 3.13], dash: 0.17, long: 4, far: 5.41, way: [[1, 0], null, [0, 1], null, [0, -1], null], turn: 0.1, soon: 0.2, guard: 1.5 }; let dragged = false;
   function endOmni(called) { if (!P.omni) return; P.omni = null; P.busy = 0.1; askFor = 0; skillIn = AGAIN; coolT = Date.now(); showSkill(); skillEl.classList.remove('going'); if (called) { if (view3d) view3d.calm(); if (net) net.emote('neutral'); } }
   function stopOmni() { if (P.omni && P.omni.t >= OMNI.soon) endOmni(true); }
   function startOmni() { P.omni = { t: 0, n: -1, x: P.x, y: P.y, f: P.face, gone: 0, l: 0 }; P.step = P.lunge = P.iai = P.hop = null; P.commit = 0; if (P.poise) { P.poise = false; atk.spent = true; } cutN = 0; skillEl.classList.add('going'); }
