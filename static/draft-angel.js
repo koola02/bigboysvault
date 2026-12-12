@@ -2,7 +2,7 @@
 //   her basic attack: two scissors at once, thrown as boomerangs round the same long ring, one each way; they cross where she aims and come back to her hands, and
 //   whoever they touch, going or coming, is hurt ("All path deals damage if they touch the enemy");
 //   her second skill, Angel's Thread ("a bright string (same as her halo) that wraps around an aimed enemy and pull them closer to a half distance between them"):
-//   thrown from her hand, three times round them, pulled tight; they come to half as far from her as they stood, and it loosens and fades. Nobody aimed at: it misses;
+//   thrown from her hand, three times round them, pulled tight; they come all the way, to a step in front of her (13 Dec: "Pull all the way rather"), and it loosens and fades. Nobody aimed at: it misses;
 //   her super, Guardian Angel ("herself - she casts her winged version to a target team mate to heal or target enemy to slow them down 80 percent. 5 seconds"): an angel of
 //   light steps out of her and flies to whoever the mark is on (nobody: herself), and stays five seconds: 12 health a second, or a fifth of their speed.
 // Her moves are made by 3d/out/yuna/anim2 and anim2_angel (yattacks.py, yangel.py); the times below are theirs. How a wing is built and beats: the Feather Atlas
