@@ -230,15 +230,17 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
       // light from above: the side of it in view, lit or in shade; darker at the root, and in a band just past the tips of the row lying on it
       vec3 n = normalize(vN); if (dot(n, vV) < 0.0) n = -n; float lit = dot(n, uL);
       float wave = 0.025 * sin(x * 18.0 + seed * 5.0), under = deep > 0.0 ? 1.0 - smoothstep(deep + wave, deep + wave + 0.012, y) : 0.0;
-      float band = deep > 0.0 ? smoothstep(deep + wave - 0.012, deep + wave, y) * (1.0 - smoothstep(deep + wave + 0.12, deep + wave + 0.135, y)) : 0.0;
-      vec3 c = lit > 0.08 ? uLit : uShade; if (kind < 0.5 && x < xs) c = mix(c, lit > 0.08 ? uShade : uDeep, 0.9); c = mix(c, lit > 0.08 ? uShade : uDeep, band); c = mix(c, uDeep, max(under, (1.0 - smoothstep(0.0, 0.12, y)) * 0.8));
+      float band = deep > 0.0 ? smoothstep(deep + wave - 0.012, deep + wave, y) * (1.0 - smoothstep(deep + wave + 0.05, deep + wave + 0.09, y)) : 0.0;      // a soft shadow cast by the row above
+      vec3 c = lit > 0.08 ? uLit : uShade; if (kind < 0.5 && x < xs) c = mix(c, lit > 0.08 ? uShade : uDeep, 0.55); c = mix(c, lit > 0.08 ? uShade : uDeep, band * 0.8); c = mix(c, lit > 0.08 ? uShade : uDeep, max(under * 0.7, (1.0 - smoothstep(0.0, 0.12, y)) * 0.5));
       // its shaft, its splits (only where the feather is big enough on the screen to show them), and the ink round it
       float big = smoothstep(14.0, 30.0, 1.0 / max(length(vec2(dFdx(x), dFdy(x))), 1e-5)) * smoothstep(0.2, 0.4, vE);      // (and not seen edge on)
       float sh = kind > 1.5 ? 0.0 : (1.0 - clamp(abs(px(x - xs)) - mix(0.9, 0.3, y) * uPx + 0.5, 0.0, 1.0)) * step(y, 0.93) * (kind > 0.5 ? 0.5 * big : 1.0);
-      c = mix(c, lit > 0.08 ? uShaft : uDeep * 0.85, sh);
+      c = mix(c, lit > 0.08 ? uShaft : uDeep, sh * 0.7);
       float split = kind > 0.5 ? 0.0 : (1.0 - clamp(abs(px(q)) - 0.45 * uPx + 0.5, 0.0, 1.0)) * step(xs, x) * smoothstep(0.35, 0.75, (x - xs) / max(back, 1e-3)) * big;
-      float lw = (kind > 1.5 ? 1.8 : 1.2) * uPx * mix(0.55, 1.0, smoothstep(0.08, 0.3, vE)), ink = 1.0 - clamp(d - lw + 0.5, 0.0, 1.0);
-      c = mix(c, uInk, max(ink, split * 0.85));
+      // (the coordinator's review: "the feather ink is broken into dotted lines ... stacked stiff fans") dark ink only on each feather's free end, the part that
+      // lies over the next (as an anime wing is drawn: scalloped rows), never thinner than a pixel; where it goes in under the row above, a soft shade line
+      float lw = max(kind > 1.5 ? 1.6 : 1.15, 1.0) * uPx, ink = 1.0 - clamp(d - lw + 0.5, 0.0, 1.0), free = kind > 1.5 ? 1.0 : smoothstep(kind > 0.5 ? 0.42 : 0.5, kind > 0.5 ? 0.58 : 0.68, y);
+      c = mix(c, lit > 0.08 ? uShade : uDeep, max(ink * (1.0 - free), split * 0.6)); c = mix(c, uInk, ink * free);
       gl_FragColor = vec4(c, a);
       #include <colorspace_fragment>
     }`;
@@ -262,7 +264,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     wrist: (ph, D) => { const U = 1 - D, a = 0.6 * D, b = D + 0.12 * U, c = D + 0.62 * U; ph = cyc(ph); if (ph >= a && ph < b) return 1; let v = between(ph, b, c, 1, 0); return v != null ? v : between(ph, c, a + 1, 0, 1); },
     turn: (ph, D) => { const U = 1 - D, a = 0.29 * D, b = D + 0.4 * U; let v = between(ph, a, b, 1, -1); return v != null ? v : between(ph, b, a + 1, -1, 1); },      // 1 leading edge down
   };
-  const X = V(), Y = V(), Z = V(), S0 = V(), A1 = V(), A2 = V(), J = [V(), V(), V(), V()], AX = V(), BB = [V(), V(), V()], NN = [V(), V(), V()], PP = [V(), V(), V()], F = V(), N2 = V(), U2 = V(), T0 = V(), T1 = V(), Q1 = new THREE.Quaternion();
+  const UP = V(), X = V(), Y = V(), Z = V(), S0 = V(), A1 = V(), A2 = V(), J = [V(), V(), V(), V()], AX = V(), BB = [V(), V(), V()], NN = [V(), V(), V()], PP = [V(), V(), V()], F = V(), N2 = V(), U2 = V(), T0 = V(), T1 = V(), Q1 = new THREE.Quaternion();
   // in her own space, as for her left wing: x out, y up, z forward; to the world, either side (the right wing is its mirror)
   const toW = (out, l, sd) => out.set(0, 0, 0).addScaledVector(X, sd * l.x).addScaledVector(Y, l.y).addScaledVector(Z, l.z);
   const turnAbout = (v, ax, a) => v.applyQuaternion(Q1.setFromAxisAngle(ax, a));
@@ -277,8 +279,10 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     for (let i = 0; i < 3; i++) {
       const b = BB[i].set(1, 0, 0).multiplyScalar(Math.cos(A[i] * RAD)).addScaledVector(AX, Math.sin(A[i] * RAD)), n = NN[i].set(1, 0, 0).cross(AX);      // n: the wing's underside, x out and AX in its plane
       turnAbout(b, AX, TH[i] * RAD); turnAbout(n, AX, TH[i] * RAD); b.normalize();
-      const pr = (K.pron + (i === 0 ? 18 : i === 1 ? 22 : 26) * tw * (1 - fold)) * RAD; turnAbout(n, b, pr); PP[i].crossVectors(n, b).normalize();      // its leading edge down (pronation) or up
+      const top = Math.max(0, 1 - (Math.min(cyc(ph), 1 - cyc(ph)) / 0.16) ** 2);      // near the top of the stroke the hand turns over, its back to the back (tip reversal: Crandell & Tobalske), never edge-on to her own camera
+      const pr = (K.pron + (i === 0 ? 18 : i === 1 ? 22 : 26) * tw * (1 - fold) - (i === 0 ? 14 : i === 1 ? 26 : 38) * top * (1 - fold)) * RAD; turnAbout(n, b, pr); PP[i].crossVectors(n, b).normalize();      // its leading edge down (pronation) or up
     }
+    if (K.sweep) { UP.set(0, 1, 0); const sw = K.sweep * RAD; for (let i = 0; i < 3; i++) { turnAbout(BB[i], UP, sw); turnAbout(NN[i], UP, sw); turnAbout(PP[i], UP, sw); } turnAbout(AX, UP, sw); }      // swept back (aiming down)
     return { TH, thTip: th(0.1), elb, wri, fold, f1: mid((OPEN_J.elb - elb) / (OPEN_J.elb - SHUT_J.elb)), f2: mid((OPEN_J.wri - wri) / (OPEN_J.wri - SHUT_J.wri)), up: Math.max(0, -tw) * (1 - fold) };
   }
   function layWings(p, a, K, bank) {
@@ -292,9 +296,9 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
       for (const o of LIST) {
         const b = o.bone, fb = b === 2 ? W.f2 : W.f1, hand = b === 2 && o.kind === 0;
         // in the upstroke the primaries part and twist; the hand's feathers come after it (the tip last)
-        const ang = mix(o.open * (hand ? 1 + 0.16 * W.up : 1), o.shut, fb) * RAD;
+        const ang = mix(o.open * (hand ? 1 + 0.08 * W.up : 1), o.shut, fb) * RAD;
         F.copy(BB[b]).multiplyScalar(Math.cos(ang)).addScaledVector(PP[b], Math.sin(ang)); if (hand) turnAbout(F, AX, (W.thTip - W.TH[2]) * RAD * o.f); F.normalize();
-        N2.copy(NN[b]); if (hand) turnAbout(N2, F, -0.38 * W.up * o.f); N2.addScaledVector(F, -N2.dot(F)).normalize(); U2.crossVectors(F, N2);
+        N2.copy(NN[b]); if (hand) turnAbout(N2, F, -0.24 * W.up * o.f); N2.addScaledVector(F, -N2.dot(F)).normalize(); U2.crossVectors(F, N2);
         toW(T0, F, sd); toW(T1, N2, sd); toW(v, U2, sd);
         u.lerpVectors(J[b], J[b + 1], o.f).addScaledVector(T1, o.z * h * 2).addScaledVector(T0, -(o.jut || 0) * h); const l = o.l * h * K.grow, ww = o.w * h * 2 * K.grow;
         M.set(v.x * ww, T0.x * l, T1.x * l, u.x, v.y * ww, T0.y * l, T1.y * l, u.y, v.z * ww, T0.z * l, T1.z * l, u.z, 0, 0, 0, 1); bend.setX(at, 0.03 + 0.13 * load * o.load); a.wings.setMatrixAt(at++, M);
@@ -306,7 +310,9 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   //   take-off: four big quick beats, each a little smaller and slower (Berg & Biewener); hovering: steady deep beats, the hand bent on the way up;
   //   going along: a little quicker to settle into, shallower, the stroke more up and down; landing: a glide down, two braking beats leaning forward, and a
   //   flare (wings high and forward, primaries spread) as her feet come down; then they fold away.
-  const HOVER = { per: 1 / 2.3, amp: 96, mid: 18, beta: 30, D: 0.46, flex: 0.6, pron: 0, bob: 0.02 }, ALONG = { per: 1 / 2.1, amp: 80, mid: 18, beta: 18, D: 0.5, flex: 0.55, pron: 0, bob: 0.012 };
+  const HOVER = { per: 1 / 2.3, amp: 92, mid: 9, beta: 30, D: 0.46, flex: 0.42, pron: 0, bob: 0.02 }, ALONG = { per: 1 / 2.1, amp: 78, mid: 10, beta: 18, D: 0.5, flex: 0.4, pron: 0, bob: 0.012 };
+  // aiming down (her camera looking down on her): the wings sweep back and beat small behind her, out of where she aims (as a falcon's in a stoop)
+  const LOWER = { amp: 34, mid: -4, beta: 14, flex: 0.3, pron: 0 };
   function plan(s, t, jump, going) {
     if (s.shut) return { per: 0.5, amp: 0, mid: 0, beta: 50, D: 0.5, flex: 0, pron: 0, bob: 0 };
     if (t < WINGS.off) return { per: 1 / 2.6, amp: 118, mid: 14, beta: 26, D: 0.44, flex: 1, pron: 0, bob: 0 };
@@ -320,11 +326,14 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     // how she goes: what the stick does, smoothed
     const vx = s.x == null ? 0 : (e.x - s.x) / Math.max(dt, 1e-3), vz = s.y == null ? 0 : (e.y - s.y) / Math.max(dt, 1e-3), kk = 1 - Math.exp(-dt * 5); s.x = e.x; s.y = e.y; s.sp = mix(s.sp || 0, mid(Math.hypot(vx, vz), 0, 12), kk); { const d = s.face == null ? 0 : Math.atan2(Math.sin(e.face - s.face), Math.cos(e.face - s.face)); s.face = e.face; s.bank = mix(s.bank || 0, mid((d / Math.max(dt, 1e-3)) * 7, -16, 16), 1 - Math.exp(-dt * 4)); }
     const going = mid((s.sp - 0.6) / 2.5), K = s.K || (s.K = { fold: 1, ph: 0, per: 1 / 2.6, amp: 118, mid: 14, beta: 26, D: 0.44, flex: 1, pron: 0, bob: 0, grow: 1, scale: 1 });
-    const T = plan(s, t, jump, going), ek = 1 - Math.exp(-dt * (t < WINGS.off + 0.2 ? 30 : 6)); for (const n in T) K[n] += (T[n] - K[n]) * ek;
+    const T = plan(s, t, jump, going), ek = 1 - Math.exp(-dt * (t < WINGS.off + 0.2 ? 30 : 6));
+    camera.getWorldDirection(w); const near = camera.position.distanceTo(p.body.getWorldPosition(u)) < 9, low = near && jump && !s.shut && t > WINGS.off ? soft(0.55, 0.8, -w.y) : 0;
+    if (low > 0) for (const n in LOWER) T[n] = mix(T[n], LOWER[n], low);
+    for (const n in T) K[n] += (T[n] - K[n]) * ek; K.sweep = (K.sweep || 0) + (64 * low - (K.sweep || 0)) * (1 - Math.exp(-dt * 8));
     // folded up, it opens and rises to the top of a stroke just as she leaves the ground; then it beats; down again, it folds
-    if (t < WINGS.off) { K.ph = -0.12 + 0.12 * soft(WINGS.out, WINGS.off, t); K.fold = 1 - soft(WINGS.out, WINGS.off - 0.02, t); } else if (s.shut) K.fold = soft(0, 0.45, t - s.shut); else { K.fold += (0 - K.fold) * ek; K.ph += dt / K.per; }
-    K.grow = s.shut ? 1 : mix(0.6, 1, soft(WINGS.out, WINGS.out + 0.2, t)); K.scale = (t < WINGS.out ? 0.001 : mix(0.3, 1, soft(WINGS.out - 0.02, WINGS.out + 0.14, t))) * (s.shut ? 1 - soft(0.5, 0.85, t - s.shut) : 1);
-    if (s.shut && t - s.shut > 0.85) { const g = feet(p) - drop(e.x, e.y); puffs(e.x, g + p.size * 0.6, e.y, 10, 1.4, 1.1); dropWings(p, a); return; }
+    if (t < WINGS.off) { K.ph = -0.12 + 0.12 * soft(WINGS.out, WINGS.off, t); K.fold = 1 - soft(WINGS.out, WINGS.off - 0.02, t); } else if (s.shut) K.fold = soft(0, 0.3, t - s.shut); else { K.fold += (0 - K.fold) * ek; K.ph += dt / K.per; }
+    K.grow = s.shut ? 1 : mix(0.6, 1, soft(WINGS.out, WINGS.out + 0.2, t)); K.scale = (t < WINGS.out ? 0.001 : mix(0.3, 1, soft(WINGS.out - 0.02, WINGS.out + 0.14, t))) * (s.shut ? 1 - soft(0.12, 0.5, t - s.shut) : 1);      // folding, they also shrink away: never a heap of half-folded feathers
+    if (s.shut && t - s.shut > 0.55) { const g = feet(p) - drop(e.x, e.y); puffs(e.x, g + p.size * 0.6, e.y, 10, 1.4, 1.1); dropWings(p, a); return; }
     // her body rises with each downstroke and sinks in the upstroke (lowest in the middle of the downstroke, as a weight on a spring)
     p.bob = (jump && !s.shut ? -K.bob * p.size * (K.amp / 100) * Math.cos(TAU * (K.ph - K.D / 2)) : 0) * (1 - mid(K.fold));
     p.wingBeat = { ph: K.ph, D: K.D, amp: (K.amp / 100) * (1 - mid(K.fold)) * (s.shut ? 0 : 1) };      // for her hair (static/draft-yuna.js): the air of each downstroke
