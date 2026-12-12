@@ -6,17 +6,20 @@
 // And his own lightning shines on him: static/draft-volt.js says where from and how much.
 const RAD = 180 / Math.PI;
 const MOVE = `
-  uniform float uK, uDs, uDa, uGrow, uWild, uT; attribute vec4 da, db, arm, lock; varying float vHair;
+  uniform float uK, uDs, uDa, uGrow, uWild, uT; attribute vec4 da, db, arm, lock, axis; varying float vHair;
+  // p: where a corner is in the front drawing; d: what the drawing seen now changes. A lock bends as one piece: it turns about its root, the farther along it the more, so it keeps its thickness
   vec3 hair(vec3 p, vec3 d) {
-    float id = floor(lock.x * 255.0 + 0.5), len = lock.y * 0.4, r1 = fract(id * 0.6180), r2 = fract(id * 0.3247 + 0.2), r3 = fract(id * 0.7549 + 0.6), a = r1 * 40.0; vec3 back = arm.xyz * uDa;
-    if (lock.w > 0.5) { float g = id > 254.5 ? step(0.02, uGrow) : clamp(uGrow * 1.5 - 0.5 * r2, 0.0, 1.35); d = d * g + back * (1.0 - g); p += d; len *= g; back *= g; } else p += d;
-    float t = arm.w; if (uWild < 0.001 || len < 0.001 || t < 0.02) return p;
-    float w = pow(t, 1.65) * len * uWild; vec3 out1 = normalize(p - vec3(0.0, 0.755, 0.004)), ax = normalize(-back + 1e-6), side = normalize(cross(ax, out1) + 1e-5), off = cross(side, ax); if (dot(off, out1) < 0.0) off = -off;
+    float id = floor(lock.x * 255.0 + 0.5), len = lock.y * 0.4, kind = lock.w, r1 = fract(id * 0.6180), r2 = fract(id * 0.3247 + 0.2), r3 = fract(id * 0.7549 + 0.6), a = r1 * 40.0, t = arm.w; vec3 back = arm.xyz * uDa, root = p + back;
+    // the long locks (kind 1), the far sides of the others (a half) and the scalp (number 255) are a point in the ordinary look; the plain lines (a fifth) make way for whole ones
+    if (kind > 0.1) { float on = step(0.02, uGrow), g = kind < 0.3 ? 1.0 - on : kind < 0.75 || id > 254.5 ? on : clamp(uGrow * 1.5 - 0.5 * r2, 0.0, 1.0) + max(0.0, uGrow - 1.0); d = d * g + back * (1.0 - g); } p += d;
+    if (uWild < 0.001 || len < 0.001 || t < 0.01) return p;
+    vec3 ax = axis.xyz, o = normalize(root - vec3(0.0, 0.755, 0.004)), side = normalize(cross(ax, o) + 1e-4), off = cross(side, ax); float lng = step(0.75, kind);
     // gusts come and go, each lock its own; a wave runs out to the tip and cracks there; under it all a fine shiver
-    float gust = clamp(0.62 + 0.55 * sin(uT * (2.3 + 1.9 * r1) + a) * sin(uT * (3.7 + 1.5 * r2) + a * 1.7) + 0.25 * sin(uT * 1.9), 0.22, 1.15), ph = uT * (11.0 + 8.0 * r3) + a - t * 2.6, s = sin(ph + 1.3 * sin(ph * 0.43 + a)), c = sin(ph * 1.31 + a * 2.0 + 0.9 * sin(ph * 0.7));
-    s = sign(s) * pow(abs(s), 0.6); float shiver = 0.07 * sin(uT * 47.0 + a * 3.0 + t * 5.0), front = smoothstep(0.15, 0.75, out1.z), up1 = lock.w > 0.5 ? 0.30 : 0.16;
-    float sw = (0.58 * gust * s + shiver) * (1.0 - 0.45 * front), lift = up1 + 0.48 * gust * (0.5 + 0.5 * c) + shiver;
-    return p + w * (side * sw + off * lift + vec3(0.0, 0.10 + 0.26 * front * gust + (lock.w > 0.5 ? 0.22 * gust * (0.5 + 0.5 * s) : 0.0), 0.0) - ax * 0.45 * (sw * sw + lift * lift));
+    float gust = clamp(0.62 + 0.55 * sin(uT * (2.3 + 1.9 * r1) + a) * sin(uT * (3.7 + 1.5 * r2) + a * 1.7) + 0.25 * sin(uT * 1.9), 0.22, 1.15), ph = uT * (11.0 + 8.0 * r3) + a - t * 1.5, s = sin(ph + 1.3 * sin(ph * 0.43 + a)), c = sin(ph * 1.31 + a * 2.0 + 0.9 * sin(ph * 0.7));
+    s = sign(s) * pow(abs(s), 0.6); float shiver = 0.06 * sin(uT * 47.0 + a * 3.0 + t * 3.0), front = smoothstep(0.15, 0.75, o.z), top = smoothstep(0.75, 1.0, o.y) * (1.0 - smoothstep(0.1, 0.8, -ax.y));
+    float sw = (0.62 * gust * s + shiver) * (1.0 - 0.45 * front), lift = (mix(0.14, 0.34, lng) + 0.50 * gust * (0.5 + 0.5 * c) + shiver) * (1.0 - 0.6 * top);
+    vec3 v = side * sw + off * lift + vec3(0.0, 0.10 + 0.24 * front * gust + 0.20 * lng * gust * (0.5 + 0.5 * s), -0.40 * lng * smoothstep(-0.75, 0.0, o.z)), w = cross(ax, v);
+    float m = length(w); if (m < 1e-4) return p; w /= m; m = min(m, 1.15) * uWild * t; vec3 q = p - root; return root + q * cos(m) + cross(w, q) * sin(m) + w * dot(w, q) * (1.0 - cos(m));
   }`;
 // light with no direction to it (the model has no such numbers): near one of the four places it is bright, and it falls off within a hand's breadth or two
 const LIGHT = `uniform vec4 uL[4]; varying vec3 vAt; float lit() { float s = 0.0; for (int i = 0; i < 4; i++) { vec3 d = vAt - uL[i].xyz; s += uL[i].w / (1.0 + dot(d, d) * 60.0); } return min(s, 1.1); }`;
@@ -33,8 +36,8 @@ export function createKairi({ THREE }) {
         const g = new THREE.BufferGeometry(), A = g0.attributes, none = g0.userData.none || (g0.userData.none = new THREE.BufferAttribute(new Int16Array(A.position.count * 4), 4, true)); g.setIndex(g0.index); g.boundingSphere = g0.boundingSphere; g.boundingBox = g0.boundingBox;
         for (const k of ['position', 'uv', 'skinIndex', 'skinWeight']) if (A[k]) g.setAttribute(k, A[k]);
         const d = [none]; u = A._u1 ? [A.uv] : null; for (let i = 1; i < s.azs.length; i++) { d.push(A[`_d${i}`] || none); if (u) u.push(A[`_u${i}`] || A.uv); }
-        g.setAttribute('da', d[0]); g.setAttribute('db', d[1] || d[0]); g.setAttribute('arm', A._arm); g.setAttribute('lock', A._lock); if (u) { g.setAttribute('ua', u[0]); g.setAttribute('ub', u[1] || u[0]); }
-        o.geometry = g; s.parts.push({ g, d, u }); if (!ink) m.side = THREE.DoubleSide;      // (a lock that lifts shows its back; the model leaves those out, so the front's other side stands in, and only then)
+        g.setAttribute('da', d[0]); g.setAttribute('db', d[1] || d[0]); g.setAttribute('arm', A._arm); g.setAttribute('lock', A._lock); g.setAttribute('axis', A._axis); if (u) { g.setAttribute('ua', u[0]); g.setAttribute('ub', u[1] || u[0]); }
+        o.geometry = g; s.parts.push({ g, d, u });
       }
       m.onBeforeCompile = (h) => {
         Object.assign(h.uniforms, s.u);
@@ -46,8 +49,8 @@ export function createKairi({ THREE }) {
           vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
         if (ink) return; h.fragmentShader = h.fragmentShader.replace('#include <common>', `#include <common>
           uniform float uK, uWild; ${LIGHT} ${head ? 'varying float vHair;' : ''} ${u ? 'varying vec2 vUa, vUb;' : ''}`)
-          .replace('#include <map_fragment>', `${head ? 'if (!gl_FrontFacing && (uWild < 0.01 || vHair < 0.5)) discard;' : ''}
-          ${u ? 'diffuseColor *= mix(texture2D(map, vUa), texture2D(map, vUb), uK);' : '#include <map_fragment>'}
+          .replace('#include <map_fragment>', `${u ? 'diffuseColor *= mix(texture2D(map, vUa), texture2D(map, vUb), uK);' : '#include <map_fragment>'}
+          ${head && u ? 'diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.23, 0.24, 0.34)), uWild * vHair);' : ''}      // (the drawn lines on a lock turn up where it lifts: not black)
           { float l = lit(); diffuseColor.rgb = min(vec3(1.0), diffuseColor.rgb * (1.0 + 0.16 * l) + 0.10 * l * (1.0 - diffuseColor.rgb)); }`);
       };
       m.customProgramCacheKey = () => `kairi2-${head ? 'h' : ''}${u ? 'u' : ''}${ink ? 'i' : ''}`; o.material = m;

@@ -14,7 +14,7 @@ export const VOLT = { attack_volt: { go: [0.3, 0.45], busy: 0.62 }, attack_orbs:
 export const SUPER = { at: 0.78, long: 8 }, BEAM = { on: 0.16, off: 0.46, tick: 0.25, far: 24 }, ORBS = { wait: 12, stun: 0.5 };
 const HOLD = { hand_L: { at: [0.03956, -0.08385, 0.01221], n: [-0.65091, -0.54513, -0.64128], palm: [0.02233, -0.06551, 0.00274] }, hand_R: { at: [-0.03956, -0.08385, 0.01221], n: [0.65091, -0.54513, -0.64128], palm: [-0.02233, -0.06551, 0.00274] }, toe_L: [0.0443, -0.025, 0.08016], toe_R: [-0.0443, -0.025, 0.08016] };
 const SMALL = 0.05, LARGE = 0.095, SPOTS = ['hand_R', 'hand_L', 'toe_R', 'toe_L'], NUM = { attack_orb1: 0, attack_orb2: 1, attack_orb3: 2, attack_orb4: 3 };
-const LIMBS = ['hand_L', 'hand_R', 'farm_L', 'farm_R', 'uarm_L', 'uarm_R', 'foot_L', 'foot_R', 'shin_L', 'shin_R', 'head', 'chest', 'hips'];
+const LIMBS = ['hand_L', 'hand_R', 'farm_L', 'farm_R', 'uarm_L', 'uarm_R', 'foot_L', 'foot_R', 'shin_L', 'shin_R', 'chest', 'hips', 'chest', 'hips', 'head'];      // (the last ones seldom: his face stays clear)
 const TIPS = ['t2_tip', 'i2_tip', 'm2_tip', 'r2_tip', 'p2_tip'].map((n) => `f${n}`);
 const NOISE = `float h1(float x) { return fract(sin(x * 91.345) * 47453.5453); } float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }`;
@@ -65,7 +65,8 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
   const strike = (k, r = 0.4) => (k < r * 0.55 ? 1 : k < r ? 0.28 : (1 - ((k - r) / (1 - r)) ** 1.6) * 0.92);
   // ------------------------------------------------------------------ the lightning itself: all of it in one go, one of the 48 shapes each
   const CAP = 420, I4 = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); a.setUsage(THREE.DynamicDrawUsage); net.setAttribute(n, a); return a; }, net = new THREE.InstancedBufferGeometry(); let arcs = 0, arcsLast = 0;
-  { const K = [], J = [], ix = []; let v0 = 0; const strand = (first, n, arm, twig) => { for (let i = 0; i < n; i++) { for (const sd of [-1, 1]) { K.push(first + i, first + Math.max(0, i - 1), first + Math.min(n - 1, i + 1), sd); J.push(arm, twig, i / (n - 1)); } if (i < n - 1) ix.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2); v0 += 2; } };
+  { const K = [], J = [], ix = []; let v0 = 0; const strand = (first, n, arm, twig) => { const far = n > 20 ? 5 : n > 6 ? 2 : 1;      // (which way it is wide is taken over a few bends, or its light would crease at every one)
+      for (let i = 0; i < n; i++) { for (const sd of [-1, 1]) { K.push(first + i, first + Math.max(0, i - far), first + Math.min(n - 1, i + far), sd); J.push(arm, twig, i / (n - 1)); } if (i < n - 1) ix.push(v0, v0 + 1, v0 + 2, v0 + 1, v0 + 3, v0 + 2); v0 += 2; } };
     strand(0, MAIN, -1, 0); for (let b = 0; b < ARMS; b++) { const f = MAIN + b * (SIDE + TWIG); strand(f, SIDE, (b + 0.5) / ARMS, 0); strand(f + SIDE, TWIG, (b + 0.5) / ARMS, 1); }
     net.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v0 * 3), 3)); net.setAttribute('k', new THREE.BufferAttribute(new Float32Array(K), 4)); net.setAttribute('j', new THREE.BufferAttribute(new Float32Array(J), 3)); net.setIndex(ix); net.instanceCount = 0; }
   const iA = I4('a'), iB = I4('b'), iC = I4('c'), iD = I4('d'), FORM = new THREE.DataTexture(shapes(), POINTS, SHAPES + SOFT, THREE.RGBAFormat, THREE.FloatType); FORM.needsUpdate = true;
@@ -116,8 +117,8 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
   function ray() {
     const m = new THREE.Mesh(tube, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true, uniforms: { uA: { value: V() }, uB: { value: V() }, uW: { value: 0 }, uT: { value: 0 } },
       vertexShader: `${NOISE} attribute vec2 k; uniform vec3 uA, uB; uniform float uW, uT; varying vec2 q; void main() { vec3 d = uB - uA; float L = max(length(d), 0.001); d /= L; float x = k.x * L; vec3 P = uA + d * x, s = normalize(cross(d, cameraPosition - P)); float w = uW * 1.9 * (0.40 + 0.60 * smoothstep(0.0, 0.6, x)); P += s * (k.y * w + (n2(vec2(x * 0.5 - uT * 19.0, 3.0)) - 0.5) * 0.12 * uW * smoothstep(0.2, 1.2, x)); q = vec2(x, k.y); gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }`,
-      fragmentShader: `${NOISE} varying vec2 q; uniform float uT; void main() { float x = q.x - uT * 38.0, f = 0.86 + 0.14 * h1(mod(floor(uT * 30.0), 211.0)), a = abs(q.y), e = 1.0 - a, rag = (n2(vec2(x * 0.8, q.y * 2.0 + 9.0)) - 0.5) * 0.14, body = 1.0 - smoothstep(0.12, 0.40, a + rag), thread = 0.35 * smoothstep(0.62, 0.9, n2(vec2(x * 0.9, q.y * 16.0 + uT * 3.0))) * (1.0 - smoothstep(0.1, 0.34, a));
-        float glow = (0.75 * exp(-a * a * 9.0) + 0.22 * e) * e * f, w = min(1.0, 1.0 - (1.0 - body) * (1.0 - glow)) * (1.0 - thread * 0.6); gl_FragColor = vec4(vec3(w), w + (1.0 - w) * 0.30 * e); }` })); m.frustumCulled = false; m.renderOrder = 11; m.visible = false; scene.add(m); return m;
+      fragmentShader: `${NOISE} varying vec2 q; uniform float uT; void main() { float x = q.x - uT * 38.0, from = smoothstep(0.0, 0.35, q.x), f = 0.86 + 0.14 * h1(mod(floor(uT * 30.0), 211.0)), a = abs(q.y), e = 1.0 - a, rag = (n2(vec2(x * 0.8, q.y * 2.0 + 9.0)) - 0.5) * 0.14, body = 1.0 - smoothstep(0.12, 0.40, a + rag), thread = 0.35 * smoothstep(0.62, 0.9, n2(vec2(x * 0.9, q.y * 16.0 + uT * 3.0))) * (1.0 - smoothstep(0.1, 0.34, a));
+        float glow = (0.75 * exp(-a * a * 9.0) + 0.22 * e) * e * f, w = min(1.0, 1.0 - (1.0 - body) * (1.0 - glow)) * (1.0 - thread * 0.6) * from; gl_FragColor = vec4(vec3(w), w + (1.0 - w) * 0.30 * e * from); }` })); m.frustumCulled = false; m.renderOrder = 11; m.visible = false; scene.add(m); return m;
   }
   // the fine arcs wound round it: five strands (one or two of them black) that go from place to place along it, other places every few moments
   function wrap(A, d, L, low1, r, lit) {
@@ -143,7 +144,7 @@ export function createVolt({ THREE, scene, camera, aim, look, land, drop, feet, 
   // a ball that lies in his hand or by his foot: its threads, its light on him and on the ground (its place is in v)
   function held(p, s, n, r, id, lit) { const x = v.x, y = v.y, z = v.z; ball(x, y, z, r, id, lit, tips(p, s, n)); glows.put(x, y, z, r * 4.2, 0.28 * lit * jitter(id), 0.10, 0); shine(s, x, y, z, (r / 0.064) * lit * jitter(id)); if (n[0] === 't') glows.put(x, floorOf(p) + 0.04, z, 0.55, 0.75 * lit * jitter(id + 1), 0, 1); }
   const spot = (p, s, n, out) => { const b = bone(p, s, n); if (!b) return false; b.updateWorldMatrix(true, false); b.getWorldPosition(out); return true; };
-  const limb = () => LIMBS[Math.floor(Math.random() * LIMBS.length)], floorOf = (p) => feet(p) - drop(p.e.x, p.e.y);
+  const limb = () => LIMBS[Math.floor(Math.random() * (LIMBS.length - 3))], floorOf = (p) => feet(p) - drop(p.e.x, p.e.y);
   // an arm that keeps its ball while the rest of him walks, runs and stands (from the end of attack_orbs)
   function arms(p) {
     if (p.over.hold_R) return; const c = p.acts.attack_orbs.getClip();
