@@ -238,7 +238,7 @@ export function start(ctx) {
     onTouch: (by, q, d) => { if (q !== people[0] && !q.reel && q.model) { const a = by.e, x = q.e.x - a.x, z = q.e.y - a.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.1 }; } if (ctx.sound()) ctx.sound().at('bite', q.e.x, q.e.y, 0.5); if (by === people[0]) ctx.onHit(q.k, d); },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   // her shadows are fetched as soon as somebody plays her, so that the first one called comes up at once
-  let fetched = false; function fetchShades() { if (fetched) return; fetched = true; (async () => { for (const s of shades.chars) { try { const { scene: o } = await model(s.model); flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) renderer.initTexture(m.material.map); }); await renderer.compileAsync(o, camera, scene); } catch (err) { console.error(err); } } })(); }
+  let fetched = false; function fetchShades() { if (fetched) return; fetched = true; (async () => { for (const s of shades.chars) { try { const { scene: o } = await model(s.model); o.userData.deepInk = true; flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) renderer.initTexture(m.material.map); }); await renderer.compileAsync(o, camera, scene); } catch (err) { console.error(err); } } })(); }
   function choose(p) {
     if (p === people[0]) { const q = p.catWho && !p.catWho.gone && p.catWho.root.parent ? p.catWho : null; return { who: q, kind: 'black', at: aim(p), own: true }; }
     const q = p.e.ct ? ctOf(p.e.ct) : null; return { who: q && q.root.parent ? q : null, kind: 'black', at: aim(p), own: false };
@@ -318,7 +318,7 @@ export function start(ctx) {
     p.root.add(shadow(c.size * 0.45, c.size * 0.3));
     if (c.model) {
       (light ? inTurn(() => model(c.model, true)) : model(c.model)).then(({ scene: s, clips }) => {
-        if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
+        if (/^(emissary|shade_)/.test(c.id)) s.userData.deepInk = true; if (c.asset.face) flat(s);                                          // (release 101) the game's own people are painted: no shading over it
         const m = fitModel(s, c.size, light ? c.model : ''); if (light) s.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere.clone(); } }); p.model = m; p.body = s; p.root.add(m);
         if (c.id === 'kaede') longAim(THREE, clips);
         p.mixer = new THREE.AnimationMixer(s);
@@ -541,12 +541,18 @@ export function start(ctx) {
     p.mixer.update(dt);
     hipsToo(p); p.since = p.hit && CUTS[p.hit.mv] ? (p.hit.mv === 'attack_poise' ? 0 : p.hit.t) : 9;
   }
+  // an ink line that stays behind thin cloth as it moves: drawn in the same place, only a little further from the eye
+  const deep = (f) => { f.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 + 0.022 / max(0.2, length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition;'); }; };
+  // see-through cloth (the White Emissary's veil): thicker and with a fine line where it turns away from the eye, as it is drawn
+  const sheer = (f) => { f.transparent = true; f.depthWrite = false; f.side = THREE.DoubleSide; f.onBeforeCompile = (h) => {
+    h.vertexShader = h.vertexShader.replace('void main() {', 'varying vec3 vSheer;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\nvSheer = mvPosition.xyz;');
+    h.fragmentShader = h.fragmentShader.replace('void main() {', 'varying vec3 vSheer;\nvoid main() {').replace('#include <opaque_fragment>', 'float tn = 1.0 - abs(dot(normalize(cross(dFdx(vSheer), dFdy(vSheer))), normalize(vSheer))); diffuseColor.a = min(1.0, diffuseColor.a + 0.5 * smoothstep(0.55, 0.98, tn)); outgoingLight = mix(outgoingLight, vec3(0.42, 0.39, 0.47), 0.8 * smoothstep(0.86, 0.98, tn));\n#include <opaque_fragment>'); }; };
   const flats = new Map();
   function flat(root) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (!flats.has(m)) flats.set(m, new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, side: m.side }));
+      if (!flats.has(m)) { const f = new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, side: m.side }); if (m.transparent) sheer(f); else if (/Ink/.test(m.name) && root.userData.deepInk) deep(f); flats.set(m, f); }
       o.material = flats.get(m); if (o.material.map) o.material.map.anisotropy = maxAniso;
     });
   }

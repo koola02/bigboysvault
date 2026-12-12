@@ -379,6 +379,8 @@
 
   // ------------------------------------------------------------------ the player moves (map squares; 3D World turns the D-pad by its camera)
   const WALK = 3.2, RUN = 6.2, JUMP = 7.4, GRAV = 24, COIL = 0.1;
+  // the White Emissary does not jump: she lifts, hangs a moment and sinks, as high as a jump (1.1 m)
+  const LIFT = { up: 5.4, grav: 13.2, ease: 8, sink: 2.9 };
   // (release 141, the owner: Felis "can jump higher and longer distance. 3x") three times as high as a jump, three times as far as a running leap; OFF: how long she crouches first
   // (release 148, the owner: "targets first her landing area. Can target people") she comes down where the mark was; by somebody, at their side (so that they are seen past her), wherever they
   // have gone meanwhile (never faster than FAST), and scratches them
@@ -459,13 +461,13 @@
     if (!moving) settle(P.x, P.y);                                        // (the rocks may only just have loaded; a steep side is slid off)
     // (release 169) Sora winds herself up for a moment before she is off the ground (her jump begins with it: 3d/out/felis/body_assassin/anim/sorarun.py COIL)
     if (P.coil > 0) { P.coil -= dt; if (P.coil <= 0) { P.coil = 0; if (P.z <= 0) { P.vz = JUMP; P.jumped = true; hear('jump'); } } }
-    else if (jumpQueued && P.z <= 0) { if (P.c.id === 'felis') P.coil = COIL; else { P.vz = JUMP; P.jumped = true; } }
+    else if (jumpQueued && P.z <= 0) { if (P.c.id === 'felis') P.coil = COIL; else { P.vz = P.c.id === 'emissary' ? LIFT.up : JUMP; P.jumped = true; } }
     jumpQueued = false;
     if (P.slam) {      // (release 151) a leap: he hangs while the sword goes back, then comes down with the blade
       const s = P.slam; s.t += dt; if (s.t < (s.big ? HIGH : HANG)) P.vz += GRAV * 0.7 * dt; else if (!s.fall) { s.fall = Math.max(10, Math.min(34, P.z / 0.085)); } if (s.fall) P.vz = -s.fall + GRAV * dt;
       if (P.z <= 0 && s.t > 0.05) { P.heavy = s.big ? 0.46 : 0.42; P.slam = null; P.vz = 0; }
     }
-    if ((P.z > 0 || P.vz > 0) && !P.fly) { P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
+    if ((P.z > 0 || P.vz > 0) && !P.fly) { if (P.c.id === 'emissary' && !P.push) P.vz = Math.max(-LIFT.sink, P.vz - (P.vz > 0 ? LIFT.grav : LIFT.ease) * dt); else P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
     P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag;
     P.move = P.z > 0 || P.coil > 0 ? 'jump' : moving ? (runOn() ? 'run' : 'walk') : 'stand';
     P.t += dt;

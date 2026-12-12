@@ -8,12 +8,12 @@ const RAD = Math.PI / 180, STEP = 1 / 90;
 // K: how hard it comes back to where she carries it, In: how soon it rests, air: how the air holds it, soft: how much looser each next joint is,
 // far: how far it may swing from its place (radians), wind: its breath (how far, how quick), near: what neighbours share, ring: the last is beside the first
 const SWING = {
-  hb: { K: 70, In: 6.5, air: 3.0, soft: 0.3, far: 0.75, wind: [0.5, 1.1], near: 0.18 },
-  lk: { K: 80, In: 6.5, air: 2.8, soft: 0.28, far: 0.6, wind: [0.45, 1.3], near: 0 },
-  vl: { K: 62, In: 5.5, air: 3.4, soft: 0.28, far: 0.7, wind: [0.7, 1.0], near: 0.22, ring: true },
-  sk: { K: 58, In: 7.0, air: 3.0, soft: 0.28, far: 0.7, wind: [0.45, 0.9], near: 0.25, ring: true, legs: true },
+  hb: { K: 74, In: 6.5, air: 2.6, soft: 0.3, far: 0.7, wind: [0.5, 1.1], near: 0.18 },
+  lk: { K: 84, In: 7, air: 2.2, soft: 0.28, far: 0.42, wind: [0.45, 1.3], near: 0 },
+  vl: { K: 70, In: 6, air: 2.6, soft: 0.28, far: 0.48, wind: [0.7, 1.0], near: 0.22, ring: true },
+  sk: { K: 74, In: 7.0, air: 2.1, soft: 0.26, far: 0.5, wind: [0.45, 0.9], near: 0.25, ring: true, legs: true },
   sl: { K: 60, In: 6.0, air: 2.9, soft: 0.2, far: 0.9, wind: [0.4, 1.0], near: 0.25 },
-  cp: { K: 90, In: 7.5, air: 2.4, soft: 0.2, far: 0.6, wind: [0.35, 1.1], near: 0.25 },
+  cp: { K: 90, In: 7.5, air: 2.2, soft: 0.2, far: 0.7, wind: [0.35, 1.1], near: 0.25, arms: true },
   cd: { K: 66, In: 5.0, air: 2.6, soft: 0.2, far: 0.8, wind: [0.4, 1.2], near: 0.1, legs: true },
   bt: { K: 62, In: 5.0, air: 2.8, soft: 0.2, far: 0.8, wind: [0.5, 1.2], near: 0.1 } };
 // cloth of a kind not named above goes as a skirt does when it is closed all round, as a cape when it isn't; a file can say its own numbers (spring_layers: swing)
@@ -36,7 +36,8 @@ export function createEmissary({ THREE }) {
     for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); }
     p.body.traverse((o) => { if (o.morphTargetDictionary && o.morphTargetInfluences) s.morphs.push(o); });
     p.body.traverse((o) => { if (/^HandOpen/.test(o.name)) o.visible = false; });      // (the hand without her fan: draft-shades.js shows it while the fan is away)
-    s.legs = [['thigh_L', 'shin_L', 0.085], ['thigh_R', 'shin_R', 0.085], ['shin_L', 'foot_L', 0.07], ['shin_R', 'foot_R', 0.07]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));
+    s.legs = [['thigh_L', 'shin_L', 0.085], ['thigh_R', 'shin_R', 0.085], ['shin_L', 'foot_L', 0.09], ['shin_R', 'foot_R', 0.09]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));
+    s.arms = [['uarm_L', 'farm_L', 0.066], ['uarm_R', 'farm_R', 0.066]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));      // what lifts the capes
     return s;
   }
   // the swing is laid over what her moves do with those bones; before the next moment of the move it is taken off again
@@ -54,7 +55,7 @@ export function createEmissary({ THREE }) {
     const at = v.setFromMatrixPosition(s.by.hips.matrixWorld), jumped = s.first || at.distanceTo(s.last) > 1.4 * Math.max(1, dt * 20); s.last.copy(at); s.first = false;
     // where her body carries each joint now
     for (const c of s.chains) { c.root.setFromMatrixPosition(c.bones[0].matrixWorld); c.bones.forEach((b, j) => { c.q0[j].copy(b.quaternion); c.was[j].copy(c.t[j]); c.t[j].copy(c.end[j]).applyMatrix4(b.matrixWorld); if (jumped) { c.was[j].copy(c.t[j]); c.x[j].copy(c.t[j]); c.v[j].set(0, 0, 0); } c.tv[j].subVectors(c.t[j], c.was[j]).multiplyScalar(dt > 1e-4 ? 1 / dt : 0); }); }
-    for (const l of s.legs) { l.p.setFromMatrixPosition(l.a.matrixWorld); l.q.setFromMatrixPosition(l.b.matrixWorld); }
+    for (const l of [...s.legs, ...s.arms]) { l.p.setFromMatrixPosition(l.a.matrixWorld); l.q.setFromMatrixPosition(l.b.matrixWorld); }
     s.left = Math.min(s.left + dt, 0.1); const n = Math.floor(s.left / STEP); s.left -= n * STEP;
     for (let i = 0; i < n; i++) {
       const tt = s.t - (n - i) * STEP, f = (i + 1) / n;
@@ -62,20 +63,20 @@ export function createEmissary({ THREE }) {
         for (let j = 0; j < N; j++) {
           const K = o.K * (1 - o.soft * j), X = c.x[j], U = c.v[j], T = w.lerpVectors(c.was[j], c.t[j], f), e = (j + 1) / N, A = tt * o.wind[1] * 2.1 + c.i * 1.7 + j * 0.6, g = o.wind[0] * k * e * (0.6 + 0.4 * Math.sin(tt * 0.7 + c.i));
           // back to its place; resting with her; held by the air; a breath of wind
-          U.x += STEP * (K * (T.x - X.x) + o.In * (c.tv[j].x - U.x) + o.air * (g * Math.sin(A) - U.x)); U.y += STEP * (K * (T.y - X.y) + o.In * (c.tv[j].y - U.y) + o.air * (g * 0.3 * Math.sin(A * 1.3) - U.y)); U.z += STEP * (K * (T.z - X.z) + o.In * (c.tv[j].z - U.z) + o.air * (g * Math.cos(A * 0.8) - U.z));
+          U.x += STEP * (K * (T.x - X.x) + o.In * (c.tv[j].x - U.x) + o.air * (g * Math.sin(A) - U.x)); U.y += STEP * (K * (T.y - X.y) + o.In * (c.tv[j].y - U.y) + o.air * (g * 0.3 * Math.sin(A * 1.3) + c.tv[j].y * 0.6 - U.y)); U.z += STEP * (K * (T.z - X.z) + o.In * (c.tv[j].z - U.z) + o.air * (g * Math.cos(A * 0.8) - U.z));
           X.addScaledVector(U, STEP);
         } }
       // neighbours go together: what one is off its place, the next is a little too
       for (const c of s.chains) if (c.o.near && (c.l || c.r)) for (let j = 0; j < c.bones.length; j++) { u.set(0, 0, 0); let m = 0; for (const b of [c.l, c.r]) if (b && b.x[j]) { u.add(b.x[j]).sub(b.t[j]); m++; } if (!m) continue; u.multiplyScalar(1 / m).sub(c.x[j]).add(c.t[j]); c.x[j].addScaledVector(u, c.o.near * 0.12); }
       for (const c of s.chains) { const o = c.o; let a = c.root; for (let j = 0; j < c.bones.length; j++) { const X = c.x[j];
-        if (o.legs) for (const l of s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
+        if (o.legs || o.arms) for (const l of o.arms ? s.arms : s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
         // as long as it is
         d0.subVectors(X, a); const L = d0.length() || 1e-6; X.copy(a).addScaledVector(d0, (c.len[j] * k) / L); a = X; } }
     }
     // the bones follow
     for (const c of s.chains) { let a = c.root; const par = c.bones[0].parent; par.getWorldQuaternion(qp);
       for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; q.copy(qp).multiply(b.quaternion); d0.copy(c.dir[j]).applyQuaternion(q); d1.subVectors(c.x[j], a).normalize(); const ang = d0.angleTo(d1), far = c.o.far * (j ? 0.8 : 1);
-        q2.setFromUnitVectors(d0, d1); if (ang > far) { q2.slerp(qI, 1 - far / ang); } q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); }
+        q2.setFromUnitVectors(d0, d1); if (ang > 1e-4) q2.slerp(qI, 1 - far * Math.tanh(ang / far) / ang);   /* the further it swings the harder it is held: never a hard stop */ q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); }
     }
   }
   const qI = new THREE.Quaternion(), v1 = V();
