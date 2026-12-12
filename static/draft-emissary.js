@@ -26,27 +26,28 @@ export function createEmissary({ THREE }) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), all = new WeakMap(), v = V(), w = V(), u = V(), d0 = V(), d1 = V(), q = Q(), q2 = Q(), qp = Q(), sc = V();
   function build(p) {
     const by = {}; let ex = {}; p.body.traverse((o) => { if (o.isBone) by[o.name] = o; if (o.userData && (o.userData.VIEW_ANGLES || o.userData.head_views || o.userData.tips)) ex = o.userData; });
-    if (!ex.VIEW_ANGLES && ex.head_views) ex = { ...ex, VIEW_ANGLES: ex.head_views }; let sides = SIDES; if (ex.VIEW_ANGLES) { const l = Object.entries(ex.VIEW_ANGLES).map(([k, a]) => [a, k]); if (!l.some(([a]) => Math.abs(a) < 3)) l.push([0, '']); l.sort((a, b) => a[0] - b[0]); const A = l[0], Z = l[l.length - 1]; if (Z[0] - 360 < A[0] - 1) l.unshift([Z[0] - 360, Z[1]]); if (A[0] + 360 > Z[0] + 1) l.push([A[0] + 360, A[1]]); sides = l; }
+    if (!ex.VIEW_ANGLES && ex.head_views) ex = { ...ex, VIEW_ANGLES: ex.head_views }; const table = (T) => { const l = Object.entries(T).map(([k, a]) => [a, k]); if (!l.some(([a]) => Math.abs(a) < 3)) l.push([0, '']); l.sort((a, b) => a[0] - b[0]); const A = l[0], Z = l[l.length - 1]; if (Z[0] - 360 < A[0] - 1) l.unshift([Z[0] - 360, Z[1]]); if (A[0] + 360 > Z[0] + 1) l.push([A[0] + 360, A[1]]); return l; }, sides = ex.VIEW_ANGLES ? table(ex.VIEW_ANGLES) : SIDES, robe = ex.body_views ? table(ex.body_views) : null;      // (the Veiled Warlock's robe was drawn from other angles than her head)
     const L = ex.spring_layers || null, names = L ? Object.keys(L).sort((a, b) => b.length - a.length) : ['hb', 'lk', 'vl', 'sk', 'slL', 'slR', 'cpL', 'cpR', 'cd', 'bt'], first = new RegExp(`^(${names.join('|')})_?(\\d+)_?(a|0)$`), tips = ex.tips || {};
-    const s = { by, sides, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1 };
+    const s = { by, sides, robe, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1 };
     for (const n of Object.keys(by)) { const m = first.exec(n); if (!m) continue;
       const bones = []; for (let b = by[n]; b; b = b.children.find((o) => o.isBone && o.name.startsWith(m[1]))) bones.push(b);
       s.chains.push({ group: m[1], i: +m[2], o: swingOf(m[1], L && L[m[1]]), bones, q0: bones.map((b) => b.quaternion.clone()), end: bones.map((b, j) => (bones[j + 1] ? bones[j + 1].position.clone() : tips[b.name] ? new THREE.Vector3().fromArray(tips[b.name]) : b.position.clone())), x: bones.map(V), v: bones.map(V), t: bones.map(V), was: bones.map(V), tv: bones.map(V), root: V() }); }
-    for (const c of s.chains) { c.len = c.end.map((e) => e.length()); c.dir = c.end.map((e) => e.clone().normalize()); }
+    for (const c of s.chains) { c.p = []; c.len = c.end.map((e) => e.length()); c.dir = c.end.map((e) => e.clone().normalize()); }
     s.chains.sort((a, b) => (a.group === b.group ? a.i - b.i : a.group < b.group ? -1 : 1));
     for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); }
     p.body.traverse((o) => { if (o.morphTargetDictionary && o.morphTargetInfluences) s.morphs.push(o); });
     p.body.traverse((o) => { if (/^HandOpen/.test(o.name)) o.visible = false; });      // (the hand without her fan: draft-shades.js shows it while the fan is away)
     s.legs = [['thigh_L', 'shin_L', 0.085], ['thigh_R', 'shin_R', 0.085], ['shin_L', 'foot_L', 0.09], ['shin_R', 'foot_R', 0.09]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));
+    s.thighs = s.chains.some((c) => c.o.legs && c.group === 'sk') && !L ? ['thigh_L', 'thigh_R'].filter((n) => by[n]).map((n) => ({ b: by[n], q0: by[n].quaternion.clone(), h: V(), shin: by[n.replace('thigh', 'shin')], foot: by[n.replace('thigh', 'foot')] })) : []; s.trail = 0;
     s.arms = [['uarm_L', 'farm_L', 0.066], ['uarm_R', 'farm_R', 0.066]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));      // what lifts the capes
     return s;
   }
   // the swing is laid over what her moves do with those bones; before the next moment of the move it is taken off again
-  function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); }
+  function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); if (s && s.trail) for (const t of s.thighs) t.b.quaternion.copy(t.q0); }
   function sides(s, p, camera) {
-    v.copy(camera.position); p.body.worldToLocal(v); const a = Math.atan2(v.x, v.z) / RAD; let i = 0; const S = s.sides; while (i < S.length - 2 && a > S[i + 1][0]) i++;
+    v.copy(camera.position); p.body.worldToLocal(v); const a = Math.atan2(v.x, v.z) / RAD; for (const S of s.robe ? [s.sides, s.robe] : [s.sides]) { let i = 0; while (i < S.length - 2 && a > S[i + 1][0]) i++;
     const [a0, k0] = S[i], [a1, k1] = S[i + 1]; let t = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); t = t * t * (3 - 2 * t);
-    for (const o of s.morphs) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; for (const [, n] of S) if (D[n] !== undefined) I[D[n]] = 0; if (D[k0] !== undefined) I[D[k0]] += 1 - t; if (D[k1] !== undefined) I[D[k1]] += t; }
+    for (const o of s.morphs) { const D = o.morphTargetDictionary, I = o.morphTargetInfluences; for (const [, n] of S) if (D[n] !== undefined) I[D[n]] = 0; if (D[k0] !== undefined) I[D[k0]] += 1 - t; if (D[k1] !== undefined) I[D[k1]] += t; } }
   }
   const seg = (P, a, b, out) => { out.subVectors(b, a); const L = out.lengthSq(), t = L > 1e-9 ? Math.min(1, Math.max(0, ((P.x - a.x) * out.x + (P.y - a.y) * out.y + (P.z - a.z) * out.z) / L)) : 0; return out.multiplyScalar(t).add(a); };
   function update(p, dt, camera) {
@@ -82,7 +83,16 @@ export function createEmissary({ THREE }) {
     // the bones follow
     for (const c of s.chains) { let a = c.root; const par = c.bones[0].parent; par.getWorldQuaternion(qp);
       for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; q.copy(qp).multiply(b.quaternion); d0.copy(c.dir[j]).applyQuaternion(q); d1.subVectors(c.x[j], a).normalize(); const ang = d0.angleTo(d1), far = c.o.far * (j ? 0.8 : 1);
-        q2.setFromUnitVectors(d0, d1); if (ang > 1e-4) q2.slerp(qI, 1 - far * Math.tanh(ang / far) / ang);   /* the further it swings the harder it is held: never a hard stop */ q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); }
+        q2.setFromUnitVectors(d0, d1); if (ang > 1e-4) q2.slerp(qI, 1 - far * Math.tanh(ang / far) / ang);   /* the further it swings the harder it is held: never a hard stop */ q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); (c.p[j] = c.p[j] || V()).copy(a); }
+    }
+    // her legs stay inside her skirt: wherever it trails or swings on, a leg that would come out through the front or the back of it goes with it instead
+    if (s.thighs.length) {
+      s.trail = 1; for (const t of s.thighs) {
+        t.b.updateWorldMatrix(false, false); const H = t.h.setFromMatrixPosition(t.b.matrixWorld), lean = (P) => Math.atan2((P.x - H.x) * fx + (P.z - H.z) * fz, Math.max(0.02, H.y - P.y)); let turn = 0;
+        // at the knee and at the ankle: how far forward the front of the skirt lets it be there, and how far back the back
+        for (const [g, j, pad, rear] of [[t.shin, 1, 0.16, 0.24], [t.foot, 9, 0.1, 0.24]]) { let a = 0, n = 0, b = 0, m = 0; for (const c of s.chains) if (c.group === 'sk') { const e = c.p[Math.min(j, c.p.length - 1)], l = lean(e), side = (c.root.x - at.x) * fx + (c.root.z - at.z) * fz; if (side > 0.03 * k) { a += l; n++; } else if (side < -0.03 * k) { b += l; m++; } }
+          if (!n || !m) continue; a = a / n - pad; b = b / m + rear; if (a < b) a = b = (a + b) / 2; const l = lean(v1.setFromMatrixPosition(g.matrixWorld)); if (l > a) turn = Math.max(turn, l - a); else if (l < b && turn <= 0) turn = Math.min(turn, l - b); }
+        t.q0.copy(t.b.quaternion); q.setFromAxisAngle(u.set(fz, 0, -fx), Math.max(-0.7, Math.min(0.9, turn))); t.b.parent.getWorldQuaternion(qp); q2.copy(qp).invert().multiply(q).multiply(qp); t.b.quaternion.premultiply(q2); }
     }
   }
   const qI = new THREE.Quaternion(), v1 = V();

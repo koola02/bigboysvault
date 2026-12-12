@@ -205,12 +205,14 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     wear(p, dt, dark ? 6 : 4); a.was = t;
   }
   const clear = (p, x, y) => (Math.abs(land(x, y) - land(p.e.x, p.e.y)) < 0.8 ? [x, y] : [p.e.x + (x - p.e.x) * 0.35, p.e.y + (y - p.e.y) * 0.35]);
+  // called onto an enemy, it comes out in front of them, on her side, never inside them
+  const beside = (p, spot) => { let { x, y } = spot; for (let n = 0; n < 4; n++) { const q = foes(p).find((f) => Math.hypot(f.e.x - x, f.e.y - y) < 1); if (!q) break; const A = Math.atan2(p.e.y - q.e.y, p.e.x - q.e.x) + (n ? (n % 2 ? 0.8 : -0.8) * n : 0); x = q.e.x + Math.cos(A) * 1.15; y = q.e.y + Math.sin(A) * 1.15; } return clear(p, x, y); };
   const list = (p) => (troops.get(p) || []).filter(Boolean), all = () => [...troops.values()].flat().filter(Boolean);
   const api = { update, list, all, follow,
     chars, called: (p) => list(p).some((s) => s.mine && s.more === 1), strong, out: (p) => of(p).out > 0,
     step: (dt, eye) => { for (const s of all()) if (s.by.gone) vanish(s); else stepShade(s, dt); stepFans(dt); stepBolts(dt); stepFlashes(dt, eye); stepPuffs(dt); },
     put: (p) => { for (const s of list(p)) { s.onGone = null; vanish(s); } troops.delete(p); state.delete(p); },
-    call: (p, kind, spot, done) => { const s = rise(p, kind, spot.x, spot.y, { hp: CALL.hp, secs: CALL.secs, mine: true, face: p.e.face }); s.onGone = done; },
+    call: (p, kind, spot, done) => { const s = rise(p, kind, ...beside(p, spot), { hp: CALL.hp, secs: CALL.secs, mine: true, face: p.e.face }); s.onGone = done; },
     // sent somewhere else
     send: (p, spot) => { const s = list(p)[0]; if (!s) return false; s.go = { ...spot }; s.hit = null; ring(spot.x, floor(spot.x, spot.y), spot.y, 8, 1, 0.8, 0.3, {}); return true; },
     callAll: (p, done) => { let n = SHADES.length; SHADES.forEach((S, i) => { const A = p.e.face + (i - 1.5) * 0.75, s = rise(p, i, ...clear(p, p.e.x + Math.cos(A) * 1.7, p.e.y + Math.sin(A) * 1.7), { hp: ALL.hp, secs: ALL.secs, more: ALL.more, mine: true, face: p.e.face }); s.onGone = () => { if (--n <= 0 && done) done(); }; }); },
