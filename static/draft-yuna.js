@@ -119,7 +119,7 @@ uniform float uBack, uInk, uSeam;${line ? ' attribute vec4 _nr;' : ''}${full ? '
   const rot = (o, Q, a) => { const x = a[0], y = a[1], z = a[2], qx = Q.x, qy = Q.y, qz = Q.z, qw = Q.w, tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x); o[0] = x + qw * tx + qy * tz - qz * ty; o[1] = y + qw * ty + qz * tx - qx * tz; o[2] = z + qw * tz + qx * ty - qy * tx; return o; };
   // how high each joint of her hair floats, in degrees from level, while her powers go on: lifted out round her as one full mass (a bell), never straight up
   // (the coordinator, 12 Dec 2026: "keep the locks bunched as one thick mass ... lag and curl at the ends only")
-  const RISE = [-74, -60, -46, -32], WAVE = [1.5, 4, 9, 14], SWAY = [0, 0.02, 0.05, 0.08], BACK = [0, 0, -1];
+  const RISE = [-74, -60, -46, -32], WAVE = [1.5, 4, 9, 14], SWAY = [0, 0.02, 0.05, 0.08], CEIL = [-58, -42, -26, -10], BACK = [0, 0, -1];
   const A = [0, 0, 0], B = [0, 0, 0], N = [0, 0, 0], H = [0, 0, 0], T = [0, 0, 0], M = [0, 0, 0], O2 = [0, 0.25, 0], E = [0, 0, 0], FWD = [0, 0, 1], Qp = new THREE.Quaternion(), Qn = new THREE.Quaternion(), Qi = new THREE.Quaternion();
   // a place pushed out of a leg, the way that is out for it
   function push(x, l, o) {
@@ -258,9 +258,13 @@ uniform float uBack, uInk, uSeam;${line ? ' attribute vec4 _nr;' : ''}${full ? '
         for (let c = 0; c < cn; c++) {
           const col = L.cols[c]; let U = col.h;
           for (let j = 0; j < col.length; j++) {
-            const J = col[j], lim = C.far[j] * (1 + (C.hair ? 2 : 0.4) * wl); let dx = J.x[0] - J.g[0], dy = J.x[1] - J.g[1], dz = J.x[2] - J.g[2]; const d = Math.hypot(dx, dy, dz), cloth = name === 'sk'; if (d > lim && !cloth) { const m = lim / d; J.x[0] = J.g[0] + dx * m; J.x[1] = J.g[1] + dy * m; J.x[2] = J.g[2] + dz * m; }
+            const J = col[j], lim = C.far[j] * (1 + (C.hair ? 1.4 : 0.4) * wl); let dx = J.x[0] - J.g[0], dy = J.x[1] - J.g[1], dz = J.x[2] - J.g[2]; const d = Math.hypot(dx, dy, dz), cloth = name === 'sk'; if (d > lim && !cloth) { const m = lim / d; J.x[0] = J.g[0] + dx * m; J.x[1] = J.g[1] + dy * m; J.x[2] = J.g[2] + dz * m; }
             if (isTail && j > 1) { const ox = (J.x[0] - hips.p[0]) * col.w[0] + (J.x[2] - hips.p[2]) * col.w[2]; if (ox < 0.17) { J.x[0] += col.w[0] * (0.17 - ox); J.x[2] += col.w[2] * (0.17 - ox); } }           // the tail stays behind her
-            dx = J.x[0] - U[0]; dy = J.x[1] - U[1]; dz = J.x[2] - U[2]; const m = J.L / (Math.hypot(dx, dy, dz) || 1); J.x[0] = U[0] + dx * m; J.x[1] = U[1] + dy * m; J.x[2] = U[2] + dz * m; U = J.x;
+            dx = J.x[0] - U[0]; dy = J.x[1] - U[1]; dz = J.x[2] - U[2];
+            if (name === 'hb' && wl > 0.02) {      // floating, however fast she climbs, stops or sinks, it never swings up over level and shows its underside: the nearer to its ceiling, the less it gives
+              const r = Math.hypot(dx, dz), e = Math.atan2(dy, r) * 57.2958, top = 60 + (CEIL[j] - 60) * mid(wl * 3, 0, 1), soft = top - 12; if (e > soft) { const t = (soft + 12 * Math.tanh((e - soft) / 12)) / 57.2958, l = Math.hypot(dx, dy, dz), cx = r > 1e-4 ? dx / r : col.w[0], cz = r > 1e-4 ? dz / r : col.w[2]; dx = cx * Math.cos(t) * l; dz = cz * Math.cos(t) * l; dy = Math.sin(t) * l; }
+            }
+            const m = J.L / (Math.hypot(dx, dy, dz) || 1); J.x[0] = U[0] + dx * m; J.x[1] = U[1] + dy * m; J.x[2] = U[2] + dz * m; U = J.x;
           }
           for (const J of col) for (let i = 0; i < 3; i++) { const nv = (J.x[i] - J.o[i]) / h; J.v[i] += mid(nv - J.v[i], -6, 6); }
         }

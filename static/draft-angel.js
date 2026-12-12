@@ -190,7 +190,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   // roots under, the front edge last). So the dark line is one clean, unbroken line round the wing and between its parted fingers, and inside it there are only
   // soft blue lines and soft shade (the coordinator's review: "make every ink line solid and clean, the feathers soft and layered like anime angel wings").
   // Each feather's own shape (its vane, shaft and splits) is worked out on the screen, so a line keeps its width near or far.
-  const SIZE = 0.6;      // of the wings as they were (measured from the player's camera, 12 Dec 2026: before, they hid half of what was ahead of her)
+  const SIZE = 0.54;      // of the wings as they were (measured from the player's camera, 12 Dec 2026: before, they hid half of what was ahead of her)
   const BONE = [0.16, 0.24, 0.17], OPEN_J = { hum: -16, elb: 138, wri: 160 }, SHUT_J = { hum: -62, elb: 36, wri: 28 }, LIST = [];
   {
     // the primaries on the hand, the secondaries on the forearm, tertials on the upper arm (fewer than a real bird's ten and twelve: at her size on the screen
@@ -328,9 +328,9 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   const LOWER = { amp: 34, mid: -4, beta: 14, flex: 0.3, pron: 0 };
   function plan(s, t, jump, going) {
     if (s.shut) return { per: 0.5, amp: 0, mid: 0, beta: 50, D: 0.5, flex: 0, pron: 0, bob: 0 };
-    if (t < WINGS.off) return { per: 1 / 2.6, amp: 118, mid: 14, beta: 26, D: 0.44, flex: 1, pron: 0, bob: 0 };
-    if (t > WINGS.land && jump) { const k = (t - WINGS.land) / 1.2; return k < 0.28 ? { per: 0.45, amp: 0, mid: 14, beta: 30, D: 0.46, flex: 0.1, pron: -6, bob: 0 } : k < 0.72 ? { per: 1 / 2.3, amp: 100, mid: 20, beta: 56, D: 0.46, flex: 0.6, pron: 0, bob: 0.02 } : { per: 0.45, amp: 0, mid: 46, beta: 58, D: 0.46, flex: 0.15, pron: 24, bob: 0 }; }
-    if (t < WINGS.off + 1.4) { const n = Math.max(0, Math.floor(s.K.ph)); return { per: 1 / Math.max(2.3, 2.6 * 0.95 ** n), amp: Math.max(96, 118 * 0.93 ** n), mid: 14, beta: 26, D: 0.44, flex: 1, pron: 0, bob: 0.035 }; }
+    if (t < WINGS.off) return { per: 1 / 2.6, amp: 118, mid: 14, beta: 26, D: 0.44, flex: 0.45, pron: 0, bob: 0 };
+    if (t > WINGS.land && jump) { const k = (t - WINGS.land) / 1.2; return k < 0.28 ? { per: 0.45, amp: 0, mid: 14, beta: 30, D: 0.46, flex: 0.1, pron: -6, bob: 0 } : k < 0.72 ? { per: 1 / 2.3, amp: 100, mid: 20, beta: 44, D: 0.46, flex: 0.4, pron: 0, bob: 0.02 } : { per: 0.45, amp: 0, mid: 40, beta: 44, D: 0.46, flex: 0.15, pron: 16, bob: 0 }; }
+    if (t < WINGS.off + 1.4) { const n = Math.max(0, Math.floor(s.K.ph)); return { per: 1 / Math.max(2.3, 2.6 * 0.95 ** n), amp: Math.max(96, 118 * 0.93 ** n), mid: 14, beta: 26, D: 0.44, flex: 0.45, pron: 0, bob: 0.035 }; }
     const o = {}; for (const k in HOVER) o[k] = mix(HOVER[k], ALONG[k], going); return o;
   }
   function stepWings(p, a, dt) {
@@ -345,8 +345,8 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     for (const n in T) K[n] += (T[n] - K[n]) * ek; K.sweep = (K.sweep || 0) + (64 * low - (K.sweep || 0)) * (1 - Math.exp(-dt * 8));
     // folded up, it opens and rises to the top of a stroke just as she leaves the ground; then it beats; down again, it folds
     if (t < WINGS.off) { K.ph = -0.12 + 0.12 * soft(WINGS.out, WINGS.off, t); K.fold = 1 - soft(WINGS.out, WINGS.off - 0.02, t); } else if (s.shut) K.fold = soft(0, 0.3, t - s.shut); else { K.fold += (0 - K.fold) * ek; K.ph += dt / K.per; }
-    K.grow = s.shut ? 1 : mix(0.6, 1, soft(WINGS.out, WINGS.out + 0.2, t)); K.scale = (t < WINGS.out ? 0.001 : mix(0.3, 1, soft(WINGS.out - 0.02, WINGS.out + 0.14, t))) * (s.shut ? 1 - soft(0.12, 0.5, t - s.shut) : 1);      // folding, they also shrink away: never a heap of half-folded feathers
-    if (s.shut && t - s.shut > 0.55) { const g = feet(p) - drop(e.x, e.y); puffs(e.x, g + p.size * 0.6, e.y, 10, 1.4, 1.1); dropWings(p, a); return; }
+    K.grow = s.shut ? 1 : mix(0.6, 1, soft(WINGS.out, WINGS.out + 0.2, t)); K.scale = (t < WINGS.out ? 0.001 : mix(0.3, 1, soft(WINGS.out - 0.02, WINGS.out + 0.14, t))) * (s.shut ? 1 - soft(0.05, 0.36, t - s.shut) : 1) * (1 - 0.12 * mid(K.sweep / 64));      // folding, they also shrink away: never a heap of half-folded feathers
+    if (s.shut && t - s.shut > 0.38) { const g = feet(p) - drop(e.x, e.y); puffs(e.x, g + p.size * 0.6, e.y, 10, 1.4, 1.1); dropWings(p, a); return; }
     // her body rises with each downstroke and sinks in the upstroke (lowest in the middle of the downstroke, as a weight on a spring)
     p.bob = (jump && !s.shut ? -K.bob * p.size * (K.amp / 100) * Math.cos(TAU * (K.ph - K.D / 2)) : 0) * (1 - mid(K.fold));
     p.wingBeat = { ph: K.ph, D: K.D, amp: (K.amp / 100) * (1 - mid(K.fold)) * (s.shut ? 0 : 1) };      // for her hair (static/draft-yuna.js): the air of each downstroke
