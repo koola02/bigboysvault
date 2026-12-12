@@ -16,7 +16,7 @@ export const SHADES = [
     acts: [{ mv: 'attack_thrust', hits: [[0.34, 5, 2.3, 0.6], [0.585, 5, 2.4, 0.6]], fx: [[0.33, 'streak', 1.25, 1.1], [0.575, 'streak', 1.35, 1.3]] }, { mv: 'attack_sweep', hits: [[0.46, 11, 2.1, 2.4]] }] },
   { id: 'shade_greatsword', code: 'g', name: 'Shadowed Greatswordsman', does: 'Slow, Heavy, Wide Cuts', size: 1.5, stride: 1.5, walk: 0.69, run: 4, reach: 1.4, rest: 0.05, edge: ['sword', [-0.264, -0.061, -0.403], [-0.67, -0.155, -1.023]],
     acts: [{ mv: 'attack_greatsword', hits: [[0.83, 16, 1.75, 1.9]], fx: [[0.9, 'blow', 1.3, 1.3]] }] },
-  { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 3.06, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
+  { id: 'shade_warlock', code: 'w', name: 'Veiled Warlock', does: 'Hovers Fast, Strikes From Afar', size: 1.32, hover: true, stride: 9.7, walk: 1.2, run: 6.4, reach: 7, rest: 0.05, from: 'middle3_R', acts: [{ mv: 'attack_hex', hits: [[0.4, 6, 0, 0]], bolt: true }] },
   { id: 'shade_monk', code: 'm', name: 'Dark Monk', does: 'Fast Blows, Stays Close', size: 1.42, stride: 1.47, walk: 0.7, run: 4.8, reach: 0.95, rest: 0.05, acts: [{ mv: 'attack_palm', hits: [[0.27, 5, 1.3, 1.2], [0.5, 8, 1.3, 1.2]], fx: [[0.26, 'palm_ring', 0.55, 0.85], [0.49, 'streak', 0.6, 0.9]] }] } ];
 
 export function createShades({ THREE, scene, renderer, aim, land, drop, feet, inside, low, sees, foes, person, away, draw, stepCycle, bounds, onTouch = () => {}, onNoise = () => {}, version = 1, reach = () => FAR }) {
