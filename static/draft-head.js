@@ -2,7 +2,7 @@
 // At every drawn turn the head has the drawing's own shape and wears the drawing itself; as the camera goes round him the shape glides from
 // one turn to the next and the two pictures pass into each other half way. One mesh, hung on his head and neck bones. Made in
 // GPTcode/3d/out/russguy/head3 (pack.py writes the three files; the numbers of the pictures' boxes below are the same there).
-const V = 1, AT = '/static/draft-people/russguy-head', K = 0.00114, FRONT = [0, 31, 35, 40, 90, -90, -48, -35, -31], BACK = [125, 143, 149, 180, -165, -149, -125];
+const V = 3, AT = '/static/draft-people/russguy-head', K = 0.00114, FRONT = [0, 31, 35, 40, 90, -90, -48, -35, -31], BACK = [125, 143, 149, 180, -165, -149, -125];
 const ease = (w, t, at = 0.5) => { const s = Math.min(Math.max((t - at + w / 2) / w, 0), 1); return s * s * (3 - 2 * s); }, rad = Math.PI / 180;
 export function createHead({ THREE }) {
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), at = new THREE.Vector3(), pulled = new WeakSet();
@@ -31,6 +31,8 @@ export function createHead({ THREE }) {
     const P = o.geometry.attributes.position, p = new THREE.Vector3(); if (pulled.has(P)) return; pulled.add(P);
     for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); const r = 305 - (p.y - 0.6498) / K; if (r < 180 || r > 316 || Math.abs(p.x) > 0.09) continue; let t = Math.min(Math.max((r - 298) / 13, 0), 1); t = t * t * (3 - 2 * t); const k = 0.78 + 0.22 * t, ax = -0.004 - 18 * K; P.setXYZ(i, p.x * k, p.y, ax + (p.z - ax) * k); }
     P.needsUpdate = true;
+    // four little faces in his armpit shared their colour with a spot on his arm: they have their own place in the picture
+    const U = o.geometry.attributes.uv; if (o.name === 'Body_clean_2' && U) { for (let i = 0; i < U.count; i++) { const x = U.getX(i) * 2048, y = U.getY(i) * 2048; if (x > 655 && x < 683.5 && y > 344 && y < 369.5 && Math.abs(P.getX(i)) < 0.2) U.setXY(i, (x + 101) / 2048, (y + 27) / 2048); } U.needsUpdate = true; }
   }
   function attach(root, D) {
     let body = null, bone = null; root.traverse((o) => { if (o.isBone && o.name === 'head') bone = o; if (o.isSkinnedMesh && /Body/.test(o.name)) { if (/^Body/.test(o.name)) body ||= o; pull(o); } });
