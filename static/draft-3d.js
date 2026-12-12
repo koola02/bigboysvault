@@ -27,7 +27,7 @@ import { createHeal } from '/static/draft-heal.js?v=2';
 import { createCats, CAT } from '/static/draft-cats.js?v=7';      // (release 135) Sora's (felis)
 import { createFury, FURY } from '/static/draft-fury.js?v=1';      // (release 169) her killer instinct
 import { createBody } from '/static/draft-body.js?v=10';
-import { createHead } from '/static/draft-head.js?v=4';
+import { createHead } from '/static/draft-head.js?v=5';
 // (release 125) the samurai's own sword: how soon the next cut can follow; `stop`: how long the blade bites when it meets somebody (release 151)
 // (release 154, the owner: "they feel light and not masterful enough") longer, so that each cut lands before the next; `push`: how far it throws whoever it meets (map squares)
 const cutOf = (busy, stop = 0.09, push = 0.3) => ({ busy, stop, push }), CUTS = { attack_draw: cutOf(0.42), attack_cut1: cutOf(0.42), attack_cut2: cutOf(0.42), attack_cut3: cutOf(0.44), attack_cut4: cutOf(0.46, 0.12, 0.6), attack_cut5: cutOf(0.8, 0.17, 1.8), attack_dash1: cutOf(0.4, 0.08), attack_dash2: cutOf(0.38, 0.08), attack_dash3: cutOf(0.56, 0.14, 1.3), attack_leap1: cutOf(0.86, 0.14, 2.2), attack_leap2: cutOf(0.9, 0.11, 3), attack_poise: cutOf(0.01, 0), attack_heavy: cutOf(HEAVY.end, 0.05, 2.6), attack_omni: cutOf(4, 0) }, WAITS = { from: 0.2, long: 2.4 }, FALLS = { attack_leap1: 0.355, attack_leap2: 0.462 }, AIRCUT = /^attack_leap/;

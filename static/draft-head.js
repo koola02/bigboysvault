@@ -2,7 +2,7 @@
 // At every drawn turn the head has the drawing's own shape and wears the drawing itself; as the camera goes round him the shape glides from
 // one turn to the next and the two pictures pass into each other half way. One mesh, hung on his head and neck bones. Made in
 // GPTcode/3d/out/russguy/head3 (pack.py writes the three files; the numbers of the pictures' boxes below are the same there).
-const V = 2, AT = '/static/draft-people/russguy-head', K = 0.00114, FRONT = [0, 31, 35, 40, 90, -90, -48, -35, -31], BACK = [125, 143, 149, 180, -165, -149, -125];
+const V = 3, AT = '/static/draft-people/russguy-head', K = 0.00114, FRONT = [0, 31, 35, 40, 90, -90, -48, -35, -31], BACK = [125, 143, 149, 180, -165, -149, -125];
 const ease = (w, t, at = 0.5) => { const s = Math.min(Math.max((t - at + w / 2) / w, 0), 1); return s * s * (3 - 2 * s); }, rad = Math.PI / 180;
 export function createHead({ THREE }) {
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), at = new THREE.Vector3(), pulled = new WeakSet();
