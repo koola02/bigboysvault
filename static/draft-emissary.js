@@ -12,13 +12,29 @@ const SWING = {
   lk: { K: 84, In: 7, air: 2.2, soft: 0.28, far: 0.42, wind: [0.45, 1.3], near: 0 },
   vl: { K: 70, In: 6, air: 2.6, soft: 0.28, far: 0.48, wind: [0.7, 1.0], near: 0.22, ring: true },
   sk: { K: 74, In: 7.0, air: 2.1, soft: 0.26, far: 0.5, wind: [0.45, 0.9], near: 0.25, ring: true, legs: true },
-  sl: { K: 60, In: 6.0, air: 2.9, soft: 0.2, far: 0.9, wind: [0.4, 1.0], near: 0.25 },
+  sl: { K: 60, In: 6.0, air: 2.9, soft: 0.2, far: 0.9, wind: [0.4, 1.0], near: 1.3, back: 0.07 },
   cp: { K: 90, In: 7.5, air: 2.2, soft: 0.2, far: 0.7, wind: [0.35, 1.1], near: 0.25, arms: true },
   cd: { K: 66, In: 5.0, air: 2.6, soft: 0.2, far: 0.8, wind: [0.4, 1.2], near: 0.1, legs: true },
   bt: { K: 62, In: 5.0, air: 2.8, soft: 0.2, far: 0.8, wind: [0.5, 1.2], near: 0.1, back: 0.02 } };      // back: it hangs behind her, and swings forward of its place no further than this, or it would go into her back
 // (a shadow's cloth is worked out in its moves already, legs and all: the swing only adds a little when it turns or stops)
 // cloth of a kind not named above goes as a skirt does when it is closed all round, as a cape when it isn't; a file can say its own numbers (spring_layers: swing)
 const swingOf = (n, l) => { const b = SWING[n] || SWING[n.slice(0, 2)] || (l && l.ring ? SWING.sk : SWING.cp); return l ? { ...b, K: b.K * 2.4, In: b.In * 1.8, far: b.far * 0.35, wind: [b.wind[0] * 0.5, b.wind[1]], ring: l.ring === undefined ? b.ring : !!l.ring, legs: l.legs === undefined ? b.legs || !!l.ring : !!l.legs, ...(l.swing || {}) } : b; };
+// What the air does to it (the owner, 12 Dec 2026: "they look so flat and no real movement with volume"). Going steadily nothing pulls at a spring any more and all of it would settle into one
+// still shape; real cloth never does: the air gets under it and waves run down it, from where it hangs to its edge, later and wider the further down, and no two folds together.
+// A: how far the waves turn each joint (radians: the first joint, the last), k: how much later the last joint is than the first (radians), f: waves a second, step: how far apart two neighbours are,
+// lift: up and back from where she carries it (first joint, last), fan: the middle ones higher than the outer ones (hair: a mane, not a strip), open: how far it stands out round (a pocket of air),
+// puff: how much the pocket breathes, fall: how far it flies up as she comes down, still: how much of the waves is left when she stands
+const AIR = {
+  hb: { A: [0.14, 0.62], k: 2.5, f: 1.45, step: 0.8, lift: [0.42, 0.02], fan: 0.42, side: 0.5, open: 0, puff: 0, fall: 0.6, still: 0.06 },
+  lk: { A: [0.05, 0.4], k: 2.2, f: 1.7, step: 2.1, lift: [0.05, 0.05], fan: 0, side: 0.35, open: 0, puff: 0, fall: 0.6, still: 0.05 },
+  vl: { A: [0.1, 0.55], k: 2.2, f: 1.3, step: 0.95, lift: [0.6, -0.15], fan: 0, side: 0.25, open: 0.28, puff: 0.2, fall: 0.8, still: 0.05, rear: 0.85 },
+  sk: { A: [0.05, 0.36], k: 2.3, f: 1.15, step: 1.0, lift: [0.2, 0.6], fan: 0, side: 0.3, open: 0.12, puff: 0.12, fall: 0.5, still: 0.05, rear: 0.8 },
+  sl: { A: [0.1, 0.5], k: 2.3, f: 1.3, step: 0.55, lift: [0.2, 0.4], fan: 0, side: 0.35, open: 0.16, puff: 0.14, fall: 0.5, still: 0.05 },
+  cp: { A: [0.05, 0.26], k: 1.4, f: 1.6, step: 0.9, lift: [0.12, 0.25], fan: 0, side: 0.2, open: 0.05, puff: 0.05, fall: 0.35, still: 0.04 },
+  cd: { A: [0.12, 0.6], k: 2.4, f: 1.8, step: 1.9, lift: [0, 0.25], fan: 0, side: 0.5, open: 0, puff: 0, fall: 0.4, still: 0.06 },
+  bt: { A: [0.14, 0.6], k: 2.0, f: 1.55, step: 2.3, lift: [0.35, 0.25], fan: 0.1, side: 0.5, open: 0, puff: 0, fall: 0.7, still: 0.06 } };
+// what she does raises a wind of its own: [from, till (seconds into the move), how strong, how much of it blows up from the ground]
+const GUST = { attack_fan: [0.12, 0.75, 0.55, 0.05], attack_catch: [0.05, 0.4, 0.3, 0], attack_call: [0.15, 0.85, 0.75, 0.45], attack_power: [0.2, 1.45, 1.1, 0.8] };
 // the sides she is drawn from (degrees round her, 0 in front), in order
 const SIDES = [[-180, 'B'], [-130, 'K'], [-90, 'S'], [-20, 'Tm'], [0, ''], [20, 'T'], [90, 'Sm'], [130, 'Km'], [180, 'B']];
 
@@ -28,13 +44,14 @@ export function createEmissary({ THREE }) {
     const by = {}; let ex = {}; p.body.traverse((o) => { if (o.isBone) by[o.name] = o; if (o.userData && (o.userData.VIEW_ANGLES || o.userData.head_views || o.userData.tips)) ex = o.userData; });
     if (!ex.VIEW_ANGLES && ex.head_views) ex = { ...ex, VIEW_ANGLES: ex.head_views }; const table = (T) => { const l = Object.entries(T).map(([k, a]) => [a, k]); if (!l.some(([a]) => Math.abs(a) < 3)) l.push([0, '']); l.sort((a, b) => a[0] - b[0]); const A = l[0], Z = l[l.length - 1]; if (Z[0] - 360 < A[0] - 1) l.unshift([Z[0] - 360, Z[1]]); if (A[0] + 360 > Z[0] + 1) l.push([A[0] + 360, A[1]]); return l; }, sides = ex.VIEW_ANGLES ? table(ex.VIEW_ANGLES) : SIDES, robe = ex.body_views ? table(ex.body_views) : null;      // (the Veiled Warlock's robe was drawn from other angles than her head)
     const L = ex.spring_layers || null, names = L ? Object.keys(L).sort((a, b) => b.length - a.length) : ['hb', 'lk', 'vl', 'sk', 'slL', 'slR', 'cpL', 'cpR', 'cd', 'bt'], first = new RegExp(`^(${names.join('|')})_?(\\d+)_?(a|0)$`), tips = ex.tips || {};
-    const s = { by, sides, robe, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1 };
+    const s = { by, sides, robe, chains: [], morphs: [], last: V(), first: true, left: 0, t: Math.random() * 60, k: 1, soft: L ? 0.4 : 1 };
     for (const n of Object.keys(by)) { const m = first.exec(n); if (!m) continue;
       const bones = []; for (let b = by[n]; b; b = b.children.find((o) => o.isBone && o.name.startsWith(m[1]))) bones.push(b);
-      s.chains.push({ group: m[1], i: +m[2], o: swingOf(m[1], L && L[m[1]]), bones, q0: bones.map((b) => b.quaternion.clone()), end: bones.map((b, j) => (bones[j + 1] ? bones[j + 1].position.clone() : tips[b.name] ? new THREE.Vector3().fromArray(tips[b.name]) : b.position.clone())), x: bones.map(V), v: bones.map(V), t: bones.map(V), was: bones.map(V), tv: bones.map(V), o0: bones.map(V), root: V() }); }
+      s.chains.push({ group: m[1], i: +m[2], o: swingOf(m[1], L && L[m[1]]), air: AIR[m[1]] || AIR[m[1].slice(0, 2)] || null, td: bones.map(V), bones, q0: bones.map((b) => b.quaternion.clone()), end: bones.map((b, j) => (bones[j + 1] ? bones[j + 1].position.clone() : tips[b.name] ? new THREE.Vector3().fromArray(tips[b.name]) : b.position.clone())), x: bones.map(V), v: bones.map(V), t: bones.map(V), was: bones.map(V), tv: bones.map(V), o0: bones.map(V), root: V() }); }
     for (const c of s.chains) { c.p = []; c.len = c.end.map((e) => e.length()); c.dir = c.end.map((e) => e.clone().normalize()); }
     s.chains.sort((a, b) => (a.group === b.group ? a.i - b.i : a.group < b.group ? -1 : 1));
-    for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); }
+    for (const c of s.chains) { const g = s.chains.filter((x) => x.group === c.group), j = g.indexOf(c); c.l = g[j - 1] || (c.o.ring ? g[g.length - 1] : null); c.r = g[j + 1] || (c.o.ring ? g[0] : null); c.n = g.length; c.j = j; c.mates = g; c.out = V(); c.turn = Math.random() * 6; }
+    s.walls = []; for (const g of ['slL', 'slR']) { const l = s.chains.filter((c) => c.group === g); if (l.length === 5) s.walls.push([l[0], l[4]], [l[1], l[3]]); }
     p.body.traverse((o) => { if (o.morphTargetDictionary && o.morphTargetInfluences) s.morphs.push(o); });
     p.body.traverse((o) => { if (/^HandOpen/.test(o.name)) o.visible = false; });      // (the hand without her fan: draft-shades.js shows it while the fan is away)
     // what is under her clothes is drawn as if it lay a little deeper than it does: no knee or elbow ever shows as a patch on the cloth over it
@@ -47,6 +64,31 @@ export function createEmissary({ THREE }) {
       for (const e of low.values()) { const l = e.l.filter(([y]) => y < e.y + 0.04); if (l.length) { e.c.hem = V(); for (const [, P] of l) e.c.hem.add(P); e.c.hem.multiplyScalar(1 / l.length); e.c.hp = V(); } } }
     s.arms = [['uarm_L', 'farm_L', 0.066], ['uarm_R', 'farm_R', 0.066]].filter(([a, b]) => by[a] && by[b]).map(([a, b, r]) => ({ a: by[a], b: by[b], r, p: V(), q: V() }));      // what lifts the capes
     return s;
+  }
+  // how fast she goes, up or down, and what wind that makes; the waves' own clock runs with it, so nothing jumps as she speeds up
+  function wind(s, p, dt, jumped) {
+    const r = s.last; if (!s.rp) { s.rp = V().copy(r); s.go = s.down = s.rise = s.gust = s.lifts = 0; s.ph = Math.random() * 50; } const d = jumped || dt < 1e-4 ? 0 : 1 / dt, vx = (r.x - s.rp.x) * d, vz = (r.z - s.rp.z) * d, y1 = (r.y - s.rp.y) * d, vy = Math.abs(y1) > 8 ? 0 : y1; s.rp.copy(r);
+    const to = (a, b, q) => a + (b - a) * (1 - Math.exp(-dt * q)); s.go = to(s.go, Math.min(1.1, Math.max(0, Math.hypot(vx, vz) - 0.5) / 4.2), 5); s.down = to(s.down, Math.min(1, Math.max(0, (-vy - 0.3) / 3)), vy < -0.5 ? 12 : 4.5); s.rise = to(s.rise, Math.min(1, Math.max(0, vy / 4)), 9);
+    const g = p.hit && GUST[p.hit.mv]; let x = 0, y = 0; if (g) { const t = p.hit.t; x = Math.min(1, Math.max(0, (t - g[0]) / 0.16)) * Math.min(1, Math.max(0, (g[1] - t) / 0.3 + 1)) * g[2]; y = x * g[3]; } s.gust = to(s.gust, x, x > s.gust ? 14 : 3.2); s.lifts = to(s.lifts, y, y > s.lifts ? 9 : 2.6);
+    s.ph += dt * (0.55 + 0.45 * Math.min(1, s.go + s.gust) + 0.25 * s.down);
+  }
+  // where the air would have each joint, from where her body carries it
+  function blow(s, c, fx, fz) {
+    const a = c.air; if (!a || s.calmAir) return; const N = c.bones.length, much = Math.min(1.25, s.go + s.gust * 0.8 + s.down * 0.6), amp = (a.still + (1 - a.still) * much) * s.soft, T = s.ph * 6.283, ph = c.i * a.step + (c.group.endsWith('R') ? 1.7 : 0);
+    // gusts: the wind itself is never even, and comes to one side before the other
+    const gu = 0.78 + 0.3 * Math.sin(T * 0.23 + c.i * 0.5) * Math.sin(T * 0.11 + 1.3), mid = c.n > 1 ? 1 - Math.abs((2 * c.j) / (c.n - 1) - 1) : 0.5;
+    c.out.set(0, 0, 0); if (a.open || s.down || s.lifts) { for (const m of c.mates) c.out.add(m.root); c.out.multiplyScalar(-1 / c.n).add(c.root); if (c.n < 3) c.out.set(0, 0, 0); } const rear = a.rear ? Math.max(0, Math.min(1, 0.5 - ((c.out.x * fx + c.out.z * fz) / (c.out.length() || 1)) * 0.62)) : 1, keep = a.rear ? 1 - a.rear + a.rear * rear : 1;
+    let px = c.root.x, py = c.root.y, pz = c.root.z, ox = px, oy = py, oz = pz;
+    for (let j = 0; j < N; j++) { const X = c.t[j], tx = X.x, ty = X.y, tz = X.z; let dx = tx - ox, dy = ty - oy, dz = tz - oz; ox = tx; oy = ty; oz = tz; const L = Math.hypot(dx, dy, dz) || 1e-6; dx /= L; dy /= L; dz /= L;
+      const e = N > 1 ? j / (N - 1) : 1, A = (a.A[0] + (a.A[1] - a.A[0]) * e) * amp * gu * keep, q = T * a.f - a.k * e + ph, w1 = Math.sin(q) + 0.42 * Math.sin(q * 1.73 - a.k * e * 0.8 + c.i * 2.1), w2 = Math.cos(q * 0.81 + c.i * 1.1);
+      const up = (w1 * A + ((a.lift[0] * (0.5 + 0.5 * keep) * (1 - e) + a.lift[1] * e * keep) * s.go + a.fan * (mid - 0.45) * s.go * (1 - 0.5 * e)) * s.soft * s.soft), sw = w2 * A * a.side;
+      // up and back: the turn about the axis across her (hanging cloth goes back, streaming cloth goes up)
+      const nx = -fx * -dy * 1 + 0, ny = -(dx * fx + dz * fz), nz = -fz * -dy;
+      let ex = nx * up + fz * sw, ey = ny * up, ez = nz * up - fx * sw;
+      // open: it stands out from the middle of its ring and breathes; coming down the air is caught under it
+      if (c.n > 2) { const O = c.out, l = O.x * dx + O.y * dy + O.z * dz, rx = O.x - l * dx, ry = O.y - l * dy, rz = O.z - l * dz, R = Math.hypot(rx, ry, rz) || 1, b = (a.open + a.puff * Math.sin(T * a.f * 0.5 + c.i * 0.35 - e * 1.2)) * much * s.soft * keep * (1 - 0.35 * e) + (s.down * a.fall * 0.55 + s.lifts * 0.3) * (0.5 + 0.5 * e); ex += (rx / R) * b; ey += (ry / R) * b; ez += (rz / R) * b; }
+      ey += (s.down * a.fall + s.lifts * a.fall * 0.7) * (0.45 + 0.55 * e) * s.soft * keep - s.rise * 0.12 * e * s.go;
+      dx += ex; dy += ey; dz += ez; const M = Math.hypot(dx, dy, dz) || 1; dx /= M; dy /= M; dz /= M; c.td[j].set(dx, dy, dz); px += dx * L; py += dy * L; pz += dz * L; X.set(px, py, pz); }
   }
   // the swing is laid over what her moves do with those bones; before the next moment of the move it is taken off again
   function before(p) { const s = all.get(p); if (s) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) c.bones[j].quaternion.copy(c.q0[j]); if (s && s.trail) for (const t of s.thighs) { t.b.quaternion.copy(t.q0); t.shin.quaternion.copy(t.q1); } }
@@ -62,10 +104,10 @@ export function createEmissary({ THREE }) {
     dt = Math.min(dt, 0.1); s.t += dt; p.body.updateMatrixWorld(true); p.body.getWorldScale(sc); const k = s.k = sc.x;
     const at = v.setFromMatrixPosition(s.by.hips.matrixWorld), jumped = s.first || at.distanceTo(s.last) > 1.4 * Math.max(1, dt * 20), dy = s.first ? 0 : at.y - s.last.y, top = 2.6 * k * dt, hop = dy - Math.max(-top, Math.min(top, dy)); s.last.copy(at); s.first = false;
     // up or down a step in one go: the cloth goes with her, it isn't left behind at the old height (her legs never show through the skirt on stairs and stones)
-    if (hop && !jumped) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) { c.x[j].y += hop; c.t[j].y += hop; }
+    wind(s, p, dt, jumped); if (hop && !jumped) for (const c of s.chains) for (let j = 0; j < c.bones.length; j++) { c.x[j].y += hop; c.t[j].y += hop; }
     u.setFromMatrixColumn(p.body.matrixWorld, 2); const fl = Math.hypot(u.x, u.z) || 1, fx = u.x / fl, fz = u.z / fl;      // the way she faces
     // where her body carries each joint now
-    for (const c of s.chains) { c.root.setFromMatrixPosition(c.bones[0].matrixWorld); c.bones.forEach((b, j) => { c.q0[j].copy(b.quaternion); c.was[j].copy(c.t[j]); c.t[j].copy(c.end[j]).applyMatrix4(b.matrixWorld); if (jumped) { c.was[j].copy(c.t[j]); c.x[j].copy(c.t[j]); c.v[j].set(0, 0, 0); } c.tv[j].subVectors(c.t[j], c.was[j]).multiplyScalar(dt > 1e-4 ? 1 / dt : 0); }); }
+    for (const c of s.chains) { c.root.setFromMatrixPosition(c.bones[0].matrixWorld); c.bones.forEach((b, j) => { c.q0[j].copy(b.quaternion); c.was[j].copy(c.t[j]); c.t[j].copy(c.end[j]).applyMatrix4(b.matrixWorld); }); blow(s, c, fx, fz); c.bones.forEach((b, j) => { if (jumped) { c.was[j].copy(c.t[j]); c.x[j].copy(c.t[j]); c.v[j].set(0, 0, 0); } c.tv[j].subVectors(c.t[j], c.was[j]).multiplyScalar(dt > 1e-4 ? 1 / dt : 0); }); }
     for (const l of [...s.legs, ...s.arms]) { l.p.setFromMatrixPosition(l.a.matrixWorld); l.q.setFromMatrixPosition(l.b.matrixWorld); }
     s.left = Math.min(s.left + dt, 0.1); const n = Math.floor(s.left / STEP); s.left -= n * STEP;
     for (let i = 0; i < n; i++) {
@@ -79,6 +121,8 @@ export function createEmissary({ THREE }) {
         } }
       // neighbours go together: what one is off its place, the next is a little too
       for (const c of s.chains) if (c.o.near && (c.l || c.r)) for (let j = 0; j < c.bones.length; j++) { u.set(0, 0, 0); let m = 0; for (const b of [c.l, c.r]) if (b && b.x[j]) { u.add(b.x[j]).sub(b.t[j]); m++; } if (!m) continue; u.multiplyScalar(1 / m).sub(c.x[j]).add(c.t[j]); c.x[j].addScaledVector(u, c.o.near * 0.12); }
+      // a sleeve is a bag with two walls: the back one stays behind the front one
+      for (const [a, b] of s.walls) for (let j = 0; j < a.bones.length; j++) { u.subVectors(b.t[j], a.t[j]); const L = u.length(); if (L < 1e-5) continue; u.multiplyScalar(1 / L); const g = 0.95 * L - (b.x[j].x - a.x[j].x) * u.x - (b.x[j].y - a.x[j].y) * u.y - (b.x[j].z - a.x[j].z) * u.z; if (g > 0) { a.x[j].addScaledVector(u, -g * 0.5); b.x[j].addScaledVector(u, g * 0.5); } }
       for (const c of s.chains) { const o = c.o; let a = c.root; for (let j = 0; j < c.bones.length; j++) { const X = c.x[j];
         if (o.legs || o.arms) for (const l of o.arms ? s.arms : s.legs) { seg(X, l.p, l.q, u); d0.subVectors(X, u); const r = l.r * k, L = d0.length(); if (L < r && L > 1e-6) { X.addScaledVector(d0, (r - L) / L); c.v[j].multiplyScalar(0.9); } }
         // she stops dead and her skirt swings on, but not out past her own legs: ahead of its place it goes a hand's breadth at most (behind her it trails as it likes)
@@ -90,7 +134,7 @@ export function createEmissary({ THREE }) {
     }
     // the bones follow
     for (const c of s.chains) { let a = c.root; const par = c.bones[0].parent; par.getWorldQuaternion(qp);
-      for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; q.copy(qp).multiply(b.quaternion); d0.copy(c.dir[j]).applyQuaternion(q); d1.subVectors(c.x[j], a).normalize(); const ang = d0.angleTo(d1), far = c.o.far * (j ? 0.8 : 1);
+      for (let j = 0; j < c.bones.length; j++) { const b = c.bones[j]; q.copy(qp).multiply(b.quaternion); d0.copy(c.dir[j]).applyQuaternion(q); d1.subVectors(c.x[j], a).normalize(); const bl = c.air && !s.calmAir; if (bl) { q2.setFromUnitVectors(d0, c.td[j]); q.premultiply(q2); d0.copy(c.td[j]); } const ang = d0.angleTo(d1), far = c.o.far * (j ? 0.8 : 1);
         q2.setFromUnitVectors(d0, d1); if (ang > 1e-4) q2.slerp(qI, 1 - far * Math.tanh(ang / far) / ang);   /* the further it swings the harder it is held: never a hard stop */ q.premultiply(q2); b.quaternion.copy(qp).invert().multiply(q); qp.copy(q); u.copy(c.dir[j]).applyQuaternion(q); a = v1.copy(a).addScaledVector(u, c.len[j] * k); (c.p[j] = c.p[j] || V()).copy(a); }
     }
     // her legs stay inside her skirt. Seen from her side, the front and the back of the skirt are two lines where each leg is; the smallest turn of thigh and knee is looked for

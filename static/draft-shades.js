@@ -52,12 +52,18 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   function pool() { const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: POOL, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -10 })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; }
   // ------------------------------------------------------------------ ribbons: what a blade, or the fan, leaves in the air
-  const TN = 18;
+  const TN = 40;
   function ribbon(c0, c1, a = 0.8) {
     const g = new THREE.BufferGeometry(), c = new Float32Array(TN * 8), ix = []; for (let i = 0; i < TN; i++) { const k = 1 - i / (TN - 1); tint.copy(c1).lerp(c0, k); for (let j = 0; j < 2; j++) c.set([tint.r, tint.g, tint.b, a * k * k * (j ? 1 : 0.25)], (i * 2 + j) * 4); if (i < TN - 1) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TN * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.renderOrder = 6; scene.add(m); return { m, at: [] };
   }
-  function lay(r, a, b) { r.at.unshift([a.clone(), b.clone()]); if (r.at.length > TN) r.at.pop(); const P = r.m.geometry.attributes.position, n = r.at.length - 1; for (let i = 0; i < TN; i++) { const [x, y] = r.at[Math.min(i, n)]; P.setXYZ(i * 2, x.x, x.y, x.z); P.setXYZ(i * 2 + 1, y.x, y.y, y.z); } P.needsUpdate = true; }
+  // it is as long as the last quarter of a second, and bends smoothly through the places the blade was in (a phone shows few of them: joined with straight lines they made corners)
+  const LIFE = 260, bend = (a, b, c, d, f, o) => { const f2 = f * f, f3 = f2 * f; for (const k of ['x', 'y', 'z']) o[k] = 0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f3); return o; }, l1 = V(), l2 = V();
+  function lay(r, a, b) {
+    const now = performance.now(), L = r.at; L.unshift([a.clone(), b.clone(), now]); while (L.length > 2 && now - L[L.length - 2][2] > LIFE) L.pop(); const P = r.m.geometry.attributes.position, n = L.length - 1, long = Math.min(LIFE, now - L[n][2]); let j = 0;
+    for (let i = 0; i < TN; i++) { const t = now - (long * i) / (TN - 1); while (j < n - 1 && L[j + 1][2] > t) j++; if (!n) { l1.copy(a); l2.copy(b); } else { const A = L[j], B = L[j + 1], f = Math.min(1, Math.max(0, (A[2] - t) / Math.max(1e-3, A[2] - B[2]))), O = L[Math.max(0, j - 1)], E = L[Math.min(n, j + 2)]; bend(O[0], A[0], B[0], E[0], f, l1); bend(O[1], A[1], B[1], E[1], f, l2); }
+      P.setXYZ(i * 2, l1.x, l1.y, l1.z); P.setXYZ(i * 2 + 1, l2.x, l2.y, l2.z); } P.needsUpdate = true;
+  }
   const unlay = (r) => { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); };
   // ------------------------------------------------------------------ her fan
   // the one in her hand is part of her model; thrown, a copy of it flies, big. In her super it is a dark one with blades for points
@@ -127,7 +133,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   const gap = (s, q) => Math.hypot(q.e.x - s.e.x, q.e.y - s.e.y), turnTo = (s, q) => { s.e.face = Math.atan2(q.e.y - s.e.y, q.e.x - s.e.x); };
   // my own shadow: whom it goes for, and how it strikes
   function think(s, dt) {
-    const e = s.e, S = s.S; e.move = 'stand'; if (s.t < 0.45 || !s.p.done) return; s.rest -= dt;
+    const e = s.e, S = s.S; e.move = 'stand'; s.near = false; if (s.t < 0.45 || !s.p.done) return; s.rest -= dt;
     if (s.hit) {
       const h = s.hit; h.t += dt; if (h.t < h.a.hits[0][0]) turnTo(s, h.q);
       h.a.hits.forEach(([at, d, far, wide], i) => { if (h.t < at || h.did[i]) return; h.did[i] = true; if (h.a.bolt) { shoot(s, h.q, d * s.more); return; } for (const q of foes(s.by)) { const g = gap(s, q), a = Math.atan2(q.e.y - e.y, q.e.x - e.x) - e.face; if (g < far + 0.25 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < Math.max(wide / 2, 0.35 / Math.max(g, 0.3)) && Math.abs(low(q) - e.z) < 1.4) strike(s, q, d * s.more); } });
@@ -135,12 +141,12 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     }
     const all = foes(s.by); let q = null;
     if (s.go) { const d = (f) => Math.hypot(f.e.x - s.go.x, f.e.y - s.go.y), far = Math.hypot(s.go.x - e.x, s.go.y - e.y); q = all.filter((f) => d(f) < 4.5).sort((a, b) => d(a) - d(b))[0] || null; if (!q) { if (far > 0.7 && walk(s, s.go.x, s.go.y, dt)) return; s.go = null; } }
-    if (!q) q = all.sort((a, b) => gap(s, a) - gap(s, b))[0]; if (!q) return; const act = S.acts[s.act];
+    if (!q) q = all.sort((a, b) => gap(s, a) - gap(s, b))[0]; if (!q) return; const act = S.acts[s.act]; s.near = gap(s, q) < S.reach + 2;
     // each comes at whoever it is from its own side, so the four stand round them and not in one another
     const pals = list(s.by).filter((o) => o !== s && !o.over), away2 = Math.atan2(e.y - q.e.y, e.x - q.e.x); let side = 0; for (const o of pals) { const b = Math.atan2(o.e.y - q.e.y, o.e.x - q.e.x), g = Math.atan2(Math.sin(away2 - b), Math.cos(away2 - b)); if (gap(o, q) < 3.4 && Math.abs(g) < 1.15) side += (g || (s.kind - o.kind) * 0.2) > 0 ? 1 : -1; }
     if (gap(s, q) > S.reach + 0.1 || (act.bolt && !sees(s.p, q))) { const far = gap(s, q), A = away2 + mid(side, -1, 1) * 0.9, r = act.bolt ? 0 : S.reach * 0.9, near = far < 5 && r; if (!walk(s, q.e.x + (near ? Math.cos(A) * r : 0), q.e.y + (near ? Math.sin(A) * r : 0), dt) && !walk(s, q.e.x, q.e.y, dt)) turnTo(s, q); return; }
     if (!act.bolt && pals.some((o) => Math.hypot(o.e.x - e.x, o.e.y - e.y) < 0.8 && (o.kind < s.kind || o.hit)) && side && s.n < 40 && !(s.round > 1.2)) { s.round = (s.round || 0) + dt; const A = away2 + mid(side, -1, 1) * 0.55, r = Math.max(0.8, gap(s, q)); if (walk(s, q.e.x + Math.cos(A) * r, q.e.y + Math.sin(A) * r, dt)) return; } else if (s.round) s.round = Math.max(0, s.round - dt * 0.5);
-    turnTo(s, q); if (s.rest > 0) return; const c = s.p.acts && s.p.acts[act.mv]; s.hit = { a: act, q, t: 0, did: [], long: c ? c.getClip().duration - 0.1 : 1 }; s.last = s.act; s.act = (s.act + 1) % S.acts.length; s.n++; s.p.greet = act.mv; onNoise(s.kind === 1 ? 'swing_heavy_1' : 'swing_light_1', e.x, e.y, 0.5);
+    turnTo(s, q); if (s.rest > 0) return; const c = s.p.acts && s.p.acts[act.mv]; s.hit = { a: act, q, t: 0, did: [], long: act.end || (c ? c.getClip().duration - 0.1 : 1) }; s.last = s.act; s.act = (s.act + 1) % S.acts.length; s.n++; s.p.greet = act.mv; onNoise(s.kind === 1 ? 'swing_heavy_1' : 'swing_light_1', e.x, e.y, 0.5);
   }
   function strike(s, q, d) { const g = low(q) - drop(q.e.x, q.e.y) + q.size * 0.55; for (let i = 0; i < 7; i++) puff(q.e.x, g, q.e.y, rnd(-2, 2), rnd(-0.4, 1.8), rnd(-2, 2), rnd(0.35, 0.7), rnd(0.18, 0.32), { c: i % 3 ? INK : GLARE, a: 0.85, drag: 3 }); onTouch(s.by, q, d, s); }
   // a blow's own picture: drawn once, where it lands, gone in a moment
@@ -180,7 +186,10 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     if (s.mine) { s.left -= dt; if (s.left <= 0 || s.hp <= 0) { vanish(s); return; } think(s, dt); e.z += (land(e.x, e.y) - e.z) * (1 - Math.exp(-dt * 14)); } else follow1(s, dt);
     s.pool.position.set(e.x, floor(e.x, e.y) + 0.03, e.y); s.pool.rotation.y += dt * 0.9; s.pool.scale.setScalar(p.size * 1.15 * soft(0, 0.4, s.t)); if (!p.done) return;
     e.t += dt; draw(p, dt); const k = soft(0.05, 0.42, s.t); p.model.scale.set(mix(0.75, 1, k), mix(0.05, 1, k), mix(0.75, 1, k)); wear(p, dt, 9); blows(s);      // up out of the ground
-    if (p.hit) { if (edge(s)) { if (!s.r) s.r = ribbon(GLARE, INK, 0.85); s.fade = 0; s.r.m.material.opacity = 1; lay(s.r, e1, e2); } } else if (s.r) { s.fade += dt; s.r.m.material.opacity = Math.max(0, 1 - s.fade * 5); if (s.fade > 0.2) { unlay(s.r); s.r = null; } else if (edge(s)) lay(s.r, e1, e2); }
+    s.calm = p.hit ? 0 : (s.calm === undefined ? 9 : s.calm + dt);
+    // the blade leaves its mark in the air only while it cuts, not while it is lifted or brought back
+    const A = p.hit && s.S.acts.find((x) => x.mv === p.hit.mv), cuts = A && A.hits.some(([at]) => p.hit.t > at - 0.2 && p.hit.t < at + 0.12);
+    if (cuts && edge(s)) { if (!s.r) { s.r = ribbon(GLARE, INK, 0.85); s.r.m.material.opacity = 0; } s.fade = 0; s.r.m.material.opacity = Math.min(1, s.r.m.material.opacity + dt * 14); lay(s.r, e1, e2); } else if (s.r) { s.fade += dt; s.r.m.material.opacity = Math.max(0, 1 - s.fade * 5); if (s.fade > 0.2) { unlay(s.r); s.r = null; } else if (edge(s)) lay(s.r, e1, e2); }
   }
   // another player's, as their game says it is
   function follow1(s, dt) { const e = s.e, [x, y, z, f] = s.net, d = Math.hypot(x - e.x, y - e.y), k = 1 - Math.exp(-dt * 9), far = d > 4 ? 1 : k, mx = (x - e.x) * far, my = (y - e.y) * far; e.x += mx; e.y += my; e.z += (z - e.z) * k; e.face += Math.atan2(Math.sin(f - e.face), Math.cos(f - e.face)) * k; e.move = s.mv || d > 0.12 ? 'run' : 'stand'; if (e.move === 'run') stepCycle(e, Math.hypot(mx, my), true, dt); }
@@ -188,7 +197,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     if (!sh.length && !troops.has(by)) return; const l = squad(by), here = new Set();
     for (const [kind, x, y, z, f, m, hp, n, act] of sh) {
       here.add(kind); let s = l[kind]; if (!s) { s = rise(by, kind, x, y, { hp, secs: 99, face: f, k, more: sh.length > 1 ? ALL.more : 1 }); s.n = n; } if (hp < s.hp - 0.5) s.show = 4; s.hp = hp; s.net = [x, y, z, f]; s.mv = m;
-      if (n !== s.n) { s.n = n; const a = s.S.acts[act] || s.S.acts[0]; s.p.greet = a.mv; if (a.bolt) { const q = foes(by).sort((p1, p2) => gap(s, p1) - gap(s, p2))[0]; setTimeout(() => { if (!s.over) shoot(s, q, 0); }, a.hits[0][0] * 1000); } }
+      if (n !== s.n) { s.n = n; const a = s.S.acts[act] || s.S.acts[0]; s.p.greet = a.mv; if (a.bolt) { const q = foes(by).sort((p1, p2) => gap(s, p1) - gap(s, p2))[0]; for (const [at] of a.hits) setTimeout(() => { if (!s.over) shoot(s, q, 0); }, at * 1000); } }
     }
     for (const s of l) if (s && !here.has(s.kind)) vanish(s);
   }
