@@ -163,12 +163,16 @@ html.dg-ccw { --sat: env(safe-area-inset-left, 0px); --sal: env(safe-area-inset-
 .kaede .dg-jump::before { background-image: url(/static/draft-buttons/jump.webp?v=1); }
 .dg-attack::before { inset: 0; background-image: url(/static/draft-buttons/attack.webp?v=1); }
 .dg-attack[data-does="power"]::before { background-image: url(/static/draft-buttons/attack_power.webp?v=1); }
-.dg-attack:is([data-does="kaede"], [data-does="felis"], [data-does="yuna"], [data-does="reaper"], [data-does="russguy"], [data-does="taurion"], [data-does^="skill-"])::before { background-image: url(/static/draft-buttons/attack_weapon.webp?v=1); }
+.dg-attack:is([data-does="ray"], [data-does^="beam-"], [data-does="kaede"], [data-does="felis"], [data-does="yuna"], [data-does="reaper"], [data-does="russguy"], [data-does="taurion"], [data-does^="skill-"])::before { background-image: url(/static/draft-buttons/attack_weapon.webp?v=1); }
 .dg-attack .dg-pic { position: relative; width: 78%; height: 78%; background: center / contain no-repeat; pointer-events: none; }
 /* (release 137) the basic attack: the gun, the dark matter, the bag, the sword */
 .dg-attack[data-does="kaede"] .dg-pic { background-image: url(/static/draft-basic/gun.webp?v=1); }
 .dg-attack[data-does="felis"] .dg-pic { background-image: url(/static/draft-basic/blob.webp?v=1); }
 .dg-attack[data-does="yuna"] .dg-pic { background-image: url(/static/draft-angel/scissors.webp?v=1); }
+/* (the owner, 12 Dec 2026) Kairi: two small balls, the big ones, the beam while his super lasts */
+.dg-attack[data-does="ray"] .dg-pic { background-image: url(/static/draft-volt/volt.webp?v=1); }
+.dg-attack[data-does="beam-ray"] .dg-pic { background-image: url(/static/draft-volt/beam.webp?v=1); }
+.dg-attack[data-does="skill-ray"] .dg-pic, .dg-skill[data-who="ray"] .dg-spic { background-image: url(/static/draft-volt/orbs.webp?v=1); }
 .dg-attack[data-does="reaper"] .dg-pic { background-image: url(/static/draft-basic/bag.webp?v=1); }
 .dg-attack[data-does="skill-kaede"] .dg-pic, .dg-skill[data-who="kaede"] .dg-spic { background-image: url(/static/draft-skill/laser.webp?v=1); }
 .dg-attack[data-does="skill-felis"] .dg-pic, .dg-skill[data-who="felis"] .dg-spic { background-image: url(/static/draft-skill/claws.webp?v=1); }
@@ -200,6 +204,7 @@ html.dg-short .dg-emos { max-height: 84%; }
 .dg-name.mate { background: rgba(22,112,66,.75); }
 /* (release 119) the Mourning Reaper's power is her crows */
 .felis .dg-lotus { background-image: url(/static/draft-cats/icon.webp?v=2); width: 100%; height: 100%; }
+.volt .dg-lotus { background-image: url(/static/draft-volt/super.webp?v=1); width: 100%; height: 100%; }
 .yuna .dg-lotus { background-image: url(/static/draft-angel/halo.webp?v=1); width: 100%; height: 100%; }
 .reaper .dg-lotus { background-image: url(/static/draft-crows/icon.webp?v=1); }
 .swords .dg-lotus { background-image: url(/static/draft-swords/icon.webp?v=1); }

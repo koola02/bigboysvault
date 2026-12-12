@@ -18,6 +18,8 @@ export const STATS = {
   russguy: as('Fighter', { art: "Oni's Earthbreaker", hurts: 1, does: 'Pushes Enemies Back' }),
   // (release 166, the owner, 11 Dec 2026: "super abrupt and heavy hitting attacks"; the sun with "high aoe, about 10x of usuke's super attack")
   taurion: as('Fighter', { attack: 6, art: 'Solar Incarnation', hurts: 1, does: 'Burns Everyone In A Huge Ring, Pushes Enemies Back' }),
+  // (the owner, 12 Dec 2026: "a mage") high power, low defense; the quickest runner of them all only while his super lasts
+  ray: as('Mage', { defense: 4, art: 'White Thunder Judgment', hurts: 1, does: '80% Faster For 8 Seconds, With A Beam To Hold Or Tap' }),
   felis: as('Assassin', { art: 'Nine Lives Reaping', hurts: 1, gives: 'Drains 10 Health A Second For 5 Seconds', does: 'Slows One Enemy, Then Stuns Them For 2 Seconds · Gives Sora 5 Health A Second And 20% Stronger, Faster Basic Attacks' }),
   yuna: as('Support', { art: 'Halo Sanctuary', gives: 'Heals 12 Health A Second For 5 Seconds', does: 'She And Teammates In The Light Take 30% Less Damage · Enemies In It Move At Half Speed' }),
   reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
@@ -28,12 +30,13 @@ const might = (id, power) => { const s = STATS[id]; return s ? 0.75 + 0.05 * (po
 // what each move takes from whoever it hits, before whose it is
 const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 7, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
 // Sora's claws, each of the samurai's six slashes (the owner, 11 Dec 2026) and what Sora's cat drains in a second, are what they are
-const PLAIN = { attack_scratch: 10, attack_omni: 20 }, OWN = { felis: { attack_power: 10 } };
+// (the owner, 12 Dec 2026) Kairi's: 5 a small ball, 20 a big one; his beam, what a second of it takes
+const PLAIN = { attack_scratch: 10, attack_omni: 20, attack_volt: 5, attack_orb1: 20, attack_orb2: 20, attack_orb3: 20, attack_orb4: 20, attack_beam: 12, attack_zap: 12 }, OWN = { felis: { attack_power: 10 } };
 // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
 const SKILLED = new Set(['attack_power', 'attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch']);
 // which of a character's three attacks a move is (release 178: the samurai's second is his six slashes; what the button makes when it is held is Taurion's second, and the samurai's basic)
-const SECOND = new Set(['attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch', 'attack_heavy', 'attack_leap2', 'attack_omni', 'attack_wings']);
-const partOf = (id, mv) => (mv === 'attack_power' ? 'power' : SECOND.has(mv) && !(id === 'russguy' && mv !== 'attack_omni') ? 'second' : 'basic');
+const SECOND = new Set(['attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch', 'attack_heavy', 'attack_leap2', 'attack_omni', 'attack_wings', 'attack_orb1', 'attack_orb2', 'attack_orb3', 'attack_orb4']);
+const partOf = (id, mv) => (mv === 'attack_power' || mv === 'attack_beam' || mv === 'attack_zap' ? 'power' : SECOND.has(mv) && !(id === 'russguy' && mv !== 'attack_omni') ? 'second' : 'basic');
 // (release 176; the owner, 11 Dec 2026: "add basic attack second attack super attack info in the lobby character menu") each character's three: its
 // name, the move its number is, what it does, and what its number is
 export const ATTACKS = {
@@ -41,6 +44,7 @@ export const ATTACKS = {
   russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, Hold For One Heavy Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, 50% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
   taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, The Last Hits Twice As Hard'], second: ['Heavy Blow', 'attack_heavy', 'Hold The Attack Button'], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
   yuna: { basic: ['Twin Shears', 'attack_shear1', 'Two Scissors Fly Out, Cross And Come Back', 'A Touch'], second: ['Angel Wings', 'attack_wings', 'Flies, Steers And Attacks From The Air', '', ['8', 'SECONDS']], power: ['Halo Sanctuary', 'attack_power', 'Heals And Shields Her Side, Slows Enemies', '', ['12', 'HEALTH A SECOND']] },
+  ray: { basic: ['Twin Sparks', 'attack_volt', 'Two Electric Balls, One From Each Hand', 'A Ball'], second: ['Four Thunders', 'attack_orb1', '4 Big Balls: Hands And Feet. Each Stuns Half A Second', 'A Ball'], power: ['White Thunder Judgment', 'attack_beam', '8 Seconds: 80% Faster. Hold For A Beam, Tap For Bursts', 'A Second'] },
   felis: { basic: ['Dark Matter', 'attack_throw1', 'Thrown From Far Away'], second: ['Pounce', 'attack_scratch', 'Leaps At An Enemy And Claws 3 Times', 'A Claw'], power: ['Nine Lives Reaping', 'attack_power', 'Drains 5 Seconds, Stuns, Heals Sora', 'A Second'] },
   reaper: { basic: ['Butcher Knife', 'attack_swing1', 'Two Quick Swings'], second: ['Shadow Scythe', 'attack_reap1', '5 Seconds: Steals Health, Better Defense', 'A Swing'], power: ['Thousand Crow Requiem', 'attack_power', 'Slows Enemies For 3 Seconds'] },
 };

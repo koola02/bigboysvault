@@ -62,10 +62,12 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   }
   function drop1(B) { scene.remove(B.m); B.m.material.dispose(); for (const o of [B.a, B.b]) { scene.remove(o); o.material.dispose(); } }
   const lasing = (p) => !!(p.hit && p.hit.mv === 'attack_laser' && p.hit.t < LASER.off);
+  // (the owner, 12 Dec 2026) Kairi's beam, the same way
+  const beams = (p) => p.c.id === 'ray' && !!p.hit && (p.hit.mv === 'attack_beam' || (p.hit.mv === 'attack_zap' && p.hit.t < 0.5));
   // before a character is turned and moved: with the laser she faces where it goes; going any other way, her legs turn part of the way and the
   // rest of her stays on the mark. Gives how far her legs turn from it
   function face(p, dt, own) {
-    const s = all.get(p), las = p.c.id === 'kaede' && lasing(p); if (!las && !(s && Math.abs(s.off) > 0.002)) { p.back = false; return 0; }
+    const s = all.get(p), las = (p.c.id === 'kaede' && lasing(p)) || beams(p); if (!las && !(s && Math.abs(s.off) > 0.002)) { p.back = false; return 0; }
     const S = of(p), e = p.e; let off = 0; if (las && own) { const to = look(p); e.face = Math.atan2(to.z - e.y, to.x - e.x); }
     const mx = e.x - (S.px ?? e.x), my = e.y - (S.py ?? e.y); S.px = e.x; S.py = e.y;
     if (las && (e.move === 'walk' || e.move === 'run')) { if (Math.hypot(mx, my) > 0.002) { let a = wrap(Math.atan2(my, mx) - e.face); const back = Math.abs(a) > (p.back ? 1.45 : 1.75); if (back) a = wrap(a - Math.PI); p.back = back; S.to = Math.max(-0.95, Math.min(0.95, a)); } off = S.to || 0; } else p.back = false;
@@ -204,8 +206,8 @@ export function createSkill({ THREE, scene, camera, model, basic, look, land, dr
   function before(p) { const s = all.get(p); if (!s) return; for (let i = s.mine.length - 1; i >= 0; i--) s.mine[i][0].quaternion.copy(s.mine[i][1]); s.mine.length = 0; }
   function update(p, dt) {
     if (!p.body || !p.acts) return; const id = p.c.id;
-    if (id === 'kaede' && p.acts.attack_laser) {
-      const s = of(p), las = lasing(p), tw = las ? wrap(Math.PI / 2 - p.e.face - p.yaw) : 0; s.tw = (s.tw || 0) + (tw - (s.tw || 0)) * (1 - Math.exp(-dt * 26));
+    if ((id === 'kaede' && p.acts.attack_laser) || id === 'ray') {
+      const s = of(p), las = lasing(p) || beams(p), tw = las ? wrap(Math.PI / 2 - p.e.face - p.yaw) : 0; s.tw = (s.tw || 0) + (tw - (s.tw || 0)) * (1 - Math.exp(-dt * 26));
       if (Math.abs(s.tw) > 0.004) { const b = p.body.getObjectByName('spine'); if (b) { s.mine.push([b, b.quaternion.clone()]); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q); q2.setFromAxisAngle(Y, Math.max(-1.4, Math.min(1.4, s.tw))); b.quaternion.premultiply(q.clone().invert().multiply(q2).multiply(q)); } }
     } else if (id === 'reaper' && p.acts.attack_reap1) stepScythe(p, of(p), dt);
     else if (id === 'felis' && p.acts.attack_pounce) stepPounce(p, of(p), dt);
