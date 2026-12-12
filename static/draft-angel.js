@@ -292,11 +292,12 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     }
     return { TH, thTip: th(0.1), elb, wri, fold, f1: mid((OPEN_J.elb - elb) / (OPEN_J.elb - SHUT_J.elb)), f2: mid((OPEN_J.wri - wri) / (OPEN_J.wri - SHUT_J.wri)), up: Math.max(0, -tw) * (1 - fold) };
   }
-  const ORDER = LIST.map((o, i) => i), KEY = new Float32Array(LIST.length), SEE = [1, 1, 1];
+  const KEY = new Float32Array(LIST.length), SEE = [1, 1, 1], ORDERS = {};      // (the order of its feathers for each way its three parts can face: worked out once)
+  const orderOf = (sig) => ORDERS[sig] || (ORDERS[sig] = (LIST.forEach((o, i) => { KEY[i] = o.z * SEE[o.bone]; }), LIST.map((o, i) => i).sort((x, y) => KEY[x] - KEY[y])));
   function layWings(p, a, K, bank, dt) {
     const L = a.bones || (a.bones = [p.body.getObjectByName('uarm_L'), p.body.getObjectByName('uarm_R'), p.body.getObjectByName('chest')]); if (L.some((b) => !b)) return;
     for (const b of L) b.updateWorldMatrix(true, false); L[0].getWorldPosition(A1); L[1].getWorldPosition(A2); L[2].getWorldQuaternion(q); X.copy(A1).sub(A2).normalize(); Y.set(0, 1, 0).applyQuaternion(q); Y.addScaledVector(X, -Y.dot(X)).normalize(); Z.crossVectors(X, Y); S0.copy(A1).add(A2).multiplyScalar(0.5);
-    const h = p.size * K.scale * SIZE, half = A1.distanceTo(A2) * 0.5, G = a.wings.geometry.attributes, bend = G.aBend; let at = 0;
+    const h = p.size * K.scale * SIZE, half = A1.distanceTo(A2) * 0.5, G = a.wings.geometry.attributes, bend = G.aBend; let at = 0, told = false;
     a.wings.material.uniforms.uDot.value = (2 * Math.tan(((camera.fov || 50) * RAD) / 2)) / Math.max(1, renderer ? renderer.domElement.height : innerHeight);
     const far = (sd) => { v.copy(S0).addScaledVector(X, sd * h * 0.4); return v.distanceToSquared(camera.position); }, sides = far(1) > far(-1) ? [1, -1] : [-1, 1], one = LIST.length;
     for (const sd of sides) {
@@ -304,7 +305,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
       J[0].copy(S0).addScaledVector(X, sd * half * 0.42).addScaledVector(Z, -0.075 * p.size).addScaledVector(Y, -0.005 * p.size);
       for (let i = 0; i < 3; i++) J[i + 1].copy(J[i]).add(toW(T0, BB[i], sd).multiplyScalar(BONE[i] * h));
       // which face of it is in view decides what lies over what: the rows on that face last, over the flight feathers, and those over the rows behind
-      for (let i = 0; i < 3; i++) { v.copy(camera.position).sub(J[i]); SEE[i] = toW(T1, NN[i], sd).dot(v) < 0 ? -1 : 1; } for (let i = 0; i < one; i++) KEY[i] = LIST[i].z * SEE[LIST[i].bone]; ORDER.sort((x, y) => KEY[x] - KEY[y]);
+      for (let i = 0; i < 3; i++) { v.copy(camera.position).sub(J[i]); SEE[i] = toW(T1, NN[i], sd).dot(v) < 0 ? -1 : 1; } const sig = (SEE[0] > 0 ? 1 : 0) + (SEE[1] > 0 ? 2 : 0) + (SEE[2] > 0 ? 4 : 0), ORDER = orderOf(sig), was = a.wings.userData.sig || (a.wings.userData.sig = [-1, -1]), slot = at ? 1 : 0, anew = was[slot] !== sig; was[slot] = sig; if (anew) told = true;
       for (let k = 0; k < one; k++, at++) {
         const o = LIST[ORDER[k]], b = o.bone, fb = b === 2 ? W.f2 : W.f1, hand = b === 2 && o.kind === 0;
         // in the upstroke the primaries part and twist; the hand's feathers come after it (the tip last)
@@ -313,11 +314,11 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
         N2.copy(NN[b]); if (hand) turnAbout(N2, F, -0.24 * W.up * o.f); N2.addScaledVector(F, -N2.dot(F)).normalize(); U2.crossVectors(F, N2);
         toW(T0, F, sd); toW(T1, N2, sd); toW(v, U2, sd);
         u.lerpVectors(J[b], J[b + 1], o.f).addScaledVector(T1, o.z * h * 2).addScaledVector(T0, -(o.jut || 0) * h); const l = o.l * h * K.grow, ww = o.w * h * 2 * K.grow;
-        M.set(v.x * ww, T0.x * l, T1.x * l, u.x, v.y * ww, T0.y * l, T1.y * l, u.y, v.z * ww, T0.z * l, T1.z * l, u.z, 0, 0, 0, 1); const bd = 0.03 + 0.13 * load * o.load, as = o.w / o.l; for (const n of [at, at + one]) { bend.setX(n, bd); G.aInfo.setXYZW(n, o.kind, o.seed, o.deep, o.cut); G.aAsp.setX(n, as); G.aInk.setX(n, n === at ? 1 : 0); a.wings.setMatrixAt(n, M); }
+        M.set(v.x * ww, T0.x * l, T1.x * l, u.x, v.y * ww, T0.y * l, T1.y * l, u.y, v.z * ww, T0.z * l, T1.z * l, u.z, 0, 0, 0, 1); const me = at + one; bend.array[at] = bend.array[me] = 0.03 + 0.13 * load * o.load; M.toArray(a.wings.instanceMatrix.array, at * 16); M.toArray(a.wings.instanceMatrix.array, me * 16); if (anew) for (const n of [at, me]) { G.aInfo.setXYZW(n, o.kind, o.seed, o.deep, o.cut); G.aAsp.setX(n, o.w / o.l); G.aInk.setX(n, n === at ? 1 : 0); }
       }
       at += one;
     }
-    a.wings.instanceMatrix.needsUpdate = true; for (const n of ['aBend', 'aInfo', 'aAsp', 'aInk']) G[n].needsUpdate = true;
+    a.wings.instanceMatrix.needsUpdate = true; bend.needsUpdate = true; if (told) for (const n of ['aInfo', 'aAsp', 'aInk']) G[n].needsUpdate = true;
   }
   // what the wings do, moment by moment (seconds from the button: WINGS, and static/draft-game.js FLY: off the ground at 0.36, up 1.2 s, down at 8.36 for 1.2 s)
   //   take-off: four big quick beats, each a little smaller and slower (Berg & Biewener); hovering: steady deep beats, the hand bent on the way up;
