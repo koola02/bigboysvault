@@ -186,8 +186,10 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   //  - Feathers (the Feather Atlas, fws.gov/lab/featheratlas): primaries on the hand (birds have nine to eleven; eight here, so each reads at her size), the outer ones narrow on their front side and notched; secondaries
   //    on the forearm; three rows of coverts over their roots. Under load (the downstroke) their tips bend up; in the upstroke the primaries twist and part.
   //    Each wing is one side of her own; nothing is copied from anybody's wings.
-  // How it is drawn: each feather is worked out exactly on the screen (its outline, shaft and notches), so its ink line is the same thin width near or far,
-  // without a blur or a halo; light from above gives each one a lit white side and a sky blue shadow side, darker again at the roots and under the row above.
+  // How it is drawn, as a picture is inked: first the whole wing a hair larger in dark ink, then its feathers laid over it in a fixed order (far side first,
+  // roots under, the front edge last). So the dark line is one clean, unbroken line round the wing and between its parted fingers, and inside it there are only
+  // soft blue lines and soft shade (the coordinator's review: "make every ink line solid and clean, the feathers soft and layered like anime angel wings").
+  // Each feather's own shape (its vane, shaft and splits) is worked out on the screen, so a line keeps its width near or far.
   const SIZE = 0.6;      // of the wings as they were (measured from the player's camera, 12 Dec 2026: before, they hid half of what was ahead of her)
   const BONE = [0.16, 0.24, 0.17], OPEN_J = { hum: -16, elb: 138, wri: 160 }, SHUT_J = { hum: -62, elb: 36, wri: 28 }, LIST = [];
   {
@@ -204,16 +206,17 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     // and the small round ones that hide the bones, down the front edge (drawn with a heavier line: the wing's leading edge)
     for (const side of [1, -1]) for (const [bone, n] of [[0, 4], [1, 6], [2, 5]]) for (let j = 0; j < n; j++) LIST.push({ bone, f: (j + 0.45) / n, open: -32, shut: -32, l: 0.12 - 0.01 * bone, w: 0.09, z: side * 0.014, kind: 2, cut: 0, deep: 0, jut: 0.028, load: 0.1, seed: j });
   }
-  const COUNT = LIST.length * 2, TONE = { lit: '#ffffff', shade: '#bccdf3', deep: '#8ea4dc', ink: '#1d2a4f', shaft: '#9fb3dd' };
-  const WING_V = `attribute vec4 aInfo; attribute float aBend, aAsp, aLay; uniform float uPx; varying vec2 vP; varying vec3 vN, vF, vV; varying vec4 vI; varying float vA, vB, vE;
-    void main() { vec3 p = position; p.z += aBend * p.y * p.y; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); mat3 m = mat3(modelMatrix * instanceMatrix);
-      vec3 f = normalize(m[1]), n = normalize(m[2]); vN = normalize(n - 2.0 * aBend * p.y * f); vF = f; vV = cameraPosition - w.xyz; vP = p.xy; vI = aInfo; vA = aAsp; vB = aBend;
-      gl_Position = projectionMatrix * viewMatrix * w; vE = abs(dot(n, normalize(vV)));
-      // the rows lie one on another: whichever is on the side in view is drawn over the next, a hair's breadth nearer (never flickering through)
-      gl_Position.z -= aLay * sign(dot(n, vV)) * 0.0005 * gl_Position.w; }`;
+  const COUNT = LIST.length * 4, TONE = { lit: '#ffffff', shade: '#c6d8f8', deep: '#9db3e6', ink: '#24315c', line: '#7f97d4' };      // (each feather twice: its ink, then itself)
+  const WING_V = `attribute vec4 aInfo; attribute float aBend, aAsp, aInk; uniform float uPx, uDot; varying vec2 vP; varying vec3 vN, vV; varying vec4 vI; varying float vA, vE, vK;
+    void main() { vec3 p = position; mat3 m = mat3(modelMatrix * instanceMatrix); vP = p.xy;
+      // the ink underneath: the same feather, larger all round by the width of the line
+      if (aInk > 0.5) { float e = 1.5 * uPx * uDot * distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.0, 0.5, 0.0, 1.0)).xyz); p.x *= 1.0 + 2.0 * e / length(m[0]); p.y += (p.y * 2.0 - 1.0) * e / length(m[1]); }
+      p.z += aBend * p.y * p.y; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0);
+      vec3 f = normalize(m[1]), n = normalize(m[2]); vN = normalize(n - 2.0 * aBend * p.y * f); vV = cameraPosition - w.xyz; vI = aInfo; vA = aAsp; vK = aInk;
+      gl_Position = projectionMatrix * viewMatrix * w; vE = abs(dot(n, normalize(vV))); }`;
   // a feather's shape on its own card: across it x (-0.5 to 0.5, + towards the back edge), along it y (root 0, tip 1). Distances are turned into the
   // picture's own pixels, so every line is the width it should be on the screen
-  const WING_F = `uniform vec3 uLit, uShade, uDeep, uInk, uShaft, uL; uniform float uPx; varying vec2 vP; varying vec3 vN, vF, vV; varying vec4 vI; varying float vA, vB, vE;
+  const WING_F = `uniform vec3 uLit, uShade, uDeep, uInk, uLine, uL; uniform float uPx; varying vec2 vP; varying vec3 vN, vV; varying vec4 vI; varying float vA, vE, vK;
     float px(float f) { return f / max(length(vec2(dFdx(f), dFdy(f))), 1e-5); }
     void main() {
       float x = vP.x, y = vP.y, kind = vI.x, seed = vI.y, deep = vI.z, cut = vI.w;
@@ -224,35 +227,31 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
       // a few splits running out along the barbs, towards the tip: two or three, a different place on each feather
       float sl = 1.6 * vA, s = abs(x - xs), q = 1.0, k0 = fract(seed * 7.13);
       for (int i = 0; i < 3; i++) { float at = 0.38 + 0.2 * float(i) + 0.1 * k0 - 0.07 * float(i) * fract(seed * 3.7); if (kind > 0.5 && i > 0) break; q = min(q, abs(y - at - (x - xs) * sl)); }
-      float notch = kind > 0.5 ? 0.0 : 0.07 * max(0.0, 1.0 - q / 0.035) * step(xs, x);
-      float f = (x > xs ? back - (x - xs) - notch : front - (xs - x));
-      float d = px(f), a = clamp(d + 0.5, 0.0, 1.0); if (a < 0.01) discard;
-      // light from above: the side of it in view, lit or in shade; darker at the root, and in a band just past the tips of the row lying on it
-      vec3 n = normalize(vN); if (dot(n, vV) < 0.0) n = -n; float lit = dot(n, uL);
-      float wave = 0.025 * sin(x * 18.0 + seed * 5.0), under = deep > 0.0 ? 1.0 - smoothstep(deep + wave, deep + wave + 0.012, y) : 0.0;
-      float band = deep > 0.0 ? smoothstep(deep + wave - 0.012, deep + wave, y) * (1.0 - smoothstep(deep + wave + 0.05, deep + wave + 0.09, y)) : 0.0;      // a soft shadow cast by the row above
-      vec3 c = lit > 0.08 ? uLit : uShade; if (kind < 0.5 && x < xs) c = mix(c, lit > 0.08 ? uShade : uDeep, 0.55); c = mix(c, lit > 0.08 ? uShade : uDeep, band * 0.8); c = mix(c, lit > 0.08 ? uShade : uDeep, max(under * 0.7, (1.0 - smoothstep(0.0, 0.12, y)) * 0.5));
-      // its shaft, its splits (only where the feather is big enough on the screen to show them), and the ink round it
-      float big = smoothstep(14.0, 30.0, 1.0 / max(length(vec2(dFdx(x), dFdy(x))), 1e-5)) * smoothstep(0.2, 0.4, vE);      // (and not seen edge on)
-      float sh = kind > 1.5 ? 0.0 : (1.0 - clamp(abs(px(x - xs)) - mix(0.9, 0.3, y) * uPx + 0.5, 0.0, 1.0)) * step(y, 0.93) * (kind > 0.5 ? 0.5 * big : 1.0);
-      c = mix(c, lit > 0.08 ? uShaft : uDeep, sh * 0.7);
-      float split = kind > 0.5 ? 0.0 : (1.0 - clamp(abs(px(q)) - 0.45 * uPx + 0.5, 0.0, 1.0)) * step(xs, x) * smoothstep(0.35, 0.75, (x - xs) / max(back, 1e-3)) * big;
-      // (the coordinator's review: "the feather ink is broken into dotted lines ... stacked stiff fans") dark ink only on each feather's free end, the part that
-      // lies over the next (as an anime wing is drawn: scalloped rows), never thinner than a pixel; where it goes in under the row above, a soft shade line
-      float lw = max(kind > 1.5 ? 1.6 : 1.15, 1.0) * uPx, ink = 1.0 - clamp(d - lw + 0.5, 0.0, 1.0), free = kind > 1.5 ? 1.0 : smoothstep(kind > 0.5 ? 0.42 : 0.5, kind > 0.5 ? 0.58 : 0.68, y);
-      c = mix(c, lit > 0.08 ? uShade : uDeep, max(ink * (1.0 - free), split * 0.6)); c = mix(c, uInk, ink * free);
+      float notch = kind > 0.5 ? 0.0 : 0.07 * max(0.0, 1.0 - q / 0.035) * smoothstep(0.04, 0.16, x - xs);
+      float fb = px(back - (x - xs) - notch), ff = px(front - (xs - x));      // (each half measured for itself: across the shaft the two do not meet, and a line there came out dotted)
+      float d = x > xs ? fb : ff, a = clamp(d + 0.5, 0.0, 1.0); if (a < 0.01) discard; if (vK > 0.5) { gl_FragColor = vec4(uInk, a);
+        #include <colorspace_fragment>
+        return; }
+      // light from above: white where it falls, sky blue where it does not, running softly from one to the other; bluer towards the root, where the row above shades it
+      vec3 n = normalize(vN); if (dot(n, vV) < 0.0) n = -n; float lit = smoothstep(-0.7, 0.25, dot(n, uL)); vec3 hi = mix(uShade, uLit, lit), lo = mix(uDeep, uShade, lit);
+      vec3 c = mix(hi, lo, (1.0 - smoothstep(deep * 0.9, deep * 0.9 + 0.36, y)) * (kind > 1.5 ? 0.25 : 0.85)); if (kind < 0.5) c = mix(c, lo, 0.3 * (1.0 - smoothstep(xs - 0.1, xs + 0.02, x)));
+      // its shaft and its splits, only where it is big enough on the screen to show them; a soft blue line round its free end, a whole pixel or more, fading out
+      // where it goes in under the row above
+      float big = smoothstep(14.0, 30.0, 1.0 / max(length(vec2(dFdx(x), dFdy(x))), 1e-5)) * smoothstep(0.2, 0.4, vE);
+      float sh = kind > 0.5 ? 0.0 : (1.0 - clamp(abs(px(x - xs)) - 0.5 * uPx + 0.5, 0.0, 1.0)) * (1.0 - smoothstep(0.7, 0.93, y)) * big, split = kind > 0.5 ? 0.0 : (1.0 - clamp(abs(px(q)) - 0.5 * uPx + 0.5, 0.0, 1.0)) * step(xs, x) * smoothstep(0.35, 0.75, (x - xs) / max(back, 1e-3)) * big;
+      c = mix(c, uLine, max(sh * 0.4, split * 0.5));
+      float ink = 1.0 - clamp(d - 1.15 * uPx + 0.5, 0.0, 1.0), free = smoothstep(kind > 0.5 ? 0.35 : 0.4, kind > 0.5 ? 0.75 : 0.72, y); c = mix(c, uLine, ink * (kind > 1.5 ? 0.45 * free : kind > 0.5 ? 0.8 * free : 0.35 + 0.65 * free));
       gl_FragColor = vec4(c, a);
       #include <colorspace_fragment>
     }`;
   function makeWings() {
     const g = new THREE.PlaneGeometry(1, 1, 1, 8).translate(0, 0.5, 0), info = new Float32Array(COUNT * 4), asp = new Float32Array(COUNT), lay = new Float32Array(COUNT);
-    LIST.forEach((o, i) => { for (let s = 0; s < 2; s++) { const k = i + s * LIST.length; info.set([o.kind, o.seed, o.deep, o.cut], k * 4); asp[k] = o.w / o.l; lay[k] = o.z / 0.032; } });
-    g.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4)); g.setAttribute('aAsp', new THREE.InstancedBufferAttribute(asp, 1)); g.setAttribute('aLay', new THREE.InstancedBufferAttribute(lay, 1));
+    for (const [n, a, k] of [['aInfo', info, 4], ['aAsp', asp, 1], ['aInk', lay, 1]]) { const t = new THREE.InstancedBufferAttribute(a, k); t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, t); }
     const bend = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1); bend.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aBend', bend);
     const C = (h) => new THREE.Color(h), L = new THREE.Vector3(0.3, 1, 0.35).normalize();
-    const mt = new THREE.ShaderMaterial({ vertexShader: WING_V, fragmentShader: WING_F, side: THREE.DoubleSide, alphaToCoverage: true,
-      uniforms: { uLit: { value: C(TONE.lit) }, uShade: { value: C(TONE.shade) }, uDeep: { value: C(TONE.deep) }, uInk: { value: C(TONE.ink) }, uShaft: { value: C(TONE.shaft) }, uL: { value: L }, uPx: { value: renderer && renderer.getPixelRatio ? renderer.getPixelRatio() : 1 } } });
-    const m = new THREE.InstancedMesh(g, mt, COUNT); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m;
+    const mt = new THREE.ShaderMaterial({ vertexShader: WING_V, fragmentShader: WING_F, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false,
+      uniforms: { uLit: { value: C(TONE.lit) }, uShade: { value: C(TONE.shade) }, uDeep: { value: C(TONE.deep) }, uInk: { value: C(TONE.ink) }, uLine: { value: C(TONE.line) }, uDot: { value: 0.001 }, uL: { value: L }, uPx: { value: renderer && renderer.getPixelRatio ? renderer.getPixelRatio() : 1 } } });
+    const m = new THREE.InstancedMesh(g, mt, COUNT); m.frustumCulled = false; m.renderOrder = 5; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m;
   }
   // ---- one wingbeat, from the papers above. ph: 0 the top of the stroke, D where the downstroke ends. Each gives -1..1 or 0..1
   const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * mid(x)), cyc = (x) => x - Math.floor(x);
@@ -269,7 +268,8 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   const toW = (out, l, sd) => out.set(0, 0, 0).addScaledVector(X, sd * l.x).addScaledVector(Y, l.y).addScaledVector(Z, l.z);
   const turnAbout = (v, ax, a) => v.applyQuaternion(Q1.setFromAxisAngle(ax, a));
   // the pose of a wing this moment: K holds the beat (its phase, size, lean, how much it bends in the upstroke) and how far it is folded
-  function wingPose(K, sd, bank) {
+  const CV = V(), CP = V(), CQ = V();
+  function wingPose(K, sd, bank, face, dt) {
     const D = K.D, ph = K.ph, half = K.amp / 2, fold = mid(K.fold), lean = K.beta * RAD;
     AX.set(0, Math.sin(lean), Math.cos(lean));                                     // the axis it beats about: forward, tipped up by the lean (so the stroke sweeps down and forward)
     const th = (lag) => (K.mid + bank * sd + half * beat.arm(ph - lag, D)) * (1 - fold) + -8 * fold;
@@ -283,28 +283,41 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
       const pr = (K.pron + (i === 0 ? 18 : i === 1 ? 22 : 26) * tw * (1 - fold) - (i === 0 ? 14 : i === 1 ? 26 : 38) * top * (1 - fold)) * RAD; turnAbout(n, b, pr); PP[i].crossVectors(n, b).normalize();      // its leading edge down (pronation) or up
     }
     if (K.sweep) { UP.set(0, 1, 0); const sw = K.sweep * RAD; for (let i = 0; i < 3; i++) { turnAbout(BB[i], UP, sw); turnAbout(NN[i], UP, sw); turnAbout(PP[i], UP, sw); } turnAbout(AX, UP, sw); }      // swept back (aiming down)
+    // never edge on (as an animator turns a wing a little to the camera): seen too thin, each part of it turns about its own bone until some of its face shows
+    CP.copy(camera.position).sub(S0); CV.set(sd * CP.dot(X), CP.dot(Y), CP.dot(Z)).normalize();
+    for (let i = 0; i < 3; i++) {
+      CP.copy(CV).addScaledVector(BB[i], -CV.dot(BB[i])); const l = CP.length(); let want = 0;
+      if (l > 0.2) { CP.divideScalar(l); CQ.crossVectors(BB[i], CP); let f = Math.atan2(-NN[i].dot(CQ), -NN[i].dot(CP)); const side = Math.abs(f) > 1.95 ? Math.PI * Math.sign(f) : 0, g = f - side, m = 1.02; want = mid(g - m * Math.tanh(g / m), -0.9, 0.9) * soft(0.2, 0.5, l) * (1 - fold); }      // f: from its back square to the camera
+      face[i] += (want - face[i]) * (1 - Math.exp(-(dt || 0) * 16)); turnAbout(NN[i], BB[i], -face[i]); turnAbout(PP[i], BB[i], -face[i]);
+    }
     return { TH, thTip: th(0.1), elb, wri, fold, f1: mid((OPEN_J.elb - elb) / (OPEN_J.elb - SHUT_J.elb)), f2: mid((OPEN_J.wri - wri) / (OPEN_J.wri - SHUT_J.wri)), up: Math.max(0, -tw) * (1 - fold) };
   }
-  function layWings(p, a, K, bank) {
+  const ORDER = LIST.map((o, i) => i), KEY = new Float32Array(LIST.length), SEE = [1, 1, 1];
+  function layWings(p, a, K, bank, dt) {
     const L = a.bones || (a.bones = [p.body.getObjectByName('uarm_L'), p.body.getObjectByName('uarm_R'), p.body.getObjectByName('chest')]); if (L.some((b) => !b)) return;
     for (const b of L) b.updateWorldMatrix(true, false); L[0].getWorldPosition(A1); L[1].getWorldPosition(A2); L[2].getWorldQuaternion(q); X.copy(A1).sub(A2).normalize(); Y.set(0, 1, 0).applyQuaternion(q); Y.addScaledVector(X, -Y.dot(X)).normalize(); Z.crossVectors(X, Y); S0.copy(A1).add(A2).multiplyScalar(0.5);
-    const h = p.size * K.scale * SIZE, half = A1.distanceTo(A2) * 0.5, bend = a.wings.geometry.attributes.aBend; let at = 0;
-    for (const sd of [1, -1]) {
-      const W = wingPose(K, sd, bank), D = K.D, load = mid(((K.amp / 2) * (beat.arm(K.ph - 0.06, D) - beat.arm(K.ph - 0.08, D))) / 0.02 / K.per / 900, -1, 1) * (1 - W.fold);      // how fast the hand goes, the load on it
+    const h = p.size * K.scale * SIZE, half = A1.distanceTo(A2) * 0.5, G = a.wings.geometry.attributes, bend = G.aBend; let at = 0;
+    a.wings.material.uniforms.uDot.value = (2 * Math.tan(((camera.fov || 50) * RAD) / 2)) / Math.max(1, renderer ? renderer.domElement.height : innerHeight);
+    const far = (sd) => { v.copy(S0).addScaledVector(X, sd * h * 0.4); return v.distanceToSquared(camera.position); }, sides = far(1) > far(-1) ? [1, -1] : [-1, 1], one = LIST.length;
+    for (const sd of sides) {
+      const W = wingPose(K, sd, bank, (a.face || (a.face = { 1: [0, 0, 0], '-1': [0, 0, 0] }))[sd], dt), D = K.D, load = mid(((K.amp / 2) * (beat.arm(K.ph - 0.06, D) - beat.arm(K.ph - 0.08, D))) / 0.02 / K.per / 900, -1, 1) * (1 - W.fold);      // how fast the hand goes, the load on it
       J[0].copy(S0).addScaledVector(X, sd * half * 0.42).addScaledVector(Z, -0.075 * p.size).addScaledVector(Y, -0.005 * p.size);
       for (let i = 0; i < 3; i++) J[i + 1].copy(J[i]).add(toW(T0, BB[i], sd).multiplyScalar(BONE[i] * h));
-      for (const o of LIST) {
-        const b = o.bone, fb = b === 2 ? W.f2 : W.f1, hand = b === 2 && o.kind === 0;
+      // which face of it is in view decides what lies over what: the rows on that face last, over the flight feathers, and those over the rows behind
+      for (let i = 0; i < 3; i++) { v.copy(camera.position).sub(J[i]); SEE[i] = toW(T1, NN[i], sd).dot(v) < 0 ? -1 : 1; } for (let i = 0; i < one; i++) KEY[i] = LIST[i].z * SEE[LIST[i].bone]; ORDER.sort((x, y) => KEY[x] - KEY[y]);
+      for (let k = 0; k < one; k++, at++) {
+        const o = LIST[ORDER[k]], b = o.bone, fb = b === 2 ? W.f2 : W.f1, hand = b === 2 && o.kind === 0;
         // in the upstroke the primaries part and twist; the hand's feathers come after it (the tip last)
         const ang = mix(o.open * (hand ? 1 + 0.08 * W.up : 1), o.shut, fb) * RAD;
         F.copy(BB[b]).multiplyScalar(Math.cos(ang)).addScaledVector(PP[b], Math.sin(ang)); if (hand) turnAbout(F, AX, (W.thTip - W.TH[2]) * RAD * o.f); F.normalize();
         N2.copy(NN[b]); if (hand) turnAbout(N2, F, -0.24 * W.up * o.f); N2.addScaledVector(F, -N2.dot(F)).normalize(); U2.crossVectors(F, N2);
         toW(T0, F, sd); toW(T1, N2, sd); toW(v, U2, sd);
         u.lerpVectors(J[b], J[b + 1], o.f).addScaledVector(T1, o.z * h * 2).addScaledVector(T0, -(o.jut || 0) * h); const l = o.l * h * K.grow, ww = o.w * h * 2 * K.grow;
-        M.set(v.x * ww, T0.x * l, T1.x * l, u.x, v.y * ww, T0.y * l, T1.y * l, u.y, v.z * ww, T0.z * l, T1.z * l, u.z, 0, 0, 0, 1); bend.setX(at, 0.03 + 0.13 * load * o.load); a.wings.setMatrixAt(at++, M);
+        M.set(v.x * ww, T0.x * l, T1.x * l, u.x, v.y * ww, T0.y * l, T1.y * l, u.y, v.z * ww, T0.z * l, T1.z * l, u.z, 0, 0, 0, 1); const bd = 0.03 + 0.13 * load * o.load, as = o.w / o.l; for (const n of [at, at + one]) { bend.setX(n, bd); G.aInfo.setXYZW(n, o.kind, o.seed, o.deep, o.cut); G.aAsp.setX(n, as); G.aInk.setX(n, n === at ? 1 : 0); a.wings.setMatrixAt(n, M); }
       }
+      at += one;
     }
-    a.wings.instanceMatrix.needsUpdate = true; bend.needsUpdate = true;
+    a.wings.instanceMatrix.needsUpdate = true; for (const n of ['aBend', 'aInfo', 'aAsp', 'aInk']) G[n].needsUpdate = true;
   }
   // what the wings do, moment by moment (seconds from the button: WINGS, and static/draft-game.js FLY: off the ground at 0.36, up 1.2 s, down at 8.36 for 1.2 s)
   //   take-off: four big quick beats, each a little smaller and slower (Berg & Biewener); hovering: steady deep beats, the hand bent on the way up;
@@ -337,7 +350,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
     // her body rises with each downstroke and sinks in the upstroke (lowest in the middle of the downstroke, as a weight on a spring)
     p.bob = (jump && !s.shut ? -K.bob * p.size * (K.amp / 100) * Math.cos(TAU * (K.ph - K.D / 2)) : 0) * (1 - mid(K.fold));
     p.wingBeat = { ph: K.ph, D: K.D, amp: (K.amp / 100) * (1 - mid(K.fold)) * (s.shut ? 0 : 1) };      // for her hair (static/draft-yuna.js): the air of each downstroke
-    if (!a.wings) a.wings = makeWings(); layWings(p, a, K, (s.bank || 0) * (s.shut ? 0 : 1));
+    if (!a.wings) a.wings = makeWings(); layWings(p, a, K, (s.bank || 0) * (s.shut ? 0 : 1), dt);
     const g = feet(p) - drop(e.x, e.y), was = t - dt;
     if (t >= WINGS.out && was < WINGS.out) { puffs(e.x, g + p.size * 0.65, e.y, 10, 2.6, 1.6); bit(GLOW, e.x, g + p.size * 0.65, e.y, 0, 0, 0, 0.3, 0.5, { to: 2 }); }
     if (t >= WINGS.off && was < WINGS.off) { hoop(e.x, g + 0.08, e.y, 0.6, 4.2, 0.5); hoop(e.x, g + 0.25, e.y, 0.3, 2.6, 0.4); puffs(e.x, g + 0.2, e.y, 10, 3.4, 0.9); for (let n = 0; n < 10; n++) { const A = (n / 10) * TAU; bit(GUST, e.x + Math.cos(A) * 0.5, g + 0.15, e.y + Math.sin(A) * 0.5, Math.cos(A) * 3.2, 0.5, Math.sin(A) * 3.2, 0.5, 0.35, { to: 0.8, drag: 3, rot: rnd(0, 6) }); } }
