@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=31';
-import { createTitans } from '/static/draft-titans.js?v=1';
+import { createTitans } from '/static/draft-titans.js?v=2';
 import { createFalls } from '/static/draft-falls.js?v=1';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';

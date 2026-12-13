@@ -740,7 +740,7 @@
   // (the owner, 13 Dec 2026: "This happens when the characters health is 0% ... Their body will remain there until they respawn. Respawn time is 10 seconds. The camera of the player's dead character,
   // stays right where they died. But they can still adjust the angles using the attack buttons ... Assign a respawn point at the very end of the map - 1 each per team")
   // where each side comes back: the two far ends of the map, facing the middle ([x, y, facing]); the n-th to come back there, a clear place close by
-  const AWAY = 10, BASES = [[28.5, 94, -Math.PI / 2], [28.5, -38, Math.PI / 2]];
+  const AWAY = 10, BASES = [[56, 94, Math.atan2(-66, -28)], [0, -38, Math.atan2(66, 28)]];      // (a good 36 squares from any titan's den: they see 26 far)
   function placeAt(W, side, n = 0) { const [x, y, f] = BASES[side ? 1 : 0]; for (let i = 0; i < 24; i++) { const k = n + i, r = k % 9 ? 1.1 + 0.5 * Math.floor(k / 9) : 0, a = k * 2.4, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r, h = W.heightAt(X, Y); if ([[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].every(([p, q]) => Math.abs(W.heightAt(X + p, Y + q) - h) < 0.3)) return { x: X, y: Y, f }; } return { x, y, f }; }
   const downEl = $('dgDown'), ownSide = () => { const sp = inMatch() && ui ? ui.spot() : null; return sp ? (sp.sides ? sp.t : sp.i % 2) : 0; };
   const WHOLE = () => ({ z: 0, vz: 0, move: 'stand', hp: FULL, down: false, dead: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false });
@@ -826,7 +826,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=133'), import('/static/draft-fetch.js?v=3').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=134'), import('/static/draft-fetch.js?v=4').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ bases: BASES, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
