@@ -1,7 +1,7 @@
 // Vault War's war for the bases, as this player lives it (the owner, 13 Dec 2026). The server keeps it (src/draft_war.rs): how much is left of each stair's shield (1,000) and of the
 // fountains (2,000, nothing heals), whom the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair whose shield is broken; what
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
-import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=203';
+import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=204';
 
 const FULL = [1000, 1000, 1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
 const CALM = 12;      // (seconds before the same warning comes again, as long as it goes on)
@@ -96,13 +96,20 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     if (going.t >= GOING) { stopGoing(); again(); if (guard) guard.arrive(P.x, P.up || 0, P.y, side()); emote('arrived'); }
   }
   // ---------------------------------------------------------------- where nobody may go: into an enemy base but by a broken stair; into any base but by a stair. From (x, y) to where P is now
-  function may(x, y, X, Y) {
+  // (`who`: the side of whoever goes there, -1 for the titans, who have none)
+  function may(x, y, X, Y, who = side()) {
     for (let i = 0; i < 2; i++) {
-      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== side() && w.st[i][k] > 0;
+      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== who && w.st[i][k] > 0;
       if (r < FLOOR) { if (q < FLOOR || (was >= 0 && !shut(was))) continue; return false; }
       if (s >= 0 && shut(s) && !(q < FLOOR + 0.6 && r > q) && !(was === s && r > q)) return false;
     }
     return true;
+  }
+  // (the owner, 14 Dec 2026: "fix if the enemies power like shadow character can enter the base even though the stair protection isnt broken yet", the NPCs neither) the shadows and the titans by the same rule as the
+  // players: `pass` from one place to the next, `open` whether they can be there at all. An enemy base is open once one of its stairs is broken; a stair whose shield stands is not to be stood on
+  const pass = (x, y, X, Y, who = side()) => !on() || may(x, y, X, Y, who);
+  function open(X, Y, who = side()) {
+    if (!on()) return true; for (let i = 0; i < 2; i++) { if (i === who) continue; const [r, a] = seen(BASES[i], X, Y); if (r > FOOT) continue; if (r < FLOOR) { if (w.st[i].every((v) => v > 0)) return false; continue; } const s = stairAt(BASES[i], a); if (s >= 0 && w.st[i][s] > 0) return false; } return true;
   }
   function keep(x, y) {
     if (P.free) { P.free = 0; return; } if (!on() || (x === P.x && y === P.y) || may(x, y, P.x, P.y)) return; const X = P.x, Y = P.y, put = (a, b) => { P.x = a; P.y = b; };
@@ -118,10 +125,16 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     return out;
   }
   function hit(part, d, x, z, y) { if (!on() || over || !(d > 0)) return; sendHit(part, +d.toFixed(2)); if (guard) guard.struck(foe(), part, x, z, y); const m = marks[foe()][part]; m.felt = 4; }
+  // (the owner, 14 Dec 2026: "Characters on their bases gradually heal until full health") on their own base, its stairs too: ten health a second, with the green of healing round them
+  const REST = 10;
+  function resting(dt) {
+    if (!on() || over || P.down || !(P.hp > 0) || P.hp >= 100) return; const b = BASES[side()], [r, a] = seen(b, P.x, P.y); if (r >= FLOOR && (r > FOOT || stairAt(b, a) < 0)) return;
+    P.hp = Math.min(100, P.hp + REST * dt); if (!P.healing) view3d().heal(0.6);
+  }
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
     if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / 1000)), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     // (the owner, 13 Dec 2026: "make the health bars of the stairs and fountain fixed to their location and only visible when near. And should not be visible when out of view or at the back of the base") each stays over its
     // own stair or fountain, as big as it is far, and is only there for somebody near it (the fountain's: on that base's floor, where it can be struck) who can really see it: not past the edge of the screen, not from the stair's far side, not through a wall
@@ -136,5 +149,5 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war', 'war-over'); if (guard) { guard.mend(); guard.update(0.5, null); } }
   press(back, retreat);
-  return { take, frame, keep, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+  return { take, frame, keep, pass, open, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
 }
