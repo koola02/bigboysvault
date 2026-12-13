@@ -135,7 +135,9 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       if (q.t < c.bite_s) m.f.e.kick = 8; else { const k = Math.min(1, (q.t - c.bite_s) / Math.max(0.1, c.drop_s - c.bite_s)); m.f.e.kick = k < 0.7 ? 7 * (1 - k) : 0; m.f.set(m.hp * (1 - k)); if (!m.bit) { m.bit = true; if (sound()) sound().at('bite_heavy', q.e.x, q.e.y, 1); } if (k >= 1 && m.f.fade) { letGo(q, true); continue; } }
       pose(m.f, m.at, m.turn); if (q.t >= (c.lies_s || c.seconds) - 0.02) letGo(q, true); }
     for (let i = lying.length - 1; i >= 0; i--) { const l = lying[i], f = l.f; l.t += dt; const g = W.heightAt(l.at.x, l.at.z), up = Math.max(0, Math.min(1, (l.t - l.stay) / 0.55)), k = up * up * (3 - 2 * up), h = half(f), low = g + 0.15 + (h - 0.15) * k;
-      if (l.at.y > low) { l.v += 24 * dt; l.at.y = Math.max(low, l.at.y - l.v * dt); } else l.at.y = low; qb.setFromAxisAngle(UP, yawOf(f.e.face)); qa.copy(l.turn).slerp(qb, k); wa.copy(l.at); const t = qa.clone(); pose(f, wa, t); if (up >= 1 || !shown) { lying.splice(i, 1); loose(f); } }
+      if (l.at.y > low) { l.v += 24 * dt; l.at.y = Math.max(low, l.at.y - l.v * dt); } else l.at.y = low; qb.setFromAxisAngle(UP, yawOf(f.e.face)); qa.copy(l.turn).slerp(qb, k); wa.copy(l.at); const t = qa.clone(); pose(f, wa, t);
+      if (f.e.dead && l.at.y <= g + 0.17) { f.e.laid = true; lying.splice(i, 1); loose(f); continue; }      // (no life left in them: they stay lying, as static/draft-falls.js has them, until they are back)
+      if (up >= 1 || !shown) { lying.splice(i, 1); loose(f); } }
   }
   // ---------------------------------------------------------------- every part of it can be hit: balls along its bones, as big as the flesh round them, measured once from the model itself
   function flesh(s) {
