@@ -6,6 +6,7 @@
 //! tests/browser/walkmap.mjs), fight whoever is near, take the enemy's stairs and fountain, and go home to heal when they are badly hurt.
 
 use crate::draft_live::Live;
+use crate::draft_tune as tune;
 use crate::draft_war::{seen, stair, One, AT, FLOOR, FOOT, STAIRS};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -46,7 +47,25 @@ struct Kit {
     /// Its stats as the page has them (static/draft-stats.js): attack (the middle of both), defense, health, speed. A level is one more of each.
     stats: [f64; 4],
 }
+/// What its first basic blow and its super take on the page (static/draft-stats.js ownOf): the admins' numbers are beside these.
+const SAID: [(&str, f64, f64); 7] = [("kaede", 4.0, 37.0), ("russguy", 9.0, 37.0), ("felis", 9.0, 10.0), ("reaper", 4.0, 39.0), ("taurion", 9.0, 37.0), ("yuna", 5.0, 35.0), ("ray", 5.0, 12.0)];
 impl Kit {
+    /// What the admins changed of this character (src/draft_tune.rs), as the AI plays it: how much harder its basic blows and its super are, how much more it takes, how much faster it runs, and strikes.
+    fn set(&self) -> [f64; 5] {
+        let said = SAID.iter().find(|s| s.0 == self.id).map_or((1.0, 1.0), |s| (s.1, s.2));
+        let of = |key: &str, own: f64| tune::stat(self.id, key).unwrap_or(own);
+        let [_, d, h, s] = self.stats;
+        let taken = |d: f64, h: f64| (1.2 - 0.04 * d).max(0.2) * 100.0 / (70.0 + 6.0 * h);
+        let pace = |s: f64| 1.0 + 0.06 * (s / 2.0 - 2.0);
+        let (hit, health) = (tune::part("ai.hit"), tune::within("ai.health", 100.0, 1.0, 10_000.0) / 100.0);
+        [
+            of("basic", said.0) / said.0 * hit,
+            of("power", said.1) / said.1 * hit,
+            taken(of("defense", d), of("health", h)) / taken(d, h) / health,
+            pace(of("speed", s)) / pace(s) * tune::part("ai.run") * tune::part(&format!("c.{}.run", self.id)),
+            (tune::part("ai.fast") * tune::part(&format!("c.{}.fast", self.id))).max(0.05),
+        ]
+    }
     /// So much harder it hits, so much more it takes, so much faster it runs, `plus` stats above or below its own: the page's `harder`, `taken`, `pace`.
     fn levelled(&self, plus: f64) -> (f64, f64, f64) {
         let [a, d, h, s] = self.stats;
@@ -316,17 +335,19 @@ impl Brain {
         // fallen: it lies there, and comes back at its own base
         if let Some(t) = self.down {
             me.h = Some(0.0);
-            if now.saturating_duration_since(t) >= AWAY {
+            if now.saturating_duration_since(t) >= Duration::from_secs_f64(tune::within("base.away", AWAY.as_secs_f64(), 0.0, 600.0)) {
                 self.home(me, k, side);
                 me.h = Some(100.0);
             }
             return out;
         }
         let (hard, frail, fast) = kit.levelled(s.plus);
+        let [_, _, soft, quick, _] = kit.set();
+        let (frail, fast) = (frail * soft, fast * quick);
         self.hp -= hurt * kit.taken * frail;
         let own = seen(usize::from(side), me.x, me.y).0;
         if sides && own < FLOOR && self.hp > 0.0 {
-            self.hp = (self.hp + 10.0 * dt).min(100.0);
+            self.hp = (self.hp + tune::get("base.mend", 10.0) * dt).min(100.0);
         }
         if self.hp <= 0.0 {
             self.down = Some(now);
@@ -342,7 +363,7 @@ impl Brain {
         for x in landed {
             match x.who {
                 Ok(q) if all.iter().any(|o| o.k == q && o.alive && (o.x - x.spot.0).hypot(o.y - x.spot.1) <= x.wide) => out.hits.push((q, x.d * hard)),
-                Err(p) => out.base.push((p, x.d * hard * ON_BASE)),
+                Err(p) => out.base.push((p, x.d * hard * tune::get("ai.base", ON_BASE * 100.0) / 100.0)),
                 _ => {}
             }
         }
@@ -439,19 +460,20 @@ impl Brain {
             return;
         }
         let after = |s: f64| now + Duration::from_secs_f64(s);
+        let [basic, power, _, _, quick] = kit.set();
         me.g = me.g.wrapping_add(1);
         if let Some((hit, _)) = kit.sup.filter(|s| who.is_ok() && d <= s.1 && self.sup.is_none_or(|t| now >= t)) {
             me.emo = "attack_power".into();
-            self.shots.push(Shot { at: after(1.1), who, d: hit, spot: at, wide: 2.6 });
+            self.shots.push(Shot { at: after(1.1), who, d: hit * power, spot: at, wide: 2.6 });
             (self.sup, self.still, self.ready) = (Some(after(24.0)), Some(after(1.3)), Some(after(1.9)));
             return;
         }
         me.emo = kit.basic[self.n % kit.basic.len()].into();
         self.n += 1;
         let melee = kit.far < 3.0;
-        self.shots.push(Shot { at: after(if melee { 0.28 } else { 0.22 + d * 0.03 }), who, d: kit.hit, spot: at, wide: if melee { 1.1 } else { 1.5 } });
+        self.shots.push(Shot { at: after(if melee { 0.28 } else { 0.22 + d * 0.03 }), who, d: kit.hit * basic, spot: at, wide: if melee { 1.1 } else { 1.5 } });
         let more = 1.0 + 0.5 * self.chance();
-        (self.still, self.ready) = (Some(after(if melee { 0.45 } else { 0.3 })), Some(after(kit.rest * more)));
+        (self.still, self.ready) = (Some(after(if melee { 0.45 } else { 0.3 } / quick.max(1.0))), Some(after(kit.rest * more / quick)));
     }
 }
 

@@ -42,6 +42,9 @@ const EDGE_Y: (f64, f64) = (-112.0, 168.0);
 pub type Shade = (u8, f64, f64, f64, f64, u8, f64, u32, u8);
 /// How many shadows there are to call.
 const SHADES: usize = 4;
+/// No blow is harder than this, whatever the admins set (static/draft-tune.js: 999), and nobody is thrown further.
+const HARDEST: f64 = 3000.0;
+const THROWN: f64 = 20.0;
 
 /// What an open game says about its own character.
 #[derive(Deserialize, Debug, Default, Clone)]
@@ -301,7 +304,7 @@ impl Live {
         self.slow.truncate(MOST);
         self.push.truncate(MOST);
         for x in &mut self.push {
-            (x.1, x.2) = (num(x.1, -3.0, 3.0), num(x.2, -3.0, 3.0));
+            (x.1, x.2) = (num(x.1, -THROWN, THROWN), num(x.2, -THROWN, THROWN));
         }
         self.sh.truncate(SHADES);
         for x in &mut self.sh {
@@ -310,26 +313,26 @@ impl Live {
         self.shits.truncate(MOST);
         self.shits.retain(|x| usize::from(x.1) < SHADES);
         for x in &mut self.shits {
-            x.2 = num(x.2, 0.0, 60.0);
+            x.2 = num(x.2, 0.0, HARDEST);
         }
         self.bh.truncate(MOST);
         self.bh.retain(|x| x.0 < 4);
         for x in &mut self.bh {
-            x.1 = num(x.1, 0.0, 60.0);
+            x.1 = num(x.1, 0.0, HARDEST);
         }
         self.nk = self.nk.min(4);
         self.tt.truncate(MOST);
         for x in &mut self.tt {
-            *x = (x.0, num(x.1, 0.0, 60.0), num(x.2, 0.0, 200.0), num(x.3, 0.0, 5.0), num(x.4, -3.0, 3.0), num(x.5, -3.0, 3.0));
+            *x = (x.0, num(x.1, 0.0, 100.0), num(x.2, 0.0, HARDEST), num(x.3, 0.0, 30.0), num(x.4, -THROWN, THROWN), num(x.5, -THROWN, THROWN));
         }
         self.ts.truncate(crate::draft_titan::MANY);
         for x in &mut self.ts {
-            *x = (x.0, num(x.1, EDGE.0, EDGE.1), num(x.2, EDGE_Y.0, EDGE_Y.1), num(x.3, -10.0, 10.0), simple(&x.4, 16), num(x.5, 0.0, 60.0), simple(&x.6, 12), num(x.7, 0.0, 4.0), x.8);
+            *x = (x.0, num(x.1, EDGE.0, EDGE.1), num(x.2, EDGE_Y.0, EDGE_Y.1), num(x.3, -10.0, 10.0), simple(&x.4, 16), num(x.5, 0.0, 60.0), simple(&x.6, 12), num(x.7, 0.0, 20.0), x.8);
         }
         self.tc.truncate(MOST);
         self.tg.truncate(MOST);
         for x in &mut self.hits {
-            x.1 = num(x.1, 0.0, 60.0);
+            x.1 = num(x.1, 0.0, HARDEST);
         }
         if !MOVES.contains(&self.m.as_str()) {
             self.m = MOVES[0].into();
@@ -612,7 +615,7 @@ impl Stage {
         let fight = m.is_none_or(|m| m.phase(now).is_none()) && self.wars.get(room).is_none_or(|w| w.won.is_none());
         let sides = room == "field" || m.is_some_and(Match::sides);
         let all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
-        let stairs = self.wars.get(room).map_or([[1000.0; 3]; 2], |w| w.stairs);
+        let stairs = self.wars.get(room).map_or([[crate::draft_war::STAIR; 3]; 2], |w| w.stairs);
         let plus: std::collections::HashMap<u32, f64> = self.wars.get(room).map(|w| all.iter().map(|o| (o.k, f64::from(w.levels.level(o.k)) - 4.0)).collect()).unwrap_or_default();
         let mut did = Vec::new();
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
@@ -862,7 +865,7 @@ impl Stage {
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.heard(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.heard(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
     }
 }
 
@@ -978,7 +981,7 @@ mod tests {
         let a = s.tick("aaa", Live { hits: vec![(2, 12.0), (2, 9e9), (1, 30.0), (77, 5.0)], h: Some(80.0), ..at(10.0) }.clean(), t).unwrap();
         assert_eq!(a["hurt"].as_f64(), Some(0.0));
         let b = s.tick("bbb", at(20.0), t).unwrap();
-        assert_eq!((b["hurt"].as_f64(), b["people"][0]["h"].as_f64()), (Some(72.0), Some(80.0)), "12, and no more than 60");
+        assert_eq!((b["hurt"].as_f64(), b["people"][0]["h"].as_f64()), (Some(12.0 + HARDEST), Some(80.0)), "12, and no more than the hardest");
         assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["hurt"].as_f64(), Some(0.0));
         assert_eq!(s.tick("aaa", at(10.0), t).unwrap()["people"][0]["h"].as_f64(), Some(100.0), "not said: unhurt");
     }
@@ -991,7 +994,7 @@ mod tests {
         s.tick("aaa", Live { sh: vec![(2, 5.0, 1e9, 0.0, 1.0, 7, 80.0, 3, 1)], ..at(1.0) }.clean(), t).unwrap();
         let b = s.tick("bbb", Live { shits: vec![(1, 2, 9.0), (1, 2, 1e9), (1, 9, 5.0), (2, 2, 5.0)], ..at(2.0) }.clean(), t).unwrap();
         assert_eq!(b["people"][0]["sh"], json!([[2, 5.0, EDGE_Y.1, 0.0, 1.0, 1, 80.0, 3, 1]]));
-        assert_eq!(s.tick("aaa", at(1.0), t).unwrap()["shurt"], json!([0.0, 0.0, 69.0, 0.0]));
+        assert_eq!(s.tick("aaa", at(1.0), t).unwrap()["shurt"], json!([0.0, 0.0, 9.0 + HARDEST, 0.0]));
         assert_eq!(s.tick("bbb", at(2.0), t).unwrap()["shurt"], json!([0.0, 0.0, 0.0, 0.0]));
     }
     #[test]
@@ -1014,7 +1017,7 @@ mod tests {
         s.tick("bbb", at(20.0), t);
         let a = s.tick("aaa", Live { push: vec![(2, 99.0, f64::NAN), (1, 1.0, 1.0), (77, 1.0, 1.0)], ..at(10.0) }.clean(), t).unwrap();
         assert_eq!(a["push"], json!([0, 0.0, 0.0]), "nobody throws themselves");
-        assert_eq!(s.tick("bbb", at(20.0), t).unwrap()["push"], json!([1, 3.0, 0.0]), "never further than 3");
+        assert_eq!(s.tick("bbb", at(20.0), t).unwrap()["push"], json!([1, THROWN, 0.0]), "never further than that");
     }
 
     #[test]

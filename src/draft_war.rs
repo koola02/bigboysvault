@@ -8,6 +8,7 @@
 //! One `War` is kept for each battle, only while somebody is in it (src/draft_live.rs). The page shows it: static/draft-war.js.
 //! In the casual game whoever comes in goes to the smaller of the two teams (src/draft_live.rs, camp).
 
+use crate::draft_tune as tune;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -34,6 +35,17 @@ const ALONE: Duration = Duration::from_secs(15);
 /// The casual game's war begins again this long after it was won.
 const AGAIN: Duration = Duration::from_secs(16);
 
+/// What the admins set instead (src/draft_tune.rs): a stair's shield and a fountain whole, the power's blow, how often it comes.
+fn whole() -> [f64; 2] {
+    [tune::within("base.stair", STAIR, 1.0, 1e6), tune::within("base.fountain", FOUNTAIN, 1.0, 1e6)]
+}
+fn blow() -> f64 {
+    tune::get("base.blow", BLOW)
+}
+fn every() -> Duration {
+    Duration::from_secs_f64(tune::within("base.every", EVERY.as_secs_f64(), 0.2, 600.0))
+}
+
 /// Somebody in the battle, as the war needs to know them.
 #[derive(Clone, Copy, Debug)]
 pub struct One {
@@ -54,6 +66,8 @@ pub struct Count {
 }
 
 pub struct War {
+    /// What a shield and a fountain have when nothing has struck them yet.
+    full: [f64; 2],
     pub stairs: [[f64; 3]; 2],
     pub fountain: [f64; 2],
     /// How many blows each has had (the three stairs, then the fountain), and whose the last was: so that everybody sees them land.
@@ -113,9 +127,11 @@ fn inside(base: usize, x: f64, y: f64) -> bool {
 
 impl War {
     pub fn new(round: u32, bases: bool) -> War {
+        let full = whole();
         War {
-            stairs: [[STAIR; 3]; 2],
-            fountain: [FOUNTAIN; 2],
+            full,
+            stairs: [[full[0]; 3]; 2],
+            fountain: [full[1]; 2],
             blows: [[(0, 0); 4]; 2],
             order: [Vec::new(), Vec::new()],
             ready: [None, None],
@@ -246,6 +262,14 @@ impl War {
         if casual && self.won.is_some_and(|w| now.saturating_duration_since(w.1) > AGAIN) {
             *self = War::new(self.round.wrapping_add(1), self.bases);
         }
+        // the admins have just made them stronger or weaker: what is left of each goes with it
+        let full = whole();
+        if full != self.full {
+            let k = [full[0] / self.full[0], full[1] / self.full[1]];
+            self.stairs.iter_mut().flatten().for_each(|s| *s *= k[0]);
+            self.fountain.iter_mut().for_each(|f| *f *= k[1]);
+            self.full = full;
+        }
         if self.won.is_none() {
             self.levels.step(all.iter().map(|o| o.k), now);
         }
@@ -278,7 +302,7 @@ impl War {
                 Some(k) => {
                     let due = *self.ready[b].get_or_insert(now + Duration::from_millis(500));
                     if now >= due {
-                        self.ready[b] = Some(now + EVERY);
+                        self.ready[b] = Some(now + every());
                         self.shot = self.shot.wrapping_add(1);
                         self.shots.push_back((self.shot, b as u8, *k));
                         while self.shots.len() > 6 {
@@ -295,7 +319,7 @@ impl War {
             }
             if all.iter().any(|o| o.k == f.1 && o.alive) {
                 self.burnt.insert(f.1, now);
-                hit.push((f.1, BLOW));
+                hit.push((f.1, blow()));
             }
             false
         });
@@ -307,7 +331,7 @@ impl War {
         let r = |v: f64| (v * 10.0).round() / 10.0;
         let aim: Vec<Option<u32>> = self.order.iter().map(|l| l.first().copied()).collect();
         json!({
-            "st": self.stairs.map(|s| s.map(r)), "f": self.fountain.map(r), "bl": self.blows, "shots": self.shots, "aim": aim,
+            "st": self.stairs.map(|s| s.map(r)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": self.shots, "aim": aim,
             "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score
         })
     }

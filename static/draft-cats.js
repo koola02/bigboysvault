@@ -6,7 +6,8 @@
 // (release 149, the owner: "stuns enemy for 1 sec if they stayed inside the range for atleast 4 seconds") `stun`: held that long by the black one, in reach of her strings
 // (release 169, the owner, for Sora the assassin) no more white cat: one target only; it stays behind them, wherever they go, for five seconds: three of them slower and
 // slower (`left`: how much of their speed is left, second by second), two of them held fast. `far`: so far from her, the strings snap
-export const CAT = { send: 0.74, secs: 5, stun: 3, stunned: 2, left: [0.5, 0.4, 0.3], miss: 0.8, range: 14, far: 26 };
+import { tune } from '/static/draft-tune.js?v=201';
+export const CAT = { send: 0.74, get secs() { return tune('c.felis.drain', 5); }, stun: 3, get stunned() { return tune('c.felis.stun', 2); }, left: [0.5, 0.4, 0.3], miss: 0.8, range: 14, far: 26 };
 const DIR = '/static/draft-cats/', V = 3, MOVE = 'attack_power', TALL = 1.9, FOOT = 0.95, FRONT = 0.93;
 // where the strings are tied on it (its right side; mirrored for the left): the bone and the place, thumb to little finger
 const TIE = { sit: [['fore', [0.09, -0.86, 0.5]], ['head', [0.4, 0.2, 0.42]], ['ear', [0.4, 0.82, 0.4]], ['chest', [0.22, -0.2, 0.42]], ['body', [0.38, -0.62, 0.1]]], run: [['fl2', [0.48, -0.5, 0.11]], ['head', [0.6, 0.1, 0.16]], ['ear', [0.5, 0.5, 0.2]], ['root', [0, 0.05, 0.14]], ['t4', [-0.8, 0.34, 0.02]]],

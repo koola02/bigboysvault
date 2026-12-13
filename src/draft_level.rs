@@ -6,6 +6,7 @@
 //! The server keeps them, one for everybody in a battle, for as long as that battle's war (src/draft_war.rs) lasts. What a level
 //! does to the stats is the page's: static/draft-level.js.
 
+use crate::draft_tune::{get, within};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ const LATE: Duration = Duration::from_secs(600);
 
 /// How much it takes from this level to the next.
 pub fn need(level: u32) -> f64 {
-    100.0 + 50.0 * f64::from(level.saturating_sub(1))
+    within("rule.need", 100.0, 1.0, 1e6) + within("rule.needmore", 50.0, 0.0, 1e6) * f64::from(level.saturating_sub(1))
 }
 
 struct Lv {
@@ -70,7 +71,7 @@ impl Levels {
         }
         for k in there {
             let l = self.of.entry(k).or_insert_with(|| Lv { level: 1, into: 0.0, since: now, marks: 0, gains: VecDeque::new() });
-            let due = (now.saturating_duration_since(l.since).as_secs() / MARK.as_secs()) as u32;
+            let due = (now.saturating_duration_since(l.since).as_secs_f64() / (within("rule.mark", MARK.as_secs_f64() / 60.0, 0.5, 600.0) * 60.0)) as u32;
             if l.marks < due {
                 l.marks += 1;
                 let xp = need(l.level);
@@ -81,22 +82,22 @@ impl Levels {
 
     /// Somebody has fallen, who had this KDA: the one who beat them, and whoever helped.
     pub fn kill(&mut self, by: u32, helped: &[u32], kda: f64) {
-        let xp = KILL * (1.0 + KDA * kda.clamp(0.0, KDA_MOST));
+        let xp = get("rule.kill", KILL) * (1.0 + KDA * kda.clamp(0.0, KDA_MOST));
         self.gain(by, xp, 0);
         for h in helped {
-            self.gain(*h, xp * HELP, 1);
+            self.gain(*h, xp * get("rule.help", HELP * 100.0) / 100.0, 1);
         }
     }
 
     /// Somebody who isn't a player (the practice enemy).
     pub fn other(&mut self, by: u32) {
-        self.gain(by, KILL, 4);
+        self.gain(by, get("rule.kill", KILL), 4);
     }
 
     /// A titan: a great deal from the start, twice that from ten minutes on.
     pub fn titan(&mut self, by: u32, now: Instant) {
         let late = self.began.is_some_and(|b| now.saturating_duration_since(b) >= LATE);
-        self.gain(by, if late { TITAN_LATE } else { TITAN }, 2);
+        self.gain(by, if late { get("rule.titanlate", TITAN_LATE) } else { get("rule.titan", TITAN) }, 2);
     }
 
     /// How many seconds the battle has gone on.

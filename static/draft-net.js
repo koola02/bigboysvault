@@ -4,7 +4,7 @@
 // The others are shown a quarter of a second late, moving smoothly between the places they were really at.
 const URL = '/arcade/draft-game/live', LATE = 260, WALKY = { walk: 1, run: 1 };
 
-export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
+export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, onTune = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
   let acts = [], forts = [], beaten = 0;      // (13 Dec 2026: what this player has struck of the enemy's base, and how many that aren't players they have beaten)
   let shits = [], shurt = [0, 0, 0, 0], hits = [], hurt = 0, slow = 0, slows = [], push = 0, pushes = [];                                            // (release 121) whom this game's player has hit, and how much the others have hit them
   let id = '', meK = 0, off = null, busy = false, stopped = false, fresh = true, sent = { g: 0, emo: '' }, timer = 0, wait = 0, count = -1, says = [], heard = 0, trip = 0;
@@ -52,7 +52,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
     }
     for (const k of others.keys()) if (!here.has(k)) others.delete(k);
     if (j.chat && j.chat.length) { heard = j.chat[j.chat.length - 1].i; onChat(j.chat.map((c) => ({ ...c, mine: c.k === j.k }))); }
-    onWar(j.war || null, j.k);
+    onWar(j.war || null, j.k); onTune(j.tv);
     onNews({ name: j.n || '', on: j.on || 1, k: j.k, game: j.game || null, asks: j.asks || [], all: j.all || [] });
     if (fresh) { fresh = false; elbowRoom(j.people); }
     tell();

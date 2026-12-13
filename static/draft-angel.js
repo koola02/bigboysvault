@@ -14,7 +14,8 @@ export const SHEAR = { attack_shear1: K1, attack_shear2: K1 };
 // nobody; `range` in map squares (1.36 m)
 export const STRING = { fire: 0.3, catch: 0.6, tight: 0.95, pull: 1, end: 1.85, gone: 2.2, busy: 2.05, miss: 0.85, range: 14, turns: 3 };
 // her angel: when it leaves her, how long it stays, the health it gives a second, the speed it leaves
-export const SEND = { at: 0.72, busy: 1.35, secs: 5, heal: 12, left: 0.2, range: 22 };
+import { tune } from '/static/draft-tune.js?v=201';
+export const SEND = { at: 0.72, busy: 1.35, get secs() { return tune('c.yuna.secs', 5); }, get heal() { return tune('c.yuna.heal', 12); }, get left() { return Math.max(0, 1 - tune('c.yuna.slow', 80) / 100); }, range: 22 };
 
 // figure: another of her, for the angel; move: plays its one move and lets its hair fly; prey: whom the string goes for; goal: whom the angel goes to; me: this game's own player
 export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, feet, inside, figure, move, prey = () => null, goal = () => null, me = () => null, foes = () => [], warm = () => {}, onTouch = () => {}, onCatch = () => {}, onMend = () => {}, onSlow = () => {}, onNoise = () => {}, reach = () => STRING.range }) {

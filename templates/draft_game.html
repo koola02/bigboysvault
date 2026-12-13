@@ -17,7 +17,7 @@
 {#- The Draft Game (release 65, src/draft.rs): admins only. A test bed for everything in the library on Game Access:
     the characters' looks and animations, buildings, trees, props and grounds, in 3D (only, since
     release 67): static/draft-game.js (controls, world, people) and static/draft-3d.js (the 3D World)). -#}
-<div class="dg" id="dg" data-lib="{{ data }}" data-files="{{ files }}"{% if admin %} data-admin{% endif %}>
+<div class="dg" id="dg" data-lib="{{ data }}" data-files="{{ files }}" data-tune="{{ tune }}"{% if admin %} data-admin{% endif %}>
   <div class="dg-3d" id="dg3d"></div>
   {#- the loading screen, there before anything else is (static/draft-boot.js) -#}
   <div class="dg-boot" id="dgBoot" role="status"><h1 class="dg-bt-h">Vault War</h1><div class="dg-bt-c" aria-hidden="true"></div><div class="dg-bt-l"><p>Loading</p><b>0%</b></div><i role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><u></u></i><small></small><button type="button" hidden>Play Now, Download The Rest Later</button></div>
@@ -63,7 +63,7 @@
       {#- (release 176) the characters' names, heights, roles and numbers: for the admins, in the casual game only (static/draft-game.js) -#}
       {% if admin %}
       <div class="dg-tabs" role="tablist">
-        <button type="button" role="tab" data-tab="chars" aria-selected="true">Adjust Characters</button>
+        <button type="button" role="tab" data-tab="chars" aria-selected="true">Adjust</button>
         <button type="button" role="tab" data-tab="play" aria-selected="false">Switch Character</button>
         <button type="button" role="tab" data-tab="opts" aria-selected="false">Options</button>
       </div>

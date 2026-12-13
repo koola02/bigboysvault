@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 pub const MANY: usize = 4;
 /// Ten minutes: a beaten titan is back at the next of them.
 const MARK: u64 = 600;
+fn mark() -> u64 {
+    (crate::draft_tune::within("titan.mark", MARK as f64 / 60.0, 0.5, 600.0) * 60.0) as u64
+}
 /// The tall one, and the ten minutes of the battle it first comes in (the owner, 13 Dec 2026: "make that tall titan appear on 10 min mark"); before that it counts as beaten.
 const TALL: (usize, u64) = (3, 1);
 /// Nothing heard of it for so long: somebody else's game takes it over.
@@ -103,7 +106,7 @@ impl Titans {
                 t.blows.pop_front();
             }
             if t.hp <= 0.0 {
-                t.fell = Some(secs / MARK);
+                t.fell = Some(secs / mark());
                 beaten += 1;
             }
         }
@@ -113,8 +116,8 @@ impl Titans {
     /// A moment goes by, with everybody who is in the battle. (They never get better by themselves: the owner, 13 Dec 2026, "Titans should not heal".)
     pub fn step(&mut self, all: &[One], secs: u64, now: Instant) {
         for t in &mut self.of {
-            if t.fell.is_some_and(|f| secs / MARK > f) {
-                *t = Titan { last: t.last, lead: t.lead, born: secs / MARK, ..one(now) };
+            if t.fell.is_some_and(|f| secs / mark() > f) {
+                *t = Titan { last: t.last, lead: t.lead, born: secs / mark(), ..one(now) };
             }
             let mode = t.seen.as_ref().map_or("", |s| s.6.as_str());
             let place = t.seen.as_ref().map(|s| (s.1, s.2));

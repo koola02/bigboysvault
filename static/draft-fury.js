@@ -1,7 +1,8 @@
 // Sora's killer instinct (release 169, the owner, 10 Dec 2026): for five seconds from her Super a dark, deep red aura stands up round her
 // ("scary aura round her"), her basic attack is quicker and harder by a fifth (draft-3d.js, draft-game.js read `fury`), and while her cat holds
 // somebody their life runs out of them, across to her ("blood-draining").
-export const FURY = { secs: 5, from: 0.2, more: 1.2 };
+import { tune } from '/static/draft-tune.js?v=201';
+export const FURY = { get secs() { return tune('c.felis.drain', 5); }, from: 0.2, get more() { return 1 + tune('c.felis.fury', 20) / 100; } };
 const MOVE = 'attack_power';
 export function createFury({ THREE, scene, camera, drop, catOf }) {
   const on = new Map(), rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x));

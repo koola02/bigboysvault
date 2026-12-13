@@ -8,7 +8,8 @@
 //! and which frames walk). The pictures are PNGs in the uploads folder (`dg-*.png`, transparency kept); a 3D model is a
 //! `dg-*.glb`. The game itself is static/draft-game.js; the library's page is static/game-access.js.
 
-use crate::community::{fail, html, ok, render};
+pub(crate) use crate::community::{fail, ok};
+use crate::community::{html, render};
 use crate::{with_db, App, Res};
 use axum::{
     extract::{Multipart, State},
@@ -373,6 +374,11 @@ fn edits(c: &rusqlite::Connection) -> rusqlite::Result<Edits> {
     Ok(marcuru_rs::blocks::setting(c, PEOPLE_KEY)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
 }
 
+/// The characters' stats as the admins set them, by character: only what isn't the game's own.
+pub fn set_stats(c: &rusqlite::Connection) -> rusqlite::Result<serde_json::Value> {
+    Ok(edits(c)?.into_iter().map(|(id, p)| (id, json!(p.stats.clean()))).collect::<serde_json::Map<_, _>>().into())
+}
+
 /// Everything the game shows: its own people first, then the library.
 fn roster(c: &rusqlite::Connection) -> rusqlite::Result<Library> {
     let mut assets = people(&edits(c)?);
@@ -413,7 +419,9 @@ pub async fn person(State(app): State<App>, h: HeaderMap, Json(body): Json<Perso
     if !with_db(&app, move |c| Ok(set_person(c, &body.id, &q)?)).await? {
         return Ok(fail(StatusCode::NOT_FOUND, "That character isn't in the game any more."));
     }
-    Ok(ok(json!({ "ok": true, "name": p.name, "size": p.size, "stats": p.stats })))
+    with_db(&app, |c| Ok(crate::draft_tune::people(set_stats(c)?))).await?;
+    crate::draft_tune::changed();
+    Ok(ok(json!({ "ok": true, "name": p.name, "size": p.size, "stats": p.stats, "v": crate::draft_tune::turn() })))
 }
 
 /// The game's files over 20 KB (`static/draft-*/`): how big each is and a fingerprint of what is in it, as
@@ -505,6 +513,8 @@ struct DraftPage {
     files: String,
     /// May change the characters' names and heights.
     admin: bool,
+    /// What the admins have set instead of the game's own numbers (src/draft_tune.rs).
+    tune: String,
 }
 
 #[derive(askama::Template)]
@@ -539,14 +549,14 @@ pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
         return gate(&app, "signin", String::new(), "").await;
     }
     let data = with_db(&app, |c| Ok(data_attr(&roster(c)?))).await?;
-    let mut res = html(render(DraftPage { data, files: file_sizes(), admin })?);
+    let mut res = html(render(DraftPage { data, files: file_sizes(), admin, tune: crate::draft_tune::all().to_string() })?);
     res.headers_mut().insert(axum::http::header::HeaderName::from_static("x-robots-tag"), axum::http::HeaderValue::from_static("noindex, nofollow"));
     Ok(res)
 }
 
 // ---------------------------------------------------------------- changes
 
-fn may_change(app: &App, h: &HeaderMap) -> Option<axum::response::Response> {
+pub(crate) fn may_change(app: &App, h: &HeaderMap) -> Option<axum::response::Response> {
     if !crate::community::same_site(h) {
         return Some(fail(StatusCode::FORBIDDEN, "That request didn't come from this site."));
     }

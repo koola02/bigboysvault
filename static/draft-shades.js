@@ -7,7 +7,11 @@
 const WHO = 'emissary', TAU = Math.PI * 2;
 const FAR = 22;      // the furthest her fan goes, unless the admins set it (draft-stats.js FARS)
 export const THROW = { attack_fan: { fire: 0.38, busy: 0.9, hits: 5, mark: 10 } };
-export const CALL = { at: 0.5, busy: 0.85, secs: 7, hp: 80 }, ALL = { at: 0.75, busy: 1.35, secs: 10, hp: 90, more: 1.2, fan: 1.6 };
+import { tune, part } from '/static/draft-tune.js?v=201';
+export const CALL = { at: 0.5, busy: 0.85, get secs() { return tune('c.emissary.secs', 7); }, hp: 80 }, ALL = { at: 0.75, busy: 1.35, get secs() { return tune('c.emissary.all', 10); }, hp: 90, get more() { return 1 + tune('c.emissary.more', 20) / 100; }, get fan() { return 1 + tune('c.emissary.fan', 60) / 100; } };
+// (the owner, 14 Dec 2026: the shadows in the admins' menu too) what each is called there; how much harm it takes before it is gone (its health and what gets through to it in one number), how fast it goes, how fast it strikes
+export const KEYS = ['spear', 'great', 'warlock', 'monk'], holds = (i) => (CALL.hp * (SHADES[i].hp || 1)) / (SHADES[i].takes || 1);
+export const strikes = (i) => Math.max(0.1, part(`shade.${KEYS[i]}.fast`)); const goes = (i) => part(`shade.${KEYS[i]}.run`);
 // her four shadows. run: map squares a second; reach: how near it must come; hits: [seconds into the move, damage, how far it reaches, how wide (radians, 7: all round)]; rest: between attacks.
 // edge: the bone its weapon is on, and where on it the edge begins and ends (the model's own measure), for the trail
 // size: how tall in the game; stride, walk: how far one run or walk cycle takes it, in its own heights (so its feet never slide); hits: when, how much, how far, how wide; fx: when, which picture, from where
@@ -160,7 +164,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   }
   // a step towards (x, y), round whatever is too tall
   function walk(s, x, y, dt) {
-    const e = s.e, a0 = Math.atan2(y - e.y, x - e.x), d = s.S.run * dt * mid((s.t - 0.45) * 4, 0.2, 1), B = bounds;
+    const e = s.e, a0 = Math.atan2(y - e.y, x - e.x), d = s.S.run * goes(s.kind) * dt * mid((s.t - 0.45) * 4, 0.2, 1), B = bounds;
     for (const t of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) { const a = a0 + t, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d; if (land(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > land(e.x, e.y) + (s.S.hover ? 0.7 : 0.36) || nx < B.x0 + 1 || nx > B.x1 - 1 || ny < B.y0 + 1 || ny > B.y1 - 1 || !pass(s.by, e.x, e.y, nx, ny)) continue; e.x = nx; e.y = ny; e.face = a; e.move = 'run'; stepCycle(e, d, true, dt); return true; } return false;
   }
   // which blow is next: its chain in order, from the first again after a pause; from a few steps off a running or a leaping one (`far`: [from, till] squares), not twice within `SPARE` seconds
@@ -186,9 +190,9 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   function think(s, dt) {
     const e = s.e, S = s.S, M = might(s.kind), near0 = S.reach * M.far, long = (r) => (r + 0.25) * M.far - 0.25; e.move = 'stand';      // (the admins set how hard and how far, draft-stats.js SHADOWS)
     if (!open(s.by, e.x, e.y) && open(s.by, s.by.e.x, s.by.e.y)) { blink(s, s.by.e.x, s.by.e.y); return; }      // (the shields are up again: back to her)
-    s.near = false; if (s.t < 0.45 || !s.p.done) return; s.rest -= dt; const ward = S.zone ? guards(s, aims(s.by)) : null;
+    s.near = false; if (s.t < 0.45 || !s.p.done) return; const beat = dt * strikes(s.kind); s.rest -= beat; const ward = S.zone ? guards(s, aims(s.by)) : null;
     if (s.hit) {
-      const h = s.hit; h.t += dt; if (h.t < h.a.hits[0][0]) turnTo(s, h.q); stride(s, dt);
+      const h = s.hit; h.t += beat; if (h.t < h.a.hits[0][0]) turnTo(s, h.q); stride(s, beat);
       h.a.hits.forEach(([at, d, far, wide], i) => { if (h.t < at || h.did[i]) return; h.did[i] = true; if (h.a.bolt) { shoot(s, h.q, d * s.more * (S.hard || 1) * M.hit); return; } const had = new Set(); for (const q of aims(s.by)) { if (had.has(q.whole || q)) continue; const g = gap(s, q), a = Math.atan2(q.e.y - e.y, q.e.x - e.x) - e.face; if (g < long(far) + 0.25 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < Math.max(wide / 2, 0.35 / Math.max(g, 0.3)) && Math.abs(low(q) - e.z) < 1.4 && had.add(q.whole || q)) strike(s, q, d * s.more * (S.hard || 1) * M.hit); } });
       if (h.t > h.long) { s.hit = null; s.rest = h.a.end ? 0 : S.rest; } return;
     }
@@ -257,7 +261,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     if (!sh.length && !troops.has(by)) return; const l = squad(by), here = new Set();
     for (const [kind, x, y, z, f, m, hp, n, act] of sh) {
       here.add(kind); let s = l[kind]; if (hp <= 0) { if (s) fell(s); continue; } if (!s) { s = rise(by, kind, x, y, { hp, secs: 99, face: f, k, more: sh.length > 1 ? ALL.more : 1 }); s.n = n; } if (hp < s.hp - 0.5) s.show = 4; s.hp = hp; s.net = [x, y, z, f]; s.mv = m;
-      if (n !== s.n) { s.n = n; const a = s.S.acts[act] || s.S.acts[0]; s.p.greet = a.mv; if (a.bolt) { const q = foes(by).sort((p1, p2) => gap(s, p1) - gap(s, p2))[0]; for (const [at] of a.hits) setTimeout(() => { if (!s.over) shoot(s, q, 0); }, at * 1000); } }
+      if (n !== s.n) { s.n = n; const a = s.S.acts[act] || s.S.acts[0]; s.p.greet = a.mv; if (a.bolt) { const q = foes(by).sort((p1, p2) => gap(s, p1) - gap(s, p2))[0]; for (const [at] of a.hits) setTimeout(() => { if (!s.over) shoot(s, q, 0); }, (at * 1000) / strikes(kind)); } }
     }
     for (const s of l) if (s && !here.has(s.kind)) vanish(s);
   }
@@ -302,7 +306,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     // sent somewhere else
     send: (p, spot) => { const s = list(p).find((q) => q.S.sent); if (!s) return false; s.go = { ...spot }; s.hit = null; ring(spot.x, floor(spot.x, spot.y), spot.y, 8, 1, 0.8, 0.3, {}); return true; },
     callAll: (p, done) => { let n = SHADES.length; SHADES.forEach((S, i) => { const A = p.e.face + (i - 1.5) * 0.75, s = rise(p, i, ...clear(p, p.e.x + Math.cos(A) * 1.7, p.e.y + Math.sin(A) * 1.7), { hp: Math.min(100, ALL.hp * (S.hp || 1)), secs: ALL.secs, more: ALL.more, mine: true, face: p.e.face }); s.onGone = () => { if (--n <= 0 && done) done(); }; }); },
-    hurt: (p, kind, d) => { const s = squad(p)[kind]; if (s) { s.hp = Math.max(0, s.hp - d * (s.S.takes || 1)); s.show = 4; } },
+    hurt: (p, kind, d) => { const s = squad(p)[kind]; if (s) { s.hp = Math.max(0, s.hp - d * (s.S.takes || 1) * (holds(kind) / Math.max(1, tune(`shade.${KEYS[kind]}.health`, holds(kind))))); s.show = 4; } },
     bodies: () => bodies.map((s) => s.p), wire: (p) => [...list(p), ...bodies.filter((b) => b.by === p && b.t < 1.2 && !(troops.get(p) || [])[b.kind])].filter((s) => s.mine).map((s) => [s.kind, +s.e.x.toFixed(2), +s.e.y.toFixed(2), +Math.max(0, s.e.z).toFixed(2), +Math.atan2(Math.sin(s.e.face), Math.cos(s.e.face)).toFixed(2), s.e.move === 'stand' ? 0 : 1, Math.round(s.hp), s.n, s.last]),
     count: () => ({ puffs: puffs.length, flying: flying.length, shades: all().length, bolts: bolts.length }) };
   return api;

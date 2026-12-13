@@ -3,7 +3,8 @@
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
 import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=204';
 
-const FULL = [1000, 1000, 1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
+import { tune } from '/static/draft-tune.js?v=201';
+const FULL = [1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
 const CALM = 12;      // (seconds before the same warning comes again, as long as it goes on)
 // the letters of VICTORY and DEFEAT, cut like blades: how wide, and their outline (a hundred high)
 const CUT = {
@@ -32,6 +33,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   const press = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(e); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); };
   press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !board.hidden) { show(false); e.stopPropagation(); } }, true);
+  const full = (i) => (w && w.full ? w.full : FULL)[i === 3 ? 1 : 0];      // (what a shield and a fountain have, whole: the server says)
   const side = () => (w ? w.side : 0), foe = () => 1 - side(), on = () => !!w && w.bases && place() !== 'lobby', alive = () => !w || w.won == null;
   const face = (c) => { const q = CHARS.find((x) => x.id === c); return q && q.face ? `style="background-image:url(${esc(q.face)})"` : ''; };
   const teams = () => { const l = [...w.kd].sort((a, b) => b[4] - a[4] || b[6] - a[6] || a[5] - b[5]); return w.bases ? [l.filter((q) => q[3] === side()), l.filter((q) => q[3] !== side())] : [l.filter((q) => q[0] === w.me), l.filter((q) => q[0] !== w.me)]; };
@@ -126,16 +128,15 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function hit(part, d, x, z, y) { if (!on() || over || !(d > 0)) return; sendHit(part, +d.toFixed(2)); if (guard) guard.struck(foe(), part, x, z, y); const m = marks[foe()][part]; m.felt = 4; }
   // (the owner, 14 Dec 2026: "Characters on their bases gradually heal until full health") on their own base, its stairs too: ten health a second, with the green of healing round them
-  const REST = 10;
   function resting(dt) {
     if (!on() || over || P.down || !(P.hp > 0) || P.hp >= 100) return; const b = BASES[side()], [r, a] = seen(b, P.x, P.y); if (r >= FLOOR && (r > FOOT || stairAt(b, a) < 0)) return;
-    P.hp = Math.min(100, P.hp + REST * dt); if (!P.healing) view3d().heal(0.6);
+    P.hp = Math.min(100, P.hp + tune('base.mend', 10) * dt); if (!P.healing) view3d().heal(0.6);
   }
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
     const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
-    if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / 1000)), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
+    if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / full(0))), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     // (the owner, 13 Dec 2026: "make the health bars of the stairs and fountain fixed to their location and only visible when near. And should not be visible when out of view or at the back of the base") each stays over its
     // own stair or fountain, as big as it is far, and is only there for somebody near it (the fountain's: on that base's floor, where it can be struck) who can really see it: not past the edge of the screen, not from the stair's far side, not through a wall
     for (let b = 0; b < 2; b++) for (let i = 0; i < 4; i++) {
@@ -143,7 +144,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
         const a = i === 3 ? 0 : ((STAIRS[B.id][i][0] + STAIRS[B.id][i][1]) / 2) * RAD, ox = i === 3 ? 0 : B.way * Math.cos(a), oy = i === 3 ? 0 : -B.way * Math.sin(a), r = i === 3 ? 0 : 16.6, x = B.x + ox * r, y = B.y + oy * r, inside = seen(B, P.x, P.y)[0] < FLOOR, h = i === 3 ? UPON + 1.15 : inside ? 2.3 : 1.15, far = Math.hypot(P.x - x, P.y - y);
         if (i === 3 ? inside : far < 15 && (inside || (P.x - x) * ox + (P.y - y) * oy > -1.5) && v.sees(x, h, y)) { p = v.point(x, h, y); d = v.away(x, h, y); if (p && (p[0] < 0.02 || p[0] > 0.98 || p[1] < 0.03 || p[1] > 0.97)) p = null; } }
       if (m.hidden === !!p) m.hidden = !p; if (!p) continue; m.style.transform = `translate(${(p[0] * vw).toFixed(1)}px, ${(p[1] * vh).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.5, Math.min(1.05, 9 / d)).toFixed(3)})`;
-      if (m.was !== left) { m.was = left; m.children[1].firstChild.style.transform = `scaleX(${(left / FULL[i]).toFixed(4)})`; m.children[2].textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
+      if (m.was !== left) { m.was = left; m.children[1].firstChild.style.transform = `scaleX(${(left / full(i)).toFixed(4)})`; m.children[2].textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
     }
     if (over) { over.t += dt; if (film) film.t += dt; P.stun = Math.max(P.stun || 0, 0.15); if (over.t > (w && w.why ? 0.9 : 4.6) && !over.told) tell(); if (over.told) { const e = end.querySelector('.vw-go span b'); if (e) { const n = String(Math.max(0, Math.ceil(16 - over.t))); if (e.textContent !== n) e.textContent = n; } if (over.t > 5.2) film = film && over.t > 6.4 ? null : film; } }
   }

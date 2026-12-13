@@ -4,7 +4,9 @@
 // Whoever isn't listed yet has no stats to show and plays as before.
 // (release 157, the owner's table, 10 Dec 2026) each role has its own base stats, and each character takes their role's: attack is Basic Attack, power is Skills
 // Damage (the super and the second skill)
-import { SHADES } from '/static/draft-shades.js?v=213';
+import { SHADES } from '/static/draft-shades.js?v=214';
+import { tune, part, onTune } from '/static/draft-tune.js?v=201';
+export { tune, part, onTune, heard, isSet, save } from '/static/draft-tune.js?v=201';
 export const ROLES = {
   Marksman: { health: 5, defense: 5, speed: 5, attack: 6, power: 6 },
   Mage: { health: 5, defense: 5, speed: 5, attack: 4, power: 7 },
@@ -20,11 +22,11 @@ export const STATS = {
   // (release 166, the owner, 11 Dec 2026: "super abrupt and heavy hitting attacks"; the sun with "high aoe, about 10x of usuke's super attack")
   taurion: as('Fighter', { attack: 6, art: 'Solar Incarnation', hurts: 1, does: 'Burns Everyone In A Huge Ring, Pushes Enemies Back' }),
   // (the owner, 12 Dec 2026: "a mage") high power, low defense; the quickest runner of them all only while his super lasts
-  ray: as('Mage', { defense: 4, art: 'White Thunder Judgment', hurts: 1, does: '80% Faster For 8 Seconds, With A Beam To Hold Or Tap' }),
-  felis: as('Assassin', { art: 'Nine Lives Reaping', hurts: 1, gives: 'Drains 10 Health A Second For 5 Seconds', does: 'Slows One Enemy, Then Stuns Them For 2 Seconds · Gives Sora 5 Health A Second And 20% Stronger, Faster Basic Attacks' }),
-  yuna: as('Support', { art: 'Guardian Angel', gives: 'Heals A Teammate 12 Health A Second For 5 Seconds', does: 'Or Slows An Enemy By 80% For 5 Seconds · Aimed At Nobody, Her Angel Heals Yuna' }),
-  emissary: as('Mage', { art: 'Court Of Shadows', does: 'All Four Shadows Fight For 10 Seconds · Her Fan Grows And Hits 60% Harder' }),
-  reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
+  ray: as('Mage', { defense: 4, art: 'White Thunder Judgment', hurts: 1, does: '{c.ray.faster|80}% Faster For {c.ray.secs|8} Seconds, With A Beam To Hold Or Tap' }),
+  felis: as('Assassin', { art: 'Nine Lives Reaping', hurts: 1, gives: 'Drains 10 Health A Second For {c.felis.drain|5} Seconds', does: 'Slows One Enemy, Then Stuns Them For {c.felis.stun|2} Seconds · Gives Sora {c.felis.back|5} Health A Second And {c.felis.fury|20}% Stronger, Faster Basic Attacks' }),
+  yuna: as('Support', { art: 'Guardian Angel', gives: 'Heals A Teammate {c.yuna.heal|12} Health A Second For {c.yuna.secs|5} Seconds', does: 'Or Slows An Enemy By {c.yuna.slow|80}% For {c.yuna.secs|5} Seconds · Aimed At Nobody, Her Angel Heals Yuna' }),
+  emissary: as('Mage', { art: 'Court Of Shadows', does: 'All Four Shadows Fight For {c.emissary.all|10} Seconds · Her Fan Grows And Hits {c.emissary.fan|60}% Harder' }),
+  reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For {c.reaper.slow|3} Seconds' }),
 };
 // how hard somebody hits, by weapon or by super power
 // (the owner, 13 Dec 2026: levels, static/draft-level.js) `plus` is also the level's, from -3 up without end: somebody's defense never stops everything (a fifth gets through), and nobody runs more than half as fast again
@@ -44,14 +46,17 @@ const partOf = (id, mv) => (mv === 'attack_power' || mv === 'attack_beam' || mv 
 // name, the move its number is, what it does, and what its number is
 export const ATTACKS = {
   kaede: { basic: ['Bubble Shot', 'attack_aim', 'Fast Shots From Far Away'], second: ['Lotus Laser', 'attack_laser', 'A 5 Second Beam. Off The Mark A Fifth Of It Every Second', 'On The Mark'], power: ['Eternal Lotus Bloom', 'attack_power', 'Bursts On Everyone Near The Mark'] },
-  russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, The Last Twice As Hard. Hold For One 3 Times As Hard', 'The First Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, 50% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
-  taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, The Last Twice As Hard. Hold For One 3 Times As Hard', 'The First Blow'], second: ['Titan Form', 'attack_grow', '1.8 Times Bigger, All Stats +1, But Easier To Hit', '', ['10', 'SECONDS']], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
-  yuna: { basic: ['Twin Shears', 'attack_shear1', 'Two Scissors Fly Out, Cross And Come Back', 'A Touch'], second: ["Angel's Thread", 'attack_string', 'Wraps Around An Enemy, Pulls Them All The Way To Her', '', ['100%', 'CLOSER']], power: ['Guardian Angel', 'attack_power', 'Her Angel Heals A Teammate, Or Slows An Enemy 80%', '', ['12', 'HEALTH A SECOND']] },
-  emissary: { basic: ['Moon Fan', 'attack_fan', 'Flies Round Through The Mark And Back, Twice As Hard On The Mark', 'A Touch'], second: ['Shadow Ally', 'attack_call', 'Hold To Pick One Of Four, Each With Its Own Ability', '', ['7', 'SECONDS']], power: ['Court Of Shadows', 'attack_power', 'Tap: Switch With The Warlock. Hold: Send The Spearman', '', ['10', 'SECONDS']] },
-  ray: { basic: ['Twin Sparks', 'attack_volt', 'Two Electric Balls, One From Each Hand', 'A Ball'], second: ['Four Thunders', 'attack_orb1', '4 Big Balls: Hands And Feet. Each Stuns Half A Second', 'A Ball'], power: ['White Thunder Judgment', 'attack_beam', '8 Seconds: 80% Faster. Hold For A Beam, Tap For Bursts', 'A Second'] },
-  felis: { basic: ['Dark Matter', 'attack_throw1', 'Thrown From Far Away'], second: ['Pounce', 'attack_scratch', 'Leaps At An Enemy And Claws 3 Times', 'A Claw'], power: ['Nine Lives Reaping', 'attack_power', 'Drains 5 Seconds, Stuns, Heals Sora', 'A Second'] },
-  reaper: { basic: ['Butcher Knife', 'attack_swing1', 'Two Quick Swings'], second: ['Shadow Scythe', 'attack_reap1', '5 Seconds: Steals Health, Better Defense', 'A Swing'], power: ['Thousand Crow Requiem', 'attack_power', 'Slows Enemies For 3 Seconds'] },
+  russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, The Last Twice As Hard. Hold For One 3 Times As Hard', 'The First Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, {c.russguy.guard|50}% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
+  taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, The Last Twice As Hard. Hold For One 3 Times As Hard', 'The First Blow'], second: ['Titan Form', 'attack_grow', '{c.taurion.size|1.8} Times Bigger, All Stats +1, But Easier To Hit', '', ['{c.taurion.grow|10}', 'SECONDS']], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
+  yuna: { basic: ['Twin Shears', 'attack_shear1', 'Two Scissors Fly Out, Cross And Come Back', 'A Touch'], second: ["Angel's Thread", 'attack_string', 'Wraps Around An Enemy, Pulls Them All The Way To Her', '', ['100%', 'CLOSER']], power: ['Guardian Angel', 'attack_power', 'Her Angel Heals A Teammate, Or Slows An Enemy {c.yuna.slow|80}%', '', ['{c.yuna.heal|12}', 'HEALTH A SECOND']] },
+  emissary: { basic: ['Moon Fan', 'attack_fan', 'Flies Round Through The Mark And Back, Twice As Hard On The Mark', 'A Touch'], second: ['Shadow Ally', 'attack_call', 'Hold To Pick One Of Four, Each With Its Own Ability', '', ['{c.emissary.secs|7}', 'SECONDS']], power: ['Court Of Shadows', 'attack_power', 'Tap: Switch With The Warlock. Hold: Send The Spearman', '', ['{c.emissary.all|10}', 'SECONDS']] },
+  ray: { basic: ['Twin Sparks', 'attack_volt', 'Two Electric Balls, One From Each Hand', 'A Ball'], second: ['Four Thunders', 'attack_orb1', '4 Big Balls: Hands And Feet. Each Stuns {c.ray.stun|0.5} Of A Second', 'A Ball'], power: ['White Thunder Judgment', 'attack_beam', '{c.ray.secs|8} Seconds: {c.ray.faster|80}% Faster. Hold For A Beam, Tap For Bursts', 'A Second'] },
+  felis: { basic: ['Dark Matter', 'attack_throw1', 'Thrown From Far Away'], second: ['Pounce', 'attack_scratch', 'Leaps At An Enemy And Claws 3 Times', 'A Claw'], power: ['Nine Lives Reaping', 'attack_power', 'Drains {c.felis.drain|5} Seconds, Stuns, Heals Sora', 'A Second'] },
+  reaper: { basic: ['Butcher Knife', 'attack_swing1', 'Two Quick Swings'], second: ['Shadow Scythe', 'attack_reap1', '{c.reaper.reap|5} Seconds: Steals Health, Better Defense', 'A Swing'], power: ['Thousand Crow Requiem', 'attack_power', 'Slows Enemies For {c.reaper.slow|3} Seconds'] },
 };
+// the numbers in what is said about them are the ones they go by now ({what it is called to the server|the game's own})
+const SAYS = []; for (const s of Object.values(STATS)) for (const k of ['gives', 'does']) if (/\{/.test(s[k] || '')) SAYS.push([s, k, s[k]]);
+for (const a of Object.values(ATTACKS)) for (const l of Object.values(a)) { if (/\{/.test(l[2])) SAYS.push([l, 2, l[2]]); if (l[4] && /\{/.test(l[4][0])) SAYS.push([l[4], 0, l[4][0]]); }
 // the game's own numbers, and what the owner set instead of them
 const FIRST = Object.fromEntries(Object.entries(STATS).map(([id, s]) => [id, { ...s }])), EDIT = {};
 const own = (id, mv) => (OWN[id] && OWN[id][mv]) || PLAIN[mv] || (HARM[mv] || 10) * might(id, SKILLED.has(mv));
@@ -94,15 +99,20 @@ export const SHADOWS = [['spear', 'Spearman'], ['great', 'Greatswordsman'], ['wa
   const S = SHADES[i], l = S.acts.flatMap((a) => a.hits), one = l[0][1], top = Math.max(...l.map((h) => h[1])) / one, bolt = S.acts[0].bolt;
   return [k, name, Math.round(one * (S.hard || 1) * 10) / 10, bolt ? S.reach + 0.1 : Math.max(...l.map((h) => h[2])) + 0.25, bolt ? 'A Bolt' : l.length > 1 ? '1st Blow' : 'A Cut', top > 1.04 ? `Hardest Blow: ${+top.toFixed(1)} Times` : bolt ? 'From Far Away' : 'One Wide Cut'];
 });
-const shadow = (k) => SHADOWS.find((x) => x[0] === k), shadowSet = (k) => (EDIT.emissary && EDIT.emissary[k] != null ? EDIT.emissary[k] : null);
+const shadow = (k) => SHADOWS.find((x) => x[0] === k), // (since 14 Dec 2026 each has its own page in the menu, static/draft-adjust.js; what was set on hers before still counts)
+shadowWas = (k) => (EDIT.emissary && EDIT.emissary[k] != null ? EDIT.emissary[k] : null), shadowSet = (k) => tune(`shade.${k.replace('Far', '')}.${/Far$/.test(k) ? 'far' : 'hit'}`, shadowWas(k)); export { shadowWas };
 export const shadowFarOwn = (k) => metres(shadow(k)[3]), shadowHits = (k) => shadowSet(k) ?? shadow(k)[2], shadowFar = (k) => shadowSet(`${k}Far`) ?? shadowFarOwn(k), shadowMost = (k) => (k === 'warlock' ? MOST : MOST_NEAR);
 // beside the game's own (1): how much harder, and how much further
 export const shadowOf = (i) => { const [k, , , r] = SHADOWS[i], S = SHADES[i], f = shadowSet(`${k}Far`); return { hit: shadowHits(k) / (S.acts[0].hits[0][1] * (S.hard || 1)), far: f == null ? 1 : f / METRE / r }; };
 // how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
 export const taken = (id, plus = 0) => { const s = STATS[id]; return s ? (Math.max(0.2, 1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1; };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left
-export const slowing = (id) => (id === 'reaper' ? 3 : 0), SLOWED = 0.5;
+export const slowing = (id) => (id === 'reaper' ? tune('c.reaper.slow', 3) : 0); export let SLOWED = 0.5;
 // the samurai's swords throw back whoever they strike (release 134): how far, in map squares
-export const pushing = (id) => (id === 'russguy' ? 2.6 : id === 'taurion' ? 3.2 : 0);
+const THROWS = { russguy: 2.6, taurion: 3.2 }; export const pushOwn = (id) => metres(THROWS[id] || 0), pushing = (id) => (THROWS[id] ? tune(`c.${id}.push`, THROWS[id] * METRE) / METRE : 0);
 // how fast somebody runs, beside what a 5 was (release 147, the owner's: a 10 runs as an 8 did, a 9 as a 7.5, ... a 5 as a 5.5, a 4 as a 5, and so on down)
-export const pace = (id, plus = 0) => { const s = STATS[id]; return s ? Math.min(1.5, 1 + 0.06 * (3 + (s.speed + plus) / 2 - 5)) : 1; };
+export const pace = (id, plus = 0) => { const s = STATS[id]; return (s ? Math.min(1.5, 1 + 0.06 * (3 + (s.speed + plus) / 2 - 5)) : 1) * part(`c.${id}.run`); };
+// how fast somebody's basic attack is, beside the game's own (1), however it was set (the owner, 14 Dec 2026: "and attack speed"): the others' games go by it too
+export const quick = (id, mv = '') => (farPart(mv) === 'basic' && !/_(poise|hop|catch)$/.test(mv) ? Math.max(0.1, part(`c.${id}.fast`)) : 1);
+// somebody has set something: what is said, and the stats
+onTune((people) => { SLOWED = Math.max(0, 1 - tune('c.reaper.hold', 50) / 100); for (const [o, k, t] of SAYS) o[k] = t.replace(/\{([\w.]+)\|([\d.]+)\}/g, (_, n, own) => String(tune(n, +own))); for (const id in STATS) { for (const k of ['gives', 'does']) if (STATS[id][k]) FIRST[id][k] = STATS[id][k]; if (people) apply(id, people[id]); } });

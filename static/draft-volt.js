@@ -11,7 +11,8 @@
 const TAU = Math.PI * 2, RAD = Math.PI / 180, K = 1.85;      // (K: how tall his model is; its measures are metres)
 export const VOLT = { attack_volt: { go: [0.257, 0.549], busy: 0.7 }, attack_orbs: { grow: [0.2, 0.8], busy: 1 }, attack_orb1: { go: 0.411, busy: 0.62 }, attack_orb2: { go: 0.411, busy: 0.62 }, attack_orb3: { go: 0.309, busy: 0.6 }, attack_orb4: { go: 0.309, busy: 0.6 }, attack_power: { busy: 1.5 }, attack_beam: { busy: 0.4 }, attack_zap: { busy: 0.4 } };
 // the super: when the change comes, how long it lasts from then; the beam: on from, a burst over by, how often it burns; the big balls: how long he can hold them, how long they stun
-export const SUPER = { at: 0.78, long: 8 }, BEAM = { on: 0.16, off: 0.46, tick: 0.25, far: 24 }, ORBS = { wait: 12, stun: 0.5 };
+import { tune } from '/static/draft-tune.js?v=201';
+export const SUPER = { at: 0.78, get long() { return tune('c.ray.secs', 8); } }, BEAM = { on: 0.16, off: 0.46, tick: 0.25, far: 24 }, ORBS = { wait: 12, get stun() { return tune('c.ray.stun', 0.5); } };
 const HOLD = { hand_L: { at: [0.03956, -0.08385, 0.01221], n: [-0.65091, -0.54513, -0.64128], palm: [0.02233, -0.06551, 0.00274] }, hand_R: { at: [-0.03956, -0.08385, 0.01221], n: [0.65091, -0.54513, -0.64128], palm: [-0.02233, -0.06551, 0.00274] }, toe_L: [0.0443, -0.025, 0.08016], toe_R: [-0.0443, -0.025, 0.08016] };
 const SMALL = 0.05, LARGE = 0.16, SPOTS = ['hand_R', 'hand_L', 'toe_R', 'toe_L'], NUM = { attack_orb1: 0, attack_orb2: 1, attack_orb3: 2, attack_orb4: 3 };
 const LIMBS = ['hand_L', 'hand_R', 'farm_L', 'farm_R', 'uarm_L', 'uarm_R', 'foot_L', 'foot_R', 'shin_L', 'shin_R', 'chest', 'hips', 'chest', 'hips', 'head'];      // (the last ones seldom: his face stays clear)

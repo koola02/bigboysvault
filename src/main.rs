@@ -6,6 +6,7 @@ mod draft_bot;
 mod draft_level;
 mod draft_live;
 mod draft_titan;
+mod draft_tune;
 mod draft_surrender;
 mod draft_war;
 mod draft_phone;
@@ -999,6 +1000,9 @@ async fn main() {
         tracing::warn!("ADMIN_TOKEN is shorter than 24 characters");
     }
 
+    // what the admins have set in the game, before anybody plays
+    let _ = db::with_cached(&db_path, |c| Ok(draft_tune::load(c)));
+
     let app = App {
         db_path: Arc::new(db_path),
         uploads: Arc::new(uploads.clone()),
@@ -1257,6 +1261,7 @@ async fn main() {
         .route("/arcade/vault-war", get(draft::game))
         .route("/arcade/draft-game", get(draft::game))
         .route("/arcade/draft-game/person", post(draft::person))
+        .route("/arcade/draft-game/tune", get(draft_tune::read_all).post(draft_tune::save))
         .route("/arcade/draft-game/live", post(draft_live::live))
         .route("/arcade/draft-game/tidy", get(draft::tidy))
         .route("/arcade/draft-game/phone", get(draft_phone::list).post(draft_phone::tell).layer(axum::extract::DefaultBodyLimit::max(1024)))
