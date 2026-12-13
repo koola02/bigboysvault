@@ -2,6 +2,7 @@
 // movement: a swing as the blade goes by, a shot as the gun flashes, a landing. Walking and running are silent (the owner's choice).
 // The other players are heard too, quieter the further off. Nothing sounds before the first touch (browsers forbid it), or with
 // Sound off in the menu's Options.
+import { paved } from '/static/draft-border.js?v=1';
 import { bd } from '/static/draft-rocky.js?v=209';
 import { BASES } from '/static/draft-bases.js?v=204';
 const DIR = '/static/draft-sound/', V = 3;
@@ -66,7 +67,7 @@ export function createSound({ on }) {
   // after a character's own move has been worked out: what it can be heard doing
   function person(p, own) {
     const e = p.e, s = p.snd || (p.snd = { m: e.move, t: -1, once: '' }), w = own ? { vol: 1, pan: 0 } : from(e.x, e.y), was = s.m; s.m = e.move;
-    const ground = bd(e.x, e.y) < -0.5 || BASES.some((b) => Math.hypot(e.x - b.x, e.y - b.y) < b.r) ? 'rock' : 'grass', hear = (n, o = {}) => w && play(n, { pan: w.pan, ...o, vol: w.vol * (o.vol || 1) });
+    const ground = bd(e.x, e.y) < -0.5 || paved(e.x, e.y) || BASES.some((b) => Math.hypot(e.x - b.x, e.y - b.y) < b.r) ? 'rock' : 'grass', hear = (n, o = {}) => w && play(n, { pan: w.pan, ...o, vol: w.vol * (o.vol || 1) });
     if (e.move === 'jump' && was !== 'jump' && (!own || e.vz > 0)) hear('jump', { rate: vary() });
     if (was === 'jump' && e.move !== 'jump') hear(`land_${ground}`, { rate: vary() });
     const once = p.hit ? p.hit.mv : '', t = p.hit ? p.hit.t : -1;

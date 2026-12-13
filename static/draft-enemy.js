@@ -21,7 +21,7 @@ export function createEnemy({ c, P, W, speedOf, stepCycle, AWAY = 10, back: base
     const a0 = Math.atan2(y - e.y, x - e.x) + (off ? Math.PI : 0), d = speedOf(c, run) * Math.min(st.drag > 0 ? st.dragTo : 1, st.caught > 0 ? st.left || 0.5 : st.slow > 0 ? 0.5 : 1) * dt;
     for (const s of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
       const a = a0 + s, nx = e.x + Math.cos(a) * d, ny = e.y + Math.sin(a) * d;
-      if (W.heightAt(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > ground() + STEP || nx < W.x0 + 1 || nx > W.x1 - 1 || ny < W.y0 + 1 || ny > W.y1 - 1) continue;
+      if (W.heightAt(nx + Math.cos(a) * 0.3, ny + Math.sin(a) * 0.3) > ground() + STEP || nx < W.x0 + 1 || nx > W.x1 - 1 || ny < W.y0 + 1 || ny > W.y1 - 1 || (W.out && W.out(nx, ny, 1.1))) continue;
       e.x = nx; e.y = ny; e.face = a; e.move = run ? 'run' : 'walk'; stepCycle(e, d, run, dt); return true;
     }
     return false;
@@ -48,7 +48,7 @@ export function createEnemy({ c, P, W, speedOf, stepCycle, AWAY = 10, back: base
     } else if (st.stun > 0) { /* stunned */ } else if (on) { if (d > 0.2) e.face = Math.atan2(P.y - e.y, P.x - e.x); } else if (back) {
       if (gap(HOME.x, HOME.y) < 0.4 || !go(HOME.x, HOME.y, true, dt, false)) { back = false; e.face = Math.PI / 2; }
     }
-    if (st.push) { const k = 1 - Math.exp(-7 * dt), mx = st.push[0] * k, my = st.push[1] * k; st.push[0] -= mx; st.push[1] -= my; busy = Math.max(busy, 0.2); if (W.heightAt(e.x + mx * 1.5, e.y + my * 1.5) <= ground() + STEP) { e.x = Math.max(W.x0 + 1, Math.min(W.x1 - 1, e.x + mx)); e.y = Math.max(W.y0 + 1, Math.min(W.y1 - 1, e.y + my)); } if (Math.hypot(...st.push) < 0.03) st.push = null; }      // (release 134) thrown back
+    if (st.push) { const k = 1 - Math.exp(-7 * dt), mx = st.push[0] * k, my = st.push[1] * k; st.push[0] -= mx; st.push[1] -= my; busy = Math.max(busy, 0.2); if (W.heightAt(e.x + mx * 1.5, e.y + my * 1.5) <= ground() + STEP && !(W.out && W.out(e.x + mx, e.y + my, 1))) { e.x = Math.max(W.x0 + 1, Math.min(W.x1 - 1, e.x + mx)); e.y = Math.max(W.y0 + 1, Math.min(W.y1 - 1, e.y + my)); } if (Math.hypot(...st.push) < 0.03) st.push = null; }      // (release 134) thrown back
     e.z += (ground() - e.z) * (1 - Math.exp(-dt * 14));
     return mv;
   }
