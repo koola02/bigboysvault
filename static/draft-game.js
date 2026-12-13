@@ -791,7 +791,7 @@
     foe.wait = Math.max(0, foe.wait - dt); if (foe.wait > 0) return;
     const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
   }
-  const TITAN = { far: 48, big: 0.7 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
+  const TITAN = { far: 48, big: 0.7 }, GIANT = { far: 130, big: 0.8 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
   function bar(k, u, at, e, dt, own) {
     u.show = Math.max(0, u.show - dt); let b = bars.get(k);
     if (!u.show || !at || Math.hypot(e.x - P.x, e.y - P.y) > (own ? own.far : 34)) { if (b) b.style.opacity = '0'; return; }
@@ -827,7 +827,7 @@
     for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^[st]\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList();      // (12 Dec 2026) the Emissary's shadows: their names, and how much each has left
     for (const s of dark) { const at = view3d.over(s.e); s.u.show = 9; bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, s.side)) seen.add(s.k); }
-    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; bar(s.k, s.u, at, s.e, dt, TITAN); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', TITAN)) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
+    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; const T = s.big > 1 ? GIANT : TITAN; bar(s.k, s.u, at, s.e, dt, T); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', T)) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
     for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
     for (const o of list) {
       if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '')) seen.add(o.k);
@@ -841,7 +841,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=145'), import('/static/draft-fetch.js?v=7').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=146'), import('/static/draft-fetch.js?v=8').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, onDrain: (h) => { P.hp = Math.max(0, Math.min(P.hp, h)); P.hurtT = 0; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
