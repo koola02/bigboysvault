@@ -46,7 +46,7 @@ const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.7
 // begins to grow, `up` that takes, `long` he stays so, `down` back again; `size` how many times as big
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, long: 10, down: 0.6, size: 1.8 };
 const cutBy = (p, mv) => (HIS[p.c.id] && HIS[p.c.id][mv]) || CUTS[mv];
-import { createSlim } from '/static/draft-slim.js?v=201';      // (14 Dec 2026) on phones: everything kept once
+import { createSlim } from '/static/draft-slim.js?v=202';      // (14 Dec 2026) on phones: everything kept once
 import { createBackdrop } from '/static/draft-backdrop.js?v=203';
 
 export function start(ctx) {
