@@ -758,7 +758,7 @@
   function onMend(k, n) { const u = k === 'me' ? P : pal; if (u === pal) pal.calm = 6; if (!u.down && u.hp > 0) u.hp = Math.min(FULL, u.hp + n); }
   function onDrag(k, secs, left) { const u = k === 'me' ? P : enemy && enemy.st; if (u) { u.drag = secs; u.dragTo = left; } }
   function mend(u, dt) { u.hurtT += dt; if (u.hurtT > 5 && u.hp < FULL) u.hp = Math.min(FULL, u.hp + 12 * dt); }
-  function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
+  function fill(b, hp) { const v = Math.ceil(hp); if (b.v === v) return; b.v = v; b.firstElementChild.style.transform = `scaleX(${v / FULL})`; if (b === myBar) b.style.setProperty('--v', v / FULL); b.dataset.at = v > 50 ? 'good' : v > 25 ? 'low' : 'bad'; }
   // (the owner, 13 Dec 2026: "This happens when the characters health is 0% ... Their body will remain there until they respawn. Respawn time is 10 seconds. The camera of the player's dead character,
   // stays right where they died. But they can still adjust the angles using the attack buttons ... Assign a respawn point at the very end of the map - 1 each per team")
   // where each side comes back: the two far ends of the map, facing the middle ([x, y, facing]); the n-th to come back there, a clear place close by

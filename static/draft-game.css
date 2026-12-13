@@ -151,7 +151,8 @@ html.dg-short .dg-emos { max-height: 84%; }
 .dg-mine { left: 50%; top: calc(61px + var(--sat)); width: 108px; height: 9px; padding: 1.5px; border-radius: 5px; margin-left: -54px; opacity: 1; }
 /* (release 156, the owner: "pure white with thin borders, slightly extend each line, and intensify the red state") the same cross: white, a thin dark edge, longer arms */
 .dg-aim { position: absolute; left: 50%; top: 35%; width: 48px; height: 48px; margin: -24px 0 0 -24px; --c: #fff; opacity: 1; pointer-events: none; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)); background: linear-gradient(90deg, var(--c) 0 17px, transparent 17px 31px, var(--c) 31px) center / 100% 2px no-repeat, linear-gradient(var(--c) 0 17px, transparent 17px 31px, var(--c) 31px) center / 2px 100% no-repeat, radial-gradient(circle, var(--c) 0 1.4px, transparent 2px) center / 8px 8px no-repeat; }
-.dg-aim.on { --c: #ff1a1a; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(255,20,20,.85)); }
+/* (the owner, 14 Dec 2026) green, not red, on somebody this attack can hit from here */
+.dg-aim.on { --c: #1eff5e; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(20,235,90,.9)); }
 /* (12 Dec 2026) Yuna's super goes to either side: on one of her own the cross turns green, with a ring round it */
 .dg-aim.pal { --c: #35e06a; filter: drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 .6px rgba(0,0,0,.95)) drop-shadow(0 0 4px rgba(40,230,110,.85)); }
 .dg-aim.pal::after { content: ''; position: absolute; inset: 7px; border: 2px solid var(--c); border-radius: 50%; }

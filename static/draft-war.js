@@ -29,7 +29,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   const load = el('div', 'vw-load', '<span>Retreating</span><i><u></u></i><b>5</b>'); load.setAttribute('role', 'status');
   const end = el('div', 'vw-end'); end.setAttribute('role', 'alertdialog');
   const bars = el('div', 'vw-bars'), back = document.getElementById('dgRetreat'); for (const e of [bars, score, list, note, load, board, end]) { e.hidden = true; root.append(e); } bars.hidden = false;
-  const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<span></span><i><u></u></i><b></b>'); e.hidden = true; e.firstChild.textContent = i === 3 ? 'Fountain' : `${NAMES[i]} Stair`; bars.append(e); return e; }));
+  let wide = 0; const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<span></span><i><u></u></i><b></b>'); e.hidden = true; e.firstChild.textContent = i === 3 ? 'Fountain' : `${NAMES[i]} Stair`; bars.append(e); return e; }));
   const press = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(e); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); };
   press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !board.hidden) { show(false); e.stopPropagation(); } }, true);
@@ -135,7 +135,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790); if (wide !== vw) { wide = vw; root.style.setProperty('--vw', `${vw}px`); root.classList.toggle('war-thin', vw < 480); }
     if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / full(0))), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     // (the owner, 13 Dec 2026: "make the health bars of the stairs and fountain fixed to their location and only visible when near. And should not be visible when out of view or at the back of the base") each stays over its
     // own stair or fountain, as big as it is far, and is only there for somebody near it (the fountain's: on that base's floor, where it can be struck) who can really see it: not past the edge of the screen, not from the stair's far side, not through a wall
