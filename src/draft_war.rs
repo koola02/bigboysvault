@@ -85,6 +85,8 @@ pub struct War {
     pub why: &'static str,
     /// A side with nobody in it, since when.
     empty: Option<(u8, Instant)>,
+    /// Which sides anybody has been in: one that was empty from the start (somebody practises alone) loses nothing.
+    manned: [bool; 2],
 }
 
 /// Where somebody is, seen from the middle of a base: how far, and at which angle (0 to 360, as the bases' builder counts).
@@ -131,6 +133,7 @@ impl War {
             polls: Default::default(),
             why: "",
             empty: None,
+            manned: [false; 2],
         }
     }
 
@@ -170,9 +173,10 @@ impl War {
 
     /// How many are still in each side of a match. One that is empty this long has lost: the others aren't kept in a battle against nobody.
     pub fn there(&mut self, n: [usize; 2], now: Instant) {
+        self.manned = [self.manned[0] || n[0] > 0, self.manned[1] || n[1] > 0];
         let side = match n {
-            [0, b] if b > 0 => 0,
-            [a, 0] if a > 0 => 1,
+            [0, b] if b > 0 && self.manned[0] => 0,
+            [a, 0] if a > 0 && self.manned[1] => 1,
             _ => {
                 self.empty = None;
                 return;

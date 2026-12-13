@@ -1001,6 +1001,15 @@ mod tests {
         assert_eq!(end(&say(&mut s, 1, "", 0, t)).0, None);
         s.players.get_mut("p1").unwrap().at = t + Duration::from_secs(15);
         assert_eq!(end(&say(&mut s, 1, "", 0, t + Duration::from_secs(15))), (Some(0), "left".into()));
+        // a side that was empty from the start loses nothing; alone, one word ends it
+        let mut s = begun("1v1", 1, t);
+        s.wars.clear();
+        s.matches.get_mut(&7).unwrap().mem.retain(|m| m.0 == 1);
+        s.players.remove("p2");
+        say(&mut s, 1, "", 0, t);
+        s.players.get_mut("p1").unwrap().at = t + Duration::from_secs(60);
+        assert_eq!(end(&say(&mut s, 1, "", 0, t + Duration::from_secs(60))).0, None);
+        assert_eq!(end(&say(&mut s, 1, "surrender", 0, t + Duration::from_secs(60))), (Some(1), "gave".into()));
     }
 
     #[test]
