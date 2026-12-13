@@ -16,7 +16,7 @@ const b = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Pro
 try {
   const open = async (id) => {
     const p = await (await b.createBrowserContext()).newPage(); p.on('pageerror', (e) => errs.push(`${id}: ${e.message}`));
-    await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 960, height: 540 }); await p.goto(`${BASE}/arcade/draft-game?field`);
+    await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 960, height: 540 }); await p.goto(`${BASE}/arcade/draft-game?field&npc`);
     await p.waitForFunction(() => window.__dg && window.__dg.view3d && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 });
     await p.evaluate((id) => { const g = window.__dg; document.getElementById('dgHint').hidden = true; g.pickChar(g.CHARS.find((c) => c.id === id)); }, id);
     await p.waitForFunction((id) => { const q = window.__dg.view3d.person(); return q && q.c.id === id && q.acts; }, { timeout: 60000 }, id); await sleep(3000);

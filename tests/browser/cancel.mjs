@@ -14,7 +14,7 @@ const b = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Pro
 try {
   for (const [name, w, h] of [['landscape', 844, 390], ['portrait', 390, 844]]) {
     const p = await (await b.createBrowserContext()).newPage(); p.on('pageerror', (e) => errs.push(e.message));
-    await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: w, height: h, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }); await p.goto(`${BASE}/arcade/draft-game?field`);
+    await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: w, height: h, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }); await p.goto(`${BASE}/arcade/draft-game?field&npc`);
     await p.waitForFunction(() => window.__dg && window.__dg.view3d && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 });
     for (const id of name === 'landscape' ? ['kaede', 'emissary', 'ray', 'taurion'] : ['kaede', 'emissary']) {
       await p.evaluate((id) => { const g = window.__dg; document.getElementById('dgHint').hidden = true; if (g.enemy) g.enemy.step = () => ''; g.pickChar(g.CHARS.find((c) => c.id === id)); }, id);
