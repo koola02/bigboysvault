@@ -12,7 +12,7 @@ import { createTitans } from '/static/draft-titans.js?v=206';
 import { createFalls } from '/static/draft-falls.js?v=201';
 import { createGrass } from '/static/draft-grass.js?v=206';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=208';
-import { createBases, spot, OFF } from '/static/draft-bases.js?v=203';      // (13 Dec 2026) the two sides' bases
+import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=203';      // (13 Dec 2026) the two sides' bases
 import { createGuard } from '/static/draft-guard.js?v=202';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=210';      // (release 137)
 import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=210';      // (release 141)
@@ -761,6 +761,7 @@ export function start(ctx) {
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (/^(retreat|arrived)$/.test(o.greet)) { const G = guardOf(), s = ctx.side && ctx.side(o.k) === 'foe' ? 1 - ((ctx.war && ctx.war() && ctx.war().side()) || 0) : (ctx.war && ctx.war() && ctx.war().side()) || 0; if (G) { if (o.greet === 'retreat') G.pillar(p.e.x, p.e.z || 0, p.e.y, 5, s); else G.arrive(p.e.x, p.e.z || 0, p.e.y, s); } o.greet = ''; }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
+      if (o.hp > p.hpWas && !inLobby && BASES.some((q) => seen(q, o.e.x, o.e.y)[0] < FOOT)) heal.start(p, 1);      // (the owner, 14 Dec 2026: their own base heals them)
       if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p); if (o.e.dead) { o.greet = ''; heal.stop(p); }
       if (o.greet === 'swap') { o.greet = ''; if (p.done && o.e.c.id === 'emissary') shades.flit(p); }      // (she changes places with her shadow)
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
