@@ -16,7 +16,7 @@ try {
   const p = await b.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
   await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 1280, height: 720 });
   const E = (f, x) => p.evaluate(f, x), shot = async (n) => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); };
-  await p.goto(`${BASE}/arcade/draft-game?field`); await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.place === 'field' && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 60000 });
+  await p.goto(`${BASE}/arcade/draft-game?field&npc`); await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.place === 'field' && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 60000 });
   await p.waitForFunction(() => { const f = __dg.view3d.floors(); return f && f.bases.on && f.rocky.on; }, { timeout: 60000 }); await sleep(4000);
   const W = await E(() => { const w = __dg.WORLD; return [w.x1 - w.x0, w.y1 - w.y0]; }); say(W[1] === 2 * W[0], 'twice as long as wide', W.join(' x '));
   const s = await E(() => { const P = __dg.P; return [P.x, P.y, P.floor]; }); say(s[1] > 130 && Math.abs(s[2] - 2.4) < 0.06, 'the casual game starts up on the blue base', s.map((v) => v.toFixed(2)).join(' ')); await shot('start_blue');

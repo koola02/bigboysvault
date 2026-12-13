@@ -11,11 +11,12 @@
   let light = was.light || 0, since = was.since || t0;
   if (light && !cut && t0 - since > 14 * DAY) { light--; since = t0; }
   if (cut) { light = Math.min(3, light + (was.on - was.from < 60000 || /loading/.test(was.step || '') ? 2 : 1)); since = t0; }
-  if (phone && !light) { const gb = navigator.deviceMemory || 0; if (gb && gb <= 3) light = gb <= 2 ? 2 : 1; }      // (Android says how much room there is; an iPhone doesn't)
+  if (phone && !light) { const gb = navigator.deviceMemory || 0; if (gb && gb <= 3) light = gb <= 2 ? 2 : 1;      // (Android says how much room there is; an iPhone doesn't, but the old ones with 2 or 3 GB are known by their small screens: iPhone 6 to 8 and SE)
+    const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height); if (!gb && /iPhone|iPod/.test(navigator.userAgent) && devicePixelRatio <= 2 && h <= 667) light = w <= 320 ? 2 : 1; }
   if (asked) light = +asked[1];
   const told = read('vwTold'), tell = (k, more = {}) => { try { navigator.sendBeacon('/arcade/draft-game/phone', JSON.stringify({ k, light, v: v(), size: `${screen.width}x${screen.height} x${devicePixelRatio}`, secs: Math.round((Date.now() - t0) / 1000), ...more })); } catch (_) { /* only telling */ } };
   const once = (k) => { const id = `${v()}|${light}`; if (told[k] === id) return; told[k] = id; write('vwTold', told); tell(k, { step: step() }); };
-  const step = () => { const g = window.__dg, h = document.getElementById('dg3d'), p = g && g.place, w = !p ? 'the page' : p === 'lobby' ? 'lobby' : p === 'field' ? 'battle' : 'match'; return !g || !g.view3d || (h && h.style.visibility === 'hidden') || document.querySelector('.dl-wait:not([hidden])') ? `loading ${w}` : w; };
+  const step = () => { const g = window.__dg, h = document.getElementById('dg3d'), p = g && g.going, w = !p ? 'the page' : p === 'lobby' ? 'lobby' : p === 'field' ? 'battle' : 'match'; return !g || !g.view3d || (h && h.style.visibility === 'hidden') || document.querySelector('#dgBoot:not([hidden])') ? `loading ${w}` : w; };
   let open = !document.hidden, inBattle = 0; const mark = () => write(RUN, { open, on: Date.now(), from: t0, tab, light, since, step: step() });
   if (cut) tell('stopped', { step: was.step || '', secs: Math.round((was.on - was.from) / 1000), light: was.light || 0 });
   mark();

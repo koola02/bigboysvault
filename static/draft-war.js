@@ -61,7 +61,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function take(n, me) {
     if (!n || place() === 'lobby') { if (w) quit(); return; } n.me = me; old = w; w = n; if (!guard && view3d()) guard = view3d().guard(); counts();
-    if (!old || old.round !== n.round || old.bases !== n.bases) { if (guard && old && old.round !== n.round) { guard.mend(); lines.length = 0; stopEnd(); again(true); } else if (guard) { guard.mend(); for (const b of [0, 1]) if (n.won != null && n.won === 1 - b) guard.destroy(b); } old = null; warned = {}; for (const m of marks.flat()) m.was = null; if (n.won != null) finish(); return; }
+    if (!old || old.round !== n.round || old.bases !== n.bases) { if (guard && old && old.round !== n.round) { guard.mend(); lines.length = 0; stopEnd(); again(true); } else if (guard) { guard.mend(); for (const b of [0, 1]) if (n.won != null && n.won === 1 - b && !n.why) guard.destroy(b); } old = null; warned = {}; for (const m of marks.flat()) m.was = null; if (n.won != null) finish(); return; }
     const T = performance.now() / 1000; for (const b of [0, 1]) for (let i = 0; i < 4; i++) {
       const c = n.bl[b][i][0] - old.bl[b][i][0], by = n.bl[b][i][1], mine = b === side(); if (!c) continue;
       if (by !== me || !guard) { const q = at(by); if (q && guard) { const [x, y] = nearest(b, i, q.x, q.z); guard.struck(b, i, x, (i === 3 ? UPON : W.heightAt(x, y)) + 0.9, y); } }
@@ -73,14 +73,14 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   // ---------------------------------------------------------------- the end
   function finish() {
-    const lost = 1 - w.won, won = w.won === side(); if (over) return; stopGoing(); over = { t: 0, won, lost, told: false }; if (guard) guard.destroy(lost); film = { b: BASES[lost], t: 0 }; lines.length = 0; lineT = Math.min(lineT, 0.2);
+    const lost = 1 - w.won, won = w.won === side(); if (over) return; stopGoing(); over = { t: 0, won, lost, told: false }; if (guard && !w.why) guard.destroy(lost); film = w.why ? null : { b: BASES[lost], t: 0 };      /* (given up: nothing fell) */ lines.length = 0; lineT = Math.min(lineT, 0.2);
   }
   function tell() {
     over.told = true; show(false); const casual = place() === 'field', v = over.won; hear(v ? 'power_ready' : 'slam', { vol: 1, rate: v ? 1 : 0.6 });
     const bits = Array.from({ length: 22 }, (_, i) => `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--s:${(0.5 + Math.random()).toFixed(2)};--d:${(-Math.random() * 6).toFixed(2)}s;--l:${(3.5 + Math.random() * 3.5).toFixed(2)}s;--r:${Math.round(Math.random() * 360)}deg"></i>`).join('');
     const cracks = '<svg class="vw-cracks" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M500 280 430 210 452 150 380 96 396 40 340 0M500 280 590 226 640 250 720 170 800 182 880 90 1000 60M500 280 560 350 540 420 620 480 606 560M500 280 400 330 340 318 250 400 180 396 90 480 0 500M430 210 330 226 270 190 160 220 0 170M590 226 600 130 660 70 650 0M560 350 700 360 780 420 900 410 1000 470"/></svg>';
     const m = best(), mvp = m ? `<div class="vw-mvp"><span class="vw-face" ${face(m[2])}></span><div><small>${CROWN}MVP</small><b>${esc(m[1] || 'Player')}</b><i>${m[4]} / ${m[5]} / ${m[6]}</i></div></div>` : '';
-    end.className = `vw-end ${v ? 'won' : 'lost'}`; end.innerHTML = `<div class="vw-sky" aria-hidden="true"><div class="vw-rays"></div>${v ? '' : cracks}<div class="vw-gem"></div><div class="vw-bits">${bits}</div></div><div class="vw-say">${word(v ? 'VICTORY' : 'DEFEAT', v ? 'V' : 'D')}<p>${v ? 'Your Team Destroyed The Enemy Fountain' : 'Your Fountain Was Destroyed'}</p>${mvp}<div class="vw-tabs">${table()}</div><div class="vw-go">${casual ? '<span>Next Battle In <b>10</b></span>' : ''}<button type="button">Back To Lobby</button></div></div>`;
+    end.className = `vw-end ${v ? 'won' : 'lost'}`; end.innerHTML = `<div class="vw-sky" aria-hidden="true"><div class="vw-rays"></div>${v ? '' : cracks}<div class="vw-gem"></div><div class="vw-bits">${bits}</div></div><div class="vw-say">${word(v ? 'VICTORY' : 'DEFEAT', v ? 'V' : 'D')}<p>${w.why === 'left' ? 'The Enemy Team Left' : w.why ? (v ? 'The Enemy Team Surrendered' : 'Your Team Surrendered') : v ? 'Your Team Destroyed The Enemy Fountain' : 'Your Fountain Was Destroyed'}</p>${mvp}<div class="vw-tabs">${table()}</div><div class="vw-go">${casual ? '<span>Next Battle In <b>10</b></span>' : ''}<button type="button">Back To Lobby</button></div></div>`;
     end.hidden = false; press(end.querySelector('button'), () => { stopEnd(); leave(); });
   }
   function stopEnd() { over = film = null; end.hidden = true; end.innerHTML = ''; P.free = 1; }
@@ -96,13 +96,20 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     if (going.t >= GOING) { stopGoing(); again(); if (guard) guard.arrive(P.x, P.up || 0, P.y, side()); emote('arrived'); }
   }
   // ---------------------------------------------------------------- where nobody may go: into an enemy base but by a broken stair; into any base but by a stair. From (x, y) to where P is now
-  function may(x, y, X, Y) {
+  // (`who`: the side of whoever goes there, -1 for the titans, who have none)
+  function may(x, y, X, Y, who = side()) {
     for (let i = 0; i < 2; i++) {
-      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== side() && w.st[i][k] > 0;
+      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== who && w.st[i][k] > 0;
       if (r < FLOOR) { if (q < FLOOR || (was >= 0 && !shut(was))) continue; return false; }
       if (s >= 0 && shut(s) && !(q < FLOOR + 0.6 && r > q) && !(was === s && r > q)) return false;
     }
     return true;
+  }
+  // (the owner, 14 Dec 2026: "fix if the enemies power like shadow character can enter the base even though the stair protection isnt broken yet", the NPCs neither) the shadows and the titans by the same rule as the
+  // players: `pass` from one place to the next, `open` whether they can be there at all. An enemy base is open once one of its stairs is broken; a stair whose shield stands is not to be stood on
+  const pass = (x, y, X, Y, who = side()) => !on() || may(x, y, X, Y, who);
+  function open(X, Y, who = side()) {
+    if (!on()) return true; for (let i = 0; i < 2; i++) { if (i === who) continue; const [r, a] = seen(BASES[i], X, Y); if (r > FOOT) continue; if (r < FLOOR) { if (w.st[i].every((v) => v > 0)) return false; continue; } const s = stairAt(BASES[i], a); if (s >= 0 && w.st[i][s] > 0) return false; } return true;
   }
   function keep(x, y) {
     if (P.free) { P.free = 0; return; } if (!on() || (x === P.x && y === P.y) || may(x, y, P.x, P.y)) return; const X = P.x, Y = P.y, put = (a, b) => { P.x = a; P.y = b; };
@@ -138,9 +145,9 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
       if (m.hidden === !!p) m.hidden = !p; if (!p) continue; m.style.transform = `translate(${(p[0] * vw).toFixed(1)}px, ${(p[1] * vh).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.5, Math.min(1.05, 9 / d)).toFixed(3)})`;
       if (m.was !== left) { m.was = left; m.children[1].firstChild.style.transform = `scaleX(${(left / FULL[i]).toFixed(4)})`; m.children[2].textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
     }
-    if (over) { over.t += dt; if (film) film.t += dt; P.stun = Math.max(P.stun || 0, 0.15); if (over.t > 4.6 && !over.told) tell(); if (over.told) { const e = end.querySelector('.vw-go span b'); if (e) { const n = String(Math.max(0, Math.ceil(16 - over.t))); if (e.textContent !== n) e.textContent = n; } if (over.t > 5.2) film = film && over.t > 6.4 ? null : film; } }
+    if (over) { over.t += dt; if (film) film.t += dt; P.stun = Math.max(P.stun || 0, 0.15); if (over.t > (w && w.why ? 0.9 : 4.6) && !over.told) tell(); if (over.told) { const e = end.querySelector('.vw-go span b'); if (e) { const n = String(Math.max(0, Math.ceil(16 - over.t))); if (e.textContent !== n) e.textContent = n; } if (over.t > 5.2) film = film && over.t > 6.4 ? null : film; } }
   }
   function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war', 'war-over'); if (guard) { guard.mend(); guard.update(0.5, null); } }
   press(back, retreat);
-  return { take, frame, keep, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+  return { take, frame, keep, pass, open, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
 }

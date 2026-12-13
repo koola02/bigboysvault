@@ -23,7 +23,7 @@ const TRY = [
 ];
 try {
   const p = await b.newPage(); p.on('pageerror', (e) => errs.push(e.message)); await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 1280, height: 720 }); const E = (f, x) => p.evaluate(f, x);
-  await p.goto(`${BASE}/arcade/draft-game?field`); await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.view3d.titanList().length >= 3 && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 }); await E(() => { if (__dg.enemy) __dg.enemy.step = () => null; });
+  await p.goto(`${BASE}/arcade/draft-game?field&npc`); await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.view3d.titanList().length >= 3 && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 }); await E(() => { if (__dg.enemy) __dg.enemy.step = () => null; __dg.view3d.titans().alone(); });      // (this game's own titans, filled up for every power; the same for everybody: titans2.mjs)
   const count = await E(() => __dg.view3d.titans().all().length); let n = 0, was = '', shot = 0;
   for (const [id, btn, d, secs, what, good] of TRY) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(id)) continue; if (was !== id) { await E((id) => __dg.pickChar(__dg.CHARS.find((c) => c.id === id)), id); await p.waitForFunction((id) => { const q = __dg.view3d.person(); return q && q.c.id === id && q.done; }, { timeout: 60000 }, id); await sleep(1200); was = id; }
