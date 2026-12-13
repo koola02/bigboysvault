@@ -8,10 +8,10 @@ const HOME = { x: 28.5, y: 112 }, SEE = 16, GIVE_UP = 26, STEP = 0.34, FIRST = 2
 const FIGHT = [{ move: 'attack_fan', near: 3.4, far: 15, times: 2 }, { move: 'attack_call', near: 2.6, far: 15, times: 1 }, { move: 'attack_fan', near: 3.4, far: 15, times: 3 }, { move: 'attack_power', near: 2.6, far: 15, times: 1 }, { move: 'attack_fan', near: 3.4, far: 15, times: 4 }];
 const BUSY = { attack_fan: 0.95, attack_call: 0.95, attack_power: 1.45 };
 
-export function createEnemy({ c, P, W, speedOf, stepCycle }) {
+export function createEnemy({ c, P, W, speedOf, stepCycle, AWAY = 10, back: base = () => null }) {
   const e = { c, x: HOME.x, y: HOME.y, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
   const st = { hp: 100, hurtT: 99, show: 0, slow: 0, caught: 0, drag: 0, dragTo: 1, stun: 0, push: null };                         // her health, as every other's (static/draft-game.js)
-  let on = false, n = 0, left = 0, wait = 0, busy = 0, tired = 0, back = false, trying = 0, hidden = 0, round = 0;
+  let on = false, n = 0, left = 0, wait = 0, busy = 0, tired = 0, back = false, trying = 0, hidden = 0, round = 0, away = 0;
   // is there nothing tall between her and whoever she fights? (a rock stops her fan: then she comes round it)
   const clear = () => { const a = ground() + 1, b = (P.up || W.heightAt(P.x, P.y)) + 0.8, m = Math.max(1, Math.ceil(gap(P.x, P.y) / 0.3)); for (let i = 2; i < m - 1; i++) { const k = i / m; if (W.heightAt(e.x + (P.x - e.x) * k, e.y + (P.y - e.y) * k) > a + (b - a) * k) return false; } return true; };
   const gap = (x, y) => Math.hypot(x - e.x, y - e.y), ground = () => W.heightAt(e.x, e.y);
@@ -29,17 +29,20 @@ export function createEnemy({ c, P, W, speedOf, stepCycle }) {
   // each moment: where she goes, and the attack she begins now, if any
   function step(dt, p) {
     e.t += dt; e.move = 'stand'; let mv = '';
+    // (the owner, 13 Dec 2026) beaten she falls, lies there as long as a player does, and comes back at her side's end of the map: from there she returns to her place
+    if (st.hp <= 0 && !e.dead) { e.dead = true; away = AWAY; on = false; busy = 0; st.push = null; st.slow = st.caught = st.drag = st.stun = 0; }
+    if (e.dead) { e.z += (ground() - e.z) * (1 - Math.exp(-dt * 14)); if ((away -= dt) > 0) return ''; e.dead = false; st.hp = 100; st.hurtT = 99; const b = base(); if (b) { e.x = b.x; e.y = b.y; e.face = b.f; e.z = ground(); } back = true; tired = 0; }
     const d = gap(P.x, P.y), calm = P.hp <= 0 || P.down || st.hp <= 0 || tired > 0; busy -= dt; st.slow = Math.max(0, st.slow - dt); st.caught = Math.max(0, st.caught - dt); st.drag = Math.max(0, st.drag - dt); st.stun = Math.max(0, st.stun - dt); if (st.stun > 0) busy = Math.max(busy, 0.1); tired = Math.max(0, tired - dt);
     if (st.hp <= 0) tired = 6; else if (P.down) tired = 3;                                         // beaten: a rest
     if (on && (calm || Math.hypot(P.x - HOME.x, P.y - HOME.y) > GIVE_UP)) { on = false; back = true; }
     if (!on && !calm && (d < SEE || st.hurtT < 0.5) && Math.hypot(P.x - HOME.x, P.y - HOME.y) < GIVE_UP) { on = true; back = false; plan(0); wait = st.hurtT < 0.5 ? 0.5 : FIRST; }
     if (on && busy <= 0) {
-      const F = FIGHT[n], away = !!(p && p.fanM && !p.fanM.visible); trying += dt; hidden = clear() ? 0 : hidden + dt;      // (`away`: her fan is still flying)
+      const F = FIGHT[n], flown = !!(p && p.fanM && !p.fanM.visible); trying += dt; hidden = clear() ? 0 : hidden + dt;      // (`flown`: her fan is still flying)
       if (d > F.far || (hidden > 0.5 && d > 2)) go(P.x, P.y, true, dt, false);
       else if (d < F.near && trying < 2.2 && go(P.x, P.y, true, dt, true)) { /* a little room first */ }
       else {
         e.face = Math.atan2(P.y - e.y, P.x - e.x); wait -= dt;
-        if (wait <= 0 && !away && p && p.done && p.acts && p.acts[F.move]) { mv = F.move; trying = 0; busy = BUSY[mv]; wait = 0.35; if (--left <= 0) { const k = n + 1, w = busy; if (mv === 'attack_call') round++; plan(k); busy = w; wait = k < FIGHT.length ? 0.6 : 2.5; } }
+        if (wait <= 0 && !flown && p && p.done && p.acts && p.acts[F.move]) { mv = F.move; trying = 0; busy = BUSY[mv]; wait = 0.35; if (--left <= 0) { const k = n + 1, w = busy; if (mv === 'attack_call') round++; plan(k); busy = w; wait = k < FIGHT.length ? 0.6 : 2.5; } }
       }
       if (trying > 7) plan(n + 1);                                     // can't get there: something else
     } else if (st.stun > 0) { /* stunned */ } else if (on) { if (d > 0.2) e.face = Math.atan2(P.y - e.y, P.x - e.x); } else if (back) {

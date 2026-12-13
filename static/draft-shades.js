@@ -253,7 +253,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   function follow(by, k, sh) {
     if (!sh.length && !troops.has(by)) return; const l = squad(by), here = new Set();
     for (const [kind, x, y, z, f, m, hp, n, act] of sh) {
-      here.add(kind); let s = l[kind]; if (!s) { s = rise(by, kind, x, y, { hp, secs: 99, face: f, k, more: sh.length > 1 ? ALL.more : 1 }); s.n = n; } if (hp < s.hp - 0.5) s.show = 4; s.hp = hp; s.net = [x, y, z, f]; s.mv = m;
+      here.add(kind); let s = l[kind]; if (hp <= 0) { if (s) fell(s); continue; } if (!s) { s = rise(by, kind, x, y, { hp, secs: 99, face: f, k, more: sh.length > 1 ? ALL.more : 1 }); s.n = n; } if (hp < s.hp - 0.5) s.show = 4; s.hp = hp; s.net = [x, y, z, f]; s.mv = m;
       if (n !== s.n) { s.n = n; const a = s.S.acts[act] || s.S.acts[0]; s.p.greet = a.mv; if (a.bolt) { const q = foes(by).sort((p1, p2) => gap(s, p1) - gap(s, p2))[0]; for (const [at] of a.hits) setTimeout(() => { if (!s.over) shoot(s, q, 0); }, at * 1000); } }
     }
     for (const s of l) if (s && !here.has(s.kind)) vanish(s);
@@ -278,10 +278,18 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   // called onto an enemy, it comes out in front of them, on her side, never inside them
   const beside = (p, spot) => { let { x, y } = spot; for (let n = 0; n < 4; n++) { const q = foes(p).find((f) => Math.hypot(f.e.x - x, f.e.y - y) < 1); if (!q) break; const A = Math.atan2(p.e.y - q.e.y, p.e.x - q.e.x) + (n ? (n % 2 ? 0.8 : -0.8) * n : 0); x = q.e.x + Math.cos(A) * 1.15; y = q.e.y + Math.sin(A) * 1.15; } return clear(p, x, y); };
   const list = (p) => (troops.get(p) || []).filter(Boolean), all = () => [...troops.values()].flat().filter(Boolean);
+  // (the owner, 13 Dec 2026) beaten, a shadow falls and lies there (static/draft-falls.js), as long as anybody does; then it is gone in smoke. `told`: for a moment its player's game goes on saying it is there with nothing left, so that the others' games see it fall
+  const bodies = [], LIES = 10;
+  function fell(s) { if (s.over || s.e.dead) return; s.hp = 0; s.e.dead = true; s.t = 0; s.hit = s.go = null; s.p.hit = null; s.e.move = 'stand'; s.show = 0; if (s.zoneM) { scene.remove(s.zoneM); s.zoneM.geometry.dispose(); s.zoneM.material.dispose(); s.zoneM = null; } if (s.r) { (s.old || (s.old = [])).push(s.r); s.r = null; } bodies.push(s); const l = troops.get(s.by); if (l && l[s.kind] === s) l[s.kind] = null; if (s.onGone) { const f = s.onGone; s.onGone = null; f(); } }
+  function stepBody(s, dt) {
+    const e = s.e, p = s.p; s.t += dt; if (s.t > LIES || s.by.gone || !p.done) { bodies.splice(bodies.indexOf(s), 1); vanish(s); return; } e.t += dt; e.z = land(e.x, e.y); draw(p, dt); p.model.scale.setScalar(1);
+    const k = 1 - soft(0.2, 1.4, s.t); s.pool.scale.setScalar(p.size * 1.15 * Math.max(0.001, k)); if (s.t > LIES - 0.9) wear(p, dt, 12);
+    if (s.old) for (let i = s.old.length - 1; i >= 0; i--) { const r = s.old[i]; r.k = (r.k || 0) + dt / SLASH; if (r.k >= 1) { unlay(r); s.old.splice(i, 1); } else r.m.material.uniforms.k.value = r.k; }
+  }
   const api = { update, list, all, follow,
     chars, called: (p) => list(p).some((s) => s.mine && s.more === 1), strong, out: (p) => of(p).out > 0,
-    step: (dt, eye) => { for (const s of all()) if (s.by.gone) vanish(s); else stepShade(s, dt); stepFans(dt); stepBolts(dt); stepFlashes(dt, eye); stepPuffs(dt); },
-    put: (p) => { for (const s of list(p)) { s.onGone = null; vanish(s); } troops.delete(p); state.delete(p); },
+    step: (dt, eye) => { for (const s of all()) if (s.by.gone) vanish(s); else if (s.hp <= 0) fell(s); else stepShade(s, dt); for (const s of [...bodies]) stepBody(s, dt); stepFans(dt); stepBolts(dt); stepFlashes(dt, eye); stepPuffs(dt); },
+    put: (p) => { for (const s of [...list(p), ...bodies.filter((b) => b.by === p && p.gone)]) { s.onGone = null; const i = bodies.indexOf(s); if (i >= 0) bodies.splice(i, 1); vanish(s); } troops.delete(p); state.delete(p); },
     call: (p, kind, spot, done) => { const S = SHADES[kind], s = rise(p, kind, ...(S.zone ? beside(p, { x: p.e.x + Math.cos(p.e.face + 0.7) * 1.15, y: p.e.y + Math.sin(p.e.face + 0.7) * 1.15 }) : beside(p, spot)), { hp: CALL.hp * (S.hp || 1), secs: CALL.secs, mine: true, face: p.e.face }); s.onGone = done; },
     // which one her second attack called (-1: none); whether the one who changes places with her is there
     kind: (p) => { const s = list(p).find((q) => q.mine && q.more === 1); return s ? s.kind : -1; }, canSwap: (p) => list(p).some((s) => s.mine && s.S.swap && s.p.done && s.t > 0.4), canSend: (p) => list(p).some((s) => s.mine && s.S.sent),
@@ -292,7 +300,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
     send: (p, spot) => { const s = list(p).find((q) => q.S.sent); if (!s) return false; s.go = { ...spot }; s.hit = null; ring(spot.x, floor(spot.x, spot.y), spot.y, 8, 1, 0.8, 0.3, {}); return true; },
     callAll: (p, done) => { let n = SHADES.length; SHADES.forEach((S, i) => { const A = p.e.face + (i - 1.5) * 0.75, s = rise(p, i, ...clear(p, p.e.x + Math.cos(A) * 1.7, p.e.y + Math.sin(A) * 1.7), { hp: Math.min(100, ALL.hp * (S.hp || 1)), secs: ALL.secs, more: ALL.more, mine: true, face: p.e.face }); s.onGone = () => { if (--n <= 0 && done) done(); }; }); },
     hurt: (p, kind, d) => { const s = squad(p)[kind]; if (s) { s.hp = Math.max(0, s.hp - d * (s.S.takes || 1)); s.show = 4; } },
-    wire: (p) => list(p).filter((s) => s.mine).map((s) => [s.kind, +s.e.x.toFixed(2), +s.e.y.toFixed(2), +Math.max(0, s.e.z).toFixed(2), +Math.atan2(Math.sin(s.e.face), Math.cos(s.e.face)).toFixed(2), s.e.move === 'stand' ? 0 : 1, Math.round(s.hp), s.n, s.last]),
+    bodies: () => bodies.map((s) => s.p), wire: (p) => [...list(p), ...bodies.filter((b) => b.by === p && b.t < 1.2 && !(troops.get(p) || [])[b.kind])].filter((s) => s.mine).map((s) => [s.kind, +s.e.x.toFixed(2), +s.e.y.toFixed(2), +Math.max(0, s.e.z).toFixed(2), +Math.atan2(Math.sin(s.e.face), Math.cos(s.e.face)).toFixed(2), s.e.move === 'stand' ? 0 : 1, Math.round(s.hp), s.n, s.last]),
     count: () => ({ puffs: puffs.length, flying: flying.length, shades: all().length, bolts: bolts.length }) };
   return api;
 }
