@@ -29,6 +29,8 @@ const FLIGHT: Duration = Duration::from_millis(520);
 const BLOW: f64 = 24.0;
 /// Whoever hurt somebody this short a time before they fell had a part in it.
 const PART: Duration = Duration::from_secs(10);
+/// A side nobody has been in for this long has lost.
+const ALONE: Duration = Duration::from_secs(15);
 /// The casual game's war begins again this long after it was won.
 const AGAIN: Duration = Duration::from_secs(16);
 
@@ -78,6 +80,11 @@ pub struct War {
     pub titans: crate::draft_titan::Titans,
     /// When anybody was last in it.
     pub heard: Instant,
+    /// Who wants to give up (src/draft_surrender.rs); and how it ended, when nobody's fountain fell: "gave" (the beaten side gave up), "left" (there was nobody left in it).
+    pub polls: crate::draft_surrender::Polls,
+    pub why: &'static str,
+    /// A side with nobody in it, since when.
+    empty: Option<(u8, Instant)>,
 }
 
 /// Where somebody is, seen from the middle of a base: how far, and at which angle (0 to 360, as the bases' builder counts).
@@ -121,6 +128,9 @@ impl War {
             levels: crate::draft_level::Levels::default(),
             titans: crate::draft_titan::Titans::new(Instant::now()),
             heard: Instant::now(),
+            polls: Default::default(),
+            why: "",
+            empty: None,
         }
     }
 
@@ -147,6 +157,32 @@ impl War {
         self.counts.entry(by.k).or_default().dealt += d;
         let w = &mut self.blows[b][i];
         *w = (w.0.wrapping_add(1), by.k);
+    }
+
+    /// `side` gives up, or there is nobody left in it: the other one has won.
+    pub fn give(&mut self, side: u8, why: &'static str, now: Instant) {
+        if self.won.is_none() && self.bases {
+            self.won = Some((1 - side.min(1), now));
+            self.why = why;
+            self.flying.clear();
+        }
+    }
+
+    /// How many are still in each side of a match. One that is empty this long has lost: the others aren't kept in a battle against nobody.
+    pub fn there(&mut self, n: [usize; 2], now: Instant) {
+        let side = match n {
+            [0, b] if b > 0 => 0,
+            [a, 0] if a > 0 => 1,
+            _ => {
+                self.empty = None;
+                return;
+            }
+        };
+        let since = *self.empty.filter(|e| e.0 == side).get_or_insert((side, now));
+        self.empty = Some(since);
+        if now.saturating_duration_since(since.1) >= ALONE {
+            self.give(side, "left", now);
+        }
     }
 
     /// `by` has hurt `who`: remembered, for when they fall.
@@ -263,7 +299,7 @@ impl War {
         let aim: Vec<Option<u32>> = self.order.iter().map(|l| l.first().copied()).collect();
         json!({
             "st": self.stairs.map(|s| s.map(r)), "f": self.fountain.map(r), "bl": self.blows, "shots": self.shots, "aim": aim,
-            "won": self.won.map(|w| w.0), "bases": self.bases, "round": self.round, "score": self.score
+            "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score
         })
     }
 }

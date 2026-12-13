@@ -391,9 +391,33 @@ impl Stage {
         }
         self.matches.retain(|_, m| !m.mem.is_empty());
     }
+    /// Is `me` in a match between two sides that isn't decided yet? Then there is one way out of it: to surrender (src/draft_surrender.rs).
+    fn fighting(&self, me: u32) -> bool {
+        self.match_of(me).is_some_and(|n| self.matches.get(&n).is_some_and(|m| m.began && m.sides()) && self.wars.get(&format!("m{n}")).is_none_or(|w| w.won.is_none()))
+    }
+    /// Those on one side of a match.
+    fn team_of(&self, n: u32, side: u8) -> Vec<u32> {
+        self.matches.get(&n).map(|m| m.mem.iter().filter(|x| x.1 == side).map(|x| x.0).collect()).unwrap_or_default()
+    }
     /// Does what `me` asks about a match, if they may.
     fn act(&mut self, me: u32, a: &Act, now: Instant) {
         match a.what.as_str() {
+            "make" | "join" | "leave" if self.fighting(me) => {}
+            // they want to give up, or vote about it: for their side only
+            "surrender" | "vote" if self.fighting(me) => {
+                let Some(n) = self.match_of(me) else { return };
+                let (room, side) = (format!("m{n}"), self.team(&format!("m{n}"), me));
+                let team = self.team_of(n, side);
+                if self.matches.get(&n).is_some_and(|m| m.phase(now).is_some()) {
+                    return; // (still behind the loading screen)
+                }
+                if let Some(w) = self.wars.get_mut(&room) {
+                    let over = if a.what == "surrender" { w.polls.ask(side, me, &team, now) } else { w.polls.vote(side, me, a.t == 1, &team, now) };
+                    if over {
+                        w.give(side, "gave", now);
+                    }
+                }
+            }
             "make" if kind(&a.mode).is_some() => {
                 self.leave(me);
                 self.last_match = self.last_match.wrapping_add(1);
@@ -496,6 +520,16 @@ impl Stage {
             }
         }
         let blows = if open { w.step(&all, casual, now) } else { Vec::new() };
+        if let Some(n) = match_room(room).filter(|_| open && sides) {
+            let team = |t: u8| self.matches.get(&n).map(|m| m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect::<Vec<_>>()).unwrap_or_default();
+            let both = [team(0), team(1)];
+            w.there([both[0].len(), both[1].len()], now);
+            for (t, l) in both.iter().enumerate() {
+                if w.won.is_none() && w.polls.step(t as u8, l, now) {
+                    w.give(t as u8, "gave", now);
+                }
+            }
+        }
         let mut told = w.told();
         if casual {
             w.titans.step(&all, w.levels.secs(now), now);
@@ -505,6 +539,9 @@ impl Stage {
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
         told["lv"] = w.levels.told(all.iter().map(|o| o.k), me, now);
+        if let Some((n, t)) = match_room(room).filter(|_| sides).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == me).map(|x| (m, x.1))) {
+            told["sur"] = w.polls.told(t, &n.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect::<Vec<_>>(), now);
+        }
         told["side"] = json!(all.iter().find(|o| o.k == me).map_or(0, |o| o.side));
         for (k, d) in blows {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
@@ -874,7 +911,10 @@ mod tests {
         assert_eq!(room("aaa", &mut s)["people"].as_array().unwrap().len(), 1);
         assert_eq!(room("ccc", &mut s)["people"].as_array().unwrap().len(), 0, "not in it: the lobby");
         assert_eq!(room("bbb", &mut s)["hurt"].as_f64(), Some(9.0));
-        // left by both, it is over
+        // nobody walks out of it; given up and then left by both, it is over
+        s.tick("aaa", does("leave", 0, 0), t);
+        assert!(s.matches[&1].has(1));
+        s.tick("aaa", does("surrender", 0, 0), t);
         s.tick("aaa", does("leave", 0, 0), t);
         assert_eq!(s.matches[&1].host, 2);
         s.tick("bbb", does("leave", 0, 0), t);
@@ -909,6 +949,58 @@ mod tests {
         s.players.get_mut("ccc").unwrap().at = later;
         s.tidy(later);
         assert_eq!((s.matches[&7].host, s.matches[&7].mem.len()), (3, 1));
+    }
+
+    #[test]
+    fn a_match_is_left_only_by_giving_up_and_half_a_side_is_enough() {
+        // a match under way with `n` on each side: 1 to n on the left, the others on the right
+        let begun = |mode: &str, n: u32, t: Instant| {
+            let mut s = Stage::new();
+            for k in 1..=n * 2 {
+                s.join(format!("p{k}"), Some(i64::from(k)), format!("P{k}"), String::new(), t);
+            }
+            s.matches.insert(7, Match { mode: mode.into(), host: 1, mem: (1..=n * 2).map(|k| (k, u8::from(k > n))).collect(), inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+            for k in 1..=n * 2 {
+                s.tick(&format!("p{k}"), Live { r: "m7".into(), ..at(1.0) }.clean(), t);
+            }
+            s
+        };
+        let say = |s: &mut Stage, k: u32, what: &str, v: u8, t: Instant| s.tick(&format!("p{k}"), Live { r: "m7".into(), act: Some(Act { what: what.into(), t: v, n: 7, mode: "1v1".into(), ..Act::default() }), ..at(1.0) }.clean(), t).unwrap()["war"].clone();
+        let end = |w: &Value| (w["won"].as_u64(), w["why"].as_str().unwrap_or("").to_string());
+        let t = Instant::now();
+        // one against one: nothing else lets them out, then one word ends it; after that they may go
+        let mut s = begun("1v1", 1, t);
+        for what in ["leave", "make"] {
+            assert_eq!(end(&say(&mut s, 1, what, 0, t)), (None, String::new()));
+            assert!(s.matches[&7].has(1) && s.matches.len() == 1, "{what}");
+        }
+        assert_eq!(end(&say(&mut s, 1, "surrender", 0, t)), (Some(1), "gave".into()));
+        assert_eq!(end(&say(&mut s, 2, "", 0, t)), (Some(1), "gave".into()));
+        say(&mut s, 1, "leave", 0, t);
+        assert!(!s.matches[&7].has(1));
+        // one of two
+        assert_eq!(end(&say(&mut begun("2v2", 2, t), 4, "surrender", 0, t)), (Some(0), "gave".into()));
+        // two of three; the other side neither sees it nor votes
+        let mut s = begun("3v3", 3, t);
+        let w = say(&mut s, 1, "surrender", 0, t);
+        assert_eq!((end(&w).0, w["sur"]["poll"]["by"].as_u64(), w["sur"]["need"].as_u64(), w["sur"]["n"].as_u64()), (None, Some(1), Some(2), Some(3)));
+        assert!(say(&mut s, 4, "vote", 1, t)["sur"]["poll"].is_null());
+        assert_eq!(end(&say(&mut s, 2, "vote", 0, t)).0, None);
+        assert_eq!(end(&say(&mut s, 3, "vote", 1, t)), (Some(1), "gave".into()));
+        // two of five, three against: it goes on, and not again for five minutes
+        let mut s = begun("5v5", 5, t);
+        say(&mut s, 1, "surrender", 0, t);
+        for (k, v) in [(2, 1), (3, 0), (4, 0), (5, 0)] {
+            say(&mut s, k, "vote", v, t);
+        }
+        let w = say(&mut s, 1, "surrender", 0, t);
+        assert_eq!((end(&w).0, w["sur"]["poll"].clone(), w["sur"]["wait"].as_u64(), w["sur"]["failed"].as_u64()), (None, Value::Null, Some(300), Some(1)));
+        // nobody left on the other side: after a moment the battle is theirs
+        let mut s = begun("1v1", 1, t);
+        s.players.remove("p2");
+        assert_eq!(end(&say(&mut s, 1, "", 0, t)).0, None);
+        s.players.get_mut("p1").unwrap().at = t + Duration::from_secs(15);
+        assert_eq!(end(&say(&mut s, 1, "", 0, t + Duration::from_secs(15))), (Some(0), "left".into()));
     }
 
     #[test]
