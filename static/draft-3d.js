@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=30';
-import { createTitans } from '/static/draft-titans.js?v=2';
+import { createTitans } from '/static/draft-titans.js?v=3';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=10';      // (release 137)
@@ -21,10 +21,10 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=8';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=22';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=23';
 import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
-import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=9';      // and her powers
+import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=10';      // and her powers
 import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=7';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=2';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=4';      // and his black and white lightning
@@ -96,11 +96,12 @@ export function start(ctx) {
     })());
   }
   // to the lobby, or to the battle map
+  let isOpen = false;
   async function enter(where) {
-    const to = where === 'lobby'; for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : openField()); if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = !to; inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
+    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
-    if (!to && !opt.match && target && target.done) scene.add(target.root);
+    if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
   }
   // (release 106) the far mountains and the sky, still pictures; if they can't load, the plain background stays
   // (release 114) the super power's light; the game goes on without it if its pictures can't load
@@ -112,9 +113,9 @@ export function start(ctx) {
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
   const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
   const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + tall(p) * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
-  const foes = () => [target, enemy, ...crowd.values(), ...dark(), ...(titans ? titans.list() : [])].filter((p) => p && p.done && p.root.parent);
+  const foes = () => [target, enemy, ...crowd.values(), ...dark(), ...(titans ? titans.parts() : [])].filter((p) => p && p.done && p.root.parent);      // (a titan is all its parts: draft-titans.js `skin`)
   const dark = () => (shades ? shades.all().filter((s) => s.by !== people[0] && sideOf(s.by) !== 'mate' && !s.over).map((s) => s.p) : []); let shades = null;      // (12 Dec 2026) the others' shadows can be hit as they can
-  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 + fat(people[0]) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(harm(by, 'attack_power')); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 + fat(p) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) { const s = slowing(by.c.id), far = pushing(by.c.id); let away = null; if (far) { const bx = cx - by.e.x, by2 = cy - by.e.y, bl = Math.hypot(bx, by2) || 1, vx = p.e.x - cx + bx / bl, vy = p.e.y - cy + by2 / bl, l = Math.hypot(vx, vy) || 1; away = [(vx / l) * far, (vy / l) * far]; } ctx.onHit(p.k, harm(by, 'attack_power'), s, away); if (s && !crowd.has(p.k)) heldBack.start(p, s); } };      // (release 126) slowed
+  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 + fat(people[0]) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(harm(by, 'attack_power')); const had = new Set(); if (by === people[0]) for (const p of foes()) if (!had.has(p.k) && Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 + fat(p) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) { had.add(p.k); const s = slowing(by.c.id), far = pushing(by.c.id); let away = null; if (far) { const bx = cx - by.e.x, by2 = cy - by.e.y, bl = Math.hypot(bx, by2) || 1, vx = p.e.x - cx + bx / bl, vy = p.e.y - cy + by2 / bl, l = Math.hypot(vx, vy) || 1; away = [(vx / l) * far, (vy / l) * far]; } ctx.onHit(p.k, harm(by, 'attack_power'), s, away); if (s && !crowd.has(p.k)) heldBack.start(p, s); } };      // (release 126) slowed
   // a blade hurts whoever it, or the sweep it leaves in the air, really touches, on any side
   const low = (q) => (q.e.other ? q.e.z || 0 : q.e.up || 0), inside = (q, at, r) => at.y > low(q) - 0.1 && at.y < low(q) + tall(q) + 0.1 && Math.hypot(at.x - q.e.x, at.z - q.e.y) < 0.24 + r + fat(q);
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
@@ -184,7 +185,7 @@ export function start(ctx) {
     const p = people[0], h = p && p.hit; if (p) ownBlade(p, h, dt);
     { const m = enemy && enemy.hit; if (m && m.mv === 'attack_palm' && m.t > 0.28 && m.t < 0.6 && !m.did && p) for (const n of ['hand_L', 'hand_R']) { const b = enemy.body.getObjectByName(n); if (b && !m.did && inside(p, b.getWorldPosition(pv), 0.22)) { m.did = true; ctx.onMine(harm(enemy, 'attack_palm')); } } }
     if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, harm(p, 'attack_palm')); } } } }
-    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of b.who ? [b.who, ...foes()] : foes()) if (q.done && q.root.parent && inside(q, b.at, q === b.who ? 0.26 : 0.14)) { ctx.onHit(q.k, b.d); break; } }
+    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of b.who ? [b.who, ...foes()] : foes()) if (q.done && q.root.parent && (inside(q, b.at, q === b.who ? 0.26 : 0.14) || (q.titan && q === b.who && Math.hypot(q.e.x - b.at.x, q.e.y - b.at.z) < 1 && Math.abs(q.e.z + q.size / 2 - b.at.y) < 1))) {      /* (a titan's hand or foot has moved on a little since it was thrown) */ ctx.onHit(q.k, b.d); break; } }
   }
   // (release 124, the owner: once an attack is released its aim stays where it was, wherever the character goes) the place is fixed as
   // the attack begins; `foot` is the ground there
@@ -199,11 +200,11 @@ export function start(ctx) {
     const part = farPart(p.hit ? p.hit.mv : ''), on = farther(p.c.id, part) < 0 ? Math.min(13, Math.max(2, reachOf(p.c.id, part))) : 13, x = p.e.x + Math.cos(p.e.face) * on, z = p.e.y + Math.sin(p.e.face) * on; return Object.assign(new THREE.Vector3(x, W.heightAt(x, z), z), { foot: null });
   }
   // (release 137) the basic attacks. Whoever stands near a place: what is thrown sticks in them
-  const near = (at) => { let who = null, far = 0.5; for (const q of [people[0], target, enemy, mate, ...crowd.values(), ...(titans ? titans.list() : [])]) if (q && q.done && q.root.parent && at.y < low(q) + tall(q) + 0.2) { const d = Math.hypot(q.e.x - at.x, q.e.y - at.z) - fat(q); if (d < far) { far = d; who = q; } } return who; };
+  const near = (at) => { let who = null, far = 0.5; for (const q of [people[0], target, enemy, mate, ...crowd.values(), ...(titans ? titans.parts() : [])]) if (q && q.done && q.root.parent && at.y < low(q) + tall(q) + 0.2 && (!q.titan || at.y > low(q) - 0.2)) { const d = Math.hypot(q.e.x - at.x, q.e.y - at.z) - fat(q); if (d < far) { far = d; who = q; } } return who; };
   const inRound = (q, p, more = 0, far = ROUND) => Math.hypot(q.e.x - p.e.x, q.e.y - p.e.y) < far + 0.1 + more + fat(q) && Math.abs(low(q) - low(p)) < 1.6;
   // the Reaper's bag goes right round her: whoever is in its range is hit, for sure, on any side
   // (release 159, the owner) each swing of her scythe that hits gives her 2 health back
-  function swung(p, far = reachOf(p.c.id, 'basic') - 0.2, mv = 'attack_swing1') { let hits = 0; for (const q of p === people[0] ? foes() : [people[0], ...foes()]) if (q && q !== p && q.done && (inRound(q, p, 0, far) || (q === p.lock && inRound(q, p, 0.5, far)))) { basic.struck(q.root); hits++; if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); } if (hits && p === people[0] && /^attack_reap/.test(mv) && ctx.onSteal) ctx.onSteal(STEAL); }
+  function swung(p, far = reachOf(p.c.id, 'basic') - 0.2, mv = 'attack_swing1') { let hits = 0; const one = new Set(); for (const q of p === people[0] ? foes() : [people[0], ...foes()]) if (q && q !== p && q.done && !one.has(q.k || q) && (inRound(q, p, 0, far) || (q === p.lock && inRound(q, p, 0.5, far)))) { one.add(q.k || q); basic.struck(q.root); hits++; if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); } if (hits && p === people[0] && /^attack_reap/.test(mv) && ctx.onSteal) ctx.onSteal(STEAL); }
   const STEAL = 2;
   const basic = createBasic({ onPop: (q) => { if (q && q !== people[0] && !q.reel && q.model) { const x = q.e.x - P.x, z = q.e.y - P.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.09 }; } }, THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), round: (p) => reachOf(p.c.id, 'basic') - 0.2, onSwing: swung, onShot: (p, wait, part, at, who) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: at || aim(p).clone(), who, d: harm(p, p.hit.mv) * part }); },
     // whom she throws at: whoever the mark is on, or somebody right in front of her, nearer than the mark can show
@@ -267,6 +268,7 @@ export function start(ctx) {
     return { x0, y0, x1: x0 + ux * at, y1: y0 + uy * at };
   }
   function caught(by, q, late) {
+    if (q && q.whole) q = q.whole;      // (a titan by whichever part)
     if (q === by || (q === people[0] && sideOf(by) === 'mate')) return; hauls.set(q, { by, t: late, way: null, back: 0, sp: 0 }); q.reel = null;
     if (q === people[0]) { if (q.hit && q.hit.mv === 'attack_laser') q.hit.t = Math.max(q.hit.t, LASER.off); ctx.onStun('me', HAUL.wait + HAUL.go + 0.05 - late); } else if (q === enemy && by === people[0]) ctx.onStun('enemy', HAUL.wait + HAUL.go + 0.05 - late);
   }
@@ -308,13 +310,13 @@ export function start(ctx) {
   // her shadows are fetched as soon as somebody plays her, so that the first one called comes up at once
   // (a phone has little room for pictures: the biggest of theirs, 4096 across, go in at half their size there, still twice what a phone shows of them)
   function lighten(t) { const im = t.image, w = im && (im.naturalWidth || im.width), h = im && (im.naturalHeight || im.height); if (NEAR !== 5 || !w || Math.max(w, h) < 3000 || t.userData.light) return; const c = document.createElement('canvas'); c.width = w >> 1; c.height = h >> 1; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); t.image = c; t.userData.light = true; t.needsUpdate = true; }
-  let fetched = false; function fetchShades() { if (fetched) return; fetched = true; (async () => { for (const s of shades.chars) { try { const { scene: o } = await model(s.model); o.userData.deepInk = true; flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) { lighten(m.material.map); renderer.initTexture(m.material.map); } }); await renderer.compileAsync(o, camera, scene); } catch (err) { console.error(err); } } })(); }
+  let fetched = null; function fetchShades(rest = async () => {}) { return fetched || (fetched = (async () => { for (const s of shades.chars) { try { await rest(); const { scene: o } = await model(s.model); o.userData.deepInk = true; flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) { lighten(m.material.map); renderer.initTexture(m.material.map); } }); await renderer.compileAsync(o, camera, scene); } catch (err) { console.error(err); } } })()); }
   // (the owner, 12 Dec 2026) Kairi's lightning. The player's own hurts whoever it reaches; a big ball stuns them for half a second (each player's game stuns its own player)
   const volt = createVolt({ reach: (p, part) => reachOf(p.c.id, part) - (part === 'power' ? 0.7 : 0), THREE, scene, camera, aim, look: (p) => look(p), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
     foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p && q.done)),
     onTouch: (p, q, mv, big) => { jolt(p, q, big ? 0.16 : 0.07); if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); if (!big || (p !== people[0] && sideOf(p) === 'mate' && (q === people[0] || sideOf(q) === 'mate'))) return; volt.stun(q, ORBS.stun); if (q === people[0]) ctx.onStun('me', ORBS.stun); else if (q === enemy && p === people[0]) ctx.onStun('enemy', ORBS.stun); else if (q.titan && p === people[0]) titans.stun(q.k, ORBS.stun); },
     // a quarter of a second of the beam: whoever any part of it touches
-    onBeam: (p, a, b, mv) => { const n = Math.ceil(a.distanceTo(b) / 0.15); for (const q of p === people[0] ? foes() : []) for (let i = 0; i <= n; i++) if (inside(q, C.lerpVectors(a, b, i / n), 0.16)) { volt.stun(q, 0.16); jolt(p, q, 0.05); ctx.onHit(q.k, harm(p, mv) / 4); break; } },
+    onBeam: (p, a, b, mv) => { const once = new Set(), n = Math.ceil(a.distanceTo(b) / 0.15); for (const q of p === people[0] ? foes() : []) for (let i = 0; i <= n; i++) if (!once.has(q.k) && inside(q, C.lerpVectors(a, b, i / n), 0.16)) { once.add(q.k); volt.stun(q, 0.16); jolt(p, q, 0.05); ctx.onHit(q.k, harm(p, mv) / 4); break; } },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   const jolt = (p, q, k) => { if (q === people[0] || q.reel || !q.model) return; const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k }; };
   function choose(p) {
@@ -644,7 +646,7 @@ export function start(ctx) {
     });
   }
   function update(p, yaw, pitch, dt) {
-    const e = p.e, c = p.c;
+    const e = p.e, c = p.c; if (e.seized) { e.move = e.kick > 0.3 ? 'run' : 'stand'; if (e.kick > 0.3) ctx.stepCycle(e, e.kick * dt, true, dt); p.hit = null; p.once = p.greet = ''; }      // (in a titan's fist: their legs kick)
     p.root.position.set(e.x, e.other ? -sunk(e.x, e.y) : (e.up || 0) - (e.z || 0), e.y);                                   // (release 98) on the plain floor
     if (p.sprite) {
       // (release 83, the owner: "Walls and furnitures shouldnt be passable") the picture stands UPRIGHT at the player's
@@ -677,7 +679,16 @@ export function start(ctx) {
       if (p.c.id === 'reaper') { reaper.update(p, dt, stage && stage.p === p ? sCam : camera, skill.scythe(p)); if (!(stage && stage.p === p)) basic.bag(p, dt, camera); } else if (p.c.id === 'felis') felis.update(p, dt, stage && stage.p === p ? sCam : camera); else if (p.c.id === 'yuna') { yuna.update(p, dt, stage && stage.p === p ? sCam : camera); if (game) angel.update(p, dt); } else if (ROBED.test(p.c.id)) { robes.update(p, dt, stage && stage.p === p ? sCam : camera); if (game && !inLobby && !p.ally) shades.update(p, dt); } else if (p.c.id === 'ray' && p.acts) { if (game) volt.update(p, dt); kairi.update(p, dt, game ? camera : sCam, volt.hot(p), game ? volt.lit(p) : null); }
     }
   }
-  titans = createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound: ctx.sound, onHurt: ctx.onMine, onShove: ctx.onShove, phone: matchMedia('(pointer: coarse)').matches });
+  // whom else they can go for and take up: the practice enemy, and the shadows that this game itself moves (the player's own, and hers)
+  const wildPrey = () => { const l = [], st = ctx.enemy() && ctx.enemy().st; if (enemy && enemy.done && enemy.root.parent && st) l.push({ k: 'enemy', p: enemy, e: enemy.e, out: st.hp <= 0, hp: () => st.hp, hurt: (d) => ctx.onHit('enemy', d), set: (h) => { st.hp = Math.max(0, h); st.hurtT = 0; st.show = 4; }, hold: () => { st.stun = Math.max(st.stun, 0.2); st.push = null; } });
+    if (shades) for (const s of shades.all()) if (s.mine && !s.over && s.p.done && s.p.root.parent && s.t > 0.6 && (s.by === people[0] || s.by === enemy)) l.push({ k: `${s.k}${s.by === enemy ? 'e' : ''}`, p: s.p, e: s.e, out: s.hp <= 0, fade: true, hp: () => s.hp, hurt: (d) => shades.hurt(s.by, s.kind, d), set: (h) => { s.hp = Math.max(0, h); s.show = 4; } }); return l; };
+  // handed to the graphics card before it is needed: its paint, its shaders, and itself, drawn once far under the ground
+  const settle1 = async (root) => { root.traverse((o) => { if (o.isMesh && o.material.map) renderer.initTexture(o.material.map); }); await renderer.compileAsync(root, camera, scene).catch(() => {}); const y = root.position.y, inIt = !!root.parent; root.position.y = -400; root.updateMatrixWorld(true); scene.add(root); renderer.render(scene, camera); if (!inIt) scene.remove(root); root.position.y = y; };
+  // (the owner, 13 Dec 2026) everybody who is on the battle map from the start, made ready while it opens: the titans, the practice enemy and her shadows, the teammate. Nothing is unpacked later, in the middle of a run
+  let all0 = null; const everybody = () => all0 || (all0 = (async () => { await titans.ready(rest); for (const c of [ctx.chars.find((x) => x.id === 'emissary'), NEAR === 5 ? null : pal]) if (c && c.model) { try { await rest(); const { scene: o } = await model(c.model); await rest(); flat(o); await settle1(o); } catch (err) { console.error(err); } } await rest(); await fetchShades(rest); })());
+  // (begun in the lobby, a piece at a time, whenever the player has stood still a moment; on the way into the battle, `hurry`, all at once)
+  let hurry = false, waited = 0; const rest = () => (hurry || !inLobby ? Promise.resolve() : new Promise((ok) => { let still = 0; const look = () => { still = P.move === 'stand' ? still + 1 : 0; if (hurry || still > 4) ok(); else setTimeout(look, 150); }; look(); }));
+  titans = createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound: ctx.sound, others: wildPrey, me: () => people[0], onSeize: ctx.onSeize, onDrain: ctx.onDrain, warm: settle1, onHurt: ctx.onMine, onShove: ctx.onShove, phone: matchMedia('(pointer: coarse)').matches });
   const head = createHead({ THREE });
   const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw|dash\d|leap\d|heavy|poise|omni)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
   let people = [];
@@ -822,10 +833,10 @@ export function start(ctx) {
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (!inLobby && !opt.match) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
     reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (inLobby ? inView(p, dt) : awake(p, dt)) { update(p, view.yaw, view.pitch, p.owed || dt); p.owed = 0; }
-    titans.update(dt, !inLobby && !opt.match, camera);
+    titans.update(dt, isOpen && !inLobby && !opt.match, camera); if (inLobby && !all0 && people[0] && (waited += dt) > (NEAR === 5 ? 6 : 3)) everybody();
     if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
-    basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt);
+    basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt); titans.carry(dt);
     { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion' && p.c.id !== 'yuna' && p.c.id !== 'emissary' && p.c.id !== 'ray'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); taurion.update(all, dt, inLobby); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
     if (inLobby) { if (lobby) lobby.update(dt, camera, renderer.domElement.height, P); } else if (backdrop) backdrop.update(camera); drawStage(dt);
@@ -926,7 +937,7 @@ export function start(ctx) {
        if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, reachOf(p.c.id, farPart(mv)) - 0.2)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') { p.catWho = p.c.id === 'felis' ? prize : mark.who || foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; if (prize) P.face = Math.atan2(prize.e.y - P.y, prize.e.x - P.x); } return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : p.c.id === 'emissary' ? ALL.busy : p.c.id === 'ray' ? VOLT.attack_power.busy : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (cutBy(p, mv) || FIGHT[mv] || SHEAR[mv] || THROW[mv] || (mv === 'attack_call' && CALL) || VOLT[mv] || (mv === 'attack_grow' && GROW)).busy / (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1); }, fury: () => (people[0] && people[0].fury > 0 ? FURY.more : 1), mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), sunInfo: () => sun.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     // (12 Dec 2026) the Emissary's shadows: sent where the mark is; whether the one she called is still here, and all four; what the others' games are told; hits on them; and all there are, for their bars and names
     sendShade: () => { const p = people[0]; if (!p) return false; findMark('second'); return !mark.out && shades.send(p, { x: mark.foot.x, y: mark.foot.z }); }, shadeOut: () => !!people[0] && shades.called(people[0]), shadeKind: () => (people[0] ? shades.kind(people[0]) : -1), canSwap: () => !!people[0] && shades.canSwap(people[0]), canSend: () => !!people[0] && shades.canSend(people[0]), swapShade: () => (people[0] ? shades.swap(people[0]) : null), allOut: () => !!people[0] && shades.strong(people[0]), shadeWire: () => (people[0] ? shades.wire(people[0]) : []), shadeHurt: (i, d) => { if (people[0]) shades.hurt(people[0], i, d); },
-    titans: () => titans, titanAt: (e) => { const at = (k, r) => { pv.set(e.x + Math.cos(rig.yaw) * r, e.z + e.c.size * k, e.y - Math.sin(rig.yaw) * r).project(camera); return [(pv.x + 1) / 2, (1 - pv.y) / 2, pv.z]; }; let a = at(1.06, 0); if (a[2] >= 1 || a[0] < -0.05 || a[0] > 1.05 || a[1] > 0.95) return null; if (a[1] < 0.24) { a = at(0.72, 1.35); a = [Math.min(0.9, Math.max(0.62, a[0])), Math.min(0.5, Math.max(0.26, a[1]))]; } return a; },      /* (so tall that up close their heads are over the top: the name is beside the shoulder then, clear of this player's own health) */ titanList: () => titans.list().map((q) => ({ k: q.k, e: q.e, u: q.u, name: q.K.name })), titanHurt: (k, d, slow, away) => titans.hurt(k, d, slow, away),
+    titans: () => titans, titanAt: (q) => { const h = q.high || { x: q.e.x, y: q.e.z + q.e.c.size, z: q.e.y }; pv.set(h.x, h.y + 0.16, h.z).project(camera); if (pv.z >= 1 || Math.abs(pv.x) > 1.1 || pv.y < -1.05) return null; const x = (pv.x + 1) / 2; return [x, Math.max(Math.abs(x - 0.5) < 0.13 ? 0.155 : 0.055, (1 - pv.y) / 2)]; },      /* (always over its head; up close, when its head is over the top of the picture, as high as there is room, under the player's own health) */ titanList: () => titans.list().map((q) => ({ k: q.k, e: q.e, u: q.u, name: q.K.name, high: q.felt ? q.high : null })), titanHurt: (k, d, slow, away) => titans.hurt(k, d, slow, away),
     shadeList: () => shades.all().filter((s) => s.p.done && s.p.root.parent).map((s) => ({ k: s.by === people[0] ? `s0_${s.kind}` : s.k, name: s.S.name, e: s.e, u: s, side: s.by === people[0] || sideOf(s.by) === 'mate' ? 'mate' : 'foe' })), shadesInfo: () => shades.count(),
     retry: () => { if (next) { drop(next); next = null; } }, enter, lobbyOn: () => inLobby, hideMe: (v) => { hidden = !!v; if (people[0]) people[0].root.visible = !hidden; }, worldReady: Promise.all([Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), enter(ctx.place)]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }
