@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 pub const MANY: usize = 4;
 /// Ten minutes: a beaten titan is back at the next of them.
 const MARK: u64 = 600;
+/// The tall one, and the ten minutes of the battle it first comes in (the owner, 13 Dec 2026: "make that tall titan appear on 10 min mark"); before that it counts as beaten.
+const TALL: (usize, u64) = (3, 1);
 /// Nothing heard of it for so long: somebody else's game takes it over.
 const SILENT: Duration = Duration::from_millis(2200);
 /// Taken over by a stun or a pull: for so long nobody else can, but by doing the same.
@@ -63,7 +65,9 @@ pub struct Told {
 
 impl Titans {
     pub fn new(now: Instant) -> Titans {
-        Titans { of: std::array::from_fn(|_| one(now)) }
+        let mut of = std::array::from_fn(|_| one(now));
+        of[TALL.0].fell = Some(TALL.1 - 1);
+        Titans { of }
     }
 
     /// `me` has told this; `secs`: how long the battle has gone on. Gives back how many this player has beaten: whose blow was the last.
@@ -178,7 +182,9 @@ mod tests {
         assert_eq!(t.told(1, now)[0][1], 1);
         t.step(&[a, b], 600, now);
         assert_eq!((t.told(1, now)[0][0].as_f64(), t.told(1, now)[0][1].as_i64()), (Some(100.0), Some(0)));
-        // (the others were never touched)
+        // (the others were never touched; the tall one is there from ten minutes on, not before)
+        assert_eq!(Titans::new(now).told(1, now)[3][1], 1);
+        assert_eq!((t.told(1, now)[3][1].as_i64(), t.told(1, now)[3][7].as_u64()), (Some(0), Some(1)));
         assert_eq!(t.told(1, now)[1][0], 100.0);
     }
 

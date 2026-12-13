@@ -13,8 +13,9 @@ const KIND = [
   { id: 'bigeye', name: 'Big-Eyed', den: [-4, -12], wide: 0.75, harm: { attack1: 22, attack2: 24, attack3: 20, attack4: 22, attack5: 18, attack6: 22, attack7: 27 } },
   { id: 'snout', name: 'Long-Snouted', den: [6, 74], wide: 1.0, stop: 1.6, harm: { attack1: 18, attack2: 16, attack3: 24, attack4: 24, attack5: 22, attack6: 22, attack7: 18 } },
   { id: 'longhair', name: 'Long-Haired', den: [60, 28], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
+  // (`pace`: the owner, 13 Dec 2026, night: "that tall titan should be 30% slower as he has big steps": his legs, not his blows; `from`: "make that tall titan appear on 10 min mark": from which ten minutes of the battle on there is one)
   // (the owner, 13 Dec 2026: "he's tall titan 3x the height of other titan. His running is scary, like how other jolly looking titans run") `big`: how many times the others' height; he is played just as his moves were made
-  { id: 'smiling', name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
+  { id: 'smiling', name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, pace: 0.7, from: 1, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
 ].filter((k) => !k.soon);      // (harm: the whole attack; one with two or three blows shares it among them; stop: so near its body comes to you, never through you)
 // SEE: in plain sight from here it has seen you; NEAR: here it knows of you behind a tree too; LOSE, LEASH: so far from you, or from its den, it gives up.
 const SEE = 26, NEAR = 11, LOSE = 46, LEASH = 55, STEP = 0.75, TWICE = 2, TOUGH = 0.34 / TWICE, HIGH = 1.1;      // (TOUGH: how much of a blow reaches its hundred of health; HIGH: jump this high and the ground blows miss)
@@ -49,7 +50,9 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // The same for everybody in the battle (the owner, 13 Dec 2026: "Only the last hitter" gets a titan's XP; src/draft_titan.rs): its health is the server's. One player's game leads each of them (`mine`: the one it is after) and
   // works out what it does, and the others show the same (`follow`); a blow on it goes to the server, and to its lead. Without the server (`on` false) each game has its own, as before
   const together = { on: false, alone: false, me: 0 }, wire = () => ({ mine: true, known: false, claim: 0, ask: false, w: null, out: [], owed: 0, heard: 0, born: 0 }), led = (q) => !together.on || q.wire.mine;
-  function settleIn(q, mark) { q.wire.w = null; const n = +q.k.slice(1), h = homeOf(n, mark); if (h) q.home = h; [q.e.x, q.e.y] = q.home; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = 100; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
+  // before its time there is none of it (src/draft_titan.rs): it waits out of sight, ready to come at once
+  const early = (q) => clock() < (q.K.from || 0) * MARK, away = (q) => { set(q, 'dead'); q.root.visible = false; q.fellAt = 0; };
+  function settleIn(q, mark) { q.wire.w = null; const n = +q.k.slice(1), h = homeOf(n, mark); if (h) q.home = h; [q.e.x, q.e.y] = q.home; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = 100; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); if (early(q)) away(q); }
   function war(secs, seed, bases) { life.secs = secs; life.at = performance.now(); if (bases && bases.length) life.bases = bases; if (seed && seed !== life.seed) { life.seed = seed; for (const q of all) if (!q.meal) settleIn(q, Math.floor(secs / MARK)); } }
   // ---------------------------------------------------------------- one titan: `q` looks to the game like anybody else who can be hit
   async function bring(K, n) {
@@ -185,7 +188,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   function hunt(q, melt = 0.22, creep = false) { const was = q.gait; q.gait = creep && has(q, 'stalk') ? 'stalk' : Math.random() < 0.36 && has(q, 'crawl') && was !== 'crawl' ? 'crawl' : any(q, 'run', 'run2'); q.gaitT = q.gait === 'stalk' ? rnd(1, 2.2) : rnd(2.2, 4.6); q.hopT = Math.random() < 0.4 ? 0 : rnd(0.35, 1.5); set(q, 'chase', q.gait, melt); }
   // ---------------------------------------------------------------- each moment
   function live(q, dt) {
-    const e = q.e, u = q.u, d = far(q), home = Math.hypot(q.home[0] - e.x, q.home[1] - e.y), calm = quiet(q), T = q.at, FAST = /^(attack|run|walk|crawl|stalk|hop)/.test(q.now || '') ? q.twice : 1; u.hurtT += dt; q.flinch -= dt; q.slow = Math.max(0, q.slow - dt); if ((q.tookT -= dt) <= 0) q.took = 0;
+    const e = q.e, u = q.u, d = far(q), home = Math.hypot(q.home[0] - e.x, q.home[1] - e.y), calm = quiet(q), T = q.at, FAST = /^(attack|run|walk|crawl|stalk|hop)/.test(q.now || '') ? q.twice * (q.K.pace && !/^attack/.test(q.now) ? q.K.pace : 1) : 1; u.hurtT += dt; q.flinch -= dt; q.slow = Math.max(0, q.slow - dt); if ((q.tookT -= dt) <= 0) q.took = 0;
     const pace = q.slow > 0 ? q.slowTo || 0.5 : 1, to = Math.atan2(T.y - e.y, T.x - e.x); const rate = q.stun > 0 ? 0.12 : (q.slow > 0 ? (q.mode === 'chase' || q.mode === 'home' ? pace : Math.max(0.5, pace)) : 1) * FAST; q.mixer.timeScale = rate; q.t += dt * rate;      /* (its moves and what they do go by one clock: stunned it hangs where it was, slowed it is slow to strike as well) */ q.mealT -= dt; { const k = dt > 0 ? 1 - Math.exp(-dt * 8) : 0, o = q.pp; if (dt > 0) { const vx = (T.x - o[0]) / dt, vy = (T.y - o[1]) / dt, v = Math.hypot(vx, vy); if (v < 14) { q.pv[0] += (vx - q.pv[0]) * k; q.pv[1] += (vy - q.pv[1]) * k; } o[0] = T.x; o[1] = T.y; } }
     if (q.stun > 0) { q.stun -= dt; return; }
     if (q.push) { const k = 1 - Math.exp(-7 * dt), X = e.x + q.push[0] * k, Y = e.y + q.push[1] * k; q.push[0] *= 1 - k; q.push[1] *= 1 - k; if (W.heightAt(X, Y) <= W.heightAt(e.x, e.y) + STEP) { e.x = X; e.y = Y; } if (Math.hypot(...q.push) < 0.03) q.push = null; }
@@ -270,7 +273,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     together.on = true; together.me = me; const t = performance.now();
     for (const q of all) {
       const n = +q.k.slice(1), s = q.wire, [hp, down, lead, seen, age, blows, last, born] = L[n] || []; if (hp === undefined) continue; const first = !s.known; s.known = true; if (first || s.born !== born) { s.born = born; const h = homeOf(n, born); if (h) q.home = h; }
-      if (down) { if (first) { set(q, 'dead'); q.root.visible = false; } else if (!/^(die|dead)$/.test(q.mode)) { letGo(q); q.u.hp = 0; q.u.show = 5; set(q, 'die', 'die', 0.12); q.fell = false; q.steam = 0; } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
+      if (down) { if (first || early(q)) { if (q.mode !== 'dead') { letGo(q); away(q); } } else if (!/^(die|dead)$/.test(q.mode)) { letGo(q); q.u.hp = 0; q.u.show = 5; set(q, 'die', 'die', 0.12); q.fell = false; q.steam = 0; } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
       if (/^(die|dead)$/.test(q.mode)) back(q, born); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.5) q.u.show = 5; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
       if (t > s.claim) s.claim = 0; const own = lead === me || !!s.claim;
       if (seen && (!own || first)) { const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
@@ -289,7 +292,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // (the owner, 13 Dec 2026: "why does it lag when the titans appear on the map? They should appear instantly in the map even if not seen") all of them are fetched, unpacked, measured and handed to the graphics
   // card while the map is still being opened, so they stand there from the first moment and nothing stops for them later
   function ready(rest = async () => {}) {
-    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await warm(q.root, shown); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
+    return coming || (coming = (async () => { for (let n = 0; n < KIND.length; n++) { if (all.some((q) => q.k === `t${n}`)) continue; try { await rest(); const q = await bring(KIND[n], n); await rest(); q.balls = null; skin(q); await warm(q.root, shown); if (early(q)) away(q); all.push(q); all.sort((a, b) => (a.k < b.k ? -1 : 1)); if (shown) scene.add(q.root); } catch (err) { console.error(err); lost++; } } coming = null; })());
   }
   // ---------------------------------------------------------------- called by the game, every picture
   function update(dt, on, camera) {
