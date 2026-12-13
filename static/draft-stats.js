@@ -4,6 +4,7 @@
 // Whoever isn't listed yet has no stats to show and plays as before.
 // (release 157, the owner's table, 10 Dec 2026) each role has its own base stats, and each character takes their role's: attack is Basic Attack, power is Skills
 // Damage (the super and the second skill)
+import { SHADES } from '/static/draft-shades.js?v=8';
 export const ROLES = {
   Marksman: { health: 5, defense: 5, speed: 5, attack: 6, power: 6 },
   Mage: { health: 5, defense: 5, speed: 5, attack: 4, power: 7 },
@@ -28,7 +29,7 @@ export const STATS = {
 // how hard somebody hits, by weapon or by super power
 const might = (id, power, plus = 0) => { const s = STATS[id]; return s ? 0.75 + 0.05 * ((power ? s.power : s.attack) + plus) : 1; };      // `plus`: so much more of every stat, for now (Taurion grown)
 // what each move takes from whoever it hits, before whose it is
-const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 7, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
+const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 9, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
 // Sora's claws, each of the samurai's six slashes (the owner, 11 Dec 2026) and what Sora's cat drains in a second, are what they are
 // (the owner, 12 Dec 2026) Kairi's: 5 a small ball, 20 a big one; his beam, what a second of it takes
 const PLAIN = { attack_scratch: 10, attack_omni: 20, attack_fan: 5, attack_volt: 5, attack_orb1: 20, attack_orb2: 20, attack_orb3: 20, attack_orb4: 20, attack_beam: 12, attack_zap: 12 }, OWN = { felis: { attack_power: 10 } };
@@ -40,11 +41,11 @@ const partOf = (id, mv) => (mv === 'attack_power' || mv === 'attack_beam' || mv 
 // (release 176; the owner, 11 Dec 2026: "add basic attack second attack super attack info in the lobby character menu") each character's three: its
 // name, the move its number is, what it does, and what its number is
 export const ATTACKS = {
-  kaede: { basic: ['Bubble Shot', 'attack_aim', 'Fast Shots From Far Away'], second: ['Lotus Laser', 'attack_laser', 'A 5 Second Beam, Strongest Right On Target'], power: ['Eternal Lotus Bloom', 'attack_power', 'Bursts On Everyone Near The Mark'] },
-  russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, Hold For One Heavy Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, 50% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
-  taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, Hold For One Heavy Blow'], second: ['Titan Form', 'attack_grow', '1.8 Times Bigger, All Stats +1, But Easier To Hit', '', ['10', 'SECONDS']], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
+  kaede: { basic: ['Bubble Shot', 'attack_aim', 'Fast Shots From Far Away'], second: ['Lotus Laser', 'attack_laser', 'A 5 Second Beam. Off The Mark A Fifth Of It Every Second', 'On The Mark'], power: ['Eternal Lotus Bloom', 'attack_power', 'Bursts On Everyone Near The Mark'] },
+  russguy: { basic: ['Katana Combo', 'attack_cut1', '5 Cuts In A Row, The Last Twice As Hard. Hold For One 3 Times As Hard', 'The First Cut'], second: ['Omni Slash', 'attack_omni', '6 Slashes All Around Him, 50% More Defense', 'A Slash'], power: ["Oni's Earthbreaker", 'attack_power', 'Pushes Enemies Back'] },
+  taurion: { basic: ['Axe Combo', 'attack_cut1', '5 Blows In A Row, The Last Twice As Hard. Hold For One 3 Times As Hard', 'The First Blow'], second: ['Titan Form', 'attack_grow', '1.8 Times Bigger, All Stats +1, But Easier To Hit', '', ['10', 'SECONDS']], power: ['Solar Incarnation', 'attack_power', 'Burns Everyone In A Huge Ring'] },
   yuna: { basic: ['Twin Shears', 'attack_shear1', 'Two Scissors Fly Out, Cross And Come Back', 'A Touch'], second: ["Angel's Thread", 'attack_string', 'Wraps Around An Enemy, Pulls Them All The Way To Her', '', ['100%', 'CLOSER']], power: ['Guardian Angel', 'attack_power', 'Her Angel Heals A Teammate, Or Slows An Enemy 80%', '', ['12', 'HEALTH A SECOND']] },
-  emissary: { basic: ['Moon Fan', 'attack_fan', 'Flies Round Through The Mark And Back, 10 On The Mark', 'A Touch'], second: ['Shadow Ally', 'attack_call', 'Hold To Pick One Of Four, Each With Its Own Ability', '', ['7', 'SECONDS']], power: ['Court Of Shadows', 'attack_power', 'Tap: Switch With The Warlock. Hold: Send The Spearman', '', ['10', 'SECONDS']] },
+  emissary: { basic: ['Moon Fan', 'attack_fan', 'Flies Round Through The Mark And Back, Twice As Hard On The Mark', 'A Touch'], second: ['Shadow Ally', 'attack_call', 'Hold To Pick One Of Four, Each With Its Own Ability', '', ['7', 'SECONDS']], power: ['Court Of Shadows', 'attack_power', 'Tap: Switch With The Warlock. Hold: Send The Spearman', '', ['10', 'SECONDS']] },
   ray: { basic: ['Twin Sparks', 'attack_volt', 'Two Electric Balls, One From Each Hand', 'A Ball'], second: ['Four Thunders', 'attack_orb1', '4 Big Balls: Hands And Feet. Each Stuns Half A Second', 'A Ball'], power: ['White Thunder Judgment', 'attack_beam', '8 Seconds: 80% Faster. Hold For A Beam, Tap For Bursts', 'A Second'] },
   felis: { basic: ['Dark Matter', 'attack_throw1', 'Thrown From Far Away'], second: ['Pounce', 'attack_scratch', 'Leaps At An Enemy And Claws 3 Times', 'A Claw'], power: ['Nine Lives Reaping', 'attack_power', 'Drains 5 Seconds, Stuns, Heals Sora', 'A Second'] },
   reaper: { basic: ['Butcher Knife', 'attack_swing1', 'Two Quick Swings'], second: ['Shadow Scythe', 'attack_reap1', '5 Seconds: Steals Health, Better Defense', 'A Swing'], power: ['Thousand Crow Requiem', 'attack_power', 'Slows Enemies For 3 Seconds'] },
@@ -62,22 +63,39 @@ export const gameOwn = (id) => FIRST[id];
 // (the owner, 13 Dec 2026: "Under basic 2nd and super is option to adjust their damage and distance") how far each attack reaches, in map squares (METRE: how many metres one is): where what is thrown can
 // go, how far she leaps, how far his dash goes, how far a blade reaches from the middle of whoever holds it. One that goes nowhere (Taurion grown, all four shadows) isn't here. `LEAST`, `MOST`: what it can be set to, in metres
 export const METRE = 1.36, LEAST = 1, MOST = 60, MOST_NEAR = 20;
+// (the owner, 13 Dec 2026: "check if every char's set the correct distance and damage based on the numbers") the number is the furthest anybody is hurt: a super that bursts goes off so much nearer that its edge is there (`BURST`:
+// how far round it, in map squares; Kaede's blossom is the wider the further it goes), a blade's number is as far as the blade was measured to reach
 const FARS = {
-  kaede: { basic: 22, second: 24, power: 22 }, russguy: { basic: 1, second: 5.41, power: 21 }, taurion: { basic: 1.6, power: 21 }, yuna: { basic: 22, second: 14, power: 22 }, emissary: { basic: 22, second: 22 },
-  ray: { basic: 22, second: 22, power: 24 }, felis: { basic: 22, second: 27, power: 14 }, reaper: { basic: 1.4, second: 1.9, power: 22 },
+  kaede: { basic: 22, second: 24, power: 26 }, russguy: { basic: 1.4, second: 5.41, power: 23.3 }, taurion: { basic: 2, power: 27.75 }, yuna: { basic: 22, second: 14, power: 22 }, emissary: { basic: 22, second: 22 },
+  ray: { basic: 22, second: 22, power: 24 }, felis: { basic: 22, second: 27, power: 14 }, reaper: { basic: 1.6, second: 2.1, power: 24 },
 };
+const BURST = { kaede: 4.01, russguy: 2.3, taurion: 6.75, reaper: 2 };
+// how far off the middle of a burst can be
+export const centreOf = (id) => { const r = reachOf(id, 'power'); if (id === 'kaede') return r > 14.4 ? r - 4.01 : Math.max(1, r > 10.43 ? (r - 0.25) / 1.3615 : r - 2.95); return Math.max(1, r - (BURST[id] || 0)); };
 const metres = (n) => Math.round(n * METRE * 10) / 10, setFar = (id, part) => { const v = EDIT[id] && EDIT[id][`${part}Far`]; return v == null ? null : v; };
 export const farOwn = (id, part) => (FARS[id] && FARS[id][part] ? metres(FARS[id][part]) : null);
 export const farOf = (id, part) => (farOwn(id, part) == null ? null : setFar(id, part) ?? farOwn(id, part));
+export const leastFar = (id, part) => (part === 'power' && BURST[id] ? Math.ceil(((id === 'kaede' ? 2.95 : BURST[id]) + 1) * METRE) : LEAST);
 export const mostFar = (id, part) => (FARS[id][part] < 6 ? MOST_NEAR : MOST);
 // the same in map squares, for the game; `farther`: how much more than the game's own (0: as it always was)
-export const reachOf = (id, part) => { const own = (FARS[id] && FARS[id][part]) || 22, v = farOwn(id, part) == null ? null : setFar(id, part); return v == null ? own : v / METRE; };
+export const reachOf = (id, part) => { const own = (FARS[id] && FARS[id][part]) || 22, v = farOwn(id, part) == null ? null : setFar(id, part); return v == null ? own : Math.max(v, leastFar(id, part)) / METRE; };
 export const farther = (id, part) => reachOf(id, part) - ((FARS[id] && FARS[id][part]) || 22);
 // whose distance a move goes by: the super's, the second attack's or the basic one's
 export const farPart = (mv) => (/^attack_(power|beam|zap)$/.test(mv) ? 'power' : /^attack_(laser|pounce|scratch|reap\d|omni|string|call|orbs|orb\d|grow)$/.test(mv) ? 'second' : 'basic');
 // what one of a character's attacks is said to take, and what a move of theirs really takes: where the owner set a number, every hit of that attack goes with it
 export const damageOf = (id, part) => (EDIT[id] && EDIT[id][part] != null ? EDIT[id][part] : ownOf(id, part));
-export function dealt(id, mv, plus = 0) { if (plus) return dealt(id, mv) * (might(id, SKILLED.has(mv), plus) / might(id, SKILLED.has(mv))); const part = partOf(id, mv), n = own(id, mv); return EDIT[id] && EDIT[id][part] != null && ATTACKS[id] ? (n * EDIT[id][part]) / own(id, ATTACKS[id][part][1]) : n; }
+// (what is said and what is taken are the same number, 13 Dec 2026: what isn't set goes by the whole number the menu shows)
+export function dealt(id, mv, plus = 0) { if (plus) return dealt(id, mv) * (might(id, SKILLED.has(mv), plus) / might(id, SKILLED.has(mv))); const part = partOf(id, mv), n = own(id, mv); return ATTACKS[id] && !ATTACKS[id][part][4] ? (n * damageOf(id, part)) / own(id, ATTACKS[id][part][1]) : n; }
+// (the owner, 13 Dec 2026: "include each emisari shadow stats attack and range so we can adjust them too") her four shadows, in the order of draft-shades.js SHADES, read off the blows they have there, whatever those are: what each is called
+// to the server, its name, what its first blow takes, how far its longest reaches (map squares, to whoever is hit), what its number is, and how its hardest compares. The rest of its blows go with the first
+export const SHADOWS = [['spear', 'Spearman'], ['great', 'Greatswordsman'], ['warlock', 'Warlock'], ['monk', 'Monk']].map(([k, name], i) => {
+  const S = SHADES[i], l = S.acts.flatMap((a) => a.hits), one = l[0][1], top = Math.max(...l.map((h) => h[1])) / one, bolt = S.acts[0].bolt;
+  return [k, name, Math.round(one * (S.hard || 1) * 10) / 10, bolt ? S.reach + 0.1 : Math.max(...l.map((h) => h[2])) + 0.25, bolt ? 'A Bolt' : l.length > 1 ? '1st Blow' : 'A Cut', top > 1.04 ? `Hardest Blow: ${+top.toFixed(1)} Times` : bolt ? 'From Far Away' : 'One Wide Cut'];
+});
+const shadow = (k) => SHADOWS.find((x) => x[0] === k), shadowSet = (k) => (EDIT.emissary && EDIT.emissary[k] != null ? EDIT.emissary[k] : null);
+export const shadowFarOwn = (k) => metres(shadow(k)[3]), shadowHits = (k) => shadowSet(k) ?? shadow(k)[2], shadowFar = (k) => shadowSet(`${k}Far`) ?? shadowFarOwn(k), shadowMost = (k) => (k === 'warlock' ? MOST : MOST_NEAR);
+// beside the game's own (1): how much harder, and how much further
+export const shadowOf = (i) => { const [k, , , r] = SHADOWS[i], S = SHADES[i], f = shadowSet(`${k}Far`); return { hit: shadowHits(k) / (S.acts[0].hits[0][1] * (S.hard || 1)), far: f == null ? 1 : f / METRE / r }; };
 // how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
 export const taken = (id, plus = 0) => { const s = STATS[id]; return s ? ((1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1; };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left

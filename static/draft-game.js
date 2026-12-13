@@ -293,7 +293,7 @@
   const calls = () => armed && P.c.id === 'emissary', picks = () => calls() && !!shadesT && !!view3d && !view3d.shadeOut() && !view3d.allOut();
   function showShades() {
     const on = calls(); if (!on) shutPick(); skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=7').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=8').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesT.hidden = true; shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('span', 'dg-shade'), a = (PICK.at[i] * Math.PI) / 180; b.style.setProperty('--cx', (-Math.cos(a)).toFixed(3)); b.style.setProperty('--cy', Math.sin(a).toFixed(3)); b.dataset.name = s.name; b.dataset.can = s.can; b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; shadesEl.append(b); });
@@ -421,7 +421,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=20').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=21').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
@@ -588,12 +588,12 @@
   // (the owner, 13 Dec 2026) the attacks apart from everything else: each of the three with its damage and how far it goes
   function editChar(c) {
     editing = c; $('dgMenu').classList.add('editing');
-    const ch = $('dgChars'), f = el('form', 'dg-edit'), parts = { stats: el('div', 'dg-form'), attacks: el('div', 'dg-form dg-hits') }, s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
+    const ch = $('dgChars'), f = el('form', 'dg-edit'), parts = { stats: el('div', 'dg-form'), attacks: el('div', 'dg-form dg-hits'), ...(c.id === 'emissary' ? { shadows: el('div', 'dg-form dg-hits four') } : {}) }, s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
     let into = parts.stats; const turns = el('div', 'dg-turns'), turn = (k) => { for (const b of turns.children) b.setAttribute('aria-selected', String(b.dataset.part === k)); for (const x in parts) parts[x].hidden = x !== k; ch.scrollTop = 0; }; turns.setAttribute('role', 'tablist');
-    if (atk) for (const [k, label] of [['stats', 'Stats'], ['attacks', 'Attacks']]) { const b = el('button', null, label); b.type = 'button'; b.dataset.part = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => turn(k)); turns.append(b); }
-    f.append(el('h2', null, c.name)); if (atk) f.append(turns); f.append(parts.stats, parts.attacks); turn('stats');
+    if (atk) for (const [k, label] of [['stats', 'Stats'], ['attacks', 'Attacks'], ['shadows', 'Shadows']].filter((x) => parts[x[0]])) { const b = el('button', null, label); b.type = 'button'; b.dataset.part = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => turn(k)); turns.append(b); }
+    f.append(el('h2', null, c.name)); if (atk) f.append(turns); turns.style.gridTemplateColumns = `repeat(${Object.keys(parts).length}, 1fr)`; f.append(...Object.values(parts)); turn('stats');
     // what is filled in wrong, in the part that isn't open: that part opens
-    f.addEventListener('invalid', (e) => { const k = parts.attacks.contains(e.target) ? 'attacks' : 'stats'; if (parts[k].hidden) { turn(k); setTimeout(() => e.target.reportValidity(), 0); } }, true);
+    f.addEventListener('invalid', (e) => { const k = Object.keys(parts).find((x) => parts[x].contains(e.target)); if (parts[k].hidden) { turn(k); setTimeout(() => e.target.reportValidity(), 0); } }, true);
     const field = (label, type, value, more) => { const l = el('label'), i = el('input'); i.type = type; i.value = value; i.required = true; Object.assign(i, more); l.append(el('b', null, label), i); into.append(l); return i; };
     const number = (label, value, min, max) => field(label, 'number', value, { min, max, step: 'any', inputMode: 'decimal', enterKeyHint: 'done' });
     const name = field('Name', 'text', c.name, { maxLength: 40, autocomplete: 'off', enterKeyHint: 'done' });
@@ -609,8 +609,13 @@
     if (atk) for (const [k, label] of [['basic', 'Basic Attack'], ['second', 'Second Attack'], ['power', 'Super Attack']]) {
       const box = el('fieldset', 'dg-hit'), far = STATS.farOf(c.id, k), top = el('legend', null, label); top.append(el('small', null, atk[k][0])); box.append(top); into = box; parts.attacks.append(box);
       if (!atk[k][4]) { const now = STATS.damageOf(c.id, k); nums.push([k, number(atk[k][3] ? `Damage (${atk[k][3]})` : 'Damage', now, 0, 999), now, STATS.ownOf(c.id, k)]); }      // (some hurt nobody)
-      if (far != null) nums.push([`${k}Far`, number('Distance (Metres)', far, STATS.LEAST, STATS.mostFar(c.id, k)), far, STATS.farOwn(c.id, k)]);
-      if (atk[k][4] && far == null) box.append(el('p', 'dg-none', 'No Damage Or Distance'));
+      if (far != null) nums.push([`${k}Far`, number('Distance (Metres)', far, STATS.leastFar(c.id, k), STATS.mostFar(c.id, k)), far, STATS.farOwn(c.id, k)]);
+      if (atk[k][4] && far == null) box.append(el('p', 'dg-none', c.id === 'emissary' ? 'Her Shadows Hit 20% Harder Here. Set Them Under Shadows' : 'No Damage Or Distance'));
+    }
+    // (the owner, 13 Dec 2026) the White Emissary's four shadows, each with how hard it hits and how far it reaches
+    if (parts.shadows && STATS) for (const [k, name2, hit, , unit, note] of STATS.SHADOWS) {
+      const box = el('fieldset', 'dg-hit'), top = el('legend', null, name2), now = STATS.shadowHits(k), far = STATS.shadowFar(k); top.append(el('small', null, note)); box.append(top); into = box; parts.shadows.append(box);
+      nums.push([k, number(`Damage (${unit})`, now, 0, 999), now, hit], [`${k}Far`, number('Distance (Metres)', far, STATS.LEAST, STATS.shadowMost(k)), far, STATS.shadowFarOwn(k)]);
     }
     into = parts.stats;
     if (s) for (const [k, label] of [['health', 'Health (1 To 10)'], ['defense', 'Defense (1 To 10)'], ['speed', 'Speed (1 To 10)']]) nums.push([k, number(label, s[k], 1, 10), s[k], STATS.gameOwn(c.id)[k]]);
@@ -799,7 +804,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=128'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=129'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

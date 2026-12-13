@@ -87,6 +87,23 @@ pub struct Stats {
     pub second_far: Option<f64>,
     #[serde(rename = "powerFar", skip_serializing_if = "Option::is_none")]
     pub power_far: Option<f64>,
+    /// The White Emissary's four shadows: what a hit of each takes, and how far it reaches, in metres (the owner, 13 Dec 2026).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spear: Option<f64>,
+    #[serde(rename = "spearFar", skip_serializing_if = "Option::is_none")]
+    pub spear_far: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub great: Option<f64>,
+    #[serde(rename = "greatFar", skip_serializing_if = "Option::is_none")]
+    pub great_far: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warlock: Option<f64>,
+    #[serde(rename = "warlockFar", skip_serializing_if = "Option::is_none")]
+    pub warlock_far: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monk: Option<f64>,
+    #[serde(rename = "monkFar", skip_serializing_if = "Option::is_none")]
+    pub monk_far: Option<f64>,
     /// Out of ten.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<f64>,
@@ -120,6 +137,14 @@ impl Stats {
             basic_far: to(self.basic_far, 1.0, 60.0),
             second_far: to(self.second_far, 1.0, 60.0),
             power_far: to(self.power_far, 1.0, 60.0),
+            spear: to(self.spear, 0.0, 999.0),
+            spear_far: to(self.spear_far, 1.0, 60.0),
+            great: to(self.great, 0.0, 999.0),
+            great_far: to(self.great_far, 1.0, 60.0),
+            warlock: to(self.warlock, 0.0, 999.0),
+            warlock_far: to(self.warlock_far, 1.0, 60.0),
+            monk: to(self.monk, 0.0, 999.0),
+            monk_far: to(self.monk_far, 1.0, 60.0),
             health: to(self.health, 1.0, 10.0),
             defense: to(self.defense, 1.0, 10.0),
             speed: to(self.speed, 1.0, 10.0),
@@ -701,11 +726,12 @@ mod tests {
         assert_eq!(roster(&c).unwrap().assets.iter().find(|a| a.id == "felis").unwrap().name, "Sora Two");
         assert_eq!(of("kai1"), ("Kai Arden".into(), 1.206));
         // (release 176) what the owner sets besides: two roles at most, only the game's own, and numbers it can play with
-        let set: Person = serde_json::from_str(r#"{"id":"kaede","name":"Kaede","size":1.2,"stats":{"roles":["Mage","Mage","Wizard","Tank","Fighter"],"basic":12.34,"second":-5,"power":5000,"basicFar":12.34,"powerFar":900,"health":40,"speed":7}}"#).unwrap();
+        let set: Person = serde_json::from_str(r#"{"id":"kaede","name":"Kaede","size":1.2,"stats":{"roles":["Mage","Mage","Wizard","Tank","Fighter"],"basic":12.34,"second":-5,"power":5000,"basicFar":12.34,"powerFar":900,"spear":7.26,"monkFar":0,"health":40,"speed":7}}"#).unwrap();
         assert!(set_person(&c, "kaede", &set.clean().unwrap()).unwrap());
         let s = roster(&c).unwrap().assets[0].stats.clone();
         assert_eq!(s.roles, ["Mage", "Tank"]);
         assert_eq!((s.basic, s.second, s.power, s.health, s.defense, s.speed), (Some(12.3), Some(0.0), Some(999.0), Some(10.0), None, Some(7.0)));
+        assert_eq!((s.spear, s.monk_far, s.great), (Some(7.3), Some(1.0), None), "her shadows");
         assert_eq!((s.basic_far, s.second_far, s.power_far), (Some(12.3), None, Some(60.0)), "how far the attacks go, in metres");
         assert!(!serde_json::to_string(&new("Plain", 1.2).unwrap()).unwrap().contains("stats"), "nothing set, nothing kept");
         assert_eq!(load(&c).unwrap().assets.len(), 2, "the game's own people never end up in the library");
