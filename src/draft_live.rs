@@ -149,8 +149,9 @@ struct Match {
     picks: Vec<(u32, String)>,
     /// All have chosen: the minute before it begins, since then.
     wait: Option<Instant>,
-    /// It begins behind the loading screen, since then.
+    /// It begins behind the loading screen, since then, until everybody's arena is ready (`rd`: whose is).
     load: Option<Instant>,
+    rd: Vec<u32>,
     began: bool,
 }
 
@@ -178,6 +179,7 @@ impl Match {
         self.picks.clear();
         self.set.clear();
         (self.wait, self.load) = (None, None);
+        self.rd.clear();
     }
     /// May `k` have this character? Nobody else's, as long as there is one left that is nobody's (there are fewer characters than ten players); after that, nobody's on their own side.
     fn free(&self, k: u32, c: &str) -> bool {
@@ -229,6 +231,15 @@ impl Match {
             self.wait = Some(now); // (whoever was still to choose has left)
         }
     }
+    /// Behind the loading screen (the owner, 14 Dec 2026: "actually make sure that the arena is full ready"): it opens when everybody who is there (`there`) has said that theirs is, a few seconds
+    /// at least, so that the sides can be seen; whoever never says so doesn't keep the others for ever.
+    fn opens(&mut self, now: Instant, there: &dyn Fn(u32) -> bool) {
+        let Some(l) = self.load.filter(|_| self.began) else { return };
+        let gone = now.saturating_duration_since(l);
+        if gone >= LOAD || (gone >= LOAD_LEAST && self.mem.iter().all(|m| draft_bot::is(m.0) || self.rd.contains(&m.0) || !there(m.0))) {
+            self.load = None;
+        }
+    }
     /// What is going on, and for how many seconds more: "turn" (one by one), "all" (everybody at once), "wait", "load".
     fn phase(&self, now: Instant) -> Option<(&'static str, u64)> {
         let left = |t: Instant, long: Duration| long.saturating_sub(now.saturating_duration_since(t)).as_millis().div_ceil(1000) as u64;
@@ -255,7 +266,10 @@ const PICK: Duration = Duration::from_secs(45);
 /// One by one: each one's turn; the time after the last one; and the loading screen, the match on its way behind it.
 const TURN: Duration = Duration::from_secs(60);
 const READY: Duration = Duration::from_secs(5);
-const LOAD: Duration = Duration::from_secs(10);
+const LOAD: Duration = Duration::from_secs(75);
+const LOAD_LEAST: Duration = Duration::from_secs(5);
+/// Not heard of for so long while the others wait for them: their game was closed. (A phone that is loading may well be silent for a while.)
+const LOAD_LOST: Duration = Duration::from_secs(20);
 
 /// A match's own battle: `m12` is match 12's.
 fn match_room(r: &str) -> Option<u32> {
@@ -394,8 +408,10 @@ impl Stage {
         }
         self.matches.retain(|_, m| m.mem.iter().any(|x| !draft_bot::is(x.0)));
         let now_as: HashMap<u32, String> = self.players.values().map(|p| (p.k, p.s.c.clone())).collect();
+        let last: HashMap<u32, Instant> = self.players.values().map(|p| (p.k, p.at)).collect();
         for m in self.matches.values_mut() {
             m.check(now, &now_as);
+            m.opens(now, &|k| last.get(&k).is_some_and(|t| now.saturating_duration_since(*t) < LOAD_LOST));
         }
         // the AI players of a custom match go to its battle as who they have chosen
         for (n, m) in self.matches.iter().filter(|(_, m)| m.began && m.mode != "casual") {
@@ -451,7 +467,7 @@ impl Stage {
             "make" if kind(&a.mode).is_some() => {
                 self.leave(me);
                 self.last_match = self.last_match.wrapping_add(1);
-                self.matches.insert(self.last_match, Match { mode: a.mode.clone(), host: me, mem: vec![(me, 0)], inv: Vec::new(), pick: None, set: Vec::new(), order: Vec::new(), picks: Vec::new(), wait: None, load: None, began: false });
+                self.matches.insert(self.last_match, Match { mode: a.mode.clone(), host: me, mem: vec![(me, 0)], inv: Vec::new(), pick: None, set: Vec::new(), order: Vec::new(), picks: Vec::new(), wait: None, load: None, rd: vec![], began: false });
             }
             "join" => {
                 let Some(m) = self.matches.get(&a.n) else { return };
@@ -472,6 +488,12 @@ impl Stage {
                 }
             }
             "leave" => self.leave(me),
+            // their arena is ready
+            "ready" => {
+                if let Some(m) = self.match_of(me).and_then(|n| self.matches.get_mut(&n)).filter(|m| m.began && m.load.is_some() && !m.rd.contains(&me)) {
+                    m.rd.push(me);
+                }
+            }
             // an AI player in an empty place of that side, one at a time; and out again
             "ai" => {
                 let Some(n) = self.match_of(me) else { return };
@@ -830,7 +852,7 @@ impl Stage {
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
             let mem: Vec<Value> = m.mem.iter().filter_map(|x| of(x.0).map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "t": x.1, "ai": p.bot.is_some() }))).collect();
             json!({ "n": n, "mode": m.mode, "host": m.host, "began": m.began, "ready": m.ready(), "mem": mem, "inv": m.inv, "pick": m.phase(now).filter(|_| !m.began).map(|p| p.1), "set": m.set,
-                "phase": m.phase(now).map_or("", |p| p.0), "left": m.phase(now).map_or(0, |p| p.1), "turn": m.turn(), "order": m.order, "picks": m.picks })
+                "phase": m.phase(now).map_or("", |p| p.0), "left": m.phase(now).map_or(0, |p| p.1), "turn": m.turn(), "order": m.order, "picks": m.picks, "rd": m.rd })
         });
         let asks: Vec<Value> = self.matches.iter().filter(|(_, m)| !m.began && m.pick.is_none() && m.inv.contains(&me)).map(|(n, m)| json!({ "n": n, "mode": m.mode, "by": of(m.host).map(|p| p.name.clone()).unwrap_or_default() })).collect();
         let all: Vec<Value> = if p_want {
@@ -1043,6 +1065,10 @@ mod tests {
                 s.tick("bbb", Live { r: "lobby".into(), ..at(1.0) }.clean(), t);
             }
             assert!(s.matches[&n].began);
+            // (her arena is ready; an AI player's always is)
+            s.tick("aaa", does("ready", "", 0, 0), t);
+            s.tick("aaa", Live { r: "lobby".into(), ..at(1.0) }.clean(), t);
+            assert!(s.matches[&n].load.is_none());
             let room = if mode == "casual" { "field".to_string() } else { format!("m{n}") };
             let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 137.0, ..at(1.0) }.clean(), t).unwrap();
             assert!(a["people"].as_array().unwrap().iter().all(|p| p["y"].as_f64().unwrap() < -70.0), "{mode}: they set out from their own base");
@@ -1119,10 +1145,31 @@ mod tests {
     }
 
     #[test]
+    fn a_match_opens_when_every_arena_is_ready() {
+        let t = Instant::now();
+        let m = || Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1), (draft_bot::AI + 5, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: Some(t), rd: vec![], began: true };
+        let at = |m: &mut Match, s: u64, there: &dyn Fn(u32) -> bool| {
+            m.opens(t + Duration::from_secs(s), there);
+            m.phase(t + Duration::from_secs(s)).is_none()
+        };
+        // all ready at once: the sides are seen for five seconds
+        let mut a = m();
+        a.rd = vec![1, 2];
+        assert!(!at(&mut a, 4, &|_| true) && at(&mut a, 5, &|_| true));
+        // one is slow: the others wait; one whose game was closed isn't waited for; and nobody waits for ever
+        let mut a = m();
+        a.rd = vec![1];
+        assert!(!at(&mut a, 40, &|_| true) && at(&mut a, 41, &|k| k != 2));
+        let mut a = m();
+        a.rd = vec![1];
+        assert!(!at(&mut a, 74, &|_| true) && at(&mut a, 75, &|_| true));
+    }
+
+    #[test]
     fn any_number_of_players_may_begin() {
         let t = Instant::now();
         for (n, mem) in [(1, vec![(1, 0)]), (2, vec![(1, 0), (2, 0)]), (3, vec![(1, 0), (2, 1), (3, 0)])] {
-            let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+            let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: false };
             assert!(m.ready(), "{n}");
             m.pick = Some(t);
             m.order = m.mem.iter().map(|x| x.0).collect();
@@ -1175,13 +1222,18 @@ mod tests {
             }
         }
         let a = s.tick("aaa", at(1.0), now).unwrap();
-        assert_eq!((a["game"]["phase"].as_str(), a["game"]["left"].as_u64(), a["game"]["began"].as_bool()), (Some("load"), Some(10), Some(true)), "the loading screen, ten seconds, the battle open behind it");
-        for k in 1..=2 {
+        assert_eq!((a["game"]["phase"].as_str(), a["game"]["began"].as_bool()), (Some("load"), Some(true)), "the loading screen, the battle open behind it");
+        // Ana's arena is ready at once, Ben's a while later: both wait for his
+        s.tick("aaa", does("ready", 0, 0), now);
+        for k in 1..=12 {
             for id in ["aaa", "bbb", "ccc"] {
-                s.tick(id, at(1.0), now + Duration::from_secs(k * 5));
+                s.tick(id, at(1.0), now + Duration::from_secs(k));
             }
         }
-        let t = now + Duration::from_secs(10);
+        let t = now + Duration::from_secs(12);
+        let a = s.tick("aaa", at(1.0), t).unwrap();
+        assert_eq!((a["game"]["phase"].as_str(), a["game"]["rd"].clone()), (Some("load"), json!([1])), "Ben's isn't yet");
+        s.tick("bbb", does("ready", 0, 0), t);
         assert_eq!(s.tick("aaa", at(1.0), t).unwrap()["game"]["phase"].as_str(), Some(""), "and off it goes");
         // its battle is theirs alone
         let room = |id: &str, s: &mut Stage| s.tick(id, Live { r: "m1".into(), hits: vec![(3, 9.0), (2, 9.0)], ..at(1.0) }.clean(), t).unwrap();
@@ -1206,7 +1258,7 @@ mod tests {
         assert!(["1v1", "2v2", "3v3", "4v4", "5v5", "royale"].iter().all(|m| kind(m).is_none()) && kind("custom") == Some((5, 10)));
         for (l, r) in [(1, 0), (0, 1), (1, 1), (1, 5), (5, 1), (2, 3), (4, 2), (5, 5)] {
             let mem: Vec<(u32, u8)> = (1..=l + r).map(|k| (k, u8::from(k > l))).collect();
-            let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+            let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: false };
             assert!(m.ready(), "{l} against {r}");
             m.start(t);
             // everybody has one turn, the sides by turns as long as both have somebody left
@@ -1232,7 +1284,7 @@ mod tests {
         for (id, who) in [("aaa", 1), ("bbb", 2)] {
             s.join(id.into(), Some(who), id.into(), String::new(), t);
         }
-        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
         let on = |tt: Vec<crate::draft_titan::Blow>| Live { r: "m7".into(), tt, ..at(1.0) }.clean();
         let blow = |d: f64| vec![(0, d, 10.0, 0.0, 0.0, 0.0)];
         s.tick("bbb", on(vec![]), t).unwrap();
@@ -1255,7 +1307,7 @@ mod tests {
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
             s.join(id.into(), Some(who), id.into(), String::new(), t);
         }
-        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
         let on = |hits: Vec<(u32, f64)>| Live { r: "m7".into(), hits, ..at(1.0) }.clean();
         for id in ["bbb", "ccc", "aaa"] {
             s.tick(id, on(if id == "aaa" { vec![(2, 9.0), (3, 9.0)] } else { vec![] }), t);
@@ -1263,7 +1315,7 @@ mod tests {
         assert_eq!((s.tick("bbb", on(vec![]), t).unwrap()["hurt"].as_f64(), s.tick("ccc", on(vec![]), t).unwrap()["hurt"].as_f64()), (Some(0.0), Some(9.0)));
         // a turn that runs out: they have what they were, or else one that is free; with a side empty it is back to its lobby
         let as_ = HashMap::from([(1, "emissary".to_string()), (2, "emissary".to_string())]);
-        let mut m = Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+        let mut m = Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: false };
         m.start(t);
         m.check(t + TURN, &as_);
         assert_eq!((m.picks.clone(), m.turn()), (vec![(1, "emissary".to_string())], Some(2)));
@@ -1291,7 +1343,7 @@ mod tests {
             for k in 1..=n * 2 {
                 s.join(format!("p{k}"), Some(i64::from(k)), format!("P{k}"), String::new(), t);
             }
-            s.matches.insert(7, Match { mode: mode.into(), host: 1, mem: (1..=n * 2).map(|k| (k, u8::from(k > n))).collect(), inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+            s.matches.insert(7, Match { mode: mode.into(), host: 1, mem: (1..=n * 2).map(|k| (k, u8::from(k > n))).collect(), inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
             for k in 1..=n * 2 {
                 s.tick(&format!("p{k}"), Live { r: "m7".into(), ..at(1.0) }.clean(), t);
             }
@@ -1348,7 +1400,7 @@ mod tests {
     fn they_pick_one_by_one_left_and_right_and_nobody_the_same() {
         let t = Instant::now();
         let mem: Vec<(u32, u8)> = (1..=10).map(|k| (k, u8::from(k > 5))).collect();
-        let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+        let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: false };
         m.start(t);
         assert_eq!(m.order, [1, 6, 2, 7, 3, 8, 4, 9, 5, 10]);
         let all = crate::draft::playable();

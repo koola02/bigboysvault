@@ -27,6 +27,7 @@ export const EXTRA = [
 const HEAD = { who: 'russguy', v: 3, files: ['russguy-head.bin.gz', 'russguy-head1.webp', 'russguy-head2.webp'] };      // (static/draft-head.js)
 const STORE = 'vault-war', PEOPLE = '/static/draft-people/', BIG = /\.(glb|bin|gz)$/;      // (BIG: what the game fetches by itself; its pictures go the browser's own way)
 let FILES = {}; try { FILES = JSON.parse(document.getElementById('dg').dataset.files || '{}'); } catch (_) { /* none: everything as before */ }
+const here0 = new Set();      // (what this very visit has kept: not a sign that the game was here before)
 const pathOf = (u) => u.replace(location.origin, '').split('?')[0], keyOf = (path) => `${path}?is=${FILES[path][1]}`;
 
 // ------------------------------------------------------------------ the game's own files, from the store when they are there: in place before the game asks for anything
@@ -37,10 +38,10 @@ if (store) window.fetch = async (what, how) => {
   const u = String((what && what.url) || what).replace(location.origin, ''), path = pathOf(u); if (!BIG.test(path) || !FILES[path] || (how && how.method && how.method !== 'GET')) return real(what, how);
   let r = await inStore(u); if (r) return r;
   if (coming) { const c = coming(u); if (c && await c) { r = await inStore(u); if (r) return r; } return real(what, how); }
-  r = await real(what, how); if (r.ok) { const b = await store; if (b) { const p = b.put(keyOf(path), r.clone()).catch(() => null).finally(() => putting.delete(p)); putting.add(p); } } return r;      // (before the lobby is up: kept as it comes)
+  r = await real(what, how); if (r.ok) { const b = await store; if (b) { here0.add(keyOf(path)); const p = b.put(keyOf(path), r.clone()).catch(() => null).finally(() => putting.delete(p)); putting.add(p); } } return r;      // (before the lobby is up: kept as it comes)
 };
 
-export async function createFetch({ root, CHARS, me, place }) {
+export async function createFetch({ root, CHARS, me, place, covered = () => false }) {
   const box = await store; if (!box || !window.Worker) return null;      // (no store, or somebody saving their data: each thing comes when it is needed, as before)
   await Promise.race([Promise.allSettled([...putting]), new Promise((ok) => setTimeout(ok, 5000))]);
   // ---------------------------------------------------------------- everything there is, in the order it comes: the map, whoever is being played, the others, the shadows
@@ -52,8 +53,8 @@ export async function createFetch({ root, CHARS, me, place }) {
   const total = all.reduce((a, x) => a + x.size, 0), by = new Map(all.map((x) => [x.u, x])); if (!total) return null;
   // ---------------------------------------------------------------- what is in the store already; what an older release left there goes
   const got = (x) => { x.done = true; x.got = x.size; };
-  const keys = new Map(all.map((x) => [x.key, x])); for (const q of await box.keys()) { const k = q.url.replace(location.origin, ''), path = pathOf(k); if (keys.has(k)) got(keys.get(k)); else if (!FILES[path] || keyOf(path) !== k) box.delete(q); }
-  const left = all.filter((x) => !x.done); if (!left.length) return null;
+  const keys = new Map(all.map((x) => [x.key, x])), there = await box.keys(), before = there.some((q) => !here0.has(q.url.replace(location.origin, ''))); for (const q of there) { const k = q.url.replace(location.origin, ''), path = pathOf(k); if (keys.has(k)) got(keys.get(k)); else if (!FILES[path] || keyOf(path) !== k) box.delete(q); }
+  const left = all.filter((x) => !x.done), sum0 = left.reduce((a, x) => a + x.size, 0); if (!left.length) return null;
   const here = new Set(performance.getEntriesByType('resource').map((e) => e.name.replace(location.origin, '')));
   // ---------------------------------------------------------------- the bar
   const bar = document.createElement('div'); bar.className = 'dl-load'; bar.hidden = true; bar.innerHTML = '<span></span><b></b><i role="progressbar" aria-label="Game Download" aria-valuemin="0" aria-valuemax="100"><u></u></i>'; root.append(bar);
@@ -64,7 +65,7 @@ export async function createFetch({ root, CHARS, me, place }) {
     const t = over ? 'All Downloaded' : lost ? 'Waiting For Internet' : `Downloading ${nameOf(now.who)}`, k = `${pct}|${t}`; if (k === shown) return; shown = k;
     what.textContent = t; num.textContent = `${pct}%`; fill.style.transform = `scaleX(${pct / 100})`; track.setAttribute('aria-valuenow', pct);
   }
-  const look = () => { bar.hidden = place() !== 'lobby'; }, answer = (u, ok) => { const a = asked.get(u); if (a) { asked.delete(u); a.ok(ok); } };
+  const look = () => { bar.hidden = place() !== 'lobby' || covered(); }, answer = (u, ok) => { const a = asked.get(u); if (a) { asked.delete(u); a.ok(ok); } };
   const work = new Worker('/static/draft-fetch-worker.js?v=201');
   function stop() { over = true; coming = null; work.terminate(); for (const u of [...asked.keys()]) answer(u, false); }
   function finish() { stop(); draw(); setTimeout(() => { bar.classList.add('bye'); setTimeout(() => bar.remove(), 500); }, 2500); }
@@ -80,5 +81,6 @@ export async function createFetch({ root, CHARS, me, place }) {
   // where the player is: nothing new is begun in a battle
   const where = () => { if (!over) work.postMessage({ going: place() === 'lobby' }); look(); };
   draw(); work.postMessage({ list: left.map((x) => x.u), keys: Object.fromEntries(left.map((x) => [x.u, x.key])), here: left.filter((x) => here.has(x.u) || !BIG.test(pathOf(x.u))).map((x) => x.u) }); where();
-  return { where, state: () => ({ pct, over, lost, all: all.map((x) => [x.u, x.size, x.got, x.done]) }) };
+  // (`got`, `sum`: of what had to come this time; `who`: whose each file is, and whether it is here; `before`: something of the game was on this device already)
+  return { where, before, state: () => ({ pct, over, lost, sum: sum0, got: left.reduce((a, x) => a + (x.done ? x.size : Math.min(x.got, x.size)), 0), now: nameOf(now.who), who: all.map((x) => [x.who, x.done]), all: all.map((x) => [x.u, x.size, x.got, x.done]) }) };
 }

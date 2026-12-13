@@ -754,8 +754,8 @@ export function start(ctx) {
     if (p.pics.length) return false;
     p.fit = 1; const done = () => { p.fit = 2; }; renderer.compileAsync(p.root, camera, scene).then(done, done); return false;
   }
-  function showOthers(list) {
-    busyPic = false;
+  let listed = []; function showOthers(list) {
+    busyPic = false; listed = list;
     const d = (o) => Math.hypot(o.e.x - P.x, o.e.y - P.y), near = [...list].sort((a, b) => d(a) - d(b)).slice(0, NEAR), here = new Set(near.map((o) => o.k));
     for (const o of list) o.shown = false;
     for (const [k, p] of crowd) if (!here.has(k)) { away(p); crowd.delete(k); }
@@ -774,6 +774,19 @@ export function start(ctx) {
       if (o.e.c.id === 'emissary') { fetchShades(); if (slim && !p.called) { p.called = true; slim.again(/shade_/, renderer); } } shades.follow(p, o.k, inLobby ? [] : o.sh || []);
       o.shown = p.done && !!p.root.parent;
     }
+  }
+  // (the owner, 14 Dec 2026: "make sure that the arena is full ready") everybody near who should be here (`many`, with the player), their pictures and shadows; all of the place handed to the graphics card, seen or not;
+  // and then the game running smoothly. `most`: not longer than this for anybody who doesn't come
+  let beats = [], beaten = 0; async function settled(say = () => {}, { many = 1, most = 20000 } = {}) {
+    const t0 = performance.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), late = (ms) => performance.now() - t0 > ms;
+    for (;;) {
+      const p = people[0], me = !!p && p.c === P.c && p.done && whole(p), near = listed.slice().sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y)).slice(0, NEAR), all = Math.max(near.length, Math.min(many - 1, NEAR)), n = near.filter((o) => { const q = crowd.get(o.k); return q && q.c === o.e.c && q.done && q.root.parent; }).length;
+      say(0.6 * ((me ? 1 : 0) + n) / (1 + all), n < all ? 'Waiting For Players' : ''); if ((me && n >= all) || late(most)) break; await wait(80);
+    }
+    if ([people[0], ...crowd.values()].some((p) => p && p.c.id === 'emissary')) await Promise.race([fetchShades(), wait(8000)]); say(0.7, '');
+    // (drawn once, whichever way the camera looks: nothing is handed over for the first time in the middle of a fight)
+    try { await Promise.race([renderer.compileAsync(scene, camera), wait(6000)]); const off = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isLine || o.isPoints) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } }); try { renderer.render(scene, camera); } finally { for (const o of off) o.frustumCulled = true; } } catch (err) { console.error(err); }
+    say(0.85, ''); beats = []; const t1 = performance.now(); while (performance.now() - t1 < 5000) { await wait(60); const l = beats.slice(-12); if (l.length === 12 && l.every((d) => d < 50)) break; say(0.85 + 0.14 * Math.min(1, (performance.now() - t1) / 2500), ''); } say(1, '');
   }
   // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays
   const isNow = (p) => p && p.c === P.c && p.size === P.c.size;
@@ -864,6 +877,7 @@ export function start(ctx) {
   let guarding = null; function guardOf() { if (!guarding && floor3 && floor3.bases.on) guarding = createGuard({ THREE, scene: meadow, bases: floor3.bases.all, camera, W, noise: (n, x, y, v) => { const s = ctx.sound(); if (s) s.at(n, x, y, v); } }); return guarding; }
   function resize(w, h) { renderer.setSize(w, h); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix(); }
   function frame(dt) {
+    { const t = performance.now(); beats.push(t - beaten); beaten = t; if (beats.length > 60) beats.shift(); }
     if (held.has('q') && !rig.indoor) rig.turn(dt * 1.8 * ((opt && opt.camSens) || 1));
     if (held.has('e') && !rig.indoor) rig.turn(-dt * 1.8 * ((opt && opt.camSens) || 1));
     view = rig.update(dt, null); filmed(dt); if (inLobby) { camera.updateMatrixWorld(); cone.setFromProjectionMatrix(coneM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
@@ -978,5 +992,6 @@ export function start(ctx) {
     sendShade: () => { const p = people[0]; if (!p) return false; findMark('second'); return !mark.out && shades.send(p, { x: mark.foot.x, y: mark.foot.z }); }, shadeOut: () => !!people[0] && shades.called(people[0]), shadeKind: () => (people[0] ? shades.kind(people[0]) : -1), canSwap: () => !!people[0] && shades.canSwap(people[0]), canSend: () => !!people[0] && shades.canSend(people[0]), swapShade: () => (people[0] ? shades.swap(people[0]) : null), allOut: () => !!people[0] && shades.strong(people[0]), shadeWire: () => (people[0] ? shades.wire(people[0]) : []), shadeHurt: (i, d) => { if (people[0]) shades.hurt(people[0], i, d); },
     titans: () => titans, titanAt: (q) => { const h = q.high || { x: q.e.x, y: q.e.z + q.e.c.size, z: q.e.y }; pv.set(h.x, h.y + 0.16, h.z).project(camera); if (pv.z >= 1 || Math.abs(pv.x) > 1.1 || pv.y < -1.05) return null; const x = (pv.x + 1) / 2; return [x, Math.max(Math.abs(x - 0.5) < 0.13 ? 0.155 : 0.055, (1 - pv.y) / 2)]; },      /* (always over its head; up close, when its head is over the top of the picture, as high as there is room, under the player's own health) */ titanList: () => titans.list().map((q) => ({ k: q.k, e: q.e, u: q.u, name: q.K.name, big: q.B, high: q.felt ? q.high : null })), titanHurt: (k, d, slow, away) => titans.hurt(k, d, slow, away),
     shadeList: () => shades.all().filter((s) => s.p.done && s.p.root.parent).map((s) => ({ k: s.by === people[0] ? `s0_${s.kind}` : s.k, name: s.S.name, e: s.e, u: s, side: s.by === people[0] || sideOf(s.by) === 'mate' ? 'mate' : 'foe' })), shadesInfo: () => shades.count(),
-    retry: () => { if (next) { drop(next); next = null; } }, enter, lobbyOn: () => inLobby, hideMe: (v) => { hidden = !!v; if (people[0]) people[0].root.visible = !hidden; }, worldReady: Promise.all([Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), enter(ctx.place)]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
+    retry: () => { if (next) { drop(next); next = null; } }, enter, settled, lobbyOn: () => inLobby, // (on a computer, before the lobby opens: the battle map too, so that nothing of it is unpacked while somebody walks about)
+    early: () => (NEAR === 5 ? Promise.resolve() : (hurry = true, Promise.race([Promise.all([openField(), titans ? everybody() : null]), new Promise((ok) => setTimeout(ok, 40000))]).catch((err) => console.error(err)))), hideMe: (v) => { hidden = !!v; if (people[0]) people[0].root.visible = !hidden; }, worldReady: Promise.all([Promise.race([firstReady, new Promise((ok) => setTimeout(ok, 15000))]), enter(ctx.place)]), people: () => people.map((p) => ({ id: p.c.id, size: p.size, model: !!p.model, sprite: !!p.sprite })), grass: () => (grass ? { on: grass.on, tris: grass.count() } : null), drawInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 }

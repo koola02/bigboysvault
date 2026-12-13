@@ -700,13 +700,14 @@
   function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); if (inLobby()) $('dgRetreat').hidden = true; lookEl.hidden = !inLobby(); showShades(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : inMatch() ? (ui ? ui.label() : 'Match') : 'Casual Match'; }
   // to another place: the lobby or a game
   async function go(where) {
-    if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui && !ui.versus()) { ui.shut(); ui.wait(true); } closeMenu();      /* (a match's loading screen stays until its time is up) */ opt.match = /^m/.test(where); closeEmos(); stopHeal(); if (war) war.quit();
-    await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (ui) ui.wait(false); return; }
+    if (!view3d || worldLoading || where === place) return; worldLoading = true; $('dgHint').hidden = true; const own = ui && ui.versus(); if (!own) { if (ui) ui.shut(); if (boot) boot.open(where === 'lobby' ? 'Game Lobby' : 'Casual Match', where === 'lobby' ? 'Opening The Lobby' : 'Loading The Arena'); } const far = (f, text) => { if (own) ui.far(f, text); else if (boot) boot.step(f, text || (where === 'lobby' ? 'Opening The Lobby' : 'Loading The Arena')); }; closeMenu();      /* (a match's loading screen stays until its time is up) */ opt.match = /^m/.test(where); closeEmos(); stopHeal(); if (war) war.quit();
+    await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (boot) boot.close(); return; }
     endOmni(); endVolt(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
     const home = where === 'lobby' || (sp && !sp.sides) ? null : view3d.spot(sp ? sp.t : 0, sp ? sp.i : Math.floor(Math.random() * 5));      // (13 Dec 2026) each side sets out from its own base; the casual game's teams: onWar
     const a = where === 'lobby' ? LOBBY_AT : home || [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = home ? home[2] : !sp ? -Math.PI / 2 : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false });
     for (const m of [tags, bars]) { for (const x of m.values()) x.remove(); m.clear(); }
-    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); camp = 0; if (net) net.moved(); if (where === 'field' && net && war) { const t0 = performance.now(); while (war.side() == null && performance.now() - t0 < 1500) await new Promise((ok) => setTimeout(ok, 40)); }      /* (which team: known before the screen opens) */ if (ui) { ui.place(where); ui.wait(false); } worldLoading = false; if (more) more.where();
+    askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); camp = 0; if (net) net.moved(); if (where === 'field' && net && war) { const t0 = performance.now(); while (war.side() == null && performance.now() - t0 < 1500) await new Promise((ok) => setTimeout(ok, 40)); }      /* (which team: known before the screen opens) */ if (ui) ui.place(where);
+    /* (the owner, 14 Dec 2026: "make sure that the arena is full ready") everybody in it, their pictures, and the game running smoothly: only then does the screen open */ far(0.6); await view3d.settled((f, text) => far(0.6 + 0.4 * f, text), { many: where !== 'lobby' && inMatch() && ui ? ui.many() : 1, most: inMatch() ? 40000 : 12000 }).catch((err) => console.error(err)); keys.clear(); jumpQueued = false; askFor = 0; worldLoading = false; if (boot && !own) boot.close(); if (more) more.where();
   }
   function onShow(c, greets, names, can, power) {
     document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); document.querySelector('.dg-btns').classList.toggle('yuna', c.id === 'yuna'); document.querySelector('.dg-btns').classList.toggle('emissary', c.id === 'emissary'); document.querySelector('.dg-btns').classList.toggle('volt', c.id === 'ray'); P.orbs = 0; P.charge = P.beam = null; P.cast = null; powerGo = 0; if (skillGo) { skillGo = 0; showSkill(); } showWait(); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
@@ -858,15 +859,16 @@
     let n = 0; try { n = +sessionStorage.getItem('dgTries') || 0; } catch (_) { n = 9; } const c = document.createElement('canvas'), can3d = !!(c.getContext('webgl2'));
     if (n < 4) { try { sessionStorage.setItem('dgTries', String(n + 1)); } catch (_) { /* no matter */ } hint.hidden = false; hint.textContent = 'Getting The Game Ready. One Moment'; // (a file once kept wrong, as when the site was just changing over, would be used again at every reload, for a year: all of them are fetched anew first)
       Promise.race([missing(ROOT3, 'reload'), new Promise((ok) => setTimeout(ok, 25000))]).then(() => setTimeout(() => location.reload(), [300, 3000, 7000, 14000][n])); return; }
-    hint.hidden = true; $('dgFailT').textContent = can3d ? 'The Game Didn\'t Load. Check Your Internet, Then Try Again' : '3D Is Turned Off In This Browser. Close Other Tabs Or Apps, Then Try Again'; $('dgFail').dataset.why = String((err && err.message) || err).slice(0, 200); $('dgFail').hidden = false; if (window.__safe) window.__safe.cant($('dgFail').dataset.why);
+    $('dgBoot').hidden = true; hint.hidden = true; $('dgFailT').textContent = can3d ? 'The Game Didn\'t Load. Check Your Internet, Then Try Again' : '3D Is Turned Off In This Browser. Close Other Tabs Or Apps, Then Try Again'; $('dgFail').dataset.why = String((err && err.message) || err).slice(0, 200); $('dgFail').hidden = false; if (window.__safe) window.__safe.cant($('dgFail').dataset.why);
     // (and why, small, so that a picture of the screen says it)
     let w = $('dgFail').querySelector('small'); if (!w) { w = el('small', 'dg-why'); $('dgFail').append(w); } w.textContent = $('dgFail').dataset.why; missing(ROOT3).then((b) => { if (b.length) w.textContent = `Didn't Come: ${b.slice(0, 4).join(', ')}`; });
   }
+  let boot = null;      // (the loading screen: static/draft-boot.js)
   async function start3d() {
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=209').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import(ROOT3), import('/static/draft-fetch.js?v=210').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ npc: NPC, bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, onDrain: (h) => { P.hp = Math.max(0, Math.min(P.hp, h)); P.hurtT = 0; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => sideOf(k), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { console.error(err); cantStart(hint, err); return; }
@@ -875,13 +877,16 @@
     const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; worldLoading = true;
     hint.textContent = 'Loading';
     await view3d.worldReady;
-    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } else { const h = view3d.spot(0, Math.floor(Math.random() * 5)); [P.x, P.y, P.face] = h; land(); view3d.cam.yaw = -Math.PI / 2 - P.face; } startTogether(); if (!inLobby()) startEnemy(); if (ui) { ui.place(place); ui.wait(false); } getMore(); setTimeout(tidy, 25000);
+    hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } else { const h = view3d.spot(0, Math.floor(Math.random() * 5)); [P.x, P.y, P.face] = h; land(); view3d.cam.yaw = -Math.PI / 2 - P.face; } startTogether(); if (!inLobby()) startEnemy(); if (ui) ui.place(place);
+    // (the owner, 14 Dec 2026: "a loading screen before the lobby to ensure that everything has been loaded in the game first") every file of it on this device, then the lobby, running smoothly: only then does it open
+    const m = await getMore(); if (boot) { if (inLobby()) { await boot.files(m); await view3d.early(); } await view3d.settled((f) => boot.step(f, 'Getting The Lobby Ready'), { most: 12000 }).catch((err) => console.error(err)); host.style.visibility = ''; boot.close(); if (more) more.where(); } host.style.visibility = ''; worldLoading = false; setTimeout(tidy, 25000);
+    /* (asks the phone to keep the game's files; Firefox would put a question to the player) */ try { if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist(); } catch (_) { /* as it is */ }
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
   // (12 Dec 2026) everything else the game may need, fetched quietly while they are in the lobby, with a bar that says how far it is: static/draft-fetch.js
   let more = null, fetcher = null;
-  function getMore() { if (fetcher) fetcher.createFetch({ root: dgEl, CHARS, me: () => me, place: () => place }).then((m) => { more = m; if (m) m.where(); }).catch((err) => console.error(err)); }
+  async function getMore() { try { more = fetcher ? await fetcher.createFetch({ root: dgEl, CHARS, me: () => me, place: () => place, covered: () => !!boot && boot.on }) : null; if (more) more.where(); } catch (err) { console.error(err); } return more; }
 
   // ------------------------------------------------------------------ the loop
   let last = performance.now(), worldLoading = false, warBad = false;
@@ -894,13 +899,13 @@
   showWho();
   void me.img;   // the one being played; the rest come when they are picked
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
-  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), ]).then(() => {
+  Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), import('/static/draft-boot.js?v=201').then((m) => { boot = m.createBoot({ box: $('dgBoot'), CHARS }); boot.starting(); }).catch((err) => { console.error(err); $('dgBoot').hidden = true; })]).then(() => {
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
   import('/static/draft-lobby-ui.js?v=209').then((m) => {
-    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
+    ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   let surrender = null; const goHome = () => { if (inMatch() && ui) ui.leave(); go('lobby'); };
   import('/static/draft-surrender.js?v=201').then((m) => {
@@ -915,5 +920,6 @@
   import('/static/draft-war.js?v=209').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
-  window.__dg = { get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
+    foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

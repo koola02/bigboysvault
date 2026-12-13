@@ -25,11 +25,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, show, say, act, settings, hideMe }) {
   const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
-  const win = el('<div class="dl" role="dialog" aria-modal="true" aria-label="Game Lobby" tabindex="-1" hidden></div>'), cover = el('<div class="dl-wait" hidden><b>LOADING</b><i></i></div>'), chat = el(`<div class="dl-chat" hidden>
+  const win = el('<div class="dl" role="dialog" aria-modal="true" aria-label="Game Lobby" tabindex="-1" hidden></div>'), chat = el(`<div class="dl-chat" hidden>
     <button type="button" class="dl-chat-b" aria-expanded="false" aria-label="Public Chat">${TALK}<span>CHAT</span><em hidden></em></button>
     <div class="dl-chat-in" hidden><div class="dl-chat-top"><b>PUBLIC CHAT</b><span></span><button type="button" class="dl-x" aria-label="Close Chat">✕</button></div><div class="dl-chat-list" role="log" aria-live="polite"><p>No Messages Yet. Say Hi!</p></div>
     <form><input type="text" maxlength="160" autocomplete="off" enterkeyhint="send" placeholder="Say Something" aria-label="Your Message"><button type="submit">SEND</button></form></div></div>`), toast = el('<div class="dl-toast" role="status" hidden></div>'), asked = el('<div class="dl-ask" role="alertdialog" aria-label="Invitation" hidden></div>');
-  root.append(win, chat, toast, asked, cover);
+  root.append(win, chat, toast, asked);
   // (the owner, 13 Dec 2026: "Game menu in the lobby should separate from the yellow menu ... at the low right above the existing button there. Then chat icon is right above the directional button on the left side") the games have a
   // button of their own, over the one that turns the camera; the yellow Menu is the player's own window (`mine`)
   const gameB = el(`<button type="button" class="dl-game-b" aria-haspopup="dialog" hidden>${PAD}<span>GAME MENU</span></button>`); (root.querySelector('.dg-btns') || root).append(gameB); gameB.addEventListener('click', () => open()); for (const ev of ['contextmenu']) gameB.addEventListener(ev, (e) => e.preventDefault());
@@ -95,7 +95,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   // it's no longer available for pick. 60 secs each picking. Once picking is done another 60 secs"): the two sides at the edges, the characters between them; the server says whose turn it is and who has what
   const has = (g, k) => { const x = (g.picks || []).find((p) => p[0] === k); return x ? x[1] : ''; }, sideOf = (g, k) => (g.mem.find((x) => x.k === k) || {}).t;
   const free = (g, id) => { const by = (c) => g.picks.filter((p) => p[1] === c).map((p) => p[0]); return !by(id).length || (FIGHT().every((c) => by(c.id).length) && !by(id).some((k) => sideOf(g, k) === sideOf(g, news.k))); };
-  const card = (c, n = '') => `<div class="dl-hc" style="--m:${HUE[c.id] || '#9ff4ff'}"><span>${face(c)}</span><div><b>${esc(c.name.toUpperCase())}</b><i></i><small>${esc(role(c).split(' / ')[0].toUpperCase())}</small></div>${n ? `<em>${esc(n)}</em>` : ''}</div>`;
+  const card = (c, n = '', k = 0) => `<div class="dl-hc" ${k ? `data-k="${k}"` : ''} style="--m:${HUE[c.id] || '#9ff4ff'}"><span>${face(c)}</span><div><b>${esc(c.name.toUpperCase())}</b><i></i><small>${esc(role(c).split(' / ')[0].toUpperCase())}</small></div>${n ? `<em>${esc(n)}</em>` : ''}</div>`;
   function draft(g, M) {
     const over = g.phase === 'wait', my = has(g, news.k), turn = g.mem.find((x) => x.k === g.turn), mineNow = !!turn && turn.k === news.k, c = look && free(g, look.id) ? look : !my && free(g, me().id) ? me() : null, next = g.order.filter((k) => !has(g, k) && k !== g.turn);
     const seats = (t) => `<div class="dl-team ${t ? 'red' : 'blu'}">${g.mem.filter((x) => x.t === t).sort((a, b) => g.order.indexOf(a.k) - g.order.indexOf(b.k)).map((x) => { const id = has(g, x.k), now = x.k === g.turn; return `<div class="dl-seat ${now ? 'now' : ''} ${id ? 'ok' : ''} ${x.k === news.k ? 'me' : ''}" style="--m:${HUE[id] || '#7fb6c8'}"><span>${id ? face(byId(id)) : '?'}</span><div><b>${esc(x.n || 'Player')}</b><small>${id ? esc(byId(id).name) : now ? 'Picking' : next[0] === x.k ? 'Next' : 'Waiting'}</small></div></div>`; }).join('')}</div>`;
@@ -104,24 +104,29 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     <main class="dl-draft">${seats(0)}<div class="dl-mid">${over ? `<h2>THE MATCH BEGINS SOON</h2><div class="dl-own1">${card(byId(my))}${attacks(byId(my))}</div>` : `<h2 class="${mineNow ? 'you' : ''}">${mineNow ? 'YOUR TURN' : `${esc((turn && turn.n) || 'Player')} IS PICKING`}</h2><div class="dl-cells">${cells}</div><button type="button" class="dl-gold ${mineNow && c ? '' : 'off'}" data-take>${my ? 'PICKED' : mineNow ? (c ? `PICK ${esc(c.name.toUpperCase())}` : 'CHOOSE ONE') : 'WAIT FOR YOUR TURN'}</button>`}</div>${seats(1)}</main>`;
   }
   // ---------------------------------------------------------------- the match's loading screen, side against side, ten seconds ("Match screen shows team vs team pick. Like this in the picture": the cards that hang in the lobby), the battle loaded behind it
-  let heading = false, shown = null;
+  let heading = false, shown = null, mineFar = 0, mineSay = '';
   function versus() {
-    const g = shown; if (!g) return ''; const M = MODES[g.mode] || MODES.custom, cs = (l) => l.map((x) => card(byId(has(g, x.k) || (x.k === news.k ? me().id : x.c)), x.n || 'Player')).join('');
+    const g = shown; if (!g) return ''; const M = MODES[g.mode] || MODES.custom, cs = (l) => l.map((x) => card(byId(has(g, x.k) || (x.k === news.k ? me().id : x.c)), x.n || 'Player', x.k)).join('');
     const side = (t) => { const l = g.mem.filter((x) => x.t === t).sort((a, b) => g.order.indexOf(a.k) - g.order.indexOf(b.k)); return `<section class="dl-holo ${t ? 'red' : 'blu'} n${l.length}">${cs(l)}</section>`; };
     const two = M[1] && g.mem.some((x) => x.t) && g.mem.some((x) => !x.t);      // (nobody on the other side: no empty frame for them)
     return `<main class="dl-versus ${two ? '' : 'all'}"><h1>${M[0]}</h1>${two ? `${side(0)}<i class="dl-vsm">VS</i>${side(1)}` : `<section class="dl-holo ${M[1] && g.mem[0].t ? 'red' : 'blu'} ${g.mem.length < 3 ? `n${g.mem.length}` : 'nall'}">${cs(g.mem)}</section>`}<footer><b>LOADING</b><u><i></i></u></footer></main>`;
   }
   async function toBattle(g, to) {
-    heading = true; shown = g; ends = performance.now() + g.left * 1000; open('versus');
-    try { await go(to); } catch (err) { console.error(err); } heading = false; if (place() !== to) { shut(); tell('The Battle Didn\'t Load'); }
+    heading = true; shown = g; mineFar = 0.02; mineSay = ''; ends = performance.now() + (g.left + 8) * 1000; open('versus');
+    try { await go(to); } catch (err) { console.error(err); } heading = false; mineFar = 1; if (place() === to) act({ do: 'ready' }); if (place() !== to) { shut(); tell('The Battle Didn\'t Load'); }
   }
   function pick() {
     const g = game(); if (!g) return ''; const M = MODES[g.mode]; if (g.phase === 'turn' || g.phase === 'wait') return draft(g, M); const set = new Set(g.set), sure = set.has(news.k);
     return `<header class="dl-h"><h1>CHARACTER SELECTION</h1><small>${M[0]}</small><span class="sp"></span><b class="dl-clock">0:45</b><span class="sp"></span><span class="dl-live">${set.size} / ${g.mem.length} READY</span></header>${body(`<button type="button" class="dl-gold ${sure ? 'off' : ''}" data-set>${sure ? 'READY' : 'CONFIRM CHARACTER'}</button>`, `<div class="dl-crew">${g.mem.map((x) => `<span class="${set.has(x.k) ? 'ok' : ''} ${M[1] ? (x.t ? 'red' : 'blu') : ''}" title="${esc(x.n)}">${face(x.k === news.k ? me() : byId(x.c))}</span>`).join('')}</div>`)}`;
   }
-  const clock = () => Math.max(0, Math.ceil((ends - performance.now()) / 1000)), said = () => { const n = clock(); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+  let peeking = false; const clock = () => Math.max(0, Math.ceil((ends - performance.now()) / 1000)), said = () => { const n = clock(); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
   setInterval(() => { const c = screen === 'pick' && win.querySelector('.dl-clock'); if (c) { c.textContent = said(); c.classList.toggle('hot', clock() <= 10); }
-    if (screen === 'versus') { const left = (ends - performance.now()) / 1000, bar = win.querySelector('.dl-versus u i'); if (bar) bar.style.transform = `scaleX(${Math.min(heading ? 0.94 : 1, Math.max(0.03, 1 - left / 10)).toFixed(3)})`; if (left <= 0 && !heading) shut(); } }, 200);
+    if (screen === 'versus') { const g = game(), on = g && g.began && g.phase === 'load', bar = win.querySelector('.dl-versus u i'), b = win.querySelector('.dl-versus footer b');
+      // (the owner, 14 Dec 2026: "make sure that the arena is full ready") it opens when everybody's is: the server says so; never later than its own end
+      const rd = new Set(on ? g.rd || [] : []), slow = on ? g.mem.filter((x) => !x.ai && x.k !== news.k && !rd.has(x.k)) : [];
+      if (bar) bar.style.transform = `scaleX(${Math.max(0.03, mineFar).toFixed(3)})`; if (b) { const t = mineFar < 1 ? `LOADING ${Math.floor(mineFar * 100)}%` : slow.length ? `WAITING FOR ${slow.length > 1 ? `${slow.length} PLAYERS` : esc(String(slow[0].n || 'A PLAYER').toUpperCase())}` : 'READY'; if (b.innerHTML !== t) b.innerHTML = t; }
+      for (const e of win.querySelectorAll('.dl-hc[data-k]')) e.classList.toggle('not', +e.dataset.k === news.k ? mineFar < 1 : slow.some((x) => x.k === +e.dataset.k));
+      if (!heading && !peeking && (!on || performance.now() > ends)) shut(); } }, 200);
   const SCREENS = { games, chars, match, pick, mine, versus };
   function draw() {
     const was = win.querySelector('.dl-list'), top = was ? was.scrollTop : 0; win.className = `dl s-${screen} ${dims[1] > dims[0] ? 'tall' : ''}`; win.innerHTML = SCREENS[screen](); const l = win.querySelector('.dl-list'); if (l) l.scrollTop = top; live();
@@ -192,13 +197,14 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   let touch = false;
   function resize(w, h, coarse) { dims = [w, h]; touch = coarse; root.style.setProperty('--u', `${(h > w ? w / 800 : Math.min(h / 640, w / 1380)).toFixed(4)}px`); if (screen) win.classList.toggle('tall', h > w); chat.classList.toggle('short', h <= 480); }
   return {
-    open, close: () => { if (screen === 'versus') return; if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { shown = g; heading = true; ends = performance.now() + 10000; open('versus'); setTimeout(() => { heading = false; }, 9000); },      // (peek: to look at the loading screen by itself)
+    open, close: () => { if (screen === 'versus') return; if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { shown = g; peeking = true; mineFar = 0.6; ends = performance.now() + 10000; open('versus'); setTimeout(() => { peeking = false; }, 9000); },      // (peek: to look at the loading screen by itself)
     isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
     // on the same side in a match's battle: 'mate', 'foe', or neither
     side(k) { const g = news.game; if (!g || !g.began || !/^m/.test(place())) return ''; const a = g.mem.find((x) => x.k === news.k), b = g.mem.find((x) => x.k === k); return !a || !b ? '' : MODES[g.mode][1] && a.t === b.t ? 'mate' : 'foe'; },
     spot() { const g = news.game, i = g ? g.mem.findIndex((x) => x.k === news.k) : 0; return g && i >= 0 ? { t: g.mem[i].t, i: MODES[g.mode][1] ? g.mem.filter((x) => x.t === g.mem[i].t).findIndex((x) => x.k === news.k) : i, of: g.mem.length, sides: MODES[g.mode][1] } : null; },
     label() { const g = news.game; return g && MODES[g.mode] ? MODES[g.mode][0] : 'MATCH'; },
     mine: () => open('mine'), place(p) { gameB.hidden = chat.hidden = p !== 'lobby'; if (p === 'lobby') setChat(!touch && dims[0] >= 1000); else setChat(false); },
-    wait(v) { cover.hidden = !v; },
+    // the match's loading screen: how far this player's own arena is; and how many are in it
+    far(f, text) { mineFar = f; mineSay = text || ''; }, many: () => (news.game ? news.game.mem.length : 1),
   };
 }
