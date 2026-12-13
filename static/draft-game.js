@@ -644,7 +644,7 @@
         if (!r.ok || !j.ok) throw new Error(j.error || 'That could not be saved. Please try again.');
         const k = j.size / c.size; c.name = j.name; c.size = j.size; if (c.model) { c.stride *= k; c.runStride *= k; }
         c.asset.stats = j.stats || {}; if (STATS) STATS.apply(c.id, c.asset.stats);
-        if (c === me) $('dgWho').textContent = c.name;
+        if (c === me) showWho();
         if (view3d) view3d.refresh();
         if (editing === c) showChars(c);
       } catch (x) { err.textContent = x instanceof TypeError ? 'No connection. Please try again.' : x.message; err.hidden = false; yes.disabled = false; }
@@ -677,7 +677,7 @@
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
     const out = el('form'); out.method = 'post'; out.action = '/signout'; const ob = el('button', 'dg-back', 'Sign Out'); ob.type = 'submit'; ob.style.border = '0'; out.append(ob); op.append(out);      // (release 174)
   }
-  function openMenu() { if (inLobby() && ui) { ui.open(); return; } openOld(); }
+  function openMenu() { if (inLobby() && ui) { ui.mine(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
   function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
@@ -708,7 +708,7 @@
     document.querySelector('.dg-btns').classList.toggle('kaede', c.id === 'kaede'); document.querySelector('.dg-btns').classList.toggle('reaper', c.id === 'reaper'); document.querySelector('.dg-btns').classList.toggle('felis', c.id === 'felis'); P.pounce = null; document.querySelector('.dg-btns').classList.toggle('swords', c.id === 'russguy'); document.querySelector('.dg-btns').classList.toggle('sun', c.id === 'taurion'); document.querySelector('.dg-btns').classList.toggle('yuna', c.id === 'yuna'); document.querySelector('.dg-btns').classList.toggle('emissary', c.id === 'emissary'); document.querySelector('.dg-btns').classList.toggle('volt', c.id === 'ray'); P.orbs = 0; P.charge = P.beam = null; P.cast = null; powerGo = 0; if (skillGo) { skillGo = 0; showSkill(); } showWait(); { const b = $('dgEmo'), k = c.id === 'kaede'; b.classList.toggle('kaede', k); b.style.backgroundImage = !k && c.face ? `url(${c.face})` : ''; }      // (release 115) the buttons show the character
     // (release 125) the samurai has his own sword in his hand: three cuts that follow on from one another; (release 134) and his power
     cuts = power === 'cuts'; P.slam = P.hop = P.step = P.lunge = P.iai = null; P.commit = 0; P.poise = false; letGo = 0; canFight = !!power; arms(); cutN = 0; mode = 'basic'; showArms(); askFor = 0; P.busy = 0;
-    $('dgWho').textContent = c.name; $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
+    showWho(); $('dgFail').hidden = true; greetKeys = greets || []; closeEmos();
     const box = $('dgEmoGrid'); box.textContent = '';
     const list = greetKeys.map((g) => [g, g[0].toUpperCase() + g.slice(1), GREET_FACE[g]]).concat((names || []).filter((n) => FEELS[n] && can(n)).map((n) => [n, FEELS[n], n]));
     arms();      // (release 158, the owner: "Remove the emoji button"; release 170, the lobby's too: "remove the emotion")
@@ -719,6 +719,9 @@
       b.append(pic, el('span', 'dg-emo-t', label)); b.addEventListener('click', () => { closeEmos(); emote(id); }); box.append(b);
     }
   }
+  // (the owner, 13 Dec 2026: "instead of characters name, players in game name would appear. Characters name only if npc") whoever is played goes by the player's own name (the server's: src/game_profile.rs); the
+  // character's stands there only until that has come. Nobody's characters (the practice enemy, the one to heal, the shadows, the titans) go by theirs
+  let myName = ''; function showWho() { $('dgWho').textContent = myName || me.name; }
   function closeEmos() { $('dgEmos').hidden = true; $('dgEmo').setAttribute('aria-expanded', 'false'); }
   $('dgEmo').addEventListener('click', () => { const open = $('dgEmos').hidden; $('dgEmos').hidden = !open; $('dgEmo').setAttribute('aria-expanded', String(open)); $('dgEmo').blur(); });
   $('dgEmoDone').addEventListener('click', closeEmos);
@@ -729,7 +732,7 @@
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
     import('/static/draft-net.js?v=16').then((m) => {
-      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -798,8 +801,8 @@
     if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
     mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
     const t = view3d.target(); if (t) stepFoe(t, dt); if (t) bar('target', foe, view3d.over(t), t, dt);
-    const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', 'Teammate', m, at, 'mate'); }
-    const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', 'Enemy', q.e, at, 'foe'); }
+    const m = view3d.mate(); if (m) { stepPal(dt); const at = view3d.over(m); bar('mate', pal, at, m, dt); tagOf('mate', m.c.name, m, at, 'mate'); }
+    const q = view3d.enemy(); if (q && q.done) { const at = view3d.over(q.e); bar('enemy', enemy.st, at, q.e, dt); tagOf('enemy', q.e.c.name, q.e, at, 'foe'); }
     // the mark everything flies at, while something that flies is in hand
     opt.hands = padId != null || atk.id != null; const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
     opt.part = holds === 'power' || (mode === 'power' && askFor > 0) || (P.c.id === 'ray' && hot()) ? 'power' : holds === 'skill' || (mode === 'skill' && askFor > 0) || P.orbs || (view3d && view3d.lasing()) ? 'second' : 'basic';      // whose distance the mark goes by
@@ -858,7 +861,7 @@
     if (view3d) { stepShades(); stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
     requestAnimationFrame(loop);
   }
-  $('dgWho').textContent = me.name;
+  showWho();
   void me.img;   // the one being played; the rest come when they are picked
   const waits = [...pics.values()].map((im) => (im.complete ? Promise.resolve() : new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); })));
   Promise.all([Promise.race([Promise.all(waits), new Promise((ok) => setTimeout(ok, 8000))]), ]).then(() => {
@@ -866,7 +869,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); if (inMatch() && ui) ui.leave(); go('lobby'); } });
-  import('/static/draft-lobby-ui.js?v=4').then((m) => {
+  import('/static/draft-lobby-ui.js?v=5').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
   window.__dg = { go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };

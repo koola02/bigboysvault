@@ -6,6 +6,7 @@ pub mod bulk;
 pub mod db;
 pub mod faq;
 pub mod dm;
+pub mod game_profile;
 pub mod history;
 pub mod market;
 pub mod insights;

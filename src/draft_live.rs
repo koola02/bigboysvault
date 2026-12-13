@@ -219,6 +219,8 @@ struct Player {
     k: u32,
     who: Option<i64>,
     name: String,
+    /// Their picture in the game ('' none): beside their name in the list of who is online.
+    pic: String,
     at: Instant,
     checked: Instant,
     /// How much it has been hit by the others, all told: its own game takes that off its health.
@@ -349,7 +351,7 @@ impl Stage {
             _ => false,
         }
     }
-    fn join(&mut self, id: String, who: Option<i64>, name: String, now: Instant) -> bool {
+    fn join(&mut self, id: String, who: Option<i64>, name: String, pic: String, now: Instant) -> bool {
         self.tidy(now);
         // one person on a few screens at most: the one heard from longest ago makes room
         while who.is_some() && self.players.values().filter(|p| p.who == who).count() >= SCREENS {
@@ -360,7 +362,7 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, s: Live::default() });
         true
     }
     /// Takes one game's news and gives it everybody else's.
@@ -433,7 +435,7 @@ impl Stage {
         let all: Vec<Value> = if p_want {
             let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
             l.sort_by_key(|p| p.k);
-            l.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "r": if p.s.r == "lobby" { "lobby" } else { "battle" }, "m": self.match_of(p.k) })).collect()
+            l.iter().map(|p| json!({ "k": p.k, "n": p.name, "p": p.pic, "c": p.s.c, "r": if p.s.r == "lobby" { "lobby" } else { "battle" }, "m": self.match_of(p.k) })).collect()
         } else {
             Vec::new()
         };
@@ -444,6 +446,13 @@ impl Stage {
 static STAGE: LazyLock<Mutex<Stage>> = LazyLock::new(|| Mutex::new(Stage::new()));
 fn stage() -> std::sync::MutexGuard<'static, Stage> {
     STAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Somebody has another name or picture now (src/draft_profile.rs): on every screen they have the game open on.
+pub fn renamed(who: Option<i64>, name: &str, pic: &str) {
+    for p in stage().players.values_mut().filter(|p| p.who == who) {
+        (p.name, p.pic) = (name.into(), pic.into());
+    }
 }
 
 /// `POST /arcade/draft-game/live`: my character's place in, everybody else's out.
@@ -466,13 +475,9 @@ pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) 
             return Ok(fail(StatusCode::NOT_FOUND, "Not found."));
         };
         if !stage().recheck(&id, who, Instant::now()) {
-            let name = match who {
-                Some(m) => with_db(&app, move |c| c.query_row("SELECT name FROM members WHERE id=?1", [m], |r| r.get::<_, String>(0))).await.unwrap_or_default(),
-                None => String::new(),
-            };
-            let name = if name.trim().is_empty() { "Vault".to_string() } else { name.chars().filter(|c| !c.is_control()).take(40).collect() };
+            let p = with_db(&app, move |c| marcuru_rs::game_profile::of(c, who)).await?;
             id = format!("{}{}", marcuru_rs::members::temp_password(), marcuru_rs::members::temp_password());
-            if !stage().join(id.clone(), who, name, Instant::now()) {
+            if !stage().join(id.clone(), who, p.name, p.pic, Instant::now()) {
                 return Ok(fail(StatusCode::SERVICE_UNAVAILABLE, "The game is full just now."));
             }
         }
@@ -495,45 +500,45 @@ mod tests {
     #[test]
     fn players_see_each_other_but_never_themselves_or_a_secret() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        assert!(s.join("aaa".into(), Some(1), "Ana".into(), t) && s.join("bbb".into(), Some(2), "Ben".into(), t));
+        assert!(s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t) && s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t));
         let alone = s.tick("aaa", at(10.0), t).unwrap();
         assert_eq!(alone["people"].as_array().unwrap().len(), 0, "Ben's game hasn't said where he is yet");
         let seen = s.tick("bbb", at(20.0), t).unwrap();
         assert_eq!((seen["people"][0]["n"].as_str(), seen["people"][0]["x"].as_f64(), seen["people"].as_array().unwrap().len()), (Some("Ana"), Some(10.0), 1));
         assert!(!seen["people"].to_string().contains("aaa"));
         // the same person on two screens is two characters
-        assert!(s.join("ccc".into(), Some(1), "Ana".into(), t));
+        assert!(s.join("ccc".into(), Some(1), "Ana".into(), String::new(), t));
         assert_eq!(s.tick("ccc", at(30.0), t).unwrap()["people"].as_array().unwrap().len(), 2);
     }
 
     #[test]
     fn a_silent_game_is_gone_and_the_stage_has_room_for_so_many() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), None, "Vault".into(), t);
+        s.join("aaa".into(), None, "Vault".into(), String::new(), t);
         s.tick("aaa", at(1.0), t);
-        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
         let later = t + GONE + Duration::from_millis(1);
         assert!(s.tick("aaa", at(1.0), later).is_none(), "it has to join again");
         for i in 0..MOST {
-            assert!(s.join(format!("p{i}"), None, "Vault".into(), later));
+            assert!(s.join(format!("p{i}"), None, "Vault".into(), String::new(), later));
         }
-        assert!(!s.join("one too many".into(), None, "Vault".into(), later));
+        assert!(!s.join("one too many".into(), None, "Vault".into(), String::new(), later));
     }
 
     #[test]
     fn one_person_has_only_so_many_games_open() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for i in 0..6u64 {
-            assert!(s.join(format!("p{i}"), Some(1), "Ana".into(), t + Duration::from_millis(i)));
+            assert!(s.join(format!("p{i}"), Some(1), "Ana".into(), String::new(), t + Duration::from_millis(i)));
         }
-        s.join("b".into(), Some(2), "Ben".into(), t);
+        s.join("b".into(), Some(2), "Ben".into(), String::new(), t);
         assert!(s.players.len() == SCREENS + 1 && s.players.contains_key("p5") && !s.players.contains_key("p0"));
     }
 
     #[test]
     fn a_secret_belongs_to_one_person_and_is_looked_up_again() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), Some(1), "Ana".into(), t);
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
         assert!(s.known("aaa", t) && !s.known("bbb", t) && !s.known("", t));
         let later = t + CHECK + Duration::from_millis(1);
         assert!(!s.known("aaa", later));
@@ -544,8 +549,8 @@ mod tests {
     #[test]
     fn a_hit_reaches_whoever_it_was_meant_for_and_nobody_hits_themselves() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), Some(1), "Ana".into(), t);
-        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
         s.tick("bbb", at(20.0), t);
         let a = s.tick("aaa", Live { hits: vec![(2, 12.0), (2, 9e9), (1, 30.0), (77, 5.0)], h: Some(80.0), ..at(10.0) }.clean(), t).unwrap();
         assert_eq!(a["hurt"].as_f64(), Some(0.0));
@@ -558,8 +563,8 @@ mod tests {
     #[test]
     fn a_shadow_is_seen_by_the_others_and_its_own_game_hears_how_hard_it_was_hit() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), Some(1), "A".into(), t);
-        s.join("bbb".into(), Some(2), "B".into(), t);
+        s.join("aaa".into(), Some(1), "A".into(), String::new(), t);
+        s.join("bbb".into(), Some(2), "B".into(), String::new(), t);
         s.tick("aaa", Live { sh: vec![(2, 5.0, 1e9, 0.0, 1.0, 7, 80.0, 3, 1)], ..at(1.0) }.clean(), t).unwrap();
         let b = s.tick("bbb", Live { shits: vec![(1, 2, 9.0), (1, 2, 1e9), (1, 9, 5.0), (2, 2, 5.0)], ..at(2.0) }.clean(), t).unwrap();
         assert_eq!(b["people"][0]["sh"], json!([[2, 5.0, EDGE.1, 0.0, 1.0, 1, 80.0, 3, 1]]));
@@ -569,8 +574,8 @@ mod tests {
     #[test]
     fn whoever_is_slowed_hears_of_it_and_so_do_the_others() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), Some(1), "Ana".into(), t);
-        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
         s.tick("bbb", at(20.0), t);
         let a = s.tick("aaa", Live { slow: vec![2, 1, 77], ..at(10.0) }.clean(), t).unwrap();
         assert_eq!((a["slow"].as_u64(), a["people"][0]["sl"].as_u64()), (Some(0), Some(1)), "nobody slows themselves");
@@ -581,8 +586,8 @@ mod tests {
     #[test]
     fn whoever_is_thrown_back_hears_how_far() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), Some(1), "Ana".into(), t);
-        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
         s.tick("bbb", at(20.0), t);
         let a = s.tick("aaa", Live { push: vec![(2, 99.0, f64::NAN), (1, 1.0, 1.0), (77, 1.0, 1.0)], ..at(10.0) }.clean(), t).unwrap();
         assert_eq!(a["push"], json!([0, 0.0, 0.0]), "nobody throws themselves");
@@ -593,7 +598,7 @@ mod tests {
     fn only_those_in_the_same_place_meet() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for (id, k) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
-            s.join(id.into(), Some(k), id.into(), t);
+            s.join(id.into(), Some(k), id.into(), String::new(), t);
         }
         let on = |r: &str| Live { r: r.into(), ..at(10.0) }.clean();
         s.tick("bbb", on("lobby"), t);
@@ -611,7 +616,7 @@ mod tests {
     fn a_match_is_made_invited_to_and_begun() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
-            s.join(id.into(), Some(who), id.into(), t);
+            s.join(id.into(), Some(who), id.into(), String::new(), t);
             s.tick(id, at(1.0), t);
         }
         let does = |what: &str, k: u32, n: u32| Live { r: "lobby".into(), want: true, act: Some(Act { what: what.into(), mode: "1v1".into(), k, n, t: 1 }), ..at(1.0) }.clean();
@@ -653,7 +658,7 @@ mod tests {
     fn a_side_never_hurts_its_own() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
-            s.join(id.into(), Some(who), id.into(), t);
+            s.join(id.into(), Some(who), id.into(), String::new(), t);
         }
         s.matches.insert(7, Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], began: true });
         let on = |hits: Vec<(u32, f64)>| Live { r: "m7".into(), hits, ..at(1.0) }.clean();
@@ -677,8 +682,8 @@ mod tests {
     #[test]
     fn the_public_chat_reaches_everybody_once() {
         let (mut s, t) = (Stage::new(), Instant::now());
-        s.join("aaa".into(), Some(1), "Ana".into(), t);
-        s.join("bbb".into(), Some(2), "Ben".into(), t);
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
         let say = |x: &str, seen: u64| Live { say: x.into(), seen, ..at(1.0) }.clean();
         let a = s.tick("aaa", say("  hi \n\u{202e}there  ", 0), t).unwrap();
         assert_eq!((a["kept"].as_bool(), a["chat"][0]["t"].as_str(), a["chat"][0]["n"].as_str()), (Some(true), Some("hi there"), Some("Ana")));
