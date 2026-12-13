@@ -8,9 +8,10 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=30';
-import { createTitans } from '/static/draft-titans.js?v=2';
-import { createGrass } from '/static/draft-grass.js?v=4';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
+import { createTitans } from '/static/draft-titans.js?v=3';
+import { createGrass } from '/static/draft-grass.js?v=5';
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=6';
+import { createBases, spot, OFF } from '/static/draft-bases.js?v=1';      // (13 Dec 2026) the two sides' bases
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=10';      // (release 137)
 import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=10';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=8';
@@ -78,9 +79,10 @@ export function start(ctx) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(span, span), gmat);
   ground.rotation.x = -Math.PI / 2; ground.position.set((W.x0 + W.x1) / 2, 0, (W.y0 + W.y1) / 2); meadow.add(ground);
   // the meadow all round, and the rocks in the middle of it (a third of the map), blended into one another
+  let floor3 = null;
   function createFloor() {
-    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, hole: { bd, BD } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso });
-    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); }, drop: g.drop, height: r.height, get on() { return g.on; }, count: () => g.count() + r.count() };
+    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, hole: { bd, BD: BD + OFF } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso }), b = createBases({ THREE, scene: meadow, maxAniso }); floor3 = { rocky: r, bases: b };
+    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(x, y), b.height(x, y)), get on() { return g.on; }, count: () => g.count() + r.count() + b.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
   function openField() {
@@ -683,10 +685,10 @@ export function start(ctx) {
   let people = [];
   // (release 120) somebody to aim at: stood still, ahead of where the game starts. (the owner, 13 Dec 2026) Nobody now: the practice enemy, Emisari, stands there (static/draft-enemy.js)
   const aimAt = null; let target = null;
-  function showTarget() { if (!aimAt) return; if (!target) { target = person({ c: aimAt, x: 28.5, y: 25.8, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); target.k = 'target'; } if (target.done && !target.root.parent) scene.add(target.root); }
+  function showTarget() { if (!aimAt) return; if (!target) { target = person({ c: aimAt, x: 28.5, y: 122, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); target.k = 'target'; } if (target.done && !target.root.parent) scene.add(target.root); }
   // (release 135) a teammate, for Felis to heal
   const pal = ctx.chars.find((c) => c.id === 'reaper'); let mate = null;
-  function showMate() { if (!pal) return; if (NEAR === 5 && !/^(felis|yuna)$/.test(P.c.id)) { if (mate && mate.root.parent) scene.remove(mate.root); return; }      /* (a phone has enough to draw: there only for who heals) */ if (!mate) { mate = person({ c: pal, x: 25.9, y: 25.4, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); mate.k = 'mate'; } if (mate.done && !mate.root.parent) scene.add(mate.root); }
+  function showMate() { if (!pal) return; if (NEAR === 5 && !/^(felis|yuna)$/.test(P.c.id)) { if (mate && mate.root.parent) scene.remove(mate.root); return; }      /* (a phone has enough to draw: there only for who heals) */ if (!mate) { mate = person({ c: pal, x: 25.9, y: 121.6, z: 0, face: Math.PI / 2, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }); mate.k = 'mate'; } if (mate.done && !mate.root.parent) scene.add(mate.root); }
   // (release 123) somebody who fights back (static/draft-enemy.js); she comes once everything else is there
   let enemy = null; const HERS = 99999999;      // (her shadows' number, where another player's have theirs)
   function showEnemy() { const E = ctx.enemy(); if (!E) return; if (!enemy) { enemy = person(E.e); enemy.k = 'enemy'; enemy.no = HERS; } if (enemy.done) fetchShades(); if ((P.down || E.st.hp <= 0) && shades.list(enemy).length) shades.put(enemy);      /* (whoever she beat gets up with nobody round them; beaten, hers go too) */ if (enemy.done && !enemy.root.parent) scene.add(enemy.root); }
@@ -899,7 +901,7 @@ export function start(ctx) {
   // whom the mark is on, if they are this near; with it on nobody, whoever is right in front of him
   const nearOne = (far) => { findMark(); const d = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y); if (mark.who) return d(mark.who) < far ? mark.who : null; return foes().filter((q) => d(q) < far && (q.e.x - P.x) * -Math.sin(rig.yaw) + (q.e.y - P.y) * -Math.cos(rig.yaw) > d(q) * 0.8).sort((a, b) => d(a) - d(b))[0] || null; }, beside = (far) => !!nearOne(far);
   const away2 = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y), within = (q) => (q && away2(q) < reachOf('felis', 'power') ? q : null);
-  return { angel, yuna, faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
+  return { spot, floors: () => floor3, angel, yuna, faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
     flinch: () => { const p = people[0]; if (!p || !p.done || p.c.id !== 'taurion') return; taurion.struck(p); if (p.acts && p.acts.feel_hurt && p.e.move === 'stand' && !p.hit && !p.once) p.greet = 'feel_hurt'; }, taurionInfo: () => taurion.count(),      // (release 180) struck, Taurion takes it on the chest
     big: () => big(people[0]), near: beside, ahead: () => Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)), calm: () => { const p = people[0]; if (p && p.hit && /^attack_(poise|omni|beam)$/.test(p.hit.mv)) p.greet = 'neutral'; },
     // Kairi: his beam let go at once is one short burst; his big balls, or everything, over

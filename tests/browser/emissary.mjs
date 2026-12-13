@@ -27,7 +27,7 @@ try {
   const list = (p) => p.evaluate(() => window.__dg.view3d.shadeList().map((s) => ({ k: s.k, name: s.name, hp: Math.round(s.u.hp), x: s.e.x, y: s.e.y, side: s.side }))), hp = (p) => p.evaluate(() => window.__dg.P.hp);
   // until n of them are there (or none), in real seconds; a busy computer plays a little slower than the clock, so how long it took is shown
   const until = async (p, n, most) => { const t0 = Date.now(); while (Date.now() - t0 < most * 1000) { if ((await list(p)).length === n) return (Date.now() - t0) / 1000; await sleep(60); } return null; };
-  const [X, Y] = [28.5, 45]; const ready = async () => { await put(A, X, Y, 0); await put(B, X, Y - D, Math.PI); await sleep(1500); };
+  const [X, Y] = [-32, 40]; const ready = async () => { await put(A, X, Y, 0); await put(B, X, Y - D, Math.PI); await sleep(1500); };
 
   await ready(); say((await A.evaluate(() => document.getElementById('dgAim').className)).includes('on'), 'the mark on the other player', await A.evaluate(() => document.getElementById('dgAim').className));
   await tap(A, 'dgAttack'); await sleep(2600); { const h = await hp(B); say(h <= 90.01 && h > 70, 'her fan on the other player, health left', h); }

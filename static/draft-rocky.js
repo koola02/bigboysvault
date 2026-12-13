@@ -3,10 +3,10 @@
 // down, on plates a small step higher. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
-const DIR = '/static/draft-rocky/', V = 1, LO = -70.5, SP = 200;
-// where the rocks are: a third of the map, the middle and a little to the south-east. Under 0 among the rocks, over 0 out on the grass
-export const bd = (x, y) => { x -= 38; y -= 38; const a = Math.atan2(y, x); return Math.hypot(x, y) - 45.2 * (1 + 0.09 * Math.sin(2 * a + 1) + 0.07 * Math.sin(3 * a + 2.3) + 0.045 * Math.sin(5 * a + 0.7)); };
-export const BD = `float bd(vec2 p) { p -= vec2(38.0); float a = atan(p.y, p.x); return length(p) - 45.2 * (1.0 + 0.09 * sin(2.0 * a + 1.0) + 0.07 * sin(3.0 * a + 2.3) + 0.045 * sin(5.0 * a + 0.7)); }`;
+const DIR = '/static/draft-rocky/', V = 2, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
+// where the rocks are: a third of the map, the long middle of it (13 Dec 2026: the map is 140 x 280 squares, the same shape pulled out along y; GPTcode/3d/out/rocky_claude2). Under 0 among the rocks, over 0 out on the grass
+export const bd = (x, y) => { x -= 26; y -= 28; const z = y - Math.max(-48, Math.min(48, y)), a = Math.atan2(z, x); return Math.hypot(x, z) - 45.2 * (1 + 0.09 * Math.sin(2 * a + 1) + 0.07 * Math.sin(3 * a + 2.3) + 0.045 * Math.sin(5 * a + 0.7)) + 3.4 * Math.sin(0.06 * y + 0.02 * x + 1) + 1.8 * Math.sin(0.13 * y - 0.03 * x); };
+export const BD = `float bd(vec2 p) { p -= vec2(26.0, 28.0); float z = p.y - clamp(p.y, -48.0, 48.0), a = atan(z, p.x); return length(vec2(p.x, z)) - 45.2 * (1.0 + 0.09 * sin(2.0 * a + 1.0) + 0.07 * sin(3.0 * a + 2.3) + 0.045 * sin(5.0 * a + 0.7)) + 3.4 * sin(0.06 * p.y + 0.02 * p.x + 1.0) + 1.8 * sin(0.13 * p.y - 0.03 * p.x); }`;
 
 export function createRocky({ THREE, scene, ground, maxAniso }) {
   const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(28.5, 33) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null } };
@@ -23,7 +23,7 @@ export function createRocky({ THREE, scene, ground, maxAniso }) {
       void main() {
         vec3 c; float kind = vC.a * 2.55, green = 0.0;
         vec2 p = vP.xz; float out_ = bd(p); if (kind < 0.5 && out_ > 9.5) discard;
-        vec4 m = texture2D(uMap, (p + 70.0) / 196.0);
+        vec4 m = texture2D(uMap, (p + vec2(70.0, 140.0)) / vec2(196.0, 336.0));
         if (kind > 1.5) c = mix(vC.rgb, vec3(0.66, 0.50, 0.42), 0.62);
         else if (kind > 0.5) {
           vec3 a = abs(vN); vec2 q = a.y > 0.6 ? vP.xz : a.x > a.z ? vP.zy : vP.xy;
@@ -64,24 +64,25 @@ export function createRocky({ THREE, scene, ground, maxAniso }) {
     fragmentShader: `void main() { gl_FragColor = vec4(0.63, 0.51, 0.45, 1.0); }` });
   const ready = Promise.all([picture('codex'), picture('mine'), picture('cracks'), picture('map', { clamp: 1 }), new Promise((ok, no) => new THREE.TextureLoader().load('/static/draft-grass/ground.webp?v=1', (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; ok(t); }, undefined, no)), fetch(`${DIR}rocky.bin?v=${V}`).then(got).then((r) => r.arrayBuffer()), fetch(`${DIR}heights.bin?v=${V}`).then(got).then((r) => r.arrayBuffer())]).then(([a, b, c, d, gt, bin, hb]) => {
     u.uGrass.value = gt;
-    land = new Uint8Array(hb); if (land.length !== G.n * G.n) throw new Error('rocky floor heights');
+    land = new Uint8Array(hb); if (land.length !== G.n * G.m) throw new Error('rocky floor heights');
     u.uCodex.value = a; u.uMine.value = b; u.uCracks.value = c; u.uMap.value = d; d.generateMipmaps = false; d.minFilter = THREE.LinearFilter; d.flipY = a.flipY = b.flipY = c.flipY = false;
     for (const t of [a, b, c, d]) t.needsUpdate = true;
-    const [nv, ni, ov, oi] = new Uint32Array(bin, 0, 4); let o = 16;
-    const spots = (n) => { const s = new Uint16Array(bin, o, n * 4), p = new Float32Array(n * 3); o += n * 8; for (let i = 0; i < n; i++) { p[i * 3] = (s[i * 4] / 65535) * SP + LO; p[i * 3 + 1] = (s[i * 4 + 1] / 65535) * 24 - 1; p[i * 3 + 2] = (s[i * 4 + 2] / 65535) * SP + LO; } return new THREE.BufferAttribute(p, 3); };
+    const [nv, ni, ov, oi] = new Uint32Array(bin, 0, 4), cuts = new Uint32Array(bin, 16, STRIPS * 2); let o = 16 + STRIPS * 8;
+    const spots = (n) => { const s = new Uint16Array(bin, o, n * 4), p = new Float32Array(n * 3); o += n * 8; for (let i = 0; i < n; i++) { p[i * 3] = (s[i * 4] / 65535) * SP + LO; p[i * 3 + 1] = (s[i * 4 + 1] / 65535) * 24 - 1; p[i * 3 + 2] = (s[i * 4 + 2] / 65535) * ZSP + ZLO; } return new THREE.BufferAttribute(p, 3); };
     const part = (n) => { const s = new Int8Array(bin, o, n * 4); o += n * 4; return new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(s, 4), 3, 0, true); };
     const order = (n) => { const s = new Uint32Array(bin, o, n); o += n * 4; return new THREE.BufferAttribute(s, 1); };
     const g = new THREE.BufferGeometry(); g.setAttribute('position', spots(nv)); g.setAttribute('aN', part(nv)); g.setAttribute('aC', new THREE.BufferAttribute(new Uint8Array(bin, o, nv * 4), 4, true)); o += nv * 4; g.setIndex(order(ni));
     const l = new THREE.BufferGeometry(); l.setAttribute('position', spots(ov)); l.setAttribute('aN', part(ov)); l.setIndex(order(oi));
-    for (const [q, t] of [[g, mat], [l, ink]]) { const x = new THREE.Mesh(q, t); x.frustumCulled = false; scene.add(x); }
+    // in seven strips across, so that what lies behind the eye isn't drawn
+    [[g, mat], [l, ink]].forEach(([q, t], w) => { let from = 0; for (let k = 0; k < STRIPS; k++) { const n = cuts[w * STRIPS + k], ix = q.index.array.subarray(from, from + n); from += n; if (!n) continue; const h = new THREE.BufferGeometry(); for (const a of Object.keys(q.attributes)) h.setAttribute(a, q.attributes[a]); h.setIndex(new THREE.BufferAttribute(ix, 1)); const P = q.attributes.position.array, B = new THREE.Box3(), v = new THREE.Vector3(); for (let i = 0; i < n; i++) B.expandByPoint(v.fromArray(P, ix[i] * 3)); h.boundingSphere = B.getBoundingSphere(new THREE.Sphere()); scene.add(new THREE.Mesh(h, t)); } });
     tris = (ni + oi) / 3; ground.visible = false;
     on = true;
   });
   // how high the land is here: the ledges and every boulder's top, smooth between the map's dots (16 to a square)
-  const G = { n: 1792, r0: -18, q: 16, unit: 0.0125 }; let land = null;
+  const G = { n: 1792, m: 3200, r0: -26, s0: -68, q: 16, unit: 0.0125 }; let land = null;
   function height(x, y) {
     if (!on) return 0;
-    const fx = (x - G.r0) * G.q, fy = (y - G.r0) * G.q, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= G.n - 1 || j >= G.n - 1) return 0;
+    const fx = (x - G.r0) * G.q, fy = (y - G.s0) * G.q, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= G.n - 1 || j >= G.m - 1) return 0;
     const u = fx - i, v = fy - j, k = j * G.n + i; return ((land[k] * (1 - u) + land[k + 1] * u) * (1 - v) + (land[k + G.n] * (1 - u) + land[k + G.n + 1] * u) * v) * G.unit;
   }
   function update(p, yaw, more = []) {

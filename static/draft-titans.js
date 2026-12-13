@@ -7,9 +7,9 @@
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
 const V = 2, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
 const KIND = [
-  { id: 'bigeye', name: 'Big-Eyed Titan', den: [-4, 2], wide: 0.75, harm: { attack1: 22, attack2: 24, attack3: 20, attack4: 22, attack5: 18, attack6: 22, attack7: 27 } },
-  { id: 'snout', name: 'Long-Snouted Titan', den: [30, 68], wide: 1.0, stop: 1.6, harm: { attack1: 18, attack2: 16, attack3: 24, attack4: 24, attack5: 22, attack6: 22, attack7: 18 } },
-  { id: 'longhair', name: 'Long-Haired Titan', den: [62, 6], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
+  { id: 'bigeye', name: 'Big-Eyed Titan', den: [-4, -12], wide: 0.75, harm: { attack1: 22, attack2: 24, attack3: 20, attack4: 22, attack5: 18, attack6: 22, attack7: 27 } },
+  { id: 'snout', name: 'Long-Snouted Titan', den: [6, 74], wide: 1.0, stop: 1.6, harm: { attack1: 18, attack2: 16, attack3: 24, attack4: 24, attack5: 22, attack6: 22, attack7: 18 } },
+  { id: 'longhair', name: 'Long-Haired Titan', den: [60, 28], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
 ];      // (harm: the whole attack; one with two or three blows shares it among them; stop: so near its body comes to you, never through you)
 // SEE: in plain sight from here it has seen you; NEAR: here it knows of you behind a tree too; LOSE, LEASH: so far from you, or from its den, it gives up.
 const SEE = 26, NEAR = 11, LOSE = 46, LEASH = 55, STEP = 0.75, TOUGH = 0.34, BACK_IN = 45, HIGH = 1.1;      // (TOUGH: how much of a blow reaches its hundred of health; HIGH: jump this high and the ground blows miss)

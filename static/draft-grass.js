@@ -16,7 +16,7 @@ export function createGrass({ THREE, scene, ground, maxAniso, hole }) {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye, uFwd; uniform float uHole;' + (hole ? hole.BD : ''))
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         vG = (modelMatrix * ${blades ? 'instanceMatrix * ' : ''}vec4(position, 1.0)).xz; float far = distance(vG, uEye);
-        ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 4) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);${hole ? ' if (uHole > 0.5) { float thin = smoothstep(-2.5, 6.5, bd(vG)), q = fract(sin(dot(floor(vG * 1.6), vec2(12.9898, 78.233))) * 43758.5453); transformed.y *= smoothstep(q - 0.12, q + 0.12, thin * 1.24 - 0.12); }' : ''}` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
+        ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 4) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);${hole ? ' if (uHole > 0.5) { float thin = smoothstep(-2.5, 6.5, bd(vG)), q = fract(sin(dot(floor(vG * 1.6), vec2(12.9898, 78.233))) * 43758.5453); transformed.y *= smoothstep(q - 0.12, q + 0.12, thin * 1.24 - 0.12); } transformed.y *= step(0.0, based(vG));' : ''}` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
 `);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>

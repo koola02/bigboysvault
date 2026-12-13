@@ -30,6 +30,8 @@ const SCREENS: usize = 3;
 const MOVES: [&str; 4] = ["stand", "walk", "run", "jump"];
 /// The floor's edges, in map squares (as in static/draft-game.js).
 const EDGE: (f64, f64) = (-42.0, 98.0);
+/// And along its length (13 Dec 2026: the map is twice as long as it is wide).
+const EDGE_Y: (f64, f64) = (-112.0, 168.0);
 
 /// One of the White Emissary's shadows (12 Dec 2026), as its own player's game moves it: which one (0 to 3), where (x, y, z), which way it faces,
 /// what it does (0 stands, 1 runs), its health, how many attacks it has made, and which one the last was.
@@ -177,7 +179,7 @@ impl Live {
     fn clean(mut self) -> Live {
         let num = |v: f64, lo: f64, hi: f64| if v.is_finite() { (v.clamp(lo, hi) * 1000.0).round() / 1000.0 } else { 0.0_f64.clamp(lo, hi) };
         self.x = num(self.x, EDGE.0, EDGE.1);
-        self.y = num(self.y, EDGE.0, EDGE.1);
+        self.y = num(self.y, EDGE_Y.0, EDGE_Y.1);
         self.z = num(self.z, 0.0, 20.0);
         self.f = num(self.f, -10.0, 10.0);
         self.c = simple(&self.c, 16);
@@ -197,7 +199,7 @@ impl Live {
         }
         self.sh.truncate(SHADES);
         for x in &mut self.sh {
-            *x = (x.0.min(3), num(x.1, EDGE.0, EDGE.1), num(x.2, EDGE.0, EDGE.1), num(x.3, 0.0, 20.0), num(x.4, -10.0, 10.0), x.5.min(1), num(x.6, 0.0, 100.0), x.7, x.8.min(9));
+            *x = (x.0.min(3), num(x.1, EDGE.0, EDGE.1), num(x.2, EDGE_Y.0, EDGE_Y.1), num(x.3, 0.0, 20.0), num(x.4, -10.0, 10.0), x.5.min(1), num(x.6, 0.0, 100.0), x.7, x.8.min(9));
         }
         self.shits.truncate(MOST);
         self.shits.retain(|x| usize::from(x.1) < SHADES);
@@ -567,7 +569,7 @@ mod tests {
         s.join("bbb".into(), Some(2), "B".into(), String::new(), t);
         s.tick("aaa", Live { sh: vec![(2, 5.0, 1e9, 0.0, 1.0, 7, 80.0, 3, 1)], ..at(1.0) }.clean(), t).unwrap();
         let b = s.tick("bbb", Live { shits: vec![(1, 2, 9.0), (1, 2, 1e9), (1, 9, 5.0), (2, 2, 5.0)], ..at(2.0) }.clean(), t).unwrap();
-        assert_eq!(b["people"][0]["sh"], json!([[2, 5.0, EDGE.1, 0.0, 1.0, 1, 80.0, 3, 1]]));
+        assert_eq!(b["people"][0]["sh"], json!([[2, 5.0, EDGE_Y.1, 0.0, 1.0, 1, 80.0, 3, 1]]));
         assert_eq!(s.tick("aaa", at(1.0), t).unwrap()["shurt"], json!([0.0, 0.0, 69.0, 0.0]));
         assert_eq!(s.tick("bbb", at(2.0), t).unwrap()["shurt"], json!([0.0, 0.0, 0.0, 0.0]));
     }
@@ -701,7 +703,7 @@ mod tests {
     #[test]
     fn nonsense_never_reaches_the_others() {
         let l = Live { c: "kae<b>de".into(), x: f64::NAN, y: 9e9, z: -5.0, f: f64::INFINITY, m: "fly".into(), w: "<b>katana</b> and a great deal more".into(), emo: "<script>wave".into(), ct: -99, ..Default::default() }.clean();
-        assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE.1, 0.0, 0.0, "stand", "scriptwave"));
+        assert_eq!((l.c.as_str(), l.x, l.y, l.z, l.f, l.m.as_str(), l.emo.as_str()), ("kaebde", 0.0, EDGE_Y.1, 0.0, 0.0, "stand", "scriptwave"));
         assert_eq!((l.w.as_str(), l.ct), ("bkatanabandagreatdea", -3));
     }
 }
