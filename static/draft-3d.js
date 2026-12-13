@@ -7,36 +7,36 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=31';
-import { createTitans } from '/static/draft-titans.js?v=6';
-import { createFalls } from '/static/draft-falls.js?v=1';
-import { createGrass } from '/static/draft-grass.js?v=6';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=7';
-import { createBases, spot, OFF } from '/static/draft-bases.js?v=2';      // (13 Dec 2026) the two sides' bases
-import { createGuard } from '/static/draft-guard.js?v=1';      // and what guards them
-import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=10';      // (release 137)
-import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=10';      // (release 141)
-import { createPower } from '/static/draft-power.js?v=8';
-import { createCrows } from '/static/draft-crows.js?v=7';
-import { createTrail } from '/static/draft-trail.js?v=4';      // (release 159) speed lines behind a runner
-import { createReaper, FACES } from '/static/draft-reaper.js?v=7';      // (release 131) the Mourning Reaper: what moves on her
-import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (release 135) Felis: what moves on her
-import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=8';      // (release 134) the samurai's
-import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
-import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=24';
-import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
-import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
-import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=11';      // and her powers
-import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=9';      // and her powers
-import { createKairi } from '/static/draft-kairi.js?v=2';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
-import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=4';      // and his black and white lightning
-import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights
-import { createHeal } from '/static/draft-heal.js?v=2';
-import { createCats, CAT } from '/static/draft-cats.js?v=8';      // (release 135) Sora's (felis)
-import { createFury, FURY } from '/static/draft-fury.js?v=1';      // (release 169) her killer instinct
-import { createBody } from '/static/draft-body.js?v=10';
-import { createHead } from '/static/draft-head.js?v=5';
+import { createCameraRig } from '/static/draft-camera.js?v=231';
+import { createTitans } from '/static/draft-titans.js?v=206';
+import { createFalls } from '/static/draft-falls.js?v=201';
+import { createGrass } from '/static/draft-grass.js?v=206';
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=207';
+import { createBases, spot, OFF } from '/static/draft-bases.js?v=202';      // (13 Dec 2026) the two sides' bases
+import { createGuard } from '/static/draft-guard.js?v=201';      // and what guards them
+import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=210';      // (release 137)
+import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=210';      // (release 141)
+import { createPower } from '/static/draft-power.js?v=208';
+import { createCrows } from '/static/draft-crows.js?v=207';
+import { createTrail } from '/static/draft-trail.js?v=204';      // (release 159) speed lines behind a runner
+import { createReaper, FACES } from '/static/draft-reaper.js?v=207';      // (release 131) the Mourning Reaper: what moves on her
+import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=203';      // (release 135) Felis: what moves on her
+import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=208';      // (release 134) the samurai's
+import { createSun } from '/static/draft-sun.js?v=204';      // (release 166) Taurion's
+import { createTaurion } from '/static/draft-taurion.js?v=202';      // what Taurion's moves leave in the world, and his body on top of them
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=224';
+import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
+import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
+import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=211';      // and her powers
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=209';      // and her powers
+import { createKairi } from '/static/draft-kairi.js?v=202';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
+import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=204';      // and his black and white lightning
+import { createKaede } from '/static/draft-kaede.js?v=201';      // (release 168) what moves on Kaede as she fights
+import { createHeal } from '/static/draft-heal.js?v=202';
+import { createCats, CAT } from '/static/draft-cats.js?v=208';      // (release 135) Sora's (felis)
+import { createFury, FURY } from '/static/draft-fury.js?v=201';      // (release 169) her killer instinct
+import { createBody } from '/static/draft-body.js?v=210';
+import { createHead } from '/static/draft-head.js?v=205';
 // (release 125) the samurai's own sword: how soon the next cut can follow; `stop`: how long the blade bites when it meets somebody (release 151)
 // (release 154, the owner: "they feel light and not masterful enough") longer, so that each cut lands before the next; `push`: how far it throws whoever it meets (map squares)
 const cutOf = (busy, stop = 0.09, push = 0.3) => ({ busy, stop, push }), CUTS = { attack_draw: cutOf(0.42), attack_cut1: cutOf(0.42), attack_cut2: cutOf(0.42), attack_cut3: cutOf(0.44), attack_cut4: cutOf(0.46, 0.12, 0.6), attack_cut5: cutOf(0.8, 0.17, 1.8), attack_dash1: cutOf(0.4, 0.08), attack_dash2: cutOf(0.38, 0.08), attack_dash3: cutOf(0.56, 0.14, 1.3), attack_leap1: cutOf(0.86, 0.14, 2.2), attack_leap2: cutOf(0.9, 0.11, 3), attack_poise: cutOf(0.01, 0), attack_heavy: cutOf(HEAVY.end, 0.05, 2.6), attack_omni: cutOf(4, 0) }, WAITS = { from: 0.2, long: 2.4 }, FALLS = { attack_leap1: 0.355, attack_leap2: 0.462, 'taurion attack_leap1': 0.505, 'taurion attack_leap2': 0.605 }, AIRCUT = /^attack_leap/;
@@ -46,7 +46,7 @@ const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.7
 // begins to grow, `up` that takes, `long` he stays so, `down` back again; `size` how many times as big
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, long: 10, down: 0.6, size: 1.8 };
 const cutBy = (p, mv) => (HIS[p.c.id] && HIS[p.c.id][mv]) || CUTS[mv];
-import { createBackdrop } from '/static/draft-backdrop.js?v=3';
+import { createBackdrop } from '/static/draft-backdrop.js?v=203';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
@@ -95,7 +95,7 @@ export function start(ctx) {
   }
   function openLobby() {
     return opening.lobby || (opening.lobby = (async () => {
-      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=4'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
+      const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=204'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
       const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
     })());
   }

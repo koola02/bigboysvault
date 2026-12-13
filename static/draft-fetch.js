@@ -58,7 +58,7 @@ export async function createFetch({ root, CHARS, me, place }) {
     what.textContent = t; num.textContent = `${pct}%`; fill.style.transform = `scaleX(${pct / 100})`; track.setAttribute('aria-valuenow', pct);
   }
   const look = () => { bar.hidden = place() !== 'lobby'; }, answer = (u, ok) => { const a = asked.get(u); if (a) { asked.delete(u); a.ok(ok); } };
-  const work = new Worker('/static/draft-fetch-worker.js?v=1');
+  const work = new Worker('/static/draft-fetch-worker.js?v=201');
   function stop() { over = true; coming = null; work.terminate(); for (const u of [...asked.keys()]) answer(u, false); }
   function finish() { stop(); draw(); setTimeout(() => { bar.classList.add('bye'); setTimeout(() => bar.remove(), 500); }, 2500); }
   work.onerror = () => { stop(); bar.remove(); };
