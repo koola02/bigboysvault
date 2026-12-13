@@ -676,7 +676,7 @@
     // (release 89) no "Indoor View" choice any more: indoors there is one fixed room camera (the cut-away showed the outside)
     row('Screen', seg([['landscape', 'Landscape'], ['portrait', 'Portrait']], () => opt.screen, (v) => { opt.screen = v; resize(); }));      // (release 156)
     row('Camera Speed', seg([[0.6, 'Slow'], [1, 'Normal'], [1.5, 'Fast']], () => (opt.camSens > 1.3 ? 1.5 : opt.camSens < 0.8 ? 0.6 : 1), (v) => { opt.camSens = v; }));        // (release 82) turning speed, drag and Q/E
-    if (!inLobby()) { const b = el('button', 'dg-back', 'Back To Lobby'); b.type = 'button'; b.style.marginRight = '10px'; b.style.border = '0'; b.addEventListener('click', () => { closeMenu(); if (inMatch() && ui) ui.leave(); go('lobby'); }); op.append(b); }
+    if (!inLobby()) { if (surrender) op.prepend(surrender.row()); return; }      // (13 Dec 2026, the owner) out of a battle only by surrendering: static/draft-surrender.js
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
     const out = el('form'); out.method = 'post'; out.action = '/signout'; const ob = el('button', 'dg-back', 'Sign Out'); ob.type = 'submit'; ob.style.border = '0'; out.append(ob); op.append(out);      // (release 174)
   }
@@ -736,7 +736,7 @@
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
     import('/static/draft-net.js?v=20').then((m) => {
-      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (w && w.lv && view3d && view3d.titans()) { view3d.titans().war(w.lv.t, w.lv.seed, HOMES); } if (view3d && view3d.titans()) view3d.titans().share((w && w.ti) || null, k); if (levels) levels.take(w && w.lv, k); if (war) war.take(w, k); }, quick: () => !!war && war.quick(), wild: () => (view3d && view3d.titans() ? view3d.titans().send() : {}), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (w && w.lv && view3d && view3d.titans()) { view3d.titans().war(w.lv.t, w.lv.seed, HOMES); } if (view3d && view3d.titans()) view3d.titans().share((w && w.ti) || null, k); if (levels) levels.take(w && w.lv, k); if (war) war.take(w, k); if (surrender) surrender.take(w && w.sur, k, !!w && w.won != null); }, quick: () => !!war && war.quick(), wild: () => (view3d && view3d.titans() ? view3d.titans().send() : {}), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -877,15 +877,19 @@
     start3d();
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
-  document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); if (inMatch() && ui) ui.leave(); go('lobby'); } });
-  import('/static/draft-lobby-ui.js?v=8').then((m) => {
+  document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
+  import('/static/draft-lobby-ui.js?v=9').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
+  }).catch((err) => console.error(err));
+  let surrender = null; const goHome = () => { if (inMatch() && ui) ui.leave(); go('lobby'); };
+  import('/static/draft-surrender.js?v=1').then((m) => {
+    surrender = m.createSurrender({ root: dgEl, hear, exit: goHome, close: closeMenu, act: (a) => { if (net) net.act(a); }, kind: () => { const s = inMatch() && ui ? ui.spot() : null; return war && war.ended() ? 'over' : !inMatch() ? 'casual' : !s || s.sides ? 'sides' : 'all'; }, nameOf: (k) => { const o = net && net.others().find((q) => q.k === k); return o && o.name; } });
   }).catch((err) => console.error(err));
   // (13 Dec 2026) the war for the bases: the shields, the fountains, the score, Retreat, and the end of it
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
   import('/static/draft-level.js?v=1').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
-  import('/static/draft-war.js?v=2').then((m) => {
-    war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: () => { if (inMatch() && ui) ui.leave(); go('lobby'); }, again: homeward });
+  import('/static/draft-war.js?v=3').then((m) => {
+    war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
-  window.__dg = { get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

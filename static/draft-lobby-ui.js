@@ -162,7 +162,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   let quiet = 0, lost = 0;
   function heard(n) {
     const old = news; news = { ...news, ...n, asks: n.asks || [], all: n.all || [] }; const g = game(); if (g) making = '';
-    const a = news.asks.find((x) => !done.has(x.n)); if (a) { asked.dataset.n = a.n; const t = `<p><b>${esc(a.by || 'A Player')}</b> Invites You To ${MODES[a.mode] ? MODES[a.mode][0] : 'A Match'}</p><button type="button" data-yes>JOIN</button><button type="button">NO</button>`; if (asked.dataset.t !== t) { asked.dataset.t = t; asked.innerHTML = t; } } asked.hidden = !a;
+    const a = news.asks.find((x) => !done.has(x.n)); if (a) { asked.dataset.n = a.n; const t = `<p><b>${esc(a.by || 'A Player')}</b> Invites You To ${MODES[a.mode] ? MODES[a.mode][0] : 'A Match'}</p><button type="button" data-yes>JOIN</button><button type="button">NO</button>`; if (asked.dataset.t !== t) { asked.dataset.t = t; asked.innerHTML = t; } } asked.hidden = !a || !!(g && g.began && g.mode !== 'casual');      // (in a match there is one way out: to surrender)
     chat.querySelector('.dl-chat-top span').textContent = `${news.on} Online`;
     { const my = g && g.picks && has(g, news.k); if (my && me().id !== my) { look = null; pickChar(byId(my)); } }      // (theirs from now on, also if their time ran out)
     if (g && g.pick != null && !g.began) ends = Math.abs(ends - performance.now() - g.pick * 1000) > 1500 ? performance.now() + g.pick * 1000 : ends;

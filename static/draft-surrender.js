@@ -3,7 +3,7 @@
 // it is only that player who goes: the battle is everybody's.
 const LONG = 30;
 
-export function createSurrender({ root, act, sided, alone, hear, exit, close, nameOf }) {
+export function createSurrender({ root, act, kind, hear, exit, close, nameOf }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; }, esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const box = el('div', 'su-vote'), note = el('div', 'su-note'); box.hidden = note.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Surrender Vote'); note.setAttribute('role', 'status'); root.append(box, note);
   let now = null, me = 0, got = 0, shown = '', failed = null, entry = null, noteT = 0, tick = 0;
@@ -27,17 +27,19 @@ export function createSurrender({ root, act, sided, alone, hear, exit, close, na
   press(box, (q) => { hear('ui_tap'); act({ do: 'vote', t: +q.dataset.v }); for (const b of box.querySelectorAll('button')) b.disabled = true; });
   // ---------------------------------------------------------------- in the Menu
   function row() { entry = el('div', 'su-row'); entry.dataset.step = ''; entryDraw(); return entry; }
+  // kind(): 'sides', a match between two sides; 'all', everybody for themselves; 'casual'; 'over', decided already
   function entryDraw() {
-    if (!entry || !entry.isConnected && entry.dataset.step !== '') return; const s = entry.dataset.step, wait = now ? left(now.wait) : 0, vote = now && now.poll, n = now ? now.n : 1, need = now ? now.need : 1; let h;
-    if (vote) h = '<p>Your Team Is Voting</p>';
+    if (!entry) return; const K = kind(), sides = K === 'sides', s = entry.dataset.step, wait = now ? left(now.wait) : 0, vote = now && now.poll, n = now ? now.n : 1, need = now ? now.need : 1; let h;
+    if (K === 'over') h = '<button type="button" data-do="yes">Back To Lobby</button>';
+    else if (vote) h = '<p>Your Team Is Voting</p>';
     else if (wait > 0) h = `<p>Your Team Voted To Play On. Surrender Comes Back In <b>${clock(wait)}</b></p>`;
-    else if (s === 'ask') h = `<p><b>${sided() ? 'Surrender The Match?' : 'Surrender And Go Back To The Lobby?'}</b> ${!sided() ? (alone() ? 'The Battle Goes On Without You' : 'The Others Play On Without You') : n === 1 ? 'You Lose The Match' : need === 1 ? 'One Vote Ends It: Your Team Loses' : `Your Team Votes: ${need} Of ${n} Must Agree`}</p><button type="button" data-do="no">Play On</button><button type="button" class="yes" data-do="yes">Surrender</button>`;
+    else if (s === 'ask') h = `<p><b>${sides ? 'Surrender The Match?' : 'Surrender And Go Back To The Lobby?'}</b> ${!sides ? 'The Others Play On Without You' : n === 1 ? 'You Lose The Match' : need === 1 ? 'One Vote Ends It: Your Team Loses' : `Your Team Votes: ${need} Of ${n} Must Agree`}</p><button type="button" data-do="no">Play On</button><button type="button" class="yes" data-do="yes">Surrender</button>`;
     else h = '<button type="button" class="yes" data-do="ask">Surrender</button>';
     if (entry.was !== h) { entry.was = h; entry.innerHTML = h; }
   }
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.su-row [data-do]'); if (!b || !entry) return; const d = b.dataset.do; hear('ui_tap'); if (d === 'ask') { entry.dataset.step = 'ask'; entryDraw(); const y = entry.querySelector('[data-do="no"]'); if (y) y.focus({ preventScroll: true }); }
-    else if (d === 'no') { entry.dataset.step = ''; entryDraw(); } else { entry.dataset.step = ''; close(); if (sided()) act({ do: 'surrender' }); else exit(); }
+    else if (d === 'no') { entry.dataset.step = ''; entryDraw(); } else { entry.dataset.step = ''; close(); if (kind() === 'sides') act({ do: 'surrender' }); else exit(); }
   });
   setInterval(() => { if (entry && entry.isConnected) entryDraw(); }, 500);
   return { take, row, info: () => ({ now, vote: !box.hidden, note: note.hidden ? '' : note.textContent }) };
