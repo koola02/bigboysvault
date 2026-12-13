@@ -101,7 +101,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
         const g = land(a.pos.x, a.pos.z); if (a.t > 0.08 && k < 0.9) { if (g > a.pos.y + 0.2) { a.back = true; a.pos.copy(a.was); bit(STAR, a.pos.x, a.pos.y - drop(a.pos.x, a.pos.z), a.pos.z, 0, 0, 0, 0.22, 0.2, { to: 0.9, spin: 5 }); onNoise('steel', a.pos.x, a.pos.z, 0.4); } else a.pos.y = Math.max(a.pos.y, g + 0.3); }
       }
       // whoever it touches on the way
-      { const far = a.pos.distanceTo(a.was), m = Math.max(1, Math.ceil(far / 0.2)), at = V(); for (let j = 1; j <= m; j++) { at.lerpVectors(a.was, a.pos, j / m); for (const f of foes(a.p)) if (!(a.hits.get(f) > a.t - 0.4) && inside(f, at, 0.3)) { a.hits.set(f, a.t); const y = at.y - drop(at.x, at.z); bit(STAR, at.x, y, at.z, 0, 0, 0, 0.22, 0.2, { to: 0.7, spin: 4 }); bit(GLOW, at.x, y, at.z, 0, 0, 0, 0.16, 0.25, { to: 0.65 }); for (let c = 0; c < 3; c++) bit(FEATHER, at.x, y, at.z, rnd(-1.6, 1.6), rnd(0.4, 1.8), rnd(-1.6, 1.6), rnd(0.5, 0.9), rnd(0.12, 0.2), { pull: 2, drag: 1.6, spin: rnd(-4, 4) }); onTouch(a.p, f, a.mv); } } }
+      { const far = a.pos.distanceTo(a.was), m = Math.max(1, Math.ceil(far / 0.2)), at = V(); for (let j = 1; j <= m; j++) { at.lerpVectors(a.was, a.pos, j / m); for (const f of foes(a.p)) if (!(a.hits.get(f.whole || f) > a.t - 0.4) && inside(f, at, 0.3)) { a.hits.set(f.whole || f, a.t); const y = at.y - drop(at.x, at.z); bit(STAR, at.x, y, at.z, 0, 0, 0, 0.22, 0.2, { to: 0.7, spin: 4 }); bit(GLOW, at.x, y, at.z, 0, 0, 0, 0.16, 0.25, { to: 0.65 }); for (let c = 0; c < 3; c++) bit(FEATHER, at.x, y, at.z, rnd(-1.6, 1.6), rnd(0.4, 1.8), rnd(-1.6, 1.6), rnd(0.5, 0.9), rnd(0.12, 0.2), { pull: 2, drag: 1.6, spin: rnd(-4, 4) }); onTouch(a.p, f, a.mv); } } }
       if (done || a.t > 6) { scene.remove(a.g, a.tr.m); a.tr.m.geometry.dispose(); a.tr.m.material.dispose(); flying.splice(i, 1); bit(STAR, home.x, home.y, home.z, 0, 0, 0, 0.2, 0.15, { to: 0.5, spin: 3 }); continue; }
       a.a += dt * 23 * a.s; const o = a.g.position.copy(a.pos); o.y -= drop(o.x, o.z) * mid(a.t * 4); a.g.scale.setScalar(BIG); a.g.rotation.set(-Math.PI / 2 + 0.5, 0, 0); a.g.rotateZ(a.a); stepTrail(a.tr, o, 0.06);
       if (Math.random() < dt * 16) bit(STAR, o.x + rnd(-0.1, 0.1), o.y + rnd(-0.1, 0.1), o.z + rnd(-0.1, 0.1), 0, -0.2, 0, rnd(0.25, 0.45), rnd(0.06, 0.13), { spin: 2 });
@@ -343,7 +343,8 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   // the first one is got ready as soon as Yuna is there, long before it is wanted: its drawing programs are made, and a little later each of its parts is drawn once, one a picture,
   // still unseen (`uGo` 1), so that nothing stops when she first sends it
   function rehearse(dt) {
-    const s = spare[0]; if (!s || s.shown) return; if (!s.ready) { if (readySpirit(s)) { s.soon = 2; s.parts = [s.wings]; s.tilt.traverse((o) => { if (o.isMesh) s.parts.push(o); }); s.was = s.parts.map((o) => o.visible); } return; } if ((s.soon -= dt) > 0) return;
+    const s = spare[0]; if (!s || s.shown) return; if (!readySpirit(s)) return; if (!s.parts) { s.soon = 2; s.parts = [s.wings]; s.tilt.traverse((o) => { if (o.isMesh) s.parts.push(o); }); s.was = s.parts.map((o) => o.visible); return; }      // (13 Dec 2026: also when she was made ready by something else first)
+    if ((s.soon -= dt) > 0) return;
     const n = (s.part = (s.part ?? -1) + 1); s.parts.forEach((o, i) => { o.visible = i === n; }); s.light.U.uGo.value = 1; s.light.U.uBase.value = 99; s.tilt.visible = true; s.tilt.position.copy(camera.position).y -= 6; s.tilt.updateMatrixWorld(true); if (!n) layWings(s.f, s, s.K);
     if (n >= s.parts.length) rehearsed(s);
   }
