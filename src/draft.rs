@@ -525,6 +525,13 @@ pub async fn gate(app: &App, mode: &'static str, name: String, error: &str) -> R
     Ok(res)
 }
 
+/// `GET /arcade/draft-game/tidy`: the browser throws away every file it has kept of this site (pictures and programs only: nobody is signed out, and
+/// nothing they have saved is touched). The game asks for it once on each device, some time after it has started (the owner, 13 Dec 2026: "delete
+/// every single old files from the old games").
+pub async fn tidy() -> axum::response::Response {
+    (StatusCode::NO_CONTENT, [("clear-site-data", "\"cache\""), ("cache-control", "no-store")]).into_response()
+}
+
 /// `GET /arcade/vault-war`: the game, for whoever is signed in; anyone else signs in or up first.
 pub async fn game(State(app): State<App>, h: HeaderMap) -> Res {
     let admin = crate::admin::authed(&app, &h);

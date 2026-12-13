@@ -248,7 +248,7 @@ impl Match {
 const PICK: Duration = Duration::from_secs(45);
 /// One by one: each one's turn; the time after the last one; and the loading screen, the match on its way behind it.
 const TURN: Duration = Duration::from_secs(60);
-const READY: Duration = Duration::from_secs(60);
+const READY: Duration = Duration::from_secs(5);
 const LOAD: Duration = Duration::from_secs(10);
 
 /// A match's own battle: `m12` is match 12's.
@@ -857,6 +857,20 @@ mod tests {
     }
 
     #[test]
+    fn any_number_of_players_may_begin() {
+        let t = Instant::now();
+        for (n, mem) in [(1, vec![(1, 0)]), (2, vec![(1, 0), (2, 0)]), (3, vec![(1, 0), (2, 1), (3, 0)])] {
+            let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+            assert!(m.ready(), "{n}");
+            m.pick = Some(t);
+            m.order = m.mem.iter().map(|x| x.0).collect();
+            m.picks = m.mem.iter().zip(["kaede", "yuna", "ray"]).map(|(x, c)| (x.0, c.to_string())).collect();
+            m.wait = Some(t);
+            m.check(t + READY + Duration::from_millis(1), &HashMap::new());
+            assert!(m.began && READY == Duration::from_secs(5), "{n}");
+        }
+    }
+    #[test]
     fn a_match_is_made_invited_to_and_begun() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
@@ -890,7 +904,7 @@ mod tests {
         s.tick("bbb", takes("yuna"), t);
         assert_eq!(s.matches[&1].picks.len(), 1, "what is picked is gone");
         let b = s.tick("bbb", takes("ray"), t).unwrap();
-        assert_eq!((b["game"]["phase"].as_str(), b["game"]["left"].as_u64(), b["game"]["began"].as_bool()), (Some("wait"), Some(60), Some(false)), "all have picked: another minute");
+        assert_eq!((b["game"]["phase"].as_str(), b["game"]["left"].as_u64(), b["game"]["began"].as_bool()), (Some("wait"), Some(5), Some(false)), "all have picked: five seconds more");
         let (mut at_, mut now) = (t, t);
         while at_ < t + READY {
             (at_, now) = (at_ + Duration::from_secs(5), at_ + Duration::from_secs(5));

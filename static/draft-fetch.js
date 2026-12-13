@@ -11,14 +11,14 @@ export const EXTRA = [
   ['map', '/static/draft-grass/', 1, ['ground.webp', 'pieces.bin', 'pieces.webp']],
   ['map', '/static/draft-backdrop/', 2, ['alps1.webp', 'alps2.webp']],
   ['map', '/static/draft-titans/', 4, ['bigeye.glb', 'snout.glb', 'longhair.glb']],
-  ['kaede', '/static/draft-falls/', 1, ['kaede.glb']],
-  ['russguy', '/static/draft-falls/', 1, ['russguy.glb']],
-  ['reaper', '/static/draft-falls/', 1, ['reaper.glb']],
-  ['felis', '/static/draft-falls/', 1, ['felis.glb']],
-  ['ray', '/static/draft-falls/', 1, ['ray.glb']],
-  ['yuna', '/static/draft-falls/', 1, ['yuna.glb']],
-  ['taurion', '/static/draft-falls/', 1, ['taurion.glb']],
-  ['emissary', '/static/draft-falls/', 1, ['emissary.glb', 'shade_spearman.glb', 'shade_greatsword.glb', 'shade_warlock.glb', 'shade_monk.glb']],
+  ['kaede', '/static/draft-falls/', 201, ['kaede.glb']],
+  ['russguy', '/static/draft-falls/', 201, ['russguy.glb']],
+  ['reaper', '/static/draft-falls/', 201, ['reaper.glb']],
+  ['felis', '/static/draft-falls/', 201, ['felis.glb']],
+  ['ray', '/static/draft-falls/', 201, ['ray.glb']],
+  ['yuna', '/static/draft-falls/', 201, ['yuna.glb']],
+  ['taurion', '/static/draft-falls/', 201, ['taurion.glb']],
+  ['emissary', '/static/draft-falls/', 201, ['emissary.glb', 'shade_spearman.glb', 'shade_greatsword.glb', 'shade_warlock.glb', 'shade_monk.glb']],
   ['reaper', '/static/draft-skill/', 1, ['scythe.glb']],
   ['reaper', '/static/draft-crows/', 1, ['omen.webp', 'circle.webp']],
   ['russguy', '/static/draft-swords/', 1, ['enso.webp', 'cracks.webp', 'blade.glb']],
@@ -65,7 +65,7 @@ export async function createFetch({ root, CHARS, me, place }) {
     what.textContent = t; num.textContent = `${pct}%`; fill.style.transform = `scaleX(${pct / 100})`; track.setAttribute('aria-valuenow', pct);
   }
   const look = () => { bar.hidden = place() !== 'lobby'; }, answer = (u, ok) => { const a = asked.get(u); if (a) { asked.delete(u); a.ok(ok); } };
-  const work = new Worker('/static/draft-fetch-worker.js?v=1');
+  const work = new Worker('/static/draft-fetch-worker.js?v=201');
   function stop() { over = true; coming = null; work.terminate(); for (const u of [...asked.keys()]) answer(u, false); }
   function finish() { stop(); draw(); setTimeout(() => { bar.classList.add('bye'); setTimeout(() => bar.remove(), 500); }, 2500); }
   work.onerror = () => { stop(); bar.remove(); };

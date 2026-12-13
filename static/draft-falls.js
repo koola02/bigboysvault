@@ -7,7 +7,7 @@
 // moves, `fall` and `lie`), so that nobody's own file had to be touched. How they are made: GPTcode/docs/ORDER-FALLS-13DEC.md, GPTcode/3d/kits/fall.
 // A character whose file isn't there yet (or doesn't load) simply goes over backwards.
 const DIR = '/static/draft-falls/';
-const V = 1;                                                    // raise it when one of the files changes (and the same number in draft-fetch.js)
+const V = 201;                                                  // raise it when one of the files changes (and the same number in draft-fetch.js). Never under 201: this folder once held the waterfalls, and phones keep what they have
 // per character: when which part meets the ground ([seconds, how hard 0 to 1]), the middle of the lying body as the character stands (to the side, ahead; metres of the model), how long it is
 export const BODIES = {
   kaede: { hits: [[0.65, 0.45], [0.8, 0.59], [0.92, 0.79]], lie: [0.313, -0.267], long: 1.849, tall: 1.889 },
