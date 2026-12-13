@@ -302,7 +302,7 @@
     }).catch((err) => console.error(err));
   }
   function choose(i) { const l = [...shadesEl.children]; opt.shade = i; shadesT.replaceChildren(l[i].dataset.name, el('small')); shadesT.lastChild.textContent = l[i].dataset.can; l.forEach((b, n) => b.classList.toggle('on', n === i)); skillEl.querySelector('.dg-spic').style.backgroundImage = l[i].style.backgroundImage; }
-  function openPick() { pickT = 0; if (!picks()) return; picked = { past: false }; shadesEl.hidden = shadesT.hidden = false; showDrop(true); hear('ui_tap', { vol: 0.5 }); }
+  function openPick() { pickT = 0; if (!picks()) return; picked = { past: false }; shadesEl.hidden = shadesT.hidden = false; hear('ui_tap', { vol: 0.5 }); }
   function shutPick() { clearTimeout(pickT); pickT = 0; picked = null; shadesEl.hidden = true; if (shadesT) shadesT.hidden = true; }
   // the finger at (x, y) from the button's middle: on one of the four, on the button still (false: it waits), or past them (true: it aims)
   function pickAt(x, y) {
@@ -322,9 +322,9 @@
   // (the owner, 13 Dec 2026: "When press holding any attack button for may be aiming - dragging it upwards cancels it from being casted") while a button aims, a cross shows over it: dragged up to there and let go,
   // nothing happens; dragged back down it is armed again. ("Further up as other attack button shows additional selection buttons. No cancel on basic attack") The super and the second skill have it, over the
   // four shadows to choose from: how far over the button's middle it is (points of the buttons' own measure), from how much under it on it counts, and where it is armed again
-  const DROP = { skill: 138, power: 118, on: 30, off: 44 }, dropEl = el('div', 'dg-drop'); dropEl.hidden = true; dropEl.setAttribute('aria-hidden', 'true'); dropEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Cancel</span>'; root.append(dropEl);
+  const DROP = { skill: 138, power: 118, on: 30, off: 44, from: 14 }, dropEl = el('div', 'dg-drop'); dropEl.hidden = true; dropEl.setAttribute('aria-hidden', 'true'); dropEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Cancel</span>'; root.append(dropEl);
   function showDrop(on) {
-    const show = on && atk.id != null && !!DROP[atk.what] && !atk.spent && !P.down && (atk.far >= SLACK || !!picked); if (!show) { if (!dropEl.hidden) { dropEl.hidden = true; dropEl.classList.remove('on'); } return; }
+    const show = on && atk.id != null && !!DROP[atk.what] && !atk.spent && !P.down && atk.far >= DROP.from;      /* ("X only appears when the attack button is being dragged": a finger that only rests on it, or opens the four shadows, strays less than `from`) */ if (!show) { if (!dropEl.hidden) { dropEl.hidden = true; dropEl.classList.remove('on'); } return; }
     if (dropEl.hidden) { dropEl.hidden = false; dropEl.style.setProperty('--k', `${atk.k}px`); } dropEl.style.left = `${atk.mx}px`; dropEl.style.top = `${Math.max(34, atk.my - DROP[atk.what] * atk.k)}px`; if (dropEl.classList.contains('on') !== atk.no) { dropEl.classList.toggle('on', atk.no); if (atk.el) atk.el.classList.toggle('no', atk.no); hear('ui_tap', { vol: 0.5 }); }
   }
   const ready1 = (what) => (what === 'power' ? powerIn <= 0 : what === 'skill' ? skillIn <= 0 && !!SKILLS[P.c.id] && !P.charge : true);
@@ -349,7 +349,7 @@
       if (e.pointerId !== atk.id || atk.el !== el) return;
       const [qx, qy] = onDg(e.clientX, e.clientY), dx = qx - atk.px, dy = qy - atk.py; atk.px = qx; atk.py = qy; atk.dx = qx - atk.x; atk.dy = qy - atk.y; atk.far = Math.max(atk.far, Math.hypot(atk.dx, atk.dy));
       if (what === 'skill' && pickT) { if (atk.far < PICK.stray) return; clearTimeout(pickT); pickT = 0; }      // (moved off at once: it aims)
-      if (what === 'skill' && picked) { const r = el.getBoundingClientRect(), [mx, my] = onDg(r.left + r.width / 2, r.top + r.height / 2); if (!pickAt(qx - mx, qy - my)) return; atk.x = qx; atk.y = qy; atk.dx = atk.dy = 0; if (Math.abs(qx - atk.mx) > 62 * atk.k || qy > atk.my) return; }
+      if (what === 'skill' && picked) { showDrop(true); const r = el.getBoundingClientRect(), [mx, my] = onDg(r.left + r.width / 2, r.top + r.height / 2); if (!pickAt(qx - mx, qy - my)) return; atk.x = qx; atk.y = qy; atk.dx = atk.dy = 0; if (Math.abs(qx - atk.mx) > 62 * atk.k || qy > atk.my) return; }
       if (atk.far < SLACK) return;
       el.classList.remove('on'); el.classList.add('aim'); atk.no = !!DROP[what] && !atk.spent && Math.max(34, atk.my - DROP[what] * atk.k) + (atk.no ? DROP.off : DROP.on) * atk.k > qy && Math.abs(qx - atk.mx) < 62 * atk.k; showDrop(true); if (view3d && !atk.no) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
