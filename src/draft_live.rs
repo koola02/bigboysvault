@@ -515,7 +515,8 @@ impl Stage {
             if beaten > 0 {
                 w.beat(o, beaten, 0, now);
             }
-            if casual && w.won.is_none() {
+            // (the titans are in every battle: the owner, 13 Dec 2026, in the Custom match too)
+            if w.won.is_none() {
                 let n = w.titans.take(o, wild, w.levels.secs(now), now);
                 if n > 0 {
                     w.beat(o, n, n, now);
@@ -534,10 +535,10 @@ impl Stage {
             }
         }
         let mut told = w.told();
-        if casual {
+        if open {
             w.titans.step(&all, w.levels.secs(now), now);
-            told["ti"] = w.titans.told(me, now);
         }
+        told["ti"] = w.titans.told(me, now);
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
@@ -947,6 +948,29 @@ mod tests {
             m.check(t + READY, &HashMap::new());
             assert!(m.began, "{l} against {r}");
         }
+    }
+
+    #[test]
+    fn the_titans_are_in_a_custom_match_too() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for (id, who) in [("aaa", 1), ("bbb", 2)] {
+            s.join(id.into(), Some(who), id.into(), String::new(), t);
+        }
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+        let on = |tt: Vec<crate::draft_titan::Blow>| Live { r: "m7".into(), tt, ..at(1.0) }.clean();
+        let blow = |d: f64| vec![(0, d, 10.0, 0.0, 0.0, 0.0)];
+        s.tick("bbb", on(vec![]), t).unwrap();
+        // a clock of its own from its start, all of them whole, and one health for both sides
+        let a = s.tick("aaa", on(blow(60.0)), t).unwrap();
+        let all = a["war"]["ti"].as_array().unwrap();
+        assert_eq!((all.len(), a["war"]["lv"]["t"].as_u64()), (crate::draft_titan::MANY, Some(0)));
+        assert_eq!((all[0][0].as_f64(), all[1][0].as_f64()), (Some(40.0), Some(100.0)));
+        // only the last hitter gets its XP
+        let b = s.tick("bbb", on(blow(45.0)), t).unwrap();
+        assert_eq!(b["war"]["ti"][0][1], 1);
+        assert!(b["war"]["lv"]["gains"].as_array().unwrap().iter().any(|g| g[1] == 2));
+        let a = s.tick("aaa", on(blow(45.0)), t).unwrap();
+        assert!(!a["war"]["lv"]["gains"].as_array().unwrap().iter().any(|g| g[1] == 2));
     }
 
     #[test]

@@ -832,7 +832,7 @@
     for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^[st]\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList();      // (12 Dec 2026) the Emissary's shadows: their names, and how much each has left
     for (const s of dark) { const at = view3d.over(s.e); s.u.show = 9; bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, s.side)) seen.add(s.k); }
-    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; const T = s.big > 1 ? GIANT : TITAN; bar(s.k, s.u, at, s.e, dt, T); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', T, view3d.titans().level())) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
+    const wild = inLobby() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; const T = s.big > 1 ? GIANT : TITAN; bar(s.k, s.u, at, s.e, dt, T); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', T, view3d.titans().level())) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
     for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
     for (const o of list) {
       if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '', null, levels ? levels.level(o.k) : 0)) seen.add(o.k);
@@ -868,7 +868,7 @@
     requestAnimationFrame(loop);      // (first: whatever goes wrong in one picture, the next one comes)
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { const ox = P.x, oy = P.y; stepPlayer(dt); if (war && view3d) war.keep(ox, oy); if (enemy && view3d && !inLobby() && !inMatch()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
-    if (view3d) { stepShades(); stepOthers(dt); view3d.frame(dt); stepHealth(dt); if (war) try { war.frame(dt, VW, VH); } catch (err) { if (!warBad) { warBad = true; console.error(err); } } }
+    opt.versus = !!(ui && ui.versus()); if (view3d) { stepShades(); stepOthers(dt); view3d.frame(dt); stepHealth(dt); if (war) try { war.frame(dt, VW, VH); } catch (err) { if (!warBad) { warBad = true; console.error(err); } } }
   }
   showWho();
   void me.img;   // the one being played; the rest come when they are picked

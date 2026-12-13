@@ -1,5 +1,5 @@
 // The jungle's three titans (static/draft-titans.js): they come, stand in their dens on the ground, see whoever comes near, fight and hit, are hurt, fall and steam away,
-// and come back; they are in the casual game only, not in the lobby or in a custom match; and nobody's attacks break on them.
+// and come back; they are in every battle, the casual game and a custom match, not in the lobby; and nobody's attacks break on them.
 //
 //   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/titans.mjs http://127.0.0.1:3000 [a folder for pictures]
 //
@@ -73,7 +73,7 @@ try {
       await sleep(600); }
     await sleep(900); const hp = await E(() => __dg.view3d.titans().all()[0].u.hp); say(hp < 100, `${id} can hurt it`, `${hp.toFixed(0)} left`);
   }
-  for (const where of ['lobby', 'm77']) { await E((w) => __dg.go(w), where); await p.waitForFunction((w) => __dg.place === w, { timeout: 60000 }, where); await sleep(1500); say(await E(() => __dg.view3d.titanList().length === 0 && __dg.view3d.titans().all().every((q) => !q.root.parent)), `none of them in ${where === 'lobby' ? 'the lobby' : 'a custom match'}`); }
+  await E(() => __dg.go('lobby')); await p.waitForFunction(() => __dg.place === 'lobby', { timeout: 60000 }); await sleep(1500); say(await E(() => __dg.view3d.titanList().length === 0 && __dg.view3d.titans().all().every((q) => !q.root.parent)), 'none of them in the lobby');
   say(!errs.length, 'no script broke', [...new Set(errs)].slice(0, 3).join(' | ') || 'none');
 } catch (e) { bad++; console.log('STOPPED', e.message, errs.slice(0, 5)); } finally { await b.close(); }
 process.exit(bad ? 1 : 0);
