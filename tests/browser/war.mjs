@@ -16,7 +16,7 @@ try {
   const p = await b.newPage(); p.on('pageerror', (e) => { errs.push(e.message); console.log('     ERROR', (e.stack || e.message).slice(0, 700)); }); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 400)); });
   await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 1280, height: 720 });
   const E = (f, x) => p.evaluate(f, x), shot = async (n) => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); };
-  await p.goto(`${BASE}/arcade/draft-game?field`); await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.war && document.getElementById('dg3d').style.visibility !== 'hidden' && __dg.war.info().w && __dg.war.info().guard, { timeout: 60000 }); await sleep(2500);
+  await p.goto(`${BASE}/arcade/draft-game?field&npc`); await p.waitForFunction(() => window.__dg && __dg.view3d && __dg.war && document.getElementById('dg3d').style.visibility !== 'hidden' && __dg.war.info().w && __dg.war.info().guard, { timeout: 60000 }); await sleep(2500);
   await E(() => { setInterval(() => { const t = __dg.view3d.titans(); if (t) for (const q of t.all()) q.mode = 'hold'; if (window.safe) __dg.P.hp = 100; }, 60); if (__dg.enemy) __dg.enemy.step = () => ''; window.safe = true;
     // to a place by the dark base: how far from its middle, at which angle, looking at (or away from) the middle
     window.to = (r, a, look = 0) => { const P = __dg.P, B = { x: 28, y: -91 }, k = a * Math.PI / 180; Object.assign(P, { x: B.x + Math.cos(k) * r, y: B.y - Math.sin(k) * r, z: 0, vz: 0, push: null, leap: null, busy: 0, free: 1 }); P.floor = P.up = __dg.WORLD.heightAt(P.x, P.y); P.lag = 0; const t = look ? [look * Math.cos(k) * 40 + B.x, B.y - look * Math.sin(k) * 40] : [B.x, B.y]; __dg.view3d.cam.yaw = Math.atan2(P.x - t[0], P.y - t[1]); };
@@ -36,9 +36,10 @@ try {
   for (const c of who) {
     await E(() => { window.later += 90000; });
     await E((c) => { const q = __dg.CHARS.find((x) => x.id === c); __dg.pickChar(q); }, c); await p.waitForFunction((c) => { const q = __dg.view3d.person(); return q && q.c.id === c && q.done && !document.getElementById('dgAttack').hidden; }, { timeout: 60000 }, c).catch(() => {}); await sleep(900);
-    const did = {}; for (const [n, btn, wait] of [['basic', 'dgAttack', 2600], ['second', 'dgSkill', 4200], ['super', 'dgPower', 5200]]) {
-      await E(() => { to(18.4, 304.7); }); await sleep(250); const x0 = (await I()).st[1][1]; const box = await E((b) => { const e = document.getElementById(b), r = e.getBoundingClientRect(); return e.hidden || !r.width ? null : [r.x + r.width / 2, r.y + r.height / 2]; }, btn); if (!box) { did[n] = '-'; continue; }
-      for (let k = 0; k < (n === 'basic' ? 3 : 1); k++) { await p.mouse.move(...box); await p.mouse.down(); await sleep(260); await p.mouse.up(); await sleep(n === 'basic' ? 500 : 0); } await sleep(wait); did[n] = +(x0 - (await I()).st[1][1]).toFixed(1);
+    const at = who.indexOf(c) < 4 ? 304.7 : 2, part = at === 2 ? 2 : 1; const did = {}; for (const [n, btn, wait] of [['basic', 'dgAttack', 2600], ['second', 'dgSkill', 4200], ['super', 'dgPower', 5200]]) {
+      await E((a) => { to(18.4, a); }, at); await sleep(250); const x0 = (await I()).st[1][part]; const box = await E((b) => { const e = document.getElementById(b), r = e.getBoundingClientRect(); return e.hidden || !r.width ? null : [r.x + r.width / 2, r.y + r.height / 2]; }, btn); if (!box) { did[n] = '-'; continue; }
+      for (let k = 0; k < (n === 'basic' ? 3 : 1); k++) { await p.mouse.move(...box); await p.mouse.down(); await sleep(260); await p.mouse.up(); await sleep(n === 'basic' ? 500 : 0); } if (c === 'ray' && n !== 'basic') { const q = await E(() => { const r = document.getElementById('dgAttack').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await sleep(900); for (let k = 0; k < 2; k++) { await p.mouse.move(...q); await p.mouse.down(); await sleep(n === 'super' ? 1500 : 200); await p.mouse.up(); await sleep(700); } }      // (his are charged, then let go with Attack)
+      await sleep(wait); did[n] = +(x0 - (await I()).st[1][part]).toFixed(1);
     }
     say(did.basic > 0 && (did.second > 0 || did.super > 0 || c === 'yuna'), `${c} strikes the shield`, JSON.stringify(did));
   }

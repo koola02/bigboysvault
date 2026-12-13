@@ -736,7 +736,7 @@
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
     import('/static/draft-net.js?v=20').then((m) => {
-      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (levels) levels.take(w && w.lv, k); if (war) war.take(w, k); }, quick: () => !!war && war.quick(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (w && w.lv && view3d && view3d.titans()) view3d.titans().war(w.lv.t, w.lv.seed, HOMES); if (levels) levels.take(w && w.lv, k); if (war) war.take(w, k); }, quick: () => !!war && war.quick(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -756,7 +756,8 @@
   // stays right where they died. But they can still adjust the angles using the attack buttons ... Assign a respawn point at the very end of the map - 1 each per team")
   // where each side comes back: the two far ends of the map, facing the middle ([x, y, facing]); the n-th to come back there, a clear place close by
   // (13 Dec 2026: their own base: static/draft-bases.js)
-  const AWAY = 10;
+  const AWAY = 10, HOMES = [[28, 147], [28, -91]];      // (the two bases' middles, static/draft-bases.js BASES: the titans keep away from them)
+ 
   function placeAt(_, side, n = 0) { const [x, y, f] = view3d.spot(side, n); return { x, y, f }; }
   const downEl = $('dgDown'), ownSide = () => { if (war && war.side() != null) return war.side(); const sp = inMatch() && ui ? ui.spot() : null; return sp ? (sp.sides ? sp.t : sp.i % 2) : 0; };
   const WHOLE = () => ({ z: 0, vz: 0, move: 'stand', hp: FULL, down: false, dead: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false });
@@ -776,7 +777,9 @@
   // (release 123) the enemy: hits from her
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
-  function startEnemy() { const c = CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=12').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY, back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
+  // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
+  const NPC = /[?&]npc\b/.test(location.search);
+  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=12').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY, back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away) { if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus()); if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { const q = view3d.titanList().find((t) => t.k === k), hp = q ? q.u.hp : 0; view3d.titanHurt(k, d, slow, away); if (q && hp > 0 && q.u.hp <= 0 && war) war.beat(1, true); } } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
@@ -793,7 +796,7 @@
     foe.wait = Math.max(0, foe.wait - dt); if (foe.wait > 0) return;
     const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
   }
-  const TITAN = { far: 48, big: 0.7 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
+  const TITAN = { far: 48, big: 0.7 }, GIANT = { far: 130, big: 0.8 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
   function bar(k, u, at, e, dt, own) {
     u.show = Math.max(0, u.show - dt); let b = bars.get(k);
     if (!u.show || !at || Math.hypot(e.x - P.x, e.y - P.y) > (own ? own.far : 34)) { if (b) b.style.opacity = '0'; return; }
@@ -829,7 +832,7 @@
     for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^[st]\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList();      // (12 Dec 2026) the Emissary's shadows: their names, and how much each has left
     for (const s of dark) { const at = view3d.over(s.e); s.u.show = 9; bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, s.side)) seen.add(s.k); }
-    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; bar(s.k, s.u, at, s.e, dt, TITAN); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', TITAN)) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
+    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; const T = s.big > 1 ? GIANT : TITAN; bar(s.k, s.u, at, s.e, dt, T); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', T, view3d.titans().level())) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
     for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
     for (const o of list) {
       if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '', null, levels ? levels.level(o.k) : 0)) seen.add(o.k);
@@ -843,7 +846,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=145'), import('/static/draft-fetch.js?v=7').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=146'), import('/static/draft-fetch.js?v=8').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, onDrain: (h) => { P.hp = Math.max(0, Math.min(P.hp, h)); P.hurtT = 0; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

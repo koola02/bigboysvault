@@ -41,6 +41,8 @@ struct Lv {
 pub struct Levels {
     of: HashMap<u32, Lv>,
     began: Option<Instant>,
+    /// The same number for everybody in the battle, another one for each battle: where its titans live goes by it.
+    seed: u32,
     last: u32,
 }
 
@@ -62,7 +64,10 @@ impl Levels {
 
     /// Time goes by for whoever is there: every five minutes a level, whichever they have by then.
     pub fn step(&mut self, there: impl Iterator<Item = u32>, now: Instant) {
-        self.began.get_or_insert(now);
+        if self.began.is_none() {
+            self.began = Some(now);
+            self.seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() ^ d.as_secs() as u32) % 1_000_000 + 1;
+        }
         for k in there {
             let l = self.of.entry(k).or_insert_with(|| Lv { level: 1, into: 0.0, since: now, marks: 0, gains: VecDeque::new() });
             let due = (now.saturating_duration_since(l.since).as_secs() / MARK.as_secs()) as u32;
@@ -100,9 +105,10 @@ impl Levels {
     }
 
     /// For the page of `me`: everybody's level (who, level, how far into it, how much it takes), and what has given this player something lately.
-    pub fn told(&self, there: impl Iterator<Item = u32>, me: u32) -> Value {
+    /// `now`: and how many seconds the battle has gone on, and its number: the titans grow, come back and live by them (static/draft-titans.js).
+    pub fn told(&self, there: impl Iterator<Item = u32>, me: u32, now: Instant) -> Value {
         let all: Vec<Value> = there.filter_map(|k| self.of.get(&k).map(|l| json!([k, l.level, l.into.round(), need(l.level)]))).collect();
-        json!({ "all": all, "gains": self.of.get(&me).map(|l| l.gains.clone()).unwrap_or_default() })
+        json!({ "t": self.began.map_or(0, |b| now.saturating_duration_since(b).as_secs()), "seed": self.seed, "all": all, "gains": self.of.get(&me).map(|l| l.gains.clone()).unwrap_or_default() })
     }
 }
 
@@ -131,12 +137,14 @@ mod tests {
         at(&mut l, t, 600);
         assert_eq!((l.level(1), l.level(2)), (4, 3));
         // what they had on the way to the next one stays
-        assert_eq!(l.told([1].into_iter(), 1)["all"][0], json!([1, 4, 20.0, 250.0]));
+        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 4, 20.0, 250.0]));
         // and so on, as long as it lasts
         for m in 3..=40u64 {
             at(&mut l, t, 300 * m);
         }
         assert_eq!(l.level(2), 41);
+        let j = l.told([1].into_iter(), 1, t + Duration::from_secs(12000));
+        assert!(j["t"].as_u64() == Some(12000) && j["seed"].as_u64().is_some_and(|s| s > 0));
     }
 
     #[test]
@@ -144,10 +152,10 @@ mod tests {
         let (mut l, t) = (Levels::default(), Instant::now());
         at(&mut l, t, 0);
         l.kill(1, &[2], 0.0);
-        let g = l.told([1, 2].into_iter(), 2);
+        let g = l.told([1, 2].into_iter(), 2, t);
         assert_eq!((g["all"][0][2].as_f64(), g["all"][1][2].as_f64(), g["gains"][0][1].as_u64()), (Some(60.0), Some(24.0), Some(1)), "whoever helped gets some of it");
         l.kill(2, &[], 5.0);
-        assert_eq!(l.told([2].into_iter(), 2)["gains"][1][2].as_u64(), Some(135));
+        assert_eq!(l.told([2].into_iter(), 2, t)["gains"][1][2].as_u64(), Some(135));
         let (a, mut b) = (l.level(2), Levels::default());
         assert_eq!(a, 2);
         b.kill(9, &[], 1.0);
@@ -161,6 +169,6 @@ mod tests {
         l.titan(1, t + Duration::from_secs(30));
         assert_eq!(l.level(1), 3, "300: from 1 to 3 at once");
         l.titan(2, t + LATE);
-        assert_eq!((l.level(2), l.told([2].into_iter(), 2)["gains"][0][2].as_u64()), (4, Some(600)));
+        assert_eq!((l.level(2), l.told([2].into_iter(), 2, t)["gains"][0][2].as_u64()), (4, Some(600)));
     }
 }

@@ -44,6 +44,7 @@ try {
   // in a battle: players go by their names, nobody's characters by theirs
   await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await p.evaluate(() => { window.__dg.ui.shut(); window.__dg.pickChar(window.__dg.CHARS.find((c) => c.id === 'yuna')); return window.__dg.go('field'); }); await p.waitForFunction(() => window.__dg.place === 'field' && window.__dg.enemy, { timeout: 90000 }); await sleep(6000);
   const names = async () => p.evaluate(() => [document.getElementById('dgWho').textContent, [...document.querySelectorAll('.dg-name')].map((e) => e.textContent)]);
+  await p.evaluate(() => { const P = __dg.P; P.x = 27.5; P.y = 124; P.hp = 100; __dg.view3d.cam.yaw = 0; });      // (out of the base, to where they stand)
   let f = await names(); for (let i = 0; i < 20 && f[1].length < 2; i++) { await sleep(700); f = await names(); } say(f[0] === nick, 'in a battle the player\'s own name is at the top, not the character\'s', f[0]); say(f[1].includes('Emisari') && f[1].includes('Kurohime') && !f[1].some((x) => /Enemy|Teammate/.test(x)), 'nobody\'s characters go by their own names', JSON.stringify(f[1])); await shot('8battle');
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');
 } finally { await b.close(); }

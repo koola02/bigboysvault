@@ -446,21 +446,24 @@ impl Stage {
         match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == k)).map_or(0, |x| x.1)
     }
     /// The battle goes on a moment: what `me` did to the enemy's base and to others, what the bases' powers do, who has fallen. Gives what the page is told of it.
-    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], (beaten, titans): (u32, u32), hurt: &[u32], now: Instant) -> Option<Value> {
+    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], (beaten, titans): (u32, u32), hurt: &[(u32, f64)], now: Instant) -> Option<Value> {
         if room == "lobby" || room == "training" {
             return None;
         }
         let here: std::collections::HashSet<&String> = self.players.values().map(|p| &p.s.r).collect();
         self.wars.retain(|r, _| here.contains(r));
         let casual = room == "field";
+        let loading = match_room(room).and_then(|n| self.matches.get(&n)).is_some_and(|m| m.phase(now).is_some());
         let sides = casual || match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| kind(&m.mode)).is_some_and(|k| k.0 > 0);
         let mut all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
         all.sort_by_key(|o| o.k);
         let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
-        for k in hurt {
-            w.hurt(me, *k, now);
+        // (behind the loading screen nobody does anything yet)
+        let open = !loading;
+        for (k, d) in hurt.iter().filter(|_| open) {
+            w.hurt(me, *k, *d, now);
         }
-        if let Some(o) = all.iter().find(|o| o.k == me) {
+        if let Some(o) = all.iter().find(|o| o.k == me).filter(|_| open) {
             for (part, d) in struck {
                 w.strike(o, *part, *d, now);
             }
@@ -468,12 +471,12 @@ impl Stage {
                 w.beat(o, beaten, titans, now);
             }
         }
-        let blows = w.step(&all, casual, now);
+        let blows = if open { w.step(&all, casual, now) } else { Vec::new() };
         let mut told = w.told();
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
-        let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists]) })).collect();
+        let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
-        told["lv"] = w.levels.told(all.iter().map(|o| o.k), me);
+        told["lv"] = w.levels.told(all.iter().map(|o| o.k), me, now);
         told["side"] = json!(all.iter().find(|o| o.k == me).map_or(0, |o| o.side));
         for (k, d) in blows {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
@@ -551,7 +554,7 @@ impl Stage {
         for (k, d) in hits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.hurt += d;
-                met.push(k);
+                met.push((k, d));
             }
         }
         for (k, i, d) in shits {
