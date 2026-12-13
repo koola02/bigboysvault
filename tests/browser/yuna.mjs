@@ -27,7 +27,7 @@ try {
   const tap = (p, id) => p.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(), o = { bubbles: true, pointerId: 5, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, isPrimary: true, button: 0, buttons: 1 }; e.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => e.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 })), 40); }, id);
   const since = (p, t0) => p.evaluate((t0) => window.__rec.filter((r) => r.t >= t0), t0), aim = () => A.evaluate(() => document.getElementById('dgAim').className);
   // flat, open ground, far from the practice enemy
-  const [X, Y] = await A.evaluate((D) => { const W = window.__dg.WORLD; let best = null; for (let y = 34; y < 70; y++) for (let x = 8; x < 60; x++) { if (Math.hypot(x - 32.2, y - D - 23.4) < 12) continue; let lo = 9, hi = -9; for (let i = -1; i <= 13; i++) for (let j = -2; j <= 2; j++) { const v = W.heightAt(x + j * 0.9, y - i * 0.5); lo = Math.min(lo, v); hi = Math.max(hi, v); } if (hi - lo < 0.25 && (!best || hi - lo < best[2])) best = [x, y, hi - lo]; } return best; }, D);
+  const [X, Y] = await A.evaluate((D) => { const W = window.__dg.WORLD; let best = null; for (let y = 34; y < 70; y++) for (let x = -34; x < -28; x++) { if (Math.hypot(x - 32.2, y - D - 23.4) < 12) continue; let lo = 9, hi = -9; for (let i = -1; i <= 13; i++) for (let j = -2; j <= 2; j++) { const v = W.heightAt(x + j * 0.9, y - i * 0.5); lo = Math.min(lo, v); hi = Math.max(hi, v); } if (hi - lo < 0.25 && (!best || hi - lo < best[2])) best = [x, y, hi - lo]; } return best; }, D);
   const ready = async (side) => { await put(A, X, Y, 0, side); await put(B, X, Y - D, Math.PI, side); await sleep(1800); };
 
   const STEP = 0.75;
