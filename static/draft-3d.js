@@ -104,9 +104,16 @@ export function start(ctx) {
   // (the owner, 13 Dec 2026: "Gabpogi gets an error": Safari closes a page that keeps too much) on a phone the place that has been left gives up its pictures and shapes on the graphics card; they are handed over again when it is gone back to
   // (static/draft-slim.js: letGo, handOver)
   // to the lobby, or to the battle map
-  let isOpen = false;
+  let isOpen = false, tidyAt = 0;
+  // on a phone, every few seconds: whoever is not in the game any more leaves the memory
+  function tidy() {
+    const t = performance.now(); if (!slim || t - tidyAt < 4000) return; tidyAt = t; const here = [...people, next, target, mate, enemy, ...crowd.values()].filter(Boolean), now = slim.texturesOf(scene); for (const p of here) for (const x of picsOf(p)) now.add(x);
+    slim.sweep(now); for (const [url, at] of left) if (here.some((p) => p.c.model === url)) left.delete(url); else if (t - at > 12000) { const g = models.get(url); left.delete(url); models.delete(url); if (g) g.then(slim.leave, () => {}); }
+    for (const url of models.keys()) if (/draft-people\/(?!shade_)/.test(url) && !left.has(url) && !here.some((p) => p.c.model === url) && url !== P.c.model) left.set(url, t);
+  }
+  const left = new Map();
   async function enter(where) {
-    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } } if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
+    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } if (!to) await slim.again(/draft-titans/, renderer); tidyAt = performance.now(); } if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
     if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
@@ -367,7 +374,7 @@ export function start(ctx) {
       // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
       const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
-    if (!models.has(url)) models.set(url, gltf.loadAsync(url).then((g) => (slim ? slim.read(g) : g)));
+    if (!models.has(url)) models.set(url, slim ? slim.load(gltf, url) : gltf.loadAsync(url));
     const src = await models.get(url);
     const sc0 = cloneSkinned(src.scene); if (light) oneSkeleton(src.scene, sc0); lodify(sc0);
     return { scene: sc0, clips: src.animations || [] };
@@ -723,13 +730,16 @@ export function start(ctx) {
   function away(p) { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); if (!p.ally) shades.put(p); volt.put(p); kairi.put(p); p.gone = true; if (p.model) p.model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   // (release 170) in the lobby somebody new is made ready before they are seen, one picture at a time and their drawing programs beside, so that nothing stops as they come in
   const loaded = new WeakSet(), APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent)); let busyPic = false;
+  const picsOf = (p) => { const l = new Set(p.c.id === 'russguy' ? body.pics.values() : []); p.root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k of ['map', 'alphaMap']) if (m[k]) l.add(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture) l.add(u.value); } }); if (p.mood && p.mood.u) for (const u of Object.values(p.mood.u)) if (u && u.value && u.value.isTexture) l.add(u.value); return l; };
+  // (on a phone: whoever comes back after a while has their pictures first)
+  const whole = (p) => { if (!slim || slim.ready(picsOf(p), renderer)) return true; p.owing = p.owing || performance.now(); return performance.now() - p.owing > 8000; };
   function ready1(p) {
-    if (p.sprite || p.fit === 2) return true; if (p.fit === 1) return false;
+    if (p.sprite || p.fit === 2) return true; if (p.fit === 1 || !whole(p)) return false;
     if (!p.pics) {
       if (!p.since) {
         p.since = performance.now(); try { update(p, view.yaw, view.pitch, 1 / 60); } catch (err) { console.error(err); }      // (the hair and faces some have are made the first time they move)
       }
-      const l = new Set(p.c.id === 'russguy' ? body.pics.values() : []); p.root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k of ['map', 'alphaMap']) if (m[k]) l.add(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture) l.add(u.value); } }); if (p.mood && p.mood.u) for (const u of Object.values(p.mood.u)) if (u && u.value && u.value.isTexture) l.add(u.value);
+      const l = picsOf(p);
       p.pics = [...l].filter((t) => !loaded.has(t));
     }
     if (busyPic) return false;      // (one a picture, whoever it is for)
@@ -751,7 +761,7 @@ export function start(ctx) {
       let p = crowd.get(o.k);
       if (p && (p.c !== o.e.c || p.size !== o.e.c.size || p.e !== o.e || (!p.done && !p.c.model && ready(p.c.img)))) { away(p); p = null; }
       if (!p) { p = person(o.e, inLobby); p.k = o.k; crowd.set(o.k, p); }
-      if (p.done && !p.root.parent && (!inLobby || ready1(p))) scene.add(p.root);
+      if (p.done && !p.root.parent && (inLobby ? ready1(p) : whole(p))) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (/^(retreat|arrived)$/.test(o.greet)) { const G = guardOf(), s = ctx.side && ctx.side(o.k) === 'foe' ? 1 - ((ctx.war && ctx.war() && ctx.war().side()) || 0) : (ctx.war && ctx.war() && ctx.war().side()) || 0; if (G) { if (o.greet === 'retreat') G.pillar(p.e.x, p.e.z || 0, p.e.y, 5, s); else G.arrive(p.e.x, p.e.z || 0, p.e.y, s); } o.greet = ''; }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
@@ -759,7 +769,7 @@ export function start(ctx) {
       if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p); if (o.e.dead) { o.greet = ''; heal.stop(p); }
       if (o.greet === 'swap') { o.greet = ''; if (p.done && o.e.c.id === 'emissary') shades.flit(p); }      // (she changes places with her shadow)
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
-      if (o.e.c.id === 'emissary') fetchShades(); shades.follow(p, o.k, inLobby ? [] : o.sh || []);
+      if (o.e.c.id === 'emissary') { fetchShades(); if (slim && !p.called) { p.called = true; slim.again(/shade_/, renderer); } } shades.follow(p, o.k, inLobby ? [] : o.sh || []);
       o.shown = p.done && !!p.root.parent;
     }
   }
@@ -773,8 +783,8 @@ export function start(ctx) {
     const im = !P.c.model && P.c.img;
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
-    if (!next.done) return;
-    people.forEach((p) => { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); shades.put(p); volt.put(p); kairi.put(p); }); if (next.c.id === 'emissary') fetchShades(); people = [next]; scene.add(next.root); next.root.visible = !hidden; next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && (people[0].acts.attack_slash || people[0].acts.attack_shear1 || people[0].acts.attack_fan || people[0].acts.attack_volt)));
+    if (!next.done || (next.model && !whole(next))) return;
+    people.forEach((p) => { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); shades.put(p); volt.put(p); kairi.put(p); }); if (next.c.id === 'emissary') { fetchShades(); if (slim) slim.again(/shade_/, renderer); } people = [next]; scene.add(next.root); next.root.visible = !hidden; next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && (people[0].acts.attack_slash || people[0].acts.attack_shear1 || people[0].acts.attack_fan || people[0].acts.attack_volt)));
   }
   makePeople();
 
@@ -859,7 +869,7 @@ export function start(ctx) {
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (!inLobby && !opt.match) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
     reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (inLobby ? inView(p, dt) : awake(p, dt)) { update(p, view.yaw, view.pitch, p.owed || dt); p.owed = 0; }
-    titans.update(dt, isOpen && !inLobby && !opt.match, camera); if (inLobby && !all0 && NEAR !== 5 && people[0] && (waited += dt) > 3) everybody();      /* (a phone has no room for them in the lobby: there they come on the way into the battle) */
+    tidy(); titans.update(dt, isOpen && !inLobby && !opt.match, camera); if (inLobby && !all0 && NEAR !== 5 && people[0] && (waited += dt) > 3) everybody();      /* (a phone has no room for them in the lobby: there they come on the way into the battle) */
     if (grass && !inLobby) grass.update(people[0], view.yaw, shades.bodies().length ? [...shades.bodies(), ...shown] : shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     falls.bases(scene, !inLobby, ctx.mySide ? ctx.mySide() : 0, dt);
