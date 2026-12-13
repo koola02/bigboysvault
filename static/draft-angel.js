@@ -343,7 +343,8 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   // the first one is got ready as soon as Yuna is there, long before it is wanted: its drawing programs are made, and a little later each of its parts is drawn once, one a picture,
   // still unseen (`uGo` 1), so that nothing stops when she first sends it
   function rehearse(dt) {
-    const s = spare[0]; if (!s || s.shown) return; if (!s.ready) { if (readySpirit(s)) { s.soon = 2; s.parts = [s.wings]; s.tilt.traverse((o) => { if (o.isMesh) s.parts.push(o); }); s.was = s.parts.map((o) => o.visible); } return; } if ((s.soon -= dt) > 0) return;
+    const s = spare[0]; if (!s || s.shown) return; if (!readySpirit(s)) return; if (!s.parts) { s.soon = 2; s.parts = [s.wings]; s.tilt.traverse((o) => { if (o.isMesh) s.parts.push(o); }); s.was = s.parts.map((o) => o.visible); return; }      // (13 Dec 2026: also when she was made ready by something else first)
+    if ((s.soon -= dt) > 0) return;
     const n = (s.part = (s.part ?? -1) + 1); s.parts.forEach((o, i) => { o.visible = i === n; }); s.light.U.uGo.value = 1; s.light.U.uBase.value = 99; s.tilt.visible = true; s.tilt.position.copy(camera.position).y -= 6; s.tilt.updateMatrixWorld(true); if (!n) layWings(s.f, s, s.K);
     if (n >= s.parts.length) rehearsed(s);
   }

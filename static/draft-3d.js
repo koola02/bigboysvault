@@ -25,7 +25,7 @@ import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf 
 import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=9';      // and her powers
-import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=6';      // and her powers
+import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=7';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=2';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=4';      // and his black and white lightning
 import { createKaede } from '/static/draft-kaede.js?v=1';      // (release 168) what moves on Kaede as she fights

@@ -270,6 +270,10 @@ const PEOPLE: [(&str, &str); 8] = [
     // (the owner, 12 Dec 2026) the White Emissary, a mage who hovers and calls four shadows (GPTcode/3d/out/white_emissary; the shadows are static/draft-people/shade_*.glb)
     ("emissary", "Emisari"),
 ];
+/// Who can be picked for a match (src/draft_live.rs).
+pub fn playable() -> [&'static str; 8] {
+    PEOPLE.map(|p| p.0)
+}
 /// The old picture characters (the owner, 12 Dec 2026: "delete the old characters from the menu"): the uploaded trainers leave the library too.
 const GONE: [&str; 5] = ["origkai", "origcoral", "origtobin", "origwren", "orighale"];
 /// Raised when a picture or model in static/draft-people changes (browsers keep them a year).
