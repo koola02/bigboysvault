@@ -72,10 +72,13 @@ pub struct Live {
     pub shits: Vec<(u32, u8, f64)>,
     /// Which parts of the enemy's base it has just struck (13 Dec 2026): a stair's shield (0 left, 1 middle, 2 right) or the fountain (3), and how hard.
     pub bh: Vec<(u8, f64)>,
-    /// How many it has just beaten of those who aren't players (the practice enemy, the titans).
+    /// How many it has just beaten of those who aren't players (the practice enemy).
     pub nk: u32,
-    /// How many of those are titans.
-    pub nt: u32,
+    /// The jungle's titans (src/draft_titan.rs): this player's blows on them, where those are that this game leads, those it stuns or pulls, those that turn to somebody else.
+    pub tt: Vec<crate::draft_titan::Blow>,
+    pub ts: Vec<crate::draft_titan::Seen>,
+    pub tc: Vec<u8>,
+    pub tg: Vec<(u8, u32)>,
     /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
     pub r: String,
     /// Something to say in the lobby's public chat, and the last line already heard.
@@ -300,6 +303,16 @@ impl Live {
             x.1 = num(x.1, 0.0, 60.0);
         }
         self.nk = self.nk.min(4);
+        self.tt.truncate(MOST);
+        for x in &mut self.tt {
+            *x = (x.0, num(x.1, 0.0, 60.0), num(x.2, 0.0, 200.0), num(x.3, 0.0, 5.0), num(x.4, -3.0, 3.0), num(x.5, -3.0, 3.0));
+        }
+        self.ts.truncate(crate::draft_titan::MANY);
+        for x in &mut self.ts {
+            *x = (x.0, num(x.1, EDGE.0, EDGE.1), num(x.2, EDGE_Y.0, EDGE_Y.1), num(x.3, -10.0, 10.0), simple(&x.4, 16), num(x.5, 0.0, 60.0), simple(&x.6, 12), num(x.7, 0.0, 4.0), x.8);
+        }
+        self.tc.truncate(MOST);
+        self.tg.truncate(MOST);
         for x in &mut self.hits {
             x.1 = num(x.1, 0.0, 60.0);
         }
@@ -446,7 +459,7 @@ impl Stage {
         match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == k)).map_or(0, |x| x.1)
     }
     /// The battle goes on a moment: what `me` did to the enemy's base and to others, what the bases' powers do, who has fallen. Gives what the page is told of it.
-    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], (beaten, titans): (u32, u32), hurt: &[(u32, f64)], now: Instant) -> Option<Value> {
+    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], beaten: u32, wild: crate::draft_titan::Told, hurt: &[(u32, f64)], now: Instant) -> Option<Value> {
         if room == "lobby" || room == "training" {
             return None;
         }
@@ -458,6 +471,11 @@ impl Stage {
         let mut all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
         all.sort_by_key(|o| o.k);
         let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
+        // a battle everybody has left is over: whoever comes next begins a new one, with its own clock, levels and titans
+        if casual && now.saturating_duration_since(w.heard) > GONE {
+            *w = War::new(w.round.wrapping_add(1), sides);
+        }
+        w.heard = now;
         // (behind the loading screen nobody does anything yet)
         let open = !loading;
         for (k, d) in hurt.iter().filter(|_| open) {
@@ -468,11 +486,21 @@ impl Stage {
                 w.strike(o, *part, *d, now);
             }
             if beaten > 0 {
-                w.beat(o, beaten, titans, now);
+                w.beat(o, beaten, 0, now);
+            }
+            if casual && w.won.is_none() {
+                let n = w.titans.take(o, wild, w.levels.secs(now), now);
+                if n > 0 {
+                    w.beat(o, n, n, now);
+                }
             }
         }
         let blows = if open { w.step(&all, casual, now) } else { Vec::new() };
         let mut told = w.told();
+        if casual {
+            w.titans.step(&all, w.levels.secs(now), now);
+            told["ti"] = w.titans.told(me, now);
+        }
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
@@ -531,7 +559,8 @@ impl Stage {
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         let shits = std::mem::take(&mut s.shits);
-        let (struck, beaten) = (std::mem::take(&mut s.bh), (std::mem::take(&mut s.nk), std::mem::take(&mut s.nt)));
+        let (struck, beaten) = (std::mem::take(&mut s.bh), std::mem::take(&mut s.nk));
+        let wild = crate::draft_titan::Told { blows: std::mem::take(&mut s.tt), seen: std::mem::take(&mut s.ts), claims: std::mem::take(&mut s.tc), gives: std::mem::take(&mut s.tg) };
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         p.s = s;
@@ -572,7 +601,7 @@ impl Stage {
                 q.push = (q.push.0.wrapping_add(1), x, y);
             }
         }
-        let war = self.war(me, &room, &struck, beaten, &met, now);
+        let war = self.war(me, &room, &struck, beaten, wild, &met, now);
         let hurt = self.players.get(id).map_or(0.0, |p| p.hurt);
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training").collect();
         others.sort_by_key(|p| p.k);

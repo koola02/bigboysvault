@@ -4,6 +4,7 @@ mod community;
 mod draft;
 mod draft_level;
 mod draft_live;
+mod draft_titan;
 mod draft_war;
 mod draft_profile;
 mod feed;

@@ -99,6 +99,11 @@ impl Levels {
         self.gain(by, if late { TITAN_LATE } else { TITAN }, 2);
     }
 
+    /// How many seconds the battle has gone on.
+    pub fn secs(&self, now: Instant) -> u64 {
+        self.began.map_or(0, |b| now.saturating_duration_since(b).as_secs())
+    }
+
     #[cfg(test)]
     pub fn level(&self, k: u32) -> u32 {
         self.of.get(&k).map_or(1, |l| l.level)
@@ -108,7 +113,7 @@ impl Levels {
     /// `now`: and how many seconds the battle has gone on, and its number: the titans grow, come back and live by them (static/draft-titans.js).
     pub fn told(&self, there: impl Iterator<Item = u32>, me: u32, now: Instant) -> Value {
         let all: Vec<Value> = there.filter_map(|k| self.of.get(&k).map(|l| json!([k, l.level, l.into.round(), need(l.level)]))).collect();
-        json!({ "t": self.began.map_or(0, |b| now.saturating_duration_since(b).as_secs()), "seed": self.seed, "all": all, "gains": self.of.get(&me).map(|l| l.gains.clone()).unwrap_or_default() })
+        json!({ "t": self.secs(now), "seed": self.seed, "all": all, "gains": self.of.get(&me).map(|l| l.gains.clone()).unwrap_or_default() })
     }
 }
 

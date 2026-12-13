@@ -46,7 +46,10 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   // ---------------------------------------------------------------- the battle's clock and number, as the server last said; and where each of them lives at this time of it
   const life = { secs: 0, at: performance.now(), seed: 0, bases: [] }, clock = () => life.secs + (performance.now() - life.at) / 1000, might = () => MIGHT[levelAt(clock()) - 1];
   const homeOf = (n, mark) => { const l = life.seed ? homes(life.seed, mark, KIND.length, W, life.bases) : null; return l ? den(...l[n]) : null; };
-  function settleIn(q, mark) { const n = +q.k.slice(1), h = homeOf(n, mark); if (h) q.home = h; [q.e.x, q.e.y] = q.home; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = 100; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
+  // The same for everybody in the battle (the owner, 13 Dec 2026: "Only the last hitter" gets a titan's XP; src/draft_titan.rs): its health is the server's. One player's game leads each of them (`mine`: the one it is after) and
+  // works out what it does, and the others show the same (`follow`); a blow on it goes to the server, and to its lead. Without the server (`on` false) each game has its own, as before
+  const together = { on: false, alone: false, me: 0 }, wire = () => ({ mine: true, known: false, claim: 0, ask: false, w: null, out: [], owed: 0, heard: 0, born: 0 }), led = (q) => !together.on || q.wire.mine;
+  function settleIn(q, mark) { q.wire.w = null; const n = +q.k.slice(1), h = homeOf(n, mark); if (h) q.home = h; [q.e.x, q.e.y] = q.home; q.e.z = W.heightAt(...q.home); q.e.face = Math.random() * 6.283; q.yaw = yawOf(q.e.face); q.u.hp = 100; q.u.show = 0; q.roared = false; q.born = life.seed; fade(q, 1); q.root.visible = true; set(q, 'calm', 'idle', 0); q.wait = rnd(2, 5); }
   function war(secs, seed, bases) { life.secs = secs; life.at = performance.now(); if (bases && bases.length) life.bases = bases; if (seed && seed !== life.seed) { life.seed = seed; for (const q of all) if (!q.meal) settleIn(q, Math.floor(secs / MARK)); } }
   // ---------------------------------------------------------------- one titan: `q` looks to the game like anybody else who can be hit
   async function bring(K, n) {
@@ -54,12 +57,12 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     flat(s); s.scale.setScalar(METRE); const root = new THREE.Group(), turn = new THREE.Group(), mats = new Set(); turn.add(s); root.add(turn); const B = K.big || 1, sh = shadow(TALL * B * 0.5 * (K.id === 'snout' ? 1.3 : 1), TALL * B * 0.42); root.add(sh);
     s.traverse((o) => { if (!o.isMesh) return; o.material = o.material.clone(); mats.add(o.material); o.frustumCulled = false; });      // (its own paint, so that it can steam away alone)
     const [x, y] = homeOf(n, Math.floor(clock() / MARK)) || den(...K.den), e = { c: { id: 'titan', size: TALL * B, name: K.name }, x, y, z: W.heightAt(x, y), face: Math.random() * 6.283, move: 'stand', t: 0, cyc: 0, floor: 0, other: true };
-    const q = { k: `t${n}`, c: e.c, e, B, twice: N.as_is ? 1 : TWICE, size: TALL * B, wide: K.wide, root, body: s, done: true, titan: true, K, N, home: [x, y], u: { hp: 100, show: 0, hurtT: 99 }, mixer: new THREE.AnimationMixer(s), acts: {}, cur: null, mode: 'calm', t: 0, wait: rnd(1, 4), go: null, rest: 0, turn, mats: [...mats], sh, yaw: 0, took: 0, tookT: 0, flinch: 0, slow: 0, stun: 0, push: null, was: 0, met: false, last: [], at: NOBODY, prey: 'me', preyT: 5, mealT: rnd(3, 8), hungry: 0, meal: null, stuck: 0, tried: -1, gait: 'run', gaitT: 0, hopT: 1, pv: [0, 0], pp: [P.x, P.y], lean: 0, pitch: 0 };
+    const q = { k: `t${n}`, c: e.c, e, B, twice: N.as_is ? 1 : TWICE, size: TALL * B, wide: K.wide, root, body: s, done: true, titan: true, K, N, home: [x, y], u: { hp: 100, show: 0, hurtT: 99 }, mixer: new THREE.AnimationMixer(s), acts: {}, cur: null, mode: 'calm', t: 0, wait: rnd(1, 4), go: null, rest: 0, turn, mats: [...mats], sh, yaw: 0, took: 0, tookT: 0, flinch: 0, slow: 0, stun: 0, push: null, was: 0, met: false, last: [], at: NOBODY, prey: 'me', preyT: 5, mealT: rnd(3, 8), hungry: 0, meal: null, stuck: 0, tried: -1, gait: 'run', gaitT: 0, hopT: 1, pv: [0, 0], pp: [P.x, P.y], lean: 0, pitch: 0, wire: wire() };
     for (const c of clips) { const a = q.acts[c.name] = q.mixer.clipAction(c); if (!(N.clips[c.name] || {}).loop) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } }
     q.jaw = s.getObjectByName('jaw') || s.getObjectByName('head'); q.yaw = yawOf(e.face); q.kit = Object.keys(N.clips); q.fights = q.kit.filter((k) => /^attack/.test(k)); face2(q, s); play(q, 'idle', 0); q.mixer.update(Math.random() * 3); return q;
   }
-  // whoever they can go for: the player, and those this game itself moves: the practice enemy, the shadows of either (others' games have their own titans). `feet`: how high they stand, `air`: how high over the ground
-  let folk = []; function meet() { const p = me(); folk = [{ k: 'me', me: true, p, e: P, x: P.x, y: P.y, feet: (P.floor || 0) + (P.z || 0), air: P.z || 0, out: P.hp <= 0 || !!P.down, hurt: onHurt, set: onDrain }, ...others().map((o) => { const g = W.heightAt(o.e.x, o.e.y); return { ...o, x: o.e.x, y: o.e.y, feet: o.e.z || g, air: Math.max(0, (o.e.z || g) - g) }; })]; }
+  // whoever they can go for: the player, and those this game itself moves: the practice enemy, the shadows of either (`net`: another player. Their own game hurts them, as it shows the same titan). `feet`: how high they stand, `air`: how high over the ground
+  let folk = []; function meet() { const p = me(); folk = [{ k: 'me', me: true, p, e: P, x: P.x, y: P.y, feet: (P.floor || 0) + (P.z || 0), air: P.z || 0, out: P.hp <= 0 || !!P.down, hurt: onHurt, set: onDrain }, ...others().filter((o) => !o.net || together.on).map((o) => { const g = W.heightAt(o.e.x, o.e.y); return { ...o, x: o.e.x, y: o.e.y, feet: o.e.z || g, air: Math.max(0, (o.e.z || g) - g) }; })]; }
   const huge = (f) => (f.e.grow || 1) > 1.2;      // (the owner, 13 Dec 2026: "Big taurions is immune to bite") Taurion in his Titan Form is too big to be taken up
   const NOBODY = { k: '', x: 1e6, y: 1e6, feet: 0, air: 0, out: true, e: {} }, apart = (q, f) => Math.hypot(f.x - q.e.x, f.y - q.e.y);
   // somebody else now and then: those near more likely, the player a little more than the rest
@@ -116,7 +119,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     const c = q.N.clips[q.now], e = q.e, f = [Math.cos(e.face), Math.sin(e.face)], P_ = places(c), p = P_[Math.min(n, P_.length - 1)], r = reach(c), x = e.x + (f[0] * p[2] + f[1] * p[0]) * METRE, y = e.y + (f[1] * p[2] - f[0] * p[0]) * METRE, ground = p[1] < 1.1;
     if (ground) { dust(x, y, 9, r * 0.8); if (sound()) sound().at('power_burst', x, y, 0.5); } else if (sound()) sound().at('bite_heavy', x, y, 0.8);
     let any1 = false; for (const f of folk) {
-      if (f.out || f.e.seized || Math.hypot(f.x - x, f.y - y) > r + 0.3 || f.air > (ground ? HIGH : HIGH * 1.9) || !clear(q, f)) continue; any1 = true; f.hurt(Math.round((q.K.harm[q.now] || 18) * q.twice * might() / Math.max(1, (c.hit_s || []).length)));
+      if (f.out || f.net || f.e.seized || Math.hypot(f.x - x, f.y - y) > r + 0.3 || f.air > (ground ? HIGH : HIGH * 1.9) || !clear(q, f)) continue; any1 = true; f.hurt(Math.round((q.K.harm[q.now] || 18) * q.twice * might() / Math.max(1, (c.hit_s || []).length)));
       if (f.me) { const l = Math.hypot(P.x - e.x, P.y - e.y) || 1, b = (c.hit_s || []).length > n + 1 ? 0.5 : 1.7; onShove(((P.x - e.x) / l) * b, ((P.y - e.y) / l) * b); }
     } return any1;
   }
@@ -124,10 +127,17 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   function hurt(k, d, slow, away) {
     const q = all.find((z) => z.k === k), now = performance.now(); if (!q || q.mode === 'dead' || q.mode === 'die') return;
     if (q.lastD === d && now - q.lastAt < 12) return; q.lastD = d; q.lastAt = now;      // (one blow that touches several parts of it at once is one blow)
-    q.u.hp = Math.max(0, q.u.hp - (d * TOUGH * (q.K.tough || 1)) / might()); q.u.show = 5; q.u.hurtT = 0; q.took += d; q.tookT = 3; if (slow) { q.slow = Math.max(q.slow, slow); q.slowTo = 0.5; } if (away) q.push = [away[0] / q.B, away[1] / q.B];      // (pushed as anybody else is; the biggest of them less far)
+    const part = (d * TOUGH * (q.K.tough || 1)) / might(); q.u.show = 5; q.u.hurtT = 0;
+    if (together.on) { const w = q.wire; w.out.push([+k.slice(1), +part.toFixed(2), +(+d).toFixed(1), +(slow || 0), away ? +away[0].toFixed(2) : 0, away ? +away[1].toFixed(2) : 0]); w.owed += part; q.u.hp = Math.max(0.4, q.u.hp - part); if (!w.mine) return; }      // (whether it was the last one, the server says)
+    else q.u.hp = Math.max(0, q.u.hp - part);
+    feel(q, d, slow, away, 'me');
+  }
+  // what a blow does to it: `by`, whose
+  function feel(q, d, slow, away, by) {
+    q.took += d; q.tookT = 3; if (slow) { q.slow = Math.max(q.slow, slow); q.slowTo = 0.5; } if (away) q.push = [away[0] / q.B, away[1] / q.B];      // (pushed as anybody else is; the biggest of them less far)
    
     if (q.u.hp <= 0) { letGo(q); set(q, 'die', 'die', 0.12); q.fell = false; q.steam = 0; return; }
-    if (q.mode === 'calm' || q.mode === 'home') { if (quiet(q)) { q.prey = 'me'; } alert(q, true); return; }
+    if (q.mode === 'calm' || q.mode === 'home') { if (quiet(q) || by !== 'me') { q.prey = by; } alert(q, true); return; }
     if (q.took >= 60 && q.mode !== 'stagger') { q.took = 0; letGo(q); set(q, 'stagger', 'stagger', 0.1); } else if (q.flinch <= 0 && (q.mode === 'chase' || q.mode === 'watch')) { q.flinch = 3; set(q, 'hurt', 'hurt', 0.08); }
   }
   // ---------------------------------------------------------------- taken up and bitten: whoever it holds goes where the move has them (prey_by_frame), and their health runs out while the teeth are in
@@ -183,7 +193,6 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     const stride = () => { if (!C.travel_by_frame_m) return (C.speed_m_s || 1) * METRE * dt * pace * FAST; const t = q.cur ? q.cur.time % C.seconds : 0, v = at(C.travel_by_frame_m, t), o = q.loopOf === q.now ? q.loopV : v, all = C.travel_by_frame_m[C.travel_by_frame_m.length - 1] * METRE; q.loopV = v; q.loopOf = q.now; return v >= o ? v - o : v - o + all; };
     const over = q.N.clips[q.now].loop ? false : q.t >= len(q, q.now) - 0.04;
     if (q.mode === 'calm') {
-      if (u.hurtT > 6 && u.hp < 100) u.hp = Math.min(100, u.hp + 9 * dt);
       { let best = null; for (const f of folk) if (!f.out && !f.e.seized) { const l = apart(q, f); if ((l < (q.K.near || NEAR) || (l < (q.K.see || SEE) && clear(q, f))) && (!best || l < apart(q, best))) best = f; } if (best) { q.prey = best.k; q.at = best; q.preyT = rnd(4, 8); alert(q, false); return; } }
       if (q.go) { const a = Math.atan2(q.go[1] - e.y, q.go[0] - e.x); face(q, a, dt, 1.5); if (Math.hypot(q.go[0] - e.x, q.go[1] - e.y) < 0.5 * q.B || q.t > 9 || walk(q, e.face, stride()) == null) { q.go = null; q.t = 0; q.wait = rnd(3, 6); play(q, any(q, 'idle', 'idle2', 'idle3'), 0.35); } else tread(q); }
       else if (q.t > q.wait) { q.t = 0; const r = Math.random(); if (r < 0.55) { const a = Math.random() * 6.283, l = rnd(3, 7) * (q.B > 1 ? 1.6 : 1); q.go = [q.home[0] + Math.cos(a) * l, q.home[1] + Math.sin(a) * l]; play(q, 'walk', 0.35); } else { q.wait = rnd(5, 9); play(q, any(q, 'idle', 'idle2', 'idle3', 'eat'), 0.4); } }
@@ -198,7 +207,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       // hops: over the last of the way, or to one side and back at you
       if (q.hopT <= 0 && !q.hungry && /^run/.test(q.gait) && sees && off < 0.4 && q.slow <= 0) { const L = (q.N.clips.hop || {}).travel_m * METRE || 99, k = d > L + 1.2 * q.B ? any(q, 'hop', 'hop', 'hop2', 'hop3') : d > 4.5 * q.B ? any(q, 'hop2', 'hop3') : ''; if (k && has(q, k)) { q.hopT = rnd(1.4, 3.4); set(q, 'hop', k, 0.1); q.did = 0; return; } }
       // now and then it wants to take hold of them: then it comes right up, and grabs
-      if (huge(T)) q.hungry = 0; if (q.mealT <= 0 && has(q, 'devour') && d < 8 + 8 * (q.B - 1) && !q.hungry && !huge(T)) { q.hungry = Math.random() < 0.7 ? 3 : 0; if (!q.hungry) q.mealT = rnd(3, 7); }
+      if (huge(T) || T.net) q.hungry = 0; if (q.mealT <= 0 && has(q, 'devour') && d < 8 + 8 * (q.B - 1) && !q.hungry && !huge(T) && !T.net) { q.hungry = Math.random() < 0.7 ? 3 : 0; if (!q.hungry) q.mealT = rnd(3, 7); }
       if (q.hungry > 0) { q.hungry -= dt; const R = q.N.clips.devour.reach_m * METRE; if (sees && off < 0.4 && Math.abs(d - R) < 0.6 * q.B && T.air < HIGH) { q.hungry = 0; q.mealT = rnd(9, 18); q.maskT = 0; set(q, 'devour', 'devour', 0.1); return; } if (q.hungry <= 0) { q.hungry = 0; q.mealT = rnd(2, 5); } }
       const act = q.rest <= 0 && off < 0.45 && sees && !q.hungry ? pick(q, d) : ''; if (act) { q.last = [act, q.last[0]]; q.maskT = 0; set(q, 'attack', act, 0.1); return; }
       if (q.gait === 'stalk' ? q.gaitT <= 0 || d < 9 * q.B || q.u.hurtT < 0.3 : q.gaitT <= 0 && d > 4 * q.B) { hunt(q, 0.25); return; }
@@ -214,20 +223,63 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     } else if (q.mode === 'devour') {
       if (!q.meal) {
         if (q.t < C.grab_s * 0.75) face(q, to, dt, 4.5);
-        else if (!q.did && q.t >= C.grab_s) { q.did = 1; const R = C.reach_m * METRE, x = e.x + Math.cos(e.face) * R, y = e.y + Math.sin(e.face) * R, near = folk.filter((f) => !f.out && !f.e.seized && f.p && !huge(f) && f.air < HIGH && Math.hypot(f.x - x, f.y - y) < (C.hit_radius_m || 0.95) * METRE + 0.3 && clear(q, f)).sort((a, b) => (b.k === q.prey) - (a.k === q.prey))[0]; dust(x, y, 6, 0.5); if (near) seize(q, near); }
+        else if (!q.did && q.t >= C.grab_s) { q.did = 1; const R = C.reach_m * METRE, x = e.x + Math.cos(e.face) * R, y = e.y + Math.sin(e.face) * R, near = folk.filter((f) => !f.out && !f.net && !f.e.seized && f.p && !huge(f) && f.air < HIGH && Math.hypot(f.x - x, f.y - y) < (C.hit_radius_m || 0.95) * METRE + 0.3 && clear(q, f)).sort((a, b) => (b.k === q.prey) - (a.k === q.prey))[0]; dust(x, y, 6, 0.5); if (near) seize(q, near); }
         else if (q.did && q.t > C.grab_s + 0.14) hunt(q, 0.2);
       } else if (over) { q.rest = 0.2; if (quiet(q) && !choose(q, SEE)) set(q, 'feast', 'idle', 0.3); else hunt(q, 0.25); }
     } else if (q.mode === 'watch') { face(q, to, dt, 4); if (calm) { hunt(q, 0.2); return; } if (C.loop ? q.t > q.rest : over) { q.rest = 0; hunt(q, 0.16); }
     } else if (q.mode === 'hurt' || q.mode === 'stagger') { if (over) { q.rest = 0.1; if (q.mode === 'stagger' && Math.random() < 0.6) set(q, 'notice', any(q, 'roar', 'roar2'), 0.12); else hunt(q, 0.16); }
     } else if (q.mode === 'feast') { if (q.t > 5) { set(q, 'home', 'walk', 0.5); q.roared = false; }
     } else if (q.mode === 'home') {
-      const a = Math.atan2(q.home[1] - e.y, q.home[0] - e.x); face(q, a, dt, 2.5); if (u.hurtT > 3) u.hp = Math.min(100, u.hp + 18 * dt); const k = home > 10 ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
+      const a = Math.atan2(q.home[1] - e.y, q.home[0] - e.x); face(q, a, dt, 2.5); const k = home > 10 ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
       if (home < q.B || walk(q, e.face, (q.N.clips[q.now].speed_m_s || 1) * METRE * dt * FAST) == null || q.t > 80) { set(q, 'calm', 'idle', 0.4); q.go = null; q.wait = rnd(2, 5); } else if (home < LEASH * 0.6 && q.t > 4) { const k = choose(q, SEE * 0.6); if (k) { q.prey = k; hunt(q, 0.3); } }
     } else if (q.mode === 'die') {
       const f = q.N.clips.die.falls_s || 1.2; if (!q.fell && q.t > f) { q.fell = true; dust(e.x + Math.cos(e.face) * q.B, e.y + Math.sin(e.face) * q.B, 12, 1.6 * q.B); if (sound()) sound().at('power_burst', e.x, e.y, 0.6); }
       const s = q.t - len(q, 'die') - 0.8; if (s > -0.8 && (q.steam -= dt) <= 0) { q.steam = 0.07; const a = Math.random() * 6.283, r = Math.random() * 1.6 * q.B; puff(e.x + Math.cos(a) * r, e.z + rnd(0.2, 0.9) * q.B, e.y + Math.sin(a) * r, rnd(0.7, 1.3) * q.B, 0.6, rnd(1, 1.8), rnd(0.7, 1.5), true); }
       if (s > 0) fade(q, 1 - s / 2.6); if (s > 2.6) { set(q, 'dead'); q.root.visible = false; q.fellAt = clock(); }
-    } else if (q.mode === 'dead' && Math.floor(clock() / MARK) > Math.floor((q.fellAt || 0) / MARK)) { settleIn(q, Math.floor(clock() / MARK)); for (let i = 0; i < 10; i++) puff(e.x + rnd(-1, 1), W.heightAt(e.x, e.y) + rnd(0.3, 2.6), e.y + rnd(-1, 1), rnd(0.8, 1.4), 0.6, rnd(0.8, 1.5), 0.6, true); }
+    } else if (q.mode === 'dead' && !together.on && Math.floor(clock() / MARK) > Math.floor((q.fellAt || 0) / MARK)) back(q, Math.floor(clock() / MARK));
+  }
+  function back(q, mark) { settleIn(q, mark); const e = q.e; for (let i = 0; i < 10; i++) puff(e.x + rnd(-1, 1), W.heightAt(e.x, e.y) + rnd(0.3, 2.6), e.y + rnd(-1, 1), rnd(0.8, 1.4), 0.6, rnd(0.8, 1.5), 0.6, true); }
+  // ---------------------------------------------------------------- the same titan in every game (`together`)
+  const runs = (k) => /^(run|crawl|stalk)/.test(k), along = (L, t) => { if (!L) return 0; const i = Math.min(L.length - 1.001, Math.max(0, t * 30)); return (L[Math.floor(i)] + (L[Math.floor(i) + 1] - L[Math.floor(i)]) * (i % 1)) * METRE; };
+  // one that another game leads: where that game has it, a moment on, and at the same moment of the same move; its blows fall here on this player as they do there on its own
+  function follow(q, dt) {
+    const w = q.wire.w, e = q.e, u = q.u; u.hurtT += dt; q.flinch = 0; q.push = null; if (!w || !q.N.clips[w.clip]) { q.mixer.timeScale = 1; return; }
+    const age = Math.min(0.35, (performance.now() - w.at) / 1000), C = q.N.clips[w.clip], hits = C.hit_s || [], now = w.t + age * w.rate; q.prey = w.lead === together.me ? 'me' : `p${w.lead}`;
+    if (q.now !== w.clip || (w.fresh && !C.loop && w.t < q.t - 0.5)) { set(q, w.mode, w.clip, 0.15); q.t = now; q.cur.time = Math.min(now, C.loop ? now % C.seconds : C.seconds); q.did = hits.filter((h) => h < now - 0.3).length; if (w.mode === 'hop') dust(e.x, e.y, 4, 0.6); if (w.mode === 'notice' && /^roar/.test(w.clip) && sound()) sound().at('power_burst', e.x, e.y, 0.7); }
+    w.fresh = false; q.mode = w.mode; q.mixer.timeScale = w.rate; q.t += dt * w.rate; if (!C.loop && Math.abs(q.t - now) > 0.3 && age < 0.3) q.cur.time = q.t = Math.min(now, C.seconds);
+    const X = w.x + w.vx * age, Y = w.y + w.vy * age, k = Math.hypot(X - e.x, Y - e.y) > 7 ? 1 : 1 - Math.exp(-dt * 10); e.x += (X - e.x) * k; e.y += (Y - e.y) * k; e.face += turnTo(e.face, w.f) * (1 - Math.exp(-dt * 10));
+    if (w.mode === 'attack') while (q.did < hits.length && q.t >= hits[q.did]) { strike(q, q.did); q.did++; }
+    if (w.mode === 'hop' && !q.did && q.t >= (C.lands_s || [0.55])[0]) { q.did = 1; dust(e.x, e.y, 10, 0.9); }
+    if (/^(chase|home|calm)$/.test(w.mode) && (runs(w.clip) || /^walk/.test(w.clip))) tread(q);
+    // somebody it holds there is seen in its fist here too
+    if (w.mode === 'devour' && w.hold && !q.meal && q.t > C.grab_s && q.t < (C.lies_s || C.seconds) - 0.1) { const f = folk.find((f) => f.net && f.n === w.hold); if (f && !f.e.seized) { seize(q, f); q.meal.t = 1; } }
+  }
+  // this game leads it from now on (`true`), or another does
+  function mine(q, on) {
+    const s = q.wire; if (s.mine === on) return; s.mine = on; if (!on || q.meal) letGo(q); if (!on || /^(die|dead)$/.test(q.mode)) return; const C = q.N.clips[q.now];
+    q.prey = 'me'; q.at = folk[0] || NOBODY; q.preyT = rnd(4, 8); q.rest = 0.2; q.hungry = 0; q.mealT = rnd(3, 8); q.stuck = 0; q.was = along(C.travel_by_frame_m, q.t); q.wasL = along(C.travel_side_by_frame_m, q.t); if (runs(q.now)) { q.gait = q.now; q.gaitT = rnd(1, 3); }
+    if (q.mode === 'devour' || (q.mode === 'chase' && !runs(q.now) && q.now !== 'idle')) hunt(q, 0.2); if (q.mode === 'calm' || q.mode === 'feast') q.go = null;
+  }
+  // a stun or a pull of this player's: it is this game's, so that it hangs and goes as it is seen to here
+  function claim(q, secs = 0) { const s = q.wire; if (!together.on) return; if (!s.mine) { mine(q, true); s.ask = true; } if (s.ask || s.claim) s.claim = performance.now() + Math.max(1500, secs * 1000 + 300); }
+  // the server's word on all of them: health, beaten or not, whose game leads it, where that has it, how long ago, the others' blows on it, the number of the last one, and in which ten minutes of the battle it came
+  function share(L, me) {
+    if (together.alone || !L) { if (together.on) for (const q of all) { mine(q, true); q.wire = wire(); } together.on = false; return; }
+    together.on = true; together.me = me; const t = performance.now();
+    for (const q of all) {
+      const n = +q.k.slice(1), s = q.wire, [hp, down, lead, seen, age, blows, last, born] = L[n] || []; if (hp === undefined) continue; const first = !s.known; s.known = true; if (first || s.born !== born) { s.born = born; const h = homeOf(n, born); if (h) q.home = h; }
+      if (down) { if (first) { set(q, 'dead'); q.root.visible = false; } else if (!/^(die|dead)$/.test(q.mode)) { letGo(q); q.u.hp = 0; q.u.show = 5; set(q, 'die', 'die', 0.12); q.fell = false; q.steam = 0; } s.heard = last; s.out = []; s.owed = 0; s.w = null; continue; }
+      if (/^(die|dead)$/.test(q.mode)) back(q, born); const left = Math.max(0.4, hp - s.owed); if (left < q.u.hp - 0.5) q.u.show = 5; q.u.hp = hp >= 100 && !s.owed ? 100 : left;
+      if (t > s.claim) s.claim = 0; const own = lead === me || !!s.claim;
+      if (seen && (!own || first)) { const o = s.w, at = t - age, w = { x: seen[1], y: seen[2], f: seen[3], clip: seen[4], t: seen[5], mode: seen[6], rate: seen[7], hold: seen[8], lead, at, vx: 0, vy: 0, fresh: true }; if (o && at - o.at > 30) { const k = 1000 / (at - o.at), vx = (w.x - o.x) * k, vy = (w.y - o.y) * k; if (Math.hypot(vx, vy) < 16) { w.vx = vx; w.vy = vy; } } if (!o || at - o.at > 30 || o.lead !== lead) s.w = w; else o.lead = lead; if (first) { [q.e.x, q.e.y] = [w.x, w.y]; q.e.z = W.heightAt(w.x, w.y); } }
+      if (own !== s.mine) mine(q, own); if (own && !first) for (const [i, by, d, slow, px, py] of blows) if (i > s.heard) feel(q, d, slow, px || py ? [px, py] : null, `p${by}`); s.heard = last;
+    }
+  }
+  // and this game's word to it
+  function send() {
+    if (!together.on) return {}; const o = { tt: [], ts: [], tc: [], tg: [] }; for (const q of all) { const n = +q.k.slice(1), s = q.wire; if (!s.known) continue; o.tt.push(...s.out); s.out = []; s.owed = 0; if (s.ask) { o.tc.push(n); s.ask = false; } if (!s.mine || /^(die|dead)$/.test(q.mode)) continue;
+      const c = q.N.clips[q.now]; o.ts.push([n, +q.e.x.toFixed(2), +q.e.y.toFixed(2), +Math.atan2(Math.sin(q.e.face), Math.cos(q.e.face)).toFixed(2), q.now, +(c.loop && q.cur ? q.cur.time : Math.min(q.t, 59)).toFixed(2), q.mode, +(q.mixer.timeScale || 1).toFixed(2), q.meal && q.meal.f.me ? together.me : 0]); if (/^p\d/.test(q.prey) && !q.meal && q.at.net) o.tg.push([n, +q.prey.slice(1)]); }
+    return o;
   }
   function fade(q, o) { for (const m of q.mats) { const t = o < 0.999; if (m.alphaHash !== t) { m.alphaHash = t; m.needsUpdate = true; } m.opacity = Math.max(0, o); }      // (grain by grain, so that nothing inside it shows through)
     q.sh.visible = o > 0.5; }
@@ -244,7 +296,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     if (!coming && all.length < KIND.length && lost < 3 && t0 > 12) { t0 = 0; ready(); }      // (one that couldn't be fetched: tried again)
     for (const q of all) {
       q.at = folk.find((f) => f.k === q.prey) || NOBODY; q.u.show = Math.max(0, q.u.show); if (q.mode === 'dead') { q.t += dt; live(q, 0); continue; }
-      live(q, dt); const e = q.e, d = camera ? Math.hypot(camera.position.x - e.x, camera.position.z - e.y) : 0; { const g = W.heightAt(e.x, e.y); e.z += (g - e.z) * (1 - Math.exp(-dt * (g > e.z ? 18 : 10))); e.z = Math.max(e.z, g - 0.35); }      /* (up a ledge quickly: never sunk in it) */ e.move = q.mode === 'chase' || q.mode === 'hop' ? 'run' : 'stand';
+      if (led(q) || q.mode === 'die') live(q, dt); else follow(q, dt); const e = q.e, d = camera ? Math.hypot(camera.position.x - e.x, camera.position.z - e.y) : 0; { const g = W.heightAt(e.x, e.y); e.z += (g - e.z) * (1 - Math.exp(-dt * (g > e.z ? 18 : 10))); e.z = Math.max(e.z, g - 0.35); }      /* (up a ledge quickly: never sunk in it) */ e.move = q.mode === 'chase' || q.mode === 'hop' ? 'run' : 'stand';
       const want = yawOf(e.face), turned = turnTo(q.yaw, want) * (1 - Math.exp(-dt * 14)); q.yaw += turned; q.turn.rotation.y = q.yaw; q.root.position.set(e.x, e.z, e.y);
       // it leans into its turns, and on all fours it lies along the slope
       if (dt > 0) { const go = q.mode === 'chase' ? 1 : 0, low = q.now === 'crawl' || q.K.id === 'snout' ? 0.9 : 0.25, c = Math.cos(e.face), n = Math.sin(e.face), up = (W.heightAt(e.x + c, e.y + n) - W.heightAt(e.x - c, e.y - n)) / 2, k = 1 - Math.exp(-dt * 7); q.lean += (Math.max(-0.3, Math.min(0.3, (-turned / dt) * 0.1 * go)) - q.lean) * k; q.pitch += (-Math.atan(Math.max(-0.7, Math.min(0.7, up))) * (go ? low : 0) - q.pitch) * k; q.body.rotation.set(q.pitch, 0, q.lean); }
@@ -253,5 +305,5 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     for (const z of puffs) { if (!z.s.visible) continue; z.t += dt; const k = z.t / z.life; if (k >= 1) { z.s.visible = false; continue; } z.s.position.addScaledVector(z.v, dt); z.v.multiplyScalar(1 - 1.6 * dt); z.s.scale.setScalar(z.r * (0.6 + 1.5 * k)); z.s.material.opacity = z.o * Math.min(1, k * 8) * (1 - k); }
   }
   const up1 = (q) => q.mode !== 'dead' && q.mode !== 'die' && q.root.parent;
-  return { update, hurt, ready, war, level: () => levelAt(clock()), clock, carry: meals, stats: { TWICE, SEE, LEASH }, list: () => (shown ? all.filter(up1) : []), parts: () => (shown ? all.filter(up1).flatMap((q) => (q.felt && q.parts ? q.parts : [q])) : []), bodies: () => (shown ? all.filter((q) => q.mode !== 'dead') : []), slow: (q, s, left = 0.5) => { q = q.whole || q; if (q.slow <= 0 || left <= (q.slowTo || 1)) q.slowTo = left; q.slow = Math.max(q.slow, s); }, stun: (k, s) => { const q = all.find((z) => z.k === k); if (q) { q.stun = Math.max(q.stun, s); if (q.meal && s > 0.3) { letGo(q); hunt(q, 0.2); } } }, all: () => all, folk: () => folk };
+  return { update, hurt, ready, war, share, send, together, alone: () => { together.alone = true; share(null); }, level: () => levelAt(clock()), clock, carry: meals, stats: { TWICE, SEE, LEASH }, list: () => (shown ? all.filter(up1) : []), parts: () => (shown ? all.filter(up1).flatMap((q) => (q.felt && q.parts ? q.parts : [q])) : []), bodies: () => (shown ? all.filter((q) => q.mode !== 'dead') : []), slow: (q, s, left = 0.5) => { q = q.whole || q; claim(q, s); if (q.slow <= 0 || left <= (q.slowTo || 1)) q.slowTo = left; q.slow = Math.max(q.slow, s); }, stun: (k, s) => { const q = all.find((z) => z.k === k); if (q) { claim(q, s); q.stun = Math.max(q.stun, s); if (q.meal && s > 0.3) { letGo(q); hunt(q, 0.2); } } }, all: () => all, folk: () => folk };
 }

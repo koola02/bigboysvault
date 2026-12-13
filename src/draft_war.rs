@@ -33,7 +33,7 @@ const PART: Duration = Duration::from_secs(10);
 const AGAIN: Duration = Duration::from_secs(16);
 
 /// Somebody in the battle, as the war needs to know them.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct One {
     pub k: u32,
     pub side: u8,
@@ -74,6 +74,10 @@ pub struct War {
     down: Vec<u32>,
     /// Everybody's level (src/draft_level.rs), as long as this war lasts.
     pub levels: crate::draft_level::Levels,
+    /// The jungle's titans (src/draft_titan.rs), the same for everybody in it.
+    pub titans: crate::draft_titan::Titans,
+    /// When anybody was last in it.
+    pub heard: Instant,
 }
 
 /// Where somebody is, seen from the middle of a base: how far, and at which angle (0 to 360, as the bases' builder counts).
@@ -115,6 +119,8 @@ impl War {
             hurts: HashMap::new(),
             down: Vec::new(),
             levels: crate::draft_level::Levels::default(),
+            titans: crate::draft_titan::Titans::new(Instant::now()),
+            heard: Instant::now(),
         }
     }
 
@@ -154,8 +160,7 @@ impl War {
         l.push((by, now));
     }
 
-    /// `who` has beaten `n` of those who aren't players (the practice enemy, a titan).
-    /// `titans` of them are titans.
+    /// `who` has beaten `n` of those who aren't players (the practice enemy, or a titan by the last blow on it); `titans` of them are titans.
     pub fn beat(&mut self, who: &One, n: u32, titans: u32, now: Instant) {
         if self.won.is_some() {
             return;
