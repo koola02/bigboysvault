@@ -167,7 +167,6 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     const stride = () => { if (!C.travel_by_frame_m) return (C.speed_m_s || 1) * METRE * dt * pace * FAST; const t = q.cur ? q.cur.time % C.seconds : 0, v = at(C.travel_by_frame_m, t), o = q.loopOf === q.now ? q.loopV : v, all = C.travel_by_frame_m[C.travel_by_frame_m.length - 1] * METRE; q.loopV = v; q.loopOf = q.now; return v >= o ? v - o : v - o + all; };
     const over = q.N.clips[q.now].loop ? false : q.t >= len(q, q.now) - 0.04;
     if (q.mode === 'calm') {
-      if (u.hurtT > 6 && u.hp < 100) u.hp = Math.min(100, u.hp + 9 * dt);
       { let best = null; for (const f of folk) if (!f.out && !f.e.seized) { const l = apart(q, f); if ((l < (q.K.near || NEAR) || (l < (q.K.see || SEE) && clear(q, f))) && (!best || l < apart(q, best))) best = f; } if (best) { q.prey = best.k; q.at = best; q.preyT = rnd(4, 8); alert(q, false); return; } }
       if (q.go) { const a = Math.atan2(q.go[1] - e.y, q.go[0] - e.x); face(q, a, dt, 1.5); if (Math.hypot(q.go[0] - e.x, q.go[1] - e.y) < 0.5 * q.B || q.t > 9 || walk(q, e.face, stride()) == null) { q.go = null; q.t = 0; q.wait = rnd(3, 6); play(q, any(q, 'idle', 'idle2', 'idle3'), 0.35); } else tread(q); }
       else if (q.t > q.wait) { q.t = 0; const r = Math.random(); if (r < 0.55) { const a = Math.random() * 6.283, l = rnd(3, 7) * (q.B > 1 ? 1.6 : 1); q.go = [q.home[0] + Math.cos(a) * l, q.home[1] + Math.sin(a) * l]; play(q, 'walk', 0.35); } else { q.wait = rnd(5, 9); play(q, any(q, 'idle', 'idle2', 'idle3', 'eat'), 0.4); } }
@@ -205,7 +204,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     } else if (q.mode === 'hurt' || q.mode === 'stagger') { if (over) { q.rest = 0.1; if (q.mode === 'stagger' && Math.random() < 0.6) set(q, 'notice', any(q, 'roar', 'roar2'), 0.12); else hunt(q, 0.16); }
     } else if (q.mode === 'feast') { if (q.t > 5) { set(q, 'home', 'walk', 0.5); q.roared = false; }
     } else if (q.mode === 'home') {
-      const a = Math.atan2(q.home[1] - e.y, q.home[0] - e.x); face(q, a, dt, 2.5); if (u.hurtT > 3) u.hp = Math.min(100, u.hp + 18 * dt); const k = home > 10 ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
+      const a = Math.atan2(q.home[1] - e.y, q.home[0] - e.x); face(q, a, dt, 2.5); const k = home > 10 ? 'run' : 'walk'; if (q.now !== k) play(q, k, 0.35); tread(q);
       if (home < q.B || walk(q, e.face, (q.N.clips[q.now].speed_m_s || 1) * METRE * dt * FAST) == null || q.t > 80) { set(q, 'calm', 'idle', 0.4); q.go = null; q.wait = rnd(2, 5); } else if (home < LEASH * 0.6 && q.t > 4) { const k = choose(q, SEE * 0.6); if (k) { q.prey = k; hunt(q, 0.3); } }
     } else if (q.mode === 'die') {
       const f = q.N.clips.die.falls_s || 1.2; if (!q.fell && q.t > f) { q.fell = true; dust(e.x + Math.cos(e.face) * q.B, e.y + Math.sin(e.face) * q.B, 12, 1.6 * q.B); if (sound()) sound().at('power_burst', e.x, e.y, 0.6); }
