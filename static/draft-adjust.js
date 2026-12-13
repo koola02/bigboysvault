@@ -3,7 +3,7 @@
 // (static/draft-game.js, showChars). What is set is kept by the server for everybody (static/draft-tune.js, src/draft_tune.rs); a box that says the game's own number keeps nothing.
 import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=214';
-import { TITANS, LEVELS, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=210';
+import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=210';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=228';
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
@@ -28,6 +28,7 @@ const SHEETS = [
   { id: 'titan.all', name: 'All Titans', kind: 'Titans', pic: icon('<path d="M10 38c2-9 4-13 8-15-3-9 1-14 6-14s9 5 6 14c4 2 6 6 8 15"/><path d="M20 16h.1M28 16h.1M20 20c2 2 6 2 8 0"/>'), parts: [
     ['How Strong They Are', 'Health And Damage, Beside Level 2', LEVELS.map((n, i) => [`titan.l${i + 1}`, `Level ${i + 1} (%)`, n, 1, 1000])],
     ['Levels And Coming Back', 'A Beaten Titan Is Back At The Next Level Time', [['titan.mark', 'A Level Every (Minutes)', 10, 0.5, 120]]],
+    ['Chase Area', 'How Far From Their Place They Go After Anybody', CHASE.map((n, i) => [`titan.far${i + 1}`, `Level ${i + 1} (Metres)`, one(n * 1.36), 5, 200])],
   ] },
   ...SHADES.map(shade),
   { id: 'base', name: 'Bases', kind: 'The Battle', pic: icon('<path d="M9 39h30M13 39v-9h22v9M18 30v-7h12v7M24 23V10"/><path d="M24 10c-5 0-7 3-7 6M24 10c5 0 7 3 7 6"/>'), parts: [

@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), errs = []; let bad 
 const say = (ok, what, got = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${got}`); };
 const b = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new',
   args: ['--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
-// (they stand where the ground between them is the most even: the titans live somewhere else in every battle, and behind a rock nothing reaches them)
+// (they stand where the ground between them is the most even: the titans live among the rocks, and behind one nothing reaches them)
 // who, which button, how far off, how long it is watched, what it must do (lost: health in both games; the rest as titan-powers.mjs)
 const PAIRS = [['yuna', 'felis'], ['ray', 'reaper'], ['russguy', 'taurion'], ['kaede', 'emissary']], TRY = [
   ['yuna', 'dgSkill', 7, 3.2, 'her string pulls it to her, in both games', (r) => r.near < 4.5 && r.stun > 0.5 && r.away > 1.5], ['yuna', 'dgPower', 7, 4.5, 'her angel slows it by 80%', (r) => r.slow > 0 && r.to <= 0.21],

@@ -4,7 +4,7 @@
 //!
 //! Where it is and what it does is worked out in one of the players' games, its `lead` (the one it is after), and told to
 //! the others, whose games show the same. Whoever stuns or pulls it takes it over, and it changes hands when it turns to
-//! somebody else. A beaten one is back when the battle's clock passes the next ten minutes (static/draft-titans.js).
+//! somebody else. A beaten one is back when the battle's clock passes the next ten minutes at which it is there (`here`; static/draft-titans.js).
 
 use crate::draft_war::One;
 use serde_json::{json, Value};
@@ -17,8 +17,11 @@ const MARK: u64 = 600;
 fn mark() -> u64 {
     (crate::draft_tune::within("titan.mark", MARK as f64 / 60.0, 0.5, 600.0) * 60.0) as u64
 }
-/// The tall one, and the ten minutes of the battle it first comes in (the owner, 13 Dec 2026: "make that tall titan appear on 10 min mark"); before that it counts as beaten.
-const TALL: (usize, u64) = (3, 1);
+/// Is the `n`-th of them there in the `mark`-th ten minutes of a battle (the owner, 14 Dec 2026: "At the start of a match, only two titans would appear ... On 10 min mark the other two only will appear - tall titan and long haired
+/// titan ... On 20 min mark, all 4 titan appear")? The same in static/draft-titans.js.
+fn here(n: usize, mark: u64) -> bool {
+    mark >= 2 || (mark < 1) == (n < 2)
+}
 /// Nothing heard of it for so long: somebody else's game takes it over.
 const SILENT: Duration = Duration::from_millis(2200);
 /// Taken over by a stun or a pull: for so long nobody else can, but by doing the same.
@@ -36,6 +39,8 @@ struct Titan {
     hp: f64,
     /// Beaten in this ten minutes of the battle.
     fell: Option<u64>,
+    /// It isn't its time: it isn't there, and nobody has beaten it.
+    gone: bool,
     /// The ten minutes of the battle it came in: where its home is goes by it.
     born: u64,
     lead: u32,
@@ -51,8 +56,14 @@ pub struct Titans {
     of: [Titan; MANY],
 }
 
+impl Titan {
+    fn up(&self) -> bool {
+        self.fell.is_none() && !self.gone
+    }
+}
+
 fn one(now: Instant) -> Titan {
-    Titan { hp: 100.0, fell: None, born: 0, lead: 0, held: None, seen: None, heard: now, blows: VecDeque::new(), last: 0 }
+    Titan { hp: 100.0, fell: None, gone: false, born: 0, lead: 0, held: None, seen: None, heard: now, blows: VecDeque::new(), last: 0 }
 }
 
 /// What a game says about them, all of it.
@@ -68,9 +79,7 @@ pub struct Told {
 
 impl Titans {
     pub fn new(now: Instant) -> Titans {
-        let mut of = std::array::from_fn(|_| one(now));
-        of[TALL.0].fell = Some(TALL.1 - 1);
-        Titans { of }
+        Titans { of: std::array::from_fn(|n| Titan { gone: !here(n, 0), ..one(now) }) }
     }
 
     /// `me` has told this; `secs`: how long the battle has gone on. Gives back how many this player has beaten: whose blow was the last.
@@ -85,7 +94,7 @@ impl Titans {
             }
         }
         for s in told.seen {
-            if let Some(t) = self.of.get_mut(usize::from(s.0)).filter(|t| t.lead == me.k && t.fell.is_none()) {
+            if let Some(t) = self.of.get_mut(usize::from(s.0)).filter(|t| t.lead == me.k && t.up()) {
                 t.heard = now;
                 t.seen = Some(s);
             }
@@ -98,7 +107,7 @@ impl Titans {
         }
         let mut beaten = 0;
         for b in told.blows {
-            let Some(t) = self.of.get_mut(usize::from(b.0)).filter(|t| t.fell.is_none()) else { continue };
+            let Some(t) = self.of.get_mut(usize::from(b.0)).filter(|t| t.up()) else { continue };
             t.hp = (t.hp - b.1).max(0.0);
             t.last = t.last.wrapping_add(1);
             t.blows.push_back((t.last, me.k, b));
@@ -115,9 +124,15 @@ impl Titans {
 
     /// A moment goes by, with everybody who is in the battle. (They never get better by themselves: the owner, 13 Dec 2026, "Titans should not heal".)
     pub fn step(&mut self, all: &[One], secs: u64, now: Instant) {
-        for t in &mut self.of {
-            if t.fell.is_some_and(|f| secs / mark() > f) {
-                *t = Titan { last: t.last, lead: t.lead, born: secs / mark(), ..one(now) };
+        let at = secs / mark();
+        for (n, t) in self.of.iter_mut().enumerate() {
+            if !here(n, at) {
+                // (its time is over: whoever still stands goes by itself, which is no kill and gives nobody anything)
+                if !t.gone {
+                    *t = Titan { last: t.last, lead: t.lead, born: t.born, gone: true, ..one(now) };
+                }
+            } else if t.gone || t.fell.is_some_and(|f| at > f) {
+                *t = Titan { last: t.last, lead: t.lead, born: at, ..one(now) };
             }
             let mode = t.seen.as_ref().map_or("", |s| s.6.as_str());
             let place = t.seen.as_ref().map(|s| (s.1, s.2));
@@ -144,14 +159,14 @@ impl Titans {
         }
     }
 
-    /// For the page of `me`: of each its health, whether it is beaten, whose game leads it, where it is and what it does and how long ago that was (ms); for its lead, the last blows of the others; the number of the last blow; and in which ten minutes it came.
+    /// For the page of `me`: of each its health, whether it is beaten (1) or it isn't its time (2), whose game leads it, where it is and what it does and how long ago that was (ms); for its lead, the last blows of the others; the number of the last blow; and in which ten minutes it came.
     pub fn told(&self, me: u32, now: Instant) -> Value {
         json!(self
             .of
             .iter()
             .map(|t| {
                 let blows: Vec<Value> = t.blows.iter().filter(|b| t.lead == me && b.1 != me).map(|(i, k, b)| json!([i, k, b.2, b.3, b.4, b.5])).collect();
-                json!([(t.hp * 10.0).round() / 10.0, u8::from(t.fell.is_some()), t.lead, t.seen, now.saturating_duration_since(t.heard).as_millis() as u64, blows, t.last, t.born])
+                json!([(t.hp * 10.0).round() / 10.0, if t.gone { 2 } else { u8::from(t.fell.is_some()) }, t.lead, t.seen, now.saturating_duration_since(t.heard).as_millis() as u64, blows, t.last, t.born])
             })
             .collect::<Vec<_>>())
     }
@@ -172,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_last_blow_counts_and_a_beaten_one_is_back_at_the_next_ten_minutes() {
+    fn only_the_last_blow_counts_and_a_beaten_one_is_back_when_it_is_its_time_again() {
         let now = Instant::now();
         let (mut t, a, b) = (Titans::new(now), p(1, 0.0), p(2, 5.0));
         t.step(&[a, b], 10, now);
@@ -183,12 +198,40 @@ mod tests {
         assert_eq!(t.take(&a, hit(60.0), 10, now), 0);
         t.step(&[a, b], 599, now);
         assert_eq!(t.told(1, now)[0][1], 1);
+        // at ten minutes it isn't its time; at twenty it is back, whole
         t.step(&[a, b], 600, now);
-        assert_eq!((t.told(1, now)[0][0].as_f64(), t.told(1, now)[0][1].as_i64()), (Some(100.0), Some(0)));
-        // (the others were never touched; the tall one is there from ten minutes on, not before)
-        assert_eq!(Titans::new(now).told(1, now)[3][1], 1);
-        assert_eq!((t.told(1, now)[3][1].as_i64(), t.told(1, now)[3][7].as_u64()), (Some(0), Some(1)));
-        assert_eq!(t.told(1, now)[1][0], 100.0);
+        assert_eq!(t.told(1, now)[0][1], 2);
+        t.step(&[a, b], 1200, now);
+        assert_eq!((t.told(1, now)[0][0].as_f64(), t.told(1, now)[0][1].as_i64(), t.told(1, now)[0][7].as_u64()), (Some(100.0), Some(0), Some(2)));
+    }
+
+    #[test]
+    fn two_at_the_start_the_other_two_at_ten_minutes_and_all_from_twenty_on() {
+        let now = Instant::now();
+        let (mut t, a) = (Titans::new(now), p(1, 0.0));
+        let down = |t: &Titans| (0..MANY).map(|n| t.told(1, now)[n][1].as_i64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(down(&t), [0, 0, 2, 2]);
+        t.step(&[a], 599, now);
+        assert_eq!(down(&t), [0, 0, 2, 2]);
+        // one of them hurt and still there: it goes, and a blow on it then beats nobody
+        assert_eq!(t.take(&a, hit(90.0), 599, now), 0);
+        t.step(&[a], 600, now);
+        assert_eq!(down(&t), [2, 2, 0, 0]);
+        assert_eq!(t.take(&a, hit(90.0), 601, now), 0);
+        // the long-haired one is beaten now, the tall one only hurt: at twenty minutes all four are there, and that one isn't healed
+        let on = |n: u8, d: f64| Told { blows: vec![(n, d, 10.0, 0.0, 0.0, 0.0)], ..Told::default() };
+        assert_eq!((t.take(&a, on(2, 100.0), 700, now), t.take(&a, on(3, 40.0), 700, now)), (1, 0));
+        t.step(&[a], 1199, now);
+        assert_eq!(down(&t), [2, 2, 1, 0]);
+        t.step(&[a], 1200, now);
+        assert_eq!(down(&t), [0, 0, 0, 0]);
+        assert_eq!((t.of[0].hp, t.of[2].hp, t.of[3].hp), (100.0, 100.0, 60.0));
+        // and from then on a beaten one is back at the next ten minutes
+        assert_eq!(t.take(&a, on(1, 100.0), 1300, now), 1);
+        t.step(&[a], 1799, now);
+        assert_eq!(down(&t), [0, 1, 0, 0]);
+        t.step(&[a], 1800, now);
+        assert_eq!(down(&t), [0, 0, 0, 0]);
     }
 
     #[test]
