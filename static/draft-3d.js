@@ -11,9 +11,9 @@ import { createCameraRig } from '/static/draft-camera.js?v=231';
 import { createTitans } from '/static/draft-titans.js?v=206';
 import { createFalls } from '/static/draft-falls.js?v=201';
 import { createGrass } from '/static/draft-grass.js?v=206';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=207';
-import { createBases, spot, OFF } from '/static/draft-bases.js?v=202';      // (13 Dec 2026) the two sides' bases
-import { createGuard } from '/static/draft-guard.js?v=201';      // and what guards them
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=208';
+import { createBases, spot, OFF } from '/static/draft-bases.js?v=203';      // (13 Dec 2026) the two sides' bases
+import { createGuard } from '/static/draft-guard.js?v=202';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=210';      // (release 137)
 import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=210';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
@@ -83,7 +83,7 @@ export function start(ctx) {
   // the meadow all round, and the rocks in the middle of it (a third of the map), blended into one another
   let floor3 = null;
   function createFloor() {
-    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, hole: { bd, BD: BD + OFF } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso }), b = createBases({ THREE, scene: meadow, maxAniso }); floor3 = { rocky: r, bases: b };
+    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, hole: { bd, BD: BD + OFF } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); floor3 = { rocky: r, bases: b };
     return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(x, y), b.height(x, y)), get on() { return g.on; }, count: () => g.count() + r.count() + b.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
@@ -99,10 +99,20 @@ export function start(ctx) {
       const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
     })());
   }
+  // (the owner, 13 Dec 2026: "Gabpogi gets an error": Safari closes a page that keeps too much) on a phone the place that has been left gives up its pictures and shapes on the graphics card; they are handed over again when it is gone back to
+  function letGo(group) {
+    const done = new Set(), drop1 = (t) => { if (t && t.isTexture && !done.has(t)) { done.add(t); t.dispose(); } };
+    group.traverse((o) => { if (o.geometry && !done.has(o.geometry)) { done.add(o.geometry); o.geometry.dispose(); } for (const m of [].concat(o.material || [])) { for (const k of Object.keys(m)) drop1(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) drop1(u && u.value); } });
+  }
+  // ... all at once, while the loading screen is still up
+  function handOver(group) {
+    if (!group) return; const done = new Set(), up = (t) => { if (t && t.isTexture && t.image && !done.has(t)) { done.add(t); try { renderer.initTexture(t); } catch (_) { /* when it is drawn, then */ } } };
+    group.traverse((o) => { for (const m of [].concat(o.material || [])) { for (const k of Object.keys(m)) up(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) up(u && u.value); } });
+  }
   // to the lobby, or to the battle map
   let isOpen = false;
   async function enter(where) {
-    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
+    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to; if (NEAR === 5) handOver(to ? lobby && lobby.group : meadow);
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
     if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
@@ -695,7 +705,7 @@ export function start(ctx) {
   // handed to the graphics card before it is needed: its paint, its shaders, and itself, drawn once far under the ground
   const settle1 = async (root) => { root.traverse((o) => { if (o.isMesh && o.material.map) renderer.initTexture(o.material.map); }); await renderer.compileAsync(root, camera, scene).catch(() => {}); const y = root.position.y, inIt = !!root.parent; root.position.y = -400; root.updateMatrixWorld(true); scene.add(root); renderer.render(scene, camera); if (!inIt) scene.remove(root); root.position.y = y; };
   // (the owner, 13 Dec 2026) everybody who is on the battle map from the start, made ready while it opens: the titans, the practice enemy and her shadows, the teammate. Nothing is unpacked later, in the middle of a run
-  let all0 = null; const everybody = () => all0 || (all0 = (async () => { await titans.ready(rest); for (const c of [ctx.chars.find((x) => x.id === 'emissary'), NEAR === 5 ? null : pal]) if (c && c.model) { try { await rest(); const { scene: o } = await model(c.model); await rest(); flat(o); await settle1(o); } catch (err) { console.error(err); } } await rest(); await fetchShades(rest); })());
+  let all0 = null; const everybody = () => all0 || (all0 = (async () => { await titans.ready(rest); for (const c of [ctx.npc && ctx.chars.find((x) => x.id === 'emissary'), NEAR === 5 ? null : pal]) if (c && c.model) { try { await rest(); const { scene: o } = await model(c.model); await rest(); flat(o); await settle1(o); } catch (err) { console.error(err); } } await rest(); if (ctx.npc) await fetchShades(rest); })());      // (Emisari and her shadows only where she stands to be practised on: ?npc. Whoever plays her brings them)
   // (begun in the lobby, a piece at a time, whenever the player has stood still a moment; on the way into the battle, `hurry`, all at once)
   let hurry = false, waited = 0; const rest = () => (hurry || !inLobby ? Promise.resolve() : new Promise((ok) => { let still = 0; const look = () => { still = P.move === 'stand' ? still + 1 : 0; if (hurry || still > 4) ok(); else setTimeout(look, 150); }; look(); }));
   titans = createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound: ctx.sound, others: wildPrey, me: () => people[0], onSeize: ctx.onSeize, onDrain: ctx.onDrain, warm: settle1, onHurt: ctx.onMine, onShove: ctx.onShove, phone: matchMedia('(pointer: coarse)').matches });
@@ -854,7 +864,7 @@ export function start(ctx) {
     for (const p of people) if (p.root.visible) update(p, view.yaw, view.pitch, dt);
     if (!inLobby && !opt.match) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
     reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (inLobby ? inView(p, dt) : awake(p, dt)) { update(p, view.yaw, view.pitch, p.owed || dt); p.owed = 0; }
-    titans.update(dt, isOpen && !inLobby && !opt.match, camera); if (inLobby && !all0 && people[0] && (waited += dt) > (NEAR === 5 ? 6 : 3)) everybody();
+    titans.update(dt, isOpen && !inLobby && !opt.match, camera); if (inLobby && !all0 && NEAR !== 5 && people[0] && (waited += dt) > 3) everybody();      /* (a phone has no room for them in the lobby: there they come on the way into the battle) */
     if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     falls.bases(scene, !inLobby, ctx.mySide ? ctx.mySide() : 0, dt);
