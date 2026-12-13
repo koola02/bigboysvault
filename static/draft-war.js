@@ -121,7 +121,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 700);
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
     if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / 1000)), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     for (let b = 0; b < 2; b++) for (let i = 0; i < 4; i++) {
       const m = marks[b][i], left = i === 3 ? w.f[b] : w.st[b][i], B = BASES[b], far = Math.hypot(P.x - B.x, P.y - B.y); let p = null; if (!hide && left > 0 && !over && far < 62) { const a = i === 3 ? 0 : ((STAIRS[B.id][i][0] + STAIRS[B.id][i][1]) / 2) * RAD, r = i === 3 ? 0 : 15.6; p = v.point(B.x + B.way * Math.cos(a) * r, i === 3 ? UPON + (far < 13 ? 3 : 5.6) : 4.6, B.y - B.way * Math.sin(a) * r); }
