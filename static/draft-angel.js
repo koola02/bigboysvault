@@ -160,7 +160,7 @@ export function createAngel({ THREE, scene, camera, renderer, aim, land, drop, f
   const aLo = V(), aHi = V(), aUp = V(), e1 = V(), e2 = V(), sB = V();
   function axisOf(q1) {
     const b = q1.model && (q1.cordB && q1.cordB.of === q1.model ? q1.cordB : (q1.cordB = { of: q1.model, at: ['hips', 'neck', 'uarm_L', 'uarm_R'].map((n) => q1.model.getObjectByName(n)) })), n = q1.size / 1.25;
-    if (!b || b.at.some((x) => !x)) { waistOf(q1, aLo, 0.49); waistOf(q1, aHi, 0.66); return 0.2 * n; }
+    if (!b || b.at.some((x) => !x)) { waistOf(q1, aLo, 0.49); waistOf(q1, aHi, 0.66); return (q1.titan ? 0.28 : 0.2) * n; }
     for (const x of b.at) x.updateWorldMatrix(true, false); aLo.setFromMatrixPosition(b.at[0].matrixWorld); aHi.setFromMatrixPosition(b.at[1].matrixWorld); u.copy(aHi).sub(aLo); aHi.copy(aLo).addScaledVector(u, 0.66); aLo.addScaledVector(u, 0.12);
     return mid(u.setFromMatrixPosition(b.at[2].matrixWorld).distanceTo(v.setFromMatrixPosition(b.at[3].matrixWorld)) * 0.5 + 0.05 * n, 0.15 * n, 0.34 * n);
   }
