@@ -5,28 +5,35 @@ on:
 permissions:
   contents: read
 jobs:
-  webkit:
-    runs-on: macos-latest
-    timeout-minutes: 50
-    steps:
+  phones:
+    strategy:
+      fail-fast: false
+      matrix: { d: [iphone-se, iphone-13, iphone-15-max, ipad-mini, ipad-pro, pixel-7, galaxy-s9] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps: &steps
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: mkdir -p out && cd tests/ios && npm init -y >/dev/null && npm i playwright@latest >/dev/null && npx playwright install webkit chromium
-      - name: Do the game's files load in Safari's engine?
-        run: node tests/ios/modules.mjs
-        continue-on-error: true
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "ios-${{ hashFiles('Cargo.lock') }}" }
-      - run: cargo build
+        with: { path: "~/.cargo/registry\ntarget", key: "${{ runner.os }}-${{ hashFiles('Cargo.lock') }}" }
+      - run: cargo build 2>/dev/null
+      - run: mkdir -p out && cd tests/ios && npm init -y >/dev/null && npm i playwright@latest >/dev/null && npx playwright install --with-deps webkit chromium >/dev/null
       - name: The game itself
         run: |
           export DATABASE=$PWD/t.db PORT=3900 ADMIN_TOKEN=only-for-this-test-run GEMINI_API_KEY=
           ./target/debug/marcuru-rs > out/server.log 2>&1 &
           node tests/ios/proxy.mjs &
           for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:3901/arcade/draft-game && break; sleep 1; done
-          node tests/ios/game.mjs || true
-          bash tests/ios/simulator.sh || true
+          curl -s http://127.0.0.1:3901/arcade/draft-game | grep -c dgHint
+          if [ "$RUNNER_OS" = macOS ]; then bash tests/ios/simulator.sh; else node tests/ios/game.mjs ${{ matrix.d }}; fi
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: out, path: out }
+        with: { name: "out-${{ matrix.d }}", path: out }
+  simulators:
+    strategy:
+      fail-fast: false
+      matrix: { d: [simulators] }
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps: *steps
