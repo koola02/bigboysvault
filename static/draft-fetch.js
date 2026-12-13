@@ -10,7 +10,7 @@ export const EXTRA = [
   ['map', '/static/draft-bases/', 2, ['blue.bin', 'dark.bin', 'blue_heights.bin', 'dark_heights.bin', 'blue_floor.webp', 'dark_floor.webp', 'dark_ground.webp', 'blue_shade.webp', 'dark_shade.webp', 'tile.webp']],
   ['map', '/static/draft-grass/', 1, ['ground.webp', 'pieces.bin', 'pieces.webp']],
   ['map', '/static/draft-backdrop/', 2, ['alps1.webp', 'alps2.webp']],
-  ['map', '/static/draft-titans/', 4, ['bigeye.glb', 'snout.glb', 'longhair.glb']],
+  ['map', '/static/draft-titans/', 5, ['bigeye.glb', 'snout.glb', 'longhair.glb', 'smiling.glb']],
   ['kaede', '/static/draft-falls/', 201, ['kaede.glb']],
   ['russguy', '/static/draft-falls/', 201, ['russguy.glb']],
   ['reaper', '/static/draft-falls/', 201, ['reaper.glb']],

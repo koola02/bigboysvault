@@ -8,13 +8,13 @@
 // their body. That move automatically drained the characters health. Their health bar and name should always be on top of their head. Make them smaller. Remove the titan from their names".) So: every part of
 // them can be hit (`skin`), everything they have is twice what it was (TWICE), they go for the player, the practice enemy or a shadow, whoever is at hand (`folk`), and now and then they take one up and bite (devour).
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
-const V = 4, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
+const V = 5, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
 const KIND = [
   { id: 'bigeye', name: 'Big-Eyed', den: [-4, -12], wide: 0.75, harm: { attack1: 22, attack2: 24, attack3: 20, attack4: 22, attack5: 18, attack6: 22, attack7: 27 } },
   { id: 'snout', name: 'Long-Snouted', den: [6, 74], wide: 1.0, stop: 1.6, harm: { attack1: 18, attack2: 16, attack3: 24, attack4: 24, attack5: 22, attack6: 22, attack7: 18 } },
   { id: 'longhair', name: 'Long-Haired', den: [60, 28], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
   // (the owner, 13 Dec 2026: "he's tall titan 3x the height of other titan. His running is scary, like how other jolly looking titans run") `big`: how many times the others' height; he is played just as his moves were made
-  { id: 'smiling', soon: true, name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
+  { id: 'smiling', name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
 ].filter((k) => !k.soon);      // (harm: the whole attack; one with two or three blows shares it among them; stop: so near its body comes to you, never through you)
 // SEE: in plain sight from here it has seen you; NEAR: here it knows of you behind a tree too; LOSE, LEASH: so far from you, or from its den, it gives up.
 const SEE = 26, NEAR = 11, LOSE = 46, LEASH = 55, STEP = 0.75, TWICE = 2, TOUGH = 0.34 / TWICE, HIGH = 1.1;      // (TOUGH: how much of a blow reaches its hundred of health; HIGH: jump this high and the ground blows miss)
@@ -101,7 +101,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     spin.by.setFromUnitVectors(va, vb); const a = 2 * Math.acos(Math.min(1, Math.abs(spin.by.w))), most = 1.15; if (a > most) spin.by.slerpQuaternions(QI, Q1.copy(spin.by), most / a);
     if (K.neck) spin(K.neck, 0.4 * K.w); spin(K.head, 0.6 * K.w);
     // (each eye turns inside its own lids, so far to the side and so far up or down, or its iris would go under)
-    const [my, mp] = ((q.N.gaze || {}).eye_most_deg || [32, 20]).map((d) => (d * Math.PI) / 180); for (const E of K.eyes) {
+    const [my, mp] = [].concat((q.N.gaze || {}).eye_most_deg || [32, 20], [20]).map((d) => (d * Math.PI) / 180); for (const E of K.eyes) {
       E.o.parent.updateWorldMatrix(true, false); E.o.getWorldPosition(vp); E.o.parent.getWorldQuaternion(Q2).invert(); va.copy(E.f).applyQuaternion(E.r); vb.copy(vw).sub(vp).normalize().applyQuaternion(Q2); const y0 = Math.atan2(va.x, va.z), p0 = Math.asin(va.y), y = y0 + Math.max(-my, Math.min(my, turnTo(y0, Math.atan2(vb.x, vb.z)))), t = p0 + Math.max(-mp, Math.min(mp, Math.asin(vb.y) - p0));
       vb.set(Math.sin(y) * Math.cos(t), Math.sin(t), Math.cos(y) * Math.cos(t)); Q1.setFromUnitVectors(va, vb).multiply(E.r); E.o.quaternion.slerp(Q1, K.w); }
   }
