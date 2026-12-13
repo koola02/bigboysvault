@@ -6,11 +6,11 @@ for n in 1 2 3; do t 60 xcrun simctl openurl "$id" "http://127.0.0.1:3901/arcade
 mb() { t 20 sudo footprint -p "$1" 2>/dev/null | awk '/phys_footprint:/ {v=$2} /phys_footprint_peak:/ {p=$2} END {printf "%s most %s", v, p}'; }
 page() { ps -axo pid,rss,command | grep "com.apple.WebKit.WebContent" | grep -v grep | sort -k2 -n | tail -1 | awk '{print $1}'; }
 chip() { pgrep -f "com.apple.WebKit.GPU" | head -1; }
-was=""; for i in $(seq 420); do
+was=""; for i in $(seq 600); do
   st=$(cat out/stage)
   if [ "$st" != "$was" ]; then
     echo "MB $st | page $(mb $(page)) | graphics $(mb $(chip))"
-    case "$st" in lobby40|battle1b|battle3b) { echo "##### $st"; t 20 sudo footprint -p $(page) 2>&1 | head -20; } >> out/detail.txt; t 20 xcrun simctl io "$id" screenshot "out/$st.png" 2>/dev/null;; esac
+    case "$st" in lobby40|battle1b|all_tried|battle_last) { echo "##### $st"; t 20 sudo footprint -p $(page) 2>&1 | head -20; } >> out/detail.txt; t 20 xcrun simctl io "$id" screenshot "out/$st.png" 2>/dev/null;; esac
     was="$st"; [ "$st" = over ] && break
   fi; sleep 1; done
 echo "== what the page said"; grep -vE "stage \|" out/says.log | cut -c1-300 | head -20

@@ -9,7 +9,8 @@ function driver() {
     const there = (w) => at(() => window.__dg && __dg.view3d && document.getElementById('dg3d').style.visibility !== 'hidden' && __dg.place === w);
     await there('lobby'); t('stage', 'lobby'); await sleep(40); t('stage', 'lobby40');
     for (let i = 1; i < 4; i++) { __dg.go('field'); await sleep(1); await there('field'); t('stage', 'battle' + i); await sleep(25); t('stage', 'battle' + i + 'b'); __dg.go('lobby'); await sleep(1); await there('lobby'); t('stage', 'back' + i); await sleep(12); t('stage', 'back' + i + 'b'); }
-    await sleep(6); t('stage', 'over');
+    for (const c of __dg.CHARS.filter((q) => q.model)) { __dg.pickChar(c); await at(() => { const q = __dg.view3d.person(); return q && q.c === c; }); await sleep(4); t('stage', 'picked_' + c.id); }
+    await sleep(16); t('stage', 'all_tried'); __dg.go('field'); await sleep(1); await there('field'); await sleep(8); t('stage', 'battle_last'); await sleep(6); t('stage', 'over');
   })();
 }
 http.createServer((q, s) => {
