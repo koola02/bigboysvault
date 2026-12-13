@@ -3,10 +3,10 @@
 // down, on plates a small step higher. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
-const DIR = '/static/draft-rocky/', V = 2, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
-// where the rocks are: a third of the map, the long middle of it (13 Dec 2026: the map is 140 x 280 squares, the same shape pulled out along y; GPTcode/3d/out/rocky_claude2). Under 0 among the rocks, over 0 out on the grass
-export const bd = (x, y) => { x -= 26; y -= 28; const z = y - Math.max(-48, Math.min(48, y)), a = Math.atan2(z, x); return Math.hypot(x, z) - 45.2 * (1 + 0.09 * Math.sin(2 * a + 1) + 0.07 * Math.sin(3 * a + 2.3) + 0.045 * Math.sin(5 * a + 0.7)) + 3.4 * Math.sin(0.06 * y + 0.02 * x + 1) + 1.8 * Math.sin(0.13 * y - 0.03 * x); };
-export const BD = `float bd(vec2 p) { p -= vec2(26.0, 28.0); float z = p.y - clamp(p.y, -48.0, 48.0), a = atan(z, p.x); return length(vec2(p.x, z)) - 45.2 * (1.0 + 0.09 * sin(2.0 * a + 1.0) + 0.07 * sin(3.0 * a + 2.3) + 0.045 * sin(5.0 * a + 0.7)) + 3.4 * sin(0.06 * p.y + 0.02 * p.x + 1.0) + 1.8 * sin(0.13 * p.y - 0.03 * p.x); }`;
+const DIR = '/static/draft-rocky/', V = 3, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
+// where the rocks are (the owner's drawing, 14 Dec 2026: GPTcode/docs/MAP-LAYOUT-14DEC.jpg; GPTcode/3d/out/rocky_sides): along the two long sides, two bulges each and a waist between them where a titan stands, a green lane in the middle. Under 0 among the rocks, over 0 out on the grass
+export const bd = (x, y) => { let e = 70 - Math.abs(x - 28); if (e < 0) e *= -1.7; const t = Math.abs(y - 28), a = (Math.hypot(e / 45, (t - 33) / 30) - 1) * 36, b = (Math.hypot(e / 33.5, t / 34) - 1) * 33, h = Math.max(0, Math.min(1, 0.5 + (b - a) / 12)); return b + (a - b) * h - 6 * h * (1 - h) + 1.5 * Math.sin(0.31 * y + 0.12 * x + 1) + 1.1 * Math.sin(0.23 * x - 0.47 * y + 0.6); };
+export const BD = `float bd(vec2 p) { float e = 70.0 - abs(p.x - 28.0); if (e < 0.0) e *= -1.7; float t = abs(p.y - 28.0), a = (length(vec2(e / 45.0, (t - 33.0) / 30.0)) - 1.0) * 36.0, b = (length(vec2(e / 33.5, t / 34.0)) - 1.0) * 33.0, h = clamp(0.5 + (b - a) / 12.0, 0.0, 1.0); return b + (a - b) * h - 6.0 * h * (1.0 - h) + 1.5 * sin(0.31 * p.y + 0.12 * p.x + 1.0) + 1.1 * sin(0.23 * p.x - 0.47 * p.y + 0.6); }`;
 
 export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
   const less = (t, most) => { const i = t.image, w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = most / Math.max(w, h); if (k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); c.way = i.way ? { src: i.way.src, most } : /^https?:/.test(i.src) ? { src: i.src, most } : null; c.once = !!c.way; t.image = c; return t; };      // (a phone's pictures: smaller, to keep within what it can hold)
@@ -80,7 +80,7 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
     on = true;
   });
   // how high the land is here: the ledges and every boulder's top, smooth between the map's dots (16 to a square)
-  const G = { n: 1792, m: 3200, r0: -26, s0: -68, q: 16, unit: 0.0125 }; let land = null;
+  const G = { n: 2240, m: 2176, r0: -42, s0: -40, q: 16, unit: 0.016 }; let land = null;
   function height(x, y) {
     if (!on) return 0;
     const fx = (x - G.r0) * G.q, fy = (y - G.s0) * G.q, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= G.n - 1 || j >= G.m - 1) return 0;
@@ -93,5 +93,5 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
     u.uEye.value.set(e.x, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
   }
   const drop = () => 0;
-  return { ready, update, drop, height, get on() { return on; }, count: () => tris };
+  return { ready, update, drop, height, get brush() { return u.uCodex.value; }, get on() { return on; }, count: () => tris };
 }

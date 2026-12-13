@@ -117,7 +117,7 @@
   const WORLD = { w: 56, h: 56, x0: -42, x1: 98, y0: -112, y1: 168, floors: [], walls: [], decks: [] };
   WORLD.terrainAt = () => 0;
   WORLD.heightAt = () => 0;
-  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); }
+  function collide(e) { e.x = Math.max(WORLD.x0, Math.min(WORLD.x1, e.x)); e.y = Math.max(WORLD.y0, Math.min(WORLD.y1, e.y)); if (WORLD.fence) WORLD.fence(e); }      // (14 Dec 2026: the battle map's border is a curve, static/draft-border.js)
   // (release 113, the owner: "Make the bolders and bigger rocks walkable or jumpable") the land has heights. Round the body,
   // anything up to STEP over the feet can be walked up; anything taller stops it, or makes it slide off a steep side. P.floor is
   // the land under the feet, P.z how far over it they are, P.up where they are drawn (P.lag smooths the little steps).

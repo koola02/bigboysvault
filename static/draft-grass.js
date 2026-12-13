@@ -8,8 +8,8 @@
 const T = 4.2 / 1.36, R = 8, HOME = [28.5, 33], DIR = '/static/draft-grass/', V = 1;
 const LAYOUT = '0313220103002133310002031222030132212320001010023300002201322222032221311222113133301103021312111211321202012033131210032';      // which piece lies where round the start, 11 x 11
 
-export function createGrass({ THREE, scene, ground, maxAniso, hole }) {
-  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) }, uHole: { value: 0 }, uLie: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) } };      // (uLie: whoever lies there presses the grass down under them: where, how far round, how much)
+export function createGrass({ THREE, scene, ground, maxAniso, hole, pave = null }) {      // (pave: the paving round the bases, static/draft-border.js: its sums, and its picture on the way)
+  const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uEye: { value: new THREE.Vector2(...HOME) }, uFwd: { value: new THREE.Vector2(0, -1) }, uHole: { value: 0 }, uPave: { value: null }, uLie: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) } };      // (uLie: whoever lies there presses the grass down under them: where, how far round, how much)
   const paint = (m, blades) => {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
@@ -18,15 +18,16 @@ export function createGrass({ THREE, scene, ground, maxAniso, hole }) {
         vG = (modelMatrix * ${blades ? 'instanceMatrix * ' : ''}vec4(position, 1.0)).xz; float far = distance(vG, uEye);
         ${blades ? `transformed.y *= 1.0 - smoothstep(${((R - 4) * T).toFixed(2)}, ${((R - 0.5) * T).toFixed(2)}, far);${hole ? ' if (uHole > 0.5) { float thin = smoothstep(-2.5, 6.5, bd(vG)), q = fract(sin(dot(floor(vG * 1.6), vec2(12.9898, 78.233))) * 43758.5453); transformed.y *= smoothstep(q - 0.12, q + 0.12, thin * 1.24 - 0.12); } transformed.y *= step(0.0, based(vG));' : ''} for (int i = 0; i < 5; i++) if (uLie[i].w > 0.0) transformed.y *= 1.0 - 0.94 * uLie[i].w * (1.0 - smoothstep(0.72, 1.0, length((vG - uLie[i].xy) / uLie[i].z)));` : `vMapUv = vec2((${HOME[0].toFixed(1)} - vG.x) / ${T.toFixed(6)} + 0.46, (vG.y - ${HOME[1].toFixed(1)}) / ${T.toFixed(6)} + 0.5);`}
 `);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : ''))
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : '') + (pave && !blades ? pave.PAVING : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>
         ${hole && !blades ? 'if (uHole > 0.5 && bd(vG) < 8.5) discard;' : ''}
         ${blades ? '{ vec2 t = vMapUv * 512.0; float l = max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); diffuseColor.a *= 1.0 + 0.28 * l; }      // far-off grass stays as thick as near' : ''}
         ${blades ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3325, 0.5520, 0.0930), smoothstep(9.0, 46.0, distance(vG, uEye)));'}
+        ${pave && !blades ? 'float pvk = 0.0; { vec4 pv = paving(vG, pow(diffuseColor.rgb, vec3(0.4545)), distance(vG, uEye)); pvk = pv.a; if (pvk > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, pow(pv.rgb, vec3(2.2)), pvk); }' : ''}
         { float k = 0.0; for (int i = 0; i < ${SH}; i++) if (uSh[i].w > 0.0) k = max(k, uSh[i].w * (1.0 - smoothstep(0.80, 1.0, length((vG - uSh[i].xy) / uSh[i].z))));
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.56, 0.46), k); }`);
+          diffuseColor.rgb *= mix(vec3(1.0), ${pave && !blades ? 'mix(vec3(0.40, 0.56, 0.46), vec3(0.42, 0.40, 0.50), step(0.95, pvk))' : 'vec3(0.40, 0.56, 0.46)'}, k); }`);
     };
-    m.customProgramCacheKey = () => (blades ? 'grass-blades' : 'grass-ground') + (hole ? '-hole' : '');
+    m.customProgramCacheKey = () => (blades ? 'grass-blades' : 'grass-ground') + (hole ? '-hole' : '') + (pave ? '-paved' : '');
   };
   // the ground: a disc of rings that goes with the player (its drawing stays with the land)
   const rings = [12, 30, 70, 160, 330], N = 48, gp = [0, 0, 0], gi = [];
@@ -34,7 +35,7 @@ export function createGrass({ THREE, scene, ground, maxAniso, hole }) {
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((gp.length / 3) * 2), 2)); gg.setIndex(gi);
   let disc = null; const pieces = []; let at = '', on = false;
   const picture = (name) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}?v=${V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; ok(t); }, undefined, no));
-  const ready = Promise.all([picture('ground.webp'), picture('pieces.webp'), fetch(`${DIR}pieces.bin?v=${V}`).then((r) => { if (!r.ok) throw new Error('grass'); return r.arrayBuffer(); })]).then(([gt, pt, bin]) => {
+  const ready = Promise.all([picture('ground.webp'), picture('pieces.webp'), fetch(`${DIR}pieces.bin?v=${V}`).then((r) => { if (!r.ok) throw new Error('grass'); return r.arrayBuffer(); }), pave ? pave.picture : null]).then(([gt, pt, bin, pv]) => { u.uPave.value = pv;
     gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
     const gm = new THREE.MeshBasicMaterial({ map: gt }); paint(gm, false); disc = new THREE.Mesh(gg, gm); disc.frustumCulled = false; disc.position.set(HOME[0], 0, HOME[1]); scene.add(disc); ground.visible = false;
     const pm = new THREE.MeshBasicMaterial({ map: pt, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide }); paint(pm, true);

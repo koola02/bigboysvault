@@ -12,6 +12,7 @@ import { createTitans } from '/static/draft-titans.js?v=210';
 import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=206';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=209';
+import { createBorder, pavePicture, PAVING, CLEAR, keep as fence, height as wallAt } from '/static/draft-border.js?v=1';      // (14 Dec 2026) the curved wall round the map, and the paving round the bases
 import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=204';      // (13 Dec 2026) the two sides' bases
 import { createGuard } from '/static/draft-guard.js?v=204';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=211';      // (release 137)
@@ -85,8 +86,8 @@ export function start(ctx) {
   // the meadow all round, and the rocks in the middle of it (a third of the map), blended into one another
   let floor3 = null;
   function createFloor() {
-    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, hole: { bd, BD: BD + OFF } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); floor3 = { rocky: r, bases: b };
-    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(x, y), b.height(x, y)), get on() { return g.on; }, count: () => g.count() + r.count() + b.count() };
+    const g = createGrass({ THREE, scene: meadow, ground, maxAniso, pave: { PAVING, picture: pavePicture(THREE, maxAniso) }, hole: { bd, BD: BD + CLEAR + OFF.replace('return min(', 'return min(clearOf(p), min(').replace('; }', '); }') } }), r = createRocky({ THREE, scene: meadow, ground, maxAniso, small: matchMedia('(pointer: coarse)').matches }), b = createBases({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches }); w = createBorder({ THREE, scene: meadow, maxAniso, small: matchMedia('(pointer: coarse)').matches, brush: r.ready.then(() => r.brush) }); floor3 = { rocky: r, bases: b, border: w };
+    return { ready: Promise.all([g.ready, r.ready.then(g.open).catch((err) => console.error(err)), b.ready.catch((err) => console.error(err)), w.ready.catch((err) => console.error(err))]), update: (...x) => { g.update(...x); r.update(...x); b.update(...x); }, drop: g.drop, height: (x, y) => Math.max(r.height(x, y), b.height(x, y)) + wallAt(x, y), get on() { return g.on; }, count: () => g.count() + r.count() + b.count() + w.count() };
   }
   // (release 105) the drawn meadow, unless a ground picture was uploaded; if it can't load, the plain floor stays
   function openField() {
@@ -128,7 +129,7 @@ export function start(ctx) {
   }
   async function enter(where) {
     const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } if (!to) await slim.again(/draft-titans/, renderer); tidyAt = performance.now(); } if (been) leave(); been = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
-    W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
+    W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; W.fence = to ? null : fence; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
     if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
   }
