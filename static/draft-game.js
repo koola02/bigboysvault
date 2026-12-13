@@ -844,10 +844,17 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
+  // which of the game's files don't come: the 3D's own, and all that each of them asks for
+  async function missing(root) {
+    const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
+    await Promise.all([root, '/static/vendor/three/three.module.min.js', '/static/vendor/three/three.core.min.js'].map(look)); return bad;
+  }
   function cantStart(hint, err) {
     let n = 0; try { n = +sessionStorage.getItem('dgTries') || 0; } catch (_) { n = 9; } const c = document.createElement('canvas'), can3d = !!(c.getContext('webgl2'));
     if (n < 4) { try { sessionStorage.setItem('dgTries', String(n + 1)); } catch (_) { /* no matter */ } hint.hidden = false; hint.textContent = 'Getting The Game Ready. One Moment'; setTimeout(() => location.reload(), [1500, 4000, 8000, 15000][n]); return; }
     hint.hidden = true; $('dgFailT').textContent = can3d ? 'The Game Didn\'t Load. Check Your Internet, Then Try Again' : '3D Is Turned Off In This Browser. Close Other Tabs Or Apps, Then Try Again'; $('dgFail').dataset.why = String((err && err.message) || err).slice(0, 200); $('dgFail').hidden = false;
+    // (and why, small, so that a picture of the screen says it)
+    let w = $('dgFail').querySelector('small'); if (!w) { w = el('small', 'dg-why'); $('dgFail').append(w); } w.textContent = $('dgFail').dataset.why; missing('/static/draft-3d.js?v=148').then((b) => { if (b.length) w.textContent = `Didn't Come: ${b.slice(0, 4).join(', ')}`; });
   }
   async function start3d() {
     const hint = $('dgHint');

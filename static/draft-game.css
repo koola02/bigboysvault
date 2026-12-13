@@ -254,3 +254,5 @@ html.dg-wide .dg-btns { --k: clamp(.91px, .29vmin, 1.42px); }
 .dg-drop span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
 .dg-drop.on { background: #d92d3a; box-shadow: inset 0 0 0 2px #fff; transform: translate(-50%, -50%) scale(1.18); }
 .dg-b.no { filter: grayscale(1) brightness(.6); }
+
+.dg-why { max-width: 70vw; color: rgba(255, 255, 255, .7); font-weight: 500; font-size: 13px; overflow-wrap: anywhere; }
