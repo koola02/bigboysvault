@@ -207,7 +207,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       // it runs at where you are going, not where you were
       const lead = Math.min(0.6, d / 14), aim = Math.atan2(T.y + q.pv[1] * lead - e.y, T.x + q.pv[0] * lead - e.x), off = face(q, aim, dt, q.gait === 'stalk' ? 3 : 8), sees = clear(q); q.rest -= dt; q.gaitT -= dt; q.hopT -= dt;
       // hops: over the last of the way, or to one side and back at you
-      if (q.hopT <= 0 && !q.hungry && /^run/.test(q.gait) && sees && off < 0.4 && q.slow <= 0) { const L = (q.N.clips.hop || {}).travel_m * METRE || 99, k = d > L + 1.2 * q.B ? any(q, 'hop', 'hop', 'hop2', 'hop3') : d > 4.5 * q.B ? any(q, 'hop2', 'hop3') : ''; if (k && has(q, k)) { q.hopT = rnd(1.4, 3.4); set(q, 'hop', k, 0.1); q.did = 0; return; } }
+      if (q.hopT <= 0 && !q.hungry && /^run/.test(q.gait) && sees && off < 0.4 && q.slow <= 0) { const L = (q.N.clips.hop || {}).travel_m * METRE || 99, k = d > L + 1.2 * q.B ? any(q, 'hop', 'hop', 'hop2', 'hop3') : d > Math.min(9, 4.5 * q.B) ? any(q, 'hop2', 'hop3') : ''; if (k && has(q, k)) { q.hopT = rnd(1.4, 3.4); set(q, 'hop', k, 0.1); q.did = 0; return; } }
       // now and then it wants to take hold of them: then it comes right up, and grabs
       if (huge(T) || T.net) q.hungry = 0; if (q.mealT <= 0 && has(q, 'devour') && d < 8 + 8 * (q.B - 1) && !q.hungry && !huge(T) && !T.net) { q.hungry = Math.random() < 0.7 ? 3 : 0; if (!q.hungry) q.mealT = rnd(3, 7); }
       if (q.hungry > 0) { q.hungry -= dt; const R = q.N.clips.devour.reach_m * METRE; if (sees && off < 0.4 && Math.abs(d - R) < 0.6 * q.B && T.air < HIGH) { q.hungry = 0; q.mealT = rnd(9, 18); q.maskT = 0; set(q, 'devour', 'devour', 0.1); return; } if (q.hungry <= 0) { q.hungry = 0; q.mealT = rnd(2, 5); } }
@@ -215,7 +215,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       if (q.gait === 'stalk' ? q.gaitT <= 0 || d < 9 * q.B || q.u.hurtT < 0.3 : q.gaitT <= 0 && d > 4 * q.B) { hunt(q, 0.25); return; }
       if (d > (q.K.stop || 1.2) + (q.now === 'idle' ? 0.9 : 0.3)) { if (q.now !== q.gait) play(q, q.gait, 0.2); const v = stride() * (off > 0.7 ? Math.max(0.35, Math.cos(off)) : 1); if (walk(q, Math.abs(turnTo(e.face, to)) < 1.2 ? e.face : to, Math.min(v, Math.max(0, d - Math.max(1.2, q.K.stop || 0)))) == null) { q.stuck += dt; if (q.stuck > 0.3 && has(q, 'hop') && Math.floor(q.stuck * 2) !== q.tried) { q.tried = Math.floor(q.stuck * 2); set(q, 'hop', any(q, 'hop', 'hop2', 'hop3'), 0.1); return; } if (q.stuck > 6) { q.stuck = 0; set(q, 'home', 'walk', 0.4); } } else { q.stuck = Math.max(0, q.stuck - dt * 0.5); tread(q); } } else play(q, 'idle', 0.2);
     } else if (q.mode === 'hop') {
-      face(q, to, dt, 1.6); const l = (C.lands_s || [0.55])[0]; if (!q.did && q.t >= l) { q.did = 1; dust(e.x, e.y, 10, 0.9); if (sound()) sound().at('power_burst', e.x, e.y, 0.35); }
+      face(q, to, dt, 1.6); const l = [].concat(C.lands_s || 0.55)[0]; if (!q.did && q.t >= l) { q.did = 1; dust(e.x, e.y, 10, 0.9); if (sound()) sound().at('power_burst', e.x, e.y, 0.35); }
       if (over) { if (C.ends === 'crawl') q.gait = 'crawl'; else if (!/^run/.test(q.gait)) q.gait = 'run'; const p = C.end_phase_s; q.mode = 'chase'; q.t = 0; play(q, p != null && has(q, 'run') ? (q.gait = 'run') : q.gait, 0.12); if (p != null) q.cur.time = p; }
     } else if (q.mode === 'attack') {
       const hits = C.hit_s || []; if (q.did < hits.length && q.t < hits[q.did] - 0.12) face(q, to, dt, q.did ? 3 : 4.5);      // (it follows you while it winds up; then it is thrown, and you can be gone)
@@ -251,7 +251,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
     w.fresh = false; q.mode = w.mode; q.mixer.timeScale = w.rate; q.t += dt * w.rate; if (!C.loop && Math.abs(q.t - now) > 0.3 && age < 0.3) q.cur.time = q.t = Math.min(now, C.seconds);
     const X = w.x + w.vx * age, Y = w.y + w.vy * age, k = Math.hypot(X - e.x, Y - e.y) > 7 ? 1 : 1 - Math.exp(-dt * 10); e.x += (X - e.x) * k; e.y += (Y - e.y) * k; e.face += turnTo(e.face, w.f) * (1 - Math.exp(-dt * 10));
     if (w.mode === 'attack') while (q.did < hits.length && q.t >= hits[q.did]) { strike(q, q.did); q.did++; }
-    if (w.mode === 'hop' && !q.did && q.t >= (C.lands_s || [0.55])[0]) { q.did = 1; dust(e.x, e.y, 10, 0.9); }
+    if (w.mode === 'hop' && !q.did && q.t >= [].concat(C.lands_s || 0.55)[0]) { q.did = 1; dust(e.x, e.y, 10, 0.9); }
     if (/^(chase|home|calm)$/.test(w.mode) && (runs(w.clip) || /^walk/.test(w.clip))) tread(q);
     // somebody it holds there is seen in its fist here too
     if (w.mode === 'devour' && w.hold && !q.meal && q.t > C.grab_s && q.t < (C.lies_s || C.seconds) - 0.1) { const f = folk.find((f) => f.net && f.n === w.hold); if (f && !f.e.seized) { seize(q, f); q.meal.t = 1; } }

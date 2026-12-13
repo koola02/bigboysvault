@@ -1808,7 +1808,7 @@
    "bone": "eye_R",
    "forward": [0.0, 1.0, 0.0]
   },
-  "eye_most_deg": 22,
+  "eye_most_deg": [20, 8],
   "jaw": {
    "bone": "jaw",
    "axis": [1.0, 0.0, 0.0]
