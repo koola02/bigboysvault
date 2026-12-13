@@ -8,10 +8,11 @@ const DIR = '/static/draft-rocky/', V = 2, LO = -70.5, SP = 200, ZLO = -140.5, Z
 export const bd = (x, y) => { x -= 26; y -= 28; const z = y - Math.max(-48, Math.min(48, y)), a = Math.atan2(z, x); return Math.hypot(x, z) - 45.2 * (1 + 0.09 * Math.sin(2 * a + 1) + 0.07 * Math.sin(3 * a + 2.3) + 0.045 * Math.sin(5 * a + 0.7)) + 3.4 * Math.sin(0.06 * y + 0.02 * x + 1) + 1.8 * Math.sin(0.13 * y - 0.03 * x); };
 export const BD = `float bd(vec2 p) { p -= vec2(26.0, 28.0); float z = p.y - clamp(p.y, -48.0, 48.0), a = atan(z, p.x); return length(vec2(p.x, z)) - 45.2 * (1.0 + 0.09 * sin(2.0 * a + 1.0) + 0.07 * sin(3.0 * a + 2.3) + 0.045 * sin(5.0 * a + 0.7)) + 3.4 * sin(0.06 * p.y + 0.02 * p.x + 1.0) + 1.8 * sin(0.13 * p.y - 0.03 * p.x); }`;
 
-export function createRocky({ THREE, scene, ground, maxAniso }) {
+export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
+  const less = (t, most) => { const i = t.image, w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = most / Math.max(w, h); if (k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); t.image = c; return t; };      // (a phone's pictures: smaller, to keep within what it can hold)
   const SH = 10, u = { uSh: { value: Array.from({ length: SH }, () => new THREE.Vector4(0, 0, 1, 0)) }, uFt: { value: new Float32Array(SH) }, uEye: { value: new THREE.Vector2(28.5, 33) }, uFwd: { value: new THREE.Vector2(0, -1) }, uCodex: { value: null }, uMine: { value: null }, uCracks: { value: null }, uMap: { value: null }, uGrass: { value: null } };
   let on = false, tris = 0;
-  const picture = (name, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}.webp?v=${V}`, (t) => { t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; ok(t); }, undefined, no));
+  const picture = (name, o = {}) => new Promise((ok, no) => new THREE.TextureLoader().load(`${DIR}${name}.webp?v=${V}`, (t) => { if (small && name === 'map') less(t, 1536); t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso; t.wrapS = t.wrapT = o.clamp ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; ok(t); }, undefined, no));
   const got = (r) => { if (!r.ok) throw new Error('rocky floor'); return r; };
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 aN; attribute vec4 aC; varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform vec2 uEye, uFwd;

@@ -1,7 +1,7 @@
 // What guards the bases, to be seen (the owner, 13 Dec 2026): "a shield effect on each whole stair that is only visible to enemy"; "an animation effect when a character is hitting a stair
 // shield effect and the fountain which should be visible to all"; "the power sends powerful attack to the enemy one at a time"; "an animation of fountain got destroyed". What has happened
 // is told by the server (src/draft_war.rs) and handed on by static/draft-war.js; here it is only drawn, in the bases' own colours.
-import { UPON, STAIRS } from '/static/draft-bases.js?v=202';
+import { UPON, STAIRS } from '/static/draft-bases.js?v=203';
 
 const FOOT = 17.35, RAD = Math.PI / 180, HUE = { blue: ['#37c8ff', '#b9f3ff', '#7a7cff'], dark: ['#ff2d55', '#ffb0b8', '#a03cff'] };
 const FLIGHT = 0.52;      // (seconds: as long as the server's)
