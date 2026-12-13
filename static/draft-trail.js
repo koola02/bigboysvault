@@ -30,5 +30,5 @@ export function createTrail({ THREE, scene, camera }) {
     }
     for (const p of seen.keys()) if (!people.includes(p)) seen.delete(p);
   }
-  return { update };
+  return { update, count: () => lines.length };
 }

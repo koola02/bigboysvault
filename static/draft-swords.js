@@ -477,5 +477,5 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
   }
   // how fast his move runs: it waits for the swords to get there
   function pace(p, t) { if (t < WAIT[0] || t >= WAIT[1]) return 1; const s = casts.find((c) => c.by === p && c.t < c.home); return s ? Math.min(1, (WAIT[1] - WAIT[0]) / Math.max(0.05, s.F + 0.25 - (WAIT[0] - SEND))) : 1; }
-  return { update, strike, pace, count: () => ({ kept: kept.length, charges: charges.size, casts: casts.length, swords: casts.reduce((n, s) => n + s.arms.steel.count, 0), t: casts.length ? casts[casts.length - 1].t : -1 }) };
+  return { update, strike, pace, count: () => ({ more: sweeps.size + crosses.length + trails.length + iai.size + lines.length + grounds.length + rifts.length, kept: kept.length, charges: charges.size, casts: casts.length, swords: casts.reduce((n, s) => n + s.arms.steel.count, 0), t: casts.length ? casts[casts.length - 1].t : -1 }) };
 }

@@ -9,19 +9,19 @@
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
 import { createTitans } from '/static/draft-titans.js?v=209';
-import { createFalls } from '/static/draft-falls.js?v=202';
+import { createFalls } from '/static/draft-falls.js?v=203';
 import { createGrass } from '/static/draft-grass.js?v=206';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=209';
 import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=204';      // (13 Dec 2026) the two sides' bases
 import { createGuard } from '/static/draft-guard.js?v=203';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=210';      // (release 137)
-import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=210';      // (release 141)
+import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=211';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
 import { createCrows } from '/static/draft-crows.js?v=207';
-import { createTrail } from '/static/draft-trail.js?v=204';      // (release 159) speed lines behind a runner
+import { createTrail } from '/static/draft-trail.js?v=205';      // (release 159) speed lines behind a runner
 import { createReaper, FACES } from '/static/draft-reaper.js?v=207';      // (release 131) the Mourning Reaper: what moves on her
 import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=203';      // (release 135) Felis: what moves on her
-import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=208';      // (release 134) the samurai's
+import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=209';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=204';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=202';      // what Taurion's moves leave in the world, and his body on top of them
 import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=227';
@@ -113,8 +113,21 @@ export function start(ctx) {
     for (const url of models.keys()) if (/draft-people\/(?!shade_)/.test(url) && !left.has(url) && !here.some((p) => p.c.model === url) && url !== P.c.model) left.set(url, t);
   }
   const left = new Map();
+  // (the owner, 14 Dec 2026: "appearing dead in the lobby", "when we return to lobby, action from in game joins in the lobby") nothing of one place goes along to the other: everybody is made anew there, standing, and what was still
+  // in the air (a ball, crows, a cat, a shadow, a light) is let finish at once, unseen and unheard, hurting nobody, behind the loading screen
+  let been = false; const leftovers = () => { const n = (v) => (typeof v === 'number' ? Math.max(0, v) : Array.isArray(v) ? v.filter((x) => (typeof x === 'string' ? /[1-9a-z]/.test(x) : x)).length : v && typeof v === 'object' ? Object.values(v).reduce((a, x) => a + n(x), 0) : v ? 1 : 0), k = swords.count(), vo = volt.count(), an = angel.count(); return { power: n(power.count()), sun: n(sun.count()), crows: n(crows.count()), swords: k.charges + k.casts + k.more, cats: cats.count().length, basic: n(basic.count()), angel: an.flying + an.strings + an.spirits + an.bits, volt: vo.bolts + vo.booms + vo.flying.length, skill: skill.count(), heal: n(heal.count()) + n(heldBack.count()), fury: n(fury.count()), taurion: n(taurion.count()), shades: n(shades.count()), blows: blows.length, hauls: hauls.size, trail: trail.count() }; };
+  function leave() {
+    const was = {}; for (const k of Object.keys(ctx)) if (/^on[A-Z]/.test(k) && typeof ctx[k] === 'function') { was[k] = ctx[k]; ctx[k] = () => {}; } was.sound = ctx.sound; ctx.sound = () => null;
+    try {
+      const olds = [...people, enemy, target, mate, ...crowd.values()].filter(Boolean); for (const p of olds) { heal.stop(p); heldBack.stop(p); p.hit = p.reel = null; p.once = p.greet = ''; p.grown = null; p.fury = 0; p.e.grow = 1; if (p.model) p.model.scale.setScalar(1); p.gone = true; shades.put(p); skill.put(p); volt.put(p); angel.put(p); basic.put(p); if (p !== people[0] && !crowd.has(p.k)) p.gone = false; } for (const p of crowd.values()) away(p); crowd.clear(); listed = []; hauls.clear(); if (people[0]) people[0].stale = true;
+      for (let i = 0; i < 320; i++) {
+        blows.length = 0; for (const f of [power, sun, crows, trail, taurion, swords, fury]) f.update([], 0.1); stepCats([], 0.1); basic.step(0.1); angel.step(0.1); shades.step(0.1, camera.position); volt.step(0.1); skill.step(0.1); heal.update(0.1); heldBack.update(0.1);
+        if (i % 10 === 9 && !Object.values(leftovers()).some((n) => n > 0)) break;
+      }
+    } catch (err) { console.error(err); } finally { Object.assign(ctx, was); }
+  }
   async function enter(where) {
-    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } if (!to) await slim.again(/draft-titans/, renderer); tidyAt = performance.now(); } if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
+    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } if (!to) await slim.again(/draft-titans/, renderer); tidyAt = performance.now(); } if (been) leave(); been = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
     if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
@@ -592,7 +605,7 @@ export function start(ctx) {
   }
   function play(p, dt) {
     if (p.hipWas) { for (const [b, t] of p.hipWas) b.quaternion.copy(t); p.hipWas = null; }
-    const gone = inLobby ? '' : falls.step(p, dt);      // (the owner, 13 Dec 2026) no health left: it falls, and lies there (static/draft-falls.js)
+    const gone = inLobby ? falls.up(p) : falls.step(p, dt);      // (the owner, 13 Dec 2026) no health left: it falls, and lies there (static/draft-falls.js)
     if (p.stop > 0) { p.stop -= dt; dt *= 0.06; }      // (release 151) the blade bites: for a moment he hardly moves
     const armed = p.vital && p.vital.steel && p.vital.steel.out, as = (k) => (armed && a0[k + '_s']) || a0[k], a0 = p.acts;
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
@@ -778,6 +791,7 @@ export function start(ctx) {
       if (o.hp > p.hpWas && !inLobby && BASES.some((q) => seen(q, o.e.x, o.e.y)[0] < FOOT)) heal.start(p, 1);      // (the owner, 14 Dec 2026: their own base heals them)
       if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p); if (o.e.dead) { o.greet = ''; heal.stop(p); }
       if (o.greet === 'swap') { o.greet = ''; if (p.done && o.e.c.id === 'emissary') shades.flit(p); }      // (she changes places with her shadow)
+      if (inLobby && /^(attack_|heal|swap)/.test(o.greet)) o.greet = '';      // (what they did last in a battle)
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
       if (o.e.c.id === 'emissary') { fetchShades(); if (slim && !p.called) { p.called = true; slim.again(/shade_/, renderer); } } shades.follow(p, o.k, inLobby ? [] : o.sh || []);
       o.shown = p.done && !!p.root.parent;
@@ -797,7 +811,7 @@ export function start(ctx) {
   let rehearsed = 0, beats = [], beaten = 0; async function settled(say = () => {}, { many = 1, most = 20000 } = {}) {
     const t0 = performance.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), late = (ms) => performance.now() - t0 > ms;
     for (;;) {
-      const p = people[0], me = !!p && p.c === P.c && p.done && whole(p), near = listed.slice().sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y)).slice(0, NEAR), all = Math.max(near.length, Math.min(many - 1, NEAR)), n = near.filter((o) => { const q = crowd.get(o.k); return q && q.c === o.e.c && q.done && q.root.parent; }).length;
+      const p = people[0], me = isNow(p) && p.done && whole(p), near = listed.slice().sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y)).slice(0, NEAR), all = Math.max(near.length, Math.min(many - 1, NEAR)), n = near.filter((o) => { const q = crowd.get(o.k); return q && q.c === o.e.c && q.done && q.root.parent; }).length;
       say(0.6 * ((me ? 1 : 0) + n) / (1 + all), n < all ? 'Waiting For Players' : ''); if ((me && n >= all) || late(most)) break; await wait(80);
     }
     if ([people[0], ...crowd.values()].some((p) => p && p.c.id === 'emissary')) await Promise.race([fetchShades(), wait(8000)]); say(0.7, '');
@@ -806,7 +820,7 @@ export function start(ctx) {
     say(0.85, ''); beats = []; const t1 = performance.now(); while (performance.now() - t1 < 5000) { await wait(60); const l = beats.slice(-12); if (l.length === 12 && l.every((d) => d < 50)) break; say(0.85 + 0.14 * Math.min(1, (performance.now() - t1) / 2500), ''); } say(1, '');
   }
   // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays
-  const isNow = (p) => p && p.c === P.c && p.size === P.c.size;
+  const isNow = (p) => p && !p.stale && p.c === P.c && p.size === P.c.size;
   let hidden = false, next = null, readyNow; const firstReady = new Promise((ok) => { readyNow = ok; });
   function drop(p) { scene.remove(p.root); if (p.sprite) { p.sprite.geometry.dispose(); p.sprite.material.dispose(); p.tex.dispose(); } }
   function makePeople() {
@@ -816,7 +830,7 @@ export function start(ctx) {
     if (im && im.complete && im.naturalWidth === 0) next.failed = true;
     if (next.failed && !next.told) { next.told = true; readyNow(); ctx.onFail(P.c); }
     if (!next.done || (next.model && !whole(next))) return;
-    people.forEach((p) => { drop(p); kaede.put(p); skill.put(p); basic.put(p); angel.put(p); shades.put(p); volt.put(p); kairi.put(p); }); if (next.c.id === 'emissary') { fetchShades(); if (slim) slim.again(/shade_/, renderer); } people = [next]; scene.add(next.root); next.root.visible = !hidden; next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && (people[0].acts.attack_slash || people[0].acts.attack_shear1 || people[0].acts.attack_fan || people[0].acts.attack_volt)));
+    people.forEach(away); if (next.c.id === 'emissary') { fetchShades(); if (slim) slim.again(/shade_/, renderer); } people = [next]; scene.add(next.root); next.root.visible = !hidden; next = null; readyNow(); ctx.onShow(people[0].c, GREETS.filter((g) => people[0].acts && people[0].acts[g]), people[0].mood ? people[0].mood.names : [], (n) => !!(people[0].acts && (n === 'neutral' || people[0].acts['feel_' + n])), people[0].acts && people[0].acts.attack_cut1 ? 'cuts' : !!(people[0].acts && (people[0].acts.attack_slash || people[0].acts.attack_shear1 || people[0].acts.attack_fan || people[0].acts.attack_volt)));
   }
   makePeople();
 
@@ -875,7 +889,7 @@ export function start(ctx) {
     makePeople();
   }
   refresh();
-  let view = { yaw: 0, pitch: 0.42 }, calm = 99;      // (calm: how long in the lobby; what was in the air when the battle was left is let finish)
+  let view = { yaw: 0, pitch: 0.42 };
   // (release 170) in the lobby: whoever isn't in view isn't animated, and those far off a little less often
   const cone = new THREE.Frustum(), coneM = new THREE.Matrix4(), ball = new THREE.Sphere();
   function inView(p, dt) {
@@ -907,7 +921,7 @@ export function start(ctx) {
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     falls.bases(scene, !inLobby, ctx.mySide ? ctx.mySide() : 0, dt);
     basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt); titans.carry(dt);
-    { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion' && p.c.id !== 'yuna' && p.c.id !== 'emissary' && p.c.id !== 'ray'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); taurion.update(all, dt, inLobby); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
+    { const all = [people[0], ...shown].filter(Boolean); if (inLobby) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion' && p.c.id !== 'yuna' && p.c.id !== 'emissary' && p.c.id !== 'ray'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); taurion.update(all, dt); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
     if (inLobby) { if (lobby) lobby.update(dt, camera, renderer.domElement.height, P); } else if (backdrop) backdrop.update(camera); drawStage(dt);
     eased(); renderer.render(scene, camera);
@@ -1004,7 +1018,7 @@ export function start(ctx) {
       { const k = mv === 'attack_power' && p.was === 'attack_hop' && p.kept; p.kept = null; p.was = mv; if (mv === 'attack_hop') p.kept = { at: mark.clone(), foot: { ...mark.foot }, who: nearOne(4) || mark.who }; else if (k) { if (k.who && k.who.done && k.who.root.parent) { k.at.copy(waist(k.who)); k.foot = { x: k.who.e.x, z: k.who.e.y }; } else k.who = null; p.kept = k; mark.copy(k.at); mark.foot = { ...k.foot }; mark.who = k.who; } }
       // (the owner, 13 Dec 2026) a super that bursts is said to go as far as its edge: pointed further off than its middle can be, it goes off that much nearer, and still reaches whoever the mark is on
       p.shot = null; if (mv === 'attack_power' && mark.foot && /^(kaede|russguy|taurion|reaper)$/.test(p.c.id)) { const x = mark.foot.x - P.x, y = mark.foot.z - P.y, l = Math.hypot(x, y), most = centreOf(p.c.id); if (l > most) { const g = W.heightAt(mark.foot.x, mark.foot.z), X = P.x + (x / l) * most, Y = P.y + (y / l) * most; mark.set(X, W.heightAt(X, Y) + mark.y - g, Y); mark.foot = { x: X, z: Y }; } p.shot = { at: mark.clone(), foot: { ...mark.foot }, who: mark.who }; }
-       if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, reachOf(p.c.id, farPart(mv)) - 0.2)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') { p.catWho = p.c.id === 'felis' ? prize : mark.who || foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; if (prize) P.face = Math.atan2(prize.e.y - P.y, prize.e.x - P.x); } return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : p.c.id === 'emissary' ? ALL.busy : p.c.id === 'ray' ? VOLT.attack_power.busy : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (cutBy(p, mv) || FIGHT[mv] || SHEAR[mv] || THROW[mv] || (mv === 'attack_call' && CALL) || VOLT[mv] || (mv === 'attack_grow' && GROW)).busy / (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1); }, fury: () => (people[0] && people[0].fury > 0 ? FURY.more : 1), mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], swordsInfo: () => swords.count(), sunInfo: () => sun.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
+       if (mv === 'attack_pounce') { const f = landing(); if (!f) return 0; const q = mark.who || foes().find((x) => Math.hypot(x.e.x - f.x, x.e.y - f.z) < 0.9) || null; p.prey = q; p.leapTo = { x: f.x, y: f.z, who: q ? q.e : null }; } if (!own) P.face = Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)); const again = mv === 'attack_aim' && p.hit && p.hit.mv === mv && p.hit.t > 0.46; p.greet = mv; if (/^attack_(swing|reap)/.test(mv)) { p.lock = foes().filter((q) => inRound(q, p, 0.1, reachOf(p.c.id, farPart(mv)) - 0.2)).sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y))[0] || null; if (p.lock) P.face = Math.atan2(p.lock.e.y - P.y, p.lock.e.x - P.x); } if (mv === 'attack_power') { p.catWho = p.c.id === 'felis' ? prize : mark.who || foes().map((q) => [Math.hypot(q.e.x - mark.x, q.e.y - mark.z), q]).filter((q) => q[0] < 2).sort((a, b) => a[0] - b[0]).map((q) => q[1])[0] || null; if (prize) P.face = Math.atan2(prize.e.y - P.y, prize.e.x - P.x); } return mv === 'attack_power' ? (p.c.id === 'russguy' ? lasts(Math.hypot(mark.foot.x - P.x, mark.foot.z - P.y)) : p.c.id === 'emissary' ? ALL.busy : p.c.id === 'ray' ? VOLT.attack_power.busy : 2) : again ? FIGHT[mv].again : mv === 'attack_hop' ? 0.46 : (cutBy(p, mv) || FIGHT[mv] || SHEAR[mv] || THROW[mv] || (mv === 'attack_call' && CALL) || VOLT[mv] || (mv === 'attack_grow' && GROW)).busy / (p.fury > 0 && /^attack_throw/.test(mv) ? FURY.more : 1); }, fury: () => (people[0] && people[0].fury > 0 ? FURY.more : 1), mark: () => { const m = findMark(), q = m.clone().project(camera); return { at: m.toArray(), x: (q.x + 1) / 2, y: (1 - q.y) / 2, hit: people[0] && people[0].hit }; }, basicInfo: () => basic.count(), person: () => people[0], seen: (k) => crowd.get(k) || null, leftovers, swordsInfo: () => swords.count(), sunInfo: () => sun.count(), powerInfo: () => ({ ...power.count(), once: people[0] && people[0].once }),
     // (12 Dec 2026) the Emissary's shadows: sent where the mark is; whether the one she called is still here, and all four; what the others' games are told; hits on them; and all there are, for their bars and names
     sendShade: () => { const p = people[0]; if (!p) return false; findMark('second'); return !mark.out && shades.send(p, { x: mark.foot.x, y: mark.foot.z }); }, shadeOut: () => !!people[0] && shades.called(people[0]), shadeKind: () => (people[0] ? shades.kind(people[0]) : -1), canSwap: () => !!people[0] && shades.canSwap(people[0]), canSend: () => !!people[0] && shades.canSend(people[0]), swapShade: () => (people[0] ? shades.swap(people[0]) : null), allOut: () => !!people[0] && shades.strong(people[0]), shadeWire: () => (people[0] ? shades.wire(people[0]) : []), shadeHurt: (i, d) => { if (people[0]) shades.hurt(people[0], i, d); },
     titans: () => titans, titanAt: (q) => { const h = q.high || { x: q.e.x, y: q.e.z + q.e.c.size, z: q.e.y }; pv.set(h.x, h.y + 0.16, h.z).project(camera); if (pv.z >= 1 || Math.abs(pv.x) > 1.1 || pv.y < -1.05) return null; const x = (pv.x + 1) / 2; return [x, Math.max(Math.abs(x - 0.5) < 0.13 ? 0.155 : 0.055, (1 - pv.y) / 2)]; },      /* (always over its head; up close, when its head is over the top of the picture, as high as there is room, under the player's own health) */ titanList: () => titans.list().map((q) => ({ k: q.k, e: q.e, u: q.u, name: q.K.name, big: q.B, high: q.felt ? q.high : null })), titanHurt: (k, d, slow, away) => titans.hurt(k, d, slow, away),

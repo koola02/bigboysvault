@@ -97,10 +97,11 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
   }
   // up again, somewhere else: straight into standing there, nothing of the fall left
   function up(p) {
+    if (!p.down) return ''; if (p.lid) p.lid.uLid.value = 0;
     for (const o of p.down.cull || []) o.frustumCulled = true; for (const q of p.down.inks || []) q.userData.back.value = q.userData.rest;
     if (p.shade && p.down.was) { p.shade.scale.copy(p.down.was); p.shade.rotation.y = 0; } p.down = null; p.lieAt = null; const a = p.acts; if (!a) return; for (const k of Object.keys(a)) if (a[k]) { a[k].stop(); if (a[k].mix !== undefined) { a[k].mix = 0; a[k].mixV = 0; } } for (const k of Object.keys(p.over || {})) { p.over[k].k = 0; p.over[k].act.stop(); }
     if (a.stand) { a.stand.reset(); a.stand.mix = 1; a.stand.play(); p.cur = a.stand; p.mixer.update(0); } p.last = 'stand'; p.yaw = null; p.hit = null; p.once = p.greet = '';
-    if (p.model) { p.model.rotation.x = p.model.rotation.z = 0; } if (p.shade) p.shade.position.x = p.shade.position.z = 0;
+    if (p.model) { p.model.rotation.x = p.model.rotation.z = 0; } if (p.shade) p.shade.position.x = p.shade.position.z = 0; return '';
   }
   // what swings by itself on somebody standing (hair, a coat, a breath) has no say in a body that lies there: its bones are kept as the move has them
   function keep(p) { const d = p.down; if (!d || !p.acts.fall || !p.body) return; if (!d.bones) { d.bones = []; p.body.traverse((o) => { if (o.isBone) d.bones.push([o, o.quaternion.clone(), o.position.clone(), o.scale.clone()]); }); } for (const [o, q, v, s] of d.bones) { q.copy(o.quaternion); v.copy(o.position); s.copy(o.scale); } }
@@ -118,5 +119,5 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
     if (!show) { for (const m of marks) if (m) m.visible = false; return; } pulse += dt;
     for (let i = 0; i < BASES.length; i++) { if (!marks[i]) base(scene, i); const m = marks[i]; m.visible = true; const c = i === mine ? 0x6fc3ff : 0xff7a6b; m.children.forEach((q, j) => { q.material.color.setHex(c); q.material.opacity = j ? 0.13 + 0.05 * Math.sin(pulse * 2) : 0.8; }); }
   }
-  return { step, lay, keep, back, bases, info: (p) => (p && p.down ? { t: +p.down.t.toFixed(2), lies: !!p.down.lies, file: !!(p.acts && p.acts.fall) } : null) };
+  return { step, up, lay, keep, back, bases, info: (p) => (p && p.down ? { t: +p.down.t.toFixed(2), lies: !!p.down.lies, file: !!(p.acts && p.acts.fall) } : null) };
 }
