@@ -1,0 +1,33 @@
+name: Phone Memory
+on:
+  push:
+    branches: [phone-lab]
+permissions:
+  contents: read
+jobs:
+  memory:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [b3d3dea, phone-lab]
+        d: [iPhone, iPad]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "lab-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}" }
+      - name: The game in Safari, with what it keeps
+        run: |
+          mkdir -p /tmp/lab out && cp tests/lab/* /tmp/lab/ && git checkout -q ${{ matrix.ref == 'phone-lab' && github.sha || matrix.ref }} && cargo build 2>/dev/null
+          export DATABASE=$PWD/t.db PORT=3900 ADMIN_TOKEN=only-for-this-test-run GEMINI_API_KEY=
+          ./target/debug/marcuru-rs > out/server.log 2>&1 &
+          node /tmp/lab/proxy.mjs > out/says.log 2>&1 &
+          for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:3901/arcade/draft-game && break; sleep 1; done
+          bash /tmp/lab/sim.sh "${{ matrix.d }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "lab-${{ matrix.d }}-${{ matrix.ref }}", path: out }
