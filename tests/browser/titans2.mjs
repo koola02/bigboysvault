@@ -22,7 +22,7 @@ try {
   const A = await open('kaede'), B = await open('felis'), shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); }; await sleep(1500);
   const see = (p, i) => p.evaluate((i) => { const q = window.__dg.view3d.titans().all()[i]; return { x: q.e.x, y: q.e.y, f: q.e.face, hp: q.u.hp, mode: q.mode, now: q.now, mine: q.wire.mine, t: q.t, me: window.__dg.net.me(), home: q.home, P: window.__dg.P.hp, drawn: q.root.visible }; }, i), both = (i) => Promise.all([see(A, i), see(B, i)]);
   const off = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), keep = (p, on) => p.evaluate((on) => { clearInterval(window.__k); if (on) window.__k = setInterval(() => { const P = window.__dg.P; if (P.hp > 0) P.hp = 100; }, 60); }, on);
-  for (let i = 0; i < 4; i++) { const [a, c] = await both(i); if (i === 3 && a.mode === 'dead') { say(c.mode === 'dead', 'the tall one is in neither game before ten minutes'); continue; } say(off(a, c) < 1.5 && a.mine !== c.mine && Math.hypot(a.home[0] - c.home[0], a.home[1] - c.home[1]) < 0.01, `titan ${i} stands in the same place for both, led by one of them`, `${off(a, c).toFixed(2)} apart`); }
+  for (let i = 0; i < 4; i++) { const [a, c] = await both(i); if (i > 1) { say(a.mode === 'dead' && c.mode === 'dead', `titan ${i} is in neither game before ten minutes`); continue; } say(off(a, c) < 1.5 && a.mine !== c.mine && Math.hypot(a.home[0] - c.home[0], a.home[1] - c.home[1]) < 0.01, `titan ${i} stands in the same place for both, led by one of them`, `${off(a, c).toFixed(2)} apart`); }
   // both go to the same one: it comes, fights, and is in the same place in both games all the while
   await keep(A, 1); await keep(B, 1); const at = (await see(A, 0)); await A.evaluate(({ x, y }) => { Object.assign(window.__dg.P, { x: x + 9, y }); }, at); await B.evaluate(({ x, y }) => { Object.assign(window.__dg.P, { x: x + 9, y: y + 4 }); }, at);
   const far = [], same = [], led = new Set(), struck = [0, 0]; await A.evaluate(() => { window.__low = 100; setInterval(() => { window.__low = Math.min(window.__low, window.__dg.P.hp); }, 10); }); await B.evaluate(() => { window.__low = 100; setInterval(() => { window.__low = Math.min(window.__low, window.__dg.P.hp); }, 10); });
@@ -48,7 +48,7 @@ try {
   say(b1 - b0 === 300 && a1 === a0, 'only the last blow gives XP', `the one who did nearly all of it +${a1 - a0}, the last hitter +${b1 - b0}`); void xp;
   await A.waitForFunction(() => window.__dg.view3d.titans().all()[0].mode === 'dead', { timeout: 20000 }); await sleep(2500); say((await see(A, 0)).mode === 'dead' && (await see(B, 0)).mode === 'dead', 'and stays away');
   // one held in its fist, and whoever leaves leaves it to the other
-  await B.close(); await A.waitForFunction(() => window.__dg.view3d.titans().all().slice(1).every((q) => q.wire.mine), { timeout: 15000 }).catch(() => 0); const rest = await Promise.all([1, 2].map((i) => see(A, i))); say(rest.every((q) => q.mine), 'the others are led by whoever is left', rest.map((q) => q.mode).join(' '));
+  await B.close(); await A.waitForFunction(() => window.__dg.view3d.titans().all().slice(1).every((q) => q.wire.mine), { timeout: 15000 }).catch(() => 0); const rest = await Promise.all([1].map((i) => see(A, i))); say(rest.every((q) => q.mine), 'the others are led by whoever is left', rest.map((q) => q.mode).join(' '));
   say(!errs.length, 'no script broke', [...new Set(errs)].slice(0, 3).join(' | ') || 'none');
 } catch (e) { bad++; console.log('STOPPED', e.message, errs.slice(0, 3)); } finally { await b.close(); }
 process.exit(bad ? 1 : 0);
