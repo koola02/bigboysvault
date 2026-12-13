@@ -1,7 +1,7 @@
 // Vault War's war for the bases, as this player lives it (the owner, 13 Dec 2026). The server keeps it (src/draft_war.rs): how much is left of each stair's shield (1,000) and of the
 // fountains (2,000, nothing heals), whom the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair whose shield is broken; what
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
-import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=204';
+import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, UPON } from '/static/draft-bases.js?v=204';
 
 import { tune } from '/static/draft-tune.js?v=201';
 const FULL = [1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
@@ -20,7 +20,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sendKill, emote, where, leave, again }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
-  let w = null, old = null, guard = null, shown = '', listed = '', film = null, going = null, over = null, warned = {}, frees = 0, wasAt = null;
+  let w = null, old = null, guard = null, shown = '', listed = '', film = null, going = null, over = null, warned = {};
   // ---------------------------------------------------------------- what is on the screen
   const score = el('button', 'vw-score', '<b class="us">0</b><i>VS</i><b class="em">0</b>'); score.type = 'button'; score.setAttribute('aria-haspopup', 'dialog');
   const list = el('button', 'vw-list'); list.type = 'button'; list.setAttribute('aria-label', 'Show All Scores');
@@ -34,7 +34,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !board.hidden) { show(false); e.stopPropagation(); } }, true);
   const full = (i) => (w && w.full ? w.full : FULL)[i === 3 ? 1 : 0];      // (what a shield and a fountain have, whole: the server says)
-  const side = () => (w ? w.side : 0), foe = () => 1 - side(), on = () => !!w && w.bases && place() !== 'lobby', alive = () => !w || w.won == null;
+  const side = () => (w ? w.side : 0), foe = () => 1 - side(), on = () => !!w && w.bases && place() !== 'lobby';
   const face = (c) => { const q = CHARS.find((x) => x.id === c); return q && q.face ? `style="background-image:url(${esc(q.face)})"` : ''; };
   const teams = () => { const l = [...w.kd].sort((a, b) => b[4] - a[4] || b[6] - a[6] || a[5] - b[5]); return w.bases ? [l.filter((q) => q[3] === side()), l.filter((q) => q[3] !== side())] : [l.filter((q) => q[0] === w.me), l.filter((q) => q[0] !== w.me)]; };
   const kda = (q) => ((q[4] + q[6]) / Math.max(1, q[5])).toFixed(1), worth = (q) => q[4] * 3 + q[6] * 1.5 - q[5] + (q[7] || 0) / 100;      // (what somebody was worth: the best of the winners is the MVP)

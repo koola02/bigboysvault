@@ -11,7 +11,7 @@ const DIR = '/static/draft-swords/', V = 1, MOVE = 'attack_power', WHO = 'russgu
 // seconds into the move: the blade leaves his hand, and is back in it (the move waits while the swords are on their way: WAIT)
 export const SEND = 0.66, CATCH = 143 / 60, WAIT = [0.9, 70 / 60];
 // seconds after the first sword is there: the eleven are round them, they begin to go through, how long between one and the next, all burst, home
-const ROUND = 0.2, GO = 0.36, NEXT = 0.034, BURST = 0.86, BACK = 1.46, SEEN = 2.65, RING = 1.5, AREA = 2.05;
+const GO = 0.36, NEXT = 0.034, BURST = 0.86, BACK = 1.46, SEEN = 2.65, RING = 1.5, AREA = 2.05;
 // how long the swords fly, by how far
 export const flight = (far) => 0.3 + Math.min(0.62, Math.max(0, far) * 0.026), lasts = (far) => SEND + flight(far) + BACK;
 // the heavy attack, seconds after the button is let go: he goes, the cut is made, he is his own again (release 155); READY: how long into the waiting before it the handle glints
@@ -31,7 +31,7 @@ export function createSwords({ THREE, scene, camera, maxAniso, land, drop, aim, 
     const s = arms(), spare = [s.steel, s.ink, ribbons().m, sprite('star', 13), stroke('enso', sheet(), 7, true), cloth('cracks', 6), cloth('slash', 6), sweep(), streak(), fissure(4), paths(), smear()]; kept = spare; warm([...spare, embers.m, sparks.m, dusts.m, stones.m, stones.o], Object.values(tex)); for (const o of spare) scene.remove(o); on = true;
   }).catch((err) => { setTimeout(() => { asked = null; }, 8000); console.error(err); }));
   const rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x)), out3 = (k) => 1 - (1 - k) ** 3, soft = (k) => k * k * (3 - 2 * k), TAU = Math.PI * 2;
-  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), M = new THREE.Matrix4(), one = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), E = new THREE.Euler();
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), M = new THREE.Matrix4(), one = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), E = new THREE.Euler();
   const clearOf = (o) => mid((camera.position.distanceTo(o) - 0.9) / 2.2);      // thin air right in front of the camera
   function many(n, most, order) {                       // many of one picture, drawn at once
     const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex[n], transparent: true, depthWrite: false, side: THREE.DoubleSide, alphaTest: 0.02 }), most);

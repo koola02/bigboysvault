@@ -86,8 +86,6 @@ html.dg-zoomed .dg, html.dg-zoomed .dg *, html.dg-zoomed .dg-3d canvas { touch-a
 .dg-menu.editing .dg-credit, .dg-menu.editing .dg-tabs { display: none; }
 .dg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
 .dg-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 8px; border: 0; border-radius: 14px; background: #1c2338; color: #f4f1ea; font: 700 .875rem/1.25 system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
-.dg-person { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.dg-person .dg-card { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dg-face { display: block; width: 100%; max-width: 150px; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #dfe6ea; }
 .dg-menu.editing { place-items: start center; }
 /* (the owner, 13 Dec 2026) the stats and the attacks, each on its own; the three attacks side by side where there is room */
@@ -118,15 +116,11 @@ html.dg-short .dg-form { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 
 @media (max-width: 599px) { .dg-form.dg-sheet[data-many="2"] { grid-template-columns: 1fr; } }
 .dg-card[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--gold); background: #242c45; }
 .dg-card small { color: #9aa3b6; font-weight: 600; }
-.dg-modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
-.dg-modes .dg-card { padding: 16px 10px; font-size: 1rem; }
-.dg-modes svg { width: 48px; height: 48px; fill: none; stroke: var(--gold); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .dg-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
 .dg-opt > b { min-width: 120px; }
 .dg-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .dg-seg button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: #1f2740; color: #c9cfdd; font: 700 .875rem/1 system-ui, sans-serif; cursor: pointer; }
 .dg-seg button[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
-.dg-empty { color: #9aa3b6; }
 .dg-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 14px; padding: 0 18px; border-radius: 999px; background: #1f2740; color: #fff; font-weight: 700; text-decoration: none; }
 
 /* (release 104) the Emotions button above Jump and Run, and its sheet of faces */

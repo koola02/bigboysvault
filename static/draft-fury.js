@@ -5,7 +5,7 @@ import { tune } from '/static/draft-tune.js?v=201';
 export const FURY = { get secs() { return tune('c.felis.drain', 5); }, from: 0.2, get more() { return 1 + tune('c.felis.fury', 20) / 100; } };
 const MOVE = 'attack_power';
 export function createFury({ THREE, scene, camera, drop, catOf }) {
-  const on = new Map(), rnd = (a, b) => a + Math.random() * (b - a), mid = (x) => Math.min(1, Math.max(0, x));
+  const on = new Map(), rnd = (a, b) => a + Math.random() * (b - a);
   const geo = new THREE.PlaneGeometry(1, 1), lay = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0); lay.rotateX(-Math.PI / 2);
   const noise = 'float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); } float fb(vec2 p) { return 0.52 * n(p) + 0.30 * n(p * 2.1 + 7.0) + 0.18 * n(p * 4.3 + 3.0); }';
   const vs = 'varying vec2 q; void main() { q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -22,7 +22,7 @@ void main() { vec2 p = vec2((q.x - 0.5) * 2.0, q.y); float w = fb(vec2(p.x * 2.2
   function make() { const a = { back: mesh(geo, mat(fs), 4), front: mesh(geo, mat(fs), 12), ring: mesh(lay, mat(fr, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 }), 3), k: 0, t: 0 }; a.front.material.uniforms.uF.value = 1; return a; }
   function put(a) { for (const o of [a.back, a.front, a.ring]) { scene.remove(o); o.material.dispose(); } }
   // the drops that run from whoever is held to her
-  const MOST = 110, drops = [], M = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), one = new THREE.Vector3(), t0 = new THREE.Vector3();
+  const MOST = 110, drops = [], M = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), one = new THREE.Vector3(), t0 = new THREE.Vector3();
   const pic = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(27, 27, 1, 32, 32, 30); g.addColorStop(0, '#ff9aa4'); g.addColorStop(0.2, '#e8122c'); g.addColorStop(0.55, '#8e0418'); g.addColorStop(0.8, 'rgba(60,0,12,.85)'); g.addColorStop(1, 'rgba(60,0,12,0)'); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const many = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: pic, transparent: true, depthWrite: false, alphaTest: 0.02 }), MOST); many.count = 0; many.frustumCulled = false; many.renderOrder = 13; scene.add(many);
   const chest = (p, o) => { const e = p.e; return o.set(e.x, (e.other ? e.z || 0 : e.up || 0) - drop(e.x, e.y) + p.size * 0.66, e.y); };

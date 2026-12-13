@@ -22,7 +22,7 @@ export const EXTRA = [
   ['reaper', '/static/draft-skill/', 1, ['scythe.glb']],
   ['reaper', '/static/draft-crows/', 1, ['omen.webp', 'circle.webp']],
   ['russguy', '/static/draft-swords/', 1, ['enso.webp', 'cracks.webp', 'blade.glb']],
-  ['felis', '/static/draft-cats/', 3, ['cats_black.bin', 'bloom.webp', 'fur_black.webp', 'ring_black.webp']],
+  ['felis', '/static/draft-cats/', 3, ['cats_black.bin', 'fur_black.webp', 'ring_black.webp']],
 ];
 const HEAD = { who: 'russguy', v: 3, files: ['russguy-head.bin.gz', 'russguy-head1.webp', 'russguy-head2.webp'] };      // (static/draft-head.js)
 const STORE = 'vault-war', PEOPLE = '/static/draft-people/', BIG = /\.(glb|bin|gz)$/;      // (BIG: what the game fetches by itself; its pictures go the browser's own way)

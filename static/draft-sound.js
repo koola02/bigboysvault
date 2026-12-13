@@ -4,7 +4,7 @@
 // Sound off in the menu's Options.
 import { bd } from '/static/draft-rocky.js?v=209';
 import { BASES } from '/static/draft-bases.js?v=204';
-const DIR = '/static/draft-sound/', V = 2;
+const DIR = '/static/draft-sound/', V = 3;
 // what is heard in each attack: [seconds into the move, sound, loudness]; a sound's own hit lands on that moment
 const G = 0.45;
 const USE = {
@@ -73,7 +73,7 @@ export function createSound({ on }) {
     { const beam = ((once === 'attack_laser' && t > 0.62 && t < 5.62) || (once === 'attack_beam' && t > 0.16)) && on(); if (beam && !s.hum && w) s.hum = hum(w.vol, w.pan); else if (!beam && s.hum) { s.hum.stop(); s.hum = null; } }
     if (once !== s.once || t < s.t - 0.06) { s.t = -1; s.once = once; if (s.hold) { if (once !== 'attack_power' && s.holdT < 1.2) s.hold.stop(); s.hold = null; } }
     if (once) {
-      for (const [at, n, vol] of USE[once === 'attack_power' ? (p.c.id === 'russguy' ? 'swords' : p.c.id === 'felis' ? 'cats' : p.c.id === 'yuna' || p.c.id === 'ray' ? 'bloom' : p.c.id === 'emissary' ? 'court' : 'power') : once === 'attack_palm' ? '' : once] || []) { const go = Math.max(0, at - AHEAD - (n === 'bow_draw' ? 0.68 : T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: n === 'bow_draw' ? 0 : Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
+      for (const [at, n, vol] of USE[once === 'attack_power' ? (p.c.id === 'russguy' ? 'swords' : p.c.id === 'felis' ? 'cats' : p.c.id === 'yuna' || p.c.id === 'ray' ? 'bloom' : p.c.id === 'emissary' ? 'court' : 'power') : once === 'attack_palm' ? '' : once] || []) { const go = Math.max(0, at - AHEAD - (T ? (T[n] || T[n + '_1'] || [0, 0, 0, 0])[3] : 0)); if (t >= go && s.t < go) { const h = hear(n, { vol, rate: once === 'attack_power' ? 1 : vary(), late: Math.max(0, at - t) }); if (n === 'power_charge') s.hold = h; } }
       s.t = t; s.holdT = t; if (s.hold && (p.c.id === 'russguy' || p.c.id === 'felis' || p.c.id === 'yuna' || p.c.id === 'emissary' || p.c.id === 'ray') && t > (p.c.id === 'yuna' ? 0.72 : p.c.id === 'ray' ? 0.78 : 0.66)) { s.hold.stop(); s.hold = null; }
     }
   }

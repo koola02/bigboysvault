@@ -8,7 +8,6 @@ const FLIGHT = 0.52;      // (seconds: as long as the server's)
 
 export function createGuard({ THREE, scene, bases, camera, W, noise = () => {} }) {
   const T = { value: 0 }, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), C = (h) => new THREE.Color().setStyle(h, THREE.LinearSRGBColorSpace);
-  const soft = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   // ---------------------------------------------------------------- sparks: soft lights, a fixed number, used again and again
   const glowPic = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 1, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(0.28, 'rgba(255,255,255,.75)'); g.addColorStop(0.6, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const N = matchMedia('(pointer: coarse)').matches ? 110 : 200, sg = new THREE.InstancedBufferGeometry(), aP = new Float32Array(N * 4), aC = new Float32Array(N * 4), sparks = Array.from({ length: N }, () => ({ t: 9, life: 1, p: V3(), v: V3(), r: 0.2, c: C('#ffffff'), drop: 0, thick: 0 })); let turn = 0;
@@ -51,7 +50,7 @@ export function createGuard({ THREE, scene, bases, camera, W, noise = () => {} }
   const forts = bases.map((b) => ({ b, id: b.id, shells: [0, 1, 2].map((i) => shell(b, i)), col: HUE[b.id].map(C), glow: 0, blow: -1, bolt: 0, home: b.root.localToWorld(V3(0, (b.moving.orb || b.root).position.y, 0)) }));
   // ---------------------------------------------------------------- the power: a thin line to whoever it is after, and its light on its way
   const line = forts.map((f) => { const g = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true).translate(0, 0.5, 0), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: f.col[0], transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); m.visible = false; m.renderOrder = 6; scene.add(m); return m; });
-  const bolts = [], va = V3(), vb = V3(), up = V3(0, 1, 0), vq = new THREE.Quaternion();
+  const bolts = [], va = V3(), vb = V3(), up = V3(0, 1, 0);
   const along = (m, a, b, w) => { va.copy(b).sub(a); const l = va.length() || 0.01; m.position.copy(a); m.quaternion.setFromUnitVectors(up, va.multiplyScalar(1 / l)); m.scale.set(w, l, w); };
   function fire(side, to) { const f = forts[side]; if (!f) return; const q0 = to(); bolts.push({ f, to, t: 0, a: f.home.clone(), b: q0 ? V3(q0.x, q0.y, q0.z) : f.home.clone(), was: f.home.clone() }); f.glow = 1; for (let i = 0; i < 10; i++) spark(f.home.x + rnd(-1, 1), f.home.y + rnd(-1, 1), f.home.z + rnd(-1, 1), rnd(0.3, 0.7), 0.3, f.col[i % 2]); ring(f.home.x, f.home.y, f.home.z, 2.6, 0.35, f.col[0]); noise('power_throw', f.home.x, f.home.z, 0.9); }
   function land(o) {
