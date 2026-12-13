@@ -225,7 +225,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
       const hits = C.hit_s || []; if (q.did < hits.length && q.t < hits[q.did] - 0.12) face(q, to, dt, q.did ? 3 : 4.5);      // (it follows you while it winds up; then it is thrown, and you can be gone)
       if (q.did < hits.length && q.t >= hits[q.did]) { strike(q, q.did); q.did++; }
       // what comes after: at you again at once, another blow, or a face pulled at you
-      if (over) { const r = Math.random(); q.rest = rnd(0.1, 0.45); if (C.ends === 'crawl') { q.gait = 'crawl'; q.gaitT = rnd(1.5, 3); set(q, 'chase', 'crawl', 0.12); } else if (r < 0.34 && has(q, 'taunt')) { q.maskT = 0; set(q, 'watch', any(q, 'taunt', 'taunt2'), 0.12); } else if (r < 0.46 && has(q, 'roar2') && d > 4 * q.B) { set(q, 'notice', any(q, 'roar', 'roar2'), 0.14); } else { hunt(q, 0.16); if (r > 0.72 && d > 4.2 * q.B && d < 12 * q.B && q.slow <= 0 && has(q, 'hop2') && clear(q)) { q.gait = 'run'; set(q, 'hop', any(q, 'hop2', 'hop3'), 0.12); } } }
+      if (over) { const r = Math.random(); q.rest = rnd(0.1, 0.45); if (C.ends === 'crawl') { q.gait = 'crawl'; q.gaitT = rnd(1.5, 3); set(q, 'chase', 'crawl', 0.12); } else if (r < 0.34 && has(q, 'taunt')) { q.maskT = 0; set(q, 'watch', any(q, q.B > 2 && has(q, 'taunt2') ? 'taunt2' : 'taunt', 'taunt2'), 0.12); } else if (r < 0.46 && has(q, 'roar2') && d > 4 * q.B) { set(q, 'notice', any(q, 'roar', 'roar2'), 0.14); } else { hunt(q, 0.16); if (r > 0.72 && d > 4.2 * q.B && d < 12 * q.B && q.slow <= 0 && has(q, 'hop2') && clear(q)) { q.gait = 'run'; set(q, 'hop', any(q, 'hop2', 'hop3'), 0.12); } } }
     } else if (q.mode === 'devour') {
       if (!q.meal) {
         if (q.t < C.grab_s * 0.75) face(q, to, dt, 4.5);

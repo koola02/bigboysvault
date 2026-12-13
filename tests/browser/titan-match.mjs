@@ -47,8 +47,8 @@ try {
       const t = Date.now(); let away = 0; while (Date.now() - t < secs * 1000) { await sleep(250); if (OUT) await me.screenshot({ path: `${OUT}/m_${id}_${btn}_${String(shot++).padStart(3, '0')}.jpg`, type: 'jpeg', quality: 70 }); const c = await at(you); away = Math.max(away, Math.hypot(c.x - b0.x, c.y - b0.y)); r = { ...(await me.evaluate(() => window.__r)), lost: (b0.hp - c.hp) / tough, away }; if (good(r) && Date.now() - t > 1500) break; }
       if (good(r)) break; await sleep(1500);
     }
-    await sleep(700); const hp = await Promise.all([A, B].map((p) => p.evaluate((i) => __dg.view3d.titans().all()[i].u.hp, i))), who = await me.evaluate((i) => { const q = __dg.view3d.titans().all()[i]; if (q.mode === 'hold') q.mode = 'watch'; return q.K.name; }, i);
-    say(good(r) && Math.abs(hp[0] - hp[1]) < 1.5, `${id} on ${who}: ${what}`, `the other player saw it lose ${r.lost.toFixed(1)} and move ${r.away.toFixed(1)}; came to ${r.near.toFixed(1)}, moved ${r.far.toFixed(1)}, slowed ${r.slow.toFixed(1)} s to ${r.to.toFixed(2)}, stunned ${r.stun.toFixed(1)} s; health ${hp.map((h) => h.toFixed(1)).join(' / ')}`);
+    await sleep(1200); const [pa, pb] = await Promise.all([A, B].map((p) => p.evaluate((i) => { const q = __dg.view3d.titans().all()[i]; return [q.e.x, q.e.y]; }, i))), gap = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]); const hp = await Promise.all([A, B].map((p) => p.evaluate((i) => __dg.view3d.titans().all()[i].u.hp, i))), who = await me.evaluate((i) => { const q = __dg.view3d.titans().all()[i]; if (q.mode === 'hold') q.mode = 'watch'; return q.K.name; }, i);
+    say(good(r) && Math.abs(hp[0] - hp[1]) < 1.5 && gap < 1.5, `${id} on ${who}: ${what}`, `the other player saw it lose ${r.lost.toFixed(1)} and move ${r.away.toFixed(1)}; came to ${r.near.toFixed(1)}, moved ${r.far.toFixed(1)}, slowed ${r.slow.toFixed(1)} s to ${r.to.toFixed(2)}, stunned ${r.stun.toFixed(1)} s; ${gap.toFixed(1)} squares between the two games; health ${hp.map((h) => h.toFixed(1)).join(' / ')}`);
   }
   }
   for (const p of [A, B]) await p.browserContext().close(); }
