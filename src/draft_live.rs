@@ -142,6 +142,107 @@ struct Match {
     /// It begins behind the loading screen, since then.
     load: Option<Instant>,
     began: bool,
+    /// What has been done in its battle, and how it ended.
+    fight: Fight,
+}
+
+/// A battle's count (the owner, 13 Dec 2026: "create a victory and loss match result for after the game or when the game ends. With kill counts and kda and mvp"). The server's own: from the hits that
+/// reach it, and from whose health is gone.
+#[derive(Default)]
+struct Fight {
+    tally: Vec<Tally>,
+    /// Who has hit whom lately (hit, by, when): whoever did last has the kill, the others in the last ten seconds an assist.
+    struck: Vec<(u32, u32, Instant)>,
+    /// Whose health is gone just now.
+    down: Vec<u32>,
+    /// The last kills: their number, who, whom.
+    feed: Vec<(u32, u32, u32)>,
+    fell: u32,
+    over: Option<Over>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Tally {
+    k: u32,
+    name: String,
+    c: String,
+    t: u8,
+    kills: u32,
+    deaths: u32,
+    assists: u32,
+    dealt: f64,
+}
+
+impl Tally {
+    /// What somebody was worth to their side: the best of the winners is the match's MVP.
+    fn worth(&self) -> f64 {
+        f64::from(self.kills) * 3.0 + f64::from(self.assists) * 1.5 - f64::from(self.deaths) + self.dealt / 100.0
+    }
+}
+
+/// How it ended: which side has won (-1: neither; with no sides, the winner is the best of all), the MVP, and when.
+#[derive(Clone, Debug, PartialEq)]
+struct Over {
+    win: i8,
+    mvp: u32,
+    at: Instant,
+}
+
+/// The kills a side needs for each player on it; with no sides, what one needs.
+const GOAL: u32 = 5;
+const GOAL_ALONE: u32 = 10;
+/// How long a battle may last, how long a hit counts for an assist, and how long its result is kept for those who still look at it.
+const BATTLE: Duration = Duration::from_secs(600);
+const ASSIST: Duration = Duration::from_secs(10);
+const RESULT: Duration = Duration::from_secs(60);
+
+impl Fight {
+    fn of(&mut self, k: u32) -> Option<&mut Tally> {
+        self.tally.iter_mut().find(|x| x.k == k)
+    }
+    fn hit(&mut self, by: u32, whom: u32, d: f64, now: Instant) {
+        if self.down.contains(&whom) {
+            return;
+        }
+        self.struck.retain(|s| now.saturating_duration_since(s.2) < ASSIST && !(s.0 == whom && s.1 == by));
+        self.struck.push((whom, by, now));
+        if let Some(x) = self.of(by) {
+            x.dealt += d;
+        }
+    }
+    /// What somebody's game says of their health.
+    fn health(&mut self, k: u32, h: f64, now: Instant) {
+        if h > 0.0 {
+            self.down.retain(|x| *x != k);
+        } else if !self.down.contains(&k) && self.of(k).is_some() {
+            self.down.push(k);
+            let by: Vec<u32> = self.struck.iter().filter(|s| s.0 == k && now.saturating_duration_since(s.2) < ASSIST).map(|s| s.1).collect();
+            self.struck.retain(|s| s.0 != k);
+            if let Some(x) = self.of(k) {
+                x.deaths += 1;
+            }
+            for (i, b) in by.iter().enumerate() {
+                let last = i + 1 == by.len();
+                if let Some(x) = self.of(*b) {
+                    if last {
+                        x.kills += 1;
+                    } else {
+                        x.assists += 1;
+                    }
+                }
+                if last {
+                    self.fell += 1;
+                    self.feed.push((self.fell, *b, k));
+                    if self.feed.len() > 4 {
+                        self.feed.remove(0);
+                    }
+                }
+            }
+        }
+    }
+    fn score(&self, t: u8) -> u32 {
+        self.tally.iter().filter(|x| x.t == t).map(|x| x.kills).sum()
+    }
 }
 
 impl Match {
@@ -213,6 +314,50 @@ impl Match {
         } else {
             self.wait = Some(now); // (whoever was still to choose has left)
         }
+    }
+    /// The battle itself, once the loading screen is gone; nothing before, and nothing when it is over.
+    fn fighting(&self, now: Instant) -> Option<Instant> {
+        let t = self.load.filter(|_| self.began && self.fight.over.is_none())? + LOAD;
+        (now >= t).then_some(t)
+    }
+    /// The kills that win it: by how many stand on the bigger side.
+    fn goal(&self) -> u32 {
+        if !self.sides() {
+            return GOAL_ALONE;
+        }
+        let n = |t: u8| self.fight.tally.iter().filter(|x| x.t == t).count() as u32;
+        GOAL * n(0).max(n(1)).max(1)
+    }
+    /// Is it over? By kills, by the clock, or because nobody is left on the other side.
+    fn judge(&mut self, now: Instant) {
+        let Some(since) = self.fighting(now) else { return };
+        let (late, goal) = (now.saturating_duration_since(since) >= BATTLE, self.goal());
+        let win = if self.sides() {
+            let (a, b) = (self.fight.score(0), self.fight.score(1));
+            match (self.side(0), self.side(1)) {
+                (_, 0) => 0,
+                (0, _) => 1,
+                _ if a >= goal || (late && a > b) => 0,
+                _ if b >= goal || (late && b > a) => 1,
+                _ if late => -1,
+                _ => return,
+            }
+        } else if late || self.mem.len() < 2 || self.fight.tally.iter().any(|x| x.kills >= goal) {
+            -1
+        } else {
+            return;
+        };
+        let best = self.fight.tally.iter().filter(|x| (win < 0 || x.t as i8 == win) && self.has(x.k)).max_by(|a, b| a.worth().total_cmp(&b.worth())).map_or(0, |x| x.k);
+        self.fight.over = Some(Over { win, mvp: best, at: now });
+    }
+    /// Back to its lobby, as it was got together, for another one.
+    fn again(&mut self) {
+        self.began = false;
+        self.pick = None;
+        (self.wait, self.load) = (None, None);
+        self.set.clear();
+        self.picks.clear();
+        self.fight = Fight::default();
     }
     /// What is going on, and for how many seconds more: "turn" (one by one), "all" (everybody at once), "wait", "load".
     fn phase(&self, now: Instant) -> Option<(&'static str, u64)> {
@@ -347,6 +492,20 @@ impl Stage {
         let now_as: HashMap<u32, String> = self.players.values().map(|p| (p.k, p.s.c.clone())).collect();
         for m in self.matches.values_mut() {
             m.check(now, &now_as);
+            m.judge(now);
+        }
+        // a battle that has begun counts for whoever is in it; one that is over is kept until everybody has gone back to the lobby, or a minute
+        for m in self.matches.values_mut() {
+            if m.began && m.load.is_some() && m.fight.tally.is_empty() {
+                m.fight.tally = m.mem.iter().filter_map(|x| self.players.values().find(|p| p.k == x.0).map(|p| Tally { k: x.0, name: p.name.clone(), c: m.picks.iter().find(|q| q.0 == x.0).map_or_else(|| p.s.c.clone(), |q| q.1.clone()), t: x.1, kills: 0, deaths: 0, assists: 0, dealt: 0.0 })).collect();
+            }
+            if let Some(o) = m.fight.over.clone() {
+                let long = now.saturating_duration_since(o.at);
+                let back = m.mem.iter().all(|x| self.players.values().find(|p| p.k == x.0).is_none_or(|p| match_room(&p.s.r).is_none()));
+                if long >= RESULT || (back && long >= Duration::from_secs(2)) {
+                    m.again();
+                }
+            }
         }
     }
     fn match_of(&self, k: u32) -> Option<u32> {
@@ -367,7 +526,7 @@ impl Stage {
             "make" if kind(&a.mode).is_some() => {
                 self.leave(me);
                 self.last_match = self.last_match.wrapping_add(1);
-                self.matches.insert(self.last_match, Match { mode: a.mode.clone(), host: me, mem: vec![(me, 0)], inv: Vec::new(), pick: None, set: Vec::new(), order: Vec::new(), picks: Vec::new(), wait: None, load: None, began: false });
+                self.matches.insert(self.last_match, Match { mode: a.mode.clone(), host: me, mem: vec![(me, 0)], inv: Vec::new(), pick: None, set: Vec::new(), order: Vec::new(), picks: Vec::new(), wait: None, load: None, began: false, fight: Fight::default() });
             }
             "join" => {
                 let Some(m) = self.matches.get(&a.n) else { return };
@@ -475,6 +634,20 @@ impl Stage {
         p.s = s;
         let (me, hurt, slow, push, room, name) = (p.k, p.hurt, p.slow, p.push, p.s.r.clone(), p.name.clone());
         let shurt = p.shurt;
+        let health = p.s.h.unwrap_or(100.0);
+        // in a match's battle: who has fallen, and who has hit whom; over, nobody is hurt any more
+        let fight = match_room(&room);
+        let mut calm = false;
+        if let Some(m) = fight.and_then(|n| self.matches.get_mut(&n)) {
+            calm = m.load.is_some() && m.fighting(now).is_none();
+            if !calm && m.load.is_some() {
+                m.fight.health(me, health, now);
+                let good: Vec<(u32, f64)> = hits.iter().copied().filter(|h| h.0 != me && m.has(h.0) && !safe.contains(&h.0)).collect();
+                for (k, d) in good {
+                    m.fight.hit(me, k, d, now);
+                }
+            }
+        }
         // (too soon after their last line: the page is told, and sends it again)
         let mut kept = true;
         if !said.is_empty() {
@@ -488,7 +661,7 @@ impl Stage {
                 }
             }
         }
-        for (k, d) in hits {
+        for (k, d) in hits.into_iter().filter(|_| !calm) {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.hurt += d;
             }
@@ -517,7 +690,9 @@ impl Stage {
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
             let mem: Vec<Value> = m.mem.iter().filter_map(|x| of(x.0).map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "t": x.1 }))).collect();
             json!({ "n": n, "mode": m.mode, "host": m.host, "began": m.began, "ready": m.ready(), "mem": mem, "inv": m.inv, "pick": m.phase(now).filter(|_| !m.began).map(|p| p.1), "set": m.set,
-                "phase": m.phase(now).map_or("", |p| p.0), "left": m.phase(now).map_or(0, |p| p.1), "turn": m.turn(), "order": m.order, "picks": m.picks })
+                "phase": m.phase(now).map_or("", |p| p.0), "left": m.phase(now).map_or(0, |p| p.1), "turn": m.turn(), "order": m.order, "picks": m.picks,
+                "fight": m.load.filter(|_| m.began).map(|l| json!({ "score": [m.fight.score(0), m.fight.score(1)], "goal": m.goal(), "time": (LOAD + BATTLE).saturating_sub(now.saturating_duration_since(l)).min(BATTLE).as_secs(), "feed": m.fight.feed,
+                    "tally": m.fight.tally.iter().map(|x| json!([x.k, x.name, x.c, x.t, x.kills, x.deaths, x.assists, x.dealt.round()])).collect::<Vec<_>>(), "over": m.fight.over.as_ref().map(|o| json!({ "win": o.win, "mvp": o.mvp })) })) })
         });
         let asks: Vec<Value> = self.matches.iter().filter(|(_, m)| !m.began && m.pick.is_none() && m.inv.contains(&me)).map(|(n, m)| json!({ "n": n, "mode": m.mode, "by": of(m.host).map(|p| p.name.clone()).unwrap_or_default() })).collect();
         let all: Vec<Value> = if p_want {
@@ -772,7 +947,7 @@ mod tests {
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
             s.join(id.into(), Some(who), id.into(), String::new(), t);
         }
-        s.matches.insert(7, Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+        s.matches.insert(7, Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true, fight: Fight::default() });
         let on = |hits: Vec<(u32, f64)>| Live { r: "m7".into(), hits, ..at(1.0) }.clean();
         for id in ["bbb", "ccc", "aaa"] {
             s.tick(id, on(if id == "aaa" { vec![(2, 9.0), (3, 9.0)] } else { vec![] }), t);
@@ -780,7 +955,7 @@ mod tests {
         assert_eq!((s.tick("bbb", on(vec![]), t).unwrap()["hurt"].as_f64(), s.tick("ccc", on(vec![]), t).unwrap()["hurt"].as_f64()), (Some(0.0), Some(9.0)));
         // a turn that runs out: they have what they were, or else one that is free; with a side empty it is back to its lobby
         let as_ = HashMap::from([(1, "emissary".to_string()), (2, "emissary".to_string())]);
-        let mut m = Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+        let mut m = Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false, fight: Fight::default() };
         m.start(t);
         m.check(t + TURN, &as_);
         assert_eq!((m.picks.clone(), m.turn()), (vec![(1, "emissary".to_string())], Some(2)));
@@ -800,7 +975,7 @@ mod tests {
     fn they_pick_one_by_one_left_and_right_and_nobody_the_same() {
         let t = Instant::now();
         let mem: Vec<(u32, u8)> = (1..=10).map(|k| (k, u8::from(k > 5))).collect();
-        let mut m = Match { mode: "5v5".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+        let mut m = Match { mode: "5v5".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false, fight: Fight::default() };
         m.start(t);
         assert_eq!(m.order, [1, 6, 2, 7, 3, 8, 4, 9, 5, 10]);
         let all = crate::draft::playable();
@@ -819,6 +994,75 @@ mod tests {
         m.mem.retain(|x| x.0 != 10);
         m.check(t, &HashMap::new());
         assert!(m.wait.is_some() && !m.began);
+    }
+
+    #[test]
+    fn a_battle_is_counted_and_won() {
+        let (mut s, t0) = (Stage::new(), Instant::now());
+        for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3), ("ddd", 4)] {
+            s.join(id.into(), Some(who), id.into(), String::new(), t0);
+        }
+        s.matches.insert(7, Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1), (4, 1)], inv: vec![], pick: Some(t0), set: vec![], order: vec![], picks: vec![(1, "kaede".into()), (2, "yuna".into()), (3, "ray".into()), (4, "felis".into())], wait: None, load: Some(t0), began: true, fight: Fight::default() });
+        let on = |h: f64, hits: Vec<(u32, f64)>| Live { r: "m7".into(), h: Some(h), hits, ..at(1.0) }.clean();
+        let all = |s: &mut Stage, now: Instant| {
+            for id in ["aaa", "bbb", "ccc", "ddd"] {
+                s.tick(id, on(100.0, vec![]), now);
+            }
+        };
+        all(&mut s, t0);
+        all(&mut s, t0 + Duration::from_secs(5));
+        s.tick("aaa", on(100.0, vec![(3, 50.0)]), t0 + Duration::from_secs(5));
+        assert_eq!(s.matches[&7].fight.tally[0].dealt, 0.0, "nothing counts behind the loading screen");
+        let mut now = t0 + LOAD;
+        all(&mut s, now);
+        // Ben hits first, Ana last: hers is the kill, his the assist; a hit on one's own side is none
+        s.tick("bbb", on(100.0, vec![(3, 40.0), (1, 40.0)]), now);
+        s.tick("aaa", on(100.0, vec![(3, 60.0)]), now);
+        s.tick("ccc", on(0.0, vec![]), now);
+        let j = s.tick("ccc", on(0.0, vec![]), now).unwrap();
+        let f = &j["game"]["fight"];
+        assert_eq!((f["score"][0].as_u64(), f["score"][1].as_u64(), f["goal"].as_u64(), f["feed"][0][1].as_u64(), f["over"].is_null()), (Some(1), Some(0), Some(10), Some(1), true));
+        assert_eq!((f["tally"][0][4].as_u64(), f["tally"][1][6].as_u64(), f["tally"][2][5].as_u64(), f["tally"][1][7].as_f64()), (Some(1), Some(1), Some(1), Some(40.0)), "lying there they fall only once");
+        // ten kills in all win it
+        for _ in 0..9 {
+            now += Duration::from_secs(3);
+            all(&mut s, now);
+            s.tick("aaa", on(100.0, vec![(4, 60.0)]), now);
+            s.tick("ddd", on(0.0, vec![]), now);
+        }
+        let j = s.tick("bbb", on(100.0, vec![]), now).unwrap();
+        assert_eq!((j["game"]["fight"]["over"]["win"].as_i64(), j["game"]["fight"]["over"]["mvp"].as_u64()), (Some(0), Some(1)));
+        let was = s.players["ccc"].hurt;
+        s.tick("aaa", on(100.0, vec![(3, 60.0)]), now);
+        assert_eq!(s.players["ccc"].hurt, was, "over, nobody is hurt any more");
+        // once all are back in the lobby the match is as it was got together
+        now += Duration::from_secs(3);
+        for _ in 0..2 {
+            for id in ["aaa", "bbb", "ccc", "ddd"] {
+                s.tick(id, at(1.0), now);
+            }
+        }
+        // (a game that doesn't say where it is, is on the battle map: the lobby of everybody else)
+        assert!(!s.matches[&7].began && s.matches[&7].mem.len() == 4 && s.matches[&7].fight.tally.is_empty());
+    }
+
+    #[test]
+    fn a_battle_ends_by_the_clock_or_when_a_side_has_left() {
+        let t = Instant::now();
+        let make = || Match { mode: "1v1".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: Some(t), set: vec![], order: vec![], picks: vec![], wait: None, load: Some(t), began: true, fight: Fight { tally: [(1, 0), (2, 1)].map(|(k, t)| Tally { k, name: String::new(), c: String::new(), t, kills: 0, deaths: 0, assists: 0, dealt: 0.0 }).to_vec(), ..Default::default() } };
+        let mut m = make();
+        m.judge(t + LOAD + BATTLE - Duration::from_secs(1));
+        assert!(m.fight.over.is_none());
+        m.judge(t + LOAD + BATTLE);
+        assert_eq!(m.fight.over.as_ref().map(|o| o.win), Some(-1), "as many kills: nobody's");
+        let mut m = make();
+        m.fight.tally[1].kills = 1;
+        m.judge(t + LOAD + BATTLE);
+        assert_eq!(m.fight.over.as_ref().map(|o| (o.win, o.mvp)), Some((1, 2)));
+        let mut m = make();
+        m.mem.remove(1);
+        m.judge(t + LOAD);
+        assert_eq!(m.fight.over.as_ref().map(|o| (o.win, o.mvp)), Some((0, 1)), "the other side has left");
     }
 
     #[test]
