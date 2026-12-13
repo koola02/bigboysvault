@@ -294,7 +294,7 @@
   const calls = () => armed && P.c.id === 'emissary', picks = () => calls() && !!shadesT && !!view3d && !view3d.shadeOut() && !view3d.allOut();
   function showShades() {
     const on = calls(); if (!on) shutPick(); skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=11').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=12').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesT.hidden = true; shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('span', 'dg-shade'), a = (PICK.at[i] * Math.PI) / 180; b.style.setProperty('--cx', (-Math.cos(a)).toFixed(3)); b.style.setProperty('--cy', Math.sin(a).toFixed(3)); b.dataset.name = s.name; b.dataset.can = s.can; b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; shadesEl.append(b); });
@@ -431,7 +431,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=24').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=25').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   // (the owner, 13 Dec 2026) levels: how much every stat is above or below the character's own, in a battle; `lift`: somebody else's
   let levels = null; const lvPlus = (k) => (levels && !inLobby() ? levels.plus(k) : 0);
@@ -771,7 +771,7 @@
   }
   function mendMine(dt) {
     P.hurtT += dt; if (inLobby()) { if (P.down) Object.assign(P, WHOLE()); } else if (P.hp <= 0 && !P.down) fallen();
-    const left = P.down ? Math.ceil((P.backAt - performance.now()) / 1000) : 0; if (P.down && left <= 0) risen();
+    const left = P.down ? Math.ceil((P.backAt - performance.now()) / 1000) : 0; if (P.down && left <= 0 && !P.seized) risen();
     if (downEl.hidden === P.down) { downEl.hidden = !P.down; dgEl.classList.toggle('down', P.down); } if (P.down) { const t = String(Math.max(1, left)); if (downEl.lastElementChild.textContent !== t) downEl.lastElementChild.textContent = t; }
   }
   // (release 123) the enemy: hits from her
@@ -846,7 +846,7 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=147'), import('/static/draft-fetch.js?v=8').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=148'), import('/static/draft-fetch.js?v=9').catch((err) => { console.error(err); return null; })]); fetcher = f;
       view3d = mod.start({ bases: [], war: () => war, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, onDrain: (h) => { P.hp = Math.max(0, Math.min(P.hp, h)); P.hurtT = 0; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }

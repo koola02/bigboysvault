@@ -9,12 +9,26 @@
 const DIR = '/static/draft-falls/';
 const V = 1;                                                    // raise it when one of the files changes (and the same number in draft-fetch.js)
 // per character: when which part meets the ground ([seconds, how hard 0 to 1]), the middle of the lying body as the character stands (to the side, ahead; metres of the model), how long it is
-export const BODIES = {};
+export const BODIES = {
+  kaede: { hits: [[0.65, 0.45], [0.8, 0.59], [0.92, 0.79]], lie: [0.313, -0.267], long: 1.849, tall: 1.889 },
+  russguy: { hits: [[0.65, 0.31], [0.77, 1.0], [0.95, 0.12], [1.13, 0.41], [1.4, 0.52], [1.62, 0.5], [1.83, 0.37]], lie: [-0.527, 0.79], long: 1.917, tall: 1.8 },
+  reaper: { hits: [[1.3, 0.61], [1.45, 1.0], [1.67, 0.66], [1.8, 0.4]], lie: [-0.05, -1.349], long: 1.906, tall: 1.866 },
+  felis: { hits: [[0.75, 0.76], [0.83, 1.0]], lie: [-0.04, -0.716], long: 1.907, tall: 1.899 },
+  ray: { hits: [[0.55, 0.8], [0.73, 0.93]], lie: [-0.017, 0.046], long: 1.798, tall: 1.845 },
+  yuna: { hits: [[0.72, 1.0], [1.4, 1.0], [1.5, 0.35]], lie: [-0.749, 0.334], long: 1.865, tall: 1.852 },
+  taurion: { hits: [[0.83, 0.4], [1.22, 0.48], [1.5, 0.45], [1.72, 0.25], [1.92, 0.99]], lie: [0.319, 1.04], long: 2.082, tall: 1.8 },
+  emissary: { hits: [[0.38, 0.47], [0.73, 1.0], [0.97, 0.56], [1.8, 0.65], [1.95, 0.9]], lie: [-0.225, -0.494], long: 1.565, tall: 1.74 },
+  shade_spearman: { hits: [[0.82, 0.42], [1.47, 0.75], [1.55, 1.0], [1.7, 0.18], [1.85, 0.24], [2.0, 1.0], [2.27, 0.33]], lie: [-0.128, -0.67], long: 1.54, tall: 1.69 },
+  shade_greatsword: { hits: [[0.85, 0.29], [1.57, 0.74], [1.79, 1.0], [2.0, 0.39]], lie: [0.12, 0.522], long: 1.819, tall: 1.7 },
+  shade_warlock: { hits: [[0.6, 1.0], [1.03, 0.94], [1.42, 0.4]], lie: [-0.066, -0.066], long: 1.245, tall: 1.756 },
+  shade_monk: { hits: [[0.53, 0.55], [0.7, 0.34], [1.2, 0.1], [1.73, 0.96], [2.23, 0.42]], lie: [-0.498, 0.223], long: 1.451, tall: 1.8 },
+};
 // whoever has no drawing with shut eyes gets lids: where the eyes are on the face as it was made (middle, half as wide, half as high; metres of the model), how far forward the face is there (in the middle of an eye, and how fast
-// it goes back towards the ear), the colour of the skin round them and of the lashes. (The Emissary and the shadows have no eyes to be seen.)
+// it goes back towards the ear), the colour of the skin round them and of the lashes. (The Emissary and the other shadows have no eyes to be seen.)
 const LIDS = {
   ray: { mesh: /^Kairi_head/, eyes: [[-0.0436, 0.6905, 0.0215, 0.0150], [0.0414, 0.6913, 0.0215, 0.0150]], z: [0.124, 0.78, 0.014], skin: '#f8e3d8', line: '#2a2030' },
   yuna: { mesh: /^Drawn/, eyes: [[-0.0342, 0.6590, 0.0265, 0.0205], [0.0590, 0.6612, 0.0265, 0.0205]], z: [0.070, 0.60, 0.016], skin: '#fbe6dc', line: '#4a2430' },
+  shade_warlock: { mesh: /^Head/, own: true, eyes: [[-0.0358, 1.5098, 0.0205, 0.0112], [0.0374, 1.5106, 0.0205, 0.0112]], z: [0.0732, 0.54, 0.012], skin: '#75686f', line: '#1d151b' },
   taurion: { mesh: /^Taurion_body/, mat: /^Taurion head/, own: true, eyes: [[-0.0387, 0.7968, 0.0205, 0.0098], [0.0370, 0.7979, 0.0205, 0.0098]], z: [0.090, 0.70, 0.016], skin: '#c99a80', line: '#3a2620' },
 };
 const PLAIN = { hits: [[0.5, 0.7]], lie: [0, -0.8], long: 1.6 }, TILT = 0.62;      // (TILT: how long going over takes without a file)
@@ -59,9 +73,11 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
   // before its move: is it falling, lying, or up again? -> the move to play now, or nothing
   function step(p, dt) {
     const e = p.e; if (!off) fetch(p); lids(p); if (p.lid) p.lid.uLid.value = e.dead && p.down ? soft((p.down.t - 0.3) / 0.35) : 0;
-    if (!e.dead) { if (p.down) up(p); return ''; }
+    if (!e.dead) { e.laid = false; if (p.down) up(p); return ''; } if (e.seized) return '';      // (in a titan's fist: hanging there)
     if (!p.down) {      // the blow that did it
-      p.down = { t: 0, n: 0 }; p.hit = null; p.once = p.greet = ''; p.dip = 0; p.still = 0; p.holds = null; p.want = null; if (p.mood) p.mood.holdT = 0;
+      p.down = { t: 0, n: 0 }; if (e.laid) { p.down.t = p.acts.fall ? p.acts.fall.getClip().duration - 0.02 : TILT; p.down.n = 99; p.cur = null; }      // (let fall by a titan: on the ground already)
+      p.down.cull = []; if (p.body) p.body.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; p.down.cull.push(o); } });      // (where somebody stood says nothing of where they lie: close up their head would not be drawn)
+      p.hit = null; p.once = p.greet = ''; p.dip = 0; p.still = 0; p.holds = null; p.want = null; if (p.mood) p.mood.holdT = 0;
     }
     p.hit = null; p.once = p.greet = ''; p.still = 0; if (p.vital && p.vital.steel) Object.assign(p.vital.steel, { out: true, rest: 0, after: '' });      // (the samurai's sword is out of its scabbard, or what lies on the ground would be hidden as if put away)
     const d = p.down; if (d.t === 0 && !e.other && (e.z > 0.02 || e.vz > 0)) return 'jump';      // (in the air: to the ground first)
@@ -81,7 +97,7 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
   }
   // up again, somewhere else: straight into standing there, nothing of the fall left
   function up(p) {
-    for (const q of p.down.inks || []) q.userData.back.value = q.userData.rest;
+    for (const o of p.down.cull || []) o.frustumCulled = true; for (const q of p.down.inks || []) q.userData.back.value = q.userData.rest;
     if (p.shade && p.down.was) { p.shade.scale.copy(p.down.was); p.shade.rotation.y = 0; } p.down = null; p.lieAt = null; const a = p.acts; if (!a) return; for (const k of Object.keys(a)) if (a[k]) { a[k].stop(); if (a[k].mix !== undefined) { a[k].mix = 0; a[k].mixV = 0; } } for (const k of Object.keys(p.over || {})) { p.over[k].k = 0; p.over[k].act.stop(); }
     if (a.stand) { a.stand.reset(); a.stand.mix = 1; a.stand.play(); p.cur = a.stand; p.mixer.update(0); } p.last = 'stand'; p.yaw = null; p.hit = null; p.once = p.greet = '';
     if (p.model) { p.model.rotation.x = p.model.rotation.z = 0; } if (p.shade) p.shade.position.x = p.shade.position.z = 0;

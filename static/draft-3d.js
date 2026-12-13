@@ -8,8 +8,8 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=31';
-import { createTitans } from '/static/draft-titans.js?v=6';
-import { createFalls } from '/static/draft-falls.js?v=1';
+import { createTitans } from '/static/draft-titans.js?v=7';
+import { createFalls } from '/static/draft-falls.js?v=2';
 import { createGrass } from '/static/draft-grass.js?v=6';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=7';
 import { createBases, spot, OFF } from '/static/draft-bases.js?v=2';      // (13 Dec 2026) the two sides' bases
@@ -24,10 +24,10 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=8';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=24';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=25';
 import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
-import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=11';      // and her powers
+import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=12';      // and her powers
 import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=9';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=2';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=4';      // and his black and white lightning
@@ -856,7 +856,7 @@ export function start(ctx) {
     if (!inLobby && !opt.match) showTarget(); if (target && target.done) { target.e.z = W.heightAt(target.e.x, target.e.y); }
     reels(dt); if (!inLobby && !opt.match) showMate(); if (mate && mate.done) mate.e.z = W.heightAt(mate.e.x, mate.e.y); if (!inLobby && !opt.match) showEnemy(); const shown = [...crowd.values(), target, mate, enemy].filter((p) => p && p.done && p.root.parent); for (const p of shown) if (inLobby ? inView(p, dt) : awake(p, dt)) { update(p, view.yaw, view.pitch, p.owed || dt); p.owed = 0; }
     titans.update(dt, isOpen && !inLobby && !opt.match, camera); if (inLobby && !all0 && people[0] && (waited += dt) > (NEAR === 5 ? 6 : 3)) everybody();
-    if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
+    if (grass && !inLobby) grass.update(people[0], view.yaw, shades.bodies().length ? [...shades.bodies(), ...shown] : shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     falls.bases(scene, !inLobby, ctx.mySide ? ctx.mySide() : 0, dt);
     basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt); titans.carry(dt);
