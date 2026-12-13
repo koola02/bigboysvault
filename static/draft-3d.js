@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=209';
+import { createTitans } from '/static/draft-titans.js?v=216';
 import { createFalls } from '/static/draft-falls.js?v=202';
 import { createGrass } from '/static/draft-grass.js?v=206';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=209';
@@ -957,7 +957,9 @@ export function start(ctx) {
     // (the owner, 12 Dec 2026) Yuna's finds her own side too (`mark.pal`: her angel goes to them), and takes a little less care
     const nurse = people[0] && people[0].c.id === 'yuna', wide = nurse ? 0.44 : 0.34; for (const p of nurse ? [...foes(), ...friends()] : foes()) { const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0); if (t > from && t < s + (own && !set ? 2.5 : 0.6) && Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y) < wide + fat(p) && y > -0.05 && y < tall(p) + 0.05 && (!who || t < s) && people[0] && sees(waist(people[0]), p)) { s = t; who = p; } }
     if (nurse && !who) { let c = 0.93; for (const p of [...foes(), ...friends()]) { const x = p.e.x - P.x, y = p.e.y - P.y, l = Math.hypot(x, y), k = l > 0.05 && l < 2.6 ? (x * d.x + y * d.z) / (l * flat) : 0; if (k > c && sees(waist(people[0]), p)) { c = k; who = p; } } }      // right in front of her, nearer than the mark can show
-    mark.copy(o).addScaledVector(d, s); if (!own) mark.y = land && !who ? W.heightAt(mark.x, mark.z) + 0.04 : mark.y; mark.pal = nurse && who && sideOf(who) === 'mate' ? who : null; mark.who = mark.pal ? null : who; mark.out = !own && !who && !land; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
+    // (13 Dec 2026) pointed between the tall titan's legs: the nearer leg (his middle is air up to the hips)
+    let leg = null; if (!who && people[0]) { let c = 9; for (const p of foes()) { const g = p.whole; if (!g || g.B < 3) continue; const e = p.e, t = ((e.x - o.x) * d.x + (e.y - o.z) * d.z) / (flat * flat), y = o.y + d.y * t - (e.z || 0), k = Math.hypot(o.x + d.x * t - e.x, o.z + d.z * t - e.y); if (t > from && t < s + 2 && k < Math.min(c, 1.5) && Math.hypot(o.x + d.x * t - g.e.x, o.z + d.z * t - g.e.y) < 1.5 && (e.z || 0) - (g.e.z || 0) < 2.8 && y > -0.1 && y < tall(p) + 0.1 && sees(waist(people[0]), p)) { c = k; leg = p; s = t; } } who = leg; }
+    mark.copy(o).addScaledVector(d, s); if (leg) { mark.x = leg.e.x; mark.z = leg.e.y; } if (!own) mark.y = land && !who ? W.heightAt(mark.x, mark.z) + 0.04 : mark.y; mark.pal = nurse && who && sideOf(who) === 'mate' ? who : null; mark.who = mark.pal ? null : who; mark.out = !own && !who && !land; mark.foot = who ? { x: who.e.x, z: who.e.y } : { x: mark.x, z: mark.z }; return mark;
   }
   // the D-pad turned by the camera: up walks away from it, right walks to its right
   function toWorld(ix, iy) {
