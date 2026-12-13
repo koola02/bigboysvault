@@ -247,3 +247,10 @@ html.dg-wide .dg-btns { --k: clamp(.91px, .29vmin, 1.42px); }
 .dg-down b { font-size: 46px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .down .dg-heal, .down .dg-jump, .down .dg-stick { opacity: .35; pointer-events: none; }
 .down .dg-attack, .down .dg-power, .down .dg-skill { opacity: .7; }
+/* (the owner, 13 Dec 2026) while a button aims: dragged up to this cross and let go, nothing is cast */
+.dg-drop { position: absolute; z-index: 6; width: calc(var(--k) * 46); height: calc(var(--k) * 46); transform: translate(-50%, -50%); border-radius: 50%; display: grid; place-items: center; background: rgba(13,18,32,.72); box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); color: #fff; pointer-events: none; transition: transform .12s, background-color .12s; }
+.dg-drop[hidden] { display: none; }
+.dg-drop svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.dg-drop span { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.dg-drop.on { background: #d92d3a; box-shadow: inset 0 0 0 2px #fff; transform: translate(-50%, -50%) scale(1.18); }
+.dg-b.no { filter: grayscale(1) brightness(.6); }
