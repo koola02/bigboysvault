@@ -1,0 +1,17 @@
+name: Phones Quick
+on:
+  push:
+    branches: [ios-quick]
+permissions:
+  contents: read
+jobs:
+  files:
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, ubuntu-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd tests/ios && npm init -y >/dev/null && npm i playwright@latest >/dev/null && npx playwright install --with-deps webkit >/dev/null
+      - run: node tests/ios/modules.mjs
