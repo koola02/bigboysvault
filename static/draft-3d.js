@@ -98,7 +98,7 @@ export function start(ctx) {
   function openLobby() {
     return opening.lobby || (opening.lobby = (async () => {
       const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=204'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
-      const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
+      const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l; if (slim) slim.shapes(l.group);
     })());
   }
   // (the owner, 13 Dec 2026: "Gabpogi gets an error": Safari closes a page that keeps too much) on a phone the place that has been left gives up its pictures and shapes on the graphics card; they are handed over again when it is gone back to

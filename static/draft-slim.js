@@ -13,7 +13,7 @@ export function createSlim({ THREE, light = 0 }) {
   Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', { configurable: true, set(v) { if (v === true) try { fit(this); } catch (err) { console.error(err); } set.call(this, v); } });
   function fit(t) { const i = t.source && t.source.data; if (!i || i.gone || !(is(i, 'HTMLImageElement') || is(i, 'ImageBitmap'))) return; const [w, h] = size(i); if (Math.max(w, h) <= MOST) return; const c = smaller(i, MOST); c.once = true; t.source.data = c; if (i.close) i.close(); }
   // ---------------------------------------------------------------- once it is there: gone from the page
-  const keep = new WeakSet();      // (pictures that more than one thing is made of, each in its own way)
+  const off = new WeakSet(), keep = new WeakSet();      // (pictures that more than one thing is made of, each in its own way)
   function let1(t) {
     const s = t.source, i = s && s.data; if (!i || i.gone || keep.has(s)) return;
     if (t.isDataArrayTexture) { if (i.data && i.data.byteLength > SMALL) s.data = { data: null, width: i.width, height: i.height, depth: i.depth }; return; }      // (the faces' and bodies' other shapes, as the chip wants them)
@@ -42,10 +42,10 @@ export function createSlim({ THREE, light = 0 }) {
     });
   }
   // the place that has been left: off the chip with every picture that can be had again
-  function letGo(group) { texturesOf(group, (t) => { const i = t.image; if (i && (i.gone ? i.way : wayOf(i))) t.dispose(); }); }
+  function letGo(group) { texturesOf(group, (t) => { const i = t.image; if (i && (i.gone ? i.way : wayOf(i))) { t.dispose(); off.add(t.source); } }); }
   // the place that is being gone to: its pictures fetched, two at a time, and handed over, while the loading screen is still up
   async function handOver(group, renderer) {
-    const l = [...texturesOf(group, () => {})], one = async () => { for (let t = l.shift(); t; t = l.shift()) { try { await back(t.source); if (t.image && !t.image.gone) renderer.initTexture(t); } catch (_) { /* when it is drawn, then */ } await 0; } };
+    const l = [...texturesOf(group, () => {})], one = async () => { for (let t = l.shift(); t; t = l.shift()) { try { if (off.delete(t.source)) await back(t.source); if (t.image && !t.image.gone) renderer.initTexture(t); } catch (_) { /* when it is drawn, then */ } await 0; } };
     await Promise.race([Promise.all([one(), one()]), new Promise((ok) => setTimeout(ok, 12000))]);
   }
   return { read, shapes, letGo, handOver, less: (t, most) => { const i = t.image, c = smaller(i, Math.min(most, MOST)); if (c !== i) { c.once = true; t.image = c; } return t; } };
