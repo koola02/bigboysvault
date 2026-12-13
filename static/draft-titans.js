@@ -10,9 +10,9 @@
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
 const V = 4, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
 const KIND = [
-  { id: 'bigeye', name: 'Big-Eyed', den: [-4, 2], wide: 0.75, harm: { attack1: 22, attack2: 24, attack3: 20, attack4: 22, attack5: 18, attack6: 22, attack7: 27 } },
-  { id: 'snout', name: 'Long-Snouted', den: [30, 68], wide: 1.0, stop: 1.6, harm: { attack1: 18, attack2: 16, attack3: 24, attack4: 24, attack5: 22, attack6: 22, attack7: 18 } },
-  { id: 'longhair', name: 'Long-Haired', den: [62, 6], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
+  { id: 'bigeye', name: 'Big-Eyed', den: [-4, -12], wide: 0.75, harm: { attack1: 22, attack2: 24, attack3: 20, attack4: 22, attack5: 18, attack6: 22, attack7: 27 } },
+  { id: 'snout', name: 'Long-Snouted', den: [6, 74], wide: 1.0, stop: 1.6, harm: { attack1: 18, attack2: 16, attack3: 24, attack4: 24, attack5: 22, attack6: 22, attack7: 18 } },
+  { id: 'longhair', name: 'Long-Haired', den: [60, 28], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
   // (the owner, 13 Dec 2026: "he's tall titan 3x the height of other titan. His running is scary, like how other jolly looking titans run") `big`: how many times the others' height; he is played just as his moves were made
   { id: 'smiling', soon: true, name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
 ].filter((k) => !k.soon);      // (harm: the whole attack; one with two or three blows shares it among them; stop: so near its body comes to you, never through you)

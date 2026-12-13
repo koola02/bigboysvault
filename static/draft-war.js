@@ -1,0 +1,136 @@
+// Vault War's war for the bases, as this player lives it (the owner, 13 Dec 2026). The server keeps it (src/draft_war.rs): how much is left of each stair's shield (1,000) and of the
+// fountains (2,000, nothing heals), whom the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair whose shield is broken; what
+// this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
+import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=2';
+
+const FULL = [1000, 1000, 1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
+const CALM = 12;      // (seconds before the same warning comes again, as long as it goes on)
+// the letters of VICTORY and DEFEAT, cut like blades: how wide, and their outline (a hundred high)
+const CUT = {
+  V: [92, 'M0 0H30L46 62 62 0H92L56 100H36Z'], I: [26, 'M0 0H26V88L13 100 0 88Z'], C: [78, 'M78 0 70 24H36L26 34V66L36 76H70L78 100H24L0 76V24L24 0Z'], T: [84, 'M0 0H84L76 24H55V86L42 100 29 86V24H8Z'],
+  O: [86, 'M24 0H62L86 24V76L62 100H24L0 76V24ZM36 24 26 34V66L36 76H50L60 66V34L50 24Z'], R: [86, 'M0 0H60L80 18V44L66 58 86 100H56L40 62H26V88L13 100 0 88ZM26 22V42H48L54 37V27L48 22Z'], Y: [90, 'M0 0H30L45 34 60 0H90L58 62V88L45 100 32 88V62Z'],
+  D: [84, 'M0 0H56L84 26V74L56 100H0L10 88V12ZM34 24V76H48L58 66V34L48 24Z'], E: [74, 'M0 0H72L64 24H26V38H58L52 60H26V76H66L74 100H0Z'], F: [70, 'M0 0H72L64 24H26V40H58L52 62H26V86L13 100 0 86Z'], A: [92, 'M36 0H56L92 100H62L56 80H36L30 100H0ZM46 32 40 58H52Z'],
+};
+function word(w, id) {
+  let x = 0; const l = [...w].map((c, i) => { const [wide, d] = CUT[c], s = `<g transform="translate(${x} 0)"><path style="--i:${i}" d="${d}"/></g>`; x += wide + 9; return s; }).join(''), W = x - 9;
+  return `<svg class="vw-word" viewBox="-16 -14 ${W + 32} 128" role="img" aria-label="${w[0] + w.slice(1).toLowerCase()}"><defs><linearGradient id="vwA${id}" x1="0" y1="0" x2="0" y2="1"><stop class="a"/><stop class="b" offset=".46"/><stop class="c" offset=".52"/><stop class="d" offset="1"/></linearGradient></defs><g class="back">${l}</g><g class="rim">${l}</g><g class="face" fill="url(#vwA${id})" fill-rule="evenodd">${l}</g></svg>`;
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sendKill, emote, where, leave, again }) {
+  const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+  let w = null, old = null, guard = null, shown = '', listed = '', film = null, going = null, over = null, warned = {}, frees = 0, wasAt = null;
+  // ---------------------------------------------------------------- what is on the screen
+  const score = el('button', 'vw-score', '<b class="us">0</b><i>VS</i><b class="em">0</b>'); score.type = 'button'; score.setAttribute('aria-haspopup', 'dialog');
+  const list = el('button', 'vw-list'); list.type = 'button'; list.setAttribute('aria-label', 'Show All Scores');
+  const note = el('div', 'vw-note'); note.setAttribute('role', 'status');
+  const board = el('div', 'vw-board'); board.setAttribute('role', 'dialog'); board.setAttribute('aria-label', 'Scores');
+  const load = el('div', 'vw-load', '<span>Retreating</span><i><u></u></i><b>5</b>'); load.setAttribute('role', 'status');
+  const end = el('div', 'vw-end'); end.setAttribute('role', 'alertdialog');
+  const bars = el('div', 'vw-bars'), back = document.getElementById('dgRetreat'); for (const e of [bars, score, list, note, load, board, end]) { e.hidden = true; root.append(e); } bars.hidden = false;
+  const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<span></span><i><u></u></i><b></b>'); e.hidden = true; e.firstChild.textContent = i === 3 ? 'Fountain' : `${NAMES[i]} Stair`; bars.append(e); return e; }));
+  const press = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(e); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); };
+  press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !board.hidden) { show(false); e.stopPropagation(); } }, true);
+  const side = () => (w ? w.side : 0), foe = () => 1 - side(), on = () => !!w && w.bases && place() !== 'lobby', alive = () => !w || w.won == null;
+  const face = (c) => { const q = CHARS.find((x) => x.id === c); return q && q.face ? `style="background-image:url(${esc(q.face)})"` : ''; };
+  const teams = () => { const l = [...w.kd].sort((a, b) => b[4] - a[4] || b[6] - a[6] || a[5] - b[5]); return w.bases ? [l.filter((q) => q[3] === side()), l.filter((q) => q[3] !== side())] : [l.filter((q) => q[0] === w.me), l.filter((q) => q[0] !== w.me)]; };
+  const kda = (q) => ((q[4] + q[6]) / Math.max(1, q[5])).toFixed(1), worth = (q) => q[4] * 3 + q[6] * 1.5 - q[5] + (q[7] || 0) / 100;      // (what somebody was worth: the best of the winners is the MVP)
+  const best = () => (w.won == null ? null : [...w.kd].filter((q) => q[3] === w.won).sort((a, b) => worth(b) - worth(a))[0] || null), CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l1-11-6 4-4-7-4 7-6-4z"/></svg>';
+  function table() {
+    const top = best(), row = (q) => `<tr${q[0] === w.me ? ' class="me"' : ''}><td><span class="vw-face" ${face(q[2])}></span><em>${esc(q[1] || 'Player')}</em>${top && top[0] === q[0] ? `<small>${CROWN}MVP</small>` : ''}</td><td>${q[4]}</td><td>${q[5]}</td><td>${q[6]}</td><td>${kda(q)}</td></tr>`, [a, b] = teams();
+    const part = (l, cls, t, n) => (l.length ? `<table class="${cls}"><thead><tr><th scope="col">${t}${n == null ? '' : `<strong>${n}</strong>`}</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th><th scope="col">KDA</th></tr></thead><tbody>${l.map(row).join('')}</tbody></table>` : '');
+    return w.bases ? part(a, 'us', 'Your Team', w.score[side()]) + part(b, 'em', 'Enemy Team', w.score[foe()]) : part([...a, ...b].sort((p, q) => q[4] - p[4]), 'us', 'Everybody');
+  }
+  function show(v) { if (v && !w) return; if (v) board.innerHTML = `<div class="vw-in"><header><h2>Scores</h2><button type="button" data-shut aria-label="Close">Done</button></header><div class="vw-tabs">${table()}</div></div>`; board.hidden = !v; }
+  function counts() {
+    if (!w) return; const [a, b] = teams(), k = JSON.stringify([w.score, w.kd, w.side]); if (k === listed) return; listed = k;
+    const us = w.bases ? w.score[side()] : (a[0] || [])[4] || 0, em = w.bases ? w.score[foe()] : (a[0] || [])[5] || 0; score.children[0].textContent = us; score.children[2].textContent = em; score.setAttribute('aria-label', `Your Team ${us}, Enemy Team ${em}. Show All Scores`);
+    const row = (q, cls) => `<span class="${cls}${q[0] === w.me ? ' me' : ''}"><span class="vw-face" ${face(q[2])}></span><b>${q[4]}</b><i>/</i><b class="d">${q[5]}</b></span>`; list.innerHTML = `<span class="h"><span></span><b>K</b><i></i><b>D</b></span>${a.map((q) => row(q, 'us')).join('')}${b.map((q) => row(q, 'em')).join('')}`; if (!board.hidden) show(true);
+  }
+  // ---------------------------------------------------------------- notices along the top, one after another
+  const lines = []; let lineT = 0;
+  function say(text, kind = 'bad') { if (lines.some((l) => l[0] === text)) return; lines.push([text, kind]); if (lines.length > 4) lines.splice(1, 1); }
+  function stepLines(dt) { if (lineT > 0) { lineT -= dt; if (lineT <= 0.25) note.classList.remove('in'); if (lineT > 0) return; } if (!lines.length) { note.hidden = true; return; } const [t, kind] = lines.shift(); note.textContent = t; note.className = `vw-note ${kind}`; note.hidden = false; void note.offsetWidth; note.classList.add('in'); lineT = 3.2; hear(kind === 'bad' ? 'power_ready' : 'power_charge', { vol: 0.6, rate: kind === 'bad' ? 0.6 : 1.2 }); }
+  // ---------------------------------------------------------------- the news from the server
+  function at(k) { if (k === w.me) return P.down ? null : { x: P.x, y: (P.up || 0) + 0.75, z: P.y }; const q = where(k); return q ? { x: q.x, y: (q.z || 0) + 0.75, z: q.y } : null; }
+  // where somebody's blow landed: the nearest of that part to them
+  function nearest(b, part, x, y) {
+    const B = BASES[b], [r, a] = seen(B, x, y); let R, A = a; if (part === 3) R = Math.min(r, BODY[B.id]); else { const [p, q] = STAIRS[B.id][part], m = (p + q) / 2, d = ((a - m + 540) % 360) - 180, h = (q - p) / 2; A = m + Math.max(-h, Math.min(h, d)); R = Math.max(FLOOR + 0.2, Math.min(FOOT, r)); }
+    return [B.x + B.way * Math.cos(A * RAD) * R, B.y - B.way * Math.sin(A * RAD) * R];
+  }
+  function take(n, me) {
+    if (!n || place() === 'lobby') { if (w) quit(); return; } n.me = me; old = w; w = n; if (!guard && view3d()) guard = view3d().guard(); counts();
+    if (!old || old.round !== n.round || old.bases !== n.bases) { if (guard && old && old.round !== n.round) { guard.mend(); lines.length = 0; stopEnd(); again(true); } else if (guard) { guard.mend(); for (const b of [0, 1]) if (n.won != null && n.won === 1 - b) guard.destroy(b); } old = null; warned = {}; for (const m of marks.flat()) m.was = null; if (n.won != null) finish(); return; }
+    const T = performance.now() / 1000; for (const b of [0, 1]) for (let i = 0; i < 4; i++) {
+      const c = n.bl[b][i][0] - old.bl[b][i][0], by = n.bl[b][i][1], mine = b === side(); if (!c) continue;
+      if (by !== me || !guard) { const q = at(by); if (q && guard) { const [x, y] = nearest(b, i, q.x, q.z); guard.struck(b, i, x, (i === 3 ? UPON : W.heightAt(x, y)) + 0.9, y); } }
+      if (mine) { const key = i === 3 ? 'f' : 'b', t = i === 3 ? 'An Enemy Is Attacking The Fountain' : 'An Enemy Is Attacking The Base'; if (T - (warned[key] || -99) > CALM) say(t); warned[key] = T; }
+    }
+    for (const b of [0, 1]) for (let i = 0; i < 3; i++) if (n.st[b][i] <= 0 && old.st[b][i] > 0) { if (guard) guard.broke(b, i); say(b === side() ? `An Enemy Has Destroyed The ${NAMES[i]} Stair Fortress` : `Your Team Has Destroyed The ${NAMES[i]} Stair Fortress`, b === side() ? 'bad' : 'good'); }
+    const last = old.shots.length ? old.shots[old.shots.length - 1][0] : 0; for (const [id, b, k] of n.shots) if (id > last && guard) { guard.fire(b, () => at(k)); if (k === me) hear('power_charge', { vol: 0.6 }); }
+    if (n.won != null && old.won == null) finish();
+  }
+  // ---------------------------------------------------------------- the end
+  function finish() {
+    const lost = 1 - w.won, won = w.won === side(); if (over) return; stopGoing(); over = { t: 0, won, lost, told: false }; if (guard) guard.destroy(lost); film = { b: BASES[lost], t: 0 }; lines.length = 0; lineT = Math.min(lineT, 0.2);
+  }
+  function tell() {
+    over.told = true; show(false); const casual = place() === 'field', v = over.won; hear(v ? 'power_ready' : 'slam', { vol: 1, rate: v ? 1 : 0.6 });
+    const bits = Array.from({ length: 22 }, (_, i) => `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--s:${(0.5 + Math.random()).toFixed(2)};--d:${(-Math.random() * 6).toFixed(2)}s;--l:${(3.5 + Math.random() * 3.5).toFixed(2)}s;--r:${Math.round(Math.random() * 360)}deg"></i>`).join('');
+    const cracks = '<svg class="vw-cracks" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M500 280 430 210 452 150 380 96 396 40 340 0M500 280 590 226 640 250 720 170 800 182 880 90 1000 60M500 280 560 350 540 420 620 480 606 560M500 280 400 330 340 318 250 400 180 396 90 480 0 500M430 210 330 226 270 190 160 220 0 170M590 226 600 130 660 70 650 0M560 350 700 360 780 420 900 410 1000 470"/></svg>';
+    const m = best(), mvp = m ? `<div class="vw-mvp"><span class="vw-face" ${face(m[2])}></span><div><small>${CROWN}MVP</small><b>${esc(m[1] || 'Player')}</b><i>${m[4]} / ${m[5]} / ${m[6]}</i></div></div>` : '';
+    end.className = `vw-end ${v ? 'won' : 'lost'}`; end.innerHTML = `<div class="vw-sky" aria-hidden="true"><div class="vw-rays"></div>${v ? '' : cracks}<div class="vw-gem"></div><div class="vw-bits">${bits}</div></div><div class="vw-say">${word(v ? 'VICTORY' : 'DEFEAT', v ? 'V' : 'D')}<p>${v ? 'Your Team Destroyed The Enemy Fountain' : 'Your Fountain Was Destroyed'}</p>${mvp}<div class="vw-tabs">${table()}</div><div class="vw-go">${casual ? '<span>Next Battle In <b>10</b></span>' : ''}<button type="button">Back To Lobby</button></div></div>`;
+    end.hidden = false; press(end.querySelector('button'), () => { stopEnd(); leave(); });
+  }
+  function stopEnd() { over = film = null; end.hidden = true; end.innerHTML = ''; P.free = 1; }
+  // ---------------------------------------------------------------- Retreat: five seconds, unless somebody strikes; then home
+  function retreat() {
+    if (going) { stopGoing(); return; } if (!on() || over || P.down || P.hp <= 0 || !view3d()) return; going = { t: 0, light: guard ? guard.pillar(P.x, P.up || 0, P.y, GOING, side()) : null }; load.hidden = false; back.classList.add('lit'); hear('power_ready', { vol: 0.6, rate: 0.7 }); emote('retreat');
+  }
+  function stopGoing() { if (!going) return; if (going.light) going.light.stop(); going = null; load.hidden = true; back.classList.remove('lit'); }
+  // struck by anybody at all: it is off
+  function hurt(d) { if (going && d > 0) { stopGoing(); say('Retreat Interrupted'); hear('palm', { vol: 0.5 }); } }
+  function stepGoing(dt) {
+    back.hidden = !on(); if (!going) return; if (P.down || !on()) { stopGoing(); return; } going.t += dt; if (going.light) going.light.move(P.x, P.up || 0, P.y); load.children[1].firstChild.style.transform = `scaleX(${Math.min(1, going.t / GOING).toFixed(3)})`; const n = String(Math.max(1, Math.ceil(GOING - going.t))); if (load.children[2].textContent !== n) load.children[2].textContent = n;
+    if (going.t >= GOING) { stopGoing(); again(); if (guard) guard.arrive(P.x, P.up || 0, P.y, side()); emote('arrived'); }
+  }
+  // ---------------------------------------------------------------- where nobody may go: into an enemy base but by a broken stair; into any base but by a stair. From (x, y) to where P is now
+  function may(x, y, X, Y) {
+    for (let i = 0; i < 2; i++) {
+      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== side() && w.st[i][k] > 0;
+      if (r < FLOOR) { if (q < FLOOR || (was >= 0 && !shut(was))) continue; return false; }
+      if (s >= 0 && shut(s) && !(q < FLOOR + 0.6 && r > q) && !(was === s && r > q)) return false;
+    }
+    return true;
+  }
+  function keep(x, y) {
+    if (P.free) { P.free = 0; return; } if (!on() || (x === P.x && y === P.y) || may(x, y, P.x, P.y)) return; const X = P.x, Y = P.y, put = (a, b) => { P.x = a; P.y = b; };
+    if (may(x, y, X, y) && Math.abs(X - x) > 1e-4) put(X, y); else if (may(x, y, x, Y) && Math.abs(Y - y) > 1e-4) put(x, Y); else put(x, y);
+    P.warp = P.pounce = P.push = P.haul = P.iai = P.lunge = null; if (P.leap) P.leap = null; const f = W.heightAt(P.x, P.y), up = P.floor + P.z; P.z = Math.max(0, up - f); P.floor = f; P.up = f + P.z;
+  }
+  // ---------------------------------------------------------------- what of the enemy's base can be struck from here, and where: the spot this player looks at, or else the nearest
+  function targets(yaw) {
+    if (!on() || over) return []; const b = foe(), B = BASES[b], [r, a] = seen(B, P.x, P.y), out = []; if (r > 46) return out; const dx = -Math.sin(yaw), dy = -Math.cos(yaw), put = (i, x, y) => { const near = Math.max(1, Math.hypot(x - P.x, y - P.y)); out.push({ part: i, x, y, z: i === 3 ? UPON : Math.max(W.heightAt(x, y), Math.min(P.up || 0, UPON)), d: near }); };
+    if (r < FLOOR) { let hit = null; for (let s = 0; s < 14 && !hit; s += 0.1) { const x = P.x + dx * s, y = P.y + dy * s; if (seen(B, x, y)[0] <= BODY[B.id]) hit = [x, y]; } put(3, ...(hit || nearest(b, 3, P.x, P.y))); }
+    const found = {}; for (let s = 0; s < 40; s += 0.2) { const x = P.x + dx * s, y = P.y + dy * s, [q, c] = seen(B, x, y); if (q < FLOOR || q > FOOT) { if (q < FLOOR && r > FOOT) break; continue; } const k = stairAt(B, c); if (k >= 0 && !found[k]) found[k] = [x, y]; }
+    for (let i = 0; i < 3; i++) if (w.st[b][i] > 0) { const p = found[i] || nearest(b, i, P.x, P.y); if (Math.hypot(p[0] - P.x, p[1] - P.y) < 42) put(i, ...p); }
+    return out;
+  }
+  function hit(part, d, x, z, y) { if (!on() || over || !(d > 0)) return; sendHit(part, +d.toFixed(2)); if (guard) guard.struck(foe(), part, x, z, y); const m = marks[foe()][part]; m.felt = 4; }
+  // ---------------------------------------------------------------- each moment
+  const num = (v) => Math.ceil(v).toLocaleString('en-US');
+  function frame(dt, vw, vh) {
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over);
+    if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / 1000)), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
+    for (let b = 0; b < 2; b++) for (let i = 0; i < 4; i++) {
+      const m = marks[b][i], left = i === 3 ? w.f[b] : w.st[b][i], B = BASES[b], far = Math.hypot(P.x - B.x, P.y - B.y); let p = null; if (!hide && left > 0 && !over && far < 62) { const a = i === 3 ? 0 : ((STAIRS[B.id][i][0] + STAIRS[B.id][i][1]) / 2) * RAD, r = i === 3 ? 0 : 15.6; p = v.point(B.x + B.way * Math.cos(a) * r, i === 3 ? UPON + (far < 13 ? 3 : 5.6) : 4.6, B.y - B.way * Math.sin(a) * r); }
+      if (p && (p[0] < -0.06 || p[0] > 1.06)) p = null; if (m.hidden === !!p) m.hidden = !p; if (!p) continue; const s = Math.max(0.62, Math.min(1, 1.25 - far * 0.013)); m.style.transform = `translate(${(Math.max(70, Math.min(vw - 70, p[0] * vw))).toFixed(1)}px, ${(Math.max(i === 3 ? 0.2 : 0.29, Math.min(0.8, p[1])) * vh).toFixed(1)}px) translate(-50%, -100%) scale(${s.toFixed(2)})`;
+      if (m.was !== left) { m.was = left; m.children[1].firstChild.style.transform = `scaleX(${(left / FULL[i]).toFixed(4)})`; m.children[2].textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
+    }
+    if (over) { over.t += dt; if (film) film.t += dt; P.stun = Math.max(P.stun || 0, 0.15); if (over.t > 4.6 && !over.told) tell(); if (over.told) { const e = end.querySelector('.vw-go span b'); if (e) { const n = String(Math.max(0, Math.ceil(16 - over.t))); if (e.textContent !== n) e.textContent = n; } if (over.t > 5.2) film = film && over.t > 6.4 ? null : film; } }
+  }
+  function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war', 'war-over'); if (guard) { guard.mend(); guard.update(0.5, null); } }
+  press(back, retreat);
+  return { take, frame, keep, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+}

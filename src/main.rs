@@ -3,6 +3,7 @@ mod api;
 mod community;
 mod draft;
 mod draft_live;
+mod draft_war;
 mod draft_profile;
 mod feed;
 mod look;

@@ -1,0 +1,337 @@
+//! Vault War's war for the bases (the owner, 13 Dec 2026): each side has a base at its end of the map (static/draft-bases.js),
+//! closed off by a shield on each of its three stairs, with a fountain in the middle. "The fountains in the middle should have a
+//! health bar of 2000 and they dont heal. If zero health, the winning team is the one who manage to keep their base alive";
+//! "each stair has 1000 health bar and does not heal"; "once the shield effect is broken, enemy can enter your base"; "enemy cant hit
+//! the fountain outside the base"; "the power sends powerful attack to the enemy one at a time. The enemy who touches the base first. If
+//! that enemy went out, it will then proceed to target the enemy who touched the base 2nd".
+//!
+//! One `War` is kept for each battle, only while somebody is in it (src/draft_live.rs). The page shows it: static/draft-war.js.
+//! In the casual game everybody is on the blue side, and the dark base is there to be taken.
+
+use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
+
+pub const STAIR: f64 = 1000.0;
+pub const FOUNTAIN: f64 = 2000.0;
+/// The bases' middles on the map, and which way their front looks along it (as in static/draft-bases.js): side 0 blue, side 1 dark.
+const AT: [(f64, f64, f64); 2] = [(28.0, 147.0, -1.0), (28.0, -91.0, 1.0)];
+/// The stairs, left, middle and right as whoever comes from the field sees them: from which angle to which (degrees).
+const STAIRS: [[(f64, f64); 3]; 2] = [[(173.0, 200.0), (229.5, 256.5), (283.5, 310.5)], [(223.8, 254.0), (288.0, 321.4), (350.8, 373.5)]];
+/// How far from the middle the floor goes, and the stairs.
+const FLOOR: f64 = 12.7;
+const FOOT: f64 = 17.0;
+/// Nobody strikes further than this (the longest reach is 38).
+const REACH: f64 = 44.0;
+/// The base's own power: how often, how hard, how long its light is on its way.
+const EVERY: Duration = Duration::from_millis(1700);
+const FLIGHT: Duration = Duration::from_millis(520);
+const BLOW: f64 = 24.0;
+/// Whoever hurt somebody this short a time before they fell had a part in it.
+const PART: Duration = Duration::from_secs(10);
+/// The casual game's war begins again this long after it was won.
+const AGAIN: Duration = Duration::from_secs(16);
+
+/// Somebody in the battle, as the war needs to know them.
+#[derive(Clone, Debug)]
+pub struct One {
+    pub k: u32,
+    pub side: u8,
+    pub x: f64,
+    pub y: f64,
+    pub alive: bool,
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Count {
+    pub kills: u32,
+    pub deaths: u32,
+    pub assists: u32,
+    /// How hard it has struck, people and bases together.
+    pub dealt: f64,
+}
+
+pub struct War {
+    pub stairs: [[f64; 3]; 2],
+    pub fountain: [f64; 2],
+    /// How many blows each has had (the three stairs, then the fountain), and whose the last was: so that everybody sees them land.
+    blows: [[(u32, u32); 4]; 2],
+    /// Who is in an enemy base, in the order they touched it.
+    order: [Vec<u32>; 2],
+    ready: [Option<Instant>; 2],
+    /// A light on its way: whose base, to whom, when it is there.
+    flying: Vec<(u8, u32, Instant)>,
+    shots: VecDeque<(u32, u8, u32)>,
+    shot: u32,
+    pub won: Option<(u8, Instant)>,
+    /// Which war this is, in the casual game: one more each time it begins again.
+    pub round: u32,
+    /// Are there sides, and so bases to fight for? (Battle Royale has none: only the counts.)
+    bases: bool,
+    pub counts: HashMap<u32, Count>,
+    pub score: [u32; 2],
+    hurts: HashMap<u32, Vec<(u32, Instant)>>,
+    down: Vec<u32>,
+}
+
+/// Where somebody is, seen from the middle of a base: how far, and at which angle (0 to 360, as the bases' builder counts).
+fn seen(base: usize, x: f64, y: f64) -> (f64, f64) {
+    let (bx, by, way) = AT[base];
+    let (dx, dy) = ((x - bx) * way, -(y - by) * way);
+    (dx.hypot(dy), dy.atan2(dx).to_degrees().rem_euclid(360.0))
+}
+
+/// Which of a base's stairs this is on, if any.
+fn stair(base: usize, x: f64, y: f64) -> Option<usize> {
+    let (r, a) = seen(base, x, y);
+    if r > FOOT || r < FLOOR {
+        return None;
+    }
+    STAIRS[base].iter().position(|(from, to)| (a >= *from && a <= *to) || (a + 360.0 >= *from && a + 360.0 <= *to))
+}
+
+fn inside(base: usize, x: f64, y: f64) -> bool {
+    seen(base, x, y).0 < FLOOR
+}
+
+impl War {
+    pub fn new(round: u32, bases: bool) -> War {
+        War {
+            stairs: [[STAIR; 3]; 2],
+            fountain: [FOUNTAIN; 2],
+            blows: [[(0, 0); 4]; 2],
+            order: [Vec::new(), Vec::new()],
+            ready: [None, None],
+            flying: Vec::new(),
+            shots: VecDeque::new(),
+            shot: 0,
+            won: None,
+            round,
+            bases,
+            counts: HashMap::new(),
+            score: [0, 0],
+            hurts: HashMap::new(),
+            down: Vec::new(),
+        }
+    }
+
+    /// `by` strikes part `part` of the other side's base: a stair (0 to 2) or the fountain (3).
+    pub fn strike(&mut self, by: &One, part: u8, d: f64, now: Instant) {
+        let (b, i) = (usize::from(1 - by.side.min(1)), usize::from(part));
+        if !self.bases || self.won.is_some() || !by.alive || d <= 0.0 || seen(b, by.x, by.y).0 > REACH {
+            return;
+        }
+        if i < 3 {
+            if self.stairs[b][i] <= 0.0 {
+                return;
+            }
+            self.stairs[b][i] = (self.stairs[b][i] - d).max(0.0);
+        } else if i == 3 && inside(b, by.x, by.y) {
+            self.fountain[b] = (self.fountain[b] - d).max(0.0);
+            if self.fountain[b] <= 0.0 {
+                self.won = Some((by.side.min(1), now));
+                self.flying.clear();
+            }
+        } else {
+            return;
+        }
+        self.counts.entry(by.k).or_default().dealt += d;
+        let w = &mut self.blows[b][i];
+        *w = (w.0.wrapping_add(1), by.k);
+    }
+
+    /// `by` has hurt `who`: remembered, for when they fall.
+    pub fn hurt(&mut self, by: u32, who: u32, d: f64, now: Instant) {
+        if self.won.is_some() {
+            return;
+        }
+        self.counts.entry(by).or_default().dealt += d;
+        let l = self.hurts.entry(who).or_default();
+        l.retain(|x| x.0 != by && now.saturating_duration_since(x.1) < PART);
+        l.push((by, now));
+    }
+
+    /// `who` has beaten `n` of those who aren't players (the practice enemy, a titan).
+    pub fn beat(&mut self, who: &One, n: u32) {
+        if self.won.is_some() {
+            return;
+        }
+        self.counts.entry(who.k).or_default().kills += n;
+        self.score[usize::from(who.side.min(1))] += n;
+    }
+
+    fn fell(&mut self, who: &One, all: &[One], now: Instant) {
+        self.counts.entry(who.k).or_default().deaths += 1;
+        let mut l = self.hurts.remove(&who.k).unwrap_or_default();
+        l.retain(|x| now.saturating_duration_since(x.1) < PART);
+        let by = l.last().map(|x| x.0);
+        if let Some(by) = by {
+            self.counts.entry(by).or_default().kills += 1;
+            for (k, _) in &l[..l.len() - 1] {
+                self.counts.entry(*k).or_default().assists += 1;
+            }
+        }
+        // the other side's, unless it was one of their own (the casual game, where all are on one side)
+        if !by.is_some_and(|b| all.iter().any(|o| o.k == b && o.side == who.side)) {
+            self.score[usize::from(1 - who.side.min(1))] += 1;
+        }
+    }
+
+    /// A moment goes by, with everybody who is in the battle. Gives whom the bases' powers have just hit, and how hard.
+    pub fn step(&mut self, all: &[One], casual: bool, now: Instant) -> Vec<(u32, f64)> {
+        if casual && self.won.is_some_and(|w| now.saturating_duration_since(w.1) > AGAIN) {
+            *self = War::new(self.round.wrapping_add(1), self.bases);
+        }
+        for o in all {
+            let was = self.down.contains(&o.k);
+            if !o.alive && !was {
+                self.down.push(o.k);
+                if self.won.is_none() {
+                    self.fell(o, all, now);
+                }
+            } else if o.alive && was {
+                self.down.retain(|k| *k != o.k);
+            }
+        }
+        self.down.retain(|k| all.iter().any(|o| o.k == *k));
+        let mut hit = Vec::new();
+        if self.won.is_some() || !self.bases {
+            return hit;
+        }
+        for b in 0..2 {
+            let there = |k: u32| all.iter().any(|o| o.k == k && o.alive && usize::from(o.side) != b && (inside(b, o.x, o.y) || stair(b, o.x, o.y).is_some()));
+            self.order[b].retain(|k| there(*k));
+            for o in all {
+                if !self.order[b].contains(&o.k) && there(o.k) {
+                    self.order[b].push(o.k);
+                }
+            }
+            match self.order[b].first() {
+                None => self.ready[b] = None,
+                Some(k) => {
+                    let due = *self.ready[b].get_or_insert(now + Duration::from_millis(500));
+                    if now >= due {
+                        self.ready[b] = Some(now + EVERY);
+                        self.shot = self.shot.wrapping_add(1);
+                        self.shots.push_back((self.shot, b as u8, *k));
+                        while self.shots.len() > 6 {
+                            self.shots.pop_front();
+                        }
+                        self.flying.push((b as u8, *k, now + FLIGHT));
+                    }
+                }
+            }
+        }
+        self.flying.retain(|f| {
+            if now < f.2 {
+                return true;
+            }
+            if all.iter().any(|o| o.k == f.1 && o.alive) {
+                hit.push((f.1, BLOW));
+            }
+            false
+        });
+        hit
+    }
+
+    /// What every page in the battle is told.
+    pub fn told(&self) -> Value {
+        let r = |v: f64| (v * 10.0).round() / 10.0;
+        let aim: Vec<Option<u32>> = self.order.iter().map(|l| l.first().copied()).collect();
+        json!({
+            "st": self.stairs.map(|s| s.map(r)), "f": self.fountain.map(r), "bl": self.blows, "shots": self.shots, "aim": aim,
+            "won": self.won.map(|w| w.0), "bases": self.bases, "round": self.round, "score": self.score
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// On the map, this far from a base's middle at this angle.
+    fn spot(b: usize, r: f64, a: f64) -> (f64, f64) {
+        let (x, y, way) = AT[b];
+        (x + way * r * a.to_radians().cos(), y - way * r * a.to_radians().sin())
+    }
+    fn one(k: u32, side: u8, at: (f64, f64)) -> One {
+        One { k, side, x: at.0, y: at.1, alive: true }
+    }
+
+    #[test]
+    fn stairs_first_then_the_fountain_and_nothing_heals() {
+        let t = Instant::now();
+        let mut w = War::new(0, true);
+        let out = one(1, 0, spot(1, 18.0, 239.0));
+        for _ in 0..19 {
+            w.strike(&out, 0, 50.0, t);
+        }
+        assert_eq!(w.stairs[1], [50.0, STAIR, STAIR]);
+        w.step(std::slice::from_ref(&out), false, t + Duration::from_secs(60));
+        assert_eq!(w.stairs[1][0], 50.0);
+        // from outside the fountain can't be hurt; from the floor it can
+        w.strike(&out, 3, 50.0, t);
+        assert_eq!(w.fountain, [FOUNTAIN; 2]);
+        let within = one(1, 0, spot(1, 8.0, 270.0));
+        for _ in 0..40 {
+            assert!(w.won.is_none());
+            w.strike(&within, 3, 50.0, t);
+        }
+        assert_eq!((w.fountain, w.won.map(|x| x.0)), ([FOUNTAIN, 0.0], Some(0)));
+        // over: nothing more is hurt
+        w.strike(&one(2, 1, spot(0, 18.0, 243.0)), 1, 50.0, t);
+        assert_eq!(w.stairs[0], [STAIR; 3]);
+        // a custom match stays won; the casual one begins again
+        w.step(&[], false, t + Duration::from_secs(99));
+        assert!(w.won.is_some());
+        w.step(&[], true, t + Duration::from_secs(99));
+        assert!(w.won.is_none() && w.round == 1 && w.fountain == [FOUNTAIN; 2]);
+    }
+
+    #[test]
+    fn the_power_goes_for_whoever_came_first() {
+        let t = Instant::now();
+        let at = |ms: u64| t + Duration::from_millis(ms);
+        let mut w = War::new(0, true);
+        let (mut a, b, own) = (one(1, 0, spot(1, 15.0, 239.0)), one(2, 0, spot(1, 9.0, 270.0)), one(3, 1, spot(1, 8.0, 250.0)));
+        w.step(&[a.clone(), own.clone()], false, t);
+        w.step(&[b.clone(), a.clone(), own.clone()], false, at(400));
+        assert_eq!(w.order[1], [1, 2]);
+        assert!(w.step(&[b.clone(), a.clone(), own.clone()], false, at(600)).is_empty());
+        assert_eq!(w.step(&[b.clone(), a.clone(), own.clone()], false, at(1200)), [(1, BLOW)]);
+        // out of the base: the next one's turn; and back again, at the end of the line
+        (a.x, a.y) = spot(1, 25.0, 239.0);
+        w.step(&[b.clone(), a.clone(), own.clone()], false, at(1300));
+        (a.x, a.y) = spot(1, 15.0, 239.0);
+        w.step(&[b.clone(), a.clone(), own.clone()], false, at(1400));
+        assert_eq!(w.order[1], [2, 1]);
+        w.step(&[b.clone(), a.clone(), own.clone()], false, at(2500));
+        assert_eq!(w.step(&[b, a, own], false, at(3100)), [(2, BLOW)]);
+        assert!(w.order[0].is_empty());
+        // by the base but not on a stair isn't in it
+        assert!(stair(1, spot(1, 15.0, 270.0).0, spot(1, 15.0, 270.0).1).is_none() && stair(1, spot(1, 15.0, 2.0).0, spot(1, 15.0, 2.0).1) == Some(2));
+    }
+
+    #[test]
+    fn kills_deaths_and_assists() {
+        let t = Instant::now();
+        let mut w = War::new(0, true);
+        let mut v = one(3, 1, (0.0, 0.0));
+        let (a, b) = (one(1, 0, (0.0, 0.0)), one(2, 0, (0.0, 0.0)));
+        w.hurt(1, 3, 5.0, t);
+        w.hurt(2, 3, 5.0, t);
+        w.hurt(1, 3, 5.0, t);
+        v.alive = false;
+        for _ in 0..3 {
+            w.step(&[a.clone(), b.clone(), v.clone()], false, t);
+        }
+        let c = |w: &War, k: u32| w.counts.get(&k).map_or((0, 0, 0), |c| (c.kills, c.deaths, c.assists));
+        assert_eq!((c(&w, 1), c(&w, 2), c(&w, 3), w.score), ((1, 0, 0), (0, 0, 1), (0, 1, 0), [1, 0]));
+        // long after the last blow nobody had a part in it; it still counts for the other side
+        v.alive = true;
+        w.step(std::slice::from_ref(&v), false, t);
+        w.hurt(2, 3, 5.0, t);
+        v.alive = false;
+        w.step(&[a, b, v], false, t + Duration::from_secs(30));
+        assert_eq!((c(&w, 2).0, c(&w, 3).1, w.score), (0, 2, [2, 0]));
+    }
+}
