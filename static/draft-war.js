@@ -1,7 +1,7 @@
 // Vault War's war for the bases, as this player lives it (the owner, 13 Dec 2026). The server keeps it (src/draft_war.rs): how much is left of each stair's shield (1,000) and of the
 // fountains (2,000, nothing heals), whom the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair whose shield is broken; what
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
-import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=203';
+import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=204';
 
 const FULL = [1000, 1000, 1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
 const CALM = 12;      // (seconds before the same warning comes again, as long as it goes on)
@@ -118,10 +118,16 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     return out;
   }
   function hit(part, d, x, z, y) { if (!on() || over || !(d > 0)) return; sendHit(part, +d.toFixed(2)); if (guard) guard.struck(foe(), part, x, z, y); const m = marks[foe()][part]; m.felt = 4; }
+  // (the owner, 14 Dec 2026: "Characters on their bases gradually heal until full health") on their own base, its stairs too: ten health a second, with the green of healing round them
+  const REST = 10;
+  function resting(dt) {
+    if (!on() || over || P.down || !(P.hp > 0) || P.hp >= 100) return; const b = BASES[side()], [r, a] = seen(b, P.x, P.y); if (r >= FLOOR && (r > FOOT || stairAt(b, a) < 0)) return;
+    P.hp = Math.min(100, P.hp + REST * dt); if (!P.healing) view3d().heal(0.6);
+  }
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); resting(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
     if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / 1000)), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     // (the owner, 13 Dec 2026: "make the health bars of the stairs and fountain fixed to their location and only visible when near. And should not be visible when out of view or at the back of the base") each stays over its
     // own stair or fountain, as big as it is far, and is only there for somebody near it (the fountain's: on that base's floor, where it can be struck) who can really see it: not past the edge of the screen, not from the stair's far side, not through a wall

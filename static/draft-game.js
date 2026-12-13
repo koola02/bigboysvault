@@ -219,7 +219,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=227').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=228').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
@@ -841,7 +841,7 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=350';
+  const ROOT3 = '/static/draft-3d.js?v=351';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
@@ -855,7 +855,7 @@
     let n = 0; try { n = +sessionStorage.getItem('dgTries') || 0; } catch (_) { n = 9; } const c = document.createElement('canvas'), can3d = !!(c.getContext('webgl2'));
     if (n < 4) { try { sessionStorage.setItem('dgTries', String(n + 1)); } catch (_) { /* no matter */ } hint.hidden = false; hint.textContent = 'Getting The Game Ready. One Moment'; // (a file once kept wrong, as when the site was just changing over, would be used again at every reload, for a year: all of them are fetched anew first)
       Promise.race([missing(ROOT3, 'reload'), new Promise((ok) => setTimeout(ok, 25000))]).then(() => setTimeout(() => location.reload(), [300, 3000, 7000, 14000][n])); return; }
-    hint.hidden = true; $('dgFailT').textContent = can3d ? 'The Game Didn\'t Load. Check Your Internet, Then Try Again' : '3D Is Turned Off In This Browser. Close Other Tabs Or Apps, Then Try Again'; $('dgFail').dataset.why = String((err && err.message) || err).slice(0, 200); $('dgFail').hidden = false;
+    hint.hidden = true; $('dgFailT').textContent = can3d ? 'The Game Didn\'t Load. Check Your Internet, Then Try Again' : '3D Is Turned Off In This Browser. Close Other Tabs Or Apps, Then Try Again'; $('dgFail').dataset.why = String((err && err.message) || err).slice(0, 200); $('dgFail').hidden = false; if (window.__safe) window.__safe.cant($('dgFail').dataset.why);
     // (and why, small, so that a picture of the screen says it)
     let w = $('dgFail').querySelector('small'); if (!w) { w = el('small', 'dg-why'); $('dgFail').append(w); } w.textContent = $('dgFail').dataset.why; missing(ROOT3).then((b) => { if (b.length) w.textContent = `Didn't Come: ${b.slice(0, 4).join(', ')}`; });
   }
@@ -901,7 +901,7 @@
   }).catch((err) => console.error(err));
   // (13 Dec 2026) the war for the bases: the shields, the fountains, the score, Retreat, and the end of it
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
-  import('/static/draft-war.js?v=206').then((m) => {
+  import('/static/draft-war.js?v=208').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: () => { if (inMatch() && ui) ui.leave(); go('lobby'); }, again: homeward });
   }).catch((err) => console.error(err));
   window.__dg = { get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };

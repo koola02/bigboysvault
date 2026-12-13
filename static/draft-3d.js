@@ -11,9 +11,9 @@ import { createCameraRig } from '/static/draft-camera.js?v=231';
 import { createTitans } from '/static/draft-titans.js?v=207';
 import { createFalls } from '/static/draft-falls.js?v=202';
 import { createGrass } from '/static/draft-grass.js?v=206';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=208';
-import { createBases, spot, OFF } from '/static/draft-bases.js?v=203';      // (13 Dec 2026) the two sides' bases
-import { createGuard } from '/static/draft-guard.js?v=202';      // and what guards them
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=209';
+import { createBases, spot, OFF, BASES, FOOT, seen } from '/static/draft-bases.js?v=204';      // (13 Dec 2026) the two sides' bases
+import { createGuard } from '/static/draft-guard.js?v=203';      // and what guards them
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=210';      // (release 137)
 import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=210';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=208';
@@ -46,13 +46,15 @@ const HIS = { taurion: { attack_cut1: [0.85, 0.1, 0.5, 0.525], attack_cut2: [0.7
 // begins to grow, `up` that takes, `long` he stays so, `down` back again; `size` how many times as big
 const GROW = { busy: 1.05, at: 0.3, up: 0.6, long: 10, down: 0.6, size: 1.8 };
 const cutBy = (p, mv) => (HIS[p.c.id] && HIS[p.c.id][mv]) || CUTS[mv];
+import { createSlim } from '/static/draft-slim.js?v=201';      // (14 Dec 2026) on phones: everything kept once
 import { createBackdrop } from '/static/draft-backdrop.js?v=203';
 
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const PHONE = matchMedia('(pointer: coarse)').matches, LIGHT = (window.__safe && window.__safe.light) || 0, slim = PHONE ? createSlim({ THREE, light: LIGHT }) : null;      // (LIGHT: static/draft-safe.js)
+  const renderer = new THREE.WebGLRenderer({ antialias: LIGHT < 2, alpha: true, powerPreference: 'high-performance' });
   // (the owner, 12 Dec 2026: "Why are his lines broken") on a plain computer screen everything is drawn twice as fine and then halved, so thin lines stay whole; a slow one goes back (`eased`)
-  const DPR = Math.min(devicePixelRatio || 1, 2), FINE = matchMedia('(pointer: coarse)').matches ? DPR : 2; let fine = { n: 0, t: 0, was: 0 }; renderer.setPixelRatio(FINE);
+  const DPR = Math.min(devicePixelRatio || 1, [2, 1.6, 1.4, 1][LIGHT]), FINE = matchMedia('(pointer: coarse)').matches ? DPR : 2; let fine = { n: 0, t: 0, was: 0 }; renderer.setPixelRatio(FINE);
   function eased() { if (!fine || FINE === DPR || document.hidden) return; const now = performance.now(), d = now - fine.was; fine.was = now; if (d > 250) return; fine.t += d; if (++fine.n === 90) { if (fine.t / 90 > 21) { renderer.setPixelRatio(DPR); fine = null; } else fine.n = fine.t = 0; } }
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0, 1);
   host.append(renderer.domElement);
@@ -96,23 +98,15 @@ export function start(ctx) {
   function openLobby() {
     return opening.lobby || (opening.lobby = (async () => {
       const [{ createLobby }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([import('/static/draft-lobby.js?v=204'), import('/static/vendor/three/jsm/loaders/GLTFLoader.js'), import('/static/vendor/three/jsm/loaders/DRACOLoader.js')]);
-      const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l;
+      const l = createLobby({ THREE, GLTFLoader, DRACOLoader, aniso: Math.min(8, maxAniso) }); await l.ready; l.mirror(renderer); scene.add(l.group); lobby = l; if (slim) slim.shapes(l.group);
     })());
   }
   // (the owner, 13 Dec 2026: "Gabpogi gets an error": Safari closes a page that keeps too much) on a phone the place that has been left gives up its pictures and shapes on the graphics card; they are handed over again when it is gone back to
-  function letGo(group) {
-    const done = new Set(), drop1 = (t) => { if (t && t.isTexture && !done.has(t)) { done.add(t); t.dispose(); } };
-    group.traverse((o) => { if (o.geometry && !done.has(o.geometry)) { done.add(o.geometry); o.geometry.dispose(); } for (const m of [].concat(o.material || [])) { for (const k of Object.keys(m)) drop1(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) drop1(u && u.value); } });
-  }
-  // ... all at once, while the loading screen is still up
-  function handOver(group) {
-    if (!group) return; const done = new Set(), up = (t) => { if (t && t.isTexture && t.image && !done.has(t)) { done.add(t); try { renderer.initTexture(t); } catch (_) { /* when it is drawn, then */ } } };
-    group.traverse((o) => { for (const m of [].concat(o.material || [])) { for (const k of Object.keys(m)) up(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) up(u && u.value); } });
-  }
+  // (static/draft-slim.js: letGo, handOver)
   // to the lobby, or to the battle map
   let isOpen = false;
   async function enter(where) {
-    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to; if (NEAR === 5) handOver(to ? lobby && lobby.group : meadow);
+    const to = where === 'lobby'; isOpen = false; if (!to) hurry = true; if (NEAR === 5) { const old = to ? meadow : lobby && lobby.group; if (old && old.visible) { old.visible = false; slim.letGo(old); } } for (const p of [...people, enemy]) if (p) shades.put(p); await (to ? openLobby() : Promise.all([openField(), !opt.match && titans ? Promise.race([everybody(), new Promise((ok) => setTimeout(ok, 25000))]) : null])); if (slim) { const g = to ? lobby && lobby.group : meadow; if (g) { slim.shapes(g, (o) => { for (let q = o; q; q = q.parent) if (q.name === 'core') return true; return false; }); await slim.handOver(g, renderer); } } if (to) { if (opening.field) calm = 0; } else for (const p of crowd.values()) p.root.visible = true; renderer.debug.checkShaderErrors = /[?&]shaders\b/.test(location.search);      /* (asking after each one made the game stand still until the graphics card had answered; ?shaders asks again) */ inLobby = to; meadow.visible = !to; scene.background.set(to ? 0x14121a : 0xdfe6ea); if (lobby) lobby.group.visible = to;
     W.heightAt = to ? lobby.height : grass ? grass.height : () => 0; shMat.visible = to || !grass; grid.visible = !!opt.grid && !to;
     for (const p of [target, mate, enemy]) if (p && p.root.parent) p.root.removeFromParent();
     if (!to && !opt.match && target && target.done) scene.add(target.root); isOpen = true;      /* (nobody hunts behind the loading screen) */
@@ -373,7 +367,7 @@ export function start(ctx) {
       // (release 87) the stone bridge is Draco-compressed (its 20,000 triangles in a fraction of the size)
       const dr = new DRACOLoader(); dr.setDecoderPath('/static/vendor/three/draco/'); gltf.setDRACOLoader(dr);
     }
-    if (!models.has(url)) models.set(url, gltf.loadAsync(url));
+    if (!models.has(url)) models.set(url, gltf.loadAsync(url).then((g) => (slim ? slim.read(g) : g)));
     const src = await models.get(url);
     const sc0 = cloneSkinned(src.scene); if (light) oneSkeleton(src.scene, sc0); lodify(sc0);
     return { scene: sc0, clips: src.animations || [] };
@@ -742,7 +736,7 @@ export function start(ctx) {
     const late = performance.now() - p.since > 6000, i = p.pics.findIndex((t) => t.image || late);
     if (i >= 0) {
       busyPic = true; const t = p.pics.splice(i, 1)[0], im = t.image; if (!im) return false; loaded.add(t);
-      if (im.decode && im.complete !== undefined) { p.fit = 1; const put = (bmp) => { if (bmp) t.image = bmp; renderer.initTexture(t); if (bmp) { t.image = im; bmp.close(); } p.fit = 0; }; (APPLE || t.flipY ? im.decode().then(() => null) : createImageBitmap(im, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(put, () => put(null)); } else renderer.initTexture(t);      // (a picture is opened beside the game before it is handed over)
+      if (im.decode && im.complete !== undefined) { p.fit = 1; const put = (bmp) => { if (bmp) t.image = bmp; if (bmp && slim) bmp.way = im.way || { src: im.src, most: 0 }; renderer.initTexture(t); if (bmp && !slim) { t.image = im; bmp.close(); } p.fit = 0; }; (APPLE || t.flipY ? im.decode().then(() => null) : createImageBitmap(im, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(put, () => put(null)); } else renderer.initTexture(t);      // (a picture is opened beside the game before it is handed over)
       return false;
     }
     if (p.pics.length) return false;
@@ -761,6 +755,7 @@ export function start(ctx) {
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (/^(retreat|arrived)$/.test(o.greet)) { const G = guardOf(), s = ctx.side && ctx.side(o.k) === 'foe' ? 1 - ((ctx.war && ctx.war() && ctx.war().side()) || 0) : (ctx.war && ctx.war() && ctx.war().side()) || 0; if (G) { if (o.greet === 'retreat') G.pillar(p.e.x, p.e.z || 0, p.e.y, 5, s); else G.arrive(p.e.x, p.e.z || 0, p.e.y, s); } o.greet = ''; }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
+      if (o.hp > p.hpWas && !inLobby && BASES.some((q) => seen(q, o.e.x, o.e.y)[0] < FOOT)) heal.start(p, 1);      // (the owner, 14 Dec 2026: their own base heals them)
       if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p); if (o.e.dead) { o.greet = ''; heal.stop(p); }
       if (o.greet === 'swap') { o.greet = ''; if (p.done && o.e.c.id === 'emissary') shades.flit(p); }      // (she changes places with her shadow)
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
