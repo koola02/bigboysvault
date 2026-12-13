@@ -997,11 +997,11 @@ mod tests {
             }
             s
         };
-        let say = |s: &mut Stage, k: u32, what: &str, v: u8, t: Instant| s.tick(&format!("p{k}"), Live { r: "m7".into(), act: Some(Act { what: what.into(), t: v, n: 7, mode: "1v1".into(), ..Act::default() }), ..at(1.0) }.clean(), t).unwrap()["war"].clone();
+        let say = |s: &mut Stage, k: u32, what: &str, v: u8, t: Instant| s.tick(&format!("p{k}"), Live { r: "m7".into(), act: Some(Act { what: what.into(), t: v, n: 7, mode: "custom".into(), ..Act::default() }), ..at(1.0) }.clean(), t).unwrap()["war"].clone();
         let end = |w: &Value| (w["won"].as_u64(), w["why"].as_str().unwrap_or("").to_string());
         let t = Instant::now();
         // one against one: nothing else lets them out, then one word ends it; after that they may go
-        let mut s = begun("1v1", 1, t);
+        let mut s = begun("custom", 1, t);
         for what in ["leave", "make"] {
             assert_eq!(end(&say(&mut s, 1, what, 0, t)), (None, String::new()));
             assert!(s.matches[&7].has(1) && s.matches.len() == 1, "{what}");
@@ -1011,16 +1011,16 @@ mod tests {
         say(&mut s, 1, "leave", 0, t);
         assert!(!s.matches[&7].has(1));
         // one of two
-        assert_eq!(end(&say(&mut begun("2v2", 2, t), 4, "surrender", 0, t)), (Some(0), "gave".into()));
+        assert_eq!(end(&say(&mut begun("custom", 2, t), 4, "surrender", 0, t)), (Some(0), "gave".into()));
         // two of three; the other side neither sees it nor votes
-        let mut s = begun("3v3", 3, t);
+        let mut s = begun("custom", 3, t);
         let w = say(&mut s, 1, "surrender", 0, t);
         assert_eq!((end(&w).0, w["sur"]["poll"]["by"].as_u64(), w["sur"]["need"].as_u64(), w["sur"]["n"].as_u64()), (None, Some(1), Some(2), Some(3)));
         assert!(say(&mut s, 4, "vote", 1, t)["sur"]["poll"].is_null());
         assert_eq!(end(&say(&mut s, 2, "vote", 0, t)).0, None);
         assert_eq!(end(&say(&mut s, 3, "vote", 1, t)), (Some(1), "gave".into()));
         // two of five, three against: it goes on, and not again for five minutes
-        let mut s = begun("5v5", 5, t);
+        let mut s = begun("custom", 5, t);
         say(&mut s, 1, "surrender", 0, t);
         for (k, v) in [(2, 1), (3, 0), (4, 0), (5, 0)] {
             say(&mut s, k, "vote", v, t);
@@ -1028,13 +1028,13 @@ mod tests {
         let w = say(&mut s, 1, "surrender", 0, t);
         assert_eq!((end(&w).0, w["sur"]["poll"].clone(), w["sur"]["wait"].as_u64(), w["sur"]["failed"].as_u64()), (None, Value::Null, Some(300), Some(1)));
         // nobody left on the other side: after a moment the battle is theirs
-        let mut s = begun("1v1", 1, t);
+        let mut s = begun("custom", 1, t);
         s.players.remove("p2");
         assert_eq!(end(&say(&mut s, 1, "", 0, t)).0, None);
         s.players.get_mut("p1").unwrap().at = t + Duration::from_secs(15);
         assert_eq!(end(&say(&mut s, 1, "", 0, t + Duration::from_secs(15))), (Some(0), "left".into()));
         // a side that was empty from the start loses nothing; alone, one word ends it
-        let mut s = begun("1v1", 1, t);
+        let mut s = begun("custom", 1, t);
         s.wars.clear();
         s.matches.get_mut(&7).unwrap().mem.retain(|m| m.0 == 1);
         s.players.remove("p2");
