@@ -52,7 +52,7 @@ import { createBackdrop } from '/static/draft-backdrop.js?v=203';
 export function start(ctx) {
   const { host, world: W, P, opt, frameOf, dirOfAngle, ready, things } = ctx;
   const PHONE = matchMedia('(pointer: coarse)').matches, LIGHT = (window.__safe && window.__safe.light) || 0, slim = PHONE ? createSlim({ THREE, light: LIGHT }) : null;      // (LIGHT: static/draft-safe.js)
-  const renderer = new THREE.WebGLRenderer({ antialias: LIGHT < 2, alpha: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: LIGHT < 2 || (LIGHT === 3 && screen.width * screen.height < 6e5), alpha: true, powerPreference: 'high-performance' });
   // (the owner, 12 Dec 2026: "Why are his lines broken") on a plain computer screen everything is drawn twice as fine and then halved, so thin lines stay whole; a slow one goes back (`eased`)
   const DPR = Math.min(devicePixelRatio || 1, [2, 1.6, 1.4, 1][LIGHT]), FINE = matchMedia('(pointer: coarse)').matches ? DPR : 2; let fine = { n: 0, t: 0, was: 0 }; renderer.setPixelRatio(FINE);
   function eased() { if (!fine || FINE === DPR || document.hidden) return; const now = performance.now(), d = now - fine.was; fine.was = now; if (d > 250) return; fine.t += d; if (++fine.n === 90) { if (fine.t / 90 > 21) { renderer.setPixelRatio(DPR); fine = null; } else fine.n = fine.t = 0; } }
