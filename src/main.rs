@@ -3,6 +3,7 @@ mod api;
 mod community;
 mod draft;
 mod draft_live;
+mod draft_profile;
 mod feed;
 mod look;
 mod messages;
@@ -1251,6 +1252,7 @@ async fn main() {
         .route("/arcade/draft-game", get(draft::game))
         .route("/arcade/draft-game/person", post(draft::person))
         .route("/arcade/draft-game/live", post(draft_live::live))
+        .route("/arcade/draft-game/profile", get(draft_profile::read).post(draft_profile::save).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))
         .route("/admin/game-access", get(draft::admin_page))
         .route("/admin/game-access/library", post(draft::save))
         .route("/admin/game-access/upload", post(draft::upload).layer(axum::extract::DefaultBodyLimit::max(40 * 1024 * 1024)))

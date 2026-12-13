@@ -675,7 +675,7 @@
     const back = el('a', 'dg-back', 'Back To Arcade'); back.href = '/arcade'; op.append(back);
     const out = el('form'); out.method = 'post'; out.action = '/signout'; const ob = el('button', 'dg-back', 'Sign Out'); ob.type = 'submit'; ob.style.border = '0'; out.append(ob); op.append(out);      // (release 174)
   }
-  function openMenu() { if (inLobby() && ui) { ui.open(); return; } openOld(); }
+  function openMenu() { if (inLobby() && ui) { ui.mine(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
   function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
   $('dgDone').addEventListener('click', closeMenu);
@@ -845,7 +845,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); if (inMatch() && ui) ui.leave(); go('lobby'); } });
-  import('/static/draft-lobby-ui.js?v=4').then((m) => {
+  import('/static/draft-lobby-ui.js?v=5').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
   window.__dg = { go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };

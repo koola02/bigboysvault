@@ -535,6 +535,7 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
 
     // The store: listings' stock and prices, orders, reviews, followers, views and notifications.
     crate::sellers::migrate(c)?;
+    crate::game_profile::migrate(c)?;
 
     // A person's own binders, for their page's Personal Collection (the owner, 20 Nov 2026): apart from a store's
     // binders, holding the cards they own or are after (never for sale), with no price or condition to set.
@@ -1692,6 +1693,7 @@ pub fn delete(c: &Connection, id: i64) -> rusqlite::Result<Vec<String>> {
         // Their binders go too, with the cover photos they uploaded.
         let mut st = c.prepare("SELECT photo FROM member_binders WHERE member_id=?1 AND photo<>''")?;
         files.extend(st.query_map([id], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?);
+        files.extend(crate::game_profile::forget(c, id)?);
         c.execute("DELETE FROM member_binders WHERE member_id=?1", [id])?;
         c.execute("DELETE FROM member_cards WHERE member_id=?1", [id])?;
         c.execute("DELETE FROM chat_messages WHERE member_id=?1", [id])?;
