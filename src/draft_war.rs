@@ -6,7 +6,7 @@
 //! that enemy went out, it will then proceed to target the enemy who touched the base 2nd".
 //!
 //! One `War` is kept for each battle, only while somebody is in it (src/draft_live.rs). The page shows it: static/draft-war.js.
-//! In the casual game everybody is on the blue side, and the dark base is there to be taken.
+//! In the casual game whoever comes in goes to the smaller of the two teams (src/draft_live.rs, camp).
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -15,20 +15,20 @@ use std::time::{Duration, Instant};
 pub const STAIR: f64 = 1000.0;
 pub const FOUNTAIN: f64 = 2000.0;
 /// The bases' middles on the map, and which way their front looks along it (as in static/draft-bases.js): side 0 blue, side 1 dark.
-const AT: [(f64, f64, f64); 2] = [(28.0, 147.0, -1.0), (28.0, -91.0, 1.0)];
+pub const AT: [(f64, f64, f64); 2] = [(28.0, 147.0, -1.0), (28.0, -91.0, 1.0)];
 /// The stairs, left, middle and right as whoever comes from the field sees them: from which angle to which (degrees).
-const STAIRS: [[(f64, f64); 3]; 2] = [[(173.0, 200.0), (229.5, 256.5), (283.5, 310.5)], [(223.8, 254.0), (288.0, 321.4), (350.8, 373.5)]];
+pub const STAIRS: [[(f64, f64); 3]; 2] = [[(173.0, 200.0), (229.5, 256.5), (283.5, 310.5)], [(223.8, 254.0), (288.0, 321.4), (350.8, 373.5)]];
 /// How far from the middle the floor goes, and the stairs.
-const FLOOR: f64 = 12.7;
-const FOOT: f64 = 17.0;
+pub const FLOOR: f64 = 12.7;
+pub const FOOT: f64 = 17.0;
 /// Nobody strikes further than this (the longest reach is 38).
 const REACH: f64 = 44.0;
 /// The base's own power: how often, how hard, how long its light is on its way.
 const EVERY: Duration = Duration::from_millis(1700);
 const FLIGHT: Duration = Duration::from_millis(520);
 const BLOW: f64 = 24.0;
-/// Whoever hurt somebody this short a time before they fell had a part in it.
-const PART: Duration = Duration::from_secs(10);
+/// Whoever hurt somebody this short a time before they fell had a part in it (the owner, 14 Dec 2026: "Only count to the opposing teams kill count if they contributed a damage within 5 secs").
+const PART: Duration = Duration::from_secs(5);
 /// The casual game's war begins again this long after it was won.
 const AGAIN: Duration = Duration::from_secs(16);
 
@@ -71,18 +71,20 @@ pub struct War {
     pub counts: HashMap<u32, Count>,
     pub score: [u32; 2],
     hurts: HashMap<u32, Vec<(u32, Instant)>>,
+    /// Whom an enemy base's power has struck, and when last: that is the other side's doing too.
+    burnt: HashMap<u32, Instant>,
     down: Vec<u32>,
 }
 
 /// Where somebody is, seen from the middle of a base: how far, and at which angle (0 to 360, as the bases' builder counts).
-fn seen(base: usize, x: f64, y: f64) -> (f64, f64) {
+pub fn seen(base: usize, x: f64, y: f64) -> (f64, f64) {
     let (bx, by, way) = AT[base];
     let (dx, dy) = ((x - bx) * way, -(y - by) * way);
     (dx.hypot(dy), dy.atan2(dx).to_degrees().rem_euclid(360.0))
 }
 
 /// Which of a base's stairs this is on, if any.
-fn stair(base: usize, x: f64, y: f64) -> Option<usize> {
+pub fn stair(base: usize, x: f64, y: f64) -> Option<usize> {
     let (r, a) = seen(base, x, y);
     if r > FOOT || r < FLOOR {
         return None;
@@ -111,6 +113,7 @@ impl War {
             counts: HashMap::new(),
             score: [0, 0],
             hurts: HashMap::new(),
+            burnt: HashMap::new(),
             down: Vec::new(),
         }
     }
@@ -171,8 +174,9 @@ impl War {
                 self.counts.entry(*k).or_default().assists += 1;
             }
         }
-        // the other side's, unless it was one of their own (the casual game, where all are on one side)
-        if !by.is_some_and(|b| all.iter().any(|o| o.k == b && o.side == who.side)) {
+        // the other side's, if one of them had a part in it, or their base: a titan's alone is a death and nobody's kill
+        let burnt = self.burnt.remove(&who.k).is_some_and(|t| now.saturating_duration_since(t) < PART);
+        if burnt || l.iter().any(|x| !all.iter().any(|o| o.k == x.0 && o.side == who.side)) {
             self.score[usize::from(1 - who.side.min(1))] += 1;
         }
     }
@@ -227,6 +231,7 @@ impl War {
                 return true;
             }
             if all.iter().any(|o| o.k == f.1 && o.alive) {
+                self.burnt.insert(f.1, now);
                 hit.push((f.1, BLOW));
             }
             false
@@ -326,12 +331,30 @@ mod tests {
         }
         let c = |w: &War, k: u32| w.counts.get(&k).map_or((0, 0, 0), |c| (c.kills, c.deaths, c.assists));
         assert_eq!((c(&w, 1), c(&w, 2), c(&w, 3), w.score), ((1, 0, 0), (0, 0, 1), (0, 1, 0), [1, 0]));
-        // long after the last blow nobody had a part in it; it still counts for the other side
+        // long after the last blow nobody had a part in it: a death, and no kill for the other side (the owner, 14 Dec 2026)
         v.alive = true;
         w.step(std::slice::from_ref(&v), false, t);
         w.hurt(2, 3, 5.0, t);
         v.alive = false;
         w.step(&[a, b, v], false, t + Duration::from_secs(30));
-        assert_eq!((c(&w, 2).0, c(&w, 3).1, w.score), (0, 2, [2, 0]));
+        assert_eq!((c(&w, 2).0, c(&w, 3).1, w.score), (0, 2, [1, 0]));
+    }
+
+    #[test]
+    fn a_titans_alone_is_a_death_and_nobodys_kill() {
+        let t = Instant::now();
+        let all = |alive: bool| [one(1, 0, (28.0, 30.0)), One { alive, ..one(2, 1, (28.0, 28.0)) }];
+        let mut w = War::new(0, true);
+        // nobody but a titan
+        w.step(&all(false), false, t);
+        assert_eq!((w.counts[&2].deaths, w.score), (1, [0, 0]));
+        // an enemy's blow six seconds before: too long ago; four seconds before: theirs
+        for (n, (ago, score, kills)) in [(6, 0, 0), (4, 1, 1)].into_iter().enumerate() {
+            let t = t + Duration::from_secs(20 * (n as u64 + 1));
+            w.step(&all(true), false, t);
+            w.hurt(1, 2, 5.0, t);
+            w.step(&all(false), false, t + Duration::from_secs(ago));
+            assert_eq!((w.counts[&2].deaths, w.score, w.counts[&1].kills), (2 + n as u32, [score, 0], kills));
+        }
     }
 }

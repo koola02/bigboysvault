@@ -6,6 +6,7 @@
 //! more than a moment. Nothing is written down: it is all forgotten when a game closes (or falls silent for 8 seconds).
 //! Anybody signed in may play (release 174), as with the game's page. The page's side is static/draft-net.js.
 
+use crate::draft_bot::{self, Brain};
 use crate::admin::{power, Power};
 use crate::community::{fail, ok};
 use crate::draft_war::{One, War};
@@ -118,7 +119,7 @@ pub struct Act {
 /// The kinds of match: how many a side (0: no sides), and how many in all.
 fn kind(mode: &str) -> Option<(usize, usize)> {
     Some(match mode {
-        "casual" => (0, 10),
+        "casual" => (5, 10),
         "1v1" => (1, 2),
         "2v2" => (2, 4),
         "3v3" => (3, 6),
@@ -158,9 +159,9 @@ impl Match {
     fn has(&self, k: u32) -> bool {
         self.mem.iter().any(|m| m.0 == k)
     }
-    /// Two sides choose one by one, left then right.
+    /// Two sides choose one by one, left then right. (The casual game has two sides too, but no such choosing.)
     fn sides(&self) -> bool {
-        kind(&self.mode).is_some_and(|k| k.0 > 0)
+        self.mode != "casual" && kind(&self.mode).is_some_and(|k| k.0 > 0)
     }
     /// Who chooses now.
     fn turn(&self) -> Option<u32> {
@@ -202,7 +203,7 @@ impl Match {
             self.set.clear();
             self.picks.clear();
         } else if !self.sides() {
-            if gone(t, PICK) || self.mem.iter().all(|m| self.set.contains(&m.0)) {
+            if gone(t, PICK) || self.mem.iter().all(|m| draft_bot::is(m.0) || self.set.contains(&m.0)) {
                 self.began = true;
                 self.load = Some(now).filter(|_| self.mode != "casual");
             }
@@ -212,7 +213,12 @@ impl Match {
                 self.load = Some(now);
             }
         } else if let Some(k) = self.turn() {
-            if gone(t, TURN) {
+            // (an AI player takes a moment, and then anybody who is free)
+            if draft_bot::is(k) && gone(t, Duration::from_millis(900)) {
+                let l: Vec<&str> = draft_bot::cast().filter(|c| self.free(k, c)).collect();
+                let c = l.get((k as usize * 7 + self.picks.len() * 3) % l.len().max(1)).copied().unwrap_or("kaede");
+                self.choose(k, c, now);
+            } else if gone(t, TURN) {
                 let had = now_as.get(&k).filter(|c| self.free(k, c)).cloned();
                 let c = had.or_else(|| crate::draft::playable().iter().find(|c| self.free(k, c)).map(|c| c.to_string()));
                 self.choose(k, c.as_deref().unwrap_or("kaede"), now);
@@ -325,6 +331,10 @@ struct Player {
     push: (u32, f64, f64),
     /// When it last spoke.
     spoke: Option<Instant>,
+    /// Which team it is on in the casual game, for as long as it is there.
+    camp: Option<u8>,
+    /// An AI player's mind (src/draft_bot.rs).
+    bot: Option<Brain>,
     s: Live,
 }
 
@@ -339,27 +349,43 @@ struct Stage {
     last_match: u32,
     /// Each battle's bases, kills and winner (src/draft_war.rs), by the place it is fought in.
     wars: HashMap<String, War>,
+    /// Casual match lobbies on their way in: who is still to come, and whether their two sides are the other way round there.
+    flips: Vec<(Vec<u32>, bool)>,
 }
 
 impl Stage {
     fn new() -> Stage {
-        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0, wars: HashMap::new() }
+        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0, wars: HashMap::new(), flips: Vec::new() }
     }
     fn tidy(&mut self, now: Instant) {
-        self.players.retain(|_, p| now.saturating_duration_since(p.at) < GONE);
+        self.players.retain(|_, p| p.bot.is_some() || now.saturating_duration_since(p.at) < GONE);
+        // an AI player is there for as long as the match it was put in, or in the casual game as whoever brought it
+        let people: std::collections::HashMap<u32, bool> = self.players.values().filter(|p| p.bot.is_none()).map(|p| (p.k, p.s.r == "field")).collect();
+        let kept: std::collections::HashSet<u32> = self.matches.values().filter(|m| m.mem.iter().any(|x| people.contains_key(&x.0))).flat_map(|m| m.mem.iter().map(|x| x.0)).collect();
+        self.players.retain(|_, p| p.bot.as_ref().is_none_or(|b| kept.contains(&p.k) || (p.s.r == "field" && people.contains_key(&b.owner) && (people[&b.owner] || now.saturating_duration_since(p.at) < GONE))));
         // whoever has gone is out of their match; the next one in it looks after it; an empty one is over
         let here: std::collections::HashSet<u32> = self.players.values().map(|p| p.k).collect();
         for m in self.matches.values_mut() {
             m.mem.retain(|x| here.contains(&x.0));
             m.inv.retain(|x| here.contains(x));
-            if let Some(first) = m.mem.first().copied().filter(|_| !m.has(m.host)) {
+            if let Some(first) = m.mem.iter().find(|x| !draft_bot::is(x.0)).copied().filter(|_| !m.has(m.host)) {
                 m.host = first.0;
             }
         }
-        self.matches.retain(|_, m| !m.mem.is_empty());
+        self.matches.retain(|_, m| m.mem.iter().any(|x| !draft_bot::is(x.0)));
         let now_as: HashMap<u32, String> = self.players.values().map(|p| (p.k, p.s.c.clone())).collect();
         for m in self.matches.values_mut() {
             m.check(now, &now_as);
+        }
+        // the AI players of a custom match go to its battle as who they have chosen
+        for (n, m) in self.matches.iter().filter(|(_, m)| m.began && m.mode != "casual") {
+            for p in self.players.values_mut().filter(|p| p.bot.is_some() && p.s.r == "lobby" && m.has(p.k)) {
+                p.s.r = format!("m{n}");
+                if let Some(c) = m.picks.iter().find(|x| x.0 == p.k) {
+                    p.s.c = c.1.clone();
+                    p.name = draft_bot::name(&c.1).into();
+                }
+            }
         }
     }
     fn match_of(&self, k: u32) -> Option<u32> {
@@ -368,11 +394,11 @@ impl Stage {
     fn leave(&mut self, k: u32) {
         for m in self.matches.values_mut() {
             m.mem.retain(|x| x.0 != k);
-            if let Some(first) = m.mem.first().copied().filter(|_| m.host == k) {
+            if let Some(first) = m.mem.iter().find(|x| !draft_bot::is(x.0)).copied().filter(|_| m.host == k) {
                 m.host = first.0;
             }
         }
-        self.matches.retain(|_, m| !m.mem.is_empty());
+        self.matches.retain(|_, m| m.mem.iter().any(|x| !draft_bot::is(x.0)));
     }
     /// Does what `me` asks about a match, if they may.
     fn act(&mut self, me: u32, a: &Act, now: Instant) {
@@ -401,8 +427,35 @@ impl Stage {
                 }
             }
             "leave" => self.leave(me),
+            // an AI player in an empty place of that side, one at a time; and out again
+            "ai" => {
+                let Some(n) = self.match_of(me) else { return };
+                let Some(m) = self.matches.get(&n).filter(|m| m.host == me && !m.began && m.pick.is_none()) else { return };
+                let (side, most) = kind(&m.mode).unwrap_or((0, 0));
+                let t = if side == 0 { 0 } else { a.t.min(1) };
+                if m.mem.len() >= most || (side > 0 && m.side(t) >= side) {
+                    return;
+                }
+                let there: Vec<&str> = m.mem.iter().filter_map(|x| self.players.values().find(|p| p.k == x.0)).map(|p| p.s.c.as_str()).collect();
+                self.last = self.last.wrapping_add(1);
+                let k = draft_bot::AI + self.last % 1_000_000_000;
+                let l: Vec<&str> = draft_bot::cast().collect();
+                let c = (0..l.len()).map(|i| l[(i + self.last as usize * 3) % l.len()]).find(|c| !there.contains(c)).unwrap_or(l[self.last as usize % l.len()]);
+                let s = Live { c: c.into(), r: "lobby".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, camp: None, bot: Some(Brain::new(me, k)), s };
+                self.players.insert(format!("ai {k}"), p);
+                if let Some(m) = self.matches.get_mut(&n) {
+                    m.mem.push((k, t));
+                }
+            }
+            "unai" if draft_bot::is(a.k) => {
+                if let Some(m) = self.match_of(me).and_then(|n| self.matches.get_mut(&n)).filter(|m| m.host == me && !m.began && m.pick.is_none() && m.has(a.k)) {
+                    m.mem.retain(|x| x.0 != a.k);
+                    self.players.retain(|_, p| p.k != a.k);
+                }
+            }
             "invite" | "team" | "start" | "set" => {
-                let known = self.players.values().any(|p| p.k == a.k);
+                let known = self.players.values().any(|p| p.k == a.k && p.bot.is_none());
                 let Some(m) = self.match_of(me).and_then(|n| self.matches.get_mut(&n)).filter(|m| !m.began) else { return };
                 let (side, _) = kind(&m.mode).unwrap_or((0, 0));
                 match a.what.as_str() {
@@ -431,14 +484,111 @@ impl Stage {
             _ => {}
         }
     }
+    /// The casual game's two teams (the owner, 14 Dec 2026: "apply everything in the custom game in the casual game. Except the custom picking"):
+    /// whoever comes in goes to the smaller one, and stays on it.
+    fn camp(&mut self, id: &str, room: &str) {
+        let Some(p) = self.players.get_mut(id) else { return };
+        if room != "field" {
+            p.camp = None;
+            return;
+        }
+        if p.camp.is_some() {
+            return;
+        }
+        let me = p.k;
+        let mut n = [0, 0];
+        for c in self.players.values().filter(|p| p.bot.is_none()).filter_map(|p| p.camp) {
+            n[usize::from(c)] += 1;
+        }
+        let small = u8::from(n[1] < n[0]);
+        // out of one match lobby: friends stay together and against one another as they sat there, with the AI players they chose
+        let mates = self.match_of(me).and_then(|n| self.matches.get(&n)).filter(|m| m.began && m.mode == "casual").map(|m| m.mem.clone()).unwrap_or_default();
+        let seat = |k: u32| mates.iter().find(|x| x.0 == k).map(|x| x.1);
+        let turned = self.flips.iter().find(|f| f.0.contains(&me)).map(|f| f.1);
+        let camp = match (seat(me), turned) {
+            (Some(t), Some(f)) => t ^ u8::from(f),
+            (Some(t), None) => {
+                let camp = if n == [0, 0] { t } else { small };
+                let f = camp != t;
+                self.flips.push((mates.iter().map(|x| x.0).filter(|k| !draft_bot::is(*k)).collect(), f));
+                for p in self.players.values_mut() {
+                    let (Some(s), Some(b)) = (seat(p.k), p.bot.as_mut()) else { continue };
+                    b.owner = me;
+                    p.camp = Some(s ^ u8::from(f));
+                    p.s.r = "field".into();
+                }
+                if let Some(m) = self.match_of(me).and_then(|n| self.matches.get_mut(&n)) {
+                    m.mem.retain(|x| !draft_bot::is(x.0));
+                }
+                camp
+            }
+            _ => small,
+        };
+        for f in &mut self.flips {
+            f.0.retain(|k| *k != me);
+        }
+        self.flips.retain(|f| !f.0.is_empty());
+        if let Some(p) = self.players.get_mut(id) {
+            p.camp = Some(camp);
+        }
+    }
+    /// The AI players in the battle `room` go on a moment (src/draft_bot.rs), whoever of the people in it asks.
+    fn bots(&mut self, room: &str, now: Instant) {
+        // (in the lobby they only wait)
+        if room != "field" && match_room(room).is_none() {
+            return;
+        }
+        if !self.players.values().any(|p| p.bot.is_some() && p.s.r == room && now.saturating_duration_since(p.at) >= Duration::from_millis(45)) {
+            return;
+        }
+        let m = match_room(room).and_then(|n| self.matches.get(&n));
+        let fight = m.is_none_or(|m| m.phase(now).is_none()) && self.wars.get(room).is_none_or(|w| w.won.is_none());
+        let sides = room == "field" || m.is_some_and(Match::sides);
+        let all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
+        let stairs = self.wars.get(room).map_or([[1000.0; 3]; 2], |w| w.stairs);
+        let mut did = Vec::new();
+        for p in self.players.values_mut().filter(|p| p.s.r == room) {
+            let Some(b) = p.bot.as_mut() else { continue };
+            let side = all.iter().find(|o| o.k == p.k).map_or(0, |o| o.side);
+            p.at = now;
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side, all: &all, stairs, sides, fight }, (p.hurt, p.slow, p.push), now);
+            did.push((p.k, out));
+        }
+        for (k, out) in did {
+            for (q, d) in &out.hits {
+                if let Some(p) = self.players.values_mut().find(|p| p.k == *q) {
+                    p.hurt += d;
+                }
+            }
+            if let (Some(w), Some(o)) = (self.wars.get_mut(room), all.iter().find(|o| o.k == k)) {
+                for (q, d) in &out.hits {
+                    w.hurt(k, *q, *d, now);
+                }
+                for (part, d) in &out.base {
+                    w.strike(o, *part, *d, now);
+                }
+            }
+        }
+    }
+    /// Those on the same side as `k` in the battle `room`, themselves too (nobody, where there are no sides).
+    fn safe(&self, k: u32, room: &str) -> Vec<u32> {
+        if room != "field" {
+            return if match_room(room).is_some() { self.side_of(k) } else { Vec::new() };
+        }
+        let mine = self.team(room, k);
+        self.players.values().filter(|p| p.camp == Some(mine)).map(|p| p.k).collect()
+    }
     /// Those on the same side as `k` in their match, themselves too (nobody, where there are no sides).
     fn side_of(&self, k: u32) -> Vec<u32> {
         let Some(m) = self.match_of(k).and_then(|n| self.matches.get(&n)).filter(|m| m.began && kind(&m.mode).is_some_and(|x| x.0 > 0)) else { return Vec::new() };
         let t = m.mem.iter().find(|x| x.0 == k).map_or(0, |x| x.1);
         m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect()
     }
-    /// Which side somebody is on in the battle `room`; everybody is on the first one in the casual game.
+    /// Which side somebody is on in the battle `room`.
     fn team(&self, room: &str, k: u32) -> u8 {
+        if room == "field" {
+            return self.players.values().find(|p| p.k == k).and_then(|p| p.camp).unwrap_or(0);
+        }
         match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == k)).map_or(0, |x| x.1)
     }
     /// The battle goes on a moment: what `me` did to the enemy's base and to others, what the bases' powers do, who has fallen. Gives what the page is told of it.
@@ -467,7 +617,26 @@ impl Stage {
                 w.beat(o, beaten);
             }
         }
+        let round = w.round;
         let blows = if open { w.step(&all, casual, now) } else { Vec::new() };
+        // the casual game begins again: the teams are made even, whoever came last goes over
+        if casual && w.round != round {
+            loop {
+                let n = |t: u8| all.iter().filter(|o| o.side == t && !draft_bot::is(o.k)).count();
+                let big = u8::from(n(1) > n(0));
+                if n(big) < n(1 - big) + 2 {
+                    break;
+                }
+                let Some(o) = all.iter_mut().rev().find(|o| o.side == big && !draft_bot::is(o.k)) else { break };
+                o.side = 1 - big;
+                if let Some(p) = self.players.values_mut().find(|p| p.k == o.k) {
+                    p.camp = Some(o.side);
+                }
+            }
+            for b in self.players.values_mut().filter(|p| p.s.r == room).filter_map(|p| p.bot.as_mut()) {
+                b.again();
+            }
+        }
         let mut told = w.told();
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
@@ -482,12 +651,12 @@ impl Stage {
     }
     /// Here already, and looked up lately?
     fn known(&self, id: &str, now: Instant) -> bool {
-        self.players.get(id).is_some_and(|p| now.saturating_duration_since(p.checked) < CHECK)
+        self.players.get(id).is_some_and(|p| p.bot.is_none() && now.saturating_duration_since(p.checked) < CHECK)
     }
     /// Looked up again: still the same person. False if this secret isn't theirs or isn't here any more.
     fn recheck(&mut self, id: &str, who: Option<i64>, now: Instant) -> bool {
         match self.players.get_mut(id) {
-            Some(p) if p.who == who => {
+            Some(p) if p.bot.is_none() && p.who == who => {
                 p.checked = now;
                 true
             }
@@ -501,11 +670,11 @@ impl Stage {
             let Some(old) = self.players.iter().filter(|(_, p)| p.who == who).min_by_key(|(_, p)| p.at).map(|(id, _)| id.clone()) else { break };
             self.players.remove(&old);
         }
-        if self.players.len() >= MOST {
+        if self.players.values().filter(|p| p.bot.is_none()).count() >= MOST {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, camp: None, bot: None, s: Live::default() });
         true
     }
     /// Takes one game's news and gives it everybody else's.
@@ -514,7 +683,7 @@ impl Stage {
         let began = self.began;
         let ms = |t: Instant| t.saturating_duration_since(began).as_millis() as u64;
         let t = ms(now);
-        let k = self.players.get(id)?.k;
+        let k = self.players.get(id).filter(|p| p.bot.is_none())?.k;
         // a match's battle is for those in it, once it has begun
         if match_room(&s.r).is_some_and(|n| !self.matches.get(&n).is_some_and(|m| m.began && m.has(k))) {
             s.r = "lobby".into();
@@ -522,7 +691,9 @@ impl Stage {
         if let Some(a) = s.act.take() {
             self.act(k, &a, now);
         }
-        let safe = if match_room(&s.r).is_some() { self.side_of(k) } else { Vec::new() };
+        self.camp(id, &s.r);
+        self.bots(&s.r, now);
+        let safe = self.safe(k, &s.r);
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         let shits = std::mem::take(&mut s.shits);
@@ -572,23 +743,23 @@ impl Stage {
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training").collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
         let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
         let of = |k: u32| self.players.values().find(|p| p.k == k);
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
-            let mem: Vec<Value> = m.mem.iter().filter_map(|x| of(x.0).map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "t": x.1 }))).collect();
+            let mem: Vec<Value> = m.mem.iter().filter_map(|x| of(x.0).map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "t": x.1, "ai": p.bot.is_some() }))).collect();
             json!({ "n": n, "mode": m.mode, "host": m.host, "began": m.began, "ready": m.ready(), "mem": mem, "inv": m.inv, "pick": m.phase(now).filter(|_| !m.began).map(|p| p.1), "set": m.set,
                 "phase": m.phase(now).map_or("", |p| p.0), "left": m.phase(now).map_or(0, |p| p.1), "turn": m.turn(), "order": m.order, "picks": m.picks })
         });
         let asks: Vec<Value> = self.matches.iter().filter(|(_, m)| !m.began && m.pick.is_none() && m.inv.contains(&me)).map(|(n, m)| json!({ "n": n, "mode": m.mode, "by": of(m.host).map(|p| p.name.clone()).unwrap_or_default() })).collect();
         let all: Vec<Value> = if p_want {
-            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
+            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && p.bot.is_none() && !p.s.c.is_empty()).collect();
             l.sort_by_key(|p| p.k);
             l.iter().map(|p| json!({ "k": p.k, "n": p.name, "p": p.pic, "c": p.s.c, "r": if p.s.r == "lobby" { "lobby" } else { "battle" }, "m": self.match_of(p.k) })).collect()
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none()).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war }))
     }
 }
 
@@ -761,6 +932,85 @@ mod tests {
         assert_eq!((a["war"]["score"].clone(), a["war"]["kd"][0][5].as_u64()), (json!([0, 1]), Some(1)));
         // no war in the lobby
         assert!(s.tick("aaa", Live { r: "lobby".into(), ..at(1.0) }.clean(), t).unwrap()["war"].is_null());
+    }
+
+    #[test]
+    fn ai_players_go_in_one_place_at_a_time_and_play() {
+        let (mut s, mut t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
+        let does = |what: &str, mode: &str, side: u8, k: u32| Live { r: "lobby".into(), want: true, act: Some(Act { what: what.into(), mode: mode.into(), t: side, k, ..Default::default() }), ..at(1.0) }.clean();
+        let size = |v: &Value| v["game"]["mem"].as_array().unwrap().len();
+        for mode in ["casual", "5v5"] {
+            s.tick("aaa", does("make", mode, 0, 0), t);
+            let a = s.tick("aaa", does("ai", "", 1, 0), t).unwrap();
+            assert_eq!((size(&a), a["game"]["mem"][1]["t"].as_u64(), a["game"]["mem"][1]["ai"].as_bool()), (2, Some(1), Some(true)), "one, on that side");
+            let a = s.tick("aaa", does("ai", "", 0, 0), t).unwrap();
+            let pal = a["game"]["mem"][2]["k"].as_u64().unwrap() as u32;
+            assert_eq!((size(&a), a["on"].as_u64().unwrap() < 3, a["all"].to_string().contains("AI ")), (3, true, false), "they are not people online");
+            assert_eq!(size(&s.tick("aaa", does("unai", "", 0, pal), t).unwrap()), 2, "and out again");
+            for _ in 0..9 {
+                s.tick("aaa", does("ai", "", 1, 0), t);
+            }
+            let a = s.tick("aaa", does("start", "", 0, 0), t).unwrap();
+            assert_eq!(size(&a), 6, "a side is full at five");
+            let n = s.match_of(1).unwrap();
+            for _ in 0..400 {
+                t += Duration::from_millis(100);
+                let turn = s.matches.get(&n).is_some_and(|m| !draft_bot::is(m.turn().unwrap_or(draft_bot::AI)) || !m.sides());
+                s.tick("aaa", if turn { Live { act: Some(Act { what: "set".into(), c: "kaede".into(), ..Default::default() }), r: "lobby".into(), ..at(1.0) }.clean() } else { Live { r: "lobby".into(), ..at(1.0) }.clean() }, t);
+                s.tick("bbb", Live { r: "lobby".into(), ..at(1.0) }.clean(), t);
+            }
+            assert!(s.matches[&n].began);
+            let room = if mode == "casual" { "field".to_string() } else { format!("m{n}") };
+            let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 137.0, ..at(1.0) }.clean(), t).unwrap();
+            assert!(a["people"].as_array().unwrap().iter().all(|p| p["y"].as_f64().unwrap() < -70.0), "{mode}: they set out from their own base");
+            // Ana stands in the middle of the field: they come for her, and only they can hurt her
+            let mut hurt = 0.0;
+            for _ in 0..500 {
+                t += Duration::from_millis(100);
+                let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 28.0, ..at(1.0) }.clean(), t).unwrap();
+                assert_eq!(a["people"].as_array().unwrap().len(), 5);
+                hurt = a["hurt"].as_f64().unwrap();
+            }
+            assert!(hurt > 50.0, "{mode} {hurt}");
+            // she goes: so do they
+            for _ in 0..80 {
+                t += Duration::from_millis(100);
+                s.tick("aaa", Live { act: Some(Act { what: "leave".into(), ..Default::default() }), r: "lobby".into(), ..at(1.0) }.clean(), t);
+            }
+            assert!(s.players.values().all(|p| p.bot.is_none()), "{mode}");
+            assert!(s.tick("ai 3000000003", at(1.0), t).is_none());
+        }
+    }
+
+    #[test]
+    fn the_casual_game_has_two_even_teams() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for i in 1..=4 {
+            s.join(format!("p{i}"), Some(i), "P".into(), String::new(), t);
+        }
+        let on = |r: &str| Live { r: r.into(), ..at(1.0) }.clean();
+        let sides: Vec<u64> = (1..=4).map(|i| s.tick(&format!("p{i}"), on("field"), t).unwrap()["war"]["side"].as_u64().unwrap()).collect();
+        assert_eq!(sides, [0, 1, 0, 1]);
+        // the first hits a teammate (3) and an enemy (2): only the enemy feels it
+        s.tick("p1", Live { hits: vec![(2, 10.0), (3, 10.0)], slow: vec![2, 3], ..on("field") }, t);
+        let of = |s: &mut Stage, i: u32| s.tick(&format!("p{i}"), on("field"), t).unwrap();
+        assert_eq!((of(&mut s, 2)["hurt"].as_f64(), of(&mut s, 3)["hurt"].as_f64(), of(&mut s, 3)["slow"].as_u64()), (Some(10.0), Some(0.0), Some(0)));
+        // two of one team leave: nobody is moved in the middle of the battle; whoever comes back goes to the smaller team
+        s.tick("p2", on("lobby"), t);
+        s.tick("p4", on("lobby"), t);
+        assert_eq!((of(&mut s, 3)["war"]["side"].as_u64(), s.players["p2"].camp), (Some(0), None));
+        // the battle is won, and begins again: the teams are even
+        s.wars.get_mut("field").unwrap().won = Some((0, t));
+        let later = t + Duration::from_secs(30);
+        for p in s.players.values_mut() {
+            p.at = later;
+        }
+        let now: Vec<u64> = [1, 3].iter().map(|i| s.tick(&format!("p{i}"), on("field"), later).unwrap()["war"]["side"].as_u64().unwrap()).collect();
+        assert_eq!(now, [0, 1]);
+        s.tick("p2", on("field"), later);
+        assert_eq!(s.players["p2"].camp, Some(0));
     }
 
     #[test]
