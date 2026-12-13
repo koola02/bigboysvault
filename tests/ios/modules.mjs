@@ -1,0 +1,5 @@
+import { webkit } from 'playwright'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const T = { '.js': 'text/javascript', '.html': 'text/html' }, srv = http.createServer((q, s) => { const u = q.url.split('?')[0]; if (u === '/') { s.writeHead(200, { 'content-type': 'text/html' }); s.end('<script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>'); return; } fs.readFile('.' + u, (e, d) => { s.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(u)] || 'application/octet-stream' }); s.end(d); }); }).listen(3902);
+const b = await webkit.launch(), p = await b.newPage(); p.on('console', (m) => console.log('console', m.text())); p.on('pageerror', (e) => console.log('pageerror', e.message, e.stack)); await p.goto('http://127.0.0.1:3902/'); console.log(await b.version());
+for (const f of fs.readdirSync('static').filter((f) => /^draft-.*\.js$/.test(f) && !/draft-(game|fetch-worker|lobby-ui)\.js/.test(f))) console.log(f, await p.evaluate((f) => import(`/static/${f}`).then(() => 'ok', (e) => `FAILED ${e.name}: ${e.message} line ${e.line}:${e.column}`), f));
+await b.close(); srv.close();

@@ -1,0 +1,32 @@
+name: Phones
+on:
+  push:
+    branches: [ios-test]
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: mkdir -p out && cd tests/ios && npm init -y >/dev/null && npm i playwright@latest >/dev/null && npx playwright install webkit chromium
+      - name: Do the game's files load in Safari's engine?
+        run: node tests/ios/modules.mjs
+        continue-on-error: true
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "ios-${{ hashFiles('Cargo.lock') }}" }
+      - run: cargo build
+      - name: The game itself
+        run: |
+          export DATABASE=$PWD/t.db PORT=3900 ADMIN_TOKEN=only-for-this-test-run GEMINI_API_KEY=
+          ./target/debug/marcuru-rs > out/server.log 2>&1 &
+          node tests/ios/proxy.mjs &
+          for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:3901/arcade/draft-game && break; sleep 1; done
+          node tests/ios/game.mjs || true
+          bash tests/ios/simulator.sh || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out, path: out }
