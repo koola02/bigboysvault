@@ -46,7 +46,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   function counts() {
     if (!w) return; const [a, b] = teams(), k = JSON.stringify([w.score, w.kd, w.side]); if (k === listed) return; listed = k;
     const us = w.bases ? w.score[side()] : (a[0] || [])[4] || 0, em = w.bases ? w.score[foe()] : (a[0] || [])[5] || 0; score.children[0].textContent = us; score.children[2].textContent = em; score.setAttribute('aria-label', `Your Team ${us}, Enemy Team ${em}. Show All Scores`);
-    const row = (q, cls) => `<span class="${cls}${q[0] === w.me ? ' me' : ''}"><span class="vw-face" ${face(q[2])}></span><b>${q[4]}</b><i>/</i><b class="d">${q[5]}</b></span>`; list.innerHTML = `<span class="h"><span></span><b>K</b><i></i><b>D</b></span>${a.map((q) => row(q, 'us')).join('')}${b.map((q) => row(q, 'em')).join('')}`; if (!board.hidden) show(true);
+    const row = (q, cls) => `<span class="${cls}${q[0] === w.me ? ' me' : ''}"><span class="vw-face" ${face(q[2])}></span><b>${q[4]}</b><i>/</i><b class="d">${q[5]}</b><i>/</i><b class="d">${q[6]}</b></span>`; list.innerHTML = `<span class="h"><span></span><b>K</b><i></i><b>D</b><i></i><b>A</b></span>${a.map((q) => row(q, 'us')).join('')}${b.map((q) => row(q, 'em')).join('')}`; if (!board.hidden) show(true);
   }
   // ---------------------------------------------------------------- notices along the top, one after another
   const lines = []; let lineT = 0;
@@ -121,11 +121,11 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   // ---------------------------------------------------------------- each moment
   const num = (v) => Math.ceil(v).toLocaleString('en-US');
   function frame(dt, vw, vh) {
-    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over);
+    const v = view3d(); if (!w || !v) return; if (!guard) guard = v.guard(); stepLines(dt); stepGoing(dt); const hide = !on(); for (const e of [score, list]) if (e.hidden !== (place() === 'lobby')) e.hidden = place() === 'lobby'; root.classList.toggle('war', place() !== 'lobby'); root.classList.toggle('war-over', !!over); root.classList.toggle('war-slim', vw < 790);
     if (guard) guard.update(dt, hide ? null : { stairs: w.st.map((l) => l.map((q) => q / 1000)), see: [0, 1].map((b) => b !== side()), aim: w.aim.map((k) => (k == null || over ? null : () => at(k))) });
     for (let b = 0; b < 2; b++) for (let i = 0; i < 4; i++) {
       const m = marks[b][i], left = i === 3 ? w.f[b] : w.st[b][i], B = BASES[b], far = Math.hypot(P.x - B.x, P.y - B.y); let p = null; if (!hide && left > 0 && !over && far < 62) { const a = i === 3 ? 0 : ((STAIRS[B.id][i][0] + STAIRS[B.id][i][1]) / 2) * RAD, r = i === 3 ? 0 : 15.6; p = v.point(B.x + B.way * Math.cos(a) * r, i === 3 ? UPON + (far < 13 ? 3 : 5.6) : 4.6, B.y - B.way * Math.sin(a) * r); }
-      if (p && (p[0] < -0.06 || p[0] > 1.06)) p = null; if (m.hidden === !!p) m.hidden = !p; if (!p) continue; const s = Math.max(0.62, Math.min(1, 1.25 - far * 0.013)); m.style.transform = `translate(${(Math.max(70, Math.min(vw - 70, p[0] * vw))).toFixed(1)}px, ${(Math.max(i === 3 ? 0.2 : 0.29, Math.min(0.8, p[1])) * vh).toFixed(1)}px) translate(-50%, -100%) scale(${s.toFixed(2)})`;
+      if (p && (p[0] < -0.06 || p[0] > 1.06)) p = null; if (m.hidden === !!p) m.hidden = !p; if (!p) continue; const s = Math.max(0.62, Math.min(1, 1.25 - far * 0.013)), half = (i === 3 ? 98 : 59) * s; m.style.transform = `translate(${(Math.max((list.hidden ? 4 : list.offsetLeft + list.offsetWidth + 6) + half, Math.min(vw - 6 - half, p[0] * vw))).toFixed(1)}px, ${(Math.max(i === 3 ? 0.2 : 0.29, Math.min(0.8, p[1])) * vh).toFixed(1)}px) translate(-50%, -100%) scale(${s.toFixed(2)})`;
       if (m.was !== left) { m.was = left; m.children[1].firstChild.style.transform = `scaleX(${(left / FULL[i]).toFixed(4)})`; m.children[2].textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
     }
     if (over) { over.t += dt; if (film) film.t += dt; P.stun = Math.max(P.stun || 0, 0.15); if (over.t > 4.6 && !over.told) tell(); if (over.told) { const e = end.querySelector('.vw-go span b'); if (e) { const n = String(Math.max(0, Math.ceil(16 - over.t))); if (e.textContent !== n) e.textContent = n; } if (over.t > 5.2) film = film && over.t > 6.4 ? null : film; } }
