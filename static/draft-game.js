@@ -318,7 +318,14 @@
   // releasd, there should be no delay") let go, it attacks, at once; dragged first, it turns the camera, so the aim. Past its edge the turn keeps on
   // (release 149, the owner: "each button can be use to execute attack and toggle aim. No need to click super or second skill just to switch") the super and the
   // second skill do it too, each its own; `grip` is the button held just now
-  let powT = 0; const atk = { id: null, el: null, what: '', x: 0, y: 0, far: 0, px: 0, py: 0, dx: 0, dy: 0 }, SLACK = 6;
+  let powT = 0; const atk = { id: null, el: null, what: '', x: 0, y: 0, far: 0, px: 0, py: 0, dx: 0, dy: 0, no: false, k: 1 }, SLACK = 6;
+  // (the owner, 13 Dec 2026: "When press holding any attack button for may be aiming - dragging it upwards cancels it from being casted") while a button aims, a cross shows over it: dragged up to there and let go,
+  // nothing happens; dragged back down it is armed again. `up`: how far (points of the buttons' own measure), `back`: where it is armed again, `at`: where the cross is
+  const DROP = { up: 68, back: 58, at: 92 }, dropEl = el('div', 'dg-drop'); dropEl.hidden = true; dropEl.setAttribute('aria-hidden', 'true'); dropEl.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Cancel</span>'; root.append(dropEl);
+  function showDrop(on) {
+    const show = on && atk.id != null && atk.what !== 'look' && !atk.spent && atk.far >= SLACK; if (!show) { if (!dropEl.hidden) { dropEl.hidden = true; dropEl.classList.remove('on'); } return; }
+    if (dropEl.hidden) { dropEl.hidden = false; dropEl.style.setProperty('--k', `${atk.k}px`); } dropEl.style.left = `${atk.x}px`; dropEl.style.top = `${Math.max(34, atk.y - DROP.at * atk.k)}px`; if (dropEl.classList.contains('on') !== atk.no) { dropEl.classList.toggle('on', atk.no); if (atk.el) atk.el.classList.toggle('no', atk.no); hear('ui_tap', { vol: 0.5 }); }
+  }
   const ready1 = (what) => (what === 'power' ? powerIn <= 0 : what === 'skill' ? skillIn <= 0 && !!SKILLS[P.c.id] && !P.charge : true);
   // (release 164, the owner: "it shouldn't hit the front screen but whatever he's facing, apply the same logic for the rest of his moves") the samurai's
   // cuts go the way he faces (release 165, the owner: "still attacking the front of the screen when i'm rotating the camera using the attack joystick ... it releases
@@ -335,24 +342,24 @@
   function ask(what, long) { if (P.omni) { if (what === 'skill') stopOmni(); return; } if (what !== 'basic' && special(what, long)) return; if (!ready1(what) || (hopped && askFor > 0)) return; mode = what; askFor = 0.8; }
   function aims(el, what) {
     const leans = (x, y) => { el.style.setProperty('--ax', `${x.toFixed(1)}px`); el.style.setProperty('--ay', `${y.toFixed(1)}px`); el.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ''; };
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (what === 'skill' && P.omni) { stopOmni(); return; } if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); if (what === 'power') { clearTimeout(powT); powT = setTimeout(() => powerEl.classList.toggle('send', !!view3d && view3d.allOut() && view3d.canSend()), LONG); } Object.assign(atk, { t0: performance.now(), held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0 }); el.classList.add('on'); if (what === 'skill') { clearTimeout(pickT); pickT = picks() ? setTimeout(openPick, PICK.hold) : 0; } });
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (what === 'skill' && P.omni) { stopOmni(); return; } if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); if (what === 'power') { clearTimeout(powT); powT = setTimeout(() => powerEl.classList.toggle('send', !!view3d && view3d.allOut() && view3d.canSend()), LONG); } Object.assign(atk, { t0: performance.now(), held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0, no: false, k: (parseFloat(getComputedStyle(el).width) || 50) / (what === 'basic' || what === 'look' ? 80 : 50) }); el.classList.add('on'); if (what === 'skill') { clearTimeout(pickT); pickT = picks() ? setTimeout(openPick, PICK.hold) : 0; } });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== atk.id || atk.el !== el) return;
       const [qx, qy] = onDg(e.clientX, e.clientY), dx = qx - atk.px, dy = qy - atk.py; atk.px = qx; atk.py = qy; atk.dx = qx - atk.x; atk.dy = qy - atk.y; atk.far = Math.max(atk.far, Math.hypot(atk.dx, atk.dy));
       if (what === 'skill' && pickT) { if (atk.far < PICK.stray) return; clearTimeout(pickT); pickT = 0; }      // (moved off at once: it aims)
       if (what === 'skill' && picked) { const r = el.getBoundingClientRect(), [mx, my] = onDg(r.left + r.width / 2, r.top + r.height / 2); if (!pickAt(qx - mx, qy - my)) return; atk.x = qx; atk.y = qy; atk.dx = atk.dy = 0; return; }
       if (atk.far < SLACK) return;
-      el.classList.remove('on'); el.classList.add('aim'); if (view3d) view3d.look(dx, dy);
+      el.classList.remove('on'); el.classList.add('aim'); atk.no = what !== 'look' && !atk.spent && -atk.dy > (atk.no ? DROP.back : DROP.up) * atk.k && Math.abs(atk.dx) < -atk.dy; showDrop(true); if (view3d && !atk.no) view3d.look(dx, dy);
       const d = Math.hypot(atk.dx, atk.dy) || 1, m = Math.min(16, d * 0.35) / d; leans(atk.dx * m, atk.dy * m);
     });
-    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; atk.id = null; atk.el = null; atk.what = ''; el.classList.remove('on', 'aim'); leans(0, 0); if (what === 'power') { clearTimeout(powT); powerEl.classList.remove('send'); } const chose = what === 'skill' && !!picked; if (what === 'skill') shutPick(); if (e.type === 'pointerup' && !atk.spent && what !== 'look') { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else { if (what !== 'basic') dragged = !chose && atk.far >= SLACK; ask(what, atk.far >= SLACK || performance.now() - atk.t0 > LONG); } stepAttack(0); } };
+    const up = (e) => { if (e.pointerId !== atk.id || atk.el !== el) return; const no = atk.no; atk.no = false; atk.id = null; atk.el = null; atk.what = ''; showDrop(false); el.classList.remove('on', 'aim', 'no'); leans(0, 0); if (what === 'power') { clearTimeout(powT); powerEl.classList.remove('send'); } const chose = what === 'skill' && !!picked; if (what === 'skill') shutPick(); if (no) { askFor = letGo = 0; dragged = false; stepAttack(0); } else if (e.type === 'pointerup' && !atk.spent && what !== 'look') { if (what === 'basic' && cuts && (P.poise || (atk.held >= HOLD && atk.far < STILL))) letGo = 0.6; else { if (what !== 'basic') dragged = !chose && atk.far >= SLACK; ask(what, atk.far >= SLACK || performance.now() - atk.t0 > LONG); } stepAttack(0); } };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
     el.addEventListener('click', (e) => { if (e.detail === 0 && what !== 'look') { dragged = false; ask(what); } });
   }
   // (release 170, the owner: "add a button where basic attack is sitting and it will serve as the controller for the camera") the lobby's: held and dragged, it turns the view
   const lookEl = $('dgLook'); aims(lookEl, 'look'); lookEl.addEventListener('contextmenu', (e) => e.preventDefault()); lookEl.addEventListener('touchend', (e) => { if (e.cancelable && !zoomed()) e.preventDefault(); }, { passive: false });
   aims(atkEl, 'basic'); aims(powerEl, 'power'); aims(skillEl, 'skill');
-  function stepAim(dt) { if (atk.id == null || !view3d || atk.far < SLACK || (atk.what === 'skill' && (picked || pickT))) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
+  function stepAim(dt) { if (atk.spent && !dropEl.hidden) { atk.no = false; showDrop(false); } if (atk.id == null || atk.no || !view3d || atk.far < SLACK || (atk.what === 'skill' && (picked || pickT))) return; const d = Math.hypot(atk.dx, atk.dy), over = Math.min(1, (d - 46) / 40); if (over > 0) view3d.look((atk.dx / d) * over * 260 * dt, (atk.dy / d) * over * 150 * dt); }
   // each moment: whoever attacks can walk, run and jump on at once (release 120), and attack in the air (release 121)
   function stepAttack(dt) {
     stepAim(dt); stepVolt(dt);
@@ -774,7 +781,7 @@
     // the mark everything flies at, while something that flies is in hand
     opt.hands = padId != null || atk.id != null; const holds = atk.id != null && ready1(atk.what) ? atk.what : ''; opt.leap = P.c.id === 'felis' && (holds === 'skill' || (mode === 'skill' && askFor > 0));
     opt.part = holds === 'power' || (mode === 'power' && askFor > 0) || (P.c.id === 'ray' && hot()) ? 'power' : holds === 'skill' || (mode === 'skill' && askFor > 0) || P.orbs || (view3d && view3d.lasing()) ? 'second' : 'basic';      // whose distance the mark goes by
-    opt.aiming = armed && !worldLoading && $('dgMenu').hidden && (holds === 'power' || !!FLIES[P.c.id]);
+    opt.aiming = armed && !atk.no && !worldLoading && $('dgMenu').hidden && (holds === 'power' || !!FLIES[P.c.id]);
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('pal', view3d.onPal()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
   // a name over somebody's head, unless they are too far off or out of sight
@@ -840,5 +847,5 @@
   import('/static/draft-lobby-ui.js?v=4').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
-  window.__dg = { go, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();
