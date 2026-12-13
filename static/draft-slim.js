@@ -28,8 +28,10 @@ export function createSlim({ THREE, light = 0 }) {
   // ... and back again
   const coming = new Map(), OPEN = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   async function unpack(way) {
+    // (how big it is is known from the first time: unpacked and made smaller in one go, beside the game, not in it)
+    if (way.w) { try { const c = await createImageBitmap(way.blob, { ...OPEN, resizeWidth: way.w, resizeHeight: way.h, resizeQuality: 'high' }); c.way = way; return c; } catch (_) { way.w = 0; } }
     const b = await createImageBitmap(way.blob, OPEN); let c = b;
-    if (way.k < 1 && Math.max(b.width, b.height) > 512) { try { c = await createImageBitmap(b, { ...OPEN, resizeWidth: Math.max(1, Math.round(b.width * way.k)), resizeHeight: Math.max(1, Math.round(b.height * way.k)), resizeQuality: 'high' }); b.close(); } catch (_) { c = b; } } c.way = way; return c;
+    if (way.k < 1 && Math.max(b.width, b.height) > 512) { try { c = await createImageBitmap(b, { ...OPEN, resizeWidth: Math.max(1, Math.round(b.width * way.k)), resizeHeight: Math.max(1, Math.round(b.height * way.k)), resizeQuality: 'high' }); b.close(); way.w = c.width; way.h = c.height; } catch (_) { c = b; } } c.way = way; return c;
   }
   const image = (way) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(way.most ? smaller(i, way.most) : i); i.onerror = no; i.src = way.src; });
   function back(s) {

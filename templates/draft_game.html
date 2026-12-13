@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/static/draft-level.css?v=201">
 <link rel="stylesheet" href="/static/draft-war.css?v=204">
 <link rel="stylesheet" href="/static/draft-surrender.css?v=201">
-<link rel="stylesheet" href="/static/draft-lobby.css?v=212">
+<link rel="stylesheet" href="/static/draft-lobby.css?v=213">
 <script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
 </head>
 <body>
@@ -19,6 +19,8 @@
     release 67): static/draft-game.js (controls, world, people) and static/draft-3d.js (the 3D World)). -#}
 <div class="dg" id="dg" data-lib="{{ data }}" data-files="{{ files }}"{% if admin %} data-admin{% endif %}>
   <div class="dg-3d" id="dg3d"></div>
+  {#- the loading screen, there before anything else is (static/draft-boot.js) -#}
+  <div class="dg-boot" id="dgBoot" role="status"><h1 class="dg-bt-h">Vault War</h1><div class="dg-bt-c" aria-hidden="true"></div><div class="dg-bt-l"><p>Loading</p><b>0%</b></div><i role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><u></u></i><small></small><button type="button" hidden>Play Now, Download The Rest Later</button></div>
 
   <div class="dg-top">
     <a class="dg-pill" href="/arcade" aria-label="Back To Arcade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
