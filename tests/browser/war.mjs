@@ -36,9 +36,10 @@ try {
   for (const c of who) {
     await E(() => { window.later += 90000; });
     await E((c) => { const q = __dg.CHARS.find((x) => x.id === c); __dg.pickChar(q); }, c); await p.waitForFunction((c) => { const q = __dg.view3d.person(); return q && q.c.id === c && q.done && !document.getElementById('dgAttack').hidden; }, { timeout: 60000 }, c).catch(() => {}); await sleep(900);
-    const did = {}; for (const [n, btn, wait] of [['basic', 'dgAttack', 2600], ['second', 'dgSkill', 4200], ['super', 'dgPower', 5200]]) {
-      await E(() => { to(18.4, 304.7); }); await sleep(250); const x0 = (await I()).st[1][1]; const box = await E((b) => { const e = document.getElementById(b), r = e.getBoundingClientRect(); return e.hidden || !r.width ? null : [r.x + r.width / 2, r.y + r.height / 2]; }, btn); if (!box) { did[n] = '-'; continue; }
-      for (let k = 0; k < (n === 'basic' ? 3 : 1); k++) { await p.mouse.move(...box); await p.mouse.down(); await sleep(260); await p.mouse.up(); await sleep(n === 'basic' ? 500 : 0); } await sleep(wait); did[n] = +(x0 - (await I()).st[1][1]).toFixed(1);
+    const at = who.indexOf(c) < 4 ? 304.7 : 2, part = at === 2 ? 2 : 1; const did = {}; for (const [n, btn, wait] of [['basic', 'dgAttack', 2600], ['second', 'dgSkill', 4200], ['super', 'dgPower', 5200]]) {
+      await E((a) => { to(18.4, a); }, at); await sleep(250); const x0 = (await I()).st[1][part]; const box = await E((b) => { const e = document.getElementById(b), r = e.getBoundingClientRect(); return e.hidden || !r.width ? null : [r.x + r.width / 2, r.y + r.height / 2]; }, btn); if (!box) { did[n] = '-'; continue; }
+      for (let k = 0; k < (n === 'basic' ? 3 : 1); k++) { await p.mouse.move(...box); await p.mouse.down(); await sleep(260); await p.mouse.up(); await sleep(n === 'basic' ? 500 : 0); } if (c === 'ray' && n !== 'basic') { const q = await E(() => { const r = document.getElementById('dgAttack').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await sleep(900); for (let k = 0; k < 2; k++) { await p.mouse.move(...q); await p.mouse.down(); await sleep(n === 'super' ? 1500 : 200); await p.mouse.up(); await sleep(700); } }      // (his are charged, then let go with Attack)
+      await sleep(wait); did[n] = +(x0 - (await I()).st[1][part]).toFixed(1);
     }
     say(did.basic > 0 && (did.second > 0 || did.super > 0 || c === 'yuna'), `${c} strikes the shield`, JSON.stringify(did));
   }

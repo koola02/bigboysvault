@@ -47,6 +47,8 @@ pub struct Count {
     pub kills: u32,
     pub deaths: u32,
     pub assists: u32,
+    /// How hard it has struck, people and bases together.
+    pub dealt: f64,
 }
 
 pub struct War {
@@ -133,12 +135,17 @@ impl War {
         } else {
             return;
         }
+        self.counts.entry(by.k).or_default().dealt += d;
         let w = &mut self.blows[b][i];
         *w = (w.0.wrapping_add(1), by.k);
     }
 
     /// `by` has hurt `who`: remembered, for when they fall.
-    pub fn hurt(&mut self, by: u32, who: u32, now: Instant) {
+    pub fn hurt(&mut self, by: u32, who: u32, d: f64, now: Instant) {
+        if self.won.is_some() {
+            return;
+        }
+        self.counts.entry(by).or_default().dealt += d;
         let l = self.hurts.entry(who).or_default();
         l.retain(|x| x.0 != by && now.saturating_duration_since(x.1) < PART);
         l.push((by, now));
@@ -146,6 +153,9 @@ impl War {
 
     /// `who` has beaten `n` of those who aren't players (the practice enemy, a titan).
     pub fn beat(&mut self, who: &One, n: u32) {
+        if self.won.is_some() {
+            return;
+        }
         self.counts.entry(who.k).or_default().kills += n;
         self.score[usize::from(who.side.min(1))] += n;
     }
@@ -307,9 +317,9 @@ mod tests {
         let mut w = War::new(0, true);
         let mut v = one(3, 1, (0.0, 0.0));
         let (a, b) = (one(1, 0, (0.0, 0.0)), one(2, 0, (0.0, 0.0)));
-        w.hurt(1, 3, t);
-        w.hurt(2, 3, t);
-        w.hurt(1, 3, t);
+        w.hurt(1, 3, 5.0, t);
+        w.hurt(2, 3, 5.0, t);
+        w.hurt(1, 3, 5.0, t);
         v.alive = false;
         for _ in 0..3 {
             w.step(&[a.clone(), b.clone(), v.clone()], false, t);
@@ -319,7 +329,7 @@ mod tests {
         // long after the last blow nobody had a part in it; it still counts for the other side
         v.alive = true;
         w.step(std::slice::from_ref(&v), false, t);
-        w.hurt(2, 3, t);
+        w.hurt(2, 3, 5.0, t);
         v.alive = false;
         w.step(&[a, b, v], false, t + Duration::from_secs(30));
         assert_eq!((c(&w, 2).0, c(&w, 3).1, w.score), (0, 2, [2, 0]));
