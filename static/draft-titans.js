@@ -15,7 +15,7 @@ const KIND = [
   { id: 'longhair', name: 'Long-Haired', den: [60, 28], wide: 0.75, harm: { attack1: 18, attack2: 22, attack3: 20, attack4: 27, attack5: 18, attack6: 24, attack7: 18 } },
   // (`pace`: the owner, 13 Dec 2026, night: "that tall titan should be 30% slower as he has big steps": his legs, not his blows; `from`: "make that tall titan appear on 10 min mark": from which ten minutes of the battle on there is one)
   // (the owner, 13 Dec 2026: "he's tall titan 3x the height of other titan. His running is scary, like how other jolly looking titans run") `big`: how many times the others' height; he is played just as his moves were made
-  { id: 'smiling', name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, pace: 0.7, from: 1, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
+  { id: 'smiling', name: 'Smiling', den: [82, 84], wide: 2.2, big: 3, pace: 0.7, from: 1, room: 14, stop: 2.4, see: 58, near: 24, tough: 0.5, harm: { attack1: 34, attack2: 40, attack3: 30, attack4: 36, attack5: 34, attack6: 46, attack7: 32 } },
 ].filter((k) => !k.soon);      // (harm: the whole attack; one with two or three blows shares it among them; stop: so near its body comes to you, never through you)
 // SEE: in plain sight from here it has seen you; NEAR: here it knows of you behind a tree too; LOSE, LEASH: so far from you, or from its den, it gives up.
 const SEE = 26, NEAR = 11, LOSE = 46, LEASH = 55, STEP = 0.75, TWICE = 2, TOUGH = 0.34 / TWICE, HIGH = 1.1;      // (TOUGH: how much of a blow reaches its hundred of health; HIGH: jump this high and the ground blows miss)
@@ -27,9 +27,10 @@ const MARK = 600, MIGHT = [0.8, 1, 1.5], APART = 62, OFF = 62;
 const dice = (n) => () => { n = (n + 0x6d2b79f5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const levelAt = (secs) => Math.min(MIGHT.length, 1 + Math.floor(Math.max(0, secs) / MARK));
 // `n` places for the battle `seed`, for the `mark`-th ten minutes of it, on the land from (x0, y0) to (x1, y1), clear of `bases` ([x, y]): as far apart as asked if there is room, else as far as there is
-export function homes(seed, mark, n, W, bases) {
+// (`more`: how many squares more one of them wants round it, by its number: the tall one)
+export function homes(seed, mark, n, W, bases, more = []) {
   const roll = dice(seed * 31 + mark * 7919), at = (a, b) => a + roll() * (b - a), out = [], d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-  for (let i = 0; i < n; i++) { let best = null, far = -1; for (let k = 0; k < 90; k++) { const p = [at(W.x0 + 14, W.x1 - 14), at(W.y0 + 14, W.y1 - 14)], m = Math.min(1, ...bases.map((b) => d(p, b) / OFF), ...out.map((q) => d(p, q) / APART)); if (m > far) { far = m; best = p; } if (m >= 1) break; } out.push(best); }
+  for (let i = 0; i < n; i++) { let best = null, far = -1; for (let k = 0; k < 90; k++) { const p = [at(W.x0 + 14, W.x1 - 14), at(W.y0 + 14, W.y1 - 14)], m = Math.min(1, ...bases.map((b) => d(p, b) / (OFF + (more[i] || 0))), ...out.map((q, j) => d(p, q) / (APART + Math.max(more[i] || 0, more[j] || 0)))); if (m > far) { far = m; best = p; } if (m >= 1) break; } out.push(best); }
   return out;
 }
 
@@ -46,7 +47,7 @@ export function createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo,
   function den(x, y) { let best = [x, y], at = level(x, y); for (let r = 2; r < 14 && at > 0.25; r += 1.5) for (let k = 0; k < 14; k++) { const a = k * 0.449 + r, X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r, l = level(X, Y) + r * 0.01; if (l < at) { at = l; best = [X, Y]; } } return best; }
   // ---------------------------------------------------------------- the battle's clock and number, as the server last said; and where each of them lives at this time of it
   const life = { secs: 0, at: performance.now(), seed: 0, bases: [] }, clock = () => life.secs + (performance.now() - life.at) / 1000, might = () => MIGHT[levelAt(clock()) - 1];
-  const homeOf = (n, mark) => { const l = life.seed ? homes(life.seed, mark, KIND.length, W, life.bases) : null; return l ? den(...l[n]) : null; };
+  const homeOf = (n, mark) => { const l = life.seed ? homes(life.seed, mark, KIND.length, W, life.bases, KIND.map((K) => K.room || 0)) : null; return l ? den(...l[n]) : null; };
   // The same for everybody in the battle (the owner, 13 Dec 2026: "Only the last hitter" gets a titan's XP; src/draft_titan.rs): its health is the server's. One player's game leads each of them (`mine`: the one it is after) and
   // works out what it does, and the others show the same (`follow`); a blow on it goes to the server, and to its lead. Without the server (`on` false) each game has its own, as before
   const together = { on: false, alone: false, me: 0 }, wire = () => ({ mine: true, known: false, claim: 0, ask: false, w: null, out: [], owed: 0, heard: 0, born: 0 }), led = (q) => !together.on || q.wire.mine;
