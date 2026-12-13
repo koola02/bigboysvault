@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [b3d3dea, phone-lab]
+        ref: [phone-lab]
         d: [iPhone, iPad]
     runs-on: macos-latest
     timeout-minutes: 45
