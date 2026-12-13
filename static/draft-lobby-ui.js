@@ -109,26 +109,6 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     const side = (t) => { const l = g.mem.filter((x) => x.t === t).sort((a, b) => g.order.indexOf(a.k) - g.order.indexOf(b.k)); return `<section class="dl-holo ${t ? 'red' : 'blu'} n${l.length}">${cs(l)}</section>`; };
     return `<main class="dl-versus ${M[1] ? '' : 'all'}"><h1>${M[0]}</h1>${M[1] ? `${side(0)}<i class="dl-vsm">VS</i>${side(1)}` : `<section class="dl-holo blu nall">${cs(g.mem)}</section>`}<footer><b>LOADING</b><u><i></i></u></footer></main>`;
   }
-  // ---------------------------------------------------------------- in the battle: each side's kills, the clock, and who has just beaten whom
-  const board = el('<div class="dl-board" hidden><div class="sc"><b class="blu"></b><span><i></i><small></small></span><b class="red"></b></div><p></p></div>'); root.append(board); let fed = 0, feedT = 0;
-  const time = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-  function count(g) {
-    const f = g && g.fight, on = !!f && /^m/.test(place()) && !screen && !f.over; board.hidden = !on; if (!on) return; const sides = MODES[g.mode][1] > 0, q = (s) => board.querySelector(s), put = (e, t) => { if (e.textContent !== t) e.textContent = t; }, mine = sideOf(g, news.k), my = f.tally.find((x) => x[0] === news.k);
-    put(q('.blu'), String(sides ? f.score[0] : my ? my[4] : 0)); put(q('.red'), sides ? String(f.score[1]) : String(Math.max(0, ...f.tally.filter((x) => x[0] !== news.k).map((x) => x[4])))); put(q('i'), time(f.time)); put(q('small'), `FIRST TO ${f.goal}`); q('.blu').classList.toggle('me', !sides || mine === 0); q('.red').classList.toggle('me', sides && mine === 1); q('i').classList.toggle('hot', f.time <= 30);
-    const l = f.feed[f.feed.length - 1]; if (l && l[0] !== fed) { fed = l[0]; const who = (k) => { const x = f.tally.find((t) => t[0] === k); return `<b class="${x && x[3] && sides ? 'red' : 'blu'}">${esc(x ? x[1] : 'Player')}</b>`; }; q('p').innerHTML = `${who(l[1])} Defeated ${who(l[2])}`; q('p').classList.add('on'); clearTimeout(feedT); feedT = setTimeout(() => q('p').classList.remove('on'), 3200); }
-  }
-  // ---------------------------------------------------------------- how it ended (the owner, 13 Dec 2026: "create a victory and loss match result for after the game or when the game ends. With kill counts and kda and mvp"): counted by the server (src/draft_live.rs, Fight)
-  let ended = null, told = '', after = 0;
-  const kda = (x) => ((x[4] + x[6]) / Math.max(1, x[5])).toFixed(1);
-  function result() {
-    const g = ended; if (!g) return ''; const M = MODES[g.mode] || MODES['1v1'], f = g.fight, sides = M[1] > 0, mine = f.tally.find((x) => x[0] === news.k), best = f.tally.find((x) => x[0] === f.over.mvp), won = sides ? (f.over.win < 0 ? 0 : mine && f.over.win === mine[3] ? 1 : -1) : f.over.mvp === news.k ? 1 : -1;
-    const row = (x) => `<tr class="${x[0] === news.k ? 'me' : ''}"><th><span>${face(byId(x[2]))}</span><div><b>${esc(x[1] || 'Player')}</b><small>${esc(byId(x[2]).name)}</small></div>${x[0] === f.over.mvp ? `<em>${CROWN}MVP</em>` : ''}</th><td>${x[4]}</td><td>${x[5]}</td><td>${x[6]}</td><td>${kda(x)}</td><td>${x[7]}</td></tr>`;
-    const list = (l, cls, title, n) => `<section class="dl-tab ${cls}"><h3><b>${title}</b>${n == null ? '' : `<span>${n}</span>`}</h3><table><thead><tr><th></th><td>Kills</td><td>Deaths</td><td>Assists</td><td>KDA</td><td>Damage</td></tr></thead><tbody>${l.sort((a, b) => b[4] - a[4] || b[6] - a[6] || a[5] - b[5]).map(row).join('')}</tbody></table></section>`;
-    const tabs2 = sides ? [0, 1].map((t) => list(f.tally.filter((x) => x[3] === t), t ? 'red' : 'blu', mine && mine[3] === t ? 'YOUR TEAM' : 'ENEMY TEAM', f.score[t])).sort((a) => (/YOUR/.test(a) ? -1 : 1)).join('') : list([...f.tally], 'blu', 'PLAYERS');
-    return `<main class="dl-result ${won > 0 ? 'won' : won < 0 ? 'lost' : 'even'} n${Math.max(f.tally.filter((x) => !x[3]).length, f.tally.filter((x) => x[3]).length)}"><header><h1>${won > 0 ? 'VICTORY' : won < 0 ? 'DEFEAT' : 'DRAW'}</h1>${sides ? `<p><b class="blu">${f.score[0]}</b><i>-</i><b class="red">${f.score[1]}</b></p>` : ''}</header>
-      <div class="dl-out">${best ? `<aside><h2>${CROWN}MVP</h2>${card(byId(best[2]), best[1] || 'Player')}<p>${best[4]} / ${best[5]} / ${best[6]}</p></aside>` : ''}<div class="dl-tabs2">${tabs2}</div></div><button type="button" class="dl-gold" data-home>BACK TO LOBBY</button></main>`;
-  }
-  function home() { if (screen !== 'result') return; after = ended ? ended.n : 0; shut(); go('lobby'); }
   async function toBattle(g, to) {
     heading = true; shown = g; ends = performance.now() + g.left * 1000; open('versus');
     try { await go(to); } catch (err) { console.error(err); } heading = false; if (place() !== to) { shut(); tell('The Battle Didn\'t Load'); }
@@ -139,9 +119,8 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   }
   const clock = () => Math.max(0, Math.ceil((ends - performance.now()) / 1000)), said = () => { const n = clock(); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
   setInterval(() => { const c = screen === 'pick' && win.querySelector('.dl-clock'); if (c) { c.textContent = said(); c.classList.toggle('hot', clock() <= 10); }
-    if (screen === 'versus') { const left = (ends - performance.now()) / 1000, bar = win.querySelector('.dl-versus u i'); if (bar) bar.style.transform = `scaleX(${Math.min(heading ? 0.94 : 1, Math.max(0.03, 1 - left / 10)).toFixed(3)})`; if (left <= 0 && !heading) shut(); }
-    if (screen === 'result') { const b = win.querySelector('[data-home]'), n = clock(); if (b) b.textContent = `BACK TO LOBBY ${n}`; if (n <= 0) home(); } }, 200);
-  const SCREENS = { games, chars, match, pick, mine, versus, result };
+    if (screen === 'versus') { const left = (ends - performance.now()) / 1000, bar = win.querySelector('.dl-versus u i'); if (bar) bar.style.transform = `scaleX(${Math.min(heading ? 0.94 : 1, Math.max(0.03, 1 - left / 10)).toFixed(3)})`; if (left <= 0 && !heading) shut(); } }, 200);
+  const SCREENS = { games, chars, match, pick, mine, versus };
   function draw() {
     const was = win.querySelector('.dl-list'), top = was ? was.scrollTop : 0; win.className = `dl s-${screen} ${dims[1] > dims[0] ? 'tall' : ''}`; win.innerHTML = SCREENS[screen](); const l = win.querySelector('.dl-list'); if (l) l.scrollTop = top; live();
   }
@@ -157,8 +136,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   function leave() { const g = news.game; if (g) done.add(g.n); making = ''; act({ do: 'leave' }); }
   function make(mode) { making = mode; act({ do: 'make', mode }); open('match'); }
   win.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-make],[data-six],[data-locked],[data-close],[data-leave],[data-tab],[data-look],[data-confirm],[data-set],[data-team],[data-invite],[data-start],[data-settings],[data-photo],[data-name],[data-unname],[data-own],[data-take],[data-home]'); if (!b) { return; } const d = b.dataset;
-    if ('home' in d) { home(); return; }
+    const b = e.target.closest('[data-make],[data-six],[data-locked],[data-close],[data-leave],[data-tab],[data-look],[data-confirm],[data-set],[data-team],[data-invite],[data-start],[data-settings],[data-photo],[data-name],[data-unname],[data-own],[data-take]'); if (!b) { return; } const d = b.dataset;
     if ('photo' in d) { if (!busy) win.querySelector('.dl-pic input').click(); return; } if ('name' in d) { naming = true; typed = null; wrong = ''; draw(); const q = win.querySelector('.dl-nm input'); q.focus({ preventScroll: true }); q.select(); return; } if ('unname' in d) { naming = false; wrong = ''; draw(); return; }
     if ('own' in d) { open('chars'); look = byId(d.own); draw(); return; }
     if ('make' in d) make(d.make); else if ('six' in d) { open6 = !open6; draw(); } else if ('locked' in d) tell('Ranked Is Locked'); else if ('close' in d) shut(); else if ('settings' in d) { shut(); settings(); }
@@ -188,14 +166,12 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     chat.querySelector('.dl-chat-top span').textContent = `${news.on} Online`;
     { const my = g && g.picks && has(g, news.k); if (my && me().id !== my) { look = null; pickChar(byId(my)); } }      // (theirs from now on, also if their time ran out)
     if (g && g.pick != null && !g.began) ends = Math.abs(ends - performance.now() - g.pick * 1000) > 1500 ? performance.now() + g.pick * 1000 : ends;
-    if (g && !g.began && after) { if (after === g.n && place() === 'lobby' && !screen) { after = 0; open('match'); } else if (after !== g.n) after = 0; }      // (the same people, for another one)
-    count(g); if (g && g.began && g.fight && g.fight.over) { const id = `${g.n}:${g.fight.tally.map((x) => x.slice(4, 8)).join()}`; if (told !== id && (/^m/.test(place()) || heading)) { if (heading) return; told = id; ended = g; ends = performance.now() + 30000; open('result'); } return; }
     if (g && g.began) { if (screen === 'pick' && look && look !== me()) pickChar(look);      // (the time ran out: whoever they were looking at)
       const to = g.mode === 'casual' ? 'field' : `m${g.n}`; if (place() !== to) { if (heading) return; if (g.phase === 'load') toBattle(g, to); else { shut(); go(to); } } else if (g.mode === 'casual') { done.add(g.n); act({ do: 'leave' }); } return; }
     if (/^m/.test(place()) && !g) { if (++lost > 4) { lost = 0; go('lobby'); tell('The Match Is Over'); } } else lost = 0;      // (the phone was put away a while: the match went on without them)
     if (g && g.pick != null && screen !== 'pick') open('pick'); else if (g && g.pick == null && screen === 'pick') { open('match'); tell('Not Enough Players'); }
     if ((screen === 'match' || screen === 'pick') && !g) { if (!making) { open6 = false; open('games'); if (old.game) tell('The Match Lobby Closed'); } else if (++quiet > 12) { quiet = 0; making = ''; } } else quiet = 0;
-    const now = JSON.stringify([news.on, news.k, news.game && { ...news.game, pick: 0, left: 0, fight: 0 }, news.all, news.name]); if (screen === 'mine') { const o = win.querySelector('.dl-live'); if (o) o.textContent = `${news.on} ONLINE`; } else if (screen && screen !== 'versus' && screen !== 'result' && now !== saw && !win.querySelector('button:active')) draw(); saw = now;
+    const now = JSON.stringify([news.on, news.k, news.game && { ...news.game, pick: 0, left: 0 }, news.all, news.name]); if (screen === 'mine') { const o = win.querySelector('.dl-live'); if (o) o.textContent = `${news.on} ONLINE`; } else if (screen && screen !== 'versus' && now !== saw && !win.querySelector('button:active')) draw(); saw = now;
   }
   // ---------------------------------------------------------------- the public chat
   const cb = chat.querySelector('.dl-chat-b'), cin = chat.querySelector('.dl-chat-in'), list = chat.querySelector('.dl-chat-list'), form = chat.querySelector('form'), input = chat.querySelector('input'), badge = cb.querySelector('em'); let unread = 0, openChat = false, first = true;
@@ -213,7 +189,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   let touch = false;
   function resize(w, h, coarse) { dims = [w, h]; touch = coarse; root.style.setProperty('--u', `${(h > w ? w / 800 : Math.min(h / 640, w / 1380)).toFixed(4)}px`); if (screen) win.classList.toggle('tall', h > w); chat.classList.toggle('short', h <= 480); }
   return {
-    open, game: () => news.game, close: () => { if (screen === 'versus') return; if (screen === 'result') { home(); return; } if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { if (g.fight) { ended = g; ends = performance.now() + 30000; open('result'); return; } shown = g; heading = true; ends = performance.now() + 10000; open('versus'); setTimeout(() => { heading = false; }, 9000); },      // (peek: to look at the loading screen by itself)
+    open, close: () => { if (screen === 'versus') return; if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { shown = g; heading = true; ends = performance.now() + 10000; open('versus'); setTimeout(() => { heading = false; }, 9000); },      // (peek: to look at the loading screen by itself)
     isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
     // on the same side in a match's battle: 'mate', 'foe', or neither
     side(k) { const g = news.game; if (!g || !g.began || !/^m/.test(place())) return ''; const a = g.mem.find((x) => x.k === news.k), b = g.mem.find((x) => x.k === k); return !a || !b ? '' : MODES[g.mode][1] && a.t === b.t ? 'mate' : 'foe'; },
