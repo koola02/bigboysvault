@@ -52,7 +52,7 @@ export function createGrass({ THREE, scene, ground, maxAniso, hole }) {
   // the pieces round the player, not those well behind the camera; worked out again only on stepping into another piece or turning
   function update(p, yaw, more = []) {
     const e = p && p.e; if (!on || !e) return;
-    [p, ...more].slice(0, SH).forEach((q, i) => { const up = q.e.z || 0; u.uSh.value[i].set(q.e.x, q.e.y, q.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
+    [p, ...more].slice(0, SH).forEach((q, i) => { const up = q.e.z || 0; u.uSh.value[i].set(q.lieAt ? q.lieAt[0] : q.e.x, q.lieAt ? q.lieAt[1] : q.e.y, q.size * ((q.lieAt ? q.lieAt[2] : 0.28) - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
     for (let i = 1 + more.length; i < SH; i++) u.uSh.value[i].w = 0;
     u.uEye.value.set(e.x, e.y); disc.position.set(e.x, 0, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
     const ci = Math.floor((HOME[0] - e.x) / T + 0.46), cj = Math.floor((e.y - HOME[1]) / T + 0.5), turn = Math.round(yaw / 0.3), key = `${ci},${cj},${turn}`;

@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=31';
 import { createTitans } from '/static/draft-titans.js?v=2';
 import { createFalls } from '/static/draft-falls.js?v=1';
-import { createGrass } from '/static/draft-grass.js?v=4';
-import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
+import { createGrass } from '/static/draft-grass.js?v=5';
+import { createRocky, bd, BD } from '/static/draft-rocky.js?v=6';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=10';      // (release 137)
 import { createSkill, longAim, REAP, LASER } from '/static/draft-skill.js?v=10';      // (release 141)
 import { createPower } from '/static/draft-power.js?v=8';

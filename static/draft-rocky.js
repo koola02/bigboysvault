@@ -86,7 +86,7 @@ export function createRocky({ THREE, scene, ground, maxAniso }) {
   }
   function update(p, yaw, more = []) {
     const e = p && p.e; if (!on || !e) return;
-    [p, ...more].slice(0, SH).forEach((q, i) => { const g = height(q.e.x, q.e.y), up = Math.max(0, q.e.other ? (q.e.z || 0) - g : q.e.z || 0); u.uFt.value[i] = g; u.uSh.value[i].set(q.e.x, q.e.y, q.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
+    [p, ...more].slice(0, SH).forEach((q, i) => { const g = height(q.e.x, q.e.y), up = Math.max(0, q.e.other ? (q.e.z || 0) - g : q.e.z || 0); u.uFt.value[i] = g; u.uSh.value[i].set(q.lieAt ? q.lieAt[0] : q.e.x, q.lieAt ? q.lieAt[1] : q.e.y, q.size * ((q.lieAt ? q.lieAt[2] : 0.28) - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); });
     for (let i = 1 + more.length; i < SH; i++) u.uSh.value[i].w = 0;
     u.uEye.value.set(e.x, e.y); u.uFwd.value.set(-Math.sin(yaw), -Math.cos(yaw));
   }
