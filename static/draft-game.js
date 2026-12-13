@@ -591,18 +591,18 @@
   const adjusting = () => ADJ ? Promise.resolve(ADJ) : import('/static/draft-adjust.js?v=201').then((m) => (ADJ = m));
   // the list of characters; `back`: the one just edited, so the list comes back where it was
   function showChars(back) {
-    editing = null; $('dgMenu').classList.remove('editing');
+    editing = null; $('dgMenu').classList.remove('editing'); $('dgMenuT').textContent = 'Menu';
     const ch = $('dgChars'); ch.textContent = '';
     const grid = el('div', 'dg-grid'); CHARS.forEach((c) => grid.append(charCard(c))); ch.append(el('h2', 'dg-kind', 'Characters'), grid);
     const found = () => { const b = back && [...ch.querySelectorAll('.dg-card')].find((x) => x.dataset.id === back.id);
     if (b) { b.scrollIntoView({ block: 'center' }); b.focus({ preventScroll: true }); } }; found();
-    adjusting().then((m) => { if (editing || !grid.isConnected || ch.querySelector('[data-id="base"]')) return; ch.append(...m.cards(el, (S) => { editing = S; $('dgMenu').classList.add('editing'); m.sheet(el, S, ch, () => showChars(S)); })); if (back && !CHARS.includes(back)) found(); }).catch((err) => console.error(err));
+    adjusting().then((m) => { if (editing || !grid.isConnected || ch.querySelector('[data-id="base"]')) return; ch.append(...m.cards(el, (S) => { editing = S; $('dgMenu').classList.add('editing'); $('dgMenuT').textContent = S.name; m.sheet(el, S, ch, () => showChars(S)); })); if (back && !CHARS.includes(back)) found(); }).catch((err) => console.error(err));
   }
   // what the owner can change about a character (release 176): "Name, Height, Role/s [up to two], Basic attack damage, 2nd attack damage, Super attack, Health, Defense etc"
   const ROLE_NAMES = ['Marksman', 'Mage', 'Support', 'Assassin', 'Fighter', 'Tank'];
   // (the owner, 13 Dec 2026) the attacks apart from everything else: each of the three with its damage and how far it goes
   function editChar(c) {
-    editing = c; $('dgMenu').classList.add('editing');
+    editing = c; $('dgMenu').classList.add('editing'); $('dgMenuT').textContent = c.name;
     const ch = $('dgChars'), f = el('form', 'dg-edit'), parts = { stats: el('div', 'dg-form'), attacks: el('div', 'dg-form dg-hits'), ...(ADJ ? { more: el('div', 'dg-form dg-hits') } : {}) }, s = STATS && STATS.STATS[c.id], atk = STATS && STATS.ATTACKS[c.id]; ch.textContent = ''; ch.scrollTop = 0; f.noValidate = false;
     let into = parts.stats; const turns = el('div', 'dg-turns'), turn = (k) => { for (const b of turns.children) b.setAttribute('aria-selected', String(b.dataset.part === k)); for (const x in parts) parts[x].hidden = x !== k; ch.scrollTop = 0; }; turns.setAttribute('role', 'tablist');
     if (atk) for (const [k, label] of [['stats', 'Stats'], ['attacks', 'Attacks'], ['more', 'Speed & More']].filter((x) => parts[x[0]])) { const b = el('button', null, label); b.type = 'button'; b.dataset.part = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => turn(k)); turns.append(b); }
@@ -683,7 +683,7 @@
   }
   function openMenu() { if (inLobby() && ui) { ui.mine(); return; } openOld(); }
   function openOld() { buildMenu(); $('dgMenu').hidden = false; keys.clear(); pad.x = pad.y = 0; padId = null; knob = [0, 0]; drawPad(); $('dgDone').focus(); }
-  function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); }
+  function closeMenu() { $('dgMenu').hidden = true; editing = null; $('dgMenu').classList.remove('editing'); $('dgMenuT').textContent = 'Menu'; }
   $('dgDone').addEventListener('click', closeMenu);
   $('dgMenu').addEventListener('click', (e) => { if (e.target === $('dgMenu')) closeMenu(); });
   document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => tabTo(t.dataset.tab)));

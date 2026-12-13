@@ -12,7 +12,7 @@ const BLOWS = {
   bigeye: ['Grab And Bite', 'Flying Belly Flop', 'Head Slam', 'Double Slap', 'Crawling Head Snap', 'Flying Grab', 'Wild Swings'], snout: ['Lunge Bite', 'Arm Sweep', 'Rear And Slam', 'Snap Combo', 'Trample', 'Long Pounce', 'Double Backhand'],
   longhair: ['Flying Punch', 'Stomp', 'Leaping Bite', 'Back-Claw Combo', 'Crawling Bite', 'Sky Pounce', 'Spinning Backfist'], smiling: ['Stamp', 'Both Hands Down', 'Scoop', 'Clap', 'Crawling Bite', 'Belly Flop', 'Kick'],
 };
-const one = (n) => Math.round(n * 10) / 10;
+const one = (n) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
 // what a titan is: at level 2, which is how the game has them ("All Titans" says how much weaker and stronger they are before and after)
 const titan = (K) => ({ id: `titan.${K.id}`, name: K.name, pic: `/static/draft-titans/${K.id}-face.webp?v=1`, kind: 'Titans', parts: [
   ['Strength', 'At Level 2', [[`titan.${K.id}.health`, 'Health (Damage It Can Take)', healthOwn(K), 1, 100000], ...slow(`titan.${K.id}`), [`titan.${K.id}.see`, 'Sees You From (Metres)', one(sightOwn(K) * 1.36), 1, 200]]],
@@ -65,7 +65,7 @@ export const powers = (id) => [
 export function boxes(el, parts, into) {
   const all = [];
   for (const [title, note, fields] of parts) {
-    const f = el('fieldset', 'dg-hit'), top = el('legend', null, title); top.append(el('small', null, note)); f.append(top); into.append(f);
+    const f = el('fieldset', fields.length > 5 ? 'dg-hit wide' : 'dg-hit'), top = el('legend', null, title); top.append(el('small', null, note)); f.append(top); into.append(f);
     for (const [key, label, own, min, max, now, was] of fields) {
       const l = el('label'), i = el('input'), at = now ? now() : tune(key, own); Object.assign(i, { type: 'number', value: one(at), min, max, step: 'any', required: true, inputMode: 'decimal', enterKeyHint: 'done' }); i.dataset.key = key; l.append(el('b', null, label), i); f.append(l); all.push({ key, i, own, was, shows: one(at) });
     }
