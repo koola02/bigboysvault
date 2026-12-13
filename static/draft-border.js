@@ -25,7 +25,7 @@ export const PAVING = `uniform sampler2D uPave; ${EDGE}
   vec4 paving(vec2 p, vec3 under, float far) {      // rgb as shown on the screen, and how much of it
     bool dark = p.y < 28.0; vec2 c = dark ? vec2(${f1(PAVED[1].x)}, ${f1(PAVED[1].y)}) : vec2(${f1(PAVED[0].x)}, ${f1(PAVED[0].y)}), b = dark ? vec2(${f1(PAVED[1].bx)}, ${f1(PAVED[1].by)}) : vec2(${f1(PAVED[0].bx)}, ${f1(PAVED[0].by)}); float d = distance(p, c) - (dark ? ${f1(PAVED[1].r)} : ${f1(PAVED[0].r)});
     vec2 X = dFdx(p), Y = dFdy(p); if (d > 6.0 || edge(p) > 0.5) return vec4(0.0); float px = max(length(X), length(Y)) * 0.75 + 1e-4;
-    vec3 halo = mix(under, vec3(0.80, 0.86, 0.62), 0.42); float n = pvn(p * 1.7) * 0.6 + pvn(p * 4.3) * 0.4, rim = 1.0 - smoothstep(4.2, 5.4, d + (n - 0.5) * 1.6); if (d > px) return vec4(halo, rim * 0.8);
+    vec3 halo = mix(under, vec3(0.80, 0.86, 0.62), 0.42); float n = pvn(p * 1.7) * 0.6 + pvn(p * 4.3) * 0.4, rim = 1.0 - smoothstep(4.2, 5.4, d + (n - 0.5) * 1.6); rim *= smoothstep(9.0, 19.0, abs(p.x - 28.0)); if (d > px) return vec4(halo, rim * 0.8);      // (none where the path of bare earth comes up to it)
     vec2 u = abs(p - b) / 50.0; vec3 t = textureGrad(uPave, u, X / 50.0, Y / 50.0).rgb, l = textureGrad(uPave, abs(p - b + vec2(0.085, 0.085)) / 50.0, X / 50.0, Y / 50.0).rgb;
     vec3 lo = dark ? vec3(0.335, 0.270, 0.385) : vec3(0.365, 0.455, 0.540), hi = dark ? vec3(0.760, 0.700, 0.775) : vec3(0.800, 0.865, 0.885), ink = dark ? vec3(0.200, 0.150, 0.240) : vec3(0.270, 0.350, 0.430), glow = dark ? vec3(0.960, 0.420, 0.760) : vec3(0.380, 0.890, 0.960);
     vec3 col = mix(lo, hi, clamp(t.g * 1.25 - 0.14, 0.0, 1.0)); col *= 0.955 + 0.09 * n; float bl = t.r * 0.9, fl = t.b * 0.9;

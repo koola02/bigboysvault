@@ -3,7 +3,7 @@
 // down, on plates a small step higher. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
-import { CLEAR } from '/static/draft-border.js?v=1';
+import { CLEAR } from '/static/draft-border.js?v=201';
 const DIR = '/static/draft-rocky/', V = 3, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
 // where the rocks are (the owner's drawing, 14 Dec 2026: GPTcode/docs/MAP-LAYOUT-14DEC.jpg; GPTcode/3d/out/rocky_sides): along the two long sides, two bulges each and a waist between them where a titan stands, a green lane in the middle with a winding path of bare earth from one base's paving to the other's ("like a bit wide curvy ground pathway from base a to base b"). Under 0 among the rocks, over 0 out on the grass
 export const bd = (x, y) => { let e = 70 - Math.abs(x - 28); if (e < 0) e *= -1.7; const t = Math.abs(y - 28), a = (Math.hypot(e / 45, (t - 33) / 30) - 1) * 36, b = (Math.hypot(e / 33.5, t / 34) - 1) * 33, h = Math.max(0, Math.min(1, 0.5 + (b - a) / 12)); const u = (y + 49) * 0.0590891, way = Math.max((Math.abs(x - 28 - 9 * Math.sin(u)) / Math.hypot(1, 0.531802 * Math.cos(u)) - 5.2 + 0.5 * Math.sin(0.9 * y + 0.5 * x)) * 1.8, Math.max(-53 - y, y - 114) * 3); return Math.min(way, b + (a - b) * h - 6 * h * (1 - h) + 1.5 * Math.sin(0.31 * y + 0.12 * x + 1) + 1.1 * Math.sin(0.23 * x - 0.47 * y + 0.6)); };
