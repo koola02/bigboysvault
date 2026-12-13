@@ -628,7 +628,7 @@ export function start(ctx) {
     falls.keep(p); hipsToo(p); p.since = p.hit && CUTS[p.hit.mv] ? (p.hit.mv === 'attack_poise' ? 0 : p.hit.t) : 9;
   }
   // an ink line that stays behind thin cloth as it moves: drawn in the same place, only a little further from the eye
-  const deep = (f, by = 0.022) => { f.customProgramCacheKey = () => 'deep' + by; f.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 + ' + by.toFixed(3) + ' / max(0.2, length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition;'); }; };
+  const deep = (f, by = 0.022) => { const u = f.userData.back = { value: by }; f.userData.rest = by; f.customProgramCacheKey = () => 'deep'; f.onBeforeCompile = (h) => { h.uniforms.uBackBy = u; h.vertexShader = h.vertexShader.replace('void main() {', 'uniform float uBackBy;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 + uBackBy / max(0.2, length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition;'); }; };
   // see-through cloth (the White Emissary's veil): thicker and with a fine line where it turns away from the eye, as it is drawn
   const sheer = (f) => { f.transparent = true; f.depthWrite = false; f.side = THREE.DoubleSide; f.onBeforeCompile = (h) => {
     h.vertexShader = h.vertexShader.replace('void main() {', 'varying vec3 vSheer;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\nvSheer = mvPosition.xyz;');

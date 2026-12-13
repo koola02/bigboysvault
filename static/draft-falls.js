@@ -63,7 +63,7 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
     if (!p.down) {      // the blow that did it
       p.down = { t: 0, n: 0 }; p.hit = null; p.once = p.greet = ''; p.dip = 0; p.still = 0; p.holds = null; p.want = null; if (p.mood) p.mood.holdT = 0;
     }
-    p.hit = null; p.once = p.greet = ''; p.still = 0;
+    p.hit = null; p.once = p.greet = ''; p.still = 0; if (p.vital && p.vital.steel) Object.assign(p.vital.steel, { out: true, rest: 0, after: '' });      // (the samurai's sword is out of its scabbard, or what lies on the ground would be hidden as if put away)
     const d = p.down; if (d.t === 0 && !e.other && (e.z > 0.02 || e.vz > 0)) return 'jump';      // (in the air: to the ground first)
     d.t += dt; e.move = 'stand'; const a = p.acts, B = BODIES[p.c.id] || PLAIN, len = a.fall ? a.fall.getClip().duration : TILT;
     for (const q of a.fall ? B.hits : PLAIN.hits) if (d.n < (a.fall ? B.hits : PLAIN.hits).indexOf(q) + 1 && d.t >= q[0]) { d.n++; onLand(p, q[1], d.n); }
@@ -72,6 +72,8 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
   // after it: the body lies as the ground does
   function lay(p) {
     const d = p.down; if (!d || !p.model) return; const a = p.acts, B = a.fall ? BODIES[p.c.id] || PLAIN : PLAIN, len = a.fall ? a.fall.getClip().duration : TILT, k = soft(d.t / (len * 0.8)), g = ground(p, B, k), m = p.model;
+    // (a body on the ground has its cloth folded over itself: the ink line behind it is moved further back, so that it never shows through as a black patch)
+    if (!d.inks) { d.inks = []; m.traverse((o) => { const q = o.isMesh && o.material && !Array.isArray(o.material) && o.material.userData.back; if (q && !d.inks.includes(o.material)) d.inks.push(o.material); }); } for (const q of d.inks) q.userData.back.value = q.userData.rest + (Math.max(0.07, q.userData.rest) - q.userData.rest) * Math.min(1, d.t / 0.5);
     m.rotation.order = 'YXZ'; m.position.y += g.y; m.rotation.x = -g.a; m.rotation.z = g.r;
     if (!a.fall) { const t = Math.min(1, d.t / TILT); m.rotation.x -= (Math.PI / 2 - 0.06) * t * t; m.position.y += 0.1 * p.size * t * t; }
     { const s = (p.size / (B.tall || 1.7)) * k, f = p.e.face, l = p.lieAt || (p.lieAt = [0, 0, 0]); l[0] = p.e.x + (Math.cos(f) * B.lie[1] + Math.sin(f) * B.lie[0]) * s; l[1] = p.e.y + (Math.sin(f) * B.lie[1] - Math.cos(f) * B.lie[0]) * s; l[2] = 0.28 + 0.14 * k; }      // (the shadow on the ground is under the body)
@@ -79,6 +81,7 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
   }
   // up again, somewhere else: straight into standing there, nothing of the fall left
   function up(p) {
+    for (const q of p.down.inks || []) q.userData.back.value = q.userData.rest;
     if (p.shade && p.down.was) { p.shade.scale.copy(p.down.was); p.shade.rotation.y = 0; } p.down = null; p.lieAt = null; const a = p.acts; if (!a) return; for (const k of Object.keys(a)) if (a[k]) { a[k].stop(); if (a[k].mix !== undefined) { a[k].mix = 0; a[k].mixV = 0; } } for (const k of Object.keys(p.over || {})) { p.over[k].k = 0; p.over[k].act.stop(); }
     if (a.stand) { a.stand.reset(); a.stand.mix = 1; a.stand.play(); p.cur = a.stand; p.mixer.update(0); } p.last = 'stand'; p.yaw = null; p.hit = null; p.once = p.greet = '';
     if (p.model) { p.model.rotation.x = p.model.rotation.z = 0; } if (p.shade) p.shade.position.x = p.shade.position.z = 0;
