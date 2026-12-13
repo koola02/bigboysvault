@@ -740,7 +740,7 @@
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
   function startEnemy() { const c = CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=10').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle }); }).catch((err) => console.error(err)); }
-  function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
+  function onHit(k, d, slow, away) { if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) view3d.titanHurt(k, d, slow, away); } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
   function onCat(k, left, dt) {
@@ -758,7 +758,7 @@
   }
   function bar(k, u, at, e, dt) {
     u.show = Math.max(0, u.show - dt); let b = bars.get(k);
-    if (!u.show || !at) { if (b) b.style.opacity = '0'; return; }
+    if (!u.show || !at || Math.hypot(e.x - P.x, e.y - P.y) > 34) { if (b) b.style.opacity = '0'; return; }
     if (!b) { b = el('span', 'dg-hp'); b.append(el('i')); $('dgNames').append(b); bars.set(k, b); }
     fill(b, u.hp); b.style.opacity = u.show < 0.4 ? (u.show / 0.4).toFixed(2) : '1';
     const far = Math.hypot(e.x - P.x, e.y - P.y); b.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, 0) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
@@ -788,9 +788,10 @@
     if (!net || !view3d) return;
     net.update(dt); const list = net.others(); view3d.showOthers(list);
     for (const o of list) bar(o.k, o, o.shown && view3d.over(o.e), o.e, dt);
-    for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^s\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
+    for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^[st]\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList();      // (12 Dec 2026) the Emissary's shadows: their names, and how much each has left
     for (const s of dark) { const at = view3d.over(s.e); s.u.show = 9; bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, s.side)) seen.add(s.k); }
+    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s.e); bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, 'foe')) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
     for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
     for (const o of list) {
       if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '')) seen.add(o.k);
@@ -804,8 +805,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=130'), import('/static/draft-fetch.js?v=1').catch((err) => { console.error(err); return null; })]); fetcher = f;
-      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=131'), import('/static/draft-fetch.js?v=2').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      view3d = mod.start({ host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit

@@ -1,0 +1,247 @@
+{
+ "name": "Big-Eyed Titan",
+ "file": "titan.glb",
+ "fps": 30,
+ "height_to_crown_m": 4.8,
+ "faces": "+z",
+ "triangles": 69974,
+ "joints": 35,
+ "shapes": [
+  "brow_down",
+  "brow_up",
+  "snarl",
+  "grin"
+ ],
+ "note": "No forward travel in the clips: move him by travel_by_frame_m (the flop) or speed_m_s (walk, run).",
+ "clips": {
+  "idle": {
+   "seconds": 4.0,
+   "loop": true,
+   "what": "top-heavy sway, the eyes drift apart and snap together on you"
+  },
+  "idle2": {
+   "seconds": 5.333,
+   "loop": true,
+   "what": "looks round, mouth falling open, studies its own hand"
+  },
+  "walk": {
+   "seconds": 1.8,
+   "loop": true,
+   "what": "belly first, arms dangling and late",
+   "speed_m_s": 0.799
+  },
+  "run": {
+   "seconds": 1.0,
+   "loop": true,
+   "what": "stilt run, knees thrown up, arms straight out, head lolling",
+   "speed_m_s": 3.333
+  },
+  "notice": {
+   "seconds": 1.467,
+   "loop": false,
+   "what": "eyes first, then the head, then the body; freezes grinning"
+  },
+  "roar": {
+   "seconds": 2.767,
+   "loop": false,
+   "what": "chin sinks, head jerks up and back, then plunges at you",
+   "shout_s": [
+    0.83,
+    2.07
+   ]
+  },
+  "attack1": {
+   "seconds": 3.433,
+   "loop": false,
+   "what": "Grab And Bite",
+   "hit_s": [
+    1.0,
+    1.833
+   ],
+   "hit_place_m": [
+    0.0,
+    0.93,
+    2.09
+   ],
+   "hit_radius_m": 1.1
+  },
+  "attack2": {
+   "seconds": 4.167,
+   "loop": false,
+   "what": "Flying Belly Flop",
+   "travel_m": 4.2,
+   "travel_by_frame_m": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.235,
+    0.479,
+    0.729,
+    0.983,
+    1.24,
+    1.498,
+    1.755,
+    2.009,
+    2.258,
+    2.5,
+    2.734,
+    2.957,
+    3.168,
+    3.365,
+    3.545,
+    3.708,
+    3.85,
+    3.971,
+    4.068,
+    4.14,
+    4.185,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2,
+    4.2
+   ],
+   "hit_s": [
+    1.367
+   ],
+   "hit_place_m": [
+    0.0,
+    0.94,
+    0.77
+   ],
+   "hit_radius_m": 2.4
+  },
+  "attack3": {
+   "seconds": 3.167,
+   "loop": false,
+   "what": "Head Slam",
+   "hit_s": [
+    1.067
+   ],
+   "hit_place_m": [
+    0.0,
+    0.78,
+    1.06
+   ],
+   "hit_radius_m": 1.5
+  },
+  "hurt": {
+   "seconds": 0.767,
+   "loop": false,
+   "what": "knocked back, the head comes last"
+  },
+  "stagger": {
+   "seconds": 1.9,
+   "loop": false,
+   "what": "two clumsy steps back, arms windmill"
+  },
+  "die": {
+   "seconds": 4.3,
+   "loop": false,
+   "what": "reels, falls on its face, one arm waves and drops, eyes roll up",
+   "falls_s": 1.67
+  },
+  "eat": {
+   "seconds": 4.667,
+   "loop": true,
+   "what": "squats, tears, chews, stares"
+  }
+ }
+}
