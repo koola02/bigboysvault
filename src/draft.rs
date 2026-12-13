@@ -493,7 +493,7 @@ pub const PAGE: &str = "/arcade/vault-war";
 /// `GET /arcade`: the games, for everybody.
 pub async fn arcade(State(app): State<App>) -> Res {
     let mut nav = with_db(&app, |c| crate::chrome(c)).await?;
-    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, 1v1 to 5v5 and Battle Royale, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
+    nav.seo = crate::Seo { title: format!("Vault Arcade · {}", nav.brand), desc: "Play Vault War: anime fighters, up to 5 against 5, free in your browser.".into(), path: "/arcade".into(), image: "/static/vault-war/share.jpg".into(), ..Default::default() };
     Ok(html(render(ArcadePage { nav })?))
 }
 

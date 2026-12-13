@@ -23,6 +23,8 @@ use std::time::{Duration, Instant};
 
 /// Silent for this long: gone.
 const GONE: Duration = Duration::from_secs(8);
+/// But whoever is in a match keeps their place in it this long: a phone that is busy loading the battle, or put away a moment, says nothing meanwhile. Nobody sees them while they are silent.
+const HOLD: Duration = Duration::from_secs(45);
 /// An admin's right to be here is looked up again this often.
 const CHECK: Duration = Duration::from_secs(15);
 const MOST: usize = 40;
@@ -124,12 +126,7 @@ pub struct Act {
 fn kind(mode: &str) -> Option<(usize, usize)> {
     Some(match mode {
         "casual" => (0, 10),
-        "1v1" => (1, 2),
-        "2v2" => (2, 4),
-        "3v3" => (3, 6),
-        "4v4" => (4, 8),
-        "5v5" => (5, 10),
-        "royale" => (0, 20),
+        "custom" => (5, 10),
         _ => return None,
     })
 }
@@ -239,13 +236,11 @@ impl Match {
             None => ("all", left(t, PICK)),
         })
     }
-    /// Enough of them to begin? The casual one is the battle map everybody plays on, so one is enough.
+    /// Enough of them to begin? Places that are still empty keep nobody waiting (the owner, 13 Dec 2026: "by default 5v5 slots but not blocker to continue with the game if any of
+    /// slots are not filled. It can be 1 v 5, or 2 v 3 or whatever"): whoever made it may even begin alone. Only if somebody has gone since it was started, and a side with them,
+    /// the others aren't taken to a battle against nobody.
     fn ready(&self) -> bool {
-        match kind(&self.mode) {
-            Some((0, _)) => self.mode == "casual" || self.mem.len() >= 2,
-            Some(_) => self.side(0) > 0 && self.side(1) > 0,
-            None => false,
-        }
+        !self.mem.is_empty() && !(self.sides() && self.pick.is_some() && self.mem.len() < self.order.len() && (self.side(0) == 0 || self.side(1) == 0))
     }
 }
 
@@ -345,6 +340,13 @@ struct Player {
     s: Live,
 }
 
+impl Player {
+    /// Has its game said anything lately?
+    fn heard(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.at) < GONE
+    }
+}
+
 struct Stage {
     began: Instant,
     last: u32,
@@ -363,7 +365,8 @@ impl Stage {
         Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0, wars: HashMap::new() }
     }
     fn tidy(&mut self, now: Instant) {
-        self.players.retain(|_, p| now.saturating_duration_since(p.at) < GONE);
+        let held: std::collections::HashSet<u32> = self.matches.values().flat_map(|m| m.mem.iter().map(|x| x.0)).collect();
+        self.players.retain(|_, p| now.saturating_duration_since(p.at) < if held.contains(&p.k) { HOLD } else { GONE });
         // whoever has gone is out of their match; the next one in it looks after it; an empty one is over
         let here: std::collections::HashSet<u32> = self.players.values().map(|p| p.k).collect();
         for m in self.matches.values_mut() {
@@ -468,7 +471,7 @@ impl Stage {
         let casual = room == "field";
         let loading = match_room(room).and_then(|n| self.matches.get(&n)).is_some_and(|m| m.phase(now).is_some());
         let sides = casual || match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| kind(&m.mode)).is_some_and(|k| k.0 > 0);
-        let mut all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
+        let mut all: Vec<One> = self.players.values().filter(|p| p.s.r == room && p.heard(now)).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
         all.sort_by_key(|o| o.k);
         let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
         // a battle everybody has left is over: whoever comes next begins a new one, with its own clock, levels and titans
@@ -603,7 +606,7 @@ impl Stage {
         }
         let war = self.war(me, &room, &struck, beaten, wild, &met, now);
         let hurt = self.players.get(id).map_or(0.0, |p| p.hurt);
-        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training").collect();
+        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
             others.iter().map(|p| json!({ "k": p.k, "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
@@ -616,13 +619,13 @@ impl Stage {
         });
         let asks: Vec<Value> = self.matches.iter().filter(|(_, m)| !m.began && m.pick.is_none() && m.inv.contains(&me)).map(|(n, m)| json!({ "n": n, "mode": m.mode, "by": of(m.host).map(|p| p.name.clone()).unwrap_or_default() })).collect();
         let all: Vec<Value> = if p_want {
-            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty()).collect();
+            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.heard(now)).collect();
             l.sort_by_key(|p| p.k);
             l.iter().map(|p| json!({ "k": p.k, "n": p.name, "p": p.pic, "c": p.s.c, "r": if p.s.r == "lobby" { "lobby" } else { "battle" }, "m": self.match_of(p.k) })).collect()
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.heard(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war }))
     }
 }
 
@@ -822,13 +825,12 @@ mod tests {
             s.join(id.into(), Some(who), id.into(), String::new(), t);
             s.tick(id, at(1.0), t);
         }
-        let does = |what: &str, k: u32, n: u32| Live { r: "lobby".into(), want: true, act: Some(Act { what: what.into(), mode: "1v1".into(), k, n, t: 1, ..Default::default() }), ..at(1.0) }.clean();
+        let does = |what: &str, k: u32, n: u32| Live { r: "lobby".into(), want: true, act: Some(Act { what: what.into(), mode: "custom".into(), k, n, t: 1, ..Default::default() }), ..at(1.0) }.clean();
         let takes = |c: &str| Live { r: "lobby".into(), act: Some(Act { what: "set".into(), c: c.into(), ..Default::default() }), ..at(1.0) }.clean();
         let a = s.tick("aaa", does("make", 0, 0), t).unwrap();
-        assert_eq!((a["game"]["mode"].as_str(), a["game"]["host"].as_u64(), a["game"]["ready"].as_bool(), a["all"].as_array().unwrap().len()), (Some("1v1"), Some(1), Some(false), 2));
-        // nobody gets in without being asked, only its maker asks, and it can't begin alone
+        assert_eq!((a["game"]["mode"].as_str(), a["game"]["host"].as_u64(), a["game"]["ready"].as_bool(), a["all"].as_array().unwrap().len()), (Some("custom"), Some(1), Some(true), 2));
+        // nobody gets in without being asked, and only its maker asks
         s.tick("bbb", does("join", 0, 1), t);
-        s.tick("aaa", does("start", 0, 0), t);
         assert_eq!((s.matches[&1].mem.len(), s.matches[&1].began), (1, false));
         s.tick("aaa", does("invite", 2, 0), t);
         assert_eq!(s.tick("bbb", at(1.0), t).unwrap()["asks"][0]["by"].as_str(), Some("aaa"));
@@ -836,9 +838,8 @@ mod tests {
         s.tick("bbb", does("invite", 3, 0), t);
         s.tick("bbb", does("start", 0, 0), t);
         assert!(s.matches[&1].mem == vec![(1, 0), (2, 1)] && s.matches[&1].inv.is_empty() && !s.matches[&1].began, "a guest asks nobody in and begins nothing");
-        s.tick("aaa", does("invite", 3, 0), t);
         s.tick("ccc", does("join", 0, 1), t);
-        assert_eq!(s.matches[&1].mem.len(), 2, "full");
+        assert_eq!(s.matches[&1].mem.len(), 2, "a guest's word gets nobody in");
         // started, everybody chooses a character first
         let a = s.tick("aaa", does("start", 0, 0), t).unwrap();
         assert_eq!((a["game"]["began"].as_bool(), a["game"]["phase"].as_str(), a["game"]["left"].as_u64(), a["game"]["turn"].as_u64()), (Some(false), Some("turn"), Some(60), Some(1)), "the left side first, a minute");
@@ -881,13 +882,40 @@ mod tests {
         assert!(s.matches.is_empty());
     }
 
+    /// "It is by default 5v5 slots but not blocker to continue with the game if any of slots are not filled. It can be 1 v 5, or 2 v 3 or whatever."
+    #[test]
+    fn empty_places_keep_nobody_waiting() {
+        let t = Instant::now();
+        assert!(["1v1", "2v2", "3v3", "4v4", "5v5", "royale"].iter().all(|m| kind(m).is_none()) && kind("custom") == Some((5, 10)));
+        for (l, r) in [(1, 0), (0, 1), (1, 1), (1, 5), (5, 1), (2, 3), (4, 2), (5, 5)] {
+            let mem: Vec<(u32, u8)> = (1..=l + r).map(|k| (k, u8::from(k > l))).collect();
+            let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+            assert!(m.ready(), "{l} against {r}");
+            m.start(t);
+            // everybody has one turn, the sides by turns as long as both have somebody left
+            let side = |m: &Match, k: u32| m.mem.iter().find(|x| x.0 == k).unwrap().1;
+            let turns: Vec<u8> = m.order.iter().map(|k| side(&m, *k)).collect();
+            assert_eq!(turns.len() as u32, l + r);
+            assert!(turns.iter().take(2 * l.min(r) as usize).enumerate().all(|(i, s)| usize::from(*s) == i % 2), "{l} against {r}: {turns:?}");
+            for i in 0..l + r {
+                let k = m.turn().unwrap();
+                m.check(t, &HashMap::new());
+                let c = crate::draft::playable().into_iter().find(|c| m.free(k, c)).unwrap();
+                m.choose(k, c, t);
+                assert_eq!(m.picks.len() as u32, i + 1);
+            }
+            m.check(t + READY, &HashMap::new());
+            assert!(m.began, "{l} against {r}");
+        }
+    }
+
     #[test]
     fn a_side_never_hurts_its_own() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
             s.join(id.into(), Some(who), id.into(), String::new(), t);
         }
-        s.matches.insert(7, Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: true });
         let on = |hits: Vec<(u32, f64)>| Live { r: "m7".into(), hits, ..at(1.0) }.clean();
         for id in ["bbb", "ccc", "aaa"] {
             s.tick(id, on(if id == "aaa" { vec![(2, 9.0), (3, 9.0)] } else { vec![] }), t);
@@ -895,7 +923,7 @@ mod tests {
         assert_eq!((s.tick("bbb", on(vec![]), t).unwrap()["hurt"].as_f64(), s.tick("ccc", on(vec![]), t).unwrap()["hurt"].as_f64()), (Some(0.0), Some(9.0)));
         // a turn that runs out: they have what they were, or else one that is free; with a side empty it is back to its lobby
         let as_ = HashMap::from([(1, "emissary".to_string()), (2, "emissary".to_string())]);
-        let mut m = Match { mode: "2v2".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+        let mut m = Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
         m.start(t);
         m.check(t + TURN, &as_);
         assert_eq!((m.picks.clone(), m.turn()), (vec![(1, "emissary".to_string())], Some(2)));
@@ -905,7 +933,11 @@ mod tests {
         m.check(t + TURN + TURN, &as_);
         assert!(!m.began && m.pick.is_none() && m.picks.is_empty());
         // two of them gone quiet: the one left has it
+        // (silent a while, as a phone is that loads the battle: their place is kept, but nobody sees them)
         let later = t + GONE + Duration::from_millis(1);
+        let c = s.tick("ccc", on(vec![]), later).unwrap();
+        assert_eq!((s.matches[&7].mem.len(), s.matches[&7].host, c["people"].as_array().unwrap().len(), c["on"].as_u64()), (3, 1, 0, Some(1)));
+        let later = t + HOLD + Duration::from_millis(1);
         s.players.get_mut("ccc").unwrap().at = later;
         s.tidy(later);
         assert_eq!((s.matches[&7].host, s.matches[&7].mem.len()), (3, 1));
@@ -915,7 +947,7 @@ mod tests {
     fn they_pick_one_by_one_left_and_right_and_nobody_the_same() {
         let t = Instant::now();
         let mem: Vec<(u32, u8)> = (1..=10).map(|k| (k, u8::from(k > 5))).collect();
-        let mut m = Match { mode: "5v5".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+        let mut m = Match { mode: "custom".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
         m.start(t);
         assert_eq!(m.order, [1, 6, 2, 7, 3, 8, 4, 9, 5, 10]);
         let all = crate::draft::playable();

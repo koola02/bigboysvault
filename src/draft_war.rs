@@ -66,7 +66,7 @@ pub struct War {
     pub won: Option<(u8, Instant)>,
     /// Which war this is, in the casual game: one more each time it begins again.
     pub round: u32,
-    /// Are there sides, and so bases to fight for? (Battle Royale has none: only the counts.)
+    /// Are there sides, and so bases to fight for? (Without, only the counts.)
     bases: bool,
     pub counts: HashMap<u32, Count>,
     pub score: [u32; 2],
