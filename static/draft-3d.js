@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=231';
-import { createTitans } from '/static/draft-titans.js?v=208';
+import { createTitans } from '/static/draft-titans.js?v=209';
 import { createFalls } from '/static/draft-falls.js?v=202';
 import { createGrass } from '/static/draft-grass.js?v=206';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=209';
@@ -24,7 +24,7 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=203';      //
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=208';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=204';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=202';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=226';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=227';
 import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=213';      // and her powers
@@ -104,10 +104,11 @@ export function start(ctx) {
   // (the owner, 13 Dec 2026: "Gabpogi gets an error": Safari closes a page that keeps too much) on a phone the place that has been left gives up its pictures and shapes on the graphics card; they are handed over again when it is gone back to
   // (static/draft-slim.js: letGo, handOver)
   // to the lobby, or to the battle map
-  let isOpen = false, tidyAt = 0;
+  let isOpen = false, tidyAt = 0; const shadeScenes = [];
   // on a phone, every few seconds: whoever is not in the game any more leaves the memory
   function tidy() {
     const t = performance.now(); if (!slim || t - tidyAt < 4000) return; tidyAt = t; const here = [...people, next, target, mate, enemy, ...crowd.values()].filter(Boolean), now = slim.texturesOf(scene); for (const p of here) for (const x of picsOf(p)) now.add(x);
+    if (!LIGHT && here.some((p) => p.c.id === 'emissary')) for (const s of shadeScenes) for (const x of slim.texturesOf(s)) now.add(x);      // (her shadows' pictures stay while she is there, where there is room: they rise again and again)
     slim.sweep(now); for (const [url, at] of left) if (here.some((p) => p.c.model === url)) left.delete(url); else if (t - at > 12000) { const g = models.get(url); left.delete(url); models.delete(url); if (g) g.then(slim.leave, () => {}); }
     for (const url of models.keys()) if (/draft-people\/(?!shade_)/.test(url) && !left.has(url) && !here.some((p) => p.c.model === url) && url !== P.c.model) left.set(url, t);
   }
@@ -329,7 +330,12 @@ export function start(ctx) {
   // her shadows are fetched as soon as somebody plays her, so that the first one called comes up at once
   // (a phone has little room for pictures: the biggest of theirs, 4096 across, go in at half their size there, still twice what a phone shows of them)
   function lighten(t) { const im = t.image, w = im && (im.naturalWidth || im.width), h = im && (im.naturalHeight || im.height); if (NEAR !== 5 || !w || Math.max(w, h) < 3000 || t.userData.light) return; const c = document.createElement('canvas'); c.width = w >> 1; c.height = h >> 1; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); t.image = c; t.userData.light = true; t.needsUpdate = true; }
-  let fetched = null; function fetchShades(rest = async () => {}) { return fetched || (fetched = (async () => { for (const s of shades.chars) { try { await rest(); const { scene: o } = await model(s.model); o.userData.deepInk = true; flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) { lighten(m.material.map); renderer.initTexture(m.material.map); } }); await renderer.compileAsync(o, camera, scene); } catch (err) { console.error(err); } } })()); }
+  // everything's drawing programs made ready before it is drawn. (three's own compileAsync stumbles, and never answers, when a material is let go meanwhile: somebody left, or took another character)
+  function compiled(what, cam, sc = null) {
+    const left = renderer.compile(what, cam, sc), t0 = performance.now();
+    return new Promise((ok) => { const look = () => { for (const m of left) { const q = renderer.properties.get(m).currentProgram; if (!q || q.isReady()) left.delete(m); } if (left.size && performance.now() - t0 < 15000) setTimeout(look, 10); else ok(what); }; look(); });
+  }
+  let fetched = null; function fetchShades(rest = async () => {}) { return fetched || (fetched = (async () => { for (const s of shades.chars) { try { await rest(); const { scene: o } = await model(s.model); shadeScenes.push(o); o.userData.deepInk = true; flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) { lighten(m.material.map); renderer.initTexture(m.material.map); } }); await settle1(o); } catch (err) { console.error(err); } } })()); }
   // (the owner, 12 Dec 2026) Kairi's lightning. The player's own hurts whoever it reaches; a big ball stuns them for half a second (each player's game stuns its own player)
   const volt = createVolt({ reach: (p, part) => reachOf(p.c.id, part) - (part === 'power' ? 0.7 : 0), THREE, scene, camera, aim, look: (p) => look(p), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
     foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p && q.done && !q.e.dead)),
@@ -377,6 +383,8 @@ export function start(ctx) {
     }
     if (!models.has(url)) models.set(url, slim ? slim.load(gltf, url) : gltf.loadAsync(url));
     const src = await models.get(url);
+    // (14 Dec 2026) Emisari's shadows: measured once, not all four of them again every time they rise (that stopped the picture for a third of a second on a phone)
+    if (!src.measured && /shade_/.test(url)) { src.measured = true; src.scene.updateMatrixWorld(true); src.scene.traverse((o) => { if (o.isSkinnedMesh) { o.computeBoundingBox(); o.computeBoundingSphere(); o.boundingSphere.radius *= 1.3; } }); }
     const sc0 = cloneSkinned(src.scene); if (light) oneSkeleton(src.scene, sc0); lodify(sc0);
     return { scene: sc0, clips: src.animations || [] };
   }
@@ -706,7 +714,7 @@ export function start(ctx) {
     if (shades) for (const s of shades.all()) if (s.mine && !s.over && s.p.done && s.p.root.parent && s.t > 0.6 && (s.by === people[0] || s.by === enemy)) l.push({ k: `${s.k}${s.by === enemy ? 'e' : ''}`, p: s.p, e: s.e, out: s.hp <= 0, fade: true, hp: () => s.hp, hurt: (d) => shades.hurt(s.by, s.kind, d), set: (h) => { s.hp = Math.max(0, h); s.show = 4; } });
     for (const p of crowd.values()) if (p.done && p.root.parent && p.k < 3e9) l.push({ k: `p${p.k}`, n: p.k, net: true, p, e: p.e, out: !!p.e.dead, hp: () => 100, hurt: () => {}, set: () => {} }); return l; };      // (the other players: a titan is the same for all. AI players, from 3,000,000,000 up, have no game of their own to be bitten in)
   // handed to the graphics card before it is needed: its paint, its shaders, and itself, drawn once far under the ground
-  const settle1 = async (root) => { root.traverse((o) => { if (o.isMesh && o.material.map) renderer.initTexture(o.material.map); }); await renderer.compileAsync(root, camera, scene).catch(() => {}); const y = root.position.y, inIt = !!root.parent; root.position.y = -400; root.updateMatrixWorld(true); scene.add(root); renderer.render(scene, camera); if (!inIt) scene.remove(root); root.position.y = y; };
+  const settle1 = async (root) => { root.traverse((o) => { if (o.isMesh && o.material.map) renderer.initTexture(o.material.map); }); await compiled(root, camera, scene).catch(() => {}); const y = root.position.y, inIt = !!root.parent; root.position.y = -400; root.updateMatrixWorld(true); scene.add(root); const off = []; root.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; off.push(o); } }); renderer.render(scene, camera); for (const o of off) o.frustumCulled = true; if (!inIt) scene.remove(root); root.position.y = y; };      // (out of sight, down there: without this nothing of it was drawn, and all of it was handed over at its first step into the picture)
   // (the owner, 13 Dec 2026) everybody who is on the battle map from the start, made ready while it opens: the titans, the practice enemy and her shadows, the teammate. Nothing is unpacked later, in the middle of a run
   let all0 = null; const everybody = () => all0 || (all0 = (async () => { await titans.ready(rest); for (const c of [ctx.npc && ctx.chars.find((x) => x.id === 'emissary'), NEAR === 5 ? null : pal]) if (c && c.model) { try { await rest(); const { scene: o } = await model(c.model); await rest(); flat(o); await settle1(o); } catch (err) { console.error(err); } } await rest(); if (ctx.npc) await fetchShades(rest); })());      // (Emisari and her shadows only where she stands to be practised on: ?npc. Whoever plays her brings them)
   // (begun in the lobby, a piece at a time, whenever the player has stood still a moment; on the way into the battle, `hurry`, all at once)
@@ -752,7 +760,7 @@ export function start(ctx) {
       return false;
     }
     if (p.pics.length) return false;
-    p.fit = 1; const done = () => { p.fit = 2; }; renderer.compileAsync(p.root, camera, scene).then(done, done); return false;
+    p.fit = 1; const done = () => { p.fit = 2; }; compiled(p.root, camera, scene).then(done, done); return false;
   }
   let listed = []; function showOthers(list) {
     busyPic = false; listed = list;
@@ -777,7 +785,16 @@ export function start(ctx) {
   }
   // (the owner, 14 Dec 2026: "make sure that the arena is full ready") everybody near who should be here (`many`, with the player), their pictures and shadows; all of the place handed to the graphics card, seen or not;
   // and then the game running smoothly. `most`: not longer than this for anybody who doesn't come
-  let beats = [], beaten = 0; async function settled(say = () => {}, { many = 1, most = 20000 } = {}) {
+  // every effect that waits unseen for its first use (slashes, rings, bolts, bursts), drawn once: the first blow is as smooth as the second. Not the people (they are many, and their pictures big)
+  const BIGGEST = 1024; function rehearse() {
+    const shown = [], culled = [], kept = []; const person = new Set([...people, ...crowd.values()].filter(Boolean).map((p) => p.root)); if (next) person.add(next.root);
+    const heavy = (o) => { for (const m of [].concat(o.material || [])) for (const t of [m.map, m.alphaMap]) if (t && t.image && Math.max(t.image.width || 0, t.image.height || 0) > BIGGEST && !renderer.properties.get(t).__webglTexture) return true; return false; };
+    const walk = (o, seen) => { if (person.has(o) || o.isLight) return; const v = seen && o.visible; if (!v && (o.isSkinnedMesh || ((o.isMesh || o.isSprite) && heavy(o)))) { if (o.visible) { o.visible = false; kept.push(o); } return; } if (!o.visible) { o.visible = true; shown.push(o); } if (!v && o.frustumCulled) { o.frustumCulled = false; culled.push(o); } for (const c of [...o.children]) walk(c, v); };
+    for (const o of [...scene.children]) walk(o, true);
+    try { renderer.render(scene, camera); } catch (err) { console.error(err); } finally { for (const o of shown) o.visible = false; for (const o of culled) o.frustumCulled = true; for (const o of kept) o.visible = true; }
+    rehearsed = shown.length;
+  }
+  let rehearsed = 0, beats = [], beaten = 0; async function settled(say = () => {}, { many = 1, most = 20000 } = {}) {
     const t0 = performance.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), late = (ms) => performance.now() - t0 > ms;
     for (;;) {
       const p = people[0], me = !!p && p.c === P.c && p.done && whole(p), near = listed.slice().sort((a, b) => Math.hypot(a.e.x - P.x, a.e.y - P.y) - Math.hypot(b.e.x - P.x, b.e.y - P.y)).slice(0, NEAR), all = Math.max(near.length, Math.min(many - 1, NEAR)), n = near.filter((o) => { const q = crowd.get(o.k); return q && q.c === o.e.c && q.done && q.root.parent; }).length;
@@ -785,7 +802,7 @@ export function start(ctx) {
     }
     if ([people[0], ...crowd.values()].some((p) => p && p.c.id === 'emissary')) await Promise.race([fetchShades(), wait(8000)]); say(0.7, '');
     // (drawn once, whichever way the camera looks: nothing is handed over for the first time in the middle of a fight)
-    try { await Promise.race([renderer.compileAsync(scene, camera), wait(6000)]); const off = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isLine || o.isPoints) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } }); try { renderer.render(scene, camera); } finally { for (const o of off) o.frustumCulled = true; } } catch (err) { console.error(err); }
+    try { await Promise.race([compiled(scene, camera), wait(6000)]); const off = []; scene.traverseVisible((o) => { if ((o.isMesh || o.isLine || o.isPoints) && o.frustumCulled) { o.frustumCulled = false; off.push(o); } }); try { renderer.render(scene, camera); } finally { for (const o of off) o.frustumCulled = true; } rehearse(); } catch (err) { console.error(err); }
     say(0.85, ''); beats = []; const t1 = performance.now(); while (performance.now() - t1 < 5000) { await wait(60); const l = beats.slice(-12); if (l.length === 12 && l.every((d) => d < 50)) break; say(0.85 + 0.14 * Math.min(1, (performance.now() - t1) / 2500), ''); } say(1, '');
   }
   // (release 101) the character picked takes over once its model or picture is loaded; until then the old one stays

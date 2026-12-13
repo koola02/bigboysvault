@@ -219,7 +219,7 @@
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) jumpEl.addEventListener(ev, () => jumpEl.classList.remove('on'));
   // (release 118) the sounds (static/draft-sound.js); the game goes on without them if they can't load
   let sound = null; const hear = (n, o) => { if (sound) sound.play(n, o); };
-  import('/static/draft-sound.js?v=228').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
+  import('/static/draft-sound.js?v=229').then((m) => { sound = m.createSound({ on: () => opt.sound }); }).catch((err) => console.error(err));
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
@@ -431,7 +431,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=226').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=227').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   // (the owner, 13 Dec 2026) levels: how much every stat is above or below the character's own, in a battle; `lift`: somebody else's
   let levels = null; const lvPlus = (k) => (levels && !inLobby() ? levels.plus(k) : 0);
@@ -736,7 +736,7 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=220').then((m) => {
+    import('/static/draft-net.js?v=221').then((m) => {
       net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (w && w.lv && view3d && view3d.titans()) { view3d.titans().war(w.lv.t, w.lv.seed, HOMES); } if (view3d && view3d.titans()) view3d.titans().share((w && w.ti) || null, k); if (levels) levels.take(w && w.lv, k); onWar(w, k); if (surrender) surrender.take(w && w.sur, k, !!w && w.won != null); }, quick: () => !!war && war.quick(), ground: (x, y) => WORLD.heightAt(x, y), wild: () => (view3d && view3d.titans() ? view3d.titans().send() : {}), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
@@ -747,7 +747,9 @@
   P.hp = FULL; P.hurtT = 99; P.down = false;
   // (release 159, the owner) while Kurohime's scythe is out her defense is 30% higher: what reaches her is divided by 1.3
   const guard = (u) => (u === P && P.c.id === 'reaper' && view3d && view3d.reaping() > 0 ? 1 / 1.3 : u === P && P.omni ? 1 / OMNI.guard : 1);      // (release 178, the owner) and the samurai's half as much again, as long as his second skill goes on
-  function hurt(u, d, id) { if (u === P) { if (P.down || (war && war.ended())) return; if (war) war.hurt(d); stopHeal(); if (view3d) view3d.flinch(); } u.hp = Math.max(0, u.hp - d * takes(id, u) * guard(u)); u.hurtT = 0; }
+  // (behind the loading screen nobody can be hurt, nor by what was on its way to them while it was up: until their side is known they stand in the other one's base)
+  let seenAt = 0; const unseen = () => { const t = performance.now(); if (worldLoading) seenAt = t; return t - seenAt < 1500; };
+  function hurt(u, d, id) { if (u === P) { if (P.down || unseen() || (war && war.ended())) return; if (war) war.hurt(d); stopHeal(); if (view3d) view3d.flinch(); } u.hp = Math.max(0, u.hp - d * takes(id, u) * guard(u)); u.hurtT = 0; }
   // (the owner, 12 Dec 2026) Yuna's angel: `n` health more this moment for whoever she stays by; or, by an enemy, how long and how much of their speed is left
   function onMend(k, n) { const u = k === 'me' ? P : pal; if (u === pal) pal.calm = 6; if (!u.down && u.hp > 0) u.hp = Math.min(FULL, u.hp + n); }
   function onDrag(k, secs, left) { const u = k === 'me' ? P : enemy && enemy.st; if (u) { u.drag = secs; u.dragTo = left; } }
@@ -777,7 +779,7 @@
   }
   // (release 123) the enemy: hits from her
   let enemy = null;
-  const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
+  const onMine = (d) => { if ($('dgMenu').hidden) hurt(P, d, P.c.id); };
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
   function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=212').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY, back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
@@ -845,7 +847,7 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=352';
+  const ROOT3 = '/static/draft-3d.js?v=353';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
@@ -879,7 +881,7 @@
     await view3d.worldReady;
     hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } else { const h = view3d.spot(0, Math.floor(Math.random() * 5)); [P.x, P.y, P.face] = h; land(); view3d.cam.yaw = -Math.PI / 2 - P.face; } startTogether(); if (!inLobby()) startEnemy(); if (ui) ui.place(place);
     // (the owner, 14 Dec 2026: "a loading screen before the lobby to ensure that everything has been loaded in the game first") every file of it on this device, then the lobby, running smoothly: only then does it open
-    const m = await getMore(); if (boot) { if (inLobby()) { await boot.files(m); await view3d.early(); } await view3d.settled((f) => boot.step(f, 'Getting The Lobby Ready'), { most: 12000 }).catch((err) => console.error(err)); host.style.visibility = ''; boot.close(); if (more) more.where(); } host.style.visibility = ''; worldLoading = false; setTimeout(tidy, 25000);
+    const m = await getMore(); if (boot) { if (sound) sound.prepare(); if (inLobby()) { await boot.files(m); await view3d.early(); } await view3d.settled((f) => boot.step(f, 'Getting The Lobby Ready'), { most: 12000 }).catch((err) => console.error(err)); host.style.visibility = ''; boot.close(); if (more) more.where(); } host.style.visibility = ''; worldLoading = false; setTimeout(tidy, 25000);
     /* (asks the phone to keep the game's files; Firefox would put a question to the player) */ try { if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist(); } catch (_) { /* as it is */ }
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
@@ -893,7 +895,7 @@
   function loop(now) {
     requestAnimationFrame(loop);      // (first: whatever goes wrong in one picture, the next one comes)
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { const ox = P.x, oy = P.y; stepPlayer(dt); if (war && view3d) war.keep(ox, oy); if (enemy && view3d && !inLobby() && !inMatch()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
+    unseen(); cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { const ox = P.x, oy = P.y; stepPlayer(dt); if (war && view3d) war.keep(ox, oy); if (enemy && view3d && !inLobby() && !inMatch()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
     opt.versus = !!(ui && ui.versus()); if (view3d) { stepShades(); stepOthers(dt); view3d.frame(dt); stepHealth(dt); if (war) try { war.frame(dt, VW, VH); } catch (err) { if (!warBad) { warBad = true; console.error(err); } } }
   }
   showWho();
@@ -904,7 +906,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
-  import('/static/draft-lobby-ui.js?v=209').then((m) => {
+  import('/static/draft-lobby-ui.js?v=210').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   let surrender = null; const goHome = () => { if (inMatch() && ui) ui.leave(); go('lobby'); };
@@ -917,7 +919,7 @@
   const onWar = (w, k) => { if (!war) return; war.take(w, k); if (w && place === 'field' && w.side !== camp && view3d) { camp = w.side; homeward(); } };
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
   import('/static/draft-level.js?v=201').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
-  import('/static/draft-war.js?v=209').then((m) => {
+  import('/static/draft-war.js?v=210').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
   window.__dg = { get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)

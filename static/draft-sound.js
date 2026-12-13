@@ -25,13 +25,15 @@ const USE = {
 export function createSound({ on }) {
   let ctx = null, out = null, buf = null, T = null; const last = {};
   const files = fetch(`${DIR}sounds.json?v=${V}`).then((r) => { if (!r.ok) throw new Error('sounds'); return r.json(); }).then((t) => { T = t; return fetch(`${DIR}sounds.flac?v=${V}`); }).then((r) => { if (!r.ok) throw new Error('sounds'); return r.arrayBuffer(); }).catch((err) => { console.error(err); return null; });
-  function wake() {
-    if (!on()) return;
-    if (!ctx) {
+  // (14 Dec 2026) all of it made and unpacked behind the loading screen, silent: starting it took a good part of a second, in the middle of the first touch
+  function prepare() { try { if (on() && !ctx) make(); } catch (err) { console.error(err); } }
+  function make() {
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
       ctx = new A({ latencyHint: 'interactive' }); const c = ctx.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 6; c.attack.value = 0.002; c.release.value = 0.12; out = ctx.createGain(); out.gain.value = 2; out.connect(c); c.connect(ctx.destination);
       files.then((a) => a && new Promise((ok, no) => ctx.decodeAudioData(a, ok, no))).then((b) => { buf = b || null; }).catch((err) => console.error(err));
-    }
+  }
+  function wake() {
+    if (!on()) return; if (!ctx) make(); if (!ctx) return;
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
   for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend']) addEventListener(ev, wake, { capture: true, passive: true });
@@ -75,5 +77,5 @@ export function createSound({ on }) {
       s.t = t; s.holdT = t; if (s.hold && (p.c.id === 'russguy' || p.c.id === 'felis' || p.c.id === 'yuna' || p.c.id === 'emissary' || p.c.id === 'ray') && t > (p.c.id === 'yuna' ? 0.72 : p.c.id === 'ray' ? 0.78 : 0.66)) { s.hold.stop(); s.hold = null; }
     }
   }
-  return { play, person, from, listen(x, y, yaw) { ear = { x, y, yaw }; }, at(n, x, y, vol = 1) { const w = from(x, y); if (w) play(n, { vol: vol * Math.min(1, w.vol * 1.8), pan: w.pan }); }, changed() { if (!on()) { if (ctx) ctx.suspend().catch(() => {}); } else wake(); }, state: () => ({ ctx: ctx && ctx.state, loaded: !!buf }) };
+  return { prepare, play, person, from, listen(x, y, yaw) { ear = { x, y, yaw }; }, at(n, x, y, vol = 1) { const w = from(x, y); if (w) play(n, { vol: vol * Math.min(1, w.vol * 1.8), pan: w.pan }); }, changed() { if (!on()) { if (ctx) ctx.suspend().catch(() => {}); } else wake(); }, state: () => ({ ctx: ctx && ctx.state, loaded: !!buf }) };
 }

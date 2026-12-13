@@ -16,7 +16,7 @@ const bot = (c) => {
     while (o.on) {
       try {
         const deed = o.acts[0], r = await fetch(`${BASE}/arcade/draft-game/live`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE, Cookie: `marcuru_admin=${KEY}` }, body: JSON.stringify({ id: o.id, c, x: 28, y: 30, z: 0, f: 0, m: 'stand', h: 100, r: o.room, want: true, act: deed }) });
-        if (r.ok) { const j = await r.json(); o.k = j.k; o.id = j.id; o.war = j.war || null; if (deed) o.acts.shift(); const g = j.game || null; o.game = g; if (!g && !o.acts.length && j.asks && j.asks[0]) o.acts.push({ do: 'join', n: j.asks[0].n }); if (g && g.began) o.room = `m${g.n}`; else if (!g) o.room = 'lobby'; if (g && g.pick != null && !g.began) o.acts = [{ do: 'set', c }]; }
+        if (r.ok) { const j = await r.json(); o.k = j.k; o.id = j.id; o.war = j.war || null; if (deed) o.acts.shift(); const g = j.game || null; o.game = g; if (!g && !o.acts.length && j.asks && j.asks[0]) o.acts.push({ do: 'join', n: j.asks[0].n }); if (g && g.began) o.room = `m${g.n}`; else if (!g) o.room = 'lobby'; if (g && g.pick != null && !g.began) o.acts = [{ do: 'set', c }]; if (g && g.phase === 'load' && !o.acts.length) o.acts.push({ do: 'ready' }); }
       } catch (_) { /* the next one */ } await sleep(250);
     }
   })(); return o;
