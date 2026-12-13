@@ -2,9 +2,15 @@
 // 3d and as exact look as the reference and proper elevation"): the blue sanctuary and the dark citadel, built from the owner's two pictures (GPTcode/3d/out/bases: blue.py, dark.py, paint.py,
 // pack.py). Each is one solid piece with its ink round it, its floor painted; the light over the fountain, the runes, the shards and the black bolts are pieces of their own that move. The floor
 // is 2.4 squares up, with real steps to it: <name>_heights.bin says how high everything is, so anybody can walk the stairs, jump the rails and stand on the walls.
-const DIR = '/static/draft-bases/', V = 1, Q = 16, N = 640, UNIT = 0.03;
+const DIR = '/static/draft-bases/', V = 2, Q = 16, N = 640, UNIT = 0.03;
 // where each stands: its middle, and which way its front looks along the map's y. Side 0 of a match starts in the blue one, side 1 in the dark one
 export const BASES = [{ id: 'blue', x: 28, y: 147, way: -1, r: 17.15 }, { id: 'dark', x: 28, y: -91, way: 1, r: 18.2 }];
+// the floor's height; the stairs, left, middle and right as whoever comes from the field sees them: from which angle to which (src/draft_war.rs has the same); how far out the floor goes, the
+// stairs, and the fountain's own body
+export const UPON = 2.4, STAIRS = { blue: [[173, 200], [229.5, 256.5], [283.5, 310.5]], dark: [[223.8, 254], [288, 321.4], [350.8, 373.5]] }, FLOOR = 12.7, FOOT = 17.3, BODY = { blue: 5.5, dark: 4.05 };
+// from a base's middle: how far, and at which angle (0 to 360)
+export const seen = (b, x, y) => { const dx = (x - b.x) * b.way, dy = -(y - b.y) * b.way; return [Math.hypot(dx, dy), ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360]; };
+export const stairAt = (b, a) => STAIRS[b.id].findIndex(([p, q]) => (a >= p && a <= q) || (a + 360 >= p && a + 360 <= q));
 // where the side's people stand when they come: in a bow before the front stairs, looking at the field. i: the how-manieth
 export function spot(side, i = 0) { const b = BASES[side ? 1 : 0], n = i % 5, a = ((n + 1) >> 1) * (n % 2 ? 0.2 : -0.2), r = 9.3; return [b.x + Math.sin(a) * r, b.y + b.way * Math.cos(a) * r, b.way > 0 ? Math.PI / 2 : -Math.PI / 2]; }
 // no grass grows through them
@@ -17,10 +23,19 @@ export function createBases({ THREE, scene, maxAniso, only }) {
   const got = (r) => { if (!r.ok) throw new Error('bases'); return r; }, file = (n) => fetch(`${DIR}${n}?v=${V}`).then(got);
   const tile = picture('tile', { tile: 1 });
   // ---------------------------------------------------------------- the paint: what each kind of thing is made of (the numbers are kit.py's)
-  const paint = (U, dark) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...U, T, uSh, uFt }, defines: dark ? { DARK: 1 } : {},
+  const paint = (U, dark, burst) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uFlash: { value: 0 }, uHot: { value: new THREE.Vector3(...(dark ? [1, 0.36, 0.42] : [0.55, 0.95, 1])) }, uGo: { value: 0 }, ...U, T, uSh, uFt }, defines: { ...(dark ? { DARK: 1 } : {}), ...(burst ? { BURST: 1 } : {}) },
     vertexShader: `attribute vec4 aC, aX; attribute vec2 aU; varying vec3 vP, vN, vW; varying vec4 vC, vX; varying vec2 vU; varying float vD, vK;
-      void main() { vP = position; vC = aC; vK = aC.a * 255.0; vX = aX; vU = aU; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 m = viewMatrix * w; vD = -m.z; gl_Position = projectionMatrix * m; }`,
-    fragmentShader: `varying vec3 vP, vN, vW; varying vec4 vC, vX; varying vec2 vU; varying float vD, vK; uniform float T; uniform sampler2D uFloor, uGround, uTile, uShade; uniform vec4 uSh[${SH}]; uniform float uFt[${SH}]; uniform float uStill;
+      #ifdef BURST
+        attribute vec3 aS; attribute vec4 aR; uniform float uGo;
+        vec3 spun(vec3 p, vec3 k, float a) { return p * cos(a) + cross(k, p) * sin(a) + k * dot(k, p) * (1.0 - cos(a)); }
+      #endif
+      void main() { vec3 at = position;
+      #ifdef BURST
+        // every piece flies off its own way, turning, comes down on the floor, and sinks away
+        { float t = uGo, f = min(t, (aR.y * 9.0 + 2.0 + sqrt(pow(aR.y * 9.0 + 2.0, 2.0) + 2.0 * 14.0 * max(0.1, aS.y - 2.5))) / 14.0); vec2 o = normalize(aS.xz + vec2(aR.x - 0.5, aR.z - 0.5) * 2.5 + 1e-3); vec3 c = aS + vec3(o.x, 0.0, o.y) * (3.0 + aR.w * 8.0) * (1.0 - exp(-f * 1.5)) / 1.5; c.y += (aR.y * 9.0 + 2.0) * f - 7.0 * f * f; float s = 1.0 - smoothstep(3.2, 5.2, t + aR.x); at = c + spun(position - aS, normalize(aR.xyz - 0.5), f * (2.0 + aR.w * 7.0)) * s; }
+      #endif
+      vP = at; vC = aC; vK = aC.a * 255.0; vX = aX; vU = aU; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(at, 1.0); vW = w.xyz; vec4 m = viewMatrix * w; vD = -m.z; gl_Position = projectionMatrix * m; }`,
+    fragmentShader: `varying vec3 vP, vN, vW; varying vec4 vC, vX; varying vec2 vU; varying float vD, vK; uniform float T; uniform sampler2D uFloor, uGround, uTile, uShade; uniform vec4 uSh[${SH}]; uniform float uFt[${SH}]; uniform float uStill, uFlash; uniform vec3 uHot;
       float ln(float d, float w, float px) { return (1.0 - smoothstep(w - px * 0.5, w + px, d)) * min(1.0, w * 2.2 / px); }
       void main() {
         vec3 c = vC.rgb; float k = floor(vK + 0.5), glow = vX.z; vec3 n = normalize(vN); bool up = n.y > 0.6;
@@ -71,6 +86,7 @@ export function createBases({ THREE, scene, maxAniso, only }) {
           #endif
           float m = 0.0; for (int i = 0; i < ${SH}; i++) if (uSh[i].w > 0.0 && abs(vW.y - uFt[i]) < 0.45) m = max(m, uSh[i].w * (1.0 - smoothstep(0.86, 1.0, length((vW.xz - uSh[i].xy) / uSh[i].z)))); c *= mix(vec3(1.0), vec3(0.62, 0.60, 0.68), m);
         }
+        c = mix(c, uHot, uFlash * (0.30 + 0.45 * pow(1.0 - abs(dot(n, normalize(cameraPosition - vW))), 1.5)));
         c = mix(c, vec3(0.80, 0.88, 0.94), 0.30 * smoothstep(40.0, 190.0, vD)); gl_FragColor = vec4(c, 1.0);
       }` });
   const inkMat = new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: `attribute vec4 aI; attribute vec3 aC; varying vec3 vC; varying float vD; void main() { vC = aC; vec4 m = modelViewMatrix * vec4(position, 1.0); float w = clamp(-m.z * 0.0011, 0.0045, 0.060) * aI.w * 4.2333; vec4 q = modelViewMatrix * vec4(position + aI.xyz * w, 1.0); vD = -m.z; gl_Position = projectionMatrix * q; }`,
@@ -90,24 +106,30 @@ export function createBases({ THREE, scene, maxAniso, only }) {
   async function bring(B) {
     const dark = B.id === 'dark', [meta, bin, hb, floor, shade, earth, tl] = await Promise.all([file(`${B.id}.json`).then((r) => r.json()), file(`${B.id}.bin`).then((r) => r.arrayBuffer()), file(`${B.id}_heights.bin`).then((r) => r.arrayBuffer()), picture(`${B.id}_floor`), picture(`${B.id}_shade`, { plain: 1 }), dark ? picture('dark_ground') : null, tile]);
     const root = new THREE.Group(); root.name = `Base ${B.id}`; root.position.set(B.x, 0, B.y); root.rotation.y = B.way > 0 ? 0 : Math.PI; fxMat.uniforms.uTile.value = tl;
-    const U = { uFloor: { value: floor }, uGround: { value: earth }, uTile: { value: tl }, uShade: { value: shade } }, lightMat = lightOf(dark), still = paint({ ...U, uStill: { value: 1 } }, dark), loose = paint({ ...U, uStill: { value: 0 } }, dark), moving = {}; let o = 0;
+    const U = { uFloor: { value: floor }, uGround: { value: earth }, uTile: { value: tl }, uShade: { value: shade } }, lightMat = lightOf(dark), still = paint({ ...U, uStill: { value: 1 } }, dark), loose = paint({ ...U, uStill: { value: 0 } }, dark), heart = paint({ ...U, uStill: { value: 1 } }, dark), moving = {}; let o = 0;
     const places = (n, pv) => { const s = new Uint16Array(bin.slice(o, o + n * 8)), p = new Float32Array(n * 3); o += n * 8; for (let i = 0; i < n; i++) { p[i * 3] = (s[i * 4] / 65535 - 0.5) * meta.span - pv[0]; p[i * 3 + 1] = (s[i * 4 + 2] / 65535) * meta.zs + meta.zl - pv[2]; p[i * 3 + 2] = -((s[i * 4 + 1] / 65535 - 0.5) * meta.span - pv[1]); } return new THREE.BufferAttribute(p, 3); };
     const ways = (n, w) => { const s = new Int8Array(bin.slice(o, o + n * 4)), p = new Int8Array(n * 4); o += n * 4; for (let i = 0; i < n; i++) { p[i * 4] = s[i * 4]; p[i * 4 + 1] = s[i * 4 + 2]; p[i * 4 + 2] = -s[i * 4 + 1]; p[i * 4 + 3] = s[i * 4 + 3]; } return new THREE.BufferAttribute(p, 4, true); };
     const bytes = (n, w = 4) => { const s = new Uint8Array(bin.slice(o, o + n * w)); o += n * w; return s; };
     for (const m of meta.parts) {
       const g = new THREE.BufferGeometry(), pos = places(m.nv, m.pivot); g.setAttribute('position', pos); g.setAttribute('normal', ways(m.nv)); const col = bytes(m.nv); g.setAttribute('aC', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aU', new THREE.BufferAttribute(new Float32Array(bin.slice(o, o + m.nv * 8)), 2)); o += m.nv * 8; g.setAttribute('aX', new THREE.BufferAttribute(bytes(m.nv), 4, true));
       const ix = new Uint32Array(bin.slice(o, o + m.ni * 4)), a = [], b = []; o += m.ni * 4; for (let i = 0; i < ix.length; i += 3) (col[ix[i] * 4 + 3] === 6 ? b : a).push(ix[i], ix[i + 1], ix[i + 2]);
-      const at = new THREE.Group(); at.position.set(m.pivot[0], m.pivot[2], -m.pivot[1]); root.add(at); if (m.name !== 'still') moving[m.name] = at;
+      const at = new THREE.Group(); at.name = m.name; at.position.set(m.pivot[0], m.pivot[2], -m.pivot[1]); root.add(at); if (m.name !== 'still') moving[m.name] = at;
       const put = (list, mat, order = 0) => { if (!list.length) return; const q = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(list), 1)); const x = new THREE.Mesh(q, mat); x.renderOrder = order; at.add(x); tris += list.length / 3; };
-      put(a, m.name === 'still' ? still : loose); put(b, lightMat, 3);
+      put(a, m.name === 'still' ? still : m.name === 'core' ? heart : loose); put(b, lightMat, 3);
       if (m.ov) { const q = new THREE.BufferGeometry(); q.setAttribute('position', places(m.ov, m.pivot)); q.setAttribute('aI', ways(m.ov)); q.setAttribute('aC', new THREE.BufferAttribute(bytes(m.ov), 4, true)); q.setIndex(new THREE.BufferAttribute(new Uint32Array(bin.slice(o, o + m.oi * 4)), 1)); o += m.oi * 4; at.add(new THREE.Mesh(q, inkMat)); tris += m.oi / 3; }
     }
     const fx = new THREE.InstancedBufferGeometry(), n = meta.fx.length, P = new Float32Array(n * 4), K = new Float32Array(n * 4), TY = new Float32Array(n); fx.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); fx.setIndex([0, 1, 2, 0, 2, 3]);
     meta.fx.forEach((f, i) => { P.set([f[1], f[3], -f[2], f[4]], i * 4); K.set([f[5] / 255, f[6] / 255, f[7] / 255, f[8]], i * 4); TY[i] = f[0] === 'fire' ? 1 : 0; }); fx.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4)); fx.setAttribute('aK', new THREE.InstancedBufferAttribute(K, 4)); fx.setAttribute('aT', new THREE.InstancedBufferAttribute(TY, 1)); fx.instanceCount = n; fx.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 0), 24);
     const lights = new THREE.Mesh(fx, fxMat); lights.renderOrder = 4; root.add(lights); scene.add(root); root.updateMatrixWorld(true);
-    const H = new Uint8Array(hb); if (H.length !== N * N) throw new Error('base heights'); all.push({ ...B, root, moving, H, y0: Object.fromEntries(Object.entries(moving).map(([k, g]) => [k, g.position.y])) });
+    const H = new Uint8Array(hb); if (H.length !== N * N) throw new Error('base heights');
+    // the fountain: struck (it lights up a moment), destroyed (it flies apart, with all that floats over it), and whole again
+    let flash = 0, parts = null; const burstMat = paint({ ...U, uStill: { value: 0 } }, dark, true);
+    const shards = () => { const src = moving.core.children[0].geometry, g = src.toNonIndexed(), p = g.attributes.position, n = p.count, S = new Float32Array(n * 3), R = new Float32Array(n * 4), seeds = Array.from({ length: 64 }, () => { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 5.6; return [Math.cos(a) * r, 2.4 + Math.random() * 3, Math.sin(a) * r, Math.random(), Math.random(), Math.random(), Math.random()]; }); for (let i = 0; i < n; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3; let b = null, d = 1e9; for (const s of seeds) { const e = (s[0] - x) ** 2 + (s[1] - y) ** 2 + (s[2] - z) ** 2; if (e < d) { d = e; b = s; } } for (let k = 0; k < 3; k++) { S.set(b.slice(0, 3), (i + k) * 3); R.set(b.slice(3), (i + k) * 4); } } g.setAttribute('aS', new THREE.BufferAttribute(S, 3)); g.setAttribute('aR', new THREE.BufferAttribute(R, 4)); const m = new THREE.Mesh(g, burstMat); m.frustumCulled = false; return m; };
+    const dim = (v) => { meta.fx.forEach((f, i) => { if (Math.hypot(f[1], f[2]) < 4.2) K[i * 4 + 3] = f[8] * v; }); fx.attributes.aK.needsUpdate = true; };      // (the light round it)
+    const me = { flash: (v) => { flash = Math.max(flash, v); }, shatter() { if (parts) return; parts = shards(); root.add(parts); dim(0); burstMat.uniforms.uGo.value = 0; for (const [k, g] of Object.entries(moving)) if (/^(core|orb|hoops|runes2?|wisps)$/.test(k)) g.visible = false; }, whole() { if (parts) { dim(1); parts.removeFromParent(); parts.geometry.dispose(); parts = null; } for (const g of Object.values(moving)) g.visible = true; flash = 0; }, go(dt) { flash = Math.max(0, flash - dt * 5); heart.uniforms.uFlash.value = loose.uniforms.uFlash.value = flash; if (parts) { burstMat.uniforms.uGo.value += dt; parts.visible = burstMat.uniforms.uGo.value < 7; } lights.visible = true; }, get whole_() { return !parts; } };
+    all.push({ ...B, ...me, root, moving, H, y0: Object.fromEntries(Object.entries(moving).map(([k, g]) => [k, g.position.y])) });
   }
-  const ready = Promise.all(BASES.filter((b) => !only || b.id === only).map(bring)).then(() => { on = true; });
+  const ready = Promise.all(BASES.filter((b) => !only || b.id === only).map(bring)).then(() => { all.sort((a, b) => BASES.findIndex((q) => q.id === a.id) - BASES.findIndex((q) => q.id === b.id)); on = true; });
   // how high the base is here (0 outside it): smooth between the dots, 16 to a square
   function height(x, y) {
     for (const b of all) {
@@ -119,7 +141,7 @@ export function createBases({ THREE, scene, maxAniso, only }) {
   }
   let t0 = 0;
   function update(p, yaw, more = []) {
-    const now = performance.now() / 1000; T.value += Math.min(0.1, now - (t0 || now)); t0 = now; const t = T.value; if (!on) return;
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (t0 || now)); T.value += dt; t0 = now; const t = T.value; if (!on) return; for (const b of all) b.go(dt);
     if (p && p.e) { [p, ...more].slice(0, SH).forEach((q, i) => { const g = height(q.e.x, q.e.y), up = Math.max(0, q.e.other ? (q.e.z || 0) - g : q.e.z || 0); uFt.value[i] = g; uSh.value[i].set(q.e.x, q.e.y, q.size * (0.28 - Math.min(0.08, up * 0.05)), Math.max(0.25, 1 - up * 0.5)); }); for (let i = 1 + more.length; i < SH; i++) uSh.value[i].w = 0; }
     for (const b of all) for (const [k, g] of Object.entries(b.moving)) {
       const y = b.y0[k];

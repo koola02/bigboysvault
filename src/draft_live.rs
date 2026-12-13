@@ -8,6 +8,7 @@
 
 use crate::admin::{power, Power};
 use crate::community::{fail, ok};
+use crate::draft_war::{One, War};
 use crate::{with_db, App, Res};
 use axum::{
     extract::State,
@@ -69,6 +70,10 @@ pub struct Live {
     /// The shadows it has called, and whose shadows it has just hit: whose, which one, how hard.
     pub sh: Vec<Shade>,
     pub shits: Vec<(u32, u8, f64)>,
+    /// Which parts of the enemy's base it has just struck (13 Dec 2026): a stair's shield (0 left, 1 middle, 2 right) or the fountain (3), and how hard.
+    pub bh: Vec<(u8, f64)>,
+    /// How many it has just beaten of those who aren't players (the practice enemy, the titans).
+    pub nk: u32,
     /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
     pub r: String,
     /// Something to say in the lobby's public chat, and the last line already heard.
@@ -206,6 +211,12 @@ impl Live {
         for x in &mut self.shits {
             x.2 = num(x.2, 0.0, 60.0);
         }
+        self.bh.truncate(MOST);
+        self.bh.retain(|x| x.0 < 4);
+        for x in &mut self.bh {
+            x.1 = num(x.1, 0.0, 60.0);
+        }
+        self.nk = self.nk.min(4);
         for x in &mut self.hits {
             x.1 = num(x.1, 0.0, 60.0);
         }
@@ -247,11 +258,13 @@ struct Stage {
     lines: u64,
     matches: HashMap<u32, Match>,
     last_match: u32,
+    /// Each battle's bases, kills and winner (src/draft_war.rs), by the place it is fought in.
+    wars: HashMap<String, War>,
 }
 
 impl Stage {
     fn new() -> Stage {
-        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0 }
+        Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0, wars: HashMap::new() }
     }
     fn tidy(&mut self, now: Instant) {
         self.players.retain(|_, p| now.saturating_duration_since(p.at) < GONE);
@@ -339,6 +352,46 @@ impl Stage {
         let t = m.mem.iter().find(|x| x.0 == k).map_or(0, |x| x.1);
         m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect()
     }
+    /// Which side somebody is on in the battle `room`; everybody is on the first one in the casual game.
+    fn team(&self, room: &str, k: u32) -> u8 {
+        match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == k)).map_or(0, |x| x.1)
+    }
+    /// The battle goes on a moment: what `me` did to the enemy's base and to others, what the bases' powers do, who has fallen. Gives what the page is told of it.
+    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], beaten: u32, hurt: &[u32], now: Instant) -> Option<Value> {
+        if room == "lobby" || room == "training" {
+            return None;
+        }
+        let here: std::collections::HashSet<&String> = self.players.values().map(|p| &p.s.r).collect();
+        self.wars.retain(|r, _| here.contains(r));
+        let casual = room == "field";
+        let sides = casual || match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| kind(&m.mode)).is_some_and(|k| k.0 > 0);
+        let mut all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
+        all.sort_by_key(|o| o.k);
+        let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
+        for k in hurt {
+            w.hurt(me, *k, now);
+        }
+        if let Some(o) = all.iter().find(|o| o.k == me) {
+            for (part, d) in struck {
+                w.strike(o, *part, *d, now);
+            }
+            if beaten > 0 {
+                w.beat(o, beaten);
+            }
+        }
+        let blows = w.step(&all, casual, now);
+        let mut told = w.told();
+        let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
+        let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists]) })).collect();
+        told["kd"] = json!(kd);
+        told["side"] = json!(all.iter().find(|o| o.k == me).map_or(0, |o| o.side));
+        for (k, d) in blows {
+            if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
+                q.hurt += d;
+            }
+        }
+        Some(told)
+    }
     /// Here already, and looked up lately?
     fn known(&self, id: &str, now: Instant) -> bool {
         self.players.get(id).is_some_and(|p| now.saturating_duration_since(p.checked) < CHECK)
@@ -385,10 +438,11 @@ impl Stage {
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         let shits = std::mem::take(&mut s.shits);
+        let (struck, beaten) = (std::mem::take(&mut s.bh), std::mem::take(&mut s.nk));
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         p.s = s;
-        let (me, hurt, slow, push, room, name) = (p.k, p.hurt, p.slow, p.push, p.s.r.clone(), p.name.clone());
+        let (me, slow, push, room, name) = (p.k, p.slow, p.push, p.s.r.clone(), p.name.clone());
         let shurt = p.shurt;
         // (too soon after their last line: the page is told, and sends it again)
         let mut kept = true;
@@ -403,9 +457,11 @@ impl Stage {
                 }
             }
         }
+        let mut met = Vec::new();
         for (k, d) in hits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.hurt += d;
+                met.push(k);
             }
         }
         for (k, i, d) in shits {
@@ -423,6 +479,8 @@ impl Stage {
                 q.push = (q.push.0.wrapping_add(1), x, y);
             }
         }
+        let war = self.war(me, &room, &struck, beaten, &met, now);
+        let hurt = self.players.get(id).map_or(0.0, |p| p.hurt);
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training").collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
@@ -441,7 +499,7 @@ impl Stage {
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.len(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war }))
     }
 }
 
@@ -594,6 +652,26 @@ mod tests {
         let a = s.tick("aaa", Live { push: vec![(2, 99.0, f64::NAN), (1, 1.0, 1.0), (77, 1.0, 1.0)], ..at(10.0) }.clean(), t).unwrap();
         assert_eq!(a["push"], json!([0, 0.0, 0.0]), "nobody throws themselves");
         assert_eq!(s.tick("bbb", at(20.0), t).unwrap()["push"], json!([1, 3.0, 0.0]), "never further than 3");
+    }
+
+    #[test]
+    fn a_base_is_taken_stair_by_stair_and_its_power_strikes_back() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
+        let on = |x: f64, y: f64, bh: Vec<(u8, f64)>| Live { x, y, bh, ..at(1.0) }.clean();
+        // the casual game: the dark base (28, -91) is the enemy's. Its middle stair, from its foot
+        let a = s.tick("aaa", on(38.5, -76.0, vec![(1, 60.0), (9, 60.0)]), t).unwrap();
+        assert_eq!((a["war"]["st"][1].clone(), a["war"]["won"].clone(), a["war"]["bl"][1][1].clone()), (json!([1000.0, 940.0, 1000.0]), Value::Null, json!([1, 1])));
+        // on its floor: the fountain can be hurt, and the power strikes
+        s.tick("aaa", on(28.0, -83.0, vec![(3, 50.0)]), t).unwrap();
+        s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(600)).unwrap();
+        let a = s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(1200)).unwrap();
+        assert_eq!((a["war"]["f"][1].as_f64(), a["hurt"].as_f64(), a["war"]["shots"][0].clone()), (Some(1950.0), Some(24.0), json!([1, 1, 1])));
+        // fallen: it counts
+        let a = s.tick("aaa", Live { h: Some(0.0), ..on(28.0, -83.0, vec![]) }, t + Duration::from_millis(1300)).unwrap();
+        assert_eq!((a["war"]["score"].clone(), a["war"]["kd"][0][5].as_u64()), (json!([0, 1]), Some(1)));
+        // no war in the lobby
+        assert!(s.tick("aaa", Live { r: "lobby".into(), ..at(1.0) }.clean(), t).unwrap()["war"].is_null());
     }
 
     #[test]

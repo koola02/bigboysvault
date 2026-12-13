@@ -3,7 +3,7 @@
 // The other players are heard too, quieter the further off. Nothing sounds before the first touch (browsers forbid it), or with
 // Sound off in the menu's Options.
 import { bd } from '/static/draft-rocky.js?v=6';
-import { BASES } from '/static/draft-bases.js?v=1';
+import { BASES } from '/static/draft-bases.js?v=2';
 const DIR = '/static/draft-sound/', V = 2;
 // what is heard in each attack: [seconds into the move, sound, loudness]; a sound's own hit lands on that moment
 const G = 0.45;
