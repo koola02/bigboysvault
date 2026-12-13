@@ -3,10 +3,11 @@
 // down, on plates a small step higher. Every patch lies turned to another part of the drawing, so nothing repeats. Nobody walks through the boulders, but (release 113)
 // anyone can walk up their slopes, jump onto them and stand on top: heights.bin says how high the land is everywhere
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
+import { CLEAR } from '/static/draft-border.js?v=1';
 const DIR = '/static/draft-rocky/', V = 3, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
-// where the rocks are (the owner's drawing, 14 Dec 2026: GPTcode/docs/MAP-LAYOUT-14DEC.jpg; GPTcode/3d/out/rocky_sides): along the two long sides, two bulges each and a waist between them where a titan stands, a green lane in the middle. Under 0 among the rocks, over 0 out on the grass
-export const bd = (x, y) => { let e = 70 - Math.abs(x - 28); if (e < 0) e *= -1.7; const t = Math.abs(y - 28), a = (Math.hypot(e / 45, (t - 33) / 30) - 1) * 36, b = (Math.hypot(e / 33.5, t / 34) - 1) * 33, h = Math.max(0, Math.min(1, 0.5 + (b - a) / 12)); return b + (a - b) * h - 6 * h * (1 - h) + 1.5 * Math.sin(0.31 * y + 0.12 * x + 1) + 1.1 * Math.sin(0.23 * x - 0.47 * y + 0.6); };
-export const BD = `float bd(vec2 p) { float e = 70.0 - abs(p.x - 28.0); if (e < 0.0) e *= -1.7; float t = abs(p.y - 28.0), a = (length(vec2(e / 45.0, (t - 33.0) / 30.0)) - 1.0) * 36.0, b = (length(vec2(e / 33.5, t / 34.0)) - 1.0) * 33.0, h = clamp(0.5 + (b - a) / 12.0, 0.0, 1.0); return b + (a - b) * h - 6.0 * h * (1.0 - h) + 1.5 * sin(0.31 * p.y + 0.12 * p.x + 1.0) + 1.1 * sin(0.23 * p.x - 0.47 * p.y + 0.6); }`;
+// where the rocks are (the owner's drawing, 14 Dec 2026: GPTcode/docs/MAP-LAYOUT-14DEC.jpg; GPTcode/3d/out/rocky_sides): along the two long sides, two bulges each and a waist between them where a titan stands, a green lane in the middle with a winding path of bare earth from one base's paving to the other's ("like a bit wide curvy ground pathway from base a to base b"). Under 0 among the rocks, over 0 out on the grass
+export const bd = (x, y) => { let e = 70 - Math.abs(x - 28); if (e < 0) e *= -1.7; const t = Math.abs(y - 28), a = (Math.hypot(e / 45, (t - 33) / 30) - 1) * 36, b = (Math.hypot(e / 33.5, t / 34) - 1) * 33, h = Math.max(0, Math.min(1, 0.5 + (b - a) / 12)); const u = (y + 49) * 0.0590891, way = Math.max((Math.abs(x - 28 - 9 * Math.sin(u)) / Math.hypot(1, 0.531802 * Math.cos(u)) - 5.2 + 0.5 * Math.sin(0.9 * y + 0.5 * x)) * 1.8, Math.max(-53 - y, y - 114) * 3); return Math.min(way, b + (a - b) * h - 6 * h * (1 - h) + 1.5 * Math.sin(0.31 * y + 0.12 * x + 1) + 1.1 * Math.sin(0.23 * x - 0.47 * y + 0.6)); };
+export const BD = `float bd(vec2 p) { float e = 70.0 - abs(p.x - 28.0); if (e < 0.0) e *= -1.7; float t = abs(p.y - 28.0), a = (length(vec2(e / 45.0, (t - 33.0) / 30.0)) - 1.0) * 36.0, b = (length(vec2(e / 33.5, t / 34.0)) - 1.0) * 33.0, h = clamp(0.5 + (b - a) / 12.0, 0.0, 1.0); float u = (p.y + 49.0) * 0.0590891, way = max((abs(p.x - 28.0 - 9.0 * sin(u)) / length(vec2(1.0, 0.531802 * cos(u))) - 5.2 + 0.5 * sin(0.9 * p.y + 0.5 * p.x)) * 1.8, max(-53.0 - p.y, p.y - 114.0) * 3.0); return min(way, b + (a - b) * h - 6.0 * h * (1.0 - h) + 1.5 * sin(0.31 * p.y + 0.12 * p.x + 1.0) + 1.1 * sin(0.23 * p.x - 0.47 * p.y + 0.6)); }`;
 
 export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
   const less = (t, most) => { const i = t.image, w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = most / Math.max(w, h); if (k >= 1) return t; const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); c.way = i.way ? { src: i.way.src, most } : /^https?:/.test(i.src) ? { src: i.src, most } : null; c.once = !!c.way; t.image = c; return t; };      // (a phone's pictures: smaller, to keep within what it can hold)
@@ -17,13 +18,13 @@ export function createRocky({ THREE, scene, ground, maxAniso, small = false }) {
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
     vertexShader: `attribute vec3 aN; attribute vec4 aC; varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform vec2 uEye, uFwd;
       void main() { vP = position; vN = aN; vC = aC; vec4 m = viewMatrix * vec4(position, 1.0); vD = -m.z; gl_Position = projectionMatrix * m; }`,
-    fragmentShader: `varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform sampler2D uCodex, uMine, uCracks, uMap, uGrass; ${BD} uniform vec4 uSh[${SH}]; uniform float uFt[${SH}]; uniform vec2 uEye;
+    fragmentShader: `varying vec3 vP, vN; varying vec4 vC; varying float vD; uniform sampler2D uCodex, uMine, uCracks, uMap, uGrass; ${BD} ${CLEAR} uniform vec4 uSh[${SH}]; uniform float uFt[${SH}]; uniform vec2 uEye;
       vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
       // (release 116, the owner: "They are overpowering the character") rock and bare ground are toned down: less colour, less contrast
       vec3 soft(vec3 c) { float l = dot(c, vec3(0.30, 0.59, 0.11)); c = mix(vec3(l), c, 0.78); return mix(c, vec3(0.870, 0.775, 0.665), 0.25); }
       void main() {
         vec3 c; float kind = vC.a * 2.55, green = 0.0;
-        vec2 p = vP.xz; float out_ = bd(p); if (kind < 0.5 && out_ > 9.5) discard;
+        vec2 p = vP.xz; float out_ = bd(p); if (kind < 0.5 && (out_ > 9.5 || clearOf(p) < 0.0)) discard;
         vec4 m = texture2D(uMap, (p + vec2(70.0, 140.0)) / vec2(196.0, 336.0));
         if (kind > 1.5) c = mix(vC.rgb, vec3(0.66, 0.50, 0.42), 0.62);
         else if (kind > 0.5) {

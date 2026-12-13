@@ -20,7 +20,7 @@ export function createGrass({ THREE, scene, ground, maxAniso, hole, pave = null 
 `);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform vec2 uEye; uniform vec4 uSh[' + SH + ']; uniform float uHole;' + (hole ? hole.BD : '') + (pave && !blades ? pave.PAVING : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>
-        ${hole && !blades ? 'if (uHole > 0.5 && bd(vG) < 8.5) discard;' : ''}
+        ${hole && !blades ? 'if (uHole > 0.5 && bd(vG) < 8.5 && clearOf(vG) > 0.0) discard;' : ''}
         ${blades ? '{ vec2 t = vMapUv * 512.0; float l = max(0.0, 0.5 * log2(max(dot(dFdx(t), dFdx(t)), dot(dFdy(t), dFdy(t))))); diffuseColor.a *= 1.0 + 0.28 * l; }      // far-off grass stays as thick as near' : ''}
         ${blades ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3325, 0.5520, 0.0930), smoothstep(9.0, 46.0, distance(vG, uEye)));'}
         ${pave && !blades ? 'float pvk = 0.0; { vec4 pv = paving(vG, pow(diffuseColor.rgb, vec3(0.4545)), distance(vG, uEye)); pvk = pv.a; if (pvk > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, pow(pv.rgb, vec3(2.2)), pvk); }' : ''}
