@@ -4,6 +4,7 @@ mod community;
 mod draft;
 mod draft_live;
 mod draft_war;
+mod draft_phone;
 mod draft_profile;
 mod feed;
 mod look;
@@ -1254,6 +1255,7 @@ async fn main() {
         .route("/arcade/draft-game/person", post(draft::person))
         .route("/arcade/draft-game/live", post(draft_live::live))
         .route("/arcade/draft-game/tidy", get(draft::tidy))
+        .route("/arcade/draft-game/phone", get(draft_phone::list).post(draft_phone::tell).layer(axum::extract::DefaultBodyLimit::max(1024)))
         .route("/arcade/draft-game/profile", get(draft_profile::read).post(draft_profile::save).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))
         .route("/admin/game-access", get(draft::admin_page))
         .route("/admin/game-access/library", post(draft::save))

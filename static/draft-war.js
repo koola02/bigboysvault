@@ -1,7 +1,7 @@
 // Vault War's war for the bases, as this player lives it (the owner, 13 Dec 2026). The server keeps it (src/draft_war.rs): how much is left of each stair's shield (1,000) and of the
 // fountains (2,000, nothing heals), whom the bases' powers are after, who has beaten whom, and who has won. Here: nobody gets into a base but by a stair whose shield is broken; what
 // this player strikes of the enemy's base; the bars, the notices, the score; Retreat; and "Victory" or "Defeat". What is drawn in the world itself: static/draft-guard.js.
-import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=203';
+import { BASES, STAIRS, FLOOR, FOOT, BODY, seen, stairAt, spot, UPON } from '/static/draft-bases.js?v=204';
 
 const FULL = [1000, 1000, 1000, 2000], NAMES = ['Left', 'Middle', 'Right'], GOING = 5, RAD = Math.PI / 180;
 const CALM = 12;      // (seconds before the same warning comes again, as long as it goes on)
