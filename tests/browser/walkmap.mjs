@@ -1,0 +1,12 @@
+// The map as the AI players walk it (src/draft_bot.rs): after the land or a base has changed, make it again:
+//   DRAFT_ADMIN=<the local copy's admin token> node tests/browser/walkmap.mjs http://127.0.0.1:3000      writes src/draft_walk.bin
+// One byte a square (140 x 280, from -42, -112) for its height (a tenth of a square each), then one a square for the ways out of it, a bit each (east, then round by south): the same rule as the player's own feet (draft-game.js settle).
+import puppeteer from 'puppeteer-core'; import { writeFileSync } from 'node:fs';
+const b = await puppeteer.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--ignore-gpu-blocklist', '--enable-gpu'] }), p = await b.newPage(), BASE = process.argv[2] || 'http://127.0.0.1:3000';
+await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN, domain: new URL(BASE).hostname, path: '/' }); await p.goto(`${BASE}/arcade/draft-game?field`); await p.waitForFunction(() => window.__dg && __dg.view3d && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 }); await new Promise((r) => setTimeout(r, 4000));
+const r = await p.evaluate(() => {
+  const H = __dg.WORLD.heightAt, STEP = 0.34, W = 140, D = 280, up = [], out = [], R = Array.from({ length: 12 }, (_, i) => [Math.cos(i * Math.PI / 6) * 0.22, Math.sin(i * Math.PI / 6) * 0.22]), fits = (x, y, f) => H(x, y) <= f + STEP && R.every(([a, c]) => H(x + a, y + c) <= f + STEP);
+  const DIR = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) { const x = i - 41.5, y = j - 111.5, h = H(x, y); up.push(Math.max(0, Math.min(255, Math.round(h * 10)))); let m = 0; if (fits(x, y, h)) DIR.forEach(([a, c], n) => { const I = i + a, J = j + c; if (I < 1 || J < 1 || I > W - 2 || J > D - 2) return; const l = Math.hypot(a, c), k = Math.ceil(l / 0.08); let f = h; for (let s = 1; s <= k; s++) { const u = x + a * s / k, v = y + c * s / k; if (!fits(u, v, f)) return; f = H(u, v); } m |= 1 << n; }); out.push(m); }
+  return { up, out };
+}); writeFileSync(new URL('../../src/draft_walk.bin', import.meta.url), Buffer.from([...r.up, ...r.out])); console.log('squares', r.up.length, 'open all round', r.out.filter((m) => m === 255).length, 'shut', r.out.filter((m) => !m).length); await b.close();

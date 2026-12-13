@@ -4,7 +4,7 @@
 // The others are shown a quarter of a second late, moving smoothly between the places they were really at.
 const URL = '/arcade/draft-game/live', LATE = 260, WALKY = { walk: 1, run: 1 };
 
-export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, quick = () => false, wild = () => ({}), P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
+export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
   let acts = [], forts = [], beaten = 0;      // (13 Dec 2026: what this player has struck of the enemy's base, and how many that aren't players they have beaten)
   let shits = [], shurt = [0, 0, 0, 0], hits = [], hurt = 0, slow = 0, slows = [], push = 0, pushes = [];                                            // (release 121) whom this game's player has hit, and how much the others have hit them
   let id = '', meK = 0, off = null, busy = false, stopped = false, fresh = true, sent = { g: 0, emo: '' }, timer = 0, wait = 0, count = -1, says = [], heard = 0, trip = 0;
@@ -39,7 +39,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
       here.add(q.k);
       let o = others.get(q.k);
       if (!o) { o = { k: q.k, name: q.n, s: [], g: q.g, sl: q.sl, slowed: false, greet: '', hp: q.h == null ? 100 : q.h, show: 0, sure: 0, e: { c: byId(q.c), x: q.x, y: q.y, z: q.z, face: q.f, move: q.m, t: 0, cyc: 0, floor: 0, other: true } }; others.set(q.k, o); }
-      o.name = q.n; o.sh = q.sh || []; o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
+      o.name = q.n; o.ai = !!q.ai; o.sh = q.sh || []; o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
       o.e.dead = q.h != null && q.h <= 0; if (o.e.dead) { o.show = 0; o.hp = 0; }      // (13 Dec 2026) fallen: they lie there until they are back (static/draft-falls.js)
@@ -66,7 +66,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
   function update(dt) {
     if (off == null) return;
     const t = performance.now() - off - LATE;
-    for (const { e, s } of others.values()) {
+    for (const { e, s, ai } of others.values()) {
       if (!s.length) continue;
       while (s.length > 2 && s[1].t <= t) s.shift();
       const a = s[0], b = s[1]; let x = a.x, y = a.y, z = a.z, f = a.f, m = a.m;
@@ -75,7 +75,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
         x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; z = a.z + (b.z - a.z) * k; f = turn(a.f, b.f, k); m = k < 1 ? (WALKY[a.m] && far < 0.004 ? b.m : a.m) : b.m; if (e.dead) m = 'stand';
         if (over > 0 && WALKY[b.m] && far <= 6) { const g = Math.min(over, 200) / span; x += (b.x - a.x) * g; y += (b.y - a.y) * g; if (over > 450) m = 'stand'; }   // no news for a moment: on the same way, then it waits
       }
-      const moved = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.z = z; e.face = f; e.move = m; e.t += dt;
+      const moved = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.z = ai && ground ? ground(x, y) : z; /* (an AI player's height is the land's: src/draft_bot.rs) */ e.face = f; e.move = m; e.t += dt;
       if (WALKY[m] && moved < 6) stepCycle(e, moved, m === 'run', dt);
     }
   }

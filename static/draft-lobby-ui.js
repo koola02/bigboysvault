@@ -5,7 +5,7 @@
 // start button is clicked"; the match lobby's places after their picture 6: two sides and a VS), in the look of the owner's pictures (GPTcode/art/lobby/ref); and the public chat at
 // the side of the screen. The matches themselves are kept by the server (src/draft_live.rs). Everything is measured in --u, set from the game's own shape.
 // each kind of match: its name, how many a side (0: no sides), how many in all
-export const MODES = { casual: ['CASUAL MATCH', 0, 10], custom: ['CUSTOM MATCH', 5, 10] };
+export const MODES = { casual: ['CASUAL MATCH', 5, 10], custom: ['CUSTOM MATCH', 5, 10] };
 const I = (d, more = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${more}>${d}</svg>`, P_ = (d) => `<path d="${d}"/>`;
 const LOCK = I('<rect x="5" y="11" width="14" height="10" rx="2"/><path class="o" d="M8 11V8a4 4 0 0 1 8 0v3"/>'), TALK = I(P_('M3 4h18v12H10l-5 4v-4H3z')), CROWN = I(P_('M3 18h18l1-11-6 4-4-7-4 7-6-4z')), GEAR = I('<circle cx="12" cy="12" r="3.400"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', 'class="line"'), BACK = I(P_('M15 4l-8 8 8 8'), 'class="line"');
 const SWAP = I(P_('M4 8h14l-4-4M20 16H6l4 4'), 'class="line"'), PAD = I('<path fill-rule="evenodd" d="M7.500 7h9A5.500 5.500 0 0 1 16.500 18c-1.500 0-2-2-3-2h-3c-1 0-1.500 2-3 2a5.500 5.500 0 0 1 0-11zM6 11v1H5v1.500h1v1h1.500v-1h1V12h-1v-1zM15.500 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17.500 13a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>'), HELM = I(P_('M12 2 5 6v8l3 3v-5l4-2 4 2v5l3-3V6z'));
@@ -76,7 +76,8 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   // ---------------------------------------------------------------- the next: the match's own lobby, two sides and a VS, whoever is online at the right
   function match() {
     const g = game(), mode = g ? g.mode : making, M = MODES[mode] || MODES.casual, mine = !g || g.host === news.k, mem = g ? g.mem : [{ k: news.k, n: news.name || 'You', c: me().id, t: 0 }], my = mem.find((x) => x.k === news.k) || mem[0];
-    const seat = (x, t) => (x ? `<div class="dl-sq on ${x.k === news.k ? 'me' : ''}"><span>${face(x.k === news.k ? me() : byId(x.c))}${g && g.host === x.k ? `<em>${CROWN}</em>` : ''}</span><b>${esc(x.n || 'Player')}</b></div>` : M[1] && g && my && my.t !== t ? `<button type="button" class="dl-sq" data-team="${t}" aria-label="Move To This Side"><span>?<em>${SWAP}</em></span><b></b></button>` : '<div class="dl-sq"><span>?</span><b></b></div>');
+    // (the owner, 14 Dec 2026: "fill per slot. Either with a team mate or enemy slot. One at a time") whoever made it taps an empty place: an AI player; tapped again, it is out
+    let swaps = 0; const seat = (x, t) => (x && x.ai && mine ? `<button type="button" class="dl-sq on ai" data-unai="${x.k}" aria-label="Remove ${esc(x.n)}"><span>${face(byId(x.c))}<em class="no">✕</em></span><b>${esc(x.n)}</b></button>` : !x && mine && g ? `<button type="button" class="dl-sq add" data-ai="${t}" aria-label="Add An AI Player To ${t ? 'The Right' : 'The Left'} Side"><span>+${my && my.t !== t && !swaps++ ? `<em data-team="${t}" role="button" aria-label="Move To This Side">${SWAP}</em>` : ''}</span><b>ADD AI</b></button>` : x ? `<div class="dl-sq on ${x.k === news.k ? 'me' : ''}"><span>${face(x.k === news.k ? me() : byId(x.c))}${g && g.host === x.k ? `<em>${CROWN}</em>` : ''}</span><b>${esc(x.n || 'Player')}</b></div>` : M[1] && g && my && my.t !== t ? `<button type="button" class="dl-sq" data-team="${t}" aria-label="Move To This Side"><span>?<em>${SWAP}</em></span><b></b></button>` : '<div class="dl-sq"><span>?</span><b></b></div>');
     // the places of a side: two rows, as in the picture, the outer one first
     const side = (t) => { const l = mem.filter((x) => x.t === t), n = M[1], out = n < 3 ? [] : Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === 0), inn = Array.from({ length: n }, (_, i) => i).filter((i) => !out.includes(i)), col = (is) => (is.length ? `<div>${is.map((i) => seat(l[i], t)).join('')}</div>` : ''); return `<div class="dl-side ${t ? 'red' : 'blu'}">${t ? col(inn) + col(out) : col(out) + col(inn)}</div>`; };
     const seats = M[1] ? `<div class="dl-vs">${side(0)}<i>VS</i>${side(1)}</div>` : `<div class="dl-all ${M[2] > 10 ? 'many' : ''}">${Array.from({ length: M[2] }, (_, i) => seat(mem[i], 0)).join('')}</div>`;
@@ -137,7 +138,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   function leave() { const g = news.game; if (g) done.add(g.n); making = ''; act({ do: 'leave' }); }
   function make(mode) { making = mode; act({ do: 'make', mode }); open('match'); }
   win.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-make],[data-locked],[data-close],[data-leave],[data-tab],[data-look],[data-confirm],[data-set],[data-team],[data-invite],[data-start],[data-settings],[data-photo],[data-name],[data-unname],[data-own],[data-take]'); if (!b) { return; } const d = b.dataset;
+    const b = e.target.closest('[data-make],[data-locked],[data-close],[data-leave],[data-tab],[data-look],[data-confirm],[data-set],[data-team],[data-invite],[data-start],[data-settings],[data-photo],[data-name],[data-unname],[data-own],[data-take],[data-ai],[data-unai]'); if (!b) { return; } const d = b.dataset;
     if ('photo' in d) { if (!busy) win.querySelector('.dl-pic input').click(); return; } if ('name' in d) { naming = true; typed = null; wrong = ''; draw(); const q = win.querySelector('.dl-nm input'); q.focus({ preventScroll: true }); q.select(); return; } if ('unname' in d) { naming = false; wrong = ''; draw(); return; }
     if ('own' in d) { open('chars'); look = byId(d.own); draw(); return; }
     if ('make' in d) make(d.make); else if ('locked' in d) tell('Ranked Is Locked'); else if ('close' in d) shut(); else if ('settings' in d) { shut(); settings(); }
@@ -148,6 +149,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     else if ('confirm' in d) { if (look && look !== me()) { pickChar(look); tell(`${look.name} Selected`); } look = null; draw(); }
     else if ('set' in d) { if (look && look !== me()) pickChar(look); look = null; act({ do: 'set' }); draw(); }
     else if ('team' in d) act({ do: 'team', t: +d.team });
+    else if ('ai' in d) act({ do: 'ai', t: +d.ai }); else if ('unai' in d) act({ do: 'unai', k: +d.unai });
     else if ('invite' in d) { act({ do: 'invite', k: +d.invite }); b.disabled = true; b.textContent = '...'; }
     else if ('start' in d) { const g = game(); if (!g) return; if (g.ready) act({ do: 'start' }); else tell(g.mem.length < 2 ? 'Invite Someone First' : 'Each Team Needs A Player'); }
   });

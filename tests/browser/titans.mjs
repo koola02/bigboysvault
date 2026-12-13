@@ -67,6 +67,7 @@ try {
   // everybody's basic attack reaches one, and nobody's attacks break on it
   for (const id of await E(() => __dg.CHARS.filter((c) => c.model).map((c) => c.id))) {
     await E((id) => __dg.pickChar(__dg.CHARS.find((c) => c.id === id)), id); await p.waitForFunction((id) => { const q = __dg.view3d.person(); return q && q.c.id === id && q.done; }, { timeout: 60000 }, id); await sleep(900);
+    await p.waitForFunction(() => !__dg.P.down, { timeout: 20000 });      // (whoever the last one was may have been beaten: ten seconds, then back at the base)
     await E(() => { const q = __dg.view3d.titans().all()[0], P = __dg.P; q.u.hp = 100; q.mode = 'hold'; P.hp = 100; P.x = q.e.x + 1.9; P.y = q.e.y; __dg.view3d.cam.yaw = Math.atan2(P.x - q.e.x, P.y - q.e.y); __dg.view3d.cam.pitch = 0.16; }); await sleep(400);
     for (let again = 0; again < 2; again++) { if (again && await E(() => __dg.view3d.titans().all()[0].u.hp < 100)) break;
       for (const k of ['dgAttack', 'dgAttack', 'dgAttack', 'dgSkill', 'dgPower']) { await E((k) => { const e = document.getElementById(k), o = { bubbles: true, cancelable: true, pointerId: 7, clientX: 5, clientY: 5 }; if (!e.hidden) { e.dispatchEvent(new PointerEvent('pointerdown', o)); setTimeout(() => e.dispatchEvent(new PointerEvent('pointerup', o)), 220); } }, k); await sleep(k === 'dgAttack' ? 750 : 1300); }

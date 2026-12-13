@@ -104,7 +104,6 @@ impl Levels {
         self.began.map_or(0, |b| now.saturating_duration_since(b).as_secs())
     }
 
-    #[cfg(test)]
     pub fn level(&self, k: u32) -> u32 {
         self.of.get(&k).map_or(1, |l| l.level)
     }
