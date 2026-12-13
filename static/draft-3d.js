@@ -7,8 +7,9 @@
 // Realistic Terrain and Realistic House and buildings folders). What is left: a plain floor, an even light, a plain
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
-import { createCameraRig } from '/static/draft-camera.js?v=30';
+import { createCameraRig } from '/static/draft-camera.js?v=31';
 import { createTitans } from '/static/draft-titans.js?v=1';
+import { createFalls } from '/static/draft-falls.js?v=1';
 import { createGrass } from '/static/draft-grass.js?v=4';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=5';
 import { createBasic, MOVES as FIGHT, ROUND } from '/static/draft-basic.js?v=10';      // (release 137)
@@ -21,10 +22,10 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=8';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=22';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=23';
 import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
-import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=9';      // and her powers
+import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=10';      // and her powers
 import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=6';      // and her powers
 import { createKairi } from '/static/draft-kairi.js?v=2';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=4';      // and his black and white lightning
@@ -112,7 +113,7 @@ export function start(ctx) {
   // (release 122) big rocks, trees and walls stop what flies at them: how much of the way from a to b is clear (1: all of it)
   const clearTo = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.08)); for (let i = 3; i < n - 2; i++) { const k = i / n; if (W.heightAt(a.x + dx * k, a.z + dz * k) > a.y + dy * k) return k; } return 1; };
   const waist = (p) => ({ x: p.e.x, y: (p.e.other ? p.e.z || 0 : p.e.up || 0) + tall(p) * 0.6, z: p.e.y }), sees = (a, q) => clearTo(a, waist(q)) >= 1;
-  const foes = () => [target, enemy, ...crowd.values(), ...dark(), ...(titans ? titans.list() : [])].filter((p) => p && p.done && p.root.parent);
+  const foes = () => [target, enemy, ...crowd.values(), ...dark(), ...(titans ? titans.list() : [])].filter((p) => p && p.done && p.root.parent && !p.e.dead);
   const dark = () => (shades ? shades.all().filter((s) => s.by !== people[0] && sideOf(s.by) !== 'mate' && !s.over).map((s) => s.p) : []); let shades = null;      // (12 Dec 2026) the others' shadows can be hit as they can
   const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 + fat(people[0]) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(harm(by, 'attack_power')); if (by === people[0]) for (const p of foes()) if (Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 + fat(p) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) { const s = slowing(by.c.id), far = pushing(by.c.id); let away = null; if (far) { const bx = cx - by.e.x, by2 = cy - by.e.y, bl = Math.hypot(bx, by2) || 1, vx = p.e.x - cx + bx / bl, vy = p.e.y - cy + by2 / bl, l = Math.hypot(vx, vy) || 1; away = [(vx / l) * far, (vy / l) * far]; } ctx.onHit(p.k, harm(by, 'attack_power'), s, away); if (s && !crowd.has(p.k)) heldBack.start(p, s); } };      // (release 126) slowed
   // a blade hurts whoever it, or the sweep it leaves in the air, really touches, on any side
@@ -229,7 +230,7 @@ export function start(ctx) {
   function landing() { const f = mark.foot; return mark.out || !f || Math.hypot(f.x - P.x, f.z - P.y) > reachOf('felis', 'second') + 0.2 ? null : f; }
   const skill = createSkill({ THREE, scene, camera, basic, look, model: (u) => model(u), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), puff: (p) => crows.puff(p.e.x, feet(p), p.e.y, p.size), onBurn: burn, far: (p) => Math.max(1, reachOf(p.c.id, 'second') - 1), round: (p) => reachOf(p.c.id, 'second') - 0.2, onReap: (p) => swung(p, reachOf(p.c.id, 'second') - 0.2, 'attack_reap1'), onScratch: scratched, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   // (release 168) whoever stands in the way of her super power, or crosses it: where they are, and their middle
-  const inWay = (by, x, y, z, r) => { let who = null, far = 1e9; for (const q of by === people[0] ? foes() : by === enemy ? [people[0]] : [people[0], ...foes()]) { if (!q || q === by || !q.done || !q.root.parent) continue; const d = Math.hypot(q.e.x - x, q.e.y - z); if (d < r + 0.2 + fat(q) && d < far && y + r > low(q) && y - r < low(q) + tall(q)) { far = d; who = q; } } return who ? { x: who.e.x, y: low(who) + tall(who) * 0.6, z: who.e.y } : null; };
+  const inWay = (by, x, y, z, r) => { let who = null, far = 1e9; for (const q of by === people[0] ? foes() : by === enemy ? [people[0]] : [people[0], ...foes()]) { if (!q || q === by || !q.done || !q.root.parent || q.e.dead) continue; const d = Math.hypot(q.e.x - x, q.e.y - z); if (d < r + 0.2 + fat(q) && d < far && y + r > low(q) && y - r < low(q) + tall(q)) { far = d; who = q; } } return who ? { x: who.e.x, y: low(who) + tall(who) * 0.6, z: who.e.y } : null; };
   const power = createPower({ inWay, muzzle: (p, o) => basic.muzzle(p, o), THREE, scene, camera, maxAniso, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), onBurst: (...b) => burst(...b) }); power.ready.catch((err) => console.error(err));
   const reaper = createReaper({ THREE }), felis = createFelis({ THREE }), yuna = createYuna({ THREE }), robes = createEmissary({ THREE }), ROBED = /^(emissary|shade_)/, kaede = createKaede({ THREE }), kairi = createKairi({ THREE });
   const crows = createCrows({ THREE, scene, camera, maxAniso, aim, mouth: (p, to) => reaper.mouth(p, to), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), onBurst: (...b) => burst(...b), onWarp: (...b) => warp(...b) });      // (release 119) the Mourning Reaper's
@@ -293,7 +294,7 @@ export function start(ctx) {
   const angel = createAngel({ reach: (p) => reachOf(p.c.id, 'second'), THREE, scene, camera, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, me: () => people[0],
     figure: () => person({ c: ctx.chars.find((c) => c.id === 'yuna'), x: 0, y: 0, z: 0, up: 0, face: Math.PI / 2, move: 'jump', t: 0, cyc: 0, floor: 0, other: true }), move: (f, dt) => { yuna.before(f); f.mixer.update(dt); yuna.update(f, dt, camera); },
     prey: (p) => { if (p === people[0]) return p.prey && p.prey.root.parent ? p.prey : null; const q = p.e.to && !p.e.to.heal ? ctOf(p.e.to.n) : null; return q && q.done && q.root.parent ? q : null; }, goal: goalOf, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
-    foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p)),
+    foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p && !q.e.dead)),
     onTouch: (p, q, mv) => { if (q !== people[0] && !q.reel && q.model) { const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.07 }; } if (ctx.sound()) ctx.sound().at('steel', q.e.x, q.e.y, 0.35); if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); },
     onCatch: caught,
     onMend: (by, q, dt) => { if (q === people[0]) { if (by === q || sideOf(by) === 'mate') ctx.onMend('me', SEND.heal * dt); } else if (q === mate && by === people[0]) ctx.onMend('mate', SEND.heal * dt); },
@@ -302,7 +303,7 @@ export function start(ctx) {
   // (the owner, 12 Dec 2026) the White Emissary's fan and her four shadows (static/draft-shades.js)
   const sides2 = (a, b) => a === b || (sideOf(a) === 'mate' && sideOf(b) === 'mate');
   shades = createShades({ reach: (p) => (p === enemy ? Math.max(24, reachOf(p.c.id, 'basic')) : reachOf(p.c.id, 'basic') - 0.4), might: (i) => shadowOf(i), fan: () => dealt('emissary', 'attack_fan') / 5, THREE, scene, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, low, sees: (a, q) => sees(waist(a), q), bounds: W, version: ctx.version || 1, stepCycle: ctx.stepCycle, person: (e) => person(e), away: (p) => away(p), draw: (p, dt) => update(p, view.yaw, view.pitch, dt),
-    foes: (by) => (by === enemy ? [people[0], ...shades.list(people[0]).map((s) => s.p)].filter((q) => q && q.done && q.root.parent) : by === people[0] ? foes().filter((q) => !(crowd.has(q.k) && sideOf(q) === 'mate')) : [people[0], ...foes(), ...shades.list(people[0]).map((s) => s.p)].filter((q) => q && q.done && q.root.parent && !sides2(by, q.ally ? q.ally.by : q))),
+    foes: (by) => (by === enemy ? [people[0], ...shades.list(people[0]).map((s) => s.p)].filter((q) => q && q.done && q.root.parent && !q.e.dead) : by === people[0] ? foes().filter((q) => !(crowd.has(q.k) && sideOf(q) === 'mate')) : [people[0], ...foes(), ...shades.list(people[0]).map((s) => s.p)].filter((q) => q && q.done && q.root.parent && !sides2(by, q.ally ? q.ally.by : q))),
     onTouch: (by, q, d) => { if (q !== people[0] && !q.reel && q.model) { const a = by.e, x = q.e.x - a.x, z = q.e.y - a.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.1 }; } if (ctx.sound()) ctx.sound().at('bite', q.e.x, q.e.y, 0.5); if (by === people[0]) ctx.onHit(q.k, d); else if (by === enemy) { if (q === people[0]) ctx.onMine(d); else if (q.ally) shades.hurt(people[0], q.ally.kind, d); } },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   // her shadows are fetched as soon as somebody plays her, so that the first one called comes up at once
@@ -311,7 +312,7 @@ export function start(ctx) {
   let fetched = false; function fetchShades() { if (fetched) return; fetched = true; (async () => { for (const s of shades.chars) { try { const { scene: o } = await model(s.model); o.userData.deepInk = true; flat(o); o.traverse((m) => { if (m.isMesh && m.material.map) { lighten(m.material.map); renderer.initTexture(m.material.map); } }); await renderer.compileAsync(o, camera, scene); } catch (err) { console.error(err); } } })(); }
   // (the owner, 12 Dec 2026) Kairi's lightning. The player's own hurts whoever it reaches; a big ball stuns them for half a second (each player's game stuns its own player)
   const volt = createVolt({ reach: (p, part) => reachOf(p.c.id, part) - (part === 'power' ? 0.7 : 0), THREE, scene, camera, aim, look: (p) => look(p), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
-    foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p && q.done)),
+    foes: (p) => (p === people[0] ? foes() : [people[0], ...foes()].filter((q) => q && q !== p && q.done && !q.e.dead)),
     onTouch: (p, q, mv, big) => { jolt(p, q, big ? 0.16 : 0.07); if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); if (!big || (p !== people[0] && sideOf(p) === 'mate' && (q === people[0] || sideOf(q) === 'mate'))) return; volt.stun(q, ORBS.stun); if (q === people[0]) ctx.onStun('me', ORBS.stun); else if (q === enemy && p === people[0]) ctx.onStun('enemy', ORBS.stun); else if (q.titan && p === people[0]) titans.stun(q.k, ORBS.stun); },
     // a quarter of a second of the beam: whoever any part of it touches
     onBeam: (p, a, b, mv) => { const n = Math.ceil(a.distanceTo(b) / 0.15); for (const q of p === people[0] ? foes() : []) for (let i = 0; i <= n; i++) if (inside(q, C.lerpVectors(a, b, i / n), 0.16)) { volt.stun(q, 0.16); jolt(p, q, 0.05); ctx.onHit(q.k, harm(p, mv) / 4); break; } },
@@ -499,6 +500,7 @@ export function start(ctx) {
   // half-shut eyes; a feeling that was chosen stays a little after its move.
   function faceNow(p, dt) {
     const m = p.mood; if (!m) return;
+    if (p.down) { const on = !!m.u.uMoods.value, k = p.down.t, n = (q) => Math.max(0, m.names.indexOf(q)); m.now = m.to = 'neutral'; m.hold = ''; m.holdT = 0; m.u.uEyes.value = on ? n(k < 0.22 && !m.calm && !m.blank && m.names.includes('hurt') ? 'hurt' : k < 0.5 && m.names.includes('half') ? 'half' : 'shut') : 0; m.u.uMouth.value = on ? n(m.names.includes('half') ? 'half' : 'neutral') : 0; return; }
     const id = (n) => Math.max(0, m.names.indexOf(n)), cut = p.hit && p.hit.cut, once = cut ? p.hit.mv : p.once, a = cut ? p.hit.t / p.acts[once].getClip().duration : p.cur && p.once && p.acts[p.once] === p.cur ? p.cur.time / p.cur.getClip().duration : -1, mv = p.e.move;
     let want = mv === 'walk' ? 'smile' : mv === 'run' ? (p.c.id === 'felis' ? 'happy' : 'determined') : mv === 'jump' ? 'happy' : Math.floor(p.still / 3) % 2 ? 'smile' : 'neutral', shut = false, yawn = false;
     if (m.calm) want = mv === 'run' ? 'determined' : 'neutral';
@@ -562,6 +564,7 @@ export function start(ctx) {
   }
   function play(p, dt) {
     if (p.hipWas) { for (const [b, t] of p.hipWas) b.quaternion.copy(t); p.hipWas = null; }
+    const gone = inLobby ? '' : falls.step(p, dt);      // (the owner, 13 Dec 2026) no health left: it falls, and lies there (static/draft-falls.js)
     if (p.stop > 0) { p.stop -= dt; dt *= 0.06; }      // (release 151) the blade bites: for a moment he hardly moves
     const armed = p.vital && p.vital.steel && p.vital.steel.out, as = (k) => (armed && a0[k + '_s']) || a0[k], a0 = p.acts;
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
@@ -597,12 +600,12 @@ export function start(ctx) {
     if (p.last === 'jump' && going && a.land && !leap) { p.dip = 0.2; a.land.reset(); a.land.enabled = true; a.land.time = 0.06; a.land.play(); if (!a.land.mix) a.land.mix = 0.01; }
     if (p.dip > 0) p.dip -= dt;
     p.last = e.move;
-    const key = p.once || e.move, want = (key === 'run' && a.sprint && volt.hot(p) > 0.4 && a.sprint) || (key === 'stand' && p.ally && a.guard && (p.ally.near || p.ally.calm < 1.6) && a.guard) || as(key) || a.walk || a.stand;      // (Kairi's super: a sprint of its own, not his run played faster)
+    const key = gone || p.once || e.move, want = (key === 'run' && a.sprint && volt.hot(p) > 0.4 && a.sprint) || (key === 'stand' && !gone && p.ally && a.guard && (p.ally.near || p.ally.calm < 1.6) && a.guard) || as(key) || a.walk || a.stand;      // (Kairi's super: a sprint of its own, not his run played faster)
     // one move melts into the next from wherever the last change had got to, so a change cut short never jumps
     if (want && want !== p.cur) {
       const gait = going && p.cur && (p.cur === a.walk || p.cur === a.run || p.cur === a.walk_s || p.cur === a.run_s || (a.sprint && p.cur === a.sprint)); if (!want.mix) want.mix = p.cur ? 0 : 1;
-      if (want.mix < 0.02 || once(key) || key === 'jump') want.reset();
-      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = p.ally && /^attack_(\d|dash|leap)/.test(key) ? (p.ally.calm < 0.1 ? 0.04 : 0.09) : key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'stop' ? 0.11 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch|shear|string|volt|orb|beam|zap)/.test(key) ? 0.1 : 0.22;
+      if (want.mix < 0.02 || once(key) || key === 'jump' || key === 'fall') want.reset();
+      want.enabled = true; want.paused = false; want.play(); p.cur = want; p.fade = key === 'fall' ? 0.1 : p.ally && /^attack_(\d|dash|leap)/.test(key) ? (p.ally.calm < 0.1 ? 0.04 : 0.09) : key === 'jump' ? (p.c.id === 'kaede' ? 0.08 : p.c.id === 'felis' ? 0.06 : 0.17) : key === 'stop' ? 0.11 : key === 'land' ? 0.09 : going ? (gait ? 0.3 : 0.18) : CUT.test(key) ? (p.since < 0.55 || key === 'attack_draw' || key === 'attack_heavy' ? 0.06 : 0.13) : /^attack_(throw|swing|aim|reap|pounce|laser|scratch|shear|string|volt|orb|beam|zap)/.test(key) ? 0.1 : 0.22;
     }
     const w = 4.6 / (p.fade || 0.2), x = w * dt, ex = Math.exp(-x); let sum = 0;             // soft at both ends (a damped spring)
     for (const k of Object.keys(a)) if (a[k] && a[k].mix !== undefined) {
@@ -622,7 +625,7 @@ export function start(ctx) {
       const o = p.over[k], w = 0.985 * Math.min(1, all); if (o.k > 0.01) { o.act.play(); o.act.setEffectiveWeight((o.k / all) * (w / (1 - w))); } else if (o.k) { o.k = 0; o.act.stop(); }
     }
     p.mixer.update(dt);
-    hipsToo(p); p.since = p.hit && CUTS[p.hit.mv] ? (p.hit.mv === 'attack_poise' ? 0 : p.hit.t) : 9;
+    falls.keep(p); hipsToo(p); p.since = p.hit && CUTS[p.hit.mv] ? (p.hit.mv === 'attack_poise' ? 0 : p.hit.t) : 9;
   }
   // an ink line that stays behind thin cloth as it moves: drawn in the same place, only a little further from the eye
   const deep = (f, by = 0.022) => { f.customProgramCacheKey = () => 'deep' + by; f.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 + ' + by.toFixed(3) + ' / max(0.2, length(mvPosition.xyz)); gl_Position = projectionMatrix * mvPosition;'); }; };
@@ -675,11 +678,13 @@ export function start(ctx) {
       p.model.rotation.y = p.yaw;
       body.before(p); body.steel(p, dt); felis.before(p); if (p.c.id === 'yuna') yuna.before(p); if (ROBED.test(p.c.id)) robes.before(p); if (p.c.id === 'kaede') kaede.before(p); if (p.c.id === 'ray') volt.before(p); skill.before(p); basic.before(p); taurion.before(p); play(p, dt); body.update(p, dt); faceNow(p, dt); if (p.head) head.update(p.head, stage && stage.p === p ? sCam : camera); const game = !(stage && stage.p === p); if (game) skill.update(p, dt); basic.update(p, dt); if (p.c.id === 'kaede' && p.body && p.acts) kaede.update(p, dt, LASER); if (game) skill.after(p, dt); if (p.c.id === 'taurion') { taurion.after(p, dt); growing(p, dt); }
       if (p.c.id === 'reaper') { reaper.update(p, dt, stage && stage.p === p ? sCam : camera, skill.scythe(p)); if (!(stage && stage.p === p)) basic.bag(p, dt, camera); } else if (p.c.id === 'felis') felis.update(p, dt, stage && stage.p === p ? sCam : camera); else if (p.c.id === 'yuna') { yuna.update(p, dt, stage && stage.p === p ? sCam : camera); if (game) angel.update(p, dt); } else if (ROBED.test(p.c.id)) { robes.update(p, dt, stage && stage.p === p ? sCam : camera); if (game && !inLobby && !p.ally) shades.update(p, dt); } else if (p.c.id === 'ray' && p.acts) { if (game) volt.update(p, dt); kairi.update(p, dt, game ? camera : sCam, volt.hot(p), game ? volt.lit(p) : null); }
+      if (p.down) { falls.back(p); if (game) falls.lay(p); }
     }
   }
   titans = createTitans({ THREE, scene, W, P, model, flat, shadow, clearTo, sound: ctx.sound, onHurt: ctx.onMine, onShove: ctx.onShove, phone: matchMedia('(pointer: coarse)').matches });
   const head = createHead({ THREE });
   const body = createBody({ THREE }), CUT = /^attack_(cut\d|draw|dash\d|leap\d|heavy|poise|omni)/;      // (release 125) Russ Guy1's: static/draft-body.js, and his sword's moves
+  const falls = createFalls({ THREE, W, model, bases: ctx.bases, onLand: (p, hard, n) => { const s = ctx.sound(); if (s) s.at(hard > 0.8 ? 'slam' : n === 1 ? 'hit_ground' : 'land_rock', p.e.x, p.e.y, 0.25 + 0.55 * hard * (p.c.id === 'taurion' ? 1.4 : 1)); } });
   let people = [];
   // (release 120) somebody to aim at: stood still, ahead of where the game starts. (the owner, 13 Dec 2026) Nobody now: the practice enemy, Emisari, stands there (static/draft-enemy.js)
   const aimAt = null; let target = null;
@@ -728,7 +733,7 @@ export function start(ctx) {
       if (p.done && !p.root.parent && (!inLobby || ready1(p))) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (o.slowed) { o.slowed = false; heldBack.start(p, 3); }
-      if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p);
+      if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p); if (o.e.dead) { o.greet = ''; heal.stop(p); }
       if (o.greet === 'swap') { o.greet = ''; if (p.done && o.e.c.id === 'emissary') shades.flit(p); }      // (she changes places with her shadow)
       if (p.done && o.greet) { p.greet = o.greet; o.greet = ''; }
       if (o.e.c.id === 'emissary') fetchShades(); shades.follow(p, o.k, inLobby ? [] : o.sh || []);
@@ -825,6 +830,7 @@ export function start(ctx) {
     titans.update(dt, !inLobby && !opt.match, camera);
     if (grass && !inLobby) grass.update(people[0], view.yaw, shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
+    falls.bases(scene, !inLobby, ctx.mySide ? ctx.mySide() : 0, dt);
     basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt);
     { const all = [people[0], ...shown].filter(Boolean); if (inLobby && (calm += dt) > 8) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion' && p.c.id !== 'yuna' && p.c.id !== 'emissary' && p.c.id !== 'ray'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); taurion.update(all, dt, inLobby); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
@@ -899,7 +905,7 @@ export function start(ctx) {
   // whom the mark is on, if they are this near; with it on nobody, whoever is right in front of him
   const nearOne = (far) => { findMark(); const d = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y); if (mark.who) return d(mark.who) < far ? mark.who : null; return foes().filter((q) => d(q) < far && (q.e.x - P.x) * -Math.sin(rig.yaw) + (q.e.y - P.y) * -Math.cos(rig.yaw) > d(q) * 0.8).sort((a, b) => d(a) - d(b))[0] || null; }, beside = (far) => !!nearOne(far);
   const away2 = (q) => Math.hypot(q.e.x - P.x, q.e.y - P.y), within = (q) => (q && away2(q) < reachOf('felis', 'power') ? q : null);
-  return { angel, yuna, faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
+  return { angel, yuna, bodies: () => shades.bodies().map((p) => p.c.id), falls: () => [people[0], ...crowd.values(), enemy].filter(Boolean).map((p) => [p.c.id, falls.info(p)]), fell: () => { const p = people[0]; if (!p) return; heal.stop(p); volt.calm(p, true); if (shades.list(p).length) shades.put(p); skill.put(p); if (p.c.id !== 'kaede') basic.put(p); }, faceTry: (n, e, mo) => { const p = people[0]; if (!p || !p.mood) return; if (e) { p.mood.dk = [e, mo || 'half', 99]; p.mood.dt = 99; return; } p.mood.dk = null; p.mood.hold = n; p.mood.holdT = n ? 99 : 0; },      // (release 159) for checking a face by hand
     flinch: () => { const p = people[0]; if (!p || !p.done || p.c.id !== 'taurion') return; taurion.struck(p); if (p.acts && p.acts.feel_hurt && p.e.move === 'stand' && !p.hit && !p.once) p.greet = 'feel_hurt'; }, taurionInfo: () => taurion.count(),      // (release 180) struck, Taurion takes it on the chest
     big: () => big(people[0]), near: beside, ahead: () => Math.atan2(-Math.cos(rig.yaw), -Math.sin(rig.yaw)), calm: () => { const p = people[0]; if (p && p.hit && /^attack_(poise|omni|beam)$/.test(p.hit.mv)) p.greet = 'neutral'; },
     // Kairi: his beam let go at once is one short burst; his big balls, or everything, over

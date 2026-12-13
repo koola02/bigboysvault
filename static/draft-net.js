@@ -17,7 +17,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
     busy = true; const t0 = performance.now(), mine = hits, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0]; hits = []; slows = []; pushes = []; shits = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: Math.round(P.hp), ct: P.ct || 0, hits: mine, slow: held, push: thrown, sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: room(), say: said, seen: heard, want: want(), act: deed }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), ct: P.ct || 0, hits: mine, slow: held, push: thrown, sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: room(), say: said, seen: heard, want: want(), act: deed }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { const j = await r.json(); trip = performance.now() - t0; take(j, performance.now()); wait = 0; if (deed) acts.shift(); if (said && j.kept !== false) says.shift(); if (acts.length) wait = 30; else if (says.length) wait = j.kept === false ? 500 : 950; }
@@ -42,6 +42,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
       o.name = q.n; o.sh = q.sh || []; o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
+      o.e.dead = q.h != null && q.h <= 0; if (o.e.dead) { o.show = 0; o.hp = 0; }      // (13 Dec 2026) fallen: they lie there until they are back (static/draft-falls.js)
       if (q.sl !== o.sl) { o.sl = q.sl; o.slowed = !!q.sl; }
       if (q.g !== o.g) { o.g = q.g; if (q.g) { const to = /^(attack_power|attack_string)_([hs])_(n?)([0-9a-z]+)$/.exec(q.emo); const sp = /^(attack_call)_([0-9a-z]{3})_([0-9a-z]{3})$/.exec(q.emo), n = (v) => parseInt(v, 36) / 10 - 500; o.greet = to ? to[1] : sp ? sp[1] : q.emo; o.e.spot = sp ? { x: n(sp[2]), y: n(sp[3]) } : null; /* (the Emissary's: where she calls her shadow) */ o.e.to = to ? { heal: to[2] === 'h', n: parseInt(to[4], 36) * (to[3] ? -1 : 1) } : null; /* (Yuna's: whom she sends her string or her angel to, and whether to heal) */ o.e.from = { x: q.x, y: q.y, f: q.f }; } }
       const s = o.s, b = s[s.length - 1];
@@ -70,7 +71,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
       const a = s[0], b = s[1]; let x = a.x, y = a.y, z = a.z, f = a.f, m = a.m;
       if (b && t > a.t) {
         const far = Math.hypot(b.x - a.x, b.y - a.y), span = b.t - a.t, k = far > 6 || (far > 1.2 && e.c.id === 'reaper') ? 1 : Math.min(1, (t - a.t) / span), over = t - b.t;
-        x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; z = a.z + (b.z - a.z) * k; f = turn(a.f, b.f, k); m = k < 1 ? (WALKY[a.m] && far < 0.004 ? b.m : a.m) : b.m;
+        x = a.x + (b.x - a.x) * k; y = a.y + (b.y - a.y) * k; z = a.z + (b.z - a.z) * k; f = turn(a.f, b.f, k); m = k < 1 ? (WALKY[a.m] && far < 0.004 ? b.m : a.m) : b.m; if (e.dead) m = 'stand';
         if (over > 0 && WALKY[b.m] && far <= 6) { const g = Math.min(over, 200) / span; x += (b.x - a.x) * g; y += (b.y - a.y) * g; if (over > 450) m = 'stand'; }   // no news for a moment: on the same way, then it waits
       }
       const moved = Math.hypot(x - e.x, y - e.y); e.x = x; e.y = y; e.z = z; e.face = f; e.move = m; e.t += dt;
