@@ -70,6 +70,8 @@ pub struct War {
     pub score: [u32; 2],
     hurts: HashMap<u32, Vec<(u32, Instant)>>,
     down: Vec<u32>,
+    /// Everybody's level (src/draft_level.rs), as long as this war lasts.
+    pub levels: crate::draft_level::Levels,
 }
 
 /// Where somebody is, seen from the middle of a base: how far, and at which angle (0 to 360, as the bases' builder counts).
@@ -110,6 +112,7 @@ impl War {
             score: [0, 0],
             hurts: HashMap::new(),
             down: Vec::new(),
+            levels: crate::draft_level::Levels::default(),
         }
     }
 
@@ -145,17 +148,29 @@ impl War {
     }
 
     /// `who` has beaten `n` of those who aren't players (the practice enemy, a titan).
-    pub fn beat(&mut self, who: &One, n: u32) {
+    /// `titans` of them are titans.
+    pub fn beat(&mut self, who: &One, n: u32, titans: u32, now: Instant) {
+        for i in 0..if self.won.is_some() { 0 } else { n } {
+            if i < titans {
+                self.levels.titan(who.k, now);
+            } else {
+                self.levels.other(who.k);
+            }
+        }
         self.counts.entry(who.k).or_default().kills += n;
         self.score[usize::from(who.side.min(1))] += n;
     }
 
     fn fell(&mut self, who: &One, all: &[One], now: Instant) {
+        // how good they were until now: what beating them is worth
+        let was = self.counts.get(&who.k).copied().unwrap_or_default();
+        let kda = f64::from(was.kills + was.assists) / f64::from(was.deaths.max(1));
         self.counts.entry(who.k).or_default().deaths += 1;
         let mut l = self.hurts.remove(&who.k).unwrap_or_default();
         l.retain(|x| now.saturating_duration_since(x.1) < PART);
         let by = l.last().map(|x| x.0);
         if let Some(by) = by {
+            self.levels.kill(by, &l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>(), kda);
             self.counts.entry(by).or_default().kills += 1;
             for (k, _) in &l[..l.len() - 1] {
                 self.counts.entry(*k).or_default().assists += 1;
@@ -171,6 +186,9 @@ impl War {
     pub fn step(&mut self, all: &[One], casual: bool, now: Instant) -> Vec<(u32, f64)> {
         if casual && self.won.is_some_and(|w| now.saturating_duration_since(w.1) > AGAIN) {
             *self = War::new(self.round.wrapping_add(1), self.bases);
+        }
+        if self.won.is_none() {
+            self.levels.step(all.iter().map(|o| o.k), now);
         }
         for o in all {
             let was = self.down.contains(&o.k);

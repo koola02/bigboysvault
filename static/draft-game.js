@@ -431,9 +431,11 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=23').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=24').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
-  const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
+  // (the owner, 13 Dec 2026) levels: how much every stat is above or below the character's own, in a battle; `lift`: somebody else's
+  let levels = null; const lvPlus = (k) => (levels && !inLobby() ? levels.plus(k) : 0);
+  const plus = () => (view3d && view3d.big() ? 1 : 0) + lvPlus(), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : typeof u === 'number' ? lvPlus(u) : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
     const c = e.c, st = (run ? c.runStride || c.stride : c.stride) * (e.grow || 1) * (run && c.id === 'ray' && e.fast ? 1 + (3.7 / 2.4 - 1) * e.fast : 1), list = (run ? c.run || c.walk : c.walk) || [0];
@@ -459,7 +461,7 @@
     stepAttack(dt);
     if (view3d) [ix, iy] = view3d.toWorld(ix, iy);
     // (release 121) a jump with the stick pushed is a leap: on that way until the ground, even with the stick let go
-    let sp = speedOf(P.c, runOn()) * (hot() ? RAY.fast : 1); if (STATS && plus()) sp *= STATS.pace(P.c.id, 1) / STATS.pace(P.c.id); if (P.stun > 0 || P.pounce || P.c.id !== 'felis') P.coil = 0; if (P.coil > 0) sp *= 0.6;
+    let sp = speedOf(P.c, runOn()) * (hot() ? RAY.fast : 1); if (STATS && plus()) sp *= STATS.pace(P.c.id, plus()) / STATS.pace(P.c.id); if (P.stun > 0 || P.pounce || P.c.id !== 'felis') P.coil = 0; if (P.coil > 0) sp *= 0.6;
     if (P.pounce && P.c.id !== 'felis') P.pounce = null;
     if (P.pounce) {
       const s = P.pounce, q = s.to.who; s.t += dt; jumpQueued = false; ix = iy = 0; let x = q ? q.x : s.to.x, y = q ? q.y : s.to.y, dx = x - P.x, dy = y - P.y, l = Math.hypot(dx, dy); if (q) { if (s.a == null || l > 1.1) s.a = Math.atan2(dy, dx); dx -= Math.cos(s.a) * SPRING.short; dy -= Math.sin(s.a) * SPRING.short; l = Math.hypot(dx, dy); } else if (l > 0.4) s.a = Math.atan2(dy, dx); if (s.a != null) P.face = s.a;      // straight at them, and facing them all the way
@@ -733,8 +735,8 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=19').then((m) => {
-      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (war) war.take(w, k); }, quick: () => !!war && war.quick(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
+    import('/static/draft-net.js?v=20').then((m) => {
+      net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), onWar: (w, k) => { if (levels) levels.take(w && w.lv, k); if (war) war.take(w, k); }, quick: () => !!war && war.quick(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
   // (release 121) health: this player's own along the top; anybody else's over their head for a few seconds after a hit. The
@@ -775,7 +777,7 @@
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
   function startEnemy() { const c = CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=12').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY, back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
-  function onHit(k, d, slow, away) { if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { const q = view3d.titanList().find((t) => t.k === k), hp = q ? q.u.hp : 0; view3d.titanHurt(k, d, slow, away); if (q && hp > 0 && q.u.hp <= 0 && war) war.beat(); } } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
+  function onHit(k, d, slow, away) { if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus()); if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { const q = view3d.titanList().find((t) => t.k === k), hp = q ? q.u.hp : 0; view3d.titanHurt(k, d, slow, away); if (q && hp > 0 && q.u.hp <= 0 && war) war.beat(1, true); } } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
   function onCat(k, left, dt) {
@@ -814,10 +816,10 @@
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('pal', view3d.onPal()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
   // a name over somebody's head, unless they are too far off or out of sight
-  function tagOf(k, name, e, at, more, own) {
+  function tagOf(k, name, e, at, more, own, lv = 0) {
     const far = Math.hypot(e.x - P.x, e.y - P.y); let t = tags.get(k); if (!at || far > (own ? own.far : 17)) { if (t) { t.remove(); tags.delete(k); } return false; }
     if (!t) { t = el('span', more ? `dg-name ${more}` : 'dg-name'); $('dgNames').append(t); tags.set(k, t); }
-    if (t.textContent !== name) t.textContent = name;
+    if (t.was !== `${lv}|${name}`) { t.was = `${lv}|${name}`; t.textContent = name; if (lv) { const b = el('i', 'lv', String(lv)); b.setAttribute('aria-label', `Level ${lv}`); t.prepend(b); } }
     t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
   }
   function stepOthers(dt) {
@@ -830,7 +832,7 @@
     const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; bar(s.k, s.u, at, s.e, dt, TITAN); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', TITAN)) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
     for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
     for (const o of list) {
-      if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '')) seen.add(o.k);
+      if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '', null, levels ? levels.level(o.k) : 0)) seen.add(o.k);
     }
     for (const [k, t] of tags) if (k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
@@ -878,8 +880,9 @@
   }).catch((err) => console.error(err));
   // (13 Dec 2026) the war for the bases: the shields, the fountains, the score, Retreat, and the end of it
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
-  import('/static/draft-war.js?v=1').then((m) => {
-    war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: () => { if (inMatch() && ui) ui.leave(); go('lobby'); }, again: homeward });
+  import('/static/draft-level.js?v=1').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
+  import('/static/draft-war.js?v=2').then((m) => {
+    war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n, titan) => { if (net) net.beat(n, titan); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: () => { if (inMatch() && ui) ui.leave(); go('lobby'); }, again: homeward });
   }).catch((err) => console.error(err));
-  window.__dg = { get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
+  window.__dg = { get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

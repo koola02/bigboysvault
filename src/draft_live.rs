@@ -74,6 +74,8 @@ pub struct Live {
     pub bh: Vec<(u8, f64)>,
     /// How many it has just beaten of those who aren't players (the practice enemy, the titans).
     pub nk: u32,
+    /// How many of those are titans.
+    pub nt: u32,
     /// Where it is (release 169): the lobby, the battle map, or training by itself. Only those in the same place meet.
     pub r: String,
     /// Something to say in the lobby's public chat, and the last line already heard.
@@ -444,7 +446,7 @@ impl Stage {
         match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == k)).map_or(0, |x| x.1)
     }
     /// The battle goes on a moment: what `me` did to the enemy's base and to others, what the bases' powers do, who has fallen. Gives what the page is told of it.
-    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], beaten: u32, hurt: &[u32], now: Instant) -> Option<Value> {
+    fn war(&mut self, me: u32, room: &str, struck: &[(u8, f64)], (beaten, titans): (u32, u32), hurt: &[u32], now: Instant) -> Option<Value> {
         if room == "lobby" || room == "training" {
             return None;
         }
@@ -463,7 +465,7 @@ impl Stage {
                 w.strike(o, *part, *d, now);
             }
             if beaten > 0 {
-                w.beat(o, beaten);
+                w.beat(o, beaten, titans, now);
             }
         }
         let blows = w.step(&all, casual, now);
@@ -471,6 +473,7 @@ impl Stage {
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists]) })).collect();
         told["kd"] = json!(kd);
+        told["lv"] = w.levels.told(all.iter().map(|o| o.k), me);
         told["side"] = json!(all.iter().find(|o| o.k == me).map_or(0, |o| o.side));
         for (k, d) in blows {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
@@ -525,7 +528,7 @@ impl Stage {
         let p = self.players.get_mut(id)?;
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         let shits = std::mem::take(&mut s.shits);
-        let (struck, beaten) = (std::mem::take(&mut s.bh), std::mem::take(&mut s.nk));
+        let (struck, beaten) = (std::mem::take(&mut s.bh), (std::mem::take(&mut s.nk), std::mem::take(&mut s.nt)));
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         p.s = s;

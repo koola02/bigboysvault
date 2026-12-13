@@ -129,5 +129,5 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war'); if (guard) { guard.mend(); guard.update(0.5, null); } }
   press(back, retreat);
-  return { take, frame, keep, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+  return { take, frame, keep, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1, titan = false) => { if (w && !over) sendKill(n, titan); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
 }

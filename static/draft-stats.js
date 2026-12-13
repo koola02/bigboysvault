@@ -27,6 +27,8 @@ export const STATS = {
   reaper: as('Assassin', { art: 'Thousand Crow Requiem', hurts: 1, does: 'Slows Enemies For 3 Seconds' }),
 };
 // how hard somebody hits, by weapon or by super power
+// (the owner, 13 Dec 2026: levels, static/draft-level.js) `plus` is also the level's, from -3 up without end: somebody's defense never stops everything (a fifth gets through), and nobody runs more than half as fast again
+export const harder = (id, plus) => { const s = STATS[id], a = s ? (s.attack + s.power) / 2 : 5; return plus ? (0.75 + 0.05 * (a + plus)) / (0.75 + 0.05 * a) : 1; };
 const might = (id, power, plus = 0) => { const s = STATS[id]; return s ? 0.75 + 0.05 * ((power ? s.power : s.attack) + plus) : 1; };      // `plus`: so much more of every stat, for now (Taurion grown)
 // what each move takes from whoever it hits, before whose it is
 const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 9, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
@@ -97,10 +99,10 @@ export const shadowFarOwn = (k) => metres(shadow(k)[3]), shadowHits = (k) => sha
 // beside the game's own (1): how much harder, and how much further
 export const shadowOf = (i) => { const [k, , , r] = SHADOWS[i], S = SHADES[i], f = shadowSet(`${k}Far`); return { hit: shadowHits(k) / (S.acts[0].hits[0][1] * (S.hard || 1)), far: f == null ? 1 : f / METRE / r }; };
 // how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
-export const taken = (id, plus = 0) => { const s = STATS[id]; return s ? ((1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1; };
+export const taken = (id, plus = 0) => { const s = STATS[id]; return s ? (Math.max(0.2, 1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1; };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left
 export const slowing = (id) => (id === 'reaper' ? 3 : 0), SLOWED = 0.5;
 // the samurai's swords throw back whoever they strike (release 134): how far, in map squares
 export const pushing = (id) => (id === 'russguy' ? 2.6 : id === 'taurion' ? 3.2 : 0);
 // how fast somebody runs, beside what a 5 was (release 147, the owner's: a 10 runs as an 8 did, a 9 as a 7.5, ... a 5 as a 5.5, a 4 as a 5, and so on down)
-export const pace = (id, plus = 0) => { const s = STATS[id]; return s ? 1 + 0.06 * (3 + (s.speed + plus) / 2 - 5) : 1; };
+export const pace = (id, plus = 0) => { const s = STATS[id]; return s ? Math.min(1.5, 1 + 0.06 * (3 + (s.speed + plus) / 2 - 5)) : 1; };
