@@ -774,7 +774,9 @@
   // (release 123) the enemy: hits from her
   let enemy = null;
   const onMine = (d) => { if ($('dgMenu').hidden && !worldLoading) hurt(P, d, P.c.id); };
-  function startEnemy() { const c = CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=212').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY, back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
+  // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
+  const NPC = /[?&]npc\b/.test(location.search);
+  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=212').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY, back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away) { if (/^b\d$/.test(k)) { const e = view3d && view3d.post(+k[1]); if (war && e) war.hit(+k[1], d, e.x, e.z + 0.95, e.y); return; } const was = k === 'enemy' ? enemy.st.hp : 0; if (k === 'enemy') { hurt(enemy.st, d, enemy.e.c.id); if (was > 0 && enemy.st.hp <= 0 && war) war.beat(); enemy.st.show = 4; if (slow) enemy.st.slow = slow; if (away) enemy.st.push = [...away]; } else if (k === 'target') { hurt(foe, d); foe.show = 4; if (away) foe.push = [...away]; } else if (/^t\d$/.test(k)) { if (view3d) { const q = view3d.titanList().find((t) => t.k === k), hp = q ? q.u.hp : 0; view3d.titanHurt(k, d, slow, away); if (q && hp > 0 && q.u.hp <= 0 && war) war.beat(); } } else if (/^s\d+_\d$/.test(k)) { const [a, b] = k.slice(1).split('_').map(Number); if (view3d && view3d.hersHurt(a, b, d)) return; if (net && a) net.hitShade(a, b, d); } else if (net && !(ui && ui.side(k) === 'mate')) net.hit(k, d, slow, away); }
   // (release 169, the owner) Sora's black cat: whoever it holds loses ten health a second, and five a second come back to her; `left`: how much of their speed they have left
   const pal = { hp: 30, show: 9, calm: 0 }, DRAIN = { back: 5, each: 0.5 }; let drain = 0;
@@ -839,11 +841,15 @@
   // Release 67: the 3D World is the game (the 2D Map, Side View and Showroom were removed with their pictures)
   // (the owner, 13 Dec 2026: "I have a message ... that says 3d could not start on this device. Fix that") it is nearly always a file that didn't come, as when the site is just being brought up to date: the page is
   // loaded again by itself, up to four times, a little later each time. Only then does it say so, with why, and a button
-  const ROOT3 = '/static/draft-3d.js?v=348';
+  const ROOT3 = '/static/draft-3d.js?v=349';
   // which of the game's files don't come: the 3D's own, and all that each of them asks for
   async function missing(root, how = 'default') {
     const seen = new Set(), bad = [], look = async (u) => { if (seen.has(u)) return; seen.add(u); let t = ''; try { const r = await fetch(u, { cache: how, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(String(r.status)); t = await r.text(); } catch (e) { bad.push(`${u.split('/').pop().split('?')[0]} (${String(e.message).slice(0, 40)})`); return; } await Promise.all([...t.matchAll(/^import [^\n]*?from '(\/static\/[^']+)'/gm)].map((m) => look(m[1]))); };
     await Promise.all([root, '/static/vendor/three/three.module.min.js', '/static/vendor/three/three.core.min.js'].map(look)); return bad;
+  }
+  // once on each device, well after the start: whatever it has kept from the games that are gone is thrown away (the game's own big files are in a store of their own, static/draft-fetch.js, and stay)
+  const TIDY = '1'; async function tidy() {
+    try { if (localStorage.getItem('dgTidy') === TIDY) return; if (window.caches) for (const k of await caches.keys()) if (/wild|arcade|draft|game/i.test(k) && k !== 'vault-war') await caches.delete(k); const r = await fetch('/arcade/draft-game/tidy', { cache: 'no-store' }); if (r.ok) localStorage.setItem('dgTidy', TIDY); } catch (_) { /* another time */ }
   }
   function cantStart(hint, err) {
     let n = 0; try { n = +sessionStorage.getItem('dgTries') || 0; } catch (_) { n = 9; } const c = document.createElement('canvas'), can3d = !!(c.getContext('webgl2'));
@@ -866,7 +872,7 @@
     const host = $('dg3d'), tip = hint.textContent; host.style.visibility = 'hidden'; worldLoading = true;
     hint.textContent = 'Loading';
     await view3d.worldReady;
-    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } else { const h = view3d.spot(0, Math.floor(Math.random() * 5)); [P.x, P.y, P.face] = h; land(); view3d.cam.yaw = -Math.PI / 2 - P.face; } startTogether(); if (!inLobby()) startEnemy(); if (ui) { ui.place(place); ui.wait(false); } getMore();
+    host.style.visibility = ''; worldLoading = false; hint.textContent = tip; arms(); if (inLobby()) { [P.x, P.y] = LOBBY_AT; land(); view3d.cam.dist = LOBBY_FAR; } else { const h = view3d.spot(0, Math.floor(Math.random() * 5)); [P.x, P.y, P.face] = h; land(); view3d.cam.yaw = -Math.PI / 2 - P.face; } startTogether(); if (!inLobby()) startEnemy(); if (ui) { ui.place(place); ui.wait(false); } getMore(); setTimeout(tidy, 25000);
     setTimeout(() => { hint.hidden = true; }, 5000);
   }
 
@@ -895,7 +901,7 @@
   }).catch((err) => console.error(err));
   // (13 Dec 2026) the war for the bases: the shields, the fountains, the score, Retreat, and the end of it
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
-  import('/static/draft-war.js?v=204').then((m) => {
+  import('/static/draft-war.js?v=205').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: () => { if (inMatch() && ui) ui.leave(); go('lobby'); }, again: homeward });
   }).catch((err) => console.error(err));
   window.__dg = { get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };

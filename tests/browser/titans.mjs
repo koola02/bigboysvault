@@ -16,7 +16,7 @@ try {
   const p = await b.newPage(); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
   await p.setCookie({ name: 'marcuru_admin', value: process.env.DRAFT_ADMIN || '', domain: host, path: '/' }); await p.setViewport({ width: 1280, height: 720 });
   const E = (f, x) => p.evaluate(f, x), shot = async (n) => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); };
-  await p.goto(`${BASE}/arcade/draft-game?field`); await p.waitForFunction(() => window.__dg && window.__dg.view3d && window.__dg.ui && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 });
+  await p.goto(`${BASE}/arcade/draft-game?field&npc`); await p.waitForFunction(() => window.__dg && window.__dg.view3d && window.__dg.ui && document.getElementById('dg3d').style.visibility !== 'hidden', { timeout: 120000 });
   await p.waitForFunction(() => __dg.view3d.titans().all().length === 3, { timeout: 120000 }); await E(() => { if (__dg.enemy) __dg.enemy.step = () => null; }); await sleep(800);
   const all = await E(() => __dg.view3d.titans().all().map((q) => ({ id: q.K.id, x: q.e.x, y: q.e.y, up: q.root.position.y - __dg.WORLD.heightAt(q.e.x, q.e.y), clips: Object.keys(q.acts).length })));
   say(all.length === 3 && all.every((q) => Math.abs(q.up) < 0.05 && q.clips >= 29), 'three titans, on the ground, 29 moves or more each', all.map((q) => `${q.id} ${q.x.toFixed(0)},${q.y.toFixed(0)}`).join(' '));

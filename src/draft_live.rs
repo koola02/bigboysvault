@@ -236,11 +236,9 @@ impl Match {
     }
     /// Enough of them to begin? The casual one is the battle map everybody plays on, so one is enough.
     fn ready(&self) -> bool {
-        match kind(&self.mode) {
-            Some((0, _)) => self.mode == "casual" || self.mem.len() >= 2,
-            Some(_) => self.side(0) > 0 && self.side(1) > 0,
-            None => false,
-        }
+        // (the owner, 13 Dec 2026: "Not just two player but any players number") any number of players may begin, places may stay empty; only when somebody
+        // leaves while the characters are being picked, and their side is then empty, it goes back to its lobby
+        !self.mem.is_empty() && !(self.sides() && self.pick.is_some() && self.mem.len() < self.order.len() && (self.side(0) == 0 || self.side(1) == 0))
     }
 }
 
@@ -248,7 +246,7 @@ impl Match {
 const PICK: Duration = Duration::from_secs(45);
 /// One by one: each one's turn; the time after the last one; and the loading screen, the match on its way behind it.
 const TURN: Duration = Duration::from_secs(60);
-const READY: Duration = Duration::from_secs(60);
+const READY: Duration = Duration::from_secs(5);
 const LOAD: Duration = Duration::from_secs(10);
 
 /// A match's own battle: `m12` is match 12's.
@@ -784,6 +782,20 @@ mod tests {
     }
 
     #[test]
+    fn any_number_of_players_may_begin() {
+        let t = Instant::now();
+        for (n, mem) in [(1, vec![(1, 0)]), (2, vec![(1, 0), (2, 0)]), (3, vec![(1, 0), (2, 1), (3, 0)])] {
+            let mut m = Match { mode: "5v5".into(), host: 1, mem, inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, began: false };
+            assert!(m.ready(), "{n}");
+            m.pick = Some(t);
+            m.order = m.mem.iter().map(|x| x.0).collect();
+            m.picks = m.mem.iter().zip(["kaede", "yuna", "ray"]).map(|(x, c)| (x.0, c.to_string())).collect();
+            m.wait = Some(t);
+            m.check(t + READY + Duration::from_millis(1), &HashMap::new());
+            assert!(m.began && READY == Duration::from_secs(5), "{n}");
+        }
+    }
+    #[test]
     fn a_match_is_made_invited_to_and_begun() {
         let (mut s, t) = (Stage::new(), Instant::now());
         for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
@@ -793,10 +805,9 @@ mod tests {
         let does = |what: &str, k: u32, n: u32| Live { r: "lobby".into(), want: true, act: Some(Act { what: what.into(), mode: "1v1".into(), k, n, t: 1, ..Default::default() }), ..at(1.0) }.clean();
         let takes = |c: &str| Live { r: "lobby".into(), act: Some(Act { what: "set".into(), c: c.into(), ..Default::default() }), ..at(1.0) }.clean();
         let a = s.tick("aaa", does("make", 0, 0), t).unwrap();
-        assert_eq!((a["game"]["mode"].as_str(), a["game"]["host"].as_u64(), a["game"]["ready"].as_bool(), a["all"].as_array().unwrap().len()), (Some("1v1"), Some(1), Some(false), 2));
-        // nobody gets in without being asked, only its maker asks, and it can't begin alone
+        assert_eq!((a["game"]["mode"].as_str(), a["game"]["host"].as_u64(), a["game"]["ready"].as_bool(), a["all"].as_array().unwrap().len()), (Some("1v1"), Some(1), Some(true), 2));
+        // nobody gets in without being asked, and only its maker asks
         s.tick("bbb", does("join", 0, 1), t);
-        s.tick("aaa", does("start", 0, 0), t);
         assert_eq!((s.matches[&1].mem.len(), s.matches[&1].began), (1, false));
         s.tick("aaa", does("invite", 2, 0), t);
         assert_eq!(s.tick("bbb", at(1.0), t).unwrap()["asks"][0]["by"].as_str(), Some("aaa"));
@@ -819,7 +830,7 @@ mod tests {
         s.tick("bbb", takes("yuna"), t);
         assert_eq!(s.matches[&1].picks.len(), 1, "what is picked is gone");
         let b = s.tick("bbb", takes("ray"), t).unwrap();
-        assert_eq!((b["game"]["phase"].as_str(), b["game"]["left"].as_u64(), b["game"]["began"].as_bool()), (Some("wait"), Some(60), Some(false)), "all have picked: another minute");
+        assert_eq!((b["game"]["phase"].as_str(), b["game"]["left"].as_u64(), b["game"]["began"].as_bool()), (Some("wait"), Some(5), Some(false)), "all have picked: five seconds more");
         let (mut at_, mut now) = (t, t);
         while at_ < t + READY {
             (at_, now) = (at_ + Duration::from_secs(5), at_ + Duration::from_secs(5));

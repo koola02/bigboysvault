@@ -1253,6 +1253,7 @@ async fn main() {
         .route("/arcade/draft-game", get(draft::game))
         .route("/arcade/draft-game/person", post(draft::person))
         .route("/arcade/draft-game/live", post(draft_live::live))
+        .route("/arcade/draft-game/tidy", get(draft::tidy))
         .route("/arcade/draft-game/profile", get(draft_profile::read).post(draft_profile::save).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)))
         .route("/admin/game-access", get(draft::admin_page))
         .route("/admin/game-access/library", post(draft::save))
