@@ -4,7 +4,7 @@
 // Whoever isn't listed yet has no stats to show and plays as before.
 // (release 157, the owner's table, 10 Dec 2026) each role has its own base stats, and each character takes their role's: attack is Basic Attack, power is Skills
 // Damage (the super and the second skill)
-import { SHADES } from '/static/draft-shades.js?v=10';
+import { SHADES } from '/static/draft-shades.js?v=11';
 export const ROLES = {
   Marksman: { health: 5, defense: 5, speed: 5, attack: 6, power: 6 },
   Mage: { health: 5, defense: 5, speed: 5, attack: 4, power: 7 },

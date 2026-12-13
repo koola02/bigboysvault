@@ -293,7 +293,7 @@
   const calls = () => armed && P.c.id === 'emissary', picks = () => calls() && !!shadesT && !!view3d && !view3d.shadeOut() && !view3d.allOut();
   function showShades() {
     const on = calls(); if (!on) shutPick(); skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=10').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=11').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesT.hidden = true; shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('span', 'dg-shade'), a = (PICK.at[i] * Math.PI) / 180; b.style.setProperty('--cx', (-Math.cos(a)).toFixed(3)); b.style.setProperty('--cy', Math.sin(a).toFixed(3)); b.dataset.name = s.name; b.dataset.can = s.can; b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; shadesEl.append(b); });
@@ -430,7 +430,7 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; import('/static/draft-stats.js?v=23').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
+  let STATS = null; import('/static/draft-stats.js?v=24').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   const plus = () => (view3d && view3d.big() ? 1 : 0), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
@@ -511,7 +511,7 @@
       if (P.z <= 0 && s.t > 0.05) { P.heavy = s.big ? 0.46 : 0.42; P.slam = null; P.vz = 0; }
     }
     if (P.z > 0 || P.vz > 0) { if (P.c.id === 'emissary' && !P.push) P.vz = Math.max(-LIFT.sink, P.vz - (P.vz > 0 ? LIFT.grav : LIFT.ease) * dt); else P.vz -= GRAV * dt; P.z = Math.max(0, P.z + P.vz * dt); if (P.z === 0) P.vz = 0; }
-    P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag;
+    P.lag *= Math.exp(-dt * 16); P.up = P.floor + P.z + P.lag + (P.lift || 0);      // (lift: how high a titan holds them)
     P.move = P.z > 0 || P.coil > 0 ? 'jump' : hauled && P.haul && P.haul.v > 0.6 ? 'run' : moving ? (runOn() ? 'run' : 'walk') : 'stand';
     P.t += dt;
   }
@@ -697,7 +697,7 @@
   function arms() { armed = canFight && !inLobby(); atkEl.hidden = powerEl.hidden = !armed; skillEl.hidden = !armed || !SKILLS[P.c.id]; healEl.hidden = inLobby(); lookEl.hidden = !inLobby(); showShades(); myBar.hidden = inLobby(); $('dgGreets').hidden = true; dgEl.classList.toggle('lobby', inLobby()); $('dgMode').textContent = inLobby() ? 'Game Lobby' : inMatch() ? (ui ? ui.label() : 'Match') : 'Casual Match'; }
   // to another place: the lobby or a game
   async function go(where) {
-    if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui) { ui.shut(); ui.wait(true); } closeMenu(); opt.match = /^m/.test(where); closeEmos(); stopHeal();
+    if (!view3d || worldLoading || where === place) return; worldLoading = true; if (ui && !ui.versus()) { ui.shut(); ui.wait(true); } closeMenu();      /* (a match's loading screen stays until its time is up) */ opt.match = /^m/.test(where); closeEmos(); stopHeal();
     await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (ui) ui.wait(false); return; }
     endOmni(); endVolt(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
     const a = where === 'lobby' ? LOBBY_AT : !sp ? [28.5, 33] : sp.sides ? [28.5 + ((sp.i + 1) >> 1) * (sp.i % 2 ? 1.6 : -1.6), sp.t ? 23.5 : 36.5] : [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = !sp ? -Math.PI / 2 : sp.sides ? (sp.t ? Math.PI / 2 : -Math.PI / 2) : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false });
@@ -731,7 +731,7 @@
   const tags = new Map();
   function emote(id) { if (P.busy > 0) return; if (view3d) view3d.greet(id); if (net) net.emote(id); }
   function startTogether() {
-    import('/static/draft-net.js?v=16').then((m) => {
+    import('/static/draft-net.js?v=17').then((m) => {
       net = m.startNet({ shades: () => (view3d && !inLobby() ? view3d.shadeWire() : []), onShadeHurt: (i, d) => { if (view3d) view3d.shadeHurt(i, d); }, room: () => place, onChat: (l) => { if (ui) ui.chat(l); }, onNews: (n) => { if (n.name && n.name !== myName) { myName = n.name; showWho(); } if (ui) ui.news(n); }, want: () => !!ui && ui.wants(), P, CHARS, stepCycle, onHurt: (d) => hurt(P, d, P.c.id), onPush: (x, y) => { const l = Math.hypot(x, y); if (l > 0) P.push = [(x / l) * Math.min(3, l), (y / l) * Math.min(3, l)]; }, onSlow: () => { P.slow = 3; if (view3d) view3d.slowed(3); }, taken: takes, setPlace: (x, y) => { P.x = x; P.y = y; collide(P); land(); }, onCount: (n) => { $('dgOnline').hidden = !n; $('dgOnline').textContent = `${n + 1} Online`; } });
     }).catch((err) => console.error(err));
   }
@@ -765,7 +765,7 @@
   }
   function mendMine(dt) {
     P.hurtT += dt; if (inLobby()) { if (P.down) Object.assign(P, WHOLE()); } else if (P.hp <= 0 && !P.down) fallen();
-    const left = P.down ? Math.ceil((P.backAt - performance.now()) / 1000) : 0; if (P.down && left <= 0) risen();
+    const left = P.down ? Math.ceil((P.backAt - performance.now()) / 1000) : 0; if (P.down && left <= 0 && !P.seized) risen();
     if (downEl.hidden === P.down) { downEl.hidden = !P.down; dgEl.classList.toggle('down', P.down); } if (P.down) { const t = String(Math.max(1, left)); if (downEl.lastElementChild.textContent !== t) downEl.lastElementChild.textContent = t; }
   }
   // (release 123) the enemy: hits from her
@@ -788,12 +788,13 @@
     foe.wait = Math.max(0, foe.wait - dt); if (foe.wait > 0) return;
     const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
   }
-  function bar(k, u, at, e, dt) {
+  const TITAN = { far: 48, big: 0.7 };      // (the owner, 13 Dec 2026: their names and health always over their heads, and smaller)
+  function bar(k, u, at, e, dt, own) {
     u.show = Math.max(0, u.show - dt); let b = bars.get(k);
-    if (!u.show || !at || Math.hypot(e.x - P.x, e.y - P.y) > 34) { if (b) b.style.opacity = '0'; return; }
+    if (!u.show || !at || Math.hypot(e.x - P.x, e.y - P.y) > (own ? own.far : 34)) { if (b) b.style.opacity = '0'; return; }
     if (!b) { b = el('span', 'dg-hp'); b.append(el('i')); $('dgNames').append(b); bars.set(k, b); }
     fill(b, u.hp); b.style.opacity = u.show < 0.4 ? (u.show / 0.4).toFixed(2) : '1';
-    const far = Math.hypot(e.x - P.x, e.y - P.y); b.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, 0) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
+    const far = Math.hypot(e.x - P.x, e.y - P.y); b.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, 0) scale(${own ? own.big : Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`;
   }
   // (release 175) nobody there any more: no name or bar left floating
   function gone(k) { for (const l of [tags, bars]) { const x = l.get(k); if (x) { x.remove(); l.delete(k); } } }
@@ -810,11 +811,11 @@
     aimEl.hidden = !opt.aiming; if (opt.aiming) { aimEl.style.top = `${(VH * 0.35).toFixed(1)}px`; aimEl.classList.toggle('on', view3d.onMark()); aimEl.classList.toggle('pal', view3d.onPal()); aimEl.classList.toggle('out', view3d.outOfReach()); }
   }
   // a name over somebody's head, unless they are too far off or out of sight
-  function tagOf(k, name, e, at, more) {
-    const far = Math.hypot(e.x - P.x, e.y - P.y); let t = tags.get(k); if (!at || far > 17) { if (t) { t.remove(); tags.delete(k); } return false; }
+  function tagOf(k, name, e, at, more, own) {
+    const far = Math.hypot(e.x - P.x, e.y - P.y); let t = tags.get(k); if (!at || far > (own ? own.far : 17)) { if (t) { t.remove(); tags.delete(k); } return false; }
     if (!t) { t = el('span', more ? `dg-name ${more}` : 'dg-name'); $('dgNames').append(t); tags.set(k, t); }
     if (t.textContent !== name) t.textContent = name;
-    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
+    t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.7, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
   }
   function stepOthers(dt) {
     if (!net || !view3d) return;
@@ -823,7 +824,7 @@
     for (const [k, b] of bars) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !/^[st]\d/.test(k) && !list.some((o) => o.k === k)) { b.remove(); bars.delete(k); }
     const seen = new Set(), dark = inLobby() ? [] : view3d.shadeList();      // (12 Dec 2026) the Emissary's shadows: their names, and how much each has left
     for (const s of dark) { const at = view3d.over(s.e); s.u.show = 9; bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, s.side)) seen.add(s.k); }
-    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s.e); bar(s.k, s.u, at, s.e, dt); if (tagOf(s.k, s.name, s.e, at, 'foe')) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
+    const wild = inLobby() || inMatch() ? [] : view3d.titanList(); for (const s of wild) { const at = view3d.titanAt(s); s.u.show = 9; bar(s.k, s.u, at, s.e, dt, TITAN); if (tagOf(s.k, s.name, s.e, at && [at[0], at[1] - 3 / VH], 'foe', TITAN)) seen.add(s.k); } for (const k of [...bars.keys()]) if (/^t\d/.test(k) && !wild.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }      // (13 Dec 2026) the jungle's titans
     for (const k of [...bars.keys()]) if (/^s\d/.test(k) && !dark.some((s) => s.k === k)) { bars.get(k).remove(); bars.delete(k); }
     for (const o of list) {
       if (o.shown && tagOf(o.k, o.name, o.e, view3d.over(o.e), ui ? ui.side(o.k) : '')) seen.add(o.k);
@@ -837,8 +838,8 @@
     const hint = $('dgHint');
     hint.hidden = false; hint.textContent = matchMedia('(pointer: coarse)').matches ? (inLobby() ? 'Drag The Camera Button To Look Around · Pinch To Zoom' : 'Drag To Turn The Camera · Pinch To Zoom') : 'Drag Or Q And E To Turn · Wheel To Zoom';
     try {
-      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=134'), import('/static/draft-fetch.js?v=4').catch((err) => { console.error(err); return null; })]); fetcher = f;
-      view3d = mod.start({ bases: BASES, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
+      const [mod, f] = await Promise.all([import('/static/draft-3d.js?v=136'), import('/static/draft-fetch.js?v=5').catch((err) => { console.error(err); return null; })]); fetcher = f;
+      view3d = mod.start({ bases: BASES, mySide: ownSide, host: $('dg3d'), world: WORLD, P, chars: CHARS, opt, sound: () => sound, onHit, onSteal: (n) => { if (!P.down) P.hp = Math.min(FULL, P.hp + n); }, onMine, onSeize: (on) => { if (on) { stopHeal(); P.push = P.leap = null; askFor = 0; jumpQueued = false; } else land(); }, onDrain: (h) => { P.hp = Math.max(0, Math.min(P.hp, h)); P.hurtT = 0; }, onShove: (x, y) => { if (!P.down) P.push = [x, y]; }, onCat, onMend, onDrag, onHaul: (way, go, t) => { P.haul = { way, go, t }; P.push = P.leap = null; }, onHauled: (k) => { if (k === 'target') foe.wait = 3; }, stepCycle, side: (k) => (ui ? ui.side(k) : ''), onWarp, onCaught: (left) => { P.caught = 0.2; P.left = left; }, onStun: (k, secs = 1) => { if (k === 'me') { P.stun = secs; stopHeal(); } else if (k === 'enemy' && enemy) enemy.st.stun = secs; }, me: () => (net ? net.me() : 0), enemy: () => enemy, onShow, onFail, frameOf, dirOfAngle, ready, things: { GROUNDS }, place, version: (/[?&]v=(\w+)/.exec((CHARS.find((c) => c.id === 'emissary') || {}).model || '') || [])[1] || 1 });
       view3d.resize(VW, VH);
     } catch (err) { hint.textContent = '3D Could Not Start On This Device'; console.error(err); return; }
     // (release 71) the world shows once it is all loaded (the sky and the mountains), nothing appearing bit by bit
@@ -856,10 +857,10 @@
   // ------------------------------------------------------------------ the loop
   let last = performance.now(), worldLoading = false;
   function loop(now) {
+    requestAnimationFrame(loop);      // (first: whatever goes wrong in one picture, the next one comes)
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     cooling(); if (uiOpen()) P.move = P.z > 0 ? 'jump' : 'stand'; if ($('dgMenu').hidden && !worldLoading && (!uiOpen() || P.z > 0)) { stepPlayer(dt); if (enemy && view3d && !inLobby() && !inMatch()) { const mv = enemy.step(dt, view3d.enemy()); if (mv) view3d.strike(mv); } } else jumpQueued = false;
     if (view3d) { stepShades(); stepOthers(dt); view3d.frame(dt); stepHealth(dt); }
-    requestAnimationFrame(loop);
   }
   showWho();
   void me.img;   // the one being played; the rest come when they are picked
@@ -869,7 +870,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) { e.preventDefault(); if (inMatch() && ui) ui.leave(); go('lobby'); } });
-  import('/static/draft-lobby-ui.js?v=5').then((m) => {
+  import('/static/draft-lobby-ui.js?v=7').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place); if (worldLoading) ui.wait(true);
   }).catch((err) => console.error(err));
   window.__dg = { go, get turn() { return turn; }, get ui() { return ui; }, get place() { return place; }, foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };

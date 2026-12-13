@@ -59,9 +59,10 @@ export function createFalls({ THREE, W, model, sunk = () => 0, onLand = () => {}
   // before its move: is it falling, lying, or up again? -> the move to play now, or nothing
   function step(p, dt) {
     const e = p.e; if (!off) fetch(p); lids(p); if (p.lid) p.lid.uLid.value = e.dead && p.down ? soft((p.down.t - 0.3) / 0.35) : 0;
-    if (!e.dead) { if (p.down) up(p); return ''; }
+    if (!e.dead) { e.laid = false; if (p.down) up(p); return ''; } if (e.seized) return '';      // (in a titan's fist: hanging there)
     if (!p.down) {      // the blow that did it
-      p.down = { t: 0, n: 0 }; p.hit = null; p.once = p.greet = ''; p.dip = 0; p.still = 0; p.holds = null; p.want = null; if (p.mood) p.mood.holdT = 0;
+      p.down = { t: 0, n: 0 }; if (e.laid) { p.down.t = p.acts.fall ? p.acts.fall.getClip().duration - 0.02 : TILT; p.down.n = 99; p.cur = null; }      // (let fall by a titan: on the ground already)
+      p.hit = null; p.once = p.greet = ''; p.dip = 0; p.still = 0; p.holds = null; p.want = null; if (p.mood) p.mood.holdT = 0;
     }
     p.hit = null; p.once = p.greet = ''; p.still = 0; if (p.vital && p.vital.steel) Object.assign(p.vital.steel, { out: true, rest: 0, after: '' });      // (the samurai's sword is out of its scabbard, or what lies on the ground would be hidden as if put away)
     const d = p.down; if (d.t === 0 && !e.other && (e.z > 0.02 || e.vz > 0)) return 'jump';      // (in the air: to the ground first)

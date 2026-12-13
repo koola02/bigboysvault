@@ -17,7 +17,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
     busy = true; const t0 = performance.now(), mine = hits, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0]; hits = []; slows = []; pushes = []; shits = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +(P.up || 0).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), ct: P.ct || 0, hits: mine, slow: held, push: thrown, sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: room(), say: said, seen: heard, want: want(), act: deed }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), ct: P.ct || 0, hits: mine, slow: held, push: thrown, sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: room(), say: said, seen: heard, want: want(), act: deed }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { const j = await r.json(); trip = performance.now() - t0; take(j, performance.now()); wait = 0; if (deed) acts.shift(); if (said && j.kept !== false) says.shift(); if (acts.length) wait = 30; else if (says.length) wait = j.kept === false ? 500 : 950; }
