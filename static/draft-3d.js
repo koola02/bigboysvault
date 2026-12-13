@@ -8,7 +8,7 @@
 // background, and the character - a blank stage for the new design. Release 105: the floor is a drawn anime meadow.
 import * as THREE from 'three';
 import { createCameraRig } from '/static/draft-camera.js?v=31';
-import { createTitans } from '/static/draft-titans.js?v=7';
+import { createTitans } from '/static/draft-titans.js?v=8';
 import { createFalls } from '/static/draft-falls.js?v=2';
 import { createGrass } from '/static/draft-grass.js?v=6';
 import { createRocky, bd, BD } from '/static/draft-rocky.js?v=7';
@@ -24,7 +24,7 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=3';      // (
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=8';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=4';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=2';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=25';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf } from '/static/draft-stats.js?v=26';
 import { createYuna } from '/static/draft-yuna.js?v=4';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=3';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, SHADES, THROW, CALL, ALL } from '/static/draft-shades.js?v=12';      // and her powers
