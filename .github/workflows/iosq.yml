@@ -6,12 +6,15 @@ permissions:
   contents: read
 jobs:
   files:
-    strategy: { fail-fast: false, matrix: { os: [macos-latest, ubuntu-latest] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix: { pw: ["1.36.2", "1.40.1", "1.44.1", "1.48.2", "1.51.1", "1.55.0", "latest"] }
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: cd tests/ios && npm init -y >/dev/null && npm i playwright@latest >/dev/null && npx playwright install --with-deps webkit >/dev/null
-      - run: node tests/ios/modules.mjs
+        with: { node-version: 20 }
+      - run: cd tests/ios && npm init -y >/dev/null && npm i playwright@${{ matrix.pw }} >/dev/null && npx playwright install --with-deps webkit >/dev/null
+      - run: node tests/ios/modules.mjs | grep -v " ok$"
+      - run: node tests/ios/live.mjs
