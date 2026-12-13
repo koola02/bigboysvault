@@ -96,13 +96,20 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
     if (going.t >= GOING) { stopGoing(); again(); if (guard) guard.arrive(P.x, P.up || 0, P.y, side()); emote('arrived'); }
   }
   // ---------------------------------------------------------------- where nobody may go: into an enemy base but by a broken stair; into any base but by a stair. From (x, y) to where P is now
-  function may(x, y, X, Y) {
+  // (`who`: the side of whoever goes there, -1 for the titans, who have none)
+  function may(x, y, X, Y, who = side()) {
     for (let i = 0; i < 2; i++) {
-      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== side() && w.st[i][k] > 0;
+      const b = BASES[i], [r, a] = seen(b, X, Y); if (r > FOOT) continue; const [q, c] = seen(b, x, y), s = stairAt(b, a), was = q >= FLOOR && q <= FOOT ? stairAt(b, c) : -1, shut = (k) => i !== who && w.st[i][k] > 0;
       if (r < FLOOR) { if (q < FLOOR || (was >= 0 && !shut(was))) continue; return false; }
       if (s >= 0 && shut(s) && !(q < FLOOR + 0.6 && r > q) && !(was === s && r > q)) return false;
     }
     return true;
+  }
+  // (the owner, 14 Dec 2026: "fix if the enemies power like shadow character can enter the base even though the stair protection isnt broken yet", the NPCs neither) the shadows and the titans by the same rule as the
+  // players: `pass` from one place to the next, `open` whether they can be there at all. An enemy base is open once one of its stairs is broken; a stair whose shield stands is not to be stood on
+  const pass = (x, y, X, Y, who = side()) => !on() || may(x, y, X, Y, who);
+  function open(X, Y, who = side()) {
+    if (!on()) return true; for (let i = 0; i < 2; i++) { if (i === who) continue; const [r, a] = seen(BASES[i], X, Y); if (r > FOOT) continue; if (r < FLOOR) { if (w.st[i].every((v) => v > 0)) return false; continue; } const s = stairAt(BASES[i], a); if (s >= 0 && w.st[i][s] > 0) return false; } return true;
   }
   function keep(x, y) {
     if (P.free) { P.free = 0; return; } if (!on() || (x === P.x && y === P.y) || may(x, y, P.x, P.y)) return; const X = P.x, Y = P.y, put = (a, b) => { P.x = a; P.y = b; };
@@ -142,5 +149,5 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war', 'war-over'); if (guard) { guard.mend(); guard.update(0.5, null); } }
   press(back, retreat);
-  return { take, frame, keep, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+  return { take, frame, keep, pass, open, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
 }
