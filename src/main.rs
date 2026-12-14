@@ -17,6 +17,7 @@ mod feed;
 mod look;
 mod messages;
 mod ops;
+mod panel;
 mod push;
 mod scan;
 mod store;
@@ -1153,6 +1154,9 @@ async fn main() {
         .route("/signout", get(|| async { Redirect::to("/") }).post(community::signout))
         .route("/trainers", get(community::trainers))
         .route("/trainers/{id}", get(community::trainer))
+        .route("/me/panel", get(panel::enter))
+        .route("/me/panel/", get(panel::index))
+        .route("/me/panel/{*name}", get(panel::content))
         .route("/trainer/{slug}", get(community::trainer_by_slug))
         .route("/trainer/{slug}/binders/{binder_slug}", get(community::seller_binder))
         .route("/sellers", get(store::directory))

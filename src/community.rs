@@ -30,7 +30,7 @@ pub(crate) fn render<T: Template>(t: T) -> Result<String, (StatusCode, String)> 
     t.render().map_err(ise)
 }
 
-fn cookie_value(h: &HeaderMap) -> Option<String> {
+pub(crate) fn cookie_value(h: &HeaderMap) -> Option<String> {
     h.get(header::COOKIE)?.to_str().ok()?.split(';').find_map(|p| p.trim().strip_prefix(&format!("{COOKIE}=")).map(str::to_owned))
 }
 
@@ -241,6 +241,7 @@ fn trainer_order(mut list: Vec<(Member, i64)>) -> Vec<(Member, i64)> {
 #[derive(Template)]
 #[template(path = "trainer.html")]
 struct TrainerPage {
+    panel: Option<String>,
     nav: Chrome,
     t: Member,
     cards: Vec<MemberCard>,
@@ -263,6 +264,7 @@ struct TrainerPage {
 #[derive(Template)]
 #[template(path = "trainer_part.html")]
 struct TrainerPart {
+    panel: Option<String>,
     t: Member,
     cards: Vec<MemberCard>,
     /// Cards they're after.
@@ -694,9 +696,9 @@ pub async fn seller_binder(State(app): State<App>, h: HeaderMap, Path((slug, b_s
     let highlight = m.highlight.and_then(|h| cards.iter().find(|c| c.id == h).cloned());
     let (cards, wishes, selling) = split_kinds(cards);
     Ok(html(if q.part.is_some() {
-        render(TrainerPart { t: m, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
+        render(TrainerPart { panel: None, t: m, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
     } else {
-        render(TrainerPage { nav, t: m, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
+        render(TrainerPage { panel: None, nav, t: m, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
     }))
 }
 
@@ -771,8 +773,9 @@ pub async fn trainer(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, 
             ld: crate::ld(json!({ "@context": "https://schema.org", "@type": "ProfilePage", "url": url, "mainEntity": person })),
         };
     }
+    let panel = if is_me { crate::panel::label(&app, &h, t.id).await } else { None };
     Ok(html(if q.part.is_some() {
-        render(TrainerPart { t, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
+        render(TrainerPart { panel, t, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] })?
     } else {
         // Their posts, as on the home page, with the box to write one when it is their own page.
         let (mid, viewer) = (t.id, me.as_ref().map(|m| m.id).unwrap_or(0));
@@ -784,7 +787,7 @@ pub async fn trainer(State(app): State<App>, h: HeaderMap, Path(id): Path<i64>, 
         let posts = if full { Some(crate::feed::page_html(items, next)?) } else { None };
         // Visitors see the binders with cards in them; the owner sees them all.
         let collection: Vec<members::PersonalBinder> = collection.into_iter().filter(|b| is_me || b.count > 0).collect();
-        render(TrainerPage { nav, t, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts, can_post: is_me, post_as: "", posts_lazy: String::new(), collection })?
+        render(TrainerPage { panel, nav, t, cards, wishes, selling, highlight, is_me, full, vouches, awards, posts, can_post: is_me, post_as: "", posts_lazy: String::new(), collection })?
     }))
 }
 
@@ -2985,7 +2988,7 @@ mod tests {
             let t = members::get(c, s).unwrap().unwrap();
             let (items, next) = crate::feed::page_items(c, viewer, s, false, None).unwrap();
             let posts = Some(crate::feed::page_html(items, next).unwrap());
-            render(TrainerPage { nav: chrome(c).unwrap(), t, cards: vec![], wishes: vec![], selling: vec![], highlight: None, is_me, full: true, vouches: vec![], awards: vec![], posts, can_post: is_me, post_as: "", posts_lazy: String::new(), collection: vec![] }).unwrap()
+            render(TrainerPage { panel: None, nav: chrome(c).unwrap(), t, cards: vec![], wishes: vec![], selling: vec![], highlight: None, is_me, full: true, vouches: vec![], awards: vec![], posts, can_post: is_me, post_as: "", posts_lazy: String::new(), collection: vec![] }).unwrap()
         };
         let own = page(&c, true, s);
         assert!(own.contains("href=\"/me\"") && own.contains("href=\"/me/messages\"") && own.contains("Create A Store</a>") && !own.contains("Store Manager</a>"), "{own}");
@@ -3014,7 +3017,7 @@ mod tests {
         assert_eq!(m.store_pic(), "/uploads/t-ash.jpg", "the store shows its owner's picture until it has its own");
         let page = |c: &rusqlite::Connection, is_me: bool| {
             let t = members::get(c, s).unwrap().unwrap();
-            render(TrainerPage { nav: chrome(c).unwrap(), t, cards: vec![], wishes: vec![], selling: vec![], highlight: None, is_me, full: true, vouches: vec![], awards: vec![], posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] }).unwrap()
+            render(TrainerPage { panel: None, nav: chrome(c).unwrap(), t, cards: vec![], wishes: vec![], selling: vec![], highlight: None, is_me, full: true, vouches: vec![], awards: vec![], posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection: vec![] }).unwrap()
         };
         let html = page(&c, false);
         assert!(!html.contains("palletcards") && !html.contains("carousell") && !html.contains("cover-store") && !html.contains("Find Me On"), "nothing of the store's on the trainer's own page: {html}");
@@ -3076,7 +3079,7 @@ mod tests {
         // Their page: the binders (an empty one only for them), and its own page per binder.
         let t = members::get(&c, s).unwrap().unwrap();
         let collection = members::personal_binders(&c, s).unwrap();
-        let html = render(TrainerPage { nav: chrome(&c).unwrap(), t: t.clone(), cards: vec![], wishes: vec![], selling: vec![], highlight: None, is_me: true, full: true, vouches: vec![], awards: vec![], posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection }).unwrap();
+        let html = render(TrainerPage { panel: None, nav: chrome(&c).unwrap(), t: t.clone(), cards: vec![], wishes: vec![], selling: vec![], highlight: None, is_me: true, full: true, vouches: vec![], awards: vec![], posts: None, can_post: false, post_as: "", posts_lazy: String::new(), collection }).unwrap();
         assert!(html.contains("Personal Collection") && html.contains(&format!("href=\"/trainers/{s}/collection/{}\"", grails.id)) && html.contains("href=\"/me/collection#new\""), "{html}");
         assert!(!html.contains("Highlighted Card") && html.contains("class=\"btn ghost sh-ico\" href=\"/me\" aria-label=\"Account Settings\""), "the gear on its own");
         let b = members::personal_binder(&c, s, grails.id).unwrap().unwrap();
