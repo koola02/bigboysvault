@@ -48,7 +48,8 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   function counts() {
     if (!w) return; const [a, b] = teams(), k = JSON.stringify([w.score, w.kd, w.side]); if (k === listed) return; listed = k;
     const us = w.bases ? w.score[side()] : (a[0] || [])[4] || 0, em = w.bases ? w.score[foe()] : (a[0] || [])[5] || 0; score.children[0].textContent = us; score.children[2].textContent = em; score.setAttribute('aria-label', `Your Team ${us}, Enemy Team ${em}. Show All Scores`);
-    const row = (q, cls) => `<span class="${cls}${q[0] === w.me ? ' me' : ''}"><span class="vw-face" ${face(q[2])}></span><b>${q[4]}</b><i>/</i><b class="d">${q[5]}</b><i>/</i><b class="d">${q[6]}</b></span>`; list.innerHTML = `<span class="h"><span></span><b>K</b><i></i><b>D</b><i></i><b>A</b></span>${a.map((q) => row(q, 'us')).join('')}${b.map((q) => row(q, 'em')).join('')}`; if (!board.hidden) show(true);
+    // beside the fight only one's own; everybody's are behind the score (the owner, 14 Dec 2026)
+    const row = (q, cls) => `<span class="${cls}${q[0] === w.me ? ' me' : ''}"><span class="vw-face" ${face(q[2])}></span><b>${q[4]}</b><i>/</i><b class="d">${q[5]}</b><i>/</i><b class="d">${q[6]}</b></span>`; list.innerHTML = `<span class="h"><span></span><b>K</b><i></i><b>D</b><i></i><b>A</b></span>${w.kd.filter((q) => q[0] === w.me).map((q) => row(q, 'us')).join('')}`; if (!board.hidden) show(true);
   }
   // ---------------------------------------------------------------- notices along the top, one after another
   const lines = []; let lineT = 0;

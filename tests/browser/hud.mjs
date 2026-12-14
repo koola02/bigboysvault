@@ -32,6 +32,9 @@ try {
     if (OUT) await pg.screenshot({ path: `${OUT}/hud_${how}_${w}.png` });
   } }
   await A.bringToFront(); await A.setViewport({ width: 1400, height: 760, isMobile: true, hasTouch: true, deviceScaleFactor: 1 }); await sleep(600);
+  // ---------------------------------------------------------------- beside the fight one's own row only; everybody behind the score
+  { const r = await A.evaluate(() => { const l = [...document.querySelectorAll('.vw-list > span:not(.h)')]; document.querySelector('.vw-score').click(); const b = document.querySelector('.vw-board'), o = { own: l.length, me: l.every((e) => e.classList.contains('me')), all: __dg.war.info().w.kd.length, shown: b.hidden ? 0 : b.querySelectorAll('tbody tr').length }; b.querySelector('[data-shut]').click(); o.shut = b.hidden; return o; });
+    say(r.own === 1 && r.me && r.all >= 2 && r.shown === r.all && r.shut, 'only your own score beside the fight; everybody in the window behind the score', JSON.stringify(r)); if (OUT) await A.screenshot({ path: `${OUT}/hud_own.png` }); }
   // ---------------------------------------------------------------- their colours, and which end they go from: the picture itself is looked at
   const line = async (sel) => { const r = await A.evaluate((s) => { const q = document.querySelector(s).getBoundingClientRect(); return [q.left, q.top, q.width, q.height]; }, sel), png = await A.screenshot({ encoding: 'base64', clip: { x: r[0], y: r[1] + r[3] * 0.62, width: r[2], height: 2 } });
     return A.evaluate(async (d) => { const i = new Image(); i.src = `data:image/png;base64,${d}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = 1; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const q = x.getImageData(0, 0, i.width, 1).data; return [0.15, 0.2, 0.3, 0.35, 0.65, 0.7, 0.8, 0.85].map((k) => { const o = Math.round(k * (i.width - 1)) * 4; return [q[o], q[o + 1], q[o + 2]]; }); }, png); };
