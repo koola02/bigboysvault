@@ -22,17 +22,17 @@ export const most = (id, lv = 1) => Math.max(1, tune(`c.${id}.mana`, of(id)[0]) 
 export const cost = (id, part) => (part === 'second' || part === 'skill' ? tune(`c.${id}.mana2`, of(id)[2]) : part === 'power' ? tune(`c.${id}.mana3`, of(id)[3]) : 0);
 
 // `lv`: this player's level now; `home`: whether they stand on their own base; `after`: the health's own bar, under which this one is; `btns`: the second attack's button and the super's
-export function createMana({ P, lv, home, after, root, btns, hear }) {
+export function createMana({ P, lv, bag = () => null, home, after, root, btns, hear }) {
   const bar = document.createElement('div'), says = document.createElement('p'); bar.className = 'dg-mp'; bar.id = 'dgMana'; bar.hidden = true; bar.append(document.createElement('i')); bar.setAttribute('role', 'meter'); bar.setAttribute('aria-label', 'Mana'); bar.setAttribute('aria-valuemin', '0'); after.after(bar);
   says.className = 'dg-dry'; says.hidden = true; says.setAttribute('role', 'status'); says.textContent = 'Not Enough Mana'; root.append(says); let saysT = 0, was = '', full = -1;
-  const all = () => most(P.c.id, lv()), has = () => P.mp * all(), can = (what) => has() + 1e-6 >= Math.min(all(), cost(P.c.id, what));
+  const all = () => most(P.c.id, lv()) + (bag() ? bag().mana() : 0), has = () => P.mp * all(), can = (what) => has() + 1e-6 >= Math.min(all(), cost(P.c.id, what));
   return {
     can, has, all,
     pay(what) { P.mp = Math.max(0, P.mp - cost(P.c.id, what) / all()); },
     // pressed without enough
     short() { clearTimeout(saysT); says.hidden = true; void says.offsetWidth; says.hidden = false; saysT = setTimeout(() => { says.hidden = true; }, 1100); hear('ui_tap', { vol: 0.6, rate: 0.6 }); },
     step(dt, off) {
-      if (bar.hidden !== off) bar.hidden = off; if (off) { P.mp = 1; says.hidden = true; } else if (!P.down && P.mp < 1) P.mp = Math.min(1, P.mp + (back(P.c.id, lv()) / all() + (home() ? tune('base.mana', HOME) / 100 : 0)) * dt);
+      if (bar.hidden !== off) bar.hidden = off; if (off) { P.mp = 1; says.hidden = true; } else if (!P.down && P.mp < 1) P.mp = Math.min(1, P.mp + ((back(P.c.id, lv()) + (bag() ? bag().regen() / 5 : 0)) / all() + (home() ? tune('base.mana', HOME) / 100 : 0)) * dt);
       const m = Math.round(all()), n = Math.min(m, Math.floor(has() + 0.001)), t = `${n}/${m}`; if (t !== was) { was = t; bar.dataset.n = t; bar.setAttribute('aria-valuemax', m); bar.setAttribute('aria-valuenow', n); } const v = Math.round(P.mp * 500) / 500; if (v !== full) { full = v; bar.style.setProperty('--v', v); }
       for (const [b, what] of btns) { const dry = !off && !can(what); if (b.classList.contains('dry') !== dry) b.classList.toggle('dry', dry); }
     },

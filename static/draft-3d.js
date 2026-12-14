@@ -26,7 +26,7 @@ import { createFelis, FELIS_FACES } from '/static/draft-felis.js?v=203';      //
 import { createSwords, lasts, HEAVY, OMNI } from '/static/draft-swords.js?v=209';      // (release 134) the samurai's
 import { createSun } from '/static/draft-sun.js?v=204';      // (release 166) Taurion's
 import { createTaurion } from '/static/draft-taurion.js?v=202';      // what Taurion's moves leave in the world, and his body on top of them
-import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf, quick as quickOf, tune } from '/static/draft-stats.js?v=228';
+import { dealt, slowing, pushing, reachOf, farther, farPart, centreOf, shadowOf, quick as quickOf, swift, isSkill, tune } from '/static/draft-stats.js?v=229';
 import { createYuna } from '/static/draft-yuna.js?v=204';      // Yuna: what moves on her
 import { createEmissary } from '/static/draft-emissary.js?v=203';      // the White Emissary: what moves on her, and on her shadows
 import { createShades, THROW, CALL, ALL, strikes } from '/static/draft-shades.js?v=214';      // and her powers
@@ -34,6 +34,7 @@ import { createAngel, SHEAR, STRING, SEND } from '/static/draft-angel.js?v=210';
 import { createKairi } from '/static/draft-kairi.js?v=202';      // (the owner, 12 Dec 2026) Kairi the mage: his head by the side it is seen from, his rising hair
 import { createVolt, VOLT, ORBS } from '/static/draft-volt.js?v=205';      // and his black and white lightning
 import { createKaede } from '/static/draft-kaede.js?v=201';      // (release 168) what moves on Kaede as she fights
+import { createAuras } from '/static/draft-auras.js?v=201';
 import { createHeal } from '/static/draft-heal.js?v=202';
 import { createCats, CAT } from '/static/draft-cats.js?v=209';      // (release 135) Sora's (felis)
 import { createFury, FURY } from '/static/draft-fury.js?v=202';      // (release 169) her killer instinct
@@ -154,7 +155,7 @@ export function start(ctx) {
   const FORT = [0, 1, 2, 3].map((i) => { const c = { id: 'fort', size: 1.6, name: '' }, root = new THREE.Group(); return { k: `b${i}`, c, e: { c, x: 0, y: 0, z: 0, face: 0, move: 'stand', t: 0, cyc: 0, floor: 0, other: true }, size: 1.6, wide: 0.7, root, done: true, fort: true, i }; }); let fortAt = -1, fortNow = [];
   function posts() { const w = ctx.war && !inLobby ? ctx.war() : null; if (!w) return []; const t = performance.now(); if (t - fortAt < 8) return fortNow; fortAt = t; fortNow = w.targets(rig.yaw).map((o) => { const q = FORT[o.part]; q.e.x = o.x; q.e.y = o.y; q.e.z = o.z; q.root.position.set(o.x, o.z, o.y); if (!q.root.parent) scene.add(q.root); return q; }); return fortNow; }     // (a titan is all its parts: draft-titans.js `skin`)
   let shades = null;      // (12 Dec 2026) the others' shadows can be hit as they can
-  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 + fat(people[0]) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(harm(by, 'attack_power')); const had = new Set(); if (by === people[0]) for (const p of foes()) if (!had.has(p.k) && Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 + fat(p) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) { had.add(p.k); const s = slowing(by.c.id), far = pushing(by.c.id); let away = null; if (far) { const bx = cx - by.e.x, by2 = cy - by.e.y, bl = Math.hypot(bx, by2) || 1, vx = p.e.x - cx + bx / bl, vy = p.e.y - cy + by2 / bl, l = Math.hypot(vx, vy) || 1; away = [(vx / l) * far, (vy / l) * far]; } ctx.onHit(p.k, harm(by, 'attack_power'), s, away); if (s && !crowd.has(p.k)) heldBack.start(p.whole || p, s); } };      // (release 126) slowed
+  const burst = (x, y, by, cx, cy, r) => { if (ctx.sound()) ctx.sound().at('power_burst', x, y); if (by === enemy && people[0] && Math.hypot(P.x - cx, P.y - cy) < r + 0.25 + fat(people[0]) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, people[0])) ctx.onMine(harm(by, 'attack_power')); const had = new Set(); if (by === people[0]) for (const p of foes()) if (!had.has(p.k) && Math.hypot(p.e.x - cx, p.e.y - cy) < r + 0.25 + fat(p) && sees({ x: cx, y: W.heightAt(cx, cy) + 0.75, z: cy }, p)) { had.add(p.k); const s = slowing(by.c.id), far = pushing(by.c.id); let away = null; if (far) { const bx = cx - by.e.x, by2 = cy - by.e.y, bl = Math.hypot(bx, by2) || 1, vx = p.e.x - cx + bx / bl, vy = p.e.y - cy + by2 / bl, l = Math.hypot(vx, vy) || 1; away = [(vx / l) * far, (vy / l) * far]; } ctx.onHit(p.k, harm(by, 'attack_power'), s, away, true); if (s && !crowd.has(p.k)) heldBack.start(p.whole || p, s); } };      // (release 126) slowed
   // a blade hurts whoever it, or the sweep it leaves in the air, really touches, on any side
   const low = (q) => (q.e.other ? q.e.z || 0 : q.e.up || 0), inside = (q, at, r) => at.y > low(q) - 0.1 && at.y < low(q) + tall(q) + 0.1 && Math.hypot(at.x - q.e.x, at.z - q.e.y) < 0.24 + r + fat(q);
   const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
@@ -163,7 +164,7 @@ export function start(ctx) {
     const more = p !== enemy && CUTS[mv] ? farther(p.c.id, 'basic') : 0, off = (q) => Math.hypot(q.e.x - p.e.x, q.e.y - p.e.y) - fat(q);      // (the owner, 13 Dec 2026: the admins set how far each attack goes)
     for (const q of p === enemy ? people : foes()) if (!done.has(q.k) && sees(waist(p), q) && !(more < 0 && off(q) > reachOf(p.c.id, 'basic'))) look: for (let i = 0; i < pts.length; i++) for (let k = 0; k < 4; k++) {
       const m = pts[i], n = pts[Math.min(i + 1, pts.length - 1)]; A.lerpVectors(m[1], n[1], k / 4); B.lerpVectors(m[0], n[0], k / 4);
-      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (CUTS[mv]) { if (/^attack_(heavy|poise|omni)$/.test(mv)) return; p.stop = cutBy(p, mv).stop; struck(p, q, mv, C, B.clone().sub(A)); } if (p === enemy) ctx.onMine(harm(p, mv)); else ctx.onHit(q.k, harm(p, mv), 0, CUTS[mv] ? thrown(p, q, cutBy(p, mv).push) : null); break look; }
+      for (let u = -0.35; u <= 1.01; u += 0.15) if (inside(q, C.lerpVectors(A, B, u), 0.06)) { done.add(q.k); if (CUTS[mv]) { if (/^attack_(heavy|poise|omni)$/.test(mv)) return; p.stop = cutBy(p, mv).stop; struck(p, q, mv, C, B.clone().sub(A)); } if (p === enemy) ctx.onMine(harm(p, mv)); else ctx.onHit(q.k, harm(p, mv), 0, CUTS[mv] ? thrown(p, q, cutBy(p, mv).push) : null, isSkill(mv)); break look; }
     }
     if (more > 0 && !/^attack_(heavy|poise|omni)$/.test(mv)) for (const q of foes()) if (!done.has(q.k) && off(q) <= reachOf(p.c.id, 'basic') && Math.abs(low(q) - low(p)) < 1.3 && swept(p, q, pts) && sees(waist(p), q)) fell(p, q, mv, done);
   }
@@ -180,7 +181,7 @@ export function start(ctx) {
   // (release 178) the samurai's second skill: each of its six cuts has whoever stands in the way of that dash, or just past its end, once; `n`: which
   function crossed(p, a, b, n) {
     const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, last = n === 5; for (const q of p === people[0] ? foes() : []) { const k = Math.max(0, Math.min(1, ((q.e.x - a.x) * dx + (q.e.y - a.z) * dz) / l2)); if (Math.hypot(q.e.x - a.x - dx * k, q.e.y - a.z - dz * k) > OMNI.wide + fat(q) || Math.abs(low(q) - low(p)) > 1.3 || !sees({ x: a.x + dx * k, y: a.y + 0.2, z: a.z + dz * k }, q)) continue;
-      struck(p, q, last ? 'attack_cut5' : 'attack_cut1', new THREE.Vector3(q.e.x, low(q) + q.size * 0.55, q.e.y), new THREE.Vector3(n % 2 ? -0.6 : 0.6, 1, 0)); ctx.onHit(q.k, dealt('russguy', 'attack_omni'), 0, last ? thrown(p, q, 1.6) : null); }
+      struck(p, q, last ? 'attack_cut5' : 'attack_cut1', new THREE.Vector3(q.e.x, low(q) + q.size * 0.55, q.e.y), new THREE.Vector3(n % 2 ? -0.6 : 0.6, 1, 0)); ctx.onHit(q.k, dealt('russguy', 'attack_omni'), 0, last ? thrown(p, q, 1.6) : null, true); }
   }
   // he grows, and shrinks again (each client does this for every Taurion it sees, off his move, so the others see it too)
   function growing(p, dt) {
@@ -197,7 +198,7 @@ export function start(ctx) {
   function reels(dt) { for (const q of new Set([...people, ...anybody(), mate].filter(hits))) if (q.reel) { const r = q.reel; r.t += dt; const k = r.k * Math.sin(Math.min(1, r.t / 0.07) * 1.571) * Math.exp(-Math.max(0, r.t - 0.07) * 6.5); q.root.rotation.set(k * r.z, 0, -k * r.x); if (r.t > 0.8) { q.root.rotation.set(0, 0, 0); q.reel = null; } } }
   // out of a jump: whoever stands where he comes down, if the blade has not already
   function landed(p, x, z, mv) { p.stop = cutBy(p, mv).stop; if (ctx.sound()) ctx.sound().at('slam', x, z); if (p !== people[0]) return; const done = doneBy(p); for (const q of foes()) if (!done.has(q.k) && Math.hypot(q.e.x - x, q.e.y - z) < Math.max(0.5, 1.45 * (p.e.grow || 1) + farther(p.c.id, 'basic')) + fat(q) && Math.abs(low(q) - low(p)) < 1.2) fell(p, q, mv, done); }
-  const doneBy = (p) => (p.swing && p.swing.h === p.hit ? p.swing.done : p.hit ? p.hit.done || (p.hit.done = new Set()) : new Set()), fell = (p, q, mv, done) => { done.add(q.k); struck(p, q, mv, new THREE.Vector3(q.e.x, low(q) + q.size * 0.5, q.e.y), new THREE.Vector3(0, 1, 0)); ctx.onHit(q.k, harm(p, mv), 0, thrown(p, q, cutBy(p, mv).push)); };
+  const doneBy = (p) => (p.swing && p.swing.h === p.hit ? p.swing.done : p.hit ? p.hit.done || (p.hit.done = new Set()) : new Set()), fell = (p, q, mv, done) => { done.add(q.k); struck(p, q, mv, new THREE.Vector3(q.e.x, low(q) + q.size * 0.5, q.e.y), new THREE.Vector3(0, 1, 0)); ctx.onHit(q.k, harm(p, mv), 0, thrown(p, q, cutBy(p, mv).push), isSkill(mv)); };
   // held, out of a jump: whoever the split in the ground runs under (s: one split, whom it has had)
   function split(p, x, z, s) { if (p !== people[0]) return; s.had = s.had || new Set(doneBy(p)); for (const q of foes()) if (!s.had.has(q.k) && Math.hypot(q.e.x - x, q.e.y - z) < 0.62 * (p.e.grow || 1) + fat(q) && Math.abs(low(q) - W.heightAt(x, z)) < 0.9) fell(p, q, 'attack_leap2', s.had); }
   // the super power's first sword holds whoever it reaches for a second; the others are heard going through
@@ -224,7 +225,7 @@ export function start(ctx) {
     const p = people[0], h = p && p.hit; if (p) ownBlade(p, h, dt);
     { const m = enemy && enemy.hit; if (m && m.mv === 'attack_palm' && m.t > 0.28 && m.t < 0.6 && !m.did && p) for (const n of ['hand_L', 'hand_R']) { const b = enemy.body.getObjectByName(n); if (b && !m.did && inside(p, b.getWorldPosition(pv), 0.22)) { m.did = true; ctx.onMine(harm(enemy, 'attack_palm')); } } }
     if (h && h.mv === 'attack_palm' && h.t > 0.28 && h.t < 0.6) { h.done = h.done || new Set(); for (const n of ['hand_L', 'hand_R']) { const b = p.body.getObjectByName(n); if (b) { b.getWorldPosition(pv); for (const q of foes()) if (!h.done.has(q.k) && inside(q, pv, 0.16) && sees(waist(p), q)) { h.done.add(q.k); ctx.onHit(q.k, harm(p, 'attack_palm')); } } } }
-    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of b.who ? [b.who, ...foes()] : foes()) if (q.done && q.root.parent && (inside(q, b.at, q === b.who ? 0.26 : 0.14) || (q.titan && q === b.who && Math.hypot(q.e.x - b.at.x, q.e.y - b.at.z) < 1 && Math.abs(q.e.z + q.size / 2 - b.at.y) < 1))) {      /* (a titan's hand or foot has moved on a little since it was thrown) */ ctx.onHit(q.k, b.d); break; } }
+    for (let i = blows.length - 1; i >= 0; i--) if ((blows[i].t -= dt) <= 0) { const b = blows[i]; blows.splice(i, 1); if (b.by === enemy) { if (p && b.at.distanceTo(A.copy(waist(p))) < 0.5) ctx.onMine(b.d); } else for (const q of b.who ? [b.who, ...foes()] : foes()) if (q.done && q.root.parent && (inside(q, b.at, q === b.who ? 0.26 : 0.14) || (q.titan && q === b.who && Math.hypot(q.e.x - b.at.x, q.e.y - b.at.z) < 1 && Math.abs(q.e.z + q.size / 2 - b.at.y) < 1))) {      /* (a titan's hand or foot has moved on a little since it was thrown) */ ctx.onHit(q.k, b.d, 0, null, isSkill(b.mv || '')); break; } }
   }
   // (release 124, the owner: once an attack is released its aim stays where it was, wherever the character goes) the place is fixed as
   // the attack begins; `foot` is the ground there
@@ -245,7 +246,7 @@ export function start(ctx) {
   const inRound = (q, p, more = 0, far = ROUND) => Math.hypot(q.e.x - p.e.x, q.e.y - p.e.y) < far + 0.1 + more + fat(q) && Math.abs(low(q) - low(p)) < 1.6;
   // the Reaper's bag goes right round her: whoever is in its range is hit, for sure, on any side
   // (release 159, the owner) each swing of her scythe that hits gives her 2 health back
-  function swung(p, far = reachOf(p.c.id, 'basic') - 0.2, mv = 'attack_swing1') { let hits = 0; const one = new Set(); for (const q of foesOf(p)) if (!one.has(q.k || q) && (inRound(q, p, 0, far) || (q === p.lock && inRound(q, p, 0.5, far)))) { one.add(q.k || q); basic.struck(q.root); hits++; if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); } if (hits && p === people[0] && /^attack_reap/.test(mv) && ctx.onSteal) ctx.onSteal(STEAL.n); }
+  function swung(p, far = reachOf(p.c.id, 'basic') - 0.2, mv = 'attack_swing1') { let hits = 0; const one = new Set(); for (const q of foesOf(p)) if (!one.has(q.k || q) && (inRound(q, p, 0, far) || (q === p.lock && inRound(q, p, 0.5, far)))) { one.add(q.k || q); basic.struck(q.root); hits++; if (p === people[0]) ctx.onHit(q.k, harm(p, mv), 0, null, isSkill(mv)); } if (hits && p === people[0] && /^attack_reap/.test(mv) && ctx.onSteal) ctx.onSteal(STEAL.n); }
   const STEAL = { get n() { return tune('c.reaper.steal', 2); } };
   const basic = createBasic({ onPop: (q) => { if (q && q !== people[0] && !q.reel && q.model) { const x = q.e.x - P.x, z = q.e.y - P.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.09 }; } }, THREE, scene, aim, clearTo, near, bag: (p) => reaper.bag(p), round: (p) => reachOf(p.c.id, 'basic') - 0.2, onSwing: swung, onShot: (p, wait, part, at, who) => { if ((p === enemy || p === people[0]) && p.hit) blows.push({ t: wait, by: p, at: at || aim(p).clone(), who, d: harm(p, p.hit.mv) * part }); },
     // whom she throws at: whoever the mark is on, or somebody right in front of her, nearer than the mark can show
@@ -261,7 +262,7 @@ export function start(ctx) {
     const met = new Set(); for (const q of foes()) {
       const wait = Math.max(0, (r.next.get(q.k) || 0) - (met.has(q.k) ? 0 : dt)); met.add(q.k);      /* (a titan is many parts, and burns once) */ r.next.set(q.k, wait); const dead = mark.who === q && !r.shot.has(q.k) && (r.t < 0.12 || r.still > 0.25); if (wait > 0 && !dead) continue;
       let hit = false; for (let i = 0; i <= n && !hit; i++) hit = inside(q, C.set(a.x + (dx * i) / n, a.y + (dy * i) / n, a.z + (dz * i) / n), 0.16); if (!hit) continue;
-      if (dead) r.shot.add(q.k); r.next.set(q.k, 1); ctx.onHit(q.k, dead ? much : much / 5);
+      if (dead) r.shot.add(q.k); r.next.set(q.k, 1); ctx.onHit(q.k, dead ? much : much / 5, 0, null, true);
     }
   }
   // (release 148) Sora's second skill: whom she claws, come down by them (release 169, the owner: twice as far; three claws, 10 each, a fifth more on whoever her cat holds)
@@ -294,6 +295,7 @@ export function start(ctx) {
   const taurion = createTaurion({ THREE, scene, camera, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });      // (release 180)
   const sun = createSun({ fx: taurion, THREE, scene, camera, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), onBurst: (...b) => burst(...b), onSlam: landed, onPass: passed, onCut: opened, hand: (p, to) => { const b = p.body && p.body.getObjectByName('hand_L'); if (!b) return false; b.getWorldPosition(to); return true; }, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); } });
   const heal = createHeal({ THREE, scene, drop: (x, y) => sunk(x, y) });      // (release 123)
+  const auras = createAuras({ THREE, scene, waist: (p) => waist(p) });      // (14 Dec 2026) the battle spells, on everybody
   const heldBack = createHeal({ THREE, scene, drop: (x, y) => sunk(x, y), dark: true });
   // (release 135) Felis's power: whom her cat goes to, and which cat; held from the moment she begins
   const CT = { target: -1, enemy: -2, mate: -3 }, ctOf = (n) => (n === ctx.me() ? people[0] : n === -1 ? target : n === -2 ? enemy : n === -3 ? mate : crowd.get(n));
@@ -338,7 +340,7 @@ export function start(ctx) {
     figure: () => person({ c: ctx.chars.find((c) => c.id === 'yuna'), x: 0, y: 0, z: 0, up: 0, face: Math.PI / 2, move: 'jump', t: 0, cyc: 0, floor: 0, other: true }), move: (f, dt) => { yuna.before(f); f.mixer.update(dt); yuna.update(f, dt, camera); },
     prey: (p) => { if (p === people[0]) return p.prey && p.prey.root.parent ? p.prey : null; const q = p.e.to && !p.e.to.heal ? ctOf(p.e.to.n) : null; return q && q.done && q.root.parent && !same(p, q) ? q : null; }, goal: goalOf, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
     foes: foesOf,
-    onTouch: (p, q, mv) => { if (q !== people[0] && !q.reel && q.model) { const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.07 }; } if (ctx.sound()) ctx.sound().at('steel', q.e.x, q.e.y, 0.35); if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); },
+    onTouch: (p, q, mv) => { if (q !== people[0] && !q.reel && q.model) { const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.07 }; } if (ctx.sound()) ctx.sound().at('steel', q.e.x, q.e.y, 0.35); if (p === people[0]) ctx.onHit(q.k, harm(p, mv), 0, null, isSkill(mv)); },
     onCatch: caught,
     onMend: (by, q, dt) => { if (q === people[0]) { if (by === q || sideOf(by) === 'mate') ctx.onMend('me', SEND.heal * dt); } else if (q === mate && by === people[0]) ctx.onMend('mate', SEND.heal * dt); },
     onSlow: (by, q, secs) => { if (q === people[0]) { if (by !== q && sideOf(by) !== 'mate') ctx.onDrag('me', secs, SEND.left); } else if (q === enemy && by === people[0]) ctx.onDrag('enemy', secs, SEND.left); else if (q.titan && by === people[0]) titans.slow(q, secs, SEND.left); },
@@ -347,7 +349,7 @@ export function start(ctx) {
   const teamOf = (p) => { const n = ctx.war && ctx.war() ? ctx.war().side() : null; return n == null ? -1 : p === people[0] || sideOf(p) === 'mate' ? n : 1 - n; };      // (which base is theirs)
   shades = createShades({ pass: (p, x, y, X, Y) => !(W.out && W.out(X, Y, 1) && !W.out(x, y, 1)) && (!ctx.war || !ctx.war() || ctx.war().pass(x, y, X, Y, teamOf(p))), open: (p, x, y) => !ctx.war || !ctx.war() || ctx.war().open(x, y, teamOf(p)), reach: (p) => (p === enemy ? Math.max(24, reachOf(p.c.id, 'basic')) : reachOf(p.c.id, 'basic') - 0.4), might: (i) => shadowOf(i), fan: () => dealt('emissary', 'attack_fan') / 5, THREE, scene, renderer, aim, land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, low, sees: (a, q) => sees(waist(a), q), bounds: W, version: ctx.version || 1, stepCycle: ctx.stepCycle, person: (e) => person(e), away: (p) => away(p), draw: (p, dt) => update(p, view.yaw, view.pitch, dt),
     foes: foesOf,
-    onTouch: (by, q, d) => { if (q !== people[0] && !q.reel && q.model) { const a = by.e, x = q.e.x - a.x, z = q.e.y - a.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.1 }; } if (ctx.sound()) ctx.sound().at('bite', q.e.x, q.e.y, 0.5); if (by === people[0]) ctx.onHit(q.k, d); else if (by === enemy) { if (q === people[0]) ctx.onMine(d); else if (q.ally) shades.hurt(people[0], q.ally.kind, d); } },
+    onTouch: (by, q, d) => { if (q !== people[0] && !q.reel && q.model) { const a = by.e, x = q.e.x - a.x, z = q.e.y - a.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k: 0.1 }; } if (ctx.sound()) ctx.sound().at('bite', q.e.x, q.e.y, 0.5); if (by === people[0]) ctx.onHit(q.k, d, 0, null, true); else if (by === enemy) { if (q === people[0]) ctx.onMine(d); else if (q.ally) shades.hurt(people[0], q.ally.kind, d); } },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   // her shadows are fetched as soon as somebody plays her, so that the first one called comes up at once
   // (a phone has little room for pictures: the biggest of theirs, 4096 across, go in at half their size there, still twice what a phone shows of them)
@@ -361,9 +363,9 @@ export function start(ctx) {
   // (the owner, 12 Dec 2026) Kairi's lightning. The player's own hurts whoever it reaches; a big ball stuns them for half a second (each player's game stuns its own player)
   const volt = createVolt({ reach: (p, part) => reachOf(p.c.id, part) - (part === 'power' ? 0.7 : 0), THREE, scene, camera, aim, look: (p) => look(p), land: (x, y) => W.heightAt(x, y), drop: (x, y) => sunk(x, y), feet, inside, warm: (list) => { for (const o of list) renderer.compile(o, camera, scene); },
     foes: foesOf,
-    onTouch: (p, q, mv, big) => { jolt(p, q, big ? 0.16 : 0.07); if (p === people[0]) ctx.onHit(q.k, harm(p, mv)); if (!big || same(p, q)) return; volt.stun(q, ORBS.stun); if (q === people[0]) ctx.onStun('me', ORBS.stun); else if (q === enemy && p === people[0]) ctx.onStun('enemy', ORBS.stun); else if (q.titan && p === people[0]) titans.stun(q.k, ORBS.stun); },
+    onTouch: (p, q, mv, big) => { jolt(p, q, big ? 0.16 : 0.07); if (p === people[0]) ctx.onHit(q.k, harm(p, mv), 0, null, isSkill(mv)); if (!big || same(p, q)) return; volt.stun(q, ORBS.stun); if (q === people[0]) ctx.onStun('me', ORBS.stun); else if (q === enemy && p === people[0]) ctx.onStun('enemy', ORBS.stun); else if (q.titan && p === people[0]) titans.stun(q.k, ORBS.stun); },
     // a quarter of a second of the beam: whoever any part of it touches
-    onBeam: (p, a, b, mv) => { const once = new Set(), n = Math.ceil(a.distanceTo(b) / 0.15); for (const q of p === people[0] ? foes() : []) for (let i = 0; i <= n; i++) if (!once.has(q.k) && inside(q, C.lerpVectors(a, b, i / n), 0.16)) { once.add(q.k); volt.stun(q, 0.16); jolt(p, q, 0.05); ctx.onHit(q.k, harm(p, mv) / 4); break; } },
+    onBeam: (p, a, b, mv) => { const once = new Set(), n = Math.ceil(a.distanceTo(b) / 0.15); for (const q of p === people[0] ? foes() : []) for (let i = 0; i <= n; i++) if (!once.has(q.k) && inside(q, C.lerpVectors(a, b, i / n), 0.16)) { once.add(q.k); volt.stun(q, 0.16); jolt(p, q, 0.05); ctx.onHit(q.k, harm(p, mv) / 4, 0, null, true); break; } },
     onNoise: (n, x, y, vol) => { if (ctx.sound()) ctx.sound().at(n, x, y, vol); } });
   const jolt = (p, q, k) => { if (q === people[0] || q.reel || !q.model) return; const x = q.e.x - p.e.x, z = q.e.y - p.e.y, l = Math.hypot(x, z) || 1; q.reel = { t: 0, x: x / l, z: z / l, k }; };
   function choose(p) {
@@ -619,7 +621,7 @@ export function start(ctx) {
     const armed = p.vital && p.vital.steel && p.vital.steel.out, as = (k) => (armed && a0[k + '_s']) || a0[k], a0 = p.acts;
     const e = p.e, a = p.acts, going = e.move === 'walk' || e.move === 'run';
     // (release 120) an attack goes by its own clock, so whatever flies off does, even when the body has walked on meanwhile
-    if (p.hit) { const quick = p.hit.mv === 'attack_aim' && p.hit.t < 0.47; p.rate = p.hit.mv === 'attack_power' && p.c.id === 'russguy' ? swords.pace(p, p.hit.t) : p.fury > 0 && /^attack_throw/.test(p.hit.mv) ? FURY.more : 1; p.rate *= p.ally ? strikes(p.ally.kind) : quickOf(p.c.id, p.hit.mv); p.hit.t += quick ? dt * 2.4 * Math.max(1, p.rate) : dt * p.rate; if (quick && p.cur === a.attack_aim && !p.hit.cut) p.cur.time = p.hit.t; if (p.hit.t > a[p.hit.mv].getClip().duration - 0.16) { if (p.hit.mv === 'attack_pounce' && e.move === 'jump') p.hit.t = a.attack_pounce.getClip().duration - 0.16; else p.hit = null; } }
+    if (p.hit) { const quick = p.hit.mv === 'attack_aim' && p.hit.t < 0.47; p.rate = p.hit.mv === 'attack_power' && p.c.id === 'russguy' ? swords.pace(p, p.hit.t) : p.fury > 0 && /^attack_throw/.test(p.hit.mv) ? FURY.more : 1; p.rate *= p.ally ? strikes(p.ally.kind) : quickOf(p.c.id, p.hit.mv) * (ctx.haste && swift(p.hit.mv) ? ctx.haste(p === people[0] ? null : p.k) : 1); p.hit.t += quick ? dt * 2.4 * Math.max(1, p.rate) : dt * p.rate; if (quick && p.cur === a.attack_aim && !p.hit.cut) p.cur.time = p.hit.t; if (p.hit.t > a[p.hit.mv].getClip().duration - 0.16) { if (p.hit.mv === 'attack_pounce' && e.move === 'jump') p.hit.t = a.attack_pounce.getClip().duration - 0.16; else p.hit = null; } }
     if (p.hit && AIRCUT.test(p.hit.mv) && e.move === 'jump' && p.hit.t > (FALLS[`${p.c.id} ${p.hit.mv}`] || FALLS[p.hit.mv])) { p.hit.t = FALLS[`${p.c.id} ${p.hit.mv}`] || FALLS[p.hit.mv]; if (p.cur === a[p.hit.mv]) p.cur.time = p.hit.t; }      // (release 154) a long way down: the blade waits for the ground
     // (release 155, the owner: "i should be able to hold it indefinitely and will happen only when i release it") the samurai waits, one breath after another, until he is let go or called off
     if (p.hit && /^attack_(omni|beam)$/.test(p.hit.mv) && p.greet === 'neutral') { p.hit = null; p.once = ''; p.greet = ''; }
@@ -797,6 +799,7 @@ export function start(ctx) {
       if (p.done && !p.root.parent && (inLobby ? ready1(p) : whole(p))) scene.add(p.root);
       if (o.greet === 'heal') { o.greet = ''; heal.start(p, 5); }
       if (/^(retreat|arrived)$/.test(o.greet)) { const G = guardOf(), s = ctx.side && ctx.side(o.k) === 'foe' ? 1 - ((ctx.war && ctx.war() && ctx.war().side()) || 0) : (ctx.war && ctx.war() && ctx.war().side()) || 0; if (G) { if (o.greet === 'retreat') G.pillar(p.e.x, p.e.z || 0, p.e.y, 5, s); else G.arrive(p.e.x, p.e.z || 0, p.e.y, s); } o.greet = ''; }
+      if (p.done) auras.set(p, inLobby || o.e.dead ? 0 : o.bf || 0);
       if (o.slowed) { o.slowed = false; heldBack.start(p, slowing('reaper')); }
       if (o.hp > p.hpWas && !inLobby && BASES.some((q) => seen(q, o.e.x, o.e.y)[0] < FOOT)) heal.start(p, 1);      // (the owner, 14 Dec 2026: their own base heals them)
       if (o.hp < p.hpWas) { heal.stop(p); if (p.c.id === 'taurion' && p.done) taurion.struck(p); } p.hpWas = o.hp; if (!(o.hp > 0)) volt.calm(p); if (o.e.dead) { o.greet = ''; heal.stop(p); }
@@ -931,7 +934,7 @@ export function start(ctx) {
     if (grass && !inLobby) grass.update(people[0], view.yaw, shades.bodies().length ? [...shades.bodies(), ...shown] : shown);
     { const snd = ctx.sound(); if (snd) { snd.listen(P.x, P.y, view.yaw); for (const p of people) if (p.root.visible) snd.person(p, true); for (const p of shown) snd.person(p, false); } }      // (release 118)
     falls.bases(scene, !inLobby, ctx.mySide ? ctx.mySide() : 0, dt);
-    basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt); titans.carry(dt);
+    basic.step(dt); angel.step(dt); shades.step(dt, camera.position); volt.step(dt); heal.update(dt); heldBack.update(dt); if (people[0] && people[0].done) auras.set(people[0], inLobby || !ctx.bits ? 0 : ctx.bits()); auras.update(dt); titans.carry(dt);
     { const all = [people[0], ...shown].filter(Boolean); if (inLobby) trail.update(all, dt); /* (release 170) no powers in the lobby */ else { power.update(all.filter((p) => p.c.id !== 'reaper' && p.c.id !== 'russguy' && p.c.id !== 'felis' && p.c.id !== 'taurion' && p.c.id !== 'yuna' && p.c.id !== 'emissary' && p.c.id !== 'ray'), dt); sun.update(all, dt); crows.update(all, dt); trail.update(all, dt); taurion.update(all, dt); swords.update(all, dt); stepCats(all, dt); fury.update(all, dt); } }
     if (people[0] && opt.aiming) findMark(); stepBlows(dt); { const j = P.pounce, f = people[0] && people[0].c.id === 'felis' ? (j ? { x: j.to.who ? j.to.who.x : j.to.x, z: j.to.who ? j.to.who.y : j.to.y } : opt.aiming && opt.leap ? landing() : null) : null; skill.spot(f, dt, !!j); }
     if (inLobby) { if (lobby) lobby.update(dt, camera, renderer.domElement.height, P); } else if (backdrop) backdrop.update(camera); drawStage(dt);

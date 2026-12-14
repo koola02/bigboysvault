@@ -96,6 +96,10 @@ pub struct War {
     pub titans: crate::draft_titan::Titans,
     /// Each side's creeps (src/draft_creep.rs).
     pub creeps: crate::draft_creep::Creeps,
+    /// Everybody's gold and what they have bought (src/draft_shop.rs).
+    pub shop: crate::draft_shop::Shop,
+    /// Who is on which side, as of the last moment.
+    who: Vec<(u32, u8)>,
     /// When anybody was last in it.
     pub heard: Instant,
     /// Who wants to give up (src/draft_surrender.rs); and how it ended, when nobody's fountain fell: "gave" (the beaten side gave up), "left" (there was nobody left in it).
@@ -151,6 +155,8 @@ impl War {
             levels: crate::draft_level::Levels::default(),
             titans: crate::draft_titan::Titans::new(Instant::now()),
             creeps: Default::default(),
+            shop: Default::default(),
+            who: Vec::new(),
             heard: Instant::now(),
             polls: Default::default(),
             why: "",
@@ -170,6 +176,9 @@ impl War {
                 return;
             }
             self.stairs[b][i] = (self.stairs[b][i] - d).max(0.0);
+            if self.stairs[b][i] <= 0.0 {
+                self.shop.shield(by.k);
+            }
         } else if i == 3 && inside(b, by.x, by.y) {
             self.fountain[b] = (self.fountain[b] - d).max(0.0);
             if self.fountain[b] <= 0.0 {
@@ -189,8 +198,9 @@ impl War {
         if self.won.is_some() {
             return;
         }
-        if let Some(xp) = self.creeps.hit(by, k, d) {
+        if let Some((xp, kind, wave)) = self.creeps.hit(by, k, d) {
             self.levels.creep(by.k, xp);
+            self.shop.creep(by.k, kind, wave + 1);
         }
     }
 
@@ -214,7 +224,8 @@ impl War {
                 self.flying.clear();
             }
         }
-        did.hurt
+        // (what they carry against basic attacks helps against creeps too)
+        did.hurt.into_iter().map(|(k, d)| (k, d * crate::draft_shop::Shop::through(self.shop.stats(k).def))).collect()
     }
 
     /// `side` gives up, or there is nobody left in it: the other one has won.
@@ -263,8 +274,10 @@ impl War {
         for i in 0..n {
             if i < titans {
                 self.levels.titan(who.k, now);
+                self.shop.titan(who.k);
             } else {
                 self.levels.other(who.k);
+                self.shop.other(who.k);
             }
         }
         // (the owner, 14 Dec 2026: "titan kill is still being counted as a kill in the score ... They should not be counted") a titan gives its XP, and no kill to anybody
@@ -284,11 +297,15 @@ impl War {
         l.retain(|x| now.saturating_duration_since(x.1) < PART && !own(x.0));
         let by = l.last().map(|x| x.0);
         if let Some(by) = by {
-            self.levels.kill(by, &l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>(), kda);
+            let helped = l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>();
+            self.levels.kill(by, &helped, kda);
+            self.shop.kill(by, who.k);
             self.counts.entry(by).or_default().kills += 1;
             for (k, _) in &l[..l.len() - 1] {
                 self.counts.entry(*k).or_default().assists += 1;
             }
+        } else {
+            self.shop.fell(who.k);
         }
         // the other side's, if one of them had a part in it, or their base: a titan's alone is a death and nobody's kill
         let burnt = self.burnt.remove(&who.k).is_some_and(|t| now.saturating_duration_since(t) < PART);
@@ -312,6 +329,8 @@ impl War {
         }
         if self.won.is_none() {
             self.levels.step(all.iter().map(|o| o.k), now);
+            self.shop.step(all.iter().map(|o| o.k), now);
+            self.who = all.iter().map(|o| (o.k, o.side)).collect();
         }
         for o in all {
             let was = self.down.contains(&o.k);

@@ -14,6 +14,7 @@
 
 use crate::draft_bot_shades::{Shadow, ALONE, GREAT, MONK, SPEAR, TOGETHER, WARLOCK};
 use crate::draft_live::Live;
+use crate::draft_shop::{spell, Stats, SHIELDED, VENGEFUL};
 use crate::draft_tune as tune;
 use crate::draft_war::{seen, stair, AT, FLOOR, FOOT, STAIRS};
 use std::collections::VecDeque;
@@ -210,6 +211,7 @@ struct Shot {
     spot: (f64, f64),
     wide: f64,
     extra: Extra,
+    skill: bool,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Aim {
@@ -228,7 +230,8 @@ enum Extra {
 /// What its blows have done this moment.
 #[derive(Default)]
 pub struct Out {
-    pub hits: Vec<(Ref, f64)>,
+    /// On whom, how hard, and whether it is a skill's (its second attack or its super) or a basic blow: what they carry against each is another (src/draft_shop.rs).
+    pub hits: Vec<(Ref, f64, bool)>,
     pub base: Vec<(u8, f64)>,
     pub slow: Vec<u32>,
     pub push: Vec<(u32, f64, f64)>,
@@ -248,6 +251,17 @@ pub struct Scene<'a> {
     pub fight: bool,
     /// Its level's: how much every stat of its is above or below its own (src/draft_level.rs: the first level is three below).
     pub plus: f64,
+    /// What it carries, and what that does besides.
+    pub bag: Stats,
+    pub gifts: Gifts,
+}
+/// What only its own side of things can do with what it carries: the Giant Heart, the Phoenix Plate, the Endless Spring; and somebody near with a Winter Plate.
+#[derive(Clone, Copy, Default)]
+pub struct Gifts {
+    pub heart: bool,
+    pub phoenix: bool,
+    pub spring: bool,
+    pub cold: bool,
 }
 /// What the others have done to it, all told (src/draft_live.rs Player): hurt, slowed, thrown back, its shadows hurt; and what holds it now: Sora's cat.
 #[derive(Clone, Copy, Default)]
@@ -259,6 +273,9 @@ pub struct Told {
     pub cat: bool,
     /// Or the samurai's blade.
     pub pin: bool,
+    /// What its own blows have given back (src/draft_shop.rs), and how often it has been chilled.
+    pub mend: f64,
+    pub chill: u32,
 }
 
 /// A skill that is going on.
@@ -353,6 +370,14 @@ pub struct Brain {
     shots: Vec<Shot>,
     dice: u32,
     turn: f64,
+    mend: f64,
+    chill: u32,
+    chilled: f64,
+    /// A shield on it: till when, and how much is left of it; when its battle spell and its Phoenix Plate are back; till when the spell's own light is on it.
+    cover: (f64, f64),
+    spell: f64,
+    rebirth: f64,
+    glow: (f64, u8),
 }
 
 pub(crate) fn cell(x: f64, y: f64) -> usize {
@@ -592,6 +617,13 @@ impl Brain {
             shots: Vec::new(),
             dice: k.wrapping_mul(2_654_435_761) | 1,
             turn: 1.0,
+            mend: 0.0,
+            chill: 0,
+            chilled: 0.0,
+            cover: (0.0, 0.0),
+            spell: 12.0,
+            rebirth: 0.0,
+            glow: (0.0, 0),
         }
     }
     fn chance(&mut self) -> f64 {
@@ -745,7 +777,9 @@ impl Brain {
         }
         // its mana comes back by itself, and quickly at home
         self.mana = kit.mana(s.plus);
-        self.mp = (self.mp + (self.mana[1] / self.mana[0] + if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR { tune::within("base.mana", 10.0, 0.0, 100.0) / 100.0 } else { 0.0 }) * dt).min(1.0);
+        self.mana[0] += s.bag.mana;
+        self.mana[1] += s.bag.regen / 5.0;
+        self.mp = (self.mp + (self.mana[1] / self.mana[0] + if s.gifts.spring { 0.012 } else { 0.0 } + if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR { tune::within("base.mana", 10.0, 0.0, 100.0) / 100.0 } else { 0.0 }) * dt).min(1.0);
         me.mp = Some((self.mp * 100.0).round());
         let grown = t < self.grown;
         let (hard, frail, fast) = kit.levelled(s.plus + if grown { 1.0 } else { 0.0 });
@@ -759,11 +793,46 @@ impl Brain {
         if hurt > 0.0 {
             (self.struck, self.healing.0) = (t, 0.0);
         }
-        self.hp -= hurt * kit.taken * frail * soft / shield;
+        // (more health: every point of damage is less of the whole)
+        let body = (70.0 + 6.0 * (kit.stats[2] + s.plus)).max(10.0);
+        let frail = frail * body / (body + s.bag.hp);
+        let mut harm = hurt * kit.taken * frail * soft / shield;
+        if t < self.cover.0 {
+            let held = harm.min(self.cover.1);
+            self.cover.1 -= held;
+            harm -= held;
+        }
+        self.hp -= harm;
+        let mend = (told.mend - self.mend).max(0.0);
+        self.mend = told.mend;
+        if self.hp > 0.0 {
+            self.hp = (self.hp + mend * kit.taken * frail).min(100.0);
+        }
+        if told.chill != self.chill {
+            self.chill = told.chill;
+            self.chilled = t + 1.5;
+        }
+        if s.gifts.phoenix && self.hp > 0.0 && self.hp < 30.0 && t >= self.rebirth {
+            (self.rebirth, self.cover) = (t + 60.0, (t + 4.0, 25.0));
+        }
+        // its battle spell: Vengeance for those who fight close by, Aegis for the others, when a fight goes badly
+        if hurt > 0.0 && self.hp > 0.0 && self.hp < 45.0 && t >= self.spell && s.fight {
+            let (id, bit) = if matches!(kit.id, "russguy" | "taurion") { ("vengeance", VENGEFUL) } else { ("aegis", SHIELDED) };
+            let secs = spell(id, "secs");
+            self.spell = t + spell(id, "wait");
+            self.glow = (t + secs, bit);
+            if bit == SHIELDED {
+                self.cover = (t + secs, spell(id, "power") + 2.0 * (s.plus + 3.0));
+            }
+        }
+        me.bf = if t < self.glow.0 { self.glow.1 } else if t < self.cover.0 && self.cover.1 > 0.0 { SHIELDED } else { 0 };
         if self.hp > 0.0 {
             let mut more = 0.0;
             if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR {
                 more += tune::get("base.mend", 10.0);
+            }
+            if s.gifts.heart && t - self.struck > 5.0 {
+                more += 2.0;
             }
             if t < self.mending {
                 more += tune::get("c.yuna.heal", 12.0);
@@ -829,7 +898,7 @@ impl Brain {
                 Aim::Round => foes.iter().filter(|f| gap(f.at(), x.spot) <= x.wide + 0.35).copied().collect(),
             };
             for f in &hit {
-                out.hits.push((f.m.who, d));
+                out.hits.push((f.m.who, d, x.skill));
                 let Ref::P(q) = f.m.who else { continue };
                 match x.extra {
                     Extra::Push(far, from) => {
@@ -866,11 +935,12 @@ impl Brain {
             for q in &mut self.shades {
                 q.step((me.x, me.y), &marks, dt, &ok, &mut hits);
             }
-            out.hits.extend(hits.into_iter().map(|(r, d)| (r, d * hard)));
+            out.hits.extend(hits.into_iter().map(|(r, d)| (r, d * hard, true)));
             self.shades.retain(|q| q.hp > 0.0 && q.left > 0.0);
         }
         me.sh = self.shades.iter().map(|q| (q.kind as u8, q.x, q.y, 0.0, q.f, u8::from(q.run), q.hp, q.n, q.act)).collect();
-        let (again, reload) = (kit.own("again", AGAIN), kit.own("reload", RELOAD));
+        let soon = 1.0 - s.bag.cd / 100.0;
+        let (again, reload) = (kit.own("again", AGAIN) * soon, kit.own("reload", RELOAD) * soon);
         if let Some(all) = self.called.filter(|_| self.shades.is_empty()) {
             self.called = None;
             if all {
@@ -889,7 +959,7 @@ impl Brain {
             } else if t >= from {
                 me.ct = i64::from(q);
                 if t >= next {
-                    out.hits.push((Ref::P(q), 10.0 * power * hard));
+                    out.hits.push((Ref::P(q), 10.0 * power * hard, true));
                     self.cat = Some((q, from, next + 1.0));
                 }
             }
@@ -947,7 +1017,9 @@ impl Brain {
             return out;
         }
 
-        let mut pace = kit.speed * fast * quick_run;
+        let mut pace = kit.speed * fast * quick_run * (1.0 + s.bag.go / 100.0);
+        pace *= if t < self.chilled { 0.8 } else { 1.0 };
+        let quick = quick * (1.0 + s.bag.spd / 100.0) * if s.gifts.cold { 0.8 } else { 1.0 };
         pace *= if t < self.slowed { 1.0 - tune::within("c.reaper.hold", 50.0, 0.0, 100.0) / 100.0 } else { 1.0 };
         pace *= if t < self.drag.0 { self.drag.1 } else { 1.0 };
         pace *= cat.map_or(1.0, |c| (0.5 - c * 0.07).max(0.3));
@@ -1055,7 +1127,7 @@ impl Brain {
                         let l = beam(me.f, far, 0.6);
                         for f in &l {
                             let dead = !d.on && f.m.who == d.who;
-                            out.hits.push((f.m.who, if dead { 32.0 } else { 6.4 } * second));
+                            out.hits.push((f.m.who, if dead { 32.0 } else { 6.4 } * second, true));
                         }
                         if !l.is_empty() {
                             (d.on, d.next) = (true, t + 1.0);
@@ -1092,7 +1164,7 @@ impl Brain {
                             let l = gap(a, b).max(0.01);
                             let u = (((p.0 - a.0) * (b.0 - a.0) + (p.1 - a.1) * (b.1 - a.1)) / (l * l)).clamp(0.0, 1.0);
                             if gap(p, (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)) < 1.3 {
-                                out.hits.push((f.m.who, 20.0 * second));
+                                out.hits.push((f.m.who, 20.0 * second, true));
                             }
                         }
                     }
@@ -1112,7 +1184,7 @@ impl Brain {
                             act(me, &format!("attack_orb{}", d.n));
                             d.next = t + 0.62;
                             let stun = Extra::Stun(tune::within("c.ray.stun", 0.5, 0.0, 60.0));
-                            self.shots.push(Shot { at: self.t + go + l / 24.0, to: Aim::One(f.m.who), d: 20.0 * second, spot: f.at(), wide: 1.6, extra: stun });
+                            self.shots.push(Shot { at: self.t + go + l / 24.0, to: Aim::One(f.m.who), d: 20.0 * second, spot: f.at(), wide: 1.6, extra: stun, skill: true });
                         }
                         // they are behind something: after them
                         None => busy = false,
@@ -1139,7 +1211,7 @@ impl Brain {
                         face(me, f.at(), 2.4 * n.dt);
                         while t >= d.next {
                             d.next += 0.25;
-                            out.hits.extend(beam(me.f, far, 0.7).iter().map(|f| (f.m.who, 3.0 * power)));
+                            out.hits.extend(beam(me.f, far, 0.7).iter().map(|f| (f.m.who, 3.0 * power, true)));
                         }
                     } else {
                         if d.on {
@@ -1163,7 +1235,7 @@ impl Brain {
                     act(me, if d.n % 2 == 1 { "attack_reap1" } else { "attack_reap2" });
                     let far = n.kit.reach("secondFar", 2.1) + 0.35;
                     for f in n.foes.iter().filter(|f| gap(at, f.at()) < far) {
-                        out.hits.push((f.m.who, 9.0 * second));
+                        out.hits.push((f.m.who, 9.0 * second, true));
                         self.hp = (self.hp + tune::get("c.reaper.steal", 2.0)).min(100.0);
                     }
                 }
@@ -1203,7 +1275,7 @@ impl Brain {
                 }
                 for x in [0.2, 0.46, 0.76] {
                     if passed(x) {
-                        out.hits.extend(n.foes.iter().filter(|f| gap(at, f.at()) < 1.9).map(|f| (f.m.who, 10.0 * second)));
+                        out.hits.extend(n.foes.iter().filter(|f| gap(at, f.at()) < 1.9).map(|f| (f.m.who, 10.0 * second, true)));
                     }
                 }
                 done = t >= 0.95;
@@ -1356,7 +1428,7 @@ impl Brain {
                 let lands = b.send + (b.fly)(l);
                 self.begin(me, What::Sign(if id == "reaper" { lands + 0.1 } else { b.busy }), false, who, spot);
                 act(me, &at_spot("attack_power", spot));
-                self.shots.push(Shot { at: t + lands, to: Aim::Round, d: harm, spot, wide: (b.wide)(l), extra });
+                self.shots.push(Shot { at: t + lands, to: Aim::Round, d: harm, spot, wide: (b.wide)(l), extra, skill: true });
                 return true;
             }
         }
@@ -1583,7 +1655,7 @@ impl Brain {
         let (blade, quick) = (n.kit.blade(), n.quick.max(1.0));
         let after = if !blade { 0.25 + d * 0.03 } else if n.kit.id == "taurion" { 0.45 / quick } else { 0.28 / quick };
         let extra = if l.len() > 2 && i + 1 == l.len() { Extra::Push(1.8, (me.x, me.y)) } else { Extra::None };
-        self.shots.push(Shot { at: t + after, to, d: hit * n.hits[0], spot, wide: if blade { 1.1 } else { 1.5 }, extra });
+        self.shots.push(Shot { at: t + after, to, d: hit * n.hits[0], spot, wide: if blade { 1.1 } else { 1.5 }, extra, skill: false });
         let more = 1.0 + 0.5 * self.chance();
         (self.still, self.ready) = (t + if blade { 0.45 } else { 0.3 } / quick, t + rest * more / n.quick);
     }
@@ -1597,7 +1669,7 @@ mod tests {
         Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false }
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
-        Scene { k, side: 0, all, dark: &[], stairs: SHUT, sides: true, fight: true, plus: 0.0 }
+        Scene { k, side: 0, all, dark: &[], stairs: SHUT, sides: true, fight: true, plus: 0.0, bag: Stats::default(), gifts: Gifts::default() }
     }
 
     #[test]
@@ -1680,7 +1752,7 @@ mod tests {
             for _ in 0..60 {
                 now += Duration::from_millis(100);
                 let o = b.step(&mut me, &s, &Told::default(), now);
-                for (q, d) in o.hits {
+                for (q, d, _) in o.hits {
                     assert_eq!(q, Ref::P(1));
                     hit += d;
                 }

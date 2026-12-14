@@ -220,7 +220,7 @@ impl Creeps {
     }
 
     /// `by` strikes one: how hard. Gives its XP, if that was the last blow on it.
-    pub fn hit(&mut self, by: &One, k: u32, d: f64) -> Option<f64> {
+    pub fn hit(&mut self, by: &One, k: u32, d: f64) -> Option<(f64, usize, u32)> {
         let now = self.t;
         let c = self.all.iter_mut().find(|c| c.k == k && c.up() && c.side != by.side && c.from <= now)?;
         if d <= 0.0 {
@@ -232,7 +232,7 @@ impl Creeps {
         }
         c.down(now);
         let k = c.kind();
-        Some(k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + f64::from(c.wave) * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0))
+        Some((k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + f64::from(c.wave) * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0), usize::from(c.kind), c.wave))
     }
     /// Thrown back, or slowed, by somebody of `side`.
     pub fn push(&mut self, side: u8, k: u32, x: f64, y: f64) {
@@ -715,7 +715,7 @@ mod tests {
         w.creeps.step(&[], 300, &WHOLE, t0 + Duration::from_millis(200));
         all_out(&mut w);
         let later = of(&w, 1, 0, 1);
-        assert_eq!(w.creeps.hit(&a, later, 999.0), Some(12.0));
+        assert_eq!(w.creeps.hit(&a, later, 999.0).map(|x| x.0), Some(12.0));
         // somebody falls to creeps alone: one more death, nobody's kill, nothing for the score
         w.step(&[One { alive: false, ..a }, b], false, t0 + Duration::from_secs(1));
         assert_eq!((w.score, w.counts[&1].deaths), ([0, 0], 1));

@@ -29,7 +29,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   const load = el('div', 'vw-load', '<span>Retreating</span><i><u></u></i><b>5</b>'); load.setAttribute('role', 'status');
   const end = el('div', 'vw-end'); end.setAttribute('role', 'alertdialog');
   const bars = el('div', 'vw-bars'), back = document.getElementById('dgRetreat'); for (const e of [bars, score, list, note, load, board, end]) { e.hidden = true; root.append(e); } bars.hidden = false;
-  let wide = 0; const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<span></span><i><u></u></i><b></b>'); e.hidden = true; e.firstChild.textContent = i === 3 ? 'Fountain' : `${NAMES[i]} Stair`; bars.append(e); return e; }));
+  let wide = 0; const marks = [0, 1].map((b) => [0, 1, 2, 3].map((i) => { const e = el('div', i === 3 ? 'vw-bar core' : 'vw-bar', '<i><u></u></i><b></b>'); e.hidden = true; e.setAttribute('aria-label', i === 3 ? 'Fountain' : `${NAMES[i]} Stair`);      /* (the owner, 15 Dec 2026: no name on them) */ bars.append(e); return e; }));
   const press = (b, fn) => { b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(e); }); b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); };
   press(score, () => show(true)); press(list, () => show(true)); press(board, (e) => { if (e.target === board || e.target.closest('[data-shut]')) show(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !board.hidden) { show(false); e.stopPropagation(); } }, true);
@@ -146,7 +146,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
         const a = i === 3 ? 0 : ((STAIRS[B.id][i][0] + STAIRS[B.id][i][1]) / 2) * RAD, ox = i === 3 ? 0 : B.way * Math.cos(a), oy = i === 3 ? 0 : -B.way * Math.sin(a), r = i === 3 ? 0 : 16.6, x = B.x + ox * r, y = B.y + oy * r, inside = seen(B, P.x, P.y)[0] < FLOOR, h = i === 3 ? UPON + 1.15 : inside ? 2.3 : 1.15, far = Math.hypot(P.x - x, P.y - y);
         if (i === 3 ? inside : far < 15 && (inside || (P.x - x) * ox + (P.y - y) * oy > -1.5) && v.sees(x, h, y)) { p = v.point(x, h, y); d = v.away(x, h, y); if (p && (p[0] < 0.02 || p[0] > 0.98 || p[1] < 0.03 || p[1] > 0.97)) p = null; } }
       if (m.hidden === !!p) m.hidden = !p; if (!p) continue; m.style.transform = `translate(${(p[0] * vw).toFixed(1)}px, ${(p[1] * vh).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.5, Math.min(1.05, 9 / d)).toFixed(3)})`;
-      if (m.was !== left) { m.was = left; m.children[1].firstChild.style.transform = `scaleX(${(left / full(i)).toFixed(4)})`; m.children[2].textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
+      if (m.was !== left) { m.was = left; m.firstChild.firstChild.style.transform = `scaleX(${(left / full(i)).toFixed(4)})`; m.lastChild.textContent = num(left); m.dataset.side = b === side() ? 'us' : 'em'; }
     }
     if (over) { over.t += dt; if (film) film.t += dt; P.stun = Math.max(P.stun || 0, 0.15); if (over.t > (w && w.why ? 0.9 : 4.6) && !over.told) tell(); if (over.told) { if (over.t > 5.2) film = film && over.t > 6.4 ? null : film; } }
   }

@@ -113,6 +113,7 @@ const THROWS = { russguy: 2.6, taurion: 3.2 }; export const pushOwn = (id) => me
 // how fast somebody runs, beside what a 5 was (release 147, the owner's: a 10 runs as an 8 did, a 9 as a 7.5, ... a 5 as a 5.5, a 4 as a 5, and so on down)
 export const pace = (id, plus = 0) => { const s = STATS[id]; return (s ? Math.min(1.5, 1 + 0.06 * (3 + (s.speed + plus) / 2 - 5)) : 1) * part(`c.${id}.run`); };
 // how fast somebody's basic attack is, beside the game's own (1), however it was set (the owner, 14 Dec 2026: "and attack speed"): the others' games go by it too
+export const swift = (mv = '') => farPart(mv) === 'basic' && !/_(poise|hop|catch)$/.test(mv), isSkill = (mv = '') => farPart(mv) !== 'basic';      // (14 Dec 2026, the shop) what attack speed is for; what Magic Defense is for
 export const quick = (id, mv = '') => (farPart(mv) === 'basic' && !/_(poise|hop|catch)$/.test(mv) ? Math.max(0.1, part(`c.${id}.fast`)) : 1);
 // somebody has set something: what is said, and the stats
 onTune((people) => { SLOWED = Math.max(0, 1 - tune('c.reaper.hold', 50) / 100); for (const [o, k, t] of SAYS) o[k] = t.replace(/\{([\w.]+)\|([\d.]+)\}/g, (_, n, own) => String(tune(n, +own))); for (const id in STATS) { for (const k of ['gives', 'does']) if (STATS[id][k]) FIRST[id][k] = STATS[id][k]; if (people) apply(id, people[id]); } });

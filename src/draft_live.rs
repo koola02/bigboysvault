@@ -43,6 +43,24 @@ const EDGE_Y: (f64, f64) = (-112.0, 168.0);
 pub type Shade = (u8, f64, f64, f64, f64, u8, f64, u32, u8);
 /// How many shadows there are to call.
 const SHADES: usize = 4;
+/// Who has beaten which of somebody's shadows between their last news and this: one that is gone right after a blow, with little enough left for
+/// that blow to have been its end. One whose time was up gives nothing (the owner, 15 Dec 2026: "if killed before vanish").
+fn beaten_shades(were: &[Shade], are: &[Shade], struck: &mut [Option<(u32, Instant)>; SHADES], now: Instant) -> Vec<u32> {
+    let mut by = Vec::new();
+    for q in were.iter().filter(|q| q.6 > 0.0) {
+        let (i, left) = (usize::from(q.0).min(SHADES - 1), are.iter().find(|a| a.0 == q.0).map(|a| a.6));
+        if left.is_some_and(|h| h > 0.0) {
+            continue;
+        }
+        if let Some((k, t)) = struck[i].take() {
+            // (a page says one that is beaten has nothing left; an AI player's is simply no more there)
+            if now.saturating_duration_since(t) < Duration::from_millis(1500) && (left.is_some() || q.6 < 45.0) {
+                by.push(k);
+            }
+        }
+    }
+    by
+}
 /// No blow is harder than this, whatever the admins set (static/draft-tune.js: 999), and nobody is thrown further.
 const HARDEST: f64 = 3000.0;
 const THROWN: f64 = 20.0;
@@ -70,6 +88,9 @@ pub struct Live {
     /// Its mana, 0 to 100 (static/draft-mana.js); one that doesn't say is full.
     pub mp: Option<f64>,
     pub hits: Vec<(u32, f64)>,
+    /// Which of those were a skill's (1) and not a basic attack's (0), in the same order; and which battle spells are on this character (src/draft_shop.rs).
+    pub hk: Vec<u8>,
+    pub bf: u8,
     /// Whom it has just slowed (release 126).
     pub slow: Vec<u32>,
     /// Whom it has just thrown back (release 134), and how far, east and south.
@@ -116,7 +137,7 @@ fn line(s: &str) -> String {
 
 /// What a player has just done to the creeps: how hard, slowed, thrown back.
 struct Struck {
-    hits: Vec<(u32, f64)>,
+    hits: Vec<(u32, f64, bool)>,
     slow: Vec<u32>,
     push: Vec<(u32, f64, f64)>,
 }
@@ -220,7 +241,10 @@ impl Match {
             self.set.clear();
             self.picks.clear();
         } else if !self.sides() {
-            if gone(t, PICK) || self.mem.iter().all(|m| draft_bot::is(m.0) || self.set.contains(&m.0)) {
+            // (then ten seconds for a battle spell, here too)
+            if self.wait.is_none() && (gone(t, PICK) || self.mem.iter().all(|m| draft_bot::is(m.0) || self.set.contains(&m.0))) {
+                self.wait = Some(now);
+            } else if self.wait.is_some_and(|w| gone(w, READY)) {
                 self.began = true;
                 self.load = Some(now).filter(|_| self.mode != "casual");
             }
@@ -278,7 +302,7 @@ impl Match {
 const PICK: Duration = Duration::from_secs(45);
 /// One by one: each one's turn; the time after the last one; and the loading screen, the match on its way behind it.
 const TURN: Duration = Duration::from_secs(60);
-const READY: Duration = Duration::from_secs(5);
+const READY: Duration = Duration::from_secs(10);
 const LOAD: Duration = Duration::from_secs(75);
 const LOAD_LEAST: Duration = Duration::from_secs(5);
 /// Not heard of for so long while the others wait for them: their game was closed. (A phone that is loading may well be silent for a while.)
@@ -312,6 +336,7 @@ impl Live {
         self.h = Some(num(self.h.unwrap_or(100.0), 0.0, 100.0));
         self.mp = Some(num(self.mp.unwrap_or(100.0), 0.0, 100.0));
         self.hits.truncate(MOST);
+        self.hk.truncate(MOST);
         self.slow.truncate(MOST);
         self.push.truncate(MOST);
         for x in &mut self.push {
@@ -365,10 +390,15 @@ struct Player {
     hurt: f64,
     /// How much each of its shadows has been hit by the others, all told.
     shurt: [f64; SHADES],
+    /// Who struck each of its shadows last, and when: whose gold it is, should it be beaten (and not just gone).
+    dark: [Option<(u32, Instant)>; SHADES],
     /// How many times it has been slowed.
     slow: u32,
     /// How many times it has been thrown back, and how far the last time.
     push: (u32, f64, f64),
+    /// How much health its own blows have given it back, all told; and how many times somebody's frost has slowed it (src/draft_shop.rs).
+    mend: f64,
+    chill: u32,
     /// When it last spoke.
     spoke: Option<Instant>,
     /// Which team it is on in the casual game, for as long as it is there.
@@ -523,7 +553,7 @@ impl Stage {
                 let l: Vec<&str> = draft_bot::cast().collect();
                 let c = (0..l.len()).map(|i| l[(i + self.last as usize * 3) % l.len()]).find(|c| !there.contains(c)).unwrap_or(l[self.last as usize % l.len()]);
                 let s = Live { c: c.into(), r: "lobby".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
-                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, camp: None, bot: Some(Brain::new(me, k)), s };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: Some(Brain::new(me, k)), s };
                 self.players.insert(format!("ai {k}"), p);
                 if let Some(m) = self.matches.get_mut(&n) {
                     m.mem.push((k, t));
@@ -640,26 +670,77 @@ impl Stage {
         // (the other side's creeps are there for an AI to strike as they are for a person; its own are nobody to heal)
         let wild: Vec<draft_bot::Body> = self.wars.get(room).filter(|_| sides).map(|w| w.creeps.bodies().map(|(k, side, x, y, hp, taken)| draft_bot::Body { k, side, x, y, alive: true, hp, taken, held: false }).collect()).unwrap_or_default();
         let dark: Vec<draft_bot::Dark> = self.players.values().filter(|p| p.s.r == room).flat_map(|p| p.s.sh.iter().map(|q| draft_bot::Dark { by: p.k, kind: q.0, side: side_of(p.k), x: q.1, y: q.2, hp: q.6 })).collect();
-        let mut did = Vec::new();
+        let (mut did, mut dark_beaten) = (Vec::new(), Vec::new());
+        // (they shop as they go, and what they carry counts for them as for everybody)
+        let mut bags: HashMap<u32, (crate::draft_shop::Stats, draft_bot::Gifts)> = HashMap::new();
+        let names: Vec<(u32, String)> = self.players.values().filter(|p| p.bot.is_some() && p.s.r == room).map(|p| (p.k, p.s.c.clone())).collect();
+        if let Some(w) = self.wars.get_mut(room).filter(|_| fight) {
+            for (k, c) in &names {
+                w.shop.spend(*k, c);
+                let at = all.iter().find(|o| o.k == *k).map_or((0.0, 0.0), |o| (o.x, o.y));
+                let cold = all.iter().any(|o| o.alive && foes(*k, o.k) && (o.x - at.0).hypot(o.y - at.1) < 5.0 / 1.36 && w.shop.has(o.k, "winter"));
+                bags.insert(*k, (w.shop.stats(*k), draft_bot::Gifts { heart: w.shop.has(*k, "giant"), phoenix: w.shop.has(*k, "phoenix"), spring: w.shop.has(*k, "spring"), cold }));
+            }
+        }
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
+            let (mend, chill) = (p.mend, p.chill);
             let Some(b) = p.bot.as_mut() else { continue };
+            let (bag, gifts) = bags.get(&p.k).copied().unwrap_or_default();
             p.at = now;
-            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)) };
+            let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill };
             let there: Vec<draft_bot::Body> = people.iter().chain(wild.iter().filter(|c| c.side != side_of(p.k))).copied().collect();
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, stairs, sides, fight, plus: plus(p.k) }, &told, now);
+            let were = p.s.sh.clone();
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, stairs, sides, fight, plus: plus(p.k), bag, gifts }, &told, now);
+            dark_beaten.extend(beaten_shades(&were, &p.s.sh, &mut p.dark, now));
             did.push((p.k, out));
         }
-        for (k, out) in did {
+        self.dark_gold(room, &dark_beaten);
+        let state: HashMap<u32, (f64, u8)> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, (p.s.h.unwrap_or(100.0), p.s.bf))).collect();
+        for (k, mut out) in did {
+            // each blow, with what both of them carry
+            let (mut back, mut mend, mut cold) = (0.0, 0.0, Vec::new());
+            if let Some(w) = self.wars.get_mut(room) {
+                for (q, d, skill) in &mut out.hits {
+                    match q {
+                        draft_bot::Ref::P(q) if !draft_creep::is(*q) && foes(k, *q) => {
+                            let on = state.get(&k).map_or(0, |s| s.1);
+                            let (hp, theirs) = state.get(q).copied().unwrap_or((100.0, 0));
+                            let b = w.shop.blow(k, *q, *d, *skill, hp, on, theirs, now);
+                            *d = b.hurt;
+                            (back, mend) = (back + b.back, mend + b.mend);
+                            if b.back > 0.0 {
+                                w.hurt(*q, k, b.back, now);
+                            }
+                            if b.chill {
+                                cold.push(*q);
+                            }
+                        }
+                        _ => *d *= w.shop.harder(k, *skill),
+                    }
+                }
+                for (_, d) in &mut out.base {
+                    *d *= w.shop.harder(k, false);
+                }
+            }
+            if let Some(p) = self.players.values_mut().find(|p| p.k == k).filter(|_| back + mend > 0.0) {
+                (p.hurt, p.mend) = (p.hurt + back, p.mend + mend);
+            }
             // (whatever it meant to do: never to its own side, but for Yuna's angel)
             let mut to = |q: u32, own: bool, f: &mut dyn FnMut(&mut Player)| if foes(k, q) != own { self.players.values_mut().find(|p| p.k == q && p.s.r == room).map(f); };
-            for (q, d) in &out.hits {
+            for (q, d, _) in &out.hits {
                 match q {
                     draft_bot::Ref::P(q) => to(*q, false, &mut |p| p.hurt += d),
-                    draft_bot::Ref::S(q, i) => to(*q, false, &mut |p| p.shurt[usize::from(*i).min(SHADES - 1)] += d),
+                    draft_bot::Ref::S(q, i) => to(*q, false, &mut |p| {
+                        p.shurt[usize::from(*i).min(SHADES - 1)] += d;
+                        p.dark[usize::from(*i).min(SHADES - 1)] = Some((k, now));
+                    }),
                 }
             }
             for q in &out.slow {
                 to(*q, false, &mut |p| p.slow = p.slow.wrapping_add(1));
+            }
+            for q in &cold {
+                to(*q, false, &mut |p| p.chill = p.chill.wrapping_add(1));
             }
             for (q, x, y) in &out.push {
                 to(*q, false, &mut |p| p.push = (p.push.0.wrapping_add(1), *x, *y));
@@ -668,7 +749,7 @@ impl Stage {
                 to(*q, matches!(f, draft_bot::Fate::Mend(_)), &mut |p| if let Some(b) = p.bot.as_mut() { b.fate(*after, *f) });
             }
             if let (Some(w), Some(o)) = (self.wars.get_mut(room), all.iter().find(|o| o.k == k)) {
-                for (q, d) in &out.hits {
+                for (q, d, _) in &out.hits {
                     if let draft_bot::Ref::P(q) = q {
                         if draft_creep::is(*q) {
                             w.strike_creep(o, *q, *d);
@@ -779,8 +860,9 @@ impl Stage {
             for (part, d) in struck {
                 w.strike(o, *part, *d, now);
             }
-            for (k, d) in &creeps.hits {
-                w.strike_creep(o, *k, *d);
+            for (k, d, skill) in &creeps.hits {
+                let d = d * w.shop.harder(me, *skill);
+                w.strike_creep(o, *k, d);
             }
             for k in &creeps.slow {
                 w.creeps.slow(o.side, *k);
@@ -841,6 +923,7 @@ impl Stage {
         }
         told["ti"] = w.titans.told(me, now);
         told["cr"] = w.creeps.told();
+        told["shop"] = w.shop.told(all.iter().map(|o| o.k), me);
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
         let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
         told["kd"] = json!(kd);
@@ -881,8 +964,16 @@ impl Stage {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], slow: 0, push: (0, 0.0, 0.0), spoke: None, camp: None, bot: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: None, s: Live::default() });
         true
+    }
+    /// Gold for whoever beat a shadow.
+    fn dark_gold(&mut self, room: &str, by: &[u32]) {
+        if let Some(w) = self.wars.get_mut(room).filter(|w| w.won.is_none()) {
+            for k in by {
+                w.shop.shadow(*k);
+            }
+        }
     }
     /// Takes one game's news and gives it everybody else's.
     fn tick(&mut self, id: &str, mut s: Live, now: Instant) -> Option<Value> {
@@ -892,7 +983,18 @@ impl Stage {
         let t = ms(now);
         let k = self.players.get(id).filter(|p| p.bot.is_none())?.k;
         if let Some(a) = s.act.take() {
-            self.act(k, &a, now);
+            match a.what.as_str() {
+                "buy" | "sell" => {
+                    if let Some(w) = self.wars.get_mut(&s.r).filter(|w| w.won.is_none()) {
+                        if a.what == "buy" {
+                            w.shop.buy(k, a.n as usize);
+                        } else {
+                            w.shop.sell(k, a.n as usize);
+                        }
+                    }
+                }
+                _ => self.act(k, &a, now),
+            }
         }
         // a match's battle is for those in it, once it has begun
         if match_room(&s.r).is_some_and(|n| !self.matches.get(&n).is_some_and(|m| m.began && m.has(k))) {
@@ -906,9 +1008,10 @@ impl Stage {
             s.ct = 0;
         }
         let p = self.players.get_mut(id)?;
+        let kinds = std::mem::take(&mut s.hk);
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         // (what is for the creeps goes to them: src/draft_creep.rs)
-        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().partition(|x: &(u32, f64)| draft_creep::is(x.0));
+        let (wild_hits, hits): (Vec<_>, Vec<_>) = hits.into_iter().enumerate().map(|(i, x)| (x.0, x.1, kinds.get(i).is_some_and(|k| *k > 0))).partition(|x: &(u32, f64, bool)| draft_creep::is(x.0));
         let (wild_slow, slowed): (Vec<_>, Vec<_>) = slowed.into_iter().partition(|k: &u32| draft_creep::is(*k));
         let (wild_push, thrown): (Vec<_>, Vec<_>) = thrown.into_iter().partition(|x: &(u32, f64, f64)| draft_creep::is(x.0));
         let creeps = Struck { hits: wild_hits, slow: wild_slow, push: wild_push };
@@ -918,6 +1021,7 @@ impl Stage {
         let (said, seen, p_want) = (std::mem::take(&mut s.say), s.seen, s.want);
         p.at = now;
         let fresh = p.s.g != s.g;
+        let dark = beaten_shades(&p.s.sh, &s.sh, &mut p.dark, now);
         p.s = s;
         let (me, slow, push, room, name) = (p.k, p.slow, p.push, p.s.r.clone(), p.name.clone());
         let shurt = p.shurt;
@@ -935,15 +1039,29 @@ impl Stage {
             }
         }
         let mut met = Vec::new();
-        for (k, d) in hits {
+        let (on, mut back, mut mend) = (self.players.get(id).map_or(0, |p| p.s.bf), 0.0, 0.0);
+        for (k, d, skill) in hits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
-                q.hurt += d;
-                met.push((k, d));
+                let mut b = crate::draft_shop::Blow { hurt: d, ..Default::default() };
+                if let Some(w) = self.wars.get_mut(&room).filter(|_| room != "training") {
+                    b = w.shop.blow(me, k, d, skill, q.s.h.unwrap_or(100.0), on, q.s.bf, now);
+                    if b.back > 0.0 {
+                        w.hurt(k, me, b.back, now);
+                    }
+                }
+                q.hurt += b.hurt;
+                q.chill = q.chill.wrapping_add(u32::from(b.chill));
+                (back, mend) = (back + b.back, mend + b.mend);
+                met.push((k, b.hurt));
             }
+        }
+        if let Some(p) = self.players.get_mut(id) {
+            (p.hurt, p.mend) = (p.hurt + back, p.mend + mend);
         }
         for (k, i, d) in shits {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.shurt[usize::from(i)] += d;
+                q.dark[usize::from(i)] = Some((me, now));
             }
         }
         for k in slowed {
@@ -958,11 +1076,12 @@ impl Stage {
         }
         self.fates(me, &room, fresh, &met, &safe);
         let war = self.war(me, &room, &struck, beaten, wild, &met, &creeps, now);
-        let hurt = self.players.get(id).map_or(0.0, |p| p.hurt);
+        self.dark_gold(&room, &dark);
+        let (hurt, mend, chill) = self.players.get(id).map_or((0.0, 0.0, 0), |p| (p.hurt, p.mend, p.chill));
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "mp": p.s.mp, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "mp": p.s.mp, "bf": p.s.bf, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
         let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
         let of = |k: u32| self.players.values().find(|p| p.k == k);
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
@@ -978,7 +1097,7 @@ impl Stage {
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.heard(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.heard(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
     }
 }
 
@@ -1416,6 +1535,18 @@ mod tests {
     }
 
     #[test]
+    fn a_shadow_is_gold_only_for_whoever_beats_it() {
+        let (t, q) = (Instant::now(), |hp: f64| -> Shade { (1, 0.0, 0.0, 0.0, 0.0, 0, hp, 0, 0) });
+        let mut struck = [None; SHADES];
+        assert!(beaten_shades(&[q(20.0)], &[], &mut struck, t).is_empty(), "its time was up");
+        struck[1] = Some((7, t));
+        assert!(beaten_shades(&[q(60.0)], &[q(20.0)], &mut struck, t).is_empty() && struck[1].is_some(), "still there");
+        assert_eq!(beaten_shades(&[q(20.0)], &[q(0.0)], &mut struck, t), vec![7]);
+        assert!(beaten_shades(&[q(0.0)], &[], &mut struck, t).is_empty(), "once");
+        struck[1] = Some((7, t));
+        assert!(beaten_shades(&[q(20.0)], &[], &mut struck, t + Duration::from_secs(4)).is_empty(), "struck long before it went");
+    }
+    #[test]
     fn any_number_of_players_may_begin() {
         let t = Instant::now();
         for (n, mem) in [(1, vec![(1, 0)]), (2, vec![(1, 0), (2, 0)]), (3, vec![(1, 0), (2, 1), (3, 0)])] {
@@ -1426,7 +1557,7 @@ mod tests {
             m.picks = m.mem.iter().zip(["kaede", "yuna", "ray"]).map(|(x, c)| (x.0, c.to_string())).collect();
             m.wait = Some(t);
             m.check(t + READY + Duration::from_millis(1), &HashMap::new());
-            assert!(m.began && READY == Duration::from_secs(5), "{n}");
+            assert!(m.began && READY == Duration::from_secs(10), "{n}");
         }
     }
     #[test]
@@ -1463,7 +1594,7 @@ mod tests {
         s.tick("bbb", takes("yuna"), t);
         assert_eq!(s.matches[&1].picks.len(), 1, "what is picked is gone");
         let b = s.tick("bbb", takes("ray"), t).unwrap();
-        assert_eq!((b["game"]["phase"].as_str(), b["game"]["left"].as_u64(), b["game"]["began"].as_bool()), (Some("wait"), Some(5), Some(false)), "all have picked: five seconds more");
+        assert_eq!((b["game"]["phase"].as_str(), b["game"]["left"].as_u64(), b["game"]["began"].as_bool()), (Some("wait"), Some(10), Some(false)), "all have picked: ten seconds to choose a battle spell in");
         let (mut at_, mut now) = (t, t);
         while at_ < t + READY {
             (at_, now) = (at_ + Duration::from_secs(5), at_ + Duration::from_secs(5));

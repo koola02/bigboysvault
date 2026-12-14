@@ -5,8 +5,9 @@ import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=214';
 import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=219';
 import { CREEPS } from '/static/draft-creeps.js?v=201';
+import { ITEMS, SPELLS, BACK } from '/static/draft-items.js?v=201';
 import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
-import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=228';
+import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=229';
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
 const FAST = [25, 400];
@@ -87,6 +88,13 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'What It Costs', note: 'Mana. Basic Attacks Are Free', cols: ['Second', 'Super'], rows: people((c) => [F([`c.${c.id}.mana2`, 'Second Attack Costs', MANA[c.id][2], 0, 9999]), F([`c.${c.id}.mana3`, 'Super Attack Costs', MANA[c.id][3], 0, 9999])], (c) => !!MANA[c.id]) },
       { title: 'Everybody', note: 'Per Cent', cols: ['Number'], rows: rows(['rule.manalevel', 'More Mana With Each Level (%)', MORE, 0, 1000], ['base.mana', 'Back At Your Own Base (% A Second)', HOME, 0, 100]) },
     ]],
+    ['gold', 'Gold', [
+      { title: 'Everybody', note: 'Gold', cols: ['Gold'], rows: rows(['gold.start', 'At The Start', 300, 0, 100000], ['gold.second', 'Every Second', 4, 0, 10000]) },
+      { title: 'For The Last Hit', note: 'Only Who Strikes Last Gets It', cols: ['Gold'], rows: rows(['gold.kill', 'A Player', 200, 0, 100000], ['gold.streak', 'More For Each Kill Of Theirs In A Row', 40, 0, 10000], ['gold.titan', 'A Titan', 300, 0, 100000], ['gold.shadow', 'A Shadow, Before It Vanishes', 30, 0, 100000], ['gold.shield', 'A Stair’s Shield', 150, 0, 100000], ['gold.melee', 'Infantry Creep', 35, 0, 100000], ['gold.caster', 'Caster Creep', 45, 0, 100000], ['gold.siege', 'Siege Creep', 90, 0, 100000]) },
+      { title: 'More', note: 'Per Cent', cols: ['Number'], rows: rows(['gold.creepmore', 'More From Creeps Each Wave (%)', 15, 0, 1000], ['gold.back', 'Back When You Sell (%)', BACK, 0, 100]) },
+      { title: 'Items', note: 'Whole Price, In Gold', cols: ['Price'], rows: rows(...ITEMS.map((i) => [`item.${i.id}.cost`, i.name, i.cost, 1, 100000])) },
+    ]],
+    ['spells', 'Spells', [{ title: 'Battle Spells', note: 'Seconds, And How Strong', cols: ['Ready Again', 'Lasts', 'Strength'], rows: SPELLS.map((s) => ({ name: s.name, pic: `/static/draft-shop/spell_${s.id}.webp?v=1`, cells: [F([`spell.${s.id}.wait`, 'Ready Again (Seconds)', s.wait, 0, 600]), F([`spell.${s.id}.secs`, 'Lasts (Seconds)', s.secs, 0, 60]), F([`spell.${s.id}.power`, { flicker: 'Metres', aegis: 'Shield' }[s.id] || 'Per Cent', s.power, 0, 1000])] })) }]],
     ['powers', 'Powers', [{ title: 'Characters', note: 'What Their Powers Do Besides The Damage', loose: true, rows: people((c) => powers(c.id).map((x) => F(x))) }]],
     ['names', 'Names', [{ title: 'Characters', note: 'Name, Height And Up To Two Roles', loose: true, rows: people((c) => {
       const s = STATS.STATS[c.id], mine = s ? s.kind.filter((r) => ROLES.includes(r)) : [], own = s ? STATS.gameOwn(c.id).kind : [];

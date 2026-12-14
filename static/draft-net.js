@@ -4,9 +4,9 @@
 // The others are shown a quarter of a second late, moving smoothly between the places they were really at.
 const URL = '/arcade/draft-game/live', LATE = 260, WALKY = { walk: 1, run: 1 };
 
-export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, onTune = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
+export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onMend = () => {}, onChill = () => {}, bits = () => 0, onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, onTune = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
   let acts = [], forts = [], beaten = 0;      // (13 Dec 2026: what this player has struck of the enemy's base, and how many that aren't players they have beaten)
-  let shits = [], shurt = [0, 0, 0, 0], hits = [], hurt = 0, slow = 0, slows = [], push = 0, pushes = [];                                            // (release 121) whom this game's player has hit, and how much the others have hit them
+  let shits = [], shurt = [0, 0, 0, 0], hits = [], hurt = 0, slow = 0, slows = [], push = 0, pushes = [], kinds = [], mended = 0, chill = 0;                                            // (release 121) whom this game's player has hit, and how much the others have hit them
   let id = '', meK = 0, off = null, busy = false, stopped = false, fresh = true, sent = { g: 0, emo: '' }, timer = 0, wait = 0, count = -1, says = [], heard = 0, trip = 0;
   const others = new Map();                                            // the server's number for it -> { k, name, e, s: places, g }
   const byId = (c) => CHARS.find((x) => x.id === c) || CHARS[0];
@@ -14,10 +14,10 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
   async function ask() {
     clearTimeout(timer);
     if (busy || stopped || document.hidden) return;
-    busy = true; const t0 = performance.now(), here = room(), mine = hits, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0], struck = forts, beat = beaten; forts = []; beaten = 0; hits = []; slows = []; pushes = []; shits = [];
+    busy = true; const t0 = performance.now(), here = room(), mine = hits, hk = kinds, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0], struck = forts, beat = beaten; forts = []; beaten = 0; hits = []; kinds = []; slows = []; pushes = []; shits = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), mp: Math.round((P.mp ?? 1) * 100), ct: P.ct || 0, hits: mine, slow: held, push: thrown, bh: struck, nk: Math.min(4, beat), ...wild(), sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: here, say: said, seen: heard, want: want(), act: deed }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), mp: Math.round((P.mp ?? 1) * 100), ct: P.ct || 0, hits: mine, hk, bf: bits(), slow: held, push: thrown, bh: struck, nk: Math.min(4, beat), ...wild(), sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: here, say: said, seen: heard, want: want(), act: deed }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { const j = await r.json(); trip = performance.now() - t0; if (room() === here) take(j, performance.now()); else moving1(j); wait = 0; if (deed) acts.shift(); if (said && j.kept !== false) says.shift(); if (acts.length) wait = 30; else if (says.length) wait = j.kept === false ? 500 : 950; }
@@ -27,11 +27,12 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
     timer = setTimeout(ask, wait || Math.max(10, (others.size || quick() ? (moving ? 95 : 170) : 1500) - (performance.now() - t0)));
   }
   // (the owner, 14 Dec 2026: "action from in game joins in the lobby") an answer from the place that has just been left: who is there, and what they do, is not for here; only what has been counted so far, so that none of it is taken for new
-  function moving1(j) { meK = j.k; if (j.id !== id) { id = j.id; off = null; } hurt = j.hurt || 0; slow = j.slow; push = j.push ? j.push[0] : push; shurt = (j.shurt || shurt).slice(); }
+  function moving1(j) { meK = j.k; if (j.id !== id) { id = j.id; off = null; } hurt = j.hurt || 0; mended = j.mend || 0; chill = j.chill || 0; slow = j.slow; push = j.push ? j.push[0] : push; shurt = (j.shurt || shurt).slice(); }
   function clear() { others.clear(); tell(); }
   function take(j, now) {
-    meK = j.k; if (j.id !== id) { id = j.id; off = null; hurt = 0; slow = 0; push = 0; shurt = [0, 0, 0, 0]; }
+    meK = j.k; if (j.id !== id) { id = j.id; off = null; hurt = 0; mended = 0; chill = 0; slow = 0; push = 0; shurt = [0, 0, 0, 0]; }
     if (j.hurt > hurt) { onHurt(j.hurt - hurt); hurt = j.hurt; }
+    if (j.mend > mended) onMend(j.mend - mended); mended = j.mend || 0; if (j.chill !== chill) { chill = j.chill || 0; if (chill) onChill(); }      // (14 Dec 2026, static/draft-shop.js) what its own blows have given back, and a Frost Wand's cold
     (j.shurt || []).forEach((v, i) => { if (v > shurt[i]) onShadeHurt(i, v - shurt[i]); shurt[i] = v; });      // (12 Dec 2026) the Emissary's shadows
     if (j.slow !== slow) { slow = j.slow; if (slow) onSlow(); }                // (release 126) held back
     if (j.push && j.push[0] !== push) { push = j.push[0]; if (push) onPush(j.push[1], j.push[2]); }      // (release 134) thrown back
@@ -41,7 +42,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
       here.add(q.k);
       let o = others.get(q.k);
       if (!o) { o = { k: q.k, name: q.n, s: [], g: q.g, sl: q.sl, slowed: false, greet: '', hp: q.h == null ? 100 : q.h, show: 0, sure: 0, e: { c: byId(q.c), x: q.x, y: q.y, z: q.z, face: q.f, move: q.m, t: 0, cyc: 0, floor: 0, other: true } }; others.set(q.k, o); }
-      o.name = q.n; o.mana = q.mp ?? 100; o.ai = !!q.ai; o.sh = (q.sh || []).map((h) => (q.ai && ground ? [h[0], h[1], h[2], ground(h[1], h[2]), ...h.slice(4)] : h)); o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
+      o.name = q.n; o.mana = q.mp ?? 100; o.bf = q.bf || 0; o.ai = !!q.ai; o.sh = (q.sh || []).map((h) => (q.ai && ground ? [h[0], h[1], h[2], ground(h[1], h[2]), ...h.slice(4)] : h)); o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
       o.e.dead = room() !== 'lobby' && q.h != null && q.h <= 0; if (o.e.dead) { o.show = 0; o.hp = 0; }      // (13 Dec 2026) fallen: they lie there until they are back (static/draft-falls.js)
@@ -85,5 +86,5 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); bye(); } else { wait = 0; clear(); ask(); } });
   addEventListener('pagehide', bye); addEventListener('pageshow', (e) => { if (e.persisted) ask(); });
   ask();
-  return { wild(k, d, held, away) { if (d > 0) hits.push([k, d]); if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, say(t) { says.push(String(t).slice(0, 160)); if (says.length > 5) says.shift(); ask(); }, act(a) { acts.push(a); ask(); }, moved() { others.clear(); hits = []; slows = []; pushes = []; shits = []; forts = []; tell(); ask(); }, ping: () => Math.round(trip), update, me: () => meK, others: () => [...others.values()], fort(i, d) { forts.push([i, d]); ask(); }, beat(n) { beaten += n; ask(); }, poke() { ask(); }, emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, hitShade(k, i, d) { shits.push([k, i, d]); ask(); }, hit(k, d, held, away) { const o = others.get(k); if (!o) return; o.hp = Math.max(0, o.hp - d * taken(o.e.c.id, o.k)); o.show = 4; o.sure = performance.now() + 1500; hits.push([k, d]); if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
+  return { wild(k, d, held, away, skill) { if (d > 0) { hits.push([k, d]); kinds.push(skill ? 1 : 0); } if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, say(t) { says.push(String(t).slice(0, 160)); if (says.length > 5) says.shift(); ask(); }, act(a) { acts.push(a); ask(); }, moved() { others.clear(); hits = []; kinds = []; slows = []; pushes = []; shits = []; forts = []; tell(); ask(); }, ping: () => Math.round(trip), update, me: () => meK, others: () => [...others.values()], fort(i, d) { forts.push([i, d]); ask(); }, beat(n) { beaten += n; ask(); }, poke() { ask(); }, emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, hitShade(k, i, d) { shits.push([k, i, d]); ask(); }, hit(k, d, held, away, skill) { const o = others.get(k); if (!o) return; o.hp = Math.max(0, o.hp - d * taken(o.e.c.id, o.k)); o.show = 4; o.sure = performance.now() + 1500; hits.push([k, d]); kinds.push(skill ? 1 : 0); if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
 }
