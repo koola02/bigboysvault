@@ -5,7 +5,7 @@
 // (heights.py made it). They never move the camera (release 122). Nothing moves. The land is flat (release 117).
 // (14 Dec 2026, the owner: "Reduced the number of rocks greatly. I want just the same amount and variation as the previous ones. I dont like those elevated rock floors as well") as many rocks to the square, of the same kinds and
 // sizes, as on the map before this one, and no raised ground at all: the plates and the great flat-topped ones are gone (GPTcode/3d/out/rocky_sides: edit.py).
-import { CLEAR } from '/static/draft-border.js?v=202';
+import { CLEAR } from '/static/draft-border.js?v=203';
 const DIR = '/static/draft-rocky/', V = 5, LO = -70.5, SP = 200, ZLO = -140.5, ZSP = 340, STRIPS = 7;
 // where the bare earth is: static/draft-land.js (15 Dec 2026, the two-lane map: the rocky field in the middle with its bowed walls of rock, a lane on either side, the safe crossing)
 export { bd } from '/static/draft-land.js?v=201'; import { LAND, landPicture } from '/static/draft-land.js?v=201';

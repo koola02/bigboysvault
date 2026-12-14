@@ -175,7 +175,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   }
   // in a blow with a step in it (`step`: from, till, how near it ends, and whether he also backs off when he stands nearer than that) it goes there itself, over the ground it could walk on
   function stride(s, dt) { const h = s.hit, st = h.a.step, e = s.e; if (!st || h.t < st[0] || h.t > st[1]) return; const g = gap(s, h.q) - st[2] * might(s.kind).far; if (st[3] ? Math.abs(g) < 0.03 : g < 0.03) return; const d = Math.max(-5 * dt, Math.min(g, (g * dt) / Math.max(dt, st[1] - h.t), 11 * dt)), x = e.x + Math.cos(e.face) * d, y = e.y + Math.sin(e.face) * d, B = bounds; if (land(x, y) > land(e.x, e.y) + (h.a.air ? 0.9 : 0.36) || x < B.x0 + 1 || x > B.x1 - 1 || y < B.y0 + 1 || y > B.y1 - 1 || !pass(s.by, e.x, e.y, x, y)) return; e.x = x; e.y = y; }
-  // (the owner, 14 Dec 2026) whoever is behind the shields of their own base is let be; the shields themselves (b0 to b2) can be struck
+  // (the owner, 14 Dec 2026) (the enemy's towers, b0 to b3, and their fountain, b4, can be struck too)
   const aims = (by) => foes(by).filter((q) => /^b\d$/.test(q.k) || open(by, q.e.x, q.e.y));
   const gap = (s, q) => Math.hypot(q.e.x - s.e.x, q.e.y - s.e.y), turnTo = (s, q) => { s.e.face = Math.atan2(q.e.y - s.e.y, q.e.x - s.e.x); };
   // somewhere else in a moment, in smoke at both ends
@@ -189,7 +189,7 @@ export function createShades({ THREE, scene, renderer, aim, land, drop, feet, in
   // my own shadow: whom it goes for, and how it strikes
   function think(s, dt) {
     const e = s.e, S = s.S, M = might(s.kind), near0 = S.reach * M.far, long = (r) => (r + 0.25) * M.far - 0.25; e.move = 'stand';      // (the admins set how hard and how far, draft-stats.js SHADOWS)
-    if (!open(s.by, e.x, e.y) && open(s.by, s.by.e.x, s.by.e.y)) { blink(s, s.by.e.x, s.by.e.y); return; }      // (the shields are up again: back to her)
+    if (!open(s.by, e.x, e.y) && open(s.by, s.by.e.x, s.by.e.y)) { blink(s, s.by.e.x, s.by.e.y); return; }      // (where nobody may be: back to her)
     s.near = false; if (s.t < 0.45 || !s.p.done) return; const beat = dt * strikes(s.kind); s.rest -= beat; const ward = S.zone ? guards(s, aims(s.by)) : null;
     if (s.hit) {
       const h = s.hit; h.t += beat; if (h.t < h.a.hits[0][0]) turnTo(s, h.q); stride(s, beat);

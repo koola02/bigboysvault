@@ -1,11 +1,11 @@
 // What lies over a battle (the owner, 15 Dec 2026, with three pictures of Mobile Legends): "Upper left corner mini map", "At the top is the game time then on the side are team kill score ... on its left are the profile pics of my
 // teammates with a tiny health bar (death cooldown appears as well just like in reference). Right are the enemy which only shows when they die still in cooldown"; and, right under the score, whoever is being fought.
 // The score itself, the clock and the K D A: static/draft-war.js; the gold, which opens the shop: static/draft-shop.js; everybody's bar over their head, this player's too: static/draft-game.js; the looks: static/draft-hud.css.
-import { BASES, STAIRS } from '/static/draft-bases.js?v=205';
+import { BASES } from '/static/draft-bases.js?v=205';
+import { TOWERS } from '/static/draft-land.js?v=201';
 import { tune } from '/static/draft-tune.js?v=201';
-const X0 = -42, Y0 = -112, WIDE = 140, LONG = 280, RAD = Math.PI / 180;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
+const X0 = -42, Y0 = -112, WIDE = 140, LONG = 280;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
 const SIGHT = 24, FIGHT = 5, TINT = { me: '#ffd83a', mate: '#4fe06a', foe: '#ff4d57' };
-const GATES = BASES.flatMap((B, b) => STAIRS[B.id].map(([p, q], i) => { const a = ((p + q) / 2) * RAD; return { b, i, x: B.x + B.way * Math.cos(a) * 16, y: B.y - B.way * Math.sin(a) * 16 }; }));
 
 export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, whole, hear = () => {} }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -23,8 +23,9 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
     const R = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.offsetWidth * R), h = Math.round(cv.offsetHeight * R); if (!w || !h) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; pics.clear(); }
     const turn = side === 1, u = w / 75, V = view3d(), W = war().info().w, at = (x, y) => { const a = (x - X0) / WIDE, b = (y - Y0) / LONG; return turn ? [(1 - a) * w, (1 - b) * h] : [a * w, b * h]; }; map.classList.toggle('turn', turn); g.clearRect(0, 0, w, h);
     const dot = (x, y, r, c) => { const [a, b] = at(x, y); g.beginPath(); g.arc(a, b, r * u, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 0.8 * u; g.strokeStyle = 'rgba(5,8,18,.75)'; g.stroke(); };
+    const tower = (x, y, c) => { const [a, b] = at(x, y), s = 1.15 * u; g.beginPath(); g.moveTo(a - s * 2.2, b + s * 2.6); g.lineTo(a - s * 1.3, b - s * 0.8); g.lineTo(a - s * 2, b - s * 2.6); g.lineTo(a, b - s * 1.7); g.lineTo(a + s * 2, b - s * 2.6); g.lineTo(a + s * 1.3, b - s * 0.8); g.lineTo(a + s * 2.2, b + s * 2.6); g.closePath(); g.fillStyle = c; g.fill(); g.lineWidth = 0.9 * u; g.strokeStyle = '#fff'; g.stroke(); };
     const mark = (x, y, r, c) => { const [a, b] = at(x, y), s = r * u; g.beginPath(); g.moveTo(a, b - s * 1.25); g.lineTo(a + s, b); g.lineTo(a, b + s * 1.25); g.lineTo(a - s, b); g.closePath(); g.fillStyle = c; g.fill(); g.lineWidth = u; g.strokeStyle = '#fff'; g.stroke(); };
-    if (W && W.bases) { for (const q of GATES) if (W.st[q.b][q.i] > 0) dot(q.x, q.y, 2.3, q.b === side ? '#2f9dff' : '#ff3a48'); BASES.forEach((B, b) => { if (W.f[b] > 0) mark(B.x, B.y, 3.6, b === side ? '#1c7fe6' : '#d9202f'); }); }
+    if (W && W.bases) { for (const [b, l, t, x, y] of TOWERS) if (W.tw[b][l * 2 + t] > 0) tower(x, y, b === side ? '#2f9dff' : '#ff3a48'); BASES.forEach((B, b) => { if (W.f[b] > 0) mark(B.x, B.y, 3.6, b === side ? '#1c7fe6' : '#d9202f'); }); }
     const eyes = [P, ...list.filter((o) => sideOf(o.k) === 'mate' && !o.e.dead).map((o) => o.e)], seen = (e) => eyes.some((q) => Math.hypot(q.x - e.x, q.y - e.y) < SIGHT);
     for (const s of V.titanList()) if (s.u.hp > 0) mark(s.e.x, s.e.y, 2.7, '#a545ff');
     for (const s of V.creeps().list()) if (s.side === 'mate' || seen(s.e)) dot(s.e.x, s.e.y, 1.35, s.side === 'mate' ? '#8fd0ff' : '#ff8087');

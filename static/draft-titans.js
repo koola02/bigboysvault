@@ -10,7 +10,7 @@
 // Their moves and their numbers (how long, how fast, when and where it hits) come with each model: /static/draft-titans/<name>.glb and .json (made in GPTcode 3d/out/titan_*).
 import { tune, part as hundredths } from '/static/draft-tune.js?v=201';
 import { DENS, wild } from '/static/draft-land.js?v=201';
-import { createWay } from '/static/draft-way.js?v=200';
+import { createWay } from '/static/draft-way.js?v=201';
 import { hairOn } from '/static/draft-smiling.js?v=216';
 const V = 7, AT = '/static/draft-titans/', METRE = 1.765 / 2.4, TALL = 4.8 * METRE;      // (METRE: how many squares; Taurion, 2.4 m, is 1.765 of them)
 const KIND = [
