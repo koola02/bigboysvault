@@ -748,7 +748,7 @@
     const dx = foe.home[0] - t.x, dy = foe.home[1] - t.y, l = Math.hypot(dx, dy); if (l > 0.01) { const m = Math.min(l, 1.2 * dt); t.x += (dx / l) * m; t.y += (dy / l) * m; }
   }
   const isCreep = (k) => k > 2900000000 && k < 3000000000;      // (src/draft_creep.rs)
-  // (the owner, 14 Dec 2026) whoever isn't a player has a thin bar of health and nothing else, no name, level or mana: shadows blue, creeps and titans red
+  // (the owner, 14 Dec 2026) whoever isn't a player has a thin bar of health and nothing else, no name, level or mana: shadows blue, titans red, and creeps blue on the own side, red on the other (15 Dec 2026)
   const CREEP = { far: 17, big: 0.8, bare: true }, SHADOW = { far: 17, big: 1, bare: true };
   const TITAN = { far: 48, big: 1.15, bare: true }, GIANT = { far: 130, big: 1.6, bare: true };      // (the owner, 13 Dec 2026: always over their heads)
   // (the owner, 14 Dec 2026, with a picture) over everybody's head: the name, small and white, with no box; the level in a black circle; the health, red for an enemy and green for a team mate; a thin blue line of mana
@@ -784,7 +784,7 @@
     // (12 Dec 2026) the Emissary's shadows: their names, how much each has left, and their owner's level
     for (const s of dark) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), 'shade', 1, dt, SHADOW)) seen.add(s.k);
     for (const s of wild) if (plate(s.k, s.name, s.u, s.e, view3d.titanAt(s), 'foe', 1, dt, s.big > 1 ? GIANT : TITAN)) seen.add(s.k);      // (13 Dec 2026) the jungle's titans
-    if (!inLobby()) for (const s of view3d.creeps().list()) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), 'foe', 1, dt, CREEP)) seen.add(s.k);
+    if (!inLobby()) for (const s of view3d.creeps().list()) if (plate(s.k, s.name, s.u, s.e, view3d.over(s.e), s.side === 'mate' ? 'shade' : 'foe', 1, dt, CREEP)) seen.add(s.k);
     for (const [k, t] of tags) if (k !== 'target' && k !== 'enemy' && k !== 'mate' && !seen.has(k)) { t.remove(); tags.delete(k); }
   }
   function onFail(c) { $('dgFailT').textContent = `${c.name} Didn't Load`; $('dgFail').hidden = false; }
