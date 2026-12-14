@@ -1,6 +1,7 @@
 //! The creeps (the owner, 14 Dec 2026): each side's own little army. "Per Wave - 3 infantry 2 casters and 1 siege every 5 mins"; "waves are
 //! exiting in the middle stairs and chases character for just a few meters then goes back to the path"; first the other side's creeps,
-//! then its players, then its base's shields. "siege gives a bit more xp and infantry the lowest", "siege also being the best stats and
+//! then its players, then its towers. Since the two-lane map (15 Dec 2026: "Each lane will have each wave of creeps") every
+//! wave comes down both lanes, by the front stair nearest to each; once both towers of their lane are down they go for the fountain. "siege gives a bit more xp and infantry the lowest", "siege also being the best stats and
 //! infantry the worst", "Xp gives also rise accordingly every wave". "Creeps kills and character death solely by a creeps dont count
 //! towards the scores": beating one gives XP to whoever struck last and nothing else, and what they do to a player is never told to the
 //! counting (src/draft_war.rs, `hurt`).
@@ -8,9 +9,10 @@
 //! They are all worked out here, so that everybody sees the same. The page shows them: static/draft-creeps.js. Every number can be set by
 //! the admins (`creep.…`, static/draft-adjust.js).
 
-use crate::draft_bot::{cell, clear, gap, high, may, middle, open, toward, way};
+use crate::draft_bot::{cell, clear, gap, high, middle, open, toward, way};
+use crate::draft_plan::{LEFT, RIGHT, TOWERS};
 use crate::draft_tune as tune;
-use crate::draft_war::{seen, One, AT, FLOOR, FOOT, STAIRS};
+use crate::draft_war::{laid_open, next, seen, One, AT, FOOT, STAIRS};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::LazyLock;
@@ -23,8 +25,12 @@ pub fn is(k: u32) -> bool {
 }
 /// One map square in metres (as in src/draft_bot.rs): what the admins set is in metres.
 const METRE: f64 = 1.36;
-/// No side has more of them than this at once: the next wave sends only as many as there is room for.
-const MOST: usize = 24;
+/// No side has more of them than this on one lane at once: the next wave sends only as many as there is room for.
+const MOST: usize = 12;
+/// How far a tower's foot goes from its middle (static/draft-towers.js SIZE).
+const BROAD: f64 = 1.32;
+/// How hard they strike towers and the fountain, beside people (%).
+const ON_TOWER: f64 = 250.0;
 /// How long a beaten one lies there.
 const LIES: f64 = 5.0;
 
@@ -81,7 +87,7 @@ impl Kind {
 enum To {
     Creep(u32),
     Player(u32),
-    /// A part of the other side's base: a stair's shield (0 to 2), or the fountain (3) once none is left.
+    /// What the other side has: a tower (0 to 3), or the fountain (4).
     Part(u8),
 }
 /// A creep as the others see it: its number, side, place, and how wide it is.
@@ -91,6 +97,8 @@ struct Creep {
     k: u32,
     kind: usize,
     side: u8,
+    /// The left lane (0) or the right one (1).
+    lane: u8,
     /// How many stars above the first wave's it is, and which wave it came in.
     star: f64,
     /// How many times they had got stronger by then (`creep.grow`), and which wave it came in.
@@ -152,23 +160,22 @@ fn before(base: usize, part: usize, r: f64) -> (f64, f64) {
     let a = ((a + b) / 2.0).to_radians();
     (x + way * a.cos() * r, y - way * a.sin() * r)
 }
-/// The middle of the winding path of bare earth (static/draft-rocky.js, `bd`), so far down the map.
-fn winding(y: f64) -> f64 {
-    28.0 + 9.0 * ((y + 49.0) * 0.059_089_1).sin()
-}
-/// The way one side takes: down its Middle stairs, along the winding path, to the other side's Middle stairs.
-static LANES: LazyLock<[Vec<(f64, f64)>; 2]> = LazyLock::new(|| {
-    let lane = |own: usize| {
-        let mut mid: Vec<(f64, f64)> = (0..=55).map(|i| 112.0 - 3.0 * f64::from(i)).map(|y| (winding(y), y)).collect();
-        if own == 1 {
+/// Which of a base's stairs each lane begins at, the left one and the right one: its two front ones.
+pub const DOORS: [[usize; 2]; 2] = [[2, 1], [0, 1]];
+/// The ways each side takes, the left lane and the right one: down the stair nearest to it, along it, and up the other side's, to the foot of its fountain.
+pub static LANES: LazyLock<[[Vec<(f64, f64)>; 2]; 2]> = LazyLock::new(|| {
+    let lane = |own: usize, i: usize| {
+        let (home, away) = (DOORS[own][i], DOORS[1 - own][i]);
+        let mut mid = if i == 0 { LEFT.to_vec() } else { RIGHT.to_vec() };
+        if own == 0 {
             mid.reverse();
         }
-        let mut l = vec![before(own, 1, 10.0), before(own, 1, FOOT + 1.5)];
+        let mut l = vec![before(own, home, 10.0), before(own, home, FOOT + 1.5)];
         l.extend(mid);
-        l.push(before(1 - own, 1, FOOT + 1.5));
+        l.extend([before(1 - own, away, FOOT + 1.5), before(1 - own, away, 10.0)]);
         l
     };
-    [lane(0), lane(1)]
+    [[lane(0, 0), lane(0, 1)], [lane(1, 0), lane(1, 1)]]
 });
 
 impl Creeps {
@@ -180,10 +187,11 @@ impl Creeps {
         // (the owner, 15 Dec 2026: waves come oftener, and they grow by the clock as before)
         let more = f64::from(n) * Creeps::every() / (tune::within("creep.grow", 2.0, 0.2, 600.0) * 60.0);
         let star = more * tune::within("creep.star", 1.0, 0.0, 100.0);
-        for side in 0..2u8 {
-            let mut room = MOST.saturating_sub(self.all.iter().filter(|c| c.side == side && c.up()).count());
+        for (side, lane) in [(0u8, 0u8), (0, 1), (1, 0), (1, 1)] {
+            let mut room = MOST.saturating_sub(self.all.iter().filter(|c| (c.side, c.lane) == (side, lane) && c.up()).count());
             let mut from = self.t;
-            let (at, to) = (LANES[usize::from(side)][0], LANES[usize::from(side)][1]);
+            let way = &LANES[usize::from(side)][usize::from(lane)];
+            let (at, to) = (way[0], way[1]);
             for (kind, k) in KINDS.iter().enumerate() {
                 for _ in 0..(k.own("many", k.many, 0.0, 12.0).round() as usize).min(room) {
                     room -= 1;
@@ -192,6 +200,7 @@ impl Creeps {
                         k: FIRST + self.last,
                         kind,
                         side,
+                        lane,
                         star,
                         more,
                         wave: n,
@@ -259,19 +268,31 @@ impl Creeps {
         self.all.iter().filter(|c| c.up() && c.from <= self.t).map(|c| (c.k, c.side, c.x, c.y, c.hp / c.whole() * 100.0, c.taken() * 100.0 / c.whole()))
     }
 
-    /// A moment goes by: who is in the battle; `secs`, how long it has gone on; what is left of the stairs' shields.
-    pub fn step(&mut self, all: &[One], secs: u64, stairs: &[[f64; 3]; 2], now: Instant) -> Did {
+    /// A tower's light lands on one. Gives whose it was, its kind, how many times stronger and where, if it fell.
+    pub fn burnt(&mut self, k: u32, d: f64) -> Option<(u8, usize, f64, (f64, f64))> {
+        let now = self.t;
+        let c = self.all.iter_mut().find(|c| c.k == k && c.up())?;
+        c.hp -= d * c.taken();
+        if c.hp > 0.0 {
+            return None;
+        }
+        c.down(now);
+        Some((c.side, c.kind, c.more, c.at()))
+    }
+
+    /// A moment goes by: who is in the battle; `secs`, how long it has gone on; what is left of the towers.
+    pub fn step(&mut self, all: &[One], secs: u64, towers: &[[f64; 4]; 2], now: Instant) -> Did {
         let dt = self.was.map_or(0.0, |w| now.saturating_duration_since(w).as_secs_f64()).min(2.0);
         self.was = Some(now);
         // (nobody's game has asked for a while: in small steps all the same)
         let n = (dt / 0.2).ceil().max(1.0);
         let mut did = Did::default();
         for _ in 0..n as usize {
-            self.moment(all, secs, stairs, dt / n, &mut did);
+            self.moment(all, secs, towers, dt / n, &mut did);
         }
         did
     }
-    fn moment(&mut self, all: &[One], secs: u64, stairs: &[[f64; 3]; 2], dt: f64, did: &mut Did) {
+    fn moment(&mut self, all: &[One], secs: u64, towers: &[[f64; 4]; 2], dt: f64, did: &mut Did) {
         self.t += dt;
         let t = self.t;
         let due = (secs as f64 / Creeps::every()) as u32 + 1;
@@ -306,12 +327,13 @@ impl Creeps {
                         did.hurt.push((q, d));
                     }
                 }
-                To::Part(p) => did.base.push((side, p, d)),
+                // (a tower would hardly feel them: they strike it harder than people)
+                To::Part(p) => did.base.push((side, p, d * tune::within("creep.tower", ON_TOWER, 0.0, 10_000.0) / 100.0)),
             }
         }
         let who: Vec<Seen> = self.all.iter().filter(|c| c.up() && c.from <= t).map(|c| (c.k, c.side, c.at(), c.kind().wide())).collect();
         for c in self.all.iter_mut().filter(|c| c.up() && c.from <= t) {
-            c.step(t, dt, &who, all, stairs);
+            c.step(t, dt, &who, all, towers);
         }
     }
 
@@ -352,15 +374,14 @@ impl Creep {
         self.blow = None;
         self.run = false;
     }
-    fn step(&mut self, t: f64, dt: f64, who: &[Seen], all: &[One], stairs: &[[f64; 3]; 2]) {
+    fn step(&mut self, t: f64, dt: f64, who: &[Seen], all: &[One], towers: &[[f64; 4]; 2]) {
         let (kind, side, foe) = (self.kind(), self.side, usize::from(1 - self.side));
-        let free = |c: usize| may(side, stairs, c);
         self.run = false;
         // thrown back, as far as the land lets it
         if self.push.0.hypot(self.push.1) > 0.03 {
             let u = 1.0 - (-7.0 * dt).exp();
             let (x, y) = (self.x + self.push.0 * u, self.y + self.push.1 * u);
-            if open(cell(x, y)) != 0 && free(cell(x, y)) && (high(x, y) - high(self.x, self.y)).abs() < 0.5 {
+            if open(cell(x, y)) != 0 && (high(x, y) - high(self.x, self.y)).abs() < 0.5 {
                 (self.x, self.y) = (x, y);
             }
             self.push = (self.push.0 * (1.0 - u), self.push.1 * (1.0 - u));
@@ -373,7 +394,7 @@ impl Creep {
                 let a = if l > 0.01 { toward(*p, self.at()) } else { f64::from(self.k % 12) * 0.524 };
                 let d = (room - l).min(2.0 * dt);
                 let (x, y) = (self.x + a.cos() * d, self.y + a.sin() * d);
-                if open(cell(x, y)) == 255 && free(cell(x, y)) {
+                if open(cell(x, y)) == 255 {
                     (self.x, self.y) = (x, y);
                 }
             }
@@ -382,7 +403,7 @@ impl Creep {
             return;
         }
         let (at, see) = (self.at(), kind.see());
-        let inside = stairs[foe].iter().any(|s| *s <= 0.0);
+        let inside = laid_open(&towers[foe]);
         let leash = tune::within("creep.chase", 6.0, 0.0, 200.0) / METRE;
         let gone = match self.to {
             Some(To::Creep(q)) => !who.iter().any(|o| o.0 == q),
@@ -427,7 +448,7 @@ impl Creep {
             if matches!(to, To::Player(_)) && self.left.is_some_and(|l| gap(at, l) >= leash) {
                 (self.back, self.to) = (true, None);
             } else {
-                self.walk(p, go, t, &free);
+                self.walk(p, go, t);
                 return;
             }
         }
@@ -435,13 +456,29 @@ impl Creep {
         if let Some(l) = self.left {
             self.back = true;
             if gap(at, l) > 0.6 {
-                self.walk(l, go, t, &free);
+                self.walk(l, go, t);
                 return;
             }
             (self.left, self.back) = (None, false);
         }
+        // a tower of their lane that it can see: up to it, round its foot beside one another
+        let part = next(&towers[foe], usize::from(self.lane));
+        if let Some(i) = part {
+            let p = TOWERS[foe][i];
+            let l = gap(at, p);
+            if l <= see + BROAD {
+                if l <= kind.far() + BROAD + 0.5 && (kind.flies == 0.0 || clear(at, p)) {
+                    self.f = toward(at, p);
+                    self.strike(t, To::Part(i as u8), p);
+                    return;
+                }
+                let a = toward(p, at) + [0.0, -0.5, 0.5, -1.0, 1.0][self.k as usize % 5] * (l / 6.0).min(1.0);
+                self.walk((p.0 + a.cos() * (BROAD + 0.8), p.1 + a.sin() * (BROAD + 0.8)), go, t);
+                return;
+            }
+        }
         // along it, beside one another
-        let lane = &LANES[usize::from(side)];
+        let lane = &LANES[usize::from(side)][usize::from(self.lane)];
         while self.next < lane.len() {
             let p = lane[self.next];
             let past = self.next > 2 && lane.get(self.next + 1).is_some_and(|q| gap(at, *q) < gap(p, *q));
@@ -449,31 +486,20 @@ impl Creep {
                 self.next += 1;
                 continue;
             }
-            let wide = if self.next > 2 && self.next + 2 < lane.len() { [0.0, -1.3, 1.3][self.k as usize % 3] } else { 0.0 };
+            let wide = if self.next > 2 && self.next + 3 < lane.len() { [0.0, -1.3, 1.3][self.k as usize % 3] } else { 0.0 };
             let a = toward(lane[self.next - 1], p) + std::f64::consts::FRAC_PI_2;
-            self.walk((p.0 + a.cos() * wide, p.1 + a.sin() * wide), go, t, &free);
+            self.walk((p.0 + a.cos() * wide, p.1 + a.sin() * wide), go, t);
             return;
         }
-        // the other side's base: the Middle shield, then the others, and with none left the fountain
-        let part = [1usize, 0, 2].into_iter().find(|i| stairs[foe][*i] > 0.0);
-        let (p, stand) = match part {
-            // (side by side before the stair)
-            Some(i) => {
-                let (q, (x, y, _)) = (before(foe, i, FOOT + 1.6), AT[foe]);
-                let (a, wide) = (toward((x, y), q) + std::f64::consts::FRAC_PI_2, [0.0, -1.2, 1.2][self.k as usize % 3]);
-                (before(foe, i, FLOOR + 1.0), (q.0 + a.cos() * wide, q.1 + a.sin() * wide))
-            }
-            None => {
-                let a = f64::from(self.k % 7) * 0.4 - 1.2;
-                let (x, y, way) = AT[foe];
-                ((x, y), (x + a.sin() * 7.3, y + way * a.cos() * 7.3))
-            }
-        };
-        if gap(at, stand) <= if kind.flies > 0.0 && part.is_some() { kind.far().min(5.0) } else { 0.9 } {
-            self.f = toward(at, p);
-            self.strike(t, To::Part(part.unwrap_or(3) as u8), p);
-        } else {
-            self.walk(stand, go, t, &free);
+        // the other side's fountain, once their lane has no tower left
+        let (x, y, way) = AT[foe];
+        let a = f64::from(self.k % 7) * 0.4 - 1.2;
+        let stand = (x + a.sin() * 7.3, y + way * a.cos() * 7.3);
+        if gap(at, stand) > if kind.flies > 0.0 { 2.5 } else { 0.9 } {
+            self.walk(stand, go, t);
+        } else if part.is_none() {
+            self.f = toward(at, (x, y));
+            self.strike(t, To::Part(4), (x, y));
         }
     }
     fn strike(&mut self, t: f64, to: To, p: (f64, f64)) {
@@ -490,7 +516,7 @@ impl Creep {
         self.blow = Some((t + k.lands / fast + flight, to, k.own("hit", k.hit, 0.0, 999.0) * (1.0 + 0.05 * self.star)));
     }
     /// So far on the way to a place: straight over open ground, or round what is in the way.
-    fn walk(&mut self, to: (f64, f64), d: f64, t: f64, free: &dyn Fn(usize) -> bool) {
+    fn walk(&mut self, to: (f64, f64), d: f64, t: f64) {
         let at = self.at();
         let l = gap(at, to);
         if l < 0.05 {
@@ -501,8 +527,7 @@ impl Creep {
         let n = (ahead / 0.5).ceil().max(1.0) as usize;
         let straight = (1..=n).all(|i| {
             let u = ahead / l * i as f64 / n as f64;
-            let c = cell(at.0 + (to.0 - at.0) * u, at.1 + (to.1 - at.1) * u);
-            open(c) == 255 && free(c)
+            open(cell(at.0 + (to.0 - at.0) * u, at.1 + (to.1 - at.1) * u)) == 255
         });
         if straight {
             self.path.clear();
@@ -511,12 +536,11 @@ impl Creep {
         }
         let goal = cell(to.0, to.1);
         if (self.path.is_empty() || self.goal != goal) && t >= self.search {
-            self.path = way(cell(at.0, at.1), goal, free);
+            self.path = way(cell(at.0, at.1), goal, &|_| true);
             (self.goal, self.search) = (goal, t + 0.8);
         }
         match self.path.front().copied() {
             None => self.run = false,
-            Some(c) if !free(c) => self.path.clear(),
             Some(c) => {
                 if gap(at, middle(c)) < d.max(0.35) {
                     self.path.pop_front();
@@ -544,7 +568,21 @@ mod tests {
     use crate::draft_war::War;
     use std::time::Duration;
 
-    const WHOLE: [[f64; 3]; 2] = [[1000.0; 3]; 2];
+    const WHOLE: [[f64; 4]; 2] = [[1000.0; 4]; 2];
+    impl Creeps {
+        /// One foot soldier of `side`, there.
+        pub fn put(&mut self, side: u8, at: (f64, f64)) -> u32 {
+            let t = self.t;
+            let c = self.all.iter_mut().find(|c| c.side == side && c.kind == 0 && c.up()).unwrap();
+            (c.from, c.x, c.y, c.hp) = (t - 1.0, at.0, at.1, 1e6);
+            c.k
+        }
+        /// It stays there, whatever is done to it.
+        pub fn hold(&mut self, k: u32, at: (f64, f64)) {
+            let c = self.all.iter_mut().find(|c| c.k == k).unwrap();
+            (c.x, c.y, c.hp) = (at.0, at.1, 1e6);
+        }
+    }
     fn p(k: u32, side: u8, x: f64, y: f64) -> One {
         One { k, side, x, y, alive: true }
     }
@@ -553,42 +591,43 @@ mod tests {
         c: Creeps,
         t: f64,
         t0: Instant,
-        stairs: [[f64; 3]; 2],
+        towers: [[f64; 4]; 2],
     }
     impl Go {
         fn new() -> Go {
-            let mut g = Go { c: Creeps::default(), t: 0.0, t0: Instant::now(), stairs: WHOLE };
+            let mut g = Go { c: Creeps::default(), t: 0.0, t0: Instant::now(), towers: WHOLE };
             g.run(&mut [], 0.1, |_, _, _| ());
             g
         }
-        /// Only side 0's, as if the others' had never come.
+        /// Only side 0's on the left lane, as if the others had never come.
         fn blue() -> Go {
             let mut g = Go::new();
-            g.c.all.retain(|x| x.side == 0);
+            g.c.all.retain(|x| (x.side, x.lane) == (0, 0));
             g.c.waves = 1000; // (no more of them)
             g
         }
         fn run(&mut self, all: &mut [One], secs: f64, mut f: impl FnMut(&mut Creeps, &mut [One], Did)) {
             for _ in 0..(secs * 10.0).round() as usize {
                 self.t += 0.1;
-                let d = self.c.step(all, self.t as u64, &self.stairs, self.t0 + Duration::from_secs_f64(self.t));
+                let d = self.c.step(all, self.t as u64, &self.towers, self.t0 + Duration::from_secs_f64(self.t));
                 f(&mut self.c, all, d);
             }
         }
     }
+    /// How far it is from its lane.
     fn off(c: &Creep) -> f64 {
-        (c.x - winding(c.y)).abs()
+        LANES[usize::from(c.side)][usize::from(c.lane)].windows(2).map(|q| (0..=6).map(|i| gap(c.at(), (q[0].0 + (q[1].0 - q[0].0) * f64::from(i) / 6.0, q[0].1 + (q[1].1 - q[0].1) * f64::from(i) / 6.0))).fold(f64::MAX, f64::min)).fold(f64::MAX, f64::min)
     }
 
     #[test]
-    fn a_wave_is_three_two_and_one_a_side_and_the_next_comes_after_a_minute_and_a_half_stronger() {
+    fn a_wave_is_three_two_and_one_a_side_on_each_lane_and_the_next_comes_after_a_minute_and_a_half_stronger() {
         let mut g = Go::new();
-        let count = |c: &Creeps, side: u8, w: u32| (0..3).map(|k| c.all.iter().filter(|x| x.side == side && x.kind == k && x.wave == w).count()).collect::<Vec<_>>();
-        assert_eq!((count(&g.c, 0, 0), count(&g.c, 1, 0)), (vec![3, 2, 1], vec![3, 2, 1]));
+        let count = |c: &Creeps, side: u8, w: u32| (0..2).flat_map(|l| (0..3).map(move |k| (l, k))).map(|(l, k)| c.all.iter().filter(|x| x.side == side && x.lane == l && x.kind == k && x.wave == w).count()).collect::<Vec<_>>();
+        assert_eq!((count(&g.c, 0, 0), count(&g.c, 1, 0)), (vec![3, 2, 1, 3, 2, 1], vec![3, 2, 1, 3, 2, 1]));
         g.c.step(&[], 89, &WHOLE, g.t0);
         assert_eq!(g.c.waves, 1);
         g.c.step(&[], 90, &WHOLE, g.t0);
-        assert_eq!((g.c.waves, count(&g.c, 0, 1), count(&g.c, 1, 1)), (2, vec![3, 2, 1], vec![3, 2, 1]));
+        assert_eq!((g.c.waves, count(&g.c, 0, 1), count(&g.c, 1, 1)), (2, vec![3, 2, 1, 3, 2, 1], vec![3, 2, 1, 3, 2, 1]));
         let of = |w: u32, k: usize| g.c.all.iter().find(|x| x.wave == w && x.kind == k).unwrap();
         for k in 0..3 {
             assert!(of(1, k).whole() > of(0, k).whole() && of(1, k).taken() < of(0, k).taken());
@@ -601,42 +640,46 @@ mod tests {
     }
 
     #[test]
-    fn the_path_can_be_walked_from_end_to_end() {
-        for side in 0..2u8 {
-            let free = |c: usize| may(side, &WHOLE, c);
-            for q in LANES[usize::from(side)].windows(2) {
+    fn both_lanes_can_be_walked_from_end_to_end_and_every_tower_stands_beside_one() {
+        for (side, lane) in [(0usize, 0usize), (0, 1), (1, 0), (1, 1)] {
+            let l = &LANES[side][lane];
+            for q in l.windows(2) {
                 let (a, b) = (cell(q[0].0, q[0].1), cell(q[1].0, q[1].1));
-                assert!(open(b) != 0 && free(b) && (a == b || (1..30).contains(&way(a, b, &free).len())), "side {side}: no way from {:?} to {:?}", q[0], q[1]);
+                assert!(open(b) != 0 && (a == b || (1..30).contains(&way(a, b, &|_| true).len())), "side {side} lane {lane}: no way from {:?} to {:?}", q[0], q[1]);
+            }
+            for (i, p) in TOWERS[1 - side].iter().enumerate().skip(lane * 2).take(2) {
+                let near = l.iter().map(|q| gap(*q, *p)).fold(f64::MAX, f64::min);
+                // (the foot soldiers see eight squares: it is in their way, and not on it)
+                assert!((2.5..7.6).contains(&near), "tower {i}: {near:.1} from lane {lane}");
             }
         }
     }
 
     #[test]
-    fn they_keep_to_the_path_and_take_the_shields_one_after_another_then_the_fountain() {
-        let mut g = Go::blue();
-        let (mut on, mut far, mut struck) = (0, 0.0f64, 0.0);
-        g.run(&mut [], 170.0, |c, _, d| {
-            for x in c.all.iter().filter(|x| x.from <= c.t && x.y < 110.0 && x.y > -50.0) {
-                on += 1;
-                far = far.max(off(x));
+    fn they_keep_to_their_lane_and_take_its_towers_one_after_another_then_the_fountain() {
+        for lane in 0..2u8 {
+            let mut g = Go::new();
+            g.c.all.retain(|x| (x.side, x.lane) == (0, lane));
+            g.c.waves = 1000;
+            let (mut on, mut far, mut struck, l) = (0, 0.0f64, 0.0, usize::from(lane) * 2);
+            g.run(&mut [], 150.0, |c, _, d| {
+                for x in c.all.iter().filter(|x| x.from <= c.t && x.y < 110.0 && next(&WHOLE[1], usize::from(lane)).is_some_and(|i| gap(TOWERS[1][i], x.at()) > 12.0)) {
+                    on += 1;
+                    far = far.max(off(x));
+                }
+                for (side, part, d) in d.base {
+                    assert_eq!((side, usize::from(part)), (0, l), "the outer tower of their own lane first");
+                    struck += d;
+                }
+            });
+            assert!(on > 1000 && far < 3.2, "{on} looks, {far:.1} squares from its middle at most");
+            assert!(struck > 100.0, "{struck:.0} off the tower");
+            for (down, then) in [(l, l + 1), (l + 1, 4)] {
+                g.towers[1][down] = 0.0;
+                let mut hit = 0.0;
+                g.run(&mut [], 60.0, |_, _, d| hit += d.base.iter().filter(|b| usize::from(b.1) == then).map(|b| b.2).sum::<f64>());
+                assert!(hit > 30.0, "lane {lane}: {then} after {down}: {hit:.0}");
             }
-            for (side, part, d) in d.base {
-                assert_eq!((side, part), (0, 1), "the Middle stairs first");
-                struck += d;
-            }
-        });
-        assert!(on > 1000 && far < 3.2, "{on} looks, {far:.1} squares from its middle at most");
-        assert!(struck > 100.0 && g.c.all.iter().filter(|c| c.wave == 0).count() == 6, "{struck:.0} off the shield");
-        for part in [1usize, 0, 2] {
-            g.stairs[1][part] = 0.0;
-            let next = match part {
-                1 => 0,
-                0 => 2,
-                _ => 3,
-            };
-            let mut hit = 0.0;
-            g.run(&mut [], 40.0, |_, _, d| hit += d.base.iter().filter(|b| b.1 == next).map(|b| b.2).sum::<f64>());
-            assert!(hit > 30.0, "part {next} after part {part}: {hit:.0}");
         }
     }
 
@@ -651,8 +694,8 @@ mod tests {
             }
             assert!(d.hurt.is_empty());
         });
-        assert!((25.0..70.0).contains(&first), "they meet after {first:.0} seconds");
-        assert!(beaten.len() >= 5 && beaten.iter().all(|y| (0.0..60.0).contains(y)), "{beaten:?}");
+        assert!((25.0..75.0).contains(&first), "they meet after {first:.0} seconds");
+        assert!(beaten.len() >= 8 && beaten.iter().all(|y| (-12.0..68.0).contains(y)), "{beaten:?}");
     }
 
     #[test]

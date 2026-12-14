@@ -1,24 +1,29 @@
 //! Vault War's war for the bases (the owner, 13 Dec 2026): each side has a base at its end of the map (static/draft-bases.js),
-//! closed off by a shield on each of its three stairs, with a fountain in the middle. "The fountains in the middle should have a
-//! health bar of 2000 and they dont heal. If zero health, the winning team is the one who manage to keep their base alive";
-//! "each stair has 1000 health bar and does not heal"; "once the shield effect is broken, enemy can enter your base"; "enemy cant hit
-//! the fountain outside the base"; "the power sends powerful attack to the enemy one at a time. The enemy who touches the base first. If
-//! that enemy went out, it will then proceed to target the enemy who touched the base 2nd".
+//! with a fountain in the middle. "The fountains in the middle should have a health bar of 2000 and they dont heal. If zero health,
+//! the winning team is the one who manage to keep their base alive"; "enemy cant hit the fountain outside the base"; "the power sends
+//! powerful attack to the enemy one at a time. The enemy who touches the base first. If that enemy went out, it will then proceed to
+//! target the enemy who touched the base 2nd".
+//! Since 15 Dec 2026 ("We will remove the protection shield on the stairs. We will add 2 towers along each lane ... Assign like area where
+//! towers start attacking") each side has four towers, two on each of the map's two lanes (src/draft_plan.rs). One strikes whoever of the
+//! other side comes near: creeps first, unless somebody there has just struck one of its own side. The fountain can be hurt once both
+//! towers of one lane are down.
 //!
 //! One `War` is kept for each battle, only while somebody is in it (src/draft_live.rs). The page shows it: static/draft-war.js.
 //! In the casual game whoever comes in goes to the smaller of the two teams (src/draft_live.rs, camp).
 
+use crate::draft_plan::TOWERS;
 use crate::draft_tune as tune;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
-pub const STAIR: f64 = 1000.0;
+/// A lane's outer tower, and the one by the base.
+pub const TOWER: [f64; 2] = [1000.0, 1500.0];
 pub const FOUNTAIN: f64 = 2000.0;
 /// The bases' middles on the map, and which way their front looks along it (as in static/draft-bases.js): side 0 blue, side 1 dark.
 pub const AT: [(f64, f64, f64); 2] = [(28.0, 147.0, -1.0), (28.0, -91.0, 1.0)];
 /// The stairs, left, middle and right as whoever comes from the field sees them: from which angle to which (degrees).
-pub const STAIRS: [[(f64, f64); 3]; 2] = [[(173.0, 200.0), (229.5, 256.5), (283.5, 310.5)], [(223.8, 254.0), (288.0, 321.4), (350.8, 373.5)]];
+pub const STAIRS: [[(f64, f64); 3]; 2] = [[(166.5, 206.5), (223.0, 263.0), (277.0, 317.0)], [(219.0, 259.0), (284.7, 324.7), (342.0, 382.0)]];
 /// How far from the middle the floor goes, and the stairs.
 pub const FLOOR: f64 = 12.7;
 pub const FOOT: f64 = 17.0;
@@ -31,6 +36,21 @@ const FLIGHT: Duration = Duration::from_millis(520);
 const BLOW: f64 = 15.0;
 const BLOW_MORE: f64 = 1.0;
 const BLOW_MOST: f64 = 35.0;
+/// A tower: how far it strikes (metres), how often (seconds), how long its light is on its way; how hard on a player, so much more with every minute, at most; so much harder (%) with each
+/// blow on the same player, at most; how hard on a creep.
+const FAR: f64 = 19.0;
+const SHOT: f64 = 1.5;
+const LANDS: Duration = Duration::from_millis(700);
+const HIT: f64 = 12.0;
+const HIT_MORE: f64 = 0.8;
+const HIT_MOST: f64 = 28.0;
+const HEAT: f64 = 25.0;
+const HEAT_MOST: f64 = 100.0;
+const ON_CREEP: f64 = 20.0;
+/// Whoever strikes one of a tower's side near it is what it goes for, this long after.
+const ANGRY: Duration = Duration::from_millis(2500);
+/// A map square in metres.
+const METRE: f64 = 1.36;
 /// Whoever hurt somebody this short a time before they fell had a part in it (the owner, 14 Dec 2026: "Only count to the opposing teams kill count if they contributed a damage within 5 secs").
 const PART: Duration = Duration::from_secs(5);
 fn part() -> Duration {
@@ -50,9 +70,21 @@ const ALONE: Duration = Duration::from_secs(15);
 /// The casual game's war begins again this long after it was won.
 const AGAIN: Duration = Duration::from_secs(16);
 
-/// What the admins set instead (src/draft_tune.rs): a stair's shield and a fountain whole, the power's blow, how often it comes.
-fn whole() -> [f64; 2] {
-    [tune::within("base.stair", STAIR, 1.0, 1e6), tune::within("base.fountain", FOUNTAIN, 1.0, 1e6)]
+/// What the admins set instead (src/draft_tune.rs): an outer tower, one by the base and a fountain whole, the power's blow, how often it comes.
+fn whole() -> [f64; 3] {
+    [tune::within("tower.outer", TOWER[0], 1.0, 1e6), tune::within("tower.inner", TOWER[1], 1.0, 1e6), tune::within("base.fountain", FOUNTAIN, 1.0, 1e6)]
+}
+/// How far a tower strikes, in map squares.
+pub fn far() -> f64 {
+    tune::within("tower.far", FAR, 1.0, 100.0) / METRE
+}
+/// A base whose fountain can be hurt: both towers of one lane are down.
+pub fn laid_open(t: &[f64; 4]) -> bool {
+    t[0].max(t[1]) <= 0.0 || t[2].max(t[3]) <= 0.0
+}
+/// Which of a side's towers on a lane is the next to fall: the outer one, then the one by the base.
+pub fn next(t: &[f64; 4], lane: usize) -> Option<usize> {
+    [lane * 2, lane * 2 + 1].into_iter().find(|i| t[*i] > 0.0)
 }
 fn blow(secs: u64) -> f64 {
     let own = tune::get("base.blow", BLOW);
@@ -81,13 +113,28 @@ pub struct Count {
     pub dealt: f64,
 }
 
+/// A tower as it looks out: whom it is after, how many blows it has sent at them, when the next may leave, and who has made it angry, till when.
+#[derive(Default, Clone, Copy)]
+struct Watch {
+    on: u32,
+    n: u32,
+    ready: Option<Instant>,
+    angry: Option<(u32, Instant)>,
+}
+
 pub struct War {
-    /// What a shield and a fountain have when nothing has struck them yet.
-    full: [f64; 2],
-    pub stairs: [[f64; 3]; 2],
+    /// What an outer tower, one by the base and a fountain have when nothing has struck them yet.
+    full: [f64; 3],
+    /// Each side's: the left lane's outer one and the one by the base, then the right lane's.
+    pub towers: [[f64; 4]; 2],
+    watch: [[Watch; 4]; 2],
+    /// Their lights on the way: whose, which one's, to whom, when they are there, how hard; and the last ones, for the pages.
+    lights: Vec<(u8, u8, u32, Instant, f64)>,
+    sent: VecDeque<(u32, u8, u8, u32)>,
+    light: u32,
     pub fountain: [f64; 2],
-    /// How many blows each has had (the three stairs, then the fountain), and whose the last was: so that everybody sees them land.
-    blows: [[(u32, u32); 4]; 2],
+    /// How many blows each has had (the four towers, then the fountain), and whose the last was: so that everybody sees them land.
+    blows: [[(u32, u32); 5]; 2],
     /// Who is in an enemy base, in the order they touched it.
     order: [Vec<u32>; 2],
     ready: [Option<Instant>; 2],
@@ -141,6 +188,12 @@ pub fn seen(base: usize, x: f64, y: f64) -> (f64, f64) {
     (dx.hypot(dy), dy.atan2(dx).to_degrees().rem_euclid(360.0))
 }
 
+/// How far it is to one of a side's towers.
+pub fn to_tower(side: usize, i: usize, x: f64, y: f64) -> f64 {
+    let (tx, ty) = TOWERS[side][i];
+    (x - tx).hypot(y - ty)
+}
+
 /// Which of a base's stairs this is on, if any.
 pub fn stair(base: usize, x: f64, y: f64) -> Option<usize> {
     let (r, a) = seen(base, x, y);
@@ -159,9 +212,13 @@ impl War {
         let full = whole();
         War {
             full,
-            stairs: [[full[0]; 3]; 2],
-            fountain: [full[1]; 2],
-            blows: [[(0, 0); 4]; 2],
+            towers: [[full[0], full[1], full[0], full[1]]; 2],
+            watch: Default::default(),
+            lights: Vec::new(),
+            sent: VecDeque::new(),
+            light: 0,
+            fountain: [full[2]; 2],
+            blows: [[(0, 0); 5]; 2],
             order: [Vec::new(), Vec::new()],
             ready: [None, None],
             flying: Vec::new(),
@@ -192,21 +249,21 @@ impl War {
         }
     }
 
-    /// `by` strikes part `part` of the other side's base: a stair (0 to 2) or the fountain (3).
+    /// `by` strikes part `part` of what the other side has: a tower (0 to 3) or the fountain (4).
     pub fn strike(&mut self, by: &One, part: u8, d: f64, now: Instant) {
         let (b, i) = (usize::from(1 - by.side.min(1)), usize::from(part));
-        if !self.bases || self.won.is_some() || !by.alive || d <= 0.0 || seen(b, by.x, by.y).0 > REACH {
+        if !self.bases || self.won.is_some() || !by.alive || d <= 0.0 {
             return;
         }
-        if i < 3 {
-            if self.stairs[b][i] <= 0.0 {
+        if i < 4 {
+            if self.towers[b][i] <= 0.0 || to_tower(b, i, by.x, by.y) > REACH {
                 return;
             }
-            self.stairs[b][i] = (self.stairs[b][i] - d).max(0.0);
-            if self.stairs[b][i] <= 0.0 {
-                self.shop.shield(by.k);
+            self.towers[b][i] = (self.towers[b][i] - d).max(0.0);
+            if self.towers[b][i] <= 0.0 {
+                self.shop.tower(by.k);
             }
-        } else if i == 3 && inside(b, by.x, by.y) {
+        } else if i == 4 && inside(b, by.x, by.y) && laid_open(&self.towers[b]) {
             self.fountain[b] = (self.fountain[b] - d).max(0.0);
             if self.fountain[b] <= 0.0 {
                 self.won = Some((by.side.min(1), now));
@@ -245,27 +302,107 @@ impl War {
             return Vec::new();
         }
         self.there = all.to_vec();
-        let did = self.creeps.step(all, self.levels.secs(now), &self.stairs, now);
+        let did = self.creeps.step(all, self.levels.secs(now), &self.towers, now);
         for (side, kind, more, at) in did.beaten {
             let near = self.near(1 - side.min(1), at, None);
             self.shop.creep(&near, None, kind, more);
         }
         for (side, part, d) in did.base {
-            let (b, i) = (usize::from(1 - side.min(1)), usize::from(part).min(3));
-            let left = if i < 3 { &mut self.stairs[b][i] } else { &mut self.fountain[b] };
+            let (b, i) = (usize::from(1 - side.min(1)), usize::from(part).min(4));
+            let left = if i < 4 { &mut self.towers[b][i] } else { &mut self.fountain[b] };
             if *left <= 0.0 {
                 continue;
             }
             *left = (*left - d).max(0.0);
             let w = &mut self.blows[b][i];
             *w = (w.0.wrapping_add(1), 0);
-            if i == 3 && self.fountain[b] <= 0.0 {
+            if i == 4 && self.fountain[b] <= 0.0 {
                 self.won = Some((side.min(1), now));
                 self.flying.clear();
             }
         }
-        // (what they carry against basic attacks helps against creeps too)
-        did.hurt.into_iter().map(|(k, d)| (k, d * crate::draft_shop::Shop::through(self.shop.stats(k).def))).collect()
+        // (what they carry against basic attacks helps against creeps and towers too)
+        let hurt: Vec<(u32, f64)> = did.hurt.into_iter().chain(self.guard(all, now)).collect();
+        hurt.into_iter().map(|(k, d)| (k, d * crate::draft_shop::Shop::through(self.shop.stats(k).def))).collect()
+    }
+
+    /// The towers go on a moment: each strikes whoever of the other side is near it. Gives the players struck, and how hard.
+    fn guard(&mut self, all: &[One], now: Instant) -> Vec<(u32, f64)> {
+        let far = far();
+        let creeps: Vec<(u32, u8, (f64, f64))> = self.creeps.bodies().map(|c| (c.0, c.1, (c.2, c.3))).collect();
+        let mut hit = Vec::new();
+        // what was on its way lands, whether its tower still stands or not
+        let (land, fly): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lights).into_iter().partition(|l| now >= l.3);
+        self.lights = fly;
+        for (b, _, k, _, d) in land {
+            if crate::draft_creep::is(k) {
+                if let Some((side, kind, more, at)) = self.creeps.burnt(k, d) {
+                    let near = self.near(1 - side.min(1), at, None);
+                    self.shop.creep(&near, None, kind, more);
+                }
+            } else if all.iter().any(|o| o.k == k && o.alive && o.side != b) {
+                self.burnt.insert(k, now);
+                hit.push((k, d));
+            }
+        }
+        let secs = self.levels.secs(now);
+        for b in 0..2usize {
+            for i in 0..4 {
+                let mut w = self.watch[b][i];
+                if self.towers[b][i] <= 0.0 {
+                    self.watch[b][i] = Watch::default();
+                    continue;
+                }
+                let dist = |x: f64, y: f64| to_tower(b, i, x, y);
+                let people: Vec<&One> = all.iter().filter(|o| usize::from(o.side) != b && o.alive && dist(o.x, o.y) <= far).collect();
+                let wave: Vec<_> = creeps.iter().filter(|c| usize::from(c.1) != b && dist(c.2 .0, c.2 .1) <= far).collect();
+                // somebody there has just struck one of this side who is there too
+                let own = |k: u32| all.iter().any(|o| o.k == k && usize::from(o.side) == b && dist(o.x, o.y) <= far + 6.0);
+                let fresh = |p: &&&One| self.hurts.iter().any(|(who, l)| own(*who) && l.iter().any(|x| x.0 == p.k && now.saturating_duration_since(x.1) < Duration::from_millis(400)));
+                if let Some(p) = people.iter().find(fresh) {
+                    w.angry = Some((p.k, now + ANGRY));
+                }
+                let there = |k: u32| people.iter().any(|p| p.k == k);
+                let nearest = |l: &mut dyn Iterator<Item = (u32, f64)>| l.min_by(|p, q| p.1.total_cmp(&q.1)).map(|p| p.0);
+                let on = match w.angry.filter(|a| now < a.1 && there(a.0)) {
+                    Some(a) => Some(a.0),
+                    None if wave.iter().any(|c| c.0 == w.on) => Some(w.on),
+                    None => nearest(&mut wave.iter().map(|c| (c.0, dist(c.2 .0, c.2 .1)))).or_else(|| if there(w.on) { Some(w.on) } else { nearest(&mut people.iter().map(|p| (p.k, dist(p.x, p.y)))) }),
+                };
+                match on {
+                    None => (w.on, w.n, w.ready) = (0, 0, None),
+                    Some(k) => {
+                        if k != w.on {
+                            (w.on, w.n) = (k, 0);
+                        }
+                        // (a moment to see who it is before the first)
+                        if now >= *w.ready.get_or_insert(now + Duration::from_millis(400)) {
+                            w.ready = Some(now + Duration::from_secs_f64(tune::within("tower.every", SHOT, 0.2, 600.0)));
+                            let d = if crate::draft_creep::is(k) {
+                                tune::get("tower.creep", ON_CREEP)
+                            } else {
+                                let own = tune::get("tower.hit", HIT);
+                                let base = own.max((own + tune::get("tower.hitmore", HIT_MORE) * (secs / 60) as f64).min(tune::get("tower.hitmost", HIT_MOST)));
+                                base * (1.0 + (tune::get("tower.heat", HEAT) * f64::from(w.n)).min(tune::get("tower.heatmost", HEAT_MOST)) / 100.0)
+                            };
+                            w.n += 1;
+                            self.light = self.light.wrapping_add(1);
+                            self.sent.push_back((self.light, b as u8, i as u8, k));
+                            while self.sent.len() > 16 {
+                                self.sent.pop_front();
+                            }
+                            self.lights.push((b as u8, i as u8, k, now + LANDS, d));
+                        }
+                    }
+                }
+                self.watch[b][i] = w;
+            }
+        }
+        hit
+    }
+    /// Whom each tower is after (0: nobody): the left lane's two, then the right lane's.
+    pub fn after(&self) -> [[u32; 4]; 2] {
+        self.watch.map(|l| l.map(|w| w.on))
     }
 
     /// `side` gives up, or there is nobody left in it: the other one has won.
@@ -417,9 +554,11 @@ impl War {
         // the admins have just made them stronger or weaker: what is left of each goes with it
         let full = whole();
         if full != self.full {
-            let k = [full[0] / self.full[0], full[1] / self.full[1]];
-            self.stairs.iter_mut().flatten().for_each(|s| *s *= k[0]);
-            self.fountain.iter_mut().for_each(|f| *f *= k[1]);
+            let k = [full[0] / self.full[0], full[1] / self.full[1], full[2] / self.full[2]];
+            for t in &mut self.towers {
+                t.iter_mut().enumerate().for_each(|(i, v)| *v *= k[i % 2]);
+            }
+            self.fountain.iter_mut().for_each(|f| *f *= k[2]);
             self.full = full;
         }
         if self.won.is_none() {
@@ -486,7 +625,7 @@ impl War {
         let r = |v: f64| (v * 10.0).round() / 10.0;
         let aim: Vec<Option<u32>> = self.order.iter().map(|l| l.first().copied()).collect();
         json!({
-            "st": self.stairs.map(|s| s.map(r)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": self.shots, "aim": aim,
+            "tw": self.towers.map(|s| s.map(r)), "ta": self.after(), "ts": self.sent, "tf": far(), "open": self.towers.map(|t| laid_open(&t)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": self.shots, "aim": aim,
             "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score, "more": self.behind()
         })
     }
@@ -546,34 +685,108 @@ mod tests {
         assert_eq!((w.counts[&1].kills, w.counts.get(&2).map_or(0, |c| c.assists)), (1, 0));
     }
 
+    /// On the map, so far from one of a side's towers, towards the map's middle.
+    fn by(side: usize, i: usize, far: f64) -> (f64, f64) {
+        let (x, y) = TOWERS[side][i];
+        let l = (28.0 - x).hypot(28.0 - y);
+        (x + (28.0 - x) / l * far, y + (28.0 - y) / l * far)
+    }
+
     #[test]
-    fn stairs_first_then_the_fountain_and_nothing_heals() {
+    fn both_towers_of_a_lane_first_then_the_fountain_and_nothing_heals() {
         let t = Instant::now();
         let mut w = War::new(0, true);
-        let out = one(1, 0, spot(1, 18.0, 239.0));
+        let out = one(1, 0, by(1, 0, 18.0));
         for _ in 0..19 {
             w.strike(&out, 0, 50.0, t);
         }
-        assert_eq!(w.stairs[1], [50.0, STAIR, STAIR]);
+        assert_eq!(w.towers[1], [50.0, 1500.0, 1000.0, 1500.0]);
         w.step(std::slice::from_ref(&out), false, t + Duration::from_secs(60));
-        assert_eq!(w.stairs[1][0], 50.0);
-        // from outside the fountain can't be hurt; from the floor it can
-        w.strike(&out, 3, 50.0, t);
-        assert_eq!(w.fountain, [FOUNTAIN; 2]);
+        assert_eq!(w.towers[1][0], 50.0);
+        // (too far from the other lane's)
+        w.strike(&out, 2, 50.0, t);
+        assert_eq!(w.towers[1][2], 1000.0);
+        // the fountain can't be hurt while every lane still has a tower: not even from the base's floor
         let within = one(1, 0, spot(1, 8.0, 270.0));
+        w.strike(&within, 4, 50.0, t);
+        w.strike(&out, 0, 50.0, t);
+        (w.strike(&one(1, 0, by(1, 3, 9.0)), 3, 9999.0, t), w.strike(&within, 4, 50.0, t));
+        assert!(w.fountain == [FOUNTAIN; 2] && !laid_open(&w.towers[1]), "one tower of each lane: still shut");
+        w.strike(&one(1, 0, by(1, 1, 9.0)), 1, 9999.0, t);
+        assert!(laid_open(&w.towers[1]) && !laid_open(&w.towers[0]));
+        // from outside the base still not; from its floor it can
+        w.strike(&one(1, 0, spot(1, 18.0, 270.0)), 4, 50.0, t);
+        assert_eq!(w.fountain, [FOUNTAIN; 2]);
         for _ in 0..40 {
             assert!(w.won.is_none());
-            w.strike(&within, 3, 50.0, t);
+            w.strike(&within, 4, 50.0, t);
         }
         assert_eq!((w.fountain, w.won.map(|x| x.0)), ([FOUNTAIN, 0.0], Some(0)));
         // over: nothing more is hurt
-        w.strike(&one(2, 1, spot(0, 18.0, 243.0)), 1, 50.0, t);
-        assert_eq!(w.stairs[0], [STAIR; 3]);
+        w.strike(&one(2, 1, by(0, 0, 9.0)), 0, 50.0, t);
+        assert_eq!(w.towers[0], [1000.0, 1500.0, 1000.0, 1500.0]);
         // a custom match stays won; the casual one begins again
         w.step(&[], false, t + Duration::from_secs(99));
         assert!(w.won.is_some());
         w.step(&[], true, t + Duration::from_secs(99));
         assert!(w.won.is_none() && w.round == 1 && w.fountain == [FOUNTAIN; 2]);
+    }
+
+    /// What a side's tower does to whoever is near it, for so long.
+    fn watched(w: &mut War, all: &mut Vec<One>, from: &mut u64, t: Instant, secs: f64, mut f: impl FnMut(&mut War, Instant)) -> Vec<(u32, f64)> {
+        let mut got = Vec::new();
+        for _ in 0..(secs * 10.0) as usize {
+            *from += 100;
+            let now = t + Duration::from_millis(*from);
+            f(w, now);
+            got.extend(w.step(all, false, now));
+            got.extend(w.creeps(all, now));
+        }
+        got
+    }
+
+    #[test]
+    fn a_tower_strikes_whoever_comes_near_harder_each_time_and_lets_them_go() {
+        let (t, mut ms) = (Instant::now(), 0);
+        let mut w = War::new(0, true);
+        let mut all = vec![one(1, 0, by(1, 0, far() - 1.0)), one(2, 0, by(1, 0, far() + 1.5)), one(3, 1, by(1, 0, 5.0))];
+        let got = watched(&mut w, &mut all, &mut ms, t, 8.0, |_, _| ());
+        assert!(got.iter().all(|g| g.0 == 1) && (4..=6).contains(&got.len()), "only the enemy within its reach: {got:?}");
+        assert!(got.windows(2).all(|g| g[1].1 >= g[0].1) && got[0].1 == HIT && (got.last().unwrap().1 - HIT * 2.0).abs() < 1e-6, "{got:?}");
+        assert_eq!(w.after()[1], [1, 0, 0, 0]);
+        // out of its reach: let go, and the next one begins as before
+        (all[0].x, all[0].y) = by(1, 0, 40.0);
+        watched(&mut w, &mut all, &mut ms, t, 2.0, |_, _| ());
+        assert!(watched(&mut w, &mut all, &mut ms, t, 4.0, |_, _| ()).is_empty());
+        (all[0].x, all[0].y) = by(1, 0, 6.0);
+        let got = watched(&mut w, &mut all, &mut ms, t, 1.5, |_, _| ());
+        assert_eq!(got.iter().map(|g| g.1).collect::<Vec<_>>(), [HIT]);
+        // a tower that is down does nothing; and whoever falls near one is the other side's kill
+        all[0].alive = false;
+        watched(&mut w, &mut all, &mut ms, t, 0.2, |_, _| ());
+        assert_eq!(w.score, [0, 1]);
+        all[0].alive = true;
+        w.towers[1][0] = 0.0;
+        watched(&mut w, &mut all, &mut ms, t, 1.0, |_, _| ());
+        assert!(watched(&mut w, &mut all, &mut ms, t, 5.0, |_, _| ()).is_empty());
+    }
+
+    #[test]
+    fn a_tower_takes_creeps_first_unless_somebody_strikes_its_own() {
+        let (t, mut ms) = (Instant::now(), 0);
+        let mut w = War::new(0, true);
+        let mut all = vec![one(1, 0, by(1, 0, 8.0)), one(3, 1, by(1, 0, 4.0))];
+        watched(&mut w, &mut all, &mut ms, t, 0.2, |_, _| ());
+        let c = w.creeps.put(0, by(1, 0, 9.0));
+        let hold = |w: &mut War, _: Instant| w.creeps.hold(c, by(1, 0, 9.0));
+        let got = watched(&mut w, &mut all, &mut ms, t, 2.5, hold);
+        assert!(got.iter().all(|g| g.0 == 3) && w.after()[1][0] == c, "the creep, and nobody else is hurt by it: {got:?}");
+        // player 1 strikes player 3 under their tower: now it is after them
+        let got = watched(&mut w, &mut all, &mut ms, t, 3.0, |w, now| { hold(w, now); w.hurt(1, 3, 1.0, now) });
+        assert!(got.iter().any(|g| g.0 == 1) && w.after()[1][0] == 1, "{got:?}");
+        // they stop: the creep's turn again
+        watched(&mut w, &mut all, &mut ms, t, 4.0, hold);
+        assert_eq!(w.after()[1][0], c);
     }
 
     #[test]

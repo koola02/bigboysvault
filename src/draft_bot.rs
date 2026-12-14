@@ -3,7 +3,8 @@
 //!
 //! Whoever makes a match puts them in an empty place, one at a time. The server plays them, so that everybody sees the same: they are players like the
 //! others in src/draft_live.rs, known by their number (`AI` and up). They run round rocks and up the stairs by src/draft_walk.bin (made by
-//! tests/browser/walkmap.mjs), fight whoever is near, take the enemy's stairs and fountain, and go home to heal when they are badly hurt.
+//! tests/browser/walkmap.mjs), fight whoever is near, go along one of the two lanes with
+//! their side's creeps to take the enemy's towers and then the fountain, and go home to heal when they are badly hurt. Under an enemy tower they wait for creeps to go first.
 //!
 //! How they fight (the owner, the same day: "Ai players dont use all their attacks ... Deep dive on how realistic players use all their attack necessary
 //! and accordingly. Example their team fight: Yuna uses her heal to the lowest health in her team"): each has the basic attack, the second and the super of
@@ -16,7 +17,9 @@ use crate::draft_bot_shades::{Shadow, ALONE, GREAT, MONK, SPEAR, TOGETHER, WARLO
 use crate::draft_live::Live;
 use crate::draft_shop::{fx, spell, Stats, SHIELDED, VENGEFUL};
 use crate::draft_tune as tune;
-use crate::draft_war::{seen, stair, AT, FLOOR, FOOT, STAIRS};
+use crate::draft_creep::LANES;
+use crate::draft_plan::TOWERS;
+use crate::draft_war::{far as reach_of_tower, laid_open, next, seen, to_tower, AT, FLOOR, FOOT};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -39,8 +42,8 @@ const AWAY: Duration = Duration::from_secs(10);
 const SEE: f64 = 17.0;
 const HELP: f64 = 32.0;
 const WEAK: f64 = 28.0;
-/// Their blows on a base, beside those on people: many of them shouldn't win it by themselves.
-const ON_BASE: f64 = 0.8;
+/// Their blows on a tower or a fountain, beside those on people.
+const ON_BASE: f64 = 1.0;
 /// How long a skill takes to come back, once it is over (static/draft-game.js AGAIN, RELOAD).
 const AGAIN: f64 = 15.0;
 const RELOAD: f64 = 20.0;
@@ -266,14 +269,16 @@ pub struct Out {
     pub fates: Vec<(u32, f64, Fate)>,
 }
 
-/// What it stands in: its number and side, everybody there and their shadows, the stairs' shields, whether there are sides at all, and whether the battle is on.
+/// What it stands in: its number and side, everybody there and their shadows, the towers, whether there are sides at all, and whether the battle is on.
 #[derive(Clone, Copy)]
 pub struct Scene<'a> {
     pub k: u32,
     pub side: u8,
     pub all: &'a [Body],
     pub dark: &'a [Dark],
-    pub stairs: [[f64; 3]; 2],
+    /// What is left of the towers, and whom each is after.
+    pub towers: [[f64; 4]; 2],
+    pub aims: [[u32; 4]; 2],
     pub sides: bool,
     pub fight: bool,
     /// Its level's: how much every stat of its is above or below its own (src/draft_level.rs: the first level is three below).
@@ -379,6 +384,8 @@ pub struct Brain {
     /// Whom it is after, and when it looks round again.
     after: Option<Ref>,
     look: f64,
+    /// It has begun to go home by Recall, then: five seconds on the spot, as a person's (static/draft-war.js GOING).
+    recall: Option<f64>,
     /// When it next thinks about a skill.
     think: f64,
     doing: Option<Doing>,
@@ -433,20 +440,6 @@ pub(crate) fn clear(a: (f64, f64), b: (f64, f64)) -> bool {
         let u = i as f64 / n as f64;
         high(a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u) < from + (to - from) * u
     })
-}
-
-/// May somebody of `side` stand there? Not in the other side's base but by a stair whose shield is broken.
-pub(crate) fn may(side: u8, stairs: &[[f64; 3]; 2], c: usize) -> bool {
-    let (b, (x, y)) = (usize::from(1 - side.min(1)), middle(c));
-    let (r, _) = seen(b, x, y);
-    if r > FOOT + 0.8 {
-        return true;
-    }
-    if r < FLOOR {
-        return stairs[b].iter().any(|s| *s <= 0.0);
-    }
-    // (the squares beside a stair count as it: nobody cuts a corner through a shield)
-    [-0.7, 0.0, 0.7].iter().all(|d| stair(b, x + d, y).is_none_or(|i| stairs[b][i] <= 0.0))
 }
 
 /// The shortest way from one square to another, without the first. Empty: there is none.
@@ -571,8 +564,32 @@ struct Now<'a> {
     go: f64,
     dt: f64,
     free: &'a dyn Fn(usize) -> bool,
+    towers: [[f64; 4]; 2],
+    aims: [[u32; 4]; 2],
+    /// Its own side's creeps, the enemy's, and how far a tower strikes.
+    wave: &'a [(f64, f64)],
+    theirs: &'a [(f64, f64)],
+    tower: f64,
+    hp: f64,
 }
 impl Now<'_> {
+    /// The enemy's standing tower whose reach this place is in, if any.
+    fn under(&self, p: (f64, f64)) -> Option<usize> {
+        let b = usize::from(1 - self.side);
+        (0..4).filter(|_| self.sides).find(|i| self.towers[b][*i] > 0.0 && to_tower(b, *i, p.0, p.1) < self.tower + 0.6)
+    }
+    /// Is this the moment to go at that tower? There are creeps of this side before it and it is after somebody else; or nobody is there to keep it, and it is whole enough
+    /// (with somebody of its side beside it, a little less will do) to stand a few of its blows.
+    fn covered(&self, i: usize) -> bool {
+        let b = usize::from(1 - self.side);
+        let near = |p: (f64, f64)| to_tower(b, i, p.0, p.1) < self.tower - 0.5;
+        if self.aims[b][i] != self.k && self.wave.iter().any(|c| near(*c)) {
+            return true;
+        }
+        let kept = self.foes.iter().filter(|f| f.person() && to_tower(b, i, f.m.x, f.m.y) < self.tower + 6.0).count();
+        let with = self.mates.iter().filter(|m| m.hp > 50.0 && to_tower(b, i, m.x, m.y) < self.tower + 4.0).count();
+        with + 1 > kept && self.hp > if with > 0 { 50.0 } else { 62.0 } && (kept == 0 || with > kept)
+    }
     fn foe(&self, r: Ref) -> Option<&Foe> {
         self.foes.iter().find(|f| f.m.who == r)
     }
@@ -635,6 +652,7 @@ impl Brain {
             after: None,
             look: 0.0,
             think: 0.0,
+            recall: None,
             doing: None,
             cat: None,
             grown: 0.0,
@@ -800,7 +818,7 @@ impl Brain {
     /// A moment goes by.
     pub fn step(&mut self, me: &mut Live, s: &Scene, told: &Told, now: Instant) -> Out {
         let mut out = Out::default();
-        let (k, side, stairs, sides) = (s.k, s.side.min(1), s.stairs, s.sides);
+        let (k, side, towers, sides) = (s.k, s.side.min(1), s.towers, s.sides);
         let kit = kit(&me.c);
         let dt = self.last.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64()).min(0.4);
         self.last = Some(now);
@@ -930,10 +948,10 @@ impl Brain {
             }
             return out;
         }
-        let free = move |c: usize| !sides || may(side, &stairs, c);
+        let free = |_: usize| true;
         let foe = usize::from(1 - side);
-        let inside = stairs[foe].iter().any(|s| *s <= 0.0);
-        // whoever is safe in their own base, its stairs still shut, is let be
+        let inside = laid_open(&towers[foe]);
+        // whoever is safe in their own base, its fountain still shut off, is let be
         let there = |x: f64, y: f64| !sides || inside || seen(foe, x, y).0 > FOOT;
         let moved = &self.moved;
         let speed = |k: u32| moved.iter().find(|m| m.0 == k).map_or((0.0, 0.0), |m| (m.3, m.4));
@@ -949,7 +967,9 @@ impl Brain {
                 .filter(|o| o.by != k && o.hp > 0.0 && (!sides || o.side != side) && there(o.x, o.y))
                 .map(|o| Foe { m: Mark { who: Ref::S(o.by, o.kind), x: o.x, y: o.y, left: o.hp }, v: (0.0, 0.0), held: false }),
         );
-        let mates: Vec<Body> = s.all.iter().filter(|o| sides && o.k != k && o.side == side && o.alive).copied().collect();
+        let mates: Vec<Body> = s.all.iter().filter(|o| sides && o.k != k && o.side == side && o.alive && !crate::draft_creep::is(o.k)).copied().collect();
+        let creeps = |own: bool| s.all.iter().filter(|o| crate::draft_creep::is(o.k) && (o.side == side) == own).map(|o| (o.x, o.y)).collect::<Vec<_>>();
+        let (wave, theirs) = (creeps(true), creeps(false));
 
         // what it has thrown lands, unless they are out of the way by then
         let (landed, flying): (Vec<Shot>, Vec<Shot>) = std::mem::take(&mut self.shots).into_iter().partition(|x| t >= x.at);
@@ -1093,7 +1113,7 @@ impl Brain {
         pace *= if self.doing.as_ref().is_some_and(|d| d.what == What::Storm && d.t > 0.78) { 1.8 } else { 1.0 };
         let anger = if self.cat.is_some() { 1.0 + tune::get("c.felis.fury", 20.0) / 100.0 } else { 1.0 };
         let dark = if self.called == Some(true) { 1.0 + tune::get("c.emissary.fan", 60.0) / 100.0 } else { 1.0 };
-        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], quick, go: dt * pace, dt, free: &free };
+        let n = Now { kit, k, side, sides, foes: &foes, mates: &mates, hits: [basic * anger * dark, second, power], quick, go: dt * pace, dt, free: &free, towers, aims: s.aims, wave: &wave, theirs: &theirs, tower: reach_of_tower(), hp: self.hp };
         if self.go_on(me, &n, &mut out, again, reload) || t < self.still {
             return out;
         }
@@ -1396,7 +1416,9 @@ impl Brain {
             }
             v
         };
-        let best = n.foes.iter().filter(|f| gap(at, f.at()) < if f.person() { SEE } else { 8.0 }).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
+        // (under their own tower they are let be, unless it has creeps to strike, or one more blow or two is enough)
+        let safe = |f: &&Foe| n.under(f.at()).is_none_or(|i| n.covered(i) || (f.person() && f.m.left < 18.0) || gap(at, f.at()) < n.kit.far && n.under(at).is_none());
+        let best = n.foes.iter().filter(|f| gap(at, f.at()) < if f.person() { SEE } else { 8.0 }).filter(safe).min_by(|a, b| score(a).total_cmp(&score(b))).copied();
         self.after = best.map(|f| f.m.who);
         self.look = self.t + 0.25 + 0.2 * self.chance();
         best
@@ -1632,16 +1654,42 @@ impl Brain {
                 return;
             }
         }
+        // a tower is after it, or nobody of its side is there before it any more: out of its reach
+        if let Some(i) = n.under(at).filter(|i| !n.covered(*i) && target.is_none_or(|f| !f.person() || f.m.left >= 18.0)) {
+            let (x, y) = TOWERS[foe][i];
+            let (hx, hy, _) = AT[side];
+            let a = toward((x, y), at);
+            let to = (x + a.cos() * (n.tower + 3.0), y + a.sin() * (n.tower + 3.0));
+            let to = if open(cell(to.0, to.1)) == 255 { to } else { (hx, hy) };
+            self.walk(me, cell(to.0, to.1), n.go, n.free);
+            return;
+        }
         self.said = self.said.filter(|q| t < q.2);
         let back = n.sides && self.said.is_some_and(|q| q.0 == 2);
         if (self.weak || back) && near.is_none_or(|d| own > 9.5 || d > n.kit.far) {
-            let (x, y, _) = AT[side];
+            let (x, y, way) = AT[side];
             let a = (me.y - y).atan2(me.x - x);
+            // far from home and nobody near: by Recall
+            if self.weak && own > 30.0 && n.round(at, 19.0) == 0 && t - self.struck > 2.0 && n.under(at).is_none() && plain {
+                let since = *self.recall.get_or_insert(t);
+                if since >= t {
+                    act(me, "retreat");
+                } else if t - since >= 5.0 {
+                    self.recall = None;
+                    self.path.clear();
+                    let a = f64::from(n.k % 5) * 0.22 - 0.44;
+                    (me.x, me.y, me.f) = (x + a.sin() * 9.3, y + way * a.cos() * 9.3, way * std::f64::consts::FRAC_PI_2);
+                    act(me, "arrived");
+                }
+                return;
+            }
+            self.recall = None;
             if own > 9.0 {
                 self.walk(me, cell(x + a.cos() * 8.5, y + a.sin() * 8.5), n.go, n.free);
             }
             return;
         }
+        self.recall = None;
         if let Some(f) = target {
             let (d, to) = (gap(at, f.at()), f.at());
             let blade = n.kit.blade();
@@ -1691,25 +1739,80 @@ impl Brain {
             self.walk(me, cell(m.x, m.y), n.go, n.free);
             return;
         }
-        // the enemy's base: in by a broken stair to the fountain, or else a stair's shield, each AI its own
-        let (bx, by, way) = AT[foe];
-        let part = if inside { 3 } else { (n.k % 3) as usize };
-        let (x, y) = if inside {
+        // the enemy's base lies open: up to the fountain, along its lane
+        let lane = self.lane(n);
+        let way = &LANES[side][lane];
+        if inside && !self.behind(at, way, n) {
+            let (bx, by, way) = AT[foe];
             let a = f64::from(n.k % 5) * 0.5 - 1.0;
-            (bx + a.sin() * 7.3, by + way * a.cos() * 7.3)
-        } else {
-            let (p, q) = STAIRS[foe][part];
-            let (a, r) = (((p + q) / 2.0 + f64::from(n.k % 3) * 4.0 - 4.0).to_radians(), FOOT + n.kit.far.clamp(1.6, 5.0));
-            (bx + way * a.cos() * r, by - way * a.sin() * r)
-        };
-        if (x - me.x).hypot(y - me.y) < 1.6 {
-            if plain {
-                me.f = (by - me.y).atan2(bx - me.x);
-                self.strike(me, n, Aim::Part(part as u8), (bx, by), 4.0);
+            let (x, y) = (bx + a.sin() * 7.3, by + way * a.cos() * 7.3);
+            if gap(at, (x, y)) < 1.6 {
+                if plain {
+                    me.f = toward(at, (bx, by));
+                    self.strike(me, n, Aim::Part(4), (bx, by), 4.0);
+                }
+            } else {
+                self.walk(me, cell(x, y), n.go, n.free);
             }
-        } else {
-            self.walk(me, cell(x, y), n.go, n.free);
+            return;
         }
+        // the next tower of its lane, once creeps have gone before it
+        let part = next(&n.towers[foe], lane);
+        if let Some(i) = part.filter(|i| to_tower(foe, *i, at.0, at.1) < n.tower + 6.0 && n.covered(*i)) {
+            let p = TOWERS[foe][i];
+            let reach = 1.32 + n.kit.far.clamp(1.4, 11.0);
+            if gap(at, p) <= reach + 0.4 {
+                if plain {
+                    me.f = toward(at, p);
+                    self.strike(me, n, Aim::Part(i as u8), p, gap(at, p));
+                }
+            } else {
+                let a = toward(p, at);
+                // (a little nearer than it has to be: else it might already stand on the very square it goes to)
+                let l = (reach - 1.6).max(2.3);
+                self.walk(me, cell(p.0 + a.cos() * l, p.1 + a.sin() * l), n.go, n.free);
+            }
+            return;
+        }
+        // along it, a little behind the foremost of its own creeps; with none there, as far as its side's foremost tower; never alone into a tower's reach
+        let along = |p: (f64, f64)| way.iter().enumerate().map(|(i, q)| (i, gap(*q, p))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
+        let here = along(at);
+        let front = n.wave.iter().map(|c| along(*c)).filter(|c| c.1 < 9.0).map(|c| c.0).max().map(|i| i.saturating_sub(1));
+        let post = next(&n.towers[side], lane).map_or(2, |i| along(TOWERS[side][i]).0 + 2);
+        let mut to = front.unwrap_or(0).max(post);
+        if let Some(i) = part {
+            let edge = way.iter().position(|q| to_tower(foe, i, q.0, q.1) < n.tower + 1.5).unwrap_or(way.len());
+            if !n.covered(i) {
+                to = to.min(edge.saturating_sub(1));
+            }
+        }
+        let to = to.min(way.len() - 2);
+        // (first on to the lane by the shortest way, then along it)
+        let step = if here.1 > 9.0 { here.0.max(1) } else if here.0 < to { (here.0 + 2).min(to) } else { here.0.saturating_sub(2).max(to) };
+        let p = way[step];
+        let wide = [0.0, 1.4, -1.4, 0.7, -0.7][n.k as usize % 5];
+        let p = if open(cell(p.0 + wide, p.1)) == 255 { (p.0 + wide, p.1) } else { p };
+        if gap(at, p) > 1.8 {
+            self.walk(me, cell(p.0, p.1), n.go, n.free);
+        }
+    }
+    /// The lane it plays on: its own, or the other one when that needs it more: its side's tower there is being struck, with nobody by it, or its own is done.
+    fn lane(&self, n: &Now) -> usize {
+        let (own, side, foe) = ((n.k % 2) as usize, usize::from(n.side), usize::from(1 - n.side));
+        let pressed = |l: usize| next(&n.towers[side], l).is_some_and(|i| n.theirs.iter().filter(|c| to_tower(side, i, c.0, c.1) < n.tower).count() >= 3 && !n.mates.iter().any(|m| to_tower(side, i, m.x, m.y) < n.tower + 8.0));
+        if pressed(own) {
+            own
+        } else if pressed(1 - own) || (laid_open(&n.towers[foe]) && next(&n.towers[foe], own).is_some()) {
+            1 - own
+        } else {
+            own
+        }
+    }
+    /// Is it still on its own half, with the whole lane before it?
+    fn behind(&self, at: (f64, f64), way: &[(f64, f64)], n: &Now) -> bool {
+        let half = way.len() * 2 / 3;
+        let near = |l: &[(f64, f64)]| l.iter().map(|q| gap(*q, at)).fold(f64::MAX, f64::min);
+        seen(usize::from(1 - n.side), at.0, at.1).0 > 34.0 && near(&way[..half]) < near(&way[half..])
     }
     /// Its basic attack, if it is ready.
     fn strike(&mut self, me: &mut Live, n: &Now, to: Aim, spot: (f64, f64), d: f64) {
@@ -1738,12 +1841,12 @@ impl Brain {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const SHUT: [[f64; 3]; 2] = [[1000.0; 3]; 2];
+    const SHUT: [[f64; 4]; 2] = [[1000.0; 4]; 2];
     fn body(k: u32, side: u8, x: f64, y: f64, hp: f64) -> Body {
         Body { k, side, x, y, alive: true, hp, taken: 1.0, held: false }
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
-        Scene { k, side: 0, all, dark: &[], stairs: SHUT, sides: true, fight: true, plus: 0.0, bag: Stats::default(), gifts: Gifts::default() }
+        Scene { k, side: 0, all, dark: &[], towers: SHUT, aims: [[0; 4]; 2], sides: true, fight: true, plus: 0.0, bag: Stats::default(), gifts: Gifts::default() }
     }
 
     #[test]
@@ -1798,9 +1901,11 @@ mod tests {
         };
         go(&mut b, &mut me, 1, 100);
         let was = (me.x, me.y);
-        b.signal(1, (was.0, was.1 + 14.0), 10.0);
+        // (some way back on its own lane)
+        let to = *LANES[0][1].iter().filter(|q| (11.0..16.0).contains(&gap(**q, was)) && q.1 > was.1).min_by(|a, b| gap(**a, was).total_cmp(&gap(**b, was))).unwrap();
+        b.signal(1, to, 10.0);
         go(&mut b, &mut me, 101, 95);
-        assert!(gap((me.x, me.y), (was.0, was.1 + 14.0)) < 6.0, "{was:?} {:?}", (me.x, me.y));
+        assert!(gap((me.x, me.y), to) < 6.0, "{was:?} {:?}", (me.x, me.y));
         // "retreat": on its way home
         let here = seen(0, me.x, me.y).0;
         b.signal(2, (0.0, 0.0), 6.0);
@@ -1810,38 +1915,40 @@ mod tests {
     }
 
     #[test]
-    fn the_way_goes_through_a_broken_stair_only() {
-        let (from, to) = (cell(28.0, 137.7), cell(28.0, -83.0));
-        assert!(way(from, to, &|c| may(0, &SHUT, c)).is_empty(), "the enemy's base is shut");
-        for i in 0..3 {
-            let mut one = SHUT;
-            one[1][i] = 0.0;
-            let l = way(from, to, &|c| may(0, &one, c));
-            assert!(l.len() > 200, "stair {i}");
-            for c in &l {
-                let (x, y) = middle(*c);
-                assert!(stair(1, x, y).is_none_or(|q| q == i));
-            }
-        }
-    }
-
-    #[test]
-    fn an_ai_takes_a_stair_then_the_fountain_fights_falls_and_comes_back() {
+    fn an_ai_goes_along_its_lane_with_the_creeps_takes_its_towers_then_the_fountain_fights_falls_and_comes_back() {
         for (i, c) in cast().enumerate() {
             let k = AI + 1 + i as u32;
-            let (mut now, mut b, mut base) = (Instant::now(), Brain::new(1, k), [0.0; 4]);
+            let lane = (k % 2) as usize;
+            let (mut now, mut b, mut base) = (Instant::now(), Brain::new(1, k), [0.0; 5]);
             let mut me = Live { c: c.into(), ..Default::default() };
             let mut s = scene(k, &[]);
-            for _ in 0..5000 {
+            // two of them keep it and no creep has gone before: it waits out of the tower's reach, on its lane
+            let p = TOWERS[1][lane * 2];
+            let keep = [body(9001, 1, p.0, p.1 - 6.0, 100.0), body(9002, 1, p.0 + 2.0, p.1 - 6.0, 100.0)];
+            for j in 0..700 {
                 now += Duration::from_millis(100);
-                for (p, d) in b.step(&mut me, &s, &Told::default(), now).base {
+                assert!(b.step(&mut me, &Scene { all: &keep, towers: s.towers, ..s }, &Told::default(), now).base.is_empty());
+                assert!((0..4).all(|i| to_tower(1, i, me.x, me.y) > reach_of_tower()), "{c} alone under a tower after {j}");
+            }
+            let off = LANES[0][lane].iter().map(|q| gap(*q, (me.x, me.y))).fold(f64::MAX, f64::min);
+            assert!(off < 5.0 && seen(0, me.x, me.y).0 > 40.0, "{c} {off:.1} off lane {lane}, at {:.0}, {:.0}", me.x, me.y);
+            // with creeps at the tower it takes it, and the next
+            s.towers = [[300.0; 4]; 2];
+            for _ in 0..4000 {
+                now += Duration::from_millis(100);
+                let up = next(&s.towers[1], lane);
+                let there: Vec<Body> = up.map(|i| TOWERS[1][i]).into_iter().flat_map(|p| (0..3).map(move |q| body(crate::draft_creep::FIRST + q, 0, p.0 + 4.0 * (28.0 - p.0).signum(), p.1 + f64::from(q), 100.0))).collect();
+                let scene = Scene { all: &there, towers: s.towers, ..s };
+                for (p, d) in b.step(&mut me, &scene, &Told::default(), now).base {
                     base[usize::from(p)] += d;
-                    if p < 3 {
-                        s.stairs[1][usize::from(p)] -= d;
+                    if p < 4 {
+                        // (a last throw may still be on its way to the one that is down)
+                        assert!(Some(usize::from(p)) == up || s.towers[1][usize::from(p)] <= 0.0);
+                        s.towers[1][usize::from(p)] -= d;
                     }
                 }
             }
-            assert!(s.stairs[1].iter().any(|s| *s <= 0.0) && base[3] > 100.0, "{c} {:?} {base:?}", s.stairs);
+            assert!(laid_open(&s.towers[1]) && base[4] > 100.0, "{c} {:?} {base:?} at {:.0}, {:.0}", s.towers, me.x, me.y);
             assert!(seen(1, me.x, me.y).0 < FLOOR);
             // somebody near: it fights them, not its own
             let there = [body(1, 1, me.x + 1.0, me.y, 100.0), body(2, 0, me.x + 0.5, me.y, 100.0)];

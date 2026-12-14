@@ -235,8 +235,8 @@ impl Shop {
     pub fn titan(&mut self, by: u32) {
         self.gain(by, get("gold.titan", TITAN), 2);
     }
-    /// A stair's shield is broken: for the last blow on it.
-    pub fn shield(&mut self, by: u32) {
+    /// A tower is down: for the last blow on it.
+    pub fn tower(&mut self, by: u32) {
         self.gain(by, get("gold.shield", SHIELD), 3);
     }
     /// One of Emisari's shadows, beaten before its time was up.

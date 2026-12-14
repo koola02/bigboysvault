@@ -17,12 +17,12 @@ export const LANE = 3.6, CROSS = 4.6;      // (half as wide as they are)
 // the rocky ground
 const FIELD = [[70, 54], [43, 55], [24, 62], [21, 80], [24, 96], [19, 110], [21, 122], [24, 140], [30, 152], [29, 168], [23, 180], [20, 200], [24, 221], [42, 228]], field = (n) => { const p = [...FIELD, ...FIELD.map(half)]; return put(round([...p, p[0]], n)); };
 const both = (l) => [...l, ...l.map((g) => g.map(half))].map(put);
-// the walls of rock, bowed as drawn; and the low walls of stone between them and the lanes
+// the walls of rock, bowed as drawn; and the low walls of stone against the side of them the paths go by, neither end covered (the owner, 15 Dec 2026; GPTcode/3d/out/two_lanes/hug.py)
 export const ROCKS = both([[[55.2, 64.1], [44.8, 62.1], [35.3, 67], [28.9, 76.9], [27.8, 89.2], [32.6, 99.8]], [[82.2, 71.1], [88.6, 62.5], [98.9, 61.5], [108.9, 68.4], [113.2, 79.3], [111.1, 92.5]], [[56, 99.8], [51.5, 108.4], [57.1, 116.7], [64.7, 119.8]], [[107.6, 119.8], [111.1, 129.3], [110.8, 140], [106, 147], [97.3, 146.1], [88.9, 140.5], [83.5, 134.6]]]);
-export const FENCES = both([[[43.2, 53.1], [32.9, 59.7], [24.5, 67.9], [21.5, 83.4], [23.1, 99.8]], [[97.3, 53.1], [107.6, 59.7], [115.6, 67.4], [119.1, 82.6]], [[114.8, 115.4], [118.1, 129.3], [115.6, 151.5]]]);
+export const FENCES = both([[[48.8, 58.4], [42.2, 59.0], [36.5, 62.4], [32.0, 66.2], [27.9, 70.8], [25.1, 76.5], [24.7, 82.4], [24.4, 88.6], [25.9, 94.9]], [[84.0, 63.5], [88.2, 59.3], [94.3, 57.6], [100.6, 58.1], [105.8, 61.0], [109.8, 64.7], [113.6, 69.2], [115.8, 74.7], [116.6, 80.5], [116.4, 86.2]], [[50.7, 103.7], [49.0, 108.7], [50.0, 114.4], [53.2, 118.0], [57.7, 120.7]], [[113.9, 125.2], [114.7, 131.1], [115.0, 137.2], [113.4, 143.1], [109.3, 149.0], [101.8, 150.6], [95.8, 149.3], [90.7, 145.8], [86.2, 142.1]]]);
 // where the titans live, two on each half; the towers: [side (0 the blue one), lane, which of the two (0 the outer, 1 the one by the base), x, y]
 export const DENS = put([[46, 82], [95.5, 80.5], [94, 198], [44.5, 199.5]]);
-const DARK = [[0, 1, 14, 45.5], [0, 0, 6.8, 93], [1, 1, 126, 45.5], [1, 0, 131.4, 106]];
+const DARK = [[0, 1, 17.5, 48.4], [0, 0, 6.8, 93], [1, 1, 122.5, 48.4], [1, 0, 130.4, 106]];
 export const TOWERS = [...DARK.map(([l, t, x, y]) => { const [a, b] = half([x, y]); return [0, 1 - l, t, a + X0, b + Y0]; }), ...DARK.map(([l, t, x, y]) => [1, l, t, x + X0, y + Y0])];
 export const PAVED = [{ x: 28, y: 147, r: 34 }, { x: 28, y: -91, r: 34 }];
 

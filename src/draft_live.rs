@@ -116,7 +116,7 @@ pub struct Live {
     /// The shadows it has called, and whose shadows it has just hit: whose, which one, how hard.
     pub sh: Vec<Shade>,
     pub shits: Vec<(u32, u8, f64)>,
-    /// Which parts of the enemy's base it has just struck (13 Dec 2026): a stair's shield (0 left, 1 middle, 2 right) or the fountain (3), and how hard.
+    /// Which parts of the enemy's base it has just struck (13 Dec 2026): a tower (0 the left lane's outer one, 1 the one by the base, 2 and 3 the right lane's) or the fountain (4), and how hard.
     pub bh: Vec<(u8, f64)>,
     /// How many it has just beaten of those who aren't players (the practice enemy).
     pub nk: u32,
@@ -378,7 +378,7 @@ impl Live {
             x.2 = num(x.2, 0.0, HARDEST);
         }
         self.bh.truncate(MOST);
-        self.bh.retain(|x| x.0 < 4);
+        self.bh.retain(|x| x.0 < 5);
         for x in &mut self.bh {
             x.1 = num(x.1, 0.0, HARDEST);
         }
@@ -779,7 +779,7 @@ impl Stage {
         let fight = m.is_none_or(|m| m.phase(now).is_none()) && self.wars.get(room).is_none_or(|w| w.won.is_none());
         let sides = room == "field" || m.is_some_and(Match::sides);
         let all: Vec<One> = self.players.values().filter(|p| p.s.r == room).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
-        let stairs = self.wars.get(room).map_or([[crate::draft_war::STAIR; 3]; 2], |w| w.stairs);
+        let (towers, aims) = self.wars.get(room).map_or(([[1.0; 4]; 2], [[0; 4]; 2]), |w| (w.towers, w.after()));
         let plus: std::collections::HashMap<u32, f64> = self.wars.get(room).map(|w| all.iter().map(|o| (o.k, f64::from(w.levels.level(o.k)) - 4.0)).collect()).unwrap_or_default();
         let plus = |k: u32| plus.get(&k).copied().unwrap_or(-3.0);
         let side_of = |k: u32| all.iter().find(|o| o.k == k).map_or(0, |o| o.side);
@@ -815,9 +815,9 @@ impl Stage {
                 p.at = now;
             }
             let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill };
-            let there: Vec<draft_bot::Body> = people.iter().chain(wild.iter().filter(|c| c.side != side_of(p.k))).copied().collect();
+            let there: Vec<draft_bot::Body> = people.iter().chain(&wild).copied().collect();
             let were = p.s.sh.clone();
-            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, stairs, sides, fight, plus: plus(p.k), bag, gifts }, &told, now);
+            let out = b.step(&mut p.s, &draft_bot::Scene { k: p.k, side: side_of(p.k), all: &there, dark: &dark, towers, aims, sides, fight, plus: plus(p.k), bag, gifts }, &told, now);
             dark_beaten.extend(beaten_shades(&were, &p.s.sh, &mut p.dark, now));
             did.push((p.k, out));
         }
@@ -1498,15 +1498,20 @@ mod tests {
     }
 
     #[test]
-    fn a_base_is_taken_stair_by_stair_and_its_power_strikes_back() {
+    fn a_lane_is_taken_tower_by_tower_then_the_base_and_its_power_strikes_back() {
         let (mut s, t) = (Stage::new(), Instant::now());
         s.join("aaa".into(), Some(1), "Ana".into(), String::new(), t);
         let on = |x: f64, y: f64, bh: Vec<(u8, f64)>| Live { x, y, bh, ..at(1.0) }.clean();
-        // the casual game: the dark base (28, -91) is the enemy's. Its middle stair, from its foot
-        let a = s.tick("aaa", on(38.5, -76.0, vec![(1, 60.0), (9, 60.0)]), t).unwrap();
-        assert_eq!((a["war"]["st"][1].clone(), a["war"]["won"].clone(), a["war"]["bl"][1][1].clone()), (json!([1000.0, 940.0, 1000.0]), Value::Null, json!([1, 1])));
+        // the casual game: the dark base (28, -91) is the enemy's. The left lane's outer tower, from out of its reach
+        let a = s.tick("aaa", on(-24.0, 12.0, vec![(0, 60.0), (9, 60.0)]), t).unwrap();
+        assert_eq!((a["war"]["tw"][1].clone(), a["war"]["won"].clone(), a["war"]["bl"][1][0].clone(), a["war"]["open"].clone()), (json!([940.0, 1500.0, 1000.0, 1500.0]), Value::Null, json!([1, 1]), json!([false, false])));
+        for _ in 0..4 {
+            s.tick("aaa", on(-24.0, 12.0, vec![(0, HARDEST)]), t).unwrap();
+        }
+        let w = s.wars.get_mut("field").unwrap();
+        (w.towers[1][0], w.towers[1][1]) = (0.0, 0.0);
         // on its floor: the fountain can be hurt, and the power strikes
-        s.tick("aaa", on(28.0, -83.0, vec![(3, 50.0)]), t).unwrap();
+        s.tick("aaa", on(28.0, -83.0, vec![(4, 50.0)]), t).unwrap();
         s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(600)).unwrap();
         let a = s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(1200)).unwrap();
         assert_eq!((a["war"]["f"][1].as_f64(), a["hurt"].as_f64(), a["war"]["shots"][0].clone()), (Some(1950.0), Some(15.0), json!([1, 1, 1])));
@@ -1552,11 +1557,11 @@ mod tests {
             let room = if mode == "casual" { "field".to_string() } else { format!("m{n}") };
             let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 137.0, ..at(1.0) }.clean(), t).unwrap();
             assert!(a["people"].as_array().unwrap().iter().all(|p| p["y"].as_f64().unwrap() < -70.0), "{mode}: they set out from their own base");
-            // Ana stands in the middle of the field: they come for her, and only they can hurt her
+            // Ana stands halfway down the left lane: they come for her, and only they can hurt her
             let mut hurt = 0.0;
-            for _ in 0..500 {
+            for _ in 0..900 {
                 t += Duration::from_millis(100);
-                let a = s.tick("aaa", Live { r: room.clone(), x: 28.0, y: 28.0, ..at(1.0) }.clean(), t).unwrap();
+                let a = s.tick("aaa", Live { r: room.clone(), x: -29.0, y: 22.0, ..at(1.0) }.clean(), t).unwrap();
                 assert_eq!(a["people"].as_array().unwrap().len(), 5);
                 // (no titan is an AI player's to move, and they have a level like everybody else)
                 assert!(!a["war"]["ti"].to_string().contains("30000000") && a["war"]["lv"]["all"].as_array().unwrap().len() == 6);
@@ -1678,7 +1683,7 @@ mod tests {
             let (a, b) = casual_with(&mut s, &mut t, &pals, &foes);
             let mut g: HashMap<u32, u32> = HashMap::new();
             let mut v = Value::Null;
-            for _ in 0..3000 {
+            for _ in 0..6000 {
                 t += Duration::from_millis(100);
                 v = s.tick("aaa", Live { r: "field".into(), x: 28.0, y: 146.0, ..at(1.0) }.clean(), t).unwrap();
                 for p in s.players.values().filter(|p| p.bot.is_some()) {
@@ -1979,7 +1984,7 @@ mod tests {
             s.tick("bbb", Live { r: "m7".into(), ..at(2.0) }.clean(), t);
             s
         };
-        let on = |r: &str| Live { r: r.into(), ..at(5.0) }.clean();
+        let on = |r: &str| Live { r: r.into(), ..at(28.0) }.clean();
         let mut s = begun();
         s.wars.get_mut("m7").unwrap().shop.titan(1);
         let gold = |v: &Value| v["war"]["shop"]["g"].as_f64().unwrap_or(0.0);
