@@ -67,6 +67,8 @@ pub struct Live {
     pub emo: String,
     /// Its health, 0 to 100 (release 121), and whom it has just hit: their numbers, and how hard.
     pub h: Option<f64>,
+    /// Its mana, 0 to 100 (static/draft-mana.js); one that doesn't say is full.
+    pub mp: Option<f64>,
     pub hits: Vec<(u32, f64)>,
     /// Whom it has just slowed (release 126).
     pub slow: Vec<u32>,
@@ -308,6 +310,7 @@ impl Live {
         }
         self.ct = self.ct.clamp(-3, i64::from(u32::MAX));
         self.h = Some(num(self.h.unwrap_or(100.0), 0.0, 100.0));
+        self.mp = Some(num(self.mp.unwrap_or(100.0), 0.0, 100.0));
         self.hits.truncate(MOST);
         self.slow.truncate(MOST);
         self.push.truncate(MOST);
@@ -959,7 +962,7 @@ impl Stage {
         let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "mp": p.s.mp, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
         let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
         let of = |k: u32| self.players.values().find(|p| p.k == k);
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {

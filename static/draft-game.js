@@ -329,7 +329,7 @@
     const show = on && atk.id != null && !!DROP[atk.what] && !atk.spent && !P.down && atk.far >= DROP.from;      /* ("X only appears when the attack button is being dragged": a finger that only rests on it, or opens the four shadows, strays less than `from`) */ if (!show) { if (!dropEl.hidden) { dropEl.hidden = true; dropEl.classList.remove('on'); } return; }
     if (dropEl.hidden) { dropEl.hidden = false; dropEl.style.setProperty('--k', `${atk.k}px`); } dropEl.style.left = `${atk.mx}px`; dropEl.style.top = `${Math.max(34, atk.my - DROP[atk.what] * atk.k)}px`; if (dropEl.classList.contains('on') !== atk.no) { dropEl.classList.toggle('on', atk.no); if (atk.el) atk.el.classList.toggle('no', atk.no); hear('ui_tap', { vol: 0.5 }); }
   }
-  const ready1 = (what) => (what === 'power' ? powerIn <= 0 : what === 'skill' ? skillIn <= 0 && !!SKILLS[P.c.id] && !P.charge : true);
+  const back1 = (what) => (what === 'power' ? powerIn <= 0 : what === 'skill' ? skillIn <= 0 && !!SKILLS[P.c.id] && !P.charge : true), ready1 = (what) => back1(what) && (!mana || what === 'basic' || mana.can(what));
   // (release 164, the owner: "it shouldn't hit the front screen but whatever he's facing, apply the same logic for the rest of his moves") the samurai's
   // cuts go the way he faces (release 165, the owner: "still attacking the front of the screen when i'm rotating the camera using the attack joystick ... it releases
   // on character or movement stick front"): turning the view with the button doesn't turn him; only his super goes to the mark
@@ -343,7 +343,7 @@
     else if (k === 2 && !P.warp && !P.down && !(P.stun > 0) && performance.now() - swapped > 800) { const x = P.x, y = P.y, to = view3d.swapShade(); if (to) { swapped = performance.now(); P.warp = { x0: x, y0: y, x1: to.x, y1: to.y, t: 0, face: P.face }; if (net) net.emote('swap'); } }
     return true;
   }
-  function ask(what, long) { if (P.down) return; if (P.omni) { if (what === 'skill') stopOmni(); return; } if (what !== 'basic' && special(what, long)) return; if (!ready1(what) || (hopped && askFor > 0)) return; mode = what; askFor = 0.8; }
+  function ask(what, long) { if (P.down) return; if (P.omni) { if (what === 'skill') stopOmni(); return; } if (what !== 'basic' && special(what, long)) return; if (!ready1(what) || (hopped && askFor > 0)) { if (armed && back1(what) && !ready1(what)) mana.short(); return; } mode = what; askFor = 0.8; }
   function aims(el, what) {
     const leans = (x, y) => { el.style.setProperty('--ax', `${x.toFixed(1)}px`); el.style.setProperty('--ay', `${y.toFixed(1)}px`); el.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ''; };
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (what === 'skill' && P.omni) { stopOmni(); return; } if (atk.id != null) return; try { el.setPointerCapture(e.pointerId); } catch (_) { /* gone already */ } const [qx, qy] = onDg(e.clientX, e.clientY); if (what === 'power') { clearTimeout(powT); powT = setTimeout(() => powerEl.classList.toggle('send', !!view3d && view3d.allOut() && view3d.canSend()), LONG); } Object.assign(atk, { t0: performance.now(), held: 0, spent: false, id: e.pointerId, el, what, x: qx, y: qy, px: qx, py: qy, far: 0, dx: 0, dy: 0, no: false, shade: opt.shade, k: (parseFloat(getComputedStyle(el).width) || 50) / (what === 'basic' || what === 'look' ? 80 : 50) }); { const r = el.getBoundingClientRect(); [atk.mx, atk.my] = onDg(r.left + r.width / 2, r.top + r.height / 2); } el.classList.add('on'); if (what === 'skill') { clearTimeout(pickT); pickT = picks() ? setTimeout(openPick, PICK.hold) : 0; } });
@@ -383,7 +383,7 @@
       askFor -= dt; const mv = sup ? (powerIn > 0 ? '' : 'attack_power') : two ? (skillIn > 0 ? '' : SKILLS[P.c.id] || '') : cuts ? nextCut() : list[cutN % list.length];
       const plain = !sup && !two && !cuts && !reaps; if (!armed || !mv) askFor = 0; else if (plain && rest > 0 && !P.orbs && !P.charge) { /* resting */ }
       else if (P.slam && !sup) { /* (release 151) on his way down already: after the landing */ }
-      else if (!(P.busy > 0) && view3d && !(/^attack_(pounce|omni|string|grow)$/.test(mv) && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !(mv === 'attack_omni' && dragged)); hopped = false; if (s) { askFor = 0; P.busy = s; if (sup) { powerIn = RELOAD(); powerGo = GOES.power[P.c.id] || s; if (P.c.id === 'ray') { P.charge = { t: 0 }; P.orbs = 0; } coolT = Date.now(); cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (mv === 'attack_omni') { startOmni(); setMode('basic'); } else if (two) { skillIn = AGAIN(); skillGo = mv === 'attack_pounce' || mv === 'attack_call' || mv === 'attack_orbs' ? Infinity : GOES.skill[P.c.id] || s; coolT = Date.now(); if (mv === 'attack_orbs') { P.orbs = 4; P.orbT = RAY.orbs; } if (mv === 'attack_string') { const q = view3d.person().prey; P.cast = { t: s - 0.1, at: q ? q.e : null }; } cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (CASTSTEPS[mv] && P.c.id === 'ray' && !(P.z > 0) && !(P.vz > 0) && (P.move === 'stand' || /orb[34]$/.test(mv))) { if (/orb[34]$/.test(mv)) P.commit = 0.5; const w = CASTSTEPS[mv], x = Math.cos(P.face), y = Math.sin(P.face); P.step = { t: 0, a: w[0], b: w[1], x, y, gone: 0, far: Math.min((w[2] * P.c.size) / 1.85, view3d.room(x, y)) }; } if (/^attack_orb\d/.test(mv)) { P.orbs--; P.orbT = RAY.orbs; if (!P.orbs) showArms(); } else if (plain && mv !== 'attack_zap') { idle = 0; rest = s + EACH_REST / (view3d.fury() * (STATS ? STATS.quick(P.c.id, mv) : 1)); long = false; } if (net) net.emote(mv + view3d.tag(mv)); } } }
+      else if (!(P.busy > 0) && view3d && !(/^attack_(pounce|omni|string|grow)$/.test(mv) && (P.z > 0 || P.vz > 0))) { if (sup && cuts && !hopped && !(P.z > 0) && !(P.vz > 0) && view3d.near(HOP.near) && !view3d.outOfReach() && view3d.attack('attack_hop')) { hopped = true; askFor = 1; P.busy = HOP.long; P.step = P.lunge = P.iai = null; P.hop = { t: 0, f: P.face, gone: 0 }; if (net) net.emote('attack_hop'); } else { const s = view3d.attack(mv, cuts && !sup && !(mv === 'attack_omni' && dragged)); hopped = false; if (s) { askFor = 0; P.busy = s; if (mana && (sup || two)) mana.pay(sup ? 'power' : 'skill'); if (sup) { powerIn = RELOAD(); powerGo = GOES.power[P.c.id] || s; if (P.c.id === 'ray') { P.charge = { t: 0 }; P.orbs = 0; } coolT = Date.now(); cutN = 0; setMode('basic'); if (cuts) { P.step = P.lunge = null; P.commit = 0.74; } } else if (mv === 'attack_omni') { startOmni(); setMode('basic'); } else if (two) { skillIn = AGAIN(); skillGo = mv === 'attack_pounce' || mv === 'attack_call' || mv === 'attack_orbs' ? Infinity : GOES.skill[P.c.id] || s; coolT = Date.now(); if (mv === 'attack_orbs') { P.orbs = 4; P.orbT = RAY.orbs; } if (mv === 'attack_string') { const q = view3d.person().prey; P.cast = { t: s - 0.1, at: q ? q.e : null }; } cutN = 1; cutT = 1.5; if (mv === 'attack_pounce') P.pounce = { t: 0, gone: false, to: view3d.leapTo() }; setMode('basic'); } else if (cuts) didCut(mv); else { cutN = (cutN + 1) % list.length; cutT = 1.5; } if (CASTSTEPS[mv] && P.c.id === 'ray' && !(P.z > 0) && !(P.vz > 0) && (P.move === 'stand' || /orb[34]$/.test(mv))) { if (/orb[34]$/.test(mv)) P.commit = 0.5; const w = CASTSTEPS[mv], x = Math.cos(P.face), y = Math.sin(P.face); P.step = { t: 0, a: w[0], b: w[1], x, y, gone: 0, far: Math.min((w[2] * P.c.size) / 1.85, view3d.room(x, y)) }; } if (/^attack_orb\d/.test(mv)) { P.orbs--; P.orbT = RAY.orbs; if (!P.orbs) showArms(); } else if (plain && mv !== 'attack_zap') { idle = 0; rest = s + EACH_REST / (view3d.fury() * (STATS ? STATS.quick(P.c.id, mv) : 1)); long = false; } if (net) net.emote(mv + view3d.tag(mv)); } } }
     } else hopped = false;
     if (cutT > 0 && (cutT -= dt) <= 0) cutN = 0;      // (left too long, they begin again)
     if (P.busy > 0) P.busy -= dt;
@@ -435,6 +435,7 @@
   let STATS = null; const T = (k, own) => (STATS ? STATS.tune(k, own) : own); import('/static/draft-stats.js?v=228').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); m.onTune((people) => { if (people) for (const c of CHARS) if (people[c.id]) c.asset.stats = people[c.id]; }); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   // (the owner, 13 Dec 2026) levels: how much every stat is above or below the character's own, in a battle; `lift`: somebody else's
+  let mana = null; P.mp = 1;      // (the owner, 14 Dec 2026) static/draft-mana.js: what the second attack and the super cost, and how it comes back
   let levels = null; const lvPlus = (k) => (levels && !inLobby() ? levels.plus(k) : 0);
   const plus = () => (view3d && view3d.big() ? 1 : 0) + lvPlus(), takes = (id, u) => (STATS ? STATS.taken(id, u === P ? plus() : typeof u === 'number' ? lvPlus(u) : 0) : 1);
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
@@ -625,7 +626,7 @@
   document.querySelectorAll('.dg-tabs [role="tab"]').forEach((t) => t.addEventListener('click', () => tabTo(t.dataset.tab)));
 
   function pickChar(c) {
-    me = c; P.c = c; keep(); $('dgFail').hidden = true;
+    me = c; P.c = c; P.mp = 1; keep(); $('dgFail').hidden = true;
     if (view3d) view3d.refresh();
   }
   // (release 101) the name at the top is the character on the screen; one that didn't load can be tried again
@@ -644,7 +645,7 @@
     await new Promise((ok) => setTimeout(ok, 260)); try { await view3d.enter(where); } catch (err) { console.error(err); worldLoading = false; opt.match = inMatch(); if (boot) boot.close(); return; }
     endOmni(); endVolt(); P.ox = P.oy = 0; place = where; opt.lobby = inLobby(); const sp = inMatch() && ui ? ui.spot() : null, ring = sp && !sp.sides ? -Math.PI / 2 + (sp.i / Math.max(1, sp.of)) * Math.PI * 2 : 0;      // (release 172) a match: the two sides face one another; without sides, all in a ring
     const home = where === 'lobby' || (sp && !sp.sides) ? null : view3d.spot(sp ? sp.t : 0, sp ? sp.i : Math.floor(Math.random() * 5));      // (13 Dec 2026) each side sets out from its own base; the casual game's teams: onWar
-    const a = where === 'lobby' ? LOBBY_AT : home || [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = home ? home[2] : !sp ? -Math.PI / 2 : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false, seized: false, laid: false, lift: 0, grow: 1, charge: null, beam: null, orbs: 0, commit: 0 });
+    const a = where === 'lobby' ? LOBBY_AT : home || [28.5 + Math.cos(ring) * 9, 30 + Math.sin(ring) * 9], f = home ? home[2] : !sp ? -Math.PI / 2 : Math.atan2(30 - a[1], 28.5 - a[0]); Object.assign(P, { x: a[0], y: a[1], z: 0, vz: 0, face: f, move: 'stand', hp: FULL, mp: 1, down: false, busy: 0, stun: 0, slow: 0, caught: 0, heavy: 0, poise: false, warp: null, pounce: null, leap: null, push: null, step: null, lunge: null, iai: null, slam: null, hop: null, claw: null, cast: null, haul: null, drag: 0, jumped: false, dead: false, seized: false, laid: false, lift: 0, grow: 1, charge: null, beam: null, orbs: 0, commit: 0 });
     for (const x of tags.values()) x.remove(); tags.clear();
     askFor = 0; jumpQueued = false; keys.clear(); land(); view3d.cam.yaw = -Math.PI / 2 - f; view3d.cam.dist = where === 'lobby' ? LOBBY_FAR : 2.4; view3d.calm(); arms(); if (!inLobby() && !inMatch() && !enemy) startEnemy(); camp = 0; if (net) net.moved(); if (where === 'field' && net && war) { const t0 = performance.now(); while (war.side() == null && performance.now() - t0 < 1500) await new Promise((ok) => setTimeout(ok, 40)); }      /* (which team: known before the screen opens) */ if (ui) ui.place(where);
     /* (the owner, 14 Dec 2026: "make sure that the arena is full ready") everybody in it, their pictures, and the game running smoothly: only then does the screen open */ far(0.6); await view3d.settled((f, text) => far(0.6 + 0.4 * f, text), { many: where !== 'lobby' && inMatch() && ui ? ui.many() : 1, most: inMatch() ? 40000 : 12000 }).catch((err) => console.error(err)); keys.clear(); jumpQueued = false; askFor = 0; worldLoading = false; if (boot && !own) boot.close(); if (more) more.where();
@@ -710,7 +711,7 @@
   }
   function risen() {
     const sp = inMatch() && ui ? ui.spot() : null, n = sp ? sp.i : net ? Math.abs(net.me() || 0) % 9 : 0, a = placeAt(WORLD, ownSide(), n);
-    Object.assign(P, WHOLE(), { x: a.x, y: a.y, face: a.f, hurtT: 99 }); P.ox = P.oy = 0; land(); if (view3d) { view3d.cam.yaw = -Math.PI / 2 - a.f; view3d.heal(1.2); } hear('power_ready', { vol: 0.6, rate: 0.9 });
+    Object.assign(P, WHOLE(), { mp: 1, x: a.x, y: a.y, face: a.f, hurtT: 99 }); P.ox = P.oy = 0; land(); if (view3d) { view3d.cam.yaw = -Math.PI / 2 - a.f; view3d.heal(1.2); } hear('power_ready', { vol: 0.6, rate: 0.9 });
   }
   function mendMine(dt) {
     P.hurtT += dt; if (inLobby()) { if (P.down) Object.assign(P, WHOLE()); } else if (P.hp <= 0 && !P.down) fallen();
@@ -745,13 +746,13 @@
   const CREEP = { far: 17, big: 0.8, bare: true }, SHADOW = { far: 17, big: 1, bare: true };
   const TITAN = { far: 48, big: 1.15, bare: true }, GIANT = { far: 130, big: 1.6, bare: true };      // (the owner, 13 Dec 2026: always over their heads)
   // (the owner, 14 Dec 2026, with a picture) over everybody's head: the name, small and white, with no box; the level in a black circle; the health, red for an enemy and green for a team mate; a thin blue line of mana
-  // under it (u.mana, always full until there is one). near: shown always; far: for a moment after a blow. u: whose health it is, hundredths. Gives back whether it stands there
+  // under it (u.mana, hundredths; whoever has none to spend, a shadow or a titan, is always full). near: shown always; far: for a moment after a blow. u: whose health it is, hundredths. Gives back whether it stands there
   function plate(k, name, u, e, at, side, lv, dt, own) {
     u.show = Math.max(0, (u.show || 0) - dt); const far = Math.hypot(e.x - P.x, e.y - P.y), near = far <= (own ? own.far : 17); let t = tags.get(k);
     if (!at || !(near || (u.show && far <= 34))) { if (t) { t.remove(); tags.delete(k); } return false; }
     if (!t) { t = el('span', 'dg-plate'); t.lv = el('i', 'lv'); t.nm = el('b', 'dg-name'); t.hp = el('i', 'hp'); t.mp = el('i', 'mp'); const f = el('span', 'dg-frame'); f.append(t.hp, t.mp); t.append(t.nm, f, t.lv); $('dgNames').append(t); tags.set(k, t); }
     if (t.was !== `${lv}|${side}|${name}`) { t.was = `${lv}|${side}|${name}`; t.className = `dg-plate ${side}${own && own.bare ? ' bare' : ''}`; t.nm.textContent = name; t.lv.textContent = lv; t.lv.setAttribute('aria-label', `Level ${lv}`); }
-    const hp = Math.max(0, Math.min(FULL, Math.ceil(u.hp))), mp = u.mana ?? FULL; if (t.h !== hp) { t.h = hp; t.hp.style.transform = `scaleX(${hp / FULL})`; } if (t.m !== mp) { t.m = mp; t.mp.style.transform = `scaleX(${mp / FULL})`; }
+    const hp = Math.max(0, Math.min(FULL, Math.ceil(u.hp))), mp = Math.round(u.mana ?? FULL); if (t.h !== hp) { t.h = hp; t.hp.style.transform = `scaleX(${hp / FULL})`; } if (t.m !== mp) { t.m = mp; t.mp.style.transform = `scaleX(${mp / FULL})`; }
     const o = near || u.show > 0.4 ? '1' : (u.show / 0.4).toFixed(2); if (t.o !== o) t.style.opacity = t.o = o;
     t.style.transform = `translate(${(at[0] * VW).toFixed(1)}px, ${(at[1] * VH + (own ? 5 : 0)).toFixed(1)}px) translate(-50%, -100%) scale(${own ? own.big : Math.max(0.75, Math.min(1, 1.15 - far * 0.03)).toFixed(2)})`; return true;
   }
@@ -759,7 +760,7 @@
   function gone(k) { const x = tags.get(k); if (x) { x.remove(); tags.delete(k); } }
   function stepHealth(dt) {
     if (!view3d.target()) gone('target'); if (!view3d.mate()) gone('mate'); if (!view3d.enemy()) gone('enemy');
-    mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
+    if (mana) mana.step(dt, inLobby()); mendMine(dt); stepHeal(dt); mend(foe, dt); if (enemy && !enemy.e.dead) mend(enemy.st, dt); fill(myBar, P.hp); myBar.setAttribute('aria-valuenow', String(Math.ceil(P.hp)));
     const t = view3d.target(); if (t) stepFoe(t, dt); if (t) plate('target', t.c.name, foe, t, view3d.over(t), 'foe', 1, dt);
     const m = view3d.mate(); if (m) { stepPal(dt); plate('mate', m.c.name, pal, m, view3d.over(m), 'mate', 1, dt); }
     const q = view3d.enemy(); if (q && q.done) { plate('enemy', q.e.c.name, enemy.st, q.e, view3d.over(q.e), 'foe', 1, dt); }
@@ -844,7 +845,7 @@
     requestAnimationFrame((t) => { last = t; loop(t); });
   });
   document.querySelector('.dg-pill').addEventListener('click', (e) => { if (!inLobby()) e.preventDefault(); });      // (in a battle it isn't there)
-  import('/static/draft-lobby-ui.js?v=212').then((m) => {
+  import('/static/draft-lobby-ui.js?v=213').then((m) => {
     ui = m.createLobbyUI({ root: dgEl, CHARS, me: () => me, pickChar, go, place: () => place, stats: () => STATS, show: (t) => { if (view3d) view3d.show(t); }, say: (t) => { if (net) net.say(t); }, act: (a) => { if (net) net.act(a); }, settings: openOld, hideMe: (v) => { if (view3d) view3d.hideMe(v); } }); ui.resize(VW, VH, phone.matches); ui.place(place);
   }).catch((err) => console.error(err));
   let surrender = null; const goHome = () => { if (inMatch() && ui) ui.leave(); go('lobby'); };
@@ -856,10 +857,11 @@
   let camp = 0; const sideOf = (k) => { if (window.__dg.sided) return window.__dg.sided(k);      /* (a check's own) */ if (place !== 'field') return (ui && ui.side(k)) || (inMatch() && typeof k === 'number' ? 'mate' : ''); const w = war && war.info().w, q = w && w.kd.find((x) => x[0] === k); return !q ? (typeof k === 'number' ? 'mate' : '') : q[3] === w.side ? 'mate' : 'foe'; };      /* (a player of whom it isn't known yet is left alone, for the moment it takes) */
   const onWar = (w, k) => { if (!war) return; war.take(w, k); if (w && place === 'field' && w.side !== camp && view3d) { camp = w.side; homeward(); } };
   let war = null; const homeward = (whole) => { if (!view3d) return; const sp = inMatch() && ui ? ui.spot() : null, a = placeAt(WORLD, ownSide(), sp ? sp.i : net ? Math.abs(net.me() || 0) % 5 : 0); if (whole) Object.assign(P, WHOLE()); Object.assign(P, { x: a.x, y: a.y, face: a.f, z: 0, vz: 0, push: null, leap: null, jumped: false }); P.ox = P.oy = 0; land(); view3d.cam.yaw = -Math.PI / 2 - a.f; };
+  import('/static/draft-mana.js?v=201').then((m) => { mana = m.createMana({ P, lv: () => (levels && !inLobby() && levels.level(net && net.me())) || 1, home: () => !!war && war.home(), after: myBar, root: dgEl, btns: [[skillEl, 'skill'], [powerEl, 'power']], hear }); }).catch((err) => console.error(err));
   import('/static/draft-level.js?v=203').then((m) => { levels = m.createLevel({ root: dgEl, hear, onUp: () => { if (view3d && !P.down) view3d.heal(1.1); } }); }).catch((err) => console.error(err));
   import('/static/draft-war.js?v=215').then((m) => {
     war = m.createWar({ root: dgEl, P, W: WORLD, CHARS, place: () => place, view3d: () => (view3d && !worldLoading ? view3d : null), hear, sendHit: (i, d) => { if (net) net.fort(i, d); }, sendKill: (n) => { if (net) net.beat(n); }, emote: (g) => { if (net) net.emote(g); }, where: (k) => { const o = net && net.others().find((q) => q.k === k); return o ? o.e : null; }, leave: goHome, again: homeward });
   }).catch((err) => console.error(err));
-  window.__dg = { get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
+  window.__dg = { get mana() { return mana; }, get surrender() { return surrender; }, get levels() { return levels; }, get war() { return war; }, go, get turn() { return turn; }, get ui() { return ui; }, get place() { return worldLoading ? '' : place; }, get going() { return place; },      // (place: once it is ready)
     foe, pal, get enemy() { return enemy; }, get net() { return net; }, get more() { return more; }, P, opt, pickChar, CHARS, WORLD, pad, step: stepPlayer, get sound() { return sound; }, get view3d() { return view3d; } };
 })();

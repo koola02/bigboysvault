@@ -5,6 +5,7 @@ import { tune, save } from '/static/draft-tune.js?v=201';
 import { SHADES, KEYS, holds } from '/static/draft-shades.js?v=214';
 import { TITANS, LEVELS, CHASE, healthOwn, harmOwn, sightOwn } from '/static/draft-titans.js?v=219';
 import { CREEPS } from '/static/draft-creeps.js?v=201';
+import { MANA, MORE, HOME } from '/static/draft-mana.js?v=201';
 import { SHADOWS, LEAST, shadowFarOwn, shadowHits, shadowFar, shadowMost, shadowWas, pushOwn } from '/static/draft-stats.js?v=228';
 
 // a box: [what the server calls it, what it says, the game's own number, the least, the most]
@@ -80,6 +81,11 @@ function lists({ CHARS, STATS, portrait, cmOf, MIN_CM, MAX_CM }) {
       { title: 'Everybody', note: 'Seconds', cols: ['Seconds'], rows: rows(['rule.healwait', 'Heal Button Ready Again', 30, 0, 600], ['base.away', 'Back After You Fall', 10, 0, 120]) },
       { title: 'Fountain', note: 'Seconds', cols: ['Seconds'], rows: rows(['base.every', 'Strikes Every', 1.7, 0.2, 60]) },
       { title: 'Levels', note: 'Minutes', cols: ['Minutes'], rows: rows(['rule.mark', 'A Free Level For Players Every', 5, 0.5, 120], ['titan.mark', 'A Titan Level Every', 10, 0.5, 120]) },
+    ]],
+    ['mana', 'Mana', [
+      { title: 'Characters', note: 'At Level 1', cols: ['Mana', 'Back In 5 Seconds'], rows: people((c) => [F([`c.${c.id}.mana`, 'Mana', MANA[c.id][0], 1, 9999]), F([`c.${c.id}.regen`, 'Mana Back In 5 Seconds', MANA[c.id][1], 0, 9999])], (c) => !!MANA[c.id]) },
+      { title: 'What It Costs', note: 'Mana. Basic Attacks Are Free', cols: ['Second', 'Super'], rows: people((c) => [F([`c.${c.id}.mana2`, 'Second Attack Costs', MANA[c.id][2], 0, 9999]), F([`c.${c.id}.mana3`, 'Super Attack Costs', MANA[c.id][3], 0, 9999])], (c) => !!MANA[c.id]) },
+      { title: 'Everybody', note: 'Per Cent', cols: ['Number'], rows: rows(['rule.manalevel', 'More Mana With Each Level (%)', MORE, 0, 1000], ['base.mana', 'Back At Your Own Base (% A Second)', HOME, 0, 100]) },
     ]],
     ['powers', 'Powers', [{ title: 'Characters', note: 'What Their Powers Do Besides The Damage', loose: true, rows: people((c) => powers(c.id).map((x) => F(x))) }]],
     ['names', 'Names', [{ title: 'Characters', note: 'Name, Height And Up To Two Roles', loose: true, rows: people((c) => {

@@ -59,6 +59,8 @@ struct Kit {
     stats: [f64; 4],
     /// What the page says its first basic blow, its second attack and its super take (static/draft-stats.js ownOf): the admins' numbers are beside these.
     said: [f64; 3],
+    /// Its mana at level 1, how much comes back in 5 seconds, what its second attack and its super cost (static/draft-mana.js MANA).
+    mana: [f64; 4],
 }
 impl Kit {
     /// What the admins changed of this character (src/draft_tune.rs), as the AI plays it: how much harder its basic blows, its second and its super are, how much more it takes, how much faster it runs, and strikes.
@@ -85,12 +87,19 @@ impl Kit {
         let pace = |p: f64| (1.0 + 0.06 * ((s + p) / 2.0 - 2.0)).min(1.5);
         ((0.75 + 0.05 * (a + plus)) / (0.75 + 0.05 * a), taken(plus) / taken(0.0), pace(plus) / pace(0.0))
     }
+    /// Its mana at this level, how much of it comes back a second, what its second attack and its super cost: the page's sums (static/draft-mana.js). `plus`: -3 at level 1.
+    fn mana(&self, plus: f64) -> [f64; 4] {
+        let [all, back, two, sup] = self.mana;
+        let level = 1.0 + (plus + 3.0).max(0.0) * tune::within("rule.manalevel", 10.0, 0.0, 1000.0) / 100.0;
+        let all = (self.own("mana", all) * level).max(1.0);
+        [all, self.own("regen", back) * level / 5.0, self.own("mana2", two).min(all), self.own("mana3", sup).min(all)]
+    }
     /// How far one of its attacks reaches, in map squares: the admins' number, or the game's own.
     fn reach(&self, key: &str, own: f64) -> f64 {
         tune::stat(self.id, key).map_or(own, |m| (m / METRE).max(1.0))
     }
     fn own(&self, key: &str, own: f64) -> f64 {
-        tune::within(&format!("c.{}.{key}", self.id), own, 0.0, 1000.0)
+        tune::within(&format!("c.{}.{key}", self.id), own, 0.0, 10_000.0)
     }
     /// Does it fight with a blade, close by?
     fn blade(&self) -> bool {
@@ -98,7 +107,7 @@ impl Kit {
     }
 }
 const KITS: [Kit; 8] = [
-    Kit { id: "kaede", name: "AI Kaede", basic: &[("attack_aim", 4.0, 0.67)], far: 15.0, taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0], said: [4.0, 32.0, 37.0] },
+    Kit { id: "kaede", name: "AI Kaede", basic: &[("attack_aim", 4.0, 0.67)], far: 15.0, taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0], said: [4.0, 32.0, 37.0], mana: [100.0, 3.0, 20.0, 35.0] },
     Kit {
         id: "russguy",
         name: "AI Uzuke",
@@ -107,10 +116,10 @@ const KITS: [Kit; 8] = [
         taken: 0.91,
         speed: 5.4,
         stats: [5.5, 6.0, 6.0, 5.0],
-        said: [9.0, 20.0, 37.0],
+        said: [9.0, 20.0, 37.0], mana: [80.0, 2.5, 15.0, 30.0],
     },
-    Kit { id: "felis", name: "AI Sora", basic: &[("attack_throw1", 9.0, 1.1), ("attack_throw2", 9.0, 1.1)], far: 13.0, taken: 1.11, speed: 5.4, stats: [6.0, 4.0, 4.0, 7.0], said: [9.0, 10.0, 10.0] },
-    Kit { id: "reaper", name: "AI Kurohime", basic: &[("attack_swing1", 6.0, 0.64), ("attack_swing2", 6.0, 0.64)], far: 1.5, taken: 1.11, speed: 5.5, stats: [6.0, 4.0, 4.0, 7.0], said: [4.0, 9.0, 39.0] },
+    Kit { id: "felis", name: "AI Sora", basic: &[("attack_throw1", 9.0, 1.1), ("attack_throw2", 9.0, 1.1)], far: 13.0, taken: 1.11, speed: 5.4, stats: [6.0, 4.0, 4.0, 7.0], said: [9.0, 10.0, 10.0], mana: [100.0, 3.0, 20.0, 35.0] },
+    Kit { id: "reaper", name: "AI Kurohime", basic: &[("attack_swing1", 6.0, 0.64), ("attack_swing2", 6.0, 0.64)], far: 1.5, taken: 1.11, speed: 5.5, stats: [6.0, 4.0, 4.0, 7.0], said: [4.0, 9.0, 39.0], mana: [100.0, 3.0, 20.0, 35.0] },
     Kit {
         id: "taurion",
         name: "AI Taurion",
@@ -119,11 +128,11 @@ const KITS: [Kit; 8] = [
         taken: 0.91,
         speed: 5.4,
         stats: [6.0, 6.0, 6.0, 5.0],
-        said: [9.0, 0.0, 37.0],
+        said: [9.0, 0.0, 37.0], mana: [80.0, 2.5, 15.0, 30.0],
     },
-    Kit { id: "yuna", name: "AI Yuna", basic: &[("attack_shear1", 8.0, 1.4)], far: 12.0, taken: 0.86, speed: 4.8, stats: [4.0, 6.0, 7.0, 4.0], said: [5.0, 0.0, 0.0] },
-    Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 9.0, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [5.0, 20.0, 12.0] },
-    Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0] },
+    Kit { id: "yuna", name: "AI Yuna", basic: &[("attack_shear1", 8.0, 1.4)], far: 12.0, taken: 0.86, speed: 4.8, stats: [4.0, 6.0, 7.0, 4.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.5, 25.0, 45.0] },
+    Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 9.0, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [5.0, 20.0, 12.0], mana: [120.0, 4.0, 30.0, 45.0] },
+    Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.0, 30.0, 45.0] },
 ];
 fn kit(id: &str) -> &'static Kit {
     KITS.iter().find(|k| k.id == id).unwrap_or(&KITS[0])
@@ -318,6 +327,9 @@ pub struct Brain {
     /// When its second attack, its super and its Heal are back.
     two: f64,
     sup: f64,
+    /// How much mana it has left, and what it is by now: Kit::mana.
+    mp: f64,
+    mana: [f64; 4],
     heal: f64,
     healing: (f64, f64),
     /// Whom it is after, and when it looks round again.
@@ -560,6 +572,8 @@ impl Brain {
             n: 0,
             two: 0.0,
             sup: 0.0,
+            mp: 1.0,
+            mana: [100.0, 0.6, 20.0, 35.0],
             heal: 0.0,
             healing: (0.0, 0.0),
             after: None,
@@ -610,7 +624,7 @@ impl Brain {
         let (bx, by, way) = AT[usize::from(side.min(1))];
         let a = f64::from(k % 5) * 0.22 - 0.44;
         (me.x, me.y, me.f, me.m) = (bx + a.sin() * 9.3, by + way * a.cos() * 9.3, way * std::f64::consts::FRAC_PI_2, "stand".into());
-        (self.hp, self.weak, self.down) = (100.0, false, None);
+        (self.hp, self.mp, self.weak, self.down) = (100.0, 1.0, false, None);
         self.quiet(me);
     }
     /// The battle begins again: everybody from their own base.
@@ -729,6 +743,10 @@ impl Brain {
             }
             return out;
         }
+        // its mana comes back by itself, and quickly at home
+        self.mana = kit.mana(s.plus);
+        self.mp = (self.mp + (self.mana[1] / self.mana[0] + if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR { tune::within("base.mana", 10.0, 0.0, 100.0) / 100.0 } else { 0.0 }) * dt).min(1.0);
+        me.mp = Some((self.mp * 100.0).round());
         let grown = t < self.grown;
         let (hard, frail, fast) = kit.levelled(s.plus + if grown { 1.0 } else { 0.0 });
         let [basic, second, power, soft, quick_run, quick] = kit.set();
@@ -960,11 +978,16 @@ impl Brain {
             self.sup = self.t + reload;
         }
     }
+    /// Is there mana for it? (2 its second attack, 3 its super)
+    fn can(&self, i: usize) -> bool {
+        self.mp * self.mana[0] + 1e-6 >= self.mana[i]
+    }
     fn begin(&mut self, me: &mut Live, what: What, two: bool, who: Ref, to: (f64, f64)) {
         let from = (me.x, me.y);
         if gap(from, to) > 0.05 {
             me.f = toward(from, to);
         }
+        self.mp = (self.mp - self.mana[if two { 2 } else { 3 }] / self.mana[0]).max(0.0);
         self.path.clear();
         self.healing.0 = 0.0;
         self.doing = Some(Doing { what, two, t: 0.0, who, was: from, from, to, f: me.f, n: 0, next: 0.0, on: false });
@@ -1278,7 +1301,7 @@ impl Brain {
         }
         // it looks again in a moment: nobody presses a button the very instant it lights up
         self.think = t + 0.25 + 0.25 * self.chance();
-        let (two, sup) = (t >= self.two, t >= self.sup);
+        let (two, sup) = (t >= self.two && self.can(2), t >= self.sup && self.can(3));
         if !two && !sup {
             return false;
         }
@@ -1442,8 +1465,9 @@ impl Brain {
         let at = (me.x, me.y);
         let own = seen(side, me.x, me.y).0;
         let (friends, enemies) = (1 + n.mates.iter().filter(|m| gap((m.x, m.y), at) < 13.0).count(), n.round(at, 13.0));
-        // badly hurt, or hurt and outnumbered, it goes home to heal
-        self.weak = if self.weak { self.hp < 90.0 } else { n.sides && (self.hp < WEAK || (self.hp < 55.0 && enemies >= friends + 2)) };
+        // badly hurt, or hurt and outnumbered, it goes home to heal; or hurt, out of mana and nobody near
+        let dry = !self.can(2) && enemies == 0 && self.hp < 75.0;
+        self.weak = if self.weak { self.hp < 90.0 || self.mp < 0.8 } else { n.sides && (self.hp < WEAK || dry || (self.hp < 55.0 && enemies >= friends + 2)) };
         let plain = self.doing.is_none();
         // the Heal button, once nobody is at it
         if plain && t >= self.heal && self.hp < 78.0 && t - self.struck > 1.5 && enemies == 0 && (!n.sides || own > FLOOR) {
@@ -1574,6 +1598,34 @@ mod tests {
     }
     fn scene(k: u32, all: &[Body]) -> Scene<'_> {
         Scene { k, side: 0, all, dark: &[], stairs: SHUT, sides: true, fight: true, plus: 0.0 }
+    }
+
+    #[test]
+    fn their_mana_is_the_pages() {
+        let page = include_str!("../static/draft-mana.js");
+        for k in &KITS {
+            let n: Vec<String> = k.mana.iter().map(f64::to_string).collect();
+            assert!(page.contains(&format!("{}: [{}],", k.id, n.join(", "))), "{}: {n:?}", k.id);
+        }
+        let of = |plus: f64| kit("kaede").mana(plus);
+        assert_eq!((of(-3.0), of(-1.0)[0], of(-1.0)[2]), ([100.0, 0.6, 20.0, 35.0], 120.0, 20.0), "level 1; two levels up a fifth more, for the same cost");
+    }
+
+    /// From full it has both of its powers nearly twice; then it has to wait, or go home.
+    #[test]
+    fn its_powers_cost_mana_and_stop_without_it() {
+        let mut b = Brain::new(1, AI + 1);
+        let mut me = Live { c: "kaede".into(), ..Default::default() };
+        let pay = |b: &mut Brain, me: &mut Live, two: bool| b.begin(me, What::Sign(1.0), two, Ref::P(9), (5.0, 5.0));
+        assert!(b.can(2) && b.can(3));
+        pay(&mut b, &mut me, true);
+        pay(&mut b, &mut me, false);
+        pay(&mut b, &mut me, true);
+        assert!(b.can(2) && !b.can(3), "25 left: {}", b.mp);
+        pay(&mut b, &mut me, true);
+        assert!(!b.can(2) && b.mp >= 0.0);
+        b.home(&mut me, AI + 1, 0);
+        assert!(b.can(3), "whole again after a fall");
     }
 
     #[test]

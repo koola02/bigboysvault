@@ -17,7 +17,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
     busy = true; const t0 = performance.now(), here = room(), mine = hits, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0], struck = forts, beat = beaten; forts = []; beaten = 0; hits = []; slows = []; pushes = []; shits = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), ct: P.ct || 0, hits: mine, slow: held, push: thrown, bh: struck, nk: Math.min(4, beat), ...wild(), sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: here, say: said, seen: heard, want: want(), act: deed }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), mp: Math.round((P.mp ?? 1) * 100), ct: P.ct || 0, hits: mine, slow: held, push: thrown, bh: struck, nk: Math.min(4, beat), ...wild(), sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: here, say: said, seen: heard, want: want(), act: deed }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
       else { const j = await r.json(); trip = performance.now() - t0; if (room() === here) take(j, performance.now()); else moving1(j); wait = 0; if (deed) acts.shift(); if (said && j.kept !== false) says.shift(); if (acts.length) wait = 30; else if (says.length) wait = j.kept === false ? 500 : 950; }
@@ -41,7 +41,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
       here.add(q.k);
       let o = others.get(q.k);
       if (!o) { o = { k: q.k, name: q.n, s: [], g: q.g, sl: q.sl, slowed: false, greet: '', hp: q.h == null ? 100 : q.h, show: 0, sure: 0, e: { c: byId(q.c), x: q.x, y: q.y, z: q.z, face: q.f, move: q.m, t: 0, cyc: 0, floor: 0, other: true } }; others.set(q.k, o); }
-      o.name = q.n; o.ai = !!q.ai; o.sh = (q.sh || []).map((h) => (q.ai && ground ? [h[0], h[1], h[2], ground(h[1], h[2]), ...h.slice(4)] : h)); o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
+      o.name = q.n; o.mana = q.mp ?? 100; o.ai = !!q.ai; o.sh = (q.sh || []).map((h) => (q.ai && ground ? [h[0], h[1], h[2], ground(h[1], h[2]), ...h.slice(4)] : h)); o.e.ct = q.ct || 0; if (o.e.c.id !== q.c) o.e.c = byId(q.c);
       // their health: it shows when it drops; just after this player's own hit, what that hit should have left
       { const h = q.h == null ? 100 : q.h; if (h < o.hp - 0.5) { o.show = 4; o.hp = h; } else if (now > o.sure) o.hp = h; }
       o.e.dead = room() !== 'lobby' && q.h != null && q.h <= 0; if (o.e.dead) { o.show = 0; o.hp = 0; }      // (13 Dec 2026) fallen: they lie there until they are back (static/draft-falls.js)

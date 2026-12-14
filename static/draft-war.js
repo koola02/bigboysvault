@@ -129,8 +129,9 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function hit(part, d, x, z, y) { if (!on() || over || !(d > 0)) return; sendHit(part, +d.toFixed(2)); if (guard) guard.struck(foe(), part, x, z, y); const m = marks[foe()][part]; m.felt = 4; }
   // (the owner, 14 Dec 2026: "Characters on their bases gradually heal until full health") on their own base, its stairs too: ten health a second, with the green of healing round them
+  function home() { if (!on() || over || P.down) return false; const b = BASES[side()], [r, a] = seen(b, P.x, P.y); return r < FLOOR || (r <= FOOT && stairAt(b, a) >= 0); }
   function resting(dt) {
-    if (!on() || over || P.down || !(P.hp > 0) || P.hp >= 100) return; const b = BASES[side()], [r, a] = seen(b, P.x, P.y); if (r >= FLOOR && (r > FOOT || stairAt(b, a) < 0)) return;
+    if (!(P.hp > 0) || P.hp >= 100 || !home()) return;
     P.hp = Math.min(100, P.hp + tune('base.mend', 10) * dt); if (!P.healing) view3d().heal(0.6);
   }
   // ---------------------------------------------------------------- each moment
@@ -151,5 +152,5 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   }
   function quit() { stopGoing(); if (over) stopEnd(); w = old = null; listed = ''; lines.length = 0; note.hidden = true; show(false); for (const m of marks.flat()) m.hidden = true; score.hidden = list.hidden = true; root.classList.remove('war', 'war-over'); if (guard) { guard.mend(); guard.update(0.5, null); } }
   press(back, retreat);
-  return { take, frame, keep, pass, open, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
+  return { home, take, frame, keep, pass, open, targets, hit, hurt, retreat, quit, film: () => film, ended: () => !!over, side: () => (w && w.bases ? w.side : null), on, quick: () => on() && Math.min(...BASES.map((b) => Math.hypot(P.x - b.x, P.y - b.y))) < 60, beat: (n = 1) => { if (w && !over) sendKill(n); }, info: () => ({ w, going: going && going.t, over, line: note.hidden ? '' : note.textContent, guard: guard && guard.info() }), show };
 }
