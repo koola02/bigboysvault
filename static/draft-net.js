@@ -4,23 +4,27 @@
 // The others are shown a quarter of a second late, moving smoothly between the places they were really at.
 const URL = '/arcade/draft-game/live', LATE = 260, WALKY = { walk: 1, run: 1 };
 
-export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () => 'field', onMend = () => {}, onChill = () => {}, bits = () => 0, onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, onTune = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
+// Whoever loses the connection, closes the game or touches nothing has an AI in their place after a while (src/draft_live.rs, `stand`): `idle`: for how many seconds nothing has been touched; `onAuto`: an AI plays (1: it only minds
+// the character, 2: it plays it); `onMine`: the character is this player's again, as it stands now; `onGone`: too late, it is the AI's.
+export function startNet({ idle = () => 0, waits = () => [0, 0, 0], onAuto = () => {}, onMine = () => {}, onGone = () => {}, shades = () => [], onShadeHurt = () => {}, room = () => 'field', onMend = () => {}, onChill = () => {}, bits = () => 0, onChat = () => {}, onNews = () => {}, want = () => false, onWar = () => {}, onTune = () => {}, quick = () => false, wild = () => ({}), ground = null, P, CHARS, stepCycle, onCount, onHurt, onSlow, onPush, taken, setPlace }) {
   let acts = [], forts = [], beaten = 0;      // (13 Dec 2026: what this player has struck of the enemy's base, and how many that aren't players they have beaten)
   let shits = [], shurt = [0, 0, 0, 0], hits = [], hurt = 0, slow = 0, slows = [], push = 0, pushes = [], kinds = [], mended = 0, chill = 0;                                            // (release 121) whom this game's player has hit, and how much the others have hit them
+  const KEY = 'draftPlace', battle = () => room() === 'field' || /^m\d/.test(room()); let was = '', kept = 0, take1 = false, auto = 0, home = false; try { was = (JSON.parse(localStorage.getItem(KEY) || '{}').id || ''); } catch (_) { /* private browsing */ }
+  const keep = (v) => { try { if (v) localStorage.setItem(KEY, JSON.stringify({ id })); else localStorage.removeItem(KEY); } catch (_) { /* private browsing */ } };
   let id = '', meK = 0, off = null, busy = false, stopped = false, fresh = true, sent = { g: 0, emo: '' }, timer = 0, wait = 0, count = -1, says = [], heard = 0, trip = 0;
   const others = new Map();                                            // the server's number for it -> { k, name, e, s: places, g }
   const byId = (c) => CHARS.find((x) => x.id === c) || CHARS[0];
-  const tell = () => { if (others.size !== count) { count = others.size; onCount(count); } };
+  const tell = () => { const n = others.size - (others.has(meK) ? 1 : 0); if (n !== count) { count = n; onCount(count); } };
   async function ask() {
     clearTimeout(timer);
     if (busy || stopped || document.hidden) return;
-    busy = true; const t0 = performance.now(), here = room(), mine = hits, hk = kinds, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0], struck = forts, beat = beaten; forts = []; beaten = 0; hits = []; kinds = []; slows = []; pushes = []; shits = [];
+    busy = true; const asked = take1, t0 = performance.now(), here = room(), mine = hits, hk = kinds, held = slows, thrown = pushes, dark = shits, said = says[0] || '', deed = acts[0], struck = forts, beat = beaten; forts = []; beaten = 0; hits = []; kinds = []; slows = []; pushes = []; shits = [];
     try {
       const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(6000),
-        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), mp: Math.round((P.mp ?? 1) * 100), ct: P.ct || 0, hits: mine, hk, bf: bits(), slow: held, push: thrown, bh: struck, nk: Math.min(4, beat), ...wild(), sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: here, say: said, seen: heard, want: want(), act: deed }) });
+        body: JSON.stringify({ id, c: P.c.id, x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +((P.up || 0) - (P.lift || 0)).toFixed(3), f: +P.face.toFixed(3), m: P.move, h: P.down ? 0 : Math.max(1, Math.round(P.hp)), mp: Math.round((P.mp ?? 1) * 100), ct: P.ct || 0, hits: mine, hk, bf: bits(), slow: held, push: thrown, bh: struck, nk: Math.min(4, beat), ...wild(), sh: shades(), shits: dark, g: sent.g, emo: sent.emo, r: here, say: said, seen: heard, want: want(), act: deed, idle: +idle().toFixed(1), cd: waits(), take: take1, was: id ? '' : was }) });
       if (r.status === 409) wait = 50;                                 // a moment too late: join again
       else if (!r.ok) { id = ''; wait = r.status === 404 || r.status === 403 ? 30000 : 4000; clear(); }
-      else { const j = await r.json(); trip = performance.now() - t0; if (room() === here) take(j, performance.now()); else moving1(j); wait = 0; if (deed) acts.shift(); if (said && j.kept !== false) says.shift(); if (acts.length) wait = 30; else if (says.length) wait = j.kept === false ? 500 : 950; }
+      else { const j = await r.json(), old = id; was = ''; trip = performance.now() - t0; if (room() === here) take(j, performance.now()); else moving1(j); if (asked) take1 = false; if (old && j.id !== old && battle() && (auto || home)) { auto = 0; onGone(); } home = false; if (room() === here) { if (battle()) { if (t0 - kept > 2000 || old !== id) { kept = t0; keep(true); } } else if (!j.back) keep(false); } wait = 0; if (deed) acts.shift(); if (said && j.kept !== false) says.shift(); if (acts.length) wait = 30; else if (says.length) wait = j.kept === false ? 500 : 950; }
     } catch (_) { wait = Math.min(8000, (wait || 500) * 2); if (wait >= 4000) clear(); }
     busy = false;
     const moving = P.move !== 'stand' || [...others.values()].some((o) => o.e.move !== 'stand');
@@ -30,7 +34,7 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
   function moving1(j) { meK = j.k; if (j.id !== id) { id = j.id; off = null; } hurt = j.hurt || 0; mended = j.mend || 0; chill = j.chill || 0; slow = j.slow; push = j.push ? j.push[0] : push; shurt = (j.shurt || shurt).slice(); }
   function clear() { others.clear(); tell(); }
   function take(j, now) {
-    meK = j.k; if (j.id !== id) { id = j.id; off = null; hurt = 0; mended = 0; chill = 0; slow = 0; push = 0; shurt = [0, 0, 0, 0]; }
+    const far = auto; auto = j.ai || 0; if (j.id !== id || j.ai || j.mine) moving1(j); if (j.mine) { hurt = j.mine.hurt; auto = 0; onMine(j.mine); } else if (auto || far) onAuto(auto);      /* (what was done to the character while an AI had it, the AI has felt) */
     if (j.hurt > hurt) { onHurt(j.hurt - hurt); hurt = j.hurt; }
     if (j.mend > mended) onMend(j.mend - mended); mended = j.mend || 0; if (j.chill !== chill) { chill = j.chill || 0; if (chill) onChill(); }      // (14 Dec 2026, static/draft-shop.js) what its own blows have given back, and a Frost Wand's cold
     (j.shurt || []).forEach((v, i) => { if (v > shurt[i]) onShadeHurt(i, v - shurt[i]); shurt[i] = v; });      // (12 Dec 2026) the Emissary's shadows
@@ -54,13 +58,13 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
     for (const k of others.keys()) if (!here.has(k)) others.delete(k);
     if (j.chat && j.chat.length) { heard = j.chat[j.chat.length - 1].i; onChat(j.chat.map((c) => ({ ...c, mine: c.k === j.k }))); }
     onWar(j.war || null, j.k); onTune(j.tv);
-    onNews({ name: j.n || '', on: j.on || 1, k: j.k, game: j.game || null, asks: j.asks || [], all: j.all || [] });
+    onNews({ back: j.back || null, name: j.n || '', on: j.on || 1, k: j.k, game: j.game || null, asks: j.asks || [], all: j.all || [] });
     if (fresh) { fresh = false; elbowRoom(j.people); }
     tell();
   }
   // arriving on top of somebody: a place of one's own close by
   function elbowRoom(list) {
-    const free = (x, y) => list.every((q) => Math.hypot(q.x - x, q.y - y) > 1.1);
+    const free = (x, y) => list.every((q) => q.k === meK || Math.hypot(q.x - x, q.y - y) > 1.1);
     if (free(P.x, P.y)) return;
     for (const r of [1.5, 2.6, 3.8]) for (const a of [0, Math.PI, 0.6, Math.PI - 0.6, -0.6, Math.PI + 0.6]) { const x = P.x + Math.cos(a) * r, y = P.y + Math.sin(a) * r; if (free(x, y)) { setPlace(x, y); return; } }
   }
@@ -82,9 +86,9 @@ export function startNet({ shades = () => [], onShadeHurt = () => {}, room = () 
       if (WALKY[m] && moved < 6) stepCycle(e, moved, m === 'run', dt);
     }
   }
-  function bye() { if (!id) return; try { fetch(URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, bye: true }) }).catch(() => {}); } catch (_) { /* closing anyway */ } id = ''; }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); bye(); } else { wait = 0; clear(); ask(); } });
-  addEventListener('pagehide', bye); addEventListener('pageshow', (e) => { if (e.persisted) ask(); });
+  function bye(hid) { if (!id) return; try { fetch(URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, bye: true, hid: hid === true }) }).catch(() => {}); } catch (_) { /* closing anyway */ } if (hid !== true) { was = battle() ? id : ''; id = ''; } }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); bye(true); } else { wait = 0; clear(); take1 = home = battle(); ask(); } });
+  addEventListener('pagehide', () => bye()); addEventListener('pageshow', (e) => { if (e.persisted) { take1 = battle(); ask(); } });
   ask();
-  return { wild(k, d, held, away, skill) { if (d > 0) { hits.push([k, d]); kinds.push(skill ? 1 : 0); } if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, say(t) { says.push(String(t).slice(0, 160)); if (says.length > 5) says.shift(); ask(); }, act(a) { acts.push(a); ask(); }, moved() { others.clear(); hits = []; kinds = []; slows = []; pushes = []; shits = []; forts = []; tell(); ask(); }, ping: () => Math.round(trip), update, me: () => meK, others: () => [...others.values()], fort(i, d) { forts.push([i, d]); ask(); }, beat(n) { beaten += n; ask(); }, poke() { ask(); }, emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, hitShade(k, i, d) { shits.push([k, i, d]); ask(); }, hit(k, d, held, away, skill) { const o = others.get(k); if (!o) return; o.hp = Math.max(0, o.hp - d * taken(o.e.c.id, o.k)); o.show = 4; o.sure = performance.now() + 1500; hits.push([k, d]); kinds.push(skill ? 1 : 0); if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
+  return { back() { take1 = true; ask(); }, self: () => others.get(meK) || null, all: () => [...others.values()], wild(k, d, held, away, skill) { if (d > 0) { hits.push([k, d]); kinds.push(skill ? 1 : 0); } if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, say(t) { says.push(String(t).slice(0, 160)); if (says.length > 5) says.shift(); ask(); }, act(a) { acts.push(a); ask(); }, moved() { others.clear(); hits = []; kinds = []; slows = []; pushes = []; shits = []; forts = []; tell(); ask(); }, ping: () => Math.round(trip), update, me: () => meK, others: () => [...others.values()].filter((o) => o.k !== meK), fort(i, d) { forts.push([i, d]); ask(); }, beat(n) { beaten += n; ask(); }, poke() { ask(); }, emote(g) { sent = { g: sent.g + 1, emo: g }; ask(); }, hitShade(k, i, d) { shits.push([k, i, d]); ask(); }, hit(k, d, held, away, skill) { const o = others.get(k); if (!o) return; o.hp = Math.max(0, o.hp - d * taken(o.e.c.id, o.k)); o.show = 4; o.sure = performance.now() + 1500; hits.push([k, d]); kinds.push(skill ? 1 : 0); if (held) slows.push(k); if (away) pushes.push([k, +away[0].toFixed(2), +away[1].toFixed(2)]); ask(); }, stop() { stopped = true; clearTimeout(timer); bye(); clear(); } };
 }

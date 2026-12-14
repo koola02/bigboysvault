@@ -33,6 +33,18 @@ const BLOW_MORE: f64 = 1.0;
 const BLOW_MOST: f64 = 35.0;
 /// Whoever hurt somebody this short a time before they fell had a part in it (the owner, 14 Dec 2026: "Only count to the opposing teams kill count if they contributed a damage within 5 secs").
 const PART: Duration = Duration::from_secs(5);
+fn part() -> Duration {
+    Duration::from_secs_f64(tune::within("rule.part", PART.as_secs_f64(), 0.5, 120.0))
+}
+/// A side that is behind gets more for each kill (the owner, 15 Dec 2026: "A way for the losing team to come back. A team that is far behind gets a little more XP and gold for each kill"):
+/// from so many levels behind, all its players taken together; so much for each of those levels (%); and at most.
+const BEHIND: f64 = 1.0;
+const BEHIND_MORE: f64 = 20.0;
+const BEHIND_MOST: f64 = 60.0;
+/// A signal to one's own side (the owner, the same day: "Quick team signals. One tap"): how many kinds there are (attack, help, retreat, a titan, an enemy missing), how long a page is told of one, and how soon the next may come.
+pub const SIGNALS: u8 = 5;
+const TOLD: Duration = Duration::from_secs(8);
+const SIGNAL: f64 = 2.0;
 /// A side nobody has been in for this long has lost.
 const ALONE: Duration = Duration::from_secs(15);
 /// The casual game's war begins again this long after it was won.
@@ -91,8 +103,13 @@ pub struct War {
     pub counts: HashMap<u32, Count>,
     pub score: [u32; 2],
     hurts: HashMap<u32, Vec<(u32, Instant)>>,
+    /// Who has done something for or against somebody without hurting anybody: healed them, slowed them, pulled them. It counts as help until then (the owner, 15 Dec 2026: helpers are paid; Yuna's kind above all).
+    aids: HashMap<u32, Vec<(u32, Instant)>>,
+    /// The sides' signals: their number, who, which side, what, where, when.
+    signals: VecDeque<(u32, u32, u8, u8, f64, f64, Instant)>,
     /// Whom an enemy base's power has struck, and when last: that is the other side's doing too.
     burnt: HashMap<u32, Instant>,
+    last_signal: u32,
     down: Vec<u32>,
     /// Everybody's level (src/draft_level.rs), as long as this war lasts.
     pub levels: crate::draft_level::Levels,
@@ -157,8 +174,11 @@ impl War {
             score: [0, 0],
             hurts: HashMap::new(),
             burnt: HashMap::new(),
+            aids: HashMap::new(),
+            signals: VecDeque::new(),
             down: Vec::new(),
             levels: crate::draft_level::Levels::default(),
+            last_signal: 0,
             titans: crate::draft_titan::Titans::new(Instant::now()),
             creeps: Default::default(),
             shop: Default::default(),
@@ -282,8 +302,53 @@ impl War {
         }
         self.counts.entry(by).or_default().dealt += d;
         let l = self.hurts.entry(who).or_default();
-        l.retain(|x| x.0 != by && now.saturating_duration_since(x.1) < PART);
+        l.retain(|x| x.0 != by && now.saturating_duration_since(x.1) < part());
         l.push((by, now));
+    }
+    /// Was somebody in it, the last time anybody was?
+    pub fn had(&self, k: u32) -> bool {
+        self.who.iter().any(|w| w.0 == k)
+    }
+    /// `by` has healed, slowed, pulled or held `who`, and what that does goes on for `secs`.
+    pub fn aid(&mut self, by: u32, who: u32, secs: f64, now: Instant) {
+        if self.won.is_some() || by == who {
+            return;
+        }
+        let l = self.aids.entry(who).or_default();
+        l.retain(|x| x.0 != by && x.1 > now);
+        l.push((by, now + part() + Duration::from_secs_f64(secs.clamp(0.0, 600.0))));
+    }
+    /// `by` says something to its own side with one tap. False: too soon after their last.
+    pub fn signal(&mut self, by: u32, side: u8, what: u8, at: (f64, f64), now: Instant) -> bool {
+        let wait = Duration::from_secs_f64(tune::within("rule.signal", SIGNAL, 0.0, 600.0));
+        if what >= SIGNALS || self.won.is_some() || self.signals.iter().any(|s| s.1 == by && now.saturating_duration_since(s.6) < wait) {
+            return false;
+        }
+        self.last_signal = self.last_signal.wrapping_add(1);
+        self.signals.push_back((self.last_signal, by, side, what, at.0, at.1, now));
+        while self.signals.len() > 24 {
+            self.signals.pop_front();
+        }
+        true
+    }
+    /// What a side is told of its signals: never the other side's.
+    pub fn signals(&self, side: u8, now: Instant) -> Value {
+        json!(self.signals.iter().filter(|s| s.2 == side && now.saturating_duration_since(s.6) < TOLD).map(|s| json!([s.0, s.1, s.3, s.4, s.5])).collect::<Vec<_>>())
+    }
+    /// How much more (%) each side gets for a kill, for being behind: by the levels of those who are in it.
+    pub fn behind(&self) -> [f64; 2] {
+        let of = |t: u8| {
+            let l: Vec<f64> = self.who.iter().filter(|w| w.1 == t).map(|w| f64::from(self.levels.level(w.0))).collect();
+            (!l.is_empty()).then(|| l.iter().sum::<f64>() / l.len() as f64)
+        };
+        let (Some(a), Some(b)) = (of(0), of(1)) else { return [0.0; 2] };
+        let more = |gap: f64| {
+            if !self.bases || gap <= 0.0 || gap + 1e-9 < tune::within("rule.behind", BEHIND, 0.0, 1000.0) {
+                return 0.0;
+            }
+            (gap * tune::within("rule.behindmore", BEHIND_MORE, 0.0, 10_000.0)).min(tune::within("rule.behindmost", BEHIND_MOST, 0.0, 10_000.0))
+        };
+        [more(b - a), more(a - b)]
     }
 
     /// `who` has beaten `n` of those who aren't players (the practice enemy, or a titan by the last blow on it); `titans` of them are titans.
@@ -314,21 +379,31 @@ impl War {
         let mut l = self.hurts.remove(&who.k).unwrap_or_default();
         // (somebody who struck them and has since come to their side has no part in it)
         let own = |k: u32| self.bases && all.iter().any(|o| o.k == k && o.side == who.side);
-        l.retain(|x| now.saturating_duration_since(x.1) < PART && !own(x.0));
+        l.retain(|x| now.saturating_duration_since(x.1) < part() && !own(x.0));
         let by = l.last().map(|x| x.0);
         if let Some(by) = by {
-            let helped = l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>();
-            self.levels.kill(by, &helped, self.levels.level(who.k), kda);
-            self.shop.kill(by, who.k);
+            let mut helped = l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>();
+            // whoever slowed, pulled or held the one who fell; and whoever healed the one who beat them
+            let mate = |k: u32| self.bases && all.iter().any(|o| o.k == k && o.side != who.side);
+            let aids = |k: u32| self.aids.get(&k).into_iter().flatten().filter(|x| x.1 > now).map(|x| x.0).collect::<Vec<_>>();
+            for k in aids(who.k).into_iter().filter(|k| !own(*k)).chain(aids(by).into_iter().filter(|k| mate(*k))) {
+                if k != by && k != who.k && !helped.contains(&k) {
+                    helped.push(k);
+                }
+            }
+            let side = all.iter().find(|o| o.k == by).map_or(1 - who.side.min(1), |o| o.side.min(1));
+            let more = 1.0 + self.behind()[usize::from(side)] / 100.0;
+            self.levels.kill(by, &helped, self.levels.level(who.k), kda, more);
+            self.shop.kill(by, &helped, who.k, more);
             self.counts.entry(by).or_default().kills += 1;
-            for (k, _) in &l[..l.len() - 1] {
+            for k in &helped {
                 self.counts.entry(*k).or_default().assists += 1;
             }
         } else {
             self.shop.fell(who.k);
         }
         // the other side's, if one of them had a part in it, or their base: a titan's alone is a death and nobody's kill
-        let burnt = self.burnt.remove(&who.k).is_some_and(|t| now.saturating_duration_since(t) < PART);
+        let burnt = self.burnt.remove(&who.k).is_some_and(|t| now.saturating_duration_since(t) < part());
         if burnt || l.iter().any(|x| !all.iter().any(|o| o.k == x.0 && o.side == who.side)) {
             self.score[usize::from(1 - who.side.min(1))] += 1;
         }
@@ -363,7 +438,7 @@ impl War {
                 self.down.retain(|k| *k != o.k);
             }
         }
-        self.down.retain(|k| all.iter().any(|o| o.k == *k));
+        // (somebody who is away while they lie there, and comes back, hasn't fallen twice)
         let mut hit = Vec::new();
         if self.won.is_some() || !self.bases {
             return hit;
@@ -412,7 +487,7 @@ impl War {
         let aim: Vec<Option<u32>> = self.order.iter().map(|l| l.first().copied()).collect();
         json!({
             "st": self.stairs.map(|s| s.map(r)), "f": self.fountain.map(r), "full": self.full, "bl": self.blows, "shots": self.shots, "aim": aim,
-            "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score
+            "won": self.won.map(|w| w.0), "why": self.why, "bases": self.bases, "round": self.round, "score": self.score, "more": self.behind()
         })
     }
 }
@@ -427,6 +502,48 @@ mod tests {
     }
     fn one(k: u32, side: u8, at: (f64, f64)) -> One {
         One { k, side, x: at.0, y: at.1, alive: true }
+    }
+
+    /// The owner, 15 Dec 2026: "Only the last hit gets gold now, so Yuna earns nothing from a kill she made possible. I'd give helpers 40% extra, without taking any from the killer."
+    #[test]
+    fn whoever_helped_is_paid_too_and_a_side_behind_gets_more() {
+        let t = Instant::now();
+        let at = (28.0, 30.0);
+        let mut all = vec![one(1, 0, at), one(2, 0, at), one(3, 0, at), one(4, 1, at), one(5, 1, at)];
+        let mut w = War::new(0, true);
+        w.step(&all, false, t);
+        let gold = |w: &War, k: u32| w.shop.told([1, 2, 3, 4, 5].into_iter(), k)["g"].as_f64().unwrap();
+        let first: Vec<f64> = (1..=5).map(|k| gold(&w, k)).collect();
+        // 1 strikes, 2 pulls the enemy, 3 heals 1; and 5 heals the one who falls: no help to the others, nor is 4's slow on 1
+        w.hurt(1, 4, 50.0, t);
+        (w.aid(2, 4, 2.0, t), w.aid(3, 1, 5.0, t), w.aid(5, 4, 5.0, t), w.aid(4, 1, 0.0, t));
+        all[3].alive = false;
+        w.step(&all, false, t + Duration::from_secs(4));
+        let got: Vec<f64> = (1..=5).map(|k| gold(&w, k) - first[k as usize - 1]).map(|g| (g / 20.0).floor() * 20.0).collect();
+        assert_eq!(got, [200.0, 80.0, 80.0, 0.0, 0.0]);
+        assert_eq!([1, 2, 3, 4, 5].map(|k| w.counts.get(&k).map_or((0, 0, 0), |c| (c.kills, c.deaths, c.assists))), [(1, 0, 0), (0, 0, 1), (0, 0, 1), (0, 1, 0), (0, 0, 0)]);
+        // nobody is far behind yet; with a titan for each of the first side the other one is, and its kills give more
+        assert_eq!(War::new(0, true).behind(), [0.0, 0.0]);
+        for k in [1, 2, 3, 1, 2, 3] {
+            w.levels.titan(k, t);
+        }
+        let more = w.behind();
+        assert!(more[0] == 0.0 && more[1] >= 20.0 && more[1] <= BEHIND_MOST, "{more:?}");
+        let was = gold(&w, 5);
+        w.hurt(5, 2, 10.0, t + Duration::from_secs(5));
+        all[1].alive = false;
+        w.step(&all, false, t + Duration::from_secs(5));
+        let got = gold(&w, 5) - was;
+        assert!((got - 200.0 * (1.0 + more[1] / 100.0)).abs() < 3.0, "{got}");
+        // help that is long past counts for nothing
+        let mut w = War::new(0, true);
+        let mut all = vec![one(1, 0, at), one(2, 0, at), one(4, 1, at)];
+        w.step(&all, false, t);
+        w.aid(2, 4, 0.0, t);
+        w.hurt(1, 4, 9.0, t + Duration::from_secs(9));
+        all[2].alive = false;
+        w.step(&all, false, t + Duration::from_secs(9));
+        assert_eq!((w.counts[&1].kills, w.counts.get(&2).map_or(0, |c| c.assists)), (1, 0));
     }
 
     #[test]

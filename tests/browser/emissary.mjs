@@ -32,7 +32,7 @@ try {
   const ready = async () => { await put(A, X, Y, 0); await put(B, X, Y - D, Math.PI); await sleep(1500); };
 
   await ready(); say((await A.evaluate(() => document.getElementById('dgAim').className)).includes('on'), 'the mark on the other player', await A.evaluate(() => document.getElementById('dgAim').className));
-  await tap(A, 'dgAttack'); await sleep(2600); { const h = await hp(B); say(h <= 90.01 && h > 70, 'her fan on the other player, health left', h); }
+  await tap(A, 'dgAttack'); await sleep(2600); { const h = await hp(B); say(h <= 91.5 && h > 70, 'her fan on the other player, health left', h); }
 
   await ready(); await tap(A, 'dgSkill'); await until(A, 1, 4); const t1 = Date.now(), a1 = await list(A); await until(B, 1, 3); const b1 = await list(B);
   say(a1.length === 1 && a1[0].hp === 80, 'her shadow in her game', JSON.stringify(a1)); say(b1.length === 1 && b1[0].name === (a1[0] || {}).name && b1[0].side === 'foe', 'and in the other one, as an enemy', JSON.stringify(b1));

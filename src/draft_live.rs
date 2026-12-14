@@ -27,6 +27,22 @@ use std::time::{Duration, Instant};
 const GONE: Duration = Duration::from_secs(8);
 /// But whoever is in a match keeps their place in it this long: a phone that is busy loading the battle, or put away a moment, says nothing meanwhile. Nobody sees them while they are silent.
 const HOLD: Duration = Duration::from_secs(45);
+/// Once the battle has begun (the owner, 15 Dec 2026: "let players return to the same match"; "For ejected player and idle player ... Can the smart ai take over their character?"; "Lets say 45 sec of
+/// inactivity rather ai will take over. Idle player will not be able to return to the same game and play again his character after 2 mins maybe. He will go straight to the lobby"): whoever loses the
+/// connection, closes the game or touches nothing for this many seconds is played by an AI, with their level, their gold and what they bought (0: never); for so many minutes after that they can have
+/// their character back; then it is the AI's to the end.
+const IDLE: f64 = 45.0;
+const KEPT: f64 = 2.0;
+fn idle() -> Option<Duration> {
+    // (DRAFT_IDLE: a local copy on which checks run that touch nothing for minutes)
+    static OWN: LazyLock<f64> = LazyLock::new(|| std::env::var("DRAFT_IDLE").ok().and_then(|v| v.parse().ok()).unwrap_or(IDLE));
+    Some(crate::draft_tune::within("rule.idle", *OWN, 0.0, 3600.0)).filter(|s| *s > 0.0).map(|s| Duration::from_secs_f64(s.max(3.0)))
+}
+fn kept() -> Duration {
+    idle().unwrap_or_default() + Duration::from_secs_f64(crate::draft_tune::within("rule.hold", KEPT, 0.0, 120.0) * 60.0).max(GONE)
+}
+/// Silent for this long, somebody's place may be taken up from another page of theirs.
+const LOST: Duration = Duration::from_secs(3);
 /// An admin's right to be here is looked up again this often.
 const CHECK: Duration = Duration::from_secs(15);
 const MOST: usize = 40;
@@ -118,8 +134,15 @@ pub struct Live {
     pub act: Option<Act>,
     /// The match lobby is open, so it wants to know who is online.
     pub want: bool,
-    /// The game is closing.
+    /// The game is closing; or it is only out of sight (another app, the screen off).
     pub bye: bool,
+    pub hid: bool,
+    /// For how many seconds this player has touched nothing; how long until their second skill, their super and Heal are ready again; and: they are back, the AI is to let go of their character.
+    pub idle: f64,
+    pub cd: [f64; 3],
+    pub take: bool,
+    /// The secret this device had in the battle it was last in: a page that has just opened asks for its place back.
+    pub was: String,
 }
 
 /// Where a game can be; one that doesn't say (an older page) is on the battle map.
@@ -153,6 +176,9 @@ pub struct Act {
     pub k: u32,
     pub n: u32,
     pub t: u8,
+    /// Where on the map (signal).
+    pub x: f64,
+    pub y: f64,
     /// Which character (set).
     pub c: String,
 }
@@ -405,13 +431,30 @@ struct Player {
     camp: Option<u8>,
     /// An AI player's mind (src/draft_bot.rs).
     bot: Option<Brain>,
+    /// Their game is closed or out of sight, or it has opened again and is still on its way back into the battle: nobody sees them meanwhile.
+    away: bool,
+    /// The AI that plays for them, or only minds their character as long as it is too soon for that; when they were last really playing; and since when they lie there.
+    stand: Option<Brain>,
+    last: Instant,
+    fell: Option<Instant>,
     s: Live,
 }
 
 impl Player {
     /// Has its game said anything lately?
     fn heard(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.at) < GONE
+        self.stand.is_some() || self.here(now)
+    }
+    /// Is whoever it belongs to there?
+    fn here(&self, now: Instant) -> bool {
+        !self.away && now.saturating_duration_since(self.at) < GONE
+    }
+    /// The AI that moves it now, if any does.
+    fn mind(&self) -> Option<&Brain> {
+        self.bot.as_ref().or(self.stand.as_ref())
+    }
+    fn mind_mut(&mut self) -> Option<&mut Brain> {
+        self.bot.as_mut().or(self.stand.as_mut())
     }
 }
 
@@ -435,8 +478,11 @@ impl Stage {
         Stage { began: Instant::now(), last: 0, players: HashMap::new(), chat: Default::default(), lines: 0, matches: HashMap::new(), last_match: 0, wars: HashMap::new(), flips: Vec::new() }
     }
     fn tidy(&mut self, now: Instant) {
+        self.stand(now);
+        let fight: std::collections::HashSet<u32> = self.players.values().filter(|p| p.bot.is_none() && self.battling(p)).map(|p| p.k).collect();
         let held: std::collections::HashSet<u32> = self.matches.values().flat_map(|m| m.mem.iter().map(|x| x.0)).collect();
-        self.players.retain(|_, p| p.bot.is_some() || now.saturating_duration_since(p.at) < if held.contains(&p.k) { HOLD } else { GONE });
+        let long = kept();
+        self.players.retain(|_, p| p.bot.is_some() || now.saturating_duration_since(p.at) < if fight.contains(&p.k) { long } else if held.contains(&p.k) { HOLD } else { GONE });
         // an AI player is there for as long as the match it was put in, or in the casual game as whoever brought it
         let people: std::collections::HashMap<u32, bool> = self.players.values().filter(|p| p.bot.is_none()).map(|p| (p.k, p.s.r == "field")).collect();
         let kept: std::collections::HashSet<u32> = self.matches.values().filter(|m| m.mem.iter().any(|x| people.contains_key(&x.0))).flat_map(|m| m.mem.iter().map(|x| x.0)).collect();
@@ -446,11 +492,11 @@ impl Stage {
         for m in self.matches.values_mut() {
             m.mem.retain(|x| here.contains(&x.0));
             m.inv.retain(|x| here.contains(x));
-            if let Some(first) = m.mem.iter().find(|x| !draft_bot::is(x.0)).copied().filter(|_| !m.has(m.host)) {
+            if let Some(first) = m.mem.iter().find(|x| people.contains_key(&x.0)).copied().filter(|_| !people.contains_key(&m.host) || !m.has(m.host)) {
                 m.host = first.0;
             }
         }
-        self.matches.retain(|_, m| m.mem.iter().any(|x| !draft_bot::is(x.0)));
+        self.matches.retain(|_, m| m.mem.iter().any(|x| people.contains_key(&x.0)));
         let now_as: HashMap<u32, String> = self.players.values().map(|p| (p.k, p.s.c.clone())).collect();
         let last: HashMap<u32, Instant> = self.players.values().map(|p| (p.k, p.at)).collect();
         for m in self.matches.values_mut() {
@@ -459,7 +505,7 @@ impl Stage {
         }
         // an AI player is called after whoever it has picked, from that moment on
         for m in self.matches.values().filter(|m| m.pick.is_some()) {
-            for p in self.players.values_mut().filter(|p| p.bot.is_some() && m.has(p.k)) {
+            for p in self.players.values_mut().filter(|p| draft_bot::is(p.k) && m.has(p.k)) {
                 if let Some(c) = m.picks.iter().find(|x| x.0 == p.k) {
                     p.name = draft_bot::name(&c.1).into();
                 }
@@ -492,6 +538,74 @@ impl Stage {
     fn fighting(&self, me: u32) -> bool {
         self.match_of(me).is_some_and(|n| self.matches.get(&n).is_some_and(|m| m.began && m.sides()) && self.wars.get(&format!("m{n}")).is_none_or(|w| w.won.is_none()))
     }
+    /// Has somebody a place in a battle that isn't over: in the casual game, or in a match that has begun?
+    fn battling(&self, p: &Player) -> bool {
+        if p.s.r == "field" {
+            return true;
+        }
+        self.match_of(p.k).is_some_and(|n| self.matches.get(&n).is_some_and(|m| m.began && m.mode != "casual") && self.wars.get(&format!("m{n}")).is_none_or(|w| w.won.is_none()))
+    }
+    /// Whoever isn't there any more, or touches nothing, in a battle that goes on: an AI minds their character (it stands there, and what strikes it counts), after a while it plays it, and in the end it keeps it.
+    fn stand(&mut self, now: Instant) {
+        let Some(idle) = idle() else { return };
+        let on: Vec<(String, u32)> = self.players.iter().filter(|(_, p)| p.bot.is_none() && self.battling(p)).filter(|(_, p)| match_room(&p.s.r).and_then(|n| self.matches.get(&n)).map_or(p.s.r == "field", |m| m.phase(now).is_none())).map(|(id, p)| (id.clone(), p.k)).collect();
+        for (id, k) in on {
+            let Some(p) = self.players.get_mut(&id) else { continue };
+            let gone = now.saturating_duration_since(p.last);
+            if p.stand.is_none() && (gone >= idle || !p.here(now)) {
+                let mut b = Brain::new(k, k);
+                b.take_up(&p.s, p.hurt, p.shurt, p.slow, p.push.0, p.mend, p.chill, p.fell, now);
+                p.stand = Some(b);
+                p.s.z = 0.0;
+            }
+            if let Some(b) = p.stand.as_mut() {
+                b.asleep = gone < idle;
+            }
+            if gone < kept() {
+                continue;
+            }
+            // too late: it is an AI's now. (In the casual game one that has nobody to stay for goes.)
+            let room = p.s.r.clone();
+            let Some(mut p) = self.players.remove(&id) else { continue };
+            let next = self.players.values().find(|q| q.bot.is_none() && q.s.r == room && q.here(now)).map(|q| q.k);
+            if let (Some(mut b), Some(owner)) = (p.stand.take(), next) {
+                (b.owner, b.asleep) = (owner, false);
+                (p.bot, p.away, p.at, p.who) = (Some(b), false, now, None);
+                self.players.insert(format!("ai {k}"), p);
+            }
+        }
+    }
+    /// Their game is closing or out of sight. Whoever has a place in a battle keeps it for a while, and so does whoever is only out of sight while a match is got together; all others are gone at once.
+    fn bye(&mut self, id: &str, hid: bool) {
+        let Some(p) = self.players.get(id).filter(|p| p.bot.is_none()) else { return };
+        if self.battling(p) || (hid && self.match_of(p.k).is_some()) {
+            if let Some(p) = self.players.get_mut(id) {
+                p.away = true;
+                p.s.m = "stand".into();
+            }
+        } else {
+            self.players.remove(id);
+        }
+    }
+    /// A page has just opened, of somebody who had a place in a battle: it is theirs again, under a new secret. By the secret that device had; or, for a member, from any other device of theirs.
+    fn back(&mut self, was: &str, who: Option<i64>, id: &str, now: Instant) -> bool {
+        self.tidy(now);
+        let free = |p: &Player| p.bot.is_none() && p.who == who && (p.away || now.saturating_duration_since(p.at) >= LOST) && self.battling(p);
+        let own = self.players.get(was).filter(|p| free(p)).map(|_| was.to_string());
+        let Some(old) = own.or_else(|| who.and_then(|_| self.players.iter().find(|(_, p)| free(p) && p.s.r != "field").map(|(id, _)| id.clone()))) else { return false };
+        let Some(mut p) = self.players.remove(&old) else { return false };
+        (p.at, p.checked, p.away) = (now, now, true);
+        // (the battle takes a moment to load: not too late meanwhile)
+        if let Some(i) = idle().filter(|i| now.saturating_duration_since(p.last) > *i) {
+            p.last = now.checked_sub(i).unwrap_or(now);
+        }
+        self.players.insert(id.into(), p);
+        true
+    }
+    /// Those of them whose game is here now.
+    fn present(&self, l: Vec<u32>, now: Instant) -> Vec<u32> {
+        l.into_iter().filter(|k| self.players.values().any(|p| p.k == *k && p.bot.is_none() && p.here(now))).collect()
+    }
     /// Those on one side of a match.
     fn team_of(&self, n: u32, side: u8) -> Vec<u32> {
         self.matches.get(&n).map(|m| m.mem.iter().filter(|x| x.1 == side).map(|x| x.0).collect()).unwrap_or_default()
@@ -505,7 +619,8 @@ impl Stage {
                 let Some(n) = self.match_of(me) else { return };
                 let (room, side) = (format!("m{n}"), self.team(&format!("m{n}"), me));
                 // (an AI player has no say in it)
-                let team: Vec<u32> = self.team_of(n, side).into_iter().filter(|k| !draft_bot::is(*k)).collect();
+                // (nor has somebody who isn't here just now)
+                let team: Vec<u32> = self.present(self.team_of(n, side), now).into_iter().filter(|k| !draft_bot::is(*k)).collect();
                 if self.matches.get(&n).is_some_and(|m| m.phase(now).is_some()) {
                     return; // (still behind the loading screen)
                 }
@@ -561,7 +676,7 @@ impl Stage {
                 let l: Vec<&str> = draft_bot::cast().collect();
                 let c = (0..l.len()).map(|i| l[(i + self.last as usize * 3) % l.len()]).find(|c| !there.contains(c)).unwrap_or(l[self.last as usize % l.len()]);
                 let s = Live { c: c.into(), r: "lobby".into(), m: "stand".into(), h: Some(100.0), ..Default::default() };
-                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: Some(Brain::new(me, k)), s };
+                let p = Player { k, who: None, name: draft_bot::name(c).into(), pic: String::new(), at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: Some(Brain::new(me, k)), away: false, stand: None, last: now, fell: None, s };
                 self.players.insert(format!("ai {k}"), p);
                 if let Some(m) = self.matches.get_mut(&n) {
                     m.mem.push((k, t));
@@ -616,7 +731,7 @@ impl Stage {
         }
         let me = p.k;
         let mut n = [0, 0];
-        for c in self.players.values().filter(|p| p.bot.is_none()).filter_map(|p| p.camp) {
+        for c in self.players.values().filter(|p| p.bot.is_none() && !p.away).filter_map(|p| p.camp) {
             n[usize::from(c)] += 1;
         }
         let small = u8::from(n[1] < n[0]);
@@ -657,7 +772,7 @@ impl Stage {
         if room != "field" && match_room(room).is_none() {
             return;
         }
-        if !self.players.values().any(|p| p.bot.is_some() && p.s.r == room && now.saturating_duration_since(p.at) >= Duration::from_millis(45)) {
+        if !self.players.values().any(|p| p.s.r == room && p.mind().is_some_and(|b| b.due(now))) {
             return;
         }
         let m = match_room(room).and_then(|n| self.matches.get(&n));
@@ -673,7 +788,7 @@ impl Stage {
         let ties: Vec<(u32, bool)> = self.players.values().filter(|p| p.s.r == room && p.s.ct > 0 && p.s.h.unwrap_or(100.0) > 0.0).filter_map(|p| u32::try_from(p.s.ct).ok().filter(|q| foes(p.k, *q)).map(|q| (q, p.s.c == "felis"))).collect();
         let people: Vec<draft_bot::Body> = self.players.values().filter(|p| p.s.r == room).map(|p| draft_bot::Body {
             k: p.k, side: side_of(p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0, hp: p.s.h.unwrap_or(100.0),
-            taken: draft_bot::taken(&p.s.c, plus(p.k)), held: ties.iter().any(|t| t.0 == p.k) || p.bot.as_ref().is_some_and(Brain::held),
+            taken: draft_bot::taken(&p.s.c, plus(p.k)), held: ties.iter().any(|t| t.0 == p.k) || p.mind().is_some_and(Brain::held),
         }).collect();
         // (the other side's creeps are there for an AI to strike as they are for a person; its own are nobody to heal)
         let wild: Vec<draft_bot::Body> = self.wars.get(room).filter(|_| sides).map(|w| w.creeps.bodies().map(|(k, side, x, y, hp, taken)| draft_bot::Body { k, side, x, y, alive: true, hp, taken, held: false }).collect()).unwrap_or_default();
@@ -681,7 +796,7 @@ impl Stage {
         let (mut did, mut dark_beaten) = (Vec::new(), Vec::new());
         // (they shop as they go, and what they carry counts for them as for everybody)
         let mut bags: HashMap<u32, (crate::draft_shop::Stats, draft_bot::Gifts)> = HashMap::new();
-        let names: Vec<(u32, String)> = self.players.values().filter(|p| p.bot.is_some() && p.s.r == room).map(|p| (p.k, p.s.c.clone())).collect();
+        let names: Vec<(u32, String)> = self.players.values().filter(|p| p.s.r == room && p.mind().is_some_and(|b| !b.asleep)).map(|p| (p.k, p.s.c.clone())).collect();
         if let Some(w) = self.wars.get_mut(room).filter(|_| fight) {
             for (k, c) in &names {
                 w.shop.spend(*k, c);
@@ -692,9 +807,13 @@ impl Stage {
         }
         for p in self.players.values_mut().filter(|p| p.s.r == room) {
             let (mend, chill) = (p.mend, p.chill);
-            let Some(b) = p.bot.as_mut() else { continue };
+            let own = p.bot.is_some();
+            let Some(b) = p.bot.as_mut().or(p.stand.as_mut()) else { continue };
+            let fight = fight && !b.asleep;
             let (bag, gifts) = bags.get(&p.k).copied().unwrap_or_default();
-            p.at = now;
+            if own {
+                p.at = now;
+            }
             let told = draft_bot::Told { hurt: p.hurt, slow: p.slow, push: p.push, shurt: p.shurt, cat: ties.iter().any(|t| *t == (p.k, true)), pin: ties.iter().any(|t| *t == (p.k, false)), mend, chill };
             let there: Vec<draft_bot::Body> = people.iter().chain(wild.iter().filter(|c| c.side != side_of(p.k))).copied().collect();
             let were = p.s.sh.clone();
@@ -754,7 +873,7 @@ impl Stage {
                 to(*q, false, &mut |p| p.push = (p.push.0.wrapping_add(1), *x, *y));
             }
             for (q, after, f) in &out.fates {
-                to(*q, matches!(f, draft_bot::Fate::Mend(_)), &mut |p| if let Some(b) = p.bot.as_mut() { b.fate(*after, *f) });
+                to(*q, matches!(f, draft_bot::Fate::Mend(_)), &mut |p| if let Some(b) = p.mind_mut() { b.fate(*after, *f) });
             }
             if let (Some(w), Some(o)) = (self.wars.get_mut(room), all.iter().find(|o| o.k == k)) {
                 for (q, d, _) in &out.hits {
@@ -765,6 +884,12 @@ impl Stage {
                             w.hurt(k, *q, *d, now);
                         }
                     }
+                }
+                for q in out.slow.iter().chain(&cold).chain(out.push.iter().map(|x| &x.0)).filter(|q| !draft_creep::is(**q)) {
+                    w.aid(k, *q, 0.0, now);
+                }
+                for (q, after, f) in &out.fates {
+                    w.aid(k, *q, after + f.lasts(), now);
                 }
                 for q in &out.slow {
                     w.creeps.slow(o.side, *q);
@@ -790,7 +915,7 @@ impl Stage {
             }
             if let Some(p) = self.players.values_mut().find(|p| p.k == q && p.s.r == room) {
                 let far = (p.s.x - at.0).hypot(p.s.y - at.1);
-                if let Some(b) = p.bot.as_mut().filter(|_| far < 40.0) {
+                if let Some(b) = p.mind_mut().filter(|_| far < 40.0) {
                     f(b, far);
                 }
             }
@@ -816,6 +941,44 @@ impl Stage {
             to(q, false, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Drag(secs, left)));
         } else if let Some(q) = whom("attack_power_h_") {
             to(q, true, &mut |b, far| b.fate(1.52 + 0.025 * far, Fate::Mend(secs)));
+        }
+    }
+    /// Whom `me` has just slowed, pulled, thrown back or healed (Yuna's string and her angel): that counts as help when somebody falls (src/draft_war.rs).
+    fn aids(&mut self, me: u32, room: &str, fresh: bool, whom: &[u32], now: Instant) {
+        let Some(p) = self.players.values().find(|p| p.k == me) else { return };
+        let (yuna, emo) = (p.s.c == "yuna" && fresh, p.s.emo.clone());
+        let Some(w) = self.wars.get_mut(room) else { return };
+        for k in whom {
+            w.aid(me, *k, 0.0, now);
+        }
+        if !yuna {
+            return;
+        }
+        let k = |s: &str| emo.strip_prefix(s).and_then(|n| u32::from_str_radix(n, 36).ok());
+        if let Some(q) = k("attack_string_s_") {
+            w.aid(me, q, 2.0, now);
+        } else if let Some(q) = k("attack_power_s_").or_else(|| k("attack_power_h_")) {
+            w.aid(me, q, 1.5 + crate::draft_tune::within("c.yuna.secs", 5.0, 0.0, 60.0), now);
+        }
+    }
+    /// One tap, and one's own side knows (src/draft_war.rs): where whoever says it stands, or the place they mean. The AI players of that side follow it for a while (src/draft_bot.rs).
+    fn signal(&mut self, id: &str, s: &Live, a: &Act, now: Instant) {
+        let Some(p) = self.players.get(id).filter(|p| p.s.r == s.r) else { return };
+        let (k, room, side) = (p.k, p.s.r.clone(), self.team(&p.s.r, p.k));
+        let num = |v: f64, lo: f64, hi: f64, own: f64| if v.is_finite() && v != 0.0 { v.clamp(lo, hi) } else { own };
+        let at = (num(a.x, EDGE.0, EDGE.1, s.x), num(a.y, EDGE_Y.0, EDGE_Y.1, s.y));
+        if match_room(&room).and_then(|n| self.matches.get(&n)).is_some_and(|m| m.phase(now).is_some()) {
+            return;
+        }
+        if !self.wars.get_mut(&room).is_some_and(|w| w.signal(k, side, a.t, at, now)) {
+            return;
+        }
+        let secs = crate::draft_tune::within("rule.signalbot", 10.0, 0.0, 120.0);
+        let own: Vec<u32> = self.players.values().filter(|p| p.mind().is_some() && p.s.r == room && self.team(&room, p.k) == side).map(|p| p.k).collect();
+        for p in self.players.values_mut().filter(|p| own.contains(&p.k)) {
+            if let Some(b) = p.mind_mut() {
+                b.signal(a.t, at, secs);
+            }
         }
     }
     /// Those on the same side as `k` in the battle `room`, themselves too (nobody, where there are no sides).
@@ -845,17 +1008,22 @@ impl Stage {
         if room == "lobby" || room == "training" {
             return None;
         }
-        let here: std::collections::HashSet<&String> = self.players.values().map(|p| &p.s.r).collect();
-        self.wars.retain(|r, _| here.contains(r));
+        let rooms: std::collections::HashSet<&String> = self.players.values().map(|p| &p.s.r).collect();
+        self.wars.retain(|r, _| rooms.contains(r));
+        // (those whose own game is there and plays: not the AI players, nor whoever an AI stands in for)
+        let here: std::collections::HashSet<u32> = self.players.values().filter(|p| p.s.r == room && p.mind().is_none() && p.here(now)).map(|p| p.k).collect();
         let casual = room == "field";
         let loading = match_room(room).and_then(|n| self.matches.get(&n)).is_some_and(|m| m.phase(now).is_some());
         let sides = casual || match_room(room).and_then(|n| self.matches.get(&n)).and_then(|m| kind(&m.mode)).is_some_and(|k| k.0 > 0);
         let mut all: Vec<One> = self.players.values().filter(|p| p.s.r == room && p.heard(now)).map(|p| One { k: p.k, side: self.team(room, p.k), x: p.s.x, y: p.s.y, alive: p.s.h.unwrap_or(100.0) > 0.0 }).collect();
         all.sort_by_key(|o| o.k);
+        let side: HashMap<u32, u8> = self.players.values().filter(|p| p.s.r == room).map(|p| (p.k, self.team(room, p.k))).collect();
+        let side = |p: &Player| side.get(&p.k).copied().unwrap_or(0);
         let w = self.wars.entry(room.to_string()).or_insert_with(|| War::new(0, sides));
         let round = w.round;
         // a battle everybody has left is over: whoever comes next begins a new one, with its own clock, levels and titans
-        if casual && now.saturating_duration_since(w.heard) > GONE {
+        // (unless it is somebody who was in it and has only been away: it has waited for them)
+        if casual && now.saturating_duration_since(w.heard) > GONE && !w.had(me) {
             *w = War::new(w.round.wrapping_add(1), sides);
         }
         w.heard = now;
@@ -896,10 +1064,11 @@ impl Stage {
         if let Some(n) = match_room(room).filter(|_| open && sides) {
             let team = |t: u8| self.matches.get(&n).map(|m| m.mem.iter().filter(|x| x.1 == t).map(|x| x.0).collect::<Vec<_>>()).unwrap_or_default();
             let both = [team(0), team(1)];
+            let present = |k: &u32| here.contains(k);
             w.there([both[0].len(), both[1].len()], now);
             for (t, l) in both.iter().enumerate() {
                 // (an AI player has no say in giving up)
-                let l: Vec<u32> = l.iter().copied().filter(|k| !draft_bot::is(*k)).collect();
+                let l: Vec<u32> = l.iter().copied().filter(|k| !draft_bot::is(*k) && present(k)).collect();
                 if w.won.is_none() && w.polls.step(t as u8, &l, now) {
                     w.give(t as u8, "gave", now);
                 }
@@ -919,29 +1088,34 @@ impl Stage {
                     p.camp = Some(o.side);
                 }
             }
-            for b in self.players.values_mut().filter(|p| p.s.r == room).filter_map(|p| p.bot.as_mut()) {
+            for b in self.players.values_mut().filter(|p| p.s.r == room).filter_map(|p| p.mind_mut()) {
                 b.again();
             }
         }
         let mut told = w.told();
         if open {
             // (somebody's own game moves each titan: never an AI player's, who has none)
-            let people: Vec<One> = all.iter().filter(|o| !draft_bot::is(o.k)).cloned().collect();
+            let people: Vec<One> = all.iter().filter(|o| here.contains(&o.k)).cloned().collect();
             w.titans.step(&people, w.levels.secs(now), now);
         }
         told["ti"] = w.titans.told(me, now);
         told["cr"] = w.creeps.told();
         told["shop"] = w.shop.told(all.iter().map(|o| o.k), me);
         let count = |k: u32| w.counts.get(&k).copied().unwrap_or_default();
-        let kd: Vec<Value> = all.iter().filter_map(|o| self.players.values().find(|p| p.k == o.k).map(|p| { let c = count(o.k); json!([o.k, p.name, p.s.c, o.side, c.kills, c.deaths, c.assists, c.dealt.round()]) })).collect();
+        // (whoever is away for now is still one of them: the last number says so)
+        let mut in_it: Vec<(&Player, u8, u8)> = self.players.values().filter(|p| p.s.r == room).map(|p| (p, all.iter().find(|o| o.k == p.k).map_or_else(|| side(p), |o| o.side), u8::from(p.bot.is_none() && !here.contains(&p.k)))).collect();
+        in_it.sort_by_key(|x| x.0.k);
+        let kd: Vec<Value> = in_it.iter().map(|(p, t, off)| { let c = count(p.k); json!([p.k, p.name, p.s.c, t, c.kills, c.deaths, c.assists, c.dealt.round(), off]) }).collect();
         told["kd"] = json!(kd);
         // (the owner, 15 Dec 2026: "at the top is the game time") how many seconds this battle has gone on
         told["s"] = json!(w.levels.secs(now));
         told["lv"] = w.levels.told(all.iter().map(|o| o.k), me, now);
         if let Some((n, t)) = match_room(room).filter(|_| sides).and_then(|n| self.matches.get(&n)).and_then(|m| m.mem.iter().find(|x| x.0 == me).map(|x| (m, x.1))) {
-            told["sur"] = w.polls.told(t, &n.mem.iter().filter(|x| x.1 == t && !draft_bot::is(x.0)).map(|x| x.0).collect::<Vec<_>>(), now);
+            told["sur"] = w.polls.told(t, &n.mem.iter().filter(|x| x.1 == t && !draft_bot::is(x.0) && here.contains(&x.0)).map(|x| x.0).collect::<Vec<_>>(), now);
         }
-        told["side"] = json!(all.iter().find(|o| o.k == me).map_or(0, |o| o.side));
+        let mine = all.iter().find(|o| o.k == me).map_or(0, |o| o.side);
+        told["side"] = json!(mine);
+        told["sg"] = w.signals(mine, now);
         for (k, d) in blows {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k) {
                 q.hurt += d;
@@ -970,11 +1144,11 @@ impl Stage {
             let Some(old) = self.players.iter().filter(|(_, p)| p.who == who).min_by_key(|(_, p)| p.at).map(|(id, _)| id.clone()) else { break };
             self.players.remove(&old);
         }
-        if self.players.values().filter(|p| p.bot.is_none()).count() >= MOST {
+        if self.players.values().filter(|p| p.bot.is_none() && (p.here(now) || !self.battling(p))).count() >= MOST {
             return false;
         }
         self.last = self.last.wrapping_add(1);
-        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: None, s: Live::default() });
+        self.players.insert(id, Player { k: self.last, who, name, pic, at: now, checked: now, hurt: 0.0, shurt: [0.0; SHADES], dark: [None; SHADES], slow: 0, push: (0, 0.0, 0.0), mend: 0.0, chill: 0, spoke: None, camp: None, bot: None, away: false, stand: None, last: now, fell: None, s: Live::default() });
         true
     }
     /// Gold for whoever beat a shadow.
@@ -985,9 +1159,61 @@ impl Stage {
             }
         }
     }
-    /// Takes one game's news and gives it everybody else's.
-    fn tick(&mut self, id: &str, mut s: Live, now: Instant) -> Option<Value> {
+    /// Takes one game's news and gives it everybody else's. A page that has opened again, or has been out of sight, is first told which battle it has a place in (`back`); until it is there, that place stays as it was left.
+    fn tick(&mut self, id: &str, s: Live, now: Instant) -> Option<Value> {
         self.tidy(now);
+        let p = self.players.get(id).filter(|p| p.bot.is_none())?;
+        let room = p.s.r.clone();
+        if !(p.away && s.r == "lobby" && room != "lobby" && room != "training" && self.battling(p)) {
+            return self.mine(id, s, now);
+        }
+        let (left, camp) = (p.s.clone(), p.camp);
+        let mut out = self.turn(id, s, now);
+        let p = self.players.get_mut(id)?;
+        if let Some(o) = out.as_mut() {
+            o["back"] = json!({ "r": room, "c": left.c });
+        }
+        (p.s, p.camp, p.away) = (left, camp, true);
+        out
+    }
+    /// Who plays this character, its own player or the AI that stands in? What an idle page says about it counts for nothing (it is told that an AI plays: `ai`), until somebody touches it again (`take`): then it has
+    /// the character back as it stands now (`mine`).
+    fn mine(&mut self, id: &str, mut s: Live, now: Instant) -> Option<Value> {
+        let p = self.players.get_mut(id)?;
+        let same = p.s.r == s.r && s.r != "lobby";
+        if !same {
+            (p.stand, p.fell) = (None, None);
+        }
+        let (held, was) = (p.stand.is_some(), p.away);
+        p.away = false;
+        if !held && !(s.take && same && was) {
+            p.last = now.checked_sub(Duration::from_secs_f64(if s.idle.is_finite() { s.idle.clamp(0.0, 86_400.0) } else { 0.0 })).unwrap_or(now);
+            p.fell = if s.h == Some(0.0) { p.fell.or(Some(now)) } else { None };
+            return self.turn(id, s, now);
+        }
+        // (the AI has only minded it while nothing was heard of them for a moment: it is theirs at once)
+        let take = s.take || p.stand.as_ref().is_some_and(|b| b.asleep) && idle().is_some_and(|i| s.idle < i.as_secs_f64());
+        let mut keep = p.s.clone();
+        (keep.say, keep.seen, keep.want, keep.act) = (std::mem::take(&mut s.say), s.seen, s.want, s.act.take());
+        let mut got = Value::Null;
+        if take {
+            let (cd, taken, fell) = p.stand.as_ref().map_or((s.cd, p.hurt, p.fell), |b| (b.waits(), b.hurt_so_far(), b.fallen()));
+            (p.stand, p.last, p.fell) = (None, now, fell);
+            keep.sh.clear();
+            keep.ct = 0;
+            got = json!({ "x": keep.x, "y": keep.y, "f": keep.f, "h": keep.h, "mp": keep.mp, "cd": cd, "hurt": taken, "down": fell.map(|t| now.saturating_duration_since(t).as_millis() as u64) });
+        }
+        let mut out = self.turn(id, keep, now);
+        if let Some(o) = out.as_mut() {
+            if take {
+                o["mine"] = got;
+            } else {
+                o["ai"] = json!(if self.players.get(id).and_then(|p| p.stand.as_ref()).is_some_and(|b| b.asleep) { 1 } else { 2 });
+            }
+        }
+        out
+    }
+    fn turn(&mut self, id: &str, mut s: Live, now: Instant) -> Option<Value> {
         let began = self.began;
         let ms = |t: Instant| t.saturating_duration_since(began).as_millis() as u64;
         let t = ms(now);
@@ -1003,6 +1229,7 @@ impl Stage {
                         }
                     }
                 }
+                "signal" => self.signal(id, &s, &a, now),
                 _ => self.act(k, &a, now),
             }
         }
@@ -1018,6 +1245,10 @@ impl Stage {
             s.ct = 0;
         }
         let p = self.players.get_mut(id)?;
+        // (an AI has their character: where it has just gone to stands, not where it was when their page asked)
+        if p.stand.is_some() {
+            s = Live { r: s.r, say: s.say, seen: s.seen, want: s.want, ..p.s.clone() };
+        }
         let kinds = std::mem::take(&mut s.hk);
         let (hits, slowed, thrown) = (std::mem::take(&mut s.hits), std::mem::take(&mut s.slow), std::mem::take(&mut s.push));
         // (what is for the creeps goes to them: src/draft_creep.rs)
@@ -1074,6 +1305,7 @@ impl Stage {
                 q.dark[usize::from(i)] = Some((me, now));
             }
         }
+        let helped: Vec<u32> = slowed.iter().copied().chain(thrown.iter().map(|x| x.0)).collect();
         for k in slowed {
             if let Some(q) = self.players.values_mut().find(|q| q.k == k && k != me && q.s.r == room && !safe.contains(&k)) {
                 q.slow = q.slow.wrapping_add(1);
@@ -1085,14 +1317,15 @@ impl Stage {
             }
         }
         self.fates(me, &room, fresh, &met, &safe);
+        self.aids(me, &room, fresh, &helped, now);
         let war = self.war(me, &room, &struck, beaten, wild, &met, &creeps, now);
         self.dark_gold(&room, &dark);
         let (hurt, mend, chill) = self.players.get(id).map_or((0.0, 0.0, 0), |p| (p.hurt, p.mend, p.chill));
         // (an AI player waiting in a Custom window stands nowhere in the lobby: every page there would load its whole character for nothing)
-        let mut others: Vec<&Player> = self.players.values().filter(|p| p.k != me && (p.bot.is_none() || room != "lobby") && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
+        let mut others: Vec<&Player> = self.players.values().filter(|p| (p.k != me || p.stand.is_some()) && (p.bot.is_none() || room != "lobby") && !p.s.c.is_empty() && p.s.r == room && room != "training" && p.heard(now)).collect();
         others.sort_by_key(|p| p.k);
         let people: Vec<Value> =
-            others.iter().map(|p| json!({ "k": p.k, "ai": p.bot.is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "mp": p.s.mp, "bf": p.s.bf, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.at) })).collect();
+            others.iter().map(|p| json!({ "k": p.k, "ai": p.mind().is_some(), "n": p.name, "c": p.s.c, "x": p.s.x, "y": p.s.y, "z": p.s.z, "f": p.s.f, "m": p.s.m, "w": p.s.w, "g": p.s.g, "emo": p.s.emo, "h": p.s.h, "mp": p.s.mp, "bf": p.s.bf, "sl": p.slow, "ct": p.s.ct, "sh": p.s.sh, "t": ms(p.mind().and_then(Brain::moved_at).unwrap_or(p.at)) })).collect();
         let chat: Vec<Value> = self.chat.iter().filter(|c| c.0 > seen || seen > self.lines).map(|c| json!({ "i": c.0, "k": c.1, "n": c.2, "t": c.3 })).collect();
         let of = |k: u32| self.players.values().find(|p| p.k == k);
         let game = self.match_of(me).and_then(|n| self.matches.get(&n).map(|m| (n, m))).map(|(n, m)| {
@@ -1102,13 +1335,13 @@ impl Stage {
         });
         let asks: Vec<Value> = self.matches.iter().filter(|(_, m)| !m.began && m.pick.is_none() && m.inv.contains(&me)).map(|(n, m)| json!({ "n": n, "mode": m.mode, "by": of(m.host).map(|p| p.name.clone()).unwrap_or_default() })).collect();
         let all: Vec<Value> = if p_want {
-            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && p.bot.is_none() && !p.s.c.is_empty() && p.heard(now)).collect();
+            let mut l: Vec<&Player> = self.players.values().filter(|p| p.k != me && p.bot.is_none() && !p.s.c.is_empty() && p.here(now)).collect();
             l.sort_by_key(|p| p.k);
             l.iter().map(|p| json!({ "k": p.k, "n": p.name, "p": p.pic, "c": p.s.c, "r": if p.s.r == "lobby" { "lobby" } else { "battle" }, "m": self.match_of(p.k) })).collect()
         } else {
             Vec::new()
         };
-        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.heard(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
+        Some(json!({ "id": id, "k": me, "game": game, "asks": asks, "all": all, "n": name, "on": self.players.values().filter(|p| p.bot.is_none() && p.here(now)).count(), "chat": chat, "kept": kept, "t": t, "hurt": hurt, "mend": mend, "chill": chill, "shurt": shurt, "slow": slow, "push": [push.0, push.1, push.2], "people": people, "war": war, "tv": crate::draft_tune::turn() }))
     }
 }
 
@@ -1131,7 +1364,7 @@ pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) 
     }
     let mut id = body.id.clone();
     if body.bye {
-        stage().players.remove(&id);
+        stage().bye(&id, body.hid);
         return Ok(ok(json!({ "ok": true })));
     }
     if !stage().known(&id, Instant::now()) {
@@ -1146,7 +1379,7 @@ pub async fn live(State(app): State<App>, h: HeaderMap, Json(body): Json<Live>) 
         if !stage().recheck(&id, who, Instant::now()) {
             let p = with_db(&app, move |c| marcuru_rs::game_profile::of(c, who)).await?;
             id = format!("{}{}", marcuru_rs::members::temp_password(), marcuru_rs::members::temp_password());
-            if !stage().join(id.clone(), who, p.name, p.pic, Instant::now()) {
+            if !stage().back(&body.was, who, &id, Instant::now()) && !stage().join(id.clone(), who, p.name, p.pic, Instant::now()) {
                 return Ok(fail(StatusCode::SERVICE_UNAVAILABLE, "The game is full just now."));
             }
         }
@@ -1183,6 +1416,7 @@ mod tests {
     #[test]
     fn a_silent_game_is_gone_and_the_stage_has_room_for_so_many() {
         let (mut s, t) = (Stage::new(), Instant::now());
+        let at = |x: f64| Live { r: "lobby".into(), ..at(x) };
         s.join("aaa".into(), None, "Vault".into(), String::new(), t);
         s.tick("aaa", at(1.0), t);
         s.join("bbb".into(), Some(2), "Ben".into(), String::new(), t);
@@ -1720,11 +1954,140 @@ mod tests {
         // (silent a while, as a phone is that loads the battle: their place is kept, but nobody sees them)
         let later = t + GONE + Duration::from_millis(1);
         let c = s.tick("ccc", on(vec![]), later).unwrap();
-        assert_eq!((s.matches[&7].mem.len(), s.matches[&7].host, c["people"].as_array().unwrap().len(), c["on"].as_u64()), (3, 1, 0, Some(1)));
-        let later = t + HOLD + Duration::from_millis(1);
-        s.players.get_mut("ccc").unwrap().at = later;
+        assert_eq!((s.matches[&7].mem.len(), s.matches[&7].host, c["people"].as_array().unwrap().len(), c["on"].as_u64()), (3, 1, 2, Some(1)), "an AI minds the two others for now");
+        let later = t + kept() + Duration::from_millis(1);
+        {
+            let c = s.players.get_mut("ccc").unwrap();
+            (c.at, c.last) = (later, later);
+        }
         s.tidy(later);
-        assert_eq!((s.matches[&7].host, s.matches[&7].mem.len()), (3, 1));
+        assert_eq!((s.matches[&7].host, s.matches[&7].mem.len(), s.players.values().filter(|p| p.bot.is_some()).count()), (3, 3, 2), "AI players now");
+    }
+
+    /// The owner, 15 Dec 2026: "Coming back after losing connection. I found no sign of this in the game. Phones drop out often, so I'd test what happens now, then let players return to the same match."
+    #[test]
+    fn whoever_drops_out_of_a_battle_comes_back_to_the_same_place() {
+        let t = Instant::now();
+        let sec = Duration::from_secs;
+        let begun = || {
+            let mut s = Stage::new();
+            for (id, who) in [("aaa", 1), ("bbb", 2)] {
+                s.join(id.into(), Some(who), id.into(), String::new(), t);
+            }
+            s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![(1, "kaede".into())], wait: None, load: None, rd: vec![], began: true });
+            s.tick("aaa", Live { r: "m7".into(), ..at(1.0) }.clean(), t);
+            s.tick("bbb", Live { r: "m7".into(), ..at(2.0) }.clean(), t);
+            s
+        };
+        let on = |r: &str| Live { r: r.into(), ..at(5.0) }.clean();
+        let mut s = begun();
+        s.wars.get_mut("m7").unwrap().shop.titan(1);
+        let gold = |v: &Value| v["war"]["shop"]["g"].as_f64().unwrap_or(0.0);
+        let had = gold(&s.tick("aaa", on("m7"), t).unwrap());
+        // the page is closed: their place is kept, nobody sees them, and everybody is told
+        s.bye("aaa", false);
+        let mut b = Value::Null;
+        for i in 1..=60 {
+            b = s.tick("bbb", on("m7"), t + sec(i)).unwrap();
+        }
+        assert_eq!((b["people"][0]["ai"].as_bool(), b["on"].as_u64(), b["war"]["won"].is_null()), (Some(true), Some(1), true), "an AI plays for them, and their side hasn't lost");
+        let kd = b["war"]["kd"].as_array().unwrap().clone();
+        assert_eq!(kd.iter().map(|q| (q[0].as_u64().unwrap(), q[8].as_u64().unwrap())).collect::<Vec<_>>(), [(1, 1), (2, 0)]);
+        // somebody else can't have it, nor can anybody have the place of one who is there
+        assert!(!s.back("aaa", Some(9), "thief", t + sec(60)) && !s.back("bbb", Some(2), "twice", t + sec(60)));
+        // a new page of theirs: the same number, told where to go, and all they had when they are there
+        assert!(s.back("aaa", Some(1), "new", t + sec(60)) && !s.players.contains_key("aaa"));
+        let a = s.tick("new", on("lobby"), t + sec(60)).unwrap();
+        assert_eq!((a["k"].as_u64(), a["back"]["r"].as_str(), a["back"]["c"].as_str(), a["game"]["n"].as_u64()), (Some(1), Some("m7"), Some("kaede"), Some(7)));
+        assert!(a["war"].is_null());
+        // there, they watch it until they touch it; then they have it where it stands
+        let a = s.tick("new", on("m7"), t + sec(61)).unwrap();
+        assert_eq!((a["ai"].as_u64(), a["mine"].is_null()), (Some(2), true));
+        let a = s.tick("new", Live { take: true, ..on("m7") }, t + sec(62)).unwrap();
+        assert!(a["mine"]["cd"][1].as_f64().unwrap() > 0.0 && a["ai"].is_null() && s.players["new"].stand.is_none(), "{}", a["mine"]);
+        assert!(a["back"].is_null() && had >= 300.0 && a["war"]["shop"]["all"].to_string().len() > 12, "{had} {}", a["war"]["shop"]);
+        assert_eq!(s.tick("bbb", on("m7"), t + sec(62)).unwrap()["people"][0]["k"].as_u64(), Some(1));
+        // another device of the same member, without the secret
+        s.bye("new", false);
+        assert!(s.back("", Some(1), "pc", t + sec(63)) && s.players["pc"].k == 1);
+        // only out of sight, and back with the same secret
+        s.tick("pc", Live { take: true, ..on("m7") }, t + sec(64));
+        s.bye("pc", true);
+        s.tick("bbb", on("m7"), t + sec(70));
+        assert!(s.players["pc"].stand.as_ref().is_some_and(|b| b.asleep), "too soon to play for them: it only minds their character");
+        let a = s.tick("pc", Live { take: true, ..on("m7") }, t + sec(70)).unwrap();
+        assert_eq!((a["k"].as_u64(), a["mine"]["x"].as_f64()), (Some(1), s.players["pc"].s.x.into()));
+        // here, but touching nothing: the same, and one touch is enough
+        let idle = |v: f64| Live { idle: v, ..on("m7") };
+        assert!(s.tick("pc", idle(44.0), t + sec(71)).unwrap()["ai"].is_null());
+        s.tick("pc", idle(46.0), t + sec(73));
+        assert_eq!(s.tick("pc", idle(47.0), t + sec(74)).unwrap()["ai"].as_u64(), Some(2));
+        // (their own page asking must not put the character back where it was)
+        let from = (s.players["pc"].s.x, s.players["pc"].s.y);
+        for i in 1..10 {
+            s.tick("pc", idle(47.0), t + sec(74) + Duration::from_millis(100 * i));
+        }
+        let to = (s.players["pc"].s.x, s.players["pc"].s.y);
+        assert!((to.0 - from.0).hypot(to.1 - from.1) > 1.0, "it goes: {from:?} {to:?}");
+        assert!(!s.tick("pc", Live { take: true, ..on("m7") }, t + sec(75)).unwrap()["mine"].is_null());
+        assert!(s.tick("pc", on("m7"), t + sec(75)).unwrap()["ai"].is_null());
+        // too long: the AI keeps it, and they can't come back
+        s.bye("pc", true);
+        let mut w = Value::Null;
+        for i in 0..=(kept().as_secs() + 20) {
+            w = s.tick("bbb", on("m7"), t + sec(76 + i)).unwrap()["war"].clone();
+        }
+        assert!(w["won"].is_null() && !s.players.contains_key("pc") && s.matches[&7].mem.len() == 2);
+        assert_eq!(w["kd"][0][8].as_u64(), Some(0), "it is an AI player now, nobody who is away");
+        assert!(!s.back("pc", Some(1), "late", t + sec(260)));
+        s.wars.get_mut("m7").unwrap().give(0, "gave", t);
+        // from a battle that is over, or from the lobby, a page that closes is gone at once
+        s.bye("bbb", false);
+        assert!(!s.players.contains_key("bbb"));
+        s.join("ccc".into(), Some(3), "C".into(), String::new(), t + sec(400));
+        s.tick("ccc", on("lobby"), t + sec(400));
+        s.bye("ccc", true);
+        assert!(!s.players.contains_key("ccc"));
+    }
+
+    #[test]
+    fn the_casual_game_waits_for_whoever_comes_back() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        s.join("aaa".into(), None, "A".into(), String::new(), t);
+        s.tick("aaa", at(1.0), t);
+        s.wars.get_mut("field").unwrap().levels.titan(1, t);
+        s.bye("aaa", false);
+        let later = t + Duration::from_secs(40);
+        assert!(s.back("aaa", None, "new", later));
+        assert_eq!(s.tick("new", Live { r: "lobby".into(), ..at(1.0) }.clean(), later).unwrap()["back"]["r"].as_str(), Some("field"));
+        let a = s.tick("new", at(1.0), later).unwrap();
+        assert!(a["war"]["lv"]["all"][0][1].as_u64().unwrap() >= 2, "{}", a["war"]["lv"]);
+        // whoever goes back to the lobby has left it
+        s.tick("new", Live { r: "lobby".into(), ..at(1.0) }.clean(), later);
+        s.bye("new", false);
+        assert!(s.players.is_empty());
+    }
+
+    #[test]
+    fn one_tap_tells_ones_own_side_and_nobody_else() {
+        let (mut s, t) = (Stage::new(), Instant::now());
+        for (id, who) in [("aaa", 1), ("bbb", 2), ("ccc", 3)] {
+            s.join(id.into(), Some(who), id.into(), String::new(), t);
+        }
+        s.matches.insert(7, Match { mode: "custom".into(), host: 1, mem: vec![(1, 0), (2, 0), (3, 1)], inv: vec![], pick: None, set: vec![], order: vec![], picks: vec![], wait: None, load: None, rd: vec![], began: true });
+        let on = |k: Option<u8>, x: f64| Live { r: "m7".into(), act: k.map(|k| Act { what: "signal".into(), t: k, x, ..Act::default() }), ..at(11.0) }.clean();
+        for id in ["aaa", "bbb", "ccc"] {
+            s.tick(id, on(None, 0.0), t);
+        }
+        let a = s.tick("aaa", on(Some(2), 0.0), t).unwrap();
+        assert_eq!(a["war"]["sg"], json!([[1, 1, 2, 11.0, 30.0]]), "where they stand");
+        assert_eq!(s.tick("bbb", on(None, 0.0), t).unwrap()["war"]["sg"].as_array().unwrap().len(), 1);
+        assert_eq!(s.tick("ccc", on(None, 0.0), t).unwrap()["war"]["sg"].as_array().unwrap().len(), 0);
+        // not again at once; then another, at a place of its own; no such thing as a ninth kind
+        assert_eq!(s.tick("aaa", on(Some(0), 0.0), t).unwrap()["war"]["sg"].as_array().unwrap().len(), 1);
+        let u = t + Duration::from_secs(3);
+        assert_eq!(s.tick("aaa", on(Some(3), 1e9), u).unwrap()["war"]["sg"][1], json!([2, 1, 3, EDGE.1, 30.0]));
+        assert_eq!(s.tick("bbb", on(Some(9), 0.0), u).unwrap()["war"]["sg"].as_array().unwrap().len(), 2);
     }
 
     #[test]

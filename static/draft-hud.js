@@ -2,11 +2,12 @@
 // teammates with a tiny health bar (death cooldown appears as well just like in reference). Right are the enemy which only shows when they die still in cooldown"; and, right under the score, whoever is being fought.
 // The score itself, the clock and the K D A: static/draft-war.js; the gold, which opens the shop: static/draft-shop.js; everybody's bar over their head, this player's too: static/draft-game.js; the looks: static/draft-hud.css.
 import { BASES, STAIRS } from '/static/draft-bases.js?v=205';
+import { tune } from '/static/draft-tune.js?v=201';
 const X0 = -42, Y0 = -112, WIDE = 140, LONG = 280, RAD = Math.PI / 180;      // (the piece of the land in static/draft-shop/map.webp, a picture of the battle map itself from straight above)
 const SIGHT = 24, FIGHT = 5, TINT = { me: '#ffd83a', mate: '#4fe06a', foe: '#ff4d57' };
 const GATES = BASES.flatMap((B, b) => STAIRS[B.id].map(([p, q], i) => { const a = ((p + q) / 2) * RAD; return { b, i, x: B.x + B.way * Math.cos(a) * 16, y: B.y - B.way * Math.sin(a) * 16 }; }));
 
-export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, whole }) {
+export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, whole, hear = () => {} }) {
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
   const map = el('div', 'vh-map', '<i></i><canvas></canvas>'), mates = el('div', 'vh-row mates'), foes = el('div', 'vh-row foes'), duel = el('div', 'vh-duel', '<span></span><i><u></u></i><b></b>'); map.setAttribute('role', 'img'); map.setAttribute('aria-label', 'Map');
   for (const e of [map, mates, foes, duel]) { e.hidden = true; root.append(e); }
@@ -32,6 +33,25 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
     // (a small point beside this player's face: which way they look)
     if (!P.down) { const [a, b] = at(P.x, P.y), yaw = V.cam.yaw + (turn ? Math.PI : 0), dx = -Math.sin(yaw), dy = -Math.cos(yaw), r = 10.5 * u; g.beginPath(); g.moveTo(a + dx * r, b + dy * r); g.lineTo(a + (dx * 0.45 - dy * 0.42) * r, b + (dy * 0.45 + dx * 0.42) * r); g.lineTo(a + (dx * 0.45 + dy * 0.42) * r, b + (dy * 0.45 - dx * 0.42) * r); g.closePath(); g.fillStyle = TINT.me; g.fill(); }
     face(P.c.id, P.x, P.y, P.down ? '#8b93a6' : TINT.me, 5.4);
+    // the signals: a ring that opens, in its own colour, where it is meant
+    for (const c of calls) { const t = (performance.now() - c.t) / 1000, [a, b] = at(c.x, c.y), s = SAY[c.i], k = (t % 1.2) / 1.2; g.globalAlpha = Math.max(0, 1 - k) * Math.min(1, 6 - t); g.beginPath(); g.arc(a, b, (5 + 13 * k) * u, 0, 7); g.lineWidth = 2.6 * u; g.strokeStyle = s[1]; g.stroke(); g.globalAlpha = Math.max(0, Math.min(1, 6 - t)); g.beginPath(); g.arc(a, b, 7.6 * u, 0, 7); g.lineWidth = 2 * u; g.stroke(); g.globalAlpha = 1; }
+  }
+  // ---------------------------------------------------------------- one tap, and one's own side knows (the owner, 15 Dec 2026: "Quick team signals. One tap for Attack, Help, Retreat, help me with titan or Enemy missing, shown on the small map"); src/draft_war.rs
+  const SAY = [['Attack', '#ff6a4d', 'Attack!', '<path d="M4 20l6-6M3 17l4 4M20 3l-1 5-8.500 8.500-4-4L15 4z"/>'], ['Help', '#5fe07a', 'Help Me!', '<path d="M12 4v10M12 18.500v1.200" stroke-width="3.400"/>'], ['Retreat', '#58b8ff', 'Retreat!', '<path d="M10 6L4 12l6 6M4.500 12H15a5 5 0 0 1 5 5v2"/>'], ['Help With Titan', '#c58bff', 'Help Me With A Titan!', '<path d="M5 3c-1 4 1 6 3 7M19 3c1 4-1 6-3 7M7 11a5 5 0 0 1 10 0v4l-2 2v3H9v-3l-2-2zM10 13.500h.01M14 13.500h.01"/>'], ['Enemy Missing', '#ffd24a', 'Enemy Missing!', '<path d="M8 8.500a4 4 0 1 1 5.500 3.700c-1.200.6-1.500 1.200-1.500 2.600M12 19v.4" stroke-width="2.600"/>']];
+  const sig = el('div', 'vh-sig', SAY.map((s, i) => `<button type="button" data-i="${i}" style="--c:${s[1]}" aria-label="${s[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${s[3]}</svg></button>`).join('')), heard = el('div', 'vh-heard'); heard.setAttribute('role', 'status'); sig.hidden = heard.hidden = true; root.append(sig, heard);
+  let calls = [], last = null, quiet = 0;
+  sig.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); e.stopPropagation(); if (!b) return; e.preventDefault(); signal(+b.dataset.i); }); sig.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && e.detail === 0) signal(+b.dataset.i); });
+  function signal(i) {
+    if (!on() || !net() || performance.now() < quiet) return; quiet = performance.now() + tune('rule.signal', 2) * 1000; let at = P;
+    if (i === 3) { const l = view3d().titanList().filter((s) => s.u.hp > 0).map((s) => s.e).sort((a, b) => Math.hypot(a.x - P.x, a.y - P.y) - Math.hypot(b.x - P.x, b.y - P.y)); if (l[0]) at = l[0]; }
+    net().act({ do: 'signal', t: i, x: +at.x.toFixed(1), y: +at.y.toFixed(1) });
+  }
+  function listen(list) {
+    const now = performance.now(), W = war().info().w, l = W.sg || [], top = l.length ? l[l.length - 1][0] : 0; if (last == null || (top && top < last)) last = last == null ? top : 0;
+    for (const [id, k, i, x, y] of l) { if (id <= last || !SAY[i]) continue; const mine = k === W.me, o = list.find((q) => q.k === k), q = W.kd.find((z) => z[0] === k); calls = calls.filter((c) => c.k !== k); calls.push({ k, i, x, y, t: now });
+      const p = document.createElement('p'), f = document.createElement('i'), b = document.createElement('b'), t = document.createElement('span'); f.style.backgroundImage = `url(${faceOf(o ? o.e.c.id : mine ? P.c.id : q ? q[2] : '')})`; b.textContent = mine ? 'You' : (q && q[1]) || 'Player'; t.textContent = SAY[i][2]; t.style.color = SAY[i][1]; p.append(f, b, t); heard.hidden = false; heard.append(p); while (heard.children.length > 2) heard.firstChild.remove(); setTimeout(() => { p.remove(); if (!heard.children.length) heard.hidden = true; }, 4000);
+      hear(i === 2 || i === 4 ? 'power_charge' : 'power_ready', { vol: mine ? 0.35 : 0.8, rate: [1.25, 1.5, 0.8, 1, 1.1][i] }); }
+    last = Math.max(last, top); calls = calls.filter((c) => now - c.t < 6000); const wait = now < quiet; if (sig.was !== wait) { sig.was = wait; sig.classList.toggle('wait', wait); }
   }
   // ---------------------------------------------------------------- the faces at the sides of the score
   function row(box, what, list) {
@@ -40,14 +60,14 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
     if (box.hidden !== !list.length) box.hidden = !list.length;
   }
   function step(dt) {
-    const go = on(); if (map.hidden === go) { map.hidden = !go; if (!go) { mates.hidden = foes.hidden = duel.hidden = true; fell.clear(); against = null; } } if (!go || (wait -= dt) > 0) return;
-    wait = 0.08; const list = net() ? net().others() : [], now = performance.now(), by = (a, b) => a.k - b.k;
+    const go = on(); if (map.hidden === go) { map.hidden = !go; if (!go) { mates.hidden = foes.hidden = duel.hidden = sig.hidden = heard.hidden = true; heard.textContent = ''; calls = []; last = null; fell.clear(); against = null; } } if (!go || (wait -= dt) > 0) return;
+    sig.hidden = !war().info().w.bases; wait = 0.08; const list = net() ? net().others() : [], now = performance.now(), by = (a, b) => a.k - b.k;
     for (const o of list) if (!o.e.dead) fell.delete(o.k); else if (!fell.has(o.k)) fell.set(o.k, now);
     row(mates, 'mates', list.filter((o) => sideOf(o.k) === 'mate').sort(by).slice(0, 4)); row(foes, 'foes', list.filter((o) => o.e.dead && sideOf(o.k) === 'foe').sort(by).slice(0, 5));
     // whoever this player has just struck: how much is left of them
     const o = (against && now < against.till && list.find((q) => q.k === against.k && !q.e.dead)) || null; if (duel.hidden === !!o) duel.hidden = !o;
     if (o) { const all = whole(o.e.c.id), v = Math.max(0, Math.min(1, o.hp / 100)), s = `${o.e.c.id}|${Math.ceil(v * all)}`; if (duel.was !== s) { duel.was = s; duel.firstChild.style.backgroundImage = `url(${faceOf(o.e.c.id)})`; duel.children[1].firstChild.style.transform = `scaleX(${v.toFixed(3)})`; duel.lastChild.textContent = `${Math.ceil(v * all)}/${all}`; duel.setAttribute('aria-label', `${o.name}, ${duel.lastChild.textContent} Health`); } }
-    draw(list, war().side() === 1 ? 1 : 0);
+    listen(list); draw(list, war().side() === 1 ? 1 : 0);
   }
-  return { step, struck(k) { if (typeof k === 'number') against = { k, till: performance.now() + FIGHT * 1000 }; }, info: () => ({ mates: mates.hidden ? 0 : mates.children.length, foes: foes.hidden ? 0 : foes.children.length, duel: duel.hidden ? '' : duel.lastChild.textContent, turned: map.classList.contains('turn') }) };
+  return { signal, calls: () => calls.map((c) => [c.k, c.i]), step, struck(k) { if (typeof k === 'number') against = { k, till: performance.now() + FIGHT * 1000 }; }, info: () => ({ mates: mates.hidden ? 0 : mates.children.length, foes: foes.hidden ? 0 : foes.children.length, duel: duel.hidden ? '' : duel.lastChild.textContent, turned: map.classList.contains('turn') }) };
 }

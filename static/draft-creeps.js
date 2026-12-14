@@ -4,7 +4,7 @@
 // The models are GPTcode 3d/out/creeps (docs/CREEPS-BUILD.md): one for near by, a light one for far off, and one picture for each side.
 import { tune } from '/static/draft-tune.js?v=201';
 
-const V = 1, DIR = '/static/draft-creeps/';
+const V = 2, DIR = '/static/draft-creeps/';
 // as src/draft_creep.rs has them. size: metres. walk and run: seconds and metres a second of those moves. lands: when, in its attack, the blow falls or the shot leaves; from: where from (its left, up, ahead; metres); flies: squares a second
 export const CREEPS = [
   { id: 'melee', name: 'Melee Infantry', many: 3, health: 40, defense: 3, hit: 2, far: 1.6, see: 11, xp: 8, size: 1.3, lands: 0.4, moves: ['attack', 'attack2'], run: 2.4, wide: 0.3, shade: [1.2, 1.0] },

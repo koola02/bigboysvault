@@ -82,9 +82,9 @@ impl Levels {
         }
     }
 
-    /// Somebody has fallen, who had this KDA: the one who beat them, and whoever helped.
-    pub fn kill(&mut self, by: u32, helped: &[u32], level: u32, kda: f64) {
-        let xp = (get("rule.kill", KILL) + get("rule.killlevel", KILL_LEVEL) * f64::from(level.saturating_sub(1))) * (1.0 + within("rule.killkda", KDA * 100.0, 0.0, 10_000.0) / 100.0 * kda.clamp(0.0, KDA_MOST));
+    /// Somebody has fallen, who had this KDA: the one who beat them, and whoever helped. `more`: as many times as much, for a side that is behind (src/draft_war.rs).
+    pub fn kill(&mut self, by: u32, helped: &[u32], level: u32, kda: f64, more: f64) {
+        let xp = (get("rule.kill", KILL) + get("rule.killlevel", KILL_LEVEL) * f64::from(level.saturating_sub(1))) * (1.0 + within("rule.killkda", KDA * 100.0, 0.0, 10_000.0) / 100.0 * kda.clamp(0.0, KDA_MOST)) * more;
         self.gain(by, xp, 0);
         for h in helped {
             self.gain(*h, xp * get("rule.help", HELP * 100.0) / 100.0, 1);
@@ -140,7 +140,7 @@ mod tests {
         at(&mut l, t, 299);
         assert_eq!(l.level(1), 1);
         // Ana is level 2 before the five minutes are over: they make her level 3, and Ben level 2
-        l.kill(1, &[], 1, 1.0);
+        l.kill(1, &[], 1, 1.0, 1.0);
         assert_eq!(l.level(1), 2);
         at(&mut l, t, 300);
         assert_eq!((l.level(1), l.level(2)), (3, 2));
@@ -163,14 +163,14 @@ mod tests {
     fn a_kill_is_worth_more_the_better_they_were() {
         let (mut l, t) = (Levels::default(), Instant::now());
         at(&mut l, t, 0);
-        l.kill(1, &[2], 1, 0.0);
+        l.kill(1, &[2], 1, 0.0, 1.0);
         let g = l.told([1, 2].into_iter(), 2, t);
         assert_eq!((g["all"][0][2].as_f64(), g["all"][1][2].as_f64(), g["gains"][0][1].as_u64()), (Some(0.0), Some(40.0), Some(1)), "whoever helped gets some of it");
-        l.kill(2, &[], 3, 4.0);
+        l.kill(2, &[], 3, 4.0, 1.0);
         assert_eq!(l.told([2].into_iter(), 2, t)["gains"][1][2].as_u64(), Some(260));
         let (a, mut b) = (l.level(2), Levels::default());
         assert_eq!(a, 3);
-        b.kill(9, &[], 1, 1.0);
+        b.kill(9, &[], 1, 1.0, 1.0);
         assert_eq!(b.level(9), 1, "nobody who isn't there");
     }
 

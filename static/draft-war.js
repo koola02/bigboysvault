@@ -43,7 +43,7 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
   const kda = (q) => ((q[4] + q[6]) / Math.max(1, q[5])).toFixed(1), worth = (q) => q[4] * 3 + q[6] * 1.5 - q[5] + (q[7] || 0) / 100;      // (what somebody was worth: the best of the winners is the MVP)
   const best = () => (w.won == null ? null : [...w.kd].filter((q) => q[3] === w.won).sort((a, b) => worth(b) - worth(a))[0] || null), CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l1-11-6 4-4-7-4 7-6-4z"/></svg>';
   function table() {
-    const top = best(), row = (q) => `<tr${q[0] === w.me ? ' class="me"' : ''}><td><span class="vw-face" ${face(q[2])}></span><em>${esc(q[1] || 'Player')}</em>${top && top[0] === q[0] ? `<small>${CROWN}MVP</small>` : ''}</td><td>${q[4]}</td><td>${q[5]}</td><td>${q[6]}</td><td>${kda(q)}</td></tr>`, [a, b] = teams();
+    const top = best(), row = (q) => `<tr${q[0] === w.me ? ' class="me"' : ''}><td><span class="vw-face" ${face(q[2])}></span><em>${esc(q[1] || 'Player')}</em>${q[8] ? '<small>Away</small>' : ''}${top && top[0] === q[0] ? `<small>${CROWN}MVP</small>` : ''}</td><td>${q[4]}</td><td>${q[5]}</td><td>${q[6]}</td><td>${kda(q)}</td></tr>`, [a, b] = teams();
     const part = (l, cls, t, n) => (l.length ? `<table class="${cls}"><thead><tr><th scope="col">${t}${n == null ? '' : `<strong>${n}</strong>`}</th><th scope="col">Kills</th><th scope="col">Deaths</th><th scope="col">Assists</th><th scope="col">KDA</th></tr></thead><tbody>${l.map(row).join('')}</tbody></table>` : '');
     return w.bases ? part(a, 'us', 'Your Team', w.score[side()]) + part(b, 'em', 'Enemy Team', w.score[foe()]) : part([...a, ...b].sort((p, q) => q[4] - p[4]), 'us', 'Everybody');
   }
@@ -74,6 +74,8 @@ export function createWar({ root, P, W, CHARS, place, view3d, hear, sendHit, sen
       if (mine) { const key = i === 3 ? 'f' : 'b', t = i === 3 ? 'An Enemy Is Attacking The Fountain' : 'An Enemy Is Attacking The Base'; if (T - (warned[key] || -99) > CALM) say(t); warned[key] = T; }
     }
     for (const b of [0, 1]) for (let i = 0; i < 3; i++) if (n.st[b][i] <= 0 && old.st[b][i] > 0) { if (guard) guard.broke(b, i); say(b === side() ? `An Enemy Has Destroyed The ${NAMES[i]} Stair Fortress` : `Your Team Has Destroyed The ${NAMES[i]} Stair Fortress`, b === side() ? 'bad' : 'good'); }
+    for (const q of n.kd) { if (q[0] === me) continue; const o = old.kd.find((x) => x[0] === q[0]); if (o && !!o[8] !== !!q[8]) say(q[8] ? `${q[1] || 'A Player'} Is Away` : `${q[1] || 'A Player'} Is Back`, (q[3] === side()) === !!q[8] ? 'bad' : 'good'); }      // (an AI plays for them meanwhile)
+    if (n.bases && (n.more || [])[side()] > 0 && !((old.more || [])[side()] > 0) && T - (warned.more || -999) > 90) { warned.more = T; say(`Your Team Is Behind: Kills Give ${Math.round(n.more[side()])}% More`, 'good'); }
     const last = old.shots.length ? old.shots[old.shots.length - 1][0] : 0; for (const [id, b, k] of n.shots) if (id > last && guard) { guard.fire(b, () => at(k)); if (k === me) hear('power_charge', { vol: 0.6 }); }
     if (n.won != null && old.won == null) finish();
   }

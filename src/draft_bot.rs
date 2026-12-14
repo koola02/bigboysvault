@@ -220,6 +220,15 @@ pub enum Fate {
     /// Yuna's angel stays with it for so long.
     Mend(f64),
 }
+impl Fate {
+    /// For how long it goes on.
+    pub fn lasts(&self) -> f64 {
+        match *self {
+            Fate::Hold(t) | Fate::Drag(t, _) | Fate::Mend(t) => t,
+            Fate::Haul(..) => 1.0,
+        }
+    }
+}
 
 /// What is on its way: when it lands, on whom (or round where, or which part of the base), how hard, where they were then.
 struct Shot {
@@ -396,6 +405,10 @@ pub struct Brain {
     spell: f64,
     rebirth: f64,
     glow: (f64, u8),
+    /// What somebody of its side has last said, where, and till when it goes by it.
+    said: Option<(u8, (f64, f64), f64)>,
+    /// It only minds somebody's character, and does nothing by itself (src/draft_live.rs, `stand`).
+    pub asleep: bool,
 }
 
 pub(crate) fn cell(x: f64, y: f64) -> usize {
@@ -642,6 +655,8 @@ impl Brain {
             spell: 12.0,
             rebirth: 0.0,
             glow: (0.0, 0),
+            said: None,
+            asleep: false,
         }
     }
     fn chance(&mut self) -> f64 {
@@ -653,6 +668,38 @@ impl Brain {
     /// In so many seconds this happens to it (a power's other effects: `Fate`).
     pub fn fate(&mut self, after: f64, what: Fate) {
         self.fates.push((self.t + after, what));
+    }
+    /// It goes on with somebody's character from where that stands, as it is.
+    #[allow(clippy::too_many_arguments)]
+    pub fn take_up(&mut self, s: &Live, hurt: f64, shurt: [f64; 4], slow: u32, push: u32, mend: f64, chill: u32, fell: Option<Instant>, now: Instant) {
+        (self.hp, self.mp, self.placed) = (s.h.unwrap_or(100.0), s.mp.unwrap_or(100.0) / 100.0, true);
+        (self.hurt, self.shurt, self.slow, self.push, self.mend, self.chill) = (hurt, shurt, slow, push, mend, chill);
+        let wait = |v: f64| if v.is_finite() { v.clamp(0.0, 600.0) } else { 0.0 };
+        (self.two, self.sup, self.heal) = (wait(s.cd[0]), wait(s.cd[1]), wait(s.cd[2]));
+        self.down = if self.hp <= 0.0 { fell.or(Some(now)) } else { None };
+        self.last = Some(now);
+    }
+    /// How long until its second skill, its super and Heal are ready; how much of what has struck it it has felt; since when it lies there; when it last moved; whether it is time to again.
+    pub fn waits(&self) -> [f64; 3] {
+        [self.two, self.sup, self.heal].map(|v| ((v - self.t).max(0.0) * 10.0).round() / 10.0)
+    }
+    pub fn hurt_so_far(&self) -> f64 {
+        self.hurt
+    }
+    pub fn fallen(&self) -> Option<Instant> {
+        self.down
+    }
+    pub fn moved_at(&self) -> Option<Instant> {
+        self.last
+    }
+    pub fn due(&self, now: Instant) -> bool {
+        self.last.is_none_or(|l| now.saturating_duration_since(l) >= Duration::from_millis(45))
+    }
+    /// Somebody of its side has said with one tap what to do (src/draft_war.rs): 0 attack there, 1 help there, 2 go back, 3 come to a titan; for so many seconds.
+    pub fn signal(&mut self, what: u8, at: (f64, f64), secs: f64) {
+        if what < 4 && secs > 0.0 {
+            self.said = Some((what, at, self.t + secs));
+        }
     }
     /// Is it held fast, for the others to see?
     pub fn held(&self) -> bool {
@@ -1585,7 +1632,9 @@ impl Brain {
                 return;
             }
         }
-        if self.weak && near.is_none_or(|d| own > 9.5 || d > n.kit.far) {
+        self.said = self.said.filter(|q| t < q.2);
+        let back = n.sides && self.said.is_some_and(|q| q.0 == 2);
+        if (self.weak || back) && near.is_none_or(|d| own > 9.5 || d > n.kit.far) {
             let (x, y, _) = AT[side];
             let a = (me.y - y).atan2(me.x - x);
             if own > 9.0 {
@@ -1623,6 +1672,11 @@ impl Brain {
             if let Some(f) = n.foes.iter().filter(|f| f.person()).min_by(|a, b| gap(at, a.at()).total_cmp(&gap(at, b.at()))) {
                 self.walk(me, cell(f.m.x, f.m.y), n.go, n.free);
             }
+            return;
+        }
+        // somebody of its side has called: there, unless that is inside a base still shut
+        if let Some((_, to, _)) = self.said.filter(|q| q.0 != 2 && gap(q.1, at) > 4.0 && (n.free)(cell(q.1 .0, q.1 .1))) {
+            self.walk(me, cell(to.0, to.1), n.go, n.free);
             return;
         }
         // a teammate in a fight, or a hurt one when Yuna's angel is ready: there
@@ -1729,6 +1783,30 @@ mod tests {
             assert!((0.84..0.86).contains(&hard) && (1.33..1.39).contains(&frail) && fast < 1.0, "{} {hard} {frail} {fast}", k.id);
             assert!(up.0 > 1.0 && up.1 < 1.0 && up.2 > 1.0);
         }
+    }
+
+    #[test]
+    fn an_ai_follows_what_its_side_says_for_a_while() {
+        let t = Instant::now();
+        let mut me = Live { c: "taurion".into(), ..Live::default() };
+        let all = [body(AI + 1, 0, 28.0, 30.0, 100.0)];
+        let s = scene(AI + 1, &all);
+        let mut b = Brain::new(1, AI + 1);
+        b.step(&mut me, &s, &Told::default(), t);
+        let go = |b: &mut Brain, me: &mut Live, from: u64, n: u64| for i in from..from + n {
+            b.step(me, &s, &Told::default(), t + std::time::Duration::from_millis(100 * i));
+        };
+        go(&mut b, &mut me, 1, 100);
+        let was = (me.x, me.y);
+        b.signal(1, (was.0, was.1 + 14.0), 10.0);
+        go(&mut b, &mut me, 101, 95);
+        assert!(gap((me.x, me.y), (was.0, was.1 + 14.0)) < 6.0, "{was:?} {:?}", (me.x, me.y));
+        // "retreat": on its way home
+        let here = seen(0, me.x, me.y).0;
+        b.signal(2, (0.0, 0.0), 6.0);
+        go(&mut b, &mut me, 196, 30);
+        let then = seen(0, me.x, me.y).0;
+        assert!(then < here - 6.0 || then < 10.0, "{here} {then}");
     }
 
     #[test]

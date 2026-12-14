@@ -179,6 +179,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
     if (g && g.pick != null && !g.began) ends = Math.abs(ends - performance.now() - g.pick * 1000) > 1500 ? performance.now() + g.pick * 1000 : ends;
     if (g && g.began) { if (screen === 'pick' && look && look !== me()) pickChar(look);      // (the time ran out: whoever they were looking at)
       const to = g.mode === 'casual' ? 'field' : `m${g.n}`; if (place() !== to) { if (heading) return; if (g.phase === 'load') toBattle(g, to); else { shut(); go(to); } } else if (g.mode === 'casual') { done.add(g.n); act({ do: 'leave' }); } return; }
+    if (n.back && place() === 'lobby') { if (!heading && n.back.r === 'field') { if (me().id !== n.back.c && byId(n.back.c)) pickChar(byId(n.back.c)); shut(); go('field'); } return; }      // (they were in the casual game: back to it. In a match the same, above)
     if (/^m/.test(place()) && !g) { if (++lost > 4) { lost = 0; go('lobby'); tell('The Match Is Over'); } } else lost = 0;      // (the phone was put away a while: the match went on without them)
     if (g && g.pick != null && screen !== 'pick') open('pick'); else if (g && g.pick == null && screen === 'pick') { open('match'); tell('Not Enough Players'); }
     if ((screen === 'match' || screen === 'pick') && !g) { if (!making) { open('games'); if (old.game) tell('The Match Lobby Closed'); } else if (++quiet > 12) { quiet = 0; making = ''; } } else quiet = 0;
@@ -200,7 +201,7 @@ export function createLobbyUI({ root, CHARS, me, pickChar, go, place, stats, sho
   function resize(w, h) { dims = [w, h]; root.style.setProperty('--u', `${(h > w ? w / 800 : Math.min(h / 640, w / 1380)).toFixed(4)}px`); if (screen) win.classList.toggle('tall', h > w); chat.classList.toggle('short', h <= 480); }
   return {
     open, close: () => { if (screen === 'versus') return; if (screen === 'match' || screen === 'pick') leave(); shut(); }, shut, versus: () => screen === 'versus', peek(g) { shown = g; peeking = true; mineFar = 0.6; ends = performance.now() + 10000; open('versus'); setTimeout(() => { peeking = false; }, 9000); },      // (peek: to look at the loading screen by itself)
-    isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
+    tell, isOpen: () => !!screen, wants: () => screen === 'match', resize, talk, chat: hear, news: heard, leave,
     // on the same side in a match's battle: 'mate', 'foe', or neither
     sides: () => { const g = news.game; return !!(g && g.began && MODES[g.mode] && MODES[g.mode][1]); },      // (two teams, not everybody for themselves)
     side(k) { const g = news.game; if (!g || !g.began || !/^m/.test(place())) return ''; const a = g.mem.find((x) => x.k === news.k), b = g.mem.find((x) => x.k === k); return !a || !b ? '' : MODES[g.mode][1] && a.t === b.t ? 'mate' : 'foe'; },

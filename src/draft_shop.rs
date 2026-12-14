@@ -21,6 +21,8 @@ const EACH_SECOND: f64 = 1.0;
 const KILL: f64 = 200.0;
 /// So much more for every kill since their last fall, so much less for every fall in a row.
 const STREAK: f64 = 40.0;
+/// Whoever helped gets this much of it (%), each of them, on top.
+const HELP: f64 = 40.0;
 const LEAST: f64 = 100.0;
 const HIGHEST: f64 = 500.0;
 const TITAN: f64 = 300.0;
@@ -160,7 +162,7 @@ struct Purse {
     /// Kills since the last fall; falls since the last kill.
     streak: u32,
     falls: u32,
-    /// The last things that gave gold: their number, what (0 a kill, 1 a shadow, 2 a titan, 3 a shield, 4 somebody who isn't a player, 5 a creep, 6 something sold, 7 a creep somebody else beat), how much.
+    /// The last things that gave gold: their number, what (0 a kill, 1 a shadow, 2 a titan, 3 a shield, 4 somebody who isn't a player, 5 a creep, 6 something sold, 7 a creep somebody else beat, 8 help with a kill), how much.
     gains: VecDeque<(u32, u8, u32)>,
     /// The Storm Bow's count, the Sage Blade's next blow, the Thunder Rod's last, the last skill that hit them.
     hits: u32,
@@ -211,13 +213,17 @@ impl Shop {
             self.purse(k).gold += each;
         }
     }
-    pub fn kill(&mut self, by: u32, who: u32) {
+    /// `by` has beaten `who`, and `helped` had a part in it: they get a part as well, on top, and nothing is taken from `by` (the owner, 15 Dec 2026: "I'd give helpers 40% extra, without taking any from the killer"). `more`: as many times as much, for a side that is behind.
+    pub fn kill(&mut self, by: u32, helped: &[u32], who: u32, more: f64) {
         let w = self.purse(who);
         let worth = (get("gold.kill", KILL) + get("gold.streak", STREAK) * (f64::from(w.streak) - f64::from(w.falls))).clamp(LEAST.min(get("gold.kill", KILL)), HIGHEST.max(get("gold.kill", KILL)));
         (w.streak, w.falls) = (0, w.falls + 1);
         let p = self.purse(by);
         (p.streak, p.falls) = (p.streak + 1, 0);
-        self.gain(by, worth, 0);
+        self.gain(by, worth * more, 0);
+        for k in helped {
+            self.gain(*k, worth * more * within("gold.help", HELP, 0.0, 10_000.0) / 100.0, 8);
+        }
     }
     /// Somebody fell, and it was no player's doing: their streak is over.
     pub fn fell(&mut self, who: u32) {
@@ -537,13 +543,13 @@ mod tests {
             s.step([1, 2, 3].into_iter(), t + Duration::from_secs(i));
         }
         assert_eq!(s.of[&1].gold, START + 10.0);
-        s.kill(1, 3);
+        s.kill(1, &[], 3, 1.0);
         assert_eq!((s.of[&1].gold, s.of[&2].gold, s.of[&3].gold), (510.0, 310.0, 310.0));
         // the next one to beat the winner gets more for it; the beaten one is worth less
-        s.kill(3, 1);
+        s.kill(3, &[], 1, 1.0);
         assert_eq!(s.of[&3].gold, 310.0 + 240.0);
-        s.kill(1, 3);
-        s.kill(1, 3);
+        s.kill(1, &[], 3, 1.0);
+        s.kill(1, &[], 3, 1.0);
         assert_eq!(s.of[&3].falls, 2);
         s.creep(&[2], Some(2), 2, 0.0);
         s.creep(&[2], Some(2), 2, 2.0);
