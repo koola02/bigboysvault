@@ -27,7 +27,10 @@ const REACH: f64 = 44.0;
 /// The base's own power: how often, how hard, how long its light is on its way.
 const EVERY: Duration = Duration::from_millis(1700);
 const FLIGHT: Duration = Duration::from_millis(520);
-const BLOW: f64 = 24.0;
+/// At the start; so much more with every minute of the battle; and at most (the owner, 15 Dec 2026).
+const BLOW: f64 = 15.0;
+const BLOW_MORE: f64 = 1.0;
+const BLOW_MOST: f64 = 35.0;
 /// Whoever hurt somebody this short a time before they fell had a part in it (the owner, 14 Dec 2026: "Only count to the opposing teams kill count if they contributed a damage within 5 secs").
 const PART: Duration = Duration::from_secs(5);
 /// A side nobody has been in for this long has lost.
@@ -39,8 +42,9 @@ const AGAIN: Duration = Duration::from_secs(16);
 fn whole() -> [f64; 2] {
     [tune::within("base.stair", STAIR, 1.0, 1e6), tune::within("base.fountain", FOUNTAIN, 1.0, 1e6)]
 }
-fn blow() -> f64 {
-    tune::get("base.blow", BLOW)
+fn blow(secs: u64) -> f64 {
+    let own = tune::get("base.blow", BLOW);
+    own.max((own + tune::get("base.blowmore", BLOW_MORE) * (secs / 60) as f64).min(tune::get("base.blowmost", BLOW_MOST)))
 }
 fn every() -> Duration {
     Duration::from_secs_f64(tune::within("base.every", EVERY.as_secs_f64(), 0.2, 600.0))
@@ -201,10 +205,10 @@ impl War {
         if self.won.is_some() {
             return;
         }
-        if let Some((xp, kind, wave, at)) = self.creeps.hit(by, k, d) {
+        if let Some((xp, kind, more, at)) = self.creeps.hit(by, k, d) {
             self.levels.creep(by.k, xp);
             let near = self.near(by.side, at, Some(by.k));
-            self.shop.creep(&near, Some(by.k), kind, wave + 1);
+            self.shop.creep(&near, Some(by.k), kind, more);
         }
     }
     /// Those of a side who stand near a creep as it falls, and whoever struck it last, from wherever that was.
@@ -222,9 +226,9 @@ impl War {
         }
         self.there = all.to_vec();
         let did = self.creeps.step(all, self.levels.secs(now), &self.stairs, now);
-        for (side, kind, wave, at) in did.beaten {
+        for (side, kind, more, at) in did.beaten {
             let near = self.near(1 - side.min(1), at, None);
-            self.shop.creep(&near, None, kind, wave + 1);
+            self.shop.creep(&near, None, kind, more);
         }
         for (side, part, d) in did.base {
             let (b, i) = (usize::from(1 - side.min(1)), usize::from(part).min(3));
@@ -314,7 +318,7 @@ impl War {
         let by = l.last().map(|x| x.0);
         if let Some(by) = by {
             let helped = l[..l.len() - 1].iter().map(|x| x.0).collect::<Vec<_>>();
-            self.levels.kill(by, &helped, kda);
+            self.levels.kill(by, &helped, self.levels.level(who.k), kda);
             self.shop.kill(by, who.k);
             self.counts.entry(by).or_default().kills += 1;
             for (k, _) in &l[..l.len() - 1] {
@@ -388,13 +392,14 @@ impl War {
                 }
             }
         }
+        let harm = blow(self.levels.secs(now));
         self.flying.retain(|f| {
             if now < f.2 {
                 return true;
             }
             if all.iter().any(|o| o.k == f.1 && o.alive && o.side != f.0) {
                 self.burnt.insert(f.1, now);
-                hit.push((f.1, blow()));
+                hit.push((f.1, harm));
             }
             false
         });

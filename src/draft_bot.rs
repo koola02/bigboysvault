@@ -44,6 +44,20 @@ const ON_BASE: f64 = 0.8;
 /// How long a skill takes to come back, once it is over (static/draft-game.js AGAIN, RELOAD).
 const AGAIN: f64 = 15.0;
 const RELOAD: f64 = 20.0;
+/// Of those whose super is one great blow (static/draft-stats.js `reload`).
+const RELOAD_BLOW: f64 = 40.0;
+/// What one of the samurai's slashes takes, and one of the mage's big balls (static/draft-stats.js PLAIN).
+const SLASH: f64 = 10.0;
+const ORB: f64 = 12.0;
+/// What a level counts for in health and defense: static/draft-stats.js `hardy`.
+fn hardy(level: f64) -> f64 {
+    level * tune::within("rule.levelhard", 50.0, 0.0, 1000.0) / 100.0
+}
+/// How long somebody fallen at this level is away: static/draft-game.js `AWAY`.
+pub fn away(level: f64) -> Duration {
+    let own = tune::within("base.away", AWAY.as_secs_f64(), 0.0, 600.0);
+    Duration::from_secs_f64(own.max((own + tune::within("base.awaymore", 2.0, 0.0, 600.0) * (level - 1.0).max(0.0)).min(tune::within("base.awaymost", 40.0, 0.0, 600.0))))
+}
 /// One map square in metres: what the admins set is in metres.
 const METRE: f64 = 1.36;
 
@@ -101,7 +115,7 @@ impl Kit {
     }
     /// How much longer its health bar is than the game's own (the page's `bar`, static/draft-stats.js).
     fn bar(&self) -> f64 {
-        tune::within(&format!("c.{}.hp", self.id), 100.0, 1.0, 1e6) / 100.0
+        tune::within(&format!("c.{}.hp", self.id), 115.0, 1.0, 1e6) / 100.0
     }
     fn own(&self, key: &str, own: f64) -> f64 {
         tune::within(&format!("c.{}.{key}", self.id), own, 0.0, 10_000.0)
@@ -112,7 +126,7 @@ impl Kit {
     }
 }
 const KITS: [Kit; 8] = [
-    Kit { id: "kaede", name: "AI Kaede", basic: &[("attack_aim", 4.0, 0.67)], far: 15.0, taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0], said: [4.0, 32.0, 37.0], mana: [100.0, 3.0, 20.0, 35.0] },
+    Kit { id: "kaede", name: "AI Kaede", basic: &[("attack_aim", 4.0, 0.67)], far: 15.0, taken: 1.0, speed: 5.0, stats: [6.0, 5.0, 5.0, 5.0], said: [4.0, 32.0, 45.0], mana: [100.0, 3.0, 20.0, 35.0] },
     Kit {
         id: "russguy",
         name: "AI Uzuke",
@@ -121,10 +135,10 @@ const KITS: [Kit; 8] = [
         taken: 0.91,
         speed: 5.4,
         stats: [5.5, 6.0, 6.0, 5.0],
-        said: [9.0, 20.0, 37.0], mana: [80.0, 2.5, 15.0, 30.0],
+        said: [9.0, SLASH, 45.0], mana: [80.0, 2.5, 15.0, 30.0],
     },
     Kit { id: "felis", name: "AI Sora", basic: &[("attack_throw1", 9.0, 1.1), ("attack_throw2", 9.0, 1.1)], far: 13.0, taken: 1.11, speed: 5.4, stats: [6.0, 4.0, 4.0, 7.0], said: [9.0, 10.0, 10.0], mana: [100.0, 3.0, 20.0, 35.0] },
-    Kit { id: "reaper", name: "AI Kurohime", basic: &[("attack_swing1", 6.0, 0.64), ("attack_swing2", 6.0, 0.64)], far: 1.5, taken: 1.11, speed: 5.5, stats: [6.0, 4.0, 4.0, 7.0], said: [4.0, 9.0, 39.0], mana: [100.0, 3.0, 20.0, 35.0] },
+    Kit { id: "reaper", name: "AI Kurohime", basic: &[("attack_swing1", 6.0, 0.64), ("attack_swing2", 6.0, 0.64)], far: 1.5, taken: 1.11, speed: 5.5, stats: [6.0, 4.0, 4.0, 7.0], said: [4.0, 10.0, 45.0], mana: [100.0, 3.0, 20.0, 35.0] },
     Kit {
         id: "taurion",
         name: "AI Taurion",
@@ -133,10 +147,10 @@ const KITS: [Kit; 8] = [
         taken: 0.91,
         speed: 5.4,
         stats: [6.0, 6.0, 6.0, 5.0],
-        said: [9.0, 0.0, 37.0], mana: [80.0, 2.5, 15.0, 30.0],
+        said: [9.0, 0.0, 45.0], mana: [80.0, 2.5, 15.0, 30.0],
     },
     Kit { id: "yuna", name: "AI Yuna", basic: &[("attack_shear1", 8.0, 1.4)], far: 12.0, taken: 0.86, speed: 4.8, stats: [4.0, 6.0, 7.0, 4.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.5, 25.0, 45.0] },
-    Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 9.0, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [5.0, 20.0, 12.0], mana: [120.0, 4.0, 30.0, 45.0] },
+    Kit { id: "ray", name: "AI Kairi", basic: &[("attack_volt", 9.0, 1.2)], far: 13.0, taken: 1.04, speed: 5.0, stats: [5.5, 4.0, 5.0, 5.0], said: [5.0, ORB, 12.0], mana: [120.0, 4.0, 30.0, 45.0] },
     Kit { id: "emissary", name: "AI Emisari", basic: &[("attack_fan", 10.0, 1.7)], far: 12.0, taken: 1.0, speed: 5.0, stats: [5.5, 5.0, 5.0, 5.0], said: [5.0, 0.0, 0.0], mana: [120.0, 4.0, 30.0, 45.0] },
 ];
 fn kit(id: &str) -> &'static Kit {
@@ -152,7 +166,7 @@ pub fn name(id: &str) -> &'static str {
 /// How much of a full bar somebody as `id` loses by one point of damage, `plus` stats above its own.
 pub fn taken(id: &str, plus: f64) -> f64 {
     let k = kit(id);
-    k.taken * k.levelled(plus).1 / k.bar()
+    k.taken * k.levelled(hardy(plus)).1 / k.bar()
 }
 
 /// Whom a blow is for: a player, or one of somebody's shadows.
@@ -773,7 +787,7 @@ impl Brain {
         if let Some(d) = self.down {
             me.h = Some(0.0);
             self.fates.clear();
-            if now.saturating_duration_since(d) >= Duration::from_secs_f64(tune::within("base.away", AWAY.as_secs_f64(), 0.0, 600.0)) {
+            if now.saturating_duration_since(d) >= away(s.plus + 4.0) {
                 self.home(me, k, side);
                 me.h = Some(100.0);
             }
@@ -786,7 +800,9 @@ impl Brain {
         self.mp = (self.mp + (self.mana[1] / self.mana[0] + if s.gifts.spring { fx("spring", "gives") / 100.0 / fx("spring", "each").max(0.1) } else { 0.0 } + if sides && seen(usize::from(side), me.x, me.y).0 < FLOOR { tune::within("base.mana", 10.0, 0.0, 100.0) / 100.0 } else { 0.0 }) * dt).min(1.0);
         me.mp = Some((self.mp * 100.0).round());
         let grown = t < self.grown;
-        let (hard, frail, fast) = kit.levelled(s.plus + if grown { 1.0 } else { 0.0 });
+        let one = if grown { 1.0 } else { 0.0 };
+        let (hard, _, fast) = kit.levelled(s.plus + one);
+        let frail = kit.levelled(hardy(s.plus) + one).1;
         let [basic, second, power, soft, quick_run, quick] = kit.set();
         // (the samurai in his six slashes, and the Reaper with her scythe, let less through)
         let shield = match &self.doing {
@@ -944,7 +960,7 @@ impl Brain {
         }
         me.sh = self.shades.iter().map(|q| (q.kind as u8, q.x, q.y, 0.0, q.f, u8::from(q.run), q.hp, q.n, q.act)).collect();
         let soon = 1.0 - s.bag.cd / 100.0;
-        let (again, reload) = (kit.own("again", AGAIN) * soon, kit.own("reload", RELOAD) * soon);
+        let (again, reload) = (kit.own("again", AGAIN) * soon, kit.own("reload", if matches!(kit.id, "kaede" | "russguy" | "taurion" | "reaper") { RELOAD_BLOW } else { RELOAD }) * soon);
         if let Some(all) = self.called.filter(|_| self.shades.is_empty()) {
             self.called = None;
             if all {
@@ -1168,7 +1184,7 @@ impl Brain {
                             let l = gap(a, b).max(0.01);
                             let u = (((p.0 - a.0) * (b.0 - a.0) + (p.1 - a.1) * (b.1 - a.1)) / (l * l)).clamp(0.0, 1.0);
                             if gap(p, (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)) < 1.3 {
-                                out.hits.push((f.m.who, 20.0 * second, true));
+                                out.hits.push((f.m.who, SLASH * second, true));
                             }
                         }
                     }
@@ -1188,7 +1204,7 @@ impl Brain {
                             act(me, &format!("attack_orb{}", d.n));
                             d.next = t + 0.62;
                             let stun = Extra::Stun(tune::within("c.ray.stun", 0.5, 0.0, 60.0));
-                            self.shots.push(Shot { at: self.t + go + l / 24.0, to: Aim::One(f.m.who), d: 20.0 * second, spot: f.at(), wide: 1.6, extra: stun, skill: true });
+                            self.shots.push(Shot { at: self.t + go + l / 24.0, to: Aim::One(f.m.who), d: ORB * second, spot: f.at(), wide: 1.6, extra: stun, skill: true });
                         }
                         // they are behind something: after them
                         None => busy = false,
@@ -1239,7 +1255,7 @@ impl Brain {
                     act(me, if d.n % 2 == 1 { "attack_reap1" } else { "attack_reap2" });
                     let far = n.kit.reach("secondFar", 2.1) + 0.35;
                     for f in n.foes.iter().filter(|f| gap(at, f.at()) < far) {
-                        out.hits.push((f.m.who, 9.0 * second, true));
+                        out.hits.push((f.m.who, 10.0 * second, true));
                         self.hp = (self.hp + tune::get("c.reaper.steal", 2.0)).min(100.0);
                     }
                 }
@@ -1768,9 +1784,11 @@ mod tests {
             b.step(&mut me, &none, &dead, now);
             assert_eq!(me.h, Some(0.0));
             assert!(me.sh.is_empty() && me.ct == 0);
-            for _ in 0..101 {
+            // (level 4: ten seconds, and two more for each of its three levels)
+            for i in 0..161 {
                 now += Duration::from_millis(100);
                 b.step(&mut me, &none, &dead, now);
+                assert!(i > 155 || me.h == Some(0.0));
             }
             assert!(me.h == Some(100.0) && seen(0, me.x, me.y).0 < FLOOR);
         }

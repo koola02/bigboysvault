@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 pub const SLOTS: usize = 6;
 const START: f64 = 300.0;
-const EACH_SECOND: f64 = 4.0;
+const EACH_SECOND: f64 = 1.0;
 const KILL: f64 = 200.0;
 /// So much more for every kill since their last fall, so much less for every fall in a row.
 const STREAK: f64 = 40.0;
@@ -238,11 +238,11 @@ impl Shop {
         self.gain(by, get("gold.shadow", SHADOW), 1);
     }
     /// A creep is beaten, `near` it are these of the other side (whoever struck last with them, if it was a player): its gold is split among them. Demon Boots' mana, for the last blow, is the page's.
-    pub fn creep(&mut self, near: &[u32], last: Option<u32>, kind: usize, wave: u32) {
+    pub fn creep(&mut self, near: &[u32], last: Option<u32>, kind: usize, stronger: f64) {
         let own = CREEP[kind.min(2)];
         let first = get(["gold.melee", "gold.caster", "gold.siege"][kind.min(2)], own);
         let part = if last.is_some() { 1.0 } else { within("gold.notlast", NOT_LAST, 0.0, 100.0) / 100.0 };
-        let all = first * (1.0 + f64::from(wave.saturating_sub(1)) * get("gold.creepmore", CREEP_MORE) / 100.0) * part;
+        let all = first * (1.0 + stronger * get("gold.creepmore", CREEP_MORE) / 100.0) * part;
         for k in near {
             self.gain(*k, all / near.len() as f64, if last == Some(*k) { 5 } else { 7 });
         }
@@ -536,27 +536,27 @@ mod tests {
         for i in 1..=10 {
             s.step([1, 2, 3].into_iter(), t + Duration::from_secs(i));
         }
-        assert_eq!(s.of[&1].gold, START + 40.0);
+        assert_eq!(s.of[&1].gold, START + 10.0);
         s.kill(1, 3);
-        assert_eq!((s.of[&1].gold, s.of[&2].gold, s.of[&3].gold), (540.0, 340.0, 340.0));
+        assert_eq!((s.of[&1].gold, s.of[&2].gold, s.of[&3].gold), (510.0, 310.0, 310.0));
         // the next one to beat the winner gets more for it; the beaten one is worth less
         s.kill(3, 1);
-        assert_eq!(s.of[&3].gold, 340.0 + 240.0);
+        assert_eq!(s.of[&3].gold, 310.0 + 240.0);
         s.kill(1, 3);
         s.kill(1, 3);
         assert_eq!(s.of[&3].falls, 2);
-        s.creep(&[2], Some(2), 2, 1);
-        s.creep(&[2], Some(2), 2, 3);
-        assert_eq!(s.of[&2].gold, 340.0 + 90.0 + 117.0);
+        s.creep(&[2], Some(2), 2, 0.0);
+        s.creep(&[2], Some(2), 2, 2.0);
+        assert_eq!(s.of[&2].gold, 310.0 + 90.0 + 117.0);
         // a creep of theirs struck last: 80%; two of them near: half each, whoever struck; nobody near: nobody gets it
-        s.creep(&[2], None, 2, 1);
-        assert_eq!(s.of[&2].gold, 547.0 + 72.0);
+        s.creep(&[2], None, 2, 0.0);
+        assert_eq!(s.of[&2].gold, 517.0 + 72.0);
         let was = s.of[&3].gold;
-        s.creep(&[3, 2], Some(2), 2, 1);
-        assert_eq!((s.of[&2].gold, s.of[&3].gold), (619.0 + 45.0, was + 45.0));
+        s.creep(&[3, 2], Some(2), 2, 0.0);
+        assert_eq!((s.of[&2].gold, s.of[&3].gold), (589.0 + 45.0, was + 45.0));
         assert_eq!((s.of[&2].gains.back().map(|g| g.1), s.of[&3].gains.back().map(|g| g.1)), (Some(5), Some(7)));
-        s.creep(&[], None, 2, 1);
-        assert_eq!(s.of[&2].gold, 664.0);
+        s.creep(&[], None, 2, 0.0);
+        assert_eq!(s.of[&2].gold, 634.0);
     }
 
     #[test]

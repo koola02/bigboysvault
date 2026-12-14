@@ -11,7 +11,7 @@ export function createHud({ root, P, CHARS, on, net, view3d, war, sideOf, away, 
   const map = el('div', 'vh-map', '<i></i><canvas></canvas>'), mates = el('div', 'vh-row mates'), foes = el('div', 'vh-row foes'), duel = el('div', 'vh-duel', '<span></span><i><u></u></i><b></b>'); map.setAttribute('role', 'img'); map.setAttribute('aria-label', 'Map');
   for (const e of [map, mates, foes, duel]) { e.hidden = true; root.append(e); }
   const cv = map.lastChild, g = cv.getContext('2d'), fell = new Map(), pics = new Map(), shown = { mates: '', foes: '' }; let against = null, wait = 0;
-  const faceOf = (id) => (CHARS.find((c) => c.id === id) || {}).face || '', secs = (k) => Math.max(1, Math.ceil(away() - (performance.now() - fell.get(k)) / 1000));
+  const faceOf = (id) => (CHARS.find((c) => c.id === id) || {}).face || '', secs = (k) => Math.max(1, Math.ceil(away(k) - (performance.now() - fell.get(k)) / 1000));
   // a round face, cut once for each size
   function round(id, r) {
     const key = `${id}|${r}`, had = pics.get(key); if (had) return had; const url = faceOf(id); if (!url) return null; const c = document.createElement('canvas'), im = new Image(); c.width = c.height = r * 2; pics.set(key, c);

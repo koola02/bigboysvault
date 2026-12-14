@@ -1275,7 +1275,7 @@ mod tests {
         s.tick("aaa", on(28.0, -83.0, vec![(3, 50.0)]), t).unwrap();
         s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(600)).unwrap();
         let a = s.tick("aaa", on(28.0, -83.0, vec![]), t + Duration::from_millis(1200)).unwrap();
-        assert_eq!((a["war"]["f"][1].as_f64(), a["hurt"].as_f64(), a["war"]["shots"][0].clone()), (Some(1950.0), Some(24.0), json!([1, 1, 1])));
+        assert_eq!((a["war"]["f"][1].as_f64(), a["hurt"].as_f64(), a["war"]["shots"][0].clone()), (Some(1950.0), Some(15.0), json!([1, 1, 1])));
         // fallen: it counts
         let a = s.tick("aaa", Live { h: Some(0.0), ..on(28.0, -83.0, vec![]) }, t + Duration::from_millis(1300)).unwrap();
         assert_eq!((a["war"]["score"].clone(), a["war"]["kd"][0][5].as_u64()), (json!([0, 1]), Some(1)));

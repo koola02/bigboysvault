@@ -374,6 +374,22 @@ fn edits(c: &rusqlite::Connection) -> rusqlite::Result<Edits> {
     Ok(marcuru_rs::blocks::setting(c, PEOPLE_KEY)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
 }
 
+/// (the balance of 15 Dec 2026, src/draft_tune.rs `rebalance`) These characters' second attack and super hit as the game has it again. Gives what was set before.
+pub fn rebalance(c: &rusqlite::Connection) -> rusqlite::Result<String> {
+    let mut e = edits(c)?;
+    let was = serde_json::to_string(&e).unwrap_or_default();
+    for (id, p) in &mut e {
+        if matches!(id.as_str(), "kaede" | "russguy" | "taurion" | "reaper" | "ray") {
+            p.stats.power = None;
+        }
+        if matches!(id.as_str(), "reaper" | "ray" | "russguy") {
+            p.stats.second = None;
+        }
+    }
+    marcuru_rs::blocks::set_setting(c, PEOPLE_KEY, &serde_json::to_string(&e).unwrap_or_default())?;
+    Ok(was)
+}
+
 /// The characters' stats as the admins set them, by character: only what isn't the game's own.
 pub fn set_stats(c: &rusqlite::Connection) -> rusqlite::Result<serde_json::Value> {
     Ok(edits(c)?.into_iter().map(|(id, p)| (id, json!(p.stats.clean()))).collect::<serde_json::Map<_, _>>().into())

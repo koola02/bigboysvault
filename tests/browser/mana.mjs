@@ -40,7 +40,7 @@ try {
   await put(28, 60); await A.evaluate(() => { __dg.P.mp = 0.1; __dg.P.hp = 0; }); await sleep(1500); await A.waitForFunction(() => !__dg.P.down, { timeout: 20000 }); await sleep(300); s = await now(); say(s.has === 100, 'whole again after a fall', s.has);
   // somebody else sees it, over this one's head
   const B = await open('ray'); await put(28, 60); await B.evaluate(() => { Object.assign(__dg.P, { x: 28, y: 66, z: 0 }); __dg.view3d.cam.yaw = 0; }); await A.evaluate(() => { __dg.P.mp = 0.4; }); await B.bringToFront(); await sleep(1800);
-  const seen = await B.evaluate(() => __dg.net.others().map((o) => [o.mana, (document.querySelector('.dg-plate .mp') || { style: {} }).style.transform])); say(seen.length === 1 && seen[0][0] >= 38 && seen[0][0] <= 46 && /scaleX\(0\.4/.test(seen[0][1]), 'the others see how much is left', seen); await shot(B, '4other');
+  const seen = await B.evaluate(() => __dg.net.others().map((o) => [o.mana, (document.querySelector('.dg-plate:not(.own) .mp') || { style: {} }).style.transform])); say(seen.length === 1 && seen[0][0] >= 38 && seen[0][0] <= 46 && /scaleX\(0\.4/.test(seen[0][1]), 'the others see how much is left', seen); await shot(B, '4other');
   const own = await B.evaluate(() => [__dg.mana.all(), document.getElementById('dgMana').dataset.n]); say(own[0] === 120 && own[1] === '120/120', 'a mage has more: 120', own);
   await B.evaluate(() => __dg.go('lobby')); await sleep(3500); say(await B.evaluate(() => document.getElementById('dgMana').hidden), 'none of it in the lobby');
   say(!errs.length, 'no script broke', errs.slice(0, 3).join(' | ') || 'none');

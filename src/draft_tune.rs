@@ -85,8 +85,28 @@ fn write(c: &rusqlite::Connection, new: &BTreeMap<String, Option<f64>>) -> rusql
     Ok(m)
 }
 
+/// The balance of 15 Dec 2026 (GPTcode/docs/balance): the owner said yes to new numbers, also where they had set their own. Those go by the game's own from
+/// now on, once; everything else they set stays. What was set before is kept beside it, whole, in `draft_tune_before`.
+const NEW: [&str; 9] = ["gold.second", "creep.every", "rule.kill", "base.blow", "base.away", "c.kaede.reload", "c.russguy.reload", "c.taurion.reload", "c.reaper.reload"];
+const BEFORE: &str = "draft_tune_before";
+fn rebalance(c: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let tx = rusqlite::Transaction::new_unchecked(c, rusqlite::TransactionBehavior::Immediate)?;
+    if marcuru_rs::blocks::setting(&tx, BEFORE)?.is_some() {
+        return Ok(());
+    }
+    let mut m = read(&tx)?;
+    let people: Value = serde_json::from_str(&crate::draft::rebalance(&tx)?).unwrap_or_default();
+    marcuru_rs::blocks::set_setting(&tx, BEFORE, &json!({ "set": &m, "people": people }).to_string())?;
+    m.retain(|k, _| !NEW.contains(&k.as_str()) && !(k.starts_with("c.") && k.ends_with(".hp")));
+    marcuru_rs::blocks::set_setting(&tx, KEY, &serde_json::to_string(&m).unwrap_or_else(|_| "{}".into()))?;
+    tx.commit()
+}
+
 /// At the start: what was set before.
 pub fn load(c: &rusqlite::Connection) {
+    if let Err(e) = rebalance(c) {
+        eprintln!("draft_tune: the new balance could not be put in: {e}");
+    }
     if let (Ok(m), Ok(mut now)) = (read(c), NOW.write()) {
         *now = m;
     }
@@ -128,6 +148,25 @@ pub async fn save(State(app): State<App>, h: HeaderMap, Json(body): Json<Value>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_new_balance_comes_in_once_and_keeps_what_was_set() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)").unwrap();
+        let put = |k: &str, v: &str| marcuru_rs::blocks::set_setting(&c, k, v).unwrap();
+        let set = r#"{"base.blow":15.0,"creep.star":0.5,"gold.second":0.5,"rule.kill":200.0}"#;
+        put(KEY, set);
+        put("draft_people", r#"{"ray":{"name":"Kairi","size":1.3,"stats":{"basic":8.0,"second":15.0,"power":20.0}},"felis":{"name":"Sora","size":1.2,"stats":{"second":15.0}}}"#);
+        rebalance(&c).unwrap();
+        assert_eq!(read(&c).unwrap(), BTreeMap::from([("creep.star".to_string(), 0.5)]), "the rest of theirs stays");
+        assert_eq!(crate::draft::set_stats(&c).unwrap(), json!({ "ray": { "basic": 8.0 }, "felis": { "second": 15.0 } }));
+        let before: Value = serde_json::from_str(&marcuru_rs::blocks::setting(&c, BEFORE).unwrap().unwrap()).unwrap();
+        assert_eq!((before["set"]["gold.second"].as_f64(), before["people"]["ray"]["stats"]["power"].as_f64()), (Some(0.5), Some(20.0)));
+        // what they set from now on is theirs
+        write(&c, &BTreeMap::from([("gold.second".to_string(), Some(3.0))])).unwrap();
+        rebalance(&c).unwrap();
+        assert_eq!(read(&c).unwrap().get("gold.second"), Some(&3.0));
+    }
 
     #[test]
     fn what_is_set_is_kept_and_goes_back_to_the_games_own() {

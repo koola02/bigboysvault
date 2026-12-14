@@ -223,7 +223,7 @@
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#dgPower, #dgSkill, #dgEmo, #dgSelect, .dg-done, .dg-tabs button, .dg-card, .dg-roles button, .dg-acts button, .dg-emo-b')) hear('ui_tap'); }, true);
   // (release 137, the owner) the big button is the character's own basic attack, as often as it is tapped. Power makes it the super attack
   // until that has been used (or Power is tapped again); it takes 20 seconds to come back
-  const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = () => T(`c.${P.c.id}.reload`, 20) * (shop ? shop.soon() : 1), BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], yuna: ['attack_shear1', 'attack_shear2'], reaper: ['attack_swing1', 'attack_swing2'], emissary: ['attack_fan'], ray: ['attack_volt'] }, FLIES = { kaede: 1, felis: 1, yuna: 1, emissary: 1, ray: 1 };
+  const atkEl = $('dgAttack'), powerEl = $('dgPower'), waitEl = $('dgWait'), RELOAD = () => T(`c.${P.c.id}.reload`, STATS ? STATS.reload(P.c.id) : 20) * (shop ? shop.soon() : 1), BASIC = { kaede: ['attack_aim'], felis: ['attack_throw1', 'attack_throw2'], yuna: ['attack_shear1', 'attack_shear2'], reaper: ['attack_swing1', 'attack_swing2'], emissary: ['attack_fan'], ray: ['attack_volt'] }, FLIES = { kaede: 1, felis: 1, yuna: 1, emissary: 1, ray: 1 };
   // (release 141, the owner: "a second skill ... needs to click to activate on the basic attack") tapped, it goes on the big button; that does it, and it takes 15 seconds to come back
   const skillEl = $('dgSkill'), skillWait = $('dgSkillWait'), AGAIN = () => T(`c.${P.c.id}.again`, 15) * (shop ? shop.soon() : 1), SKILLS = { kaede: 'attack_laser', felis: 'attack_pounce', reaper: 'attack_reap1', russguy: 'attack_omni', yuna: 'attack_string', emissary: 'attack_call', ray: 'attack_orbs', taurion: 'attack_grow' }, REAPS = ['attack_reap1', 'attack_reap2'];
   let skillIn = 0, reaps = false;
@@ -294,7 +294,7 @@
   const calls = () => armed && P.c.id === 'emissary', picks = () => calls() && !!shadesT && !!view3d && !view3d.shadeOut() && !view3d.allOut();
   function showShades() {
     const on = calls(); if (!on) shutPick(); skillEl.querySelector('.dg-spic').style.backgroundImage = ''; if (!on) return;
-    import('/static/draft-shades.js?v=214').then(({ SHADES }) => {
+    import('/static/draft-shades.js?v=215').then(({ SHADES }) => {
       if (!shadesT) {
         shadesT = el('span', 'dg-shades-t'); shadesT.setAttribute('aria-live', 'polite'); shadesT.hidden = true; shadesEl.after(shadesT);
         SHADES.forEach((s, i) => { const b = el('span', 'dg-shade'), a = (PICK.at[i] * Math.PI) / 180; b.style.setProperty('--cx', (-Math.cos(a)).toFixed(3)); b.style.setProperty('--cy', Math.sin(a).toFixed(3)); b.dataset.name = s.name; b.dataset.can = s.can; b.style.backgroundImage = `url(/static/draft-shades/${s.id}.webp?v=1)`; shadesEl.append(b); });
@@ -432,14 +432,14 @@
   // the walkers. The steps still come from the ground covered, so the legs move twice as fast too (no gliding).
   const WALK_CAD = 1.1, RUN_CAD = 1.6, SPEED_X = 2;
   // (release 126) the stats (static/draft-stats.js): everybody who has them goes by their speed, Kaede's being a 5 (release 134: the samurai too)
-  let STATS = null; const T = (k, own) => (STATS ? STATS.tune(k, own) : own); import('/static/draft-stats.js?v=229').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); m.onTune((people) => { if (people) for (const c of CHARS) if (people[c.id]) c.asset.stats = people[c.id]; }); }).catch((err) => console.error(err));
+  let STATS = null; const T = (k, own) => (STATS ? STATS.tune(k, own) : own); import('/static/draft-stats.js?v=230').then((m) => { STATS = m; for (const c of CHARS) m.apply(c.id, c.asset.stats); m.onTune((people) => { if (people) for (const c of CHARS) if (people[c.id]) c.asset.stats = people[c.id]; }); }).catch((err) => console.error(err));
   // Taurion grown (the owner, 12 Dec 2026: "His second attack is size became 1.8x larger and all his stats improves +1 each. He now have a larger hit mark"): one more of every stat while it lasts
   // (the owner, 13 Dec 2026) levels: how much every stat is above or below the character's own, in a battle; `lift`: somebody else's
   let mana = null; P.mp = 1;      // (the owner, 14 Dec 2026) static/draft-mana.js: what the second attack and the super cost, and how it comes back
   // (the owner, 14 Dec 2026) the shop and the battle spells: static/draft-shop.js, static/draft-spells.js; none of it in the lobby
   let shop = null, spells = null; const haste = (k) => (shop && !inLobby() ? shop.haste(k == null ? (net ? net.me() : 0) : k) : 1);
   let levels = null; const lvPlus = (k) => (levels && !inLobby() ? levels.plus(k) : 0);
-  const plus = () => (view3d && view3d.big() ? 1 : 0) + lvPlus(), takes = (id, u) => { const t = STATS ? STATS.taken(id, u === P ? plus() : typeof u === 'number' ? lvPlus(u) : 0) : 1; return shop && !inLobby() && (u === P || typeof u === 'number') ? shop.frail(t, u === P ? undefined : u) : t; };
+  const plus = () => (view3d && view3d.big() ? 1 : 0) + lvPlus(), takes = (id, u) => { const t = STATS ? STATS.taken(id, u === P ? plus() - lvPlus() + STATS.hardy(lvPlus()) : typeof u === 'number' ? STATS.hardy(lvPlus(u)) : 0) : 1; return shop && !inLobby() && (u === P || typeof u === 'number') ? shop.frail(t, u === P ? undefined : u) : t; };
   const speedOf = (c, run) => STATS && STATS.STATS[c.id] ? STATS.pace(c.id) * c.size * 1.7 * (run ? 1.6264 * RUN_CAD : 0.7555 * WALK_CAD) : (c.model && c.stride ? 1.7 : SPEED_X) * (run ? (c.runStride ? c.runStride * RUN_CAD : RUN) : (c.stride ? c.stride * WALK_CAD : WALK));
   function stepCycle(e, dist, run, dt) {
     const c = e.c, st = (run ? c.runStride || c.stride : c.stride) * (e.grow || 1) * (run && c.id === 'ray' && e.fast ? 1 + (3.7 / 2.4 - 1) * e.fast : 1), list = (run ? c.run || c.walk : c.walk) || [0];
@@ -703,7 +703,7 @@
   // stays right where they died. But they can still adjust the angles using the attack buttons ... Assign a respawn point at the very end of the map - 1 each per team")
   // where each side comes back: the two far ends of the map, facing the middle ([x, y, facing]); the n-th to come back there, a clear place close by
   // (13 Dec 2026: their own base: static/draft-bases.js)
-  const AWAY = () => T('base.away', 10);
+  const AWAY = (k) => { const own = T('base.away', 10), l = (levels && !inLobby() && levels.level(k == null ? net && net.me() : k)) || 1; return Math.max(own, Math.min(T('base.awaymost', 40), own + T('base.awaymore', 2) * (l - 1))); };      // (longer with each level, 15 Dec 2026; the same sum in src/draft_bot.rs)
  
   function placeAt(_, side, n = 0) { const [x, y, f] = view3d.spot(side, n); return { x, y, f }; }
   const downEl = $('dgDown'), ownSide = () => { if (war && war.side() != null) return war.side(); const sp = inMatch() && ui ? ui.spot() : null; return sp ? (sp.sides ? sp.t : sp.i % 2) : 0; };
@@ -726,7 +726,7 @@
   const onMine = (d) => { if ($('dgMenu').hidden) hurt(P, d * (shop ? shop.armour() : 1), P.c.id); };      // (a titan's blow: the items' Defense helps)
   // (the owner, 13 Dec 2026: "Remove emisari as npc") nobody stands there to practise on any more; for a check that needs somebody: ?npc
   const NPC = /[?&]npc\b/.test(location.search);
-  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: AWAY(), back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
+  function startEnemy() { const c = NPC && CHARS.find((x) => x.id === 'emissary'); if (c) import('/static/draft-enemy.js?v=213').then((m) => { enemy = m.createEnemy({ c, P, W: WORLD, speedOf, stepCycle, AWAY: T('base.away', 10), back: () => ({ x: 28.5, y: 112, f: Math.PI / 2 }) }); }).catch((err) => console.error(err)); }
   function onHit(k, d, slow, away, skill) { if (hud && d > 0) hud.struck(k); if (STATS && lvPlus()) d *= STATS.harder(P.c.id, lvPlus());
     // (what the bag does to a blow on a player or a creep the server works out; on the rest it is done here: src/draft_shop.rs)
     if (shop && d > 0) { if (/^(t\d|enemy|target|b\d)$/.test(k)) d *= shop.harder(skill); if (/^t\d$/.test(k) || isCreep(k)) shop.steals(isCreep(k) ? d * shop.harder(skill) : d, skill); }

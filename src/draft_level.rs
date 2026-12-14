@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 /// One level is everybody's after every five minutes in the battle.
 pub const MARK: Duration = Duration::from_secs(300);
 /// What a kill gives, when whoever fell had done nothing yet; how much more of it for every point of their KDA, and the most that counts.
-const KILL: f64 = 60.0;
+const KILL: f64 = 100.0;
+/// More of it for every level of theirs after the first.
+const KILL_LEVEL: f64 = 15.0;
 const KDA: f64 = 0.25;
 const KDA_MOST: f64 = 12.0;
 /// How much of a kill whoever helped gets.
@@ -81,8 +83,8 @@ impl Levels {
     }
 
     /// Somebody has fallen, who had this KDA: the one who beat them, and whoever helped.
-    pub fn kill(&mut self, by: u32, helped: &[u32], kda: f64) {
-        let xp = get("rule.kill", KILL) * (1.0 + within("rule.killkda", KDA * 100.0, 0.0, 10_000.0) / 100.0 * kda.clamp(0.0, KDA_MOST));
+    pub fn kill(&mut self, by: u32, helped: &[u32], level: u32, kda: f64) {
+        let xp = (get("rule.kill", KILL) + get("rule.killlevel", KILL_LEVEL) * f64::from(level.saturating_sub(1))) * (1.0 + within("rule.killkda", KDA * 100.0, 0.0, 10_000.0) / 100.0 * kda.clamp(0.0, KDA_MOST));
         self.gain(by, xp, 0);
         for h in helped {
             self.gain(*h, xp * get("rule.help", HELP * 100.0) / 100.0, 1);
@@ -138,7 +140,7 @@ mod tests {
         at(&mut l, t, 299);
         assert_eq!(l.level(1), 1);
         // Ana is level 2 before the five minutes are over: they make her level 3, and Ben level 2
-        l.kill(1, &[], 4.0);
+        l.kill(1, &[], 1, 1.0);
         assert_eq!(l.level(1), 2);
         at(&mut l, t, 300);
         assert_eq!((l.level(1), l.level(2)), (3, 2));
@@ -147,7 +149,7 @@ mod tests {
         at(&mut l, t, 600);
         assert_eq!((l.level(1), l.level(2)), (4, 3));
         // what they had on the way to the next one stays
-        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 4, 20.0, 250.0]));
+        assert_eq!(l.told([1].into_iter(), 1, t)["all"][0], json!([1, 4, 25.0, 250.0]));
         // and so on, as long as it lasts
         for m in 3..=40u64 {
             at(&mut l, t, 300 * m);
@@ -161,14 +163,14 @@ mod tests {
     fn a_kill_is_worth_more_the_better_they_were() {
         let (mut l, t) = (Levels::default(), Instant::now());
         at(&mut l, t, 0);
-        l.kill(1, &[2], 0.0);
+        l.kill(1, &[2], 1, 0.0);
         let g = l.told([1, 2].into_iter(), 2, t);
-        assert_eq!((g["all"][0][2].as_f64(), g["all"][1][2].as_f64(), g["gains"][0][1].as_u64()), (Some(60.0), Some(24.0), Some(1)), "whoever helped gets some of it");
-        l.kill(2, &[], 5.0);
-        assert_eq!(l.told([2].into_iter(), 2, t)["gains"][1][2].as_u64(), Some(135));
+        assert_eq!((g["all"][0][2].as_f64(), g["all"][1][2].as_f64(), g["gains"][0][1].as_u64()), (Some(0.0), Some(40.0), Some(1)), "whoever helped gets some of it");
+        l.kill(2, &[], 3, 4.0);
+        assert_eq!(l.told([2].into_iter(), 2, t)["gains"][1][2].as_u64(), Some(260));
         let (a, mut b) = (l.level(2), Levels::default());
-        assert_eq!(a, 2);
-        b.kill(9, &[], 1.0);
+        assert_eq!(a, 3);
+        b.kill(9, &[], 1, 1.0);
         assert_eq!(b.level(9), 1, "nobody who isn't there");
     }
 

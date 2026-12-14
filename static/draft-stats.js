@@ -4,7 +4,7 @@
 // Whoever isn't listed yet has no stats to show and plays as before.
 // (release 157, the owner's table, 10 Dec 2026) each role has its own base stats, and each character takes their role's: attack is Basic Attack, power is Skills
 // Damage (the super and the second skill)
-import { SHADES } from '/static/draft-shades.js?v=214';
+import { SHADES } from '/static/draft-shades.js?v=215';
 import { tune, part, onTune } from '/static/draft-tune.js?v=201';
 export { tune, part, onTune, heard, isSet, save } from '/static/draft-tune.js?v=201';
 export const ROLES = {
@@ -36,7 +36,9 @@ const might = (id, power, plus = 0) => { const s = STATS[id]; return s ? 0.75 + 
 const HARM = { attack_palm: 5, attack_aim: 4, attack_throw1: 9, attack_throw2: 9, attack_shear1: 5, attack_shear2: 5, attack_swing1: 4, attack_swing2: 4, attack_draw: 9, attack_cut1: 9, attack_cut2: 9, attack_cut3: 10, attack_cut4: 12, attack_cut5: 18, attack_dash1: 9, attack_dash2: 9, attack_dash3: 14, attack_leap1: 24, attack_leap2: 34, attack_heavy: 28, attack_reap1: 8, attack_reap2: 8, attack_laser: 30, attack_power: 35 };
 // Sora's claws, each of the samurai's six slashes (the owner, 11 Dec 2026) and what Sora's cat drains in a second, are what they are
 // (the owner, 12 Dec 2026) Kairi's: 5 a small ball, 20 a big one; his beam, what a second of it takes
-const PLAIN = { attack_scratch: 10, attack_omni: 20, attack_fan: 5, attack_volt: 5, attack_orb1: 20, attack_orb2: 20, attack_orb3: 20, attack_orb4: 20, attack_beam: 12, attack_zap: 12 }, OWN = { felis: { attack_power: 10 } };
+const PLAIN = { attack_scratch: 10, attack_omni: 10, attack_fan: 5, attack_volt: 5, attack_orb1: 12, attack_orb2: 12, attack_orb3: 12, attack_orb4: 12, attack_beam: 12, attack_zap: 12 }, OWN = { felis: { attack_power: 10 }, kaede: { attack_power: 45 }, russguy: { attack_power: 45 }, taurion: { attack_power: 45 }, reaper: { attack_power: 45, attack_reap1: 10, attack_reap2: 10 } };
+// (the balance of 15 Dec 2026, GPTcode/docs/balance: fewer sudden falls at level 1, rarer and stronger supers) seconds until a super is ready again; what a full health bar is; how much of a level counts for health and defense (%)
+export const reload = (id) => ({ kaede: 40, russguy: 40, taurion: 40, reaper: 40 }[id] || 20), BAR = 115, HARDY = 50, hardy = (plus) => (plus * tune('rule.levelhard', HARDY)) / 100;
 // (release 157) the super and the second skills go by Skills Damage, the rest by Basic Attack
 const SKILLED = new Set(['attack_power', 'attack_laser', 'attack_reap1', 'attack_reap2', 'attack_scratch']);
 // which of a character's three attacks a move is (release 178: the samurai's second is his six slashes; what the button makes when it is held is Taurion's second, and the samurai's basic)
@@ -106,7 +108,7 @@ export const shadowFarOwn = (k) => metres(shadow(k)[3]), shadowHits = (k) => sha
 export const shadowOf = (i) => { const [k, , , r] = SHADOWS[i], S = SHADES[i], f = shadowSet(`${k}Far`); return { hit: shadowHits(k) / (S.acts[0].hits[0][1] * (S.hard || 1)), far: f == null ? 1 : f / METRE / r }; };
 // how much of a full bar (100) one point of damage takes from somebody: their defense, and how much health a full bar is
 // `bar`: the number on a full one, 100 unless the admins say otherwise (the owner, 15 Dec 2026: "add the characters health bar ... in adjustable menu"): twice that takes twice as many blows
-export const bar = (id) => Math.max(1, tune(`c.${id}.hp`, 100));
+export const bar = (id) => Math.max(1, tune(`c.${id}.hp`, BAR));
 export const taken = (id, plus = 0) => { const s = STATS[id]; return ((s ? (Math.max(0.2, 1.2 - 0.04 * (s.defense + plus)) * 100) / (70 + 6 * (s.health + plus)) : 1) * 100) / bar(id); };
 // the Mourning Reaper's crows also hold back whoever they strike: how many seconds, and how much of their speed is left
 export const slowing = (id) => (id === 'reaper' ? tune('c.reaper.slow', 3) : 0); export let SLOWED = 0.5;

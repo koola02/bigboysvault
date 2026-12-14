@@ -93,6 +93,8 @@ struct Creep {
     side: u8,
     /// How many stars above the first wave's it is, and which wave it came in.
     star: f64,
+    /// How many times they had got stronger by then (`creep.grow`), and which wave it came in.
+    more: f64,
     wave: u32,
     x: f64,
     y: f64,
@@ -140,8 +142,8 @@ pub struct Creeps {
 pub struct Did {
     pub hurt: Vec<(u32, f64)>,
     pub base: Vec<(u8, u8, f64)>,
-    /// Creeps beaten by the other side's creeps: whose they were, which kind, which wave, where.
-    pub beaten: Vec<(u8, usize, u32, (f64, f64))>,
+    /// Creeps beaten by the other side's creeps: whose they were, which kind, how many times stronger, where.
+    pub beaten: Vec<(u8, usize, f64, (f64, f64))>,
 }
 
 /// A place on a stair of a base, or before it, so far from the base's middle.
@@ -172,10 +174,12 @@ static LANES: LazyLock<[Vec<(f64, f64)>; 2]> = LazyLock::new(|| {
 impl Creeps {
     /// From one wave to the next, in seconds.
     fn every() -> f64 {
-        tune::within("creep.every", 5.0, 0.2, 600.0) * 60.0
+        tune::within("creep.every", 1.5, 0.2, 600.0) * 60.0
     }
     fn wave(&mut self, n: u32) {
-        let star = f64::from(n) * tune::within("creep.star", 1.0, 0.0, 100.0);
+        // (the owner, 15 Dec 2026: waves come oftener, and they grow by the clock as before)
+        let more = f64::from(n) * Creeps::every() / (tune::within("creep.grow", 2.0, 0.2, 600.0) * 60.0);
+        let star = more * tune::within("creep.star", 1.0, 0.0, 100.0);
         for side in 0..2u8 {
             let mut room = MOST.saturating_sub(self.all.iter().filter(|c| c.side == side && c.up()).count());
             let mut from = self.t;
@@ -189,6 +193,7 @@ impl Creeps {
                         kind,
                         side,
                         star,
+                        more,
                         wave: n,
                         x: at.0,
                         y: at.1,
@@ -222,7 +227,7 @@ impl Creeps {
     }
 
     /// `by` strikes one: how hard. Gives its XP, its kind, its wave and where it was, if that was the last blow on it.
-    pub fn hit(&mut self, by: &One, k: u32, d: f64) -> Option<(f64, usize, u32, (f64, f64))> {
+    pub fn hit(&mut self, by: &One, k: u32, d: f64) -> Option<(f64, usize, f64, (f64, f64))> {
         let now = self.t;
         let c = self.all.iter_mut().find(|c| c.k == k && c.up() && c.side != by.side && c.from <= now)?;
         if d <= 0.0 {
@@ -234,7 +239,7 @@ impl Creeps {
         }
         c.down(now);
         let k = c.kind();
-        Some((k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + f64::from(c.wave) * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0), usize::from(c.kind), c.wave, c.at()))
+        Some((k.own("xp", k.xp, 0.0, 10_000.0) * (1.0 + c.more * tune::within("creep.xpmore", 50.0, 0.0, 10_000.0) / 100.0), usize::from(c.kind), c.more, c.at()))
     }
     /// Thrown back, or slowed, by somebody of `side`.
     pub fn push(&mut self, side: u8, k: u32, x: f64, y: f64) {
@@ -291,7 +296,7 @@ impl Creeps {
                         c.hp -= d * c.taken();
                         if c.hp <= 0.0 {
                             c.down(t);
-                            did.beaten.push((c.side, c.kind, c.wave, c.at()));
+                            did.beaten.push((c.side, c.kind, c.more, c.at()));
                         }
                     }
                 }
@@ -560,6 +565,7 @@ mod tests {
         fn blue() -> Go {
             let mut g = Go::new();
             g.c.all.retain(|x| x.side == 0);
+            g.c.waves = 1000; // (no more of them)
             g
         }
         fn run(&mut self, all: &mut [One], secs: f64, mut f: impl FnMut(&mut Creeps, &mut [One], Did)) {
@@ -575,13 +581,13 @@ mod tests {
     }
 
     #[test]
-    fn a_wave_is_three_two_and_one_a_side_and_the_next_comes_after_five_minutes_stronger() {
+    fn a_wave_is_three_two_and_one_a_side_and_the_next_comes_after_a_minute_and_a_half_stronger() {
         let mut g = Go::new();
         let count = |c: &Creeps, side: u8, w: u32| (0..3).map(|k| c.all.iter().filter(|x| x.side == side && x.kind == k && x.wave == w).count()).collect::<Vec<_>>();
         assert_eq!((count(&g.c, 0, 0), count(&g.c, 1, 0)), (vec![3, 2, 1], vec![3, 2, 1]));
-        g.c.step(&[], 299, &WHOLE, g.t0);
+        g.c.step(&[], 89, &WHOLE, g.t0);
         assert_eq!(g.c.waves, 1);
-        g.c.step(&[], 300, &WHOLE, g.t0);
+        g.c.step(&[], 90, &WHOLE, g.t0);
         assert_eq!((g.c.waves, count(&g.c, 0, 1), count(&g.c, 1, 1)), (2, vec![3, 2, 1], vec![3, 2, 1]));
         let of = |w: u32, k: usize| g.c.all.iter().find(|x| x.wave == w && x.kind == k).unwrap();
         for k in 0..3 {
@@ -747,10 +753,10 @@ mod tests {
         assert_eq!((j["all"][0][2].as_f64(), j["all"][1][2].as_f64(), j["gains"][0][1].as_u64()), (Some(0.0), Some(20.0), Some(5)), "the last blow only");
         assert_eq!((w.score, w.counts.get(&1).map_or(0, |c| c.kills), w.counts.get(&2).map_or(0, |c| c.kills)), ([0, 0], 0, 0));
         // a later wave's gives more
-        w.creeps.step(&[], 300, &WHOLE, t0 + Duration::from_millis(200));
+        w.creeps.step(&[], 90, &WHOLE, t0 + Duration::from_millis(200));
         all_out(&mut w);
         let later = of(&w, 1, 0, 1);
-        assert_eq!(w.creeps.hit(&a, later, 999.0).map(|x| x.0), Some(12.0));
+        assert_eq!(w.creeps.hit(&a, later, 999.0).map(|x| x.0), Some(11.0));
         // somebody falls to creeps alone: one more death, nobody's kill, nothing for the score
         w.step(&[One { alive: false, ..a }, b], false, t0 + Duration::from_secs(1));
         assert_eq!((w.score, w.counts[&1].deaths), ([0, 0], 1));
