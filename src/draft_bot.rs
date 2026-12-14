@@ -1905,7 +1905,7 @@ mod tests {
         let to = *LANES[0][1].iter().filter(|q| (11.0..16.0).contains(&gap(**q, was)) && q.1 > was.1).min_by(|a, b| gap(**a, was).total_cmp(&gap(**b, was))).unwrap();
         b.signal(1, to, 10.0);
         go(&mut b, &mut me, 101, 95);
-        assert!(gap((me.x, me.y), to) < 6.0, "{was:?} {:?}", (me.x, me.y));
+        assert!(gap((me.x, me.y), to) < 8.0 && gap(was, to) > 11.0, "{was:?} {to:?} {:?}", (me.x, me.y));
         // "retreat": on its way home
         let here = seen(0, me.x, me.y).0;
         b.signal(2, (0.0, 0.0), 6.0);

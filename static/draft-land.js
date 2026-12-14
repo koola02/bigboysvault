@@ -13,7 +13,7 @@ export const border = (n) => { const w = round(WEST, n); return put([...w, ...ba
 const LEFT = [[50, 35], [42, 37], [32, 42], [19, 56], [12.5, 77], [13, 96], [18, 110], [16, 124], [12, 138], [13, 158], [16, 176], [12, 200], [17, 223], [32, 239], [42, 244], [51, 246]], CROSSING = [[17, 113], [28, 116], [48, 125], [70, 140], [92, 155], [112, 164], [123, 167]];
 // the two lanes, each from the dark base (the upper one) to the blue one: 0 the left one, 1 the right one; and the safe way across, from the left lane to the right
 export const lanes = (n) => [put(round(LEFT, n)), put(round(back(LEFT).map(half), n))], crossing = (n) => put(round(CROSSING, n));
-export const LANE = 3.6, CROSS = 4.6;      // (half as wide as they are)
+export const LANE = 3.6, CROSS = 4.6, VERGE = 5.1;      // (half as wide as they are)
 // the rocky ground
 const FIELD = [[70, 54], [43, 55], [24, 62], [21, 80], [24, 96], [19, 110], [21, 122], [24, 140], [30, 152], [29, 168], [23, 180], [20, 200], [24, 221], [42, 228]], field = (n) => { const p = [...FIELD, ...FIELD.map(half)]; return put(round([...p, p[0]], n)); };
 const both = (l) => [...l, ...l.map((g) => g.map(half))].map(put);
@@ -41,7 +41,9 @@ const at = (v, x, y) => { const X = Math.max(0, Math.min(GW - 1.001, x - GX)), Y
 export const edge = (x, y) => at(E, x, y);
 // bare earth: under 0 on the rocky ground, the lanes and the crossing, over 0 out on the grass, its rim a little uneven
 const wave = (x, y) => 0.9 * Math.sin(0.31 * y + 0.12 * x + 1) + 0.7 * Math.sin(0.23 * x - 0.47 * y + 0.6), rim = (x, y) => 0.4 * Math.sin(0.9 * y + 0.5 * x);
-const B = new Float32Array(GW * GH), W = new Float32Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i, x = GX + i, y = GY + j, p = Math.min(L[k] - LANE, C[k] - CROSS); W[k] = p; B[k] = Math.min(F[k] + wave(x, y), (p + rim(x, y)) * 1.8); }
+// (the owner, 15 Dec 2026: "add thin strip of grassy area on the side of safe road") along both edges of the crossing, where the titans' ground begins, from lane to lane
+const verge = (x, y, k) => Math.min(1.7, 1.75 + 0.3 * Math.sin(0.37 * x - 0.21 * y) - Math.abs(C[k] - VERGE - 0.25 * Math.sin(0.5 * x + 0.8 * y)), L[k] - LANE + rim(x, y)) * 6.5;      // (steep: meadow all through, as anywhere else, not earth with tufts)
+const B = new Float32Array(GW * GH), W = new Float32Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i, x = GX + i, y = GY + j, p = Math.min(L[k] - LANE, C[k] - CROSS); W[k] = p; B[k] = Math.max(Math.min(F[k] + wave(x, y), (p + rim(x, y)) * 1.8), verge(x, y, k)); }
 export const bd = (x, y) => at(B, x, y);
 // the titans' own ground: under 0 on it. Never the lanes, the crossing or the bases' paving
 export const wild = (x, y) => Math.max(at(F, x, y) + 1.5, 1.2 - at(W, x, y), ...PAVED.map((p) => p.r + 2 - Math.hypot(x - p.x, y - p.y)));
